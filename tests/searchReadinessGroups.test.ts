@@ -16,7 +16,7 @@ describe("Search Readiness groups (7 Nov 2026)", () => {
   it("every grid row names a group and a business that group lists; every named business has a site or a named gap", () => {
     expect(rows.length).toBeGreaterThan(0);
     // Owner, 10 Nov 2026: Time-2-Read is one business with two apps; heygetonmylevel is not a business of its own.
-    // Owner, 28 Nov 2026: "its still divine 9" — 5 apps, Time-2-Read, Industry Guides, 2 YouTube channels; We Keep You Spry is in it too.
+    // Owner, 28 Nov 2026: "its still divine 9" — 5 apps, Time-2-Read, Industry Guides, the YouTube channels as one group, We Keep You Spry.
     // Owner, 27 Nov 2026 (wkys brain): We Keep You Spry is her 11th offering, under Spry Labs; it joins this group.
     expect(groups.divine_9).toHaveLength(10);
     expect(rows.find((r) => r.domain === "wekeepyouspry.com")).toMatchObject({ group: "divine_9", business: "We Keep You Spry", entity_parent: "spry-labs" });

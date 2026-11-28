@@ -348,7 +348,7 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    own host (`auditHost`), and its social card (b6) is read from a page of that host, never the
    other site's home page (`socialCardPage`, 7 Nov 2026).
 11. **What it covers (owner, 7 Nov 2026, personal brain "Names and groups"; 10 Nov 2026).** Friends'
-   sites + all of the Divine 9 (her paid businesses, owner 28 Nov 2026: 5 apps, Time-2-Read with heygetonmylevel free, Industry Guides, 2 YouTube channels, plus We Keep You Spry; key `divine_9`) + the support systems; there is no selling group (Porch & Party is a
+   sites + all of the Divine 9 (her paid businesses, owner 28 Nov 2026: 5 apps, Time-2-Read with heygetonmylevel free, Industry Guides, the YouTube channels as one, We Keep You Spry; key `divine_9`) + the support systems; there is no selling group (Porch & Party is a
    friends & clients site, 10 Nov 2026). This set IS "the grid": `src/shared/boss/grid.mjs` derives
    from sites.json (plus Whisper Almanac's channel in `_groups.gaps`), held by
    `validate:grid-is-one-list`. Every sites.json row names its `group` (divine_9, friends,
