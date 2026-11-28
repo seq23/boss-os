@@ -698,6 +698,7 @@
     "t2r-groups": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Institution source pages"}, "handled": {"count": "unavailable", "evidence": "Per-page read receipt"}},
     "t2r-numbers": {"owner": "Noelle", "kind": "plumbing"},
     "task-drain": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Routable tasks"}, "handled": {"count": "unavailable", "evidence": "Per-task terminal routing receipt"}, "call": "drainBossTasks"},
+    "token-report": {"owner": "Danielle", "kind": "plumbing"},
     "tool-scout": {"owner": "Kendra", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
     "tz-watch": {"owner": "Kendra", "kind": "plumbing"},
     "waiting-on": {"owner": "Zora", "kind": "plumbing"},
@@ -1726,6 +1727,31 @@
         "reason": "A watch: a run with nothing stuck starts no land and writes 'none stuck'."
       },
       "macWindow": "LIGHT"
+    },
+    {
+      "id": "token-report",
+      "name": "Token report",
+      "what": "Each night counts the tokens every Claude job on the Mac used that day (her sessions, builders, reviewers, helpers and the Boss OS helpers) and why (which tool results filled their context), and compares the last 7 days with the 28 Nov 2026 baseline: a cut under a third is NOT WORKING.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "daily 23:30"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.token-report"
+        ]
+      },
+      "output": {
+        "metric": "jobs",
+        "floor": 1,
+        "runs": 1,
+        "reason": "A night that reads 0 jobs is NAMED STOP NO_TRANSCRIPTS (exit 3), UNREADABLE_FORMAT (exit 4) or TOO_FEW_ROWS (exit 5), never an empty all-fine; its last line is OUTPUT token-report <n> jobs."
+      },
+      "macWindow": "ANY"
     },
     {
       "id": "housekeeping",
