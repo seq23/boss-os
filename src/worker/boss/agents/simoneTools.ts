@@ -36,6 +36,7 @@ import { reviewedFreeDrafts } from "../router/experience";
 import { isIntakeKind } from "../../../shared/boss/governance";
 import { jobClassOf, SHORT } from "../../../shared/boss/aiRoles.mjs";
 import { SIMONE_MANAGED_SEATS, SIMONE_TOOL_STEPS, simoneRoutePreference } from "./simoneAuthority";
+import { OPERATIONS_ATTENTION_ROWS, OPERATIONS_PAGE_ROWS, OPERATIONS_SUMMARY_ISSUES } from "../../../shared/boss/simoneBudget.mjs";
 
 export const SIMONE_RECORD_READS = {
   morning: `SELECT day, updated_at, sent_at FROM morning_digests ORDER BY day DESC LIMIT 3`,
@@ -113,6 +114,15 @@ function inviteSpec(value: unknown, ownerText: string) {
     return null;
   }
 }
+
+type OperatingRow = { state: string; coverage: string };
+const ATTENTION_STATES = new Set(["missing", "unknown", "no_proof"]);
+const ATTENTION_COVERAGE = new Set(["unlisted", "not_running", "unknown"]);
+/** A row she must look at: not proven fine, or not covered, unless it is paused on purpose. */
+const needsAttention = (row: OperatingRow) => row.coverage !== "paused" &&
+  (ATTENTION_STATES.has(row.state) || ATTENTION_COVERAGE.has(row.coverage));
+const tally = (rows: OperatingRow[], key: keyof OperatingRow) =>
+  rows.reduce<Record<string, number>>((counts, row) => ({ ...counts, [row[key]]: (counts[row[key]] ?? 0) + 1 }), {});
 
 export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown }, now = Date.now()) {
   if (await operatingStopped(env.DB)) return { ok: false, code: "OWNER_STOPPED_OPERATIONS" } as const;
@@ -237,16 +247,28 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     return { ok: true, receipt: "model_routing", changed: Boolean(written?.meta.changes), selected: choice } as const;
   }
   if (request.tool === "operations") {
+    // Page 0 is the summary: what is wrong, with ids, and the counts, in ONE call. Pages 1..N walk the
+    // full list OPERATIONS_PAGE_ROWS at a time (28 Nov 2026: a 20-row pager spent 37 of her 100 calls
+    // on a 727-row inventory before she acted, and the daily wake hit SIMONE_STEP_CAP).
     const page = request.task == null ? 0 : Number(request.task);
     if (!Number.isSafeInteger(page) || page < 0 || page >= 100) {
       return { ok: false, code: "OPERATIONS_PAGE_REQUIRED" } as const;
     }
     const report = await operatingReport(env.DB, now);
     if (!report) return { ok: false, code: "OPERATIONS_NOT_CHECKED_TODAY" } as const;
-    const start = page * 20;
-    return { ok: true, receipt: "operations", day: report.day, total: report.rows.length,
-      issues: page === 0 ? report.issues.slice(0, 12) : [], issueCount: report.issues.length, proposal: report.proposal,
-      rows: report.rows.slice(start, start + 20), nextPage: start + 20 < report.rows.length ? page + 1 : null } as const;
+    const base = { ok: true, receipt: "operations", day: report.day, total: report.rows.length,
+      issueCount: report.issues.length, proposal: report.proposal } as const;
+    const pages = Math.ceil(report.rows.length / OPERATIONS_PAGE_ROWS);
+    if (page === 0) {
+      const attention = report.rows.filter(needsAttention);
+      return { ...base, counts: { state: tally(report.rows, "state"), coverage: tally(report.rows, "coverage") },
+        issues: report.issues.slice(0, OPERATIONS_SUMMARY_ISSUES),
+        attention: attention.slice(0, OPERATIONS_ATTENTION_ROWS), attentionCount: attention.length,
+        nextPage: pages ? 1 : null } as const;
+    }
+    const start = (page - 1) * OPERATIONS_PAGE_ROWS;
+    return { ...base, rows: report.rows.slice(start, start + OPERATIONS_PAGE_ROWS),
+      nextPage: page < pages ? page + 1 : null } as const;
   }
   if (Object.hasOwn(SIMONE_RECORD_READS, request.tool)) {
     const read = SIMONE_RECORD_READS[request.tool as keyof typeof SIMONE_RECORD_READS];

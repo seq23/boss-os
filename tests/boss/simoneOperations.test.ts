@@ -50,7 +50,54 @@ it("keeps one fresh inventory, makes it available to Simone, and publishes a sam
   await fileSimoneMessage(env, { source: "simone_daily", subject: "Operating check", body: "Read the results." });
   const call = (await claimSimone(env))!;
   await expect(simoneTool(env, { id: call.id, lease: call.lease, tool: "operations" }))
-    .resolves.toMatchObject({ ok: true, total: 1, rows: body.rows, issues });
+    .resolves.toMatchObject({ ok: true, total: 1, attention: body.rows, attentionCount: 1, issues,
+      counts: { state: { missing: 1 }, coverage: { listed: 1 } }, nextPage: 1 });
+  await expect(simoneTool(env, { id: call.id, lease: call.lease, tool: "operations", task: 1 }))
+    .resolves.toMatchObject({ ok: true, total: 1, rows: body.rows, nextPage: null });
+});
+
+/*
+ * 28 Nov 2026: "Simone's daily work" failed SIMONE_STEP_CAP. The operations read paged 20 rows a call,
+ * so a 727-row inventory cost 37 of her 100 tool calls before she acted. The faults now come in ONE
+ * call with their ids, and a full walk of 800 rows costs at most 10 calls, measured on the task row.
+ */
+it("hands Simone every fault with its id in one call and walks 800 rows in at most ten", async () => {
+  const { SIMONE_TOOL_STEPS } = await import("../../src/worker/boss/agents/simoneAuthority");
+  const day = dayIdInZone(Date.now());
+  const rows = Array.from({ length: 800 }, (_, i) => {
+    const fault = i % 26 === 0 && i < 780; // 30 faults spread through the list
+    const paused = i === 799; // a paused row is never a fault
+    return { id: `row-${i}`, name: `Row ${i}`, kind: "schedule", aim: "Run", evidence: fault ? "No proof." : "Ran today.",
+      coverage: paused ? "paused" : (fault && i % 4 === 0 ? "not_running" : "listed"),
+      state: paused ? "missing" : (fault ? (i % 4 === 0 ? "verified" : "missing") : "verified") };
+  });
+  const faults = rows.filter((r) => r.coverage === "not_running" || (r.coverage === "listed" && r.state === "missing")).map((r) => r.id);
+  expect(faults).toHaveLength(30);
+  const issues = faults.map((id) => `NOT WORKING: ${id} — no proof.`);
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('simone_operations', ?, ?)")
+    .bind(JSON.stringify({ day, rows, issues, proposal: null }), Date.now()).run();
+  const id = await fileSimoneMessage(env, { source: "simone_daily", subject: "Simone’s daily work", body: "Read the inventory." }, "budget", 1);
+  const call = (await claimSimone(env, 2))!;
+  expect(call.id).toBe(id);
+  const steps = async () => (await row<{ n: number }>("SELECT json_extract(input, '$.simone_tool_steps') AS n FROM tasks WHERE id = ?", id))!.n;
+  const summary = await simoneTool(env, { id, lease: call.lease, tool: "operations" }) as Record<string, any>;
+  expect(await steps()).toBe(1);
+  expect(summary).toMatchObject({ ok: true, total: 800, attentionCount: 30, issueCount: 30, nextPage: 1 });
+  expect(summary.attention.map((r: { id: string }) => r.id)).toEqual(faults);
+  expect(summary.issues).toEqual(issues);
+  expect(summary.counts.coverage).toMatchObject({ paused: 1 });
+  expect(summary.rows).toBeUndefined();
+  const seen: string[] = [];
+  let page: number | null = summary.nextPage;
+  while (page != null) {
+    const result = await simoneTool(env, { id, lease: call.lease, tool: "operations", task: page }) as Record<string, any>;
+    expect(result.ok).toBe(true);
+    seen.push(...result.rows.map((r: { id: string }) => r.id));
+    page = result.nextPage;
+  }
+  expect(seen).toEqual(rows.map((r) => r.id));
+  expect(await steps()).toBeLessThanOrEqual(10);
+  expect(await steps()).toBeLessThan(SIMONE_TOOL_STEPS / 5);
 });
 
 it("hands the arrival check yesterday's agent mail and the reply cards each kept morning carried (28 Nov 2026)", async () => {

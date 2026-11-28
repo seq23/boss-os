@@ -10,7 +10,7 @@ import { dueLine, heldDue } from "../../../shared/boss/service/dueTime.mjs";
 import { sizeUsdIn } from "../../../shared/boss/intake/handoff.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
-import { SIMONE, SIMONE_TOOL_STEPS } from "./simoneAuthority";
+import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthority";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -101,12 +101,19 @@ export async function simoneMessageStatus(env: Env, id: string) {
   return { status: row.status, reply: result?.text ?? null };
 }
 
+/*
+ * The step cap stops the RUN; the attempts budget stops the JOB (28 Nov 2026: the first daily wake
+ * after #582 hit the cap once and was failed for good, the day's reading lost). A capped run below
+ * SIMONE_RUN_ATTEMPTS re-queues with SIMONE_STEP_CAP on the record, and the next claim resets the
+ * steps; the cap on the last attempt is terminal. Bounded: attempts x SIMONE_TOOL_STEPS calls.
+ */
 export async function releaseSimone(env: Env, id: string, lease: number, code: string) {
+  const capped = `json_extract(input, '$.simone_tool_steps') >= ?`;
   const result = await env.DB.prepare(
-    `UPDATE tasks SET status = CASE WHEN json_extract(input, '$.simone_tool_steps') >= ? THEN 'failed' ELSE 'queued' END,
-       started_at = NULL, error = CASE WHEN json_extract(input, '$.simone_tool_steps') >= ? THEN 'SIMONE_STEP_CAP' ELSE ? END
+    `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' ELSE 'queued' END,
+       started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END
        WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`,
-  ).bind(SIMONE_TOOL_STEPS, SIMONE_TOOL_STEPS, code, id, SIMONE, lease).run();
+  ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS, code, id, SIMONE, lease).run();
   return Boolean(result.meta.changes);
 }
 
