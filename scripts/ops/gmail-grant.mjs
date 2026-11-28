@@ -24,14 +24,24 @@
  * A RE-RUN REPLACES A WORKING GRANT ONLY AFTER THE NEW ONE HAS PASSED every check above; until the one
  * vault write, the old keys stay as they were.
  *
- * NOTHING IS REVOKED: not a refused grant, not the old one a re-run replaces. Google's revoke ends the
- * client's whole grant on that account, and this client also holds the nightly Drive backups of three
- * accounts (rclone remotes gdrive, gdrive-sl, gdrive-cc, read 28 Nov 2026), so a revoke here would stop
- * them and the new grant with them. An unused refresh token simply goes unused (Google keeps at most
+ * NOTHING IS REVOKED: not a refused grant, not the old one a re-run replaces. Google's revoke ends this
+ * client's access on the account the token was made for ("access to all of that authorization's scopes
+ * … revoked simultaneously", Google's OAuth docs), and on her personal account the same client also
+ * holds the nightly Drive backup (rclone remote gdrive, read 28 Nov 2026). A revoke would stop that
+ * backup, and on a re-run the new grant too. The other two remotes (gdrive-sl, gdrive-cc) are other
+ * accounts and would not be touched. An unused refresh token simply goes unused (Google keeps at most
  * 100 per account and client and retires the oldest); she can remove any at myaccount.google.com/permissions.
  *
- * No token, code, secret or address is ever printed or logged; the pages the browser lands on hold
- * none either, load nothing from elsewhere and send no referrer.
+ * ONE SCOPE ON THE WIRE. The request never sends include_granted_scopes: that parameter is what makes
+ * Google's new token "also cover any scopes to which the user previously granted the application access",
+ * and Google does not support incremental authorization for installed apps at all. So the gdrive grant
+ * this client already holds on her account is not folded in. If Google ever answers with more than
+ * gmail.readonly anyway, nothing is saved and the stop says how to give the grant a client of its own.
+ *
+ * No token, code, secret or address is ever printed, logged or put in another process's arguments:
+ * the consent URL carries no login hint, so the `open` command line and the paste-this fallback hold
+ * only the public client id, the PKCE challenge and the one-run state. The pages the browser lands on
+ * hold none either, load nothing from elsewhere and send no referrer.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { execFile, spawn } from "node:child_process";
@@ -89,12 +99,11 @@ export function ownerAddress(env = process.env) {
 const b64url = (buf) => Buffer.from(buf).toString("base64url");
 
 /** Google's consent page for this one grant: gmail.readonly only, offline, consent shown every time. */
-export function authUrl({ clientId, redirectUri, state, challenge, hint }) {
+export function authUrl({ clientId, redirectUri, state, challenge }) {
   const q = new URLSearchParams({
     client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope: READONLY,
     access_type: "offline", prompt: "consent", state, code_challenge: challenge, code_challenge_method: "S256",
   });
-  if (hint) q.set("login_hint", hint);
   return `${AUTH}?${q}`;
 }
 
@@ -127,7 +136,8 @@ export function waitForCode({ state, timeoutMs = SIGN_IN_TIMEOUT_MS, onListening
     const server = createServer((req, res) => {
       if (done) { res.writeHead(410).end(); return; }
       if (req.method !== "GET") { res.writeHead(405).end(); return; }
-      const url = new URL(req.url ?? "/", redirectUri);
+      let url;
+      try { url = new URL(req.url ?? "/", redirectUri); } catch { res.writeHead(400).end(); return; }
       if (url.pathname !== "/") { res.writeHead(404).end(); return; }
       if (!sameText(url.searchParams.get("state"), state)) {
         page(res, 400, "Not this sign-in", "This page was not opened by the sign-in running in your Terminal. Nothing was saved.");
@@ -140,7 +150,8 @@ export function waitForCode({ state, timeoutMs = SIGN_IN_TIMEOUT_MS, onListening
         finish(new GrantStop("SIGN_IN_NOT_GIVEN", `Google sent back no access${/^[a-z_]{1,40}$/.test(error ?? "") ? ` (${error})` : ""}. ${NOTHING_SAVED} ${AGAIN}`));
         return;
       }
-      page(res, 200, "Signed in", "You can close this tab and go back to the Terminal.");
+      // The account and scope are checked after this page: only the Terminal says whether it worked.
+      page(res, 200, "Finishing in your Terminal", "Google answered. Go back to the Terminal: it says Done when your Gmail is connected, or why not. You can close this tab.");
       finish(null, { code, redirectUri });
     });
     const timer = setTimeout(() => finish(new GrantStop("NO_SIGN_IN",
@@ -198,13 +209,23 @@ export async function exchangeCode({ fetchImpl = fetch, client, code, verifier, 
   return { access: body.access_token, refresh: body.refresh_token };
 }
 
+/** Google's structured error reasons: `error.errors[].reason` and `error.details[].reason`. */
+export function googleReasons(body) {
+  const error = body && typeof body === "object" ? body.error : null;
+  if (!error || typeof error !== "object") return [];
+  return [...(Array.isArray(error.errors) ? error.errors : []), ...(Array.isArray(error.details) ? error.details : [])]
+    .map((item) => item?.reason).filter((reason) => typeof reason === "string");
+}
+/** The reasons Google gives when the Gmail API is switched off in the client's Cloud project. */
+const API_OFF = new Set(["accessNotConfigured", "SERVICE_DISABLED"]);
+
 /** Which mailbox the token reads: Gmail's own read-only profile (emailAddress), lower-cased. */
 export async function grantedAddress({ fetchImpl = fetch, access }) {
   let profile;
   try { profile = await gmailProfile(access, fetchImpl); } catch {
     throw new GrantStop("GOOGLE_UNREACHABLE", `Google could not be reached to read which account signed in. ${NOTHING_SAVED} ${AGAIN}`);
   }
-  if (profile.status === 403 && /accessNotConfigured|SERVICE_DISABLED|has not been used|is disabled/i.test(JSON.stringify(profile.body ?? {}))) {
+  if (profile.status === 403 && googleReasons(profile.body).some((reason) => API_OFF.has(reason))) {
     throw new GrantStop("GMAIL_API_OFF", [
       `The Gmail API is turned off in the Google Cloud project that owns this sign-in app. ${NOTHING_SAVED}`,
       "  console.cloud.google.com, signed in as your personal Gmail → the project that holds the Desktop OAuth client → APIs & Services → Library → Gmail API → Enable.",
@@ -255,7 +276,7 @@ export async function runGrant({
   const { code, redirectUri } = await waitForCode({
     state, timeoutMs,
     onListening: async (redirect) => {
-      const url = authUrl({ clientId: client.id, redirectUri: redirect, state, challenge, hint: owner });
+      const url = authUrl({ clientId: client.id, redirectUri: redirect, state, challenge });
       try { await openBrowser(url); } catch { say(`Your browser did not open. Paste this into it:\n${url}`); }
     },
   });

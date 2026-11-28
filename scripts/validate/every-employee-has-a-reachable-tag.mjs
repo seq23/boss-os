@@ -154,8 +154,8 @@ export function authorisationIsTheSender(handlerSource) {
   if (!BOSS_INTAKE_SENDERS.every((a) => isOwner(a, ""))) bad.push("isOwner() rejects an address on its own allowlist.");
   if (!isOwner("work@example.com", " , WORK@EXAMPLE.COM , ")) bad.push("isOwner() rejects a configured owner address.");
   if (isOwner("attacker@example.com", "work@example.com")) bad.push("isOwner() accepts an unconfigured address.");
-  const ok = (h, from = "seq.taylor@gmail.com") => authenticationVerdict(h, from).passed;
-  const GENUINE = "mx.cloudflare.net; dkim=pass header.d=gmail.com header.s=20260707 header.b=AbCd; dmarc=pass header.from=gmail.com policy.dmarc=none; spf=pass (mx.cloudflare.net: domain of seq.taylor@gmail.com designates 2607:f8b0::1 as permitted sender) smtp.mailfrom=seq.taylor@gmail.com; arc=none";
+  const ok = (h, from = "owner.fixture@gmail.com") => authenticationVerdict(h, from).passed;
+  const GENUINE = "mx.cloudflare.net; dkim=pass header.d=gmail.com header.s=20260707 header.b=AbCd; dmarc=pass header.from=gmail.com policy.dmarc=none; spf=pass (mx.cloudflare.net: domain of owner.fixture@gmail.com designates 2607:f8b0::1 as permitted sender) smtp.mailfrom=owner.fixture@gmail.com; arc=none";
   if (ok(null)) bad.push("authenticationVerdict() treated a MISSING Authentication-Results header as a pass — an unchecked message would be trusted.");
   if (ok("mx.cloudflare.net; spf=pass; dkim=pass")) bad.push("authenticationVerdict() accepted SPF and DKIM without DMARC — those authenticate the envelope, not the From: header the allowlist trusts.");
   if (ok("mx.cloudflare.net; dmarc=fail header.from=gmail.com")) bad.push("authenticationVerdict() accepted an explicit dmarc=fail.");

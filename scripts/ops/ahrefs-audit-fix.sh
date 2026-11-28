@@ -7,7 +7,7 @@
 # or acquires a merge.
 #
 # WHY THIS CANNOT BE AN AGENT IN THE CLOUD — three reasons, any one sufficient:
-#   · It reads the CONTENTS of seq.taylor@gmail.com. The Claude Code runner strips every credential
+#   · It reads the CONTENTS of her personal Gmail. The Claude Code runner strips every credential
 #     matching KEY|TOKEN|SECRET|PASSCODE, deliberately, so a cloud agent cannot reach her mail.
 #   · It needs working copies of her repositories, git and gh. A Worker has none of those.
 #   · The fix has to be proven by each repository's OWN validators before a PR is opened, which
@@ -279,7 +279,7 @@ if [ -z "${SR_SCOPE_REPO:-}" ] && { [ -z "${AHREFS_DIGEST:-}" ] || [ ! -s "$AHRE
     exit 13
   else
     say "NAMED STOP [HER_ACCOUNT] no working personal Gmail read-only grant (none yet, or Google refused it: npm run gmail:grant); the Ahrefs mail is read through the connector this pass."
-    AI_RUN_CLAUDE_MODEL="$MODEL" "$AI_RUN" --role "$DIGEST_ROLE" --out "$AHREFS_DIGEST" -- "Read seq.taylor@gmail.com through the Gmail connector for every Ahrefs Site Audit email of the last 8 days. Run these searches and record each one: from:sa@ahrefs.com newer_than:8d in:anywhere, and from:ahrefs.com newer_than:8d in:anywhere. Ahrefs sends two kinds and both count: the weekly report, and one alert email per issue whose subject is '(Project) Issue name: N URLs' (for example '(Spry) 3XX redirect: 2 URLs'), which never contains the words Site Audit. Change nothing and fix nothing. Reply with ONLY a markdown digest. Its first line is always, even in a week with no mail, SEARCHED: mailbox=<the address you read> since=<YYYY-MM-DD> until=<YYYY-MM-DD> messages=<total emails read> queries=<each search, separated by | >. Then, for each project, the site, the crawl date, the health score if given, and every issue named with its count and severity, exactly as the mail says. If there were none, keep the SEARCHED line first and then reply with the line NO AHREFS SITE AUDIT MAIL THIS WEEK followed by every search you ran and how many emails each returned." >> "$RUN_LOG" 2>&1
+    AI_RUN_CLAUDE_MODEL="$MODEL" "$AI_RUN" --role "$DIGEST_ROLE" --out "$AHREFS_DIGEST" -- "Read my personal Gmail through the Gmail connector for every Ahrefs Site Audit email of the last 8 days. Run these searches and record each one: from:sa@ahrefs.com newer_than:8d in:anywhere, and from:ahrefs.com newer_than:8d in:anywhere. Ahrefs sends two kinds and both count: the weekly report, and one alert email per issue whose subject is '(Project) Issue name: N URLs' (for example '(Spry) 3XX redirect: 2 URLs'), which never contains the words Site Audit. Change nothing and fix nothing. Reply with ONLY a markdown digest. Its first line is always, even in a week with no mail, SEARCHED: mailbox=<the address you read> since=<YYYY-MM-DD> until=<YYYY-MM-DD> messages=<total emails read> queries=<each search, separated by | >. Then, for each project, the site, the crawl date, the health score if given, and every issue named with its count and severity, exactly as the mail says. If there were none, keep the SEARCHED line first and then reply with the line NO AHREFS SITE AUDIT MAIL THIS WEEK followed by every search you ran and how many emails each returned." >> "$RUN_LOG" 2>&1
     DIGEST_RC=$?
     if [ ! -s "$AHREFS_DIGEST" ]; then
       say "NAMED STOP [NO_DIGEST] the brain step (rc=$DIGEST_RC) wrote no Ahrefs digest; the next run retries."

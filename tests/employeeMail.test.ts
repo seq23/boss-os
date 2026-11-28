@@ -15,12 +15,12 @@ describe("employeeMail", () => {
     const danielle = sendersFor("Danielle")[0]!;
     expect(danielle.reply_to).toBe("danielle@sequoiataylor.com");
     expect(danielle.tag).toBe("#danielle");
-    const p = employeeMail(danielle, { to: "seq.taylor@gmail.com", subject: "plan for WPP-llm [rc_1abc]", text: "t" });
+    const p = employeeMail(danielle, { to: "owner@example.test", subject: "plan for WPP-llm [rc_1abc]", text: "t" });
     expect(p.reply_to).toBe("danielle@sequoiataylor.com");
     expect(p.subject).toBe("Plan for WPP-llm");
     // The layout it went out in rides beside the code (owner, 7 Nov 2026); a text-only sender is a Note.
     expect(p.headers).toEqual({ "X-Boss-Ref": "rc_1abc", "X-Boss-Layout": "note" });
-    expect(p.to).toEqual(["seq.taylor@gmail.com"]);
+    expect(p.to).toEqual(["owner@example.test"]);
     expect(plainProblems(p)).toEqual([]);
     const tagged = employeeMail(danielle, { to: "x@y", subject: "#danielle DONE: x", text: "t" });
     expect(tagged.subject).toBe("Done: x");
