@@ -10,9 +10,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading,
+  billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading, unreadKeys,
 } from "../scripts/ops/risk-watch.mjs";
-import { classifyToniThread, reconcileToniReadings, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
+import { classifyToniThread, mailboxReading, reconcileToniReadings, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morning.mjs";
 import { alarmReading, alarmTargets } from "../src/shared/boss/scorecard/scorecard.mjs";
@@ -45,7 +45,10 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
     for (const answer of [[], [{ id: "wrong", kind: "other", vendor: "", detail: "" }]]) {
       expect(await classifyToniThread(thread, ["m1"], BILLING_MAIL, async () => reply(answer))).toEqual([{ id: "m1", at: thread[0]!.internalDate, kind: "uncertain" }]);
     }
-    await expect(classifyToniThread(thread, ["m1"], BILLING_MAIL, async () => ({ status: "unavailable", provider: "workers-ai" }) as never)).rejects.toThrow("did not classify every target");
+    // An outage names the reader's own cause (provider and status), never one fixed sentence (28 Nov 2026).
+    await expect(classifyToniThread(thread, ["m1"], BILLING_MAIL, async () => ({ status: "unavailable", why: "workers-ai 503: Workers Free inference failed (503)" }) as never))
+      .rejects.toThrow("The free reader could not read this thread (unavailable: workers-ai 503: Workers Free inference failed (503))");
+    await expect(classifyToniThread(thread, ["m1"], BILLING_MAIL, async () => ({ status: "unavailable" }) as never)).rejects.toThrow(/^The free reader could not read this thread \(unavailable\)$/);
     const list = vi.fn(async (_token: string, _query: string): Promise<[string, Set<string>][]> => [["thread", new Set(["m1"])]]);
     const load = async () => thread;
     const token = async () => "fixture";
@@ -58,6 +61,47 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
       read: async () => reply([{ id: "m1", kind: "payment_failed", vendor: "Vendor", detail: "" }]) });
     expect(list.mock.calls[0]?.[1]?.split(" ")[0]).toBe(list.mock.calls[1]?.[1]?.split(" ")[0]);
     expect(recovered).toMatchObject({ why: null, handled: 1, notices: [{ id: "m1" }], checkpoint: { through: NOW + 86_400_000 } });
+  });
+
+  it("a per-run read budget drains a backlog over the next runs; a stuck backlog is loud; a capped box holds prior alerts", async () => {
+    // 28 Nov 2026: 310 listed spry.vc messages, one full-thread read each, against a free allowance of about a hundred.
+    const ids = Array.from({ length: 7 }, (_, i) => `t${i}`);
+    const rows: [string, Set<string>][] = ids.map((id) => [id, new Set([`${id}-m`])]);
+    const list = vi.fn(async () => rows);
+    const load = async (id: string) => [message(`${id}-m`, "A receipt.")];
+    const read = vi.fn(async (input: { source: string }) => reply(JSON.parse(input.source).targets.map((id: string) => ({ id, kind: "other", vendor: "", detail: "" }))));
+    const token = async () => "fixture";
+    const first = await scanToniMailbox({ token, rule: BILLING_MAIL, now: NOW, list, load, read, budget: 3 });
+    expect(read).toHaveBeenCalledTimes(3);
+    expect(first).toMatchObject({ why: null, capped: true, count: 7, handled: 3, remaining: 4, checkpoint: { remaining: 4 } });
+    expect(first.checkpoint.through).toBeUndefined();
+    expect(first.checkpoint.pendingSince).toBe(NOW - 14 * 86_400_000);
+    // The line she would read: ok, the rest named; never a stop, never the old sentence.
+    const line = mailboxReading("charges:spry", { label: "spry.vc mailbox", ...first }, "through the full-thread reader");
+    expect(line).toEqual({ key: "charges:spry", state: "ok", line: "spry.vc mailbox: checked 3 of 7 listed messages; the other 4 are read on the next runs." });
+    // An incompletely read mailbox still cannot clear a prior alert.
+    const prior = { "billing-problem:vendor.example:prior": "alert" };
+    expect(unreadKeys(prior, { "billing-problem:vendor.example:prior": "spry" }, new Set(["spry"]))).toEqual(["billing-problem:vendor.example:prior"]);
+    // The next run reads the next three; the one after reads the last and closes the window.
+    const second = await scanToniMailbox({ token, rule: BILLING_MAIL, now: NOW + 1000, list, load, read, budget: 3, previous: first.checkpoint });
+    expect(second).toMatchObject({ why: null, capped: true, handled: 6, remaining: 1 });
+    const third = await scanToniMailbox({ token, rule: BILLING_MAIL, now: NOW + 2000, list, load, read, budget: 3, previous: second.checkpoint });
+    expect(third).toMatchObject({ why: null, capped: false, handled: 7, remaining: 0, checkpoint: { through: NOW + 2000 } });
+    expect(read).toHaveBeenCalledTimes(7);
+    // A backlog that did not shrink since the last run is a stop, with the counts.
+    const stuck = await scanToniMailbox({ token, rule: BILLING_MAIL, now: NOW + 3000, list, load, read, budget: 3, previous: { ...first.checkpoint, receipts: {}, remaining: 4 } });
+    expect(stuck.why).toBe("The backlog did not shrink since the last run (4 left, 4 before)");
+    expect(mailboxReading("charges:spry", { label: "spry.vc mailbox", ...stuck }).state).toBe("stop");
+    // An unfinished window never reaches back past twice the rule's days.
+    await scanToniMailbox({ token, rule: BILLING_MAIL, now: NOW, list, load, read, budget: 0, previous: { pendingSince: NOW - 90 * 86_400_000 } });
+    const after = Number(/^after:(\d+)/.exec(String((list.mock.calls.at(-1) as unknown as [string, string])[1]))?.[1]);
+    expect(after).toBe(Math.floor((NOW - 28 * 86_400_000) / 1000) - 1);
+  });
+
+  it("the fix job for an unread mailbox names the mailbox, never the raw key", () => {
+    const plan = planRisk([{ key: "charges:spry", state: "stop", was: "ok", line: "spry.vc mailbox: checked 97 of 310 listed messages." }]);
+    expect(plan.fixes[0]?.title).toBe("Toni cannot check the spry.vc mailbox for charges");
+    expect(planRisk([{ key: "charges:spry", state: "ok", was: "alert", line: "ok" }]).lines).toEqual(["The spry.vc mailbox for charges is back to normal."]);
   });
 
   const github = githubUsageReading({ usageItems: [{ grossAmount: 600, discountAmount: 600, netAmount: 0 }, { grossAmount: 41.75, discountAmount: 41.75, netAmount: 0 }] });

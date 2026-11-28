@@ -155,7 +155,9 @@ export async function classifyToniThread(thread, targets, rule, read = readWorke
   if (!verdicts && (result.status === "uncertain" || result.status === "ok")) {
     verdicts = new Map(ids.map((id) => [id, { id, kind: "uncertain", vendor: "", detail: "" }]));
   }
-  if (!verdicts) throw new Error("The free reader did not classify every target message");
+  // The reader's own cause, never one fixed sentence (28 Nov 2026: 213 threads failed as "did not classify
+  // every target message", and nothing said whether it was an outage, a rate limit or a refusal).
+  if (!verdicts) throw new Error(`The free reader could not read this thread (${result.status}${result.why ? `: ${result.why}` : ""})`);
   return thread.filter((message) => verdicts.has(message.id)).map((message) => {
     const { kind, vendor, detail } = verdicts.get(message.id);
     const base = { id: message.id, at: message.internalDate, kind };
@@ -171,6 +173,18 @@ export async function classifyToniThread(thread, targets, rule, read = readWorke
 }
 
 /**
+ * THE MOST MODEL READS ONE RUN MAKES (28 Nov 2026, as LP_READS_PER_RUN in lp-positive.mjs). One full-thread read
+ * per thread over a 14-day window with no subject filter listed 310 messages on 28 Nov against a free allowance
+ * of roughly a hundred such reads a day, shared with lp-daily; the run took 26 minutes and failed 213 of them.
+ * At the budget the scan stops with the window open (`capped`, `remaining`), and the next runs read the rest.
+ */
+export const TONI_READS_PER_RUN = 60;
+const readsPerRun = (env = process.env) => {
+  const n = Number(env.TONI_READS_PER_RUN);
+  return Number.isSafeInteger(n) && n > 0 ? n : TONI_READS_PER_RUN;
+};
+
+/**
  * Keep successful verdicts in the duty's existing state while an unread source holds the window open.
  * Newest first, and one thread that cannot be read never stops the rest (#584 review F1, same as #583 F4/F6):
  * a thread the model keeps calling `uncertain` is held for her on the third run (held-for-person.mjs), named
@@ -178,16 +192,19 @@ export async function classifyToniThread(thread, targets, rule, read = readWorke
  */
 export async function scanToniMailbox({
   token, rule, previous = {}, now = Date.now(), list = (access, query) => listLpTargets(access, query, readGmailJson),
-  load = (id, access) => lpReplyThread(id, access, readGmailJson), read, mailbox = "me",
+  load = (id, access) => lpReplyThread(id, access, readGmailJson), read, mailbox = "me", budget = readsPerRun(),
 }) {
   const floor = now - rule.days * DAY;
-  const since = Math.min(floor, previous.pendingSince ?? previous.through ?? floor);
+  // An unfinished window never grows past twice the rule's days (it had held open since 14 Nov 2026).
+  const since = Math.max(now - 2 * rule.days * DAY, Math.min(floor, previous.pendingSince ?? previous.through ?? floor));
   const receipts = Object.fromEntries(Object.entries(previous.receipts ?? {}).filter(([, row]) => row.at >= since));
   const store = { uncertain: { ...(previous.uncertain ?? {}) }, held: { ...(previous.held ?? {}) } };
   const heldNow = [];
   let why = null;
   let count = 0;
   let handled = 0;
+  let reads = 0;
+  let capped = false;
   try {
     const access = await token();
     const rows = await list(access, `after:${Math.floor(since / 1000) - 1} before:${Math.ceil(now / 1000)} -in:drafts -in:chats`);
@@ -195,12 +212,15 @@ export async function scanToniMailbox({
     for (const [threadId, targets] of rows) {
       const pending = [...targets].filter((id) => !Object.hasOwn(receipts, id) && !Object.hasOwn(store.held, id));
       if (pending.length) {
+        // A spent budget is progress, not a failure: no `why`, the window stays open, the rest wait.
+        if (reads >= budget) { capped = true; break; }
+        reads += 1;
         let classified;
         try {
           classified = await classifyToniThread(await load(threadId, access), pending, rule, read);
         } catch (error) {
           const text = String(error?.message ?? error);
-          why ??= text.slice(0, 140);
+          why ??= text.slice(0, 240);
           if (/FREE_ALLOWANCE_EXHAUSTED/.test(text)) break;
           continue;
         }
@@ -219,11 +239,28 @@ export async function scanToniMailbox({
   } catch (error) {
     why ??= String(error?.message ?? error).slice(0, 140);
   }
+  const remaining = Math.max(0, count - handled);
+  // A backlog that did not shrink since the last run is the loud one: a read that never drains is a fault.
+  if (!why && capped && Number.isSafeInteger(previous.remaining) && remaining >= previous.remaining) {
+    why = `The backlog did not shrink since the last run (${remaining} left, ${previous.remaining} before)`;
+  }
   const notices = Object.values(receipts);
   const held = Object.fromEntries(Object.entries(store.held).filter(([, row]) => (row.at ?? now) >= floor));
-  const checkpoint = why ? { through: previous.through, pendingSince: since, receipts, uncertain: store.uncertain, held }
+  const checkpoint = why || capped ? { through: previous.through, pendingSince: since, remaining, receipts, uncertain: store.uncertain, held }
     : { through: now, receipts: Object.fromEntries(Object.entries(receipts).filter(([, row]) => row.at >= floor)), uncertain: store.uncertain, held };
-  return { notices, checkpoint, count, handled, why, held: heldNow.map((id) => ({ id, link: store.held[id].link })) };
+  return { notices, checkpoint, count, handled, why, capped, remaining, held: heldNow.map((id) => ({ id, link: store.held[id].link })) };
+}
+
+/**
+ * One mailbox's line, in three states (28 Nov 2026). Read in full → ok. Capped by the per-run read budget
+ * (TONI_READS_PER_RUN) with the backlog shrinking → ok, the rest named as read on the next runs. Errored, or
+ * a backlog that did not shrink (the scan sets `why`) → stop, with the reader's own reason. Pure.
+ */
+export function mailboxReading(key, box, how) {
+  const status = `${box.label}: checked ${box.handled} of ${box.count} listed messages`;
+  if (box.why) return { key, state: "stop", line: `${status}. ${box.why}.` };
+  if (box.capped) return { key, state: "ok", line: `${status}; the other ${box.remaining} are read on the next runs.` };
+  return { key, state: "ok", line: `${status}${how ? ` ${how}` : ""}.` };
 }
 
 /** Her personal Gmail through the Claude connector, as before #584, while no read-only grant exists. */
@@ -236,14 +273,14 @@ export function scanToniConnector({ rule, previous = {}, now = Date.now(), ask =
   const options = { model: "claude-haiku-4-5-20251001", ...PERSONAL_GMAIL, evidence: `toni-${rule.days}d-personal` };
   const a = ask ? ask(prompt, options) : askClaudeJson(prompt, options);
   if (!a.ok || !Array.isArray(a.json)) {
-    return { notices: [], checkpoint: previous, count: 0, handled: 0, why: `Personal Gmail could not be read through the connector: ${a.ok ? "the answer was not a list" : a.why}`.slice(0, 140), held: [] };
+    return { notices: [], checkpoint: previous, count: 0, handled: 0, why: `Personal Gmail could not be read through the connector: ${a.ok ? "the answer was not a list" : a.why}`.slice(0, 140), capped: false, remaining: 0, held: [] };
   }
   const notices = a.json.filter((m) => rule.kinds.includes(m?.kind) && m?.id).map((m) => ({
     id: String(m.id), at: Number.isFinite(Date.parse(m.date)) ? Date.parse(m.date) : now, kind: m.kind,
     from_domain: String(m.from_domain ?? ""), from: String(m.from_domain ?? ""), subject: String(m.subject ?? "").slice(0, 140),
     date: String(m.date ?? ""), vendor: String(m.vendor ?? "").slice(0, 100), detail: String(m.detail ?? "").slice(0, 160),
   }));
-  return { notices, checkpoint: { through: now, receipts: {} }, count: a.json.length, handled: a.json.length, why: null, held: [], via: "connector" };
+  return { notices, checkpoint: { through: now, receipts: {} }, count: a.json.length, handled: a.json.length, why: null, capped: false, remaining: 0, held: [], via: "connector" };
 }
 
 export async function readToniMail(rule, previous, now, { grantOf = () => personalGrant(), connectorScan = scanToniConnector, only = null } = {}) {
