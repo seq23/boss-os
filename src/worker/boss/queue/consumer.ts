@@ -1343,7 +1343,9 @@ async function openRouteFixJob(env: Env, task: any, why: string): Promise<void> 
   const { admitTask } = await import("../tasks/admit");
   await admitTask(env, {
     title, lane: "ops", employee_id: "emp_repo",
-    input: { origin: "repair", repair_kind: "route_blocked_after_her_yes", prompt: `seq23/boss-os — the task ${task.id} ("${task.title}") was approved by the owner, released, and then refused by the model router: ${why} (intake_kind ${task.intake_kind}, sensitivity ${task.sensitivity}, model_access ${task.model_access}). It was failed under NAMED STOP [ROUTE_BLOCKED_AFTER_HER_YES] and she was not asked again (src/worker/boss/queue/consumer.ts). Find why intake classified it that way (src/worker/boss/intake/classify.ts): if the classification is wrong, fix the classifier at source with a test on this prompt's shape and requeue the task; if the work is truly private, run it on her Claude seat. Never raise a second approval for it.` },
+    // Repository work on Boss OS's own classifier, declared: the quoted title must not decide its class.
+    intake_kind: "repository",
+    input: { origin: "repair", repair_kind: "route_blocked_after_her_yes", prompt: `seq23/boss-os — the task ${task.id} ("${task.title}") was approved by the owner, released, and then refused by the model router: ${why} (intake_kind ${task.intake_kind}, sensitivity ${task.sensitivity}, model_access ${task.model_access}). It was failed under NAMED STOP [ROUTE_BLOCKED_AFTER_HER_YES] and she was not asked again (src/worker/boss/queue/consumer.ts). Find why intake classified it that way (src/worker/boss/intake/classify.ts): if the classification is wrong, fix the classifier at source with a test on this prompt's shape, then admit the work again through the intake door (a requeue keeps the stored classification, routes/tasks.ts; for a repair, scripts/ops/reopen-repair.mjs <task id>); if the work is truly private, run it on her Claude seat. Never raise a second approval for it.` },
   } as any);
 }
 

@@ -10,6 +10,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { apiJson, row } from "./helpers";
 import { canEnterBuild, claimablePhase, openLoopRepairStale, planWaitsForOwner, repairOriginOf, REPAIR_KINDS } from "../../src/shared/boss/repoChange/lane.mjs";
+import { ownerTextProblems, repairReport, STOCK } from "../../src/shared/boss/repoChange/repairReport.mjs";
 
 const DEVICE = "mac-test";
 const claim = (id: string) => apiJson(`/api/repo-changes/${id}/claim`, { method: "POST", body: { device_id: DEVICE } });
@@ -40,6 +41,21 @@ describe("repairs never wait on the owner (25 Oct 2026)", () => {
     expect(planWaitsForOwner({ origin: "repair" })).toBe(false);
     expect(planWaitsForOwner({ origin: "owner" })).toBe(true);
     expect(planWaitsForOwner({})).toBe(true);
+  });
+
+  it("the invitations duty's and the router's fix jobs are repairs that never wait, with their own plain report (28 Nov 2026)", async () => {
+    for (const kind of ["invitations_mailbox_unread", "route_blocked_after_her_yes"]) {
+      expect(REPAIR_KINDS).toContain(kind);
+      expect(repairOriginOf({ origin: "repair", repair_kind: kind })).toEqual({ origin: "repair", repair_kind: kind });
+      const stock = (STOCK as Record<string, { broke: string; did: string }>)[kind];
+      expect(stock).toBeTruthy();
+      const r = repairReport({ kind, live: true });
+      expect(r.whatBroke).toBe(stock!.broke);
+      expect(ownerTextProblems(r.text)).toEqual([]);
+    }
+    const rc = await openTask({ origin: "repair", repair_kind: "invitations_mailbox_unread" });
+    expect(rc.origin).toBe("repair");
+    expect(planWaitsForOwner(rc)).toBe(false);
   });
 
   it("a REPAIR's plan goes straight to build: no plan email id needed, asks become decisions, BUILD is claimable", async () => {
