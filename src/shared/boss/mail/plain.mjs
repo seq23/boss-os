@@ -533,7 +533,7 @@ function cleanSection(sec) {
     data: sec.rows.data.map((r) => ({ ...r, url: okUrl(r.url) ? r.url : null, url_label: cleanText(r.url_label ?? "") || null, url2: okUrl(r.url2) ? r.url2 : null, url2_label: cleanText(r.url2_label ?? "") || null })),
   } : null;
   return {
-    title: cleanText(sec.title), note: sec.note ? cleanText(sec.note) : null, boxed: Boolean(sec.boxed), tone: sec.tone ?? null,
+    title: cleanText(sec.title), note: sec.note ? cleanText(sec.note) : null, boxed: Boolean(sec.boxed), list: Boolean(sec.list), tone: sec.tone ?? null,
     items, rows, full, cards: (sec.cards ?? []).map(cleanCard).filter((c) => c.title),
     link: sec.link && okUrl(sec.link.url) ? { label: cleanText(sec.link.label) || linkLabel(sec.link.url), url: sec.link.url } : null,
     empty: sec.empty === null ? null : (sec.empty ? cleanText(sec.empty) : "Nothing here today."),
@@ -579,7 +579,9 @@ function sectionHtml(sec) {
   if (sec.cards.length) { any = true; inner += sec.cards.map((c, i) => cardHtml(c, i + 1, "plain")).join(""); }
   if (sec.items.length) {
     any = true;
-    inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
+    // `list`: short items of one kind as bullets with a gap, so they never run together (ship-review sr_mx0wjnmo4ugb).
+    if (sec.list && sec.items.every((i) => !i.links.length && !i.runs)) inner += `<ul style="margin:0 0 8px;padding-left:20px">${sec.items.map((i) => `<li style="margin:0 0 8px;line-height:1.45">${linkify(i.text)}</li>`).join("")}</ul>`;
+    else inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
   }
   if (!any && sec.empty) { any = true; inner += `<p ${P}>${esc(sec.empty)}</p>`; }
   if (sec.link) { any = true; inner += `<p style="margin:4px 0 0"><a href="${esc(sec.link.url)}" ${BTN(false, sec.link.label)}>${esc(sec.link.label)}</a></p>`; }
@@ -612,7 +614,7 @@ function page(inner) {
  *   decide    up to three `{ title, body?, buttons: [{ label, url }] }` (a string is a title); `needs`
  *             (strings, the older name) are Decide items too. More than three: the first three show
  *             and one line says how many more and where.
- *   sections  `{ title, note?, boxed?, tone?: "done" | "decide", items?: (string | { text, links })[],
+ *   sections  `{ title, note?, boxed?, list? (bullets, link-free items), tone?: "done" | "decide", items?: (string | { text, links })[],
  *             rows?: { columns: [{ key, label }], data: [{ …cells, url?, url_label? }] }, cards?: […],
  *             link?: { label, url }, empty? }` — `empty: null` drops a section with nothing in it.
  *   details   strings (bullets) or `{ heading }`, under "Details" (what `fromLegacy` writes).

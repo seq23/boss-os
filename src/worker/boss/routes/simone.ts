@@ -4,7 +4,10 @@ import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
 import { claimSimone, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
-import { machineTokenOk } from "./openLoops";
+import { machineTokenOk, sha256 } from "./openLoops";
+import { recordAgentDecision } from "./decisions";
+import { simoneDecision, simoneWhy } from "../../../shared/boss/decisions/decisions.mjs";
+import { readJsonObject } from "../router/types";
 import { connectSimoneGoogle, disconnectSimoneGoogle, simoneAccountGate, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../agents/simoneAccounts";
 import { simoneTool } from "../agents/simoneTools";
 import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
@@ -109,9 +112,26 @@ simone.post("/tool", async (c) => {
   }
   const result = await simoneTool(c.env, b);
   if (containsCredential(JSON.stringify(result), c.env)) return ok(c, { ok: false, code: "SECRET_OUTPUT" });
+  await simoneDecided(c.env, b, result);
   if (result.ok && await operatingStopped(c.env.DB)) return ok(c, { ok: false, code: "OWNER_STOPPED_OPERATIONS" });
   return ok(c, result);
 });
+
+/**
+ * DECIDED FOR YOU (28 Nov 2026): a consequential tool that succeeded (`simoneDecision`) is also one row on her
+ * Decided for you page, why = the message her run answers. Keyed on the run, the tool and its arguments, so a
+ * retried call is one row. Never fails her tool: a refusal or outage is logged by name.
+ */
+async function simoneDecided(env: Env, b: { id: string; tool: string; task?: unknown }, result: any) {
+  const args = typeof b.task === "string" && b.task.length <= 2000 ? readJsonObject(b.task) : null;
+  const d = simoneDecision(b.tool, result, args);
+  if (!d) return;
+  const row = await env.DB.prepare(`SELECT input FROM tasks WHERE id = ?`).bind(b.id).first<{ input: string }>().catch(() => null);
+  let message: { source?: string; subject?: string; body?: string } | null = null;
+  try { message = row?.input ? JSON.parse(row.input) : null; } catch { message = null; }
+  const ref = `simone:${b.id}:${b.tool}:${(await sha256(typeof b.task === "string" ? b.task : JSON.stringify(b.task ?? null))).slice(0, 16)}`;
+  await recordAgentDecision(env.DB, { ...d, by: "Simone", business: "personal", why: simoneWhy(message), source: "agent", source_ref: ref });
+}
 
 simone.post("/handoff", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");

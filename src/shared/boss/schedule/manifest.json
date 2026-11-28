@@ -652,6 +652,7 @@
     "network": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Brokerage contact mail"}, "handled": {"count": "unavailable", "evidence": "Per-message contact receipt"}},
     "oneshot.hwk-money": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.oneshot.hwk-money", "oneShot": true},
     "open-loops-daily": {"owner": "Zora", "kind": "plumbing", "call": "runBossOpenLoops"},
+    "decided-daily": {"owner": "Simone", "kind": "plumbing", "call": "runBossDecided"},
     "outreach-tick": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Incoming outreach replies"}, "handled": {"count": "unavailable", "evidence": "Per-reply classification receipt"}, "call": "runBossOutreach"},
     "outside-locks": {"owner": "Toni", "kind": "reads-meaning", "freeReader": true, "source": {"count": "mail-listed", "state": "outside-locks", "evidence": "External account notices listed in both mailboxes"}, "handled": {"count": "mail-handled", "state": "outside-locks", "evidence": "Per-message lock classification receipt"}},
     "owner-mail-watch": {"owner": "Simone", "kind": "plumbing"},

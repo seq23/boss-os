@@ -136,6 +136,10 @@ export const api = {
   updates: () => call<{ rows: import("@shared/boss/mail/noticeGate.mjs").UpdateRow[]; summary: import("@shared/boss/mail/noticeGate.mjs").UpdatesSummary; line: string | null; days: number; notes?: { count: number | null; line: string } }>("/task-notices/updates"),
   markUpdateRead: (id: string, read: boolean) => call<{ id: string; read_at: number | null }>(`/task-notices/${encodeURIComponent(id)}/read`, post("", { read })),
   closeOpenLoop: (id: string, reason: string) => call<{ closed: string }>(`/open-loops/${encodeURIComponent(id)}/close`, post("", { reason })),
+  // Decided for you (28 Nov 2026): every consequential decision made for her (routes/decisions.ts).
+  decidedForYou: () => call<{ decisions: import("@shared/boss/decisions/decisions.mjs").Decision[]; since: string; today: string }>("/decisions"),
+  answerDecision: (id: string, body: { answer: "keep" | "change" | "undo"; text?: string }) =>
+    call<{ decision: import("@shared/boss/decisions/decisions.mjs").Decision; brain?: string; loop_opened?: boolean }>(`/decisions/${encodeURIComponent(id)}/answer`, post("", body)),
   growthPage: () => call<any>("/growth/page"),
   scorecard: () => call<{ state: { at: number; week: string; rows: Record<string, any> } | null; strays: any[]; dailyChecks?: Record<string, { day: string; status: string; note: string }>; workerChecks?: { id: string; name: string; state: string; evidence: string }[] }>("/scorecard"),
   validators: () => call<{ matrix: import("@shared/boss/validators/matrix.mjs").Matrix | null; summary: string | null; flagged: string | null }>("/validators"),

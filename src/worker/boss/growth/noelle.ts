@@ -38,6 +38,9 @@ import { latestReadings } from "../routes/growth";
 import { putMorningSection } from "../mail/morningSection";
 import { BOSS_ORIGIN } from "../../../shared/boss/research/page.mjs";
 import { DIRECTOR, loadRoster } from "./run";
+import { recordAgentDecision } from "../routes/decisions";
+import { noelleDecision } from "../../../shared/boss/decisions/decisions.mjs";
+import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { BACKLINKS, topicOf, namingProblems } from "../../../shared/boss/growth/director.mjs";
 
 const DAY_MS = 86_400_000;
@@ -200,6 +203,10 @@ export async function recordNotice(env: Env, body: any, now = Date.now()) {
   const link = typeof body.link === "string" && /^https:\/\/\S+$/.test(body.link) ? body.link : null;
   const line = noticeLine({ label: e.label, what: body.what.slice(0, 160), where: body.where.slice(0, 80), link });
   const written = await noticeOnce(env.DB, key, line, 0, now);
+  // Decided for you (28 Nov 2026): something went public, so it is one row on her page too, keyed on the
+  // same notice key (a replay is one row). Never fails the notice.
+  const brain = BRAIN_SLUGS.includes(e.brain) ? e.brain : "spry";
+  await recordAgentDecision(env.DB, noelleDecision({ label: e.label, what: body.what.slice(0, 160), where: body.where.slice(0, 80), link, key, why: body.why, business: brain }), now);
   return { written, duplicate: !written, why: null };
 }
 
