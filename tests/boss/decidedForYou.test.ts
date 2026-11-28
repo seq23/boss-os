@@ -125,14 +125,15 @@ describe("Decided for you: the morning section", () => {
 
   it("an empty window says so; a full one counts and lists the newest; once a day", async () => {
     expect((await runDecidedDaily(env as any, NOW)).ran).toBe(true);
-    expect(await section()).toMatchObject({ title: "Decided for you: nothing", lines: [{ text: "Nothing decided for you yesterday." }] });
+    expect(await section()).toMatchObject({ title: "Decided for you since yesterday", lines: [{ text: "Nothing decided for you yesterday." }] });
     expect((await runDecidedDaily(env as any, NOW + 60_000)).reason).toBe("already written today");
     await post(base({ at: NOW + 3_600_000 }));
     expect((await runDecidedDaily(env as any, NOW + 86_400_000)).count).toBe(1);
     const s = await section();
-    expect(s.title).toBe("Decided for you: 1");
-    expect(s.lines[0].text).toBe("coordinator: Moved the Porch & Party reels to 7 PM (Your taste).");
-    expect(s.lines[0].links[0].url).toMatch(/\/\?tab=decided&decision=dcn_/);
+    expect(s.title).toBe("Decided for you since yesterday (1)");
+    expect(s.note).toMatch(/^Already done; nothing is needed unless you disagree/);
+    expect(s.lines[0].text).toBe("Moved the Porch & Party reels to 7 PM. (Claude)");
+    expect(s.link.url).toMatch(/\/\?tab=decided$/);
   });
 
   it("a store that cannot be read writes \"couldn't read decisions\", never \"nothing decided\"", async () => {

@@ -153,14 +153,17 @@ export function morningSection(rows, { origin = "", failed = false } = {}) {
   const link = { label: "See every decision made for you →", url };
   if (failed) return { title: "Decided for you: couldn't read decisions", lines: [{ text: "Couldn't read decisions this morning. Nothing is lost; the page has them once it loads." }], link };
   const list = [...(rows ?? [])].sort((a, b) => b.at - a.at);
-  if (!list.length) return { title: "Decided for you: nothing", lines: [{ text: "Nothing decided for you yesterday." }], link };
-  const lines = list.slice(0, MAX_EMAIL_LINES).map((r) => ({
-    key: `decision:${r.id}`,
-    text: `${r.by}: ${String(r.what).replace(/\s+/g, " ").trim()} (${KIND_WORDS[r.kind] ?? r.kind}).`,
-    links: [{ label: "Open ›", url: `${url}&decision=${encodeURIComponent(r.id)}` }],
-  }));
-  return { title: `Decided for you: ${list.length}`, lines, link };
+  // Read by ship-review sr_mx0wfpw5vy4c (28 Nov 2026): say these are done and what she can do; plain
+  // sentences (the what, then who), no bare kind tags, one page link instead of a button per row.
+  const title = (n) => `Decided for you since yesterday${n ? ` (${n})` : ""}`;
+  if (!list.length) return { title: title(0), lines: [{ text: "Nothing decided for you yesterday." }], link };
+  const lines = list.slice(0, MAX_EMAIL_LINES).map((r) => ({ key: `decision:${r.id}`, text: `${sentence(r.what)} (${who(r.by)})`, links: [] }));
+  const note = "Already done; nothing is needed unless you disagree. On the page you can keep, change or undo each one.";
+  return { title: title(list.length), note, list: true, lines, link: { ...link, label: list.length > MAX_EMAIL_LINES ? `See all ${list.length}: keep, change or undo them →` : "Keep, change or undo them →" } };
 }
+const WHO = Object.freeze({ coordinator: "Claude", builder: "Claude, builder", reviewer: "Claude, reviewer" });
+function who(by) { const b = String(by ?? "").trim(); return WHO[b.toLowerCase()] ?? b; }
+function sentence(what) { const t = String(what ?? "").replace(/\s+/g, " ").trim().replace(/[.\s]+$/, ""); return t.charAt(0).toUpperCase() + t.slice(1) + "."; }
 
 // ─── The agents' own records, read as decisions (no second log) ─────────────────────────────────────
 

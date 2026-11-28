@@ -163,7 +163,7 @@ export async function runDecidedDaily(env: Env, now = Date.now()): Promise<{ ran
   let rows: Decision[] = []; let failed = false;
   try { rows = await decisionsSince(env.DB, since); } catch (e) { failed = true; console.error(`decided for you: decisions not read (${e instanceof Error ? e.message : String(e)})`); }
   const sec = morningSection(rows, { origin: ORIGIN, failed });
-  const obj = { section: MORNING, at: new Date(now).toISOString(), decide: [], rows: [], title: sec.title, lines: sec.lines, link: sec.link };
+  const obj = { section: MORNING, at: new Date(now).toISOString(), decide: [], rows: [], ...sec };
   const problems = await putMorningSection(env.DB, { section: MORNING, job: JOB, day: today, obj, now });
   if (problems.length) return { ran: false, reason: `NAMED STOP [DECIDED_SECTION_REFUSED] ${problems.join("; ")}` };
   return { ran: true, count: rows.length, failed };

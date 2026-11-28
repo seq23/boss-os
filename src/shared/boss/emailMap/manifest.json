@@ -842,6 +842,7 @@
       "id": "decided-for-you-in-morning", "business": "personal",
       "what": "Decided for you: how many consequential decisions the team made for you since the last email, the newest five, and the page to keep, change or undo any of them",
       "name": "Decided for you",
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mx0wq4oz49wt (claude seat) looked at /private/tmp/claude-501/-Users-sequoiataylor/7f397cfd-0e70-44d9-87b2-daccadeec9b5/scratchpad/yd/review.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (16 captures: phone-390-light-focus-1.png, phone-390-light-focus-2.png, phone-390-light-focus-3.png, phone-390-light-1of5.png, phone-390-light-2of5.png, phone-390-light-3of5.png, phone-390-light-4of5.png, phone-390-light-5of5.png, laptop-1280-light-focus-1.png, laptop-1280-light-focus-2.png, laptop-1280-light-focus-3.png, laptop-1280-light-1of5.png, laptop-1280-light-2of5.png, laptop-1280-light-3of5.png, laptop-1280-light-4of5.png, laptop-1280-light-5of5.png), judged as email", "review": "sr_mx0wq4oz49wt"},
       "sender": "Simone", "owner": "Simone",
       "from": "Inside Simone's morning email", "to": "You",
       "when": "Daily, in the morning email (written from 5:00 AM Central)",

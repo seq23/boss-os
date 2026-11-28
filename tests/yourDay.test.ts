@@ -663,8 +663,11 @@ describe("Decided for you in her morning email (owner, 28 Nov 2026)", () => {
   it("the count, the newest five and the page; plain, in her words", async () => {
     const e = await day([1, 2, 3, 4, 5, 6, 7].map(row));
     expect(e.problems).toEqual([]);
-    expect(e.text).toContain("Decided for you: 7");
-    expect(e.text).toContain("Simone: Paused the synthetic job 1 (Business rule).");
+    expect(e.text).toMatch(/Decided for you since yesterday \(7\)/i);
+    expect(e.text).toContain("Already done; nothing is needed unless you disagree.");
+    expect(e.text).toContain("- Paused the synthetic job 1. (Simone)");
+    expect(e.text).toContain("See all 7: keep, change or undo them →");
+    expect(e.html).toMatch(/<ul[^>]*><li[^>]*>Paused the synthetic job 1\. \(Simone\)<\/li>/);
     expect(e.text).toContain("Paused the synthetic job 5");
     expect(e.text).not.toContain("Paused the synthetic job 6");
     expect(e.text).toContain("/?tab=decided");
