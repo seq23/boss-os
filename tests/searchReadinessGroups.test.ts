@@ -1,6 +1,6 @@
 /*
  * WHAT SEARCH READINESS COVERS (owner, 7 Nov 2026, personal brain "Names and groups"): friends' sites
- * + all of the Divine 10 (group key divine_9; Peace Be Still joined 18 Nov 2026) + support (no selling group since 10 Nov 2026: Porch & Party is friends & clients), each grid row naming its group and business; an Industry
+ * + all of the Divine 9 (her paid businesses, owner 28 Nov 2026; group key divine_9) + support (no selling group since 10 Nov 2026: Porch & Party is friends & clients), each grid row naming its group and business; an Industry
  * Guides vertical is never a business of its own; a sunsetting site is audited, never worked.
  */
 import { describe, it, expect } from "vitest";
@@ -16,7 +16,7 @@ describe("Search Readiness groups (7 Nov 2026)", () => {
   it("every grid row names a group and a business that group lists; every named business has a site or a named gap", () => {
     expect(rows.length).toBeGreaterThan(0);
     // Owner, 10 Nov 2026: Time-2-Read is one business with two apps; heygetonmylevel is not a business of its own.
-    // Owner, 18 Nov 2026: the Divine 9 became the Divine 10 with Peace Be Still (the key stays divine_9).
+    // Owner, 28 Nov 2026: "its still divine 9" — 5 apps, Time-2-Read, Industry Guides, 2 YouTube channels; We Keep You Spry is in it too.
     // Owner, 27 Nov 2026 (wkys brain): We Keep You Spry is her 11th offering, under Spry Labs; it joins this group.
     expect(groups.divine_9).toHaveLength(10);
     expect(rows.find((r) => r.domain === "wekeepyouspry.com")).toMatchObject({ group: "divine_9", business: "We Keep You Spry", entity_parent: "spry-labs" });
