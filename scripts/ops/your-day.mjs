@@ -1341,6 +1341,15 @@ export function buildDay(data, now = Date.now()) {
   const olLines = olSeen.shown.map((l) => ({ ...l, id: idFor("loop", l.seenKey) })).filter((l) => !isGone(l.id)).slice(0, MAX_OPEN_LOOP_LINES).map(({ id, text, links }) => ({ text, links: [...(links ?? []), dropLink(id, text)] }));
   const openLoopsSection = olLines.length ? { title: "Your open loops", items: olLines, link: null, empty: null } : null;
 
+  // 4b'''. Decided for you (owner, 28 Nov 2026: "an central place to look for all decisions you made for
+  // me"): the count since the last email, the newest five, the page (written by the Worker's tick,
+  // decisions.mjs `morningSection`). Her ask is the exception to "a block with nothing in it is left out":
+  // an empty day is one line, "Nothing decided for you yesterday", so silence never reads as nothing decided.
+  // A store that could not be read says "couldn't read decisions"; a copy that never came is the
+  // not-reported line ("decided" is expected daily).
+  const dfLines = (m.decided?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l })).filter((l) => String(l.text ?? "").trim());
+  const decidedSection = dfLines.length ? { title: m.decided.title ?? "Decided for you", items: dfLines.map(({ text, links }) => ({ text, links })), link: m.decided.link ?? null, empty: null } : null;
+
   // 4c. Brains (31 Oct 2026): Mondays one plain line, never red; the 1st of the month the scoreboard.
   const brainsSection = brainsSectionFor(data, now);
   const t2rGroupsSection = t2rGroupsSectionFor(data, now);
@@ -1419,6 +1428,7 @@ export function buildDay(data, now = Date.now()) {
       ...(doneShown.length ? [{ title: "Done for you", tone: "done", items: doneShown, empty: null }] : []),
       ...(gridRepos ? [gridRepos] : []),
       ...(openLoopsSection ? [openLoopsSection] : []),
+      ...(decidedSection ? [decidedSection] : []),
       ...(growthSection ? [growthSection] : []),
       ...(scorecardSection ? [scorecardSection] : []),
       ...(operatingSection ? [operatingSection] : []),

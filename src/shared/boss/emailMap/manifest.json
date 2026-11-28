@@ -839,6 +839,17 @@
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/your-day.mjs"] }]
     },
     {
+      "id": "decided-for-you-in-morning", "business": "personal",
+      "what": "Decided for you: how many consequential decisions the team made for you since the last email, the newest five, and the page to keep, change or undo any of them",
+      "name": "Decided for you",
+      "sender": "Simone", "owner": "Simone",
+      "from": "Inside Simone's morning email", "to": "You",
+      "when": "Daily, in the morning email (written from 5:00 AM Central)",
+      "runs": "folded", "trigger": "Part of Simone's morning email",
+      "pause": "Pausing the morning email pauses it",
+      "code": [{ "repo": "boss-os", "paths": ["src/worker/boss/routes/decisions.ts", "src/shared/boss/decisions/decisions.mjs", "scripts/ops/your-day.mjs"] }]
+    },
+    {
       "id": "brains-lines", "business": "personal",
       "what": "Brains: the scoreboard grid on the 1st and one line from the weekly check on Mondays",
       "name": "Brains lines",

@@ -28,6 +28,7 @@
     "check:changed": "node scripts/ops/check-changed.mjs",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true",
     "practice": "node scripts/vault/vault.mjs run -- node scripts/ops/practice.mjs",
+    "decided": "node scripts/vault/vault.mjs run -- node scripts/ops/decided.mjs",
     "hicks:dry-run": "node scripts/ops/hicks-update-dry-run.mjs",
     "brains:pull": "node scripts/brains/pull.mjs",
     "succession:build": "node scripts/ops/succession-book.mjs",

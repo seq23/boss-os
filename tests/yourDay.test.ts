@@ -651,3 +651,29 @@ describe("Noelle's growth section reaches the morning email (24 Nov 2026)", () =
     expect(none.text).not.toContain("Growth, from Noelle");
   });
 });
+
+describe("Decided for you in her morning email (owner, 28 Nov 2026)", () => {
+  // The Worker's own section builder, so the email reads exactly what the tick writes.
+  const day = async (rows: any[], opts: any = {}) => {
+    const { morningSection } = await import("../src/shared/boss/decisions/decisions.mjs");
+    const sec = morningSection(rows, { origin: "https://boss.sequoiataylor.com", ...opts });
+    return buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: { decided: { section: "decided", at: new Date(NOW).toISOString(), decide: [], rows: [], ...sec } } } as any, NOW);
+  };
+  const row = (n: number) => ({ id: `dcn_syn${n}`, at: NOW - n * 60_000, by: "Simone", what: `Paused the synthetic job ${n}`, kind: "business-rule" });
+  it("the count, the newest five and the page; plain, in her words", async () => {
+    const e = await day([1, 2, 3, 4, 5, 6, 7].map(row));
+    expect(e.problems).toEqual([]);
+    expect(e.text).toContain("Decided for you: 7");
+    expect(e.text).toContain("Simone: Paused the synthetic job 1 (Business rule).");
+    expect(e.text).toContain("Paused the synthetic job 5");
+    expect(e.text).not.toContain("Paused the synthetic job 6");
+    expect(e.text).toContain("/?tab=decided");
+  });
+  it("an empty day is one line, never left out; an unread store says so, never \"nothing\"", async () => {
+    const empty = await day([]);
+    expect(empty.text).toContain("Nothing decided for you yesterday.");
+    const down = await day([row(1)], { failed: true });
+    expect(down.text).toContain("couldn't read decisions");
+    expect(down.text).not.toMatch(/Nothing decided|synthetic job/);
+  });
+});

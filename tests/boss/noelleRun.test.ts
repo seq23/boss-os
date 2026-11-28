@@ -117,7 +117,7 @@ const fakeFetch = (files: Record<string, unknown>): typeof fetch => (async (url:
 const NOTHING: typeof fetch = fakeFetch({});
 
 beforeEach(async () => {
-  await env.DB.exec(`DELETE FROM noelle_runs; DELETE FROM noelle_actions; DELETE FROM growth_readings; DELETE FROM boss_task_notices WHERE from_name = 'Noelle';
+  await env.DB.exec(`DELETE FROM noelle_runs; DELETE FROM noelle_actions; DELETE FROM growth_readings; DELETE FROM boss_task_notices WHERE from_name = 'Noelle'; DELETE FROM decision;
     DELETE FROM morning_sections WHERE section = 'growth';`);
   await brain("porch-and-party", PNP); await brain("spry", SPRY); await brain("friends", FRIENDS); await brain("risk", RISK);
   await brain("west-peek", "## Settled decisions\n### Growth\n- 2026-11-20 — WPP-llm is watched.\n\n## Growth\n[MISSING]\n");
@@ -238,6 +238,11 @@ describe("a Notices line per publish: on her roster, keyed, https only, once", (
     expect(await json(await notice({ what: "again" }))).toEqual({ written: false, duplicate: true, why: null });
     const n = await rows(`SELECT body, needs_her FROM boss_task_notices WHERE from_name = 'Noelle'`);
     expect(n).toEqual([{ body: "Noelle published: Peace Be Still Ruth carousel, 7 slides Instagram and Facebook https://www.instagram.com/p/abc123/", needs_her: 0 }]);
+    // Decided for you (28 Nov 2026): the same publish is ONE public decision on her page, keyed on the notice key.
+    expect(await rows(`SELECT by, kind, source, source_ref, link, status, what FROM decision WHERE source_ref = 'noelle:peace-be-still:ruth-1'`)).toEqual([{
+      by: "Noelle", kind: "public", source: "agent", source_ref: "noelle:peace-be-still:ruth-1", link: "https://www.instagram.com/p/abc123/", status: "standing",
+      what: "Published Ruth carousel, 7 slides on Instagram and Facebook for Peace Be Still",
+    }]);
   });
 
   it("off her roster, without what/where, or a key not her business's is refused; an http link is never carried", async () => {
