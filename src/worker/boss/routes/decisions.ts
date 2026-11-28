@@ -20,6 +20,7 @@ import type { Env, Vars } from "../env";
 import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
 import { newId } from "../lib/id";
 import { dayIdInZone, wallClock, zonedTime } from "../../../shared/boss/timezone";
+import { dayOf } from "../../../shared/boss/schedule/clock.mjs";
 import { BRAIN_SLUGS, replaceSection, sectionBody } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
 import { putMorningSection } from "../mail/morningSection";
@@ -78,7 +79,7 @@ decisions.get("/", async (c) => {
   if (q.kind && !KINDS.includes(q.kind as any)) throw badRequest(`kind is one of ${KINDS.join(", ")}`);
   if (q.status && !STATUSES.includes(q.status)) throw badRequest(`status is one of ${STATUSES.join(", ")}`);
   if (q.business && q.business !== "all" && !BRAIN_SLUGS.includes(q.business)) throw badRequest("business is \"all\" or a brain");
-  const sinceDay = q.since ?? dayIdInZone(now - DEFAULT_DAYS * 86_400_000);
+  const sinceDay = q.since ?? dayOf(now, undefined, -DEFAULT_DAYS);
   const [y, m, d] = sinceDay.split("-").map(Number) as [number, number, number];
   const since = zonedTime(y, m, d, 0); // the start of that Central day
   const rows = await decisionsSince(c.env.DB, since, { business: q.business, kind: q.kind, status: q.status });
@@ -134,7 +135,7 @@ decisions.post("/:id/answer", async (c) => {
       `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, created_at, updated_at)
        SELECT ?,?,?,?,?,?,?,'not_finished','open','agent_report',?,? WHERE changes() = 1
          AND NOT EXISTS (SELECT 1 FROM owner_open_loops WHERE title = ? AND status = 'open')`,
-    ).bind(newId("olp"), loop.title, loop.finish_line, loop.next_step, loop.owner, dayIdInZone(now + 86_400_000), loop.business, now, now, loop.title),
+    ).bind(newId("olp"), loop.title, loop.finish_line, loop.next_step, loop.owner, dayOf(now, undefined, 1), loop.business, now, now, loop.title),
   ]);
   if (!r[0]?.meta.changes) throw conflict("You already answered this one");
   return ok(c, { decision: await c.env.DB.prepare(`SELECT * FROM decision WHERE id = ?`).bind(id).first(), brain: slug, loop_opened: Boolean(r[1]?.meta.changes) });
