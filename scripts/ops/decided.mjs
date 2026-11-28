@@ -19,9 +19,6 @@
  *   6 [BOSS_UNREACHABLE]    no answer, a server error, or an answer without the row
  */
 import { createHash } from "node:crypto";
-import { appendFileSync, mkdirSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { FUND_REFUSED, decisionProblems } from "../../src/shared/boss/decisions/decisions.mjs";
 import { BRAIN_SLUGS } from "../../src/shared/boss/brains/brain.mjs";
@@ -51,7 +48,7 @@ export function readArgs(argv, now = Date.now()) {
 }
 
 /** One run. Returns the exit code; prints one line. */
-export async function run(argv, { env = process.env, fetchImpl = fetch, out = console.log, err = console.error, now = Date.now(), logFile = null } = {}) {
+export async function run(argv, { env = process.env, fetchImpl = fetch, out = console.log, err = console.error, now = Date.now(), onLogged = null } = {}) {
   const stop = (code, tag, why) => { err(`NAMED STOP [${tag}] ${why}`); return code; };
   const a = readArgs(argv, now);
   if (a.refused) return stop(3, FUND_REFUSED, `${a.refused}; nothing was logged`);
@@ -73,11 +70,18 @@ export async function run(argv, { env = process.env, fetchImpl = fetch, out = co
   if (!res.ok || !d?.id || d.source_ref !== a.body.source_ref) return stop(6, "BOSS_UNREACHABLE", `Boss OS answered ${res.status} without the stored decision; nothing is confirmed logged`);
   const line = json.data.created ? `LOGGED ${d.id}: ${d.what}` : `ALREADY LOGGED ${d.id} (same ref): ${d.what}`;
   out(line);
-  // The Mac's own record (~/Library/Logs/decided.log), the PR's read-only outcome check. Ids and her words only.
-  if (logFile) { try { mkdirSync(dirname(logFile), { recursive: true }); appendFileSync(logFile, `${new Date(now).toISOString()} ${line}\n`); } catch { /* the row is stored; the log is a convenience */ } }
+  if (onLogged) { try { await onLogged(`${new Date(now).toISOString()} ${line}`); } catch { /* the row is stored; the log is a convenience */ } }
   return 0;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  run(process.argv.slice(2), { logFile: join(homedir(), "Library", "Logs", "decided.log") }).then((code) => process.exit(code), (e) => { console.error(`NAMED STOP [BOSS_UNREACHABLE] ${e?.message ?? e}`); process.exit(6); });
+  // The Mac's own record (~/Library/Logs/decided.log), the PR's read-only outcome check. Ids and her words only.
+  // Loaded here, not at the top: the module is also imported by the Workers test pool, which has no node:fs.
+  const onLogged = async (line) => {
+    const { appendFileSync, mkdirSync } = await import("node:fs");
+    const dir = `${process.env.HOME}/Library/Logs`;
+    mkdirSync(dir, { recursive: true });
+    appendFileSync(`${dir}/decided.log`, `${line}\n`);
+  };
+  run(process.argv.slice(2), { onLogged }).then((code) => process.exit(code), (e) => { console.error(`NAMED STOP [BOSS_UNREACHABLE] ${e?.message ?? e}`); process.exit(6); });
 }
