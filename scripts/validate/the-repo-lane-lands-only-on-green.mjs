@@ -151,8 +151,8 @@ export function guardProblems(lane) {
     ["not ready, preview sent, no second word", lane.canLand({ ...notReady, preview_sent_at: 10 }), false],
     ["not ready, second approved BEFORE the preview email", lane.canLand({ ...notReady, preview_sent_at: 10, land_approved_at: 9, land_approval_text: "approved" }), false],
     ["not ready, second approved AFTER the preview email", lane.canLand({ ...notReady, preview_sent_at: 10, land_approved_at: 11, land_approval_text: "approved" }), true],
-    ["not ready, forced by her", lane.canLand({ ...notReady, forced_by: "seq.taylor@gmail.com", forced_at: 5 }), true],
-    ["not ready, forced_by without forced_at", lane.canLand({ ...notReady, forced_by: "seq.taylor@gmail.com" }), false],
+    ["not ready, forced by her", lane.canLand({ ...notReady, forced_by: "owner@example.test", forced_at: 5 }), true],
+    ["not ready, forced_by without forced_at", lane.canLand({ ...notReady, forced_by: "owner@example.test" }), false],
     ["ready but she asked for a preview", lane.canLand({ ...full, publish_ready: 1, preview_forced: 1 }), false],
     ["publish_ready never said", lane.canLand({ ...full, publish_ready: null }), false],
     ["ready, plain", lane.canLand({ ...full, publish_ready: 1 }), true],
@@ -179,9 +179,9 @@ export function guardProblems(lane) {
     const got = typeof lane.preApprovalIn === "function" ? lane.preApprovalIn(text) : "(no preApprovalIn)";
     if (got !== want) bad.push(`preApprovalIn(${JSON.stringify(text)}): expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
   }
-  const preNotReady = { ...notReady, pre_approved_phrase: "your call", pre_approved_by: "seq.taylor@gmail.com", plan_approved_by: "seq.taylor@gmail.com (pre-approved in the request)" };
+  const preNotReady = { ...notReady, pre_approved_phrase: "your call", pre_approved_by: "owner@example.test", plan_approved_by: "owner@example.test (pre-approved in the request)" };
   if (lane.canLand(preNotReady).ok) bad.push("preview gate: a pre-approved NOT-ready row lands with neither a preview approval nor a force");
-  if (!lane.canLand({ ...preNotReady, forced_by: "seq.taylor@gmail.com", forced_at: 3 }).ok) bad.push("preview gate: a pre-approved not-ready row forced by her does not land");
+  if (!lane.canLand({ ...preNotReady, forced_by: "owner@example.test", forced_at: 3 }).ok) bad.push("preview gate: a pre-approved not-ready row forced by her does not land");
   if (!lane.canLand({ ...preNotReady, preview_sent_at: 10, land_approved_at: 11, land_approval_text: "approved" }).ok) bad.push("preview gate: a pre-approved not-ready row with her preview approval does not land");
   // K. seatEnv, run: the key never reaches the child; the plumbing does.
   const seat = lane.__seat;

@@ -23,7 +23,7 @@ const TUE_10_ET = Date.parse("2026-10-27T14:00:00Z");
 const meeting = {
   calendar_uid: "jo1", ical_uid: "jo1@google.com", title: "Sequoia + Jo (Fake Co)", scheduled_at: TUE_10_ET, duration_min: 150,
   join_url: "https://meet.google.com/aaa-bbbb-ccc", location: null, description: null,
-  attendees: [{ email: "seq.taylor@gmail.com", self: true }, { email: "jo@fakeco.example.org" }],
+  attendees: [{ email: "owner@example.test", self: true }, { email: "jo@fakeco.example.org" }],
 };
 const EMPTY = { mail: { count: 0, recent: [] }, bounces: [], meetings: [], cards: [], unanswered: null, purpose_hint: null, site: null };
 const RICH = {

@@ -13,7 +13,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GrantStop, READONLY, authUrl, ownerAddress, pickClient, runGrant, vaultSetMany, waitForCode } from "../scripts/ops/gmail-grant.mjs";
+import { connect } from "node:net";
+import { GrantStop, READONLY, authUrl, googleReasons, ownerAddress, pickClient, runGrant, vaultSetMany, waitForCode } from "../scripts/ops/gmail-grant.mjs";
 import { probePersonalGrant } from "../scripts/ops/credential-check.mjs";
 import { PERSONAL_GRANT_REJECTED, personalGrant, readToniMail } from "../scripts/ops/lib/toni-mail.mjs";
 import { personalSearch, receiptFor } from "../scripts/ops/lib/simone-operations.mjs";
@@ -63,15 +64,15 @@ function google({ scope = READONLY, address = OWNER, exchange = 200, refresh = 2
 
 /** Plays Google's redirect back to the loopback server, as her browser would. */
 function browser({ state, params }: { state?: string; params?: Record<string, string> } = {}) {
-  const seen: { url?: URL; status?: number; page?: string } = {};
-  const open = async (url: string) => {
+  const seen: { url?: URL; status?: number; page?: string; done?: Promise<void> } = {};
+  const open = (url: string) => (seen.done = (async () => {
     seen.url = new URL(url);
     const redirect = seen.url.searchParams.get("redirect_uri")!;
     const q = new URLSearchParams(params ?? { state: state ?? seen.url.searchParams.get("state")!, code: SECRET_VALUES.code, scope: READONLY });
     const response = await fetch(`${redirect}/?${q}`);
     seen.status = response.status;
     seen.page = await response.text();
-  };
+  })());
   return { open, seen };
 }
 
@@ -84,6 +85,7 @@ async function grant(opts: Parameters<typeof runGrant>[0] & { googleOpts?: Param
   try {
     await runGrant({ env: ENV, fetchImpl, openBrowser: nav.open, save, say: (l) => lines.push(l), timeoutMs: 5_000, ...opts });
   } catch (e) { error = e; }
+  await nav.seen.done?.catch(() => {});
   const output = [...lines, error instanceof Error ? error.message : "", nav.seen.page ?? ""].join("\n");
   return { save, lines, error, output, seen: nav.seen };
 }
@@ -103,6 +105,12 @@ describe("the sign-in (scripts/ops/gmail-grant.mjs)", () => {
     expect(url.searchParams.get("code_challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(url.searchParams.get("redirect_uri")).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(url.searchParams.has("include_granted_scopes")).toBe(false);
+    // Her address never rides in the URL: it would be in the `open` argv and the paste-this fallback (review N1).
+    expect(url.searchParams.has("login_hint")).toBe(false);
+    expect(url.href.toLowerCase()).not.toContain(OWNER.split("@")[0]);
+    // The tab says the Terminal decides, never "Signed in" before the checks have run (review N6).
+    expect(seen.page).toContain("Finishing in your Terminal");
+    expect(seen.page).not.toMatch(/Signed in/i);
     expect(save).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledWith({
       TONI_GMAIL_CLIENT_ID: SECRET_VALUES.clientId, TONI_GMAIL_CLIENT_SECRET: SECRET_VALUES.clientSecret, TONI_GMAIL_REFRESH_TOKEN: SECRET_VALUES.refresh,
@@ -211,6 +219,57 @@ describe("the sign-in (scripts/ops/gmail-grant.mjs)", () => {
     expect(result.code).toBe(SECRET_VALUES.code);
     await new Promise((r) => setTimeout(r, 50));
     await expect(fetch(`${redirect}/?state=the-right-state&code=second`)).rejects.toThrow();
+  });
+
+  it("a browser that will not open: the paste-this URL is printed, and it holds no address and no secret", async () => {
+    const lines: string[] = [];
+    await expect(runGrant({ env: ENV, fetchImpl: google().fetchImpl, openBrowser: async () => { throw new Error("no browser"); },
+      save: vi.fn(), say: (l) => lines.push(l), timeoutMs: 300 })).rejects.toMatchObject({ code: "NO_SIGN_IN" });
+    const printed = lines.join("\n");
+    expect(printed).toContain("https://accounts.google.com/o/oauth2/v2/auth?");
+    expect(printed.toLowerCase()).not.toContain(OWNER.split("@")[0]);
+    expect(printed).not.toMatch(TOKEN_SHAPED);
+  });
+
+  it("Gmail API off is read from Google's error reasons, never from its message text (review N5)", async () => {
+    expect(googleReasons({ error: { errors: [{ reason: "accessNotConfigured" }], details: [{ reason: "SERVICE_DISABLED" }, {}] } }))
+      .toEqual(["accessNotConfigured", "SERVICE_DISABLED"]);
+    expect(googleReasons(null)).toEqual([]);
+    expect(googleReasons({ error: "x" })).toEqual([]);
+    const profileFetch = (body: unknown) => (async (url: string | URL, init?: RequestInit) => (String(url).includes("/profile")
+      ? json(body, 403) : google().fetchImpl(url, init))) as unknown as typeof fetch;
+    const off = await grant({ fetchImpl: profileFetch({ error: { code: 403, errors: [{ reason: "accessNotConfigured" }] } }) });
+    expect((off.error as GrantStop).code).toBe("GMAIL_API_OFF");
+    // The same words with no reason Google stands behind are just an unreadable profile, not a guess.
+    const words = await grant({ fetchImpl: profileFetch({ error: { code: 403, message: "Gmail API has not been used in project 1 before or it is disabled" } }) });
+    expect((words.error as GrantStop).code).toBe("PROFILE_UNREADABLE");
+    expect(off.save).not.toHaveBeenCalled();
+    expect(words.save).not.toHaveBeenCalled();
+  });
+
+  it("a malformed request from another local process is answered 400 and the sign-in keeps waiting (review N7)", async () => {
+    const result = await waitForCode({
+      state: "s", timeoutMs: 5_000,
+      onListening: async (uri) => {
+        const { port } = new URL(uri);
+        const status = await new Promise<string>((resolve, reject) => {
+          const socket = connect(Number(port), "127.0.0.1", () => socket.write("GET //[ HTTP/1.1\r\nHost: x\r\n\r\n"));
+          socket.on("data", (d) => { resolve(String(d).split("\r\n")[0] ?? ""); socket.destroy(); });
+          socket.on("error", reject);
+        });
+        expect(status).toBe("HTTP/1.1 400 Bad Request");
+        await fetch(`${uri}/?state=s&code=after`);
+      },
+    });
+    expect(result.code).toBe("after");
+  });
+
+  it("a code exchange that reports the drive grant this client already holds is refused, with the steps to a client of its own (review N4)", async () => {
+    const { save, error } = await grant({ googleOpts: { scope: `https://www.googleapis.com/auth/drive ${READONLY}` } });
+    expect((error as GrantStop).code).toBe("NOT_READ_ONLY");
+    expect((error as Error).message).toMatch(/Desktop app/);
+    expect((error as Error).message).toMatch(/TONI_GMAIL_CLIENT_ID/);
+    expect(save).not.toHaveBeenCalled();
   });
 
   it("stops before opening the browser when the vault has no address to compare, or no Desktop client", async () => {

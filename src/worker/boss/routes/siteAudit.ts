@@ -1,7 +1,7 @@
 /**
  * WHERE DANIELLE'S WEEKLY AUDIT RUN REPORTS BACK.
  *
- * `duty_site_audit_repair` runs from launchd on her Mac — it reads `seq.taylor@gmail.com`, maps the
+ * `duty_site_audit_repair` runs from launchd on her Mac — it reads her personal Gmail, maps the
  * Ahrefs projects onto repositories by the domains their own REPO_IDENTITY.md declares, fixes the
  * causes at source, and opens a pull request per repository. None of that can happen in a Worker.
  * This is the endpoint it posts its conclusions to, and it is the link that makes the duty a duty

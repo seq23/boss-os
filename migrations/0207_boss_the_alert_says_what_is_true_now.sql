@@ -148,7 +148,7 @@ INSERT OR IGNORE INTO credential_probes
   ('cred_kdp_mail_via_workspace', 'A path to the KDP mail that does not need the connector',
    'Whether Simone can keep working when the claude.ai connector expires. Right now she cannot: the connector is the single point of failure on the publishing chase.',
    'unknown',
-   'In Gmail as seq.taylor@gmail.com: Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address, enter staylor@spry.vc, and confirm the code Google sends there. Then Filters and Blocked Addresses, Create a new filter, From contains amazon.com, Create filter, tick Forward it to staylor@spry.vc. Takes about two minutes and forwards nothing but Amazon mail.',
+   'In Gmail, signed in to your personal Gmail: Settings, See all settings, Forwarding and POP/IMAP, Add a forwarding address, enter staylor@spry.vc, and confirm the code Google sends there. Then Filters and Blocked Addresses, Create a new filter, From contains amazon.com, Create filter, tick Forward it to staylor@spry.vc. Takes about two minutes and forwards nothing but Amazon mail.',
    36, unixepoch() * 1000, unixepoch() * 1000);
 
 -- ─── Toni takes the credentials, and stops being a seat with no work ────────

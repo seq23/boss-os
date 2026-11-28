@@ -4,7 +4,7 @@
  *
  * ─── What this guards ───────────────────────────────────────────────────────
  *
- * Owner, 10 September 2026: "i need an employee in Boss OS to search my seq.taylor@gmail.com for any
+ * Owner, 10 September 2026: "i need an employee in Boss OS to search my [personal Gmail] for any
  * ahref audit reports and auto fix those too." `duty_site_audit_repair` is that employee's standing
  * work. Three separate things can quietly stop being true about it, and all three look fine:
  *
@@ -347,7 +347,9 @@ export function velocityCannotBeAutoFixed(files) {
     if (!/REPO_IDENTITY/.test(files.prompt)) {
       bad.push(`${PROMPT} does not tell the run to map projects by REPO_IDENTITY.md, so a repository could be chosen by resemblance.`);
     }
-    if (!/seq\.taylor@gmail\.com/.test(files.prompt) || !/sa@ahrefs\.com/.test(files.prompt)) {
+    // The mailbox and the sender are named together, on one line: her personal Gmail (the connector is bound to it)
+    // and sa@ahrefs.com. Her address itself stays out of this public repo.
+    if (!/\bher personal Gmail\b[^\n]*sa@ahrefs\.com/.test(files.prompt)) {
       bad.push(`${PROMPT} does not name the mailbox and the sender, so the search is undefined.`);
     }
   }

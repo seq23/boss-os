@@ -291,7 +291,7 @@ would want her to read first thing tomorrow.
 ## Then, and only then, the email
 
 Whenever there is something she needs to know — a new reply of any kind, an action required of her,
-titles going Live, or the block clearing — send her an email at `seq.taylor@gmail.com` with subject
+titles going Live, or the block clearing — send her an email at her own Gmail address (the account the Gmail connector is signed in to) with subject
 `KDP case update` and a short plain-text summary: what support said, what you did, and what she
 needs to do. Keep it under 200 words. If there is nothing new, send nothing.
 

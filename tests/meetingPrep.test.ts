@@ -158,17 +158,17 @@ describe("warm references", () => {
 describe("a reminder to herself gets no prep", () => {
   const at = Date.parse("2026-11-07T16:00:00Z");
   const now = Date.parse("2026-11-07T01:00:00Z");
-  const reminder = { calendar_uid: "r1", title: "Shirley 501(c)(3): follow-up email (tell Claude \"email Shirley\")", scheduled_at: at, duration_min: 15, attendees: [{ email: "seq.taylor@gmail.com", self: true }] };
+  const reminder = { calendar_uid: "r1", title: "Shirley 501(c)(3): follow-up email (tell Claude \"email Shirley\")", scheduled_at: at, duration_min: 15, attendees: [{ email: "owner@example.test", self: true }] };
   it("a task with no guests is skipped", () => {
-    expect(dueMeetings([reminder], { now, day: "2026-11-07", herAddresses: ["seq.taylor@gmail.com"] })).toHaveLength(0);
+    expect(dueMeetings([reminder], { now, day: "2026-11-07", herAddresses: ["owner@example.test"] })).toHaveLength(0);
   });
   it("the same title with a guest is still prepped", () => {
     const withGuest = { ...reminder, calendar_uid: "r2", attendees: [{ email: "shirley@wha.example", name: "Shirley Brown" }] };
-    expect(dueMeetings([withGuest], { now, day: "2026-11-07", herAddresses: ["seq.taylor@gmail.com"] })).toHaveLength(1);
+    expect(dueMeetings([withGuest], { now, day: "2026-11-07", herAddresses: ["owner@example.test"] })).toHaveLength(1);
   });
   it("a call with no guests on the invite is still prepped", () => {
     const call = { ...reminder, calendar_uid: "r3", title: "Call- Terri Burns" };
-    expect(dueMeetings([call], { now, day: "2026-11-07", herAddresses: ["seq.taylor@gmail.com"] })).toHaveLength(1);
+    expect(dueMeetings([call], { now, day: "2026-11-07", herAddresses: ["owner@example.test"] })).toHaveLength(1);
   });
 });
 
