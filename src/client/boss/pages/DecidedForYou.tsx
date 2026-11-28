@@ -84,7 +84,7 @@ function Row({ d, onChanged }: { d: Decision; onChanged: () => void }) {
         <div className="t-actions loops-actions">
           {d.her_answer !== "keep" && <button className="done-btn" disabled={busy} onClick={() => answer({ answer: "keep" })}>✓ Keep</button>}
           <button className="done-btn" disabled={busy} onClick={() => setMode("change")}>Change ✎</button>
-          <button className="done-btn loops-quiet" disabled={busy} onClick={() => setMode("undo")}>↺ Undo</button>
+          <button className="done-btn" disabled={busy} onClick={() => setMode("undo")}>↺ Undo</button>
         </div>
       )}
       {!final && mode === "change" && (

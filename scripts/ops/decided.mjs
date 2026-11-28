@@ -12,14 +12,18 @@
  *
  * RULE 0: exit 0 only when the API answered with the stored row (new, or the same ref already there).
  *   2 [DECIDED_USAGE]       a missing or wrong flag, named
- *   3 [DECISION_REFUSED]    the API refused the decision (its reason printed)
+ *   3 [DECISION_REFUSED]    the API refused the decision (its reason printed); [FUND_DECISION_REFUSED] a
+ *                           West Peek Ventures decision, refused before sending (it stays in West Peek OS)
  *   4 [NO_PASSCODE]         not run through the vault
  *   5 [UNLOCK_FAILED]       Boss OS refused the passcode
  *   6 [BOSS_UNREACHABLE]    no answer, a server error, or an answer without the row
  */
 import { createHash } from "node:crypto";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { decisionProblems } from "../../src/shared/boss/decisions/decisions.mjs";
+import { FUND_REFUSED, decisionProblems } from "../../src/shared/boss/decisions/decisions.mjs";
 import { BRAIN_SLUGS } from "../../src/shared/boss/brains/brain.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
 
@@ -40,14 +44,17 @@ export function readArgs(argv, now = Date.now()) {
   b.business ??= "all";
   b.source_ref ??= `cli:${createHash("sha256").update(`${b.by ?? ""}\n${b.what ?? ""}\n${dayOf(now)}`).digest("hex").slice(0, 24)}`;
   const problems = decisionProblems(b, { slugs: BRAIN_SLUGS });
+  const fund = problems.find((p) => p.includes(`[${FUND_REFUSED}]`));
+  if (fund) return { refused: fund.replace(/^NAMED STOP \[[A-Z_]+\]\s*/, "") };
   if (problems.length) return { usage: problems.join("; ") };
   return { body: b };
 }
 
 /** One run. Returns the exit code; prints one line. */
-export async function run(argv, { env = process.env, fetchImpl = fetch, out = console.log, err = console.error, now = Date.now() } = {}) {
+export async function run(argv, { env = process.env, fetchImpl = fetch, out = console.log, err = console.error, now = Date.now(), logFile = null } = {}) {
   const stop = (code, tag, why) => { err(`NAMED STOP [${tag}] ${why}`); return code; };
   const a = readArgs(argv, now);
+  if (a.refused) return stop(3, FUND_REFUSED, `${a.refused}; nothing was logged`);
   if (a.usage) return stop(2, "DECIDED_USAGE", `${a.usage}. Usage: npm run decided -- --by <who> --what <what> --why <why> --undo <how> --kind <${["money", "public", "data", "account", "business-rule", "hard-to-undo", "her-taste"].join("|")}>`);
   if (!env.BOSS_PASSCODE) return stop(4, "NO_PASSCODE", "run it through the vault: npm run decided -- …");
   const origin = env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -64,10 +71,13 @@ export async function run(argv, { env = process.env, fetchImpl = fetch, out = co
   if (res.status >= 400 && res.status < 500) return stop(3, "DECISION_REFUSED", `${json?.error ?? `refused (${res.status})`}${json?.hint ? `: ${json.hint}` : ""}`);
   const d = json?.data?.decision;
   if (!res.ok || !d?.id || d.source_ref !== a.body.source_ref) return stop(6, "BOSS_UNREACHABLE", `Boss OS answered ${res.status} without the stored decision; nothing is confirmed logged`);
-  out(json.data.created ? `LOGGED ${d.id}: ${d.what}` : `ALREADY LOGGED ${d.id} (same ref): ${d.what}`);
+  const line = json.data.created ? `LOGGED ${d.id}: ${d.what}` : `ALREADY LOGGED ${d.id} (same ref): ${d.what}`;
+  out(line);
+  // The Mac's own record (~/Library/Logs/decided.log), the PR's read-only outcome check. Ids and her words only.
+  if (logFile) { try { mkdirSync(dirname(logFile), { recursive: true }); appendFileSync(logFile, `${new Date(now).toISOString()} ${line}\n`); } catch { /* the row is stored; the log is a convenience */ } }
   return 0;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  run(process.argv.slice(2)).then((code) => process.exit(code), (e) => { console.error(`NAMED STOP [BOSS_UNREACHABLE] ${e?.message ?? e}`); process.exit(6); });
+  run(process.argv.slice(2), { logFile: join(homedir(), "Library", "Logs", "decided.log") }).then((code) => process.exit(code), (e) => { console.error(`NAMED STOP [BOSS_UNREACHABLE] ${e?.message ?? e}`); process.exit(6); });
 }
