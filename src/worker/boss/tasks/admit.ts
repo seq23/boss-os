@@ -300,6 +300,28 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
     if (sys) {
       change = sys;
       changeId = attachChange(sys);
+      /*
+       * A REPO CHANGE IS REPOSITORY WORK (28 Nov 2026). The door above declares `repository` for a change
+       * it parses before classifying; this one attaches the change after, so the keyword verdict used to
+       * stand: tsk_m8h0f3jhht7v3s7w's prompt named "the West Peek inbox" (a mailbox label), stayed
+       * `west_peek_bridge` / restricted, and every model refused it. The kind is now declared here, as it
+       * is above, and classified again. Only stricter survives: risk keeps the higher of the two; money,
+       * an outbound send, the trading lane and a declared sensitivity are all re-applied by `classify`.
+       */
+      if (!intakeKind) {
+        intakeKind = "repository";
+        const asRepo = classify({
+          title: b.title, prompt: (input.prompt as string | undefined) ?? null, lane,
+          intakeKind, risk: b.risk ?? undefined, sensitivity: b.sensitivity ?? undefined,
+          model_access: b.model_access ?? undefined, audience: b.audience ?? undefined,
+          sender: null,
+        });
+        classification = {
+          ...asRepo,
+          risk: riskAllows(asRepo.risk, classification.risk) ? asRepo.risk : classification.risk,
+          reason: `${asRepo.reason} Boss OS opened this repair itself as a repo change (intake first read it as ${classification.intakeKind}, ${classification.sensitivity}).`,
+        };
+      }
     }
   }
 

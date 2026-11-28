@@ -325,10 +325,6 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
       await setSetting(env.DB, flag, "1");
       await admitTask(env, {
         title: `Invitations: an inbox could not be read (${today})`, lane: "ops", employee_id: "emp_repo",
-        // THE OPENER SAYS WHAT IT IS (28 Nov 2026). The unread inbox is named by its label ("West Peek
-        // inbox"), and intake's keyword table read that brand as restricted West Peek work, so every
-        // model refused tsk_m8h0f3jhht7v3s7w. This is repository work on Boss OS's own code: declared.
-        intake_kind: "repository",
         input: { origin: "repair", repair_kind: "invitations_mailbox_unread", prompt: `Simone's invitations duty (duty_invitations, src/worker/boss/invitations/run.ts) could not read: ${unread.join("; ")}. Find why at source (the service account's gmail.readonly or calendar.events delegation for that mailbox, or the key on the Worker) and fix it, then run the duty again from Team → Duties.` },
       } as any).catch((e) => console.error("invitations: the fix job was not admitted", e));
     }
