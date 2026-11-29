@@ -26,9 +26,12 @@ import { parse } from "yaml";
 
 const DIR = ".github/workflows";
 const ENV = "reviewed-main";
-const UNSAFE = new Set(["pull_request", "pull_request_target", "issue_comment", "pull_request_review", "pull_request_review_comment", "merge_group"]);
+const UNSAFE = new Set(["pull_request", "pull_request_target", "issue_comment", "pull_request_review", "pull_request_review_comment", "merge_group",
+  // 29 Nov 2026 (reviewer note 3 on #624): issue and discussion events carry outside text into main's code.
+  "issues", "discussion", "discussion_comment"]);
 
-const KEY_READ = /\bsecrets\s*\[|\btoJSON\s*\(\s*secrets\s*\)|\bsecrets\.(?!GITHUB_TOKEN\b)[A-Za-z_]/;
+// Case-insensitive: GitHub expressions are (`SECRETS.X`, `toJson(secrets)`), reviewer note 1 on #624.
+const KEY_READ = /\bsecrets\s*\[|\btoJSON\s*\(\s*secrets\s*\)|\bsecrets\.(?!GITHUB_TOKEN\b)[A-Za-z_]/i;
 
 function triggers(doc) {
   const on = doc?.on ?? doc?.[true]; // YAML 1.1 readers turn a bare `on` into true
@@ -37,11 +40,24 @@ function triggers(doc) {
   return on && typeof on === "object" ? on : {};
 }
 
-/** Can someone other than main's own code start this workflow (a PR, a comment, a branch push)? */
-function unsafeTriggers(doc) {
+/** Can someone other than main's own code start this workflow (a PR, a comment, a branch push)?
+ * `workflow_run` counts as unsafe when any workflow it names can be started that way, or is not found
+ * (fails closed): a main workflow run after a PR workflow sees that PR's output (reviewer note 2 on #624). */
+function unsafeTriggers(doc, docs = {}, seen = new Set()) {
   const out = [];
   for (const [name, cfg] of Object.entries(triggers(doc))) {
     if (UNSAFE.has(name)) out.push(name);
+    if (name === "workflow_run") {
+      const named = Array.isArray(cfg?.workflows) ? cfg.workflows : [];
+      if (!named.length) out.push("workflow_run (no source named)");
+      for (const w of named) {
+        const src = Object.entries(docs).find(([f, d]) => d?.name === w || f === w || f.replace(/\.ya?ml$/, "") === w);
+        if (!src) { out.push(`workflow_run of ${w} (not found in this repo)`); continue; }
+        if (seen.has(src[0])) continue;
+        const inner = unsafeTriggers(src[1], docs, new Set([...seen, src[0]]));
+        if (inner.length) out.push(`workflow_run of ${w} (${inner.join(", ")})`);
+      }
+    }
     if (name === "push") {
       const branches = cfg?.branches;
       if (!Array.isArray(branches) || branches.some((b) => b !== "main") || cfg?.tags || cfg?.["branches-ignore"]) out.push("push (not main only)");
@@ -75,8 +91,8 @@ export function check(files) {
   let keyJobs = 0;
   for (const [file, doc] of Object.entries(docs)) {
     const wfEnvKey = readsKey(doc.env);
-    const starts = new Set(unsafeTriggers(doc));
-    for (const caller of callers[file] ?? []) for (const t of unsafeTriggers(docs[caller])) starts.add(`${t} via ${caller}`);
+    const starts = new Set(unsafeTriggers(doc, docs, new Set([file])));
+    for (const caller of callers[file] ?? []) for (const t of unsafeTriggers(docs[caller], docs, new Set([caller]))) starts.add(`${t} via ${caller}`);
     for (const [id, job] of Object.entries(doc.jobs ?? {})) {
       let reads = wfEnvKey || readsKey({ ...job, secrets: undefined, uses: undefined });
       let guarded = exactEnv(job);
@@ -108,7 +124,8 @@ function selfTest() {
   const caller = `on:\n  repository_dispatch:\n  workflow_dispatch:\njobs:\n  run:\n    uses: ./.github/workflows/cloud-job.yml\n    secrets: inherit\n`;
   const deploy = `on:\n  workflow_run:\n    workflows: [e2e]\n    branches: [main]\n  workflow_dispatch:\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    environment: reviewed-main\n    steps:\n      - run: x\n        env:\n          T: \${{ secrets.CLOUDFLARE_API_TOKEN }}\n`;
   const pr = `on:\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - run: x\n        env:\n          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}\n`;
-  const good = { "cloud-job.yml": reusable, "job-a.yml": caller, "deploy.yml": deploy, "ci.yml": pr };
+  const e2e = `name: e2e\non:\n  workflow_dispatch:\njobs:\n  t:\n    runs-on: ubuntu-latest\n    steps:\n      - run: x\n`;
+  const good = { "cloud-job.yml": reusable, "job-a.yml": caller, "deploy.yml": deploy, "ci.yml": pr, "e2e.yml": e2e };
   const cases = [
     ["the repo as it should be", good, 0],
     ["deploy job with no environment", { ...good, "deploy.yml": deploy.replace("    environment: reviewed-main\n", "") }, 1],
@@ -126,6 +143,13 @@ function selfTest() {
     ["branch push starts a keyed job", { ...good, "deploy.yml": deploy.replace("on:\n", "on:\n  push:\n") }, 1],
     ["push to main only is fine", { ...good, "deploy.yml": deploy.replace("on:\n", "on:\n  push:\n    branches: [main]\n") }, 0],
     ["caller passes keys to a reusable not in the repo", { ...good, "job-a.yml": caller.replace("cloud-job.yml", "gone.yml") }, 1],
+    ["upper-case SECRETS.X read on a PR", { ...good, "ci.yml": pr.replace("secrets.GITHUB_TOKEN", "SECRETS.BOSS_PASSCODE") }, 1],
+    ["toJson(secrets) dump in any case", { ...good, "ci.yml": pr.replace("secrets.GITHUB_TOKEN", "toJson(Secrets)") }, 1],
+    ["upper-case GITHUB_TOKEN is still allowed", { ...good, "ci.yml": pr.replace("secrets.GITHUB_TOKEN", "SECRETS.GITHUB_TOKEN") }, 0],
+    ["workflow_run of a PR workflow starts a keyed job", { ...good, "e2e.yml": e2e.replace("  workflow_dispatch:\n", "  pull_request:\n") }, 1],
+    ["workflow_run of a workflow not in the repo", { ...good, "deploy.yml": deploy.replace("[e2e]", "[gone]") }, 1],
+    ["issues event starts a keyed job", { ...good, "deploy.yml": deploy.replace("on:\n", "on:\n  issues:\n") }, 1],
+    ["discussion_comment starts a keyed job", { ...good, "deploy.yml": deploy.replace("on:\n", "on:\n  discussion_comment:\n") }, 1],
     ["RULE 0: no workflows", {}, 1],
     ["RULE 0: no job reads a key", { "ci.yml": pr }, 1],
   ];
