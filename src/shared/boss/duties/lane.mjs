@@ -284,6 +284,7 @@ export const INSTALLED_LOCAL_JOBS = [
   "ledger-hunt.mjs",
   "lp-catchups.mjs", // boss fix L
   "lp-daily.mjs", // boss fix L
+  "inbox-tidy.mjs", // Simone's daily inbox clean-out, 29 Nov 2026
   "lp-eightraise.mjs", // boss fix L
   "lp-prospect-discovery.mjs", // boss fix L
   "lp-prospects.mjs", // boss fix L
