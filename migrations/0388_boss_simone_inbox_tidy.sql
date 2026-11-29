@@ -21,4 +21,6 @@ INSERT OR IGNORE INTO standing_duties
    'Each morning her inbox holds only threads she wrote in, starred, from the last 24 hours, or from senders she reads, writes to or has little history with; the rest is archived under one of seven Tidy/ labels (at most 300 a run, none when it would be over 60% of the inbox), with a ledger for undo.',
    0);
 
+UPDATE standing_duties SET output_metric = NULL, output_floor = 0, output_runs = 2, output_reason = 'Archives nothing until the LIVE file exists, and nothing on a morning the inbox is already clean.', output_since = unixepoch() * 1000 WHERE id = 'duty_inbox_tidy';
+
 INSERT OR IGNORE INTO schema_version (migration) VALUES ('0388_boss_simone_inbox_tidy');
