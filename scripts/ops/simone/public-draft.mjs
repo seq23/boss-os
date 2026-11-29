@@ -12,17 +12,19 @@
  *                           owner, client or counterparty address), other than GitHub noreply and example.com/org/net.
  *   PRIVATE_DRAFT_COPIED    a run of words copied from what this run read: mail, mail subjects, brains, the deal
  *                           grid, records, Drive, the email's context (copiedText.mjs), and, from the run's start,
- *                           EVERY file her sandbox lets her read (simone-permissions.json allowRead: ~/Brains, her
- *                           notes, owner notes, handoff and task sheets, her rules) and her whole prompt, request
- *                           and constraints included (#619 review F2: text she read through Bash or was handed in
- *                           her prompt never reached the ledger). The draft is checked in every decoded view
- *                           (base64, base64url, quoted-printable), so an encoded copy is a copy. Only what Simone
- *                           wrote herself may go out; repository reads are public already and do not count.
+ *                           EVERY file her sandbox lets her read but the skills (simone-permissions.json allowRead:
+ *                           ~/Brains, her notes, owner notes, handoff and task sheets, her rules) and her whole
+ *                           prompt, request and constraints included (#619 review F2: text she read through Bash
+ *                           or was handed in her prompt never reached the ledger). The draft is checked in every
+ *                           decoded view (base64, base64url, quoted-printable), so an encoded copy is a copy. Only
+ *                           what Simone wrote herself may go out; repository reads are public already and do not
+ *                           count, and neither does a run the target repository already shows at main
+ *                           (repoKnownRuns, #619 review "beyond the list"; a failed repository read refuses).
  *   PRIVATE_DRAFT           a reader model judges the title or the added lines private (people's or deals'
  *                           details, prices and terms, message contents, private plans or numbers).
  *   PRIVATE_DRAFT_UNCHECKED the reader model did not answer, answered in any other shape, the run read more than
- *                           the ledger holds, a readable file could not be read into it, or a decode reached its
- *                           cap: unsure is a no, never a pass.
+ *                           the ledger holds, a readable file could not be read into it, a decode reached its cap,
+ *                           or the draft copies more runs than are checked: unsure is a no, never a pass.
  * The Worker checks the same draft again against what only it holds (its own secrets, the owner's private sender
  * addresses, every recent mail subject from anyone), simoneTools.ts `github`.
  */
@@ -31,18 +33,25 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { askClaudeJson } from "../lib/duty-kit.mjs";
-import { addedLines, copyLedger } from "../../../src/shared/boss/service/copiedText.mjs";
+import { addedLines, copyLedger, wordsOf } from "../../../src/shared/boss/service/copiedText.mjs";
 import { decodedViews } from "../../../src/shared/boss/service/secretLines.mjs";
 
 const MAX_READ = 6_000_000;
 const MAX_SEED = 32_000_000;
 const SANDBOX = new URL("../simone-permissions.json", import.meta.url);
 
-/** Every path her Bash sandbox may read, from its own settings; the run's own folder holds only what she wrote. */
+/*
+ * Every path her Bash sandbox may read, from its own settings, but two: the run's own folder (it holds only what she
+ * wrote) and the agents' skills (#619 review, "beyond the list", 28 Nov 2026). The skills are how-to text, most of it
+ * vendor docs (the Cloudflare packs), and seeding them refused 16 of 80 real commits on code such as
+ * `headers: { "content-type": "application/json" }`. Her own skills hold no address or phone number (checked
+ * 28 Nov 2026, PR body); what a draft copies from one is still judged by the reader model below.
+ */
 export function sandboxReadRoots(home = homedir(), settings = readFileSync(SANDBOX, "utf8")) {
   const roots = JSON.parse(settings).sandbox?.filesystem?.allowRead;
   if (!Array.isArray(roots) || !roots.length) throw new Error("SANDBOX_READ_ROOTS_UNREADABLE");
-  return roots.filter((root) => !root.includes("__RUN__")).map((root) => root.replace(/^~(?=\/|$)/, home));
+  return roots.filter((root) => !root.includes("__RUN__") && !/^~\/\.claude\/skills\/?$/.test(root))
+    .map((root) => root.replace(/^~(?=\/|$)/, home));
 }
 const ADDRESS = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const PUBLIC_ADDRESS = /@(?:users\.noreply\.github\.com|(?:[\w-]+\.)*example\.(?:com|org|net))$/i;
@@ -90,7 +99,7 @@ export function runReadings() {
   return {
     add: (value) => walk(value, 0),
     addFiles,
-    copiedInto: (draft) => ledger.copiedInto(draft),
+    copiesIn: (draft, limit) => ledger.copiesIn(draft, limit),
     get overflow() { return overflow; },
   };
 }
@@ -118,11 +127,74 @@ export function readDraft({ title, added }, run = spawnSync) {
   return result.json.private ? "PRIVATE_DRAFT" : null;
 }
 
+/*
+ * WHAT THE TARGET REPOSITORY ALREADY SHOWS IS NOT A COPY (#619 review, "beyond the list", 28 Nov 2026). Seeded with
+ * every file her sandbox reads, the copy check refused 27 of the last 40 boss-os commits: boilerplate such as
+ * `export default { async fetch(request, env, ctx) {` is in the skill docs she can read AND in the repository. A run of
+ * words the repository already shows at main is public already, so it is dropped; every other run still refuses.
+ *
+ * `repoKnownRuns(git, rev)` reads the repository at `rev` in the broker's own scratch clone, with the same git grep
+ * `knownAddress` uses (`-e ""`: every line of every text file, a few hundred KB per call), and returns the runs whose
+ * words stand in that order inside one file, in the same word form the ledger uses (so a run that crosses lines or
+ * punctuation is found as the ledger found it). A file over MAX_KNOWN_FILE, or a read that fails, shows nothing: those
+ * runs stay copies and the draft is refused. Unsure is a no.
+ */
+const KNOWN_CHUNK = 600_000;
+const MAX_KNOWN_FILE = 1_000_000;
+const MAX_COPIED_RUNS = 2_000;
+const TREE_ENTRY = /^\d+ blob [0-9a-f]+ +(\d+)\t([^]+)$/;
+export function repoKnownRuns(git, rev) {
+  return async (runs) => {
+    const shown = new Set();
+    const byFirst = new Map();
+    for (const run of new Set(runs)) {
+      const words = String(run).split(" ");
+      if (words.length < 3 || words.some((word) => !/^[\p{L}\p{N}]+$/u.test(word))) continue;
+      byFirst.set(words[0], [...(byFirst.get(words[0]) ?? []), words]);
+    }
+    const wanted = [...byFirst.values()].flat().length;
+    if (!wanted) return shown;
+    const scan = (text) => {
+      const words = wordsOf(text);
+      for (let i = 0; i < words.length; i++) {
+        for (const run of byFirst.get(words[i]) ?? []) {
+          if (run.every((word, k) => words[i + k] === word)) shown.add(run.join(" "));
+        }
+      }
+    };
+    const chunks = [[]];
+    let size = 0;
+    for (const entry of (await git(["ls-tree", "-r", "-z", "-l", rev])).split("\0")) {
+      const [, bytes, path] = TREE_ENTRY.exec(entry) ?? [];
+      if (!path || path.includes("\n") || Number(bytes) > MAX_KNOWN_FILE) continue;
+      if (size + Number(bytes) > KNOWN_CHUNK && chunks.at(-1).length) { chunks.push([]); size = 0; }
+      chunks.at(-1).push(path);
+      size += Number(bytes);
+    }
+    for (const paths of chunks) {
+      if (shown.size === wanted) break;
+      const out = await git(["--literal-pathspecs", "grep", "-z", "-I", "-e", "", rev, "--", ...paths]).catch(() => null);
+      if (out === null) continue;
+      let file = null;
+      let lines = [];
+      for (const line of out.split("\n")) {
+        const cut = line.indexOf("\0");
+        const name = cut < 0 ? file : line.slice(0, cut);
+        if (name !== file) { if (lines.length) scan(lines.join("\n")); file = name; lines = []; }
+        lines.push(cut < 0 ? line : line.slice(cut + 1));
+      }
+      if (lines.length) scan(lines.join("\n"));
+    }
+    return shown;
+  };
+}
+
 /**
  * The draft's problem, or null when it may go out. `knownAddress(address)` says whether the repository already shows
- * the address at the draft's base (git grep in the broker's scratch clone); a failed read is false.
+ * the address at the draft's base (git grep in the broker's scratch clone); `knownRuns(runs)` which of those runs of words it
+ * already shows (repoKnownRuns). A failed or missing read is false: the draft is refused.
  */
-export async function publicDraftProblem({ title, patch = "", readings, hasCredential, knownAddress, read = readDraft }) {
+export async function publicDraftProblem({ title, patch = "", readings, hasCredential, knownAddress, knownRuns, read = readDraft }) {
   const added = addedLines(patch);
   const draft = `${title}\n${added}`;
   if (hasCredential(title) || hasCredential(patch) || hasCredential(added)) return "PRIVATE_DRAFT_SECRET";
@@ -134,6 +206,11 @@ export async function publicDraftProblem({ title, patch = "", readings, hasCrede
     if (!await knownAddress(address).catch(() => false)) return "PRIVATE_DRAFT_ADDRESS";
   }
   if (!readings || readings.overflow) return "PRIVATE_DRAFT_UNCHECKED";
-  if (views.some((view) => readings.copiedInto(view))) return "PRIVATE_DRAFT_COPIED";
+  const runs = new Set(views.flatMap((view) => readings.copiesIn(view, MAX_COPIED_RUNS + 1)));
+  if (runs.size > MAX_COPIED_RUNS) return "PRIVATE_DRAFT_UNCHECKED";
+  if (runs.size) {
+    const shown = await Promise.resolve().then(() => knownRuns([...runs])).catch(() => null);
+    if (!(shown instanceof Set) || [...runs].some((run) => !shown.has(run))) return "PRIVATE_DRAFT_COPIED";
+  }
   try { return await read({ title, added }); } catch { return "PRIVATE_DRAFT_UNCHECKED"; }
 }

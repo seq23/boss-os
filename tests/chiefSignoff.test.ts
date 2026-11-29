@@ -84,7 +84,9 @@ it("says what each refusal needs", () => {
 it("protects for Simone every file a guard file imports, and leaves agent lanes on the listed files", () => {
   for (const path of ["src/shared/boss/text/wholeSentence.mjs", "src/shared/mail/parseMail.mjs"]) {
     expect(protectedChiefPath(path), path).toBe(false);
-    expect(simoneProtectedPath(path), path).toBe(true);
+    expect(simoneProtectedPath(path, "boss-os"), path).toBe(true);
+    // The closure names boss-os files: in another repository the same path is that repository's own code.
+    expect(simoneProtectedPath(path, "keepmyproof"), path).toBe(false);
     expect(chiefSignoff({ ...pr, paths: [path] }), path).toBe("PROTECTED_PATH");
     expect(chiefSignoff({ ...pr, branch: "work/rc-12abcdef", messages: ["Copy fix"], paths: [path] }), path).toBeNull();
   }
@@ -106,8 +108,16 @@ it("protects for Simone every file a guard file imports, and leaves agent lanes 
   }
   expect(checked).toBeGreaterThan(500);
   // A path that is in nothing's import closure stays open to her.
-  expect(simoneProtectedPath("docs/simone-notes-example.md")).toBe(false);
+  expect(simoneProtectedPath("docs/simone-notes-example.md", "boss-os")).toBe(false);
+  // #619 review "beyond the list": boss-os's listed guards bind boss-os only; workflows and CODEOWNERS bind every repo,
+  // and a missing or odd repo name is boss-os (fail closed).
+  expect(simoneProtectedPath("src/worker/index.ts", "boss-os")).toBe(true);
+  expect(simoneProtectedPath("src/worker/index.ts", "keepmyproof")).toBe(false);
+  for (const repo of ["keepmyproof", "boss-os"]) {
+    for (const path of [".github/workflows/deploy.yml", "CODEOWNERS", "docs/CODEOWNERS"]) expect(simoneProtectedPath(path, repo), `${repo} ${path}`).toBe(true);
+  }
+  for (const repo of [undefined, "", "../boss-os"]) expect(simoneProtectedPath("src/worker/index.ts", repo as any), String(repo)).toBe(true);
   // Code that cannot be read protects everything: a root without the import scanner throws, and nothing passes.
   expect(() => guardClosure("/nonexistent-boss-os-root")).toThrow();
-  expect(simoneProtectedPath("docs/simone-notes-example.md", "/nonexistent-boss-os-root")).toBe(true);
+  expect(simoneProtectedPath("docs/simone-notes-example.md", "boss-os", "/nonexistent-boss-os-root")).toBe(true);
 });

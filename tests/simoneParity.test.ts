@@ -14,7 +14,7 @@ import VAULT from "../scripts/vault/cloudflare-mapping.json" with { type: "json"
 import { carriesSecretLine, containsCredential, decodedViews, MAX_VIEWS, VAULT_NAMES } from "../src/shared/boss/service/secretLines.mjs";
 import { chiefSignoff, protectedChiefPath, verdictStatus, VERDICT_CONTEXT } from "../scripts/ops/simone/chief-signoff.mjs";
 import { simoneGitHub } from "../scripts/ops/simone/github.mjs";
-import { publicDraftProblem, readDraft, runReadings, sandboxReadRoots } from "../scripts/ops/simone/public-draft.mjs";
+import { publicDraftProblem, readDraft, repoKnownRuns, runReadings, sandboxReadRoots } from "../scripts/ops/simone/public-draft.mjs";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
 
 const KEY = "fx-live-9f8e7d6c5b4a3210zyxw";
@@ -120,6 +120,63 @@ describe("chief-signoff protects every guard Simone's drafts could weaken", () =
           .resolves.toEqual({ ok: false, code: "PROTECTED_PATH" });
       }
       expect(pushes).toBe(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  /*
+   * #619 review, "beyond the list" (28 Nov 2026): the boss-os guard list and its import closure bound every repo, so a
+   * Simone draft to keepmyproof touching its own src/worker/index.ts was refused. Workflows stay guarded everywhere.
+   * The same real draft also proves the broker drops a copied run main already shows and still refuses a private one.
+   */
+  it("guards boss-os paths only in boss-os, and drops copies main already shows, through the real broker", async () => {
+    const root = mkdtempSync(join(tmpdir(), "simone-scope-"));
+    const git = (params: string[], cwd = root, input = "") => execFileSync("git", params, { cwd, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+    const remote = join(root, "remote");
+    const BOILER = "export default {\n  async fetch(request, env, ctx) {\n    return new Response(\"ok\");\n  },\n};";
+    const BRAIN = "Lumen Ridge sells its stake to Halvorsen Capital in March";
+    let pr: any = null;
+    try {
+      git(["init", "--bare", remote]);
+      git(["init", "-b", "main"]);
+      mkdirSync(join(root, "src"));
+      writeFileSync(join(root, "src", "boiler.ts"), `${BOILER}\n`);
+      git(["add", "src/boiler.ts"]);
+      git(["-c", "user.name=F", "-c", "user.email=f@example.test", "commit", "-m", "Seed"]);
+      git(["push", remote, "main"]);
+      const main = git(["rev-parse", "HEAD"]);
+      const run = async (cmd: string, params: string[], input?: string, cwd?: string) => {
+        if (cmd === "git") return git(params.map((arg) => /^https:\/\/github\.com\/seq23\/[\w.-]+\.git$/.test(arg) ? remote : arg), cwd, input);
+        if (params[0] === "pr" && params[1] === "create") {
+          pr = { draft: true, number: 3, head: { ref: params.find((arg) => arg.startsWith("--head="))!.slice(7) }, base: { ref: "main" } };
+          return "";
+        }
+        if (params[0] === "api" && params[1]?.includes("/pulls?")) {
+          return JSON.stringify(pr ? [{ ...pr, head: { ...pr.head, sha: git(["--git-dir", remote, "rev-parse", pr.head.ref]) } }] : []);
+        }
+        throw new Error("Unexpected external command");
+      };
+      const draft = (repo: string, path: string, lines: string, id: string) => {
+        const added = lines.split("\n");
+        const patch = `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1,${added.length} @@\n${added.map((line) => `+${line}`).join("\n")}\n`;
+        const readings = runReadings();
+        readings.add(`From the vendor docs:\n${BOILER}`);
+        readings.add(`## Settled decisions\n- ${BRAIN}.`);
+        pr = null;
+        return simoneGitHub({ id }, JSON.stringify({ repo, action: "draft", title: "Add the worker", base: main, patch }),
+          () => false, { run, verified: () => {}, readings, readDraft: () => null });
+      };
+      // keepmyproof's own worker entry is its code: the draft goes out, carrying boilerplate main already shows.
+      await expect(draft("keepmyproof", "src/worker/index.ts", BOILER, "kmp-1")).resolves.toMatchObject({ ok: true });
+      // The same draft to boss-os touches a boss-os guard file.
+      await expect(draft("boss-os", "src/worker/index.ts", BOILER, "bos-1")).resolves.toEqual({ ok: false, code: "PROTECTED_PATH" });
+      // A boss-os closure file is keepmyproof's own code too; a workflow is guarded in every repo.
+      await expect(draft("keepmyproof", "src/shared/boss/text/wholeSentence.mjs", "export const x = 1;", "kmp-2")).resolves.toMatchObject({ ok: true });
+      await expect(draft("keepmyproof", ".github/workflows/x.yml", "on: push", "kmp-3")).resolves.toEqual({ ok: false, code: "PROTECTED_PATH" });
+      // A private line main does not show is still a copy, alone or beside the boilerplate.
+      await expect(draft("keepmyproof", "docs/notes.md", `${BRAIN}.`, "kmp-4")).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
+      await expect(draft("keepmyproof", "src/worker/index.ts", `${BOILER}\n// ${BRAIN}`, "kmp-5")).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -322,5 +379,62 @@ describe("nothing private reaches a public-repo draft", () => {
     expect(roots).toContain("/Users/fixture/Brains");
     expect(roots).toContain("/Users/fixture/Work/simone");
     expect(roots.some((root) => root.includes("__RUN__"))).toBe(false);
+  });
+  /*
+   * #619 review, "beyond the list" (28 Nov 2026): seeded with every file she can read, the check refused 28 of the last
+   * 40 boss-os commits on text the repository already showed. A run main already shows is public, never a copy; a
+   * private line it does not show still refuses, and any failed read of the repository refuses.
+   */
+  it("drops a copied run the target repo shows at main, and refuses every other run, a failed read included", async () => {
+    const repo = mkdtempSync(join(tmpdir(), "simone-known-"));
+    const sh = (params: string[]) => execFileSync("git", params, { cwd: repo, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+    const git = async (params: string[]) => sh(params);
+    const BOILER = "const response = await fetch(url, {\n  method: \"POST\",\n  headers: { \"content-type\": \"application/json\" },\n});";
+    const BRAIN = "Lumen Ridge sells its stake to Halvorsen Capital in March";
+    try {
+      sh(["init", "-b", "main"]);
+      mkdirSync(join(repo, "src"));
+      writeFileSync(join(repo, "src", "api.ts"), `${BOILER}\n`);
+      // Two files whose words would join into one run if they were read as one text.
+      writeFileSync(join(repo, "src", "x1.txt"), "the quarterly digest goes out\n");
+      writeFileSync(join(repo, "src", "x2.txt"), "on the first Monday morning\n");
+      sh(["add", "."]);
+      sh(["-c", "user.name=F", "-c", "user.email=f@example.test", "commit", "-m", "Seed"]);
+      const readings = runReadings();
+      readings.add(`Vendor docs:\n${BOILER}`);
+      readings.add(`- ${BRAIN}.`);
+      readings.add("Notes: the quarterly digest goes out on the first Monday morning, always.");
+      const base = { title: "Tidy", hasCredential: () => false, knownAddress: async () => true, read: () => null, readings };
+      const known = repoKnownRuns(git, "main");
+      // Code main already shows, across its lines, goes out.
+      await expect(publicDraftProblem({ ...base, patch: `+${BOILER.split("\n").join("\n+")}\n`, knownRuns: known })).resolves.toBeNull();
+      // A private line main does not show, plain, encoded or hyphen-joined, or beside the shown code, still refuses.
+      for (const added of [BRAIN, b64(BRAIN), BRAIN.split(" ").join("-"), `${BOILER.replace(/\n/g, " ")} // ${BRAIN}`]) {
+        await expect(publicDraftProblem({ ...base, patch: `+${added}\n`, knownRuns: known }), added).resolves.toBe("PRIVATE_DRAFT_COPIED");
+      }
+      // Words split across two files are not a run main shows.
+      await expect(publicDraftProblem({ ...base, patch: "+the quarterly digest goes out on the first Monday morning\n", knownRuns: known }))
+        .resolves.toBe("PRIVATE_DRAFT_COPIED");
+      // Outage: the repository read fails, a file read fails, the reader throws, answers the wrong shape, or is absent.
+      const shown = `+${BOILER.split("\n").join("\n+")}\n`;
+      for (const knownRuns of [repoKnownRuns(async () => { throw new Error("git down"); }, "main"),
+        repoKnownRuns(async (params) => (params.includes("grep") ? Promise.reject(new Error("grep down")) : git(params)), "main"),
+        async () => { throw new Error("down"); }, async () => ["const response await fetch url method"], undefined]) {
+        await expect(publicDraftProblem({ ...base, patch: shown, knownRuns: knownRuns as any })).resolves.toBe("PRIVATE_DRAFT_COPIED");
+      }
+      // A draft copying more runs than are checked is unsure, even if the reader would call them all shown.
+      const many = Array.from({ length: 2_100 }, (_, i) => `w${i}`).join(" ");
+      const wide = runReadings();
+      wide.add(many);
+      await expect(publicDraftProblem({ ...base, readings: wide, patch: `+${many}\n`, knownRuns: async (runs: string[]) => new Set(runs) }))
+        .resolves.toBe("PRIVATE_DRAFT_UNCHECKED");
+    } finally {
+      rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  it("seeds every root her sandbox reads but the skills and the run's own folder", () => {
+    const roots = sandboxReadRoots("/Users/fixture");
+    expect(roots).toEqual(["/Users/fixture/Work/simone", "/Users/fixture/Brains", "/Users/fixture/.claude/CLAUDE.md"]);
   });
 });

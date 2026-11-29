@@ -4,6 +4,7 @@ export declare function wordsOf(text: string): string[];
 export interface CopyLedger {
   add(text: string): void;
   copiedInto(draft: string): string | null;
+  copiesIn(draft: string, limit?: number): string[];
   readonly size: number;
 }
 export declare function copyLedger(): CopyLedger;
