@@ -634,3 +634,44 @@ describe("the readers (kept): the Studio's calendar by Central day, what did not
     expect(cal.items["dream-wedding:pinterest"]).toEqual([{ at: "2026-11-27", text: "Wedding checklist" }]);
   });
 });
+
+describe("R1: her run log says RECIPES_CHANGED only when her session really changed plays/recipes.md (#622 Outcome)", () => {
+  const ROOT = join(__dirname, "..");
+  const sh = readFileSync(join(ROOT, "scripts/ops/noelle.sh"), "utf8").split("\n");
+  const fn = sh.find((l) => l.startsWith("recipes_hash() {")) ?? "";
+  const before = sh.find((l) => l.startsWith("RECIPES_BEFORE=")) ?? "";
+  const after = sh.filter((l) => l.startsWith("RECIPES_AFTER=") || l.startsWith('[ "$RECIPES_BEFORE" = "$RECIPES_AFTER" ]')).join("\n");
+  /** Runs the real lines around a stand-in session; returns [run log, recipes.log]. */
+  function around(seed: string | null, session: string) {
+    const home = mkdtempSync(join(tmpdir(), "noelle-recipes-"));
+    mkdirSync(join(home, "plays"), { recursive: true });
+    if (seed !== null) writeFileSync(join(home, "plays", "recipes.md"), seed);
+    const script = `say() { echo "$*" | tee -a "$RUN_LOG"; }\nNHOME="$1"; LOG_DIR="$1"; RUN_LOG="$1/run.log"; : > "$RUN_LOG"\n${fn}\n${before}\n${session}\n${after}\n`;
+    const r = spawnSync("bash", ["-c", script, "x", home], { encoding: "utf8" });
+    expect(r.status, r.stderr).toBe(0);
+    const read = (f: string) => { try { return readFileSync(join(home, f), "utf8"); } catch { return ""; } };
+    return [read("run.log"), read("recipes.log")];
+  }
+  it("the lines are in noelle.sh, around her session", () => {
+    expect(fn && before && after.split("\n").length === 2).toBeTruthy();
+    const all = sh.join("\n");
+    expect(all.indexOf("RECIPES_BEFORE=")).toBeLessThan(all.indexOf('"$AI_RUN" --role'));
+    expect(all.indexOf("RECIPES_AFTER=")).toBeGreaterThan(all.indexOf('"$AI_RUN" --role'));
+  });
+  it("an edit, or a first recipes file, is RECIPES_CHANGED in the run log and recipes.log", () => {
+    for (const [seed, session] of [["# Recipes\n", 'printf "## Carousel week\\n" >> "$NHOME/plays/recipes.md"'], [null, 'printf "# Recipes\\n" > "$NHOME/plays/recipes.md"']] as const) {
+      const [log, kept] = around(seed, session);
+      expect(log).toMatch(/^RECIPES_CHANGED plays\/recipes\.md \S+ -> \S+ \(\d+ lines\)$/m);
+      expect(kept).toMatch(/^RECIPES_CHANGED /m);
+    }
+  });
+  it("a run that leaves it alone, touches it, or rewrites the same text prints nothing", () => {
+    for (const session of [":", 'touch "$NHOME/plays/recipes.md"', 'cp "$NHOME/plays/recipes.md" "$NHOME/x" && mv "$NHOME/x" "$NHOME/plays/recipes.md"']) {
+      const [log, kept] = around("# Recipes\n## Hooks\n", session);
+      expect(log).not.toMatch(/RECIPES_CHANGED/);
+      expect(kept).toBe("");
+    }
+    const [log] = around(null, ":"); // never had one, still none
+    expect(log).not.toMatch(/RECIPES_CHANGED/);
+  });
+});
