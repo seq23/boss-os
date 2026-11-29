@@ -130,12 +130,16 @@ function inviteSpec(value: unknown, ownerText: string) {
  */
 async function publicDraftRefusal(env: Env, task: unknown): Promise<{ ok?: false; code?: string }> {
   const args = typeof task === "string" ? readJsonObject(task) : null;
-  if (!args || args.action === "read") return args ? {} : { ok: false, code: "GITHUB_REQUEST_REQUIRED" };
+  // A land or its status carries no words of hers (a PR number and a head): the Mac broker checks the rest (land.mjs).
+  if (!args || args.action === "read" || args.action === "land" || args.action === "land_status") {
+    return args ? {} : { ok: false, code: "GITHUB_REQUEST_REQUIRED" };
+  }
   const title = typeof args.title === "string" ? args.title : "";
   const patch = typeof args.patch === "string" ? args.patch : "";
+  const body = typeof args.body === "string" ? args.body : "";
   if (!title.trim() || (args.action === "draft" && !patch.trim())) return { ok: false, code: "GITHUB_REQUEST_REQUIRED" };
-  const draft = `${title}\n${addedLines(patch)}`;
-  if (containsCredential(`${title}\n${patch}`, env)) return { ok: false, code: "PRIVATE_DRAFT_SECRET" };
+  const draft = `${title}\n${body}\n${addedLines(patch)}`;
+  if (containsCredential(`${title}\n${body}\n${patch}`, env)) return { ok: false, code: "PRIVATE_DRAFT_SECRET" };
   const lowered = draft.toLowerCase();
   const owners = String(env.BOSS_EXTRA_OWNER_SENDERS ?? "").split(",").map((a) => a.trim().toLowerCase()).filter(Boolean);
   if (owners.some((address) => lowered.includes(address))) return { ok: false, code: "PRIVATE_DRAFT_ADDRESS" };

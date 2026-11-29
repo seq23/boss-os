@@ -1044,6 +1044,20 @@ has taken a task over, a reply stays on that task. Replies linked to an existing
 still drains pending records. The Simone fixture workflow captures both message surfaces and
 renders a reply using a stubbed mail transport.
 
+**Her pull requests and her own lands (29 Nov 2026, the owner's yes "yes to all").** Simone's `github` tool
+(`scripts/ops/simone/github.mjs`) reads a repository, drafts a PR from a patch on a `simone/` branch and, since
+29 Nov 2026, writes the PR body land reads (`body`: never an `Owner override:`, PASS or verdict line, never an `@`;
+the same public-draft check as the patch). Every verified PR receipt is written to the broker's ledger,
+`~/.boss-os/simone/prs.json`, which her sandbox cannot read or write. `land` (`scripts/ops/simone/land.mjs`) lands
+one of her own boss-os PRs through `land-after <pr> --task simone-pr-<pr> --repo seq23/boss-os`, never `--owner`,
+only when every one of these holds: the PR is in the ledger on its own branch in seq23/boss-os; its head is the head
+she named; every commit carries her trailer; no changed path (renames read as delete and add) is a protected path;
+its body says `Review class: none` and it has no `review-required` label; an independent Claude seat reading the
+whole diff answers `none` (a class, a diff over 80,000 characters or no answer is a refusal); and `land --check`
+accepts it. Then the branch takes no push until that land fails, and `land_status` reads the result from
+`~/Work/tasks/simone-pr-<pr>.md`, refusing `LAND_HEAD_MISMATCH` when the sheet names another head. Everything
+else waits for a reviewer or Sequoia. PRs she opened before 29 Nov 2026 are not in the ledger and land the old way.
+
 ## Noelle, the Growth Director
 
 Noelle runs as Claude Code with the persona in `scripts/ops/noelle/persona.md`. The persona directs
