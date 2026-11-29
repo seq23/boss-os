@@ -98,9 +98,10 @@ export async function gmailProfile(access, fetchImpl = fetch) {
   return { status: response.status, address, body };
 }
 
-const GMAIL_READ_PATH = /^\/gmail\/v1\/users\/me\/(?:messages(?:\/[A-Za-z0-9_-]+(?:\/attachments\/[A-Za-z0-9_-]+)?)?|threads\/[A-Za-z0-9_-]+)$/;
+const GMAIL_READ_PATH = /^\/gmail\/v1\/users\/me\/(?:messages(?:\/[A-Za-z0-9_-]+(?:\/attachments\/[A-Za-z0-9_-]+)?)?|threads(?:\/[A-Za-z0-9_-]+)?|labels)$/;
 
-export async function readGmailJson(url, access, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), tries = GMAIL_TRIES } = {}) {
+// `fetch` is injectable so the inbox clean-out's tests read a mocked Gmail through this same reader.
+export async function readGmailJson(url, access, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), tries = GMAIL_TRIES, fetch = globalThis.fetch } = {}) {
   const endpoint = new URL(url);
   if (endpoint.origin !== "https://gmail.googleapis.com" || !GMAIL_READ_PATH.test(endpoint.pathname)) {
     throw new Error("Gmail API read endpoint refused");

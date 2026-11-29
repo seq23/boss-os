@@ -1498,6 +1498,42 @@ lint_plist "$LP_PLIST"
 reload_plist "$LP_PLIST"
 echo "Installed $LP_LABEL — daily 05:45, 06:00 and 10:45 Central (lp-daily.mjs: held LP replies for the morning email)."
 
+# ─── Simone's daily inbox clean-out (owner, 29 Nov 2026) ─────────────────────────
+#
+# "she should also clean out my inbox daily and divide things into labels and keep the things she thinks i will
+# read". inbox-tidy.mjs --auto archives only when ~/.boss-os/inbox-tidy/LIVE exists; until then a dry run. 06:10
+# is a due-gated retry for a reboot or failure; it never repeats a success.
+TIDY_LABEL="com.seq.boss-inbox-tidy"
+TIDY_PLIST="$HOME/Library/LaunchAgents/$TIDY_LABEL.plist"
+TIDY_LOGS="$HOME/Library/Logs/inbox-tidy"
+mkdir -p "$TIDY_LOGS" "$HOME/.boss-os/inbox-tidy"
+chmod 700 "$HOME/.boss-os/inbox-tidy"
+cat > "$TIDY_PLIST" <<TIDYEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$TIDY_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh inbox-tidy.mjs --only-if-due -- npm run --silent inbox-tidy -- --auto</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>30</integer></dict>
+    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>10</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>$TIDY_LOGS/launchd.log</string>
+  <key>StandardErrorPath</key><string>$TIDY_LOGS/launchd.err</string>
+  <key>RunAtLoad</key><false/>
+</dict></plist>
+TIDYEOF
+lint_plist "$TIDY_PLIST"
+reload_plist "$TIDY_PLIST"
+echo "Installed $TIDY_LABEL — daily 05:30 and 06:10 Central (inbox-tidy.mjs: dry run until the LIVE file exists)."
+
 # boss fix L: prospects (09:30 weekdays-in-window, the brakes decide), discovery (Monday 07:00),
 # catch-ups (06:20), 8Raise balance (06:25). One plist each, all through duty-run.sh.
 install_l_job() {

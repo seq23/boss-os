@@ -34,7 +34,7 @@ export type DayCounts = { source: number; handled: number; unread: string[]; ref
 export function mailCounts(mail: { count: number; handled: number; why: string | null; id: string; refused?: number }[], previous?: Record<string, DayCounts>, now?: number): Record<string, DayCounts>;
 export const GMAIL_TRIES: number;
 export function gmailRetryDelay(response: Response, attempt: number): Promise<number | null>;
-export function readGmailJson(url: string, access: string, options?: { sleep?: (ms: number) => Promise<void>; tries?: number }): Promise<Record<string, unknown>>;
+export function readGmailJson(url: string, access: string, options?: { sleep?: (ms: number) => Promise<void>; tries?: number; fetch?: typeof fetch }): Promise<Record<string, unknown>>;
 export const TRIAGE_FIELDS: string;
 export function toniHeaders(ids: string[], access: string, readJson?: (url: string, access: string) => Promise<any>, parallel?: number): Promise<HeaderRow[]>;
 export function countsLine(job: string, counts: Record<string, DayCounts>, now?: number): string;

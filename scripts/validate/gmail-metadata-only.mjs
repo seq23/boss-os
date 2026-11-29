@@ -439,9 +439,53 @@ const PROSPECT_SENDERS = new Map([
   }],
 ]);
 
+/**
+ * THE INBOX CLEAN-OUT (owner, 29 Nov 2026: "clean out my inbox daily and divide things into labels"; her yes to
+ * the label permission). It holds gmail.modify, which could trash, mark read or send, so it is held narrower than
+ * anything else here: ONE write call with exactly two shapes (archive = remove INBOX + add one Tidy/ label, and
+ * its undo), labels created only under Tidy/, reads through Toni's read-only reader with headers and the
+ * snippet, never a body, and its token read by no other file in the repository (checked below).
+ */
+const LABEL_FILERS = new Map([
+  ["inbox-tidy.mjs", {
+    why: "Archives her personal inbox under Tidy/ labels, with a ledger and an undo; never deletes, trashes, sends or marks read.",
+    invariants: [
+      [(src) => /export const MODIFY = "https:\/\/www\.googleapis\.com\/auth\/gmail\.modify"/.test(src) && !/gmail\.send|gmail\.compose|mail\.google\.com/.test(src),
+       "gmail.modify and nothing wider"],
+      [(src) => /if \(shape === "archive"\) return \{ addLabelIds: \[labelId\], removeLabelIds: \["INBOX"\] \};/.test(src)
+        && /if \(shape === "undo"\) return \{ addLabelIds: \["INBOX"\], removeLabelIds: \[labelId\] \};/.test(src)
+        && /if \(!tidyIds\?\.has\?\.\(labelId\)\) throw/.test(src),
+       "its writes are exactly archive and undo, under a Tidy/ label only"],
+      [(src) => (src.match(/method: "POST"/g) ?? []).length === 3 && /\$\{API\}\/messages\/batchModify`/.test(src)
+        && !/\/trash|\/untrash|batchDelete|\/send\b|drafts|threads\/[^`"']*\/modify|messages\/[^`"']*\/modify|method: "DELETE"|method: "PUT"|method: "PATCH"/.test(src),
+       "three POSTs only (the token refresh, label create, batchModify) and no trash, delete, send, draft or other modify endpoint"],
+      [(src) => /const THREAD_FIELDS = "format=metadata&metadataHeaders=From&metadataHeaders=List-Id&metadataHeaders=Subject"/.test(src)
+        && !/format=full|"format", "full"|format=raw|"format", "raw"/.test(src) && /import \{ personalToken, readGmailJson \} from "\.\/lib\/toni-mail\.mjs"/.test(src),
+       "reads go through Toni's read-only reader, From, List-Id and Subject plus the snippet, never a body"],
+      [(src) => /if \(mode === "live" && !existsSync\(join\(dir, "LIVE"\)\)\) throw/.test(src), "live mode needs the LIVE file"],
+    ],
+  }],
+]);
+
+/** TIDY_GMAIL_REFRESH_TOKEN (gmail.modify) is read only by the clean-out and its grant. */
+const TIDY_TOKEN_READERS = new Set(["scripts/ops/inbox-tidy.mjs", "scripts/ops/gmail-grant-tidy.mjs", "scripts/validate/gmail-metadata-only.mjs"]);
+{
+  const walk = (dir, out = []) => {
+    for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+      if (e.name === "node_modules" || e.name.startsWith(".")) continue;
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) walk(rel, out); else if (/\.(mjs|js|ts|tsx|sh|json|toml)$/.test(e.name)) out.push(rel);
+    }
+    return out;
+  };
+  const readers = [...walk("scripts"), ...walk("src")].filter((f) => read(f).includes("TIDY_GMAIL_REFRESH_TOKEN"));
+  for (const f of readers) if (!TIDY_TOKEN_READERS.has(f)) bad(`${f}: reads TIDY_GMAIL_REFRESH_TOKEN (gmail.modify). Only the inbox clean-out and its grant may.`);
+  if (existsSync(join(ROOT, "scripts/ops/inbox-tidy.mjs")) && !readers.includes("scripts/ops/inbox-tidy.mjs")) bad("scripts/ops/inbox-tidy.mjs no longer names its token — this check is watching an empty room.");
+}
+
 for (const f of callers) {
   const src = read(`scripts/ops/${f}`);
-  const narrow = HEADER_READERS.get(f) ?? DRAFT_WRITERS.get(f) ?? PROSPECT_SENDERS.get(f);
+  const narrow = HEADER_READERS.get(f) ?? DRAFT_WRITERS.get(f) ?? PROSPECT_SENDERS.get(f) ?? LABEL_FILERS.get(f);
   if (narrow) {
     for (const [holds, why] of narrow.invariants) if (!holds(src)) bad(`${f}: ${why}.\n      Why it was granted: ${narrow.why}`);
     continue;
@@ -604,7 +648,7 @@ if (fail) {
 for (const f of [...HEADER_READERS.keys(), ...DRAFT_WRITERS.keys()]) {
   if (!callers.includes(f)) bad(`${f} is named as a narrow Gmail caller and no longer calls Gmail — remove the entry or restore the file.`);
 }
-const metadataOnly = callers.filter((f) => !CONTENT_EXCEPTIONS.has(f) && !HEADER_READERS.has(f) && !DRAFT_WRITERS.has(f));
+const metadataOnly = callers.filter((f) => !CONTENT_EXCEPTIONS.has(f) && !HEADER_READERS.has(f) && !DRAFT_WRITERS.has(f) && !LABEL_FILERS.has(f));
 console.log(
   `GMAIL SCAN PASSED: ${callers.length} Gmail caller(s) in scripts/ops. ` +
   `${metadataOnly.length} request headers only (${metadataOnly.join(", ")}); ` +
