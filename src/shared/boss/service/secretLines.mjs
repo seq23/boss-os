@@ -73,15 +73,24 @@ function quotedPrintable(text) {
 /**
  * The text as every reader could see it: as written, JSON-unescaped, quoted-printable decoded, and every base64 or
  * base64url run decoded (a Gmail API body is base64url; a raw MIME part is base64 in 76-character lines, so runs
- * may break at line ends; each run is tried at its four possible starts). Two rounds, so base64 inside quoted-printable and the reverse are read too. Bounded:
- * at most 400 views. Pure.
+ * may break at line ends; each run is tried at its four possible starts). Two rounds, so base64 inside quoted-printable and the reverse are read too.
+ *
+ * A CAP NEVER READS AS CLEAN (#619 review F3, 28 Nov 2026). The list used to stop at 400 views and drop the rest, and
+ * a Gmail body behind ~120 DKIM/ARC header runs then scanned clean with a vault key in it. The bound is now
+ * MAX_VIEWS, far past any real message, and the array carries `complete: false` when it was reached: every check
+ * reading it (containsCredential, carriesSecretLine, the public-draft ledger) treats that as "could not check". Pure.
  */
+export const MAX_VIEWS = 20_000;
 export function decodedViews(text) {
   const start = String(text ?? "");
   const views = [start];
   const seen = new Set(views);
+  let complete = true;
   const add = (view) => {
-    if (typeof view === "string" && view.length >= 4 && !seen.has(view) && views.length < 400) { seen.add(view); views.push(view); }
+    if (typeof view !== "string" || view.length < 4 || seen.has(view)) return;
+    if (views.length >= MAX_VIEWS) { complete = false; return; }
+    seen.add(view);
+    views.push(view);
   };
   const unescaped = start.replace(/\\r\\n|\\n|\\r/g, "\n").replace(/\\"/g, '"').replace(/\\u003d/gi, "=");
   add(unescaped);
@@ -105,7 +114,7 @@ export function decodedViews(text) {
     round = views.slice(before);
     if (!round.length) break;
   }
-  return views;
+  return Object.assign(views, { complete });
 }
 
 /** Detect a runtime credential in plain text or a serialized request: literally, JSON-escaped, or encoded. */
@@ -113,6 +122,7 @@ export function containsCredential(text, env) {
   const values = credentialValues(env);
   if (!values.length) return false;
   const views = decodedViews(text);
+  if (!views.complete) return true;
   return values.some((value) => {
     const escaped = JSON.stringify(value).slice(1, -1);
     return views.some((view) => view.includes(value) || view.includes(escaped));
@@ -121,7 +131,9 @@ export function containsCredential(text, env) {
 
 /** A `SECRET NAME=value` hand-off line with its value still in it, in any decoded view (mail Simone reads). Pure. */
 export function carriesSecretLine(text) {
-  return decodedViews(text).some((view) => [...view.matchAll(SECRET_LINE)].some(([, , value]) =>
+  const views = decodedViews(text);
+  if (!views.complete) return true;
+  return views.some((view) => [...view.matchAll(SECRET_LINE)].some(([, , value]) =>
     !String(value).includes(SECRET_REDACTED) && String(value).trim().length >= 4));
 }
 

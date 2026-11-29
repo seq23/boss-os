@@ -359,10 +359,14 @@ function deleteCalendarEvent(token: string, eventId: string, etag?: string) {
   });
 }
 
-function mime(input: { from: string; to: string; subject: string; text: string; inReplyTo?: string | null }): string {
+const MESSAGE_ID = /^<[!-;=?-~]+@[!-;=?-~]+>$/;
+export function mime(input: { from: string; to: string; subject: string; text: string; inReplyTo?: string | null }): string {
   const enc = (s: string) => btoa(unescape(encodeURIComponent(s)));
-  // A reply on the person's own thread (an invitation she answered): In-Reply-To and References.
-  const thread = input.inReplyTo ? [`In-Reply-To: ${input.inReplyTo}`, `References: ${input.inReplyTo}`] : [];
+  // A reply on the person's own thread (an invitation she answered): In-Reply-To and References. The Message-ID is an
+  // outsider's header, so only one bare msg-id (<left@right>, no spaces, angle brackets or line breaks) is threaded;
+  // anything else could add a header line, and the reply goes out unthreaded instead (audit B5, 28 Nov 2026).
+  const id = input.inReplyTo && MESSAGE_ID.test(input.inReplyTo) ? input.inReplyTo : null;
+  const thread = id ? [`In-Reply-To: ${id}`, `References: ${id}`] : [];
   return [
     `From: Sequoia Taylor <${input.from}>`, `To: ${input.to}`, `Subject: =?UTF-8?B?${enc(input.subject)}?=`, ...thread,
     `MIME-Version: 1.0`, `Content-Type: text/plain; charset="UTF-8"`, `Content-Transfer-Encoding: base64`, ``, enc(input.text),

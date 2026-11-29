@@ -10,14 +10,14 @@
  *   - Prose of SHINGLE or more words: no SHINGLE consecutive words of it may appear in the draft.
  *   - A short line of prose (3 to SHINGLE-1 words, 16+ characters, written with spaces, such as a subject line):
  *     the whole line may not appear in the draft.
- * Words are whitespace-separated, lowercased, with punctuation trimmed from both ends. Pure.
+ * Words are runs of letters and digits, lowercased: any other character separates them, so a copy joined with
+ * hyphens, underscores, dots or slashes ("brokerage-pipeline-for-the-fund") reads as the same words (#619 review F2,
+ * 28 Nov 2026: the hyphen-joined copy of read text passed). Pure.
  */
 export const SHINGLE = 6;
 
 export function wordsOf(text) {
-  return String(text ?? "").toLowerCase().split(/\s+/)
-    .map((word) => word.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
-    .filter(Boolean);
+  return String(text ?? "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 }
 
 /** A ledger of what a run read: shingles of long prose and whole short lines. */

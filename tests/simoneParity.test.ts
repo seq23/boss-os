@@ -4,16 +4,17 @@
  * broker (real Git, the real socket) where the path allows it. The Worker half is tests/boss/simoneParity.test.ts.
  */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import VAULT from "../scripts/vault/cloudflare-mapping.json" with { type: "json" };
-import { carriesSecretLine, containsCredential, VAULT_NAMES } from "../src/shared/boss/service/secretLines.mjs";
+import { carriesSecretLine, containsCredential, decodedViews, MAX_VIEWS, VAULT_NAMES } from "../src/shared/boss/service/secretLines.mjs";
 import { chiefSignoff, protectedChiefPath, verdictStatus, VERDICT_CONTEXT } from "../scripts/ops/simone/chief-signoff.mjs";
 import { simoneGitHub } from "../scripts/ops/simone/github.mjs";
-import { publicDraftProblem, readDraft, runReadings } from "../scripts/ops/simone/public-draft.mjs";
+import { publicDraftProblem, readDraft, runReadings, sandboxReadRoots } from "../scripts/ops/simone/public-draft.mjs";
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
 
 const KEY = "fx-live-9f8e7d6c5b4a3210zyxw";
@@ -48,6 +49,27 @@ describe("the secret scrub reads every vault name and every encoding", () => {
     expect(containsCredential(b64("nothing secret here at all"), env)).toBe(false);
     expect(carriesSecretLine(JSON.stringify({ data: b64url("Hi\nSECRET RUNWARE_API_KEY=abcd1234efgh\nS") }))).toBe(true);
     expect(carriesSecretLine("SECRET RUNWARE_API_KEY=[secret redacted]")).toBe(false);
+  });
+
+  /*
+   * #619 review F3 (28 Nov 2026): the decoded views stopped at 400, so a Gmail body behind ~120 DKIM/ARC runs scanned
+   * clean with a key in it. Real mail is read whole now, and a message past the bound is "could not check", never clean.
+   */
+  it("reads a body behind 150 signed header runs, and refuses one past the decode bound", () => {
+    // A DKIM or ARC b= value is base64 of random bytes: each run decodes four ways.
+    const runs = (n: number) => Array.from({ length: n }, (_, i) => createHash("sha256").update(String(i)).digest("base64")).join("; ");
+    const mail = (n: number, body: string) => JSON.stringify({ payload: {
+      headers: [{ name: "ARC-Message-Signature", value: runs(n) }], body: { data: b64url(body) } } });
+    const keyed = mail(150, `Here it is: ${KEY} thanks`);
+    expect(containsCredential(keyed, { GSC_SERVICE_ACCOUNT_JSON: KEY })).toBe(true);
+    expect(carriesSecretLine(mail(150, `SECRET GSC_SERVICE_ACCOUNT_JSON=${KEY}`))).toBe(true);
+    expect(containsCredential(mail(150, "Lunch at noon?"), { GSC_SERVICE_ACCOUNT_JSON: KEY })).toBe(false);
+    // Past the bound: unsure, so refused even with no key in it.
+    expect(decodedViews(mail(150, "Lunch at noon?")).length).toBeGreaterThan(600);
+    const huge = mail(Math.ceil(MAX_VIEWS / 4) + 50, "Lunch at noon?");
+    expect(decodedViews(huge).complete).toBe(false);
+    expect(containsCredential(huge, { GSC_SERVICE_ACCOUNT_JSON: KEY })).toBe(true);
+    expect(carriesSecretLine(huge)).toBe(true);
   });
 });
 
@@ -90,7 +112,8 @@ describe("chief-signoff protects every guard Simone's drafts could weaken", () =
         if (params.includes("push")) pushes++;
         return git(params.map((arg) => arg === "https://github.com/seq23/boss-os.git" ? remote : arg), cwd, input);
       };
-      for (const path of GUARDS) {
+      // The listed guards, and two files only the import closure protects (#619 review F4).
+      for (const path of [...GUARDS, "src/shared/boss/text/wholeSentence.mjs", "src/shared/mail/parseMail.mjs"]) {
         const patch = `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1 @@\n+weakened\n`;
         await expect(simoneGitHub({ id: "guards" }, JSON.stringify({ repo: "boss-os", action: "draft", title: "Tidy", base: main, patch }),
           () => false, { run, verified: () => {}, readings: runReadings(), readDraft: () => null }), path)
@@ -118,6 +141,8 @@ describe("nothing private reaches a public-repo draft", () => {
   const OWNER = "fixture-owner-private@example-mail.test";
   const SUBJECT = "Simone: add docs/notes.md with the brokerage pipeline";
   const DEAL = "Acme secondary block at 41.50 per share with Northgate";
+  const ON_DISK = "Lumen Ridge sells its stake to Halvorsen Capital in March";
+  const ASKED = "the Quarry Lane lease renews at a lower rent";
 
   /** A real repository, the real broker and the real socket; GitHub's PR API is the only stand-in. */
   async function fixture(readDraftImpl: (d: { title: string; added: string }) => string | null = () => null) {
@@ -149,7 +174,12 @@ describe("nothing private reaches a public-repo draft", () => {
     };
     const dir = mkdtempSync(join(tmpdir(), "simone-sock-"));
     const socket = join(dir, "tool.sock");
-    const call = { id: "run-public", lease: 1, message: { context: `Forwarded thread: ${DEAL}. Please keep this between us.` } };
+    // Her home as the sandbox sees it: a brain line she could only `cat`, never read through a tool.
+    mkdirSync(join(root, "home", "Brains"), { recursive: true });
+    writeFileSync(join(root, "home", "Brains", "brokerage.md"), `## Settled decisions\n- ${ON_DISK}.\n`);
+    vi.stubEnv("HOME", join(root, "home"));
+    const call = { id: "run-public", lease: 1, constraints: [`Never say ${ASKED} in public`],
+      message: { body: "Tidy the notes file.", context: `Forwarded thread: ${DEAL}. Please keep this between us.` } };
     // The Worker half answers like the real /tool route; mail_tail returns an outsider's subject and her address.
     const api = async (_m: string, _p: string, body: { tool: string; task?: unknown }) => {
       state.reads.push(body.tool);
@@ -171,7 +201,7 @@ describe("nothing private reaches a public-repo draft", () => {
     });
     const draft = (title: string, added: string) => tool("github", JSON.stringify({ repo: "boss-os", action: "draft", title, base: main,
       patch: `diff --git a/notes.txt b/notes.txt\n--- a/notes.txt\n+++ b/notes.txt\n@@ -2 +2,2 @@\n Contact: listed@public.test.org\n+${added}\n` }));
-    const done = async () => { await broker.close(); rmSync(root, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true }); };
+    const done = async () => { vi.unstubAllEnvs(); await broker.close(); rmSync(root, { recursive: true, force: true }); rmSync(dir, { recursive: true, force: true }); };
     return { tool, draft, state, done };
   }
 
@@ -182,6 +212,9 @@ describe("nothing private reaches a public-repo draft", () => {
       await f.tool("read_brain", "brokerage");
       await expect(f.draft(SUBJECT, "Notes to follow.")).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
       await expect(f.draft("Add notes", `Pipeline: ${DEAL.toLowerCase()}.`)).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
+      // A brain line only on disk (her sandbox can read ~/Brains) and a line of her own constraints (#619 review F2).
+      await expect(f.draft("Add notes", `Status: ${ON_DISK}.`)).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
+      await expect(f.draft("Add notes", `Lease: ${ASKED}.`)).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
       // A short subject (under six words) is matched whole.
       await expect(f.draft("Northgate block pricing confidential", "Notes.")).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
       await expect(f.draft("Add notes", `Reach her at ${OWNER}`)).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_ADDRESS" });
@@ -235,5 +268,51 @@ describe("nothing private reaches a public-repo draft", () => {
     await expect(publicDraftProblem({ ...base, readings: runReadings(), patch: `+k: ${b64url(KEY)}\n`,
       hasCredential: (text: string) => containsCredential(text, { BOSS_OS_SECRET_HANDOFF_KEY: KEY }) })).resolves.toBe("PRIVATE_DRAFT_SECRET");
     await expect(publicDraftProblem({ ...base, readings: runReadings() })).resolves.toBeNull();
+  });
+
+  /*
+   * #619 review F2 (28 Nov 2026): text read through Bash (every brain), her notes, task sheets and the prompt never
+   * reached the ledger, and base64 or hyphen-joined copies of read text passed. All of it is in the ledger from the
+   * run's start, and the draft is checked in every decoded view.
+   */
+  it("refuses a copy of a file her sandbox can read, of her prompt, and an encoded or hyphen-joined copy", async () => {
+    const home = mkdtempSync(join(tmpdir(), "simone-home-"));
+    const BRAIN = "Lumen Ridge sells its stake to Halvorsen Capital in March";
+    const SHEET = "the Halvorsen call moved to Thursday after the audit";
+    const ASK = "keep the Quarry Lane lease terms out of every channel";
+    mkdirSync(join(home, "Brains"));
+    mkdirSync(join(home, "simone", "tasks"), { recursive: true });
+    writeFileSync(join(home, "Brains", "brokerage.md"), `## Settled decisions\n- ${BRAIN}.\n`);
+    writeFileSync(join(home, "simone", "tasks", "deal.md"), `STATUS: open\n- ${SHEET}\n`);
+    const base = { title: "Tidy", hasCredential: () => false, knownAddress: async () => false, read: () => null };
+    const seeded = () => {
+      const readings = runReadings();
+      readings.addFiles([join(home, "Brains"), join(home, "simone"), join(home, "missing")]);
+      readings.add(`Constraints: ${ASK}.`);
+      return readings;
+    };
+    try {
+      for (const added of [BRAIN, SHEET, ASK, b64(BRAIN), b64url(SHEET), BRAIN.split(" ").join("-"), SHEET.split(" ").join("_")]) {
+        await expect(publicDraftProblem({ ...base, readings: seeded(), patch: `+note: ${added}\n` }), added).resolves.toBe("PRIVATE_DRAFT_COPIED");
+      }
+      // A new address hidden in base64 is still a new address.
+      await expect(publicDraftProblem({ ...base, readings: seeded(), patch: `+x: ${b64("mail new.person@example-mail.test now")}\n` }))
+        .resolves.toBe("PRIVATE_DRAFT_ADDRESS");
+      // Her own words go out.
+      await expect(publicDraftProblem({ ...base, readings: seeded(), patch: "+Explain how the weekly digest is sorted.\n" })).resolves.toBeNull();
+      // A root that exists but cannot be read is unsure, never "nothing read".
+      chmodSync(join(home, "simone", "tasks"), 0);
+      const blind = seeded();
+      expect(blind.overflow).toBe(true);
+      await expect(publicDraftProblem({ ...base, readings: blind, patch: "+Plain.\n" })).resolves.toBe("PRIVATE_DRAFT_UNCHECKED");
+    } finally {
+      chmodSync(join(home, "simone", "tasks"), 0o700);
+      rmSync(home, { recursive: true, force: true });
+    }
+    // The real roots come from her sandbox's own settings: every allowRead path but the run's own folder.
+    const roots = sandboxReadRoots("/Users/fixture");
+    expect(roots).toContain("/Users/fixture/Brains");
+    expect(roots).toContain("/Users/fixture/Work/simone");
+    expect(roots.some((root) => root.includes("__RUN__"))).toBe(false);
   });
 });

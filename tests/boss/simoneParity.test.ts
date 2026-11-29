@@ -11,6 +11,7 @@ import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail"
 import { setOperatingStopReader, STOP_UNREAD_LINE, type StopIntent } from "../../src/worker/boss/lib/operatingStop";
 import { setSickDayReader } from "../../src/worker/boss/agents/simoneSickDay";
 import { apiJson, row, stubFetch } from "./helpers";
+import { mime } from "../../src/worker/boss/commands/google";
 
 const KEY = "fx-worker-held-7c6b5a4d3e2f1g0h";
 const b64url = (text: string) => btoa(text).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
@@ -166,5 +167,22 @@ describe("an emailed stop reads her intent", () => {
     model(() => ({ intent: "pause-maybe" } as unknown as StopIntent));
     expect((await deliver("halt it all please")).outcome).toBe("SIMONE_QUEUED");
     expect(await stopped()).toBe(false);
+  });
+});
+
+/*
+ * Audit B5 (28 Nov 2026): the outsider's Message-ID went into In-Reply-To and References unchecked, so a CR/LF in it
+ * would add a header (a Bcc) to the mail she sends. Only one bare msg-id is threaded; anything else goes unthreaded.
+ */
+describe("an outsider's Message-ID never adds a header", () => {
+  const base = { from: "owner@example.com", to: "guest@example.org", subject: "Re: lunch", text: "See you at noon." };
+  const headers = (inReplyTo: string | null) => (mime({ ...base, inReplyTo }).split("\r\n\r\n")[0] ?? "").split("\r\n");
+  it("threads a real msg-id and drops a forged one", () => {
+    expect(headers("<CAB12.x@mail.example.org>")).toContain("In-Reply-To: <CAB12.x@mail.example.org>");
+    for (const forged of ["<a@b>\r\nBcc: thief@example.net", "<a@b>\nBcc: thief@example.net", "<a@b> <c@d>", "a@b", "<a<b@c>", ""]) {
+      const lines = headers(forged);
+      expect(lines.some((line) => /^(?:Bcc|In-Reply-To|References):/i.test(line)), JSON.stringify(forged)).toBe(false);
+      expect(lines.filter((line) => /^To:/.test(line))).toEqual(["To: guest@example.org"]);
+    }
   });
 });

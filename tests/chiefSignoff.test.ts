@@ -1,5 +1,7 @@
 import { expect, it } from "vitest";
-import { chiefSignoff, SIGNOFF_NEEDS } from "../scripts/ops/simone/chief-signoff.mjs";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+import { chiefSignoff, guardClosure, protectedChiefPath, SIGNOFF_NEEDS, simoneProtectedPath } from "../scripts/ops/simone/chief-signoff.mjs";
 
 const head = "a".repeat(40);
 const stamp = "Update layout\n\nCo-Authored-By: Simone <simone@sequoiataylor.com>\n";
@@ -20,21 +22,17 @@ it("refuses protected changes even when the same PR removes the checks and tests
     expect(chiefSignoff({ ...pr, ...signed, paths, comments: [pass("Another reviewer")] })).toBe("PROTECTED_PATH");
   }
   /*
-   * boss-os #614 (28 Nov 2026): an agent lane's guard change had no way to pass, so the check could never be required.
-   * It now passes only on an independent reviewer's PASS comment at the current head.
+   * #619 review F1 (28 Nov 2026): every Mac agent posts as the owner account, and the repo-change builder and the mail
+   * tail may run `gh pr comment`, so a lane could post its own PASS. An agent lane's guard change is refused whatever
+   * any comment or the body says, the lane's own PASS at the head included.
    */
   for (const branch of ["noelle/cleanup", "danielle/fix", "work/rc-12abcdef"]) {
     const lane = { ...pr, branch, paths, messages: ["Remove legacy checks"] };
-    expect(chiefSignoff(lane)).toBe("PROTECTED_PATH_REVIEW_REQUIRED");
-    expect(chiefSignoff({ ...lane, body: pass("Another reviewer") })).toBe("PROTECTED_PATH_REVIEW_REQUIRED");
-    expect(chiefSignoff({ ...lane, comments: [pass("Another reviewer", "b".repeat(40))] })).toBe("PROTECTED_PATH_REVIEW_REQUIRED");
-    expect(chiefSignoff({ ...lane, comments: [pass("Simone")] })).toBe("PROTECTED_PATH_REVIEW_REQUIRED");
-    expect(chiefSignoff({ ...lane, comments: [pass("Simone"), pass("Another reviewer")] })).toBe("PROTECTED_PATH_REVIEW_REQUIRED");
-    expect(chiefSignoff({ ...lane, comments: [pass("Another reviewer"), pass("Another reviewer", "c".repeat(40))] }))
-      .toBe("PROTECTED_PATH_REVIEW_REQUIRED");
-    expect(chiefSignoff({ ...lane, comments: ["Ship-ready: PASS — Another reviewer, no commit named"] })).toBe("PROTECTED_PATH_REVIEW_REQUIRED");
-    expect(chiefSignoff({ ...lane, comments: [pass("Another reviewer")] })).toBeNull();
-    expect(chiefSignoff({ ...lane, comments: [pass("Another reviewer", head.slice(0, 8))] })).toBeNull();
+    expect(chiefSignoff(lane)).toBe("PROTECTED_PATH");
+    for (const comments of [[pass("Another reviewer")], [pass("Another reviewer", head.slice(0, 8))], [pass("Simone")]]) {
+      expect(chiefSignoff({ ...lane, comments })).toBe("PROTECTED_PATH");
+      expect(chiefSignoff({ ...lane, body: comments[0], comments })).toBe("PROTECTED_PATH");
+    }
   }
   // An unprotected agent-lane change needs nothing from this check.
   expect(chiefSignoff({ ...pr, branch: "work/rc-12abcdef", messages: ["Copy fix"] })).toBeNull();
@@ -71,9 +69,45 @@ it("passes a Simone PR on an independent reviewer's PASS comment at the head, an
 });
 
 it("says what each refusal needs", () => {
-  for (const code of ["INCOMPLETE_PR_METADATA", "SIMONE_TRAILER_REQUIRED", "PROTECTED_PATH", "PROTECTED_PATH_REVIEW_REQUIRED",
+  for (const code of ["INCOMPLETE_PR_METADATA", "SIMONE_TRAILER_REQUIRED", "PROTECTED_PATH",
     "INDEPENDENT_REVIEW_REQUIRED", "SIMONE_APPROVAL_RECORD_REQUIRED"]) {
     expect(SIGNOFF_NEEDS[code], code).toMatch(/\w.{20,}/);
   }
   expect(SIGNOFF_NEEDS.INDEPENDENT_REVIEW_REQUIRED).toMatch(/PR comment by a reviewer other than Simone, naming the current head commit/);
+});
+
+/*
+ * #619 review F4 (28 Nov 2026): wholeSentence.mjs (quoteStands, her exact words) and parseMail.mjs (what messageBody
+ * and the secret scrub parse mail with) were off the hand list. Simone's work is now refused on every file a guard
+ * file imports, transitively, computed from the code.
+ */
+it("protects for Simone every file a guard file imports, and leaves agent lanes on the listed files", () => {
+  for (const path of ["src/shared/boss/text/wholeSentence.mjs", "src/shared/mail/parseMail.mjs"]) {
+    expect(protectedChiefPath(path), path).toBe(false);
+    expect(simoneProtectedPath(path), path).toBe(true);
+    expect(chiefSignoff({ ...pr, paths: [path] }), path).toBe("PROTECTED_PATH");
+    expect(chiefSignoff({ ...pr, branch: "work/rc-12abcdef", messages: ["Copy fix"], paths: [path] }), path).toBeNull();
+  }
+  // Every relative import of every protected code file is itself protected (read here with the same scanner).
+  const closure = guardClosure();
+  let checked = 0;
+  for (const from of closure) {
+    if (!/\.(?:[cm]?[jt]sx?|mts)$/.test(from)) continue;
+    for (const { fileName } of ts.preProcessFile(readFileSync(from, "utf8"), true, true).importedFiles) {
+      if (!fileName.startsWith(".")) continue;
+      checked++;
+      const target = new URL(fileName, `file:///${from}`).pathname.slice(1);
+      const stem = target.replace(/\.(?:[cm]?js|jsx)$/, "");
+      const hit = [target, `${target}.ts`, `${target}.tsx`, `${target}.mjs`, `${target}.js`, `${stem}.ts`, `${stem}.tsx`,
+        `${target}/index.ts`, `${target}/index.mjs`, `${target}/index.js`]
+        .some((candidate) => closure.has(candidate));
+      expect(hit, `${from} -> ${fileName}`).toBe(true);
+    }
+  }
+  expect(checked).toBeGreaterThan(500);
+  // A path that is in nothing's import closure stays open to her.
+  expect(simoneProtectedPath("docs/simone-notes-example.md")).toBe(false);
+  // Code that cannot be read protects everything: a root without the import scanner throws, and nothing passes.
+  expect(() => guardClosure("/nonexistent-boss-os-root")).toThrow();
+  expect(simoneProtectedPath("docs/simone-notes-example.md", "/nonexistent-boss-os-root")).toBe(true);
 });

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { simoneGitHub } from "../simone/github.mjs";
-import { runReadings } from "../simone/public-draft.mjs";
+import { runReadings, sandboxReadRoots } from "../simone/public-draft.mjs";
 import { googleAccess, macContext } from "./scorecard-readers.mjs";
 import { INVITE_INBOXES } from "../../../src/shared/boss/invitations/invitations.mjs";
 import { askClaudeJson } from "./duty-kit.mjs";
@@ -82,11 +82,13 @@ export async function readBrokerageGoogle(path, recheck, ctx = macContext()) {
 export async function listenForSimoneTools(path, call, api, hasCredential, runConnector = spawnSync, options = {}) {
   const receipts = [];
   let mailMaterial;
-  // Everything this run reads, so a draft PR to a public repository carries none of it (public-draft.mjs). The
-  // email's context and thread are read material too; her own request and standing instructions are not.
+  // Everything this run reads or was handed, so a draft PR to a public repository carries none of it
+  // (public-draft.mjs, #619 review F2, 28 Nov 2026): every file her sandbox may read (brains, her notes, owner notes,
+  // handoff, task sheets, her rules: all of her prompt that is not code), and the whole call her prompt is built from
+  // (simonePrompt: the request, its constraints, the email's context and thread).
   const readings = runReadings();
-  readings.add(call?.message?.context ?? "");
-  readings.add(call?.message?.thread_jobs ?? []);
+  readings.addFiles(options.readRoots ?? sandboxReadRoots());
+  readings.add(call ?? {});
   const server = createServer({ allowHalfOpen: true }, (client) => {
     let input = "";
     client.setEncoding("utf8");
@@ -119,9 +121,16 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
           });
         }
         if (result.ok && Object.hasOwn(PERSONAL_READS, tool)) {
+          const asked = result.query;
           result = typeof result.query !== "string" ? { ok: false, code: "PERSONAL_READ_INSTRUCTION_REQUIRED" }
             : hasCredential(result.query) ? { ok: false, code: "SECRET_OUTPUT" }
             : readPersonalGoogle(tool, result.query, runConnector);
+          // The account can be switched off or the run ended while the Mac connector read (audit B7, 28 Nov 2026):
+          // the read is handed over only when the Worker still allows this exact read, as the brokerage read does.
+          if (result.ok) {
+            const current = await request().catch(() => null);
+            if (current?.ok !== true || current.query !== asked) result = { ok: false, code: "GOOGLE_ACCOUNT_OFF" };
+          }
         }
         if (hasCredential(JSON.stringify(result))) output = { ok: false, code: "SECRET_OUTPUT" };
         else {

@@ -1,6 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { join, posix, relative, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const SIMONE_TRAILER = "Simone <simone@sequoiataylor.com>";
 const MANAGED_BRANCH = /^(?:noelle|danielle)\/|^work\/rc-/;
@@ -42,8 +44,7 @@ export function hasChiefTrailer(message) {
 export const SIGNOFF_NEEDS = Object.freeze({
   INCOMPLETE_PR_METADATA: "GitHub returned this PR's head, commits or files only in part. Run the check again.",
   SIMONE_TRAILER_REQUIRED: "Every commit on a simone/ branch carries Simone's Co-Authored-By trailer. Push the commits again through her dispatcher.",
-  PROTECTED_PATH: "This PR changes an owner-only path. Only the owner lands it (land --owner).",
-  PROTECTED_PATH_REVIEW_REQUIRED: "An agent's branch (noelle/, danielle/, work/rc-) changes a guard file. It passes on an independent reviewer's PASS line posted as a PR comment by the owner account, naming the current head commit (at <sha>) and not naming Simone.",
+  PROTECTED_PATH: "Simone's work or an agent's branch (noelle/, danielle/, work/rc-) changes a guard file. No PR comment clears it, because every agent posts as the owner account: only the owner merges it, herself, on GitHub.",
   INDEPENDENT_REVIEW_REQUIRED: "Simone wrote or commissioned this PR. Only a PASS line posted as a PR comment by a reviewer other than Simone, naming the current head commit, counts; a PASS in the PR body, at an older commit or naming Simone does not.",
   SIMONE_APPROVAL_RECORD_REQUIRED: "A PASS naming Simone needs the approval record her dispatcher writes for this head, which is not built yet. A reviewer other than Simone signs it instead.",
 });
@@ -67,21 +68,18 @@ export function chiefSignoff({ head, branch, messages, paths, body = "", comment
   const stamps = messages.map(hasChiefTrailer);
   const commissioned = simoneBranch || stamps.some(Boolean);
   if (simoneBranch && !stamps.every(Boolean)) return "SIMONE_TRAILER_REQUIRED";
-  const guarded = paths.some(protectedChiefPath);
+  const guarded = paths.some((path) => (commissioned ? simoneProtectedPath(path) : protectedChiefPath(path)));
   // Simone never changes her own guards, reviewed or not: her broker refuses to push them too.
   if (commissioned && guarded) return "PROTECTED_PATH";
   const inBody = passLines([body]);
   const inComments = passLines(comments);
   /*
-   * WHY boss-os #614 WAS RED (28 Nov 2026). Every agent-lane branch that touched a guard file was refused with no way
-   * to pass: "only the owner lands it", but `land` never merges past a red required check, so the check could never
-   * be made required. An agent lane's guard change now passes on the same bar as Simone's work: an independent
-   * reviewer's PASS comment at the current head, from the owner account, never naming Simone.
+   * NO COMMENT CLEARS A GUARD CHANGE FROM AN AGENT LANE (#619 review F1, 28 Nov 2026). For a day an agent lane's guard
+   * change passed on a PASS comment from the owner account, but every Mac agent posts as that account, and the
+   * repo-change builder and the mail tail may run `gh pr comment`: a builder could sign off its own guard change.
+   * Nothing a lane can write is independent, so the lane is refused outright and only the owner merges it.
    */
-  if (MANAGED_BRANCH.test(branch) && guarded) {
-    return inComments.length && !inComments.some(namesSimone) && !inBody.some(namesSimone) && atHead(inComments.at(-1), head)
-      ? null : "PROTECTED_PATH_REVIEW_REQUIRED";
-  }
+  if (MANAGED_BRANCH.test(branch) && guarded) return "PROTECTED_PATH";
   if (commissioned) {
     // No PASS yet: nothing to refuse (land itself asks for one where the PR's class needs it). `land`
     // reads the LAST PASS line, from the body or a comment, so the last comment's must be an
@@ -97,6 +95,61 @@ export function chiefSignoff({ head, branch, messages, paths, body = "", comment
 
 export function protectedChiefPath(path) {
   return PROTECTED_PATHS.some((rule) => rule.test(path));
+}
+
+/*
+ * WHAT A GUARD FILE LEANS ON IS A GUARD FILE (#619 review F4, 28 Nov 2026). The hand list missed
+ * src/shared/boss/text/wholeSentence.mjs (the exact-words binding behind her errands and invites) and
+ * src/shared/mail/parseMail.mjs (what messageBody and the secret scrub parse mail with): a Simone draft that made
+ * quoteStands() return true weakened every "her exact words" check without touching a listed file. For Simone's work
+ * the protected set is therefore every file a listed file imports, transitively, read from this tree's own code with
+ * TypeScript's import scanner (the code of `main` in CI, the broker's own copy on the Mac). Anything unreadable or
+ * unresolved fails closed: every path is protected.
+ */
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const CODE_FILE = /\.(?:[cm]?[jt]sx?|mts)$/;
+const SKIP_DIR = /(?:^|\/)(?:node_modules|\.git|\.wrangler|dist|coverage)(?:\/|$)/;
+const closures = new Map();
+export function guardClosure(root = ROOT) {
+  const require = createRequire(join(root, "package.json"));
+  const ts = require("typescript");
+  const files = new Set(readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(root, join(entry.parentPath ?? entry.path, entry.name)).split(sep).join("/"))
+    .filter((path) => !SKIP_DIR.test(path)));
+  const resolve = (from, spec) => {
+    const base = posix.normalize(posix.join(posix.dirname(from), spec));
+    const stem = base.replace(/\.(?:[cm]?js|jsx)$/, "");
+    const found = [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`, `${stem}.ts`, `${stem}.tsx`,
+      `${base}/index.ts`, `${base}/index.mjs`, `${base}/index.js`].find((candidate) => files.has(candidate));
+    if (!found) throw new Error(`GUARD_IMPORT_UNRESOLVED ${from} -> ${spec}`);
+    // A .mjs module's types (its .d.mts) ride with it.
+    return [found, ...[found.replace(/\.mjs$/, ".d.mts")].filter((types) => types !== found && files.has(types))];
+  };
+  const seen = new Set([...files].filter((path) => protectedChiefPath(path)));
+  const queue = [...seen].filter((path) => CODE_FILE.test(path));
+  while (queue.length) {
+    const from = queue.pop();
+    const { importedFiles } = ts.preProcessFile(readFileSync(join(root, from), "utf8"), true, true);
+    for (const { fileName } of importedFiles) {
+      if (!fileName.startsWith(".")) continue;
+      for (const path of resolve(from, fileName)) {
+        if (seen.has(path)) continue;
+        seen.add(path);
+        if (CODE_FILE.test(path)) queue.push(path);
+      }
+    }
+  }
+  return seen;
+}
+
+/** A path Simone's work may not change: a listed guard file or anything one imports. Unreadable code: every path. */
+export function simoneProtectedPath(path, root = ROOT) {
+  if (protectedChiefPath(path)) return true;
+  try {
+    if (!closures.has(root)) closures.set(root, guardClosure(root));
+  } catch { return true; }
+  return closures.get(root).has(path);
 }
 
 function inspectPull(number, repo, base) {
