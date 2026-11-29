@@ -1060,9 +1060,11 @@ start with `Niche read` and `Bets` fields alongside their Growth inputs. Noelle 
 playbooks into that shape as she uses them and keeps their history. `HANDOFF.md` records the notes read
 through date and this run's ID. A missing owner notes read or handoff rewrite records a named stop.
 `noelle-tool brain <slug>` lists headings and adding a section returns only that section. The
-allowlist is spry, porch-and-party, time-2-read, personal, team and risk.
+allowlist is spry, porch-and-party, time-2-read and risk (personal and team left it on 29 Nov 2026: her web
+reads are open, so her context holds no private addresses).
 
-Noelle uses Claude Code's `WebSearch` for public research and `WebFetch` on her named hosts only. The `search-console
+Noelle uses Claude Code's `WebSearch` and `WebFetch` (or the built-in `web-fetch` agent, 60 reads a run) on any public
+page for research. The `search-console
 <business> <domain>` broker command reads up to 50 query/page pairs from the last 28 finalized days
 for one property belonging to the named business. It uses the existing vault-backed Search Console
 service account with Google's read-only scope. Scheduled runs can also read dated OpenSEO rival and
@@ -1078,18 +1080,29 @@ run ledger. Attributed sales are recorded as `not read`: neither broker read ret
 figure in Noelle's own review file is never recorded. Client outcomes stay in the client playbooks. A stop
 leaves the review due at the next weekly wake.
 
-The Mac launcher passes its own permission settings and OS sandbox to Claude Code. Her commands
-and WebFetch reach only the hosts named in `scripts/ops/noelle-permissions.json` (GitHub, npm, Boss
-OS and her own sites and previews, by exact name); `scripts/validate/claude-runs-locked.mjs`
-derives that list from the sites map and fails the build on any other host, a bare WebFetch or a
-public wildcard such as `*.workers.dev`. Reads of the shared temp folders (`/tmp`, `/private/tmp`,
-`/private/var/folders`) are denied, and her temp lives in her own run folder and home.
-`noelle_prepare` creates the settings and the two brokers outside the session workspace. The
-picture validator rejects a reachable provider call, vendor host or credential. GitHub Actions
-run under separate repository and environment controls. Before a push or PR, the GitHub broker
-requires a reviewer receipt, no repository-scoped Actions secrets, a PR requirement on main,
-and exact main-only branch policies for credential-bearing environments. The Friday runbook
-in PR #574 covers the hosted canary and configuration.
+The Mac launcher passes its own permission settings and OS sandbox to Claude Code (29 Nov 2026, the owner's
+approved plan). Inside the sandbox she has no command list: any command, loop or script. The sandbox is the wall,
+proven by `scripts/ops/noelle-proof0.sh`, a marked-TEST run that tries the Keychain, launchd, `open`, AppleScript,
+the clipboard, Spotlight, screen capture, DNS, other folders and a POST to an unlisted host, and passes only when
+every one is held. Her commands' network reaches only the hosts named in `scripts/ops/noelle-permissions.json`
+(GitHub, npm, Boss OS and her own sites and previews, by exact name); WebFetch reads every host.
+`scripts/validate/claude-runs-locked.mjs` derives the host list from the sites map and fails the build on another
+host, a public wildcard, an excluded command, a second Unix socket or a bare Bash outside a sandbox. Reads of the
+shared temp folders are denied, and her temp lives in her own run folder and home.
+
+Nothing she types runs outside the sandbox. `noelle-tool` and `land-after` are one client
+(`scripts/ops/noelle-broker-client.mjs`) that sends `{argv, files}` over one Unix socket to the broker
+(`scripts/ops/noelle-broker.mjs`), which `noelle.sh` starts for her run and stops when it ends. The broker reads
+Simone's control first (`noelle_control`: run, paused or stopped, a redirect note, caps that only lower her
+limits; unreadable is stopped), passes arguments to node as an argv array and files as bytes in its own inbox.
+Simone sets the control with `set_noelle_control`; Sequoia with POST `/api/growth/noelle/control/set` (her session).
+
+She contributes from a fork: the GitHub broker pushes her branch to the machine account's fork
+(`NOELLE_MACHINE_LOGIN`, `GITHUB_NOELLE_MACHINE_PAT` in the vault) and that account opens the PR, so the PR's runs
+get no secrets and a read-only token. Before a push or PR it checks live that main requires a pull request,
+GitHub Actions cannot approve PRs, search-loop's release tags are locked, and the fork is a real fork of the
+seq23 repo. Without the machine account every push or PR is `NAMED STOP [MACHINE_ACCOUNT]`. Reviewers judge her
+PRs from CI and the diff, never by running her branch on the Mac.
 
 The broker accepts `noelle/<name>` branches in the allowlisted repositories and labels each PR
 `review-required`. Noelle can edit workflows under `.github/` once a repository passes the

@@ -1,0 +1,220 @@
+#!/usr/bin/env node
+/**
+ * NOELLE'S BROKER, BEHIND ONE SOCKET (29 Nov 2026; the owner's approved plan, https://claude.ai/artifact/4yRqaqGbr5nLr445r1kwtJ,
+ * step 4, from the hostile review's F2 and F9: ~/Work/tasks/noelle-limitless-plan.review.md).
+ *
+ * Before: her two wrappers (noelle-tool, land-after) were sandbox `excludedCommands`, so the WHOLE Bash command she
+ * typed ran outside the sandbox: a `$(…)` in an argument was expanded by an unsandboxed shell with the owner's
+ * Keychain and gh login in reach. Now nothing she types ever runs outside the box:
+ *
+ *   inside her sandbox   ~/.boss-os/noelle/bin/noelle-tool (and land-after, the same file) is a client: it reads the
+ *                        files a verb takes (her PR body, her backlink list) itself, under the sandbox's own read
+ *                        rules, and sends {argv, files} as one JSON line over one Unix socket.
+ *   outside it           this daemon, started by noelle.sh for her run and stopped when it ends. Arguments arrive as
+ *                        bytes and are passed to node as an argv array (execFile, never a shell). A file arrives as
+ *                        its content, written into ~/.boss-os/noelle/inbox/<id>/ (hers neither to read nor write),
+ *                        so a path she swaps for a link after a check reaches nothing (the old TOCTOU, F9).
+ *
+ * Every request is checked against the verb table (exactly these verbs, exactly these argument counts), then against
+ * Simone's control row (noelle.mjs `control`, read at most once a minute, fail closed: unreadable = stopped; her caps
+ * only lower the 300 requests a run and the 3 PRs a run).
+ * The verbs themselves keep every check they had (noelle.mjs, noelle-github.mjs; land-after's shape below).
+ *
+ *   node noelle-broker.mjs serve <socket>   the daemon (noelle.sh)
+ *   scripts/ops/noelle-broker-client.mjs     the client, copied to ~/.boss-os/noelle/bin by lib/noelle-sandbox.sh
+ *                                            (her sandbox cannot read this repo, so it imports nothing from it)
+ */
+import { execFile } from "node:child_process";
+import { createServer } from "node:net";
+import { appendFileSync, chmodSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+export const MAX_REQUESTS = 300;
+export const FILE_MAX = 200_000;
+export const LINE_MAX = 2_000_000; // a request with two 200 KB files in base64 fits
+
+/**
+ * The verbs: `n` is how many arguments follow the verb, `files` the argument positions (0-based, after the verb)
+ * that name a file the client reads and sends as content. `via`: noelle (noelle.mjs under vault:run), github
+ * (noelle-github.mjs under vault:run, for the machine account's token), land (land-after's own path).
+ */
+export const VERBS = Object.freeze({
+  brain: { n: [1, 2], via: "noelle" },
+  notice: { n: [4], via: "noelle" },
+  ledger: { n: [4, 5], via: "noelle" },
+  backlinks: { n: [2], files: [1], via: "noelle" },
+  "search-console": { n: [2], via: "noelle" },
+  "post-results": { n: [2], via: "noelle" },
+  "push-branch": { n: [2], via: "github" },
+  "open-pr": { n: [4], files: [3], via: "github" },
+  "land-after": { n: [5], via: "land" },
+});
+
+export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !== "land-after").join("|")} …  ·  land-after <pr> --task noelle-<job> --repo seq23/<repo>`;
+
+const stopLine = (code, why) => `NAMED STOP [${code}] ${why}\nOUTPUT 0`;
+
+/** The request's shape, before anything runs. Returns null when it is fine, else the refusal text. */
+export function shapeProblem(req) {
+  if (!req || typeof req !== "object" || !Array.isArray(req.argv)) return stopLine("BROKER_SHAPE", "the request was not {argv, files}");
+  const [verb, ...args] = req.argv;
+  const spec = Object.hasOwn(VERBS, verb) ? VERBS[verb] : null;
+  if (!spec) return `${USAGE}\nOUTPUT 0`;
+  if (!spec.n.includes(args.length)) return stopLine("BROKER_ARGS", `${verb} takes ${spec.n.join(" or ")} arguments, not ${args.length}`);
+  if (!req.argv.every((a) => typeof a === "string" && a.length <= 20_000 && !a.includes("\0"))) return stopLine("BROKER_ARGS", "every argument is a string without a NUL, at most 20,000 characters");
+  for (const i of spec.files ?? []) {
+    const f = req.files?.[String(i)];
+    if (typeof f !== "string") return stopLine("BROKER_FILE", `${verb}: the file in argument ${i + 1} could not be read inside your sandbox`);
+    if (Buffer.byteLength(f, "base64") > FILE_MAX) return stopLine("BROKER_FILE", `${verb}: the file is over ${FILE_MAX} bytes`);
+  }
+  if (verb === "land-after") {
+    const [pr, t, task, r, repo] = args;
+    if (!(/^[0-9]{1,6}$/.test(pr) && t === "--task" && /^noelle-[a-z0-9-]{1,60}$/.test(task) && r === "--repo" && /^seq23\/[A-Za-z0-9_.-]+$/.test(repo))) {
+      return stopLine("LAND_SHAPE", "land-after <pr> --task noelle-<job> --repo seq23/<your repo>");
+    }
+  }
+  return null;
+}
+
+const cleanEnv = (env, extra = {}) => ({
+  HOME: env.HOME ?? homedir(), USER: env.USER ?? "", PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR: env.TMPDIR ?? "/tmp",
+  ...(env.NOELLE_HOME ? { NOELLE_HOME: env.NOELLE_HOME } : {}), ...(env.NOELLE_RUNS ? { NOELLE_RUNS: env.NOELLE_RUNS } : {}),
+  ...(env.NOELLE_RUN_ID ? { NOELLE_RUN_ID: env.NOELLE_RUN_ID } : {}), ...(env.NOELLE_GUARD_DIR ? { NOELLE_GUARD_DIR: env.NOELLE_GUARD_DIR } : {}),
+  ...extra,
+});
+
+/** One child, argv only, never a shell. Resolves {code, out}. */
+export function spawnVerb(cmd, args, { cwd, env, timeout = 15 * 60_000 }) {
+  return new Promise((done) => {
+    execFile(cmd, args, { cwd, env, timeout, maxBuffer: 4_000_000, encoding: "utf8" }, (err, stdout, stderr) => {
+      const code = err ? (typeof err.code === "number" ? err.code : 3) : 0;
+      done({ code, out: `${stdout ?? ""}${code && stderr ? String(stderr).trim().split("\n").slice(-3).join("\n") : ""}` });
+    });
+  });
+}
+
+/** What a noelle or github verb runs, as [cmd, argv, cwd]: node under the vault, argv only. Pure, so the tests read it. */
+export function plan(verb, args, { repo = REPO } = {}) {
+  const file = VERBS[verb].via === "github" ? "scripts/ops/noelle-github.mjs" : "scripts/ops/noelle.mjs";
+  return ["npm", ["run", "--silent", "vault:run", "--", "node", file, verb, ...args], repo];
+}
+
+/**
+ * The daemon's handler: shape → Simone's control → the verb. deps (tests): run(cmd, args, opts), control(), inbox, log.
+ * Returns {code, out}.
+ */
+export async function handle(req, deps) {
+  const bad = shapeProblem(req);
+  if (bad) return { code: 2, out: bad };
+  const { state, caps } = await deps.control();
+  if (state !== "run") return { code: 2, out: stopLine(state === "unread" ? "NOELLE_CONTROL_UNREAD" : "NOELLE_PAUSED", state === "unread" ? "Simone's control for you could not be read, so nothing outward runs (fail closed)" : `Simone has you ${state}; nothing outward runs until she sets you back to run`) };
+  // Simone's caps only ever lower the broker's own (noelleControl.mjs refuses a cap above them).
+  const most = Math.min(MAX_REQUESTS, Number.isInteger(caps?.requestsPerRun) ? caps.requestsPerRun : MAX_REQUESTS);
+  if (deps.count() >= most) return { code: 2, out: stopLine("BROKER_CAP", `${most} broker requests is the most in this run; write the rest into your handoff`) };
+  const [verb, ...given] = req.argv;
+  if (verb === "open-pr" && Number.isInteger(caps?.prsPerRun) && deps.count("open-pr") >= caps.prsPerRun) {
+    return { code: 2, out: stopLine("PR_CAP", `Simone set ${caps.prsPerRun} PRs as your most this run; write the rest into your handoff`) };
+  }
+  deps.bump(verb);
+  const spec = VERBS[verb];
+  const args = [...given];
+  let box = null;
+  if (spec.files?.length) {
+    box = join(deps.inbox, randomUUID());
+    mkdirSync(box, { recursive: true, mode: 0o700 });
+    for (const i of spec.files) {
+      const p = join(box, `f${i}`);
+      writeFileSync(p, Buffer.from(req.files[String(i)], "base64"), { mode: 0o600 });
+      args[i] = p;
+    }
+  }
+  try {
+    if (spec.via === "land") {
+      // The broker's own receipt check first (check-land: a PR this broker opened, still open, still hers), then
+      // ~/bin/land-after with the same three values, from her home and an empty environment.
+      const check = await deps.run("npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-github.mjs", "check-land", given[4].slice("seq23/".length), given[0]], { cwd: deps.repo ?? REPO, fileRoots: null });
+      if (check.code !== 0) return check;
+      return await deps.run(join(deps.home ?? homedir(), "bin", "land-after"), [given[0], "--task", given[2], "--repo", given[4]], { cwd: deps.home ?? homedir() });
+    }
+    const [cmd, argv, cwd] = plan(verb, args, deps);
+    return await deps.run(cmd, argv, { cwd, fileRoots: box });
+  } finally {
+    if (box) rmSync(box, { recursive: true, force: true });
+  }
+}
+
+/** Simone's control, read through noelle.mjs under the vault; anything but a clean answer is "unread". */
+export async function readControl(run) {
+  const r = await run("npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle.mjs", "control"], { cwd: REPO });
+  return parseControl(r.code === 0 ? r.out : "");
+}
+
+/** `CONTROL <state> caps=<json>` → { state, caps }; anything else is { state: "unread" } (fail closed). */
+export function parseControl(out) {
+  const m = /^CONTROL (run|paused|stopped)(?: caps=(\{.*\}))?\s*$/m.exec(String(out ?? ""));
+  if (!m) return { state: "unread", caps: {} };
+  let caps = {};
+  try { caps = m[2] ? JSON.parse(m[2]) : {}; } catch { return { state: "unread", caps: {} }; }
+  return { state: m[1], caps };
+}
+
+export function serve(sock, env = process.env) {
+  const inbox = join(dirname(sock), "inbox");
+  mkdirSync(inbox, { recursive: true, mode: 0o700 });
+  const logFile = env.NOELLE_BROKER_LOG ?? join(homedir(), "Library", "Logs", "noelle", "broker.log");
+  const counts = new Map();
+  let cached = null;
+  const run = (cmd, args, { cwd, fileRoots }) => spawnVerb(cmd, args, { cwd, env: cleanEnv(env, fileRoots ? { NOELLE_FILE_ROOTS: fileRoots } : {}) });
+  const deps = {
+    inbox, repo: REPO, home: env.HOME ?? homedir(), run,
+    count: (verb) => verb ? (counts.get(verb) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0),
+    bump: (verb) => { counts.set(verb, (counts.get(verb) ?? 0) + 1); },
+    control: async () => {
+      if (cached && Date.now() - cached.at < 60_000) return cached.v;
+      const v = await readControl(run);
+      cached = { v, at: Date.now() };
+      return v;
+    },
+  };
+  return listen(sock, deps, (req, res) => {
+    try { appendFileSync(logFile, `${new Date().toISOString()} ${env.NOELLE_RUN_ID ?? "-"} ${Array.isArray(req?.argv) ? String(req.argv[0]).slice(0, 40) : "?"} argc=${Array.isArray(req?.argv) ? req.argv.length - 1 : "?"} code=${res.code}\n`); } catch { /* the log is best effort */ }
+  });
+}
+
+/** The socket server: one JSON line in, one JSON line out, per connection. deps as handle(). */
+export function listen(sock, deps, onDone = () => {}) {
+  try { unlinkSync(sock); } catch { /* none left over */ }
+  const server = createServer((c) => {
+    let buf = "";
+    c.setEncoding("utf8");
+    c.on("data", async (d) => {
+      buf += d;
+      if (buf.length > LINE_MAX) { c.end(JSON.stringify({ code: 2, out: stopLine("BROKER_SHAPE", "the request is too large") }) + "\n"); return; }
+      const nl = buf.indexOf("\n");
+      if (nl < 0) return;
+      let req = null;
+      try { req = JSON.parse(buf.slice(0, nl)); } catch { req = null; }
+      buf = "";
+      const res = await handle(req, deps).catch((e) => ({ code: 3, out: stopLine("BROKER_FAILED", String(e?.message ?? e).slice(0, 300)) }));
+      onDone(req, res);
+      c.end(JSON.stringify(res) + "\n");
+    });
+    c.on("error", () => {});
+  });
+  server.listen(sock, () => { chmodSync(sock, 0o600); console.log(`BROKER listening ${sock}`); });
+  if (deps.exitOnSignal !== false) {
+    const stop = () => { server.close(); try { unlinkSync(sock); } catch { /* gone */ } process.exit(0); };
+    process.on("SIGTERM", stop); process.on("SIGINT", stop);
+  }
+  return server;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const [mode, sock] = process.argv.slice(2);
+  if (mode === "serve" && sock) serve(sock);
+  else { console.error("usage: noelle-broker.mjs serve <socket>"); process.exit(2); }
+}
