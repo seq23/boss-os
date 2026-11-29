@@ -127,7 +127,9 @@ pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads thi
    (1–3 things in bed, then reply "gate done") with a real gratitude line, and on a second missed gate
    day the never-miss-twice call-out (`neverMissTwice`) → Camille's briefing (three one-line headlines and "Read the full briefing →" to its screen — the whole briefing is never
    in the email; it waits for the report, 07:45 Central at the latest) → Done for you (≤3, nothing after them)
-   → Your open loops (her own overdue rows, five at most) → 📈 Growth, from Noelle (her report, and on
+   → Your open loops (her own overdue rows, five at most) → Decided for you (the count since the last
+   email and the newest five; on an empty day one line, "Nothing decided for you yesterday", her ask of
+   28 Nov 2026 and the one exception to the rule below) → 📈 Growth, from Noelle (her report, and on
    Mondays Sunday's "This week's schedule" and results against floors; left out when empty) → Catch up with → Porch & Party: To do for
    Valerie (only when her list holds something) → sign-off → the 8Raise line only when something
    is wrong. **A block with nothing in it is left out** (owner, 13 Nov 2026): no "nothing here" lines. Every other producer writes a section file (`src/shared/boss/mail/morning.mjs`) instead of
@@ -223,7 +225,7 @@ pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads thi
    (`NAMED STOP [OWNER_MAIL_HELD]`, a fix job), never dropped and never a question to her; an email that
    truly needs her today (`trulyNeedsHer`: she must act, and it is not about the system's own work) is
    never held: it goes with the best repair and the team gets the fix job. No sender writes her address in this
-   repo: `ownerTo` reads `BOSS_NOTIFY_TO` (the vault; the repo secret on a cloud run). The weekly count
+   repo: `ownerTo` reads `BOSS_NOTIFY_TO` (the vault; the `reviewed-main` environment key on a cloud run). The weekly count
    is `scripts/ops/owner-mail-count.mjs`. Pinned by `tests/ownerDoor.test.ts`, which fails on any file
    that holds a mail transport and does not send through the door.
 
@@ -348,7 +350,7 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    own host (`auditHost`), and its social card (b6) is read from a page of that host, never the
    other site's home page (`socialCardPage`, 7 Nov 2026).
 11. **What it covers (owner, 7 Nov 2026, personal brain "Names and groups"; 10 Nov 2026).** Friends'
-   sites + all of the Divine 10 (Peace Be Still joined 18 Nov 2026; the key stays `divine_9`) + the support systems; there is no selling group (Porch & Party is a
+   sites + all of the Divine 9 (her paid businesses, owner 28 Nov 2026: 5 apps, Time-2-Read with heygetonmylevel free, Industry Guides, the YouTube channels as one, We Keep You Spry; key `divine_9`) + the support systems; there is no selling group (Porch & Party is a
    friends & clients site, 10 Nov 2026). This set IS "the grid": `src/shared/boss/grid.mjs` derives
    from sites.json (plus Whisper Almanac's channel in `_groups.gaps`), held by
    `validate:grid-is-one-list`. Every sites.json row names its `group` (divine_9, friends,
@@ -597,6 +599,24 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
 3. **Repos' named stops report in** through `POST /api/boss/open-loops/intake` with the machine token
    `BOSS_OPEN_LOOPS_TOKEN` (vault): upsert by `repo#STOP`, closed "outcome reached" when cleared.
    How to adopt: `docs/open-loops.md`. Seed rows are posted at runtime, never written in the repo.
+
+## Decided for you: every consequential decision made for her
+
+Owner, 28 Nov 2026 ("an central place to look for all decisions you made for me (that are consequential
+in any way)"; her yes "yes and yes"). What counts: [`docs/boss/DECIDED_FOR_YOU.md`](docs/boss/DECIDED_FOR_YOU.md).
+Pinned by `tests/boss/decidedForYou.test.ts`:
+1. **One list in D1** (`decision`, migration 0386; `decisions` is the older investor-wealth table), rules in
+   `src/shared/boss/decisions/decisions.mjs`, API `/api/boss/decisions` (behind the session), page
+   ☰ More → Decided for you (`/?tab=decided`). A row is never deleted; the same `source_ref` twice is one row.
+2. **Written by** `npm run decided -- --by … --what … --why … --undo … --kind …` (vault-run, exits non-zero
+   with a NAMED STOP when refused), Simone's consequential tools (`simoneDecision`, at `/api/simone/tool`)
+   and Noelle's published notices (`noelleDecision`, at `/api/growth/noelle/notice`). West Peek Ventures
+   decisions are refused (`FUND_DECISION_REFUSED`): fund text stays in West Peek OS, where it is masked.
+3. **Her answer**: Keep records it; Change or Undo first writes a dated Settled-decisions line into that
+   business's brain (the brains' own save path, `saveBrainBody`), then sets the status and opens ONE
+   Open Loops row for Claude to do it. A brain that cannot be written leaves the decision unanswered.
+4. **The morning email's "Decided for you"** (section `decided`, expected daily, written by the hourly
+   tick's `runDecidedDaily` from 05:00 Central): a store that cannot be read says "couldn't read decisions".
 
 ## Invitations: Simone's Go? card
 

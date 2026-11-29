@@ -8,6 +8,11 @@ export interface SecretLinesRead {
 export declare const SECRET_REDACTED: string;
 export declare const SECRET_HANDOFF_KEY_NAME: string;
 export declare function containsCredential(text: string, env: object): boolean;
+export declare const VAULT_NAMES: readonly string[];
+export declare function credentialValues(env: object): string[];
+export declare const MAX_VIEWS: number;
+export declare function decodedViews(text: string): string[] & { complete: boolean };
+export declare function carriesSecretLine(text: string): boolean;
 export declare const RESERVED_SECRET_NAMES: ReadonlySet<string>;
 export declare const RESERVED_SECRET_PREFIXES: readonly string[];
 export declare function secretNameProblem(name: string): string | null;

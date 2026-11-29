@@ -227,7 +227,7 @@ it("passes only the tool and its input from MCP and keeps the claimed lease in t
   const broker = await listenForSimoneTools(socket, call, async (_method: string, path: string, body: { tool: string }) => {
     attempts.push({ path, body });
     return body.tool === "morning" ? { ok: true, rows: [{ day: "2026-11-25" }] } : { ok: false, code: "TOOL_NOT_ALLOWED" };
-  }, () => false);
+  }, () => false, undefined, { readRoots: [] });
   const client = new Client({ name: "fixture", version: "1.0.0" });
   try {
     await client.connect(new StdioClientTransport({
@@ -270,11 +270,16 @@ it("uses the shared locked personal connector, discards a secret and retries whe
   let providerDown = false;
   let deniedTool: string | undefined;
   let starts = 0;
+  // Audit B7: the account switched off while the Mac connector read.
+  let offDuringRead = false;
+  let accountOff = false;
   vi.stubEnv("BOSS_FIXTURE_SECRET", secret);
   const broker = await listenForSimoneTools(socket, call, async (_method, _path, request) =>
-    request.task === query ? { ok: true, query } : { ok: false, code: "PERSONAL_READ_INSTRUCTION_REQUIRED" },
+    accountOff ? { ok: false, code: "GOOGLE_ACCOUNT_OFF" }
+      : request.task === query ? { ok: true, query } : { ok: false, code: "PERSONAL_READ_INSTRUCTION_REQUIRED" },
   hasCredential, (_bin, args, options) => {
     starts += 1;
+    if (offDuringRead) accountOff = true;
     expect(args).toContain("--no-session-persistence");
     expect(args).toContain("--setting-sources=");
     expect(args[args.indexOf("--permission-mode") + 1]).toBe("dontAsk");
@@ -291,7 +296,7 @@ it("uses the shared locked personal connector, discards a secret and retries whe
         ...(deniedTool ? { permission_denials: [{ tool_name: deniedTool }] } : {}),
       },
     ) };
-  });
+  }, { readRoots: [] });
   const read = (tool: string, task = query) => client.callTool({ name: "run_tool", arguments: { tool, task } });
   try {
     await client.connect(new StdioClientTransport({
@@ -311,17 +316,33 @@ it("uses the shared locked personal connector, discards a secret and retries whe
     expect(await read("read_personal_drive")).toMatchObject({
       isError: false, content: [{ type: "text", text: JSON.stringify({ ok: true, receipt: "read_personal_drive", evidence }) }],
     });
-    toolName = mailRead;
+    // The same read with the account switched off mid-read is never handed over.
+    offDuringRead = true;
+    expect(await read("read_personal_drive")).toMatchObject({
+      isError: true, content: [{ type: "text", text: '{"ok":false,"code":"GOOGLE_ACCOUNT_OFF"}' }],
+    });
+    offDuringRead = false;
+    accountOff = false;
+    // A REFUSED CALL IS NOT FATAL (28 Nov 2026), and never runs: send_message stays off the allow list
+    // (above). A read that reached the allowed Gmail tool keeps its evidence and names the refusal; a
+    // refused run that never reached the allowed tool is still unavailable, on every one of its tries.
+    toolName = "mcp__claude_ai_Gmail__send_message";
     deniedTool = "mcp__claude_ai_Gmail__send_message";
+    const triesBefore = starts;
     expect(await read("read_personal_mail")).toMatchObject({
       isError: true, content: [{ type: "text", text: '{"ok":false,"code":"PERSONAL_GOOGLE_UNAVAILABLE"}' }],
+    });
+    expect(starts - triesBefore).toBe(1);
+    toolName = mailRead;
+    expect(await read("read_personal_mail")).toMatchObject({
+      isError: false, content: [{ type: "text", text: JSON.stringify({ ok: true, receipt: "read_personal_mail", evidence, refused: [deniedTool] }) }],
     });
     deniedTool = undefined;
     answer = secret;
     expect(await read("read_personal_mail")).toMatchObject({
       isError: true, content: [{ type: "text", text: '{"ok":false,"code":"SECRET_OUTPUT"}' }],
     });
-    expect(broker.receipts).toEqual(["read_personal_drive"]);
+    expect(broker.receipts).toEqual(["read_personal_drive", "read_personal_mail"]);
     answer = "Oak Hall confirmed for noon.";
     expect(await read("read_personal_mail")).toMatchObject({
       isError: false, content: [{ type: "text", text: JSON.stringify({ ok: true, receipt: "read_personal_mail", evidence: answer }) }],
@@ -330,7 +351,7 @@ it("uses the shared locked personal connector, discards a secret and retries whe
     expect(await runSimone({ api: f.api, run: async () => ({
       log: jsonl(result(`${answer}\nOUTPUT: 2 done`)), successful: true, receipts: broker.receipts,
     }) })).toMatchObject({ state: "done" });
-    expect(f.calls[1]).toMatchObject({ path: "/reply", body: { work: ["read_personal_drive", "read_personal_mail"], text: answer } });
+    expect(f.calls[1]).toMatchObject({ path: "/reply", body: { work: ["read_personal_drive", "read_personal_mail", "read_personal_mail"], text: answer } });
     const outage = fixture({ body: query, source: "tell_simone" });
     providerDown = true;
     expect(await runSimone({ api: outage.api, run: async () => {
@@ -380,6 +401,20 @@ it("reads the brokerage inbox from the Mac with a read-only delegated token and 
  * NO OPEN FETCH (security.md check 15; #582 review, 27 Nov 2026). Simone reads owner mail and Drive, so an
  * injected email must have no tool that reaches a URL it names: a fetch would carry her data out in it.
  */
+/*
+ * 28 Nov 2026: the child's --max-turns was 100, the same as the tool-step budget, so a run that spent
+ * every call had no turn left to write its reply. Turns are read from the real args, above the steps.
+ */
+it("gives Simone's runner more turns than tool calls, from the one budget module", async () => {
+  const { SIMONE_RUN_TURNS, SIMONE_TOOL_STEPS } = await import("../src/shared/boss/simoneBudget.mjs");
+  const args = String(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_CLAUDE_ARGS);
+  const turns = Number(/--max-turns (\d+)/.exec(args)?.[1]);
+  expect(turns).toBe(SIMONE_RUN_TURNS);
+  expect(turns).toBeGreaterThan(SIMONE_TOOL_STEPS);
+  const { SIMONE_TOOL_STEPS: worker } = await import("../src/worker/boss/agents/simoneAuthority");
+  expect(worker).toBe(SIMONE_TOOL_STEPS);
+});
+
 it("gives Simone's runner no tool that reaches an arbitrary URL", () => {
   const args = String(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_CLAUDE_ARGS);
   const tools = /--tools (\S+)/.exec(args)?.[1]?.split(",") ?? [];

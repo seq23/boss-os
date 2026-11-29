@@ -169,6 +169,9 @@ const SNAPSHOT_TABLES = [
   // 0331 — Open Loops: everything she approved that is not finished. Typed by hand and by agents;
   // not re-derivable from anywhere else.
   "owner_open_loops",
+  // Decided for you (28 Nov 2026): every consequential decision made for her and her keep/change/undo answer;
+  // never deleted, so a rebuild that dropped them would lose her record of what was decided and what she said.
+  "decision",
   // 0350 — Kendra's alarms: which ran-but-produced-nothing, stuck-task and failed-owner-email alarms
   // are open, since when, and the repair each opened. Lose them and every alarm reopens as new.
   "system_alarms",
@@ -297,6 +300,9 @@ const SNAPSHOT_TABLES = [
   "noelle_runs",
   // 0379 — Noelle's measurement ledger: a restore that lost it would lose every lever's 30/60-day read.
   "noelle_actions",
+  // 0387 — Noelle's reply drafts: a restore that lost them would forget which threads already have a draft
+  // (one per thread, ever) and what is booked for Sunday's sitting.
+  "reply_drafts",
   // 0202 — the register of owned work. THE MOST IMPORTANT ADDITION TO THIS LIST IN A WHILE: these
   // rows are the commitments she has personally handed people, and a restore that lost them would
   // silently drop every one of them — which is the precise thing the mechanism exists to make

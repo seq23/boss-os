@@ -65,7 +65,7 @@
     ]
   },
   "scripts/ops/lib/toni-mail.mjs": {
-    "reason": "Toni: her personal Gmail has no read-only grant in the vault yet (#584 review F2), so until TONI_GMAIL_* exist it is read through the Claude Gmail connector exactly as before #584; spry.vc uses the free reader.",
+    "reason": "Toni: while her personal Gmail has no working read-only grant (TONI_GMAIL_* missing, or refused by Google; npm run gmail:grant makes it), it is read through the Claude Gmail connector exactly as before #584 (#584 review F2); spry.vc uses the free reader.",
     "edges": [
       "call askClaudeJson"
     ]
@@ -74,6 +74,12 @@
     "reason": "Monique sweep: owner kept Steps 1–4 as built. This existing job gets its data through personal Gmail's seat connector.",
     "edges": [
       "command $AI_RUN"
+    ]
+  },
+  "scripts/ops/noelle-proof0.sh": {
+    "reason": "Noelle's proof 0 (the owner's approved plan, 29 Nov 2026): one marked-TEST session in exactly her sandbox, locked to noelle-permissions.json, that tries every way out.",
+    "edges": [
+      "command claude"
     ]
   },
   "scripts/ops/noelle.sh": {
@@ -110,6 +116,12 @@
     "edges": [
       "call askClaudeJson",
       "call askClaudeJson",
+      "call askClaudeJson"
+    ]
+  },
+  "scripts/ops/simone/public-draft.mjs": {
+    "reason": "Simone's GitHub broker: the reader model that judges whether a public-repo draft carries private text runs on her own locked Claude seat, beside her tools (boss-os #619; simone-tools.mjs, #582). Unsure or down is a refusal.",
+    "edges": [
       "call askClaudeJson"
     ]
   },

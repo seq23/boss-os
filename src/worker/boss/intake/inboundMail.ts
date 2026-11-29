@@ -8,7 +8,7 @@ import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { enableSickDay } from "../agents/simoneAccounts";
 import { readSickDayAsk } from "../agents/simoneSickDay";
-import { operatingStopCommand, setOperatingStop, STOP_CONFIRM_WORDS } from "../lib/operatingStop";
+import { readOperatingStop, setOperatingStop, STOP_CONFIRM_WORDS, STOP_UNREAD_LINE } from "../lib/operatingStop";
 import { admitTask } from "../tasks/admit";
 import {
   BOSS_INTAKE_MAILBOX, BOSS_INTAKE_DOMAIN,
@@ -380,8 +380,12 @@ export function consoleMessageId(mailId: string): string {
 
 /** Her one plain line when the keywords decided because no model read her reply (an outage or the day's free cap). */
 export const FALLBACK_LINE = "No model could read this email just now (down, or today's free reads are used up), so I acted only on your exact lines.";
-type Said = { fellBack: boolean };
-const toldFallback = (reply: string, said: Said) => (said.fellBack && !reply.includes(FALLBACK_LINE) ? `${reply}\n\n${FALLBACK_LINE}` : reply);
+type Said = { fellBack: boolean; stopUnread?: boolean };
+const toldFallback = (reply: string, said: Said) => {
+  const told = said.fellBack && !reply.includes(FALLBACK_LINE) ? `${reply}\n\n${FALLBACK_LINE}` : reply;
+  // No model could check her email for a stop: every reply says so and how to stop (operatingStop.ts).
+  return said.stopUnread && !told.includes(STOP_UNREAD_LINE) ? `${told}\n\n${STOP_UNREAD_LINE}` : told;
+};
 
 /**
  * Where a message came from, said by the CALLER, never by the message. `console` is passed only by
@@ -764,8 +768,9 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   const writtenByOwner = herWords(read?.readable ?? "");
   const directVerified = !origin && !/^(?:fw|fwd)\s*:/i.test(subject) && !viaConsole && cloudflareChecked &&
     /;\s*dkim\s*=\s*pass\b/i.test(authentication) && /;\s*spf\s*=\s*pass\b/i.test(authentication);
-  const operatingStop = directVerified ? operatingStopCommand(writtenByOwner) : null;
-  if (operatingStop !== null) {
+  const operatingStop = directVerified ? await readOperatingStop(env, writtenByOwner) : null;
+  if (operatingStop === "unread") said.stopUnread = true;
+  else if (operatingStop !== null) {
     const stopped = operatingStop === "confirm" ? null : await setOperatingStop(env.DB, operatingStop, now);
     const acknowledgement = stopped === null
       ? `Nothing is paused yet. Reply “${STOP_CONFIRM_WORDS}” to pause every agent and job in Boss OS, your morning email included, until you say resume.`
@@ -878,6 +883,8 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
       body: [simoneThread ? "" : herSubject, writtenByOwner].filter(Boolean).join("\n\n"),
       context, has_mail_material: hasMailMaterial,
       ...(threadJobs.length ? { thread_jobs: threadJobs } : {}),
+      // No model could check this email for her stop: Simone's reply carries the line (replySimone), in code.
+      ...(said.stopUnread ? { stop_unread: true as const } : {}),
       mail_id: mailId, from: sender, to, message_id: messageId ?? undefined, reply_chain: chain,
     }, identity, now, { objectKey });
     if (!taskId) return { mailId, outcome: "DUPLICATE", employeeId: null, taskId: null, reply: null, messageId };

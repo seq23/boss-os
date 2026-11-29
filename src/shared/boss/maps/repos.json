@@ -373,7 +373,8 @@
         "com.seq.pr-watch",
         "com.seq.agent-search-guard",
         "com.seq.skill-check",
-        "com.seq.chatgpt-searches"
+        "com.seq.chatgpt-searches",
+        "com.seq.token-report"
       ]
     }
   ]

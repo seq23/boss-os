@@ -943,7 +943,9 @@ Owner-approved: a job that does not need her Mac runs on GitHub Actions, so a cl
   code and NAMED STOP code) and stores the full log privately in R2 at
   `boss-os-documents/job-state/logs/<job>/`. A job's `--state a,b` dirs (`~/.boss-os/a`, `~/.boss-os/b`)
   are pulled from and pushed to `job-state/dirs/<dir>.tgz`; an unseeded dir is `NAMED STOP [STATE_NOT_SEEDED]`.
-- **Secrets** are repo secrets copied from the vault unseen (`vault:run` + `gh secret set` from a pipe);
+- **Secrets** live in the `reviewed-main` environment (main-only branch policy, 28 Nov 2026), copied from the
+  vault unseen (`vault:run` + `gh secret set --env reviewed-main` from a pipe); none is repository-scoped, so no
+  branch or PR run can read one (`validate:keys-on-main`, and `requireIsolation` for Simone's drafts);
   `vault:run` passes the environment through only on a runner with `BOSS_OS_CLOUD_RUN=1` (`isCloudRun`).
 - **Never both live**: the installer's `cloud_moved <label>` unloads the Mac copy and moves its plist to
   `~/Archive/launchagents-retired-2026-11-01/`; `validate:launchd-duty-link` counts `duty-run.sh` across
@@ -991,6 +993,20 @@ The existing Simone Mac poll runs
 `scripts/ops/simone.mjs`, which claims one task and opens one session for it. The task includes the
 owner’s words and separate context from the original mail. A fresh run reads `owner-notes.md`,
 `HANDOFF.md`, the latest daily note, and task sheets under `~/Work/simone`.
+
+**Runs keep their finished work (28 Nov 2026).** The first wake of a Central day files one daily
+task per operating-inventory kind that has a miss, plus one for the rest of her daily work
+(`fileSimoneDaily`); with no inventory yet the day is one whole task. Each has its own steps,
+result and retry, and her own messages are claimed ahead of them. A run that did real work and then
+stopped is released with that work (`partial`): it is kept on the task (`simone_done`, one
+`partial` event) and the retry is told it is done. A run that produced nothing is retried once; the
+second empty run fails the task with one "NOT WORKING: Simone’s run produced nothing" line on
+Updates for a daily unit, and in her inbox when she asked for the work. A HANDOFF item that fails the check is dropped with a
+`HANDOFF_DROPPED` line in her reply and the other items kept; a handoff with no permission envelope
+or a 4xx refusal fails that handoff only, and an outage leaves the rest admitted for the retry. In
+the shared Mac reads (`askClaudeJson`), a refused call is told back on the next try, and a read with a
+required tool is judged by what it returned; one refused call in her personal-Gmail scan skips only
+what it was for (named on the `TONI-COUNTS` line).
 The claim includes the owner’s saved standing instructions. A run can read the current brain
 documents, apply a requested edit in the existing brain format, save a standing instruction,
 or dismiss a match from the owner’s exact instruction and card code. Fresh mail can report
@@ -1044,9 +1060,11 @@ start with `Niche read` and `Bets` fields alongside their Growth inputs. Noelle 
 playbooks into that shape as she uses them and keeps their history. `HANDOFF.md` records the notes read
 through date and this run's ID. A missing owner notes read or handoff rewrite records a named stop.
 `noelle-tool brain <slug>` lists headings and adding a section returns only that section. The
-allowlist is spry, porch-and-party, time-2-read, personal, team and risk.
+allowlist is spry, porch-and-party, time-2-read and risk (personal and team left it on 29 Nov 2026: her web
+reads are open, so her context holds no private addresses).
 
-Noelle uses Claude Code's `WebSearch` for public research and `WebFetch` on her named hosts only. The `search-console
+Noelle uses Claude Code's `WebSearch` and `WebFetch` (or the built-in `web-fetch` agent, 60 reads a run) on any public
+page for research. The `search-console
 <business> <domain>` broker command reads up to 50 query/page pairs from the last 28 finalized days
 for one property belonging to the named business. It uses the existing vault-backed Search Console
 service account with Google's read-only scope. Scheduled runs can also read dated OpenSEO rival and
@@ -1062,18 +1080,29 @@ run ledger. Attributed sales are recorded as `not read`: neither broker read ret
 figure in Noelle's own review file is never recorded. Client outcomes stay in the client playbooks. A stop
 leaves the review due at the next weekly wake.
 
-The Mac launcher passes its own permission settings and OS sandbox to Claude Code. Her commands
-and WebFetch reach only the hosts named in `scripts/ops/noelle-permissions.json` (GitHub, npm, Boss
-OS and her own sites and previews, by exact name); `scripts/validate/claude-runs-locked.mjs`
-derives that list from the sites map and fails the build on any other host, a bare WebFetch or a
-public wildcard such as `*.workers.dev`. Reads of the shared temp folders (`/tmp`, `/private/tmp`,
-`/private/var/folders`) are denied, and her temp lives in her own run folder and home.
-`noelle_prepare` creates the settings and the two brokers outside the session workspace. The
-picture validator rejects a reachable provider call, vendor host or credential. GitHub Actions
-run under separate repository and environment controls. Before a push or PR, the GitHub broker
-requires a reviewer receipt, no repository-scoped Actions secrets, a PR requirement on main,
-and exact main-only branch policies for credential-bearing environments. The Friday runbook
-in PR #574 covers the hosted canary and configuration.
+The Mac launcher passes its own permission settings and OS sandbox to Claude Code (29 Nov 2026, the owner's
+approved plan). Inside the sandbox she has no command list: any command, loop or script. The sandbox is the wall,
+proven by `scripts/ops/noelle-proof0.sh`, a marked-TEST run that tries the Keychain, launchd, `open`, AppleScript,
+the clipboard, Spotlight, screen capture, DNS, other folders and a POST to an unlisted host, and passes only when
+every one is held. Her commands' network reaches only the hosts named in `scripts/ops/noelle-permissions.json`
+(GitHub, npm, Boss OS and her own sites and previews, by exact name); WebFetch reads every host.
+`scripts/validate/claude-runs-locked.mjs` derives the host list from the sites map and fails the build on another
+host, a public wildcard, an excluded command, a second Unix socket or a bare Bash outside a sandbox. Reads of the
+shared temp folders are denied, and her temp lives in her own run folder and home.
+
+Nothing she types runs outside the sandbox. `noelle-tool` and `land-after` are one client
+(`scripts/ops/noelle-broker-client.mjs`) that sends `{argv, files}` over one Unix socket to the broker
+(`scripts/ops/noelle-broker.mjs`), which `noelle.sh` starts for her run and stops when it ends. The broker reads
+Simone's control first (`noelle_control`: run, paused or stopped, a redirect note, caps that only lower her
+limits; unreadable is stopped), passes arguments to node as an argv array and files as bytes in its own inbox.
+Simone sets the control with `set_noelle_control`; Sequoia with POST `/api/growth/noelle/control/set` (her session).
+
+She contributes from a fork: the GitHub broker pushes her branch to the machine account's fork
+(`NOELLE_MACHINE_LOGIN`, `GITHUB_NOELLE_MACHINE_PAT` in the vault) and that account opens the PR, so the PR's runs
+get no secrets and a read-only token. Before a push or PR it checks live that main requires a pull request,
+GitHub Actions cannot approve PRs, search-loop's release tags are locked, and the fork is a real fork of the
+seq23 repo. Without the machine account every push or PR is `NAMED STOP [MACHINE_ACCOUNT]`. Reviewers judge her
+PRs from CI and the diff, never by running her branch on the Mac.
 
 The broker accepts `noelle/<name>` branches in the allowlisted repositories and labels each PR
 `review-required`. Noelle can edit workflows under `.github/` once a repository passes the
@@ -1086,6 +1115,23 @@ there, never in Noelle's handoff. Horse's new posts and hand-made pages wait in 
 queue. The reviewer posts a current-head PASS outside her session. The landing broker uses the
 same repository allowlist and checks the PR against its opening receipt. She keeps code task
 sheets in `~/Work/noelle/tasks/` and manages growth work in her playbooks and handoff.
+
+**Replies (29 Nov 2026, the owner's approved plan).**
+- **Drafting.** Noelle drafts replies to public Reddit, Quora and Threads threads by her playbook, `scripts/ops/noelle/replies.md`, which is appended to her persona. She chooses threads that rank on Google or that AI answers cite, and scores each one honestly from 1 to 10 (method adapted from Social Cue).
+- **Checking.** She sends the drafts with `noelle-tool reply-draft <file.json>`.
+  - Boss OS (`src/worker/boss/growth/replies.ts`, table `reply_drafts`, migration 0387) checks each draft's shape and keeps one per thread, ever.
+  - A free model then reads each draft against `CHECK_PROMPT` (`src/shared/boss/growth/replies.mjs`): disclosure inside the reply, the answer first, no customer voice, no CROA promise, no template, the community's rules.
+- **Booking.** On Wednesday nights the heartbeat (`noelleWatch`) books the sitting when 4 or more threads are worth it:
+  - a block on her calendar, Sunday 10:00 Central, with no guests;
+  - one line in Noelle's morning section linking the batch page, `/api/boss/growth/replies/sitting/<day>`.
+  - With fewer, the week is skipped and a ledger row says so.
+- **The sitting.** The coordinator follows the `reddit-sitting` skill: each reply is pre-filled in that account's own Chrome profile, she presses Post, and the permalink goes into the page.
+  - Reddit and Quora are never submitted by code.
+  - On Sunday nights, a reply she did not post is carried once, then dropped, each with a reason.
+- **Threads.** A Threads draft that carries the post's id goes out through Meta's official API with `noelle-tool threads-post`:
+  - only the checked text Boss OS holds;
+  - at most 3 a day per account, using vault `THREADS_TOKEN_SEQ23`, `THREADS_TOKEN_PBS` and `THREADS_TOKEN_AP`.
+- **The ledger.** Every booking, post, carry and drop is a `reply` row in the ledger.
 
 Owner-verified email reaches Noelle via a `#noelle` tag, her name as a word anywhere in the subject,
 or a first line opening with her name. The same Mac claim loop answers messages from her Boss OS

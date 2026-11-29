@@ -7,16 +7,17 @@
  * These are the few steps around her run, and the four tools she calls herself (through the vault wrapper
  * ~/Work/noelle/bin/noelle-tool, which runs this file under `npm run vault:run`):
  *
- *   due <day> <HH:MM> <mark>              one launchd tick: RUN <slot> <kind> <try> [resume] | WAIT | HELD
- *   mark <mark> done|stopped [code] [try] today's record on this Mac
+ *   due <day> <HH:MM> <mark>              one launchd tick: RUN <slot> <kind> <try> [resume <last try's folder>] | WAIT | HELD
+ *   mark <mark> done|stopped [code] [try] [dir]   today's record on this Mac (dir = the try's run folder)
  *   window <HH:MM>                        OPEN | CLOSED: a call is answered 10:00-22:59 Central (H3c)
  *   call-claim <runsDir>                  CALL <slot> <dir> | NONE (an email or a page message from Sequoia)
  *   reads <dir>                           what she reads first: <dir>/today.md (all data, marked untrusted)
- *   persona <dir>                         <dir>/persona-full.md = the rules file + her persona (+ the call),
+ *   persona <dir> [<last try's dir>]       <dir>/persona-full.md = the rules file + her persona (+ the call, or
+ *                                         on today's one retry what the last try ended on and was refused),
  *                                         and <dir>/agents.json, the one reviewer agent she may launch;
  *                                         a rules file that cannot be read is NAMED STOP [RULES_UNREAD]
- *   finish <dir> <log> <slot> <kind> <denied> [usage-limited]  her run's end: the Rule 0 verdict, /noelle/done, the reply to her
- *                                         call (email or page), the same failure twice → a named stop
+ *   finish <dir> <log> <slot> <kind> [usage-limited] [transcript]  her run's end: the Rule 0 verdict on her real output,
+ *                                         /noelle/done, the reply to her call; nothing done with no retry left → Notices
  *   brain <slug> [<section>|--whole]      (hers) headings, one section, or an explicitly requested whole brain
  *   notice <business> <what> <where> <https link>   (hers) one Notices line for a new thing she published
  *   ledger <business> <channel> <kind> <item> [receipt]   (hers) one measurement-ledger row
@@ -26,12 +27,14 @@
  *
  * RULE 0. Every step prints one OUTPUT line; a step that did nothing is a NAMED STOP and a non-zero exit.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { slotFor, callWindow, zeroQueued } from "../../src/shared/boss/growth/noelle.mjs";
+import { dayOf, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
+import { permissionDenials } from "./lib/permission-denials.mjs";
 export { callWindow };
 import { LEDGER_KINDS } from "../../src/shared/boss/growth/ledger.mjs";
 import { parseSections, sectionBody, stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
@@ -41,6 +44,8 @@ import { GUARD_DIR } from "./noelle-guard.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PERSONA_FILE = join(HERE, "noelle", "persona.md");
+/** Her reply playbook (29 Nov 2026, the approved plan step 9), appended to her persona: her sandbox cannot read this repo. */
+export const REPLIES_FILE = join(HERE, "noelle", "replies.md");
 export const HOME_DIR = () => process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle");
 
 export function untrusted(source, text) {
@@ -66,7 +71,9 @@ export function bossMachine(fetchImpl = fetch, env = process.env, prefix = "/gro
  * its LPs, the community's sponsors and friends' client work are not growth work. Confidential parts are
  * removed before she sees a word (stripConfidential, the same function every other reader uses).
  */
-export const NOELLE_BRAINS = Object.freeze(["spry", "porch-and-party", "time-2-read", "personal", "team", "risk"]);
+// personal and team are not hers (29 Nov 2026, the hostile review's F1): they hold ~60 email addresses and the life
+// rulings, and her web reads are open, so a page that talked her into a GET could carry them out. Growth only.
+export const NOELLE_BRAINS = Object.freeze(["spry", "porch-and-party", "time-2-read", "risk"]);
 export function readBrain(slug, { section = "", whole = false, dir = join(homedir(), "Brains"), read = readFileSync } = {}) {
   const s = String(slug ?? "").trim().toLowerCase();
   if (!NOELLE_BRAINS.includes(s)) throw new Error(`NAMED STOP [PRIVATE_BRAIN] "${s}" is outside Noelle’s brain list`);
@@ -126,9 +133,27 @@ export function seedPlaybooks(home, read = readBrain) {
 
 /** Ticks start the daily run until 21:00 Central, so it ends inside 10:00-22:00. */
 export const LAST_START = "21:00";
-/** A stopped run is tried again this long after. */
-export const RETRY_AFTER_MS = 2 * 3_600_000;
-export const MAX_TRIES = 3;
+/**
+ * A run that ends with nothing done gets ONE retry the same day (her words 28 Nov 2026: "we need to make sure
+ * noelles runs dont stop"), a tick after it ends; after a usage limit, two hours after. Never a third try.
+ */
+export const RETRY_AFTER_MS = 30 * 60_000;
+export const LIMIT_RETRY_AFTER_MS = 2 * 3_600_000;
+export const MAX_TRIES = 2;
+const TICK_MS = 30 * 60_000;
+export const retryWait = (code) => (code === "CLAUDE_LIMIT" ? LIMIT_RETRY_AFTER_MS : RETRY_AFTER_MS);
+const hhmm = (ms) => { const w = wallClock(ms); return `${String(w.h).padStart(2, "0")}:${String(w.min).padStart(2, "0")}`; };
+/**
+ * Whether today's one retry is still to come after a try that did nothing: it was the first try, and the tick
+ * that starts the retry falls before 21:00 Central the same day. A try count that cannot be read is no retry,
+ * so the stop is told to her now rather than never. Calls retry on the Worker's own count (CALL_TRIES).
+ */
+export function retryLeft({ tries, code, nowMs }) {
+  const t = Number(tries);
+  if (!Number.isInteger(t) || t < 1 || t >= MAX_TRIES) return false;
+  const latest = nowMs + retryWait(code) + TICK_MS;
+  return dayOf(latest) === dayOf(nowMs) && hhmm(latest) <= LAST_START;
+}
 /** A call (her email or page message) is answered within 30 minutes from 10:00 to 22:59 Central (H3c). */
 
 /**
@@ -154,8 +179,9 @@ export function tickDecision({ day, now, nowMs, mark, env = process.env }) {
   if (now < slot) return { run: false, why: `today's slot is ${slot} Central` };
   if (mark?.state === "stopped") {
     if ((mark.tries ?? 1) >= MAX_TRIES) return { run: false, why: `stopped ${mark.tries} times today (${mark.code}); tomorrow's slot runs` };
-    if (nowMs - Number(mark.at) < RETRY_AFTER_MS) return { run: false, why: `stopped on ${mark.code}; the retry waits until ${RETRY_AFTER_MS / 3_600_000} hours after it` };
-    return { run: true, slot: now, kind: s.kind, resume: true, tries: (mark.tries ?? 1) + 1 };
+    const wait = retryWait(mark.code);
+    if (nowMs - Number(mark.at) < wait) return { run: false, why: `stopped on ${mark.code}; today's one retry waits ${wait / 60_000} minutes after it` };
+    return { run: true, slot: now, kind: s.kind, resume: true, tries: (mark.tries ?? 1) + 1, last: typeof mark.dir === "string" ? mark.dir : "" };
   }
   return { run: true, slot, kind: s.kind, resume: false, tries: 1 };
 }
@@ -163,11 +189,11 @@ export function tickDecision({ day, now, nowMs, mark, env = process.env }) {
 function cmdDue(day, now, markFile) {
   const mark = existsSync(markFile) ? JSON.parse(readFileSync(markFile, "utf8")) : null;
   const d = tickDecision({ day, now, nowMs: Date.now(), mark });
-  console.log(d.run ? `RUN ${d.slot} ${d.kind} ${d.tries}${d.resume ? " resume" : ""}` : d.held ? `HELD ${d.why}` : `WAIT ${d.why}`);
+  console.log(d.run ? `RUN ${d.slot} ${d.kind} ${d.tries}${d.resume ? ` resume ${d.last || "-"}` : ""}` : d.held ? `HELD ${d.why}` : `WAIT ${d.why}`);
 }
 
-function cmdMark(markFile, state, code, tries) {
-  writeFileSync(markFile, JSON.stringify({ state, code: code || null, tries: Number(tries) || 1, at: Date.now() }));
+function cmdMark(markFile, state, code, tries, dir) {
+  writeFileSync(markFile, JSON.stringify({ state, code: code || null, tries: Number(tries) || 1, at: Date.now(), ...(dir ? { dir } : {}) }));
 }
 
 // ─── What she reads first, and who she is ──────────────────────────────────────
@@ -230,8 +256,25 @@ export function callBlock(call) {
   ].join("\n");
 }
 
+/**
+ * Today's one retry: what her last try ended on and what was refused (it did not run), so she does it the
+ * allowed way instead of the same way. `end` is the last try's end.json, written by finish outside her session.
+ */
+export function retryBlock(end) {
+  if (!end) return "";
+  const refused = Array.isArray(end.refused) ? end.refused.slice(0, 12) : null;
+  return [
+    "## THIS IS TODAY'S ONE RETRY",
+    `Your last try today ended with nothing done: ${String(end.line ?? "(its end could not be read)").slice(0, 400)}`,
+    refused === null ? "Which of its calls were refused could not be read."
+      : refused.length ? `These calls were refused, so they did not run. Do each the allowed way ("When something is refused or fails" in your persona):\n${untrusted("refused-calls", refused.map((x) => `- ${x.tool}: ${String(x.command).replace(/\s+/g, " ").slice(0, 200)}`).join("\n"))}`
+        : "None of its calls were refused.",
+    "Carry on from your handoff, finish what that try left, and end with your OUTPUT line. There is no third try today.",
+  ].join("\n");
+}
+
 /** Her system prompt: the whole rules file, then her persona, then the call. Fail closed on an unread rules file. */
-export function personaText({ rules, persona, call = null, dir, memory, runId }) {
+export function personaText({ rules, persona, call = null, dir, memory, runId, retry = null }) {
   if (!String(rules ?? "").trim() || !/#\s*1\.\s*The bar/.test(rules)) throw new Error("NAMED STOP [RULES_UNREAD] the rules file (~/.claude/CLAUDE.md) could not be read; she does not run without it");
   if (!String(persona ?? "").trim()) throw new Error("NAMED STOP [PERSONA_UNREAD] scripts/ops/noelle/persona.md could not be read");
   return [
@@ -245,24 +288,29 @@ export function personaText({ rules, persona, call = null, dir, memory, runId })
       `End this run by rewriting ~/Work/noelle/HANDOFF.md with a line Run: ${runId} and a line owner-notes read through ${memory.through}.`,
     ] : []),
     ...(call ? [callBlock(call), "Read the playbook for the business she asks about, then answer."]
-      : [`Read the summary in ${join(dir, "today.md")} and the playbooks for today's businesses before doing their work.`]),
+      : [`Read the summary in ${join(dir, "today.md")} and the playbooks for today's businesses before doing their work.`, ...(retry ? [retryBlock(retry)] : [])]),
   ].join("\n");
 }
 
-function cmdPersona(dir) {
+function cmdPersona(dir, lastDir) {
   const read = (f) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
   const call = existsSync(join(dir, "call.json")) ? JSON.parse(readFileSync(join(dir, "call.json"), "utf8")) : null;
+  // On the retry, the last try's end; a try that stopped before her session wrote none, and says so.
+  let retry = null;
+  if (lastDir && lastDir !== "-") { try { retry = JSON.parse(readFileSync(join(lastDir, "end.json"), "utf8")); } catch { retry = { line: "it stopped before your session started (see Notices)", refused: [] }; } }
   const memory = wakeMemory(HOME_DIR(), { call: Boolean(call) });
   if (!call) seedPlaybooks(HOME_DIR());
   const runId = process.env.NOELLE_RUN_ID;
   writeFileSync(join(GUARD_DIR(), "wake.json"), JSON.stringify({ runId, through: memory.through, before: memory.before }));
-  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: read(PERSONA_FILE).replaceAll("__HOME__", homedir()), call, dir });
+  const redirect = read(join(dir, "redirect.md")).trim();
+  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: `${read(PERSONA_FILE)}\n\n${read(REPLIES_FILE)}`.replaceAll("__HOME__", homedir()), call, dir, retry })
+    + (redirect ? `\n\n## Simone's redirect for this run\nSimone, who you report to, set this direction for you. Do it first, within your rules:\n${redirect.slice(0, 4000)}\n` : "");
   writeFileSync(join(dir, "persona-full.md"), text);
   // Her run loads none of Sequoia's settings (--setting-sources=), so the one agent she may launch is passed in.
   const agents = reviewerAgent(read(process.env.NOELLE_REVIEWER ?? join(homedir(), ".claude", "agents", "reviewer.md")));
   if (!agents) throw new Error("NAMED STOP [NO_REVIEWER] ~/.claude/agents/reviewer.md is missing or has no description and prompt");
   writeFileSync(join(dir, "agents.json"), JSON.stringify(agents));
-  console.log(`OUTPUT persona written (${text.length} characters${call ? ", with her call" : ""}; the reviewer agent)`);
+  console.log(`OUTPUT persona written (${text.length} characters${call ? ", with her call" : ""}${retry ? ", with the last try's end" : ""}; the reviewer agent)`);
 }
 
 /** ~/.claude/agents/reviewer.md (front matter + body) as the --agents JSON her run takes, or null. */
@@ -275,15 +323,23 @@ export function reviewerAgent(md) {
 }
 
 /**
- * A refused tool call is a stop, never a done run (#573's lock: dontAsk refuses quietly and the model
- * works around it). `denied` is claude_denials' count for her Claude session: "0" keeps the verdict;
- * a number or "unknown" (her transcript could not be read) is [PERMISSION_DENIED]. Only the Claude session supplies a refusal count.
+ * A refused tool call is not a run failure (her words 28 Nov 2026: "we need to make sure noelles runs dont stop").
+ * A refusal means the call safely did not run; her access (noelle-permissions.json and the sandbox) stays the
+ * boundary, and nothing here widens it. Her run is judged at its end by its real output; the refusals are named
+ * on the run's line and handed to the next try (retryBlock), so she does it the allowed way.
+ * The refused calls come from her own transcript; one that cannot be read is null ("not counted"), never [].
  */
-export function deniedVerdict(v, denied) {
-  const d = String(denied ?? "unknown").trim();
-  if (d === "0") return v;
-  const line = `NAMED STOP [PERMISSION_DENIED] denied=${d}: a tool call outside noelle-permissions.json was refused${d === "unknown" ? " (or her session's record could not be read)" : ""}, so this run is not counted done`;
-  return { ok: false, code: "PERMISSION_DENIED", line, reply: v.reply };
+export function refusals(transcriptFile, read = readFileSync) {
+  if (!transcriptFile) return null;
+  let text;
+  try { text = read(transcriptFile, "utf8"); } catch { return null; }
+  if (!/^\{/m.test(String(text ?? ""))) return null;
+  return permissionDenials(text);
+}
+export function refusalNote(refused) {
+  if (refused === null) return " · refused calls not counted (her session's record could not be read)";
+  if (!refused.length) return "";
+  return ` · ${refused.length} call${refused.length === 1 ? "" : "s"} refused (did not run; the next try is told the allowed way)`;
 }
 
 // ─── Her run's end ─────────────────────────────────────────────────────────────
@@ -298,54 +354,57 @@ export function runResult(log) {
   return { text: String(log ?? ""), turns: 0, subtype: "", json: false };
 }
 
+const CLOSING = /^\s*(OUTPUT:|NAMED STOP \[)/;
 /**
- * RULE 0 on her own last message. Its last `OUTPUT:` or `NAMED STOP [CODE]` line decides:
- * no such line → [NO_OUTPUT_LINE]; `OUTPUT: 0 done` → [NOTHING_DONE]; the turn cap → [TURN_CAP].
- * The reply to Sequoia is everything before that line.
+ * RULE 0 on her own last message, judged by its real output. Her message closes with one `NAMED STOP [CODE]
+ * <why>` line per piece she skipped, then `OUTPUT: <n> done - …`. That closing block decides:
+ *   - `OUTPUT: <n ≥ 1> done` is a done run; every NAMED STOP beside it is a skipped piece, named in Notices
+ *     (one business failing never zeroes the rest);
+ *   - no OUTPUT line, or `OUTPUT: 0 done`, is a stopped run, named by its last NAMED STOP, else
+ *     [NOTHING_DONE] or [NO_OUTPUT_LINE]; the turn cap is [TURN_CAP].
+ * The reply to Sequoia is everything before that block.
  */
 export function runVerdict({ text, subtype }) {
-  if (subtype === "error_max_turns") return { ok: false, code: "TURN_CAP", line: "NAMED STOP [TURN_CAP] she reached 200 turns before she ended; her handoff carries on next run", reply: "" };
+  if (subtype === "error_max_turns") return { ok: false, code: "TURN_CAP", line: "NAMED STOP [TURN_CAP] she reached 200 turns before she ended; her handoff carries on next run", reply: "", skipped: [] };
   const lines = String(text ?? "").trimEnd().split("\n");
-  let i = lines.length - 1;
-  while (i >= 0 && !/^\s*(OUTPUT:|NAMED STOP \[)/.test(lines[i])) i--;
-  if (i < 0) return { ok: false, code: "NO_OUTPUT_LINE", line: "NAMED STOP [NO_OUTPUT_LINE] her run ended without an OUTPUT or NAMED STOP line", reply: String(text ?? "").trim() };
-  const last = lines[i].trim();
+  let i = lines.length;
+  while (i > 0 && (CLOSING.test(lines[i - 1]) || !lines[i - 1].trim())) i--;
+  const block = lines.slice(i).map((l) => l.trim()).filter(Boolean);
   const reply = lines.slice(0, i).join("\n").trim();
-  const stop = last.match(/^NAMED STOP \[([A-Z0-9_]+)\]/);
-  if (stop) return { ok: false, code: stop[1], line: last.slice(0, 400), reply };
-  const n = last.match(/^OUTPUT:\s*(\d+)\s+done\b/);
-  if (!n) return { ok: false, code: "NO_OUTPUT_LINE", line: `NAMED STOP [NO_OUTPUT_LINE] her last line does not say "OUTPUT: <n> done": ${last.slice(0, 200)}`, reply };
-  if (zeroQueued(last)) return { ok: false, code: "NOTHING_DONE", line: `NAMED STOP [NOTHING_DONE] ${last.slice(0, 300)}`, reply };
-  return { ok: true, code: null, line: last.slice(0, 400), reply };
-}
-
-/** The same failure twice in a row is a named stop of its own (H6): never a third identical try. */
-export function failureStep(prev, code) {
-  if (!code) return { next: { last: null, count: 0 }, twice: false };
-  const count = prev?.last === code ? (prev.count ?? 1) + 1 : 1;
-  return { next: { last: code, count }, twice: count >= 2 };
+  const stops = block.flatMap((l) => { const m = l.match(/^NAMED STOP \[([A-Z0-9_]+)\]/); return m ? [{ code: m[1], line: l.slice(0, 300) }] : []; });
+  const out = block.filter((l) => l.startsWith("OUTPUT:")).pop();
+  const n = out?.match(/^OUTPUT:\s*(\d+)\s+done\b/);
+  if (n && Number(n[1]) >= 1 && !zeroQueued(out)) return { ok: true, code: null, line: out.slice(0, 400), reply, skipped: stops.slice(0, 8) };
+  const last = stops.at(-1);
+  if (last) return { ok: false, code: last.code, line: last.line, reply, skipped: [] };
+  if (!block.length) return { ok: false, code: "NO_OUTPUT_LINE", line: "NAMED STOP [NO_OUTPUT_LINE] her run ended without an OUTPUT or NAMED STOP line", reply: String(text ?? "").trim(), skipped: [] };
+  if (!n) return { ok: false, code: "NO_OUTPUT_LINE", line: `NAMED STOP [NO_OUTPUT_LINE] her last line does not say "OUTPUT: <n> done": ${out.slice(0, 200)}`, reply, skipped: [] };
+  return { ok: false, code: "NOTHING_DONE", line: `NAMED STOP [NOTHING_DONE] ${out.slice(0, 300)}`, reply, skipped: [] };
 }
 
 /**
- * `finish <dir> <log> <slot> <kind> <denied> [usage-limited]` → finish()'s options. The fifth argument is claude_denials' count
- * from noelle.sh; a missing one is "unknown" (PERMISSION_DENIED), never "0", so a dropped count never passes.
+ * `finish <dir> <log> <slot> <kind> [usage-limited] [transcript]` → finish()'s options. The try comes from
+ * NOELLE_TRY; one that cannot be read leaves no retry, so the stop reaches her Notices now.
  */
-export function finishOptions([dir, , slot, kind, denied, mode, transcriptFile], { log, api, env = process.env }) {
-  return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, denied: denied ?? "unknown", limited: mode === "usage-limited", transcriptFile };
+export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, api, env = process.env }) {
+  return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, limited: mode === "usage-limited", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
 }
 
-export async function finish({ dir, log, slot, kind, runId, api, denied = "unknown", home = HOME_DIR(), wake = null, limited = false, transcriptFile }) {
+export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
   const r = runResult(log);
   const result = r.json ? runVerdict(r) : {
-    ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "",
+    ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [],
   };
   let v = limited
-    ? { ok: false, code: "CLAUDE_LIMIT", line: "NAMED STOP [CLAUDE_LIMIT] Claude is out of usage", reply: "" }
-    : deniedVerdict(result, denied);
+    ? { ok: false, code: "CLAUDE_LIMIT", line: "NAMED STOP [CLAUDE_LIMIT] Claude is out of usage", reply: "", skipped: [] }
+    : result;
   const memoryStop = handoffStop(home, wake?.runId === runId ? wake : null, runId);
-  if (memoryStop) {
+  if (memoryStop === "HANDOFF_NOT_WRITTEN" && v.ok) {
+    // Her output is real; the missing handoff is one skipped piece, named, never a zeroed run.
+    v = { ...v, skipped: [...v.skipped, { code: memoryStop, line: `NAMED STOP [${memoryStop}] HANDOFF.md was not rewritten with this run and the owner notes date` }] };
+  } else if (memoryStop) {
     const why = memoryStop === "OWNER_NOTES_UNREAD" ? "the start-of-run owner notes read was not recorded" : "rewrite HANDOFF.md with this run and the owner notes date before ending";
-    v = { ok: false, code: memoryStop, line: `NAMED STOP [${memoryStop}] ${why}`, reply: v.reply };
+    v = { ok: false, code: memoryStop, line: `NAMED STOP [${memoryStop}] ${why}`, reply: v.reply, skipped: [] };
   }
   const state = existsSync(join(dir, "state.json")) ? JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) : {};
   const call = existsSync(join(dir, "call.json")) ? JSON.parse(readFileSync(join(dir, "call.json"), "utf8")) : null;
@@ -360,14 +419,14 @@ export async function finish({ dir, log, slot, kind, runId, api, denied = "unkno
       v.line = `OUTPUT monthly review ${review.month}: ${review.reviewed} bets reviewed. ${v.line}`;
     }
   }
-  const failFile = join(home, ".run", "failures.json");
-  let prev = null; try { prev = JSON.parse(readFileSync(failFile, "utf8")); } catch { prev = null; }
-  const f = failureStep(prev, v.ok ? null : v.code);
-  mkdirSync(dirname(failFile), { recursive: true });
-  writeFileSync(failFile, JSON.stringify(f.next));
-  const stops = v.ok ? [] : [v.code, ...(f.twice ? ["SAME_FAILURE_TWICE"] : [])];
-  const line = f.twice ? `NAMED STOP [SAME_FAILURE_TWICE] ${v.code} twice in a row; no more tries today, and Notices has it for Sequoia. ${v.line}` : v.line;
-  const done = await api("POST", "/done", { id: runId, day: wake?.monthly?.day ?? state.day, slot: call ? call.slot : slot, kind, state: v.ok ? "done" : "stopped", stops, turns: r.turns, line: line.slice(0, 600), reads, twice: f.twice });
+  const refused = refusals(transcriptFile);
+  for (const x of refused ?? []) console.log(`DENIED ${x.tool}: ${String(x.command).replace(/\s+/g, " ").slice(0, 200)}`);
+  // What the retry reads (cmdPersona): written here, after her session ended, in this try's run folder.
+  writeFileSync(join(dir, "end.json"), JSON.stringify({ code: v.ok ? null : v.code, line: v.line, refused, at: nowMs }));
+  const final = !v.ok && !call && !retryLeft({ tries, code: v.code, nowMs });
+  const skipped = v.ok ? v.skipped.map((x) => ({ code: x.code, why: x.line.replace(/^NAMED STOP \[[A-Z0-9_]+\]\s*/, "").slice(0, 200) })) : [];
+  const line = `${v.line}${skipped.length ? ` · skipped: ${skipped.map((x) => x.code).join(", ")}` : ""}${refusalNote(refused)}${final ? " · no retry left today; Notices has it for Sequoia" : !v.ok && !call ? " · today's one retry is next" : ""}`;
+  const done = await api("POST", "/done", { id: runId, day: wake?.monthly?.day ?? state.day, slot: call ? call.slot : slot, kind, state: v.ok ? "done" : "stopped", stops: v.ok ? [] : [v.code], turns: r.turns, line: line.slice(0, 600), reads, final, tries, skipped });
   let said = "";
   if (call && limited) {
     const release = await api("POST", "/call/release", { task_id: call.task_id, stop: CLOUD_STOP });
@@ -382,7 +441,7 @@ export async function finish({ dir, log, slot, kind, runId, api, denied = "unkno
       said = res.gave_up ? " call answered with its stop (last try)" : res.waits ? " call waits 2 hours (usage)" : " call back to waiting";
     }
   }
-  return { ok: v.ok, twice: f.twice, code: v.code, out: v.ok ? `${v.line} (${r.turns} turns;${said || " no call"})` : `${line}${said ? ` ·${said}` : ""}`, notices: done?.notices ?? 0 };
+  return { ok: v.ok, final, code: v.code, skipped, out: v.ok ? `${line} (${r.turns} turns;${said || " no call"})` : `${line}${said ? ` ·${said}` : ""}`, notices: done?.notices ?? 0 };
 }
 
 // ─── Her tools ─────────────────────────────────────────────────────────────────
@@ -407,7 +466,7 @@ async function cmdBacklinks(business, file) {
   // This runs outside her sandbox (her broker), so the file must really be hers: resolved through any link, it
   // lies in her home or a run folder, never a path she names elsewhere (~/.config, the vault, another repo).
   const real = (() => { try { return realpathSync(resolve(process.env.NOELLE_CALLER_CWD ?? process.cwd(), String(file ?? ""))); } catch { return null; } })();
-  const roots = [process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle"), process.env.NOELLE_RUNS ?? join(homedir(), ".boss-os", "noelle", "runs")].map((r) => { try { return realpathSync(r); } catch { return r; } });
+  const roots = (process.env.NOELLE_FILE_ROOTS ? [process.env.NOELLE_FILE_ROOTS] : [process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle"), process.env.NOELLE_RUNS ?? join(homedir(), ".boss-os", "noelle", "runs")]).map((r) => { try { return realpathSync(r); } catch { return r; } });
   if (!real || !roots.some((r) => real.startsWith(`${r}/`))) throw new Error("NAMED STOP [BACKLINKS_PATH] the requests file must be in ~/Work/noelle or your run folder");
   try { requests = JSON.parse(readFileSync(real, "utf8")); } catch { requests = null; }
   if (!business || !Array.isArray(requests) || !requests.length) throw new Error("NAMED STOP [BACKLINKS_SHAPE] backlinks <business> <file.json holding [{ topic, draft, why }]>");
@@ -415,6 +474,73 @@ async function cmdBacklinks(business, file) {
   for (const r of res.refused ?? []) console.log(`refused: ${r}`);
   console.log(`OUTPUT backlinks ${res.written ? `${res.written} written` : res.duplicate ? "already there" : `none written (${res.why})`}`);
   if (!res.written && !res.duplicate) process.exitCode = 4;
+}
+
+/**
+ * Simone's control (29 Nov 2026, the approved plan's step 7): GET /control → { state run|paused|stopped, redirect, caps }.
+ * Prints `CONTROL <state>`; a redirect note goes into <dir>/redirect.md for the persona. Anything unreadable throws,
+ * and noelle.sh and the broker read a missing CONTROL line as stopped.
+ */
+async function cmdControl(dir) {
+  const c = await bossMachine()("GET", "/control");
+  if (!["run", "paused", "stopped"].includes(c?.state)) throw new Error("NAMED STOP [NOELLE_CONTROL_UNREAD] the control row had no state");
+  if (dir && existsSync(dir)) {
+    const f = join(dir, "redirect.md");
+    if (c.redirect) writeFileSync(f, String(c.redirect).slice(0, 4000)); else if (existsSync(f)) unlinkSync(f);
+  }
+  console.log(`CONTROL ${c.state} caps=${JSON.stringify(c.caps ?? {})}`);
+}
+
+/** A file the broker handed over: under NOELLE_FILE_ROOTS (its own inbox) or, run by hand, her home or a run folder. */
+function brokerFile(file, code) {
+  const real = (() => { try { return realpathSync(resolve(process.env.NOELLE_CALLER_CWD ?? process.cwd(), String(file ?? ""))); } catch { return null; } })();
+  const roots = (process.env.NOELLE_FILE_ROOTS ? [process.env.NOELLE_FILE_ROOTS] : [process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle"), process.env.NOELLE_RUNS ?? join(homedir(), ".boss-os", "noelle", "runs")]).map((r) => { try { return realpathSync(r); } catch { return r; } });
+  if (!real || !roots.some((r) => real.startsWith(`${r}/`))) throw new Error(`NAMED STOP [${code}] the file must be in ~/Work/noelle or your run folder`);
+  return readFileSync(real, "utf8");
+}
+
+/**
+ * `reply-draft <file.json>` (29 Nov 2026, the approved plan step 9; scripts/ops/noelle/replies.md): her drafts for public
+ * threads, [{ platform, account, business, place, thread_url, thread_title, thread_age_days, why_seen, google_rank,
+ * ai_cited, rules_note, reply_to_id?, draft_text }]. Boss OS checks each by shape and by a model; Reddit and Quora go to
+ * Sunday's sitting, where she presses Post; nothing is posted from here.
+ */
+async function cmdReplyDraft(file) {
+  let drafts = null;
+  try { drafts = JSON.parse(brokerFile(file, "REPLY_PATH")); } catch (e) { if (/NAMED STOP/.test(String(e?.message))) throw e; drafts = null; }
+  if (!Array.isArray(drafts) || !drafts.length) throw new Error("NAMED STOP [REPLY_SHAPE] reply-draft <file.json holding [{ platform, account, business, place, thread_url, why_seen, draft_text, … }]>");
+  const res = await bossMachine()("POST", "/replies", { run: process.env.NOELLE_RUN_ID ?? null, drafts });
+  for (const r of res.refused ?? []) console.log(`refused: ${r.thread_url} — ${r.why}`);
+  console.log(`OUTPUT reply-draft ${res.written} written, ${res.checked} passed the check${res.unchecked ? `, ${res.unchecked} wait for the check` : ""}`);
+  if (!res.written) process.exitCode = 4;
+}
+
+/**
+ * `threads-post` (29 Nov 2026): ONE checked Threads draft that has a post id, under its account's 3-a-day cap, posted
+ * through Meta's official Threads API with that account's token (vault THREADS_TOKEN_<ACCT>). The text posted is
+ * the checked text Boss OS holds, never an argument of hers. A missing token is a named stop with her one click.
+ */
+export async function cmdThreadsPost(fetchImpl = fetch, env = process.env) {
+  const api = bossMachine(fetchImpl, env);
+  const { draft } = await api("GET", "/replies/next");
+  if (!draft) { console.log("OUTPUT threads-post 0 (no checked Threads reply with a post id under today's caps)"); return; }
+  const { THREADS_TOKEN } = await import("../../src/shared/boss/growth/replies.mjs");
+  const name = THREADS_TOKEN[draft.account];
+  const token = name ? env[name] : "";
+  if (!token) throw new Error(`NAMED STOP [THREADS_TOKEN_${String(draft.account).toUpperCase()}] the ${draft.account} Threads account is not connected yet (vault ${name}): Sequoia logs in once on Meta's Threads app page`);
+  const G = "https://graph.threads.net/v1.0";
+  const form = (o) => new URLSearchParams({ ...o, access_token: token });
+  const made = await fetchImpl(`${G}/me/threads`, { method: "POST", body: form({ media_type: "TEXT", text: draft.draft_text, reply_to_id: draft.reply_to_id }) });
+  const c = await made.json().catch(() => ({}));
+  if (!made.ok || !c.id) throw new Error(`NAMED STOP [THREADS_REFUSED] Threads did not take the reply (${made.status}); nothing was posted`);
+  const pub = await fetchImpl(`${G}/me/threads_publish`, { method: "POST", body: form({ creation_id: c.id }) });
+  const p = await pub.json().catch(() => ({}));
+  if (!pub.ok || !p.id) throw new Error(`NAMED STOP [THREADS_NOT_PUBLISHED] Threads made the reply but did not publish it (${pub.status})`);
+  const link = await fetchImpl(`${G}/${encodeURIComponent(p.id)}?fields=permalink&access_token=${encodeURIComponent(token)}`);
+  const l = await link.json().catch(() => ({}));
+  if (!l.permalink) throw new Error(`NAMED STOP [THREADS_UNPROVEN] the reply ${p.id} was published but its link could not be read; check it by hand`);
+  await api("POST", "/replies/posted", { id: draft.id, permalink: l.permalink });
+  console.log(`OUTPUT threads-post 1 ${l.permalink}`);
 }
 
 async function cmdCallClaim(runsDir) {
@@ -439,20 +565,26 @@ async function cmdCallRelease(dir, stopLine) {
   console.log(`OUTPUT call ${res.gave_up ? "answered with its stop (last try)" : res.waits ? "waits 2 hours (usage), no try spent" : "back to waiting for the next tick"}`);
 }
 
+/** A stop before her session (noelle.sh stopped()): recorded on Boss OS, and told to her when no retry is left today. */
+export function stopBody(line, slot, kind, env = process.env, nowMs = Date.now()) {
+  const code = line.match(/\[([A-Z0-9_]+)\]/)?.[1] ?? "STOPPED";
+  const tries = Number(env.NOELLE_TRY) || MAX_TRIES;
+  return { id: env.NOELLE_RUN_ID ?? null, slot, kind, state: "stopped", stops: [code], turns: 0, line, final: !retryLeft({ tries, code, nowMs }), tries };
+}
 async function cmdStop(line, slot, kind) {
-  const res = await bossMachine()("POST", "/done", { id: process.env.NOELLE_RUN_ID ?? null, slot, kind, state: "stopped", stops: [line.match(/\[([A-Z0-9_]+)\]/)?.[1] ?? "STOPPED"], turns: 0, line });
+  const res = await bossMachine()("POST", "/done", stopBody(line, slot, kind));
   console.log(`OUTPUT stop recorded (${res.run}): ${line}`);
 }
 
 async function main() {
   const [cmd, a, b, c, d, e] = process.argv.slice(2);
   if (cmd === "due") return cmdDue(a, b, c);
-  if (cmd === "mark") return cmdMark(a, b, c, d);
+  if (cmd === "mark") return cmdMark(a, b, c, d, e);
   if (cmd === "window") { console.log(callWindow(a) ? "OPEN" : "CLOSED"); return; }
   if (cmd === "call-claim") return cmdCallClaim(a);
   if (cmd === "call-release") return cmdCallRelease(a, b);
   if (cmd === "reads") return cmdReads(a);
-  if (cmd === "persona") return cmdPersona(a);
+  if (cmd === "persona") return cmdPersona(a, b);
   if (cmd === "stop") return cmdStop(a, b, c);
   if (cmd === "finish") {
     let wake = null;
@@ -460,9 +592,12 @@ async function main() {
     const r = await finish({ ...finishOptions(process.argv.slice(3), { log: existsSync(b) ? readFileSync(b, "utf8") : "", api: bossMachine() }), wake });
     console.log(r.out);
     console.log(r.ok ? `OUTPUT ${r.out}` : "OUTPUT 0");
-    if (!r.ok) process.exitCode = r.twice ? 6 : 5;
+    if (!r.ok) process.exitCode = r.final ? 6 : 5;
     return;
   }
+  if (cmd === "control") return cmdControl(a);
+  if (cmd === "reply-draft" && a && !b) return cmdReplyDraft(a);
+  if (cmd === "threads-post" && !a) return cmdThreadsPost();
   if (cmd === "brain") { process.stdout.write(readBrain(a, { section: b === "--whole" ? "" : b, whole: b === "--whole" })); console.log(`\nOUTPUT brain ${a} read`); return; }
   if (cmd === "notice") return cmdNotice(a, b, c, d);
   if (cmd === "ledger") return cmdLedger(a, b, c, d, e);
@@ -474,7 +609,7 @@ async function main() {
     console.log(cmd === "search-console" ? `OUTPUT Search Console read ${result.domain}: ${result.rows.length} rows` : `OUTPUT Buffer post metrics read ${result.id}`);
     return;
   }
-  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|stop|finish|brain|notice|ledger|backlinks|search-console|post-results …");
+  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|stop|finish|control|brain|notice|ledger|backlinks|reply-draft|threads-post|search-console|post-results …");
   process.exit(2);
 }
 

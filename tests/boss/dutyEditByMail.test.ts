@@ -39,6 +39,7 @@ beforeEach(async () => {
   await env.DB.exec(`DELETE FROM duty_versions`);
   await env.DB.exec(`DELETE FROM tasks`);
   await env.DB.exec(`DELETE FROM boss_inbound_mail`);
+  await env.DB.exec(`DELETE FROM decision`);
   await seedDuty(FIXED, "Porch & Party Marketplace listings: renew, post for the season", { local_job: "pnp-listings.sh", job_description: "~/bin/pnp-listings-job.md" }, "local_job");
   await seedDuty(WRITTEN, "Gallery Frames Recount", { prompt: "Count the frames in the studio and report the total." }, null);
 });
@@ -67,6 +68,11 @@ describe("a ruling on an existing duty", () => {
     ]));
     const edits = await Promise.all([tool("change_duty", { id: WRITTEN, quote: words }), tool("change_duty", { id: WRITTEN, quote: words })]);
     for (const edit of edits) expect(edit.body.data).toMatchObject({ ok: true, state: "edited", version: 1 });
+    // Decided for you (28 Nov 2026): the edit is ONE decision on her page (two deliveries, one row); the read is none.
+    expect(await all(`SELECT by, business, kind, source, what, why, status FROM decision`)).toEqual([{
+      by: "Simone", business: "personal", kind: "business-rule", source: "agent", what: 'Changed the job "Gallery Frames Recount"',
+      why: `To do what you asked: "${words}"`, status: "standing",
+    }]);
     const d = await row<{ owner_prompt: string | null }>(`SELECT owner_prompt FROM standing_duties WHERE id = '${WRITTEN}'`);
     expect(d!.owner_prompt).toContain("Count the frames in the studio");
     expect(d!.owner_prompt!.split("count the attic too")).toHaveLength(2);

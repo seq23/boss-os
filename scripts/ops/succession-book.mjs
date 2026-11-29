@@ -355,8 +355,9 @@ export function bookProblems(md, { emailMap, social }) {
   // Day 1: Gmail is open before Claude is started (Claude may send its sign-in code there).
   const day1 = sectionText(md, "### First day");
   const claudeAt = day1.search(/run Claude|claude --permission-mode/i);
-  const gmailAt = day1.search(/sign in to seq\.taylor@gmail\.com|seq\.taylor@gmail\.com/i);
-  if (claudeAt >= 0 && (gmailAt < 0 || gmailAt > claudeAt)) p.push("First day starts Claude before it has him sign in to seq.taylor@gmail.com");
+  // Her personal Gmail, by address (the private template writes it) or by name; never spelled out here.
+  const gmailAt = day1.search(/\S+@gmail\.com|(?:her|your|the) personal Gmail/i);
+  if (claudeAt >= 0 && (gmailAt < 0 || gmailAt > claudeAt)) p.push("First day starts Claude before it has him sign in to her personal Gmail");
   return p;
 }
 

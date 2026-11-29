@@ -1,4 +1,6 @@
 import type { Env } from "../env";
+import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
+import { getSetting, setSetting } from "../lib/settings";
 import { newId, sha256Hex } from "../lib/id";
 import { AppError } from "../lib/http";
 import { SIMONE, SIMONE_AVAILABLE, type SimoneMessage } from "./simone";
@@ -29,13 +31,15 @@ import { routeFixedDutyChange } from "../duties/editByMail";
 import { dayOf } from "../../../shared/boss/schedule/clock.mjs";
 import { readKdpCaseChecks, readKdpPublishAttempts } from "../kdp/history";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
+import { addedLines, copyLedger } from "../../../shared/boss/service/copiedText.mjs";
 import { quoteStands } from "../../../shared/boss/text/wholeSentence.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
-import { operatingReport } from "./simoneOperations";
+import { needsAttention, operatingReport } from "./simoneOperations";
 import { reviewedFreeDrafts } from "../router/experience";
 import { isIntakeKind } from "../../../shared/boss/governance";
 import { jobClassOf, SHORT } from "../../../shared/boss/aiRoles.mjs";
 import { SIMONE_MANAGED_SEATS, SIMONE_TOOL_STEPS, simoneRoutePreference } from "./simoneAuthority";
+import { OPERATIONS_ATTENTION_ROWS, OPERATIONS_PAGE_ROWS, OPERATIONS_SUMMARY_ISSUES } from "../../../shared/boss/simoneBudget.mjs";
 
 export const SIMONE_RECORD_READS = {
   morning: `SELECT day, updated_at, sent_at FROM morning_digests ORDER BY day DESC LIMIT 3`,
@@ -47,7 +51,10 @@ export const SIMONE_RECORD_READS = {
   kdp: `SELECT title_ref, label, state, updated_at FROM kdp_titles ORDER BY updated_at DESC LIMIT 30`,
   kdp_watch: readKdpCaseChecks,
   kdp_publish_attempts: (db: D1Database) => readKdpPublishAttempts(db, 12),
-  mail_tail: `SELECT id, received_at, authorised, subject, outcome, reply_state FROM boss_inbound_mail ORDER BY received_at DESC LIMIT 30`,
+  // An outsider's subject is not shown (Simone parity, 28 Nov 2026): it was how an outsider's words reached a run
+  // that can open a public PR. The row, its outcome and her own subjects stay; the mailbox tools still read mail.
+  mail_tail: `SELECT id, received_at, authorised, CASE WHEN authorised = 1 THEN subject END AS subject, outcome, reply_state
+    FROM boss_inbound_mail ORDER BY received_at DESC LIMIT 30`,
   duties: (db: D1Database) => db.prepare(`SELECT d.id, d.name, e.name AS employee, d.executor, d.suspended,
     d.suspended_reason IS ? AS paused_by_simone, d.last_outcome, d.last_outcome_at FROM standing_duties d
     JOIN employees e ON e.id = d.employee_id WHERE d.removed_at IS NULL ORDER BY e.name, d.name`)
@@ -114,6 +121,35 @@ function inviteSpec(value: unknown, ownerText: string) {
   }
 }
 
+/*
+ * A DRAFT PR IS PUBLIC (Simone parity with Wren/Walker, 28 Nov 2026; audit rows 17 and B1). The Mac broker checks the
+ * draft against what the run read and a reader model (scripts/ops/simone/public-draft.mjs). This checks what only the
+ * Worker holds, before the Mac may push: its own secrets (literal or encoded), the owner's private sender addresses,
+ * and the subject of every recent inbound mail from anyone, so an outsider's subject never becomes a title or a patch.
+ * A read is a draft or resume with a title; anything unreadable is refused (the caller turns a throw into a refusal).
+ */
+async function publicDraftRefusal(env: Env, task: unknown): Promise<{ ok?: false; code?: string }> {
+  const args = typeof task === "string" ? readJsonObject(task) : null;
+  if (!args || args.action === "read") return args ? {} : { ok: false, code: "GITHUB_REQUEST_REQUIRED" };
+  const title = typeof args.title === "string" ? args.title : "";
+  const patch = typeof args.patch === "string" ? args.patch : "";
+  if (!title.trim() || (args.action === "draft" && !patch.trim())) return { ok: false, code: "GITHUB_REQUEST_REQUIRED" };
+  const draft = `${title}\n${addedLines(patch)}`;
+  if (containsCredential(`${title}\n${patch}`, env)) return { ok: false, code: "PRIVATE_DRAFT_SECRET" };
+  const lowered = draft.toLowerCase();
+  const owners = String(env.BOSS_EXTRA_OWNER_SENDERS ?? "").split(",").map((a) => a.trim().toLowerCase()).filter(Boolean);
+  if (owners.some((address) => lowered.includes(address))) return { ok: false, code: "PRIVATE_DRAFT_ADDRESS" };
+  const { results } = await env.DB.prepare(`SELECT subject FROM boss_inbound_mail
+    WHERE subject IS NOT NULL AND subject <> '' ORDER BY received_at DESC LIMIT 500`).all<{ subject: string }>();
+  const ledger = copyLedger();
+  for (const { subject } of results ?? []) ledger.add(subject);
+  return ledger.copiedInto(draft) ? { ok: false, code: "PRIVATE_DRAFT_COPIED" } : {};
+}
+
+type OperatingRow = { state: string; coverage: string };
+const tally = (rows: OperatingRow[], key: keyof OperatingRow) =>
+  rows.reduce<Record<string, number>>((counts, row) => ({ ...counts, [row[key]]: (counts[row[key]] ?? 0) + 1 }), {});
+
 export async function simoneTool(env: Env, request: { id: string; lease: number; tool: string; task?: unknown }, now = Date.now()) {
   if (await operatingStopped(env.DB)) return { ok: false, code: "OWNER_STOPPED_OPERATIONS" } as const;
   const activeRun = SIMONE_LIVE_RUN;
@@ -139,12 +175,31 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
         AND json_extract(input, '$.steer_pending') IS NULL`).bind(...lease).first()) {
         return { ok: false, code: "GITHUB_NOT_AUTHORIZED" } as const;
       }
-      return { ok: true } as const;
+      return { ok: true, ...await publicDraftRefusal(env, request.task) } as const;
     }
     case "google_accounts":
       return { ok: true, rows: (await simoneAccounts(env, now)).filter(({ enabled }) => enabled) } as const;
     case "gmail": case "calendar": case "drive": case "docs": case "sheets":
       return { ...await simoneWorkspace(env, request.tool, request.task, now) };
+  }
+  // Simone over Noelle (29 Nov 2026, the owner's approved plan, step 7): run, pause, stop, a redirect note and caps that
+  // only lower Noelle's limits (noelleControl.mjs). Nothing here touches Noelle's walls; those change only by the owner's PR.
+  if (request.tool === "noelle_control" || request.tool === "set_noelle_control") {
+    const raw = await getSetting(env.DB, NOELLE_CONTROL_KEY);
+    if (request.tool === "noelle_control") {
+      // What she did and how her runs ended, last 3 days: the digest Simone judges her by (ids and kinds only).
+      const since = now - 3 * 86_400_000;
+      const [actions, runs] = await Promise.all([
+        env.DB.prepare(`SELECT day, kind, business, channel, item FROM noelle_actions WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40`).bind(since).all(),
+        env.DB.prepare(`SELECT day, slot, state, stops, line FROM noelle_runs WHERE created_at >= ? ORDER BY created_at DESC LIMIT 10`).bind(since).all(),
+      ]);
+      return { ok: true, control: readControl(raw), actions: actions.results ?? [], runs: runs.results ?? [] } as const;
+    }
+    const args = typeof request.task === "string" && request.task.length <= 5000 ? readJsonObject(request.task) : null;
+    const r = applyControl(raw, args, "simone", now);
+    if (!r.value) return { ok: false, code: r.error ?? "CONTROL_SHAPE" } as const;
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify(r.value));
+    return { ok: true, control: r.value } as const;
   }
   if (request.tool === "pause_failed_duty" || request.tool === "resume_recovered_duty") {
     const paused = request.tool === "pause_failed_duty";
@@ -237,16 +292,28 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     return { ok: true, receipt: "model_routing", changed: Boolean(written?.meta.changes), selected: choice } as const;
   }
   if (request.tool === "operations") {
+    // Page 0 is the summary: what is wrong, with ids, and the counts, in ONE call. Pages 1..N walk the
+    // full list OPERATIONS_PAGE_ROWS at a time (28 Nov 2026: a 20-row pager spent 37 of her 100 calls
+    // on a 727-row inventory before she acted, and the daily wake hit SIMONE_STEP_CAP).
     const page = request.task == null ? 0 : Number(request.task);
     if (!Number.isSafeInteger(page) || page < 0 || page >= 100) {
       return { ok: false, code: "OPERATIONS_PAGE_REQUIRED" } as const;
     }
     const report = await operatingReport(env.DB, now);
     if (!report) return { ok: false, code: "OPERATIONS_NOT_CHECKED_TODAY" } as const;
-    const start = page * 20;
-    return { ok: true, receipt: "operations", day: report.day, total: report.rows.length,
-      issues: page === 0 ? report.issues.slice(0, 12) : [], issueCount: report.issues.length, proposal: report.proposal,
-      rows: report.rows.slice(start, start + 20), nextPage: start + 20 < report.rows.length ? page + 1 : null } as const;
+    const base = { ok: true, receipt: "operations", day: report.day, total: report.rows.length,
+      issueCount: report.issues.length, proposal: report.proposal } as const;
+    const pages = Math.ceil(report.rows.length / OPERATIONS_PAGE_ROWS);
+    if (page === 0) {
+      const attention = report.rows.filter(needsAttention);
+      return { ...base, counts: { state: tally(report.rows, "state"), coverage: tally(report.rows, "coverage") },
+        issues: report.issues.slice(0, OPERATIONS_SUMMARY_ISSUES),
+        attention: attention.slice(0, OPERATIONS_ATTENTION_ROWS), attentionCount: attention.length,
+        nextPage: pages ? 1 : null } as const;
+    }
+    const start = (page - 1) * OPERATIONS_PAGE_ROWS;
+    return { ...base, rows: report.rows.slice(start, start + OPERATIONS_PAGE_ROWS),
+      nextPage: page < pages ? page + 1 : null } as const;
   }
   if (Object.hasOwn(SIMONE_RECORD_READS, request.tool)) {
     const read = SIMONE_RECORD_READS[request.tool as keyof typeof SIMONE_RECORD_READS];

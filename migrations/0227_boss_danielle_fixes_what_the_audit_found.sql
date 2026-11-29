@@ -1,6 +1,6 @@
 -- DANIELLE READS THE AHREFS AUDITS AND FIXES WHAT THEY FOUND, AT SOURCE, EVERY WEEK.
 --
--- Owner, 10 September 2026: "i need an employee in Boss OS to search my seq.taylor@gmail.com for
+-- Owner, 10 September 2026: "i need an employee in Boss OS to search my [personal Gmail] for
 -- any ahref audit reports and auto fix those too."
 --
 -- ─── This is not a new capability. It is a thing that already worked, made standing ──
@@ -34,7 +34,7 @@
 --
 -- ─── WEEKLY, THURSDAY 06:00 CENTRAL, AND THE HOUR IS DERIVED ────────────────
 --
--- Not chosen because "weekly sounds right". Every Site Audit mail in `seq.taylor@gmail.com` was
+-- Not chosen because "weekly sounds right". Every Site Audit mail in her personal Gmail was
 -- read and timed:
 --
 --   Thu 2026-08-27  02:20 – 02:31 UTC
@@ -68,7 +68,7 @@
 -- ─── LOCAL JOB, AND THERE IS NO CLOUD VERSION OF THIS ───────────────────────
 --
 -- Three separate reasons, any one of which is sufficient:
---   · It reads the CONTENTS of `seq.taylor@gmail.com`. The Claude Code runner strips every
+--   · It reads the CONTENTS of her personal Gmail. The Claude Code runner strips every
 --     credential matching KEY|TOKEN|SECRET|PASSCODE, so a cloud agent cannot reach her mail.
 --   · It needs working copies of her repositories, `git` and `gh`. A Worker has none of those.
 --   · The fix has to be made at SOURCE and validated by each repository's own validators before a
@@ -175,7 +175,7 @@ INSERT OR IGNORE INTO standing_duties
      -- one available, which is what made a single briefing cost $3.88.
      'model', 'claude-sonnet-4-5-20250929',
      'why_local',
-     'It reads the contents of seq.taylor@gmail.com, which the Claude Code runner cannot do because it strips every credential on purpose; and it needs working copies of her repositories, git, gh and each repo''s own validators, none of which exist inside a Worker.',
+     'It reads the contents of her personal Gmail, which the Claude Code runner cannot do because it strips every credential on purpose; and it needs working copies of her repositories, git, gh and each repo''s own validators, none of which exist inside a Worker.',
      'never',
      'Merges nothing, deploys nothing, and dispatches no release workflow. It opens a pull request per repository and she merges. local-guides-citation-velocity is off limits to the fixer entirely and its findings are surfaced instead.'
    ),

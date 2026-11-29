@@ -1,5 +1,5 @@
 export const SIMONE = "emp_chief";
-export const SIMONE_TOOL_STEPS = 100;
+export { SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "../../../shared/boss/simoneBudget.mjs";
 
 // The employee roster is the source of authority. A new active or paused Ops seat joins the
 // managed roster through the same lifecycle as every other seat. The trading lane stays separate.

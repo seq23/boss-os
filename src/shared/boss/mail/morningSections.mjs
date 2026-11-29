@@ -80,6 +80,11 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // median, slowest and where the time went (owner, 22 Nov 2026). Reads GitHub only: safe to catch up.
   { name: "landing", label: "Landing speed", expect: Object.freeze(["Sunday"]), catchUp: "landing:times" },
   { name: "open_loops", label: "Open loops", expect: DAILY, catchUpWhy: "written by the Worker's hourly tick (runOpenLoopsDaily); not a Mac script to re-run" },
+  // Every morning from 05:00 Central: "Decided for you: N" + the newest five, written by the Worker's hourly
+  // tick (src/worker/boss/routes/decisions.ts runDecidedDaily; owner, 28 Nov 2026). EXPECTED, not event-driven:
+  // a copy is written every morning, an empty window included ("Nothing decided for you yesterday"), so a
+  // missing copy means the tick did not run, never that nothing was decided.
+  { name: "decided", label: "Decided for you", expect: DAILY, catchUpWhy: "written by the Worker's hourly tick (runDecidedDaily); not a Mac script to re-run" },
   // Every morning at 06:00 Central: Simone's Go? cards, one per invitation (duty_invitations, a Worker
   // duty: src/worker/boss/invitations/run.ts; owner-approved 8 Nov 2026). Written even when empty.
   { name: "invitations", label: "Invitations", expect: DAILY, catchUpWhy: "written by the Worker's invitations duty (duty_invitations); run it from Team → Duties, not a Mac script" },

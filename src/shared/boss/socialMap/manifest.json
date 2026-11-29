@@ -89,7 +89,7 @@
       "key": "peace-be-still",
       "label": "Peace Be Still",
       "group": "divine_9",
-      "blurb": "peacebestillapp.com, the faith + mindset app (new in the Divine 10, 18 Nov 2026). Instagram, Threads and a new Facebook Page (18 Nov 2026), all in Peace Be Still's own Buffer and posting (Threads nightly, pictures Sun/Tue/Thu).",
+      "blurb": "peacebestillapp.com, the faith + mindset app (joined the Divine group 18 Nov 2026; the Divine 9 since 28 Nov). Instagram, Threads and a new Facebook Page (18 Nov 2026), all in Peace Be Still's own Buffer and posting (Threads nightly, pictures Sun/Tue/Thu).",
       "grid_business": "Peace Be Still"
     },
     {
@@ -568,6 +568,12 @@
               "scripts/brand_social/buffer_queue.mjs",
               "data/threads/posts.json"
             ]
+          },
+          {
+            "repo": "boss-os",
+            "paths": [
+              "scripts/ops/noelle.mjs"
+            ]
           }
         ],
         "jobs": [
@@ -582,7 +588,7 @@
           "max_age_days": 2
         }
       },
-      "decision": "Added 18 Nov 2026 (Divine 10 channels, firm): people paying for credit repair talk about it there, the account came free from the Instagram, and Threads shows posts to non-followers. Its own free Buffer. X later: revisit at this account's day-30 check. Posting job live 18 Nov 2026 (approvalprep #183), scorecard row ap-threads."
+      "decision": "Added 18 Nov 2026 (the Divine group's channels, firm): people paying for credit repair talk about it there, the account came free from the Instagram, and Threads shows posts to non-followers. Its own free Buffer. X later: revisit at this account's day-30 check. Posting job live 18 Nov 2026 (approvalprep #183), scorecard row ap-threads. Replies (29 Nov 2026, the owner's approved plan): Noelle's checked replies to other people's posts go out through Meta's Threads API (noelle.mjs threads-post), at most 3 a day, once the account's token is connected."
     },
     {
       "id": "ap-linkedin",
@@ -1122,6 +1128,12 @@
               "scripts/threads/buffer.mjs",
               "data/threads/posts.json"
             ]
+          },
+          {
+            "repo": "boss-os",
+            "paths": [
+              "scripts/ops/noelle.mjs"
+            ]
           }
         ],
         "jobs": [
@@ -1136,7 +1148,7 @@
           "max_age_days": 2
         }
       },
-      "decision": "Approved for app launch (her yes, 18 Nov 2026). Meta's security review cleared and it is in Peace Be Still's own Buffer (18 Nov 2026). One Threads per brand, never a shared one (mixed topics confuse Threads and followers; credit-repair claims never sit next to faith content). Live 18 Nov 2026 (peace-be-still #45, #46). Scorecard row pbs-social."
+      "decision": "Approved for app launch (her yes, 18 Nov 2026). Meta's security review cleared and it is in Peace Be Still's own Buffer (18 Nov 2026). One Threads per brand, never a shared one (mixed topics confuse Threads and followers; credit-repair claims never sit next to faith content). Live 18 Nov 2026 (peace-be-still #45, #46). Scorecard row pbs-social. Replies (29 Nov 2026, the owner's approved plan): Noelle's checked replies to other people's posts go out through Meta's Threads API (noelle.mjs threads-post), at most 3 a day, once the account's token is connected."
     },
     {
       "id": "pbs-facebook",

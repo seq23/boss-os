@@ -46,6 +46,18 @@ brains.get("/:slug", async (c) => {
   return ok(c, { ...listEntry(b), body_md: b.body_md, sections: parseSections(b.body_md).sections });
 });
 
+/**
+ * THE ONE WAY A BRAIN IS SAVED (the PUT below, and her answer on Decided for you, routes/decisions.ts):
+ * the length cap, the one-character-per-line refusal, then a revision. Throws a named 400 and saves
+ * nothing when the save would be wrong.
+ */
+export async function saveBrainBody(env: Env, slug: string, currentMd: string, next: string, note: string, by = "Sequoia") {
+  if (next.length > MAX_BODY) throw badRequest("That brain is too long to save", "Keep each brain under 200,000 characters.");
+  // 4 Nov 2026: twice a save wrote a sentence one character per line. Refuse it; the stored brain stays.
+  if (charSplitSections(currentMd, next).length) throw badRequest("This save would write text one character per line; nothing was saved.");
+  return saveBrain(env, slug, next, by, note);
+}
+
 brains.put("/:slug", async (c) => {
   const slug = resolveBrainSlug(c.req.param("slug"));
   if (!BRAIN_SLUGS.includes(slug)) throw badRequest(`There is no brain called ${slug}`);
@@ -66,10 +78,7 @@ brains.put("/:slug", async (c) => {
   } else {
     throw badRequest("Send the brain or one section to save");
   }
-  if (next.length > MAX_BODY) throw badRequest("That brain is too long to save", "Keep each brain under 200,000 characters.");
-  // 4 Nov 2026: twice a save wrote a sentence one character per line. Refuse it; the stored brain stays.
-  if (charSplitSections(current.body_md, next).length) throw badRequest("This save would write text one character per line; nothing was saved.");
-  const revision = await saveBrain(c.env, slug, next, "Sequoia", note);
+  const revision = await saveBrainBody(c.env, slug, current.body_md, next, note);
   const b = await oneBrain(c.env, slug);
   return ok(c, { ...listEntry(b), body_md: b.body_md, sections: parseSections(b.body_md).sections, revision });
 });

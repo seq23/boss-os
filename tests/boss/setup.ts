@@ -16,3 +16,13 @@ beforeAll(async () => {
  * gets a refusal, which the floor reads as "the check could not see", never as a dead source.
  */
 globalThis.fetch = (async () => { throw new Error("the network is off in tests: stub fetch (tests/boss/helpers.ts stubFetch)"); }) as typeof fetch;
+
+/*
+ * THE STOP READER IS A MODEL (operatingStop.ts, 28 Nov 2026): every direct owner email is read for "pause all of
+ * Boss OS". With the network off it would be "unread" in every suite, and every reply would carry the could-not-check
+ * line. By default the stand-in model reads no stop; tests/boss/simoneParity.test.ts installs its own readers,
+ * the outage included, and proves the line.
+ */
+import { beforeEach } from "vitest";
+import { setOperatingStopReader } from "../../src/worker/boss/lib/operatingStop";
+beforeEach(() => { setOperatingStopReader(async () => ({ intent: "none", confirmed: false })); });

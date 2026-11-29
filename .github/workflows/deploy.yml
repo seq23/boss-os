@@ -83,6 +83,9 @@ jobs:
       github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # The Cloudflare keys live in the main-only `reviewed-main` environment (28 Nov 2026); a dispatch
+    # from any other branch cannot read them. `production` stays the record `land` reads, written below.
+    environment: reviewed-main
     permissions:
       contents: read
       actions: read # the gate reads e2e and CI runs
