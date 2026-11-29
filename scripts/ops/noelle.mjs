@@ -44,6 +44,8 @@ import { GUARD_DIR } from "./noelle-guard.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PERSONA_FILE = join(HERE, "noelle", "persona.md");
+/** Her reply playbook (29 Nov 2026, the approved plan step 9), appended to her persona: her sandbox cannot read this repo. */
+export const REPLIES_FILE = join(HERE, "noelle", "replies.md");
 export const HOME_DIR = () => process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle");
 
 export function untrusted(source, text) {
@@ -301,7 +303,7 @@ function cmdPersona(dir, lastDir) {
   const runId = process.env.NOELLE_RUN_ID;
   writeFileSync(join(GUARD_DIR(), "wake.json"), JSON.stringify({ runId, through: memory.through, before: memory.before }));
   const redirect = read(join(dir, "redirect.md")).trim();
-  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: read(PERSONA_FILE).replaceAll("__HOME__", homedir()), call, dir, retry })
+  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: `${read(PERSONA_FILE)}\n\n${read(REPLIES_FILE)}`.replaceAll("__HOME__", homedir()), call, dir, retry })
     + (redirect ? `\n\n## Simone's redirect for this run\nSimone, who you report to, set this direction for you. Do it first, within your rules:\n${redirect.slice(0, 4000)}\n` : "");
   writeFileSync(join(dir, "persona-full.md"), text);
   // Her run loads none of Sequoia's settings (--setting-sources=), so the one agent she may launch is passed in.
@@ -489,6 +491,58 @@ async function cmdControl(dir) {
   console.log(`CONTROL ${c.state} caps=${JSON.stringify(c.caps ?? {})}`);
 }
 
+/** A file the broker handed over: under NOELLE_FILE_ROOTS (its own inbox) or, run by hand, her home or a run folder. */
+function brokerFile(file, code) {
+  const real = (() => { try { return realpathSync(resolve(process.env.NOELLE_CALLER_CWD ?? process.cwd(), String(file ?? ""))); } catch { return null; } })();
+  const roots = (process.env.NOELLE_FILE_ROOTS ? [process.env.NOELLE_FILE_ROOTS] : [process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle"), process.env.NOELLE_RUNS ?? join(homedir(), ".boss-os", "noelle", "runs")]).map((r) => { try { return realpathSync(r); } catch { return r; } });
+  if (!real || !roots.some((r) => real.startsWith(`${r}/`))) throw new Error(`NAMED STOP [${code}] the file must be in ~/Work/noelle or your run folder`);
+  return readFileSync(real, "utf8");
+}
+
+/**
+ * `reply-draft <file.json>` (29 Nov 2026, the approved plan step 9; scripts/ops/noelle/replies.md): her drafts for public
+ * threads, [{ platform, account, business, place, thread_url, thread_title, thread_age_days, why_seen, google_rank,
+ * ai_cited, rules_note, reply_to_id?, draft_text }]. Boss OS checks each by shape and by a model; Reddit and Quora go to
+ * Sunday's sitting, where she presses Post; nothing is posted from here.
+ */
+async function cmdReplyDraft(file) {
+  let drafts = null;
+  try { drafts = JSON.parse(brokerFile(file, "REPLY_PATH")); } catch (e) { if (/NAMED STOP/.test(String(e?.message))) throw e; drafts = null; }
+  if (!Array.isArray(drafts) || !drafts.length) throw new Error("NAMED STOP [REPLY_SHAPE] reply-draft <file.json holding [{ platform, account, business, place, thread_url, why_seen, draft_text, … }]>");
+  const res = await bossMachine()("POST", "/replies", { run: process.env.NOELLE_RUN_ID ?? null, drafts });
+  for (const r of res.refused ?? []) console.log(`refused: ${r.thread_url} — ${r.why}`);
+  console.log(`OUTPUT reply-draft ${res.written} written, ${res.checked} passed the check${res.unchecked ? `, ${res.unchecked} wait for the check` : ""}`);
+  if (!res.written) process.exitCode = 4;
+}
+
+/**
+ * `threads-post` (29 Nov 2026): ONE checked Threads draft that has a post id, under its account's 3-a-day cap, posted
+ * through Meta's official Threads API with that account's token (vault THREADS_TOKEN_<ACCT>). The text posted is
+ * the checked text Boss OS holds, never an argument of hers. A missing token is a named stop with her one click.
+ */
+export async function cmdThreadsPost(fetchImpl = fetch, env = process.env) {
+  const api = bossMachine(fetchImpl, env);
+  const { draft } = await api("GET", "/replies/next");
+  if (!draft) { console.log("OUTPUT threads-post 0 (no checked Threads reply with a post id under today's caps)"); return; }
+  const { THREADS_TOKEN } = await import("../../src/shared/boss/growth/replies.mjs");
+  const name = THREADS_TOKEN[draft.account];
+  const token = name ? env[name] : "";
+  if (!token) throw new Error(`NAMED STOP [THREADS_TOKEN_${String(draft.account).toUpperCase()}] the ${draft.account} Threads account is not connected yet (vault ${name}): Sequoia logs in once on Meta's Threads app page`);
+  const G = "https://graph.threads.net/v1.0";
+  const form = (o) => new URLSearchParams({ ...o, access_token: token });
+  const made = await fetchImpl(`${G}/me/threads`, { method: "POST", body: form({ media_type: "TEXT", text: draft.draft_text, reply_to_id: draft.reply_to_id }) });
+  const c = await made.json().catch(() => ({}));
+  if (!made.ok || !c.id) throw new Error(`NAMED STOP [THREADS_REFUSED] Threads did not take the reply (${made.status}); nothing was posted`);
+  const pub = await fetchImpl(`${G}/me/threads_publish`, { method: "POST", body: form({ creation_id: c.id }) });
+  const p = await pub.json().catch(() => ({}));
+  if (!pub.ok || !p.id) throw new Error(`NAMED STOP [THREADS_NOT_PUBLISHED] Threads made the reply but did not publish it (${pub.status})`);
+  const link = await fetchImpl(`${G}/${encodeURIComponent(p.id)}?fields=permalink&access_token=${encodeURIComponent(token)}`);
+  const l = await link.json().catch(() => ({}));
+  if (!l.permalink) throw new Error(`NAMED STOP [THREADS_UNPROVEN] the reply ${p.id} was published but its link could not be read; check it by hand`);
+  await api("POST", "/replies/posted", { id: draft.id, permalink: l.permalink });
+  console.log(`OUTPUT threads-post 1 ${l.permalink}`);
+}
+
 async function cmdCallClaim(runsDir) {
   const { call } = await bossMachine()("POST", "/call/claim", { device_id: `mac:${process.env.USER ?? "mac"}` });
   if (!call) { console.log("NONE"); return; }
@@ -542,6 +596,8 @@ async function main() {
     return;
   }
   if (cmd === "control") return cmdControl(a);
+  if (cmd === "reply-draft" && a && !b) return cmdReplyDraft(a);
+  if (cmd === "threads-post" && !a) return cmdThreadsPost();
   if (cmd === "brain") { process.stdout.write(readBrain(a, { section: b === "--whole" ? "" : b, whole: b === "--whole" })); console.log(`\nOUTPUT brain ${a} read`); return; }
   if (cmd === "notice") return cmdNotice(a, b, c, d);
   if (cmd === "ledger") return cmdLedger(a, b, c, d, e);
@@ -553,7 +609,7 @@ async function main() {
     console.log(cmd === "search-console" ? `OUTPUT Search Console read ${result.domain}: ${result.rows.length} rows` : `OUTPUT Buffer post metrics read ${result.id}`);
     return;
   }
-  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|stop|finish|brain|notice|ledger|backlinks|search-console|post-results …");
+  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|stop|finish|control|brain|notice|ledger|backlinks|reply-draft|threads-post|search-console|post-results …");
   process.exit(2);
 }
 
