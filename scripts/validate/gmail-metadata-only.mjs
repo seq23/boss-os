@@ -118,7 +118,7 @@ const CONTENT_EXCEPTIONS = new Map([
       "Gmail access is GET only, checks the exact host and read paths and refuses redirects"],
       [(src) => /listLpTargets\(access, query, readGmailJson\)/.test(src)
         && /lpReplyThread\(id, access, readGmailJson\)/.test(src)
-        && /read = readWorkerSource/.test(src) && !/writeFileSync|console\.log/.test(src),
+        && /read = readAnyModel/.test(src) && !/writeFileSync|console\.log/.test(src),
       "use the existing paginated Gmail and full-thread readers, use the shared model route and do not log or write raw messages"],
     ],
   }],
@@ -273,7 +273,7 @@ const CONTENT_EXCEPTIONS = new Map([
         [(src) => (src.match(/[\w.+'-]+@[\w.-]+\.\w+/g) ?? [])
           .every((a) => /@(?:[\w.-]+\.)?(westpeek\.ventures|sequoiataylor\.com|joinwestpeek\.com|spry\.vc)$/i.test(a)),
          "it must carry no email address at a domain outside our own — LP identities are confidential and this repository is public"],
-        [(src) => /\/threads\/\$\{encodeURIComponent\(id\)\}\?format=full/.test(src) && /readWorkerSource/.test(src) && /targetMessageId/.test(src),
+        [(src) => /\/threads\/\$\{encodeURIComponent\(id\)\}\?format=full/.test(src) && /readAnyModel/.test(src) && /targetMessageId/.test(src),
          "LP decisions must go through the free reader with their complete thread and target message"],
         [(src) => /scan\.unread/.test(src) && /LP_REPLY_UNREAD/.test(src) && /receipts\[record.id\]/.test(src),
          "unread LP replies must remain pending, with receipts only for completed reads"],
@@ -290,7 +290,7 @@ const CONTENT_EXCEPTIONS = new Map([
          "it must impersonate the mailbox named in the JWT"],
         [(src) => /gmail\.readonly/.test(src) && !/gmail\.send|gmail\.compose|gmail\.modify|mail\.google\.com/.test(src),
          "it must hold only the read-only mail scope"],
-        [(src) => /readWorkerSource\(input, process\.env\)/.test(src)
+        [(src) => /readAnyModel\(input, process\.env\)/.test(src)
           && !/api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.cloudflare\.com|openrouter\.ai|spawn\(/i.test(src),
          "model access must go through the shared worker reader"],
         [(src) => !/boss\.sequoiataylor\.com|\/api\/boss\//.test(src),

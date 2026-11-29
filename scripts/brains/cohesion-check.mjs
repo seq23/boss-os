@@ -40,7 +40,7 @@ import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
 import { matrixFlagWords } from "../../src/shared/boss/validators/matrix.mjs";
 import { runSocialMapCheck, socialMapFlagWords } from "../ops/lib/social-map.mjs";
 import { hasConfidential } from "../../src/shared/boss/brains/brain.mjs";
-import { readWorkerSource } from "../../src/worker/boss/router/freeModel.ts";
+import { readAnyModel } from "../ops/lib/any-model.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { compare as comparePlaybook, writeSkill as writePlaybook } from "../ops/growth-playbook.mjs";
 
@@ -128,7 +128,7 @@ function gitLastCommit(dir) {
 }
 
 /** 3. Compare each full skill with the house rules. A read that cannot be made stays unchecked. */
-export async function checkSkills({ home, read = readWorkerSource }) {
+export async function checkSkills({ home, read = readAnyModel }) {
   const root = join(home, ".claude", "skills");
   const house = join(home, ".claude", "CLAUDE.md");
   const flagged = [];

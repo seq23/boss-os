@@ -52,6 +52,15 @@
       "command $CLAUDE"
     ]
   },
+  "scripts/ops/lib/any-model.mjs": {
+    "reason": "Every model before a stop (owner, 29 Nov 2026: Claude first, then Codex, Gemini, Cloudflare and any other free lane, the Claude API as the absolute last resort). It is the Mac side of the router for Simone's duties: her Claude seat locked to text-only-permissions.json, her Codex seat read-only on the subscription, then readWorkerSource, then the API on the plan's free credit with no auto-reload. No answer from every lane is the free reader's own stop.",
+    "edges": [
+      "import ../../lib/codex-seat.mjs",
+      "command claude",
+      "command codex",
+      "endpoint https://api.anthropic.com/v1"
+    ]
+  },
   "scripts/ops/lib/duty-kit.mjs": {
     "reason": "Existing connector transport for Simone (#582) and the recorded personal Gmail calls.",
     "edges": [
