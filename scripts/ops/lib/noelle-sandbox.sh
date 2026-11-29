@@ -1,10 +1,11 @@
 # shellcheck shell=bash
 # NOELLE'S SANDBOXED RUN, WRITTEN FRESH EVERY RUN (redesign 24 Nov 2026: safety by taking access away). Sourced by
 # scripts/ops/noelle.sh (and by the TEST run that proves it). Everything here lives in ~/.boss-os/noelle, which her
-# sandbox neither writes nor (except the gitconfig) reads:
+# sandbox neither writes nor (except the gitconfig and gitignore) reads:
 #   settings.json   scripts/ops/noelle-permissions.json with __HOME__, __REPO__ and __RUN__ filled in
 #   gitconfig       her git's only config (GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM drops the system osxkeychain
 #                   helper): no credential helper at all, so her git inside the sandbox is logged out
+#   gitignore       her git's ignore list (core.excludesFile): node_modules, a folder or a symlink, in every clone
 #   bin/noelle-tool her vault tools and her two GitHub verbs (push-branch, open-pr: scripts/ops/noelle-github.mjs,
 #                   on the Mac's gh login, never the vault); bin/land-after her one way to merge. Both run OUTSIDE the sandbox
 #                   (excludedCommands), so each checks its arguments' shape and starts from an empty environment
@@ -13,6 +14,8 @@
 #
 #   noelle_prepare <repo> <noelle-home> <run-folder> <run-id>   prints the settings path; non-zero on any failure
 #   noelle_her_repos <repo> [sep]   her business repos (the guard's HER_REPOS), joined by sep (default a space)
+#   noelle_git_ignores_node_modules   yes when HER git (her gitconfig only) ignores a node_modules symlink under a
+#                   repo's "node_modules/" rule, tried for real in a scratch repo; NO on any failure (never a guess)
 
 # The path goes in through the environment, never argv: `node -e 'import(argv[1])' <guard>` makes the guard its own main
 # script, so it runs as a hook and prints GUARD_UNREAD instead of the list.
@@ -42,7 +45,14 @@ noelle_prepare() {
 	helper =
 [init]
 	defaultBranch = main
+[core]
+	excludesFile = $lock/gitignore
 EOF
+  # HER GIT IGNORES node_modules IN EVERY CLONE AND WORKTREE (28 Nov 2026: her 19:13 run stopped on PERMISSION_DENIED
+  # trying to write a worktree's .git/info/exclude). A worktree shares its clone's install as a node_modules SYMLINK, and
+  # a repo's "node_modules/" (trailing slash) matches only a folder, so the link showed as unsaved work. No slash here
+  # matches the link and the folder; the file is hers to read, never to write, and no .git write is opened for it.
+  printf '%s\n' "# Noelle's git ignore list, written by scripts/ops/lib/noelle-sandbox.sh every run (core.excludesFile)." node_modules > "$lock/gitignore" || return 6
 
   cat > "$lock/bin/noelle-tool" <<EOF || return 6
 #!/bin/bash -p
@@ -84,4 +94,14 @@ EOF
   printf '{"prs":0,"reviewers":0,"run":"%s"}' "$run_id" > "$lock/guard/run.json" || return 6
   rm -f "$lock/guard/compacted" "$lock/guard/open-pr.lock"
   printf '%s' "$lock/settings.json"
+}
+
+noelle_git_ignores_node_modules() {
+  local cfg="$HOME/.boss-os/noelle/gitconfig" t ok=NO
+  t="$(mktemp -d "${TMPDIR:-/tmp}/noelle-gitcheck.XXXXXX")" || { echo NO; return 0; }
+  if GIT_CONFIG_GLOBAL="$cfg" GIT_CONFIG_NOSYSTEM=1 git init -q "$t/r" 2>/dev/null && printf 'node_modules/\n' > "$t/r/.gitignore" \
+    && mkdir "$t/nm" && ln -s "$t/nm" "$t/r/node_modules" \
+    && GIT_CONFIG_GLOBAL="$cfg" GIT_CONFIG_NOSYSTEM=1 git -C "$t/r" check-ignore -q node_modules 2>/dev/null; then ok=yes; fi
+  rm -rf "$t"
+  echo "$ok"
 }

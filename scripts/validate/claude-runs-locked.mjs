@@ -189,7 +189,7 @@ export const JOBS = Object.freeze([
     hook: "noelle-guard.mjs", agentGuard: "noelle-guard.mjs",
     sandbox: {
       allowWrite: ["~/Work/noelle", "~/.boss-os/noelle/runs/__RUN__"],
-      allowRead: ["~/Work/noelle", "~/.boss-os/noelle/runs/__RUN__", "~/.boss-os/noelle/gitconfig", "~/.claude/skills", "~/.claude/CLAUDE.md"],
+      allowRead: ["~/Work/noelle", "~/.boss-os/noelle/runs/__RUN__", "~/.boss-os/noelle/gitconfig", "~/.boss-os/noelle/gitignore", "~/.claude/skills", "~/.claude/CLAUDE.md"],
       domains: noelleHosts(),
       tempRoots: NOELLE_TEMP_ROOTS,
       excluded: ["__HOME__/.boss-os/noelle/bin/noelle-tool *", "__HOME__/.boss-os/noelle/bin/land-after *"],

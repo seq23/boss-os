@@ -6,9 +6,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 // @ts-expect-error plain .mjs
 import { JOBS, jobProblems, noelleHosts, hostAllowed, webFetchHosts, noelleLaunchProblems, NOELLE_TEMP_ROOTS, SHARED_HOSTS } from "../scripts/validate/claude-runs-locked.mjs";
 
@@ -134,5 +134,42 @@ describe("the persona says what is true", () => {
     expect(p).not.toMatch(/preview sites and Buffer/);
     expect(p).toMatch(/scripts\/ops\/noelle-permissions\.json`; WebFetch, where your session has it, is held to the same named\s+hosts/);
     expect(p).toMatch(/say you couldn't read it[\s\S]{0,40}never guess/);
+  });
+});
+
+describe("G1: a worktree's node_modules link never shows as unsaved work (her 19:13 run, 28 Nov 2026)", () => {
+  it("her git ignores a node_modules symlink under a repo's 'node_modules/' rule, read from a file her sandbox reads and never writes", () => {
+    const s = rendered();
+    const cfg = String(s.env.GIT_CONFIG_GLOBAL);
+    const lock = dirname(cfg);
+    expect(s.sandbox.filesystem.allowRead).toContain("~/.boss-os/noelle/gitignore");
+    expect(s.sandbox.filesystem.allowWrite.some((w: string) => w.includes(".git") || w.startsWith("~/.boss-os/noelle/git"))).toBe(false);
+    const repo = mkdtempSync(join(tmpdir(), "noelle-git-"));
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1" };
+    const git = (...a: string[]) => spawnSync("git", a, { cwd: repo, encoding: "utf8", env });
+    git("init", "-q", "clone");
+    const clone = join(repo, "clone");
+    writeFileSync(join(clone, ".gitignore"), "node_modules/\n");
+    mkdirSync(join(clone, "node_modules"));
+    writeFileSync(join(clone, "node_modules", "x.js"), "1\n");
+    spawnSync("git", ["add", ".gitignore"], { cwd: clone, env });
+    spawnSync("git", ["commit", "-qm", "TEST"], { cwd: clone, env });
+    const wt = join(repo, "wt");
+    expect(spawnSync("git", ["worktree", "add", "-q", wt, "-b", "noelle/t"], { cwd: clone, env }).status).toBe(0);
+    symlinkSync(join(clone, "node_modules"), join(wt, "node_modules"));
+    writeFileSync(join(wt, "real-change.md"), "unsaved\n");
+    const st = spawnSync("git", ["status", "--short"], { cwd: wt, encoding: "utf8", env }).stdout;
+    expect(st).not.toMatch(/node_modules/);
+    expect(st).toMatch(/real-change\.md/); // real unsaved work still shows
+    expect(readFileSync(join(lock, "gitignore"), "utf8")).toMatch(/^node_modules$/m);
+    // her run log says so from a real check-ignore on a symlink (the PR's Outcome reads this line)
+    const check = spawnSync("bash", ["-c", `source "${join(ROOT, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_git_ignores_node_modules`],
+      { encoding: "utf8", env: { ...process.env, HOME: dirname(dirname(lock)) } });
+    expect(check.stdout.trim()).toBe("yes");
+    const sh = readFileSync(join(ROOT, "scripts/ops/noelle.sh"), "utf8");
+    expect(sh).toMatch(/^say "her git ignores node_modules: \$\(noelle_git_ignores_node_modules\)"$/m);
+    const bare = spawnSync("bash", ["-c", `source "${join(ROOT, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_git_ignores_node_modules`],
+      { encoding: "utf8", env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), "noelle-nocfg-")) } });
+    expect(bare.stdout.trim()).toBe("NO"); // no gitconfig of hers: NO, never yes
   });
 });
