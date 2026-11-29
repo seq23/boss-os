@@ -135,7 +135,7 @@ BROKER_SOCK="$HOME/.boss-os/noelle/broker.sock"
   NOELLE_HOME="$NHOME" NOELLE_RUNS="$RUNS" NOELLE_RUN_ID="$NOELLE_RUN_ID" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard" \
   NOELLE_BROKER_LOG="$LOG_DIR/broker.log" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$BROKER_SOCK" >> "$RUN_LOG" 2>&1 &
 BROKER_PID=$!
-trap 'kill "$BROKER_PID" 2>/dev/null' EXIT
+trap 'kill "$BROKER_PID" 2>/dev/null; release_lock' EXIT
 for _ in $(seq 1 50); do [ -S "$BROKER_SOCK" ] && break; /bin/sleep 0.2; done
 [ -S "$BROKER_SOCK" ] || stopped NO_BROKER "NAMED STOP [NO_BROKER] her broker did not start; she does not run without it" 6
 
