@@ -81,7 +81,7 @@
       "WebFetch(domain:*.uscisexam.com)",
       "WebFetch(domain:*.virtualagency-os.com)",
       "WebFetch(domain:*.weddingbudgetspreadsheet.com)",
-      "WebFetch(domain:*.weddingchecklistpdf.com)",
+      "WebFetch(domain:*.weddingplannerfree.com)",
       "WebFetch(domain:*.weddingseatingchartmaker.com)",
       "WebFetch(domain:*.weddingtimelinetemplate.com)",
       "WebFetch(domain:api.github.com)",
@@ -128,7 +128,7 @@
       "WebFetch(domain:uscisexam.com)",
       "WebFetch(domain:virtualagency-os.com)",
       "WebFetch(domain:weddingbudgetspreadsheet.com)",
-      "WebFetch(domain:weddingchecklistpdf.com)",
+      "WebFetch(domain:weddingplannerfree.com)",
       "WebFetch(domain:weddingseatingchartmaker.com)",
       "WebFetch(domain:weddingtimelinetemplate.com)",
       "WebSearch"
@@ -252,7 +252,7 @@
         "*.uscisexam.com",
         "*.virtualagency-os.com",
         "*.weddingbudgetspreadsheet.com",
-        "*.weddingchecklistpdf.com",
+        "*.weddingplannerfree.com",
         "*.weddingseatingchartmaker.com",
         "*.weddingtimelinetemplate.com",
         "api.github.com",
@@ -299,7 +299,7 @@
         "uscisexam.com",
         "virtualagency-os.com",
         "weddingbudgetspreadsheet.com",
-        "weddingchecklistpdf.com",
+        "weddingplannerfree.com",
         "weddingseatingchartmaker.com",
         "weddingtimelinetemplate.com"
       ]

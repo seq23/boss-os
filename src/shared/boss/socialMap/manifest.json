@@ -26,7 +26,7 @@
       "key": "dream-wedding",
       "label": "Dream Wedding",
       "group": "divine_9",
-      "blurb": "The four wedding planning sites (weddingchecklistpdf.com and its three tool sites).",
+      "blurb": "The four wedding planning sites (weddingplannerfree.com and its three tool sites).",
       "grid_business": "Dream Wedding"
     },
     {
@@ -348,7 +348,7 @@
     {
       "id": "dw-pinterest",
       "business": "dream-wedding",
-      "site": "weddingchecklistpdf.com (+ budget, seating, timeline sites)",
+      "site": "weddingplannerfree.com (+ budget, seating, timeline sites)",
       "platform": "Pinterest",
       "handle": "weddingchecklistpdf",
       "url": "https://www.pinterest.com/weddingchecklistpdf/",
@@ -372,7 +372,7 @@
         "check": {
           "kind": "feed",
           "feeds": [
-            "https://weddingchecklistpdf.com/pinfeed.xml"
+            "https://weddingplannerfree.com/pinfeed.xml"
           ],
           "workflow": {
             "repo": "dream-wedding-builder",
@@ -389,7 +389,7 @@
     {
       "id": "dw-instagram",
       "business": "dream-wedding",
-      "site": "weddingchecklistpdf.com (+ budget, seating, timeline sites)",
+      "site": "weddingplannerfree.com (+ budget, seating, timeline sites)",
       "platform": "Instagram",
       "handle": "@dreamweddingbuilder",
       "url": "https://www.instagram.com/dreamweddingbuilder/",
@@ -427,7 +427,7 @@
     {
       "id": "dw-tiktok",
       "business": "dream-wedding",
-      "site": "weddingchecklistpdf.com (+ budget, seating, timeline sites)",
+      "site": "weddingplannerfree.com (+ budget, seating, timeline sites)",
       "platform": "TikTok",
       "handle": "@dreamweddingbuilder",
       "url": "https://www.tiktok.com/@dreamweddingbuilder",

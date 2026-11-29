@@ -1616,7 +1616,7 @@
       "initiative": "Dream Wedding brand social (Instagram + TikTok via Buffer)",
       "business": "spry",
       "owner": "Danielle · your morning email",
-      "result": "Posts published, then visits from instagram and tiktok to weddingchecklistpdf.com",
+      "result": "Posts published, then visits from instagram and tiktok to weddingplannerfree.com",
       "jobs": [
         "dream-wedding-builder-brand-social-posts",
         "dream-wedding-builder-brand-social-metrics"
@@ -1643,7 +1643,7 @@
         }
       },
       "real": {
-        "label": "site visits from instagram or tiktok to weddingchecklistpdf.com (28 days)",
+        "label": "site visits from instagram or tiktok to weddingplannerfree.com (28 days)",
         "by": 60,
         "floor": {
           "op": ">=",
@@ -3382,7 +3382,7 @@
         "reader": "gsc",
         "params": {
           "sites": [
-            "weddingchecklistpdf.com"
+            "weddingplannerfree.com"
           ],
           "metric": "clicks",
           "days": 28
@@ -3577,11 +3577,11 @@
         "kind": "answers",
         "channel": "ai-answers",
         "language": "en",
-        "label": "buyer questions where ChatGPT, Gemini or Google AI Overviews cite weddingchecklistpdf.com",
+        "label": "buyer questions where ChatGPT, Gemini or Google AI Overviews cite weddingplannerfree.com",
         "reader": "d1",
         "params": {
           "db": "boss-os",
-          "sql": "SELECT (SELECT CASE WHEN status = 'read' AND run_at >= :since_ms THEN cited END FROM ai_answer_reads WHERE site = 'weddingchecklistpdf.com' ORDER BY week DESC LIMIT 1) AS n",
+          "sql": "SELECT (SELECT CASE WHEN status = 'read' AND run_at >= :since_ms THEN cited END FROM ai_answer_reads WHERE site = 'weddingplannerfree.com' ORDER BY week DESC LIMIT 1) AS n",
           "days": 8
         }
       },

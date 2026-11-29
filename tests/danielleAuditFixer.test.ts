@@ -214,7 +214,7 @@ describe("IN_FLIGHT_STALE: dead evidence is RED, not GREEN (30 Oct 2026)", () =>
   // The exact shape the 30 Oct pass wrote for dream-wedding-builder's six wedding Clarity briefs:
   // feat/clarity-tag-install merged two days earlier (ahead_by: 0), and the run still skipped them.
   const staleBranchRow = {
-    disposition: "in_flight", repo: "dream-wedding-builder", project: "checklist:weddingchecklistpdf.com",
+    disposition: "in_flight", repo: "dream-wedding-builder", project: "checklist:weddingplannerfree.com",
     headline: "IN_FLIGHT: e6: Clarity installation flagged as missing",
     in_flight: { kind: "branch", ref: "feat/clarity-tag-install", comparison_to_main: { status: "behind", ahead_by: 0, behind_by: 303 }, open_prs: 0 },
   };
@@ -222,7 +222,7 @@ describe("IN_FLIGHT_STALE: dead evidence is RED, not GREEN (30 Oct 2026)", () =>
   it("a branch with ahead_by: 0 is RED, named IN_FLIGHT_STALE", () => {
     const v = runVerdict({ findings: [staleBranchRow] });
     expect(v.red).toBe(true);
-    expect(v.reasons.join("\n")).toMatch(/^IN_FLIGHT_STALE: checklist:weddingchecklistpdf\.com/m);
+    expect(v.reasons.join("\n")).toMatch(/^IN_FLIGHT_STALE: checklist:weddingplannerfree\.com/m);
   });
 
   it("a merged or closed PR match is RED too", () => {

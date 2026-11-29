@@ -67,4 +67,4 @@ Every manuscript passes `lib.mjs` `claimProblems`. The KeepMyProof and uscisexam
 - Claim gate: digits that appear in the book's own title (504) are allowed in prose.
 - `_series_books_supersede` in `keepmyproof.json`: the four undrafted `books` entries (workplace, va, executor, iep) are replaced by the new series books, so the monthly drafter must not draft both.
 - `existing-books.json`: the subtitle, keywords, categories, price, cover and in-book link fixes for the 11 shelf titles. The author never changes. The Gift Letter changes only once Amazon's review is finished.
-- The companion pages `/amazon/<slug>/` on keepmyproof.com, aplayermode.com, time-2-read.com, weddingchecklistpdf.com and uscisexam.com do not exist yet; keepmyproof.com/amazon/parallel-parenting/ returns 404 today. They must be live before a book that prints them is published.
+- The companion pages `/amazon/<slug>/` on keepmyproof.com, aplayermode.com, time-2-read.com, weddingplannerfree.com and uscisexam.com do not exist yet; keepmyproof.com/amazon/parallel-parenting/ returns 404 today. They must be live before a book that prints them is published.

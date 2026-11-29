@@ -38,7 +38,7 @@ const PAGE_IDS = [
 const REQUIRED_DOMAINS = [
   "time-2-read.com", "theindustryguides.com", "uscisexam.com", "dentistryguides.com", "theaccidentguides.com",
   "neuroevalguides.com", "hormonesivhair.com", "memphisseniorcarehomes.com", "approvalprep.com",
-  "weddingchecklistpdf.com", "weddingbudgetspreadsheet.com", "weddingseatingchartmaker.com", "weddingtimelinetemplate.com",
+  "weddingplannerfree.com", "weddingbudgetspreadsheet.com", "weddingseatingchartmaker.com", "weddingtimelinetemplate.com",
   "aplayermode.com", "founderoperatorlibrary.com", "memphisvendorlibrary.com", "professionalresourcelibrary.com",
   "howweknowdeep.com", "porchandparty901.com", "virtualagency-os.com", "horselegalguide.com", "hicksconsulting.org",
   "billionairehighperformancecoach.com",
@@ -670,7 +670,7 @@ describe("known limits and one page counted once (25 Oct 2026)", () => {
   it("b10 judges a 308 root once, by the url that answered", () => {
     const ctx = {
       host: "weddingbudgetspreadsheet.com",
-      portfolio: ["weddingbudgetspreadsheet.com", "weddingchecklistpdf.com"],
+      portfolio: ["weddingbudgetspreadsheet.com", "weddingplannerfree.com"],
       home: { html: html("Wedding Budget Spreadsheet") },
       pages: [
         { url: "https://weddingbudgetspreadsheet.com/", final: "https://weddingbudgetspreadsheet.com/wedding-budget-spreadsheet", redirected: true, status: 200, html: html("A page that names nobody") },
@@ -1039,10 +1039,10 @@ describe("K · authority and entity: the grid-wide gate (31 Oct 2026, authority 
   });
 
   it("k4: a side business pointing at Spry Labs (directly or through a grid parent) passes; none fails; a client naming Spry Labs fails", () => {
-    const spry = { domain: "weddingchecklistpdf.com", entity_parent: "spry-labs" };
-    const file = { brand: { "@id": "https://weddingchecklistpdf.com/#organization", parentOrganization: SPRY }, sites: { "weddingchecklistpdf.com": { name: "W", sameAs: [], parentOrganization: "https://weddingchecklistpdf.com/#organization" } } };
-    const chained = ld({ "@type": "Organization", "@id": "https://weddingchecklistpdf.com/#organization", name: "DWB", parentOrganization: { "@id": SPRY } }, { "@type": "WebSite", publisher: { "@id": "https://weddingchecklistpdf.com/#organization" } });
-    expect(CHECKS.parent_organization!(ctxOf({ site: spry, repo: repo({ "data/seo/entity.json": file }), pages: [page("https://weddingchecklistpdf.com/", chained)] })).status).toBe("pass");
+    const spry = { domain: "weddingplannerfree.com", entity_parent: "spry-labs" };
+    const file = { brand: { "@id": "https://weddingplannerfree.com/#organization", parentOrganization: SPRY }, sites: { "weddingplannerfree.com": { name: "W", sameAs: [], parentOrganization: "https://weddingplannerfree.com/#organization" } } };
+    const chained = ld({ "@type": "Organization", "@id": "https://weddingplannerfree.com/#organization", name: "DWB", parentOrganization: { "@id": SPRY } }, { "@type": "WebSite", publisher: { "@id": "https://weddingplannerfree.com/#organization" } });
+    expect(CHECKS.parent_organization!(ctxOf({ site: spry, repo: repo({ "data/seo/entity.json": file }), pages: [page("https://weddingplannerfree.com/", chained)] })).status).toBe("pass");
     const guide = { domain: "dentistryguides.com", entity_parent: "spry-labs" };
     const viaHub = ld({ "@type": "Organization", name: "D", parentOrganization: { "@id": "https://theindustryguides.com/#organization" } });
     expect(CHECKS.parent_organization!(ctxOf({ site: guide, repo: repo({ "entity.json": { name: "D", url: "https://dentistryguides.com/", sameAs: [], parentOrganization: { "@id": "https://theindustryguides.com/#organization" } } }), pages: [page("https://dentistryguides.com/", viaHub)] })).status).toBe("pass");
@@ -1277,7 +1277,7 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
       "aplayermode.com", "approvalprep.com", "billionairehighperformancecoach.com", "cynthiabrowndds.com", "dentistryguides.com", "detoxdenver.org",
       "heygetonmylevel.com", "hicksconsulting.org", "hormonesivhair.com", "horselegalguide.com", "keepmyproof.com", "memphisseniorcarehomes.com", "neuroevalguides.com", "peacebestillapp.com",
       "porchandparty901.com", "theaccidentguides.com", "theindustryguides.com", "time-2-read.com", "uscisexam.com",
-      "virtualagency-os.com", "weddingbudgetspreadsheet.com", "weddingchecklistpdf.com", "weddingseatingchartmaker.com", "weddingtimelinetemplate.com", "wekeepyouspry.com",
+      "virtualagency-os.com", "weddingbudgetspreadsheet.com", "weddingplannerfree.com", "weddingseatingchartmaker.com", "weddingtimelinetemplate.com", "wekeepyouspry.com",
     ]);
     for (const s of sites.grid_repos.filter((x: any) => x.search_loop)) expect([1, 2, 3], s.domain).toContain(s.search_loop.wave);
     const by = Object.fromEntries(sites.grid_repos.map((x: any) => [x.domain, x]));

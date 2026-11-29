@@ -839,11 +839,11 @@ export const BUSINESSES: Business[] = [
   },
   {
     key: "weddingchecklist",
-    domain: "weddingchecklistpdf.com",
+    domain: "weddingplannerfree.com",
     brand: "Wedding Checklist PDF",
     kind: "affiliate",
     sender: "hello@weddingchecklistpdf.com",
-    offerUrl: "https://weddingchecklistpdf.com/",
+    offerUrl: "https://weddingplannerfree.com/",
     offer: "Affiliate: 30% of each referred couple's first-year revenue",
     segments: [{
       key: "wedding_planners",

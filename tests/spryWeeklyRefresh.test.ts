@@ -17,12 +17,12 @@ const lgg = { src: { repo: "local-guides-generator", label: "local guides" }, le
     "https://theaccidentguides.com/guides/c/": { checked_at: "2026-11-20", refreshed_at: "2026-11-20" },
     "https://theaccidentguides.com/guides/d/": { checked_at: "2026-10-30", refreshed_at: "2026-10-30" },
   } } };
-const dw = { src: { repo: "dream-wedding-builder", site: "weddingchecklistpdf.com", label: "Dream Wedding" }, ledger: {
+const dw = { src: { repo: "dream-wedding-builder", site: "weddingplannerfree.com", label: "Dream Wedding" }, ledger: {
   runs: [{ at: "2026-11-02", outcome: "REFRESHED", refreshed: 1 }],
   pages: { "/guides/x": { status: "REFRESHED", at: "2026-11-02" }, "/guides/y": { status: "REJECTED", at: "2026-11-02" } } } };
 // The real shape of an idle month: the local-guides lane's 10 Nov 2026 run, and Dream Wedding's QUEUE_EMPTY runs.
 const lggIdle = { src: { repo: "local-guides-generator", label: "local guides" }, ledger: { next_due: "2026-12-07", pages: {}, runs: [{ at: "2026-11-10", due: 0, next_due: "2026-12-07", checked: 0, refreshed: 0, sites: 0 }] } };
-const dwIdle = { src: { repo: "dream-wedding-builder", site: "weddingchecklistpdf.com", label: "Dream Wedding" }, ledger: { pages: {}, runs: [{ at: "2026-11-10", outcome: "QUEUE_EMPTY", refreshed: 0, queued: 0 }] } };
+const dwIdle = { src: { repo: "dream-wedding-builder", site: "weddingplannerfree.com", label: "Dream Wedding" }, ledger: { pages: {}, runs: [{ at: "2026-11-10", outcome: "QUEUE_EMPTY", refreshed: 0, queued: 0 }] } };
 const DEC2 = Date.parse("2026-12-02T14:15:00Z"); // first Wednesday of December, 08:15 Central
 
 describe("the monthly refresh count", () => {
