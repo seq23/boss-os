@@ -261,6 +261,14 @@ describe("nothing private reaches a public-repo draft", () => {
     full.add("x ".repeat(3_100_000));
     expect(full.overflow).toBe(true);
     await expect(publicDraftProblem({ ...base, readings: full })).resolves.toBe("PRIVATE_DRAFT_UNCHECKED");
+    // A read whose decoding reached its bound was not read whole: unsure (#619 review F3).
+    const capped = runReadings();
+    capped.add(Array.from({ length: Math.ceil(MAX_VIEWS / 4) + 50 }, (_, i) => createHash("sha256").update(`r${i}`).digest("base64")).join(" "));
+    expect(capped.overflow).toBe(true);
+    await expect(publicDraftProblem({ ...base, readings: capped })).resolves.toBe("PRIVATE_DRAFT_UNCHECKED");
+    // A draft whose own decoding reaches the bound is unsure too.
+    await expect(publicDraftProblem({ ...base, readings: runReadings(), patch: `+${Array.from({ length: Math.ceil(MAX_VIEWS / 4) + 50 },
+      (_, i) => createHash("sha256").update(`d${i}`).digest("base64")).join(" ")}\n` })).resolves.toBe("PRIVATE_DRAFT_UNCHECKED");
     await expect(publicDraftProblem({ ...base, readings: runReadings(), patch: "+mail new@person.example-mail.test\n",
       knownAddress: async () => { throw new Error("git down"); } })).resolves.toBe("PRIVATE_DRAFT_ADDRESS");
     await expect(publicDraftProblem({ ...base, readings: runReadings(), read: () => { throw new Error("down"); } }))
