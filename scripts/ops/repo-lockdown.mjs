@@ -373,7 +373,7 @@ function evaluate(s) {
     add("main-ruleset", d.length ? "differs" : "ok", `${d.join("; ") || `deletion+force-push blocked${full ? ", PR required (0 approvals)" : ""}`}; bypass: ${full ? "admin on PRs + deploy key" : "admin on PRs (none for pushes)"}; classic protection: ${s.classic ? "yes" : s.classic === null ? "none" : "unread"}${others.length ? `; other rulesets: ${others.join(",")}` : ""}`);
     if (TAG_REPOS.includes(s.repo)) {
       const t = rulesetDiff(s.rulesets.find((r) => r.name === TAG_RULESET), tagRulesetBody());
-      add("tag-ruleset", t.length ? "differs" : "ok", t.join("; ") || "refs/tags/v* create/update/delete: admin only");
+      add("tag-ruleset", t.length ? "differs" : "ok", t.join("; ") || "refs/tags/v* create/update/delete: admin + deploy key only");
     }
   }
   if (s.actions && s.workflows) {
