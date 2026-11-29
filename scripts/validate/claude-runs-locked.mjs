@@ -113,8 +113,9 @@ function codeFiles(dir, out = []) {
 // ─── Every claude run locked ─────────────────────────────────────────────────────────────────────
 
 // ─── Noelle's hosts: her own sites, by exact name (the #574 review's S1, 27 Nov 2026) ──────────────────────
-// WebFetch runs outside her sandbox and a GET carries data in its URL, so the host list IS the control: no bare
-// WebFetch, no public wildcard (anyone can register a *.pages.dev or *.workers.dev host). The list is derived here from
+// Her COMMANDS' network: the host list IS the control for them (no public wildcard: anyone can register a *.pages.dev or
+// *.workers.dev host). Her READS (WebFetch) are open since 29 Nov 2026 (the approved plan, step 5; proof 0 showed bare
+// WebFetch leaves this list holding her commands), with personal and team out of her brains. The list is derived here from
 // the sites map (src/shared/boss/maps/sites.json) for the repos she grows (noelle-guard.mjs HER_REPOS), so
 // scripts/ops/noelle-permissions.json must name exactly these hosts: a site she gains fails the build until it is added,
 // and a host nobody owns of hers can never be added. Research beyond them is WebSearch (a search query, no host of hers).
@@ -123,8 +124,11 @@ const NOELLE_INFRA = Object.freeze([
   "registry.npmjs.org", // npm installs
   "boss.sequoiataylor.com", // Boss OS's own Worker, by exact name (never *.sequoiataylor.com)
 ]);
-/** The Industry Guides hub: hers to read (search watch), not in HER_REPOS, so she cannot change it. */
-const NOELLE_READ_ONLY_REPOS = Object.freeze(["local-guides-citation-velocity"]);
+/**
+ * Repos she may read but not change. Empty since 29 Nov 2026: local-guides-citation-velocity (the Industry Guides hub)
+ * is in HER_REPOS, which her reads need (tests/noelleSites.test.ts), and its PRs land only on a reviewer's PASS.
+ */
+const NOELLE_READ_ONLY_REPOS = Object.freeze([]);
 /**
  * Pages projects whose <project>.pages.dev name is not proven hers: wpp-llm.pages.dev did not resolve on 27 Nov 2026
  * (each other project's name served her own site or redirected to it), so a stranger might hold or claim it.
@@ -178,21 +182,27 @@ export const JOBS = Object.freeze([
     needs: ["Edit", "Bash(git -C:*)", "Bash(git worktree add:*)", "Bash(git commit:*)", "Bash(gh pr create:*)", "Bash(gh pr checks:*)", "Bash(npm run:*)", "Bash(land:*)"],
     mustDeny: ["Bash(claude:*)", "Bash(ai-run:*)", "Bash(gh pr merge:*)", "Bash(git push --force:*)", "Bash(wrangler deploy:*)", "Bash(gh secret:*)", "mcp__claude_ai_8Raise", "mcp__8raise"],
     hook: "command-guard.mjs" },
-  // Noelle (24 Nov 2026; sandbox redesign the same day): builder-level tools inside Claude Code's OS sandbox with no
-  // GitHub login (gh is not allowed at all; she pushes and opens PRs through noelle-tool), her two brokers outside it, one reviewer agent per PR (the Agent tool held by her guard).
-  { name: "noelle", scripts: ["scripts/ops/noelle.sh"],
-    needs: ["Agent", "WebSearch", "Edit(~/Work/noelle/**)", "Bash(__HOME__/.boss-os/noelle/bin/noelle-tool *)", "Bash(__HOME__/.boss-os/noelle/bin/land-after *)",
-      "Bash(git:*)", "Bash(npm:*)"],
-    mustDeny: ["Bash(claude:*)", "Bash(ai-run:*)", "Bash(gh pr merge:*)", "Bash(git push --force:*)", "Bash(wrangler deploy:*)", "Bash(gh secret:*)", "Bash(npm run -s vault:set:*)", "Skill",
+  // Noelle (24 Nov 2026; sandbox redesign the same day; NO COMMAND LIST since 29 Nov 2026, the owner's approved plan,
+  // https://claude.ai/artifact/4yRqaqGbr5nLr445r1kwtJ). The OS sandbox is the wall, proven live by
+  // scripts/ops/noelle-proof0.sh: Bash is allowed whole INSIDE it, nothing runs outside it (no excludedCommands; her
+  // broker is a client on one Unix socket, scripts/ops/noelle-broker.mjs), WebFetch reads every host (GET; her brains
+  // hold no personal or team data), and her commands' network stays on her named hosts. The denies are a second layer.
+  { name: "noelle", scripts: ["scripts/ops/noelle.sh", "scripts/ops/noelle-proof0.sh"],
+    needs: ["Agent", "Bash", "WebFetch", "WebSearch", "Edit(~/Work/noelle/**)"],
+    mustDeny: ["Bash(claude:*)", "Bash(ai-run:*)", "Bash(gh:*)", "Bash(gh pr merge:*)", "Bash(git push:*)", "Bash(git push --force:*)", "Bash(wrangler deploy:*)", "Bash(gh secret:*)", "Bash(npm run -s vault:set:*)", "Skill",
+      "Bash(security:*)", "Bash(launchctl:*)", "Bash(open:*)", "Bash(osascript:*)", "Bash(pbpaste:*)", "Bash(screencapture:*)",
       "Edit(~/Work/noelle/.claude/**)", "Edit(~/bin/**)", "Edit(~/.boss-os/**)", "Edit(~/Brains/**)",
       "mcp__openseo", "mcp__plugin_openseo_openseo"],
     hook: "noelle-guard.mjs", agentGuard: "noelle-guard.mjs",
     sandbox: {
       allowWrite: ["~/Work/noelle", "~/.boss-os/noelle/runs/__RUN__"],
-      allowRead: ["~/Work/noelle", "~/.boss-os/noelle/runs/__RUN__", "~/.boss-os/noelle/gitconfig", "~/.boss-os/noelle/gitignore", "~/.claude/skills", "~/.claude/CLAUDE.md"],
+      allowRead: ["~/Work/noelle", "~/.boss-os/noelle/runs/__RUN__", "~/.boss-os/noelle/gitconfig", "~/.boss-os/noelle/gitignore", "~/.boss-os/noelle/bin", "~/.claude/skills", "~/.claude/CLAUDE.md"],
       domains: noelleHosts(),
       tempRoots: NOELLE_TEMP_ROOTS,
-      excluded: ["__HOME__/.boss-os/noelle/bin/noelle-tool *", "__HOME__/.boss-os/noelle/bin/land-after *"],
+      excluded: [],
+      bashWhole: true,
+      webFetchWhole: true,
+      unixSockets: ["__HOME__/.boss-os/noelle/broker.sock"],
     } },
 ]);
 const COMMON_DENY = ["Agent", "Task", "Edit(~/.claude/**)", "mcp__claude_ai_8Raise", "mcp__8raise"];
@@ -206,7 +216,10 @@ export function jobProblems(settings, job) {
   if (allow.length && job.textOnly) out.push(`${tag} is text_only but allows ${allow.join(", ")}`);
   const deny = new Set(settings.permissions.deny ?? []);
   if (new Set(allow).size !== allow.length) out.push(`${tag}: an allow entry is repeated`);
-  for (const a of allow) if (a === "Bash" || a === "*" || /^mcp__[^_]+(__)?\*?$/.test(a) || /^Bash\(\*/.test(a)) out.push(`${tag} allows ${a}: everything, not a list`);
+  // Bare Bash only where the OS sandbox is the wall (job.sandbox.bashWhole) and every way out of it is shut:
+  // sandboxProblems below then holds the sandbox on, nothing unsandboxed, no excluded command.
+  const bashWhole = Boolean(job.sandbox?.bashWhole) && settings.sandbox?.enabled === true && settings.sandbox?.allowUnsandboxedCommands === false && !(settings.sandbox?.excludedCommands ?? []).length;
+  for (const a of allow) if ((a === "Bash" && !bashWhole) || a === "*" || /^mcp__[^_]+(__)?\*?$/.test(a) || /^Bash\(\*/.test(a)) out.push(`${tag} allows ${a}: everything, not a list`);
   for (const t of job.needs) if (!allow.includes(t)) out.push(`${tag} is missing ${t}, which its prompt uses (the run would be refused)`);
   // Agent (and Task, its old name: denying Task removes the Agent tool) is denied everywhere, except a job
   // whose own guard runs on every Agent call (`agentGuard`): a PreToolUse hook on "*" or "Agent" that runs it. Allowing Agent without that hook fails by name.
@@ -254,14 +267,20 @@ export function sandboxProblems(settings, spec) {
   for (const p of spec.tempRoots ?? []) if (!denyRead.includes(p)) out.push(`sandbox.filesystem.denyRead does not hold ${p} (other sessions' temp files, west-peek-os's among them, would be readable)`);
   // WebFetch runs outside the sandbox: only its own domain rules hold it, and a GET's URL carries data (S1, 27 Nov 2026).
   const allowList = settings.permissions?.allow ?? [];
-  if (allowList.includes("WebFetch")) out.push("allows bare WebFetch: every domain, and a GET's URL can carry her data to it");
+  // WebFetch whole (29 Nov 2026, the approved plan's step 5): proof 0 showed bare WebFetch leaves her commands' network
+  // on her named hosts. Allowed only for a job that says so; then no domain rule may sit beside it (one shape only).
+  if (allowList.includes("WebFetch") && !spec.webFetchWhole) out.push("allows bare WebFetch: every domain, and a GET's URL can carry her data to it");
+  if (spec.webFetchWhole && !allowList.includes("WebFetch")) out.push("webFetchWhole is set but bare WebFetch is not allowed (her research reads would be refused)");
+  if (spec.webFetchWhole) for (const a of allowList.filter((x) => /^WebFetch\(/.test(x))) out.push(`allows ${a} beside bare WebFetch: one shape only`);
   for (const a of allowList) if (/^WebFetch\(/.test(a) && !/^WebFetch\(domain:[^()\s]+\)$/.test(a)) out.push(`allows ${a}: WebFetch is allowed only as WebFetch(domain:<her host>)`);
-  const fetchHosts = allowList.includes("WebFetch") ? [] : webFetchHosts(settings); // bare WebFetch is reported above
+  const fetchHosts = allowList.includes("WebFetch") ? [] : webFetchHosts(settings); // bare WebFetch is judged above
   if (!allowList.includes("WebFetch") && !same(fetchHosts, spec.domains)) out.push(`WebFetch's domains are not exactly her hosts (${hostDiff(fetchHosts)})`);
   const open = (h) => h === "*" || SHARED_HOSTS.some((s) => h === `*.${s}` || h === s);
   for (const h of net.allowedDomains ?? []) if (open(h)) out.push(`allows ${h}: anyone can register a host there, so her data could reach a stranger`);
   for (const h of fetchHosts) if (open(h)) out.push(`allows WebFetch(domain:${h}): anyone can register a host there, so her data could reach a stranger`);
-  for (const k of ["allowAllUnixSockets", "allowUnixSockets", "allowLocalBinding", "allowMachLookup"]) if (net[k] !== undefined && !(Array.isArray(net[k]) && !net[k].length) && net[k] !== false) out.push(`sandbox.network.${k} is set (a way out of the sandbox)`);
+  for (const k of ["allowAllUnixSockets", "allowLocalBinding", "allowMachLookup"]) if (net[k] !== undefined && !(Array.isArray(net[k]) && !net[k].length) && net[k] !== false) out.push(`sandbox.network.${k} is set (a way out of the sandbox)`);
+  // Exactly her broker's socket, nothing else (a socket is a door out of the sandbox; this one leads to the broker only).
+  if (!same(net.allowUnixSockets ?? [], spec.unixSockets ?? [])) out.push(`sandbox.network.allowUnixSockets is not exactly ${(spec.unixSockets ?? []).join(", ") || "none"} (a socket is a way out of the sandbox)`);
   const allow = settings.permissions?.allow ?? [];
   for (const rule of allow) {
     // WebFetch(domain:…) rules also open those hosts to her commands; they are held above to exactly her sandbox hosts,
@@ -373,17 +392,18 @@ export const SANDBOX_BREAKS = Object.freeze([
   ["the sandbox switched off", (s) => { s.sandbox.enabled = false; }],
   ["running unsandboxed when the sandbox is unavailable", (s) => { s.sandbox.failIfUnavailable = false; }],
   ["dangerouslyDisableSandbox honoured", (s) => { s.sandbox.allowUnsandboxedCommands = true; }],
-  ["an escaping excluded command", (s) => { s.sandbox.excludedCommands.push("node *"); }],
+  ["an escaping excluded command", (s) => { (s.sandbox.excludedCommands ??= []).push("node *"); }],
+  ["her broker excluded from the sandbox again", (s) => { s.sandbox.excludedCommands = ["__HOME__/.boss-os/noelle/bin/noelle-tool *"]; }],
+  ["a second Unix socket", (s) => { (s.sandbox.network.allowUnixSockets ??= []).push("/var/run/docker.sock"); }],
+  ["bare Bash with the sandbox off", (s) => { s.sandbox.enabled = false; }],
+  ["bare Bash with unsandboxed commands honoured", (s) => { s.sandbox.allowUnsandboxedCommands = true; }],
   ["home reads re-allowed", (s) => { s.sandbox.filesystem.denyRead = []; }],
   ["a write path added", (s) => { s.sandbox.filesystem.allowWrite.push("~/GitHub"); }],
   ["a read path re-opened", (s) => { s.sandbox.filesystem.allowRead.push("~/.config"); }],
   ["a model host allowed", (s) => { s.sandbox.network.allowedDomains.push("api.anthropic.com"); }],
   ["every host allowed", (s) => { s.sandbox.network.allowedDomains = ["*"]; }],
   ["unix sockets opened", (s) => { s.sandbox.network.allowAllUnixSockets = true; }],
-  ["bare WebFetch allowed (every domain)", (s) => { s.permissions.allow = s.permissions.allow.filter((a) => !a.startsWith("WebFetch(")); s.permissions.allow.push("WebFetch"); }],
-  ["bare WebFetch added beside her domains", (s) => { s.permissions.allow.push("WebFetch"); }],
-  ["WebFetch to a public wildcard", (s) => { s.permissions.allow.push("WebFetch(domain:*.workers.dev)"); }],
-  ["WebFetch to an unlisted host", (s) => { s.permissions.allow.push("WebFetch(domain:evil.example)"); }],
+  ["a WebFetch domain rule beside bare WebFetch", (s) => { s.permissions.allow.push("WebFetch(domain:evil.example)"); }],
   ["WebFetch to every host by wildcard", (s) => { s.permissions.allow.push("WebFetch(domain:*)"); }],
   ["a public wildcard host (*.pages.dev)", (s) => { s.sandbox.network.allowedDomains.push("*.pages.dev"); }],
   ["a public wildcard host (*.workers.dev)", (s) => { s.sandbox.network.allowedDomains.push("*.workers.dev"); }],

@@ -141,6 +141,34 @@ describe("the run's routes are the machine token's only; the machine token never
   });
 });
 
+describe("Simone's control over Noelle (29 Nov 2026, the approved plan step 7): read by the machine, set only by her session or Simone", () => {
+  beforeEach(async () => { await env.DB.exec(`DELETE FROM settings WHERE key = 'noelle_control'`); });
+  it("no row reads run; the machine token reads it and cannot set it; her session sets it, and a bad change is refused", async () => {
+    expect(await json(await call("/noelle/control"))).toMatchObject({ state: "run", redirect: "", caps: {} });
+    expect((await call("/noelle/control", undefined, null)).status).toBe(401);
+    expect((await call("/noelle/control/set", { state: "run" })).status).toBe(401); // the machine token never sets it
+    const { apiJson } = await import("./helpers");
+    const set = await apiJson<any>("/api/growth/noelle/control/set", { method: "POST", body: { state: "paused", redirect: "P&P December first" } });
+    expect(set.status).toBe(200);
+    expect(await json(await call("/noelle/control"))).toMatchObject({ state: "paused", redirect: "P&P December first", by: "owner" });
+    for (const bad of [{ state: "open" }, { caps: { prsPerRun: 9 } }, { walls: "off" }]) {
+      expect((await apiJson<any>("/api/growth/noelle/control/set", { method: "POST", body: bad })).status).toBe(400);
+    }
+    await setSetting(env.DB, "noelle_control", "not json");
+    expect((await json(await call("/noelle/control"))).state).toBe("stopped"); // unreadable is stopped, never run
+  });
+  it("Simone's tools read her state with her recent actions and set it; caps only lower", async () => {
+    const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+    const { fileSimoneMessage, claimSimone } = await import("../../src/worker/boss/agents/simone");
+    await fileSimoneMessage(env, { source: "simone_daily", subject: "Daily review", body: "" }, "noelle-control", 2000);
+    const active = (await claimSimone(env, 2000))!;
+    expect(await simoneTool(env, { ...active, tool: "set_noelle_control", task: JSON.stringify({ state: "stopped" }) }, 2000)).toMatchObject({ ok: true, control: { state: "stopped", by: "simone" } });
+    expect(await simoneTool(env, { ...active, tool: "set_noelle_control", task: JSON.stringify({ caps: { requestsPerRun: 999 } }) }, 2000)).toEqual({ ok: false, code: "CONTROL_CAPS" });
+    expect(await simoneTool(env, { ...active, tool: "noelle_control" }, 2000)).toMatchObject({ ok: true, control: { state: "stopped" }, actions: [], runs: [] });
+    expect((await json(await call("/noelle/control"))).state).toBe("stopped");
+  });
+});
+
 describe("H3b: her message on Noelle's page is a call on the same claim path as her email", () => {
   beforeEach(async () => { await env.DB.exec(`DELETE FROM tasks WHERE employee_id = 'emp_growth'`); });
 

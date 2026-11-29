@@ -22,10 +22,10 @@ import { slotFor } from "../src/shared/boss/growth/noelle.mjs";
 const RULES = "# Working rules\n\n# 1. The bar\n- Done = a veteran would ship it.\n";
 const PERSONA = "# You are Noelle, Sequoia's Director of Growth\n";
 
-describe("H1: her brains are spry, porch-and-party, time-2-read, personal, team and risk; never the others", () => {
+describe("H1: her brains are spry, porch-and-party, time-2-read and risk; never the others (personal and team out, 29 Nov 2026)", () => {
   const read = (f: string) => `# ${f}\nopen text <!-- confidential -->LP Zebulon Quarrington<!-- /confidential --> after`;
-  it("the six are read, with confidential spans cut", () => {
-    expect([...NOELLE_BRAINS].sort()).toEqual(["personal", "porch-and-party", "risk", "spry", "team", "time-2-read"]);
+  it("the four are read, with confidential spans cut", () => {
+    expect([...NOELLE_BRAINS].sort()).toEqual(["porch-and-party", "risk", "spry", "time-2-read"]);
     for (const slug of NOELLE_BRAINS) {
       const t = readBrain(slug, { dir: "/b", read, whole: true });
       expect(t).toContain(`/b/${slug}.md`);
@@ -39,7 +39,7 @@ describe("H1: her brains are spry, porch-and-party, time-2-read, personal, team 
     expect(() => readBrain("spry", { read: fixture, section: "Growth/Missing" })).toThrow(/BRAIN_SECTION_UNREAD/);
   });
   it("brokerage, the fund, the community and friends are a named stop, whatever the spelling", () => {
-    for (const slug of ["brokerage", "west-peek-ventures", "west-peek", "friends", " Brokerage ", "../brokerage", "industry-guides"]) {
+    for (const slug of ["brokerage", "west-peek-ventures", "west-peek", "friends", " Brokerage ", "../brokerage", "industry-guides", "personal", "team", "wkys"]) {
       expect(() => readBrain(slug, { dir: "/b", read })).toThrow(/NAMED STOP \[PRIVATE_BRAIN\]/);
     }
   });
@@ -277,7 +277,8 @@ describe("her sandbox, as noelle_prepare writes it", () => {
     const s = JSON.parse(text);
     expect(s.sandbox).toMatchObject({ enabled: true, failIfUnavailable: true, allowUnsandboxedCommands: false });
     expect(s.sandbox.filesystem.allowWrite).toEqual(["~/Work/noelle", "~/.boss-os/noelle/runs/2026-11-25-1000"]);
-    expect(s.sandbox.excludedCommands).toEqual([`${home}/.boss-os/noelle/bin/noelle-tool *`, `${home}/.boss-os/noelle/bin/land-after *`]);
+    expect(s.sandbox.excludedCommands).toBeUndefined(); // nothing of hers runs outside the sandbox (29 Nov 2026)
+    expect(s.sandbox.network.allowUnixSockets).toEqual([`${home}/.boss-os/noelle/broker.sock`]);
     const gc = readFileSync(join(home, ".boss-os/noelle/gitconfig"), "utf8");
     expect(gc).toMatch(/\[credential\]\n\thelper =\n/);
     expect(gc).not.toMatch(/GH_TOKEN|password|\[credential "/);
@@ -290,27 +291,12 @@ describe("her sandbox, as noelle_prepare writes it", () => {
     expect(go(join(home, "Work/noelle"), join(home, "GitHub/boss-os")).stderr).toMatch(/NAMED STOP \[RUN_FOLDER\]/);
     expect(go(join(home, "elsewhere"), join(home, ".boss-os/noelle/runs/x")).stderr).toMatch(/NAMED STOP \[NOELLE_HOME_MOVED\]/);
   });
-  it("her land-after broker takes only <pr> --task noelle-<job> --repo seq23/<her repo>", () => {
+  it("her noelle-tool and land-after are the broker client, with the run's socket written in (shapes: tests/noelleBroker.test.ts)", () => {
     const { home } = prep();
-    const b = join(home, ".boss-os/noelle/bin/land-after");
-    const go = (...a: string[]) => spawnSync(b, a, { encoding: "utf8", env: { ...process.env, HOME: home } });
-    expect(go("12", "--task", "noelle-x", "--repo", "seq23/peace-be-still", "--then", "rm -rf ~").stderr).toMatch(/LAND_SHAPE/);
-    expect(go("12", "--task", "x", "--repo", "seq23/peace-be-still").stderr).toMatch(/LAND_SHAPE/);
-    expect(go("12", "--task", "noelle-x", "--repo", "seq23/boss-os").stdout).toMatch(/OTHER_BUSINESS_REPO/);
-    expect(go("12", "--task", "noelle-x", "--repo", "other/peace-be-still").stderr).toMatch(/LAND_SHAPE/);
-    const unopened = go("12", "--task", "noelle-x", "--repo", "seq23/peace-be-still");
-    expect(unopened.stdout).toMatch(/PR_NOT_OWNED/);
-    expect(unopened.status).toBe(2);
-    expect(spawnSync(join(home, ".boss-os/noelle/bin/noelle-tool"), ["vault:run"], { encoding: "utf8" }).status).toBe(2);
-  });
-  it("the research broker refuses write and paid tool requests", () => {
-    const { home } = prep();
-    const broker = join(home, ".boss-os/noelle/bin/noelle-tool");
-    for (const args of [["search-console", "approvalprep", "approvalprep.com", "submit-sitemap"], ["post-results", "approvalprep", "post-id", "delete"], ["get_serp_results", "gift wrapping"]]) {
-      const r = spawnSync(broker, args, { encoding: "utf8" });
-      expect(r.status).toBe(2);
-      expect(r.stderr).toContain("usage: noelle-tool");
-    }
+    const tool = readFileSync(join(home, ".boss-os/noelle/bin/noelle-tool"), "utf8");
+    expect(tool).toContain(`"${home}/.boss-os/noelle/broker.sock"`);
+    expect(tool).not.toContain("__SOCK__");
+    expect(readFileSync(join(home, ".boss-os/noelle/bin/land-after"), "utf8")).toBe(tool);
   });
 });
 

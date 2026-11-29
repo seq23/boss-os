@@ -27,7 +27,7 @@
  *
  * RULE 0. Every step prints one OUTPUT line; a step that did nothing is a NAMED STOP and a non-zero exit.
  */
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -69,7 +69,9 @@ export function bossMachine(fetchImpl = fetch, env = process.env, prefix = "/gro
  * its LPs, the community's sponsors and friends' client work are not growth work. Confidential parts are
  * removed before she sees a word (stripConfidential, the same function every other reader uses).
  */
-export const NOELLE_BRAINS = Object.freeze(["spry", "porch-and-party", "time-2-read", "personal", "team", "risk"]);
+// personal and team are not hers (29 Nov 2026, the hostile review's F1): they hold ~60 email addresses and the life
+// rulings, and her web reads are open, so a page that talked her into a GET could carry them out. Growth only.
+export const NOELLE_BRAINS = Object.freeze(["spry", "porch-and-party", "time-2-read", "risk"]);
 export function readBrain(slug, { section = "", whole = false, dir = join(homedir(), "Brains"), read = readFileSync } = {}) {
   const s = String(slug ?? "").trim().toLowerCase();
   if (!NOELLE_BRAINS.includes(s)) throw new Error(`NAMED STOP [PRIVATE_BRAIN] "${s}" is outside Noelle’s brain list`);
@@ -298,7 +300,9 @@ function cmdPersona(dir, lastDir) {
   if (!call) seedPlaybooks(HOME_DIR());
   const runId = process.env.NOELLE_RUN_ID;
   writeFileSync(join(GUARD_DIR(), "wake.json"), JSON.stringify({ runId, through: memory.through, before: memory.before }));
-  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: read(PERSONA_FILE).replaceAll("__HOME__", homedir()), call, dir, retry });
+  const redirect = read(join(dir, "redirect.md")).trim();
+  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: read(PERSONA_FILE).replaceAll("__HOME__", homedir()), call, dir, retry })
+    + (redirect ? `\n\n## Simone's redirect for this run\nSimone, who you report to, set this direction for you. Do it first, within your rules:\n${redirect.slice(0, 4000)}\n` : "");
   writeFileSync(join(dir, "persona-full.md"), text);
   // Her run loads none of Sequoia's settings (--setting-sources=), so the one agent she may launch is passed in.
   const agents = reviewerAgent(read(process.env.NOELLE_REVIEWER ?? join(homedir(), ".claude", "agents", "reviewer.md")));
@@ -460,7 +464,7 @@ async function cmdBacklinks(business, file) {
   // This runs outside her sandbox (her broker), so the file must really be hers: resolved through any link, it
   // lies in her home or a run folder, never a path she names elsewhere (~/.config, the vault, another repo).
   const real = (() => { try { return realpathSync(resolve(process.env.NOELLE_CALLER_CWD ?? process.cwd(), String(file ?? ""))); } catch { return null; } })();
-  const roots = [process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle"), process.env.NOELLE_RUNS ?? join(homedir(), ".boss-os", "noelle", "runs")].map((r) => { try { return realpathSync(r); } catch { return r; } });
+  const roots = (process.env.NOELLE_FILE_ROOTS ? [process.env.NOELLE_FILE_ROOTS] : [process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle"), process.env.NOELLE_RUNS ?? join(homedir(), ".boss-os", "noelle", "runs")]).map((r) => { try { return realpathSync(r); } catch { return r; } });
   if (!real || !roots.some((r) => real.startsWith(`${r}/`))) throw new Error("NAMED STOP [BACKLINKS_PATH] the requests file must be in ~/Work/noelle or your run folder");
   try { requests = JSON.parse(readFileSync(real, "utf8")); } catch { requests = null; }
   if (!business || !Array.isArray(requests) || !requests.length) throw new Error("NAMED STOP [BACKLINKS_SHAPE] backlinks <business> <file.json holding [{ topic, draft, why }]>");
@@ -468,6 +472,21 @@ async function cmdBacklinks(business, file) {
   for (const r of res.refused ?? []) console.log(`refused: ${r}`);
   console.log(`OUTPUT backlinks ${res.written ? `${res.written} written` : res.duplicate ? "already there" : `none written (${res.why})`}`);
   if (!res.written && !res.duplicate) process.exitCode = 4;
+}
+
+/**
+ * Simone's control (29 Nov 2026, the approved plan's step 7): GET /control → { state run|paused|stopped, redirect, caps }.
+ * Prints `CONTROL <state>`; a redirect note goes into <dir>/redirect.md for the persona. Anything unreadable throws,
+ * and noelle.sh and the broker read a missing CONTROL line as stopped.
+ */
+async function cmdControl(dir) {
+  const c = await bossMachine()("GET", "/control");
+  if (!["run", "paused", "stopped"].includes(c?.state)) throw new Error("NAMED STOP [NOELLE_CONTROL_UNREAD] the control row had no state");
+  if (dir && existsSync(dir)) {
+    const f = join(dir, "redirect.md");
+    if (c.redirect) writeFileSync(f, String(c.redirect).slice(0, 4000)); else if (existsSync(f)) unlinkSync(f);
+  }
+  console.log(`CONTROL ${c.state} caps=${JSON.stringify(c.caps ?? {})}`);
 }
 
 async function cmdCallClaim(runsDir) {
@@ -522,6 +541,7 @@ async function main() {
     if (!r.ok) process.exitCode = r.final ? 6 : 5;
     return;
   }
+  if (cmd === "control") return cmdControl(a);
   if (cmd === "brain") { process.stdout.write(readBrain(a, { section: b === "--whole" ? "" : b, whole: b === "--whole" })); console.log(`\nOUTPUT brain ${a} read`); return; }
   if (cmd === "notice") return cmdNotice(a, b, c, d);
   if (cmd === "ledger") return cmdLedger(a, b, c, d, e);

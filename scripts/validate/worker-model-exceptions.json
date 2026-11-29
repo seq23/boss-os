@@ -76,6 +76,12 @@
       "command $AI_RUN"
     ]
   },
+  "scripts/ops/noelle-proof0.sh": {
+    "reason": "Noelle's proof 0 (the owner's approved plan, 29 Nov 2026): one marked-TEST session in exactly her sandbox, locked to noelle-permissions.json, that tries every way out.",
+    "edges": [
+      "command claude"
+    ]
+  },
   "scripts/ops/noelle.sh": {
     "reason": "Noelle: boss-os #574 and #581.",
     "edges": [

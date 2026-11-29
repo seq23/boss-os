@@ -6,10 +6,10 @@
 #   gitconfig       her git's only config (GIT_CONFIG_GLOBAL; GIT_CONFIG_NOSYSTEM drops the system osxkeychain
 #                   helper): no credential helper at all, so her git inside the sandbox is logged out
 #   gitignore       her git's ignore list (core.excludesFile): node_modules, a folder or a symlink, in every clone
-#   bin/noelle-tool her vault tools and her two GitHub verbs (push-branch, open-pr: scripts/ops/noelle-github.mjs,
-#                   on the Mac's gh login, never the vault); bin/land-after her one way to merge. Both run OUTSIDE the sandbox
-#                   (excludedCommands), so each checks its arguments' shape and starts from an empty environment
-#                   (env -i): nothing she sets, no PATH, NODE_OPTIONS or token of hers, reaches them.
+#   bin/noelle-tool her broker client (scripts/ops/noelle-broker-client.mjs), and bin/land-after the same file: both run
+#                   INSIDE her sandbox and only send {argv, files} to the broker daemon's socket (bin/../broker.sock,
+#                   scripts/ops/noelle-broker.mjs, started by noelle.sh from an empty environment). Nothing she types
+#                   runs outside the sandbox.
 #   guard/          her guard's state (PR count, reviewers, the compaction mark), out of her reach
 #
 #   noelle_prepare <repo> <noelle-home> <run-folder> <run-id>   prints the settings path; non-zero on any failure
@@ -54,42 +54,11 @@ EOF
   # matches the link and the folder; the file is hers to read, never to write, and no .git write is opened for it.
   printf '%s\n' "# Noelle's git ignore list, written by scripts/ops/lib/noelle-sandbox.sh every run (core.excludesFile)." node_modules > "$lock/gitignore" || return 6
 
-  cat > "$lock/bin/noelle-tool" <<EOF || return 6
-#!/bin/bash -p
-# Noelle's broker; written by scripts/ops/lib/noelle-sandbox.sh. Runs outside her sandbox, from an empty environment.
-# bash -p: no BASH_ENV, no ENV and no exported function of hers is read before this line runs.
-# brain|notice|ledger|backlinks|search-console|post-results go through the vault; push-branch|open-pr go to GitHub on the Mac's gh login and
-# never see the vault. Nothing else: no merge, approve, api, secret, settings or delete verb.
-if [ "\${1:-}" = search-console ] && [ "\$#" -ne 3 ]; then
-  echo "usage: noelle-tool search-console <business> <domain>" >&2; exit 2
-fi
-if [ "\${1:-}" = post-results ] && [ "\$#" -ne 3 ]; then
-  echo "usage: noelle-tool post-results <business> <Buffer post id>" >&2; exit 2
-fi
-case "\${1:-}" in
-  brain|notice|ledger|backlinks|search-console|post-results) TOOL=(npm run --silent vault:run -- node scripts/ops/noelle.mjs) ;;
-  push-branch|open-pr) TOOL=(node scripts/ops/noelle-github.mjs) ;;
-  *) echo "usage: noelle-tool brain|notice|ledger|backlinks|search-console|post-results|push-branch|open-pr ..." >&2; exit 2 ;;
-esac
-CALLER_CWD="\$PWD"
-cd $(printf %q "$repo") || exit 6
-exec /usr/bin/env -i HOME=$(printf %q "$HOME") USER=$(printf %q "$USER") PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin TMPDIR=$(printf %q "${TMPDIR:-/tmp}") \\
-  NOELLE_HOME=$(printf %q "$nhome") NOELLE_RUNS=$(printf %q "$runs") NOELLE_RUN_ID=$(printf %q "$run_id") NOELLE_GUARD_DIR=$(printf %q "$lock/guard") NOELLE_CALLER_CWD="\$CALLER_CWD" \\
-  "\${TOOL[@]}" "\$@"
-EOF
-
-  cat > "$lock/bin/land-after" <<EOF || return 6
-#!/bin/bash -p
-# Noelle's one way to merge and deploy; written by scripts/ops/lib/noelle-sandbox.sh. Runs outside her sandbox.
-# Only: land-after <pr> --task noelle-<job> --repo seq23/<one of her repos>  (no --then, no --owner).
-usage() { echo "NAMED STOP [LAND_SHAPE] land-after <pr> --task noelle-<job> --repo seq23/<your repo>" >&2; exit 2; }
-[ "\$#" -eq 5 ] && [[ "\$1" =~ ^[0-9]{1,6}\$ ]] && [ "\$2" = --task ] && [[ "\$3" =~ ^noelle-[a-z0-9-]{1,60}\$ ]] && [ "\$4" = --repo ] && [[ "\$5" =~ ^seq23/[A-Za-z0-9_.-]+\$ ]] || usage
-/usr/bin/env -i HOME=$(printf %q "$HOME") USER=$(printf %q "$USER") PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin TMPDIR=$(printf %q "${TMPDIR:-/tmp}") \\
-  NOELLE_GUARD_DIR=$(printf %q "$lock/guard") node $(printf %q "$repo/scripts/ops/noelle-github.mjs") check-land "\${5#seq23/}" "\$1" || exit \$?
-cd $(printf %q "$HOME") || exit 6
-exec /usr/bin/env -i HOME=$(printf %q "$HOME") USER=$(printf %q "$USER") PATH=$(printf %q "$HOME/bin"):/opt/homebrew/bin:/usr/bin:/bin TMPDIR=$(printf %q "${TMPDIR:-/tmp}") \\
-  $(printf %q "$HOME/bin/land-after") "\$1" --task "\$3" --repo "\$5"
-EOF
+  # Her broker client, INSIDE her sandbox (29 Nov 2026, the approved plan's step 4): one file, run as noelle-tool or
+  # land-after, that sends {argv, files} over the broker's socket (scripts/ops/noelle-broker.mjs, started by noelle.sh).
+  # Copied, not linked: her sandbox cannot read this repo. Nothing she types runs outside the sandbox any more.
+  sed -e "s#__SOCK__#$lock/broker.sock#g" "$repo/scripts/ops/noelle-broker-client.mjs" > "$lock/bin/noelle-tool.tmp" || return 6
+  mv "$lock/bin/noelle-tool.tmp" "$lock/bin/noelle-tool" && cp "$lock/bin/noelle-tool" "$lock/bin/land-after" || return 6
   chmod 755 "$lock/bin/noelle-tool" "$lock/bin/land-after" || return 6
   printf '{"prs":0,"reviewers":0,"run":"%s"}' "$run_id" > "$lock/guard/run.json" || return 6
   rm -f "$lock/guard/compacted" "$lock/guard/open-pr.lock"

@@ -1,4 +1,6 @@
 import type { Env } from "../env";
+import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
+import { getSetting, setSetting } from "../lib/settings";
 import { newId, sha256Hex } from "../lib/id";
 import { AppError } from "../lib/http";
 import { SIMONE, SIMONE_AVAILABLE, type SimoneMessage } from "./simone";
@@ -179,6 +181,25 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       return { ok: true, rows: (await simoneAccounts(env, now)).filter(({ enabled }) => enabled) } as const;
     case "gmail": case "calendar": case "drive": case "docs": case "sheets":
       return { ...await simoneWorkspace(env, request.tool, request.task, now) };
+  }
+  // Simone over Noelle (29 Nov 2026, the owner's approved plan, step 7): run, pause, stop, a redirect note and caps that
+  // only lower Noelle's limits (noelleControl.mjs). Nothing here touches Noelle's walls; those change only by the owner's PR.
+  if (request.tool === "noelle_control" || request.tool === "set_noelle_control") {
+    const raw = await getSetting(env.DB, NOELLE_CONTROL_KEY);
+    if (request.tool === "noelle_control") {
+      // What she did and how her runs ended, last 3 days: the digest Simone judges her by (ids and kinds only).
+      const since = now - 3 * 86_400_000;
+      const [actions, runs] = await Promise.all([
+        env.DB.prepare(`SELECT day, kind, business, channel, item FROM noelle_actions WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40`).bind(since).all(),
+        env.DB.prepare(`SELECT day, slot, state, stops, line FROM noelle_runs WHERE created_at >= ? ORDER BY created_at DESC LIMIT 10`).bind(since).all(),
+      ]);
+      return { ok: true, control: readControl(raw), actions: actions.results ?? [], runs: runs.results ?? [] } as const;
+    }
+    const args = typeof request.task === "string" && request.task.length <= 5000 ? readJsonObject(request.task) : null;
+    const r = applyControl(raw, args, "simone", now);
+    if (!r.value) return { ok: false, code: r.error ?? "CONTROL_SHAPE" } as const;
+    await setSetting(env.DB, NOELLE_CONTROL_KEY, JSON.stringify(r.value));
+    return { ok: true, control: r.value } as const;
   }
   if (request.tool === "pause_failed_duty" || request.tool === "resume_recovered_duty") {
     const paused = request.tool === "pause_failed_duty";
