@@ -3860,7 +3860,7 @@
         "ticks": {
           "com.seq.boss-inbox-tidy": [
             "daily 05:30",
-            "daily 06:10"
+            "daily 05:55"
           ]
         },
         "launchd": [

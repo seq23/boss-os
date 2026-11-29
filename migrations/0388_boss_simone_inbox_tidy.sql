@@ -1,7 +1,7 @@
 -- 29 November 2026 — Simone's daily inbox clean-out (owner: "she should also clean out my inbox daily and divide
 -- things into labels and keep the things she thinks i will read"; her yes to the label permission the same day).
 --
--- One local_job duty, run by launchd com.seq.boss-inbox-tidy at 05:30 Central (06:10 a due-gated retry) through
+-- One local_job duty, run by launchd com.seq.boss-inbox-tidy at 05:30 Central (05:55 a due-gated retry) through
 -- duty-run.sh, so every run reaches this row. scripts/ops/inbox-tidy.mjs --auto archives only when
 -- ~/.boss-os/inbox-tidy/LIVE exists; until then each run is a dry run that changes nothing. OUTPUT = threads archived.
 INSERT OR IGNORE INTO standing_duties
