@@ -4,7 +4,7 @@
  * (recheck-failed.mjs), so the two can never drift (fresh review of #538, 22 Nov 2026).
  *
  *   node scripts/ops/vitest-pool.mjs node --shard=1/4        # tests/ (vitest.config.ts), serial per shard
- *   node scripts/ops/vitest-pool.mjs boss --shard=1/4        # tests/boss/ (vitest.boss.config.ts, workerd)
+ *   node scripts/ops/vitest-pool.mjs boss --shard=1/3        # tests/boss/ (vitest.boss.config.ts, workerd)
  *   node scripts/ops/vitest-pool.mjs boss tests/boss/a.test.ts …
  *
  * THE BOSS POOL'S OWN RACE, RETRIED BY NAME, never a failing assertion. `@cloudflare/vitest-pool-workers`
