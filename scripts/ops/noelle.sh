@@ -16,7 +16,11 @@
 #     page) is claimed on the next tick from 10:00 to 22:59: answered within 30 minutes (H3c). Outside that the
 #     Worker has already told her "Noelle is on it at 10:00 Central";
 #   - otherwise her daily run starts once at today's slot (slotFor: 10:00-20:58, Thursday after 14:00 is the
-#     weekly run), never after 21:00; a stopped run is retried two hours on, at most three times a day.
+#     weekly run), never after 21:00. A run that ends with nothing done gets ONE retry the same day (30 minutes
+#     on; two hours after a usage limit), told what the last try ended on and what was refused; if that retry
+#     also does nothing, or no retry fits before 21:00, Notices tells Sequoia why (her words 28 Nov 2026: "we
+#     need to make sure noelles runs dont stop"). A refused tool call never ends a run: it safely did not run,
+#     and the run is judged by its real output (noelle.mjs finish).
 # One run at a time (the lock); 200 turns; at ~200K context she writes her handoff and ends (her guard).
 #
 # A Claude usage limit stops scheduled work and releases an owner call to the existing answer ladder.
@@ -71,23 +75,23 @@ CALL=""
 if [ -z "${NOELLE_NO_CALLS:-}" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" window "$NOW")" = "OPEN" ]; then
   CLAIM="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs call-claim "$RUNS") 2>&1 | tail -1)"
   case "$CLAIM" in
-    CALL\ *) read -r _ SLOT WORK <<< "$CLAIM"; CALL=1; KIND=daily; TRY=1; RESUME=""; MARK="$WORK/mark.json" ;;
+    CALL\ *) read -r _ SLOT WORK <<< "$CLAIM"; CALL=1; KIND=daily; TRY=1; RESUME=""; LAST_TRY=""; MARK="$WORK/mark.json" ;;
     NONE) ;;
     *) say "the call check failed (the schedule carries on): $CLAIM" ;;
   esac
 fi
 if [ -z "$CALL" ]; then
   case "$DUE" in WAIT*) say "$DUE"; exit 0 ;; esac
-  read -r _ SLOT KIND TRY RESUME <<< "$DUE"
+  read -r _ SLOT KIND TRY RESUME LAST_TRY <<< "$DUE"
   WORK="$RUNS/$DAY-${SLOT/:/}"
 fi
 RUN_LOG="$LOG_DIR/$DAY-${SLOT//:/}-$$.log"
 mkdir -p "$WORK"
-NOELLE_RUN_ID="noelle-${WORK##*/}-$TRY"; export NOELLE_RUN_ID
+NOELLE_RUN_ID="noelle-${WORK##*/}-$TRY"; NOELLE_TRY="$TRY"; export NOELLE_RUN_ID NOELLE_TRY
 
 # Every end of a started run is recorded: on this Mac (the next tick reads it) and on Boss OS.
 stopped() { # <code> <line> <exit>
-  node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$1" "$TRY"
+  node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$1" "$TRY" "$WORK"
   say "$2"
   step stop "$2" "$SLOT" "$KIND" >/dev/null || say "the stop could not be recorded on Boss OS (the 22:05 watch names a day with no run)"
   [ -n "$CALL" ] && { step call-release "$WORK" "$2" || say "the call could not be released; the next claim returns it after 3 hours [CALL_RUN_LOST]"; }
@@ -117,7 +121,7 @@ unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
 
 say "=== Noelle ${CALL:+called }$KIND run, slot $SLOT, try $TRY${RESUME:+ (resume)} ==="
 export NOELLE_HOME="$NHOME" NOELLE_REPO="$REPO" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard"
-if ! local_step persona "$WORK"; then
+if ! local_step persona "$WORK" "${LAST_TRY:-}"; then
   WHY="$(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)"
   case "$WHY" in
     *'[OWNER_NOTES_UNREAD]'*) stopped OWNER_NOTES_UNREAD "$WHY" 6 ;;
@@ -156,20 +160,18 @@ say "=== her session (Claude, $MODEL) exited rc=$RC ==="
 # run's latest.log would not keep): the content hash before and after, never "it ran".
 RECIPES_AFTER="$(recipes_hash "$NHOME/plays/recipes.md")"
 [ "$RECIPES_BEFORE" = "$RECIPES_AFTER" ] || say "RECIPES_CHANGED plays/recipes.md ${RECIPES_BEFORE:0:12} -> ${RECIPES_AFTER:0:12} ($(wc -l < "$NHOME/plays/recipes.md" 2>/dev/null | tr -d ' ') lines)" | tee -a "$LOG_DIR/recipes.log" >/dev/null
-# Every refusal by her list, counted from her own transcript: a number or "unknown" is a stop, never 0.
+# Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
 TRANSCRIPT="$(claude_transcript "$SID")"
-DENIED=unknown
-[ -z "$TRANSCRIPT" ] || DENIED="$(claude_denials "$TRANSCRIPT" "$RUN_LOG")"
 
 FINISH_MODE=""
 [ "$RC" -ne 76 ] || FINISH_MODE="usage-limited"
-step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$DENIED" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
+step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
 [ -n "$CALL" ] && exit "$FRC"
 case "$FRC" in
-  0) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY"; exit 0 ;;
-  6) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped SAME_FAILURE_TWICE 3; exit 6 ;;
-  *) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped RUN_STOPPED "$TRY"; exit "$FRC" ;;
+  0) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; exit 0 ;;
+  6) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped NO_RETRY_LEFT 2 "$WORK"; exit 6 ;;
+  *) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$([ "$RC" -eq 76 ] && echo CLAUDE_LIMIT || echo RUN_STOPPED)" "$TRY" "$WORK"; exit "$FRC" ;;
 esac
 }
 
