@@ -153,7 +153,8 @@ describe("nothing private reaches a public-repo draft", () => {
     // The Worker half answers like the real /tool route; mail_tail returns an outsider's subject and her address.
     const api = async (_m: string, _p: string, body: { tool: string; task?: unknown }) => {
       state.reads.push(body.tool);
-      if (body.tool === "mail_tail") return { ok: true, rows: [{ id: "iml_1", authorised: 0, subject: SUBJECT, from: OWNER }] };
+      if (body.tool === "mail_tail") return { ok: true, rows: [{ id: "iml_1", authorised: 0, subject: SUBJECT, from: OWNER },
+        { id: "iml_2", authorised: 0, subject: "Northgate block pricing, confidential" }] };
       if (body.tool === "read_brain") return { ok: true, receipt: "brain", evidence: `## Pipeline\n${DEAL}, closing next week.` };
       return { ok: true };
     };
@@ -181,6 +182,8 @@ describe("nothing private reaches a public-repo draft", () => {
       await f.tool("read_brain", "brokerage");
       await expect(f.draft(SUBJECT, "Notes to follow.")).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
       await expect(f.draft("Add notes", `Pipeline: ${DEAL.toLowerCase()}.`)).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
+      // A short subject (under six words) is matched whole.
+      await expect(f.draft("Northgate block pricing confidential", "Notes.")).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_COPIED" });
       await expect(f.draft("Add notes", `Reach her at ${OWNER}`)).resolves.toEqual({ ok: false, code: "PRIVATE_DRAFT_ADDRESS" });
       // A title never carries an address at all (the broker refuses any "@" in a title).
       await expect(f.draft(`Ping ${OWNER}`, "Notes.")).resolves.toEqual({ ok: false, code: "GITHUB_TITLE_REQUIRED" });
