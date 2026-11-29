@@ -1,0 +1,34 @@
+export type Row = { repo: string; rule: string; state: "ok" | "differs" | "unread" | "info" | "changed"; detail?: string };
+export type Workflow = { file: string; pushes: boolean; opensPr: boolean; reusable: boolean; calls: string[]; hasPermissions: boolean; writes: boolean; leansOnDefault: boolean; environments: string[]; tags: boolean; callOnly: boolean; usesKey: boolean; asksContentsWrite: boolean };
+export type Api = (path: string, opts?: { method?: string; body?: unknown }) => { ok: boolean; json?: any; status?: number; absent?: boolean; why?: string };
+
+export const OWNER: string;
+export const ADMIN_ROLE_ID: number;
+export const MAIN_RULESET: string;
+export const TAG_RULESET: string;
+export const TAG_REPOS: readonly string[];
+export const PREVIEW_EXCLUDE: string;
+export const DEPLOY_KEY_SECRET: string;
+export const MAIN_ENV: string;
+
+export function reusableWrites(text: string): boolean;
+export function reusablePushes(text: string): boolean;
+export function triggers(text: string): string[];
+export function classifyWorkflow(file: string, text: string, called?: Record<string, boolean | undefined>, calledPushes?: Record<string, boolean | undefined>): Workflow;
+export function deployKeyReady(workflows: Workflow[], automationCommits?: number, key?: { writeKeys?: number; envSecret?: boolean }): { ready: boolean; why: string[] };
+export function mainRulesetBody(repo: string, full?: boolean): any;
+export function tagRulesetBody(): any;
+export function rulesetDiff(live: any, want: any): string[];
+export function actionsTarget(live: any, workflows: Workflow[]): { default_workflow_permissions: string; can_approve_pull_request_reviews: false; keepWrite: boolean; leaning: string[] };
+export function actionsDiff(live: any, want: ReturnType<typeof actionsTarget>): string[];
+export function envNeedsLock(env: { name: string; secrets?: number }): boolean;
+export function envDiff(env: { policy?: any; branchPolicies?: Array<{ name: string; type?: string }> }): string[];
+export function pagesTarget(config: any): { preview_deployment_setting: string; preview_branch_includes: string[]; preview_branch_excludes: string[] } | null;
+export function pagesDiff(config: any): string[];
+export function prRuleRow(repo: string, readiness: { ready: boolean; why: string[] }): Row;
+export function insightsRows(repo: string, suites: any[] | undefined, rulesetCreated?: string): Row[];
+export function verdict(rows: Row[]): number;
+export function line(r: Row): string;
+export function ghApi(path: string, opts?: { method?: string; body?: unknown; run?: any }): ReturnType<Api>;
+export function pagesPass(opts?: { dryRun?: boolean; env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch; repos?: readonly string[] }): Promise<Row[]>;
+export function run(opts?: { dryRun?: boolean; repos?: readonly string[]; api?: Api; env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch; out?: (l: string) => void }): Promise<number>;
