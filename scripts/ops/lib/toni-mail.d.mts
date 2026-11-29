@@ -6,13 +6,13 @@ type Message = { id: string; internalDate: number; headers: Record<string, strin
 type Notice = { id: string; at: number; kind: string; from_domain?: string; from?: string; subject?: string; date?: string; vendor?: string; detail?: string };
 type Checkpoint = { through?: number; pendingSince?: number; receipts?: Record<string, Notice>; uncertain?: Record<string, number>; held?: Record<string, { at?: number; link: string; runs: number }> };
 type Held = { id: string; link: string };
-type Scan = { notices: Notice[]; checkpoint: Checkpoint; count: number; handled: number; why: string | null; held: Held[]; via?: "connector" };
+type Scan = { notices: Notice[]; checkpoint: Checkpoint; count: number; handled: number; why: string | null; held: Held[]; via?: "connector"; refused?: number };
 export function personalToken(opts?: { env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch }): Promise<string>;
 export function classifyToniThread(thread: Message[], targets: Iterable<string>, rule: MailRule, read?: typeof readWorkerSource): Promise<Notice[]>;
 export function scanToniMailbox(opts: { token: () => Promise<string>; rule: MailRule; previous?: Checkpoint; now?: number; list?: (token: string, query: string) => Promise<[string, Set<string>][]>;
   load?: (id: string, token: string) => Promise<Message[]>; read?: typeof readWorkerSource; mailbox?: string }): Promise<Scan>;
 export function personalGrantPresent(env?: NodeJS.ProcessEnv | Record<string, string>): boolean;
-export function scanToniConnector(opts: { rule: MailRule; previous?: Checkpoint; now?: number; ask?: ((prompt: string, options: object) => { ok: boolean; json?: unknown; why?: string }) | null }): Scan;
+export function scanToniConnector(opts: { rule: MailRule; previous?: Checkpoint; now?: number; ask?: ((prompt: string, options: object) => { ok: boolean; json?: unknown; why?: string; refused?: string[] }) | null }): Scan;
 export function nameToniHeld(mail: { held?: Held[] }[], what: string, opts?: { add?: (section: string, x: { lines: unknown[] }) => void }): Promise<number>;
 export type PersonalGrant = { state: "ok"; token: string } | { state: "missing" } | { state: "rejected" | "unreachable"; why: string };
 export function personalGrant(opts?: { env?: NodeJS.ProcessEnv | Record<string, string>; fetchImpl?: typeof fetch }): Promise<PersonalGrant>;

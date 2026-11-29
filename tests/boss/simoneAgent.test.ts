@@ -1300,8 +1300,10 @@ it("retries a committed handoff through a queue failure without changing the col
   const call = (await claimSimone(env))!;
   const assignments = [{ employee: "emp_research", words: "Ask Camille to research opening hours." }];
   const brokenQueue = { ...env, TASKS: { send: async () => { throw new Error("queue down"); } } } as unknown as typeof env;
-  await expect(finishSimoneHandoff(brokenQueue, { id, lease: call.lease, assignments,
-    text: "I checked the invitation.", work: ["invitations"] })).rejects.toThrow("queue down");
+  // An outage is not an answer: nothing is replied, and the plan stays on the task for the retry.
+  expect(await finishSimoneHandoff(brokenQueue, { id, lease: call.lease, assignments,
+    text: "I checked the invitation.", work: ["invitations"] })).toEqual({ replied: false, refused: false });
+  expect((await row<{ status: string }>("SELECT status FROM tasks WHERE id = ?", id))?.status).toBe("running");
   expect(await releaseSimone(env, id, call.lease, "HANDOFF_UNAVAILABLE")).toBe(true);
   const retry = (await claimSimone(env))!;
   expect(retry.pendingHandoffs).toEqual(assignments);
@@ -1319,7 +1321,8 @@ it("rolls back a half-written research handoff if D1 refuses its permission enve
   const assignments = [{ employee: "emp_research", words: body, delivery: "research_page" }];
   await env.DB.prepare(`CREATE TRIGGER fixture_envelope_unavailable BEFORE INSERT ON permission_envelopes
     BEGIN SELECT RAISE(ABORT, 'fixture envelope unavailable'); END`).run();
-  await expect(finishSimoneHandoff(env, { id, lease: call.lease, assignments })).rejects.toThrow("fixture envelope unavailable");
+  expect(await finishSimoneHandoff(env, { id, lease: call.lease, assignments })).toEqual({ replied: false, refused: false });
+  expect((await row<{ status: string }>("SELECT status FROM tasks WHERE id = ?", id))?.status).toBe("running");
   expect(await row("SELECT count(*) AS n FROM research_pages WHERE question = ?", body)).toEqual({ n: 0 });
   expect(await row("SELECT count(*) AS n FROM tasks WHERE json_extract(input, '$.simone_handoff') = ?", id)).toEqual({ n: 0 });
   expect(await releaseSimone(env, id, call.lease, "HANDOFF_UNAVAILABLE")).toBe(true);

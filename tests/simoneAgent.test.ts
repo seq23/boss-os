@@ -323,17 +323,26 @@ it("uses the shared locked personal connector, discards a secret and retries whe
     });
     offDuringRead = false;
     accountOff = false;
-    toolName = mailRead;
+    // A REFUSED CALL IS NOT FATAL (28 Nov 2026), and never runs: send_message stays off the allow list
+    // (above). A read that reached the allowed Gmail tool keeps its evidence and names the refusal; a
+    // refused run that never reached the allowed tool is still unavailable, on every one of its tries.
+    toolName = "mcp__claude_ai_Gmail__send_message";
     deniedTool = "mcp__claude_ai_Gmail__send_message";
+    const triesBefore = starts;
     expect(await read("read_personal_mail")).toMatchObject({
       isError: true, content: [{ type: "text", text: '{"ok":false,"code":"PERSONAL_GOOGLE_UNAVAILABLE"}' }],
+    });
+    expect(starts - triesBefore).toBe(1);
+    toolName = mailRead;
+    expect(await read("read_personal_mail")).toMatchObject({
+      isError: false, content: [{ type: "text", text: JSON.stringify({ ok: true, receipt: "read_personal_mail", evidence, refused: [deniedTool] }) }],
     });
     deniedTool = undefined;
     answer = secret;
     expect(await read("read_personal_mail")).toMatchObject({
       isError: true, content: [{ type: "text", text: '{"ok":false,"code":"SECRET_OUTPUT"}' }],
     });
-    expect(broker.receipts).toEqual(["read_personal_drive"]);
+    expect(broker.receipts).toEqual(["read_personal_drive", "read_personal_mail"]);
     answer = "Oak Hall confirmed for noon.";
     expect(await read("read_personal_mail")).toMatchObject({
       isError: false, content: [{ type: "text", text: JSON.stringify({ ok: true, receipt: "read_personal_mail", evidence: answer }) }],
@@ -342,7 +351,7 @@ it("uses the shared locked personal connector, discards a secret and retries whe
     expect(await runSimone({ api: f.api, run: async () => ({
       log: jsonl(result(`${answer}\nOUTPUT: 2 done`)), successful: true, receipts: broker.receipts,
     }) })).toMatchObject({ state: "done" });
-    expect(f.calls[1]).toMatchObject({ path: "/reply", body: { work: ["read_personal_drive", "read_personal_mail"], text: answer } });
+    expect(f.calls[1]).toMatchObject({ path: "/reply", body: { work: ["read_personal_drive", "read_personal_mail", "read_personal_mail"], text: answer } });
     const outage = fixture({ body: query, source: "tell_simone" });
     providerDown = true;
     expect(await runSimone({ api: outage.api, run: async () => {

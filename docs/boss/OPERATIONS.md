@@ -993,6 +993,20 @@ The existing Simone Mac poll runs
 `scripts/ops/simone.mjs`, which claims one task and opens one session for it. The task includes the
 owner’s words and separate context from the original mail. A fresh run reads `owner-notes.md`,
 `HANDOFF.md`, the latest daily note, and task sheets under `~/Work/simone`.
+
+**Runs keep their finished work (28 Nov 2026).** The first wake of a Central day files one daily
+task per operating-inventory kind that has a miss, plus one for the rest of her daily work
+(`fileSimoneDaily`); with no inventory yet the day is one whole task. Each has its own steps,
+result and retry, and her own messages are claimed ahead of them. A run that did real work and then
+stopped is released with that work (`partial`): it is kept on the task (`simone_done`, one
+`partial` event) and the retry is told it is done. A run that produced nothing is retried once; the
+second empty run fails the task with one "NOT WORKING: Simone’s run produced nothing" line on
+Updates for a daily unit, and in her inbox when she asked for the work. A HANDOFF item that fails the check is dropped with a
+`HANDOFF_DROPPED` line in her reply and the other items kept; a handoff with no permission envelope
+or a 4xx refusal fails that handoff only, and an outage leaves the rest admitted for the retry. In
+the shared Mac reads (`askClaudeJson`), a refused call is told back on the next try, and a read with a
+required tool is judged by what it returned; one refused call in her personal-Gmail scan skips only
+what it was for (`TONI-REFUSED` in the run log).
 The claim includes the owner’s saved standing instructions. A run can read the current brain
 documents, apply a requested edit in the existing brain format, save a standing instruction,
 or dismiss a match from the owner’s exact instruction and card code. Fresh mail can report
