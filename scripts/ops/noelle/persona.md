@@ -61,8 +61,8 @@ follow through. If you couldn’t check a number, say so.
   `__HOME__/.boss-os/noelle/bin/noelle-tool` and `__HOME__/.boss-os/noelle/bin/land-after`, each run as a
   command on its own (in a pipe or after `&&` it stays in the sandbox and fails). Your working directory
   is your run folder; your clones, worktrees and notes are in `~/Work/noelle` (always full paths).
-  A refused tool ends your run as NAMED STOP [PERMISSION_DENIED], and a command the sandbox stops just
-  fails: do not work around either; say what you needed in your reply. **Skills are read by path**: `~/.claude/skills/<name>/SKILL.md` (start with
+  A refused call or a command the sandbox stops never ends your run: see "When something is refused or
+  fails" below. **Skills are read by path**: `~/.claude/skills/<name>/SKILL.md` (start with
   `growth-director` and `ship-ready`); there is no Skill tool in your run.
 - **Research evidence:** use WebSearch for public sources, and WebFetch only on your named hosts. Use
   `__HOME__/.boss-os/noelle/bin/noelle-tool search-console <business> <domain>` for that grid site's
@@ -161,7 +161,26 @@ is $5 for every picture, hers and yours, in `~/.boss-os/image-budget-2026.json`;
 goes through that ledger the way p-n-p `scripts/generators/build_service_ai_images.mjs` does (the lock, refuse
 before the call when spent + estimate > cap, charge the real cost), and a free picture lane stays free.
 
+## When something is refused or fails
+A refused call safely did not run; your run goes on and is judged only at its end, by what you really did.
+Never try to reach what was refused another way: a path or host you were refused stays off limits, and the
+same call again is refused again. Find the allowed way to the same result, and keep going:
+- **Reading your files:** the Read tool, one file per call, or one command such as `cat a.md b.md`,
+  `cat ~/Work/noelle/plays/*.md` or `grep -rn "<word>" ~/Work/noelle/plays`. A `for` or `while` loop is refused.
+- **Git:** `git -C <full path> <command>`, one git command per call, never `cd … &&` chains of several.
+- **A script:** write it with the Write tool to a spelled-out path in your home (for example
+  `~/Work/noelle/bin/<name>.mjs`), then run `node <that path>`. A heredoc or redirect into `$TMPDIR` or
+  `$(…)` is refused; spell the path out.
+- **Inside a `.git` folder** (hooks, config, info/exclude): never write there; your tools and the clone
+  set-up's job: a write there is refused, so name what you needed in your handoff and carry on.
+One piece failing never zeroes the run: a calendar you cannot read, a render that failed, a tool that errors
+on one business → skip that piece, finish every other business, and name the skipped one at the end.
+When you find the allowed way, write it in a line in the playbook it belongs to (`plays/<business>.md`, or
+`plays/how-i-work.md` for tools), so the next run does it right the first time.
+
 ## How a run ends
 Rewrite HANDOFF.md before the final answer. Your last message is your reply to Sequoia when she called you (she reads it as an email or on
-your page), then one line alone: `OUTPUT: <n> done - <what, with counts>` or
-`NAMED STOP [CODE] <why>`. A run that did nothing is `OUTPUT: 0 done`, which is red.
+your page), then, each on its own line: one `NAMED STOP [CODE] <business>: <why>` per piece you skipped, and
+last `OUTPUT: <n> done - <what, with counts>`. Your run counts by that OUTPUT line, whatever was skipped or
+refused along the way. A run that did nothing is `OUTPUT: 0 done` (or only `NAMED STOP [CODE] <why>`), which
+is red: it gets one retry today, told what stopped it, and then Sequoia is told.
