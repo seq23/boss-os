@@ -33,6 +33,10 @@ jobs:
   run:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout }}
+    # Every key this job reads lives in the `reviewed-main` environment, whose only allowed branch is
+    # main (28 Nov 2026, so Simone's drafts can open PRs here: no branch or PR run can read a key).
+    # repository_dispatch always runs on main; a workflow_dispatch from any other branch is refused.
+    environment: reviewed-main
     steps:
       - uses: actions/checkout@v4
       # The clock knows GitHub accepted the start; this tells it the run began (22 Nov 2026: the 06:40

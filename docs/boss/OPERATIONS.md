@@ -943,7 +943,9 @@ Owner-approved: a job that does not need her Mac runs on GitHub Actions, so a cl
   code and NAMED STOP code) and stores the full log privately in R2 at
   `boss-os-documents/job-state/logs/<job>/`. A job's `--state a,b` dirs (`~/.boss-os/a`, `~/.boss-os/b`)
   are pulled from and pushed to `job-state/dirs/<dir>.tgz`; an unseeded dir is `NAMED STOP [STATE_NOT_SEEDED]`.
-- **Secrets** are repo secrets copied from the vault unseen (`vault:run` + `gh secret set` from a pipe);
+- **Secrets** live in the `reviewed-main` environment (main-only branch policy, 28 Nov 2026), copied from the
+  vault unseen (`vault:run` + `gh secret set --env reviewed-main` from a pipe); none is repository-scoped, so no
+  branch or PR run can read one (`validate:keys-on-main`, and `requireIsolation` for Simone's drafts);
   `vault:run` passes the environment through only on a runner with `BOSS_OS_CLOUD_RUN=1` (`isCloudRun`).
 - **Never both live**: the installer's `cloud_moved <label>` unloads the Mac copy and moves its plist to
   `~/Archive/launchagents-retired-2026-11-01/`; `validate:launchd-duty-link` counts `duty-run.sh` across

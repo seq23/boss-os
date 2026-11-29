@@ -57,7 +57,7 @@ const arg = (name) => {
  * (`postEmployeeMail`, NO_OWNER_ADDRESS: nothing is sent and the caller's refused path runs); under the
  * test runner it is a made-up address, so no test can reach her.
  */
-export const NO_OWNER_ADDRESS = "NAMED STOP [NO_OWNER_ADDRESS] BOSS_NOTIFY_TO is not set, so there is nowhere to send her mail. Run through the vault (npm run vault:run -- …); on a cloud run it is the repo secret BOSS_NOTIFY_TO.";
+export const NO_OWNER_ADDRESS = "NAMED STOP [NO_OWNER_ADDRESS] BOSS_NOTIFY_TO is not set, so there is nowhere to send her mail. Run through the vault (npm run vault:run -- …); on a cloud run it is the reviewed-main environment key BOSS_NOTIFY_TO.";
 export function ownerTo(env = process.env) {
   const to = String(env.BOSS_NOTIFY_TO ?? "").trim();
   if (to) return to;
