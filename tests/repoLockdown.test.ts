@@ -223,6 +223,16 @@ describe("rule insights after the lockdown", () => {
   });
 });
 
+describe("a comment is never a permission or a step", () => {
+  it("search-loop's ci.yml: contents: write in a comment does not keep the repo from the PR rule; the real line still counts", () => {
+    const ci = "permissions:\n  contents: read\njobs:\n  release:\n    # GITHUB_TOKEN (any branch can ask for contents: write) can no longer move v1.\n    permissions:\n      contents: read\n    steps:\n      - uses: actions/checkout@v4\n        with: { ssh-key: ${{ secrets.MAIN_DEPLOY_KEY }} }\n      - run: echo \"#1 tag\" && git push origin v1  # move v1\n";
+    const w = classifyWorkflow("ci.yml", ci);
+    expect([w.asksContentsWrite, w.pushes]).toEqual([false, true]);
+    expect(classifyWorkflow("x.yml", "permissions:\n  contents: write # needed").asksContentsWrite).toBe(true);
+    expect(classifyWorkflow("y.yml", "# run: git push").pushes).toBe(false);
+  });
+});
+
 describe("workflows that push", () => {
   it("git push and auto-commit actions push; create-pull-request opens a PR; a permissions block is seen", () => {
     expect(classifyWorkflow("a", "run: git push origin HEAD:main").pushes).toBe(true);
