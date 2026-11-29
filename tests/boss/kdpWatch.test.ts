@@ -40,7 +40,7 @@ describe("the boundary", () => {
   it("refuses an address hiding in the next action as well", async () => {
     const res = await apiJson<any>("/api/kdp/check", {
       method: "POST",
-      body: { sentinel: "needs-her", determination: "They asked for a document.", next_action: "Reply to seq.taylor@gmail.com" },
+      body: { sentinel: "needs-her", determination: "They asked for a document.", next_action: "Reply to owner@example.test" },
     });
     expect(res.status).toBe(400);
   });

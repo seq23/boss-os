@@ -79,6 +79,7 @@ import { scorecardRoutes } from "./routes/scorecard";
 import { growthRoutes, BACKLINK_ORDERS_PATH, NOELLE_PATHS } from "./routes/growth";
 import { aiAnswerRoutes, AI_MISSES_PATH } from "./growth/aiAnswers";
 import { openLoops, INTAKE_PATH as OPEN_LOOPS_INTAKE, runOpenLoopsDaily } from "./routes/openLoops";
+import { decisions, runDecidedDaily } from "./routes/decisions";
 import { alarms } from "./routes/alarms";
 import { runBrainsCohesion } from "./brains/store";
 
@@ -284,6 +285,8 @@ app.route("/api/growth", growthRoutes);
 app.route("/api/growth", aiAnswerRoutes);
 // Open Loops (1 Nov 2026): everything approved but not finished, chased each morning (routes/openLoops.ts).
 app.route("/api/open-loops", openLoops);
+// Decided for you (28 Nov 2026): every consequential decision made for her, with Keep / Change / Undo (routes/decisions.ts).
+app.route("/api/decisions", decisions);
 // Kendra's alarms (5 Nov 2026): output floors, stuck tasks, owner emails that fail (routes/alarms.ts).
 app.route("/api/alarms", alarms);
 // The Hicks quarterly website update: the notice the errand-reminders tick sends her, and its config.
@@ -489,6 +492,11 @@ export async function runOutreach(env: Env, now = Date.now()) {
 /** Open Loops' daily chase: the morning section and the overdue repairs (routes/openLoops.ts). */
 export async function runOpenLoops(env: Env, now = Date.now()) {
   return runOpenLoopsDaily(env, now);
+}
+
+/** Decided for you: once a day from 05:00 Central, the morning section (routes/decisions.ts). */
+export async function runDecided(env: Env, now = Date.now()) {
+  return runDecidedDaily(env, now);
 }
 
 /** Kendra's alarms, every tick: output floors, first-run checks, stale tasks (alarms/kendra.ts). */

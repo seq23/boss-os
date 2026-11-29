@@ -173,7 +173,7 @@ INSERT OR IGNORE INTO credential_probes
   ('cred_cal_seq_taylor', 'Calendar feed — your personal Google calendar',
    'Whether anything scheduled on your personal calendar appears in the diary. Connected on 9 September, and worth knowing what it actually holds: 4,527 events going back to 2009 and NOT ONE dated today or later. It is a record of what happened rather than a diary of what is coming, which is why what you type is the spine and this is the supplement.',
    'unknown',
-   'In Google Calendar as seq.taylor@gmail.com: Settings, then Settings for my calendars, pick the calendar, Integrate calendar, and copy the "Secret address in iCal format". Then: npm run vault:set CAL_ICS_SEQ_TAYLOR and paste it. Treat it as a password — anyone with it can read the whole calendar. If it ever leaks, press Reset on that same page and the old address stops working immediately.',
+   'In Google Calendar, signed in to your personal Gmail: Settings, then Settings for my calendars, pick the calendar, Integrate calendar, and copy the "Secret address in iCal format". Then: npm run vault:set CAL_ICS_SEQ_TAYLOR and paste it. Treat it as a password — anyone with it can read the whole calendar. If it ever leaks, press Reset on that same page and the old address stops working immediately.',
    168, unixepoch() * 1000, unixepoch() * 1000),
 
   ('cred_cal_staylor_spry', 'Calendar feed — staylor at spry.vc',

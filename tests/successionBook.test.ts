@@ -15,7 +15,7 @@ const TEMPLATE = [
   "<!-- GEN:posting -->", "<!-- /GEN:posting -->",
   "## 1. Every business at a glance", "", "| Business | Status |", "|---|---|", "| **Example Co** | Videos made automatically on the Mac. |", "",
   "## 3. Layers", "", "The sealed envelope holds:", "", "<!-- GEN:envelope -->", "<!-- /GEN:envelope -->", "",
-  "### First day", "", "3. Sign in to seq.taylor@gmail.com, then run Claude.", "",
+  "### First day", "", "3. Sign in to her personal Gmail, then run Claude.", "",
   "5. Paste: \"Stop these Email Map senders: <!-- GEN:day1-stop --><!-- /GEN:day1-stop -->.\"", "",
   "Pending: [Sequoia fills: the attorney's name]. Also [Sequoia confirms] here.",
   "<!-- GEN:gaps -->", "<!-- /GEN:gaps -->",
@@ -141,7 +141,7 @@ describe("the Succession Book generator", () => {
     expect(bad("-->spry-cold, ", "-->")).toMatch(/Day 1 message/);
     expect(bad("| **Example Co** |", "| **Other Co** |")).toMatch(/Other Co is made automatically but has no row/);
     expect(bad("Videos made automatically", "In Apple review; videos made automatically")).toMatch(/Apple status/);
-    expect(bad("3. Sign in to seq.taylor@gmail.com, then run Claude.", "3. Run Claude, then sign in to seq.taylor@gmail.com.")).toMatch(/starts Claude before/);
+    expect(bad("3. Sign in to her personal Gmail, then run Claude.", "3. Run Claude, then sign in to her personal Gmail.")).toMatch(/starts Claude before/);
     expect(() => buildBook(input({ template: `${TEMPLATE}\nThe envelope holds a USB stick.\n` }))).toThrow(/NAMED STOP \[BOOK_CONTRADICTS_ITSELF\]/);
     // Final review, 20 Nov 2026: a closing line placed a copy of the book in the envelope.
     expect(bad("1. Her Mac login", "1. Her Mac login\n\nThe Boss OS copy and the envelope copy are then the versions to follow.")).toMatch(/envelope holds more/);

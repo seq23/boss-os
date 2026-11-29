@@ -1,7 +1,7 @@
 /**
  * THE AUDIT RUN'S CONCLUSIONS, POSTED — and the wire that makes Danielle's ownership visible.
  *
- * `ahrefs-audit-fix.sh` reads `seq.taylor@gmail.com` on this machine, maps the Ahrefs projects onto
+ * `ahrefs-audit-fix.sh` reads her personal Gmail on this machine, maps the Ahrefs projects onto
  * repositories, fixes the causes at source and opens a pull request per repository. This script
  * sends the file that run wrote and nothing else. It opens no mailbox, runs no git command, and
  * never touches a repository.

@@ -9,7 +9,7 @@ import { constraintsOnRecord } from "../service/constraints";
 import { dueLine, heldDue } from "../../../shared/boss/service/dueTime.mjs";
 import { sizeUsdIn } from "../../../shared/boss/intake/handoff.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
-import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
+import { OPERATIONS_ENABLED, operatingStopped, STOP_UNREAD_LINE } from "../lib/operatingStop";
 import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthority";
 export { SIMONE } from "./simoneAuthority";
 
@@ -32,6 +32,8 @@ export interface SimoneMessage {
   simone_handoff_reply?: { text?: string; work?: string[] };
   thread_jobs?: Array<{ id: string; employee: string; title: string; status: string }>;
   to?: string;
+  /** No model could check her email for a stop (operatingStop.ts): her reply says so and how to stop. */
+  stop_unread?: true;
 }
 
 export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: string, now?: number): Promise<string>;
@@ -118,8 +120,11 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
 }
 
 export async function replySimone(env: Env, result: { id: string; lease: number; text: string; work: string[]; stop?: "ACTION_RESTRICTED" }, now = Date.now()) {
-  const text = result.text.trim();
+  const said = result.text.trim();
   const refused = result.stop === "ACTION_RESTRICTED";
+  const unread = said && await env.DB.prepare(`SELECT 1 FROM tasks WHERE id = ? AND json_extract(input, '$.stop_unread') = 1`)
+    .bind(result.id).first();
+  const text = unread && !said.includes(STOP_UNREAD_LINE) ? `${said}\n\n${STOP_UNREAD_LINE}` : said;
   if (!text || (!refused && !result.work.length) || !result.work.every((item) => typeof item === "string" && item.trim())) return false;
   if (containsCredential(JSON.stringify(result), env)) return false;
   const db = env.DB;

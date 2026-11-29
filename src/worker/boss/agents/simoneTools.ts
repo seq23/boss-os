@@ -29,6 +29,7 @@ import { routeFixedDutyChange } from "../duties/editByMail";
 import { dayOf } from "../../../shared/boss/schedule/clock.mjs";
 import { readKdpCaseChecks, readKdpPublishAttempts } from "../kdp/history";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
+import { addedLines, copyLedger } from "../../../shared/boss/service/copiedText.mjs";
 import { quoteStands } from "../../../shared/boss/text/wholeSentence.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
 import { operatingReport } from "./simoneOperations";
@@ -48,7 +49,10 @@ export const SIMONE_RECORD_READS = {
   kdp: `SELECT title_ref, label, state, updated_at FROM kdp_titles ORDER BY updated_at DESC LIMIT 30`,
   kdp_watch: readKdpCaseChecks,
   kdp_publish_attempts: (db: D1Database) => readKdpPublishAttempts(db, 12),
-  mail_tail: `SELECT id, received_at, authorised, subject, outcome, reply_state FROM boss_inbound_mail ORDER BY received_at DESC LIMIT 30`,
+  // An outsider's subject is not shown (Simone parity, 28 Nov 2026): it was how an outsider's words reached a run
+  // that can open a public PR. The row, its outcome and her own subjects stay; the mailbox tools still read mail.
+  mail_tail: `SELECT id, received_at, authorised, CASE WHEN authorised = 1 THEN subject END AS subject, outcome, reply_state
+    FROM boss_inbound_mail ORDER BY received_at DESC LIMIT 30`,
   duties: (db: D1Database) => db.prepare(`SELECT d.id, d.name, e.name AS employee, d.executor, d.suspended,
     d.suspended_reason IS ? AS paused_by_simone, d.last_outcome, d.last_outcome_at FROM standing_duties d
     JOIN employees e ON e.id = d.employee_id WHERE d.removed_at IS NULL ORDER BY e.name, d.name`)
@@ -115,6 +119,31 @@ function inviteSpec(value: unknown, ownerText: string) {
   }
 }
 
+/*
+ * A DRAFT PR IS PUBLIC (Simone parity with Wren/Walker, 28 Nov 2026; audit rows 17 and B1). The Mac broker checks the
+ * draft against what the run read and a reader model (scripts/ops/simone/public-draft.mjs). This checks what only the
+ * Worker holds, before the Mac may push: its own secrets (literal or encoded), the owner's private sender addresses,
+ * and the subject of every recent inbound mail from anyone, so an outsider's subject never becomes a title or a patch.
+ * A read is a draft or resume with a title; anything unreadable is refused (the caller turns a throw into a refusal).
+ */
+async function publicDraftRefusal(env: Env, task: unknown): Promise<{ ok?: false; code?: string }> {
+  const args = typeof task === "string" ? readJsonObject(task) : null;
+  if (!args || args.action === "read") return args ? {} : { ok: false, code: "GITHUB_REQUEST_REQUIRED" };
+  const title = typeof args.title === "string" ? args.title : "";
+  const patch = typeof args.patch === "string" ? args.patch : "";
+  if (!title.trim() || (args.action === "draft" && !patch.trim())) return { ok: false, code: "GITHUB_REQUEST_REQUIRED" };
+  const draft = `${title}\n${addedLines(patch)}`;
+  if (containsCredential(`${title}\n${patch}`, env)) return { ok: false, code: "PRIVATE_DRAFT_SECRET" };
+  const lowered = draft.toLowerCase();
+  const owners = String(env.BOSS_EXTRA_OWNER_SENDERS ?? "").split(",").map((a) => a.trim().toLowerCase()).filter(Boolean);
+  if (owners.some((address) => lowered.includes(address))) return { ok: false, code: "PRIVATE_DRAFT_ADDRESS" };
+  const { results } = await env.DB.prepare(`SELECT subject FROM boss_inbound_mail
+    WHERE subject IS NOT NULL AND subject <> '' ORDER BY received_at DESC LIMIT 500`).all<{ subject: string }>();
+  const ledger = copyLedger();
+  for (const { subject } of results ?? []) ledger.add(subject);
+  return ledger.copiedInto(draft) ? { ok: false, code: "PRIVATE_DRAFT_COPIED" } : {};
+}
+
 type OperatingRow = { state: string; coverage: string };
 const ATTENTION_STATES = new Set(["missing", "unknown", "no_proof"]);
 const ATTENTION_COVERAGE = new Set(["unlisted", "not_running", "unknown"]);
@@ -149,7 +178,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
         AND json_extract(input, '$.steer_pending') IS NULL`).bind(...lease).first()) {
         return { ok: false, code: "GITHUB_NOT_AUTHORIZED" } as const;
       }
-      return { ok: true } as const;
+      return { ok: true, ...await publicDraftRefusal(env, request.task) } as const;
     }
     case "google_accounts":
       return { ok: true, rows: (await simoneAccounts(env, now)).filter(({ enabled }) => enabled) } as const;

@@ -227,7 +227,7 @@ it("passes only the tool and its input from MCP and keeps the claimed lease in t
   const broker = await listenForSimoneTools(socket, call, async (_method: string, path: string, body: { tool: string }) => {
     attempts.push({ path, body });
     return body.tool === "morning" ? { ok: true, rows: [{ day: "2026-11-25" }] } : { ok: false, code: "TOOL_NOT_ALLOWED" };
-  }, () => false);
+  }, () => false, undefined, { readRoots: [] });
   const client = new Client({ name: "fixture", version: "1.0.0" });
   try {
     await client.connect(new StdioClientTransport({
@@ -270,11 +270,16 @@ it("uses the shared locked personal connector, discards a secret and retries whe
   let providerDown = false;
   let deniedTool: string | undefined;
   let starts = 0;
+  // Audit B7: the account switched off while the Mac connector read.
+  let offDuringRead = false;
+  let accountOff = false;
   vi.stubEnv("BOSS_FIXTURE_SECRET", secret);
   const broker = await listenForSimoneTools(socket, call, async (_method, _path, request) =>
-    request.task === query ? { ok: true, query } : { ok: false, code: "PERSONAL_READ_INSTRUCTION_REQUIRED" },
+    accountOff ? { ok: false, code: "GOOGLE_ACCOUNT_OFF" }
+      : request.task === query ? { ok: true, query } : { ok: false, code: "PERSONAL_READ_INSTRUCTION_REQUIRED" },
   hasCredential, (_bin, args, options) => {
     starts += 1;
+    if (offDuringRead) accountOff = true;
     expect(args).toContain("--no-session-persistence");
     expect(args).toContain("--setting-sources=");
     expect(args[args.indexOf("--permission-mode") + 1]).toBe("dontAsk");
@@ -291,7 +296,7 @@ it("uses the shared locked personal connector, discards a secret and retries whe
         ...(deniedTool ? { permission_denials: [{ tool_name: deniedTool }] } : {}),
       },
     ) };
-  });
+  }, { readRoots: [] });
   const read = (tool: string, task = query) => client.callTool({ name: "run_tool", arguments: { tool, task } });
   try {
     await client.connect(new StdioClientTransport({
@@ -311,6 +316,13 @@ it("uses the shared locked personal connector, discards a secret and retries whe
     expect(await read("read_personal_drive")).toMatchObject({
       isError: false, content: [{ type: "text", text: JSON.stringify({ ok: true, receipt: "read_personal_drive", evidence }) }],
     });
+    // The same read with the account switched off mid-read is never handed over.
+    offDuringRead = true;
+    expect(await read("read_personal_drive")).toMatchObject({
+      isError: true, content: [{ type: "text", text: '{"ok":false,"code":"GOOGLE_ACCOUNT_OFF"}' }],
+    });
+    offDuringRead = false;
+    accountOff = false;
     toolName = mailRead;
     deniedTool = "mcp__claude_ai_Gmail__send_message";
     expect(await read("read_personal_mail")).toMatchObject({

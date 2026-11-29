@@ -108,7 +108,7 @@ export function theShapesThatExist(mailSource) {
       input: {
         source: "boss_inbound_mail",
         mail_id: "iml_x",
-        from: "seq.taylor@gmail.com",
+        from: "owner.fixture@gmail.com",
         subject: "#simone Re-admitted: your 08:59 message",
         tag: "#simone",
         routing: "#simone is Simone, Chief of Staff.",

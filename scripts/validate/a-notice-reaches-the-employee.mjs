@@ -117,7 +117,7 @@ export function thePromptShapes() {
       name: "mailed body",
       task: { id: "t", title: "Re-admitted: your 08:59 message", template_id: null },
       input: {
-        source: "boss_inbound_mail", subject: "#simone the LP letter", from: "seq.taylor@gmail.com",
+        source: "boss_inbound_mail", subject: "#simone the LP letter", from: "owner.fixture@gmail.com",
         body: "Draft the letter to the LPs about the second close.",
       },
       mustAlsoContain: "Draft the letter to the LPs about the second close.",
