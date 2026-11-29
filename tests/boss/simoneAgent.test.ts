@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { claimSimone, fileSimoneMessage, releaseSimone, replySimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
-import { SIMONE_TOOL_STEPS } from "../../src/worker/boss/agents/simoneAuthority";
+import { SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "../../src/worker/boss/agents/simoneAuthority";
 import { apiJson, row, stubFetch } from "./helpers";
 
 const request = { source: "boss_page", subject: "What can move?", body: "Check the team’s work." } as const;
@@ -48,18 +48,39 @@ it("pauses both Simone claim paths and leased tools from authenticated owner mai
   await expect(row("SELECT count(*) AS n FROM audit_log WHERE action IN ('operations_stopped','operations_resumed')")).resolves.toEqual({ n: 2 });
 });
 
-it("spends the last tool step once across concurrent requests and records a terminal cap", async () => {
+it("spends the last tool step once across concurrent requests; the cap retries the run and ends the job on the last attempt", async () => {
   const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
   const id = await fileSimoneMessage(env, request, "step-cap", 1);
-  const call = (await claimSimone(env, 2))!;
+  const exhaust = () => env.DB.prepare(`UPDATE tasks SET input = json_set(input, '$.simone_tool_steps', ?) WHERE id = ?`)
+    .bind(SIMONE_TOOL_STEPS, id).run();
+  let call = (await claimSimone(env, 2))!;
+  expect(call.lease).toBe(1);
   await env.DB.prepare(`UPDATE tasks SET input = json_set(input, '$.simone_tool_steps', ?) WHERE id = ?`)
     .bind(SIMONE_TOOL_STEPS - 1, id).run();
   const results = await Promise.all([simoneTool(env, { ...call, tool: "team" }), simoneTool(env, { ...call, tool: "team" })]);
   expect(results.filter((result) => result.ok)).toHaveLength(1);
   expect(results).toContainEqual({ ok: false, code: "SIMONE_STEP_CAP" });
+  // Attempt 1 at the cap: the run stops, the job is queued again with the reason on the record.
   expect(await releaseSimone(env, id, call.lease, "RUN_FAILED")).toBe(true);
+  await expect(row("SELECT status, error FROM tasks WHERE id = ?", id)).resolves.toEqual({ status: "queued", error: "SIMONE_STEP_CAP" });
+  for (let attempt = 2; attempt <= SIMONE_RUN_ATTEMPTS; attempt++) {
+    call = (await claimSimone(env, attempt + 1))!;
+    expect(call).toMatchObject({ id, lease: attempt });
+    await expect(row("SELECT json_extract(input, '$.simone_tool_steps') AS n FROM tasks WHERE id = ?", id)).resolves.toEqual({ n: 0 });
+    await expect(simoneTool(env, { ...call, tool: "team" })).resolves.toMatchObject({ ok: true });
+    await exhaust();
+    expect(await releaseSimone(env, id, call.lease, "RUN_FAILED")).toBe(true);
+  }
+  // The last attempt at the cap is terminal: bounded at SIMONE_RUN_ATTEMPTS x SIMONE_TOOL_STEPS calls.
   await expect(row("SELECT status, error FROM tasks WHERE id = ?", id)).resolves.toEqual({ status: "failed", error: "SIMONE_STEP_CAP" });
-  await expect(claimSimone(env, 3)).resolves.toBeNull();
+  await expect(claimSimone(env, 10)).resolves.toBeNull();
+});
+
+it("re-queues a run under the cap with its own stop code", async () => {
+  const id = await fileSimoneMessage(env, request, "under-cap", 1);
+  const call = (await claimSimone(env, 2))!;
+  expect(await releaseSimone(env, id, call.lease, "RUN_FAILED")).toBe(true);
+  await expect(row("SELECT status, error FROM tasks WHERE id = ?", id)).resolves.toEqual({ status: "queued", error: "RUN_FAILED" });
 });
 
 it("refuses a runtime credential before filing Simone’s reply", async () => {

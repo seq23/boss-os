@@ -392,6 +392,20 @@ it("reads the brokerage inbox from the Mac with a read-only delegated token and 
  * NO OPEN FETCH (security.md check 15; #582 review, 27 Nov 2026). Simone reads owner mail and Drive, so an
  * injected email must have no tool that reaches a URL it names: a fetch would carry her data out in it.
  */
+/*
+ * 28 Nov 2026: the child's --max-turns was 100, the same as the tool-step budget, so a run that spent
+ * every call had no turn left to write its reply. Turns are read from the real args, above the steps.
+ */
+it("gives Simone's runner more turns than tool calls, from the one budget module", async () => {
+  const { SIMONE_RUN_TURNS, SIMONE_TOOL_STEPS } = await import("../src/shared/boss/simoneBudget.mjs");
+  const args = String(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_CLAUDE_ARGS);
+  const turns = Number(/--max-turns (\d+)/.exec(args)?.[1]);
+  expect(turns).toBe(SIMONE_RUN_TURNS);
+  expect(turns).toBeGreaterThan(SIMONE_TOOL_STEPS);
+  const { SIMONE_TOOL_STEPS: worker } = await import("../src/worker/boss/agents/simoneAuthority");
+  expect(worker).toBe(SIMONE_TOOL_STEPS);
+});
+
 it("gives Simone's runner no tool that reaches an arbitrary URL", () => {
   const args = String(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_CLAUDE_ARGS);
   const tools = /--tools (\S+)/.exec(args)?.[1]?.split(",") ?? [];
