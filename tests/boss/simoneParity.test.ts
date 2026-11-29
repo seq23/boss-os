@@ -8,7 +8,7 @@ import { claimSimone, fileSimoneMessage, replySimone } from "../../src/worker/bo
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { connectSimoneGoogle, simoneAccountGate, startSimoneGoogle } from "../../src/worker/boss/agents/simoneAccounts";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
-import { setOperatingStopReader, setOperatingStop, STOP_UNREAD_LINE, type StopIntent } from "../../src/worker/boss/lib/operatingStop";
+import { setOperatingStopReader, STOP_UNREAD_LINE, type StopIntent } from "../../src/worker/boss/lib/operatingStop";
 import { setSickDayReader } from "../../src/worker/boss/agents/simoneSickDay";
 import { apiJson, row, stubFetch } from "./helpers";
 
@@ -106,7 +106,9 @@ describe("an emailed stop reads her intent", () => {
       headers: new Headers({ from: owner, subject: "Re: Boss OS", "authentication-results": checked }) }, scoped);
   };
   const stopped = async () => (await apiJson("/api/simone/stop")).body.data.stopped as boolean;
-  const reset = () => setOperatingStop(env.DB, false, Date.now() + 1);
+  // Back to running with the oldest stamp, so the next email's own write always wins (setOperatingStop keeps the newest).
+  const reset = () => env.DB.prepare(`INSERT INTO settings (key, value, updated_at) VALUES ('owner_operating_stop', 'running', 0)
+    ON CONFLICT(key) DO UPDATE SET value = 'running', updated_at = 0`).run();
   /** A stand-in model that sees her words exactly as the reader is handed them. */
   const seen: string[] = [];
   const model = (answer: (words: string) => StopIntent) => setOperatingStopReader(async (_env, words) => { seen.push(words); return answer(words); });
