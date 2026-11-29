@@ -113,6 +113,12 @@
       "call askClaudeJson"
     ]
   },
+  "scripts/ops/simone/public-draft.mjs": {
+    "reason": "Simone's GitHub broker: the reader model that judges whether a public-repo draft carries private text runs on her own locked Claude seat, beside her tools (boss-os #619; simone-tools.mjs, #582). Unsure or down is a refusal.",
+    "edges": [
+      "call askClaudeJson"
+    ]
+  },
   "scripts/ops/sr-fix-permissions-probe.mjs": {
     "reason": "Danielle: boss-os #601 probes the retained Section D code-editing seat permissions.",
     "edges": [

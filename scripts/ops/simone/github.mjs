@@ -7,7 +7,8 @@ import { promisify } from "node:util";
 import { gridRepoNames } from "../../../src/shared/boss/repoChange/lane.mjs";
 import { HER_REPOS } from "../noelle-guard.mjs";
 import { requireIsolation } from "../noelle-github.mjs";
-import { SIMONE_TRAILER, hasChiefTrailer, protectedChiefPath } from "./chief-signoff.mjs";
+import { SIMONE_TRAILER, hasChiefTrailer, simoneProtectedPath } from "./chief-signoff.mjs";
+import { publicDraftProblem } from "./public-draft.mjs";
 
 const mustRun = promisify(execFile);
 const SHA = /^[a-f0-9]{40}$/;
@@ -91,6 +92,14 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
     "-c", "core.hooksPath=/dev/null", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", ...params,
   ], input, scratch);
   const remote = async () => (await git(["ls-remote", repoUrl, "refs/heads/" + branch])).split(/\s+/)[0];
+  // Nothing private goes to the public repository (public-draft.mjs). No readings ledger is an unchecked draft.
+  const publicProblem = (rev, draftPatch) => publicDraftProblem({
+    title: title.trim(), patch: draftPatch, readings: deps.readings ?? null, hasCredential,
+    knownAddress: async (address) => {
+      try { await git(["grep", "-q", "-F", "-i", "-e", address, rev]); return true; } catch { return false; }
+    },
+    ...(deps.readDraft ? { read: deps.readDraft } : {}),
+  });
   const view = async () => {
     const pulls = JSON.parse(await gh(["api", `repos/${project}/pulls?state=open&base=main&head=seq23:${branch}`, "--method=GET"]));
     if (!Array.isArray(pulls) || pulls.length > 1) throw new Error("Incomplete pull request read");
@@ -122,13 +131,15 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
       const tree = await git(["write-tree"]);
       const paths = (await git(["diff", "--no-renames", "--name-only", "-z", head, tree])).split("\0").filter(Boolean);
       if (!paths.length) return failure("GITHUB_PATCH_EMPTY");
-      if (paths.some(protectedChiefPath)) return failure("PROTECTED_PATH");
+      if (paths.some((path) => simoneProtectedPath(path))) return failure("PROTECTED_PATH");
+      const privateDraft = await publicProblem(head, patch);
+      if (privateDraft) return failure(privateDraft);
       const message = `${title.trim()}\n\nCo-Authored-By: ${SIMONE_TRAILER}\n`;
       result = await git(["-c", "user.name=Simone", "-c", "user.email=simone@users.noreply.github.com",
         "commit-tree", tree, "-p", head], message);
       if (!SHA.test(result)) return failure("GITHUB_COULD_NOT_CHECK");
       const aggregate = (await git(["diff", "--no-renames", "--name-only", "-z", main, result])).split("\0").filter(Boolean);
-      if (!aggregate.length || aggregate.some(protectedChiefPath)) return failure("PROTECTED_PATH");
+      if (!aggregate.length || aggregate.some((path) => simoneProtectedPath(path))) return failure("PROTECTED_PATH");
       if (await remote() !== published) return failure("GITHUB_HEAD_CHANGED");
       if (deps.recheck && !await deps.recheck()) return failure("STALE_SIMONE_RUN");
       await git(["push", "--no-verify", repoUrl, `${result}:refs/heads/${branch}`]);
@@ -137,9 +148,11 @@ export async function simoneGitHub(call, text, hasCredential, deps = {}) {
     }
     if (await remote() !== result) return failure("GITHUB_HEAD_CHANGED");
     const changes = (await git(["diff", "--no-renames", "--name-only", "-z", main, result])).split("\0").filter(Boolean);
-    if (!changes.length || changes.some(protectedChiefPath)) return failure("PROTECTED_PATH");
+    if (!changes.length || changes.some((path) => simoneProtectedPath(path))) return failure("PROTECTED_PATH");
     pr = await view();
     if (!pr) {
+      const privateTitle = action === "resume" ? await publicProblem(result, "") : null;
+      if (privateTitle) return failure(privateTitle);
       if (deps.recheck && !await deps.recheck()) return failure("STALE_SIMONE_RUN");
       await gh(["pr", "create", "--draft", `--repo=${project}`, "--base=main", `--head=${branch}`,
         `--title=${title.trim()}`, "--body=Prepared by Simone. Review the branch diff and checks before landing."]);

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { simoneGitHub } from "../scripts/ops/simone/github.mjs";
 import { chiefSignoff } from "../scripts/ops/simone/chief-signoff.mjs";
+import { runReadings } from "../scripts/ops/simone/public-draft.mjs";
 
 it("uses real Git to draft then update a chief PR, requires verified repository settings, and stamps both commits", async () => {
   const root = mkdtempSync(join(tmpdir(), "simone-github-fixture-"));
@@ -46,7 +47,8 @@ it("uses real Git to draft then update a chief PR, requires verified repository 
     };
     const invoke = (args: Record<string, unknown>) => simoneGitHub({ id: "fixture-run" },
       JSON.stringify({ repo: "boss-os", title: "Clarify the fixture", ...args }), (value: string) => value.includes("fixture-private-token"),
-      { run, verified: () => { if (!verified) throw new Error("Repository settings missing"); }, recheck: () => !stopped });
+      { run, verified: () => { if (!verified) throw new Error("Repository settings missing"); }, recheck: () => !stopped,
+        readings: runReadings(), readDraft: () => null });
     const patch = (old: string, updated: string) => `diff --git a/hello.txt b/hello.txt\n--- a/hello.txt\n+++ b/hello.txt\n@@ -1 +1 @@\n-${old}\n+${updated}\n`;
     const draft = { action: "draft", base: main, patch: patch("before", "first") };
     await expect(invoke(draft)).resolves.toEqual({ ok: false, code: "REPO_SETTINGS" });
