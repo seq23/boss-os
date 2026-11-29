@@ -100,20 +100,46 @@ export async function gmailProfile(access, fetchImpl = fetch) {
 
 const GMAIL_READ_PATH = /^\/gmail\/v1\/users\/me\/(?:messages(?:\/[A-Za-z0-9_-]+(?:\/attachments\/[A-Za-z0-9_-]+)?)?|threads\/[A-Za-z0-9_-]+)$/;
 
-export async function readGmailJson(url, access) {
+export async function readGmailJson(url, access, { sleep = (ms) => new Promise((r) => setTimeout(r, ms)), tries = GMAIL_TRIES } = {}) {
   const endpoint = new URL(url);
   if (endpoint.origin !== "https://gmail.googleapis.com" || !GMAIL_READ_PATH.test(endpoint.pathname)) {
     throw new Error("Gmail API read endpoint refused");
   }
-  const response = await fetch(endpoint, {
-    method: "GET",
-    headers: { authorization: `Bearer ${access}` },
-    redirect: "error", signal: AbortSignal.timeout(30_000),
-  });
+  let response;
+  for (let attempt = 1; ; attempt++) {
+    response = await fetch(endpoint, {
+      method: "GET",
+      headers: { authorization: `Bearer ${access}` },
+      redirect: "error", signal: AbortSignal.timeout(30_000),
+    });
+    const wait = response.ok || attempt >= tries ? null : await gmailRetryDelay(response, attempt);
+    if (wait === null) break;
+    await sleep(wait);
+  }
   if (!response.ok) throw new Error(`Gmail API read failed (${response.status})`);
   const data = await response.json();
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Gmail returned an unreadable response");
   return data;
+}
+
+/**
+ * GMAIL'S "SLOW DOWN" (29 Nov 2026): the triage read hit the per-user rate limit (403 rateLimitExceeded) and the
+ * whole mailbox read as "couldn't check". Google's answer to 429, and to a 403 whose reason is a rate limit, is to
+ * wait and retry with exponential backoff (Retry-After when given). Any other refusal is final at once.
+ * Returns the milliseconds to wait, or null when the response is not a rate limit.
+ */
+export const GMAIL_TRIES = 5;
+export async function gmailRetryDelay(response, attempt) {
+  let limited = response.status === 429;
+  if (response.status === 403) {
+    try {
+      const body = await response.clone().json();
+      limited = (body?.error?.errors ?? []).some((e) => /^(?:rateLimitExceeded|userRateLimitExceeded)$/.test(e?.reason));
+    } catch { limited = false; }
+  }
+  if (!limited) return null;
+  const after = Number(response.headers.get("retry-after"));
+  return Number.isFinite(after) && after > 0 ? Math.min(after, 60) * 1000 : Math.min(1000 * 2 ** (attempt - 1), 16_000) + Math.floor(Math.random() * 500);
 }
 
 /**
@@ -244,7 +270,7 @@ export const TRIAGE_FIELDS = "format=metadata&metadataHeaders=From&metadataHeade
  * THE TRIAGE READ (29 Nov 2026): sender, subject and Gmail's arrival time for the ids given, a few at a time, in
  * the order asked, through this file's own GET-only, host-pinned reader. `at` is internalDate (ms).
  */
-export async function toniHeaders(ids, access, readJson = readGmailJson, parallel = 8) {
+export async function toniHeaders(ids, access, readJson = readGmailJson, parallel = 4) {
   const one = async (id) => {
     if (!/^[A-Za-z0-9_-]+$/.test(String(id))) throw new Error("Gmail message id refused");
     const msg = await readJson(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?${TRIAGE_FIELDS}`, access);

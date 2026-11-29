@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading,
 } from "../scripts/ops/risk-watch.mjs";
-import { boundThread, classifyToniThread, MESSAGE_CHARS, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages } from "../scripts/ops/lib/toni-mail.mjs";
+import { boundThread, classifyToniThread, MESSAGE_CHARS, readGmailJson, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages } from "../scripts/ops/lib/toni-mail.mjs";
 import { headersFrom, isTriage, openAll } from "./helpers/toniTriage";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morning.mjs";
@@ -347,5 +347,33 @@ describe("outcome alarms: a live result past its floor is said the same morning,
   it("rows on track but none readable is a named stop, never a quiet green", async () => {
     const code = await outcomeAlarms({ sc, state, ctx: {}, today: "2026-11-20", dry: false, read: async () => ({ error: "NAMED STOP [NO_KEY] x" }), write: () => { throw new Error("must not write"); } });
     expect(code).toBe(2);
+  });
+});
+
+describe("Gmail's rate limit is waited out, never read as an unread mailbox (29 Nov 2026)", () => {
+  const URL_ = "https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=1";
+  const limited = () => new Response(JSON.stringify({ error: { code: 403, errors: [{ reason: "rateLimitExceeded" }] } }), { status: 403 });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("retries a 403 rateLimitExceeded and a 429 with backoff, then reads", async () => {
+    const replies = [limited(), new Response("{}", { status: 429, headers: { "retry-after": "2" } }), new Response(JSON.stringify({ messages: [] }), { status: 200 })];
+    const fetchMock = vi.fn(async () => replies.shift());
+    vi.stubGlobal("fetch", fetchMock);
+    const waits: number[] = [];
+    await expect(readGmailJson(URL_, "t", { sleep: async (ms) => { waits.push(ms); } })).resolves.toEqual({ messages: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(waits[0]).toBeGreaterThanOrEqual(1000);
+    expect(waits[1]).toBe(2000);
+  });
+
+  it("a 403 that is not a rate limit fails at once, and a limit that never lifts stops after the bounded tries", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: { errors: [{ reason: "insufficientPermissions" }] } }), { status: 403 })));
+    const sleep = vi.fn(async () => {});
+    await expect(readGmailJson(URL_, "t", { sleep })).rejects.toThrow("Gmail API read failed (403)");
+    expect(sleep).not.toHaveBeenCalled();
+    const always = vi.fn(async () => limited());
+    vi.stubGlobal("fetch", always);
+    await expect(readGmailJson(URL_, "t", { sleep, tries: 3 })).rejects.toThrow("(403)");
+    expect(always).toHaveBeenCalledTimes(3);
   });
 });
