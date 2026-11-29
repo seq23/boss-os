@@ -19,7 +19,7 @@ import { mkdtempSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { plainProblems, fromLegacy, layoutEmail, layoutProblem, lineProblems, JARGON, cleanSubject, cleanText, refsIn, DECIDE_HEADING, NOTHING_TO_DECIDE, simplifyForOwner, MAX_TEXT_CHARS } from "../src/shared/boss/mail/plain.mjs";
+import { plainProblems, fromLegacy, layoutEmail, layoutProblem, lineProblems, JARGON, cleanSubject, cleanText, refsIn, DECIDE_HEADING, NOTHING_TO_DECIDE, simplifyForOwner, MAX_TEXT_CHARS, KEPT_CAPITALS } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail, namesOnce, postEmployeeMail, mailGate, plainOrSimplified } from "../scripts/ops/notify.mjs";
 import { INBOX } from "../scripts/validate/email-plain.mjs";
 
@@ -57,7 +57,7 @@ const SAMPLES: Record<string, Array<{ who: string; subject: string; text: string
     { who: "Danielle", subject: "Building creator-studios now — I'll send a preview before it goes live [rc_m5jh89zfkeyv3tmm]", text: "Sequoia,\n\nFYI — you pre-approved this (\"your call\"); no reply needed. Reply `stop` within the build to hold it.\nIt is NOT publish-ready, so it stops at the preview: you will get the preview email and it lands only after you reply \"approved\" to that.\n\nNOT PUBLISH-READY — this ships with 2 placeholders: hero image; price.\n\nThis is Danielle. Here is my plan for creator-studios from your instruction.\n\nREPLY WITH ONE WORD — approved — and I take the recommended default on every question below.\n(Keep [rc_m5jh89zfkeyv3tmm] in the subject; replying keeps it.)\n\nQUESTIONS, EACH WITH MY RECOMMENDED DEFAULT\n1. Which headline? Options: A / B.\n   → My recommended default: A\n\nWHAT I DECIDED (recorded, no reply needed)\n- kept the existing nav\n\nTHE PLAN\n\nSwap the hero, keep the rest.\n\nRun log on your Mac: /Users/someone/.boss-os/repo-change/rc_m5jh89zfkeyv3tmm.log\n\n— Danielle, Technical Program Manager" },
     { who: "Danielle", subject: "example-site is live [rc_m5jh89zfkeyv3tmd]", text: "Sequoia,\n\nThis is Danielle. example-site is landed and proven live.\n\nPull request: https://github.com/example/example-site/pull/12\nMerge commit: 0123abc\n\nLIVE PROOF\n- home_status: 200\n\n— Danielle" },
   ],
-  "scripts/ops/task-notices.mjs": [{ who: "Simone", subject: "One key only you hold: EXAMPLE_API_KEY [tsk_m5jh8bjbxmhtfz1w]", text: "The cover job needs a key only you hold.\n\nWhat you asked: Make the cover\n\nWhat I need from you: reply with SECRET EXAMPLE_API_KEY=<value>.\n\nReply to this email and your answer goes straight back to this job. Nothing was sent to anyone outside Boss OS. tsk_m5jh8bjbxmhtfz1w" }],
+  "scripts/ops/task-notices.mjs": [{ who: "Simone", subject: "One key only you hold: EXAMPLE_API_KEY [tsk_m5jh8bjbxmhtfz1w]", text: "The cover job needs a key only you hold.\n\nWhat you asked: Make the cover\n\nWhat I need from you: reply with SECRET EXAMPLE_API_KEY=<value>.\n\nReply to this email and your answer goes straight back to this job. Nothing was sent to anyone outside Boss OS. tsk_m5jh8bjbxmhtfz1w" }, { who: "Simone", subject: "NOT WORKING: Simone’s run produced nothing", text: "Simone ran “TEST post-land-check: Noelle (automated check after the change, ignore)” twice and it produced nothing either time (nothing done).\n\nIt is stopped, not done, and no step of it was recorded as done." }],
   "scripts/ops/kdp-surface-report.mjs": [{ who: "Simone", subject: "The Example Book: one decision, reply approved [kml_m331j7a4gqr6qz47]", text: "Amazon flagged the subtitle.\n\nWhat I did: drafted a shorter subtitle.\n\nWhat I need from you: approve the new subtitle. Amazon's deadline: 2026-10-30.\n\nReply with one word — approved — and I do it on my next run.\n\n— Simone" }],
   "scripts/ops/kdp-new-title.mjs": [
     { who: "Simone", subject: "Kindle: The Example Book is live on Amazon", text: "\"The Example Book\" is live on Amazon at $4.99.\n\nAmazon page: https://www.amazon.com/dp/B0EXAMPLE12\nASIN: B0EXAMPLE12\n\n— Simone" },
@@ -147,6 +147,31 @@ describe("the guard sees the problem", () => {
     const laid = fromLegacy({ who: "Simone", subject: "They answered your request", text: "They want a card. Their note: spam/junk folders � our emails� rerouted." });
     expect(laid.text).not.toContain("�");
     expect(laid.html).not.toContain("�");
+  });
+});
+
+describe("her verdict word stays loud, and the gate does not hold it (held mail 89c54be98936a9ab, 29 Nov 2026)", () => {
+  // The exact held copy: the cleaner kept "NOT WORKING" in capitals while the gate called its "NOT" shouting.
+  const HELD = { subject: "NOT WORKING: Simone’s run produced nothing", text: "Simone ran “TEST post-land-check: Noelle (automated check after the change, ignore)” twice and it produced nothing either time (nothing done). Nothing to do.\n\nDetails:\n- It is stopped, not done, and no step of it was recorded as done.\n\n— Simone" };
+  it("the cleaner and the gate read one list: what the cleaner keeps, the gate never refuses", () => {
+    expect(KEPT_CAPITALS).toContain("NOT WORKING");
+    for (const phrase of KEPT_CAPITALS) {
+      const subject = `${phrase}: an example check`;
+      expect(cleanSubject(subject), "the cleaner lowered her verdict word").toContain(phrase);
+      expect(plainProblems({ subject, text: HELD.text, layout: "note" }).filter((p) => /capitals/.test(p)), subject).toEqual([]);
+    }
+  });
+  it("the held subject and body pass the gate, verdict word intact", () => {
+    expect(plainProblems({ ...HELD, layout: "note" }).filter((p) => /capitals/.test(p))).toEqual([]);
+    expect(cleanSubject(HELD.subject)).toBe(HELD.subject);
+    const p = employeeMail(sendersFor("Simone")[0]!, { to: "owner@example.com", subject: HELD.subject, text: "Simone ran a check twice and it produced nothing either time." });
+    expect(plainProblems(p), p.text).toEqual([]);
+    expect(p.subject.startsWith("NOT WORKING")).toBe(true);
+  });
+  it("negative: the exemption is the phrase, never the word NOT", () => {
+    expect(plainProblems(TODAY[2]!).join(" ")).toMatch(/capitals in the subject: "NOT"/);
+    expect(plainProblems({ subject: "NOT ready: the cover", text: HELD.text, layout: "note" }).join(" ")).toMatch(/capitals in the subject: "NOT"/);
+    expect(plainProblems({ subject: "NOT WORKING and NOT ready", text: HELD.text, layout: "note" }).join(" ")).toMatch(/capitals in the subject: "NOT"/);
   });
 });
 

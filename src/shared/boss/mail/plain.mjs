@@ -222,14 +222,24 @@ function dropCommandSentences(s) {
   return s.split(/(?<=[.!?])\s+/).filter((sentence) => !COMMAND_RE.test(sentence)).join(" ");
 }
 
+/**
+ * The phrases that stay in capitals wherever she reads them — ONE list, read by the cleaner (`protect`)
+ * and by the gate's subject check (`plainProblems`), so the cleaner never keeps what the gate refuses
+ * (29 Nov 2026: "NOT WORKING: Simone's run produced nothing" was held as unrepairable, because the cleaner
+ * kept the phrase and the gate called its "NOT" shouting). "NOT WORKING" is the live check's verdict word,
+ * in capitals by her rule (24 Nov 2026: the next-day check posts "'NOT WORKING' when it fails"). The
+ * exemption is the whole phrase, never the word "NOT" on its own.
+ */
+export const KEPT_CAPITALS = Object.freeze(["NOT WORKING"]);
+const KEPT_CAPITALS_RE = new RegExp(`\\b(?:${KEPT_CAPITALS.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")).join("|")})\\b`, "g");
+
 function protect(s) {
   const kept = [];
   const keep = (m) => { kept.push(m); return `\u0000${kept.length - 1}\u0000`; };
   // `SECRET NAME=<value>` is a line she types exactly, so the key's name is kept as written.
   // A REF code ("BOS-7K2M9Q") is how her reply finds its job: kept exactly, never lower-cased as shouting.
-  // "NOT WORKING" is the live check's verdict word, in capitals by her rule (24 Nov 2026: the next-day check
-  // posts "'NOT WORKING' when it fails"): kept exactly, never lower-cased as shouting.
-  const out = String(s).replace(SECRET_LINE_RE, keep).replace(URL_RE, (u) => keep(pageLinkFor(u))).replace(EMAIL_RE, keep).replace(new RegExp(REF_CODE_RE.source, "g"), keep).replace(/\bNOT WORKING\b/g, keep);
+  // Her verdict words (KEPT_CAPITALS) are kept exactly, never lower-cased as shouting.
+  const out = String(s).replace(SECRET_LINE_RE, keep).replace(URL_RE, (u) => keep(pageLinkFor(u))).replace(EMAIL_RE, keep).replace(new RegExp(REF_CODE_RE.source, "g"), keep).replace(KEPT_CAPITALS_RE, keep);
   return { out, restore: (t) => t.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)]) };
 }
 
@@ -962,7 +972,7 @@ export function plainProblems({ subject, text, html, kind = null, layout = null 
   const problems = [...contentProblems(seen), ...proseProblems(visibleText({ text, html }, { prose: "only" }))];
   const hit = (name, re, where = seen) => { const m = re.exec(where); if (m) problems.push(`${name}: "${m[0].trim()}"`); };
   hit("brackets in the subject", /[[\]]/, subj);
-  const shout = subj.replace(new RegExp(REF_CODE_RE.source, "g"), "").replace(/^🔴\s*STOPPED:/u, "🔴 Stopped:").split(/\s+/).map((w) => w.replace(/[^A-Za-z0-9]/g, "")).find(isShouting);
+  const shout = subj.replace(new RegExp(REF_CODE_RE.source, "g"), "").replace(KEPT_CAPITALS_RE, "").replace(/^🔴\s*STOPPED:/u, "🔴 Stopped:").split(/\s+/).map((w) => w.replace(/[^A-Za-z0-9]/g, "")).find(isShouting);
   if (shout) problems.push(`capitals in the subject: "${shout}"`);
   for (const seg of subj.split(/\s+[—–]\s+/)) {
     const items = seg.split(/,|\band\b/).map((x) => x.trim().toLowerCase()).filter(Boolean);

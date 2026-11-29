@@ -14,6 +14,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { employeeMail, sendersFor, postEmployeeMail, throughTheDoor, errandMail, errandPayloadProblems, ownerTo } from "../scripts/ops/notify.mjs";
 import { ownerDoor, eventKey, trulyNeedsHer } from "../src/shared/boss/mail/ownerDoor.mjs";
 import { minimumProblems, ownerEmail } from "../src/shared/boss/mail/ownerLayout.mjs";
+import { noticeOwner } from "../scripts/ops/task-notices.mjs";
 
 process.env.BOSS_OS_MAIL_KEY = process.env.BOSS_OS_MAIL_KEY ?? "test-key-not-real";
 const TO = "o@example.com";
@@ -128,6 +129,24 @@ describe("the door repairs what is mechanical, and sends", () => {
     const seen2 = new Set<string>();
     await postEmployeeMail(as("Simone"), mk(), refuse, { seen: seen2 });
     expect(seen2.size).toBe(0);
+  });
+});
+
+describe("her verdict word goes through the door (held mail 89c54be98936a9ab, 29 Nov 2026)", () => {
+  it("the notices drain's NOT WORKING email is sent, nothing held, the subject still loud", async () => {
+    // The notice as the drain sends it: its own subject, its own body, its own layout (noticeOwner).
+    const notice = { kind: "post_land_check", from_name: "Simone", subject: "NOT WORKING: Simone’s run produced nothing", body: "Simone ran “TEST post-land-check: Noelle (automated check after the change, ignore)” twice and it produced nothing either time (nothing done).\n\nIt is stopped, not done, and no step of it was recorded as done.", task_id: null };
+    const payload = employeeMail(as("Simone"), { to: TO, subject: notice.subject, text: notice.body, owner: noticeOwner(notice) });
+    const { res, sent } = await post(payload);
+    expect(res.ok, "the door held her verdict email").toBe(true);
+    expect(held(), "a copy was held").toHaveLength(0);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].subject).toMatch(/^NOT WORKING: Simone’s run produced nothing/);
+  });
+  it("negative: a NOT outside her verdict phrase is still lowered, never kept loud", () => {
+    const door = throughTheDoor(as("Simone"), employeeMail(as("Simone"), { to: TO, subject: "NOT ready: the cover", text: "The cover is not ready yet.", owner: { layout: "note", why: "The cover is not ready yet" } }));
+    expect(door.payload.subject).toMatch(/^Not ready: the cover/);
+    expect(door.problems).toEqual([]);
   });
 });
 
