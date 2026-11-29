@@ -175,8 +175,8 @@ same call again is refused again. Find the allowed way to the same result, and k
   set-up's job: a write there is refused, so name what you needed in your handoff and carry on.
 One piece failing never zeroes the run: a calendar you cannot read, a render that failed, a tool that errors
 on one business → skip that piece, finish every other business, and name the skipped one at the end.
-When you find the allowed way, write it in a line in the playbook it belongs to (`plays/<business>.md`, or
-`plays/how-i-work.md` for tools), so the next run does it right the first time.
+When you find the allowed way, write it as a line in `plays/recipes.md` (or the business's own playbook when
+it is about that business), so the next run does it right the first time.
 
 ## How a run ends
 Rewrite HANDOFF.md before the final answer. Your last message is your reply to Sequoia when she called you (she reads it as an email or on
