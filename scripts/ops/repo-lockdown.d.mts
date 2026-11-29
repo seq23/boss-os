@@ -12,6 +12,7 @@ export const PREVIEW_EXCLUDE: string;
 export const DEPLOY_KEY_SECRET: string;
 export const MAIN_ENV: string;
 
+export function code(text: string): string;
 export function reusableWrites(text: string): boolean;
 export function reusablePushes(text: string): boolean;
 export function triggers(text: string): string[];

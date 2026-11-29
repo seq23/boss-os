@@ -65,12 +65,28 @@ const OTHER_WRITE = /\bgh\s+(release|issue|api\s+-X\s*(POST|PUT|PATCH|DELETE))\b
 const PERMISSIONS = /^\s*permissions\s*:/m;
 const CALLS_REUSABLE = /^\s*uses\s*:\s*["']?([^\s#"']+\/\.github\/workflows\/[^\s#"']+)/gm;
 
+/** A workflow's text with its comments taken out (YAML `#` and the shell's, outside quotes): a comment is never a
+ *  permission or a step. search-loop's ci.yml says "any branch can ask for contents: write" in a comment, and that
+ *  line alone kept it from the PR rule (29 Nov 2026). */
+export function code(text) {
+  return String(text ?? "").split("\n").map((line) => {
+    let q = "";
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q) { if (c === q) q = ""; continue; }
+      if (c === "'" || c === '"') q = c;
+      else if (c === "#" && (i === 0 || /\s/.test(line[i - 1]))) return line.slice(0, i).trimEnd();
+    }
+    return line;
+  }).join("\n");
+}
+
 /** A reusable workflow's own text → does it ask for (or lean on) a write token, and does it push? */
 export function reusableWrites(text) {
-  const t = String(text ?? "");
+  const t = code(text);
   return /:\s*write\b/.test(t) || ((PUSH.test(t) || OPENS_PR.test(t) || OTHER_WRITE.test(t)) && !PERMISSIONS.test(t));
 }
-export function reusablePushes(text) { return PUSH.test(String(text ?? "")); }
+export function reusablePushes(text) { return PUSH.test(code(text)); }
 
 /** The trigger names under `on:` (block or inline form). */
 export function triggers(text) {
@@ -88,7 +104,7 @@ export function triggers(text) {
  * `called` maps each reusable `uses:` ref to reusableWrites() of its text (undefined = not read).
  */
 export function classifyWorkflow(file, text, called = {}, calledPushes = {}) {
-  const t = String(text ?? "");
+  const t = code(text);
   const on = triggers(t);
   // a workflow_call-only file runs in its CALLER's repo, never on this repo's main
   const callOnly = on.length > 0 && on.every((x) => x === "workflow_call");
