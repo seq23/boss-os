@@ -507,13 +507,14 @@ describe("Simone's cloud record answers", () => {
     expect(await row("SELECT status, output FROM tasks WHERE id = ?", id)).toEqual({ status: "queued", output: null });
   });
 
+  // The record is her own mail's subject: an outsider's subject never reaches mail_tail at all (simoneParity.test.ts).
   it.each(["request", "record"])("keeps a credential in the %s out of the model prompt", async (location) => {
     const token = 'fixture-runtime-"key"';
     const body = location === "request" ? `${original} My token is ${token}.` : original;
     const id = await fileSimoneMessage(env, { ...request, body }, undefined, 1);
     await env.DB.prepare(`INSERT INTO boss_inbound_mail
       (id, received_at, to_addr, from_addr, subject, dmarc_pass, authorised, outcome, why, bytes, reply_state)
-      VALUES ('iml_record_credential', 1, 'chief@example.test', 'sender@example.test', ?, 1, 0, 'REFUSED_SENDER', 'Fixture', 100, 'none_due')`)
+      VALUES ('iml_record_credential', 1, 'chief@example.test', 'sender@example.test', ?, 1, 1, 'SIMONE_QUEUED', 'Fixture', 100, 'none_due')`)
       .bind(token).run();
     const calls: string[] = [];
     expect(await routeSimoneWhenMacIsDown({ ...env, BOSS_PASSCODE: token }, 60 * 60_000, [{

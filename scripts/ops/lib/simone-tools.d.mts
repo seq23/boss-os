@@ -8,7 +8,7 @@ export function readBrokerageGoogle(path: unknown, recheck: () => boolean | Prom
 
 export function listenForSimoneTools(
   path: string,
-  call: { id: string; lease: number },
+  call: { id: string; lease: number; message?: { context?: string; thread_jobs?: unknown[] } },
   api: (method: string, path: string, body: { id: string; lease: number; tool: string; task?: unknown }) => Promise<{
     ok: boolean;
     receipt?: string;
@@ -19,4 +19,11 @@ export function listenForSimoneTools(
   }>,
   hasCredential: (text: string) => boolean,
   runConnector?: (bin: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => Partial<SpawnSyncReturns<string>>,
+  options?: {
+    readDraft?: (draft: { title: string; added: string }) => Promise<string | null> | string | null;
+    github?: {
+      run?: (command: string, args: string[], input?: string, cwd?: string) => Promise<string>;
+      verified?: (repo: string) => void | Promise<void>;
+    };
+  },
 ): Promise<{ receipts: string[]; close: () => Promise<void> }>;

@@ -11,6 +11,9 @@ permissions:
   contents: read
   issues: read
   pull-requests: read
+  # Posts the `chief-signoff-verdict` commit status on the PR head (a comment-started run reports its own
+  # check on main's commit, so the status is the one context that follows every re-evaluation).
+  statuses: write
 
 jobs:
   chief-signoff:

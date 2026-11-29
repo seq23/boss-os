@@ -11,18 +11,118 @@
  * it anywhere. The Worker half (`src/worker/boss/service/secretHandoff.ts`) encrypts and stores.
  */
 import { decodeHeader, parseMail } from "../../mail/parseMail.mjs";
+import VAULT from "../../../../scripts/vault/cloudflare-mapping.json" with { type: "json" };
 
 export const SECRET_REDACTED = "[secret redacted]";
 /** The Worker secret that encrypts a hand-off. Vendor-prefixed; never a reserved name. */
 export const SECRET_HANDOFF_KEY_NAME = "BOSS_OS_SECRET_HANDOFF_KEY";
 
-/** Detect an exact runtime credential in plain text or a serialized model request. */
+/*
+ * EVERY VAULT NAME IS A CREDENTIAL NAME (Simone parity with Wren/Walker, 28 Nov 2026). The scrub used to count only
+ * names ending PASSCODE, PASSWORD, SECRET, TOKEN, API_KEY, MAIL_KEY or SERVICE_ROLE_KEY, so GSC_SERVICE_ACCOUNT_JSON
+ * (the Workspace-delegation key), BOSS_OS_SECRET_HANDOFF_KEY (the vault key), every *_SECRET_KEY, *_KEY_P8, *_PAT and
+ * play-review code slipped past it. The names now come from scripts/vault/cloudflare-mapping.json, the names-only
+ * list the vault itself refuses to sync without (vault.mjs: a key in neither list aborts by name), so there is no
+ * hand-kept copy here. The old suffix rule stays for a name not yet in the vault. Two kinds of vault value are
+ * identifiers, not credentials, and counting them would refuse ordinary reads: a value that is only an email address
+ * (BOSS_NOTIFY_TO, KDP_ACCOUNT_EMAIL: every read of her own mail shows it), and a name that by its own suffix is an
+ * id or a key published by design (*_ID, *_PUBLISHABLE, *_PUBLIC_KEY, *_SITE_KEY), unless the old credential rule
+ * also names it. Public-repo drafts refuse new addresses separately (scripts/ops/simone/public-draft.mjs).
+ */
+export const VAULT_NAMES = Object.freeze([...new Set([...VAULT.secret_names, ...Object.keys(VAULT.not_synced)])]);
+const VAULT_NAME_SET = new Set(VAULT_NAMES);
+const CREDENTIAL_SUFFIX = /(?:_KEY|_JSON|_PAT|_P8|_CODE|_CONF)$/;
+const ADDRESSES_ONLY = /^\s*[^\s@,]+@[^\s@,]+\.[^\s@,]+(?:\s*,\s*[^\s@,]+@[^\s@,]+\.[^\s@,]+)*\s*$/;
+
+/** The env values the scrub hunts for: every vault name and every credential-shaped name, 8+ characters. */
+const PUBLIC_BY_NAME = /(?:_ID(?:_NEW)?|_PUBLISHABLE|_PUBLIC_KEY|_SITE_KEY)$/;
+const LEGACY_CREDENTIAL = /(?:PASSCODE|PASSWORD|SECRET|TOKEN|API_KEY|MAIL_KEY|SERVICE_ROLE_KEY)$/;
+export function credentialValues(env) {
+  return Object.entries(env ?? {}).filter(([name, value]) =>
+    (LEGACY_CREDENTIAL.test(name) || ((VAULT_NAME_SET.has(name) || CREDENTIAL_SUFFIX.test(name)) && !PUBLIC_BY_NAME.test(name))) &&
+    typeof value === "string" && value.length >= 8 && !ADDRESSES_ONLY.test(value)).map(([, value]) => value);
+}
+
+const B64_RUN = /[A-Za-z0-9+/_-](?:[A-Za-z0-9+/_-]|\r?\n(?=[A-Za-z0-9+/_-])){15,}={0,2}/g;
+const utf8 = new TextDecoder("utf-8", { fatal: false });
+function bytesText(bytes) { return utf8.decode(bytes); }
+function base64Bytes(run) {
+  let b = run.replace(/\r?\n/g, "").replace(/=+$/, "").replace(/-/g, "+").replace(/_/g, "/");
+  if (b.length % 4 === 1) b = b.slice(0, -1);
+  try {
+    const bin = atob(b);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  } catch { return null; }
+}
+function quotedPrintable(text) {
+  if (!/=(?:[0-9A-F]{2}|\r?\n)/i.test(text)) return null;
+  const soft = text.replace(/=\r?\n/g, "");
+  const bytes = [];
+  for (let i = 0; i < soft.length; i++) {
+    const hex = soft[i] === "=" ? /^[0-9A-F]{2}$/i.exec(soft.slice(i + 1, i + 3)) : null;
+    if (hex) { bytes.push(parseInt(hex[0], 16)); i += 2; continue; }
+    const code = soft.charCodeAt(i);
+    if (code < 0x80) bytes.push(code);
+    else bytes.push(...new TextEncoder().encode(soft[i]));
+  }
+  return bytesText(new Uint8Array(bytes));
+}
+
+/**
+ * The text as every reader could see it: as written, JSON-unescaped, quoted-printable decoded, and every base64 or
+ * base64url run decoded (a Gmail API body is base64url; a raw MIME part is base64 in 76-character lines, so runs
+ * may break at line ends; each run is tried at its four possible starts). Two rounds, so base64 inside quoted-printable and the reverse are read too. Bounded:
+ * at most 400 views. Pure.
+ */
+export function decodedViews(text) {
+  const start = String(text ?? "");
+  const views = [start];
+  const seen = new Set(views);
+  const add = (view) => {
+    if (typeof view === "string" && view.length >= 4 && !seen.has(view) && views.length < 400) { seen.add(view); views.push(view); }
+  };
+  const unescaped = start.replace(/\\r\\n|\\n|\\r/g, "\n").replace(/\\"/g, '"').replace(/\\u003d/gi, "=");
+  add(unescaped);
+  let round = [...views];
+  for (let depth = 0; depth < 2; depth++) {
+    const next = [];
+    for (const view of round) {
+      const qp = quotedPrintable(view);
+      if (qp) next.push(qp);
+      for (const [run] of view.matchAll(B64_RUN)) {
+        // A run glued to other letters ("key" + base64) starts off its 4-character grid: try each start.
+        const flat = run.replace(/\r?\n/g, "");
+        for (let skip = 0; skip < 4 && flat.length - skip >= 16; skip++) {
+          const bytes = base64Bytes(flat.slice(skip));
+          if (bytes && bytes.length >= 6) next.push(bytesText(bytes));
+        }
+      }
+    }
+    const before = views.length;
+    next.forEach(add);
+    round = views.slice(before);
+    if (!round.length) break;
+  }
+  return views;
+}
+
+/** Detect a runtime credential in plain text or a serialized request: literally, JSON-escaped, or encoded. */
 export function containsCredential(text, env) {
-  return Object.entries(env).some(([name, value]) =>
-    /(?:PASSCODE|PASSWORD|SECRET|TOKEN|API_KEY|MAIL_KEY|SERVICE_ROLE_KEY)$/.test(name) &&
-    typeof value === "string" && value.length >= 8 &&
-    (text.includes(value) || text.includes(JSON.stringify(value).slice(1, -1))),
-  );
+  const values = credentialValues(env);
+  if (!values.length) return false;
+  const views = decodedViews(text);
+  return values.some((value) => {
+    const escaped = JSON.stringify(value).slice(1, -1);
+    return views.some((view) => view.includes(value) || view.includes(escaped));
+  });
+}
+
+/** A `SECRET NAME=value` hand-off line with its value still in it, in any decoded view (mail Simone reads). Pure. */
+export function carriesSecretLine(text) {
+  return decodedViews(text).some((view) => [...view.matchAll(SECRET_LINE)].some(([, , value]) =>
+    !String(value).includes(SECRET_REDACTED) && String(value).trim().length >= 4));
 }
 
 /** Names no email may set: what a process, a loader or her seat reads for itself, and this door's own key. */

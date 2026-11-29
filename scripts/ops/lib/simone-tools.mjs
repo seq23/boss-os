@@ -2,9 +2,11 @@ import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import { homedir } from "node:os";
 import { simoneGitHub } from "../simone/github.mjs";
+import { runReadings } from "../simone/public-draft.mjs";
 import { googleAccess, macContext } from "./scorecard-readers.mjs";
 import { INVITE_INBOXES } from "../../../src/shared/boss/invitations/invitations.mjs";
 import { askClaudeJson } from "./duty-kit.mjs";
+import { carriesSecretLine } from "../../../src/shared/boss/service/secretLines.mjs";
 
 const PERSONAL_READS = {
   read_personal_mail: {
@@ -68,7 +70,7 @@ export async function readBrokerageGoogle(path, recheck, ctx = macContext()) {
     }
     evidence += decoder.decode();
     if (!await recheck()) return refused("GOOGLE_ACCOUNT_OFF");
-    if (evidence.includes(token)) return refused("SECRET_OUTPUT");
+    if (evidence.includes(token) || carriesSecretLine(evidence)) return refused("SECRET_OUTPUT");
     return { ok: true, receipt: "gmail", evidence };
   } catch {
     return refused("GOOGLE_COULD_NOT_CHECK");
@@ -76,9 +78,15 @@ export async function readBrokerageGoogle(path, recheck, ctx = macContext()) {
 }
 
 /** The model supplies a tool name and optional task id. Only the trusted parent attaches the lease. */
-export async function listenForSimoneTools(path, call, api, hasCredential, runConnector = spawnSync) {
+/** `options.readDraft` and `options.github` (the broker's run and repository checks) are for tests; production uses the real ones. */
+export async function listenForSimoneTools(path, call, api, hasCredential, runConnector = spawnSync, options = {}) {
   const receipts = [];
   let mailMaterial;
+  // Everything this run reads, so a draft PR to a public repository carries none of it (public-draft.mjs). The
+  // email's context and thread are read material too; her own request and standing instructions are not.
+  const readings = runReadings();
+  readings.add(call?.message?.context ?? "");
+  readings.add(call?.message?.thread_jobs ?? []);
   const server = createServer({ allowHalfOpen: true }, (client) => {
     let input = "";
     client.setEncoding("utf8");
@@ -94,11 +102,14 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
         const { tool, task } = JSON.parse(input);
         if (typeof tool !== "string") throw new Error("Missing tool name");
         const request = () => api("POST", "/tool", {
-          id: call.id, lease: call.lease, tool, ...(tool === "github" ? {} : { task }),
+          id: call.id, lease: call.lease, tool, task,
         });
         let result = await (tool === "read_mail_material" ? (mailMaterial ??= request()) : request());
         if (result.ok && tool === "github") {
-          result = await simoneGitHub(call, task, hasCredential, { recheck: async () => (await request()).ok });
+          result = await simoneGitHub(call, task, hasCredential, {
+            ...options.github, recheck: async () => (await request()).ok, readings,
+            ...(options.readDraft ? { readDraft: options.readDraft } : {}),
+          });
         }
         if (result.ok && result.brokerageRead && tool === "gmail") {
           const path = result.brokerageRead;
@@ -115,6 +126,8 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
         if (hasCredential(JSON.stringify(result))) output = { ok: false, code: "SECRET_OUTPUT" };
         else {
           output = result;
+          // A repository read is public already; everything else she read stays out of her drafts.
+          if (tool !== "github") readings.add(result);
           if (result.ok && (result.receipt || result.rows?.length)) receipts.push(tool);
         }
       } catch { /* A failed tool return contains neither private detail nor a completion receipt. */ }
