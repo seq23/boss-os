@@ -41,6 +41,8 @@ export const OWNER = "seq23";
 export const ADMIN_ROLE_ID = 5; // the repository admin role
 export const MAIN_RULESET = "lockdown: main";
 export const TAG_RULESET = "lockdown: release tags";
+/** The pull-request rule lives in its own ruleset, so the deploy key's bypass never reaches no-deletion or no-force-push. */
+export const PR_RULESET = "lockdown: main pull requests";
 export const TAG_REPOS = Object.freeze(["search-loop"]);
 export const PREVIEW_EXCLUDE = "noelle/*";
 /**
@@ -126,16 +128,28 @@ export function deployKeyReady(workflows, automationCommits = 0, key = {}) {
   return { ready: why.length === 0, why };
 }
 
-export function mainRulesetBody(repo, full = false) {
-  const bypass = [{ actor_id: ADMIN_ROLE_ID, actor_type: "RepositoryRole", bypass_mode: "pull_request" }];
-  if (full) bypass.push({ actor_id: null, actor_type: "DeployKey", bypass_mode: "always" });
-  const rules = [{ type: "deletion" }, { type: "non_fast_forward" }];
-  if (full) rules.push({ type: "pull_request", parameters: { required_approving_review_count: 0, dismiss_stale_reviews_on_push: false,
-    require_code_owner_review: false, require_last_push_approval: false, required_review_thread_resolution: false } });
+/**
+ * No deletion and no force-push of main: the admin (on PRs) is the only bypass, ever. The deploy key is never on this
+ * ruleset, so a leaked or later-added write key can still not delete or rewrite main (review of search-loop #50, 29 Nov 2026).
+ */
+export function mainRulesetBody() {
   return {
     name: MAIN_RULESET, target: "branch", enforcement: "active",
     conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
-    rules, bypass_actors: bypass,
+    rules: [{ type: "deletion" }, { type: "non_fast_forward" }],
+    bypass_actors: [{ actor_id: ADMIN_ROLE_ID, actor_type: "RepositoryRole", bypass_mode: "pull_request" }],
+  };
+}
+
+/** A PR with 0 approvals for main; the admin on PRs and the repo's main-only deploy key may push without one. */
+export function prRulesetBody() {
+  return {
+    name: PR_RULESET, target: "branch", enforcement: "active",
+    conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
+    rules: [{ type: "pull_request", parameters: { required_approving_review_count: 0, dismiss_stale_reviews_on_push: false,
+      require_code_owner_review: false, require_last_push_approval: false, required_review_thread_resolution: false } }],
+    bypass_actors: [{ actor_id: ADMIN_ROLE_ID, actor_type: "RepositoryRole", bypass_mode: "pull_request" },
+      { actor_id: null, actor_type: "DeployKey", bypass_mode: "always" }],
   };
 }
 
@@ -368,9 +382,14 @@ function evaluate(s) {
   if (s.rulesets) {
     const live = s.rulesets.find((r) => r.name === MAIN_RULESET);
     const full = !!s.readiness?.ready;
-    const d = rulesetDiff(live, mainRulesetBody(s.repo, full));
-    const others = s.rulesets.filter((r) => r.name !== MAIN_RULESET && r.name !== TAG_RULESET).map((r) => `${r.name}(${r.target},${r.enforcement})`);
-    add("main-ruleset", d.length ? "differs" : "ok", `${d.join("; ") || `deletion+force-push blocked${full ? ", PR required (0 approvals)" : ""}`}; bypass: ${full ? "admin on PRs + deploy key" : "admin on PRs (none for pushes)"}; classic protection: ${s.classic ? "yes" : s.classic === null ? "none" : "unread"}${others.length ? `; other rulesets: ${others.join(",")}` : ""}`);
+    const d = rulesetDiff(live, mainRulesetBody());
+    const others = s.rulesets.filter((r) => ![MAIN_RULESET, TAG_RULESET, PR_RULESET].includes(r.name)).map((r) => `${r.name}(${r.target},${r.enforcement})`);
+    add("main-ruleset", d.length ? "differs" : "ok", `${d.join("; ") || "deletion+force-push blocked"}; bypass: admin on PRs only (never a deploy key); classic protection: ${s.classic ? "yes" : s.classic === null ? "none" : "unread"}${others.length ? `; other rulesets: ${others.join(",")}` : ""}`);
+    const prLive = s.rulesets.find((r) => r.name === PR_RULESET);
+    if (full) {
+      const p = rulesetDiff(prLive, prRulesetBody());
+      add("pr-ruleset", p.length ? "differs" : "ok", p.join("; ") || "PR required (0 approvals); bypass: admin on PRs + deploy key");
+    } else if (prLive) add("pr-ruleset", "differs", "a PR ruleset exists on a repo whose bots are not on the deploy key yet; left in place, not removed");
     if (TAG_REPOS.includes(s.repo)) {
       const t = rulesetDiff(s.rulesets.find((r) => r.name === TAG_RULESET), tagRulesetBody());
       add("tag-ruleset", t.length ? "differs" : "ok", t.join("; ") || "refs/tags/v* create/update/delete: admin + deploy key only");
@@ -402,8 +421,12 @@ function applyRepo(s, api = ghApi) {
     return r;
   };
   if (s.rulesets) {
-    const want = mainRulesetBody(s.repo, !!s.readiness?.ready), live = s.rulesets.find((r) => r.name === MAIN_RULESET);
+    const want = mainRulesetBody(), live = s.rulesets.find((r) => r.name === MAIN_RULESET);
     if (rulesetDiff(live, want).length) call(live ? "PUT" : "POST", live ? `/rulesets/${live.id}` : "/rulesets", want, `main ruleset ${live ? "updated" : "created"}`);
+    if (s.readiness?.ready) {
+      const pw = prRulesetBody(), pl = s.rulesets.find((r) => r.name === PR_RULESET);
+      if (rulesetDiff(pl, pw).length) call(pl ? "PUT" : "POST", pl ? `/rulesets/${pl.id}` : "/rulesets", pw, `PR ruleset ${pl ? "updated" : "created"}`);
+    }
     if (TAG_REPOS.includes(s.repo)) {
       const tw = tagRulesetBody(), tl = s.rulesets.find((r) => r.name === TAG_RULESET);
       if (rulesetDiff(tl, tw).length) call(tl ? "PUT" : "POST", tl ? `/rulesets/${tl.id}` : "/rulesets", tw, `tag ruleset ${tl ? "updated" : "created"}`);
