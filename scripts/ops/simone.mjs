@@ -210,7 +210,8 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
         ...lease, text: reply, work: [...priorWork, ...work].slice(0, 100),
         ...(assignments.length ? { assignments } : {}), ...(stop ? { stop } : {}),
       });
-      if (result.replied) return { state: stop || result.refused ? "refused" : "done", id: call.id };
+      const unit = typeof call.message?.unit === "string" ? { unit: call.message.unit } : {};
+      if (result.replied) return { state: stop || result.refused ? "refused" : "done", id: call.id, ...unit };
       code = "RESULT_NOT_RECORDED";
       if (work.length) release = { partial: { text: reply, work } };
     }
@@ -348,7 +349,7 @@ async function main() {
   if (wake.stopped) return;
   if (checkFailed) process.exitCode = 1;
   const result = await runSimone({ api, run: (call, prompt) => runAgent(call, prompt, api), fallback: (call, prompt) => runAgent(call, prompt, api, "codex"), hasCredential: (text) => containsCredential(text, process.env) });
-  if (result.state === "done") console.log("OUTPUT: 1 Simone run recorded");
+  if (result.state === "done") console.log(`OUTPUT: 1 Simone run recorded${result.unit ? ` (daily unit ${result.unit})` : ""}`);
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");
   else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing: one more try, then it stops with a Notices line`); process.exitCode = 1; }

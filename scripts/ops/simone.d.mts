@@ -4,7 +4,7 @@ export interface SimoneCall {
   pendingHandoffs?: { employee: string; words: string }[];
   constraints?: string[];
   roster: { id: string; name: string; role: string; department: string }[];
-  message: { body: string; context?: string; source?: string; simone_done?: { lease: number; text: string; work: string[] }[] };
+  message: { body: string; context?: string; source?: string; simone_done?: { lease: number; text: string; work: string[] }[]; unit?: string };
 }
 
 export function codexAgentArgs(output: string, socket: string): string[];
@@ -19,4 +19,4 @@ export function runSimone(options: {
   run: (call: SimoneCall, prompt: string) => Promise<{ log: string; successful: boolean; receipts?: string[] }>;
   fallback?: (call: SimoneCall, prompt: string) => Promise<{ log: string; successful: boolean; receipts?: string[] }>;
   hasCredential?: (text: string) => boolean;
-}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
+}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;

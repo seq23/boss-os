@@ -74,6 +74,12 @@ describe("a bad HANDOFF line loses one item, never the run", () => {
   });
 });
 
+it("a daily unit's recorded run names its unit (the outcome check greps this)", async () => {
+  const f = fixture({ body: "Your unit of today’s daily work.", context: "", source: "simone_daily", unit: "duty" });
+  const run = async () => ({ log: jsonl(result("Resumed one duty.\nOUTPUT: 1 done")), successful: true, receipts: ["resume_recovered_duty"] });
+  expect(await runSimone({ api: f.api, run })).toEqual({ state: "done", id: "tsk_fixture", unit: "duty" });
+});
+
 describe("a stop after real work keeps that work; an empty run is released as empty", () => {
   it("a named stop after a tool receipt is released with the finished work", async () => {
     const f = fixture({ body: "Queue the errand and check my calendar.", context: "" });
