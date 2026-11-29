@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  actionsDiff, actionsTarget, classifyWorkflow, envDiff, mainRulesetBody, pagesDiff, pagesPass, pagesTarget,
+  actionsDiff, actionsTarget, classifyWorkflow, envDiff, mainRulesetBody, prRulesetBody, PR_RULESET, pagesDiff, pagesPass, pagesTarget,
   deployKeyReady, insightsRows, prRuleRow, reusableWrites, rulesetDiff, triggers, run, tagRulesetBody, verdict, MAIN_RULESET,
 } from "../scripts/ops/repo-lockdown.mjs";
 
@@ -106,9 +106,14 @@ describe("the live run sets every rule and the verdict is the read-back", () => 
   it("a repo where nothing pushes main gets the PR rule; one where Actions pushes gets deletion + force-push only", async () => {
     const quietRepo = fakeGitHub({ commits: [{ committer: { login: "web-flow" } }] });
     await run({ dryRun: false, repos: ["WPP-llm"], api: quietRepo.api, env: noCf, out: quiet });
-    expect(quietRepo.st.rulesets[0].rules.map((r: any) => r.type)).toEqual(["deletion", "non_fast_forward", "pull_request"]);
+    const named = (st: any, n: string) => st.rulesets.find((r: any) => r.name === n);
+    expect(named(quietRepo.st, MAIN_RULESET).rules.map((r: any) => r.type)).toEqual(["deletion", "non_fast_forward"]);
+    expect(named(quietRepo.st, PR_RULESET).rules.map((r: any) => r.type)).toEqual(["pull_request"]);
+    // the deploy key is never a bypass of no-deletion / no-force-push (review of search-loop #50)
+    expect(named(quietRepo.st, MAIN_RULESET).bypass_actors.some((a: any) => a.actor_type === "DeployKey")).toBe(false);
     const busy = fakeGitHub();
     await run({ dryRun: false, repos: ["p-n-p"], api: busy.api, env: noCf, out: quiet });
+    expect(busy.st.rulesets.map((r: any) => r.name)).toEqual([MAIN_RULESET]);
     expect(busy.st.rulesets[0].rules.map((r: any) => r.type)).toEqual(["deletion", "non_fast_forward"]);
   });
   it("a second live run on a locked repo writes nothing (idempotent)", async () => {
@@ -128,26 +133,32 @@ describe("the live run sets every rule and the verdict is the read-back", () => 
 });
 
 describe("the targets", () => {
-  it("a deploy-key repo: no deletion, no force-push, a PR with 0 approvals; admin on PRs + deploy key; no status checks", () => {
-    const b = mainRulesetBody("search-loop", true);
-    expect(b.rules.map((r: any) => r.type)).toEqual(["deletion", "non_fast_forward", "pull_request"]);
-    expect(b.rules[2].parameters.required_approving_review_count).toBe(0);
+  it("a deploy-key repo: main's no-deletion / no-force-push stay admin-only; the PR rule (0 approvals) is its own ruleset, admin on PRs + deploy key", () => {
+    const m = mainRulesetBody();
+    expect(m.rules.map((r: any) => r.type)).toEqual(["deletion", "non_fast_forward"]);
+    expect(m.bypass_actors).toEqual([{ actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request" }]);
+    const b = prRulesetBody();
+    expect(b.name).not.toBe(m.name);
+    expect(b.rules.map((r: any) => r.type)).toEqual(["pull_request"]);
+    expect(b.rules[0].parameters.required_approving_review_count).toBe(0);
     expect(b.bypass_actors).toEqual([{ actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request" }, { actor_id: null, actor_type: "DeployKey", bypass_mode: "always" }]);
+    // a deploy key added to the main ruleset by hand is a difference, never ok
+    expect(rulesetDiff({ ...m, bypass_actors: [...m.bypass_actors, { actor_id: null, actor_type: "DeployKey", bypass_mode: "always" }] }, m)[0]).toMatch(/^bypass=/);
   });
   it("any other repo: no deletion, no force-push, no bypass for pushes, never the Actions app (GitHub 422s it on a personal repo)", () => {
-    const b = mainRulesetBody("p-n-p", false);
+    const b = mainRulesetBody();
     expect(b.rules.map((r: any) => r.type)).toEqual(["deletion", "non_fast_forward"]);
     expect(b.bypass_actors).toEqual([{ actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "pull_request" }]);
     expect(rulesetDiff({ ...b, rules: [...b.rules, PR_RULE] }, b)).toEqual(["extra pull_request rule"]);
   });
   it("a live ruleset that drifted is a difference: evaluate mode, a status check, a wider bypass, a missing rule", () => {
-    const want = mainRulesetBody("p-n-p", true);
+    const want = prRulesetBody();
     expect(rulesetDiff({ ...want }, want)).toEqual([]);
     expect(rulesetDiff({ ...want, enforcement: "evaluate" }, want)).toEqual(["enforcement=evaluate"]);
     expect(rulesetDiff({ ...want, rules: [...want.rules, { type: "required_status_checks" }] }, want)).toEqual(["requires status checks"]);
     expect(rulesetDiff({ ...want, bypass_actors: [{ actor_id: 5, actor_type: "RepositoryRole", bypass_mode: "always" }] }, want)[0]).toMatch(/^bypass=/);
-    expect(rulesetDiff({ ...want, rules: [want.rules[0], PR_RULE] }, want)).toEqual(["no non_fast_forward rule"]);
-    expect(rulesetDiff({ ...want, rules: [want.rules[0], want.rules[1], { type: "pull_request", parameters: { ...PR_RULE.parameters, required_approving_review_count: 1 } }] }, want))
+    expect(rulesetDiff({ ...mainRulesetBody(), rules: [{ type: "deletion" }, PR_RULE] }, mainRulesetBody())).toEqual(["no non_fast_forward rule", "extra pull_request rule"]);
+    expect(rulesetDiff({ ...want, rules: [{ type: "pull_request", parameters: { ...PR_RULE.parameters, required_approving_review_count: 1 } }] }, want))
       .toEqual(["pull_request.required_approving_review_count=1"]);
     expect(rulesetDiff(undefined, want)).toEqual(["missing"]);
   });
