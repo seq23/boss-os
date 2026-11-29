@@ -40,14 +40,26 @@ const CREDENTIAL = /KEY|TOKEN|SECRET|PASSCODE|PASSWORD|COOKIE|AUTH/i;
 /** An answer the caller can use: not empty, valid JSON when JSON was asked for, and passing the caller's check. */
 export function usableAnswer(text, input) {
   if (typeof text !== "string" || !text.trim()) return false;
-  if (input.json && !readJsonObject(text)) return false;
+  if (input.json) {
+    const answer = readJsonObject(text);
+    if (!answer) return false;
+    // A seat is told the schema but not bound by it: an answer missing a required key is no answer, so a caller
+    // never reads an absent field as "nothing found".
+    const required = Array.isArray(input.json.schema?.required) ? input.json.schema.required : [];
+    if (required.some((k) => !(k in answer))) return false;
+  }
   if (input.accept && !input.accept(text)) return false;
   return true;
 }
 
+/** What a seat or the API is told about the answer's shape: the same JSON Schema the free lanes are bound to. */
+function jsonRule(input) {
+  return input.json ? `\nAnswer with one JSON object only, no prose, matching this JSON Schema:\n${JSON.stringify(input.json.schema)}` : "";
+}
+
 /** The seat prompt: the job's instruction, the evidence rule, then the source. */
 export function seatPrompt(input) {
-  return `${input.instruction}\n\n${EVIDENCE}${input.json ? `\nAnswer with one JSON object only.` : ""}\n----------\n${input.source}`;
+  return `${input.instruction}\n\n${EVIDENCE}${jsonRule(input)}\n----------\n${input.source}`;
 }
 
 /** Lane 1: her Claude seat, one tool-less turn. Returns the answer text or null. */
@@ -90,7 +102,7 @@ export async function apiCredit(input, env = process.env, post = fetch) {
         model: SEAT_MODEL,
         max_tokens: input.maxOutputTokens,
         temperature: 0,
-        system: `${input.instruction}\n\n${EVIDENCE.replace("after the line of dashes", "of the user message")}${input.json ? "\nAnswer with one JSON object only." : ""}`,
+        system: `${input.instruction}\n\n${EVIDENCE.replace("after the line of dashes", "of the user message")}${jsonRule(input)}`,
         messages: [{ role: "user", content: input.source }],
       }),
     });
@@ -109,6 +121,12 @@ export async function apiCredit(input, env = process.env, post = fetch) {
  * The result says which lane answered in `provider` ("claude-seat", "codex-seat", the free lane's own name, or
  * "anthropic-api").
  */
+/**
+ * A seat whose run failed (its limit, a hang, no binary) is out for the rest of this process, so one duty run tries
+ * it once, not once per message. Keyed by the lane function, so a test's own lanes start fresh.
+ */
+const laneDown = new WeakSet();
+
 export async function readAnyModel(input, credentials = process.env, recordRead, deps = {}) {
   // A test run never reaches her real seats or the API unless it hands in its own lanes.
   const testing = !!(process.env.VITEST || credentials?.VITEST);
@@ -122,10 +140,12 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
   };
   if (!input.webSearch) {
     const prompt = seatPrompt(input);
-    const seat = claude(prompt, { env: credentials });
-    if (usableAnswer(seat, input)) return answered("claude-seat", seat);
-    const second = codex(prompt, { env: credentials });
-    if (usableAnswer(second, input)) return answered("codex-seat", second);
+    for (const [lane, provider] of [[claude, "claude-seat"], [codex, "codex-seat"]]) {
+      if (laneDown.has(lane)) continue;
+      const text = lane(prompt, { env: credentials });
+      if (text == null) { laneDown.add(lane); continue; }
+      if (usableAnswer(text, input)) return answered(provider, text);
+    }
   }
   const freeResult = await free(input, credentials, recordRead);
   if (freeResult.status === "ok" || freeResult.status === "refused" || input.webSearch) return freeResult;

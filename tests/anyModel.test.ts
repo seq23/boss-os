@@ -59,6 +59,21 @@ describe("every model before a stop (owner, 29 Nov 2026)", () => {
     expect(await readAnyModel({ ...input, accept: (t: string) => t === "yes" }, {}, undefined, picky.deps)).toMatchObject({ provider: "codex-seat" });
   });
 
+  it("shows a seat the JSON Schema and moves on when a required key is missing", async () => {
+    const asked = { ...input, json: { name: "verdict", schema: { type: "object", required: ["verdict"], properties: { verdict: { type: "string" } } } } };
+    let prompt = "";
+    const run = lanes({ codex: '{"verdict":"keep"}' });
+    (run.deps as any).claude = (p: string) => { prompt = p; run.calls.push("claude"); return '{"answer":"keep"}'; };
+    expect(await readAnyModel(asked, {}, undefined, run.deps)).toMatchObject({ provider: "codex-seat" });
+    expect(prompt).toContain('"required":["verdict"]');
+  });
+
+  it("tries a seat whose run failed only once per run, not once per message", async () => {
+    const run = lanes({ free: { status: "ok", provider: "gemini", text: "yes" } });
+    for (let i = 0; i < 3; i++) await readAnyModel(input, {}, undefined, run.deps);
+    expect(run.calls).toEqual(["claude", "codex", "free", "free", "free"]);
+  });
+
   it("sends a web-search read to the free lanes alone (only they search)", async () => {
     const run = lanes({ claude: "yes", api: "yes" });
     await readAnyModel({ ...input, worker: "monique", webSearch: true }, {}, undefined, run.deps);
