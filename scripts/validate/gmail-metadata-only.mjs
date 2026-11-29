@@ -120,16 +120,6 @@ const CONTENT_EXCEPTIONS = new Map([
         && /lpReplyThread\(id, access, readGmailJson\)/.test(src)
         && /read = readWorkerSource/.test(src) && !/writeFileSync|console\.log/.test(src),
       "use the existing paginated Gmail and full-thread readers, use the shared model route and do not log or write raw messages"],
-      // 29 Nov 2026: the exception was granted for failed-payment notices, never for opening every message in
-      // a mailbox (2,776 full threads in one run). A full thread is loaded in exactly one place, only for a
-      // message a metadata triage marked worth reading, and it is bounded before the reader sees it.
-      [(src) => (src.match(/await load\(/g) ?? []).length === 1
-        && /worth = await triageToniMessages\(\{ headers: meta, rule, read \}\)/.test(src)
-        && /headers = \(ids, access\) => gmailHeadersFor\(access, ids, guardedFetch\)/.test(src)
-        && /filter\(\(id\) => !done\(id\) && worth\.get\(id\) === true\)/.test(src)
-        && /classifyToniThread\(boundThread\(await load\(threadId, access\), targets\), targets, rule, read\)/.test(src)
-        && /export const MESSAGE_CHARS = \d[\d_]*;/.test(src) && /export const THREAD_CHARS = \d[\d_]*;/.test(src),
-      "a full thread is opened only for a message the metadata triage marked worth reading, and it is bounded first"],
     ],
   }],
   ["lib/simone-tools.mjs", {

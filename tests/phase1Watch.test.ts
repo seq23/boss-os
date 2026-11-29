@@ -5,14 +5,14 @@
  * The incident behind the billing watch: GitHub mailed "We had a problem billing your account" (payment
  * attempts failing) while its metered use was covered by included discounts, and nothing told her.
  */
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading,
 } from "../scripts/ops/risk-watch.mjs";
-import { boundThread, classifyToniThread, MESSAGE_CHARS, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, triageToniMessages } from "../scripts/ops/lib/toni-mail.mjs";
+import { boundThread, classifyToniThread, MESSAGE_CHARS, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages } from "../scripts/ops/lib/toni-mail.mjs";
 import { headersFrom, isTriage, openAll } from "./helpers/toniTriage";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morning.mjs";
@@ -143,6 +143,40 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
       load: async () => [], headers: async (ids: string[]) => (await headersFrom(all)(ids)).slice(1), read: triageWith(() => false) as never });
     expect(out.why).toMatch(/omitted/);
     expect(out.handled).toBe(0);
+  });
+
+  it("the triage read asks Gmail for metadata with exactly From, Subject and Date, never a body", async () => {
+    const asked: string[] = [];
+    const readJson = async (url: string) => {
+      asked.push(url);
+      return { internalDate: String(NOW), payload: { headers: [{ name: "From", value: "billing@vendor.example" }, { name: "Subject", value: "Your receipt" }] } };
+    };
+    const rows = await toniHeaders(["a1", "b2"], "fixture", readJson);
+    expect(rows).toEqual([
+      { id: "a1", from: "billing@vendor.example", subject: "Your receipt", at: NOW },
+      { id: "b2", from: "billing@vendor.example", subject: "Your receipt", at: NOW },
+    ]);
+    expect(asked).toHaveLength(2);
+    for (const url of asked) {
+      const u = new URL(url);
+      expect(u.origin + u.pathname).toMatch(/^https:\/\/gmail\.googleapis\.com\/gmail\/v1\/users\/me\/messages\/[a-z0-9]+$/);
+      expect(u.searchParams.get("format")).toBe("metadata");
+      expect(u.searchParams.getAll("metadataHeaders")).toEqual(["From", "Subject", "Date"]);
+    }
+    await expect(toniHeaders(["../threads/x"], "fixture", readJson)).rejects.toThrow(/id refused/);
+  });
+
+  it("the full-thread exception stays narrow: one load, only for triaged candidates, bounded first", () => {
+    // The validate:gmail content exception was granted for charge notices, never for opening every message in
+    // a mailbox (29 Nov 2026: 2,776 full threads in one run). This pins the narrowing at the source.
+    const src = readFileSync(new URL("../scripts/ops/lib/toni-mail.mjs", import.meta.url), "utf8");
+    expect((src.match(/await load\(/g) ?? []).length).toBe(1);
+    expect(src).toMatch(/worth = await triageToniMessages\(\{ headers: meta, rule, read \}\)/);
+    expect(src).toMatch(/headers = \(ids, access\) => toniHeaders\(ids, access\)/);
+    expect(src).toMatch(/filter\(\(id\) => !done\(id\) && worth\.get\(id\) === true\)/);
+    expect(src).toMatch(/classifyToniThread\(boundThread\(await load\(threadId, access\), targets\), targets, rule, read\)/);
+    expect(src).toContain('export const TRIAGE_FIELDS = "format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date";');
+    expect(src).not.toMatch(/format=raw|\.snippet/);
   });
 });
 

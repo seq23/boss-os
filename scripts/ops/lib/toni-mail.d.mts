@@ -33,4 +33,6 @@ export function reconcileToniReadings(readings: Reading[], previous?: Record<str
 export type DayCounts = { source: number; handled: number; unread: string[]; refused?: number };
 export function mailCounts(mail: { count: number; handled: number; why: string | null; id: string; refused?: number }[], previous?: Record<string, DayCounts>, now?: number): Record<string, DayCounts>;
 export function readGmailJson(url: string, access: string): Promise<Record<string, unknown>>;
+export const TRIAGE_FIELDS: string;
+export function toniHeaders(ids: string[], access: string, readJson?: (url: string, access: string) => Promise<any>, parallel?: number): Promise<HeaderRow[]>;
 export function countsLine(job: string, counts: Record<string, DayCounts>, now?: number): string;

@@ -160,29 +160,14 @@ export async function googleToken(scope, sub, fetchImpl = fetch) {
 
 /** Message ids, From and Subject for a Gmail search — metadata only, never a body. */
 export async function gmailHeaders(token, q, max = 25, fetchImpl = fetch) {
-  const r = await fetchImpl(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${max}&q=${encodeURIComponent(q)}`, { headers: { authorization: `Bearer ${token}` } });
-  if (!r.ok) throw new Error(`gmail ${r.status}`);
-  const rows = await gmailHeadersFor(token, ((await r.json()).messages ?? []).map((m) => m.id), fetchImpl);
-  return rows.map(({ id, from, subject, at }) => ({ id, from, subject, date: new Date(at).toISOString().slice(0, 10) }));
-}
-
-/**
- * THE ONE METADATA READER (29 Nov 2026): From, Subject, Date and Gmail's arrival time for the ids given,
- * never a body, a raw message or a snippet. A few at a time, in the order asked. `at` is internalDate (ms).
- */
-export async function gmailHeadersFor(token, ids, fetchImpl = fetch, { parallel = 8 } = {}) {
-  const one = async (id) => {
-    const r = await fetchImpl(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`, { headers: { authorization: `Bearer ${token}` } });
-    if (!r.ok) throw new Error(`gmail ${r.status}`);
-    const msg = await r.json();
+  const g = async (u) => { const r = await fetchImpl(u, { headers: { authorization: `Bearer ${token}` } }); if (!r.ok) throw new Error(`gmail ${r.status}`); return r.json(); };
+  const list = await g(`https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=${max}&q=${encodeURIComponent(q)}`);
+  const out = [];
+  for (const m of list.messages ?? []) {
+    const msg = await g(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date`);
     const h = Object.fromEntries((msg.payload?.headers ?? []).map((x) => [x.name.toLowerCase(), x.value]));
-    const at = Number(msg.internalDate);
-    return { id, from: h.from ?? "", subject: repairMojibake(h.subject ?? "").slice(0, 160), at: Number.isFinite(at) ? at : Date.now() };
-  };
-  const out = new Array(ids.length);
-  let next = 0;
-  const worker = async () => { while (next < ids.length) { const i = next++; out[i] = await one(ids[i]); } };
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(parallel, ids.length)) }, worker));
+    out.push({ id: m.id, from: h.from ?? "", subject: repairMojibake(h.subject ?? "").slice(0, 160), date: new Date(Number(msg.internalDate ?? Date.now())).toISOString().slice(0, 10) });
+  }
   return out;
 }
 

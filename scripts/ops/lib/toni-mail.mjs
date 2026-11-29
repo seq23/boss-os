@@ -3,7 +3,8 @@ import { dayOf } from "../../../src/shared/boss/schedule/clock.mjs";
 import { readWorkerSource } from "../../../src/worker/boss/router/freeModel.ts";
 import { readJsonObject } from "../../../src/worker/boss/router/types.ts";
 import { listLpTargets, lpReplyThread } from "../lp-positive.mjs";
-import { PERSONAL_GMAIL, askClaudeJson, fromDomain, gmailHeadersFor, googleToken, movedReadings, stateMap } from "./duty-kit.mjs";
+import { repairMojibake } from "../../../src/shared/boss/mail/subject.mjs";
+import { PERSONAL_GMAIL, askClaudeJson, fromDomain, googleToken, movedReadings, stateMap } from "./duty-kit.mjs";
 import { heldLine, holdForPerson, messageLink, stillUncertain } from "./held-for-person.mjs";
 
 const DAY = 86_400_000;
@@ -97,7 +98,7 @@ export async function gmailProfile(access, fetchImpl = fetch) {
   return { status: response.status, address, body };
 }
 
-const GMAIL_READ_PATH = /^\/gmail\/v1\/users\/me\/(?:messages(?:\/[A-Za-z0-9_-]+\/attachments\/[A-Za-z0-9_-]+)?|threads\/[A-Za-z0-9_-]+)$/;
+const GMAIL_READ_PATH = /^\/gmail\/v1\/users\/me\/(?:messages(?:\/[A-Za-z0-9_-]+(?:\/attachments\/[A-Za-z0-9_-]+)?)?|threads\/[A-Za-z0-9_-]+)$/;
 
 export async function readGmailJson(url, access) {
   const endpoint = new URL(url);
@@ -236,10 +237,27 @@ export async function triageToniMessages({ headers, rule, read = readWorkerSourc
   return worth;
 }
 
-const guardedFetch = (url, init) => {
-  if (new URL(url).origin !== "https://gmail.googleapis.com") throw new Error("Gmail API read endpoint refused");
-  return fetch(url, { ...init, method: "GET", redirect: "error", signal: AbortSignal.timeout(30_000) });
-};
+/** One message's metadata request: From, Subject and Date only, never a body, a raw message or a snippet. */
+export const TRIAGE_FIELDS = "format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date";
+
+/**
+ * THE TRIAGE READ (29 Nov 2026): sender, subject and Gmail's arrival time for the ids given, a few at a time, in
+ * the order asked, through this file's own GET-only, host-pinned reader. `at` is internalDate (ms).
+ */
+export async function toniHeaders(ids, access, readJson = readGmailJson, parallel = 8) {
+  const one = async (id) => {
+    if (!/^[A-Za-z0-9_-]+$/.test(String(id))) throw new Error("Gmail message id refused");
+    const msg = await readJson(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}?${TRIAGE_FIELDS}`, access);
+    const h = Object.fromEntries((msg.payload?.headers ?? []).map((x) => [String(x.name).toLowerCase(), x.value]));
+    const at = Number(msg.internalDate);
+    return { id, from: h.from ?? "", subject: repairMojibake(h.subject ?? "").slice(0, 160), at: Number.isFinite(at) ? at : Date.now() };
+  };
+  const out = new Array(ids.length);
+  let next = 0;
+  const worker = async () => { while (next < ids.length) { const i = next++; out[i] = await one(ids[i]); } };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(parallel, ids.length)) }, worker));
+  return out;
+}
 
 /**
  * Keep successful verdicts in the duty's existing state while an unread source holds the window open.
@@ -255,7 +273,7 @@ const guardedFetch = (url, init) => {
 export async function scanToniMailbox({
   token, rule, previous = {}, now = Date.now(), list = (access, query) => listLpTargets(access, query, readGmailJson),
   load = (id, access) => lpReplyThread(id, access, readGmailJson), read,
-  headers = (ids, access) => gmailHeadersFor(access, ids, guardedFetch), mailbox = "me", fullReads = FULL_READS_PER_RUN,
+  headers = (ids, access) => toniHeaders(ids, access), mailbox = "me", fullReads = FULL_READS_PER_RUN,
 }) {
   const floor = now - rule.days * DAY;
   const since = Math.min(floor, previous.pendingSince ?? previous.through ?? floor);
