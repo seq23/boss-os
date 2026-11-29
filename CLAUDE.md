@@ -225,7 +225,7 @@ pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads thi
    (`NAMED STOP [OWNER_MAIL_HELD]`, a fix job), never dropped and never a question to her; an email that
    truly needs her today (`trulyNeedsHer`: she must act, and it is not about the system's own work) is
    never held: it goes with the best repair and the team gets the fix job. No sender writes her address in this
-   repo: `ownerTo` reads `BOSS_NOTIFY_TO` (the vault; the repo secret on a cloud run). The weekly count
+   repo: `ownerTo` reads `BOSS_NOTIFY_TO` (the vault; the `reviewed-main` environment key on a cloud run). The weekly count
    is `scripts/ops/owner-mail-count.mjs`. Pinned by `tests/ownerDoor.test.ts`, which fails on any file
    that holds a mail transport and does not send through the door.
 

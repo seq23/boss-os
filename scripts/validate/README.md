@@ -189,3 +189,11 @@ violations) on breach and proves its own detection with a self-test fixture run.
   migrations or zero replayed tables hard-fails; no base is the named stop
   `MIGRATION_GUARD_NO_BASE`.** 31-check self-test, including a throwaway git repo proving only
   new/changed files are checked.
+
+- `keys-stay-on-main.mjs` (`npm run validate:keys-on-main`, in `validate:scans`) — 28 Nov 2026. Every
+  Actions key lives in the main-only `reviewed-main` environment and none is repository-scoped (so
+  Simone's drafts may open PRs here: `requireIsolation` in `scripts/ops/noelle-github.mjs`). Fails on a
+  job that reads a key (`secrets.X`, `secrets[...]`, `toJSON(secrets)`, or `secrets:` passed to a
+  reusable workflow) without `environment: reviewed-main`, and on any key read in a workflow a pull
+  request, PR comment or non-main push can start (a reusable workflow inherits its callers' triggers).
+  **Rule 0: no workflows, or no key-reading job, hard-fails.** 18-fixture self-test.
