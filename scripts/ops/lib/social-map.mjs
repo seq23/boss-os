@@ -36,6 +36,7 @@ export const POSTING_PATTERNS = [
   /api\.pinterest\.com\/v5\/pins/,
   /api\.(twitter|x)\.com\/2\/tweets/,
   /api\.linkedin\.com\/(v2\/ugcPosts|rest\/posts)/,
+  /graph\.threads\.net[^"'`\s]*|\/me\/threads_publish\b/,
 ];
 export const PIN_FEED_PATH = /(^|\/)pinfeed[^/]*(\/|$)/;
 

@@ -79,7 +79,7 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted"]);
 
 /**
  * The backlink orders of the newest WEEK (Noelle runs daily since 23 Nov 2026, so a week is the 7 days
@@ -144,6 +144,48 @@ growthRoutes.post("/noelle/control/set", async (c) => {
   if (!r.value) throw badRequest("That control change was refused", `${r.error}: send { state: run|paused|stopped, redirect?, caps? }`);
   await setSetting(c.env.DB, NOELLE_CONTROL_KEY, JSON.stringify(r.value));
   return ok(c, r.value);
+});
+
+// Her replies (29 Nov 2026, the approved plan step 9; growth/replies.ts). Her broker's verbs use the machine token;
+// the batch page and its buttons are her session's only (not in NOELLE_PATHS).
+growthRoutes.post("/noelle/replies", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const { recordDrafts } = await import("../growth/replies");
+  try { return ok(c, await recordDrafts(c.env, await c.req.json<any>().catch(() => null)), 201); }
+  catch (e) { throw badRequest("The drafts were refused", String((e as Error)?.message ?? e).slice(0, 300)); }
+});
+growthRoutes.get("/noelle/replies/next", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const { nextThreadsDraft } = await import("../growth/replies");
+  return ok(c, { draft: await nextThreadsDraft(c.env) });
+});
+growthRoutes.post("/noelle/replies/posted", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const { markPosted } = await import("../growth/replies");
+  const b = await c.req.json<any>().catch(() => null);
+  try { return ok(c, await markPosted(c.env, String(b?.id ?? ""), String(b?.permalink ?? ""), "api")); }
+  catch (e) { throw badRequest("Not recorded", String((e as Error)?.message ?? e).slice(0, 300)); }
+});
+growthRoutes.get("/replies/sitting/:day", async (c) => {
+  const day = c.req.param("day");
+  if (!/^\d{4}-\d\d-\d\d$/.test(day)) throw badRequest("A sitting is a date", "YYYY-MM-DD");
+  const { sittingPage } = await import("../growth/replies");
+  return c.html(await sittingPage(c.env, day));
+});
+growthRoutes.post("/replies/:id/:what", async (c) => {
+  const { markPosted, markSkipped } = await import("../growth/replies");
+  const id = c.req.param("id"), what = c.req.param("what");
+  const form = await c.req.parseBody().catch(() => ({} as Record<string, unknown>));
+  const back = async () => {
+    const r = await c.env.DB.prepare(`SELECT sitting_day FROM reply_drafts WHERE id = ?`).bind(id).first<{ sitting_day: string | null }>();
+    return c.redirect(r?.sitting_day ? `/api/boss/growth/replies/sitting/${r.sitting_day}` : "/?tab=growth", 303);
+  };
+  try {
+    if (what === "posted") await markPosted(c.env, id, String(form.permalink ?? "").trim(), "owner");
+    else if (what === "skip") await markSkipped(c.env, id);
+    else throw badRequest("Unknown action", "posted or skip");
+  } catch (e) { if (e instanceof AppError) throw e; throw badRequest("Not recorded", String((e as Error)?.message ?? e).slice(0, 300)); }
+  return back();
 });
 
 /**

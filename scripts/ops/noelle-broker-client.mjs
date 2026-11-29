@@ -11,7 +11,7 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 export const SOCK = process.env.NOELLE_BROKER_SOCK_FIXED ?? "__SOCK__";
-export const FILE_ARGS = Object.freeze({ "open-pr": [3], backlinks: [1] });
+export const FILE_ARGS = Object.freeze({ "open-pr": [3], backlinks: [1], "reply-draft": [0] });
 export const FILE_MAX = 200_000;
 
 export function request(argv, cwd = process.cwd()) {

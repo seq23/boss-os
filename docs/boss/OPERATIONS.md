@@ -1116,6 +1116,23 @@ queue. The reviewer posts a current-head PASS outside her session. The landing b
 same repository allowlist and checks the PR against its opening receipt. She keeps code task
 sheets in `~/Work/noelle/tasks/` and manages growth work in her playbooks and handoff.
 
+**Replies (29 Nov 2026, the owner's approved plan).**
+- **Drafting.** Noelle drafts replies to public Reddit, Quora and Threads threads by her playbook, `scripts/ops/noelle/replies.md`, which is appended to her persona. She chooses threads that rank on Google or that AI answers cite, and scores each one honestly from 1 to 10 (method adapted from Social Cue).
+- **Checking.** She sends the drafts with `noelle-tool reply-draft <file.json>`.
+  - Boss OS (`src/worker/boss/growth/replies.ts`, table `reply_drafts`, migration 0387) checks each draft's shape and keeps one per thread, ever.
+  - A free model then reads each draft against `CHECK_PROMPT` (`src/shared/boss/growth/replies.mjs`): disclosure inside the reply, the answer first, no customer voice, no CROA promise, no template, the community's rules.
+- **Booking.** On Wednesday nights the heartbeat (`noelleWatch`) books the sitting when 4 or more threads are worth it:
+  - a block on her calendar, Sunday 10:00 Central, with no guests;
+  - one line in Noelle's morning section linking the batch page, `/api/boss/growth/replies/sitting/<day>`.
+  - With fewer, the week is skipped and a ledger row says so.
+- **The sitting.** The coordinator follows the `reddit-sitting` skill: each reply is pre-filled in that account's own Chrome profile, she presses Post, and the permalink goes into the page.
+  - Reddit and Quora are never submitted by code.
+  - On Sunday nights, a reply she did not post is carried once, then dropped, each with a reason.
+- **Threads.** A Threads draft that carries the post's id goes out through Meta's official API with `noelle-tool threads-post`:
+  - only the checked text Boss OS holds;
+  - at most 3 a day per account, using vault `THREADS_TOKEN_SEQ23`, `THREADS_TOKEN_PBS` and `THREADS_TOKEN_AP`.
+- **The ledger.** Every booking, post, carry and drop is a `reply` row in the ledger.
+
 Owner-verified email reaches Noelle via a `#noelle` tag, her name as a word anywhere in the subject,
 or a first line opening with her name. The same Mac claim loop answers messages from her Boss OS
 page. A call relies on the owner check at intake. Forwarded text and outside sources are data.

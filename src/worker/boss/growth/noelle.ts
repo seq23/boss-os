@@ -43,6 +43,7 @@ import { recordAgentDecision } from "../routes/decisions";
 import { noelleDecision } from "../../../shared/boss/decisions/decisions.mjs";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { BACKLINKS, topicOf, namingProblems } from "../../../shared/boss/growth/director.mjs";
+import { SITTING } from "../../../shared/boss/growth/replies.mjs";
 
 const DAY_MS = 86_400_000;
 const parse = <T>(t: unknown, d: T): T => { try { return typeof t === "string" ? JSON.parse(t) : d; } catch { return d; } };
@@ -309,7 +310,14 @@ export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof 
   const missed = didNotRunLine(runs, today);
   if (missed) lines.push(missed);
   // Item 9: Sunday's heartbeat writes the week ahead, so it is in Monday's morning email.
-  if (new Date(`${today}T12:00:00Z`).getUTCDay() === 0) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  if (dow === 0) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
+  // Her replies (29 Nov 2026, growth/replies.ts): drafts the model could not read are checked again; Wednesday books
+  // Sunday's 10:00 sitting (her calendar + this line, in Thursday's email); Sunday night closes it (carry once, drop).
+  const replies = await import("./replies");
+  await replies.recheckDrafted(env, now);
+  if (dow === SITTING.bookOn) lines.push(await replies.bookSitting(env, now));
+  if (dow === SITTING.weekday) await replies.closeSitting(env, now);
   for (const x of escalations(runs.filter((r) => r.day <= today))) {
     const key = `noelle:escalate:${x.stop}:${today}`;
     const have = await db.prepare(`SELECT 1 FROM boss_task_notices WHERE task_id = ? LIMIT 1`).bind(key).first();
