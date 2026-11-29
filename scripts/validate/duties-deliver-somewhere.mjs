@@ -99,7 +99,7 @@ const INSTALLER = "scripts/ops/install-agent-launchd.sh";
 const READERS = "src/worker/boss/health/readers.ts";
 const MATERIALISE = "src/worker/boss/duties/materialise.ts";
 const FIXED_FREE_LOCAL_READERS = new Map([
-  ["interest-extract.mjs", /\breadWorkerSource\(/],
+  ["interest-extract.mjs", /\b(?:readAnyModel|readWorkerSource)\(/],
   ["interest-grid.mjs", /\bresolveIssuers\(/],
   ["interest-match.mjs", /\bresolveIssuers\(/],
   ["ledger-hunt.mjs", /\bresolveIssuers\(/],
@@ -374,7 +374,7 @@ function scan() {
       ? read(READERS).split("\n").filter((line) => !/^\s*(#|\/\/|\*|\/\*)/.test(line)).join("\n")
       : jobName ? workerJobCode(jobName) : null;
     const fixedFreeReader = FIXED_FREE_LOCAL_READERS.get(jobScript)
-      ?? (usesFixedFreeReader(duty.id) ? /\b(?:readWorkerSource|readToniMail)\(/ : null);
+      ?? (usesFixedFreeReader(duty.id) ? /\b(?:readAnyModel|readWorkerSource|readToniMail)\(/ : null);
     if (fixedFreeReader && !fixedFreeReader.test(jobCode)) {
       problems.push(`${duty.id}: ${jobScript} lost its required call into the fixed free reading route.`);
     }

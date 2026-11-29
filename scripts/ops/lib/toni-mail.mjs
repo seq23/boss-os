@@ -1,6 +1,6 @@
 import { INVITE_INBOXES } from "../../../src/shared/boss/invitations/invitations.mjs";
 import { dayOf } from "../../../src/shared/boss/schedule/clock.mjs";
-import { readWorkerSource } from "../../../src/worker/boss/router/freeModel.ts";
+import { readAnyModel } from "./any-model.mjs";
 import { readJsonObject } from "../../../src/worker/boss/router/types.ts";
 import { listLpTargets, lpReplyThread } from "../lp-positive.mjs";
 import { repairMojibake } from "../../../src/shared/boss/mail/subject.mjs";
@@ -152,7 +152,7 @@ export async function personalHasMessage(messageId, access) {
   return Array.isArray(data.messages) && data.messages.length > 0;
 }
 
-export async function classifyToniThread(thread, targets, rule, read = readWorkerSource) {
+export async function classifyToniThread(thread, targets, rule, read = readAnyModel) {
   const ids = [...targets];
   if (ids.some((id) => !thread.some((message) => message.id === id))) throw new Error("Gmail omitted a listed message");
   const parse = (text) => {
@@ -231,7 +231,7 @@ export function boundThread(thread, targets = []) {
  * model could not decide, opens the whole batch (the safe direction). An outage or a spent allowance throws:
  * those messages keep no verdict and are triaged again next run. → Map(id → boolean).
  */
-export async function triageToniMessages({ headers, rule, read = readWorkerSource }) {
+export async function triageToniMessages({ headers, rule, read = readAnyModel }) {
   const worth = new Map();
   for (let i = 0; i < headers.length; i += TRIAGE_BATCH) {
     const batch = headers.slice(i, i + TRIAGE_BATCH);

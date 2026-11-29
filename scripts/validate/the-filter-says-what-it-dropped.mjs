@@ -23,7 +23,7 @@ function checkFreeReader(file, source) {
 function checkScan(src) {
   const bad = [];
   const required = [
-    [/readWorkerSource/, "use the shared free-model reader"],
+    [/readAnyModel/, "use the shared model reader (every lane, scripts/ops/lib/any-model.mjs)"],
     [/\/threads\/.*format=full/, "load full Gmail threads"],
     [/r\.status === 403/, "retry Gmail throttling"],
     [/r\.status === 401/, "refresh a rejected token"],
@@ -40,7 +40,7 @@ function checkExtract(extractSrc) {
   if (/gmail\.googleapis\.com|auth\/gmail/.test(extractSrc)) {
     bad.push(`${EXTRACTOR}: legacy extraction must reload through the scan’s read-only Gmail adapter`);
   }
-  if (!/readWorkerSource/.test(extractSrc) || /structuredOrder|runClaude|decideSide|isRelayedNote/.test(extractSrc)) {
+  if (!/readAnyModel/.test(extractSrc) || /structuredOrder|runClaude|decideSide|isRelayedNote/.test(extractSrc)) {
     bad.push(`${EXTRACTOR}: extraction must read all candidates via the shared model before deciding interest`);
   }
   if (!/NAMED STOP \[EXTRACTION_NEVER_RAN\]/.test(extractSrc)) {
@@ -72,7 +72,7 @@ if (process.argv.includes("--self-test")) {
     if (!checkFreeReader(EXTRACTOR, example).length) bad.push("A paid route passed its deal reader guard");
   }
   for (const [check, changed] of [
-    [checkScan, scan.replaceAll("readWorkerSource", "readSomewhereElse")],
+    [checkScan, scan.replaceAll("readAnyModel", "readSomewhereElse")],
     [checkScan, scan.replace("r.status === 403", "false")],
     [checkScan, scan.replace("r.status === 401", "false")],
     [checkScan, scan.replaceAll("TOKEN_MAX_AGE_MS", "tokenAge")],
