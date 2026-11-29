@@ -43,6 +43,9 @@ DAY="${NOELLE_DAY:-$(TZ=America/Chicago date +%F)}"
 NOW="${NOELLE_NOW:-$(TZ=America/Chicago date +%H:%M)}"
 MARK="$RUNS/$DAY.json"
 say() { echo "[$(date +%H:%M:%S)] $*" | tee -a "${RUN_LOG:-$LOG_DIR/ticks.log}"; }
+# Her recipes file's content hash, or "missing" (her own how-tos, persona "Level up your own craft"). Same content = same hash,
+# so a touch or an unchanged rewrite never counts as a change.
+recipes_hash() { [ -f "$1" ] || { echo missing; return 0; }; shasum -a 256 < "$1" 2>/dev/null | cut -c1-64; }
 step() { (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs "$@") 2>&1 | tee -a "$RUN_LOG"; return "${PIPESTATUS[0]}"; }
 local_step() { node "$REPO/scripts/ops/noelle.mjs" "$@" 2>&1 | tee -a "$RUN_LOG"; return "${PIPESTATUS[0]}"; }
 
@@ -139,6 +142,7 @@ CC_TMP_ROOT="$NHOME/claude-$(id -u)"
 [ "${#CC_TMP_ROOT}" -le 44 ] || stopped TMPDIR_TOO_LONG "NAMED STOP [TMPDIR_TOO_LONG] $CC_TMP_ROOT is ${#CC_TMP_ROOT} bytes; past 44 Claude Code puts her temp in the shared /tmp" 6
 
 SESSION_LOG="$WORK/session.log"
+RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
 SID="$(uuidgen | tr 'A-Z' 'a-z')" || stopped NO_SESSION_ID "NAMED STOP [NO_SESSION_ID] uuidgen failed" 6
 # AI_RUN_NO_CREDIT=1 (N1 of the same review): a usage limit is CLAUDE_LIMIT (rc 76, the answer ladder below), never a
 # rerun on the API credit, whose run holds ANTHROPIC_API_KEY in its environment and so in her session.
@@ -147,6 +151,10 @@ AI_RUN_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-tur
 "$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$SESSION_LOG" -- "$KICK" >> "$RUN_LOG" 2>&1
 RC=$?
 say "=== her session (Claude, $MODEL) exited rc=$RC ==="
+# RECIPES_CHANGED only when her session really changed plays/recipes.md (the #622 Outcome reads recipes.log, which every
+# run's latest.log would not keep): the content hash before and after, never "it ran".
+RECIPES_AFTER="$(recipes_hash "$NHOME/plays/recipes.md")"
+[ "$RECIPES_BEFORE" = "$RECIPES_AFTER" ] || say "RECIPES_CHANGED plays/recipes.md ${RECIPES_BEFORE:0:12} -> ${RECIPES_AFTER:0:12} ($(wc -l < "$NHOME/plays/recipes.md" 2>/dev/null | tr -d ' ') lines)" | tee -a "$LOG_DIR/recipes.log" >/dev/null
 # Every refusal by her list, counted from her own transcript: a number or "unknown" is a stop, never 0.
 TRANSCRIPT="$(claude_transcript "$SID")"
 DENIED=unknown
