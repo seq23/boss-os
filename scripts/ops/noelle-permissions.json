@@ -1,5 +1,5 @@
 {
-  "_why": "NOELLE'S RUN IS SANDBOXED AND LOCKED (redesign 24 Nov 2026, the coordinator's check: safety by taking access away, never by spotting bad input). scripts/ops/noelle.sh fills __HOME__, __REPO__ and __RUN__ (her run folder's name) and writes this to ~/.boss-os/noelle/settings.json, a path she cannot write, then runs her with --permission-mode dontAsk --setting-sources= --settings <that file>. THE SANDBOX (Claude Code's own, macOS Seatbelt) holds every bash command and every child it starts: writes only in ~/Work/noelle (her clones, worktrees, notes) and her run folder; reads of the whole home denied except those two, the gitconfig her run is given, the skills and the rules file; network only to the hosts below (no model, paid-API or payment host); no command escapes it (allowUnsandboxedCommands false) except her two brokers, which trust nothing of hers. Read and Edit (Write uses Edit's rules) are allowed only on the same paths. Her guard (the '*' hook) holds only what is judged by name: one reviewer agent per PR, 3 PRs, the ~200K handoff, and no merge or push to main outside land. scripts/validate/claude-runs-locked.mjs fails the build if any of this is missing.",
+  "_why": "NOELLE'S RUN IS SANDBOXED AND LOCKED (redesign 24 Nov 2026, the coordinator's check: safety by taking access away, never by spotting bad input). scripts/ops/noelle.sh fills __HOME__, __REPO__ and __RUN__ (her run folder's name) and writes this to ~/.boss-os/noelle/settings.json, a path she cannot write, then runs her with --permission-mode dontAsk --setting-sources= --settings <that file>. THE SANDBOX (Claude Code's own, macOS Seatbelt) holds every bash command and every child it starts: writes only in ~/Work/noelle (her clones, worktrees, notes) and her run folder; reads of the whole home denied except those two, the gitconfig and gitignore her run is given, the skills and the rules file; network only to the hosts below (no model, paid-API or payment host); no command escapes it (allowUnsandboxedCommands false) except her two brokers, which trust nothing of hers. Read and Edit (Write uses Edit's rules) are allowed only on the same paths. Her guard (the '*' hook) holds only what is judged by name: one reviewer agent per PR, 3 PRs, the ~200K handoff, and no merge or push to main outside land. scripts/validate/claude-runs-locked.mjs fails the build if any of this is missing.",
   "permissions": {
     "defaultMode": "dontAsk",
     "allow": [
@@ -214,6 +214,7 @@
         "~/Work/noelle",
         "~/.boss-os/noelle/runs/__RUN__",
         "~/.boss-os/noelle/gitconfig",
+        "~/.boss-os/noelle/gitignore",
         "~/.claude/skills",
         "~/.claude/CLAUDE.md"
       ]
