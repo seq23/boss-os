@@ -244,9 +244,9 @@ export function scanToniConnector({ rule, previous = {}, now = Date.now(), ask =
     date: String(m.date ?? ""), vendor: String(m.vendor ?? "").slice(0, 100), detail: String(m.detail ?? "").slice(0, 160),
   }));
   // ONE REFUSED CALL SKIPS ONE MESSAGE, NEVER THE MAILBOX (28 Nov 2026): the read reached the Gmail
-  // tool (askClaudeJson's requireTool), so what it listed is kept and the refusal is named in the log.
+  // tool (askClaudeJson's requireTool), so what it listed is kept and the refusals are counted
+  // (`mailCounts`, named on the TONI-COUNTS line).
   const refused = a.refused?.length ?? 0;
-  if (refused) console.log(`TONI-REFUSED ${rule.days}d personal: ${refused} refused call(s) skipped (${[...new Set(a.refused)].join(", ")}); ${a.json.length} message(s) read`);
   return { notices, checkpoint: { through: now, receipts: {} }, count: a.json.length, handled: a.json.length, why: null, held: [], via: "connector", ...(refused ? { refused } : {}) };
 }
 
@@ -305,6 +305,7 @@ export function mailCounts(mail, previous = {}, now = Date.now()) {
     source: mail.reduce((n, box) => n + box.count, 0),
     handled: mail.reduce((n, box) => n + box.handled, 0),
     unread: mail.filter((box) => box.why).map((box) => box.id),
+    ...(mail.some((box) => box.refused) ? { refused: mail.reduce((n, box) => n + (box.refused ?? 0), 0) } : {}),
   };
   return kept;
 }
@@ -312,5 +313,5 @@ export function mailCounts(mail, previous = {}, now = Date.now()) {
 /** The run-log line that says what the daily check will read (the PR's live outcome check greps it). Pure. */
 export function countsLine(job, counts, now = Date.now()) {
   const day = counts[dayOf(now)];
-  return `TONI-COUNTS ${job} ${dayOf(now)}: listed ${day.source}, handled ${day.handled}${day.unread.length ? `, unread: ${day.unread.join(", ")}` : ""}`;
+  return `TONI-COUNTS ${job} ${dayOf(now)}: listed ${day.source}, handled ${day.handled}${day.unread.length ? `, unread: ${day.unread.join(", ")}` : ""}${day.refused ? `, refused calls skipped: ${day.refused}` : ""}`;
 }

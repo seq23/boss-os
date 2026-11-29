@@ -1006,7 +1006,7 @@ Updates for a daily unit, and in her inbox when she asked for the work. A HANDOF
 or a 4xx refusal fails that handoff only, and an outage leaves the rest admitted for the retry. In
 the shared Mac reads (`askClaudeJson`), a refused call is told back on the next try, and a read with a
 required tool is judged by what it returned; one refused call in her personal-Gmail scan skips only
-what it was for (`TONI-REFUSED` in the run log).
+what it was for (named on the `TONI-COUNTS` line).
 The claim includes the owner’s saved standing instructions. A run can read the current brain
 documents, apply a requested edit in the existing brain format, save a standing instruction,
 or dismiss a match from the owner’s exact instruction and card code. Fresh mail can report

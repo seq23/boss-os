@@ -21,7 +21,7 @@ export function ownerGmail(env?: NodeJS.ProcessEnv | Record<string, string | und
 export function gmailProfile(access: string, fetchImpl?: typeof fetch): Promise<{ status: number; address: string | null; body: unknown }>;
 export function readToniMail(rule: MailRule, previous?: Record<string, Checkpoint>, now?: number, opts?: { grantOf?: () => Promise<PersonalGrant>; connectorScan?: typeof scanToniConnector; only?: "spry" | "personal" | null }): Promise<(Scan & { id: string; label: string })[]>;
 export function reconcileToniReadings(readings: Reading[], previous?: Record<string, string>, unreadPrefixes?: string[]): { states: Record<string, string>; moved: (Reading & { was: string | null })[] };
-export type DayCounts = { source: number; handled: number; unread: string[] };
-export function mailCounts(mail: { count: number; handled: number; why: string | null; id: string }[], previous?: Record<string, DayCounts>, now?: number): Record<string, DayCounts>;
+export type DayCounts = { source: number; handled: number; unread: string[]; refused?: number };
+export function mailCounts(mail: { count: number; handled: number; why: string | null; id: string; refused?: number }[], previous?: Record<string, DayCounts>, now?: number): Record<string, DayCounts>;
 export function readGmailJson(url: string, access: string): Promise<Record<string, unknown>>;
 export function countsLine(job: string, counts: Record<string, DayCounts>, now?: number): string;

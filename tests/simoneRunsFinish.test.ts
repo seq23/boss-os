@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
-import { scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
+import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
 const jsonl = (...events: unknown[]) => events.map((event) => JSON.stringify(event)).join("\n");
 const tool = (id: string, name: string) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name }] } });
@@ -157,6 +157,9 @@ describe("a refused call inside a connector read is judged by its output", () =>
     expect(scan.refused).toBe(1);
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).toContain("If a call is refused, leave out only the message it was for");
+    const now = Date.parse("2026-11-28T18:00:00Z");
+    const counts = mailCounts([{ ...scan, id: "personal" }], {}, now);
+    expect(countsLine("risk-watch", counts, now)).toMatch(/listed 9, handled 9, refused calls skipped: 1$/);
   });
 
   it("a refused run that never reached the allowed tool is told what was refused and stays a stop", () => {
