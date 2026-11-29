@@ -6,8 +6,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const SIMONE_TRAILER = "Simone <simone@sequoiataylor.com>";
 const MANAGED_BRANCH = /^(?:noelle|danielle)\/|^work\/rc-/;
+/** Guard paths in EVERY repository Simone drafts to: its workflows (which hold its secrets) and its owners file. */
+const EVERY_REPO_GUARD = /^(?:\.github\/|(?:docs\/)?CODEOWNERS$)/;
+/** Boss OS's own guard files; in another repository these paths are that repository's ordinary code. */
 const PROTECTED_PATHS = [
-  /^(?:\.github\/|(?:docs\/)?CODEOWNERS$)/,
+  EVERY_REPO_GUARD,
   /^scripts\/(?:validate\/(?:gmail-metadata-only|no-direct-provider-calls|no-unauthorized-effects)\.mjs|vault\/)/,
   /^scripts\/ops\/(?:simone\/|simone(?:-permissions\.json|\.mjs)$|lib\/simone-|noelle-github\.mjs$|duty-(?:run\.sh|brief\.mjs)$)/,
   /^src\/shared\/boss\/(?:intake\/(?:mail|messageBody)\.|commands\/parse\.|duties\/ownerEdits\.|invitations\/invitations\.)/,
@@ -68,7 +71,8 @@ export function chiefSignoff({ head, branch, messages, paths, body = "", comment
   const stamps = messages.map(hasChiefTrailer);
   const commissioned = simoneBranch || stamps.some(Boolean);
   if (simoneBranch && !stamps.every(Boolean)) return "SIMONE_TRAILER_REQUIRED";
-  const guarded = paths.some((path) => (commissioned ? simoneProtectedPath(path) : protectedChiefPath(path)));
+  // This check runs on boss-os PRs only (chief-signoff.yml lives here), so Simone's guard set is boss-os's.
+  const guarded = paths.some((path) => (commissioned ? simoneProtectedPath(path, "boss-os") : protectedChiefPath(path)));
   // Simone never changes her own guards, reviewed or not: her broker refuses to push them too.
   if (commissioned && guarded) return "PROTECTED_PATH";
   const inBody = passLines([body]);
@@ -143,8 +147,15 @@ export function guardClosure(root = ROOT) {
   return seen;
 }
 
-/** A path Simone's work may not change: a listed guard file or anything one imports. Unreadable code: every path. */
-export function simoneProtectedPath(path, root = ROOT) {
+/**
+ * A path Simone's work may not change in `repo`. Every repository: its workflows and CODEOWNERS. boss-os (or any
+ * `repo` that is not a plain other repository name): every listed guard file and anything one imports, and with
+ * unreadable code, every path. The boss-os list and closure name boss-os files, so they never bind another
+ * repository's own src/worker/index.ts (#619 review, "beyond the list", 28 Nov 2026).
+ */
+export function simoneProtectedPath(path, repo, root = ROOT) {
+  if (EVERY_REPO_GUARD.test(path)) return true;
+  if (typeof repo === "string" && /^[\w.-]+$/.test(repo) && repo !== "boss-os") return false;
   if (protectedChiefPath(path)) return true;
   try {
     if (!closures.has(root)) closures.set(root, guardClosure(root));

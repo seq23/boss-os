@@ -24,6 +24,19 @@ export function wordsOf(text) {
 export function copyLedger() {
   const shingles = new Set();
   const lines = new Set();
+  const copiesIn = (draft, limit = Infinity) => {
+    const words = wordsOf(draft);
+    const found = new Set();
+    for (let n = 3; n <= SHINGLE; n++) {
+      const pool = n === SHINGLE ? shingles : lines;
+      if (!pool.size) continue;
+      for (let i = 0; i + n <= words.length; i++) {
+        const run = words.slice(i, i + n).join(" ");
+        if (pool.has(run) && found.add(run).size >= limit) return [...found];
+      }
+    }
+    return [...found];
+  };
   return {
     /** One piece of text read in the run. */
     add(text) {
@@ -37,18 +50,9 @@ export function copyLedger() {
       }
     },
     /** The first copied run of words found in the draft, or null. */
-    copiedInto(draft) {
-      const words = wordsOf(draft);
-      for (let n = 3; n <= SHINGLE; n++) {
-        const pool = n === SHINGLE ? shingles : lines;
-        if (!pool.size) continue;
-        for (let i = 0; i + n <= words.length; i++) {
-          const run = words.slice(i, i + n).join(" ");
-          if (pool.has(run)) return run;
-        }
-      }
-      return null;
-    },
+    copiedInto(draft) { return copiesIn(draft, 1)[0] ?? null; },
+    /** Every distinct copied run of words in the draft (lowercased words joined by one space), at most `limit`. */
+    copiesIn,
     get size() { return shingles.size + lines.size; },
   };
 }
