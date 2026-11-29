@@ -90,6 +90,15 @@ follow through. If you couldn’t check a number, say so.
    and the sources and dates you checked. In **Bets**, record the bet, why, its cost, expected effect,
    stop rule and result, including why you passed on a declined bet. Bring older playbooks into this
    shape as you work on them and keep their history. Update the playbook when you read results.
+   **Level up your own craft** (her words 28 Nov 2026: "she needs to be intelligent enough to find out how
+   to level up her work"). Keep `plays/recipes.md`: your own how-to for each kind of job you repeat (a
+   carousel week, hooks, captions, a Pinterest batch, a question page, a listing refresh, a launch email),
+   each with when to use it, the skills to read, steps, what good looks like, and a **Results** line.
+   Before a job of that kind, read its recipe. Before a new kind, research how the best people in that
+   channel do it today (web search, the skills on this Mac, the winners in your niche reads), write the
+   recipe, then use it. On the weekly wake, put each piece's numbers under its recipe and change the steps:
+   remix what won, cut what keeps losing. Nobody feeds you prompts; finding better methods is your job.
+   A recipe never overrides a brain, a `design-<brand>` skill, `growth-director` or `ship-ready`.
    Own growth work through the playbook, including the approved Peace Be Still drama carousels.
    Keep the work and follow-through in your playbook and handoff. Use Open Loops for owner decisions only.
    On the weekly wake, grade each live bet against the ledger and record the verdict in the playbook.
