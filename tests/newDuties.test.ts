@@ -15,6 +15,7 @@ import { hasDkim, openrouterReading, rdapExpiry, rdapUrl, renewalReading, sender
 import { LOCK_MAIL, lockReading } from "../scripts/ops/outside-locks.mjs";
 import { scanToniMailbox, scanToniConnector, reconcileToniReadings, personalToken, personalGrantPresent, nameToniHeld } from "../scripts/ops/lib/toni-mail.mjs";
 import { BILLING_MAIL, unreadKeys } from "../scripts/ops/risk-watch.mjs";
+import { headersFrom, openAll } from "./helpers/toniTriage";
 import { citedBossFiles, dateIn, handoffTodayDate, kindOf, NOT_OURS_RE, readGalleryExport, sideBusinessReading } from "../scripts/ops/archive-audit.mjs";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -97,10 +98,10 @@ describe("Toni's judgements", () => {
   it("a model-read lock from an unlisted sender reaches Toni even with an opaque subject", async () => {
     const message = { id: "m1", internalDate: Date.parse("2026-11-20T13:00:00Z"), headers: { from: "notices@small-platform.example", subject: "Your access changed" }, body: "Until you appeal, you cannot use your account." };
     const scan = await scanToniMailbox({ token: async () => "fixture", rule: LOCK_MAIL, now: message.internalDate + 1000,
-      list: async () => [["t1", new Set(["m1"])]], load: async () => [message], read: async (input) => {
+      list: async () => [["t1", new Set(["m1"])]], load: async () => [message], headers: headersFrom([message]), read: openAll(async (input) => {
         expect(JSON.parse(input.source).thread).toEqual([message]);
         return { status: "ok", provider: "workers-ai", text: JSON.stringify({ notices: [{ id: "m1", kind: "lock", vendor: "", detail: "" }] }), inTokens: 1, outTokens: 1 };
-      } });
+      }) });
     expect(scan.why).toBeNull();
     expect(lockReading(scan.notices[0]!, "fixture", "spry")).toMatchObject({ state: "alert", domain: "small-platform.example" });
   });
@@ -117,11 +118,12 @@ describe("Toni's judgements", () => {
     const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now, previous, mailbox: "staylor@spry.vc",
       // Gmail lists newest first.
       list: async () => [["t-new", new Set(["m-new"])], ["t-old", new Set(["m-old"])]], load: async (id: string) => [threads[id]!],
-      read: async (input: { source: string }) => {
+      headers: headersFrom([fresh, old]),
+      read: openAll(async (input: { source: string }) => {
         const id = JSON.parse(input.source).targets[0];
         const kind = id === "m-old" ? "uncertain" : "payment_failed";
         return { status: "ok", provider: "workers-ai", text: JSON.stringify({ notices: [{ id, kind, vendor: id === "m-new" ? "Host" : "", detail: "" }] }), inTokens: 1, outTokens: 1 };
-      } });
+      }) });
     const r1 = await run();
     expect(r1.notices.map((n) => n.id)).toEqual(["m-new"]);
     expect(r1.why).toMatch(/could not decide/);
@@ -143,8 +145,8 @@ describe("Toni's judgements", () => {
     const now = Date.parse("2026-11-27T18:00:00Z");
     const msg = { id: "m9", internalDate: now - 86_400_000, headers: { from: "x@y.example", subject: "Notice" }, body: "?" };
     const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now, previous, mailbox: "staylor@spry.vc",
-      list: async () => [["t9", new Set(["m9"])]], load: async () => [msg],
-      read: async () => ({ status: "uncertain", provider: "workers-ai", text: "", inTokens: 1, outTokens: 1 }) });
+      list: async () => [["t9", new Set(["m9"])]], load: async () => [msg], headers: headersFrom([msg]),
+      read: openAll(async () => ({ status: "uncertain", provider: "workers-ai", text: "", inTokens: 1, outTokens: 1 })) });
     const r1 = await run(); const r2 = await run(r1.checkpoint); const r3 = await run(r2.checkpoint);
     expect(r1.why).toMatch(/could not decide/);
     expect(r3.held.map((h) => h.id)).toEqual(["m9"]);
@@ -156,7 +158,8 @@ describe("Toni's judgements", () => {
     const scan = await scanToniMailbox({ token: async () => "fixture", rule: LOCK_MAIL, now,
       list: async () => [["t1", new Set(["m1"])], ["t2", new Set(["m2"])]],
       load: async (id: string) => { if (id === "t1") throw new Error("Gmail API read failed (500)"); return [fresh]; },
-      read: async () => ({ status: "ok", provider: "workers-ai", text: JSON.stringify({ notices: [{ id: "m2", kind: "lock", vendor: "", detail: "" }] }), inTokens: 1, outTokens: 1 }) });
+      headers: headersFrom([{ ...fresh, id: "m1" }, fresh]),
+      read: openAll(async () => ({ status: "ok", provider: "workers-ai", text: JSON.stringify({ notices: [{ id: "m2", kind: "lock", vendor: "", detail: "" }] }), inTokens: 1, outTokens: 1 })) });
     expect(scan.notices.map((n) => n.id)).toEqual(["m2"]);
     expect(scan.why).toMatch(/500/);
   });
