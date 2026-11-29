@@ -13,6 +13,7 @@ export function bossApi(fetchImpl?: typeof fetch): Promise<{ get(p: string): Pro
 export function sendAs(who: string, msg: { subject: string; text: string; html?: string; to?: string }, fetchImpl?: typeof fetch): Promise<boolean>;
 export function googleToken(scope: string, sub: string, fetchImpl?: typeof fetch): Promise<string>;
 export function gmailHeaders(token: string, q: string, max?: number, fetchImpl?: typeof fetch): Promise<{ id: string; from: string; subject: string; date: string }[]>;
+export function gmailHeadersFor(token: string, ids: string[], fetchImpl?: typeof fetch, options?: { parallel?: number }): Promise<{ id: string; from: string; subject: string; at: number }[]>;
 export function fromDomain(from: unknown): string;
 export function askClaudeJson(prompt: string, opts?: { model?: string; maxTurns?: number; timeoutMs?: number; requireTool?: RegExp | null; toolSearch?: string | null; toolSearchFallback?: string | null; attempts?: number; evidence?: string | null; evidenceDir?: string; ephemeral?: boolean; env?: NodeJS.ProcessEnv; run?: unknown }): { ok: true; json: any; refused?: string[] } | { ok: false; why: string };
 export const PERSONAL_GMAIL: Readonly<{ toolSearch: string; toolSearchFallback: string; requireTool: RegExp; attempts: number; maxTurns: number }>;

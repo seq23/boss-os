@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading,
 } from "../scripts/ops/risk-watch.mjs";
-import { classifyToniThread, reconcileToniReadings, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
+import { boundThread, classifyToniThread, MESSAGE_CHARS, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, triageToniMessages } from "../scripts/ops/lib/toni-mail.mjs";
+import { headersFrom, isTriage, openAll } from "./helpers/toniTriage";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morning.mjs";
 import { alarmReading, alarmTargets } from "../src/shared/boss/scorecard/scorecard.mjs";
@@ -20,6 +21,130 @@ import { outcomeAlarms } from "../scripts/ops/scorecard-monday.mjs";
 
 const NOW = Date.parse("2026-11-20T14:00:00Z");
 const GH_FAIL = (id: string, date: string) => ({ id, from_domain: "github.com", subject: "[GitHub] We had a problem billing your account", date, kind: "payment_failed", vendor: "GitHub", detail: "The card was declined for the seq23 account, attempt 3 of 3." });
+
+describe("Toni's charge read: metadata triage first, full threads only for the candidates (29 Nov 2026)", () => {
+  // 29 Nov 2026: 2,776 personal messages were each opened in full and the free reader refused; the whole
+  // mailbox read "couldn't check". These pin the rebuild: the model sorts sender domain, date and subject,
+  // and only what it marks worth reading is opened, bounded.
+  type Msg = { id: string; internalDate: number; headers: { from: string; subject: string }; body: string };
+  const msg = (id: string, i: number, subject = `Weekly digest ${i}`, from = `news@list${i}.example`, body = "Hello"): Msg =>
+    ({ id, internalDate: NOW - 1000 * (i + 1), headers: { from, subject }, body });
+  const mailbox = (n: number) => Array.from({ length: n }, (_, i) => msg(`m${i}`, i));
+  const triageWith = (worthy: (line: { id: string; subject: string }) => boolean) => (input: { source: string }) => {
+    const lines = JSON.parse(input.source).messages as { id: string; subject: string; sender_domain: string }[];
+    return { status: "ok", provider: "workers-ai", text: JSON.stringify({ messages: lines.map((l) => ({ id: l.id, worth: worthy(l) })) }), inTokens: 1, outTokens: 1 } as const;
+  };
+  const verdict = (input: { source: string }) => {
+    const { targets } = JSON.parse(input.source);
+    return { status: "ok", provider: "workers-ai", text: JSON.stringify({ notices: targets.map((id: string) => ({ id, kind: "payment_failed", vendor: "Host", detail: "Card declined." })) }), inTokens: 1, outTokens: 1 } as const;
+  };
+
+  it("picks the one charge mail out of sixty: only its thread is opened, the rest are recorded as other", async () => {
+    const all = mailbox(60);
+    all[37] = msg("m37", 37, "We could not charge your card", "billing@host.example", "Your payment failed.");
+    const list = async (): Promise<[string, Set<string>][]> => all.map((m) => [`t-${m.id}`, new Set([m.id])]);
+    const load = vi.fn(async (threadId: string) => [all.find((m) => `t-${m.id}` === threadId)!]);
+    const read = vi.fn(async (input: { source: string; instruction: string }) => (isTriage(input) ? triageWith((l) => /charge/.test(l.subject))(input) : verdict(input)));
+    const out = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load, read, headers: headersFrom(all) });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledWith("t-m37", "fixture");
+    // 60 messages are three triage calls of at most 25, then one full read.
+    expect(read.mock.calls.filter(([input]) => isTriage(input)).length).toBe(3);
+    expect(read).toHaveBeenCalledTimes(4);
+    // The triage line is sender domain, date and subject only: never the sender's name or a body.
+    const first = JSON.parse(read.mock.calls[0]![0].source).messages[0];
+    expect(Object.keys(first).sort()).toEqual(["date", "id", "sender_domain", "subject"]);
+    expect(read.mock.calls[0]![0].instruction).toContain(BILLING_MAIL.triage);
+    expect(out).toMatchObject({ why: null, count: 60, handled: 60 });
+    expect(out.notices.filter((n) => n.kind === "payment_failed").map((n) => n.id)).toEqual(["m37"]);
+    expect(Object.values(out.checkpoint.receipts ?? {}).filter((r) => r.kind === "other")).toHaveLength(59);
+    // The next run opens nothing and asks the model nothing: every message already holds a verdict.
+    read.mockClear(); load.mockClear();
+    const again = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW + 1000, list, load, read, headers: headersFrom(all), previous: out.checkpoint });
+    expect(read).not.toHaveBeenCalled();
+    expect(load).not.toHaveBeenCalled();
+    expect(again).toMatchObject({ why: null, handled: 60 });
+  });
+
+  it("the size case: a body far over the bound is cut, the cut is visible to the reader, and the read completes", async () => {
+    const huge = msg("big", 0, "Your invoice", "billing@host.example", "x".repeat(250_000));
+    const cut = boundThread([huge], ["big"]);
+    expect(cut[0]!.body.length).toBe(MESSAGE_CHARS);
+    expect(cut[0]!.body.endsWith("…[cut]")).toBe(true);
+    expect(huge.body.length).toBe(250_000);
+    // A long thread stays under the thread bound, and the target's own body is served first.
+    const long = [...Array.from({ length: 12 }, (_, i) => msg(`old${i}`, i + 1, "Re: invoice", "a@b.example", "y".repeat(9_000))), huge];
+    const bounded = boundThread(long, ["big"]);
+    expect(bounded.reduce((n: number, m: Msg) => n + m.body.length, 0)).toBeLessThanOrEqual(THREAD_CHARS);
+    expect(bounded.at(-1)!.body.length).toBe(MESSAGE_CHARS);
+    expect(boundThread([msg("s", 0)], ["s"])[0]!.body).toBe("Hello");
+    const read = vi.fn(async (input: { source: string; instruction: string }) => (isTriage(input) ? triageWith(() => true)(input) : verdict(input)));
+    const out = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list: async () => [["t", new Set(["big"])]],
+      load: async () => long, read, headers: headersFrom([huge]) });
+    const sent = read.mock.calls.map(([input]) => input).find((input) => !isTriage(input))!;
+    expect(sent.source.length).toBeLessThan(THREAD_CHARS + 10_000);
+    expect(sent.source).toContain("…[cut]");
+    expect(out).toMatchObject({ why: null, handled: 1, notices: [{ id: "big", kind: "payment_failed" }] });
+  });
+
+  it("the data-loss case: a triage batch the reader cannot answer keeps no verdict, keeps the verdicts won, and the mailbox reads unread", async () => {
+    const all = mailbox(30);
+    const list = async (): Promise<[string, Set<string>][]> => all.map((m) => [`t-${m.id}`, new Set([m.id])]);
+    let calls = 0;
+    const flaky = async (input: { source: string }) => (++calls === 1 ? triageWith(() => false)(input) : { status: "unavailable", provider: "workers-ai" } as never);
+    const r1 = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: async () => [], read: flaky, headers: headersFrom(all) });
+    expect(r1.why).toMatch(/could not sort/);
+    expect(r1.checkpoint.through).toBeUndefined();
+    expect(r1.handled).toBe(25);
+    const kept = Object.keys(r1.checkpoint.receipts ?? {});
+    expect(kept).toHaveLength(25);
+    // The five the reader never answered are never filed as "other".
+    for (const m of all.slice(25)) expect(kept).not.toContain(m.id);
+    const asked: string[] = [];
+    const r2 = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW + 1000, list, load: async () => [], previous: r1.checkpoint, headers: headersFrom(all),
+      read: async (input) => { asked.push(...JSON.parse(input.source).messages.map((m: { id: string }) => m.id)); return triageWith(() => false)(input); } });
+    expect(asked).toEqual(all.slice(25).map((m) => m.id));
+    expect(r2).toMatchObject({ why: null, handled: 30 });
+  });
+
+  it("the outage case: the reader down from the start marks nothing done, and the next run resumes the same window", async () => {
+    const all = mailbox(3);
+    const list = vi.fn(async (_t: string, _q: string): Promise<[string, Set<string>][]> => all.map((m) => [`t-${m.id}`, new Set([m.id])]));
+    const load = vi.fn(async () => []);
+    const down = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load, headers: headersFrom(all),
+      read: async () => ({ status: "unavailable", provider: "workers-ai" }) as never });
+    expect(down).toMatchObject({ count: 3, handled: 0, notices: [], checkpoint: { receipts: {} } });
+    expect(down.why).toBeTruthy();
+    expect(load).not.toHaveBeenCalled();
+    const later = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW + 86_400_000, list, load, headers: headersFrom(all), previous: down.checkpoint, read: triageWith(() => false) as never });
+    expect(list.mock.calls[0]![1].split(" ")[0]).toBe(list.mock.calls[1]![1].split(" ")[0]);
+    expect(later).toMatchObject({ why: null, handled: 3 });
+    // A spent allowance in triage is a named stop too, never "other".
+    await expect(triageToniMessages({ headers: [{ id: "a", from: "x@y.example", subject: "s", at: NOW }], rule: BILLING_MAIL, read: async () => ({ status: "allowance-exhausted", provider: "workers-ai" }) as never }))
+      .rejects.toThrow("FREE_ALLOWANCE_EXHAUSTED");
+  });
+
+  it("an answer in the wrong shape opens the batch (the safe direction), and the brake stops a run that would grind", async () => {
+    const all = mailbox(3);
+    const worth = await triageToniMessages({ headers: all.map((m) => ({ id: m.id, from: m.headers.from, subject: m.headers.subject, at: m.internalDate })), rule: BILLING_MAIL,
+      read: async () => ({ status: "ok", provider: "workers-ai", text: JSON.stringify({ messages: [{ id: "m0", worth: false }] }), inTokens: 1, outTokens: 1 }) as never });
+    expect([...worth.values()]).toEqual([true, true, true]);
+    const load = vi.fn(async (threadId: string) => [all.find((m) => `t-${m.id}` === threadId)!]);
+    const out = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, fullReads: 2, list: async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]),
+      load, headers: headersFrom(all), read: (async (input: { source: string }) => (isTriage(input) ? triageWith(() => true)(input) : verdict(input))) as never });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(out.why).toMatch(/read next run/);
+    expect(out.handled).toBe(2);
+  });
+
+  it("Gmail omitting a message's metadata reads the mailbox as unread, never as all clear", async () => {
+    const all = mailbox(2);
+    const out = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list: async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]),
+      load: async () => [], headers: async (ids: string[]) => (await headersFrom(all)(ids)).slice(1), read: triageWith(() => false) as never });
+    expect(out.why).toMatch(/omitted/);
+    expect(out.handled).toBe(0);
+  });
+});
 
 describe("billing watch: a failed payment surfaces as one plain Decide item", () => {
   const message = (id: string, body: string) => ({
@@ -29,10 +154,12 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
 
   it("reads opaque billing subjects with the whole thread through Toni's free route", async () => {
     const thread = [message("prior", "Invoice context without a short excerpt"), message("m1", "This will be our last attempt to charge the card.")];
-    const read = vi.fn(async () => reply([{ id: "m1", kind: "payment_failed", vendor: "Vendor", detail: "Final attempt" }]));
+    const read = vi.fn(openAll(async () => reply([{ id: "m1", kind: "payment_failed", vendor: "Vendor", detail: "Final attempt" }])));
     const list = vi.fn(async (_token: string, _query: string): Promise<[string, Set<string>][]> => [["thread", new Set(["m1"])]]);
-    const out = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: async () => thread, read });
-    expect(list).toHaveBeenCalledWith("fixture", expect.stringMatching(/^after:\d+ before:\d+ -in:drafts -in:chats$/));
+    const out = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: async () => thread, read, headers: headersFrom(thread) });
+    // Every message of the window is listed: no subject keyword gate, and her own sent mail is left out.
+    expect(list).toHaveBeenCalledWith("fixture", expect.stringMatching(/^after:\d+ before:\d+ -in:drafts -in:chats -in:sent$/));
+    expect(list.mock.calls[0]![1]).not.toMatch(/subject:/);
     expect(read).toHaveBeenCalledWith(expect.objectContaining({ worker: "toni", source: JSON.stringify({ targets: ["m1"], thread }) }), expect.anything());
     expect(out).toMatchObject({ why: null, count: 1, handled: 1, checkpoint: { through: NOW } });
     expect(planRisk(noticeReadings(out.notices, "fixture Gmail", "charges:fixture", NOW)).decide[0]?.title).toBe("Vendor could not take a payment");
@@ -49,13 +176,14 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
     const list = vi.fn(async (_token: string, _query: string): Promise<[string, Set<string>][]> => [["thread", new Set(["m1"])]]);
     const load = async () => thread;
     const token = async () => "fixture";
-    const held = await scanToniMailbox({ token, rule: BILLING_MAIL, now: NOW, list, load, read: async () => ({ status: "allowance-exhausted", provider: "workers-ai" }) });
+    const headers = headersFrom(thread);
+    const held = await scanToniMailbox({ token, rule: BILLING_MAIL, now: NOW, list, load, headers, read: async () => ({ status: "allowance-exhausted", provider: "workers-ai" }) });
     expect(held).toMatchObject({ count: 1, handled: 0, notices: [], checkpoint: { receipts: {} }, why: expect.stringContaining("FREE_ALLOWANCE_EXHAUSTED") });
     expect(held.checkpoint.through).toBeUndefined();
     const prior = { "billing-problem:vendor.example:prior": "alert" };
     expect(reconcileToniReadings([], prior, ["billing-problem:"])).toEqual({ states: prior, moved: [] });
-    const recovered = await scanToniMailbox({ token, rule: BILLING_MAIL, now: NOW + 86_400_000, list, load, previous: held.checkpoint,
-      read: async () => reply([{ id: "m1", kind: "payment_failed", vendor: "Vendor", detail: "" }]) });
+    const recovered = await scanToniMailbox({ token, rule: BILLING_MAIL, now: NOW + 86_400_000, list, load, headers, previous: held.checkpoint,
+      read: openAll(async () => reply([{ id: "m1", kind: "payment_failed", vendor: "Vendor", detail: "" }])) });
     expect(list.mock.calls[0]?.[1]?.split(" ")[0]).toBe(list.mock.calls[1]?.[1]?.split(" ")[0]);
     expect(recovered).toMatchObject({ why: null, handled: 1, notices: [{ id: "m1" }], checkpoint: { through: NOW + 86_400_000 } });
   });
