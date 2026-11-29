@@ -32,7 +32,7 @@ import { containsCredential } from "../../../shared/boss/service/secretLines.mjs
 import { addedLines, copyLedger } from "../../../shared/boss/service/copiedText.mjs";
 import { quoteStands } from "../../../shared/boss/text/wholeSentence.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
-import { operatingReport } from "./simoneOperations";
+import { needsAttention, operatingReport } from "./simoneOperations";
 import { reviewedFreeDrafts } from "../router/experience";
 import { isIntakeKind } from "../../../shared/boss/governance";
 import { jobClassOf, SHORT } from "../../../shared/boss/aiRoles.mjs";
@@ -145,11 +145,6 @@ async function publicDraftRefusal(env: Env, task: unknown): Promise<{ ok?: false
 }
 
 type OperatingRow = { state: string; coverage: string };
-const ATTENTION_STATES = new Set(["missing", "unknown", "no_proof"]);
-const ATTENTION_COVERAGE = new Set(["unlisted", "not_running", "unknown"]);
-/** A row she must look at: not proven fine, or not covered, unless it is paused on purpose. */
-const needsAttention = (row: OperatingRow) => row.coverage !== "paused" &&
-  (ATTENTION_STATES.has(row.state) || ATTENTION_COVERAGE.has(row.coverage));
 const tally = (rows: OperatingRow[], key: keyof OperatingRow) =>
   rows.reduce<Record<string, number>>((counts, row) => ({ ...counts, [row[key]]: (counts[row[key]] ?? 0) + 1 }), {});
 

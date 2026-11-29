@@ -11,6 +11,9 @@ import { sizeUsdIn } from "../../../shared/boss/intake/handoff.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { OPERATIONS_ENABLED, operatingStopped, STOP_UNREAD_LINE } from "../lib/operatingStop";
 import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthority";
+import { dailyUnits, operatingReport, UNIT_ROWS } from "./simoneOperations";
+import { dayIdInZone } from "../../../shared/boss/timezone";
+import { noticeOnce } from "../service/notices";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -34,6 +37,46 @@ export interface SimoneMessage {
   to?: string;
   /** No model could check her email for a stop (operatingStop.ts): her reply says so and how to stop. */
   stop_unread?: true;
+  /** A daily wake's unit: the inventory kind it covers (fileSimoneDaily), or "rest" for everything else. */
+  unit?: string;
+  /** Work earlier attempts of this task finished and recorded before a stop (releaseSimone). Never redone. */
+  simone_done?: Array<{ lease: number; text: string; work: string[] }>;
+}
+
+const DAILY_WHOLE = "Read the operating inventory and its receiving-end evidence. Inspect the misses you can address with your existing tools, act where you have authority, and record what changed. Keep any unreadable or unproven result open.";
+
+/**
+ * THE DAILY WAKE, ONE TASK PER UNIT (28 Nov 2026). The first wake of a Central day decides the day's
+ * units from that day's operating report: one task per inventory kind with a miss (`dailyUnits`) and
+ * one for the rest of her daily work. Each is keyed by day and unit, so a later wake files nothing new
+ * and a unit's fatal stop re-queues that unit alone. With no report yet, the day is one whole task, as
+ * before: a missing inventory is itself the miss she reads first.
+ */
+export async function fileSimoneDaily(env: Env, now = Date.now()) {
+  const key = dayIdInZone(now).replaceAll("-", "");
+  const rest = `tsk_${(await sha256Hex(`simone:${key}`)).slice(0, 32)}`;
+  if (await env.DB.prepare(`SELECT 1 FROM tasks WHERE id = ?`).bind(rest).first()) return [rest];
+  const report = await operatingReport(env.DB, now);
+  const units = report ? dailyUnits(report) : [];
+  const ids: string[] = [];
+  for (const unit of units) {
+    ids.push(await fileSimoneMessage(env, {
+      source: "simone_daily", subject: `Simone’s daily work: ${unit.name}`, unit: unit.kind,
+      body: `Your unit of today’s daily work: the ${unit.count} ${unit.name} in the operating inventory that are not proven fine. ` +
+        `Their rows are in the context block${unit.count > UNIT_ROWS ? ` (the first ${UNIT_ROWS}; read the rest with operations)` : ""}. ` +
+        "Inspect each miss you can address with your existing tools, act where you have authority, and record what changed. " +
+        "Other kinds are their own units today; leave them. Keep any unreadable or unproven result open.",
+      context: JSON.stringify(unit.rows),
+    }, `${key}:${unit.kind}`, now));
+  }
+  ids.unshift(await fileSimoneMessage(env, {
+    source: "simone_daily", subject: "Simone’s daily work", unit: units.length ? "rest" : "whole",
+    body: units.length
+      ? `Read the operating inventory summary and its receiving-end evidence. Today’s misses in ${units.map(({ name }) => name).join(", ")} are each their own task; leave those rows to them. ` +
+        "Do the rest of your daily work with your existing tools, act where you have authority, and record what changed. Keep any unreadable or unproven result open."
+      : DAILY_WHOLE,
+  }, key, now));
+  return ids;
 }
 
 export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: string, now?: number): Promise<string>;
@@ -72,6 +115,10 @@ interface ClaimedTask {
   created_at: number;
 }
 
+/*
+ * HER MAIL BEFORE THE DAILY UNITS (28 Nov 2026): the daily wake is now several tasks, one claimed a
+ * tick, so an owner message is claimed ahead of every daily unit instead of waiting behind them.
+ */
 export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
   if (await operatingStopped(env.DB)) return null;
   const [roster, constraints] = await Promise.all([activeRoster(env), constraintsOnRecord(env.DB)]);
@@ -82,7 +129,7 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
          SELECT id FROM tasks WHERE employee_id = ? AND ${CHIEF} AND ${SIMONE_AVAILABLE}
            AND (status = 'queued' OR (status = 'running' AND started_at <= ?)) AND ${OPERATIONS_ENABLED}
            AND (? = 0 OR (json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page') AND created_at <= ?))
-         ORDER BY attempts, created_at, id LIMIT 1
+         ORDER BY json_extract(input, '$.source') = 'simone_daily', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
   ).bind(now, SIMONE, now - SIMONE_LEASE_MS, Number(cloud), now - 30 * 60_000).first<ClaimedTask>();
   if (!row) return null;
@@ -103,20 +150,66 @@ export async function simoneMessageStatus(env: Env, id: string) {
   return { status: row.status, reply: result?.text ?? null };
 }
 
+export interface SimoneRelease {
+  /** Work this attempt finished before its stop: kept on the task and shown to the retry, never redone. */
+  partial?: { text: string; work: string[] };
+  /** The attempt produced nothing at all (no reply, no receipt): one retry, then failed with one notice. */
+  zero?: boolean;
+}
+
 /*
  * The step cap stops the RUN; the attempts budget stops the JOB (28 Nov 2026: the first daily wake
  * after #582 hit the cap once and was failed for good, the day's reading lost). A capped run below
  * SIMONE_RUN_ATTEMPTS re-queues with SIMONE_STEP_CAP on the record, and the next claim resets the
  * steps; the cap on the last attempt is terminal. Bounded: attempts x SIMONE_TOOL_STEPS calls.
  */
-export async function releaseSimone(env: Env, id: string, lease: number, code: string) {
+
+/*
+ * NOTHING FINISHED IS THROWN AWAY; NOTHING EMPTY LOOPS (28 Nov 2026, her "ok go do it all"). A stop
+ * after real work keeps that work (`simone_done`, one `partial` event per attempt) and the retry is
+ * told it is done, so only the rest runs again; every consequential tool is keyed by the task id, so a
+ * repeated call is the same row. A run that produced nothing gets ONE more try; the second empty run
+ * fails the task and leaves one plain line on her Notices, never a third silent try.
+ */
+export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
+  const held = `id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`;
   const capped = `json_extract(input, '$.simone_tool_steps') >= ?`;
-  const result = await env.DB.prepare(
-    `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' ELSE 'queued' END,
-       started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END
-       WHERE id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`,
-  ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS, code, id, SIMONE, lease).run();
-  return Boolean(result.meta.changes);
+  const zeros = `COALESCE(json_extract(input, '$.simone_zero_runs'), 0)`;
+  const kept = partial?.work.length && !containsCredential(JSON.stringify(partial), env)
+    ? { lease, text: partial.text.trim().slice(0, 4000), work: partial.work.slice(0, 100) } : null;
+  const db = env.DB;
+  const writes = await db.batch([
+    ...(kept ? [
+      db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'partial', ? FROM tasks
+        WHERE ${held} ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_partial_${lease}`, now, JSON.stringify(kept.work), id, SIMONE, lease),
+      db.prepare(`UPDATE tasks SET input = json_set(input, '$.simone_done',
+          json_insert(COALESCE(json_extract(input, '$.simone_done'), '[]'), '$[#]', json(?)))
+        WHERE ${held} AND COALESCE(json_array_length(input, '$.simone_done'), 0) < 10`).bind(JSON.stringify(kept), id, SIMONE, lease),
+    ] : []),
+    db.prepare(
+      `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed' ELSE 'queued' END,
+         started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END,
+         input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_zero_runs', ${zeros} + 1) ELSE input END
+         WHERE ${held}`,
+    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), SIMONE_TOOL_STEPS, code, Number(zero), id, SIMONE, lease),
+  ]);
+  const released = Boolean(writes.at(-1)?.meta.changes);
+  if (released && zero) await tellNothingTwice(env, id, lease, code);
+  return released;
+}
+
+/** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */
+async function tellNothingTwice(env: Env, id: string, lease: number, code: string) {
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
+    WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND json_extract(input, '$.simone_zero_runs') >= 2`)
+    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null }>();
+  if (!task) return;
+  await noticeOnce(env, {
+    task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run produced nothing",
+    lines: [`Simone ran “${task.title.slice(0, 160)}” twice and it produced nothing either time (${code}).`,
+      "It is stopped, not done, and no step of it was recorded as done."],
+    ...(task.source === "simone_daily" ? { needsHer: false } : {}),
+  });
 }
 
 export async function replySimone(env: Env, result: { id: string; lease: number; text: string; work: string[]; stop?: "ACTION_RESTRICTED" }, now = Date.now()) {
@@ -189,6 +282,7 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
   if (!assignments?.length) return null;
   const out: { name: string; id: string; start?: SimoneAssignment["start"] }[] = [];
   const refused: string[] = [];
+  let unavailable = 0;
   for (const assignment of assignments) {
     const seat = roster.find((employee) => employee.id === assignment.employee)!;
     const key = await sha256Hex(JSON.stringify([request.id, seat.id, assignment.words]));
@@ -197,16 +291,19 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
     const hunt = assignment.hunt && {
       asset: assignment.hunt.asset, size_usd: sizeUsdIn(assignment.hunt.size), side: assignment.hunt.side,
     };
-    const existing = await env.DB.prepare(`SELECT status, envelope_id FROM tasks WHERE id = ?`).bind(id)
-      .first<{ status: string; envelope_id: string | null }>();
-    if (existing) {
-      if (!existing.envelope_id) throw new Error("Simone handoff has no permission envelope");
-      if (existing.status === "queued") {
-        const delay = startAt === null ? 0 : Math.ceil((startAt - Date.now()) / 1000);
-        await env.TASKS.send({ taskId: id, lane: seat.lane }, delay > 0 ? { delaySeconds: delay } : undefined);
-      }
-    } else {
-      try {
+    try {
+      const existing = await env.DB.prepare(`SELECT status, envelope_id FROM tasks WHERE id = ?`).bind(id)
+        .first<{ status: string; envelope_id: string | null }>();
+      if (existing) {
+        if (!existing.envelope_id) {
+          refused.push(`I didn’t hand this to ${seat.name}: the earlier copy of the job has no permission envelope.`);
+          continue;
+        }
+        if (existing.status === "queued") {
+          const delay = startAt === null ? 0 : Math.ceil((startAt - Date.now()) / 1000);
+          await env.TASKS.send({ taskId: id, lane: seat.lane }, delay > 0 ? { delaySeconds: delay } : undefined);
+        }
+      } else {
         const admitted = await admitTask(env, {
           title: shortTitle(assignment.words, 80) || "Work from Simone", lane: seat.lane, employee_id: seat.id,
           cost_mode: "FREE_ONLY",
@@ -229,20 +326,22 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
           refused.push(admitted.reason ?? `${seat.name} did not accept the request.`);
           continue;
         }
-      } catch (error) {
-        if (!(error instanceof AppError) || error.status !== 400) throw error;
-        refused.push(error.message);
-        continue;
       }
+    } catch (error) {
+      // A refusal of this one request (a 4xx) is its answer; an outage leaves it for the retry. Either
+      // way the other handoffs in the plan still go, and each is keyed, so the retry admits only the rest.
+      if (error instanceof AppError && error.status >= 400 && error.status < 500) refused.push(error.message);
+      else unavailable += 1;
+      continue;
     }
     out.push({ name: seat.name, id, ...(assignment.start ? { start: assignment.start } : {}) });
   }
-  return { handoffs: out, refused, reply: stored.simone_handoff_reply };
+  return { handoffs: out, refused, unavailable, reply: stored.simone_handoff_reply };
 }
 
 export async function finishSimoneHandoff(env: Env, request: { id: string; lease: number; assignments: unknown; text?: string; work?: string[] }) {
   const completed = await handoffSimone(env, request);
-  if (!completed) return { replied: false, refused: false };
+  if (!completed || completed.unavailable) return { replied: false, refused: false };
   const { handoffs, refused, reply } = completed;
   const names = [...new Set(handoffs.map(({ name }) => name))];
   const note = names.length ? `I handed this to ${new Intl.ListFormat("en-US", { type: "conjunction" }).format(names)}.` : null;

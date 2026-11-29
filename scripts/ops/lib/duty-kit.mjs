@@ -210,14 +210,21 @@ export function askClaudeJson(prompt, {
   ephemeral = false, env = process.env, run = spawnSync,
 } = {}) {
   const bin = process.env.CLAUDE_BIN ?? "claude";
-  const full = toolSearch
+  const base = toolSearch
     ? `First call ToolSearch with query "${toolSearch}" to load the tool.` +
       (toolSearchFallback ? ` If that returns no matching tool, call ToolSearch again with query "${toolSearchFallback}".` : "") +
-      ` Never answer from memory: answer only from what the tool returns. ${prompt}`
+      ` Never answer from memory: answer only from what the tool returns.` +
+      (requireTool ? " If a tool call is refused, do not call it again: use the allowed tool and carry on with the rest." : "") +
+      ` ${prompt}`
     : prompt;
   const tries = Math.max(1, Math.floor(Number(attempts) || 1));
   let last = { ok: false, why: "the claude run did not run" };
+  let refusedBefore = [];
   for (let n = 1; n <= tries; n++) {
+    // A REFUSAL IS TOLD BACK, NOT FATAL (28 Nov 2026): the next try names what was refused and the allowed way.
+    const full = refusedBefore.length
+      ? `Your last attempt called ${[...new Set(refusedBefore)].join(", ")}, which is refused here. Use only the allowed way${toolSearch ? ` (${toolSearch})` : ""}. ${base}`
+      : base;
     // Locked to connector-reads-permissions.json (24 Nov 2026): her own settings default to
     // bypassPermissions, so an unlocked run here had every tool. lib/claude-lock.mjs says why.
     const promptArgs = ephemeral ? ["--no-session-persistence"] : [full];
@@ -229,11 +236,21 @@ export function askClaudeJson(prompt, {
     const stdout = String(r.stdout ?? "");
     const census = streamCensus(stdout);
     const denied = refusals(stdout);
-    if (denied.length) return { ok: false, why: `NAMED STOP [PERMISSION_DENIED] the run was refused ${denied.map((d) => d.tool).join(", ")} by connector-reads-permissions.json` };
+    const refusedWhy = `NAMED STOP [PERMISSION_DENIED] the run was refused ${denied.map((d) => d.tool).join(", ")} by connector-reads-permissions.json`;
+    // A read with a required tool is judged by its output: the refused call never ran, and the answer
+    // counts only if the run reached the allowed tool itself. With no required tool there is no
+    // allowed way to judge against, so a refusal there stays a stop (an injected draft trying a tool).
+    if (denied.length && !requireTool) return { ok: false, why: refusedWhy };
     const res = r.status !== 0
       ? { ok: false, why: `the claude run exited ${r.status}${census.subtype ? ` (${census.subtype})` : ""}; ${calledWords(census.calls)}` }
       : readClaudeStream(stdout, requireTool);
-    if (res.ok) return res;
+    if (res.ok) return denied.length ? { ...res, refused: denied.map((d) => d.tool) } : res;
+    if (denied.length) {
+      refusedBefore = [...refusedBefore, ...denied.map((d) => d.tool)];
+      if (evidence && !reachedTool(census.calls, requireTool)) keepEvidence(evidenceDir, evidence, stdout);
+      last = { ok: false, why: refusedWhy };
+      continue;
+    }
     if (evidence && requireTool && !reachedTool(census.calls, requireTool)) keepEvidence(evidenceDir, evidence, stdout);
     last = res;
   }

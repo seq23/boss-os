@@ -41,7 +41,7 @@ function readPersonalGoogle(tool, query, runConnector) {
   });
   const evidence = result.ok && result.json?.evidence;
   return typeof evidence === "string" && evidence.trim() && evidence.length <= 12_000
-    ? { ok: true, receipt: tool, evidence }
+    ? { ok: true, receipt: tool, evidence, ...(result.refused?.length ? { refused: [...new Set(result.refused)] } : {}) }
     : { ok: false, code: "PERSONAL_GOOGLE_UNAVAILABLE" };
 }
 
