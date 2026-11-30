@@ -22,6 +22,7 @@
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { admitTask } from "../tasks/admit";
+import { logEvent } from "../lib/log";
 import {
   KENDRA, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
@@ -264,7 +265,7 @@ export interface KendraResult {
   duties: number;
   floors: { opened: string[]; kept: string[]; cleared: string[] };
   first_run: { opened: string[]; closed: string[] };
-  stale: { opened: string[]; kept: string[]; cleared: string[]; repairs?: number };
+  stale: { opened: string[]; kept: string[]; cleared: string[]; repairs?: number; held?: number };
   running: number;
   morning?: MorningVerdict | "not read";
 }
@@ -388,15 +389,25 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
             (SELECT COUNT(*) FROM backend_runs r WHERE r.task_id = t.id) AS run_count,
             (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_seat,
             (SELECT r.claimed_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS claimed_at,
-            (SELECT MAX(r.started_at) FROM backend_runs r WHERE r.task_id = t.id) AS parked_at
+            (SELECT MAX(r.started_at) FROM backend_runs r WHERE r.task_id = t.id) AS parked_at,
+            (SELECT b.exhausted_until FROM execution_backends b
+              WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_until
        FROM tasks t WHERE t.status = 'running'`,
   ).all<{
     id: string; title: string; intake_kind: string | null; started_at: number | null; input?: string | null;
     last_event_at: number | null; last_claim_at: number | null; run_count: number | null; run_seat: string | null; claimed_at: number | null; parked_at: number | null;
+    seat_exhausted_until: number | null;
   }>();
   out.running = (running ?? []).length;
   const usual = new Map<string, number | null>();
   const stillStale = new Set<string>();
+  /*
+   * HELD FOR A USAGE RESET (30 Nov 2026, alarm alm_m8n6c6sw9w181gf0): a run parked on a seat whose
+   * plan is out of usage is waiting on her rule, not stuck (heldForReset, alarms/rules.mjs). It raises
+   * nothing, but it is never silent: one log event per scan names every held task and its reset, and
+   * the count is in the result, so a wait that should have been a hand-off stays on the record hourly.
+   */
+  const held = new Map<string, { seat: string | null; until: number }>();
   for (const t of running ?? []) {
     /*
      * NO ALARM ON KENDRA'S OWN REPAIR (7 Nov 2026). Each repair of a stale task ran long, went stale
@@ -422,7 +433,8 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     }
     const last = Math.max(Number(t.last_event_at ?? 0), Number(t.last_claim_at ?? 0)) || null;
     const parked = Number(t.run_count ?? 0) > 0 && t.claimed_at == null;
-    const v = staleTaskVerdict({ started_at: t.started_at, claimed_at: t.claimed_at, parked, parked_at: t.parked_at, last_progress_at: last }, usualMs, now);
+    const v = staleTaskVerdict({ started_at: t.started_at, claimed_at: t.claimed_at, parked, parked_at: t.parked_at, last_progress_at: last, seat_exhausted_until: t.seat_exhausted_until }, usualMs, now);
+    if (v.why === "waiting_for_reset" && v.until != null) { held.set(t.id, { seat: t.run_seat, until: v.until }); continue; }
     if (!v.stale) continue;
     stillStale.add(t.id);
     const r = await raiseAlarm(env, { key: `task:${t.id}`, kind: "stale_task", subject_id: t.id, text: staleTaskText({ title: t.title, seat: parked ? null : t.run_seat, parked_on: t.run_seat }, v) }, now);
@@ -433,7 +445,18 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     .all<{ alarm_key: string; subject_id: string }>();
   for (const a of openStale ?? []) {
     if (stillStale.has(a.subject_id)) continue;
-    if (await clearAlarm(env, a.alarm_key, "the task is no longer stuck running", now)) out.stale.cleared.push(a.subject_id);
+    const h = held.get(a.subject_id);
+    const reason = h
+      ? `it is waiting for ${h.seat ?? "its seat"}'s usage to reset at ${new Date(h.until).toISOString()}`
+      : "the task is no longer stuck running";
+    if (await clearAlarm(env, a.alarm_key, reason, now)) out.stale.cleared.push(a.subject_id);
+  }
+  out.stale.held = held.size;
+  if (held.size) {
+    await logEvent(env.DB, {
+      level: "info", scope: "alarms", event: "stale_waiting_for_reset", lane: "ops", entityId: "kendra",
+      detail: { tasks: [...held].map(([id, h]) => ({ task_id: id, seat: h.seat, until: new Date(h.until).toISOString() })) },
+    }).catch(() => {});
   }
   // ── C: the morning email ───────────────────────────────────────────────────────────────────
   out.morning = await morningEmailCheck(env, now).catch((e: unknown) => { console.error(`kendra: the morning email check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });

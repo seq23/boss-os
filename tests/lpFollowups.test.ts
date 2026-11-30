@@ -68,7 +68,7 @@ describe("follow-ups: never sends or calls a model provider directly", () => {
       const s = src(f);
       expect(s).not.toMatch(/api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|openrouter\.ai/i);
       expect(s).not.toMatch(/spawn(Sync)?\(|child_process|routeCompletion|\/router\/(?!freeModel\.ts|types\.ts)/);
-      if (f === "lp-positive.mjs") expect(s).toContain("readWorkerSource");
+      if (f === "lp-positive.mjs") expect(s).toContain("readAnyModel"); // the shared reader, every lane (any-model.mjs)
     });
   }
   it("lp-followups.mjs writes drafts and calls no send endpoint", () => {

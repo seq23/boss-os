@@ -49,6 +49,8 @@ import {
 } from "../today/briefing";
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
+import { heldForReset } from "../../../shared/boss/alarms/rules.mjs";
+import { untilWords } from "../backends/spent";
 import { roster, type EmployeeDutyRow, type EmployeeRow } from "../today/roster";
 import { adjustToday } from "../today/adjust";
 import { anchorStreak, stalledDeals } from "../today/close";
@@ -837,8 +839,17 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
      * time means nothing on her Mac claimed it. Both look identical from the duty's own record,
      * which is exactly how the report duty stayed broken.
      */
-    reads.all<{ id: string; name: string; status: string }>(A, () => env.DB.prepare(
-      `SELECT d.id, d.name, t.status
+    /*
+     * AND WHETHER ITS RUN IS HELD FOR A USAGE RESET (30 Nov 2026): the newest run's claim and its
+     * seat's `exhausted_until`, so a run parked on a spent seat by her rule is said as the wait it
+     * is (heldForReset, the one judgement Kendra's alarm and the reaper read too).
+     */
+    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null }>(A, () => env.DB.prepare(
+      `SELECT d.id, d.name, t.status,
+              (SELECT COUNT(*) FROM backend_runs r WHERE r.task_id = t.id) AS run_count,
+              (SELECT r.claimed_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_claimed_at,
+              (SELECT b.exhausted_until FROM execution_backends b
+                WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_until
          FROM standing_duties d
          JOIN tasks t ON t.id = d.last_task_id
         WHERE d.suspended = 0
@@ -1259,6 +1270,16 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
   }
 
   for (const d of stuckDuties.results ?? []) {
+    const parked = d.status === "running" && Number(d.run_count ?? 0) > 0 && d.run_claimed_at == null;
+    const hold = heldForReset({ parked, seat_exhausted_until: d.seat_exhausted_until }, now);
+    if (hold.held && hold.until != null) {
+      alerts.push({
+        severity: "medium",
+        text: `"${d.name}" fired, and its run is waiting for a usage limit to reset in about ${untilWords(hold.until, now)}.`,
+        source_type: "tasks", source_id: d.id,
+      });
+      continue;
+    }
     alerts.push({
       severity: "high",
       text: `"${d.name}" fired, but its last task is still ${d.status} — nothing picked it up.`,

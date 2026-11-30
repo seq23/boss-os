@@ -27,7 +27,8 @@ import { newId } from "../lib/id";
 import { getSetting, setSetting } from "../lib/settings";
 import { logEvent } from "../lib/log";
 import { admitTask } from "../tasks/admit";
-import { serviceAccountFrom, type ServiceAccount } from "../wealth/gmailDraft";
+import { serviceAccountFrom } from "../wealth/gmailDraft";
+import { gmailRead, readToken, GoogleReadRefused } from "../lib/googleRead";
 import { awaitingReply, selfAnswer, mailboxAllowed } from "../commands/google";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
 import {
@@ -36,9 +37,6 @@ import {
 } from "../../../shared/boss/invitations/invitations.mjs";
 
 export const ORIGIN = "https://boss.sequoiataylor.com";
-const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
-const GMAIL = "https://gmail.googleapis.com/gmail/v1/users/me";
-const READ_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 /** Bounded reads: a message part past this is not decoded (a deck must never be read whole). */
 const PART_BOUND = 200_000;
 const MAX_MODEL_READS = 15;
@@ -66,38 +64,7 @@ const routerReader: Reader = async (env, input) => {
 let readerImpl: Reader = routerReader;
 export function setInviteModel(f: Reader | null): void { readerImpl = f ?? routerReader; }
 
-// ─── Gmail, read-only ────────────────────────────────────────────────────────────────────────
-
-const b64url = (bytes: ArrayBuffer | string): string => {
-  const raw = typeof bytes === "string" ? new TextEncoder().encode(bytes) : new Uint8Array(bytes);
-  let s = "";
-  for (const b of raw) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-};
-function pemToDer(pem: string): ArrayBuffer {
-  const body = pem.replace(/-----BEGIN [A-Z ]+-----/, "").replace(/-----END [A-Z ]+-----/, "").replace(/\s+/g, "");
-  const bin = atob(body);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out.buffer;
-}
-/** A gmail.readonly token for ONE named inbox from the list. No write scope exists in this file. */
-export async function readToken(creds: ServiceAccount, inbox: string, fetchImpl: typeof fetch): Promise<string> {
-  if (!INVITE_INBOXES.some((b) => b.address === inbox)) throw new Error(`${inbox} is not an inbox Boss OS reads`);
-  const iat = Math.floor(Date.now() / 1000);
-  const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const claims = b64url(JSON.stringify({ iss: creds.client_email, sub: inbox, scope: READ_SCOPE, aud: TOKEN_ENDPOINT, iat, exp: iat + 3600 }));
-  const key = await crypto.subtle.importKey("pkcs8", pemToDer(creds.private_key), { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
-  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(`${header}.${claims}`));
-  const res = await fetchImpl(TOKEN_ENDPOINT, {
-    method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${header}.${claims}.${b64url(sig)}` }).toString(),
-  });
-  if (!res.ok) throw new Error(`Google refused the read sign-in (${res.status})`);
-  const t = ((await res.json().catch(() => ({}))) as { access_token?: string }).access_token;
-  if (!t) throw new Error("Google's sign-in answer carried no token");
-  return t;
-}
+// ─── Gmail, read-only (the token and the GET live in ../lib/googleRead, the Worker's one read seam) ───
 
 const fromB64url = (data: string): string => {
   try {
@@ -212,6 +179,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   const today = centralDay(now);
   const creds = serviceAccountFrom(env);
   const unread: string[] = [];
+  const plainWhy = new Set<string>();
   const read: Record<string, number> = {};
   const skipped: Record<string, number> = {};
   const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
@@ -249,17 +217,28 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
     try {
       if (!creds) throw new Error("the Google key is not on the Worker");
       const token = await readToken(creds, box.address, fetchImpl);
-      const get = async (path: string) => {
+      const guard = async () => {
         if (!await simoneAccountSwitchedOn(env, box.address)) throw new Error("switched off on Simone’s accounts page during the read");
-        const res = await fetchImpl(`${GMAIL}${path}`, { headers: { authorization: `Bearer ${token}` }, redirect: "manual" });
-        if (!res.ok) throw new Error(`Gmail answered ${res.status}`);
-        return res.json() as Promise<any>;
       };
+      const get = (path: string) => gmailRead(token, path, fetchImpl, { guard });
+      // Only a refused LIST means the mailbox was not read; a refused message is counted and skipped.
       const list = await get(`/messages?${new URLSearchParams({ q: mailQuery(since / 1000 - 3600), maxResults: String(MAX_PER_MAILBOX) })}`);
       const ids: string[] = (list.messages ?? []).map((m: any) => String(m.id));
-      read[box.address] = ids.length;
+      read[box.address] = 0;
       for (const id of ids) {
-        const msg = await readMessage(get, box.address, id);
+        let msg: Awaited<ReturnType<typeof readMessage>>;
+        try {
+          msg = await readMessage(get, box.address, id);
+        } catch (err) {
+          if (/switched off on Simone/.test(err instanceof Error ? err.message : "")) throw err;
+          // A message Google is still rate-limiting, or that never answered, after every try is NOT a bad message:
+          // skipping it would move the read-through past it and that invitation would never be read. The mailbox
+          // counts as unread instead, the mark stays, and the next run reads it (hostile review, 29 Nov 2026).
+          if (err instanceof GoogleReadRefused && err.kind === "transient") throw err;
+          skip(`a message Gmail would not hand over (${err instanceof GoogleReadRefused ? err.reason || err.status : "unreadable"})`);
+          continue;
+        }
+        read[box.address] = (read[box.address] ?? 0) + 1;
         let model = null;
         const personal = !msg.ics && !platformOf(msg.fromAddress) && !notInvitation(msg);
         if (personal && modelReads < MAX_MODEL_READS) {
@@ -276,9 +255,14 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
         }
         if (await upsert(env, r.invitation, now)) found++;
       }
+      // Every message listed and none handed over is a mailbox not read, never "read, nothing found".
+      if (ids.length && !read[box.address]) throw new Error(`Gmail listed ${ids.length} messages and refused every one`);
+      // The window was listed and read, so the read-through moves on: one bad message can never freeze it for ever.
       await setSetting(env.DB, key, String(now));
     } catch (err) {
+      // Google's own reason rides in the parenthesis (the repair job reads it); her line gets plain words.
       unread.push(`${box.label.replace(/^your /, "")} (${err instanceof Error ? err.message : String(err)})`);
+      if (err instanceof GoogleReadRefused) plainWhy.add(err.plain);
     }
   }
 
@@ -307,7 +291,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
 
   // 3. The section, always written (an empty one says the duty ran), with any unread inbox in plain words.
   const lines = unread.length
-    ? [`⚠ Simone could not read ${unread.length === 1 ? "one place" : `${unread.length} places`} for invitations this morning (${unread.map((u) => u.replace(/\s*\(.*\)$/, "")).join(", ")}), so an invitation there may be missing. The team is fixing it.`]
+    ? [`⚠ Simone could not read ${unread.length === 1 ? "one place" : `${unread.length} places`} for invitations this morning (${unread.map((u) => u.replace(/\s*\(.*\)$/, "")).join(", ")}), so an invitation there may be missing${plainWhy.size ? ` (${[...plainWhy].join("; ")})` : ""}. The team is fixing it.`]
     : [];
   if (off.size) {
     lines.push(`Simone did not look for invitations in ${[...off].join(", ")}: you switched ${off.size === 1 ? "it" : "them"} Off on her accounts page.`);

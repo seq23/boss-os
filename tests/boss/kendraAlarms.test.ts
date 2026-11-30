@@ -144,6 +144,40 @@ describe("G2: the clock is the work's, and its usual is the job's own (9 Nov 202
   });
 });
 
+describe("G2: a run held for a usage reset is a wait, not a stuck task (30 Nov 2026, alarm alm_m8n6c6sw9w181gf0)", () => {
+  it("opens no alarm while its seat is out of usage, clears an open one naming the reset, and still alarms on a seat that is not", async () => {
+    const now = Date.now();
+    const reset = now + 4 * 24 * H;
+    await E.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, status, created_at, started_at, intake_kind) VALUES ('tsk_test_held','ops','emp_research','Practice — the week ahead','running',?,?,'research')`)
+      .bind(now - 30 * H, now - 30 * H).run();
+    await E.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, status) VALUES ('brn_test_held','tsk_test_held','bk_codex','{}',?, 'running')`)
+      .bind(now - 30 * H).run();
+    // Negative first: the seat is NOT out of usage, so thirty hours unclaimed is a live fault and is said.
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+    let r = await runKendraChecks(E, now);
+    expect(r.stale.opened).toContain("tsk_test_held");
+    expect((await alarm("task:tsk_test_held")).text).toMatch(/no machine ever claimed it/);
+    // Her Codex plan is out of usage: the wait is her rule (3 Nov 2026), so the alarm closes and says why.
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(reset).run();
+    r = await runKendraChecks(E, now + 60_000);
+    expect(r.stale.opened).not.toContain("tsk_test_held");
+    expect(r.stale.kept).not.toContain("tsk_test_held");
+    expect(r.stale.cleared).toContain("tsk_test_held");
+    expect(r.stale.held).toBeGreaterThanOrEqual(1);
+    const closed = await alarm("task:tsk_test_held");
+    expect(closed.status).toBe("closed");
+    expect(closed.closed_reason).toBe(`it is waiting for bk_codex's usage to reset at ${new Date(reset).toISOString()}`);
+    // Not silent: the scan logs the held task and its reset.
+    const ev = await E.DB.prepare(`SELECT detail FROM system_events WHERE event = 'stale_waiting_for_reset' ORDER BY ts DESC LIMIT 1`).first();
+    expect(String(ev?.detail ?? "")).toContain("tsk_test_held");
+    // A second scan while still held opens nothing again.
+    r = await runKendraChecks(E, now + 2 * 60_000);
+    expect(r.stale.opened).not.toContain("tsk_test_held");
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+    await E.DB.prepare(`UPDATE tasks SET status = 'done', finished_at = ? WHERE id = 'tsk_test_held'`).bind(now).run();
+  });
+});
+
 describe("G2: a stale-task alarm goes to the repair path, never research, and never feeds itself (7 Nov 2026)", () => {
   it("its repair is not research work, opens no research page, and a stale repair raises no alarm of its own", async () => {
     const now = Date.now();

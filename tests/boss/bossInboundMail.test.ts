@@ -285,7 +285,8 @@ describe("an unknown tag is never guessed and never dropped", () => {
       }] })).toEqual({ replied: false, refused: false });
       expect(send).not.toHaveBeenCalled();
       send.mockRejectedValueOnce(new Error("queue unavailable"));
-      await expect(finishSimoneHandoff(worker, { ...call, assignments })).rejects.toThrow("queue unavailable");
+      // A queue outage is not an answer: no reply, no notice, the plan stays for the retry.
+      expect(await finishSimoneHandoff(worker, { ...call, assignments })).toEqual({ replied: false, refused: false });
       expect(await env.DB.prepare("SELECT COUNT(*) n FROM boss_task_notices WHERE task_id = ?").bind(call.id).first()).toEqual({ n: 0 });
       expect(await releaseSimone(env, call.id, call.lease, "HANDOFF_UNAVAILABLE")).toBe(true);
       const retry = (await claimSimone(env))!;

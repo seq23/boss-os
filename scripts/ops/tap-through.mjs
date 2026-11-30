@@ -405,6 +405,9 @@ async function replay(browser, flow, target, origin, j, upto, notes) {
   return c;
 }
 
+/** The same live controls, in the same order: the replay shows the screen the sweep counted. */
+const sameScreen = (a, b) => a.length === b.length && a.every((x, i) => x.role === b[i].role && x.name === b[i].name && x.nth === b[i].nth);
+
 /** Taps every control on the screen a journey reached, each from that screen; a dead one fails by name. */
 async function sweep(browser, flow, target, origin, j, at, c, ctx, cap = SWEEP_PER_SCREEN, budget = ctx.budget) {
   const { notes, swept } = ctx;
@@ -432,6 +435,13 @@ async function sweep(browser, flow, target, origin, j, at, c, ctx, cap = SWEEP_P
       if (cur !== c) await cur.ctx.close().catch(() => {});
       cur = await replay(browser, flow, target, origin, j, at, notes);
       if (!cur) { left.push(k.name, "(could not return to this screen)"); cur = c; break; }
+      // A replay that just tapped a tab still shows the tab it left as live for a moment (not yet inert), so the
+      // nth copy of a control both tabs hold is the covered one: wait, up to 5 s, until the live controls are the
+      // ones this sweep counted (PBS "Home" on More, 30 Nov 2026: tapped the Nights tab's copy, "cannot be tapped").
+      for (const t0 = Date.now(); Date.now() - t0 < 5_000; await cur.page.waitForTimeout(150)) {
+        const now = await cur.page.evaluate(CONTROLS, { roles: CONTROL_ROLES, stateful: STATEFUL_ROLES }).catch(() => null);
+        if (now && sameScreen(now.controls, controls)) break;
+      }
     }
     budget.left--; here++; swept.add(key);
     await cur.page.evaluate(() => document.querySelectorAll("[data-tap-through-target]").forEach((e) => e.removeAttribute("data-tap-through-target"))).catch(() => {});

@@ -281,3 +281,42 @@ describe("the credential register", () => {
       .run();
   });
 });
+
+/*
+ * A DUTY WHOSE RUN IS HELD FOR A USAGE RESET IS SAID AS THE WAIT IT IS (30 Nov 2026, alarm
+ * alm_m8n6c6sw9w181gf0). "Practice — the week ahead" parked on bk_codex while her Codex plan was out
+ * of usage for five days; her rule of 3 Nov 2026 keeps it there. Today said, at HIGH, "nothing picked
+ * it up" — a broken claimer, which it was not. The same row on a seat that is not spent still is.
+ */
+describe("a duty whose run waits for a usage reset", () => {
+  const H = 3_600_000;
+  const stuckLine = async (dutyId: string) => {
+    const today = await apiJson<any>("/api/today");
+    expect(today.status).toBe(200);
+    const block = today.body.data.blocks.find((b: any) => b.key === "critical_alerts");
+    return (block?.content?.alerts ?? []).filter((a: any) => a.source_id === dutyId);
+  };
+  it("says it is waiting for the reset at medium, not 'nothing picked it up' at high; an unspent seat still says the fault", async () => {
+    const now = Date.now();
+    const duty = await row<any>(`SELECT id, name FROM standing_duties WHERE id = 'duty_practice_week'`);
+    expect(duty?.id).toBe("duty_practice_week");
+    await env.DB.prepare(`INSERT INTO tasks (id, lane, title, status, created_at, started_at) VALUES ('tsk_today_held','ops',?, 'running', ?, ?)`)
+      .bind(duty.name, now - 30 * H, now - 30 * H).run();
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, status) VALUES ('brn_today_held','tsk_today_held','bk_codex','{}',?, 'running')`)
+      .bind(now - 30 * H).run();
+    await env.DB.prepare(`UPDATE standing_duties SET suspended = 0, last_task_id = 'tsk_today_held' WHERE id = 'duty_practice_week'`).run();
+
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(now + 5 * 24 * H).run();
+    let lines = await stuckLine("duty_practice_week");
+    const held = lines.find((a: any) => /waiting for a usage limit to reset/.test(a.text));
+    expect(held?.text).toBe(`"${duty.name}" fired, and its run is waiting for a usage limit to reset in about 5 days.`);
+    expect(held?.severity).toBe("medium");
+    expect(lines.some((a: any) => /nothing picked it up/.test(a.text))).toBe(false);
+
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+    lines = await stuckLine("duty_practice_week");
+    const fault = lines.find((a: any) => /nothing picked it up/.test(a.text));
+    expect(fault?.severity).toBe("high");
+    expect(lines.some((a: any) => /usage limit to reset/.test(a.text))).toBe(false);
+  });
+});

@@ -1,3 +1,4 @@
+export function bodyProblem(body: unknown): string | null;
 export function simoneGitHub(
   call: { id: string },
   text: unknown,
@@ -6,5 +7,11 @@ export function simoneGitHub(
     run?: (command: string, args: string[], input?: string, cwd?: string) => Promise<string>;
     verified?: (repo: string) => void | Promise<void>;
     recheck?: () => boolean | Promise<boolean>;
+    readings?: import("./public-draft.mjs").RunReadings | null;
+    readDraft?: (draft: { title: string; added: string }) => Promise<string | null> | string | null;
+    exec?: (command: string, args: string[]) => Promise<{ code: number; out: string }>;
+    ledgerFile?: string;
+    tasksDir?: string;
+    readClass?: (pr: { title: string; body: string; diff: string }) => Promise<string | null> | string | null;
   },
-): Promise<{ ok: boolean; code?: string; receipt?: string; head?: string; evidence?: string }>;
+): Promise<{ ok: boolean; code?: string; receipt?: string; head?: string; evidence?: string; state?: string; status?: string; paths?: number }>;

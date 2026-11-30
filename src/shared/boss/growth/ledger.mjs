@@ -13,7 +13,7 @@
  * "not yet". A summary with nothing old enough says so with the ledger's first day, never an empty line.
  * Pure: no I/O. The Worker (src/worker/boss/growth/noelle.ts) stores and reads the rows.
  */
-export const LEDGER_KINDS = Object.freeze(["studio-plan", "job-target", "search-loop", "page-new", "pin-refill", "post"]);
+export const LEDGER_KINDS = Object.freeze(["studio-plan", "job-target", "search-loop", "page-new", "pin-refill", "post", "reply"]);
 /** A post's receipt: the id the platform (or Buffer) gave it when it accepted the post. */
 const RECEIPT = /^[\w.:-]{1,80}$/;
 export const MAX_ACTED = 60;

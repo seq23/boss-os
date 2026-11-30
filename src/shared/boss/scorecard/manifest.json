@@ -2890,6 +2890,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "inbox-tidy": {
+      "kind": "helper",
+      "why": "Works for you directly (your own inbox, kept to what you read); you judge it, not a customer."
+    },
     "your-day": {
       "kind": "helper",
       "why": "Works for you directly (a list, a prep, a reminder); you judge it, not a customer."

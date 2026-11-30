@@ -5,7 +5,7 @@
  * Ahrefs sends its Site Audit mail to her personal Gmail only: a read-only probe of every business mailbox the
  * service account reads (westpeek.ventures, time-2-read.com, spry.vc) found no Ahrefs mail in 60 days, and no
  * Ahrefs API key exists. So this reads personal Gmail through the same direct read-only grant Toni uses
- * (`TONI_GMAIL_*`, toni-mail.mjs `personalToken`), and each message is read by `readWorkerSource` as Danielle.
+ * (`TONI_GMAIL_*`, toni-mail.mjs `personalToken`), and each message is read by `readAnyModel` (every lane, scripts/ops/lib/any-model.mjs) as Danielle.
  * Code lists the mail, counts it and writes the digest; the model only reads what one email says.
  *
  *   npm run --silent vault:run -- node scripts/ops/ahrefs-digest.mjs --out <path>
@@ -20,7 +20,7 @@
 import { writeFileSync, renameSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
-import { readWorkerSource } from "../../src/worker/boss/router/freeModel.ts";
+import { readAnyModel } from "./lib/any-model.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { listLpTargets, lpReplyThread } from "./lp-positive.mjs";
 import { messageLink } from "./lib/held-for-person.mjs";
@@ -97,7 +97,7 @@ export async function buildAhrefsDigest({
   token = () => personalToken(), now = Date.now(), env = process.env,
   list = (access, query) => listLpTargets(access, query, readGmailJson),
   load = (threadId, access) => lpReplyThread(threadId, access, readGmailJson),
-  read = readWorkerSource,
+  read = readAnyModel,
 } = {}) {
   const access = await token();
   const perQuery = [];

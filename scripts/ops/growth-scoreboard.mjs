@@ -12,7 +12,7 @@
  * [GROWTH_SCOREBOARD_NOTHING_READ] (exit 2) — the readings are still recorded, so the page and the
  * Director say "not read: <reason>" per cell. A source that fails is "not read", never 0.
  *
- *   node scripts/ops/growth-scoreboard.mjs [--dry]     (through the vault on the Mac; repo secrets in the cloud)
+ *   node scripts/ops/growth-scoreboard.mjs [--dry]     (through the vault on the Mac; reviewed-main environment keys in the cloud)
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

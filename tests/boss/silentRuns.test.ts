@@ -67,6 +67,33 @@ describe("the wait a parked run is allowed before anybody claims it", () => {
   });
 });
 
+describe("a parked run held for a usage reset is not reaped (30 Nov 2026, alarm alm_m8n6c6sw9w181gf0)", () => {
+  it("the pure rule: held while the seat's reset is ahead, unclaimed again once it passes", () => {
+    const now = Date.now();
+    expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: now + 4 * 24 * HOUR }, now)).toBe(false);
+    expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: now - 1 }, now)).toBe(true);
+    expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: null }, now)).toBe(true);
+  });
+  it("end to end: thirty hours parked on a spent bk_codex stays running; after the reset it is reaped", async () => {
+    const now = Date.now();
+    const task = await insertTask({ status: "running", title: "Practice — the week ahead" });
+    const id = uid("brn");
+    await env.DB
+      .prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,?,'bk_codex','{}',?,NULL,'running')`)
+      .bind(id, task, now - 30 * HOUR)
+      .run();
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(now + 4 * 24 * HOUR).run();
+    let r = await reapSilentRuns(env as never, now);
+    expect(r.reaped).not.toContain(id);
+    expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
+    expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, task)).status).toBe("running");
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(now - 60_000).run();
+    r = await reapSilentRuns(env as never, now);
+    expect(r.reaped).toContain(id);
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+  });
+});
+
 describe("the reaper on the hourly tick", () => {
   it("fails a silent run and its task, audits it, and leaves everything else alone", async () => {
     const task = await insertTask({ status: "running", title: "Executive Intelligence Report" });

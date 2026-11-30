@@ -6,9 +6,9 @@
  */
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 // @ts-expect-error plain .mjs
 import { JOBS, jobProblems, noelleHosts, hostAllowed, webFetchHosts, noelleLaunchProblems, NOELLE_TEMP_ROOTS, SHARED_HOSTS } from "../scripts/validate/claude-runs-locked.mjs";
 
@@ -25,11 +25,14 @@ function rendered() {
 }
 const both = (s: { sandbox: { network: { allowedDomains: string[] } } }) => [s.sandbox.network.allowedDomains, webFetchHosts(s)] as string[][];
 
-describe("S1: her commands and WebFetch reach only her named hosts", () => {
-  it("the rendered settings refuse an unlisted domain, a random *.workers.dev and a stranger's *.pages.dev, by curl and by WebFetch", () => {
+describe("S1: her commands reach only her named hosts; her reads (WebFetch) reach every public page (29 Nov 2026)", () => {
+  it("the rendered settings refuse an unlisted domain, a random *.workers.dev and a stranger's *.pages.dev to her commands", () => {
     const s = rendered();
-    expect(s.permissions.allow).not.toContain("WebFetch");
-    for (const list of both(s)) {
+    // Bare WebFetch since 29 Nov 2026 (the approved plan, step 5): proof 0 (scripts/ops/noelle-proof0.sh) showed it
+    // leaves her commands' network on the list below; her brains no longer hold personal or team data.
+    expect(s.permissions.allow).toContain("WebFetch");
+    expect(s.permissions.allow.filter((a: string) => a.startsWith("WebFetch("))).toEqual([]);
+    for (const list of [s.sandbox.network.allowedDomains]) {
       expect(list.length).toBeGreaterThan(10); // a real list, never an empty one that "refuses" by having nothing
       for (const host of ["evil.example", "attacker.workers.dev", "x.attacker.workers.dev", "noelle-test.pages.dev", "abc.stranger.pages.dev", "api.anthropic.com", "api.buffer.com", "west-peek-os.seq-taylor.workers.dev"]) {
         expect(hostAllowed(list, host), host).toBe(false);
@@ -55,15 +58,16 @@ describe("S1: her commands and WebFetch reach only her named hosts", () => {
     expect(d).toEqual(expect.arrayContaining(["porchandparty901.com", "*.porchandparty901.com", "p-n-p.pages.dev", "*.p-n-p.pages.dev", "keepmyproof.wordpress.com"]));
     for (const h of ["joinwestpeek.com", "west-peek-os.seq-taylor.workers.dev", "old.example", "*.wordpress.com"]) expect(d).not.toContain(h);
   });
-  it("a bare WebFetch, a public wildcard or an unlisted host in either list fails the build", () => {
+  it("a WebFetch rule beside the bare one, WebFetch taken away, a public wildcard, an unlisted host or a second socket fails the build", () => {
     const real = JSON.parse(readFileSync(join(ROOT, "scripts/ops/noelle-permissions.json"), "utf8"));
     expect(jobProblems(real, job)).toEqual([]);
     const breaks: [string, (s: any) => void, RegExp][] = [
-      ["bare WebFetch", (s) => s.permissions.allow.push("WebFetch"), /bare WebFetch/],
-      ["WebFetch *.workers.dev", (s) => s.permissions.allow.push("WebFetch(domain:*.workers.dev)"), /anyone can register/],
-      ["WebFetch every host by wildcard", (s) => s.permissions.allow.push("WebFetch(domain:*)"), /allows WebFetch\(domain:\*\): anyone can register/],
-      ["WebFetch unlisted", (s) => s.permissions.allow.push("WebFetch(domain:evil.example)"), /WebFetch's domains are not exactly her hosts \(extra: evil\.example/],
+      ["WebFetch taken away", (s) => { s.permissions.allow = s.permissions.allow.filter((a: string) => a !== "WebFetch"); }, /webFetchWhole is set but bare WebFetch is not allowed/],
+      ["a WebFetch domain rule beside it", (s) => s.permissions.allow.push("WebFetch(domain:evil.example)"), /one shape only/],
       ["WebFetch a path rule", (s) => s.permissions.allow.push("WebFetch(https://evil.example/*)"), /allowed only as WebFetch\(domain:/],
+      ["a second Unix socket", (s) => s.sandbox.network.allowUnixSockets.push("/var/run/docker.sock"), /allowUnixSockets is not exactly/],
+      ["every Unix socket", (s) => { s.sandbox.network.allowAllUnixSockets = true; }, /allowAllUnixSockets is set/],
+      ["her broker outside the sandbox again", (s) => { s.sandbox.excludedCommands = ["__HOME__/.boss-os/noelle/bin/noelle-tool *"]; }, /excludedCommands is not exactly/],
       ["curl *.pages.dev", (s) => s.sandbox.network.allowedDomains.push("*.pages.dev"), /anyone can register/],
       ["curl a stranger's workers.dev", (s) => s.sandbox.network.allowedDomains.push("x.attacker.workers.dev"), /allowedDomains is not exactly her hosts \(extra: x\.attacker\.workers\.dev/],
       ["a host of hers dropped", (s) => s.sandbox.network.allowedDomains.pop(), /missing: /],
@@ -85,7 +89,7 @@ describe("S2: her sandbox cannot read the shared temp folders, and her temp is h
       for (const a of s.sandbox.filesystem.allowRead) expect(a === p || a.startsWith(`${p}/`), a).toBe(false);
       const t = structuredClone(s);
       t.sandbox.filesystem.denyRead = t.sandbox.filesystem.denyRead.filter((d: string) => d !== p);
-      expect(jobProblems(t, { ...job, sandbox: { ...job.sandbox, allowWrite: s.sandbox.filesystem.allowWrite, allowRead: s.sandbox.filesystem.allowRead, excluded: s.sandbox.excludedCommands } }).join("\n"), p)
+      expect(jobProblems(t, { ...job, sandbox: { ...job.sandbox, allowWrite: s.sandbox.filesystem.allowWrite, allowRead: s.sandbox.filesystem.allowRead, excluded: s.sandbox.excludedCommands ?? [] } }).join("\n"), p)
         .toMatch(new RegExp(`denyRead does not hold ${p.replace(/\//g, "\\/")} `));
     }
   });
@@ -104,7 +108,7 @@ describe("S2: her sandbox cannot read the shared temp folders, and her temp is h
     const line = sh.split("\n").find((l) => l.startsWith('say "$(node -e') && l.includes("her sandbox:")) ?? "";
     const home = mkdtempSync(join(tmpdir(), "noelle-line-"));
     const r = spawnSync("bash", ["-c", `say() { echo "$*"; }\nSETTINGS="$1"\n${line}`, "x", join(ROOT, "scripts/ops/noelle-permissions.json")], { encoding: "utf8", env: { ...process.env, HOME: home } });
-    expect(r.stdout).toMatch(/^her sandbox: \d+ named hosts, WebFetch \d+ named hosts, temp reads denied: true$/m);
+    expect(r.stdout).toMatch(/^her sandbox: \d+ named hosts, WebFetch BARE \(every host\), temp reads denied: true$/m);
     expect(noelleLaunchProblems(sh.replaceAll('CLAUDE_CODE_TMPDIR="$NHOME" ', "")).join("\n")).toMatch(/CLAUDE_CODE_TMPDIR/);
   });
   it("the 44-byte check stops a long temp root before her session, with its name", () => {
@@ -129,10 +133,49 @@ describe("N1: a usage limit is the named stop, never a rerun on the API credit",
 });
 
 describe("the persona says what is true", () => {
-  it("names the host list, sends other sites to WebSearch and says 'couldn't read', never a guess", () => {
+  it("says her commands reach only her named hosts, her reads are open through WebFetch or the web-fetch agent, and 'couldn't read', never a guess", () => {
     const p = readFileSync(join(ROOT, "scripts/ops/noelle/persona.md"), "utf8");
     expect(p).not.toMatch(/preview sites and Buffer/);
-    expect(p).toMatch(/scripts\/ops\/noelle-permissions\.json`; WebFetch, where your session has it, is held to the same named\s+hosts/);
-    expect(p).toMatch(/say you couldn't read it[\s\S]{0,40}never guess/);
+    expect(p).toMatch(/its network reaches only GitHub,\s+npm, Boss OS and your own businesses' sites/);
+    expect(p).toMatch(/\*\*Reading the web is open\*\*[\s\S]{0,300}`web-fetch` agent/);
+    expect(p).toMatch(/say you couldn't read it, never guess/);
+    expect(p).not.toMatch(/each run as a\s+command on its own/); // the old excluded-command rule is gone
+  });
+});
+
+describe("G1: a worktree's node_modules link never shows as unsaved work (her 19:13 run, 28 Nov 2026)", () => {
+  it("her git ignores a node_modules symlink under a repo's 'node_modules/' rule, read from a file her sandbox reads and never writes", () => {
+    const s = rendered();
+    const cfg = String(s.env.GIT_CONFIG_GLOBAL);
+    const lock = dirname(cfg);
+    expect(s.sandbox.filesystem.allowRead).toContain("~/.boss-os/noelle/gitignore");
+    expect(s.sandbox.filesystem.allowWrite.some((w: string) => w.includes(".git") || w.startsWith("~/.boss-os/noelle/git"))).toBe(false);
+    const repo = mkdtempSync(join(tmpdir(), "noelle-git-"));
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: cfg, GIT_CONFIG_NOSYSTEM: "1" };
+    const git = (...a: string[]) => spawnSync("git", a, { cwd: repo, encoding: "utf8", env });
+    git("init", "-q", "clone");
+    const clone = join(repo, "clone");
+    writeFileSync(join(clone, ".gitignore"), "node_modules/\n");
+    mkdirSync(join(clone, "node_modules"));
+    writeFileSync(join(clone, "node_modules", "x.js"), "1\n");
+    spawnSync("git", ["add", ".gitignore"], { cwd: clone, env });
+    spawnSync("git", ["commit", "-qm", "TEST"], { cwd: clone, env });
+    const wt = join(repo, "wt");
+    expect(spawnSync("git", ["worktree", "add", "-q", wt, "-b", "noelle/t"], { cwd: clone, env }).status).toBe(0);
+    symlinkSync(join(clone, "node_modules"), join(wt, "node_modules"));
+    writeFileSync(join(wt, "real-change.md"), "unsaved\n");
+    const st = spawnSync("git", ["status", "--short"], { cwd: wt, encoding: "utf8", env }).stdout;
+    expect(st).not.toMatch(/node_modules/);
+    expect(st).toMatch(/real-change\.md/); // real unsaved work still shows
+    expect(readFileSync(join(lock, "gitignore"), "utf8")).toMatch(/^node_modules$/m);
+    // her run log says so from a real check-ignore on a symlink (the PR's Outcome reads this line)
+    const check = spawnSync("bash", ["-c", `source "${join(ROOT, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_git_ignores_node_modules`],
+      { encoding: "utf8", env: { ...process.env, HOME: dirname(dirname(lock)) } });
+    expect(check.stdout.trim()).toBe("yes");
+    const sh = readFileSync(join(ROOT, "scripts/ops/noelle.sh"), "utf8");
+    expect(sh).toMatch(/^say "her git ignores node_modules: \$\(noelle_git_ignores_node_modules\)"$/m);
+    const bare = spawnSync("bash", ["-c", `source "${join(ROOT, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_git_ignores_node_modules`],
+      { encoding: "utf8", env: { ...process.env, HOME: mkdtempSync(join(tmpdir(), "noelle-nocfg-")) } });
+    expect(bare.stdout.trim()).toBe("NO"); // no gitconfig of hers: NO, never yes
   });
 });

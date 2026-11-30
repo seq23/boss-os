@@ -149,7 +149,8 @@ describe("the worker reading router", () => {
     await expect(readWorkerSource(input, credentials, recordRead)).resolves.toEqual({ status: "allowance-exhausted", provider: "workers-ai" });
     await expect(readWorkerSource(input, credentials, recordRead)).resolves.toEqual({ status: "allowance-exhausted", provider: "gemini" });
     await expect(readWorkerSource(input, credentials, recordRead)).resolves.toEqual({ status: "uncertain" });
-    await expect(readWorkerSource(input, credentials, recordRead)).resolves.toEqual({ status: "unavailable" });
+    // Both down: unavailable, naming the last lane's own status (28 Nov 2026).
+    await expect(readWorkerSource(input, credentials, recordRead)).resolves.toEqual({ status: "unavailable", why: "workers-ai 503: Workers Free inference failed (503)" });
     expect(fetch).toHaveBeenCalledTimes(12);
     expect(recordRead.mock.calls.map(([result]) => [result.status, result.provider])).toEqual([
       ["ok", "workers-ai"], ["ok", "gemini"],
@@ -167,10 +168,27 @@ describe("the worker reading router", () => {
     vi.stubGlobal("fetch", fetch);
     const geminiOnly = { GEMINI_API_KEY: "fixture-google" };
     await expect(readWorkerSource(input, geminiOnly)).resolves.toMatchObject({ status: "ok", provider: "gemini" });
-    await expect(readWorkerSource(input, geminiOnly)).resolves.toEqual({ status: "unavailable" });
-    await expect(readWorkerSource(input, geminiOnly)).resolves.toEqual({ status: "unavailable" });
+    // A lane still rate-limited after its one wait, or naming too long a wait, is spent for now: the item is
+    // kept for the next run and the caller's walk stops, never reported as an outage (28 Nov 2026).
+    await expect(readWorkerSource(input, geminiOnly)).resolves.toEqual({ status: "allowance-exhausted", provider: "gemini" });
+    await expect(readWorkerSource(input, geminiOnly)).resolves.toEqual({ status: "allowance-exhausted", provider: "gemini" });
     expect(waits).toEqual([33_000, 33_000]);
     expect(fetch).toHaveBeenCalledTimes(5);
+  });
+
+  it("a Workers AI refusal carries Cloudflare's status, quota hint and first error; a bare 429 is not an outage", async () => {
+    const workersOnly = { CF2_ACCOUNT_ID: "1".repeat(32), CF2_WORKERS_AI_TOKEN: "fixture" };
+    const fetch = vi.fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json({ success: false, errors: [{ code: 3040, message: "Capacity temporarily exceeded" }] }, { status: 429 }))
+      .mockResolvedValueOnce(Response.json({ success: false, errors: [{ code: 5006, message: "Error: oneOf at '/' not met" }] }, { status: 400 }))
+      .mockResolvedValueOnce(Response.json({ success: false, errors: [{ code: 3036, message: "daily free allocation used" }] }, { status: 429 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(readWorkerSource({ ...input, worker: "toni" }, workersOnly)).resolves.toEqual({ status: "allowance-exhausted", provider: "workers-ai" });
+    await expect(readWorkerSource({ ...input, worker: "toni" }, workersOnly)).resolves.toEqual({
+      status: "unavailable", why: "workers-ai 400: Workers Free inference failed (400): 5006 Error: oneOf at '/' not met",
+    });
+    await expect(readWorkerSource({ ...input, worker: "toni" }, workersOnly)).resolves.toEqual({ status: "allowance-exhausted", provider: "workers-ai" });
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 });
 

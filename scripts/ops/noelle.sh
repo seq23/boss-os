@@ -16,7 +16,11 @@
 #     page) is claimed on the next tick from 10:00 to 22:59: answered within 30 minutes (H3c). Outside that the
 #     Worker has already told her "Noelle is on it at 10:00 Central";
 #   - otherwise her daily run starts once at today's slot (slotFor: 10:00-20:58, Thursday after 14:00 is the
-#     weekly run), never after 21:00; a stopped run is retried two hours on, at most three times a day.
+#     weekly run), never after 21:00. A run that ends with nothing done gets ONE retry the same day (30 minutes
+#     on; two hours after a usage limit), told what the last try ended on and what was refused; if that retry
+#     also does nothing, or no retry fits before 21:00, Notices tells Sequoia why (her words 28 Nov 2026: "we
+#     need to make sure noelles runs dont stop"). A refused tool call never ends a run: it safely did not run,
+#     and the run is judged by its real output (noelle.mjs finish).
 # One run at a time (the lock); 200 turns; at ~200K context she writes her handoff and ends (her guard).
 #
 # A Claude usage limit stops scheduled work and releases an owner call to the existing answer ladder.
@@ -43,6 +47,9 @@ DAY="${NOELLE_DAY:-$(TZ=America/Chicago date +%F)}"
 NOW="${NOELLE_NOW:-$(TZ=America/Chicago date +%H:%M)}"
 MARK="$RUNS/$DAY.json"
 say() { echo "[$(date +%H:%M:%S)] $*" | tee -a "${RUN_LOG:-$LOG_DIR/ticks.log}"; }
+# Her recipes file's content hash, or "missing" (her own how-tos, persona "Level up your own craft"). Same content = same hash,
+# so a touch or an unchanged rewrite never counts as a change.
+recipes_hash() { [ -f "$1" ] || { echo missing; return 0; }; shasum -a 256 < "$1" 2>/dev/null | cut -c1-64; }
 step() { (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs "$@") 2>&1 | tee -a "$RUN_LOG"; return "${PIPESTATUS[0]}"; }
 local_step() { node "$REPO/scripts/ops/noelle.mjs" "$@" 2>&1 | tee -a "$RUN_LOG"; return "${PIPESTATUS[0]}"; }
 
@@ -68,23 +75,23 @@ CALL=""
 if [ -z "${NOELLE_NO_CALLS:-}" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" window "$NOW")" = "OPEN" ]; then
   CLAIM="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs call-claim "$RUNS") 2>&1 | tail -1)"
   case "$CLAIM" in
-    CALL\ *) read -r _ SLOT WORK <<< "$CLAIM"; CALL=1; KIND=daily; TRY=1; RESUME=""; MARK="$WORK/mark.json" ;;
+    CALL\ *) read -r _ SLOT WORK <<< "$CLAIM"; CALL=1; KIND=daily; TRY=1; RESUME=""; LAST_TRY=""; MARK="$WORK/mark.json" ;;
     NONE) ;;
     *) say "the call check failed (the schedule carries on): $CLAIM" ;;
   esac
 fi
 if [ -z "$CALL" ]; then
   case "$DUE" in WAIT*) say "$DUE"; exit 0 ;; esac
-  read -r _ SLOT KIND TRY RESUME <<< "$DUE"
+  read -r _ SLOT KIND TRY RESUME LAST_TRY <<< "$DUE"
   WORK="$RUNS/$DAY-${SLOT/:/}"
 fi
 RUN_LOG="$LOG_DIR/$DAY-${SLOT//:/}-$$.log"
 mkdir -p "$WORK"
-NOELLE_RUN_ID="noelle-${WORK##*/}-$TRY"; export NOELLE_RUN_ID
+NOELLE_RUN_ID="noelle-${WORK##*/}-$TRY"; NOELLE_TRY="$TRY"; export NOELLE_RUN_ID NOELLE_TRY
 
 # Every end of a started run is recorded: on this Mac (the next tick reads it) and on Boss OS.
 stopped() { # <code> <line> <exit>
-  node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$1" "$TRY"
+  node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$1" "$TRY" "$WORK"
   say "$2"
   step stop "$2" "$SLOT" "$KIND" >/dev/null || say "the stop could not be recorded on Boss OS (the 22:05 watch names a day with no run)"
   [ -n "$CALL" ] && { step call-release "$WORK" "$2" || say "the call could not be released; the next claim returns it after 3 hours [CALL_RUN_LOST]"; }
@@ -106,14 +113,35 @@ node "$GUARD" --self-test >> "$RUN_LOG" 2>&1 || stopped GUARD_BROKEN "NAMED STOP
 SETTINGS="$(noelle_prepare "$REPO" "$NHOME" "$WORK" "$NOELLE_RUN_ID" 2>>"$RUN_LOG")" || stopped NO_SETTINGS "NAMED STOP [NO_SETTINGS] her sandboxed settings could not be written; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 6
 # The live proof (Outcome of the #574 safety fix): what her rendered settings hold, one line in her run log.
 say "$(node -e 'const s=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")), a=s.permissions.allow, d=s.sandbox.filesystem.denyRead; console.log(`her sandbox: ${s.sandbox.network.allowedDomains.length} named hosts, WebFetch ${a.includes("WebFetch") ? "BARE (every host)" : `${a.filter((x) => x.startsWith("WebFetch(domain:")).length} named hosts`}, temp reads denied: ${["/tmp", "/private/tmp", "/private/var/folders"].every((p) => d.includes(p))}`)' "$SETTINGS" 2>&1)"
+say "her git ignores node_modules: $(noelle_git_ignores_node_modules)"
 CLAUDE_LOCK="$(claude_lock_args "$SETTINGS" 2>>"$RUN_LOG")" || stopped NO_PERMISSIONS_FILE "NAMED STOP [NO_PERMISSIONS_FILE] her permissions file could not be used; she never runs unlocked" 6
 # No GitHub credential reaches her run (owner, 24 Nov 2026: "u do it why do u need me for any of this?"): inside her
-# sandbox git and gh are logged out. She pushes and opens PRs only through noelle-tool push-branch / open-pr, outside it.
+# sandbox git and gh are logged out. She pushes and opens PRs only through noelle-tool push-branch / open-pr (the broker).
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+
+# Simone's control (29 Nov 2026, the approved plan's step 7): run, paused or stopped, and a redirect note she reads
+# first. Read before anything of hers starts; unreadable is stopped (fail closed). The broker reads it again per call.
+CONTROL="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs control "$WORK") 2>>"$RUN_LOG" | tail -1)"
+case "$CONTROL" in
+  "CONTROL run"*) ;;
+  "CONTROL paused"*|"CONTROL stopped"*) say "HELD Simone has Noelle ${CONTROL#CONTROL }; no run until she sets it back to run"; [ -n "$CALL" ] && step call-release "$WORK" "NAMED STOP [NOELLE_PAUSED] Simone has paused Noelle" >/dev/null; exit 0 ;;
+  *) stopped NOELLE_CONTROL_UNREAD "NAMED STOP [NOELLE_CONTROL_UNREAD] Simone's control for Noelle could not be read, so she does not run (fail closed)" 6 ;;
+esac
+
+# Her broker, outside the sandbox, for this run only (the approved plan's step 4): her noelle-tool and land-after are
+# clients inside the sandbox that talk to it over one Unix socket. Started from an empty environment; stopped on exit.
+BROKER_SOCK="$HOME/.boss-os/noelle/broker.sock"
+/usr/bin/env -i HOME="$HOME" USER="$USER" PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin TMPDIR="${TMPDIR:-/tmp}" \
+  NOELLE_HOME="$NHOME" NOELLE_RUNS="$RUNS" NOELLE_RUN_ID="$NOELLE_RUN_ID" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard" \
+  NOELLE_BROKER_LOG="$LOG_DIR/broker.log" node "$REPO/scripts/ops/noelle-broker.mjs" serve "$BROKER_SOCK" >> "$RUN_LOG" 2>&1 &
+BROKER_PID=$!
+trap 'kill "$BROKER_PID" 2>/dev/null; release_lock' EXIT
+for _ in $(seq 1 50); do [ -S "$BROKER_SOCK" ] && break; /bin/sleep 0.2; done
+[ -S "$BROKER_SOCK" ] || stopped NO_BROKER "NAMED STOP [NO_BROKER] her broker did not start; she does not run without it" 6
 
 say "=== Noelle ${CALL:+called }$KIND run, slot $SLOT, try $TRY${RESUME:+ (resume)} ==="
 export NOELLE_HOME="$NHOME" NOELLE_REPO="$REPO" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard"
-if ! local_step persona "$WORK"; then
+if ! local_step persona "$WORK" "${LAST_TRY:-}"; then
   WHY="$(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)"
   case "$WHY" in
     *'[OWNER_NOTES_UNREAD]'*) stopped OWNER_NOTES_UNREAD "$WHY" 6 ;;
@@ -139,6 +167,7 @@ CC_TMP_ROOT="$NHOME/claude-$(id -u)"
 [ "${#CC_TMP_ROOT}" -le 44 ] || stopped TMPDIR_TOO_LONG "NAMED STOP [TMPDIR_TOO_LONG] $CC_TMP_ROOT is ${#CC_TMP_ROOT} bytes; past 44 Claude Code puts her temp in the shared /tmp" 6
 
 SESSION_LOG="$WORK/session.log"
+RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
 SID="$(uuidgen | tr 'A-Z' 'a-z')" || stopped NO_SESSION_ID "NAMED STOP [NO_SESSION_ID] uuidgen failed" 6
 # AI_RUN_NO_CREDIT=1 (N1 of the same review): a usage limit is CLAUDE_LIMIT (rc 76, the answer ladder below), never a
 # rerun on the API credit, whose run holds ANTHROPIC_API_KEY in its environment and so in her session.
@@ -147,20 +176,22 @@ AI_RUN_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-tur
 "$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$SESSION_LOG" -- "$KICK" >> "$RUN_LOG" 2>&1
 RC=$?
 say "=== her session (Claude, $MODEL) exited rc=$RC ==="
-# Every refusal by her list, counted from her own transcript: a number or "unknown" is a stop, never 0.
+# RECIPES_CHANGED only when her session really changed plays/recipes.md (the #622 Outcome reads recipes.log, which every
+# run's latest.log would not keep): the content hash before and after, never "it ran".
+RECIPES_AFTER="$(recipes_hash "$NHOME/plays/recipes.md")"
+[ "$RECIPES_BEFORE" = "$RECIPES_AFTER" ] || say "RECIPES_CHANGED plays/recipes.md ${RECIPES_BEFORE:0:12} -> ${RECIPES_AFTER:0:12} ($(wc -l < "$NHOME/plays/recipes.md" 2>/dev/null | tr -d ' ') lines)" | tee -a "$LOG_DIR/recipes.log" >/dev/null
+# Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
 TRANSCRIPT="$(claude_transcript "$SID")"
-DENIED=unknown
-[ -z "$TRANSCRIPT" ] || DENIED="$(claude_denials "$TRANSCRIPT" "$RUN_LOG")"
 
 FINISH_MODE=""
 [ "$RC" -ne 76 ] || FINISH_MODE="usage-limited"
-step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$DENIED" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
+step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
 [ -n "$CALL" ] && exit "$FRC"
 case "$FRC" in
-  0) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY"; exit 0 ;;
-  6) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped SAME_FAILURE_TWICE 3; exit 6 ;;
-  *) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped RUN_STOPPED "$TRY"; exit "$FRC" ;;
+  0) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; exit 0 ;;
+  6) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped NO_RETRY_LEFT 2 "$WORK"; exit 6 ;;
+  *) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$([ "$RC" -eq 76 ] && echo CLAUDE_LIMIT || echo RUN_STOPPED)" "$TRY" "$WORK"; exit "$FRC" ;;
 esac
 }
 

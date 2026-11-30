@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { classify } from "../../src/worker/boss/intake/classify";
 import { buildEnvelope } from "../../src/worker/boss/intake/envelope";
-import { admitTask, overruledAxes, overruledGuess } from "../../src/worker/boss/tasks/admit";
+import { admitTask, guessedRestriction, overruledAxes, overruledGuess } from "../../src/worker/boss/tasks/admit";
 import { apiJson, insertTask, row, all } from "./helpers";
 
 const post = (path: string, body: unknown) => apiJson(path, { method: "POST", body });
@@ -133,6 +133,46 @@ describe("Phase 2 — intake admits work through the right door", () => {
     // Money keeps its approval at delivery: it is never USER_ONLY here, so nothing to overrule.
     expect(overruledGuess({ lane: "ops", assignment: "AI_EXECUTE_WITH_APPROVAL", input: { duty_id: "d" } })).toBe(false);
     expect(overruledGuess({ lane: "ops", assignment: "USER_ONLY", input: { origin: "repair", repair_kind: "fix" } })).toBe(true);
+  });
+
+  it("a keyword's guess does not make a repair restricted; her words, a declared sensitivity and the trading lane still do (28 Nov 2026)", async () => {
+    // tsk_m8h0f3jhht7v3s7w's own words: the unread mailbox is named by its label.
+    const prompt = "Simone's invitations duty (duty_invitations, src/worker/boss/invitations/run.ts) could not read: West Peek inbox (Gmail answered 403). Find why at source and fix it.";
+    const title = "Invitations: an inbox could not be read (2026-11-28)";
+    expect(classify({ title, prompt, lane: "ops" }).sensitivity).toBe("restricted");
+
+    const repair = await admitTask(env, { title, lane: "ops", input: { origin: "repair", repair_kind: "invitations_mailbox_unread", prompt } });
+    const t = await row<any>(`SELECT sensitivity, intake_kind, risk, status FROM tasks WHERE id = ?`, repair.task_id);
+    expect(t.sensitivity).not.toBe("restricted");
+    expect(t.risk).toBe("high");
+    expect(repair.classification.matched).toContain("inferred_restricted_overruled");
+    expect(repair.classification.reason).toMatch(/first read it as west_peek_bridge, restricted/);
+
+    // The same words in HER OWN email keep the West Peek boundary.
+    const hers = await admitTask(env, { title, lane: "ops", input: { prompt, mail_id: "m_wp" } });
+    expect((await row<any>(`SELECT sensitivity FROM tasks WHERE id = ?`, hers.task_id)).sensitivity).toBe("restricted");
+    // So does her own task with no origin (Team → New task).
+    const console_ = await admitTask(env, { title, lane: "ops", input: { prompt } });
+    expect((await row<any>(`SELECT sensitivity FROM tasks WHERE id = ?`, console_.task_id)).sensitivity).toBe("restricted");
+    // An unknown repair kind is her work, so it keeps the rule too.
+    const unknown = await admitTask(env, { title, lane: "ops", input: { origin: "repair", repair_kind: "not_a_kind", prompt } });
+    expect((await row<any>(`SELECT sensitivity FROM tasks WHERE id = ?`, unknown.task_id)).sensitivity).toBe("restricted");
+    // A sensitivity someone declared on a repair is a fact and stands.
+    const declared = await admitTask(env, { title, lane: "ops", sensitivity: "restricted", input: { origin: "repair", repair_kind: "invitations_mailbox_unread", prompt } });
+    expect((await row<any>(`SELECT sensitivity FROM tasks WHERE id = ?`, declared.task_id)).sensitivity).toBe("restricted");
+
+    // The pure reading, every exit.
+    const guess = { sensitivity: "restricted", matched: ["west_peek_bridge"] };
+    expect(guessedRestriction({ lane: "ops", isRepair: true, classification: guess })).toBe(true);
+    expect(guessedRestriction({ lane: "ops", isRepair: false, classification: guess })).toBe(false);
+    expect(guessedRestriction({ lane: "trading", isRepair: true, classification: guess })).toBe(false);
+    expect(guessedRestriction({ lane: "ops", isRepair: true, declaredSensitivity: "restricted", classification: guess })).toBe(false);
+    expect(guessedRestriction({ lane: "ops", isRepair: true, declaredKind: "coaching", classification: guess })).toBe(false);
+    expect(guessedRestriction({ lane: "ops", isRepair: true, classification: { sensitivity: "restricted", matched: ["lane_trading"] } })).toBe(false);
+    expect(guessedRestriction({ lane: "ops", isRepair: true, classification: { sensitivity: "private", matched: [] } })).toBe(false);
+    // The trading lane still forces restricted on a repair.
+    const lane = await admitTask(env, { title, lane: "trading", input: { origin: "repair", repair_kind: "invitations_mailbox_unread", prompt } });
+    expect(lane.classification.sensitivity).toBe("restricted");
   });
 
   it("refuses to cross lanes when assigning an employee", async () => {

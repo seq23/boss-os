@@ -98,10 +98,13 @@ export function ownerAddress(env = process.env) {
 
 const b64url = (buf) => Buffer.from(buf).toString("base64url");
 
-/** Google's consent page for this one grant: gmail.readonly only, offline, consent shown every time. */
-export function authUrl({ clientId, redirectUri, state, challenge }) {
+/**
+ * Google's consent page for this one grant: ONE scope (gmail.readonly unless the inbox clean-out's own grant,
+ * gmail-grant-tidy.mjs, names another), offline, consent shown every time.
+ */
+export function authUrl({ clientId, redirectUri, state, challenge, scope = READONLY }) {
   const q = new URLSearchParams({
-    client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope: READONLY,
+    client_id: clientId, redirect_uri: redirectUri, response_type: "code", scope,
     access_type: "offline", prompt: "consent", state, code_challenge: challenge, code_challenge_method: "S256",
   });
   return `${AUTH}?${q}`;
@@ -184,8 +187,8 @@ async function jsonOf(response) {
   try { return await response.json(); } catch { return null; }
 }
 
-/** The code for tokens. Refused unless it is a refresh token for gmail.readonly and nothing else. */
-export async function exchangeCode({ fetchImpl = fetch, client, code, verifier, redirectUri }) {
+/** The code for tokens. Refused unless it is a refresh token for exactly `scope` (gmail.readonly by default) and nothing else. */
+export async function exchangeCode({ fetchImpl = fetch, client, code, verifier, redirectUri, scope = READONLY }) {
   const response = await google(fetchImpl, TOKEN, {
     method: "POST",
     body: new URLSearchParams({ client_id: client.id, client_secret: client.secret, code, code_verifier: verifier, redirect_uri: redirectUri, grant_type: "authorization_code" }),
@@ -196,8 +199,11 @@ export async function exchangeCode({ fetchImpl = fetch, client, code, verifier, 
     throw new GrantStop("SIGN_IN_REFUSED", `Google refused the sign-in code (${response.status}${why}). ${NOTHING_SAVED} ${AGAIN}`);
   }
   const scopes = new Set(String(body?.scope ?? "").split(/\s+/).filter(Boolean));
-  if (scopes.size !== 1 || !scopes.has(READONLY)) {
+  if (scopes.size !== 1 || !scopes.has(scope)) {
     const names = [...scopes].map((s) => s.replace("https://www.googleapis.com/auth/", "")).filter((s) => /^[\w.:/-]{1,80}$/.test(s));
+    if (scope !== READONLY) {
+      throw new GrantStop("NOT_EXACT_SCOPE", `Google granted ${names.length ? names.join(", ") : "no scope"} instead of exactly ${scope.replace("https://www.googleapis.com/auth/", "")}. ${NOTHING_SAVED}`);
+    }
     throw new GrantStop("NOT_READ_ONLY", [
       `Google granted ${names.length ? names.join(", ") : "no scope"} instead of read-only Gmail alone, and the team's jobs accept read-only Gmail only. ${NOTHING_SAVED}`,
       "If this repeats, give the grant a sign-in app of its own:", ...CONSOLE_CLIENT_STEPS.split("\n").slice(1),

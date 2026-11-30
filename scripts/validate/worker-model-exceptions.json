@@ -52,6 +52,15 @@
       "command $CLAUDE"
     ]
   },
+  "scripts/ops/lib/any-model.mjs": {
+    "reason": "Every model before a stop (owner, 29 Nov 2026: Claude first, then Codex, Gemini, Cloudflare and any other free lane, the Claude API as the absolute last resort). It is the Mac side of the router for Simone's duties: her Claude seat locked to text-only-permissions.json, her Codex seat read-only on the subscription, then readWorkerSource, then the API on the plan's free credit with no auto-reload. No answer from every lane is the free reader's own stop.",
+    "edges": [
+      "import ../../lib/codex-seat.mjs",
+      "command claude",
+      "command codex",
+      "endpoint https://api.anthropic.com/v1"
+    ]
+  },
   "scripts/ops/lib/duty-kit.mjs": {
     "reason": "Existing connector transport for Simone (#582) and the recorded personal Gmail calls.",
     "edges": [
@@ -74,6 +83,12 @@
     "reason": "Monique sweep: owner kept Steps 1–4 as built. This existing job gets its data through personal Gmail's seat connector.",
     "edges": [
       "command $AI_RUN"
+    ]
+  },
+  "scripts/ops/noelle-proof0.sh": {
+    "reason": "Noelle's proof 0 (the owner's approved plan, 29 Nov 2026): one marked-TEST session in exactly her sandbox, locked to noelle-permissions.json, that tries every way out.",
+    "edges": [
+      "command claude"
     ]
   },
   "scripts/ops/noelle.sh": {
@@ -110,6 +125,18 @@
     "edges": [
       "call askClaudeJson",
       "call askClaudeJson",
+      "call askClaudeJson"
+    ]
+  },
+  "scripts/ops/simone/land.mjs": {
+    "reason": "Simone lands her own fixes: the independent review-class reader runs on a locked, tool-less Claude seat beside her broker, like the public-draft reader (boss-os #619, #635). No answer is a refusal.",
+    "edges": [
+      "call askClaudeJson"
+    ]
+  },
+  "scripts/ops/simone/public-draft.mjs": {
+    "reason": "Simone's GitHub broker: the reader model that judges whether a public-repo draft carries private text runs on her own locked Claude seat, beside her tools (boss-os #619; simone-tools.mjs, #582). Unsure or down is a refusal.",
+    "edges": [
       "call askClaudeJson"
     ]
   },

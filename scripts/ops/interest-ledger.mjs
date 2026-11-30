@@ -10,7 +10,7 @@ import path from "node:path";
 import os from "node:os";
 import { gmailPayloadText } from "../../src/shared/boss/mail/gmailPayload.mjs";
 import { CENTRAL, instantAt } from "../../src/shared/boss/schedule/clock.mjs";
-import { readWorkerSource } from "../../src/worker/boss/router/freeModel.ts";
+import { readAnyModel } from "./lib/any-model.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { holdForPerson, stillUncertain } from "./lib/held-for-person.mjs";
 
@@ -367,7 +367,7 @@ async function main() {
   if (SENDERS_BACKFILL) { await backfillSenders(); return; }
   const result = await scanBrokerage({
     directory: DIR, mailbox: MAILBOX, api,
-    read: (input) => readWorkerSource(input, process.env),
+    read: (input) => readAnyModel(input, process.env),
     since: SINCE, backfill: BACKFILL,
   });
   console.log(`OUTPUT ${result.kept + result.dropped} brokerage messages assessed`);

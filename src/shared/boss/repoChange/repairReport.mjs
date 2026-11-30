@@ -86,6 +86,8 @@ export const STOCK = Object.freeze({
   red_check: { broke: "One of our automatic checks found a problem after an update.", did: "We fixed the problem the check found and the check passes again." },
   self_repair: { broke: "Part of Boss OS stopped doing its job properly.", did: "We found the cause and fixed it." },
   rework: { broke: "A step that runs after an update did not finish.", did: "We fixed the step and ran it again." },
+  invitations_mailbox_unread: { broke: "Simone could not read one of your inboxes when she looked for invitations, so an invitation there may have been missed.", did: "We found why that inbox could not be read and fixed it, so she reads it again each morning." },
+  route_blocked_after_her_yes: { broke: "A job you had already said yes to was stopped before it could start.", did: "We found why it was stopped, fixed it, and set the job to run again without asking you twice." },
   kendra_alarm: { broke: "One of Kendra's checks found a job that was stuck or doing nothing.", did: "We found the cause and fixed it; the alarm closes itself once the next check passes." },
 });
 const STOCK_DEFAULT = { broke: "Something in Boss OS stopped working properly.", did: "We found the cause and fixed it." };

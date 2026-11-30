@@ -12,7 +12,7 @@ import path from "node:path";
 import os from "node:os";
 import { addressIn, headersFromRaw } from "./mail-bulk.mjs";
 import { followUps } from "./lp-followups.mjs";
-import { readWorkerSource } from "../../src/worker/boss/router/freeModel.ts";
+import { readAnyModel } from "./lib/any-model.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { hardBouncedAddresses } from "../../src/shared/boss/lp/bounces.mjs";
 import { noticeText } from "./lp-bounces.mjs";
@@ -209,7 +209,7 @@ function decisionOf(text, target) {
   return { disposition: row.disposition, side: row.side, resumeOn: row.resumeOn, excerpt: quotedFrom(target.body, row.excerpt) };
 }
 
-export async function readLpReply(target, thread, { mailbox = MAILBOX, knownSender = false, read = (input) => readWorkerSource(input, process.env) } = {}) {
+export async function readLpReply(target, thread, { mailbox = MAILBOX, knownSender = false, read = (input) => readAnyModel(input, process.env) } = {}) {
   const result = await read({
     worker: "monique", instruction, source: JSON.stringify({ targetMessageId: target.id, mailbox, knownSender, thread }),
     maxOutputTokens: 1024,
