@@ -7,7 +7,7 @@
     "name": "Dream Wedding Planning Guides",
     "description": "Short, practical wedding planning guides for couples planning without a planner, from the makers of the Dream Wedding Builder."
   },
-  "site": "https://weddingchecklistpdf.com",
+  "site": "https://weddingplannerfree.com",
   "ai_disclosure": {
     "text": "all",
     "images": "none",
@@ -40,7 +40,7 @@
         "price_usd": 7.99,
         "trim": "6x9"
       },
-      "companion_url": "https://weddingchecklistpdf.com/amazon/courthouse-wedding-planner/",
+      "companion_url": "https://weddingplannerfree.com/amazon/courthouse-wedding-planner/",
       "manuscript": "docs/kdp/books/courthouse-wedding-planner.md",
       "claim_gate": false,
       "cover": {
@@ -87,7 +87,7 @@
         "price_usd": 7.99,
         "trim": "6x9"
       },
-      "companion_url": "https://weddingchecklistpdf.com/amazon/wedding-vows/",
+      "companion_url": "https://weddingplannerfree.com/amazon/wedding-vows/",
       "manuscript": "docs/kdp/books/wedding-vows.md",
       "claim_gate": false,
       "cover": {
@@ -134,7 +134,7 @@
         "price_usd": 7.99,
         "trim": "6x9"
       },
-      "companion_url": "https://weddingchecklistpdf.com/amazon/maid-of-honor-handbook/",
+      "companion_url": "https://weddingplannerfree.com/amazon/maid-of-honor-handbook/",
       "manuscript": "docs/kdp/books/maid-of-honor-handbook.md",
       "claim_gate": false,
       "cover": {

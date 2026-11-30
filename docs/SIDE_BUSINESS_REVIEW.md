@@ -110,14 +110,14 @@ Nine businesses on the Divine 10 list in `sites.json`, all under Spry Labs; the 
 
 ### Dream Wedding
 
-*dream-wedding-builder · weddingchecklistpdf.com + 3 tool sites · $9–$39 once on the site; app $14.99 per event ($9.99 for the first 30 days)*
+*dream-wedding-builder · weddingplannerfree.com + 3 tool sites · $9–$39 once on the site; app $14.99 per event ($9.99 for the first 30 days)*
 
 #### Live now
 
 - **Redesign live 6 Nov.** Free planner: plan first, email second, one welcome email only to people who ticked the box (10 Nov).
 - **The $9 checklist file was found blank on 10 Nov** and fixed the same day; every paid product was removed from the public repo (13 Nov) and is served from private storage.
 - **App:** built, purchases off, App Store 1.0 waits for review.
-- **Search (17 Nov):** weddingchecklistpdf.com 107 impressions, the three tool sites 56 together; 0 clicks, 0 orders.
+- **Search (17 Nov):** weddingplannerfree.com 107 impressions, the three tool sites 56 together; 0 clicks, 0 orders.
 - Pinterest 4 boards; Kindle 2 books, both live.
 
 #### Next
@@ -195,7 +195,7 @@ Nine businesses on the Divine 10 list in `sites.json`, all under Spry Labs; the 
 
 *pinterest.com/weddingchecklistpdf · /approvalprep · /aplayermode*
 
-- **3 pins a day per account since 1 Nov**, across topic boards (Wedding Checklist PDF 4, ApprovalPrep 5, A Player Mode 4), one feed per board; every search-loop question page on weddingchecklistpdf.com and approvalprep.com also becomes a pin. $0, nobody posts by hand.
+- **3 pins a day per account since 1 Nov**, across topic boards (Wedding Checklist PDF 4, ApprovalPrep 5, A Player Mode 4), one feed per board; every search-loop question page on weddingplannerfree.com and approvalprep.com also becomes a pin. $0, nobody posts by hand.
 - **Visits from pins: not read since 16 Oct** (the brain's figure is "0, before first pins").
 
 ## Affiliate programs
@@ -237,7 +237,7 @@ Search Console was read for every site for the first time (28 days, 11 September
 | dentistryguides.com | 482 | 0 | "&lt;state&gt; dental license" searches, dentists not patients, position 63 |
 | porchandparty901.com (Kerseta) | 66 | 0 | party-planner queries on the homepage only, positions 22 to 34 |
 | weddingbudgetspreadsheet.com | 57 | 0 | |
-| weddingchecklistpdf.com | 51 | 1 | "printable wedding checklist"; money page at 63, elopement and courthouse guides at about 7 |
+| weddingplannerfree.com | 51 | 1 | "printable wedding checklist"; money page at 63, elopement and courthouse guides at about 7 |
 | neuroevalguides.com | 39 | 2 | both clicks on the testing-cost-by-state guide |
 | hormonesivhair.com | 31 | 0 | all TRT/HRT intent; the red-flags guide ranks 2.5 when shown |
 | theindustryguides.com | 13 | 0 | two queries, brand query at position 97 |
@@ -285,7 +285,7 @@ Search Console was read for every site for the first time (28 days, 11 September
 | memphisvendorlibrary.com | 105 | 93 | 1 | 10 | 1 |
 | weddingseatingchartmaker.com | 25 | 21 | 0 | 3 | 0 |
 | virtualagency-os.com | 110 | 86 | 12 | 4 | 2 |
-| weddingchecklistpdf.com | 54 | 40 | 2 | 9 | 2 |
+| weddingplannerfree.com | 54 | 40 | 2 | 9 | 2 |
 | billionairehighperformancecoach.com | 111 | 71 | 0 | 27 | 13 |
 | approvalprep.com | 99 | 58 | 1 | 34 | 6 |
 | weddingtimelinetemplate.com | 27 | 15 | 0 | 9 | 2 |
@@ -351,7 +351,7 @@ Three side businesses have their own Pinterest account that fills itself. Each w
 
 | Account | Board | Feed | Pins at launch |
 |---|---|---|---|
-| pinterest.com/weddingchecklistpdf | Printable Wedding Checklists | weddingchecklistpdf.com/pinfeed.xml | 6 |
+| pinterest.com/weddingchecklistpdf | Printable Wedding Checklists | weddingplannerfree.com/pinfeed.xml | 6 |
 | pinterest.com/approvalprep | Approval Kits & Checklists | approvalprep.com/pinfeed.xml | 11 |
 | pinterest.com/aplayermode | Weekly Planning & Focus Routines | aplayermode.com/pinfeed.xml | 5 |
 

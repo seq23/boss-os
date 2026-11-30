@@ -168,8 +168,8 @@
     {
       "id": "weddingchecklistpdf",
       "name": "Wedding Checklist PDF and the Builder",
-      "url": "https://weddingchecklistpdf.com",
-      "domain": "weddingchecklistpdf.com",
+      "url": "https://weddingplannerfree.com",
+      "domain": "weddingplannerfree.com",
       "business": "spry",
       "repo": "dream-wedding-builder",
       "host": "cloudflare-worker",
@@ -178,7 +178,7 @@
       "status": "live",
       "aliases": [
         "weddingpdfchecklist.com",
-        "weddingplannerfree.com",
+        "weddingchecklistpdf.com",
         "weddingplanningtimeline.com",
         "aiweddingplannerfree.com"
       ]

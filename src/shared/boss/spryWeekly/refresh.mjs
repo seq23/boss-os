@@ -11,8 +11,8 @@ export const REFRESH_LEDGERS = [
   // scripts/automation/refresh_lane.mjs: pages keyed by full URL, `refreshed_at` on a real change.
   { repo: "local-guides-generator", path: "data/cadence/refresh_lane_ledger.json", label: "local guides" },
   // scripts/cadence/refresh_lane.mjs: pages keyed by path, `status: "REFRESHED"` and `at`; its guides
-  // live on weddingchecklistpdf.com.
-  { repo: "dream-wedding-builder", path: "data/cadence/refresh_lane_ledger.json", site: "weddingchecklistpdf.com", label: "Dream Wedding" },
+  // live on weddingplannerfree.com.
+  { repo: "dream-wedding-builder", path: "data/cadence/refresh_lane_ledger.json", site: "weddingplannerfree.com", label: "Dream Wedding" },
   // The shared search-loop engine (v1.10.0) refreshes question pages on every site that runs it;
   // its pages.json is a list, a page counting when `refreshed.changes` is not empty.
   ...["local-guides-citation-velocity", "approvalprep", "dream-wedding-builder", "sprylabs-hpc-site", "dailystory", "heygetonmylevel", "keepmyproof"]

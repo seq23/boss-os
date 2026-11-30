@@ -36,7 +36,7 @@ const book = {
   slug: "wedding-vows", title: "Writing Your Wedding Vows", subtitle: "A calm step-by-step way to say what you mean in three minutes",
   series_number: 2, description: "Para one.\n\n- point a\n- point b", keywords: ["a1", "a2", "a3", "a4", "a5", "a6", "a7"],
   categories: ["Self-Help › Weddings"], price_usd: 0.99, paperback: { price_usd: 7.99, trim: "6x9" },
-  companion_url: "https://weddingchecklistpdf.com/amazon/wedding-vows/", manuscript: "docs/kdp/books/wedding-vows.md",
+  companion_url: "https://weddingplannerfree.com/amazon/wedding-vows/", manuscript: "docs/kdp/books/wedding-vows.md",
 };
 
 describe("a series book is built from its spec and manuscript", () => {
@@ -51,7 +51,7 @@ describe("a series book is built from its spec and manuscript", () => {
 
   it("prints the companion page as a live link tagged with the book's slug, front and back", () => {
     const link = S.companionLink(book);
-    expect(link).toBe("https://weddingchecklistpdf.com/amazon/wedding-vows/?utm_source=kindle&utm_medium=book&utm_campaign=wedding-vows");
+    expect(link).toBe("https://weddingplannerfree.com/amazon/wedding-vows/?utm_source=kindle&utm_medium=book&utm_campaign=wedding-vows");
     const secs = S.seriesSections(line, book, chapters, { year: 2026 });
     const all = secs.map((s: { html: string }) => s.html).join("");
     expect(all.split(`href="${link.replace(/&/g, "&amp;")}"`).length - 1).toBeGreaterThanOrEqual(3);
@@ -79,7 +79,7 @@ describe("a series book is built from its spec and manuscript", () => {
     expect(S.seriesProblems({ ...line, author: "Lanae Taylor" }, book, chapters).join()).toMatch(/related to the owner/);
     expect(S.seriesProblems({ ...line, author: "Dr. June Hollister" }, book, chapters).join()).toMatch(/credential/);
     expect(S.seriesProblems(line, book, S.parseManuscript(md.replace("{{companion}}", "the site"))).join()).toMatch(/never prints \{\{companion\}\}/);
-    expect(S.seriesProblems(line, { ...book, companion_url: "https://weddingchecklistpdf.com/" }, chapters).join()).toMatch(/companion_url/);
+    expect(S.seriesProblems(line, { ...book, companion_url: "https://weddingplannerfree.com/" }, chapters).join()).toMatch(/companion_url/);
     expect(S.seriesProblems(line, { ...book, price_usd: 4.99 }, chapters).join()).toMatch(/\$0\.99–\$2\.99/);
     const gated = { ...book, claim_gate: true };
     expect(S.seriesProblems(line, gated, S.parseManuscript(md + "\n\nThis log is court-ready."))).toEqual(expect.arrayContaining([expect.stringMatching(/claim gate: court-ready/)]));

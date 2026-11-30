@@ -30,6 +30,7 @@ export const AUDITED_ELSEWHERE = [
   { domain: "westpeekproductions.com", repo: null, why: "A West Peek property. Boss OS never changes West Peek work (the businesses stay separate); its own repository and owner handle it." },
   { domain: "spryexecutiveos.com", repo: null, why: "Dropped from Search Readiness and every automatic fix (owner, 7 Nov 2026): sunset when its domain expires; billionairehighperformancecoach.com carries the same Spry Labs page." },
   { domain: "thedentistryguides.com", repo: null, why: "A redirect-only domain: it 301s to dentistryguides.com (local-guides-generator), where the pages and their fixes live." },
+  { domain: "weddingchecklistpdf.com", repo: null, why: "A redirect domain since the Dream Wedding move (29 Nov 2026): every page 301s to weddingplannerfree.com (dream-wedding-builder), where the pages and their fixes live; only /api still answers there for shipped apps and webhooks." },
 ];
 
 const clean = (d) => String(d ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");

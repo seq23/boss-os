@@ -153,7 +153,7 @@
       "mail": "none",
       "mail_words": "No mail.",
       "site": "weddingchecklistpdf",
-      "redirects_to": "weddingchecklistpdf.com",
+      "redirects_to": "weddingplannerfree.com",
       "tier": "keep",
       "tier_why": "Keep every wedding domain until the decision day, 12 Jan 2027.",
       "expires": "2027-11-06",
@@ -1250,6 +1250,7 @@
       "mail": "routing",
       "mail_words": "Cloudflare Email Routing: 2 addresses forward to an inbox.",
       "site": "weddingchecklistpdf",
+      "redirects_to": "weddingplannerfree.com",
       "tier": "keep",
       "tier_why": "Keep every wedding domain until the decision day, 12 Jan 2027.",
       "expires": "2027-07-10",
@@ -1258,7 +1259,8 @@
       "keep_until": "2027-01-12",
       "mail_to": [
         "cr**@gmail.com"
-      ]
+      ],
+      "note": "The main site until 28 Nov 2026; now 301s page for page to weddingplannerfree.com (/api/ still answers for shipped app builds and webhooks)."
     },
     {
       "domain": "weddingpdfchecklist.com",
@@ -1269,7 +1271,7 @@
       "mail": "none",
       "mail_words": "No mail.",
       "site": "weddingchecklistpdf",
-      "redirects_to": "weddingchecklistpdf.com",
+      "redirects_to": "weddingplannerfree.com",
       "tier": "keep",
       "tier_why": "Keep every wedding domain until the decision day, 12 Jan 2027.",
       "expires": "2027-08-30",
@@ -1286,13 +1288,13 @@
       "mail": "none",
       "mail_words": "No mail.",
       "site": "weddingchecklistpdf",
-      "redirects_to": "weddingchecklistpdf.com",
       "tier": "keep",
       "tier_why": "Keep every wedding domain until the decision day, 12 Jan 2027.",
       "expires": "2027-11-06",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand",
-      "keep_until": "2027-01-12"
+      "keep_until": "2027-01-12",
+      "note": "The main Dream Wedding site since 28 Nov 2026 (her words: \"lets just make weddingplannerfree the main site\")."
     },
     {
       "domain": "weddingplanningtimeline.com",
@@ -1303,7 +1305,7 @@
       "mail": "none",
       "mail_words": "No mail.",
       "site": "weddingchecklistpdf",
-      "redirects_to": "weddingchecklistpdf.com",
+      "redirects_to": "weddingplannerfree.com",
       "tier": "keep",
       "tier_why": "Keep every wedding domain until the decision day, 12 Jan 2027.",
       "expires": "2027-11-06",

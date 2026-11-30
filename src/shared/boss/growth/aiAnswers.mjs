@@ -60,7 +60,7 @@ export const STOPS = Object.freeze({
 export const AI_SITES = Object.freeze({
   "porchandparty901.com": Object.freeze({ business: "porch-and-party", repo: "p-n-p", loop: true }),
   "approvalprep.com": Object.freeze({ business: "approvalprep", repo: "approvalprep", loop: true }),
-  "weddingchecklistpdf.com": Object.freeze({ business: "dream-wedding", repo: "dream-wedding-builder", loop: true }),
+  "weddingplannerfree.com": Object.freeze({ business: "dream-wedding", repo: "dream-wedding-builder", loop: true }),
   "keepmyproof.com": Object.freeze({ business: "keepmyproof", repo: "keepmyproof", loop: true }),
   "peacebestillapp.com": Object.freeze({ business: "peace-be-still", repo: "peace-be-still", loop: true }),
   "aplayermode.com": Object.freeze({ business: "a-player-mode", repo: "sprylabs-hpc-site", loop: false }),
