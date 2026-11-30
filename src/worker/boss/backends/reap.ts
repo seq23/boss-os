@@ -3,6 +3,7 @@ import { dayIdInZone } from "../../../shared/boss/timezone";
 import type { Env } from "../env";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
+import { heldForReset } from "../../../shared/boss/alarms/rules.mjs";
 
 /**
  * A RUN THE MACHINE CLAIMED AND NEVER REPORTED IS A FAILURE, AND IT IS SAID SO.
@@ -58,6 +59,18 @@ import { logEvent } from "../lib/log";
  * not draw, because it could not see these runs at all.
  */
 
+/*
+ * ─── AND A RUN HELD FOR A USAGE RESET IS NEITHER, 30 NOVEMBER 2026 ────────
+ *
+ * "Practice — the week ahead" parked on bk_codex on 29 Nov while her Codex plan was out of usage
+ * until 4 Dec, and her rule of 3 Nov 2026 keeps a Codex-limited run on Codex's seat. At 24 hours this
+ * reaper would have failed it with "the claimer on her Mac is not picking work up" — false; the
+ * claimer was skipping the spent seat as told — and thrown away the week's note that runs by itself
+ * after the reset. Her rule, 13 Nov 2026: out of usage is a wait, not a failure. A never-claimed run
+ * whose seat's `exhausted_until` is still ahead (`heldForReset`, the one judgement Kendra and Today
+ * read too) is not reaped; once the reset passes, the 24-hour rule applies again.
+ */
+
 /** Never reap a run younger than this, whatever it asked for. */
 export const REAP_FLOOR_MS = 60 * 60 * 1000;
 
@@ -79,6 +92,8 @@ export interface SilentRun {
   requested: string | null;
   lane: string | null;
   input: string | null;
+  /** The parked seat's spent-plan reset (execution_backends.exhausted_until), when it has one. */
+  seat_exhausted_until?: number | null;
 }
 
 /** How long a run may stay silent after its claim before it is a failure. */
@@ -104,16 +119,20 @@ export function isSilent(run: Pick<SilentRun, "claimed_at" | "requested">, now: 
  * Pure judgement for a run NOBODY claimed, so this rule too is testable without a clock or a
  * database — and so the threshold is one value a test can point at rather than a literal in a query.
  */
-export function isUnclaimed(run: Pick<SilentRun, "claimed_at" | "started_at">, now: number): boolean {
-  return run.claimed_at === null && now - run.started_at > UNCLAIMED_ALLOWED_MS;
+export function isUnclaimed(run: Pick<SilentRun, "claimed_at" | "started_at" | "seat_exhausted_until">, now: number): boolean {
+  if (run.claimed_at !== null) return false;
+  if (heldForReset({ parked: true, seat_exhausted_until: run.seat_exhausted_until }, now).held) return false;
+  return now - run.started_at > UNCLAIMED_ALLOWED_MS;
 }
 
 export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ examined: number; reaped: string[] }> {
   const rows = await env.DB
     .prepare(
-      `SELECT r.id, r.task_id, r.backend_id, r.claimed_by, r.claimed_at, r.started_at, r.requested, t.lane, t.input
+      `SELECT r.id, r.task_id, r.backend_id, r.claimed_by, r.claimed_at, r.started_at, r.requested, t.lane, t.input,
+              b.exhausted_until AS seat_exhausted_until
          FROM backend_runs r
     LEFT JOIN tasks t ON t.id = r.task_id
+    LEFT JOIN execution_backends b ON b.id = r.backend_id
         WHERE r.status = 'running' AND r.finished_at IS NULL
           AND ( (r.claimed_at IS NOT NULL AND r.claimed_at < ?)
              OR (r.claimed_at IS NULL     AND r.started_at < ?) )`,
