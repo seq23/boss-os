@@ -1,20 +1,28 @@
 import type { readWorkerSource } from "../../../src/worker/boss/router/freeModel.ts";
 import type { Reading } from "./duty-kit.mjs";
 
-export type MailRule = { days: number; kinds: readonly string[]; instruction: string; connectorQuery?: string };
+export type MailRule = { days: number; kinds: readonly string[]; instruction: string; triage?: string; connectorQuery?: string };
 type Message = { id: string; internalDate: number; headers: Record<string, string>; body: string };
 type Notice = { id: string; at: number; kind: string; from_domain?: string; from?: string; subject?: string; date?: string; vendor?: string; detail?: string };
 type Checkpoint = { through?: number; pendingSince?: number; remaining?: number; receipts?: Record<string, Notice>; uncertain?: Record<string, number>; held?: Record<string, { at?: number; link: string; runs: number }> };
 type Held = { id: string; link: string };
-type Scan = { notices: Notice[]; checkpoint: Checkpoint; count: number; handled: number; why: string | null; capped?: boolean; remaining?: number; held: Held[]; via?: "connector" };
+type Scan = { notices: Notice[]; checkpoint: Checkpoint; count: number; handled: number; why: string | null; capped?: boolean; remaining?: number; held: Held[]; via?: "connector"; refused?: number };
 export function personalToken(opts?: { env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch }): Promise<string>;
 export function classifyToniThread(thread: Message[], targets: Iterable<string>, rule: MailRule, read?: typeof readWorkerSource): Promise<Notice[]>;
+export type HeaderRow = { id: string; from: string; subject: string; at: number };
+/** The free reader's seam, as tests supply it (method syntax: a narrower reader such as readWorkerSource fits). */
+type Reader = { read?(input: { worker: string; instruction: string; source: string; [key: string]: unknown }, credentials?: unknown): Promise<unknown> };
+export const TRIAGE_BATCH: number;
+export const FULL_READS_PER_RUN: number;
+export const MESSAGE_CHARS: number;
+export const THREAD_CHARS: number;
+export function boundThread<T extends { id: string; body?: string }>(thread: T[], targets?: Iterable<string>): T[];
+export function triageToniMessages(opts: { headers: HeaderRow[]; rule: MailRule } & Reader): Promise<Map<string, boolean>>;
 export function scanToniMailbox(opts: { token: () => Promise<string>; rule: MailRule; previous?: Checkpoint; now?: number; list?: (token: string, query: string) => Promise<[string, Set<string>][]>;
-  load?: (id: string, token: string) => Promise<Message[]>; read?: typeof readWorkerSource; mailbox?: string; budget?: number }): Promise<Scan>;
-export const TONI_READS_PER_RUN: number;
+  load?: (id: string, token: string) => Promise<Message[]>; headers?: (ids: string[], token: string) => Promise<HeaderRow[]>; mailbox?: string; fullReads?: number } & Reader): Promise<Scan>;
 export function mailboxReading(key: string, box: { label: string; handled: number; count: number; why: string | null; capped?: boolean; remaining?: number }, how?: string): Reading;
 export function personalGrantPresent(env?: NodeJS.ProcessEnv | Record<string, string>): boolean;
-export function scanToniConnector(opts: { rule: MailRule; previous?: Checkpoint; now?: number; ask?: ((prompt: string, options: object) => { ok: boolean; json?: unknown; why?: string }) | null }): Scan;
+export function scanToniConnector(opts: { rule: MailRule; previous?: Checkpoint; now?: number; ask?: ((prompt: string, options: object) => { ok: boolean; json?: unknown; why?: string; refused?: string[] }) | null }): Scan;
 export function nameToniHeld(mail: { held?: Held[] }[], what: string, opts?: { add?: (section: string, x: { lines: unknown[] }) => void }): Promise<number>;
 export type PersonalGrant = { state: "ok"; token: string } | { state: "missing" } | { state: "rejected" | "unreachable"; why: string };
 export function personalGrant(opts?: { env?: NodeJS.ProcessEnv | Record<string, string>; fetchImpl?: typeof fetch }): Promise<PersonalGrant>;
@@ -23,7 +31,11 @@ export function ownerGmail(env?: NodeJS.ProcessEnv | Record<string, string | und
 export function gmailProfile(access: string, fetchImpl?: typeof fetch): Promise<{ status: number; address: string | null; body: unknown }>;
 export function readToniMail(rule: MailRule, previous?: Record<string, Checkpoint>, now?: number, opts?: { grantOf?: () => Promise<PersonalGrant>; connectorScan?: typeof scanToniConnector; only?: "spry" | "personal" | null }): Promise<(Scan & { id: string; label: string })[]>;
 export function reconcileToniReadings(readings: Reading[], previous?: Record<string, string>, unreadPrefixes?: string[]): { states: Record<string, string>; moved: (Reading & { was: string | null })[] };
-export type DayCounts = { source: number; handled: number; unread: string[] };
-export function mailCounts(mail: { count: number; handled: number; why: string | null; id: string }[], previous?: Record<string, DayCounts>, now?: number): Record<string, DayCounts>;
-export function readGmailJson(url: string, access: string): Promise<Record<string, unknown>>;
+export type DayCounts = { source: number; handled: number; unread: string[]; refused?: number };
+export function mailCounts(mail: { count: number; handled: number; why: string | null; id: string; refused?: number }[], previous?: Record<string, DayCounts>, now?: number): Record<string, DayCounts>;
+export const GMAIL_TRIES: number;
+export function gmailRetryDelay(response: Response, attempt: number): Promise<number | null>;
+export function readGmailJson(url: string, access: string, options?: { sleep?: (ms: number) => Promise<void>; tries?: number; fetch?: typeof fetch }): Promise<Record<string, unknown>>;
+export const TRIAGE_FIELDS: string;
+export function toniHeaders(ids: string[], access: string, readJson?: (url: string, access: string) => Promise<any>, parallel?: number): Promise<HeaderRow[]>;
 export function countsLine(job: string, counts: Record<string, DayCounts>, now?: number): string;

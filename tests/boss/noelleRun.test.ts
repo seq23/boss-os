@@ -9,7 +9,7 @@
  *     a Notices line off her roster, with a bad key or an http link is refused or carries no link;
  *   - replay: a replayed run id writes nothing; a replayed ledger batch is counted as already there;
  *   - outage: no run by 22:05 → NOELLE_DID_NOT_RUN; the same stop three days → ONE line; the same failure
- *     twice in a day → ONE needs-her line (H6); a posted file that cannot be read is "not read", never
+ *     nothing done with no retry left today → ONE needs-her line (H6); skipped pieces → one plain line; a posted file that cannot be read is "not read", never
  *     "every one has its row"; a post with no row → NAMED STOP [POST_NOT_LEDGERED];
  *   - private data: a client owner's name in the friends brain never reaches her context (G8);
  *   - the page: a failed queue read says "not read", never "nothing queued".
@@ -117,7 +117,7 @@ const fakeFetch = (files: Record<string, unknown>): typeof fetch => (async (url:
 const NOTHING: typeof fetch = fakeFetch({});
 
 beforeEach(async () => {
-  await env.DB.exec(`DELETE FROM noelle_runs; DELETE FROM noelle_actions; DELETE FROM growth_readings; DELETE FROM boss_task_notices WHERE from_name = 'Noelle';
+  await env.DB.exec(`DELETE FROM noelle_runs; DELETE FROM noelle_actions; DELETE FROM growth_readings; DELETE FROM boss_task_notices WHERE from_name = 'Noelle'; DELETE FROM decision;
     DELETE FROM morning_sections WHERE section = 'growth';`);
   await brain("porch-and-party", PNP); await brain("spry", SPRY); await brain("friends", FRIENDS); await brain("risk", RISK);
   await brain("west-peek", "## Settled decisions\n### Growth\n- 2026-11-20 — WPP-llm is watched.\n\n## Growth\n[MISSING]\n");
@@ -138,6 +138,34 @@ describe("the run's routes are the machine token's only; the machine token never
     const r = await call("/noelle/message", { text: "Noelle, spend $500 on ads" });
     expect(r.status).toBe(401);
     expect(await rows(`SELECT id FROM tasks WHERE employee_id = 'emp_growth' AND json_extract(input, '$.source') = 'boss_page'`)).toEqual([]);
+  });
+});
+
+describe("Simone's control over Noelle (29 Nov 2026, the approved plan step 7): read by the machine, set only by her session or Simone", () => {
+  beforeEach(async () => { await env.DB.exec(`DELETE FROM settings WHERE key = 'noelle_control'`); });
+  it("no row reads run; the machine token reads it and cannot set it; her session sets it, and a bad change is refused", async () => {
+    expect(await json(await call("/noelle/control"))).toMatchObject({ state: "run", redirect: "", caps: {} });
+    expect((await call("/noelle/control", undefined, null)).status).toBe(401);
+    expect((await call("/noelle/control/set", { state: "run" })).status).toBe(401); // the machine token never sets it
+    const { apiJson } = await import("./helpers");
+    const set = await apiJson<any>("/api/growth/noelle/control/set", { method: "POST", body: { state: "paused", redirect: "P&P December first" } });
+    expect(set.status).toBe(200);
+    expect(await json(await call("/noelle/control"))).toMatchObject({ state: "paused", redirect: "P&P December first", by: "owner" });
+    for (const bad of [{ state: "open" }, { caps: { prsPerRun: 9 } }, { walls: "off" }]) {
+      expect((await apiJson<any>("/api/growth/noelle/control/set", { method: "POST", body: bad })).status).toBe(400);
+    }
+    await setSetting(env.DB, "noelle_control", "not json");
+    expect((await json(await call("/noelle/control"))).state).toBe("stopped"); // unreadable is stopped, never run
+  });
+  it("Simone's tools read her state with her recent actions and set it; caps only lower", async () => {
+    const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+    const { fileSimoneMessage, claimSimone } = await import("../../src/worker/boss/agents/simone");
+    await fileSimoneMessage(env, { source: "simone_daily", subject: "Daily review", body: "" }, "noelle-control", 2000);
+    const active = (await claimSimone(env, 2000))!;
+    expect(await simoneTool(env, { ...active, tool: "set_noelle_control", task: JSON.stringify({ state: "stopped" }) }, 2000)).toMatchObject({ ok: true, control: { state: "stopped", by: "simone" } });
+    expect(await simoneTool(env, { ...active, tool: "set_noelle_control", task: JSON.stringify({ caps: { requestsPerRun: 999 } }) }, 2000)).toEqual({ ok: false, code: "CONTROL_CAPS" });
+    expect(await simoneTool(env, { ...active, tool: "noelle_control" }, 2000)).toMatchObject({ ok: true, control: { state: "stopped" }, actions: [], runs: [] });
+    expect((await json(await call("/noelle/control"))).state).toBe("stopped");
   });
 });
 
@@ -162,7 +190,7 @@ describe("H3b: her message on Noelle's page is a call on the same claim path as 
   });
 });
 
-describe("the run's end: one row per run, a stopped run names its stop, the same failure twice tells her once", () => {
+describe("the run's end: one row per run, a stopped run names its stop, nothing done with no retry left tells her once", () => {
   it("carries a completed weekly review through the month and clears it for the next month", async () => {
     const insert = env.DB.prepare(`INSERT INTO noelle_runs (id, day, slot, kind, state, stops, calls, line, reads, created_at, updated_at)
       VALUES (?, ?, '14:37', 'weekly', ?, '[]', 1, ?, '{}', ?, ?)`);
@@ -199,14 +227,32 @@ describe("the run's end: one row per run, a stopped run names its stop, the same
     expect((await rows(`SELECT state, stops FROM noelle_runs`))[0]).toEqual({ state: "stopped", stops: '["CLAUDE_LIMIT"]' });
   });
 
-  it("H6: the same failure twice in a day is ONE needs-her Notices line, never two", async () => {
-    const twice = { state: "stopped", stops: ["BUFFER_FULL", "SAME_FAILURE_TWICE"], line: "NAMED STOP [BUFFER_FULL] the Instagram queue is full", twice: true };
-    expect((await json(await done({ id: "noelle-2026-11-23-1437-2", ...twice }))).notices).toBe(1);
-    expect((await json(await done({ id: "noelle-2026-11-23-1637-3", ...twice }))).notices).toBe(0);
-    expect((await json(await done({ id: "noelle-2026-11-23-1837-1", state: "stopped", stops: ["BUFFER_FULL"], line: "x" }))).notices).toBe(0);
+  it("a run that did nothing with no retry left today is ONE needs-her Notices line in plain words, never two", async () => {
+    const final = { state: "stopped", stops: ["BUFFER_FULL"], line: "NAMED STOP [BUFFER_FULL] the Instagram queue is full · no retry left today", final: true, tries: 2 };
+    expect((await json(await done({ id: "noelle-2026-11-23-1437-2", ...final }))).notices).toBe(1);
+    expect((await json(await done({ id: "noelle-2026-11-23-1637-3", ...final }))).notices).toBe(0);
+    expect((await json(await done({ id: "noelle-2026-11-23-1837-1", state: "stopped", stops: ["BUFFER_FULL"], line: "x", final: false }))).notices).toBe(0);
     const n = await rows(`SELECT body, needs_her FROM boss_task_notices WHERE from_name = 'Noelle'`);
-    expect(n).toEqual([{ body: expect.stringMatching(/^Noelle stopped the same way twice today \(BUFFER_FULL\); no more tries today\. the Instagram queue is full/), needs_her: 1 }]);
+    expect(n).toEqual([{ body: expect.stringMatching(/^Noelle's run today ended with nothing done, and so did its one retry\. Why: the Instagram queue is full · no retry left today \(BUFFER_FULL\)\./), needs_her: 1 }]);
+    expect(n[0].body).not.toMatch(/NAMED STOP/);
   });
+
+  it("a first try with no time left for a retry says so; a done run never raises the needs-her line", async () => {
+    await done({ id: "noelle-2026-11-23-2040-1", state: "stopped", stops: ["NOTHING_DONE"], line: "NAMED STOP [NOTHING_DONE] OUTPUT: 0 done", final: true, tries: 1 });
+    expect((await json(await done({ id: "noelle-2026-11-24-1437-1", final: true }))).notices).toBe(0);
+    expect(await rows(`SELECT body FROM boss_task_notices WHERE from_name = 'Noelle'`)).toEqual([{ body: expect.stringMatching(/^Noelle's run today ended with nothing done, and no retry fits before 21:00\./) }]);
+  });
+
+  it("a done run's skipped pieces are ONE plain Notices line naming each with its reason (not needs-her); bad codes are dropped", async () => {
+    const skipped = [{ code: "CALENDAR_UNREAD", why: "porch-and-party: the Marketplace calendar could not be read" }, { code: "lower case", why: "x" }, { code: "RENDER_FAILED", why: "" }];
+    expect((await json(await done({ id: "noelle-2026-11-23-1437-4", skipped }))).notices).toBe(1);
+    expect((await json(await done({ id: "noelle-2026-11-23-1437-4", skipped }))).notices).toBe(0);
+    expect(await rows(`SELECT state FROM noelle_runs WHERE id = 'noelle-2026-11-23-1437-4'`)).toEqual([{ state: "done" }]);
+    expect(await rows(`SELECT body, needs_her FROM boss_task_notices WHERE from_name = 'Noelle'`)).toEqual([{
+      body: "Noelle finished her run but skipped 2 pieces: CALENDAR_UNREAD: porch-and-party: the Marketplace calendar could not be read; RENDER_FAILED: no reason given", needs_her: 0,
+    }]);
+  });
+
 });
 
 describe("outages end in named stops, never a quiet green", () => {
@@ -238,6 +284,11 @@ describe("a Notices line per publish: on her roster, keyed, https only, once", (
     expect(await json(await notice({ what: "again" }))).toEqual({ written: false, duplicate: true, why: null });
     const n = await rows(`SELECT body, needs_her FROM boss_task_notices WHERE from_name = 'Noelle'`);
     expect(n).toEqual([{ body: "Noelle published: Peace Be Still Ruth carousel, 7 slides Instagram and Facebook https://www.instagram.com/p/abc123/", needs_her: 0 }]);
+    // Decided for you (28 Nov 2026): the same publish is ONE public decision on her page, keyed on the notice key.
+    expect(await rows(`SELECT by, kind, source, source_ref, link, status, what FROM decision WHERE source_ref = 'noelle:peace-be-still:ruth-1'`)).toEqual([{
+      by: "Noelle", kind: "public", source: "agent", source_ref: "noelle:peace-be-still:ruth-1", link: "https://www.instagram.com/p/abc123/", status: "standing",
+      what: "Published Ruth carousel, 7 slides on Instagram and Facebook for Peace Be Still",
+    }]);
   });
 
   it("off her roster, without what/where, or a key not her business's is refused; an http link is never carried", async () => {

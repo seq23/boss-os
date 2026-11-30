@@ -65,6 +65,20 @@ describe("each job's permissions file", () => {
       expect(sandboxProblems(changed, job.sandbox).join("\n")).toContain(tool);
     }
   });
+  it("bare Bash fails every job but a sandboxed one that keeps every wall (29 Nov 2026)", () => {
+    for (const job of JOBS.filter((j: { name: string; sandbox?: unknown }) => !j.sandbox)) {
+      let s: any;
+      try { s = settings(job.name); } catch { continue; } // a job whose prompt runs from code, not a file
+      if (!s?.permissions?.allow?.length) continue;
+      s.permissions.allow.push("Bash");
+      expect(jobProblems(s, job).join("\n"), job.name).toMatch(/allows Bash: everything, not a list/);
+    }
+    const job = JOBS.find((j: { name: string }) => j.name === "noelle");
+    const off = settings("noelle"); off.sandbox.enabled = false;
+    expect(jobProblems(off, job).join("\n")).toMatch(/allows Bash: everything, not a list/);
+    const out = settings("noelle"); out.sandbox.excludedCommands = ["x *"];
+    expect(jobProblems(out, job).join("\n")).toMatch(/allows Bash: everything, not a list/);
+  });
   it("noelle: her settings without the sandbox, or with any way out of it, fail the build", () => {
     const job = JOBS.find((j: { name: string }) => j.name === "noelle");
     const real = settings("noelle");

@@ -1,0 +1,178 @@
+/**
+ * NOELLE'S BROKER BEHIND ONE SOCKET (29 Nov 2026, the owner's approved plan, step 4; the hostile review's F2 and F9).
+ * What she types never runs outside her sandbox: her client sends {argv, files}; the broker passes arguments to node as
+ * an argv array, files as their bytes in an inbox only it can touch, and asks Simone's control first (fail closed).
+ * Each test is red without its fix (the PR's Mutation proof).
+ */
+import { afterEach, describe, expect, it } from "vitest";
+import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+// @ts-expect-error plain .mjs
+import { VERBS, MAX_REQUESTS, shapeProblem, handle, plan, parseControl, listen } from "../scripts/ops/noelle-broker.mjs";
+// @ts-expect-error plain .mjs
+import { FILE_ARGS, request, send } from "../scripts/ops/noelle-broker-client.mjs";
+import { readControl, applyControl, DEFAULT_CONTROL } from "../src/shared/boss/growth/noelleControl.mjs";
+
+type Call = { cmd: string; args: string[]; cwd?: string; fileRoots?: string | null; files?: Record<string, string> };
+function deps(control: { state: string; caps?: Record<string, number> } = { state: "run" }, answer = { code: 0, out: "OUTPUT ok" }) {
+  const inbox = mkdtempSync(join(tmpdir(), "noelle-inbox-"));
+  const calls: Call[] = [];
+  const counts = new Map<string, number>();
+  return {
+    calls, inbox, repo: "/repo", home: "/home/x",
+    count: (v?: string) => (v ? (counts.get(v) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0)),
+    bump: (v: string) => { counts.set(v, (counts.get(v) ?? 0) + 1); },
+    control: async () => ({ caps: {}, ...control }),
+    run: async (cmd: string, args: string[], o: { cwd?: string; fileRoots?: string | null }) => {
+      const files: Record<string, string> = {};
+      if (o.fileRoots) for (const a of args) if (a.startsWith(o.fileRoots)) files[a] = readFileSync(a, "utf8");
+      calls.push({ cmd, args, cwd: o.cwd, fileRoots: o.fileRoots, files });
+      return answer;
+    },
+  };
+}
+const b64 = (t: string) => Buffer.from(t).toString("base64");
+
+describe("the shape, before anything runs", () => {
+  it("only her verbs, with their exact argument counts", async () => {
+    for (const argv of [["merge", "x"], ["api", "repos/seq23/x"], ["vault:run"], ["secret"], ["push-branch", "x"], ["search-console", "a", "b", "submit-sitemap"],
+      ["post-results", "a", "b", "delete"], ["get_serp_results", "gift wrapping"], [], ["brain"]]) {
+      const d = deps();
+      const r = await handle({ argv, files: {} }, d);
+      expect(r.code, argv.join(" ")).toBe(2);
+      expect(d.calls).toEqual([]);
+    }
+    expect(shapeProblem({ argv: ["get_serp_results", "x"] })).toMatch(/^usage: noelle-tool /);
+  });
+  it("land-after takes only <pr> --task noelle-<job> --repo seq23/<repo>", () => {
+    for (const a of [["12", "--task", "noelle-x", "--repo", "seq23/x", "--then"], ["12", "--task", "x", "--repo", "seq23/x"], ["12", "--task", "noelle-x", "--repo", "other/x"],
+      ["1; rm -rf ~", "--task", "noelle-x", "--repo", "seq23/x"], ["12", "--owner=yes", "noelle-x", "--repo", "seq23/x"]]) {
+      expect(shapeProblem({ argv: ["land-after", ...a] }), a.join(" ")).toMatch(/LAND_SHAPE|BROKER_ARGS/);
+    }
+    expect(shapeProblem({ argv: ["land-after", "12", "--task", "noelle-x", "--repo", "seq23/peace-be-still"] })).toBe(null);
+  });
+  it("a NUL, a non-string or an oversized argument is refused", () => {
+    expect(shapeProblem({ argv: ["brain", "spry\0x"] })).toMatch(/BROKER_ARGS/);
+    expect(shapeProblem({ argv: ["brain", 7] })).toMatch(/BROKER_ARGS/);
+    expect(shapeProblem({ argv: ["brain", "x".repeat(20_001)] })).toMatch(/BROKER_ARGS/);
+    expect(shapeProblem(null)).toMatch(/BROKER_SHAPE/);
+  });
+  it("the client reads the same file arguments the broker expects", () => {
+    const fromVerbs = Object.fromEntries(Object.entries(VERBS).filter(([, v]: [string, any]) => v.files).map(([k, v]: [string, any]) => [k, v.files]));
+    expect(FILE_ARGS).toEqual(fromVerbs);
+  });
+});
+
+describe("nothing she types runs as a shell (F2)", () => {
+  it("$(…), backticks, ; and < arrive as literal argv for node, never through a shell", async () => {
+    const d = deps();
+    const evil = ['$(security find-generic-password -s gh:github.com -w)', "`id`", "x; rm -rf ~", "< /etc/passwd"];
+    await handle({ argv: ["notice", ...evil], files: {} }, d);
+    expect(d.calls).toHaveLength(1);
+    const c = d.calls[0]!;
+    expect(c.cmd).toBe("npm");
+    expect(c.args).toEqual(["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle.mjs", "notice", ...evil]);
+    expect(plan("open-pr", ["a", "b", "c", "d"], { repo: "/r" })).toEqual(["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-github.mjs", "open-pr", "a", "b", "c", "d"], "/r"]);
+  });
+});
+
+describe("files travel as bytes, never as her paths (F9)", () => {
+  it("open-pr's body reaches the verb as the broker's own copy in its inbox, and the copy is gone after", async () => {
+    const d = deps();
+    await handle({ argv: ["open-pr", "search-loop", "noelle/x", "TEST", "/Users/x/Work/noelle/body.md"], files: { "3": b64("TEST body\n") } }, d);
+    const c = d.calls[0]!;
+    const path = c.args[c.args.length - 1]!;
+    expect(path.startsWith(d.inbox)).toBe(true);
+    expect(c.fileRoots && path.startsWith(c.fileRoots)).toBe(true);
+    expect(c.files![path]).toBe("TEST body\n");
+    expect(c.args).not.toContain("/Users/x/Work/noelle/body.md");
+    expect(existsSync(path)).toBe(false);
+  });
+  it("a missing or oversized file is refused before anything runs", async () => {
+    const d = deps();
+    expect((await handle({ argv: ["backlinks", "approvalprep", "x.json"], files: {} }, d)).out).toMatch(/BROKER_FILE/);
+    expect((await handle({ argv: ["backlinks", "approvalprep", "x.json"], files: { "1": b64("x".repeat(200_001)) } }, d)).out).toMatch(/BROKER_FILE/);
+    expect(d.calls).toEqual([]);
+  });
+  it("the client reads her file once, itself; a link she swaps in later reaches nothing outside", () => {
+    const home = mkdtempSync(join(tmpdir(), "noelle-client-"));
+    writeFileSync(join(home, "body.md"), "mine\n");
+    const req = request(["open-pr", "search-loop", "noelle/x", "t", "body.md"], home);
+    expect(Buffer.from(req.files["3"], "base64").toString()).toBe("mine\n");
+    // what the broker gets is those bytes: replacing the file with a link afterwards changes nothing it reads
+    symlinkSync("/etc/hosts", join(home, "later.md"));
+    expect(req.argv[4]).toBe("body.md");
+  });
+});
+
+describe("Simone's control comes first, and fails closed (F6)", () => {
+  it.each(["paused", "stopped", "unread"])("%s: nothing runs", async (state) => {
+    const d = deps({ state });
+    const r = await handle({ argv: ["push-branch", "search-loop", "noelle/x"], files: {} }, d);
+    expect(r.code).toBe(2);
+    expect(r.out).toMatch(state === "unread" ? /NOELLE_CONTROL_UNREAD/ : /NOELLE_PAUSED/);
+    expect(d.calls).toEqual([]);
+  });
+  it("reads CONTROL lines strictly: anything else is unread", () => {
+    expect(parseControl("CONTROL run caps={}")).toEqual({ state: "run", caps: {} });
+    expect(parseControl("x\nCONTROL paused caps={\"prsPerRun\":1}\n")).toEqual({ state: "paused", caps: { prsPerRun: 1 } });
+    for (const o of ["", "CONTROL go", "NAMED STOP [BOSS_REFUSED]", "CONTROL run caps={bad", "control run"]) expect(parseControl(o).state, o).toBe("unread");
+  });
+  it("her caps only lower the broker's: requests and PRs", async () => {
+    const d = deps({ state: "run", caps: { requestsPerRun: 2, prsPerRun: 1 } });
+    const pr = { argv: ["open-pr", "search-loop", "noelle/x", "t", "b.md"], files: { "3": b64("b") } };
+    expect((await handle(pr, d)).code).toBe(0);
+    expect((await handle(pr, d)).out).toMatch(/PR_CAP/);
+    expect((await handle({ argv: ["brain", "spry"], files: {} }, d)).code).toBe(0);
+    expect((await handle({ argv: ["brain", "spry"], files: {} }, d)).out).toMatch(/BROKER_CAP/);
+    const big = deps();
+    for (let i = 0; i < MAX_REQUESTS; i++) await handle({ argv: ["brain", "spry"], files: {} }, big);
+    expect((await handle({ argv: ["brain", "spry"], files: {} }, big)).out).toMatch(/BROKER_CAP/);
+  });
+  it("applyControl: only run, paused, stopped; caps only within the broker's own; nothing else accepted", () => {
+    expect(readControl(null)).toEqual({ ...DEFAULT_CONTROL });
+    expect(readControl("not json").state).toBe("stopped");
+    expect(readControl('{"state":"open"}').state).toBe("stopped");
+    expect(applyControl(null, { state: "paused", redirect: "  focus on P&P  " }, "simone", 5).value).toEqual({ state: "paused", redirect: "focus on P&P", caps: {}, by: "simone", at: 5 });
+    for (const bad of [{ state: "unlimited" }, { caps: { prsPerRun: 4 } }, { caps: { requestsPerRun: 301 } }, { caps: { hosts: 1 } }, { walls: "open" }, { redirect: "x".repeat(4001) }, null, []]) {
+      expect(applyControl(null, bad, "simone").error, JSON.stringify(bad)).toBeTruthy();
+    }
+  });
+});
+
+describe("land-after", () => {
+  it("checks the broker's own receipt first, then runs ~/bin/land-after with the same three values", async () => {
+    const d = deps();
+    await handle({ argv: ["land-after", "12", "--task", "noelle-pbs", "--repo", "seq23/peace-be-still"], files: {} }, d);
+    expect(d.calls.map((c) => [c.cmd, c.args])).toEqual([
+      ["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-github.mjs", "check-land", "peace-be-still", "12"]],
+      ["/home/x/bin/land-after", ["12", "--task", "noelle-pbs", "--repo", "seq23/peace-be-still"]],
+    ]);
+  });
+  it("a failed receipt check never reaches land-after", async () => {
+    const d = deps({ state: "run" }, { code: 2, out: "NAMED STOP [PR_NOT_OWNED]" });
+    const r = await handle({ argv: ["land-after", "12", "--task", "noelle-pbs", "--repo", "seq23/peace-be-still"], files: {} }, d);
+    expect(r.out).toMatch(/PR_NOT_OWNED/);
+    expect(d.calls).toHaveLength(1);
+  });
+});
+
+describe("over a real socket, client to broker", () => {
+  let server: any = null;
+  afterEach(() => { server?.close(); server = null; });
+  it("one request, one answer; a broker that is down is BROKER_DOWN, never success", async () => {
+    const dir = mkdtempSync("/tmp/nb-"); // short: a socket path has a 104-byte limit
+    const sock = join(dir, "s.sock");
+    const d = deps({ state: "run" }, { code: 0, out: "OUTPUT brain spry read" });
+    server = listen(sock, { ...d, exitOnSignal: false });
+    await new Promise((r) => server.on("listening", r));
+    expect(await send(sock, request(["brain", "spry"]))).toEqual({ code: 0, out: "OUTPUT brain spry read" });
+    expect(d.calls[0]!.args.slice(-2)).toEqual(["brain", "spry"]);
+    server.close(); server = null;
+    const down = await send(join(dir, "none.sock"), request(["brain", "spry"]));
+    expect(down.code).toBe(3);
+    expect(down.out).toMatch(/NAMED STOP \[BROKER_DOWN\]/);
+    mkdirSync(join(dir, "x"));
+  });
+});

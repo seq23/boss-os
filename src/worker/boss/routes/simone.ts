@@ -1,10 +1,12 @@
-import { dayIdInZone } from "../../../shared/boss/timezone";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
-import { claimSimone, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
+import { claimSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
-import { machineTokenOk } from "./openLoops";
+import { machineTokenOk, sha256 } from "./openLoops";
+import { recordAgentDecision } from "./decisions";
+import { simoneDecision, simoneWhy } from "../../../shared/boss/decisions/decisions.mjs";
+import { readJsonObject } from "../router/types";
 import { connectSimoneGoogle, disconnectSimoneGoogle, simoneAccountGate, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../agents/simoneAccounts";
 import { simoneTool } from "../agents/simoneTools";
 import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
@@ -84,9 +86,16 @@ simone.post("/claim", async (c) => {
 
 simone.post("/release", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  const b = await c.req.json<{ id: string; lease: number; code: string }>().catch(() => null);
-  if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || !/^[A-Z0-9_]{1,50}$/.test(b.code)) throw badRequest("A task, lease and stop code are required.");
-  return ok(c, { released: await releaseSimone(c.env, b.id, b.lease, b.code) });
+  const b = await c.req.json<{ id: string; lease: number; code: string; partial?: { text?: unknown; work?: unknown }; zero?: unknown }>().catch(() => null);
+  if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.code !== "string" || !/^[A-Z0-9_]{1,50}$/.test(b.code)) throw badRequest("A task, lease and stop code are required.");
+  const p = b.partial;
+  if ((b.zero !== undefined && typeof b.zero !== "boolean") || (p !== undefined && (
+    typeof p !== "object" || p === null || typeof p.text !== "string" || p.text.length > 20_000 || !Array.isArray(p.work) ||
+    !p.work.length || p.work.length > 100 || p.work.some((item) => typeof item !== "string" || !item.trim() || item.length > 200))) ||
+    (b.zero === true && p !== undefined)) throw badRequest("A partial result needs its reply and work receipts; a run with work is not empty.");
+  return ok(c, { released: await releaseSimone(c.env, b.id, b.lease, b.code, {
+    ...(p ? { partial: { text: p.text as string, work: p.work as string[] } } : {}), zero: b.zero === true,
+  }) });
 });
 
 simone.post("/reply", async (c) => {
@@ -109,9 +118,26 @@ simone.post("/tool", async (c) => {
   }
   const result = await simoneTool(c.env, b);
   if (containsCredential(JSON.stringify(result), c.env)) return ok(c, { ok: false, code: "SECRET_OUTPUT" });
+  await simoneDecided(c.env, b, result);
   if (result.ok && await operatingStopped(c.env.DB)) return ok(c, { ok: false, code: "OWNER_STOPPED_OPERATIONS" });
   return ok(c, result);
 });
+
+/**
+ * DECIDED FOR YOU (28 Nov 2026): a consequential tool that succeeded (`simoneDecision`) is also one row on her
+ * Decided for you page, why = the message her run answers. Keyed on the run, the tool and its arguments, so a
+ * retried call is one row. Never fails her tool: a refusal or outage is logged by name.
+ */
+async function simoneDecided(env: Env, b: { id: string; tool: string; task?: unknown }, result: any) {
+  const args = typeof b.task === "string" && b.task.length <= 2000 ? readJsonObject(b.task) : null;
+  const d = simoneDecision(b.tool, result, args);
+  if (!d) return;
+  const row = await env.DB.prepare(`SELECT input FROM tasks WHERE id = ?`).bind(b.id).first<{ input: string }>().catch(() => null);
+  let message: { source?: string; subject?: string; body?: string } | null = null;
+  try { message = row?.input ? JSON.parse(row.input) : null; } catch { message = null; }
+  const ref = `simone:${b.id}:${b.tool}:${(await sha256(typeof b.task === "string" ? b.task : JSON.stringify(b.task ?? null))).slice(0, 16)}`;
+  await recordAgentDecision(env.DB, { ...d, by: "Simone", business: "personal", why: simoneWhy(message), source: "agent", source_ref: ref });
+}
 
 simone.post("/handoff", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
@@ -148,9 +174,6 @@ simone.post("/operations/report",
 simone.post("/wake", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   if (await operatingStopped(c.env.DB)) return ok(c, { stopped: true });
-  const day = dayIdInZone(Date.now());
-  return ok(c, { taskId: await fileSimoneMessage(c.env, {
-    source: "simone_daily", subject: "Simone’s daily work",
-    body: "Read the operating inventory and its receiving-end evidence. Inspect the misses you can address with your existing tools, act where you have authority, and record what changed. Keep any unreadable or unproven result open.",
-  }, day.replaceAll("-", "")) });
+  const taskIds = await fileSimoneDaily(c.env);
+  return ok(c, { taskId: taskIds[0], taskIds });
 });

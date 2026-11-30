@@ -640,6 +640,7 @@
     "landing-times": {"owner": "Danielle", "kind": "plumbing"},
     "ledger-hunt": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "New brokerage interest rows"}, "handled": {"count": "unavailable", "evidence": "Hunt checkpoint"}},
     "link-prospects": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
+    "inbox-tidy": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Inbox threads"}, "handled": {"count": "unavailable", "evidence": "Per-day archive ledger"}},
     "lp-daily": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "LP reply threads"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
     "lp8-drip": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Reply threads eligible for suppression"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
     "mac-cleanup": {"owner": "Kendra", "kind": "plumbing"},
@@ -652,6 +653,7 @@
     "network": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Brokerage contact mail"}, "handled": {"count": "unavailable", "evidence": "Per-message contact receipt"}},
     "oneshot.hwk-money": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.oneshot.hwk-money", "oneShot": true},
     "open-loops-daily": {"owner": "Zora", "kind": "plumbing", "call": "runBossOpenLoops"},
+    "decided-daily": {"owner": "Simone", "kind": "plumbing", "call": "runBossDecided"},
     "outreach-tick": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Incoming outreach replies"}, "handled": {"count": "unavailable", "evidence": "Per-reply classification receipt"}, "call": "runBossOutreach"},
     "outside-locks": {"owner": "Toni", "kind": "reads-meaning", "freeReader": true, "source": {"count": "mail-listed", "state": "outside-locks", "evidence": "External account notices listed in both mailboxes"}, "handled": {"count": "mail-handled", "state": "outside-locks", "evidence": "Per-message lock classification receipt"}},
     "owner-mail-watch": {"owner": "Simone", "kind": "plumbing"},
@@ -3839,6 +3841,41 @@
         "minutes": 3.9,
         "measured": "2026-11-21",
         "from": "boss-duty logs, 21 Nov"
+      }
+    },
+    {
+      "id": "inbox-tidy",
+      "name": "Simone cleans out your inbox",
+      "what": "Every morning she keeps what you read and files the rest of your personal inbox under Tidy labels; nothing is deleted, and any day can be undone.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 05:30"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_inbox_tidy",
+        "ticks": {
+          "com.seq.boss-inbox-tidy": [
+            "daily 05:30",
+            "daily 05:55"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-inbox-tidy"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Archives nothing until the LIVE file exists, and nothing on a morning the inbox is already clean."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 15,
+        "measured": "2026-11-29",
+        "from": "the first real paced dry run, 29 Nov: 613 s for 1000 thread reads at 100 a minute, rounded up with margin"
       }
     },
     {

@@ -394,7 +394,14 @@ export function systemRepoChange(text) {
  * `planWaitsForOwner` is the one reader: the Worker's /plan route and the Mac runner both ask it,
  * and tests/boss/repairsNeverWait.test.ts pins both directions.
  */
-export const REPAIR_KINDS = Object.freeze(["held_mail", "failed_task", "refused_run", "red_check", "self_repair", "rework", "waiting_on", "open_loop_overdue", "kendra_alarm"]);
+/*
+ * A KIND AN OPENER USES MUST BE LISTED HERE (28 Nov 2026). tsk_m8h0f3jhht7v3s7w, the invitations
+ * duty's fix job (`invitations_mailbox_unread`, invitations/run.ts), named a kind this list lacked, so
+ * `repairOriginOf` read it as HER work: the repo-change door never opened, and it died on the router.
+ * `route_blocked_after_her_yes` (queue/consumer.ts `openRouteFixJob`) had the same omission.
+ * `validate:repair-kind-known` now fails the build on any `repair_kind` literal not listed here.
+ */
+export const REPAIR_KINDS = Object.freeze(["held_mail", "failed_task", "refused_run", "red_check", "self_repair", "rework", "waiting_on", "open_loop_overdue", "kendra_alarm", "invitations_mailbox_unread", "route_blocked_after_her_yes"]);
 export const REPAIR_ANSWER_TEXT = "repair — Boss OS opened this to fix something broken, and repairs never wait on the owner (25 Oct 2026): every ask takes the recommended default";
 export const REPAIR_APPROVED_BY = "standing rule: repairs never wait on the owner (25 Oct 2026)";
 

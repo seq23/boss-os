@@ -7,6 +7,7 @@ import { sha256Hex } from "../lib/id";
 import { operatingStopped } from "../lib/operatingStop";
 import { BROKERAGE_MAILBOX } from "../wealth/gmailDraft";
 import { decryptSecret, encryptSecret, secretDoorConfigured } from "../service/secretHandoff";
+import { carriesSecretLine, containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 
 export const GOOGLE_ACCOUNT_PREFIX = "simone_google:";
 const ACCOUNT = GOOGLE_ACCOUNT_PREFIX + "account:";
@@ -183,7 +184,7 @@ export async function connectSimoneGoogle(env: Env, session: string, state: stri
   if (!address) throw new AppError(502, "Google did not confirm the account address.");
   if (address === BROKERAGE_MAILBOX) throw new AppError(403, "The brokerage inbox uses Mac delegation.");
   const granted = new Set(token.scope?.split(" "));
-  if (!SCOPES.slice(2).every((scope) => granted.has(scope))) throw new AppError(409, "Allow all five Google services to finish connecting.");
+  if (!SCOPES.slice(2).every((scope) => granted.has(scope))) throw new AppError(409, "Allow all three Google services (mail, calendar and Drive) to finish connecting.");
   const acct = await accountKey(address);
   const id = crypto.randomUUID();
   const encrypted = await encryptSecret(env, JSON.stringify({ address, token: token.refresh_token }));
@@ -342,7 +343,10 @@ export async function simoneWorkspace(env: Env, service: keyof typeof WORKSPACE_
     if (after?.source !== account.source || (after.source === "oauth" && after.tokenRef !== account.tokenRef)) {
       return refusal("GOOGLE_ACCOUNT_OFF");
     }
-    if (text.includes(access) || (oauth && text.includes(oauth.refresh))) return refusal("SECRET_OUTPUT");
+    // Gmail returns bodies base64url-encoded: the check reads every decoded view, every vault value the Worker
+    // holds, and a SECRET hand-off line still carrying its value (her own old hand-off mail).
+    if (text.includes(access) || (oauth && text.includes(oauth.refresh)) || containsCredential(text, env) ||
+        carriesSecretLine(text)) return refusal("SECRET_OUTPUT");
     return { ok: true, receipt: service, evidence: text } as const;
   } catch {
     return refusal("GOOGLE_COULD_NOT_CHECK");

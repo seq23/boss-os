@@ -2294,6 +2294,32 @@
       }
     },
     {
+      "id": "decided-for-you",
+      "initiative": "Decided for you: every consequential decision made for her, in one place (her yes 28 Nov 2026)",
+      "business": "personal",
+      "owner": "Simone · ☰ More → Decided for you and the morning email's Decided for you section",
+      "result": "Every consequential decision the team makes for her is on one page she can keep, change or undo",
+      "jobs": [],
+      "start": "2026-11-28",
+      "first": {
+        "label": "decisions logged in the last 30 days",
+        "by": 30,
+        "floor": { "op": ">=", "value": 5 },
+        "reader": "d1",
+        "params": { "db": "boss-os", "sql": "SELECT COUNT(*) AS n FROM decision WHERE at >= :since_ms", "days": 30 }
+      },
+      "real": {
+        "label": "decisions she answered (keep, change or undo) in the last 30 days",
+        "by": 60,
+        "floor": { "op": ">=", "value": 1 },
+        "reader": "d1",
+        "params": { "db": "boss-os", "sql": "SELECT COUNT(*) AS n FROM decision WHERE answered_at >= :since_ms", "days": 30 }
+      },
+      "versionB": {
+        "text": "Under 5 logged by day 30: land copies each PR's Decisions I made into the page itself, so no builder has to remember the command."
+      }
+    },
+    {
       "id": "landing-speed",
       "initiative": "Landing speed: PR to live, measured weekly (her yes 22 Nov 2026)",
       "business": "personal",
@@ -2863,6 +2889,10 @@
     "wpp-llm-self-heal": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "inbox-tidy": {
+      "kind": "helper",
+      "why": "Works for you directly (your own inbox, kept to what you read); you judge it, not a customer."
     },
     "your-day": {
       "kind": "helper",

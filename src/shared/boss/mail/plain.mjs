@@ -222,14 +222,24 @@ function dropCommandSentences(s) {
   return s.split(/(?<=[.!?])\s+/).filter((sentence) => !COMMAND_RE.test(sentence)).join(" ");
 }
 
+/**
+ * The phrases that stay in capitals wherever she reads them — ONE list, read by the cleaner (`protect`)
+ * and by the gate's subject check (`plainProblems`), so the cleaner never keeps what the gate refuses
+ * (29 Nov 2026: "NOT WORKING: Simone's run produced nothing" was held as unrepairable, because the cleaner
+ * kept the phrase and the gate called its "NOT" shouting). "NOT WORKING" is the live check's verdict word,
+ * in capitals by her rule (24 Nov 2026: the next-day check posts "'NOT WORKING' when it fails"). The
+ * exemption is the whole phrase, never the word "NOT" on its own.
+ */
+export const KEPT_CAPITALS = Object.freeze(["NOT WORKING"]);
+const KEPT_CAPITALS_RE = new RegExp(`\\b(?:${KEPT_CAPITALS.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")).join("|")})\\b`, "g");
+
 function protect(s) {
   const kept = [];
   const keep = (m) => { kept.push(m); return `\u0000${kept.length - 1}\u0000`; };
   // `SECRET NAME=<value>` is a line she types exactly, so the key's name is kept as written.
   // A REF code ("BOS-7K2M9Q") is how her reply finds its job: kept exactly, never lower-cased as shouting.
-  // "NOT WORKING" is the live check's verdict word, in capitals by her rule (24 Nov 2026: the next-day check
-  // posts "'NOT WORKING' when it fails"): kept exactly, never lower-cased as shouting.
-  const out = String(s).replace(SECRET_LINE_RE, keep).replace(URL_RE, (u) => keep(pageLinkFor(u))).replace(EMAIL_RE, keep).replace(new RegExp(REF_CODE_RE.source, "g"), keep).replace(/\bNOT WORKING\b/g, keep);
+  // Her verdict words (KEPT_CAPITALS) are kept exactly, never lower-cased as shouting.
+  const out = String(s).replace(SECRET_LINE_RE, keep).replace(URL_RE, (u) => keep(pageLinkFor(u))).replace(EMAIL_RE, keep).replace(new RegExp(REF_CODE_RE.source, "g"), keep).replace(KEPT_CAPITALS_RE, keep);
   return { out, restore: (t) => t.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[Number(i)]) };
 }
 
@@ -533,7 +543,7 @@ function cleanSection(sec) {
     data: sec.rows.data.map((r) => ({ ...r, url: okUrl(r.url) ? r.url : null, url_label: cleanText(r.url_label ?? "") || null, url2: okUrl(r.url2) ? r.url2 : null, url2_label: cleanText(r.url2_label ?? "") || null })),
   } : null;
   return {
-    title: cleanText(sec.title), note: sec.note ? cleanText(sec.note) : null, boxed: Boolean(sec.boxed), tone: sec.tone ?? null,
+    title: cleanText(sec.title), note: sec.note ? cleanText(sec.note) : null, boxed: Boolean(sec.boxed), list: Boolean(sec.list), tone: sec.tone ?? null,
     items, rows, full, cards: (sec.cards ?? []).map(cleanCard).filter((c) => c.title),
     link: sec.link && okUrl(sec.link.url) ? { label: cleanText(sec.link.label) || linkLabel(sec.link.url), url: sec.link.url } : null,
     empty: sec.empty === null ? null : (sec.empty ? cleanText(sec.empty) : "Nothing here today."),
@@ -579,7 +589,9 @@ function sectionHtml(sec) {
   if (sec.cards.length) { any = true; inner += sec.cards.map((c, i) => cardHtml(c, i + 1, "plain")).join(""); }
   if (sec.items.length) {
     any = true;
-    inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
+    // `list`: short items of one kind as bullets with a gap, so they never run together (ship-review sr_mx0wjnmo4ugb).
+    if (sec.list && sec.items.every((i) => !i.links.length && !i.runs)) inner += `<ul style="margin:0 0 8px;padding-left:20px">${sec.items.map((i) => `<li style="margin:0 0 8px;line-height:1.45">${linkify(i.text)}</li>`).join("")}</ul>`;
+    else inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
   }
   if (!any && sec.empty) { any = true; inner += `<p ${P}>${esc(sec.empty)}</p>`; }
   if (sec.link) { any = true; inner += `<p style="margin:4px 0 0"><a href="${esc(sec.link.url)}" ${BTN(false, sec.link.label)}>${esc(sec.link.label)}</a></p>`; }
@@ -612,7 +624,7 @@ function page(inner) {
  *   decide    up to three `{ title, body?, buttons: [{ label, url }] }` (a string is a title); `needs`
  *             (strings, the older name) are Decide items too. More than three: the first three show
  *             and one line says how many more and where.
- *   sections  `{ title, note?, boxed?, tone?: "done" | "decide", items?: (string | { text, links })[],
+ *   sections  `{ title, note?, boxed?, list? (bullets, link-free items), tone?: "done" | "decide", items?: (string | { text, links })[],
  *             rows?: { columns: [{ key, label }], data: [{ …cells, url?, url_label? }] }, cards?: […],
  *             link?: { label, url }, empty? }` — `empty: null` drops a section with nothing in it.
  *   details   strings (bullets) or `{ heading }`, under "Details" (what `fromLegacy` writes).
@@ -960,7 +972,7 @@ export function plainProblems({ subject, text, html, kind = null, layout = null 
   const problems = [...contentProblems(seen), ...proseProblems(visibleText({ text, html }, { prose: "only" }))];
   const hit = (name, re, where = seen) => { const m = re.exec(where); if (m) problems.push(`${name}: "${m[0].trim()}"`); };
   hit("brackets in the subject", /[[\]]/, subj);
-  const shout = subj.replace(new RegExp(REF_CODE_RE.source, "g"), "").replace(/^🔴\s*STOPPED:/u, "🔴 Stopped:").split(/\s+/).map((w) => w.replace(/[^A-Za-z0-9]/g, "")).find(isShouting);
+  const shout = subj.replace(new RegExp(REF_CODE_RE.source, "g"), "").replace(KEPT_CAPITALS_RE, "").replace(/^🔴\s*STOPPED:/u, "🔴 Stopped:").split(/\s+/).map((w) => w.replace(/[^A-Za-z0-9]/g, "")).find(isShouting);
   if (shout) problems.push(`capitals in the subject: "${shout}"`);
   for (const seg of subj.split(/\s+[—–]\s+/)) {
     const items = seg.split(/,|\band\b/).map((x) => x.trim().toLowerCase()).filter(Boolean);

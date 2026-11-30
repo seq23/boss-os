@@ -140,6 +140,31 @@ describe("the morning pass", () => {
   });
 
   /*
+   * tsk_m8h0f3jhht7v3s7w (28 Nov 2026): the fix job's prompt named "West Peek inbox", intake's keyword
+   * table called it restricted West Peek work, every model was refused, and the job died undiagnosed.
+   * Its kind was also unknown to REPAIR_KINDS, so it was read as her work and never reached the Mac.
+   */
+  it("the fix job it opens is a repair on Danielle's lane, repository work, never restricted, and one a day", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE title LIKE 'Invitations: an inbox could not be read%'`).run();
+    const g = fakeGoogle({ failGmail: true }); setCommandFetch(g.f);
+    await expect(runInvitations(env as any, NOW, g.f)).rejects.toThrow(/INVITES_MAILBOX_UNREAD/);
+    const jobs = (await env.DB.prepare(`SELECT * FROM tasks WHERE title LIKE 'Invitations: an inbox could not be read%'`).all<any>()).results ?? [];
+    expect(jobs).toHaveLength(1);
+    const job = jobs[0];
+    const input = JSON.parse(job.input);
+    expect(input.prompt).toMatch(/West Peek inbox/);
+    expect(job).toMatchObject({ employee_id: "emp_repo", intake_kind: "repository", risk: "high" });
+    expect(job.sensitivity).not.toBe("restricted");
+    expect(job.status).not.toBe("failed");
+    expect(input.origin).toBe("repair");
+    expect(input.repo_change).toMatchObject({ repo: "boss-os" });
+    // Still one a day.
+    await expect(runInvitations(env as any, NOW, g.f)).rejects.toThrow(/INVITES_MAILBOX_UNREAD/);
+    const again = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE title LIKE 'Invitations: an inbox could not be read%'`).first<any>())!.n;
+    expect(again).toBe(1);
+  });
+
+  /*
    * #582 review finding 1 (27 Nov 2026): Simone's sick-day switch had put the West Peek and Spry inboxes
    * and her West Peek calendar out of this duty by default, with no line. The default (no sick-day email,
    * nothing switched) is the test above: all three inboxes and both calendars are read. Only the owner's

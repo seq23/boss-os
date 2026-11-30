@@ -8,7 +8,8 @@
  * scripts/ops/noelle-github.mjs), which refuses other repos, main, force and a 4th PR in one run (PR_CAP) and counts
  * her PRs in this guard's state. This guard holds only what can be judged by name, each a NAMED STOP she reads:
  *
- *   AGENT             any agent but ONE fresh `reviewer` per PR she opened this run (the broker's count)
+ *   AGENT             any agent but ONE fresh `reviewer` per PR she opened this run (the broker's count), and the
+ *                     built-in `web-fetch` reader, at most WEB_FETCHES a run
  *   CONTEXT_HANDOFF   after her context was compacted (~200K), anything but reading and writing her handoff/notes
  *   DEPLOY_ONLY_LAND  `gh pr merge` or a `git push` naming main/master: merges go only through her land-after broker
  *
@@ -24,6 +25,9 @@ import { pathToFileURL } from "node:url";
 const HOME = homedir();
 export const NOELLE_HOME = () => process.env.NOELLE_HOME ?? join(HOME, "Work", "noelle");
 export const GUARD_DIR = () => process.env.NOELLE_GUARD_DIR ?? join(HOME, ".boss-os", "noelle", "guard");
+
+/** Web-fetch reads a run (her research; each is one page, GET only). */
+export const WEB_FETCHES = 60;
 
 /** The hard repository limit for the broker and land-after. Remit and approvals live in noelle/sites.md. */
 export const HER_REPOS = Object.freeze([
@@ -76,6 +80,14 @@ export function judge(input, { h = NOELLE_HOME(), g = GUARD_DIR(), mutate = true
   }
 
   if (tool === "Agent" || tool === "Task") {
+    // Her web reads (29 Nov 2026, the approved plan's step 5): this Claude Code gives a run no WebFetch tool of its
+    // own, only the built-in `web-fetch` agent, whose one tool is WebFetch (GET, summarised). Proof 0 found the guard
+    // refusing it, so her "open web reads" read nothing. Allowed up to WEB_FETCHES a run; it can only read.
+    if (ti.subagent_type === "web-fetch") {
+      if ((st.fetches ?? 0) >= WEB_FETCHES) return { stop: "AGENT", why: `${WEB_FETCHES} web-fetch reads is the most in one run; note what else you needed in your handoff` };
+      if (mutate) saveState({ ...st, fetches: (st.fetches ?? 0) + 1 }, g);
+      return null;
+    }
     if (ti.subagent_type !== "reviewer") return { stop: "AGENT", why: `only a fresh "reviewer" agent, one per PR you opened this run (asked for "${ti.subagent_type ?? "general-purpose"}")` };
     if ((st.reviewers ?? 0) >= (st.prs ?? 0)) return { stop: "AGENT", why: `one reviewer per PR: ${st.prs ?? 0} PR(s) opened this run, ${st.reviewers ?? 0} reviewer(s) already launched` };
     if (mutate) saveState({ ...st, reviewers: (st.reviewers ?? 0) + 1 }, g);
@@ -99,6 +111,7 @@ export const CASES = [
   ["Bash", { command: "git push -u origin noelle-main-menu" }, null],
   ["Bash", { command: "~/.boss-os/noelle/bin/land-after 12 --task noelle-pbs --repo seq23/peace-be-still" }, null],
   ["Agent", { subagent_type: "builder", prompt: "x" }, "AGENT"],
+  ["Agent", { subagent_type: "general-purpose", prompt: "fetch x" }, "AGENT"],
   ["Agent", { subagent_type: "reviewer", prompt: "x" }, "AGENT"],
   ["Write", { file_path: "~/Work/noelle/notes/2026-11-25.md" }, null],
 ];
@@ -116,11 +129,13 @@ function selfTest() {
   saveState({ prs: MAX_PRS, reviewers: 0 }, g); // the broker's count after three PRs
   for (let i = 1; i <= MAX_PRS; i++) check(`reviewer ${i}`, j("Agent", { subagent_type: "reviewer" }), null);
   check("reviewer 4", j("Agent", { subagent_type: "reviewer" }), "AGENT");
+  for (let i = 1; i <= WEB_FETCHES; i++) if (j("Agent", { subagent_type: "web-fetch", prompt: "read x" })) { bad++; console.log(`FAIL web-fetch ${i} refused`); }
+  check(`web-fetch ${WEB_FETCHES + 1}`, j("Agent", { subagent_type: "web-fetch", prompt: "read x" }), "AGENT");
   writeFileSync(join(g, "compacted"), "1");
   check("after compaction: a command", j("Bash", { command: "git status" }), "CONTEXT_HANDOFF");
   check("after compaction: the handoff", j("Write", { file_path: join(h, "HANDOFF.md") }), null);
   check("no tool", judge({}, { h, g }), "GUARD_UNREAD");
-  const n = CASES.length + MAX_PRS + 5;
+  const n = CASES.length + MAX_PRS + WEB_FETCHES + 6;
   if (bad) { console.log(`NAMED STOP [GUARD_SELF_TEST] ${bad} of ${n} checks failed`); process.exit(1); }
   console.log(`OUTPUT: noelle-guard self-test ${n} checks passed`);
 }

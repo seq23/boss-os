@@ -52,7 +52,7 @@ import { readRepoCategories } from "./lib/repo-categories.mjs";
 import { isOwnSite, leadVerdict } from "../../src/shared/boss/searchReadiness/site-leads.mjs";
 import { readLeads } from "./lib/site-leads-read.mjs";
 import { macContext } from "./lib/scorecard-readers.mjs";
-import { readWorkerSource } from "../../src/worker/boss/router/freeModel.ts";
+import { readAnyModel } from "./lib/any-model.mjs";
 
 const OUT = process.env.SEARCH_READINESS_DIR ?? join(homedir(), ".boss-os", "search-readiness");
 const REPOS = join(OUT, "repos");
@@ -501,7 +501,7 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
   const qFetched = await pool(qUrls, 5, (url) => get(url, { redirect: "manual" }));
   const quality = await qualitySample({ site, checklist,
     pages: qFetched.map((r, i) => ({ url: qUrls[i], status: r.status, html: r.text })),
-    read: (input) => readWorkerSource(input, process.env),
+    read: (input) => readAnyModel(input, process.env),
   });
   const consolidation = sitemap.ok
     ? consolidationQueue({ sitemapUrls: [...sitemap.urls], lastmods: sitemap.urlLastmod, firstSeen, gsc: read.pages, protectedPaths })

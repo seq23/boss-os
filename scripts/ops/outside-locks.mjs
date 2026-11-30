@@ -56,6 +56,7 @@ export const LOCK_MAIL = {
   days: 8,
   kinds: ["lock", "github_ci", "other"],
   connectorQuery: 'newer_than:8d subject:(restricted OR restriction OR suspended OR suspension OR locked OR disabled OR "under review" OR policy OR violation OR blocked OR terminated OR limited OR "action required" OR appeal)',
+  triage: "Worth opening: an account or listing restriction, suspension, lock, appeal, or platform policy review. Not worth opening: a routine login alert, marketing, a billing reminder, or a repository, issue, pull request or build notice.",
   instruction: "Identify actual restrictions, suspensions, appeals or platform policy reviews affecting the recipient’s accounts or listings. Routine login alerts, generic marketing policy updates and billing reminders are other. GitHub repository, issue, PR, dependency or build notices are github_ci; a real GitHub account suspension is lock.",
 };
 

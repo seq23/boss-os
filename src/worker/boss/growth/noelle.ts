@@ -7,8 +7,9 @@
  *
  *   GET  /noelle/context   what she reads first: the roster's public fields, her rulings per business with
  *                          the privacy check already run, the scoreboard, recent runs, the ledger's results.
- *   POST /noelle/done      { id, day, slot, kind, state, stops, turns, line, reads, twice } → her run's row
- *                          (one per id: a replay writes nothing). The same failure twice → a Notices line.
+ *   POST /noelle/done      { id, day, slot, kind, state, stops, turns, line, reads, final, tries, skipped } → her
+ *                          run's row (one per id: a replay writes nothing). A done run's skipped pieces → one
+ *                          Notices line; a run that did nothing with no retry left today → a needs-her line.
  *   POST /noelle/notice    { business, what, where, link, key } → "Noelle published: …" on Notices, once per key.
  *   POST /noelle/ledger    one row, or { rows: [...] } from a posting job (H5): one row per thing acted on,
  *                          a post only with the platform's receipt id. A replay writes nothing twice.
@@ -38,7 +39,11 @@ import { latestReadings } from "../routes/growth";
 import { putMorningSection } from "../mail/morningSection";
 import { BOSS_ORIGIN } from "../../../shared/boss/research/page.mjs";
 import { DIRECTOR, loadRoster } from "./run";
+import { recordAgentDecision } from "../routes/decisions";
+import { noelleDecision } from "../../../shared/boss/decisions/decisions.mjs";
+import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { BACKLINKS, topicOf, namingProblems } from "../../../shared/boss/growth/director.mjs";
+import { SITTING } from "../../../shared/boss/growth/replies.mjs";
 
 const DAY_MS = 86_400_000;
 const parse = <T>(t: unknown, d: T): T => { try { return typeof t === "string" ? JSON.parse(t) : d; } catch { return d; } };
@@ -117,7 +122,7 @@ export async function noelleContext(env: Env, now = Date.now()) {
   };
 }
 
-/** A Notices line from Noelle, once per key (her run's tools and the twice line). */
+/** A Notices line from Noelle, once per key (her run's tools, the skipped and no-retry lines). */
 async function noticeOnce(db: D1Database, key: string, line: string, needsHer: 0 | 1, now: number) {
   if (await db.prepare(`SELECT 1 FROM boss_task_notices WHERE task_id = ? LIMIT 1`).bind(key).first()) return false;
   await db.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her) VALUES (?,?,'ops','Noelle','update',?,?,?,?)`)
@@ -130,8 +135,10 @@ const SLOT = /^(\d\d:\d\d|call:[\w-]{1,60}|weekly)$/;
 
 /**
  * Her run's end (scripts/ops/noelle.mjs finish). One row per run id: a replayed done writes nothing.
- * Rule 0 is the Mac's verdict on her last line; this records it. The same failure twice in a row (H6) is a
- * Notices line for Sequoia (needs_her) as well as the row's SAME_FAILURE_TWICE stop.
+ * Rule 0 is the Mac's verdict on her real output; this records it (her words 28 Nov 2026: "we need to make sure
+ * noelles runs dont stop"). A done run that skipped pieces names each with its reason on one Notices line, so one
+ * business failing is seen without zeroing the rest. A stopped run with no retry left today (`final`: its one
+ * retry also did nothing, or none fits before 21:00) is ONE needs-her Notices line saying why in plain words.
  */
 export async function recordDone(env: Env, body: any, now = Date.now()) {
   const db = env.DB;
@@ -151,9 +158,17 @@ export async function recordDone(env: Env, body: any, now = Date.now()) {
     .bind(id, day, slot, body.kind === "weekly" ? "weekly" : "daily", state, JSON.stringify(stops), turns, line, reads, now, now).run();
   const written = Boolean(r.meta?.changes);
   let notices = 0;
-  if (written && body.twice === true) {
+  const plain = (t: string) => t.replace(/NAMED STOP \[[A-Z0-9_]+\]\s*/g, "").replace(/\s+/g, " ").trim();
+  if (written && state === "stopped" && body.final === true) {
     const code = stops[0] ?? "UNKNOWN";
-    if (await noticeOnce(db, `noelle:twice:${day}:${code}`, `Noelle stopped the same way twice today (${code}); no more tries today. ${line.replace(/NAMED STOP \[[A-Z0-9_]+\]\s*/g, "").slice(0, 160)}`, 1, now)) notices++;
+    const how = Number(body.tries) >= 2 ? "and so did its one retry" : "and no retry fits before 21:00";
+    if (await noticeOnce(db, `noelle:final:${day}`, `Noelle's run today ended with nothing done, ${how}. Why: ${plain(line).slice(0, 220)} (${code}). Tomorrow's slot runs as usual.`, 1, now)) notices++;
+  }
+  const skipped = (Array.isArray(body.skipped) ? body.skipped : [])
+    .filter((x: any) => x && /^[A-Z0-9_]{2,40}$/.test(String(x.code)))
+    .slice(0, 8).map((x: any) => `${String(x.code)}: ${plain(String(x.why ?? "")).slice(0, 120) || "no reason given"}`);
+  if (written && state === "done" && skipped.length) {
+    if (await noticeOnce(db, `noelle:skipped:${id}`, `Noelle finished her run but skipped ${skipped.length === 1 ? "one piece" : `${skipped.length} pieces`}: ${skipped.join("; ")}`, 0, now)) notices++;
   }
   // Her 14-day report (kept 24 Nov 2026): the first finished run on its day writes it; a stopped run never does.
   const report = state === "done" && reportDue(await getSetting(db, REPORT_KEY), day) ? await writeReport(env, day, now) : false;
@@ -200,6 +215,10 @@ export async function recordNotice(env: Env, body: any, now = Date.now()) {
   const link = typeof body.link === "string" && /^https:\/\/\S+$/.test(body.link) ? body.link : null;
   const line = noticeLine({ label: e.label, what: body.what.slice(0, 160), where: body.where.slice(0, 80), link });
   const written = await noticeOnce(env.DB, key, line, 0, now);
+  // Decided for you (28 Nov 2026): something went public, so it is one row on her page too, keyed on the
+  // same notice key (a replay is one row). Never fails the notice.
+  const brain = BRAIN_SLUGS.includes(e.brain) ? e.brain : "spry";
+  await recordAgentDecision(env.DB, noelleDecision({ label: e.label, what: body.what.slice(0, 160), where: body.where.slice(0, 80), link, key, why: body.why, business: brain }), now);
   return { written, duplicate: !written, why: null };
 }
 
@@ -291,7 +310,14 @@ export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof 
   const missed = didNotRunLine(runs, today);
   if (missed) lines.push(missed);
   // Item 9: Sunday's heartbeat writes the week ahead, so it is in Monday's morning email.
-  if (new Date(`${today}T12:00:00Z`).getUTCDay() === 0) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
+  const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
+  if (dow === 0) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
+  // Her replies (29 Nov 2026, growth/replies.ts): drafts the model could not read are checked again; Wednesday books
+  // Sunday's 10:00 sitting (her calendar + this line, in Thursday's email); Sunday night closes it (carry once, drop).
+  const replies = await import("./replies");
+  await replies.recheckDrafted(env, now);
+  if (dow === SITTING.bookOn) lines.push(await replies.bookSitting(env, now));
+  if (dow === SITTING.weekday) await replies.closeSitting(env, now);
   for (const x of escalations(runs.filter((r) => r.day <= today))) {
     const key = `noelle:escalate:${x.stop}:${today}`;
     const have = await db.prepare(`SELECT 1 FROM boss_task_notices WHERE task_id = ? LIMIT 1`).bind(key).first();

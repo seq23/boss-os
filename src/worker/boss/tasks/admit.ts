@@ -96,6 +96,35 @@ export function overruledGuess(a: {
   return startedBySystem(a.input);
 }
 
+/**
+ * IS THIS `restricted` ONLY A KEYWORD'S GUESS ON A REPAIR BOSS OS OPENED ITSELF? Pure (28 Nov 2026).
+ *
+ * Her ruling of 17 Sep 2026 (commit 731d072f, "A guessed sensitivity may not decide where work runs"):
+ * only a DECLARED `restricted`, or the trading lane itself, may tighten where work runs. That half was
+ * lost when model access was simplified, and tsk_m8h0f3jhht7v3s7w is the cost: the invitations fix
+ * job's prompt named "the West Peek inbox" (a mailbox label), the `west_peek_bridge` word rule called
+ * it restricted, and every model was refused. A repair's prompt is a template Boss OS's own code writes
+ * about Boss OS's own fault, so a word in it has no privacy meaning to read.
+ *
+ * True only when all hold: the work is a repair (`isRepair`, a kind REPAIR_KINDS knows, never her
+ * mail), the lane is not trading, no sensitivity and no kind was declared, and nothing but a keyword
+ * rule made it restricted (no `explicit_sensitivity`, no `lane_trading`). Her own words keep every rule.
+ */
+export function guessedRestriction(a: {
+  lane: string | null | undefined;
+  isRepair: boolean;
+  declaredSensitivity?: string | null;
+  declaredKind?: string | null;
+  classification: { sensitivity: string; matched: string[] };
+}): boolean {
+  if (!a.isRepair) return false;
+  if (a.lane === "trading") return false;
+  if (a.declaredSensitivity) return false;
+  if (a.declaredKind) return false;
+  if (a.classification.sensitivity !== "restricted") return false;
+  return !a.classification.matched.includes("explicit_sensitivity") && !a.classification.matched.includes("lane_trading");
+}
+
 /** Recompute both fields when a guessed task kind was overruled. */
 export function overruledAxes(
   was: { modelAccess: string | null | undefined },
@@ -271,6 +300,28 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
     if (sys) {
       change = sys;
       changeId = attachChange(sys);
+      /*
+       * A REPO CHANGE IS REPOSITORY WORK (28 Nov 2026). The door above declares `repository` for a change
+       * it parses before classifying; this one attaches the change after, so the keyword verdict used to
+       * stand: tsk_m8h0f3jhht7v3s7w's prompt named "the West Peek inbox" (a mailbox label), stayed
+       * `west_peek_bridge` / restricted, and every model refused it. The kind is now declared here, as it
+       * is above, and classified again. Only stricter survives: risk keeps the higher of the two; money,
+       * an outbound send, the trading lane and a declared sensitivity are all re-applied by `classify`.
+       */
+      if (!intakeKind) {
+        intakeKind = "repository";
+        const asRepo = classify({
+          title: b.title, prompt: (input.prompt as string | undefined) ?? null, lane,
+          intakeKind, risk: b.risk ?? undefined, sensitivity: b.sensitivity ?? undefined,
+          model_access: b.model_access ?? undefined, audience: b.audience ?? undefined,
+          sender: null,
+        });
+        classification = {
+          ...asRepo,
+          risk: riskAllows(asRepo.risk, classification.risk) ? asRepo.risk : classification.risk,
+          reason: `${asRepo.reason} Boss OS opened this repair itself as a repo change (intake first read it as ${classification.intakeKind}, ${classification.sensitivity}).`,
+        };
+      }
     }
   }
 
@@ -388,6 +439,26 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
       ...redone,
       ...overruledAxes(overruled, redone),
       reason: `${redone.reason} Boss OS started this itself, so a word in its own text does not park it (intake first read it as ${overruled.intakeKind}, ${overruled.executionAssignment}).`,
+    };
+  }
+
+  /*
+   * ─── A KEYWORD'S GUESS DOES NOT DECIDE WHERE A REPAIR RUNS (28 Nov 2026) ─────────────────
+   *
+   * The same principle as the block above ("a word in its own text does not park it"), extended from
+   * parking to routing: see `guessedRestriction`. The repair takes the default class every unmatched
+   * task gets (`private`); the overruled verdict stays on the record in `reason` and `matched`. Risk,
+   * money, an outbound send and the assignment are untouched.
+   */
+  if (guessedRestriction({
+    lane, isRepair: typeof input.mail_id !== "string" && repairOriginOf(input).origin === "repair",
+    declaredSensitivity: b.sensitivity ?? null, declaredKind: intakeKind, classification,
+  })) {
+    classification = {
+      ...classification,
+      ...overruledAxes(classification, { sensitivity: "private", modelAccess: classification.modelAccess }),
+      matched: [...classification.matched, "inferred_restricted_overruled"],
+      reason: `${classification.reason} Boss OS opened this repair itself, so a word in its own text does not make it restricted (intake first read it as ${classification.intakeKind}, restricted).`,
     };
   }
 

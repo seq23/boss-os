@@ -2,17 +2,24 @@
 /**
  * NOELLE'S GITHUB BROKER (24 Nov 2026, the owner's words: "u do it why do u need me for any of this?"). Noelle's run
  * holds no GitHub credential at all: inside her sandbox git and gh are logged out. Her two GitHub verbs run here,
- * outside the sandbox, through ~/.boss-os/noelle/bin/noelle-tool (env -i, so nothing of hers reaches this process),
- * on the Mac's own gh login:
+ * outside the sandbox, sent by her broker client over the broker's socket (scripts/ops/noelle-broker.mjs).
  *
- *   push-branch <repo> <branch>                  her branch noelle/<...> to seq23/<repo>, never forced
- *   open-pr <repo> <branch> <title> <bodyfile>   a PR from that branch, never a draft
+ * FROM A FORK (29 Nov 2026, the owner's approved plan, step 6; the hostile review's F4): she contributes like an
+ * outsider. Her branch is pushed to the machine account's FORK of the repo (NOELLE_MACHINE_LOGIN, token
+ * GITHUB_NOELLE_MACHINE_PAT, both in the vault; that account holds no rights on seq23) and the PR is opened from
+ * the fork. GitHub gives a fork's PR runs no secrets and a read-only token whatever its workflow asks, so no repo
+ * secret has to move and a workflow she writes cannot push to main or approve itself. The Mac's own gh login only
+ * labels her PR and lets its fork runs start (a first-time contributor's runs wait for approval).
+ *
+ *   push-branch <repo> <branch>                  her branch noelle/<...> to <machine>/<repo>, never forced
+ *   open-pr <repo> <branch> <title> <bodyfile>   a PR into seq23/<repo> main from <machine>:<branch>, never a draft
  *
  * Nothing else: no merge, approve, API passthrough, secret, settings or delete verb. Landing stays land-after only.
  *
  * What it refuses (exit 2, a NAMED STOP she reads): a repo that is not exactly one of HER_REPOS (a URL, an owner,
  * another business's repo); a branch that is not noelle/<safe segments> (main, master, refs/…, a refspec with ":",
- * a "+" force, "..", "@{", a ".lock" end); a repository without verified Actions isolation; a body file
+ * a "+" force, "..", "@{", a ".lock" end); a repository whose main does not require a PR, that lets Actions approve
+ * PRs, or (search-loop) whose release tags are not locked; no machine account yet (NAMED STOP [MACHINE_ACCOUNT]); a body file
  * outside ~/Work/noelle and her run folder; a 4th PR in
  * one run. What it never reports as done (exit 3): gh logged out, the network down, a rejected push, a push whose
  * sha GitHub does not show, a PR whose URL or state it cannot read back.
@@ -61,7 +68,9 @@ const realOr = (p) => { try { return realpathSync(p); } catch { return p; } };
 /** A file she names, resolved through every link, lies in her home or a run folder; read once, here. */
 export function readHerFile(file, env = process.env) {
   const real = (() => { try { return realpathSync(resolve(env.NOELLE_CALLER_CWD ?? process.cwd(), String(file ?? ""))); } catch { return null; } })();
-  const roots = [env.NOELLE_HOME ?? join(homedir(), "Work", "noelle"), env.NOELLE_RUNS ?? join(homedir(), ".boss-os", "noelle", "runs")].map(realOr);
+  // From the broker (noelle-broker.mjs) the file is its copy of her bytes, in an inbox only the broker can touch:
+  // NOELLE_FILE_ROOTS is then the ONLY root, so no path of hers is read here at all (#F9, 29 Nov 2026).
+  const roots = (env.NOELLE_FILE_ROOTS ? [env.NOELLE_FILE_ROOTS] : [env.NOELLE_HOME ?? join(homedir(), "Work", "noelle"), env.NOELLE_RUNS ?? join(homedir(), ".boss-os", "noelle", "runs")]).map(realOr);
   if (!real || !roots.some((r) => real.startsWith(`${r}/`))) refuse("BODY_PATH", "the PR body file must be in ~/Work/noelle or your run folder");
   const st = statSync(real);
   if (!st.isFile() || st.size > BODY_MAX) refuse("BODY_SHAPE", `the PR body file must be a file of at most ${BODY_MAX} bytes`);
@@ -77,9 +86,9 @@ function runner(opts) {
     GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null", GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1", GH_NO_UPDATE_NOTIFIER: "1",
   };
   if (process.env.USER) env.USER = process.env.USER;
-  const run = (cmd, args, { input, cwd } = {}) => {
+  const run = (cmd, args, { input, cwd, env: more } = {}) => {
     try {
-      return { ok: true, out: execFileSync(cmd, args, { env, cwd: cwd ?? env.TMPDIR, input: input ?? "", encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: 120000 }) };
+      return { ok: true, out: execFileSync(cmd, args, { env: more ? { ...env, ...more } : env, cwd: cwd ?? env.TMPDIR, input: input ?? "", encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: 120000 }) };
     } catch (e) {
       return { ok: false, out: String(e.stdout ?? ""), err: String(e.stderr ?? e.message ?? "").trim().split("\n").slice(-2).join(" ").slice(0, 300) };
     }
@@ -92,40 +101,52 @@ function ghLoggedIn(run) {
   if (!r.ok) unsure("NOELLE_GH_LOGGED_OUT", `the Mac's gh login could not be confirmed (${r.err || "no answer"}); nothing was pushed or opened`);
 }
 
-/** Check the external boundary before a push or PR creates a GitHub Actions run. */
-export function requireIsolation(repo, opts, run) {
-  const env = opts.env ?? process.env;
-  const guards = opts.guardDir ?? env.NOELLE_GUARD_DIR ?? join(homedir(), ".boss-os", "noelle", "guard");
-  const stop = (why) => refuse("REPO_SETTINGS", `seq23/${repo}: ${why}`);
-  let verified;
-  try { verified = JSON.parse(readFileSync(join(guards, "verified-repos.json"), "utf8")); }
-  catch { stop("the reviewer’s credential isolation receipt is missing or unreadable"); }
-  if (!Array.isArray(verified?.repos) || !verified.repos.includes(repo)) stop("the reviewer has not enabled this repository");
-  const api = (path) => {
-    const result = run("gh", ["api", `repos/seq23/${repo}/${path}`]);
-    if (!result.ok) stop(`could not verify ${path}`);
-    try { return JSON.parse(result.out); } catch { stop(`could not read ${path}`); }
-  };
-  if (api("actions/secrets").total_count !== 0) stop("repository-scoped Actions secrets must be empty");
-  if (api("branches/main").protected !== true) stop("main branch protection could not be confirmed");
-  const mainRules = api("rules/branches/main");
-  if (!Array.isArray(mainRules) || !mainRules.some((rule) => rule.type === "pull_request")) {
-    stop("the main branch must require a pull request");
+/** The machine account she contributes from: its login and token, from the vault. Missing → a named stop. */
+export function machine(env = process.env) {
+  const login = String(env.NOELLE_MACHINE_LOGIN ?? "").trim();
+  const token = String(env.GITHUB_NOELLE_MACHINE_PAT ?? "").trim();
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(login) || !token) {
+    refuse("MACHINE_ACCOUNT", "Noelle's GitHub machine account is not set up yet (vault NOELLE_MACHINE_LOGIN and GITHUB_NOELLE_MACHINE_PAT); Sequoia signs it up once, then her PRs come from its forks");
   }
-  const scan = api("environments?per_page=100");
-  const environments = scan.environments;
-  if (!Array.isArray(environments) || scan.total_count !== environments.length
-    || !environments.some(({ name }) => name === "reviewed-main")) stop("reviewed-main or the full environment list is missing");
-  for (const { name, deployment_branch_policy: policy } of environments) {
-    const path = `environments/${encodeURIComponent(name)}`;
-    const { total_count: credentials } = api(`${path}/secrets`);
-    if (!Number.isInteger(credentials) || credentials < 0) stop(`could not verify credentials in ${name}`);
-    if (name !== "reviewed-main" && credentials === 0) continue;
-    if (!policy?.custom_branch_policies || policy.protected_branches) stop(`${name} requires an exact main-only deployment branch policy`);
-    const { branch_policies: rules, total_count: count } = api(`${path}/deployment-branch-policies`);
-    if (count !== 1 || !Array.isArray(rules) || rules.length !== 1 || rules[0]?.type !== "branch" || rules[0]?.name !== "main") {
-      stop(`${name} allows something besides the main branch or its policy is incomplete`);
-    }
+  if (login.toLowerCase() === "seq23") refuse("MACHINE_ACCOUNT", "the machine account must not be the owner's own account");
+  return { login, token };
+}
+
+/** git's credential for the fork, given through the environment only (never argv, which other processes can read). */
+export function forkAuthEnv(token) {
+  return { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader", GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${Buffer.from(`x-access-token:${token}`).toString("base64")}` };
+}
+
+/**
+ * Before a push or PR: the repo holds against any fork (29 Nov 2026). main requires a pull request (a ruleset or
+ * classic protection), GitHub Actions may not approve PRs, search-loop's v* tags are locked, and the machine
+ * account's fork exists and really is a fork of seq23/<repo> (made here on first use). Anything unread is a refusal.
+ */
+export function requireIsolation(repo, opts, run, m = machine(opts.env ?? process.env)) {
+  const stop = (why) => refuse("REPO_SETTINGS", `seq23/${repo}: ${why}`);
+  const api = (path, more = {}) => {
+    const result = run("gh", ["api", path], more);
+    if (!result.ok) return null;
+    try { return JSON.parse(result.out); } catch { return null; }
+  };
+  const rules = api(`repos/seq23/${repo}/rules/branches/main`);
+  if (!Array.isArray(rules)) stop("could not read main's rules");
+  if (!rules.some((rule) => rule.type === "pull_request")) stop("main must require a pull request (a ruleset), so no branch can push to it");
+  const wf = api(`repos/seq23/${repo}/actions/permissions/workflow`);
+  if (!wf || wf.can_approve_pull_request_reviews !== false) stop("GitHub Actions must not be allowed to approve pull requests");
+  if (repo === "search-loop") {
+    const sets = api(`repos/seq23/${repo}/rulesets?includes_parents=true`);
+    if (!Array.isArray(sets) || !sets.some((r) => r.target === "tag" && r.enforcement === "active")) stop("its v* release tags must be locked by an active tag ruleset (every grid site runs @v1)");
+  }
+  const asMachine = { env: { GH_TOKEN: m.token } };
+  let fork = api(`repos/${m.login}/${repo}`, asMachine);
+  if (!fork) {
+    const made = run("gh", ["api", "--method", "POST", `repos/seq23/${repo}/forks`, "-F", "default_branch_only=true"], asMachine);
+    if (!made.ok) unsure("NOELLE_FORK_FAILED", `the machine account could not fork seq23/${repo} (${made.err})`);
+    for (let i = 0; i < 10 && !fork; i++) { run("sleep", ["3"]); fork = api(`repos/${m.login}/${repo}`, asMachine); }
+  }
+  if (!fork || fork.fork !== true || fork.parent?.full_name !== `seq23/${repo}` || fork.owner?.login?.toLowerCase() !== m.login.toLowerCase()) {
+    stop(`${m.login}/${repo} is not the machine account's fork of seq23/${repo}`);
   }
 }
 
@@ -137,8 +158,9 @@ export function pushBranch(repo, branch, opts = {}) {
   const r = checkRepo(repo), b = checkBranch(branch);
   const env = opts.env ?? process.env;
   const run = runner(opts);
+  const m = machine(env);
   ghLoggedIn(run);
-  requireIsolation(r, opts, run);
+  requireIsolation(r, opts, run, m);
 
   const home = env.NOELLE_HOME ?? join(homedir(), "Work", "noelle");
   const reposRoot = realOr(join(home, "repos"));
@@ -153,6 +175,8 @@ export function pushBranch(repo, branch, opts = {}) {
 
   const mirror = join(opts.mirrors ?? join(homedir(), ".boss-os", "noelle", "push"), `${r}.git`);
   const git = (args, more) => run("git", ["--git-dir", mirror, "-c", "core.hooksPath=/dev/null", ...args], more);
+  const fork = `${opts.base ?? "https://github.com"}/${m.login}/${r}.git`;
+  const auth = { env: forkAuthEnv(m.token) };
   if (!existsSync(join(mirror, "HEAD"))) {
     mkdirSync(mirror, { recursive: true });
     const i = run("git", ["init", "--quiet", "--bare", mirror]);
@@ -167,9 +191,9 @@ export function pushBranch(repo, branch, opts = {}) {
   if (!/^[0-9a-f]{40}$/.test(sha)) unsure("NOELLE_PUSH_FAILED", `the branch ${b} could not be read back`);
   const mb = git(["merge-base", "refs/noelle/base", sha]);
   if (!mb.ok) refuse("UNRELATED_HISTORY", `${b} does not share history with seq23/${r}`);
-  const push = git(["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential", "push", "--quiet", "--no-verify", "--porcelain", url, `refs/heads/${b}:refs/heads/${b}`]);
-  if (!push.ok) unsure("NOELLE_PUSH_FAILED", `GitHub refused or did not answer the push of ${b} (${push.err}); a branch that moved on GitHub is never forced`);
-  const seen = run("git", ["ls-remote", url, `refs/heads/${b}`]);
+  const push = git(["-c", "credential.helper=", "push", "--quiet", "--no-verify", "--porcelain", fork, `refs/heads/${b}:refs/heads/${b}`], auth);
+  if (!push.ok) unsure("NOELLE_PUSH_FAILED", `GitHub refused or did not answer the push of ${b} to ${m.login}/${r} (${push.err}); a branch that moved on GitHub is never forced`);
+  const seen = run("git", ["-c", "credential.helper=", "ls-remote", fork, `refs/heads/${b}`], auth);
   const there = seen.ok ? seen.out.split(/\s+/)[0] : "";
   if (there !== sha) unsure("NOELLE_PUSH_UNPROVEN", `GitHub shows ${there || "nothing"} for ${b}, not ${sha.slice(0, 12)}; treat it as not pushed`);
   return sha;
@@ -177,6 +201,22 @@ export function pushBranch(repo, branch, opts = {}) {
 
 function guardState(dir) {
   try { return JSON.parse(readFileSync(join(dir, "run.json"), "utf8")); } catch { return null; }
+}
+
+/** A fork PR's runs wait for approval (first-time contributor); approve the ones waiting on this PR's head. Best effort. */
+export function approveForkRuns(repo, number, run) {
+  const head = run("gh", ["pr", "view", String(number), `--repo=seq23/${repo}`, "--json", "headRefOid", "-q", ".headRefOid"]);
+  const sha = head.ok ? head.out.trim() : "";
+  if (!/^[0-9a-f]{40}$/.test(sha)) return 0;
+  let n = 0;
+  for (let i = 0; i < 6; i++) {
+    const list = run("gh", ["api", `repos/seq23/${repo}/actions/runs?head_sha=${sha}&status=action_required`, "-q", ".workflow_runs[].id"]);
+    const ids = list.ok ? list.out.split(/\s+/).filter((x) => /^\d+$/.test(x)) : [];
+    for (const id of ids) if (run("gh", ["api", "--method", "POST", `repos/seq23/${repo}/actions/runs/${id}/approve`]).ok) n++;
+    if (ids.length) break;
+    run("sleep", ["5"]);
+  }
+  return n;
 }
 
 /** Open her PR. opts as pushBranch, plus guardDir. Returns the PR's URL. */
@@ -198,22 +238,29 @@ export function openPr(repo, branch, title, bodyFile, opts = {}) {
     if (!st) unsure("GUARD_UNREAD", "her run's PR count could not be read; no PR was opened");
     if ((st.prs ?? 0) >= MAX_PRS) refuse("PR_CAP", `${MAX_PRS} PRs is the most in one run; write the rest into your handoff`);
     const run = runner(opts);
+    const m = machine(env);
     ghLoggedIn(run);
-    requireIsolation(r, opts, run);
+    requireIsolation(r, opts, run, m);
 
-    const made = run("gh", ["pr", "create", `--repo=seq23/${r}`, "--base=main", `--head=${b}`, `--title=${t}`, "--label=review-required", "--body-file=-"], { input: body });
+    // Opened BY the machine account (its token), FROM its fork: a cross-repository PR.
+    const made = run("gh", ["pr", "create", `--repo=seq23/${r}`, "--base=main", `--head=${m.login}:${b}`, `--title=${t}`, "--body-file=-"], { input: body, env: { GH_TOKEN: m.token } });
     const url = made.ok ? (made.out.match(/https:\/\/github\.com\/\S+/)?.[0] ?? "") : "";
     const prefix = `https://github.com/seq23/${r}/pull/`;
     const number = url.startsWith(prefix) ? url.slice(prefix.length) : "";
     if (!/^[1-9]\d*$/.test(number)) unsure("NOELLE_PR_FAILED", `the PR from ${b} was not opened (${made.err || "no URL came back"})`);
     // Count an acknowledged creation even when the read-back fails. A retry cannot open a fourth PR.
     writeFileSync(join(gdir, "run.json"), JSON.stringify({ ...st, prs: (st.prs ?? 0) + 1 }));
-    const view = run("gh", ["pr", "view", url, "--json", "isDraft,headRefName,baseRefName,state,labels"]);
+    // The owner's login labels it for review (the machine account cannot label seq23's PRs) and lets its fork runs
+    // start: they run with no secrets and a read-only token, so approving them hands her nothing.
+    run("gh", ["pr", "edit", url, "--add-label=review-required"]);
+    approveForkRuns(r, number, run);
+    const view = run("gh", ["pr", "view", url, "--json", "isDraft,headRefName,baseRefName,state,labels,isCrossRepository,headRepositoryOwner"]);
     let pr = null;
     try { pr = JSON.parse(view.out); } catch { pr = null; }
-    if (!view.ok || !pr || pr.isDraft !== false || pr.headRefName !== b || pr.baseRefName !== "main"
+    if (!view.ok || !pr || pr.isDraft !== false || pr.headRefName !== b || pr.baseRefName !== "main" || pr.isCrossRepository !== true
+      || pr.headRepositoryOwner?.login?.toLowerCase() !== m.login.toLowerCase()
       || pr.state !== "OPEN" || !pr.labels?.some((label) => label.name === "review-required")) {
-      unsure("NOELLE_PR_UNPROVEN", `${url} could not be confirmed open, targeting main, and labeled review-required`);
+      unsure("NOELLE_PR_UNPROVEN", `${url} could not be confirmed open from ${m.login}'s fork, targeting main, and labeled review-required`);
     }
     const owned = join(gdir, "opened", r);
     mkdirSync(owned, { recursive: true });
@@ -233,13 +280,17 @@ export function checkLand(repo, number, opts = {}) {
   let branch;
   try { branch = readFileSync(join(gdir, "opened", r, number), "utf8"); }
   catch { refuse("PR_NOT_OWNED", `the broker has no opening receipt for seq23/${r}#${number}`); }
-  const result = runner(opts)("gh", ["pr", "view", number, `--repo=seq23/${r}`, "--json", "headRefName,baseRefName,isCrossRepository,state"]);
+  const m = machine(env);
+  const run = runner(opts);
+  const result = run("gh", ["pr", "view", number, `--repo=seq23/${r}`, "--json", "headRefName,baseRefName,isCrossRepository,headRepositoryOwner,state"]);
   let pr;
   try { pr = JSON.parse(result.out); } catch { pr = null; }
   if (!result.ok || !pr) unsure("NOELLE_PR_UNPROVEN", "could not confirm the pull request on GitHub");
-  if (pr.headRefName !== checkBranch(branch) || pr.baseRefName !== "main" || pr.isCrossRepository !== false || pr.state !== "OPEN") {
-    refuse("PR_NOT_OWNED", "the open PR no longer matches the broker receipt");
+  if (pr.headRefName !== checkBranch(branch) || pr.baseRefName !== "main" || pr.isCrossRepository !== true
+    || pr.headRepositoryOwner?.login?.toLowerCase() !== m.login.toLowerCase() || pr.state !== "OPEN") {
+    refuse("PR_NOT_OWNED", "the open PR no longer matches the broker receipt (her branch, from the machine account's fork, into main)");
   }
+  approveForkRuns(r, number, run); // a push after the PR opened makes new runs that wait too
 }
 
 export const USAGE = "usage: noelle-tool push-branch <repo> <noelle/branch> | open-pr <repo> <noelle/branch> <title> <bodyfile>";

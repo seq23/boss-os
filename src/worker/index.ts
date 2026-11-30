@@ -12,7 +12,7 @@ import { plainReply } from "./boss/intake/mailRefs";
 import { logEvent } from "./boss/lib/log";
 import { operatingStopped } from "./boss/lib/operatingStop";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
-import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossEightraise, runBossKendra, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, toBossEnv as toBossEnvForCron } from "./bossMount";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -411,6 +411,14 @@ export default {
         if (r.ran || /NAMED STOP/.test(r.reason ?? "")) console.log("boss open loops", JSON.stringify(r));
       }).catch((err) => {
         console.error("boss open loops failed", err);
+      }),
+    );
+    // Decided for you: once a day from 05:00 Central, the morning section (routes/decisions.ts).
+    ctx.waitUntil(
+      runBossDecided(toBossEnvForCron(env), now.getTime()).then((r) => {
+        if (r.ran || /NAMED STOP/.test(r.reason ?? "")) console.log("boss decided", JSON.stringify(r));
+      }).catch((err) => {
+        console.error("boss decided failed", err);
       }),
     );
     // Kendra's alarms (owner, 5 Nov 2026: stop "green but did nothing"): output floors, first-run

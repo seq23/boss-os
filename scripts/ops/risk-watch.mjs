@@ -20,8 +20,11 @@
  *                  GitHub's "payment failed, attempt 3 of 3" sat unseen while its metered use was covered)
  *   supabase       organisation plans (needs SUPABASE_ACCESS_TOKEN)
  *   renewals       every grid and sender domain's expiry over public RDAP; inside 30 days is named
- *   charges        receipt and invoice notices in both mailboxes, read as full Gmail threads through the
- *                  shared free reader (service account and direct read-only OAuth respectively)
+ *   charges        receipt and invoice notices in both mailboxes (service account and direct read-only OAuth
+ *                  respectively): every message of the window is triaged by the shared free reader on its
+ *                  sender domain, date and subject, and only the ones worth reading are opened as bounded
+ *                  full threads (toni-mail.mjs, 29 Nov 2026); her personal Gmail falls back to the Claude
+ *                  connector and its query while no grant exists or Google refused it
  *   senders        per outreach sender: complaints, bounces, unsubscribes over 14 days; one over
  *                  threshold is PAUSED (PUT /outreach/business/:key) and named
  *   dkim           google._domainkey for every sender domain (theindustryguides.com stuck since 13 Oct)
@@ -401,6 +404,8 @@ export const BILLING_MAIL = {
   // Her personal Gmail, while it is read through the connector (no read-only grant yet), is searched with the
   // same query it used before #584; the model then reads what each one is.
   connectorQuery: '(newer_than:2d subject:(receipt OR invoice OR "payment received" OR "your order" OR "you were charged" OR "payment confirmation" OR renewal)) OR (newer_than:14d -from:notifications@github.com subject:(payment OR billing OR declined OR "past due" OR overdue OR "payment failed" OR "unable to charge" OR suspended))',
+  // The metadata triage (toni-mail.mjs, 29 Nov 2026): what is worth opening, from sender, date and subject alone.
+  triage: "Worth opening: a receipt, an invoice, a payment that failed, was declined or is overdue, an account suspended or limited for non-payment, an upcoming renewal or subscription charge, or a household or personal bill. Not worth opening: newsletters, marketing and promotions, social notifications, job listings, and code or repository notices.",
   instruction: "Distinguish business receipts or invoices, failed or overdue business payments, upcoming business renewals, household/personal bills, and other mail. For a failed payment name the business that could not take payment (a processor may be sending for it), and quote the payment detail and retry attempt if stated. A security restriction or a CI failure is not a payment failure.",
 };
 
