@@ -147,6 +147,18 @@ describe("a refused Gmail read keeps Google's reason (29 Nov 2026)", () => {
     const mark = await env.DB.prepare(`SELECT value FROM settings WHERE key = ?`).bind(`invitations_read_through:${HER}`).first<{ value: string }>();
     expect(Number(mark?.value)).toBe(NOW);
   });
+
+  it("a message Google keeps rate-limiting is never skipped past: the mailbox is unread and the read-through stays", async () => {
+    const before = await env.DB.prepare(`SELECT value FROM settings WHERE key = ?`).bind(`invitations_read_through:${HER}`).first<{ value: string }>();
+    const g = fakeGoogle({ gmailFail: () => null }); setCommandFetch(g.f);
+    const limited = (async (input: any, init?: any) => (String(input?.url ?? input).includes("/messages/m4")
+      ? new Response("{}", { status: 429, headers: { "retry-after": "1" } }) : g.f(input, init))) as typeof fetch;
+    await expect(runInvitations(env as any, NOW, limited)).rejects.toThrow(/NAMED STOP \[INVITES_MAILBOX_UNREAD\]/);
+    const mark = await env.DB.prepare(`SELECT value FROM settings WHERE key = ?`).bind(`invitations_read_through:${HER}`).first<{ value: string }>();
+    expect(mark?.value ?? null).toBe(before?.value ?? null);
+    const s = await section();
+    expect(s.lines.join(" ")).toMatch(/Google was busy and asked us to slow down/);
+  }, 30_000);
 });
 
 describe("the morning pass", () => {

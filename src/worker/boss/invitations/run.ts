@@ -231,6 +231,10 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
           msg = await readMessage(get, box.address, id);
         } catch (err) {
           if (/switched off on Simone/.test(err instanceof Error ? err.message : "")) throw err;
+          // A message Google is still rate-limiting, or that never answered, after every try is NOT a bad message:
+          // skipping it would move the read-through past it and that invitation would never be read. The mailbox
+          // counts as unread instead, the mark stays, and the next run reads it (hostile review, 29 Nov 2026).
+          if (err instanceof GoogleReadRefused && err.kind === "transient") throw err;
           skip(`a message Gmail would not hand over (${err instanceof GoogleReadRefused ? err.reason || err.status : "unreadable"})`);
           continue;
         }
