@@ -59,7 +59,7 @@ const MESSAGES: Record<string, any> = {
 };
 
 /** A fake Google. Every request is recorded, method and URL, with its body. */
-function fakeGoogle(opts: { failGmail?: boolean } = {}) {
+function fakeGoogle(opts: { failGmail?: boolean; gmailFail?: () => Response | null; failMessage?: string } = {}) {
   const calls: { method: string; url: string; body: string }[] = [];
   const f = (async (input: any, init?: any) => {
     const url = String(input?.url ?? input);
@@ -75,6 +75,9 @@ function fakeGoogle(opts: { failGmail?: boolean } = {}) {
     if (url.includes("/calendar/v3/")) return Response.json({ id: "new-ev" });
     if (url.includes("gmail.googleapis.com")) {
       if (opts.failGmail) return new Response("no", { status: 403 });
+      const refused = opts.gmailFail?.();
+      if (refused) return refused;
+      if (opts.failMessage && url.includes(`/messages/${opts.failMessage}`)) return Response.json({ error: { code: 404, message: "Requested entity was not found.", errors: [{ reason: "notFound" }] } }, { status: 404 });
       if (url.includes("/messages/send")) return Response.json({ id: "sent-1" });
       if (/\/messages\?/.test(url)) return Response.json({ messages: Object.keys(MESSAGES).map((id) => ({ id })) });
       const id = /\/messages\/([^/?]+)/.exec(url)?.[1] ?? "";
@@ -108,6 +111,55 @@ beforeEach(async () => {
 // The Google key is cleared after each test: the Boss suites share one runtime, and a key left on `env`
 // changed buyerOutreach's "no Google key" case when the shards were re-cut (27 Nov 2026).
 afterEach(() => { setCommandFetch(null); setInviteModel(null); Date.now = REAL_NOW; delete (env as any).GSC_SERVICE_ACCOUNT_JSON; });
+
+/** A Gmail error body, the shape Google sends (the reason sits one field away from the status). */
+const googleError = (status: number, reason: string, message: string, headers: Record<string, string> = {}) =>
+  Response.json({ error: { code: status, message, status: reason === "failedPrecondition" ? "FAILED_PRECONDITION" : undefined, errors: [{ reason, message }] } }, { status, headers });
+
+describe("a refused Gmail read keeps Google's reason (29 Nov 2026)", () => {
+  it("a refused list names Google's reason in the repair job, and her line says it in plain words", async () => {
+    const g = fakeGoogle({ gmailFail: () => googleError(400, "failedPrecondition", "Mail service not enabled") }); setCommandFetch(g.f);
+    await expect(runInvitations(env as any, NOW, g.f)).rejects.toThrow(/NAMED STOP \[INVITES_MAILBOX_UNREAD\].*Gmail answered 400: FAILED_PRECONDITION, failedPrecondition — Mail service not enabled/);
+    const s = await section();
+    expect(s.lines.join(" ")).toMatch(/Google says that mailbox cannot be read as asked/);
+    expect(s.lines.join(" ")).not.toMatch(/failedPrecondition|400/);
+    const job = await env.DB.prepare(`SELECT input FROM tasks WHERE title LIKE 'Invitations: an inbox could not be read%' ORDER BY created_at DESC LIMIT 1`).first<{ input: string }>();
+    expect(job?.input ?? "").toMatch(/Mail service not enabled/);
+    expect(job?.input ?? "").not.toMatch(/Bearer|BEGIN PRIVATE KEY/);
+  });
+
+  it("a rate limit is waited out, not called an unread mailbox", async () => {
+    let limited = 1;
+    const g = fakeGoogle({ gmailFail: () => (limited-- > 0 ? new Response("{}", { status: 429, headers: { "retry-after": "1" } }) : null) }); setCommandFetch(g.f);
+    const r = await runInvitations(env as any, NOW, g.f);
+    expect(r.unread).toEqual([]);
+    expect(r.output).toBe("OUTPUT 3 invitations");
+    const failed = await env.DB.prepare(`SELECT COUNT(*) AS n FROM settings WHERE key = ?`).bind(`invitations_fix_job:${centralDay(NOW)}`).first<{ n: number }>();
+    expect(failed?.n).toBe(0);
+  });
+
+  it("one refused message is skipped and counted; the rest are read and the read-through moves", async () => {
+    const g = fakeGoogle({ failMessage: "m4" }); setCommandFetch(g.f);
+    const r = await runInvitations(env as any, NOW, g.f);
+    expect(r.unread).toEqual([]);
+    expect(r.read[HER]).toBe(4);
+    expect(Object.entries(r.skipped).some(([why, n]) => /would not hand over/.test(why) && n >= 1)).toBe(true);
+    const mark = await env.DB.prepare(`SELECT value FROM settings WHERE key = ?`).bind(`invitations_read_through:${HER}`).first<{ value: string }>();
+    expect(Number(mark?.value)).toBe(NOW);
+  });
+
+  it("a message Google keeps rate-limiting is never skipped past: the mailbox is unread and the read-through stays", async () => {
+    const before = await env.DB.prepare(`SELECT value FROM settings WHERE key = ?`).bind(`invitations_read_through:${HER}`).first<{ value: string }>();
+    const g = fakeGoogle({ gmailFail: () => null }); setCommandFetch(g.f);
+    const limited = (async (input: any, init?: any) => (String(input?.url ?? input).includes("/messages/m4")
+      ? new Response("{}", { status: 429, headers: { "retry-after": "1" } }) : g.f(input, init))) as typeof fetch;
+    await expect(runInvitations(env as any, NOW, limited)).rejects.toThrow(/NAMED STOP \[INVITES_MAILBOX_UNREAD\]/);
+    const mark = await env.DB.prepare(`SELECT value FROM settings WHERE key = ?`).bind(`invitations_read_through:${HER}`).first<{ value: string }>();
+    expect(mark?.value ?? null).toBe(before?.value ?? null);
+    const s = await section();
+    expect(s.lines.join(" ")).toMatch(/Google was busy and asked us to slow down/);
+  }, 30_000);
+});
 
 describe("the morning pass", () => {
   it("one card per invitation, each kind, deduped across inboxes and the calendar; not-invitations are left out", async () => {

@@ -4,6 +4,7 @@ import { readAnyModel } from "./any-model.mjs";
 import { readJsonObject } from "../../../src/worker/boss/router/types.ts";
 import { listLpTargets, lpReplyThread } from "../lp-positive.mjs";
 import { repairMojibake } from "../../../src/shared/boss/mail/subject.mjs";
+import { GMAIL_TRIES, googleRefusal, refusalBody, retryDelayMs } from "../../../src/shared/boss/mail/googleRefusal.mjs";
 import { PERSONAL_GMAIL, askClaudeJson, fromDomain, googleToken, movedReadings, stateMap } from "./duty-kit.mjs";
 import { heldLine, holdForPerson, messageLink, stillUncertain } from "./held-for-person.mjs";
 
@@ -117,31 +118,23 @@ export async function readGmailJson(url, access, { sleep = (ms) => new Promise((
     if (wait === null) break;
     await sleep(wait);
   }
-  if (!response.ok) throw new Error(`Gmail API read failed (${response.status})`);
+  if (!response.ok) {
+    // Google's own reason travels with the failure (29 Nov 2026): a bare status was a cause thrown away.
+    const refusal = googleRefusal(response.status, await refusalBody(response));
+    throw new Error(`Gmail API read failed (${response.status})${refusal.detail ? `: ${refusal.detail}` : ""}`);
+  }
   const data = await response.json();
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Gmail returned an unreadable response");
   return data;
 }
 
 /**
- * GMAIL'S "SLOW DOWN" (29 Nov 2026): the triage read hit the per-user rate limit (403 rateLimitExceeded) and the
- * whole mailbox read as "couldn't check". Google's answer to 429, and to a 403 whose reason is a rate limit, is to
- * wait and retry with exponential backoff (Retry-After when given). Any other refusal is final at once.
- * Returns the milliseconds to wait, or null when the response is not a rate limit.
+ * GMAIL'S "SLOW DOWN" (29 Nov 2026, #636) lives in src/shared/boss/mail/googleRefusal.mjs now, so the
+ * Worker's invitations duty and this read wait Google out one way. Re-exported under the names the
+ * Mac callers and tests already use.
  */
-export const GMAIL_TRIES = 5;
-export async function gmailRetryDelay(response, attempt) {
-  let limited = response.status === 429;
-  if (response.status === 403) {
-    try {
-      const body = await response.clone().json();
-      limited = (body?.error?.errors ?? []).some((e) => /^(?:rateLimitExceeded|userRateLimitExceeded)$/.test(e?.reason));
-    } catch { limited = false; }
-  }
-  if (!limited) return null;
-  const after = Number(response.headers.get("retry-after"));
-  return Number.isFinite(after) && after > 0 ? Math.min(after, 60) * 1000 : Math.min(1000 * 2 ** (attempt - 1), 16_000) + Math.floor(Math.random() * 500);
-}
+export { GMAIL_TRIES };
+export const gmailRetryDelay = retryDelayMs;
 
 /**
  * Is one message (by its RFC Message-ID) in her personal Gmail, outside spam and trash? The arrival

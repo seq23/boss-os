@@ -260,7 +260,7 @@ async function delegatedAccess(env: Env, address: string, service: keyof typeof 
   }
   if (service === "gmail") {
     const { serviceAccountFrom } = await import("../wealth/gmailDraft");
-    const { readToken } = await import("../invitations/run");
+    const { readToken } = await import("../lib/googleRead");
     const creds = serviceAccountFrom(env);
     return creds ? readToken(creds, address, googleFetch) : null;
   }
