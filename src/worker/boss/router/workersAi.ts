@@ -1,4 +1,4 @@
-import { ProviderCallError, type ProviderAdapter } from "./types.ts";
+import { ProviderCallError, quotaHint, statusIsRetryable, type ProviderAdapter } from "./types.ts";
 
 export const WORKERS_AI_READ_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 
@@ -118,14 +118,21 @@ async function runOnWorkersFree(
     headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
     body: JSON.stringify(inputs),
   });
-  const body = await response.json().catch(() => null) as {
-    success?: boolean;
-    errors?: { code?: number }[];
-    result?: unknown;
-  } | null;
+  const raw = await response.text().catch(() => "");
+  let body: { success?: boolean; errors?: { code?: number; message?: string }[]; result?: unknown } | null = null;
+  try { body = raw ? JSON.parse(raw) : null; } catch { body = null; }
   if (!response.ok || body?.success !== true) {
-    const allowanceExhausted = response.status === 429 && body?.errors?.some((error) => error.code === 3036);
-    throw new ProviderCallError("Workers Free inference failed", response.status, false, allowanceExhausted);
+    // The refusal carries Cloudflare's own cause (28 Nov 2026): without the status, the quota hint and the
+    // first error, a rate limit read exactly like an outage, and 213 threads failed under one sentence.
+    const quota = quotaHint(response.status, raw);
+    const first = body?.errors?.[0];
+    const detail = first ? `${first.code ?? ""} ${first.message ?? ""}`.trim() : body ? "" : raw.trim();
+    const allowanceExhausted = response.status === 429
+      && (!!body?.errors?.some((error) => error.code === 3036) || quota === " [quota: daily]");
+    throw new ProviderCallError(
+      `Workers Free inference failed (${response.status})${quota}${detail ? `: ${detail.slice(0, 120)}` : ""}`,
+      response.status, statusIsRetryable(response.status), allowanceExhausted,
+    );
   }
   return body.result;
 }

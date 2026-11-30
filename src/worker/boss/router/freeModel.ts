@@ -57,7 +57,8 @@ interface WorkerReading {
 export type WorkerReadingResult =
   | ({ status: "ok"; provider: ReaderProvider } & CompletionResult)
   | { status: "allowance-exhausted"; provider: ReaderProvider }
-  | { status: "unavailable" }
+  /** No lane answered. `why` names the last lane's own cause ("workers-ai 503: …") when one was tried. */
+  | { status: "unavailable"; why?: string }
   /** A lane answered, but no answer was usable (the model said uncertain, or broke the shape asked for). */
   | { status: "uncertain" }
   | { status: "refused" };
@@ -70,6 +71,8 @@ const readingFields = new Set(["worker", "instruction", "source", "maxOutputToke
  * Runtime credentials alone control provider availability. A daily limit on one lane moves the read to
  * the other; when no lane gives a usable answer, a spent day returns `allowance-exhausted`, an answer
  * that could not decide returns `uncertain`, and an outage `unavailable`. Each keeps the item unread.
+ * A lane still answering 429 after its one named wait counts as spent for now (`allowance-exhausted`), and
+ * `unavailable` carries the last lane's own cause in `why`, so a stop line names the provider and status.
  */
 export async function readWorkerSource(
   input: WorkerReading,
@@ -92,6 +95,7 @@ export async function readWorkerSource(
   const startedAt = Date.now();
   let exhausted: ReaderProvider | null = null;
   let answered = false;
+  let why: string | undefined;
 
   for (const provider of providersByWorker[input.worker]) {
     if (provider === "gemini" ? !googleKey : input.webSearch || !account || !cloudflareKey || billedAccount) continue;
@@ -122,6 +126,7 @@ export async function readWorkerSource(
           webSearch: input.webSearch,
         }, context);
       } catch (error) {
+        why = `${provider}${error instanceof ProviderCallError && error.status !== null ? ` ${error.status}` : ""}: ${String((error as Error)?.message ?? error)}`.slice(0, 160);
         if (!(error instanceof ProviderCallError)) break;
         // A spent day on one lane moves the read to the other lane; the caller hears "exhausted" only
         // when no lane answered, so the item stays unread for tomorrow.
@@ -132,6 +137,9 @@ export async function readWorkerSource(
           await pause(wait);
           continue;
         }
+        // A rate limit is not an outage (28 Nov 2026): a lane that kept answering 429 is out of allowance
+        // for now, so the caller keeps the item for the next run and stops its walk instead of grinding on.
+        if (error.status === 429) exhausted ??= provider;
         break;
       }
       answered = true;
@@ -145,7 +153,9 @@ export async function readWorkerSource(
   }
   // Exhausted outranks uncertain: tomorrow's allowance may read it. Uncertain means a model read it and
   // could not decide, which a caller counts toward holding that one item for a person.
-  return exhausted ? { status: "allowance-exhausted", provider: exhausted } : answered ? { status: "uncertain" } : { status: "unavailable" };
+  if (exhausted) return { status: "allowance-exhausted", provider: exhausted };
+  if (answered) return { status: "uncertain" };
+  return why ? { status: "unavailable", why } : { status: "unavailable" };
 }
 
 /** The per-minute wait a 429 names (types.ts quotaHint), or null when it names none or too long a one. */

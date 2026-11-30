@@ -48,7 +48,7 @@ import {
 import { gmailSearchLink } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
-import { countsLine, mailCounts, nameToniHeld, readToniMail, reconcileToniReadings } from "./lib/toni-mail.mjs";
+import { countsLine, mailboxReading, mailCounts, nameToniHeld, readToniMail, reconcileToniReadings } from "./lib/toni-mail.mjs";
 
 const DRY = process.argv.includes("--dry");
 const DAY = 86_400_000;
@@ -409,6 +409,8 @@ export const BILLING_MAIL = {
   instruction: "Distinguish business receipts or invoices, failed or overdue business payments, upcoming business renewals, household/personal bills, and other mail. For a failed payment name the business that could not take payment (a processor may be sending for it), and quote the payment detail and retry attempt if stated. A security restriction or a CI failure is not a payment failure.",
 };
 
+const MAILBOX_NAMES = { spry: "the spry.vc mailbox", personal: "her personal Gmail" };
+
 /** The saved charge and billing keys an unread mailbox cannot clear. Pure. */
 export function unreadKeys(states = {}, owners = {}, unreadBoxes = new Set()) {
   if (!unreadBoxes.size) return [];
@@ -481,8 +483,10 @@ const RISK_LABELS = [
   [/^openrouter$/, () => "OpenRouter spend"], [/^cloudflare$/, () => "Cloudflare bills"], [/^supabase$/, () => "Supabase bills"],
   [/^github$/, () => "GitHub's bill"], [/^cloudflare-usage$/, () => "Cloudflare use"], [/^stripe:(.+)$/, (m) => `Stripe payouts (${m[1]})`],
   [/^billing-problem:([^:]+):/, (m) => `${vendorName(m[1])}'s payment`],
+  [/^charges:(.+)$/, (m) => `${MAILBOX_NAMES[m[1]] ?? `the ${m[1]} mailbox`} for charges`],
   [/^renewal:(.+)$/, (m) => `The ${m[1]} renewal`], [/^sender:(.+)$/, (m) => `Outreach from ${m[1]}`], [/^dkim:(.+)$/, (m) => `The ${m[1]} sending setup`],
 ];
+const upperFirst = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const labelOf = (key) => { for (const [re, f] of RISK_LABELS) { const m = re.exec(key); if (m) return f(m); } return key.split(":")[0]; };
 
 /** Money at risk is an alarm (C, owner layout 7 Nov 2026): line 1 says why and that the team has it. Pure. */
@@ -511,7 +515,7 @@ export function planRisk(moved, { github = null } = {}) {
     if (r.state === "ok" || r.state === "cleared") {
       // A billing-problem mail ageing out of the 14-day search is not proof it was paid: say nothing.
       if (key.startsWith("billing-problem:")) continue;
-      if (r.was === "alert" || r.was === "paused") out.lines.push(`${labelOf(key)} is back to normal.`);
+      if (r.was === "alert" || r.was === "paused") out.lines.push(`${upperFirst(labelOf(key))} is back to normal.`);
       continue;
     }
     if (key.startsWith("billing-problem:")) {
@@ -609,8 +613,7 @@ async function main() {
   for (const box of mail) {
     const key = `charges:${box.id}`;
     const rows = noticeReadings(box.notices, box.label, key, now, prev.mail?.[box.id]?.through);
-    const status = `${box.label}: checked ${box.handled} of ${box.count} listed messages`;
-    rows[rows.length - 1] = { key, state: box.why ? "stop" : "ok", line: box.why ? `${status}. ${box.why}.` : `${status} through the full-thread reader.` };
+    rows[rows.length - 1] = mailboxReading(key, box, "through the full-thread reader");
     for (const r of rows) if (/^(charge|billing-problem):/.test(r.key)) owners[r.key] = box.id;
     readings.push(...rows);
   }
@@ -622,8 +625,11 @@ async function main() {
   // Only the mailbox that went unread holds its alerts (#584 review F2): a spry.vc problem still clears when
   // spry.vc was read, whatever happened to personal Gmail. A key saved before mailboxes were recorded is held
   // whenever any mailbox is unread, as before.
+  // Two sets (28 Nov 2026): a box still draining its backlog (capped) holds its alerts like an unread one, so
+  // nothing clears off an incompletely read mailbox; only an errored box fails the run and withholds the all-clear.
   const unreadBoxes = new Set(mail.filter((box) => box.why).map((box) => box.id));
-  const unread = unreadKeys(prev.states, prev.owners, unreadBoxes);
+  const heldBoxes = new Set(mail.filter((box) => box.why || box.capped).map((box) => box.id));
+  const unread = unreadKeys(prev.states, prev.owners, heldBoxes);
   const { moved, states } = reconcileToniReadings(readings, prev.states, unread);
   console.log(`OUTPUT ${readings.filter((r) => r.state !== "stop").length} readings`);
   console.log(`risk watch: ${readings.length} readings, ${readings.filter((r) => r.state === "alert").length} alerting, ${readings.filter((r) => r.state === "stop").length} unreadable, ${moved.length} moved since the last run.`);

@@ -33,7 +33,7 @@ import {
 import { gmailSearchLink } from "../../src/shared/boss/mail/plain.mjs";
 import { repairReport } from "../../src/shared/boss/repoChange/repairReport.mjs";
 import { execFileSync } from "node:child_process";
-import { countsLine, mailCounts, nameToniHeld, readToniMail, reconcileToniReadings } from "./lib/toni-mail.mjs";
+import { countsLine, mailboxReading, mailCounts, nameToniHeld, readToniMail, reconcileToniReadings } from "./lib/toni-mail.mjs";
 
 /** Moved lock readings → `{ decide, lines, fixes }`. Pure; tested. */
 export function planLocks(moved) {
@@ -126,8 +126,7 @@ async function main() {
   const prev = loadState("outside-locks");
   const mail = await readToniMail(LOCK_MAIL, prev.mail, Date.now());
   const readings = mail.flatMap((box) => [
-    { key: `mailbox:${box.id}`, state: box.why ? "stop" : "ok",
-      line: `${box.label}: checked ${box.handled} of ${box.count} listed messages${box.why ? `. ${box.why}` : ""}.` },
+    mailboxReading(`mailbox:${box.id}`, box),
     ...box.notices.map((notice) => lockReading(notice, box.label, box.id)).filter(Boolean),
   ]);
   const ciNotices = mail.flatMap((box) => box.notices.map(githubNotice).filter(Boolean));
@@ -141,7 +140,7 @@ async function main() {
     return;
   }
   const previous = Object.fromEntries(Object.entries(prev.states ?? {}).filter(([key]) => !key.startsWith("lock:") || key.startsWith("lock:spry:") || key.startsWith("lock:personal:")));
-  const { moved, states } = reconcileToniReadings(readings, previous, mail.filter((box) => box.why).map((box) => `lock:${box.id}:`));
+  const { moved, states } = reconcileToniReadings(readings, previous, mail.filter((box) => box.why || box.capped).map((box) => `lock:${box.id}:`));
   console.log(`outside locks: ${readings.filter((r) => r.key.startsWith("lock:")).length} lock notice(s), ${moved.length} moved.`);
   const live = Object.fromEntries([...new Set(ciNotices.map((n) => n.repo).filter(Boolean))].map((r) => [r, ciStateOf(r)]));
   const ci = planCiNotices(ciNotices, live, { handed: prev.ci_handed ?? {} });

@@ -183,7 +183,9 @@ export async function classifyToniThread(thread, targets, rule, read = readAnyMo
   if (!verdicts && (result.status === "uncertain" || result.status === "ok")) {
     verdicts = new Map(ids.map((id) => [id, { id, kind: "uncertain", vendor: "", detail: "" }]));
   }
-  if (!verdicts) throw new Error("The free reader did not classify every target message");
+  // The reader's own cause, never one fixed sentence (28 Nov 2026: 213 threads failed as "did not classify
+  // every target message", and nothing said whether it was an outage, a rate limit or a refusal).
+  if (!verdicts) throw new Error(`The free reader could not read this thread (${result.status}${result.why ? `: ${result.why}` : ""})`);
   return thread.filter((message) => verdicts.has(message.id)).map((message) => {
     const { kind, vendor, detail } = verdicts.get(message.id);
     const base = { id: message.id, at: message.internalDate, kind };
@@ -303,12 +305,14 @@ export async function scanToniMailbox({
   headers = (ids, access) => toniHeaders(ids, access), mailbox = "me", fullReads = FULL_READS_PER_RUN,
 }) {
   const floor = now - rule.days * DAY;
-  const since = Math.min(floor, previous.pendingSince ?? previous.through ?? floor);
+  // An unfinished window never grows past twice the rule's days (it had held open since 14 Nov 2026).
+  const since = Math.max(now - 2 * rule.days * DAY, Math.min(floor, previous.pendingSince ?? previous.through ?? floor));
   const receipts = Object.fromEntries(Object.entries(previous.receipts ?? {}).filter(([, row]) => row.at >= since));
   const store = { uncertain: { ...(previous.uncertain ?? {}) }, held: { ...(previous.held ?? {}) } };
   const heldNow = [];
   let why = null;
   let count = 0;
+  let capped = false;
   let rows = [];
   const done = (id) => Object.hasOwn(receipts, id) || Object.hasOwn(store.held, id);
   try {
@@ -338,7 +342,9 @@ export async function scanToniMailbox({
       .filter(([, targets]) => targets.length);
     let opened = 0;
     for (const [threadId, targets] of candidates) {
-      if (opened >= fullReads) { why ??= "More charge-like mail than one run reads; the rest is read next run"; break; }
+      // A spent per-run budget is progress, not a failure (28 Nov 2026): no `why`, the window stays open, and the
+      // next runs read the rest. A backlog that stops shrinking is caught below.
+      if (opened >= fullReads) { capped = true; break; }
       opened += 1;
       let classified;
       try {
@@ -362,12 +368,31 @@ export async function scanToniMailbox({
   } catch (error) {
     why ??= String(error?.message ?? error).slice(0, 140);
   }
+  // Every listed message holding a verdict counts, including ones cached from earlier runs that sit after the
+  // point a capped run stopped (#617 review P2): an undercount would make a draining backlog look stuck.
   const handled = rows.reduce((n, [, targets]) => n + [...targets].filter(done).length, 0);
+  const remaining = Math.max(0, count - handled);
+  // A backlog that did not shrink since the last run is the loud one: a read that never drains is a fault.
+  if (!why && capped && Number.isSafeInteger(previous.remaining) && remaining >= previous.remaining) {
+    why = `The backlog did not shrink since the last run (${remaining} left, ${previous.remaining} before)`;
+  }
   const notices = Object.values(receipts);
   const held = Object.fromEntries(Object.entries(store.held).filter(([, row]) => (row.at ?? now) >= floor));
-  const checkpoint = why ? { through: previous.through, pendingSince: since, receipts, uncertain: store.uncertain, held }
+  const checkpoint = why || capped ? { through: previous.through, pendingSince: since, remaining, receipts, uncertain: store.uncertain, held }
     : { through: now, receipts: Object.fromEntries(Object.entries(receipts).filter(([, row]) => row.at >= floor)), uncertain: store.uncertain, held };
-  return { notices, checkpoint, count, handled, why, held: heldNow.map((id) => ({ id, link: store.held[id].link })) };
+  return { notices, checkpoint, count, handled, why, capped, remaining, held: heldNow.map((id) => ({ id, link: store.held[id].link })) };
+}
+
+/**
+ * One mailbox's line, in three states (28 Nov 2026). Read in full → ok. Capped by the per-run full-read budget
+ * (FULL_READS_PER_RUN) with the backlog shrinking → ok, the rest named as read on the next runs. Errored, or
+ * a backlog that did not shrink (the scan sets `why`) → stop, with the reader's own reason. Pure.
+ */
+export function mailboxReading(key, box, how) {
+  const status = `${box.label}: checked ${box.handled} of ${box.count} listed messages`;
+  if (box.why) return { key, state: "stop", line: `${status}. ${box.why}.` };
+  if (box.capped) return { key, state: "ok", line: `${status}; the other ${box.remaining} are read on the next runs.` };
+  return { key, state: "ok", line: `${status}${how ? ` ${how}` : ""}.` };
 }
 
 /** Her personal Gmail through the Claude connector, as before #584, while no read-only grant exists. */
