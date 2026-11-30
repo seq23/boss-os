@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import {
   parseOutputLine, outputLine, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet,
-  staleTaskVerdict, staleTaskText, usualDuration, pollingHoursMs, NEVER_CLAIMED_POLLING_MS, ownerMailVerdicts, ownerMailText, errorClass,
+  staleTaskVerdict, staleTaskText, heldForReset, usualDuration, pollingHoursMs, NEVER_CLAIMED_POLLING_MS, ownerMailVerdicts, ownerMailText, errorClass,
 } from "../src/shared/boss/alarms/rules.mjs";
 import { outputProblems, migrationFloors, dutyFloorProblems } from "../scripts/ops/lib/schedule.mjs";
 
@@ -172,6 +172,34 @@ describe("a task that sits running (G2)", () => {
     const rest = { started_at: Date.parse("2026-11-10T13:00:00Z"), parked: true, claimed_at: null };
     expect(staleTaskVerdict(rest, nineMin, Date.parse("2026-11-10T16:00:00Z")).stale).toBe(false);
     expect(NEVER_CLAIMED_POLLING_MS).toBe(4 * 3_600_000);
+  });
+});
+
+describe("a run held for a usage reset is a wait, not a fault (30 Nov 2026, alarm alm_m8n6c6sw9w181gf0)", () => {
+  // The recorded instants: "Practice — the week ahead" parked on bk_codex at its Sunday 17:00 Central slot,
+  // Kendra's check read it at 03:00:59Z, and her Codex plan was out of usage until 2026-12-04T12:59:00.047Z.
+  const practice = {
+    started_at: Date.parse("2026-11-29T22:59:59Z"),
+    parked_at: Date.parse("2026-11-29T22:59:59Z"),
+    claimed_at: null,
+    parked: true,
+  };
+  const alarmAt = Date.parse("2026-11-30T03:00:59.576Z");
+  const reset = Date.parse("2026-12-04T12:59:00.047Z");
+  it("a parked run whose seat is out of usage is waiting for the reset, never 'no machine ever claimed it'", () => {
+    const v = staleTaskVerdict({ ...practice, seat_exhausted_until: reset }, null, alarmAt);
+    expect(v).toMatchObject({ stale: false, why: "waiting_for_reset", until: reset });
+    expect(heldForReset({ parked: true, seat_exhausted_until: reset }, alarmAt)).toEqual({ held: true, until: reset });
+  });
+  it("the same run with no reset, or a reset already past, is still said (the live fault keeps its voice)", () => {
+    expect(staleTaskVerdict({ ...practice, seat_exhausted_until: null }, null, alarmAt)).toMatchObject({ stale: true, why: "never_claimed" });
+    expect(staleTaskVerdict({ ...practice, seat_exhausted_until: alarmAt - 1 }, null, alarmAt)).toMatchObject({ stale: true, why: "never_claimed" });
+    expect(heldForReset({ parked: true, seat_exhausted_until: alarmAt }, alarmAt).held).toBe(false);
+  });
+  it("only a parked run is held: a claimed run on a spent seat is judged as work", () => {
+    expect(heldForReset({ parked: false, seat_exhausted_until: reset }, alarmAt)).toEqual({ held: false, until: null });
+    const claimed = { ...practice, parked: false, claimed_at: practice.started_at, seat_exhausted_until: reset };
+    expect(staleTaskVerdict(claimed, null, alarmAt)).toMatchObject({ stale: true, why: "no_progress" });
   });
 });
 
