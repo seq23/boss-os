@@ -1176,6 +1176,16 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     expect(run("loop_discovery_weekly", { workflows: [] }).status).toBe("fail");
   });
 
+  it("f7 and f12 accept an immutable pin to the shared reusable workflow", () => {
+    const pin = "00894c9ac41385d33297eee905a6ced10b32acc7";
+    const caller = { name: "search-loop.yml", text: CALLER.replace("@v1", `@${pin} # reviewed pin`) };
+    const workflows = [caller];
+    expect(run("loop_discovery_weekly", { workflows }).status).toBe("pass");
+    expect(run("search_loop_adopted", { workflows }).status).toBe("pass");
+    const malformed = { ...caller, text: caller.text.replace(pin, pin.slice(1)) };
+    expect(run("search_loop_adopted", { workflows: [malformed] }).status).toBe("fail");
+  });
+
   it("f8: publishing is held to a cap that grows with results; same-intent searches strengthen an existing page", () => {
     const ok = run("loop_pace");
     expect(ok.status).toBe("pass");
