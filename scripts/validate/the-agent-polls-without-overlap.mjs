@@ -34,7 +34,10 @@ import { spawnSync, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MAC_POLL_CLASS, macLooksAt, macWindowWords } from "../../src/shared/boss/schedule/clock.mjs";
+import { MAC_POLL_CLASS, MAC_POLL_EVERY_MS, macLooksAt, macWindowWords } from "../../src/shared/boss/schedule/clock.mjs";
+
+/** The poll's StartInterval, in seconds, from the one definition of its cadence (clock.mjs). */
+export const POLL_SECONDS = MAC_POLL_EVERY_MS / 1000;
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const INSTALLER = "scripts/ops/install-agent-launchd.sh";
@@ -87,7 +90,7 @@ export function installerProblems(text) {
   const poll = text.match(/cat > "\$POLL_PLIST" <<POLLEOF([\s\S]*?)POLLEOF/)?.[1] ?? "";
   if (!poll) out.push("The installer writes no poll plist (no POLLEOF heredoc).");
   else {
-    if (!/<key>StartInterval<\/key><integer>300<\/integer>/.test(poll)) out.push("The poll is not StartInterval 300 (five minutes).");
+    if (!new RegExp(`<key>StartInterval</key><integer>${POLL_SECONDS}</integer>`).test(poll)) out.push(`The poll is not StartInterval ${POLL_SECONDS} (clock.mjs MAC_POLL_EVERY_MS), so the reaper would count claim chances her Mac never had.`);
     if (/StartCalendarInterval/.test(poll)) out.push("The poll uses StartCalendarInterval; the screen's slot list is the FIXED job's and must stay its own.");
     if (!/agent-claim\.sh --poll<\/string>/.test(poll)) out.push("The poll does not run agent-claim.sh --poll.");
     if (!/<key>BOSS_OS_DEVICE_ID<\/key>/.test(poll)) out.push("The poll does not carry BOSS_OS_DEVICE_ID, so every claim would die on the missing device id.");
@@ -442,16 +445,18 @@ function migrationFiles() {
 }
 
 const selfTest = process.argv.includes("--self-test");
+// Run only as a script: validate:claim-deadline imports briefingDueMinute from here, one reader for one fact.
+const asScript = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
 
-if (selfTest) {
+if (asScript && selfTest) {
   const real = readFileSync(join(ROOT, INSTALLER), "utf8");
   const results = [];
   const check = (name, ok) => results.push([name, ok]);
 
   check("the real installer is clean", installerProblems(real).length === 0);
-  check("a poll that is not every five minutes is caught", installerProblems(real.replace("<integer>300</integer>", "<integer>30</integer>")).length > 0);
+  check("a poll that is not every five minutes is caught", installerProblems(real.replace(`<integer>${POLL_SECONDS}</integer>`, "<integer>30</integer>")).length > 0);
   check("a poll without the poll flag is caught", installerProblems(real.replace("agent-claim.sh --poll</string>", "agent-claim.sh</string>")).length > 0);
-  check("a poll on the calendar list is caught", installerProblems(real.replace("<key>StartInterval</key><integer>300</integer>", "<key>StartCalendarInterval</key><array/>")).length > 0);
+  check("a poll on the calendar list is caught", installerProblems(real.replace(`<key>StartInterval</key><integer>${POLL_SECONDS}</integer>`, "<key>StartCalendarInterval</key><array/>")).length > 0);
   check("a fixed job that bypasses the wrapper is caught", installerProblems(real.replace("; $REPO/scripts/ops/agent-claim.sh</string>", "; cd $REPO &amp;&amp; npm run --silent vault:run -- node scripts/sync-agent/agent.mjs work-once</string>")).length > 0);
   check("a poll with no device id is caught", installerProblems(real.replace(/(<key>Label<\/key><string>\$POLL_LABEL<\/string>[\s\S]*?)<key>BOSS_OS_DEVICE_ID<\/key>/, "$1<key>OTHER</key>")).length > 0);
 
@@ -517,7 +522,7 @@ if (selfTest) {
   for (const [name, ok] of results) console.log(`${ok ? "ok  " : "FAIL"} ${name}`);
   if (failed.length) process.exit(1);
   console.log(`SELF-TEST PASSED: ${results.length}/${results.length} cases.`);
-} else {
+} else if (asScript) {
   const problems = [
     ...installerProblems(readFileSync(join(ROOT, INSTALLER), "utf8")),
     ...scheduleProblems(JSON.parse(readFileSync(join(ROOT, MANIFEST), "utf8")), briefingDueMinute(migrationFiles())),

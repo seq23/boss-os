@@ -8,6 +8,9 @@ import { taskToken } from "../../../shared/boss/service/waits.mjs";
 import { logEvent } from "../lib/log";
 import { dayIdInZone, wallClock, weekIdInZone, OWNER_TIMEZONE } from "@shared/boss/timezone";
 import { materialiseDueDuties } from "./materialise";
+import { macLastSeen, MAC_SEEN_MS } from "../queue/freeRung";
+import { claimerTakesWorkAt } from "../backends/claimDeadline";
+import { MAC_REST } from "../../../shared/boss/schedule/clock.mjs";
 import { sourcesReachable, type Reach } from "./floors";
 import {
   applyMarketData, assessBriefing, checkedThrough, stripExcludedSections, briefingFloor, BRIEFING_FLOOR,
@@ -437,20 +440,45 @@ export function briefingRetryWindowOpen(now: number): boolean {
   return wallClock(now).h < 12;
 }
 
+/** "tomorrow's 04:00 run", read from the duty's own row; the migration that moves it moves these words. */
+async function tomorrowsRun(env: Env): Promise<string> {
+  const row = await env.DB
+    .prepare(`SELECT local_hour, local_minute FROM standing_duties WHERE id = 'duty_exec_intel'`)
+    .first<{ local_hour: number | null; local_minute: number | null }>()
+    .catch(() => null);
+  if (typeof row?.local_hour !== "number") return "tomorrow morning's run";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `tomorrow's ${pad(row.local_hour)}:${pad(row.local_minute ?? 0)} run`;
+}
+
 /**
  * Re-queue the briefing after a failed delivery, at most three attempts a morning and none after
- * noon Central. Returns whether it did and the sentence her screen carries either way.
+ * noon Central, and ONLY when something can claim it (2 Dec 2026): her Mac seen polling recently and
+ * its claimer inside its hours. A retry nothing can claim re-arms the morning email's wait for a run
+ * that cannot move, and tells her a slot that is not coming. `macSeenAt` is passed by a caller that
+ * just heard from her Mac (a seat's delivery); otherwise it is read. Returns whether it queued one and
+ * the sentence her screen carries either way.
  */
-export async function retryFailedBriefing(env: Env, forDay: string, now: number): Promise<{ queued: boolean; why: string }> {
+export async function retryFailedBriefing(
+  env: Env, forDay: string, now: number, opts: { macSeenAt?: number | null } = {},
+): Promise<{ queued: boolean; why: string }> {
   const wc = wallClock(now);
-  if (!briefingRetryWindowOpen(now)) return { queued: false, why: "No retry: it is past noon Central; tomorrow's 06:00 run is the next attempt." };
+  if (!briefingRetryWindowOpen(now)) return { queued: false, why: `No retry: it is past noon Central; ${await tomorrowsRun(env)} is the next attempt.` };
+  const seenAt = opts.macSeenAt !== undefined ? opts.macSeenAt : await macLastSeen(env);
+  if (!claimerTakesWorkAt(now)) {
+    const back = `${String(Math.floor(MAC_REST[1] / 60)).padStart(2, "0")}:${String(MAC_REST[1] % 60).padStart(2, "0")}`;
+    return { queued: false, why: `No retry: your Mac takes no work until ${back} Central, so a retry now would sit unclaimed; ${await tomorrowsRun(env)} is the next attempt.` };
+  }
+  if (seenAt === null || now - seenAt >= MAC_SEEN_MS) {
+    return { queued: false, why: `No retry: your Mac has not checked for work ${seenAt === null ? "at all" : "in the last half hour"}, so nothing would claim it; ${await tomorrowsRun(env)} is the next attempt.` };
+  }
   const dayStart = now - ((wc.h * 60 + wc.min) * 60_000);
   const attempts = await env.DB
     .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE created_at >= ? AND input LIKE '%"delivers":"executive_reports"%'`)
     .bind(dayStart)
     .first<{ n: number }>()
     .catch(() => ({ n: 0 }));
-  if ((attempts?.n ?? 0) >= 3) return { queued: false, why: `No retry: ${attempts?.n} attempts already today; tomorrow's 06:00 run is the next.` };
+  if ((attempts?.n ?? 0) >= 3) return { queued: false, why: `No retry: ${attempts?.n} attempts already today; ${await tomorrowsRun(env)} is the next.` };
   try {
     const out = await materialiseDueDuties(env, now, "duty_exec_intel");
     if (out.fired.length > 0) {
@@ -723,11 +751,14 @@ export async function deliverExecutiveReport(
    * Her brief: "the run must never exit silent — a failed run delivers a named notice with the
    * reason and the retry time." On 9 September the run failed at 12:07Z and that was the day's
    * report: nothing re-queued it, and the block read "failed" until the next morning. Now a failed
-   * delivery re-materialises the duty once, and the Mac's next slot (04:35 / 05:05 / 10:15 Central)
-   * claims the new task. Three attempts a morning, none after noon Central — a retry that costs a
+   * delivery re-materialises the duty once, and the Mac's five-minute poll claims the new task
+   * (none while her Mac rests or is not seen: a retry nothing can claim is a promise nothing keeps). Three attempts a morning, none after noon Central — a retry that costs a
    * run each time must not turn a broken feed into six runs a day.
    */
-  const retry = honest === "failed" ? await retryFailedBriefing(env, forDay, now) : { queued: false, why: "" };
+  // A seat's delivery is her Mac speaking now; a cloud rung's says nothing about her Mac, so it is read.
+  const retry = honest === "failed"
+    ? await retryFailedBriefing(env, forDay, now, args.writtenBy?.kind === "cloud_rung" ? {} : { macSeenAt: now })
+    : { queued: false, why: "" };
 
   const summary =
     asText(args.report?.summary) ??

@@ -344,7 +344,7 @@ export default {
      * her Mac at 04:00 and claimed at the 04:05 slot. Both rode the hourly tick, so a due duty waited up to
      * an hour to become a task and a task waited for the next drain to reach a seat. In ONE waitUntil and
      * in that order on purpose: a duty that comes due on this tick is drained on this tick, and the drain
-     * still runs when the clock fails. Only here: this tick fires at :00 too, and two ticks materialising
+     * still runs when the clock fails. The reaper rides here too, its own waitUntil. Only here: this tick fires at :00 too, and two ticks materialising
      * the same duty at once would race on its clock. Beside them, each in its own waitUntil, the "no Got it
      * yet" alarm and Boss OS's own clock for its GitHub jobs (21 Nov 2026: GitHub's schedule event stopped
      * being a clock). wrangler.toml [triggers].
@@ -366,6 +366,15 @@ export default {
             .then((r) => { if (r.ran || r.failed || r.dead) console.log("boss task drain", JSON.stringify(r)); })
             .catch((err) => console.error("boss task drain failed", err)),
         );
+        // THE REAPER rides the tick that moves work (2 Dec 2026, Camille's briefing late again): a run
+        // nobody claimed is judged in the claimer's own five-minute polls (boss/backends/claimDeadline.ts),
+        // so it must be judged as often, and the 07:00 cutoff before the morning email's 07:10 run. It was
+        // on the hourly tick, where a twenty-minute deadline is read up to an hour late. Its own waitUntil.
+        ctx.waitUntil(
+          runBossReaper(toBossEnvForCron(env), now.getTime()).then((r) => {
+            if (r.reaped.length) console.log("boss silent runs reaped", JSON.stringify(r.reaped));
+          }).catch((err) => console.error("boss reaper failed", err)),
+        );
       }
       return;
     }
@@ -380,15 +389,6 @@ export default {
     ctx.waitUntil(
       runBossDuties(toBossEnvForCron(env), now.getTime()).catch((err) => {
         console.error("boss hourly chores failed", err);
-      }),
-    );
-    // A run a machine claimed and never reported is failed here, on the hour, rather than left
-    // reading `running` until somebody notices. See boss/backends/reap.ts.
-    ctx.waitUntil(
-      runBossReaper(toBossEnvForCron(env), now.getTime()).then((r) => {
-        if (r.reaped.length) console.log("boss silent runs reaped", JSON.stringify(r.reaped));
-      }).catch((err) => {
-        console.error("boss reaper failed", err);
       }),
     );
     // Monique's outreach: replies, brakes, sends inside the cap and window, list building.

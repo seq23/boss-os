@@ -1,7 +1,9 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { all, insertTask, row, uid } from "./helpers";
-import { isSilent, isUnclaimed, reapSilentRuns, silenceAllowedMs, REAP_FLOOR_MS, UNCLAIMED_ALLOWED_MS } from "../../src/worker/boss/backends/reap";
+import { isSilent, isUnclaimed, reapSilentRuns, silenceAllowedMs, REAP_FLOOR_MS, UNCLAIMED_ALLOWED_MS, MORNING_CLAIM_ALLOWED_MS } from "../../src/worker/boss/backends/reap";
+import { CLAIM_POLLS, unclaimedReason } from "../../src/worker/boss/backends/claimDeadline";
+import { MAC_POLL_EVERY_MS } from "../../src/shared/boss/schedule/clock.mjs";
 
 /**
  * A RUN THE MACHINE CLAIMED AND NEVER REPORTED IS FAILED, NOT LEFT `running`.
@@ -56,10 +58,10 @@ describe("the silence a run is allowed", () => {
  * nothing could ever end it and nothing said so. She got no brief and no reason.
  */
 describe("the wait a parked run is allowed before anybody claims it", () => {
-  it("is a full day, so a quiet night is never a fault", () => {
+  it("is a full day for work with no morning to miss, so a Mac away for a night is never a wall of failures", () => {
     const now = Date.now();
     expect(UNCLAIMED_ALLOWED_MS).toBe(24 * HOUR);
-    // The overnight gap between the claimer's last evening fire and its first morning one.
+    // Ordinary work parked twelve hours ago, her Mac away overnight: still waiting.
     expect(isUnclaimed({ claimed_at: null, started_at: now - 12 * HOUR }, now)).toBe(false);
     expect(isUnclaimed({ claimed_at: null, started_at: now - 25 * HOUR }, now)).toBe(true);
     // A claimed run is never judged by this rule, however old.
@@ -94,7 +96,7 @@ describe("a parked run held for a usage reset is not reaped (30 Nov 2026, alarm 
   });
 });
 
-describe("the reaper on the hourly tick", () => {
+describe("the reaper", () => {
   it("fails a silent run and its task, audits it, and leaves everything else alone", async () => {
     const task = await insertTask({ status: "running", title: "Executive Intelligence Report" });
     const silent = await claimedRun({ task_id: task, claimed_at: Date.now() - 61 * HOUR });
@@ -151,16 +153,20 @@ describe("the reaper on the hourly tick", () => {
   });
 });
 
-describe("a reaped briefing recovers the morning", () => {
+describe("a reaped briefing recovers the morning, only when something can claim the retry", () => {
+  // 4 Nov 2026 is CST: 16:30Z is 10:30 Central, inside the claimer's hours; 15:00Z is 09:00, her Mac's rest.
   it.each([
-    ["briefing before noon", "2026-11-04T15:00:00Z", true, 1, 1],
-    ["several briefings queue only one retry", "2026-11-04T15:00:00Z", true, 2, 1],
-    ["other work", "2026-11-04T15:00:00Z", false, 1, 0],
-    ["briefing at noon", "2026-11-04T18:00:00Z", true, 1, 0],
-    ["briefing after noon", "2026-11-04T19:00:00Z", true, 1, 0],
-    ["three attempts already", "2026-11-04T15:00:00Z", true, 3, 0],
-  ])("%s", async (_label, clock, briefing, count, expected) => {
+    ["briefing before noon", "2026-11-04T16:30:00Z", true, 1, 1, true],
+    ["several briefings queue only one retry", "2026-11-04T16:30:00Z", true, 2, 1, true],
+    ["other work", "2026-11-04T16:30:00Z", false, 1, 0, true],
+    ["briefing at noon", "2026-11-04T18:00:00Z", true, 1, 0, true],
+    ["briefing after noon", "2026-11-04T19:00:00Z", true, 1, 0, true],
+    ["three attempts already", "2026-11-04T16:30:00Z", true, 3, 0, true],
+    ["briefing while her Mac rests (09:00)", "2026-11-04T15:00:00Z", true, 1, 0, true],
+    ["briefing with her Mac not seen", "2026-11-04T16:30:00Z", true, 1, 0, false],
+  ])("%s", async (_label, clock, briefing, count, expected, macThere) => {
     const now = Date.parse(clock);
+    await seenMac(macThere ? now - 60_000 : null);
     for (let i = 0; i < count; i++) {
       const task = await insertTask({ status: "running", input: JSON.stringify({ delivers: briefing ? "executive_reports" : "other" }) });
       await env.DB.prepare(`UPDATE tasks SET created_at = ? WHERE id = ?`).bind(now - 2 * HOUR, task).run();
@@ -173,5 +179,96 @@ describe("a reaped briefing recovers the morning", () => {
     if (expected) expect(JSON.parse(queued[0].input).delivers).toBe("executive_reports");
     await reapSilentRuns(env as never, now);
     expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(expected);
+    await seenMac(null);
+  });
+});
+
+/**
+ * ─── THE MORNING'S WORK IS JUDGED IN THE CLAIMER'S OWN POLLS, 2 DECEMBER 2026 ─────────
+ *
+ * Camille's briefing was not there by 07:45 Central. Due 04:00, her Mac polling every five minutes since
+ * 27 Nov, and still a run nobody claimed was judged against 24 hours, so it read `running` all morning,
+ * the email waited on it and no retry could be queued. 2 Dec 2026 is CST: 04:00 Central = 10:00Z.
+ */
+const at = (h: number, m = 0) => Date.UTC(2026, 11, 2, h + 6, m);
+const BRIEFING = JSON.stringify({ delivers: "executive_reports" });
+
+async function seenMac(lastSeen: number | null) {
+  await env.DB.prepare(`DELETE FROM sync_device WHERE device_id = 'fixture-mac'`).run();
+  if (lastSeen !== null) {
+    await env.DB.prepare(`INSERT INTO sync_device (device_id, kind, label, last_seen_at) VALUES ('fixture-mac', 'private', 'Fixture Mac', ?)`)
+      .bind(lastSeen).run();
+  }
+}
+
+async function parkedBriefing(parkedAt: number, input: string | null = BRIEFING) {
+  const task = await insertTask({ status: "running", title: "Executive Intelligence Report", input });
+  await env.DB.prepare(`UPDATE tasks SET created_at = ? WHERE id = ?`).bind(parkedAt, task).run();
+  const id = uid("brn");
+  await env.DB
+    .prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,?,'bk_claude_code','{}',?,NULL,'running')`)
+    .bind(id, task, parkedAt)
+    .run();
+  return { id, task };
+}
+
+describe("the morning's deadline is the claimer's own cadence", () => {
+  it("is CLAIM_POLLS of her Mac's polls, never a literal", () => {
+    expect(MORNING_CLAIM_ALLOWED_MS).toBe(CLAIM_POLLS * MAC_POLL_EVERY_MS);
+    expect(MORNING_CLAIM_ALLOWED_MS).toBe(20 * 60_000);
+  });
+  it("the pure rule: passed over with her Mac polling, held with her Mac away until 07:00", () => {
+    const run = { claimed_at: null, started_at: at(4), input: BRIEFING };
+    expect(unclaimedReason(run, at(4, 20), at(4, 20))).toBe("passed_over");
+    expect(unclaimedReason(run, at(4, 15), at(4, 15))).toBeNull();
+    expect(unclaimedReason(run, at(4, 10), at(6, 55))).toBeNull();
+    expect(unclaimedReason(run, null, at(6, 55))).toBeNull();
+    expect(unclaimedReason(run, null, at(7, 0))).toBe("hours_closed");
+    // Ordinary work at the same moment, her Mac polling: untouched.
+    expect(unclaimedReason({ ...run, input: JSON.stringify({ delivers: "practice_week" }) }, at(7, 20), at(7, 25))).toBeNull();
+    expect(isUnclaimed({ ...run, input: JSON.stringify({ delivers: "practice_week" }) }, at(7, 25), at(7, 20))).toBe(false);
+  });
+});
+
+describe("the reaper on the five-minute tick and the morning's briefing", () => {
+  it("a briefing parked 25 minutes with her Mac polling is failed, says so with the facts, and is retried", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
+    await seenMac(at(4, 25));
+    const { id, task } = await parkedBriefing(at(4));
+    const r = await reapSilentRuns(env as never, at(4, 25));
+    expect(r.reaped).toContain(id);
+    const run = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, id);
+    expect(run.status).toBe("failed");
+    expect(run.error).toMatch(/No device claimed this run in the 25 minutes since it was parked \(5 chances to claim it\)/);
+    expect(run.error).toMatch(/last seen polling at .*04:25 Central/);
+    expect(run.error).toMatch(/polling but not taking this work/);
+    expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, task)).status).toBe("failed");
+    const queued = await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`);
+    expect(queued).toHaveLength(1);
+    const ev = await row<any>(`SELECT detail FROM system_events WHERE event = 'run_never_claimed' AND entity_id = ? ORDER BY ts DESC LIMIT 1`, task);
+    expect(JSON.parse(ev.detail)).toMatchObject({ reason: "passed_over", waited_minutes: 25, claim_chances: 5, mac_last_seen_at: at(4, 25) });
+    await seenMac(null);
+  });
+
+  it("the same with her Mac unseen is left claimable until 07:00, then failed with no retry nothing could claim", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
+    await seenMac(null);
+    const { id } = await parkedBriefing(at(4));
+    expect((await reapSilentRuns(env as never, at(4, 25))).reaped).not.toContain(id);
+    expect((await reapSilentRuns(env as never, at(6, 55))).reaped).not.toContain(id);
+    expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
+    expect((await reapSilentRuns(env as never, at(7, 0))).reaped).toContain(id);
+    const run = await row<any>(`SELECT error FROM backend_runs WHERE id = ?`, id);
+    expect(run.error).toMatch(/Her Mac has never been seen polling/);
+    expect(run.error).toMatch(/hours for taking work closed at 07:00 Central/);
+    expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(0);
+  });
+
+  it("ordinary work parked 25 minutes with her Mac polling is untouched", async () => {
+    await seenMac(at(4, 25));
+    const { id } = await parkedBriefing(at(4), JSON.stringify({ delivers: "practice_week" }));
+    expect((await reapSilentRuns(env as never, at(4, 25))).reaped).not.toContain(id);
+    expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
+    await seenMac(null);
   });
 });

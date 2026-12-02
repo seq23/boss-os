@@ -22,7 +22,6 @@ describe("the Worker's scheduled() handler", () => {
   it("runs every Boss lane, each in its own waitUntil", () => {
     const lanes = [
       "runBossDuties(",
-      "runBossReaper(",
       "runBossOutreach(",
       "runBossEightraise(",
       "runBossOpenLoops(",
@@ -38,7 +37,11 @@ describe("the Worker's scheduled() handler", () => {
     // then drain): one waitUntil each.
     expect(fiveStart).toBeGreaterThan(-1);
     expect(five).toContain("routeSimoneWhenMacIsDown(");
-    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(4);
+    // The reaper rides the tick that moves work (2 Dec 2026): a run nobody claimed is judged in the
+    // claimer's five-minute polls, so never on the hourly tick, where its deadline is read an hour late.
+    expect(five).toContain("runBossReaper(");
+    expect(hourly).not.toContain("runBossReaper(");
+    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(5);
   });
 
   /*
@@ -61,7 +64,7 @@ describe("the Worker's scheduled() handler", () => {
     }
     const held = five.slice(fiveStop, close);
     expect(close, "the owner's stop block never closes").toBeGreaterThan(fiveStop);
-    for (const call of ["runBossCloudClock(", "routeSimoneWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks("]) {
+    for (const call of ["runBossCloudClock(", "routeSimoneWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper("]) {
       expect(held, `${call} runs outside the owner's stop`).toContain(call);
     }
     expect(five.slice(close), "work runs after the owner's stop block").not.toMatch(/ctx\.waitUntil\(/);

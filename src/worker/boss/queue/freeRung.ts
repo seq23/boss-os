@@ -181,10 +181,20 @@ export const MAC_SEEN_MS = 30 * 60_000;
  * (the e2e machine has no Mac at all).
  */
 export async function macSeen(env: Env, now = Date.now()): Promise<boolean> {
+  const seen = await macLastSeen(env);
+  return seen !== null && now - seen < MAC_SEEN_MS;
+}
+
+/**
+ * When her Mac's agent last polled or claimed (epoch ms), or null when no private device ever has or
+ * the read failed. The one query for it: the reaper reads it to tell "her Mac was there and passed the
+ * work over" from "nothing was there to claim it" (backends/reap.ts).
+ */
+export async function macLastSeen(env: Env): Promise<number | null> {
   const row = await env.DB
     .prepare(`SELECT MAX(last_seen_at) AS seen FROM sync_device WHERE kind = 'private' AND revoked_at IS NULL`)
     .first<{ seen: number | null }>().catch(() => null);
-  return typeof row?.seen === "number" && now - row.seen < MAC_SEEN_MS;
+  return typeof row?.seen === "number" ? row.seen : null;
 }
 
 /** A seat that can take work now: enabled, not marked spent, and her Mac seen recently. */

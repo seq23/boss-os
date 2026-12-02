@@ -593,7 +593,7 @@
     "boss-nightly": {"owner": "Simone", "kind": "plumbing", "call": "runBossNightly"},
     "boss-os-mail-alarm": {"owner": "Simone", "kind": "plumbing"},
     "boss-os-wrangler-toml": {"owner": "Kendra", "kind": "plumbing"},
-    "boss-reaper": {"owner": "Simone", "kind": "plumbing", "call": "runBossReaper"},
+    "boss-reaper": {"owner": "Simone", "kind": "plumbing", "call": "runBossReaper", "schedule": "boss-os-mail-alarm"},
     "brains-cohesion": {"owner": "Zora", "kind": "plumbing", "call": "runBrainsCohesion"},
     "brains-pull": {"owner": "Zora", "kind": "plumbing"},
     "brokerage-sourcing": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
