@@ -1001,7 +1001,7 @@ result and retry, and her own messages are claimed ahead of them. A run that did
 stopped is released with that work (`partial`): it is kept on the task (`simone_done`, one
 `partial` event) and the retry is told it is done. A run that produced nothing is retried once; the
 second empty run fails the task with one "NOT WORKING: Simone’s run produced nothing" line on
-Updates for a daily unit, and in her inbox when she asked for the work. A HANDOFF item that fails the check is dropped with a
+Updates for a daily unit, and in her inbox when she asked for the work. A run that said nothing is named by how it ended (2 Dec 2026): the launcher's exit code, timeout or missing launcher (`sessionEnding`, read through the one shared `runOutcome` Noelle's runner uses too), never `NO_OUTPUT_LINE`, which is kept for a session that spoke and left out its closing line; a Claude usage limit (`CLAUDE_LIMIT`, ai-run exit 76 under `AI_RUN_NO_CREDIT=1`) is released as neither empty nor partial, so the task waits for her next tick. A HANDOFF item that fails the check is dropped with a
 `HANDOFF_DROPPED` line in her reply and the other items kept; a handoff with no permission envelope
 or a 4xx refusal fails that handoff only, and an outage leaves the rest admitted for the retry. In
 the shared Mac reads (`askClaudeJson`), a refused call is told back on the next try, and a read with a

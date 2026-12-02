@@ -17,7 +17,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
-import { finish, personaText, retryBlock, retryLeft, stopBody, tickDecision, MAX_TRIES } from "../scripts/ops/noelle.mjs";
+import { finish, runOutcome, runResult, personaText, retryBlock, retryLeft, stopBody, tickDecision, MAX_TRIES } from "../scripts/ops/noelle.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { wakeMemory } from "../scripts/ops/lib/noelle-memory.mjs";
 
@@ -104,6 +104,12 @@ describe("2 and 3. 23 Nov: a failed render or a step error skips that piece; /do
     const out = await r.go();
     expect(out).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", final: false });
     expect(r.done().line).toMatch(/refused calls not counted/);
+  });
+  it("runOutcome, the one ending both runners share, keeps her NO_CLAUDE_RESULT code and sentence", () => {
+    expect(runOutcome(runResult(""))).toEqual({ ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [] });
+    expect(runOutcome(runResult('{"type":"assistant"}\nnot json')).reply).toBe("");
+    expect(runOutcome(runResult(""), { code: "CLAUDE_LIMIT", why: "out of usage" })).toMatchObject({ code: "CLAUDE_LIMIT", line: "NAMED STOP [CLAUDE_LIMIT] out of usage", reply: "" });
+    expect(runOutcome(runResult(JSON.stringify({ type: "result", subtype: "success", result: "Done.\nOUTPUT: 1 done" })))).toMatchObject({ ok: true });
   });
 });
 

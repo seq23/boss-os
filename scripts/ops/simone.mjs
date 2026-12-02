@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { bossMachine, runResult, runVerdict, untrusted } from "./noelle.mjs";
+import { bossMachine, runOutcome, runResult, untrusted } from "./noelle.mjs";
 import { runAs } from "./lib/ai-run.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
@@ -15,6 +15,7 @@ import { listenForSimoneTools } from "./lib/simone-tools.mjs";
 import { clip, latestNote, memoryFile } from "./lib/noelle-memory.mjs";
 import { readAssignments, routingInstructions } from "../../src/shared/boss/intake/simoneRouting.mjs";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
+import { CLAUDE_LIMIT_EXIT } from "../../src/shared/boss/aiRoles.mjs";
 import { OPERATIONS_PAGE_ROWS, SIMONE_RUN_TURNS, SIMONE_TOOL_STEPS } from "../../src/shared/boss/simoneBudget.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
@@ -118,11 +119,32 @@ export function childEnvironment(env, home, settings, promptFile) {
     GIT_TERMINAL_PROMPT: "0",
     CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
     AI_RUN_NO_CLAUDE_FALLBACK: "1",
+    // A usage limit is a named stop (rc 76) that waits for her next tick, never a rerun on paid API credit.
+    AI_RUN_NO_CREDIT: "1",
     AI_RUN_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config --tools ${SIMONE_TOOLS.join(",")} --max-turns ${SIMONE_RUN_TURNS} --output-format stream-json --verbose --append-system-prompt-file ${promptFile}`,
   };
 }
 
-const failedRun = () => ({ log: "", successful: false, receipts: [] });
+const failedRun = () => ({ log: "", successful: false, receipts: [], ending: { code: "RUN_FAILED", why: "the launcher stopped before her session could end" } });
+
+/** Endings that wait for her next tick: released with neither `zero` nor `partial`, so the task goes back to queued. */
+export const WAIT_ENDINGS = Object.freeze(["CLAUDE_LIMIT", "CODEX_LIMIT"]);
+
+/**
+ * HOW THE LAUNCHER SAYS HER SESSION ENDED (2 Dec 2026). runAs's own facts — the exit code, the timeout, the
+ * reason it could not start — become a named ending; `why` holds launcher facts only, never a word of her output,
+ * because it reaches the run log. null when the session exited cleanly.
+ */
+export function sessionEnding({ code, timedOut = false, unavailable = null, codexLimit = null } = {}, { timeoutMin = 60 } = {}) {
+  if (unavailable === "AI_RUN_MISSING") return { code: "AI_RUN_MISSING", why: "the ai-run launcher is not installed on the Mac" };
+  if (unavailable === "AI_RUN_FAILED_TO_START") return { code: "AI_RUN_FAILED_TO_START", why: "the ai-run launcher could not be started" };
+  if (unavailable === "CODEX_UNAVAILABLE") return { code: "CODEX_UNAVAILABLE", why: `ai-run exited ${code}: Codex was unavailable` };
+  if (timedOut) return { code: "SESSION_TIMEOUT", why: `her session passed its ${timeoutMin}-minute limit and was stopped` };
+  if (codexLimit) return { code: "CODEX_LIMIT", why: `Codex is out of usage (resets ${codexLimit.resets ?? "unknown"}); her next tick retries` };
+  if (code === CLAUDE_LIMIT_EXIT) return { code: "CLAUDE_LIMIT", why: `ai-run exited ${CLAUDE_LIMIT_EXIT}: Claude is out of usage; her next tick retries` };
+  if (code !== 0) return { code: "CLAUDE_SESSION_FAILED", why: `ai-run exited ${code ?? "without a code"} on the Claude provider` };
+  return null;
+}
 
 const clipWords = (value) => {
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
@@ -167,6 +189,7 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
   const prior = Array.isArray(call.message?.simone_done) ? call.message.simone_done : [];
   const priorWork = prior.flatMap((done) => Array.isArray(done?.work) ? done.work.filter((w) => typeof w === "string" && w.trim()) : []);
   let code = "RUN_FAILED";
+  let why = "";
   let work = [];
   let release = {};
   try {
@@ -178,12 +201,18 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     }
     const prompt = simonePrompt(call);
     let attempt = await run(call, prompt).catch(failedRun);
+    const first = attempt;
     if (!attempt.successful && !attempt.receipts?.length && !completedTools(attempt.log).length && fallback) {
       attempt = await fallback(call, prompt).catch(failedRun);
     }
     const { log, successful, receipts = [] } = attempt;
-    const verdict = runVerdict(runResult(log));
+    let verdict = runOutcome(runResult(log), attempt.ending ?? null);
     work = [...completedTools(log), ...receipts].slice(0, 100);
+    // A limit on the first try is the reason when the stand-in produced nothing either: the task waits for her next tick.
+    const limit = [attempt.ending, first.ending].find((e) => WAIT_ENDINGS.includes(e?.code));
+    if (limit && !verdict.ok && !work.length && !verdict.reply) verdict = runOutcome({ json: false }, limit);
+    // Launcher facts only reach the run log: an ending's own why, never a line of her output.
+    why = verdict.ok ? "" : [limit, attempt.ending, first.ending].find((e) => e?.code && e.code === verdict.code)?.why ?? "";
     let reply = verdict.reply;
     let assignments = [];
     if (reply.startsWith("HANDOFF: ")) {
@@ -201,6 +230,7 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     } else if (!successful || (!verdict.ok && !restricted) || (!reply && !assignments.length)) {
       code = verdict.code ?? "RUN_FAILED";
       if (work.length) release = { partial: { text: reply, work } };
+      else if (WAIT_ENDINGS.includes(code)) release = {};
       else if (!reply && empty) release = { zero: true };
     } else if (!worked && !restricted) {
       code = "NOTHING_DONE";
@@ -218,10 +248,11 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     }
   } catch {
     code = "RUN_FAILED";
+    why = "";
     release = work.length ? { partial: { text: "", work } } : {};
   }
   await api("POST", "/release", { ...lease, code, ...release });
-  return { state: "retry", code, id: call.id, ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}) };
+  return { state: "retry", code, id: call.id, ...(why ? { why } : {}), ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}) };
 }
 
 export async function simoneMemory(home) {
@@ -272,12 +303,14 @@ async function runAgent(call, prompt, api, provider = "claude") {
     await writeFile(promptFile, `${rules}\n\n${persona}`, { mode: 0o600 });
     await writeFile(sessionLog, "", { mode: 0o600 });
     await copyFile(join(HERE, "lib", "simone-tool-client.mjs"), join(work, "simone-tool.mjs"));
+    const timeoutMin = 60;
     const result = await runAs("chief.simone", {
       prompt: context,
-      cwd: work, out: sessionLog, timeoutMin: 60,
+      cwd: work, out: sessionLog, timeoutMin,
       env: childEnvironment(process.env, home, settings, promptFile),
     });
-    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts] };
+    const ending = sessionEnding(result, { timeoutMin });
+    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0 && !ending, receipts: [...tools.receipts], ending };
   } finally {
     await tools.close();
   }
@@ -316,18 +349,27 @@ async function runOnCodex({ home, work, socket, prompt }) {
   const env = { HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" };
   const options = { cwd: work, env, timeout: 10_000 };
   const status = await runFile("codex", ["login", "status"], options);
-  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return failedRun();
+  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) {
+    return { log: "", successful: false, receipts: [], ending: { code: "CODEX_NOT_SIGNED_IN", why: "Codex is not signed in to her ChatGPT plan on the Mac" } };
+  }
   const running = runFile("codex", codexAgentArgs(output, socket), {
     ...options, timeout: 45 * 60_000, maxBuffer: 8 * 1024 * 1024,
   });
   running.child.stdin.on("error", () => { /* The exec result reports why the child exited. */ });
   running.child.stdin.end(prompt);
-  const { stdout } = await running;
-  const text = await readFile(output, "utf8");
+  let stdout = "";
+  try {
+    ({ stdout } = await running);
+  } catch (e) {
+    const how = e?.killed ? "was stopped at its 45-minute limit" : `exited ${e?.code ?? "without a code"}`;
+    return { log: "", successful: false, receipts: [], ending: { code: "CODEX_SESSION_FAILED", why: `the Codex stand-in ${how}` } };
+  }
+  const text = await readFile(output, "utf8").catch(() => "");
   return {
     log: JSON.stringify({ type: "result", subtype: "success", result: text }),
     successful: Boolean(text.trim()),
     receipts: codexWebReceipts(stdout),
+    ...(text.trim() ? {} : { ending: { code: "CODEX_SESSION_FAILED", why: "the Codex stand-in exited without a final message" } }),
   };
 }
 
@@ -353,8 +395,8 @@ async function main() {
   if (result.state === "done") console.log(`OUTPUT: 1 Simone run recorded${result.unit ? ` (daily unit ${result.unit})` : ""}`);
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");
-  else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing: one more try, then it stops with a Notices line`); process.exitCode = 1; }
-  else { console.error(`NAMED STOP [${result.code}] Simone's work is queued to retry${result.kept ? ` (${result.kept} finished step(s) kept)` : ""}`); process.exitCode = 1; }
+  else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing: one more try, then it stops with a Notices line${result.why ? ` (${result.why})` : ""}`); process.exitCode = 1; }
+  else { console.error(`NAMED STOP [${result.code}] Simone's work is queued to retry${result.kept ? ` (${result.kept} finished step(s) kept)` : ""}${result.why ? ` (${result.why})` : ""}`); process.exitCode = 1; }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

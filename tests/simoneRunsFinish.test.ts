@@ -7,7 +7,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { runSimone, salvageHandoff, sessionEnding, type SimoneCall } from "../scripts/ops/simone.mjs";
+// @ts-expect-error plain .mjs script, no types
+import { runOutcome, runResult } from "../scripts/ops/noelle.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
 import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
@@ -133,6 +135,108 @@ describe("a stop after real work keeps that work; an empty run is released as em
     };
     expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "done" });
     expect(f.calls[1]!.body.work).toEqual(["queue_errand", "calendar_busy"]);
+  });
+});
+
+/*
+ * A SESSION THAT SAID NOTHING IS NAMED BY HOW IT ENDED (2 Dec 2026, tsk_61426794088a4d544b35a7a8c260ba04: her
+ * daily unit failed as NO_OUTPUT_LINE twice when her session had produced nothing at all; the launcher's own
+ * reason was thrown away). The ending comes from runAs's exit code, timeout and unavailable reason.
+ */
+describe("an empty session is released as its real ending, never NO_OUTPUT_LINE", () => {
+  const cases = [
+    ["a usage limit", { code: 76, timedOut: false, unavailable: null, codexLimit: null }, "CLAUDE_LIMIT", /exited 76/],
+    ["a timeout", { code: null, timedOut: true, unavailable: null, codexLimit: null }, "SESSION_TIMEOUT", /60-minute limit/],
+    ["a missing launcher", { code: 127, timedOut: false, unavailable: "AI_RUN_MISSING", codexLimit: null }, "AI_RUN_MISSING", /not installed/],
+    ["a launcher that would not start", { code: 127, timedOut: false, unavailable: "AI_RUN_FAILED_TO_START", codexLimit: null }, "AI_RUN_FAILED_TO_START", /could not be started/],
+    ["Codex unavailable", { code: 1, timedOut: false, unavailable: "CODEX_UNAVAILABLE", codexLimit: null }, "CODEX_UNAVAILABLE", /Codex was unavailable/],
+    ["a Codex limit", { code: 75, timedOut: false, unavailable: null, codexLimit: { resets: "14:00" } }, "CODEX_LIMIT", /resets 14:00/],
+    ["a non-zero exit", { code: 1, timedOut: false, unavailable: null, codexLimit: null }, "CLAUDE_SESSION_FAILED", /exited 1/],
+  ] as const;
+
+  it("sessionEnding names each shape runAs returns, and a clean exit is no ending", () => {
+    for (const [, shape, code, why] of cases) {
+      const ending = sessionEnding(shape);
+      expect(ending?.code).toBe(code);
+      expect(ending?.why).toMatch(why);
+    }
+    expect(sessionEnding({ code: 0, timedOut: false, unavailable: null, codexLimit: null })).toBeNull();
+    expect(sessionEnding({ code: null, timedOut: true }, { timeoutMin: 45 })?.why).toMatch(/45-minute/);
+  });
+
+  for (const [label, shape, code] of cases) {
+    it(`${label} with an empty session log is released as ${code}`, async () => {
+      const f = fixture();
+      const ending = sessionEnding(shape);
+      const run = async () => ({ log: "", successful: false, ending });
+      const out = await runSimone({ api: f.api, run });
+      expect(out).toMatchObject({ state: "retry", code, why: ending!.why });
+      const release = f.calls.at(-1)!;
+      expect(release.path).toBe("/release");
+      expect(release.body.code).toBe(code);
+      expect(release.body.code).not.toBe("NO_OUTPUT_LINE");
+      expect(release.body.partial).toBeUndefined();
+    });
+  }
+
+  it("a usage limit waits for her next tick: neither zero nor partial, so the task returns to queued", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, ending: sessionEnding({ code: 76 }) });
+    const out = await runSimone({ api: f.api, run });
+    expect(out).not.toHaveProperty("zero");
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
+  });
+
+  it("a usage limit stays the reason when the Codex stand-in produced nothing either", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, ending: sessionEnding({ code: 76 }) });
+    const fallback = async () => ({ log: "", successful: false, ending: { code: "CODEX_NOT_SIGNED_IN", why: "Codex is not signed in" } });
+    expect(await runSimone({ api: f.api, run, fallback })).toMatchObject({ state: "retry", code: "CLAUDE_LIMIT" });
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
+  });
+
+  it("any other empty ending is still the bounded empty run (zero), named by its ending", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, ending: sessionEnding({ code: 1 }) });
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code: "CLAUDE_SESSION_FAILED", zero: true });
+  });
+
+  it("an empty session with no named ending is NO_CLAUDE_RESULT, never NO_OUTPUT_LINE", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false });
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code: "NO_CLAUDE_RESULT", zero: true });
+  });
+
+  it("a session killed mid-stream never puts the raw log into partial text or a reply", async () => {
+    const f = fixture();
+    const log = jsonl(tool("t1", "WebSearch"), ok("t1", "secret-ish page text"), { type: "assistant", message: { content: [{ type: "text", text: "Halfway through" }] } });
+    const run = async () => ({ log, successful: false, ending: sessionEnding({ code: null, timedOut: true }) });
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code: "SESSION_TIMEOUT", kept: 1 });
+    expect(f.calls.some((c) => c.path === "/reply")).toBe(false);
+    const release = f.calls.at(-1)!.body;
+    expect(release.partial).toEqual({ text: "", work: ["WebSearch"] });
+  });
+
+  it("a real final message without its OUTPUT line is still NO_OUTPUT_LINE (the contract is unchanged)", async () => {
+    const f = fixture();
+    const run = async () => ({ log: jsonl(result("I looked at the calendar and stopped.")), successful: true });
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code: "NO_OUTPUT_LINE" });
+    expect(runOutcome(runResult(jsonl(result("Said something.\nOUTPUT: nothing")))).code).toBe("NO_OUTPUT_LINE");
+  });
+
+  it("an error result with nothing said is CLAUDE_SESSION_ERROR, naming the subtype", async () => {
+    const f = fixture();
+    const run = async () => ({ log: jsonl({ type: "result", subtype: "error_during_execution", result: "" }), successful: true });
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code: "CLAUDE_SESSION_ERROR", zero: true });
+    expect(runOutcome(runResult(jsonl({ type: "result", subtype: "error_during_execution", result: "" }))).line).toMatch(/error_during_execution/);
+  });
+
+  it("the run log's why is launcher facts only, never her words", async () => {
+    const f = fixture();
+    const run = async () => ({ log: jsonl(result("Private words she wrote.\nNAMED STOP [CALENDAR_UNAVAILABLE] private detail")), successful: false, ending: sessionEnding({ code: 1 }) });
+    const out = await runSimone({ api: f.api, run });
+    expect(out).toMatchObject({ code: "CALENDAR_UNAVAILABLE" });
+    expect(out).not.toHaveProperty("why");
   });
 });
 

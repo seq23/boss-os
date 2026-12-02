@@ -383,6 +383,25 @@ export function runVerdict({ text, subtype }) {
 }
 
 /**
+ * HOW HER RUN ENDED, ONE PLACE FOR BOTH MAC RUNNERS (2 Dec 2026: Simone's daily unit failed as NO_OUTPUT_LINE when
+ * her session had said nothing at all). A session with no model result is named by the launcher's own reason
+ * (`ending`: { code, why }), else NO_CLAUDE_RESULT; an error result with nothing said is CLAUDE_SESSION_ERROR; only
+ * a session that really spoke is judged by its closing lines (runVerdict). No ending branch carries a reply, so a
+ * raw session log can never be released as her words.
+ */
+export const NO_CLAUDE_RESULT = Object.freeze({ ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [] });
+export function runOutcome(r, ending = null) {
+  const said = r?.json ? String(r.text ?? "").trim() : "";
+  const named = ending?.code ? { ok: false, code: ending.code, line: `NAMED STOP [${ending.code}] ${String(ending.why ?? "the session ended without a result").slice(0, 300)}`, reply: "", skipped: [] } : null;
+  if (!r?.json) return named ?? { ...NO_CLAUDE_RESULT };
+  if (!said && named) return named;
+  if (!said && /^error/.test(r.subtype ?? "") && r.subtype !== "error_max_turns") {
+    return { ok: false, code: "CLAUDE_SESSION_ERROR", line: `NAMED STOP [CLAUDE_SESSION_ERROR] the Claude session ended with ${r.subtype} and said nothing`, reply: "", skipped: [] };
+  }
+  return runVerdict(r);
+}
+
+/**
  * `finish <dir> <log> <slot> <kind> [usage-limited] [transcript]` → finish()'s options. The try comes from
  * NOELLE_TRY; one that cannot be read leaves no retry, so the stop reaches her Notices now.
  */
@@ -392,9 +411,7 @@ export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, 
 
 export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
   const r = runResult(log);
-  const result = r.json ? runVerdict(r) : {
-    ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [],
-  };
+  const result = runOutcome(r);
   let v = limited
     ? { ok: false, code: "CLAUDE_LIMIT", line: "NAMED STOP [CLAUDE_LIMIT] Claude is out of usage", reply: "", skipped: [] }
     : result;
