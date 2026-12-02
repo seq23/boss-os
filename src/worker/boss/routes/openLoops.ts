@@ -27,7 +27,7 @@ import { readSession } from "../auth";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
-import { HER, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
+import { HER, UNDATED_SECTIONS, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { admitTask } from "../tasks/admit";
 import { needsHer } from "../../../shared/boss/mail/noticeGate.mjs";
 
@@ -95,7 +95,7 @@ openLoops.post("/", async (c) => {
   await c.env.DB.prepare(
     `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, created_at, updated_at)
      VALUES (?,?,?,?,?,?,?,?,'open',?,NULL,?,?,?,?)`,
-  ).bind(id, b!.title.trim(), b!.finish_line.trim(), b!.next_step ?? null, owner, section === "parked" ? null : (b!.next_date || null), b!.business, section,
+  ).bind(id, b!.title.trim(), b!.finish_line.trim(), b!.next_step ?? null, owner, UNDATED_SECTIONS.includes(section) ? null : (b!.next_date || null), b!.business, section,
     b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, now, now).run();
   return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() }, 201);
 });
@@ -110,7 +110,7 @@ openLoops.put("/:id", async (c) => {
   if (problems.length) throw badRequest("That edit was not saved", problems.join("; "));
   const next: Record<string, any> = { ...row };
   for (const k of FIELDS) if (b && k in b) next[k] = typeof b[k] === "string" ? b[k].trim() || null : b[k];
-  if (next.section === "parked") next.next_date = null;
+  if (UNDATED_SECTIONS.includes(next.section)) next.next_date = null;
   const proof = proofPrProblem(next);
   if (proof) throw badRequest("That edit was not saved", proof);
   // "Bring back" reopens a parked row, and editing a closed row reopens it only when asked.

@@ -2011,6 +2011,8 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .loops-closed { margin-top: 18px; }
 .loops-proving { margin-top: 18px; }
 .loops-proving .brain-cards { margin-top: 10px; }
+.loops-growth { margin-top: 18px; }
+.loops-growth .brain-cards { margin-top: 10px; }
 .loops-focus { border-color: var(--gold); }
 .loops-confirm input { overflow-wrap: anywhere; }
 /* Decided for you (28 Nov 2026): the Open Loops look, plus a kind chip. */
