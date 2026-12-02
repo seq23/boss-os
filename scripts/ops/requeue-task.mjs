@@ -17,6 +17,8 @@
  *   7  TASK_UNKNOWN    — no task with that id.
  *   8  TASK_TIMED_OUT  — requeued, but neither dispatched, refused nor waiting for a usage reset inside the wait.
  *   0  also when the task is queued under NAMED STOP [USAGE_LIMIT]: it waits for the seat's reset (13 Nov 2026).
+ *   0  also for a task on Simone's seat once it is queued, running or done: her Mac's tick claims it
+ *      (claimSimone) and the queue never dispatches it, so it has no `dispatched` event (2 Dec 2026).
  *
  *   npm run -s vault:run -- node scripts/ops/requeue-task.mjs tsk_m6c2nxx17qyp6qr5
  */
@@ -58,6 +60,14 @@ async function requeue(taskId) {
   return { ok: res.ok, status: res.status, error: json?.error ?? null };
 }
 
+/** A task on Simone's seat: her Mac's tick claims it (src/worker/boss/agents/simone.ts CHIEF), never the queue. */
+export function macClaimed(task) {
+  try {
+    const input = typeof task?.input === "string" ? JSON.parse(task.input) : task?.input;
+    return input?.agent === "simone";
+  } catch { return false; }
+}
+
 /**
  * Waits for the task to leave `failed`-pending-retry limbo: dispatched, refused again, or — for work
  * Boss OS started itself — WAITING for a seat's usage reset (queued under NAMED STOP [USAGE_LIMIT],
@@ -74,6 +84,10 @@ export async function waitForOutcome(taskId, { fetchTask = getTask, pollMs = POL
     const newest = [...events].reverse().find((e) => e.event === "dispatched" || e.event === "named_stop");
     if (data.task.status === "failed") {
       return { outcome: "failed", error: data.task.error ?? "(no reason recorded)", task: data.task };
+    }
+    if (macClaimed(data.task)) {
+      const status = data.task.status;
+      if (status === "queued" || status === "running" || status === "done") return { outcome: "mac_seat", status, task: data.task };
     }
     if (newest?.event === "dispatched") {
       const detail = parse(newest);
@@ -110,6 +124,12 @@ async function main() {
   const out = await waitForOutcome(taskId, { since: requeuedAt - 5000 });
   if (out.outcome === "dispatched") {
     say(`dispatched: run ${out.runId} on ${out.backendId}`);
+    process.exit(0);
+  }
+  if (out.outcome === "mac_seat") {
+    say(out.status === "queued"
+      ? `queued for Simone's next run: her Mac's tick claims it (no error on it now)`
+      : `Simone's Mac run has it: ${out.status}`);
     process.exit(0);
   }
   if (out.outcome === "waiting") {

@@ -46,4 +46,21 @@ describe("requeue-task waitForOutcome", () => {
     const failed = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task: { status: "failed", error: "no" }, events: [] }) });
     expect(failed).toMatchObject({ outcome: "failed", error: "no" });
   });
+
+  it("a task on Simone's seat is claimed by her Mac, never dispatched: queued after the requeue is the outcome", async () => {
+    const task = { status: "queued", error: null, input: JSON.stringify({ agent: "simone", source: "simone_daily", unit: "schedule" }) };
+    const out = await waitForOutcome("tsk_835d6ff96a1f8fc80606f663bb5d8db1", { ...fast, fetchTask: reader({ task, events: [{ event: "requeued" }] }) });
+    expect(out).toMatchObject({ outcome: "mac_seat", status: "queued" });
+    for (const status of ["running", "done"]) {
+      expect(await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task: { ...task, status }, events: [] }) })).toMatchObject({ outcome: "mac_seat", status });
+    }
+    const failed = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task: { ...task, status: "failed", error: "NO_OUTPUT_LINE" }, events: [] }) });
+    expect(failed).toMatchObject({ outcome: "failed", error: "NO_OUTPUT_LINE" });
+  });
+
+  it("a queued task on any other seat still waits for its dispatch", async () => {
+    const task = { status: "queued", input: JSON.stringify({ agent: "danielle" }) };
+    expect((await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task, events: [] }) })).outcome).toBe("timed_out");
+    expect((await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task: { status: "queued", input: "not json" }, events: [] }) })).outcome).toBe("timed_out");
+  });
 });

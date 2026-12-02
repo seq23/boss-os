@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
-import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, runVerdict, runResult, finish, finishOptions, tickDecision, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
+import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, runVerdict, runResult, endOfRun, finish, finishOptions, tickDecision, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { GUARD_DIR, judge, HER_REPOS } from "../scripts/ops/noelle-guard.mjs";
 // @ts-expect-error plain .mjs script, no types
@@ -396,6 +396,29 @@ describe("Claude usage fallback", () => {
     const result = await finish({ dir: home, home, log: "", api, slot: "12:00", kind: "daily", runId, wake, limited: true });
     expect(result).toMatchObject({ ok: false, code: "CLAUDE_LIMIT" });
     expect(calls).toEqual(["/done"]);
+  });
+});
+
+/*
+ * ONE END-OF-RUN JUDGEMENT (2 Dec 2026, rc_m8vcbx3h7a8twdnq): finish() and Simone's runner both call
+ * endOfRun. For Noelle's inputs ({ log, limited }) it answers exactly what finish answered before.
+ */
+describe("endOfRun, shared with Simone's runner", () => {
+  const done = JSON.stringify({ type: "result", subtype: "success", result: "I queued 6 carousels.\nOUTPUT: 6 done - queued", num_turns: 3 });
+  it("a log with a result is judged by its last line, as before", () => {
+    expect(endOfRun({ log: done })).toEqual(runVerdict(runResult(done)));
+  });
+  it("no result is NO_CLAUDE_RESULT with no reply; limited is CLAUDE_LIMIT even over a result", () => {
+    expect(endOfRun({ log: "not json at all" })).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", reply: "", noResult: true,
+      line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result" });
+    expect(endOfRun({ log: done, limited: true })).toMatchObject({ ok: false, code: "CLAUDE_LIMIT", reply: "", line: "NAMED STOP [CLAUDE_LIMIT] Claude is out of usage" });
+  });
+  it("names the launcher's reason when there is no result, and only then", () => {
+    expect(endOfRun({ log: "", exitCode: 76 }).code).toBe("CLAUDE_LIMIT");
+    expect(endOfRun({ log: "", timedOut: true }).code).toBe("RUN_TIMED_OUT");
+    expect(endOfRun({ log: "", unavailable: "AI_RUN_MISSING" }).code).toBe("AI_RUN_MISSING");
+    expect(endOfRun({ log: "", refused: "INPUT_REFUSED" }).code).toBe("INPUT_REFUSED");
+    expect(endOfRun({ log: done, exitCode: 76 })).toMatchObject({ ok: true });
   });
 });
 

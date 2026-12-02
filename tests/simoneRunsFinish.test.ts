@@ -103,7 +103,6 @@ describe("a stop after real work keeps that work; an empty run is released as em
 
   for (const [label, run] of [
     ["a crash", async () => { throw new Error("offline"); }],
-    ["an empty log", async () => ({ log: "", successful: false })],
     ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true })],
   ] as const) {
     it(`${label} is released as an empty run, never as done`, async () => {
@@ -114,6 +113,11 @@ describe("a stop after real work keeps that work; an empty run is released as em
       expect(f.calls[1]!.body.partial).toBeUndefined();
     });
   }
+
+  it("a crash is named by what happened, not NO_OUTPUT_LINE", async () => {
+    const f = fixture();
+    expect(await runSimone({ api: f.api, run: async () => { throw new Error("offline"); } })).toMatchObject({ code: "RUN_CRASHED", zero: true });
+  });
 
   it("an explained stop with no work is neither empty nor partial", async () => {
     const f = fixture();
@@ -178,5 +182,61 @@ describe("a refused call inside a connector read is judged by its output", () =>
     const r = askClaudeJson("Judge the draft.", { run, attempts: 2 });
     expect(r.ok).toBe(false);
     expect((r as { why: string }).why).toContain("PERMISSION_DENIED");
+  });
+});
+
+/*
+ * A RUN THAT NEVER PRODUCED A RESULT IS NOT AN EMPTY RUN (2 Dec 2026, rc_m8vcbx3h7a8twdnq: Simone's daily
+ * schedules unit, tsk_835d6ff96a1f8fc80606f663bb5d8db1, was failed for good as NO_OUTPUT_LINE after two
+ * runs that had never returned a result). Each cause is released under its own name, with no `zero`.
+ */
+describe("a run with no result is a named stop that retries, never an empty run", () => {
+  const events = jsonl(tool("t1", "Bash"), { type: "system", subtype: "init" });
+  for (const [label, attempt, code] of [
+    ["the launcher missing", { log: "", successful: false, exitCode: 127, unavailable: "AI_RUN_MISSING" }, "AI_RUN_MISSING"],
+    ["the launcher failing to start", { log: "", successful: false, exitCode: 127, unavailable: "AI_RUN_FAILED_TO_START" }, "AI_RUN_FAILED_TO_START"],
+    ["the Claude usage limit (ai-run exit 76)", { log: "", successful: false, exitCode: 76 }, "CLAUDE_LIMIT"],
+    ["the 60-minute timeout", { log: "", successful: false, exitCode: null, timedOut: true }, "RUN_TIMED_OUT"],
+    ["a session log with events but no result line", { log: events, successful: false, exitCode: 1 }, "NO_CLAUDE_RESULT"],
+    ["an empty log with no launcher reason", { log: "", successful: false }, "NO_CLAUDE_RESULT"],
+    ["a credential in the input (nothing sent)", { log: "", successful: false, refused: "INPUT_REFUSED" }, "INPUT_REFUSED"],
+    ["Codex unavailable", { log: "", successful: false, unavailable: "CODEX_UNAVAILABLE" }, "CODEX_UNAVAILABLE"],
+  ] as const) {
+    it(`${label} is released as [${code}] with no zero`, async () => {
+      const f = fixture({ body: "Your unit of today’s daily work.", context: "", source: "simone_daily", unit: "schedule" });
+      expect(await runSimone({ api: f.api, run: async () => attempt })).toEqual({ state: "retry", code, id: "tsk_fixture" });
+      expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);
+      expect(f.calls[1]!.body).toEqual({ id: "tsk_fixture", lease: 1, code });
+    });
+  }
+
+  it("the raw session log never becomes her reply text", async () => {
+    const f = fixture();
+    const log = jsonl(tool("t1", "WebSearch"), ok("t1", "secret-looking evidence"));
+    expect(await runSimone({ api: f.api, run: async () => ({ log, successful: false, exitCode: 1 }) })).toMatchObject({ code: "NO_CLAUDE_RESULT", kept: 1 });
+    expect(f.calls[1]!.body.partial).toEqual({ text: "", work: ["WebSearch"] });
+  });
+
+  it("an empty fallback does not erase the first attempt's reason", async () => {
+    const f = fixture();
+    let fellBack = false;
+    const run = async () => ({ log: "", successful: false, exitCode: 76 });
+    const fallback = async () => { fellBack = true; return { log: "", successful: false, receipts: [], unavailable: "CODEX_UNAVAILABLE" }; };
+    expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
+    expect(fellBack).toBe(true);
+  });
+
+  it("a fallback that does produce a result is the one judged", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, exitCode: 76 });
+    const fallback = async () => ({ log: jsonl(result("The calendar is offline.\nNAMED STOP [CALENDAR_UNAVAILABLE]")), successful: true });
+    expect(await runSimone({ api: f.api, run, fallback })).toMatchObject({ code: "CALENDAR_UNAVAILABLE" });
+  });
+
+  it("a fallback that crashes keeps the first attempt's reason", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, timedOut: true });
+    expect(await runSimone({ api: f.api, run, fallback: async () => { throw new Error("no codex"); } }))
+      .toEqual({ state: "retry", code: "RUN_TIMED_OUT", id: "tsk_fixture" });
   });
 });

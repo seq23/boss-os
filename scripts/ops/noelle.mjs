@@ -35,6 +35,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { slotFor, callWindow, zeroQueued } from "../../src/shared/boss/growth/noelle.mjs";
 import { dayOf, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
 import { permissionDenials } from "./lib/permission-denials.mjs";
+import { CLAUDE_LIMIT_EXIT } from "../../src/shared/boss/aiRoles.mjs";
 export { callWindow };
 import { LEDGER_KINDS } from "../../src/shared/boss/growth/ledger.mjs";
 import { parseSections, sectionBody, stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
@@ -390,14 +391,42 @@ export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, 
   return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, limited: mode === "usage-limited", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
 }
 
+/**
+ * DID THE RUN PRODUCE A RESULT AT ALL, AND IF NOT, WHY (2 Dec 2026, rc_m8vcbx3h7a8twdnq). The one end-of-run
+ * judgement for every Mac runner that reads a Claude session log (Noelle's finish, Simone's runSimone).
+ * A run with no result line never happened: it is named by the launcher's own reason and carries
+ * `noResult: true` and no reply (the raw log is never her reply text). Only a run with a result is judged
+ * by its last line (runVerdict). Simone's daily schedules unit was failed for good as "produced nothing"
+ * [NO_OUTPUT_LINE] when the run had never started.
+ */
+export const NO_RESULT_WHY = Object.freeze({
+  CLAUDE_LIMIT: "Claude is out of usage",
+  AI_RUN_MISSING: "the ai-run launcher is not installed",
+  AI_RUN_FAILED_TO_START: "the ai-run launcher failed to start",
+  CODEX_UNAVAILABLE: "Codex is not available on this Mac",
+  NO_CODEX_RESULT: "the Codex session returned no result",
+  RUN_TIMED_OUT: "the session ran past its time limit and was stopped",
+  INPUT_REFUSED: "the input carried a credential, so nothing was sent to the model",
+  RUN_CRASHED: "the runner failed before the session returned",
+  NO_CLAUDE_RESULT: "the Claude session returned no result",
+});
+
+export function endOfRun({ log = "", limited = false, exitCode = null, timedOut = false, unavailable = null, refused = null } = {}) {
+  const stop = (code) => ({ ok: false, code, line: `NAMED STOP [${code}] ${NO_RESULT_WHY[code] ?? "the session returned no result"}`, reply: "", skipped: [], noResult: true });
+  if (limited) return stop("CLAUDE_LIMIT");
+  const r = runResult(log);
+  if (r.json) return runVerdict(r);
+  if (refused) return stop(refused);
+  if (unavailable) return stop(unavailable);
+  if (exitCode === CLAUDE_LIMIT_EXIT) return stop("CLAUDE_LIMIT");
+  if (timedOut) return stop("RUN_TIMED_OUT");
+  return stop("NO_CLAUDE_RESULT");
+}
+
 export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
   const r = runResult(log);
-  const result = r.json ? runVerdict(r) : {
-    ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [],
-  };
-  let v = limited
-    ? { ok: false, code: "CLAUDE_LIMIT", line: "NAMED STOP [CLAUDE_LIMIT] Claude is out of usage", reply: "", skipped: [] }
-    : result;
+  const { noResult: _noResult, ...ended } = endOfRun({ log, limited });
+  let v = ended;
   const memoryStop = handoffStop(home, wake?.runId === runId ? wake : null, runId);
   if (memoryStop === "HANDOFF_NOT_WRITTEN" && v.ok) {
     // Her output is real; the missing handoff is one skipped piece, named, never a zeroed run.

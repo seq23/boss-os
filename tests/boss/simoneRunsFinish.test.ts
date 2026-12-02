@@ -203,3 +203,19 @@ it("a daily unit that is empty twice is told on Updates only", async () => {
   }
   expect(await all("SELECT needs_her FROM boss_task_notices WHERE task_id = ?", id)).toEqual([{ needs_her: 0 }]);
 });
+
+/*
+ * 2 Dec 2026, rc_m8vcbx3h7a8twdnq: the daily schedules unit was failed for good as NO_OUTPUT_LINE after two
+ * runs that never returned a result. The Mac now releases such a run under its named reason with no
+ * `zero` (tests/simoneRunsFinish.test.ts); here, that release keeps the day's unit queued.
+ */
+it("a daily unit whose runs never produced a result (CLAUDE_LIMIT) stays queued, with no Notices line", async () => {
+  const id = (await fileSimoneDaily(env, Date.now()))[0]!;
+  for (let n = 0; n < 3; n++) {
+    const call = (await claimSimone(env))!;
+    expect(call.id).toBe(id);
+    expect(await releaseSimone(env, call.id, call.lease, "CLAUDE_LIMIT")).toBe(true);
+  }
+  expect(await status(id)).toEqual({ status: "queued", error: "CLAUDE_LIMIT" });
+  expect(await row("SELECT count(*) AS n FROM boss_task_notices WHERE task_id = ?", id)).toEqual({ n: 0 });
+});

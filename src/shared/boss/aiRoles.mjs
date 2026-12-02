@@ -26,6 +26,13 @@ export const BRAIN = "brain";
 /** ai-run's exit code for a Codex usage limit (EX_TEMPFAIL): the run waits for the reset. */
 export const CODEX_LIMIT_EXIT = 75;
 
+/**
+ * ai-run's exit code when the Claude seat is out of usage: the run ends [CLAUDE_LIMIT] and retries after
+ * the reset (scripts/ops/noelle.mjs endOfRun, Simone's runner). scripts/ops/noelle.sh keeps its own shell
+ * literal 76 (`[ "$RC" -ne 76 ]`), because a shell runner cannot import this map; the two are one value.
+ */
+export const CLAUDE_LIMIT_EXIT = 76;
+
 /** The last resort only: a Codex-limited job waits for the reset when no later rung (free, Claude seat) can run. */
 export const CODEX_LIMIT_WAITS = true;
 
