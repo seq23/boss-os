@@ -7,7 +7,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { failedRun, runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+// @ts-expect-error plain .mjs module
+import { runAsStop } from "../scripts/ops/lib/ai-run.mjs";
+// @ts-expect-error plain .mjs module
+import { runOutcome, runResult } from "../scripts/ops/noelle.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
 import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
@@ -107,11 +111,13 @@ describe("a stop after real work keeps that work; an empty run is released as em
     ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true })],
   ] as const) {
     it(`${label} is released as an empty run, never as done`, async () => {
+      // An empty session is never recorded as a complaint about a last line it never wrote.
       const f = fixture();
       expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", zero: true });
       expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);
       expect(f.calls[1]!.body.zero).toBe(true);
       expect(f.calls[1]!.body.partial).toBeUndefined();
+      expect(f.calls[1]!.body.code).not.toBe("NO_OUTPUT_LINE");
     });
   }
 
@@ -178,5 +184,91 @@ describe("a refused call inside a connector read is judged by its output", () =>
     const r = askClaudeJson("Judge the draft.", { run, attempts: 2 });
     expect(r.ok).toBe(false);
     expect((r as { why: string }).why).toContain("PERMISSION_DENIED");
+  });
+});
+
+/*
+ * NO_OUTPUT_LINE ONLY WHEN SHE SPOKE (2 Dec 2026, rc_m8vcbxjshnzaxcxx). tsk_aac75dd81f250300a70cc2f04a2c53cd,
+ * her senders unit, failed NO_OUTPUT_LINE: Simone's runner handed an empty transcript to runVerdict, which
+ * can only complain about a last line. A session that never returned a result is named by what stopped it,
+ * and out of usage is a wait, never an empty run.
+ */
+describe("a run with no session result is named by what stopped it", () => {
+  const release = (f: ReturnType<typeof fixture>) => f.calls.find((c) => c.path === "/release")!.body;
+
+  it("an empty log with no launcher reason is NO_CLAUDE_RESULT, still released as empty", async () => {
+    const f = fixture();
+    expect(await runSimone({ api: f.api, run: async () => ({ log: "", successful: false }) }))
+      .toMatchObject({ state: "retry", code: "NO_CLAUDE_RESULT", zero: true });
+    expect(release(f)).toEqual({ id: "tsk_fixture", lease: 1, code: "NO_CLAUDE_RESULT", zero: true });
+  });
+
+  it("Claude out of usage (ai-run exit 76) is CLAUDE_LIMIT and released WITHOUT zero: a wait", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, why: runAsStop({ code: 76, err: "", timedOut: false }) });
+    const out = await runSimone({ api: f.api, run });
+    expect(out).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture", why: "Claude is out of usage" });
+    expect(release(f)).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
+  });
+
+  it("the fallback's own limit is a wait too, and the first attempt's reason is kept when the fallback names none", async () => {
+    const limited = fixture();
+    await runSimone({ api: limited.api, run: async () => ({ log: "", successful: false, why: runAsStop({ code: 76 }) }),
+      fallback: async () => ({ log: "", successful: false, why: runAsStop({ code: 75, codexLimit: { resets: "18:00" } }) }) });
+    expect(release(limited)).toEqual({ id: "tsk_fixture", lease: 1, code: "CODEX_LIMIT" });
+    const quiet = fixture();
+    await runSimone({ api: quiet.api, run: async () => ({ log: "", successful: false, why: runAsStop({ code: 1, timedOut: true }) }),
+      fallback: async () => ({ log: "", successful: false }) });
+    expect(release(quiet)).toMatchObject({ code: "RUN_TIMED_OUT", zero: true });
+  });
+
+  it("a launcher timeout is RUN_TIMED_OUT", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, why: runAsStop({ code: null, timedOut: true }) });
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ code: "RUN_TIMED_OUT", zero: true });
+  });
+
+  it("a thrown launcher reason is named, not discarded, and a credential in it is never carried on", async () => {
+    const f = fixture();
+    const run = async () => { throw new Error("Simone requires an available sandbox."); };
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ code: "SESSION_NOT_STARTED", why: "Simone requires an available sandbox.", zero: true });
+    const leaked = fixture();
+    const out = await runSimone({ api: leaked.api, run: async () => { throw new Error("token sk-live-123 refused"); },
+      hasCredential: (text) => text.includes("sk-live") });
+    expect(out).toMatchObject({ code: "SESSION_NOT_STARTED", why: "the run could not start" });
+    expect(JSON.stringify(leaked.calls)).not.toContain("sk-live");
+    expect(failedRun(new Error("x")).why).toEqual({ code: "SESSION_NOT_STARTED", text: "x" });
+  });
+
+  it("a real result whose last line is not an OUTPUT line is still NO_OUTPUT_LINE, with its reply kept", async () => {
+    const f = fixture();
+    const run = async () => ({ log: jsonl(result("I read the senders list.")), successful: true, why: runAsStop({ code: 76 }) });
+    // A session that DID return a result is judged by its last line even if the launcher also exited oddly.
+    const g = fixture();
+    expect(await runSimone({ api: g.api, run: async () => ({ log: jsonl(result("I read the senders list.")), successful: true }) }))
+      .toMatchObject({ code: "NO_OUTPUT_LINE" });
+    expect(runOutcome(runResult(jsonl(result("I read the senders list."))), {})).toMatchObject({ code: "NO_OUTPUT_LINE", reply: "I read the senders list." });
+    // Out of usage outranks the transcript, as Noelle's finish always did.
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ code: "CLAUDE_LIMIT" });
+  });
+});
+
+describe("runAsStop names every no-result exit shape", () => {
+  it.each([
+    [{ code: 76, err: "usage" }, "CLAUDE_LIMIT"],
+    [{ code: 75, codexLimit: { resets: "18:00" } }, "CODEX_LIMIT"],
+    [{ code: null, timedOut: true }, "RUN_TIMED_OUT"],
+    [{ code: 127, unavailable: "AI_RUN_MISSING", err: "NAMED STOP [AI_RUN_MISSING] ~/bin/ai-run is not installed" }, "AI_RUN_MISSING"],
+    [{ code: 127, unavailable: "AI_RUN_FAILED_TO_START", err: "spawn EACCES" }, "AI_RUN_FAILED_TO_START"],
+    [{ code: 2, unavailable: "CODEX_UNAVAILABLE" }, "CODEX_UNAVAILABLE"],
+    [{ code: 1, err: "boom\nlast words here\n" }, "SESSION_EXITED"],
+  ])("%j → %s", (shape, code) => {
+    expect(runAsStop(shape).code).toBe(code);
+  });
+
+  it("an unknown exit carries its code and the last stderr line, clipped", () => {
+    const stop = runAsStop({ code: 1, err: `first\n${"x".repeat(400)}\n` });
+    expect(stop.text).toMatch(/^the session exited 1 with no result: x+$/);
+    expect(stop.text.length).toBeLessThan(220);
   });
 });

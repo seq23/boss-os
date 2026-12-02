@@ -34,6 +34,16 @@ describe("requeue-task waitForOutcome", () => {
     expect(out.outcome).toBe("timed_out");
   });
 
+  it("a queued Simone task the consumer parks for her Mac run reads parked, not timed out (2 Dec 2026)", async () => {
+    const task = { status: "queued", employee_id: "emp_chief", input: JSON.stringify({ agent: "simone", source: "simone_daily", unit: "sender" }) };
+    const out = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task, events: [{ event: "requeued" }] }) });
+    expect(out).toMatchObject({ outcome: "parked" });
+    const otherSeat = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task: { ...task, employee_id: "emp_growth" }, events: [] }) });
+    expect(otherSeat.outcome).toBe("timed_out");
+    const failed = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task: { ...task, status: "failed", error: "NO_CLAUDE_RESULT" }, events: [] }) });
+    expect(failed).toMatchObject({ outcome: "failed", error: "NO_CLAUDE_RESULT" });
+  });
+
   it("dispatched after the stop, and failed, read as before", async () => {
     const dispatched = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({
       task: { status: "running" },

@@ -17,6 +17,9 @@
  *   7  TASK_UNKNOWN    — no task with that id.
  *   8  TASK_TIMED_OUT  — requeued, but neither dispatched, refused nor waiting for a usage reset inside the wait.
  *   0  also when the task is queued under NAMED STOP [USAGE_LIMIT]: it waits for the seat's reset (13 Nov 2026).
+ *   0  also when the task is queued for Simone's own run on her Mac (2 Dec 2026): the cloud consumer parks
+ *      an `emp_chief` task whose input names `agent: "simone"` and never dispatches it, by design
+ *      (consumer.ts); her next Mac tick claims it.
  *
  *   npm run -s vault:run -- node scripts/ops/requeue-task.mjs tsk_m6c2nxx17qyp6qr5
  */
@@ -79,6 +82,9 @@ export async function waitForOutcome(taskId, { fetchTask = getTask, pollMs = POL
       const detail = parse(newest);
       return { outcome: "dispatched", runId: detail.run_id ?? null, backendId: detail.backend_id ?? null, task: data.task };
     }
+    if (parkedForSimone(data.task) && newest?.event !== "dispatched") {
+      return { outcome: "parked", task: data.task };
+    }
     if (newest?.event === "named_stop" && data.task.status === "queued") {
       const detail = parse(newest);
       if (detail.code === "USAGE_LIMIT") return { outcome: "waiting", resumeAt: typeof detail.resume_at === "number" ? detail.resume_at : null, why: detail.why ?? null, task: data.task };
@@ -86,6 +92,14 @@ export async function waitForOutcome(taskId, { fetchTask = getTask, pollMs = POL
     await sleep(pollMs);
   }
   return { outcome: "timed_out" };
+}
+
+/** A queued task the cloud consumer parks for Simone's own Mac run (consumer.ts: emp_chief, input.agent "simone"). */
+export function parkedForSimone(task) {
+  if (task?.status !== "queued" || task.employee_id !== "emp_chief") return false;
+  let input = task.input;
+  if (typeof input === "string") { try { input = JSON.parse(input); } catch { return false; } }
+  return input?.agent === "simone";
 }
 
 const central = (ms) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(ms));
@@ -114,6 +128,10 @@ async function main() {
   }
   if (out.outcome === "waiting") {
     say(`waiting for the reset at ${out.resumeAt ? `${central(out.resumeAt)} Central` : "the seat's reset"}: it starts again by itself then`);
+    process.exit(0);
+  }
+  if (out.outcome === "parked") {
+    say(`queued for Simone's own next run on the Mac (status ${out.task.status}, error ${out.task.error ?? "none"}): her next tick claims it`);
     process.exit(0);
   }
   if (out.outcome === "failed") {

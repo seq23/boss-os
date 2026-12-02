@@ -390,14 +390,24 @@ export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, 
   return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, limited: mode === "usage-limited", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
 }
 
+/**
+ * HOW A RUN ENDED, ONE DECISION FOR EVERY MAC RUNNER (2 Dec 2026, rc_m8vcbxjshnzaxcxx). Simone's runner
+ * carried its own copy without the no-result branch, so a session that never spoke (out of usage, a
+ * timeout, a launcher that never started) was recorded as NO_OUTPUT_LINE, a complaint about a last line
+ * that was never written. Out of usage → CLAUDE_LIMIT; no session result → the launcher's own named stop
+ * (`why`, from runAsStop) or NO_CLAUDE_RESULT; otherwise her last line is judged by runVerdict. Pure.
+ */
+export function runOutcome(r, { limited = false, why = null } = {}) {
+  const stop = (code, text) => ({ ok: false, code, line: `NAMED STOP [${code}] ${text}`, reply: "", skipped: [] });
+  if (limited || why?.code === "CLAUDE_LIMIT") return stop("CLAUDE_LIMIT", "Claude is out of usage");
+  if (r.json) return runVerdict(r);
+  if (why?.code) return stop(why.code, why.text || "the session returned no result");
+  return stop("NO_CLAUDE_RESULT", "the Claude session returned no result");
+}
+
 export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
   const r = runResult(log);
-  const result = r.json ? runVerdict(r) : {
-    ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [],
-  };
-  let v = limited
-    ? { ok: false, code: "CLAUDE_LIMIT", line: "NAMED STOP [CLAUDE_LIMIT] Claude is out of usage", reply: "", skipped: [] }
-    : result;
+  let v = runOutcome(r, { limited });
   const memoryStop = handoffStop(home, wake?.runId === runId ? wake : null, runId);
   if (memoryStop === "HANDOFF_NOT_WRITTEN" && v.ok) {
     // Her output is real; the missing handoff is one skipped piece, named, never a zeroed run.

@@ -38,6 +38,24 @@ export function codexLimitNote(key, limit) {
   return `NAMED STOP [CODEX_LIMIT] ${key} waits for the Codex reset (${limit.resets}); the next scheduled run retries it. Not handed to Claude.`;
 }
 
+/** ai-run's exit code when Claude is out of usage (noelle.sh reads it as `usage-limited`). */
+export const CLAUDE_LIMIT_EXIT = 76;
+
+/**
+ * The named stop for an ai-run call that produced no session result, read from runAs's own result
+ * (2 Dec 2026): { code, text }. Never a guess: an exit this does not know is SESSION_EXITED with its
+ * code and one clipped line of stderr. Pure.
+ */
+export function runAsStop(result) {
+  const r = result ?? {};
+  const lastLine = String(r.err ?? "").trim().split("\n").filter((l) => l.trim()).pop()?.trim().slice(0, 160) ?? "";
+  if (r.code === CLAUDE_LIMIT_EXIT) return { code: "CLAUDE_LIMIT", text: "Claude is out of usage" };
+  if (r.codexLimit) return { code: "CODEX_LIMIT", text: `Codex is out of usage (resets ${r.codexLimit.resets})` };
+  if (r.timedOut) return { code: "RUN_TIMED_OUT", text: "the session ran past its time limit and was stopped" };
+  if (r.unavailable) return { code: r.unavailable, text: lastLine || "the launcher could not run the session" };
+  return { code: "SESSION_EXITED", text: `the session exited ${r.code ?? "without a code"} with no result${lastLine ? `: ${lastLine}` : ""}` };
+}
+
 /**
  * Run one job through ai-run in the role its key names. Resolves
  *   { role, code, out, err, timedOut, codexLimit, unavailable }
