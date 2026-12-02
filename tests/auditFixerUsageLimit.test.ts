@@ -64,7 +64,12 @@ exit 0`
   );
   w("gh", `[ "$1" = auth ] && exit 0; exit 0`);
   w("curl", `printf 200`);
-  writeFileSync(join(bin, "ai-run"), FAKE_AI_RUN);
+  writeFileSync(join(bin, "ai-run"), FAKE_AI_RUN.replace("#!/bin/bash\n", `#!/bin/bash
+if [ "\${FAKE_AI_RUN_UNTIMED_LIMIT:-0}" = 1 ]; then
+  echo "Usage limit reached"
+  exit 1
+fi
+`));
   chmodSync(join(bin, "ai-run"), 0o755);
   return bin;
 }
@@ -159,6 +164,20 @@ describe("ahrefs-audit-fix.sh: the sentinel is a result, not the prompt's own te
     expect(out).not.toMatch(/NAMED STOP \[AI_USAGE_EXHAUSTED\]/);
   }, 60000);
 
+  it("a worker exiting 1 with a usage limit and no reset records a thirty-minute retry", () => {
+    const before = Math.floor(Date.now() / 1000);
+    const t = runFixer({ claudeSignedIn: false, mode: "unknown", extra: { FAKE_AI_RUN_UNTIMED_LIMIT: "1" } });
+    expect(t.rc, t.out).toBe(13);
+    expect(t.out).toContain("NAMED STOP [AI_USAGE_EXHAUSTED]");
+    expect(t.out).not.toMatch(/NAMED STOP \[CODEX_LIMIT\]|node:internal|at Object\./);
+    expect(existsSync(t.retryAfter), t.out).toBe(true);
+    const retry = readFileSync(t.retryAfter, "utf8").trim();
+    expect(retry).toMatch(/^\d+ no reset time given$/);
+    const epoch = Number(retry.split(" ")[0]);
+    expect(epoch).toBeGreaterThanOrEqual(before + 1800);
+    expect(epoch).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 1800);
+  }, 60000);
+
   it("has_sentinel requires digits: the prompt's own <n> template never matches", () => {
     const script = readFileSync("scripts/ops/ahrefs-audit-fix.sh", "utf8");
     expect(script).toContain("has_sentinel() { grep -qE 'AHREFS-AUDIT-COMPLETE: projects=[0-9]' \"$1\"; }");
@@ -184,7 +203,7 @@ describe("site-audit-lib.mjs: a missing findings file is a named stop, never a s
   });
 });
 
-type RunnerOpts = { plans: string[] };
+type RunnerOpts = { plans: string[]; retryAfter?: string };
 const FOUR = "QUEUE total=4 workable=4 protected=0 no_repo=0\nCHUNK a 4 sr-1,sr-2";
 
 function runnerTree(o: RunnerOpts) {
@@ -216,7 +235,7 @@ console.log(plans[Math.min(n, plans.length - 1)]);
     `
 echo "$SR_SCOPE_REPO" >> ${JSON.stringify(join(home, "passes"))}
 mkdir -p ${JSON.stringify(join(home, ".boss-os/search-readiness"))}
-echo "11:59 PM" > ${JSON.stringify(join(home, ".boss-os/search-readiness/retry-after"))}
+echo ${JSON.stringify(o.retryAfter ?? "11:59 PM")} > ${JSON.stringify(join(home, ".boss-os/search-readiness/retry-after"))}
 exit 13
 `
   );
@@ -228,7 +247,7 @@ exit 13
   const w = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
   w("curl", "printf 200");
   w("gh", "exit 0");
-  const env = { ...(process.env as Record<string, string>), HOME: home, BOSS_OS_REPO: repo, PATH: `${bin}:${process.env.PATH}`, SR_MAX_ROUNDS: "3" };
+  const env = { ...(process.env as Record<string, string>), HOME: home, BOSS_OS_REPO: repo, PATH: `${bin}:${process.env.PATH}`, SR_MAX_ROUNDS: "4" };
   const mark = join(home, ".boss-os/search-readiness/run-unfinished.json");
   const retryAfter = join(home, ".boss-os/search-readiness/retry-after");
   const run = (...args: string[]) => {
@@ -254,5 +273,17 @@ describe("search-readiness-fix.sh: a round fully waiting on a spent allowance st
     const r = spawnSync("/bin/bash", [join(t.ops, "search-readiness-fix.sh"), "--rearm"], { env: t.env, cwd: t.repo, encoding: "utf8", timeout: 60000 });
     expect(`${r.stdout}${r.stderr}`).toMatch(/REARMED/);
     expect(existsSync(t.mark)).toBe(true);
+  }, 60000);
+
+  it("the fallback retry marker ends round one and preserves the unfinished run", () => {
+    const retryAfter = `${Math.floor(Date.now() / 1000) + 1800} no reset time given`;
+    const t = runnerTree({ plans: [FOUR], retryAfter });
+    const { rc, out } = t.run();
+    expect(rc, out).toBe(0);
+    expect(out).toContain("NAMED STOP [AI_USAGE_EXHAUSTED]");
+    expect(out).toContain(retryAfter);
+    expect(out).not.toMatch(/SR_ROUNDS_SPENT|SR_QUEUE_STALLED|round [234]/);
+    expect(readFileSync(join(t.home, "passes"), "utf8").trim()).toBe("a");
+    expect(JSON.parse(readFileSync(t.mark, "utf8")).reason).toBe("AI_USAGE_EXHAUSTED");
   }, 60000);
 });

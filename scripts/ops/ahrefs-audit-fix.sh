@@ -362,21 +362,20 @@ if [ "$SENTINEL_OK" -eq 0 ]; then
   # pass could use is out of usage: salvage what ran, write when it resets, and exit 13 so the caller
   # (search-readiness-fix.sh) treats this round as blocked rather than as a round that fixed nothing.
   USAGE_EXHAUSTED=0
-  if [ -n "${CODEX_RESETS:-}" ] && ! has_sentinel "$RUN_LOG"; then
-    # A CODEX LIMIT WAITS (owner, 3 Nov 2026): a named note, retried by the next run, never Claude.
+  # 1 Dec 2026: 33 of 33 first-round passes hit the limit without a reset time. Record the fallback
+  # too, so the runner can wait instead of spending the remaining rounds.
+  if ! has_sentinel "$RUN_LOG" && { [ -n "${CODEX_RESETS:-}" ] || usage_exhausted "$RUN_LOG"; }; then
     USAGE_EXHAUSTED=1
-    say "NAMED STOP [CODEX_LIMIT] resets $CODEX_RESETS — this pass waits for the reset; the next scheduled run retries it. Not handed to Claude."
-    mkdir -p "$HOME/.boss-os/search-readiness"
-    write_retry_after "$CODEX_RESETS"
-  elif ! has_sentinel "$RUN_LOG" && usage_exhausted "$RUN_LOG"; then
-    USAGE_EXHAUSTED=1
-    RETRY_LINE="$(grep -o 'try again at [0-9][0-9:]* *[AaPp][Mm]' "$RUN_LOG" | tail -1)"
-    RETRY_AT="${RETRY_LINE#try again at }"
-    say "NAMED STOP [AI_USAGE_EXHAUSTED] every runner available to this pass is out of usage${RETRY_AT:+; it says to try again at $RETRY_AT}."
-    if [ -n "$RETRY_AT" ]; then
-      mkdir -p "$HOME/.boss-os/search-readiness"
-      write_retry_after "$RETRY_AT"
+    if [ -n "${CODEX_RESETS:-}" ]; then
+      RETRY_AT="$CODEX_RESETS"
+      say "NAMED STOP [CODEX_LIMIT] resets $CODEX_RESETS — this pass waits for the reset; the next scheduled run retries it. Not handed to Claude."
+    else
+      RETRY_LINE="$(grep -o 'try again at [0-9][0-9:]* *[AaPp][Mm]' "$RUN_LOG" | tail -1)"
+      RETRY_AT="${RETRY_LINE#try again at }"
+      say "NAMED STOP [AI_USAGE_EXHAUSTED] every runner available to this pass is out of usage${RETRY_AT:+; it says to try again at $RETRY_AT}."
     fi
+    mkdir -p "$HOME/.boss-os/search-readiness"
+    write_retry_after "$RETRY_AT"
   else
     say "NAMED STOP [AUDIT_DID_NOT_COMPLETE] no sentinel in the log — the run started and never reached"
     say "  its end, so its silence is not evidence that there was nothing to fix."
