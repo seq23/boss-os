@@ -12,10 +12,17 @@
  *                 next-day live check of `proof_pr` ("owner/repo#123") is left. Never counted as open or
  *                 overdue, never chased; ~/bin/post-land-check closes it on PASS and returns it to the
  *                 main list marked NOT WORKING on FAIL.
+ *   Growth, parked until Noelle's plan (`growth`, owner 2 Dec 2026: "all the open loop rows related to
+ *                 growth need a special section and parked and an accordian to see allof them"): every
+ *                 growth row, held while Noelle is paused until her purview is planned. Like parked: no
+ *                 dates, never counted as open or overdue, never chased; shown folded on the page.
  *   A row closes only on the real outcome ("live, selling, in store"), never on "PR merged".
  */
 
-export const SECTIONS = Object.freeze(["not_finished", "parked", "proving"]);
+export const SECTIONS = Object.freeze(["not_finished", "parked", "proving", "growth"]);
+export const GROWTH_LABEL = "Growth, parked until Noelle's plan";
+/** Sections that never carry a date and are never chased. */
+export const UNDATED_SECTIONS = Object.freeze(["parked", "growth"]);
 export const PROVING_LABEL = "Landed, waiting on proof";
 /** The PR a proving row waits on: "owner/repo#123". Structure only. */
 const PROOF_PR_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d{0,6}$/;
@@ -240,7 +247,7 @@ export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   if (has("next_step") && b.next_step != null && !(typeof b.next_step === "string" && b.next_step.length <= 400)) p.push("next_step is one plain sentence");
   if (need("owner") && !isOwner(b.owner)) p.push('owner is an employee id, "claude", "codex" or "sequoia"');
   if (need("business") && !slugs.includes(b.business)) p.push(`business is a brain: ${slugs.join(", ")}`);
-  if (has("section") && !SECTIONS.includes(b.section)) p.push('section is "not_finished", "parked" or "proving"');
+  if (has("section") && !SECTIONS.includes(b.section)) p.push('section is "not_finished", "parked", "proving" or "growth"');
   // An edit is checked on the merged row instead (routes/openLoops.ts PUT), so moving a row that
   // already names its PR into "proving" needs no second copy of it.
   if (!partial) { const pp = proofPrProblem(b); if (pp) p.push(pp); }

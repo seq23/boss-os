@@ -197,4 +197,25 @@ describe("Open Loops", () => {
     expect(back.body.data.loop).toMatchObject({ section: "not_finished", proof_pr: "seq23/seq-bin#198" });
     expect(visibleLoops((await list()).loops).shown.map((l: any) => l.id)).toContain(row.id);
   });
+  it("growth, parked until Noelle's plan: no date, never open, overdue or chased, and comes back on request (2 Dec 2026)", async () => {
+    const { isOverdue, visibleLoops, morningSection } = await import("../../src/shared/boss/openLoops/openLoops.mjs");
+    const row = await create({ title: "TEST growth row", owner: "sequoia", next_date: "2026-11-05", next_step: "Post the first Short." });
+    const moved = await apiJson(`/api/open-loops/${row.id}`, { method: "PUT", body: { section: "growth" } });
+    expect(moved.status).toBe(200);
+    expect(moved.body.data.loop).toMatchObject({ section: "growth", next_date: null, status: "open" });
+    const made = await apiJson("/api/open-loops", { method: "POST", body: { business: "spry", finish_line: "Shorts live", owner: "claude", title: "TEST growth new", section: "growth", next_date: "2026-11-01" } });
+    expect(made.status).toBe(201);
+    const loops = (await list()).loops;
+    for (const id of [row.id, made.body.data.loop.id]) {
+      expect(loops.find((l: any) => l.id === id)).toMatchObject({ section: "growth", next_date: null });
+      expect(visibleLoops(loops).shown.map((l: any) => l.id)).not.toContain(id);
+      expect(isOverdue(loops.find((l: any) => l.id === id), "2026-11-10")).toBe(false);
+    }
+    expect(morningSection(loops, "2026-11-10", { origin: "https://boss.test" }).title).toBe("Your open loops: 0, none overdue");
+    await env.DB.prepare(`DELETE FROM boss_task_notices WHERE kind = 'open_loop_reminder'`).run();
+    expect(await runOpenLoopsDaily(env as any, NOW)).toMatchObject({ ran: true, shown: 0, overdue: 0, repairs: [], reminders: [] });
+    const back = await apiJson(`/api/open-loops/${row.id}`, { method: "PUT", body: { section: "not_finished" } });
+    expect(back.body.data.loop).toMatchObject({ section: "not_finished" });
+    expect(visibleLoops((await list()).loops).shown.map((l: any) => l.id)).toContain(row.id);
+  });
 });

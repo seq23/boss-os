@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Loading } from "../components/Shell";
 import { BRAINS } from "@shared/boss/brains/brain.mjs";
-import { PROVING_LABEL, dayWords, groupLoops, isOverdue, ownerWords, visibleLoops, type Loop } from "@shared/boss/openLoops/openLoops.mjs";
+import { GROWTH_LABEL, PROVING_LABEL, dayWords, groupLoops, isOverdue, ownerWords, visibleLoops, type Loop } from "@shared/boss/openLoops/openLoops.mjs";
 
 /**
  * OPEN LOOPS (owner ruling, 1 Nov 2026: "Open Loops is the one list of everything approved but not
@@ -33,6 +33,7 @@ export function OpenLoops() {
   const late = shown.filter((l) => isOverdue(l, data.today)).length;
   const parked = data.loops.filter((l) => l.status === "open" && l.section === "parked");
   const proving = data.loops.filter((l) => l.status === "open" && l.section === "proving");
+  const growth = data.loops.filter((l) => l.status === "open" && l.section === "growth").sort((a, b) => a.business.localeCompare(b.business) || a.title.localeCompare(b.title));
   const closed = data.loops.filter((l) => l.status === "closed").sort((a, b) => (b.closed_at ?? 0) - (a.closed_at ?? 0));
   return (
     <div className="brains" data-testid="open-loops">
@@ -60,6 +61,14 @@ export function OpenLoops() {
           <summary>{PROVING_LABEL} ({proving.length}) · Show ▾</summary>
           <p className="brain-hint">The fix landed; the next-day live check decides. A pass closes the row, a fail brings it back to the list marked NOT WORKING.</p>
           <div className="brain-cards">{proving.map((l) => <Proving key={l.id} loop={l} onChanged={load} />)}</div>
+        </details>
+      )}
+
+      {growth.length > 0 && (
+        <details className="brain-expander loops-growth" data-testid="open-loops-growth">
+          <summary>{GROWTH_LABEL} ({growth.length}) · Show ▾</summary>
+          <p className="brain-hint">Every growth row, in one place. Noelle is paused; nothing here is dated or chased until you plan her purview and turn her on.</p>
+          <div className="brain-cards">{growth.map((l) => <Parked key={l.id} loop={l} onChanged={load} />)}</div>
         </details>
       )}
 
