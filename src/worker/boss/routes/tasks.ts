@@ -84,7 +84,10 @@ tasks.post("/:id/requeue", async (c) => {
 
   const now = Date.now();
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ?`).bind(id),
+    // A by-hand requeue gives the job its full empty-run budget back (simone.ts releaseSimone), or a requeued
+    // Simone unit gets one run and is failed again at once (2 Dec 2026).
+    c.env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL,
+      input = CASE WHEN json_valid(input) THEN json_remove(input, '$.simone_zero_runs') ELSE input END WHERE id = ?`).bind(id),
     c.env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'requeued',NULL)`)
       .bind(newId("tev"), id, now),
   ]);

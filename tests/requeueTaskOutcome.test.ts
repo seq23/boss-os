@@ -46,4 +46,19 @@ describe("requeue-task waitForOutcome", () => {
     const failed = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task: { status: "failed", error: "no" }, events: [] }) });
     expect(failed).toMatchObject({ outcome: "failed", error: "no" });
   });
+
+  it("an agent-claimed task reads as requeued from its own record, not timed out", async () => {
+    const task = { status: "queued", error: null, input: JSON.stringify({ agent: "simone", unit: "agent" }) };
+    const out = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task, events: [{ event: "requeued" }] }) });
+    expect(out).toMatchObject({ outcome: "requeued", agent: "simone" });
+    const noEvent = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task, events: [] }) });
+    expect(noEvent.outcome).toBe("timed_out");
+    const stillErr = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task: { ...task, error: "NO_OUTPUT_LINE" }, events: [{ event: "requeued" }] }) });
+    expect(stillErr.outcome).toBe("timed_out");
+  });
+
+  it("a cloud task still waits for its dispatch", async () => {
+    const out = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({ task: { status: "queued", input: "{}" }, events: [{ event: "requeued" }] }) });
+    expect(out.outcome).toBe("timed_out");
+  });
 });

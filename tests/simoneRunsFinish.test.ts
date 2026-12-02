@@ -7,7 +7,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { namedStop, runSimone, salvageHandoff, sessionStop, type SimoneCall } from "../scripts/ops/simone.mjs";
+// @ts-expect-error plain .mjs script
+import { verdictOf } from "../scripts/ops/noelle.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
 import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
@@ -133,6 +135,75 @@ describe("a stop after real work keeps that work; an empty run is released as em
     };
     expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "done" });
     expect(f.calls[1]!.body.work).toEqual(["queue_errand", "calendar_busy"]);
+  });
+});
+
+describe("a run that produced nothing is named by the launcher, never as a missing last line (tsk_c9bb3f702b72355e35fcff96c0d89fa3)", () => {
+  const WORKER_CODE = /^[A-Z0-9_]{1,50}$/;
+  const released = async (run: () => Promise<any>, fallback?: () => Promise<any>) => {
+    const f = fixture();
+    const out = await runSimone({ api: f.api, run, ...(fallback ? { fallback } : {}) });
+    const body = f.calls.at(-1)!.body;
+    expect(f.calls.at(-1)!.path).toBe("/release");
+    expect(body.code).toMatch(WORKER_CODE);
+    expect(out).toMatchObject({ state: "retry", code: body.code });
+    return body;
+  };
+
+  it("a crash with no reason is SIMONE_RUN_NOT_STARTED, released as an empty run", async () => {
+    const body = await released(async () => { throw new Error(""); });
+    expect(body).toMatchObject({ code: "SIMONE_RUN_NOT_STARTED", zero: true });
+  });
+
+  it("a thrown named stop keeps its own code", async () => {
+    const body = await released(async () => { throw new Error("NAMED STOP [SIMONE_SANDBOX_MISSING] no sandbox"); });
+    expect(body).toMatchObject({ code: "SIMONE_SANDBOX_MISSING", zero: true });
+  });
+
+  it("the launcher's own stop names the run: ai-run missing, the 60-minute limit", async () => {
+    const missing = sessionStop({ code: 127, err: "NAMED STOP [AI_RUN_MISSING] /x/bin/ai-run is not installed (seq-bin).", timedOut: false, unavailable: "AI_RUN_MISSING" });
+    expect(missing).toEqual({ code: "AI_RUN_MISSING", why: "/x/bin/ai-run is not installed (seq-bin)." });
+    expect((await released(async () => ({ log: "", successful: false, stop: missing }))).code).toBe("AI_RUN_MISSING");
+    const late = sessionStop({ code: null, err: "", timedOut: true });
+    expect(late?.code).toBe("SIMONE_RUN_TIMED_OUT");
+    const body = await released(async () => ({ log: "", successful: false, stop: late }));
+    expect(body).toMatchObject({ code: "SIMONE_RUN_TIMED_OUT", zero: true });
+  });
+
+  it("a non-zero exit names its code; a stderr named stop wins; a clean exit is no stop", () => {
+    expect(sessionStop({ code: 1, err: "boom\nlast words" })).toEqual({ code: "SIMONE_RUN_FAILED", why: "her session exited with code 1: last words" });
+    expect(sessionStop({ code: 1, err: "NAMED STOP [A] one\nNAMED STOP [CLAUDE_LIMIT] out of usage" })?.code).toBe("CLAUDE_LIMIT");
+    expect(sessionStop({ code: 0, err: "" })).toBeNull();
+    expect(namedStop(new Error("NAMED STOP [X_Y] why"), "F")).toEqual({ code: "X_Y", why: "why" });
+  });
+
+  it("a result with empty text is NO_CLAUDE_RESULT, not NO_OUTPUT_LINE", async () => {
+    const body = await released(async () => ({ log: jsonl(result("")), successful: true }));
+    expect(body).toMatchObject({ code: "NO_CLAUDE_RESULT", zero: true });
+  });
+
+  it("the fallback keeps her own session's reason", async () => {
+    const body = await released(
+      async () => ({ log: "", successful: false, stop: { code: "SIMONE_RUN_TIMED_OUT", why: "60 minutes" } }),
+      async () => ({ log: "", successful: false, stop: { code: "CODEX_NOT_SIGNED_IN", why: "no" } }),
+    );
+    expect(body.code).toBe("SIMONE_RUN_TIMED_OUT");
+    const second = await released(async () => ({ log: "", successful: false }),
+      async () => ({ log: "", successful: false, stop: { code: "CODEX_NOT_SIGNED_IN", why: "no" } }));
+    expect(second.code).toBe("CODEX_NOT_SIGNED_IN");
+  });
+
+  it("unchanged: a reply with no closing line is still NO_OUTPUT_LINE; the turn cap is still TURN_CAP", async () => {
+    const stop = { code: "SIMONE_RUN_FAILED", why: "exit 1" };
+    expect((await released(async () => ({ log: jsonl(result("I looked.")), successful: true, stop }))).code).toBe("NO_OUTPUT_LINE");
+    const capped = await released(async () => ({ log: jsonl({ type: "result", subtype: "error_max_turns", result: "" }), successful: false, stop }));
+    expect(capped).toMatchObject({ code: "TURN_CAP", zero: true });
+  });
+
+  it("verdictOf forces any code to the shape the Worker accepts", () => {
+    expect(verdictOf({ text: "", json: false }, { code: "bad code!", why: "x" }).code).toMatch(WORKER_CODE);
+    expect(verdictOf({ text: "", json: false }, { code: "A".repeat(80), why: "x" }).code).toHaveLength(50);
+    expect(verdictOf({ text: "", json: false }).code).toBe("NO_CLAUDE_RESULT");
   });
 });
 

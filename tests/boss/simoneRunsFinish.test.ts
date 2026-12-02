@@ -132,6 +132,22 @@ it("an empty run gets one retry; the second empty run fails it with one Notices 
   expect(await notices()).toHaveLength(1);
 });
 
+it("a by-hand requeue gives the job its empty-run budget back", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Again", body: "Find the venue." });
+  for (const code of ["NO_CLAUDE_RESULT", "NO_CLAUDE_RESULT"]) {
+    const call = (await claimSimone(env))!;
+    expect(await releaseSimone(env, id, call.lease, code, { zero: true })).toBe(true);
+  }
+  expect(await status(id)).toEqual({ status: "failed", error: "NO_CLAUDE_RESULT" });
+  expect((await apiJson(`/api/tasks/${id}/requeue`, { method: "POST" })).status).toBe(200);
+  expect(await row("SELECT status, error, json_extract(input, '$.simone_zero_runs') AS zeros, json_extract(input, '$.agent') AS agent FROM tasks WHERE id = ?", id))
+    .toEqual({ status: "queued", error: null, zeros: null, agent: "simone" });
+  const call = (await claimSimone(env))!;
+  expect(call.id).toBe(id);
+  expect(await releaseSimone(env, id, call.lease, "NO_CLAUDE_RESULT", { zero: true })).toBe(true);
+  expect(await status(id)).toEqual({ status: "queued", error: "NO_CLAUDE_RESULT" });
+});
+
 it("a stop with a reason is not an empty run: it keeps retrying without a notice", async () => {
   const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Calendar", body: "Check my calendar." });
   for (let n = 0; n < 3; n++) {

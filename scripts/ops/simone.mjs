@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { bossMachine, runResult, runVerdict, untrusted } from "./noelle.mjs";
+import { bossMachine, runResult, untrusted, verdictOf } from "./noelle.mjs";
 import { runAs } from "./lib/ai-run.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
@@ -122,7 +122,32 @@ export function childEnvironment(env, home, settings, promptFile) {
   };
 }
 
-const failedRun = () => ({ log: "", successful: false, receipts: [] });
+/**
+ * WHY A SESSION PRODUCED NOTHING IS SAID BY THE LAUNCHER (2 Dec 2026, tsk_c9bb3f702b72355e35fcff96c0d89fa3
+ * failed twice as NO_OUTPUT_LINE with no words at all: the thrown error, ai-run's exit, its timeout and
+ * its stderr were all dropped). `namedStop` reads `NAMED STOP [CODE] why` out of any text or error;
+ * `sessionStop` turns `runAs`'s outcome into { code, why }. Both are pure.
+ */
+export function namedStop(text, fallbackCode) {
+  const raw = String(text?.message ?? text ?? "").trim();
+  const m = raw.match(/NAMED STOP \[([A-Z0-9_]{1,50})\]\s*([^\n]*)/);
+  if (m) return { code: m[1], why: m[2].trim().slice(0, 240) };
+  return { code: fallbackCode, why: raw.split("\n")[0].slice(0, 240) || "no reason was given" };
+}
+
+export function sessionStop(result) {
+  if (!result || result.code === 0) return null;
+  if (result.timedOut) return { code: "SIMONE_RUN_TIMED_OUT", why: "her session was stopped at its 60-minute limit" };
+  if (result.unavailable) return namedStop(result.err, result.unavailable);
+  if (/NAMED STOP \[/.test(String(result.err ?? ""))) {
+    const lines = String(result.err).split("\n").filter((l) => l.includes("NAMED STOP ["));
+    return namedStop(lines.at(-1), "SIMONE_RUN_FAILED");
+  }
+  const tail = String(result.err ?? "").trim().split("\n").at(-1)?.slice(0, 200);
+  return { code: "SIMONE_RUN_FAILED", why: `her session exited with code ${result.code}${tail ? `: ${tail}` : ""}` };
+}
+
+const failedRun = (error) => ({ log: "", successful: false, receipts: [], stop: namedStop(error, "SIMONE_RUN_NOT_STARTED") });
 
 const clipWords = (value) => {
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
@@ -178,11 +203,14 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     }
     const prompt = simonePrompt(call);
     let attempt = await run(call, prompt).catch(failedRun);
+    let firstStop = null;
     if (!attempt.successful && !attempt.receipts?.length && !completedTools(attempt.log).length && fallback) {
+      firstStop = attempt.stop ?? null; // her own session's reason outranks the fallback's
       attempt = await fallback(call, prompt).catch(failedRun);
     }
     const { log, successful, receipts = [] } = attempt;
-    const verdict = runVerdict(runResult(log));
+    const verdict = verdictOf(runResult(log), firstStop ?? attempt.stop);
+    if (!verdict.ok && !verdict.reply && verdict.code !== "TURN_CAP") console.log(`NOTE [${verdict.code}] ${verdict.line.replace(/^NAMED STOP \[[A-Z0-9_]+\]\s*/, "")}`);
     work = [...completedTools(log), ...receipts].slice(0, 100);
     let reply = verdict.reply;
     let assignments = [];
@@ -216,8 +244,8 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
       code = "RESULT_NOT_RECORDED";
       if (work.length) release = { partial: { text: reply, work } };
     }
-  } catch {
-    code = "RUN_FAILED";
+  } catch (error) {
+    code = namedStop(error, "RUN_FAILED").code;
     release = work.length ? { partial: { text: "", work } } : {};
   }
   await api("POST", "/release", { ...lease, code, ...release });
@@ -277,7 +305,7 @@ async function runAgent(call, prompt, api, provider = "claude") {
       cwd: work, out: sessionLog, timeoutMin: 60,
       env: childEnvironment(process.env, home, settings, promptFile),
     });
-    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts] };
+    return { log: await readFile(sessionLog, "utf8").catch(() => ""), successful: result.code === 0, receipts: [...tools.receipts], stop: sessionStop(result) };
   } finally {
     await tools.close();
   }
@@ -316,7 +344,7 @@ async function runOnCodex({ home, work, socket, prompt }) {
   const env = { HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" };
   const options = { cwd: work, env, timeout: 10_000 };
   const status = await runFile("codex", ["login", "status"], options);
-  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return failedRun();
+  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return failedRun("NAMED STOP [CODEX_NOT_SIGNED_IN] Codex is not signed in to her ChatGPT plan");
   const running = runFile("codex", codexAgentArgs(output, socket), {
     ...options, timeout: 45 * 60_000, maxBuffer: 8 * 1024 * 1024,
   });

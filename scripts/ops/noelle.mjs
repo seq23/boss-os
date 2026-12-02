@@ -386,15 +386,39 @@ export function runVerdict({ text, subtype }) {
  * `finish <dir> <log> <slot> <kind> [usage-limited] [transcript]` → finish()'s options. The try comes from
  * NOELLE_TRY; one that cannot be read leaves no retry, so the stop reaches her Notices now.
  */
+/**
+ * A RUN IS NAMED BY THE PART THAT KNOWS WHY IT STOPPED (2 Dec 2026, tsk_c9bb3f702b72355e35fcff96c0d89fa3:
+ * a Simone run that produced no words at all was failed twice as NO_OUTPUT_LINE, a verdict on a last
+ * line that never existed). A parsed result with words is judged by `runVerdict` as before; a run with
+ * no words is named by the launcher's own stop (`stop`: { code, why }), else NO_CLAUDE_RESULT. The code
+ * is always UPPER_SNAKE within 50 characters, the shape the Worker's /release accepts.
+ */
+export const STOP_CODE = /^[A-Z0-9_]{1,50}$/;
+const codeOf = (code, fallback) => {
+  const c = String(code ?? "").toUpperCase().replace(/[^A-Z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 50);
+  return STOP_CODE.test(c) ? c : fallback;
+};
+export function verdictOf(result, stop = null) {
+  const spoke = result?.json && (result.subtype === "error_max_turns" || String(result.text ?? "").trim());
+  if (spoke) {
+    const v = runVerdict(result);
+    return v.code ? { ...v, code: codeOf(v.code, "NO_OUTPUT_LINE") } : v;
+  }
+  if (stop?.code) {
+    const code = codeOf(stop.code, "NO_CLAUDE_RESULT");
+    const why = String(stop.why ?? "").replace(/\s+/g, " ").trim().slice(0, 240) || "the session stopped before it produced anything";
+    return { ok: false, code, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [] };
+  }
+  return { ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [] };
+}
+
 export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, api, env = process.env }) {
   return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, limited: mode === "usage-limited", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
 }
 
 export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
   const r = runResult(log);
-  const result = r.json ? runVerdict(r) : {
-    ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [],
-  };
+  const result = verdictOf(r);
   let v = limited
     ? { ok: false, code: "CLAUDE_LIMIT", line: "NAMED STOP [CLAUDE_LIMIT] Claude is out of usage", reply: "", skipped: [] }
     : result;

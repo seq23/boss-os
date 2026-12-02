@@ -17,6 +17,9 @@
  *   7  TASK_UNKNOWN    — no task with that id.
  *   8  TASK_TIMED_OUT  — requeued, but neither dispatched, refused nor waiting for a usage reset inside the wait.
  *   0  also when the task is queued under NAMED STOP [USAGE_LIMIT]: it waits for the seat's reset (13 Nov 2026).
+ *   0  also for an agent-claimed task (`input.agent`, Simone's or Noelle's): the queue consumer parks it
+ *      for her Mac and never dispatches it, so it is proven from its own record — queued, error cleared,
+ *      the `requeued` event (2 Dec 2026; before, every such requeue read TASK_TIMED_OUT although it worked).
  *
  *   npm run -s vault:run -- node scripts/ops/requeue-task.mjs tsk_m6c2nxx17qyp6qr5
  */
@@ -64,6 +67,13 @@ async function requeue(taskId) {
  * owner 13 Nov 2026: out of usage is a wait, never a failure). Only events at or after `since` count,
  * so an old run's `dispatched` is never read as this requeue's outcome.
  */
+/** The Mac agent that claims this task (`input.agent`, the field `claimSimone` claims on), or null. */
+export function agentOf(task) {
+  let input = task?.input;
+  if (typeof input === "string") { try { input = JSON.parse(input); } catch { return null; } }
+  return typeof input?.agent === "string" && input.agent ? input.agent : null;
+}
+
 export async function waitForOutcome(taskId, { fetchTask = getTask, pollMs = POLL_MS, maxWaitMs = MAX_WAIT_MS, since = 0, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {
   const deadline = Date.now() + maxWaitMs;
   const parse = (e) => { try { return JSON.parse(e.detail ?? "{}") ?? {}; } catch { return {}; } };
@@ -72,6 +82,11 @@ export async function waitForOutcome(taskId, { fetchTask = getTask, pollMs = POL
     if (!data?.task) return { outcome: "unknown" };
     const events = (data.events ?? []).filter((e) => typeof e.ts !== "number" || e.ts >= since);
     const newest = [...events].reverse().find((e) => e.event === "dispatched" || e.event === "named_stop");
+    const agent = agentOf(data.task);
+    if (agent && ["queued", "running", "done"].includes(data.task.status) && !(data.task.status === "queued" && data.task.error) &&
+        events.some((e) => e.event === "requeued")) {
+      return { outcome: "requeued", agent, task: data.task };
+    }
     if (data.task.status === "failed") {
       return { outcome: "failed", error: data.task.error ?? "(no reason recorded)", task: data.task };
     }
@@ -110,6 +125,10 @@ async function main() {
   const out = await waitForOutcome(taskId, { since: requeuedAt - 5000 });
   if (out.outcome === "dispatched") {
     say(`dispatched: run ${out.runId} on ${out.backendId}`);
+    process.exit(0);
+  }
+  if (out.outcome === "requeued") {
+    say(`queued for ${out.agent}'s next run on her Mac (status ${out.task.status}, error cleared)`);
     process.exit(0);
   }
   if (out.outcome === "waiting") {
