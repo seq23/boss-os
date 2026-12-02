@@ -2,12 +2,19 @@
  * SIMONE'S RUNS KEEP THEIR FINISHED WORK (28 Nov 2026, her "ok go do it all"). Mac half: a bad
  * HANDOFF item drops alone, a stop after real work keeps that work, an empty run is released as empty,
  * and a refused call inside a connector read is judged by what the read returned.
+ *
+ * NO MODEL ANSWERED IS AN OUTAGE, NOT HER EMPTY RUN (2 Dec 2026, rc_m8vcbwjt6ykqm8r8). Two cases here
+ * once asserted that an empty transcript (a crash, an empty log) was her own empty run, `zero: true`. That
+ * was the defect: Claude's launches at 06:00, 06:10 and 06:20 died with exit 1 and wrote nothing, were
+ * judged as NO_OUTPUT_LINE, and the two zero strikes failed the day's mailboxes unit before the healthy
+ * 10:00 window. Those cases are now outages released by name with no `zero`; the case her zero rule was
+ * written for, a session that answered and did nothing (a claim with no receipt), still releases `zero`.
  */
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { codexExecStop, launcherStop, launchStop, runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
 import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
@@ -102,9 +109,8 @@ describe("a stop after real work keeps that work; an empty run is released as em
   });
 
   for (const [label, run] of [
-    ["a crash", async () => { throw new Error("offline"); }],
-    ["an empty log", async () => ({ log: "", successful: false })],
     ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true })],
+    ["an answered session with no reply and no receipt", async () => ({ log: jsonl(result("")), successful: true })],
   ] as const) {
     it(`${label} is released as an empty run, never as done`, async () => {
       const f = fixture();
@@ -112,6 +118,21 @@ describe("a stop after real work keeps that work; an empty run is released as em
       expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);
       expect(f.calls[1]!.body.zero).toBe(true);
       expect(f.calls[1]!.body.partial).toBeUndefined();
+    });
+  }
+
+  for (const [label, run, code] of [
+    ["a crash before any session", async () => { throw new Error("offline"); }, "RUN_FAILED"],
+    ["an empty log", async () => ({ log: "", successful: false }), "NO_CLAUDE_RESULT"],
+  ] as const) {
+    it(`${label} is an outage released as ${code}: no zero strike, never done, never NO_OUTPUT_LINE`, async () => {
+      const f = fixture();
+      const out = await runSimone({ api: f.api, run });
+      expect(out).toMatchObject({ state: "retry", code });
+      expect(out).not.toHaveProperty("zero");
+      expect(out.wait).toMatch(new RegExp(`^NAMED STOP \\[${code}\\]`));
+      expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);
+      expect(f.calls[1]!.body).toEqual({ id: "tsk_fixture", lease: 1, code });
     });
   }
 
@@ -178,5 +199,92 @@ describe("a refused call inside a connector read is judged by its output", () =>
     const r = askClaudeJson("Judge the draft.", { run, attempts: 2 });
     expect(r.ok).toBe(false);
     expect((r as { why: string }).why).toContain("PERMISSION_DENIED");
+  });
+});
+
+describe("a launch no model answered is named by the launcher and waits (the 06:00 window, 2 Dec 2026)", () => {
+  const daily = { body: "Your unit of today’s daily work.", context: "", source: "simone_daily", unit: "mailbox" } as SimoneCall["message"];
+
+  it("today's case end to end: claude exit 1 in a second, an empty transcript → NO_CLAUDE_RESULT with its exit, no zero", async () => {
+    const launched = { code: 1, out: "", err: "Error: the engine refused to start\nat main", timedOut: false, codexLimit: null, unavailable: null };
+    const stop = launchStop(launched, "");
+    expect(stop).toEqual({ code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result (exit=1): Error: the engine refused to start" });
+    const f = fixture(daily);
+    let fellBack = false;
+    const out = await runSimone({
+      api: f.api,
+      run: async () => ({ log: "", successful: false, receipts: [], stop: stop! }),
+      fallback: async () => { fellBack = true; return { log: "", successful: false, receipts: [], stop: { code: "CODEX_UNAVAILABLE", line: "NAMED STOP [CODEX_UNAVAILABLE] x" } }; },
+    });
+    expect(fellBack).toBe(true);
+    expect(out).toEqual({ state: "retry", code: "NO_CLAUDE_RESULT", id: "tsk_fixture", wait: stop!.line });
+    expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: "NO_CLAUDE_RESULT" } });
+    expect(JSON.stringify(f.calls)).not.toContain("NO_OUTPUT_LINE");
+  });
+
+  it("the fallback answering clears the outage: her run is recorded as usual", async () => {
+    const f = fixture(daily);
+    const out = await runSimone({
+      api: f.api,
+      run: async () => ({ log: "", successful: false, receipts: [], stop: { code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] x" } }),
+      fallback: async () => ({ log: jsonl(result("Checked the mailboxes.\nOUTPUT: 1 done")), successful: true, receipts: ["operations"] }),
+    });
+    expect(out).toEqual({ state: "done", id: "tsk_fixture", unit: "mailbox" });
+  });
+
+  it("an AI_RUN_MISSING launcher result is released by that name with its line", async () => {
+    const launched = { code: 127, out: "", err: "NAMED STOP [AI_RUN_MISSING] /x/bin/ai-run is not installed (seq-bin).", timedOut: false, codexLimit: null, unavailable: "AI_RUN_MISSING" };
+    const stop = launchStop(launched, "")!;
+    expect(stop.code).toBe("AI_RUN_MISSING");
+    expect(stop.line).toContain("exit=127");
+    expect(stop.line).toContain("is not installed");
+    const f = fixture(daily);
+    const out = await runSimone({ api: f.api, run: async () => ({ log: "", successful: false, receipts: [], stop }) });
+    expect(out).toMatchObject({ state: "retry", code: "AI_RUN_MISSING", wait: stop.line });
+    expect(out).not.toHaveProperty("zero");
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "AI_RUN_MISSING" });
+  });
+
+  it("a transcript holding only ai-run's own NAMED STOP [CLAUDE_LIMIT] is released as CLAUDE_LIMIT, no zero", async () => {
+    const log = "NAMED STOP [CLAUDE_LIMIT] resets 3pm";
+    expect(launcherStop(log)).toEqual({ code: "CLAUDE_LIMIT", line: log });
+    const stop = launchStop({ code: 75, out: "", err: "", timedOut: false, codexLimit: null, unavailable: null }, log)!;
+    expect(stop).toEqual({ code: "CLAUDE_LIMIT", line: log });
+    const f = fixture(daily);
+    const out = await runSimone({ api: f.api, run: async () => ({ log, successful: false, receipts: [], stop }) });
+    expect(out).toMatchObject({ state: "retry", code: "CLAUDE_LIMIT" });
+    expect(out).not.toHaveProperty("zero");
+  });
+
+  it("her own NAMED STOP inside an answered session is hers, not the launcher's", () => {
+    const log = jsonl(result("The calendar is offline.\nNAMED STOP [CALENDAR_UNAVAILABLE]"));
+    expect(launcherStop(log)).toBeNull();
+    expect(launchStop({ code: 0, out: "", err: "", timedOut: false, codexLimit: null, unavailable: null }, log)).toBeNull();
+    expect(launchStop({ code: 1, out: "", err: "x", timedOut: false, codexLimit: null, unavailable: null }, log)).toBeNull();
+  });
+
+  it("a session that died mid-run keeps its receipts as partial, with no zero and never the raw transcript as reply", async () => {
+    const log = jsonl(tool("t1", "WebSearch"), ok("t1"));
+    const stop = launchStop({ code: 1, out: "", err: "", timedOut: false, codexLimit: null, unavailable: null }, log)!;
+    expect(stop.code).toBe("NO_CLAUDE_RESULT");
+    const f = fixture(daily);
+    const out = await runSimone({ api: f.api, run: async () => ({ log, successful: false, receipts: ["operations"], stop }) });
+    expect(out).toMatchObject({ state: "retry", code: "NO_CLAUDE_RESULT", kept: 2 });
+    expect(out).not.toHaveProperty("zero");
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "NO_CLAUDE_RESULT", partial: { text: "", work: ["WebSearch", "operations"] } });
+  });
+
+  it("a timeout and a credential in the engine's words are named without printing the secret", () => {
+    expect(launchStop({ code: null, out: "", err: "", timedOut: true, codexLimit: null, unavailable: null }, "")!.code).toBe("TIME_CAP");
+    const stop = launchStop({ code: 1, out: "", err: "token sk-secret leaked", timedOut: false, codexLimit: null, unavailable: null }, "", (t: string) => !t.includes("sk-secret"))!;
+    expect(stop.line).toBe("NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result (exit=1)");
+  });
+
+  it("the Codex fallback names its own limit and its own failure, never silence", () => {
+    expect(codexExecStop({ code: 1, stdout: "", stderr: "ERROR: You've hit your usage limit. Try again later." }).code).toBe("CODEX_LIMIT");
+    expect(codexExecStop({ code: 75, stdout: "NAMED STOP [CODEX_LIMIT] resets 4pm", stderr: "" }).line).toContain("4pm");
+    expect(codexExecStop({ code: 2, stdout: "", stderr: "mcp server failed to start" })).toEqual({
+      code: "CODEX_FAILED", line: "NAMED STOP [CODEX_FAILED] the Codex fallback ended without an answer (exit=2): mcp server failed to start",
+    });
   });
 });

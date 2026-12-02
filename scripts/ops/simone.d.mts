@@ -14,9 +14,17 @@ export function salvageHandoff(directive: string, call: Pick<SimoneCall, 'roster
 export function simoneMemory(home: string): Promise<string>;
 export const SIMONE_TOOLS: readonly string[];
 export function childEnvironment(env: NodeJS.ProcessEnv, home: string, settings: string, promptFile: string): NodeJS.ProcessEnv;
+/** A named stop: why no model answered. */
+export interface SimoneStop { code: string; line: string }
+/** What the shared launcher's runAs hands back. */
+export interface LaunchResult { code: number | null; out: string; err: string; timedOut: boolean; codexLimit: { resets: string } | null; unavailable: string | null }
+export function launcherStop(log: string): SimoneStop | null;
+export function launchStop(result: LaunchResult, log: string, safe?: (text: string) => boolean): SimoneStop | null;
+export function codexExecStop(error: { code?: number | string | null; stdout?: string; stderr?: string; message?: string }, safe?: (text: string) => boolean): SimoneStop;
+export interface SimoneAttempt { log: string; successful: boolean; receipts?: string[]; stop?: SimoneStop }
 export function runSimone(options: {
   api: (method: string, path: string, body?: unknown) => Promise<{ call?: SimoneCall; replied?: boolean; refused?: boolean; released?: boolean }>;
-  run: (call: SimoneCall, prompt: string) => Promise<{ log: string; successful: boolean; receipts?: string[] }>;
-  fallback?: (call: SimoneCall, prompt: string) => Promise<{ log: string; successful: boolean; receipts?: string[] }>;
+  run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
+  fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   hasCredential?: (text: string) => boolean;
-}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
+}): Promise<{ state: 'idle'; wait?: undefined } | { state: 'done' | 'refused'; id: string; unit?: string; wait?: undefined } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number; wait?: string }>;

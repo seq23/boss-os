@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
-import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, runVerdict, runResult, finish, finishOptions, tickDecision, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
+import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, runVerdict, runResult, sessionVerdict, finish, finishOptions, tickDecision, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { GUARD_DIR, judge, HER_REPOS } from "../scripts/ops/noelle-guard.mjs";
 // @ts-expect-error plain .mjs script, no types
@@ -414,6 +414,11 @@ describe("Rule 0 on her own last line", () => {
   it("reads Claude's JSON result line and identifies an unrecognized plain log", () => {
     expect(runResult('noise\n{"type":"result","subtype":"success","num_turns":12,"result":"hi\\nOUTPUT: 1 done"}\n')).toMatchObject({ text: "hi\nOUTPUT: 1 done", turns: 12, json: true });
     expect(runResult("OUTPUT: 1 done")).toMatchObject({ json: false, text: "OUTPUT: 1 done" });
+    // One judgement for both Mac runners (2 Dec 2026): no session result is NO_CLAUDE_RESULT with no reply;
+    // an answered session with no OUTPUT line is still NO_OUTPUT_LINE, so Noelle's judgement is unchanged.
+    expect(sessionVerdict(runResult("Error: exit 1\nOUTPUT: 1 done"))).toEqual({ ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [] });
+    expect(sessionVerdict(runResult('{"type":"result","subtype":"success","result":"all good"}'))).toMatchObject({ ok: false, code: "NO_OUTPUT_LINE" });
+    expect(sessionVerdict(runResult('{"type":"result","subtype":"success","result":"hi\\nOUTPUT: 1 done - x"}'))).toMatchObject({ ok: true, reply: "hi" });
   });
 });
 

@@ -390,11 +390,21 @@ export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, 
   return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, limited: mode === "usage-limited", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
 }
 
+/**
+ * DID A MODEL ANSWER AT ALL, THEN WHAT DID IT SAY (one judgement for every Mac runner; 2 Dec 2026). A log
+ * with no session result is NO_CLAUDE_RESULT: nothing answered, so there is no last line to judge and no
+ * reply. Only an answered session is judged by its last line (runVerdict). Noelle's finish() and Simone's
+ * runSimone both call this; a second inline copy is how Simone's dead 06:00 launches were once recorded
+ * as her own forgotten OUTPUT line (NO_OUTPUT_LINE).
+ */
+export const NO_CLAUDE_RESULT_LINE = "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result";
+export function sessionVerdict(r) {
+  return r.json ? runVerdict(r) : { ok: false, code: "NO_CLAUDE_RESULT", line: NO_CLAUDE_RESULT_LINE, reply: "", skipped: [] };
+}
+
 export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
   const r = runResult(log);
-  const result = r.json ? runVerdict(r) : {
-    ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [],
-  };
+  const result = sessionVerdict(r);
   let v = limited
     ? { ok: false, code: "CLAUDE_LIMIT", line: "NAMED STOP [CLAUDE_LIMIT] Claude is out of usage", reply: "", skipped: [] }
     : result;

@@ -6,8 +6,9 @@ import { promisify } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { bossMachine, runResult, runVerdict, untrusted } from "./noelle.mjs";
-import { runAs } from "./lib/ai-run.mjs";
+import { bossMachine, NO_CLAUDE_RESULT_LINE, runResult, sessionVerdict, untrusted } from "./noelle.mjs";
+import { codexLimitFrom, codexLimitNote, runAs } from "./lib/ai-run.mjs";
+import { CODEX_LIMIT_EXIT } from "../../src/shared/boss/aiRoles.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
 import { localConfig, senderClient } from "./pnp-corporate-outreach.mjs";
@@ -124,6 +125,53 @@ export function childEnvironment(env, home, settings, promptFile) {
 
 const failedRun = () => ({ log: "", successful: false, receipts: [] });
 
+/*
+ * A RUN NO MODEL ANSWERED IS AN OUTAGE, NOT HER EMPTY RUN (2 Dec 2026, rc_m8vcbwjt6ykqm8r8). Every launch
+ * from 06:00 to 06:20 on 30 Nov and 2 Dec died in one or two seconds with exit 1 and nothing in the
+ * transcript; this runner threw away what the launcher handed back and judged the empty file as Simone
+ * forgetting her OUTPUT line, so two dead launches failed the day's mailboxes unit before the healthy
+ * 10:00 window. Now the launcher's own result is read: a session that never answered is named by its
+ * reason (the exit code and the engine's first line), printed for launchd's dated log, and released
+ * WITHOUT `zero`, so the work waits for the next slot as every other runner here treats an outage.
+ */
+const STOP_LINE = /^NAMED STOP \[([A-Z0-9_]{1,50})\]/;
+const clipLine = (text, n = 200) => (text.length > n ? `${text.slice(0, n - 1)}…` : text);
+/** The first plain line a launcher or engine printed (JSON events are a session's, not its reason). */
+const firstPlainLine = (...texts) => {
+  for (const text of texts) {
+    const line = String(text ?? "").split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("{"));
+    if (line) return clipLine(line);
+  }
+  return "";
+};
+const stopRun = (code, line) => ({ log: "", successful: false, receipts: [], stop: { code, line: clipLine(line, 400) } });
+
+/** The last `NAMED STOP [CODE] …` ai-run itself wrote into a transcript that holds no session result. Pure. */
+export function launcherStop(log) {
+  if (runResult(log).json) return null;
+  const line = String(log ?? "").split("\n").map((l) => l.trim()).filter((l) => STOP_LINE.test(l)).at(-1);
+  return line ? { code: line.match(STOP_LINE)[1], line: clipLine(line, 400) } : null;
+}
+
+/**
+ * What the shared launcher handed back (`runAs`'s result) and the transcript → `{ code, line }` when no
+ * model answered, else null (an answered session is judged by its own words). `safe(text)` is false for
+ * text that must not be printed or sent (a credential). Pure.
+ */
+export function launchStop(result, log, safe = () => true) {
+  const exit = `exit=${result?.code ?? "unknown"}`;
+  const said = firstPlainLine(result?.err, result?.out, log);
+  const tail = said && safe(said) ? `: ${said}` : "";
+  if (result?.unavailable) return { code: result.unavailable, line: `NAMED STOP [${result.unavailable}] the launcher could not start Simone's session (${exit})${tail}` };
+  if (result?.codexLimit) return { code: "CODEX_LIMIT", line: codexLimitNote("Simone's run", result.codexLimit) };
+  if (result?.timedOut) return { code: "TIME_CAP", line: `NAMED STOP [TIME_CAP] Simone's session passed its 60-minute cap and was stopped (${exit})` };
+  if (runResult(log).json) return null;
+  const named = launcherStop(log);
+  if (named) return safe(named.line) ? named : { code: named.code, line: `NAMED STOP [${named.code}] (${exit})` };
+  if (result?.code !== 0) return { code: "NO_CLAUDE_RESULT", line: `${NO_CLAUDE_RESULT_LINE} (${exit})${tail}` };
+  return null;
+}
+
 const clipWords = (value) => {
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
   return text.length > 120 ? `${text.slice(0, 119)}…` : text;
@@ -154,6 +202,9 @@ export function salvageHandoff(directive, call) {
 }
 
 /*
+ * NO MODEL ANSWERED → NAMED BY THE LAUNCHER'S REASON AND RELEASED TO WAIT, never `zero` (2 Dec 2026, above
+ * `launchStop`); its receipts, if any, are still kept as `partial`. Every answered session is then:
+ *
  * JUDGED BY WHAT IT DID, NOT BY ITS LAST LINE (28 Nov 2026). A run that did real work and then ended
  * on a stop, a crash or the limit keeps that work: it is released with `partial`, kept on the task,
  * and the retry is told it is done, so only the rest runs again. A run that produced nothing at all
@@ -169,6 +220,7 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
   let code = "RUN_FAILED";
   let work = [];
   let release = {};
+  let wait = "";
   try {
     if (call.pendingHandoffs?.length) {
       const result = await api("POST", "/handoff", { ...lease, assignments: call.pendingHandoffs });
@@ -177,12 +229,17 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
       return { state: "retry", code: "HANDOFF_UNAVAILABLE", id: call.id };
     }
     const prompt = simonePrompt(call);
-    let attempt = await run(call, prompt).catch(failedRun);
+    const crashed = (e) => stopRun("RUN_FAILED", `NAMED STOP [RUN_FAILED] Simone's runner failed before a session answered: ${firstPlainLine(e?.message) || "no reason given"}`);
+    const first = await run(call, prompt).catch(crashed);
+    let attempt = first;
     if (!attempt.successful && !attempt.receipts?.length && !completedTools(attempt.log).length && fallback) {
-      attempt = await fallback(call, prompt).catch(failedRun);
+      attempt = await fallback(call, prompt).catch(crashed);
     }
     const { log, successful, receipts = [] } = attempt;
-    const verdict = runVerdict(runResult(log));
+    const session = runResult(log);
+    const verdict = sessionVerdict(session);
+    // The engine she runs on first names the outage; the fallback's own reason was printed by its runner.
+    const outage = session.json ? null : (first.stop ?? attempt.stop ?? { code: verdict.code, line: verdict.line });
     work = [...completedTools(log), ...receipts].slice(0, 100);
     let reply = verdict.reply;
     let assignments = [];
@@ -195,7 +252,11 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     const restricted = verdict.code === "ACTION_RESTRICTED";
     const worked = work.length > 0 || assignments.length > 0 || priorWork.length > 0;
     const empty = !work.length && !assignments.length;
-    if (hasCredential(verdict.reply)) {
+    if (outage) {
+      code = outage.code;
+      wait = outage.line;
+      if (work.length) release = { partial: { text: "", work } };
+    } else if (hasCredential(verdict.reply)) {
       code = "SECRET_OUTPUT";
       if (work.length) release = { partial: { text: "", work } };
     } else if (!successful || (!verdict.ok && !restricted) || (!reply && !assignments.length)) {
@@ -221,7 +282,7 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     release = work.length ? { partial: { text: "", work } } : {};
   }
   await api("POST", "/release", { ...lease, code, ...release });
-  return { state: "retry", code, id: call.id, ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}) };
+  return { state: "retry", code, id: call.id, ...(wait ? { wait } : {}), ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}) };
 }
 
 export async function simoneMemory(home) {
@@ -262,6 +323,7 @@ async function runAgent(call, prompt, api, provider = "claude") {
   try {
     if (provider === "codex") {
       const outcome = await runOnCodex({ home, work, socket, prompt: [rules, persona, context].join("\n\n") });
+      if (outcome.stop) console.error(outcome.stop.line);
       return { ...outcome, receipts: [...outcome.receipts, ...tools.receipts] };
     }
     // This file configures the runner. Simone’s Chief of Staff mandate is in persona.md.
@@ -277,7 +339,10 @@ async function runAgent(call, prompt, api, provider = "claude") {
       cwd: work, out: sessionLog, timeoutMin: 60,
       env: childEnvironment(process.env, home, settings, promptFile),
     });
-    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts] };
+    const log = await readFile(sessionLog, "utf8");
+    const stop = launchStop(result, log, (text) => !containsCredential(text, process.env));
+    if (stop) console.error(stop.line);
+    return { log, successful: result.code === 0 && !stop, receipts: [...tools.receipts], ...(stop ? { stop } : {}) };
   } finally {
     await tools.close();
   }
@@ -311,18 +376,38 @@ export function codexWebReceipts(log) {
   return [...receipts].map(() => "WebSearch").slice(0, 100);
 }
 
+/** Codex's own words for a spent plan (ai-run's pattern), read with the launcher's codexLimitFrom. */
+const CODEX_USAGE_LIMIT = /you.{1,3}ve hit your usage limit|usage_limit_reached/i;
+export function codexExecStop(error, safe = () => true) {
+  const text = `${error?.stdout ?? ""}\n${error?.stderr ?? ""}`;
+  const exit = `exit=${typeof error?.code === "number" ? error.code : (error?.code ?? "unknown")}`;
+  const limit = codexLimitFrom(error?.code, text) ?? (CODEX_USAGE_LIMIT.test(text) ? codexLimitFrom(CODEX_LIMIT_EXIT, text) : null);
+  if (limit) return { code: "CODEX_LIMIT", line: codexLimitNote("Simone's run", limit) };
+  const said = firstPlainLine(error?.stderr, error?.stdout, error?.message);
+  return { code: "CODEX_FAILED", line: `NAMED STOP [CODEX_FAILED] the Codex fallback ended without an answer (${exit})${said && safe(said) ? `: ${said}` : ""}` };
+}
+
 async function runOnCodex({ home, work, socket, prompt }) {
   const output = join(work, "codex-result");
   const env = { HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" };
   const options = { cwd: work, env, timeout: 10_000 };
-  const status = await runFile("codex", ["login", "status"], options);
-  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return failedRun();
+  const safe = (text) => !containsCredential(text, process.env);
+  let status;
+  try { status = await runFile("codex", ["login", "status"], options); } catch (e) {
+    const said = firstPlainLine(e?.stderr, e?.stdout, e?.message);
+    return stopRun("CODEX_UNAVAILABLE", `NAMED STOP [CODEX_UNAVAILABLE] codex login status failed${said && safe(said) ? `: ${said}` : ""}`);
+  }
+  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return stopRun("CODEX_UNAVAILABLE", "NAMED STOP [CODEX_UNAVAILABLE] Codex is not signed in to her ChatGPT plan");
   const running = runFile("codex", codexAgentArgs(output, socket), {
     ...options, timeout: 45 * 60_000, maxBuffer: 8 * 1024 * 1024,
   });
   running.child.stdin.on("error", () => { /* The exec result reports why the child exited. */ });
   running.child.stdin.end(prompt);
-  const { stdout } = await running;
+  let stdout;
+  try { ({ stdout } = await running); } catch (e) {
+    const stop = codexExecStop(e, safe);
+    return stopRun(stop.code, stop.line);
+  }
   const text = await readFile(output, "utf8");
   return {
     log: JSON.stringify({ type: "result", subtype: "success", result: text }),
@@ -353,6 +438,7 @@ async function main() {
   if (result.state === "done") console.log(`OUTPUT: 1 Simone run recorded${result.unit ? ` (daily unit ${result.unit})` : ""}`);
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");
+  else if (result.wait) { console.error(`NAMED STOP [${result.code}] no model answered Simone's run, so it waits for the next run (not counted as an empty run)${result.kept ? `; ${result.kept} finished step(s) kept` : ""}`); process.exitCode = 1; }
   else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing: one more try, then it stops with a Notices line`); process.exitCode = 1; }
   else { console.error(`NAMED STOP [${result.code}] Simone's work is queued to retry${result.kept ? ` (${result.kept} finished step(s) kept)` : ""}`); process.exitCode = 1; }
 }
