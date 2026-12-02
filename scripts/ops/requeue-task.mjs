@@ -15,8 +15,8 @@
  *   5  UNLOCK_FAILED   — the passcode the vault holds was refused.
  *   6  TASK_REFUSED    — requeued, and refused again (the refusal sentence is printed).
  *   7  TASK_UNKNOWN    — no task with that id.
- *   8  TASK_TIMED_OUT  — requeued, but neither dispatched, refused nor waiting for a usage reset inside the wait.
- *   0  also when the task is queued under NAMED STOP [USAGE_LIMIT]: it waits for the seat's reset (13 Nov 2026).
+ *   8  TASK_TIMED_OUT  — requeued, but neither dispatched, refused, parked, nor waiting for a usage reset inside the wait.
+ *   0  also when parked for her Mac, or when the task is queued under NAMED STOP [USAGE_LIMIT]: it waits for the seat's reset (13 Nov 2026).
  *
  *   npm run -s vault:run -- node scripts/ops/requeue-task.mjs tsk_m6c2nxx17qyp6qr5
  */
@@ -83,6 +83,10 @@ export async function waitForOutcome(taskId, { fetchTask = getTask, pollMs = POL
       const detail = parse(newest);
       if (detail.code === "USAGE_LIMIT") return { outcome: "waiting", resumeAt: typeof detail.resume_at === "number" ? detail.resume_at : null, why: detail.why ?? null, task: data.task };
     }
+    if (data.task.status === "queued" && (
+      (data.events ?? []).some((e) => e.event === "parked_for_mac") ||
+      (data.task.employee_id === "emp_chief" && parse({ detail: data.task.input }).agent === "simone")
+    )) return { outcome: "parked", task: data.task };
     await sleep(pollMs);
   }
   return { outcome: "timed_out" };
@@ -114,6 +118,10 @@ async function main() {
   }
   if (out.outcome === "waiting") {
     say(`waiting for the reset at ${out.resumeAt ? `${central(out.resumeAt)} Central` : "the seat's reset"}: it starts again by itself then`);
+    process.exit(0);
+  }
+  if (out.outcome === "parked") {
+    say("queued for her Mac's next run");
     process.exit(0);
   }
   if (out.outcome === "failed") {

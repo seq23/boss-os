@@ -101,19 +101,40 @@ describe("a stop after real work keeps that work; an empty run is released as em
     expect(f.calls.at(-1)!.body).toMatchObject({ code: "TURN_CAP", partial: { work: ["WebSearch", "duties"] } });
   });
 
-  for (const [label, run] of [
-    ["a crash", async () => { throw new Error("offline"); }],
-    ["an empty log", async () => ({ log: "", successful: false })],
-    ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true })],
+  for (const [label, run, code] of [
+    ["a crash", async () => { throw new Error("offline"); }, "SIMONE_LAUNCH_FAILED"],
+    ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE]"); }, "SANDBOX_UNAVAILABLE"],
+    ["an empty log", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" }), "AI_RUN_MISSING"],
+    ["a result without a closing line", async () => ({ log: jsonl(result("")), successful: true }), "NO_OUTPUT_LINE"],
+    ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true }), "NOTHING_DONE"],
   ] as const) {
     it(`${label} is released as an empty run, never as done`, async () => {
       const f = fixture();
-      expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", zero: true });
+      expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code, zero: true });
       expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);
-      expect(f.calls[1]!.body.zero).toBe(true);
+      expect(f.calls[1]!.body).toMatchObject({ code, zero: true });
       expect(f.calls[1]!.body.partial).toBeUndefined();
     });
   }
+
+  it.each(["CLAUDE_LIMIT", "CODEX_LIMIT"])("%s waits without spending an empty attempt", async (stop) => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, stop });
+    expect(await runSimone({ api: f.api, run })).toEqual({ state: "retry", code: stop, id: "tsk_fixture" });
+    expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: stop } });
+  });
+
+  it("a Claude limit result does not launch Codex or count as empty", async () => {
+    const f = fixture();
+    const run = async () => ({
+      log: jsonl(result("Usage limit reached")),
+      successful: false,
+      stop: "CLAUDE_LIMIT",
+    });
+    const fallback = async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" });
+    expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
+  });
 
   it("an explained stop with no work is neither empty nor partial", async () => {
     const f = fixture();
