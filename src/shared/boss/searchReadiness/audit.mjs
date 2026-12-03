@@ -1109,7 +1109,7 @@ export const CHECKS = {
 
 /** The reusable workflow a site's caller pins (seq23/search-loop README, "How a site adopts it"). */
 export const LOOP_ENGINE_USES = "seq23/search-loop/.github/workflows/search-loop.yml@v1";
-const LOOP_CALLER_RE = /uses:\s*['"]?seq23\/search-loop\/\.github\/workflows\/search-loop\.yml@v1(?:\.\d+){0,2}['"]?\s*$/m;
+const LOOP_CALLER_RE = /^\s*uses:\s*['"]?seq23\/search-loop\/\.github\/workflows\/search-loop\.yml@(?:v1(?:\.\d+){0,2}|[a-f0-9]{40})['"]?[ \t]*(?:#.*)?$/m;
 /** The engine's config file (a caller may name another path with `with: config:`). */
 export const LOOP_CONFIG_RE = /(^|\/)search-loop\.config\.json$/;
 export const LOOP_CONFIG_SCHEMA = "search-loop-config-v1";
