@@ -6,9 +6,12 @@ import { AppError } from "../lib/http";
 import { SIMONE, SIMONE_AVAILABLE, type SimoneMessage } from "./simone";
 import { accessCodeIn, addressesIn, bookingWhen, confirmLine, errandDateIn, errandProblems, freeErrandRecipient, ERRAND_MONEY_RE, DEFAULT_MAILBOX, OWNER_TZ } from "../../../shared/boss/commands/parse.mjs";
 import { audit, auditOfPrevious } from "../lib/audit";
-import { answerMeetingPrep, getCommand, runInvite, verifiedBookingChannels } from "../commands/run";
+import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, verifiedBookingChannels } from "../commands/run";
 import { calendarAgenda, cancelCalendarBlock, clashes, editCalendarBlock, mailboxAllowed, putOnCalendar, type CalendarBlockPeriod,
   type CalendarBlockVersion } from "../commands/google";
+import { validateSimoneOwnSend, simoneSendDecision, validateDraftForHer, SIMONE_OWN_SEND_DAILY_CAP } from "../../../shared/boss/commands/simoneMail.mjs";
+import { classifySearchAlert, routeSearchAlert } from "../../../shared/boss/growth/searchAlertChain.mjs";
+import { recordAgentDecision } from "../routes/decisions";
 import { parseMail } from "../../../shared/mail/parseMail.mjs";
 import { readEverything, readWorkspaceDriveFile, searchWorkspaceDrive } from "../intake/readFiles";
 import { headline, MAX_BODY_BYTES } from "../intake/inboundMail";
@@ -28,7 +31,7 @@ import { campaignFromMail } from "../outreach/campaign";
 import { steerRound } from "../service/round";
 import { appendDutyInstruction, repoInstructions, saveDutyPause, SIMONE_DUTY_PAUSE_REASON, type OwnedDuty } from "../duties/ownerEdits";
 import { routeFixedDutyChange } from "../duties/editByMail";
-import { dayOf } from "../../../shared/boss/schedule/clock.mjs";
+import { dayOf, startOfDay } from "../../../shared/boss/schedule/clock.mjs";
 import { readKdpCaseChecks, readKdpPublishAttempts } from "../kdp/history";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { addedLines, copyLedger } from "../../../shared/boss/service/copiedText.mjs";
@@ -64,6 +67,10 @@ export const SIMONE_RECORD_READS = {
   team: `SELECT t.id, t.title, t.status, t.started_at, t.finished_at, e.name AS employee FROM tasks t
     JOIN employees e ON e.id = t.employee_id WHERE t.lane = 'ops' AND t.employee_id <> 'emp_chief'
       AND t.status IN ('failed','running','queued') ORDER BY t.created_at DESC LIMIT 30`,
+  scorecard: (db: D1Database) => getSetting(db, "scorecard_state").then((raw) => {
+    if (!raw) return [{ status: "not_read", note: "No scorecard run recorded yet." }];
+    try { return [JSON.parse(raw)]; } catch { return [{ status: "not_read", note: "Scorecard state unreadable." }]; }
+  }),
 } as const;
 
 const OFFSET_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
@@ -898,6 +905,74 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (state === "created" || state === "add_link") return { ok: true, receipt: command.id, state, line } as const;
     const code = state === "expired" ? "INVITE_TIME_PASSED" : state === "clash" ? "CALENDAR_CLASH" : "CALENDAR_UNAVAILABLE";
     return { ok: false, code, line } as const;
+  }
+  if (request.tool === "send_as_simone") {
+    const message: SimoneMessage = JSON.parse(active.input);
+    const original = message.source === "boss_inbound_mail" && message.mail_id
+      ? await env.DB.prepare(`SELECT from_addr FROM boss_inbound_mail WHERE id = ? AND authorised = 1 AND dmarc_pass = 1
+          AND task_id = ? AND outcome = 'SIMONE_QUEUED'`)
+        .bind(message.mail_id, request.id).first<{ from_addr: string }>()
+      : null;
+    const authorized = Boolean(original) || message.source === "boss_page" || message.source === "tell_simone";
+    if (!authorized) return { ok: false, code: "SEND_NOT_AUTHORIZED" } as const;
+    const args = typeof request.task === "string" && request.task.length <= 6000 ? readJsonObject(request.task) : null;
+    const todayStart = startOfDay(now);
+    const countRow = await env.DB.prepare(`SELECT COUNT(*) AS n FROM boss_commands WHERE kind = 'simone_send' AND created_at >= ?`)
+      .bind(todayStart).first<{ n: number }>();
+    const sentToday = Number(countRow?.n ?? 0);
+    const validated = validateSimoneOwnSend(args, { sentToday, dailyCap: SIMONE_OWN_SEND_DAILY_CAP });
+    if (!validated.ok) return { ok: false, code: validated.code, reason: validated.reason } as const;
+    if (containsCredential(`${validated.subject}\n${validated.body}`, env)) {
+      return { ok: false, code: "SECRET_OUTPUT" } as const;
+    }
+    const idHash = await sha256Hex(`simone_send:${request.id}:${validated.to}`);
+    const cmdId = `cmd_${idHash.slice(0, 32)}`;
+    const inserted = await env.DB.prepare(`INSERT INTO boss_commands (id, mail_id, kind, state, spec, created_at, updated_at)
+      VALUES (?, ?, 'simone_send', 'sending', ?, ?, ?) ON CONFLICT(id) DO NOTHING RETURNING id`)
+      .bind(cmdId, message.mail_id ?? null, JSON.stringify({ from: validated.from, reply_to: validated.replyTo, to: validated.to, subject: validated.subject }), now, now)
+      .first<{ id: string }>();
+    if (!inserted) return { ok: false, code: "DUPLICATE_RECIPIENT_IN_TASK" } as const;
+    const sent = await sendAsSimoneCommand(env, {
+      from: validated.from, to: validated.to, subject: validated.subject, text: validated.body, command_id: cmdId,
+    }, now);
+    if (!sent.ok) {
+      return { ok: false, code: "MAIL_SEND_FAILED", reason: sent.why } as const;
+    }
+    const recipientName = typeof args?.recipient_name === "string" ? args.recipient_name : null;
+    await recordAgentDecision(env.DB, simoneSendDecision({ to: validated.to, subject: validated.subject, taskId: request.id, recipientName }));
+    return { ok: true, receipt: cmdId, message_id: sent.messageId, from: validated.from, to: validated.to } as const;
+  }
+  if (request.tool === "draft_for_her") {
+    const message: SimoneMessage = JSON.parse(active.input);
+    const args = typeof request.task === "string" && request.task.length <= 10000 ? readJsonObject(request.task) : null;
+    const validated = validateDraftForHer(args);
+    if (!validated.ok) return { ok: false, code: validated.code, reason: validated.reason } as const;
+    if (containsCredential(`${validated.subject}\n${validated.body}`, env)) {
+      return { ok: false, code: "SECRET_OUTPUT" } as const;
+    }
+    const idHash = await sha256Hex(`draft_for_her:${request.id}:${validated.to}:${validated.subject}`);
+    const cmdId = `cmd_${idHash.slice(0, 32)}`;
+    const kind = validated.channel === "gmail_draft" ? "gmail_draft" : "email";
+    const state = validated.channel === "gmail_draft" ? "draft_pending_allow" : "shown";
+    const tapToken = `tap_${(await sha256Hex(`tap:${cmdId}:${now}`)).slice(0, 24)}`;
+    await env.DB.prepare(`INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, tap_token, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+      .bind(
+        cmdId, message.mail_id ?? null, kind, state,
+        JSON.stringify({ from_mailbox: validated.from, to: validated.to, recipient_name: validated.recipientName, channel: validated.channel }),
+        JSON.stringify({ draft_subject: validated.subject, draft_text: validated.body, shown_at: now, requires_google_allow: validated.requiresGoogleAllow }),
+        tapToken, now, now,
+      ).run();
+    return {
+      ok: true, receipt: cmdId, state, channel: validated.channel,
+      requires_tap: true, requires_google_allow: validated.requiresGoogleAllow,
+    } as const;
+  }
+  if (request.tool === "route_search_alert") {
+    const args = typeof request.task === "string" && request.task.length <= 4000 ? readJsonObject(request.task) : null;
+    const alert = classifySearchAlert(args ?? {});
+    if (!alert) return { ok: false, code: "NOT_A_SEARCH_ALERT" } as const;
+    return { ok: true, route: routeSearchAlert(alert) } as const;
   }
   if (request.tool !== "retry_team_task") return { ok: false, code: "TOOL_NOT_ALLOWED" } as const;
   if (typeof request.task !== "string" || !request.task || request.task.length > 160) return { ok: false, code: "TASK_REQUIRED" } as const;
