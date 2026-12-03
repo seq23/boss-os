@@ -251,13 +251,9 @@ describe("the post step: exit codes, the OUTPUT line and the over-plan row (Rule
     const api = { post: async (path: string, body: any) => { calls.push([path, body]); return path === "/growth/ai-week" ? { read: readCount, sites: [] } : { ok: true }; } };
     const lines: string[] = [];
     const spy = vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { lines.push(a.join(" ")); });
-    const clock = vi.spyOn(Date, "now").mockReturnValue(NOW);
-    try {
-      return { rc: await post(join(dir, "run.log"), join(dir, "state.json"), { api, stashFile: join(dir, "openseo.jsonl") }), calls, lines };
-    } finally {
-      clock.mockRestore();
-      spy.mockRestore();
-    }
+    // The fixture's run is dated RUN_AT, so the clock is pinned to NOW: on the real clock the week aged out on 1 Dec 2026 and this went red.
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW);
+    try { return { rc: await post(join(dir, "run.log"), join(dir, "state.json"), { api, stashFile: join(dir, "openseo.jsonl") }), calls, lines }; } finally { spy.mockRestore(); vi.useRealTimers(); }
   }
   const good = (extra = "") => `CREDITS-BEFORE: 900\n${est(70)}\nSITE-BEGIN ${HOST}\n${JSON.stringify(block())}\nSITE-END ${HOST}\nCREDITS-AFTER: 900\n${extra}`;
   it("a week read within plan exits 0, prints OUTPUT and clears the over-plan row", async () => {
