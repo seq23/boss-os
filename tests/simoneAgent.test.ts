@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { readBrokerageGoogle } from "../scripts/ops/lib/simone-tools.mjs";
 import { expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { launcherStop, childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
 
 const call = {
   id: "tsk_fixture", lease: 2, roster: [],
@@ -451,4 +451,27 @@ it("claims no power Simone's tools do not give her", () => {
   }
   expect(persona).toMatch(/not a setting I can write yet/);
   expect(persona).toMatch(/never write a pass line/);
+});
+
+
+it.each([
+  [{ code: 124, timedOut: true }, "RUN_TIMED_OUT"],
+  [{ code: 76 }, "CLAUDE_LIMIT"],
+  [{ code: 75 }, "CODEX_LIMIT"],
+  [{ code: 1, codexLimit: { resets: "tomorrow" } }, "CODEX_LIMIT"],
+  [{ code: 127, unavailable: "AI_RUN_MISSING" }, "AI_RUN_MISSING"],
+  [{ code: 127, unavailable: "AI_RUN_FAILED_TO_START" }, "AI_RUN_FAILED_TO_START"],
+  [{ code: 1, unavailable: "CODEX_UNAVAILABLE" }, "CODEX_UNAVAILABLE"],
+  [{ code: 75, err: "NAMED STOP [PAUSED] seat paused" }, "PAUSED"],
+  [{ code: 1, out: "NAMED STOP [TIME_CAP] reached" }, "TIME_CAP"],
+  [{ code: 42 }, "RUN_EXIT_42"],
+  [{ code: 42, err: `NAMED STOP [${"A".repeat(51)}]` }, "RUN_EXIT_42"],
+  [{ code: null }, "RUN_EXIT_UNKNOWN"],
+  [{ code: 0 }, null],
+] as const)("names the launcher outcome for %j", (result, stop) => {
+  expect(launcherStop(result)).toBe(stop);
+});
+
+it("keeps automatic API credit out of Simone's launcher", () => {
+  expect(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_NO_CREDIT).toBe("1");
 });

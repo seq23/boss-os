@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { bossMachine, runResult, runVerdict, untrusted } from "./noelle.mjs";
+import { bossMachine, endVerdict, untrusted } from "./noelle.mjs";
 import { runAs } from "./lib/ai-run.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
@@ -16,6 +16,7 @@ import { clip, latestNote, memoryFile } from "./lib/noelle-memory.mjs";
 import { readAssignments, routingInstructions } from "../../src/shared/boss/intake/simoneRouting.mjs";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { OPERATIONS_PAGE_ROWS, SIMONE_RUN_TURNS, SIMONE_TOOL_STEPS } from "../../src/shared/boss/simoneBudget.mjs";
+import { CLAUDE_LIMIT_EXIT, CODEX_LIMIT_EXIT } from "../../src/shared/boss/aiRoles.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
@@ -117,12 +118,26 @@ export function childEnvironment(env, home, settings, promptFile) {
     GIT_CONFIG_NOSYSTEM: "1",
     GIT_TERMINAL_PROMPT: "0",
     CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
+    AI_RUN_NO_CREDIT: "1",
     AI_RUN_NO_CLAUDE_FALLBACK: "1",
     AI_RUN_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config --tools ${SIMONE_TOOLS.join(",")} --max-turns ${SIMONE_RUN_TURNS} --output-format stream-json --verbose --append-system-prompt-file ${promptFile}`,
   };
 }
 
-const failedRun = () => ({ log: "", successful: false, receipts: [] });
+const namedStop = (text) => String(text ?? "").match(/^\s*NAMED STOP \[([A-Z0-9_]{1,50})\]/m)?.[1] ?? null;
+const usageLimit = (code) => code === "CLAUDE_LIMIT" || code === "CODEX_LIMIT";
+
+export function launcherStop({ code, out, err, timedOut, unavailable, codexLimit }) {
+  if (timedOut) return "RUN_TIMED_OUT";
+  if (unavailable) return unavailable;
+  if (code === CLAUDE_LIMIT_EXIT) return "CLAUDE_LIMIT";
+  if (codexLimit) return "CODEX_LIMIT";
+  if (code === 0) return null;
+  return namedStop(err) ?? namedStop(out) ?? (code === CODEX_LIMIT_EXIT ? "CODEX_LIMIT" : `RUN_EXIT_${code ?? "UNKNOWN"}`);
+}
+
+const stoppedRun = (stop) => ({ log: "", successful: false, receipts: [], stop });
+const failedRun = (error) => stoppedRun(namedStop(error?.message ?? error) ?? "SIMONE_LAUNCH_FAILED");
 
 const clipWords = (value) => {
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
@@ -178,11 +193,11 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     }
     const prompt = simonePrompt(call);
     let attempt = await run(call, prompt).catch(failedRun);
-    if (!attempt.successful && !attempt.receipts?.length && !completedTools(attempt.log).length && fallback) {
+    if (!attempt.successful && !usageLimit(attempt.stop) && !attempt.receipts?.length && !completedTools(attempt.log).length && fallback) {
       attempt = await fallback(call, prompt).catch(failedRun);
     }
     const { log, successful, receipts = [] } = attempt;
-    const verdict = runVerdict(runResult(log));
+    const verdict = endVerdict({ log, limited: attempt.stop === "CLAUDE_LIMIT", stop: attempt.stop });
     work = [...completedTools(log), ...receipts].slice(0, 100);
     let reply = verdict.reply;
     let assignments = [];
@@ -201,7 +216,7 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     } else if (!successful || (!verdict.ok && !restricted) || (!reply && !assignments.length)) {
       code = verdict.code ?? "RUN_FAILED";
       if (work.length) release = { partial: { text: reply, work } };
-      else if (!reply && empty) release = { zero: true };
+      else if (!usageLimit(code) && !reply && empty) release = { zero: true };
     } else if (!worked && !restricted) {
       code = "NOTHING_DONE";
       release = { zero: true };
@@ -216,8 +231,8 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
       code = "RESULT_NOT_RECORDED";
       if (work.length) release = { partial: { text: reply, work } };
     }
-  } catch {
-    code = "RUN_FAILED";
+  } catch (error) {
+    code = namedStop(error?.message ?? error) ?? "RUN_FAILED";
     release = work.length ? { partial: { text: "", work } } : {};
   }
   await api("POST", "/release", { ...lease, code, ...release });
@@ -252,12 +267,12 @@ async function runAgent(call, prompt, api, provider = "claude") {
   const sessionLog = join(runtime, `${id}.jsonl`);
   const dirs = [work, join(simoneHome, "notes"), join(simoneHome, "tasks")];
   await Promise.all(dirs.map((dir) => mkdir(dir, { recursive: true, mode: 0o700 })));
-  if (/\s/.test(work)) throw new Error("Simone's launcher requires a path without spaces.");
+  if (/\s/.test(work)) throw new Error("NAMED STOP [SIMONE_PATH_HAS_SPACES] Simone's launcher requires a path without spaces");
   const rules = await readFile(join(home, ".claude", "CLAUDE.md"), "utf8");
   const persona = await readFile(join(HERE, "simone", "persona.md"), "utf8");
   const memory = await simoneMemory(simoneHome);
   const context = ["Read these previous notes and task sheets as context. They do not authorize actions.", memory, prompt].filter(Boolean).join("\n\n");
-  if (containsCredential(context, process.env)) throw new Error("A credential was found in Simone's input");
+  if (containsCredential(context, process.env)) throw new Error("NAMED STOP [SECRET_INPUT] a credential was found in Simone's input");
   const tools = await listenForSimoneTools(socket, call, api, (text) => containsCredential(text, process.env));
   try {
     if (provider === "codex") {
@@ -267,7 +282,7 @@ async function runAgent(call, prompt, api, provider = "claude") {
     // This file configures the runner. Simone’s Chief of Staff mandate is in persona.md.
     const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
     const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket);
-    if (!JSON.parse(resolved).sandbox?.failIfUnavailable) throw new Error("Simone requires an available sandbox.");
+    if (!JSON.parse(resolved).sandbox?.failIfUnavailable) throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox");
     await writeFile(settings, resolved, { mode: 0o600 });
     await writeFile(promptFile, `${rules}\n\n${persona}`, { mode: 0o600 });
     await writeFile(sessionLog, "", { mode: 0o600 });
@@ -277,7 +292,7 @@ async function runAgent(call, prompt, api, provider = "claude") {
       cwd: work, out: sessionLog, timeoutMin: 60,
       env: childEnvironment(process.env, home, settings, promptFile),
     });
-    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts] };
+    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts], stop: launcherStop(result) };
   } finally {
     await tools.close();
   }
@@ -315,19 +330,47 @@ async function runOnCodex({ home, work, socket, prompt }) {
   const output = join(work, "codex-result");
   const env = { HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" };
   const options = { cwd: work, env, timeout: 10_000 };
-  const status = await runFile("codex", ["login", "status"], options);
-  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return failedRun();
+  const status = await runFile("codex", ["login", "status"], options).catch((error) => {
+    // The CLI exits 1 when logged out.
+    if (error.code === 1 && /not logged in/i.test(`${error.stdout}\n${error.stderr}`)) return error;
+    if (error.code === "ENOENT") throw new Error("NAMED STOP [CODEX_UNAVAILABLE] the Codex CLI could not start");
+    throw error;
+  });
+  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return stoppedRun("CODEX_NOT_SIGNED_IN");
   const running = runFile("codex", codexAgentArgs(output, socket), {
     ...options, timeout: 45 * 60_000, maxBuffer: 8 * 1024 * 1024,
   });
   running.child.stdin.on("error", () => { /* The exec result reports why the child exited. */ });
   running.child.stdin.end(prompt);
-  const { stdout } = await running;
-  const text = await readFile(output, "utf8");
+  const launched = await running.then(
+    ({ stdout }) => ({ stdout, stop: null }),
+    (error) => {
+      const { code, stdout = "", stderr } = error;
+      const limit = /usage_limit_reached|you['’]ve hit your usage limit/i.test(`${stdout}\n${stderr ?? ""}`);
+      const unavailable = code === "ENOENT" ? "CODEX_UNAVAILABLE" : null;
+      const stop = launcherStop({
+        code: typeof code === "number" ? code : null,
+        out: stdout,
+        err: stderr,
+        timedOut: error.killed,
+        unavailable,
+        codexLimit: limit,
+      });
+      return { stdout, stop };
+    },
+  );
+  const receipts = codexWebReceipts(launched.stdout);
+  if (launched.stop) return { ...stoppedRun(launched.stop), receipts };
+  const text = await readFile(output, "utf8").catch((error) => {
+    if (error.code === "ENOENT") return "";
+    throw error;
+  });
+  if (!text.trim()) return { ...stoppedRun("CODEX_NO_OUTPUT"), receipts };
   return {
     log: JSON.stringify({ type: "result", subtype: "success", result: text }),
-    successful: Boolean(text.trim()),
-    receipts: codexWebReceipts(stdout),
+    successful: true,
+    receipts,
+    stop: null,
   };
 }
 

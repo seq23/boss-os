@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
-import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, runVerdict, runResult, finish, finishOptions, tickDecision, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
+import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, endVerdict, runVerdict, runResult, finish, finishOptions, tickDecision, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { GUARD_DIR, judge, HER_REPOS } from "../scripts/ops/noelle-guard.mjs";
 // @ts-expect-error plain .mjs script, no types
@@ -680,4 +680,12 @@ describe("R1: her run log says RECIPES_CHANGED only when her session really chan
     const [log] = around(null, ":"); // never had one, still none
     expect(log).not.toMatch(/RECIPES_CHANGED/);
   });
+});
+
+
+it("keeps Noelle's usage, missing result and completed result readings", () => {
+  const log = JSON.stringify({ result: "I checked it.\nOUTPUT: 1 done", num_turns: 3 });
+  expect(endVerdict({ log, limited: true })).toMatchObject({ ok: false, code: "CLAUDE_LIMIT", reply: "", turns: 3 });
+  expect(endVerdict({ log: "" })).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", reply: "", turns: 0 });
+  expect(endVerdict({ log, stop: "RUN_EXIT_1" })).toMatchObject({ ok: true, code: null, reply: "I checked it.", turns: 3 });
 });

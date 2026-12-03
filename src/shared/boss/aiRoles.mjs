@@ -26,6 +26,9 @@ export const BRAIN = "brain";
 /** ai-run's exit code for a Codex usage limit (EX_TEMPFAIL): the run waits for the reset. */
 export const CODEX_LIMIT_EXIT = 75;
 
+/** ai-run exits with this code when Claude is out of usage. */
+export const CLAUDE_LIMIT_EXIT = 76;
+
 /** The last resort only: a Codex-limited job waits for the reset when no later rung (free, Claude seat) can run. */
 export const CODEX_LIMIT_WAITS = true;
 
