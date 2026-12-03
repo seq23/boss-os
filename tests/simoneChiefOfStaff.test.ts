@@ -27,18 +27,16 @@ import {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-describe("Step 1: NOT WORKING / COULDN'T CHECK / NOT CHECKED alarms pass on first occurrence", () => {
+describe("Step 1: NOT WORKING / COULDN'T CHECK alarms pass on first occurrence", () => {
   const BODY = "Simone checked the operating list and found one miss. Nothing to do.\n\n— Simone";
 
-  it("keeps all three verdict phrases in KEPT_CAPITALS and lets them through plainProblems", () => {
+  it("keeps NOT WORKING and COULDN'T CHECK in KEPT_CAPITALS and lets them through plainProblems", () => {
     expect(KEPT_CAPITALS).toContain("NOT WORKING");
     expect(KEPT_CAPITALS).toContain("COULDN'T CHECK");
-    expect(KEPT_CAPITALS).toContain("NOT CHECKED");
     for (const subject of [
       "NOT WORKING: Simone’s run produced nothing",
       "COULDN'T CHECK: Simone’s operating check",
       "COULDN’T CHECK: Simone’s operating check",
-      "NOT CHECKED: nightly check skipped",
     ]) {
       expect(plainProblems({ subject, text: BODY, layout: "note" }), subject).toEqual([]);
       expect(cleanSubject(subject).startsWith(subject.split(":")[0]!)).toBe(true);

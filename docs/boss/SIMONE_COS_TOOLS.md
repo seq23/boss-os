@@ -9,7 +9,7 @@ Approved plan: `~/Work/tasks/simone-cos-plan.md` (29 Nov 2026).
 - **Step 0 inbox clean-out** (`scripts/ops/inbox-tidy.mjs`) remains strictly **dry-run** until Sequoia's explicit OK.
 
 ## Guardrails enforced in code
-1. **Alarm gate (`src/shared/boss/mail/plain.mjs`)**: `KEPT_CAPITALS` keeps `NOT WORKING`, `COULDN'T CHECK`, and `NOT CHECKED` from being held back as shouting while real all-caps shouting still fails.
+1. **Alarm gate (`src/shared/boss/mail/plain.mjs`)**: `KEPT_CAPITALS` keeps `NOT WORKING` and `COULDN'T CHECK` from being held back as shouting while real all-caps shouting still fails.
 2. **Own-address sending (`send_as_simone`, `src/shared/boss/commands/simoneMail.mjs`)**:
    - Sends only from `simone@sequoiataylor.com` (Reply-To Simone).
    - Never in Sequoia's name; never asks for money; never `spry.vc`; no credentials; one message per recipient per task; daily cap (`SIMONE_OWN_SEND_DAILY_CAP = 5`); every send logged on **Decided for you**.
