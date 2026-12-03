@@ -637,21 +637,20 @@ async function main() {
   const heldCount = await nameToniHeld(mail, "charge or billing emails");
   if (heldCount) console.log(`NOTE [HELD_FOR_HER] ${heldCount} charge or billing emails held for her in the morning email after three uncertain reads.`);
 
-  let reported = false;
-  if (moved.length) {
-    const plan = planRisk(moved, { github });
-    for (const f of plan.fixes) { const why = api ? await fixJob(api, f) : "Boss OS was not reachable"; console.log(`  fix job: ${f.title}${why ? ` — NOT opened (${why})` : ""}`); }
-    if (plan.lines.length || plan.decide.length) {
-      if (!toMorning("risk", { lines: plan.lines, decide: plan.decide })) { console.error("state not saved so the next run says it again."); process.exit(8); }
-      reported = true;
-    }
-    if (plan.urgent) {
-      const laid = urgentEmail(plan.urgent);
-      if (!(await sendAs("Toni", { subject: laid.subject, text: laid.text, prelaid: laid }))) { console.error("NAMED STOP [NO_MAIL_SENT] money at risk and no email could be sent; state not saved so the next run says it again."); process.exit(8); }
-    }
+  const plan = planRisk(moved, { github });
+  for (const f of plan.fixes) { const why = api ? await fixJob(api, f) : "Boss OS was not reachable"; console.log(`  fix job: ${f.title}${why ? ` — NOT opened (${why})` : ""}`); }
+  // ONE post of the risk section, every run that read something (repair rc_m8p7jjssfemp3y5g, 30 Nov 2026).
+  // The morning email reads a missing copy as "its producer did not run" (rule 0, 1 Nov 2026), so the copy
+  // can never depend on what the run found. On 29 Nov both mailboxes were rate-limited, the one reading that
+  // moved was a stop (a fix job, no lines, no cards), and the "!unreadBoxes.size" clause #584 added to the
+  // all-clear skipped the post: her email said the check never reported in while 53 of 58 readings were fine.
+  // An empty copy claims nothing (the email renders lines and Decide cards only); it proves the run reported in.
+  // An unread mailbox stays the team's chore (the fix job above) and the BILLING_MAIL_UNREAD stop below.
+  if (!toMorning("risk", { lines: plan.lines, decide: plan.decide })) { console.error("state not saved so the next run says it again."); process.exit(8); }
+  if (plan.urgent) {
+    const laid = urgentEmail(plan.urgent);
+    if (!(await sendAs("Toni", { subject: laid.subject, text: laid.text, prelaid: laid }))) { console.error("NAMED STOP [NO_MAIL_SENT] money at risk and no email could be sent; state not saved so the next run says it again."); process.exit(8); }
   }
-  // Nothing moved: an empty "all clear", so the morning email can tell a quiet day from a run that never reported in.
-  if (!reported && !unreadBoxes.size && !toMorning("risk", {})) { console.error("state not saved."); process.exit(8); }
   const counts = mailCounts(mail, prev.counts, now);
   saveState("risk-watch", { at: new Date(now).toISOString(), states, owners: keepOwners(states, prev.owners, owners), mail: Object.fromEntries(mail.map((box) => [box.id, box.checkpoint])), counts, openrouter_usage: or.usage ?? prev.openrouter_usage ?? null });
   console.log(countsLine("risk-watch", counts, now));

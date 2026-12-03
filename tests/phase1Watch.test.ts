@@ -431,3 +431,35 @@ describe("Gmail's rate limit is waited out, never read as an unread mailbox (29 
     expect(always).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("the risk section reports in every run, whatever the run found (repair, 30 Nov 2026)", () => {
+  // 29 Nov 2026: both mailboxes hit Gmail's limits, the one reading that moved was a stop on personal
+  // charges (a fix job: no lines, no Decide cards), and the "!unreadBoxes.size" clause #584 added to the
+  // all-clear skipped the post. The morning email reads a missing copy as "its producer did not run"
+  // (rule 0, 1 Nov 2026), so her email said Toni's check never reported in while 53 of 58 readings were fine.
+  const SOURCE = readFileSync(join(__dirname, "../scripts/ops/risk-watch.mjs"), "utf8");
+  const STOP = { key: "charges:personal", state: "stop", was: "ok", line: "Personal Gmail could not be read: Gmail's rate limit (429) held through every retry." };
+
+  it("posts the risk section exactly once, inside no conditional block", () => {
+    const posts = SOURCE.split("\n").filter((l) => /toMorning\(\s*"risk"/.test(l));
+    expect(posts).toHaveLength(1);
+    // Two spaces is main()'s own body: the post sits under no if, else or loop, and nothing is ANDed before it.
+    expect(posts[0]).toMatch(/^ {2}if \(!toMorning\("risk", /);
+    expect(SOURCE).not.toMatch(/\breported\b\s*=/);
+  });
+
+  it("the 29 Nov reading plans no lines, no cards, one fix job and no urgent email", () => {
+    const plan = planRisk([STOP]);
+    expect(plan.lines).toEqual([]);
+    expect(plan.decide).toEqual([]);
+    expect(plan.fixes).toHaveLength(1);
+    expect(plan.urgent).toBeNull();
+    // A run where nothing moved plans the same empty copy.
+    expect(planRisk([])).toEqual({ urgent: null, decide: [], lines: [], fixes: [] });
+  });
+
+  it("the copy that run now posts is one the store and the email accept", () => {
+    const plan = planRisk([STOP]);
+    expect(morningSectionProblems({ section: "risk", at: new Date(NOW).toISOString(), lines: plan.lines, decide: plan.decide })).toEqual([]);
+  });
+});
