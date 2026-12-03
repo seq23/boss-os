@@ -31,8 +31,11 @@
  *
  * MONEY (A8). The session prints OpenSEO's credits before and after: they must be equal (the duty only
  * reads) or it is NAMED STOP [OPENSEO_CREDITS_MOVED]; unread is [OPENSEO_CREDITS_UNREAD], never "fine".
- * The weekly estimate across all six sites over 500 credits is NAMED STOP [OPENSEO_OVER_PLAN] and an
- * Open Loops row (the intake), cleared again on a week within plan.
+ * The weekly estimate is read by CODE from the stash (`estimatesFromStash`, 2 Dec 2026), never from a line
+ * the session printed, and is summed over the sites that have a weekly check to price: a site with no OpenSEO
+ * project or tracker is named as not priced. A tracked site with no readable estimate, or nothing priceable at
+ * all, is [OPENSEO_ESTIMATE_UNREAD]; over 500 credits is NAMED STOP [OPENSEO_OVER_PLAN] and an Open Loops row
+ * (the intake), cleared again on a week within plan.
  *
  * RULE 0. Prints `OUTPUT <n> sites_read`. No site read at all → exit 9 with the named stops; a money
  * proof missing → exit 10. Run under the vault (BOSS_PASSCODE): `npm run vault:run -- node …`.
@@ -44,7 +47,7 @@ import { AI_SITES, STOPS, creditsProblem, pageOnHost, planProblem, prefixOk, rea
 import { strengthenedOf, weekFor } from "../../src/shared/boss/searchLoop/week.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
 import { bossApi } from "./lib/duty-kit.mjs";
-import { stashRows, weekFromStash } from "./lib/ai-visibility-digest.mjs";
+import { estimatesFromStash, stashRows, weekFromStash } from "./lib/ai-visibility-digest.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 
 const OWNER = "seq23";
@@ -148,7 +151,7 @@ export function sessionTokens(stream) {
   return `SESSION-TOKENS input=${input} output=${u.output_tokens ?? 0} turns=${turns ?? "unread"}`;
 }
 
-/** The session's log, read: each site's block (parsed JSON or a parse failure), credits, estimates. */
+/** The session's log, read: each site's block (parsed JSON or a parse failure) and credits. */
 export function parseRun(log) {
   const text = String(log ?? "");
   const blocks = {};
@@ -159,10 +162,8 @@ export function parseRun(log) {
     try { blocks[host] = { block: JSON.parse(body) }; } catch { blocks[host] = { stop: "OPENSEO_BAD_REPLY" }; }
   }
   const last = (re) => { const all = [...text.matchAll(re)]; return all.length ? Number(all.at(-1)[1]) : NaN; };
-  const estimates = {};
-  for (const m of text.matchAll(/^ESTIMATE (\S+) (\d+)\s*$/gm)) if (Object.hasOwn(AI_SITES, m[1].toLowerCase())) estimates[m[1].toLowerCase()] = Number(m[2]);
   return {
-    blocks, estimates,
+    blocks,
     before: last(/^CREDITS-BEFORE: (\d+)\s*$/gm), after: last(/^CREDITS-AFTER: (\d+)\s*$/gm),
     pluginMissing: /^NAMED STOP \[PLUGIN_NOT_LOADED\]/m.test(text),
     notReached: /^NAMED STOP \[OPENSEO_NOT_REACHED\]/m.test(text),
@@ -218,7 +219,8 @@ export function readStash(file) {
 export async function post(logFile, stateFile, { api, stashFile = null } = {}) {
   const run = parseRun(readFileSync(logFile, "utf8"));
   const state = JSON.parse(readFileSync(stateFile, "utf8"));
-  const entries = entriesFrom(run, state, Date.now(), readStash(stashFile));
+  const stash = readStash(stashFile);
+  const entries = entriesFrom(run, state, Date.now(), stash);
   const boss = api ?? await bossApi();
   const res = await boss.post("/growth/ai-week", { sites: entries.map(({ host, block, stop, prefix, strengthened }) => ({ host, block, stop, prefix, strengthened })) });
   let rc = 0;
@@ -234,18 +236,21 @@ export async function post(logFile, stateFile, { api, stashFile = null } = {}) {
   console.log(outputLine(read, "sites_read"));
   const money = creditsProblem(run.before, run.after);
   if (money) { console.log(money); rc = 10; }
-  const plan = planProblem(run.estimates);
+  const est = estimatesFromStash(stash ?? [], Object.keys(AI_SITES));
+  const priceable = Object.keys(est).filter((h) => !("unpriced" in est[h]));
+  const plan = planProblem(Object.fromEntries(priceable.map((h) => [h, est[h].credits])), priceable);
+  const notPriced = plan.unpriced.map((h) => `${h} (${est[h]?.unpriced ?? "not read"})`).join("; ");
   if (plan.stop) {
-    console.log(plan.stop);
+    console.log(notPriced ? `${plan.stop} (not priced: ${notPriced})` : plan.stop);
     rc = rc || 10;
     if (plan.total !== null) await boss.post("/open-loops/intake", {
       repo: REPO, stop: "OPENSEO_OVER_PLAN", business: "spry", owner: "claude",
       title: `OpenSEO's weekly AI answers checks would cost ${plan.total} credits, over the 500 plan`,
-      finish_line: "The six weekly checks together estimate 500 credits or less (fewer prompts, or her yes to more)",
+      finish_line: "The weekly checks together estimate 500 credits or less (fewer prompts, or her yes to more)",
       next_step: "Trim the largest tracker's prompts in OpenSEO, or ask her whether the plan grows",
     });
   } else {
-    console.log(`weekly estimate ${plan.total} credits, within the 500 plan`);
+    console.log(`weekly estimate ${plan.total} credits across ${plan.priced.length} sites, within the 500 plan${notPriced ? `; not priced: ${notPriced}` : ""}`);
     // Clearing an old over-plan row is best effort: a failed clear leaves her row open (never a false "fine").
     await boss.post("/open-loops/intake", { repo: REPO, stop: "OPENSEO_OVER_PLAN", cleared: true }).catch((e) => console.log(`note: the over-plan row could not be cleared (${String(e?.message ?? e).slice(0, 120)}); the next run retries`));
   }

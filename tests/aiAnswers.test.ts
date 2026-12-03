@@ -3,7 +3,8 @@
  * HOW IT BREAKS, each proven here (the D1 half is tests/boss/aiAnswers.test.ts):
  *   - outage: every OpenSEO stop, a short read, a summary that disagrees, a plugin that did not load and
  *     bad JSON for one site are "not read" for THAT site, never 0 or "no misses";
- *   - money: unread or moved credits, an unread or over-plan estimate are named stops;
+ *   - money: unread or moved credits, an unread or over-plan estimate are named stops; a site with no
+ *     OpenSEO project has nothing to price and is named, never "unread" (2 Dec 2026);
  *   - abuse: a page off the host, off the engine prefix or missing from the sitemap is never served;
  *   - the card and the scoreboard measure: a 6-day-old week shows its number, a 9-day-old one and a
  *     newer not-read week are "not read".
@@ -188,13 +189,24 @@ describe("money (A8)", () => {
     expect(creditsProblem(100, 88)).toMatch(/OPENSEO_CREDITS_MOVED/);
     expect(creditsProblem(NaN, 100)).toMatch(/OPENSEO_CREDITS_UNREAD/);
   });
-  it("the weekly estimate: unread for any site is a stop; over 500 is OVER_PLAN; 500 is within", () => {
+  it("the weekly estimate: unread for any priceable site is a stop; over 500 is OVER_PLAN; 500 is within", () => {
     const six = (n: number) => Object.fromEntries(Object.keys(AI_SITES).map((h) => [h, n]));
-    expect(planProblem(six(72))).toEqual({ total: 432, stop: null });
+    expect(planProblem(six(72))).toMatchObject({ total: 432, stop: null, unpriced: [] });
     expect(planProblem({ ...six(72), "keepmyproof.com": 141 }).stop).toMatch(/OPENSEO_OVER_PLAN/);
-    expect(planProblem({ ...six(80), "keepmyproof.com": 100 })).toEqual({ total: 500, stop: null });
+    expect(planProblem({ ...six(80), "keepmyproof.com": 100 })).toMatchObject({ total: 500, stop: null });
+    expect(planProblem({ ...six(80), "keepmyproof.com": 101 })).toMatchObject({ total: 501, stop: expect.stringMatching(/OPENSEO_OVER_PLAN/) });
     const five = six(72); delete (five as any)["keepmyproof.com"];
-    expect(planProblem(five)).toMatchObject({ total: null, stop: expect.stringMatching(/OPENSEO_ESTIMATE_UNREAD/) });
+    expect(planProblem(five)).toMatchObject({ total: null, stop: expect.stringMatching(/OPENSEO_ESTIMATE_UNREAD\] .*keepmyproof\.com/) });
+  });
+  it("only sites with a weekly check are priced: a site with no project is named unpriced, never unread (2 Dec 2026)", () => {
+    const hosts = Object.keys(AI_SITES);
+    const priceable = hosts.filter((h) => h !== "weddingplannerfree.com");
+    const per = Object.fromEntries(priceable.map((h) => [h, 72]));
+    expect(planProblem(per, priceable)).toEqual({ total: 360, priced: priceable, unpriced: ["weddingplannerfree.com"], stop: null });
+    // A priceable site with no estimate is still the stop, and is named in it.
+    expect(planProblem({ ...per, "keepmyproof.com": null }, priceable)).toMatchObject({ total: null, stop: expect.stringMatching(/OPENSEO_ESTIMATE_UNREAD\] .*keepmyproof\.com/) });
+    // Nothing priceable at all is never "within plan".
+    expect(planProblem({}, [])).toMatchObject({ total: null, stop: expect.stringMatching(/OPENSEO_ESTIMATE_UNREAD/) });
   });
 });
 
@@ -223,9 +235,10 @@ describe("the session's log, read by code", () => {
     expect(Object.keys(run.blocks)).toEqual([HOST]);
     expect(run.blocks[HOST].block.site).toBe(HOST);
   });
-  it("credits and estimates are read; the last credit line wins", () => {
-    const run = parseRun("CREDITS-BEFORE: 10\nESTIMATE keepmyproof.com 72\nESTIMATE evil.com 1\nCREDITS-AFTER: 9\nCREDITS-AFTER: 10");
-    expect(run).toMatchObject({ before: 10, after: 10, estimates: { "keepmyproof.com": 72 } });
+  it("credits are read; the last credit line wins; a typed ESTIMATE line is no longer read", () => {
+    const run: any = parseRun("CREDITS-BEFORE: 10\nESTIMATE keepmyproof.com 72\nCREDITS-AFTER: 9\nCREDITS-AFTER: 10");
+    expect(run).toMatchObject({ before: 10, after: 10 });
+    expect(run.estimates).toBeUndefined();
   });
   it("a site whose sitemap was not read is not read, never served with page_url null", () => {
     const run = parseRun(blockText(HOST, JSON.stringify(block())));
@@ -242,11 +255,10 @@ describe("the session's log, read by code", () => {
 
 describe("the post step: exit codes, the OUTPUT line and the over-plan row (Rule 0, A8)", () => {
   const STATE = Object.fromEntries(Object.keys(AI_SITES).map((h) => [h, { host: h, prefix: (AI_SITES as Record<string, { loop?: boolean }>)[h]?.loop ? PREFIX : null, stop: null, notes: [], engine: h === HOST ? [Q1] : [], other: h === HOST ? [ABOUT] : [`https://${h}/`], strengthened: [] }]));
-  const est = (n: number) => Object.keys(AI_SITES).map((h) => `ESTIMATE ${h} ${n}`).join("\n");
-  async function runPost(log: string, readCount: number) {
+  async function runPost(log: string, readCount: number, stash: any[] = stashFor(block())) {
     const dir = mkdtempSync(join(tmpdir(), "aiv-"));
     writeFileSync(join(dir, "run.log"), log); writeFileSync(join(dir, "state.json"), JSON.stringify(STATE));
-    writeFileSync(join(dir, "openseo.jsonl"), stashText(stashFor(block())));
+    writeFileSync(join(dir, "openseo.jsonl"), stashText(stash));
     const calls: Array<[string, any]> = [];
     const api = { post: async (path: string, body: any) => { calls.push([path, body]); return path === "/growth/ai-week" ? { read: readCount, sites: [] } : { ok: true }; } };
     const lines: string[] = [];
@@ -255,7 +267,7 @@ describe("the post step: exit codes, the OUTPUT line and the over-plan row (Rule
     vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(NOW);
     try { return { rc: await post(join(dir, "run.log"), join(dir, "state.json"), { api, stashFile: join(dir, "openseo.jsonl") }), calls, lines }; } finally { spy.mockRestore(); vi.useRealTimers(); }
   }
-  const good = (extra = "") => `CREDITS-BEFORE: 900\n${est(70)}\nSITE-BEGIN ${HOST}\n${JSON.stringify(block())}\nSITE-END ${HOST}\nCREDITS-AFTER: 900\n${extra}`;
+  const good = (extra = "") => `CREDITS-BEFORE: 900\nSITE-BEGIN ${HOST}\n${JSON.stringify(block())}\nSITE-END ${HOST}\nCREDITS-AFTER: 900\n${extra}`;
   it("a week read within plan exits 0, prints OUTPUT and clears the over-plan row", async () => {
     const r = await runPost(good(), 1);
     expect(r.rc).toBe(0);
@@ -276,15 +288,33 @@ describe("the post step: exit codes, the OUTPUT line and the over-plan row (Rule
     expect((await runPost(good().replace("CREDITS-AFTER: 900", ""), 1)).rc).toBe(10);
   });
   it("a weekly estimate over 500 exits 10 and opens ONE Open Loops row; an unread estimate exits 10 with no row", async () => {
-    const over = await runPost(good().replace(est(70), est(90)), 1);
+    const over = await runPost(good(), 1, stashFor(block(), { estimate: 501 }));
     expect(over.rc).toBe(10);
     const rows = over.calls.filter(([p]) => p === "/open-loops/intake");
     expect(rows).toHaveLength(1);
     expect(rows[0]![1]).toMatchObject({ stop: "OPENSEO_OVER_PLAN", business: "spry" });
     expect(rows[0]![1].cleared).toBeUndefined();
-    const unread = await runPost(good().replace(est(70), ""), 1);
+    // A tracked site with no readable estimate: still exit 10, the site named, no row.
+    const unread = await runPost(good(), 1, stashFor(block(), { estimate: null }));
     expect(unread.rc).toBe(10);
+    expect(unread.lines.some((l) => /^NAMED STOP \[OPENSEO_ESTIMATE_UNREAD\] .*keepmyproof\.com/.test(l))).toBe(true);
     expect(unread.calls.filter(([p]) => p === "/open-loops/intake")).toEqual([]);
+    // No stash at all: nothing could be priced, never "within plan".
+    const none = await runPost(good(), 1, []);
+    expect(none.rc).toBe(10);
+    expect(none.lines.some((l) => /^NAMED STOP \[OPENSEO_ESTIMATE_UNREAD\]/.test(l))).toBe(true);
+  });
+  it("the 2 Dec 2026 live shape: five sites priced at 72, one with no OpenSEO project, exits 0 and names the unpriced site", async () => {
+    const priced = Object.keys(AI_SITES).filter((h) => h !== "weddingplannerfree.com");
+    const per = priced.flatMap((h) => stashFor(block(h), { estimate: 72 }).filter((r) => !r.tool.endsWith("list_projects")));
+    const list = { tool: "mcp__plugin_openseo_openseo__list_projects", input: {}, response: [{ type: "text", text: JSON.stringify({ projects: priced.map((h) => ({ id: `proj-${h}`, name: h, domain: h })) }) }] };
+    const log = `CREDITS-BEFORE: 3354\nSITE-BEGIN ${HOST}\n${JSON.stringify(block())}\nSITE-END ${HOST}\nSITE-BEGIN weddingplannerfree.com\n{"site":"weddingplannerfree.com","stop":"OPENSEO_NO_TRACKER"}\nSITE-END weddingplannerfree.com\nCREDITS-AFTER: 3354\n`;
+    const r = await runPost(log, 5, [list, ...per]);
+    expect(r.rc).toBe(0);
+    expect(r.lines).toContain("OUTPUT 5 sites_read");
+    expect(r.lines.some((l) => /^NAMED STOP/.test(l))).toBe(false);
+    expect(r.lines).toContain("weekly estimate 360 credits across 5 sites, within the 500 plan; not priced: weddingplannerfree.com (OpenSEO has no project for weddingplannerfree.com)");
+    expect(r.calls.find(([p]) => p === "/open-loops/intake")?.[1]).toMatchObject({ stop: "OPENSEO_OVER_PLAN", cleared: true });
   });
   it("Boss OS refusing the week is an error, never exit 0", async () => {
     const dir = mkdtempSync(join(tmpdir(), "aiv-"));
@@ -306,7 +336,6 @@ describe("the session's own lines, read from its event stream (24 Nov 2026: 0 si
   const goodStream = () => [
     ev({ type: "system", subtype: "init", tools: [T + "whoami"] }),
     call("t1"), ret("t1", "credits 4373"), say("CREDITS-BEFORE: 4373"),
-    say(Object.keys(AI_SITES).map((h) => `ESTIMATE ${h} 70`).join("\n")),
     call("t2", T + "get_ai_visibility_results"), ret("t2", "observations…"),
     say(siteText(HOST)), call("t3", T + "get_ai_visibility_results"), ret("t3", "observations…"),
     say(siteText("approvalprep.com")),
@@ -320,7 +349,6 @@ describe("the session's own lines, read from its event stream (24 Nov 2026: 0 si
     const run = parseRun(text);
     expect(Object.keys(run.blocks).sort()).toEqual(["approvalprep.com", HOST].sort());
     expect(run).toMatchObject({ before: 4373, after: 4373, claimed: 2, notReached: false });
-    expect(Object.keys(run.estimates)).toHaveLength(Object.keys(AI_SITES).length);
     expect(entriesFrom(run, STATE, NOW, stashFor(block())).find((e: any) => e.host === HOST)).toMatchObject({ host: HOST, block: expect.any(Object) });
     expect(text).toMatch(/AI-VISIBILITY-COMPLETE: sites=2$/m);
   });

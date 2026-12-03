@@ -18,11 +18,14 @@ results and sources together, then the next pages. Never write a person's name o
 
 1. Call `whoami` and print one line: `CREDITS-BEFORE: <creditsRemaining, a whole number>`.
    If the OpenSEO tools are not available at all, print `NAMED STOP [PLUGIN_NOT_LOADED]` and stop.
-2. Call `list_projects`. For each site in SITES below, find its project by domain. For each site:
+2. Call `list_projects`. For each site in SITES below, find its project by domain. A site with no
+   project of its own domain is `{"site":"<host>","stop":"OPENSEO_NO_TRACKER"}`: never map it to a
+   project with another domain. For each site that has its project:
    a. `get_ai_visibility_tracker` (projectId). `tracker: null` → that site's block is
-      `{"site":"<host>","stop":"OPENSEO_NO_TRACKER"}`. Its `newestRun` is the run to read.
-   b. `estimate_ai_visibility_cost` (projectId, scheduleInterval "weekly"), then print one line:
-      `ESTIMATE <host> <costCredits>`. Never run the check.
+      `{"site":"<host>","stop":"OPENSEO_NO_TRACKER"}`; skip b–d for it. Otherwise its `newestRun` is
+      the run to read.
+   b. `estimate_ai_visibility_cost` (projectId, scheduleInterval "weekly"). Print nothing for it: code
+      reads the cost from OpenSEO's reply. Never run the check.
    c. `get_ai_visibility_results` (projectId, runId = newestRun.id, limit 50) and
       `get_ai_visibility_sources` (projectId, runId = newestRun.id, groupBy "domain", limit 50).
       FOLLOW each one's `nextCursor` (pass it as `cursor`, same other arguments) until it is null:
