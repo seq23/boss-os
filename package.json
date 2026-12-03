@@ -12,6 +12,7 @@
     "backup:local": "node scripts/backup/backup.mjs",
     "baseline": "node scripts/baseline.mjs",
     "build": "vite build",
+    "promise:check": "python3 -B scripts/ops/promise-check.py",
     "deploy:production": "node scripts/deploy/production.mjs",
     "deploy:mail-fanout": "node scripts/deploy/mail-fanout.mjs",
     "dev": "npm run build && wrangler dev",
