@@ -4,13 +4,13 @@
  *
  * `stashFor(block)` turns a readSite-shaped week (tracker, run, summary_own, observations) into the stash
  * rows the session's hook would have kept for it: list_projects, tracker, results pages and sources pages,
- * paged at `limit` like the session asks. `weekFromStash` must then rebuild the same week.
+ * paged at `limit` like the session asks, and the weekly estimate call (`estimate`, credits). `weekFromStash` must then rebuild the same week.
  */
 const P = "mcp__plugin_openseo_openseo__";
 const reply = (data: unknown) => [{ type: "text", text: JSON.stringify({ status: "ok", data, meta: { url: "https://app.example/x" } }) }];
 const projectIdOf = (host: string) => `proj-${host}`;
 
-export function stashFor(block: any, { limit = 4, host = block.site, extraRun = null as any } = {}): any[] {
+export function stashFor(block: any, { limit = 4, host = block.site, extraRun = null as any, estimate = 70 as number | null } = {}): any[] {
   const pid = projectIdOf(host);
   const rows: any[] = [];
   const add = (tool: string, input: any, data: any) => rows.push({ tool: P + tool, input, response: reply(data) });
@@ -25,6 +25,8 @@ export function stashFor(block: any, { limit = 4, host = block.site, extraRun = 
     capabilities: [{ engine: "chatgpt", label: "ChatGPT", unsupportedLocationCodes: [], maxPromptLength: 500, note: "a long note ".repeat(20), modelApi: true }],
     recentRuns: [run, ...(extraRun ? [extraRun] : [])],
   });
+  // OpenSEO's weekly estimate for this project (`estimate: null` leaves the call out, as an unread estimate).
+  if (estimate !== null) add("estimate_ai_visibility_cost", { projectId: pid, scheduleInterval: "weekly" }, { projectId: pid, scheduleInterval: "weekly", costCredits: estimate, prompts: block.tracker.prompts.length, engines: block.tracker.engines.length });
   const obs = block.observations;
   const own = (o: any) => ({ name: "Us", domain: host, own: true, mentioned: o.mentioned === true, cited: o.cited === true, firstMention: null });
   const rowOf = (o: any) => ({

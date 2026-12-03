@@ -286,12 +286,23 @@ export function creditsProblem(before, after) {
   return null;
 }
 
-/** The weekly estimate across the sites, or a named stop: unknown is never "within plan". */
-export function planProblem(perSite) {
-  const vals = Object.values(perSite ?? {});
-  if (vals.length !== Object.keys(AI_SITES).length || vals.some((v) => !Number.isFinite(v) || v < 0)) return { total: null, stop: "NAMED STOP [OPENSEO_ESTIMATE_UNREAD] OpenSEO's weekly estimate was not read for every site, so the plan cannot be checked" };
-  const total = vals.reduce((a, v) => a + v, 0);
-  return total > OVER_PLAN_CREDITS ? { total, stop: `NAMED STOP [OPENSEO_OVER_PLAN] OpenSEO's weekly checks would cost ${total} credits, over the ${OVER_PLAN_CREDITS} plan` } : { total, stop: null };
+/**
+ * The weekly estimate across the sites that HAVE a weekly check to price, or a named stop: unknown is never
+ * "within plan". `perSite` is host → credits (null when unread); `priceable` the hosts with a tracker. A site with
+ * no OpenSEO project or tracker costs nothing and is listed in `unpriced`, never counted as unread (2 Dec 2026:
+ * weddingplannerfree.com has no project, and an honest 5-of-6 week exited 10 two Tuesdays running). A priceable
+ * site with no estimate is still the stop, and names the site; nothing priceable at all is a stop too.
+ */
+export function planProblem(perSite, priceable = Object.keys(AI_SITES)) {
+  const hosts = [...new Set(priceable ?? [])];
+  const unpriced = Object.keys(AI_SITES).filter((h) => !hosts.includes(h));
+  const ok = (v) => Number.isFinite(v) && v >= 0;
+  if (!hosts.length) return { total: null, priced: [], unpriced, stop: "NAMED STOP [OPENSEO_ESTIMATE_UNREAD] no site had a weekly check OpenSEO's estimate could be read for, so the plan cannot be checked" };
+  const missing = hosts.filter((h) => !ok(perSite?.[h]));
+  const priced = hosts.filter((h) => ok(perSite?.[h]));
+  if (missing.length) return { total: null, priced, unpriced, stop: `NAMED STOP [OPENSEO_ESTIMATE_UNREAD] OpenSEO's weekly estimate was not read for ${missing.join(", ")}, so the plan cannot be checked` };
+  const total = priced.reduce((a, h) => a + perSite[h], 0);
+  return { total, priced, unpriced, stop: total > OVER_PLAN_CREDITS ? `NAMED STOP [OPENSEO_OVER_PLAN] OpenSEO's weekly checks would cost ${total} credits, over the ${OVER_PLAN_CREDITS} plan` : null };
 }
 
 /**

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ENGINES, readSite } from "../src/shared/boss/growth/aiAnswers.mjs";
-import { digestFor, stashRows, weekFromStash } from "../scripts/ops/lib/ai-visibility-digest.mjs";
+import { digestFor, estimatesFromStash, stashRows, weekFromStash } from "../scripts/ops/lib/ai-visibility-digest.mjs";
 import { STASH_FAILED, handle } from "../scripts/ops/ai-visibility-hook.mjs";
 import { entriesFrom, parseRun, sessionTokens } from "../scripts/ops/ai-visibility-report.mjs";
 // @ts-expect-error plain .mjs
@@ -91,6 +91,31 @@ describe("weekFromStash: code builds the week from OpenSEO's own replies", () =>
   });
   it("a stash line that does not parse is counted, never guessed at", () => {
     expect(stashRows('{"tool":"a"}\nnot json\n\n{"tool":"b"}\n')).toEqual({ rows: [{ tool: "a" }, { tool: "b" }], bad: 1 });
+  });
+});
+
+describe("estimatesFromStash: code reads OpenSEO's weekly estimate, never a line the session typed (2 Dec 2026)", () => {
+  const noTracker = (rows: any[]) => rows.map((r) => (r.tool.endsWith("tracker") ? { ...r, response: [{ type: "text", text: JSON.stringify({ status: "ok", data: { configured: false, tracker: null } }) }] } : r));
+  it("a tracked site is priced from its own project's weekly estimate", () => {
+    expect(estimatesFromStash(stashFor(week(), { estimate: 72 }), [HOST])).toEqual({ [HOST]: { credits: 72 } });
+  });
+  it("a site with no OpenSEO project, or no project list read, has nothing to price (the 2 Dec shape)", () => {
+    const rows = stashFor(week());
+    expect(estimatesFromStash(rows, ["approvalprep.com"])).toEqual({ "approvalprep.com": { unpriced: expect.stringMatching(/no project for approvalprep\.com/) } });
+    expect(estimatesFromStash(rows.filter((r) => !r.tool.endsWith("list_projects")), [HOST])[HOST]).toEqual({ unpriced: expect.stringMatching(/project list was never read/) });
+  });
+  it("a project whose tracker is not set up has nothing to price", () => {
+    expect(estimatesFromStash(noTracker(stashFor(week(), { estimate: null })), [HOST])[HOST]).toEqual({ unpriced: expect.stringMatching(/no answer tracker/) });
+  });
+  it("a tracked site with no estimate call, an error reply or only a non-weekly estimate is unread (null), never 0", () => {
+    expect(estimatesFromStash(stashFor(week(), { estimate: null }), [HOST])[HOST]).toEqual({ credits: null });
+    const errored = stashFor(week()).map((r) => (r.tool.endsWith("estimate_ai_visibility_cost") ? { ...r, response: [{ type: "text", text: JSON.stringify({ status: "error", error: { message: "rate limited" } }) }] } : r));
+    expect(estimatesFromStash(errored, [HOST])[HOST]).toEqual({ credits: null });
+    const daily = stashFor(week()).map((r) => (r.tool.endsWith("estimate_ai_visibility_cost") ? { ...r, input: { ...r.input, scheduleInterval: "daily" }, response: [{ type: "text", text: JSON.stringify({ status: "ok", data: { scheduleInterval: "daily", costCredits: 9 } }) }] } : r));
+    expect(estimatesFromStash(daily, [HOST])[HOST]).toEqual({ credits: null });
+    // Another project's estimate is never this site's.
+    const other = stashFor(week()).map((r) => (r.tool.endsWith("estimate_ai_visibility_cost") ? { ...r, input: { ...r.input, projectId: "proj-other" } } : r));
+    expect(estimatesFromStash(other, [HOST])[HOST]).toEqual({ credits: null });
   });
 });
 

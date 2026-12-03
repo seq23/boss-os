@@ -1205,6 +1205,13 @@ Overviews answered while citing the site, and how many named it. Every miss gets
   [SESSION_BLOCKS_LOST]` (the hand-over broke, not the sites). Nothing read at all → `NAMED STOP [AI_ANSWERS_NOTHING_READ]`, exit 9. Credits moving between the two
   `whoami` reads → exit 10. A weekly estimate over 500 credits → `NAMED STOP [OPENSEO_OVER_PLAN]` and an Open Loops
   row (cleared on the next run under plan). Each run prints `OUTPUT <n> sites_read`.
+- **The weekly estimate is read by code from the stash** (`estimatesFromStash`, 2 Dec 2026), never from a line the
+  session prints, and only the sites that HAVE a weekly check are priced. On 25 Nov and 2 Dec the run read five of
+  six sites and still exited 10 (`OPENSEO_ESTIMATE_UNREAD`, Kendra's floor alarm `output:duty_ai_visibility`):
+  weddingplannerfree.com has no OpenSEO project, so the session rightly priced nothing for it, and the old check
+  wanted a typed `ESTIMATE` line for all six. Now a site with no project or no tracker is named "not priced" on the
+  plan line; a tracked site with no readable weekly estimate, or a run that could price nothing, is still
+  `OPENSEO_ESTIMATE_UNREAD` and exit 10.
 - **Stored** (additive tables `ai_answer_obs`, `ai_answer_reads`, `ai_misses`; unique on site + week + prompt +
   engine, so the same week twice changes nothing): prompts, engines, yes/no, counts and DOMAINS only. Never an
   answer's text, never a person's name.
@@ -1222,3 +1229,5 @@ Overviews answered while citing the site, and how many named it. Every miss gets
 - **aplayermode.com** has no search loop: its feed answers `status:'read', misses:[]` with a note, and its OWN misses
   are Director to-dos.
 - **Rerun by hand:** `bash scripts/ops/ai-visibility.sh` (logs `~/Library/Logs/ai-visibility/`, newest `latest.log`).
+  That bare run does not move the duty row: a re-run that must record the outcome (and so let Kendra's floor alarm
+  clear) goes through the wrapper, `bash scripts/ops/duty-run.sh ai-visibility.sh -- bash scripts/ops/ai-visibility.sh`.
