@@ -230,8 +230,8 @@ function dropCommandSentences(s) {
  * in capitals by her rule (24 Nov 2026: the next-day check posts "'NOT WORKING' when it fails"). The
  * exemption is the whole phrase, never the word "NOT" on its own.
  */
-export const KEPT_CAPITALS = Object.freeze(["NOT WORKING"]);
-const KEPT_CAPITALS_RE = new RegExp(`\\b(?:${KEPT_CAPITALS.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+")).join("|")})\\b`, "g");
+export const KEPT_CAPITALS = Object.freeze(["NOT WORKING", "COULDN'T CHECK", "NOT CHECKED"]);
+const KEPT_CAPITALS_RE = new RegExp(`\\b(?:${KEPT_CAPITALS.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "['’]").replace(/ /g, "\\s+")).join("|")})\\b`, "g");
 
 function protect(s) {
   const kept = [];
