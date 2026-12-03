@@ -147,3 +147,7 @@ back; and the sovereignty drill runs with the network stubbed to throw, so
 "works offline" is proven rather than asserted.
 
 See `DEPLOY.md` for going live and for the operator runbook.
+
+## Reusing job token reductions
+
+[Reducing repeated evidence in agent jobs](TOKEN_SAVING_JOBS.md) records the #588 pattern, #654 correction, five adaptations, regression cases, and verification requirements.
