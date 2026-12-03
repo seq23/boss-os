@@ -26,5 +26,6 @@ export type MacClass = "HEAVY" | "MORNING" | "LIGHT" | "ANY";
 export declare const MAC_WINDOWS: Readonly<Record<MacClass, ReadonlyArray<readonly [number, number]>>>;
 export declare const MORNING_DONE: number;
 export declare const MAC_POLL_CLASS: MacClass;
+export declare const MAC_POLL_EVERY_MS: number;
 export declare function macLooksAt(cls: string, mins: number): boolean;
 export declare function macWindowWords(cls: string): string;

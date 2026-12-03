@@ -969,6 +969,17 @@ describe("a failed briefing run is retried, bounded, and named", () => {
     await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null, now: at });
     const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
     expect(stored.summary).toMatch(/past noon Central/);
+    // The duty's own hour, read from its row (04:00 since migration 0373), never a stale "06:00".
+    expect(stored.summary).toMatch(/tomorrow's 04:00 run is the next attempt/);
+    const queued = await all<any>(`SELECT id FROM tasks WHERE id != ? AND input LIKE '%"delivers":"executive_reports"%'`, TASK);
+    expect(queued).toHaveLength(0);
+  });
+
+  it("does not queue a retry nothing can claim: her Mac rests 07:00-10:00 (2 Dec 2026)", async () => {
+    const at = Date.parse("2026-09-19T12:05:00Z"); // 07:05 Central
+    await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null, now: at });
+    const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
+    expect(stored.summary).toMatch(/your Mac takes no work until 10:00 Central/);
     const queued = await all<any>(`SELECT id FROM tasks WHERE id != ? AND input LIKE '%"delivers":"executive_reports"%'`, TASK);
     expect(queued).toHaveLength(0);
   });

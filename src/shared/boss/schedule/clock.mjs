@@ -296,6 +296,13 @@ export const MORNING_DONE = 6 * 60 + 30;
  * 04:00 is claimed at 04:05, never at 10:15. The Schedule row must say the same (validate:agent-poll).
  */
 export const MAC_POLL_CLASS = "ANY";
+/**
+ * How often that poll looks for work (launchd StartInterval 300, the Schedule's "every 300s"). The ONE
+ * definition of the claimer's cadence: the reaper's deadline for work nobody claimed is counted in these
+ * polls (backends/reap.ts), and validate:agent-poll / validate:claim-deadline hold the plist and the
+ * Schedule row to it, so a cadence change moves the deadline with it instead of leaving it behind.
+ */
+export const MAC_POLL_EVERY_MS = 5 * 60_000;
 
 /** Does her Mac run a job of class `cls` at minute `mins` of the Central day? Unknown class: no. Pure. */
 export function macLooksAt(cls, mins) {
