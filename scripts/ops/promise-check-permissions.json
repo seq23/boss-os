@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Grep",
+      "Glob"
+    ],
+    "deny": [
+      "Agent",
+      "Bash",
+      "Edit",
+      "Write",
+      "NotebookEdit",
+      "Task",
+      "Skill",
+      "WebFetch",
+      "WebSearch",
+      "SendMessage"
+    ]
+  }
+}

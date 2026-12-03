@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check a saved promise inventory with read-only Claude and assemble the verdict TSV in code."""
 
+import json
 import os
 from pathlib import Path
 import re
@@ -110,6 +111,14 @@ def completed(path, batches):
     return result
 
 
+def lockedArgs():
+    helper = (Path(__file__).parent / "lib/claude-lock.mjs").resolve().as_uri()
+    code = 'import { lockedArgs } from ' + json.dumps(helper) + '; console.log(JSON.stringify(lockedArgs("promise-check")));'
+    result = subprocess.run(["node", "--input-type=module", "-e", code],
+                            capture_output=True, text=True, check=True)
+    return json.loads(result.stdout)
+
+
 def ask(text, repo):
     env = {
         name: value for name, value in os.environ.items()
@@ -117,8 +126,8 @@ def ask(text, repo):
         and not name.startswith("CLAUDE_CODE_USE_")
     }
     return subprocess.run(
-        ["claude", "-p", "--model", "sonnet", "--tools", READ_TOOLS, "--allowedTools", READ_TOOLS,
-         "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--setting-sources", ""],
+        ["claude", "-p", *lockedArgs(), "--model", "sonnet", "--tools", READ_TOOLS, "--allowedTools", READ_TOOLS,
+         "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'],
         input=text, capture_output=True, text=True, timeout=1500, cwd=repo, env=env,
     )
 
