@@ -1,7 +1,8 @@
 import { generateKeyPairSync } from "node:crypto";
 import { readBrokerageGoogle } from "../scripts/ops/lib/simone-tools.mjs";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
+import { launcherWhy, stopClass } from "../src/shared/boss/simoneStops.mjs";
 import { launcherStop, childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
 
 const call = {
@@ -470,6 +471,33 @@ it.each([
   [{ code: 0 }, null],
 ] as const)("names the launcher outcome for %j", (result, stop) => {
   expect(launcherStop(result)).toBe(stop);
+});
+
+it.each([
+  ["CLAUDE_LIMIT", "wait"], ["CODEX_LIMIT", "wait"],
+  ["RUN_EXIT_1", "launcher"], ["RUN_EXIT_UNKNOWN", "launcher"], ["RUN_TIMED_OUT", "launcher"], ["AI_RUN_MISSING", "launcher"],
+  ["SANDBOX_UNAVAILABLE", "launcher"], ["SIMONE_LAUNCH_FAILED", "launcher"], ["NO_CLAUDE_RESULT", "launcher"], ["CODEX_NOT_SIGNED_IN", "launcher"],
+  ["SECRET_INPUT", "run"], ["SECRET_OUTPUT", "run"], ["NOTHING_DONE", "run"], ["NO_OUTPUT_LINE", "run"], ["RUN_EXIT_X", "run"],
+  ["SOMETHING_NEW", "run"], [undefined, "run"],
+] as const)("stop %s is in class %s", (code, cls) => {
+  expect(stopClass(code)).toBe(cls);
+});
+
+describe("the launcher's own words", () => {
+  it("exit 1 with no named stop gives RUN_EXIT_1 and the CLI's first plain line", () => {
+    const result = { code: 1, out: "", err: "\n  API Error: Connection error.\nat line 2\n" };
+    expect(launcherStop(result)).toBe("RUN_EXIT_1");
+    expect(launcherWhy([result.err, result.out])).toBe("API Error: Connection error.");
+  });
+  it("skips JSON events, flattens control characters, clips to 200 and drops a credentialed line", () => {
+    expect(launcherWhy(['{"type":"system"}\nfatal:\tno session'])).toBe("fatal: no session");
+    expect(launcherWhy(["x".repeat(300)])).toHaveLength(200);
+    expect(launcherWhy(["key sk-ant-1\nsecond line"], (t) => t.includes("sk-ant-"))).toBe("second line");
+    expect(launcherWhy(["", null, undefined])).toBe("");
+  });
+  it("a named stop in stderr still wins the code", () => {
+    expect(launcherStop({ code: 1, err: "NAMED STOP [TIME_CAP] reached" })).toBe("TIME_CAP");
+  });
 });
 
 it("keeps automatic API credit out of Simone's launcher", () => {

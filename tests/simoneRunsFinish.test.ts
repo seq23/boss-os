@@ -102,9 +102,7 @@ describe("a stop after real work keeps that work; an empty run is released as em
   });
 
   for (const [label, run, code] of [
-    ["a crash", async () => { throw new Error("offline"); }, "SIMONE_LAUNCH_FAILED"],
-    ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE]"); }, "SANDBOX_UNAVAILABLE"],
-    ["an empty log", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" }), "AI_RUN_MISSING"],
+    ["a credential in her input", async () => { throw new Error("NAMED STOP [SECRET_INPUT] a credential was found"); }, "SECRET_INPUT"],
     ["a result without a closing line", async () => ({ log: jsonl(result("")), successful: true }), "NO_OUTPUT_LINE"],
     ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true }), "NOTHING_DONE"],
   ] as const) {
@@ -116,6 +114,50 @@ describe("a stop after real work keeps that work; an empty run is released as em
       expect(f.calls[1]!.body.partial).toBeUndefined();
     });
   }
+
+  for (const [label, run, code, why] of [
+    ["a crash", async () => { throw new Error("offline"); }, "SIMONE_LAUNCH_FAILED", "offline"],
+    ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox"); },
+      "SANDBOX_UNAVAILABLE", "NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox"],
+    ["ai-run missing", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING", why: "ai-run is not installed" }), "AI_RUN_MISSING", "ai-run is not installed"],
+    ["a CLI that exits without a session result", async () => ({ log: "", successful: true, stop: null }), "NO_CLAUDE_RESULT", undefined],
+  ] as const) {
+    it(`${label} never started a session: released as a launcher stop, never as an empty run`, async () => {
+      const f = fixture();
+      const out = await runSimone({ api: f.api, run });
+      expect(out).toMatchObject({ state: "retry", code, launcher: true });
+      expect(out).not.toHaveProperty("zero");
+      expect(f.calls[1]!.body).toEqual({ id: "tsk_fixture", lease: 1, code, launcher: true, ...(why ? { why } : {}) });
+    });
+  }
+
+  it("4 Dec 2026: the Claude CLI exits 1 in a second with no session; the unit waits with the CLI's own words", async () => {
+    const f = fixture({ body: "Your unit of today’s daily work.", context: "", source: "simone_daily", unit: "duty" });
+    const cliLine = "API Error: Connection error.";
+    const run = async () => ({ log: "", successful: false, receipts: [], stop: "RUN_EXIT_1", why: cliLine });
+    // Codex is the fallback; it could not start either.
+    const fallback = async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: cliLine });
+    const out = await runSimone({ api: f.api, run, fallback });
+    expect(out).toEqual({ state: "retry", code: "RUN_EXIT_1", id: "tsk_fixture", launcher: true, why: cliLine });
+    expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: "RUN_EXIT_1", launcher: true, why: cliLine } });
+    expect(f.calls.at(-1)!.body.zero).toBeUndefined();
+  });
+
+  it("a launcher line that carries a credential is dropped, the stop still waits", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: "token sk-ant-leaked" });
+    await runSimone({ api: f.api, run, hasCredential: (t) => t.includes("sk-ant-") });
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "RUN_EXIT_1", launcher: true });
+  });
+
+  it("a session that ran and ended on RUN_EXIT is judged by what it said, not as a launcher stop", async () => {
+    const f = fixture();
+    // The model's own closing line names a launcher-looking code: it still ran, so it is no launcher stop.
+    const run = async () => ({ log: jsonl(result("NAMED STOP [RUN_EXIT_1]")), successful: false, stop: "RUN_EXIT_1" });
+    const out = await runSimone({ api: f.api, run });
+    expect(out).not.toHaveProperty("launcher");
+    expect(f.calls.at(-1)!.body.launcher).toBeUndefined();
+  });
 
   it.each(["CLAUDE_LIMIT", "CODEX_LIMIT"])("%s waits without spending an empty attempt", async (stop) => {
     const f = fixture();

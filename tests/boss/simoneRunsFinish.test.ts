@@ -142,6 +142,55 @@ it("a stop with a reason is not an empty run: it keeps retrying without a notice
   expect(await row("SELECT count(*) AS n FROM boss_task_notices WHERE task_id = ?", id)).toEqual({ n: 0 });
 });
 
+it("4 Dec 2026: a run that never started waits; three launcher stops leave one notice and the task stays queued", async () => {
+  const id = (await fileSimoneDaily(env, Date.now()))[0]!;
+  const notices = () => all<{ subject: string; body: string; needs_her: number }>("SELECT subject, body, needs_her FROM boss_task_notices WHERE task_id = ?", id);
+  const why = "API Error: Connection error.";
+  for (let n = 1; n <= 4; n++) {
+    const call = (await claimSimone(env))!;
+    expect(call.id).toBe(id);
+    expect(await releaseSimone(env, id, call.lease, "RUN_EXIT_1", { launcher: true, why })).toBe(true);
+    expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
+    expect(await notices()).toHaveLength(n >= 3 ? 1 : 0);
+  }
+  const told = await notices();
+  expect(told[0]!.subject).toMatch(/^NOT WORKING: Simone’s Mac could not start her run/);
+  expect(told[0]!.body).toContain(why);
+  expect(told[0]!.needs_her).toBe(0);
+  const events = await all<{ detail: string }>("SELECT detail FROM task_events WHERE task_id = ? AND event = 'named_stop' ORDER BY ts, id", id);
+  expect(events.map((e) => JSON.parse(e.detail))).toEqual(Array(4).fill({ code: "RUN_EXIT_1", why }));
+  expect(await row("SELECT json_extract(input, '$.simone_zero_runs') AS z, json_extract(input, '$.simone_launcher_stops') AS l FROM tasks WHERE id = ?", id))
+    .toEqual({ z: null, l: 4 });
+  // The Mac is healthy again: the same task finishes.
+  const call = (await claimSimone(env))!;
+  expect(await replySimone(env, { id, lease: call.lease, text: "Duties checked.", work: ["duties"] })).toBe(true);
+  expect(await status(id)).toEqual({ status: "done", error: null });
+});
+
+it("a launcher stop never counts toward the empty-run budget: an empty run after it still gets its retry", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Find the venue", body: "Find the venue." });
+  for (let n = 0; n < 2; n++) {
+    const call = (await claimSimone(env))!;
+    expect(await releaseSimone(env, id, call.lease, "AI_RUN_MISSING", { launcher: true })).toBe(true);
+  }
+  const first = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, first.lease, "NOTHING_DONE", { zero: true })).toBe(true);
+  expect(await status(id)).toEqual({ status: "queued", error: "NOTHING_DONE" });
+  const second = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, second.lease, "NOTHING_DONE", { zero: true })).toBe(true);
+  expect(await status(id)).toEqual({ status: "failed", error: "NOTHING_DONE" });
+});
+
+it("a launcher line that carries a credential is dropped, never stored", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const secret = "re_" + "A".repeat(32);
+  expect(await releaseSimone({ ...env, RESEND_API_KEY: secret } as typeof env, id, call.lease, "RUN_EXIT_1",
+    { launcher: true, why: `bad key ${secret}` })).toBe(true);
+  expect(await all("SELECT detail FROM task_events WHERE task_id = ? AND event = 'named_stop'", id))
+    .toEqual([{ detail: JSON.stringify({ code: "RUN_EXIT_1" }) }]);
+});
+
 it("the release route refuses a forged empty run that claims work, and a partial with no receipts", async () => {
   const token = "olt_" + "b".repeat(64);
   await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
@@ -153,8 +202,19 @@ it("the release route refuses a forged empty run that claims work, and a partial
   expect((await post({ ...base, zero: true, partial: { text: "", work: ["x"] } })).status).toBe(400);
   expect((await post({ ...base, partial: { text: "", work: [] } })).status).toBe(400);
   expect((await post({ ...base, zero: "yes" })).status).toBe(400);
+  // A run that never started is neither empty nor partial, and its why is one plain line.
+  expect((await post({ ...base, launcher: true, zero: true })).status).toBe(400);
+  expect((await post({ ...base, launcher: true, partial: { text: "", work: ["x"] } })).status).toBe(400);
+  expect((await post({ ...base, launcher: "yes" })).status).toBe(400);
+  expect((await post({ ...base, why: "no launcher flag" })).status).toBe(400);
+  expect((await post({ ...base, launcher: true, why: "x".repeat(201) })).status).toBe(400);
+  expect((await post({ ...base, launcher: true, why: "line one\nline two" })).status).toBe(400);
   expect((await post({ ...base, partial: { text: "Did one.", work: ["queue_errand"] } })).body.data).toEqual({ released: true });
-  expect((await claimSimone(env))!.message.simone_done).toHaveLength(1);
+  const again = (await claimSimone(env))!;
+  expect(again.message.simone_done).toHaveLength(1);
+  expect((await post({ id, lease: again.lease, code: "RUN_EXIT_1", launcher: true, why: "API Error: Connection error." })).body.data)
+    .toEqual({ released: true });
+  expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
 });
 
 it("a handoff with no permission envelope fails that handoff only", async () => {

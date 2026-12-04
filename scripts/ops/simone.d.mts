@@ -28,6 +28,8 @@ interface SimoneAttempt {
   successful: boolean;
   receipts?: string[];
   stop?: string | null;
+  /** The launcher's own first line when it stopped (credential-free, clipped). */
+  why?: string;
 }
 
 export function runSimone(options: {
@@ -35,4 +37,4 @@ export function runSimone(options: {
   run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   hasCredential?: (text: string) => boolean;
-}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
+}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; launcher?: true; why?: string; kept?: number }>;

@@ -17,6 +17,7 @@ import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthorit
 import { dailyUnits, operatingReport, UNIT_ROWS } from "./simoneOperations";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import { noticeOnce } from "../service/notices";
+import { SIMONE_LAUNCHER_STOPS } from "../../../shared/boss/simoneStops.mjs";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -175,6 +176,10 @@ export interface SimoneRelease {
   partial?: { text: string; work: string[] };
   /** The attempt produced nothing at all (no reply, no receipt): one retry, then failed with one notice. */
   zero?: boolean;
+  /** No model session ever started (simoneStops.mjs `launcher`): the work waits, never an empty run. */
+  launcher?: boolean;
+  /** The launcher's own line, verbatim and clipped; dropped when it carries a credential. */
+  why?: string;
 }
 
 /*
@@ -190,15 +195,24 @@ export interface SimoneRelease {
  * told it is done, so only the rest runs again; every consequential tool is keyed by the task id, so a
  * repeated call is the same row. A run that produced nothing gets ONE more try; the second empty run
  * fails the task and leaves one plain line on her Notices, never a third silent try.
+ *
+ * A RUN THAT NEVER STARTED WAITS (4 Dec 2026: a six-hour local Claude CLI outage failed the day's
+ * standing-duties unit as RUN_EXIT_1). A `launcher` release never fails the task and never counts as
+ * empty: it goes back to the queue, a `named_stop` event records the code and the launcher's own line,
+ * and at SIMONE_LAUNCHER_STOPS on one task ONE notice says so while it stays queued.
  */
-export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
+export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, launcher = false, why }: SimoneRelease = {}, now = Date.now()) {
   const held = `id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`;
   const capped = `json_extract(input, '$.simone_tool_steps') >= ?`;
   const zeros = `COALESCE(json_extract(input, '$.simone_zero_runs'), 0)`;
   const kept = partial?.work.length && !containsCredential(JSON.stringify(partial), env)
     ? { lease, text: partial.text.trim().slice(0, 4000), work: partial.work.slice(0, 100) } : null;
+  const said = launcher && typeof why === "string" && why.trim() && !containsCredential(why, env) ? why.trim().slice(0, 200) : null;
   const db = env.DB;
   const writes = await db.batch([
+    ...(launcher ? [db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'named_stop', ? FROM tasks
+        WHERE ${held} ON CONFLICT(id) DO NOTHING`)
+      .bind(`tev_${id}_launcher_${lease}`, now, JSON.stringify({ code, ...(said ? { why: said } : {}) }), id, SIMONE, lease)] : []),
     ...(kept ? [
       db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'partial', ? FROM tasks
         WHERE ${held} ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_partial_${lease}`, now, JSON.stringify(kept.work), id, SIMONE, lease),
@@ -207,15 +221,33 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
         WHERE ${held} AND COALESCE(json_array_length(input, '$.simone_done'), 0) < 10`).bind(JSON.stringify(kept), id, SIMONE, lease),
     ] : []),
     db.prepare(
-      `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed' ELSE 'queued' END,
-         started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END,
-         input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_zero_runs', ${zeros} + 1) ELSE input END
+      `UPDATE tasks SET status = CASE WHEN ? = 1 THEN 'queued' WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed' ELSE 'queued' END,
+         started_at = NULL, error = CASE WHEN ? = 0 AND ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END,
+         input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_zero_runs', ${zeros} + 1)
+           WHEN ? = 1 THEN json_set(input, '$.simone_launcher_stops', COALESCE(json_extract(input, '$.simone_launcher_stops'), 0) + 1)
+           ELSE input END
          WHERE ${held}`,
-    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), SIMONE_TOOL_STEPS, code, Number(zero), id, SIMONE, lease),
+    ).bind(Number(launcher), SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero && !launcher), Number(launcher), SIMONE_TOOL_STEPS, code,
+      Number(zero && !launcher), Number(launcher), id, SIMONE, lease),
   ]);
   const released = Boolean(writes.at(-1)?.meta.changes);
-  if (released && zero) await tellNothingTwice(env, id, lease, code);
+  if (released && zero && !launcher) await tellNothingTwice(env, id, lease, code);
+  if (released && launcher) await tellLauncherStops(env, id, code, said);
   return released;
+}
+
+/** The third launcher stop on one task: one plain line while the task stays queued (never a second). */
+async function tellLauncherStops(env: Env, id: string, code: string, why: string | null) {
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
+    WHERE id = ? AND status = 'queued' AND json_extract(input, '$.simone_launcher_stops') >= ?`)
+    .bind(id, SIMONE_LAUNCHER_STOPS).first<{ id: string; lane: string; title: string; source: string | null }>();
+  if (!task) return;
+  await noticeOnce(env, {
+    task, fromName: "Simone", kind: "stop:SIMONE_LAUNCHER", subject: "NOT WORKING: Simone’s Mac could not start her run",
+    lines: [`Simone’s Mac could not start a run for “${task.title.slice(0, 160)}” ${SIMONE_LAUNCHER_STOPS} times (${code}${why ? `: ${why}` : ""}).`,
+      "Nothing was done and nothing was lost: it stays queued and runs as soon as her Mac can start a run again."],
+    ...(task.source === "simone_daily" ? { needsHer: false } : {}),
+  });
 }
 
 /** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */
