@@ -217,7 +217,7 @@ export async function runBench(env: Env, opts: BenchOptions = {}): Promise<Bench
             maxOutputTokens,
             temperature: 0.2,
           },
-          { baseUrl: model.base_url, apiKey: cred.apiKey, ai: (cred as any).ai },
+          { baseUrl: model.base_url, apiKey: cred.apiKey, ai: (cred as any).ai, claudeApiLedger: { db, source: "worker", caller: "bench" } },
         );
         const latency = Date.now() - callStarted;
         const cost = free

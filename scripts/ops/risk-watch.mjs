@@ -48,6 +48,8 @@ import {
 import { gmailSearchLink } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
+import { CLOUDFLARE_OVERAGE_CAP_CENTS, WORKERS_AI_FREE_NEURONS_PER_DAY, workersAiOverageCents } from "../../src/shared/models/ledger.mjs";
+import { macLedger } from "./lib/model-ledger.mjs";
 import { countsLine, mailboxReading, mailCounts, nameToniHeld, readToniMail, reconcileToniReadings } from "./lib/toni-mail.mjs";
 
 const DRY = process.argv.includes("--dry");
@@ -188,27 +190,43 @@ export function cloudflareUsageReading(mtd, { daysDone, daysInMonth }) {
 }
 
 /**
- * Workers AI is billed per UTC day: 10,000 neurons free, then $0.011 per 1,000 (Cloudflare pricing,
- * read 17 Sep 2026). The owner's bar (20 Nov 2026): "we should strive for $0", and an overage under
- * $1 a month is the most she accepts. Red-team runs took the account to 29,072 neurons on 20 Nov and
- * the plan reading above never saw it, because it counts requests and D1 only.
+ * Workers AI is billed per UTC day per account: 10,000 neurons free, then $0.011 per 1,000 (Cloudflare pricing).
+ * Her ruling 30 Nov 2026 (replacing the $0.99 aim of 20 Nov): overage up to $10 a month across her Cloudflare
+ * accounts is fine; past it she is told that day. The rule lives in src/shared/models/ledger.mjs; Boss OS's model
+ * ledger holds the counts (POST /model-ledger/cloudflare-usage), turns the main account's lane off past $10 and
+ * writes the one Notices line. This reading is the same verdict, per account. Pure.
  */
-export const WORKERS_AI_FREE_NEURONS = 10_000;
-export const WORKERS_AI_DAY_CEILING = 9_000;
-export const WORKERS_AI_MONTH_LIMIT_USD = 0.99;
-const NEURON_USD = 0.011 / 1000;
+export const WORKERS_AI_FREE_NEURONS = WORKERS_AI_FREE_NEURONS_PER_DAY;
+export const WORKERS_AI_MONTH_LIMIT_USD = CLOUDFLARE_OVERAGE_CAP_CENTS / 100;
 
-/** Neurons per UTC day this month (complete days) → one reading. Pure. */
-export function workersAiReading(byDay) {
+/** { main: {day: neurons} | null, cf2: … | null } (complete UTC days this month) → one reading. Pure. */
+export function workersAiReading(byAccount) {
   const key = "workers-ai";
-  if (!byDay || typeof byDay !== "object") return { key, state: "stop", line: "Workers AI use: the analytics answer had no neuron counts." };
-  const days = Object.entries(byDay).filter(([, n]) => Number.isFinite(Number(n))).sort(([a], [b]) => a.localeCompare(b));
-  const overUsd = days.reduce((s, [, n]) => s + Math.max(0, Number(n) - WORKERS_AI_FREE_NEURONS) * NEURON_USD, 0);
-  const hot = days.filter(([, n]) => Number(n) > WORKERS_AI_DAY_CEILING).map(([d, n]) => `${d} ${big(Number(n))}`);
-  const money = `$${overUsd.toFixed(2)} past the free neurons this month`;
-  if (overUsd >= WORKERS_AI_MONTH_LIMIT_USD) return { key, state: "alert", line: `Workers AI is at ${money}, at or past her $0.99 limit (days over ${big(WORKERS_AI_DAY_CEILING)}: ${hot.join(", ")}). Find the caller by model in Cloudflare's AI analytics and stop it at source.` };
-  if (hot.length) return { key, state: "alert", line: `Workers AI went past ${big(WORKERS_AI_DAY_CEILING)} neurons on ${hot.join(", ")} (${money}; the aim is $0). Find the caller by model and cap it.` };
-  return { key, state: "ok", line: `Workers AI stayed under ${big(WORKERS_AI_DAY_CEILING)} neurons every day this month (${money}).` };
+  const read = Object.entries(byAccount ?? {}).filter(([, d]) => d && typeof d === "object");
+  if (!read.length) return { key, state: "stop", line: "Workers AI use: no account's neuron counts could be read." };
+  const name = (a) => (a === "main" ? "main account" : "second account");
+  const cents = Object.fromEntries(read.map(([a, d]) => [a, workersAiOverageCents(d)]));
+  const total = Object.values(cents).reduce((x, c) => x + c, 0);
+  const parts = read.map(([a, d]) => `${name(a)} ${big(Object.values(d).reduce((x, n) => x + Number(n || 0), 0))} neurons, $${(cents[a] / 100).toFixed(2)} over`);
+  const unread = Object.entries(byAccount ?? {}).filter(([, d]) => !d || typeof d !== "object").map(([a]) => `${name(a)} not read`);
+  const money = `$${(total / 100).toFixed(2)}`;
+  if (total >= CLOUDFLARE_OVERAGE_CAP_CENTS) return { key, state: "alert", line: `Workers AI is at ${money} past the free neurons this month, at or past her $${WORKERS_AI_MONTH_LIMIT_USD} limit (${[...parts, ...unread].join("; ")}); the main account's lane is off until the 1st.` };
+  return { key, state: "ok", line: `Workers AI is at ${money} past the free neurons this month, inside her $${WORKERS_AI_MONTH_LIMIT_USD} (${[...parts, ...unread].join("; ")}).` };
+}
+
+/** One account's neurons per UTC day from Cloudflare's GraphQL analytics, or null with the reason. */
+export async function readNeurons(accountId, token, since, until, fetchImpl = fetch) {
+  if (!accountId || !token) return { byDay: null, why: "no account id or token" };
+  const q = `{viewer{accounts(filter:{accountTag:"${accountId}"}){ai:aiInferenceAdaptiveGroups(limit:10000,filter:{date_geq:"${since}",date_leq:"${until}"}){sum{totalNeurons} dimensions{date}}}}}`;
+  try {
+    const r = await fetchImpl("https://api.cloudflare.com/client/v4/graphql", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify({ query: q }) });
+    const j = await r.json().catch(() => null);
+    const rows = j?.data?.viewer?.accounts?.[0]?.ai;
+    if (!r.ok || !Array.isArray(rows)) return { byDay: null, why: `analytics refused (${r.status} ${String(j?.errors?.[0]?.message ?? "").slice(0, 80)})` };
+    return { byDay: rows.reduce((m, x) => ({ ...m, [x.dimensions.date]: (m[x.dimensions.date] ?? 0) + Number(x?.sum?.totalNeurons ?? 0) }), {}), why: null };
+  } catch (e) {
+    return { byDay: null, why: `unreachable (${String(e?.message ?? e).slice(0, 80)})` };
+  }
 }
 
 /** One Stripe account's payouts (last 30 days) and account record → one reading. Pure. */
@@ -334,7 +352,7 @@ async function readCloudflareUsage(now) {
   const p = monthProgress(now);
   // On the 1st nothing is complete yet: last month's last day stands in, so the read is never empty.
   const since = p.yesterday < p.first ? p.yesterday : p.first;
-  const q = `{viewer{accounts(filter:{accountTag:"${acct}"}){w:workersInvocationsAdaptive(limit:10000,filter:{date_geq:"${since}",date_leq:"${p.yesterday}"}){sum{requests}} d:d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:"${since}",date_leq:"${p.yesterday}"}){sum{rowsRead rowsWritten}} ai:aiInferenceAdaptiveGroups(limit:10000,filter:{date_geq:"${since}",date_leq:"${p.yesterday}"}){sum{totalNeurons} dimensions{date}}}}}`;
+  const q = `{viewer{accounts(filter:{accountTag:"${acct}"}){w:workersInvocationsAdaptive(limit:10000,filter:{date_geq:"${since}",date_leq:"${p.yesterday}"}){sum{requests}} d:d1AnalyticsAdaptiveGroups(limit:10000,filter:{date_geq:"${since}",date_leq:"${p.yesterday}"}){sum{rowsRead rowsWritten}}}}}`;
   try {
     const g = await fetch("https://api.cloudflare.com/client/v4/graphql", { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ query: q }) });
     const gj = await g.json();
@@ -344,11 +362,34 @@ async function readCloudflareUsage(now) {
     const dbs = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database?per_page=1000`, { headers: h }).then((r) => r.json());
     if (!Array.isArray(dbs?.result)) return { key: "cloudflare-usage", state: "stop", line: "Cloudflare use: the D1 database list could not be read." };
     const mtd = { requests: total(a.w, "requests"), rowsRead: total(a.d, "rowsRead"), rowsWritten: total(a.d, "rowsWritten"), storageBytes: dbs.result.reduce((n, d) => n + Number(d?.file_size ?? 0), 0) };
-    const neurons = Array.isArray(a.ai) ? a.ai.reduce((m, r) => ({ ...m, [r.dimensions.date]: (m[r.dimensions.date] ?? 0) + Number(r?.sum?.totalNeurons ?? 0) }), {}) : null;
-    return [cloudflareUsageReading(mtd, { daysDone: since === p.first ? p.daysDone : 1, daysInMonth: p.daysInMonth }), workersAiReading(neurons)];
+    return [cloudflareUsageReading(mtd, { daysDone: since === p.first ? p.daysDone : 1, daysInMonth: p.daysInMonth }), await readWorkersAi(since, p.yesterday)];
   } catch (e) {
     return { key: "cloudflare-usage", state: "stop", line: `Cloudflare use: unreachable (${String(e?.message ?? e).slice(0, 100)}).` };
   }
+}
+
+/**
+ * Both Cloudflare accounts' Workers AI neurons (main, then the second account), each posted to Boss OS's model
+ * ledger, which meters the main account's lane against her $10 and writes the Notices line. A post that fails is
+ * said in the line: the lane then stays off after 2 days without a reading, never on.
+ */
+async function readWorkersAi(since, until) {
+  const env = process.env;
+  const accounts = {
+    main: await readNeurons(env.CLOUDFLARE_ACCOUNT_ID, env.CLOUDFLARE_API_TOKEN, since, until),
+    cf2: await readNeurons(env.CF2_ACCOUNT_ID, env.CF2_WORKERS_AI_TOKEN, since, until),
+  };
+  const reading = workersAiReading(Object.fromEntries(Object.entries(accounts).map(([a, r]) => [a, r.byDay])));
+  const notPosted = [];
+  let api = null;
+  try { api = await bossApi(); } catch { api = null; }
+  for (const [account, r] of Object.entries(accounts)) {
+    if (!r.byDay || !Object.keys(r.byDay).length) continue;
+    try { if (!api) throw new Error("no Boss OS"); await api.post("/model-ledger/cloudflare-usage", { account, neuronsByDay: r.byDay }); } catch { notPosted.push(account); }
+  }
+  const why = Object.entries(accounts).filter(([, r]) => r.why).map(([a, r]) => `${a}: ${r.why}`);
+  const tail = [why.length ? `not read: ${why.join("; ")}` : "", notPosted.length ? `not given to Boss OS: ${notPosted.join(", ")}` : ""].filter(Boolean).join("; ");
+  return tail ? { ...reading, line: `${reading.line.replace(/\.$/, "")} (${tail}).` } : reading;
 }
 
 /** Every live Stripe key in the vault, one reading per account (two keys on one account read once). */
@@ -598,6 +639,12 @@ async function main() {
   readings.push(github);
   readings.push(...[await readCloudflareUsage(now)].flat());
   readings.push(...(await readStripe(now)));
+  // The model ledger: ai-run's and talk's Claude API spend from the usage log, and anything queued offline, posted
+  // daily so the $25 Notices line never waits for the next credit run (scripts/ops/lib/model-ledger.mjs).
+  if (!DRY) {
+    const synced = await macLedger(process.env).sync().catch((e) => ({ error: String(e?.message ?? e).slice(0, 120) }));
+    console.log(`  model ledger: ${synced.error ? `not synced (${synced.error})` : `${synced.spend} spend and ${synced.calls} call rows posted`}`);
+  }
 
   let api = null;
   try { api = await bossApi(); } catch (e) { readings.push({ key: "senders", state: "stop", line: String(e?.message ?? e) }); }

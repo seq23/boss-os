@@ -84,10 +84,10 @@ export function readNothingStop(readings, code) {
 // ─── Boss OS ───────────────────────────────────────────────────────────────────
 
 /** A signed-in client for Boss OS's API, through the vault's passcode. Throws a NAMED STOP sentence. */
-export async function bossApi(fetchImpl = fetch) {
-  if (!process.env.BOSS_PASSCODE) throw new Error("NAMED STOP [NO_PASSCODE] run through the vault: npm run vault:run -- node …");
+export async function bossApi(fetchImpl = fetch, env = process.env) {
+  if (!env.BOSS_PASSCODE) throw new Error("NAMED STOP [NO_PASSCODE] run through the vault: npm run vault:run -- node …");
   const unlock = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }),
   });
   if (!unlock.ok) throw new Error(`NAMED STOP [UNLOCK_FAILED] Boss OS refused the passcode (${unlock.status}).`);
   const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];

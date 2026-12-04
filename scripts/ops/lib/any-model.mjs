@@ -29,7 +29,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { readFreeLane, FREE_LANES, laneFailed } from "../../../src/worker/boss/router/freeModel.ts";
 import { readJsonObject } from "../../../src/worker/boss/router/types.ts";
-import { CHAINS, COOLDOWN_MS, chainFor, normalizeKind, stepUpFor } from "../../../src/shared/models/chains.mjs";
+import { CHAINS, COOLDOWN_MS, chainFor, claudeApiCents, normalizeKind, stepUpFor } from "../../../src/shared/models/chains.mjs";
+import { macLedger } from "./model-ledger.mjs";
 import { lockedArgs, refusals, resultText } from "./claude-lock.mjs";
 import { onMac, planSeatEnv } from "./seat-env.mjs";
 import { codexSeatUsable } from "../../lib/codex-seat.mjs";
@@ -144,8 +145,11 @@ export function agySeat(prompt, { env = process.env, run = spawnSync, model } = 
 }
 
 /** claude_api: the Anthropic API on the plan's monthly credit, last. Returns `{ text, inTokens, outTokens }` or `{ why }`. */
-export async function apiCredit(input, env = process.env, post = fetch, model = CHAINS.models.claude_api.haiku) {
+export async function apiCredit(input, env = process.env, post = fetch, model = CHAINS.models.claude_api.haiku, ledger = macLedger(env), kind = null) {
   if (!env.ANTHROPIC_API_KEY) return { why: "ANTHROPIC_API_KEY is not set", skipped: true };
+  // THE CAP (her words 4 Dec 2026: "claude api fallback is last resort but cap it"): the ledger first, every time.
+  const gate = await ledger.gate();
+  if (!gate.allow) return { why: gate.line, skipped: true };
   try {
     const res = await post(`${API_BASE}/messages`, {
       method: "POST",
@@ -162,8 +166,15 @@ export async function apiCredit(input, env = process.env, post = fetch, model = 
     // A spent credit is a refusal (no auto-reload), never a bill: any non-2xx is simply no answer.
     if (!res.ok) return { why: `HTTP ${res.status}` };
     const body = await res.json();
+    // Spent once the API answered: written (or queued offline) before the answer is judged.
+    const inTokens = Number(body?.usage?.input_tokens ?? 0), outTokens = Number(body?.usage?.output_tokens ?? 0);
+    await ledger.spend({
+      ...(typeof body?.id === "string" && /^[\w.:-]{8,120}$/.test(body.id) ? { id: body.id } : {}),
+      source: "any-model", caller: String(env.AI_RUN_CALLER ?? env.BOSS_DUTY ?? "any-model").replace(/[^A-Za-z0-9._:\/ -]/g, "-").slice(0, 80),
+      kind: kind ?? null, model, inTokens, outTokens, cents: claudeApiCents(model, inTokens, outTokens) ?? 0,
+    });
     const text = (body?.content ?? []).filter((b) => b?.type === "text").map((b) => b.text).join("");
-    return text ? { text, inTokens: body?.usage?.input_tokens ?? 0, outTokens: body?.usage?.output_tokens ?? 0 } : { why: `no text (stop ${body?.stop_reason ?? "unknown"})` };
+    return text ? { text, inTokens, outTokens } : { why: `no text (stop ${body?.stop_reason ?? "unknown"})` };
   } catch (e) {
     return { why: e?.name === "TimeoutError" ? "timed out" : `request failed (${e?.name ?? "error"})` };
   }
@@ -191,7 +202,7 @@ export const PRODUCTION_LANES = {
   codex_seat: (_step, input, ctx) => codexSeat(seatPrompt(input), { env: ctx.env }),
   agy_gemini: (step, input, ctx) => agySeat(seatPrompt(input), { env: ctx.env, model: step.modelId }),
   agy_claude: (step, input, ctx) => agySeat(seatPrompt(input), { env: ctx.env, model: step.modelId }),
-  claude_api: (step, input, ctx) => apiCredit(input, ctx.env, fetch, step.modelId),
+  claude_api: (step, input, ctx) => apiCredit(input, ctx.env, fetch, step.modelId, ctx.ledger, ctx.kind),
   ...Object.fromEntries(FREE_LANES.map((id) => [id, freeLane])),
 };
 
@@ -230,6 +241,7 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
   const ctx = {
     env: credentials, recordRead, now: deps.now ?? Date.now, mac: deps.mac ?? onMac(credentials),
     agyUsage: deps.agyUsage ?? (testing ? () => null : agyUsage),
+    ledger: deps.ledger ?? macLedger(credentials), kind,
   };
   if (!downUntil.has(lanes)) downUntil.set(lanes, new Map());
   const down = downUntil.get(lanes);
@@ -263,7 +275,9 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
     log(step.lane, r?.why ?? "no answer", next);
     return null;
   };
-  const answered = async (hit) => {
+  const answered = async (hit, lane) => {
+    // The Monday usage line: one answered call by lane and kind (queued offline, never failing the read).
+    await ctx.ledger.call({ lane, kind, source: "any-model" }).catch(() => undefined);
     if (hit.result) return hit.result; // a free lane recorded its own read
     const { text, inTokens, outTokens } = hit.usage;
     const result = { status: "ok", provider: hit.provider, text, ...(inTokens !== undefined ? { inTokens, outTokens } : {}) };
@@ -277,13 +291,13 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
   for (let i = 0; i < chain.length; i++) {
     const wasUnsure = unsure;
     const hit = await attempt(chain[i], chain[i + 1]?.lane ?? null);
-    if (hit) return answered(hit);
+    if (hit) return answered(hit, chain[i].lane);
     // The first unsure answer steps up once (kind 3: Claude Sonnet; deal reads: then the capped API's Sonnet).
     if (!wasUnsure && unsure && stepUp.length && !steppedUp && !input.webSearch) {
       steppedUp = true;
       for (let j = 0; j < stepUp.length; j++) {
         const up = await attempt(stepUp[j], stepUp[j + 1]?.lane ?? chain[i + 1]?.lane ?? null);
-        if (up) return answered(up);
+        if (up) return answered(up, stepUp[j].lane);
       }
     }
   }

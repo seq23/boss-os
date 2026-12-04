@@ -1,0 +1,23 @@
+export const LEDGER_TZ: string;
+export const CAP_SETTING: string;
+export const CLOUDFLARE_OVERAGE_CAP_CENTS: number;
+export const WORKERS_AI_FREE_NEURONS_PER_DAY: number;
+export const NEURON_CENTS: number;
+export const UNKNOWN_RUN_CENTS: number;
+export const OFFLINE_TRUST_MS: number;
+export const CLOUDFLARE_ACCOUNTS: readonly string[];
+export const LEDGER_SOURCES: readonly string[];
+export interface NoticeLine { key: string; text: string }
+export interface CapDecision { allow: boolean; warn: boolean; stop: string | null; line: string }
+export function ledgerMonth(now?: number): string;
+export function ledgerDay(now?: number): string;
+export function centralClock(now?: number): { hour: number; weekday: string };
+export function capDecision(a: { totalCents: number | null | undefined; enforced: boolean }): CapDecision;
+export function claudeApiWarnLine(month: string, totalCents: number): NoticeLine;
+export function claudeApiCents(modelId: string, inTokens: number, outTokens: number): number | null;
+export function workersAiOverageCents(neuronsByDay: Record<string, number> | null | undefined): number;
+export function cloudflareOverageLine(month: string, byAccount: Record<string, number>): NoticeLine;
+export function parseAiRunLine(line: string): { at: number; fields: Record<string, string> } | null;
+export function aiRunLineCents(fields: Record<string, string>): { cents: number; known: boolean } | null;
+export function aiRunLineLane(fields: Record<string, string>): string | null;
+export function weeklyUsageLine(rows: { lane: string; kind: string; calls: number }[]): NoticeLine;

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agySeat, agyUsage, apiCredit, claudeSeat, codexSeat, readAnyModel, resetAnyModel } from "../scripts/ops/lib/any-model.mjs";
 import { CHAINS, chainFor, stepUpFor } from "../src/shared/models/chains.mjs";
 import { onMac, planSeatEnv } from "../scripts/ops/lib/seat-env.mjs";
@@ -224,15 +224,29 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
     expect(seen.opts.env.OPENAI_API_KEY).toBeUndefined();
   });
 
+  it("at the cap, or with no ledger, no request leaves; the default ledger in a test refuses", async () => {
+    const post = vi.fn(async () => new Response("{}", { status: 200 })) as any;
+    const capped = { gate: async () => ({ allow: false, line: "NAMED STOP [CLAUDE_API_CAP] the Claude API has used $50.00 of its $50.00 this month" }), spend: vi.fn() } as any;
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post, undefined, capped)).toEqual({ why: expect.stringContaining("CLAUDE_API_CAP"), skipped: true });
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post)).toEqual({ why: expect.stringContaining("CLAUDE_API_LEDGER_UNREAD"), skipped: true });
+    expect(post).not.toHaveBeenCalled();
+    expect(capped.spend).not.toHaveBeenCalled();
+  });
+
   it("never calls the API without the key; a refused call says why; the model comes from the chain file", async () => {
     let body: any = null;
     const post = (async (_u: string, o: any) => { body = JSON.parse(o.body); return new Response(JSON.stringify({ content: [{ type: "text", text: "yes" }], usage: { input_tokens: 10, output_tokens: 2 } }), { status: 200 }); }) as any;
-    expect(await apiCredit(input, {}, post)).toMatchObject({ skipped: true });
+    const spends: any[] = [];
+    const open = { gate: async () => ({ allow: true }), spend: async (r: any) => { spends.push(r); return "posted"; } } as any;
+    expect(await apiCredit(input, {}, post, undefined, open)).toMatchObject({ skipped: true });
     expect(body).toBeNull();
     const spent = (async () => new Response('{"error":{}}', { status: 400 })) as any;
-    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, spent)).toEqual({ why: "HTTP 400" });
-    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post)).toEqual({ text: "yes", inTokens: 10, outTokens: 2 });
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, spent, undefined, open)).toEqual({ why: "HTTP 400" });
+    expect(spends).toEqual([]);
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post, undefined, open, "3")).toEqual({ text: "yes", inTokens: 10, outTokens: 2 });
     expect(body.model).toBe(CHAINS.models.claude_api.haiku);
+    // Every answered call is written to the ledger: 10 in × $0.10/M + 2 out × $0.50/M rounds up to 0.01 cent.
+    expect(spends).toEqual([expect.objectContaining({ source: "any-model", kind: "3", model: CHAINS.models.claude_api.haiku, inTokens: 10, outTokens: 2, cents: 0.01 })]);
     expect(body.temperature).toBeUndefined();
   });
 });

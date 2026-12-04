@@ -1,0 +1,138 @@
+/**
+ * THE MODEL LEDGER, MAC SIDE (model plan draft 3; "claude api fallback is last resort but cap it"). HOW IT BREAKS:
+ *   - ai-run offline from Boss OS: spend is queued and posted later; the gate reads the last known total PLUS what is
+ *     not yet posted; a total older than 6 hours, from last month, or never read refuses (never open);
+ *   - ai-run's own spend is its usage log's claude-credit lines: a run that started with no cost counts $1, never $0;
+ *   - the vault hands the key to a credit child only after the gate; at the cap no other vault child gets the key;
+ *   - the month and the cap's edges: Central's calendar month, $49.99 goes, $50.00 stops, switch off never stops.
+ */
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { aiRunRows, macLedger } from "../scripts/ops/lib/model-ledger.mjs";
+import { creditGate, isCreditChild, withoutKeyAtCap } from "../scripts/vault/credit-gate.mjs";
+import { capDecision, ledgerMonth, weeklyUsageLine } from "../src/shared/models/ledger.mjs";
+
+const NOW = Date.parse("2026-12-10T18:00:00Z");
+const LOG = [
+  "2026-12-03T18:49:35-0600\trole=brain\tengine=claude-credit\tcaller=post-land-check\texit=0\tcost_usd=0.082587\tkey_source=ANTHROPIC_API_KEY\tprompt=restarted\tbytes=2002\tsecs=15",
+  "2026-12-03T19:00:00-0600\trole=worker\tengine=codex\tcaller=ci-sweep\texit=0\tbytes=10\tsecs=3",
+  "2026-12-04T09:00:00-0600\trole=brain\tengine=claude-credit\tcaller=talk\texit=76\tstop=CREDIT_STOP\tcredit=NO_ANSWER\tcost_usd=unknown\tbytes=2751\tsecs=3573",
+  "2026-12-04T09:05:00-0600\trole=brain\tengine=claude-credit\tcaller=test\texit=76\tstop=CLAUDE_LIMIT\tcredit=NO_ANSWER",
+  "not a log line",
+].join("\n");
+
+let dir: string;
+let paths: { dir: string; state: string; queue: string; aiRunLog: string; log: string };
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "model-ledger-"));
+  paths = { dir, state: join(dir, "state.json"), queue: join(dir, "queue.jsonl"), aiRunLog: join(dir, "ai-run.log"), log: join(dir, "model-ledger.log") };
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const fakeApi = (total: number | null, enforced = true) => {
+  const posts: { path: string; rows: any[] }[] = [];
+  return {
+    posts,
+    get: vi.fn(async () => ({ month: ledgerMonth(NOW), totalCents: total, enforced })),
+    post: vi.fn(async (path: string, body: any) => { posts.push({ path, rows: body.rows }); return {}; }),
+  };
+};
+const down = { get: vi.fn(async () => { throw new Error("fetch failed"); }), post: vi.fn(async () => { throw new Error("fetch failed"); }) };
+
+describe("the cap's rules", () => {
+  it("$49.99 goes, $50.00 stops once switched on, never with the switch off; an unread ledger always stops", () => {
+    expect(capDecision({ totalCents: 4999.99, enforced: true }).allow).toBe(true);
+    expect(capDecision({ totalCents: 5000, enforced: true })).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
+    expect(capDecision({ totalCents: 9000, enforced: false }).allow).toBe(true);
+    expect(capDecision({ totalCents: null, enforced: false })).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
+    expect(capDecision({ totalCents: 2500, enforced: true }).warn).toBe(true);
+    expect(capDecision({ totalCents: 2499, enforced: true }).warn).toBe(false);
+  });
+
+  it("the month is Central's, through both clock changes", () => {
+    expect(ledgerMonth(Date.parse("2026-12-01T05:59:59Z"))).toBe("2026-11"); // CST
+    expect(ledgerMonth(Date.parse("2026-12-01T06:00:00Z"))).toBe("2026-12");
+    expect(ledgerMonth(Date.parse("2027-04-01T04:59:59Z"))).toBe("2027-03"); // CDT
+    expect(ledgerMonth(Date.parse("2027-04-01T05:00:00Z"))).toBe("2027-04");
+  });
+
+  it("an empty week says the count itself needs a look, never a quiet zero", () => {
+    expect(weeklyUsageLine([]).text).toMatch(/no calls were recorded/);
+  });
+});
+
+describe("ai-run's usage log", () => {
+  it("a credit run's reported cost counts; one that started with no cost counts $1; one that never started counts nothing", () => {
+    const { spend, calls } = aiRunRows(LOG);
+    expect(spend.map((r) => [r.source, r.caller, r.cents, r.costKnown])).toEqual([["ai-run", "post-land-check", 8.26, true], ["talk", "talk", 100, false]]);
+    expect(calls.map((c) => c.lane)).toEqual(["claude_api", "codex_seat"]);
+    // The same line always has the same id, so a line posted twice counts once.
+    expect(aiRunRows(LOG).spend[0]!.id).toBe(spend[0]!.id);
+    expect(aiRunRows(LOG, Date.parse("2026-12-04T14:59:59Z")).spend.map((r) => r.caller)).toEqual(["talk"]);
+  });
+});
+
+describe("the gate on the Mac", () => {
+  it("reads Boss OS's total plus what is not posted yet, and keeps it for the offline case", async () => {
+    writeFileSync(paths.aiRunLog, LOG);
+    const api = fakeApi(4890);
+    const g = await macLedger({}, { api, paths, now: () => NOW }).gate();
+    // The log's spend was posted by the sync, so nothing is pending and $48.90 goes.
+    expect(g).toMatchObject({ allow: true, from: "boss-os" });
+    expect(api.posts.find((p) => p.path.endsWith("/spend"))!.rows).toHaveLength(2);
+    expect(JSON.parse(readFileSync(paths.state, "utf8")).gate).toMatchObject({ totalCents: 4890, enforced: true });
+    expect(readFileSync(paths.log, "utf8")).toMatch(/sync posted spend=2 calls=2\n.*gate from=boss-os allow=true total_cents=4890 enforced=true\n$/);
+    // Boss OS now says $50: refused by name.
+    expect(await macLedger({}, { api: fakeApi(5000), paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
+  });
+
+  it("offline: spend is queued, the last total plus the queue decides, and the next sync posts it once", async () => {
+    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW - 3_600_000, month: ledgerMonth(NOW), totalCents: 4950, enforced: true }, aiRunSyncedThrough: NOW }));
+    const off = macLedger({}, { api: down, paths, now: () => NOW });
+    expect(await off.gate()).toMatchObject({ allow: true, from: "last-known" });
+    expect(await off.spend({ source: "any-model", model: "claude-haiku-5-5", cents: 60, at: NOW - 1000 })).toBe("queued");
+    // $49.50 known + $0.60 queued = $50.10: refused, though Boss OS never saw the $0.60.
+    expect(await off.gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP", from: "last-known" });
+    const api = fakeApi(4950);
+    const back = macLedger({}, { api, paths, now: () => NOW });
+    await back.sync();
+    expect(api.posts).toEqual([{ path: "/model-ledger/claude-api/spend", rows: [expect.objectContaining({ cents: 60, source: "any-model" })] }]);
+    expect(readFileSync(paths.queue, "utf8")).toBe("");
+    await back.sync();
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("offline with no total from the last 6 hours, from last month, or ever: refused, switch or no switch", async () => {
+    const gate = () => macLedger({}, { api: down, paths, now: () => NOW }).gate();
+    expect(await gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
+    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW - 7 * 3_600_000, month: ledgerMonth(NOW), totalCents: 0, enforced: false } }));
+    expect(await gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
+    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW - 60_000, month: "2026-11", totalCents: 0, enforced: false } }));
+    expect(await gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
+  });
+});
+
+describe("the vault's credit gate", () => {
+  const refusing = { gate: vi.fn(async () => ({ allow: false, line: "NAMED STOP [CLAUDE_API_CAP] used up" })) };
+  it("a credit child is refused at the cap and never gets the key; any other run is not asked", async () => {
+    expect(isCreditChild(["/Users/x/bin/ai-run", "--credit-child", "/tmp/d"])).toBe(true);
+    expect(isCreditChild(["--credit-child"])).toBe(false);
+    expect(await creditGate(["/bin/ai-run", "--credit-child", "/tmp/d"], {}, refusing as any)).toBe("NAMED STOP [CLAUDE_API_CAP] used up");
+    expect(await creditGate(["node", "scripts/ops/risk-watch.mjs"], {}, refusing as any)).toBeNull();
+    expect(refusing.gate).toHaveBeenCalledTimes(1);
+  });
+
+  it("at the cap (switched on), every other vault child runs without ANTHROPIC_API_KEY; under it or switched off, with it", async () => {
+    const at = (totalCents: number, enforced: boolean) => writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW, month: ledgerMonth(NOW), totalCents, enforced } }));
+    const env = { ANTHROPIC_API_KEY: "sk-test", BOSS_MODEL_LEDGER_DIR: dir, OTHER: "kept" };
+    at(5000, true);
+    expect(await withoutKeyAtCap(env, NOW)).toEqual({ BOSS_MODEL_LEDGER_DIR: dir, OTHER: "kept" });
+    at(4999, true);
+    expect((await withoutKeyAtCap(env, NOW)).ANTHROPIC_API_KEY).toBe("sk-test");
+    at(9000, false);
+    expect((await withoutKeyAtCap(env, NOW)).ANTHROPIC_API_KEY).toBe("sk-test");
+    expect(existsSync(paths.queue)).toBe(false);
+  });
+});
