@@ -351,8 +351,19 @@ async function sum(params, ctx) {
   return { raw: total };
 }
 
+/**
+ * Page views of a site's thank-you path from Cloudflare Web Analytics, last 28 days: the count of requests
+ * through an own site's form (the business kit's WKYS row, 4 Dec 2026). Counts only; who asked is never read.
+ */
+async function siteLeads(params, ctx) {
+  const { rumCount } = await import("./site-leads-read.mjs");
+  const { leadWindows } = await import("../../../src/shared/boss/searchReadiness/site-leads.mjs");
+  const w = leadWindows(ctx.now).current;
+  return { raw: await rumCount(ctx, params, w.from, w.to) };
+}
+
 export const READERS = Object.freeze({
-  d1, gsc, gumroad, stripe, airtable, "repo-json": repoJson, "lp-outcomes": lpOutcomes, t2r, "kdp-units": kdpUnits, revenuecat, sum,
+  "site-leads": siteLeads, d1, gsc, gumroad, stripe, airtable, "repo-json": repoJson, "lp-outcomes": lpOutcomes, t2r, "kdp-units": kdpUnits, revenuecat, sum,
 });
 
 /** The default context on her Mac. */

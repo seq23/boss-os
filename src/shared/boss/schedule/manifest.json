@@ -640,6 +640,7 @@
     "landing-times": {"owner": "Danielle", "kind": "plumbing"},
     "ledger-hunt": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "New brokerage interest rows"}, "handled": {"count": "unavailable", "evidence": "Hunt checkpoint"}},
     "link-prospects": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
+    "business-loops": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
     "inbox-tidy": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Inbox threads"}, "handled": {"count": "unavailable", "evidence": "Per-day archive ledger"}},
     "lp-daily": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "LP reply threads"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
     "lp8-drip": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Reply threads eligible for suppression"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
@@ -3841,6 +3842,43 @@
         "minutes": 3.9,
         "measured": "2026-11-21",
         "from": "boss-duty logs, 21 Nov"
+      }
+    },
+    {
+      "id": "business-loops",
+      "name": "Your businesses read each morning",
+      "what": "Every business on the kit roster (We Keep You Spry, Time-2-Read, Industry Guides, YouTube, KDP) is read: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "business": "spry",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 05:20"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_business_loops",
+        "ticks": {
+          "com.seq.boss-business-loops": [
+            "daily 05:20",
+            "daily 05:45"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-business-loops"
+        ]
+      },
+      "output": {
+        "metric": "readings",
+        "floor": 1,
+        "runs": 1,
+        "reason": "Every business has a site or a scorecard row to read; zero readings is a named stop."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 4,
+        "measured": "2026-12-04",
+        "from": "the first real dry run, 4 Dec: 25 readings across 5 businesses in under a minute, with margin"
       }
     },
     {

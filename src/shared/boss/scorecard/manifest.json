@@ -2346,16 +2346,30 @@
       "first": {
         "label": "decisions logged in the last 30 days",
         "by": 30,
-        "floor": { "op": ">=", "value": 5 },
+        "floor": {
+          "op": ">=",
+          "value": 5
+        },
         "reader": "d1",
-        "params": { "db": "boss-os", "sql": "SELECT COUNT(*) AS n FROM decision WHERE at >= :since_ms", "days": 30 }
+        "params": {
+          "db": "boss-os",
+          "sql": "SELECT COUNT(*) AS n FROM decision WHERE at >= :since_ms",
+          "days": 30
+        }
       },
       "real": {
         "label": "decisions she answered (keep, change or undo) in the last 30 days",
         "by": 60,
-        "floor": { "op": ">=", "value": 1 },
+        "floor": {
+          "op": ">=",
+          "value": 1
+        },
         "reader": "d1",
-        "params": { "db": "boss-os", "sql": "SELECT COUNT(*) AS n FROM decision WHERE answered_at >= :since_ms", "days": 30 }
+        "params": {
+          "db": "boss-os",
+          "sql": "SELECT COUNT(*) AS n FROM decision WHERE answered_at >= :since_ms",
+          "days": 30
+        }
       },
       "versionB": {
         "text": "Under 5 logged by day 30: land copies each PR's Decisions I made into the page itself, so no builder has to remember the command."
@@ -2444,6 +2458,49 @@
       },
       "versionB": {
         "text": "Under 8 cited questions by day 60: the OWN lane stops waiting on the search loop and each missed question gets a short direct-answer page section written for it that week, and the EARN lane works the top three cited source domains per site instead of one."
+      }
+    },
+    {
+      "id": "wkys-inquiries",
+      "initiative": "We Keep You Spry assessment requests",
+      "business": "spry",
+      "owner": "Celeste · the daily business loop",
+      "result": "Assessment and engagement requests through the site form",
+      "jobs": [],
+      "start": "2026-12-04",
+      "kit": "wkys",
+      "first": {
+        "label": "requests through the site form (28 days)",
+        "by": 30,
+        "floor": {
+          "op": ">=",
+          "value": 1
+        },
+        "reader": "site-leads",
+        "params": {
+          "host": "wekeepyouspry.com",
+          "paths": [
+            "/thanks"
+          ]
+        }
+      },
+      "real": {
+        "label": "requests through the site form (28 days)",
+        "by": 60,
+        "floor": {
+          "op": ">=",
+          "value": 3
+        },
+        "reader": "site-leads",
+        "params": {
+          "host": "wekeepyouspry.com",
+          "paths": [
+            "/thanks"
+          ]
+        }
+      },
+      "versionB": {
+        "text": "The landing-page blitz re-aimed at the niche that brought the most requests."
       }
     }
   ],
@@ -3043,6 +3100,10 @@
     "skill-check": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "business-loops": {
+      "kind": "helper",
+      "why": "Reads and reports each business's signals; each business is judged on its own kit scorecard row."
     }
   },
   "scoreboard": {

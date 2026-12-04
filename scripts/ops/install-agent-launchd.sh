@@ -1534,6 +1534,38 @@ lint_plist "$TIDY_PLIST"
 reload_plist "$TIDY_PLIST"
 echo "Installed $TIDY_LABEL — daily 05:30 and 05:55 Central (inbox-tidy.mjs: dry run until the LIVE file exists)."
 
+# The business kit's daily loop (4 Dec 2026): every business on src/shared/boss/businesses/roster.mjs read,
+# read-only; writes the morning sections businesses and business_status. 05:45 is a due-gated retry.
+LOOPS_LABEL="com.seq.boss-business-loops"
+LOOPS_PLIST="$HOME/Library/LaunchAgents/$LOOPS_LABEL.plist"
+LOOPS_LOGS="$HOME/Library/Logs/business-loops"
+mkdir -p "$LOOPS_LOGS"
+cat > "$LOOPS_PLIST" <<LOOPSEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LOOPS_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh business-loops.mjs --only-if-due -- npm run --silent business-loops -- --auto</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>20</integer></dict>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>45</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>$LOOPS_LOGS/launchd.log</string>
+  <key>StandardErrorPath</key><string>$LOOPS_LOGS/launchd.err</string>
+  <key>RunAtLoad</key><false/>
+</dict></plist>
+LOOPSEOF
+lint_plist "$LOOPS_PLIST"
+reload_plist "$LOOPS_PLIST"
+echo "Installed $LOOPS_LABEL — daily 05:20 and 05:45 Central (business-loops.mjs)."
+
 # boss fix L: prospects (09:30 weekdays-in-window, the brakes decide), discovery (Monday 07:00),
 # catch-ups (06:20), 8Raise balance (06:25). One plist each, all through duty-run.sh.
 install_l_job() {

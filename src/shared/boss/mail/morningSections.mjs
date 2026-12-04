@@ -50,6 +50,11 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   { name: "eightraise", label: "the 8Raise credits", expect: DAILY, catchUpWhy: "written by the Worker hourly tick, with live balance supplied separately; not a Mac producer to re-run" },
   // risk-watch.mjs daily 10:35 (Mac), so the next morning's email; posts an empty all clear.
   { name: "risk", label: "Toni's money and mail check", expect: DAILY, catchUpWhy: "risk-watch.mjs can send an alert when money is at risk (sendAs); never re-run blind" },
+  // business-loops.mjs daily 05:20 (Mac), the business kit (4 Dec 2026): only readings that moved since yesterday;
+  // posts an empty all clear. Reads only, sends nothing: safe to catch up.
+  { name: "businesses", label: "Your businesses", expect: DAILY, catchUp: "business-loops -- --auto" },
+  // The same run's full status, one line per business: the feed a screen reads; never in the email.
+  { name: "business_status", label: "Business status", expect: null },
   // archive-audit.mjs Fridays 10:35 (Mac), so Saturday's email; posts an empty all clear. No email: safe to catch up.
   { name: "archive", label: "Zora's archive check", expect: Object.freeze(["Saturday"]), catchUp: "archive:audit" },
   // One line per email she sent Boss OS (boss-mail-tail-report.mjs): event-driven.
