@@ -1534,8 +1534,10 @@ lint_plist "$TIDY_PLIST"
 reload_plist "$TIDY_PLIST"
 echo "Installed $TIDY_LABEL — daily 05:30 and 05:55 Central (inbox-tidy.mjs: dry run until the LIVE file exists)."
 
-# The business kit's daily loop (4 Dec 2026): every business on src/shared/boss/businesses/roster.mjs read,
-# read-only; writes the morning sections businesses and business_status. 05:45 is a due-gated retry.
+# The business kit's daily loops (4 Dec 2026): one duty per business on src/shared/boss/businesses/roster.mjs,
+# owned by its seat, each through its own duty-run.sh token (business-loop-<key>.mjs), run one after another
+# (";" so one business's stop never skips the next). Read-only; writes the morning sections businesses and
+# business_status. 05:45 is a due-gated retry.
 LOOPS_LABEL="com.seq.boss-business-loops"
 LOOPS_PLIST="$HOME/Library/LaunchAgents/$LOOPS_LABEL.plist"
 LOOPS_LOGS="$HOME/Library/Logs/business-loops"
@@ -1550,7 +1552,7 @@ cat > "$LOOPS_PLIST" <<LOOPSEOF
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh business-loops.mjs --only-if-due -- npm run --silent business-loops -- --auto</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh business-loop-wkys.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-wkys.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-time-2-read.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-time-2-read.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-industry-guides.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-industry-guides.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-youtube.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-youtube.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-kdp.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-kdp.mjs</string>
   </array>
   <key>StartCalendarInterval</key>
   <array>
@@ -1564,7 +1566,7 @@ cat > "$LOOPS_PLIST" <<LOOPSEOF
 LOOPSEOF
 lint_plist "$LOOPS_PLIST"
 reload_plist "$LOOPS_PLIST"
-echo "Installed $LOOPS_LABEL — daily 05:20 and 05:45 Central (business-loops.mjs)."
+echo "Installed $LOOPS_LABEL — daily 05:20 and 05:45 Central (five business-loop-<key>.mjs duties)."
 
 # boss fix L: prospects (09:30 weekdays-in-window, the brakes decide), discovery (Monday 07:00),
 # catch-ups (06:20), 8Raise balance (06:25). One plist each, all through duty-run.sh.

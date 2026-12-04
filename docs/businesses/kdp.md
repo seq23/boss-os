@@ -2,10 +2,12 @@
 
 Owner: Ruth, General Manager, KDP Books. Brain: `spry` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`kdp`).
 
+To give Ruth work: write to ruth@sequoiataylor.com, or put #ruth on a card. It becomes her task, through the same intake as every other seat.
+
 ## What it is for
 Her Kindle books across the businesses. Simone's Monday KDP surface and publish run keeps titles moving (Amazon allows about two new titles a week).
 
-## The daily loop (05:20 Central, `duty_business_loops`)
+## The daily loop (05:20 Central, `duty_business_loop_kdp`)
 Reads:
 - the five Kindle batch 1 scorecard rows (free downloads; activity, not sales)
 A reading that moved since the day before is one line in Simone's morning email; every reading is on the business status feed (morning section `business_status`). A source it cannot read says "not read", never fine.

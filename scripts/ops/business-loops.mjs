@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
- * THE DAILY BUSINESS LOOP (duty_business_loops, launchd com.seq.boss-business-loops, daily 05:20 Central).
+ * THE DAILY BUSINESS LOOP, the shared reader. Each business's own duty (roster.mjs loopDutyOf, owned by its
+ * seat) runs it for that business alone through scripts/ops/business-loop-<key>.mjs; launchd
+ * com.seq.boss-business-loops runs all five at 05:20 Central. With no --business it reads every business.
  *
- * For every business on the kit roster (src/shared/boss/businesses/roster.mjs) it reads that business's
+ * For each business on the kit roster (src/shared/boss/businesses/roster.mjs) it reads that business's
  * own signals, read-only: each grid site up, each own site's leads count, each scorecard row's number
  * (through the Scorecard's own readers, counts only). Then:
  *   - every reading goes to the morning section `business_status` (one line per business: the feed a

@@ -7,7 +7,7 @@ import { parse } from "yaml";
 import { installerJobs, readSchedule, wranglerCrons } from "../ops/lib/schedule.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-const OWNERS = new Set(["Monique", "Toni", "Danielle", "Zora", "Camille", "Kendra", "Imani", "Simone", "Noelle"]);
+const OWNERS = new Set(["Monique", "Toni", "Danielle", "Zora", "Camille", "Kendra", "Imani", "Simone", "Noelle", "Celeste", "Lena", "Renee", "Jade", "Ruth"]);
 const WEST_PEEK = /^(com\.seq\.scooter-watch(?:-digest)?$|ventures\.westpeek\.)/;
 
 function cronCalls(source) {

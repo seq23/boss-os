@@ -2,10 +2,12 @@
 
 Owner: Celeste, General Manager, We Keep You Spry. Brain: `wkys` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`wkys`).
 
+To give Celeste work: write to celeste@sequoiataylor.com, or put #celeste on a card. It becomes her task, through the same intake as every other seat.
+
 ## What it is for
 Her private AI enablement business, the one where clients pay her: we build it, we teach you, you own it. The work now is search first: the site, its landing pages and the Assessment form as every page's one action.
 
-## The daily loop (05:20 Central, `duty_business_loops`)
+## The daily loop (05:20 Central, `duty_business_loop_wkys`)
 Reads:
 - wekeepyouspry.com up
 - requests through the site form, 28 days (Cloudflare Web Analytics views of the thank-you page; a count only)

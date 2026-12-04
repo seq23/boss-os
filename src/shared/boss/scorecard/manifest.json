@@ -3101,7 +3101,23 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
-    "business-loops": {
+    "business-loop-wkys": {
+      "kind": "helper",
+      "why": "Reads and reports each business's signals; each business is judged on its own kit scorecard row."
+    },
+    "business-loop-time-2-read": {
+      "kind": "helper",
+      "why": "Reads and reports each business's signals; each business is judged on its own kit scorecard row."
+    },
+    "business-loop-industry-guides": {
+      "kind": "helper",
+      "why": "Reads and reports each business's signals; each business is judged on its own kit scorecard row."
+    },
+    "business-loop-youtube": {
+      "kind": "helper",
+      "why": "Reads and reports each business's signals; each business is judged on its own kit scorecard row."
+    },
+    "business-loop-kdp": {
       "kind": "helper",
       "why": "Reads and reports each business's signals; each business is judged on its own kit scorecard row."
     }

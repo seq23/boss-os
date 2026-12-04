@@ -2,10 +2,12 @@
 
 Owner: Renee, General Manager, Industry Guides. Brain: `spry` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`industry-guides`).
 
+To give Renee work: write to renee@sequoiataylor.com, or put #renee on a card. It becomes her task, through the same intake as every other seat.
+
 ## What it is for
 The lead-generation sites, run as one business: theindustryguides.com and every vertical guide site on the grid. Their job is search pages that send readers to a request form.
 
-## The daily loop (05:20 Central, `duty_business_loops`)
+## The daily loop (05:20 Central, `duty_business_loop_industry_guides`)
 Reads:
 - every Industry Guides site on the grid up
 - the scorecard row industry-guides-leads

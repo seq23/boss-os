@@ -2,10 +2,12 @@
 
 Owner: Lena, General Manager, Time-2-Read. Brain: `time-2-read` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`time-2-read`).
 
+To give Lena work: write to lena@sequoiataylor.com, or put #lena on a card. It becomes her task, through the same intake as every other seat.
+
 ## What it is for
 The paid reading web app of the Divine 9, with heygetonmylevel as its free add-on (moving to levels.time-2-read.com). It grows through special partnerships and institutions, not online promotion.
 
-## The daily loop (05:20 Central, `duty_business_loops`)
+## The daily loop (05:20 Central, `duty_business_loop_time_2_read`)
 Reads:
 - time-2-read.com and heygetonmylevel.com up
 - free sign-ups (the t2r reader, her own and test accounts left out)

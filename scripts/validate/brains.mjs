@@ -104,7 +104,7 @@ export function checkExits(files) {
 function employeeIds() {
   const ids = new Set();
   for (const f of readdirSync(join(ROOT, "migrations")).filter((x) => x.endsWith(".sql"))) {
-    for (const m of read(`migrations/${f}`).matchAll(/\('(emp_[a-z_]+)'/g)) ids.add(m[1]);
+    for (const m of read(`migrations/${f}`).matchAll(/\('(emp_[a-z0-9_]+)'/g)) ids.add(m[1]);
   }
   return ids;
 }

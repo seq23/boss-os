@@ -2,10 +2,12 @@
 
 Owner: Jade, General Manager, YouTube. Brain: `spry` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`youtube`).
 
+To give Jade work: write to jade@sequoiataylor.com, or put #jade on a card. It becomes her task, through the same intake as every other seat.
+
 ## What it is for
 The YouTube channels as one business: How We Know and Whisper Almanac, with their sites howweknowdeep.com and whisperalmanac.com.
 
-## The daily loop (05:20 Central, `duty_business_loops`)
+## The daily loop (05:20 Central, `duty_business_loop_youtube`)
 Reads:
 - both channel sites up
 - the scorecard rows how-we-know-youtube and whisper-almanac-youtube (views, from the how-we-know repo's own measure)

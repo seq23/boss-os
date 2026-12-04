@@ -4,10 +4,12 @@
  *
  * The holding-company shape: every business gets the same kit, and adding a business is ONE entry here
  * plus its brain. From an entry the kit derives five things, and nothing else needs writing by hand:
- *   1. its owner (a name and title in the Boss OS team pattern; no name starts with P or W),
+ *   1. its owner (a name and title in the Boss OS team pattern; no name starts with P or W), seated as a
+ *      Boss OS employee (`seatOf`, migration 0389): her mail to <name>@ and a #<name> card reach that seat,
  *   2. its brain (a business brain slug in src/shared/boss/brains/brain.mjs),
- *   3. its daily loop (the shared duty `duty_business_loops`, scripts/ops/business-loops.mjs, reads the
- *      business's own signals: each grid site up, each own site's leads, each scorecard row's number),
+ *   3. its daily loop (one duty per business, `loopDutyOf`, owned by its seat; scripts/ops/business-loop-<key>.mjs
+ *      runs the shared reader business-loops.mjs for that business alone, all five from one launchd job at
+ *      05:20 Central: each grid site up, each own site's leads, each scorecard row's number),
  *   4. its activity scorecard row (activity, never money: her ruling "do not judge money until after 1H
  *      of 2027"); an entry names existing rows, or a `newRow` that `npm run businesses:sync` writes into
  *      src/shared/boss/scorecard/manifest.json, and tests/businessKit.test.ts fails on drift,
@@ -24,8 +26,11 @@
  * Pure; shared by the Mac scripts and the tests.
  */
 
-export const LOOP_DUTY = "duty_business_loops";
-export const LOOP_SCRIPT = "business-loops.mjs";
+/** The seat, the daily-loop duty and its local_job token, from the key alone (so no second list can drift). */
+const snake = (key) => String(key).replace(/-/g, "_");
+export const seatOf = (entry) => `emp_biz_${snake(entry.key)}`;
+export const loopDutyOf = (entry) => `duty_business_loop_${snake(entry.key)}`;
+export const loopScriptOf = (entry) => `business-loop-${entry.key}.mjs`;
 export const PLAYBOOK_DIR = "docs/businesses";
 
 /** Words a scorecard row of the kit may never measure (her ruling: activity, not money, until after 1H 2027). */
@@ -110,10 +115,11 @@ export function kitFor(entry, gridSites = []) {
   return {
     key: entry.key,
     owner: { ...entry.owner },
+    seat: seatOf(entry),
     brain: entry.brain,
     loop: {
-      duty: LOOP_DUTY,
-      script: LOOP_SCRIPT,
+      duty: loopDutyOf(entry),
+      script: loopScriptOf(entry),
       signals: [
         ...sites.map((s) => ({ kind: "site_up", domain: s.domain })),
         ...sites.filter((s) => s.lead_source && s.lead_source.kind !== "none").map((s) => ({ kind: "leads", domain: s.domain })),
@@ -130,7 +136,8 @@ export const businessKit = (roster = ROSTER, gridSites = []) => roster.map((e) =
 
 /**
  * What is wrong with the roster against the lists it relies on. Empty means every business has all five
- * parts. `env`: { brainSlugs, scorecardRows (the manifest's rows), gridSites, fileExists(path), otherNames }.
+ * parts. `env`: { brainSlugs, scorecardRows (the manifest's rows), gridSites, fileExists(path), otherNames,
+ * seats: [{ id, name }] (the employees the migrations seat), duties: [{ id, owner, localJob }] }.
  */
 export function kitProblems(roster, env) {
   const out = [];
@@ -168,6 +175,16 @@ export function kitProblems(roster, env) {
     const kit = kitFor(e, env.gridSites ?? []);
     if (!kit.loop.signals.length) out.push(`${at}: its daily loop would read nothing`);
     if (!env.fileExists?.(kit.playbook)) out.push(`${at}: no playbook at ${kit.playbook}`);
+    if (!env.fileExists?.(`scripts/ops/${kit.loop.script}`)) out.push(`${at}: no loop script at scripts/ops/${kit.loop.script}`);
+    const seat = (env.seats ?? []).find((s) => s.id === kit.seat);
+    if (!seat) out.push(`${at}: ${n} is not seated (no employee ${kit.seat} in the migrations)`);
+    else if (seat.name !== n) out.push(`${at}: seat ${kit.seat} is named ${seat.name}, the roster says ${n}`);
+    const duty = (env.duties ?? []).find((d) => d.id === kit.loop.duty);
+    if (!duty) out.push(`${at}: no daily loop duty ${kit.loop.duty} in the migrations`);
+    else {
+      if (duty.owner !== kit.seat) out.push(`${at}: ${kit.loop.duty} is owned by ${duty.owner}, not ${kit.seat}`);
+      if (duty.localJob !== kit.loop.script) out.push(`${at}: ${kit.loop.duty} runs ${duty.localJob}, not ${kit.loop.script}`);
+    }
   }
   return out;
 }
@@ -195,7 +212,7 @@ export function playbookStub(entry) {
     "## What it is for",
     "[MISSING]",
     "",
-    "## The daily loop",
+    "## The daily loop (05:20 Central)",
     "Reads each grid site (up or not), each own site's leads count and each scorecard row's number; a reading that moved is one line in Simone's morning email, and every reading is on the business status feed. A source it cannot read says \"not read\", never fine.",
     "",
     "## Never",

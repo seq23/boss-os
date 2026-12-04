@@ -285,7 +285,11 @@ export const INSTALLED_LOCAL_JOBS = [
   "lp-catchups.mjs", // boss fix L
   "lp-daily.mjs", // boss fix L
   "inbox-tidy.mjs", // Simone's daily inbox clean-out, 29 Nov 2026
-  "business-loops.mjs", // the business kit's daily loop, 4 Dec 2026
+  "business-loop-wkys.mjs", // the business kit's daily loop for wkys, 4 Dec 2026
+  "business-loop-time-2-read.mjs", // the business kit's daily loop for time-2-read, 4 Dec 2026
+  "business-loop-industry-guides.mjs", // the business kit's daily loop for industry-guides, 4 Dec 2026
+  "business-loop-youtube.mjs", // the business kit's daily loop for youtube, 4 Dec 2026
+  "business-loop-kdp.mjs", // the business kit's daily loop for kdp, 4 Dec 2026
   "lp-eightraise.mjs", // boss fix L
   "lp-prospect-discovery.mjs", // boss fix L
   "lp-prospects.mjs", // boss fix L
