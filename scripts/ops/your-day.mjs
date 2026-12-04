@@ -1325,6 +1325,10 @@ export function buildDay(data, now = Date.now()) {
   const scorecardSection = scLines.length ? { title: m.scorecard.title ?? "📊 Scorecard", tone: "done", items: scLines, empty: null } : null;
   const operatingLines = (m.operations?.lines ?? []).map((text) => ({ text }));
   const operatingSection = operatingLines.length ? { title: "Simone’s operating check", items: operatingLines, link: m.operations.link, empty: null } : null;
+  // Kendra's red Mac jobs (4 Dec 2026, the 30-day plan: "Kendra gets a daily red-jobs list she fixes"): its own
+  // short section, never pooled into Done for you where three lines would hide a stopped job. Empty = left out.
+  const redLines = (m.red_jobs?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l }));
+  const redJobsSection = redLines.length ? { title: m.red_jobs.title ?? "Kendra: Mac jobs that stopped", items: redLines, empty: null } : null;
   // Noelle's growth section (24 Nov 2026): her report, Sunday's "This week's schedule" and the results against floors
   // were written to it but never read here, so Monday's promised schedule could not reach her.
   const grLines = (m.growth?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l }));
@@ -1432,6 +1436,7 @@ export function buildDay(data, now = Date.now()) {
       ...(growthSection ? [growthSection] : []),
       ...(scorecardSection ? [scorecardSection] : []),
       ...(operatingSection ? [operatingSection] : []),
+      ...(redJobsSection ? [redJobsSection] : []),
       ...(scoreSection ? [scoreSection] : []),
       ...(brainsSection ? [brainsSection] : []),
       ...(t2rGroupsSection ? [t2rGroupsSection] : []),
