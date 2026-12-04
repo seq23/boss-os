@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading, unreadKeys,
 } from "../scripts/ops/risk-watch.mjs";
-import { boundThread, classifyToniThread, mailboxReading, MESSAGE_CHARS, readGmailJson, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages } from "../scripts/ops/lib/toni-mail.mjs";
+import { boundThread, classifyToniThread, mailboxReading, MESSAGE_CHARS, readGmailJson, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages, HEADER_READS_PER_SECOND } from "../scripts/ops/lib/toni-mail.mjs";
 import { headersFrom, isTriage, openAll } from "./helpers/toniTriage";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morning.mjs";
@@ -165,6 +165,68 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
       expect(u.searchParams.getAll("metadataHeaders")).toEqual(["From", "Subject", "Date"]);
     }
     await expect(toniHeaders(["../threads/x"], "fixture", readJson)).rejects.toThrow(/id refused/);
+  });
+
+  it("4 Dec 2026: the header gets are paced under Gmail's per-user quota, never a burst", async () => {
+    vi.useFakeTimers();
+    const t0 = Date.now();
+    const starts: number[] = [];
+    const readJson = async () => { starts.push(Date.now() - t0); return { internalDate: String(NOW), payload: { headers: [] } }; };
+    const ids = Array.from({ length: 60 }, (_, i) => `p${i}`);
+    try {
+      const done = toniHeaders(ids, "fixture", readJson); // the real sleep and clock, on vitest's fake timers
+      await vi.runAllTimersAsync();
+      await done;
+    } finally { vi.useRealTimers(); }
+    expect(starts).toHaveLength(60);
+    // No one-second window ever holds more than HEADER_READS_PER_SECOND (5) gets: 25 units a second, 1,500 a minute,
+    // the rate measured on her mailbox with none refused (4 Dec 2026).
+    expect(HEADER_READS_PER_SECOND).toBe(5);
+    for (const t of starts) expect(starts.filter((x) => x >= t && x < t + 1000).length).toBeLessThanOrEqual(5);
+    expect(starts.at(-1)).toBeGreaterThanOrEqual(11_800);
+  });
+
+  it("4 Dec 2026: a quota refusal keeps the headers already read (in order) and the run triages them", async () => {
+    const all = mailbox(5);
+    let calls = 0;
+    const quota = new Error("Gmail API read failed (403): PERMISSION_DENIED, rateLimitExceeded — Quota exceeded");
+    const readJson = async (url: string) => {
+      calls += 1;
+      const id = new URL(url).pathname.split("/").at(-1)!;
+      if (id === "m3") throw quota;
+      const m = all.find((x) => x.id === id)!;
+      return { internalDate: String(m.internalDate), payload: { headers: [{ name: "From", value: m.headers.from }, { name: "Subject", value: m.headers.subject }] } };
+    };
+    const err = await toniHeaders(all.map((m) => m.id), "fixture", readJson, { parallel: 1, sleep: async () => {} }).catch((e) => e);
+    expect(err).toBe(quota);
+    expect(err.read.map((r: { id: string }) => r.id)).toEqual(["m0", "m1", "m2"]);
+    expect(calls).toBe(4);
+    const out = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list: async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]),
+      load: async () => { throw new Error("no thread is opened when triage says not worth it"); },
+      headers: (ids: string[]) => toniHeaders(ids, "fixture", readJson, { parallel: 1, sleep: async () => {} }),
+      read: (async (input: { source: string }) => triageWith(() => false)(input)) as never });
+    // Three of five handled and kept for the next run; the refusal is still the line's reason, never an ok.
+    expect(out).toMatchObject({ handled: 3, count: 5, remaining: 2 });
+    expect(out.why).toMatch(/rateLimitExceeded/);
+    expect(out.checkpoint.through).toBeUndefined();
+    expect(Object.keys(out.checkpoint.receipts).sort()).toEqual(["m0", "m1", "m2"]);
+  });
+
+  it("4 Dec 2026: at most headerReads metadata gets a run; the rest drain on the next runs, never a stop", async () => {
+    const all = mailbox(5);
+    const asked: string[][] = [];
+    const base = headersFrom(all);
+    const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, previous, headerReads: 2,
+      list: async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]), load: async () => [],
+      headers: (async (ids: string[], access: string) => { asked.push(ids); return base(ids, access); }) as never,
+      read: (async (input: { source: string }) => triageWith(() => false)(input)) as never });
+    const first = await run();
+    expect(asked[0]).toHaveLength(2);
+    expect(first).toMatchObject({ why: null, capped: true, handled: 2, remaining: 3 });
+    const second = await run(first.checkpoint);
+    expect(second).toMatchObject({ why: null, capped: true, handled: 4, remaining: 1 });
+    const third = await run(second.checkpoint);
+    expect(third).toMatchObject({ why: null, capped: false, handled: 5, remaining: 0 });
   });
 
   it("the full-thread exception stays narrow: one load, only for triaged candidates, bounded first", () => {
