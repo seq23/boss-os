@@ -33,7 +33,7 @@ const SHADOW_LOG = process.env.VAULT_SHADOW_LOG_FILE || join(homedir(), "Library
 function shadowNote(rec) {
   try {
     mkdirSync(join(SHADOW_LOG, ".."), { recursive: true });
-    appendFileSync(SHADOW_LOG, JSON.stringify({ at: new Date().toISOString(), launchd: process.env.XPC_SERVICE_NAME ?? null, ...rec }) + "\n", { mode: 0o600 });
+    appendFileSync(SHADOW_LOG, JSON.stringify({ at: new Date().toISOString(), launchd: process.env.XPC_SERVICE_NAME && process.env.XPC_SERVICE_NAME !== "0" ? process.env.XPC_SERVICE_NAME : null, ...rec }) + "\n", { mode: 0o600 });
   } catch {
     /* the log is a witness, never a reason for a job to stop */
   }
