@@ -75,6 +75,7 @@ beforeAll(async () => {
   email = day.buildDay({
     diary: [], tasks: [], approvals: [], repoChanges: [], bounceFixes: null, feed: { items: [] },
     briefing: { for_day: "2026-10-23", summary: "Markets flat.", sections: [{ key: "one_minute_summary", bullets: ["Rates held."] }] },
+    paused: new Set(),   // as if resumed: this proves D and L still reach the email when the brokerage is back on
     morning: read.sections,
   }, NOW);
 });

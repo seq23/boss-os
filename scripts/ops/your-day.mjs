@@ -56,7 +56,7 @@ import { ownerTime } from "../../src/shared/boss/ownerTime.mjs";
 import { clockWords, lineProblems, proseRuns, proseText, cleanText, quotedSentence, NOTHING_TO_DO, toYou } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { readMorningSections, clearToldSections } from "../../src/shared/boss/mail/morning.mjs";
-import { sectionsNotReported, notReportedLine } from "../../src/shared/boss/mail/morningSections.mjs";
+import { sectionsNotReported, notReportedLine, pausedSections } from "../../src/shared/boss/mail/morningSections.mjs";
 import { templateDecide } from "./lp-prospects.mjs";
 import { systemRow } from "../../src/shared/boss/openLoops/openLoops.mjs";
 import { yoursThisWeek } from "../../src/shared/boss/waiting/register.mjs";
@@ -1126,7 +1126,11 @@ export function buildDay(data, now = Date.now()) {
   const mint = data.mintToken ?? (() => `drop_${randomBytes(18).toString("base64url")}`);
   const dropLink = (id, label) => { const token = mint(); drops.push({ token, item_id: id, label: String(label ?? "").slice(0, 160) }); return { label: "Drop for good", url: `${ORIGIN}/tap/${token}` }; };
   const m = {};
+  // The brokerage grids and the 8Raise line (paused 4 Dec 2026): a stale copy never shows. `data.paused` is the
+  // registry's set unless a caller names another (the tests that still prove the grids render when resumed).
+  const paused = data.paused ?? pausedSections();
   for (const [name, sec] of Object.entries(data.morning ?? {})) {
+    if (paused.has(name)) continue;
     m[name] = {
       ...sec,
       decide: (sec.decide ?? []).filter((d, i) => !isQuiet(d) && passes(`${name} decide ${i + 1}`, d.title, d.body, ...(d.details ?? []), ...(d.buttons ?? []).map((b) => b.label))),
