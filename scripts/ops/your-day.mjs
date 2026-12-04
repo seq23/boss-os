@@ -44,6 +44,7 @@
  */
 import { startedBySystem } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
+import { stopCode } from "../../src/shared/boss/stopReason.mjs";
 import { doneForYou, failedDoneLine, jobFamily, jobName, splitRepeats, fixJobsToOpen, answeredUnderneath, withinShowings } from "../../src/shared/boss/mail/morningMemory.mjs";
 import fs from "node:fs";
 import os from "node:os";
@@ -914,11 +915,12 @@ export function spiritSection(day, week, now = Date.now(), lapseLine = null, { c
 /**
  * A TASK THAT FAILED IS THE TEAM'S TO FIX, AND SHE IS TOLD AS DONE (owner, 24 Oct 2026). Each one
  * that failed since yesterday is a done line — What happened / What we did / Status — and the run
- * opens a fix job for it (main). Pure.
+ * opens a fix job for it (main). Her line carries the stop's code only (`stopCode`): a launcher's raw
+ * words ("CODE: why", 4 Dec 2026) stay in the fix job's prompt, never in her email. Pure.
  */
 export function failedTaskLines(tasks, now = Date.now()) {
   return (tasks ?? []).filter((t) => t.status === "failed" && Number(t.finished_at ?? t.created_at) >= now - 26 * 3_600_000)
-    .map((t) => ({ id: t.id, text: `What happened: ${t.employee_name ?? "A teammate"}'s ${((j) => (j.quoted ? `"${j.name.slice(0, 80)}"` : j.name))(jobName(t))} stopped (${String(t.error ?? "no reason given").split("\n")[0].slice(0, 120)}). What we did: Danielle has a job to find the cause and fix it at source. Status: being fixed.` }));
+    .map((t) => ({ id: t.id, text: `What happened: ${t.employee_name ?? "A teammate"}'s ${((j) => (j.quoted ? `"${j.name.slice(0, 80)}"` : j.name))(jobName(t))} stopped (${stopCode(String(t.error ?? "no reason given").split("\n")[0]).slice(0, 120)}). What we did: Danielle has a job to find the cause and fix it at source. Status: being fixed.` }));
 }
 
 const DONE_SOURCES = ["pnp_outreach", "bounces", "lp", "prospects", "tail", "notices", "risk", "archive", "businesses"];

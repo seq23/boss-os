@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { readBrokerageGoogle } from "../scripts/ops/lib/simone-tools.mjs";
 import { expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { launcherStop, childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { launcherStop, childEnvironment, codexAgentArgs, completedTools, failedRun, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
 
 const call = {
   id: "tsk_fixture", lease: 2, roster: [],
@@ -469,7 +469,51 @@ it.each([
   [{ code: null }, "RUN_EXIT_UNKNOWN"],
   [{ code: 0 }, null],
 ] as const)("names the launcher outcome for %j", (result, stop) => {
-  expect(launcherStop(result)).toBe(stop);
+  expect(launcherStop(result, {})?.code ?? null).toBe(stop);
+});
+
+/*
+ * A STOP CARRIES ITS REASON (4 Dec 2026). tsk_8c0bc06dd20c04460c0672230cf1d0da (Simone's initiatives
+ * unit of 3 Dec) failed twice as a bare RUN_EXIT_1: the launcher's own words were thrown away.
+ */
+it.each([
+  ["stderr's last line", { code: 1, out: "ai-run: lane claude", err: "ai-run: starting\nclaude: error: --settings file could not be parsed\n\n" }, "RUN_EXIT_1", "claude: error: --settings file could not be parsed"],
+  ["stdout when stderr is empty", { code: 1, out: "ai-run: lane claude could not answer (CLAUDE_DOWN)", err: "" }, "RUN_EXIT_1", "ai-run: lane claude could not answer (CLAUDE_DOWN)"],
+  ["the session log's last event when nothing was printed", { code: 1, out: "", err: "", log: jsonl({ type: "system", subtype: "init" }, { type: "result", subtype: "error_during_execution", result: "API Error: 500 overloaded" }) }, "RUN_EXIT_1", "API Error: 500 overloaded"],
+  ["a NAMED STOP line's own words", { code: 2, out: "", err: "NAMED STOP [AI_RUN_MISSING] /bin/ai-run is not installed (seq-bin)." }, "AI_RUN_MISSING", "/bin/ai-run is not installed (seq-bin)."],
+  ["control characters stripped, whitespace collapsed", { code: 1, out: "", err: "bad\u0007   thing\t happened" }, "RUN_EXIT_1", "bad thing happened"],
+] as const)("keeps the launcher's own words: %s", (_name, result, code, why) => {
+  expect(launcherStop(result, {})).toEqual({ code, why });
+});
+
+it("clips a long launcher line and never keeps a credential value", () => {
+  const long = launcherStop({ code: 1, err: "x".repeat(1000) }, {});
+  expect(long?.why).toHaveLength(240);
+  expect(long?.why?.endsWith("…")).toBe(true);
+  const secret = "re_fixtureSECRETvalue0123456789";
+  const leaked = launcherStop({ code: 1, err: `Resend refused key ${secret}` }, { RESEND_API_KEY: secret });
+  expect(leaked?.code).toBe("RUN_EXIT_1");
+  expect(leaked?.why).not.toContain(secret);
+  expect(leaked?.why).toMatch(/credential/);
+  expect(launcherStop({ code: 1, out: "", err: "" }, {})).toEqual({ code: "RUN_EXIT_1", why: null });
+  expect(launcherStop({ code: 0, err: "noise" }, {})).toBeNull();
+  expect(failedRun(new Error("spawn EACCES\nstack line"), {})).toMatchObject({ stop: "SIMONE_LAUNCH_FAILED", why: "spawn EACCES" });
+  expect(failedRun(new Error("NAMED STOP [SECRET_INPUT] a credential was found in Simone's input"), {})).toMatchObject({ stop: "SECRET_INPUT", why: "a credential was found in Simone's input" });
+});
+
+it("sends the launcher's words with an empty run's release, so the task's record says why", async () => {
+  const f = fixture();
+  const run = async () => ({ log: "", successful: false, receipts: [], stop: "RUN_EXIT_1", why: "claude: error: --settings file could not be parsed" });
+  expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code: "RUN_EXIT_1", zero: true, why: "claude: error: --settings file could not be parsed" });
+  expect(f.calls[1]).toEqual({ path: "/release", body: { id: call.id, lease: call.lease, code: "RUN_EXIT_1", why: "claude: error: --settings file could not be parsed", zero: true } });
+  // A thrown launch keeps the error's own first line too.
+  const thrown = fixture();
+  await runSimone({ api: thrown.api, run: async () => { throw new Error("spawn ai-run EACCES"); } });
+  expect(thrown.calls[1]!.body).toMatchObject({ code: "SIMONE_LAUNCH_FAILED", why: "spawn ai-run EACCES", zero: true });
+  // A session that ended on its own NAMED STOP sends its words, not the launcher's.
+  const named = fixture();
+  await runSimone({ api: named.api, run: async () => ({ log: jsonl(result("NAMED STOP [CALENDAR_UNAVAILABLE] the calendar answered 503")), successful: true }) });
+  expect(named.calls[1]!.body).toMatchObject({ code: "CALENDAR_UNAVAILABLE", why: "the calendar answered 503" });
 });
 
 it("keeps automatic API credit out of Simone's launcher", () => {

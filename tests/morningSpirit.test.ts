@@ -91,6 +91,16 @@ describe("a failed task is the team's to fix, told as done", () => {
     ], NOW);
     expect(lines).toEqual([{ id: "tsk_1", text: 'What happened: Camille\'s "Weekly report" stopped (stdout was not JSON). What we did: Danielle has a job to find the cause and fix it at source. Status: being fixed.' }]);
   });
+
+  it("shows her only the stop's code when the record carries the launcher's own words (4 Dec 2026)", () => {
+    const why = "claude: error: --settings /Users/x/.boss-os/simone/abc.settings.json could not be parsed";
+    const [line] = failedTaskLines([
+      { id: "tsk_8c0bc06dd20c04460c0672230cf1d0da", status: "failed", title: "Simone’s daily work: initiatives", employee_name: "Simone", error: `RUN_EXIT_1: ${why}`, finished_at: NOW - 3_600_000 },
+    ], NOW);
+    expect(line!.text).toContain("stopped (RUN_EXIT_1).");
+    expect(line!.text).not.toContain("claude: error");
+    expect(line!.text).not.toContain("/Users/");
+  });
 });
 
 describe("every spirit line has its one-tap Drop for good (item 19, 18 Nov 2026)", () => {

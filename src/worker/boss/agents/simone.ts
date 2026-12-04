@@ -12,6 +12,7 @@ import { constraintsOnRecord } from "../service/constraints";
 import { dueLine, heldDue } from "../../../shared/boss/service/dueTime.mjs";
 import { sizeUsdIn } from "../../../shared/boss/intake/handoff.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
+import { cleanWhy, stopRecord } from "../../../shared/boss/stopReason.mjs";
 import { OPERATIONS_ENABLED, operatingStopped, STOP_UNREAD_LINE } from "../lib/operatingStop";
 import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthority";
 import { dailyUnits, operatingReport, UNIT_ROWS } from "./simoneOperations";
@@ -175,6 +176,8 @@ export interface SimoneRelease {
   partial?: { text: string; work: string[] };
   /** The attempt produced nothing at all (no reply, no receipt): one retry, then failed with one notice. */
   zero?: boolean;
+  /** The launcher's own words for the stop (one line, already clipped on the Mac; re-checked here). */
+  why?: string;
 }
 
 /*
@@ -191,7 +194,11 @@ export interface SimoneRelease {
  * repeated call is the same row. A run that produced nothing gets ONE more try; the second empty run
  * fails the task and leaves one plain line on her Notices, never a third silent try.
  */
-export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
+export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, why }: SimoneRelease = {}, now = Date.now()) {
+  // A STOP CARRIES ITS REASON (4 Dec 2026): `tasks.error` is "CODE: why", the line the repair job is
+  // written from; a why holding a credential value is dropped, never stored (cleanWhy, stopReason.mjs).
+  const said = why ? cleanWhy(why, env) : null;
+  const record = stopRecord(code, said);
   const held = `id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`;
   const capped = `json_extract(input, '$.simone_tool_steps') >= ?`;
   const zeros = `COALESCE(json_extract(input, '$.simone_zero_runs'), 0)`;
@@ -211,22 +218,23 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
          started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END,
          input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_zero_runs', ${zeros} + 1) ELSE input END
          WHERE ${held}`,
-    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), SIMONE_TOOL_STEPS, code, Number(zero), id, SIMONE, lease),
+    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), SIMONE_TOOL_STEPS, record, Number(zero), id, SIMONE, lease),
   ]);
   const released = Boolean(writes.at(-1)?.meta.changes);
-  if (released && zero) await tellNothingTwice(env, id, lease, code);
+  if (released && zero) await tellNothingTwice(env, id, lease, code, record, said);
   return released;
 }
 
 /** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */
-async function tellNothingTwice(env: Env, id: string, lease: number, code: string) {
+async function tellNothingTwice(env: Env, id: string, lease: number, code: string, record: string, said: string | null) {
   const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
     WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND json_extract(input, '$.simone_zero_runs') >= 2`)
-    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null }>();
+    .bind(id, lease, record).first<{ id: string; lane: string; title: string; source: string | null }>();
   if (!task) return;
   await noticeOnce(env, {
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run produced nothing",
     lines: [`Simone ran “${task.title.slice(0, 160)}” twice and it produced nothing either time (${code}).`,
+      ...(said ? [`Why, in the launcher’s own words: ${said}`] : []),
       "It is stopped, not done, and no step of it was recorded as done."],
     ...(task.source === "simone_daily" ? { needsHer: false } : {}),
   });

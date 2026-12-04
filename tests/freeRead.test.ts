@@ -76,7 +76,9 @@ describe("freeRead", () => {
   it("the real CLI with no free credentials ends unsure: exit 3, nothing on stdout", () => {
     const dir = mkdtempSync(join(tmpdir(), "free-read-"));
     writeFileSync(join(dir, "i.txt"), "Say PASS.");
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GEMINI_API_KEY|CF2_ACCOUNT_ID|CF2_WORKERS_AI_TOKEN)$/.test(k))) as Record<string, string>;
+    // No inherited credentials at all (4 Dec 2026): stripping three names let a Mac session's other live keys
+    // (OPENROUTER_API_KEY, CLOUDFLARE_API_TOKEN …) reach a real free model, and the run answered instead of stopping.
+    const env = { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: dir } as Record<string, string>;
     const r = spawnSync(process.execPath, ["scripts/ops/free-read.mjs", "--worker", "danielle", "--instruction-file", join(dir, "i.txt")], { input: "source", env, encoding: "utf8" });
     expect(r.status).toBe(3);
     expect(r.stdout).toBe("");

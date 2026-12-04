@@ -21,13 +21,17 @@ export function launcherStop(result: {
   timedOut?: boolean;
   unavailable?: string | null;
   codexLimit?: { resets: string } | null;
-}): string | null;
+  log?: string;
+}, env?: object): { code: string; why: string | null } | null;
+export function failedRun(error: unknown, env?: object): SimoneAttempt;
+export function stopReasonOf(verdict: { code?: string | null; line?: string } | null, attempt: { stop?: string | null; why?: string | null } | null, env?: object): string | null;
 
 interface SimoneAttempt {
   log: string;
   successful: boolean;
   receipts?: string[];
   stop?: string | null;
+  why?: string | null;
 }
 
 export function runSimone(options: {
@@ -35,4 +39,4 @@ export function runSimone(options: {
   run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   hasCredential?: (text: string) => boolean;
-}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
+}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; why?: string; zero?: true; kept?: number }>;

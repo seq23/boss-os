@@ -132,6 +132,50 @@ it("an empty run gets one retry; the second empty run fails it with one Notices 
   expect(await notices()).toHaveLength(1);
 });
 
+/*
+ * A STOP CARRIES ITS REASON (4 Dec 2026). The initiatives unit of 3 Dec (tsk_8c0bc06dd20c04460c0672230cf1d0da)
+ * failed as a bare RUN_EXIT_1 and the repair it opened could not say why. The launcher's words are stored now.
+ */
+it("an empty run that stopped with the launcher's words stores them on the task and in its Notices line", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Find the venue", body: "Find the venue." });
+  const why = "claude: error: --settings file could not be parsed";
+  const first = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, first.lease, "RUN_EXIT_1", { zero: true, why })).toBe(true);
+  expect(await status(id)).toEqual({ status: "queued", error: `RUN_EXIT_1: ${why}` });
+  const second = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, second.lease, "RUN_EXIT_1", { zero: true, why })).toBe(true);
+  expect(await status(id)).toEqual({ status: "failed", error: `RUN_EXIT_1: ${why}` });
+  const told = await all<{ body: string }>("SELECT body FROM boss_task_notices WHERE task_id = ?", id);
+  expect(told).toHaveLength(1);
+  expect(told[0]!.body).toContain(`Why, in the launcher’s own words: ${why}`);
+});
+
+it("a reason carrying a credential value is withheld, never stored", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const secret = "re_" + "B".repeat(32);
+  expect(await releaseSimone({ ...env, RESEND_API_KEY: secret } as typeof env, id, call.lease, "RUN_EXIT_1", { zero: true, why: `fetch refused ${secret}` })).toBe(true);
+  const stored = (await status(id))!.error!;
+  expect(stored).toMatch(/^RUN_EXIT_1: /);
+  expect(stored).not.toContain(secret);
+});
+
+it("the release route passes a one-line reason through and refuses a malformed one", async () => {
+  const token = "olt_" + "c".repeat(64);
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
+  const headers = { authorization: `Bearer ${token}` };
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const post = (body: unknown) => apiJson("/api/simone/release", { method: "POST", headers, body });
+  const base = { id, lease: call.lease, code: "RUN_EXIT_1", zero: true };
+  expect((await post({ ...base, why: 42 })).status).toBe(400);
+  expect((await post({ ...base, why: "" })).status).toBe(400);
+  expect((await post({ ...base, why: "two\nlines" })).status).toBe(400);
+  expect((await post({ ...base, why: "x".repeat(241) })).status).toBe(400);
+  expect((await post({ ...base, why: "ai-run: lane claude could not answer" })).body.data).toEqual({ released: true });
+  expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1: ai-run: lane claude could not answer" });
+});
+
 it("a stop with a reason is not an empty run: it keeps retrying without a notice", async () => {
   const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Calendar", body: "Check my calendar." });
   for (let n = 0; n < 3; n++) {
