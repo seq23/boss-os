@@ -3047,6 +3047,10 @@
     "skill-check": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "lessons-adopt": {
+      "kind": "system",
+      "why": "Keeps the system improving: turns repeated failures into code-check PRs; it has no customer result of its own."
     }
   },
   "scoreboard": {

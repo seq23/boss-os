@@ -586,6 +586,7 @@
     "agent-poll": {"owner": "Kendra", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Seat-eligible work"}, "handled": {"count": "unavailable", "evidence": "Per-item Mac poll receipts"}},
     "agent-search-guard": {"owner": "Toni", "kind": "plumbing"},
     "skill-check": {"owner": "Zora", "kind": "plumbing"},
+    "lessons-adopt": {"owner": "Zora", "kind": "plumbing"},
     "ai-visibility": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "AI visibility search sources"}, "handled": {"count": "unavailable", "evidence": "Per-query review receipt"}},
     "archive-audit": {"owner": "Zora", "kind": "plumbing"},
     "boss-duty-clock": {"owner": "Simone", "kind": "plumbing", "call": "runBossDutyClock", "schedule": "boss-os-mail-alarm"},
@@ -1846,6 +1847,29 @@
         "metric": "skill asks checked",
         "floor": 1,
         "runs": 1
+      },
+      "macWindow": "HEAVY"
+    },
+    {
+      "id": "lessons-adopt",
+      "name": "Lessons adopted each morning",
+      "what": "Backfills any missing nightly lessons day, groups the last 7 days of failures and her chat corrections, and opens one worker PR per lesson seen twice or more that adds a code check, each logged to Decided for you; a lesson already in the ledger is never opened twice.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "daily 05:00"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "launchd": [
+          "com.seq.lessons-adopt"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A morning with no lesson seen twice opens no PR by design; the OUTPUT line counts groups examined and PRs opened, and zero groups read is a NAMED STOP."
       },
       "macWindow": "HEAVY"
     },
