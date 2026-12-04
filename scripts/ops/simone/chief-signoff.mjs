@@ -15,7 +15,7 @@ const PROTECTED_PATHS = [
   /^scripts\/ops\/(?:simone\/|simone(?:-permissions\.json|\.mjs)$|lib\/simone-|noelle-github\.mjs$|duty-(?:run\.sh|brief\.mjs)$)/,
   // NOELLE'S WALLS (29 Nov 2026, the approved plan's step 7; hostile review F6): Simone may pause, redirect, cap or stop
   // Noelle, never widen what holds her. Her sandbox settings, launcher, guard, broker and the validator that pins them.
-  /^scripts\/(?:ops\/(?:noelle-(?:permissions\.json|guard\.mjs|broker(?:-client)?\.mjs)|noelle\.sh|lib\/noelle-(?:sandbox|fallback)\.sh)|validate\/claude-runs-locked\.mjs)$/,
+  /^scripts\/(?:ops\/(?:noelle-(?:permissions\.json|guard\.mjs|broker(?:-client)?\.mjs)|noelle\.sh|lib\/noelle-(?:sandbox|fallback)\.sh|lib\/noelle-codex\.mjs)|validate\/claude-runs-locked\.mjs)$/,
   /^src\/shared\/boss\/growth\/noelleControl\.mjs$/,
   /^src\/shared\/boss\/(?:intake\/(?:mail|messageBody)\.|commands\/parse\.|duties\/ownerEdits\.|invitations\/invitations\.)/,
   /^src\/worker\/(?:index|bossMount|env)\.ts$/,

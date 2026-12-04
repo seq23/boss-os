@@ -33,7 +33,7 @@ function lane({ log, rc = 1, stubRc = 0 }: { log: string; rc?: number; stubRc?: 
   const stub = join(dir, "ai-run");
   writeFileSync(stub, `#!/bin/bash
 out=""; prev=""; for a in "$@"; do [ "$prev" = "--out" ] && out="$a"; prev="$a"; done
-{ echo "ARGS $*"; echo "NO_CLAUDE_FALLBACK=\${AI_RUN_NO_CLAUDE_FALLBACK:-}"; echo "CLAUDE_ARGS=\${AI_RUN_CLAUDE_ARGS:-}"; echo "ADD_DIRS=\${AI_RUN_ADD_DIRS:-}"; echo "STDIN"; cat; } > "${dir}/stub-called"
+{ echo "ARGS $*"; echo "NO_CLAUDE_FALLBACK=\${AI_RUN_NO_CLAUDE_FALLBACK:-}"; echo "CLAUDE_ARGS=\${AI_RUN_CLAUDE_ARGS:-}"; echo "ADD_DIRS=\${AI_RUN_ADD_DIRS:-}"; echo "CODEX_BIN=\${AI_RUN_CODEX_BIN:-}"; echo "CODEX_SETTINGS=\${NOELLE_CODEX_SETTINGS:-}"; echo "STDIN"; cat; } > "${dir}/stub-called"
 [ "${stubRc}" -eq 0 ] && printf 'Wrote 3 P&P January posts in my clone.\\nOUTPUT: 3 done - 3 posts committed on noelle/jan\\n' > "$out"
 exit ${stubRc}
 `);
@@ -43,7 +43,7 @@ exit ${stubRc}
 sleep 60 & BROKER_PID=$!
 source "${LIB}"
 RC=${rc}; SESSION_LOG="${work}/session.log"; REPO="${REPO}"; WORK="${work}"; NHOME="${home}"; NTMP="${work}/tmp"; RUN_LOG="${dir}/run.log"
-KICK="This is your daily run."; CLAUDE_LOCK="--permission-mode dontAsk --setting-sources= --settings /x/settings.json"; AI_RUN="${stub}"; BROKER_SOCK="${sock}"; FINISH_MODE=""
+KICK="This is your daily run."; CLAUDE_LOCK="--permission-mode dontAsk --setting-sources= --settings /x/settings.json"; AI_RUN="${stub}"; BROKER_SOCK="${sock}"; SETTINGS="${work}/settings.json"; FINISH_MODE=""
 noelle_codex_lane
 echo "SESSION_LOG=$SESSION_LOG"; echo "RC=$RC"; echo "FINISH_MODE=$FINISH_MODE"
 sleep 0.3; kill -0 "$BROKER_PID" 2>/dev/null && echo BROKER=alive || echo BROKER=gone; kill "$BROKER_PID" 2>/dev/null; true`;
@@ -61,6 +61,11 @@ describe("Claude out of usage: her model plan's next lane runs, and the limit is
     expect(r.called).not.toMatch(/--network/); // no network: nothing she reads on Codex can leave this lane
     expect(r.called).toMatch(/^NO_CLAUDE_FALLBACK=1$/m); // Codex alone: Antigravity cannot honour her sandbox
     expect(r.called).toContain(`ADD_DIRS=${r.home}`);
+    // Her walls (#676 private-data review): Codex runs through noelle-codex.mjs on a profile built from her settings.
+    expect(r.called).toMatch(/^CODEX_BIN=\S+\/scripts\/ops\/lib\/noelle-codex\.mjs$/m);
+    expect(r.called).toContain(`CODEX_SETTINGS=${r.work}/settings.json`);
+    expect(r.called).toContain("read only ~/Work/noelle and this run folder");
+    expect(r.called).toContain("goes to OpenAI's model");
     expect(r.called).toMatch(/^CLAUDE_ARGS=--permission-mode dontAsk --setting-sources= --settings \/x\/settings\.json$/m);
     expect(r.called).toContain("# You are Noelle (TEST persona)");
     expect(r.called).toContain("no network and no broker");
@@ -135,6 +140,7 @@ describe("the lane is one of her guard files", () => {
   it("an agent branch that changes lib/noelle-fallback.sh (say, to give the Codex lane the network) is refused like noelle.sh", async () => {
     const { protectedChiefPath, chiefSignoff } = await import("../scripts/ops/simone/chief-signoff.mjs");
     expect(protectedChiefPath("scripts/ops/lib/noelle-fallback.sh")).toBe(true);
+    expect(protectedChiefPath("scripts/ops/lib/noelle-codex.mjs")).toBe(true); // her Codex walls
     expect(chiefSignoff({ head: "a".repeat(40), branch: "noelle/lane", paths: ["scripts/ops/lib/noelle-fallback.sh"], messages: ["Open the lane"], body: "", comments: [] })).toBe("PROTECTED_PATH");
   });
 });
