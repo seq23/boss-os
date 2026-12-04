@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "plan": "Model plan draft 3, her yes 4 Dec 2026 (\"ok yes go with draft 3\"). Shape documented in README.md beside this file.",
+  "cooldownMinutes": 10,
+  "claudeApiCap": { "warnCents": 2500, "stopCents": 5000, "stop": "CLAUDE_API_CAP" },
+  "lanes": {
+    "claude_seat":     { "company": "anthropic",  "where": "anywhere", "pay": "plan",  "how": "claude CLI on her Mac login; off the Mac only with CLAUDE_CODE_OAUTH_TOKEN (vault ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)" },
+    "agy_claude":      { "company": "anthropic",  "where": "mac",      "pay": "plan",  "how": "agy -p, Antigravity's Claude allowance", "agyGroup": "Claude and GPT models" },
+    "agy_gemini":      { "company": "google",     "where": "mac",      "pay": "plan",  "how": "agy -p, Antigravity's Gemini allowance", "agyGroup": "Gemini Models" },
+    "codex_seat":      { "company": "openai",     "where": "mac",      "pay": "plan",  "how": "codex exec on her ChatGPT seat" },
+    "gemini_free":     { "company": "google",     "where": "anywhere", "pay": "free",  "how": "Google AI Studio free tier, the pooled keys below rotated on 429" },
+    "workers_ai_cf2":  { "company": "cloudflare", "where": "anywhere", "pay": "free",  "how": "Workers AI on the second Cloudflare account (no Workers Paid, stops itself at the daily allowance)" },
+    "workers_ai_main": { "company": "cloudflare", "where": "anywhere", "pay": "overage", "how": "Workers AI on the main account (Workers Paid): free allowance, then overage capped at $10 a month" },
+    "openrouter_free": { "company": "openrouter", "where": "anywhere", "pay": "free",  "how": "OpenRouter :free models, max_price 0" },
+    "claude_api":      { "company": "anthropic",  "where": "anywhere", "pay": "capped", "how": "Anthropic API on the plan's monthly credit; every use is written to the Boss OS ledger; refuses at claudeApiCap.stopCents" }
+  },
+  "models": {
+    "claude_seat": { "haiku": "haiku", "sonnet": "sonnet", "opus": "opus" },
+    "claude_api":  { "haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5" },
+    "agy": {
+      "neon_xhigh": "gemini-4-neon-xhigh", "neon_high": "gemini-4-neon-high",
+      "carbon": "gemini-4-carbon-medium", "hydrogen": "gemini-4-hydrogen-medium",
+      "claude_opus": "claude-opus-5-5-high", "claude_sonnet": "claude-sonnet-5-5-high"
+    },
+    "gemini_free": ["gemini-3.1-flash-lite"],
+    "workers_ai": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+    "openrouter_free": ["deepseek/deepseek-v4-flash-0731:free", "z-ai/glm-5.2:free"]
+  },
+  "geminiKeyPool": [
+    "GEMINI_API_KEY", "APM_GEMINI_API_KEY", "AP_GEMINI_API_KEY", "DW_GEMINI_API_KEY",
+    "KMP_GEMINI_API_KEY", "PBS_GEMINI_API_KEY", "PBS_FREE_GEMINI_API_KEY", "T2R_GEMINI_API_KEY", "WP_GEMINI_API_KEY"
+  ],
+  "claudeApiPriceMicrosPerToken": {
+    "claude-haiku-5-5":  { "in": 0.1, "out": 0.5 },
+    "claude-sonnet-5-5": { "in": 2,   "out": 10 },
+    "claude-opus-5-5":   { "in": 4,   "out": 20 }
+  },
+  "kinds": {
+    "1": {
+      "name": "high_stakes", "label": "High stakes: money, customers, anything hard to undo",
+      "order": [
+        { "lane": "claude_seat", "model": "opus" },
+        { "lane": "agy_claude",  "model": "claude_opus" },
+        { "lane": "agy_gemini",  "model": "neon_xhigh" },
+        { "lane": "codex_seat" },
+        { "lane": "claude_api",  "model": "opus" }
+      ],
+      "secondOpinion": "a top model from another company checks it before it goes out"
+    },
+    "2": {
+      "name": "hard_internal", "label": "Hard but internal: builds, fixes, plans, reviews, brain writes",
+      "order": [
+        { "lane": "codex_seat" },
+        { "lane": "agy_gemini",  "model": "neon_high" },
+        { "lane": "agy_claude",  "model": "claude_sonnet" },
+        { "lane": "claude_seat", "model": "opus" },
+        { "lane": "claude_api",  "model": "sonnet" }
+      ],
+      "reviewFromAnotherCompany": true
+    },
+    "3": {
+      "name": "reading", "label": "Reading and sorting",
+      "order": [
+        { "lane": "gemini_free" },
+        { "lane": "workers_ai_cf2" },
+        { "lane": "workers_ai_main" },
+        { "lane": "openrouter_free" },
+        { "lane": "agy_gemini",  "model": "hydrogen" },
+        { "lane": "claude_seat", "model": "haiku" },
+        { "lane": "claude_api",  "model": "haiku" }
+      ],
+      "stepUp": [{ "lane": "claude_seat", "model": "sonnet" }],
+      "dealStepUp": [{ "lane": "claude_seat", "model": "sonnet" }, { "lane": "claude_api", "model": "sonnet" }]
+    },
+    "4": {
+      "name": "public_bulk", "label": "Public writing in bulk",
+      "order": [
+        { "lane": "gemini_free" },
+        { "lane": "openrouter_free" },
+        { "lane": "agy_gemini",  "model": "carbon" },
+        { "lane": "claude_seat", "model": "sonnet" },
+        { "lane": "claude_api",  "model": "sonnet" }
+      ]
+    },
+    "5": {
+      "name": "her_sessions", "label": "Her conversations: Claude Code sessions, talk",
+      "order": [
+        { "lane": "claude_seat", "model": "opus" },
+        { "lane": "agy_claude",  "model": "claude_opus" },
+        { "lane": "agy_gemini",  "model": "neon_high" },
+        { "lane": "claude_api",  "model": "sonnet" }
+      ]
+    },
+    "wpos_lp": {
+      "name": "wpos_real_lp_data", "label": "West Peek OS, real LP data only (LP names, commitments, fund terms)",
+      "order": [
+        { "lane": "claude_seat", "model": "opus" },
+        { "lane": "codex_seat" },
+        { "lane": "agy_gemini",  "model": "neon_high" },
+        { "lane": "gemini_free",     "maskedOnly": true },
+        { "lane": "workers_ai_cf2",  "maskedOnly": true },
+        { "lane": "openrouter_free", "maskedOnly": true },
+        { "lane": "claude_api",  "model": "opus" }
+      ]
+    }
+  }
+}

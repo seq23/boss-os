@@ -1,7 +1,9 @@
+import { CHAINS } from "../../../shared/models/chains.mjs";
 import { ProviderCallError, quotaHint, statusIsRetryable, type ProviderAdapter } from "./types.ts";
 
 export const GEMINI_HOST = "https://generativelanguage.googleapis.com/v1beta";
-export const GEMINI_WORKER_READ_MODEL = "gemini-3.1-flash-lite";
+/** The free reading model: src/shared/models/chains.json `models.gemini_free[0]`, never written here. */
+export const GEMINI_WORKER_READ_MODEL: string = CHAINS.models.gemini_free[0];
 
 /** Mirrors GEMINI_FREE_SEARCH_MODELS (backends.ts), kept here so the adapter imports no wiring. */
 const FREE_SEARCH = new Set(["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", GEMINI_WORKER_READ_MODEL, "gemini-3-flash-preview"]);

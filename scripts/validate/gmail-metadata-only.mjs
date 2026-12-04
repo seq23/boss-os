@@ -290,7 +290,7 @@ const CONTENT_EXCEPTIONS = new Map([
          "it must impersonate the mailbox named in the JWT"],
         [(src) => /gmail\.readonly/.test(src) && !/gmail\.send|gmail\.compose|gmail\.modify|mail\.google\.com/.test(src),
          "it must hold only the read-only mail scope"],
-        [(src) => /readAnyModel\(input, process\.env\)/.test(src)
+        [(src) => /readAnyModel\(\{ \.\.\.input, deal: true \}, process\.env\)/.test(src)
           && !/api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.cloudflare\.com|openrouter\.ai|spawn\(/i.test(src),
          "model access must go through the shared worker reader"],
         [(src) => !/boss\.sequoiataylor\.com|\/api\/boss\//.test(src),
