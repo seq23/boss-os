@@ -9,7 +9,8 @@
 # in her clones, and the next Claude run pushes them through the broker. Antigravity lanes are not used: they
 # cannot honour her sandbox. Codex out too: the usage-limited finish as before.
 #
-# Reads: RC SESSION_LOG REPO WORK NHOME NTMP KICK AI_RUN BROKER_PID BROKER_SOCK and say().
+# Reads: RC SESSION_LOG REPO WORK NHOME NTMP KICK AI_RUN BROKER_PID BROKER_SOCK CLAUDE_LOCK and say(). Codex alone
+# (AI_RUN_NO_CLAUDE_FALLBACK=1); her locked Claude flags ride along so no path of ai-run could ever start Claude unlocked.
 # Sets: SESSION_LOG (the Codex answer when that lane answered), RC, FINISH_MODE (codex-lane: finish judges plain text;
 # usage-limited: Codex out too), LIMIT_LINE.
 noelle_codex_lane() {
@@ -25,7 +26,7 @@ noelle_codex_lane() {
         "Your model plan's next lane. It has no network and no broker: nothing leaves this run, so do the work that needs neither. Work from today.md and your notes in this folder, write and commit your pieces in your clones on noelle/* branches, read nothing outside ~/Work/noelle and this run folder, rewrite HANDOFF.md as always and list in it what the next Claude run must push or publish. End with your OUTPUT line." \
         "$KICK"
     } > "$WORK/codex-prompt.md"
-    AI_RUN_NO_CLAUDE_FALLBACK=1 AI_RUN_ADD_DIRS="$NHOME" TMPDIR="$NTMP" \
+    AI_RUN_NO_CLAUDE_FALLBACK=1 AI_RUN_CLAUDE_ARGS="$CLAUDE_LOCK" AI_RUN_ADD_DIRS="$NHOME" TMPDIR="$NTMP" \
       "$AI_RUN" --role worker --routine --cwd "$WORK" --out "$CODEX_LOG" < "$WORK/codex-prompt.md" >> "$RUN_LOG" 2>&1
     CRC=$?
     say "=== her session (Codex, fallback lane) exited rc=$CRC ==="
