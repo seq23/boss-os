@@ -135,4 +135,16 @@ describe("the vault's credit gate", () => {
     expect((await withoutKeyAtCap(env, NOW)).ANTHROPIC_API_KEY).toBe("sk-test");
     expect(existsSync(paths.queue)).toBe(false);
   });
+
+  it("vault:run asks both gates before it spawns anything (the safety shape, read off the source)", () => {
+    const src = readFileSync(join(__dirname, "../scripts/vault/vault.mjs"), "utf8");
+    const run = src.slice(src.indexOf('case "run":'), src.indexOf('case "remove":'));
+    const spawnAt = run.indexOf("spawn(");
+    expect(spawnAt).toBeGreaterThan(0);
+    expect(run.indexOf("if (refused) fail(refused)")).toBeGreaterThan(0);
+    expect(run.indexOf("if (refused) fail(refused)")).toBeLessThan(spawnAt);
+    expect(run.indexOf("delete secrets.ANTHROPIC_API_KEY")).toBeGreaterThan(0);
+    expect(run.indexOf("delete secrets.ANTHROPIC_API_KEY")).toBeLessThan(spawnAt);
+    expect(run.indexOf("delete process.env.ANTHROPIC_API_KEY")).toBeLessThan(spawnAt);
+  });
 });

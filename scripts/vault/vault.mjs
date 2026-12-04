@@ -278,11 +278,16 @@ async function main() {
       const { creditGate, withoutKeyAtCap } = await import("./credit-gate.mjs");
       const refused = await creditGate(childArgs, { ...process.env, ...secrets });
       if (refused) fail(refused);
+      // At the cap (switched on), no other child gets the API key either.
+      if (!("ANTHROPIC_API_KEY" in await withoutKeyAtCap({ ...process.env, ...secrets }))) {
+        delete secrets.ANTHROPIC_API_KEY;
+        delete process.env.ANTHROPIC_API_KEY;
+      }
       // A West Peek key (the fund's Resend team, any WP_ credential) never reaches a Boss OS
       // process, whether it came from the shared vault or from the calling shell.
       const child = spawn(childArgs[0], childArgs.slice(1), {
         stdio: "inherit",
-        env: bossOsProcessEnv(await withoutKeyAtCap({ ...process.env, ...secrets })),
+        env: bossOsProcessEnv({ ...process.env, ...secrets }),
       });
       child.on("exit", (code) => process.exit(code ?? 1));
       break;
