@@ -118,7 +118,8 @@ describe("a big email is read whole, then answered", () => {
     const res = await handleBossInboundMail(mail(raw, "<big-12@mail.gmail.com>"), fixtureEnv);
     expect(res).toMatchObject({ outcome: "SIMONE_QUEUED", reply: null });
     expect(mimeParseCount.n - splits).toBe(1);
-    expect(seen).toEqual([]);
+    // No transcription at intake. Simone's door now asks Workers AI for its first read (4 Dec 2026): not a transcription.
+    expect(seen.filter((x) => /whisper/.test(x.model))).toEqual([]);
 
     const call = (await claimSimone(fixtureEnv))!;
     expect(call.id).toBe(res.taskId);

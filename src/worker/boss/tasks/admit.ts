@@ -8,6 +8,7 @@ import { badRequest, conflict } from "../lib/http";
 import { getSetting } from "../lib/settings";
 import { isLane } from "../../../shared/boss/lanes";
 import { classify, KIND_TO_DEPARTMENT, type Classification } from "../intake/classify";
+import { classifyAtDoor, tightenByRead, type DoorRead } from "../intake/taskRead";
 import { prepareEnvelope } from "../intake/envelope";
 import { startedBySystem } from "../../../shared/boss/mail/noticeGate.mjs";
 
@@ -71,6 +72,8 @@ export interface AdmitResult {
   queued: boolean;
   cost_mode: string;
   reason?: string;
+  /** Which reading set the kind, risk and audience: the first read (a model) or the keyword table, and why. */
+  first_read?: DoorRead;
 }
 
 /**
@@ -228,53 +231,24 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
     if (!intakeKind) intakeKind = "repository";
   }
 
-  let classification = classify({
+  /*
+   * THE FIRST READ READS EVERY DOOR (4 Dec 2026, her ask: "The first read reads every door, not mail only"). Her mail
+   * brings its one read (`b.brief`, never read twice); every other door is read here by the same free ladder
+   * (`classifyAtDoor`, intake/taskRead.ts). The read decides the kind unless one was declared (a tag, a template, a repo
+   * change: structure), and only ever tightens risk and audience. No model answered: the keyword table, logged with why.
+   * A brief on a non-mail door is the caller's claim, never trusted: that door is read fresh.
+   */
+  const fromMail = input.source === "boss_inbound_mail";
+  const verdict = await classifyAtDoor(env, "admit", {
     title: b.title, prompt: (input.prompt as string | undefined) ?? null, lane,
     intakeKind: intakeKind ?? undefined, risk: b.risk ?? undefined, sensitivity: b.sensitivity ?? undefined,
     model_access: b.model_access ?? undefined, audience: b.audience ?? undefined,
     // Mail-born work carries who wrote it, so her own errand (classify's one outbound carve-out) is known.
-    sender: input.source === "boss_inbound_mail" ? String(input.from ?? "") : null,
-  });
-  /*
-   * WHAT THE FIRST READ SAYS ABOUT THE WORK (eng sweep row 7b, #514 review: one read per email). The keywords need a
-   * recipient AND a verb to call work external; her mail can say it other ways ("get this in front of the gallery
-   * buyers"). The read's `outside` (her exact words, standing in her sentence) makes the work external, which waits on
-   * her approval; its kind fills only a "no category matched"; its risk only raises. Nothing here ever loosens.
-   */
-  const brief = input.source === "boss_inbound_mail" ? b.brief ?? null : null;
-  if (brief?.outside && classification.audience === "internal" && !b.audience) {
-    classification = { ...classification, ...classify({
-      title: b.title, prompt: (input.prompt as string | undefined) ?? null, lane,
-      intakeKind: intakeKind ?? undefined, risk: b.risk ?? undefined, sensitivity: b.sensitivity ?? undefined,
-      model_access: b.model_access ?? undefined, audience: "external",
-      sender: String(input.from ?? ""),
-    }) };
-  }
-  /*
-   * THE READ'S KIND DECIDES (22 Nov 2026: meaning by the model, no keyword verdict in front of it). A declared kind
-   * (a tag, a repo change) still wins: that is structure. The read names the kind; what that kind would make stricter
-   * is taken (private access, higher risk, her own hands), and nothing it would loosen is: the keywords' access, risk,
-   * hands-off level, sensitivity and audience stand otherwise.
-   */
-  if (brief?.kind && !intakeKind && brief.kind !== classification.intakeKind) {
-    const byRead = classify({
-      title: b.title, prompt: (input.prompt as string | undefined) ?? null, lane,
-      intakeKind: brief.kind, risk: b.risk ?? undefined, sensitivity: b.sensitivity ?? undefined,
-      model_access: b.model_access ?? undefined, audience: classification.audience,
-      sender: String(input.from ?? ""),
-    });
-    classification = {
-      ...classification,
-      intakeKind: brief.kind,
-      modelAccess: classification.modelAccess,
-      risk: riskAllows(classification.risk, byRead.risk) ? classification.risk : byRead.risk,
-      executionAssignment: byRead.executionAssignment === "USER_ONLY" ? "USER_ONLY" : classification.executionAssignment,
-      reason: `${classification.reason} Kind read from her words: ${brief.kind}.`,
-    };
-  }
-  if (brief?.risk && !b.risk && !riskAllows(classification.risk, brief.risk)) {
-    classification = { ...classification, risk: brief.risk };
-  }
+    sender: fromMail ? String(input.from ?? "") : null,
+  }, fromMail && b.brief !== undefined ? { brief: b.brief } : {});
+  let classification = verdict.classification;
+  const firstReadVerdict: DoorRead = verdict.read;
+  (input as Record<string, unknown>).first_read = firstReadVerdict;
 
   /*
    * ─── A HIGH-RISK REPAIR ON DANIELLE'S SEAT THAT NAMES NO REPOSITORY IS A REPO CHANGE (17 Nov 2026) ─
@@ -462,6 +436,10 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
     };
   }
 
+  // A later re-classification above (a repo change, a research page, an overruled guess) starts from the keywords again:
+  // the read's tighter risk and audience are put back, so none of them loosens what the read found.
+  classification = tightenByRead(classification, verdict.brief);
+
   const employeeId: string | null =
     employeeHint ?? (await suggestOwner(env, classification.intakeKind, lane))?.id ?? null;
 
@@ -492,7 +470,7 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
       actor: "system", lane, entityType: "task", action: "refused",
       detail: { title: b.title, reason: classification.reason },
     });
-    return { created: false, task_id: null, classification, queued: false, cost_mode: costMode, reason: classification.reason };
+    return { created: false, task_id: null, classification, queued: false, cost_mode: costMode, reason: classification.reason, first_read: firstReadVerdict };
   }
 
   const queued = assignment === "AI_DRAFT" || assignment === "AI_EXECUTE_WITH_APPROVAL" ||
@@ -618,5 +596,5 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
     detail: { kind: classification.intakeKind, assignment, cost_mode: costMode, budget_micros: envelope.budget_micros },
   });
 
-  return { created: true, task_id: id, classification, envelope, queued, cost_mode: costMode };
+  return { created: true, task_id: id, classification, envelope, queued, cost_mode: costMode, first_read: firstReadVerdict };
 }

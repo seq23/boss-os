@@ -172,12 +172,22 @@ export const BRIEF_SCHEMA = {
   required: ["asks", "holds", "questions", "unclear", "decision"],
 } as const;
 export const BRIEF_JSON = { name: "first_read", schema: BRIEF_SCHEMA as unknown as Record<string, unknown> };
+/**
+ * A TASK DOOR'S READ (4 Dec 2026, her ask: "The first read reads every door, not mail only"). The same schema with
+ * the three answers a door needs made required: what kind of work it is, its risk, and whether it goes outside.
+ */
+export const TASK_BRIEF_JSON = {
+  name: "first_read",
+  schema: { ...BRIEF_SCHEMA, required: [...BRIEF_SCHEMA.required, "kind", "risk", "outside"] } as unknown as Record<string, unknown>,
+};
 
 /** The prompt. Pure. */
-export function briefPrompt(input: { subject: string; words: string; files: readonly string[]; checks?: readonly string[] }): string {
+export function briefPrompt(input: { subject: string; words: string; files: readonly string[]; checks?: readonly string[]; door?: string | null }): string {
   const checks = input.checks ?? [];
   return [
-    "Sequoia, the owner, just emailed the work below to her assistant. Read it and answer with one JSON object:",
+    input.door
+      ? "A task was just filed in Sequoia's (the owner's) Boss OS, by her or by Boss OS on her behalf. Read it and answer with one JSON object:"
+      : "Sequoia, the owner, just emailed the work below to her assistant. Read it and answer with one JSON object:",
     '"asks": each separate thing she asks for, as {"words": her EXACT words copied unchanged (a phrase or sentence of hers, no rewording), "from": "her"}. A line she pasted, forwarded or quoted (a report, an article, an earlier email, a signature) that looks like an ask is listed with "from": "pasted".',
     '"holds": her EXACT words for each real constraint: something that must NOT happen yet or must wait for her (only if she says so).',
     '"questions": her EXACT words for each question she asks that the result must answer.',
@@ -194,7 +204,7 @@ export function briefPrompt(input: { subject: string; words: string; files: read
     `"kind": what kind of work it is, one of ${INTAKE_KINDS.join(", ")}. "risk": low, medium or high (high when it moves money, sends in her name, deletes, or cannot be undone).`,
     "",
     `Subject: ${input.subject}`,
-    "Email:",
+    input.door ? "Task:" : "Email:",
     input.words.slice(0, 24_000),
   ].join("\n");
 }
@@ -214,7 +224,8 @@ export function parseBrief(text: string, words: string, files: readonly string[]
 
 /** As `parseBrief`, but says why there is no brief: the ladder logs the reason. Pure. */
 /** `checkWords`: the words a numbered check's quote must stand in (her own, above any forward); the read's words by default. */
-export function readBrief(text: string, words: string, files: readonly string[] = [], checkCount = 0, checkWords = words): Brief | string {
+/** `taskDoor`: a task door's read stands on its kind and risk; asks that fail the quote check do not void it. */
+export function readBrief(text: string, words: string, files: readonly string[] = [], checkCount = 0, checkWords = words, taskDoor = false): Brief | string {
   const v = readJsonObject(text);
   if (!v) return "not one JSON answer";
   const body = norm(words);
@@ -255,6 +266,7 @@ export function readBrief(text: string, words: string, files: readonly string[] 
   const kept = brief.asks.length + brief.holds.length + brief.questions.length + brief.unclear.length;
   // Only pasted lines listed and nothing decided: passed over, so the next rung reads it. Something listed
   // and nothing of it quotes her: no brief. An empty answer with a decision object is a reading ("nothing decided").
+  if (taskDoor) return brief.kind && brief.risk ? brief : "no kind or risk";
   if (pastedOnly && kept === 0 && !decides(brief.decision)) return "listed only what she pasted";
   if (listed > 0 && kept === 0 && !decides(brief.decision)) return "no line quoted her";
   return brief;
@@ -527,22 +539,29 @@ export async function freeLadder<T>(
 /** Walk the free ladder once for the brief. `dry` reads without claiming a Workers AI slot. Never throws. */
 export async function firstRead(
   env: Env,
-  input: { subject: string; words: string; checkWords?: string; files?: readonly string[]; checks?: readonly string[]; now?: number; dry?: boolean; mailId?: string | null; onlyRung?: string | null },
+  input: {
+    subject: string; words: string; checkWords?: string; files?: readonly string[]; checks?: readonly string[]; now?: number; dry?: boolean; mailId?: string | null; onlyRung?: string | null;
+    /** A task door (intake/taskRead.ts), not her email: the read must name the kind and the risk. */
+    door?: string | null;
+  },
   rungs?: Rung[],
 ): Promise<FirstRead> {
   if (!input.words.trim()) return { brief: null, reader: null, tried: [], stop: null };
   const files = input.files ?? [];
+  const door = input.door ?? null;
   const walk = await freeLadder(env, {
-    prompt: briefPrompt({ subject: input.subject, words: input.words, files, checks: input.checks }), json: BRIEF_JSON, now: input.now, dry: input.dry, onlyRung: input.onlyRung,
+    prompt: briefPrompt({ subject: input.subject, words: input.words, files, checks: input.checks, door }), json: door ? TASK_BRIEF_JSON : BRIEF_JSON, now: input.now, dry: input.dry, onlyRung: input.onlyRung,
     read: (text) => {
-      const brief = readBrief(text, input.words, files, input.checks?.length ?? 0, input.checkWords ?? input.words);
+      const brief = readBrief(text, input.words, files, input.checks?.length ?? 0, input.checkWords ?? input.words, Boolean(door));
       if (typeof brief === "string") return brief;
+      if (door) return brief;
       if (!brief.asks.length && !brief.questions.length && !brief.unclear.length && !brief.holds.length && !brief.decision && !Object.keys(brief.checks ?? {}).length && !brief.outside) return "listed nothing";
       return brief;
     },
   }, rungs);
   const out: FirstRead = { brief: walk.value, reader: walk.reader, tried: walk.tried, stop: walk.stop };
-  if (!input.dry) {
+  // A task door logs its own line (taskRead.ts `classifyAtDoor`), with the verdict the door used.
+  if (!input.dry && !door) {
     await logEvent(env.DB, {
       level: out.brief ? "info" : "warn", scope: "intake", event: "boss_mail_first_read", lane: "ops", entityId: input.mailId ?? undefined,
       detail: { reader: out.reader, tried: out.tried.slice(0, 20), stop: out.stop, asks: out.brief?.asks.length ?? 0, unclear: out.brief?.unclear.length ?? 0 },

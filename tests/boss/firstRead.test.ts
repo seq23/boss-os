@@ -256,7 +256,12 @@ describe("fresh chief mail keeps the request for Simone to resolve in one sessio
     expect(next.taskId).not.toBe(res.taskId);
     const nextCall = await claimSimone(env);
     expect(nextCall).toMatchObject({ id: next.taskId, message: { body: `#simone wine\n\n${nextBody}` } });
-    expect(prompts).toEqual([]);
+    // Every door is read (4 Dec 2026, "The first read reads every door, not mail only"): once per message at Simone's
+    // door, never again on a redelivery; the read only tightens the row, and Simone still gets every word.
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toContain(`Task:\n${input.subject}`);
+    expect(prompts[0]).toContain(body);
+    expect(prompts[1]).toContain(nextBody);
     expect(await all("SELECT task_id FROM boss_task_notices WHERE task_id IN (?, ?)", res.taskId, next.taskId)).toEqual([]);
   });
 
