@@ -8,7 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BUSINESS_MAP, findEntry, mapEntries, mapLinesFor, pausedReason } from "../src/shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, findEntry, mapEntries, mapLinesFor, pausedReason, reasonOf } from "../src/shared/boss/businessMap.mjs";
 import { MORNING_SECTION_SPECS, pausedSections } from "../src/shared/boss/mail/morningSections.mjs";
 import { summarize } from "../src/shared/boss/growth/scoreboard.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
@@ -57,6 +57,8 @@ describe("the map covers everything that reads it", () => {
     expect(pausedReason("west-peek-ventures")).toBeNull();
     // A key nobody put on the map is never quietly live.
     expect(pausedReason("a-business-nobody-mapped")).toBe("not on the business map");
+    expect(reasonOf({ status: "off", until: null, trigger: "she switches it on" } as any)).toBe("— she switches it on");
+    expect(reasonOf({ status: "paused", until: null, trigger: "until she says" } as any)).toBe("until she says");
   });
 });
 

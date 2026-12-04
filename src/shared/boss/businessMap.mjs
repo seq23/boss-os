@@ -44,7 +44,10 @@ export function dayWords(day) {
 export function reasonOf(e) {
   if (!e) return "not on the business map";
   if (e.until) return `until ${dayWords(e.until)}${e.trigger ? ` — ${e.trigger}` : ""}`;
-  return e.trigger ?? "until she says";
+  // A trigger that is not an "until …" phrase is set off by a dash, so a line reads "Noelle: off — she switches
+  // Noelle on", never "off she switches" (the 390 px Schedule check, 4 Dec 2026).
+  if (!e.trigger) return "until she says";
+  return /^until\b/i.test(e.trigger) ? e.trigger : `— ${e.trigger}`;
 }
 
 /** null when the key is live; otherwise the plain reason it is not ("not on the business map" for an unknown key). */
