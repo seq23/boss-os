@@ -39,7 +39,8 @@ export const pausedSections = (specs = MORNING_SECTION_SPECS) => new Set(specs.f
 export const MORNING_SECTION_SPECS = Object.freeze([
   // interest-grid.mjs, daily 05:30 on her Mac (com.seq.boss-capital). No email: safe to catch up.
   // PAUSED with the brokerage (her ruling 4 Dec 2026, "we can pause all of that until further notice"): its duty is
-  // suspended (migration 0394), so the section is neither expected nor caught up (a catch-up would run the grid).
+  // paused through its own switch (POST /api/duties/:id/pause), so the section is neither expected nor caught up
+  // (a catch-up would run the grid).
   { name: "deals", label: "New deals", expect: null, paused: "brokerage paused 4 Dec 2026" },
   { name: "monique_found", label: "Monique's matches", expect: null, paused: "brokerage paused 4 Dec 2026" },
   // lp-daily.mjs 06:15 (Mac); prospects Mon–Fri 09:30, so the next morning's email (Mac);

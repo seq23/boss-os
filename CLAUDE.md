@@ -133,7 +133,7 @@ pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads thi
    Mondays Sunday's "This week's schedule" and results against floors; left out when empty) → Catch up with → Porch & Party: To do for
    Valerie (only when her list holds something) → sign-off. **Paused with the brokerage (her ruling 4 Dec 2026):**
    New deals, Monique found and the 8Raise line are not shown, expected or caught up (`paused` in
-   `MORNING_SECTION_SPECS`; their duties suspended by migration 0394). **A block with nothing in it is left out** (owner, 13 Nov 2026): no "nothing here" lines. Every other producer writes a section file (`src/shared/boss/mail/morning.mjs`) instead of
+   `MORNING_SECTION_SPECS`; their 12 duties paused through the duty switch, `POST /api/duties/:id/pause`). **A block with nothing in it is left out** (owner, 13 Nov 2026): no "nothing here" lines. Every other producer writes a section file (`src/shared/boss/mail/morning.mjs`) instead of
    an email. Another email only when it cannot wait: a decision due today, money at risk, a deal moving now.
    **Every decision is in Decide, all of them** (24 Oct 2026: "6 decisions" showed 3 and Today showed
    none): the count is the number shown, each item says who (with their full address), what they
