@@ -1,0 +1,13 @@
+type Label = { area: string; correction: boolean } | null;
+export const BASELINE: Readonly<{ perDay: number; hoursLow: number; hoursHigh: number; correctionsPct: number; period: string }>;
+export const BATCH: number;
+export const MESSAGE_CHARS: number;
+export const AREAS: readonly { key: string; name: string }[];
+export const INSTRUCTION: string;
+export const SECTION_TITLE: string;
+export function lastWeek(today: string): string[];
+export function readBatch(text: string, size: number): Label[] | null;
+export function classify(messages: { at: number; text: string }[], read?: (input: any) => Promise<any>): Promise<Label[]>;
+export function hoursLines(o: { days: string[]; messages: { at: number; text: string }[]; labels: Label[] }): string[];
+export function hoursMeasure(o: { today: string; read?: (o: any) => Promise<{ at: number; text: string }[] | null>; reader?: (input: any) => Promise<any>; now?: number }): Promise<{ code: number; stop: string | null; lines: string[] | null; count?: number; readCount?: number }>;
+export function main(argv?: string[]): Promise<number>;

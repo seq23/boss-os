@@ -1,6 +1,6 @@
 import type { readWorkerSource } from "../../../src/worker/boss/router/freeModel.ts";
 /** readWorkerSource's input plus this file's routing fields: `kind` (chains.json; default 3) and `deal` (always step up). */
-type Input = Parameters<typeof readWorkerSource>[0] & { kind?: string | number; deal?: boolean };
+type Input = Parameters<typeof readWorkerSource>[0] & { kind?: string | number; deal?: boolean; private?: boolean };
 type Result = Awaited<ReturnType<typeof readWorkerSource>> | { status: "ok"; provider: string; text: string; [k: string]: any };
 /** A lane's answer: `{ text }`, `{ unsure: true }`, or `{ why }` (with `skipped` when it was never tried). */
 type LaneResult = { text?: string; why?: string; skipped?: boolean; unsure?: boolean; exhausted?: string; refused?: boolean; result?: any; inTokens?: number; outTokens?: number };

@@ -19,6 +19,7 @@
  * Only when every lane has failed does the caller hear the free reader's own status (allowance-exhausted, uncertain
  * or unavailable with `why` naming NO_MODEL), so its existing named stop still means "nothing could read it".
  *
+ * `private: true` (her calendar, personal mail, her own chat) skips every free lane in any kind, fail closed.
  * A web-search read (Monique) needs a lane that searches: only gemini_free does, so it goes there alone.
  * Seat runs are one at a time (spawnSync): her 8 GB Mac runs one model process per job, never a fan-out.
  */
@@ -243,6 +244,9 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
     const key = `${step.lane}:${step.modelId ?? ""}`;
     const skip = (reason) => { log(step.lane, `skipped (${reason})`, next); return null; };
     if (input.webSearch && step.lane !== "gemini_free") return null;
+    // PRIVATE TEXT NEVER REACHES A FREE LANE (4 Dec 2026: her calendar, personal mail and chat; Imani's life review
+    // and the hours re-measure), whatever the kind's order says: fail closed, the next paid or plan lane reads it.
+    if (input.private && FREE_LANES.includes(step.lane)) return skip("private text never goes to a free lane");
     if (MAC_ONLY.has(step.lane) && !ctx.mac) return skip("off the Mac");
     if ((down.get(key) ?? 0) > ctx.now()) return skip("cooling down after a failure");
     if (step.lane.startsWith("agy_")) { const no = agyRoom(step.lane, ctx); if (no) return skip(no); }

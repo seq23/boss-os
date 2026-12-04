@@ -1,0 +1,16 @@
+type Item = { text: string; due: string | null; source?: string };
+export const HORIZON_DAYS: number;
+export const MAIL_DAYS: number;
+export const MAIL_MAX: number;
+export const PER_PART: number;
+export const PARTS: readonly { key: string; label: string }[];
+export const TAX_DATES: readonly [string, string][];
+export const INSTRUCTION: string;
+export const SECTION_TITLE: string;
+export function dateWords(day: string): string;
+export function taxDatesWithin(today: string, days?: number): Item[];
+export function lifeSource(o: { events?: any[]; mail?: any[] }): string;
+export function readAnswer(text: string): Record<string, Item[]> | null;
+export function sectionLines(o: { found: Record<string, Item[]> | null; tax?: Item[]; unread?: string[] }): string[];
+export function lifeReview(o: { today: string; readCalendar: () => Promise<any>; readMail: () => Promise<any>; read?: (input: any) => Promise<any> }): Promise<{ code: number; stop: string | null; lines: string[] | null; counts?: { events: number; mail: number; items: number } }>;
+export function main(argv?: string[]): Promise<number>;

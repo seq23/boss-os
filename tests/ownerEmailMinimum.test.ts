@@ -23,6 +23,7 @@ import { buildDay } from "../scripts/ops/your-day.mjs";
 import { noticeArgs } from "../scripts/ops/simone-commands.mjs";
 import { ancestralMail, hicksMail } from "../scripts/ops/errand-reminders.mjs";
 import { practiceLayout } from "../scripts/ops/practice-nudges.mjs";
+import { restNote } from "../scripts/ops/rest-guard.mjs";
 // @ts-expect-error — plain ESM with no declaration file
 import { buildHuntEmail } from "../scripts/ops/lib/side-hunt.mjs";
 import { prepEmail } from "../scripts/ops/meeting-prep.mjs";
@@ -102,6 +103,7 @@ function cases(): Case[] {
 
   // Imani: the ancestral hour and the practice nudges.
   add("scripts/ops/errand-reminders.mjs", "Imani", "ancestral hour (Note)", mail("Imani", ancestralMail(ancestralNotice(ancestralHourState("2026-10-29", 0), `${ORIGIN}/tap/tokCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC?do=done`))));
+  add("scripts/ops/rest-guard.mjs", "Simone", "rest guard (Note)", mail("Simone", restNote(12)));
   add("scripts/ops/practice-nudges.mjs", "Imani", "midday push (Note)", employeeMail(as("Imani"), practiceLayout(middayNotice({ n: 4, title: "No Mid-Day Renegotiation", text: "The day is an execution environment." }, ORIGIN))));
 
   // Camille: the Hicks update for approval, the Spry Labs weekly.

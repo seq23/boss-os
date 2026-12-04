@@ -20,3 +20,4 @@ export function noticeOwner(notice: Record<string, any>): { layout: string; why:
 export function repairTask(task: { input?: unknown } | null | undefined): boolean;
 export function plainStopWhy(why: unknown): string | null;
 export function neverStarted(task: { error?: unknown } | null | undefined): boolean;
+export function keptForRest(notice: { kind?: string }, o?: { active?: () => boolean }): boolean;

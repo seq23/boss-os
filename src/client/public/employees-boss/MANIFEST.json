@@ -1,7 +1,7 @@
 {
   "_honesty": "THESE ARE AI-GENERATED IMAGES OF PEOPLE WHO DO NOT EXIST. That sentence is not decoration: seven polished headshots on a Team screen are indistinguishable from photographs of real staff, and the one way this becomes a problem is if someone later mistakes one for a colleague. It is stated here, in the alt text every portrait renders with, and in the manifest committed beside the assets. None of these faces may ever be presented as a person.",
-  "generated_at": "2026-09-13T13:33:30.146Z",
-  "direction": "One direction for all 8, from CASTING.json _style. Per-seat variation is the `look` line only.",
+  "generated_at": "2026-12-04T15:56:02.460Z",
+  "direction": "One direction for all 14, from CASTING.json _style. Per-seat variation is the `look` line only.",
   "portraits": [
     {
       "name": "Simone",
@@ -47,6 +47,31 @@
       "name": "Noelle",
       "file": "noelle.jpg",
       "bytes": 88759
+    },
+    {
+      "name": "Celeste",
+      "file": "celeste.jpg",
+      "bytes": 127941
+    },
+    {
+      "name": "Lena",
+      "file": "lena.jpg",
+      "bytes": 180001
+    },
+    {
+      "name": "Renee",
+      "file": "renee.jpg",
+      "bytes": 140298
+    },
+    {
+      "name": "Jade",
+      "file": "jade.jpg",
+      "bytes": 215991
+    },
+    {
+      "name": "Ruth",
+      "file": "ruth.jpg",
+      "bytes": 136719
     }
   ]
 }

@@ -641,6 +641,14 @@
     "landing-times": {"owner": "Danielle", "kind": "plumbing"},
     "ledger-hunt": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "New brokerage interest rows"}, "handled": {"count": "unavailable", "evidence": "Hunt checkpoint"}},
     "link-prospects": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
+    "business-loop-wkys": {"owner": "Celeste", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "business-loop-time-2-read": {"owner": "Lena", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "business-loop-industry-guides": {"owner": "Renee", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "business-loop-youtube": {"owner": "Jade", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "business-loop-kdp": {"owner": "Ruth", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "life-review": {"owner": "Imani", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her calendars and personal mail headers"}, "handled": {"count": "unavailable", "evidence": "Morning section life_review"}},
+    "hours-measure": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her typed Claude Code messages"}, "handled": {"count": "unavailable", "evidence": "Morning section hours"}},
+    "rest-guard": {"owner": "Simone", "kind": "plumbing"},
     "inbox-tidy": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Inbox threads"}, "handled": {"count": "unavailable", "evidence": "Per-day archive ledger"}},
     "lp-daily": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "LP reply threads"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
     "lp8-drip": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Reply threads eligible for suppression"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
@@ -3867,6 +3875,289 @@
         "measured": "2026-11-21",
         "from": "boss-duty logs, 21 Nov"
       }
+    },
+    {
+      "id": "business-loop-wkys",
+      "name": "Celeste reads We Keep You Spry each morning",
+      "what": "Celeste, its General Manager, reads We Keep You Spry's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "business": "spry",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 05:20"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_business_loop_wkys",
+        "ticks": {
+          "com.seq.boss-business-loops": [
+            "daily 05:20",
+            "daily 05:45"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-business-loops"
+        ]
+      },
+      "output": {
+        "metric": "readings",
+        "floor": 1,
+        "runs": 1,
+        "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 4,
+        "measured": "2026-12-04",
+        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
+      }
+    },
+    {
+      "id": "business-loop-time-2-read",
+      "name": "Lena reads Time-2-Read each morning",
+      "what": "Lena, its General Manager, reads Time-2-Read's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "business": "time-2-read",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 05:20"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_business_loop_time_2_read",
+        "ticks": {
+          "com.seq.boss-business-loops": [
+            "daily 05:20",
+            "daily 05:45"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-business-loops"
+        ]
+      },
+      "output": {
+        "metric": "readings",
+        "floor": 1,
+        "runs": 1,
+        "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 4,
+        "measured": "2026-12-04",
+        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
+      }
+    },
+    {
+      "id": "business-loop-industry-guides",
+      "name": "Renee reads Industry Guides each morning",
+      "what": "Renee, its General Manager, reads Industry Guides's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "business": "spry",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 05:20"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_business_loop_industry_guides",
+        "ticks": {
+          "com.seq.boss-business-loops": [
+            "daily 05:20",
+            "daily 05:45"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-business-loops"
+        ]
+      },
+      "output": {
+        "metric": "readings",
+        "floor": 1,
+        "runs": 1,
+        "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 4,
+        "measured": "2026-12-04",
+        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
+      }
+    },
+    {
+      "id": "business-loop-youtube",
+      "name": "Jade reads YouTube each morning",
+      "what": "Jade, its General Manager, reads YouTube's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "business": "spry",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 05:20"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_business_loop_youtube",
+        "ticks": {
+          "com.seq.boss-business-loops": [
+            "daily 05:20",
+            "daily 05:45"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-business-loops"
+        ]
+      },
+      "output": {
+        "metric": "readings",
+        "floor": 1,
+        "runs": 1,
+        "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 4,
+        "measured": "2026-12-04",
+        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
+      }
+    },
+    {
+      "id": "business-loop-kdp",
+      "name": "Ruth reads KDP books each morning",
+      "what": "Ruth, its General Manager, reads KDP books's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "business": "spry",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 05:20"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_business_loop_kdp",
+        "ticks": {
+          "com.seq.boss-business-loops": [
+            "daily 05:20",
+            "daily 05:45"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-business-loops"
+        ]
+      },
+      "output": {
+        "metric": "readings",
+        "floor": 1,
+        "runs": 1,
+        "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 4,
+        "measured": "2026-12-04",
+        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
+      }
+    },
+    {
+      "id": "life-review",
+      "name": "Imani's Sunday life review",
+      "what": "Imani reads your calendars and personal mail and lists what is due at home this week: bills, renewals, birthdays, follow-ups and life admin; one section of Sunday's morning email.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "sun 05:30"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_life_review",
+        "ticks": {
+          "com.seq.boss-life-review": [
+            "sun 05:30",
+            "sun 05:55"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-life-review"
+        ]
+      },
+      "output": {
+        "metric": "items",
+        "floor": 0,
+        "runs": 1,
+        "reason": "A quiet week at home is real; an unread source is a named stop, never an empty list."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 6,
+        "measured": "2026-12-04",
+        "from": "estimate before the first run: about 250 Gmail header reads paced at 5 a second (under a minute) plus one private model read"
+      }
+    },
+    {
+      "id": "hours-measure",
+      "name": "Simone re-measures your hours",
+      "what": "Simone counts the messages you typed to Claude last week, the share that were corrections and where they went, against the 20-30 Nov baseline; one section of Monday's morning email.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "mon 05:20"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_hours_measure",
+        "ticks": {
+          "com.seq.boss-hours-measure": [
+            "mon 05:20",
+            "mon 05:55"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-hours-measure"
+        ]
+      },
+      "output": {
+        "metric": "messages",
+        "floor": 1,
+        "runs": 1,
+        "reason": "She works in Claude every week; zero messages means the logs were not read."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 15,
+        "measured": "2026-12-04",
+        "from": "estimate before the first run: about 1,300 messages in 22 batches, one private seat read each"
+      }
+    },
+    {
+      "id": "rest-guard",
+      "name": "The rest guard",
+      "what": "After 12 hours of typing to Claude in a day, Simone sends you one gentle note and holds anything that only asks you for something until the next morning. Nothing is stopped.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 12:50-23:50/60m"
+      ],
+      "emails": true,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.boss-rest-guard"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Acts only on a 12-hour day; it prints the hours it counted every run, and unreadable logs are a named stop."
+      },
+      "macWindow": "ANY",
+      "macWindowWhy": "A few-second read of today's logs; its point is the late evening, so it runs to 23:50 like the 23:30 token report"
     },
     {
       "id": "inbox-tidy",

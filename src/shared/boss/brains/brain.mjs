@@ -373,6 +373,13 @@ export const EMPLOYEE_BRAINS = Object.freeze({
   // growthSection) and each business's own groups of their Settled decisions (rulingsFor, her yes 22 Nov
   // 2026), never a whole brain: P&P's request names and private spans stay out.
   emp_growth: [],
+  // The business kit's General Managers (4 Dec 2026, migration 0392): each reads her own business's brain
+  // only (src/shared/boss/businesses/roster.mjs `brain`); tests/businessKit.test.ts holds the two together.
+  emp_biz_wkys: ["wkys"],
+  emp_biz_time_2_read: ["time-2-read"],
+  emp_biz_industry_guides: ["spry"],
+  emp_biz_youtube: ["spry"],
+  emp_biz_kdp: ["spry"],
 });
 
 export function brainsFor(employeeId) {

@@ -229,6 +229,23 @@ pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads thi
    is `scripts/ops/owner-mail-count.mjs`. Pinned by `tests/ownerDoor.test.ts`, which fails on any file
    that holds a mail transport and does not send through the door.
 
+## Her personal life: the life review, the rest guard, the hours re-measure
+
+Overhaul plan week 4 (4 Dec 2026; her words: "personal life is whatever u think an ai system can help track and
+cover"). Pinned by `tests/lifeReview.test.ts`:
+1. **Imani's Sunday life review** (`scripts/ops/life-review.mjs`, `duty_life_review`, Sundays 05:30 Central): her
+   calendars (next 14 days) and personal mail headers (last 8 days, never a body) → the `life_review` section of
+   Sunday's email: Money, People, Life admin, plus the US federal tax dates in the next 30 days.
+2. **Private text never reaches a free model.** Her calendar, mail and chat go only through `readAnyModel` kind 5
+   (her sessions: her plan seats, then the capped Claude API) with `private: true`, which skips every free lane in
+   any kind, fail closed. Fixtures are invented; nothing of hers is written to the repo.
+3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
+   typing in a day, Simone sends ONE note that day and the notices drain keeps every notice that asks her for
+   something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
+4. **The Monday hours re-measure** (`scripts/ops/hours-measure.mjs`, `duty_hours_measure`, Mondays 05:20): her typed
+   messages last week, corrections and where they went (read by the private reader), against the 20-30 Nov
+   baseline, in Monday's `hours` section.
+
 ## Search Readiness: the checklist enforces itself on the grid repos
 
 Owner, 25 Oct 2026. Her pinned Search Readiness Checklist is data, run every week on every grid repo
@@ -577,7 +594,11 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/s
    (`scripts/ops/lib/scorecard-readers.mjs`, counts only), applies the five states, pauses through each
    job's own switch (never a deletion), records to `/api/boss/scorecard` and writes the "📊 Scorecard"
    section of Simone's morning email. Zero rows or every row unreadable is a NAMED STOP.
-3. **The page** is ☰ More → Scorecard (`/?tab=scorecard`). **Kendra's sweep** (`npm run scorecard:sweep`,
+3. **Money is not judged before 1 Jul 2027** (owner, 4 Dec 2026: "do not judge money until after 1H of 2027").
+   A floor that reads money (`judgesMoney`: Stripe, RevenueCat, paid Gumroad, KDP sales and KU pages) is read and
+   shown, but before `MONEY_JUDGED_FROM` it never starts version B, a pause or an alarm: the row is judged on its
+   activity floor, or is "Too early" when every floor is money. Pinned by `tests/moneyNotJudged.test.ts`.
+4. **The page** is ☰ More → Scorecard (`/?tab=scorecard`). **Kendra's sweep** (`npm run scorecard:sweep`,
    the 1st, 10:50) gives anything running with no row a default row.
 
 ## Open Loops: everything approved but not finished

@@ -1534,6 +1534,40 @@ lint_plist "$TIDY_PLIST"
 reload_plist "$TIDY_PLIST"
 echo "Installed $TIDY_LABEL — daily 05:30 and 05:55 Central (inbox-tidy.mjs: dry run until the LIVE file exists)."
 
+# The business kit's daily loops (4 Dec 2026): one duty per business on src/shared/boss/businesses/roster.mjs,
+# owned by its seat, each through its own duty-run.sh token (business-loop-<key>.mjs), run one after another
+# (";" so one business's stop never skips the next). Read-only; writes the morning sections businesses and
+# business_status. 05:45 is a due-gated retry.
+LOOPS_LABEL="com.seq.boss-business-loops"
+LOOPS_PLIST="$HOME/Library/LaunchAgents/$LOOPS_LABEL.plist"
+LOOPS_LOGS="$HOME/Library/Logs/business-loops"
+mkdir -p "$LOOPS_LOGS"
+cat > "$LOOPS_PLIST" <<LOOPSEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LOOPS_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh business-loop-wkys.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-wkys.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-time-2-read.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-time-2-read.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-industry-guides.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-industry-guides.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-youtube.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-youtube.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-kdp.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-kdp.mjs</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>20</integer></dict>
+    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>45</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>$LOOPS_LOGS/launchd.log</string>
+  <key>StandardErrorPath</key><string>$LOOPS_LOGS/launchd.err</string>
+  <key>RunAtLoad</key><false/>
+</dict></plist>
+LOOPSEOF
+lint_plist "$LOOPS_PLIST"
+reload_plist "$LOOPS_PLIST"
+echo "Installed $LOOPS_LABEL — daily 05:20 and 05:45 Central (five business-loop-<key>.mjs duties)."
+
 # boss fix L: prospects (09:30 weekdays-in-window, the brakes decide), discovery (Monday 07:00),
 # catch-ups (06:20), 8Raise balance (06:25). One plist each, all through duty-run.sh.
 install_l_job() {
@@ -1583,6 +1617,55 @@ install_l_job com.seq.boss-t2r-groups "duty-run.sh t2r-groups.mjs -- npm run --s
 # Reads West Peek OS and Boss OS failed owner-bound sends, raises a Kendra alarm on 2 in a row. Reports
 # to duty_owner_mail_watch (0350).
 install_l_job com.seq.boss-owner-mail-watch "duty-run.sh owner-mail-watch.mjs -- npm run --silent owner-mail:watch" '<dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>25</integer></dict><dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict>' owner-mail-watch
+# IMANI: THE SUNDAY LIFE REVIEW (4 Dec 2026). Sundays 05:30 Central, 05:55 a due-gated retry; reports to
+# duty_life_review (0392). Reads her calendars and personal mail through the private reader only; writes the
+# life_review morning section.
+install_l_job com.seq.boss-life-review "duty-run.sh life-review.mjs --only-if-due -- npm run --silent life-review" '<dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>30</integer></dict><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' life-review
+# SIMONE: THE MONDAY HOURS RE-MEASURE (4 Dec 2026). Mondays 05:20 Central, 05:55 a due-gated retry (done by 06:30 with twice its worst); reports to
+# duty_hours_measure (0392); writes the hours morning section before the 06:40 email.
+install_l_job com.seq.boss-hours-measure "duty-run.sh hours-measure.mjs --only-if-due -- npm run --silent hours:measure" '<dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>20</integer></dict><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' hours-measure
+# THE REST GUARD (4 Dec 2026). Hourly at :50 from 12:50 to 23:50 Central: 12 active hours cannot be reached
+# earlier. No duty (a duty cannot run hourly); rest-guard.mjs exits non-zero on a named stop. Light: it reads
+# today's Claude Code logs and counts hours.
+REST_LABEL="com.seq.boss-rest-guard"
+REST_PLIST="$HOME/Library/LaunchAgents/$REST_LABEL.plist"
+REST_LOGS="$HOME/Library/Logs/rest-guard"
+mkdir -p "$REST_LOGS"
+cat > "$REST_PLIST" <<RESTEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$REST_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; npm run --silent rest-guard</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>22</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>23</integer><key>Minute</key><integer>50</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>$REST_LOGS/launchd.log</string>
+  <key>StandardErrorPath</key><string>$REST_LOGS/launchd.err</string>
+  <key>RunAtLoad</key><false/>
+</dict></plist>
+RESTEOF
+lint_plist "$REST_PLIST"
+reload_plist "$REST_PLIST"
+echo "Installed $REST_LABEL — hourly 12:50 to 23:50 Central (rest-guard.mjs)."
 # Seasonal corporate outreach. The renderer shares the checked-in plist template, and only writes.
 # The template runs duty-run.sh pnp-corporate-outreach.mjs -- npm run --silent pnp:outreach -- --live
 PNP_PLIST="$HOME/Library/LaunchAgents/com.seq.boss-pnp-outreach.plist"
@@ -1989,6 +2072,10 @@ require_loaded "$SCSWEEP_LABEL"
 # WITH THE JOB, 6 November: Kendra's owner-mail watch.
 require_loaded com.seq.boss-owner-mail-watch
 require_loaded "$TIDY_LABEL"
+require_loaded "$LOOPS_LABEL"
+require_loaded com.seq.boss-life-review
+require_loaded com.seq.boss-hours-measure
+require_loaded "$REST_LABEL"
 
 # THE SYMLINKS ARE VERIFIED TOO. An installer that loaded a job pointing at a prompt that is not
 # there would exit 0 having installed something inert, which is Rule 0's exact prohibition.

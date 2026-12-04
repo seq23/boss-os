@@ -943,6 +943,19 @@
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/practice-nudges.mjs"] }]
     },
     {
+      "id": "rest-guard", "business": "personal",
+      "what": "One short note on a day you have typed to Claude in 12 or more different clock hours: notices that only ask you for something are held until 4:05 AM Central; answers still come",
+      "name": "Rest guard",
+      "sender": "Simone", "owner": "Simone",
+      "from": "Simone <simone@sequoiataylor.com>", "to": "You",
+      "when": "At most once a day, on the first hourly check (12:50 PM to 11:50 PM Central) after your 12th active hour",
+      "runs": "mac", "trigger": "Mac job com.seq.boss-rest-guard (rest-guard.mjs, hourly)",
+      "pause": "launchctl bootout gui/501/com.seq.boss-rest-guard",
+      "launchd": ["com.seq.boss-rest-guard"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/rest-guard.mjs"] }],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mx9b670jp32t (claude seat) looked at /private/tmp/claude-501/s/145874191002/scratchpad/rg/rest-guard.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email", "review": "sr_mx9b670jp32t"}
+    },
+    {
       "id": "ancestral-hour-reminder", "business": "personal",
       "what": "Your ancestral hour: 3 days before the month ends and on the last day, with Done ✓",
       "name": "Ancestral hour",

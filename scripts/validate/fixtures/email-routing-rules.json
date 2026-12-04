@@ -1,7 +1,102 @@
 {
-  "recorded_at": "2026-11-22T04:32:29.148Z",
+  "recorded_at": "2026-12-04T15:55:17.154Z",
   "domain": "sequoiataylor.com",
   "rules": [
+    {
+      "id": "6189e30030b84cd2a5eb5f7b0332ef2e",
+      "enabled": true,
+      "matchers": [
+        {
+          "type": "literal",
+          "field": "to",
+          "value": "ruth@sequoiataylor.com"
+        }
+      ],
+      "actions": [
+        {
+          "type": "worker",
+          "value": [
+            "boss-os"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "0e257f46676547d8a51cd3ab91c0b921",
+      "enabled": true,
+      "matchers": [
+        {
+          "type": "literal",
+          "field": "to",
+          "value": "jade@sequoiataylor.com"
+        }
+      ],
+      "actions": [
+        {
+          "type": "worker",
+          "value": [
+            "boss-os"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "d6a9c21038994b299696ed70262f13ed",
+      "enabled": true,
+      "matchers": [
+        {
+          "type": "literal",
+          "field": "to",
+          "value": "renee@sequoiataylor.com"
+        }
+      ],
+      "actions": [
+        {
+          "type": "worker",
+          "value": [
+            "boss-os"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "efffa6fdd6f346e0beb1545794b5b77b",
+      "enabled": true,
+      "matchers": [
+        {
+          "type": "literal",
+          "field": "to",
+          "value": "lena@sequoiataylor.com"
+        }
+      ],
+      "actions": [
+        {
+          "type": "worker",
+          "value": [
+            "boss-os"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "4b24802b31a64e26aae738310ad2bcf6",
+      "enabled": true,
+      "matchers": [
+        {
+          "type": "literal",
+          "field": "to",
+          "value": "celeste@sequoiataylor.com"
+        }
+      ],
+      "actions": [
+        {
+          "type": "worker",
+          "value": [
+            "boss-os"
+          ]
+        }
+      ]
+    },
     {
       "id": "311e1b1661a64f4a9bfe6d4141405e07",
       "enabled": true,

@@ -41,3 +41,4 @@ export const HEADER_READS_PER_SECOND: number;
 export const HEADER_READS_PER_RUN: number;
 export function toniHeaders(ids: string[], access: string, readJson?: (url: string, access: string) => Promise<any>, options?: { parallel?: number; perSecond?: number; sleep?: (ms: number) => Promise<void>; clock?: () => number }): Promise<HeaderRow[]>;
 export function countsLine(job: string, counts: Record<string, DayCounts>, now?: number): string;
+export function personalIds(q: string, access: string, max?: number, readJson?: (url: string, access: string) => Promise<any>): Promise<string[]>;

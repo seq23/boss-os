@@ -50,6 +50,17 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   { name: "eightraise", label: "the 8Raise credits", expect: DAILY, catchUpWhy: "written by the Worker hourly tick, with live balance supplied separately; not a Mac producer to re-run" },
   // risk-watch.mjs daily 10:35 (Mac), so the next morning's email; posts an empty all clear.
   { name: "risk", label: "Toni's money and mail check", expect: DAILY, catchUpWhy: "risk-watch.mjs can send an alert when money is at risk (sendAs); never re-run blind" },
+  // business-loop-<key>.mjs daily 05:20 (Mac), one duty per business, the business kit (4 Dec 2026): only readings that moved since yesterday;
+  // posts an empty all clear. Reads only, sends nothing: safe to catch up.
+  { name: "businesses", label: "Your businesses", expect: DAILY, catchUp: "business-loops -- --auto" },
+  // The same run's full status, one line per business: the feed a screen reads; never in the email.
+  { name: "business_status", label: "Business status", expect: null },
+  // life-review.mjs Sundays 05:30 (Mac, Imani, duty_life_review): money, people and life admin for the week.
+  // Reads her calendars and personal mail through the private reader only; sends nothing: safe to catch up.
+  { name: "life_review", label: "Imani's life review", expect: Object.freeze(["Sunday"]), catchUp: "life-review" },
+  // hours-measure.mjs Mondays 05:20 (Mac, Simone, duty_hours_measure): her typed messages last week against the
+  // 20–30 Nov baseline. Sends nothing: safe to catch up.
+  { name: "hours", label: "your hours last week", expect: Object.freeze(["Monday"]), catchUp: "hours:measure" },
   // archive-audit.mjs Fridays 10:35 (Mac), so Saturday's email; posts an empty all clear. No email: safe to catch up.
   { name: "archive", label: "Zora's archive check", expect: Object.freeze(["Saturday"]), catchUp: "archive:audit" },
   // One line per email she sent Boss OS (boss-mail-tail-report.mjs): event-driven.
