@@ -236,9 +236,9 @@ cover"). Pinned by `tests/lifeReview.test.ts`:
 1. **Imani's Sunday life review** (`scripts/ops/life-review.mjs`, `duty_life_review`, Sundays 05:30 Central): her
    calendars (next 14 days) and personal mail headers (last 8 days, never a body) → the `life_review` section of
    Sunday's email: Money, People, Life admin, plus the US federal tax dates in the next 30 days.
-2. **Private text never reaches a free model.** Her calendar, mail and chat go only through `readAnyModel` with
-   `private: true` (her Claude seat, her ChatGPT seat, then the capped Claude API; else "unavailable"). Fixtures
-   are invented; nothing of hers is written to the repo.
+2. **Private text never reaches a free model.** Her calendar, mail and chat go only through `readAnyModel` kind 5
+   (her sessions: her plan seats, then the capped Claude API) with `private: true`, which skips every free lane in
+   any kind, fail closed. Fixtures are invented; nothing of hers is written to the repo.
 3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
    typing in a day, Simone sends ONE note that day and the notices drain keeps every notice that asks her for
    something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
@@ -620,6 +620,12 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
 3. **Repos' named stops report in** through `POST /api/boss/open-loops/intake` with the machine token
    `BOSS_OPEN_LOOPS_TOKEN` (vault): upsert by `repo#STOP`, closed "outcome reached" when cleared.
    How to adopt: `docs/open-loops.md`. Seed rows are posted at runtime, never written in the repo.
+4. **A row closes itself when its proof passes; her view is hers** (owner, 4 Dec 2026, the 30-day plan).
+   The daily run (`closeProvenLoops`) reads each open row's `proof_pr` (any section) and closes it on the PR's
+   newest `Outcome check (live): PASS` comment by the repo owner's account, the reason carrying the verdict's
+   link; FAIL, COULDNT-CHECK, no verdict or GitHub not answering leave it open. The page and its mirror show
+   by default only her rows and long builds (`long_build`, migration 0391: a store build, release or device
+   check), the rest behind one "Agent work" toggle (`herView`). Pinned by `tests/boss/openLoopsProof.test.ts`.
 
 ## Decided for you: every consequential decision made for her
 

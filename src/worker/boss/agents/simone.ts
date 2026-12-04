@@ -3,6 +3,9 @@ import { newId, sha256Hex } from "../lib/id";
 import { AppError } from "../lib/http";
 import { activeRoster } from "../intake/inboundMail";
 import { admitTask } from "../tasks/admit";
+import { classifyAtDoor } from "../intake/taskRead";
+import type { Classification } from "../intake/classify";
+import { DEFAULT_MODEL_ACCESS } from "../../../shared/boss/governance";
 import { readAssignments, type SimoneAssignment } from "../../../shared/boss/intake/simoneRouting.mjs";
 import { shortTitle } from "../../../shared/boss/intake/triage.mjs";
 import { constraintsOnRecord } from "../service/constraints";
@@ -79,18 +82,35 @@ export async function fileSimoneDaily(env: Env, now = Date.now()) {
   return ids;
 }
 
+/** The classification Simone's own work list declares; the first read may only tighten it. */
+export const SIMONE_DECLARED: Classification = {
+  intakeKind: "one_off", risk: "low", sensitivity: "internal", modelAccess: DEFAULT_MODEL_ACCESS, audience: "internal",
+  executionAssignment: "AI_EXECUTE_WITH_NOTICE", reason: "A message on Simone's work list.", matched: ["declared_simone"],
+};
+
 export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: string, now?: number): Promise<string>;
 export async function fileSimoneMessage(env: Env, message: SimoneMessage, key: string, now: number, arrival: { objectKey: string | null }): Promise<string | null>;
 export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: string, now = Date.now(), arrival?: { objectKey: string | null }) {
   const id = key ? `tsk_${(await sha256Hex(`simone:${key}`)).slice(0, 32)}` : newId("tsk");
-  const input = { ...message, agent: "simone" };
+  const title = message.subject.slice(0, 180) || "Message to Simone";
+  /*
+   * SIMONE'S WORK LIST IS A DOOR TOO (4 Dec 2026, "The first read reads every door, not mail only"). Her message's kind
+   * stays this door's own (`one_off`, run by Simone with notice); the first read may only raise its risk or mark it as
+   * going outside. No model answered: the declared row stands, and `task_first_read` logs why.
+   */
+  // A keyed message filed before (a redelivery, the daily list asked again) is not read twice: the insert below keeps the first.
+  const filed = key ? await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE id = ?`).bind(id).first<{ x: number }>().catch(() => null) : null;
+  const { classification: c, read } = filed
+    ? { classification: SIMONE_DECLARED, read: null }
+    : await classifyAtDoor(env, "simone", { title, prompt: message.body ?? "" }, { declared: SIMONE_DECLARED, now });
+  const input = { ...message, agent: "simone", first_read: read };
   const [, , linked] = await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at, intake_kind,
          execution_assignment, risk, sensitivity, audience, cost_mode)
-       VALUES (?, 'ops', ?, ?, ?, 'queued', ?, 'one_off', 'AI_EXECUTE_WITH_NOTICE', 'low', 'internal', 'internal', 'FREE_ONLY')
+       VALUES (?, 'ops', ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, 'FREE_ONLY')
        ON CONFLICT(id) DO NOTHING`,
-    ).bind(id, SIMONE, message.subject.slice(0, 180) || "Message to Simone", JSON.stringify(input), now),
+    ).bind(id, SIMONE, title, JSON.stringify(input), now, c.intakeKind, c.executionAssignment, c.risk, c.sensitivity, c.audience),
     env.DB.prepare(
       `INSERT INTO task_events (id, task_id, ts, event) VALUES (?, ?, ?, 'intake') ON CONFLICT(id) DO NOTHING`,
     ).bind(`tev_${id}_intake`, id, now),

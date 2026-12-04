@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readAnyModel } from "../scripts/ops/lib/any-model.mjs";
+import CHAINS from "../src/shared/models/chains.json";
 import { lifeReview, taxDatesWithin, SECTION_TITLE as LIFE_TITLE } from "../scripts/ops/life-review.mjs";
 import { restGuard, restHoldActive, REST_HOURS } from "../scripts/ops/rest-guard.mjs";
 import { keptForRest } from "../scripts/ops/task-notices.mjs";
@@ -22,23 +23,34 @@ afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, f
 const at = (d: string, h: number, m = 5) => Date.parse(`${d}T00:00:00Z`) + (h + 6) * 3_600_000 + m * 60_000;
 
 describe("the private reader never reaches a free lane", () => {
-  const free = vi.fn(async () => ({ status: "ok", provider: "free", text: "{}" }));
-  it("with both seats out and the API out, a private read is unavailable and the free lane is never called", async () => {
-    free.mockClear();
-    const r = await readAnyModel({ instruction: "x", source: "calendar text", private: true } as any, {}, undefined, { claude: () => null, codex: () => null, free: free as any, api: async () => null });
-    expect(r.status).toBe("unavailable");
+  // Every lane of every kind, all out except the ones a case turns on. `mac: true` so the Mac-only seats are tried.
+  const lanesWith = (over: Record<string, any>) => {
+    const out: Record<string, any> = {};
+    for (const id of Object.keys(CHAINS.lanes)) out[id] = vi.fn(() => ({ why: "out in this test" }));
+    return { ...out, ...over };
+  };
+  const deps = (lanes: any) => ({ lanes, mac: true, log: () => {}, agyUsage: () => ({}), now: () => Date.now() });
+  const freeIds = Object.keys(CHAINS.lanes).filter((id) => ["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free"].includes(id));
+
+  it("a private read on the reading kind (free lanes first) never calls a free lane, and is unavailable when nothing else answers", async () => {
+    const free = vi.fn(() => ({ text: "free answer" }));
+    const lanes = lanesWith(Object.fromEntries(freeIds.map((id) => [id, free])));
+    const r = await readAnyModel({ instruction: "x", source: "calendar text", kind: 3, private: true } as any, {}, undefined, deps(lanes) as any);
     expect(free).not.toHaveBeenCalled();
+    expect(r.status).not.toBe("ok");
   });
-  it("the capped API answers a private read when the seats cannot", async () => {
-    free.mockClear();
-    const r = await readAnyModel({ instruction: "x", source: "y", private: true } as any, {}, undefined, { claude: () => null, codex: () => null, free: free as any, api: async () => ({ text: "answer" }) });
-    expect(r).toMatchObject({ status: "ok", provider: "anthropic-api" });
-    expect(free).not.toHaveBeenCalled();
+  it("the same read without `private` does use the free lane (the guard is what stops it)", async () => {
+    const free = vi.fn(() => ({ text: "free answer" }));
+    const lanes = lanesWith(Object.fromEntries(freeIds.map((id) => [id, free])));
+    const r = await readAnyModel({ instruction: "x", source: "y", kind: 3 } as any, {}, undefined, deps(lanes) as any);
+    expect(free).toHaveBeenCalled();
+    expect(r.status).toBe("ok");
   });
-  it("a read that is not private still uses the free lane (unchanged)", async () => {
-    free.mockClear();
-    await readAnyModel({ instruction: "x", source: "y" } as any, {}, undefined, { claude: () => null, codex: () => null, free: free as any, api: async () => null });
-    expect(free).toHaveBeenCalledTimes(1);
+  it("kind 5 private: her seat answers, and the capped API answers when the seats cannot", async () => {
+    const seat = await readAnyModel({ instruction: "x", source: "y", kind: 5, private: true } as any, {}, undefined, deps(lanesWith({ claude_seat: () => ({ text: "seat" }) })) as any);
+    expect(seat).toMatchObject({ status: "ok", text: "seat" });
+    const api = await readAnyModel({ instruction: "x", source: "y", kind: 5, private: true } as any, {}, undefined, deps(lanesWith({ claude_api: () => ({ text: "api" }) })) as any);
+    expect(api).toMatchObject({ status: "ok", text: "api" });
   });
 });
 
@@ -63,6 +75,7 @@ describe("Imani's Sunday life review", () => {
     expect(read).toHaveBeenCalledTimes(1);
     const input = (read.mock.calls[0] as any[])[0];
     expect(input.private).toBe(true);
+    expect(input.kind).toBe(5);
     expect(input.source).toContain("Dentist cleaning");
     expect(input.source).toContain("Your December bill is ready");
     expect(res.code).toBe(0);
@@ -76,8 +89,10 @@ describe("Imani's Sunday life review", () => {
 
   it("the real default reader is the private one: a run with no seats answering never calls a free model", async () => {
     // lifeReview's default `read` is readAnyModel; here its lanes are all out, so a free lane would be the only answer.
-    const free = vi.fn(async () => ({ status: "ok", provider: "free", text: answer }));
-    const read = (input: any) => readAnyModel(input, {}, undefined, { claude: () => null, codex: () => null, free: free as any, api: async () => null });
+    const free = vi.fn(() => ({ text: answer }));
+    const lanes: Record<string, any> = {};
+    for (const id of Object.keys(CHAINS.lanes)) lanes[id] = ["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free"].includes(id) ? free : () => ({ why: "out in this test" });
+    const read = (input: any) => readAnyModel({ ...input, kind: 3 }, {}, undefined, { lanes, mac: true, log: () => {}, agyUsage: () => ({}), now: () => Date.now() } as any);
     const res = await lifeReview({ today: "2026-12-20", readCalendar: async () => cal, readMail: async () => mail, read });
     expect(free).not.toHaveBeenCalled();
     expect(res.code).toBe(3);
@@ -188,7 +203,7 @@ describe("the Monday hours re-measure", () => {
       return { status: "ok", provider: "claude-seat", text: JSON.stringify({ items: Array.from({ length: n }, (_, i) => ({ n: i + 1, area: i % 2 ? "brokerage" : "system", correction: i % 5 === 0 })) }) };
     });
     const res = await hoursMeasure({ today: "2026-12-14", read: async () => [...msgs, ...outside], reader, now: at("2026-12-14", 5, 50) });
-    expect(reader.mock.calls.every((c: any) => c[0].private === true)).toBe(true);
+    expect(reader.mock.calls.every((c: any) => c[0].private === true && c[0].kind === 5)).toBe(true);
     expect(res.code).toBe(0);
     expect(res.count).toBe(70);
     expect(res.lines![0]).toMatch(/^Last week \(Mon, Dec 7 to Sun, Dec 13\): 10 typed messages a day \(baseline about 180, 20–30 Nov\), typing in 10 different hours a day/);

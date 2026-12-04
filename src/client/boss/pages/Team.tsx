@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import { readLine } from "../lib/readLine";
 import { api } from "../api";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
@@ -315,13 +316,15 @@ function NewTask({ templates, onDone }: { templates: any[]; onDone: () => void }
         setResult(`Boss OS declined this one: ${res.reason}`);
       } else {
         const scan = (() => { try { return JSON.parse(res.task.input ?? "null")?.firm_scan; } catch { return null; } })();
-        setResult(
+        setResult([
           scan
             ? `Camille has it: find firms that ${scan.find}, and draft the ask "${scan.ask}". The list and the letters land on the Capital desk and in your Inbox as they are ready.`
             : res.task.status === "queued"
             ? "Queued. It will raise an approval when it has something to show."
             : `Held for you: intake assigned it ${res.classification.executionAssignment.replace(/_/g, " ")}.`,
-        );
+          // Which reading set it: the first read (a model) or, when no model answered, the keyword table.
+          readLine(res.classification, res.first_read),
+        ].join(" "));
         setTitle(""); setPrompt(""); setTemplateId("");
         setTimeout(onDone, 1200);
       }
@@ -359,6 +362,7 @@ function NewTask({ templates, onDone }: { templates: any[]; onDone: () => void }
 
       {preview && (
         <div className="preview">
+          <div className="row-sub">A first guess from keywords. A model reads it when you send it in.</div>
           <div><strong>{preview.classification.intakeKind.replace(/_/g, " ")}</strong> · {preview.classification.risk} risk · {preview.classification.sensitivity}</div>
           <div className="row-sub">{preview.classification.executionAssignment.replace(/_/g, " ")} — {preview.classification.reason}</div>
           {preview.suggested && <div className="row-sub">Would go to {preview.suggested.name}.</div>}

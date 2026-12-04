@@ -342,6 +342,15 @@ export async function holdThenName({ held = [], unnamed = [] }, { save, name = n
   return ids;
 }
 
+/**
+ * The run's read line. The model reads are what LP_READS_PER_RUN caps; saved receipts and coded bounces cost no read.
+ * A scan that did not say how many it read is "model reads not counted", never 0. Pure.
+ */
+export function lpOutcomesReadLine(scan, cap = LP_READS_PER_RUN) {
+  const fromModel = Number.isInteger(scan.reads) ? `${scan.reads} by a model, cap ${cap}` : "model reads not counted";
+  return `LP outcomes: ${scan.records.length} read (${fromModel}), ${scan.unread.length} unread.`;
+}
+
 export function summarizeLpOutcomes(scan, known) {
   const outcome = new Map();
   const pending = new Set(scan.unread.map(({ address }) => address).filter((address) => known.has(address)));
@@ -425,7 +434,7 @@ async function main() {
   const { outcome, pending } = summarizeLpOutcomes(scan, new Set(byAddress.keys()));
   const receipts = Object.fromEntries(scan.records.map((row) => [row.id, { ...row, excerpt: "" }]));
   const scanned = scan.records.length + scan.unread.length;
-  console.log(`LP outcomes: ${scan.records.length} read, ${scan.unread.length} unread.`);
+  console.log(lpOutcomesReadLine(scan));
   let unnamedHeld = prior.unnamed_held ?? [];
   if (COMMIT) {
     await holdThenName({ held: scan.held_now, unnamed: unnamedHeld }, {

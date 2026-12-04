@@ -1,6 +1,8 @@
+import { CHAINS } from "../../../shared/models/chains.mjs";
 import { ProviderCallError, quotaHint, statusIsRetryable, type ProviderAdapter } from "./types.ts";
 
-export const WORKERS_AI_READ_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+/** The Workers AI reading model: src/shared/models/chains.json `models.workers_ai`, never written here. */
+export const WORKERS_AI_READ_MODEL: string = CHAINS.models.workers_ai;
 
 /**
  * Resolve the work, or reject the moment the signal fires — whichever happens first.

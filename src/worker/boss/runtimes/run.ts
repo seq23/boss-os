@@ -13,7 +13,8 @@ import { newId } from "../lib/id";
 import { badRequest, conflict } from "../lib/http";
 import { writeEvidence } from "../lib/evidence";
 import { logEvent } from "../lib/log";
-import { classify } from "../intake/classify";
+import type { Classification } from "../intake/classify";
+import { classifyAtDoor } from "../intake/taskRead";
 import { buildEnvelope } from "../intake/envelope";
 import { getSetting } from "../lib/settings";
 
@@ -55,9 +56,10 @@ export async function resolveRuntimeCapability(db: D1Database, key: string): Pro
 export async function openRuntimeTask(
   env: Env,
   args: { title: string; kind: string; lane?: string; input: unknown },
-): Promise<{ taskId: string; classification: ReturnType<typeof classify>; costMode: string }> {
+): Promise<{ taskId: string; classification: Classification; costMode: string }> {
   const lane = args.lane ?? "ops";
-  const classification = classify({
+  // Every door is read first (intake/taskRead.ts): the keyword table only when no free model answers, logged.
+  const { classification, read: firstReadVerdict } = await classifyAtDoor(env, "runtime", {
     title: args.title,
     prompt: typeof args.input === "string" ? args.input : JSON.stringify(args.input).slice(0, 2000),
     lane,
@@ -75,7 +77,9 @@ export async function openRuntimeTask(
        VALUES (?,?,?,?,'running',?,?,?,?,?,?,?)`,
     )
     .bind(
-      taskId, lane, args.title, JSON.stringify(args.input), now, now,
+      taskId, lane, args.title,
+      JSON.stringify(args.input && typeof args.input === "object" && !Array.isArray(args.input) ? { ...(args.input as Record<string, unknown>), first_read: firstReadVerdict } : args.input),
+      now, now,
       classification.intakeKind, classification.executionAssignment,
       classification.risk, classification.sensitivity, costMode,
     )

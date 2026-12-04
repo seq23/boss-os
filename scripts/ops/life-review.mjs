@@ -10,8 +10,9 @@
  *   People      birthdays and anniversaries, follow-ups she owes family and friends;
  *   Life admin  documents and IDs to renew, appointments to book, tax dates.
  *
- * PRIVATE, END TO END. Her calendar text and mail headers go only to `readAnyModel` with `private: true`: her
- * Claude seat, her ChatGPT seat, then the capped Claude API. Never a free lane (tests/lifeReview.test.ts). The
+ * PRIVATE, END TO END. Her calendar text and mail headers go only to `readAnyModel` kind 5 (her sessions: her Claude
+ * plan, Antigravity on her plan, then the capped Claude API) with `private: true`, which skips any free lane in any
+ * kind, fail closed (tests/lifeReview.test.ts). The
  * result lives in Boss OS's own store (the morning section) and her email; nothing is written to the repo, and
  * the fixtures in tests are invented. What a message MEANS (a bill, a birthday) is read by the model, never a word
  * list here. The US federal tax dates are facts, so code adds them.
@@ -133,7 +134,7 @@ export async function lifeReview({ today, readCalendar, readMail, read = readAny
   else mail = m.messages.slice(0, MAIL_MAX);
   const tax = taxDatesWithin(today, 30);
   if (unread.length === 2) return { code: 2, stop: "NAMED STOP [LIFE_REVIEW_NOTHING_READ] neither her calendars nor her personal email could be read", lines: null };
-  const answer = await read({ instruction: INSTRUCTION, source: lifeSource({ events, mail }), json: { name: "life_review", schema: SCHEMA }, private: true });
+  const answer = await read({ instruction: INSTRUCTION, source: lifeSource({ events, mail }), json: { name: "life_review", schema: SCHEMA }, kind: 5, private: true });
   const found = answer?.status === "ok" ? readAnswer(answer.text) : null;
   // Something already past (a birthday last Friday) is not this week's: dropped by its date, never by its words.
   if (found) for (const { key } of PARTS) found[key] = found[key].filter((i) => !i.due || i.due >= today);

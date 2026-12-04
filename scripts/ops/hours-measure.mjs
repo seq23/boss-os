@@ -10,7 +10,7 @@
  *   · the share that were corrections, against 19%;
  *   · where they went: each business, her personal life, and running the AI system itself.
  * Whether a message is a correction and which business it is about is MEANING, so a model reads it, in batches,
- * through the PRIVATE reader only (`private: true`: her seats, then the capped Claude API, never a free lane): her
+ * through the PRIVATE reader only (kind 5, her sessions, with `private: true`: her plan seats, then the capped Claude API, never a free lane): her
  * chat can carry LP names and personal matters. A batch whose answer is not usable is counted as "not read",
  * never guessed. The text never leaves the Mac except to that reader; only counts are written.
  *
@@ -87,7 +87,7 @@ export async function classify(messages, read = readAnyModel) {
   for (let i = 0; i < messages.length; i += BATCH) {
     const batch = messages.slice(i, i + BATCH);
     const source = batch.map((m, j) => `${j + 1}. ${String(m.text).replace(/\s+/g, " ").slice(0, MESSAGE_CHARS)}`).join("\n");
-    const r = await read({ instruction: INSTRUCTION, source, json: { name: "hours", schema: SCHEMA }, private: true });
+    const r = await read({ instruction: INSTRUCTION, source, json: { name: "hours", schema: SCHEMA }, kind: 5, private: true });
     out.push(...(r?.status === "ok" ? readBatch(r.text, batch.length) ?? batch.map(() => null) : batch.map(() => null)));
   }
   return out;

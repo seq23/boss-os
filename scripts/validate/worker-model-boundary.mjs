@@ -16,7 +16,7 @@ const modelSdk = /^(?:ai|openai|ollama|@anthropic-ai\/sdk|@google\/(?:genai|gene
 const routerImport = /(?:^|\/)router(?:\/(?:index|route|backends|anthropic|openai|gemini|workersAi|fireworks|openrouter)(?:\.[cm]?[jt]s)?)?$/;
 const modelEndpoint = /(?:https?:\/\/|^)(?:api\.(?:openai\.com|anthropic\.com|perplexity\.ai|fireworks\.ai)|generativelanguage\.googleapis\.com|openrouter\.ai)(?:[/:]|$)|\/ai\/run(?:\/|$)/i;
 const providerRequest = (url) => modelEndpoint.test(url) && !/\/api\/v1\/credits(?:[?#]|$)/.test(url);
-const cli = /(?:^|\/)(?:claude|codex|ai-run)(?:\.exe)?$/;
+const cli = /(?:^|\/)(?:claude|codex|agy|ai-run)(?:\.exe)?$/;
 const childProcessCall = /^(?:exec|execSync|execFile|execFileSync|spawn|spawnSync|fork|run|runSpawn|spawnImpl)$/;
 
 function jsEdges(file, code) {
@@ -34,7 +34,7 @@ function jsEdges(file, code) {
   };
   const command = (node) => {
     const value = literal(node);
-    return cli.test(value) || /^(?:claude|codex|ai-run)\s/.test(value)
+    return cli.test(value) || /^(?:claude|codex|agy|ai-run)\s/.test(value)
       ? value.split(/\s+/)[0].split("/").at(-1) : null;
   };
   const constants = new Map();
@@ -133,6 +133,7 @@ if (process.argv.includes("--self-test")) {
     [".mjs", 'await import("../router/gemini.ts")'],
     [".ts", 'import { WIRING_BY_PROVIDER } from "../router/backends"'],
     [".mjs", 'spawn("claude", ["--print", instruction])'],
+    [".mjs", 'spawnSync("agy", ["-p=" + prompt, "--mode", "plan"])'],
     [".mjs", 'const seat = process.env.SEAT ?? "claude"; spawn(seat, ["--print", instruction])'],
     [".mjs", 'await env.AI.run(slug, payload)'],
     [".mjs", 'await env["AI"]["run"](slug, payload)'],

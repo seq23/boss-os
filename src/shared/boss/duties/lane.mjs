@@ -303,6 +303,7 @@ export const INSTALLED_LOCAL_JOBS = [
   "outside-locks.mjs",
   "people-worth-a-call.mjs",
   "risk-watch.mjs",
+  "red-jobs.mjs", // Kendra: every com.seq Mac job whose last run exited nonzero (4 Dec 2026)
   "youtube-comment-watch.sh",
   "your-day.mjs",
   "ai-visibility.sh", // the weekly AI answers read (her ask, 22 Nov 2026)

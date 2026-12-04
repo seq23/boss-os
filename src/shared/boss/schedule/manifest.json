@@ -586,6 +586,7 @@
     "agent-poll": {"owner": "Kendra", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Seat-eligible work"}, "handled": {"count": "unavailable", "evidence": "Per-item Mac poll receipts"}},
     "agent-search-guard": {"owner": "Toni", "kind": "plumbing"},
     "skill-check": {"owner": "Zora", "kind": "plumbing"},
+    "lessons-adopt": {"owner": "Zora", "kind": "plumbing"},
     "ai-visibility": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "AI visibility search sources"}, "handled": {"count": "unavailable", "evidence": "Per-query review receipt"}},
     "archive-audit": {"owner": "Zora", "kind": "plumbing"},
     "boss-duty-clock": {"owner": "Simone", "kind": "plumbing", "call": "runBossDutyClock", "schedule": "boss-os-mail-alarm"},
@@ -652,6 +653,7 @@
     "lp-daily": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "LP reply threads"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
     "lp8-drip": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Reply threads eligible for suppression"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
     "mac-cleanup": {"owner": "Kendra", "kind": "plumbing"},
+    "red-jobs": {"owner": "Kendra", "kind": "plumbing"},
     "mac-snapshot": {"owner": "Kendra", "kind": "plumbing"},
     "mail-alarm": {"owner": "Simone", "kind": "plumbing", "call": "runMailAlarm", "schedule": "boss-os-mail-alarm"},
     "mail-tail": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Job mail"}, "handled": {"count": "unavailable", "evidence": "Per-message dispatch receipt"}},
@@ -1853,6 +1855,29 @@
         "metric": "skill asks checked",
         "floor": 1,
         "runs": 1
+      },
+      "macWindow": "HEAVY"
+    },
+    {
+      "id": "lessons-adopt",
+      "name": "Lessons adopted each morning",
+      "what": "Backfills any missing nightly lessons day, groups the last 7 days of failures and her chat corrections, and opens one worker PR per lesson seen twice or more that adds a code check, each logged to Decided for you; a lesson already in the ledger is never opened twice.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "daily 05:00"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "launchd": [
+          "com.seq.lessons-adopt"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A morning with no lesson seen twice opens no PR by design; the OUTPUT line counts groups examined and PRs opened, and zero groups read is a NAMED STOP."
       },
       "macWindow": "HEAVY"
     },
@@ -4191,6 +4216,35 @@
         "reason": "Housekeeping: freeing nothing on a clean disk is fine."
       },
       "macWindow": "LIGHT"
+    },
+    {
+      "id": "red-jobs",
+      "name": "Kendra's red Mac jobs",
+      "what": "Lists every Mac job whose last run stopped, with the reason its log gave, for the morning email.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 06:25"
+      ],
+      "emails": true,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_red_jobs",
+        "launchd": [
+          "com.seq.boss-red-jobs"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: a morning with no stopped job lists none, and that is the good result."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 1,
+        "measured": "2026-12-04",
+        "from": "a dry run on her Mac read 11 red jobs and their logs in 0.2 s; 1 used"
+      }
     },
     {
       "id": "mail-tail",

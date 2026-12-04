@@ -2745,6 +2745,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "red-jobs": {
+      "kind": "system",
+      "why": "Kendra's daily list of Mac jobs whose last run exited nonzero; it checks the system and has no customer result of its own."
+    },
     "mail-tail": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
@@ -3132,6 +3136,10 @@
     "business-loop-kdp": {
       "kind": "helper",
       "why": "Reads and reports each business's signals; each business is judged on its own kit scorecard row."
+    },
+    "lessons-adopt": {
+      "kind": "system",
+      "why": "Keeps the system improving: turns repeated failures into code-check PRs; it has no customer result of its own."
     }
   },
   "scoreboard": {

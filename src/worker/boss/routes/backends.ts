@@ -21,7 +21,7 @@ import { logEvent } from "../lib/log";
 import { newId } from "../lib/id";
 import { getSetting } from "../lib/settings";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
-import { classify } from "../intake/classify";
+import { classifyAtDoor } from "../intake/taskRead";
 import { deliverExecutiveReport, deliverSourcingCandidates, deliverLinkProspects, deliverToolSuggestions, deliverPracticeWeek, deliverResearchPage, deliverQualityReads } from "../duties/deliverReport";
 import { buildEnvelope } from "../intake/envelope";
 import { runNeedsHerDecision } from "../backends/needsDecision";
@@ -300,7 +300,8 @@ backends.post("/dispatch", async (c) => {
     throw conflict(verdict.sentence, `Recorded as run ${refusedRunId}. Nothing was queued.`);
   }
 
-  const classification = classify({ title, prompt, lane, intakeKind: b?.intake_kind, risk: b?.risk, sensitivity: b?.sensitivity });
+  // Every door is read first (intake/taskRead.ts): the keyword table only when no free model answers, logged.
+  const { classification, read: firstReadVerdict } = await classifyAtDoor(c.env, "backend_dispatch", { title, prompt, lane, intakeKind: b?.intake_kind, risk: b?.risk, sensitivity: b?.sensitivity });
   const costMode = (await getSetting(c.env.DB, "cost_mode")) ?? "NORMAL";
   const taskId = newId("tsk");
   const runId = newId("brn");
@@ -322,7 +323,7 @@ backends.post("/dispatch", async (c) => {
        * silently dropped — the run succeeded and the Executive Briefing block still said no report
        * had ever been produced. Found by dispatching the real thing rather than by reading the code.
        */
-      JSON.stringify({ prompt, backend_id: backendId, kind, ...(optionalText(b?.delivers) ? { delivers: optionalText(b?.delivers) } : {}) }), now,
+      JSON.stringify({ prompt, backend_id: backendId, kind, ...(optionalText(b?.delivers) ? { delivers: optionalText(b?.delivers) } : {}), first_read: firstReadVerdict }), now,
       classification.intakeKind, classification.executionAssignment,
       classification.risk, classification.sensitivity, costMode,
     ),

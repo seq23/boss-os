@@ -13,7 +13,7 @@
     ]
   },
   "scripts/ops/boss-mail-tail-run.sh": {
-    "reason": "Monique tail: owner kept Steps 1–4 as built. This tool session carries out owner assignments.",
+    "reason": "Monique tail: owner kept Steps 1\u20134 as built. This tool session carries out owner assignments.",
     "edges": [
       "command $CLAUDE",
       "command $CLAUDE"
@@ -53,11 +53,13 @@
     ]
   },
   "scripts/ops/lib/any-model.mjs": {
-    "reason": "Every model before a stop (owner, 29 Nov 2026: Claude first, then Codex, Gemini, Cloudflare and any other free lane, the Claude API as the absolute last resort). It is the Mac side of the router for Simone's duties: her Claude seat locked to text-only-permissions.json, her Codex seat read-only on the subscription, then readWorkerSource, then the API on the plan's free credit with no auto-reload. No answer from every lane is the free reader's own stop.",
+    "reason": "The one model order (model plan draft 3, her yes 4 Dec 2026), read by kind from src/shared/models/chains.json: her Claude plan seat (claude -p, text-only-permissions.json; off the Mac only on her plan token), Antigravity (agy -p --mode plan, Mac only, skipped at 0% weekly allowance), her Codex seat read-only, the free lanes through freeModel.ts readFreeLane, then the Anthropic API on the plan's capped monthly credit, last. No answer from every lane is a NO_MODEL stop.",
     "edges": [
       "import ../../lib/codex-seat.mjs",
       "command claude",
       "command codex",
+      "command agy",
+      "command agy",
       "endpoint https://api.anthropic.com/v1"
     ]
   },
@@ -80,7 +82,7 @@
     ]
   },
   "scripts/ops/mailbox-sweep.sh": {
-    "reason": "Monique sweep: owner kept Steps 1–4 as built. This existing job gets its data through personal Gmail's seat connector.",
+    "reason": "Monique sweep: owner kept Steps 1\u20134 as built. This existing job gets its data through personal Gmail's seat connector.",
     "edges": [
       "command $AI_RUN"
     ]
@@ -148,7 +150,7 @@
     ]
   },
   "scripts/ops/t2r-groups.mjs": {
-    "reason": "Monique outreach: owner kept Steps 1–4 as built. Its existing research uses web tools.",
+    "reason": "Monique outreach: owner kept Steps 1\u20134 as built. Its existing research uses web tools.",
     "edges": [
       "import ../sync-agent/runner.mjs",
       "import ../lib/codex-seat.mjs"

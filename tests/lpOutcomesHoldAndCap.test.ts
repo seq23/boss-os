@@ -5,7 +5,7 @@
  * - lp-outcomes reads at most LP_READS_PER_RUN replies a run, like lp-daily; the rest stay unread.
  */
 import { describe, expect, it, vi } from "vitest";
-import { holdThenName, readOutcomeReplies } from "../scripts/ops/lp-outcomes.mjs";
+import { holdThenName, lpOutcomesReadLine, readOutcomeReplies } from "../scripts/ops/lp-outcomes.mjs";
 import { LP_READS_PER_RUN } from "../scripts/ops/lp-positive.mjs";
 
 describe("lp-outcomes holds a reply before naming it", () => {
@@ -71,5 +71,15 @@ describe("lp-outcomes caps the model reads per run", () => {
     const next = await readOutcomeReplies({ token: "fixture", query: "fixture", known: new Set([address]), list, load, read, receipts });
     expect(next).toMatchObject({ status: "complete", unread: [] });
     expect(read).toHaveBeenCalledTimes(LP_READS_PER_RUN + extra);
+    // THE LOG LINE MEASURES THE CAP (row 4, 4 Dec 2026: the real run printed "1032 read", nearly all saved receipts,
+    // so the Outcome check "at most 200 read" could never hold). Records count receipts; the model reads are counted apart.
+    expect(scan.reads).toBe(LP_READS_PER_RUN);
+    expect(next.reads, "saved receipts cost no read").toBe(extra);
+    expect(next.records.length).toBe(LP_READS_PER_RUN + extra);
+    expect(lpOutcomesReadLine(next)).toBe(`LP outcomes: ${LP_READS_PER_RUN + extra} read (${extra} by a model, cap ${LP_READS_PER_RUN}), 0 unread.`);
+  });
+
+  it("a scan that did not count its reads says so, never 0", () => {
+    expect(lpOutcomesReadLine({ status: "complete", records: [], unread: [] })).toBe("LP outcomes: 0 read (model reads not counted), 0 unread.");
   });
 });

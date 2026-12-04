@@ -98,6 +98,10 @@ const BOSS_ROUTER = new Set([
   "src/worker/boss/router/openai.ts",
   // Google Gemini direct uses the fixed GEMINI_HOST.
   "src/worker/boss/router/gemini.ts",
+  // The free lanes of the one model order (model plan draft 3, 4 Dec 2026): free Gemini on the pooled keys,
+  // Workers AI on the second account and OpenRouter's :free models, walked in src/shared/models/chains.json's
+  // order. It imports the three adapters above and holds no host of its own; every lane here is $0.
+  "src/worker/boss/router/freeModel.ts",
   "src/worker/boss/router/workersAi.ts", // REST transport for the dedicated Workers Free account.
 ]);
 

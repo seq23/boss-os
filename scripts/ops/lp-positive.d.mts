@@ -16,7 +16,7 @@ type Reading = (input: Parameters<Reader>[0]) => ReturnType<Reader>;
 type Message = { id: string; headers: Record<string, string>; body: string; internalDate: number; hardBounces?: string[] };
 type Status = "complete" | "unavailable" | "allowance-exhausted" | "capped";
 type Verdict = { id: string; address: string; threadId: string; at: number; name: string; knownSender?: boolean; disposition: string; excerpt?: string; side?: string; resumeOn?: string | null; bounced?: string[] };
-export type LpReplyScan = { status: Status; records: Verdict[]; unread: { id: string; address: string }[]; uncertain?: Record<string, number>; held_now?: string[] };
+export type LpReplyScan = { status: Status; records: Verdict[]; unread: { id: string; address: string }[]; uncertain?: Record<string, number>; held_now?: string[]; /** Model reads this run: what `limit` caps. */ reads?: number };
 type Options = {
   token: string; query: string; known?: Set<string>; receipts?: Record<string, Verdict>;
   list?: (token: string, query: string) => Promise<ReadonlyArray<readonly [string, Set<string>]>>;
