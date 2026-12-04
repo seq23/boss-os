@@ -40,6 +40,8 @@ describe("red jobs (Kendra, 4 Dec 2026)", () => {
   it("idle pollers are counted, named stops listed with the job's own sentence, a silent failure is broken", () => {
     const idle = classify({ label: "com.seq.boss-repo-change", status: 7, logs: LOGS["com.seq.boss-repo-change"]! }, "Repo changes");
     expect(idle.kind).toBe("idle");
+    const hunt = classify({ label: "com.seq.boss-hunt-ondemand", status: 7, logs: [{ path: "/x/h.log", mtime: T, tail: "NAMED STOP [NO_HUNT_QUEUED] no open task carries a hunt request." }] }, "Buyer hunt on request");
+    expect(hunt.kind).toBe("idle");
     const stopped = classify({ label: "com.seq.boss-ahrefs-audit", status: 13, logs: LOGS["com.seq.boss-ahrefs-audit"]! }, "Ahrefs audit fix");
     expect(stopped).toMatchObject({ kind: "stopped", code: "AI_USAGE_EXHAUSTED" });
     expect(stopped.text).toBe("Ahrefs audit fix stopped on its last run: every runner is out of usage; it says to try again at 11:27 PM.");

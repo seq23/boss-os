@@ -18,16 +18,18 @@
  *   1. The morning deadline is a whole number of the claimer's polls (clock.mjs MAC_POLL_EVERY_MS),
  *      at least two, and no longer than the worst briefing run (Schedule row `agent`, worstMin).
  *   2. From the briefing's due minute (the migrations, through briefingDueMinute — one reader), a run
- *      passed over → reaped on the next tick → retried → claimed within one poll → worst run still
- *      lands before BRIEFING_CAP (your-day.mjs), and the retry is claimed inside the claimer's hours.
- *   3. The claimer's hours close (MAC_REST[0]) at least one tick before the first morning-email run
- *      after them, so the email reads a judged run, never a hanging one.
+ *      passed over → reaped on the reaper's next tick (read from the Worker and wrangler.toml, never
+ *      assumed) → retried → claimed within one poll → worst run still lands before BRIEFING_CAP
+ *      (your-day.mjs), and the retry is claimed inside the claimer's hours.
+ *   3. The reaper's first tick at or after the claimer's hours close (MAC_REST[0]), plus one poll of
+ *      margin, comes before the first morning-email run after them, so the email reads a judged run.
  *   4. BEHAVIOUR: the shipped judgement (backends/claimDeadline.ts unclaimedReason) is run over a real
  *      morning: passed over with her Mac polling, held claimable with her Mac away until 07:00 and
  *      failed there, other work untouched for a day, a usage-reset wait never failed.
  *   5. SOURCE: reap.ts judges through unclaimedReason with no bare 24-hour constant, still retries a
  *      reaped briefing, claimDeadline.ts derives its deadline and cutoff from clock.mjs, and the Worker
- *      runs the reaper on the five-minute tick.
+ *      runs the reaper on a tick wrangler.toml really fires (today the five-minute one, since #653);
+ *      the arithmetic is done on the tick read from src/worker/index.ts, never an assumed one.
  *
  * `--self-test` proves each check fails on the shape it guards.
  */
@@ -43,6 +45,7 @@ const FILES = {
   reap: "src/worker/boss/backends/reap.ts",
   deadline: "src/worker/boss/backends/claimDeadline.ts",
   worker: "src/worker/index.ts",
+  wrangler: "wrangler.toml",
 };
 const MANIFEST = "src/shared/boss/schedule/manifest.json";
 const MIN = 60_000;
@@ -65,25 +68,47 @@ export function worstBriefingMinutes(manifest) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+/**
+ * The minutes between the reaper's runs, read from where the Worker calls it and the crons wrangler.toml
+ * fires: inside the five-minute block → 5; elsewhere in scheduled() with "0 * * * *" fired → 60; else null.
+ * Pure.
+ */
+export function reaperTickMinutes(worker, wrangler) {
+  const handler = worker.slice(Math.max(0, worker.indexOf("async scheduled(")));
+  const fiveStart = handler.indexOf("if (event?.cron === MAIL_ALARM_CRON)");
+  const fiveEnd = fiveStart < 0 ? -1 : handler.indexOf("return;", fiveStart);
+  const five = fiveStart < 0 ? "" : handler.slice(fiveStart, fiveEnd);
+  const rest = fiveStart < 0 ? handler : handler.slice(0, fiveStart) + handler.slice(fiveEnd);
+  const crons = (/^\s*crons\s*=\s*\[([^\]]*)\]/m.exec(wrangler)?.[1] ?? "").split(",").map((c) => c.trim().replace(/^["']|["']$/g, ""));
+  if (/runBossReaper\(/.test(five) && crons.includes("*/5 * * * *")) return 5;
+  if (/runBossReaper\(/.test(rest) && crons.includes("0 * * * *")) return 60;
+  return null;
+}
+
 /** 1–3: the arithmetic. Pure. */
-export function arithmeticProblems({ claimPolls, pollMs, worstMin, dueMinute, capMinute, rest, pollClass, emailMinutes }) {
+export function arithmeticProblems({ claimPolls, pollMs, worstMin, dueMinute, capMinute, rest, pollClass, emailMinutes, tickMin }) {
   const out = [];
   if (!Number.isInteger(claimPolls) || claimPolls < 2) out.push(`CLAIM_POLLS is ${claimPolls}: the morning deadline must be a whole number of the claimer's polls, at least two, or one missed poll fails a morning.`);
   if (!Number.isFinite(pollMs) || pollMs <= 0) out.push("clock.mjs MAC_POLL_EVERY_MS is not a positive number.");
   if (worstMin == null) out.push("The Schedule row `agent` has no worstMin, so the briefing's worst run cannot be checked against the cap.");
   if (dueMinute == null) out.push("No migration sets the minute duty_exec_intel is due.");
+  if (!Number.isFinite(tickMin) || tickMin <= 0) out.push("The Worker runs the reaper on no tick wrangler.toml fires: an unclaimed briefing would never be judged.");
   if (out.length) return out;
   const deadlineMin = (claimPolls * pollMs) / MIN;
   const pollMin = pollMs / MIN;
   if (deadlineMin > worstMin) out.push(`The morning deadline (${deadlineMin} min) is longer than the worst briefing run (${worstMin} min): the reaper would wait longer than the work takes.`);
-  // Passed over at due + deadline, reaped by the next tick, retry claimed within one more poll, then the worst run.
-  const retryClaimed = dueMinute + deadlineMin + pollMin + pollMin;
+  // Passed over at due + deadline, reaped by the reaper's next tick after it, retry claimed within one poll, then the worst run.
+  const reaped = Math.floor((dueMinute + deadlineMin) / tickMin) * tickMin + tickMin;
+  const retryClaimed = reaped + pollMin;
   const lands = retryClaimed + worstMin;
   if (lands > capMinute) out.push(`A briefing passed over at ${hm(dueMinute)} is retried and claimed by ${hm(retryClaimed)} and lands by ${hm(lands)}, after the email's cap ${hm(capMinute)}.`);
   if (!macLooksAt(pollClass, retryClaimed)) out.push(`The retry of a briefing due at ${hm(dueMinute)} would be claimed at ${hm(retryClaimed)}, outside the claimer's hours: it would sit unclaimed.`);
   const after = emailMinutes.find((m) => m >= rest[0]);
   if (after == null) out.push(`No morning-email run falls after the claimer's hours close (${hm(rest[0])}).`);
-  else if (rest[0] + pollMin > after) out.push(`The claimer's hours close at ${hm(rest[0])} and the email runs at ${hm(after)}: the reaper's tick cannot judge the run before the email reads it.`);
+  else {
+    const judged = Math.ceil(rest[0] / tickMin) * tickMin;
+    if (judged + pollMin > after) out.push(`The claimer's hours close at ${hm(rest[0])}, the reaper next runs at ${hm(judged)} and the email runs at ${hm(after)}: the run is not judged before the email reads it.`);
+  }
   return out;
 }
 
@@ -121,10 +146,7 @@ export function sourceProblems(files) {
   if (!/retryFailedBriefing\(/.test(reap)) out.push("reap.ts no longer retries a reaped briefing.");
   if (!/MORNING_CLAIM_ALLOWED_MS\s*=\s*CLAIM_POLLS\s*\*\s*MAC_POLL_EVERY_MS/.test(deadline)) out.push("claimDeadline.ts no longer derives the morning deadline from the claimer's own cadence (CLAIM_POLLS * MAC_POLL_EVERY_MS).");
   if (!/MAC_REST\[0\]/.test(deadline) || /\b7\s*\*\s*60\b|["']07:00["']/.test(deadline)) out.push("claimDeadline.ts writes the claimer's closing hour as a literal instead of reading MAC_REST[0].");
-  const handler = files.worker.slice(files.worker.indexOf("async scheduled("));
-  const fiveStart = handler.indexOf("if (event?.cron === MAIL_ALARM_CRON)");
-  const five = fiveStart < 0 ? "" : handler.slice(fiveStart, handler.indexOf("return;", fiveStart));
-  if (!/runBossReaper\(/.test(five)) out.push("The Worker no longer runs the reaper on the five-minute tick: a twenty-minute deadline would be judged up to an hour late.");
+  if (reaperTickMinutes(files.worker, files.wrangler) == null) out.push("The Worker no longer runs the reaper on a tick wrangler.toml fires: an unclaimed briefing would never be judged.");
   return out;
 }
 
@@ -133,7 +155,7 @@ function migrationFiles() {
   return readdirSync(dir).filter((f) => f.endsWith(".sql")).map((f) => [f, readFileSync(join(dir, f), "utf8")]);
 }
 
-function realInputs(mod) {
+function realInputs(mod, src = files) {
   const manifest = JSON.parse(readFileSync(join(ROOT, MANIFEST), "utf8"));
   return {
     claimPolls: mod.CLAIM_POLLS,
@@ -144,6 +166,7 @@ function realInputs(mod) {
     rest: MAC_REST,
     pollClass: MAC_POLL_CLASS,
     emailMinutes: yourDayMinutes(manifest),
+    tickMin: reaperTickMinutes(src.worker, src.wrangler),
   };
 }
 
@@ -162,6 +185,11 @@ if (process.argv.includes("--self-test")) {
   check("a briefing moved to 07:00, whose retry cannot land by 07:45, is caught", arithmeticProblems({ ...real, dueMinute: 7 * 60 }).length > 0);
   check("a briefing due 06:40, whose retry would be claimed inside her Mac's rest, is caught", arithmeticProblems({ ...real, dueMinute: 6 * 60 + 40, capMinute: 9 * 60 }).length > 0);
   check("an email run at 07:02, before the 07:00 cutoff is judged, is caught", arithmeticProblems({ ...real, emailMinutes: [6 * 60 + 40, 7 * 60 + 2] }).length > 0);
+  check("a reaper every three hours, which would judge the 07:00 cutoff at 09:00, is caught", arithmeticProblems({ ...real, tickMin: 180 }).length > 0);
+  check("a reaper on no tick is caught", arithmeticProblems({ ...real, tickMin: null }).length > 0);
+  const tightCap = { ...real, capMinute: real.dueMinute + 60 };
+  check("the reaper's own tick decides when a passed-over briefing lands: hourly misses a cap an hour after it is due, five-minute makes it", arithmeticProblems({ ...tightCap, tickMin: 60 }).length > 0 && arithmeticProblems({ ...tightCap, tickMin: 5 }).length === 0);
+  check("the real reaper tick is read as the five-minute one", real.tickMin === 5);
   check("a poll slowed to an hour (the cadence moving without the deadline) is caught", arithmeticProblems({ ...real, pollMs: 60 * MIN }).length > 0);
   check("no worstMin is caught", arithmeticProblems({ ...real, worstMin: null }).length > 0);
   check("no due minute is caught", arithmeticProblems({ ...real, dueMinute: null }).length > 0);
@@ -179,8 +207,14 @@ if (process.argv.includes("--self-test")) {
   check("reap.ts no longer retrying a reaped briefing is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("retryFailedBriefing(", "noRetry(") }).length > 0);
   check("a literal deadline in claimDeadline.ts is caught", sourceProblems({ ...files, deadline: files.deadline.replace(/MORNING_CLAIM_ALLOWED_MS\s*=\s*CLAIM_POLLS\s*\*\s*MAC_POLL_EVERY_MS/, "MORNING_CLAIM_ALLOWED_MS = 20 * 60_000") }).length > 0);
   check("a literal 07:00 cutoff is caught", sourceProblems({ ...files, deadline: files.deadline.replace("const h = Math.floor(MAC_REST[0] / 60);", "const h = 7 * 60 / 60;") }).length > 0);
-  const hourly = files.worker.replace(/\n {8}\/\/ THE REAPER rides[\s\S]*?\n {8}\);\n/, "\n");
-  check("the reaper back on the hourly tick is caught", hourly !== files.worker && sourceProblems({ ...files, worker: hourly }).length > 0);
+  const unwired = files.worker.replaceAll("runBossReaper(", "runBossNothing(");
+  check("the reaper gone from the Worker's ticks is caught", unwired !== files.worker && sourceProblems({ ...files, worker: unwired }).length > 0);
+  const unfired = files.wrangler.replace(', "*/5 * * * *"', "");
+  check("the five-minute cron gone from wrangler.toml is caught", unfired !== files.wrangler && sourceProblems({ ...files, wrangler: unfired }).length > 0);
+  const handler = files.worker.indexOf("async scheduled(");
+  const moved = files.worker.slice(0, handler) + files.worker.slice(handler).replace("runBossReaper(", "runBossNothing(")
+    .replace("// THE HOURLY TICK", "runBossReaper(env);\n    // THE HOURLY TICK");
+  check("the reaper moved to the hourly tick is read as sixty minutes", moved !== files.worker && reaperTickMinutes(moved, files.wrangler) === 60);
   const failed = results.filter(([, ok]) => !ok);
   for (const [name, ok] of results) console.log(`${ok ? "ok  " : "FAIL"} ${name}`);
   if (failed.length) {
@@ -197,6 +231,7 @@ if (process.argv.includes("--self-test")) {
     process.exit(1);
   }
   const deadlineMin = (mod.CLAIM_POLLS * MAC_POLL_EVERY_MS) / MIN;
-  const retryClaimed = real.dueMinute + deadlineMin + 2 * (MAC_POLL_EVERY_MS / MIN);
-  console.log(`an-unclaimed-briefing-is-judged-while-the-morning-is-open: due ${hm(real.dueMinute)}, passed over after ${mod.CLAIM_POLLS} polls (${deadlineMin} min), retry claimed by ${hm(retryClaimed)}, worst run lands by ${hm(retryClaimed + real.worstMin)} before the ${hm(real.capMinute)} cap; with her Mac away the run is held until ${hm(MAC_REST[0])} and judged before the ${hm(real.emailMinutes.find((m) => m >= MAC_REST[0]))} email run; the reaper rides the five-minute tick. OK.`);
+  const reapedAt = Math.floor((real.dueMinute + deadlineMin) / real.tickMin) * real.tickMin + real.tickMin;
+  const retryClaimed = reapedAt + MAC_POLL_EVERY_MS / MIN;
+  console.log(`an-unclaimed-briefing-is-judged-while-the-morning-is-open: due ${hm(real.dueMinute)}, passed over after ${mod.CLAIM_POLLS} polls (${deadlineMin} min), reaped on the ${real.tickMin}-minute tick by ${hm(reapedAt)}, retry claimed by ${hm(retryClaimed)}, worst run lands by ${hm(retryClaimed + real.worstMin)} before the ${hm(real.capMinute)} cap; with her Mac away the run is held until ${hm(MAC_REST[0])} and judged by ${hm(Math.ceil(MAC_REST[0] / real.tickMin) * real.tickMin)}, before the ${hm(real.emailMinutes.find((m) => m >= MAC_REST[0]))} email run. OK.`);
 }
