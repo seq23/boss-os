@@ -159,15 +159,6 @@
           ]
         },
         {
-          "time": "22:15",
-          "tag": "me",
-          "text": "CI sweep: finds any repo with failing tests and fixes it (Tuesday and Saturday)",
-          "emails": false,
-          "refs": [
-            "ci-sweep"
-          ]
-        },
-        {
           "time": "7:30",
           "tag": "wf",
           "text": "Pre-seed watch: new pre-seed companies worth knowing",
@@ -420,15 +411,6 @@
       "label": "Saturday",
       "items": [
         {
-          "time": "22:15",
-          "tag": "me",
-          "text": "CI sweep: finds any repo with failing tests and fixes it (Tuesday and Saturday)",
-          "emails": false,
-          "refs": [
-            "ci-sweep"
-          ]
-        },
-        {
           "time": "4:00–8:00",
           "tag": "sl",
           "text": "Weekly upkeep for the side businesses, 15 min apart: ApprovalPrep's own weekly checks (Search Console results, Pinterest visits, the page refresh queue) and Dream Wedding's Pinterest refill",
@@ -603,9 +585,8 @@
     "capital-resume": {"owner": "Monique", "kind": "plumbing"},
     "catchups": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Contact conversations"}, "handled": {"count": "unavailable", "evidence": "Per-conversation catch-up receipt"}},
     "chatgpt-searches": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Buyer questions due on the search schedule"}, "handled": {"count": "unavailable", "evidence": "Captured search receipts per question"}},
-    "ci-sweep": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Failing default-branch checks"}, "handled": {"count": "unavailable", "evidence": "Per-check triage receipts"}},
-    "ci-sweep-resume": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "In-flight CI checks"}, "handled": {"count": "unavailable", "evidence": "Per-check resume receipts"}},
-    "ci-sweep-retry": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Retryable CI checks"}, "handled": {"count": "unavailable", "evidence": "Per-check retry receipts"}},
+    "whats-broken-night": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Stuck PRs and failing default-branch checks"}, "handled": {"count": "unavailable", "evidence": "Night records (prs.tsv) and the sweep verdict"}},
+    "whats-broken-list": {"owner": "Danielle", "kind": "plumbing"},
     "cloud-clock": {"owner": "Kendra", "kind": "plumbing", "call": "runBossCloudClock", "schedule": "boss-os-mail-alarm"},
     "cohesion": {"owner": "Zora", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Brain and skill rules"}, "handled": {"count": "unavailable", "evidence": "Per-rule cohesion receipts"}},
     "credentials": {"owner": "Kendra", "kind": "plumbing"},
@@ -1600,27 +1581,57 @@
       "macWindow": "HEAVY"
     },
     {
-      "id": "ci-sweep",
-      "name": "CI sweep",
-      "what": "Finds and fixes red checks across the repos.",
+      "id": "whats-broken-night",
+      "name": "What's broken: night pass",
+      "what": "Every night: lands each stuck PR that is green and complete (land-after; one needing a reviewer is listed for her, never landed), hands red PRs and PRs whose description land refuses to the Codex workers, and fixes red mains, through the CI sweep engine in its own state folder. Replaces the Tue/Sat CI sweep, its retry and its resume.",
       "business": "personal",
       "brand": "Repos",
       "system": "mac",
       "slots": [
-        "tue,sat 22:15"
+        "daily 22:00"
       ],
       "emails": true,
       "heavy": true,
       "trigger": {
         "launchd": [
-          "com.seq.ci-sweep"
+          "com.seq.whats-broken-night"
         ]
       },
       "output": {
         "floor": 0,
-        "reason": "A repair: it acts only on what is broken; nothing broken is the goal."
+        "reason": "A repair: a night with nothing stuck and every main green lands nothing by design; its OUTPUT line counts the PRs read, and a PR list it could not read is NOT READ (exit 3), never a quiet night."
       },
       "macWindow": "HEAVY"
+    },
+    {
+      "id": "whats-broken-list",
+      "name": "What's broken: morning list",
+      "what": "Every morning at 06:25: reads only last night's records (red mains from the sweep's last probe, every stuck PR and what the night did with it) into one HANDOFF block and one banner; no record, a stale one or an unread night says NOT READ, never all green.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "daily 06:25"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.whats-broken-list"
+        ]
+      },
+      "output": {
+        "metric": "morning lists written",
+        "floor": 1,
+        "runs": 2,
+        "reason": "Every morning writes one What's broken block, even when nothing is broken; a missing night record is NOT READ (exit 3)."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 2,
+        "measured": "2026-12-04",
+        "from": "whats-broken list on live GitHub with 9 stuck PRs and a 238-lane probe: 2.6 s; 2 used"
+      }
     },
     {
       "id": "drive-backup",
@@ -1903,52 +1914,6 @@
         "floor": 1,
         "runs": 2,
         "reason": "A night with sites due that checks 0 questions is FAIL (exit 1) or COULDNT-CHECK with its reason (exit 75), each a Notices line; a night with nothing left due says so."
-      },
-      "macWindow": "HEAVY"
-    },
-    {
-      "id": "ci-sweep-resume",
-      "name": "CI sweep resume",
-      "what": "Resumes a sweep the Mac's sleep interrupted.",
-      "business": "personal",
-      "brand": "Repos",
-      "system": "mac",
-      "slots": [
-        "every 300s"
-      ],
-      "emails": false,
-      "heavy": true,
-      "trigger": {
-        "launchd": [
-          "com.seq.ci-sweep-resume"
-        ]
-      },
-      "output": {
-        "floor": 0,
-        "reason": "A catch-up: it acts only when an earlier run did not finish."
-      },
-      "macWindow": "HEAVY"
-    },
-    {
-      "id": "ci-sweep-retry",
-      "name": "CI sweep retry",
-      "what": "Runs the sweep once more if the first did not end green.",
-      "business": "personal",
-      "brand": "Repos",
-      "system": "mac",
-      "slots": [
-        "tue,sat 22:20"
-      ],
-      "emails": true,
-      "heavy": true,
-      "trigger": {
-        "launchd": [
-          "com.seq.ci-sweep-retry"
-        ]
-      },
-      "output": {
-        "floor": 0,
-        "reason": "A catch-up: it acts only when an earlier run did not finish."
       },
       "macWindow": "HEAVY"
     },
