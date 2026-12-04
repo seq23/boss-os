@@ -11,7 +11,7 @@ export function codexAgentArgs(output: string, socket: string): string[];
 export function codexWebReceipts(log: string): string[];
 export function completedTools(log: string): string[];
 export function salvageHandoff(directive: string, call: Pick<SimoneCall, 'roster'> & { message: { body: string; thread_jobs?: unknown[] } }): { assignments: { employee: string; words: string }[]; dropped: string[] };
-export function simoneMemory(home: string): Promise<string>;
+export function simoneMemory(home: string, options?: { budget?: number }): Promise<string>;
 export const SIMONE_TOOLS: readonly string[];
 export function childEnvironment(env: NodeJS.ProcessEnv, home: string, settings: string, promptFile: string): NodeJS.ProcessEnv;
 export function launcherStop(result: {
@@ -21,13 +21,19 @@ export function launcherStop(result: {
   timedOut?: boolean;
   unavailable?: string | null;
   codexLimit?: { resets: string } | null;
-}): string | null;
+  log?: string;
+}, env?: NodeJS.ProcessEnv): { code: string; why: string } | null;
+export function claudeLimitIn(log: string): string | null;
+export function stopWhy(text: unknown, env?: NodeJS.ProcessEnv): string;
+export function launchWithin<T>(input: string, launch: () => Promise<T>): Promise<T | { log: string; successful: false; receipts: string[]; stop: string; why: string | null }>;
+export function bothEndings<T extends SimoneAttempt>(first: SimoneAttempt, second: T): T;
 
 interface SimoneAttempt {
   log: string;
   successful: boolean;
   receipts?: string[];
   stop?: string | null;
+  why?: string | null;
 }
 
 export function runSimone(options: {

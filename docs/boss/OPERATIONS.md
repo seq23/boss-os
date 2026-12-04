@@ -994,6 +994,23 @@ The existing Simone Mac poll runs
 owner’s words and separate context from the original mail. A fresh run reads `owner-notes.md`,
 `HANDOFF.md`, the latest daily note, and task sheets under `~/Work/simone`.
 
+**What a run is handed, and how its ending is recorded (4 Dec 2026).** The 3 December "GitHub
+workflows" unit failed `RUN_EXIT_1` twice. The cause was Claude's weekly limit: the session stream
+said "You've hit your weekly limit · resets Dec 4 at 7am", but ai-run counts a limit only when the
+whole output is a short notice, and Simone's stream-json output is longer, so Claude's exit 1 came
+through. `launcherStop` now reads the limit from the session itself (`claudeLimitIn`): it is
+`CLAUDE_LIMIT`, so Codex is not tried, it is never an empty run, and the task waits queued for the
+reset. The launcher's output was also dropped and the release carried a bare code, so the reason
+was recorded nowhere. The memory block is now bounded
+(`simoneMemory`, the numbers in `src/shared/boss/simoneBudget.mjs`): owner notes, handoff and the
+latest note first, then task sheets newest first until `SIMONE_MEMORY_CHARS`, with one line naming
+how many older sheets were left out. The whole child input is measured before the spawn; over
+`SIMONE_INPUT_CHARS` the run stops `SIMONE_INPUT_TOO_LARGE` with its size. Every stop is one value,
+a code and the launcher's own last line (`launcherStop`, credential-checked, 300 characters at most);
+when Claude and the Codex fallback both stop, both endings are named. `/release` takes that sentence
+as `why`, the task gets a `stop` event with it, and the "produced nothing" Notices line quotes it.
+A hand requeue gives back the empty-run and step counts.
+
 **Runs keep their finished work (28 Nov 2026).** The first wake of a Central day files one daily
 task per operating-inventory kind that has a miss, plus one for the rest of her daily work
 (`fileSimoneDaily`); with no inventory yet the day is one whole task. Each has its own steps,

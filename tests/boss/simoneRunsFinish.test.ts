@@ -203,3 +203,56 @@ it("a daily unit that is empty twice is told on Updates only", async () => {
   }
   expect(await all("SELECT needs_her FROM boss_task_notices WHERE task_id = ?", id)).toEqual([{ needs_her: 0 }]);
 });
+
+/*
+ * THE REASON TRAVELS (4 Dec 2026: the 3 Dec "GitHub workflows" unit failed RUN_EXIT_1 twice and her Notices
+ * line said only the code). The launcher's own sentence is a `stop` event and is quoted on the notice.
+ */
+it("an empty run's reason is recorded as a stop event and quoted on the second-run notice", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Check the workflows", body: "Check the workflows." });
+  const why = "error: argument list too long";
+  for (let n = 0; n < 2; n++) {
+    const call = (await claimSimone(env))!;
+    expect(await releaseSimone(env, id, call.lease, "RUN_EXIT_1", { zero: true, why })).toBe(true);
+  }
+  expect(await status(id)).toEqual({ status: "failed", error: "RUN_EXIT_1" });
+  const events = await all<{ detail: string }>("SELECT detail FROM task_events WHERE task_id = ? AND event = 'stop' ORDER BY ts", id);
+  expect(events.map((e) => JSON.parse(e.detail))).toEqual([{ code: "RUN_EXIT_1", why }, { code: "RUN_EXIT_1", why }]);
+  const [notice] = await all<{ body: string }>("SELECT body FROM boss_task_notices WHERE task_id = ?", id);
+  expect(notice!.body).toContain(`What the launcher said: ${why}`);
+});
+
+it("the release route takes a plain reason and refuses one carrying a credential or a malformed code", async () => {
+  const token = "olt_" + "c".repeat(64);
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
+  const headers = { authorization: `Bearer ${token}` };
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const post = (body: unknown) => apiJson("/api/simone/release", { method: "POST", headers, body });
+  const base = { id, lease: call.lease, code: "RUN_EXIT_1" };
+  expect((await post({ ...base, code: "run exit 1", why: "fine" })).status).toBe(400);
+  expect((await post({ ...base, why: 42 })).status).toBe(400);
+  expect((await post({ ...base, why: "x".repeat(601) })).status).toBe(400);
+  expect((await post({ ...base, why: `the key is ${env.SESSION_SECRET}` })).status).toBe(400);
+  expect((await post({ ...base, why: "error: argument list too long" })).body.data).toEqual({ released: true });
+  expect(await row("SELECT detail FROM task_events WHERE task_id = ? AND event = 'stop'", id))
+    .toEqual({ detail: JSON.stringify({ code: "RUN_EXIT_1", why: "error: argument list too long" }) });
+});
+
+it("a hand requeue gives a Simone task its empty-run and step counts back", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Again", body: "Try again." });
+  for (let n = 0; n < 2; n++) {
+    const call = (await claimSimone(env))!;
+    await releaseSimone(env, id, call.lease, "RUN_EXIT_1", { zero: true });
+  }
+  await env.DB.prepare("UPDATE tasks SET input = json_set(input, '$.simone_tool_steps', 7) WHERE id = ?").bind(id).run();
+  expect(await status(id)).toEqual({ status: "failed", error: "RUN_EXIT_1" });
+  const { status: code } = await apiJson(`/api/tasks/${id}/requeue`, { method: "POST" });
+  expect(code).toBe(200);
+  expect(await row("SELECT status, json_extract(input, '$.simone_zero_runs') AS zeros, json_extract(input, '$.simone_tool_steps') AS steps FROM tasks WHERE id = ?", id))
+    .toEqual({ status: "queued", zeros: null, steps: null });
+  // One empty run after the requeue is a retry, not an immediate failure.
+  const call = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, call.lease, "RUN_EXIT_1", { zero: true })).toBe(true);
+  expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
+});

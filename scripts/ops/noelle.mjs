@@ -382,13 +382,16 @@ export function runVerdict({ text, subtype }) {
   return { ok: false, code: "NOTHING_DONE", line: `NAMED STOP [NOTHING_DONE] ${out.slice(0, 300)}`, reply, skipped: [] };
 }
 
-/** Read the launcher outcome before judging the session's closing message. */
-export function endVerdict({ log, limited = false, stop = null }) {
+/**
+ * Read the launcher outcome before judging the session's closing message. A run's ending is made here, in one
+ * place: a code, plus the sentence the launcher printed when the caller has one (`why`).
+ */
+export function endVerdict({ log, limited = false, stop = null, why: said = null }) {
   const result = runResult(log);
   if (!limited && result.json) return { ...runVerdict(result), turns: result.turns };
   const code = limited ? "CLAUDE_LIMIT" : stop ?? "NO_CLAUDE_RESULT";
-  const why = limited ? "Claude is out of usage" : stop ? "the launcher returned no session result" : "the Claude session returned no result";
-  return { ok: false, code, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [], turns: result.turns };
+  const why = said || (limited ? "Claude is out of usage" : stop ? "the launcher returned no session result" : "the Claude session returned no result");
+  return { ok: false, code, why, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [], turns: result.turns };
 }
 
 /**

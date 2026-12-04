@@ -121,7 +121,8 @@ describe("a stop after real work keeps that work; an empty run is released as em
     const f = fixture();
     const run = async () => ({ log: "", successful: false, stop });
     expect(await runSimone({ api: f.api, run })).toEqual({ state: "retry", code: stop, id: "tsk_fixture" });
-    expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: stop } });
+    // The reason rides with the code (4 Dec 2026): never a bare code.
+    expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: stop, why: expect.stringMatching(/\S/) } });
   });
 
   it("a Claude limit result does not launch Codex or count as empty", async () => {
@@ -133,7 +134,7 @@ describe("a stop after real work keeps that work; an empty run is released as em
     });
     const fallback = async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" });
     expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
-    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT", why: "Claude is out of usage" });
   });
 
   it("an explained stop with no work is neither empty nor partial", async () => {

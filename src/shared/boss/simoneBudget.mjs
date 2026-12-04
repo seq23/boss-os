@@ -10,6 +10,14 @@
  *   every call still has turns left to write its reply.
  * - OPERATIONS_PAGE_ROWS: rows a page when she walks the full operating inventory. Page 0 is the
  *   summary (the faults with their ids and the counts) in one call.
+ *
+ * WHAT ONE RUN IS HANDED (4 Dec 2026: the 3 Dec "GitHub workflows" unit failed RUN_EXIT_1 twice with an
+ * empty session log; the memory block read every task sheet with no total, so it grew every day):
+ * - SIMONE_SHEET_CHARS: one memory file (a task sheet, the handoff, a note) is clipped to this.
+ * - SIMONE_MEMORY_CHARS: the whole memory block. Task sheets fill it newest first; the rest are named.
+ * - SIMONE_INPUT_CHARS: the whole child input (memory + prompt + context), handed to ai-run as one
+ *   argument. Well under macOS's 1 MiB argument limit (shared with the environment) and the context
+ *   window; above it the run stops before the spawn with SIMONE_INPUT_TOO_LARGE and the measured size.
  */
 export const SIMONE_TOOL_STEPS = 100;
 export const SIMONE_RUN_ATTEMPTS = 3;
@@ -17,3 +25,6 @@ export const SIMONE_RUN_TURNS = 140;
 export const OPERATIONS_PAGE_ROWS = 100;
 export const OPERATIONS_ATTENTION_ROWS = 120;
 export const OPERATIONS_SUMMARY_ISSUES = 60;
+export const SIMONE_SHEET_CHARS = 8_000;
+export const SIMONE_MEMORY_CHARS = 60_000;
+export const SIMONE_INPUT_CHARS = 400_000;

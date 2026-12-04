@@ -469,7 +469,104 @@ it.each([
   [{ code: null }, "RUN_EXIT_UNKNOWN"],
   [{ code: 0 }, null],
 ] as const)("names the launcher outcome for %j", (result, stop) => {
-  expect(launcherStop(result)).toBe(stop);
+  expect(launcherStop(result)?.code ?? null).toBe(stop);
+});
+
+/*
+ * THE 3 DEC "GITHUB WORKFLOWS" UNIT (4 Dec 2026): RUN_EXIT_1 twice, an empty session log, and no record of
+ * why anywhere. Each test below pins one of the three defects behind it.
+ */
+it("carries the launcher's own last line as the reason, never a credential", () => {
+  expect(launcherStop({ code: 1, err: "starting\nerror: argument list too long\n\n" }, {}))
+    .toEqual({ code: "RUN_EXIT_1", why: "error: argument list too long" });
+  expect(launcherStop({ code: 1, err: "NAMED STOP [TIME_CAP] the seat ran out of time" }, {}))
+    .toEqual({ code: "TIME_CAP", why: "the seat ran out of time" });
+  expect(launcherStop({ code: 3 }, {})).toEqual({ code: "RUN_EXIT_3", why: "the launcher exited 3 and printed nothing" });
+  expect(launcherStop({ code: 1, err: "x".repeat(900) }, {})!.why).toHaveLength(300);
+  const secret = "re_" + "A".repeat(32);
+  const leaked = launcherStop({ code: 1, err: `auth failed with ${secret}` }, { RESEND_API_KEY: secret })!;
+  expect(leaked.code).toBe("RUN_EXIT_1");
+  expect(leaked.why).not.toContain(secret);
+  expect(leaked.why).toMatch(/withheld/);
+});
+
+it("reads Claude's limit from the session stream when the launcher passes exit 1 through (the 3 Dec cause)", async () => {
+  // The real shape of every 3 Dec Simone session, from 06:00: an error result in Claude's own words, exit 1.
+  const notice = "You've hit your weekly limit · resets Dec 4 at 7am (America/Chicago) · out of usage credits";
+  const log = jsonl(
+    { type: "system", subtype: "init" },
+    { type: "rate_limit_event", rate_limit_info: { status: "rejected", rateLimitType: "seven_day" } },
+    { type: "assistant", error: "rate_limit", message: { content: [{ type: "text", text: notice }] } },
+    { type: "result", subtype: "success", is_error: true, result: notice },
+  );
+  expect(launcherStop({ code: 1, out: "", err: "", log }, {})).toEqual({ code: "CLAUDE_LIMIT", why: notice });
+  // An ordinary reply that merely mentions a limit is not the limit; a clean exit never is.
+  expect(launcherStop({ code: 1, log: jsonl(result("Your weekly limit reached the cap I set.")) }, {})!.code).toBe("RUN_EXIT_1");
+  expect(launcherStop({ code: 0, log }, {})).toBeNull();
+  // So the run is a usage limit: Codex is not tried, it is not an empty run, and the task waits for the reset.
+  const f = fixture();
+  const ending = launcherStop({ code: 1, log }, {})!;
+  const fallback = vi.fn();
+  const run = async () => ({ log, successful: false, receipts: [], stop: ending.code, why: ending.why });
+  expect(await runSimone({ api: f.api, run, fallback })).toMatchObject({ state: "retry", code: "CLAUDE_LIMIT" });
+  expect(fallback).not.toHaveBeenCalled();
+  const release = f.calls.find((r) => r.path === "/release")!.body as Record<string, unknown>;
+  expect(release.zero).toBeUndefined();
+  expect(release.code).toBe("CLAUDE_LIMIT");
+});
+
+it("bounds the memory block: newest task sheets first, the rest named, owner notes and handoff kept", async () => {
+  const { mkdir, mkdtemp, rm, utimes, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { simoneMemory } = await import("../scripts/ops/simone.mjs");
+  const { SIMONE_MEMORY_CHARS } = await import("../src/shared/boss/simoneBudget.mjs");
+  const home = await mkdtemp(join(tmpdir(), "simone-budget-"));
+  try {
+    await mkdir(join(home, "notes"));
+    await mkdir(join(home, "tasks"));
+    await writeFile(join(home, "owner-notes.md"), "OWNER-NOTES-KEPT");
+    await writeFile(join(home, "HANDOFF.md"), "HANDOFF-KEPT");
+    const start = Date.parse("2026-06-01T00:00:00Z") / 1000;
+    for (let n = 0; n < 200; n++) {
+      const file = join(home, "tasks", `sheet-${String(n).padStart(3, "0")}.md`);
+      await writeFile(file, `SHEET-${n}-START ${"words ".repeat(3_000)}`);
+      await utimes(file, start + n * 3600, start + n * 3600);
+    }
+    const memory = await simoneMemory(home);
+    expect(memory.length).toBeLessThanOrEqual(SIMONE_MEMORY_CHARS);
+    for (const kept of ["OWNER-NOTES-KEPT", "HANDOFF-KEPT", "SHEET-199-START", "SHEET-198-START"]) expect(memory).toContain(kept);
+    expect(memory).not.toContain("SHEET-0-START");
+    const shown = [...memory.matchAll(/SHEET-(\d+)-START/g)].map((m) => Number(m[1]));
+    expect(shown).toEqual([...shown].sort((a, b) => b - a));
+    expect(memory).toMatch(new RegExp(`${200 - shown.length} older task sheet\\(s\\) were left out`));
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+it("an input over the budget stops SIMONE_INPUT_TOO_LARGE before anything is spawned", async () => {
+  const { launchWithin } = await import("../scripts/ops/simone.mjs");
+  const { SIMONE_INPUT_CHARS } = await import("../src/shared/boss/simoneBudget.mjs");
+  const spawn = vi.fn(async () => ({ log: "", successful: true, receipts: [], stop: null }));
+  const stopped = await launchWithin("x".repeat(SIMONE_INPUT_CHARS + 1), spawn);
+  expect(spawn).not.toHaveBeenCalled();
+  expect(stopped).toMatchObject({ successful: false, stop: "SIMONE_INPUT_TOO_LARGE" });
+  expect((stopped as { why: string }).why).toContain(String(SIMONE_INPUT_CHARS + 1));
+  await launchWithin("x".repeat(SIMONE_INPUT_CHARS), spawn);
+  expect(spawn).toHaveBeenCalledTimes(1);
+});
+
+it("names both engines when Claude stops and the Codex fallback stops too, and sends the reason to /release", async () => {
+  const f = fixture();
+  const run = async () => ({ log: "", successful: false, receipts: [], stop: "RUN_EXIT_1", why: "error: argument list too long" });
+  const fallback = async () => ({ log: "", successful: false, receipts: [], stop: "CODEX_NO_OUTPUT", why: "Codex finished without writing a reply" });
+  expect(await runSimone({ api: f.api, run, fallback })).toMatchObject({ state: "retry", code: "CODEX_NO_OUTPUT", zero: true });
+  const release = f.calls.find((r) => r.path === "/release")!.body as { code: string; why: string; zero: boolean };
+  expect(release.code).toBe("CODEX_NO_OUTPUT");
+  expect(release.zero).toBe(true);
+  expect(release.why).toContain("Claude RUN_EXIT_1: error: argument list too long");
+  expect(release.why).toContain("Codex CODEX_NO_OUTPUT: Codex finished without writing a reply");
 });
 
 it("keeps automatic API credit out of Simone's launcher", () => {

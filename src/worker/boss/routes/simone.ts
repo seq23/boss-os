@@ -86,15 +86,20 @@ simone.post("/claim", async (c) => {
 
 simone.post("/release", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  const b = await c.req.json<{ id: string; lease: number; code: string; partial?: { text?: unknown; work?: unknown }; zero?: unknown }>().catch(() => null);
+  const b = await c.req.json<{ id: string; lease: number; code: string; why?: unknown; partial?: { text?: unknown; work?: unknown }; zero?: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.code !== "string" || !/^[A-Z0-9_]{1,50}$/.test(b.code)) throw badRequest("A task, lease and stop code are required.");
   const p = b.partial;
   if ((b.zero !== undefined && typeof b.zero !== "boolean") || (p !== undefined && (
     typeof p !== "object" || p === null || typeof p.text !== "string" || p.text.length > 20_000 || !Array.isArray(p.work) ||
     !p.work.length || p.work.length > 100 || p.work.some((item) => typeof item !== "string" || !item.trim() || item.length > 200))) ||
     (b.zero === true && p !== undefined)) throw badRequest("A partial result needs its reply and work receipts; a run with work is not empty.");
+  // The launcher's own sentence for the stop (4 Dec 2026): plain, bounded, and never a credential.
+  if (b.why !== undefined && (typeof b.why !== "string" || !b.why.trim() || b.why.length > 600 || containsCredential(b.why, c.env))) {
+    throw badRequest("A stop's reason is one plain sentence under 600 characters, with no credential in it.");
+  }
   return ok(c, { released: await releaseSimone(c.env, b.id, b.lease, b.code, {
     ...(p ? { partial: { text: p.text as string, work: p.work as string[] } } : {}), zero: b.zero === true,
+    ...(typeof b.why === "string" ? { why: b.why.trim() } : {}),
   }) });
 });
 

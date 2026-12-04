@@ -4,3 +4,6 @@ export declare const SIMONE_RUN_TURNS: number;
 export declare const OPERATIONS_PAGE_ROWS: number;
 export declare const OPERATIONS_ATTENTION_ROWS: number;
 export declare const OPERATIONS_SUMMARY_ISSUES: number;
+export declare const SIMONE_SHEET_CHARS: number;
+export declare const SIMONE_MEMORY_CHARS: number;
+export declare const SIMONE_INPUT_CHARS: number;
