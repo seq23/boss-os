@@ -32,7 +32,7 @@
  * model reads what a ruling means. A missing group is a named problem; a missing section, or a brain
  * that could not be read, is "rulings not read" and the business is held, never decided without them.
  */
-import { sectionBody, hasConfidential, stripConfidential } from "../brains/brain.mjs";
+import { sectionBody, hasConfidential, stripConfidential, SPRY_APP_BRAINS } from "../brains/brain.mjs";
 
 export const GROWTH_BRAINS = Object.freeze(["porch-and-party", "spry", "friends", "west-peek"]);
 /**
@@ -197,7 +197,7 @@ export function headingGroups(body) {
  * a "### " or "## " heading takes the text under it too (cut per group, the text below the heading
  * would keep no mark and reach the model).
  */
-export function rulingsFor(entry, md) {
+export function rulingsFor(entry, md, appMd) {
   const name = BRAIN_NAMES[entry?.brain] ?? entry?.brain;
   const none = (why) => ({ notRead: why, own: [], shared: [], problems: [`${entry.label}: rulings not read (${why})`] });
   if (md == null) return none(`the ${name} brain could not be read`);
@@ -213,6 +213,13 @@ export function rulingsFor(entry, md) {
   const starts = (h, w) => h.toLowerCase().startsWith(String(w).toLowerCase());
   const problems = [];
   const own = groups.filter((g) => starts(g.heading, entry.label));
+  // An app with its own brain (4 Dec 2026): its rulings are that brain's whole Settled decisions, private spans cut
+  // first; spry still gives the shared groups. Its brain unread holds the business, never decides without them.
+  if (SPRY_APP_BRAINS.includes(entry.key)) {
+    if (appMd == null) return none(`the ${entry.key} brain could not be read`);
+    const appBody = sectionBody(stripConfidential(appMd), "Settled decisions")?.trim();
+    if (written(appBody)) own.push({ heading: entry.label, body: appBody });
+  }
   if (!own.length) problems.push(`${entry.label} has no "### ${entry.label}" group in the ${name} brain's Settled decisions; it reads the shared rulings only`);
   const has = new Set((entry.channels ?? []).map((c) => c.channel));
   const shared = [];

@@ -46,3 +46,49 @@ describe("PUT /api/boss/brains/:slug refuses a save written one character per li
     expect(r.status).toBe(200);
   });
 });
+
+describe("PUT /api/boss/brains/:slug refuses a save that adds a second Settled decisions section", () => {
+  // 4 Dec 2026: a replace() with "$1" in its replacement glued "## Settled decisions" mid-line into a price.
+  beforeEach(async () => {
+    await env.DB.exec("DELETE FROM brain_revisions;");
+    for (const b of BRAINS) await env.DB.prepare(`UPDATE brains SET body_md = ? WHERE slug = ?`).bind(seedFor(b.slug, b.title), b.slug).run();
+  });
+  const stored = async (slug: string) => (await row<any>(`SELECT body_md FROM brains WHERE slug = ?`, slug))!.body_md as string;
+  const revisions = async (slug: string) => (await row<any>(`SELECT COUNT(*) AS n FROM brain_revisions WHERE slug = ?`, slug))!.n;
+
+  it("a whole-body save with a second heading glued mid-line: 400, stored brain unchanged, no revision", async () => {
+    const before = await stored("keepmyproof");
+    expect(before.match(/## Settled decisions/g)).toHaveLength(1);
+    const broken = before.replace("## Company", () => "## Company\n\n- Synthetic price line ## Settled decisions\n49.99 a year");
+    const r = await apiJson<any>("/api/brains/keepmyproof", { method: "PUT", body: { body_md: broken } });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.body)).toContain("second Settled decisions section; nothing was saved.");
+    expect(await stored("keepmyproof")).toBe(before);
+    expect(await revisions("keepmyproof")).toBe(0);
+  });
+
+  it("a section save whose text carries the heading: 400, stored brain unchanged", async () => {
+    const before = await stored("a-player-mode");
+    const r = await apiJson<any>("/api/brains/a-player-mode", { method: "PUT", body: { section: "Company", text: "Synthetic line.\n## Settled decisions\n- a ruling in the wrong place" } });
+    expect(r.status).toBe(400);
+    expect(await stored("a-player-mode")).toBe(before);
+    expect(await revisions("a-player-mode")).toBe(0);
+  });
+
+  it("a brain already broken can still be saved, and repaired back to one section", async () => {
+    const seed = await stored("spry");
+    const twice = seed.replace("## Company", () => "## Company\n\nSynthetic ## Settled decisions\nleftover");
+    await env.DB.prepare(`UPDATE brains SET body_md = ? WHERE slug = 'spry'`).bind(twice).run();
+    const keep = await apiJson<any>("/api/brains/spry", { method: "PUT", body: { body_md: twice + "\n" } });
+    expect(keep.status).toBe(200);
+    const fixed = await apiJson<any>("/api/brains/spry", { method: "PUT", body: { body_md: seed } });
+    expect(fixed.status).toBe(200);
+    expect((await stored("spry")).match(/## Settled decisions/g)).toHaveLength(1);
+  });
+
+  it("an ordinary whole-body save with one Settled section goes through", async () => {
+    const before = await stored("keepmyproof");
+    const r = await apiJson<any>("/api/brains/keepmyproof", { method: "PUT", body: { body_md: before.replace("## Company", () => "## Company\n\nSynthetic: a small app.") } });
+    expect(r.status).toBe(200);
+  });
+});

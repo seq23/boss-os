@@ -14,6 +14,7 @@
  */
 import type { Env } from "../env";
 import { GROWTH_BRAINS, growthSection, parseRoster, rosterProblems, BRAIN_NAMES, type RosterEntry } from "../../../shared/boss/growth/roster.mjs";
+import { SPRY_APP_BRAINS } from "../../../shared/boss/brains/brain.mjs";
 
 export const DIRECTOR = "emp_growth";
 export async function brainMd(db: D1Database, slug: string): Promise<string | null> {
@@ -33,5 +34,7 @@ export async function loadRoster(db: D1Database): Promise<{ roster: RosterEntry[
     try { const body = growthSection(slug, md); if (body) roster.push(...parseRoster(body, slug)); else problems.push(`${name}'s brain has no Growth section yet`); }
     catch (e) { problems.push(String((e as Error).message)); }
   }
+  // Each Spry Labs app's own brain, for its rulings only (rulingsFor); unread → null, and that business is held.
+  for (const slug of SPRY_APP_BRAINS) { try { mds[slug] = await brainMd(db, slug); } catch { mds[slug] = null; } }
   return { roster, problems: [...problems, ...rosterProblems(roster)], mds };
 }
