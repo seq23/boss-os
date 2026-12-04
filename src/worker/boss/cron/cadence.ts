@@ -210,3 +210,6 @@ export function vaultIsStale(now: number, lastCompletedAt: number | null): boole
  * backup skipped the week that mattered.
  */
 export const CHURN_TABLES = new Set(["system_events", "cron_runs"]);
+
+/** The smallest file that can be a real copy: even an empty schema's export is ~10 KB. Below it, broken. */
+export const SNAPSHOT_MIN_BYTES = 1024;

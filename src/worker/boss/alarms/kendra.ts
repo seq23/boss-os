@@ -27,6 +27,9 @@ import {
   KENDRA, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
+import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
+import { getSetting, setSetting } from "../lib/settings";
+import { appendMorningLines } from "../mail/morningSection";
 
 export type AlarmKind = "output_floor" | "stale_task" | "owner_mail";
 
@@ -268,6 +271,7 @@ export interface KendraResult {
   stale: { opened: string[]; kept: string[]; cleared: string[]; repairs?: number; held?: number };
   running: number;
   morning?: MorningVerdict | "not read";
+  vault?: VaultVerdict | "not read";
 }
 
 // ─── C. The morning email that did not go ────────────────────────────────────────────────────
@@ -336,6 +340,14 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     duties: 0, floors: { opened: [], kept: [], cleared: [] }, first_run: { opened: [], closed: [] },
     stale: { opened: [], kept: [], cleared: [], repairs: 0 }, running: 0,
   };
+
+  // ── D first: a broken backup is told even when a later check throws ─────────────────────────
+  out.vault = await vaultBackupCheck(env, now).catch(async (e: unknown) => {
+    const message = e instanceof Error ? e.message : String(e);
+    console.error(`kendra: the backup check did not run (${message})`);
+    await logEvent(env.DB, { level: "error", scope: "alarms", event: "vault_check_unread", lane: "ops", entityId: "kendra", detail: { message } }).catch(() => {});
+    return "not read" as const;
+  });
 
   // ── A and B: every live duty that declares a floor ─────────────────────────────────────────
   const { results: duties } = await env.DB.prepare(
@@ -461,6 +473,78 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
   // ── C: the morning email ───────────────────────────────────────────────────────────────────
   out.morning = await morningEmailCheck(env, now).catch((e: unknown) => { console.error(`kendra: the morning email check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
   return out;
+}
+
+// ─── D. The nightly backup that did not happen ───────────────────────────────────────────────
+
+/**
+ * THE BOSS OS NIGHTLY COPY, JUDGED EVERY HOUR (4 Dec 2026). The copy failed every night from 6 Nov to
+ * 3 Dec and nobody heard: it wrote "failed" into its own table and a line into the event log, and
+ * the drill that should have caught it never looked at it. Now a failed, stuck, missing or near-empty
+ * copy is ONE line in the Notices of her morning email the day it happens (repeated each day it stays
+ * broken), and a Kendra alarm with its repair task; a good copy closes the alarm.
+ *
+ * Judged per evening window (cron/cadence.ts, 20:00 Central). A failed or too-small copy is told at
+ * once; "no copy yet" waits VAULT_GRACE_MS after the window opens, and until then last night is judged.
+ */
+export const VAULT_ALARM_KEY = "output:vault-snapshot";
+export const VAULT_GRACE_MS = 4 * 3600_000;
+const VAULT_STUCK_MS = 45 * 60_000;
+const VAULT_NOTICED = "vault_backup_noticed_day";
+export type VaultVerdict = "ok" | "told" | "already told";
+
+interface SnapRow { id: string; ts: number; status: string; bytes: number | null }
+
+/** What is wrong with the copy for the window opening at `opensAt`, or null when it is good. Read only. */
+async function vaultProblem(env: Env, opensAt: number, now: number): Promise<string | null> {
+  const { results } = await env.DB.prepare(
+    `SELECT id, ts, status, bytes FROM vault_snapshots WHERE ts >= ? AND label != 'drill' ORDER BY ts DESC LIMIT 20`,
+  ).bind(opensAt).all<SnapRow>();
+  const rows = results ?? [];
+  if (rows.some((r) => (r.status === "complete" && Number(r.bytes ?? 0) >= SNAPSHOT_MIN_BYTES) || r.status === "skipped")) return null;
+  const small = rows.find((r) => r.status === "complete");
+  if (small) return `the copy holds only ${Number(small.bytes ?? 0)} bytes`;
+  const failed = rows.find((r) => r.status === "failed");
+  if (failed) {
+    const ev = await env.DB.prepare(`SELECT detail FROM system_events WHERE event = 'snapshot_failed' AND entity_id = ? ORDER BY ts DESC LIMIT 1`)
+      .bind(failed.id).first<{ detail: string }>();
+    let why = "no reason recorded";
+    try { why = String(JSON.parse(ev?.detail ?? "{}").message ?? why); } catch { /* keep the plain words */ }
+    return `the copy failed: ${why.replace(/\s+/g, " ").slice(0, 140)}`;
+  }
+  if (rows.some((r) => r.status === "pending" && now - r.ts > VAULT_STUCK_MS)) return "the copy started and never finished";
+  if (rows.some((r) => r.status === "pending")) return null; // still running: judged next hour
+  return "no copy was taken";
+}
+
+export async function vaultBackupCheck(env: Env, now = Date.now()): Promise<VaultVerdict> {
+  const tonight = snapshotWindowOpensAt(now);
+  const opened = tonight <= now ? tonight : snapshotWindowOpensAt(now - 86_400_000);
+  const fresh = await vaultProblem(env, opened, now);
+  // Inside the grace a missing copy is not yet a miss: last night must stand on its own.
+  const problem = fresh === "no copy was taken" && now - opened < VAULT_GRACE_MS
+    ? await vaultProblem(env, snapshotWindowOpensAt(opened - 86_400_000), now)
+    : fresh;
+  if (!problem) {
+    await clearAlarm(env, VAULT_ALARM_KEY, "a good nightly copy is in the vault", now);
+    return "ok";
+  }
+  const last = await env.DB.prepare(`SELECT ts, bytes FROM vault_snapshots WHERE status = 'complete' AND bytes >= ? ORDER BY ts DESC LIMIT 1`)
+    .bind(SNAPSHOT_MIN_BYTES).first<{ ts: number; bytes: number }>();
+  const newest = last ? centralDay(last.ts) : "none on record";
+  await raiseAlarm(env, {
+    key: VAULT_ALARM_KEY, kind: "output_floor",
+    text: `The Boss OS nightly backup is not working: ${problem}. Newest good copy: ${newest}. Read the snapshot_failed events and routes/vault.ts takeSnapshot, fix the cause at source, then take one by hand (POST /api/boss/vault/snapshots) and prove it restores (scripts/backup/vault-drill.mjs)`,
+  }, now);
+  const day = centralDay(now);
+  if ((await getSetting(env.DB, VAULT_NOTICED)) === day) return "already told";
+  const { problems } = await appendMorningLines(env.DB, {
+    section: "notices", job: "kendra-vault-backup", day, now,
+    lines: [{ key: `backup:boss-vault:${day}`, text: `Boss OS nightly backup: NOT WORKING — ${problem}; newest good copy ${newest}; Kendra has the repair`, links: [] }],
+  });
+  if (problems.length) throw new Error(`NAMED STOP [VAULT_NOTICE_REFUSED] ${problems.join("; ")}`);
+  await setSetting(env.DB, VAULT_NOTICED, day);
+  return "told";
 }
 
 /** Open alarms only the owner can fix, for her Today. */
