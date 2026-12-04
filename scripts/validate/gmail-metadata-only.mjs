@@ -116,8 +116,10 @@ const CONTENT_EXCEPTIONS = new Map([
         && /fetch\(endpoint, \{\s*method: "GET",[\s\S]+?redirect: "error"/.test(src)
         && !/messages\/send|drafts\/send|gmail\.(?:modify|compose|send)/.test(src),
       "Gmail access is GET only, checks the exact host and read paths and refuses redirects"],
-      [(src) => /listLpTargets\(access, query, readGmailJson\)/.test(src)
-        && /lpReplyThread\(id, access, readGmailJson\)/.test(src)
+      // 4 Dec 2026: Toni's reads go through toniGmailRead, which is readGmailJson with more tries and nothing else.
+      [(src) => /export const toniGmailRead = \(url, access, options = \{\}\) => readGmailJson\(url, access, \{ tries: TONI_GMAIL_TRIES, \.\.\.options \}\);/.test(src)
+        && /listLpTargets\(access, query, toniGmailRead\)/.test(src)
+        && /lpReplyThread\(id, access, toniGmailRead\)/.test(src)
         && /read = readAnyModel/.test(src) && !/writeFileSync|console\.log/.test(src),
       "use the existing paginated Gmail and full-thread readers, use the shared model route and do not log or write raw messages"],
     ],
