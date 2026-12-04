@@ -132,6 +132,17 @@ describe("your-day: outcome verdicts lead Done for you", () => {
     expect(b[0]!.tone).toBe("red");
     expect(b[0]!.lines).toEqual([TEXT, "x: NOT WORKING — y"]);
   });
+  it("shows the latest outcome for a PR, keeping failures on other PRs visible", () => {
+    const bad = line(TEXT, KEY);
+    const pending = line("boss-os #557 decisions: NOT CHECKED — the worker is queued", "outcome:seq23/boss-os#557:not-checked:2026-11-26");
+    const good = line("boss-os #557 decisions: working — saw 11", "outcome:seq23/boss-os#557:working");
+    const other = line("Other PR: NOT WORKING — observed failure", "outcome:seq23/boss-os#558:not-working");
+    expect(outcomeBanners([bad, pending])).toEqual([]);
+    expect(outcomeBanners([bad, pending, good, other])[0]!.lines).toEqual([other.text]);
+    expect(outcomeBanners([good, bad])[0]!.lines).toEqual([TEXT]);
+    expect(doneText(day([bad, pending, good]))).toContain("decisions: working");
+    expect(doneText(day([bad, pending, good]))).not.toContain("not checked");
+  });
   it("a working verdict already told is not told again; a NOT CHECKED one carries its day, so it shows each morning", () => {
     const w = line("seq-bin #168 verdicts posted: working — saw 2", "outcome:seq23/seq-bin#168:working");
     expect(doneText(day([w]))).toContain("seq-bin verdicts posted: working — saw 2");

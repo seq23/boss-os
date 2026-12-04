@@ -941,8 +941,21 @@ export function outcomeRank(line) {
  * ("the next-day live check posts its verdict … 'NOT WORKING' when it fails"). Pure.
  */
 export const isNotWorking = (l) => typeof l === "object" && String(l?.key ?? "").startsWith("outcome:") && String(l.key).endsWith(":not-working");
+
+function latestOutcomeLines(lines) {
+  const seen = new Set();
+  // Morning sections append notices in arrival order. Only the latest verdict for a PR is current.
+  return [...lines].reverse().filter((line) => {
+    const pr = /^outcome:([\w.-]+\/[\w.-]+#\d+):(?:working|not-working|not-checked:\d{4}-\d{2}-\d{2})$/.exec(String(line?.key ?? ""))?.[1];
+    if (!pr) return true;
+    if (seen.has(pr)) return false;
+    seen.add(pr);
+    return true;
+  }).reverse();
+}
+
 export function outcomeBanners(lines) {
-  const bad = (lines ?? []).filter(isNotWorking).map((l) => String(l.text ?? "").trim()).filter(Boolean);
+  const bad = latestOutcomeLines(lines ?? []).filter(isNotWorking).map((l) => String(l.text ?? "").trim()).filter(Boolean);
   return bad.length ? [{ tone: "red", title: bad.length === 1 ? "NOT WORKING: one thing checked live last night" : `NOT WORKING: ${bad.length} things checked live last night`, lines: bad }] : [];
 }
 
@@ -1304,7 +1317,12 @@ export function buildDay(data, now = Date.now()) {
   const spirit = spiritRaw && spiritItems.length ? { ...spiritRaw, items: spiritItems } : null;
   const ancestral = ancestralLine(data.spirit ?? null);
   // The prospects producer's count line is in "Prospect emails" when that loaded; not said twice.
-  for (const name of DONE_SOURCES.filter((n) => !(data.prospects && n === "prospects"))) for (const l of (m[name]?.lines ?? []).filter((x) => !isNotWorking(x))) doneRaw.push(typeof l === "string" ? { text: l, links: [] } : { links: [], ...l });
+  for (const name of DONE_SOURCES.filter((n) => !(data.prospects && n === "prospects"))) {
+    const lines = m[name]?.lines ?? [];
+    for (const l of (name === "notices" ? latestOutcomeLines(lines) : lines).filter((x) => !isNotWorking(x))) {
+      doneRaw.push(typeof l === "string" ? { text: l, links: [] } : { links: [], ...l });
+    }
+  }
   doneRaw.sort((a, b) => outcomeRank(a) - outcomeRank(b));
   const doneOnce = doneForYou(doneRaw, { told: new Set(data.told?.done ?? []), max: MAX_DONE });
   const done = doneOnce.all.map((l) => { const id = idFor("done", l.text); return { ...l, id, screen: itemUrl(today, id) }; }).filter((l) => !isGone(l.id));
