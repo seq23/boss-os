@@ -604,8 +604,15 @@ it("archives an attachment without invoking a Worker model before Simone claims 
     "--fixture--", "",
   ].join("\r\n");
   let used = 0;
+  const readPrompts: string[] = [];
+  // Her words get the door's first read (4 Dec 2026, "The first read reads every door, not mail only"); the attachments
+  // are never transcribed, converted or shown to any model before Simone claims the mail.
   const localEnv = { ...env, BOSS_EXTRA_OWNER_SENDERS: owner, AI: {
-    run: async () => { used += 1; return { text: "This recording is evidence only." }; },
+    run: async (model: string, input: { messages?: Array<{ content: string }> }) => {
+      if (/whisper/.test(model)) { used += 1; return { text: "This recording is evidence only." }; }
+      readPrompts.push(JSON.stringify(input?.messages ?? []));
+      return { response: "{}" };
+    },
     toMarkdown: async () => { used += 1; return []; },
   } } as unknown as typeof env;
   const received = await handleBossInboundMail({
@@ -614,6 +621,9 @@ it("archives an attachment without invoking a Worker model before Simone claims 
   }, localEnv);
   expect(received.outcome).toBe("SIMONE_QUEUED");
   expect(used).toBe(0);
+  expect(readPrompts.join("\n"), "the first read saw her words").toContain("Please review my written notes.");
+  expect(readPrompts.join("\n"), "no attachment reaches the first read").not.toContain("An attached note");
+  expect(readPrompts.join("\n")).not.toContain("Zml4dHVyZS1hdWRpbw==");
   const call = (await claimSimone(env))!;
   expect(call.message.body).toContain("Please review my written notes.");
   expect(call.message.body).not.toContain("An attached note");

@@ -2151,6 +2151,48 @@
       }
     },
     {
+      "id": "simone-chief-of-staff",
+      "initiative": "Simone as Chief of Staff (asks closed within a day, NOT WORKING count)",
+      "business": "personal",
+      "owner": "Simone · your morning email and Scorecard",
+      "result": "Sequoia's asks closed within 24 hours and monthly catch-all supervision catching misses",
+      "jobs": [],
+      "start": "2026-12-03",
+      "first": {
+        "label": "asks closed within 24 hours (last 30 days)",
+        "unit": "%",
+        "by": 30,
+        "floor": {
+          "op": ">=",
+          "value": 85
+        },
+        "reader": "d1",
+        "params": {
+          "db": "boss-os",
+          "sql": "SELECT CASE WHEN COUNT(*) = 0 THEN NULL ELSE ROUND(100.0 * SUM(status = 'done' AND (finished_at - created_at) <= 86400000) / COUNT(*), 1) END AS n FROM tasks WHERE employee_id = 'emp_chief' AND created_at >= :since_ms",
+          "days": 30
+        }
+      },
+      "real": {
+        "label": "tasks completed without failing (last 30 days)",
+        "unit": "%",
+        "by": 60,
+        "floor": {
+          "op": ">=",
+          "value": 90
+        },
+        "reader": "d1",
+        "params": {
+          "db": "boss-os",
+          "sql": "SELECT CASE WHEN COUNT(*) = 0 THEN NULL ELSE ROUND(100.0 * SUM(status = 'done') / COUNT(*), 1) END AS n FROM tasks WHERE employee_id = 'emp_chief' AND created_at >= :since_ms",
+          "days": 30
+        }
+      },
+      "versionB": {
+        "text": "Audit which ask types timed out or lacked a send/draft tool, hand off busy work to the worker desk, and tighten the daily intake prompt."
+      }
+    },
+    {
       "id": "dw-phone-app",
       "initiative": "Dream Wedding phone app",
       "business": "spry",
@@ -2645,6 +2687,10 @@
     "mac-cleanup": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "red-jobs": {
+      "kind": "system",
+      "why": "Kendra's daily list of Mac jobs whose last run exited nonzero; it checks the system and has no customer result of its own."
     },
     "mail-tail": {
       "kind": "system",

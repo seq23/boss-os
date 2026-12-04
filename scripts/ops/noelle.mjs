@@ -382,6 +382,15 @@ export function runVerdict({ text, subtype }) {
   return { ok: false, code: "NOTHING_DONE", line: `NAMED STOP [NOTHING_DONE] ${out.slice(0, 300)}`, reply, skipped: [] };
 }
 
+/** Read the launcher outcome before judging the session's closing message. */
+export function endVerdict({ log, limited = false, stop = null }) {
+  const result = runResult(log);
+  if (!limited && result.json) return { ...runVerdict(result), turns: result.turns };
+  const code = limited ? "CLAUDE_LIMIT" : stop ?? "NO_CLAUDE_RESULT";
+  const why = limited ? "Claude is out of usage" : stop ? "the launcher returned no session result" : "the Claude session returned no result";
+  return { ok: false, code, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [], turns: result.turns };
+}
+
 /**
  * `finish <dir> <log> <slot> <kind> [usage-limited] [transcript]` → finish()'s options. The try comes from
  * NOELLE_TRY; one that cannot be read leaves no retry, so the stop reaches her Notices now.
@@ -391,13 +400,8 @@ export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, 
 }
 
 export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
-  const r = runResult(log);
-  const result = r.json ? runVerdict(r) : {
-    ok: false, code: "NO_CLAUDE_RESULT", line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", skipped: [],
-  };
-  let v = limited
-    ? { ok: false, code: "CLAUDE_LIMIT", line: "NAMED STOP [CLAUDE_LIMIT] Claude is out of usage", reply: "", skipped: [] }
-    : result;
+  const verdict = endVerdict({ log, limited });
+  let v = verdict;
   const memoryStop = handoffStop(home, wake?.runId === runId ? wake : null, runId);
   if (memoryStop === "HANDOFF_NOT_WRITTEN" && v.ok) {
     // Her output is real; the missing handoff is one skipped piece, named, never a zeroed run.
@@ -426,7 +430,7 @@ export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR
   const final = !v.ok && !call && !retryLeft({ tries, code: v.code, nowMs });
   const skipped = v.ok ? v.skipped.map((x) => ({ code: x.code, why: x.line.replace(/^NAMED STOP \[[A-Z0-9_]+\]\s*/, "").slice(0, 200) })) : [];
   const line = `${v.line}${skipped.length ? ` · skipped: ${skipped.map((x) => x.code).join(", ")}` : ""}${refusalNote(refused)}${final ? " · no retry left today; Notices has it for Sequoia" : !v.ok && !call ? " · today's one retry is next" : ""}`;
-  const done = await api("POST", "/done", { id: runId, day: wake?.monthly?.day ?? state.day, slot: call ? call.slot : slot, kind, state: v.ok ? "done" : "stopped", stops: v.ok ? [] : [v.code], turns: r.turns, line: line.slice(0, 600), reads, final, tries, skipped });
+  const done = await api("POST", "/done", { id: runId, day: wake?.monthly?.day ?? state.day, slot: call ? call.slot : slot, kind, state: v.ok ? "done" : "stopped", stops: v.ok ? [] : [v.code], turns: verdict.turns, line: line.slice(0, 600), reads, final, tries, skipped });
   let said = "";
   if (call && limited) {
     const release = await api("POST", "/call/release", { task_id: call.task_id, stop: CLOUD_STOP });
@@ -441,7 +445,7 @@ export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR
       said = res.gave_up ? " call answered with its stop (last try)" : res.waits ? " call waits 2 hours (usage)" : " call back to waiting";
     }
   }
-  return { ok: v.ok, final, code: v.code, skipped, out: v.ok ? `${line} (${r.turns} turns;${said || " no call"})` : `${line}${said ? ` ·${said}` : ""}`, notices: done?.notices ?? 0 };
+  return { ok: v.ok, final, code: v.code, skipped, out: v.ok ? `${line} (${verdict.turns} turns;${said || " no call"})` : `${line}${said ? ` ·${said}` : ""}`, notices: done?.notices ?? 0 };
 }
 
 // ─── Her tools ─────────────────────────────────────────────────────────────────

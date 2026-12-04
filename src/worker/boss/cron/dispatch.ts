@@ -27,6 +27,7 @@ import { CATCH_UP_MINUTES, clockRows, dueJobs, formatIn, type DueJob } from "../
 import { raiseAlarm, clearAlarm } from "../alarms/kendra";
 import { logEvent } from "../lib/log";
 import { newId } from "../lib/id";
+import { appToken } from "./githubApp";
 import { centralDay } from "../../../shared/boss/alarms/rules.mjs";
 
 /** One repository on one fixed host: never read from a request. */
@@ -100,7 +101,7 @@ async function claim(env: Env, j: Slot, now: number): Promise<boolean> {
 
 async function dispatch(j: Slot, token: string | undefined, now: number, fetchImpl: Fetch): Promise<DispatchResult> {
   if (!token) {
-    return { status: "no_token", detail: "the Worker holds no GITHUB_SEQ23_PAT, so it cannot fire the job on GitHub" };
+    return { status: "no_token", detail: "the Worker holds neither the boss-os-clock app keys nor GITHUB_SEQ23_PAT, so it cannot fire the job on GitHub" };
   }
   try {
     const res = await fetchImpl(DISPATCH_URL, {
@@ -169,7 +170,9 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
     }
     if (!(await claim(env, j, now))) { out.already.push(j.key); continue; }
 
-    const result = await dispatch(j, env.GITHUB_SEQ23_PAT, now, fetchImpl);
+    // Boss OS's own GitHub quota first (4 Dec 2026, githubApp.ts); her PAT only when the app cannot mint.
+    const app = await appToken(env, now, fetchImpl);
+    const result = await dispatch(j, app.token ?? env.GITHUB_SEQ23_PAT, now, fetchImpl);
     // Leave two five-minute ticks after the quota frees (a tick can land seconds late), within the
     // absolute 90-minute slot cap.
     const next = result.retryAfter;

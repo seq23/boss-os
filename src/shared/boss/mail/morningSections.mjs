@@ -57,6 +57,8 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   { name: "bounces", label: "Bounces", expect: null },
   { name: "notices", label: "Notices", expect: null },
   { name: "operations", label: "Simone’s operating check", expect: null },
+  // red-jobs.mjs daily 06:25 (Mac, Kendra): every com.seq job whose last run exited nonzero; an empty all clear.
+  { name: "red_jobs", label: "Kendra's red Mac jobs", expect: DAILY, catchUp: "red:jobs" },
   // Every real reply to an agent's email, as Decide cards (owner, 28 Nov 2026: office replies never
   // reached her). Simone writes it on every tick (scripts/ops/agent-replies.mjs), an empty copy when none.
   { name: "agent_replies", label: "Replies to your agents' emails", expect: DAILY, catchUp: "agent-replies" },

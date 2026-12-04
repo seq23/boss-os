@@ -143,13 +143,24 @@ function chain(calls, tool, projectId, runId, extra = () => true) {
  * The week for one site, built from the stash alone: { block } in readSite's shape (lanes empty, the
  * session's go in later), or { stop, why }. Never a number the stash does not hold.
  */
+/**
+ * The site's OpenSEO project from the newest project list read: { project }, or { stop, why } (no list read, or
+ * no project whose domain is the site's). One lookup, shared by the week and the estimate.
+ */
+function projectFor(calls, site) {
+  const projects = calls.filter((c) => c.tool === "list_projects" && !c.p.error).at(-1);
+  if (!projects) return { stop: "OPENSEO_UNREACHABLE", why: "the project list was never read" };
+  const project = (projects.p.data.projects ?? []).find((x) => host(x.domain) === host(site));
+  if (!project) return { stop: "OPENSEO_NO_TRACKER", why: `OpenSEO has no project for ${site}` };
+  return { project };
+}
+
 export function weekFromStash(rows, site) {
   const calls = read(Array.isArray(rows) ? rows : []);
   const stop = (s, why) => ({ stop: s, why });
-  const projects = calls.filter((c) => c.tool === "list_projects" && !c.p.error).at(-1);
-  if (!projects) return stop("OPENSEO_UNREACHABLE", "the project list was never read");
-  const project = (projects.p.data.projects ?? []).find((x) => host(x.domain) === host(site));
-  if (!project) return stop("OPENSEO_NO_TRACKER", `OpenSEO has no project for ${site}`);
+  const found = projectFor(calls, site);
+  if (found.stop) return stop(found.stop, found.why);
+  const { project } = found;
   const tr = calls.filter((c) => c.tool === "get_ai_visibility_tracker" && c.input.projectId === project.id && !c.p.error).at(-1);
   if (!tr) return stop("OPENSEO_SHORT_READ", "the tracker was never read");
   const t = tr.p.data;
@@ -187,6 +198,34 @@ export function weekFromStash(rows, site) {
       lanes: [],
     },
   };
+}
+
+/**
+ * OpenSEO's own weekly estimate per site, read by CODE from the stash (2 Dec 2026). Until then the session
+ * typed `ESTIMATE <host> <n>` into the log and the money check read that line; on 25 Nov and 2 Dec the run
+ * exited 10 because weddingplannerfree.com has no OpenSEO project, so the session rightly priced nothing for
+ * it, and the check called the whole week unread. Now, per host:
+ *   · { credits: n }      its newest successful `estimate_ai_visibility_cost` for its project, weekly;
+ *   · { credits: null }   it has a tracker (or its tracker was never read) and no readable weekly estimate:
+ *                         the money check stops on it, unknown is never "within plan";
+ *   · { unpriced: why }   nothing to price: no project list read, no project for the domain, or no tracker.
+ */
+export function estimatesFromStash(rows, sites) {
+  const calls = read(Array.isArray(rows) ? rows : []);
+  const out = {};
+  for (const site of sites ?? []) {
+    const h = host(site);
+    const found = projectFor(calls, h);
+    if (found.stop) { out[h] = { unpriced: found.why }; continue; }
+    const pid = found.project.id;
+    const tr = calls.filter((c) => c.tool === "get_ai_visibility_tracker" && c.input.projectId === pid && !c.p.error).at(-1);
+    if (tr && !tr.p.data.tracker) { out[h] = { unpriced: "OpenSEO has no answer tracker for this site" }; continue; }
+    const est = calls.filter((c) => c.tool === "estimate_ai_visibility_cost" && c.input.projectId === pid && !c.p.error
+      && (c.input.scheduleInterval ?? c.p.data.scheduleInterval) === "weekly").at(-1);
+    const n = est ? Number(est.p.data.costCredits) : NaN;
+    out[h] = { credits: est && est.p.data.costCredits != null && Number.isFinite(n) && n >= 0 ? n : null };
+  }
+  return out;
 }
 
 /** Read the stash file's lines; a line that does not parse is dropped and counted, never guessed at. */

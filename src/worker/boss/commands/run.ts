@@ -170,6 +170,32 @@ export async function sendApprovedEmail(env: Env, id: string, now = Date.now()):
   return { sent: true, line: `Sent to ${spec.recipient_name ? `${spec.recipient_name} (${spec.to})` : spec.to} from ${spec.from_mailbox}.` };
 }
 
+/**
+ * SIMONE'S OWN-ADDRESS SEND (29 Nov 2026 CoS plan, Step 3).
+ * Called only after `validateSimoneOwnSend` has verified: from === simone@sequoiataylor.com,
+ * never in Sequoia's name, no money ask, never spry.vc, within daily cap, one per recipient per task.
+ * Lives in commands/run.ts so all `sendOne` calls stay in one audited module (`validate:no-spry-sender`).
+ */
+export async function sendAsSimoneCommand(
+  env: Env,
+  input: { command_id: string; from: string; to: string; subject: string; text: string },
+  now = Date.now(),
+): Promise<{ ok: true; messageId: string } | { ok: false; why: string }> {
+  const out = await sendOne(env, input);
+  if (!out.ok) {
+    await env.DB.prepare(`UPDATE boss_commands SET state = 'failed', result = ?, updated_at = ? WHERE id = ?`)
+      .bind(JSON.stringify({ error: out.why }), now, input.command_id).run();
+    return out;
+  }
+  await env.DB.prepare(`UPDATE boss_commands SET state = 'sent', result = ?, updated_at = ? WHERE id = ?`)
+    .bind(JSON.stringify({ message_id: out.messageId, sent_at: now }), now, input.command_id).run();
+  await audit(env.DB, {
+    actor: "simone", lane: "ops", entityType: "boss_command", entityId: input.command_id,
+    action: "simone_own_address_sent", detail: { from: input.from, to: input.to, message_id: out.messageId },
+  });
+  return out;
+}
+
 /** Her Send (tap or reply). Approves exactly what she was shown, then sends or holds. */
 export async function approveAndSend(env: Env, row: CommandRow, now = Date.now()): Promise<string> {
   if (row.state !== "shown") return row.state === "sent" ? "That email has already gone." : "There is no draft waiting for your Send on this one yet.";

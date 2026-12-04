@@ -64,7 +64,7 @@ source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/flock.sh"  # one run
 # Each pass's exit code goes to $RCS, so a pass that lost the network (13) is told apart from one
 # that fixed nothing.
 repo_worker() {
-  local round="$1" r="$2" lines="$3" n ids rr rc pass_started
+  local round="$1" r="$2" lines="$3" n ids rr rc pass_started chunk=0
   while read -r rr n ids; do
     [ -n "$rr" ] || continue
     say "round $round: $rr ($n briefs)"
@@ -72,13 +72,19 @@ repo_worker() {
     SR_SCOPE_REPO="$rr" SR_SCOPE_BRIEFS="$ids" bash scripts/ops/ahrefs-audit-fix.sh >> "$LOG" 2>&1 < /dev/null
     rc=$?
     # Snapshot before the next chunk replaces this repo's findings. Missing output is not a blocker proof.
-    node --input-type=module -e '
-      import {readFileSync, writeFileSync, statSync} from "node:fs";
+    # The directory is fresh each round, and the chunk number stays short even for long brief IDs.
+    chunk=$((chunk + 1))
+    local snapshot="$STATE_DIR/round-rows/$r-$chunk.json"
+    if ! node --input-type=module -e '
+      import {readFileSync, writeFileSync, renameSync, statSync} from "node:fs";
       const [file, out, started] = process.argv.slice(1);
       let rows; try { if (statSync(file).mtimeMs >= +started) rows = JSON.parse(readFileSync(file, "utf8")).findings; } catch {}
       if (!Array.isArray(rows) || !rows.length) rows = [{disposition:"missing"}];
-      writeFileSync(out, JSON.stringify(rows));
-    ' "$HOME/.boss-os/site-audit/sr-$rr/findings.json" "$STATE_DIR/round-rows/$rr-$ids.json" "$pass_started"
+      writeFileSync(`${out}.tmp`, JSON.stringify(rows));
+      renameSync(`${out}.tmp`, out);
+    ' "$HOME/.boss-os/site-audit/sr-$rr/findings.json" "$snapshot" "$pass_started" 2>/dev/null; then
+      say "NOTE [NO_ROUND_SNAPSHOT] could not write $snapshot"
+    fi
     say "  $rr pass exited rc=$rc"
     echo "$rr $rc" >> "$RCS"
   done <<< "$lines"
@@ -284,7 +290,7 @@ main() {
         import {readdirSync,readFileSync} from "node:fs";
         import {fixedNothingCause} from "./src/shared/boss/searchReadiness/orphanPr.mjs";
         const dir=process.argv[1];
-        const c=fixedNothingCause(readdirSync(dir).flatMap(f=>JSON.parse(readFileSync(`${dir}/${f}`,"utf8"))));
+        const c=fixedNothingCause(readdirSync(dir).filter(f=>f.endsWith(".json")).flatMap(f=>JSON.parse(readFileSync(`${dir}/${f}`,"utf8"))));
         if (c.code) console.log(`${c.code}\t${c.sentence}`);
       ' "$STATE_DIR/round-rows")"
       CAUSE_CODE="$(printf '%s' "$CAUSE" | cut -f1)"; BLOCKERS="$(printf '%s' "$CAUSE" | cut -f2-)"

@@ -15,6 +15,7 @@
  * the record is incomplete. `validate:comment-act-instructed` pins all three facts.
  */
 
+import { classifyAtDoor, declaredRow } from "../intake/taskRead";
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, notFound } from "../lib/http";
@@ -90,17 +91,21 @@ commentWatch.post("/", async (c) => {
   const taskId = needsHer ? newId("tsk") : null;
   const stmts: D1PreparedStatement[] = [];
   if (taskId) {
+    // Every door is read first (intake/taskRead.ts); this door's own row stands, and the read may only tighten it.
+    const title = `${fresh.length} comment${fresh.length === 1 ? " on the channel needs" : "s on the channel need"} your word`;
+    const { classification: cl, read } = await classifyAtDoor(c.env, "comment_watch", {
+      title, prompt: fresh.map((it) => `${it.proposed_action}: ${it.text.slice(0, 300)}`).join("\n").slice(0, 4000),
+    }, { declared: declaredRow({ kind: "ops", assignment: "AI_DRAFT", risk: "low", sensitivity: "private", reason: "The comment digest's own task." }), now });
     stmts.push(c.env.DB
       .prepare(
         `INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at,
-                            intake_kind, execution_assignment, risk, sensitivity, cost_mode)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+                            intake_kind, execution_assignment, risk, sensitivity, audience, cost_mode)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       )
       .bind(
-        taskId, duty.lane, duty.employee_id,
-        `${fresh.length} comment${fresh.length === 1 ? " on the channel needs" : "s on the channel need"} your word`,
-        JSON.stringify({ kind: TASK_KIND, digest_id: id, duty_id: DUTY_ID, item_count: fresh.length }),
-        "awaiting_approval", now, "ops", "AI_DRAFT", "low", "private", "NORMAL",
+        taskId, duty.lane, duty.employee_id, title,
+        JSON.stringify({ kind: TASK_KIND, digest_id: id, duty_id: DUTY_ID, item_count: fresh.length, first_read: read }),
+        "awaiting_approval", now, cl.intakeKind, cl.executionAssignment, cl.risk, cl.sensitivity, cl.audience, "NORMAL",
       ));
   }
   stmts.push(c.env.DB
@@ -123,13 +128,18 @@ commentWatch.post("/", async (c) => {
   for (const it of fresh.filter((x) => text(x.product_note, 500))) {
     const fixId = newId("tsk");
     fixIds.push(fixId);
+    const fixTitle = `Fix what a viewer noticed on "${text(it.video_title, 120) ?? "a video"}": ${text(it.product_note, 200)}`;
+    const fixPrompt = `seq23/how-we-know — a viewer's comment on the video "${text(it.video_title, 200) ?? it.video_id}" points at a fault in the video: ${text(it.product_note, 500)}. Their words: "${it.text.slice(0, 400)}". Find the cause in the pipeline that made it, fix it at source for future videos, and guard it with a test.`;
+    const { classification: fx, read: fixRead } = await classifyAtDoor(c.env, "comment_watch", { title: fixTitle, prompt: fixPrompt }, {
+      declared: declaredRow({ kind: "ops", assignment: "AI_DRAFT", risk: "low", sensitivity: "private", reason: "A fix for a fault a viewer named." }), now,
+    });
     stmts.push(c.env.DB
-      .prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at, intake_kind, execution_assignment, risk, sensitivity, cost_mode)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at, intake_kind, execution_assignment, risk, sensitivity, audience, cost_mode)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(
-        fixId, "ops", "emp_repo", `Fix what a viewer noticed on "${text(it.video_title, 120) ?? "a video"}": ${text(it.product_note, 200)}`,
-        JSON.stringify({ kind: "comment_fault_fix", digest_id: id, comment_id: it.comment_id, prompt: `seq23/how-we-know — a viewer's comment on the video "${text(it.video_title, 200) ?? it.video_id}" points at a fault in the video: ${text(it.product_note, 500)}. Their words: "${it.text.slice(0, 400)}". Find the cause in the pipeline that made it, fix it at source for future videos, and guard it with a test.` }),
-        "queued", now, "ops", "AI_DRAFT", "low", "private", "NORMAL",
+        fixId, "ops", "emp_repo", fixTitle,
+        JSON.stringify({ kind: "comment_fault_fix", digest_id: id, comment_id: it.comment_id, prompt: fixPrompt, first_read: fixRead }),
+        "queued", now, fx.intakeKind, fx.executionAssignment, fx.risk, fx.sensitivity, fx.audience, "NORMAL",
       ));
   }
   if (taskId) stmts.push(c.env.DB.prepare(`UPDATE standing_duties SET last_task_id = ? WHERE id = ?`).bind(taskId, DUTY_ID));

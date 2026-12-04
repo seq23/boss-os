@@ -1,7 +1,7 @@
 import { readAnyModel } from "./any-model.mjs";
 import { readJsonObject } from "../../../src/worker/boss/router/types.ts";
 
-export const readMonique = (input) => readAnyModel({ ...input, worker: "monique" }, process.env);
+export const readMonique = (input) => readAnyModel({ ...input, worker: "monique", deal: true }, process.env);
 
 export function stopReading(status) {
   throw new Error(status === "allowance-exhausted"

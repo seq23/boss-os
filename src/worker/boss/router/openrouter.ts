@@ -1,4 +1,4 @@
-import { ProviderCallError, quotaHint, statusIsRetryable, type ProviderAdapter } from "./types";
+import { ProviderCallError, quotaHint, statusIsRetryable, type ProviderAdapter } from "./types.ts";
 
 /**
  * OpenRouter — the availability half of Stage 4.
@@ -44,6 +44,9 @@ import { ProviderCallError, quotaHint, statusIsRetryable, type ProviderAdapter }
  * is recorded TRAINS_ON_PROMPTS, so `policy.ts` has already refused it any private work before this
  * file runs. The two mechanisms guard the same line from opposite sides.
  */
+/** OpenRouter's one host (backends.ts holds the same constant for the general router). */
+export const OPENROUTER_HOST = "https://openrouter.ai/api/v1";
+
 /** A `:free` variant: the suffix is what proves the route free (backends.ts). */
 export const isFreeSlug = (slug: string | null | undefined) => typeof slug === "string" && slug.endsWith(":free");
 

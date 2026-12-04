@@ -27,8 +27,9 @@ import { readSession } from "../auth";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
-import { HER, UNDATED_SECTIONS, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
+import { HER, UNDATED_SECTIONS, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { admitTask } from "../tasks/admit";
+import { appToken } from "../cron/githubApp";
 import { needsHer } from "../../../shared/boss/mail/noticeGate.mjs";
 
 export const openLoops = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -36,7 +37,7 @@ export const openLoops = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const INTAKE_PATH = "/api/open-loops/intake";
 export const TOKEN_KEY = "open_loops_intake_token_sha256";
 const ORIGIN = "https://boss.sequoiataylor.com";
-const FIELDS = ["title", "finish_line", "next_step", "owner", "next_date", "business", "section", "blocked_by", "proof_pr"] as const;
+const FIELDS = ["title", "finish_line", "next_step", "owner", "next_date", "business", "section", "blocked_by", "proof_pr", "long_build"] as const;
 
 export async function sha256(s: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -93,10 +94,10 @@ openLoops.post("/", async (c) => {
   // hers, whoever posts it: it is the team's row, and overdue it becomes a repair (`systemRow`).
   const owner = b!.owner === HER && systemRow({ title: b!.title }) ? (/codex/i.test(b!.title) ? "codex" : "claude") : b!.owner;
   await c.env.DB.prepare(
-    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,'open',?,NULL,?,?,?,?)`,
+    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,'open',?,NULL,?,?,?,?,?)`,
   ).bind(id, b!.title.trim(), b!.finish_line.trim(), b!.next_step ?? null, owner, UNDATED_SECTIONS.includes(section) ? null : (b!.next_date || null), b!.business, section,
-    b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, now, now).run();
+    b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, b!.long_build ? 1 : 0, now, now).run();
   return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() }, 201);
 });
 
@@ -110,6 +111,7 @@ openLoops.put("/:id", async (c) => {
   if (problems.length) throw badRequest("That edit was not saved", problems.join("; "));
   const next: Record<string, any> = { ...row };
   for (const k of FIELDS) if (b && k in b) next[k] = typeof b[k] === "string" ? b[k].trim() || null : b[k];
+  next.long_build = next.long_build ? 1 : 0;
   if (UNDATED_SECTIONS.includes(next.section)) next.next_date = null;
   const proof = proofPrProblem(next);
   if (proof) throw badRequest("That edit was not saved", proof);
@@ -117,9 +119,9 @@ openLoops.put("/:id", async (c) => {
   if (b?.reopen === true) { next.status = "open"; next.closed_reason = null; next.closed_at = null; }
   await c.env.DB.prepare(
     `UPDATE owner_open_loops SET title = ?, finish_line = ?, next_step = ?, owner = ?, next_date = ?, business = ?, section = ?, blocked_by = ?,
-       proof_pr = ?, status = ?, closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ?`,
+       proof_pr = ?, long_build = ?, status = ?, closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ?`,
   ).bind(next.title, next.finish_line, next.next_step, next.owner, next.next_date, next.business, next.section, next.blocked_by,
-    next.proof_pr ?? null, next.status, next.closed_reason, next.closed_at, Date.now(), id).run();
+    next.proof_pr ?? null, next.long_build, next.status, next.closed_reason, next.closed_at, Date.now(), id).run();
   return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() });
 });
 
@@ -193,6 +195,64 @@ openLoops.post("/intake", async (c) => {
   return ok(c, { key, action: "opened", id }, 201);
 });
 
+// ─── A row closes itself when its proof passes (owner, 4 Dec 2026) ─────────────────────────────────
+
+/** At most this many PRs' verdicts are read in one daily run (a rotating slice), so the tick's subrequests stay small. */
+export const PROOF_READS_PER_RUN = 60;
+type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+
+/** Every comment on one PR, or null when GitHub did not answer (the rows are then left exactly as they are). */
+async function prComments(pr: string, token: string | undefined, fetchImpl: Fetch): Promise<unknown[] | null> {
+  const [repo, n] = pr.split("#");
+  const out: unknown[] = [];
+  for (let page = 1; page <= 5; page++) {
+    let r: Response;
+    try {
+      r = await fetchImpl(`https://api.github.com/repos/${repo}/issues/${n}/comments?per_page=100&page=${page}`, {
+        headers: { accept: "application/vnd.github+json", "user-agent": "boss-os-open-loops", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+      });
+    } catch { return null; }
+    if (!r.ok) return null;
+    const got = await r.json().catch(() => null);
+    if (!Array.isArray(got)) return null;
+    out.push(...got);
+    if (got.length < 100) return out;
+  }
+  return out;
+}
+
+/**
+ * CLOSE EVERY OPEN ROW WHOSE PROOF PASSED. For each PR named in an open row's `proof_pr` (any section),
+ * reads the PR's comments and, on a passing live verdict (`proofVerdict`), closes each open row waiting on
+ * it with the reason "<repo> #<n> live check passed <day>: <what it saw> — <the verdict's link>". FAIL,
+ * COULDNT-CHECK, no verdict yet, or GitHub not answering: the row is untouched (never closed on unknown);
+ * the unread PRs are counted, never dropped silently. Returns what it did.
+ */
+export async function closeProvenLoops(env: Env, loops: Loop[], now: number, fetchImpl: Fetch = fetch): Promise<{ checked: number; closed: string[]; unread: string[]; waiting: number }> {
+  const prs = [...new Set(loops.filter((l) => l.status === "open" && isProofPr(l.proof_pr)).map((l) => l.proof_pr as string))].sort();
+  const per = PROOF_READS_PER_RUN;
+  const start = prs.length > per ? (Math.floor(now / 86_400_000) * per) % prs.length : 0;
+  const slice = prs.length > per ? [...prs.slice(start), ...prs.slice(0, start)].slice(0, per) : prs;
+  const app = slice.length ? await appToken(env, now, fetchImpl).catch(() => ({ token: null })) : { token: null };
+  const closed: string[] = [];
+  const unread: string[] = [];
+  for (const pr of slice) {
+    let comments = await prComments(pr, app.token ?? env.GITHUB_SEQ23_PAT, fetchImpl);
+    // The app is installed on boss-os only: a refused read of another repo is tried once more with the PAT.
+    if (!comments && app.token && env.GITHUB_SEQ23_PAT) comments = await prComments(pr, env.GITHUB_SEQ23_PAT, fetchImpl);
+    if (!comments) { unread.push(pr); continue; }
+    const v = proofVerdict(comments, pr);
+    if (v?.verdict !== "PASS") continue;
+    const reason = proofCloseReason(pr, v, dayIdInZone(v.at));
+    for (const l of rowsWaitingOn(loops, pr)) {
+      const r = await env.DB.prepare(`UPDATE owner_open_loops SET status = 'closed', closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'`)
+        .bind(reason, now, now, l.id).run();
+      if (r.meta?.changes) { closed.push(l.id); l.status = "closed"; l.closed_reason = reason; l.closed_at = now; }
+    }
+  }
+  return { checked: slice.length - unread.length, closed, unread, waiting: prs.length };
+}
+
 // ─── The daily chase (the hourly tick, src/worker/index.ts) ─────────────────────────────────────────
 
 const SECTION = "open_loops";
@@ -208,7 +268,7 @@ const centralHour = (now: number): number => wallClock(now).h;
  * and one reminder email per slot for a row that needs her (`overdueRoute`),
  * through the same admission every repair uses. Returns what it did, never silence.
  */
-export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ ran: boolean; reason?: string; shown?: number; overdue?: number; repairs?: string[]; not_admitted?: string[]; reminders?: string[] }> {
+export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ ran: boolean; reason?: string; shown?: number; overdue?: number; repairs?: string[]; not_admitted?: string[]; reminders?: string[]; proof?: { checked: number; closed: string[]; unread: string[]; waiting: number } }> {
   if (!MORNING_SECTIONS.includes(SECTION)) return { ran: false, reason: "NAMED STOP [OPEN_LOOPS_SECTION_UNREGISTERED]" };
   const today = dayIdInZone(now);
   if (centralHour(now) < WRITE_FROM_HOUR) return { ran: false, reason: "before 05:00 Central" };
@@ -216,6 +276,8 @@ export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ r
   if (prev?.day === today && prev.job === JOB) return { ran: false, reason: "already written today" };
 
   const loops = await allLoops(env.DB, now);
+  // Proven rows close first, so the morning section never chases a row whose proof already passed.
+  const proof = await closeProvenLoops(env, loops, now).catch((e) => ({ checked: 0, closed: [] as string[], unread: [`all (${e instanceof Error ? e.message : String(e)})`], waiting: 0 }));
   const names = await employeeNames(env.DB);
   const sec = morningSection(loops, today, { origin: ORIGIN, names });
   const obj = { section: SECTION, at: new Date(now).toISOString(), decide: [], rows: [], title: sec.title, lines: sec.lines, link: sec.link };
@@ -273,5 +335,5 @@ export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ r
     ).bind(newId("tnt"), l.id, "ops", "Simone", "open_loop_reminder", mail.subject, mail.body, now, slot, needsHer({ kind: "open_loop_reminder" }) ? 1 : 0).run();
     reminded.push(l.id);
   }
-  return { ran: true, shown: visibleLoops(loops).shown.length, overdue: sec.lines.length, repairs: opened, ...(skipped.length ? { not_admitted: skipped } : {}), reminders: reminded };
+  return { ran: true, shown: visibleLoops(loops).shown.length, overdue: sec.lines.length, repairs: opened, ...(skipped.length ? { not_admitted: skipped } : {}), reminders: reminded, proof };
 }

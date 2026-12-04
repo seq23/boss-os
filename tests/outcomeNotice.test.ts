@@ -137,6 +137,6 @@ describe("your-day: outcome verdicts lead Done for you", () => {
     expect(doneText(day([w]))).toContain("seq-bin verdicts posted: working — saw 2");
     expect(doneText(day([w], ["outcome:seq23/seq-bin#168:working"]))).not.toContain("seq-bin verdicts posted");
     const c1 = line("seq-bin #168 verdicts posted: NOT CHECKED — the check timed out", "outcome:seq23/seq-bin#168:not-checked:2026-11-25");
-    expect(doneText(day([c1], ["outcome:seq23/seq-bin#168:not-checked:2026-11-24"]))).toContain("seq-bin verdicts posted: not checked — the check timed out");
+    expect(doneText(day([c1], ["outcome:seq23/seq-bin#168:not-checked:2026-11-24"]))).toContain("seq-bin verdicts posted: NOT CHECKED — the check timed out");
   });
 });

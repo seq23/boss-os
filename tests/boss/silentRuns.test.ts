@@ -230,7 +230,7 @@ describe("the morning's deadline is the claimer's own cadence", () => {
   });
 });
 
-describe("the reaper and the morning's briefing", () => {
+describe("the reaper on the five-minute tick and the morning's briefing", () => {
   it("a briefing parked 25 minutes with her Mac polling is failed, says so with the facts, and is retried", async () => {
     await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
     await seenMac(at(4, 25));

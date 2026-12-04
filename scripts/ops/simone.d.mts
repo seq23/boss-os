@@ -14,9 +14,25 @@ export function salvageHandoff(directive: string, call: Pick<SimoneCall, 'roster
 export function simoneMemory(home: string): Promise<string>;
 export const SIMONE_TOOLS: readonly string[];
 export function childEnvironment(env: NodeJS.ProcessEnv, home: string, settings: string, promptFile: string): NodeJS.ProcessEnv;
+export function launcherStop(result: {
+  code: number | null;
+  out?: string;
+  err?: string;
+  timedOut?: boolean;
+  unavailable?: string | null;
+  codexLimit?: { resets: string } | null;
+}): string | null;
+
+interface SimoneAttempt {
+  log: string;
+  successful: boolean;
+  receipts?: string[];
+  stop?: string | null;
+}
+
 export function runSimone(options: {
   api: (method: string, path: string, body?: unknown) => Promise<{ call?: SimoneCall; replied?: boolean; refused?: boolean; released?: boolean }>;
-  run: (call: SimoneCall, prompt: string) => Promise<{ log: string; successful: boolean; receipts?: string[] }>;
-  fallback?: (call: SimoneCall, prompt: string) => Promise<{ log: string; successful: boolean; receipts?: string[] }>;
+  run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
+  fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   hasCredential?: (text: string) => boolean;
 }): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;

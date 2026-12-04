@@ -28,8 +28,8 @@
  *      failed there, other work untouched for a day, a usage-reset wait never failed.
  *   5. SOURCE: reap.ts judges through unclaimedReason with no bare 24-hour constant, still retries a
  *      reaped briefing, claimDeadline.ts derives its deadline and cutoff from clock.mjs, and the Worker
- *      runs the reaper on a tick wrangler.toml really fires (today the hourly one: the five-minute
- *      tick's wiring is src/worker/index.ts, a guard file an agent's branch may not change).
+ *      runs the reaper on a tick wrangler.toml really fires (today the five-minute one, since #653);
+ *      the arithmetic is done on the tick read from src/worker/index.ts, never an assumed one.
  *
  * `--self-test` proves each check fails on the shape it guards.
  */
@@ -187,7 +187,9 @@ if (process.argv.includes("--self-test")) {
   check("an email run at 07:02, before the 07:00 cutoff is judged, is caught", arithmeticProblems({ ...real, emailMinutes: [6 * 60 + 40, 7 * 60 + 2] }).length > 0);
   check("a reaper every three hours, which would judge the 07:00 cutoff at 09:00, is caught", arithmeticProblems({ ...real, tickMin: 180 }).length > 0);
   check("a reaper on no tick is caught", arithmeticProblems({ ...real, tickMin: null }).length > 0);
-  check("the real reaper tick is read as the hourly one", real.tickMin === 60);
+  const tightCap = { ...real, capMinute: real.dueMinute + 60 };
+  check("the reaper's own tick decides when a passed-over briefing lands: hourly misses a cap an hour after it is due, five-minute makes it", arithmeticProblems({ ...tightCap, tickMin: 60 }).length > 0 && arithmeticProblems({ ...tightCap, tickMin: 5 }).length === 0);
+  check("the real reaper tick is read as the five-minute one", real.tickMin === 5);
   check("a poll slowed to an hour (the cadence moving without the deadline) is caught", arithmeticProblems({ ...real, pollMs: 60 * MIN }).length > 0);
   check("no worstMin is caught", arithmeticProblems({ ...real, worstMin: null }).length > 0);
   check("no due minute is caught", arithmeticProblems({ ...real, dueMinute: null }).length > 0);
@@ -207,10 +209,12 @@ if (process.argv.includes("--self-test")) {
   check("a literal 07:00 cutoff is caught", sourceProblems({ ...files, deadline: files.deadline.replace("const h = Math.floor(MAC_REST[0] / 60);", "const h = 7 * 60 / 60;") }).length > 0);
   const unwired = files.worker.replaceAll("runBossReaper(", "runBossNothing(");
   check("the reaper gone from the Worker's ticks is caught", unwired !== files.worker && sourceProblems({ ...files, worker: unwired }).length > 0);
-  const unfired = files.wrangler.replace('"0 * * * *", ', "");
-  check("the hourly cron gone from wrangler.toml is caught", unfired !== files.wrangler && sourceProblems({ ...files, wrangler: unfired }).length > 0);
-  check("the reaper moved into the five-minute block is read as five minutes", reaperTickMinutes(
-    files.worker.replace("if (event?.cron === MAIL_ALARM_CRON) {", "if (event?.cron === MAIL_ALARM_CRON) {\n runBossReaper(env);"), files.wrangler) === 5);
+  const unfired = files.wrangler.replace(', "*/5 * * * *"', "");
+  check("the five-minute cron gone from wrangler.toml is caught", unfired !== files.wrangler && sourceProblems({ ...files, wrangler: unfired }).length > 0);
+  const handler = files.worker.indexOf("async scheduled(");
+  const moved = files.worker.slice(0, handler) + files.worker.slice(handler).replace("runBossReaper(", "runBossNothing(")
+    .replace("// THE HOURLY TICK", "runBossReaper(env);\n    // THE HOURLY TICK");
+  check("the reaper moved to the hourly tick is read as sixty minutes", moved !== files.worker && reaperTickMinutes(moved, files.wrangler) === 60);
   const failed = results.filter(([, ok]) => !ok);
   for (const [name, ok] of results) console.log(`${ok ? "ok  " : "FAIL"} ${name}`);
   if (failed.length) {

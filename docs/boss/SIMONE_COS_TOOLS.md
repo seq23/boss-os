@@ -1,0 +1,42 @@
+# Simone Chief of Staff — Tools, Guardrails & Rollout Notes
+
+Approved plan: `~/Work/tasks/simone-cos-plan.md` (29 Nov 2026).
+
+## Cadence
+- **Workers** (Monique, Toni, Danielle, Zora, Camille, Kendra, Imani, Noelle) keep their own daily/weekly schedules.
+- **Simone's supervision** runs as a **monthly/quarterly catch-all** (including monthly spot-checks by a different model reading real output — `src/shared/boss/simone/spotCheck.mjs`).
+- **Sequoia's own email** ("Mail that needs you" with drafts ready — `src/shared/boss/mail/mailNeedsYou.mjs` — plus direct asks) stays **daily**.
+- **Step 0 inbox clean-out** (`scripts/ops/inbox-tidy.mjs`) remains strictly **dry-run** until Sequoia's explicit OK.
+
+## Guardrails enforced in code
+1. **Alarm gate (`src/shared/boss/mail/plain.mjs`)**: `KEPT_CAPITALS` keeps `NOT WORKING`, `COULDN'T CHECK`, and `NOT CHECKED` from being held back as shouting while real all-caps shouting still fails.
+2. **Own-address sending (`send_as_simone`, `src/shared/boss/commands/simoneMail.mjs`)**:
+   - Sends only from `simone@sequoiataylor.com` (Reply-To Simone).
+   - Never in Sequoia's name; never asks for money; never `spry.vc`; no credentials; one message per recipient per task; daily cap (`SIMONE_OWN_SEND_DAILY_CAP = 5`); every send logged on **Decided for you**.
+3. **Drafts for Sequoia's yes (`draft_for_her`)**:
+   - Word-for-word drafts in Decide (`Send / Change / Try again`) or Gmail Drafts (`draft_pending_allow` until Sequoia clicks Google "Allow" for personal Gmail `gmail.compose` and merges the `gmail-metadata-only.mjs` guard update).
+   - Never calls `sendOne` or sends without her tap.
+4. **Search alert chain (`src/shared/boss/growth/searchAlertChain.mjs`)**:
+   - GSC & Ahrefs alerts → Danielle fixes at source → Noelle chases after 3 days → Simone's monthly check confirms both.
+5. **Monthly per-business goals & KDP-style discipline (`src/shared/boss/scorecard/businessGoals.mjs`)**:
+   - Divine 9 businesses vs `$10,000/month by Q4 2027` + personal; read-only money readers; unreadable source = `"not read: …"` (never `$0`); zero goal rows = `NAMED STOP [GOALS_EMPTY]`; client records rejected (`NAMED STOP [CLIENT_DATA_MIXED]`).
+   - KDP-style purpose check (`sales` or `growth_for:<business>`), pause adding more until it works, keep/change/stop by playbook stop rules, hands-off on Sequoia's special items.
+   - Simone's own Scorecard row: `simone-chief-of-staff` in `src/shared/boss/scorecard/manifest.json`.
+6. **Monthly spot-checks (`src/shared/boss/simone/spotCheck.mjs`)**:
+   - Reader model must be a different model family than the agent that produced the output; 0 real outputs fails the sample (`NOT WORKING`).
+
+## Free / Open-Source MCP & API Integrations (`scripts/ops/lib/simone-mcp.mjs`)
+
+| Need | Tool / API | Cost / License | Runtime | Guardrails |
+|---|---|---|---|---|
+| Browser behind sign-ins | `@playwright/mcp` on Simone's `browser.mjs` Chrome profile | Free, Apache-2.0 | Mac (`-c mcp_servers.playwright.*`) | No password typing; read form back before Submit; hard stop on payment, legal, and account-settings pages (`checkBrowserAction`) |
+| Calendar writes | Google Calendar API | Free | Worker | Accepts only on Sequoia's Go? tap |
+| Drive / Docs / Sheets | Drive API (Worker) or Google Workspace MCP | Free, MIT | Worker / Mac | **Strictly no Gmail scope** (`gmailScopeAllowed: false`) so `gmail-metadata-only.mjs` stays intact |
+| Traffic analytics | GA4 Data API (`analytics.readonly`) | Free | Worker | Read-only |
+| GitHub bot actor | `seq23-bot` (`GITHUB_BOT_TOKEN` in Boss OS vault) | Free | Mac broker | Waiting on Sequoia to invite `seq23-bot` and create fine-grained token |
+
+## Waiting on Sequoia
+- **Merge guard-file PR**: `scripts/ops/simone/persona.md` and `src/worker/boss/agents/simoneTools.ts` are protected paths.
+- **Google "Allow"** for `gmail.compose` on personal Gmail (needed before `draft_for_her` writes directly to personal Gmail Drafts; also requires merging the `scripts/validate/gmail-metadata-only.mjs` guard update).
+- **`seq23-bot` token**: invite `seq23-bot` with write access, create fine-grained token (repos + contents/PRs/actions/workflows), save as vault `GITHUB_BOT_TOKEN`.
+- **Step 0 inbox clean-out**: remains strictly dry-run until her OK.

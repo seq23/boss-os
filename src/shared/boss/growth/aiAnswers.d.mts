@@ -30,7 +30,7 @@ export type SiteRead =
   | { status: "not_read"; stop: string; why: string; week?: string };
 export function readSite(block: unknown, opts: { host: string; now?: number; prefix?: string | null; pages?: { engine: Set<string>; all: Set<string> } | null }): SiteRead;
 export function creditsProblem(before: number, after: number): string | null;
-export function planProblem(perSite: Record<string, number>): { total: number | null; stop: string | null };
+export function planProblem(perSite: Record<string, number | null>, priceable?: string[]): { total: number | null; priced: string[]; unpriced: string[]; stop: string | null };
 export function aiCard(reads: any[], now?: number): any;
 export const OPENSEO_TOOL_RE: RegExp;
 export function openseoReached(stream: string): boolean;

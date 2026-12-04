@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { waitForOutcome } from "../scripts/ops/requeue-task.mjs";
 
 /**
- * The post-land proof for a requeued task reads three outcomes, not two (13 Nov 2026): a duty that is
+ * The post-land proof for a requeued task recognizes when a task is waiting for her Mac or for a seat reset: a duty that is
  * correctly WAITING for a seat's usage reset (queued, newest named stop USAGE_LIMIT) is not a timeout.
  */
 const fast = { pollMs: 1, maxWaitMs: 20, sleep: async () => {} };
@@ -20,6 +20,21 @@ describe("requeue-task waitForOutcome", () => {
       ],
     }) });
     expect(out).toMatchObject({ outcome: "waiting", resumeAt });
+  });
+
+  it.each([
+    { task: { status: "queued", employee_id: "emp_chief", input: '{"agent":"simone"}' }, events: [] },
+    { task: { status: "queued" }, events: [{ event: "parked_for_mac" }] },
+  ])("recognizes a queued task parked for the Mac", async (data) => {
+    const out = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader(data) });
+    expect(out).toEqual({ outcome: "parked", task: data.task });
+  });
+
+  it("a different task on the chief seat can still go to the cloud", async () => {
+    const out = await waitForOutcome("tsk_x", { ...fast, fetchTask: reader({
+      task: { status: "queued", employee_id: "emp_chief", input: "{}" }, events: [],
+    }) });
+    expect(out.outcome).toBe("timed_out");
   });
 
   it("a queued task with no stop and no dispatch is still a timeout", async () => {

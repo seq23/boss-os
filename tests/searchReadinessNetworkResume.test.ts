@@ -11,7 +11,7 @@
 import { describe, it, expect } from "vitest";
 import { spawnSync, spawn } from "node:child_process";
 import { FAKE_AI_RUN } from "./fakeAiRun";
-import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, utimesSync, copyFileSync, existsSync, chmodSync } from "node:fs";
+import { rmSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, utimesSync, copyFileSync, existsSync, chmodSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 // @ts-expect-error Node-only ops module has no declaration.
@@ -285,6 +285,29 @@ describe("search-readiness-fix.sh waits out the network and resumes by itself", 
     expect(r.out).toContain("https://github.com/seq23/a/pull/7: draft_left_behind");
     expect(r.out).not.toContain("fixed nothing");
     expect(t.read("reported").trim()).toBe("SR_BLOCKED_BY_OPEN_PRS");
+  }, 60000);
+
+  it("keeps the 1 December ten-brief wedding snapshot and uses it to name the blocker", () => {
+    const repo = "dream-wedding-builder";
+    const ids = [
+      "sr-weddingplannerfree.com-e1", "sr-weddingplannerfree.com-e2", "sr-weddingplannerfree.com-e4",
+      "sr-weddingplannerfree.com-f7", "sr-weddingplannerfree.com-f12", "sr-weddingplannerfree.com-k6",
+      "sr-weddingbudgetspreadsheet.com-e4", "sr-weddingbudgetspreadsheet.com-k6",
+      "sr-weddingseatingchartmaker.com-e4", "sr-weddingseatingchartmaker.com-k6",
+    ].join(",");
+    const plan = `QUEUE total=10 workable=10 protected=0 no_repo=0\nCHUNK ${repo} 10 ${ids}`;
+    const pr = `https://github.com/seq23/${repo}/pull/7`;
+    const t = runnerTree({ plans: [plan], findings: [{ disposition: "in_flight", pr_url: pr, land: "blocked", land_detail: "draft_left_behind" }] });
+    const { rc, out } = t.run();
+    expect(rc, out).toBe(0);
+    const logDir = join(t.home, "Library/Logs/boss-sr-fix");
+    const log = readdirSync(logDir).map((file) => readFileSync(join(logDir, file), "utf8")).join("\n");
+    expect(out + log).not.toMatch(/ENAMETOOLONG|node:internal|at Object\./);
+    const snapshots = readdirSync(join(t.state, "round-rows"));
+    expect(snapshots).toEqual([`${repo}-1.json`]);
+    expect(Buffer.byteLength(snapshots[0])).toBeLessThanOrEqual(255);
+    expect(out).toContain("NAMED STOP [SR_BLOCKED_BY_OPEN_PRS]");
+    expect(out).toContain(`${pr}: draft_left_behind`);
   }, 60000);
 
   /*

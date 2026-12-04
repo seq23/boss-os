@@ -22,6 +22,10 @@ export interface Env extends WorkerReadingCredentials {
   BRAVE_SEARCH_API_KEY?: string;
   /** Boss OS's own clock (boss/cron/dispatch.ts): repository_dispatch on seq23/boss-os. Optional: absent is a named stop, never a Worker that will not start. */
   GITHUB_SEQ23_PAT?: string;
+  /** The boss-os-clock GitHub App (4 Dec 2026, cron/githubApp.ts): its own quota for the clock. */
+  BOSS_CLOCK_GITHUB_APP_ID?: string;
+  BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY?: string;
+  BOSS_CLOCK_GITHUB_INSTALLATION_ID?: string;
   /** Boss OS's frontier coaching backends (passed through by bossMount.toBossEnv). */
   ANTHROPIC_API_KEY?: string;
   OPENAI_API_KEY?: string;

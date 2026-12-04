@@ -40,3 +40,35 @@ export function seatEnv(source = process.env) {
   for (const [k, v] of Object.entries(source)) if (!isSeatOverride(k)) out[k] = v;
   return out;
 }
+
+/**
+ * OFF THE MAC, HER PLAN TOKEN (model plan draft 3, her yes 4 Dec 2026).
+ *
+ * On her Mac the CLI runs on her login, so `seatEnv` strips every override, the plan token included. A Cloudflare
+ * container or a GitHub job has no Mac login: there the child gets exactly one auth name, `CLAUDE_CODE_OAUTH_TOKEN`,
+ * read from the vault name `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN` (or an already-set `CLAUDE_CODE_OAUTH_TOKEN`). That
+ * token is her Claude plan, never the API: `ANTHROPIC_API_KEY` and every other override stay stripped.
+ */
+export const PLAN_TOKEN_NAMES = Object.freeze(["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN"]);
+
+/** True on her Mac (a darwin run that is not a CI or container job). The agy and Codex lanes run only here. */
+export function onMac(env = process.env, platform = process.platform) {
+  return platform === "darwin" && !env.GITHUB_ACTIONS && !env.CI && env.BOSS_RUNNER !== "container";
+}
+
+/** The plan token off the Mac, or null. */
+export function planToken(source = process.env) {
+  for (const name of PLAN_TOKEN_NAMES) if (typeof source[name] === "string" && source[name].trim()) return source[name].trim();
+  return null;
+}
+
+/**
+ * The child environment for a `claude -p` seat run: her login on the Mac (no auth name at all); off the Mac her plan
+ * token as `CLAUDE_CODE_OAUTH_TOKEN`, or null when there is none (the caller skips the lane by name).
+ */
+export function planSeatEnv(source = process.env, { mac = onMac(source) } = {}) {
+  const env = seatEnv(source);
+  if (mac) return env;
+  const token = planToken(source);
+  return token ? { ...env, CLAUDE_CODE_OAUTH_TOKEN: token } : null;
+}

@@ -36,12 +36,9 @@ export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS } from "./claimDeadline"
  * the same way the report route fails it; both are audited; and the duty that raised it stays
  * exactly where it was, because the work did not happen and the duty is still due.
  *
- * Runs on every hourly tick ("0 * * * *"), its own `waitUntil`. The morning deadline below is counted
- * in the claimer's five-minute polls, but judged on the hour: a briefing due 04:00 is judged by 05:00,
- * retried and claimed by 05:05, and lands by 05:35 at its worst, hours inside the 07:45 cap, and the
- * 07:00 tick judges a run her Mac never saw before the email's 07:10 run reads it. The validator
- * validate:claim-deadline holds that arithmetic against the real tick. (The five-minute tick's wiring
- * lives in src/worker/index.ts, a guard file an agent's branch may not change; 2 Dec 2026.)
+ * Runs on every five-minute tick (since 2 Dec 2026; it was the hourly one), its own `waitUntil`, so it
+ * can neither be swallowed by nor swallow the duty clock and the drain: the tick that moves work is the
+ * tick that notices work nobody took.
  */
 
 /*
@@ -143,7 +140,7 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
     )
     .bind(now - REAP_FLOOR_MS, now - MORNING_CLAIM_ALLOWED_MS, now - UNCLAIMED_ALLOWED_MS)
     .all<SilentRun>();
-  // Read once, and only when a never-claimed run is in front of us: most ticks have none.
+  // Read once, and only when a never-claimed run is in front of us: the five-minute tick usually has none.
   const macSeenAt = (rows.results ?? []).some((r) => r.claimed_at === null) ? await macLastSeen(env) : null;
 
   const reaped: string[] = [];
