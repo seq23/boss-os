@@ -446,7 +446,9 @@ export async function scanLpReplies({ token, query, known = null, receipts = {},
       records.push({ ...base, ...result });
     }
   }
-  return { status, records: records.sort((a, b) => a.at - b.at), unread, uncertain: counts.uncertain, held_now: heldNow };
+  // `reads`: the model reads this run (what `limit` caps). `records` also holds saved receipts and coded bounces,
+  // which cost no read, so a count of records is never the cap's measure (row 4 of 4 Dec 2026: "1032 read").
+  return { status, records: records.sort((a, b) => a.at - b.at), unread, uncertain: counts.uncertain, held_now: heldNow, reads };
 }
 
 export async function readProspectReplies(addresses, sinceYmd, { token = contentToken, receipts = lpReceipts(), scan = scanLpReplies } = {}) {
