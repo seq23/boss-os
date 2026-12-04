@@ -9,7 +9,17 @@ they live in the repo, not only in someone's memory. Non-confidential. `STATUS.m
   prefix). A probe at `/api/*` reaches the inherited West Peek chassis and answers
   `{"error":"unauthenticated"}`, a shape Boss OS never produces (its errors are `{ok:false,error,hint}`).
   `/api/health` is the chassis health route, so a green deploy check says nothing about Boss OS itself.
-- Driving production from a terminal: `npm run vault:run -- node <script>` with `BOSS_PASSCODE`
+- **Each job gets only its own secret names** (4 Dec 2026, `scripts/vault/job-secrets.mjs`). `vault:run`
+  names the job from its command (`node scripts/ops/x.mjs` → `scripts/ops/x.mjs`, `npm run a:b` →
+  `npm:a:b`) and looks up its list in `scripts/vault/job-secrets.json` (names only, written by
+  `npm run vault:jobs-scan` from what the code reads). A command that does not name a job (`bash -c`,
+  `node -e`, `npx wrangler`, a one-off) says what it needs: `npm run vault:run -- --names A,B -- <cmd>`,
+  or `--job <key>`. Mode `shadow` (the start): every job still gets every secret and
+  `~/Library/Logs/vault-shadow.jsonl` records each run and any name read outside its list;
+  `npm run vault:shadow-report` exits 0 only when that is clean. Mode `enforce`: a job with no list
+  stops with `NAMED STOP [VAULT_NO_ALLOWLIST]`; `VAULT_ENFORCE=1` tries one run in enforce. An
+  unopenable vault is `NAMED STOP [VAULT_UNREADABLE]`, never a run with no secrets.
+- Driving production from a terminal: `npm run vault:run -- --names BOSS_PASSCODE -- node <script>` with `BOSS_PASSCODE`
   (in the vault since 6 Sep 2026) → POST `/api/boss/auth/unlock`. Having the passcode is not having
   her judgement: anything needing a promotion card or a benchmark verdict stops for her. A state change
   made with `wrangler d1 execute --remote` also writes the `audit_log` and `system_events` rows the

@@ -53,7 +53,7 @@ SINCE_MS="$(cat "$START_FILE")"
 TAILED_OUTCOMES="'TRIAGED','ROUTED','DEFAULTED','FOLLOWED_UP','NOT_ADMITTED','NEEDS_CLARITY','DUTY_CREATED','DUTY_DRAFTED','DUTY_REFUSED','DUTY_NOT_UNDERSTOOD','BOOK_NOT_READ','AMBIGUOUS'"
 
 query() {
-  (cd "$REPO" && node scripts/vault/vault.mjs run -- npx wrangler d1 execute boss-os --remote --env production --json \
+  (cd "$REPO" && node scripts/vault/vault.mjs run -- --names CLOUDFLARE_API_TOKEN,CLOUDFLARE_ACCOUNT_ID -- npx wrangler d1 execute boss-os --remote --env production --json \
     --command "SELECT id, received_at, to_addr, subject, outcome, task_id, employee_id FROM boss_inbound_mail WHERE authorised = 1 AND to_addr LIKE '%@sequoiataylor.com' AND received_at > $SINCE_MS AND outcome IN ($TAILED_OUTCOMES) ORDER BY received_at" 2>>"$RUN_LOG")
 }
 RAW="$(query)"
@@ -94,7 +94,7 @@ $EVENTS
 Boss OS is her personal OS: repo $REPO (Worker + D1 at boss.sequoiataylor.com, PUBLIC repo — never
 write personal data into it). Read STATUS.md and docs/boss/OPERATIONS.md first. Query production D1
 read-only:
-  cd $REPO && npm run vault:run -- npx wrangler d1 execute boss-os --remote --env production --json --command "..."
+  cd $REPO && npm run vault:run -- --names CLOUDFLARE_API_TOKEN,CLOUDFLARE_ACCOUNT_ID -- npx wrangler d1 execute boss-os --remote --env production --json --command "..."
 Tables: boss_inbound_mail (outcome, why, task_id, employee_id), tasks (status, input, output),
 task_events, repo_changes (phase, failure, pr_url), research_pages (state), duty_drafts,
 standing_duties, owned_deliverables, audit_log.

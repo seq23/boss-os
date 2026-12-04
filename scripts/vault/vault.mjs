@@ -12,7 +12,7 @@
  */
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
 import { homedir, platform } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -24,9 +24,25 @@ const MANIFEST_FILE = join(VAULT_DIR, "manifest.json");
 const KEYCHAIN_SERVICE = "west-peek-os-vault";
 const KEYCHAIN_ACCOUNT = "master-key";
 const AAD = Buffer.from("west-peek-os-vault:v1", "utf8");
+// The repo this file runs from (her runtime ~/.boss-os/runtime, or a checkout): job keys are paths in it.
+const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
+// One line per vault:run (names and counts only, never a value): which job, listed or not, and in
+// shadow mode each vault name a job read that its list lacks. Read with `vault.mjs shadow-report`.
+const SHADOW_LOG = process.env.VAULT_SHADOW_LOG_FILE || join(homedir(), "Library", "Logs", "vault-shadow.jsonl");
 
-function fail(msg) {
-  console.error(`VAULT GATE: ${msg}`);
+function shadowNote(rec) {
+  try {
+    mkdirSync(join(SHADOW_LOG, ".."), { recursive: true });
+    appendFileSync(SHADOW_LOG, JSON.stringify({ at: new Date().toISOString(), launchd: process.env.XPC_SERVICE_NAME ?? null, ...rec }) + "\n", { mode: 0o600 });
+  } catch {
+    /* the log is a witness, never a reason for a job to stop */
+  }
+}
+
+function fail(msg, code) {
+  // A code makes it a named stop a caller can match (VAULT_UNREADABLE: the vault did not open, so a
+  // job never runs on with no secrets; it stops here, exit 1). The "VAULT GATE: <msg>" start is kept.
+  console.error(`VAULT GATE: ${msg}${code ? ` NAMED STOP [${code}]` : ""}`);
   process.exit(1);
 }
 
@@ -65,7 +81,7 @@ function storeMasterKey(keyB64) {
 
 function loadMasterKey() {
   if (!keychainAvailable()) {
-    fail("macOS Keychain unavailable on this host. Vault refuses to operate (no plaintext downgrade).");
+    fail("macOS Keychain unavailable on this host. Vault refuses to operate (no plaintext downgrade).", "VAULT_UNREADABLE");
   }
   try {
     const out = execFileSync(
@@ -76,10 +92,10 @@ function loadMasterKey() {
       .toString("utf8")
       .trim();
     const key = Buffer.from(out, "base64");
-    if (key.length !== 32) fail("Keychain master key is malformed. Re-run `vault:init` after clearing the entry.");
+    if (key.length !== 32) fail("Keychain master key is malformed. Re-run `vault:init` after clearing the entry.", "VAULT_UNREADABLE");
     return key;
   } catch {
-    fail("No vault master key in Keychain. Run `vault:init` first.");
+    fail("No vault master key in Keychain. Run `vault:init` first.", "VAULT_UNREADABLE");
   }
 }
 
@@ -94,7 +110,7 @@ function encrypt(key, obj) {
 
 function decrypt(key, payloadB64) {
   const raw = Buffer.from(payloadB64, "base64");
-  if (raw.length < 28) fail("Vault payload is corrupt (too short).");
+  if (raw.length < 28) fail("Vault payload is corrupt (too short).", "VAULT_UNREADABLE");
   const nonce = raw.subarray(0, 12);
   const tag = raw.subarray(12, 28);
   const ct = raw.subarray(28);
@@ -104,10 +120,10 @@ function decrypt(key, payloadB64) {
   try {
     const pt = Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
     const obj = JSON.parse(pt);
-    if (typeof obj !== "object" || obj === null || Array.isArray(obj)) fail("Vault payload shape invalid.");
+    if (typeof obj !== "object" || obj === null || Array.isArray(obj)) fail("Vault payload shape invalid.", "VAULT_UNREADABLE");
     return obj;
   } catch {
-    fail("Vault decryption failed (wrong key or tampered payload). Fail closed.");
+    fail("Vault decryption failed (wrong key or tampered payload). Fail closed.", "VAULT_UNREADABLE");
   }
 }
 
@@ -268,19 +284,58 @@ async function main() {
     }
     case "run": {
       const sep = rest[0] === "--" ? 1 : 0;
-      const childArgs = rest.slice(sep);
-      if (childArgs.length === 0) fail("usage: vault:run -- <command> [args...]");
-      const { bossOsProcessEnv, isCloudRun } = await import("../lib/vault-env.mjs");
+      const { bossOsProcessEnv, isCloudRun, VAULT_MANIFEST } = await import("../lib/vault-env.mjs");
+      const js = await import("./job-secrets.mjs");
+      let parsed;
+      try { parsed = js.parseRunArgs(rest.slice(sep)); } catch (e) { fail(e.message); }
+      const childArgs = parsed.command;
+      if (childArgs.length === 0) fail("usage: vault:run -- [--job <key> | --names A,B --] <command> [args...]");
       // A cloud run (GitHub Actions) has no Keychain: its secrets came from the reviewed-main environment already.
-      const secrets = isCloudRun() ? {} : readVault(loadMasterKey());
+      if (isCloudRun()) {
+        const child = spawn(childArgs[0], childArgs.slice(1), { stdio: "inherit", env: bossOsProcessEnv({ ...process.env }) });
+        child.on("exit", (code) => process.exit(code ?? 1));
+        break;
+      }
+      // EACH JOB GETS ONLY ITS OWN NAMES (job-secrets.mjs). The list file is read BEFORE the vault opens:
+      // an unreadable list stops every run by name (fail closed), it never falls back to "everything".
+      let table = null;
+      try { table = js.loadJobSecrets(); } catch (e) { fail(e.message); }
+      // A missing vault file is an outage, never "a vault with nothing in it": the job does not start.
+      if (!existsSync(VAULT_FILE)) fail(`no vault at ${VAULT_FILE}; the job does not start with no secrets`, "VAULT_UNREADABLE");
+      const secrets = readVault(loadMasterKey());
+      const ctx = { cwd: process.cwd(), repoRoot: REPO_ROOT, home: homedir() };
+      let plan;
+      try { plan = js.planJobEnv({ secrets, base: process.env, parsed, table, ctx }); } catch (e) {
+        shadowNote({ job: parsed.job ?? js.jobKeyFor(childArgs, ctx), listed: false, mode: "enforce", stopped: e.code });
+        fail(e.message);
+      }
+      shadowNote({ job: plan.key, listed: plan.listed, mode: plan.mode, allowed: plan.allowed.length, missing_from_vault: plan.missing });
+      const env = bossOsProcessEnv(plan.env);
+      const PRELOAD = `--import=${new URL("./shadow-preload.mjs", import.meta.url).href}`;
+      if (plan.mode === "shadow") {
+        // Shadow: the job still gets everything; node children report any vault name they read that
+        // the list lacks (shadow-preload.mjs), names only.
+        Object.assign(env, {
+          VAULT_SHADOW_LOG: SHADOW_LOG, VAULT_SHADOW_JOB: plan.key ?? `unkeyed:${childArgs[0]}`,
+          VAULT_SHADOW_LISTED: plan.listed ? "1" : "0", VAULT_SHADOW_ALLOWED: plan.allowed.join(","),
+          VAULT_SHADOW_MANIFEST: VAULT_MANIFEST,
+          NODE_OPTIONS: env.NODE_OPTIONS?.includes(PRELOAD) ? env.NODE_OPTIONS : [env.NODE_OPTIONS, PRELOAD].filter(Boolean).join(" "),
+        });
+      }
       // A West Peek key (the fund's Resend team, any WP_ credential) never reaches a Boss OS
       // process, whether it came from the shared vault or from the calling shell.
-      const child = spawn(childArgs[0], childArgs.slice(1), {
-        stdio: "inherit",
-        env: bossOsProcessEnv({ ...process.env, ...secrets }),
-      });
+      const child = spawn(childArgs[0], childArgs.slice(1), { stdio: "inherit", env });
       child.on("exit", (code) => process.exit(code ?? 1));
       break;
+    }
+    case "shadow-report": {
+      const { shadowReport } = await import("./job-secrets.mjs");
+      const since = rest[0] === "--since" ? rest[1] : null;
+      let text = "";
+      try { text = readFileSync(SHADOW_LOG, "utf8"); } catch { fail(`no shadow log at ${SHADOW_LOG}: nothing has run in shadow mode yet`, "VAULT_SHADOW_EMPTY"); }
+      const r = shadowReport(text, since);
+      for (const l of r.lines) console.log(l);
+      process.exit(r.clean ? 0 : 3);
     }
     case "remove": {
       const name = rest[0];
@@ -446,7 +501,7 @@ async function main() {
     }
     default:
       console.error(
-        "usage: vault.mjs init | import <path> | set <NAME> | set-many | status | run -- <cmd...> | remove <NAME> | doctor | sync:cloudflare",
+        "usage: vault.mjs init | import <path> | set <NAME> | set-many | status | run -- [--job K | --names A,B --] <cmd...> | shadow-report [--since ISO] | remove <NAME> | doctor | sync:cloudflare",
       );
       process.exit(1);
   }

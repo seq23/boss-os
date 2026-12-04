@@ -46,7 +46,7 @@ export function readAddresses(text) {
 
 /** One D1 read through wrangler, JSON rows back. Throws with the reason on any failure. */
 function d1(repoDir, db, sql) {
-  const out = execFileSync("npm", ["run", "-s", "vault:run", "--", "npx", "wrangler", "d1", "execute", db, "--remote", "--env", "production", "--json", "--command", sql], {
+  const out = execFileSync("npm", ["run", "-s", "vault:run", "--", "--names", "CLOUDFLARE_API_TOKEN,CLOUDFLARE_ACCOUNT_ID", "--", "npx", "wrangler", "d1", "execute", db, "--remote", "--env", "production", "--json", "--command", sql], {
     cwd: repoDir, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 32 << 20, timeout: 120_000,
   });
   const i = out.indexOf("[");

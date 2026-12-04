@@ -51,7 +51,14 @@ describe("door 1 — vault:run never hands a Boss OS process a West Peek key", (
     const src = read("scripts/vault/vault.mjs");
     const run = src.slice(src.indexOf('case "run":'), src.indexOf('case "remove":'));
     expect(run.length, "the run case moved").toBeGreaterThan(50);
-    expect(run).toMatch(/env:\s*bossOsProcessEnv\(\{\s*\.\.\.process\.env,\s*\.\.\.secrets\s*\}\)/);
+    // Since 4 Dec 2026 the local run's env is the job's own list (job-secrets.mjs planJobEnv), and it
+    // still goes through bossOsProcessEnv; the cloud run passes its environment through it too. Every
+    // spawn in the run case uses one of those two envs (proven live in tests/vaultJobSecrets.test.ts).
+    expect(run).toMatch(/const env = bossOsProcessEnv\(plan\.env\)/);
+    expect(run).toMatch(/env:\s*bossOsProcessEnv\(\{\s*\.\.\.process\.env\s*\}\)/);
+    const spawns = [...run.matchAll(/spawn\([^)]*\)[^;]*/g)].map((m) => m[0]);
+    expect(spawns.length).toBe(2);
+    for (const s of spawns) expect(s).toMatch(/\{\s*stdio:\s*"inherit",\s*env(\s*\}|:\s*bossOsProcessEnv)/);
     expect(src, "a spawn elsewhere passes the raw vault").not.toMatch(/env:\s*\{\s*\.\.\.process\.env,\s*\.\.\.secrets\s*\}/);
   });
 });
