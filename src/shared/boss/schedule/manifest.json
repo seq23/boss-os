@@ -644,6 +644,7 @@
     "lp-daily": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "LP reply threads"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
     "lp8-drip": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Reply threads eligible for suppression"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
     "mac-cleanup": {"owner": "Kendra", "kind": "plumbing"},
+    "red-jobs": {"owner": "Kendra", "kind": "plumbing"},
     "mac-snapshot": {"owner": "Kendra", "kind": "plumbing"},
     "mail-alarm": {"owner": "Simone", "kind": "plumbing", "call": "runMailAlarm", "schedule": "boss-os-mail-alarm"},
     "mail-tail": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Job mail"}, "handled": {"count": "unavailable", "evidence": "Per-message dispatch receipt"}},
@@ -3901,6 +3902,31 @@
         "reason": "Housekeeping: freeing nothing on a clean disk is fine."
       },
       "macWindow": "LIGHT"
+    },
+    {
+      "id": "red-jobs",
+      "name": "Kendra's red Mac jobs",
+      "what": "Lists every Mac job whose last run stopped, with the reason its log gave, for the morning email.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 06:25"
+      ],
+      "emails": true,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_red_jobs",
+        "launchd": [
+          "com.seq.boss-red-jobs"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: a morning with no stopped job lists none, and that is the good result."
+      },
+      "macWindow": "MORNING",
+      "worstMin": 1
     },
     {
       "id": "mail-tail",
