@@ -22,11 +22,15 @@ import { handleRequest } from "../../src/worker/index";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
 import { CHANNEL_OWNERS } from "../../src/shared/boss/growth/noelle.mjs";
 import { noelleContext, noelleWatch, postsReconciled } from "../../src/worker/boss/growth/noelle";
+import { BUSINESS_MAP } from "../../src/shared/boss/businessMap.mjs";
 import type { Env } from "../../src/worker/env";
 
 const NOW = Date.parse("2026-11-23T20:00:00Z"); // Mon 23 Nov 2026, 14:00 Central
 const DAY = dayIdInZone(NOW);
 const DAY_MS = 86_400_000;
+/** The business map with Noelle switched on: the heartbeat's "did not run" cases are about a LIVE Noelle. */
+const withNoelle = (status: string | null) => ({ ...BUSINESS_MAP, agents: BUSINESS_MAP.agents.flatMap((a: any) => (a.name !== "Noelle" ? [a] : status === null ? [] : [{ ...a, status }])) });
+const LIVE = withNoelle("live");
 
 const PNP = `## Settled decisions
 ### Growth
@@ -257,11 +261,36 @@ describe("the run's end: one row per run, a stopped run names its stop, nothing 
 
 describe("outages end in named stops, never a quiet green", () => {
   it("G16a: no run by 22:05 → NOELLE_DID_NOT_RUN and a line in the morning email; a run row today → quiet", async () => {
-    await expect(noelleWatch(env as any, NOW, NOTHING)).rejects.toThrow(/NAMED STOP \[NOELLE_DID_NOT_RUN\]/);
+    await expect(noelleWatch(env as any, NOW, NOTHING, LIVE)).rejects.toThrow(/NAMED STOP \[NOELLE_DID_NOT_RUN\]/);
     const body = JSON.parse((await rows(`SELECT body FROM morning_sections WHERE section = 'growth'`))[0].body);
     expect(body.lines.join(" ")).toMatch(new RegExp(`Noelle did not run on ${DAY}`));
     await done({ state: "stopped", stops: ["CLAUDE_LIMIT"], line: "NAMED STOP [CLAUDE_LIMIT] x" });
-    expect((await noelleWatch(env as any, NOW, NOTHING)).line).toBe("OUTPUT 1 runs today");
+    expect((await noelleWatch(env as any, NOW, NOTHING, LIVE)).line).toBe("OUTPUT 1 runs today");
+  });
+
+  // Her ruling 4 Dec 2026 ("Noelle stays OFF until she decides everything is right"): the business map has her off.
+  const growthText = async () => JSON.parse((await rows(`SELECT body FROM morning_sections WHERE section = 'growth'`))[0]?.body ?? "null")?.lines?.map((l: any) => (typeof l === "string" ? l : l.text)).join("\n") ?? "";
+  it("map has Noelle off: the morning line says she is off until her word, never 'did not run'; no stop, no NOT READ week", async () => {
+    const SUN = Date.parse("2026-11-30T03:05:00Z");
+    const out = await noelleWatch(env as any, SUN, NOTHING, withNoelle("off"));
+    expect(out.line).toBe("OUTPUT Noelle off on the business map; the morning line says so");
+    const text = await growthText();
+    expect(text).toBe("Noelle is off — she switches Noelle on; asked every Friday. No run was expected on 2026-11-29.");
+    expect(text).not.toMatch(/did not run|has not run|NOT READ/);
+  });
+  it("the map as it ships (main) has Noelle off, so tonight's heartbeat writes the off line", async () => {
+    await noelleWatch(env as any, NOW, NOTHING);
+    expect(await growthText()).toMatch(/^Noelle is off — .*No run was expected on /);
+  });
+  it("outage: the map has no Noelle entry, a status it does not know, or throws → NOELLE_STATE_UNREAD, never 'did not run'", async () => {
+    const broken = new Proxy({}, { get() { throw new Error("map unreadable"); } });
+    for (const map of [withNoelle(null), withNoelle("sleeping"), null, broken]) {
+      await env.DB.exec(`DELETE FROM morning_sections`);
+      await expect(noelleWatch(env as any, NOW, NOTHING, map)).rejects.toThrow(/NAMED STOP \[NOELLE_STATE_UNREAD\]/);
+      const text = await growthText();
+      expect(text).toMatch(/on\/off state could not be read from the business map/);
+      expect(text).not.toMatch(/did not run/);
+    }
   });
 
   it("G16b: the same stop three days running is ONE needs-her line, once a day", async () => {
@@ -269,8 +298,8 @@ describe("outages end in named stops, never a quiet green", () => {
       const t = NOW - d * DAY_MS;
       await env.DB.prepare(`INSERT INTO noelle_runs (id, day, slot, kind, state, stops, calls, line, created_at, updated_at) VALUES (?, ?, '12:12', 'daily', 'stopped', '["SOURCE_STALE"]', 1, 'x', ?, ?)`).bind(`noelle-d${d}`, dayIdInZone(t), t, t).run();
     }
-    expect((await noelleWatch(env as any, NOW, NOTHING)).escalated).toBe(1);
-    expect((await noelleWatch(env as any, NOW, NOTHING)).escalated).toBe(0);
+    expect((await noelleWatch(env as any, NOW, NOTHING, LIVE)).escalated).toBe(1);
+    expect((await noelleWatch(env as any, NOW, NOTHING, LIVE)).escalated).toBe(0);
     const n = await rows(`SELECT body, needs_her FROM boss_task_notices WHERE from_name = 'Noelle'`);
     expect(n).toEqual([{ body: expect.stringMatching(/SOURCE_STALE three days running/), needs_her: 1 }]);
   });
@@ -396,7 +425,7 @@ describe("the results ledger: a post only on the platform's receipt (H5), measur
     for (const [id, floor] of [["a", 3], ["b", 9]] as const)
       await env.DB.prepare(`INSERT INTO noelle_actions (id, run_id, day, kind, business, channel, item, measure, floor30, floor60, floor_source, created_at) VALUES (?, 'noelle-x', '2026-10-20', 'studio-plan', 'porch-and-party', 'instagram', ?, 'pnp-requests-instagram', ?, ?, 'baseline', 0)`).bind(`nac_${id}`, id, floor, floor).run();
     await reading("2026-11-19", "pnp-requests-instagram", "porch-and-party", "instagram", 5);
-    await noelleWatch(env as any, SUN, NOTHING);
+    await noelleWatch(env as any, SUN, NOTHING, LIVE);
     const lines: string[] = JSON.parse((await rows(`SELECT body FROM morning_sections WHERE section = 'growth'`))[0].body).lines.map((l: any) => (typeof l === "string" ? l : l.text));
     expect(lines).toContain("Porch & Party · Instagram · studio-plan: 2 past day 30: 1 met, 1 missed");
   });
@@ -501,7 +530,7 @@ describe("H5, Monday: every posting path of every growth business is reconciled,
   it("Sunday's heartbeat carries the reconciliation into Monday's email", async () => {
     const SUN = Date.parse("2026-11-30T03:05:00Z");
     await env.DB.prepare(`INSERT INTO noelle_runs (id, day, slot, kind, state, stops, calls, line, reads, created_at, updated_at) VALUES ('noelle-sun', '2026-11-29', '12:12', 'daily', 'done', '[]', 1, 'x', '{"queues":{},"unread":{},"items":{}}', ?, ?)`).bind(SUN - 3_600_000, SUN - 3_600_000).run();
-    await noelleWatch(env as any, SUN, allWired());
+    await noelleWatch(env as any, SUN, allWired(), LIVE);
     const all = JSON.parse((await rows(`SELECT body FROM morning_sections WHERE section = 'growth'`))[0].body).lines.map((l: any) => (typeof l === "string" ? l : l.text)).join("\n");
     expect(all).toMatch(/NAMED STOP \[POST_NOT_LEDGERED\] peace-be-still threads: 1 of 1 posts/);
     expect(all).toMatch(/Posts ledger: 18 paths, .*0 not wired yet/);
@@ -568,7 +597,7 @@ describe("Monday's schedule", () => {
         { at: "2026-12-08T15:00:00Z", text: "next week" },
       ] },
     });
-    await noelleWatch(env as any, SUN, NOTHING);
+    await noelleWatch(env as any, SUN, NOTHING, LIVE);
     const lines: string[] = (await growth()).lines.map((l: any) => (typeof l === "string" ? l : l.text));
     const all = lines.join("\n");
     expect(all).toMatch(/This week's schedule, as Noelle read each queue on Sun, Nov 29:/);
@@ -580,11 +609,11 @@ describe("Monday's schedule", () => {
   });
 
   it("no run in two days: Sunday's schedule says NOT READ, never an empty week; a Monday heartbeat writes no schedule", async () => {
-    await expect(noelleWatch(env as any, SUN, NOTHING)).rejects.toThrow(/NOELLE_DID_NOT_RUN/);
+    await expect(noelleWatch(env as any, SUN, NOTHING, LIVE)).rejects.toThrow(/NOELLE_DID_NOT_RUN/);
     expect((await growth()).lines.join(" ")).toMatch(/This week's schedule: NOT READ\. Noelle has not run in two days/);
     await env.DB.exec(`DELETE FROM morning_sections`);
     await run({ queues: { "porch-and-party:instagram": 1 }, unread: {}, items: {} }, SUN + 86_400_000 - 3_600_000);
-    await noelleWatch(env as any, SUN + 86_400_000, NOTHING);
+    await noelleWatch(env as any, SUN + 86_400_000, NOTHING, LIVE);
     expect(await growth()).toBeNull();
   });
 });

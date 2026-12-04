@@ -21,7 +21,7 @@ import { setSetting } from "../../src/worker/boss/lib/settings";
 import { handleRequest } from "../../src/worker/index";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
 import { CALL_LIMIT_WAIT_MS, CALL_STALE_MS, CALL_TRIES, claimCall, releaseCall, replyCall } from "../../src/worker/boss/growth/noelle";
-import { didNotRunLine, escalations, slotOf } from "../../src/shared/boss/growth/noelle.mjs";
+import { missedRunLine, escalations, slotOf } from "../../src/shared/boss/growth/noelle.mjs";
 import { insertTask } from "./helpers";
 import { BOSS_INTAKE_MAILBOX } from "../../src/shared/boss/intake/mail.mjs";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
@@ -150,8 +150,8 @@ describe("a call never stands in for her schedule", () => {
     expect(slotOf("14:37:00")).toBeNull();
   });
   it("a day with only a call run is still 'Noelle did not run'; calls never count toward 3-days-running", () => {
-    expect(didNotRunLine([{ day: "2026-11-28", slot: "call:tsk_abcd" }], "2026-11-28")).toMatch(/did not run/);
-    expect(didNotRunLine([{ day: "2026-11-28", slot: "14:37" }], "2026-11-28")).toBeNull();
+    expect(missedRunLine([{ day: "2026-11-28", slot: "call:tsk_abcd" }], "2026-11-28", { status: "live" })?.line).toMatch(/did not run/);
+    expect(missedRunLine([{ day: "2026-11-28", slot: "14:37" }], "2026-11-28", { status: "live" })).toBeNull();
     const days = ["2026-11-28", "2026-11-29", "2026-11-30"];
     expect(escalations(days.map((day) => ({ day, slot: `call:tsk_${day.slice(-2)}xx`, stops: ["NO_PLAN"] })))).toEqual([]);
   });
