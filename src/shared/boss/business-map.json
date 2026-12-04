@@ -1,0 +1,77 @@
+{
+  "about": "THE ONE MAP of her businesses (her yes to the redo plan, 4 Dec 2026, item 7): each business, live / paused / parked / off with the date or trigger that changes it, its lead agent, and where its jobs are (schedule manifest rows with this business key). Ownership and priority questions are answered from this file only. Her rulings write here and to the brain they came from in the same change; npm run map:check (and every brains pull) flags a brain ruling newer than asOf that names a business here. Each entry's ruling.words is her own words as the brain holds them.",
+  "asOf": "2026-12-04",
+  "statuses": ["live", "paused", "parked", "off"],
+  "agents": [
+    { "name": "Simone", "role": "Chief of Staff, Boss OS", "status": "live" },
+    { "name": "Monique", "role": "Director of Relationships: brokerage and LP search", "status": "live", "note": "becomes a full agent at The Table, Fri 11 Dec 2026" },
+    { "name": "Noelle", "role": "Growth Director: growth for every side business and friends-and-family business", "status": "off", "until": null, "trigger": "she switches Noelle on; asked every Friday", "askEvery": "Friday", "ruling": { "brain": "spry", "date": "2026-12-04", "words": "Noelle stays OFF until she decides everything is right" } },
+    { "name": "Wren", "role": "Chief of Staff, West Peek OS (the fund)", "status": "live" },
+    { "name": "Parker", "role": "Event Marketing Coordinator, West Peek community", "status": "live" },
+    { "name": "Danielle", "role": "Technical Program Manager: engineering fixes only", "status": "live" }
+  ],
+  "businesses": [
+    {
+      "key": "brokerage", "label": "Spry Ventures (brokerage)", "brain": "brokerage", "aliases": ["brokerage", "Spry Ventures", "8Raise"],
+      "status": "paused", "until": "2026-12-11", "trigger": "The Table, Fri 11 Dec 2026: the brokerage overhaul; it restarts from that day or stays paused, her call",
+      "lead": "Monique", "jobs": { "schedule": "brokerage" },
+      "ruling": { "brain": "brokerage", "date": "2026-12-04", "words": "we can pause all of that until further notice" }
+    },
+    {
+      "key": "west-peek-ventures", "label": "West Peek Ventures (the fund)", "brain": "west-peek-ventures", "aliases": ["West Peek Ventures", "Fund I", "the fund"],
+      "status": "live", "lead": "Wren", "jobs": { "schedule": "west-peek-ventures" },
+      "note": "The fund runs in West Peek OS with its own chief of staff. LP search (prospecting, outreach, replies, drips) stays in Boss OS, hers and Scooter's, led by Monique; only secured LPs move to West Peek OS.",
+      "ruling": { "brain": "west-peek-ventures", "date": "2026-12-04", "words": "LP search (prospecting, outreach, replies, drips) is her personal job in Boss OS, shared with Scooter" }
+    },
+    {
+      "key": "west-peek", "label": "West Peek (the community: Rooms, TLC)", "brain": "west-peek", "aliases": ["West Peek community", "TLC", "Rooms"],
+      "status": "live", "lead": "Parker", "jobs": { "schedule": null }
+    },
+    {
+      "key": "porch-and-party", "label": "Porch & Party (family and friends business she helps)", "brain": "porch-and-party", "aliases": ["Porch & Party", "P&P"],
+      "status": "live", "lead": "Noelle", "jobs": { "schedule": "porch-and-party" },
+      "note": "Full daily work on autopilot; not one of the Divine 9.",
+      "ruling": { "brain": "porch-and-party", "date": "2026-12-04", "words": "PNP IS A FAMILY AND FRIEND BUSINESS THAT I HELP" }
+    },
+    {
+      "key": "time-2-read", "label": "Time-2-Read (with heygetonmylevel)", "brain": "time-2-read", "aliases": ["Time-2-Read", "Time2Read", "heygetonmylevel"],
+      "status": "live", "lead": "Monique", "jobs": { "schedule": "time-2-read" },
+      "note": "Partnerships only; no search work until after the first week of January 2027. Partnerships move from Monique to Noelle the day Noelle is switched on.",
+      "searchFrom": "2027-01-08",
+      "ruling": { "brain": "time-2-read", "date": "2026-12-04", "words": "Time-2-Read grows through partnerships only, no search work for now" }
+    },
+    {
+      "key": "spry", "label": "Spry Labs (the side businesses)", "brain": "spry", "aliases": ["Spry Labs"],
+      "status": "live", "lead": "Noelle", "jobs": { "schedule": "spry" },
+      "note": "Growth work (new growth, marketing, posting, SEO or traffic builds) is paused until the Noelle meeting; repairs continue.",
+      "growthPaused": "until the meeting about Noelle",
+      "ruling": { "brain": "spry", "date": "2026-12-04", "words": "we wont waste time on growth stuff until we have a meeting about noelle" },
+      "units": [
+        { "key": "we-keep-you-spry", "label": "We Keep You Spry", "brain": "wkys", "aliases": ["WKYS", "We Keep You Spry"], "status": "live", "lead": "Noelle", "note": "First growth bet (Divine 9)." },
+        { "key": "keepmyproof", "label": "KeepMyProof", "aliases": ["KeepMyProof", "KMP"], "status": "live", "lead": "Noelle", "note": "First growth bet (Divine 9)." },
+        { "key": "peace-be-still", "label": "Peace Be Still", "aliases": ["Peace Be Still", "PBS"], "status": "live", "lead": "Noelle", "note": "First growth bet (Divine 9)." },
+        { "key": "approvalprep", "label": "ApprovalPrep", "aliases": ["ApprovalPrep"], "status": "live", "lead": "Noelle" },
+        { "key": "dream-wedding", "label": "Dream Wedding", "aliases": ["Dream Wedding"], "status": "live", "lead": "Noelle" },
+        { "key": "a-player-mode", "label": "A Player Mode", "aliases": ["A Player Mode", "APM"], "status": "live", "lead": "Noelle" },
+        { "key": "industry-guides", "label": "Industry Guides", "aliases": ["Industry Guides", "guide outreach"], "status": "live", "lead": "Monique", "note": "Guide outreach moves from Monique to Noelle the day Noelle is switched on." },
+        { "key": "how-we-know", "label": "How We Know", "aliases": ["How We Know"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle",
+          "ruling": { "brain": "spry", "date": "2026-12-04", "words": "how we know and whisper alamance are paused until further notice" } },
+        { "key": "whisper-almanac", "label": "Whisper Almanac", "aliases": ["Whisper Almanac"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle",
+          "ruling": { "brain": "spry", "date": "2026-12-04", "words": "how we know and whisper alamance are paused until further notice" } },
+        { "key": "local-girl-23", "label": "@Local_girl_23 (YouTube comparison channel)", "aliases": ["Local_girl_23"], "status": "live", "lead": "Noelle", "note": "Runs on its own until Sep 2027; Noelle acts only when she asks." },
+        { "key": "ket", "label": "KET (micro-drama app)", "aliases": ["KET"], "status": "parked", "until": "2026-12-11", "trigger": "The Table, Fri 11 Dec 2026: off its park or stays parked, her call", "lead": "Noelle",
+          "ruling": { "brain": "spry", "date": "2026-12-04", "words": "we are parking KET until next fri" } },
+        { "key": "kdp", "label": "KDP books", "aliases": ["KDP"], "status": "live", "lead": "Noelle" }
+      ]
+    },
+    {
+      "key": "friends", "label": "Friends-and-family businesses she helps (Hicks, Horse, WHA, DetoxDenver, WPP-llm, the creator studios)", "brain": "friends", "aliases": ["Hicks", "Horse", "WHA", "DetoxDenver", "WPP-llm"],
+      "status": "live", "lead": "Noelle", "jobs": { "schedule": null },
+      "ruling": { "brain": "personal", "date": "2026-12-04", "words": "growth is growth for all of my side businesses and frineds and family businesses" }
+    },
+    {
+      "key": "personal", "label": "Personal and Boss OS (not a business: her own day and the system)", "brain": "personal", "aliases": [],
+      "status": "live", "lead": "Simone", "jobs": { "schedule": "personal" }
+    }
+  ]
+}
