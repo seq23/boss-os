@@ -39,7 +39,10 @@ tasks.get("/:id", async (c) => {
   });
 });
 
-/** Classification preview — what intake would decide, without creating anything. */
+/**
+ * Classification preview: the keyword table's guess while she types, without creating anything. No model is asked
+ * per keystroke; the first read decides when the task is sent in (`classifyAtDoor`), and the screen says so.
+ */
 tasks.post("/classify", async (c) => {
   const b = await c.req.json<any>();
   if (!b?.title) throw badRequest("Classification needs a title");
@@ -61,14 +64,15 @@ tasks.post("/classify", async (c) => {
  */
 tasks.post("/", async (c) => {
   const b = await c.req.json<any>();
-  const result = await admitTask(c.env, b);
+  // A brief is the mail intake's own read, handed over in code; one sent to the API is a claim, so this door reads fresh.
+  const result = await admitTask(c.env, { ...b, brief: undefined });
   if (!result.created) {
-    return ok(c, { created: false, classification: result.classification, reason: result.reason }, 200);
+    return ok(c, { created: false, classification: result.classification, reason: result.reason, first_read: result.first_read }, 200);
   }
   const row = await c.env.DB.prepare(`SELECT * FROM tasks WHERE id = ?`).bind(result.task_id).first();
   return ok(c, {
     created: true, task: row, classification: result.classification,
-    envelope: result.envelope, cost_mode: costPolicy(result.cost_mode),
+    envelope: result.envelope, cost_mode: costPolicy(result.cost_mode), first_read: result.first_read,
   }, 201);
 });
 

@@ -37,6 +37,7 @@
  * claimed these and 48 piled up; see `TASK_EXECUTORS.grid_fix` in `shared/boss/duties/executors.mjs`.
  */
 
+import { classifyAtDoor, declaredRow } from "../intake/taskRead";
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest } from "../lib/http";
@@ -255,11 +256,15 @@ grid.post("/examination", async (c) => {
         taskId = open.id;
       } else {
         taskId = newId("tsk");
+        // Every door is read first (intake/taskRead.ts); this door's own row stands, and the read may only tighten it.
+        const { classification: gc, read: gridRead } = await classifyAtDoor(c.env, "grid", {
+          title: r.headline.slice(0, 200), prompt: `${r.repo}: ${r.kind}. ${JSON.stringify(r.evidence ?? null).slice(0, 2000)}`,
+        }, { declared: declaredRow({ kind: "one_off", assignment: "USER_ONLY", risk: "low", sensitivity: "private", reason: "The grid's fix for the CI sweep." }), now });
         await c.env.DB
           .prepare(
             `INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at,
-                                intake_kind, execution_assignment, risk, sensitivity, cost_mode)
-             VALUES (?,'ops',?,?,?,'queued',?,'one_off','USER_ONLY','low','private','NORMAL')`,
+                                intake_kind, execution_assignment, risk, sensitivity, audience, cost_mode)
+             VALUES (?,'ops',?,?,?,'queued',?,?,?,?,?,?,'NORMAL')`,
           )
           .bind(
             taskId, REPO_SEAT, r.headline.slice(0, 200),
@@ -267,8 +272,8 @@ grid.post("/examination", async (c) => {
              * `grid_fix` keeps the model drain off it (`bossMount.ts`), and `executor` says what
              * claims it instead: the CI sweep, one agent per repo, through its inbox.
              */
-            JSON.stringify({ grid_fix: { property: r.property_key, repo: r.repo, kind: r.kind, evidence: r.evidence }, executor: "ci-sweep" }),
-            now,
+            JSON.stringify({ grid_fix: { property: r.property_key, repo: r.repo, kind: r.kind, evidence: r.evidence }, executor: "ci-sweep", first_read: gridRead }),
+            now, gc.intakeKind, gc.executionAssignment, gc.risk, gc.sensitivity, gc.audience,
           )
           .run();
         dispatched += 1;
