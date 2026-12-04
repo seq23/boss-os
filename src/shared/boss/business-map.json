@@ -1,5 +1,5 @@
 {
-  "about": "THE ONE MAP of her businesses (her yes to the redo plan, 4 Dec 2026, item 7): each business, live / paused / parked / off with the date or trigger that changes it, its lead agent, and where its jobs are (schedule manifest rows with this business key). Ownership and priority questions are answered from this file only. Her rulings write here and to the brain they came from in the same change; npm run map:check (and every brains pull) flags a brain ruling newer than asOf that names a business here. Each entry's ruling.words is her own words as the brain holds them.",
+  "about": "THE ONE MAP of her businesses, her agents and her system switches (her yes to the redo plan, 4 Dec 2026, item 7): each business, live / paused / parked / off with the date or trigger that changes it, its lead agent, and where its jobs are (schedule manifest rows with this business key). Ownership and priority questions are answered from this file only. Her rulings write here and to the brain they came from in the same change; npm run map:check (and every brains pull) flags a brain ruling newer than asOf that names a business here. Each entry's ruling.words is her own words as the brain holds them.",
   "asOf": "2026-12-04",
   "statuses": ["live", "paused", "parked", "off"],
   "agents": [
@@ -9,6 +9,10 @@
     { "name": "Wren", "role": "Chief of Staff, West Peek OS (the fund)", "status": "live" },
     { "name": "Parker", "role": "Event Marketing Coordinator, West Peek community", "status": "live" },
     { "name": "Danielle", "role": "Technical Program Manager: engineering fixes only", "status": "live" }
+  ],
+  "switches": [
+    { "key": "security-redo", "label": "Security redo items (vault clean-out, per-job key limits, token clicks for her)", "aliases": ["security redo"], "status": "off", "until": null, "trigger": "she says",
+      "ruling": { "brain": "personal", "date": "2026-12-04", "words": "security redo items are OFF" } }
   ],
   "businesses": [
     {

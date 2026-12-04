@@ -3179,14 +3179,12 @@
       {
         "key": "how-we-know",
         "label": "How We Know",
-        "brain": "spry",
-        "paused": "YouTube is paused until the Peace Be Still audio fill is done"
+        "brain": "spry"
       },
       {
         "key": "whisper-almanac",
         "label": "Whisper Almanac",
-        "brain": "spry",
-        "paused": "YouTube is paused until the Peace Be Still audio fill is done"
+        "brain": "spry"
       }
     ],
     "measures": [

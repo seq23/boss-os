@@ -1,0 +1,80 @@
+/**
+ * THE ONE BUSINESS MAP, read (her yes to the redo plan, 4 Dec 2026, item 7).
+ *
+ * business-map.json says, for each business, unit, agent and system switch, whether it is live, paused,
+ * parked or off, until when or what, and her words. The morning email (scripts/ops/your-day.mjs through
+ * morningSections.mjs), the growth dashboard (routes/growth.ts through growth/scoreboard.mjs) and the
+ * Schedule page read it through this file; none of them keeps a status of its own.
+ * scripts/brains/map-check.mjs holds the map to the brains (`npm run map:check`).
+ *
+ * A key the map does not know is NOT live: a reader that asks about it gets "not on the business map",
+ * so a forgotten entry shows up as paused on her screens instead of running quietly.
+ */
+import MAP from "./business-map.json" with { type: "json" };
+
+export const BUSINESS_MAP = MAP;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** Every entry with a status: businesses, their units, agents and switches, each tagged with its kind. */
+export function mapEntries(map = MAP) {
+  return [
+    ...(map.businesses ?? []).map((e) => ({ ...e, kind: "business" })),
+    ...(map.businesses ?? []).flatMap((b) => (b.units ?? []).map((u) => ({ ...u, kind: "unit", parent: b.key }))),
+    ...(map.agents ?? []).map((a) => ({ ...a, key: a.name.toLowerCase(), label: a.name, kind: "agent" })),
+    ...(map.switches ?? []).map((s) => ({ ...s, kind: "switch" })),
+  ];
+}
+
+/** The entry for a key, a label or an alias (any case), or null. */
+export function findEntry(name, map = MAP) {
+  const n = String(name ?? "").trim().toLowerCase();
+  if (!n) return null;
+  return mapEntries(map).find((e) => e.key === n || String(e.label ?? "").toLowerCase() === n || (e.aliases ?? []).some((a) => a.toLowerCase() === n)) ?? null;
+}
+
+/** "Fri 11 Dec 2026" for a YYYY-MM-DD day. */
+export function dayWords(day) {
+  const d = new Date(`${day}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return String(day);
+  return `${DAYS[d.getUTCDay()].slice(0, 3)} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+/** Why an entry is not running, in her words: "until Fri 11 Dec 2026 — The Table…", or its trigger. */
+export function reasonOf(e) {
+  if (!e) return "not on the business map";
+  if (e.until) return `until ${dayWords(e.until)}${e.trigger ? ` — ${e.trigger}` : ""}`;
+  return e.trigger ?? "until she says";
+}
+
+/** null when the key is live; otherwise the plain reason it is not ("not on the business map" for an unknown key). */
+export function pausedReason(key, map = MAP) {
+  const e = findEntry(key, map);
+  if (e && e.status === "live") return null;
+  return reasonOf(e);
+}
+
+/** The entry's status word, "unknown" for a key the map does not know. */
+export function statusOf(key, map = MAP) {
+  return findEntry(key, map)?.status ?? "unknown";
+}
+
+/**
+ * The lines the morning email carries from the map on `today` (YYYY-MM-DD, Central):
+ *   - an entry that is not live and whose `until` day has come: today is her call;
+ *   - an agent or switch that is off and asks on this weekday (`askEvery`): "switch it on?".
+ * Nothing on any other day: a paused business is not news every morning.
+ */
+export function mapLinesFor(today, map = MAP) {
+  const weekday = DAYS[new Date(`${today}T12:00:00Z`).getUTCDay()];
+  const out = [];
+  for (const e of mapEntries(map)) {
+    if (e.status === "live") continue;
+    if (e.until && e.until <= today) {
+      out.push({ key: e.key, text: `${e.label} is ${e.status}; ${e.until === today ? "today" : `since ${dayWords(e.until)}`} is the day to decide: ${e.trigger ?? "restart it or keep it " + e.status}.` });
+    } else if (e.askEvery && e.askEvery === weekday) {
+      out.push({ key: e.key, text: `${e.label} is ${e.status} (${e.trigger ?? "until she says"}). Switch ${e.kind === "agent" ? "her" : "it"} on?` });
+    }
+  }
+  return out;
+}
