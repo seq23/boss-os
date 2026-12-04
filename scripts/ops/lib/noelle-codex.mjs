@@ -95,8 +95,6 @@ export function probe({ codex, roots, cd, home = homedir() }) {
 }
 
 function main(argv) {
-  const codex = process.env.NOELLE_CODEX_REAL || ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"].find((p) => existsSync(p));
-  if (!codex) stop(69, "CODEX_UNAVAILABLE", "no codex CLI for her lane");
   let roots;
   try {
     const f = process.env.NOELLE_CODEX_SETTINGS;
@@ -104,6 +102,9 @@ function main(argv) {
     roots = herRoots(readFileSync(f, "utf8"));
   } catch (e) { stop(64, "CODEX_NO_WALLS", `her Codex lane has no walls to run in: ${e.message}`); }
   const env = { ...process.env, ...roots.env };
+  // Her walls are read first: no settings is a refusal even where Codex is not installed.
+  const codex = process.env.NOELLE_CODEX_REAL || ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"].find((p) => existsSync(p));
+  if (!codex) stop(69, "CODEX_UNAVAILABLE", "no codex CLI for her lane");
   if (argv[0] === "login" && argv[1] === "status" && argv.length === 2) { const r = spawnSync(codex, argv, { stdio: "inherit" }); process.exit(r.status ?? 70); }
   if (argv[0] === "probe") {
     const cd = argv[1] === "--cd" && argv[2] ? resolve(argv[2]) : roots.write[roots.write.length - 1];
