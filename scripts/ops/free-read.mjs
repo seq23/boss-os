@@ -5,7 +5,7 @@
  * reach Boss OS: run a script in this checkout through the vault. Nothing is copied into those repos.
  *
  *   npm run --silent vault:run -- node scripts/ops/free-read.mjs --worker <name> --instruction-file <path> \
- *     [--max-output <n>] [--require <literal>] < source.txt
+ *     [--max-output <n>] [--require <literal>] [--kind <id>] < source.txt
  *
  *   --worker            a worker name freeModel.ts knows (its lane order follows the name)
  *   --instruction-file  the job's own instruction (the system role); the source on stdin is the user role and
@@ -13,6 +13,11 @@
  *   --max-output        the most tokens the answer may use (default 2048)
  *   --require           a literal the answer must contain (structure only, never meaning): an answer without
  *                       it is not usable, so the next lane is tried and, with none left, the read is uncertain
+ *   --kind              read on THE ONE MODEL ORDER instead of the free lanes alone (src/shared/models/chains.json,
+ *                       lib/any-model.mjs readAnyModel): kind 3 walks the free lanes, then Antigravity, her Claude
+ *                       seat and last the capped API, so a spent free allowance falls through to the next lane
+ *                       instead of ending the read (4 Dec 2026: 10 of seq-bin's 47 unchecked outcomes on 3 Dec
+ *                       were FREE_ALLOWANCE_EXHAUSTED). An unknown kind is refused (exit 2), never read on another.
  *
  * stdout carries the answer and nothing else. Exit 0 ok · 2 bad arguments or empty source · 3 the read ended
  * without a usable answer, with one NAMED STOP on stderr: FREE_READER_UNAVAILABLE (no lane answered),
@@ -23,6 +28,8 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { readWorkerSource } from "../../src/worker/boss/router/freeModel.ts";
+import { normalizeKind } from "../../src/shared/models/chains.mjs";
+import { readAnyModel } from "./lib/any-model.mjs";
 
 const STOPS = Object.freeze({
   unavailable: "FREE_READER_UNAVAILABLE",
@@ -41,14 +48,17 @@ export function freeReadArgs(argv) {
   if (!worker || !/^[a-z]+$/.test(worker)) return { error: "--worker <name> is required" };
   if (!instructionFile) return { error: "--instruction-file <path> is required" };
   if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1 || maxOutputTokens > 16_384) return { error: "--max-output is 1 to 16384" };
-  return { worker, instructionFile, maxOutputTokens, require: at("--require") };
+  const rawKind = at("--kind");
+  const kind = rawKind === null ? null : normalizeKind(rawKind);
+  if (rawKind !== null && !kind) return { error: `--kind ${rawKind} is not a kind in chains.json` };
+  return { worker, instructionFile, maxOutputTokens, require: at("--require"), kind };
 }
 
 /** One read: { code, out, err }. `read` is injectable for tests; the real one is the shared client. */
-export async function freeRead({ worker, instruction, source, maxOutputTokens, require = null }, { env = process.env, read = readWorkerSource } = {}) {
+export async function freeRead({ worker, instruction, source, maxOutputTokens, require = null, kind = null }, { env = process.env, read = readWorkerSource, readChain = readAnyModel } = {}) {
   if (!instruction.trim() || !source.trim()) return { code: 2, out: "", err: "NAMED STOP [FREE_READ_EMPTY] the instruction and the source must both have text" };
-  const result = await read({
-    worker, instruction, source, maxOutputTokens,
+  const result = await (kind ? readChain : read)({
+    worker, instruction, source, maxOutputTokens, ...(kind ? { kind } : {}),
     ...(require ? { accept: (text) => text.includes(require) } : {}),
   }, env);
   if (result.status === "ok") return { code: 0, out: result.text, err: `free reader: ${result.provider}` };

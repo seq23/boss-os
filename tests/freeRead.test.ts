@@ -41,6 +41,32 @@ describe("freeRead", () => {
     expect(reads).toBe(0);
   });
 
+  it("--kind reads on the model-plan chain (a spent free allowance falls through), and the free lanes alone are not asked", async () => {
+    let chainInput: any; let freeReads = 0;
+    const r = await freeRead({ ...job, kind: "3", require: "Outcome check (live):" }, {
+      read: async () => { freeReads += 1; return { status: "allowance-exhausted" } as any; },
+      readChain: async (input: any) => { chainInput = input; return { status: "ok", provider: "claude_seat", text: "Outcome check (live): PASS — 3 rows" } as any; },
+    });
+    expect(r).toMatchObject({ code: 0, out: "Outcome check (live): PASS — 3 rows" });
+    expect(freeReads).toBe(0);
+    expect(chainInput.kind).toBe("3");
+    expect(chainInput.accept("PASS")).toBe(false);
+  });
+
+  it("--kind with every lane of the chain spent still ends unsure: exit 3, the named stop, no answer", async () => {
+    const r = await freeRead({ ...job, kind: "3" }, { readChain: async () => ({ status: "allowance-exhausted", provider: "none" }) as any });
+    expect(r).toMatchObject({ code: 3, out: "" });
+    expect(r.err).toContain("NAMED STOP [FREE_ALLOWANCE_EXHAUSTED]");
+  });
+
+  it("--kind is parsed by chains.json: 3 and its name are kind 3; an unknown kind is refused, never read on another", () => {
+    const base = ["--worker", "danielle", "--instruction-file", "x"];
+    expect((freeReadArgs([...base, "--kind", "3"]) as any).kind).toBe("3");
+    expect((freeReadArgs([...base, "--kind", "reading"]) as any).kind).toBe("3");
+    expect((freeReadArgs(base) as any).kind).toBe(null);
+    expect(freeReadArgs([...base, "--kind", "9"]).error).toMatch(/--kind 9 is not a kind/);
+  });
+
   it("bad flags are named", () => {
     expect(freeReadArgs(["--instruction-file", "x"]).error).toMatch(/--worker/);
     expect(freeReadArgs(["--worker", "danielle"]).error).toMatch(/--instruction-file/);
