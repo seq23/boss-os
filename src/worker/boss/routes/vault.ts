@@ -393,6 +393,9 @@ const SNAPSHOT_TABLES = [
   // Camille's office Christmas outreach (0318): which companies were written to, and when, must
   // survive a restore, or a rebuilt database would write to them a second time.
   "pnp_outreach_prospects",
+  // The model ledger (0389): the month's Claude API spend must survive a restore, or a rebuilt database
+  // would forget the $50 cap was already reached and spend it a second time.
+  "claude_api_ledger", "model_calls", "cloudflare_ai_usage",
 ] as const;
 
 const SNAPSHOT_VERSION = 2;
