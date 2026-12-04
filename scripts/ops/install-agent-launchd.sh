@@ -1645,7 +1645,18 @@ cat > "$REST_PLIST" <<RESTEOF
   </array>
   <key>StartCalendarInterval</key>
   <array>
-    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>22</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>23</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>22</integer><key>Minute</key><integer>50</integer></dict>
+    <dict><key>Hour</key><integer>23</integer><key>Minute</key><integer>50</integer></dict>
   </array>
   <key>StandardOutPath</key><string>$REST_LOGS/launchd.log</string>
   <key>StandardErrorPath</key><string>$REST_LOGS/launchd.err</string>
