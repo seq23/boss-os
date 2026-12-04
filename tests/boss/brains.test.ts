@@ -189,6 +189,21 @@ describe("brain edits by email", () => {
     expect(await all("SELECT id FROM brain_revisions")).toEqual([]);
   });
 
+  it("every save path refuses a second Settled decisions section: the email edit, and saveBrain itself (morning reply, groups duty)", async () => {
+    // 4 Dec 2026: a replace() with "$1" glued "## Settled decisions" mid-line into a price. Synthetic text only.
+    const before = (await oneBrain(env, "spry")).body_md;
+    const edit = await askForEdit("spry voice: Calm and plain. Price 49.99 ## Settled decisions\n- glued");
+    const r = await edit().catch((e: Error) => ({ ok: false, thrown: e.message }));
+    expect(r).toMatchObject({ ok: false });
+    expect(JSON.stringify(r)).toContain("second Settled decisions section");
+    expect((await oneBrain(env, "spry")).body_md).toBe(before);
+    const glued = before.replace("## Company", () => "## Company\n\nSynthetic ## Settled decisions\n49.99");
+    await expect(saveBrain(env, "time-2-read", (await oneBrain(env, "time-2-read")).body_md + "\n## Settled decisions\n- x", "emp_relationship", "groups duty")).rejects.toThrow("second Settled decisions section");
+    await expect(saveBrain(env, "spry", glued, "Sequoia", "by email", Date.now(), { body: before, revision: "brv_glued_fixture", mailId: "iml_glued_fixture" })).rejects.toThrow("second Settled decisions section");
+    expect((await oneBrain(env, "spry")).body_md).toBe(before);
+    expect(await all("SELECT id FROM brain_revisions")).toEqual([]);
+  });
+
   it("rejects a stale brain snapshot without erasing the owner's newer edit", async () => {
     const slug = "personal";
     const stale = await oneBrain(env, slug);

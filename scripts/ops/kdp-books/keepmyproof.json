@@ -1,6 +1,6 @@
 {
   "_what": "The five KeepMyProof front-door Kindle books, one per app folder, in the order they are drafted (owner, 7 Nov 2026: divorce first). kdp-kmp-draft.mjs reads this; the facts, checklists, logo and fonts are read from seq23/keepmyproof at build time, never copied here.",
-  "_why_titles": "Titles and keywords follow the KeepMyProof search volumes in the spry brain's Numbers (Google Ads Keyword Planner, US, Oct 2025 to Sep 2026). No word of 4+ letters is shared between a title and its subtitle: Amazon flagged The Gift Letter for exactly that (kdp-register.json).",
+  "_why_titles": "Titles and keywords follow the KeepMyProof search volumes in the keepmyproof brain's Numbers (moved out of spry, 4 Dec 2026) (Google Ads Keyword Planner, US, Oct 2025 to Sep 2026). No word of 4+ letters is shared between a title and its subtitle: Amazon flagged The Gift Letter for exactly that (kdp-register.json).",
   "line": "keepmyproof",
   "author": "S. L. Taylor",
   "publisher": "Spry Labs",

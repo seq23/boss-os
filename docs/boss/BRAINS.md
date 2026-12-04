@@ -42,7 +42,7 @@ reads its app brain and `spry`. Aliases: `apm`, `dw`, `kmp`, `ap`, `pbs`/`every 
 
 **Size and shape (owner, 4 Dec 2026).** A brain aims at 8,000 words (`BRAIN_WORDS_TARGET`); past 10,000
 (`BRAIN_WORDS_MAX`) the Monday line names it until it is split. Exactly one `## Settled decisions` heading
-per brain: `PUT` refuses a save that adds a second one, even glued mid-line (a script's `replace()` with
+per brain: every save (`saveBrain`: the screen, email, her morning reply, the Time-2-Read groups duty, Decided for you) refuses one that adds a second one, even glued mid-line (a script's `replace()` with
 `"$1…"` in its replacement once turned a price into a heading). A save that keeps or repairs an
 already-broken brain still goes through. Scripts that insert ruling text use a function replacer.
 With no brain read, the Monday line says the check is unchecked, never "all fresh".
