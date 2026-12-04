@@ -69,6 +69,12 @@
       "command claude"
     ]
   },
+  "scripts/ops/lib/noelle-fallback.sh": {
+    "reason": "Noelle's model-plan lane (4 Dec 2026): when Claude is out, her run goes on on Codex alone (AI_RUN_NO_CLAUDE_FALLBACK=1), offline, broker stopped, her locked Claude flags carried.",
+    "edges": [
+      "command $AI_RUN"
+    ]
+  },
   "scripts/ops/lib/simone-tools.mjs": {
     "reason": "Simone's tools: boss-os #582.",
     "edges": [
