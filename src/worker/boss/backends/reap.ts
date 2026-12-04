@@ -1,5 +1,4 @@
-import { retryFailedBriefing } from "../duties/deliverReport";
-import { dayIdInZone } from "../../../shared/boss/timezone";
+import { briefingFreeLaneToResume, writeBriefingOnFreeLane } from "../duties/briefingFreeLane";
 import type { Env } from "../env";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
@@ -144,7 +143,9 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
   const macSeenAt = (rows.results ?? []).some((r) => r.claimed_at === null) ? await macLastSeen(env) : null;
 
   const reaped: string[] = [];
-  let briefingReaped = false;
+  /** The newest briefing task reaped on this tick: the free lane writes it. */
+  let briefingTask: string | null = null;
+  let briefingStartedAt = 0;
   for (const run of rows.results ?? []) {
     const neverClaimed = run.claimed_at === null;
     const reason = neverClaimed ? unclaimedReason(run, macSeenAt, now) : null;
@@ -172,7 +173,7 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
     }
     await env.DB.batch(statements);
     reaped.push(run.id);
-    if (morningWork(run.input)) briefingReaped = true;
+    if (morningWork(run.input) && run.task_id && (briefingTask === null || run.started_at >= briefingStartedAt)) { briefingTask = run.task_id; briefingStartedAt = run.started_at; }
     await audit(env.DB, {
       actor: "system", lane: run.lane ?? "ops", entityType: "backend_run", entityId: run.id,
       action: neverClaimed ? "backend_run_never_claimed" : "backend_run_reaped",
@@ -189,13 +190,17 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
       },
     }).catch(() => {});
   }
-  // Retry once after all failures are recorded, even if several old briefing runs were reaped.
-  if (briefingReaped) {
-    // A retry only when something can claim it (retryFailedBriefing reads her Mac's last poll itself).
-    const retry = await retryFailedBriefing(env, dayIdInZone(now), now);
+  /*
+   * THE JUDGED BRIEFING IS WRITTEN ON THE FREE GOOGLE LANE, NOT RE-QUEUED FOR A SEAT (4 Dec 2026
+   * rebuild, duties/briefingFreeLane.ts). The newest reaped briefing is written once, after every
+   * failure is recorded; a free-lane run whose Worker died is picked up on a later tick.
+   */
+  const pending = briefingTask ?? await briefingFreeLaneToResume(env, now);
+  if (pending) {
+    const free = await writeBriefingOnFreeLane(env, pending, now).catch((err) => ({ state: "stopped" as const, code: "BRIEFING_FREE_LANE_DOWN", why: err instanceof Error ? err.message : String(err) }));
     await logEvent(env.DB, {
-      level: retry.queued ? "info" : "warn", scope: "backends", event: "reaped_briefing_retry",
-      entityId: "duty_exec_intel", detail: retry,
+      level: free.state === "stopped" ? "error" : "info", scope: "backends", event: "reaped_briefing_free_lane",
+      entityId: "duty_exec_intel", detail: { task_id: pending, ...free },
     }).catch(() => {});
   }
   return { examined: rows.results?.length ?? 0, reaped };
