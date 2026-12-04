@@ -15,6 +15,12 @@ describe("the growth playbook", () => {
     expect(playbookBody()).not.toMatch(/^---/);
     expect(playbookBody().length).toBeGreaterThan(1000);
   });
+  it("never tells Noelle Reddit or Quora is hers to run today: she is OFF until the owner's word (4 Dec 2026)", () => {
+    const lines = PLAYBOOK.split("\n").filter((l) => /reddit|quora/i.test(l));
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.filter((l) => /not now/i.test(l) && !/withdrawing/i.test(l))).toEqual([]); // the 29 Nov yes replaced every "not now"
+    for (const l of lines.filter((x) => /noelle/i.test(x))) expect(l).toMatch(/once she is switched on/);
+  });
   it("the copy is missing, then the same, then a hand edit is caught", () => {
     const f = join(mkdtempSync(join(tmpdir(), "pb-")), "growth-director", "SKILL.md");
     expect(compare(f)).toBe("missing");
