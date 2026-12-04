@@ -1,3 +1,4 @@
+import { WHISPER_MODEL } from "../../src/worker/ai/providers/workersAiWhisper";
 import { env } from "cloudflare:test";
 import { describe, expect, it, beforeEach } from "vitest";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
@@ -160,7 +161,8 @@ describe("g. a voice note is her words", () => {
   it("opens the archived recording during the run, and keeps unread audio on retry with a named stop", async () => {
     const heard = Object.create(env);
     let transcriptions = 0;
-    heard.AI = { run: async () => { transcriptions++; return { text: "Find venues in Memphis for forty people." }; } };
+    // Only a transcription counts: Simone's door now also asks Workers AI for its first read (4 Dec 2026), which is not one.
+    heard.AI = { run: async (model: string) => { if (model === WHISPER_MODEL) transcriptions++; return { text: "Find venues in Memphis for forty people." }; } };
     const res = await handleBossInboundMail(mail({ raw: withAudio("Recording attached."), subject: "#camille voice", messageId: "<g-1@mail.gmail.com>" }), heard as never);
     expect(res).toMatchObject({ outcome: "SIMONE_QUEUED", reply: null });
     expect(transcriptions).toBe(0);
