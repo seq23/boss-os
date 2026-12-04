@@ -364,7 +364,9 @@ describe("Noelle's Search Console research read", () => {
 });
 
 describe("Claude usage fallback", () => {
-  it("records the missing handoff before handing a limited call to the answer ladder", async () => {
+  // Rewritten 4 Dec 2026: a limited session never started, so its missing handoff is not the cause; the limit is
+  // named (1 Dec 2026 was mislabelled HANDOFF_NOT_WRITTEN), and the call still goes to the answer ladder.
+  it("names the usage limit, never the handoff it could not write, before handing a limited call to the answer ladder", async () => {
     const home = mkdtempSync(join(tmpdir(), "noelle-limited-"));
     mkdirSync(join(home, "notes"));
     writeFileSync(join(home, "owner-notes.md"), "## 2026-11-24\nFixture");
@@ -377,9 +379,9 @@ describe("Claude usage fallback", () => {
       return p === "/call/release" ? { cloud: true } : {};
     };
     const result = await finish({ dir: home, home, log: "", api, slot: "12:00", kind: "daily", runId, wake, limited: true });
-    expect(result).toMatchObject({ ok: false, code: "HANDOFF_NOT_WRITTEN" });
+    expect(result).toMatchObject({ ok: false, code: "CLAUDE_LIMIT" });
     expect(calls).toEqual([
-      ["/done", expect.objectContaining({ state: "stopped", stops: ["HANDOFF_NOT_WRITTEN"] })],
+      ["/done", expect.objectContaining({ state: "stopped", stops: ["CLAUDE_LIMIT"] })],
       ["/call/release", { task_id: "fixture-call", stop: CLOUD_STOP }],
     ]);
   });

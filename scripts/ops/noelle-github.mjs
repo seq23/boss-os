@@ -18,7 +18,8 @@
  *
  * What it refuses (exit 2, a NAMED STOP she reads): a repo that is not exactly one of HER_REPOS (a URL, an owner,
  * another business's repo); a branch that is not noelle/<safe segments> (main, master, refs/…, a refspec with ":",
- * a "+" force, "..", "@{", a ".lock" end); a repository whose main does not require a PR, that lets Actions approve
+ * a "+" force, "..", "@{", a ".lock" end); a repository whose main does not require a PR while the machine account
+ * can write to it (4 Dec 2026: with no write access, her fork's PR is the only way in), that lets Actions approve
  * PRs, or (search-loop) whose release tags are not locked; no machine account yet (NAMED STOP [MACHINE_ACCOUNT]); a body file
  * outside ~/Work/noelle and her run folder; a 4th PR in
  * one run. What it never reports as done (exit 3): gh logged out, the network down, a rejected push, a push whose
@@ -131,14 +132,26 @@ export function requireIsolation(repo, opts, run, m = machine(opts.env ?? proces
   };
   const rules = api(`repos/seq23/${repo}/rules/branches/main`);
   if (!Array.isArray(rules)) stop("could not read main's rules");
-  if (!rules.some((rule) => rule.type === "pull_request")) stop("main must require a pull request (a ruleset), so no branch can push to it");
+  const asMachine = { env: { GH_TOKEN: m.token } };
+  if (!rules.some((rule) => rule.type === "pull_request")) {
+    // FORK-ONLY (4 Dec 2026): GitHub refuses the Actions app as a ruleset bypass on a personal-account repo (422),
+    // so a pull-request rule on main stops every bot that publishes there (creator-studios' receipts job, GH013,
+    // 3 Dec). For a fork-only caller (Noelle) the wall the rule stood for is read directly instead: the machine
+    // account she contributes from cannot write to seq23/<repo> at all, so a PR from its fork is the only way
+    // in and land-after the only way to main. Unread is a refusal.
+    const own = opts.forkOnly ? api(`repos/seq23/${repo}`, asMachine) : null;
+    const p = own?.permissions;
+    const cannotWrite = p && typeof p === "object" && p.push === false && p.maintain === false && p.admin === false;
+    if (!cannotWrite) stop(opts.forkOnly && p
+      ? `main has no pull-request rule and the machine account ${m.login} can write to it; take its write access away or add the rule`
+      : "main must require a pull request (a ruleset), so no branch can push to it");
+  }
   const wf = api(`repos/seq23/${repo}/actions/permissions/workflow`);
   if (!wf || wf.can_approve_pull_request_reviews !== false) stop("GitHub Actions must not be allowed to approve pull requests");
   if (repo === "search-loop") {
     const sets = api(`repos/seq23/${repo}/rulesets?includes_parents=true`);
     if (!Array.isArray(sets) || !sets.some((r) => r.target === "tag" && r.enforcement === "active")) stop("its v* release tags must be locked by an active tag ruleset (every grid site runs @v1)");
   }
-  const asMachine = { env: { GH_TOKEN: m.token } };
   let fork = api(`repos/${m.login}/${repo}`, asMachine);
   if (!fork) {
     const made = run("gh", ["api", "--method", "POST", `repos/seq23/${repo}/forks`, "-F", "default_branch_only=true"], asMachine);
@@ -160,7 +173,7 @@ export function pushBranch(repo, branch, opts = {}) {
   const run = runner(opts);
   const m = machine(env);
   ghLoggedIn(run);
-  requireIsolation(r, opts, run, m);
+  requireIsolation(r, { ...opts, forkOnly: true }, run, m);
 
   const home = env.NOELLE_HOME ?? join(homedir(), "Work", "noelle");
   const reposRoot = realOr(join(home, "repos"));
@@ -240,7 +253,7 @@ export function openPr(repo, branch, title, bodyFile, opts = {}) {
     const run = runner(opts);
     const m = machine(env);
     ghLoggedIn(run);
-    requireIsolation(r, opts, run, m);
+    requireIsolation(r, { ...opts, forkOnly: true }, run, m);
 
     // Opened BY the machine account (its token), FROM its fork: a cross-repository PR.
     const made = run("gh", ["pr", "create", `--repo=seq23/${r}`, "--base=main", `--head=${m.login}:${b}`, `--title=${t}`, "--body-file=-"], { input: body, env: { GH_TOKEN: m.token } });

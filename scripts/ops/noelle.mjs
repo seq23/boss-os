@@ -41,6 +41,7 @@ import { parseSections, sectionBody, stripConfidential } from "../../src/shared/
 import { ORIGIN } from "./lib/duty-kit.mjs";
 import { clip, wakeMemory, handoffStop, monthlyReview } from "./lib/noelle-memory.mjs";
 import { GUARD_DIR } from "./noelle-guard.mjs";
+import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PERSONA_FILE = join(HERE, "noelle", "persona.md");
@@ -382,12 +383,28 @@ export function runVerdict({ text, subtype }) {
   return { ok: false, code: "NOTHING_DONE", line: `NAMED STOP [NOTHING_DONE] ${out.slice(0, 300)}`, reply, skipped: [] };
 }
 
-/** Read the launcher outcome before judging the session's closing message. */
-export function endVerdict({ log, limited = false, stop = null }) {
+/**
+ * Claude's own usage-limit notice as her session's whole result (1 Dec 2026: `--output-format json` wrapped "You've
+ * hit your weekly limit · resets Dec 4 at 7am" in a 1,000-character JSON line, so ai-run's short-output check missed
+ * it, the run exited 1 and was judged HANDOFF_NOT_WRITTEN). The notice line, or "" when the result is real work.
+ */
+export function sessionLimit(log) {
   const result = runResult(log);
+  if (!result.json || result.turns > 1) return "";
+  const hit = detectUsageLimit({ stdout: result.text });
+  return hit.limited ? hit.snippet : "";
+}
+
+/** Read the launcher outcome before judging the session's closing message. */
+export function endVerdict({ log, limited = false, stop = null, plain = false }) {
+  // The Codex lane (lib/noelle-fallback.sh) answers in plain text, judged by the same closing block.
+  if (plain && !limited) { const text = String(log ?? ""); return { ...runVerdict({ text, subtype: "" }), turns: 0 }; }
+  const result = runResult(log);
+  const notice = limited ? "" : sessionLimit(log);
+  if (notice) limited = true;
   if (!limited && result.json) return { ...runVerdict(result), turns: result.turns };
   const code = limited ? "CLAUDE_LIMIT" : stop ?? "NO_CLAUDE_RESULT";
-  const why = limited ? "Claude is out of usage" : stop ? "the launcher returned no session result" : "the Claude session returned no result";
+  const why = limited ? `Claude is out of usage${notice ? `: ${notice}` : ""}` : stop ? "the launcher returned no session result" : "the Claude session returned no result";
   return { ok: false, code, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [], turns: result.turns };
 }
 
@@ -396,17 +413,17 @@ export function endVerdict({ log, limited = false, stop = null }) {
  * NOELLE_TRY; one that cannot be read leaves no retry, so the stop reaches her Notices now.
  */
 export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, api, env = process.env }) {
-  return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, limited: mode === "usage-limited", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
+  return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, limited: mode === "usage-limited", plain: mode === "codex-lane", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
 }
 
-export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
-  const verdict = endVerdict({ log, limited });
+export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, plain = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
+  const verdict = endVerdict({ log, limited, plain });
   let v = verdict;
   const memoryStop = handoffStop(home, wake?.runId === runId ? wake : null, runId);
   if (memoryStop === "HANDOFF_NOT_WRITTEN" && v.ok) {
     // Her output is real; the missing handoff is one skipped piece, named, never a zeroed run.
     v = { ...v, skipped: [...v.skipped, { code: memoryStop, line: `NAMED STOP [${memoryStop}] HANDOFF.md was not rewritten with this run and the owner notes date` }] };
-  } else if (memoryStop) {
+  } else if (memoryStop && v.code !== "CLAUDE_LIMIT") { // a session that never started wrote nothing: name the limit, not the handoff
     const why = memoryStop === "OWNER_NOTES_UNREAD" ? "the start-of-run owner notes read was not recorded" : "rewrite HANDOFF.md with this run and the owner notes date before ending";
     v = { ok: false, code: memoryStop, line: `NAMED STOP [${memoryStop}] ${why}`, reply: v.reply, skipped: [] };
   }
@@ -599,6 +616,7 @@ async function main() {
     if (!r.ok) process.exitCode = r.final ? 6 : 5;
     return;
   }
+  if (cmd === "limit") { const line = sessionLimit(existsSync(a ?? "") ? readFileSync(a, "utf8") : ""); console.log(line ? `CLAUDE_LIMIT ${line}` : "NONE"); process.exitCode = line ? 0 : 1; return; }
   if (cmd === "control") return cmdControl(a);
   if (cmd === "reply-draft" && a && !b) return cmdReplyDraft(a);
   if (cmd === "threads-post" && !a) return cmdThreadsPost();

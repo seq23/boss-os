@@ -23,8 +23,9 @@
 #     and the run is judged by its real output (noelle.mjs finish).
 # One run at a time (the lock); 200 turns; at ~200K context she writes her handoff and ends (her guard).
 #
-# A Claude usage limit stops scheduled work and releases an owner call to the existing answer ladder.
-# The ladder answers on Workers AI or Gemini. A later scheduled tick can resume the build on Claude.
+# A Claude usage limit is named in Claude's own words and the run goes on in her model plan's next lane, Codex,
+# offline and with her broker stopped (lib/noelle-fallback.sh, 4 Dec 2026); Codex out too stops the run [CLAUDE_LIMIT]
+# and an owner call goes to the existing answer ladder (Workers AI or Gemini).
 #
 # RULE 0: her last line `OUTPUT: <n> done …` or `NAMED STOP [CODE]` decides (noelle.mjs finish); nothing done is
 # never exit 0, except a tick that is not due (WAIT/HELD), which says why.
@@ -56,6 +57,7 @@ local_step() { node "$REPO/scripts/ops/noelle.mjs" "$@" 2>&1 | tee -a "$RUN_LOG"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/flock.sh"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/claude-lock.sh"
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/noelle-sandbox.sh"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/noelle-fallback.sh"
 LOCK_RC=0; hold_lock "$LOCK" || LOCK_RC=$?
 case $LOCK_RC in
   0) ;;
@@ -184,7 +186,7 @@ RECIPES_AFTER="$(recipes_hash "$NHOME/plays/recipes.md")"
 TRANSCRIPT="$(claude_transcript "$SID")"
 
 FINISH_MODE=""
-[ "$RC" -ne 76 ] || FINISH_MODE="usage-limited"
+noelle_codex_lane   # lib/noelle-fallback.sh: her model plan when Claude is out (sets SESSION_LOG, RC, FINISH_MODE)
 step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
 [ -n "$CALL" ] && exit "$FRC"
