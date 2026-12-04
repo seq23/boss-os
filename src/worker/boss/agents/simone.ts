@@ -14,6 +14,7 @@ import { sizeUsdIn } from "../../../shared/boss/intake/handoff.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { OPERATIONS_ENABLED, operatingStopped, STOP_UNREAD_LINE } from "../lib/operatingStop";
 import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthority";
+import { SIMONE_NO_MODEL_NOTICE } from "../../../shared/boss/simoneBudget.mjs";
 import { dailyUnits, operatingReport, UNIT_ROWS } from "./simoneOperations";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import { noticeOnce } from "../service/notices";
@@ -173,8 +174,12 @@ export async function simoneMessageStatus(env: Env, id: string) {
 export interface SimoneRelease {
   /** Work this attempt finished before its stop: kept on the task and shown to the retry, never redone. */
   partial?: { text: string; work: string[] };
-  /** The attempt produced nothing at all (no reply, no receipt): one retry, then failed with one notice. */
+  /** The model ran and produced nothing at all (no reply, no receipt): one retry, then failed with one notice. */
   zero?: boolean;
+  /** No model ran: the launcher gave no session result. Nothing to judge, so it waits and is never failed for it. */
+  noModel?: boolean;
+  /** The launcher's own line (`claude: …` / `codex: …`), recorded on the task's named_stop event. */
+  why?: string;
 }
 
 /*
@@ -191,12 +196,22 @@ export interface SimoneRelease {
  * repeated call is the same row. A run that produced nothing gets ONE more try; the second empty run
  * fails the task and leaves one plain line on her Notices, never a third silent try.
  */
-export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
+/*
+ * NO MODEL RAN, NOTHING TO JUDGE (4 Dec 2026: the Mac's Claude launcher died in 1-3 s for every caller
+ * for ~33 hours, and the 3 Dec agents unit was failed for good as RUN_EXIT_1 after two ten-minute
+ * ticks, its reason left in a log on her Mac). A `noModel` release re-queues however often it repeats,
+ * as a usage limit does, and never touches `simone_zero_runs`: the two empty tries stay for runs a
+ * model answered. Every release writes one `named_stop` event with its code and the launcher's own
+ * words, and SIMONE_NO_MODEL_NOTICE outages in a row write ONE plain notice, so waiting is never silent.
+ */
+export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, noModel = false, why }: SimoneRelease = {}, now = Date.now()) {
   const held = `id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`;
   const capped = `json_extract(input, '$.simone_tool_steps') >= ?`;
   const zeros = `COALESCE(json_extract(input, '$.simone_zero_runs'), 0)`;
+  const outages = `COALESCE(json_extract(input, '$.simone_no_model'), 0)`;
   const kept = partial?.work.length && !containsCredential(JSON.stringify(partial), env)
     ? { lease, text: partial.text.trim().slice(0, 4000), work: partial.work.slice(0, 100) } : null;
+  const said = typeof why === "string" && why.trim() && !containsCredential(why, env) ? why.trim().replace(/\s+/g, " ").slice(0, 300) : null;
   const db = env.DB;
   const writes = await db.batch([
     ...(kept ? [
@@ -206,15 +221,23 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
           json_insert(COALESCE(json_extract(input, '$.simone_done'), '[]'), '$[#]', json(?)))
         WHERE ${held} AND COALESCE(json_array_length(input, '$.simone_done'), 0) < 10`).bind(JSON.stringify(kept), id, SIMONE, lease),
     ] : []),
+    db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'named_stop', ? FROM tasks
+      WHERE ${held} ON CONFLICT(id) DO NOTHING`)
+      .bind(`tev_${id}_stop_${lease}`, now, JSON.stringify({ code, why: said, resume_at: null }), id, SIMONE, lease),
     db.prepare(
-      `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed' ELSE 'queued' END,
-         started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END,
-         input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_zero_runs', ${zeros} + 1) ELSE input END
+      `UPDATE tasks SET status = CASE WHEN ? = 1 THEN 'queued' WHEN ${capped} AND attempts >= ? THEN 'failed'
+           WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed' ELSE 'queued' END,
+         started_at = NULL, error = CASE WHEN ? = 0 AND ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END,
+         input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_no_model', ${outages} + 1)
+           WHEN ? = 1 THEN json_set(json_remove(input, '$.simone_no_model'), '$.simone_zero_runs', ${zeros} + 1)
+           ELSE json_remove(input, '$.simone_no_model') END
          WHERE ${held}`,
-    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), SIMONE_TOOL_STEPS, code, Number(zero), id, SIMONE, lease),
+    ).bind(Number(noModel), SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), Number(noModel), SIMONE_TOOL_STEPS, code,
+      Number(noModel), Number(zero), id, SIMONE, lease),
   ]);
   const released = Boolean(writes.at(-1)?.meta.changes);
-  if (released && zero) await tellNothingTwice(env, id, lease, code);
+  if (released && zero && !noModel) await tellNothingTwice(env, id, lease, code);
+  if (released && noModel) await tellNoModel(env, id, code, said);
   return released;
 }
 
@@ -228,6 +251,21 @@ async function tellNothingTwice(env: Env, id: string, lease: number, code: strin
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run produced nothing",
     lines: [`Simone ran “${task.title.slice(0, 160)}” twice and it produced nothing either time (${code}).`,
       "It is stopped, not done, and no step of it was recorded as done."],
+    ...(task.source === "simone_daily" ? { needsHer: false } : {}),
+  });
+}
+
+/** SIMONE_NO_MODEL_NOTICE launcher outages in a row on one task: ONE plain notice, never one per tick. */
+async function tellNoModel(env: Env, id: string, code: string, why: string | null) {
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source,
+      json_extract(input, '$.simone_no_model') AS outages FROM tasks
+    WHERE id = ? AND status = 'queued' AND json_extract(input, '$.simone_no_model') >= ?`)
+    .bind(id, SIMONE_NO_MODEL_NOTICE).first<{ id: string; lane: string; title: string; source: string | null; outages: number }>();
+  if (!task) return;
+  await noticeOnce(env, {
+    task, fromName: "Simone", kind: "stop:NO_MODEL", subject: "NOT WORKING: no model could run Simone’s work",
+    lines: [`No model could start for “${task.title.slice(0, 160)}” on ${task.outages} runs in a row (${code}${why ? `: ${why}` : ""}).`,
+      "Nothing of it ran, so nothing was lost: it is waiting, not failed, and it starts again by itself once a model can run."],
     ...(task.source === "simone_daily" ? { needsHer: false } : {}),
   });
 }

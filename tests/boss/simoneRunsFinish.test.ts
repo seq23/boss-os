@@ -203,3 +203,94 @@ it("a daily unit that is empty twice is told on Updates only", async () => {
   }
   expect(await all("SELECT needs_her FROM boss_task_notices WHERE task_id = ?", id)).toEqual([{ needs_her: 0 }]);
 });
+
+/*
+ * NO MODEL RAN, NOTHING TO JUDGE (4 Dec 2026). The 3 Dec agents unit (tsk_85b2…) was failed for good as
+ * RUN_EXIT_1 after two ten-minute ticks while the Mac's Claude launcher died in 1-3 s for every caller.
+ * A launcher outage waits like a usage limit, keeps its reason, and is told once, never per tick.
+ */
+it("a run no model started re-queues however often it repeats, never fails, and keeps the launcher's words", async () => {
+  const id = (await fileSimoneDaily(env, Date.now()))[0]!;
+  const why = "claude: Error: Claude Code process exited before the session started";
+  const notices = () => all<{ subject: string; body: string; needs_her: number }>("SELECT subject, body, needs_her FROM boss_task_notices WHERE task_id = ?", id);
+  for (let n = 1; n <= 5; n++) {
+    const call = (await claimSimone(env))!;
+    expect(call.id).toBe(id);
+    expect(await releaseSimone(env, id, call.lease, "RUN_EXIT_1", { noModel: true, why })).toBe(true);
+    expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
+    // One notice at the third outage in a row; none before it, none after it.
+    expect(await notices()).toHaveLength(n < 3 ? 0 : 1);
+  }
+  const told = await notices();
+  expect(told[0]!.subject).toMatch(/^NOT WORKING: no model could run Simone’s work /);
+  expect(told[0]!.body).toContain(why);
+  expect(told[0]!.body).toContain("waiting, not failed");
+  expect(told[0]!.needs_her).toBe(0);
+  const stops = await all<{ detail: string }>("SELECT detail FROM task_events WHERE task_id = ? AND event = 'named_stop' ORDER BY ts, id", id);
+  expect(stops).toHaveLength(5);
+  expect(JSON.parse(stops[0]!.detail)).toEqual({ code: "RUN_EXIT_1", why, resume_at: null });
+  // Her two empty tries are untouched: a model-answered empty run after the outage still gets its retry.
+  expect(await row("SELECT json_extract(input, '$.simone_zero_runs') AS z, json_extract(input, '$.simone_no_model') AS m FROM tasks WHERE id = ?", id))
+    .toEqual({ z: null, m: 5 });
+  const answered = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, answered.lease, "NO_OUTPUT_LINE", { zero: true })).toBe(true);
+  expect(await status(id)).toEqual({ status: "queued", error: "NO_OUTPUT_LINE" });
+  expect(await row("SELECT json_extract(input, '$.simone_no_model') AS m FROM tasks WHERE id = ?", id)).toEqual({ m: null });
+});
+
+it("a model-answered empty run still fails on its second, however many outages came first", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Find it", body: "Find it." });
+  for (let n = 0; n < 2; n++) {
+    const call = (await claimSimone(env))!;
+    expect(await releaseSimone(env, id, call.lease, "RUN_EXIT_1", { noModel: true })).toBe(true);
+  }
+  for (const code of ["NO_OUTPUT_LINE", "NOTHING_DONE"]) {
+    const call = (await claimSimone(env))!;
+    expect(await releaseSimone(env, id, call.lease, code, { zero: true })).toBe(true);
+  }
+  expect(await status(id)).toEqual({ status: "failed", error: "NOTHING_DONE" });
+});
+
+it("never records a launcher line that carries a credential", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const secret = "re_" + "B".repeat(32);
+  expect(await releaseSimone({ ...env, RESEND_API_KEY: secret } as typeof env, id, call.lease, "RUN_EXIT_1",
+    { noModel: true, why: `claude: bad key ${secret}` })).toBe(true);
+  const stop = await row<{ detail: string }>("SELECT detail FROM task_events WHERE task_id = ? AND event = 'named_stop'", id);
+  expect(JSON.parse(stop!.detail)).toEqual({ code: "RUN_EXIT_1", why: null, resume_at: null });
+});
+
+it("the release route reads no_model and why, and refuses a no-model run called empty or partial", async () => {
+  const token = "olt_" + "c".repeat(64);
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
+  const headers = { authorization: `Bearer ${token}` };
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const post = (body: unknown) => apiJson("/api/simone/release", { method: "POST", headers, body });
+  const base = { id, lease: call.lease, code: "RUN_EXIT_1" };
+  expect((await post({ ...base, no_model: true, zero: true })).status).toBe(400);
+  expect((await post({ ...base, no_model: true, partial: { text: "", work: ["x"] } })).status).toBe(400);
+  expect((await post({ ...base, no_model: "yes" })).status).toBe(400);
+  expect((await post({ ...base, no_model: true, why: "x".repeat(301) })).status).toBe(400);
+  expect((await post({ ...base, no_model: true, why: "codex: not logged in" })).body.data).toEqual({ released: true });
+  expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
+  const stop = await row<{ detail: string }>("SELECT detail FROM task_events WHERE task_id = ? AND event = 'named_stop'", id);
+  expect(JSON.parse(stop!.detail).why).toBe("codex: not logged in");
+});
+
+it("a task requeued by hand gets its empty-run and no-model counts back", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Find it", body: "Find it." });
+  for (const code of ["NO_OUTPUT_LINE", "NOTHING_DONE"]) {
+    const call = (await claimSimone(env))!;
+    expect(await releaseSimone(env, id, call.lease, code, { zero: true })).toBe(true);
+  }
+  expect(await status(id)).toEqual({ status: "failed", error: "NOTHING_DONE" });
+  expect((await apiJson(`/api/tasks/${id}/requeue`, { method: "POST" })).status).toBe(200);
+  expect(await row("SELECT status, json_extract(input, '$.simone_zero_runs') AS z, json_extract(input, '$.agent') AS agent FROM tasks WHERE id = ?", id))
+    .toEqual({ status: "queued", z: null, agent: "simone" });
+  // A fair retry: one empty run does not fail it again.
+  const call = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, call.lease, "NO_OUTPUT_LINE", { zero: true })).toBe(true);
+  expect(await status(id)).toEqual({ status: "queued", error: "NO_OUTPUT_LINE" });
+});

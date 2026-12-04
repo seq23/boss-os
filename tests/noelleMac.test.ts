@@ -689,3 +689,15 @@ it("keeps Noelle's usage, missing result and completed result readings", () => {
   expect(endVerdict({ log: "" })).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", reply: "", turns: 0 });
   expect(endVerdict({ log, stop: "RUN_EXIT_1" })).toMatchObject({ ok: true, code: null, reply: "I checked it.", turns: 3 });
 });
+
+it("endVerdict says whether the model answered or the launcher gave nothing, in the launcher's own words", () => {
+  const log = JSON.stringify({ result: "I checked it.\nOUTPUT: 1 done", num_turns: 3 });
+  // A session result is the model's: judged on its words, whatever the launcher said.
+  expect(endVerdict({ log, stop: "RUN_EXIT_1", why: "claude: noise" })).toMatchObject({ ok: true, launcher: false });
+  expect(endVerdict({ log: JSON.stringify({ result: "", num_turns: 1 }) })).toMatchObject({ ok: false, code: "NO_OUTPUT_LINE", launcher: false });
+  // No session result: the launcher's branch, its line in place of the generic sentence.
+  expect(endVerdict({ log: "", stop: "RUN_EXIT_1", why: "claude:  Error:   could not start" }))
+    .toMatchObject({ ok: false, code: "RUN_EXIT_1", line: "NAMED STOP [RUN_EXIT_1] claude: Error: could not start", launcher: true });
+  expect(endVerdict({ log: "", stop: "RUN_EXIT_1" })).toMatchObject({ line: "NAMED STOP [RUN_EXIT_1] the launcher returned no session result", launcher: true });
+  expect(endVerdict({ log, limited: true })).toMatchObject({ code: "CLAUDE_LIMIT", launcher: true });
+});

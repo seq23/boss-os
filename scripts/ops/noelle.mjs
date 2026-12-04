@@ -382,13 +382,20 @@ export function runVerdict({ text, subtype }) {
   return { ok: false, code: "NOTHING_DONE", line: `NAMED STOP [NOTHING_DONE] ${out.slice(0, 300)}`, reply, skipped: [] };
 }
 
-/** Read the launcher outcome before judging the session's closing message. */
-export function endVerdict({ log, limited = false, stop = null }) {
+/**
+ * Read the launcher outcome before judging the session's closing message. The two branches are the
+ * signal (4 Dec 2026, Simone's 3 Dec agents unit failed for good while no model ever ran): a session
+ * result means the model answered (`launcher: false`); no session result means the launcher never
+ * gave one (`launcher: true`), so there is nothing of the model's to judge. `why` is the launcher's
+ * own line, carried into the stop instead of a generic sentence.
+ */
+export function endVerdict({ log, limited = false, stop = null, why = null }) {
   const result = runResult(log);
-  if (!limited && result.json) return { ...runVerdict(result), turns: result.turns };
+  if (!limited && result.json) return { ...runVerdict(result), turns: result.turns, launcher: false };
   const code = limited ? "CLAUDE_LIMIT" : stop ?? "NO_CLAUDE_RESULT";
-  const why = limited ? "Claude is out of usage" : stop ? "the launcher returned no session result" : "the Claude session returned no result";
-  return { ok: false, code, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [], turns: result.turns };
+  const said = typeof why === "string" && why.trim() ? why.trim().replace(/\s+/g, " ").slice(0, 300) : null;
+  const generic = limited ? "Claude is out of usage" : stop ? "the launcher returned no session result" : "the Claude session returned no result";
+  return { ok: false, code, line: `NAMED STOP [${code}] ${said ?? generic}`, reply: "", skipped: [], turns: result.turns, launcher: true };
 }
 
 /**

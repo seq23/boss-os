@@ -7,7 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { launcherStop, launcherWhy, runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
 import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
@@ -101,14 +101,49 @@ describe("a stop after real work keeps that work; an empty run is released as em
     expect(f.calls.at(-1)!.body).toMatchObject({ code: "TURN_CAP", partial: { work: ["WebSearch", "duties"] } });
   });
 
+  /*
+   * NO MODEL RAN, NOTHING TO JUDGE (4 Dec 2026: the 3 Dec agents unit failed for good as RUN_EXIT_1 while
+   * the Mac's Claude launcher died in 1-3 s for every caller). A run with no session result never spends
+   * an empty attempt: it is released `no_model` with the launcher's own words.
+   */
+  for (const [label, run, code, why] of [
+    ["a crash", async () => { throw new Error("offline"); }, "SIMONE_LAUNCH_FAILED", "offline"],
+    ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox"); }, "SANDBOX_UNAVAILABLE",
+      "NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox"],
+    ["a missing launcher", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING", why: "claude: NAMED STOP [AI_RUN_MISSING] ai-run is not installed" }), "AI_RUN_MISSING",
+      "claude: NAMED STOP [AI_RUN_MISSING] ai-run is not installed"],
+    ["the launcher dying in seconds (3 Dec 2026)", async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: "claude: Error: session could not start" }), "RUN_EXIT_1",
+      "claude: Error: session could not start"],
+  ] as const) {
+    it(`${label} waits without spending an empty attempt, and says why`, async () => {
+      const f = fixture();
+      expect(await runSimone({ api: f.api, run })).toEqual({ state: "retry", code, id: "tsk_fixture", noModel: true, why });
+      expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);
+      expect(f.calls[1]!.body).toEqual({ id: "tsk_fixture", lease: 1, code, no_model: true, why });
+    });
+  }
+
+  it("when both launchers die, both lines travel and the code is the fallback's", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: "claude: Error: session could not start" });
+    const fallback = async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: "codex: error: stream disconnected" });
+    expect(await runSimone({ api: f.api, run, fallback })).toMatchObject({ state: "retry", code: "RUN_EXIT_1", noModel: true });
+    expect(f.calls[1]!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "RUN_EXIT_1", no_model: true,
+      why: "claude: Error: session could not start; codex: error: stream disconnected" });
+  });
+
+  it("a launcher line that carries a credential is never sent", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: "claude: key sk-SECRET rejected" });
+    await runSimone({ api: f.api, run, hasCredential: (text) => text.includes("sk-SECRET") });
+    expect(f.calls[1]!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "RUN_EXIT_1", no_model: true });
+  });
+
   for (const [label, run, code] of [
-    ["a crash", async () => { throw new Error("offline"); }, "SIMONE_LAUNCH_FAILED"],
-    ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE]"); }, "SANDBOX_UNAVAILABLE"],
-    ["an empty log", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" }), "AI_RUN_MISSING"],
     ["a result without a closing line", async () => ({ log: jsonl(result("")), successful: true }), "NO_OUTPUT_LINE"],
     ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true }), "NOTHING_DONE"],
   ] as const) {
-    it(`${label} is released as an empty run, never as done`, async () => {
+    it(`${label} the model answered is released as an empty run, never as done`, async () => {
       const f = fixture();
       expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code, zero: true });
       expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);
@@ -154,6 +189,22 @@ describe("a stop after real work keeps that work; an empty run is released as em
     };
     expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "done" });
     expect(f.calls[1]!.body.work).toEqual(["queue_errand", "calendar_busy"]);
+  });
+});
+
+describe("the launcher's own line", () => {
+  it("is the first plain line of stderr, then stdout, never a JSON event, clipped to 200 characters", () => {
+    expect(launcherWhy({ out: "", err: "\n  Error:   Claude Code   exited\nsecond line" })).toBe("Error: Claude Code exited");
+    expect(launcherWhy({ out: '{"type":"system"}\nai-run: lane claude could not answer', err: "" })).toBe("ai-run: lane claude could not answer");
+    expect(launcherWhy({ out: '{"type":"result"', err: "[1, 2]" })).toBeNull();
+    expect(launcherWhy({ out: "", err: "x".repeat(400) })).toHaveLength(200);
+    expect(launcherWhy({})).toBeNull();
+  });
+
+  it("an exit 1 with no session result is RUN_EXIT_1 with a reason, not a bare code", () => {
+    const result = { code: 1, out: "", err: "Error: Invalid API key · Please run /login" };
+    expect(launcherStop(result)).toBe("RUN_EXIT_1");
+    expect(launcherWhy(result)).toBe("Error: Invalid API key · Please run /login");
   });
 });
 

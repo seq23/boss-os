@@ -88,7 +88,10 @@ tasks.post("/:id/requeue", async (c) => {
 
   const now = Date.now();
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ?`).bind(id),
+    // A hand requeue is a fair retry: Simone's empty-run and no-model counts start again (4 Dec 2026).
+    c.env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL,
+      input = CASE WHEN json_valid(input) THEN json_remove(input, '$.simone_zero_runs', '$.simone_no_model') ELSE input END
+      WHERE id = ?`).bind(id),
     c.env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'requeued',NULL)`)
       .bind(newId("tev"), id, now),
   ]);

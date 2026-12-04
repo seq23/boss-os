@@ -86,15 +86,20 @@ simone.post("/claim", async (c) => {
 
 simone.post("/release", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  const b = await c.req.json<{ id: string; lease: number; code: string; partial?: { text?: unknown; work?: unknown }; zero?: unknown }>().catch(() => null);
+  const b = await c.req.json<{ id: string; lease: number; code: string; partial?: { text?: unknown; work?: unknown }; zero?: unknown; no_model?: unknown; why?: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.code !== "string" || !/^[A-Z0-9_]{1,50}$/.test(b.code)) throw badRequest("A task, lease and stop code are required.");
   const p = b.partial;
   if ((b.zero !== undefined && typeof b.zero !== "boolean") || (p !== undefined && (
     typeof p !== "object" || p === null || typeof p.text !== "string" || p.text.length > 20_000 || !Array.isArray(p.work) ||
     !p.work.length || p.work.length > 100 || p.work.some((item) => typeof item !== "string" || !item.trim() || item.length > 200))) ||
     (b.zero === true && p !== undefined)) throw badRequest("A partial result needs its reply and work receipts; a run with work is not empty.");
+  if ((b.no_model !== undefined && typeof b.no_model !== "boolean") || (b.why !== undefined && (typeof b.why !== "string" || b.why.length > 300))) {
+    throw badRequest("no_model is true or false, and why is the launcher's line, 300 characters at most.");
+  }
+  if (b.no_model === true && (b.zero === true || p !== undefined)) throw badRequest("A run no model started is neither empty nor partial.");
   return ok(c, { released: await releaseSimone(c.env, b.id, b.lease, b.code, {
     ...(p ? { partial: { text: p.text as string, work: p.work as string[] } } : {}), zero: b.zero === true,
+    noModel: b.no_model === true, ...(typeof b.why === "string" ? { why: b.why } : {}),
   }) });
 });
 
