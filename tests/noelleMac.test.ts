@@ -10,7 +10,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
-import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, endVerdict, runVerdict, runResult, finish, finishOptions, tickDecision, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
+import { NOELLE_BRAINS, readBrain, seedPlaybooks, callBlock, personaText, readsText, runOutcome, runVerdict, runResult, finish, finishOptions, tickDecision, heldUntil, untrusted, missedLine, RETRY_AFTER_MS, LIMIT_RETRY_AFTER_MS, CLOUD_STOP, refusals, refusalNote, reviewerAgent } from "../scripts/ops/noelle.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { GUARD_DIR, judge, HER_REPOS } from "../scripts/ops/noelle-guard.mjs";
 // @ts-expect-error plain .mjs script, no types
@@ -685,7 +685,17 @@ describe("R1: her run log says RECIPES_CHANGED only when her session really chan
 
 it("keeps Noelle's usage, missing result and completed result readings", () => {
   const log = JSON.stringify({ result: "I checked it.\nOUTPUT: 1 done", num_turns: 3 });
-  expect(endVerdict({ log, limited: true })).toMatchObject({ ok: false, code: "CLAUDE_LIMIT", reply: "", turns: 3 });
-  expect(endVerdict({ log: "" })).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", reply: "", turns: 0 });
-  expect(endVerdict({ log, stop: "RUN_EXIT_1" })).toMatchObject({ ok: true, code: null, reply: "I checked it.", turns: 3 });
+  expect(runOutcome({ log, limited: true })).toMatchObject({ ok: false, code: "CLAUDE_LIMIT", reply: "", turns: 3 });
+  expect(runOutcome({ log, code: 76 })).toMatchObject({ ok: false, code: "CLAUDE_LIMIT", turns: 3 });
+  expect(runOutcome({ log: "" })).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", why: null, line: "NAMED STOP [NO_CLAUDE_RESULT] the Claude session returned no result", reply: "", turns: 0 });
+  // A session result still rules over a bare launcher exit.
+  expect(runOutcome({ log, code: 1 })).toMatchObject({ ok: true, code: null, why: null, reply: "I checked it.", turns: 3 });
+});
+
+it("a run with no session result carries the engine's own last words as its reason", () => {
+  const log = "{\"type\":\"system\"}\nError: Claude Code could not reach its sign-in\n\n";
+  expect(runOutcome({ log })).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", why: "Error: Claude Code could not reach its sign-in",
+    line: "NAMED STOP [NO_CLAUDE_RESULT] Error: Claude Code could not reach its sign-in" });
+  expect(runOutcome({ code: 1, log: "", err: `  boom\n   ${"x".repeat(400)}  ` }).why).toHaveLength(300);
+  expect(runOutcome({ code: 1, err: "NAMED STOP [PAUSED] seat paused" })).toMatchObject({ code: "PAUSED", why: "seat paused" });
 });

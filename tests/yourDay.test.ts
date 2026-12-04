@@ -7,7 +7,7 @@ import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs } from "../scripts/ops/your-day.mjs";
+import { brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs, failedBecause } from "../scripts/ops/your-day.mjs";
 import { plainProblems } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail } from "../scripts/ops/notify.mjs";
 import { writeMorningSection, addMorningLines, readMorningSections, clearToldSections, morningSectionProblems, MORNING_SECTIONS } from "../src/shared/boss/mail/morning.mjs";
@@ -688,4 +688,12 @@ describe("Decided for you in her morning email (owner, 28 Nov 2026)", () => {
     expect(down.text).toContain("couldn't read decisions");
     expect(down.text).not.toMatch(/Nothing decided|synthetic job/);
   });
+});
+
+// A failed task's repair opens with the cause in hand (4 Dec 2026: "failed: RUN_EXIT_1" alone cost a log hunt).
+it("tells a failed task's repair the stop code and the engine's own words", () => {
+  expect(failedBecause({ error: "RUN_EXIT_1", stop_why: "Invalid API key  ·\n Please run /login" })).toBe("RUN_EXIT_1 - Invalid API key · Please run /login");
+  expect(failedBecause({ error: "RUN_EXIT_1", stop_why: null })).toBe("RUN_EXIT_1");
+  expect(failedBecause({ error: "RUN_EXIT_1", stop_why: "y".repeat(500) })).toHaveLength("RUN_EXIT_1 - ".length + 300);
+  expect(failedBecause(null)).toBe("");
 });

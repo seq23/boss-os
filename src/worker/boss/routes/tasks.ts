@@ -12,7 +12,11 @@ export const tasks = new Hono<{ Bindings: Env; Variables: Vars }>();
 tasks.get("/", async (c) => {
   const status = c.req.query("status");
   const params: unknown[] = [];
-  let sql = `SELECT t.*, e.name AS employee_name FROM tasks t
+  // stop_why: the engine's own words from the newest 'stopped' event (releaseSimone), beside the bare code in error.
+  let sql = `SELECT t.*, e.name AS employee_name,
+               (SELECT json_extract(ev.detail, '$.why') FROM task_events ev WHERE ev.task_id = t.id AND ev.event = 'stopped'
+                 ORDER BY ev.ts DESC LIMIT 1) AS stop_why
+               FROM tasks t
                LEFT JOIN employees e ON e.id = t.employee_id`;
   if (status) { sql += ` WHERE t.status = ?`; params.push(status); }
   sql += ` ORDER BY t.created_at DESC LIMIT 100`;

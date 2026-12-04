@@ -104,7 +104,7 @@ describe("a stop after real work keeps that work; an empty run is released as em
   for (const [label, run, code] of [
     ["a crash", async () => { throw new Error("offline"); }, "SIMONE_LAUNCH_FAILED"],
     ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE]"); }, "SANDBOX_UNAVAILABLE"],
-    ["an empty log", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" }), "AI_RUN_MISSING"],
+    ["an empty log", async () => ({ log: "", successful: false, launch: { code: 127, unavailable: "AI_RUN_MISSING" } }), "AI_RUN_MISSING"],
     ["a result without a closing line", async () => ({ log: jsonl(result("")), successful: true }), "NO_OUTPUT_LINE"],
     ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true }), "NOTHING_DONE"],
   ] as const) {
@@ -117,9 +117,9 @@ describe("a stop after real work keeps that work; an empty run is released as em
     });
   }
 
-  it.each(["CLAUDE_LIMIT", "CODEX_LIMIT"])("%s waits without spending an empty attempt", async (stop) => {
+  it.each([["CLAUDE_LIMIT", 76], ["CODEX_LIMIT", 75]] as const)("%s waits without spending an empty attempt", async (stop, code) => {
     const f = fixture();
-    const run = async () => ({ log: "", successful: false, stop });
+    const run = async () => ({ log: "", successful: false, launch: { code } });
     expect(await runSimone({ api: f.api, run })).toEqual({ state: "retry", code: stop, id: "tsk_fixture" });
     expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: stop } });
   });
@@ -129,9 +129,9 @@ describe("a stop after real work keeps that work; an empty run is released as em
     const run = async () => ({
       log: jsonl(result("Usage limit reached")),
       successful: false,
-      stop: "CLAUDE_LIMIT",
+      launch: { code: 76 },
     });
-    const fallback = async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" });
+    const fallback = async () => ({ log: "", successful: false, launch: { code: 127, unavailable: "AI_RUN_MISSING" } });
     expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
     expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
   });

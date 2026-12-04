@@ -37,6 +37,7 @@ import { dayOf, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
 import { permissionDenials } from "./lib/permission-denials.mjs";
 export { callWindow };
 import { LEDGER_KINDS } from "../../src/shared/boss/growth/ledger.mjs";
+import { CLAUDE_LIMIT_EXIT, CODEX_LIMIT_EXIT } from "../../src/shared/boss/aiRoles.mjs";
 import { parseSections, sectionBody, stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
 import { ORIGIN } from "./lib/duty-kit.mjs";
 import { clip, wakeMemory, handoffStop, monthlyReview } from "./lib/noelle-memory.mjs";
@@ -382,13 +383,64 @@ export function runVerdict({ text, subtype }) {
   return { ok: false, code: "NOTHING_DONE", line: `NAMED STOP [NOTHING_DONE] ${out.slice(0, 300)}`, reply, skipped: [] };
 }
 
-/** Read the launcher outcome before judging the session's closing message. */
-export function endVerdict({ log, limited = false, stop = null }) {
+const namedStopIn = (text) => String(text ?? "").match(/^\s*NAMED STOP \[([A-Z0-9_]{1,50})\]/m)?.[1] ?? null;
+const STOP_PREFIX = /^\s*NAMED STOP \[[A-Z0-9_]+\]\s*/;
+const oneLine = (text, max = 300) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/** The engine's own words in one printed line: plain text as it stands, a JSON event only when it is an error. */
+function wordsIn(line) {
+  const t = line.trim();
+  if (!t) return null;
+  if (!t.startsWith("{")) return t;
+  let j;
+  try { j = JSON.parse(t); } catch { return t; }
+  if (!j || typeof j !== "object") return null;
+  const err = j.error;
+  const said = j.is_error === true || j.type === "error" || err
+    ? [j.result, err?.message, err, j.message].find((x) => typeof x === "string" && x.trim()) : null;
+  return said ?? null;
+}
+
+/**
+ * The last meaningful line the engine printed: the session log first (ai-run's --out puts everything the
+ * engine says there, stdout and stderr), then the launcher's stderr and stdout. Collapsed and clipped to 300.
+ */
+export function engineWords({ log = "", err = "", out = "" } = {}) {
+  for (const text of [log, err, out]) {
+    const lines = String(text ?? "").split("\n");
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const said = wordsIn(lines[i]);
+      if (said) return oneLine(said) || null;
+    }
+  }
+  return null;
+}
+
+/**
+ * THE ONE SEAM FROM A FINISHED LAUNCHER RUN TO THE STOP THAT IS RECORDED (4 Dec 2026; rebuilds #652, which
+ * split this across launcherStop and endVerdict and lost the reason: every Claude start on her Mac exited 1
+ * for six hours and the record said only RUN_EXIT_1). The launcher's own outcome (timeout, unavailable,
+ * usage limit, a named stop in the session log, stderr or stdout) comes first; a session result then rules
+ * through runVerdict; with none, the code is named and `why` carries the engine's own last words.
+ * Called with no launcher fields (Noelle's finish), only the session log is judged.
+ */
+export function runOutcome({ code, out = "", err = "", log = "", timedOut = false, unavailable = null, codexLimit = null, limited = false } = {}) {
   const result = runResult(log);
-  if (!limited && result.json) return { ...runVerdict(result), turns: result.turns };
-  const code = limited ? "CLAUDE_LIMIT" : stop ?? "NO_CLAUDE_RESULT";
-  const why = limited ? "Claude is out of usage" : stop ? "the launcher returned no session result" : "the Claude session returned no result";
-  return { ok: false, code, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [], turns: result.turns };
+  const stop = timedOut ? "RUN_TIMED_OUT"
+    : unavailable ? unavailable
+    : limited || code === CLAUDE_LIMIT_EXIT ? "CLAUDE_LIMIT"
+    : codexLimit ? "CODEX_LIMIT"
+    : code === undefined || code === 0 ? null
+    : namedStopIn(log) ?? namedStopIn(err) ?? namedStopIn(out) ?? (code === CODEX_LIMIT_EXIT ? "CODEX_LIMIT" : `RUN_EXIT_${code ?? "UNKNOWN"}`);
+  if (stop !== "CLAUDE_LIMIT" && result.json) {
+    const v = runVerdict(result);
+    return { ...v, why: v.ok ? null : oneLine(v.line.replace(STOP_PREFIX, "")) || null, turns: result.turns };
+  }
+  const said = engineWords({ log, err, out });
+  const why = said ? oneLine(said.replace(STOP_PREFIX, "")) || null : null;
+  const named = stop ?? "NO_CLAUDE_RESULT";
+  const fallbackWhy = named === "CLAUDE_LIMIT" ? "Claude is out of usage" : stop ? "the launcher returned no session result" : "the Claude session returned no result";
+  return { ok: false, code: named, why, line: `NAMED STOP [${named}] ${why ?? fallbackWhy}`, reply: "", skipped: [], turns: result.turns };
 }
 
 /**
@@ -400,7 +452,7 @@ export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, 
 }
 
 export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
-  const verdict = endVerdict({ log, limited });
+  const verdict = runOutcome({ log, limited });
   let v = verdict;
   const memoryStop = handoffStop(home, wake?.runId === runId ? wake : null, runId);
   if (memoryStop === "HANDOFF_NOT_WRITTEN" && v.ok) {

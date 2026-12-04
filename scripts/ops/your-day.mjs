@@ -922,6 +922,17 @@ export function failedTaskLines(tasks, now = Date.now()) {
     .map((t) => ({ id: t.id, text: `What happened: ${t.employee_name ?? "A teammate"}'s ${((j) => (j.quoted ? `"${j.name.slice(0, 80)}"` : j.name))(jobName(t))} stopped (${String(t.error ?? "no reason given").split("\n")[0].slice(0, 120)}). What we did: Danielle has a job to find the cause and fix it at source. Status: being fixed.` }));
 }
 
+/**
+ * What a failed task's repair is told it failed of: the bare stop code and, when the run recorded one, the
+ * engine's own words (`stop_why`, the task feed's newest 'stopped' event; 4 Dec 2026: a repair opened on
+ * "failed: RUN_EXIT_1" alone cost a six-hour log hunt). Pure.
+ */
+export function failedBecause(task) {
+  const code = String(task?.error ?? "").slice(0, 400);
+  const why = typeof task?.stop_why === "string" ? task.stop_why.replace(/\s+/g, " ").trim().slice(0, 300) : "";
+  return why ? `${code} - ${why}` : code;
+}
+
 const DONE_SOURCES = ["pnp_outreach", "bounces", "lp", "prospects", "tail", "notices", "risk", "archive", "businesses"];
 const MAX_DONE = 3;
 /**
@@ -1841,7 +1852,7 @@ async function main() {
   const failedNow = failedTaskLines(data.tasks, now);
   for (const j of fixJobsToOpen(failedNow, { tasks: data.tasks, repoChanges: data.repoChanges, told: failTold, now })) {
     const t = j.task;
-    await fixJob(api, `Find why "${j.family.slice(0, 60)}" failed`, `the task ${j.id} (${t?.employee_name ?? "an employee"}) failed: ${String(t?.error ?? "").slice(0, 400)}. Find the cause, fix it at source with a test, and run the job again or close it with the reason.`, "failed_task");
+    await fixJob(api, `Find why "${j.family.slice(0, 60)}" failed`, `the task ${j.id} (${t?.employee_name ?? "an employee"}) failed: ${failedBecause(t)}. Find the cause, fix it at source with a test, and run the job again or close it with the reason.`, "failed_task");
   }
   failTold.push(...failedNow.map((f) => f.id));
   try { fs.mkdirSync(SENT_DIR, { recursive: true }); fs.writeFileSync(failMarks, JSON.stringify(failTold.slice(-500))); } catch { /* best effort */ }

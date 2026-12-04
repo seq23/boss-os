@@ -2,7 +2,9 @@ import { generateKeyPairSync } from "node:crypto";
 import { readBrokerageGoogle } from "../scripts/ops/lib/simone-tools.mjs";
 import { expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { launcherStop, childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
+// @ts-expect-error plain .mjs script, no types
+import { runOutcome } from "../scripts/ops/noelle.mjs";
+import { childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
 
 const call = {
   id: "tsk_fixture", lease: 2, roster: [],
@@ -464,12 +466,41 @@ it.each([
   [{ code: 1, unavailable: "CODEX_UNAVAILABLE" }, "CODEX_UNAVAILABLE"],
   [{ code: 75, err: "NAMED STOP [PAUSED] seat paused" }, "PAUSED"],
   [{ code: 1, out: "NAMED STOP [TIME_CAP] reached" }, "TIME_CAP"],
+  [{ code: 1, log: "NAMED STOP [TIME_CAP] reached" }, "TIME_CAP"],
   [{ code: 42 }, "RUN_EXIT_42"],
   [{ code: 42, err: `NAMED STOP [${"A".repeat(51)}]` }, "RUN_EXIT_42"],
   [{ code: null }, "RUN_EXIT_UNKNOWN"],
-  [{ code: 0 }, null],
-] as const)("names the launcher outcome for %j", (result, stop) => {
-  expect(launcherStop(result)).toBe(stop);
+  [{ code: 0 }, "NO_CLAUDE_RESULT"],
+] as const)("names the launcher outcome for %j", (launch, stop) => {
+  expect(runOutcome(launch)).toMatchObject({ ok: false, code: stop });
+});
+
+/*
+ * THE REASON TRAVELS WITH THE STOP (4 Dec 2026). ai-run --out puts everything the engine prints in the session
+ * log, so the launcher's own stdout and stderr are empty; the seam reads the log and the release carries it.
+ */
+it("a launcher exit with no session result releases the engine's own words as the reason", async () => {
+  const said = "API Error: 401 authentication_error · Please run /login";
+  const log = `{"type":"system","subtype":"init"}\n${said}\n`;
+  expect(runOutcome({ code: 1, out: "", err: "", log })).toMatchObject({ ok: false, code: "RUN_EXIT_1", why: said, line: `NAMED STOP [RUN_EXIT_1] ${said}` });
+  const errorEvent = JSON.stringify({ type: "result", subtype: "error_during_execution", is_error: true, result: 7 });
+  expect(runOutcome({ code: 1, log: `${JSON.stringify({ type: "error", error: { message: "overloaded" } })}\n${errorEvent}` }).why).toBe("overloaded");
+  const calls: { path: string; body: any }[] = [];
+  const api = async (_m: string, path: string, body?: unknown) => {
+    calls.push({ path, body });
+    return path === "/claim" ? { call: { id: "tsk_fixture", lease: 2, roster: [], message: { body: "Daily unit.", context: "" } } } : { released: true };
+  };
+  const run = async () => ({ log, successful: false, launch: { code: 1, out: "", err: "" } });
+  const fallback = async () => ({ log: "", successful: false, launch: { code: null, err: "NAMED STOP [CODEX_NOT_SIGNED_IN] the Codex CLI is not signed in with ChatGPT" } });
+  expect(await runSimone({ api, run })).toMatchObject({ state: "retry", code: "RUN_EXIT_1", why: said, zero: true });
+  expect(calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 2, code: "RUN_EXIT_1", zero: true, why: said } });
+  calls.length = 0;
+  // The fallback is judged by the same seam.
+  expect(await runSimone({ api, run, fallback })).toMatchObject({ code: "CODEX_NOT_SIGNED_IN", why: "the Codex CLI is not signed in with ChatGPT" });
+  calls.length = 0;
+  // A reason that holds a credential is dropped, never sent.
+  expect(await runSimone({ api, run, hasCredential: (t) => t.includes("401") })).toMatchObject({ code: "RUN_EXIT_1" });
+  expect(calls.at(-1)!.body.why).toBeUndefined();
 });
 
 it("keeps automatic API credit out of Simone's launcher", () => {

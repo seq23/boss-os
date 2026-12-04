@@ -6,7 +6,7 @@ import { promisify } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { bossMachine, endVerdict, untrusted } from "./noelle.mjs";
+import { bossMachine, runOutcome, untrusted } from "./noelle.mjs";
 import { runAs } from "./lib/ai-run.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
@@ -16,7 +16,6 @@ import { clip, latestNote, memoryFile } from "./lib/noelle-memory.mjs";
 import { readAssignments, routingInstructions } from "../../src/shared/boss/intake/simoneRouting.mjs";
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { OPERATIONS_PAGE_ROWS, SIMONE_RUN_TURNS, SIMONE_TOOL_STEPS } from "../../src/shared/boss/simoneBudget.mjs";
-import { CLAUDE_LIMIT_EXIT, CODEX_LIMIT_EXIT } from "../../src/shared/boss/aiRoles.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
@@ -127,17 +126,18 @@ export function childEnvironment(env, home, settings, promptFile) {
 const namedStop = (text) => String(text ?? "").match(/^\s*NAMED STOP \[([A-Z0-9_]{1,50})\]/m)?.[1] ?? null;
 const usageLimit = (code) => code === "CLAUDE_LIMIT" || code === "CODEX_LIMIT";
 
-export function launcherStop({ code, out, err, timedOut, unavailable, codexLimit }) {
-  if (timedOut) return "RUN_TIMED_OUT";
-  if (unavailable) return unavailable;
-  if (code === CLAUDE_LIMIT_EXIT) return "CLAUDE_LIMIT";
-  if (codexLimit) return "CODEX_LIMIT";
-  if (code === 0) return null;
-  return namedStop(err) ?? namedStop(out) ?? (code === CODEX_LIMIT_EXIT ? "CODEX_LIMIT" : `RUN_EXIT_${code ?? "UNKNOWN"}`);
-}
-
-const stoppedRun = (stop) => ({ log: "", successful: false, receipts: [], stop });
-const failedRun = (error) => stoppedRun(namedStop(error?.message ?? error) ?? "SIMONE_LAUNCH_FAILED");
+/*
+ * An attempt is { log, successful, receipts, launch }: `launch` is what the launcher returned ({ code, out,
+ * err, timedOut, unavailable, codexLimit }), judged once by runOutcome (noelle.mjs), the one seam. A stop
+ * this runner names itself is a launch whose stderr carries its NAMED STOP line, so it takes the same road.
+ */
+const stoppedRun = (stop, why) => ({ log: "", successful: false, receipts: [], launch: { code: null, err: `NAMED STOP [${stop}] ${why}` } });
+const failedRun = (error) => {
+  const message = String(error?.message ?? error ?? "");
+  return namedStop(message) ? { log: "", successful: false, receipts: [], launch: { code: null, err: message } }
+    : stoppedRun("SIMONE_LAUNCH_FAILED", message || "Simone's launcher could not start");
+};
+const outcomeOf = (attempt) => runOutcome({ ...(attempt.launch ?? {}), log: attempt.log ?? "" });
 
 const clipWords = (value) => {
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
@@ -184,6 +184,7 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
   let code = "RUN_FAILED";
   let work = [];
   let release = {};
+  let why = null;
   try {
     if (call.pendingHandoffs?.length) {
       const result = await api("POST", "/handoff", { ...lease, assignments: call.pendingHandoffs });
@@ -193,11 +194,12 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     }
     const prompt = simonePrompt(call);
     let attempt = await run(call, prompt).catch(failedRun);
-    if (!attempt.successful && !usageLimit(attempt.stop) && !attempt.receipts?.length && !completedTools(attempt.log).length && fallback) {
+    let verdict = outcomeOf(attempt);
+    if (!attempt.successful && !usageLimit(verdict.code) && !attempt.receipts?.length && !completedTools(attempt.log).length && fallback) {
       attempt = await fallback(call, prompt).catch(failedRun);
+      verdict = outcomeOf(attempt);
     }
     const { log, successful, receipts = [] } = attempt;
-    const verdict = endVerdict({ log, limited: attempt.stop === "CLAUDE_LIMIT", stop: attempt.stop });
     work = [...completedTools(log), ...receipts].slice(0, 100);
     let reply = verdict.reply;
     let assignments = [];
@@ -215,6 +217,7 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
       if (work.length) release = { partial: { text: "", work } };
     } else if (!successful || (!verdict.ok && !restricted) || (!reply && !assignments.length)) {
       code = verdict.code ?? "RUN_FAILED";
+      why = verdict.why ?? null;
       if (work.length) release = { partial: { text: reply, work } };
       else if (!usageLimit(code) && !reply && empty) release = { zero: true };
     } else if (!worked && !restricted) {
@@ -233,10 +236,13 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     }
   } catch (error) {
     code = namedStop(error?.message ?? error) ?? "RUN_FAILED";
+    why = null;
     release = work.length ? { partial: { text: "", work } } : {};
   }
-  await api("POST", "/release", { ...lease, code, ...release });
-  return { state: "retry", code, id: call.id, ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}) };
+  // The engine's own words travel with the code; raw engine output holding a credential is dropped, never sent.
+  const reason = typeof why === "string" && why.trim() && !hasCredential(why) ? why.trim().slice(0, 300) : null;
+  await api("POST", "/release", { ...lease, code, ...release, ...(reason ? { why: reason } : {}) });
+  return { state: "retry", code, id: call.id, ...(reason ? { why: reason } : {}), ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}) };
 }
 
 export async function simoneMemory(home) {
@@ -292,7 +298,7 @@ async function runAgent(call, prompt, api, provider = "claude") {
       cwd: work, out: sessionLog, timeoutMin: 60,
       env: childEnvironment(process.env, home, settings, promptFile),
     });
-    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts], stop: launcherStop(result) };
+    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts], launch: result };
   } finally {
     await tools.close();
   }
@@ -336,41 +342,38 @@ async function runOnCodex({ home, work, socket, prompt }) {
     if (error.code === "ENOENT") throw new Error("NAMED STOP [CODEX_UNAVAILABLE] the Codex CLI could not start");
     throw error;
   });
-  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return stoppedRun("CODEX_NOT_SIGNED_IN");
+  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return stoppedRun("CODEX_NOT_SIGNED_IN", "the Codex CLI is not signed in with ChatGPT");
   const running = runFile("codex", codexAgentArgs(output, socket), {
     ...options, timeout: 45 * 60_000, maxBuffer: 8 * 1024 * 1024,
   });
   running.child.stdin.on("error", () => { /* The exec result reports why the child exited. */ });
   running.child.stdin.end(prompt);
   const launched = await running.then(
-    ({ stdout }) => ({ stdout, stop: null }),
+    ({ stdout }) => ({ stdout, launch: null }),
     (error) => {
-      const { code, stdout = "", stderr } = error;
-      const limit = /usage_limit_reached|you['’]ve hit your usage limit/i.test(`${stdout}\n${stderr ?? ""}`);
-      const unavailable = code === "ENOENT" ? "CODEX_UNAVAILABLE" : null;
-      const stop = launcherStop({
+      const { code, stdout = "", stderr = "" } = error;
+      const limit = /usage_limit_reached|you['’]ve hit your usage limit/i.test(`${stdout}\n${stderr}`);
+      return { stdout, launch: {
         code: typeof code === "number" ? code : null,
         out: stdout,
         err: stderr,
-        timedOut: error.killed,
-        unavailable,
-        codexLimit: limit,
-      });
-      return { stdout, stop };
+        timedOut: Boolean(error.killed),
+        unavailable: code === "ENOENT" ? "CODEX_UNAVAILABLE" : null,
+        codexLimit: limit ? { resets: "unknown" } : null,
+      } };
     },
   );
   const receipts = codexWebReceipts(launched.stdout);
-  if (launched.stop) return { ...stoppedRun(launched.stop), receipts };
+  if (launched.launch) return { log: "", successful: false, receipts, launch: launched.launch };
   const text = await readFile(output, "utf8").catch((error) => {
     if (error.code === "ENOENT") return "";
     throw error;
   });
-  if (!text.trim()) return { ...stoppedRun("CODEX_NO_OUTPUT"), receipts };
+  if (!text.trim()) return { ...stoppedRun("CODEX_NO_OUTPUT", "Codex finished without a last message"), receipts };
   return {
     log: JSON.stringify({ type: "result", subtype: "success", result: text }),
     successful: true,
     receipts,
-    stop: null,
   };
 }
 
@@ -396,8 +399,8 @@ async function main() {
   if (result.state === "done") console.log(`OUTPUT: 1 Simone run recorded${result.unit ? ` (daily unit ${result.unit})` : ""}`);
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");
-  else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing: one more try, then it stops with a Notices line`); process.exitCode = 1; }
-  else { console.error(`NAMED STOP [${result.code}] Simone's work is queued to retry${result.kept ? ` (${result.kept} finished step(s) kept)` : ""}`); process.exitCode = 1; }
+  else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing${result.why ? ` (${result.why})` : ""}: one more try, then it stops with a Notices line`); process.exitCode = 1; }
+  else { console.error(`NAMED STOP [${result.code}] Simone's work is queued to retry${result.why ? ` (${result.why})` : ""}${result.kept ? ` (${result.kept} finished step(s) kept)` : ""}`); process.exitCode = 1; }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

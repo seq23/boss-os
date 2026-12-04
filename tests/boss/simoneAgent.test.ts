@@ -1373,4 +1373,12 @@ it("the public Worker requires the real machine-token check before claim, tool, 
   expect(call.id).toBe(id);
   const forbidden = await post("tool", `Bearer ${token}`, { id, lease: call.lease, tool: "purchase" });
   expect(await forbidden.json()).toMatchObject({ data: { ok: false, code: "TOOL_NOT_ALLOWED" } });
+  // /release carries a stop's reason: one line of at most 300 characters, never anything else.
+  for (const why of ["x".repeat(301), "  ", 7]) {
+    expect((await post("release", `Bearer ${token}`, { id, lease: call.lease, code: "RUN_EXIT_1", why })).status).toBe(400);
+  }
+  const why = "Claude could not start: credit balance is too low";
+  expect((await post("release", `Bearer ${token}`, { id, lease: call.lease, code: "RUN_EXIT_1", why })).status).toBe(200);
+  expect(await row("SELECT error FROM tasks WHERE id = ?", id)).toEqual({ error: "RUN_EXIT_1" });
+  expect(await row("SELECT detail FROM task_events WHERE task_id = ? AND event = 'stopped'", id)).toEqual({ detail: JSON.stringify({ code: "RUN_EXIT_1", why }) });
 });

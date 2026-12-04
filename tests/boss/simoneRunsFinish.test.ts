@@ -132,6 +132,38 @@ it("an empty run gets one retry; the second empty run fails it with one Notices 
   expect(await notices()).toHaveLength(1);
 });
 
+/*
+ * A STOP CARRIES ITS REASON (4 Dec 2026, tsk_b736…: every Claude start on her Mac exited 1 for six hours and the
+ * record said only RUN_EXIT_1). The engine's words ride /release as `why`; tasks.error keeps the bare code, the
+ * reason is a 'stopped' event, the second empty run's Notices line says it, and a credential is never written.
+ */
+it("records the engine's own words on a stop, beside the bare code, and in the second empty run's notice", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Read the hours", body: "Read the hours." });
+  const why = "Invalid API key · Please run /login";
+  const first = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, first.lease, "RUN_EXIT_1", { zero: true, why })).toBe(true);
+  expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
+  expect(await all("SELECT id, event, detail FROM task_events WHERE task_id = ? AND event = 'stopped'", id))
+    .toEqual([{ id: `tev_${id}_stop_${first.lease}`, event: "stopped", detail: JSON.stringify({ code: "RUN_EXIT_1", why }) }]);
+  // The task feed carries the newest reason.
+  const feed = await apiJson<{ data: { id: string; stop_why: string | null }[] }>("/api/tasks");
+  expect(feed.body.data.find((t) => t.id === id)?.stop_why).toBe(why);
+  const second = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, second.lease, "RUN_EXIT_1", { zero: true, why })).toBe(true);
+  const told = await all<{ body: string }>("SELECT body FROM boss_task_notices WHERE task_id = ?", id);
+  expect(told).toHaveLength(1);
+  expect(told[0]!.body).toContain(`(RUN_EXIT_1: ${why})`);
+});
+
+it("never writes a stop reason that carries a credential", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const secret = "re_" + "B".repeat(32);
+  expect(await releaseSimone({ ...env, RESEND_API_KEY: secret } as typeof env, id, call.lease, "RUN_EXIT_1", { why: `bad key ${secret}` })).toBe(true);
+  expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
+  expect(await all("SELECT 1 FROM task_events WHERE task_id = ? AND event = 'stopped'", id)).toEqual([]);
+});
+
 it("a stop with a reason is not an empty run: it keeps retrying without a notice", async () => {
   const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Calendar", body: "Check my calendar." });
   for (let n = 0; n < 3; n++) {

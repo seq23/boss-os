@@ -175,6 +175,8 @@ export interface SimoneRelease {
   partial?: { text: string; work: string[] };
   /** The attempt produced nothing at all (no reply, no receipt): one retry, then failed with one notice. */
   zero?: boolean;
+  /** The engine's own last words on why the run stopped (runOutcome on the Mac). Kept beside the bare code. */
+  why?: string;
 }
 
 /*
@@ -191,14 +193,20 @@ export interface SimoneRelease {
  * repeated call is the same row. A run that produced nothing gets ONE more try; the second empty run
  * fails the task and leaves one plain line on her Notices, never a third silent try.
  */
-export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
+export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, why }: SimoneRelease = {}, now = Date.now()) {
   const held = `id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`;
   const capped = `json_extract(input, '$.simone_tool_steps') >= ?`;
   const zeros = `COALESCE(json_extract(input, '$.simone_zero_runs'), 0)`;
   const kept = partial?.work.length && !containsCredential(JSON.stringify(partial), env)
     ? { lease, text: partial.text.trim().slice(0, 4000), work: partial.work.slice(0, 100) } : null;
+  // tasks.error stays the bare code (matched as a code below and by the route); the reason is a 'stopped' event.
+  const reason = typeof why === "string" && why.trim() && !containsCredential(why, env) ? why.replace(/\s+/g, " ").trim().slice(0, 300) : null;
   const db = env.DB;
   const writes = await db.batch([
+    ...(reason ? [
+      db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'stopped', ? FROM tasks
+        WHERE ${held} ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_stop_${lease}`, now, JSON.stringify({ code, why: reason }), id, SIMONE, lease),
+    ] : []),
     ...(kept ? [
       db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'partial', ? FROM tasks
         WHERE ${held} ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_partial_${lease}`, now, JSON.stringify(kept.work), id, SIMONE, lease),
@@ -214,19 +222,19 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
     ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), SIMONE_TOOL_STEPS, code, Number(zero), id, SIMONE, lease),
   ]);
   const released = Boolean(writes.at(-1)?.meta.changes);
-  if (released && zero) await tellNothingTwice(env, id, lease, code);
+  if (released && zero) await tellNothingTwice(env, id, lease, code, reason);
   return released;
 }
 
 /** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */
-async function tellNothingTwice(env: Env, id: string, lease: number, code: string) {
+async function tellNothingTwice(env: Env, id: string, lease: number, code: string, why: string | null) {
   const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
     WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND json_extract(input, '$.simone_zero_runs') >= 2`)
     .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null }>();
   if (!task) return;
   await noticeOnce(env, {
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run produced nothing",
-    lines: [`Simone ran “${task.title.slice(0, 160)}” twice and it produced nothing either time (${code}).`,
+    lines: [`Simone ran “${task.title.slice(0, 160)}” twice and it produced nothing either time (${code}${why ? `: ${why}` : ""}).`,
       "It is stopped, not done, and no step of it was recorded as done."],
     ...(task.source === "simone_daily" ? { needsHer: false } : {}),
   });
