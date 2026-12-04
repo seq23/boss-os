@@ -468,6 +468,7 @@ const LABEL_FILERS = new Map([
 ]);
 
 /** TIDY_GMAIL_REFRESH_TOKEN (gmail.modify) is read only by the clean-out and its grant. */
+const JOB_SECRETS = "scripts/vault/job-secrets.json";
 const TIDY_TOKEN_READERS = new Set(["scripts/ops/inbox-tidy.mjs", "scripts/ops/gmail-grant-tidy.mjs", "scripts/validate/gmail-metadata-only.mjs"]);
 {
   const walk = (dir, out = []) => {
@@ -479,7 +480,13 @@ const TIDY_TOKEN_READERS = new Set(["scripts/ops/inbox-tidy.mjs", "scripts/ops/g
     return out;
   };
   const readers = [...walk("scripts"), ...walk("src")].filter((f) => read(f).includes("TIDY_GMAIL_REFRESH_TOKEN"));
-  for (const f of readers) if (!TIDY_TOKEN_READERS.has(f)) bad(`${f}: reads TIDY_GMAIL_REFRESH_TOKEN (gmail.modify). Only the inbox clean-out and its grant may.`);
+  for (const f of readers) if (!TIDY_TOKEN_READERS.has(f) && f !== JOB_SECRETS) bad(`${f}: reads TIDY_GMAIL_REFRESH_TOKEN (gmail.modify). Only the inbox clean-out and its grant may.`);
+  // The vault's per-job list (4 Dec 2026) names which job is HANDED the token: only those two jobs may be.
+  if (readers.includes(JOB_SECRETS)) {
+    for (const [job, j] of Object.entries(JSON.parse(read(JOB_SECRETS)).jobs ?? {})) {
+      if ((j.names ?? []).includes("TIDY_GMAIL_REFRESH_TOKEN") && !TIDY_TOKEN_READERS.has(job)) bad(`${JOB_SECRETS}: job "${job}" is handed TIDY_GMAIL_REFRESH_TOKEN (gmail.modify). Only the inbox clean-out and its grant may.`);
+    }
+  }
   if (existsSync(join(ROOT, "scripts/ops/inbox-tidy.mjs")) && !readers.includes("scripts/ops/inbox-tidy.mjs")) bad("scripts/ops/inbox-tidy.mjs no longer names its token — this check is watching an empty room.");
 }
 
