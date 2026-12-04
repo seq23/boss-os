@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest } from "../lib/http";
-import { canonicalSection, charSplitSections, replaceSection, parseSections, resolveBrainSlug, SECTIONS, BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
+import { brainShape, canonicalSection, charSplitSections, replaceSection, parseSections, resolveBrainSlug, SECTIONS, BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { allBrains, currentCohesion, recordMacCohesion, listEntry, oneBrain, revisions, saveBrain, scoreboard } from "../brains/store";
 
 /**
@@ -55,6 +55,10 @@ export async function saveBrainBody(env: Env, slug: string, currentMd: string, n
   if (next.length > MAX_BODY) throw badRequest("That brain is too long to save", "Keep each brain under 200,000 characters.");
   // 4 Nov 2026: twice a save wrote a sentence one character per line. Refuse it; the stored brain stays.
   if (charSplitSections(currentMd, next).length) throw badRequest("This save would write text one character per line; nothing was saved.");
+  // 4 Dec 2026: a script's replace() glued a second "## Settled decisions" into spry. A save that adds one is refused;
+  // a save that keeps or repairs an already-broken brain still goes through.
+  const after = brainShape(next).settled;
+  if (after > 1 && after > brainShape(currentMd).settled) throw badRequest("This save would give the brain a second Settled decisions section; nothing was saved.", "Add the ruling inside the one Settled decisions section.");
   return saveBrain(env, slug, next, by, note);
 }
 

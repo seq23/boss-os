@@ -19,5 +19,5 @@ export const BRAIN_NAMES: Readonly<Record<string, string>>;
 export interface RulingGroup { heading: string; body: string }
 export interface Rulings { notRead: string | null; own: RulingGroup[]; shared: RulingGroup[]; problems: string[] }
 export function headingGroups(body: string): RulingGroup[];
-export function rulingsFor(entry: RosterEntry, md: string | null): Rulings;
+export function rulingsFor(entry: RosterEntry, md: string | null, appMd?: string | null): Rulings;
 export function mayAct(roster: RosterEntry[], a: { business: string; channel?: string; format?: string; action?: string }, ctx?: { accounts?: string[]; bufferFull?: string[] }): { ok: true; newFormat?: boolean; newChannel?: boolean } | { ok: false; stop: string; why: string };

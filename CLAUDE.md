@@ -365,10 +365,13 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
 Owner, 31 Oct 2026 ("time to work"). One definition, `src/shared/boss/brains/brain.mjs`; stored in D1
 (`brains`, `brain_revisions`, migration 0323); pinned by `tests/brains.test.ts` (which reads this
 section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
-1. **Eleven brains.** Eight businesses, in scoreboard order (`brokerage` — Spry Ventures (spry.vc), the
+1. **Sixteen brains.** Thirteen businesses, in scoreboard order (`brokerage` — Spry Ventures (spry.vc), the
    brokerage, priority 1 — `west-peek-ventures` — the fund ONLY — `west-peek` — the community: Rooms,
    TLC, westpeek.live, the join site — `porch-and-party`, `time-2-read` — a Spry Labs company — `spry` —
-   Spry Labs, the umbrella for every side business, holding the Industry Guides — `wkys` — We Keep You Spry (WKYS), her private AI enablement business (27 Nov 2026, migration 0382), holding the commercial plan, backlog and security notes kept out of the public seq23/WKYS repo — `friends`), `personal`
+   Spry Labs, the umbrella for every side business, holding the Industry Guides and what every app shares —
+   `a-player-mode`, `dream-wedding`, `keepmyproof`, `approvalprep`, `peace-be-still` — one brain per Spry Labs app
+   (4 Dec 2026, migration 0393): its voice, own rulings and defense record line, split word for word out of `spry`;
+   app work reads its brain AND `spry` — `wkys` — We Keep You Spry (WKYS), her private AI enablement business (27 Nov 2026, migration 0382), holding the commercial plan, backlog and security notes kept out of the public seq23/WKYS repo — `friends`), `personal`
    (Boss OS itself, Spirit, gates, coaching, her schedule), `risk` ("don't get sued", 1 Nov 2026,
    migration 0329: numbered rules R-AREA-NN for every site and project she touches, each naming where it
    is enforced or "judgment"; a plain document with no confidential data, so any model may read it; Toni
@@ -377,7 +380,10 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    RETIRED into `spry` (`RETIRED_BRAINS`): its row and revisions stay as history, GET/PUT on the slug
    resolve to `spry`, and nothing lists, scores or reads it.
    Every brain but `risk` and `team` has the eight sections in order: Company, Numbers, Priorities, People, Voice,
-   Settled decisions, Open questions, Who does what. Gaps are written `[MISSING]`; Settled decisions
+   Settled decisions, Open questions, Who does what. ONE `## Settled decisions` section, newest first; rulings a later ruling replaced in full move to
+   `## History (superseded)` with the newer one named. **Size and shape** (`brainShape`, 4 Dec 2026): target 8,000
+   words, named on the Monday brains line past 10,000 (`shapeBit`); a PUT that adds a second Settled decisions
+   heading is refused. Gaps are written `[MISSING]`; Settled decisions
    lines read `- YYYY-MM-DD — decision — why`; Numbers is `| Metric | Definition | Source | Value | Last updated |`.
    An optional ninth section, **Growth** (21 Nov 2026), holds the Growth Director's roster in the
    `porch-and-party` and `spry` brains: one `### ` entry per business, read by code

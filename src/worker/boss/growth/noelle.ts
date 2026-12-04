@@ -97,7 +97,7 @@ export async function noelleContext(env: Env, now = Date.now()) {
   try { terms = privateOnlyTerms(mds, playbook); } catch { terms = null; }
   const businesses = roster.map((e: any) => {
     const pub = { key: e.key, label: e.label, brain: e.brain, tier: e.tier, buyer: e.buyer, offer: e.offer, money: e.money, channels: e.channels, languages: e.languages, limits: e.limits, season: e.season, paused: e.paused, problems: e.problems, linked: e.linked, linkedNotes: e.linkedNotes };
-    const r = rulingsFor(e, mds[e.brain] ?? null);
+    const r = rulingsFor(e, mds[e.brain] ?? null, mds[e.key] ?? null);
     const text = [...r.own, ...r.shared].map((g: any) => `### ${g.heading}\n${g.body}`).join("\n\n");
     if (r.notRead) return { ...pub, rulings: "", held: `her rulings were not read (${r.notRead})` };
     if (!terms || !termCount(terms)) return { ...pub, rulings: "", held: "NAMED STOP [PRIVACY_UNREAD] no confidential word could be read from her growth brains, so a client name cannot be told from any other word" };
