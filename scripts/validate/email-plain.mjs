@@ -26,6 +26,7 @@ import { stoppedEmail, stillStopped, mergeNotices } from "../ops/task-notices.mj
 import { planRisk } from "../ops/risk-watch.mjs";
 import { planArchive } from "../ops/archive-audit.mjs";
 import { tailLine } from "../ops/boss-mail-tail-report.mjs";
+import { pausedSections } from "../../src/shared/boss/mail/morningSections.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
@@ -132,7 +133,12 @@ export function check() {
     if (laid.problems.length) fails.push(`${name} fails the gate: ${laid.problems.join("; ")}`);
   }
   const morning = emails[0][1];
-  const order = ["Decide (", "New deals since yesterday", "Monique found", "This morning's briefing (Camille)", "Done for you", "Porch & Party: To do for Valerie", "— Simone"];
+  // Her order; a section paused by her ruling (the brokerage grids, 4 Dec 2026) must be ABSENT instead.
+  const paused = pausedSections();
+  const PAUSABLE = { "New deals since yesterday": "deals", "Monique found": "monique_found" };
+  const order = ["Decide (", "New deals since yesterday", "Monique found", "This morning's briefing (Camille)", "Done for you", "Porch & Party: To do for Valerie", "— Simone"]
+    .filter((h) => !paused.has(PAUSABLE[h]));
+  for (const [h, name] of Object.entries(PAUSABLE)) if (paused.has(name) && morning.text.includes(h)) fails.push(`the morning email shows "${h}", paused by her ruling`);
   const idx = order.map((h) => morning.text.indexOf(h));
   if (idx.some((n) => n < 0) || idx.some((n, i) => i && n < idx[i - 1])) fails.push(`the morning email is not in her order: ${order.map((h, i) => `${h}@${idx[i]}`).join(", ")}`);
   // Owner, 24 Oct 2026: the 8Raise line only when something is wrong (3 of 75 used is not).
