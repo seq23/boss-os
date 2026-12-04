@@ -1,8 +1,9 @@
 /** Types for the pure morning-section rules. See morningSections.mjs. */
 import type { MorningSection, MorningDecide } from "./morning.mjs";
 export const MORNING_SECTIONS: readonly string[];
-export interface MorningSectionSpec { name: string; label: string; expect: readonly string[] | null; catchUp?: string; catchUpWhy?: string; catchUpLongWhy?: string }
+export interface MorningSectionSpec { name: string; label: string; expect: readonly string[] | null; catchUp?: string; catchUpWhy?: string; catchUpLongWhy?: string; paused?: string }
 export const MORNING_SECTION_SPECS: readonly MorningSectionSpec[];
+export function pausedSections(specs?: readonly MorningSectionSpec[]): Set<string>;
 export const MORNING_EMAIL_HOUR: number;
 export const MORNING_EMAIL_MINUTE: number;
 export function morningEmailSlot(now?: number): number;

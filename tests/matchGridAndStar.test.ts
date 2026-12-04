@@ -15,7 +15,8 @@ const grow = (o: Record<string, unknown>) => ({
   side: "buy", direction: "buy", size_usd: null, size_text: "—", price_text: "—", structure_text: "—",
   rainmaker: 0, received_on: day(2), email_url: null, _row: {}, from_text: "—", ...o,
 });
-const EMPTY = { diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: {} };
+// paused: none, as if the brokerage were resumed (paused 4 Dec 2026): these cases prove the match grid still renders then.
+const EMPTY = { diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: {}, paused: new Set<string>() };
 
 /** One buyer and one seller, with the knobs the star reads. */
 function pair({ gap = 0.05, sellerUsd = 50e6, buyerUsd = 100e6, sellerDays = 2, buyerDays = 2, priced = true } = {}) {
