@@ -3926,7 +3926,11 @@
         "reason": "A check: a morning with no stopped job lists none, and that is the good result."
       },
       "macWindow": "MORNING",
-      "worstMin": 1
+      "worstMin": {
+        "minutes": 1,
+        "measured": "2026-12-04",
+        "from": "a dry run on her Mac read 11 red jobs and their logs in 0.2 s; 1 used"
+      }
     },
     {
       "id": "mail-tail",
