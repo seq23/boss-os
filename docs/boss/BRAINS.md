@@ -4,7 +4,7 @@ One markdown document per business — the single source of truth every Boss OS 
 Owner, 31 Oct 2026. The rules are in code (`src/shared/boss/brains/brain.mjs`) and pinned by the tests
 named in CLAUDE.md "Brains"; this page says how to use and operate it.
 
-## The eleven brains
+## The sixteen brains
 
 | Slug | Title | Shape |
 |---|---|---|
@@ -14,6 +14,11 @@ named in CLAUDE.md "Brains"; this page says how to use and operate it.
 | `porch-and-party` | Porch & Party 901 | eight sections |
 | `time-2-read` | Time-2-Read — a Spry Labs company | eight sections |
 | `spry` | Spry Labs — the umbrella for every side business | eight sections |
+| `a-player-mode` | A Player Mode — a Spry Labs app | eight sections; reads `spry` too for what every app shares |
+| `dream-wedding` | Dream Wedding — a Spry Labs app | eight sections; reads `spry` too for what every app shares |
+| `keepmyproof` | KeepMyProof — a Spry Labs app | eight sections; reads `spry` too for what every app shares |
+| `approvalprep` | ApprovalPrep — a Spry Labs app | eight sections; reads `spry` too for what every app shares |
+| `peace-be-still` | Peace Be Still — a Spry Labs app | eight sections; reads `spry` too for what every app shares |
 | `wkys` | We Keep You Spry (WKYS): her private AI enablement business; its commercial plan, backlog and security notes, kept out of the public seq23/WKYS repo (migration 0382) | eight sections, plus the moved WKYS docs after them |
 | `friends` | Friends' businesses | eight sections |
 | `personal` | Personal (Boss OS itself, Spirit, gates, coaching, her schedule) | eight sections, not on the scoreboard |
@@ -30,6 +35,18 @@ history shows them); `GET`/`PUT /api/boss/brains/industry-guides` answer as `spr
 scoreboard, the employees and the local copy never see it. `npm run brains:pull` moves the old local file
 into `~/Brains/_retired/` (never deletes it).
 
+**The five app brains (owner, 4 Dec 2026; migration 0393).** Each Spry Labs app's own voice, rulings
+and defense record moved word for word out of `spry` into its own brain (`SPRY_APP_BRAINS` in brain.mjs).
+`spry` keeps what every app shares (Spry Labs-wide rulings, the grid, KDP, the channels). Work on one app
+reads its app brain and `spry`. Aliases: `apm`, `dw`, `kmp`, `ap`, `pbs`/`every tongue` and each domain.
+
+**Size and shape (owner, 4 Dec 2026).** A brain aims at 8,000 words (`BRAIN_WORDS_TARGET`); past 10,000
+(`BRAIN_WORDS_MAX`) the Monday line names it until it is split. Exactly one `## Settled decisions` heading
+per brain: `PUT` refuses a save that adds a second one, even glued mid-line (a script's `replace()` with
+`"$1…"` in its replacement once turned a price into a heading). A save that keeps or repairs an
+already-broken brain still goes through. Scripts that insert ruling text use a function replacer.
+With no brain read, the Monday line says the check is unchecked, never "all fresh".
+
 Sections, in order: Company, Numbers, Priorities, People, Voice, Settled decisions, Open questions,
 Who does what. Gaps are `[MISSING]` (one line = one gap). Numbers is a table
 `| Metric | Definition | Source | Value | Last updated |`. Settled decisions read
@@ -37,7 +54,7 @@ Who does what. Gaps are `[MISSING]` (one line = one gap). Numbers is a table
 
 ## Who reads what
 
-`EMPLOYEE_BRAINS` in brain.mjs. Camille → Porch & Party. Monique → the brokerage, the fund, the community, time-2-read and Spry Labs. Simone → every business and Personal, summarised. Danielle and Zora →
+`EMPLOYEE_BRAINS` in brain.mjs. Camille → Porch & Party. Monique → the brokerage, the fund, the community, time-2-read, Spry Labs and the five app brains. Simone → every business and Personal, summarised. Danielle and Zora →
 every business, summarised. Kendra, Toni, Imani → none. Everyone → the who's-who excerpt from `team`.
 (Wynn and Parker are West Peek OS employees, not on the Boss OS roster; TLC & Rooms work lives in the community brain, `west-peek`, read by Monique and Simone.)
 
