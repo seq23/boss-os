@@ -34,6 +34,56 @@ export function proofPrProblem(row) {
   if (row?.section === "proving" && !isProofPr(v)) return 'a "proving" row names its PR in proof_pr ("owner/repo#123")';
   return null;
 }
+/**
+ * A ROW CLOSES ITSELF WHEN ITS PROOF PASSES (owner, 4 Dec 2026, the 30-day plan: "i like all of this").
+ * Any open row, in any section, that names its PR in `proof_pr` closes once that PR carries a passing live
+ * verdict: the newest comment posted by the repo's owner account (post-land-check posts as it) whose first
+ * line is `Outcome check (live): PASS — <what it saw>`. Only the owner account counts: every repo is public,
+ * so anyone can type that line in a comment. The newest verdict wins (a later FAIL keeps the row open); no
+ * verdict, COULDNT-CHECK or FAIL leaves the row exactly as it is. Structure only. Pure.
+ */
+const VERDICT_RE = /^Outcome check \(live\): (PASS|FAIL|COULDNT-CHECK)\s*[—–-]\s*(.*)$/;
+export function proofVerdict(comments, pr) {
+  if (!isProofPr(pr)) return null;
+  const repo = pr.split("#")[0];
+  const owner = repo.split("/")[0];
+  const urlStart = `https://github.com/${repo}/`;
+  let best = null;
+  for (const c of Array.isArray(comments) ? comments : []) {
+    if (c?.user?.login !== owner) continue;
+    const m = VERDICT_RE.exec(String(c.body ?? "").split("\n")[0].trim());
+    const at = Date.parse(String(c.created_at ?? ""));
+    const url = String(c.html_url ?? "");
+    if (!m || !Number.isFinite(at) || !url.startsWith(urlStart)) continue;
+    if (!best || at > best.at) best = { verdict: m[1], seen: m[2].replace(/\s+/g, " ").trim(), url, at };
+  }
+  return best;
+}
+/** The close reason: what the check saw and the verdict's link, the link always kept whole. Pure. */
+export function proofCloseReason(pr, v, day) {
+  const [repo, n] = [pr.split("#")[0].split("/")[1], pr.split("#")[1]];
+  const head = `${repo} #${n} live check passed ${day}: `;
+  const tail = ` — ${v.url}`;
+  const room = Math.max(0, 400 - head.length - tail.length);
+  const seen = v.seen.length > room ? `${v.seen.slice(0, Math.max(0, room - 1))}…` : v.seen;
+  return `${head}${seen}${tail}`;
+}
+/** The open rows a passing verdict closes: open, any section, `proof_pr` exactly the PR. Pure. */
+export const rowsWaitingOn = (loops, pr) => (loops ?? []).filter((l) => l?.status === "open" && l.proof_pr === pr);
+
+/**
+ * HER VIEW (owner, 4 Dec 2026: "onluy incl me when i absolutey have to click a button"). By default the
+ * page and its mirror show only her rows (owner "sequoia") and long builds (`long_build` = 1: a store
+ * build, a release, a device check, whoever owns it); every other open row is agent work, one toggle away.
+ * `long_build` is set on the row (POST/PUT), never guessed from its words. Pure.
+ */
+export const isLongBuild = (l) => l?.long_build === 1 || l?.long_build === true;
+export const inHerView = (l) => l?.owner === HER || isLongBuild(l);
+/** Her default view of the open rows: `{ hers, agent }`, the two counts adding to every open row. Pure. */
+export function herView(loops) {
+  const open = (loops ?? []).filter((l) => l?.status === "open");
+  return { hers: open.filter(inHerView), agent: open.filter((l) => !inHerView(l)) };
+}
 export const SOURCES = Object.freeze(["manual", "named_stop", "agent_report"]);
 export const OWNER_WORDS = Object.freeze(["claude", "codex", "sequoia"]);
 export const HER = "sequoia";
@@ -253,6 +303,7 @@ export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   if (!partial) { const pp = proofPrProblem(b); if (pp) p.push(pp); }
   if (has("next_date") && b.next_date != null && b.next_date !== "" && !isDay(b.next_date)) p.push("next_date is YYYY-MM-DD");
   if (has("source") && !SOURCES.includes(b.source)) p.push(`source is one of ${SOURCES.join(", ")}`);
+  if (has("long_build") && ![0, 1, true, false].includes(b.long_build)) p.push("long_build is true or false (a store build, release or device check)");
   return p;
 }
 

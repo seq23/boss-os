@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Loading } from "../components/Shell";
 import { BRAINS } from "@shared/boss/brains/brain.mjs";
-import { GROWTH_LABEL, PROVING_LABEL, dayWords, groupLoops, isOverdue, ownerWords, visibleLoops, type Loop } from "@shared/boss/openLoops/openLoops.mjs";
+import { GROWTH_LABEL, PROVING_LABEL, dayWords, groupLoops, herView, inHerView, isLongBuild, isOverdue, ownerWords, visibleLoops, type Loop } from "@shared/boss/openLoops/openLoops.mjs";
 
 /**
  * OPEN LOOPS (owner ruling, 1 Nov 2026: "Open Loops is the one list of everything approved but not
@@ -15,6 +15,10 @@ import { GROWTH_LABEL, PROVING_LABEL, dayWords, groupLoops, isOverdue, ownerWord
  * "Landed, waiting on proof" (27 Nov 2026) is a folded section under the main list: rows whose fix landed
  * and wait only on their PR's next-day live check; never counted as open or late, "Bring back" moves one
  * back. "Parked ideas" sit at the bottom: no dates, no chasing, "Bring back". Rules: openLoops.mjs.
+ *
+ * HER VIEW (4 Dec 2026: "onluy incl me when i absolutey have to click a button"): by default every section
+ * shows only her rows and long builds (`herView`); the agents' rows are behind ONE "Agent work" toggle,
+ * opened by itself when a deep link names one of them.
  */
 const LABEL: Record<string, string> = Object.fromEntries(BRAINS.map((b) => [b.slug, b.title.split(" — ")[0]!]));
 const ORDER = BRAINS.map((b) => b.slug);
@@ -26,20 +30,29 @@ export function OpenLoops() {
   const [data, setData] = useState<Data | undefined>(undefined);
   const [failed, setFailed] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [agentWork, setAgentWork] = useState(false);
   const load = useCallback(() => api.openLoops().then((d) => { setData(d); setFailed(false); }).catch(() => { setFailed(true); setData((d) => d ?? { loops: [], waiting: 0, names: {}, today: "" }); }), []);
   useEffect(() => { void load(); }, [load]);
   if (data === undefined) return <Loading />;
-  const { shown, waiting } = visibleLoops(data.loops);
+  const view = herView(data.loops);
+  const deepId = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("loop") : null;
+  const showAgent = agentWork || view.agent.some((l) => l.id === deepId);
+  const pool = showAgent ? data.loops : data.loops.filter((l) => l.status !== "open" || inHerView(l));
+  const { shown, waiting } = visibleLoops(pool);
   const late = shown.filter((l) => isOverdue(l, data.today)).length;
-  const parked = data.loops.filter((l) => l.status === "open" && l.section === "parked");
-  const proving = data.loops.filter((l) => l.status === "open" && l.section === "proving");
-  const growth = data.loops.filter((l) => l.status === "open" && l.section === "growth").sort((a, b) => a.business.localeCompare(b.business) || a.title.localeCompare(b.title));
+  const parked = pool.filter((l) => l.status === "open" && l.section === "parked");
+  const proving = pool.filter((l) => l.status === "open" && l.section === "proving");
+  const growth = pool.filter((l) => l.status === "open" && l.section === "growth").sort((a, b) => a.business.localeCompare(b.business) || a.title.localeCompare(b.title));
   const closed = data.loops.filter((l) => l.status === "closed").sort((a, b) => (b.closed_at ?? 0) - (a.closed_at ?? 0));
   return (
     <div className="brains" data-testid="open-loops">
       <p className="brain-summary" data-testid="open-loops-summary">
         {failed ? "Open loops did not load. Try again in a minute."
           : `${plural(shown.length, "loop")} not finished · ${late ? `${late} late` : "none late"}${proving.length ? ` · ${proving.length} waiting on proof` : ""}`}
+      </p>
+      <p className="brain-hint" data-testid="open-loops-view">
+        {showAgent ? `Showing everything: ${plural(view.hers.length, "row")} for you or a long build, ${view.agent.length} agent work.` : `${plural(view.hers.length, "row")} for you or a long build. The agents' own rows are hidden.`}{" "}
+        <button className="done-btn" onClick={() => setAgentWork(!showAgent)} data-testid="open-loops-agent-toggle">{showAgent ? "Hide agent work" : `Agent work (${view.agent.length}) · Show`}</button>
       </p>
       <p className="brain-hint">Everything approved but not finished. A loop closes on the real outcome (live, selling, in store), then it moves to the Scorecard.</p>
 
@@ -162,11 +175,12 @@ function Editor({ data, loop, onDone }: { data: Data; loop?: Loop; onDone: () =>
     title: loop?.title ?? "", finish_line: loop?.finish_line ?? "", next_step: loop?.next_step ?? "",
     owner: loop?.owner ?? "claude", next_date: loop?.next_date ?? "", business: loop?.business ?? "personal",
   });
+  const [longBuild, setLongBuild] = useState(isLongBuild(loop));
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const owners = [...OWNERS, ...Object.keys(data.names)];
   const save = () => {
-    const body = { ...f, next_step: f.next_step || null, next_date: f.next_date || null };
+    const body = { ...f, next_step: f.next_step || null, next_date: f.next_date || null, long_build: longBuild };
     (loop ? api.updateOpenLoop(loop.id, body) : api.createOpenLoop(body)).then(onDone).catch((e) => setErr(e?.message ?? "That did not save. Try again."));
   };
   return (
@@ -181,6 +195,8 @@ function Editor({ data, loop, onDone }: { data: Data; loop?: Loop; onDone: () =>
       <label className="field"><span>Business</span>
         <select value={f.business} onChange={set("business")}>{ORDER.map((s) => <option key={s} value={s}>{LABEL[s]}</option>)}</select>
       </label>
+      <label className="field loops-long"><input type="checkbox" checked={longBuild} onChange={(e) => setLongBuild(e.target.checked)} data-testid="open-loop-long-build" />
+        <span>Long build (a store build, a release, a device check): stays in your view whoever owns it</span></label>
       <div className="t-actions">
         <button className="done-btn send-btn" onClick={save} disabled={!f.title.trim() || !f.finish_line.trim()}>Save</button>
         <button className="done-btn" onClick={onDone}>Cancel</button>

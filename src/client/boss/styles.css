@@ -2007,6 +2007,8 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .loops-actions .done-btn, .loops-confirm .done-btn, .loops-add { min-height: 44px; }
 .loops-quiet { color: var(--muted); }
 .loops-add { align-self: flex-start; margin-top: 10px; }
+.loops-long { flex-direction: row; align-items: flex-start; gap: 8px; }
+.loops-long input { width: 22px; height: 22px; flex: none; margin-top: 2px; }
 .loops-parked-h { margin-top: 24px; }
 .loops-closed { margin-top: 18px; }
 .loops-proving { margin-top: 18px; }

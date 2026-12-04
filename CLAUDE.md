@@ -599,6 +599,12 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
 3. **Repos' named stops report in** through `POST /api/boss/open-loops/intake` with the machine token
    `BOSS_OPEN_LOOPS_TOKEN` (vault): upsert by `repo#STOP`, closed "outcome reached" when cleared.
    How to adopt: `docs/open-loops.md`. Seed rows are posted at runtime, never written in the repo.
+4. **A row closes itself when its proof passes; her view is hers** (owner, 4 Dec 2026, the 30-day plan).
+   The daily run (`closeProvenLoops`) reads each open row's `proof_pr` (any section) and closes it on the PR's
+   newest `Outcome check (live): PASS` comment by the repo owner's account, the reason carrying the verdict's
+   link; FAIL, COULDNT-CHECK, no verdict or GitHub not answering leave it open. The page and its mirror show
+   by default only her rows and long builds (`long_build`, migration 0391: a store build, release or device
+   check), the rest behind one "Agent work" toggle (`herView`). Pinned by `tests/boss/openLoopsProof.test.ts`.
 
 ## Decided for you: every consequential decision made for her
 
