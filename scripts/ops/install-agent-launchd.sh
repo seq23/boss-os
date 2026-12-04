@@ -2017,6 +2017,7 @@ require_loaded "$SCSWEEP_LABEL"
 # WITH THE JOB, 6 November: Kendra's owner-mail watch.
 require_loaded com.seq.boss-owner-mail-watch
 require_loaded "$TIDY_LABEL"
+require_loaded "$LOOPS_LABEL"
 
 # THE SYMLINKS ARE VERIFIED TOO. An installer that loaded a job pointing at a prompt that is not
 # there would exit 0 having installed something inert, which is Rule 0's exact prohibition.
