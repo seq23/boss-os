@@ -577,7 +577,11 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/s
    (`scripts/ops/lib/scorecard-readers.mjs`, counts only), applies the five states, pauses through each
    job's own switch (never a deletion), records to `/api/boss/scorecard` and writes the "📊 Scorecard"
    section of Simone's morning email. Zero rows or every row unreadable is a NAMED STOP.
-3. **The page** is ☰ More → Scorecard (`/?tab=scorecard`). **Kendra's sweep** (`npm run scorecard:sweep`,
+3. **Money is not judged before 1 Jul 2027** (owner, 4 Dec 2026: "do not judge money until after 1H of 2027").
+   A floor that reads money (`judgesMoney`: Stripe, RevenueCat, paid Gumroad, KDP sales and KU pages) is read and
+   shown, but before `MONEY_JUDGED_FROM` it never starts version B, a pause or an alarm: the row is judged on its
+   activity floor, or is "Too early" when every floor is money. Pinned by `tests/moneyNotJudged.test.ts`.
+4. **The page** is ☰ More → Scorecard (`/?tab=scorecard`). **Kendra's sweep** (`npm run scorecard:sweep`,
    the 1st, 10:50) gives anything running with no row a default row.
 
 ## Open Loops: everything approved but not finished

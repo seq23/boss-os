@@ -233,13 +233,41 @@ export function valueWords(metric, v) {
  * Returns { state, note, next, actions[], record } — `record` is what Boss OS keeps for next week
  * (history gains this week's line). Pure.
  */
+/**
+ * MONEY IS NOT JUDGED BEFORE 1 JUL 2027 (owner, 4 Dec 2026: "do not judge money until after 1H of 2027").
+ * A floor that reads money (sales, paid placements, royalties, KU pages that pay) is still READ and shown
+ * every week, but before this day it never turns a row to version B, a pause or an alarm: the row is
+ * judged on its activity floor instead, or is "Too early" when every floor is money. Which floors read
+ * money is decided from the reader and its params (structure), never from the label's words.
+ */
+export const MONEY_JUDGED_FROM = "2027-07-01";
+const MONEY_READERS = Object.freeze(["stripe", "revenuecat"]);
+/** Does this floor read money? A sum reads money when any part does. Pure. */
+export function judgesMoney(stage) {
+  if (!stage || typeof stage !== "object") return false;
+  const p = stage.params ?? {};
+  if (stage.reader === "sum") return (p.of ?? []).some((part) => judgesMoney(part));
+  if (MONEY_READERS.includes(stage.reader)) return true;
+  if (stage.reader === "gumroad") return p.kind !== "free";
+  if (stage.reader === "kdp-units") return p.metric !== "free_units";
+  return false;
+}
+/** True when `key`'s floor on `row` reads money and `today` is before MONEY_JUDGED_FROM. Pure. */
+export const moneyHeld = (row, key, today) => !!key && today < MONEY_JUDGED_FROM && judgesMoney(row?.[key]);
+
 /** Which floor is judged today ("first", "real" or null before the first check), and by when. Pure. */
 export function floorDue(row, rec, today, bDays = 30) {
-  if (rec?.bOn) return { key: rec.missed ?? "first", due: addDays(rec.bOn, bDays) };
   const firstBy = floorDate(row.first.by, rec?.start), realBy = floorDate(row.real.by, rec?.start);
-  if (realBy && today >= realBy) return { key: "real", due: realBy };
-  if (firstBy && today >= firstBy) return { key: "first", due: firstBy };
-  return { key: null, due: null };
+  if (rec?.bOn) return { key: rec.missed ?? "first", due: addDays(rec.bOn, bDays) };
+  let due = { key: null, due: null };
+  if (realBy && today >= realBy) due = { key: "real", due: realBy };
+  else if (firstBy && today >= firstBy) due = { key: "first", due: firstBy };
+  // A money floor before 1 Jul 2027 hands the judgement to the activity floor, or to nobody.
+  if (moneyHeld(row, due.key, today)) {
+    if (due.key === "real" && !moneyHeld(row, "first", today)) return { key: "first", due: firstBy, moneyHeld: true };
+    return { key: null, due: null, moneyHeld: true };
+  }
+  return due;
 }
 
 /**
@@ -303,13 +331,17 @@ export function judge({ row, record, reading, today, defaults = {} }) {
   } else if (rec.pausedOn) {
     state = "Paused"; note = `Paused on ${shortDate(rec.pausedOn)}; nothing deleted.`;
   } else {
+    // Version B started on a money floor (before the ruling): the B clock is dropped, nothing else changes.
+    if (rec.bOn && moneyHeld(row, rec.missed ?? "first", today)) { rec.bOn = null; rec.missed = null; }
     const broken = ["first", "real"].filter((k) => vals[k].error || vals[k].stuck);
     if (broken.length) {
       state = "No number";
       note = broken.map((k) => (vals[k].error ? `${row[k].label}: ${plainStop(vals[k].error)}` : `${row[k].label} has not changed in ${stuckWeeks} weeks`)).join("; ");
     } else {
-      const { key, due } = floorDue(row, rec, today, bDays);
-      if (!key) { state = "Too early"; next = firstBy; note = `First judged ${shortDate(firstBy)}.`; }
+      const { key, due, moneyHeld: held } = floorDue(row, rec, today, bDays);
+      if (!key && held) { state = "Too early"; next = MONEY_JUDGED_FROM; note = `Money is not judged until ${shortDate(MONEY_JUDGED_FROM)}; read this week: ${["first", "real"].map((k) => `${valueWords(row[k], vals[k].value)} ${row[k].label}`).join("; ")}.`; }
+      else if (!key) { state = "Too early"; next = firstBy; note = `First judged ${shortDate(firstBy)}.`; }
+
       else if (rec.bOn && today < due) { state = "Trying version B"; next = due; note = `Version B since ${shortDate(rec.bOn)}; judged again ${shortDate(due)}.`; }
       else {
         const v = vals[key].value;
