@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading, unreadKeys,
 } from "../scripts/ops/risk-watch.mjs";
-import { boundThread, classifyToniThread, mailboxReading, MESSAGE_CHARS, readGmailJson, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages, HEADER_READS_PER_SECOND } from "../scripts/ops/lib/toni-mail.mjs";
+import { boundThread, classifyToniThread, mailboxReading, MESSAGE_CHARS, readGmailJson, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages, HEADER_READS_PER_SECOND, TONI_GMAIL_TRIES } from "../scripts/ops/lib/toni-mail.mjs";
 import { headersFrom, isTriage, openAll } from "./helpers/toniTriage";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morning.mjs";
@@ -229,6 +229,62 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
     expect(third).toMatchObject({ why: null, capped: false, handled: 5, remaining: 0 });
   });
 
+  it("4 Dec 2026: a thread read refused for Gmail's quota stops the run's thread reads, named, never one refusal per thread", async () => {
+    const all = mailbox(6);
+    const quota = new Error("Gmail API read failed (403): PERMISSION_DENIED, rateLimitExceeded — Quota exceeded for quota metric 'Total Query Cost'");
+    const load = vi.fn(async (threadId: string) => { if (threadId === "t-m1") throw quota; return [all.find((m) => `t-${m.id}` === threadId)!]; });
+    const out = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list: async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]),
+      load, headers: headersFrom(all), read: openAll(async (input) => verdict(input)) as never });
+    // m0 read, m1 refused, m2..m5 never asked for: the quota is not spent again this run.
+    expect(load.mock.calls.map(([id]) => id)).toEqual(["t-m0", "t-m1"]);
+    expect(out.why).toMatch(/^Thread read: .*rateLimitExceeded/);
+    expect(out).toMatchObject({ handled: 1, count: 6, remaining: 5 });
+    expect(out.checkpoint.through).toBeUndefined();
+    // Any other thread failure still skips only its own thread.
+    const broken = vi.fn(async (threadId: string) => { if (threadId === "t-m1") throw new Error("Gmail did not return the LP thread"); return [all.find((m) => `t-${m.id}` === threadId)!]; });
+    const other = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list: async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]),
+      load: broken, headers: headersFrom(all), read: openAll(async (input) => verdict(input)) as never });
+    expect(broken).toHaveBeenCalledTimes(6);
+    expect(other).toMatchObject({ handled: 5, why: "Thread read: Gmail did not return the LP thread" });
+  });
+
+  it("4 Dec 2026: Toni's real reads (list, headers, thread) outlast a whole quota minute before they fail", async () => {
+    // The real default list, headers and load, through a stubbed fetch (the process boundary): every Gmail URL is
+    // refused 8 times for the per-user quota, then answers. The shared reader's 5 tries (~15 s) would fail here.
+    const refusals = new Map<string, number>();
+    const waits: number[] = [];
+    const limited = () => new Response(JSON.stringify({ error: { code: 403, errors: [{ reason: "rateLimitExceeded" }] } }), { status: 403 });
+    const b64 = (t: string) => Buffer.from(t).toString("base64url");
+    const message = { id: "m0", threadId: "t0", internalDate: String(NOW - 1000),
+      payload: { mimeType: "text/plain", headers: [{ name: "From", value: "billing@host.example" }, { name: "Subject", value: "Your payment failed" }, { name: "Date", value: "Fri, 20 Nov 2026 13:00:00 +0000" }], body: { data: b64("We could not charge your card.") } } };
+    const fetchMock = vi.fn(async (endpoint: URL) => {
+      const key = endpoint.pathname;
+      const n = refusals.get(key) ?? 0;
+      if (n < TONI_GMAIL_TRIES - 1) { refusals.set(key, n + 1); return limited(); }
+      if (key.endsWith("/messages")) return new Response(JSON.stringify({ messages: [{ id: "m0", threadId: "t0" }] }), { status: 200 });
+      if (key.endsWith("/messages/m0")) return new Response(JSON.stringify(message), { status: 200 });
+      if (key.endsWith("/threads/t0")) return new Response(JSON.stringify({ id: "t0", messages: [message] }), { status: 200 });
+      return new Response("{}", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useFakeTimers();
+    const realSet = globalThis.setTimeout;
+    try {
+      vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => { if ((ms ?? 0) >= 1000) waits.push(ms!); return realSet(fn, ms); }) as never);
+      const run = scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, read: openAll(async (input) => verdict(input)) as never });
+      await vi.runAllTimersAsync();
+      const out = await run;
+      expect(out).toMatchObject({ why: null, count: 1, handled: 1 });
+      expect(out.notices.map((n) => n.id)).toEqual(["m0"]);
+    } finally { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); }
+    // The stub took effect: list, header and thread each refused 8 times, then read.
+    expect([...refusals.values()]).toEqual([8, 8, 8]);
+    expect(TONI_GMAIL_TRIES).toBe(9);
+    // One URL's 8 waits add up to more than a quota minute.
+    const perUrl = waits.reduce((a, b) => a + b, 0) / 3;
+    expect(perUrl).toBeGreaterThan(60_000);
+  });
+
   it("the full-thread exception stays narrow: one load, only for triaged candidates, bounded first", () => {
     // The validate:gmail content exception was granted for charge notices, never for opening every message in
     // a mailbox (29 Nov 2026: 2,776 full threads in one run). This pins the narrowing at the source.
@@ -237,7 +293,11 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
     expect(src).toMatch(/worth = await triageToniMessages\(\{ headers: meta, rule, read \}\)/);
     expect(src).toMatch(/headers = \(ids, access\) => toniHeaders\(ids, access\)/);
     expect(src).toMatch(/filter\(\(id\) => !done\(id\) && worth\.get\(id\) === true\)/);
-    expect(src).toMatch(/classifyToniThread\(boundThread\(await load\(threadId, access\), targets\), targets, rule, read\)/);
+    // 4 Dec 2026: the load sits in its own try (so a quota refusal is named and stops the thread reads); the one
+    // loaded thread still reaches the reader only through boundThread, and nothing else is ever passed to it.
+    expect(src).toMatch(/thread = await load\(threadId, access\);/);
+    expect(src).toMatch(/classifyToniThread\(boundThread\(thread, targets\), targets, rule, read\)/);
+    expect((src.match(/classifyToniThread\(/g) ?? []).length).toBe(2); // its definition and this one call
     expect(src).toContain('export const TRIAGE_FIELDS = "format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date";');
     expect(src).not.toMatch(/format=raw|\.snippet/);
   });
