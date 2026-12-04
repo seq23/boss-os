@@ -122,6 +122,9 @@ export function toBossEnv(env: Env): BossEnv {
     BRAVE_SEARCH_API_KEY: env.BRAVE_SEARCH_API_KEY,
     // Boss OS's own clock (21 Nov 2026): GitHub's schedule event stopped being a clock.
     GITHUB_SEQ23_PAT: env.GITHUB_SEQ23_PAT,
+    BOSS_CLOCK_GITHUB_APP_ID: env.BOSS_CLOCK_GITHUB_APP_ID,
+    BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY: env.BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY,
+    BOSS_CLOCK_GITHUB_INSTALLATION_ID: env.BOSS_CLOCK_GITHUB_INSTALLATION_ID,
   };
 }
 

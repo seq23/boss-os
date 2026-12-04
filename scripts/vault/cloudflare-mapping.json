@@ -23,13 +23,19 @@
     "GSC_SERVICE_ACCOUNT_JSON",
     "BOSS_OS_SECRET_HANDOFF_KEY",
     "BRAVE_SEARCH_API_KEY",
-    "GITHUB_SEQ23_PAT"
+    "GITHUB_SEQ23_PAT",
+    "BOSS_CLOCK_GITHUB_APP_ID",
+    "BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY",
+    "BOSS_CLOCK_GITHUB_INSTALLATION_ID"
   ],
   "optional_secret_names": [
     "BOSS_SIMONE_GOOGLE_CLIENT_ID",
     "BOSS_SIMONE_GOOGLE_CLIENT_SECRET",
     "BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT",
-    "BOSS_EXTRA_OWNER_SENDERS"
+    "BOSS_EXTRA_OWNER_SENDERS",
+    "BOSS_CLOCK_GITHUB_APP_ID",
+    "BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY",
+    "BOSS_CLOCK_GITHUB_INSTALLATION_ID"
   ],
   "not_synced": {
     "TONI_GMAIL_CLIENT_ID": "Her personal Gmail's read-only grant (scripts/ops/gmail-grant.mjs, npm run gmail:grant), read on her Mac by Toni's mail checks, the Ahrefs digest and the arrival check (scripts/ops/lib/toni-mail.mjs personalGrant). Mac only: no Boss OS Worker route reads it.",
@@ -316,6 +322,9 @@
     "GSC_SERVICE_ACCOUNT_JSON": "Moved from not_synced on 19 Sep 2026. Owner: \"it should never send — the green button should be to create the draft.\" The Worker creates a Gmail DRAFT in her own mailbox on her press (src/worker/boss/wealth/gmailDraft.ts), which needs the gsc-bot service account under the gmail.compose scope she granted the same day. One scope, one endpoint (drafts.create); spry-vc-never-sends.mjs and the-inbox-draft-never-sends.mjs fail the build if a send scope or send endpoint appears on that path. Until this is synced the card prints the NAMED STOP \"the Worker holds no Google key\".",
     "BOSS_OS_SECRET_HANDOFF_KEY": "Added 6 Oct 2026 (docs/SERVICE_RULES.md R3). The AES-256 key the Worker encrypts a key she emails as `SECRET NAME=value` under, until her Mac moves it into the vault. Without it on the Worker the secret door fails closed.",
     "BRAVE_SEARCH_API_KEY": "Added 5 Nov 2026 (owner: Brave Search, the second meeting-research route). Read only by src/worker/effects/braveSearchClient.ts, at most 20 searches a day; without it the route is skipped and research moves to the guest's own pages.",
-    "GITHUB_SEQ23_PAT": "Added 21 Nov 2026 (Kendra's alarm mail:morning-email). GitHub's schedule event stopped being a clock for this account, so the Worker's five-minute cron starts the seven boss-os GitHub jobs itself by repository_dispatch (src/worker/boss/cron/dispatch.ts, one fixed URL on seq23/boss-os). Without it on the Worker every due job is NAMED STOP [CLOUD_CLOCK_NO_TOKEN] and one Kendra alarm."
+    "GITHUB_SEQ23_PAT": "Added 21 Nov 2026 (Kendra's alarm mail:morning-email). GitHub's schedule event stopped being a clock for this account, so the Worker's five-minute cron starts the seven boss-os GitHub jobs itself by repository_dispatch (src/worker/boss/cron/dispatch.ts, one fixed URL on seq23/boss-os). Without it on the Worker every due job is NAMED STOP [CLOUD_CLOCK_NO_TOKEN] and one Kendra alarm.",
+    "BOSS_CLOCK_GITHUB_APP_ID": "Added 4 Dec 2026. The boss-os-clock GitHub App (Actions + Contents write on seq23/boss-os only) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before.",
+    "BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY": "Added 4 Dec 2026. The boss-os-clock GitHub App (Actions + Contents write on seq23/boss-os only) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before.",
+    "BOSS_CLOCK_GITHUB_INSTALLATION_ID": "Added 4 Dec 2026. The boss-os-clock GitHub App (Actions + Contents write on seq23/boss-os only) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before."
   }
 }
