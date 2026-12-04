@@ -25,7 +25,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
 
 /** Stops that mean "nothing was waiting", said by the job itself. Not a fault: counted, not listed. */
-export const IDLE_STOPS = Object.freeze(["NOTHING_CLAIMABLE", "NOTHING_WAITING"]);
+export const IDLE_STOPS = Object.freeze(["NOTHING_CLAIMABLE", "NOTHING_WAITING", "NO_HUNT_QUEUED"]);  // the on-demand buyer hunt polls too (seen 4 Dec 2026)
 export const MAX_LISTED = 15;
 const TAIL_BYTES = 16 * 1024;
 const LINE_MAX = 220;
