@@ -29,6 +29,7 @@ import { logEvent } from "../lib/log";
 import { newId } from "../lib/id";
 import { appToken } from "./githubApp";
 import { centralDay } from "../../../shared/boss/alarms/rules.mjs";
+import { isContainerEvent } from "../../../shared/boss/schedule/runner.mjs";
 
 /** One repository on one fixed host: never read from a request. */
 export const DISPATCH_URL = "https://api.github.com/repos/seq23/boss-os/dispatches";
@@ -97,6 +98,29 @@ async function claim(env: Env, j: Slot, now: number): Promise<boolean> {
         AND (cloud_job_dispatches.retry_until IS NULL OR cloud_job_dispatches.retry_until >= ?5)`,
   ).bind(j.key, j.id, j.event, j.due_at, now, now - RECLAIM_MS).run();
   return (r.meta.changes ?? 0) > 0;
+}
+
+/**
+ * Start one slot in the private container runner (workers/jobs-runner) through the service binding.
+ * Only the job id and slot key cross; the runner looks up the command and secrets itself. 202 is
+ * accepted; 409 (the last slot still running) waits a tick; anything else is a refusal by name.
+ */
+export async function startOnRunner(j: Slot, runner: { fetch: (req: Request) => Promise<Response> } | undefined, now: number): Promise<DispatchResult> {
+  if (!runner) {
+    return { status: "no_token", detail: "the Worker has no JOBS_RUNNER binding, so it cannot start the job in the cloud runner" };
+  }
+  try {
+    const res = await runner.fetch(new Request("https://boss-jobs-runner/run", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ job: j.id, key: j.key }), signal: AbortSignal.timeout(TIMEOUT_MS),
+    }));
+    const said = String(((await res.json().catch(() => ({}))) as { detail?: unknown }).detail ?? "").slice(0, 200);
+    if (res.status === 202) return { status: "accepted", detail: `the cloud runner started it (${res.status})` };
+    if (res.status === 409 || res.status >= 500) return { status: "refused", detail: `the cloud runner said ${res.status}: ${said}`, retryAfter: now + TICK_MS };
+    return { status: "refused", detail: `the cloud runner refused with ${res.status}: ${said}` };
+  } catch (err) {
+    return { status: "error", detail: `the call to the cloud runner failed: ${String(err instanceof Error ? err.message : err).slice(0, 160)}`, retryAfter: now + MINUTE_MS };
+  }
 }
 
 async function dispatch(j: Slot, token: string | undefined, now: number, fetchImpl: Fetch): Promise<DispatchResult> {
@@ -171,8 +195,10 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
     if (!(await claim(env, j, now))) { out.already.push(j.key); continue; }
 
     // Boss OS's own GitHub quota first (4 Dec 2026, githubApp.ts); her PAT only when the app cannot mint.
-    const app = await appToken(env, now, fetchImpl);
-    const result = await dispatch(j, app.token ?? env.GITHUB_SEQ23_PAT, now, fetchImpl);
+    // Private jobs start in the Cloudflare Container runner, never on public GitHub (runner.mjs).
+    const result = isContainerEvent(j.event)
+      ? await startOnRunner(j, env.JOBS_RUNNER, now)
+      : await dispatch(j, (await appToken(env, now, fetchImpl)).token ?? env.GITHUB_SEQ23_PAT, now, fetchImpl);
     // Leave two five-minute ticks after the quota frees (a tick can land seconds late), within the
     // absolute 90-minute slot cap.
     const next = result.retryAfter;
@@ -205,7 +231,7 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
     out.stop = `NAMED STOP [${tag}] ${first.detail}`;
     await raiseAlarm(env, {
       key: CLOCK_ALARM_KEY, kind: "owner_mail",
-      text: `Boss OS's clock could not start ${faults.map((f) => slot(f.key)).join(", ")} on GitHub. ${cause}. The next accepted dispatch closes this alarm.`,
+      text: `Boss OS's clock could not start ${faults.map((f) => slot(f.key)).join(", ")} on GitHub or the cloud runner. ${cause}. The next accepted dispatch closes this alarm.`,
     }, now).catch((err) => console.error("cloud clock: the alarm could not be raised", err));
     await logEvent(env.DB, { level: "error", scope: "cloud_clock", event: "cloud_clock_stop", lane: "ops", detail: { stop: out.stop, failed: faults } }).catch(() => undefined);
   } else if (out.dispatched.length) {
