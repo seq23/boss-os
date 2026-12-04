@@ -159,7 +159,7 @@ export function extractVerdict({ status, checked }) {
 
 /** The caller holds the existing scan lock. The ledger write precedes its receipt and batch removal. */
 export async function extractCandidates({
-  directory = DIR, read = (input) => readAnyModel(input, process.env), loadThread = reloadBrokerageThread,
+  directory = DIR, read = (input) => readAnyModel({ ...input, deal: true }, process.env), loadThread = reloadBrokerageThread,
   prompt = fs.readFileSync(PROMPT, "utf8"), identity = loadIdentity(), limit = 0,
 } = {}) {
   const batches = path.join(directory, "candidates");
@@ -234,7 +234,7 @@ const sourceKey = (row) => JSON.stringify([row.source_message, row.side, issuerK
 /** Independent verification of every target, with a resumable snapshot in the extraction checkpoint. */
 export async function reviewBrokerage({
   directory = DIR, kind, now = Date.now(), list = brokerageTargets, load = brokerageThread,
-  read = (input) => readAnyModel(input, process.env), prompt = fs.readFileSync(PROMPT, "utf8"),
+  read = (input) => readAnyModel({ ...input, deal: true }, process.env), prompt = fs.readFileSync(PROMPT, "utf8"),
   identity = loadIdentity(), compare,
 }) {
   const checkpointFile = path.join(directory, "extract-checkpoint.json");
@@ -365,7 +365,7 @@ async function recheck() {
   if (!interests.length) throw new Error("No ledger to recheck");
   const ids = new Set(interests.filter((row) => row.via === "model").map((row) => row.source_message));
   const reread = new Map();
-  const dependencies = { read: (input) => readAnyModel(input, process.env), loadThread: reloadBrokerageThread,
+  const dependencies = { read: (input) => readAnyModel({ ...input, deal: true }, process.env), loadThread: reloadBrokerageThread,
     prompt: fs.readFileSync(PROMPT, "utf8"), identity: loadIdentity() };
   for (const id of ids) {
     const thread = await reloadBrokerageThread(id);

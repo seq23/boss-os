@@ -367,7 +367,7 @@ async function main() {
   if (SENDERS_BACKFILL) { await backfillSenders(); return; }
   const result = await scanBrokerage({
     directory: DIR, mailbox: MAILBOX, api,
-    read: (input) => readAnyModel(input, process.env),
+    read: (input) => readAnyModel({ ...input, deal: true }, process.env),
     since: SINCE, backfill: BACKFILL,
   });
   console.log(`OUTPUT ${result.kept + result.dropped} brokerage messages assessed`);

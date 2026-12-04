@@ -1,132 +1,238 @@
-import { describe, expect, it } from "vitest";
-import { LANES, apiCredit, claudeSeat, codexSeat, readAnyModel } from "../scripts/ops/lib/any-model.mjs";
+import { beforeEach, describe, expect, it } from "vitest";
+import { agySeat, agyUsage, apiCredit, claudeSeat, codexSeat, readAnyModel, resetAnyModel } from "../scripts/ops/lib/any-model.mjs";
+import { CHAINS, chainFor, stepUpFor } from "../src/shared/models/chains.mjs";
+import { onMac, planSeatEnv } from "../scripts/ops/lib/seat-env.mjs";
 
-// Her order (29 Nov 2026): "claude is first choice but once its out then codex and gemini and cloudflare and any
-// others"; "she should use the claude api as an absolute last resort".
+// Model plan draft 3, her yes 4 Dec 2026 ("ok yes go with draft 3"). The order lives in src/shared/models/chains.json.
 const input = { worker: "toni", instruction: "Classify.", source: "a message", maxOutputTokens: 64 } as any;
+const ALL = ["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free", "claude_api"];
 
-function lanes(answers: { claude?: string | null; codex?: string | null; free?: any; api?: string | null }) {
+/** Fake lanes: each answers what `answers` says (text, "unsure", or nothing) and records `lane:model`. */
+function fake(answers: Record<string, string | null | "unsure"> = {}, o: { mac?: boolean; agy?: Record<string, number> | null; clock?: { t: number } } = {}) {
   const calls: string[] = [];
+  const logs: string[] = [];
+  const lanes = Object.fromEntries(ALL.map((lane) => [lane, async (step: any) => {
+    calls.push(step.model ? `${lane}:${step.model}` : lane);
+    const a = answers[step.model ? `${lane}:${step.model}` : lane] ?? answers[lane];
+    if (a === "unsure") return { unsure: true };
+    return a ? { text: a } : { why: `${lane} down` };
+  }]));
+  const clock = o.clock ?? { t: 1_000_000 };
   return {
-    calls,
+    calls, logs, clock,
     deps: {
-      claude: () => { calls.push("claude"); return answers.claude ?? null; },
-      codex: () => { calls.push("codex"); return answers.codex ?? null; },
-      free: async () => { calls.push("free"); return answers.free ?? { status: "allowance-exhausted", provider: "gemini" }; },
-      api: async () => { calls.push("api"); return answers.api ? { text: answers.api } : null; },
+      lanes, now: () => clock.t, mac: o.mac ?? true,
+      agyUsage: () => (o.agy === undefined ? { "Gemini Models": 40, "Claude and GPT models": 40 } : o.agy),
+      log: (lane: string, reason: string, next: string | null) => logs.push(`${lane} | ${reason} | ${next ?? "none"}`),
     },
   };
 }
 
-describe("every model before a stop (owner, 29 Nov 2026)", () => {
-  it("walks her order: Claude seat, Codex, the free lanes, and the Claude API last", async () => {
-    expect(LANES).toEqual(["claude", "codex", "free", "api"]);
-    const all = lanes({});
-    const result = await readAnyModel(input, {}, undefined, all.deps);
-    expect(all.calls).toEqual(["claude", "codex", "free", "api"]);
-    // Every lane out: the caller still hears the free reader's own stop, so its named stop is unchanged.
-    expect(result).toEqual({ status: "allowance-exhausted", provider: "gemini" });
-  });
+beforeEach(() => resetAnyModel());
 
-  it("stops at the first lane that answers, so a later lane is never used", async () => {
-    const first = lanes({ claude: "yes" });
-    expect(await readAnyModel(input, {}, undefined, first.deps)).toMatchObject({ status: "ok", provider: "claude-seat", text: "yes" });
-    expect(first.calls).toEqual(["claude"]);
-
-    const second = lanes({ codex: "yes" });
-    expect(await readAnyModel(input, {}, undefined, second.deps)).toMatchObject({ provider: "codex-seat" });
-    expect(second.calls).toEqual(["claude", "codex"]);
-
-    const third = lanes({ free: { status: "ok", provider: "gemini", text: "yes" } });
-    expect(await readAnyModel(input, {}, undefined, third.deps)).toMatchObject({ provider: "gemini" });
-    expect(third.calls).toEqual(["claude", "codex", "free"]);
-  });
-
-  it("reaches the Claude API only when every other lane is out, and says so", async () => {
-    const last = lanes({ api: "yes" });
-    const recorded: any[] = [];
-    const result = await readAnyModel(input, {}, (r) => { recorded.push(r); }, last.deps);
-    expect(result).toMatchObject({ status: "ok", provider: "anthropic-api", text: "yes" });
-    expect(last.calls).toEqual(["claude", "codex", "free", "api"]);
-    expect(recorded).toHaveLength(1);
-  });
-
-  it("moves past an answer the caller cannot use", async () => {
-    const asked = { ...input, json: { name: "verdict", schema: { type: "object" } } };
-    const run = lanes({ claude: "not json", codex: '{"verdict":"keep"}' });
-    expect(await readAnyModel(asked, {}, undefined, run.deps)).toMatchObject({ provider: "codex-seat" });
-    const picky = lanes({ claude: "maybe", codex: "yes" });
-    expect(await readAnyModel({ ...input, accept: (t: string) => t === "yes" }, {}, undefined, picky.deps)).toMatchObject({ provider: "codex-seat" });
-  });
-
-  it("shows a seat the JSON Schema and moves on when a required key is missing", async () => {
-    const asked = { ...input, json: { name: "verdict", schema: { type: "object", required: ["verdict"], properties: { verdict: { type: "string" } } } } };
-    let prompt = "";
-    const run = lanes({ codex: '{"verdict":"keep"}' });
-    (run.deps as any).claude = (p: string) => { prompt = p; run.calls.push("claude"); return '{"answer":"keep"}'; };
-    expect(await readAnyModel(asked, {}, undefined, run.deps)).toMatchObject({ provider: "codex-seat" });
-    expect(prompt).toContain('"required":["verdict"]');
-  });
-
-  it("tries a seat whose run failed only once per run, not once per message", async () => {
-    const run = lanes({ free: { status: "ok", provider: "gemini", text: "yes" } });
-    for (let i = 0; i < 3; i++) await readAnyModel(input, {}, undefined, run.deps);
-    expect(run.calls).toEqual(["claude", "codex", "free", "free", "free"]);
-  });
-
-  it("sends a web-search read to the free lanes alone (only they search)", async () => {
-    const run = lanes({ claude: "yes", api: "yes" });
-    await readAnyModel({ ...input, worker: "monique", webSearch: true }, {}, undefined, run.deps);
-    expect(run.calls).toEqual(["free"]);
+describe("the chain file is the plan page's order (draft 3)", () => {
+  const order = (k: string | number) => chainFor(k).map((s) => (s.model ? `${s.lane}:${s.model}` : s.lane));
+  it("holds every kind first → last, word for word with the plan", () => {
+    expect(order(1)).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_xhigh", "codex_seat", "claude_api:opus"]);
+    expect(order(2)).toEqual(["codex_seat", "agy_gemini:neon_high", "agy_claude:claude_sonnet", "claude_seat:opus", "claude_api:sonnet"]);
+    expect(order(3)).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free", "agy_gemini:hydrogen", "claude_seat:haiku", "claude_api:haiku"]);
+    expect(order(4)).toEqual(["gemini_free", "openrouter_free", "agy_gemini:carbon", "claude_seat:sonnet", "claude_api:sonnet"]);
+    expect(order(5)).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "claude_api:sonnet"]);
+    expect(order("wpos_lp")).toEqual(["claude_seat:opus", "codex_seat", "agy_gemini:neon_high", "gemini_free", "workers_ai_cf2", "openrouter_free", "claude_api:opus"]);
+    expect(chainFor("wpos_lp").filter((s) => s.maskedOnly).map((s) => s.lane)).toEqual(["gemini_free", "workers_ai_cf2", "openrouter_free"]);
+    // Every chain ends in the capped Claude API, and the cap is the plan's: warn $25, stop $50.
+    for (const k of Object.keys(CHAINS.kinds)) expect(chainFor(k).at(-1)!.lane).toBe("claude_api");
+    expect(CHAINS.claudeApiCap).toEqual({ warnCents: 2500, stopCents: 5000, stop: "CLAUDE_API_CAP" });
+    expect(stepUpFor(3).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet"]);
+    expect(stepUpFor(3, { deal: true }).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet", "claude_api:sonnet"]);
+    // Every step resolves to a real model id, and the retired gemini-2.5-flash is nowhere in the file.
+    for (const k of Object.keys(CHAINS.kinds)) for (const s of chainFor(k)) if (s.lane !== "codex_seat") expect(s.modelId, `${k} ${s.lane}`).toBeTruthy();
+    expect(JSON.stringify(CHAINS)).not.toContain("gemini-2.5-flash");
   });
 });
 
-describe("the seats never bill and never get a tool", () => {
-  it("runs Claude one tool-less turn with no API key in its environment", () => {
-    let seen: any = null;
-    const out = claudeSeat("p", {
-      env: { ANTHROPIC_API_KEY: "sk-test", HOME: "/tmp" },
-      run: (_bin: string, args: string[], opts: any) => {
-        seen = { args, opts };
-        return { status: 0, stdout: `${JSON.stringify({ type: "result", result: "answer" })}\n` };
-      },
-    });
-    expect(out).toBe("answer");
-    expect(seen.args).toEqual(expect.arrayContaining(["--max-turns", "1", "--permission-mode", "dontAsk"]));
+describe("readAnyModel walks the kind's order", () => {
+  it("a caller that passes no kind gets kind 3, and every lane failing is a named stop with one line per lane", async () => {
+    const f = fake();
+    const result = await readAnyModel(input, {}, undefined, f.deps);
+    expect(f.calls).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free", "agy_gemini:hydrogen", "claude_seat:haiku", "claude_api:haiku"]);
+    expect(result).toEqual({ status: "unavailable", why: "NO_MODEL: every kind 3 lane failed (last: claude_api: claude_api down)" });
+    expect(f.logs).toEqual([
+      "gemini_free | gemini_free down | workers_ai_cf2",
+      "workers_ai_cf2 | workers_ai_cf2 down | workers_ai_main",
+      "workers_ai_main | workers_ai_main down | openrouter_free",
+      "openrouter_free | openrouter_free down | agy_gemini",
+      "agy_gemini | agy_gemini down | claude_seat",
+      "claude_seat | claude_seat down | claude_api",
+      "claude_api | claude_api down | none",
+    ]);
+  });
+
+  it("walks kinds 1, 2, 4 and 5 in their own order, and refuses an unknown kind without a call", async () => {
+    for (const [kind, want] of [
+      [1, ["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_xhigh", "codex_seat", "claude_api:opus"]],
+      [2, ["codex_seat", "agy_gemini:neon_high", "agy_claude:claude_sonnet", "claude_seat:opus", "claude_api:sonnet"]],
+      ["public_bulk", ["gemini_free", "openrouter_free", "agy_gemini:carbon", "claude_seat:sonnet", "claude_api:sonnet"]],
+      [5, ["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "claude_api:sonnet"]],
+    ] as const) {
+      const f = fake();
+      await readAnyModel({ ...input, kind }, {}, undefined, f.deps);
+      expect(f.calls, `kind ${kind}`).toEqual(want);
+    }
+    const f = fake({ gemini_free: "yes" });
+    expect(await readAnyModel({ ...input, kind: 9 }, {}, undefined, f.deps)).toEqual({ status: "refused" });
+    expect(await readAnyModel({ ...input, kind: "deals" }, {}, undefined, f.deps)).toEqual({ status: "refused" });
+    expect(f.calls).toEqual([]);
+  });
+
+  it("stops at the first lane that answers and records that read once", async () => {
+    const f = fake({ openrouter_free: "yes", claude_api: "no" });
+    const recorded: any[] = [];
+    expect(await readAnyModel(input, {}, (r: any) => { recorded.push(r); }, f.deps)).toMatchObject({ status: "ok", provider: "openrouter_free", text: "yes" });
+    expect(f.calls).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free"]);
+    expect(recorded).toHaveLength(1);
+    const api = fake({ claude_api: "yes" });
+    expect(await readAnyModel(input, {}, undefined, api.deps)).toMatchObject({ status: "ok", provider: "anthropic-api" });
+    expect(api.calls.at(-1)).toBe("claude_api:haiku");
+  });
+
+  it("an unsure answer steps up once to Claude Sonnet; a deal read also gets the capped API's Sonnet", async () => {
+    const plain = fake({ gemini_free: "unsure", "claude_seat:sonnet": "yes" });
+    expect(await readAnyModel(input, {}, undefined, plain.deps)).toMatchObject({ status: "ok", provider: "claude-seat", text: "yes" });
+    expect(plain.calls).toEqual(["gemini_free", "claude_seat:sonnet"]);
+
+    // The seat is out: an ordinary read walks on down its chain; a deal read asks the capped API's Sonnet first.
+    const walkOn = fake({ gemini_free: "unsure", workers_ai_cf2: "yes" });
+    expect(await readAnyModel(input, {}, undefined, walkOn.deps)).toMatchObject({ provider: "workers_ai_cf2" });
+    expect(walkOn.calls).toEqual(["gemini_free", "claude_seat:sonnet", "workers_ai_cf2"]);
+    const deal = fake({ gemini_free: "unsure", "claude_api:sonnet": "yes" });
+    expect(await readAnyModel({ ...input, deal: true }, {}, undefined, deal.deps)).toMatchObject({ provider: "anthropic-api" });
+    expect(deal.calls).toEqual(["gemini_free", "claude_seat:sonnet", "claude_api:sonnet"]);
+
+    // Only once per read: a second unsure lane does not step up again, and the caller hears "uncertain".
+    const twice = fake({ gemini_free: "unsure", workers_ai_cf2: "unsure" });
+    expect(await readAnyModel(input, {}, undefined, twice.deps)).toEqual({ status: "uncertain" });
+    expect(twice.calls.filter((c) => c === "claude_seat:sonnet")).toHaveLength(1);
+  });
+
+  it("an answer the caller cannot use is unsure, by JSON shape, required keys or its own check", async () => {
+    const asked = { ...input, json: { name: "v", schema: { type: "object", required: ["verdict"] } } };
+    const f = fake({ gemini_free: '{"answer":"keep"}', "claude_seat:sonnet": '{"verdict":"keep"}' });
+    expect(await readAnyModel(asked, {}, undefined, f.deps)).toMatchObject({ provider: "claude-seat" });
+    const picky = fake({ gemini_free: "maybe", "claude_seat:sonnet": "yes" });
+    expect(await readAnyModel({ ...input, accept: (t: string) => t === "yes" }, {}, undefined, picky.deps)).toMatchObject({ provider: "claude-seat" });
+  });
+
+  it("a failed lane cools for 10 minutes, then is tried again (never dropped for the whole run)", async () => {
+    const clock = { t: 0 };
+    const f = fake({ workers_ai_cf2: "yes" }, { clock });
+    await readAnyModel(input, {}, undefined, f.deps);
+    await readAnyModel(input, {}, undefined, f.deps);
+    expect(f.calls).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_cf2"]);
+    expect(f.logs).toContain("gemini_free | skipped (cooling down after a failure) | workers_ai_cf2");
+    clock.t += 10 * 60_000 + 1;
+    await readAnyModel(input, {}, undefined, f.deps);
+    expect(f.calls.slice(3)).toEqual(["gemini_free", "workers_ai_cf2"]);
+  });
+
+  it("an Antigravity group at 0% (or unreadable) is skipped by name without a call", async () => {
+    const zero = fake({}, { agy: { "Gemini Models": 0, "Claude and GPT models": 0 } });
+    await readAnyModel({ ...input, kind: 1 }, {}, undefined, zero.deps);
+    expect(zero.calls).toEqual(["claude_seat:opus", "codex_seat", "claude_api:opus"]);
+    expect(zero.logs).toContain('agy_claude | skipped ("Claude and GPT models" weekly allowance at 0%) | agy_gemini');
+    expect(zero.logs).toContain('agy_gemini | skipped ("Gemini Models" weekly allowance at 0%) | codex_seat');
+    const unread = fake({}, { agy: null });
+    await readAnyModel({ ...input, kind: 1 }, {}, undefined, unread.deps);
+    expect(unread.calls.some((c) => c.startsWith("agy_"))).toBe(false);
+    expect(unread.logs).toContain('agy_gemini | skipped (agy usage unreadable for "Gemini Models") | codex_seat');
+  });
+
+  it("off the Mac, the agy and Codex lanes are skipped by name and the rest run", async () => {
+    const f = fake({}, { mac: false });
+    await readAnyModel({ ...input, kind: 1 }, {}, undefined, f.deps);
+    expect(f.calls).toEqual(["claude_seat:opus", "claude_api:opus"]);
+    expect(f.logs).toEqual(expect.arrayContaining([
+      "agy_claude | skipped (off the Mac) | agy_gemini", "agy_gemini | skipped (off the Mac) | codex_seat", "codex_seat | skipped (off the Mac) | claude_api",
+    ]));
+    expect(onMac({}, "darwin")).toBe(true);
+    expect(onMac({ GITHUB_ACTIONS: "true" }, "darwin")).toBe(false);
+    expect(onMac({ BOSS_RUNNER: "container" }, "darwin")).toBe(false);
+    expect(onMac({}, "linux")).toBe(false);
+  });
+
+  it("sends a web-search read to free Gemini alone (only it searches)", async () => {
+    const f = fake({ claude_api: "yes" });
+    await readAnyModel({ ...input, worker: "monique", webSearch: true }, {}, undefined, f.deps);
+    expect(f.calls).toEqual(["gemini_free"]);
+  });
+});
+
+describe("the seats run on her plans, never bill and never get a tool", () => {
+  const ok = (seen: any) => (_bin: string, args: string[], opts: any) => { seen.args = args; seen.opts = opts; return { status: 0, stdout: `${JSON.stringify({ type: "result", result: "answer" })}\n` }; };
+
+  it("on the Mac, Claude runs one tool-less turn on her login with no auth name at all", () => {
+    const seen: any = {};
+    const env = { ANTHROPIC_API_KEY: "sk-test", ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "plan", HOME: "/tmp" };
+    expect(claudeSeat("p", { env, run: ok(seen), model: "sonnet", mac: true })).toEqual({ text: "answer" });
+    expect(seen.args).toEqual(expect.arrayContaining(["--max-turns", "1", "--permission-mode", "dontAsk", "--model", "sonnet"]));
     expect(seen.args.join(" ")).toContain("text-only-permissions.json");
-    expect(seen.opts.env.ANTHROPIC_API_KEY).toBeUndefined();
+    expect(Object.keys(seen.opts.env).filter((k) => /ANTHROPIC|CLAUDE_CODE_OAUTH/.test(k))).toEqual([]);
     expect(seen.opts.input).toBe("p");
   });
 
-  it("returns nothing from a failed or refused Claude run", () => {
-    expect(claudeSeat("p", { run: () => ({ status: 1, stdout: "" }) })).toBeNull();
-    expect(claudeSeat("p", { run: () => ({ error: new Error("ENOENT") }) })).toBeNull();
+  it("off the Mac, Claude reaches her plan through the plan token and never the API key", () => {
+    const seen: any = {};
+    const env = { ANTHROPIC_API_KEY: "sk-test", ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "plan-token", ANTHROPIC_BASE_URL: "https://x", PATH: "/bin" };
+    expect(claudeSeat("p", { env, run: ok(seen), mac: false })).toEqual({ text: "answer" });
+    expect(seen.opts.env.CLAUDE_CODE_OAUTH_TOKEN).toBe("plan-token");
+    expect(Object.keys(seen.opts.env).filter((k) => /ANTHROPIC/.test(k))).toEqual([]);
+    let ran = false;
+    expect(claudeSeat("p", { env: { PATH: "/bin" }, run: () => { ran = true; return { status: 0 }; }, mac: false })).toMatchObject({ skipped: true });
+    expect(ran).toBe(false);
+    expect(planSeatEnv({ CLAUDE_CODE_OAUTH_TOKEN: "t" }, { mac: true })).toEqual({});
+  });
+
+  it("a failed or refused Claude run says why", () => {
+    expect(claudeSeat("p", { run: () => ({ status: 1, stdout: "" }), mac: true })).toEqual({ why: "exit 1" });
+    expect(claudeSeat("p", { run: () => ({ error: Object.assign(new Error("x"), { code: "ENOENT" }) }), mac: true })).toEqual({ why: "could not start (ENOENT)" });
+  });
+
+  it("agy runs read-only in plan mode, bounded so it can never hang a run, credentials stripped", () => {
+    const seen: any = {};
+    const out = agySeat("p", { env: { GEMINI_API_KEY: "k", PATH: "/bin" }, model: "gemini-4-hydrogen-medium", run: (_b: string, args: string[], opts: any) => { seen.args = args; seen.opts = opts; return { status: 0, stdout: "OK\n" }; } });
+    expect(out).toEqual({ text: "OK" });
+    expect(seen.args).toEqual(["-p=p", "--model", "gemini-4-hydrogen-medium", "--mode", "plan", "--output-format", "text", "--print-timeout", "150s"]);
+    expect(seen.opts.timeout).toBe(165_000);
+    expect(seen.opts.env.GEMINI_API_KEY).toBeUndefined();
+    expect(agySeat("p", { run: () => ({ error: Object.assign(new Error("t"), { code: "ETIMEDOUT" }) }), model: "m" })).toEqual({ why: "timed out" });
+  });
+
+  it("reads agy usage's weekly percentages, and an unreadable usage is unknown", () => {
+    const real = "Gemini Models\tWeekly Limit Remaining\t0%\t2026-12-09T13:08:57Z\nGemini Models\tFive Hour Limit Remaining\tdisabled\t\nClaude and GPT models\tWeekly Limit Remaining\t35%\t2026-12-09T17:00:09Z\n";
+    expect(agyUsage({ run: () => ({ status: 0, stdout: real }) })).toEqual({ "Gemini Models": 0, "Claude and GPT models": 35 });
+    expect(agyUsage({ run: () => ({ status: 1, stdout: "" }) })).toBeNull();
+    expect(agyUsage({ run: () => ({ status: 0, stdout: "signed out" }) })).toBeNull();
   });
 
   it("runs Codex only on the subscription, read-only, with credentials stripped", () => {
     let ran = false;
-    expect(codexSeat("p", { usable: () => ({ ok: false }), run: () => { ran = true; return { status: 0 }; } })).toBeNull();
+    expect(codexSeat("p", { usable: () => ({ ok: false }), run: () => { ran = true; return { status: 0 }; } })).toMatchObject({ skipped: true });
     expect(ran).toBe(false);
-
-    let seen: any = null;
-    codexSeat("p", {
-      env: { OPENAI_API_KEY: "sk-test", PATH: "/bin" },
-      usable: () => ({ ok: true }),
-      run: (_bin: string, args: string[], opts: any) => { seen = { args, opts }; return { status: 1 }; },
-    });
+    const seen: any = {};
+    expect(codexSeat("p", { env: { OPENAI_API_KEY: "sk-test", PATH: "/bin" }, usable: () => ({ ok: true }), run: (_b: string, args: string[], opts: any) => { seen.args = args; seen.opts = opts; return { status: 1 }; } })).toEqual({ why: "exit 1" });
     expect(seen.args).toEqual(expect.arrayContaining(["--sandbox", "read-only", "--ephemeral"]));
     expect(seen.opts.env.OPENAI_API_KEY).toBeUndefined();
-    expect(seen.opts.env.PATH).toBe("/bin");
   });
 
-  it("never calls the API without the credit's key, and a refused call is no answer", async () => {
-    let called = false;
-    const post = (async () => { called = true; return new Response("{}", { status: 200 }); }) as typeof fetch;
-    expect(await apiCredit(input, {}, post)).toBeNull();
-    expect(called).toBe(false);
-    const spent = (async () => new Response('{"error":{"message":"credit balance is too low"}}', { status: 400 })) as typeof fetch;
-    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, spent)).toBeNull();
-    const ok = (async () => new Response(JSON.stringify({ content: [{ type: "text", text: "yes" }] }), { status: 200 })) as typeof fetch;
-    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, ok)).toEqual({ text: "yes" });
+  it("never calls the API without the key; a refused call says why; the model comes from the chain file", async () => {
+    let body: any = null;
+    const post = (async (_u: string, o: any) => { body = JSON.parse(o.body); return new Response(JSON.stringify({ content: [{ type: "text", text: "yes" }], usage: { input_tokens: 10, output_tokens: 2 } }), { status: 200 }); }) as any;
+    expect(await apiCredit(input, {}, post)).toMatchObject({ skipped: true });
+    expect(body).toBeNull();
+    const spent = (async () => new Response('{"error":{}}', { status: 400 })) as any;
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, spent)).toEqual({ why: "HTTP 400" });
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post)).toEqual({ text: "yes", inTokens: 10, outTokens: 2 });
+    expect(body.model).toBe(CHAINS.models.claude_api.haiku);
+    expect(body.temperature).toBeUndefined();
   });
 });

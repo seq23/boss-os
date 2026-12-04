@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { MAIN_CLOUDFLARE_ACCOUNT_ID, readWorkerSource, setRateWait } from "../src/worker/boss/router/freeModel";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAIN_CLOUDFLARE_ACCOUNT_ID, readWorkerSource, resetFreeLanes, setRateWait } from "../src/worker/boss/router/freeModel";
 import { toBossEnv } from "../src/worker/bossMount";
 import type { WorkerReadingCredentials } from "../src/worker/boss/router/freeModel";
 import mapping from "../scripts/vault/cloudflare-mapping.json";
@@ -25,13 +25,13 @@ const cloudflareAnswer = { success: true, result: { response: { ok: true } } };
 const unavailable = async () => Response.json({}, { status: 503 });
 
 afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => resetFreeLanes());
 
 describe("the worker reading router", () => {
-  it("uses the fixed free model order and passes the complete source as evidence", async () => {
+  it("walks kind 3's free lanes in the chain file's order for every worker, the complete source as evidence", async () => {
     const fetch = vi.fn<typeof globalThis.fetch>()
       .mockImplementationOnce(unavailable)
       .mockResolvedValueOnce(Response.json(cloudflareAnswer))
-      .mockImplementationOnce(unavailable)
       .mockResolvedValueOnce(Response.json(googleAnswer));
     vi.stubGlobal("fetch", fetch);
 
@@ -41,7 +41,7 @@ describe("the worker reading router", () => {
 
     const googleUrl = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent";
     const cloudflareUrl = `https://api.cloudflare.com/client/v4/accounts/${credentials.CF2_ACCOUNT_ID}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast`;
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([googleUrl, cloudflareUrl, cloudflareUrl, googleUrl]);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([googleUrl, cloudflareUrl, googleUrl]);
     const gemini = JSON.parse(String(fetch.mock.calls[0]?.[1]?.body));
     const workers = JSON.parse(String(fetch.mock.calls[1]?.[1]?.body));
     expect(gemini.contents).toEqual([{ role: "user", parts: [{ text: source }] }]);
@@ -52,12 +52,17 @@ describe("the worker reading router", () => {
     expect(workers.tools).toBeUndefined();
     expect(fetch.mock.calls.every(([, options]) => options?.redirect === "manual" && options.signal)).toBe(true);
 
-    fetch.mockClear().mockImplementation(async () => Response.json(cloudflareAnswer));
+    // No worker has an order of its own any more: every one starts on free Gemini (plan draft 3, kind 3).
+    fetch.mockClear().mockImplementation(async () => Response.json(googleAnswer));
     for (const worker of ["toni", "danielle", "zora", "camille", "kendra", "imani"] as const) {
       await expect(readWorkerSource({ ...input, worker }, credentials))
-        .resolves.toMatchObject({ status: "ok", provider: "workers-ai" });
+        .resolves.toMatchObject({ status: "ok", provider: "gemini" });
     }
-    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(Array(6).fill(cloudflareUrl));
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(Array(6).fill(googleUrl));
+    // A kind with no free lane (kind 1, high stakes) is refused here, never read on kind 3's order.
+    await expect(readWorkerSource({ ...input, kind: 1 }, credentials)).resolves.toEqual({ status: "refused" });
+    await expect(readWorkerSource({ ...input, kind: "nonsense" }, credentials)).resolves.toEqual({ status: "refused" });
+    expect(fetch).toHaveBeenCalledTimes(6);
   });
 
   it("refuses forced Claude, Codex and paid Gemini routing before making a request", async () => {
@@ -124,15 +129,15 @@ describe("the worker reading router", () => {
     expect(String(fetch.mock.calls[0]?.[0])).toContain(`/accounts/${"1".repeat(32)}/ai/run/`);
   });
 
-  it("moves a spent lane to the other lane and reports exhausted only when no lane answered", async () => {
+  it("moves a spent lane to the next lane and reports exhausted only when no lane answered", async () => {
     const geminiDay = () => Response.json({ error: { message: "GenerateRequestsPerDay" } }, { status: 429 });
     const workersDay = () => Response.json({ success: false, errors: [{ code: 3036 }] }, { status: 429 });
     const fetch = vi.fn<typeof globalThis.fetch>()
-      // Monique: Gemini's day is spent, CF2's Workers AI answers.
+      // Gemini's day is spent, CF2's Workers AI answers.
       .mockResolvedValueOnce(geminiDay()).mockResolvedValueOnce(Response.json(cloudflareAnswer))
-      // Kendra: CF2's 10,000 neurons are spent (code 3036), free Gemini answers.
-      .mockResolvedValueOnce(workersDay()).mockResolvedValueOnce(Response.json(googleAnswer))
-      // Both spent: exhausted, item kept unread.
+      // Gemini down, CF2's 10,000 neurons spent (code 3036): exhausted, item kept unread.
+      .mockImplementationOnce(unavailable).mockResolvedValueOnce(workersDay())
+      // Both spent: exhausted, naming the first spent lane.
       .mockResolvedValueOnce(geminiDay()).mockResolvedValueOnce(workersDay())
       // One spent, one down: still exhausted (the run stops; the item is unread either way).
       .mockResolvedValueOnce(geminiDay()).mockImplementationOnce(unavailable)
@@ -143,18 +148,17 @@ describe("the worker reading router", () => {
       .mockImplementationOnce(unavailable).mockImplementationOnce(unavailable);
     vi.stubGlobal("fetch", fetch);
     const recordRead = vi.fn();
+    const read = (worker: "monique" | "kendra" = "monique") => { resetFreeLanes(); return readWorkerSource({ ...input, worker }, credentials, recordRead); };
 
-    await expect(readWorkerSource(input, credentials, recordRead)).resolves.toMatchObject({ status: "ok", provider: "workers-ai" });
-    await expect(readWorkerSource({ ...input, worker: "kendra" }, credentials, recordRead)).resolves.toMatchObject({ status: "ok", provider: "gemini" });
-    await expect(readWorkerSource(input, credentials, recordRead)).resolves.toEqual({ status: "allowance-exhausted", provider: "workers-ai" });
-    await expect(readWorkerSource(input, credentials, recordRead)).resolves.toEqual({ status: "allowance-exhausted", provider: "gemini" });
-    await expect(readWorkerSource(input, credentials, recordRead)).resolves.toEqual({ status: "uncertain" });
+    await expect(read()).resolves.toMatchObject({ status: "ok", provider: "workers-ai" });
+    await expect(read("kendra")).resolves.toEqual({ status: "allowance-exhausted", provider: "workers-ai" });
+    await expect(read()).resolves.toEqual({ status: "allowance-exhausted", provider: "gemini" });
+    await expect(read()).resolves.toEqual({ status: "allowance-exhausted", provider: "gemini" });
+    await expect(read()).resolves.toEqual({ status: "uncertain" });
     // Both down: unavailable, naming the last lane's own status (28 Nov 2026).
-    await expect(readWorkerSource(input, credentials, recordRead)).resolves.toEqual({ status: "unavailable", why: "workers-ai 503: Workers Free inference failed (503)" });
+    await expect(read()).resolves.toEqual({ status: "unavailable", why: "workers-ai 503: Workers Free inference failed (503)" });
     expect(fetch).toHaveBeenCalledTimes(12);
-    expect(recordRead.mock.calls.map(([result]) => [result.status, result.provider])).toEqual([
-      ["ok", "workers-ai"], ["ok", "gemini"],
-    ]);
+    expect(recordRead.mock.calls.map(([result]) => [result.status, result.provider])).toEqual([["ok", "workers-ai"]]);
   });
 
   it("waits out a named per-minute limit once, and never a long or unnamed one", async () => {
@@ -168,9 +172,11 @@ describe("the worker reading router", () => {
     vi.stubGlobal("fetch", fetch);
     const geminiOnly = { GEMINI_API_KEY: "fixture-google" };
     await expect(readWorkerSource(input, geminiOnly)).resolves.toMatchObject({ status: "ok", provider: "gemini" });
+    resetFreeLanes(); // each read below starts with the key warm, as a fresh duty run would
     // A lane still rate-limited after its one wait, or naming too long a wait, is spent for now: the item is
     // kept for the next run and the caller's walk stops, never reported as an outage (28 Nov 2026).
     await expect(readWorkerSource(input, geminiOnly)).resolves.toEqual({ status: "allowance-exhausted", provider: "gemini" });
+    resetFreeLanes();
     await expect(readWorkerSource(input, geminiOnly)).resolves.toEqual({ status: "allowance-exhausted", provider: "gemini" });
     expect(waits).toEqual([33_000, 33_000]);
     expect(fetch).toHaveBeenCalledTimes(5);
