@@ -11,7 +11,7 @@ export function triageActions(loops, verdicts, plan) {
   const first = new Map();
   const acts = [];
   const tally = { rows: 0, proven: 0, dup: 0, owned: 0, long: 0, longPending: 0, kept: 0, unread: 0 };
-  // Before the long_build column is live (migration 0389), a PUT would drop the field and still answer 200:
+  // Before the long_build column is live (migration 0391), a PUT would drop the field and still answer 200:
   // never count a mark that was not stored. The rows read carry the column once it exists.
   const longLive = open.some((l) => Object.prototype.hasOwnProperty.call(l, "long_build"));
   for (const l of open) {

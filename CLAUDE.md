@@ -603,7 +603,7 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    The daily run (`closeProvenLoops`) reads each open row's `proof_pr` (any section) and closes it on the PR's
    newest `Outcome check (live): PASS` comment by the repo owner's account, the reason carrying the verdict's
    link; FAIL, COULDNT-CHECK, no verdict or GitHub not answering leave it open. The page and its mirror show
-   by default only her rows and long builds (`long_build`, migration 0389: a store build, release or device
+   by default only her rows and long builds (`long_build`, migration 0391: a store build, release or device
    check), the rest behind one "Agent work" toggle (`herView`). Pinned by `tests/boss/openLoopsProof.test.ts`.
 
 ## Decided for you: every consequential decision made for her
