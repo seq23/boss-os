@@ -137,6 +137,23 @@ export { GMAIL_TRIES };
 export const gmailRetryDelay = retryDelayMs;
 
 /**
+ * Message ids in her personal Gmail for a search, newest first, at most `max` (Imani's life review, 4 Dec 2026):
+ * ids only; the headers are read by `toniHeaders` (From, Subject, Date), never a body.
+ */
+export async function personalIds(q, access, max = 250, readJson = readGmailJson) {
+  const ids = [];
+  let page = "";
+  do {
+    const params = new URLSearchParams({ q, maxResults: String(Math.min(100, max)) });
+    if (page) params.set("pageToken", page);
+    const data = await readJson(`https://gmail.googleapis.com/gmail/v1/users/me/messages?${params}`, access);
+    ids.push(...(data.messages ?? []).map((m) => m.id));
+    page = data.nextPageToken ?? "";
+  } while (page && ids.length < max);
+  return ids.slice(0, max);
+}
+
+/**
  * Is one message (by its RFC Message-ID) in her personal Gmail, outside spam and trash? The arrival
  * check's mailbox receipt (src/shared/boss/mail/arrival.mjs): ids only come back, never a header or body.
  */

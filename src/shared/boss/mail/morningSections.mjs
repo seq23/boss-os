@@ -58,7 +58,7 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // life-review.mjs Sundays 05:30 (Mac, Imani, duty_life_review): money, people and life admin for the week.
   // Reads her calendars and personal mail through the private reader only; sends nothing: safe to catch up.
   { name: "life_review", label: "Imani's life review", expect: Object.freeze(["Sunday"]), catchUp: "life-review" },
-  // hours-measure.mjs Mondays 05:50 (Mac, Simone, duty_hours_measure): her typed messages last week against the
+  // hours-measure.mjs Mondays 05:20 (Mac, Simone, duty_hours_measure): her typed messages last week against the
   // 20–30 Nov baseline. Sends nothing: safe to catch up.
   { name: "hours", label: "your hours last week", expect: Object.freeze(["Monday"]), catchUp: "hours:measure" },
   // archive-audit.mjs Fridays 10:35 (Mac), so Saturday's email; posts an empty all clear. No email: safe to catch up.

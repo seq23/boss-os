@@ -1621,9 +1621,9 @@ install_l_job com.seq.boss-owner-mail-watch "duty-run.sh owner-mail-watch.mjs --
 # duty_life_review (0392). Reads her calendars and personal mail through the private reader only; writes the
 # life_review morning section.
 install_l_job com.seq.boss-life-review "duty-run.sh life-review.mjs --only-if-due -- npm run --silent life-review" '<dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>30</integer></dict><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' life-review
-# SIMONE: THE MONDAY HOURS RE-MEASURE (4 Dec 2026). Mondays 05:50 Central, 06:10 a due-gated retry; reports to
+# SIMONE: THE MONDAY HOURS RE-MEASURE (4 Dec 2026). Mondays 05:20 Central, 05:55 a due-gated retry (done by 06:30 with twice its worst); reports to
 # duty_hours_measure (0392); writes the hours morning section before the 06:40 email.
-install_l_job com.seq.boss-hours-measure "duty-run.sh hours-measure.mjs --only-if-due -- npm run --silent hours:measure" '<dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>50</integer></dict><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>10</integer></dict>' hours-measure
+install_l_job com.seq.boss-hours-measure "duty-run.sh hours-measure.mjs --only-if-due -- npm run --silent hours:measure" '<dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>20</integer></dict><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' hours-measure
 # THE REST GUARD (4 Dec 2026). Hourly at :50 from 12:50 to 23:50 Central: 12 active hours cannot be reached
 # earlier. No duty (a duty cannot run hourly); rest-guard.mjs exits non-zero on a named stop. Light: it reads
 # today's Claude Code logs and counts hours.
@@ -2062,6 +2062,9 @@ require_loaded "$SCSWEEP_LABEL"
 require_loaded com.seq.boss-owner-mail-watch
 require_loaded "$TIDY_LABEL"
 require_loaded "$LOOPS_LABEL"
+require_loaded com.seq.boss-life-review
+require_loaded com.seq.boss-hours-measure
+require_loaded "$REST_LABEL"
 
 # THE SYMLINKS ARE VERIFIED TOO. An installer that loaded a job pointing at a prompt that is not
 # there would exit 0 having installed something inert, which is Rule 0's exact prohibition.

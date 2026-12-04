@@ -4106,7 +4106,7 @@
       "brand": "Boss OS",
       "system": "mac",
       "slots": [
-        "mon 05:50"
+        "mon 05:20"
       ],
       "emails": false,
       "heavy": false,
@@ -4114,8 +4114,8 @@
         "duty": "duty_hours_measure",
         "ticks": {
           "com.seq.boss-hours-measure": [
-            "mon 05:50",
-            "mon 06:10"
+            "mon 05:20",
+            "mon 05:55"
           ]
         },
         "launchd": [
@@ -4156,7 +4156,8 @@
         "floor": 0,
         "reason": "Acts only on a 12-hour day; it prints the hours it counted every run, and unreadable logs are a named stop."
       },
-      "macWindow": "LIGHT"
+      "macWindow": "ANY",
+      "macWindowWhy": "A few-second read of today's logs; its point is the late evening, so it runs to 23:50 like the 23:30 token report"
     },
     {
       "id": "inbox-tidy",

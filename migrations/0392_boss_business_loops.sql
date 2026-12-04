@@ -160,7 +160,7 @@ INSERT OR IGNORE INTO standing_duties
   ('duty_hours_measure',
    'Simone: the Monday re-measure of her hours',
    'emp_chief', 'ops',
-   5, 50, 'America/Chicago', 'weekly', 1,
+   5, 20, 'America/Chicago', 'weekly', 1,
    0, 'local_job', 'ops',
    'Simone: count her typed messages last week, the share that were corrections and where they went',
    json_object(

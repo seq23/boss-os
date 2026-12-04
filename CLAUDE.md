@@ -242,7 +242,7 @@ cover"). Pinned by `tests/lifeReview.test.ts`:
 3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
    typing in a day, Simone sends ONE note that day and the notices drain keeps every notice that asks her for
    something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
-4. **The Monday hours re-measure** (`scripts/ops/hours-measure.mjs`, `duty_hours_measure`, Mondays 05:50): her typed
+4. **The Monday hours re-measure** (`scripts/ops/hours-measure.mjs`, `duty_hours_measure`, Mondays 05:20): her typed
    messages last week, corrections and where they went (read by the private reader), against the 20-30 Nov
    baseline, in Monday's `hours` section.
 

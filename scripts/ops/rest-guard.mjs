@@ -37,18 +37,19 @@ export function restHoldActive({ dir = restDir(), now = Date.now() } = {}) {
   } catch { return false; }
 }
 
-/** The note Simone sends: a Note layout, nothing to do. Pure. */
+/**
+ * The note Simone sends: a Note layout, one short paragraph, nothing for her to do. Its words say only what is true:
+ * the measure is distinct clock hours of typing (not hours worked), the hold ends at the drain's first tick of the
+ * next day (04:05 Central), answers still come, and a reply reaches Simone. Pure.
+ */
 export function restNote(hours) {
   return {
-    subject: `You have been at it ${hours} hours today`,
+    subject: `${hours} hours with Claude today`,
     layout: {
-      happened: `You have typed to Claude in ${hours} different hours today. The team has it from here until morning.`,
-      details: [
-        "Anything that only asks you for something waits until tomorrow morning. Answers to work you asked for still reach you.",
-        "Nothing is stopped. If you need to keep going, keep going.",
-      ],
+      happened: "I'm holding anything that needs a decision or a fix from you until morning, so it will be waiting when you wake up. Answers to things you asked for still arrive as usual. If something can't wait, reply here.",
+      details: [],
     },
-    owner: { layout: "note", why: `You have been working ${hours} hours today`, act: null },
+    owner: { layout: "note", why: `You've been at it about ${hours} hours today`, act: "Nothing for you to do tonight" },
   };
 }
 

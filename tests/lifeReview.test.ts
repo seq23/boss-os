@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readAnyModel } from "../scripts/ops/lib/any-model.mjs";
 import CHAINS from "../src/shared/models/chains.json";
+import { personalIds } from "../scripts/ops/lib/toni-mail.mjs";
 import { lifeReview, taxDatesWithin, SECTION_TITLE as LIFE_TITLE } from "../scripts/ops/life-review.mjs";
 import { restGuard, restHoldActive, REST_HOURS } from "../scripts/ops/rest-guard.mjs";
 import { keptForRest } from "../scripts/ops/task-notices.mjs";
@@ -115,6 +116,16 @@ describe("Imani's Sunday life review", () => {
     expect(res.code).toBe(3);
   });
 
+  it("her personal mail is listed by id only, paged, and stops at the cap", async () => {
+    const urls: string[] = [];
+    const readJson = async (url: string) => { urls.push(url); const n = urls.length; return { messages: Array.from({ length: 100 }, (_, i) => ({ id: `m${n}_${i}` })), nextPageToken: `p${n}` }; };
+    const ids = await personalIds("newer_than:8d", "tok", 250, readJson);
+    expect(ids).toHaveLength(250);
+    expect(urls).toHaveLength(3);
+    expect(urls[1]).toContain("pageToken=p1");
+    expect(urls.every((u) => !/format=|full|raw/.test(u))).toBe(true);
+  });
+
   it("tax dates: inside 30 days is listed, the day after is not (boundary)", () => {
     expect(taxDatesWithin("2026-12-16").map((t: any) => t.due)).toEqual(["2027-01-15"]);
     expect(taxDatesWithin("2026-12-15").map((t: any) => t.due)).toEqual([]);
@@ -151,7 +162,7 @@ describe("the rest guard", () => {
     const again = await restGuard({ now: now + 3_600_000 - 120_000, dir, read: async () => typing(REST_HOURS + 1), send, log: () => {} });
     expect(again).toMatchObject({ held: true, told: false });
     expect(send).toHaveBeenCalledTimes(1);
-    expect((send.mock.calls[0] as any)[0].subject).toBe("You have been at it 12 hours today");
+    expect((send.mock.calls[0] as any)[0].subject).toBe("12 hours with Claude today");
     expect(restHoldActive({ dir, now })).toBe(true);
     expect(restHoldActive({ dir, now: at("2026-12-15", 4, 5) })).toBe(false);
   });

@@ -3,7 +3,7 @@
  * THE MONDAY RE-MEASURE OF HER HOURS (overhaul plan, week 4, 4 Dec 2026: "Measure your hours again against this
  * page"; target: chat time halved, corrections under 10%). First read Monday 14 Dec 2026.
  *
- * Mondays 05:50 Central (duty_hours_measure, Simone's, launchd com.seq.boss-hours-measure) this reads the messages
+ * Mondays 05:20 Central (duty_hours_measure, Simone's, launchd com.seq.boss-hours-measure) this reads the messages
  * SHE typed to Claude Code last week, Monday to Sunday Central (scripts/ops/lib/typed-messages.mjs; agents never
  * count), and writes the morning section "hours" for Monday's 06:40 email:
  *   · typed messages a day and active hours a day, against the baseline (about 180 a day, 10 to 18 hours, 20–30 Nov);

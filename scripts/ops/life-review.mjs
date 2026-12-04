@@ -150,18 +150,11 @@ export async function lifeReview({ today, readCalendar, readMail, read = readAny
 
 /** Her personal Gmail: ids from the last MAIL_DAYS outside promotions and social, then sender/subject/date. */
 async function readPersonalMail() {
-  const { personalGrant, readGmailJson, toniHeaders } = await import("./lib/toni-mail.mjs");
+  const { personalGrant, personalIds, toniHeaders } = await import("./lib/toni-mail.mjs");
   const grant = await personalGrant();
   if (grant.state !== "ok") return { why: grant.state === "missing" ? "the read-only grant is not set up" : grant.state === "rejected" ? "Google refused the saved grant" : "Google did not answer" };
-  const q = encodeURIComponent(`newer_than:${MAIL_DAYS}d -category:promotions -category:social -in:chats`);
-  const ids = [];
-  let page = "";
-  do {
-    const res = await readGmailJson(`https://gmail.googleapis.com/gmail/v1/users/me/messages?q=${q}&maxResults=100${page ? `&pageToken=${page}` : ""}`, grant.token);
-    ids.push(...(res.messages ?? []).map((x) => x.id));
-    page = res.nextPageToken ?? "";
-  } while (page && ids.length < MAIL_MAX);
-  try { return { messages: await toniHeaders(ids.slice(0, MAIL_MAX), grant.token) }; }
+  const ids = await personalIds(`newer_than:${MAIL_DAYS}d -category:promotions -category:social -in:chats`, grant.token, MAIL_MAX);
+  try { return { messages: await toniHeaders(ids, grant.token) }; }
   catch (e) { return e?.read?.length ? { messages: e.read } : { why: "Gmail stopped answering part way" }; }
 }
 
