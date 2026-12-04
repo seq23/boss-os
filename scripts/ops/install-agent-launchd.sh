@@ -1608,7 +1608,7 @@ cloud_moved "$ERRAND_LABEL"
 # Daily since 3 Nov 2026 (was Sundays): a week of render working folders filled the disk and the Mac panicked on low swap.
 install_l_job com.seq.boss-mac-cleanup "duty-run.sh mac-cleanup.mjs -- npm run --silent mac:cleanup" '<dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>5</integer></dict>' mac-cleanup
 # KENDRA'S RED MAC JOBS, 06:25 Central daily (4 Dec 2026, the 30-day plan gap 4): every com.seq job whose last run
-# exited nonzero, with its named stop, into the morning email's red_jobs section before the 06:40 email (duty_red_jobs, migration 0389).
+# exited nonzero, with its named stop, into the morning email's red_jobs section before the 06:40 email (duty_red_jobs, migration 0390).
 install_l_job com.seq.boss-red-jobs "duty-run.sh red-jobs.mjs -- npm run --silent red:jobs" '<dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>25</integer></dict>' red-jobs
 # MOVED TO THE CLOUD (1 Nov 2026): .github/workflows/job-preseed-watch.yml, Tuesday 07:30 Central, state preseed.
 cloud_moved com.seq.boss-preseed-watch

@@ -24,4 +24,4 @@ INSERT OR IGNORE INTO standing_duties
 
 UPDATE standing_duties SET output_metric = NULL, output_floor = 0, output_runs = 2, output_reason = 'A check: a morning with no stopped job lists none, and that is the good result.', output_since = unixepoch() * 1000 WHERE id = 'duty_red_jobs';
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0389_boss_kendra_red_jobs');
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0390_boss_kendra_red_jobs');
