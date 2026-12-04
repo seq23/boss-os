@@ -40,7 +40,11 @@ import { legacyParts } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { researchFullEmail, researchPageIdIn } from "../../src/shared/boss/research/doneEmail.mjs";
 import { researchPageUrl, markdownToHtml } from "../../src/shared/boss/research/page.mjs";
-import { emailsHer, needsHer } from "../../src/shared/boss/mail/noticeGate.mjs";
+import { emailsHer, needsHer, asksHer } from "../../src/shared/boss/mail/noticeGate.mjs";
+import { restHoldActive } from "./rest-guard.mjs";
+
+/** Is this notice kept until tomorrow because she has worked 12+ hours today (the rest guard)? */
+export const keptForRest = (notice, { active = restHoldActive } = {}) => active() && asksHer(notice);
 
 /*
  * ─── A "STOPPED" EMAIL IS A PROBLEM EMAIL, AND ONLY WHILE IT IS TRUE (owner, 23 Oct 2026, rule 3) ───
@@ -435,6 +439,9 @@ async function main() {
       say(`not emailed "${notice.subject}": ${ON_PAGE}`);
       continue;
     }
+    // THE REST GUARD (4 Dec 2026): on a day she has worked 12+ hours, an ask waits for the next day's first tick.
+    // It stays pending (nothing is marked), so it is sent then, exactly as it would have been.
+    if (keptForRest(notice)) { say(`kept until tomorrow morning, she has worked a long day: "${notice.subject}"`); continue; }
     const page = await researchPageOf(notice);
     const error = await sendNotice(notice, { task, page });
     for (const n of [notice, ...also]) {

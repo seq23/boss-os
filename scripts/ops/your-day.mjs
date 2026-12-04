@@ -1328,6 +1328,14 @@ export function buildDay(data, now = Date.now()) {
   // Noelle's growth section (24 Nov 2026): her report, Sunday's "This week's schedule" and the results against floors
   // were written to it but never read here, so Monday's promised schedule could not reach her.
   const grLines = (m.growth?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l }));
+  // Imani's Sunday life review and Monday's hours re-measure (4 Dec 2026): each its own short block, never pooled
+  // into "Done for you"; left out when empty.
+  const ownBlock = (sec) => {
+    const ls = (sec?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l }));
+    return ls.length ? { title: sec.title, items: ls, empty: null } : null;
+  };
+  const lifeSection = ownBlock(m.life_review);
+  const hoursSection = ownBlock(m.hours);
   const growthSection = grLines.length ? { title: m.growth.title ?? "📈 Growth, from Noelle", items: grLines, link: m.growth.link ?? null, empty: null } : null;
 
   // 4b''. Your open loops (owner, 13 Nov 2026): her own overdue rows only (written by the Worker's
@@ -1429,6 +1437,8 @@ export function buildDay(data, now = Date.now()) {
       ...(gridRepos ? [gridRepos] : []),
       ...(openLoopsSection ? [openLoopsSection] : []),
       ...(decidedSection ? [decidedSection] : []),
+      ...(lifeSection ? [lifeSection] : []),
+      ...(hoursSection ? [hoursSection] : []),
       ...(growthSection ? [growthSection] : []),
       ...(scorecardSection ? [scorecardSection] : []),
       ...(operatingSection ? [operatingSection] : []),
@@ -1744,7 +1754,7 @@ async function postDigest(api, digest) {
 }
 
 /** The morning sections this email told her once and clears after it goes (producers that append). */
-const TOLD_ONCE = ["pnp_outreach", "pnp_marketplace", "tail", "risk", "archive", "notices", "grid_repos", "businesses"];
+const TOLD_ONCE = ["pnp_outreach", "pnp_marketplace", "tail", "risk", "archive", "notices", "grid_repos", "businesses", "life_review", "hours"];
 
 async function main() {
   const DRY = process.argv.includes("--dry-run");

@@ -5,7 +5,7 @@
  * The holding-company shape: every business gets the same kit, and adding a business is ONE entry here
  * plus its brain. From an entry the kit derives five things, and nothing else needs writing by hand:
  *   1. its owner (a name and title in the Boss OS team pattern; no name starts with P or W), seated as a
- *      Boss OS employee (`seatOf`, migration 0389): her mail to <name>@ and a #<name> card reach that seat,
+ *      Boss OS employee (`seatOf`, migration 0392): her mail to <name>@ and a #<name> card reach that seat,
  *   2. its brain (a business brain slug in src/shared/boss/brains/brain.mjs),
  *   3. its daily loop (one duty per business, `loopDutyOf`, owned by its seat; scripts/ops/business-loop-<key>.mjs
  *      runs the shared reader business-loops.mjs for that business alone, all five from one launchd job at

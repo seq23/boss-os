@@ -943,6 +943,18 @@
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/practice-nudges.mjs"] }]
     },
     {
+      "id": "rest-guard", "business": "personal",
+      "what": "One gentle note on a day you have typed to Claude in 12 or more different hours: the team has it until morning, and anything that only asks you for something waits until then",
+      "name": "Rest guard",
+      "sender": "Simone", "owner": "Simone",
+      "from": "Simone <simone@sequoiataylor.com>", "to": "You",
+      "when": "At most once a day, on the first hourly check (12:50 PM to 11:50 PM Central) after your 12th active hour",
+      "runs": "mac", "trigger": "Mac job com.seq.boss-rest-guard (rest-guard.mjs, hourly)",
+      "pause": "launchctl bootout gui/501/com.seq.boss-rest-guard",
+      "launchd": ["com.seq.boss-rest-guard"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/rest-guard.mjs"] }]
+    },
+    {
       "id": "ancestral-hour-reminder", "business": "personal",
       "what": "Your ancestral hour: 3 days before the month ends and on the last day, with Done ✓",
       "name": "Ancestral hour",

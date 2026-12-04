@@ -44,6 +44,16 @@ export function needsHer({ kind, systemStarted = false, repair = false } = {}) {
 }
 
 /**
+ * DOES THIS NOTICE ASK HER FOR SOMETHING, or answer her? (the rest guard, 4 Dec 2026). An answer to work she asked
+ * for (`done#…`, Simone's reply to her email) is never held: holding it would block her. Every other notice that
+ * reaches her mail asks her to act (a stop, a could-not-do, a key, an unknown kind) and waits while she rests. Pure.
+ */
+export function asksHer(notice) {
+  const k = String(notice?.kind ?? "");
+  return !(k === "simone_result" || /^done(#|$)/.test(k));
+}
+
+/**
  * WHO STARTED IT (owner, 13 Nov 2026: "a job Boss OS started itself never asks her to restart it").
  * `input` is the task's input (object or JSON text). Work she asked for, however she asked (an email
  * to an employee, the employee page, a dated waiting-on check-in), is hers. A repair Boss OS opened

@@ -1,5 +1,5 @@
 import type { readWorkerSource } from "../../../src/worker/boss/router/freeModel.ts";
-type Input = Parameters<typeof readWorkerSource>[0];
+type Input = Parameters<typeof readWorkerSource>[0] & { private?: boolean };
 type Result = Awaited<ReturnType<typeof readWorkerSource>> | { status: "ok"; provider: string; text: string; [k: string]: any };
 export const LANES: readonly ["claude", "codex", "free", "api"];
 export const SEAT_MODEL: string;

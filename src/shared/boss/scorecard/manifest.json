@@ -2989,6 +2989,18 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "life-review": {
+      "kind": "helper",
+      "why": "Works for you directly (what is due at home this week); you judge it, not a customer."
+    },
+    "hours-measure": {
+      "kind": "helper",
+      "why": "Works for you directly (your own hours against the overhaul baseline); it is itself the measure of the overhaul plan."
+    },
+    "rest-guard": {
+      "kind": "helper",
+      "why": "Works for you directly (one note and a hold on a 12-hour day); you judge it, not a customer."
+    },
     "inbox-tidy": {
       "kind": "helper",
       "why": "Works for you directly (your own inbox, kept to what you read); you judge it, not a customer."

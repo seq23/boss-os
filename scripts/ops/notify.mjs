@@ -143,7 +143,7 @@ const ROSTER = {
   "boss os": "boss",
   imani: "imani", danielle: "danielle", simone: "simone", zora: "zora",
   monique: "monique", camille: "camille", toni: "toni", kendra: "kendra", noelle: "noelle",
-  // The business kit's General Managers (4 Dec 2026, migration 0389).
+  // The business kit's General Managers (4 Dec 2026, migration 0392).
   celeste: "celeste", lena: "lena", renee: "renee", jade: "jade", ruth: "ruth",
 };
 

@@ -16,6 +16,8 @@
  * every lane has failed does the caller hear the free reader's own status (allowance-exhausted, uncertain or
  * unavailable), so its existing named stop still means "nothing could read it".
  *
+ * `input.private` (her calendar, personal mail, her own chat) skips lane 3 entirely: seats, then the API, else
+ * "unavailable".
  * A web-search read (Monique) needs a lane that searches: only the free reader does, so it goes there alone.
  * Seat runs are one at a time (spawnSync): her 8 GB Mac runs one model process per job, never a fan-out.
  */
@@ -146,6 +148,15 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
       if (text == null) { laneDown.add(lane); continue; }
       if (usableAnswer(text, input)) return answered(provider, text);
     }
+  }
+  // PRIVATE TEXT NEVER REACHES A FREE LANE (4 Dec 2026, Imani's life review: her calendar, personal mail and
+  // chat): her two seats, then the capped Claude API, which does not train on it. With none answering, the
+  // read is "unavailable", never a free model and never a guess.
+  if (input.private) {
+    if (input.webSearch) return { status: "refused" };
+    const last = await api(input, credentials);
+    if (last && usableAnswer(last.text, input)) return answered("anthropic-api", last.text, last);
+    return { status: "unavailable" };
   }
   const freeResult = await free(input, credentials, recordRead);
   if (freeResult.status === "ok" || freeResult.status === "refused" || input.webSearch) return freeResult;

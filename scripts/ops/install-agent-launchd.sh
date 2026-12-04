@@ -1617,6 +1617,44 @@ install_l_job com.seq.boss-t2r-groups "duty-run.sh t2r-groups.mjs -- npm run --s
 # Reads West Peek OS and Boss OS failed owner-bound sends, raises a Kendra alarm on 2 in a row. Reports
 # to duty_owner_mail_watch (0350).
 install_l_job com.seq.boss-owner-mail-watch "duty-run.sh owner-mail-watch.mjs -- npm run --silent owner-mail:watch" '<dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>25</integer></dict><dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict>' owner-mail-watch
+# IMANI: THE SUNDAY LIFE REVIEW (4 Dec 2026). Sundays 05:30 Central, 05:55 a due-gated retry; reports to
+# duty_life_review (0392). Reads her calendars and personal mail through the private reader only; writes the
+# life_review morning section.
+install_l_job com.seq.boss-life-review "duty-run.sh life-review.mjs --only-if-due -- npm run --silent life-review" '<dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>30</integer></dict><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' life-review
+# SIMONE: THE MONDAY HOURS RE-MEASURE (4 Dec 2026). Mondays 05:50 Central, 06:10 a due-gated retry; reports to
+# duty_hours_measure (0392); writes the hours morning section before the 06:40 email.
+install_l_job com.seq.boss-hours-measure "duty-run.sh hours-measure.mjs --only-if-due -- npm run --silent hours:measure" '<dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>50</integer></dict><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>10</integer></dict>' hours-measure
+# THE REST GUARD (4 Dec 2026). Hourly at :50 from 12:50 to 23:50 Central: 12 active hours cannot be reached
+# earlier. No duty (a duty cannot run hourly); rest-guard.mjs exits non-zero on a named stop. Light: it reads
+# today's Claude Code logs and counts hours.
+REST_LABEL="com.seq.boss-rest-guard"
+REST_PLIST="$HOME/Library/LaunchAgents/$REST_LABEL.plist"
+REST_LOGS="$HOME/Library/Logs/rest-guard"
+mkdir -p "$REST_LOGS"
+cat > "$REST_PLIST" <<RESTEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$REST_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; npm run --silent rest-guard</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>12</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>14</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>16</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>17</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>21</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>22</integer><key>Minute</key><integer>50</integer></dict><dict><key>Hour</key><integer>23</integer><key>Minute</key><integer>50</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>$REST_LOGS/launchd.log</string>
+  <key>StandardErrorPath</key><string>$REST_LOGS/launchd.err</string>
+  <key>RunAtLoad</key><false/>
+</dict></plist>
+RESTEOF
+lint_plist "$REST_PLIST"
+reload_plist "$REST_PLIST"
+echo "Installed $REST_LABEL — hourly 12:50 to 23:50 Central (rest-guard.mjs)."
 # Seasonal corporate outreach. The renderer shares the checked-in plist template, and only writes.
 # The template runs duty-run.sh pnp-corporate-outreach.mjs -- npm run --silent pnp:outreach -- --live
 PNP_PLIST="$HOME/Library/LaunchAgents/com.seq.boss-pnp-outreach.plist"

@@ -229,6 +229,23 @@ pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads thi
    is `scripts/ops/owner-mail-count.mjs`. Pinned by `tests/ownerDoor.test.ts`, which fails on any file
    that holds a mail transport and does not send through the door.
 
+## Her personal life: the life review, the rest guard, the hours re-measure
+
+Overhaul plan week 4 (4 Dec 2026; her words: "personal life is whatever u think an ai system can help track and
+cover"). Pinned by `tests/lifeReview.test.ts`:
+1. **Imani's Sunday life review** (`scripts/ops/life-review.mjs`, `duty_life_review`, Sundays 05:30 Central): her
+   calendars (next 14 days) and personal mail headers (last 8 days, never a body) → the `life_review` section of
+   Sunday's email: Money, People, Life admin, plus the US federal tax dates in the next 30 days.
+2. **Private text never reaches a free model.** Her calendar, mail and chat go only through `readAnyModel` with
+   `private: true` (her Claude seat, her ChatGPT seat, then the capped Claude API; else "unavailable"). Fixtures
+   are invented; nothing of hers is written to the repo.
+3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
+   typing in a day, Simone sends ONE note that day and the notices drain keeps every notice that asks her for
+   something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
+4. **The Monday hours re-measure** (`scripts/ops/hours-measure.mjs`, `duty_hours_measure`, Mondays 05:50): her typed
+   messages last week, corrections and where they went (read by the private reader), against the 20-30 Nov
+   baseline, in Monday's `hours` section.
+
 ## Search Readiness: the checklist enforces itself on the grid repos
 
 Owner, 25 Oct 2026. Her pinned Search Readiness Checklist is data, run every week on every grid repo

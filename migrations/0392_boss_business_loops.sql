@@ -129,4 +129,47 @@ INSERT OR IGNORE INTO standing_duties
    0);
 UPDATE standing_duties SET output_metric = 'readings', output_floor = 1, output_runs = 1, output_reason = 'The business has at least one grid site or scorecard row to read; zero readings means nothing was read.', output_since = unixepoch() * 1000 WHERE id = 'duty_business_loop_kdp';
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0389_boss_business_loops');
+-- ─── Imani's Sunday life review and Simone's Monday hours re-measure (4 Dec 2026, overhaul plan week 4) ─────
+--
+-- Imani already owns the Body and Spirit pillars; the life review (money, people, life admin) is the rest of her
+-- personal life. It reads her calendars and personal mail through the private reader only and writes Sunday's
+-- "At home this week" section. Simone, who runs her day, re-measures her hours every Monday against the 20-30 Nov
+-- baseline. Both are Mac jobs (the logs and the private seats are on her Mac). The rest guard (hourly) is a Mac
+-- job with no duty: a standing duty cannot run hourly, and it writes no work of its own.
+INSERT OR IGNORE INTO standing_duties
+  (id, name, employee_id, lane, local_hour, local_minute, timezone, cadence, weekday,
+   next_due_at, executor, task_kind, task_title, task_input, success_criteria, suspended) VALUES
+  ('duty_life_review',
+   'Imani: the Sunday life review (money, people, life admin)',
+   'emp_practice', 'ops',
+   5, 30, 'America/Chicago', 'weekly', 0,
+   0, 'local_job', 'ops',
+   'Imani: read the next two weeks of her calendars and last week''s personal mail, and list what is due at home',
+   json_object(
+     'local_job', 'life-review.mjs',
+     'why_local', 'Her calendars, her personal Gmail grant and her private model seats are on her Mac.',
+     'never', 'Reads only. Her calendar and mail go to the private reader only (her seats, then the capped Claude API), never a free model; nothing is stored but the section.'
+   ),
+   'Sunday''s morning email carries "At home this week": bills, renewals, birthdays, follow-ups and life admin due, or a plain line naming what could not be read.',
+   0);
+UPDATE standing_duties SET output_metric = 'items', output_floor = 0, output_runs = 1, output_reason = 'A quiet week at home is real; an unread source is a named stop, never an empty list.', output_since = unixepoch() * 1000 WHERE id = 'duty_life_review';
+
+INSERT OR IGNORE INTO standing_duties
+  (id, name, employee_id, lane, local_hour, local_minute, timezone, cadence, weekday,
+   next_due_at, executor, task_kind, task_title, task_input, success_criteria, suspended) VALUES
+  ('duty_hours_measure',
+   'Simone: the Monday re-measure of her hours',
+   'emp_chief', 'ops',
+   5, 50, 'America/Chicago', 'weekly', 1,
+   0, 'local_job', 'ops',
+   'Simone: count her typed messages last week, the share that were corrections and where they went',
+   json_object(
+     'local_job', 'hours-measure.mjs',
+     'why_local', 'Her Claude Code logs are only on her Mac.',
+     'never', 'Counts only. Message text goes to the private reader only, never a free model; only counts are written.'
+   ),
+   'Monday''s morning email carries "Your hours last week" against the 20-30 Nov baseline (about 180 messages a day, 19% corrections).',
+   0);
+UPDATE standing_duties SET output_metric = 'messages', output_floor = 1, output_runs = 1, output_reason = 'She works in Claude every week; zero messages means the logs were not read.', output_since = unixepoch() * 1000 WHERE id = 'duty_hours_measure';
+
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0392_boss_business_loops');
