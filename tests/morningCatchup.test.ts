@@ -56,20 +56,26 @@ describe("the morning catch-up registry", () => {
 });
 
 describe("catchUpPlan", () => {
-  it("dedupes a shared producer (deals and monique_found both run capital:grid) in registry order", () => {
-    const plan = catchUpPlan([{ name: "monique_found", label: "Monique's matches" }, { name: "deals", label: "New deals" }]);
-    expect(plan.commands).toEqual(["capital:grid -- --keep-seen"]); // registry order: deals before monique_found, but one command
+  it("runs a producer named twice only once", () => {
+    const plan = catchUpPlan([{ name: "archive", label: "Archive" }, { name: "archive", label: "Archive" }]);
+    expect(plan.commands).toEqual(["archive:audit"]);
     expect(plan.cannotCatchUp).toEqual([]);
   });
 
+  it("never catches up a section paused by her ruling (the brokerage grids run the grid; 4 Dec 2026)", () => {
+    const plan = catchUpPlan([{ name: "deals", label: "New deals" }, { name: "monique_found", label: "Monique's matches" }, { name: "eightraise", label: "8Raise" }]);
+    expect(plan.commands).toEqual([]);
+    expect(plan.cannotCatchUp.map((c) => c.why)).toEqual([expect.stringMatching(/^paused: /), expect.stringMatching(/^paused: /), expect.stringMatching(/^paused: /)]);
+  });
+
   it("runs distinct producers in registry order even when missing sections arrive reversed", () => {
-    expect(catchUpPlan([{ name: "scorecard", label: "Scorecard" }, { name: "archive", label: "Archive" }, { name: "deals", label: "Deals" }]).commands)
-      .toEqual(["capital:grid -- --keep-seen", "archive:audit", "scorecard:monday"]);
+    expect(catchUpPlan([{ name: "scorecard", label: "Scorecard" }, { name: "archive", label: "Archive" }, { name: "red_jobs", label: "Red jobs" }]).commands)
+      .toEqual(["archive:audit", "red:jobs", "scorecard:monday"]);
   });
 
   it("names every section with no catchUp, and why", () => {
-    const plan = catchUpPlan([{ name: "lp", label: "LP updates" }, { name: "deals", label: "New deals" }]);
-    expect(plan.commands).toEqual(["capital:grid -- --keep-seen"]);
+    const plan = catchUpPlan([{ name: "lp", label: "LP updates" }, { name: "archive", label: "Archive" }]);
+    expect(plan.commands).toEqual(["archive:audit"]);
     expect(plan.cannotCatchUp).toEqual([{ name: "lp", label: "LP updates", why: expect.stringContaining("LP") }]);
   });
 
@@ -97,23 +103,23 @@ describe("weekdayIn", () => {
 });
 
 describe("catchUpOutcome — the named stop", () => {
-  const plan = catchUpPlan([{ name: "deals", label: "New deals" }, { name: "lp", label: "LP updates" }]);
+  const plan = catchUpPlan([{ name: "archive", label: "Archive" }, { name: "lp", label: "LP updates" }]);
 
   it("every attempted section reported in after the run: no stop", () => {
-    const outcome = catchUpOutcome({ missingBefore: [{ name: "deals", label: "New deals" }, { name: "lp", label: "LP updates" }], missingAfter: [{ name: "lp", label: "LP updates" }], plan });
+    const outcome = catchUpOutcome({ missingBefore: [{ name: "archive", label: "Archive" }, { name: "lp", label: "LP updates" }], missingAfter: [{ name: "lp", label: "LP updates" }], plan });
     expect(outcome.stop).toBeNull();
-    expect(outcome.reRun).toBe(1); // only "deals" had a catchUp
+    expect(outcome.reRun).toBe(1); // only "archive" had a catchUp
     expect(outcome.stillMissing).toBe(1); // "lp" never had one; its own repair path still opens
   });
 
   it("NAMED STOP [MORNING_CATCHUP_STILL_MISSING]: a section with a catchUp ran again and is still missing", () => {
-    const outcome = catchUpOutcome({ missingBefore: [{ name: "deals", label: "New deals" }, { name: "lp", label: "LP updates" }], missingAfter: [{ name: "deals", label: "New deals" }, { name: "lp", label: "LP updates" }], plan });
+    const outcome = catchUpOutcome({ missingBefore: [{ name: "archive", label: "Archive" }, { name: "lp", label: "LP updates" }], missingAfter: [{ name: "archive", label: "Archive" }, { name: "lp", label: "LP updates" }], plan });
     expect(outcome.stop).toBe("MORNING_CATCHUP_STILL_MISSING");
-    expect(outcome.names).toEqual(["deals"]); // never "lp" — it was never attempted
+    expect(outcome.names).toEqual(["archive"]); // never "lp" — it was never attempted
   });
 
   it("attemptedNames names only sections the plan actually ran", () => {
-    expect(attemptedNames([{ name: "deals", label: "New deals" }, { name: "lp", label: "LP updates" }], plan)).toEqual(["deals"]);
+    expect(attemptedNames([{ name: "archive", label: "Archive" }, { name: "lp", label: "LP updates" }], plan)).toEqual(["archive"]);
   });
 });
 
@@ -197,8 +203,8 @@ describe("a long producer is caught up after the email, never before it", () => 
 
   it("after the email: it runs, alongside the short ones, in registry order", () => {
     expect(catchUpPlan(GRID, { long: true })).toEqual({ commands: ["sites:audit -- --morning"], cannotCatchUp: [] });
-    expect(catchUpPlan([...GRID, { name: "deals", label: "New deals" }], { long: true }).commands)
-      .toEqual(["capital:grid -- --keep-seen", "sites:audit -- --morning"]);
+    expect(catchUpPlan([...GRID, { name: "archive", label: "Archive" }], { long: true }).commands)
+      .toEqual(["archive:audit", "sites:audit -- --morning"]);
   });
 
   it("the window decides: 06:32 → short budget, not long; the 07:36 boot → long, with room for the audit", () => {

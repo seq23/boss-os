@@ -31,6 +31,7 @@ const DATA = {
     { key: "one_minute_summary", bullets: ["Rates held.", "A large AI secondary priced up.", "Two IPO filings.", "A launch slipped.", "One ruling on fund disclosure.", "A sixth line never shows."] },
   ] },
   bounceFixes: { replaced: 4, dropped: 0, restarted: ["The Industry Guides"] },
+  paused: new Set<string>(),   // as if the brokerage were resumed: these cases prove the grids still render then
   morning: {
     deals: { section: "deals", at: stamp, rows: [
       { company: "Company A", side: "Buy", size: "$1B", from: "Broker One", tag: "Rainmaker", url: `${G}a1` },
@@ -51,6 +52,14 @@ const DATA = {
 
 describe("the one morning email", () => {
   const e = buildDay(DATA, NOW);
+  it("brokerage paused (4 Dec 2026): no deals grid, no Monique found, no 8Raise line, even when their sections carry data", () => {
+    const { paused: _resumed, ...live } = DATA as any;
+    const broke = { ...live.morning, eightraise: { section: "eightraise", at: live.morning.eightraise.at, credits: { used: 74, budget: 75, kept: 30 } } };
+    const e = buildDay({ ...live, morning: broke }, NOW);
+    expect(e.text).not.toMatch(/New deals|Monique found|8Raise/);
+    expect(buildDay({ ...DATA, morning: broke }, NOW).text).toMatch(/New deals[\s\S]*Monique found[\s\S]*8Raise/);   // the same data, resumed, shows all three
+  });
+
   it("passes the gate and is in her order: Decide, deals, Monique found, briefing, done, catch-ups, Valerie, sign-off; no 8Raise line when nothing is wrong", () => {
     expect(e.problems).toEqual([]);
     expect(plainProblems({ ...e, kind: "morning" })).toEqual([]);
@@ -428,7 +437,7 @@ describe("new deals: one row per company and side (owner, 13 Nov 2026)", () => {
       ["Fireworks AI", "Buy", "$2M", "—", "Broker One (Firm X)"],
       ["Company B", "Sell", "$1M", "—", "Broker One (Firm X)"],
     ]);
-    const e = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: { deals: { section: "deals", at: new Date(NOW).toISOString(), rows } } } as any, NOW);
+    const e = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, paused: new Set(), morning: { deals: { section: "deals", at: new Date(NOW).toISOString(), rows } } } as any, NOW);
     expect(e.subject).toBe("Friday: 3 new deals");
     expect(e.text).toContain("New deals since yesterday (3)");
     expect(e.digest.deals).toHaveLength(3);

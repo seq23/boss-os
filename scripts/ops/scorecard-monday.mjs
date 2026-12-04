@@ -23,7 +23,8 @@
  *   npm run scorecard:monday -- --dry        read and judge now, print the states; no email, no switch, no record
  *   npm run scorecard:monday -- --alarms --dry   run the between-Mondays alarm check now; print, write nothing
  *
- * RULE 0: zero rows, or every row unreadable, is a NAMED STOP (exit 2) — never a quiet green.
+ * RULE 0: zero rows, or every row unreadable, is a NAMED STOP (exit 2) — never a quiet green. The alarms too:
+ * fewer than ALARM_MIN_ROWS on-track rows to watch is NAMED STOP [ALARMS_WATCH_NOTHING] (exit 2).
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -80,6 +81,9 @@ async function applyRestarts(api, state, dry) {
  * recovery) once, in that morning's email. Returns the exit code. Rule 0: rows to check but none read is
  * a named stop; nothing on track is a plain zero, said in the OUTPUT line.
  */
+/** The fewest on-track rows the outcome alarms may watch before the run is a named stop. */
+export const ALARM_MIN_ROWS = 1;
+
 export async function outcomeAlarms({ sc, state, ctx, today, dry, read = readMetric, write = writeMorningSection }) {
   const targets = alarmTargets(sc.rows, state, today);
   const label = (key) => sc.businesses.find((b) => b.key === key)?.label ?? key;
@@ -89,6 +93,16 @@ export async function outcomeAlarms({ sc, state, ctx, today, dry, read = readMet
   for (const r of readings) console.log(`  [${r.state}] ${r.line}`);
   if (targets.length && readings.every((r) => r.state === "stop")) {
     console.error(`NAMED STOP [ALARMS_READ_NOTHING] none of the ${targets.length} on-track rows could be read; the keys or the network are down on this Mac. Monday's run opens the repair.`);
+    return 2;
+  }
+  // MINIMUM ROWS (4 Dec 2026 redo plan: "the scorecard alarm needs a minimum number of rows"). It read 0 rows
+  // and passed for 7 days while the 30 Nov scorecard had 0 of 46 rows on track. An alarm that watches fewer
+  // rows than the floor is a named stop every day until rows are judged on track, never a quiet green.
+  if (targets.length < ALARM_MIN_ROWS) {
+    const by = {};
+    for (const e of Object.values(state?.rows ?? {})) by[e?.state ?? "not judged"] = (by[e?.state ?? "not judged"] ?? 0) + 1;
+    const mix = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(", ") || "no judged rows at all";
+    console.error(`NAMED STOP [ALARMS_WATCH_NOTHING] the outcome alarms watch ${targets.length} of ${sc.rows.length} scorecard rows (fewer than ${ALARM_MIN_ROWS}): ${mix}. A row is watched only once Monday's run judges it On track; the rows with no number need their reader fixed.`);
     return 2;
   }
   const prev = loadState("scorecard-alarms");

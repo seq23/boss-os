@@ -21,14 +21,14 @@
  * Names stay in D1 (`morning_digests`, LOCAL_ONLY for models); nothing here reaches a model.
  */
 
-import { putMorningSection } from "../mail/morningSection";
+import { putMorningSection, appendMorningLines } from "../mail/morningSection";
 import { recordPersonReminders, pruneQuietPeople } from "../lp/reminders";
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, notFound } from "../lib/http";
 import { dismissedSet, pruneDismissed } from "../capital/dismiss";
 import { dayIdInZone } from "../../../shared/boss/timezone";
-import { MORNING_SECTIONS, morningSectionProblems, appendToSection } from "../../../shared/boss/mail/morningSections.mjs";
+import { MORNING_SECTIONS, morningSectionProblems } from "../../../shared/boss/mail/morningSections.mjs";
 
 export const morning = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -105,16 +105,14 @@ morning.post("/sections", async (c) => {
   if (!b.body || typeof b.body !== "object") throw badRequest("body is the section object (replace) or { lines, decide } (append)");
   const now = Date.now();
   const section = b.section as string;
-  let obj: any;
-  if (b.mode === "replace") {
-    obj = { decide: [], rows: [], lines: [], ...b.body, section };
-  } else {
-    // A told copy is gone, as the renamed file was: the first append after the email starts fresh.
-    const prev = await c.env.DB.prepare(`SELECT body, status FROM morning_sections WHERE section = ?`).bind(section).first<{ body: string; status: string }>();
-    let prevObj: any = null;
-    if (prev && prev.status !== "told") { try { prevObj = JSON.parse(prev.body); } catch { prevObj = null; } }
-    obj = appendToSection(prevObj, section, { lines: b.body.lines ?? [], decide: b.body.decide ?? [] }, now);
+  if (b.mode === "append") {
+    const { obj, problems } = await appendMorningLines(c.env.DB, {
+      section, job: b.job as string, day: dayIdInZone(now), lines: b.body.lines ?? [], decide: b.body.decide ?? [], now, maxChars: MAX_PAYLOAD,
+    });
+    if (problems.length) throw badRequest(`morning section "${section}" refused: ${problems.join("; ")}`);
+    return ok(c, { section, lines: (obj.lines ?? []).length, decide: (obj.decide ?? []).length }, 201);
   }
+  const obj: any = { decide: [], rows: [], lines: [], ...b.body, section };
   const problems = morningSectionProblems(obj);
   if (problems.length) throw badRequest(`morning section "${section}" refused: ${problems.join("; ")}`);
   const json = JSON.stringify(obj);
