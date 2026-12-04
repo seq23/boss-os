@@ -209,7 +209,7 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
     expect(out).toMatchObject({ handled: 3, count: 5, remaining: 2 });
     expect(out.why).toMatch(/rateLimitExceeded/);
     expect(out.checkpoint.through).toBeUndefined();
-    expect(Object.keys(out.checkpoint.receipts).sort()).toEqual(["m0", "m1", "m2"]);
+    expect(Object.keys(out.checkpoint.receipts ?? {}).sort()).toEqual(["m0", "m1", "m2"]);
   });
 
   it("4 Dec 2026: at most headerReads metadata gets a run; the rest drain on the next runs, never a stop", async () => {
@@ -218,7 +218,7 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
     const base = headersFrom(all);
     const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, previous, headerReads: 2,
       list: async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]), load: async () => [],
-      headers: (async (ids: string[], access: string) => { asked.push(ids); return base(ids, access); }) as never,
+      headers: (async (ids: string[]) => { asked.push(ids); return base(ids); }) as never,
       read: (async (input: { source: string }) => triageWith(() => false)(input)) as never });
     const first = await run();
     expect(asked[0]).toHaveLength(2);
