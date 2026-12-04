@@ -87,8 +87,16 @@ tasks.post("/:id/requeue", async (c) => {
   if (task.status === "done") throw conflict("That task is already done", "Create a new task instead.");
 
   const now = Date.now();
+  /*
+   * A REQUEUE IS A REAL RETRY (4 Dec 2026). Simone's empty-run budget (`simone_zero_runs`, agents/simone.ts)
+   * stayed at 2 through a requeue, so the next run's first empty stop failed the task on the spot: the
+   * retry the requeue promises was already spent. For her tasks only, the budget is cleared with the error.
+   */
   await c.env.DB.batch([
-    c.env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ?`).bind(id),
+    c.env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL,
+        input = CASE WHEN json_valid(input) AND json_extract(input, '$.agent') = 'simone'
+          THEN json_remove(input, '$.simone_zero_runs') ELSE input END
+      WHERE id = ?`).bind(id),
     c.env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'requeued',NULL)`)
       .bind(newId("tev"), id, now),
   ]);

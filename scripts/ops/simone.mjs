@@ -136,8 +136,47 @@ export function launcherStop({ code, out, err, timedOut, unavailable, codexLimit
   return namedStop(err) ?? namedStop(out) ?? (code === CODEX_LIMIT_EXIT ? "CODEX_LIMIT" : `RUN_EXIT_${code ?? "UNKNOWN"}`);
 }
 
-const stoppedRun = (stop) => ({ log: "", successful: false, receipts: [], stop });
-const failedRun = (error) => stoppedRun(namedStop(error?.message ?? error) ?? "SIMONE_LAUNCH_FAILED");
+/*
+ * A STOP CARRIES ITS REASON (4 Dec 2026, rc_m90h5mh43jfzk8x3). Simone's 3 December "schedules" unit was
+ * failed with error RUN_EXIT_1 and nothing else: `launcherStop` returns a code, and the launcher's own
+ * words (its stderr, in hand at that moment) were dropped at the return statement, so nobody could say
+ * why it stopped. The code is unchanged; the reason now travels beside it as one plain line: which seat
+ * stopped, how, the launcher's last words and where its log is. Token-shaped runs are cut out here, and
+ * runSimone replaces a line holding a vault credential wholesale before it is sent.
+ */
+export const WHY_MAX = 240;
+const TOKENISH = /\bBearer\s+\S+|\bsk-[A-Za-z0-9_-]{8,}|\bya29\.[A-Za-z0-9._-]+|\bgh[pousr]_[A-Za-z0-9]{16,}|(?<![\w/.-])[A-Za-z0-9+_=-]{32,}/g;
+const flat = (text) => String(text ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+const plainLine = (text) => flat(text).replace(TOKENISH, "[redacted]");
+const cut = (text, max) => (text.length > max ? `${text.slice(0, Math.max(0, max - 1)).trimEnd()}…` : text);
+const lastWords = (text) => String(text ?? "").split(/\r?\n/).map(plainLine).filter(Boolean).at(-1) ?? "";
+const SEAT = { claude: "Simone's Claude seat", codex: "The Codex fallback" };
+
+/** One plain line: the seat, the stop, the words that explain it, the log. Never longer than WHY_MAX. Pure. */
+export function stopWhy({ provider = "claude", stop, how, words = "", log }) {
+  const head = `${SEAT[provider] ?? SEAT.claude} ${how} (${stop})`;
+  const tail = log ? ` Log: ${flat(log)}` : "";
+  const said = plainLine(words);
+  const room = WHY_MAX - head.length - tail.length - 5;
+  const middle = said && room > 12 ? `: “${cut(said, room)}”.` : ".";
+  return cut(`${head}${middle}${tail}`, WHY_MAX);
+}
+
+export function launcherWhy({ code, out, err, timedOut, unavailable, codexLimit, provider = "claude", log }) {
+  const stop = launcherStop({ code, out, err, timedOut, unavailable, codexLimit });
+  if (!stop) return null;
+  const how = timedOut ? "ran out of time" : typeof code === "number" ? `exited ${code}` : "could not start";
+  return stopWhy({ provider, stop, how, words: lastWords(err) || lastWords(out), log });
+}
+
+const stoppedRun = (stop, why = null) => ({ log: "", successful: false, receipts: [], stop, ...(why ? { why } : {}) });
+const failedRun = (error) => {
+  const said = String(error?.message ?? error ?? "");
+  const stop = namedStop(said) ?? "SIMONE_LAUNCH_FAILED";
+  const words = lastWords(said.replace(/^\s*NAMED STOP \[[A-Z0-9_]{1,50}\]\s*/m, "")) || lastWords(said);
+  return stoppedRun(stop, stopWhy({ stop, how: "could not run", words }));
+};
+const whyLine = (text) => (text ? cut(plainLine(text), 300) : "");
 
 const clipWords = (value) => {
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
@@ -184,6 +223,7 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
   let code = "RUN_FAILED";
   let work = [];
   let release = {};
+  let why = "";
   try {
     if (call.pendingHandoffs?.length) {
       const result = await api("POST", "/handoff", { ...lease, assignments: call.pendingHandoffs });
@@ -194,8 +234,13 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     const prompt = simonePrompt(call);
     let attempt = await run(call, prompt).catch(failedRun);
     if (!attempt.successful && !usageLimit(attempt.stop) && !attempt.receipts?.length && !completedTools(attempt.log).length && fallback) {
+      const first = attempt;
       attempt = await fallback(call, prompt).catch(failedRun);
+      // Both seats are named: the first stop is not lost behind the fallback's.
+      if (attempt.why) attempt = { ...attempt, why: `${attempt.why} (First: ${first.stop ?? "no reply"}.)` };
+      else if (first.why) attempt = { ...attempt, why: `${first.why} (Then the Codex fallback: ${attempt.stop ?? "no reply"}.)` };
     }
+    why = whyLine(attempt.why);
     const { log, successful, receipts = [] } = attempt;
     const verdict = endVerdict({ log, limited: attempt.stop === "CLAUDE_LIMIT", stop: attempt.stop });
     work = [...completedTools(log), ...receipts].slice(0, 100);
@@ -234,9 +279,12 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
   } catch (error) {
     code = namedStop(error?.message ?? error) ?? "RUN_FAILED";
     release = work.length ? { partial: { text: "", work } } : {};
+    why = whyLine(String(error?.message ?? error ?? ""));
   }
-  await api("POST", "/release", { ...lease, code, ...release });
-  return { state: "retry", code, id: call.id, ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}) };
+  // A reason holding a credential is replaced whole, never trimmed in the hope the secret fell outside the cut.
+  if (why && hasCredential(why)) why = "The launcher's last words held a credential, so they were not kept; its log on the Mac holds them.";
+  await api("POST", "/release", { ...lease, code, ...release, ...(why ? { why } : {}) });
+  return { state: "retry", code, id: call.id, ...(release.zero ? { zero: true } : {}), ...(release.partial ? { kept: release.partial.work.length } : {}), ...(why ? { why } : {}) };
 }
 
 export async function simoneMemory(home) {
@@ -292,7 +340,9 @@ async function runAgent(call, prompt, api, provider = "claude") {
       cwd: work, out: sessionLog, timeoutMin: 60,
       env: childEnvironment(process.env, home, settings, promptFile),
     });
-    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts], stop: launcherStop(result) };
+    const stop = launcherStop(result);
+    const why = stop ? launcherWhy({ ...result, provider: "claude", log: sessionLog }) : null;
+    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts], stop, ...(why ? { why } : {}) };
   } finally {
     await tools.close();
   }
@@ -336,7 +386,10 @@ async function runOnCodex({ home, work, socket, prompt }) {
     if (error.code === "ENOENT") throw new Error("NAMED STOP [CODEX_UNAVAILABLE] the Codex CLI could not start");
     throw error;
   });
-  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return stoppedRun("CODEX_NOT_SIGNED_IN");
+  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) {
+    return stoppedRun("CODEX_NOT_SIGNED_IN", stopWhy({ provider: "codex", stop: "CODEX_NOT_SIGNED_IN", how: "is not signed in to ChatGPT",
+      words: lastWords(status.stderr) || lastWords(status.stdout), log: work }));
+  }
   const running = runFile("codex", codexAgentArgs(output, socket), {
     ...options, timeout: 45 * 60_000, maxBuffer: 8 * 1024 * 1024,
   });
@@ -348,24 +401,24 @@ async function runOnCodex({ home, work, socket, prompt }) {
       const { code, stdout = "", stderr } = error;
       const limit = /usage_limit_reached|you['’]ve hit your usage limit/i.test(`${stdout}\n${stderr ?? ""}`);
       const unavailable = code === "ENOENT" ? "CODEX_UNAVAILABLE" : null;
-      const stop = launcherStop({
+      const result = {
         code: typeof code === "number" ? code : null,
         out: stdout,
         err: stderr,
         timedOut: error.killed,
         unavailable,
         codexLimit: limit,
-      });
-      return { stdout, stop };
+      };
+      return { stdout, stop: launcherStop(result), why: launcherWhy({ ...result, provider: "codex", log: work }) };
     },
   );
   const receipts = codexWebReceipts(launched.stdout);
-  if (launched.stop) return { ...stoppedRun(launched.stop), receipts };
+  if (launched.stop) return { ...stoppedRun(launched.stop, launched.why), receipts };
   const text = await readFile(output, "utf8").catch((error) => {
     if (error.code === "ENOENT") return "";
     throw error;
   });
-  if (!text.trim()) return { ...stoppedRun("CODEX_NO_OUTPUT"), receipts };
+  if (!text.trim()) return { ...stoppedRun("CODEX_NO_OUTPUT", stopWhy({ provider: "codex", stop: "CODEX_NO_OUTPUT", how: "finished without a reply", log: work })), receipts };
   return {
     log: JSON.stringify({ type: "result", subtype: "success", result: text }),
     successful: true,
@@ -396,8 +449,8 @@ async function main() {
   if (result.state === "done") console.log(`OUTPUT: 1 Simone run recorded${result.unit ? ` (daily unit ${result.unit})` : ""}`);
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");
-  else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing: one more try, then it stops with a Notices line`); process.exitCode = 1; }
-  else { console.error(`NAMED STOP [${result.code}] Simone's work is queued to retry${result.kept ? ` (${result.kept} finished step(s) kept)` : ""}`); process.exitCode = 1; }
+  else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing: one more try, then it stops with a Notices line${result.why ? `. Why: ${result.why}` : ""}`); process.exitCode = 1; }
+  else { console.error(`NAMED STOP [${result.code}] Simone's work is queued to retry${result.kept ? ` (${result.kept} finished step(s) kept)` : ""}${result.why ? `. Why: ${result.why}` : ""}`); process.exitCode = 1; }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

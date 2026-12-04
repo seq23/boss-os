@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
-import { claimSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
+import { claimSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff, SIMONE_WHY_MAX } from "../agents/simone";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
 import { machineTokenOk, sha256 } from "./openLoops";
 import { recordAgentDecision } from "./decisions";
@@ -86,8 +86,12 @@ simone.post("/claim", async (c) => {
 
 simone.post("/release", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
-  const b = await c.req.json<{ id: string; lease: number; code: string; partial?: { text?: unknown; work?: unknown }; zero?: unknown }>().catch(() => null);
+  const b = await c.req.json<{ id: string; lease: number; code: string; partial?: { text?: unknown; work?: unknown }; zero?: unknown; why?: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.code !== "string" || !/^[A-Z0-9_]{1,50}$/.test(b.code)) throw badRequest("A task, lease and stop code are required.");
+  // The reason is one plain line beside the code (4 Dec 2026): it never changes the code.
+  if (b.why !== undefined && (typeof b.why !== "string" || !b.why.trim() || b.why.length > SIMONE_WHY_MAX || /[\r\n]/.test(b.why))) {
+    throw badRequest(`A stop's reason is one line of at most ${SIMONE_WHY_MAX} characters.`);
+  }
   const p = b.partial;
   if ((b.zero !== undefined && typeof b.zero !== "boolean") || (p !== undefined && (
     typeof p !== "object" || p === null || typeof p.text !== "string" || p.text.length > 20_000 || !Array.isArray(p.work) ||
@@ -95,6 +99,7 @@ simone.post("/release", async (c) => {
     (b.zero === true && p !== undefined)) throw badRequest("A partial result needs its reply and work receipts; a run with work is not empty.");
   return ok(c, { released: await releaseSimone(c.env, b.id, b.lease, b.code, {
     ...(p ? { partial: { text: p.text as string, work: p.work as string[] } } : {}), zero: b.zero === true,
+    ...(typeof b.why === "string" ? { why: b.why } : {}),
   }) });
 });
 

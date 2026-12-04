@@ -10,7 +10,7 @@ import { dayIdInZone } from "../../src/shared/boss/timezone";
 import { claimSimone, fileSimoneDaily, fileSimoneMessage, finishSimoneHandoff, releaseSimone, replySimone } from "../../src/worker/boss/agents/simone";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
-import { all, apiJson, row } from "./helpers";
+import { all, apiJson, insertTask, row, uid } from "./helpers";
 
 const KINDS = ["agent", "duty", "launchd", "sender", "workflow"] as const;
 const miss = (kind: string, n: number) => ({ id: `${kind}:${n}`, name: `${kind} ${n}`, aim: "Do its job", evidence: "No proof read today.",
@@ -202,4 +202,90 @@ it("a daily unit that is empty twice is told on Updates only", async () => {
     expect(await releaseSimone(env, call.id, call.lease, "NO_OUTPUT_LINE", { zero: true })).toBe(true);
   }
   expect(await all("SELECT needs_her FROM boss_task_notices WHERE task_id = ?", id)).toEqual([{ needs_her: 0 }]);
+});
+
+/*
+ * A STOP CARRIES ITS REASON (4 Dec 2026, rc_m90h5mh43jfzk8x3): the 3 December schedules unit was failed
+ * RUN_EXIT_1 with the launcher's own words thrown away. The reason now reaches the task's events, the
+ * Notices line and the one failed-task alert; a requeue is a real retry.
+ */
+const WHY = "The Codex fallback exited 1 (RUN_EXIT_1): “Error: unknown config key”. Log: /fixture/runs/abc";
+const stopEvents = (id: string) => all<{ id: string; detail: string }>("SELECT id, detail FROM task_events WHERE task_id = ? AND event = 'named_stop' ORDER BY ts, id", id);
+const failedEvents = (id: string) => all<{ detail: string }>("SELECT detail FROM system_events WHERE scope = 'queue' AND event = 'task_failed' AND entity_id = ?", id);
+
+it("a release keeps its reason: one named_stop event per attempt, the Notices line and the failed-task alert say why", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Find the venue", body: "Find the venue." });
+  const first = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, first.lease, "RUN_EXIT_1", { zero: true, why: WHY })).toBe(true);
+  expect((await stopEvents(id)).map((e) => JSON.parse(e.detail))).toEqual([{ code: "RUN_EXIT_1", why: WHY }]);
+  expect(await failedEvents(id)).toEqual([]);
+  const second = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, second.lease, "RUN_EXIT_1", { zero: true, why: WHY })).toBe(true);
+  // A repeat release of the same lease writes nothing new.
+  expect(await releaseSimone(env, id, second.lease, "RUN_EXIT_1", { zero: true, why: WHY })).toBe(false);
+  expect(await stopEvents(id)).toHaveLength(2);
+  expect(await status(id)).toEqual({ status: "failed", error: "RUN_EXIT_1" });
+  const body = (await row<{ body: string }>("SELECT body FROM boss_task_notices WHERE task_id = ?", id))!.body;
+  expect(body).toContain("Error: unknown config key");
+  const failed = await failedEvents(id);
+  expect(failed).toHaveLength(1);
+  const message = JSON.parse(failed[0]!.detail).message as string;
+  expect(message).toBe(`RUN_EXIT_1: ${WHY}`);
+  const { failedTaskAlertText, groupErrorEvents } = await import("../../src/worker/boss/today/errorAlerts");
+  const group = groupErrorEvents([{ id: "e1", ts: Date.now(), scope: "queue", event: "task_failed", detail: failed[0]!.detail }])[0]!;
+  expect(failedTaskAlertText(1, group)).toContain("Error: unknown config key");
+});
+
+it("a failure with no reason still says so on the alert, and a reason holding a credential is never stored", async () => {
+  const secret = "sk_live_" + "Z".repeat(30);
+  const withKey = { ...env, STRIPE_SECRET_KEY: secret } as unknown as typeof env;
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  for (let n = 0; n < 2; n++) {
+    const call = (await claimSimone(env))!;
+    expect(await releaseSimone(withKey, id, call.lease, "RUN_EXIT_1", { zero: true, why: `crashed with ${secret}` })).toBe(true);
+  }
+  const events = await all<{ detail: string }>("SELECT detail FROM task_events WHERE task_id = ?", id);
+  expect(JSON.stringify(events)).not.toContain(secret);
+  expect((await stopEvents(id)).map((e) => JSON.parse(e.detail).why)).toEqual([null, null]);
+  const notices = await all<{ body: string }>("SELECT body FROM boss_task_notices WHERE task_id = ?", id);
+  expect(JSON.stringify(notices)).not.toContain(secret);
+  expect(JSON.parse((await failedEvents(id))[0]!.detail).message).toBe("RUN_EXIT_1: Simone's run stopped and gave no reason.");
+});
+
+it("the release route takes one plain line of reason and refuses a multi-line or over-long one", async () => {
+  const token = "olt_" + "c".repeat(64);
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
+  const headers = { authorization: `Bearer ${token}` };
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const post = (body: unknown) => apiJson("/api/simone/release", { method: "POST", headers, body });
+  const base = { id, lease: call.lease, code: "RUN_EXIT_1" };
+  expect((await post({ ...base, why: "line one\nline two" })).status).toBe(400);
+  expect((await post({ ...base, why: "x".repeat(301) })).status).toBe(400);
+  expect((await post({ ...base, why: 42 })).status).toBe(400);
+  expect((await post({ ...base, why: "   " })).status).toBe(400);
+  expect((await post({ ...base, why: WHY })).body.data).toEqual({ released: true });
+  expect((await stopEvents(id)).map((e) => JSON.parse(e.detail))).toEqual([{ code: "RUN_EXIT_1", why: WHY }]);
+});
+
+it("a requeued Simone task gets a real retry: its spent empty-run budget is cleared; another task's input is untouched", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Find the venue", body: "Find the venue." });
+  for (let n = 0; n < 2; n++) {
+    const call = (await claimSimone(env))!;
+    await releaseSimone(env, id, call.lease, "RUN_EXIT_1", { zero: true, why: WHY });
+  }
+  expect(await status(id)).toEqual({ status: "failed", error: "RUN_EXIT_1" });
+  expect((await apiJson(`/api/tasks/${id}/requeue`, { method: "POST" })).status).toBe(200);
+  expect(await row("SELECT json_extract(input, '$.simone_zero_runs') AS zeros, json_extract(input, '$.agent') AS agent FROM tasks WHERE id = ?", id))
+    .toEqual({ zeros: null, agent: "simone" });
+  const again = (await claimSimone(env))!;
+  expect(again.id).toBe(id);
+  expect(await releaseSimone(env, id, again.lease, "RUN_EXIT_1", { zero: true, why: WHY })).toBe(true);
+  // The first empty stop after a requeue queues once more instead of failing on the spot.
+  expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
+
+  const other = uid("tsk");
+  await insertTask({ id: other, status: "failed", input: JSON.stringify({ simone_zero_runs: 2, agent: "someone_else" }) });
+  expect((await apiJson(`/api/tasks/${other}/requeue`, { method: "POST" })).status).toBe(200);
+  expect(await row("SELECT json_extract(input, '$.simone_zero_runs') AS zeros FROM tasks WHERE id = ?", other)).toEqual({ zeros: 2 });
 });

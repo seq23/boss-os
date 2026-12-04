@@ -2,7 +2,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { readBrokerageGoogle } from "../scripts/ops/lib/simone-tools.mjs";
 import { expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { launcherStop, childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { launcherStop, launcherWhy, WHY_MAX, childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
 
 const call = {
   id: "tsk_fixture", lease: 2, roster: [],
@@ -474,4 +474,38 @@ it.each([
 
 it("keeps automatic API credit out of Simone's launcher", () => {
   expect(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_NO_CREDIT).toBe("1");
+});
+
+/*
+ * A STOP CARRIES ITS REASON (4 Dec 2026): the 3 December schedules unit recorded RUN_EXIT_1 and nothing
+ * else, the launcher's own words dropped at launcherStop's return. launcherWhy keeps them beside the code.
+ */
+it("launcherWhy keeps the launcher's last words, names the seat and its log, and stays one capped line", () => {
+  const why = launcherWhy({ code: 1, err: "warming up\nError: config.toml: unknown key `default_permissions`\n\n", provider: "codex", log: "/fixture/runs/abc" })!;
+  expect(why).toBe("The Codex fallback exited 1 (RUN_EXIT_1): “Error: config.toml: unknown key `default_permissions`”. Log: /fixture/runs/abc");
+  expect(launcherWhy({ code: 2, out: "only stdout said this" })).toContain("“only stdout said this”");
+  expect(launcherWhy({ code: 1, err: "NAMED STOP [SANDBOX_GONE] the sandbox went away" })).toContain("(SANDBOX_GONE): “NAMED STOP [SANDBOX_GONE] the sandbox went away”");
+  expect(launcherWhy({ code: null, timedOut: true, log: "/fixture/s.jsonl" })).toBe("Simone's Claude seat ran out of time (RUN_TIMED_OUT). Log: /fixture/s.jsonl");
+  expect(launcherWhy({ code: 0, err: "noise" })).toBeNull();
+  const long = launcherWhy({ code: 1, err: `${"word ".repeat(200)}\u0007end`, log: "/fixture/s.jsonl" })!;
+  expect(long.length).toBeLessThanOrEqual(WHY_MAX);
+  expect(long).not.toMatch(/[\n\r\u0000-\u001f]/);
+  expect(long.endsWith("Log: /fixture/s.jsonl")).toBe(true);
+});
+
+it("launcherWhy never carries a token-shaped string", () => {
+  for (const secret of ["Bearer abcDEF123secret", "sk-proj-abcdefghijklmnop", "ya29.a0TESTTOKENtest", "ghp_abcdefghijklmnopqrstuv", "A".repeat(40)]) {
+    const why = launcherWhy({ code: 1, err: `Error: refused ${secret}` })!;
+    expect(why).not.toContain(secret);
+    expect(why).toContain("[redacted]");
+  }
+});
+
+it.each([
+  [{ code: 1, err: "boom" }],
+  [{ code: null, timedOut: true }],
+  [{ code: 75 }],
+  [{ code: 1, err: "NAMED STOP [X_Y] said" }],
+] as const)("launcherWhy names the same code launcherStop records for %j", (result) => {
+  expect(launcherWhy(result)).toContain(`(${launcherStop(result)})`);
 });

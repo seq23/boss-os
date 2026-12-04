@@ -201,3 +201,41 @@ describe("a refused call inside a connector read is judged by its output", () =>
     expect((r as { why: string }).why).toContain("PERMISSION_DENIED");
   });
 });
+
+describe("a stop carries its reason to the release (4 Dec 2026)", () => {
+  const why = "The Codex fallback exited 1 (RUN_EXIT_1): “Error: unknown key”. Log: /fixture/runs/abc";
+
+  it("sends the fallback's reason with the release and names the first seat's stop too", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: "Simone's Claude seat exited 1 (RUN_EXIT_1): “bad flag”." });
+    const fallback = async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why });
+    expect(await runSimone({ api: f.api, run, fallback })).toMatchObject({ state: "retry", code: "RUN_EXIT_1", zero: true, why: `${why} (First: RUN_EXIT_1.)` });
+    expect(f.calls.at(-1)!.body).toMatchObject({ zero: true, why: `${why} (First: RUN_EXIT_1.)` });
+  });
+
+  it("keeps the first seat's reason when the fallback gave none", async () => {
+    const f = fixture();
+    const run = async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: "Simone's Claude seat exited 1 (RUN_EXIT_1): “bad flag”." });
+    const fallback = async () => ({ log: jsonl(result("")), successful: true });
+    await runSimone({ api: f.api, run, fallback });
+    expect(f.calls.at(-1)!.body.why).toBe("Simone's Claude seat exited 1 (RUN_EXIT_1): “bad flag”. (Then the Codex fallback: no reply.)");
+  });
+
+  it("a crash's own words travel, and a reason holding a credential is replaced whole", async () => {
+    const crashed = fixture();
+    await runSimone({ api: crashed.api, run: async () => { throw new Error("spawn codex EACCES"); } });
+    expect(crashed.calls.at(-1)!.body).toMatchObject({ code: "SIMONE_LAUNCH_FAILED", why: "Simone's Claude seat could not run (SIMONE_LAUNCH_FAILED): “spawn codex EACCES”." });
+    const leaked = fixture();
+    await runSimone({ api: leaked.api, run: async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: "exited 1: VAULTVALUE123" }),
+      hasCredential: (text) => text.includes("VAULTVALUE123") });
+    const sent = leaked.calls.at(-1)!.body.why as string;
+    expect(sent).not.toContain("VAULTVALUE123");
+    expect(sent).toMatch(/held a credential/);
+  });
+
+  it("no reason is invented when the run gave none", async () => {
+    const f = fixture();
+    await runSimone({ api: f.api, run: async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true }) });
+    expect(f.calls.at(-1)!.body.why).toBeUndefined();
+  });
+});
