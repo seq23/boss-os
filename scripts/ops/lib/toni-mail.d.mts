@@ -38,6 +38,8 @@ export function gmailRetryDelay(response: Response, attempt: number): Promise<nu
 export function readGmailJson(url: string, access: string, options?: { sleep?: (ms: number) => Promise<void>; tries?: number; fetch?: typeof fetch }): Promise<Record<string, unknown>>;
 export const TRIAGE_FIELDS: string;
 export const HEADER_READS_PER_SECOND: number;
+export const TONI_GMAIL_TRIES: number;
+export function toniGmailRead(url: string, access: string, options?: { sleep?: (ms: number) => Promise<void>; tries?: number; fetch?: typeof fetch }): Promise<any>;
 export const HEADER_READS_PER_RUN: number;
 export function toniHeaders(ids: string[], access: string, readJson?: (url: string, access: string) => Promise<any>, options?: { parallel?: number; perSecond?: number; sleep?: (ms: number) => Promise<void>; clock?: () => number }): Promise<HeaderRow[]>;
 export function countsLine(job: string, counts: Record<string, DayCounts>, now?: number): string;
