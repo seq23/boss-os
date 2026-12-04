@@ -12,6 +12,10 @@
  *  - idle    : a queue poller's "nothing was waiting" stop (IDLE_STOPS). Counted in one line, not listed:
  *              repo-change ends NOTHING_CLAIMABLE (exit 7) every 20 minutes by design.
  *
+ * It also reads Boss OS's own record of duty failures (D1 `duty_runs`, 4 Dec 2026 redo plan: "the red-jobs list reads
+ * job failures, not just the Mac's exit codes"): many duties exit 0 at launchd level while the duty fails. Those
+ * cannot be read is NAMED STOP [DUTY_RUNS_UNREAD], exit 3, after the section is written saying so first.
+ *
  * Rule 0: a `launchctl list` that cannot be read is NAMED STOP [LAUNCHCTL_UNREAD], exit 2, never "no red jobs".
  * Every readable run writes the section (empty = all clear), so the email can tell a quiet day from a run that
  * never happened (the section is expected daily). A section Boss OS did not keep is NAMED STOP, exit 9.
@@ -139,17 +143,69 @@ export function logsFor(label, { home = homedir(), plistJson = (p) => JSON.parse
     .sort((a, b) => b.mtime - a.mtime);
 }
 
-export function main({ list = () => execFileSync("launchctl", ["list"], { encoding: "utf8" }), logs = logsFor, write = writeMorningSection, log = console.log, err = console.error } = {}) {
+/** A day and a quarter: a daily duty's last run is always inside it, so a job that has since been paused drops out. */
+export const DUTY_WINDOW_MS = 30 * 3600_000;
+
+/**
+ * Boss OS duties whose LAST run failed in the window (D1 `duty_runs`, through /employees/operations `local_jobs`).
+ * Many duties exit 0 at launchd level while the duty itself fails (risk-watch through mac-window, 4 Dec 2026 hostile
+ * review finding 4), so `launchctl list` alone misses them. A duty whose launchd job is already red is not listed
+ * twice. Rule 0: a reply that is not a list, or an empty one (Boss OS has always held dozens), is unread, never
+ * "no duty failed". Pure.
+ */
+export function dutyFailures(localJobs, { now = Date.now(), manifest = null, macRed = new Set() } = {}) {
+  if (!Array.isArray(localJobs) || localJobs.length === 0) throw new Error(`Boss OS returned ${Array.isArray(localJobs) ? "no duty runs at all" : "no list of duty runs"}`);
+  const rows = manifest?.rows ?? [];
+  const out = [];
+  for (const j of localJobs) {
+    if (j?.outcome !== "failed" || !(Number(j.finished_at) >= now - DUTY_WINDOW_MS)) continue;
+    const row = rows.find((r) => r?.trigger?.duty && r.trigger.duty === j.duty_id);
+    if ((row?.trigger?.launchd ?? []).some((l) => macRed.has(l))) continue;
+    const name = row?.name ?? j.name ?? String(j.local_job ?? j.duty_id ?? "a duty").replace(/\.(mjs|sh|js)$/, "").replace(/-/g, " ");
+    const label = `duty:${j.duty_id ?? j.local_job}`;
+    const stop = lastStop(j.reason);
+    if (stop && IDLE_STOPS.includes(stop.code)) { out.push({ label, status: "duty", kind: "idle", code: stop.code, text: "", detail: "", log: null, name }); continue; }
+    if (stop) {
+      const said = scrub(stopSentence(stop.line));
+      out.push({ label, status: "duty", kind: "stopped", code: stop.code, name, log: null, detail: clip(scrub(stop.line)),
+        text: clip(`${name} stopped on its last run: ${said || "it named the reason in its log"}`) });
+      continue;
+    }
+    out.push({ label, status: "duty", kind: "broken", code: null, name, log: null, detail: clip(scrub(lastLine(j.reason))),
+      text: `${name} failed on its last run without naming why; Kendra reads its log.` });
+  }
+  return out;
+}
+
+async function readDutyRuns() {
+  const { bossApi } = await import("./lib/duty-kit.mjs");
+  const api = await bossApi();
+  return (await api.get("/employees/operations"))?.local_jobs;
+}
+const readManifest = () => { try { return JSON.parse(readFileSync(SCHEDULE, "utf8")); } catch { return null; } };
+
+export async function main({ list = () => execFileSync("launchctl", ["list"], { encoding: "utf8" }), logs = logsFor, duties = readDutyRuns, manifest = readManifest, now = Date.now(), write = writeMorningSection, log = console.log, err = console.error } = {}) {
   let text;
   try { text = list(); } catch (e) { err(`NAMED STOP [LAUNCHCTL_UNREAD] launchctl list could not be read (${String(e?.message ?? e).slice(0, 120)}); nothing was judged`); return 2; }
   if (!/\bcom\.seq\./.test(text)) { err("NAMED STOP [LAUNCHCTL_UNREAD] launchctl list holds no com.seq job at all; that is a broken read, not an all clear"); return 2; }
-  const jobs = redRows(text).map((r) => classify({ ...r, logs: logs(r.label) }));
+  const mac = redRows(text).map((r) => classify({ ...r, logs: logs(r.label) }));
+  let duty = [];
+  let unread = null;
+  try { duty = dutyFailures(await duties(), { now, manifest: manifest(), macRed: new Set(mac.map((j) => j.label)) }); }
+  catch (e) { unread = String(e?.message ?? e).replace(/\s+/g, " ").slice(0, 200); }
+  const jobs = [...mac, ...duty];
   const s = sectionLines(jobs);
-  for (const j of jobs) log(`${j.kind.toUpperCase()} ${j.label} exit ${j.status}${j.code ? ` [${j.code}]` : ""}`);
-  try { write("red_jobs", { title: s.broken + s.stopped ? `Kendra: ${s.broken + s.stopped === 1 ? "1 Mac job" : `${s.broken + s.stopped} Mac jobs`} stopped` : "Kendra: every Mac job ran clean", lines: s.lines }); }
+  // Unsure is said first, never folded into an all clear: the Mac's half was read, Boss OS's half was not.
+  if (unread) s.lines.unshift({ text: "Boss OS could not be asked which of its duties failed, so this list may be missing some; Kendra checks it by hand.", links: [] });
+  for (const j of jobs) log(`${j.kind.toUpperCase()} ${j.label} ${j.status === "duty" ? "duty" : `exit ${j.status}`}${j.code ? ` [${j.code}]` : ""}`);
+  const n = s.broken + s.stopped;
+  const title = unread ? `Kendra: ${n === 1 ? "1 job" : `${n} jobs`} stopped; Boss OS duties not read`
+    : n ? `Kendra: ${n === 1 ? "1 job" : `${n} jobs`} stopped` : "Kendra: every Mac job and Boss OS duty ran clean";
+  try { write("red_jobs", { title, lines: s.lines }); }
   catch (e) { err(`NAMED STOP [SECTION_NOT_WRITTEN] the red_jobs section was not kept: ${String(e?.message ?? e).slice(0, 200)}`); return 9; }
-  log(`OUTPUT ${s.broken + s.stopped} red jobs (${s.broken} broken, ${s.stopped} stopped by name, ${s.idle} idle)`);
+  log(`OUTPUT ${n} red jobs (${s.broken} broken, ${s.stopped} stopped by name, ${s.idle} idle; ${duty.length} from Boss OS duties)`);
+  if (unread) { err(`NAMED STOP [DUTY_RUNS_UNREAD] Boss OS duty failures could not be read (${unread}); the section says so and lists the Mac's half only`); return 3; }
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) process.exit(main());
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) process.exit(await main());
