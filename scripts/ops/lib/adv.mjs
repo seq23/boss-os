@@ -46,7 +46,7 @@ export const ADV_DIR = process.env.BOSS_OS_ADV_DIR
   ?? path.join(os.homedir(), ".boss-os", "sourcing", "adv");
 
 /** The SEC asks for a real contact in the User-Agent. `buyer-hunt.mjs` sends the same. */
-const USER_AGENT = process.env.SEC_USER_AGENT ?? "Boss OS research (seq.taylor@gmail.com)";
+const USER_AGENT = process.env.SEC_USER_AGENT ?? "Boss OS research (westpeek.ventures)";
 
 const slug = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 
