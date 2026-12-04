@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classify, lastStop, main, redRows, scrub, sectionLines, stopSentence } from "../scripts/ops/red-jobs.mjs";
+import { DUTY_WINDOW_MS, classify, dutyFailures, lastStop, main, redRows, scrub, sectionLines, stopSentence } from "../scripts/ops/red-jobs.mjs";
 import { MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
@@ -15,6 +15,7 @@ const LIST = [
   "-\t1\tcom.apple.something",
 ].join("\n");
 const T = 1_764_800_000_000;
+const CLEAN = async () => [{ local_job: "risk-watch.mjs", duty_id: "duty_risk_watch", outcome: "ok", finished_at: T, reason: null }];
 const LOGS: Record<string, { path: string; mtime: number; tail: string }[]> = {
   "com.seq.boss-ahrefs-audit": [{ path: "/x/ahrefs.log", mtime: T, tail: "[22:24:12] NAMED STOP [AI_USAGE_EXHAUSTED] every runner is out of usage; it says to try again at 11:27 PM.\nSALVAGE NONE" }],
   "com.seq.boss-repo-change": [{ path: "/x/repo.log", mtime: T, tail: "=== NAMED STOP [NOTHING_CLAIMABLE] no repo change is waiting for this Mac. ===" }],
@@ -85,33 +86,34 @@ describe("red jobs (Kendra, 4 Dec 2026)", () => {
     expect(capped.lines[15]!.text).toBe("5 more stopped jobs are on the Schedule page.");
   });
 
-  it("Rule 0: an unreadable launchctl, or one with no com.seq job, is a named stop and writes nothing", () => {
+  it("Rule 0: an unreadable launchctl, or one with no com.seq job, is a named stop and writes nothing", async () => {
     const writes: unknown[] = [];
     const errs: string[] = [];
-    expect(main({ list: () => { throw new Error("launchctl: boom"); }, write: (...a) => writes.push(a), log: () => {}, err: (s) => errs.push(s) })).toBe(2);
-    expect(main({ list: () => "PID\tStatus\tLabel\n", write: (...a) => writes.push(a), log: () => {}, err: (s) => errs.push(s) })).toBe(2);
+    expect(await main({ duties: CLEAN, list: () => { throw new Error("launchctl: boom"); }, write: (...a) => writes.push(a), log: () => {}, err: (s) => errs.push(s) })).toBe(2);
+    expect(await main({ duties: CLEAN, list: () => "PID\tStatus\tLabel\n", write: (...a) => writes.push(a), log: () => {}, err: (s) => errs.push(s) })).toBe(2);
     expect(writes).toHaveLength(0);
     expect(errs.every((e) => e.startsWith("NAMED STOP [LAUNCHCTL_UNREAD]"))).toBe(true);
   });
 
-  it("a section Boss OS did not keep is exit 9, never a quiet success", () => {
+  it("a section Boss OS did not keep is exit 9, never a quiet success", async () => {
     const errs: string[] = [];
-    const rc = main({ list: () => LIST, logs: (l) => LOGS[l] ?? [], write: () => { throw new Error("NAMED STOP [MORNING_STORE_UNREACHED] x"); }, log: () => {}, err: (s) => errs.push(s) });
+    const rc = await main({ duties: CLEAN, list: () => LIST, logs: (l) => LOGS[l] ?? [], write: () => { throw new Error("NAMED STOP [MORNING_STORE_UNREACHED] x"); }, log: () => {}, err: (s) => errs.push(s) });
     expect(rc).toBe(9);
     expect(errs[0]).toMatch(/SECTION_NOT_WRITTEN/);
   });
 
-  it("writes the red_jobs section with a census line; an all-clear day writes an empty section", () => {
+  it("writes the red_jobs section with a census line; an all-clear day writes an empty section", async () => {
     const out: string[] = [];
     let written: { section: string; data: { title: string; lines: { text: string }[] } } | null = null;
-    expect(main({ list: () => LIST, logs: (l) => LOGS[l] ?? [], write: (section, data) => { written = { section, data }; }, log: (s) => out.push(s), err: () => {} })).toBe(0);
+    expect(await main({ duties: CLEAN, list: () => LIST, logs: (l) => LOGS[l] ?? [], write: (section, data) => { written = { section, data }; }, log: (s) => out.push(s), err: () => {} })).toBe(0);
     expect(written!.section).toBe("red_jobs");
     expect(written!.data.lines).toHaveLength(4);
-    expect(out.at(-1)).toBe("OUTPUT 3 red jobs (2 broken, 1 stopped by name, 1 idle)");
-    expect(written!.data.title).toBe("Kendra: 3 Mac jobs stopped");
-    expect(main({ list: () => "-\t0\tcom.seq.boss-mac-cleanup", logs: () => [], write: (section, data) => { written = { section, data }; }, log: (s) => out.push(s), err: () => {} })).toBe(0);
+    expect(out.at(-1)).toBe("OUTPUT 3 red jobs (2 broken, 1 stopped by name, 1 idle; 0 from Boss OS duties)");
+    expect(written!.data.title).toBe("Kendra: 3 jobs stopped");
+    expect(await main({ duties: CLEAN, list: () => "-\t0\tcom.seq.boss-mac-cleanup", logs: () => [], write: (section, data) => { written = { section, data }; }, log: (s) => out.push(s), err: () => {} })).toBe(0);
     expect(written!.data.lines).toEqual([]);
-    expect(out.at(-1)).toBe("OUTPUT 0 red jobs (0 broken, 0 stopped by name, 0 idle)");
+    expect(out.at(-1)).toBe("OUTPUT 0 red jobs (0 broken, 0 stopped by name, 0 idle; 0 from Boss OS duties)");
+    expect(written!.data.title).toBe("Kendra: every Mac job and Boss OS duty ran clean");
   });
 
   it("the section is expected daily and her morning email shows it as its own block", () => {
@@ -123,5 +125,79 @@ describe("red jobs (Kendra, 4 Dec 2026)", () => {
       morning: { red_jobs: { section: "red_jobs", at: "2026-12-05T12:25:00Z", title: "Kendra: 1 Mac job stopped", lines } } }, Date.parse("2026-12-05T12:40:00Z"));
     expect(note.text).toContain("Kendra: 1 Mac job stopped");
     expect(note.text).toContain(lines[0]!.text);
+  });
+});
+
+describe("red jobs read Boss OS duty failures (4 Dec 2026 redo plan: not just the Mac's exit codes)", () => {
+  const NOW = T + 3600_000;
+  const MANIFEST = { rows: [
+    { name: "Risk watch", trigger: { duty: "duty_risk_watch", launchd: ["com.seq.boss-risk-watch"] } },
+    { name: "Ahrefs audit fix", trigger: { duty: "duty_site_audit_repair", launchd: ["com.seq.boss-ahrefs-audit"] } },
+  ] };
+  // The real 4 Dec 2026 /employees/operations local_jobs shape (latest run per local job).
+  const RUNS = [
+    { local_job: "risk-watch.mjs", duty_id: "duty_risk_watch", name: "Toni: risk watch", outcome: "failed", finished_at: T, reason: "NAMED STOP [BILLING_MAIL_UNREAD] At least one source will be retried" },
+    { local_job: "ahrefs-audit-fix.sh", duty_id: "duty_site_audit_repair", outcome: "failed", finished_at: T, reason: "NAMED STOP [AI_USAGE_EXHAUSTED] every runner is out of usage" },
+    { local_job: "ledger-hunt.mjs", duty_id: "duty_ledger_hunt", name: null, outcome: "failed", finished_at: T, reason: "at completeHunt (file:///Users/x/.boss-os/runtime/scripts/ops/ledger-hunt.mjs:12)" },
+    { local_job: "repo-change.sh", duty_id: "duty_repo_change", outcome: "failed", finished_at: T, reason: "NAMED STOP [NOTHING_CLAIMABLE] nothing waiting" },
+    { local_job: "old.mjs", duty_id: "duty_old", outcome: "failed", finished_at: NOW - DUTY_WINDOW_MS - 1, reason: "NAMED STOP [X_Y] long ago" },
+    { local_job: "fine.mjs", duty_id: "duty_fine", outcome: "ok", finished_at: T, reason: null },
+  ];
+
+  it("a duty that exits 0 at launchd but failed in Boss OS is listed, named from the Schedule, by its own stop", () => {
+    const jobs = dutyFailures(RUNS, { now: NOW, manifest: MANIFEST });
+    const risk = jobs.find((j) => j.label === "duty:duty_risk_watch")!;
+    expect(risk).toMatchObject({ kind: "stopped", code: "BILLING_MAIL_UNREAD", name: "Risk watch" });
+    expect(risk.text).toBe("Risk watch stopped on its last run: At least one source will be retried");
+    expect(jobs.find((j) => j.label === "duty:duty_ledger_hunt")).toMatchObject({ kind: "broken", name: "ledger hunt" });
+    expect(jobs.find((j) => j.label === "duty:duty_repo_change")).toMatchObject({ kind: "idle" });
+    expect(jobs.map((j) => j.label)).not.toContain("duty:duty_old");     // outside the window: paused or not run since
+    expect(jobs.map((j) => j.label)).not.toContain("duty:duty_fine");
+  });
+
+  it("the edge of the window: a run exactly 30 h old is in, one millisecond older is out", () => {
+    const at = (finished_at: number) => dutyFailures([{ ...RUNS[0]!, finished_at }], { now: NOW, manifest: MANIFEST }).length;
+    expect(at(NOW - DUTY_WINDOW_MS)).toBe(1);
+    expect(at(NOW - DUTY_WINDOW_MS - 1)).toBe(0);
+  });
+
+  it("a duty whose launchd job is already red is not listed twice", () => {
+    const jobs = dutyFailures(RUNS, { now: NOW, manifest: MANIFEST, macRed: new Set(["com.seq.boss-ahrefs-audit"]) });
+    expect(jobs.map((j) => j.label)).not.toContain("duty:duty_site_audit_repair");
+    expect(jobs.map((j) => j.label)).toContain("duty:duty_risk_watch");
+  });
+
+  it("Rule 0: no list, or an empty one, is unread, never 'no duty failed'", () => {
+    expect(() => dutyFailures(undefined)).toThrow(/no list/);
+    expect(() => dutyFailures({ error: "x" })).toThrow(/no list/);
+    expect(() => dutyFailures([])).toThrow(/no duty runs/);
+  });
+
+  it("main lists Mac and duty failures together in one section", async () => {
+    const out: string[] = [];
+    let written: { title: string; lines: { text: string }[] } | null = null;
+    const rc = await main({ list: () => LIST, logs: (l) => LOGS[l] ?? [], duties: async () => RUNS, manifest: () => MANIFEST, now: NOW,
+      write: (_s, d) => { written = d; }, log: (s) => out.push(s), err: () => {} });
+    expect(rc).toBe(0);
+    // ahrefs is red at launchd (exit 13) AND failed as a duty: listed once, from the Mac side.
+    expect(written!.lines.filter((l) => /Ahrefs|ahrefs/.test(l.text))).toHaveLength(1);
+    expect(written!.lines.some((l) => l.text.startsWith("Risk watch stopped on its last run"))).toBe(true);
+    expect(out.at(-1)).toBe("OUTPUT 5 red jobs (3 broken, 2 stopped by name, 2 idle; 3 from Boss OS duties)");
+  });
+
+  it("outage: Boss OS unreachable still writes the Mac's half, says the duties were not read first, and exits 3", async () => {
+    const errs: string[] = [];
+    let written: { title: string; lines: { text: string }[] } | null = null;
+    const rc = await main({ list: () => LIST, logs: (l) => LOGS[l] ?? [], duties: async () => { throw new Error("NAMED STOP [UNLOCK_FAILED] Boss OS refused the passcode (503)."); },
+      manifest: () => MANIFEST, now: NOW, write: (_s, d) => { written = d; }, log: () => {}, err: (s) => errs.push(s) });
+    expect(rc).toBe(3);
+    expect(written!.lines[0]!.text).toMatch(/could not be asked which of its duties failed/);
+    expect(written!.title).toBe("Kendra: 3 jobs stopped; Boss OS duties not read");
+    expect(errs.at(-1)).toMatch(/^NAMED STOP \[DUTY_RUNS_UNREAD\]/);
+    // An all-clear Mac with Boss OS down is never "ran clean".
+    const rc2 = await main({ list: () => "-\t0\tcom.seq.boss-mac-cleanup", logs: () => [], duties: async () => [], manifest: () => MANIFEST, now: NOW,
+      write: (_s, d) => { written = d; }, log: () => {}, err: () => {} });
+    expect(rc2).toBe(3);
+    expect(written!.title).not.toMatch(/ran clean/);
   });
 });

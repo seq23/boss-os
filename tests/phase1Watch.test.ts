@@ -17,7 +17,7 @@ import { headersFrom, isTriage, openAll } from "./helpers/toniTriage";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morning.mjs";
 import { alarmReading, alarmTargets } from "../src/shared/boss/scorecard/scorecard.mjs";
-import { outcomeAlarms } from "../scripts/ops/scorecard-monday.mjs";
+import { ALARM_MIN_ROWS, outcomeAlarms } from "../scripts/ops/scorecard-monday.mjs";
 
 const NOW = Date.parse("2026-11-20T14:00:00Z");
 const GH_FAIL = (id: string, date: string) => ({ id, from_domain: "github.com", subject: "[GitHub] We had a problem billing your account", date, kind: "payment_failed", vendor: "GitHub", detail: "The card was declined for the seq23 account, attempt 3 of 3." });
@@ -458,6 +458,21 @@ describe("outcome alarms: a live result past its floor is said the same morning,
     raw = 7;
     await outcomeAlarms({ sc, state, ctx: {}, today: "2026-11-22", dry: false, read, write });
     expect(written[1].lines[0]).toMatch(/^Demo leads \(Spry Labs\) is back at its floor: 7/);
+  });
+
+  it("minimum rows: nothing on track to watch is a named stop that says the scorecard's mix, never a plain zero (4 Dec 2026)", async () => {
+    const errs: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((s: string) => { errs.push(s); });
+    const none = { rows: { "demo-leads": { state: "Too early", record }, "other-row": { state: "No number", record } } };
+    try {
+      expect(await outcomeAlarms({ sc, state: none, ctx: {}, today: "2026-11-20", dry: false, read: async () => ({ raw: 9 }), write: () => { throw new Error("must not write"); } })).toBe(2);
+      expect(await outcomeAlarms({ sc, state: null, ctx: {}, today: "2026-11-20", dry: true, read: async () => ({ raw: 9 }), write: () => { throw new Error("must not write"); } })).toBe(2);
+    } finally { spy.mockRestore(); }
+    expect(errs[0]).toMatch(/^NAMED STOP \[ALARMS_WATCH_NOTHING\] the outcome alarms watch 0 of 2 scorecard rows \(fewer than 1\): 1 Too early, 1 No number\./);
+    expect(errs[1]).toMatch(/no judged rows at all/);
+    // The floor itself: exactly one on-track row is watched and passes.
+    expect(ALARM_MIN_ROWS).toBe(1);
+    expect(await outcomeAlarms({ sc, state, ctx: {}, today: "2026-11-20", dry: true, read: async () => ({ raw: 9 }), write: () => ({}) })).toBe(0);
   });
 
   it("rows on track but none readable is a named stop, never a quiet green", async () => {
