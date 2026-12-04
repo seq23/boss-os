@@ -129,3 +129,12 @@ describe("her launcher takes the lane", () => {
     expect(finishAt).toBeGreaterThan(laneAt);
   });
 });
+
+describe("the lane is one of her guard files", () => {
+  it("an agent branch that changes lib/noelle-fallback.sh (say, to give the Codex lane the network) is refused like noelle.sh", async () => {
+    // @ts-expect-error plain .mjs script, no types
+    const { protectedChiefPath, chiefSignoff } = await import("../scripts/ops/simone/chief-signoff.mjs");
+    expect(protectedChiefPath("scripts/ops/lib/noelle-fallback.sh")).toBe(true);
+    expect(chiefSignoff({ head: "a".repeat(40), branch: "noelle/lane", paths: ["scripts/ops/lib/noelle-fallback.sh"], messages: ["Open the lane"], body: "", comments: [] })).toBe("PROTECTED_PATH");
+  });
+});
