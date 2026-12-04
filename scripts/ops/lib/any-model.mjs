@@ -129,12 +129,17 @@ export function agyUsage({ run = spawnSync } = {}) {
 }
 
 /** agy_gemini / agy_claude: one read-only plan-mode turn. Returns `{ text }` or `{ why }`. */
+/** agy's per-call settings: never spend Google AI credits (useG1Credits), whatever its settings file says. */
+export const AGY_SETTINGS = JSON.stringify({ useG1Credits: false });
+
 export function agySeat(prompt, { env = process.env, run = spawnSync, model } = {}) {
   if (prompt.length > AGY_MAX_PROMPT) return { why: `prompt is ${prompt.length} chars, past the argv limit`, skipped: true };
   const dir = mkdtempSync(join(tmpdir(), "any-model-agy-"));
   try {
     const childEnv = Object.fromEntries(Object.entries(env).filter(([k]) => !CREDENTIAL.test(k)));
-    const r = run("agy", [`-p=${prompt}`, "--model", model, "--mode", "plan", "--output-format", "text", "--print-timeout", `${AGY_PRINT_TIMEOUT_S}s`],
+    // Google AI credits are for Google Flow only (her ruling, 4 Dec 2026): passed on every call, so a reset of agy's
+    // own settings file can never let a spent allowance answer by spending credits.
+    const r = run("agy", [`-p=${prompt}`, "--model", model, "--mode", "plan", "--output-format", "text", "--print-timeout", `${AGY_PRINT_TIMEOUT_S}s`, "--settings", AGY_SETTINGS],
       { encoding: "utf8", timeout: (AGY_PRINT_TIMEOUT_S + 15) * 1000, env: childEnv, cwd: dir, maxBuffer: 16 * 1024 * 1024 });
     if (r.error || r.status !== 0) return { why: spawnWhy(r) };
     const text = String(r.stdout ?? "").trim();

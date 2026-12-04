@@ -201,7 +201,9 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
     const seen: any = {};
     const out = agySeat("p", { env: { GEMINI_API_KEY: "k", PATH: "/bin" }, model: "gemini-4-hydrogen-medium", run: (_b: string, args: string[], opts: any) => { seen.args = args; seen.opts = opts; return { status: 0, stdout: "OK\n" }; } });
     expect(out).toEqual({ text: "OK" });
-    expect(seen.args).toEqual(["-p=p", "--model", "gemini-4-hydrogen-medium", "--mode", "plan", "--output-format", "text", "--print-timeout", "150s"]);
+    expect(seen.args).toEqual(["-p=p", "--model", "gemini-4-hydrogen-medium", "--mode", "plan", "--output-format", "text", "--print-timeout", "150s", "--settings", '{"useG1Credits":false}']);
+    // Google AI credits are for Google Flow only: every agy call says so itself, never trusting agy's settings file.
+    expect(JSON.parse(seen.args[seen.args.indexOf("--settings") + 1])).toEqual({ useG1Credits: false });
     expect(seen.opts.timeout).toBe(165_000);
     expect(seen.opts.env.GEMINI_API_KEY).toBeUndefined();
     expect(agySeat("p", { run: () => ({ error: Object.assign(new Error("t"), { code: "ETIMEDOUT" }) }), model: "m" })).toEqual({ why: "timed out" });

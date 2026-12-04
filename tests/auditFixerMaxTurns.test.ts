@@ -24,7 +24,7 @@ function runFixer(extra: Record<string, string>) {
   const calls = join(home, "ai-run-calls");
   const w = (name: string, body: string) => { writeFileSync(join(bin, name), `#!/bin/bash\n${body}\n`); chmodSync(join(bin, name), 0o755); };
   w("ai-run", `role=""; while [ $# -gt 0 ]; do case "$1" in --role) role="$2"; shift 2;; --) break;; *) shift;; esac; done
-printf 'role=%s args=%s\\n' "$role" "\${AI_RUN_CLAUDE_ARGS-<unset>}" >> "${calls}"; exit 1`);
+printf 'role=%s args=%s\\n' "$role" "\${AI_RUN_CLAUDE_ARGS-<unset>}" >> "${calls}"; printf 'role=%s routine=%s\\n' "$role" "\${AI_RUN_ROUTINE-<unset>}" >> "${calls}.routine"; exit 1`);
   w("gh", "exit 0");
   w("curl", "printf 200");
   writeFileSync(join(home, "prompt.md"), "Do the thing.\n");
@@ -36,7 +36,8 @@ printf 'role=%s args=%s\\n' "$role" "\${AI_RUN_CLAUDE_ARGS-<unset>}" >> "${calls
     timeout: 60000,
   });
   const lines = existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").filter(Boolean) : [];
-  return { rc: r.status, out: `${r.stdout}${r.stderr}`, worker: lines.filter((l) => l.startsWith("role=worker ")) };
+  const routine = existsSync(`${calls}.routine`) ? readFileSync(`${calls}.routine`, "utf8").trim().split("\n").filter(Boolean) : [];
+  return { rc: r.status, out: `${r.stdout}${r.stderr}`, worker: lines.filter((l) => l.startsWith("role=worker ")), routine };
 }
 
 it("the repair call carries --max-turns (default 250, override honoured); a bad value never reaches the worker", () => {
@@ -55,6 +56,13 @@ it("the repair call carries --max-turns (default 250, override honoured); a bad 
   expect(bad.worker).toEqual([]);
   expect(bad.out).toMatch(/NAMED STOP \[BAD_MAX_TURNS\]/);
   expect(bad.rc).toBe(5);
+}, 120000);
+
+it("a scheduled repair is a routine ai-run call (AI_RUN_ROUTINE=1), unless the caller says otherwise", () => {
+  const dflt = runFixer({});
+  expect(dflt.routine.filter((l) => l.startsWith("role=worker ")), dflt.out).toEqual(["role=worker routine=1"]);
+  const byHand = runFixer({ AI_RUN_ROUTINE: "0" });
+  expect(byHand.routine.filter((l) => l.startsWith("role=worker "))).toEqual(["role=worker routine=0"]);
 }, 120000);
 
 /**
