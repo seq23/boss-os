@@ -321,3 +321,43 @@ export function macWindowWords(cls) {
   if (w.length === 2 && w[0][1] === 1440 && w[1][0] === 0) return `${t(w[0][0])} to ${t(w[1][1] - 1)}`;
   return w.map(([a, b]) => `${t(a)} to ${t(b - 1)}`).join(" and ");
 }
+
+// ─── CAN THIS MORNING'S WORK STILL BE DONE? (4 Dec 2026, Camille's briefing late again) ─────────
+//
+// THE ONE ANSWER every reader of a waiting morning run consults. Three deadlines had been invented
+// where they were written (the reaper's silence floor, 15 Sep; the usage-reset hold, 30 Nov; the
+// claim deadline, 2 Dec) and only the last knew the morning email was waiting, so on 4 Dec a
+// briefing parked on a seat out of usage until 06:59 Central was held as a "wait" all morning and the
+// email went at its 07:45 cap without it. Nothing here is invented: the last moment a claim can still
+// make the morning is her Mac's rest (`MAC_REST[0]`, when the claimer stops taking work) less one of
+// its polls (`MAC_POLL_EVERY_MS`), so a wait that ends after it cannot be claimed in time.
+// validate:claim-deadline holds the arithmetic (this + the worst briefing run ≤ the email's cap).
+
+/** Minute of the Central day after which a claim cannot make the morning: 06:55. */
+export const MORNING_LAST_START = MAC_REST[0] - MAC_POLL_EVERY_MS / 60_000;
+
+/** The instant the Central clock reads `MORNING_LAST_START` on the day holding `at`. Pure. */
+export function morningLastStart(at) {
+  const w = wallClock(at, CENTRAL);
+  return instantAt(CENTRAL, w.y, w.m, w.d, Math.floor(MORNING_LAST_START / 60), MORNING_LAST_START % 60);
+}
+
+/**
+ * The last start of the morning a run parked at `at` is waiting for: that day's when `at` is at or
+ * before it, else the next day's (a run parked after the morning serves the next one). Pure.
+ */
+export function morningLastStartAfter(at) {
+  const ms = toMs(at);
+  const today = morningLastStart(ms);
+  if (ms <= today) return today;
+  const w = wallClock(ms, CENTRAL);
+  return instantAt(CENTRAL, w.y, w.m, w.d + 1, Math.floor(MORNING_LAST_START / 60), MORNING_LAST_START % 60);
+}
+
+/**
+ * Can morning work parked at `parkedAt` still be claimed in time if it may start at `startsAt` (a
+ * usage reset, a retry slot)? False once `startsAt` is at or past that morning's last start. Pure.
+ */
+export function morningStillPossible(parkedAt, startsAt) {
+  return toMs(startsAt) < morningLastStartAfter(parkedAt);
+}

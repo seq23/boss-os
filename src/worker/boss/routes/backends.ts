@@ -12,7 +12,7 @@
  */
 
 import { spentCooldownSeconds, isPlanSpent } from "../backends/spent";
-import { selfStarted, usageWait } from "../queue/freeRung";
+import { morningCannotWait, selfStarted, usageWait } from "../queue/freeRung";
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
@@ -903,9 +903,11 @@ backends.post("/report", async (c) => {
       let input: Record<string, any> = {};
       try { input = task?.input ? (JSON.parse(task.input) as Record<string, any>) : {}; } catch { input = {}; }
       const self = task ? (await selfStarted(c.env, task, input).catch(() => ({ self: false }))).self : false;
-      if (task && self) {
-        const at0 = Date.now();
-        const until = at0 + spentCooldownSeconds(spentEvidence.retry_after_seconds) * 1000;
+      const at0 = Date.now();
+      const until = at0 + spentCooldownSeconds(spentEvidence.retry_after_seconds) * 1000;
+      // Morning work whose reset lands after the morning's last start is not a wait (4 Dec 2026): it
+      // falls through and fails out loud below, in time for the morning email to say so.
+      if (task && self && !morningCannotWait(input, until, at0)) {
         const notice = (optionalText(spentEvidence.notice) ?? "").slice(0, 300) || null;
         const closed = await c.env.DB
           .prepare(`UPDATE backend_runs SET status = 'cancelled', finished_at = ?, error = ? WHERE id = ? AND finished_at IS NULL AND status = 'running'`)

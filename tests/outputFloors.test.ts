@@ -203,6 +203,25 @@ describe("a run held for a usage reset is a wait, not a fault (30 Nov 2026, alar
   });
 });
 
+describe("a morning run held for a reset that cannot make the morning is not a wait (4 Dec 2026)", () => {
+  // The briefing parked at 04:00 Central on 4 Dec; the seat was out of usage until 06:59 Central (12:59Z).
+  const parkedAt = Date.parse("2026-12-04T10:00:00Z");
+  const reset = Date.parse("2026-12-04T12:59:00Z");
+  const readAt = Date.parse("2026-12-04T11:00:00Z");
+  const briefing = { started_at: parkedAt, parked_at: parkedAt, claimed_at: null, parked: true, morning: true, seat_exhausted_until: reset };
+  it("Kendra and Today read it as too late, never 'waiting for a usage limit to reset'", () => {
+    expect(heldForReset(briefing, readAt)).toEqual({ held: false, until: reset, tooLate: true });
+    const v = staleTaskVerdict(briefing, null, readAt);
+    expect(v).toMatchObject({ stale: true, why: "reset_too_late", until: reset });
+    expect(staleTaskText({ title: "Executive Intelligence Report", parked_on: "bk_claude_code" }, v)).toMatch(/parked on bk_claude_code, which is out of usage until .*06:59 Central: too late for the morning/);
+  });
+  it("a reset that lands before the morning's last start is still a wait; other work is still held", () => {
+    const early = Date.parse("2026-12-04T11:30:00Z");
+    expect(heldForReset({ ...briefing, seat_exhausted_until: early }, readAt)).toEqual({ held: true, until: early });
+    expect(heldForReset({ ...briefing, morning: false }, readAt)).toEqual({ held: true, until: reset });
+  });
+});
+
 describe("owner emails that fail (G1)", () => {
   const wynn = (at: string, ok: boolean) => ({ app: "West Peek OS", subject: "Wynn: TLC: this week's brands, 0 to approve · TLC-Z8N66X", ok, detail: ok ? null : "resend rejected the send (HTTP 401)", at });
   it("alarms on two failures in a row with app, subject kind and error class, and no body or address", () => {

@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { all, insertTask, row, uid } from "./helpers";
 import { isSilent, isUnclaimed, reapSilentRuns, silenceAllowedMs, REAP_FLOOR_MS, UNCLAIMED_ALLOWED_MS, MORNING_CLAIM_ALLOWED_MS } from "../../src/worker/boss/backends/reap";
-import { CLAIM_POLLS, unclaimedReason } from "../../src/worker/boss/backends/claimDeadline";
+import { CLAIM_POLLS, silenceDeadline, unclaimedReason } from "../../src/worker/boss/backends/claimDeadline";
 import { MAC_POLL_EVERY_MS } from "../../src/shared/boss/schedule/clock.mjs";
 
 /**
@@ -270,5 +270,75 @@ describe("the reaper on the five-minute tick and the morning's briefing", () => 
     expect((await reapSilentRuns(env as never, at(4, 25))).reaped).not.toContain(id);
     expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
     await seenMac(null);
+  });
+});
+
+/*
+ * A WAIT THAT CANNOT END IN TIME IS NOT A WAIT (4 Dec 2026). The briefing parked at 04:00 on a seat out
+ * of usage until 06:59 Central was held as a wait all morning (the 30 Nov rule) and the email went at
+ * its 07:45 cap without it. Morning work whose reset lands at or after the morning's last start (06:55,
+ * clock.mjs) is judged now, with the seat and its reset in the sentence.
+ */
+describe("a briefing held for a usage reset that cannot make the morning", () => {
+  it("the pure rule: judged when the reset lands at or after 06:55, still a wait when it lands before", () => {
+    const run = { claimed_at: null, started_at: at(4), input: BRIEFING };
+    expect(unclaimedReason({ ...run, seat_exhausted_until: at(6, 59) }, at(4, 5), at(4, 5))).toBe("reset_too_late");
+    expect(unclaimedReason({ ...run, seat_exhausted_until: at(6, 55) }, at(4, 5), at(4, 5))).toBe("reset_too_late");
+    expect(unclaimedReason({ ...run, seat_exhausted_until: at(6, 54) }, at(4, 5), at(4, 5))).toBeNull();
+    // Her 30 Nov rule stands for work with no morning to miss.
+    expect(unclaimedReason({ ...run, input: JSON.stringify({ delivers: "practice_week" }), seat_exhausted_until: at(12) }, at(4, 5), at(4, 5))).toBeNull();
+  });
+
+  it("the reaper fails it with the seat and its reset, and queues no retry while every briefing seat is out", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
+    await seenMac(at(4, 25));
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id IN ('bk_claude_code','bk_codex')`).bind(at(6, 59)).run();
+    const { id, task } = await parkedBriefing(at(4));
+    const r = await reapSilentRuns(env as never, at(4, 25));
+    expect(r.reaped).toContain(id);
+    const run = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, id);
+    expect(run.status).toBe("failed");
+    expect(run.error).toMatch(/parked on bk_claude_code, which is out of usage until .*06:59 Central: too late for the morning/);
+    expect((await row<any>(`SELECT status, error FROM tasks WHERE id = ?`, task)).status).toBe("failed");
+    const ev = await row<any>(`SELECT detail FROM system_events WHERE event = 'run_never_claimed' AND entity_id = ? ORDER BY ts DESC LIMIT 1`, task);
+    expect(JSON.parse(ev.detail)).toMatchObject({ reason: "reset_too_late", seat_exhausted_until: at(6, 59) });
+    expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(0);
+    const retry = await row<any>(`SELECT detail FROM system_events WHERE event = 'reaped_briefing_retry' ORDER BY ts DESC LIMIT 1`);
+    expect(JSON.parse(retry.detail).why).toMatch(/every AI seat that writes the briefing is out of usage/);
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id IN ('bk_claude_code','bk_codex')`).run();
+    await seenMac(null);
+  });
+
+  it("with Codex's seat free, the reaped briefing is retried and walks the ladder from the top", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
+    await seenMac(at(4, 25));
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_claude_code'`).bind(at(6, 59)).run();
+    const { id } = await parkedBriefing(at(4));
+    expect((await reapSilentRuns(env as never, at(4, 25))).reaped).toContain(id);
+    expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(1);
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_claude_code'`).run();
+    await seenMac(null);
+  });
+
+  it("a reset that lands in time is still a wait: the run stays parked", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
+    await seenMac(at(4, 25));
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_claude_code'`).bind(at(5, 30)).run();
+    const { id } = await parkedBriefing(at(4));
+    expect((await reapSilentRuns(env as never, at(4, 25))).reaped).not.toContain(id);
+    expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_claude_code'`).run();
+    await seenMac(null);
+  });
+});
+
+describe("a claimed morning run's silence is judged by the morning's last start", () => {
+  it("capped at 06:55 when it asked for long, never under the floor, untouched for other work", () => {
+    const long = 3 * HOUR;
+    expect(silenceDeadline(at(4), long, REAP_FLOOR_MS, BRIEFING)).toBe(at(6, 55));
+    expect(silenceDeadline(at(4), long, REAP_FLOOR_MS, JSON.stringify({ delivers: "practice_week" }))).toBe(at(4) + long);
+    expect(silenceDeadline(at(6, 30), long, REAP_FLOOR_MS, BRIEFING)).toBe(at(6, 30) + REAP_FLOOR_MS);
+    expect(isSilent({ claimed_at: at(4), requested: JSON.stringify({ max_seconds: 5400 }), input: BRIEFING }, at(6, 56))).toBe(true);
+    expect(isSilent({ claimed_at: at(4), requested: JSON.stringify({ max_seconds: 5400 }), input: null }, at(6, 56))).toBe(false);
   });
 });

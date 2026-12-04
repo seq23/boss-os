@@ -13,7 +13,7 @@
  * Every alarm belongs to Kendra (emp_continuity, Systems). It reaches her Today screen only when
  * she alone can fix it (`hers`), e.g. a credential only she holds.
  */
-import { CENTRAL, dayOf, wallClock, macLooksAt, MAC_POLL_CLASS } from "../schedule/clock.mjs";
+import { CENTRAL, dayOf, wallClock, macLooksAt, MAC_POLL_CLASS, morningStillPossible, formatIn } from "../schedule/clock.mjs";
 
 export const KENDRA = "emp_continuity";
 export const DEFAULT_OUTPUT_RUNS = 2;
@@ -186,6 +186,19 @@ export function heldForReset(run, now) {
   if (!run?.parked) return { held: false, until: null };
   const until = Number(run.seat_exhausted_until);
   if (run.seat_exhausted_until == null || !Number.isFinite(until) || until <= now) return { held: false, until: null };
+  /*
+   * A WAIT THAT CANNOT END IN TIME IS NOT A WAIT (4 Dec 2026). The rule above was written for work
+   * with no morning to miss. Camille's briefing (`morning`: the run fills what the morning email
+   * waits on) parked at 04:00 on a seat out of usage until 06:59 Central was held all morning: the
+   * reset left one minute before her Mac stops taking work and the email went without it at 07:45.
+   * Morning work whose reset lands at or after that morning's last start (clock.mjs
+   * `morningStillPossible`) is not held; `tooLate` says why, so every reader can say the same thing.
+   */
+  if (run.morning) {
+    const parkedAt = Number(run.parked_at ?? run.started_at);
+    const from = Number.isFinite(parkedAt) && parkedAt > 0 ? parkedAt : now;
+    if (!morningStillPossible(from, until)) return { held: false, until, tooLate: true };
+  }
   return { held: true, until };
 }
 
@@ -211,6 +224,7 @@ export function staleTaskVerdict(task, usualMs, now) {
     const polling = pollingHoursMs(from, now);
     const hold = heldForReset(task, now);
     if (hold.held) return { stale: false, why: "waiting_for_reset", until: hold.until, waited, polling };
+    if (hold.tooLate) return { stale: true, why: "reset_too_late", until: hold.until, waited, polling };
     if (polling > NEVER_CLAIMED_POLLING_MS) return { stale: true, why: "never_claimed", waited, polling };
     return { stale: false, why: "waiting_for_seat", waited, polling };
   }
@@ -235,6 +249,11 @@ export function staleTaskText(task, verdict) {
   if (verdict.why === "never_claimed") {
     const seat = task.parked_on || "a seat";
     return `"${title}" has been waiting ${hm(verdict.waited)} for ${seat} to pick it up; no machine ever claimed it.`;
+  }
+  if (verdict.why === "reset_too_late") {
+    const seat = task.parked_on || "its seat";
+    const at = Number.isFinite(Number(verdict.until)) ? formatIn(Number(verdict.until), { hour: "2-digit", minute: "2-digit", hour12: false, month: "short", day: "numeric" }) : "later";
+    return `"${title}" is parked on ${seat}, which is out of usage until ${at} Central: too late for the morning it was due for.`;
   }
   const seat = task.seat || "no seat recorded";
   const why = verdict.why === "twice_usual"

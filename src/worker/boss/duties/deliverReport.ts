@@ -10,7 +10,9 @@ import { dayIdInZone, wallClock, weekIdInZone, OWNER_TIMEZONE } from "@shared/bo
 import { materialiseDueDuties } from "./materialise";
 import { macLastSeen, MAC_SEEN_MS } from "../queue/freeRung";
 import { claimerTakesWorkAt } from "../backends/claimDeadline";
-import { MAC_REST } from "../../../shared/boss/schedule/clock.mjs";
+import { MAC_REST, formatIn } from "../../../shared/boss/schedule/clock.mjs";
+import { isPlanSpent } from "../backends/spent";
+import { BRIEFING_LADDER_IDS } from "./briefingLadder";
 import { sourcesReachable, type Reach } from "./floors";
 import {
   applyMarketData, assessBriefing, checkedThrough, stripExcludedSections, briefingFloor, BRIEFING_FLOOR,
@@ -452,6 +454,21 @@ async function tomorrowsRun(env: Env): Promise<string> {
 }
 
 /**
+ * When every seat on the briefing's ladder is out of usage, the earliest of their resets; null when
+ * any seat can take work (or a seat's row is missing, so the dispatch's own guard decides). Pure.
+ */
+export function ladderOutUntil(seats: Array<{ id: string; exhausted_until?: number | null }>, now: number, ladder: readonly string[] = BRIEFING_LADDER_IDS): number | null {
+  if (ladder.length === 0) return null;
+  let earliest: number | null = null;
+  for (const id of ladder) {
+    const row = seats.find((s) => s.id === id);
+    if (!row || !isPlanSpent(row, now)) return null;
+    earliest = Math.min(earliest ?? Infinity, row.exhausted_until as number);
+  }
+  return earliest;
+}
+
+/**
  * Re-queue the briefing after a failed delivery, at most three attempts a morning and none after
  * noon Central, and ONLY when something can claim it (2 Dec 2026): her Mac seen polling recently and
  * its claimer inside its hours. A retry nothing can claim re-arms the morning email's wait for a run
@@ -471,6 +488,21 @@ export async function retryFailedBriefing(
   }
   if (seenAt === null || now - seenAt >= MAC_SEEN_MS) {
     return { queued: false, why: `No retry: your Mac has not checked for work ${seenAt === null ? "at all" : "in the last half hour"}, so nothing would claim it; ${await tomorrowsRun(env)} is the next attempt.` };
+  }
+  /*
+   * NOR WHEN EVERY SEAT THAT COULD WRITE IT IS OUT OF USAGE (4 Dec 2026). A retry parked on a spent
+   * seat re-arms the morning email's wait for a run that cannot move; the dispatch would only park it
+   * again. When one seat is free, the retry's own dispatch walks the ladder from the top.
+   */
+  const { results: seats } = await env.DB
+    .prepare(`SELECT id, exhausted_until FROM execution_backends WHERE id IN (${BRIEFING_LADDER_IDS.map(() => "?").join(",")})`)
+    .bind(...BRIEFING_LADDER_IDS)
+    .all<{ id: string; exhausted_until: number | null }>()
+    .catch(() => ({ results: [] as { id: string; exhausted_until: number | null }[] }));
+  const outUntil = ladderOutUntil(seats ?? [], now);
+  if (outUntil !== null) {
+    const at = formatIn(outUntil, { hour: "2-digit", minute: "2-digit", hour12: false, month: "short", day: "numeric" });
+    return { queued: false, why: `No retry: every AI seat that writes the briefing is out of usage until at least ${at} Central, so a retry could not run; ${await tomorrowsRun(env)} is the next attempt.` };
   }
   const dayStart = now - ((wc.h * 60 + wc.min) * 60_000);
   const attempts = await env.DB

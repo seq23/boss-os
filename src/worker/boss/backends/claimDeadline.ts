@@ -1,4 +1,4 @@
-import { CENTRAL, MAC_POLL_CLASS, MAC_POLL_EVERY_MS, MAC_REST, formatIn, instantAt, macLooksAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
+import { CENTRAL, MAC_POLL_CLASS, MAC_POLL_EVERY_MS, MAC_REST, formatIn, instantAt, macLooksAt, morningLastStartAfter, wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { heldForReset } from "../../../shared/boss/alarms/rules.mjs";
 
 /**
@@ -28,7 +28,11 @@ import { heldForReset } from "../../../shared/boss/alarms/rules.mjs";
  *    her Mac's rest), and is failed there, before the email's 07:10 run reads it.
  *  - Everything else keeps a day (`UNCLAIMED_ALLOWED_MS`): a Mac away for a night or a weekend must not
  *    come back to a wall of failed duties; that work has no morning to miss.
- *  - A run held for its seat's usage reset is a wait, never a failure (`heldForReset`, 30 Nov 2026).
+ *  - A run held for its seat's usage reset is a wait, never a failure (`heldForReset`, 30 Nov 2026) —
+ *    UNLESS it is morning work and the reset lands at or after the morning's last start (clock.mjs
+ *    `morningLastStart`, 06:55 Central): then it is `reset_too_late` and failed now, in time for the
+ *    morning email to say so (4 Dec 2026: a briefing parked at 04:00 on a seat out until 06:59 read
+ *    `running` all morning and the email went at its 07:45 cap without it).
  */
 
 /** Missed polls before work the morning waits on counts as passed over: four is past coincidence. */
@@ -43,7 +47,7 @@ export const MORNING_CLAIM_ALLOWED_MS = CLAIM_POLLS * MAC_POLL_EVERY_MS;
  */
 export const UNCLAIMED_ALLOWED_MS = 24 * 60 * 60 * 1000;
 
-export type UnclaimedReason = "passed_over" | "hours_closed" | "a_day";
+export type UnclaimedReason = "passed_over" | "hours_closed" | "reset_too_late" | "a_day";
 
 export interface ParkedRun {
   claimed_at: number | null;
@@ -79,9 +83,12 @@ export function claimerTakesWorkAt(now: number): boolean {
  */
 export function unclaimedReason(run: ParkedRun, macSeenAt: number | null, now: number): UnclaimedReason | null {
   if (run.claimed_at !== null && run.claimed_at !== undefined) return null;
-  if (heldForReset({ parked: true, seat_exhausted_until: run.seat_exhausted_until }, now).held) return null;
+  const morning = morningWork(run.input);
+  const hold = heldForReset({ parked: true, seat_exhausted_until: run.seat_exhausted_until, morning, parked_at: run.started_at }, now);
+  if (hold.held) return null;
+  if (hold.tooLate) return "reset_too_late";
   if (now - run.started_at > UNCLAIMED_ALLOWED_MS) return "a_day";
-  if (!morningWork(run.input)) return null;
+  if (!morning) return null;
   const passedAt = run.started_at + MORNING_CLAIM_ALLOWED_MS;
   if (now >= passedAt && macSeenAt !== null && macSeenAt >= passedAt) return "passed_over";
   if (now >= claimerHoursCloseAfter(run.started_at)) return "hours_closed";
@@ -100,11 +107,31 @@ function waited(ms: number): string {
   return `${hours} hours`;
 }
 
+const centralWords = (ms: number) => formatIn(ms, { hour: "2-digit", minute: "2-digit", hour12: false, month: "short", day: "numeric" });
+
+/**
+ * When a CLAIMED run counts as silent. Twice what it asked for, floor `floorMs` (reap.ts); morning
+ * work is also judged by the morning's last start (clock.mjs), never past it unless the floor says
+ * so, so a quiet claimed briefing is failed while a retry can still be claimed in time. Pure.
+ */
+export function silenceDeadline(claimedAt: number, allowedMs: number, floorMs: number, input: string | null | undefined): number {
+  if (!morningWork(input)) return claimedAt + allowedMs;
+  const cutoff = morningLastStartAfter(claimedAt) - claimedAt;
+  return claimedAt + Math.max(floorMs, Math.min(allowedMs, cutoff));
+}
+
 /** The sentence the failed run and its task carry: facts, not a guess. Pure. */
-export function unclaimedSentence(reason: UnclaimedReason, startedAt: number, macSeenAt: number | null, now: number): string {
+export function unclaimedSentence(
+  reason: UnclaimedReason, startedAt: number, macSeenAt: number | null, now: number,
+  seat: { backend_id?: string | null; until?: number | null } = {},
+): string {
+  if (reason === "reset_too_late") {
+    const until = seat.until != null ? `${centralWords(seat.until)} Central` : "after the morning";
+    return `This run was parked on ${seat.backend_id ?? "its seat"}, which is out of usage until ${until}: too late for the morning it was due for, because her Mac stops taking work at ${String(Math.floor(MAC_REST[0] / 60)).padStart(2, "0")}:${String(MAC_REST[0] % 60).padStart(2, "0")} Central. The work did not happen; it was stopped now so the morning does not wait on it.`;
+  }
   const seen = macSeenAt === null
     ? "Her Mac has never been seen polling."
-    : `Her Mac was last seen polling at ${formatIn(macSeenAt, { hour: "2-digit", minute: "2-digit", hour12: false, month: "short", day: "numeric" })} Central.`;
+    : `Her Mac was last seen polling at ${centralWords(macSeenAt)} Central.`;
   const head = `No device claimed this run in the ${waited(now - startedAt)} since it was parked (${claimChances(startedAt, now)} chances to claim it). ${seen}`;
   if (reason === "passed_over") {
     return `${head} The claimer on her Mac (com.seq.boss-agent-poll) is polling but not taking this work; the work did not happen.`;

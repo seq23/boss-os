@@ -25,7 +25,7 @@ import { getBackend } from "../backends/registry";
 import { isPlanSpent } from "../backends/spent";
 import { OPENAI_SEAT, seatsForRoutes } from "../duties/seatOrder";
 import { routeOrder, SHORT } from "../../../shared/boss/aiRoles.mjs";
-import { CENTRAL, formatIn } from "../../../shared/boss/schedule/clock.mjs";
+import { CENTRAL, formatIn, morningStillPossible } from "../../../shared/boss/schedule/clock.mjs";
 
 const KENDRA = "emp_continuity";
 /** The queue row's note that only the hourly tick may drain it (bossMount.ts drainBossTasks). */
@@ -136,10 +136,21 @@ export async function selfStarted(env: Env, task: any, input: Record<string, any
  * the Updates page (needs_her = 0, never an email) and the duty's 2-day alarm (`dutyNotRunning`).
  * `false`: work SHE asked for — the caller fails it out loud, as before. Nothing moves to another seat
  * or a cloud model: the re-queued task walks its own ladder again.
+ *
+ * `false` too for MORNING work whose reset lands at or after the morning's last start (4 Dec 2026,
+ * `morningCannotWait`): a wait that cannot end in time is not a wait. The caller fails it out loud,
+ * so the morning email says what happened at its own time instead of holding open on a silent re-queue.
  */
 export async function usageWait(
   env: Env, task: any, input: Record<string, any>, o: { resumeAt: number; why: string },
 ): Promise<boolean> {
+  if (morningCannotWait(input, o.resumeAt, Date.now())) {
+    await logEvent(env.DB, {
+      level: "warn", scope: "queue", event: "usage_wait_too_late_for_morning", entityId: String(task.id),
+      detail: { resume_at: o.resumeAt, why: o.why.slice(0, 300) },
+    }).catch(() => null);
+    return false;
+  }
   const { self, duty } = await selfStarted(env, task, input);
   if (!self) return false;
   const title = String(task.title ?? task.id);
@@ -154,6 +165,15 @@ export async function usageWait(
   }).catch(() => null);
   if (duty) await dutyNotRunning(env, duty, { now: Date.now(), backAt: `${centralTime(o.resumeAt)} Central` }).catch(() => null);
   return true;
+}
+
+/**
+ * Is this work the morning email waits on (`delivers: executive_reports`, a declared field) and does a
+ * reset at `resumeAt` land at or after that morning's last start (clock.mjs `morningStillPossible`)?
+ * Then waiting for it is not a wait. Pure.
+ */
+export function morningCannotWait(input: Record<string, any> | null | undefined, resumeAt: number, now: number): boolean {
+  return input?.delivers === "executive_reports" && !morningStillPossible(now, resumeAt);
 }
 
 /** When Codex's seat is back, or null when it is not out. */

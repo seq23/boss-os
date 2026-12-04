@@ -29,3 +29,7 @@ export declare const MAC_POLL_CLASS: MacClass;
 export declare const MAC_POLL_EVERY_MS: number;
 export declare function macLooksAt(cls: string, mins: number): boolean;
 export declare function macWindowWords(cls: string): string;
+export declare const MORNING_LAST_START: number;
+export declare function morningLastStart(at: Instant): number;
+export declare function morningLastStartAfter(at: Instant): number;
+export declare function morningStillPossible(parkedAt: Instant, startsAt: Instant): boolean;

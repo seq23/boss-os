@@ -50,6 +50,7 @@ import {
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
 import { heldForReset } from "../../../shared/boss/alarms/rules.mjs";
+import { morningWork } from "../backends/claimDeadline";
 import { untilWords } from "../backends/spent";
 import { roster, type EmployeeDutyRow, type EmployeeRow } from "../today/roster";
 import { adjustToday } from "../today/adjust";
@@ -844,8 +845,9 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
      * seat's `exhausted_until`, so a run parked on a spent seat by her rule is said as the wait it
      * is (heldForReset, the one judgement Kendra's alarm and the reaper read too).
      */
-    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null }>(A, () => env.DB.prepare(
-      `SELECT d.id, d.name, t.status,
+    reads.all<{ id: string; name: string; status: string; input: string | null; parked_at: number | null; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null }>(A, () => env.DB.prepare(
+      `SELECT d.id, d.name, t.status, t.input,
+              (SELECT MAX(r.started_at) FROM backend_runs r WHERE r.task_id = t.id) AS parked_at,
               (SELECT COUNT(*) FROM backend_runs r WHERE r.task_id = t.id) AS run_count,
               (SELECT r.claimed_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_claimed_at,
               (SELECT b.exhausted_until FROM execution_backends b
@@ -1271,7 +1273,8 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
 
   for (const d of stuckDuties.results ?? []) {
     const parked = d.status === "running" && Number(d.run_count ?? 0) > 0 && d.run_claimed_at == null;
-    const hold = heldForReset({ parked, seat_exhausted_until: d.seat_exhausted_until }, now);
+    // Morning work whose reset lands after the morning's last start is not said as a wait (4 Dec 2026).
+    const hold = heldForReset({ parked, seat_exhausted_until: d.seat_exhausted_until, morning: morningWork(d.input), parked_at: d.parked_at }, now);
     if (hold.held && hold.until != null) {
       alerts.push({
         severity: "medium",

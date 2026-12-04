@@ -5,7 +5,7 @@ import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { macLastSeen } from "../queue/freeRung";
 import {
-  MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS, claimChances, morningWork, unclaimedReason, unclaimedSentence,
+  MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS, claimChances, morningWork, silenceDeadline, unclaimedReason, unclaimedSentence,
 } from "./claimDeadline";
 
 export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS } from "./claimDeadline";
@@ -77,6 +77,17 @@ export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS } from "./claimDeadline"
  * read too) is not reaped; once the reset passes, the 24-hour rule applies again.
  */
 
+/*
+ * ─── AND A RESET THAT LANDS AFTER THE MORNING IS NOT A WAIT, 4 DECEMBER 2026 ─
+ *
+ * The 30 Nov rule above had no morning to miss. Camille's briefing, parked at 04:00 on a seat out of
+ * usage until 06:59 Central, was held as a wait all morning: the reset left one minute before her Mac
+ * stops taking work, the email went at its 07:45 cap without it, and nothing said so. Morning work
+ * whose reset lands at or after the morning's last start (clock.mjs `morningLastStart`) is judged
+ * `reset_too_late` by the same `unclaimedReason`, with the seat and its reset in the sentence; a
+ * CLAIMED morning run's silence is judged by the same moment (`silenceDeadline`). One rule, every reader.
+ */
+
 /** Never reap a run younger than this, whatever it asked for. */
 export const REAP_FLOOR_MS = 60 * 60 * 1000;
 
@@ -108,9 +119,9 @@ export function silenceAllowedMs(requested: string | null | undefined): number {
  * places to look, so this refuses to answer for the other one rather than treating a null claim as
  * the epoch and reaping a run parked five minutes ago.
  */
-export function isSilent(run: Pick<SilentRun, "claimed_at" | "requested">, now: number): boolean {
+export function isSilent(run: Pick<SilentRun, "claimed_at" | "requested"> & { input?: string | null }, now: number): boolean {
   if (run.claimed_at === null || run.claimed_at === undefined) return false;
-  return now - run.claimed_at > silenceAllowedMs(run.requested);
+  return now > silenceDeadline(run.claimed_at, silenceAllowedMs(run.requested), REAP_FLOOR_MS, run.input);
 }
 
 /**
@@ -157,7 +168,7 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
      * sentence says how long it waited, how many polls went by and when her Mac was last seen.
      */
     const error = neverClaimed
-      ? unclaimedSentence(reason!, run.started_at, macSeenAt, now)
+      ? unclaimedSentence(reason!, run.started_at, macSeenAt, now, { backend_id: run.backend_id, until: run.seat_exhausted_until ?? null })
       : `${run.claimed_by ?? "a device"} claimed this run ${hours} hour${hours === 1 ? "" : "s"} ago and never reported. ` +
         "The runner most likely stopped with the machine; the work did not happen.";
     const statements = [
@@ -178,14 +189,14 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
       action: neverClaimed ? "backend_run_never_claimed" : "backend_run_reaped",
       detail: {
         backend_id: run.backend_id, task_id: run.task_id, claimed_by: run.claimed_by, silent_hours: hours,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - run.started_at) / 60_000), claim_chances: claimChances(run.started_at, now), mac_last_seen_at: macSeenAt } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - run.started_at) / 60_000), claim_chances: claimChances(run.started_at, now), mac_last_seen_at: macSeenAt, seat_exhausted_until: run.seat_exhausted_until ?? null } : {}),
       },
     }).catch(() => {});
     await logEvent(env.DB, {
       level: "error", scope: "backends", event: neverClaimed ? "run_never_claimed" : "run_silent", lane: run.lane ?? "ops", entityId: run.task_id ?? run.id,
       detail: {
         run_id: run.id, backend_id: run.backend_id, claimed_by: run.claimed_by, silent_hours: hours, never_claimed: neverClaimed,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - run.started_at) / 60_000), claim_chances: claimChances(run.started_at, now), mac_last_seen_at: macSeenAt } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - run.started_at) / 60_000), claim_chances: claimChances(run.started_at, now), mac_last_seen_at: macSeenAt, seat_exhausted_until: run.seat_exhausted_until ?? null } : {}),
       },
     }).catch(() => {});
   }

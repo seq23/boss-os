@@ -27,6 +27,7 @@ import {
   KENDRA, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
+import { morningWork } from "../backends/claimDeadline";
 
 export type AlarmKind = "output_floor" | "stale_task" | "owner_mail";
 
@@ -433,7 +434,7 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     }
     const last = Math.max(Number(t.last_event_at ?? 0), Number(t.last_claim_at ?? 0)) || null;
     const parked = Number(t.run_count ?? 0) > 0 && t.claimed_at == null;
-    const v = staleTaskVerdict({ started_at: t.started_at, claimed_at: t.claimed_at, parked, parked_at: t.parked_at, last_progress_at: last, seat_exhausted_until: t.seat_exhausted_until }, usualMs, now);
+    const v = staleTaskVerdict({ started_at: t.started_at, claimed_at: t.claimed_at, parked, morning: morningWork(t.input), parked_at: t.parked_at, last_progress_at: last, seat_exhausted_until: t.seat_exhausted_until }, usualMs, now);
     if (v.why === "waiting_for_reset" && v.until != null) { held.set(t.id, { seat: t.run_seat, until: v.until }); continue; }
     if (!v.stale) continue;
     stillStale.add(t.id);
