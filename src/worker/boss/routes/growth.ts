@@ -5,6 +5,7 @@ import { operatingStopped } from "../lib/operatingStop";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import manifest from "../../../shared/boss/scorecard/manifest.json";
 import { readingProblems, summarize } from "../../../shared/boss/growth/scoreboard.mjs";
+import { pausedReason } from "../../../shared/boss/businessMap.mjs";
 import { loadRoster } from "../growth/run";
 import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
@@ -269,7 +270,8 @@ growthRoutes.get("/page", async (c) => {
     return {
       key: b.key, label: b.label,
       ai: host ? { host, ...aiCard(aiReads.filter((r) => r.site === host)) } : null,
-      paused: entry?.paused ?? (typeof b.paused === "string" ? b.paused : b.paused ? "paused for now" : null),
+      // Live, paused or parked comes from the one business map only (redo plan item 7, 4 Dec 2026).
+      paused: pausedReason(b.key),
       onRoster: !!entry,
       // What Noelle last saw queued on each owned channel; a failed read says "not read", never an empty queue.
       queue: noelle.unread ? { unread: noelle.unread, channels: [] } : { unread: null, channels: noelle.queues[b.key] ?? [] },

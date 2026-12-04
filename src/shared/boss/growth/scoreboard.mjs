@@ -22,6 +22,7 @@
  * Still's app has no analytics SDK; its site counts visits in totals (its privacy page says so).
  */
 import { READER_IDS } from "../scorecard/scorecard.mjs";
+import { BUSINESS_MAP, pausedReason } from "../businessMap.mjs";
 
 export const KINDS = Object.freeze(["money", "sales", "installs", "requests", "visits", "answers"]);
 /**
@@ -55,7 +56,6 @@ export function scoreboardProblems(manifest) {
     seen.add(m?.id);
     const b = biz.get(m?.business);
     if (!b) out.push(`${id}: business "${m?.business}" is not on the scoreboard`);
-    else if (b.paused) out.push(`${id}: ${b.label} is paused, so nothing is measured or queued for it`);
     if (!KINDS.includes(m?.kind)) out.push(`${id}: kind "${m?.kind}" is not one of ${KINDS.join(", ")}`);
     if (!slug(m?.channel)) out.push(`${id}: no channel`);
     if (!/^(all|[a-z]{2})$/.test(String(m?.language))) out.push(`${id}: language must be "all" or a two-letter code`);
@@ -71,9 +71,9 @@ export function scoreboardProblems(manifest) {
   return out;
 }
 
-/** The measures to read: every measure of every business that is not paused. */
-export function activeMeasures(manifest) {
-  const paused = new Set((manifest?.scoreboard?.businesses ?? []).filter((b) => b.paused).map((b) => b.key));
+/** The measures to read: every measure of every business the business map holds live (businessMap.mjs). */
+export function activeMeasures(manifest, map = BUSINESS_MAP) {
+  const paused = new Set((manifest?.scoreboard?.businesses ?? []).filter((b) => pausedReason(b.key, map)).map((b) => b.key));
   return (manifest?.scoreboard?.measures ?? []).filter((m) => !paused.has(m.business));
 }
 
@@ -118,11 +118,12 @@ const dayGap = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`
  * channel: a thin Google channel never holds Porch & Party's requests or money.
  * `today` (YYYY-MM-DD) makes a reading older than STALE_DAYS "not read: stale since <day>".
  */
-export function summarize(manifest, latest, before = [], today = null) {
+export function summarize(manifest, latest, before = [], today = null, map = BUSINESS_MAP) {
   const prev = new Map(before.map((r) => [r.measure, r]));
   const now = new Map(latest.map((r) => [r.measure, r]));
   return (manifest?.scoreboard?.businesses ?? []).map((b) => {
-    if (b.paused) return { key: b.key, label: b.label, paused: b.paused, state: "paused", totals: {}, channels: [], unread: [] };
+    const paused = pausedReason(b.key, map);
+    if (paused) return { key: b.key, label: b.label, paused, state: "paused", totals: {}, channels: [], unread: [] };
     const ms = (manifest.scoreboard.measures ?? []).filter((m) => m.business === b.key);
     const channels = ms.map((m) => {
       const r = now.get(m.id);

@@ -85,6 +85,16 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const i = process.argv.indexOf("--out");
   const out = i > 0 ? process.argv[i + 1] : undefined;
   pull(out ? { out } : {})
-    .then((w) => console.log(`brains: pulled ${w.length} into ${w.length ? w[0].replace(/\/[^/]+$/, "") : "-"}`))
+    .then(async (w) => {
+      console.log(`brains: pulled ${w.length} into ${w.length ? w[0].replace(/\/[^/]+$/, "") : "-"}`);
+      // The business map against the fresh copy (redo plan item 7): printed only; the pull's own exit is unchanged.
+      if (w.length) {
+        const { checkMap, brainReader } = await import("./map-check.mjs");
+        const { BUSINESS_MAP } = await import("../../src/shared/boss/businessMap.mjs");
+        const r = checkMap(BUSINESS_MAP, brainReader(w[0].replace(/\/[^/]+$/, "")));
+        for (const l of r.lines) console.log(`map-check: ${l}`);
+        console.log(`map-check: ${r.verdict} (${r.read} brains read)`);
+      }
+    })
     .catch((e) => { console.error(e.message); process.exit(e.code ?? 1); });
 }

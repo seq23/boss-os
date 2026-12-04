@@ -34,6 +34,7 @@
     "decided": "node scripts/vault/vault.mjs run -- node scripts/ops/decided.mjs",
     "hicks:dry-run": "node scripts/ops/hicks-update-dry-run.mjs",
     "brains:pull": "node scripts/brains/pull.mjs",
+    "map:check": "node scripts/brains/map-check.mjs",
     "succession:build": "node scripts/ops/succession-book.mjs",
     "validators:matrix": "node scripts/ops/validator-matrix.mjs",
     "brains:cohesion": "bash scripts/ops/self-update-checkout.sh && node scripts/brains/cohesion-check.mjs",
