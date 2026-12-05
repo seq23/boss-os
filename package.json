@@ -124,6 +124,7 @@
     "your-day": "node scripts/vault/vault.mjs run -- node scripts/ops/your-day.mjs",
     "pnp:photo-ask": "node scripts/vault/vault.mjs run -- node scripts/ops/pnp-photo-ask.mjs",
     "growth:check": "node scripts/ops/growth-check.mjs",
+    "noelle:agy-signin": "node scripts/ops/noelle-agy-signin.mjs",
     "growth:playbook": "node scripts/ops/growth-playbook.mjs",
     "growth:scoreboard": "node scripts/ops/growth-scoreboard.mjs",
     "scorecard:monday": "node scripts/vault/vault.mjs run -- node scripts/ops/scorecard-monday.mjs",

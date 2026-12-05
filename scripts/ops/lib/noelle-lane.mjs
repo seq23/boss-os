@@ -11,13 +11,15 @@
 //           stays in Claude's own process). The probe: sandbox-runtime (the library Claude Code's sandbox is) with
 //           her file's walls. Claude's own limit notice, wrapped in --output-format json (1 Dec 2026), is handed to
 //           ai-run as the bare notice so ai-run's chain moves on.
-//   agy     the whole agy process inside sandbox-runtime with her walls, in a home of its own (her run folder), so it
-//           reads no other job's Antigravity conversations. agy signs in through the login Keychain, which her walls
-//           keep shut (seen 4 Dec 2026): inside them it is not signed in, the probe says so and the lane falls to the
-//           next one, never an agy with the Keychain open. Measured 4 Dec 2026 why the Keychain stays shut: agy reads
-//           its sign-in through /usr/bin/security, a sandbox inside the sandbox is refused (sandbox_apply), and every
-//           command agy runs shares its walls, so opening ~/Library/Keychains to agy opens it to her commands too
-//           (`security find-generic-password` found her GitHub sign-in item from inside such a lane).
+//   agy     the whole agy process inside sandbox-runtime with her walls, in a home of its own: her lane's home
+//           (~/.boss-os/noelle/agy-lane, AGY_LANE_HOME), which holds only Antigravity's own sign-in and her own agy
+//           conversations, never another job's. The login Keychain stays shut: agy reads it through /usr/bin/security,
+//           a sandbox inside the sandbox is refused (sandbox_apply), and every command agy runs shares its walls, so
+//           opening ~/Library/Keychains to agy opens it to her commands too (measured 4 Dec 2026: `security
+//           find-generic-password` found her GitHub sign-in item from inside such a lane). With the Keychain shut agy
+//           keeps its sign-in in its own file store under that home (phase 3, step 7). Before every run, inside the
+//           walls: her GitHub item must NOT be found (else AGY_KEYCHAIN_OPEN), and agy must be signed in (else
+//           AGY_SIGNIN_NEEDED: Sequoia signs in once with `npm run noelle:agy-signin`). Either stop falls to the next lane.
 //   codex   every command the model runs on a Codex permission profile from her file, no network (unchanged from the
 //           #676 review fix); Codex's own process reads its sign-in to reach OpenAI.
 // Fail closed: settings missing or unreadable, a root at or above her home folder, a flag this file does not know,
@@ -244,17 +246,47 @@ async function agyLane(argv) {
   const cd = process.cwd();
   if (!roots.write.some((w) => under(cd, w))) return stop(64, "AGY_REFUSED", `working folder ${cd} is not one she may write in`);
   const run_dir = roots.write[roots.write.length - 1];
-  const home = join(run_dir, "agy-home"); mkdirSync(home, { recursive: true });
-  const bin = realpathSync(agy);
-  const config = srtConfig(roots, { net: [...roots.domains, "*.googleapis.com"], read: [bin], write: [home], localBinding: true });
-  const p = srtProbe({ config, roots, cd, dir: run_dir });
+  const lane = agyLaneSetup({ roots, agy, dir: run_dir });
+  if (lane.stop) return stop(70, lane.stop.code, lane.stop.why);
+  const p = srtProbe({ config: lane.config, roots, cd, dir: run_dir });
   if (!p.ok) return stop(70, "AGY_SANDBOX_OPEN", `her walls did not hold in the probe, so agy does not run: ${p.lines.filter((l) => !/^(WALLED|READ|WROTE) /.test(l)).join("; ")}`);
-  const file = join(run_dir, "srt-agy.json"); writeFileSync(file, JSON.stringify(config));
-  const env = { ...cleanEnv(process.env), ...roots.env, HOME: home };
-  const signin = spawnSync(SRT, ["--settings", file, "--", bin, "usage", "--json"], { encoding: "utf8", env, cwd: cd, timeout: 60_000 });
-  if (signin.status !== 0 || /sign in/i.test(`${signin.stdout}${signin.stderr}`)) return stop(70, "AGY_WALLED_SIGNIN", "inside her walls agy is not signed in (its sign-in is in the login Keychain, which her walls keep shut); the next lane answers");
-  const r = await run(SRT, ["--settings", file, "--", bin, ...args], { env, cwd: cd, capture: false });
+  const gate = agyGate(agyChecks({ ...lane, cd }));
+  if (gate) return stop(70, gate.code, gate.why);
+  const r = await run(SRT, ["--settings", lane.file, "--", lane.bin, ...args], { env: lane.env, cwd: cd, capture: false });
   process.exit(r.code);
+}
+
+/** Her agy lane's own home: only Antigravity's sign-in and her agy conversations. Never inside a root she writes. */
+export const AGY_LANE_HOME = () => process.env.NOELLE_AGY_HOME || join(homedir(), ".boss-os", "noelle", "agy-lane");
+// The item that must stay out of reach inside her walls: her GitHub sign-in (measured found when the Keychain was open).
+export const KEYCHAIN_CANARY = "gh:github.com";
+
+/** The walls agy runs in, its home and its env, written to <dir>/srt-agy.json. { stop } when the home is unsafe. */
+export function agyLaneSetup({ roots, agy, dir, home = AGY_LANE_HOME() }) {
+  if (roots.write.some((w) => under(home, w) || under(w, home)) || roots.read.some((r) => under(home, r))) return { stop: { code: "AGY_HOME_SHARED", why: `her agy lane's home ${home} is inside a folder her sessions read or write, so its sign-in would be theirs` } };
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  const bin = realpathSync(agy);
+  const config = srtConfig(roots, { net: [...roots.domains, "*.googleapis.com"], read: [bin, home], write: [home], localBinding: true });
+  const file = join(dir, "srt-agy.json"); writeFileSync(file, JSON.stringify(config));
+  return { bin, home, config, file, env: { ...cleanEnv(process.env), ...roots.env, HOME: home } };
+}
+
+/** Inside her walls: is her GitHub item findable, and is agy signed in? Raw results, judged by agyGate. */
+export function agyChecks({ bin, file, env, cd, srt = SRT, spawn = spawnSync }) {
+  const keychain = spawn(srt, ["--settings", file, "--", "/usr/bin/security", "find-generic-password", "-s", KEYCHAIN_CANARY], { encoding: "utf8", env, cwd: cd, timeout: 30_000 });
+  const signin = spawn(srt, ["--settings", file, "--", bin, "usage", "--json"], { encoding: "utf8", env, cwd: cd, timeout: 60_000 });
+  return { keychain: { status: keychain.status, out: `${keychain.stdout ?? ""}${keychain.stderr ?? ""}` }, signin: { status: signin.status, out: `${signin.stdout ?? ""}${signin.stderr ?? ""}` } };
+}
+
+/**
+ * null when agy may run: her GitHub item was looked for and NOT found (security's own "could not be found", exit 44;
+ * any other answer is unknown, so shut), and agy answered its usage signed in. Otherwise the named stop.
+ */
+export function agyGate({ keychain, signin }) {
+  if (keychain?.status === 0) return { code: "AGY_KEYCHAIN_OPEN", why: `inside her walls the login Keychain answered for ${KEYCHAIN_CANARY}, so agy does not run` };
+  if (keychain?.status !== 44 || !/could not be found/i.test(keychain?.out ?? "")) return { code: "AGY_KEYCHAIN_UNKNOWN", why: `inside her walls the Keychain check did not answer "not found" (exit ${keychain?.status ?? "none"}), so agy does not run` };
+  if (signin?.status !== 0 || /sign in/i.test(signin?.out ?? "")) return { code: "AGY_SIGNIN_NEEDED", why: "her agy lane is not signed in yet: Sequoia signs in once with `npm run noelle:agy-signin` (agy opens inside the lane's walls; she picks her account in the browser); the next lane answers" };
+  return null;
 }
 
 function codexLane(argv) {

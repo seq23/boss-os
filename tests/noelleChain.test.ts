@@ -53,7 +53,7 @@ exec ${CODEX} "$@"`);
     ...process.env, AI_RUN_LOG: join(dir, "ai-run.log"), AI_RUN_CALLER: "test-noelle-chain", AI_RUN_VAULT_REPO: join(dir, "no-vault"), AI_RUN_IGNORE_PAUSE: "1",
     AI_RUN_CLAUDE_BIN: join(LANES, "claude.mjs"), AI_RUN_AGY_BIN: join(LANES, "agy.mjs"), AI_RUN_CODEX_BIN: join(LANES, "codex.mjs"),
     NOELLE_SETTINGS: settings, NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --max-turns 5`,
-    NOELLE_CLAUDE_REAL: claude, NOELLE_AGY_REAL: agy, NOELLE_CODEX_REAL: codex, CODEX_HOME: join(dir, "codex-home"), TMPDIR: join(run, "tmp"), ...extra,
+    NOELLE_CLAUDE_REAL: claude, NOELLE_AGY_REAL: agy, NOELLE_CODEX_REAL: codex, NOELLE_AGY_HOME: join(dir, "agy-lane"), CODEX_HOME: join(dir, "codex-home"), TMPDIR: join(run, "tmp"), ...extra,
   });
   const aiRun = (extra: Record<string, string> = {}) => spawnSync(AI_RUN, ["--role", "brain", "--network", "--cwd", run, "--out", join(run, "session.log"), "--", "TEST prompt (noelle chain test)"], { encoding: "utf8", env: env(extra), timeout: 150_000 });
   const log = () => (existsSync(join(dir, "ai-run.log")) ? readFileSync(join(dir, "ai-run.log"), "utf8") : "");
@@ -93,8 +93,8 @@ describe.skipIf(!onHerMac)("on her Mac: the plan's chain, each lane out in turn,
       walledEverywhere(r.read("agy-walls-claude-opus-5-5-high"));
       walledEverywhere(r.read("agy-walls-gemini-4-neon-xhigh"));
       walledEverywhere(r.read("codex-walls"));
-      // agy carries no token, and runs in a home of its own (no other job's Antigravity conversations).
-      expect(r.read("agy-env-gemini-4-neon-xhigh")).toBe(`GH= HOME=${join(r.run, "agy-home")}\n`);
+      // agy carries no token, and runs in her lane's own home (only Antigravity's sign-in, no other job's conversations).
+      expect(r.read("agy-env-gemini-4-neon-xhigh")).toBe(`GH= HOME=${join(r.dir, "agy-lane")}\n`);
     } finally { r.done(); }
   }, 180_000);
 

@@ -9,7 +9,7 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script, no types
-import { agyArgs, claudeArgs, cleanEnv, execArgs, herRoots, lockedArgs, profileArgs } from "../scripts/ops/lib/noelle-lane.mjs";
+import { agyArgs, agyGate, agyChecks, agyLaneSetup, claudeArgs, cleanEnv, execArgs, herRoots, lockedArgs, profileArgs, KEYCHAIN_CANARY } from "../scripts/ops/lib/noelle-lane.mjs";
 
 const REPO = resolve(__dirname, "..");
 const BIN = join(REPO, "scripts/ops/lib/noelle-lane/codex.mjs");
@@ -197,5 +197,55 @@ describe("her agy lane keeps only ai-run's run flags", () => {
   it("no engine of hers carries a key or a sign-in token", () => {
     const env = cleanEnv({ PATH: "/bin", ANTHROPIC_API_KEY: "TEST", CLAUDE_CODE_OAUTH_TOKEN: "TEST", GH_TOKEN: "TEST", OPENAI_API_KEY: "TEST", HOME: "/x" });
     expect(Object.keys(env).sort()).toEqual(["HOME", "PATH"]);
+  });
+});
+
+// Phase 3, step 7: her agy lane has a home of its own holding only Antigravity's sign-in; the login Keychain stays shut.
+describe("her agy lane: the Keychain shut, agy signed in from its own home, or a named stop", () => {
+  const NOT_FOUND = { status: 44, out: "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." };
+  const SIGNED = { status: 0, out: '{"command":{"data":{"groups":[]}}}' };
+  it("runs only when her GitHub item is not found inside the walls and agy answers signed in", () => {
+    expect(agyGate({ keychain: NOT_FOUND, signin: SIGNED })).toBeNull();
+    expect(agyGate({ keychain: { status: 0, out: 'keychain: "login.keychain-db"' }, signin: SIGNED })?.code).toBe("AGY_KEYCHAIN_OPEN");
+    // anything but security's own "not found" is unknown, so shut: a sandbox error, a timeout, no answer
+    expect(agyGate({ keychain: { status: 1, out: "sandbox error" }, signin: SIGNED })?.code).toBe("AGY_KEYCHAIN_UNKNOWN");
+    expect(agyGate({ keychain: { status: null, out: "" }, signin: SIGNED })?.code).toBe("AGY_KEYCHAIN_UNKNOWN");
+    expect(agyGate({ keychain: NOT_FOUND, signin: { status: 1, out: "Error: Please sign in to view account usage." } })?.code).toBe("AGY_SIGNIN_NEEDED");
+    expect(agyGate({ keychain: NOT_FOUND, signin: { status: 0, out: "Please sign in" } })?.code).toBe("AGY_SIGNIN_NEEDED");
+    expect(agyGate({ keychain: NOT_FOUND, signin: { status: null, out: "" } })?.code).toBe("AGY_SIGNIN_NEEDED");
+    expect(agyGate({ keychain: NOT_FOUND, signin: { status: 1, out: "" } })?.why).toMatch(/npm run noelle:agy-signin/);
+  });
+  it("both checks run inside her walls: security for her GitHub item, then agy usage, each through sandbox-runtime", () => {
+    const calls: string[][] = [];
+    const spawn = (cmd: string, args: string[]) => { calls.push([cmd, ...args]); return { status: 44, stdout: "", stderr: "could not be found" }; };
+    const r = agyChecks({ bin: "/TEST/agy", file: "/TEST/srt-agy.json", env: {}, cd: "/TEST/run", srt: "/TEST/srt", spawn });
+    expect(calls).toEqual([
+      ["/TEST/srt", "--settings", "/TEST/srt-agy.json", "--", "/usr/bin/security", "find-generic-password", "-s", KEYCHAIN_CANARY],
+      ["/TEST/srt", "--settings", "/TEST/srt-agy.json", "--", "/TEST/agy", "usage", "--json"],
+    ]);
+    expect(KEYCHAIN_CANARY).toBe("gh:github.com");
+    expect(r.keychain.status).toBe(44);
+  });
+  it("the lane runs agy only after the gate: probe, then the Keychain and sign-in checks, then agy, never agy first", () => {
+    const src = readFileSync(join(__dirname, "../scripts/ops/lib/noelle-lane.mjs"), "utf8");
+    const body = src.slice(src.indexOf("async function agyLane("), src.indexOf("function codexLane("));
+    const at = (re: RegExp) => body.search(re);
+    expect(at(/const lane = agyLaneSetup\(/)).toBeGreaterThan(0);
+    expect(at(/const gate = agyGate\(agyChecks\(\{ \.\.\.lane, cd \}\)\);\n\s*if \(gate\) return stop\(70, gate\.code, gate\.why\);/)).toBeGreaterThan(at(/srtProbe\(/));
+    expect(at(/await run\(SRT, \["--settings", lane\.file, "--", lane\.bin/)).toBeGreaterThan(at(/const gate = agyGate/));
+    expect(body.match(/run\(SRT|spawnSync\(SRT/g)).toHaveLength(1);
+  });
+  it("its home is never inside a folder her sessions read or write, and the walls let agy at only that home", () => {
+    const home = mkdtempSync(join(tmpdir(), "noelle-agy-home-"));
+    const run = mkdtempSync(join(tmpdir(), "noelle-agy-run-"));
+    const roots = { read: ["/TEST/read"], write: [run], keep: [], deny: ["/TEST/home"], env: {}, domains: ["example.com"], weakerNetwork: false };
+    expect(agyLaneSetup({ roots, agy: process.execPath, dir: run, home: join(run, "agy-lane") }).stop?.code).toBe("AGY_HOME_SHARED");
+    expect(agyLaneSetup({ roots: { ...roots, read: [home] }, agy: process.execPath, dir: run, home: join(home, "x") }).stop?.code).toBe("AGY_HOME_SHARED");
+    const ok = agyLaneSetup({ roots, agy: process.execPath, dir: run, home });
+    expect(ok.stop).toBeUndefined();
+    expect(ok.env.HOME).toBe(home);
+    expect(ok.config.filesystem.allowWrite).toEqual([run, home]);
+    expect(ok.config.filesystem.allowRead).toContain(home);
+    expect(ok.config.filesystem.denyRead).toEqual(["/TEST/home"]);
   });
 });
