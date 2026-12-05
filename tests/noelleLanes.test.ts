@@ -290,6 +290,8 @@ describe("her agy lane: the Keychain shut, agy signed in from its own home, or a
     const ok = agyLaneSetup({ roots, agy: process.execPath, dir: run, home });
     expect(ok.stop).toBeUndefined();
     expect(ok.env.HOME).toBe(home);
+    // 5 Dec 2026: agy's sign-in lives in a file in that home on every lane call, never the Keychain (shut in her walls).
+    expect(ok.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE).toBe("1");
     expect(ok.config.filesystem.allowWrite).toEqual([run, home]);
     expect(ok.config.filesystem.allowRead).toContain(home);
     expect(ok.config.filesystem.denyRead).toEqual(["/TEST/home"]);
