@@ -35,6 +35,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { sourceLane } from "./lib/noelle-tasks.mjs";
 import { VERSION_RE } from "../../src/shared/boss/growth/bets.mjs";
 import { REPO_BUSINESS } from "./noelle-guard.mjs";
+import { BROWSE_MAX } from "./noelle-browse.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const MAX_REQUESTS = 300;
@@ -44,7 +45,8 @@ export const LINE_MAX = 2_000_000; // a request with two 200 KB files in base64 
 /**
  * The verbs: `n` is how many arguments follow the verb, `files` the argument positions (0-based, after the verb)
  * that name a file the client reads and sends as content. `via`: noelle (noelle.mjs under vault:run), github
- * (noelle-github.mjs under vault:run, for the machine account's token), land (land-after's own path).
+ * (noelle-github.mjs under vault:run, for the machine account's token), land (land-after's own path), browse
+ * (noelle-browse.mjs as plain node, NO vault: a public page read in a throwaway browser never has a key in reach).
  */
 export const VERBS = Object.freeze({
   brain: { n: [1, 2], via: "noelle" },
@@ -62,6 +64,8 @@ export const VERBS = Object.freeze({
   "push-branch": { n: [2], via: "github" },
   "open-pr": { n: [4], files: [3], via: "github" },
   "land-after": { n: [5], via: "land" },
+  // Rendered public pages (5 Dec 2026): browse <business> <url> [--screenshot] [--scroll N]; read-only, at most BROWSE_MAX a run.
+  browse: { n: [2, 3, 4, 5], via: "browse" },
 });
 
 export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !== "land-after").join("|")} …  ·  land-after <pr> --task noelle-<job> --repo seq23/<repo>`;
@@ -156,6 +160,7 @@ export function spawnVerb(cmd, args, { cwd, env, timeout = 15 * 60_000 }) {
 
 /** What a noelle or github verb runs, as [cmd, argv, cwd]: node under the vault, argv only. Pure, so the tests read it. */
 export function plan(verb, args, { repo = REPO } = {}) {
+  if (VERBS[verb].via === "browse") return ["node", ["scripts/ops/noelle-browse.mjs", ...args], repo];
   const file = VERBS[verb].via === "github" ? "scripts/ops/noelle-github.mjs" : "scripts/ops/noelle.mjs";
   return ["npm", ["run", "--silent", "vault:run", "--", "node", file, verb, ...args], repo];
 }
@@ -178,6 +183,9 @@ export async function handle(raw, deps) {
   const [verb, ...given] = req.argv;
   if (verb === "open-pr" && Number.isInteger(caps?.prsPerRun) && deps.count("open-pr") >= caps.prsPerRun) {
     return { code: 2, out: stopLine("PR_CAP", `Simone set ${caps.prsPerRun} PRs as your most this run; write the rest into your handoff`) };
+  }
+  if (verb === "browse" && deps.count("browse") >= BROWSE_MAX) {
+    return { code: 2, out: stopLine("BROWSE_CAP", `${BROWSE_MAX} pages is the most you browse in one run; write the rest into your handoff`) };
   }
   deps.bump(verb);
   const spec = VERBS[verb];
