@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 // @ts-expect-error plain .mjs, no types
-import { playbookVersions, playbookText, readBrains, writeIssued, versionOf } from "../scripts/ops/lib/noelle-plan.mjs";
+import { playbookVersions, writeIssued, versionOf } from "../scripts/ops/lib/noelle-plan.mjs";
+import { sessionPlaybooks, playbookText, homeBrains } from "../src/shared/boss/growth/sessionPlaybooks.mjs";
 // @ts-expect-error plain .mjs, no types
 import { checkReceipt } from "../scripts/ops/noelle-broker.mjs";
 
@@ -34,9 +35,13 @@ const BRAIN = [
 ].join("\n");
 const reads = { "test-brain": { md: BRAIN }, "gone-brain": { error: "ENOENT" } };
 
+const PASS = () => null;
+const built = (r = reads, screen: (t: string) => string | null = PASS) => sessionPlaybooks(r, MAP, screen);
+const issue = (r = reads) => playbookVersions({ playbooks: built(r).playbooks, playbookStops: built(r).stops });
+
 describe("playbook versions at wake (step 3)", () => {
   it("issues pb:<key>:<12 hex of sha256(the text her session reads)>, private spans cut, held businesses marked held", () => {
-    const { playbooks } = playbookVersions(reads, MAP);
+    const { playbooks } = issue();
     const app = playbooks["test-app"];
     expect(app.text).toContain("- Strategy: Win TEST searches");
     expect(app.text).toContain("  - Tue 1 Dec 2026: TEST note");
@@ -47,15 +52,16 @@ describe("playbook versions at wake (step 3)", () => {
     expect(playbookText({ key: "k", label: "K", fields: [], missing: [], notes: [] })).toContain("  - none yet");
     expect(app.held).toBe(false);
     expect(playbooks["test-held"].held).toBe(true);
+    expect(homeBrains(MAP)).toEqual(["test-brain", "gone-brain"]);
   });
   it("a changed playbook is a new version; the same text the same version", () => {
-    const a = playbookVersions(reads, MAP).playbooks["test-app"].version;
-    expect(playbookVersions(reads, MAP).playbooks["test-app"].version).toBe(a);
+    const a = issue().playbooks["test-app"].version;
+    expect(issue().playbooks["test-app"].version).toBe(a);
     const edited = { ...reads, "test-brain": { md: BRAIN.replace("10 TEST sign-ups", "12 TEST sign-ups") } };
-    expect(playbookVersions(edited, MAP).playbooks["test-app"].version).not.toBe(a);
+    expect(issue(edited).playbooks["test-app"].version).not.toBe(a);
   });
   it("an unread brain, a missing entry or a doubled entry is NAMED STOP [PLAYBOOK_BROKEN] for that business only, never issued", () => {
-    const { playbooks, stops } = playbookVersions(reads, MAP);
+    const { playbooks, stops } = issue();
     expect(Object.keys(playbooks).sort()).toEqual(["test-app", "test-held"]);
     expect(stops).toEqual(expect.arrayContaining([
       expect.stringMatching(/^NAMED STOP \[PLAYBOOK_BROKEN\] test-gone: not read: ENOENT/),
@@ -64,16 +70,22 @@ describe("playbook versions at wake (step 3)", () => {
     ]));
     expect(stops).toHaveLength(3);
   });
-  it("reads each brain from her ~/Brains copy; one it cannot read is an error, never skipped", () => {
-    const dir = mkdtempSync(join(tmpdir(), "brains-"));
-    writeFileSync(join(dir, "test-brain.md"), BRAIN);
-    const r = readBrains(dir, MAP);
-    expect(r["test-brain"].md).toBe(BRAIN);
-    expect(r["gone-brain"].error).toBe("ENOENT");
+  it("the privacy screen holds a playbook with a private word; no screen at all holds every one (fail closed)", () => {
+    const leak = built(reads, (t) => (t.includes("Win TEST") ? "PRIVATE_IN_PROMPT 1 private word(s)" : null));
+    expect(Object.keys(leak.playbooks)).toEqual(["test-held"]);
+    expect(leak.stops).toContain("NAMED STOP [PRIVATE_IN_PROMPT] test-app: 1 private word(s)");
+    expect(Object.keys(sessionPlaybooks(reads, MAP).playbooks)).toEqual([]);
+  });
+  it("a context with no playbooks issues nothing and says so", () => {
+    for (const c of [{}, { playbooks: [] }, null]) {
+      const v = playbookVersions(c);
+      expect(v.playbooks).toEqual({});
+      expect(v.stops[0]).toMatch(/PLAYBOOKS_UNREAD/);
+    }
   });
   it("the guard copy holds versions and held only, and the broker accepts exactly what it issued", () => {
     const g = mkdtempSync(join(tmpdir(), "guard-"));
-    const { playbooks } = playbookVersions(reads, MAP);
+    const { playbooks } = issue();
     writeIssued(g, "run-1", playbooks, 1);
     const issued = JSON.parse(readFileSync(join(g, "playbooks.json"), "utf8"));
     expect(issued.playbooks["test-app"]).toEqual({ version: playbooks["test-app"].version, held: false });

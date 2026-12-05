@@ -1,58 +1,31 @@
 /**
- * NOELLE'S PLAYBOOKS AT WAKE (Noelle phase 3, steps 3 and 5; her yes "i want it all done", 4 Dec 2026).
+ * NOELLE'S PLAYBOOK VERSIONS AND HER DAY'S SESSIONS (Noelle phase 3, steps 3 and 5; her yes "i want it all
+ * done", 4 Dec 2026).
  *
- * Her prompt is built from the playbooks, never a persona: at each wake, outside her sandbox, this reads the
- * `## Growth` entry of every business the map gives her (cards.mjs growthCards, private spans cut), renders
- * it as the text her session gets, and issues its version, `pb:<key>:<12 hex of sha256(that text)>`. The
- * versions go to her guard (`~/.boss-os/noelle/guard/playbooks.json`, which her sandbox cannot write); her
- * broker refuses an outward act whose `--playbook` receipt is not one issued there (noelle-broker.mjs).
- * A playbook that cannot be read, is missing, or is written twice is NAMED STOP [PLAYBOOK_BROKEN] for that
- * business, which is skipped; every other business goes on. A business the map holds is issued as held.
+ * Versions: the Worker hands her context's playbooks (src/shared/boss/growth/sessionPlaybooks.mjs, built from the
+ * brains and privacy-screened there); here, outside her sandbox, each text is issued `pb:<key>:<12 hex of
+ * sha256(text)>` and the versions go to her guard (`~/.boss-os/noelle/guard/playbooks.json`, which her sandbox
+ * cannot write). Her broker refuses an outward act whose `--playbook` receipt was not issued there. A context
+ * with no playbooks issues nothing (fail closed): every outward act that wake is refused.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { growthCards } from "../../../src/shared/boss/growth/cards.mjs";
-import { BUSINESS_MAP } from "../../../src/shared/boss/businessMap.mjs";
 
 export const PLAYBOOKS_FILE = "playbooks.json";
 
-/** The playbook as her session reads it: every field written, the ones not written named, her notes verbatim. */
-export function playbookText(card) {
-  const out = [`### ${card.label} (${card.key})`];
-  for (const f of card.fields) out.push(`- ${f.label}: ${f.text}`);
-  if (card.missing?.length) out.push(`- Not written yet: ${card.missing.join(", ")}`);
-  out.push("- Sequoia's notes (her words, dated, newest first; inputs, never per-post rules):");
-  out.push(...(card.notes?.length ? card.notes.map((n) => `  - ${n}`) : ["  - none yet"]));
-  return out.join("\n");
-}
-
 export const versionOf = (key, text) => `pb:${key}:${createHash("sha256").update(text).digest("hex").slice(0, 12)}`;
 
-/**
- * Every playbook of hers: { playbooks: { key: { version, held, label, text } }, stops: ["NAMED STOP …"] }.
- * `reads` is { [brain slug]: { md } | { error } } (growthCards' shape).
- */
-export function playbookVersions(reads, map = BUSINESS_MAP) {
-  const playbooks = {}; const stops = [];
-  for (const card of growthCards(reads, map)) {
-    const broken = card.unread ? card.unread : !card.playbook ? `no playbook entry in the ${card.brain} brain's Growth section` : card.problem ?? null;
-    if (broken) { stops.push(`NAMED STOP [PLAYBOOK_BROKEN] ${card.key}: ${broken}`); continue; }
-    const text = playbookText(card);
-    playbooks[card.key] = { version: versionOf(card.key, text), held: Boolean(card.held), label: card.label, text };
+/** { playbooks: { key: { version, held, label, text } }, stops } from her context. */
+export function playbookVersions(context) {
+  const given = context?.playbooks;
+  if (!given || typeof given !== "object" || Array.isArray(given)) return { playbooks: {}, stops: ["NAMED STOP [PLAYBOOKS_UNREAD] her context carried no playbooks, so none was issued and nothing outward runs this wake"] };
+  const playbooks = {};
+  for (const [key, p] of Object.entries(given)) {
+    if (!/^[a-z0-9-]{1,60}$/.test(key) || typeof p?.text !== "string" || !p.text.trim()) continue;
+    playbooks[key] = { version: versionOf(key, p.text), held: p.held === true, label: String(p.label ?? key), text: p.text };
   }
-  return { playbooks, stops };
-}
-
-/** Each brain her homes name, read from ~/Brains (her local copies): an unreadable one is { error }, never skipped. */
-export function readBrains(dir, map = BUSINESS_MAP, read = readFileSync) {
-  const slugs = new Set();
-  for (const b of map?.businesses ?? []) { if (b.brain) slugs.add(b.brain); for (const u of b.units ?? []) if (u.brain) slugs.add(u.brain); }
-  const reads = {};
-  for (const s of slugs) {
-    try { reads[s] = { md: read(join(dir, `${s}.md`), "utf8") }; } catch (e) { reads[s] = { error: String(e?.code ?? e?.message ?? e).slice(0, 80) }; }
-  }
-  return reads;
+  return { playbooks, stops: Array.isArray(context.playbookStops) ? context.playbookStops.map(String) : [] };
 }
 
 /** The guard copy: versions and held only (the text stays in her run folder), written whole or not at all. */

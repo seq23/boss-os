@@ -594,6 +594,30 @@ describe("privacy before any prompt (G8)", () => {
     expect(ctx.businesses.every((b: any) => b.held === null)).toBe(true);
   });
 
+  it("her sessions' playbooks come in the context, each a Growth entry's text; a private word holds that one by name (phase 3)", async () => {
+    const ctx = await json(await call("/noelle/context"));
+    expect(ctx.playbooks["porch-and-party"].text).toMatch(/^### Porch & Party \(porch-and-party\)\n- Channels: instagram/);
+    expect(ctx.playbooks["porch-and-party"].held).toBe(false);
+    expect(ctx.playbookStops).toEqual(expect.arrayContaining([expect.stringMatching(/^NAMED STOP \[PLAYBOOK_BROKEN\] west-peek: no playbook entry/)]));
+    expect(JSON.stringify(ctx.playbooks)).not.toMatch(/Zebulon|Quarrington|Brindlewood/);
+    // A personal address written unmarked in a playbook holds that playbook only (a name marked private anywhere is cut
+    // by its marks; one written unmarked is public by the privacy rule's own definition, privacy.mjs).
+    await brain("time-2-read", "## Growth\n### Time-2-Read\n- key: time-2-read\n- strategy: TEST write to test.person@gmail.com for a quote\n");
+    const leak = await json(await call("/noelle/context"));
+    expect(leak.playbooks["time-2-read"]).toBeUndefined();
+    expect(leak.playbooks["porch-and-party"]).toBeDefined();
+    expect(leak.playbookStops).toEqual(expect.arrayContaining([expect.stringMatching(/^NAMED STOP \[PRIVATE_IN_PROMPT\] time-2-read: 0 private word\(s\) and 1 personal address/)]));
+    expect(JSON.stringify(leak.playbooks)).not.toMatch(/gmail/);
+  });
+
+  it("no private word known anywhere → every playbook held PRIVACY_UNREAD and none sent", async () => {
+    await brain("porch-and-party", PNP.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
+    await brain("friends", FRIENDS.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
+    const ctx = await json(await call("/noelle/context"));
+    expect(ctx.playbooks).toEqual({});
+    expect(ctx.playbookStops.some((l: string) => /PRIVACY_UNREAD/.test(l))).toBe(true);
+  });
+
   it("no private word known anywhere → every business held PRIVACY_UNREAD, its rulings never sent", async () => {
     await brain("porch-and-party", PNP.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
     await brain("friends", FRIENDS.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));

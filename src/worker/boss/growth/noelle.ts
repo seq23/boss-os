@@ -36,12 +36,13 @@ import { readGrid, season, slotFor, missedRunLine, escalations, noticeLine, sche
 import { appendToSection } from "../../../shared/boss/mail/morningSections.mjs";
 import { BUSINESS_MAP, findEntry } from "../../../shared/boss/businessMap.mjs";
 import { receiptFor } from "../../../shared/boss/growth/bets.mjs";
+import { homeBrains, sessionPlaybooks } from "../../../shared/boss/growth/sessionPlaybooks.mjs";
 import { MAX_ACTED, cleanActed, floorsFor, measureFor, resultLines, postsWithoutRows, reportDue, fortnightReport, REPORT_KEY, REPORT_EVERY_DAYS } from "../../../shared/boss/growth/ledger.mjs";
 import { getSetting, setSetting } from "../lib/settings";
 import { latestReadings } from "../routes/growth";
 import { putMorningSection } from "../mail/morningSection";
 import { BOSS_ORIGIN } from "../../../shared/boss/research/page.mjs";
-import { DIRECTOR, loadRoster } from "./run";
+import { DIRECTOR, brainMd, loadRoster } from "./run";
 import { recordAgentDecision } from "../routes/decisions";
 import { noelleDecision } from "../../../shared/boss/decisions/decisions.mjs";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
@@ -108,6 +109,17 @@ export async function noelleContext(env: Env, now = Date.now()) {
     if (hit.private || hit.mail) return { ...pub, rulings: "", held: `NAMED STOP [PRIVATE_IN_PROMPT] ${hit.private} private word(s) and ${hit.mail} personal address(es) in this business's rulings or roster; mark them confidential in the brain` };
     return { ...pub, rulings: text, held: null };
   });
+  // Her sessions' playbooks (phase 3): each Growth entry of a business the map gives her, screened like her rulings.
+  const pbReads: Record<string, { md?: string; error?: string }> = {};
+  for (const slug of homeBrains(BUSINESS_MAP)) {
+    try { const md = await brainMd(db, slug); pbReads[slug] = md === null ? { error: "the brain is not in Boss OS" } : { md }; } catch (e) { pbReads[slug] = { error: String((e as Error)?.message ?? e).slice(0, 120) }; }
+  }
+  const screen = (text: string) => {
+    if (!terms || !termCount(terms)) return "PRIVACY_UNREAD no confidential word could be read from her growth brains";
+    const hit = leaksIn(text, terms);
+    return hit.private || hit.mail ? `PRIVATE_IN_PROMPT ${hit.private} private word(s) and ${hit.mail} personal address(es) in this playbook; mark them confidential in the brain` : null;
+  };
+  const sessions = sessionPlaybooks(pbReads, BUSINESS_MAP, screen);
   const measures = summaries.flatMap((s: any) => (s.channels ?? []).map((c: any) => ({ business: s.key, channel: c.channel, language: c.language, value: c.value, unread: c.unread })));
   const runs = await recentRuns(db, today);
   const month = today.slice(0, 7);
@@ -118,6 +130,7 @@ export async function noelleContext(env: Env, now = Date.now()) {
     ORDER BY site, last_missed_week DESC, first_missed_week LIMIT 120`).bind(JSON.stringify(Object.keys(AI_SITES))).all();
   return {
     today, season: season(today), slot: slotFor(today), monthlyReviewDone: monthly ? month : null,
+    playbooks: sessions.playbooks, playbookStops: sessions.stops,
     businesses, problems, summaries, grid: readGrid(roster, measures), linkedOpen: await linkedOpen(db, roster),
     runs: runs.slice(0, 10).map((r) => ({ day: r.day, kind: r.kind, state: r.state, stops: r.stops, line: r.line })),
     aiMisses: misses.map((miss) => ({ ...miss, rivals: parse<string[]>(miss.rivals, []), cited_sources: parse<string[]>(miss.cited_sources, []) })),
