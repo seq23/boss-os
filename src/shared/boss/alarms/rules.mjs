@@ -13,7 +13,8 @@
  * Every alarm belongs to Kendra (emp_continuity, Systems). It reaches her Today screen only when
  * she alone can fix it (`hers`), e.g. a credential only she holds.
  */
-import { CENTRAL, dayOf, wallClock, macLooksAt, MAC_POLL_CLASS } from "../schedule/clock.mjs";
+import { CENTRAL, dayOf } from "../schedule/clock.mjs";
+import { NEVER_CLAIMED_POLLING_MS, parkedWait } from "../backends/parkedWait.mjs";
 
 export const KENDRA = "emp_continuity";
 export const DEFAULT_OUTPUT_RUNS = 2;
@@ -139,64 +140,21 @@ export function usualDuration(durations) {
   return d.length % 2 ? d[mid] : Math.round((d[mid - 1] + d[mid]) / 2);
 }
 
-/**
- * WORK PARKED ON A SEAT IS CLAIMED ONLY WHEN HER MAC LOOKS (scripts/ops/agent-claim.sh --poll, every five
- * minutes, behind mac-window at the poll's class), so a wait is measured in those hours. The hours are
- * the one definition in schedule/clock.mjs (27 Nov 2026): this file held its own copy, 06:00-22:00, so
- * a run parked at 04:00 accrued nothing until 06:00 and the alarm could not speak before 10:00.
+/*
+ * A PARKED RUN'S WAIT is judged in one place, backends/parkedWait.mjs (4 Dec 2026, alarm
+ * task:tsk_m8y1jj4kpg6265y7): the polling hours, the hold for a usage reset and the moment the run
+ * became claimable. This file only phrases it.
  */
-/** A run parked on a seat and claimed by no machine through this many polling hours is said. */
-export const NEVER_CLAIMED_POLLING_MS = 4 * 3_600_000;
-
-const chicagoHour = (ms) => wallClock(ms).h;
-
-/**
- * The milliseconds between `from` and `to` that fall inside the hours the poll runs (MAC_POLL_CLASS) in
- * Central. Central's offset is whole hours and the Mac's day turns on the hour, so each UTC hour lies
- * wholly inside or outside it. Pure.
- */
-export function pollingHoursMs(from, to) {
-  let a = Number(from);
-  const b = Number(to);
-  if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return 0;
-  let total = 0;
-  // At most 60 days of hours; a longer wait is long past every floor anyway.
-  for (let i = 0; a < b && i < 24 * 60; i += 1) {
-    const next = Math.min(b, (Math.floor(a / 3_600_000) + 1) * 3_600_000);
-    const h = chicagoHour(a);
-    if (macLooksAt(MAC_POLL_CLASS, h * 60)) total += next - a;
-    a = next;
-  }
-  return total;
-}
-
-/**
- * A PARKED RUN HELD FOR A USAGE RESET IS A DECISION IN FORCE, NOT A FAULT (30 Nov 2026, alarm
- * alm_m8n6c6sw9w181gf0). "Practice — the week ahead" (duty_practice_week) parked on bk_codex at its
- * Sunday 17:00 Central slot on 29 Nov; her Codex plan was out of usage until 2026-12-04T12:59Z, and
- * her rule of 3 Nov 2026 ("Codex is the worker, Claude only the brain") keeps a Codex-limited run on
- * Codex's seat (routes/backends.ts). The claimer on her Mac was alive and skipping the spent seat, as
- * told. Kendra still said "no machine ever claimed it" after four polling hours, the reaper would have
- * failed it at 24 hours, and Today said "nothing picked it up" — three readers, three clocks, none
- * reading the seat. This is the one judgement all three read: the same test as the claim route's
- * `isPlanSpent` (backends/spent.ts), `exhausted_until > now` on the parked run's own seat.
- * Returns `{ held, until }`; `until` is the reset in ms when held, else null. Pure.
- */
-export function heldForReset(run, now) {
-  if (!run?.parked) return { held: false, until: null };
-  const until = Number(run.seat_exhausted_until);
-  if (run.seat_exhausted_until == null || !Number.isFinite(until) || until <= now) return { held: false, until: null };
-  return { held: true, until };
-}
 
 /**
  * Is a running task stale? The clock is the WORK's, not the task's (9 Nov 2026: "Executive
  * Intelligence Report" read "running 53 min on bk_claude_code" while its run sat parked, unclaimed,
  * on a Mac that was switched off; `tasks.started_at` is stamped a second before the work is parked).
  *   - `parked` (a backend run exists and no machine has claimed it) is waiting, never running: stale
- *     only once the wait (from `parked_at`, the newest run's dispatch, else `started_at`) passes
- *     NEVER_CLAIMED_POLLING_MS counted inside the polling window — unless its seat is out of usage
- *     (`seat_exhausted_until` in the future, `heldForReset`): then it is waiting for the reset, never stale.
+ *     only once the wait passes NEVER_CLAIMED_POLLING_MS counted inside the polling window, the wait
+ *     counted from when the run could first be claimed (`parkedWait`: the parking, or a usage hold's
+ *     end recorded in `claimable_from`) — and never while its seat is out of usage: then it is
+ *     waiting for the reset.
  *   - otherwise: longer than twice its usual duration, or more than two hours with no recorded
  *     progress, both measured from `claimed_at` when there is one, else `started_at`.
  * `last_progress_at` is the newest task event or claim; null = none. Pure.
@@ -205,14 +163,11 @@ export function staleTaskVerdict(task, usualMs, now) {
   const started = Number(task?.started_at);
   if (!Number.isFinite(started)) return { stale: false, why: "not started" };
   if (task.parked) {
-    const since = Number(task.parked_at);
-    const from = Number.isFinite(since) && since > 0 ? since : started;
-    const waited = now - from;
-    const polling = pollingHoursMs(from, now);
-    const hold = heldForReset(task, now);
-    if (hold.held) return { stale: false, why: "waiting_for_reset", until: hold.until, waited, polling };
-    if (polling > NEVER_CLAIMED_POLLING_MS) return { stale: true, why: "never_claimed", waited, polling };
-    return { stale: false, why: "waiting_for_seat", waited, polling };
+    const w = parkedWait(task, now);
+    const base = { waited: w.waited, polling: w.polling, claimable_from: w.claimable_from, after_hold: w.after_hold };
+    if (w.held) return { stale: false, why: "waiting_for_reset", until: w.until, ...base };
+    if (w.polling > NEVER_CLAIMED_POLLING_MS) return { stale: true, why: "never_claimed", ...base };
+    return { stale: false, why: "waiting_for_seat", ...base };
   }
   const claimed = Number(task.claimed_at);
   const from = Number.isFinite(claimed) && claimed > 0 ? claimed : started;
@@ -234,7 +189,8 @@ export function staleTaskText(task, verdict) {
   const title = String(task.title).slice(0, 120);
   if (verdict.why === "never_claimed") {
     const seat = task.parked_on || "a seat";
-    return `"${title}" has been waiting ${hm(verdict.waited)} for ${seat} to pick it up; no machine ever claimed it.`;
+    const since = verdict.after_hold ? " since its seat's usage reset" : "";
+    return `"${title}" has been waiting ${hm(verdict.waited)}${since} for ${seat} to pick it up; no machine ever claimed it.`;
   }
   const seat = task.seat || "no seat recorded";
   const why = verdict.why === "twice_usual"

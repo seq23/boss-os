@@ -3173,6 +3173,7 @@
         "label": "Peace Be Still",
         "brain": "spry"
       },
+        { "key": "we-keep-you-spry", "label": "We Keep You Spry", "brain": "wkys" },
       {
         "key": "how-we-know",
         "label": "How We Know",
@@ -3748,6 +3749,20 @@
         "params": {
           "db": "boss-os",
           "sql": "SELECT (SELECT CASE WHEN status = 'read' AND run_at >= :since_ms THEN cited END FROM ai_answer_reads WHERE site = 'peacebestillapp.com' ORDER BY week DESC LIMIT 1) AS n",
+          "days": 8
+        }
+      },
+      {
+        "id": "wkys-ai-answers",
+        "business": "we-keep-you-spry",
+        "kind": "answers",
+        "channel": "ai-answers",
+        "language": "en",
+        "label": "buyer questions where ChatGPT, Gemini or Google AI Overviews cite wekeepyouspry.com",
+        "reader": "d1",
+        "params": {
+          "db": "boss-os",
+          "sql": "SELECT (SELECT CASE WHEN status = 'read' AND run_at >= :since_ms THEN cited END FROM ai_answer_reads WHERE site = 'wekeepyouspry.com' ORDER BY week DESC LIMIT 1) AS n",
           "days": 8
         }
       }

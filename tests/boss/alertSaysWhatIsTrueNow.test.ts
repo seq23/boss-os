@@ -314,6 +314,15 @@ describe("a duty whose run waits for a usage reset", () => {
     expect(lines.some((a: any) => /nothing picked it up/.test(a.text))).toBe(false);
 
     await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+    // The seat getting its usage back early does not erase the wait the run already carries (migration
+    // 0396, 4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7): its clock starts at the old reset, so it is
+    // never called a broken claimer before it could be claimed — late rather than loud, on purpose.
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = 'brn_today_held'`)).claimable_from).toBe(now + 5 * 24 * H);
+    lines = await stuckLine("duty_practice_week");
+    expect(lines.some((a: any) => /nothing picked it up/.test(a.text))).toBe(false);
+
+    // The same row on a seat that was never spent (no wait recorded) still says the fault, at HIGH.
+    await env.DB.prepare(`UPDATE backend_runs SET claimable_from = NULL WHERE id = 'brn_today_held'`).run();
     lines = await stuckLine("duty_practice_week");
     const fault = lines.find((a: any) => /nothing picked it up/.test(a.text));
     expect(fault?.severity).toBe("high");

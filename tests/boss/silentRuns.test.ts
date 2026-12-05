@@ -76,7 +76,7 @@ describe("a parked run held for a usage reset is not reaped (30 Nov 2026, alarm 
     expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: now - 1 }, now)).toBe(true);
     expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: null }, now)).toBe(true);
   });
-  it("end to end: thirty hours parked on a spent bk_codex stays running; after the reset it is reaped", async () => {
+  it("end to end: thirty hours parked on a spent bk_codex stays running; a day after the reset it is reaped", async () => {
     const now = Date.now();
     const task = await insertTask({ status: "running", title: "Practice — the week ahead" });
     const id = uid("brn");
@@ -89,10 +89,65 @@ describe("a parked run held for a usage reset is not reaped (30 Nov 2026, alarm 
     expect(r.reaped).not.toContain(id);
     expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
     expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, task)).status).toBe("running");
-    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(now - 60_000).run();
-    r = await reapSilentRuns(env as never, now);
+    // The run now carries the reset (migration 0396's trigger), so its wait starts there: minutes after
+    // the reset it is a fresh wait, not a machine that failed to claim it (4 Dec 2026, alarm
+    // task:tsk_m8y1jj4kpg6265y7); a day after the reset it is reaped, as before.
+    const reset = now + 4 * 24 * HOUR;
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, id)).claimable_from).toBe(reset);
+    r = await reapSilentRuns(env as never, reset + 60_000);
+    expect(r.reaped).not.toContain(id);
+    r = await reapSilentRuns(env as never, reset + 25 * HOUR);
     expect(r.reaped).toContain(id);
     await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+  });
+});
+
+describe("a run whose hold ended is judged from the reset, not the parking (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7)", () => {
+  it("parked 23.5 hours on a spent bk_codex: minutes after the reset it is not reaped; a day after it is, said from the reset", async () => {
+    const now = Date.now();
+    const task = await insertTask({ status: "running", title: "Backlink prospecting" });
+    const id = uid("brn");
+    await env.DB
+      .prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status, claimable_from) VALUES (?,?,'bk_codex','{}',?,NULL,'running',?)`)
+      .bind(id, task, now - 24 * HOUR - 60_000, now - 30 * 60_000)
+      .run();
+    let r = await reapSilentRuns(env as never, now);
+    expect(r.reaped).not.toContain(id);
+    expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
+    const later = now + 24 * HOUR;
+    r = await reapSilentRuns(env as never, later);
+    expect(r.reaped).toContain(id);
+    const failed = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, id);
+    expect(failed.status).toBe("failed");
+    // 24 h 30 min since the reset (from the parking it would read 49 hours).
+    expect(failed.error).toMatch(/^No device claimed this run in the 25 hours since its seat's usage reset/);
+  });
+  it("a seat going spent stamps every run still parked on it (the database's own trigger), and never moves a wait earlier", async () => {
+    const now = Date.now();
+    const parked = uid("brn");
+    const claimed = uid("brn");
+    const later = uid("brn");
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running')`).bind(parked, now - HOUR).run();
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status, claimed_at) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running',?)`).bind(claimed, now - HOUR, now - 50 * 60_000).run();
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status, claimable_from) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running',?)`).bind(later, now - HOUR, now + 9 * HOUR).run();
+    // Exactly the statement every route in routes/backends.ts already runs: the trigger does the rest.
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`).bind(now + 5 * HOUR, "weekly limit", "bk_codex").run();
+    expect((await row<any>(`SELECT exhausted_until, exhausted_reason FROM execution_backends WHERE id = 'bk_codex'`)).exhausted_until).toBe(now + 5 * HOUR);
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, parked)).claimable_from).toBe(now + 5 * HOUR);
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, claimed)).claimable_from).toBeNull();
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, later)).claimable_from).toBe(now + 9 * HOUR);
+    // A run parked on the seat while it is out of usage is born carrying the reset (the dispatch INSERT, unchanged).
+    const born = uid("brn");
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running')`).bind(born, now).run();
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, born)).claimable_from).toBe(now + 5 * HOUR);
+    // The seat getting its usage back never erases the record of a wait that already happened.
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL, exhausted_reason = NULL WHERE id = 'bk_codex'`).run();
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, parked)).claimable_from).toBe(now + 5 * HOUR);
+    // A run parked on a seat with usage left is claimable from its parking (NULL).
+    const free = uid("brn");
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running')`).bind(free, now).run();
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, free)).claimable_from).toBeNull();
+    await env.DB.prepare(`UPDATE backend_runs SET status = 'cancelled', finished_at = ? WHERE id IN (?,?,?,?,?)`).bind(now, parked, claimed, later, born, free).run();
   });
 });
 

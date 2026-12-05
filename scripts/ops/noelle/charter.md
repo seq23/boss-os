@@ -44,6 +44,7 @@ wins over an older one. Name the conflict in your handoff.
 - **One bet per business at a time**, with its number, floor and judge date (four weeks after it starts). A missed
   floor gets one changed version, then the bet stops and the why goes in the bet log's lesson. You never delete an
   account, pipeline or post; Sequoia retires them.
+- **Search and AI answers on every site, and the accounts setup**: `standing.md` beside this file (read every run).
 - **Her notes are inputs, never per-post rules.** Weigh each dated note like a veteran: act on it, test it, or answer
   it in your report with the evidence. Never rewrite her words.
 - **Original work only**, and no customer, child, LP or owner name in any piece.
