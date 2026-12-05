@@ -3,11 +3,12 @@
  * the rival watch, her narrowed asks, the FYI card and her reply. Fixtures are invented; no brain text.
  */
 import { describe, expect, it } from "vitest";
-import { buildScorecard, sourceRow, finalize, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, NOELLE_MODE, HARD_ASKS } from "../src/shared/boss/growth/weekly.mjs";
+import { buildScorecard, sourceRow, finalize, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, clip, CARD_MAX_CHARS, NOELLE_MODE, HARD_ASKS } from "../src/shared/boss/growth/weekly.mjs";
 import { addNote, applyStrategy, growthCards } from "../src/shared/boss/growth/cards.mjs";
 import { parseRoster, parseChannels } from "../src/shared/boss/growth/roster.mjs";
 // @ts-expect-error plain .mjs script, no types
-import { runWeek } from "../scripts/ops/noelle-weekly.mjs";
+import { runWeek, cardMailArgs } from "../scripts/ops/noelle-weekly.mjs";
+import { sendersFor, employeeMail, throughTheDoor } from "../scripts/ops/notify.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { tickDecision } from "../scripts/ops/noelle.mjs";
 // @ts-expect-error plain .mjs script, no types
@@ -112,15 +113,43 @@ describe("the card and her reply", () => {
     const sc = buildScorecard({ business: "test-app", today: TODAY, market: {}, rivals: [] });
     const card = renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: sc, verdicts: v, test: true });
     const t = cardText(card);
-    expect(card.subject).toMatch(/^TEST — .*\[nw test-app\]$/);
+    expect(card.subject).toBe("TEST — Noelle's week: Test App, 1 order, 1 test");
     expect(t).toContain("from 12 autocomplete phrases");
     expect(t).toContain("o1: sided with customer over channel:search — buyers search in Spanish");
-    expect(t).toContain("not read: no reader ran");
-    const n = replyNote({ subject: `Re: ${card.subject}`, body: "no, push Spanish harder\n\nOn Sun, Dec 6, 2026 at 6:01 PM Simone wrote:\n> Noelle's week" });
+    expect(t).toMatch(/not read \(no reader ran\): .*People also ask/);
+    const BIZ = [{ key: "other-app", label: "Other App" }, { key: "test-app", label: "Test App" }];
+    const n = replyNote({ subject: `Re: ${card.subject}`, body: "no, push Spanish harder\n\nOn Sun, Dec 6, 2026 at 6:01 PM Simone wrote:\n> Noelle's week" }, BIZ);
     expect(n).toEqual({ business: "test-app", words: "no, push Spanish harder" });
-    expect(replyNote({ subject: "Re: hello", body: "x" })).toBeNull();
+    expect(replyNote({ subject: "Re: hello", body: "x" }, BIZ)).toBeNull();
+    expect(replyNote({ subject: "Re: TEST — Noelle\u2019s week: Unknown Co, 2 orders, 1 test", body: "x" }, BIZ)).toBeNull();
     const md = `# B\n\n## Growth\n\n${PLAYBOOK}\n\n## Other\n`;
     expect(addNote(md, cardOf(md), n!.words, "2026-12-07", MAP).md).toContain("  - 2026-12-07: no, push Spanish harder");
+  });
+  it("the card fits one phone screen: each disagreement once, lines cut at a word, no '..'", () => {
+    const long = "Publish the BetterUp-ends page on the coach site's Search Loop and state the date as a fact from their FAQ without knocking them. Then more detail the engine needs.";
+    const orders = ["o1", "o2", "o3"].map((id) => ({ ...good, id, what: long, inputs: ["Search Console: 'ai chief of staff' 48 impressions, 0 clicks, position 62.8", "autocomplete"] }));
+    const tests = ["t1", "t2"].map((id) => ({ ...rivalTest, id, what: `${long}.`, win: "5 or more installs from the tagged link, counted in App Store Connect, read at the four-week mark." }));
+    const why = "Pinterest is off the playbook, so the order becomes the page. Risk rules still apply.";
+    const sided = [...["customer", "devil", "data"].map((w) => ({ item: "o1", with: "strategy", against: w, why })), ...["o2", "o3", "t1", "t2", "strategy"].map((item) => ({ item, with: "own", against: "brand", why }))];
+    const p = plan({ summary: "W1 plan: no Pinterest. Two pages ship..", orders, tests, sided });
+    const v = { ...allPass(p), ...Object.fromEntries(["strategy", "customer", "devil", "data", "brand", "risk", "channel:search"].map((id) => [id, { verdict: "CHANGE", changes: [{ item: "o1", change: "x" }], block: [] }])) };
+    const f = finalize({ plan: p, verdicts: v, business: "test-app", roster: ROSTER, approved: ROSTER[0]!.channels, today: TODAY });
+    const sc = buildScorecard({ business: "test-app", today: TODAY, market: { gsc: { items: Array(20).fill("q") }, autocomplete: { items: ["a"] } }, rivals: ["A", "B", "C", "D", "E"].map((name) => ({ name, parts: { site: { items: ["x"] } } })) });
+    const t = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: sc, verdicts: v, test: true }));
+    expect(t.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
+    expect(t).not.toMatch(/\.\./);
+    expect(t.match(/o1: sided with strategy/g)).toHaveLength(1);
+    expect(t).toContain("o1: sided with strategy over customer, devil, data — Pinterest is off the playbook, so the order becomes the page\n");
+    expect(t).toMatch(/more, smaller; ask in your reply/);
+    // The real send path: the mail door sends it as written (it once stripped the "[nw …]" tag her reply needs).
+    const card = renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: sc, verdicts: v, test: true });
+    const simone = sendersFor("Simone")[0] ?? { from: "Simone · Boss OS <simone@example.com>", key: "test-key", reply_to: "simone@example.com", tag: "#simone", name: "Simone" };
+    const door = throughTheDoor(simone, employeeMail(simone, cardMailArgs(card, "owner@example.com")));
+    expect(door.repaired).toEqual([]);
+    expect(door.problems).toEqual([]);
+    expect(replyNote({ subject: `Re: ${door.payload.subject}`, body: "more Spanish" }, [{ key: "test-app", label: "Test App" }])).toEqual({ business: "test-app", words: "more Spanish" });
+    expect(clip("one two three four five six", 12)).toBe("one two…");
+    expect(clip("Short. Then more.", 50)).toBe("Short");
   });
   it("applies her own strategy edit to Learned, the current bet and channels only", () => {
     const md = `# B\n\n## Growth\n\n${PLAYBOOK}\n- learned: none yet\n\n## Other\n`;

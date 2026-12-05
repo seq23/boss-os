@@ -23,7 +23,9 @@ export function readVerdict(text: string): { verdict: "PASS" | "CHANGE"; changes
 export function readPlan(text: string): any;
 export function finalize(input: any): any;
 export function disagreements(verdicts: any, sided: any[]): string[];
-export function CARD_TAG(business: string): string;
+export const CARD_SUBJECT_RE: RegExp;
+export function clip(text: unknown, max: number): string;
+export const CARD_MAX_CHARS: number;
 export function renderCard(input: any): { subject: string; happened: string; details: any[]; decide: string[] };
 export function cardText(card: any): string;
-export function replyNote(input: { subject: string; body: string }): { business: string; words: string } | null;
+export function replyNote(input: { subject: string; body: string }, businesses?: Array<{ key: string; label: string }>): { business: string; words: string } | null;

@@ -242,42 +242,74 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
   return { summary: plan.summary, orders, tests, strategy, needsHer, clicks, newChannels: [...new Set(newChannels)], refused, blocked, sided, stops };
 }
 
-/** Disagreements the card must show: every CHANGE pass Noelle answered (sided) or did not (named as not answered). */
+/**
+ * Disagreements the card must show, each once: every side Noelle took on a CHANGE (sided), every CHANGE pass she did
+ * not answer, and every pass that did not answer at all. Most important first; the card shows the first few.
+ */
 export function disagreements(verdicts, sided) {
-  const out = [];
+  const out = [], seen = new Map(), unanswered = [], silent = [];
   for (const [id, v] of Object.entries(verdicts ?? {})) {
-    if (!v) { out.push(`${id}: did not answer`); continue; }
+    if (!v) { silent.push(id); continue; }
     if (v.verdict !== "CHANGE") continue;
-    const mine = sided.filter((s) => s.with === id || s.against === id);
-    out.push(mine.length ? mine.map((s) => `${s.item}: sided with ${s.with}${s.against ? ` over ${s.against}` : ""} — ${s.why}`).join("; ") : `${id} asked for a change; Noelle did not say which way she went`);
+    const mine = sided.filter((x) => x.with === id || x.against === id);
+    if (!mine.length) unanswered.push(id);
+    for (const x of mine) {
+      const key = `${x.item}|${x.with}`;
+      if (!seen.has(key)) seen.set(key, { ...x, over: [] });
+      if (x.against && !seen.get(key).over.includes(x.against)) seen.get(key).over.push(x.against);
+    }
   }
+  for (const x of seen.values()) out.push(`${x.item}: sided with ${x.with}${x.over.length ? ` over ${x.over.join(", ")}` : ""} — ${clip(x.why, 110)}`);
+  if (silent.length) out.unshift(`did not answer: ${silent.join(", ")}`);
+  if (unanswered.length) out.push(`asked for changes Noelle did not answer: ${unanswered.join(", ")}`);
   return out;
 }
 
+/** One phone-sized line: the first sentence, cut at a word with "…" when still too long; never ends "..". */
+export function clip(text, max) {
+  const t = String(text ?? "").replace(/\s+/g, " ").trim();
+  const first = (t.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? t).replace(/\.+$/, "");
+  if (first.length <= max) return first;
+  const cut = first.slice(0, max - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max >> 1)).replace(/[\s,;:—-]+$/, "")}…`;
+}
+
+/** The card's whole text stays about one phone screen per business (her Sunday read, 60 seconds). */
+export const CARD_MAX_CHARS = 2200;
+const CARD_MAX_DISAGREEMENTS = 3;
+
 // ─── The card and her reply ─────────────────────────────────────────────────────────────────────────────────
 
-export const CARD_TAG = (business) => `[nw ${business}]`;
 
 /** The FYI card (Simone's owner layout: happened, details, decide). `test` marks every line of it TEST. */
 export function renderCard({ label, business, week, final, scorecard, shipped = [], verdicts, test = false }) {
   const T = test ? "TEST — " : "";
-  const subject = `${T}Noelle's week: ${label}, ${final.orders.length} order(s), ${final.tests.length} test(s) ${CARD_TAG(business)}`;
+  const n = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
+  const subject = `${T}Noelle's week: ${label}, ${n(final.orders.length, "order")}, ${n(final.tests.length, "test")}`;
   const details = [];
-  details.push({ heading: "Shipped last week" }, ...(shipped.length ? shipped : ["nothing recorded as shipped (first weekly run, or last week's record was not read)"]));
-  details.push({ heading: `Ships next week (week of ${week})` }, ...(final.orders.length ? final.orders.map((o) => `${o.channel}${o.format ? ` ${o.format}` : ""} x${o.count}: ${o.what} — from ${o.inputs.join("; ")}`) : ["nothing cleared to ship"]));
-  details.push({ heading: "Tests" }, ...(final.tests.length ? final.tests.map((t) => `${t.what}. Win: ${t.win}. Read on ${t.read_on}.${t.rival_evidence ? ` Rival evidence: ${t.rival_evidence}` : ""}`) : ["no test cleared"]));
-  details.push({ heading: "Numbers" }, ...scorecard.sources.map((s) => rowLine(s).slice(2)), ...scorecard.rivals.map((r) => `rival ${r.name}: ${r.read ? `${r.rows.filter((p) => p.read).length} of ${r.rows.length} read` : `not read: ${r.why}`}`));
+  details.push({ heading: "Shipped last week" }, ...(shipped.length ? shipped.map((x) => clip(x, 110)) : ["nothing recorded (first weekly run, or last week's record was not read)"]));
+  details.push({ heading: `Ships next week (week of ${week})` }, ...(final.orders.length ? final.orders.map((o) => `${o.channel}${o.format ? ` ${o.format}` : ""} x${o.count}: ${clip(o.what, 100)} — from ${clip(o.inputs[0], 60)}${o.inputs.length > 1 ? ` (+${o.inputs.length - 1} more)` : ""}`) : ["nothing cleared to ship"]));
+  details.push({ heading: "Tests" }, ...(final.tests.length ? final.tests.map((t) => `${clip(t.what, 100)} · win: ${clip(t.win, 80)} · read on ${t.read_on}`) : ["no test cleared"]));
+  const read = scorecard.sources.filter((x) => x.read);
+  const unread = new Map();
+  for (const x of scorecard.sources.filter((y) => !y.read)) unread.set(x.why, [...(unread.get(x.why) ?? []), x.label]);
+  details.push({ heading: "Numbers" },
+    read.length ? `read: ${read.map((x) => `${x.label} (${x.n})`).join(", ")}` : "read: nothing",
+    ...[...unread].map(([why, labels]) => `not read (${clip(why, 60)}): ${labels.join(", ")}`),
+    ...(scorecard.rivals.length ? [`rivals: ${scorecard.rivals.map((r) => `${r.name} ${r.read ? `${r.rows.filter((x) => x.read).length}/${r.rows.length} read` : "not read"}`).join(", ")}`] : []));
   const st = final.strategy;
   details.push({ heading: "What I changed in strategy" }, ...(Object.keys(st).length ? [
-    ...(st.learned ?? []).map((l) => `Learned: ${l}`), ...(st.current_bet ? [`Current bet: ${st.current_bet}`] : []), ...(st.channels ? [`Channels: ${st.channels}`] : []), ...(st.why ? [`Why: ${st.why}`] : []),
+    ...(st.learned ?? []).map((l) => `Learned: ${clip(l, 120)}`), ...(st.current_bet ? [`Current bet: ${clip(st.current_bet, 120)}`] : []), ...(st.channels ? [`Channels: ${clip(st.channels, 120)}`] : []), ...(st.why ? [`Why: ${clip(st.why, 120)}`] : []),
   ] : ["no change this week"]));
   const dis = disagreements(verdicts, final.sided);
-  details.push({ heading: "Where the experts disagreed" }, ...(dis.length ? dis : ["every expert passed the plan"]));
-  if (final.newChannels?.length) details.push({ heading: "New channels and accounts (my call)" }, ...final.newChannels.map((c) => `opened ${c}`));
-  if (final.blocked.length || final.refused.length) details.push({ heading: "Held back" }, ...final.blocked.map((b) => `${b.id} blocked by Risk: ${b.why}`), ...final.refused.map((r) => `${r.id} refused: ${r.why}`));
+  const shown = dis.slice(0, CARD_MAX_DISAGREEMENTS);
+  if (dis.length > shown.length) shown.push(`${dis.length - shown.length} more, smaller; ask in your reply and I send them`);
+  details.push({ heading: "Where the experts disagreed" }, ...(shown.length ? shown : ["every expert passed the plan"]));
+  if (final.newChannels?.length) details.push({ heading: "New channels and accounts (my call)" }, `opened ${final.newChannels.join(", ")}`);
+  if (final.blocked.length || final.refused.length) details.push({ heading: "Held back" }, ...final.blocked.map((x) => `${x.id} blocked by Risk: ${clip(x.why, 110)}`), ...final.refused.map((x) => `${x.id} refused: ${clip(x.why, 110)}`));
   if (final.stops.length || scorecard.stops.length) details.push({ heading: "Stops" }, ...scorecard.stops, ...final.stops);
-  const decide = [...final.needsHer.map((n) => `NEEDS HER (${n.kind || "her call"}): ${n.ask}`), ...(final.clicks ?? []).map((c) => `ONE CLICK: ${c}`)];
-  const happened = `${T}${final.summary || `${label}'s plan for the week of ${week}`}. Reply to this email to push back: your words go into ${label}'s notes word for word and override my next run.`;
+  const decide = [...final.needsHer.map((n) => `NEEDS HER (${n.kind || "her call"}): ${clip(n.ask, 160)}`), ...(final.clicks ?? []).map((c) => `ONE CLICK: ${c}`)];
+  const happened = `${T}${clip(final.summary, 200) || `${label}'s plan for the week of ${week}`}. Reply to push back: your words go into ${label}'s notes as written and steer my next run.`;
   return { subject, happened, details, decide };
 }
 
@@ -287,14 +319,18 @@ export function cardText(card) {
 }
 
 /**
- * Her reply to a card → { business, words } or null. The business comes from the card's tag in the subject
- * (structure, not meaning); her words are what she wrote above the quoted card.
+ * Her reply to a card → { business, words } or null. The business comes from the card's subject, "Noelle's week:
+ * <label>, N orders, N tests" (structure, not meaning: the mail layer strips brackets from her subjects, so the label is
+ * the tag), matched against `businesses` [{ key, label }]; her words are what she wrote above the quoted card.
  */
-export function replyNote({ subject, body }) {
-  const m = /\[nw ([a-z0-9-]{1,60})\]/.exec(String(subject ?? ""));
-  if (!m) return null;
+export const CARD_SUBJECT_RE = /Noelle's week: (.+?), \d+ orders?, \d+ tests?\b/;
+export function replyNote({ subject, body }, businesses = []) {
+  const m = CARD_SUBJECT_RE.exec(String(subject ?? "").replace(/[\u2018\u2019]/g, "'"));
+  const name = m?.[1]?.trim().toLowerCase();
+  const hit = name ? businesses.find((x) => String(x.label ?? "").toLowerCase() === name || String(x.key ?? "") === name) : null;
+  if (!hit) return null;
   const lines = String(body ?? "").replace(/\r\n?/g, "\n").split("\n");
   const cut = lines.findIndex((l) => /^\s*>/.test(l) || /^On .+wrote:\s*$/.test(l.trim()) || /^-{2,}\s*Original Message/i.test(l.trim()));
   const words = (cut < 0 ? lines : lines.slice(0, cut)).join("\n").trim();
-  return words ? { business: m[1], words } : null;
+  return words ? { business: hit.key, words } : null;
 }

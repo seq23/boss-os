@@ -157,6 +157,7 @@ export async function runWeek(business, deps) {
   const rivalReads = Array.isArray(rivals) ? await Promise.all(rivals.map((r) => readRival(r, fetchImpl))) : rivals;
   const scorecard = buildScorecard({ business, label, today, market, rivals: rivalReads });
   save("scorecard.md", scorecardText(scorecard));
+  save("scorecard.json", scorecard);
   const stops = [...scorecard.stops];
   // Noelle's draft (kind 1), or a given draft (the fixtures).
   let draft = deps.draft ?? null;
@@ -265,9 +266,9 @@ async function main() {
   }
   if (cmd === "reply") {
     const subject = arg(a, "--subject"), body = readFileSync(arg(a, "--body-file"), "utf8"), out = arg(a, "--out");
-    const n = replyNote({ subject, body });
-    if (!n) { console.log("NAMED STOP [NOT_A_CARD_REPLY] no card tag in the subject, or no words above the quote"); process.exitCode = 3; return; }
     const reads = brainsReader()();
+    const n = replyNote({ subject, body }, growthCards(reads));
+    if (!n) { console.log("NAMED STOP [NOT_A_CARD_REPLY] the subject names no weekly card of a known business, or no words above the quote"); process.exitCode = 3; return; }
     const c = cardFor(growthCards(reads), n.business);
     if (!c || !reads[c.brain]?.md) { console.log(`NAMED STOP [NO_PLAYBOOK] ${n.business}`); process.exitCode = 3; return; }
     const e = addNote(reads[c.brain].md, c, n.words, arg(a, "--date") ?? centralToday());
