@@ -367,3 +367,50 @@ describe("C: the morning email can never go missing silently (13 Nov 2026; both 
     await E.DB.prepare(`DELETE FROM boss_sent_mail WHERE id = 'sm_test_digest'`).run();
   });
 });
+
+describe("an alarm whose condition no longer exists closes itself (5 Dec 2026, alarm output:duty_growth_director)", () => {
+  const D = "duty_pnp_corporate_outreach";
+  const KEY = `output:${D}`;
+  const drive = async () => {
+    const t0 = (await sinceOf(D)) + 1000;
+    await ran(D, "pnp-corporate-outreach.mjs", "ok", 0, t0);
+    await ran(D, "pnp-corporate-outreach.mjs", "ok", 0, t0 + 24 * H);
+    const r = await runKendraChecks(E, t0 + 25 * H);
+    expect(r.floors.opened).toContain(D);
+    return t0 + 26 * H;
+  };
+  const vault = async (now: number) => {
+    await raiseAlarm(E, { key: "output:vault-snapshot", kind: "output_floor", text: "The nightly copy did not land." } as any, now);
+  };
+
+  it("a floor corrected to 0 with output_since moved forward (as 0396 did) closes on the next pass, with no new run", async () => {
+    const now = await drive();
+    await vault(now);
+    await E.DB.prepare(`UPDATE standing_duties SET output_metric = NULL, output_floor = 0, output_runs = 0, output_since = ? WHERE id = ?`).bind(now, D).run();
+    const r = await runKendraChecks(E, now + H);
+    expect(r.floors.cleared).toContain(D);
+    expect(await alarm(KEY)).toMatchObject({ status: "closed", closed_reason: "this job has no output floor to miss" });
+    expect((await alarm("output:vault-snapshot")).status).toBe("open");                                 // not a duty: untouched
+    await E.DB.prepare(`UPDATE standing_duties SET output_metric = 'emails sent', output_floor = 1, output_runs = 2 WHERE id = ?`).bind(D).run();
+    await E.DB.prepare(`DELETE FROM system_alarms WHERE alarm_key IN (?, 'output:vault-snapshot')`).bind(KEY).run();
+  });
+
+  it("a suspended duty's open alarm is closed by the sweep, saying so; the vault alarm stays open", async () => {
+    const now = await drive();
+    await vault(now);
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 1 WHERE id = ?`).bind(D).run();
+    const r = await runKendraChecks(E, now + H);
+    expect(r.floors.cleared).toContain(D);
+    expect(await alarm(KEY)).toMatchObject({ status: "closed", closed_reason: "the job is suspended" });
+    expect((await alarm("output:vault-snapshot")).status).toBe("open");
+    await E.DB.prepare(`UPDATE standing_duties SET suspended = 0 WHERE id = ?`).bind(D).run();
+  });
+
+  it("a floored duty with no run since its floor keeps its alarm open (negative proof)", async () => {
+    const now = await drive();
+    await E.DB.prepare(`UPDATE standing_duties SET output_since = ? WHERE id = ?`).bind(now, D).run();
+    const r = await runKendraChecks(E, now + H);
+    expect(r.floors.cleared).not.toContain(D);
+    expect((await alarm(KEY)).status).toBe("open");
+  });
+});
