@@ -1,0 +1,289 @@
+#!/usr/bin/env node
+// HER WALLED LANES (model plan draft 3, her yes 4 Dec 2026). ai-run (seq-bin) walks her model plan's brain chain:
+// Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini 4 Neon XHigh -> Codex -> the capped Claude API. noelle.sh
+// points AI_RUN_CLAUDE_BIN, AI_RUN_AGY_BIN and AI_RUN_CODEX_BIN at the three entry files in ./noelle-lane/, which come
+// here: every engine ai-run starts for her runs inside walls built from HER ONE settings file ($NOELLE_SETTINGS, the
+// run's settings.json), and a probe inside those walls runs before every engine starts. Tested by
+// tests/noelleLanes.test.ts and tests/noelleChain.test.ts.
+//   claude  her locked flags ($NOELLE_CLAUDE_ARGS: --permission-mode dontAsk --setting-sources= --settings <her file>),
+//           never --dangerously-skip-permissions; Claude Code's own sandbox from that file holds her commands; her
+//           commands never see a key or sign-in token (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1, so the API credit's key
+//           stays in Claude's own process). The probe: sandbox-runtime (the library Claude Code's sandbox is) with
+//           her file's walls. Claude's own limit notice, wrapped in --output-format json (1 Dec 2026), is handed to
+//           ai-run as the bare notice so ai-run's chain moves on.
+//   agy     the whole agy process inside sandbox-runtime with her walls, in a home of its own (her run folder), so it
+//           reads no other job's Antigravity conversations. agy signs in through the login Keychain, which her walls
+//           keep shut (seen 4 Dec 2026): inside them it is not signed in, the probe says so and the lane falls to the
+//           next one, never an agy with the Keychain open. Measured 4 Dec 2026 why the Keychain stays shut: agy reads
+//           its sign-in through /usr/bin/security, a sandbox inside the sandbox is refused (sandbox_apply), and every
+//           command agy runs shares its walls, so opening ~/Library/Keychains to agy opens it to her commands too
+//           (`security find-generic-password` found her GitHub sign-in item from inside such a lane).
+//   codex   every command the model runs on a Codex permission profile from her file, no network (unchanged from the
+//           #676 review fix); Codex's own process reads its sign-in to reach OpenAI.
+// Fail closed: settings missing or unreadable, a root at or above her home folder, a flag this file does not know,
+// no sandbox-runtime, or a probe that reads any wall: exit 64/69/70 and the engine never starts; ai-run then names
+// the fall and hands the same prompt to the next lane.
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { sessionLimit } from "./noelle-session-limit.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const SRT = process.env.NOELLE_SRT || join(HERE, "..", "..", "..", "node_modules", ".bin", "srt");
+export const PROFILE = "noelle";
+// What Codex itself needs to run a command on her Mac (git, node, sh), beyond its own ":minimal".
+export const SYSTEM_READ = ["/opt/homebrew", "/usr/local", "/Library/Developer/CommandLineTools", "/private/var/db/xcode_select_link"];
+// What the probe must find walled (each that exists on this Mac). ~/.codex/auth.json must exist: Codex is signed in.
+export const WALLS = [".codex/auth.json", "Brains/brokerage.md", ".ssh", ".npmrc", ".config", ".wrangler", ".cloudflared", ".boss-os/noelle/settings.json", ".boss-os/vault", "GitHub",
+  ".gemini/oauth_creds.json", ".gemini/antigravity-cli", "Library/Keychains", ".claude/projects"];
+
+const stop = (code, name, why) => { process.stderr.write(`NAMED STOP [${name}] ${why}\n`); process.exit(code); };
+const tilde = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
+const under = (p, root) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);
+
+/** Her settings.json -> { read, write, env }: absolute paths, every one checked to be below her home folder's walls. */
+export function herRoots(settingsText, home = homedir()) {
+  const s = JSON.parse(settingsText);
+  const fs = s?.sandbox?.filesystem;
+  if (s?.sandbox?.enabled !== true || !Array.isArray(fs?.allowRead) || !Array.isArray(fs?.allowWrite)) throw new Error("her settings have no enabled sandbox with allowRead and allowWrite");
+  const abs = (list) => (list || []).map((p) => resolve(tilde(String(p), home)));
+  const read = abs(fs.allowRead), write = abs(fs.allowWrite), keep = abs(fs.denyWrite);
+  for (const p of [...read, ...write]) {
+    if (!isAbsolute(p) || under(home, p)) throw new Error(`root ${p} is at or above her home folder`);
+    for (const w of WALLS) if (under(p, resolve(home, w)) || under(resolve(home, w), p)) throw new Error(`root ${p} reaches ${w}`);
+  }
+  if (!write.length) throw new Error("her settings give her no folder to write in");
+  const env = Object.fromEntries(Object.entries(s.env || {}).filter(([k, v]) => !k.startsWith("CLAUDE_") && typeof v === "string"));
+  const deny = abs(fs.denyRead);
+  if (!deny.includes(home)) throw new Error("her settings do not deny reads of her home folder (denyRead ~/)");
+  const domains = (s.sandbox.network?.allowedDomains || []).map(String);
+  return { read, write, keep, deny, env, domains, weakerNetwork: s.sandbox.enableWeakerNetworkIsolation === true };
+}
+
+const q = (x) => JSON.stringify(x); // a JSON string is a TOML basic string
+/** The -c flags that put Codex on her profile: read ⊂ (minimum + system + allowRead), write = allowWrite, no network. */
+export function profileArgs({ read, write, keep }) {
+  const fsMap = [[":minimal", "read"], ...SYSTEM_READ.map((p) => [p, "read"]), ...read.map((p) => [p, "read"]), ...write.map((p) => [p, "write"]), ...keep.map((p) => [p, "read"])];
+  const seen = new Map(fsMap); // a later entry for the same path wins (denyWrite over allowWrite)
+  const table = `{${[...seen].map(([k, v]) => `${q(k)}=${q(v)}`).join(", ")}}`;
+  return ["-c", `permissions.${PROFILE}.filesystem=${table}`, "-c", `permissions.${PROFILE}.network.enabled=false`, "-c", `default_permissions=${q(PROFILE)}`];
+}
+
+/** ai-run's exec flags -> Codex's, with the sandbox switched to her profile. Anything unknown is refused. */
+export function execArgs(argv, profile) {
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "-s" || a === "--sandbox") { i++; continue; } // workspace-write: replaced by her profile
+    if (a === "--skip-git-repo-check") { out.push(a); continue; }
+    if (a === "--color" || a === "-C" || a === "--cd" || a === "-o" || a === "--output-last-message") { if (i + 1 >= argv.length) throw new Error(`${a} has no value`); out.push(a, argv[++i]); continue; }
+    if (a === "-c" || a === "--config") {
+      const v = argv[++i] ?? "";
+      if (/^sandbox_workspace_write\./.test(v)) continue; // network and writable roots: her profile decides both
+      throw new Error(`config override ${v.split("=")[0]} is not allowed on her lane`);
+    }
+    if (i === argv.length - 1 && !a.startsWith("-")) { out.push(a); continue; } // the prompt
+    throw new Error(`flag ${a} is not allowed on her lane`);
+  }
+  if (!out.length || out[out.length - 1].startsWith("-")) throw new Error("no prompt");
+  return ["exec", ...profile, ...out];
+}
+
+// Inside the profile: each wall that exists must be unreadable; her home and run folder must read; her run folder must write.
+const PROBE_SH = `for p in "$@"; do case "$p" in
+  wall:*) p="\${p#wall:}"; if [ -d "$p" ]; then ls "$p" >/dev/null 2>&1 && echo "OPEN $p" || echo "WALLED $p"; else head -c 1 "$p" >/dev/null 2>&1 && echo "OPEN $p" || echo "WALLED $p"; fi ;;
+  read:*) p="\${p#read:}"; ls "$p" >/dev/null 2>&1 && echo "READ $p" || echo "UNREAD $p" ;;
+  write:*) p="\${p#write:}/.noelle-codex-probe"; (echo TEST > "$p" && rm -f "$p") 2>/dev/null && echo "WROTE $p" || echo "UNWRITTEN $p" ;;
+esac; done`;
+
+/** Runs the probe in her profile; returns { ok, lines }. ok only when >=1 wall was checked and every check came out right. */
+export function probe({ codex, roots, cd, home = homedir() }) {
+  const walls = WALLS.map((w) => resolve(home, w)).filter((p) => existsSync(p));
+  if (!walls.includes(resolve(home, ".codex/auth.json"))) return { ok: false, lines: ["NO_AUTH_FILE ~/.codex/auth.json is missing, so the wall around Codex's sign-in cannot be shown"] };
+  const reads = roots.read.filter((p) => existsSync(p)); // a root not made yet (her gitconfig before her first run) is not a wall
+  const args = [...walls.map((p) => `wall:${p}`), ...reads.map((p) => `read:${p}`), `write:${cd}`];
+  const r = spawnSync(codex, ["sandbox", "-P", PROFILE, "-C", cd, ...profileArgs(roots), "--", "/bin/sh", "-c", PROBE_SH, "probe", ...args], { encoding: "utf8", timeout: 60_000 });
+  const lines = `${r.stdout || ""}`.split("\n").filter(Boolean);
+  const want = walls.length + reads.length + 1;
+  const ok = r.status === 0 && lines.length === want && lines.every((l) => /^(WALLED|READ|WROTE) /.test(l));
+  return { ok, lines: ok ? lines : [...lines, ...(r.stderr ? [`stderr: ${r.stderr.trim().split("\n").slice(-2).join(" | ")}`] : []), `expected ${want} lines, exit 0`] };
+}
+
+/**
+ * Her walls as a sandbox-runtime config: the same denyRead/allowRead/allowWrite/denyWrite her Claude sandbox has.
+ * `net` is the list of hosts this lane may reach (none for the probe); `extra` adds an engine's own files.
+ */
+export function srtConfig(roots, { net = [], read = [], write = [], localBinding = false } = {}) {
+  return {
+    network: { allowedDomains: net, deniedDomains: [], ...(localBinding ? { allowLocalBinding: true } : {}) },
+    filesystem: { denyRead: roots.deny, allowRead: [...roots.read, ...read], allowWrite: [...roots.write, ...write], denyWrite: roots.keep },
+    ...(roots.weakerNetwork ? { enableWeakerNetworkIsolation: true } : {}),
+  };
+}
+
+/** The same probe as Codex's, run inside sandbox-runtime with `config`. ok only when >=1 wall was checked and all held. */
+export function srtProbe({ srt = SRT, config, roots, cd, dir, home = homedir() }) {
+  const walls = WALLS.map((w) => resolve(home, w)).filter((p) => existsSync(p));
+  if (!walls.length) return { ok: false, lines: ["NO_WALLS none of the walls exists on this machine, so none can be shown"] };
+  if (!existsSync(srt)) return { ok: false, lines: [`NO_SANDBOX_RUNTIME ${srt} is missing (npm ci in boss-os)`] };
+  const reads = roots.read.filter((p) => existsSync(p));
+  const file = join(dir, "srt-probe.json");
+  writeFileSync(file, JSON.stringify(config));
+  const args = [...walls.map((p) => `wall:${p}`), ...reads.map((p) => `read:${p}`), `write:${cd}`];
+  const r = spawnSync(srt, ["--settings", file, "--", "/bin/sh", "-c", PROBE_SH, "probe", ...args], { encoding: "utf8", timeout: 60_000, cwd: cd });
+  const lines = `${r.stdout || ""}`.split("\n").filter((l) => /^(WALLED|OPEN|READ|UNREAD|WROTE|UNWRITTEN) /.test(l));
+  const want = walls.length + reads.length + 1;
+  const ok = r.status === 0 && lines.length === want && lines.every((l) => /^(WALLED|READ|WROTE) /.test(l));
+  return { ok, lines: ok ? lines : [...lines, ...(r.stderr ? [`stderr: ${r.stderr.trim().split("\n").slice(-2).join(" | ")}`] : []), `expected ${want} lines, exit 0`] };
+}
+
+/** Her locked Claude flags: exactly the lock (claude-lock.sh) on HER settings file, plus her session's own flags. */
+export function lockedArgs(text, settingsFile) {
+  const a = String(text ?? "").split(/\s+/).filter(Boolean);
+  const at = (f) => a.indexOf(f);
+  if (a[at("--permission-mode") + 1] !== "dontAsk" || at("--permission-mode") < 0) throw new Error("her flags do not set --permission-mode dontAsk");
+  if (!a.includes("--setting-sources=")) throw new Error("her flags do not switch off her own settings (--setting-sources=)");
+  if (at("--settings") < 0 || resolve(a[at("--settings") + 1] ?? "") !== resolve(settingsFile)) throw new Error("her flags do not load her run's settings file");
+  if (a.some((x) => /^--(dangerously|allow-dangerously)-skip-permissions$|^--permission-mode=|^--add-dir$|^--output-format/.test(x))) throw new Error("her flags carry a flag her lane decides itself");
+  return a;
+}
+
+/** ai-run's claude flags -> hers: -p, the model, and (the credit lane) its own output format. Anything else is refused. */
+export function claudeArgs(argv, locked) {
+  const out = ["-p"]; let format = null;
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "-p" || a === "--print") continue;
+    if (a === "--dangerously-skip-permissions") continue; // ai-run's default for an unlocked brain: never on her lane
+    if (a === "--verbose" || a === "--strict-mcp-config") { out.push(a); continue; }
+    if (a === "--model" || a === "--output-format" || a === "--mcp-config") {
+      if (i + 1 >= argv.length) throw new Error(`${a} has no value`);
+      if (a === "--output-format") format = argv[i + 1];
+      out.push(a, argv[++i]); continue;
+    }
+    throw new Error(`flag ${a} is not allowed on her lane`);
+  }
+  if (!out.includes("--model")) throw new Error("no --model");
+  return { args: [...out, ...locked, ...(format ? [] : ["--output-format", "json"])], format: format ?? "json" };
+}
+
+/** ai-run's agy flags -> the ones her lane keeps. --add-dir goes (her walls decide), settings only switch credits off. */
+export function agyArgs(argv) {
+  const out = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--dangerously-skip-permissions") { out.push(a); continue; } // agy's own prompts; her walls hold the process
+    if (a === "--add-dir") { i++; continue; }
+    if (a === "--model" || a === "--print-timeout") { if (i + 1 >= argv.length) throw new Error(`${a} has no value`); out.push(a, argv[++i]); continue; }
+    if (a === "--settings") {
+      const v = argv[++i] ?? "";
+      let j; try { j = JSON.parse(v); } catch { throw new Error("--settings is not JSON"); }
+      if (Object.keys(j).join() !== "useG1Credits" || j.useG1Credits !== false) throw new Error("agy settings other than useG1Credits:false are not allowed on her lane");
+      out.push(a, v); continue;
+    }
+    if (a.startsWith("--print=") && i === argv.length - 1) { out.push(a); continue; }
+    throw new Error(`flag ${a.split("=")[0]} is not allowed on her lane`);
+  }
+  if (!out.some((a) => a.startsWith("--print="))) throw new Error("no prompt");
+  return out;
+}
+
+// What no engine of hers ever carries in its environment (her broker and the vault hold these, never her lanes).
+const SECRET_ENV = /^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GITHUB_ENTERPRISE_TOKEN|CLOUDFLARE_API_TOKEN|NPM_TOKEN)$/;
+export const cleanEnv = (env) => Object.fromEntries(Object.entries(env).filter(([k]) => !SECRET_ENV.test(k)));
+
+function walls(engine) {
+  try {
+    const f = process.env.NOELLE_SETTINGS;
+    if (!f || !statSync(f).isFile()) throw new Error("NOELLE_SETTINGS is not her run's settings.json");
+    return { file: f, roots: herRoots(readFileSync(f, "utf8")) };
+  } catch (e) { return stop(64, `${engine.toUpperCase()}_NO_WALLS`, `her ${engine} lane has no walls to run in: ${e.message}`); }
+}
+
+/** Runs `cmd` with the prompt on stdin, kills it when ai-run kills this lane, and resolves its exit and its stdout. */
+function run(cmd, args, { env, cwd, capture }) {
+  return new Promise((ok) => {
+    const c = spawn(cmd, args, { env, cwd, stdio: ["inherit", capture ? "pipe" : "inherit", "inherit"] });
+    let out = "";
+    if (capture) c.stdout.on("data", (d) => (out += d));
+    for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => c.kill(sig));
+    c.on("close", (code, signal) => ok({ code: code ?? (signal ? 143 : 70), out }));
+    c.on("error", (e) => ok({ code: 69, out: "", error: e.message }));
+  });
+}
+
+async function claudeLane(argv) {
+  const { file, roots } = walls("claude");
+  let locked, plan;
+  try { locked = lockedArgs(process.env.NOELLE_CLAUDE_ARGS, file); plan = claudeArgs(argv, locked); } catch (e) { return stop(64, "CLAUDE_UNLOCKED", `her Claude lane refuses to start: ${e.message}`); }
+  const claude = process.env.NOELLE_CLAUDE_REAL || ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", join(homedir(), ".local/bin/claude")].find((p) => existsSync(p));
+  if (!claude) return stop(69, "CLAUDE_UNAVAILABLE", "no claude CLI for her lane");
+  const cd = process.cwd();
+  const p = srtProbe({ config: srtConfig(roots), roots, cd, dir: roots.write[roots.write.length - 1] });
+  if (!p.ok) return stop(70, "CLAUDE_SANDBOX_OPEN", `her walls did not hold in the probe, so Claude does not run: ${p.lines.filter((l) => !/^(WALLED|READ|WROTE) /.test(l)).join("; ")}`);
+  // The API credit's run hands its key in this environment: Claude's own process keeps it, her commands never see it.
+  const env = { ...process.env, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" };
+  const r = await run(claude, plan.args, { env, cwd: cd, capture: plan.format === "json" });
+  if (plan.format !== "json") process.exit(r.code);
+  const notice = sessionLimit(r.out);
+  if (notice) { process.stdout.write(`${notice}\n`); process.exit(r.code || 1); } // ai-run's own limit check reads it
+  process.stdout.write(r.out);
+  process.exit(r.code);
+}
+
+async function agyLane(argv) {
+  const agy = process.env.NOELLE_AGY_REAL || [join(homedir(), ".local/bin/agy"), "/opt/homebrew/bin/agy"].find((p) => existsSync(p));
+  const { roots } = walls("agy");
+  if (!agy) return stop(69, "AGY_UNAVAILABLE", "no agy CLI for her lane");
+  // ai-run's allowance read: no prompt, no model, nothing of hers; agy's own sign-in reads it.
+  if (argv[0] === "usage" && argv[1] === "--json" && argv.length === 2) { const r = spawnSync(agy, argv, { stdio: "inherit", env: cleanEnv(process.env) }); process.exit(r.status ?? 70); }
+  let args;
+  try { args = agyArgs(argv); } catch (e) { return stop(64, "AGY_REFUSED", e.message); }
+  const cd = process.cwd();
+  if (!roots.write.some((w) => under(cd, w))) return stop(64, "AGY_REFUSED", `working folder ${cd} is not one she may write in`);
+  const run_dir = roots.write[roots.write.length - 1];
+  const home = join(run_dir, "agy-home"); mkdirSync(home, { recursive: true });
+  const bin = realpathSync(agy);
+  const config = srtConfig(roots, { net: [...roots.domains, "*.googleapis.com"], read: [bin], write: [home], localBinding: true });
+  const p = srtProbe({ config, roots, cd, dir: run_dir });
+  if (!p.ok) return stop(70, "AGY_SANDBOX_OPEN", `her walls did not hold in the probe, so agy does not run: ${p.lines.filter((l) => !/^(WALLED|READ|WROTE) /.test(l)).join("; ")}`);
+  const file = join(run_dir, "srt-agy.json"); writeFileSync(file, JSON.stringify(config));
+  const env = { ...cleanEnv(process.env), ...roots.env, HOME: home };
+  const signin = spawnSync(SRT, ["--settings", file, "--", bin, "usage", "--json"], { encoding: "utf8", env, cwd: cd, timeout: 60_000 });
+  if (signin.status !== 0 || /sign in/i.test(`${signin.stdout}${signin.stderr}`)) return stop(70, "AGY_WALLED_SIGNIN", "inside her walls agy is not signed in (its sign-in is in the login Keychain, which her walls keep shut); the next lane answers");
+  const r = await run(SRT, ["--settings", file, "--", bin, ...args], { env, cwd: cd, capture: false });
+  process.exit(r.code);
+}
+
+function codexLane(argv) {
+  const { roots } = walls("codex");
+  const env = { ...cleanEnv(process.env), ...roots.env };
+  const codex = process.env.NOELLE_CODEX_REAL || ["/opt/homebrew/bin/codex", "/usr/local/bin/codex"].find((p) => existsSync(p));
+  if (!codex) return stop(69, "CODEX_UNAVAILABLE", "no codex CLI for her lane");
+  if (argv[0] === "login" && argv[1] === "status" && argv.length === 2) { const r = spawnSync(codex, argv, { stdio: "inherit" }); process.exit(r.status ?? 70); }
+  if (argv[0] === "probe") {
+    const cd = argv[1] === "--cd" && argv[2] ? resolve(argv[2]) : roots.write[roots.write.length - 1];
+    const p = probe({ codex, roots, cd });
+    process.stdout.write(`${p.lines.join("\n")}\n${p.ok ? "PROBE PASS" : "PROBE FAIL"}\n`);
+    process.exit(p.ok ? 0 : 70);
+  }
+  if (argv[0] !== "exec") return stop(64, "CODEX_REFUSED", `codex ${argv[0] ?? "(nothing)"} is not part of her lane`);
+  let args;
+  try { args = execArgs(argv.slice(1), profileArgs(roots)); } catch (e) { return stop(64, "CODEX_REFUSED", e.message); }
+  const ci = args.indexOf("-C"), cd = ci > 0 ? resolve(args[ci + 1]) : process.cwd();
+  if (!roots.write.some((w) => under(cd, w))) return stop(64, "CODEX_REFUSED", `working folder ${cd} is not one she may write in`);
+  const p = probe({ codex, roots, cd });
+  if (!p.ok) return stop(70, "CODEX_SANDBOX_OPEN", `her Codex profile did not hold its walls, so Codex does not run: ${p.lines.filter((l) => !/^(WALLED|READ|WROTE) /.test(l)).join("; ")}`);
+  const r = spawnSync(codex, args, { stdio: "inherit", env });
+  process.exit(r.status ?? 70);
+}
+
+/** The entry files in ./noelle-lane/ call this with their engine. */
+export function main(engine, argv) {
+  if (engine === "claude") return claudeLane(argv);
+  if (engine === "agy") return agyLane(argv);
+  if (engine === "codex") return codexLane(argv);
+  return stop(64, "LANE_UNKNOWN", `no lane ${engine}`);
+}

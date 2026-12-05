@@ -237,9 +237,11 @@ describe("her run is locked (#573): a refusal is named, never her run's end, and
   });
   it("her launcher runs ai-run only with the lock, on the sandboxed settings her run cannot write", () => {
     const sh = readFileSync(join(__dirname, "../scripts/ops/noelle.sh"), "utf8");
-    const calls = sh.split("\n").filter((l) => /AI_RUN_CLAUDE_ARGS=/.test(l));
+    // Her model plan (4 Dec 2026): the lock rides to her walled Claude lane (lib/noelle-lane.mjs), never AI_RUN_CLAUDE_ARGS.
+    expect(sh).not.toMatch(/AI_RUN_CLAUDE_ARGS=/);
+    const calls = sh.split("\n").filter((l) => /NOELLE_CLAUDE_ARGS=/.test(l));
     expect(calls).toHaveLength(1);
-    for (const l of calls) expect(l).toMatch(/AI_RUN_CLAUDE_ARGS="\$CLAUDE_LOCK[ "]/);
+    for (const l of calls) expect(l).toMatch(/NOELLE_CLAUDE_ARGS="\$CLAUDE_LOCK[ "]/);
     expect(sh).toMatch(/SETTINGS="\$\(noelle_prepare "\$REPO" "\$NHOME" "\$WORK"/);
     expect(sh).toMatch(/CLAUDE_LOCK="\$\(claude_lock_args "\$SETTINGS"/);
     // her Claude runs from the run folder: under the working directory the sandbox refuses .git/hooks and .git/config,
@@ -363,8 +365,10 @@ describe("Noelle's Search Console research read", () => {
   });
 });
 
-describe("Claude usage fallback", () => {
-  it("records the missing handoff before handing a limited call to the answer ladder", async () => {
+describe("every lane of her model plan out", () => {
+  // Rewritten 4 Dec 2026: a session no lane could run never started, so its missing handoff is not the cause; the
+  // stop is ALL_LANES_OUT (1 Dec 2026 was mislabelled HANDOFF_NOT_WRITTEN), and a call still goes to the answer ladder.
+  it("names every lane out, never the handoff it could not write, before handing the call to the answer ladder", async () => {
     const home = mkdtempSync(join(tmpdir(), "noelle-limited-"));
     mkdirSync(join(home, "notes"));
     writeFileSync(join(home, "owner-notes.md"), "## 2026-11-24\nFixture");
@@ -376,15 +380,15 @@ describe("Claude usage fallback", () => {
       calls.push([p, b]);
       return p === "/call/release" ? { cloud: true } : {};
     };
-    const result = await finish({ dir: home, home, log: "", api, slot: "12:00", kind: "daily", runId, wake, limited: true });
-    expect(result).toMatchObject({ ok: false, code: "HANDOFF_NOT_WRITTEN" });
+    const result = await finish({ dir: home, home, log: "", api, slot: "12:00", kind: "daily", runId, wake, lanesOut: true });
+    expect(result).toMatchObject({ ok: false, code: "ALL_LANES_OUT" });
     expect(calls).toEqual([
-      ["/done", expect.objectContaining({ state: "stopped", stops: ["HANDOFF_NOT_WRITTEN"] })],
+      ["/done", expect.objectContaining({ state: "stopped", stops: ["ALL_LANES_OUT"] })],
       ["/call/release", { task_id: "fixture-call", stop: CLOUD_STOP }],
     ]);
   });
 
-  it("a scheduled usage limit stops the work and does not queue a cloud reply", async () => {
+  it("a scheduled run with every lane out stops, waits for the next slot, and queues no cloud reply", async () => {
     const home = mkdtempSync(join(tmpdir(), "noelle-limited-"));
     mkdirSync(join(home, "notes"));
     writeFileSync(join(home, "owner-notes.md"), "## 2026-11-24\nFixture");
@@ -393,8 +397,8 @@ describe("Claude usage fallback", () => {
     writeFileSync(join(home, "HANDOFF.md"), "Run: noelle-fixture-1\nowner-notes read through 2026-11-24");
     const calls: string[] = [];
     const api = async (_m: string, p: string) => { calls.push(p); return {}; };
-    const result = await finish({ dir: home, home, log: "", api, slot: "12:00", kind: "daily", runId, wake, limited: true });
-    expect(result).toMatchObject({ ok: false, code: "CLAUDE_LIMIT" });
+    const result = await finish({ dir: home, home, log: "", api, slot: "12:00", kind: "daily", runId, wake, lanesOut: true });
+    expect(result).toMatchObject({ ok: false, code: "ALL_LANES_OUT" });
     expect(calls).toEqual(["/done"]);
   });
 });
@@ -525,8 +529,8 @@ describe("H6: a run that did nothing gets one retry today, then a Notices line; 
   });
   it("the launcher's try and transcript reach finish; a missing try leaves no retry", () => {
     const api = async () => ({});
-    expect(finishOptions(["/d", "/l", "14:05", "weekly", "", "/t.jsonl"], { log: "x", api, env: { NOELLE_RUN_ID: "r1", NOELLE_TRY: "1" } })).toMatchObject({ dir: "/d", slot: "14:05", kind: "weekly", runId: "r1", log: "x", transcriptFile: "/t.jsonl", tries: 1, limited: false });
-    expect(finishOptions(["/d", "/l", "14:05", "daily", "usage-limited"], { log: "x", api, env: {} })).toMatchObject({ limited: true, transcriptFile: null, tries: 2 });
+    expect(finishOptions(["/d", "/l", "14:05", "weekly", "", "/t.jsonl"], { log: "x", api, env: { NOELLE_RUN_ID: "r1", NOELLE_TRY: "1" } })).toMatchObject({ dir: "/d", slot: "14:05", kind: "weekly", runId: "r1", log: "x", transcriptFile: "/t.jsonl", tries: 1, lanesOut: false });
+    expect(finishOptions(["/d", "/l", "14:05", "daily", "lanes-out"], { log: "x", api, env: {} })).toMatchObject({ lanesOut: true, transcriptFile: null, tries: 2 });
   });
   it("a done run with a refused call stays done, names the refusal, and her reply carries no 'What stopped me'", async () => {
     const home = mkdtempSync(join(tmpdir(), "noelle-home-"));
@@ -685,7 +689,10 @@ describe("R1: her run log says RECIPES_CHANGED only when her session really chan
 
 it("keeps Noelle's usage, missing result and completed result readings", () => {
   const log = JSON.stringify({ result: "I checked it.\nOUTPUT: 1 done", num_turns: 3 });
-  expect(endVerdict({ log, limited: true })).toMatchObject({ ok: false, code: "CLAUDE_LIMIT", reply: "", turns: 3 });
+  expect(endVerdict({ log, lanesOut: true })).toMatchObject({ ok: false, code: "ALL_LANES_OUT", reply: "", turns: 3 });
+  // agy, Codex and the API credit answer in plain text: the same closing block judges it.
+  expect(endVerdict({ log: "Queued 3 posts.\nOUTPUT: 3 done - 3 posts" })).toMatchObject({ ok: true, reply: "Queued 3 posts." });
+  expect(endVerdict({ log: "ai-run: lane codex could not answer\nNAMED STOP [CLAUDE_LIMIT] resets 9am" })).toMatchObject({ ok: false });
   expect(endVerdict({ log: "" })).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", reply: "", turns: 0 });
   expect(endVerdict({ log, stop: "RUN_EXIT_1" })).toMatchObject({ ok: true, code: null, reply: "I checked it.", turns: 3 });
 });

@@ -23,8 +23,9 @@
 #     and the run is judged by its real output (noelle.mjs finish).
 # One run at a time (the lock); 200 turns; at ~200K context she writes her handoff and ends (her guard).
 #
-# A Claude usage limit stops scheduled work and releases an owner call to the existing answer ladder.
-# The ladder answers on Workers AI or Gemini. A later scheduled tick can resume the build on Claude.
+# Her model plan (draft 3): ai-run's brain chain, every engine walled by lib/noelle-lane.mjs; a lane that is out hands
+# the same prompt to the next. Every lane out stops the run [ALL_LANES_OUT] and the next slot tries again; an owner call
+# goes to the existing answer ladder (Workers AI or Gemini).
 #
 # RULE 0: her last line `OUTPUT: <n> done …` or `NAMED STOP [CODE]` decides (noelle.mjs finish); nothing done is
 # never exit 0, except a tick that is not due (WAIT/HELD), which says why.
@@ -169,13 +170,17 @@ CC_TMP_ROOT="$NHOME/claude-$(id -u)"
 SESSION_LOG="$WORK/session.log"
 RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
 SID="$(uuidgen | tr 'A-Z' 'a-z')" || stopped NO_SESSION_ID "NAMED STOP [NO_SESSION_ID] uuidgen failed" 6
-# AI_RUN_NO_CREDIT=1 (N1 of the same review): a usage limit is CLAUDE_LIMIT (rc 76, the answer ladder below), never a
-# rerun on the API credit, whose run holds ANTHROPIC_API_KEY in its environment and so in her session.
-AI_RUN_NO_CREDIT=1 TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
-AI_RUN_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $MAX_TURNS --output-format json --agents $WORK/agents.json --append-system-prompt-file $WORK/persona-full.md" \
+# HER MODEL PLAN (draft 3, her yes 4 Dec 2026: "ok yes go with draft 3"): ai-run's brain chain, the plan's
+# high-stakes order: Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini 4 Neon XHigh -> Codex -> the capped
+# Claude API, last. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
+# walls around agy, her Codex profile, each probed before it starts; her commands never see the API key.
+LANES="$REPO/scripts/ops/lib/noelle-lane"
+NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $MAX_TURNS --agents $WORK/agents.json --append-system-prompt-file $WORK/persona-full.md" \
+AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" AI_RUN_AGY_BIN="$LANES/agy.mjs" AI_RUN_CODEX_BIN="$LANES/codex.mjs" \
+TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
 "$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$SESSION_LOG" -- "$KICK" >> "$RUN_LOG" 2>&1
 RC=$?
-say "=== her session (Claude, $MODEL) exited rc=$RC ==="
+say "=== her session (her model plan; first lane Claude $MODEL) exited rc=$RC ==="
 # RECIPES_CHANGED only when her session really changed plays/recipes.md (the #622 Outcome reads recipes.log, which every
 # run's latest.log would not keep): the content hash before and after, never "it ran".
 RECIPES_AFTER="$(recipes_hash "$NHOME/plays/recipes.md")"
@@ -183,15 +188,16 @@ RECIPES_AFTER="$(recipes_hash "$NHOME/plays/recipes.md")"
 # Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
 TRANSCRIPT="$(claude_transcript "$SID")"
 
+# Every lane out (ai-run ends on its last lane's limit: 75 or 76): ALL_LANES_OUT, the day's work waits for the next slot.
 FINISH_MODE=""
-[ "$RC" -ne 76 ] || FINISH_MODE="usage-limited"
+case "$RC" in 75|76) FINISH_MODE="lanes-out" ;; esac
 step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
 [ -n "$CALL" ] && exit "$FRC"
 case "$FRC" in
   0) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; exit 0 ;;
   6) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped NO_RETRY_LEFT 2 "$WORK"; exit 6 ;;
-  *) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$([ "$RC" -eq 76 ] && echo CLAUDE_LIMIT || echo RUN_STOPPED)" "$TRY" "$WORK"; exit "$FRC" ;;
+  *) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$([ "$FINISH_MODE" = lanes-out ] && echo ALL_LANES_OUT || echo RUN_STOPPED)" "$TRY" "$WORK"; exit "$FRC" ;;
 esac
 }
 
