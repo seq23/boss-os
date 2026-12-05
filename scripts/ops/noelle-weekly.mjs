@@ -224,7 +224,12 @@ export async function runWeek(business, deps) {
 
 /** The card as Simone's mail (the owner layout's Note: an FYI; her yes items sit in its decide list). */
 /** Scooter's held-items email (the noelle-weekly-held row): his reply keeps the subject, so his yes is filed. */
-export const heldMailArgs = ({ label, items, address }) => ({ to: address, subject: `${label}: ${items.length} ${SCOOTER_SUBJECT}`, layout: { happened: `Nothing for ${label} goes public until you reply yes. Reply yes for all, or name the ones to drop.`, details: items.map((x) => `${x.id}: ${x.what}`), decide: [] } });
+export const heldMailArgs = ({ label, items, address }) => ({
+  to: address, subject: `${label}: ${items.length} ${items.length === 1 ? "plan" : "plans"} ${SCOOTER_SUBJECT}`,
+  layout: { happened: `Nothing for ${label} goes public without your yes. Here ${items.length === 1 ? "is this week's plan" : `are this week's ${items.length} plans`}.`,
+    details: items.map((x, i) => `${i + 1}. ${x.what}`),
+    decide: [`Reply "yes" to let ${items.length === 1 ? "it" : `all ${items.length}`} go ahead${items.length > 1 ? `, or name the ones to drop, for example "drop 2"` : ', or "no"'}. With no reply, nothing posts.`] },
+});
 export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide }, owner: { layout: "note", why: c.happened } });
 
 // ─── The focus slots (rules: src/shared/boss/growth/focus.mjs) ─────────────────────────────────────────────
@@ -368,7 +373,7 @@ async function main() {
   const [cmd, ...a] = process.argv.slice(2);
   if (cmd === "run" || cmd === "week") {
     if (cmd === "run" && (!a[0] || a[0].startsWith("--"))) throw new Error("NAMED STOP [USAGE] run <business> [--dry-run] …");
-    let plan = [{ key: a[0], focus: FOCUS.includes(a[0]), line: FOCUS.includes(a[0]) ? "a focus business (run by hand, outside the Sunday check)" : "on autopilot (run by hand, outside the Sunday check)" }];
+    let plan = [{ key: a[0], focus: FOCUS.includes(a[0]), line: FOCUS.includes(a[0]) ? "a focus business" : "on autopilot, run by hand this week" }];
     if (cmd === "week") {
       const { bossMachine } = await import("./noelle.mjs");
       const fc = await focusCheckLive(a, bossMachine(), arg(a, "--date") ?? centralToday(), a.includes("--dry-run"));

@@ -7,7 +7,7 @@ import { weeklyFocusCheck, focusConfigProblems, focusState, isDue, applyVerdict,
 import { FOCUS, renderCard, cardText, finalize, scooterReply, CARD_MAX_CHARS } from "../src/shared/boss/growth/weekly.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 // @ts-expect-error plain .mjs script, no types
-import { judgeSlot, readSeasons, runWeek, liveBrainMd, cardSendKey } from "../scripts/ops/noelle-weekly.mjs";
+import { judgeSlot, readSeasons, runWeek, liveBrainMd, cardSendKey, heldMailArgs } from "../scripts/ops/noelle-weekly.mjs";
 
 const CONFIG = { slots: 3, judgeEveryWeeks: 4, queueLowBelow: 3, focus: [{ key: "a", since: "2026-12-06" }, { key: "b", since: "2026-12-06" }, { key: "c", since: "2026-12-06" }], queue: ["d", "e"] };
 const pb = (notes = "  - none yet") => ({ text: `### X\n- key: x\n- Season: spring\n- Sequoia's notes (her words, dated, newest first):\n${notes}\n- languages: en` });
@@ -184,8 +184,21 @@ describe("Scooter's address is read from the live friends brain", () => {
     expect(await liveBrainMd("friends", {}, fake(true, true))).toBeNull();
     expect(await liveBrainMd("friends", { BOSS_PASSCODE: "TEST" }, fake(false, true))).toBeNull();
     expect(await liveBrainMd("friends", { BOSS_PASSCODE: "TEST" }, fake(true, false))).toBeNull();
-    expect(scooterReply({ from: "scooter-test@example.com", subject: "Re: Top Barz: 2 thing(s) for this week, yours to say yes to", body: "yes\n> quoted" }, md)).toEqual({ label: "Top Barz", items: 2, words: "yes" });
+    expect(scooterReply({ from: "scooter-test@example.com", subject: "Re: Top Barz: 2 plans for this week, yours to say yes to", body: "yes\n> quoted" }, md)).toEqual({ label: "Top Barz", items: 2, words: "yes" });
     expect(scooterReply({ from: "other@example.com", subject: "Re: Top Barz: 2 thing(s) for this week, yours to say yes to", body: "yes" }, md)).toBeNull();
+  });
+});
+
+describe("Scooter's held-items email asks him, in plain words", () => {
+  it("numbers the plans, puts the ask in the decide box (never 'nothing to decide'), and his reply to it is read", () => {
+    const items = [{ id: "o1", what: "TEST Instagram post: the open-mic recap" }, { id: "o3", what: "TEST Google post: late-night menu" }];
+    const m = heldMailArgs({ label: "Top Barz", items, address: "scooter-test@example.com" });
+    expect(m.subject).toBe("Top Barz: 2 plans for this week, yours to say yes to");
+    expect(m.layout.details).toEqual(["1. TEST Instagram post: the open-mic recap", "2. TEST Google post: late-night menu"]);
+    expect(m.layout.decide).toEqual(['Reply "yes" to let all 2 go ahead, or name the ones to drop, for example "drop 2". With no reply, nothing posts.']);
+    expect(JSON.stringify(m)).not.toMatch(/\bo[13]\b|thing\(s\)/);
+    const md = "## Settled decisions\n- Scooter's address: scooter-test@example.com\n";
+    expect(scooterReply({ from: "scooter-test@example.com", subject: `Re: ${m.subject}`, body: "drop 2" }, md)).toEqual({ label: "Top Barz", items: 2, words: "drop 2" });
   });
 });
 
@@ -194,9 +207,11 @@ describe("the card's Held back list stays on one phone screen", () => {
     const refused = Array.from({ length: 30 }, (_, i) => ({ id: `o${i + 1}`, why: i < 25 ? "ROSTER_BROKEN: a field is not read" : `TEST reason ${i}` }));
     const final = { summary: "s", orders: [], tests: [], strategy: {}, blocked: [], refused, stops: [], needsHer: [], sided: [] };
     const c = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {} }));
-    expect(c).toMatch(/- o1, o2, .*o25 refused: ROSTER_BROKEN/);
-    expect(c.match(/refused:/g)?.length).toBe(4);
-    expect(c).toMatch(/2 more reasons; ask in your reply/);
+    // 25 refusals that are a named stop code are one plain line: a fault in her setup, never 25 ids.
+    expect(c).toContain("nothing: 25 of this week's 30 plans were held by a fault in my setup (ROSTER_BROKEN), not by a judgement on the plan");
+    expect(c).not.toMatch(/\bo1\b|o25/);
+    expect(c.match(/ refused: TEST reason/g)?.length).toBe(4);
+    expect(c).toMatch(/- 1 more not shown, to keep this short/);
     expect(c.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
   });
 });

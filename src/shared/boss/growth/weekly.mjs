@@ -214,14 +214,14 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
     if (o?.hard_ask && HARD_ASKS.includes(o.hard_ask)) { needsHer.push({ ask: String(o.what ?? "").slice(0, 300), kind: o.hard_ask }); continue; }
     if (client) { needsHer.push({ ask: String(o?.what ?? "").slice(0, 300), kind: "client-site" }); continue; }
     const inputs = Array.isArray(o?.inputs) ? o.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
-    if (!inputs.length) { refused.push({ id, why: "it cites no input (every order names what it came from)" }); continue; }
-    if (!ENGINES.includes(o?.engine)) { refused.push({ id, why: `"${String(o?.engine ?? "").slice(0, 40)}" is not an existing engine (${ENGINES.join(", ")})` }); continue; }
+    if (!inputs.length) { refused.push({ id, what: String(o?.what ?? ""), why: "it cites no input (every order names what it came from)" }); continue; }
+    if (!ENGINES.includes(o?.engine)) { refused.push({ id, what: String(o?.what ?? ""), why: `"${String(o?.engine ?? "").slice(0, 40)}" is not an existing engine (${ENGINES.join(", ")})` }); continue; }
     const gate = mayAct(roster, { business, channel: o.channel, format: o.format ?? "post" });
     // A friends site outside the ask-first list is Noelle's call through search (5 Dec 2026); social stays refused.
     const searchWork = gate.stop === "SEARCH_ONLY" && SEARCH_ENGINES.includes(o.engine);
     if (!gate.ok && !searchWork) {
       // A channel not in the playbook is now hers to open (5 Dec 2026), reported; a hand-only channel stays by hand.
-      if (gate.stop !== "NOT_APPROVED" || /by hand/i.test(gate.why)) { refused.push({ id, why: `${gate.stop}: ${gate.why}` }); continue; }
+      if (gate.stop !== "NOT_APPROVED" || /by hand/i.test(gate.why)) { refused.push({ id, what: String(o?.what ?? ""), why: `${gate.stop}: ${gate.why}` }); continue; }
       newChannels.push(String(o.channel).toLowerCase());
     }
     if (o?.new_account) clicks.push(`${String(o.channel)} account for ${business}: the sign-up page is ready; only the password, code or bot check is yours`);
@@ -232,7 +232,7 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
   for (const t of plan.tests ?? []) {
     const id = String(t?.id ?? "?");
     if (riskOut || riskBlocks.has(id)) { blocked.push({ id, what: String(t?.what ?? ""), why: riskOut ?? riskBlocks.get(id) }); continue; }
-    if (!t?.what || !t?.win || !DAY_RE.test(String(t?.read_on ?? "")) || String(t.read_on) <= today) { refused.push({ id, why: "a test names what it tests, what counts as a win, and a read date after today" }); continue; }
+    if (!t?.what || !t?.win || !DAY_RE.test(String(t?.read_on ?? "")) || String(t.read_on) <= today) { refused.push({ id, what: String(t?.what ?? ""), why: "a test names what it tests, what counts as a win, and a read date after today" }); continue; }
     if (scooter) { waitingOnScooter.push({ id, what: String(t.what).slice(0, 300) }); continue; }
     tests.push({ id, what: String(t.what).slice(0, 300), win: String(t.win).slice(0, 300), read_on: t.read_on, kind: String(t.kind ?? "own"), rival_evidence: t.rival_evidence ? String(t.rival_evidence).slice(0, 300) : null });
   }
@@ -246,7 +246,7 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
   const s = plan.strategy ?? {};
   const strategy = {};
   const dataBlock = (item) => (verdicts?.data?.block ?? []).find((b) => b.item === item);
-  const dataWhy = (b) => `the Data pass held it back as a small sample: ${String(b.why ?? "").slice(0, 200)}`;
+  const dataWhy = (b) => `the data expert held it back as too small a sample: ${String(b.why ?? "").slice(0, 200)}`;
   const learned = (Array.isArray(s.learned) ? s.learned : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.slice(0, 300));
   const proposes = learned.length || (typeof s.current_bet === "string" && s.current_bet.trim()) || (typeof s.channels === "string" && s.channels.trim());
   if (riskOut || riskBlocks.has("strategy")) blocked.push({ id: "strategy", what: "the playbook edit", why: riskOut ?? riskBlocks.get("strategy") });
@@ -271,7 +271,16 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
  * Disagreements the card must show, each once: every side Noelle took on a CHANGE (sided), every CHANGE pass she did
  * not answer, and every pass that did not answer at all. Most important first; the card shows the first few.
  */
-export function disagreements(verdicts, sided) {
+/** Her panel in plain words: the card never shows a pass id. */
+const PASS_NAME = Object.freeze({ strategy: "the strategist", customer: "the customer", brand: "the brand expert", pricing: "the pricing expert", risk: "the lawyer", data: "the data expert", devil: "the devil's advocate", own: "my own read" });
+export const passName = (p) => PASS_NAME[p] ?? (String(p).startsWith("channel:") ? `the ${String(p).slice(8).replace(/-/g, " ")} expert` : String(p));
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** The card's one date format: "7 Dec". */
+export const dayName = (ymd) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd ?? "")); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : String(ymd ?? ""); };
+/** A refusal that starts with a named stop code ("ROSTER_BROKEN: …") is a fault in her setup, not a judgement on the plan. */
+const SETUP_FAULT_RE = /^([A-Z][A-Z0-9_]{3,}):/;
+
+export function disagreements(verdicts, sided, nameOf = (id) => id) {
   const out = [], seen = new Map(), unanswered = [], silent = [];
   for (const [id, v] of Object.entries(verdicts ?? {})) {
     if (!v) { silent.push(id); continue; }
@@ -284,9 +293,9 @@ export function disagreements(verdicts, sided) {
       if (x.against && !seen.get(key).over.includes(x.against)) seen.get(key).over.push(x.against);
     }
   }
-  for (const x of seen.values()) out.push(`${x.item}: sided with ${x.with}${x.over.length ? ` over ${x.over.join(", ")}` : ""} — ${clip(x.why, 110)}`);
-  if (silent.length) out.unshift(`did not answer: ${silent.join(", ")}`);
-  if (unanswered.length) out.push(`asked for changes Noelle did not answer: ${unanswered.join(", ")}`);
+  for (const x of seen.values()) out.push(`${nameOf(x.item)}: I went with ${passName(x.with)}${x.over.length ? ` over ${x.over.map(passName).join(", ")}` : ""}. ${clip(x.why, 110)}`);
+  if (silent.length) out.unshift(`no answer from ${silent.map(passName).join(", ")}`);
+  if (unanswered.length) out.push(`${unanswered.map(passName).join(", ")} asked for changes I did not answer`);
   return out;
 }
 
@@ -296,12 +305,15 @@ export function clip(text, max) {
   const first = (t.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? t).replace(/\.+$/, "");
   if (first.length <= max) return first;
   const cut = first.slice(0, max - 1);
+  // A whole clause reads as a thought; a cut word does not.
+  const clause = Math.max(cut.lastIndexOf(", "), cut.lastIndexOf("; "), cut.lastIndexOf(" — "));
+  if (clause >= max >> 1) return cut.slice(0, clause);
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max >> 1)).replace(/[\s,;:—-]+$/, "")}…`;
 }
 
 /** The card's whole text stays about one phone screen per business (her Sunday read, 60 seconds). */
 export const CARD_MAX_CHARS = 2200;
-const CARD_MAX_DISAGREEMENTS = 3;
+const CARD_MAX_DISAGREEMENTS = 2;
 const CARD_MAX_HELD = 4;
 
 // ─── The card and her reply ─────────────────────────────────────────────────────────────────────────────────
@@ -312,44 +324,57 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   const T = test ? "TEST — " : "";
   const n = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
   const subject = `${T}Noelle's week: ${label}, ${n(final.orders.length, "order")}, ${n(final.tests.length, "test")}`;
+  // Items by name, never by id: "o2 CTA" reads as the order's own words.
+  const items = [...final.orders, ...final.tests, ...final.blocked, ...final.refused, ...(final.waitingOnScooter ?? [])];
+  const PLAIN = { strategy: "the strategy change", learned: "the Learned line", summary: "the summary line" };
+  const nameOf = (item) => {
+    const m = /^(\S+)\s*(.*)$/.exec(String(item ?? "")), what = items.find((x) => x.id === m?.[1] && x.what)?.what;
+    const w = String(what ?? "").replace(/\s+/g, " ").trim(), name = w ? (w.length <= 50 ? w : `${w.slice(0, Math.max(w.lastIndexOf(" ", 49), 25)).replace(/[.,;:]+$/, "")}…`) : PLAIN[m?.[1]];
+    return name ? `${name}${m[2] ? ` (${m[2]})` : ""}` : String(item ?? "");
+  };
+  const faults = final.refused.filter((x) => SETUP_FAULT_RE.test(String(x.why)));
+  const planned = items.filter((x) => !PLAIN[x.id] && !(final.waitingOnScooter ?? []).includes(x)).length;
+  const faultLine = faults.length ? `${faults.length} of this week's ${planned} plans were held by a fault in my setup (${[...new Set(faults.map((x) => SETUP_FAULT_RE.exec(x.why)[1]))].join(", ")}), not by a judgement on the plan` : "";
   const details = [];
   if (focus) details.push({ heading: "Why this week" }, clip(focus, 160));
   details.push({ heading: "Shipped last week" }, ...(shipped.length ? shipped.map((x) => clip(x, 110)) : ["nothing recorded (first weekly run, or last week's record was not read)"]));
-  details.push({ heading: `Ships next week (week of ${week})` }, ...(final.orders.length ? final.orders.map((o) => `${o.channel}${o.format ? ` ${o.format}` : ""} x${o.count}: ${clip(o.what, 100)} — from ${clip(o.inputs[0], 60)}${o.inputs.length > 1 ? ` (+${o.inputs.length - 1} more)` : ""}`) : ["nothing cleared to ship"]));
-  details.push({ heading: "Tests" }, ...(final.tests.length ? final.tests.map((t) => `${clip(t.what, 100)} · win: ${clip(t.win, 80)} · read on ${t.read_on}`) : ["no test cleared"]));
-  const read = scorecard.sources.filter((x) => x.read);
-  const unread = new Map();
-  for (const x of scorecard.sources.filter((y) => !y.read)) unread.set(x.why, [...(unread.get(x.why) ?? []), x.label]);
-  details.push({ heading: "Numbers" },
-    read.length ? `read: ${read.map((x) => `${x.label} (${x.n})`).join(", ")}` : "read: nothing",
-    ...[...unread].map(([why, labels]) => `not read (${clip(why, 60)}): ${labels.join(", ")}`),
-    ...(scorecard.rivals.length ? [`rivals: ${scorecard.rivals.map((r) => `${r.name} ${r.read ? `${r.rows.filter((x) => x.read).length}/${r.rows.length} read` : "not read"}`).join(", ")}`] : []));
+  details.push({ heading: `Ships in the week of ${dayName(week)}` }, ...(final.orders.length ? final.orders.map((o) => `${o.channel}${o.format ? ` ${o.format}` : ""} x${o.count}: ${clip(o.what, 100)}, from ${clip(o.inputs[0], 60)}${o.inputs.length > 1 ? ` (+${o.inputs.length - 1} more)` : ""}`) : [faultLine ? `nothing: ${faultLine}` : "nothing cleared to ship"]));
+  const stop = (x) => (/[….!?]$/.test(x) ? x : `${x}.`);
+  details.push({ heading: "Tests" }, ...(final.tests.length ? final.tests.map((t) => `${stop(clip(t.what, 100))} Win: ${stop(clip(t.win, 80))} I read it on ${dayName(t.read_on)}`) : ["no test cleared"]));
+  const plain = (l) => String(l).replace(/\bSequoia's\b/g, "your");
+  const read = scorecard.sources.filter((x) => x.read), unread = scorecard.sources.filter((x) => !x.read);
+  details.push({ heading: "What I read" },
+    read.length ? `read: ${read.map((x) => `${plain(x.label)} (${x.n})`).join(", ")}` : "read: nothing",
+    ...(unread.length ? [`not read yet: ${unread.map((x) => plain(x.label)).join(", ")}`] : []),
+    ...(scorecard.rivals.length ? [`rivals: ${scorecard.rivals.map((r) => `${r.name} ${r.read ? `${r.rows.filter((x) => x.read).length} of ${r.rows.length} read` : "not read"}`).join(", ")}`] : []));
   const st = final.strategy;
   details.push({ heading: "What I changed in strategy" }, ...(Object.keys(st).length ? [
     ...(st.learned ?? []).map((l) => `Learned: ${clip(l, 120)}`), ...(st.current_bet ? [`Current bet: ${clip(st.current_bet, 120)}`] : []), ...(st.channels ? [`Channels: ${clip(st.channels, 120)}`] : []), ...(st.why ? [`Why: ${clip(st.why, 120)}`] : []),
   ] : ["no change this week"]));
-  const dis = disagreements(verdicts, final.sided);
+  const dis = disagreements(verdicts, final.sided, nameOf);
   const shown = dis.slice(0, CARD_MAX_DISAGREEMENTS);
-  if (dis.length > shown.length) shown.push(`${dis.length - shown.length} more, smaller; ask in your reply and I send them`);
+  if (dis.length > shown.length) shown.push(CUT_NOTE(dis.length - shown.length));
   details.push({ heading: "Where the experts disagreed" }, ...(shown.length ? shown : ["every expert passed the plan"]));
   if (final.newChannels?.length) details.push({ heading: "New channels and accounts (my call)" }, `opened ${final.newChannels.join(", ")}`);
-  if (final.waitingOnScooter?.length) details.push({ heading: "Waiting on Scooter" }, ...final.waitingOnScooter.map((x) => `${x.id}: ${clip(x.what, 100)} — waiting on Scooter's yes`));
-  if (final.blocked.length || final.refused.length) {
+  if (final.waitingOnScooter?.length) details.push({ heading: "Waiting on Scooter" }, ...final.waitingOnScooter.map((x) => `${clip(x.what, 100)}: waiting on Scooter's yes`));
+  const others = final.refused.filter((x) => !faults.includes(x));
+  if (final.blocked.length || others.length || faults.length) {
     // One line per reason (the same refusal on eight orders is one line), at most CARD_MAX_HELD lines.
     const byWhy = new Map();
-    for (const [kind, list] of [["blocked by Risk", final.blocked], ["refused", final.refused]]) for (const x of list) { const k = `${kind}: ${clip(x.why, 110)}`; byWhy.set(k, [...(byWhy.get(k) ?? []), x.id]); }
-    const held = [...byWhy].map(([why, ids]) => `${ids.join(", ")} ${why}`);
-    details.push({ heading: "Held back" }, ...held.slice(0, CARD_MAX_HELD), ...(held.length > CARD_MAX_HELD ? [`${held.length - CARD_MAX_HELD} more reasons; ask in your reply and I send them`] : []));
+    for (const [kind, list] of [["held by the lawyer", final.blocked], ["refused", others]]) for (const x of list) { const k = `${kind}: ${clip(x.why, 110)}`; byWhy.set(k, [...(byWhy.get(k) ?? []), x.id]); }
+    const held = [...(faultLine && final.orders.length ? [faultLine] : []), ...[...byWhy].map(([why, ids]) => `${ids.map(nameOf).join(", ")} ${why}`)];
+    details.push({ heading: "Held back" }, ...held.slice(0, CARD_MAX_HELD), ...(held.length > CARD_MAX_HELD ? [CUT_NOTE(held.length - CARD_MAX_HELD)] : []));
   }
   if (final.stops.length || scorecard.stops.length) details.push({ heading: "Stops" }, ...scorecard.stops, ...final.stops);
-  const decide = [...final.needsHer.map((n) => `NEEDS HER (${n.kind || "her call"}): ${clip(n.ask, 160)}`), ...(final.clicks ?? []).map((c) => `ONE CLICK: ${c}`)];
-  const happened = `${T}${clip(final.summary, 200) || `${label}'s plan for the week of ${week}`}. Reply to push back: your words go into ${label}'s notes as written and steer my next run.`;
+  const decide = [...final.needsHer.map((x) => `Your yes (${x.kind || "your call"}): ${clip(x.ask, 160)}`), ...(final.clicks ?? []).map((c) => `One click: ${c}`)];
+  const summary = clip(String(final.summary ?? "").replace(/\bW\d+\b(\s*\([^)]*\))?:?/g, "").trim(), 160);
+  const happened = `${T}Noelle's week for ${label}, passed on by Simone: ${n(final.orders.length, "piece")} ship in the week of ${dayName(week)}, ${n(final.tests.length, "test")} running.${faultLine ? ` ${faultLine}.` : summary ? ` ${summary}.` : ""} Reply to push back: your words go into ${label}'s notes as written and steer my next run.`;
   return fitCard({ subject, happened, details, decide });
 }
 
 /** Which sections give up lines first when a card is over CARD_MAX_CHARS ("Why this week" and the asks go last). */
-const TRIM_FIRST = ["Where the experts disagreed", "Numbers", "What I changed in strategy", "Held back", "Stops", "Tests", "Waiting on Scooter", "New channels and accounts (my call)", "Shipped last week", "Ships next week"];
-const CUT_NOTE = (n, what = "") => `${n} more${what} not shown (cut to fit one phone screen)`;
+const TRIM_FIRST = ["Where the experts disagreed", "What I read", "What I changed in strategy", "Held back", "Stops", "Tests", "Waiting on Scooter", "New channels and accounts (my call)", "Shipped last week", "Ships in the week"];
+const CUT_NOTE = (n, what = "") => `${n} more${what} not shown, to keep this short`;
 const MORE_RE = /^(\d+) more\b/;
 
 /**
@@ -406,8 +431,8 @@ export function scooterAddress(friendsMd) {
   return null;
 }
 /** The tail of Noelle's email to Scooter's subject; his reply keeps it ("Re: <label>: N thing(s) …"). */
-export const SCOOTER_SUBJECT = "thing(s) for this week, yours to say yes to";
-const SCOOTER_RE = /^(?:(?:re|aw|fwd?)\s*:\s*)*(.+?): (\d+) thing\(s\) for this week, yours to say yes to\s*$/i;
+export const SCOOTER_SUBJECT = "for this week, yours to say yes to";
+const SCOOTER_RE = /^(?:(?:re|aw|fwd?)\s*:\s*)*(.+?): (\d+) (?:plans?|thing\(s\)) for this week, yours to say yes to\s*$/i;
 /**
  * Scooter's reply to Noelle's held-items email → { label, words } or null. Code checks only structure and identity: the
  * sender is the address in the friends brain's Settled decisions, the subject is that email's, and he wrote words above
