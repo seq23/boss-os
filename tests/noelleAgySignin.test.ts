@@ -60,7 +60,8 @@ describe("her sign-in gets a terminal, nothing else does", () => {
     const agy = join(t, "agy");
     writeFileSync(agy, "#!/bin/sh\nexit 0\n"); chmodSync(agy, 0o755);
     const srt = join(t, "srt.mjs");
-    writeFileSync(srt, `#!/usr/bin/env node
+    // Absolute node: the lane runs its checks with a clean PATH, which on a Linux runner holds no node.
+    writeFileSync(srt, `#!${process.execPath}
 import { appendFileSync, readFileSync } from "node:fs";
 const a = process.argv.slice(2), cmd = a.slice(a.indexOf("--") + 1);
 const cfg = JSON.parse(readFileSync(a[a.indexOf("--settings") + 1], "utf8"));
