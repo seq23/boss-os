@@ -3,8 +3,11 @@
  * finished"). Rows in D1 `owner_open_loops` (migration 0331); rules in src/shared/boss/openLoops/openLoops.mjs;
  * the page is ☰ More → Open Loops (/?tab=loops).
  *
- *   GET  /                 { loops, waiting, names, today }  every open row + closed in the last 30 days
- *   POST /                 create { title, finish_line, next_step, owner, next_date, business, section, blocked_by, proof_pr }
+ *   GET  /                 { loops, waiting, names, today }  every open row + closed in the last 30 days; each row
+ *                          carries its derived `state` (open | parked | unproven | decide, openLoops.mjs stateOf)
+ *   POST /                 create { title, finish_line, next_step, owner, next_date, business, section, blocked_by, proof_pr,
+ *                          due_date, link } — or `state` instead of `section` (5 Dec 2026, the weekly board and
+ *                          ~/bin/loop): state "open" with no suggested day gets today, so it lands in this week
  *   PUT  /:id              edit any of those (moving to parked clears the date: parked rows are never chased;
  *                          section "proving" = landed, waiting on proof, needs proof_pr "owner/repo#123")
  *   POST /:id/close        { reason } — the real outcome, never "PR merged"
@@ -27,7 +30,7 @@ import { readSession } from "../auth";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
-import { HER, UNDATED_SECTIONS, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
+import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { admitTask } from "../tasks/admit";
 import { appToken } from "../cron/githubApp";
 import { needsHer } from "../../../shared/boss/mail/noticeGate.mjs";
@@ -37,7 +40,21 @@ export const openLoops = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const INTAKE_PATH = "/api/open-loops/intake";
 export const TOKEN_KEY = "open_loops_intake_token_sha256";
 const ORIGIN = "https://boss.sequoiataylor.com";
-const FIELDS = ["title", "finish_line", "next_step", "owner", "next_date", "business", "section", "blocked_by", "proof_pr", "long_build"] as const;
+const FIELDS = ["title", "finish_line", "next_step", "owner", "next_date", "business", "section", "blocked_by", "proof_pr", "long_build", "due_date", "link"] as const;
+
+/**
+ * `state` IN, `section` STORED (5 Dec 2026): a writer may name the state; it becomes the section here, and
+ * an "open" row with no suggested day gets today (Central), so "open" never reads back as "needs decision".
+ * Callers that send `section` are untouched. Mutates and returns `b`.
+ */
+function stateToSection(b: Record<string, any> | null, today: string, current?: { next_date?: string | null }) {
+  if (!b || typeof b.state !== "string") return b;
+  const state = b.state as keyof typeof STATE_SECTION;
+  b.section = STATE_SECTION[state];
+  if (state === "open" && !b.next_date && !current?.next_date) b.next_date = today;
+  delete b.state;
+  return b;
+}
 
 export async function sha256(s: string): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -65,7 +82,7 @@ openLoops.get("/", async (c) => {
   const now = Date.now();
   const loops = await allLoops(c.env.DB, now - 30 * 86_400_000);
   const { waiting } = visibleLoops(loops);
-  return ok(c, { loops, waiting, names: await employeeNames(c.env.DB), today: dayIdInZone(now) });
+  return ok(c, { loops: loops.map((l) => ({ ...l, state: stateOf(l) })), waiting, names: await employeeNames(c.env.DB), today: dayIdInZone(now) });
 });
 
 openLoops.post("/", async (c) => {
@@ -75,6 +92,7 @@ openLoops.post("/", async (c) => {
   if (blocker) problems.push(blocker);
   if (problems.length) throw badRequest("That is not an open loop", problems.join("; "));
   const now = Date.now();
+  stateToSection(b, dayIdInZone(now));
   const section = b!.section ?? "not_finished";
   /*
    * THE SAME TITLE IS ONE ROW (owner, 13 Nov 2026: a job that stopped posted "Codex stopped … on
@@ -94,10 +112,10 @@ openLoops.post("/", async (c) => {
   // hers, whoever posts it: it is the team's row, and overdue it becomes a repair (`systemRow`).
   const owner = b!.owner === HER && systemRow({ title: b!.title }) ? (/codex/i.test(b!.title) ? "codex" : "claude") : b!.owner;
   await c.env.DB.prepare(
-    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,'open',?,NULL,?,?,?,?,?)`,
+    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, due_date, link, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,'open',?,NULL,?,?,?,?,?,?,?)`,
   ).bind(id, b!.title.trim(), b!.finish_line.trim(), b!.next_step ?? null, owner, UNDATED_SECTIONS.includes(section) ? null : (b!.next_date || null), b!.business, section,
-    b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, b!.long_build ? 1 : 0, now, now).run();
+    b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, b!.long_build ? 1 : 0, b!.due_date || null, b!.link || null, now, now).run();
   return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() }, 201);
 });
 
@@ -109,6 +127,7 @@ openLoops.put("/:id", async (c) => {
   const problems = loopProblems(b, { partial: true, slugs: BRAIN_SLUGS });
   if (b && "blocked_by" in b) { const p = await blockerProblem(c.env.DB, b.blocked_by, id); if (p) problems.push(p); }
   if (problems.length) throw badRequest("That edit was not saved", problems.join("; "));
+  stateToSection(b, dayIdInZone(Date.now()), row);
   const next: Record<string, any> = { ...row };
   for (const k of FIELDS) if (b && k in b) next[k] = typeof b[k] === "string" ? b[k].trim() || null : b[k];
   next.long_build = next.long_build ? 1 : 0;
@@ -119,9 +138,9 @@ openLoops.put("/:id", async (c) => {
   if (b?.reopen === true) { next.status = "open"; next.closed_reason = null; next.closed_at = null; }
   await c.env.DB.prepare(
     `UPDATE owner_open_loops SET title = ?, finish_line = ?, next_step = ?, owner = ?, next_date = ?, business = ?, section = ?, blocked_by = ?,
-       proof_pr = ?, long_build = ?, status = ?, closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ?`,
+       proof_pr = ?, long_build = ?, due_date = ?, link = ?, status = ?, closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ?`,
   ).bind(next.title, next.finish_line, next.next_step, next.owner, next.next_date, next.business, next.section, next.blocked_by,
-    next.proof_pr ?? null, next.long_build, next.status, next.closed_reason, next.closed_at, Date.now(), id).run();
+    next.proof_pr ?? null, next.long_build, next.due_date ?? null, next.link ?? null, next.status, next.closed_reason, next.closed_at, Date.now(), id).run();
   return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() });
 });
 

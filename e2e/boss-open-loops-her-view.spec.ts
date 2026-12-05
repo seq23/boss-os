@@ -35,5 +35,28 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       await expect(toggle).toHaveText("Hide agent work");
       await expectNoSidewaysScroll(page);
     });
+
+    test("needs decision (5 Dec 2026): its own block; Bring back puts the row on the list with today's day", async ({ page }) => {
+      const errors: string[] = [];
+      page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+      page.on("pageerror", (e) => errors.push(String(e)));
+      await unlock(page);
+      const title = `E2E where does this go ${vp.width}-${Date.now()}`;
+      const r = await page.request.post("/api/boss/open-loops", { data: { business: "personal", finish_line: "Placed", owner: "sequoia", state: "decide", title } });
+      expect(r.status()).toBe(201);
+      await page.goto("/boss?tab=loops");
+      const block = page.getByTestId("open-loops-decide");
+      await expect(page.getByRole("heading", { name: "Needs decision" })).toBeVisible();
+      await expect(block.getByText(title)).toBeVisible();
+      await expectNoSidewaysScroll(page);
+      if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/boss-loops-decide-${vp.width}.png`, fullPage: true });
+      await block.locator(".brain-card", { hasText: title }).getByRole("button", { name: "↑ Bring back" }).click();
+      await expect(block.getByText(title)).toHaveCount(0);
+      await expect(page.getByTestId("open-loops").getByText(title)).toBeVisible();
+      const row = ((await (await page.request.get("/api/boss/open-loops")).json()).data.loops as any[]).find((l) => l.title === title);
+      expect(row).toMatchObject({ section: "not_finished", state: "open" });
+      expect(row.next_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(errors).toEqual([]);
+    });
   });
 }

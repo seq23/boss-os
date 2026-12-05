@@ -19,10 +19,38 @@
  *   A row closes only on the real outcome ("live, selling, in store"), never on "PR merged".
  */
 
-export const SECTIONS = Object.freeze(["not_finished", "parked", "proving", "growth"]);
+export const SECTIONS = Object.freeze(["not_finished", "parked", "proving", "growth", "decide"]);
 export const GROWTH_LABEL = "Growth, parked until Noelle's plan";
 /** Sections that never carry a date and are never chased. */
-export const UNDATED_SECTIONS = Object.freeze(["parked", "growth"]);
+export const UNDATED_SECTIONS = Object.freeze(["parked", "growth", "decide"]);
+
+/*
+ * THE FOUR STATES (owner, 5 Dec 2026: "across the top open / parked/ not yet proven / needs decision (for
+ * anything we cant place and need to decide how to)"). A row's state is DERIVED from what it stores, never kept
+ * twice, so every older row and every older writer (the intake, land-after's proving rows, post-land-check)
+ * lands in a state with no migration of its rows:
+ *   open       not_finished with a suggested day (`next_date`), shown in that day's Friday-to-Thursday week;
+ *   parked     parked, and growth (parked until Noelle's plan);
+ *   unproven   proving: landed, waiting on its live check;
+ *   decide     the section `decide`, and any not_finished row with no suggested day: it cannot be placed.
+ * Writers may send `state` instead of `section` (STATE_SECTION); the route maps it here, one rule.
+ */
+export const STATES = Object.freeze(["open", "parked", "unproven", "decide"]);
+export const STATE_LABELS = Object.freeze({ open: "Open", parked: "Parked", unproven: "Not yet proven", decide: "Needs decision" });
+export const STATE_SECTION = Object.freeze({ open: "not_finished", parked: "parked", unproven: "proving", decide: "decide" });
+/** The row's state, from its section and suggested day. Pure. */
+export function stateOf(l) {
+  const s = l?.section;
+  if (s === "proving") return "unproven";
+  if (s === "parked" || s === "growth") return "parked";
+  if (s === "not_finished" && isDay(l?.next_date)) return "open";
+  return "decide";
+}
+/** One optional link per row: http(s) only, so a row can never carry a script link. Structure only. */
+export const isLink = (v) => {
+  if (typeof v !== "string" || v.length > 500 || !/^https?:\/\//i.test(v)) return false;
+  try { return Boolean(new URL(v).host); } catch { return false; }
+};
 export const PROVING_LABEL = "Landed, waiting on proof";
 /** The PR a proving row waits on: "owner/repo#123". Structure only. */
 const PROOF_PR_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d{0,6}$/;
@@ -297,10 +325,14 @@ export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   if (has("next_step") && b.next_step != null && !(typeof b.next_step === "string" && b.next_step.length <= 400)) p.push("next_step is one plain sentence");
   if (need("owner") && !isOwner(b.owner)) p.push('owner is an employee id, "claude", "codex" or "sequoia"');
   if (need("business") && !slugs.includes(b.business)) p.push(`business is a brain: ${slugs.join(", ")}`);
-  if (has("section") && !SECTIONS.includes(b.section)) p.push('section is "not_finished", "parked", "proving" or "growth"');
+  if (has("section") && !SECTIONS.includes(b.section)) p.push('section is "not_finished", "parked", "proving", "growth" or "decide"');
+  if (has("state") && !STATES.includes(b.state)) p.push(`state is one of ${STATES.join(", ")}`);
+  if (has("state") && has("section")) p.push("send state or section, not both");
+  if (has("due_date") && b.due_date != null && b.due_date !== "" && !isDay(b.due_date)) p.push("due_date is a hard deadline, YYYY-MM-DD");
+  if (has("link") && b.link != null && b.link !== "" && !isLink(b.link)) p.push("link is one http(s) address, up to 500 characters");
   // An edit is checked on the merged row instead (routes/openLoops.ts PUT), so moving a row that
   // already names its PR into "proving" needs no second copy of it.
-  if (!partial) { const pp = proofPrProblem(b); if (pp) p.push(pp); }
+  if (!partial) { const pp = proofPrProblem(has("state") && STATE_SECTION[b.state] ? { ...b, section: STATE_SECTION[b.state] } : b); if (pp) p.push(pp); }
   if (has("next_date") && b.next_date != null && b.next_date !== "" && !isDay(b.next_date)) p.push("next_date is YYYY-MM-DD");
   if (has("source") && !SOURCES.includes(b.source)) p.push(`source is one of ${SOURCES.join(", ")}`);
   if (has("long_build") && ![0, 1, true, false].includes(b.long_build)) p.push("long_build is true or false (a store build, release or device check)");
