@@ -265,13 +265,13 @@ export function commandReplyIn(text, now = Date.now()) {
  *   - a sender other than ERRAND_SENDERS (her own Gmail only);
  *   - no address in her words, or more than one (an address is never guessed or looked up for this);
  *   - one of her own addresses (OWN_ADDRESS_RE) or a West Peek / spry.vc domain;
- *   - money in her words (pay, deposit, card, buy, $…): agents never spend money;
- *   - trading, LPs, West Peek, the fund: never an errand.
+ * Her words are never scanned for money or fund words (her ruling 5 Dec 2026: a model reads each
+ * email whole). The money stop is on what Simone SENDS (errandProblems, simoneMail): she never
+ * offers, asks for or commits money.
  */
 export const ERRAND_SENDERS = Object.freeze(["seq.taylor@gmail.com"]);
 const ERRAND_ASK_RE = /\b(?:book(?:ing)?|reserv(?:e|ation|ations)|table\s+for|appointment|hold\s+(?:a|me|us)|get\s+(?:me|us)\s+(?:a\s+)?(?:table|spot|seat|reservation|appointment)|request\s+(?:a|an)\s+(?:table|spot|seat|reservation|appointment|room|booking))\b/i;
 export const ERRAND_MONEY_RE = /\b(?:pay|paying|payment|deposit|card|credit|debit|purchase|buy|invoice|wire|spend|prepay|charge|venmo|zelle)\b|\$\s?\d/i;
-const ERRAND_NEVER_RE = /\b(?:LPs?|west\s*peek|the\s+fund|trad(?:e|ing)|shares?|secondar(?:y|ies)|allocation|invest(?:or|ment|ing)?s?|rainmaker)\b/i;
 const ERRAND_NEVER_DOMAIN_RE = /@(?:[a-z0-9-]+\.)*(?:westpeek\.ventures|joinwestpeek\.com|spry\.vc)$/i;
 
 /** Why an email is NOT an errand, or null when it is. Pure; the one definition intake and classify share. */
@@ -290,8 +290,6 @@ function errandBoundary(words, verifiedRecipient = null) {
   if (verifiedRecipient && (all.length > 0 || !addressesIn(verifiedRecipient).includes(verifiedRecipient))) return "no single authorized business address";
   if (!verifiedRecipient && outside.length === 0) return "no business address in her words (never guessed)";
   if (outside.length > 1) return "more than one address";
-  if (ERRAND_MONEY_RE.test(words)) return "money is involved";
-  if (ERRAND_NEVER_RE.test(words)) return "fund, trading or LP work";
   return null;
 }
 
