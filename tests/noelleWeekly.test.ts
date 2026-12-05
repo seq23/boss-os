@@ -298,6 +298,17 @@ describe("the plain-words pass and setup faults (reviews of 5 Dec 2026)", () => 
     expect(c).toContain("## Where the experts disagreed\n- Two English pages: Noelle went with the strategist over the brand expert. The brand voice holds either way\n- A French page: Noelle went with the strategist over the devil's advocate. One page is cheap to try\n- And 1 more where Noelle took one expert's side over another\n");
     expect(c).not.toMatch(/strategist wants the date first/);
   });
+  it("the channels added to the playbooks on 5 Dec (tiktok, youtube shorts per channel, backlinks) render as plain lines, no setup fault", () => {
+    const roster = [{ ...ROSTER[0]!, channels: parseChannels("tiktok [short] · youtube-whisper [short] · youtube-howweknow [short] · backlinks [guide-syndication]") }];
+    const orders = [["o1", "tiktok", "short", "buffer"], ["o2", "youtube-whisper", "short", "studio"], ["o3", "youtube-howweknow", "short", "studio"], ["o4", "backlinks", "guide-syndication", "backlinks"]]
+      .map(([id, channel, format, engine]) => ({ ...good, id, channel, format, engine, what: `TEST ${channel} piece` }));
+    const p = plan({ orders });
+    const f = finalize({ plan: p, verdicts: allPass(p), business: "test-app", roster, approved: roster[0]!.channels, today: TODAY });
+    expect(f.refused).toEqual([]);
+    expect(f.stops.join(" ")).not.toMatch(/SETUP_FAULT/);
+    const c = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {} }));
+    for (const l of ["Tiktok, short, 5 of them: TEST tiktok piece", "Youtube whisper, short, 5 of them: TEST youtube-whisper piece", "Youtube howweknow, short, 5 of them: TEST youtube-howweknow piece", "Backlinks, guide-syndication, 5 of them: TEST backlinks piece"]) expect(c).toContain(l);
+  });
   it("only a broken roster or a missing roster entry is a setup fault; a rule saying no is a refusal with its reason", () => {
     const broken = [{ ...ROSTER[0]!, problems: ["channels: unreadable"] }];
     const f = finalize({ plan: plan(), verdicts: allPass(plan()), business: "test-app", roster: broken, approved: [], today: TODAY });
