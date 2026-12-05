@@ -323,6 +323,13 @@ export function agyLaneSetup({ roots, agy, dir, home = AGY_LANE_HOME() }) {
 }
 /** agy's walls file, in the guard's run folder, written new and never through a link (writeRunFile). */
 export const writeLaneWalls = (lane) => writeRunFile(dirname(lane.file), basename(lane.file), JSON.stringify(lane.config));
+/**
+ * The one interactive exception: her sign-in. agy's sign-in screen is a terminal UI that puts her Terminal in raw
+ * mode, an ioctl on /dev/ttys* that her walls refuse (measured 5 Dec 2026: "error entering raw mode: operation not
+ * permitted"). The same walls plus sandbox-runtime's allowPty, which opens only /dev/ptmx and /dev/ttys* (no file,
+ * folder, host or Keychain), in its own file beside the lane's. Every lane run and every check keeps lane.file.
+ */
+export const signinWalls = (lane) => ({ ...lane, config: { ...lane.config, allowPty: true }, file: join(dirname(lane.file), "srt-agy-signin.json") });
 
 /** Inside her walls: is her GitHub item findable, and is agy signed in? Raw results, judged by agyGate. */
 export function agyChecks({ bin, file, env, cd, srt = SRT, spawn = spawnSync }) {

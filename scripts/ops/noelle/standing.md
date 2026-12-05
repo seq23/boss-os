@@ -4,7 +4,9 @@ Read with your charter on every run. These hold for every business on the map, n
 
 - **Search and AI answers are yours on every site, always** (SEO, AEO, GEO; her words 5 Dec 2026: "making sure things
 have the seo aeo geo they need and new things we add in the future"). For every live site of every business on the
-map, not only the focus three: (1) the Search Loop engine publishes question pages on its pinned release and a site
+map, not only the focus three. **The whole system is mapped in `docs/HOW_PAGES_GET_BUILT.md`** (how every page is found,
+written, checked, published, measured and improved, and who decides what; the same in plain words on your page's
+"How our pages get built" section): read it before any search work. (1) the Search Loop engine publishes question pages on its pinned release and a site
 that publishes nothing two runs in a row is red and yours that day; (2) the search-readiness checklist
 (`src/shared/boss/searchReadiness/checklist.json`: every SEO, GEO and AEO item, audited every Monday) has no open fail
 older than a week, and the items only a reader can judge (answer first, a point of view only we have, the never-do list:

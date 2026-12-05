@@ -83,7 +83,7 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/strategy", "/api/growth/noelle/plays"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/plays"]);
 
 /**
  * The backlink orders of the newest WEEK (Noelle runs daily since 23 Nov 2026, so a week is the 7 days
@@ -178,6 +178,12 @@ growthRoutes.post("/noelle/replies/posted", async (c) => {
   const b = await c.req.json<any>().catch(() => null);
   try { return ok(c, await markPosted(c.env, String(b?.id ?? ""), String(b?.permalink ?? ""), "api")); }
   catch (e) { throw badRequest("Not recorded", String((e as Error)?.message ?? e).slice(0, 300)); }
+});
+growthRoutes.post("/noelle/replies/release", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const { releaseThreadsDraft } = await import("../growth/replies");
+  const b = await c.req.json<any>().catch(() => null);
+  return ok(c, await releaseThreadsDraft(c.env, String(b?.id ?? "")));
 });
 growthRoutes.get("/replies/sitting/:day", async (c) => {
   const day = c.req.param("day");

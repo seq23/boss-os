@@ -190,6 +190,63 @@ describe("the machine door (West Peek Network OS: Bearer BOSS_LEDGER_TOKEN, pric
     expect(await rows()).toEqual([]);
   });
 
+  it("one machine request adds little: at most 5 rows of real-sized calls, and $10 a day before the gate says no", async () => {
+    expect((await spend([1, 2, 3, 4, 5, 6].map(() => nrow()))).status).toBe(400);
+    expect((await spend([nrow({ inTokens: 300_001 })])).status).toBe(400);
+    expect((await spend([nrow({ outTokens: 64_001 })])).status).toBe(400);
+    expect(await rows()).toEqual([]);
+    // $9.99 already written by this source in the last 24 hours (by write time), plus $1 from another source.
+    await recordClaudeApiSpend(env.DB, [{ id: "network-os:seed-day", at: Date.now() - 1000, source: "network-os", cents: 999 }, { id: "airun:other-day", at: Date.now() - 1000, source: "ai-run", cents: 100 }]);
+    const over = await spend([nrow({ id: "call-over-day", model: "claude-opus-5-5", inTokens: 100_000, outTokens: 10_000 })]);
+    expect(over.status).toBe(429);
+    expect((await rows()).map((r: any) => r.id)).not.toContain("network-os:call-over-day");
+    expect((await spend([nrow({ id: "call-tiny-1", inTokens: 0, outTokens: 0 })])).status).toBe(201);
+    await recordClaudeApiSpend(env.DB, [{ id: "network-os:seed-day-2", at: Date.now() - 1000, source: "network-os", cents: 1 }]);
+    const gate = await (await call("/claude-api", { headers: { authorization: `Bearer ${TOKEN}` } })).json<any>();
+    expect(gate.data).toMatchObject({ allow: false, stop: "MACHINE_DAY_CEILING" });
+  });
+
+  it("a machine whose day total cannot be read is told no and writes nothing", async () => {
+    // Every statement that reads the day total fails, in .first() and in a batch, as a D1 outage would.
+    const down = { broken: true, bind() { return this; }, first: async () => { throw new Error("d1 down"); } };
+    const db = env.DB as any;
+    const broken = { ...withToken, WP_OS_DB: {
+      prepare: (sql: string) => (/created_at >/.test(sql) ? down : db.prepare(sql)),
+      batch: async (stmts: any[]) => { if (stmts.some((x) => x?.broken)) throw new Error("d1 down"); return db.batch(stmts); },
+    } } as unknown as Env;
+    const gate = await (await call("/claude-api", { headers: { authorization: `Bearer ${TOKEN}` } }, broken)).json<any>();
+    expect(gate.data).toMatchObject({ allow: false, stop: "MACHINE_DAY_UNKNOWN" });
+    expect((await spend([nrow()], TOKEN, broken)).status).toBe(503);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("two requests at the same moment never both pass the day ceiling: one statement writes all rows or none", async () => {
+    // 0.3 cents of room: one Haiku row (0.2) fits, two do not.
+    await recordClaudeApiSpend(env.DB, [{ id: "network-os:seed-race", at: Date.now() - 1000, source: "network-os", cents: 999.7 }]);
+    const both = await Promise.all([spend([nrow({ id: "call-race-a" })]), spend([nrow({ id: "call-race-b" })])]);
+    expect(both.map((r) => r.status).sort()).toEqual([201, 429]);
+    expect((await rows()).filter((r: any) => /call-race/.test(r.id))).toHaveLength(1);
+    // A request of several rows that would cross the ceiling writes none of them.
+    await env.DB.prepare(`DELETE FROM claude_api_ledger`).run();
+    await recordClaudeApiSpend(env.DB, [{ id: "network-os:seed-multi", at: Date.now() - 1000, source: "network-os", cents: 999.5 }]);
+    expect((await spend([nrow({ id: "call-multi-a" }), nrow({ id: "call-multi-b" }), nrow({ id: "call-multi-c" })])).status).toBe(429);
+    expect((await rows()).map((r: any) => r.id)).toEqual(["network-os:seed-multi"]);
+    // One row fits; its resend writes nothing new (same id), and is still answered 201.
+    expect((await spend([nrow({ id: "call-multi-a" })])).status).toBe(201);
+    const again = await spend([nrow({ id: "call-multi-a" })]);
+    expect(again.status).toBe(201);
+    expect((await again.json<any>()).data.inserted).toBe(0);
+    expect(await rows()).toHaveLength(2);
+  });
+
+  it("the day is 24 hours of write time: a row written just over a day ago is free room, a forged old `at` is not", async () => {
+    const day = 86_400_000;
+    await recordClaudeApiSpend(env.DB, [{ id: "network-os:seed-old", at: Date.now() - day - 5000, source: "network-os", cents: 1000 }], Date.now() - day - 1);
+    expect((await spend([nrow({ id: "call-after-day" })])).status).toBe(201);
+    await recordClaudeApiSpend(env.DB, [{ id: "network-os:seed-forged", at: Date.now() - 30 * day, source: "network-os", cents: 999.9 }], Date.now() - 60_000);
+    expect((await spend([nrow({ id: "call-forged-at", at: Date.now() - 30 * day })])).status).toBe(429);
+  });
+
   it("a machine row can never pre-empt another source's row: its id is always prefixed", async () => {
     expect((await spend([nrow({ id: "airun:line-7" })])).status).toBe(201);
     await recordClaudeApiSpend(env.DB, [{ id: "airun:line-7", at: Date.now() - 1000, source: "ai-run", cents: 50 }]);

@@ -58,19 +58,32 @@ export function runIsLow(run, floor) {
  * THE FLOOR CHECK. `runs` are the duty's runs since its floor was set, newest first. Alarms when the
  * newest `output_runs` runs are ALL low. One low run is a quiet day; two in a row is a fault. Pure.
  *
- * Returns { alarm, low, needed, newest } where `newest` is the latest run (for the sentence).
+ * Returns { alarm, low, needed, newest, clear } where `newest` is the latest run (for the sentence)
+ * and `clear` is the plain reason an open alarm for this duty may close, or null when there is none.
+ *
+ * THE CLEARANCE IS THE RULE'S (5 Dec 2026, alarm output:duty_growth_director). The close used to be
+ * decided in the caller from the run list (`runs.length && low === 0`), so a duty whose floor was
+ * corrected to 0 (migration 0396, which also moved `output_since` forward) kept its alarm open until
+ * a run that proves nothing arrived. A duty with no floor has nothing to miss: that clears with no run.
+ * A real floor with NO run on record never clears: that would be a green with nothing behind it.
  */
+export const CLEAR_NO_FLOOR = "this job has no output floor to miss";
+export const CLEAR_HONEST_ZERO = "the newest run found nothing new and filed its searches";
+export const CLEAR_MET = "the newest run met its floor";
+
 export function floorVerdict(duty, runs) {
   const floor = Number(duty?.output_floor);
   const needed = Math.max(1, Number(duty?.output_runs) || DEFAULT_OUTPUT_RUNS);
   const list = Array.isArray(runs) ? runs : [];
-  if (!(floor > 0)) return { alarm: false, low: 0, needed, newest: list[0] ?? null };
+  const newest = list[0] ?? null;
+  if (!(floor > 0)) return { alarm: false, low: 0, needed, newest, clear: CLEAR_NO_FLOOR };
   let low = 0;
   for (const r of list) {
     if (!runIsLow(r, floor)) break;
     low += 1;
   }
-  return { alarm: low >= needed, low, needed, newest: list[0] ?? null };
+  const clear = newest && low === 0 ? (newest.honest_zero === true ? CLEAR_HONEST_ZERO : CLEAR_MET) : null;
+  return { alarm: low >= needed, low, needed, newest, clear };
 }
 
 /** What the newest run produced, in words: a number, or why there is none. Pure. */

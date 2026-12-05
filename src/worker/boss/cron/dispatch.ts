@@ -173,10 +173,22 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
     if (!(await claim(env, j, now))) { out.already.push(j.key); continue; }
 
     // Boss OS's own GitHub quota first (4 Dec 2026, githubApp.ts); her PAT only when the app cannot mint.
-    // Private jobs start in the Cloudflare Container runner, never on public GitHub (runner.mjs).
-    const result = isContainerEvent(j.event)
-      ? await startOnRunner(j, env.JOBS_RUNNER, now)
-      : await dispatch(j, (await appToken(env, now, fetchImpl)).token ?? env.GITHUB_SEQ23_PAT, now, fetchImpl);
+    let result: DispatchResult;
+    if (isContainerEvent(j.event)) {
+      // Private jobs start in the Cloudflare Container runner, never on public GitHub (runner.mjs).
+      result = await startOnRunner(j, env.JOBS_RUNNER, now);
+    } else {
+      const app = await appToken(env, now, fetchImpl);
+      result = await dispatch(j, app.token ?? env.GITHUB_SEQ23_PAT, now, fetchImpl);
+      // An app token GitHub refuses (401/403/404: key rotated, app lost the repo) falls back to her PAT, so the clock
+      // never stops on the app alone (engineering check on #660). The mint failure reason is kept in the detail.
+      if (app.token && env.GITHUB_SEQ23_PAT && result.status === "refused" && /dispatch with (401|403|404)\b/.test(result.detail)) {
+        const viaPat = await dispatch(j, env.GITHUB_SEQ23_PAT, now, fetchImpl);
+        result = { ...viaPat, detail: `app token refused (${result.detail.slice(0, 80)}); PAT: ${viaPat.detail}` };
+      } else if (!app.token && result.status !== "accepted") {
+        result = { ...result, detail: `${result.detail} (app: ${app.why})` };
+      }
+    }
     // Leave two five-minute ticks after the quota frees (a tick can land seconds late), within the
     // absolute 90-minute slot cap.
     const next = result.retryAfter;

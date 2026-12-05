@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { handleRequest } from "../../src/worker/index";
 import type { Env } from "../../src/worker/env";
 import { setSetting } from "../../src/worker/boss/lib/settings";
-import { setReplyChecker, recordDrafts, bookSitting, closeSitting, nextThreadsDraft, markPosted } from "../../src/worker/boss/growth/replies";
+import { setReplyChecker, recordDrafts, bookSitting, closeSitting, nextThreadsDraft, markPosted, releaseThreadsDraft } from "../../src/worker/boss/growth/replies";
 import { api } from "./helpers";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
 
@@ -144,5 +144,16 @@ describe("Threads by the API: 3 a day an account, only checked drafts with a pos
     expect(reddit.checked).toBe(1);
     const [rd] = await rows(`SELECT id FROM reply_drafts WHERE google_rank = 50`);
     await expect(markPosted(env as any, rd.id, "https://www.reddit.com/r/x/comments/1/y", "api")).rejects.toThrow(/REPLY_STATE/); // the API never posts Reddit
+  });
+
+  it("claims a draft before it is published: two ticks never get the same reply (engineering check #631)", async () => {
+    const t = (i: number) => draft(i, { platform: "threads", account: "approvalprep", business: "approvalprep", place: "faith", thread_url: `https://www.threads.net/@x/post/q${i}`, reply_to_id: `1900000000${i}` });
+    await recordDrafts(env as any, { drafts: [61].map(t) });
+    const [a, b] = await Promise.all([nextThreadsDraft(env as any), nextThreadsDraft(env as any)]);
+    expect([a, b].filter(Boolean).length).toBe(1); // one winner, never two
+    expect(await nextThreadsDraft(env as any)).toBe(null); // claimed and unposted: not handed out again
+    const won = (a ?? b)!;
+    expect((await releaseThreadsDraft(env as any, won.id)).released).toBe(true); // a clean refusal frees it
+    expect((await nextThreadsDraft(env as any))?.id).toBe(won.id);
   });
 });

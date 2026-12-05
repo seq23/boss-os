@@ -83,6 +83,21 @@ describe("the clock's own GitHub quota", () => {
     expect(starts.every((c) => c.auth === "Bearer her-pat")).toBe(true);
   });
 
+  it("a minted app token that GitHub refuses on the dispatch falls back to her PAT (engineering check #660)", async () => {
+    const { pkcs1 } = await rsaKey();
+    const calls: Call[] = [];
+    const refusesApp = async (url: string, init?: RequestInit) => {
+      const auth = String((init?.headers as any)?.authorization);
+      calls.push({ url, auth });
+      if (url.includes("/access_tokens")) return Response.json({ token: "app-token", expires_at: new Date(DAY + 3_600_000).toISOString() }, { status: 201 });
+      return auth === "Bearer app-token" ? new Response('{"message":"Resource not accessible by integration"}', { status: 403 }) : new Response(null, { status: 204 });
+    };
+    const r = await runCloudClock({ ...E, GITHUB_SEQ23_PAT: "her-pat", BOSS_CLOCK_GITHUB_APP_ID: "123", BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY: pem("RSA PRIVATE KEY", pkcs1), BOSS_CLOCK_GITHUB_INSTALLATION_ID: "456" }, DAY + 3 * 86_400_000, refusesApp);
+    expect(r.dispatched.length).toBeGreaterThan(0);
+    expect(r.failed).toEqual([]);
+    expect(calls.some((c) => c.url.endsWith("/dispatches") && c.auth === "Bearer her-pat")).toBe(true);
+  });
+
   it("without the app's keys it uses her PAT and never calls the app endpoint", async () => {
     const calls: Call[] = [];
     await runCloudClock({ ...E, GITHUB_SEQ23_PAT: "her-pat" }, DAY + 2 * 86_400_000, github(201, calls));

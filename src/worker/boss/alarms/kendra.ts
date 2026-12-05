@@ -24,7 +24,7 @@ import { newId } from "../lib/id";
 import { admitTask } from "../tasks/admit";
 import { logEvent } from "../lib/log";
 import {
-  KENDRA, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
+  KENDRA, floorVerdict, floorAlarmText, CLEAR_NO_FLOOR, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
@@ -335,6 +335,15 @@ async function usualOf(env: Env, sql: typeof USUAL_BY_TITLE | typeof USUAL_BY_KI
   return usualDuration((results ?? []).map((r) => r.ms));
 }
 
+/** Open floor alarms about a duty outside the census (suspended, removed, or its floor set to NULL), with the reason; a live floor of 0 is the loop's. Static for validate:sql. */
+export const ORPHAN_FLOOR_ALARMS = `SELECT a.alarm_key, a.subject_id,
+    CASE WHEN d.removed_at IS NOT NULL THEN 'the job was removed'
+         WHEN d.suspended <> 0 THEN 'the job is suspended'
+         ELSE ? END AS reason
+  FROM system_alarms a JOIN standing_duties d ON d.id = a.subject_id
+  WHERE a.kind = 'output_floor' AND a.status = 'open'
+    AND (d.removed_at IS NOT NULL OR d.suspended <> 0 OR d.output_floor IS NULL)`;
+
 export async function runKendraChecks(env: Env, now = Date.now()): Promise<KendraResult> {
   const out: KendraResult = {
     duties: 0, floors: { opened: [], kept: [], cleared: [] }, first_run: { opened: [], closed: [] },
@@ -365,7 +374,10 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     if (v.alarm) {
       const r = await raiseAlarm(env, { key, kind: "output_floor", subject_id: d.id, text: floorAlarmText(d, v) }, now);
       (r.action === "kept" ? out.floors.kept : out.floors.opened).push(d.id);
-    } else if (runs.length && v.low === 0 && (await clearAlarm(env, key, runs[0]?.honest_zero ? "the newest run found nothing new and filed its searches" : "the newest run met its floor", now))) {
+    } else if (v.clear && (await clearAlarm(env, key, v.clear, now))) {
+      // The close is the rule's (floorVerdict `clear`), never a second reading of the run list here
+      // (5 Dec 2026, alarm output:duty_growth_director: its floor was corrected to 0 and the alarm
+      // waited a day for a run that proved nothing).
       out.floors.cleared.push(d.id);
     }
 
@@ -386,6 +398,17 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
         .bind(Number(d.output_floor) > 0 ? (met.honest_zero ? "first run found nothing new and filed its searches" : `first run produced ${met.output_count} ${d.output_metric}`) : "first run finished cleanly", now, now, existing.id).run();
       out.first_run.closed.push(d.id);
     }
+  }
+
+  /*
+   * A FLOOR ALARM WHOSE DUTY LEFT THE CENSUS (5 Dec 2026). A duty that is suspended, removed or
+   * carries no floor at all (NULL) is not in the SELECT above, so its open output_floor alarm could never close.
+   * Its condition no longer exists: close it, saying which. Joined on subject_id, so an output_floor alarm
+   * raised about no duty (output:vault-snapshot) is never touched.
+   */
+  const { results: orphanFloors } = await env.DB.prepare(ORPHAN_FLOOR_ALARMS).bind(CLEAR_NO_FLOOR).all<{ alarm_key: string; subject_id: string; reason: string }>();
+  for (const a of orphanFloors ?? []) {
+    if (await clearAlarm(env, a.alarm_key, a.reason, now)) out.floors.cleared.push(a.subject_id);
   }
 
   // ── G2: tasks that sit "running" ───────────────────────────────────────────────────────────
