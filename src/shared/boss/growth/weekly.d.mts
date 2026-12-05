@@ -22,7 +22,8 @@ export function panelMissing(draft: any, business: string, verdicts: any): strin
 export function readVerdict(text: string): { verdict: "PASS" | "CHANGE"; changes: any[]; block: any[] } | null;
 export function readPlan(text: string): any;
 export function finalize(input: any): any;
-export function disagreements(verdicts: any, sided: any[], nameOf?: (id: string) => string, goesAhead?: (id: string) => boolean): string[];
+export function disagreements(verdicts: any, sided: any[], nameOf?: (id: string) => string, goesAhead?: (id: string) => boolean, sameAsJudged?: (id: string) => boolean): string[];
+export function judgedSame(draftItem: any, finalItem: any): boolean;
 export const CARD_SUBJECT_RE: RegExp;
 export const CARD_SUBJECT_OLD_RE: RegExp;
 export function sentence(text: unknown): string;

@@ -372,7 +372,26 @@ export function lead(text, max = 200) {
   return out;
 }
 
-export function disagreements(verdicts, sided, nameOf = (id) => id, goesAhead = () => true) {
+/**
+ * SAME PLAN AS JUDGED (5 Dec 2026 recheck, A Player Mode): the panel judges the DRAFT, and the final plan may reuse a
+ * draft's id for a different plan (draft t1 "pin board titled 'CEO morning routine'" became final t1 "BetterUp-leavers
+ * page…"), so the lawyer's note on a cut Pinterest board read as "Noelle kept her plan over the lawyer's change" on the
+ * BetterUp guides. An id judged as one plan and shipped as another is not shown: a different channel, or under a quarter
+ * of the words in common. An id the draft lacks (a plan added after the panel) keeps the old behaviour.
+ */
+export function judgedSame(draftItem, finalItem) {
+  if (!draftItem || !finalItem) return true;
+  const ch = (x) => String(x?.channel ?? "").toLowerCase();
+  if (ch(draftItem) && ch(finalItem) && ch(draftItem) !== ch(finalItem)) return false;
+  const w = (x) => new Set(String(x?.what ?? x?.name ?? "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").split(/\s+/).filter((t) => t.length > 3));
+  const a = w(draftItem), b = w(finalItem);
+  if (!a.size || !b.size) return true;
+  let n = 0; for (const t of a) if (b.has(t)) n++;
+  return n / Math.min(a.size, b.size) >= 0.25;
+}
+const planItems = (plan) => new Map([...(plan?.orders ?? []), ...(plan?.tests ?? [])].filter((x) => x?.id).map((x) => [String(x.id), x]));
+
+export function disagreements(verdicts, sided, nameOf = (id) => id, goesAhead = () => true, sameAsJudged = () => true) {
   const out = [], seen = new Map(), unanswered = [], silent = [];
   for (const [id, v] of Object.entries(verdicts ?? {})) {
     if (!v) { silent.push(id); continue; }
@@ -382,6 +401,8 @@ export function disagreements(verdicts, sided, nameOf = (id) => id, goesAhead = 
     for (const x of mine) {
       // A side taken on a plan that did not go ahead decided nothing this week: it is not shown.
       if (!goesAhead(x.item)) continue;
+      // The expert judged a different plan under this id (judgedSame): its note says nothing about what ships.
+      if (!sameAsJudged(String(x.item).split(" ")[0])) continue;
       // An expert's change taken over Noelle's own draft is the panel doing its job, not a disagreement: not shown
       // (5 Dec 2026 review: 40 "went with the strategist over her own read. Accepted as proposed" lines).
       if (x.against === "own" || !x.against) continue;
@@ -422,7 +443,7 @@ const READER_NOT_BUILT = /not built/i;
  * TEST. Every plan is counted once in line 1 (goes ahead, a setup fault, the lawyer, refused, waiting on Scooter);
  * `currentBet` is the playbook's bet, said as the plan now when no strategy change went through.
  */
-export function renderCard({ label, business, week, final, scorecard, shipped = [], verdicts, test = false, focus = null, currentBet = null }) {
+export function renderCard({ label, business, week, final, scorecard, shipped = [], verdicts, test = false, focus = null, currentBet = null, draft = null }) {
   const T = test ? "TEST — " : "";
   const n = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
   // The business first, so an inbox list that cuts the subject still shows whose week it is (5 Dec 2026 review).
@@ -501,7 +522,8 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
     : ["No change this week"]));
   const learnedRefused = final.refused.find((x) => x.id === "learned");
   if (learnedRefused) details.push(`A Learned line was held back: ${sentence(String(learnedRefused.why).replace(/^the data expert held it back as too small a sample:\s*/, ""))}`);
-  const dis = disagreements(verdicts, final.sided, nameOf, goesAhead);
+  const drafted = planItems(draft), finalItems = planItems(final);
+  const dis = disagreements(verdicts, final.sided, nameOf, goesAhead, (id) => judgedSame(drafted.get(id), finalItems.get(id)));
   // The first few that fit a phone line; the rest are counted, never cut.
   const shown = dis.filter((l) => l.length <= LINE_MAX).slice(0, CARD_MAX_DISAGREEMENTS);
   if (dis.length > shown.length) shown.push(SIDES_NOTE(dis.length - shown.length));

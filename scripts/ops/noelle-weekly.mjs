@@ -223,7 +223,7 @@ export async function runWeek(business, deps) {
     if (!p.read) { const stop = `NAMED STOP [PLAIN_NOT_READ] ${business}: the plain-words rewrite did not answer twice, so the card shows Noelle's own words, unedited`; stops.push(stop); shown.stops = [...(shown.stops ?? []), stop]; }
   }
   const currentBet = /^\s*-\s*current bet:\s*(.+)$/im.exec(pb.text)?.[1]?.trim() ?? null;
-  const cardOut = renderCard({ label, business, week, final: shown, scorecard, shipped, verdicts, test: dry, focus: deps.focusLine ?? null, currentBet });
+  const cardOut = renderCard({ label, business, week, final: shown, scorecard, shipped, verdicts, test: dry, focus: deps.focusLine ?? null, currentBet, draft });
   save("card.txt", cardText(cardOut));
   // Top Barz's public-facing work waits on Scooter's yes: he gets the held items; nothing of it ships until he says yes.
   if (shown.waitingOnScooter?.length) {

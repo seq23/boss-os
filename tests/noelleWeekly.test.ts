@@ -450,3 +450,18 @@ describe("Noelle's first card, the 5 Dec 2026 final-review fixes", () => {
     expect(f.refused[0].why).not.toMatch(/from a Search$/);
   });
 });
+
+describe("a disagreement is shown only on the plan the expert judged (5 Dec 2026 recheck)", () => {
+  it("an id reused for a different plan does not carry the old plan's disagreement", async () => {
+    const { disagreements, judgedSame } = await import("../src/shared/boss/growth/weekly.mjs");
+    const draftT1 = { id: "t1", what: "pin board titled 'CEO morning routine' with five quote pins" };
+    const finalT1 = { id: "t1", what: "BetterUp-leavers page (o1) against the AI-chief-of-staff page, tagged installs" };
+    expect(judgedSame(draftT1, finalT1)).toBe(false);
+    expect(judgedSame({ id: "o1", channel: "pinterest", what: "x" }, { id: "o1", channel: "search-pages", what: "x" })).toBe(false);
+    expect(judgedSame({ id: "o2", what: "guide on what an ai chief of staff does" }, { id: "o2", what: "guide: what an ai chief of staff does in a founder's week" })).toBe(true);
+    const verdicts = { risk: { verdict: "CHANGE", changes: [{ item: "t1", change: "no rival names on the board" }] } };
+    const sided = [{ item: "t1 (risk)", with: "own", against: "risk", why: "The board is cut, so the change is moot." }];
+    expect(disagreements(verdicts, sided, (id) => id, () => true, () => false)).toEqual([]);
+    expect(disagreements(verdicts, sided, (id) => id, () => true, () => true).length).toBe(1);
+  });
+});
