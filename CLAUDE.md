@@ -651,6 +651,12 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    link; FAIL, COULDNT-CHECK, no verdict or GitHub not answering leave it open. The page and its mirror show
    by default only her rows and long builds (`long_build`, migration 0391: a store build, release or device
    check), the rest behind one "Agent work" toggle (`herView`). Pinned by `tests/boss/openLoopsProof.test.ts`.
+5. **Four states, weekly** (owner, 5 Dec 2026: "start over … open / parked / not yet proven / needs decision").
+   A row's state is derived, never stored twice (`stateOf`): open (not_finished with a suggested day), parked (parked,
+   growth), unproven (proving), decide (section `decide`, or an open row with no day: nobody could place it). Writers
+   may send `state` instead of `section`; "open" with no day gets today. `due_date` is a hard deadline only when the
+   item has one, `link` one http(s) link (migration 0399). Her one-line edits are `~/bin/loop` (seq-bin); the weekly
+   board is its mirror page. Pinned by `tests/boss/openLoopsWeekly.test.ts`.
 
 ## Decided for you: every consequential decision made for her
 
