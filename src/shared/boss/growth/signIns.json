@@ -1,0 +1,6 @@
+{
+  "_about": "Where she has already signed in for growth work (her words 5 Dec 2026: \"hopefully u only need my sign in once\"). One row per platform, added in the PR after her one sign-in there; channelLock.mjs channelAsk refuses a second sign-in ask for any platform listed (NAMED STOP [SIGNIN_ASKED_TWICE]). Platform names only: no account names or addresses (public repo).",
+  "signedIn": [
+    { "platform": "linkedin", "what": "her alias LinkedIn profile, signed in on her Mac", "date": "2026-12-05" }
+  ]
+}
