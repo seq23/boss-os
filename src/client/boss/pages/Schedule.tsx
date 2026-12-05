@@ -20,6 +20,8 @@ import { mapEntries, findEntry, reasonOf } from "@shared/boss/businessMap.mjs";
 export interface ScheduleRow {
   id: string; name: string; what: string; business: string; brand?: string; system: string;
   slots: string[]; emails: boolean; heavy: boolean;
+  /** Why it is switched off (her pause, a parked repo); held to GitHub's live workflow state by schedule-check.mjs. */
+  paused?: string;
   trigger: { duty?: string; launchd?: string[]; repo?: string; file?: string; crons?: string[]; wpos?: string; clock?: string; event?: string };
 }
 export interface WeekItem { time: string; tag: string; text: string; emails: boolean; refs: string[]; pending?: boolean }
@@ -39,7 +41,14 @@ export const SCHEDULE = manifest as unknown as ScheduleManifest;
 export function summaryLine(s: ScheduleManifest = SCHEDULE): string {
   const lines = s.week.reduce((a, d) => a + d.items.length, 0);
   const mails = s.week.reduce((a, d) => a + d.items.filter((i) => i.emails).length, 0);
-  return `Your week, one theme a day: ${lines} weekly jobs, ${mails} of them email you. All times are Central. ${s.rows.length} scheduled jobs in all, listed at the bottom.`;
+  const paused = s.rows.filter((r) => r.paused).length;
+  return `Your week, one theme a day: ${lines} weekly jobs, ${mails} of them email you. All times are Central. ${s.rows.length} scheduled jobs in all${paused ? ` (${paused} paused)` : ""}, listed at the bottom.`;
+}
+
+/** A line of the week is paused when every job it names is paused (a line naming no job never is). */
+export function itemPaused(it: Pick<WeekItem, "refs">, s: ScheduleManifest = SCHEDULE): boolean {
+  const paused = new Set(s.rows.filter((r) => r.paused).map((r) => r.id));
+  return it.refs.length > 0 && it.refs.every((id) => paused.has(id));
 }
 
 function Tag({ tag }: { tag: string }) {
@@ -99,6 +108,7 @@ export function Schedule() {
                   <div className="schedule-body">
                     <Tag tag={it.tag} />
                     <span className="schedule-text">{it.text}</span>
+                    {itemPaused(it) ? <span className="pill" data-testid="schedule-item-paused">Paused</span> : null}
                     {it.emails ? <span className="schedule-mail">✉ emails you</span> : null}
                   </div>
                 </div>
@@ -131,9 +141,10 @@ export function Schedule() {
               <div className="brain-cards">
                 {rows.map((r) => (
                   <div key={r.id} className="brain-card email-map-card" data-testid={`schedule-job-${r.id}`}>
-                    <span className="email-map-what">{jobTitle(r)}</span>
+                    <span className="email-map-what">{jobTitle(r)}{r.paused ? <> <span className="pill" data-testid="schedule-job-paused">Paused</span></> : null}</span>
                     <span className="brain-card-line">{r.what}</span>
-                    <span className="brain-card-line">{r.slots.map(slotWords).join(" · ")}</span>
+                    {r.paused ? <span className="brain-card-line">{r.paused}</span> : null}
+                    <span className="brain-card-line">{r.paused ? `Not running (was ${r.slots.map(slotWords).join(" · ")})` : r.slots.map(slotWords).join(" · ")}</span>
                     <span className="email-map-runs">{businessWords(r.business)}{r.emails ? " · emails you" : ""}{r.heavy ? " · heavy" : ""}{firedBy(r)}</span>
                   </div>
                 ))}
