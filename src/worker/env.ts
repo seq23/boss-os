@@ -70,6 +70,8 @@ export interface Env extends WorkerReadingCredentials {
   BOSS_EXTRA_OWNER_SENDERS?: string;
   /** R3 (docs/SERVICE_RULES.md): the Worker secret that encrypts a key she emails. Set from the vault. */
   BOSS_OS_SECRET_HANDOFF_KEY?: string;
+  /** The model ledger's machine door (routes/modelLedger.ts): a shared token West Peek Network OS sends as Bearer. Absent → that door refuses. */
+  BOSS_LEDGER_TOKEN?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_ID?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_SECRET?: string;
   BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT?: string;

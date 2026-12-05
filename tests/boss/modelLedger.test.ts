@@ -15,6 +15,8 @@ import { claudeApiGate, putCloudflareUsage, recordClaudeApiSpend, runModelUsageW
 import { readWorkerSource } from "../../src/worker/boss/router/freeModel";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { handleRequest } from "../../src/worker/index";
+import { modelLedger } from "../../src/worker/boss/routes/modelLedger";
+import { Hono } from "hono";
 import type { Env } from "../../src/worker/env";
 
 const NOW = Date.parse("2026-12-10T18:00:00Z");
@@ -136,6 +138,62 @@ describe("POST /api/boss/model-ledger (the Mac's way in)", () => {
     expect((await post("/calls", { rows: [{ id: "call:unknown-lane", at: Date.now(), lane: "gpt_paid", kind: "3", source: "any-model" }] }, cookie)).status).toBe(400);
     expect((await post("/cloudflare-usage", { account: "third", neuronsByDay: { "2026-12-01": 1 } }, cookie)).status).toBe(400);
     expect((await post("/cloudflare-usage", { account: "main", neuronsByDay: { "2026-12-01": -1 } }, cookie)).status).toBe(400);
+  });
+});
+
+describe("the machine door (West Peek Network OS: Bearer BOSS_LEDGER_TOKEN, priced here)", () => {
+  const TOKEN = "t".repeat(16) + "0123456789abcdef0123456789abcdef";
+  const withToken = { ...outer, BOSS_LEDGER_TOKEN: TOKEN } as unknown as Env;
+  const call = (path: string, init: RequestInit = {}, e: Env = withToken) =>
+    handleRequest(new Request(`https://boss.sequoiataylor.com/api/boss/model-ledger${path}`, init), e);
+  const spend = (rows: unknown[], token = TOKEN, e: Env = withToken) =>
+    call("/claude-api/spend", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ rows }) }, e);
+  const nrow = (over: Record<string, unknown> = {}) => ({ id: `call-${crypto.randomUUID()}`, at: Date.now() - 1000, model: "claude-haiku-5-5", inTokens: 10_000, outTokens: 2_000, caller: "intake.text", kind: "3", ...over });
+  const rows = async () => (await env.DB.prepare(`SELECT id, source, model, cents FROM claude_api_ledger ORDER BY id`).all<any>()).results;
+
+  it("the right token reads the gate and writes a row priced from chains.json, its own cents ignored, source and id forced", async () => {
+    const gate = await call("/claude-api", { headers: { authorization: `Bearer ${TOKEN}` } });
+    expect(gate.status).toBe(200);
+    expect((await gate.json<any>()).data).toMatchObject({ totalCents: 0, stopCents: 20000, allow: true });
+    // 10,000 in x 0.1 + 2,000 out x 0.5 = 2,000 micros of a dollar = 0.2 cents (Haiku 5.5 in chains.json).
+    expect((await spend([nrow({ id: "call-priced-1", cents: 0, source: "ai-run" })])).status).toBe(201);
+    expect(await rows()).toEqual([{ id: "network-os:call-priced-1", source: "network-os", model: "claude-haiku-5-5", cents: 0.2 }]);
+    expect((await spend([nrow({ id: "call-priced-1" })])).status).toBe(201);
+    expect(await rows()).toHaveLength(1);
+  });
+
+  it("a wrong, short or missing token, or a token on any other ledger path, is 401 and writes nothing", async () => {
+    expect((await spend([nrow()], TOKEN.slice(0, -1) + "x")).status).toBe(401);
+    expect((await spend([nrow()], "short")).status).toBe(401);
+    expect((await spend([nrow()], TOKEN, outer)).status).toBe(401); // the Worker has no token set: the door stays shut
+    const weak = { ...outer, BOSS_LEDGER_TOKEN: "short-token" } as unknown as Env; // a configured token under 32 characters never opens it
+    expect((await spend([nrow()], "short-token", weak)).status).toBe(401);
+    // The router's own check, below index.ts's session wall: a right token on any non-machine path is still 401.
+    const router = new Hono<any>().onError((e) => new Response(null, { status: (e as { status?: number }).status ?? 500 })).route("/", modelLedger);
+    const res = await router.request("/calls", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` },
+      body: JSON.stringify({ rows: [{ id: "call:token-on-calls", at: Date.now() - 1000, lane: "claude_api", kind: "3", source: "network-os" }] }) }, withToken);
+    expect(res.status, "router /calls").toBe(401);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM model_calls`).first("n")).toBe(0);
+    expect((await call("/claude-api", { headers: { authorization: "Bearer " } })).status).toBe(401);
+    for (const path of ["/calls", "/cloudflare-usage"]) {
+      expect((await call(path, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ rows: [] }) })).status, path).toBe(401);
+    }
+    expect(await rows()).toEqual([]);
+  });
+
+  it("a row with an unpriced model, forged token counts or a bad id is refused whole", async () => {
+    const unpriced = await spend([nrow({ model: "claude-3-5-haiku-latest" })]);
+    expect([unpriced.status, JSON.stringify(await unpriced.json())]).toEqual([400, expect.stringContaining("model has no price in chains.json")]);
+    for (const bad of [{ model: "claude-3-5-haiku-latest" }, { inTokens: -1 }, { outTokens: 2_000_001 }, { inTokens: 1.5 }, { inTokens: "9" }, { id: "x" }, { id: "bad id" }, { at: Date.now() + 3_600_000 }, { caller: "x".repeat(500) }]) {
+      expect((await spend([nrow(), nrow(bad)])).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect(await rows()).toEqual([]);
+  });
+
+  it("a machine row can never pre-empt another source's row: its id is always prefixed", async () => {
+    expect((await spend([nrow({ id: "airun:line-7" })])).status).toBe(201);
+    await recordClaudeApiSpend(env.DB, [{ id: "airun:line-7", at: Date.now() - 1000, source: "ai-run", cents: 50 }]);
+    expect((await rows()).map((r: any) => r.id).sort()).toEqual(["airun:line-7", "network-os:airun:line-7"]);
   });
 });
 

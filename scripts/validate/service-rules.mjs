@@ -68,6 +68,7 @@ export const INCLUSIONS = [
   { file: "scripts/ops/notify.mjs", needle: "outboundFilesPlan(", why: "every Mac lane's email can carry files" },
   { file: "scripts/ops/agent-claim.sh", needle: "scripts/ops/service-tick.mjs", why: "her Mac's tick vaults keys, re-checks DNS, loads Drive folders" },
   { file: "src/worker/bossMount.ts", needle: "BOSS_OS_SECRET_HANDOFF_KEY: env.BOSS_OS_SECRET_HANDOFF_KEY", why: "the secret door's key reaches the Boss env (declared-and-unreachable otherwise)" },
+  { file: "src/worker/bossMount.ts", needle: "BOSS_LEDGER_TOKEN: env.BOSS_LEDGER_TOKEN", why: "the model ledger's machine door token reaches the Boss env (Network OS refused forever otherwise)" },
   { file: "src/worker/boss/index.ts", needle: 'app.route("/api/service", service)', why: "her Mac's pass has its routes" },
   { file: "src/worker/boss/tasks/admit.ts", needle: "boss_repo_registry", why: "a repo she named by its GitHub address is registered at the door" },
 ];
