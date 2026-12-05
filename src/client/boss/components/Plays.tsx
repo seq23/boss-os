@@ -10,13 +10,15 @@ import { go } from "../nav";
  * `- plays:` lines, read from its brain by roster.mjs parsePlays and served on the Growth cards
  * (GET /api/boss/growth/playbooks): there is no second copy. Two places show them:
  *   - PlaysTable, on each business's Growth card;
- *   - AllPlays, on Noelle's page (Team → Noelle): every business's plays in one table, filtered by status
+ *   - AllPlays, on Noelle's page (Team → Noelle, /?tab=team&agent=emp_growth), at its top: every business's plays in one table, filtered by status
  *     and business, grouped by business with the 3 focus bets first, each group linking to its Growth card.
  * On a phone the table becomes one card per play (`phone-cards`), each cell named.
  */
 
 /** Noelle's page on the Team tab, scrolled to All plays. */
-export const allPlaysHref = "/?tab=team&member=emp_growth#all-plays";
+export const allPlaysHref = "/?tab=team&agent=emp_growth#all-plays";
+/** The Growth page. */
+export const growthHref = "/?tab=growth";
 /** A business's card on the Growth page. */
 export const growthCardHref = (key: string) => `/?tab=growth&business=${encodeURIComponent(key)}`;
 

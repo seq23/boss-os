@@ -93,11 +93,18 @@ export default function App() {
       // In-app links carry a tab too (Today's "Open Spirit ›", a lead's "Open ›", an approval row).
       const q = new URLSearchParams(window.location.search);
       const t = q.get("tab");
+      if (!f && !t && !readRoute()) { setTab("today"); setSettingsOpen(false); setOpenApproval(null); }
       if (!f && t && t in TITLES) { setTab(t as TabId); setSettingsOpen(false); setOpenApproval(t === "inbox" ? q.get("approval") : null); if (t === "team") setTeamStart(q.get("team") === "duties" ? "duties" : "team"); }
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+  // A tab has an address (5 Dec 2026, the nav review: Back and a reload land where she was): a tab change pushes it.
+  const goTab = (t: TabId) => {
+    const href = t === "today" ? "/" : `/?tab=${t}`;
+    if (`${window.location.pathname}${window.location.search}` !== href) window.history.pushState({}, "", href);
+    setTab(t);
+  };
   const closeRoute = () => { if (route) { window.history.pushState({}, "", "/"); setRoute(null); } };
   // Today's Operations line opens Team on Duties; any other way in opens it on the roster.
   const [teamStart, setTeamStart] = useState<TeamView>("team");
@@ -237,7 +244,7 @@ export default function App() {
   return (
     <Shell
       tab={tab}
-      onTab={(t) => { closeRoute(); setTab(t); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); }}
+      onTab={(t) => { closeRoute(); goTab(t); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); }}
       onBack={route || tab !== "today" || settingsOpen || focus === "briefing" ? () => { closeRoute(); if (focus) { window.history.pushState({}, "", "/"); setFocus(null); setGateFocus(null); } setTab("today"); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); } : undefined}
       title={title}
       lane={lane}
