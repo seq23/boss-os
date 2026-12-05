@@ -511,6 +511,71 @@
    }
   },
   {
+   "id": "b11",
+   "phase": "B",
+   "title": "Clean URLs: short, lowercase, hyphenated, no query strings, five folders deep at most",
+   "title_html": "Clean URLs: short, lowercase, hyphenated, no query strings, five folders deep at most",
+   "burned": false,
+   "why_html": "Readable URLs are quoted and clicked more, and capitals or underscores split one page into several in the index.",
+   "how_html": "Fix in the router or generator, then 301 the old URL (a8).",
+   "added": "2026-12-05",
+   "check": {
+    "mode": "auto",
+    "type": "url_shape",
+    "source": "html",
+    "how": "Every sampled page's final URL has no capitals, underscores, spaces or query string and at most five folders.",
+    "applies_to": [
+     "guide",
+     "hyperlocal",
+     "brand",
+     "authority"
+    ]
+   }
+  },
+  {
+   "id": "b12",
+   "phase": "B",
+   "title": "A mobile viewport tag on every page",
+   "title_html": "A mobile viewport tag on every page",
+   "burned": false,
+   "why_html": "Google indexes the mobile page; a page without width=device-width renders as a shrunken desktop page and loses mobile ranking.",
+   "how_html": "One tag in the shared head template.",
+   "added": "2026-12-05",
+   "check": {
+    "mode": "auto",
+    "type": "viewport_meta",
+    "source": "html",
+    "how": "Every sampled page has a meta viewport tag with width=device-width.",
+    "applies_to": [
+     "guide",
+     "hyperlocal",
+     "brand",
+     "authority"
+    ]
+   }
+  },
+  {
+   "id": "b13",
+   "phase": "B",
+   "title": "Guide and question pages carry H2s phrased as the questions people ask",
+   "title_html": "Guide and question pages carry H2s phrased as the questions people ask",
+   "burned": false,
+   "why_html": "Snippets, People Also Ask and AI answers lift a passage from under a heading that matches the question.",
+   "how_html": "In the guide template, at least one H2 per page reads as a question (How, What, Why, Can… or ends in ?).",
+   "added": "2026-12-05",
+   "check": {
+    "mode": "auto",
+    "type": "question_headings",
+    "source": "html",
+    "how": "Every sampled /guide/, /guides/ or /questions/ page has at least one H2 that ends in ? or opens with a question word.",
+    "applies_to": [
+     "guide",
+     "hyperlocal",
+     "authority"
+    ]
+   }
+  },
+  {
    "id": "c1",
    "phase": "C",
    "title": "Organization (or the publication's own editorial company) with name, url, logo, sameAs",
@@ -639,6 +704,28 @@
    }
   },
   {
+   "id": "c7",
+   "phase": "C",
+   "title": "A way to reach a real person, linked from the homepage: a contact page, an email or a phone",
+   "title_html": "A way to reach a real person, linked from the homepage: a contact page, an email or a phone",
+   "burned": false,
+   "why_html": "Contact details are a trust signal search raters and AI tools look for; a site nobody can reach reads as a content farm.",
+   "how_html": "Footer link to the contact or intake page, or a mailto: or tel: link.",
+   "added": "2026-12-05",
+   "check": {
+    "mode": "auto",
+    "type": "contact_path",
+    "source": "html",
+    "how": "The homepage links a contact, support, intake or booking page, or carries a mailto: or tel: link.",
+    "applies_to": [
+     "guide",
+     "hyperlocal",
+     "brand",
+     "authority"
+    ]
+   }
+  },
+  {
    "id": "d1",
    "phase": "D",
    "title": "The direct answer sits in the first 100 words, not after a story",
@@ -711,6 +798,25 @@
     "type": "dates_visible",
     "source": "schema",
     "how": "Sampled pages with datePublished or dateModified in JSON-LD also show that date in the visible text.",
+    "applies_to": [
+     "guide",
+     "hyperlocal",
+     "authority"
+    ]
+   }
+  },
+  {
+   "id": "d5",
+   "phase": "D",
+   "title": "Each page says something only we can say: a point of view, first-hand experience or original data, in plain conversational language that covers who, what, when, where, why and how",
+   "title_html": "Each page says something only we can say: a point of view, first-hand experience or original data, in plain conversational language that covers who, what, when, where, why and how",
+   "burned": false,
+   "why_html": "AI answer engines cite the source that adds something; a page that restates the top results is never the one quoted.",
+   "how_html": "Read the page next to the top 3 results for its query.",
+   "added": "2026-12-05",
+   "check": {
+    "mode": "manual",
+    "reason": "Whether a page adds a real point of view or first-hand detail over the pages already ranking is a reader's judgement against those pages; no code test can tell original from rephrased.",
     "applies_to": [
      "guide",
      "hyperlocal",
@@ -1363,6 +1469,26 @@
     "type": "build_cache_key",
     "source": "repo",
     "how": "Every workflow cache that restores a build is keyed on a hash of every tracked file except .github/workflows (git ls-files, or hashFiles('**', '!.github/workflows/**')).",
+    "applies_to": [
+     "guide",
+     "hyperlocal",
+     "brand",
+     "authority"
+    ]
+   }
+  },
+  {
+   "id": "h7",
+   "phase": "H",
+   "title": "Never: fake reviews, authors, credentials, places, numbers or citations; doorway pages; keyword stuffing; hidden text or cloaking; misleading schema; unbacked medical, legal or money claims. Fixes are classed before they ship: small factual fixes go straight out; heading, consolidation and schema changes go out and get rechecked; new page families, navigation, URL or positioning changes are proposed first",
+   "title_html": "Never: fake reviews, authors, credentials, places, numbers or citations; doorway pages; keyword stuffing; hidden text or cloaking; misleading schema; unbacked medical, legal or money claims. Fixes are classed before they ship: small factual fixes go straight out; heading, consolidation and schema changes go out and get rechecked; new page families, navigation, URL or positioning changes are proposed first",
+   "burned": false,
+   "why_html": "These are the penalties that can take a whole domain out of search, and a big rewrite sold as an SEO fix can lose the rankings a site already has.",
+   "how_html": "The audit names the class of every fix it proposes; a failed search provider is never read as a ranking drop.",
+   "added": "2026-12-05",
+   "check": {
+    "mode": "manual",
+    "reason": "Whether a claim, review or author is real, or a page is a doorway, needs the business facts in the brain and a reader; the class of a proposed change is a judgement on its size.",
     "applies_to": [
      "guide",
      "hyperlocal",
