@@ -5724,7 +5724,7 @@
     {
       "id": "growth-director",
       "name": "Noelle: Director of Growth (Claude Code)",
-      "what": "Noelle, the Director of Growth: full Claude Code with her persona on your Mac, in ~/Work/noelle. Once a day at a slot between 10:00 and 20:58 (never on the hour; Thursdays after 14:00 her weekly look back) she reads the growth ledgers and queues, builds and posts her businesses' growth work through her own PRs (a fresh reviewer per PR, landed with land-after), and posts one Notices line per new thing she publishes. The weekly wake also refreshes niche research and reviews live bets when that month's review is due. Your email to boss@ naming her, or your message on her Boss OS page, is answered within 30 minutes from 10:00 to 22:59 (outside that: \"Noelle is on it at 10:00 Central\"). Never spends, opens an account or uses a paid API (her guard).",
+      "what": "Noelle, the Director of Growth, on your Mac. No daily run: every day the existing jobs publish her queues. Sundays at one slot between 10:00 and 20:58 (never on the hour) her weekly expert run, one per focus business and per autopilot business a trigger stepped in: she reads the numbers and rivals, plans with her expert panel, changes strategy, makes and queues next week's pieces and sets 1-2 tests; her card for each reaches you through Simone for Monday morning. Every 4 weeks she judges the focus businesses; on the 1st, a deeper market read. Your email to boss@ naming her, or your message on her Boss OS page, is answered within 30 minutes from 10:00 to 22:59 (outside that: \"Noelle is on it at 10:00 Central\"). Never spends, opens an account or uses a paid API (her guard).",
       "business": "spry",
       "brand": "Spry Labs",
       "system": "mac",
@@ -5751,8 +5751,8 @@
     },
     {
       "id": "growth-director-watch",
-      "name": "Growth: check Noelle ran today",
-      "what": "Boss OS checks a Noelle run was recorded today. None is a line in tomorrow's morning email; the same stop three days running is one line to you.",
+      "name": "Growth: check Noelle's Sunday run",
+      "what": "Boss OS checks each night at 22:05 whether Noelle's Sunday run was recorded. A Sunday with none is a line in Monday's morning email and a named stop; other days nothing is due (it also books and closes the Sunday reply sitting).",
       "business": "spry",
       "brand": "Spry Labs",
       "system": "boss-os",
@@ -5765,9 +5765,8 @@
         "duty": "duty_growth_director"
       },
       "output": {
-        "metric": "runs recorded",
-        "floor": 1,
-        "runs": 1
+        "floor": 0,
+        "reason": "Her run is Sundays only, so six nights in seven record no run by design; a Sunday with no run is NAMED STOP [NOELLE_DID_NOT_RUN], never a quiet green."
       }
     },
     {

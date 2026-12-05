@@ -1,0 +1,18 @@
+export const NOTE_DAYS: number;
+export const SEASON_DAYS: number;
+export const MOVE_MIN: number;
+export const MOVE_SHARE: number;
+export const VERDICTS: readonly string[];
+export const FOCUS_CONFIG: any;
+export const JUDGE_SCHEMA: any;
+export function focusConfigProblems(map?: any): string[];
+export function focusState(saved: any, config?: any): any;
+export function isDue(slot: any, today: string, weeks: number): boolean;
+export function readJudge(text: unknown): { verdict: string; why: string } | null;
+export function applyVerdict(slot: any, answer: any, today: string): { keep: boolean; slot?: any; line: string; event: string };
+export function noteTrigger(playbookText: unknown, today: string): any;
+export function seasonTrigger(seasons: any, key: string, today: string): any;
+export function numberTrigger(summary: any, last?: any): any;
+export function queueTrigger(queues: any, key: string, below: number): any;
+export function weeklyFocusCheck(input: any): Promise<{ state: any; run: any[]; lines: string[]; notRead: Record<string, string[]>; stops: string[] }>;
+export function focusLine(entry: any, notRead?: string[]): string | null;

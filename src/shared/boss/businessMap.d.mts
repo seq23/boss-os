@@ -13,3 +13,4 @@ export function reasonOf(e: MapEntry | null): string;
 export function pausedReason(key: string, map?: any): string | null;
 export function statusOf(key: string, map?: any): MapStatus | "unknown";
 export function mapLinesFor(today: string, map?: any): Array<{ key: string; text: string }>;
+export function pausedBy(kind: "rows" | "scorecard" | "decide" | "outreach", id: string, map?: any): { key: string; label: string; status: MapStatus; line: string } | null;

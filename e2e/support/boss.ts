@@ -27,10 +27,18 @@ export async function unlock(page: Page) {
  * she does: straight to a bar tab, or More first. A tab that is in neither fails here.
  */
 export const BAR_TABS = ["Today", "Inbox", "Capital", "Spirit"] as const;
-export const MORE_TABS = ["Team", "Brains", "Email Map", "Social Map", "Schedule", "Growth", "Validators", "Memory", "Trading", "Vault", "Systems"] as const;
+export const MORE_TABS = ["Team", "Brains", "Email Map", "Social Map", "Schedule", "Growth", "Validators", "Vault", "Systems"] as const;
+/** Folded into Systems (5 Dec 2026): reached from its "Also here" line, not tiled in More. */
+export const SYSTEMS_TABS = ["Memory", "Trading"] as const;
 
 export async function tab(page: Page, label: string) {
   const nav = page.getByRole("navigation", { name: "Sections" });
+  if ((SYSTEMS_TABS as readonly string[]).includes(label)) {
+    await tab(page, "Systems");
+    await page.getByTestId("systems-also").getByRole("link", { name: `${label} ›`, exact: true }).click();
+    await expect(page.getByRole("heading", { level: 1, name: label, exact: true })).toBeVisible();
+    return;
+  }
   if ((MORE_TABS as readonly string[]).includes(label)) {
     await nav.getByRole("button", { name: "☰ More", exact: true }).click();
     await expect(page.getByTestId("more-panel")).toBeVisible();
@@ -40,7 +48,7 @@ export async function tab(page: Page, label: string) {
   await expect(page.getByTestId("more-panel")).toHaveCount(0);
 }
 
-/** Settings (the old "Operations" chip) lives in "☰ More" → Operations. */
+/** Settings lives in "☰ More" → Rarely → Settings. */
 export async function openSettings(page: Page) {
   await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "☰ More", exact: true }).click();
   await page.getByRole("button", { name: "Open settings" }).click();

@@ -305,13 +305,19 @@ for (const vp of [PHONE, LAPTOP]) {
       if (vp.name === "phone") await expectNoSidewaysScroll(page);
     });
 
-    test("five tabs and ☰ More, which holds Team, Brains, Email Map, Schedule, Memory, Trading, Vault, Systems and Operations", async ({ page }) => {
+    test("five tabs and ☰ More: the team's faces, then four groups with Growth and Team first, and Settings", async ({ page }) => {
       await unlock(page);
       const nav = page.getByRole("navigation", { name: "Sections" });
       await expect(nav.locator(":scope > button")).toHaveCount(5);
       await nav.getByRole("button", { name: "☰ More", exact: true }).click();
       const more = page.getByTestId("more-panel");
-      for (const t of ["Team", "Brains", "Email Map", "Schedule", "Memory", "Trading", "Vault", "Systems", "Operations"]) await expect(more.getByRole("button", { name: t === "Operations" ? "Open settings" : t, exact: true })).toBeVisible();
+      await expect(more.getByTestId("more-faces").getByRole("listitem")).not.toHaveCount(0);
+      await expect(more.locator(".more-group-label")).toHaveText(["People & growth", "Maps", "Health", "Rarely"]);
+      await expect(more.locator(".more-item").first()).toHaveText("Growth");
+      await expect(more.locator(".more-item").nth(1)).toHaveText("Team");
+      for (const t of ["Team", "Brains", "Email Map", "Schedule", "Vault", "Systems"]) await expect(more.getByRole("button", { name: t, exact: true })).toBeVisible();
+      await expect(more.getByRole("button", { name: "Open settings" })).toHaveText("Settings");
+      for (const t of ["Memory", "Trading", "Operations"]) await expect(more.getByRole("button", { name: t, exact: true })).toHaveCount(0);
       await nav.getByRole("button", { name: "☰ More", exact: true }).click();
       await expect(more).toHaveCount(0);
       // One row of tabs, not two: the old nine took ~250 of the phone's 844px.

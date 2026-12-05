@@ -7,6 +7,7 @@
 
 import { HOME_TZ, civilIn, instantAt } from "../ownerTime.mjs";
 import { BUSINESS_MAP, pausedReason, statusOf } from "../businessMap.mjs";
+import { sectionChannelAsks } from "../growth/channelLock.mjs";
 
 export const MORNING_EMAIL_HOUR = 6;
 export const MORNING_EMAIL_MINUTE = 40;
@@ -199,6 +200,8 @@ export function morningSectionProblems(obj) {
   for (const [i, r] of (obj.rows ?? []).entries()) if (!r || typeof r.company !== "string") p.push(`rows[${i}] has no company`);
   for (const [i, l] of (obj.lines ?? []).entries()) if (!(typeof l === "string" || (l && typeof l.text === "string"))) p.push(`lines[${i}] is not a line`);
   if (obj.link && !isButton(obj.link)) p.push("link is not { label, url }");
+  // Channels and accounts are Noelle's call; only a sign-in (once per platform) or money reaches her (5 Dec 2026).
+  p.push(...sectionChannelAsks(obj));
   return p;
 }
 

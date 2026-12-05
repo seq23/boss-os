@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { extractCandidates, extractVerdict } from "../scripts/ops/interest-extract.mjs";
+import { extractCandidates, extractVerdict, readDeal } from "../scripts/ops/interest-extract.mjs";
 import { buildGrid } from "../scripts/ops/interest-grid.mjs";
 import type { readWorkerSource } from "../src/worker/boss/router/freeModel.ts";
 
@@ -118,6 +118,35 @@ describe("brokerage interest extraction through the full-thread reader", () => {
     expect(forwarded).toMatchObject({ direction: "sell", from_text: "From a note you passed on" });
     expect(ledger.find((row: any) => row.source_message === "relay")).toMatchObject({ hers: false, relayed: true });
     expect(fs.readdirSync(files.folder)).toEqual([]);
+  });
+
+  it("a spent free allowance walks on to the next lane of the model order and the interest is read (30 Nov, 4 Dec)", async () => {
+    const files = fixture([[candidate(offer)]]);
+    const calls: string[] = [];
+    const spent = (lane: string) => async () => { calls.push(lane); return { why: "allowance exhausted", exhausted: lane }; };
+    const answer = (lane: string) => async () => { calls.push(lane); return { text: JSON.stringify({ status: "complete", rows: [deal(offer)] }) }; };
+    const ledger = { call: async () => undefined, gate: async () => ({ allow: false, line: "test" }), spend: async () => undefined };
+    const deps = { lanes: { gemini_free: spent("gemini_free"), workers_ai_cf2: answer("workers_ai_cf2") }, ledger, log: () => undefined, mac: true, agyUsage: () => null };
+    const result = await extractCandidates({ directory: files.directory, identity, read: (input) => readDeal(input, {}, deps) });
+    expect(calls).toEqual(["gemini_free", "workers_ai_cf2"]);
+    expect(result).toMatchObject({ status: "complete", checked: 1, added: 1 });
+    expect(extractVerdict(result)).toEqual({ exitCode: 0, line: null });
+    expect(files.load("ledger.json").interests.map((row: any) => row.source_message)).toEqual(["offer"]);
+    expect(fs.readdirSync(files.folder)).toEqual([]);
+  });
+
+  it("with every lane of the order out, the named stop stays, nothing is written and the batch is kept", async () => {
+    const files = fixture([[candidate(offer)]]);
+    const out = async () => ({ why: "allowance exhausted", exhausted: "gemini" });
+    const down = async () => ({ why: "down" });
+    const ledger = { call: async () => undefined, gate: async () => ({ allow: false, line: "test" }), spend: async () => undefined };
+    const lanes = { gemini_free: out, workers_ai_cf2: out, workers_ai_main: out, openrouter_free: out, agy_gemini: down, claude_seat: down, claude_api: down };
+    const deps = { lanes, ledger, log: () => undefined, mac: true, agyUsage: () => ({ "Gemini Models": 50 }) };
+    const result = await extractCandidates({ directory: files.directory, identity, read: (input) => readDeal(input, {}, deps) });
+    expect(result).toMatchObject({ status: "allowance-exhausted", checked: 0, added: 0 });
+    expect(extractVerdict(result)).toEqual({ exitCode: 9, line: expect.stringContaining("NAMED STOP [FREE_ALLOWANCE_EXHAUSTED] Every model lane failed") });
+    expect(fs.existsSync(path.join(files.directory, "ledger.json"))).toBe(false);
+    expect(fs.readdirSync(files.folder)).toEqual(["0.json"]);
   });
 
   it("keeps a failed batch and retries its first unread candidate with the legacy message's full thread", async () => {

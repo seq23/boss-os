@@ -41,7 +41,7 @@ export function refsIn(text: unknown): string[];
 export function linkLabel(url: string): string;
 export function layoutEmail(input: {
   who: string; subject: string; happened: string; decide?: Array<DecideItem | string>; needs?: string[] | string;
-  details?: DetailItem[]; sections?: EmailSection[]; refs?: string[]; footer?: string | null; postscript?: string | null; moreDecide?: string | null; maxDecide?: number; kind?: "plain" | "morning"; lead?: string | null; leadNotes?: string[];
+  details?: DetailItem[]; sections?: EmailSection[]; refs?: string[]; footer?: string | null; postscript?: string | null; moreDecide?: string | null; maxDecide?: number; kind?: "plain" | "morning"; lead?: string | null; leadNotes?: string[]; detailsTitle?: string | null; detailsFirst?: boolean; decideTitle?: string | null;
 }): LaidOutEmail;
 export function layoutProblem(input: {
   who: string; subject: string; happened: string; did: string; status?: string; done?: boolean; decide?: Array<DecideItem | string>; refs?: string[]; happenedLabel?: string; lead?: string | null; lost?: string | null;

@@ -15,6 +15,8 @@ import { setSetting } from "../../src/worker/boss/lib/settings";
 import worker, { handleRequest } from "../../src/worker/index";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
 import type { Env } from "../../src/worker/env";
+import { BUSINESS_MAP } from "../../src/shared/boss/businessMap.mjs";
+import { readBacklinkOrders } from "../../src/worker/boss/routes/growth";
 
 const NOW = Date.parse("2026-11-23T12:00:00Z");
 const DAY = dayIdInZone(NOW);
@@ -147,5 +149,28 @@ describe("the machine reads' public addresses, through the Worker's fetch entry"
       expect(r.status).toBe(410);
       expect(await r.json()).not.toHaveProperty("orders");
     }
+  });
+});
+
+/**
+ * TIME-2-READ PARKED (her words, 5 Dec 2026: "this app is parked until further notice anyway!!!"). The network's
+ * read serves no order for a business the real map holds paused, parked or off; the row is kept, so the same
+ * order is served again once the entry is live. A key the map does not know is served as before.
+ */
+describe("the backlink network reads no order for a parked business", () => {
+  const ins = (id: string, cycle: string, business: string, actions: string, at: number, state = "decided", evidence = "[]") =>
+    env.DB.prepare(`INSERT INTO growth_decisions (id, cycle, business, label, state, decision, evidence, actions, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
+      .bind(id, cycle, business, business, state, "Brain text: the LP Jane Investor and sequoia@example.com", evidence, actions, at).run();
+  const ordered = (topic: string, draft = "lead") => ({ kind: "ordered", item: { channel: "backlinks", format: "guide", draft, why: "visits rose", topic } });
+  it("parked on the real map: its order is left out through the real route; live again: served; an unknown key: served", async () => {
+    await ins("gdc_t2r", "2026-11-23", "time-2-read", JSON.stringify([ordered("Reading logs for co-ops")]), NOW);
+    await ins("gdc_ap2", "2026-11-23", "approvalprep", JSON.stringify([ordered("Dispute letters by mail")]), NOW);
+    await ins("gdc_new", "2026-11-23", "a-key-nobody-mapped", JSON.stringify([ordered("Unmapped topic")]), NOW);
+    const body: any = await (await orders()).json();
+    expect(body.orders.map((o: any) => o.business)).toEqual(["a-key-nobody-mapped", "approvalprep"]);
+    const live = JSON.parse(JSON.stringify(BUSINESS_MAP));
+    live.businesses.find((b: any) => b.key === "time-2-read").status = "live";
+    const again = await readBacklinkOrders(env.DB, NOW, live);
+    expect(again.orders.map((o: any) => o.business)).toEqual(["a-key-nobody-mapped", "approvalprep", "time-2-read"]);
   });
 });

@@ -551,6 +551,11 @@ Schedule page; none keeps a status of its own, and a key the map lacks is not li
 brain in one change; `npm run map:check` (also printed after every brains pull) says DRIFT when a brain's dated
 ruling newer than `asOf` names something on the map or a quoted ruling is gone, and UNREAD (exit 3, never PASS) when
 a brain cannot be read. Pinned by `tests/businessMap.test.ts`.
+**A pause silences what the entry's `jobs` lists** (her ruling 5 Dec 2026, KDP paused and handed to Noelle): `rows`
+(Schedule rows; `duty-run.sh` asks `scripts/ops/map-gate.mjs` first and skips with `SKIPPED [PAUSED_BY_OWNER]`, exit 0,
+before anything opens), `scorecard` (not judged or emailed) and `decide` (approval kinds kept out of Decide, still in
+the Inbox); a roster business that is not live keeps its read-only daily loop but sends no morning line. Setting the
+entry back to `live` resumes all of it. Pinned by `tests/kdpPaused.test.ts`.
 
 ## The Schedule: every scheduled job, every system
 

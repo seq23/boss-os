@@ -18,8 +18,10 @@ if (surfaceFor(location.hostname, location.pathname) === "boss") {
     // A stylesheet is not load-bearing. Awaiting it unguarded meant one uncached CSS file offline
     // rejected before the app was even imported, and the reader got a blank page instead of an
     // unstyled one — the worse of the two failures by a distance.
-    await import("./boss/styles.css").catch(() => {});
-    const { default: BossApp } = await import("./boss/App");
+    //
+    // BOTH AT ONCE (5 Dec 2026, hostile review item 13): the stylesheet used to finish downloading before the
+    // 1.2 MB app chunk was even asked for, one round trip in series on every cold load.
+    const [, { default: BossApp }] = await Promise.all([import("./boss/styles.css").catch(() => {}), import("./boss/App")]);
     root.render(
       <React.StrictMode>
         <BossApp />

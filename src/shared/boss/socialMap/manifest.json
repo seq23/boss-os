@@ -93,6 +93,18 @@
       "grid_business": "Peace Be Still"
     },
     {
+      "key": "coder-girl",
+      "label": "The coder-girl persona",
+      "group": "divine_9",
+      "blurb": "One persona account set shared by the five apps (A Player Mode, ApprovalPrep, Dream Wedding, KeepMyProof, Peace Be Still) and We Keep You Spry, by her 5 Dec 2026 social account plan (spry and personal brains, Settled decisions: \"the goal is to consolidate\"). Its TikTok is today's Dream Wedding TikTok, renamed; Instagram, Threads and X are planned. The old app accounts keep posting until these exist and Noelle is switched on, then go quiet, never deleted."
+    },
+    {
+      "key": "local-girl-23",
+      "label": "@Local_girl_23",
+      "group": "other",
+      "blurb": "The YouTube comparison channel: reverse-countdown videos across 16 domains (9 Spry Labs). Runs on its own until Sep 2027."
+    },
+    {
       "key": "spry-labs",
       "label": "Spry Labs",
       "group": "other",
@@ -426,7 +438,7 @@
     },
     {
       "id": "dw-tiktok",
-      "business": "dream-wedding",
+      "business": "coder-girl",
       "site": "weddingplannerfree.com (+ budget, seating, timeline sites)",
       "platform": "TikTok",
       "handle": "@dreamweddingbuilder",
@@ -460,7 +472,55 @@
           "max_age_days": 8
         }
       },
-      "decision": "The old persona account repurposed, followers kept (her call, 7 Nov 2026); starts against dw-brand-social. Samples approved 18 Nov 2026; connected to Buffer and the job switched on 18 Nov (dream-wedding-builder #243, #244)."
+      "decision": "The old persona account repurposed, followers kept (her call, 7 Nov 2026); starts against dw-brand-social. Samples approved 18 Nov 2026; connected to Buffer and the job switched on 18 Nov (dream-wedding-builder #243, #244). Moved to the coder-girl persona by her 5 Dec 2026 social account plan (the persona's TikTok, renamed from @dreamweddingbuilder; its posting job is unchanged until Noelle is switched on)."
+    },
+    {
+      "id": "coder-girl-instagram",
+      "business": "coder-girl",
+      "site": "the five apps and We Keep You Spry",
+      "platform": "Instagram",
+      "handle": null,
+      "url": null,
+      "account_email": "unknown",
+      "status": "planned",
+      "posts": {
+        "by": "none",
+        "what": "Nothing yet: Noelle posts here once the account exists and she is switched on."
+      },
+      "decision": "Her 5 Dec 2026 social account plan: one coder-girl persona Instagram for the apps and We Keep You Spry. A new account; @peacebestillapp, @approvalprep and the @dreamweddingbuilder Instagram go quiet, never deleted, their bios pointing here.",
+      "no_url_why": "Not created yet; the handle is never written in this public repo."
+    },
+    {
+      "id": "coder-girl-threads",
+      "business": "coder-girl",
+      "site": "the five apps and We Keep You Spry",
+      "platform": "Threads",
+      "handle": null,
+      "url": null,
+      "account_email": "unknown",
+      "status": "planned",
+      "posts": {
+        "by": "none",
+        "what": "Nothing yet: Noelle posts here once the account exists and she is switched on."
+      },
+      "decision": "Her 5 Dec 2026 social account plan: one coder-girl persona Threads for the apps and We Keep You Spry. Posts and replies; the apps' own Threads go quiet.",
+      "no_url_why": "Not created yet; the handle is never written in this public repo."
+    },
+    {
+      "id": "coder-girl-x",
+      "business": "coder-girl",
+      "site": "the five apps and We Keep You Spry",
+      "platform": "X",
+      "handle": null,
+      "url": null,
+      "account_email": "unknown",
+      "status": "planned",
+      "posts": {
+        "by": "none",
+        "what": "Nothing yet: Noelle posts here once the account exists and she is switched on."
+      },
+      "decision": "Her 5 Dec 2026 social account plan: one coder-girl persona X for the apps and We Keep You Spry. Her old X account renamed once she has checked its old posts; carries A Player Mode and We Keep You Spry.",
+      "no_url_why": "Not created yet; the handle is never written in this public repo."
     },
     {
       "id": "ap-pinterest",
@@ -1753,6 +1813,35 @@
         "what": "Nothing."
       },
       "decision": "The 3 publications have no Blogger, by decision (8 Nov 2026)."
+    },
+    {
+      "id": "local-girl-23-youtube",
+      "business": "local-girl-23",
+      "site": "youtube.com/@Local_girl_23",
+      "platform": "YouTube",
+      "handle": "@Local_girl_23",
+      "url": "https://www.youtube.com/@Local_girl_23",
+      "account_email": "personal — move",
+      "status": "live_auto",
+      "posts": {
+        "by": "job",
+        "what": "Mac launchd: com.seq.yt-comparison-youtube schedules 10 uploads daily at 13:00 Central (1 publishes a day at 10:00 Central); com.seq.yt-comparison-flow renders 20 on Fridays at 23:00 Central. Code in ~/Work/yt-comparison (not a repo).",
+        "code": [
+          {
+            "repo": "~/Work/yt-comparison",
+            "paths": [
+              "scripts/generate-flow-clips.mjs"
+            ]
+          }
+        ],
+        "check": {
+          "kind": "launchd",
+          "label": "com.seq.yt-comparison-youtube",
+          "log_dir": "Work/yt-comparison/logs",
+          "max_age_days": 2
+        }
+      },
+      "decision": "Runs on its own until Sep 2027; Noelle acts only on Sequoia's ask (4 Dec 2026). Added without a launch review on her bypass, 4 Dec 2026: \"i want to bypass ---u can reviw it yourself quickly\"."
     }
   ],
   "code_exempt": [
