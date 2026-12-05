@@ -91,7 +91,7 @@ for (const [w, h, size] of [[320, 700, "320"], [390, 844, "390"], [1280, 900, "d
       await expect(kmp).toContainText("Cited for 1 of 4 buyer questions, named in 2, recommended in 1");
       await expect(kmp).toContainText("Gemini: cited 0, named 0 of 4 answered, recommended in 0");
       await expect(page.getByTestId("growth-ai-caps-keepmyproof.com")).toContainText("Divorce and co-parenting records: named in 2, recommended in 1, cited for 1 of 2 questions");
-      await expect(page.getByTestId("growth-ai-caps-keepmyproof.com")).toContainText("VA disability claim evidence: no question tracked");
+      await expect(page.getByTestId("growth-ai-caps-keepmyproof.com")).toContainText("No question tracked: VA disability claim evidence, Estate and executor records, Move-in and move-out proof, A private vault for papers and photos");
       await expect(page.getByTestId("growth-ai-caps-keepmyproof.com")).toContainText("1 question not about any of these");
       await expect(page.getByTestId("growth-ai-wrong-keepmyproof.com")).toContainText("Wrong facts to fix: 1");
       await expect(kmp).toContainText("ChatGPT on “buyer question 1”: Says the app is already in the App Store. Fix: contest review-site.example.");

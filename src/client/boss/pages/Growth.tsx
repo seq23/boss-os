@@ -369,9 +369,8 @@ function recText(r: AiRec | undefined): string {
   return `recommended in ${r.n}${r.unread ? ` (${plural(r.unread, "answer")} that named us not read)` : ""}`;
 }
 
-/** One capability's line: its counts, or "no question tracked" (never 0% or 100%). */
+/** One tracked capability's line: its counts (a capability with no question is listed apart, never 0% or 100%). */
 function capText(c: AiCap): string {
-  if (!c.prompts) return `${c.label}: no question tracked`;
   return `${c.label}: named in ${c.mentioned}, recommended in ${c.recommended}${c.rec_unread ? ` (${c.rec_unread} not read)` : ""}, cited for ${c.cited} of ${plural(c.prompts, "question")}`;
 }
 
@@ -399,7 +398,8 @@ function AiAnswers({ ai }: { ai: Ai }) {
             <>
               <span className="brain-card-line">By what it does</span>
               <ul className="schedule-list" data-testid={`growth-ai-caps-${ai.host}`}>
-                {(ai.capabilities ?? []).map((c) => <li key={c.id}>{capText(c)}</li>)}
+                {(ai.capabilities ?? []).filter((c) => c.prompts > 0).map((c) => <li key={c.id}>{capText(c)}</li>)}
+                {(ai.capabilities ?? []).some((c) => !c.prompts) ? <li>No question tracked: {(ai.capabilities ?? []).filter((c) => !c.prompts).map((c) => c.label).join(", ")}</li> : null}
                 {ai.untagged ? <li>{plural(ai.untagged, "question")} not about any of these</li> : null}
               </ul>
               <span className="brain-card-line" data-testid={`growth-ai-wrong-${ai.host}`}>
