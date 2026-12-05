@@ -47,6 +47,7 @@ Scripts a job may run on the model's request, as `npm run <name> -- <args>` in t
 
 - `build` — `vite build`
 - `alarm:watch` — `node scripts/vault/vault.mjs run -- node scripts/ops/alarm-watch.mjs` (read-only: `-- <alarm key> [--sha <merge sha>]`; first waits for production to carry the fix, then blocks until the alarm key reads closed; exit 2 NAMED STOP at the deadline, FIX_NOT_DEPLOYED or ALARM_NOT_CLOSED)
+- `backup:vault-drill` — `node scripts/vault/vault.mjs run -- node scripts/backup/vault-drill.mjs` (read-only against production: restores the newest complete Boss OS nightly copy from R2 into a scratch SQLite built from production's schema and counts every table back; prints `OUTPUT vault copy <day> restored: …`; exit 1 NAMED STOP VAULT_DRILL_FAILED, 2 VAULT_DRILL_UNREAD)
 - `migrate:local` — `wrangler d1 migrations apply WP_OS_DB --local`
 - `test` — `vitest run && vitest run --config vitest.boss.config.ts`
 - `test:boss` — `vitest run --config vitest.boss.config.ts`
@@ -137,6 +138,7 @@ Scripts a job may run on the model's request, as `npm run <name> -- <args>` in t
 - `validate:reachable` — `node scripts/validate/reachable.mjs`
 - `validate:reason-not-guess` — `node scripts/validate/a-reason-is-not-a-guess.mjs && node scripts/validate/a-reason-is-not-a-guess.mjs --self-test`
 - `validate:repo-lane` — `node scripts/validate/the-repo-lane-lands-only-on-green.mjs && node scripts/validate/the-repo-lane-lands-only-on-green.mjs --self-test`
+- `validate:snapshot-in-pages` — `node scripts/validate/a-copy-is-read-in-pages-and-never-held-whole.mjs && node scripts/validate/a-copy-is-read-in-pages-and-never-held-whole.mjs --self-test`
 - `validate:restorable-only` — `node scripts/validate/a-pruned-snapshot-is-not-offered-for-restore.mjs && node scripts/validate/a-pruned-snapshot-is-not-offered-for-restore.mjs --self-test`
 - `validate:retention-outlasts-checklist` — `node scripts/validate/retention-outlasts-the-checklist.mjs && node scripts/validate/retention-outlasts-the-checklist.mjs --self-test`
 - `validate:retired-duty-fk` — `node scripts/validate/retired-duty-fk.mjs && node scripts/validate/retired-duty-fk.mjs --self-test`
