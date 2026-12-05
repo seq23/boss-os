@@ -1068,11 +1068,12 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
    * seat list stays derived — an empty department leaves the message exactly where it was.
    */
   let handoffNote: string | null = null;
-  const handoff = route.held ? null : handoffFor({
+  const handoff = handoffFor({
     text: own, subject: trueSubject, fromDepartment: route.seat.department ?? "",
     outcome: route.outcome,
   });
-  if (handoff) {
+  // Work held for an off desk stays with Simone: no rule moves it on.
+  if (handoff && !route.held) {
     const seat = seatInDepartment(routable, handoff.department);
     if (seat && seat.id !== route.seat.id) {
       handoffNote =

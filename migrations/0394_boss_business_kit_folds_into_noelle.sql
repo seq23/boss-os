@@ -12,8 +12,11 @@
 --
 -- Additive only: no row is deleted.
 
-UPDATE employees SET lifecycle = 'merged', status = 'retired', merged_into = 'emp_growth'
- WHERE id IN ('emp_biz_wkys', 'emp_biz_time_2_read', 'emp_biz_industry_guides', 'emp_biz_youtube', 'emp_biz_kdp');
+UPDATE employees SET lifecycle = 'merged', status = 'retired', merged_into = 'emp_growth' WHERE id = 'emp_biz_wkys';
+UPDATE employees SET lifecycle = 'merged', status = 'retired', merged_into = 'emp_growth' WHERE id = 'emp_biz_time_2_read';
+UPDATE employees SET lifecycle = 'merged', status = 'retired', merged_into = 'emp_growth' WHERE id = 'emp_biz_industry_guides';
+UPDATE employees SET lifecycle = 'merged', status = 'retired', merged_into = 'emp_growth' WHERE id = 'emp_biz_youtube';
+UPDATE employees SET lifecycle = 'merged', status = 'retired', merged_into = 'emp_growth' WHERE id = 'emp_biz_kdp';
 
 UPDATE tasks SET employee_id = 'emp_chief'
  WHERE employee_id IN ('emp_biz_wkys', 'emp_biz_time_2_read', 'emp_biz_industry_guides', 'emp_biz_youtube', 'emp_biz_kdp') AND status IN ('queued','awaiting_approval');
