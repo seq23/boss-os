@@ -2044,3 +2044,15 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 @media (min-width: 640px) { .playbook-fields { grid-template-columns: 9.5em minmax(0, 1fr); } .playbook-fields dt { margin-top: 0; } }
 .playbook-notes li { white-space: pre-line; overflow-wrap: anywhere; }
 .playbook-note-box { margin-top: 10px; }
+
+/* THE PLAYS (5 Dec 2026): what runs where, how often, judged on what. On a phone the table is one card per play (phone-cards). */
+.plays-table { margin: 6px 0 10px; }
+.plays-table td:first-child { font-weight: 600; }
+.plays-sub { display: block; margin-top: 2px; }
+.plays-status { margin-left: 0; }
+.plays-live { color: var(--ink); border-color: var(--ink); }
+.plays-paused { opacity: .7; }
+.plays-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin: 10px 0 4px; }
+.plays-filters .seg { flex: 1 1 260px; margin: 0; }
+.plays-business { flex: 1 1 180px; margin: 0; }
+.plays-group h3 a { color: inherit; }

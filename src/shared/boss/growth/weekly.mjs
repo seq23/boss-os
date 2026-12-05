@@ -368,7 +368,7 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   if (final.stops.length || scorecard.stops.length) details.push({ heading: "Stops" }, ...scorecard.stops, ...final.stops);
   const decide = [...final.needsHer.map((x) => `Your yes (${x.kind || "your call"}): ${clip(x.ask, 160)}`), ...(final.clicks ?? []).map((c) => `One click: ${c}`)];
   const summary = clip(String(final.summary ?? "").replace(/\bW\d+\b(\s*\([^)]*\))?:?/g, "").trim(), 160);
-  const happened = `${T}Noelle's week for ${label}, passed on by Simone: ${n(final.orders.length, "piece")} ship in the week of ${dayName(week)}, ${n(final.tests.length, "test")} running.${faultLine ? ` ${faultLine}.` : summary ? ` ${summary}.` : ""} Reply to push back: your words go into ${label}'s notes as written and steer my next run.`;
+  const happened = `${T}Noelle's week for ${label}, passed on by Simone: ${n(final.orders.length, "piece")} ship in the week of ${dayName(week)}, ${n(final.tests.length, "test")} planned.${faultLine ? ` ${faultLine}.` : summary ? ` ${summary}.` : ""} Reply to push back: your words go into ${label}'s notes as written and steer my next run.`;
   return fitCard({ subject, happened, details, decide });
 }
 

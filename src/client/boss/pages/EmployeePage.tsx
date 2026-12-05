@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
+import { AllPlays, growthHref } from "../components/Plays";
 import { go, tellSimoneHref, commandHref, taskHref } from "../nav";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -58,6 +59,10 @@ export function EmployeePage({ id, onBack }: { id: string; onBack: () => void })
         </div>
       </div>
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
+      {e.id === "emp_growth" && <>
+        <button className="btn btn-primary btn-wide" data-testid="noelle-open-growth" onClick={() => go(growthHref)}>Open Growth: every playbook, bet and this week ›</button>
+        <AllPlays />
+      </>}
 
       <p className="eyebrow">Her duties (tap one to open)</p>
       {data.duties.length === 0 ? <Empty title="No standing duties" hint="Add one below in plain words." /> : data.duties.map((d) => (

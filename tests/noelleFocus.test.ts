@@ -195,7 +195,7 @@ describe("Scooter's held-items email asks him, in plain words", () => {
     const m = heldMailArgs({ label: "Top Barz", items, address: "scooter-test@example.com" });
     expect(m.subject).toBe("Top Barz: 2 plans for this week, yours to say yes to");
     expect(m.layout.details).toEqual(["1. TEST Instagram post: the open-mic recap", "2. TEST Google post: late-night menu"]);
-    expect(m.layout.decide).toEqual(['Reply "yes" to let all 2 go ahead, or name the ones to drop, for example "drop 2". With no reply, nothing posts.']);
+    expect(m.layout.decide).toEqual(['Reply "yes" to let both go ahead, or name the ones to drop, for example "drop 2". With no reply, nothing posts.']);
     expect(JSON.stringify(m)).not.toMatch(/\bo[13]\b|thing\(s\)/);
     const md = "## Settled decisions\n- Scooter's address: scooter-test@example.com\n";
     expect(scooterReply({ from: "scooter-test@example.com", subject: `Re: ${m.subject}`, body: "drop 2" }, md)).toEqual({ label: "Top Barz", items: 2, words: "drop 2" });

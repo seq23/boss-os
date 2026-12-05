@@ -98,6 +98,9 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         const { checkPlaybooks } = await import("../ops/growth-check.mjs");
         const g = checkPlaybooks(brainReader(w[0].replace(/\/[^/]+$/, "")));
         for (const l of g.lines) console.log(`growth-check: ${l}`);
+        for (const l of g.warnings ?? []) console.log(`growth-check: ${l}`);
+        // The plays (5 Dec 2026): how many play lines read, so the log shows the workflow is there, never only silence.
+        console.log(`growth-check: plays ${g.plays ?? 0} read, ${g.playProblems ?? 0} not read`);
         console.log(`growth-check: ${g.verdict} (${g.entries} playbooks in ${g.read} brains)`);
       }
     })

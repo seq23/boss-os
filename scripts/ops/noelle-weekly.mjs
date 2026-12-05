@@ -228,7 +228,7 @@ export const heldMailArgs = ({ label, items, address }) => ({
   to: address, subject: `${label}: ${items.length} ${items.length === 1 ? "plan" : "plans"} ${SCOOTER_SUBJECT}`,
   layout: { happened: `Nothing for ${label} goes public without your yes. Here ${items.length === 1 ? "is this week's plan" : `are this week's ${items.length} plans`}.`,
     details: items.map((x, i) => `${i + 1}. ${x.what}`),
-    decide: [`Reply "yes" to let ${items.length === 1 ? "it" : `all ${items.length}`} go ahead${items.length > 1 ? `, or name the ones to drop, for example "drop 2"` : ', or "no"'}. With no reply, nothing posts.`] },
+    decide: [`Reply "yes" to let ${items.length === 1 ? "it" : (items.length === 2 ? "both" : `all ${items.length}`)} go ahead${items.length > 1 ? `, or name the ones to drop, for example "drop 2"` : ', or "no"'}. With no reply, nothing posts.`] },
 });
 export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide }, owner: { layout: "note", why: c.happened } });
 

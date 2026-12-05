@@ -61,7 +61,7 @@ describe("kept: roster, cadence, read grid, season", () => {
     expect(roster.filter((e) => e.key !== "hicks").every((e) => e.tier === "full")).toBe(true);
     const ig = parseRoster("### Industry Guides\n- key: industry-guides\n- tier: search-watch\n- channels: search-pages [guide]\n", "spry")[0]!;
     expect(ig.tier).toBe("full");
-    expect(ig.problems).toContain('Industry Guides: "tier" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused)');
+    expect(ig.problems).toContain('Industry Guides: "tier" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused, plays)');
     expect(parseRoster("### Horse\n- key: horse\n- channels: search-pages [guide]\n", "spry")[0]!.tier).toBe("search");
     expect(JSON.stringify(roster)).not.toMatch(/Zebulon|Quarterfield/);
   });

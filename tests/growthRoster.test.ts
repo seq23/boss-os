@@ -281,7 +281,7 @@ describe("the 10-field playbook and the business map (Noelle phase 1, 4 Dec 2026
       expect(e!.problems).toContain(`Shop F: no ${f}`);
     }
     const [old] = parseRoster(`### Shop G\n${FULL("shop-g")}- buyer: x\n- money number: y\n`, "spry");
-    expect(old!.problems).toEqual(['Shop G: "buyer" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused)', 'Shop G: "money number" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused)']);
+    expect(old!.problems).toEqual(['Shop G: "buyer" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused, plays)', 'Shop G: "money number" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused, plays)']);
   });
   it("\"channels: none: why\" is a stated empty list, never a missing channel", () => {
     const none = parseRoster(`### Shop H\n${FULL("shop-h")}`.replace("- channels: instagram [reel]", "- channels: none: each creator posts their own"), "spry");
