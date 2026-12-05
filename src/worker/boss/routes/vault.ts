@@ -1334,7 +1334,7 @@ vault.post("/restore", async (c) => {
      * ASKED BEFORE IT IS READ. A restore runs in one transaction and must hold the whole file to
      * build it; the nightly copy is now far bigger than a Worker can hold (~140 MB, 4 Dec 2026), and
      * reading it would kill the Worker mid-request with nothing said. Over the ceiling it is refused
-     * by name, and the restore that works at that size is named: on her Mac, from the download.
+     * by name. No restore of a copy that size into production exists yet (docs/RECOVERY.md section 4).
      */
     const head = await c.env.VAULT.head(row.r2_key);
     if (!head) throw notFound("The snapshot record exists but its file is missing from the vault bucket");
@@ -1342,7 +1342,7 @@ vault.post("/restore", async (c) => {
       throw new AppError(
         413,
         `This snapshot is ${(head.size / 1e6).toFixed(1)} MB, over the ${MAX_RESTORE_BYTES / 1e6} MB a restore inside Boss OS can hold`,
-        "Nothing was written. There is no restore of a nightly copy this size into production yet: vault-drill.mjs only proves it loads into a scratch database. The fallback is D1 Time Travel (wrangler d1 time-travel), untested (docs/RECOVERY.md section 5).",
+        "Nothing was written. There is no restore of a nightly copy this size into production yet: vault-drill.mjs only proves it loads into a scratch database. The fallback is D1 Time Travel (wrangler d1 time-travel), untested (docs/RECOVERY.md, section 6, Not yet proven).",
       );
     }
     const obj = await c.env.VAULT.get(row.r2_key);

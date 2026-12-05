@@ -77,7 +77,7 @@ UNPROVEN until remote credentials exist.
   over 24 MB is too big for the Worker's own restore route, which refuses it by name. **There is no
   restore of a nightly copy into production D1 yet** (every real copy is about 134 MB): the drill
   proves a copy loads, not that it can be put back. The only production fallback today is D1 Time
-  Travel (`wrangler d1 time-travel`), untested (section 5).
+  Travel (`wrangler d1 time-travel`), untested (section 6, Not yet proven).
 
 ## Later-phase recovery (approved plan §16.7 — NOT yet available)
 
