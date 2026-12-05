@@ -4,6 +4,7 @@ import { all, insertTask, row, stubFetch, uid } from "./helpers";
 import { isSilent, isUnclaimed, reapSilentRuns, silenceAllowedMs, REAP_FLOOR_MS, UNCLAIMED_ALLOWED_MS, MORNING_CLAIM_ALLOWED_MS } from "../../src/worker/boss/backends/reap";
 import { CLAIM_POLLS, unclaimedReason } from "../../src/worker/boss/backends/claimDeadline";
 import { MAC_POLL_EVERY_MS } from "../../src/shared/boss/schedule/clock.mjs";
+import { markSeatSpent } from "../../src/worker/boss/backends/spent";
 
 /**
  * A RUN THE MACHINE CLAIMED AND NEVER REPORTED IS FAILED, NOT LEFT `running`.
@@ -93,6 +94,44 @@ describe("a parked run held for a usage reset is not reaped (30 Nov 2026, alarm 
     r = await reapSilentRuns(env as never, now);
     expect(r.reaped).toContain(id);
     await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+  });
+});
+
+describe("a run whose hold ended is judged from the reset, not the parking (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7)", () => {
+  it("parked 23.5 hours on a spent bk_codex: minutes after the reset it is not reaped; a day after it is, said from the reset", async () => {
+    const now = Date.now();
+    const task = await insertTask({ status: "running", title: "Backlink prospecting" });
+    const id = uid("brn");
+    await env.DB
+      .prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status, claimable_from) VALUES (?,?,'bk_codex','{}',?,NULL,'running',?)`)
+      .bind(id, task, now - 24 * HOUR - 60_000, now - 30 * 60_000)
+      .run();
+    let r = await reapSilentRuns(env as never, now);
+    expect(r.reaped).not.toContain(id);
+    expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
+    const later = now + 24 * HOUR;
+    r = await reapSilentRuns(env as never, later);
+    expect(r.reaped).toContain(id);
+    const failed = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, id);
+    expect(failed.status).toBe("failed");
+    // 24 h 30 min since the reset (from the parking it would read 49 hours).
+    expect(failed.error).toMatch(/^No device claimed this run in the 25 hours since its seat's usage reset/);
+  });
+  it("markSeatSpent stamps the seat and every run still parked on it, and never moves a wait earlier", async () => {
+    const now = Date.now();
+    const parked = uid("brn");
+    const claimed = uid("brn");
+    const later = uid("brn");
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running')`).bind(parked, now - HOUR).run();
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status, claimed_at) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running',?)`).bind(claimed, now - HOUR, now - 50 * 60_000).run();
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status, claimable_from) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running',?)`).bind(later, now - HOUR, now + 9 * HOUR).run();
+    await markSeatSpent(env.DB as never, "bk_codex", now + 5 * HOUR, "weekly limit");
+    expect((await row<any>(`SELECT exhausted_until, exhausted_reason FROM execution_backends WHERE id = 'bk_codex'`)).exhausted_until).toBe(now + 5 * HOUR);
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, parked)).claimable_from).toBe(now + 5 * HOUR);
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, claimed)).claimable_from).toBeNull();
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, later)).claimable_from).toBe(now + 9 * HOUR);
+    await env.DB.prepare(`UPDATE backend_runs SET status = 'cancelled', finished_at = ? WHERE id IN (?,?,?)`).bind(now, parked, claimed, later).run();
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL, exhausted_reason = NULL WHERE id = 'bk_codex'`).run();
   });
 });
 

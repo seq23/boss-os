@@ -205,12 +205,20 @@ export async function dispatchRunForTask(env: Env, input: DispatchInput): Promis
   // Every string in the request, not only the instruction: a caller's own `requested` fields too.
   const requested = keepPrivate ? built : deepStrip(built);
 
+  /*
+   * A RUN PARKED ON A SEAT THAT IS ALREADY OUT OF USAGE (`waitOutSpentPlan`, a Codex limit by her rule
+   * of 3 Nov 2026) cannot be claimed before the reset, so it is born carrying that fact: its wait
+   * starts at the reset, not now (`claimable_from`, migration 0395; 4 Dec 2026, alarm
+   * task:tsk_m8y1jj4kpg6265y7, shared/boss/backends/parkedWait.mjs). A seat that goes spent later is
+   * stamped by `markSeatSpent`.
+   */
   await env.DB
     .prepare(
-      `INSERT INTO backend_runs (id, task_id, backend_id, envelope_id, requested, cost_micros, started_at, status)
-       VALUES (?,?,?,?,?,0,?, 'running')`,
+      `INSERT INTO backend_runs (id, task_id, backend_id, envelope_id, requested, cost_micros, started_at, status, claimable_from)
+       VALUES (?,?,?,?,?,0,?, 'running',
+               (SELECT b.exhausted_until FROM execution_backends b WHERE b.id = ? AND b.exhausted_until > ?))`,
     )
-    .bind(runId, input.taskId, input.backendId, input.envelopeId, JSON.stringify(requested), now)
+    .bind(runId, input.taskId, input.backendId, input.envelopeId, JSON.stringify(requested), now, input.backendId, now)
     .run();
 
   await logEvent(env.DB, {

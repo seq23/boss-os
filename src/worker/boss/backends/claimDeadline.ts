@@ -1,5 +1,5 @@
 import { CENTRAL, MAC_POLL_CLASS, MAC_POLL_EVERY_MS, formatIn, macLooksAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
-import { heldForReset } from "../../../shared/boss/alarms/rules.mjs";
+import { parkedWait } from "../../../shared/boss/backends/parkedWait.mjs";
 
 /**
  * WHEN WORK NOBODY CLAIMED STOPS BEING "WAITING" AND BECOMES "NOT HAPPENING" (2 Dec 2026).
@@ -29,7 +29,12 @@ import { heldForReset } from "../../../shared/boss/alarms/rules.mjs";
  *    failed, and 3 patches to that wait (#653, #657, #674) never produced a report).
  *  - Everything else keeps a day (`UNCLAIMED_ALLOWED_MS`): a Mac away for a night or a weekend must not
  *    come back to a wall of failed duties; that work has no morning to miss.
- *  - Other work held for its seat's usage reset is a wait, never a failure (`heldForReset`, 30 Nov 2026).
+ *  - Other work held for its seat's usage reset is a wait, never a failure (30 Nov 2026), and its day
+ *    counts from when it could first be claimed (`parkedWait`, shared/boss/backends/parkedWait.mjs;
+ *    4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7): "Backlink prospecting" parked on bk_codex 23 h 30 min
+ *    before her Codex plan reset, and the day counted from the parking would have failed it with "the
+ *    claimer is not picking work up" half an hour after the reset, inside her Mac's 07:00-10:00 rest.
+ *    The morning's work keeps its own clock from the parking: the briefing never waits on a seat.
  */
 
 /** Missed polls before work the morning waits on counts as passed over: four is past coincidence. */
@@ -52,6 +57,13 @@ export interface ParkedRun {
   /** The task's input JSON; `delivers` names what the run's delivery fills. */
   input?: string | null;
   seat_exhausted_until?: number | null;
+  /** When the run first became claimable, recorded by whoever made it wait (migration 0395). */
+  claimable_from?: number | null;
+}
+
+/** The parked-run judgement for one never-claimed run, read from the one shared module. Pure. */
+export function waitOf(run: ParkedRun, now: number) {
+  return parkedWait({ parked: true, started_at: run.started_at, claimable_from: run.claimable_from, seat_exhausted_until: run.seat_exhausted_until }, now);
 }
 
 /** Is this run work the morning email waits on? Malformed input is not. Pure. */
@@ -71,15 +83,24 @@ export function claimerTakesWorkAt(now: number): boolean {
  */
 export function unclaimedReason(run: ParkedRun, macSeenAt: number | null, now: number): UnclaimedReason | null {
   if (run.claimed_at !== null && run.claimed_at !== undefined) return null;
-  const held = heldForReset({ parked: true, seat_exhausted_until: run.seat_exhausted_until }, now).held;
+  const w = waitOf(run, now);
   if (!morningWork(run.input)) {
-    if (held) return null;
-    return now - run.started_at > UNCLAIMED_ALLOWED_MS ? "a_day" : null;
+    if (w.held) return null;
+    return w.waited > UNCLAIMED_ALLOWED_MS ? "a_day" : null;
   }
   const passedAt = run.started_at + MORNING_CLAIM_ALLOWED_MS;
   if (now < passedAt) return null;
-  if (held) return "seat_out";
+  if (w.held) return "seat_out";
   return macSeenAt !== null && macSeenAt >= passedAt ? "passed_over" : "mac_silent";
+}
+
+/**
+ * When the run's wait is counted from: the morning's work from its parking (it is judged whatever kept
+ * it), any other run from when it could first be claimed. Pure.
+ */
+export function waitedFrom(run: ParkedRun, now: number): number {
+  if (morningWork(run.input)) return run.started_at;
+  return waitOf(run, now).claimable_from ?? run.started_at;
 }
 
 /** How many of her Mac's polls went by while the run waited. Pure. */
@@ -95,11 +116,12 @@ function waited(ms: number): string {
 }
 
 /** The sentence the failed run and its task carry: facts, not a guess. Pure. */
-export function unclaimedSentence(reason: UnclaimedReason, startedAt: number, macSeenAt: number | null, now: number): string {
+export function unclaimedSentence(reason: UnclaimedReason, startedAt: number, macSeenAt: number | null, now: number, afterHold = false): string {
   const seen = macSeenAt === null
     ? "Her Mac has never been seen polling."
     : `Her Mac was last seen polling at ${formatIn(macSeenAt, { hour: "2-digit", minute: "2-digit", hour12: false, month: "short", day: "numeric" })} Central.`;
-  const head = `No device claimed this run in the ${waited(now - startedAt)} since it was parked (${claimChances(startedAt, now)} chances to claim it). ${seen}`;
+  const since = afterHold ? "since its seat's usage reset" : "since it was parked";
+  const head = `No device claimed this run in the ${waited(now - startedAt)} ${since} (${claimChances(startedAt, now)} chances to claim it). ${seen}`;
   if (reason === "passed_over") {
     return `${head} The claimer on her Mac (com.seq.boss-agent-poll) is polling but not taking this work; it is written on the free Google lane instead.`;
   }

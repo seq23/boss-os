@@ -402,20 +402,22 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
             (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_seat,
             (SELECT r.claimed_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS claimed_at,
             (SELECT MAX(r.started_at) FROM backend_runs r WHERE r.task_id = t.id) AS parked_at,
+            (SELECT r.claimable_from FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS claimable_from,
             (SELECT b.exhausted_until FROM execution_backends b
               WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_until
        FROM tasks t WHERE t.status = 'running'`,
   ).all<{
     id: string; title: string; intake_kind: string | null; started_at: number | null; input?: string | null;
     last_event_at: number | null; last_claim_at: number | null; run_count: number | null; run_seat: string | null; claimed_at: number | null; parked_at: number | null;
-    seat_exhausted_until: number | null;
+    seat_exhausted_until: number | null; claimable_from: number | null;
   }>();
   out.running = (running ?? []).length;
   const usual = new Map<string, number | null>();
   const stillStale = new Set<string>();
   /*
    * HELD FOR A USAGE RESET (30 Nov 2026, alarm alm_m8n6c6sw9w181gf0): a run parked on a seat whose
-   * plan is out of usage is waiting on her rule, not stuck (heldForReset, alarms/rules.mjs). It raises
+   * plan is out of usage is waiting on her rule, not stuck (parkedWait, backends/parkedWait.mjs; its
+   * wait counts from `claimable_from`, so the hold never turns into polling hours when it ends). It raises
    * nothing, but it is never silent: one log event per scan names every held task and its reset, and
    * the count is in the result, so a wait that should have been a hand-off stays on the record hourly.
    */
@@ -445,7 +447,7 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     }
     const last = Math.max(Number(t.last_event_at ?? 0), Number(t.last_claim_at ?? 0)) || null;
     const parked = Number(t.run_count ?? 0) > 0 && t.claimed_at == null;
-    const v = staleTaskVerdict({ started_at: t.started_at, claimed_at: t.claimed_at, parked, parked_at: t.parked_at, last_progress_at: last, seat_exhausted_until: t.seat_exhausted_until }, usualMs, now);
+    const v = staleTaskVerdict({ started_at: t.started_at, claimed_at: t.claimed_at, parked, parked_at: t.parked_at, last_progress_at: last, seat_exhausted_until: t.seat_exhausted_until, claimable_from: t.claimable_from }, usualMs, now);
     if (v.why === "waiting_for_reset" && v.until != null) { held.set(t.id, { seat: t.run_seat, until: v.until }); continue; }
     if (!v.stale) continue;
     stillStale.add(t.id);
