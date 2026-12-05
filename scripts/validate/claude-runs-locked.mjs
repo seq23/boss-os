@@ -502,7 +502,9 @@ function selfTest() {
     must("noelle.sh with her agy lane unwalled", noelleLaunchProblems(nsh.replaceAll('AI_RUN_AGY_BIN="$LANES/agy.mjs" ', "")));
     must("noelle.sh with her Codex lane unwalled", noelleLaunchProblems(nsh.replaceAll('AI_RUN_CODEX_BIN="$LANES/codex.mjs" ', "")));
     must("noelle.sh without her locked flags for Claude", noelleLaunchProblems(nsh.replaceAll('NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK ', 'NOELLE_CLAUDE_ARGS="')));
-    must("noelle.sh without the every-lane-out stop", noelleLaunchProblems(nsh.replace('case "$RC" in 75|76) FINISH_MODE="lanes-out" ;; esac', "")));
+    must("noelle.sh without the every-lane-out stop", noelleLaunchProblems(nsh.replace('case "$COMBINED" in *LANES_OUT*) FINISH_MODE="lanes-out" ;; esac', "")));
+    must("noelle.sh without a session's exit kept", noelleLaunchProblems(nsh.replace('  echo "$RC" > "$WORK/$SESS/rc"', "")));
+    must("noelle.sh with a row that runs on after every lane is out", noelleLaunchProblems(nsh.replace(/^(\s*case "\$RC" in 75\|76\) ).*break ;; esac$/m, "$1;; esac")));
     must("her Claude lane without the key scrub", noelleLaunchProblems(nsh, readFileSync(join(ROOT, "scripts/ops/lib/noelle-lane.mjs"), "utf8").replaceAll('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"', "")));
     must("noelle.sh with her TMPDIR back on the Mac's", noelleLaunchProblems(nsh.replaceAll('TMPDIR="$NTMP" ', "")));
     must("noelle.sh with Claude Code's temp root back in /tmp", noelleLaunchProblems(nsh.replaceAll('CLAUDE_CODE_TMPDIR="$NHOME" ', "")));
