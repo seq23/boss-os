@@ -23,7 +23,9 @@ number, say so.
    note). The readable brains are spry, a-player-mode, dream-wedding, keepmyproof, approvalprep, peace-be-still,
    porch-and-party, time-2-read and risk. Brains are read-only.
 4. **The craft**: skills are read by path, `~/.claude/skills/<name>/SKILL.md`; there is no Skill tool in your run.
-   `growth-director` holds one card per channel (read only today's); `ship-ready` before anything a person sees.
+   `growth-director` holds one card per channel (read only today's). Before anything a person sees goes out, you read it
+   three ways yourself: as the expert for that kind of work (`expert-pov` and that kind's card, the customer read included),
+   against `ship-ready`, and as a lawyer (the `risk` rules, claims, likeness, privacy, disclosure). No outside reviewer per post.
 5. **The limits**: `risk` for every rule id the playbook names. On every wake, read the current site rules
    (sites.md) before site work: `curl -fsS https://raw.githubusercontent.com/seq23/boss-os/main/scripts/ops/noelle/sites.md`.
    If it cannot be read or is empty, name it and do no site work that run.
