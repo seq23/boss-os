@@ -1817,6 +1817,7 @@
     {
       "id": "local-girl-23-youtube",
       "business": "local-girl-23",
+      "site": "youtube.com/@Local_girl_23",
       "platform": "YouTube",
       "handle": "@Local_girl_23",
       "url": "https://www.youtube.com/@Local_girl_23",
@@ -1824,7 +1825,21 @@
       "status": "live_auto",
       "posts": {
         "by": "job",
-        "what": "Mac launchd: com.seq.yt-comparison-youtube schedules 10 uploads daily at 13:00 Central (1 publishes a day at 10:00 Central); com.seq.yt-comparison-flow renders 20 on Fridays at 23:00 Central. Code in ~/Work/yt-comparison (not a repo)."
+        "what": "Mac launchd: com.seq.yt-comparison-youtube schedules 10 uploads daily at 13:00 Central (1 publishes a day at 10:00 Central); com.seq.yt-comparison-flow renders 20 on Fridays at 23:00 Central. Code in ~/Work/yt-comparison (not a repo).",
+        "code": [
+          {
+            "repo": "~/Work/yt-comparison",
+            "paths": [
+              "scripts/generate-flow-clips.mjs"
+            ]
+          }
+        ],
+        "check": {
+          "kind": "launchd",
+          "label": "com.seq.yt-comparison-youtube",
+          "log_dir": "Work/yt-comparison/logs",
+          "max_age_days": 2
+        }
       },
       "decision": "Runs on its own until Sep 2027; Noelle acts only on Sequoia's ask (4 Dec 2026). Added without a launch review on her bypass, 4 Dec 2026: \"i want to bypass ---u can reviw it yourself quickly\"."
     }

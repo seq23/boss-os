@@ -190,7 +190,8 @@ describe("phase 3: nothing new goes public without a PASS", () => {
     expect(gateProblems(emailMap.rows, { live: EMAIL_SENDS, liveBefore: before.email, map: "Email Map" })).toEqual([]);
     expect(gateProblems(socialMap.rows, { live: SOCIAL_POSTS, liveBefore: before.social, launch: true, map: "Social Map" })).toEqual([]);
     expect(before.email.length).toBeLessThanOrEqual(96);
-    expect(before.social.length).toBeLessThanOrEqual(49);
+    // 50: @Local_girl_23 (localgirl-youtube), live since Nov, added on her bypass 5 Dec 2026: "the reviewer for local girl is stupid ---stop it. i want to bypass ---u can reviw it yourself quickly"
+    expect(before.social.length).toBeLessThanOrEqual(50);
   });
   it("a new sender or channel with no PASS fails the build, and a new channel needs a Launch-ready line", () => {
     const newSender = { id: "new-sender", runs: "mac" };
