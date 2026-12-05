@@ -25,7 +25,7 @@ function testBrains(map: any = BUSINESS_MAP) {
   const out: Record<string, string[]> = {};
   for (const slug of growthHomes(map).keys()) out[slug] = [];
   for (const b of map.businesses) {
-    if (b.playbook && !(b.units ?? []).some((u: any) => u.playbook && (u.brain ?? b.brain) === b.brain)) out[b.brain]!.push(entry(b.label, b.key));
+    if (b.playbook && !(b.units ?? []).some((u: any) => u.playbook && (u.brain ?? b.brain) === b.brain)) out[b.brain]!.push(entry(b.label, b.key, b.status === "live" ? {} : { paused: `TEST ${b.status}` }));
     for (const u of b.units ?? []) if (u.playbook) out[u.brain ?? b.brain]!.push(entry(u.label, u.key, { ...(APP_KEYS.includes(u.key) ? { channels: APP_CHANNELS } : {}), ...(u.status === "live" ? {} : { paused: `TEST ${u.status}` }) }));
   }
   return Object.fromEntries(Object.entries(out).map(([slug, es]) => [slug, `# ${slug}\n\n## Company\nTEST\n\n## Growth\n${es.join("\n")}\n## Settled decisions\n- none\n`]));

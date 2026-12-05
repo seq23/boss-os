@@ -720,3 +720,18 @@ describe("item 6: her charter says what her rulings say (migration 0380)", () =>
     expect(charter).not.toMatch(/anything new goes to her as a decision/i);
   });
 });
+
+/**
+ * TIME-2-READ PARKED (her words, 5 Dec 2026: "this app is parked until further notice anyway!!!"). The real map
+ * holds it, so a backlink request for it writes nothing and says why, even when its brain still says "paused: no".
+ */
+describe("Noelle's backlink requests for a parked business", () => {
+  it("time-2-read (parked on the real map) writes nothing and names the hold; the brain's 'paused: no' does not override it", async () => {
+    await env.DB.exec(`DELETE FROM growth_decisions`);
+    await brain("time-2-read", "# Time-2-Read\n\n## Growth\n### Time-2-Read\n- key: time-2-read\n- buyer: homeschool co-ops\n- offer: family plans\n- money number: paying subscribers\n- channels: partner-outreach [email]\n- languages: en\n- paused: no\n");
+    const r = await json(await call("/noelle/backlinks", { business: "time-2-read", requests: [{ topic: "Reading logs for co-ops", draft: "A short guide." }] }));
+    expect(r).toMatchObject({ written: 0 });
+    expect(r.why).toMatch(/^Time-2-Read is held: parked on the business map/);
+    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM growth_decisions WHERE business = 'time-2-read'`).first<any>()).toEqual({ n: 0 });
+  });
+});

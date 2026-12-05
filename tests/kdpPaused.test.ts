@@ -148,9 +148,15 @@ describe("the KDP daily loop still reads, and says nothing in the morning email 
 });
 
 describe("the Scorecard leaves KDP's rows out while paused", () => {
+  // Only KDP held: every other map entry live (Time-2-Read, parked 5 Dec 2026, holds rows of its own: t2rParked.test.ts).
+  const onlyKdp = (kdpStatus = "paused") => {
+    const m = JSON.parse(JSON.stringify(BUSINESS_MAP));
+    for (const e of m.businesses.flatMap((b: any) => [b, ...(b.units ?? [])])) e.status = e.key === "kdp" ? kdpStatus : "live";
+    return m;
+  };
   it("paused: none of the six KDP rows is judged; every other row is", () => {
     const said: string[] = [];
-    const rows = judgedRows((SCORECARD as any).rows, BUSINESS_MAP, (l: string) => said.push(l));
+    const rows = judgedRows((SCORECARD as any).rows, onlyKdp(), (l: string) => said.push(l));
     expect(rows.map((r: any) => r.id).filter((id: string) => KDP_SCORECARD.includes(id))).toEqual([]);
     expect(rows.length).toBe((SCORECARD as any).rows.length - KDP_SCORECARD.length);
     expect(said).toHaveLength(6);
@@ -158,7 +164,7 @@ describe("the Scorecard leaves KDP's rows out while paused", () => {
   });
 
   it("live again: every row is judged", () => {
-    expect(judgedRows((SCORECARD as any).rows, kdpLive(), () => {}).length).toBe((SCORECARD as any).rows.length);
+    expect(judgedRows((SCORECARD as any).rows, onlyKdp("live"), () => {}).length).toBe((SCORECARD as any).rows.length);
   });
 });
 
