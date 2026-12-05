@@ -2036,3 +2036,11 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .succession [id^="s-"] { scroll-margin-top: 80px; }
 .succession a { color: var(--rose); text-decoration-color: var(--blush-deep); text-underline-offset: 2px; }
 .succession code { font-family: var(--mono); font-size: 13px; background: var(--card-2); padding: 1px 4px; border-radius: 2px; }
+
+/* Growth playbook cards (Noelle plan phase 4, 4 Dec 2026): label above words on a phone, side by side wider. */
+.playbook-fields { display: grid; grid-template-columns: 1fr; gap: 2px 14px; margin: 8px 0; }
+.playbook-fields dt { font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 8px; }
+.playbook-fields dd { margin: 0; white-space: pre-line; line-height: 1.5; overflow-wrap: anywhere; }
+@media (min-width: 640px) { .playbook-fields { grid-template-columns: 9.5em minmax(0, 1fr); } .playbook-fields dt { margin-top: 0; } }
+.playbook-notes li { white-space: pre-line; overflow-wrap: anywhere; }
+.playbook-note-box { margin-top: 10px; }

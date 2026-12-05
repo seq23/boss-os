@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { GrowthCard } from "@shared/boss/growth/cards.mjs";
 import { api } from "../api";
 import { Loading } from "../components/Shell";
 import { shortDate } from "@shared/boss/scorecard/scorecard.mjs";
@@ -39,7 +40,144 @@ const num = (kind: string, v: number) => (kind === "money" ? `$${Math.round(v).t
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const ACT: Record<string, string> = { queued: "Queued", ordered: "Requested from the backlink network", proposal: "Asked you", held: "Held", blocked: "Blocked by a rule", refused: "Refused" };
 
+/**
+ * THREE VIEWS (Noelle plan phase 4, 4 Dec 2026), one tab row, kept in the address (?view=):
+ *   Playbooks — one card per business the map gives Noelle: its playbook read from its brain (Strategy and
+ *     Current bet up top, the rest one tap away, any field not written yet named), her notes newest first, and
+ *     the "add a note" box that saves her words verbatim and says where they went;
+ *   Bets — the bet log (phase 3); until it exists, the agreed columns' honest empty state, never sample rows;
+ *   This week — the page as it was: upcoming, happening, happened per business.
+ */
+type View = "playbooks" | "bets" | "week";
+const VIEWS: { id: View; label: string }[] = [{ id: "playbooks", label: "Playbooks" }, { id: "bets", label: "Bets" }, { id: "week", label: "This week" }];
+const viewFromUrl = (): View => {
+  const v = new URLSearchParams(window.location.search).get("view");
+  return v === "bets" || v === "week" ? v : "playbooks";
+};
+
 export function Growth() {
+  const [view, setView] = useState<View>(viewFromUrl);
+  const pick = (v: View) => {
+    setView(v);
+    const q = new URLSearchParams(window.location.search);
+    if (v === "playbooks") q.delete("view"); else q.set("view", v);
+    window.history.replaceState(null, "", `${window.location.pathname}?${q}`);
+  };
+  return (
+    <div data-testid="growth-views">
+      <div className="seg" role="tablist" aria-label="Growth">
+        {VIEWS.map((v) => (
+          <button key={v.id} type="button" role="tab" className="seg-btn" aria-selected={view === v.id} data-testid={`growth-tab-${v.id}`} onClick={() => pick(v.id)}>{v.label}</button>
+        ))}
+      </div>
+      {view === "week" ? <ThisWeek /> : <Playbooks view={view} />}
+    </div>
+  );
+}
+
+type PlaybookData = Awaited<ReturnType<typeof api.growthPlaybooks>>;
+
+function Playbooks({ view }: { view: "playbooks" | "bets" }) {
+  const [data, setData] = useState<PlaybookData | null | undefined>(undefined);
+  useEffect(() => { api.growthPlaybooks().then(setData).catch(() => setData(null)); }, []);
+  if (data === undefined) return <Loading />;
+  if (data === null) return <div className="brains"><p className="brain-summary">The playbooks did not load. Try again in a minute.</p></div>;
+  if (view === "bets") return <Bets bets={data.bets} />;
+  const written = data.cards.filter((c) => c.playbook).length;
+  const blank = data.cards.length - written;
+  return (
+    <div className="brains" data-testid="growth-playbooks">
+      <p className="brain-summary" data-testid="growth-playbooks-summary">
+        {plural(data.cards.length, "business")} Noelle grows{blank ? ` · ${blank} without a playbook yet` : ""}
+      </p>
+      <p className="brain-hint">Each card is that business's playbook, read from its brain. Add a note on any card: your words are saved as written, dated, at the top of its Sequoia's notes, and Noelle starts her next session for it there. You can also email Simone "note for Noelle: KeepMyProof: …".</p>
+      {data.cards.map((c) => <PlaybookCard key={`${c.brain}:${c.key}`} card={c} />)}
+    </div>
+  );
+}
+
+function PlaybookCard({ card }: { card: GrowthCard }) {
+  const [notes, setNotes] = useState(card.notes);
+  const [text, setText] = useState("");
+  const [state, setState] = useState<{ busy: boolean; said: string | null; error: string | null }>({ busy: false, said: null, error: null });
+  const top = card.fields.filter((f) => f.name === "strategy" || f.name === "current bet");
+  const rest = card.fields.filter((f) => !top.includes(f));
+  const save = async () => {
+    setState({ busy: true, said: null, error: null });
+    try {
+      const r = await api.growthNote(card.key, text);
+      if (!r.already) setNotes([`${r.day}: ${text.trim()}`, ...notes]);
+      setText("");
+      setState({ busy: false, said: r.where, error: null });
+    } catch (err) {
+      setState({ busy: false, said: null, error: err instanceof Error ? err.message : "The note was not saved. Try again." });
+    }
+  };
+  return (
+    <section className="scorecard-business" data-testid={`growth-card-${card.key}`}>
+      <h2 className="email-map-business-name">{card.label}</h2>
+      {card.held ? <p className="brain-hint">{card.held.charAt(0).toUpperCase() + card.held.slice(1)}.</p> : null}
+      {card.unread ? <p className="brain-hint brain-warn">Playbook {card.unread}.</p>
+        : !card.playbook ? <p className="brain-hint">No playbook written yet in the {card.brain} brain.</p> : (
+        <>
+          {card.problem ? <p className="brain-hint brain-warn">{card.problem}.</p> : null}
+          {top.length ? <dl className="playbook-fields">{top.map((f) => <FieldRow key={f.name} label={f.label} text={f.text} />)}</dl> : null}
+          {rest.length ? (
+            <details className="brain-expander"><summary>The whole playbook ▾</summary>
+              <dl className="playbook-fields">{rest.map((f) => <FieldRow key={f.name} label={f.label} text={f.text} />)}</dl>
+            </details>
+          ) : null}
+          {card.missing.length ? <p className="brain-hint">Not written yet: {card.missing.join(", ")}.</p> : null}
+        </>
+      )}
+      <h3 className="growth-when">Sequoia's notes</h3>
+      {notes.length === 0 ? <p className="brain-hint">No notes yet.</p> : (
+        <ul className="schedule-list playbook-notes" data-testid={`growth-notes-${card.key}`}>
+          {notes.slice(0, 3).map((n, i) => <li key={i}>{n}</li>)}
+        </ul>
+      )}
+      {notes.length > 3 ? (
+        <details className="brain-expander"><summary>{plural(notes.length - 3, "older note")} ▾</summary>
+          <ul className="schedule-list playbook-notes">{notes.slice(3).map((n, i) => <li key={i}>{n}</li>)}</ul>
+        </details>
+      ) : null}
+      {card.playbook ? (
+        <div className="playbook-note-box">
+          <label className="field"><span>Add a note for Noelle</span>
+            <textarea rows={3} value={text} maxLength={4000} data-testid={`growth-note-input-${card.key}`}
+              onChange={(e) => { setText(e.target.value); if (state.said || state.error) setState({ busy: false, said: null, error: null }); }} />
+          </label>
+          <button type="button" className="btn btn-wide" disabled={state.busy || !text.trim()} data-testid={`growth-note-save-${card.key}`} onClick={save}>
+            {state.busy ? "Saving…" : "Save note"}
+          </button>
+          {state.said ? <p className="brain-saved" role="status" data-testid={`growth-note-saved-${card.key}`}>{state.said}</p> : null}
+          {state.error ? <p className="brain-hint brain-warn" role="alert">{state.error} Your words are still in the box.</p> : null}
+        </div>
+      ) : <p className="brain-hint">The note box opens once this playbook is written.</p>}
+    </section>
+  );
+}
+
+function FieldRow({ label, text }: { label: string; text: string }) {
+  return <><dt>{label}</dt><dd>{text}</dd></>;
+}
+
+function Bets({ bets }: { bets: PlaybookData["bets"] }) {
+  return (
+    <div className="brains" data-testid="growth-bets">
+      <p className="brain-summary" data-testid="growth-bets-summary">{bets.rows.length ? plural(bets.rows.length, "bet") : bets.why}</p>
+      <p className="brain-hint">Each bet will show {bets.columns.map((c) => c.label.toLowerCase()).join(", ")}. Until 1 Jul 2027 bets are judged on reach and intent; money is recorded, never the reason to stop.</p>
+      {bets.rows.length ? (
+        <div className="brain-tablewrap"><table className="brain-table">
+          <thead><tr>{bets.columns.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
+          <tbody>{bets.rows.map((r, i) => <tr key={i}>{bets.columns.map((c) => <td key={c.key}>{r[c.key] ?? ""}</td>)}</tr>)}</tbody>
+        </table></div>
+      ) : null}
+    </div>
+  );
+}
+
+function ThisWeek() {
   const [data, setData] = useState<Page | null | undefined>(undefined);
   useEffect(() => { api.growthPage().then(setData).catch(() => setData(null)); }, []);
   if (data === undefined) return <Loading />;

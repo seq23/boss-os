@@ -47,7 +47,7 @@ export function listEntry(b: BrainRow, now = Date.now()) {
 
 /** Write the whole document and its revision in one batch. */
 export async function saveBrain(env: Env, asked: string, body: string, by: string, note: string, now = Date.now(),
-  expected?: { body: string; revision: string; mailId: string }) {
+  expected?: { body: string; revision: string; mailId?: string }) {
   const current = await oneBrain(env, asked);
   const { slug } = current;
   // 4 Dec 2026: a script's replace() glued a second "## Settled decisions" into spry. Every save path (the screen,
@@ -67,7 +67,7 @@ export async function saveBrain(env: Env, asked: string, body: string, by: strin
     auditOfPrevious(env.DB, {
       actor: by, lane: "ops", entityType: "brain", entityId: slug, action: "brain_edited", detail: { revision: id, note },
     }, "revisions", { onlyIfChanged: true }),
-    ...(expected ? [auditOfPrevious(env.DB, {
+    ...(expected?.mailId ? [auditOfPrevious(env.DB, {
       actor: "owner", lane: "ops", entityType: "inbound_mail", entityId: expected.mailId,
       action: "brain_edited_by_email", detail: { slugs: [slug], revision: id },
     }, "edits", { onlyIfChanged: true })] : []),

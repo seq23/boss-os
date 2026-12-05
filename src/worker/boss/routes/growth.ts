@@ -17,6 +17,7 @@ import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
 import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
+import { playbookPage, saveNote } from "../growth/playbookNotes";
 
 /**
  * THE GROWTH DIRECTOR'S RECORD (21 Nov 2026).
@@ -242,6 +243,19 @@ function weekStart(day: string): string {
   return d.toISOString().slice(0, 10);
 }
 const HAPPENED_DAYS = 56;
+
+/**
+ * THE PLAYBOOK CARDS AND HER NOTE BOX (Noelle plan phase 4, 4 Dec 2026; growth/playbookNotes.ts).
+ *   GET  /playbooks  one card per business the map gives Noelle (its playbook from its brain) + the Bets tab.
+ *   POST /notes      { business, text } → her words saved verbatim and dated as the newest of that
+ *                    business's Sequoia's notes; answers where it went. The brain is worked out here, never sent.
+ */
+growthRoutes.get("/playbooks", async (c) => ok(c, await playbookPage(c.env)));
+growthRoutes.post("/notes", async (c) => {
+  const body = await c.req.json<{ business?: unknown; text?: unknown }>().catch(() => null);
+  if (!body || typeof body.business !== "string" || typeof body.text !== "string") throw badRequest("Send the business and the note's words");
+  return ok(c, await saveNote(c.env, { business: body.business, text: body.text, by: "Sequoia", via: "Growth page" }));
+});
 
 growthRoutes.get("/page", async (c) => {
   const db = c.env.DB;
