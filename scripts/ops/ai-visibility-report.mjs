@@ -139,7 +139,7 @@ export function transcriptText(stream) {
  * CLAUDE WAS OUT (4 Dec 2026, her model plan): only a Claude session can do this read (the openseo plugin, its
  * nine-tool read-only lock and the result hook load only there), so a Claude usage limit is a wait, not a red run.
  * Read from the stream, never from the model's words: no OpenSEO call was made, and the session's whole answer is
- * Claude's own short limit notice (the same notice ~/bin/ai-run reads: <= 600 characters). Returns the notice, or null.
+ * Claude's own short limit notice (the same notice the Mac launcher reads: <= 600 characters). Returns the notice, or null.
  */
 export function claudeOutNotice(stream) {
   const t = sessionTranscript(stream);
