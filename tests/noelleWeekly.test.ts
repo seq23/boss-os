@@ -89,6 +89,19 @@ describe("finalize: the hard lines", () => {
     expect(f.strategy.learned).toBeUndefined();
     expect(f.refused[0].why).toMatch(/3 saves is noise/);
   });
+  it("the Data pass may hold back the whole small-sample strategy change", () => {
+    const p = plan({ strategy: { learned: ["pins win"], current_bet: "drop search for pins", channels: "pinterest [pin]", why: "w" } });
+    const f = go(p, { ...allPass(p), data: { verdict: "CHANGE", changes: [{ item: "strategy", change: "wait" }], block: [{ item: "strategy", why: "one quiet week of search" }] } });
+    expect(f.strategy).toEqual({});
+    expect(f.refused).toEqual([{ id: "strategy", why: expect.stringMatching(/one quiet week of search/) }]);
+  });
+  it("the Data pass never blocks a test or an order", () => {
+    const p = plan();
+    const f = go(p, { ...allPass(p), data: { verdict: "CHANGE", changes: [{ item: "t1", change: "longer read" }], block: [{ item: "o1", why: "small" }, { item: "t1", why: "small" }] } });
+    expect(f.orders.map((o: any) => o.id)).toEqual(["o1"]);
+    expect(f.tests.map((t: any) => t.id)).toEqual(["t1"]);
+    expect([...f.refused, ...f.blocked]).toEqual([]);
+  });
 });
 
 describe("the card and her reply", () => {

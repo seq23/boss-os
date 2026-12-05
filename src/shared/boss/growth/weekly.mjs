@@ -215,15 +215,19 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
     if (tests.length < 1 || tests.length > 2) stops.push(`NAMED STOP [TESTS_SHAPE] ${business}: ${tests.length} test(s) cleared; a focus business runs 1-2 small tests a week`);
     if (!tests.some((t) => RIVAL_TEST_KINDS.includes(t.kind) && t.rival_evidence)) stops.push(`NAMED STOP [NO_RIVAL_TEST] ${business}: no cleared test copies a rival tactic, targets a rival's audience or a blue-ocean neighbour with rival evidence named`);
   }
-  // Strategy: Learned, the current bet and channels within the approved list. A new channel is her call. A Learned line
-  // the Data pass refuses (small-sample noise) is not written; Risk blocks the whole edit.
+  // Strategy: Learned, the current bet and channels within the approved list. A new channel is her call. The Data pass
+  // may hold back a small-sample Learned line (block item "learned") or the whole strategy change (item "strategy"),
+  // never a test or an order (decided 5 Dec 2026: a test is how a small sample grows). Risk blocks the whole edit.
   const s = plan.strategy ?? {};
   const strategy = {};
+  const dataBlock = (item) => (verdicts?.data?.block ?? []).find((b) => b.item === item);
+  const dataWhy = (b) => `the Data pass held it back as a small sample: ${String(b.why ?? "").slice(0, 200)}`;
+  const learned = (Array.isArray(s.learned) ? s.learned : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.slice(0, 300));
+  const proposes = learned.length || (typeof s.current_bet === "string" && s.current_bet.trim()) || (typeof s.channels === "string" && s.channels.trim());
   if (riskOut || riskBlocks.has("strategy")) blocked.push({ id: "strategy", what: "the playbook edit", why: riskOut ?? riskBlocks.get("strategy") });
+  else if (proposes && dataBlock("strategy")) refused.push({ id: "strategy", why: dataWhy(dataBlock("strategy")) });
   else {
-    const dataRefuses = (verdicts?.data?.block ?? []).some((b) => b.item === "strategy" || b.item === "learned");
-    const learned = (Array.isArray(s.learned) ? s.learned : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.slice(0, 300));
-    if (learned.length && dataRefuses) refused.push({ id: "learned", why: `the Data pass refused it: ${(verdicts.data.block.find((b) => b.item === "strategy" || b.item === "learned")?.why ?? "").slice(0, 200)}` });
+    if (learned.length && dataBlock("learned")) refused.push({ id: "learned", why: dataWhy(dataBlock("learned")) });
     else if (learned.length) strategy.learned = learned;
     if (typeof s.current_bet === "string" && s.current_bet.trim()) strategy.current_bet = s.current_bet.trim().slice(0, 400);
     if (typeof s.channels === "string" && s.channels.trim()) {

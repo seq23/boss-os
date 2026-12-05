@@ -117,7 +117,7 @@ export function passPrompt(seat, { business, label, draft, playbookText, scoreca
   const extra = seat.id === "risk" ? `\n\nTHE RISK BRAIN (rules; block anything that breaks one):\n${risk ?? "not read"}` : "";
   const ask = seat.id === "risk"
     ? "Put in `block` every order or test (by id, or \"strategy\") that copies a rival's words, art or trademarks, makes a false or unprovable comparison, a health, money or legal claim, or breaks a rule above. Blocks stop the item."
-    : seat.id === "data" ? "Refuse (in `block`, item \"learned\" or \"strategy\") any Learned line or verdict built on a small sample; name the sample." : "`block` is ignored for your seat; use `changes`.";
+    : seat.id === "data" ? "Hold back (in `block`, item \"learned\" for a Learned line, \"strategy\" for the whole strategy change) anything built on a small sample; name the sample. Never block a test or an order: a test is how the sample grows; use `changes` for those." : "`block` is ignored for your seat; use `changes`.";
   return {
     instruction: `You are on ${label}'s growth panel as: ${seat.role}. Judge Noelle's draft plan for next week by your card below, from your seat only${seat.channel ? ` (the ${seat.channel} channel)` : ""}. Answer PASS, or CHANGE with the exact changes (item id and what to change). ${ask} JSON only: {"verdict":"PASS|CHANGE","changes":[{"item","change"}],"block":[{"item","why"}]}\n\nYOUR CARD:\n${cards}${extra}`,
     source: `DRAFT PLAN:\n${JSON.stringify(draft, null, 1)}\n\nPLAYBOOK:\n${playbookText}\n\n${scorecardText(scorecard)}`,
