@@ -6,7 +6,7 @@
  * playbook that contradicts the map, an account the Social Map lacks, and an unread brain all fail.
  */
 import { describe, expect, it } from "vitest";
-import { checkPlaybooks, ACCOUNT_ELSEWHERE, APP_KEYS, NO_BACKLINKS, SEARCH_ONLY_EXEMPT, isFriendsOrClient } from "../scripts/ops/growth-check.mjs";
+import { checkPlaybooks, APP_KEYS, NO_BACKLINKS, SEARCH_ONLY_EXEMPT, isFriendsOrClient } from "../scripts/ops/growth-check.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { growthHomes, PLAYBOOK_FIELDS } from "../src/shared/boss/growth/roster.mjs";
 import SOCIAL from "../src/shared/boss/socialMap/manifest.json" with { type: "json" };
@@ -86,13 +86,41 @@ describe("growth:check on test copies of every growth brain", () => {
     expect(checkPlaybooks(reader(b), BUSINESS_MAP, withRow).lines).toEqual([]);
     const noRow = { ...SOCIAL, rows: SOCIAL.rows.filter((r: any) => r.business !== "local-girl-23") };
     expect(checkPlaybooks(reader(b), BUSINESS_MAP, noRow).lines).toEqual(["FAIL @Local_girl_23 (YouTube comparison channel): its playbook lists youtube, and the Social Map has no YouTube row for local-girl-23"]);
-    // Not an account (search pages, store, KDP) needs no row; a channel posted from her own account by her ruling is named, not flagged.
+    // Not an account (search pages, store, KDP) needs no row. WKYS Threads from her own account is no longer an exception (5 Dec 2026).
     const t = testBrains();
     t.wkys = t.wkys!.replace(`- channels: ${DEFAULT_CHANNELS}`, `- channels: ${DEFAULT_CHANNELS} · threads [reply]`);
-    expect(ACCOUNT_ELSEWHERE["we-keep-you-spry:threads"]).toMatch(/her own main account/);
-    expect(checkPlaybooks(reader(t)).verdict).toBe("PASS");
+    expect(checkPlaybooks(reader(t)).lines).toEqual(["FAIL We Keep You Spry: its playbook lists threads, and the Social Map has no Threads row for we-keep-you-spry"]);
     t.wkys = t.wkys!.replace("threads [reply]", "instagram [post]");
     expect(checkPlaybooks(reader(t)).lines).toEqual(["FAIL We Keep You Spry: its playbook lists instagram, and the Social Map has no Instagram row for we-keep-you-spry"]);
+  });
+
+  it("a channel on the coder-girl persona's account needs the persona's row, never the business's own (5 Dec 2026 social plan)", () => {
+    const persona = (ch: string) => `${ch} (support: the coder-girl persona's ${ch}, 5 Dec social plan)`;
+    // The real Social Map carries the persona's TikTok (today's Dream Wedding TikTok, moved) and planned Instagram, Threads and X.
+    const b = testBrains();
+    b.wkys = setChannels(b.wkys!, "we-keep-you-spry", `${DEFAULT_CHANNELS} · ${persona("threads [post, reply]")} · ${persona("x [post, reply]")}`);
+    b.keepmyproof = setChannels(b.keepmyproof!, "keepmyproof", `${APP_CHANNELS} · ${persona("tiktok [screen-video]")} · ${persona("instagram [carousel]")}`);
+    expect(checkPlaybooks(reader(b)).lines).toEqual([]);
+    // A quiet old app account does not satisfy a channel the plan moved to the persona.
+    const p = testBrains();
+    p["peace-be-still"] = setChannels(p["peace-be-still"]!, "peace-be-still", `${APP_CHANNELS} · ${persona("instagram [reel]")}`);
+    const noPersonaIg = { ...SOCIAL, rows: SOCIAL.rows.filter((r: any) => !(r.business === "coder-girl" && r.platform === "Instagram")) };
+    expect(noPersonaIg.rows.some((r: any) => r.business === "peace-be-still" && r.platform === "Instagram")).toBe(true);
+    expect(checkPlaybooks(reader(p), BUSINESS_MAP, noPersonaIg).lines).toEqual(["FAIL Peace Be Still: its playbook lists instagram on the coder-girl persona's account, and the Social Map has no Instagram row for coder-girl"]);
+    // The same channel without the persona note is the business's own account, and its own row counts.
+    p["peace-be-still"] = p["peace-be-still"]!.replace(persona("instagram [reel]"), "instagram [reel]");
+    expect(checkPlaybooks(reader(p), BUSINESS_MAP, noPersonaIg).lines).toEqual([]);
+  });
+
+  it("the Social Map's persona group: TikTok is the moved Dream Wedding row, Instagram, Threads and X are planned with no URL or handle", () => {
+    const rows = SOCIAL.rows.filter((r: any) => r.business === "coder-girl");
+    expect(SOCIAL.businesses.some((b: any) => b.key === "coder-girl")).toBe(true);
+    expect(rows.map((r: any) => r.platform).sort()).toEqual(["Instagram", "Threads", "TikTok", "X"]);
+    expect(rows.find((r: any) => r.platform === "TikTok")!.id).toBe("dw-tiktok");
+    expect(rows.find((r: any) => r.platform === "TikTok")!.status).toBe("live_auto");
+    for (const r of rows.filter((r: any) => r.platform !== "TikTok")) expect([r.status, r.url, r.handle], r.id).toEqual(["planned", null, null]);
+    // The old app accounts keep their rows (they keep posting until the persona accounts exist).
+    for (const id of ["pbs-instagram", "ap-instagram", "dw-instagram"]) expect(SOCIAL.rows.some((r: any) => r.id === id), id).toBe(true);
   });
 
   it("an unread brain, or a map with no playbook, is UNREAD, never PASS", () => {

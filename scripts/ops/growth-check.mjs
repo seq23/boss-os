@@ -10,8 +10,9 @@
  *   - every entry states all 10 playbook fields and the lines code reads, with no unknown or doubled field;
  *   - an entry's `paused:` line agrees with the map (the map says what is live; a brain that says "no"
  *     for a parked unit, or holds a live one, contradicts it);
- *   - every social account channel an entry lists has its row in the Social Map for that business
- *     (src/shared/boss/socialMap/manifest.json), so no playbook names an account the map does not know;
+ *   - every social account channel an entry lists has its row in the Social Map for that business, or for the
+ *     coder-girl persona when the channel's note names her (src/shared/boss/socialMap/manifest.json), so no
+ *     playbook names an account the map does not know;
  *   - every play line reads (six parts, a known status); a focus business or A Player Mode with no plays is a
  *     WARN line (5 Dec 2026: plays are being written; a warning never changes the verdict).
  *   - her 5 Dec 2026 channel rulings (CHANNEL_RULINGS below): every consumer app lists a short-video channel;
@@ -42,8 +43,16 @@ export const ACCOUNT_CHANNELS = Object.freeze({
   "google-business-profile": "Google Business Profile", pinterest: "Pinterest", youtube: "YouTube", linkedin: "LinkedIn", x: "X", bluesky: "Bluesky",
   blogger: "Blogger", wordpress: "WordPress",
 });
-/** A channel posted from an account that is not the business's own, by her ruling (business:channel → why). */
-export const ACCOUNT_ELSEWHERE = Object.freeze({ "we-keep-you-spry:threads": "replies go from her own main account (her 29 Nov 2026 reply ruling)" });
+/**
+ * THE SHARED PERSONA (her 5 Dec 2026 social account plan, spry and personal brains: "the goal is to consolidate").
+ * A channel whose note names the coder-girl persona posts from the persona's account, shared by the five apps and
+ * We Keep You Spry, so its Social Map row is the persona's (business `coder-girl`), never the business's own: a
+ * quiet old app account (@peacebestillapp, @approvalprep, the Dream Wedding Instagram) does not count for it.
+ * This replaces the 29 Nov "WKYS Threads from her own main account" exception: WKYS Threads is the persona's now.
+ */
+export const PERSONA = Object.freeze({ key: "coder-girl", note: /\bcoder-girl persona\b/i });
+/** The Social Map business whose row a channel needs: the persona's when its note names her, else the business's own. */
+export const accountOwner = (e, c) => (PERSONA.note.test(c.note ?? "") ? PERSONA.key : e.key);
 
 /**
  * HER 5 DEC 2026 CHANNEL RULINGS, in her words: "PNP doesnt have backlinks ? it should ----hell they all should if
@@ -146,8 +155,11 @@ export function checkPlaybooks(readBrain, map = BUSINESS_MAP, social = SOCIAL_MA
     if (e.paused) continue;
     for (const c of e.channels) {
       const platform = ACCOUNT_CHANNELS[c.channel];
-      if (!platform || ACCOUNT_ELSEWHERE[`${e.key}:${c.channel}`]) continue;
-      if (!rows.some((r) => r.business === e.key && String(r.platform ?? "").startsWith(platform))) lines.push(`FAIL ${e.label}: its playbook lists ${c.channel}, and the Social Map has no ${platform} row for ${e.key}`);
+      if (!platform) continue;
+      const owner = accountOwner(e, c);
+      if (rows.some((r) => r.business === owner && String(r.platform ?? "").startsWith(platform))) continue;
+      lines.push(owner === e.key ? `FAIL ${e.label}: its playbook lists ${c.channel}, and the Social Map has no ${platform} row for ${e.key}`
+        : `FAIL ${e.label}: its playbook lists ${c.channel} on the ${owner} persona's account, and the Social Map has no ${platform} row for ${owner}`);
     }
   }
   // 5. Her 5 Dec 2026 channel rulings. A channel part that does not read would be invisible to every rule below: named first.
