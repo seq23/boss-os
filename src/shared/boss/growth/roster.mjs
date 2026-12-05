@@ -1,21 +1,26 @@
 /**
- * THE GROWTH ROSTER (Growth Director, 21 Nov 2026): one entry per business the Director serves, kept
- * in the "## Growth" section of that business's brain (Porch & Party in `porch-and-party`; the five
- * Spry Labs apps and the paused YouTube channels in `spry`). Adding or removing a business is one
- * `### <Name>` entry there; nothing in this public repo holds the content.
+ * THE GROWTH PLAYBOOKS (Growth Director 21 Nov 2026; the 10-field playbook, Noelle phase 1, 4 Dec 2026).
+ * One `### <Name>` entry per business, kept in the "## Growth" section of the brain the business map
+ * names for it (WHICH brains: growthHomes below, from src/shared/boss/business-map.json `playbook`).
+ * Adding or removing a business is one entry there plus its map line; nothing in this public repo holds
+ * the content.
  *
- * Each entry is `- field: value` lines:
- *   key, buyer, offer, money number, channels, languages, voice, design skill, limits, season,
- *   linked to-dos, paused
+ * Each entry is column-0 `- field: value` lines; an indented line under a field continues that field
+ * (her notes, a niche read), so a dash inside it is never read as a field of its own.
+ *   the 10 playbook fields: strategy, customer, channels, current bet, good looks like, kill rule,
+ *     limits, season, learned, sequoia's notes;
+ *   the lines code reads: key, offer, languages, voice, design skill, linked to-dos, paused.
  * `channels` is the APPROVED list: `instagram [reel, photo-set] · tiktok [reel] · ...`. A channel or
- * format not written there is NOT approved: the Director may only propose it to her (mayAct).
+ * format not written there is NOT approved: the Director may only propose it to her (mayAct). A channel
+ * whose note starts "waits:" or says "by hand" is listed for her to see, never posted by an agent.
  *
  * WHAT THE DIRECTOR MAY DO (mayAct), in code, never by judgment:
  *   - spend anything (ads, boosts, paid tools, paid models, purchases): NAMED STOP [NEVER_SPEND];
  *   - create an account (R-AI-02): NAMED STOP [NO_NEW_ACCOUNTS];
  *   - retire or delete an account, pipeline or post: never (it proposes, with evidence);
- *   - anything for a paused business, or for a half-written, misspelled or doubled entry: refused;
- *   - post on a channel/format not in the roster: refused → her decision.
+ *   - anything for a paused business (the brain's `paused:` line, or the map saying it is not live), or
+ *     for a half-written, misspelled or doubled entry: refused;
+ *   - post on a channel not in the playbook, even on an account that exists: her call (4 Dec 2026).
  *
  * PRIVATE DATA: the Director reads this section (growthSection) and her rulings (rulingsFor, below),
  * nothing else of any brain. A Growth section carrying a confidential mark, or lying inside a span
@@ -28,30 +33,51 @@
  * HER RULINGS (her words, 22 Nov 2026: "yea let it read the settled decisions"). Each entry's model
  * input carries its own brain's "## Settled decisions": for a Spry Labs business, the "### " groups
  * whose heading starts with its label plus the SHARED_RULINGS groups (All apps, Pinterest and KDP only
- * for a business whose roster has that channel); for Porch & Party, the whole section. Matching is on headings only; the
+ * for a business whose roster has that channel), and the whole Settled section of its own brain when it
+ * has one (`home`); for Porch & Party and Time-2-Read, the whole section. Matching is on headings only; the
  * model reads what a ruling means. A missing group is a named problem; a missing section, or a brain
  * that could not be read, is "rulings not read" and the business is held, never decided without them.
  */
-import { sectionBody, hasConfidential, stripConfidential, SPRY_APP_BRAINS } from "../brains/brain.mjs";
+import { sectionBody, hasConfidential, stripConfidential } from "../brains/brain.mjs";
+import { BUSINESS_MAP, findEntry, reasonOf } from "../businessMap.mjs";
 
-export const GROWTH_BRAINS = Object.freeze(["porch-and-party", "spry", "friends", "west-peek"]);
+const plainName = (label) => String(label ?? "").replace(/\s*\(.*$/, "").trim();
 /**
- * PRIVATE-CUT BRAINS (G8, 23 Nov 2026). The friends' and West Peek brains carry owners' and members' names, so their
- * Growth section is read with every confidential span cut (never refused whole).
+ * WHERE THE PLAYBOOKS LIVE, from the business map (4 Dec 2026): every business or unit marked `playbook`
+ * has its entry in its own brain (`brain`, a unit without one lives in its business's brain). `rulings` is
+ * the brain whose Settled groups it reads by heading: a unit's business brain (spry), so an app or WKYS
+ * with a brain of its own reads spry's shared rulings plus its own brain's.
+ * → Map<slug, { slug, rulings, name }>, in map order.
  */
-export const PRIVATE_CUT_BRAINS = Object.freeze(["friends", "west-peek"]);
+export function growthHomes(map = BUSINESS_MAP) {
+  const out = new Map();
+  const add = (slug, rulings, name) => { if (slug && !out.has(slug)) out.set(slug, { slug, rulings, name }); };
+  for (const b of map?.businesses ?? []) {
+    if (b.playbook) add(b.brain, b.brain, plainName(b.label));
+    for (const u of b.units ?? []) if (u.playbook) add(u.brain ?? b.brain, b.brain, plainName(u.brain ? u.label : b.label));
+  }
+  return out;
+}
+const HOMES = growthHomes();
+export const GROWTH_BRAINS = Object.freeze([...HOMES.keys()]);
+/**
+ * PRIVATE-CUT BRAINS (G8, 23 Nov 2026; Time-2-Read and WKYS 4 Dec 2026). These brains carry owners', members'
+ * or clients' names in other sections, so their Growth section is read with every confidential span cut
+ * (never refused whole).
+ */
+export const PRIVATE_CUT_BRAINS = Object.freeze(["friends", "west-peek", "time-2-read", "wkys"]);
 /**
  * THE TIER IS SET HERE, NEVER BY A BRAIN LINE (her rulings, 23 and 25 Nov 2026; the site rules in
- * scripts/ops/noelle/sites.md). Hicks and Horse (every friends-brain entry) are client sites grown through search
- * only, no social posts: "search".
- * Every other business, Industry Guides and WPP-llm included, is "full" like the six. Nothing is a watch or a
- * proposal tier any more. A `tier:` line left in a brain is "not a roster field", a named problem to delete.
+ * scripts/ops/noelle/sites.md). Hicks and Horse are client sites grown through search only, no social
+ * posts: "search". Every other business is "full". A `tier:` line left in a brain is "not a roster field".
  */
 export const TIERS = Object.freeze(["full", "search"]);
-export const FIELDS = Object.freeze(["key", "buyer", "offer", "money number", "channels", "languages", "voice", "design skill", "limits", "season", "linked to-dos", "paused"]);
-export const REQUIRED = Object.freeze(["key", "buyer", "offer", "money number", "channels", "languages", "limits"]);
-/** What each tier must state. A client (search) entry is judged on its search levers only. */
-export const REQUIRED_BY_TIER = Object.freeze({ full: REQUIRED, search: Object.freeze(["key", "channels"]) });
+/** The 10 playbook fields (plan section 2, 4 Dec 2026), every entry states each one. */
+export const PLAYBOOK_FIELDS = Object.freeze(["strategy", "customer", "channels", "current bet", "good looks like", "kill rule", "limits", "season", "learned", "sequoia's notes"]);
+export const FIELDS = Object.freeze(["key", "strategy", "customer", "offer", "channels", "current bet", "good looks like", "kill rule", "limits", "season", "learned", "sequoia's notes", "languages", "voice", "design skill", "linked to-dos", "paused"]);
+export const REQUIRED = Object.freeze(["key", ...PLAYBOOK_FIELDS, "offer", "languages"]);
+/** What each tier must state. A client (search) entry is judged on its search levers, still with a full playbook. */
+export const REQUIRED_BY_TIER = Object.freeze({ full: REQUIRED, search: Object.freeze(["key", ...PLAYBOOK_FIELDS]) });
 export const SPEND_ACTIONS = Object.freeze(["ad", "boost", "paid-tool", "paid-model", "purchase", "subscription", "promotion"]);
 export const NEVER_ACTIONS = Object.freeze({ "create-account": "NO_NEW_ACCOUNTS", "retire-account": "PROPOSE_ONLY", "delete-post": "PROPOSE_ONLY", "retire-pipeline": "PROPOSE_ONLY" });
 
@@ -81,27 +107,41 @@ export function parseChannels(v) {
   }).filter(Boolean);
 }
 
-/** Every `### Name` entry of a Growth section: [{ label, key, ..., channels, languages, limits, paused, problems }]. */
-export function parseRoster(body, brain) {
+/**
+ * Every `### Name` entry of a Growth section. `home` is the brain the section came from; `brain` is the
+ * brain whose Settled groups it reads (growthHomes). `map` says whether the business is live.
+ */
+export function parseRoster(body, home, map = BUSINESS_MAP) {
+  const rulingsBrain = growthHomes(map).get(home)?.rulings ?? home;
   const out = [];
-  let cur = null;
+  let cur = null; let last = null;
   for (const line of String(body ?? "").split("\n")) {
     const h = /^###\s+(.+?)\s*$/.exec(line);
-    if (h) { cur = { label: h[1], brain, fields: {}, unknown: [] }; out.push(cur); continue; }
-    const f = /^\s*-\s*([a-z][a-z -]*?)\s*:\s*(.*)$/i.exec(line);
-    if (cur && f) { const k = f[1].toLowerCase().trim(); if (FIELDS.includes(k)) cur.fields[k] = f[2].trim(); else cur.unknown.push(k); }
+    if (h) { cur = { label: h[1], fields: {}, more: {}, unknown: [] }; out.push(cur); last = null; continue; }
+    if (!cur) continue;
+    // Fields start at column 0 only; an indented line continues the field above it.
+    const f = /^-\s*([a-z][a-z' -]*?)\s*:\s*(.*)$/i.exec(line);
+    if (f) { const k = f[1].toLowerCase().trim(); if (FIELDS.includes(k)) { cur.fields[k] = f[2].trim(); cur.more[k] = []; last = k; } else { cur.unknown.push(k); last = null; } continue; }
+    if (/^\s+\S/.test(line) && last) cur.more[last].push(line);
   }
   const seen = new Map();
   for (const e of out) if (e.fields.key) seen.set(e.fields.key, (seen.get(e.fields.key) ?? 0) + 1);
-  return out.map(({ label, brain: b, fields, unknown }) => {
+  return out.map(({ label, fields, more, unknown }) => {
     const pausedText = fields.paused ?? "no";
-    const paused = /^(no|false|-)?$/i.test(pausedText.trim()) ? null : pausedText;
+    // The map wins over a brain line that says "no": a key the map holds as paused, parked or off is held.
+    const onMap = fields.key ? findEntry(fields.key, map) : null;
+    const mapHeld = onMap && onMap.status !== "live" ? `${onMap.status} on the business map ${reasonOf(onMap)}` : null;
+    const paused = (/^(no|false|-)?$/i.test(pausedText.trim()) ? null : pausedText) ?? mapHeld;
     // Every friends entry is a client site, and a client key is one wherever it is listed.
-    const tier = b === "friends" || CLIENT_KEYS.includes(fields.key) ? "search" : "full";
+    const tier = home === "friends" || CLIENT_KEYS.includes(fields.key) ? "search" : "full";
+    const full = (k) => (fields[k] == null ? null : [fields[k], ...(more[k] ?? [])].join("\n"));
     return {
-      label, brain: b, key: fields.key ?? null, tier, buyer: fields.buyer ?? null, offer: fields.offer ?? null, money: fields["money number"] ?? null,
-      channels: parseChannels(fields.channels), languages: list(fields.languages).map((l) => l.toLowerCase()), voice: fields.voice ?? null,
-      design: fields["design skill"] ?? null, limits: (fields.limits ?? "").match(/R-[A-Z]+-\d+/g) ?? [], season: fields.season ?? null,
+      label, brain: rulingsBrain, home, key: fields.key ?? null, tier,
+      strategy: full("strategy"), customer: full("customer"), offer: fields.offer ?? null, bet: full("current bet"),
+      good: full("good looks like"), kill: full("kill rule"), learned: full("learned"), notes: full("sequoia's notes"),
+      channels: parseChannels(fields.channels), channelsNone: /^none\b/i.test(fields.channels ?? ""),
+      languages: list(fields.languages).map((l) => l.toLowerCase()), voice: fields.voice ?? null,
+      design: fields["design skill"] ?? null, limits: (fields.limits ?? "").match(/R-[A-Z]+-\d+/g) ?? [], limitsText: full("limits"), season: full("season"),
       linked: (fields["linked to-dos"] ?? "").match(/olp_[a-z0-9]+/g) ?? [],
       // "olp_x (what it is)": the words the Director reads about older work come from the roster, never
       // from the Open Loops row itself (that table is LOCAL_ONLY: no row text goes to a model).
@@ -122,25 +162,23 @@ export function rosterProblems(entries) {
   if (!entries.length) out.push("NAMED STOP [ROSTER_EMPTY] no Growth section lists a business");
   for (const e of entries) {
     out.push(...e.problems);
-    if (!e.paused && !e.channels.length) out.push(`${e.label}: no approved channel`);
+    if (!e.paused && !e.channels.length && !e.channelsNone) out.push(`${e.label}: no approved channel`);
   }
   return out;
 }
 
 /**
- * May the Director do this? `{ ok: true, newFormat?, newChannel? }` or `{ ok: false, stop, why }`.
+ * May the Director do this? `{ ok: true, newFormat? }` or `{ ok: false, stop, why }`.
  * The ONLY gate between a decision and any act; anything refused here can only become a proposal.
  *   action: "post", "propose", "page-edit", "wire", or a spend/never action.
- *   ctx: { accounts: ["<business>:<channel>"] live accounts outside the roster, bufferFull: [business] }.
- * G7 (23 Nov 2026): a new FORMAT on a roster channel, or a new CHANNEL on an account that already
- * exists, is allowed: the caller then writes its roster line, scorecard row (G10) and Notices line in
- * the same run. A new account, product or price is refused. G3: Porch & Party's roster is closed (a
- * channel not on it is her call). G9: a client site's live page is never edited. G17: KeepMyProof
- * is never wired (no tags, analytics or email capture).
+ * G7 (23 Nov 2026): a new FORMAT on a playbook channel is allowed: the caller then writes its playbook
+ * line, scorecard row (G10) and Notices line in the same run. A channel not in the playbook is her call,
+ * even on an account that already exists (4 Dec 2026, phase-1 conflict 2); a new account, product or
+ * price is refused. G9: a client site's live page is never edited. G17: KeepMyProof is never wired (no
+ * tags, analytics or email capture).
  */
 export const CLIENT_KEYS = Object.freeze(["hicks", "horse"]);
-export const CLOSED_ROSTERS = Object.freeze(["porch-and-party"]);
-export function mayAct(roster, { business, channel, format, action = "post" }, ctx = {}) {
+export function mayAct(roster, { business, channel, format, action = "post" }) {
   if (SPEND_ACTIONS.includes(action)) return { ok: false, stop: "NEVER_SPEND", why: "agents never spend money; she pays, from a prepared checkout" };
   if (NEVER_ACTIONS[action]) return { ok: false, stop: NEVER_ACTIONS[action], why: action === "create-account" ? "agents never create accounts (R-AI-02)" : "the Director never retires or deletes; it proposes with evidence" };
   const mine = roster.filter((x) => x.key === business);
@@ -156,15 +194,11 @@ export function mayAct(roster, { business, channel, format, action = "post" }, c
   if (e.tier === "search") return { ok: false, stop: "SEARCH_ONLY", why: `${e.label} is a client site grown through search only: no social posts` };
   const ch = String(channel ?? "").toLowerCase();
   const c = e.channels.find((x) => x.channel === ch);
-  if (c) {
-    if (/by hand/i.test(c.note ?? "")) return { ok: false, stop: "NOT_APPROVED", why: `${e.label}'s ${ch} is done by hand; no agent posts there` };
-    if (!format) return { ok: false, stop: "NOT_APPROVED", why: `no format given for ${e.label}'s ${ch}` };
-    return c.formats.includes(String(format).toLowerCase()) ? { ok: true } : { ok: true, newFormat: true };
-  }
-  if (CLOSED_ROSTERS.includes(e.key)) return { ok: false, stop: "NOT_APPROVED", why: `${ch} is not on ${e.label}'s roster: adding it is her call` };
-  if (!(ctx.accounts ?? []).includes(`${e.key}:${ch}`)) return { ok: false, stop: "NO_NEW_ACCOUNTS", why: `${e.label} has no ${ch} account; agents never open accounts (R-AI-02)` };
-  if ((ctx.bufferFull ?? []).includes(e.key)) return { ok: false, stop: "NEEDS_MONEY", why: `${e.label}'s ${ch} would need a Buffer slot and its Buffer is full: a paid slot is her call` };
-  return { ok: true, newFormat: true, newChannel: true };
+  if (!c) return { ok: false, stop: "NOT_APPROVED", why: `${ch} is not in ${e.label}'s playbook: adding a channel is her call` };
+  if (/by hand/i.test(c.note ?? "")) return { ok: false, stop: "NOT_APPROVED", why: `${e.label}'s ${ch} is done by hand; no agent posts there` };
+  if (/^\s*waits\b/i.test(c.note ?? "")) return { ok: false, stop: "NOT_APPROVED", why: `${e.label}'s ${ch} ${c.note.trim()}` };
+  if (!format) return { ok: false, stop: "NOT_APPROVED", why: `no format given for ${e.label}'s ${ch}` };
+  return c.formats.includes(String(format).toLowerCase()) ? { ok: true } : { ok: true, newFormat: true };
 }
 
 /**
@@ -176,9 +210,9 @@ export function mayAct(roster, { business, channel, format, action = "post" }, c
  */
 export const SHARED_RULINGS = Object.freeze(["Growth", "Umbrella, scope and money", "Brand and social", "Search, sites and freshness", "All apps", "Pinterest", "KDP"]);
 export const CHANNEL_RULINGS = Object.freeze({ "All apps": "app-store", Pinterest: "pinterest", KDP: "kdp" });
-const SINGLE_BUSINESS_BRAINS = Object.freeze(["porch-and-party"]);
-/** Her words for the two growth brains, so a problem reads as a business, never a slug. */
-export const BRAIN_NAMES = Object.freeze({ "porch-and-party": "Porch & Party", spry: "Spry Labs" });
+const SINGLE_BUSINESS_BRAINS = Object.freeze(["porch-and-party", "time-2-read"]);
+/** Her words for each growth brain (the map's labels), so a problem reads as a business, never a slug. */
+export const BRAIN_NAMES = Object.freeze(Object.fromEntries([...HOMES.values()].map((h) => [h.slug, h.name])));
 
 /** "### heading" groups of a section body, in order: [{ heading, body }]. */
 export function headingGroups(body) {
@@ -213,10 +247,10 @@ export function rulingsFor(entry, md, appMd) {
   const starts = (h, w) => h.toLowerCase().startsWith(String(w).toLowerCase());
   const problems = [];
   const own = groups.filter((g) => starts(g.heading, entry.label));
-  // An app with its own brain (4 Dec 2026): its rulings are that brain's whole Settled decisions, private spans cut
-  // first; spry still gives the shared groups. Its brain unread holds the business, never decides without them.
-  if (SPRY_APP_BRAINS.includes(entry.key)) {
-    if (appMd == null) return none(`the ${entry.key} brain could not be read`);
+  // A unit with its own brain (the apps and WKYS, 4 Dec 2026): its rulings are that brain's whole Settled decisions,
+  // private spans cut first; spry still gives the shared groups. Its brain unread holds the business.
+  if (entry.home && entry.home !== entry.brain) {
+    if (appMd == null) return none(`the ${BRAIN_NAMES[entry.home] ?? entry.home} brain could not be read`);
     const appBody = sectionBody(stripConfidential(appMd), "Settled decisions")?.trim();
     if (written(appBody)) own.push({ heading: entry.label, body: appBody });
   }

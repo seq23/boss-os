@@ -7,30 +7,40 @@
  *   - a paused business gets nothing; adding a business is one entry.
  */
 import { describe, expect, it } from "vitest";
-import { growthSection, parseRoster, rosterProblems, mayAct, SPEND_ACTIONS, rulingsFor, headingGroups, SHARED_RULINGS, CHANNEL_RULINGS } from "../src/shared/boss/growth/roster.mjs";
+import { growthSection, parseRoster, rosterProblems, mayAct, SPEND_ACTIONS, rulingsFor, headingGroups, SHARED_RULINGS, CHANNEL_RULINGS, PLAYBOOK_FIELDS, GROWTH_BRAINS, growthHomes } from "../src/shared/boss/growth/roster.mjs";
 import { canonicalSection, replaceSection, skeleton, hasConfidential } from "../src/shared/boss/brains/brain.mjs";
 
+const PLAY = (what: string) => `- strategy: ${what} strategy
+- good looks like: ${what} good
+- kill rule: one changed version, then stop
+- season: none dated
+- learned: newest first
+- sequoia's notes: none yet`;
 const SECTION = `### Shop A
 - key: shop-a
-- buyer: people who want a thing
+- customer: people who want a thing
 - offer: the thing, $10
-- money number: dollars received
-- channels: instagram [reel, photo-set] · tiktok [reel] · google-business-profile (by hand)
+- current bet: Number: things sold a week. Floor: beat last month.
+  - money recorded: dollars received
+- channels: instagram [reel, photo-set] · tiktok [reel] · google-business-profile (by hand) · linkedin [text-post] (waits: no live page yet)
 - languages: en, es
 - limits: R-END-03, R-PRV-01
+${PLAY("Shop A")}
 - linked to-dos: olp_abc123
 - paused: no
 
 ### Channel B
 - key: channel-b
-- buyer: night listeners
+- customer: night listeners
 - offer: free videos
-- money number: none yet
+- current bet: none while paused
 - channels: youtube [long-video]
 - languages: en
 - limits: R-AI-02
+${PLAY("Channel B")}
 - paused: YouTube is paused until the audio fill is done
 `;
+const FULL = (key: string, extra = "") => `- key: ${key}\n- customer: x\n- offer: y\n- current bet: z\n- channels: instagram [reel]\n- languages: en\n- limits: R-AI-02\n${PLAY(key)}\n${extra}`;
 const brain = replaceSection(skeleton("Test"), "Growth", SECTION);
 const roster = parseRoster(growthSection("spry", brain)!, "spry");
 
@@ -43,7 +53,11 @@ describe("reading the roster", () => {
       { channel: "instagram", formats: ["reel", "photo-set"], note: null },
       { channel: "tiktok", formats: ["reel"], note: null },
       { channel: "google-business-profile", formats: [], note: "by hand" },
+      { channel: "linkedin", formats: ["text-post"], note: "waits: no live page yet" },
     ]);
+    expect(a.bet).toBe("Number: things sold a week. Floor: beat last month.\n  - money recorded: dollars received");
+    expect(a.notes).toBe("none yet");
+    expect(a.brain).toBe("spry"); expect(a.home).toBe("spry");
     expect(a.languages).toEqual(["en", "es"]);
     expect(a.limits).toEqual(["R-END-03", "R-PRV-01"]);
     expect(a.linked).toEqual(["olp_abc123"]);
@@ -52,7 +66,7 @@ describe("reading the roster", () => {
     expect(rosterProblems(roster)).toEqual([]);
   });
   it("adding a business is one entry; a half-written one is named", () => {
-    const more = parseRoster(`${SECTION}\n### Shop C\n- key: shop-c\n- buyer: x\n`, "spry");
+    const more = parseRoster(`${SECTION}\n### Shop C\n- key: shop-c\n- customer: x\n`, "spry");
     expect(more.map((e) => e.key)).toContain("shop-c");
     expect(rosterProblems(more).join(" ")).toMatch(/Shop C: no offer/);
     expect(rosterProblems([]).join(" ")).toMatch(/ROSTER_EMPTY/);
@@ -71,12 +85,13 @@ describe("reading the roster", () => {
 
 describe("a broken entry acts on nothing", () => {
   it("a doubled key is named and refused, even when the second copy says paused", () => {
-    const two = parseRoster(`${SECTION}\n### Shop A again\n- key: shop-a\n- buyer: x\n- offer: y\n- money number: z\n- channels: instagram [reel]\n- languages: en\n- limits: R-AI-02\n- paused: yes\n`, "spry");
+    const two = parseRoster(`${SECTION}\n### Shop A again\n${FULL("shop-a", "- paused: yes\n")}`, "spry");
     expect(rosterProblems(two).join(" ")).toMatch(/key shop-a is listed twice/);
     expect(mayAct(two, { business: "shop-a", channel: "instagram", format: "reel" })).toMatchObject({ ok: false, stop: "ROSTER_BROKEN" });
   });
   it("a half-written entry (no limits) is refused, so its drafts are never unchecked", () => {
-    const half = parseRoster("### Shop D\n- key: shop-d\n- buyer: x\n- offer: y\n- money number: z\n- channels: instagram [reel]\n- languages: en\n", "spry");
+    const half = parseRoster(`### Shop D\n${FULL("shop-d")}`.replace("- limits: R-AI-02\n", ""), "spry");
+    expect(half[0]!.problems).toEqual(["Shop D: no limits"]);
     expect(rosterProblems(half).join(" ")).toMatch(/Shop D: no limits/);
     expect(mayAct(half, { business: "shop-d", channel: "instagram", format: "reel" })).toMatchObject({ ok: false, stop: "ROSTER_BROKEN" });
   });
@@ -88,15 +103,16 @@ describe("a broken entry acts on nothing", () => {
 });
 
 describe("what the Director may do", () => {
-  it("posts on an approved channel; a new format there or a new channel on a LIVE account is allowed and flagged (G7); a new account never", () => {
+  it("posts on an approved channel; a new format there is allowed and flagged (G7); a channel not in the playbook is her call, even on a live account", () => {
     expect(mayAct(roster, { business: "shop-a", channel: "instagram", format: "reel" })).toEqual({ ok: true });
     expect(mayAct(roster, { business: "shop-a", channel: "instagram", format: "carousel" })).toEqual({ ok: true, newFormat: true });
     expect(mayAct(roster, { business: "shop-a", channel: "instagram" })).toMatchObject({ ok: false, stop: "NOT_APPROVED" });
-    expect(mayAct(roster, { business: "shop-a", channel: "threads", format: "text-post" })).toMatchObject({ ok: false, stop: "NO_NEW_ACCOUNTS" });
-    expect(mayAct(roster, { business: "shop-a", channel: "threads", format: "text-post" }, { accounts: ["shop-a:threads"] })).toEqual({ ok: true, newFormat: true, newChannel: true });
-    expect(mayAct(roster, { business: "shop-a", channel: "threads", format: "text-post" }, { accounts: ["shop-a:threads"], bufferFull: ["shop-a"] })).toMatchObject({ ok: false, stop: "NEEDS_MONEY" });
+    expect(mayAct(roster, { business: "shop-a", channel: "threads", format: "text-post" })).toMatchObject({ ok: false, stop: "NOT_APPROVED", why: expect.stringMatching(/her call/) });
     expect(mayAct(roster, { business: "shop-a", channel: "google-business-profile", format: "post" })).toMatchObject({ ok: false, stop: "NOT_APPROVED" });
     expect(mayAct(roster, { business: "shop-z", channel: "instagram", format: "reel" })).toMatchObject({ ok: false, stop: "NOT_ON_ROSTER" });
+  });
+  it("a channel whose note starts \"waits:\" is listed for her to see, never posted", () => {
+    expect(mayAct(roster, { business: "shop-a", channel: "linkedin", format: "text-post" })).toMatchObject({ ok: false, stop: "NOT_APPROVED", why: expect.stringMatching(/waits: no live page yet/) });
   });
   it("never spends, never creates an account, never retires or deletes", () => {
     for (const action of SPEND_ACTIONS) expect(mayAct(roster, { business: "shop-a", channel: "instagram", format: "reel", action })).toMatchObject({ ok: false, stop: "NEVER_SPEND" });
@@ -247,5 +263,59 @@ describe("rulingsFor: her Settled decisions, by heading, per business", () => {
 
   it("headingGroups splits on ### only", () => {
     expect(headingGroups("intro\n### A\n- a\n#### not a group\n### B\n- b")).toEqual([{ heading: "A", body: "- a\n#### not a group" }, { heading: "B", body: "- b" }]);
+  });
+});
+
+describe("the 10-field playbook and the business map (Noelle phase 1, 4 Dec 2026)", () => {
+  it("fields start at column 0; an indented dash under a field continues it and is never an unknown field", () => {
+    const md = `### Shop E\n${FULL("shop-e")}`.replace("- strategy: shop-e strategy", "- strategy: shop-e strategy\n  - Niche read: who wins and why\n    - Price: the rivals charge more");
+    const [e] = parseRoster(md, "spry");
+    expect(e!.problems).toEqual([]);
+    expect(e!.strategy).toMatch(/^shop-e strategy\n  - Niche read: who wins and why\n    - Price: the rivals charge more$/);
+  });
+  it("every one of the 10 playbook fields is required; the old buyer and money number lines are named, never read", () => {
+    expect(PLAYBOOK_FIELDS).toEqual(["strategy", "customer", "channels", "current bet", "good looks like", "kill rule", "limits", "season", "learned", "sequoia's notes"]);
+    for (const f of PLAYBOOK_FIELDS) {
+      const line = new RegExp(`^- ${f}:.*$`, "m");
+      const [e] = parseRoster(`### Shop F\n${FULL("shop-f")}`.replace(line, ""), "spry");
+      expect(e!.problems).toContain(`Shop F: no ${f}`);
+    }
+    const [old] = parseRoster(`### Shop G\n${FULL("shop-g")}- buyer: x\n- money number: y\n`, "spry");
+    expect(old!.problems).toEqual(['Shop G: "buyer" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused)', 'Shop G: "money number" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused)']);
+  });
+  it("\"channels: none: why\" is a stated empty list, never a missing channel", () => {
+    const none = parseRoster(`### Shop H\n${FULL("shop-h")}`.replace("- channels: instagram [reel]", "- channels: none: each creator posts their own"), "spry");
+    expect(rosterProblems(none)).toEqual([]);
+    const blank = parseRoster(`### Shop H\n${FULL("shop-h")}`.replace("- channels: instagram [reel]", "- channels: insta gram!"), "spry");
+    expect(rosterProblems(blank)).toEqual(["Shop H: no approved channel"]);
+  });
+  it("the growth brains come from the business map: every business and unit marked playbook, each unit's rulings from its business brain", () => {
+    expect([...GROWTH_BRAINS].sort()).toEqual(["a-player-mode", "approvalprep", "dream-wedding", "friends", "keepmyproof", "peace-be-still", "porch-and-party", "spry", "time-2-read", "west-peek", "wkys"]);
+    const homes = growthHomes();
+    expect(homes.get("wkys")).toEqual({ slug: "wkys", rulings: "spry", name: "We Keep You Spry" });
+    expect(homes.get("keepmyproof")!.rulings).toBe("spry");
+    expect(homes.get("time-2-read")!.rulings).toBe("time-2-read");
+    const map = { businesses: [{ key: "biz", label: "Biz (the shop)", brain: "biz", playbook: true, status: "live", units: [{ key: "app", label: "App", brain: "app-brain", playbook: true, status: "live" }, { key: "off", label: "Off", status: "live" }] }] };
+    expect([...growthHomes(map).keys()]).toEqual(["biz", "app-brain"]);
+    expect(growthHomes({ businesses: [] }).size).toBe(0);
+    // An entry from a unit's own brain reads the business brain's rulings and keeps where it lives.
+    const [e] = parseRoster(`### App\n${FULL("app")}`, "app-brain", map);
+    expect(e).toMatchObject({ brain: "biz", home: "app-brain" });
+  });
+  it("the map wins: a unit it holds parked or paused is held even when its playbook says \"paused: no\"", () => {
+    const map = { businesses: [{ key: "biz", label: "Biz", brain: "biz", playbook: true, status: "live", units: [{ key: "shop-p", label: "Shop P", status: "parked", until: "2026-12-11", trigger: "The Table", playbook: true }] }] };
+    const [e] = parseRoster(`### Shop P\n${FULL("shop-p", "- paused: no\n")}`, "biz", map);
+    expect(e!.paused).toMatch(/^parked on the business map until Fri 11 Dec 2026/);
+    expect(mayAct([e!], { business: "shop-p", channel: "instagram", format: "reel" })).toMatchObject({ ok: false, stop: "PAUSED" });
+    const live = parseRoster(`### Shop P\n${FULL("shop-p", "- paused: no\n")}`, "biz", { businesses: [{ ...map.businesses[0], units: [{ ...map.businesses[0]!.units[0], status: "live" }] }] });
+    expect(live[0]!.paused).toBeNull();
+  });
+  it("a unit with its own brain reads that brain's whole Settled decisions as its own, and is held when it is unread", () => {
+    const spry = "## Settled decisions\n### Growth\n- G\n### Umbrella, scope and money\n- U\n### Brand and social\n- B\n### Search, sites and freshness\n- S\n";
+    const wk = { label: "We Keep You Spry", brain: "spry", home: "wkys", channels: [] } as any;
+    const r = rulingsFor(wk, spry, "## Settled decisions\n- 2026-11-27 — WKYS-OWN-RULING\n");
+    expect(r.own.map((g) => g.body).join("\n")).toContain("WKYS-OWN-RULING");
+    expect(r.problems).toEqual([]);
+    expect(rulingsFor(wk, spry, null).notRead).toBe("the We Keep You Spry brain could not be read");
   });
 });
