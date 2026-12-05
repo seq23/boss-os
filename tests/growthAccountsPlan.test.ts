@@ -31,6 +31,14 @@ describe("the plan file", () => {
     for (const b of [P.quiet, P.notOnSocial, P.rules]) { expect(b.text.length).toBeGreaterThan(20); expect(b.cites.length).toBeGreaterThan(0); }
   });
 
+  it("carries her LinkedIn alias for We Keep You Spry and A Player Mode, by hand, and never the alias's name (her 5 Dec ruling)", () => {
+    const li = P.active.filter((r) => /LinkedIn/.test(r.where));
+    expect(li.length).toBe(1);
+    expect(li[0]!.posts).toBe("We Keep You Spry and A Player Mode");
+    expect(li[0]!.keeps).toMatch(/by hand in your Chrome/);
+    expect(readFileSync(new URL("../src/shared/boss/growth/accountsPlan.json", import.meta.url), "utf8")).not.toMatch(/cryptoclearr/i);
+  });
+
   it("names no personal handle: every @handle in the file is a business handle on the plan", () => {
     const text = readFileSync(new URL("../src/shared/boss/growth/accountsPlan.json", import.meta.url), "utf8");
     const found = new Set(text.match(/@[A-Za-z0-9_.]*[A-Za-z0-9_]/g) ?? []);

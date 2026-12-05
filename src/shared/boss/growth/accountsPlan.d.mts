@@ -1,4 +1,4 @@
-export interface AccountRow { account: string; where: string; posts: string; keeps: string; cites: string[] }
+export interface AccountRow { account: string; where: string; posts: string; keeps: string; channels: string[]; businesses: string[]; cites: string[] }
 export interface Block { text: string; cites: string[] }
 export interface AccountsPlan {
   decided: string; planKey: string; brains: string[]; fullPlan: string; words: string;
