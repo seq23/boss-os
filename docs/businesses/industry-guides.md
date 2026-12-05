@@ -1,8 +1,8 @@
 # Industry Guides: playbook
 
-Owner: Renee, General Manager, Industry Guides. Brain: `spry` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`industry-guides`).
+Owner: Noelle, Growth Director (her ruling 4 Dec 2026: every business-kit owner folds into Noelle). Brain: `spry` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`industry-guides`).
 
-To give Renee work: write to renee@sequoiataylor.com, or put #renee on a card. It becomes her task, through the same intake as every other seat.
+To give this business work: write to noelle@sequoiataylor.com, or put #noelle on a card. Noelle is off until Sequoia switches her on, so until then Simone takes it, with a note saying so; the daily loop below is a read-only script and runs either way.
 
 ## What it is for
 The lead-generation sites, run as one business: theindustryguides.com and every vertical guide site on the grid. Their job is search pages that send readers to a request form.

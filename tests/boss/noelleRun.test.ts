@@ -174,9 +174,17 @@ describe("Simone's control over Noelle (29 Nov 2026, the approved plan step 7): 
 });
 
 describe("H3b: her message on Noelle's page is a call on the same claim path as her email", () => {
-  beforeEach(async () => { await env.DB.exec(`DELETE FROM tasks WHERE employee_id = 'emp_growth'`); });
+  beforeEach(async () => { await env.DB.exec(`DELETE FROM tasks WHERE employee_id IN ('emp_growth', 'emp_chief')`); });
+  /** Noelle's entry on the one business map, switched for one test and put back (the map is the switch). */
+  const withNoelle = async (status: string, fn: () => Promise<void>) => {
+    const { BUSINESS_MAP } = await import("../../src/shared/boss/businessMap.mjs");
+    const e = (BUSINESS_MAP as any).agents.find((a: any) => a.name === "Noelle");
+    const was = e.status;
+    e.status = status;
+    try { await fn(); } finally { e.status = was; }
+  };
 
-  it("her session's message is one task on Noelle's seat (source boss_page) and says when Noelle answers", async () => {
+  it("while Noelle is ON, her session's message is one task on Noelle's seat (source boss_page) and says when Noelle answers", async () => withNoelle("live", async () => {
     const { apiJson } = await import("./helpers");
     const r = await apiJson<any>("/api/growth/noelle/message", { method: "POST", body: { text: "Post the Ruth carousel this week\nand tell me when it is queued." } });
     expect(r.status).toBe(201);
@@ -185,7 +193,20 @@ describe("H3b: her message on Noelle's page is a call on the same claim path as 
     expect(t).toHaveLength(1);
     expect(t[0].employee_id).toBe("emp_growth");
     expect(JSON.parse(t[0].input)).toMatchObject({ source: "boss_page", subject: "Post the Ruth carousel this week", body: "Post the Ruth carousel this week\nand tell me when it is queued." });
-  });
+  }));
+
+  it("while Noelle is OFF (the real map today), Simone holds the message with a note and nothing lands on Noelle's seat", async () => withNoelle("off", async () => {
+    const { apiJson } = await import("./helpers");
+    const r = await apiJson<any>("/api/growth/noelle/message", { method: "POST", body: { text: "Post the Ruth carousel this week\nand tell me when it is queued." } });
+    expect(r.status).toBe(201);
+    expect(r.body.data.line).toBe("For Noelle, who is off until you switch her on, so Simone (Chief of Staff) has it, with this note; nothing waits on Noelle.");
+    expect(r.body.data.line).not.toMatch(/30 minutes|10:00/);
+    const t = await rows(`SELECT employee_id, title, input FROM tasks WHERE id = ?`, r.body.data.task_id);
+    expect(t).toHaveLength(1);
+    expect(t[0].employee_id).toBe("emp_chief");
+    expect(JSON.parse(t[0].input)).toMatchObject({ source: "boss_page", body: "Post the Ruth carousel this week\nand tell me when it is queued.", held_for: "emp_growth" });
+    expect(await rows(`SELECT id FROM tasks WHERE employee_id = 'emp_growth'`)).toEqual([]);
+  }));
 
   it("an empty message is a 400 and opens nothing", async () => {
     const { apiJson } = await import("./helpers");

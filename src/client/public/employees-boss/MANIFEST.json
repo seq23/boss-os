@@ -47,31 +47,6 @@
       "name": "Noelle",
       "file": "noelle.jpg",
       "bytes": 88759
-    },
-    {
-      "name": "Celeste",
-      "file": "celeste.jpg",
-      "bytes": 127941
-    },
-    {
-      "name": "Lena",
-      "file": "lena.jpg",
-      "bytes": 180001
-    },
-    {
-      "name": "Renee",
-      "file": "renee.jpg",
-      "bytes": 140298
-    },
-    {
-      "name": "Jade",
-      "file": "jade.jpg",
-      "bytes": 215991
-    },
-    {
-      "name": "Ruth",
-      "file": "ruth.jpg",
-      "bytes": 136719
     }
   ]
 }

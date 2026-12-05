@@ -11,6 +11,7 @@ import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
 import { machineTokenOk } from "./openLoops";
 import { noelleContext, queueView, recordDone, recordNotice, writeLedger, claimCall, replyCall, releaseCall, recordBacklinks } from "../growth/noelle";
+import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { admitTask } from "../tasks/admit";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
@@ -199,6 +200,14 @@ growthRoutes.post("/noelle/message", async (c) => {
   const text = typeof body?.text === "string" ? body.text.trim().slice(0, 20_000) : "";
   if (!text) throw badRequest("Write a message for Noelle", "Send { text }.");
   const subject = text.split("\n")[0].slice(0, 120);
+  // Noelle off on the business map (her word, 4 Dec 2026): Simone holds the message with a note, never a desk
+  // nobody works, and the page says so instead of promising a reply in 30 minutes.
+  const off = offDesk("Noelle");
+  if (off) {
+    const note = `For Noelle, who is ${off}, so Simone (Chief of Staff) has it, with this note; nothing waits on Noelle.`;
+    const held = await admitTask(c.env, { title: `For Noelle (held by Simone): ${subject}`, lane: "ops", employee_id: "emp_chief", input: { source: "boss_page", subject, body: text, routing: note, held_for: "emp_growth" } });
+    return ok(c, { task_id: held.task_id, line: note, held_for: "emp_growth" }, 201);
+  }
   const r = await admitTask(c.env, { title: `Noelle: ${subject}`, lane: "ops", employee_id: "emp_growth", input: { source: "boss_page", subject, body: text } });
   const w = wallClock(Date.now());
   return ok(c, { task_id: r.task_id, line: callAckLine(`${String(w.h).padStart(2, "0")}:${String(w.min).padStart(2, "0")}`) }, 201);

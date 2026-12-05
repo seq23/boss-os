@@ -4,8 +4,11 @@
  *
  * The holding-company shape: every business gets the same kit, and adding a business is ONE entry here
  * plus its brain. From an entry the kit derives five things, and nothing else needs writing by hand:
- *   1. its owner (a name and title in the Boss OS team pattern; no name starts with P or W), seated as a
- *      Boss OS employee (`seatOf`, migration 0392): her mail to <name>@ and a #<name> card reach that seat,
+ *   1. its owner: a seat ALREADY on the Boss OS team (`seatOf` = the owner's seat), never a new hire. Her
+ *      4 Dec 2026 rulings: the business-kit owners fold into Noelle; "BOSS OS IS ALL BLACK FEMALES" and her
+ *      current team is good enough. Migration 0394 retired the five seats 0392 made (merged into Noelle,
+ *      never deleted). Noelle is OFF until her word, so work for her goes to Simone with a note
+ *      (intake/mail.mjs `holdForOffDesk`); the read-only loops below are scripts and run regardless,
  *   2. its brain (a business brain slug in src/shared/boss/brains/brain.mjs),
  *   3. its daily loop (one duty per business, `loopDutyOf`, owned by its seat; scripts/ops/business-loop-<key>.mjs
  *      runs the shared reader business-loops.mjs for that business alone, all five from one launchd job at
@@ -28,7 +31,8 @@
 
 /** The seat, the daily-loop duty and its local_job token, from the key alone (so no second list can drift). */
 const snake = (key) => String(key).replace(/-/g, "_");
-export const seatOf = (entry) => `emp_biz_${snake(entry.key)}`;
+/** The owner's seat on the current team (an employee id the migrations seat and never retired). */
+export const seatOf = (entry) => String(entry?.owner?.seat ?? "");
 export const loopDutyOf = (entry) => `duty_business_loop_${snake(entry.key)}`;
 export const loopScriptOf = (entry) => `business-loop-${entry.key}.mjs`;
 export const PLAYBOOK_DIR = "docs/businesses";
@@ -36,12 +40,15 @@ export const PLAYBOOK_DIR = "docs/businesses";
 /** Words a scorecard row of the kit may never measure (her ruling: activity, not money, until after 1H 2027). */
 export const MONEY_WORDS = /\b(revenue|mrr|sales?|sold|paid|purchases?|orders?|payouts?|\$|dollars?|price|income|profit)\b/i;
 
+/** Noelle, Growth Director (emp_growth): owner of every business on the kit (her ruling 4 Dec 2026). */
+export const GROWTH_OWNER = Object.freeze({ seat: "emp_growth", name: "Noelle", title: "Growth Director" });
+
 export const ROSTER = Object.freeze([
   {
     key: "wkys",
     name: "We Keep You Spry",
     brain: "wkys",
-    owner: { name: "Celeste", title: "General Manager, We Keep You Spry" },
+    owner: GROWTH_OWNER,
     grid: ["We Keep You Spry"],
     scorecard: { newRow: {
       id: "wkys-inquiries",
@@ -58,7 +65,7 @@ export const ROSTER = Object.freeze([
     key: "time-2-read",
     name: "Time-2-Read (heygetonmylevel included)",
     brain: "time-2-read",
-    owner: { name: "Lena", title: "General Manager, Time-2-Read" },
+    owner: GROWTH_OWNER,
     grid: ["Time-2-Read"],
     scorecard: { rows: ["t2r-parent-signups", "t2r-institutional"] },
     never: "No online promotion (partnerships only, 23 Nov 2026); heygetonmylevel is never an outreach target; children's names never reach a model.",
@@ -67,7 +74,7 @@ export const ROSTER = Object.freeze([
     key: "industry-guides",
     name: "Industry Guides",
     brain: "spry",
-    owner: { name: "Renee", title: "General Manager, Industry Guides" },
+    owner: GROWTH_OWNER,
     grid: ["Industry Guides"],
     scorecard: { rows: ["industry-guides-leads"] },
     never: "Client and friends' sites are never read or reported here; outreach stays Monique's.",
@@ -76,7 +83,7 @@ export const ROSTER = Object.freeze([
     key: "youtube",
     name: "YouTube (How We Know, Whisper Almanac)",
     brain: "spry",
-    owner: { name: "Jade", title: "General Manager, YouTube" },
+    owner: GROWTH_OWNER,
     grid: ["How We Know", "Whisper Almanac"],
     scorecard: { rows: ["how-we-know-youtube", "whisper-almanac-youtube"] },
     never: "Comments are answered only on her word (Monique's Wednesday duty).",
@@ -85,7 +92,7 @@ export const ROSTER = Object.freeze([
     key: "kdp",
     name: "KDP books",
     brain: "spry",
-    owner: { name: "Ruth", title: "General Manager, KDP Books" },
+    owner: GROWTH_OWNER,
     grid: [],
     scorecard: { rows: ["kdp-batch1-keepmyproof", "kdp-batch1-aplayermode", "kdp-batch1-time2read", "kdp-batch1-wedding", "kdp-batch1-uscisexam"] },
     never: "Never publishes past Amazon's ~2 new titles a week; never spends money on ads.",
@@ -136,13 +143,13 @@ export const businessKit = (roster = ROSTER, gridSites = []) => roster.map((e) =
 
 /**
  * What is wrong with the roster against the lists it relies on. Empty means every business has all five
- * parts. `env`: { brainSlugs, scorecardRows (the manifest's rows), gridSites, fileExists(path), otherNames,
- * seats: [{ id, name }] (the employees the migrations seat), duties: [{ id, owner, localJob }] }.
+ * parts. `env`: { brainSlugs, scorecardRows (the manifest's rows), gridSites, fileExists(path),
+ * team: [{ id, name }] (the active seats as the migrations leave them, merged or retired ones out),
+ * duties: [{ id, owner, localJob }] }.
  */
 export function kitProblems(roster, env) {
   const out = [];
   const keys = new Set();
-  const names = new Set((env.otherNames ?? []).map((n) => n.toLowerCase()));
   const rowsById = new Map((env.scorecardRows ?? []).map((r) => [r.id, r]));
   for (const e of roster) {
     const at = `business ${e?.key ?? "(no key)"}`;
@@ -150,10 +157,7 @@ export function kitProblems(roster, env) {
     if (keys.has(e.key)) out.push(`${at}: listed twice`);
     keys.add(e.key);
     const n = e.owner?.name ?? "";
-    if (!n || !e.owner?.title) out.push(`${at}: an owner needs a name and a title`);
-    else if (/^[PW]/i.test(n)) out.push(`${at}: owner ${n} starts with P or W, the West Peek OS pattern`);
-    else if (names.has(n.toLowerCase())) out.push(`${at}: owner name ${n} is already taken`);
-    names.add(n.toLowerCase());
+    if (!n || !e.owner?.title || !e.owner?.seat) out.push(`${at}: an owner needs a seat, a name and a title`);
     if (!(env.brainSlugs ?? []).includes(e.brain)) out.push(`${at}: brain ${e.brain} is not a business brain`);
     const ids = scorecardIds(e);
     const nrIds = new Set(e.scorecard?.newRow ? [e.scorecard.newRow.id] : []);
@@ -176,9 +180,10 @@ export function kitProblems(roster, env) {
     if (!kit.loop.signals.length) out.push(`${at}: its daily loop would read nothing`);
     if (!env.fileExists?.(kit.playbook)) out.push(`${at}: no playbook at ${kit.playbook}`);
     if (!env.fileExists?.(`scripts/ops/${kit.loop.script}`)) out.push(`${at}: no loop script at scripts/ops/${kit.loop.script}`);
-    const seat = (env.seats ?? []).find((s) => s.id === kit.seat);
-    if (!seat) out.push(`${at}: ${n} is not seated (no employee ${kit.seat} in the migrations)`);
-    else if (seat.name !== n) out.push(`${at}: seat ${kit.seat} is named ${seat.name}, the roster says ${n}`);
+    // The owner is someone on the CURRENT team (an active seat), never a new name: her 4 Dec 2026 ruling.
+    const seat = (env.team ?? []).find((s) => s.id === kit.seat);
+    if (!seat) out.push(`${at}: owner ${n} (${kit.seat || "no seat"}) is not on the current Boss OS team`);
+    else if (seat.name !== n) out.push(`${at}: seat ${kit.seat} is ${seat.name}, the roster says ${n}`);
     const duty = (env.duties ?? []).find((d) => d.id === kit.loop.duty);
     if (!duty) out.push(`${at}: no daily loop duty ${kit.loop.duty} in the migrations`);
     else {
@@ -187,6 +192,29 @@ export function kitProblems(roster, env) {
     }
   }
   return out;
+}
+
+/**
+ * The Boss OS names on the team brain (`team`, "Who's who"): the bold first cell of each row of the
+ * "## Boss OS" table. null when the text is missing or carries no Boss OS row: UNREAD, never "nobody".
+ */
+export function teamFromBrain(md) {
+  const text = String(md ?? "");
+  const at = text.search(/^## Boss OS\b/m);
+  if (at < 0) return null;
+  const rest = text.slice(at + 3);
+  const end = rest.search(/^## /m);
+  const section = end < 0 ? rest : rest.slice(0, end);
+  const names = [...section.matchAll(/^\|\s*\*\*([^*|]+)\*\*\s*\|/gm)].map((m) => m[1].trim());
+  return names.length ? names : null;
+}
+
+/** Owners on the roster the team brain does not list. `team` null → one UNREAD line, never a pass. */
+export function ownersOffTeam(roster, team) {
+  if (!Array.isArray(team) || team.length === 0) return ["UNREAD: the team brain could not be read, so no owner was checked"];
+  const on = new Set(team.map((n) => String(n).toLowerCase()));
+  return roster.filter((e) => !on.has(String(e.owner?.name ?? "").toLowerCase()))
+    .map((e) => `business ${e.key}: owner ${e.owner?.name || "(none)"} is not on the team brain's Boss OS list`);
 }
 
 /** The scorecard manifest with every roster `newRow` written in (existing start dates kept). Pure. */

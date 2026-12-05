@@ -15,6 +15,8 @@ import {
   authenticationVerdict, extractAddress, isOwner,
   replyBody, routeToSeat, seatByAddress, seatTag, strippedSubject,
   type BossRoute, type BossSeat,
+  holdForOffDesk,
+  offDesk,
 } from "../../../shared/boss/intake/mail.mjs";
 import { parseLiveBook, readBookDirective } from "../../../shared/boss/intake/liveBook.mjs";
 import type { BookDirective } from "../../../shared/boss/intake/liveBook.mjs";
@@ -192,6 +194,14 @@ export async function activeRoster(env: Env): Promise<BossSeat[]> {
     )
     .all<BossSeat>();
   return (results ?? []).filter((s) => s.name && s.id);
+}
+
+/** Seats merged into another (their old name and the seat that carries their work), for holdForOffDesk. */
+export async function mergedDesks(env: Env): Promise<Array<{ name: string; into_id: string }>> {
+  const { results } = await env.DB
+    .prepare(`SELECT name, merged_into AS into_id FROM employees WHERE lifecycle = 'merged' AND merged_into IS NOT NULL`)
+    .all<{ name: string; into_id: string }>();
+  return (results ?? []).filter((m) => m.name && m.into_id);
 }
 
 export interface BossMailMessage {
@@ -876,12 +886,15 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
       ...localFiles.unopened.filter((file) => file.audio).map(({ filename }) => `Recording attached: ${filename}.`),
       ...(oversize ? [objectKey ? "The original message was archived without decoding." : "This message was too large to decode and the archive was unavailable."] : []),
     ].filter(Boolean).join("\n\n");
+    // Her tag or address named a desk that folded or is off (Noelle until her word): Simone reads why first.
+    const desk = holdForOffDesk(routeToSeat(`${herSubject}\n${writtenByOwner}`, roster, to)!, { to, text: `${herSubject}\n${writtenByOwner}`, roster, merged: await mergedDesks(env) });
+    const deskNote = desk.held || desk.folded ? `Desk note: ${desk.why}` : null;
     const identity = messageId ? JSON.stringify([sender, messageId]) : mailId;
     const taskId = await fileSimoneMessage(env, {
       source: "boss_inbound_mail", subject: subject || "Message to Simone",
       ...(viaConsole ? { console: true } : {}),
       body: [simoneThread ? "" : herSubject, writtenByOwner].filter(Boolean).join("\n\n"),
-      context, has_mail_material: hasMailMaterial,
+      context: [deskNote, context].filter(Boolean).join("\n\n"), has_mail_material: hasMailMaterial,
       ...(threadJobs.length ? { thread_jobs: threadJobs } : {}),
       // No model could check this email for her stop: Simone's reply carries the line (replySimone), in code.
       ...(said.stopUnread ? { stop_unread: true as const } : {}),
@@ -1032,7 +1045,10 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   const notBeforeMs = notBefore ? Date.parse(notBefore.at) : null;
 
   const haystack = `${subject}\n${own}`;
-  const route = routeToSeat(haystack, roster, to)!;
+  // A folded desk reaches the seat it merged into; a desk that is off (Noelle until her word) goes to Simone with
+  // a note (holdForOffDesk). Nothing below may hand the work back to an off desk: `routable` leaves them out.
+  const route = holdForOffDesk(routeToSeat(haystack, roster, to)!, { to, text: haystack, roster, merged: await mergedDesks(env) });
+  const routable = roster.filter((s) => !offDesk(s.name));
 
   /*
    * ─── "ROUTE THIS TO WHOMEVER SHOULD HANDLE THIS" ──────────────────────────
@@ -1052,12 +1068,12 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
    * seat list stays derived — an empty department leaves the message exactly where it was.
    */
   let handoffNote: string | null = null;
-  const handoff = handoffFor({
+  const handoff = route.held ? null : handoffFor({
     text: own, subject: trueSubject, fromDepartment: route.seat.department ?? "",
     outcome: route.outcome,
   });
   if (handoff) {
-    const seat = seatInDepartment(roster, handoff.department);
+    const seat = seatInDepartment(routable, handoff.department);
     if (seat && seat.id !== route.seat.id) {
       handoffNote =
         `${route.seat.name} handed this to ${seat.name} (${seat.role}) on arrival, because `
@@ -1433,8 +1449,8 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
     first = await reading.read();
     due = await reading.dueAt();
     briefBlock = first?.brief ? briefForTask(first.brief, first.reader) : first?.stop ?? null;
-    triaged = route.outcome === "DEFAULTED" && !handoffNote && !followed && Boolean(readable || subject)
-      ? triage({ subject: trueSubject, text: own || trueSubject, roster, asks: first?.brief?.asks ?? null })
+    triaged = route.outcome === "DEFAULTED" && !route.held && !handoffNote && !followed && Boolean(readable || subject)
+      ? triage({ subject: trueSubject, text: own || trueSubject, roster: routable, asks: first?.brief?.asks ?? null })
       : [];
     if (triaged.length) await admitTriaged();
     else try {
