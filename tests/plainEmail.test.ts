@@ -21,7 +21,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { plainProblems, fromLegacy, layoutEmail, layoutProblem, lineProblems, JARGON, cleanSubject, cleanText, refsIn, DECIDE_HEADING, NOTHING_TO_DECIDE, simplifyForOwner, MAX_TEXT_CHARS, KEPT_CAPITALS } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail, namesOnce, postEmployeeMail, mailGate, plainOrSimplified } from "../scripts/ops/notify.mjs";
-import { INBOX } from "../scripts/validate/email-plain.mjs";
+import { INBOX, LIVE_LINES, jargonShapes, COMMAND_CORPUS } from "../scripts/validate/email-plain.mjs";
 
 const ROOT = join(__dirname, "..");
 
@@ -689,5 +689,32 @@ describe("the Details box can sit above Decide, for one email only (Noelle's pos
     expect(laid.html.indexOf(">The two ideas<")).toBeGreaterThan(-1);
     expect(laid.html.indexOf(">The two ideas<")).toBeLessThan(laid.html.indexOf("Decide (1)"));
     expect(laid.text).not.toMatch(/^Details:/m);
+  });
+});
+
+describe("the cleaner runs to a fixed point, so its output always passes the gate (5 Dec 2026: a notices line lost to \"lane\")", () => {
+  it("every JARGON word inside snake_case comes out plain", () => {
+    for (const j of JARGON) {
+      const w = (j.sample.match(j.ban) ?? [j.sample])[0].trim().replace(/\s+/g, "_");
+      expect(lineProblems(`The run read automation_${w}_today and stopped.`), j.ban.source).toEqual([]);
+    }
+  });
+  it("every generated shape and every line dropped that day passes", () => {
+    for (const { line } of jargonShapes()) expect(lineProblems(line), line).toEqual([]);
+    for (const line of LIVE_LINES) expect(lineProblems(line), line).toEqual([]);
+    expect(cleanText(LIVE_LINES[0])).toContain("(automation job no model calls today)");
+  });
+  it("\"(#737 lands)\" reads \"(the change lands)\" and trips no PR-number problem; \"(#737)\" still goes whole", () => {
+    expect(cleanText("row reaches main (#737 lands): working")).toBe("row reaches main (the change lands): working");
+    expect(lineProblems("row reaches main (#737 lands): working")).toEqual([]);
+    expect(cleanText("Fixed it (#737).")).toBe("Fixed it.");
+  });
+  it("lower-case \"named stop\" is cleaned like the capitals", () => {
+    expect(lineProblems("the named_stop fired")).toEqual([]);
+    expect(cleanText("the named stop fired")).not.toMatch(/named stop/i);
+  });
+  it("cleaning twice changes nothing", () => {
+    const corpus = [...LIVE_LINES, ...COMMAND_CORPUS, ...jargonShapes().map((x) => x.line), ...JARGON.map((j) => j.sample), "PLEASE READ THIS NOTE NOW", "Mac disk: 15 GB free at 14:05 UTC (PR #112)."];
+    for (const x of corpus) expect(cleanText(cleanText(x)), x).toBe(cleanText(x));
   });
 });

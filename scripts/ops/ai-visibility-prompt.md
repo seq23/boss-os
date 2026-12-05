@@ -13,7 +13,7 @@ nowhere, and to read the MEANING of each answer that named us (recommended? a wr
 question with what the site does, and propose buyer words. If a reply is `{"error": …}` or a NAMED
 STOP, that site's block is a stop (step 2e).
 
-Make independent calls in the same turn: all seven trackers together, then every site's estimate,
+Make independent calls in the same turn: every tracker together, then every site's estimate,
 Search Console, results and sources together, then the next pages, then every answer that named us.
 Never write a person's name or an email address.
 

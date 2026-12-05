@@ -16,6 +16,8 @@ export interface LaidOutEmail { subject: string; text: string; html: string; ref
 export const ACRONYMS: Set<string>;
 /** Phrases kept in capitals wherever she reads them; the cleaner and the subject gate both read it. */
 export const KEPT_CAPITALS: readonly string[];
+export const BARE_PR_RE: RegExp;
+export const MAX_CLEAN_ROUNDS: number;
 export const JARGON: Array<{ ban: RegExp; find: RegExp; plain: string | ((...a: string[]) => string); sample: string }>;
 export const REF_RE: RegExp;
 export const REF_CODE_RE: RegExp;

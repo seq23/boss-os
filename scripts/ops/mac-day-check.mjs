@@ -37,9 +37,11 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".
 // LIGHT, behind mac-window, installed by west-peek-os `npm run launchd:install:local-jobs`, 22 Nov 2026). The seat
 // claimer and the Meet listener are West Peek OS daemons this check does not schedule.
 export const FAMILIES = /^(com\.seq\.|com\.howweknow\.|ventures\.westpeek\.os\.local-jobs$)/;
-// Jobs her rules leave exactly as they are (21 Nov 2026: "dont ... put the pause back"): the 00:05 tool that
-// ends her pauses is not rewritten, so it carries no guard and no row. Its slots are still checked.
-export const LEFT_AS_IS = new Set(["com.seq.resume-paused-jobs"]);
+// Jobs her rules leave exactly as they are (21 Nov 2026: "dont ... put the pause back"): the daily 06:40 tool
+// that ends her pauses (com.seq.resume-paused, seq-bin, 4 Dec 2026; it replaced the 00:05 one-shot
+// com.seq.resume-paused-jobs) never runs behind mac-window, so a pause can never hold its own resumer. Its
+// slots are still checked.
+export const LEFT_AS_IS = new Set(["com.seq.resume-paused"]);
 // The Mac's day is the one table in src/shared/boss/schedule/clock.mjs (MAC_WINDOWS), never restated here.
 const REST = MAC_REST;
 const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;

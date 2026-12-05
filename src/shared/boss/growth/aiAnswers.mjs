@@ -32,8 +32,10 @@ export const WEEK_MAX_AGE_DAYS = 8;
 export const MIN_COMPLETED_SHARE = 0.75;
 /** At most this many prompts a site (her plan: 10-15). */
 export const MAX_PROMPTS = 15;
-/** Her plan is ~432 credits a week (6 sites × 12 prompts × 3 engines × 2); 500 is the hard stop (A8). */
-export const OVER_PLAN_CREDITS = 500;
+/** Her plan was ~432 credits a week (6 sites × 12 prompts × 3 engines × 2); 500 was the hard stop (A8). 600 since 5 Dec 2026:
+ * eight sites (We Keep You Spry, then billionairehighperformancecoach.com as aplayermode.com's sister, her ruling "whatever
+ * we do for apm we should do fir it") come to ~564 a week, inside her 10,000-credit monthly OpenSEO plan (spry brain, 18 Nov). */
+export const OVER_PLAN_CREDITS = 600;
 
 /** The named stops a site's week can end on. Every one is "not read". */
 export const STOPS = Object.freeze({
@@ -53,7 +55,8 @@ export const STOPS = Object.freeze({
 });
 
 /**
- * The seven selling sites (We Keep You Spry added 5 Dec 2026, a focus bet with no AI answer tracking until then): host → business (the scoreboard and roster key) and whether the site runs
+ * The eight selling sites (We Keep You Spry added 5 Dec 2026, a focus bet with no AI answer tracking until then;
+ * billionairehighperformancecoach.com the same day, aplayermode.com's sister site and its own Search Loop): host → business (the scoreboard and roster key) and whether the site runs
  * the search loop (it then reads its OWN misses through GET ai-misses). aplayermode.com has no loop:
  * its search-loop config belongs to another domain (A6), so its OWN misses are Director to-dos.
  */
@@ -64,6 +67,7 @@ export const AI_SITES = Object.freeze({
   "keepmyproof.com": Object.freeze({ business: "keepmyproof", repo: "keepmyproof", loop: true }),
   "peacebestillapp.com": Object.freeze({ business: "peace-be-still", repo: "peace-be-still", loop: true }),
   "aplayermode.com": Object.freeze({ business: "a-player-mode", repo: "sprylabs-hpc-site", loop: false }),
+  "billionairehighperformancecoach.com": Object.freeze({ business: "a-player-mode", repo: "sprylabs-hpc-site", loop: true }),
   "wekeepyouspry.com": Object.freeze({ business: "we-keep-you-spry", repo: "WKYS", loop: true }),
 });
 
@@ -88,6 +92,9 @@ export const AI_CAPABILITIES = Object.freeze({
   "peacebestillapp.com": Object.freeze([cap("sleep-scripture", "Bedtime scripture, prayers and stories"), cap("bible-chat", "Bible chat and an AI Bible"),
     cap("anxiety-calm", "Verses and calm for anxiety"), cap("black-bible-history", "Black history and people in the Bible"), cap("mindset", "Mindset and daily declarations")]),
   "aplayermode.com": Object.freeze([cap("ai-coach", "The AI chat you use, set up as a coach"), cap("focus", "Beating procrastination and task paralysis"),
+    cap("founder-load", "Founder burnout and mental load"), cap("accountability", "An accountability partner")]),
+  // aplayermode.com's sister site (her ruling: BHPC mirrors A Player Mode), framed for high performers.
+  "billionairehighperformancecoach.com": Object.freeze([cap("high-performance-coach", "An AI high-performance coach"), cap("focus", "Focus and deep work for high performers"),
     cap("founder-load", "Founder burnout and mental load"), cap("accountability", "An accountability partner")]),
   "wekeepyouspry.com": Object.freeze([cap("ai-blueprint", "A personal AI plan (the Blueprint)"), cap("ai-business-case", "AI business case and ROI"),
     cap("team-workflows", "AI for a department's workflows"), cap("solo-ai", "AI for solopreneurs and personal admin")]),

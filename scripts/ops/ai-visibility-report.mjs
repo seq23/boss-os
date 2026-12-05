@@ -34,7 +34,7 @@
  * The weekly estimate is read by CODE from the stash (`estimatesFromStash`, 2 Dec 2026), never from a line
  * the session printed, and is summed over the sites that have a weekly check to price: a site with no OpenSEO
  * project or tracker is named as not priced. A tracked site with no readable estimate, or nothing priceable at
- * all, is [OPENSEO_ESTIMATE_UNREAD]; over 500 credits is NAMED STOP [OPENSEO_OVER_PLAN] and an Open Loops row
+ * all, is [OPENSEO_ESTIMATE_UNREAD]; over 600 credits (OVER_PLAN_CREDITS) is NAMED STOP [OPENSEO_OVER_PLAN] and an Open Loops row
  * (the intake), cleared again on a week within plan.
  *
  * RULE 0. Prints `OUTPUT <n> sites_read`. No site read at all → exit 9 with the named stops; a money
@@ -43,7 +43,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { AI_CAPABILITIES, AI_SITES, STOPS, creditsProblem, pageOnHost, planProblem, prefixOk, readSite, sessionTranscript } from "../../src/shared/boss/growth/aiAnswers.mjs";
+import { AI_CAPABILITIES, AI_SITES, OVER_PLAN_CREDITS, STOPS, creditsProblem, pageOnHost, planProblem, prefixOk, readSite, sessionTranscript } from "../../src/shared/boss/growth/aiAnswers.mjs";
 import { strengthenedOf, weekFor } from "../../src/shared/boss/searchLoop/week.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
 import { bossApi } from "./lib/duty-kit.mjs";
@@ -303,12 +303,12 @@ export async function post(logFile, stateFile, { api, stashFile = null } = {}) {
     rc = rc || 10;
     if (plan.total !== null) await boss.post("/open-loops/intake", {
       repo: REPO, stop: "OPENSEO_OVER_PLAN", business: "spry", owner: "claude",
-      title: `OpenSEO's weekly AI answers checks would cost ${plan.total} credits, over the 500 plan`,
-      finish_line: "The weekly checks together estimate 500 credits or less (fewer prompts, or her yes to more)",
+      title: `OpenSEO's weekly AI answers checks would cost ${plan.total} credits, over the ${OVER_PLAN_CREDITS} plan`,
+      finish_line: `The weekly checks together estimate ${OVER_PLAN_CREDITS} credits or less (fewer prompts, or her yes to more)`,
       next_step: "Trim the largest tracker's prompts in OpenSEO, or ask her whether the plan grows",
     });
   } else {
-    console.log(`weekly estimate ${plan.total} credits across ${plan.priced.length} sites, within the 500 plan${notPriced ? `; not priced: ${notPriced}` : ""}`);
+    console.log(`weekly estimate ${plan.total} credits across ${plan.priced.length} sites, within the ${OVER_PLAN_CREDITS} plan${notPriced ? `; not priced: ${notPriced}` : ""}`);
     // Clearing an old over-plan row is best effort: a failed clear leaves her row open (never a false "fine").
     await boss.post("/open-loops/intake", { repo: REPO, stop: "OPENSEO_OVER_PLAN", cleared: true }).catch((e) => console.log(`note: the over-plan row could not be cleared (${String(e?.message ?? e).slice(0, 120)}); the next run retries`));
   }

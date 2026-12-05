@@ -6,7 +6,8 @@
  * login Keychain is shut: her GitHub item and every other sign-in stay out of reach of agy and every command it
  * runs. agy then keeps its sign-in in its own file store in that home, holding only Antigravity's sign-in.
  *
- *   npm run noelle:agy-signin            Sequoia, once: agy opens inside the same walls; she signs in in the browser.
+ *   npm run noelle:agy-signin            Sequoia, once: agy opens inside the same walls, plus her terminal (signinWalls:
+ *                                        allowPty, the sign-in only); she signs in in the browser and pastes any code.
  *   npm run noelle:agy-signin -- --check read-only: inside the walls, her GitHub item is NOT found and agy is signed
  *                                        in. Prints the two results and OUTPUT, or the NAMED STOP; never a secret.
  * Uses her rendered settings (~/.boss-os/noelle/settings.json, written by every wake). Exit 0 only when both hold.
@@ -15,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { herRoots, agyLaneSetup, agyChecks, agyGate, srtProbe, writeLaneWalls, SRT, KEYCHAIN_CANARY } from "./lib/noelle-lane.mjs";
+import { herRoots, agyLaneSetup, agyChecks, agyGate, srtProbe, writeLaneWalls, signinWalls, SRT, KEYCHAIN_CANARY } from "./lib/noelle-lane.mjs";
 
 const fail = (code, why) => { console.log(`NAMED STOP [${code}] ${why}`); console.log("OUTPUT 0"); process.exit(3); };
 const settings = process.env.NOELLE_SETTINGS || join(homedir(), ".boss-os", "noelle", "settings.json");
@@ -33,8 +34,11 @@ writeLaneWalls(lane);
 const cd = lane.home;
 
 if (!process.argv.includes("--check")) {
-  console.log("agy opens inside Noelle's lane walls. Sign in with the account her lane should use, then type /exit.");
-  spawnSync(SRT, ["--settings", lane.file, "--", lane.bin], { stdio: "inherit", env: lane.env, cwd: cd });
+  // Her sign-in only: the same walls with the terminal let through (signinWalls); the check below runs without it.
+  const signin = signinWalls(lane);
+  writeLaneWalls(signin);
+  console.log("agy opens inside Noelle's lane walls. Sign in with Google in the browser that opens (if it shows a code, paste it here), then type /exit.");
+  spawnSync(SRT, ["--settings", signin.file, "--", signin.bin], { stdio: "inherit", env: signin.env, cwd: cd });
 }
 const c = agyChecks({ ...lane, cd });
 console.log(`keychain inside the walls: ${KEYCHAIN_CANARY} ${c.keychain.status === 0 ? "FOUND" : c.keychain.status === 44 ? "not found" : `unknown (exit ${c.keychain.status})`}`);
