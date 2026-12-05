@@ -69,6 +69,13 @@ UNPROVEN until remote credentials exist.
 - `node scripts/backup/prove-restore.mjs` — scripted proof: insert proof event →
   backup → wipe → restore → read back. Last run: PASSED against the full 0001–0012
   schema, 2026-08-12 (see IMPLEMENTATION_LEDGER).
+- **The production nightly copy** (R2 `snapshots/<iso>-<id>.json`, one row in `vault_snapshots`) is
+  written in pages and 8 MiB parts and read back streamed (Verify and the Worker drill: hash and every
+  table's row count, never the whole file in memory). The proof that it restores is
+  `npm run backup:vault-drill` on the Mac: the newest complete copy, its size and SHA-256 checked,
+  loaded into a scratch SQLite with production's schema, every table counted back. A copy over 24 MB
+  is too big for the Worker's own restore route, which refuses it by name; restore it on the Mac
+  from the download.
 
 ## Later-phase recovery (approved plan §16.7 — NOT yet available)
 

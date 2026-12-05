@@ -17,6 +17,12 @@ written in 8 MiB parts, so no single D1 read or Worker holds the whole file (4 D
 over a 70 MB table failed it every night from 6 Nov). A failed, stuck, missing or near-empty copy is a
 Notices line the same day (`vaultBackupCheck`, `src/worker/boss/alarms/kendra.ts`, hourly).
 
-- `npm run -s vault:run -- node scripts/backup/vault-drill.mjs` — restore the newest copy into a scratch
-  SQLite and count every table back (read-only against production). seq-bin's monthly
-  `restore-drill.sh` runs it as its `vault` drill.
+- `npm run backup:vault-drill` (the same as `npm run -s vault:run -- node scripts/backup/vault-drill.mjs`) —
+  restore the newest copy into a scratch SQLite and count every table back (read-only against
+  production). seq-bin's monthly `restore-drill.sh` runs it as its `vault` drill, and a repair job may
+  ask the runner for it (RUNBOOK, "Danielle may run").
+- Read back the same way it is written: the Vault screen's Verify and the Worker's drill stream the
+  file through `scanSnapshotStream` (hash and per-table row counts, one chunk held at a time) and check
+  every table against the counts recorded when the copy was taken. A restore inside the Worker reads
+  the file whole, so a copy over `MAX_RESTORE_BYTES` (24 MB) is refused by name before it is read;
+  restore one that size on the Mac from its download (`validate:snapshot-in-pages` holds all three).

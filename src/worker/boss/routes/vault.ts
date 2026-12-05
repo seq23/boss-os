@@ -409,6 +409,9 @@ const SNAPSHOT_VERSION = 2;
  */
 const MAX_RESTORE_STATEMENTS = 20_000;
 
+/** The largest file a restore reads whole into the Worker (128 MB of memory, and the file is parsed). */
+export const MAX_RESTORE_BYTES = 24_000_000;
+
 /**
  * The document vault — and it is empty by design rather than by accident, which it now says.
  *
@@ -1072,12 +1075,20 @@ vault.get("/snapshots/:id/download", async (c) => {
   });
 });
 
-/** Re-reads the object from R2 and re-hashes it. A snapshot nobody verified is a hope. */
+/**
+ * Re-reads the object from R2 and re-hashes it. A snapshot nobody verified is a hope.
+ *
+ * STREAMED, NEVER HELD WHOLE (4 Dec 2026). The nightly copy is written in parts because the
+ * database outgrew one read (#685); this route then read the same ~140 MB file back with
+ * `obj.text()` and `JSON.parse`, which a 128 MB Worker cannot hold. It now hashes and scans the
+ * file as it streams (`scanSnapshotStream`) and checks every table's rows against the counts
+ * recorded when the copy was taken.
+ */
 vault.get("/snapshots/:id/verify", async (c) => {
   const id = c.req.param("id");
   const row = await c.env.DB
-    .prepare(`SELECT id, r2_key, sha256, bytes FROM vault_snapshots WHERE id = ?`)
-    .bind(id).first<{ id: string; r2_key: string | null; sha256: string | null; bytes: number }>();
+    .prepare(`SELECT id, r2_key, sha256, bytes, table_counts FROM vault_snapshots WHERE id = ?`)
+    .bind(id).first<{ id: string; r2_key: string | null; sha256: string | null; bytes: number; table_counts: string | null }>();
   if (!row) throw notFound("No snapshot with that id");
   if (!row.r2_key) throw conflict("That snapshot never finished writing");
 
@@ -1085,20 +1096,162 @@ vault.get("/snapshots/:id/verify", async (c) => {
   if (!obj) {
     return ok(c, { id, ok: false, reason: "The snapshot file is missing from the vault bucket" });
   }
-  const text = await obj.text();
-  const computed = await sha256Hex(text);
-  const parsed = parseSnapshot(text);
+  const scan = await scanSnapshotStream(obj.body);
+  const countProblems = scan.ok ? recordedCountProblems(row.table_counts, scan.tables) : [];
+  const parseOk = scan.ok && countProblems.length === 0;
 
   return ok(c, {
     id,
-    ok: computed === row.sha256 && parsed.ok,
+    ok: scan.sha256 === row.sha256 && parseOk,
     declared_sha256: row.sha256,
-    computed_sha256: computed,
-    sha_match: computed === row.sha256,
-    parse: parsed.ok ? { ok: true, tables: Object.keys(parsed.tables).length, rows: parsed.totalRows } : { ok: false, reason: parsed.reason },
-    bytes: text.length,
+    computed_sha256: scan.sha256,
+    sha_match: scan.sha256 === row.sha256,
+    parse: parseOk
+      ? { ok: true, tables: Object.keys(scan.tables).length, rows: scan.totalRows }
+      : { ok: false, reason: scan.reason ?? countProblems.slice(0, 3).join("; ") },
+    bytes: scan.bytes,
   });
 });
+
+/** Tables whose rows in the file differ from the counts recorded when the copy was written. */
+function recordedCountProblems(recordedJson: string | null, found: Record<string, number>): string[] {
+  if (!recordedJson) return [];
+  let recorded: Record<string, number>;
+  try { recorded = JSON.parse(recordedJson); } catch { return ["The counts recorded with this snapshot are unreadable"]; }
+  const problems: string[] = [];
+  for (const [t, n] of Object.entries(recorded)) {
+    if (!(t in found)) problems.push(`Table ${t} was recorded but is not in the file`);
+    else if (found[t] !== Number(n)) problems.push(`Table ${t} holds ${found[t]} rows; ${n} were recorded`);
+  }
+  return problems;
+}
+
+export interface SnapshotScan {
+  ok: boolean;
+  reason?: string;
+  sha256: string;
+  bytes: number;
+  ts: number | null;
+  /** Rows per table, in file order. */
+  tables: Record<string, number>;
+  totalRows: number;
+  excludedLocalOnly: string[];
+}
+
+/**
+ * Hashes a snapshot file and reads its shape in one pass, holding one chunk at a time: the
+ * top-level `ts`, `excluded_local_only`, and each table under `tables` with its row count. The
+ * same answers `parseSnapshot` gives, in bounded memory, for a file of any size.
+ *
+ * Byte-level on purpose: every structural character of JSON is ASCII and every byte of a UTF-8
+ * multi-byte character is >= 0x80, so no character outside a string can be mistaken for one.
+ * Malformed structure (unbalanced brackets, text after the end, an unterminated string, a table
+ * that is not a list, a row that is not an object) is a failed scan with the reason named.
+ */
+export async function scanSnapshotStream(body: ReadableStream<Uint8Array>): Promise<SnapshotScan> {
+  const digest = sha256Stream();
+  const digestWriter = digest.getWriter();
+  const dec = new TextDecoder();
+  const tables: Record<string, number> = {};
+  const excluded: string[] = [];
+  let bytes = 0;
+  let totalRows = 0;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  let collect: number[] | null = null; // bytes of a short string we may need (keys, excluded names)
+  let lastString: string | null = null;
+  let key1: string | null = null; // the current key at the top level
+  let key2: string | null = null; // the current table name inside `tables`
+  let tablesDepth = 0; // 2 while inside the `tables` object, else 0
+  let sawTablesObject = false;
+  let excludedOpen = false;
+  let tableOpen: string | null = null;
+  let tsDigits = "";
+  let ended = false;
+  let reason: string | undefined;
+  const fail = (why: string) => { reason ??= why; };
+
+  const reader = body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    await digestWriter.write(value);
+    bytes += value.length;
+    if (reason) continue; // keep hashing; the shape is already judged
+    for (let i = 0; i < value.length; i++) {
+      const b = value[i]!;
+      if (inString) {
+        if (escaped) { escaped = false; collect?.push(b); continue; }
+        if (b === 0x5c) { escaped = true; collect?.push(b); continue; }
+        if (b === 0x22) {
+          inString = false;
+          lastString = collect ? JSON.parse(`"${dec.decode(new Uint8Array(collect))}"`) as string : null;
+          if (excludedOpen && depth === 2 && lastString !== null) excluded.push(lastString);
+          collect = null;
+          continue;
+        }
+        collect?.push(b);
+        continue;
+      }
+      if (b === 0x20 || b === 0x0a || b === 0x0d || b === 0x09) continue;
+      if (ended) { fail("The file has text after its end"); break; }
+      if (key1 === "ts" && depth === 1 && ((b >= 0x30 && b <= 0x39) || b === 0x2d || b === 0x2e)) { tsDigits += String.fromCharCode(b); continue; }
+      switch (b) {
+        case 0x22: // "
+          inString = true;
+          // Only strings that can be keys or table / excluded names are kept: never a row's text.
+          collect = depth <= 2 ? [] : null;
+          break;
+        case 0x3a: // :
+          if (depth === 1) { key1 = lastString; tsDigits = key1 === "ts" ? "" : tsDigits; }
+          else if (depth === 2 && tablesDepth === 2) key2 = lastString;
+          break;
+        case 0x2c: // ,
+          break;
+        case 0x7b: // {
+          if (depth === 0) { /* the document */ }
+          else if (depth === 1 && key1 === "tables") { tablesDepth = 2; sawTablesObject = true; }
+          else if (depth === 3 && tableOpen !== null) { tables[tableOpen]!++; totalRows++; }
+          else if (depth === 2 && tablesDepth === 2) fail(`Table ${key2} is not an array of rows`);
+          depth++;
+          break;
+        case 0x5b: // [
+          if (depth === 0) fail("The file is a list, so it is not a Boss OS snapshot");
+          else if (depth === 1 && key1 === "excluded_local_only") excludedOpen = true;
+          else if (depth === 2 && tablesDepth === 2 && key2 !== null) { tableOpen = key2; tables[key2] = 0; }
+          else if (depth === 3 && tableOpen !== null) fail(`Table ${tableOpen} holds a row that is not an object`);
+          depth++;
+          break;
+        case 0x7d: // }
+        case 0x5d: // ]
+          depth--;
+          if (depth < 0) { fail("The file is not valid JSON"); break; }
+          if (depth === 1 && tablesDepth === 2 && b === 0x7d) tablesDepth = 0;
+          if (depth === 1 && excludedOpen) excludedOpen = false;
+          if (depth === 2 && tableOpen !== null) tableOpen = null;
+          if (depth === 0) ended = true;
+          break;
+        default:
+          // A bare value (number, true, false, null). Inside `tables` a table's value must be a list.
+          if (depth === 2 && tablesDepth === 2) fail(`Table ${key2} is not an array of rows`);
+          else if (depth === 3 && tableOpen !== null) fail(`Table ${tableOpen} holds a row that is not an object`);
+          break;
+      }
+      if (reason) break;
+    }
+  }
+  await digestWriter.close();
+  const sha256 = hex(await digest.digest);
+  if (!reason && (!ended || inString)) fail("The file is not valid JSON");
+  if (!reason && !sawTablesObject) {
+    fail("The file has no `tables` object, so it is not a Boss OS snapshot");
+  }
+  const tsNum = tsDigits ? Number(tsDigits) : NaN;
+  return reason
+    ? { ok: false, reason, sha256, bytes, ts: null, tables: {}, totalRows: 0, excludedLocalOnly: [] }
+    : { ok: true, sha256, bytes, ts: Number.isFinite(tsNum) ? tsNum : null, tables, totalRows, excludedLocalOnly: excluded };
+}
 
 interface ParsedSnapshot {
   ok: boolean;
@@ -1177,6 +1330,21 @@ vault.post("/restore", async (c) => {
       .prepare(`SELECT r2_key, sha256 FROM vault_snapshots WHERE id = ? AND status = 'complete'`)
       .bind(body.snapshot_id).first<{ r2_key: string; sha256: string | null }>();
     if (!row?.r2_key) throw notFound("No completed snapshot with that id");
+    /*
+     * ASKED BEFORE IT IS READ. A restore runs in one transaction and must hold the whole file to
+     * build it; the nightly copy is now far bigger than a Worker can hold (~140 MB, 4 Dec 2026), and
+     * reading it would kill the Worker mid-request with nothing said. Over the ceiling it is refused
+     * by name, and the restore that works at that size is named: on her Mac, from the download.
+     */
+    const head = await c.env.VAULT.head(row.r2_key);
+    if (!head) throw notFound("The snapshot record exists but its file is missing from the vault bucket");
+    if (head.size > MAX_RESTORE_BYTES) {
+      throw new AppError(
+        413,
+        `This snapshot is ${(head.size / 1e6).toFixed(1)} MB, over the ${MAX_RESTORE_BYTES / 1e6} MB a restore inside Boss OS can hold`,
+        "Nothing was written. Restore it on the Mac from its download; scripts/backup/vault-drill.mjs proves a copy this size loads whole.",
+      );
+    }
     const obj = await c.env.VAULT.get(row.r2_key);
     if (!obj) throw notFound("The snapshot record exists but its file is missing from the vault bucket");
     text = await obj.text();
@@ -1352,9 +1520,9 @@ vault.post("/drill", async (c) => {
   const obj = await c.env.VAULT.get(snapshot.r2Key);
   if (!obj) throw new AppError(500, "The drill snapshot was written but could not be read back", "Check the R2 binding and bucket name.");
 
-  const text = await obj.text();
-  const computed = await sha256Hex(text);
-  const parsed = parseSnapshot(text);
+  // Streamed: the copy is too big to hold whole in a Worker (see the verify route).
+  const parsed = await scanSnapshotStream(obj.body);
+  const computed = parsed.sha256;
   /*
    * A DELIBERATE EXCLUSION IS NOT A MISSING TABLE.
    *
@@ -1365,8 +1533,10 @@ vault.post("/drill", async (c) => {
    */
   const excluded = new Set<string>((parsed.excludedLocalOnly ?? []) as string[]);
   const missing = SNAPSHOT_TABLES.filter((t) => !excluded.has(t) && !(t in (parsed.tables ?? {})));
+  // Every table holds the rows the writer counted as it wrote them: a part lost or cut short shows here.
+  const miscounted = Object.entries(snapshot.counts).filter(([t, n]) => t in parsed.tables && parsed.tables[t] !== n).map(([t]) => t);
 
-  const passed = computed === snapshot.sha256 && parsed.ok && missing.length === 0;
+  const passed = computed === snapshot.sha256 && parsed.ok && missing.length === 0 && miscounted.length === 0;
   const restoreId = newId("rst");
 
   await c.env.DB
@@ -1377,13 +1547,13 @@ vault.post("/drill", async (c) => {
     .bind(
       restoreId, Date.now(), snapshot.r2Key, snapshot.sha256, computed, parsed.ts ?? null,
       JSON.stringify(snapshot.counts), passed ? "verified" : "failed",
-      passed ? null : `sha_match=${computed === snapshot.sha256} parse_ok=${parsed.ok} missing=${missing.join(",")}`,
+      passed ? null : `sha_match=${computed === snapshot.sha256} parse_ok=${parsed.ok}${parsed.reason ? ` (${parsed.reason})` : ""} missing=${missing.join(",")} miscounted=${miscounted.join(",")}`,
     )
     .run();
 
   await logEvent(c.env.DB, {
     level: passed ? "info" : "error", scope: "vault", event: "restore_drill",
-    durationMs: Date.now() - started, detail: { passed, missing },
+    durationMs: Date.now() - started, detail: { passed, missing, miscounted },
   });
 
   return ok(c, {
@@ -1395,6 +1565,7 @@ vault.post("/drill", async (c) => {
     tables_covered: SNAPSHOT_TABLES.length - missing.length - excluded.size,
     tables_expected: SNAPSHOT_TABLES.length - excluded.size,
     missing_tables: missing,
+    miscounted_tables: miscounted,
     // Named rather than silent: a partial vault that does not say so is a full vault to whoever
     // reads it next.
     excluded_local_only: [...excluded],
