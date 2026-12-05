@@ -131,6 +131,16 @@ describe("the initialization engine", () => {
     expect(asked).toBe(0);
   });
 
+  it("a pick that breaks her rules twice locks nothing: PICK_REFUSED after one re-ask that names the refusal", async () => {
+    const asks: string[] = [];
+    const entry = entryOf(playbook({ channels: "search-pages [guide] (1st)" }));
+    const bad = JSON.stringify(pick([{ channel: "not-a-channel" }]));
+    await expect(pickChannels({ entry, md: brain(playbook()), read: () => brain(playbook()), ask: async (i: Record<string, unknown>) => { asks.push(String(i.instruction)); return { status: "ok", text: bad }; } }))
+      .rejects.toThrow(/NAMED STOP \[PICK_REFUSED\].*"not-a-channel" is not a channel name/);
+    expect(asks).toHaveLength(2);
+    expect(asks[1]).toMatch(/Your last pick was refused by her standing rules: .*not-a-channel/);
+  });
+
   it("a model outage locks nothing: MODEL_UNSURE, never a default pick", async () => {
     const entry = entryOf(playbook({ channels: "search-pages [guide] (1st)" }));
     await expect(pickChannels({ entry, md: brain(playbook()), read: () => brain(playbook()), ask: async () => ({ status: "unavailable" }) }))
