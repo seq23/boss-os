@@ -101,7 +101,7 @@ export async function noelleContext(env: Env, now = Date.now()) {
   let terms: ReturnType<typeof privateOnlyTerms> | null = null;
   try { terms = privateOnlyTerms(mds, playbook); } catch { terms = null; }
   const businesses = roster.map((e: any) => {
-    const pub = { key: e.key, label: e.label, brain: e.brain, home: e.home, tier: e.tier, strategy: e.strategy, customer: e.customer, offer: e.offer, bet: e.bet, good: e.good, kill: e.kill, learned: e.learned, notes: e.notes, limitsText: e.limitsText, channels: e.channels, languages: e.languages, limits: e.limits, season: e.season, paused: e.paused, problems: e.problems, linked: e.linked, linkedNotes: e.linkedNotes };
+    const pub = { key: e.key, label: e.label, brain: e.brain, home: e.home, tier: e.tier, strategy: e.strategy, customer: e.customer, offer: e.offer, bet: e.bet, good: e.good, kill: e.kill, learned: e.learned, notes: e.notes, limitsText: e.limitsText, channels: e.channels, languages: e.languages, limits: e.limits, season: e.season, paused: e.paused, plays: e.plays, problems: e.problems, linked: e.linked, linkedNotes: e.linkedNotes };
     const r = rulingsFor(e, mds[e.brain] ?? null, mds[e.home] ?? null);
     const text = [...r.own, ...r.shared].map((g: any) => `### ${g.heading}\n${g.body}`).join("\n\n");
     if (r.notRead) return { ...pub, rulings: "", held: `her rulings were not read (${r.notRead})` };

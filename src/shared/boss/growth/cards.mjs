@@ -13,9 +13,14 @@
  * brain does not have is refused (NO_PLAYBOOK), never created half-written: phase 1 writes the entries.
  *
  * The bet log (phase 3, bets.mjs and growth/bets.ts) fills the Bets tab in BET_COLUMNS' shape.
+ *
+ * THE PLAYS (5 Dec 2026): each card carries its entry's `- plays:` lines, read by roster.mjs parsePlays (the one
+ * parser), and Noelle's plays edit is applyPlays: it rewrites only that field, with her reason, through the
+ * brains' one save path (growth/playbookNotes.ts savePlays). Every other byte of the brain stays as it was.
  */
 import { sectionBody, stripConfidential } from "../brains/brain.mjs";
 import { BUSINESS_MAP, findEntry, reasonOf } from "../businessMap.mjs";
+import { parsePlays, PLAY_PARTS, PLAY_STATUSES } from "./roster.mjs";
 
 export const NOTES_FIELD = "sequoia's notes";
 /** The 10 playbook fields (plan section 2), in the plan's order: [field name in the brain, label on the card]. */
@@ -64,8 +69,8 @@ export function parseEntries(lines, from = 0, to = lines.length) {
     if (h) { if (cur) cur.end = i; cur = { label: h[1], key: null, start: i, end: to, fields: {} }; out.push(cur); last = null; continue; }
     if (!cur) continue;
     const f = FIELD_RE.exec(line);
-    if (f) { last = f[1].toLowerCase().trim(); cur.fields[last] = { first: f[2].trim(), more: [], at: i }; if (last === "key") cur.key = f[2].trim().toLowerCase(); continue; }
-    if (/^\s+\S/.test(line) && last) cur.fields[last].more.push(line);
+    if (f) { last = f[1].toLowerCase().trim(); cur.fields[last] = { first: f[2].trim(), more: [], at: i, end: i + 1 }; if (last === "key") cur.key = f[2].trim().toLowerCase(); continue; }
+    if (/^\s+\S/.test(line) && last) { cur.fields[last].more.push(line); cur.fields[last].end = i + 1; }
     else if (line.trim()) last = null;
   }
   return out;
@@ -143,14 +148,15 @@ export function growthCards(reads, map = BUSINESS_MAP) {
     const entries = range ? parseEntries(lines, range[0], range[1]) : [];
     const found = entriesFor(home, entries, map);
     if (!found.length && !home.hasUnits) {
-      cards.push({ ...base, key: home.key, label: home.label, unread: null, playbook: false, fields: [], missing: PLAYBOOK_FIELDS.map(([, l]) => l), notes: [] });
+      cards.push({ ...base, key: home.key, label: home.label, unread: null, playbook: false, fields: [], missing: PLAYBOOK_FIELDS.map(([, l]) => l), notes: [], plays: [], playProblems: [] });
     }
     for (const e of found) {
       const fields = PLAYBOOK_FIELDS.filter(([n]) => n !== NOTES_FIELD && e.fields[n] && !PLACEHOLDER_RE.test(fieldText(e.fields[n]))).map(([n, label]) => ({ name: n, label, text: fieldText(e.fields[n]) }));
       const missing = PLAYBOOK_FIELDS.filter(([n]) => n !== NOTES_FIELD && !fields.some((f) => f.name === n)).map(([, l]) => l);
+      const plays = e.fields.plays ? parsePlays(e.fields.plays.first, e.fields.plays.more) : { plays: [], problems: [] };
       cards.push({
         ...base, key: e.cardKey, label: e.cardKey === home.key ? home.label : e.label, unread: null, playbook: true,
-        fields, missing, notes: notesOf(e.fields[NOTES_FIELD]), ...(e.doubled ? { problem: `${e.label} has two playbook entries in the ${home.brain} brain; the first is shown` } : {}),
+        fields, missing, notes: notesOf(e.fields[NOTES_FIELD]), plays: plays.plays, playProblems: plays.problems, ...(e.doubled ? { problem: `${e.label} has two playbook entries in the ${home.brain} brain; the first is shown` } : {}),
       });
     }
   }
@@ -202,4 +208,58 @@ export function addNote(md, card, text, day, map = BUSINESS_MAP) {
     lines.splice(at, 0, `- ${NOTES_FIELD}: ${NOTES_HEADER}`, ...add);
   }
   return { md: lines.join("\n"), already: false };
+}
+
+/** The most plays one entry holds, and the longest part: a play line is read on a phone. */
+export const PLAYS_MAX = 20;
+export const PLAY_PART_MAX = 300;
+export const PLAYS_FIELD = "plays";
+const PLAY_KEYS = Object.freeze(["channel", "series", "cadence", "madeBy", "judgedOn", "status"]);
+
+/** One play as its brain line. Refuses (BAD_PLAY) a part that is empty, too long or carries a "|"; never trims it into sense. */
+export function playLine(p, i = 0) {
+  const parts = PLAY_KEYS.map((k) => String(p?.[k] ?? "").replace(/\s+/g, " ").trim());
+  const name = (k) => PLAY_PARTS[PLAY_KEYS.indexOf(k)];
+  PLAY_KEYS.forEach((k, j) => {
+    if (!parts[j]) throw new NoteError("BAD_PLAY", `Play ${i + 1} has no ${name(k)}; nothing was saved.`);
+    if (parts[j].length > PLAY_PART_MAX) throw new NoteError("BAD_PLAY", `Play ${i + 1}'s ${name(k)} is ${parts[j].length} characters; keep each part under ${PLAY_PART_MAX}. Nothing was saved.`);
+    if (parts[j].includes("|")) throw new NoteError("BAD_PLAY", `Play ${i + 1}'s ${name(k)} has a "|", which splits a play line; nothing was saved.`);
+  });
+  const status = parts[5].split(" ")[0].toLowerCase();
+  if (!PLAY_STATUSES.includes(status)) throw new NoteError("BAD_PLAY", `Play ${i + 1}'s status is "${parts[5]}"; it is one of ${PLAY_STATUSES.join(", ")}. Nothing was saved.`);
+  return `  - ${parts.join(" | ")}`;
+}
+
+/**
+ * Noelle's plays edit (5 Dec 2026): the WHOLE plays list of `card`'s entry becomes `plays`, in order. Only the
+ * `- plays:` field and its lines change; a new field goes right under `- channels:` (else at the entry's end).
+ * → { md, changed: false } when the lines are already those. `why` is required: the edit is logged with it.
+ * Throws NoteError NO_PLAYBOOK, NO_REASON, NO_PLAYS (an empty list would delete every play: pause them instead),
+ * TOO_MANY_PLAYS, BAD_PLAY. A refused edit changes nothing.
+ */
+export function applyPlays(md, card, plays, why, map = BUSINESS_MAP) {
+  if (!String(why ?? "").trim()) throw new NoteError("NO_REASON", "A plays edit needs its reason (why); nothing was saved.");
+  if (!Array.isArray(plays) || !plays.length) throw new NoteError("NO_PLAYS", "An empty plays list would delete every play; set a play's status to paused instead. Nothing was saved.");
+  if (plays.length > PLAYS_MAX) throw new NoteError("TOO_MANY_PLAYS", `${plays.length} plays; keep it to ${PLAYS_MAX}. Nothing was saved.`);
+  const add = plays.map((p, i) => playLine(p, i));
+  const lines = String(md ?? "").replace(/\r\n/g, "\n").split("\n");
+  const range = growthRange(lines);
+  const entries = range ? parseEntries(lines, range[0], range[1]) : [];
+  const home = noelleHomes(map).find((h) => h.key === card.home);
+  const entry = home ? entries.find((e) => cardKeyOf(e, home, map) === card.key) : null;
+  if (!entry) throw new NoteError("NO_PLAYBOOK", `${card.label} has no playbook in the ${card.brain} brain yet, so the plays were not saved.`);
+  const block = [`- ${PLAYS_FIELD}:`, ...add];
+  const field = entry.fields[PLAYS_FIELD];
+  if (field) {
+    // field.end: one past its last line, so a blank line between two plays is replaced with them, never left behind.
+    const old = lines.slice(field.at, field.end);
+    if (old.map((l) => l.trimEnd()).join("\n") === block.join("\n")) return { md, changed: false };
+    lines.splice(field.at, field.end - field.at, ...block);
+  } else {
+    const ch = entry.fields.channels;
+    let at = ch ? ch.end : entry.end;
+    if (!ch) while (at > entry.start + 1 && !lines[at - 1].trim()) at--;
+    lines.splice(at, 0, ...block);
+  }
+  return { md: lines.join("\n"), changed: true };
 }
