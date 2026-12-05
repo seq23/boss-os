@@ -73,9 +73,11 @@ UNPROVEN until remote credentials exist.
   written in pages and 8 MiB parts and read back streamed (Verify and the Worker drill: hash and every
   table's row count, never the whole file in memory). The proof that it restores is
   `npm run backup:vault-drill` on the Mac: the newest complete copy, its size and SHA-256 checked,
-  loaded into a scratch SQLite with production's schema, every table counted back. A copy over 24 MB
-  is too big for the Worker's own restore route, which refuses it by name; restore it on the Mac
-  from the download.
+  loaded into a scratch SQLite with production's schema, every table counted back, then deleted. A copy
+  over 24 MB is too big for the Worker's own restore route, which refuses it by name. **There is no
+  restore of a nightly copy into production D1 yet** (every real copy is about 134 MB): the drill
+  proves a copy loads, not that it can be put back. The only production fallback today is D1 Time
+  Travel (`wrangler d1 time-travel`), untested (section 5).
 
 ## Later-phase recovery (approved plan §16.7 — NOT yet available)
 

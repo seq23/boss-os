@@ -1342,7 +1342,7 @@ vault.post("/restore", async (c) => {
       throw new AppError(
         413,
         `This snapshot is ${(head.size / 1e6).toFixed(1)} MB, over the ${MAX_RESTORE_BYTES / 1e6} MB a restore inside Boss OS can hold`,
-        "Nothing was written. Restore it on the Mac from its download; scripts/backup/vault-drill.mjs proves a copy this size loads whole.",
+        "Nothing was written. There is no restore of a nightly copy this size into production yet: vault-drill.mjs only proves it loads into a scratch database. The fallback is D1 Time Travel (wrangler d1 time-travel), untested (docs/RECOVERY.md section 5).",
       );
     }
     const obj = await c.env.VAULT.get(row.r2_key);

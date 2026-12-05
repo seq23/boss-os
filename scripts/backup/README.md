@@ -24,5 +24,6 @@ Notices line the same day (`vaultBackupCheck`, `src/worker/boss/alarms/kendra.ts
 - Read back the same way it is written: the Vault screen's Verify and the Worker's drill stream the
   file through `scanSnapshotStream` (hash and per-table row counts, one chunk held at a time) and check
   every table against the counts recorded when the copy was taken. A restore inside the Worker reads
-  the file whole, so a copy over `MAX_RESTORE_BYTES` (24 MB) is refused by name before it is read;
-  restore one that size on the Mac from its download (`validate:snapshot-in-pages` holds all three).
+  the file whole, so a copy over `MAX_RESTORE_BYTES` (24 MB) is refused by name before it is read.
+  There is no restore of a copy that size into production yet; `vault-drill.mjs` only loads it into a
+  scratch SQLite. Fallback: D1 Time Travel, untested (`docs/RECOVERY.md`). (`validate:snapshot-in-pages` holds all three.)
