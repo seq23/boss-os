@@ -21,7 +21,7 @@
 #     also does nothing, or no retry fits before 21:00, Notices tells Sequoia why (her words 28 Nov 2026: "we
 #     need to make sure noelles runs dont stop"). A refused tool call never ends a run: it safely did not run,
 #     and the run is judged by its real output (noelle.mjs finish).
-# One run at a time (the lock); 200 turns; at ~200K context she writes her handoff and ends (her guard).
+# One run at a time (the lock); 200 turns across her day's sessions (noelle.mjs plan); at ~200K context she writes her handoff and ends (her guard).
 #
 # Her model plan (draft 3): ai-run's brain chain, every engine walled by lib/noelle-lane.mjs; a lane that is out hands
 # the same prompt to the next. Every lane out stops the run [ALL_LANES_OUT] and the next slot tries again; an owner call
@@ -150,11 +150,8 @@ if ! local_step persona "$WORK" "${LAST_TRY:-}"; then
   esac
 fi
 
-if [ -n "$CALL" ]; then
-  KICK="This is a light wake. Use the owner notes, handoff and the relevant playbook, then reply and rewrite the handoff."
-else
+if [ -z "$CALL" ]; then
   step reads "$WORK" || stopped NO_READS "NAMED STOP [NO_READS] her reads could not be gathered; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
-  KICK="This is your $KIND run. Use the owner notes, handoff, latest note, playbooks and today's summary. Rewrite the handoff when you end."
 fi
 
 # Her temp is hers (the #574 review's S2, 27 Nov 2026): her sandbox denies reads of /tmp, /private/tmp and
@@ -169,28 +166,47 @@ CC_TMP_ROOT="$NHOME/claude-$(id -u)"
 
 SESSION_LOG="$WORK/session.log"
 RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
-SID="$(uuidgen | tr 'A-Z' 'a-z')" || stopped NO_SESSION_ID "NAMED STOP [NO_SESSION_ID] uuidgen failed" 6
+# HER DAY AS SHORT SESSIONS (phase 3, step 5; her yes 4 Dec 2026): her playbooks are issued their versions and her
+# day planned (noelle.mjs plan: triage, the 4-week judging, the Monday review as a draft for Simone, the 3 focus
+# bets, autopilot businesses whose trigger fired; a session that does not fit her turn budget is a named stop). Then
+# one session at a time (noelle.mjs next): each its own session id, its own turn cap, and its own system prompt
+# (her charter plus that business's playbook and version). A row whose lanes are all out stops there; combine
+# judges every session and finish judges the day.
+step plan "$WORK" "$MAX_TURNS" || stopped NO_PLAN "NAMED STOP [NO_PLAN] her day could not be planned; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
 # HER MODEL PLAN (draft 3, her yes 4 Dec 2026: "ok yes go with draft 3"): ai-run's brain chain, the plan's
 # high-stakes order: Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini 4 Neon XHigh -> Codex -> the capped
 # Claude API, last. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
 # walls around agy, her Codex profile, each probed before it starts; her commands never see the API key.
 LANES="$REPO/scripts/ops/lib/noelle-lane"
-NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $MAX_TURNS --agents $WORK/agents.json --append-system-prompt-file $WORK/persona-full.md" \
-AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" AI_RUN_AGY_BIN="$LANES/agy.mjs" AI_RUN_CODEX_BIN="$LANES/codex.mjs" \
-TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
-"$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$SESSION_LOG" -- "$KICK" >> "$RUN_LOG" 2>&1
-RC=$?
-say "=== her session (her model plan; first lane Claude $MODEL) exited rc=$RC ==="
+KICK="Do the session named at the end of your system prompt (THIS SESSION), using the owner notes, handoff, latest note and that session's playbook. Rewrite the handoff when you end."
+for _ in $(seq 1 20); do
+  NEXT="$(node "$REPO/scripts/ops/noelle.mjs" next "$WORK" 2>>"$RUN_LOG")"; NRC=$?
+  [ "$NRC" = 1 ] && break
+  [ "$NRC" = 0 ] || { say "NAMED STOP [PLAN_NEXT_FAILED] the next session could not be set up: $(echo "$NEXT" | grep 'NAMED STOP' | tail -1)"; break; }
+  read -r SESS STURNS <<< "$NEXT"
+  SID="$(uuidgen | tr 'A-Z' 'a-z')" || { say "NAMED STOP [NO_SESSION_ID] uuidgen failed"; break; }
+  say "=== session $SESS ($STURNS turns) ==="
+  NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $WORK/agents.json --append-system-prompt-file $WORK/$SESS/persona-full.md" \
+  AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" AI_RUN_AGY_BIN="$LANES/agy.mjs" AI_RUN_CODEX_BIN="$LANES/codex.mjs" \
+  TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
+  "$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$WORK/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1
+  RC=$?
+  echo "$RC" > "$WORK/$SESS/rc"
+  # Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
+  claude_transcript "$SID" > "$WORK/$SESS/transcript.path"
+  say "=== session $SESS (first lane Claude $MODEL) exited rc=$RC ==="
+  case "$RC" in 75|76) say "every lane of her model plan is out; the rest of today's sessions wait"; break ;; esac
+done
+COMBINED="$(local_step combine "$WORK")" || stopped NO_COMBINE "NAMED STOP [NO_COMBINE] her sessions could not be judged together; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
 # RECIPES_CHANGED only when her session really changed plays/recipes.md (the #622 Outcome reads recipes.log, which every
 # run's latest.log would not keep): the content hash before and after, never "it ran".
 RECIPES_AFTER="$(recipes_hash "$NHOME/plays/recipes.md")"
 [ "$RECIPES_BEFORE" = "$RECIPES_AFTER" ] || say "RECIPES_CHANGED plays/recipes.md ${RECIPES_BEFORE:0:12} -> ${RECIPES_AFTER:0:12} ($(wc -l < "$NHOME/plays/recipes.md" 2>/dev/null | tr -d ' ') lines)" | tee -a "$LOG_DIR/recipes.log" >/dev/null
-# Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
-TRANSCRIPT="$(claude_transcript "$SID")"
+TRANSCRIPT="$WORK/transcript.jsonl"
 
-# Every lane out (ai-run ends on its last lane's limit: 75 or 76): ALL_LANES_OUT, the day's work waits for the next slot.
+# Every lane out and nothing done (combine says LANES_OUT): ALL_LANES_OUT, the day's work waits for the next slot.
 FINISH_MODE=""
-case "$RC" in 75|76) FINISH_MODE="lanes-out" ;; esac
+case "$COMBINED" in *LANES_OUT*) FINISH_MODE="lanes-out" ;; esac
 step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
 [ -n "$CALL" ] && exit "$FRC"

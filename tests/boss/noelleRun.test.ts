@@ -610,6 +610,21 @@ describe("privacy before any prompt (G8)", () => {
     expect(JSON.stringify(leak.playbooks)).not.toMatch(/gmail/);
   });
 
+  it("her context carries the open bets for the 4-week judging, and the five folded seats' lines for today (phase 3)", async () => {
+    await env.DB.exec(`DELETE FROM growth_bets; DELETE FROM morning_sections WHERE section = 'business_status';`);
+    const bet = (id: string, business: string, verdict: string | null) => env.DB.prepare(`INSERT INTO growth_bets (id, business, channel, number, floor, start_day, judge_day, verdict, playbook_version, run_id, created_at)
+      VALUES (?, ?, 'pinterest', 'TEST clicks', '10', '2026-11-01', '2026-11-29', ?, 'pb:x:abcdefabcdef', 'TEST', ?)`).bind(id, business, verdict, NOW).run();
+    await bet("tb-open", "approvalprep", null); await bet("tb-held", "keepmyproof", "held"); await bet("tb-closed", "approvalprep", "keep");
+    await env.DB.prepare(`INSERT INTO morning_sections (section, job, day, body, status, created_at, updated_at) VALUES ('business_status', 'TEST', ?, ?, 'fresh', ?, ?)`)
+      .bind(dayIdInZone(Date.now()), JSON.stringify({ lines: [{ key: "wkys", text: "Noelle · TEST WKYS: site up" }] }), NOW, NOW).run();
+    const ctx = await json(await call("/noelle/context"));
+    expect(ctx.bets.map((b: any) => b.id).sort()).toEqual(["tb-held", "tb-open"]);
+    expect(ctx.betsUnread).toBeNull();
+    expect(ctx.folded.wkys.line).toBe("Noelle · TEST WKYS: site up");
+    expect(ctx.folded.kdp).toMatchObject({ line: null, why: "no line from duty_business_loop_kdp today" });
+    expect(Object.keys(ctx.folded)).toHaveLength(5);
+  });
+
   it("no private word known anywhere → every playbook held PRIVACY_UNREAD and none sent", async () => {
     await brain("porch-and-party", PNP.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
     await brain("friends", FRIENDS.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));

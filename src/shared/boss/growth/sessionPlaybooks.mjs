@@ -9,6 +9,7 @@
  */
 import { growthCards, noelleHomes } from "./cards.mjs";
 import { BUSINESS_MAP } from "../businessMap.mjs";
+import { ROSTER, loopDutyOf } from "../businesses/roster.mjs";
 
 /** The playbook as her session reads it: every field written, the ones not written named, her notes verbatim. */
 export function playbookText(card) {
@@ -38,4 +39,30 @@ export function sessionPlaybooks(reads, map = BUSINESS_MAP, screen = () => "PRIV
     playbooks[card.key] = { label: card.label, held: Boolean(card.held), text };
   }
   return { playbooks, stops };
+}
+
+/**
+ * THE FIVE FOLDED SEATS' DAILY SIGNAL LINES (phase 3, step 6: the business-kit seats folded into Noelle). Each
+ * seat's 05:20 loop (scripts/ops/business-loops.mjs, duty_business_loop_<key>) appends one line per business to
+ * the morning section `business_status`; her triage sheet reads today's line for each. `row` is that section's
+ * { day, body }, null when there is none, or { error }. A business with no line today is named "not read" with
+ * the reason, never left out; a line the privacy screen holds is held, never passed on.
+ * → { <roster key>: { label, duty, line: string | null, why: string | null } }
+ */
+export function foldedSignals(row, today, screen = () => "PRIVACY_UNREAD no privacy check was given") {
+  let lines = []; let why = null;
+  if (!row) why = "no business_status section has been written yet";
+  else if (row.error) why = `the business_status section could not be read (${String(row.error).slice(0, 120)})`;
+  else if (row.day !== today) why = `the seats' loops have not written today (last ${row.day})`;
+  else { try { const b = JSON.parse(row.body); lines = Array.isArray(b?.lines) ? b.lines : []; } catch { why = "the business_status section is not JSON"; } }
+  const out = {};
+  for (const e of ROSTER) {
+    const base = { label: e.name, duty: loopDutyOf(e) };
+    if (why) { out[e.key] = { ...base, line: null, why }; continue; }
+    const mine = lines.filter((l) => l?.key === e.key && typeof l.text === "string" && l.text.trim()).pop();
+    if (!mine) { out[e.key] = { ...base, line: null, why: `no line from ${base.duty} today` }; continue; }
+    const held = screen(mine.text);
+    out[e.key] = held ? { ...base, line: null, why: `held by the privacy screen (${held.split(" ")[0]})` } : { ...base, line: mine.text, why: null };
+  }
+  return out;
 }

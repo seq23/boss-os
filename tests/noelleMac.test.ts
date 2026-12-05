@@ -250,7 +250,14 @@ describe("her run is locked (#573): a refusal is named, never her run's end, and
     expect(sh).toMatch(/--agents \$WORK\/agents\.json/);
     expect(sh).toMatch(/--strict-mcp-config/);
     expect(sh).not.toMatch(/--mcp-config\s/);
-    expect(sh).toMatch(/TRANSCRIPT="\$\(claude_transcript "\$SID"\)"/);
+    // her day is a row of short sessions (phase 3): each its own id, turn cap, prompt file, log and transcript
+    expect(sh).toMatch(/claude_transcript "\$SID" > "\$WORK\/\$SESS\/transcript\.path"/);
+    expect(sh).toMatch(/--session-id \$SID --max-turns \$STURNS /);
+    expect(sh).toMatch(/--append-system-prompt-file \$WORK\/\$SESS\/persona-full\.md/);
+    expect(sh).toMatch(/--out "\$WORK\/\$SESS\/session\.log"/);
+    expect(sh).toMatch(/^step plan "\$WORK" "\$MAX_TURNS" \|\| stopped NO_PLAN /m);
+    expect(sh).toMatch(/^COMBINED="\$\(local_step combine "\$WORK"\)" \|\| stopped NO_COMBINE /m);
+    expect(sh).toMatch(/^TRANSCRIPT="\$WORK\/transcript\.jsonl"$/m);
     expect(sh).toMatch(/^step finish "\$WORK" "\$SESSION_LOG" "\$SLOT" "\$KIND" "\$FINISH_MODE" "\$TRANSCRIPT";/m);
     // the try reaches finish and her stops (one retry a day), and the retry reads the last try's folder
     expect(sh).toMatch(/NOELLE_TRY="\$TRY"; export NOELLE_RUN_ID NOELLE_TRY/);

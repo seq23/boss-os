@@ -36,7 +36,8 @@ import { readGrid, season, slotFor, missedRunLine, escalations, noticeLine, sche
 import { appendToSection } from "../../../shared/boss/mail/morningSections.mjs";
 import { BUSINESS_MAP, findEntry } from "../../../shared/boss/businessMap.mjs";
 import { receiptFor } from "../../../shared/boss/growth/bets.mjs";
-import { homeBrains, sessionPlaybooks } from "../../../shared/boss/growth/sessionPlaybooks.mjs";
+import { foldedSignals, homeBrains, sessionPlaybooks } from "../../../shared/boss/growth/sessionPlaybooks.mjs";
+import { listBets } from "./bets";
 import { MAX_ACTED, cleanActed, floorsFor, measureFor, resultLines, postsWithoutRows, reportDue, fortnightReport, REPORT_KEY, REPORT_EVERY_DAYS } from "../../../shared/boss/growth/ledger.mjs";
 import { getSetting, setSetting } from "../lib/settings";
 import { latestReadings } from "../routes/growth";
@@ -120,6 +121,13 @@ export async function noelleContext(env: Env, now = Date.now()) {
     return hit.private || hit.mail ? `PRIVATE_IN_PROMPT ${hit.private} private word(s) and ${hit.mail} personal address(es) in this playbook; mark them confidential in the brain` : null;
   };
   const sessions = sessionPlaybooks(pbReads, BUSINESS_MAP, screen);
+  // The 4-week judging reads the open bets; a log that cannot be read is null with why, never "nothing due".
+  let bets: unknown[] | null = null; let betsUnread: string | null = null;
+  try { bets = (await listBets(db)).filter((b) => !b.verdict || b.verdict === "held"); } catch (e) { betsUnread = `NAMED STOP [BETS_UNREAD] the bet log could not be read (${String((e as Error)?.message ?? e).slice(0, 120)})`; }
+  // The five folded seats' daily signal lines (step 6), screened like her playbooks.
+  let statusRow: { day?: string; body?: string; error?: string } | null = null;
+  try { statusRow = await db.prepare(`SELECT day, body FROM morning_sections WHERE section = 'business_status'`).first<{ day: string; body: string }>(); } catch (e) { statusRow = { error: String((e as Error)?.message ?? e) }; }
+  const folded = foldedSignals(statusRow, today, screen);
   const measures = summaries.flatMap((s: any) => (s.channels ?? []).map((c: any) => ({ business: s.key, channel: c.channel, language: c.language, value: c.value, unread: c.unread })));
   const runs = await recentRuns(db, today);
   const month = today.slice(0, 7);
@@ -131,6 +139,7 @@ export async function noelleContext(env: Env, now = Date.now()) {
   return {
     today, season: season(today), slot: slotFor(today), monthlyReviewDone: monthly ? month : null,
     playbooks: sessions.playbooks, playbookStops: sessions.stops,
+    bets, betsUnread, folded,
     businesses, problems, summaries, grid: readGrid(roster, measures), linkedOpen: await linkedOpen(db, roster),
     runs: runs.slice(0, 10).map((r) => ({ day: r.day, kind: r.kind, state: r.state, stops: r.stops, line: r.line })),
     aiMisses: misses.map((miss) => ({ ...miss, rivals: parse<string[]>(miss.rivals, []), cited_sources: parse<string[]>(miss.cited_sources, []) })),

@@ -322,7 +322,11 @@ export function noelleLaunchProblems(sh, lane = readFileSync(join(ROOT, "scripts
   for (const k of ["AI_RUN_CLAUDE_ARGS", "AI_RUN_NO_CREDIT", "AI_RUN_NO_CLAUDE_FALLBACK", "AI_RUN_BARE", "AI_RUN_WORKER"]) {
     if (new RegExp(`(^|\\s)${k}=`).test(run)) out.push(`noelle.sh: her ai-run line sets ${k}, which takes her off her model plan's chain`);
   }
-  if (!/^case "\$RC" in 75\|76\) FINISH_MODE="lanes-out" ;; esac$/m.test(sh)) out.push("noelle.sh: every lane out (ai-run 75/76) is not named ALL_LANES_OUT (lanes-out), so a day with no lane would be judged as an empty session");
+  // Her day is a row of sessions (phase 3): each session's ai-run exit is kept for combine, the row stops at a
+  // session whose lanes are all out (75/76), and combine's LANES_OUT names the day ALL_LANES_OUT (lanes-out).
+  if (!/^\s*echo "\$RC" > "\$WORK\/\$SESS\/rc"$/m.test(sh)) out.push("noelle.sh: a session's ai-run exit is not kept ($WORK/$SESS/rc), so combine cannot tell a session whose lanes were all out");
+  if (!/^\s*case "\$RC" in 75\|76\) .*break ;; esac$/m.test(sh)) out.push("noelle.sh: the row of sessions does not stop when every lane is out (ai-run 75/76)");
+  if (!/^case "\$COMBINED" in \*LANES_OUT\*\) FINISH_MODE="lanes-out" ;; esac$/m.test(sh)) out.push("noelle.sh: every lane out (combine's LANES_OUT) is not named ALL_LANES_OUT (lanes-out), so a day with no lane would be judged as an empty session");
   if (/noelle-fallback|noelle_codex_lane/.test(sh)) out.push("noelle.sh: a second fallback lane beside ai-run's chain");
   if (!/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"/.test(lane)) out.push("noelle-lane.mjs: her Claude lane does not scrub keys from her commands (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB), so the API credit's key would reach her session");
   if (!/(^|\s)TMPDIR="\$NTMP"\s/.test(run)) out.push("noelle.sh: her ai-run line does not set TMPDIR to her run folder's tmp ($NTMP)");
