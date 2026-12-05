@@ -199,7 +199,7 @@ describe("H3b: her message on Noelle's page is a call on the same claim path as 
     const { apiJson } = await import("./helpers");
     const r = await apiJson<any>("/api/growth/noelle/message", { method: "POST", body: { text: "Post the Ruth carousel this week\nand tell me when it is queued." } });
     expect(r.status).toBe(201);
-    expect(r.body.data.line).toBe("For Noelle, who is off until you switch her on, so Simone (Chief of Staff) has it, with this note; nothing waits on Noelle.");
+    expect(r.body.data.line).toBe("For Noelle, who is off until Fri 11 Dec 2026 — her launch day, so Simone (Chief of Staff) has it, with this note; nothing waits on Noelle.");
     expect(r.body.data.line).not.toMatch(/30 minutes|10:00/);
     const t = await rows(`SELECT employee_id, title, input FROM tasks WHERE id = ?`, r.body.data.task_id);
     expect(t).toHaveLength(1);
@@ -299,7 +299,7 @@ describe("outages end in named stops, never a quiet green", () => {
     const out = await noelleWatch(env as any, SUN, NOTHING, withNoelle("off"));
     expect(out.line).toBe("OUTPUT Noelle off on the business map; the morning line says so");
     const text = await growthText();
-    expect(text).toBe("Noelle is off — she switches Noelle on; asked every Friday. No run was expected on 2026-11-29.");
+    expect(text).toBe("Noelle is off until Fri 11 Dec 2026 — her launch day. No run was expected on 2026-11-29.");
     expect(text).not.toMatch(/did not run|has not run|NOT READ/);
   });
   it("the map as it ships (main) has Noelle off, so tonight's heartbeat writes the off line", async () => {
