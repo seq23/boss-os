@@ -1,7 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { all, insertTask, row, stubFetch, uid } from "./helpers";
-import { isSilent, isUnclaimed, reapSilentRuns, silenceAllowedMs, REAP_FLOOR_MS, UNCLAIMED_ALLOWED_MS, MORNING_CLAIM_ALLOWED_MS } from "../../src/worker/boss/backends/reap";
+import { isSilent, isUnclaimed, reapSilentRuns, requeuesUnclaimed, silenceAllowedMs, REAP_FLOOR_MS, UNCLAIMED_ALLOWED_MS, MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_REQUEUE_STARTS } from "../../src/worker/boss/backends/reap";
 import { CLAIM_POLLS, unclaimedReason } from "../../src/worker/boss/backends/claimDeadline";
 import { MAC_POLL_EVERY_MS } from "../../src/shared/boss/schedule/clock.mjs";
 
@@ -151,6 +151,50 @@ describe("a run whose hold ended is judged from the reset, not the parking (4 De
   });
 });
 
+describe("a task nobody claimed goes back in the queue once (5 Dec 2026, repair of tsk_m8y1jj4kpg6265y7)", () => {
+  it("the pure rule: one more go for ordinary work, never for the morning's briefing, never past the cap", () => {
+    const base = { task_id: "tsk_x", input: null, task_status: "running", task_attempts: 1 };
+    expect(requeuesUnclaimed(base)).toBe(true);
+    expect(requeuesUnclaimed({ ...base, task_attempts: UNCLAIMED_REQUEUE_STARTS })).toBe(false);
+    expect(requeuesUnclaimed({ ...base, input: JSON.stringify({ delivers: "executive_reports" }) })).toBe(false);
+    expect(requeuesUnclaimed({ ...base, task_id: null })).toBe(false);
+    expect(requeuesUnclaimed({ ...base, task_status: "cancelled" })).toBe(false);
+  });
+
+  it("Backlink prospecting: the run fails with its sentence, the task is queued again; a second miss fails it for good", async () => {
+    const now = Date.now();
+    const task = await insertTask({ status: "running", title: "Backlink prospecting", input: JSON.stringify({ duty_id: "duty_link_prospects" }) });
+    await env.DB.prepare(`UPDATE tasks SET attempts = 1 WHERE id = ?`).bind(task).run();
+    const first = uid("brn");
+    await env.DB
+      .prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,?,'bk_codex','{}',?,NULL,'running')`)
+      .bind(first, task, now - 25 * HOUR)
+      .run();
+    expect((await reapSilentRuns(env as never, now)).reaped).toContain(first);
+    const run1 = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, first);
+    expect(run1.status).toBe("failed");
+    expect(run1.error).toMatch(/It is queued again for one more go\.$/);
+    const t1 = await row<any>(`SELECT status, error, finished_at FROM tasks WHERE id = ?`, task);
+    expect(t1).toMatchObject({ status: "queued", error: null, finished_at: null });
+    const ev = await all<any>(`SELECT detail FROM task_events WHERE task_id = ? AND event = 'requeued'`, task);
+    expect(ev).toHaveLength(1);
+    expect(JSON.parse(ev[0].detail)).toMatchObject({ by: "reaper", run_id: first, reason: "a_day" });
+
+    // The consumer starts it again (attempts 2) and it parks again; nobody claims it a second time.
+    await env.DB.prepare(`UPDATE tasks SET status = 'running', attempts = 2 WHERE id = ?`).bind(task).run();
+    const second = uid("brn");
+    await env.DB
+      .prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,?,'bk_codex','{}',?,NULL,'running')`)
+      .bind(second, task, now - 25 * HOUR)
+      .run();
+    expect((await reapSilentRuns(env as never, now + 60_000)).reaped).toContain(second);
+    const t2 = await row<any>(`SELECT status, error FROM tasks WHERE id = ?`, task);
+    expect(t2.status).toBe("failed");
+    expect(t2.error).toMatch(/^No device claimed this run .* The work did not happen\.$/);
+    expect(await all<any>(`SELECT id FROM task_events WHERE task_id = ? AND event = 'requeued'`, task)).toHaveLength(1);
+  });
+});
+
 describe("the reaper", () => {
   it("fails a silent run and its task, audits it, and leaves everything else alone", async () => {
     const task = await insertTask({ status: "running", title: "Executive Intelligence Report" });
@@ -191,7 +235,8 @@ describe("the reaper", () => {
     expect(never.error).toMatch(/Nothing on record shows a device ever asking for work/);
     expect(never.error).not.toMatch(/is not picking work up/);
     expect(never.error).not.toMatch(/never reported/);
-    expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, briefTask)).status).toBe("failed");
+    // Its task is not morning work and had one start: it goes back in the queue once (5 Dec 2026).
+    expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, briefTask)).status).toBe("queued");
 
     // A recent claim, and a run parked two hours ago that is still legitimately waiting, are untouched.
     expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, fresh)).status).toBe("running");
