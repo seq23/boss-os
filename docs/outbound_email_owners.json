@@ -17,6 +17,8 @@
     "senior-facility-release": { "seat": "Camille", "why": "Memphis Senior Care Homes' release emails to communities; The Industry Guides' lead paths and property performance are Camille's duty." },
     "senior-pass-notice": { "seat": "Camille", "why": "Memphis Senior Care Homes' pass notices to communities; The Industry Guides' lead paths and property performance are Camille's duty." },
     "senior-family-followups": { "seat": "Camille", "why": "Memphis Senior Care Homes' 30/60/90-day family follow-ups; The Industry Guides' lead paths and property performance are Camille's duty." },
+    "noelle-weekly-card": { "seat": "Noelle", "why": "Noelle runs each business's week and writes its card; Simone sends it." },
+    "noelle-weekly-held": { "seat": "Noelle", "why": "Noelle holds Top Barz's public-facing items for its owner's yes." },
     "exec-report": { "seat": "Camille", "why": "Camille delivers the Executive Intelligence Report.", "duty": "duty_exec_intel" },
     "boss-task-notices": { "seat": "Simone", "why": "Simone oversees all Boss OS work as Chief of Staff. Team notices appear in her morning email." },
     "repo-change": { "seat": "Danielle", "why": "Danielle's repo-change lane (Plan B, 20 Sep 2026)." },

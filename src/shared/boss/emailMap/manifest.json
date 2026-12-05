@@ -891,11 +891,23 @@
       "name": "Noelle's weekly card",
       "sender": "Simone", "owner": "Noelle",
       "from": "Simone <simone@sequoiataylor.com>", "to": "You",
-      "when": "Sundays, one per focus business (off while Noelle is off)",
+      "when": "Sundays, one per focus business and per autopilot business a trigger stepped in that week (off while Noelle is off)",
       "runs": "mac", "trigger": "launchd com.seq.boss-noelle, the Sunday slot in weekly mode",
       "pause": "Simone's control for Noelle (paused), or leave Noelle off",
       "launchd": ["com.seq.boss-noelle"],
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/noelle-weekly.mjs", "src/shared/boss/growth/weekly.mjs"] }]
+    },
+    {
+      "id": "noelle-weekly-held", "business": "friends",
+      "what": "Top Barz's public-facing items for the week, held until its owner replies yes; the reply is filed on Top Barz's playbook",
+      "name": "Noelle's held items for Top Barz's owner",
+      "sender": "Noelle", "owner": "Noelle",
+      "from": "Noelle <noelle@sequoiataylor.com>", "to": "Top Barz's owner (address read from the friends brain, never written here)",
+      "when": "Sundays, only when Top Barz has held items (off while Noelle is off)",
+      "runs": "mac", "trigger": "launchd com.seq.boss-noelle, the Sunday slot in weekly mode",
+      "pause": "Simone's control for Noelle (paused), or leave Noelle off",
+      "launchd": ["com.seq.boss-noelle"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/noelle-weekly.mjs", "src/worker/boss/growth/playbookNotes.ts"] }]
     },
     {
       "id": "errand-reminders", "business": "personal",

@@ -4,10 +4,10 @@
  */
 import { describe, expect, it } from "vitest";
 import { weeklyFocusCheck, focusConfigProblems, focusState, isDue, applyVerdict, noteTrigger, seasonTrigger, numberTrigger, queueTrigger, readJudge, focusLine } from "../src/shared/boss/growth/focus.mjs";
-import { FOCUS, renderCard, cardText, finalize, scooterReply } from "../src/shared/boss/growth/weekly.mjs";
+import { FOCUS, renderCard, cardText, finalize, scooterReply, CARD_MAX_CHARS } from "../src/shared/boss/growth/weekly.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 // @ts-expect-error plain .mjs script, no types
-import { judgeSlot, readSeasons, runWeek, liveBrainMd } from "../scripts/ops/noelle-weekly.mjs";
+import { judgeSlot, readSeasons, runWeek, liveBrainMd, cardSendKey } from "../scripts/ops/noelle-weekly.mjs";
 
 const CONFIG = { slots: 3, judgeEveryWeeks: 4, queueLowBelow: 3, focus: [{ key: "a", since: "2026-12-06" }, { key: "b", since: "2026-12-06" }, { key: "c", since: "2026-12-06" }], queue: ["d", "e"] };
 const pb = (notes = "  - none yet") => ({ text: `### X\n- key: x\n- Season: spring\n- Sequoia's notes (her words, dated, newest first):\n${notes}\n- languages: en` });
@@ -186,5 +186,27 @@ describe("Scooter's address is read from the live friends brain", () => {
     expect(await liveBrainMd("friends", { BOSS_PASSCODE: "TEST" }, fake(true, false))).toBeNull();
     expect(scooterReply({ from: "scooter-test@example.com", subject: "Re: Top Barz: 2 thing(s) for this week, yours to say yes to", body: "yes\n> quoted" }, md)).toEqual({ label: "Top Barz", items: 2, words: "yes" });
     expect(scooterReply({ from: "other@example.com", subject: "Re: Top Barz: 2 thing(s) for this week, yours to say yes to", body: "yes" }, md)).toBeNull();
+  });
+});
+
+describe("the card's Held back list stays on one phone screen", () => {
+  it("one line per reason, at most four, the rest counted", () => {
+    const refused = Array.from({ length: 30 }, (_, i) => ({ id: `o${i + 1}`, why: i < 25 ? "ROSTER_BROKEN: a field is not read" : `TEST reason ${i}` }));
+    const final = { summary: "s", orders: [], tests: [], strategy: {}, blocked: [], refused, stops: [], needsHer: [], sided: [] };
+    const c = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {} }));
+    expect(c).toMatch(/- o1, o2, .*o25 refused: ROSTER_BROKEN/);
+    expect(c.match(/refused:/g)?.length).toBe(4);
+    expect(c).toMatch(/2 more reasons; ask in your reply/);
+    expect(c.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
+  });
+});
+
+describe("a TEST card is re-sent when it changed, never twice the same", () => {
+  it("a changed TEST card gets a new send key; a live card keeps one key a day", () => {
+    const c1 = { subject: "TEST — a", happened: "x", details: [], decide: [] };
+    const c2 = { ...c1, happened: "y" };
+    expect(cardSendKey("kmp", "2026-12-06", true, c1)).not.toBe(cardSendKey("kmp", "2026-12-06", true, c2));
+    expect(cardSendKey("kmp", "2026-12-06", true, c1)).toBe(cardSendKey("kmp", "2026-12-06", true, { ...c1 }));
+    expect(cardSendKey("kmp", "2026-12-06", false, c1)).toBe(cardSendKey("kmp", "2026-12-06", false, c2));
   });
 });

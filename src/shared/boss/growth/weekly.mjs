@@ -302,6 +302,7 @@ export function clip(text, max) {
 /** The card's whole text stays about one phone screen per business (her Sunday read, 60 seconds). */
 export const CARD_MAX_CHARS = 2200;
 const CARD_MAX_DISAGREEMENTS = 3;
+const CARD_MAX_HELD = 4;
 
 // ─── The card and her reply ─────────────────────────────────────────────────────────────────────────────────
 
@@ -333,7 +334,13 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   details.push({ heading: "Where the experts disagreed" }, ...(shown.length ? shown : ["every expert passed the plan"]));
   if (final.newChannels?.length) details.push({ heading: "New channels and accounts (my call)" }, `opened ${final.newChannels.join(", ")}`);
   if (final.waitingOnScooter?.length) details.push({ heading: "Waiting on Scooter" }, ...final.waitingOnScooter.map((x) => `${x.id}: ${clip(x.what, 100)} — waiting on Scooter's yes`));
-  if (final.blocked.length || final.refused.length) details.push({ heading: "Held back" }, ...final.blocked.map((x) => `${x.id} blocked by Risk: ${clip(x.why, 110)}`), ...final.refused.map((x) => `${x.id} refused: ${clip(x.why, 110)}`));
+  if (final.blocked.length || final.refused.length) {
+    // One line per reason (the same refusal on eight orders is one line), at most CARD_MAX_HELD lines.
+    const byWhy = new Map();
+    for (const [kind, list] of [["blocked by Risk", final.blocked], ["refused", final.refused]]) for (const x of list) { const k = `${kind}: ${clip(x.why, 110)}`; byWhy.set(k, [...(byWhy.get(k) ?? []), x.id]); }
+    const held = [...byWhy].map(([why, ids]) => `${ids.join(", ")} ${why}`);
+    details.push({ heading: "Held back" }, ...held.slice(0, CARD_MAX_HELD), ...(held.length > CARD_MAX_HELD ? [`${held.length - CARD_MAX_HELD} more reasons; ask in your reply and I send them`] : []));
+  }
   if (final.stops.length || scorecard.stops.length) details.push({ heading: "Stops" }, ...scorecard.stops, ...final.stops);
   const decide = [...final.needsHer.map((n) => `NEEDS HER (${n.kind || "her call"}): ${clip(n.ask, 160)}`), ...(final.clicks ?? []).map((c) => `ONE CLICK: ${c}`)];
   const happened = `${T}${clip(final.summary, 200) || `${label}'s plan for the week of ${week}`}. Reply to push back: your words go into ${label}'s notes as written and steer my next run.`;

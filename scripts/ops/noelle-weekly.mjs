@@ -14,6 +14,7 @@
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
+import { createHash } from "node:crypto";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -318,6 +319,9 @@ export async function liveBrainMd(slug, env = process.env, fetchImpl = fetch) {
   } catch { return null; }
 }
 
+/** The send's idempotency key: one live card a business a day; a TEST card again only when its content changed. */
+export const cardSendKey = (business, today, dry, c) => `noelle-week:${business}:${today}:${dry ? `test:${createHash("sha256").update(JSON.stringify(c)).digest("hex").slice(0, 12)}` : "live"}`;
+
 async function liveDeps(a, business) {
   const { bossMachine } = await import("./noelle.mjs");
   const api = bossMachine();
@@ -329,7 +333,7 @@ async function liveDeps(a, business) {
     const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
     const { OWNER_TO } = await import("./lib/duty-kit.mjs");
     const [simone] = sendersFor("Simone");
-    const res = await postEmployeeMail(simone, employeeMail(simone, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: `noelle-week:${business}:${today}:${dry ? "test" : "live"}` });
+    const res = await postEmployeeMail(simone, employeeMail(simone, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: cardSendKey(business, today, dry, c) });
     return `${res.status} ${res.ok ? "sent" : "not sent"}`;
   };
   const gsc = async () => {
