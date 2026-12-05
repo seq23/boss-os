@@ -14,6 +14,18 @@
     { "key": "security-redo", "label": "Security redo items (vault clean-out, per-job key limits, token clicks for her)", "aliases": ["security redo"], "status": "off", "until": null, "trigger": "she says",
       "ruling": { "brain": "personal", "date": "2026-12-04", "words": "security redo items are OFF" } }
   ],
+  "growthFocus": {
+    "about": "Noelle's focus slots (coordinator 5 Dec 2026, on her ask that Noelle does growth right herself): the focus businesses get her full week every Sunday; every other growth business is on autopilot and steps in only on a trigger (her note in the last 7 days, a season date within 14 days, a number that moved, a posting queue under queueLowBelow). Each focus business is judged every judgeEveryWeeks weeks: working goes to autopilot, dead after one changed version goes back to autopilot, and the freed slot takes the queue's head. This is the start; the live rotation is ~/.boss-os/noelle/weekly/focus-state.json. Rules: src/shared/boss/growth/focus.mjs.",
+    "slots": 3,
+    "judgeEveryWeeks": 4,
+    "queueLowBelow": 3,
+    "focus": [
+      { "key": "we-keep-you-spry", "since": "2026-12-06", "versions": 1 },
+      { "key": "keepmyproof", "since": "2026-12-06", "versions": 1 },
+      { "key": "peace-be-still", "since": "2026-12-06", "versions": 1 }
+    ],
+    "queue": ["a-player-mode", "approvalprep", "dream-wedding"]
+  },
   "businesses": [
     {
       "key": "brokerage", "label": "Spry Ventures (brokerage)", "brain": "brokerage", "aliases": ["brokerage", "Spry Ventures", "8Raise"],

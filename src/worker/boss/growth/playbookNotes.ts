@@ -1,10 +1,12 @@
 import type { Env } from "../env";
+import { scooterReply, isScooterSubject, SCOOTER_YES } from "../../../shared/boss/growth/weekly.mjs";
+import { brainMd } from "./run";
 import { newId, sha256Hex } from "../lib/id";
 import { AppError, badRequest, notFound } from "../lib/http";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import { BUSINESS_MAP, dayWords } from "../../../shared/boss/businessMap.mjs";
 import { betTab } from "./bets";
-import { addNote, applyPlays, cardFor, growthCards, noelleHomes, BET_COLUMNS, type BrainRead, type GrowthCard, type PlayInput } from "../../../shared/boss/growth/cards.mjs";
+import { addNote, applyPlays, applyStrategy, cardFor, growthCards, noelleHomes, BET_COLUMNS, type BrainRead, type GrowthCard, type PlayInput } from "../../../shared/boss/growth/cards.mjs";
 import { oneBrain } from "../brains/store";
 import { saveBrainBody } from "../routes/brains";
 
@@ -89,6 +91,53 @@ export async function saveNote(env: Env, input: { business: string; text: string
       throw err;
     }
   }
+}
+
+/**
+ * NOELLE'S OWN STRATEGY EDIT (her weekly run; her ruling 5 Dec 2026: she applies her own strategy changes, logged).
+ * Learned, the current bet and the channels of one business's playbook, through the brains' one save path (a
+ * revision is the log). A new channel is hers to open (her ruling 5 Dec 2026); the card reports it.
+ */
+export async function saveStrategy(env: Env, input: { business: string; edit: { learned?: string[]; current_bet?: string; channels?: string; why?: string }; seed: string; now?: number }, map: any = BUSINESS_MAP) {
+  const now = input.now ?? Date.now();
+  const day = dayWords(dayIdInZone(now));
+  for (let attempt = 0; ; attempt++) {
+    const reads = await readCardBrains(env, map);
+    const card = cardFor(growthCards(reads, map), input.business, map);
+    if (!card) throw notFound(`Noelle has no business called "${String(input.business).slice(0, 80)}"; nothing was saved.`);
+    const read = reads[card.brain];
+    if (!read || read.error != null || typeof read.md !== "string") throw new AppError(503, `The ${card.brain} brain could not be read, so the strategy edit was not saved.`);
+    let next: { md: string; changed: string[] };
+    try { next = applyStrategy(read.md, card, input.edit, day, map); } catch (err: any) {
+      if (err?.code) throw badRequest(err.message);
+      throw err;
+    }
+    if (!next.changed.length) return { card: { key: card.key, label: card.label, brain: card.brain }, day, changed: [], revision: null };
+    const revision = `brv_${(await sha256Hex(JSON.stringify([input.seed, card.key, input.edit]))).slice(0, 32)}`;
+    try {
+      await saveBrainBody(env, card.brain, read.md, next.md, `Noelle's weekly strategy edit on ${card.label}: ${next.changed.join(", ")}${input.edit.why ? ` (${String(input.edit.why).slice(0, 200)})` : ""}`, "Noelle", { body: read.md, revision });
+      return { card: { key: card.key, label: card.label, brain: card.brain }, day, changed: next.changed, revision };
+    } catch (err) {
+      if (attempt < 2 && err instanceof Error && /changed while/.test(err.message)) continue;
+      throw err;
+    }
+  }
+}
+
+/**
+ * SCOOTER'S REPLY ON TOP BARZ'S HELD ITEMS (her ruling 5 Dec 2026: Top Barz's public-facing work waits on his yes).
+ * Identity and structure in code (scooterReply: his address from the live friends brain's Settled decisions, the held-items
+ * subject, words above the quote); his words are filed verbatim and dated on Top Barz's playbook as his reply, which
+ * Noelle's next run reads. → { where } or null when it is not his reply to that email.
+ */
+/** The held-items email's subject, new or old (5 Dec 2026: "Top Barz: 2 post ideas for the week of 7 Dec. Yes, no or changes?"). */
+export const SCOOTER_SUBJECT_TEST = (subject: string) => isScooterSubject(subject);
+export async function fileScooterReply(env: Env, input: { from: string; subject: string; body: string; mailId: string; now: number }) {
+  const friends = await brainMd(env.DB, "friends");
+  const r = scooterReply({ from: input.from, subject: input.subject, body: input.body }, friends);
+  if (!r) return null;
+  const saved = await saveNote(env, { business: SCOOTER_YES[0] ?? "topbarz", text: `Scooter's reply on the ${r.items} held item(s): ${r.words}`, by: "Scooter", via: "by email", seed: input.mailId, now: input.now });
+  return { where: `Scooter's reply filed on ${String(saved.where ?? "Top Barz's playbook").replace(/^Saved in /, "")}` };
 }
 
 /**

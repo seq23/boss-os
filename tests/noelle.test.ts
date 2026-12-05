@@ -91,8 +91,11 @@ describe("kept: slot, did-not-run, escalation, notice", () => {
     expect(new Set(slots.map((s) => `${s.hour}:${s.minute}`)).size).toBeGreaterThan(3);
   });
   it("no run row by 22:00 is 'Noelle did not run'; a recorded run is nothing", () => {
-    expect(missedRunLine([], "2026-11-23", { status: "live" })?.line).toMatch(/Noelle did not run on 2026-11-23/);
-    expect(missedRunLine([{ day: "2026-11-23" }], "2026-11-23", { status: "live" })).toBeNull();
+    expect(missedRunLine([], "2026-11-22", { status: "live" })?.line).toMatch(/Noelle did not run on 2026-11-22/);
+    expect(missedRunLine([{ day: "2026-11-22" }], "2026-11-22", { status: "live" })).toBeNull();
+    // Her run is Sundays only: a Monday or a Saturday with no run missed nothing.
+    expect(missedRunLine([], "2026-11-23", { status: "live" })).toBeNull();
+    expect(missedRunLine([], "2026-11-28", { status: "live" })).toBeNull();
   });
   it("the same stop three days running is ONE line; two days or a gap is none", () => {
     const r = (day: string, stops: string[]) => ({ day, stops });

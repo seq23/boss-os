@@ -281,12 +281,15 @@ describe("the run's end: one row per run, a stopped run names its stop, nothing 
 });
 
 describe("outages end in named stops, never a quiet green", () => {
-  it("G16a: no run by 22:05 → NOELLE_DID_NOT_RUN and a line in the morning email; a run row today → quiet", async () => {
-    await expect(noelleWatch(env as any, NOW, NOTHING, LIVE)).rejects.toThrow(/NAMED STOP \[NOELLE_DID_NOT_RUN\]/);
+  it("G16a: no Sunday run by 22:05 → NOELLE_DID_NOT_RUN and a line in the morning email; a run row → quiet; a weekday missed nothing", async () => {
+    // Her run is Sundays only (5 Dec 2026): Monday with no run is a plain OUTPUT, never a stop.
+    expect((await noelleWatch(env as any, NOW, NOTHING, LIVE)).line).toBe("OUTPUT 0 runs today");
+    const SUN = NOW - DAY_MS; // Sun 22 Nov 2026
+    await expect(noelleWatch(env as any, SUN, NOTHING, LIVE)).rejects.toThrow(/NAMED STOP \[NOELLE_DID_NOT_RUN\]/);
     const body = JSON.parse((await rows(`SELECT body FROM morning_sections WHERE section = 'growth'`))[0].body);
-    expect(body.lines.join(" ")).toMatch(new RegExp(`Noelle did not run on ${DAY}`));
-    await done({ state: "stopped", stops: ["CLAUDE_LIMIT"], line: "NAMED STOP [CLAUDE_LIMIT] x" });
-    expect((await noelleWatch(env as any, NOW, NOTHING, LIVE)).line).toBe("OUTPUT 1 runs today");
+    expect(body.lines.join(" ")).toMatch(/Noelle did not run on 2026-11-22/);
+    await done({ day: "2026-11-22", state: "stopped", stops: ["CLAUDE_LIMIT"], line: "NAMED STOP [CLAUDE_LIMIT] x" });
+    expect((await noelleWatch(env as any, SUN, NOTHING, LIVE)).line).toBe("OUTPUT 1 runs today");
   });
 
   // Her ruling 4 Dec 2026 ("Noelle stays OFF until she decides everything is right"): the business map has her off.

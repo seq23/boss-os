@@ -18,6 +18,8 @@ export function growthCards(reads: Record<string, BrainRead>, map?: any): Growth
 export function cardFor(cards: GrowthCard[], name: string, map?: any): GrowthCard | null;
 export function noteLines(text: string, day: string): string[];
 export function addNote(md: string, card: Pick<GrowthCard, "key" | "home" | "label" | "brain">, text: string, day: string, map?: any): { md: string; already: boolean };
+export const STRATEGY_FIELDS: readonly string[];
+export function applyStrategy(md: string, card: Pick<GrowthCard, "key" | "home" | "label" | "brain">, edit: { learned?: string[]; current_bet?: string; channels?: string }, day: string, map?: any): { md: string; changed: string[] };
 export const PLAYS_MAX: number;
 export const PLAY_PART_MAX: number;
 export const PLAYS_FIELD: string;
