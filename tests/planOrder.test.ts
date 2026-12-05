@@ -8,7 +8,7 @@ describe("planOrder", () => {
     expect(planLaneOf("bk_gemini", "gemini-3.8-flash", false)).toBe("gemini_free");
     expect(planLaneOf("bk_gemini", "gemini-4-argon", true)).toBeNull();
     expect(planLaneOf("bk_workers_ai", "@cf/x", false)).toBe("workers_ai_main");
-    expect(planLaneOf("bk_openrouter", "z-ai/glm-5.2:free", false)).toBe("openrouter_free");
+    expect(planLaneOf("bk_openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free", false)).toBe("openrouter_free");
     expect(planLaneOf("bk_openrouter", "openai/gpt-5-mini", true)).toBeNull();
     expect(planLaneOf("bk_anthropic", "claude-sonnet-4-5-20250929", true)).toBe("claude_api");
     expect(planLaneOf("bk_openai", "gpt-4.1", true)).toBeNull();

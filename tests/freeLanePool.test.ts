@@ -65,7 +65,7 @@ describe("the other free lanes", () => {
     vi.stubGlobal("fetch", fetch);
     await expect(readWorkerSource(input, { OPENROUTER_API_KEY: "or" })).resolves.toMatchObject({ status: "ok", provider: "openrouter", text: "yes" });
     const bodies = fetch.mock.calls.map(([, o]) => JSON.parse(String(o?.body)));
-    expect(bodies.map((b) => b.model)).toEqual(["deepseek/deepseek-v4-flash-0731:free", "z-ai/glm-5.2:free"]);
+    expect(bodies.map((b) => b.model)).toEqual(["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free"]);
     expect(bodies.every((b) => b.provider.max_price.prompt === 0 && b.provider.max_price.completion === 0)).toBe(true);
     expect(fetch.mock.calls.every(([u]) => String(u) === "https://openrouter.ai/api/v1/chat/completions")).toBe(true);
   });
