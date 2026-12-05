@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { FUND_SIDE_CHASSIS_SENDERS } from "../scripts/ops/notify.mjs";
 import { BUSINESSES } from "../src/worker/boss/outreach/catalog";
+import { findEntry } from "../src/shared/boss/businessMap.mjs";
 import { OWNER_OK_CROSSINGS, fundCrossings } from "./helpers/fundCrossings";
 import { addressProblems, categoryProblems, checkOtherRepos, citedIn, isClientRepo, isScanned as mapScanned, isScannedBin, readManifest, sends, shapeProblems, siblingRepos, uncovered } from "../scripts/ops/lib/email-map.mjs";
 import { mkdirSync, mkdtempSync } from "node:fs";
@@ -206,6 +207,40 @@ describe("the map and the side-business review are linked where people look", ()
       expect(text.split("\n")[0]).toBe(`Source: ${url}`);
       expect(text).toContain("Repo copy; the page is the living version; refreshed when it changes.");
     }
+  });
+
+  // 4 Dec 2026 (rc_m90yhh4cdbm915w4): the README and the operations page sent her to the review's OLD living page
+  // for two weeks (196ce693 moved the review's Source line and left both pointers behind). One address, held here.
+  it("README and OPERATIONS point at the same living page the review's own Source line names", () => {
+    const review = readFileSync(path.join(ROOT, "docs/SIDE_BUSINESS_REVIEW.md"), "utf8");
+    const source = (review.split("\n")[0] ?? "").replace(/^Source: /, "");
+    expect(source).toMatch(/^https:\/\/claude\.ai\/artifact\/\w+$/);
+    for (const [name, text] of <Array<[string, string]>>[["README.md", readme], ["docs/boss/OPERATIONS.md", ops]]) {
+      const pointer = text.match(/SIDE_BUSINESS_REVIEW\.md\)\s*\(living page:\s*(\S+?);/)?.[1];
+      expect(pointer, `${name}: no "(living page: <url>;" after its SIDE_BUSINESS_REVIEW.md link`).toBeTruthy();
+      expect(pointer, `${name} points at another living page than the review's own Source line`).toBe(source);
+    }
+  });
+
+  // The review's enumerable claims are checked against their sources, not retyped: every Divine 9 name in sites.json
+  // has a section, and each section's status word is the business map's (names and statuses only, never prose).
+  it("the review names every Divine 9 business with the status the business map gives it", () => {
+    const review = readFileSync(path.join(ROOT, "docs/SIDE_BUSINESS_REVIEW.md"), "utf8");
+    const names = (JSON.parse(readFileSync(path.join(ROOT, "src/shared/boss/searchReadiness/sites.json"), "utf8"))._groups?.divine_9 ?? []) as string[];
+    expect(names.length, "sites.json _groups.divine_9 read empty").toBeGreaterThan(0);
+    const sections = new Map(
+      review.split(/^### /m).slice(1).map((s) => [(s.split("\n")[0] ?? "").trim(), s] as [string, string]),
+    );
+    const problems: string[] = [];
+    for (const name of names) {
+      const entry = findEntry(name);
+      if (!entry) { problems.push(`${name}: not on src/shared/boss/business-map.json`); continue; }
+      const section = sections.get(name);
+      if (!section) { problems.push(`${name}: no "### ${name}" section in the review`); continue; }
+      const said = section.match(/^Status \(business map\): \*\*(\w+)\*\*/m)?.[1];
+      if (said !== entry.status) problems.push(`${name}: the review says "${said ?? "nothing"}", the business map says "${entry.status}"`);
+    }
+    expect(problems, `Bring docs/SIDE_BUSINESS_REVIEW.md in line with the business map in the same PR:\n  ${problems.join("\n  ")}`).toEqual([]);
   });
 });
 
