@@ -16,7 +16,7 @@
  *
  * THE PLAYS (5 Dec 2026): each card carries its entry's `- plays:` lines, read by roster.mjs parsePlays (the one
  * parser), and Noelle's plays edit is applyPlays: it rewrites only that field, with her reason, through the
- * brains' one save path (growth/playbookNotes.ts savePlays). Every other byte of the brain stays as it was.
+ * brains' one save path (growth/playbookNotes.ts saveStrategy, the one route that edits plays). Every other byte of the brain stays as it was.
  */
 import { sectionBody, stripConfidential } from "../brains/brain.mjs";
 import { BUSINESS_MAP, findEntry, reasonOf } from "../businessMap.mjs";
