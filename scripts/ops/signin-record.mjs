@@ -48,7 +48,7 @@ async function main() {
     try { sh("git", ["push", "-q", "-u", "origin", branch], wt); } finally { sh("rm", ["-f", path.join(wt, "node_modules")], wt); }
     const body = [`She signed in once on ${platform} (${date}). Recorded so no agent asks her again (SIGNIN_ASKED_TWICE).`, "", "## Self-review",
       `- Row added: \`git diff origin/main -- ${FILE}\` → one new signedIn row for ${platform}`, "", "## Mutation proof", "- n/a — one data row read by channelLock.mjs, whose tests cover the refusal", "",
-      "Forms: none — no form changes", "", "Review class: none — a record of a sign-in, no account data", "", "Outcome: none — a data row; nothing scheduled or produced changes", "", "## Not built", "- Nothing cut."].join("\n");
+      "Forms: none — no form changes", "", "Review class: none — a record of a sign-in, no account data", "", `Outcome: the ${platform} sign-in row is on main, so no agent asks her to sign in there again — check: gh api repos/seq23/boss-os/contents/${FILE} --jq .content | base64 -d | grep -c '"platform": "${platform}"' — expect: >= 1 — by: same day`, "", "## Not built", "- Nothing cut."].join("\n");
     const url = sh("gh", ["pr", "create", "--head", branch, "--title", `Sign-ins: ${platform}`, "--body", body], wt);
     const pr = url.match(/\/pull\/(\d+)/)?.[1];
     sh("land-after", [pr, "--task", `signin-${platform.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`], repo);
