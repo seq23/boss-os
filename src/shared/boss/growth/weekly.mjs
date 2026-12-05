@@ -432,11 +432,11 @@ export function disagreements(verdicts, sided, nameOf = (id) => id, goesAhead = 
 }
 
 /**
- * The card's whole text stays a short read per business (her Sunday read). 2800 since 5 Dec 2026, for the Channels line
+ * The card's whole text stays a short read per business (her Sunday read). 3000 since 5 Dec 2026, for the Channels line
  * she asked for and every disagreement she may push back on (review sr_mxajzhirrzii); 2500 before, 2200 until 5 Dec 2026: the final reviews asked
  * for every piece, both tests and every lawyer hold by name, and at 2200 the cap then hid a test and what was not read.
  */
-export const CARD_MAX_CHARS = 2800;
+export const CARD_MAX_CHARS = 3000;
 /** A line longer than this is a paragraph, not a line: fitCard drops it whole (counted), never cuts it. */
 export const LINE_MAX = 280;
 const CARD_MAX_DISAGREEMENTS = 2;

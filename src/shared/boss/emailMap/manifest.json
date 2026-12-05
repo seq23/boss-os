@@ -907,7 +907,8 @@
       "runs": "mac", "trigger": "launchd com.seq.boss-noelle, the Sunday slot in weekly mode",
       "pause": "Simone's control for Noelle (paused), or leave Noelle off",
       "launchd": ["com.seq.boss-noelle"],
-      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/noelle-weekly.mjs", "src/worker/boss/growth/playbookNotes.ts"] }]
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/noelle-weekly.mjs", "src/worker/boss/growth/playbookNotes.ts"] }],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mxakexzg2o6l (claude seat) looked at /private/tmp/claude-501/s/145874191002/scratchpad/noelle719/held.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email", "review": "sr_mxakexzg2o6l"}
     },
     {
       "id": "errand-reminders", "business": "personal",
