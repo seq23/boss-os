@@ -88,7 +88,7 @@ function Playbooks({ view }: { view: "playbooks" | "bets" }) {
   return (
     <div className="brains" data-testid="growth-playbooks">
       <p className="brain-summary" data-testid="growth-playbooks-summary">
-        {plural(data.cards.length, "business")} Noelle grows{blank ? ` · ${blank} without a playbook yet` : ""}
+        {data.cards.length} {data.cards.length === 1 ? "business" : "businesses"} Noelle grows{blank ? ` · ${blank} without a playbook yet` : ""}
       </p>
       <p className="brain-hint">Each card is that business's playbook, read from its brain. Add a note on any card: your words are saved as written, dated, at the top of its Sequoia's notes, and Noelle starts her next session for it there. You can also email Simone "note for Noelle: KeepMyProof: …".</p>
       {data.cards.map((c) => <PlaybookCard key={`${c.brain}:${c.key}`} card={c} />)}
@@ -118,7 +118,7 @@ function PlaybookCard({ card }: { card: GrowthCard }) {
       <h2 className="email-map-business-name">{card.label}</h2>
       {card.held ? <p className="brain-hint">{card.held.charAt(0).toUpperCase() + card.held.slice(1)}.</p> : null}
       {card.unread ? <p className="brain-hint brain-warn">Playbook {card.unread}.</p>
-        : !card.playbook ? <p className="brain-hint">No playbook written yet in the {card.brain} brain.</p> : (
+        : !card.playbook ? <p className="brain-hint">No playbook written yet in the {card.brain} brain{notes.length ? "" : "; the note box opens once it is"}.</p> : (
         <>
           {card.problem ? <p className="brain-hint brain-warn">{card.problem}.</p> : null}
           {top.length ? <dl className="playbook-fields">{top.map((f) => <FieldRow key={f.name} label={f.label} text={f.text} />)}</dl> : null}
@@ -130,8 +130,8 @@ function PlaybookCard({ card }: { card: GrowthCard }) {
           {card.missing.length ? <p className="brain-hint">Not written yet: {card.missing.join(", ")}.</p> : null}
         </>
       )}
-      <h3 className="growth-when">Sequoia's notes</h3>
-      {notes.length === 0 ? <p className="brain-hint">No notes yet.</p> : (
+      {card.playbook || notes.length ? <h3 className="growth-when">Sequoia's notes</h3> : null}
+      {notes.length === 0 ? (card.playbook ? <p className="brain-hint">No notes yet.</p> : null) : (
         <ul className="schedule-list playbook-notes" data-testid={`growth-notes-${card.key}`}>
           {notes.slice(0, 3).map((n, i) => <li key={i}>{n}</li>)}
         </ul>
@@ -153,7 +153,7 @@ function PlaybookCard({ card }: { card: GrowthCard }) {
           {state.said ? <p className="brain-saved" role="status" data-testid={`growth-note-saved-${card.key}`}>{state.said}</p> : null}
           {state.error ? <p className="brain-hint brain-warn" role="alert">{state.error} Your words are still in the box.</p> : null}
         </div>
-      ) : <p className="brain-hint">The note box opens once this playbook is written.</p>}
+      ) : notes.length ? <p className="brain-hint">The note box opens once this playbook is written.</p> : null}
     </section>
   );
 }

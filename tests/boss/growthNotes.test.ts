@@ -86,6 +86,15 @@ describe("the note box (POST /notes)", () => {
     expect(await all(`SELECT slug FROM brain_revisions`)).toEqual([{ slug: "friends" }]);
   });
 
+  it("two notes saved at the same moment are both kept", async () => {
+    const send = (text: string) => apiJson<any>("/api/growth/notes", { method: "POST", body: { business: "test-business", text } });
+    const rs = await Promise.all([send("TEST at once one"), send("TEST at once two"), send("TEST at once three")]);
+    expect(rs.map((r) => r.status)).toEqual([200, 200, 200]);
+    const md = await friendsMd();
+    for (const t of ["one", "two", "three"]) expect(md).toContain(`TEST at once ${t}`);
+    expect(await all(`SELECT id FROM brain_revisions WHERE slug = 'friends'`)).toHaveLength(3);
+  });
+
   it("a save on a brain that changed since it was read is refused, never written over it", async () => {
     const md = await friendsMd();
     await env.DB.prepare(`UPDATE brains SET body_md = ? WHERE slug = 'friends'`).bind(`${md}\nTEST someone else's edit`).run();

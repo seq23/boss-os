@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addNote, cardFor, growthCards, noelleHomes, noteLines, NOTES_HEADER, PLAYBOOK_FIELDS, BET_COLUMNS } from "../src/shared/boss/growth/cards.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
+import { simonePrompt } from "../scripts/ops/simone.mjs";
 
 /**
  * The Growth page's playbook cards and her note (Noelle plan phase 4, 4 Dec 2026). Every brain here is an
@@ -150,5 +151,12 @@ describe("her note", () => {
     expect(() => addNote("# own\n\n## Company\nx\n", card("test-own"), "TEST", day, MAP)).toThrow(expect.objectContaining({ code: "NO_PLAYBOOK" }));
     expect(() => addNote(SPRYISH, { key: "test-other", home: "test-other", label: "TEST Other", brain: "test-brain" }, "TEST", day, MAP))
       .toThrow(expect.objectContaining({ code: "NO_PLAYBOOK" }));
+  });
+});
+
+describe("Simone is told about the note path", () => {
+  it("her prompt names note_for_noelle and says to save it while Noelle is off and to say where it went", () => {
+    const prompt = simonePrompt({ roster: [], message: { body: "TEST note for Noelle: TEST Business: TEST", subject: "TEST", to: null } });
+    expect(prompt).toMatch(/note_for_noelle with JSON containing business .* and quote .*whether Noelle is on or off.*says where it went/);
   });
 });
