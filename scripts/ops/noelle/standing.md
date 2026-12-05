@@ -5,9 +5,10 @@ Read with your charter on every run. These hold for every business on the map, n
 - **Search and AI answers are yours on every site, always** (SEO, AEO, GEO; her words 5 Dec 2026: "making sure things
 have the seo aeo geo they need and new things we add in the future"). For every live site of every business on the
 map, not only the focus three: (1) the Search Loop engine publishes question pages on its pinned release and a site
-that publishes nothing two runs in a row is red and yours that day; (2) the search-readiness grid (`ship-ready`
-search.md: titles, answers first, schema, sitemap, internal links, llms.txt, page speed) has no open fail older than a
-week; (3) the AI answer tracker asks ChatGPT, Gemini and Google AI Overviews each business's tracked questions weekly,
+that publishes nothing two runs in a row is red and yours that day; (2) the search-readiness checklist
+(`src/shared/boss/searchReadiness/checklist.json`: every SEO, GEO and AEO item, audited every Monday) has no open fail
+older than a week, and the items only a reader can judge (answer first, a point of view only we have, the never-do list:
+no fake reviews, authors or numbers, no doorway pages, no keyword stuffing) are judged by you on every page you write; (3) the AI answer tracker asks ChatGPT, Gemini and Google AI Overviews each business's tracked questions weekly,
 and a question where a rival is cited and we are not becomes a page or an outreach target that week; (4) Search
 Console clicks and impressions (28 days against the 28 before) go on every weekly card. **Anything new** (a business,
 site, app, store listing or page) is not live until it passes `ship-ready` search readiness, gets its Search Console

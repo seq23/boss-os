@@ -1491,3 +1491,39 @@ describe("c3 accepts an honest price-on-request Offer, never an empty one (owner
     expect(run({ "@type": "Offer", price: "0", priceCurrency: "USD" }).status).toBe("pass");
   });
 });
+
+describe("signals recovered from the original SEO / GEO / AEO audit skill (5 Dec 2026)", () => {
+  const pg = (url: string, body: string, head = '<meta name="viewport" content="width=device-width, initial-scale=1">') =>
+    ({ url, final: url, status: 200, html: `<html><head>${head}</head><body>${body}</body></html>` });
+  it("url_shape fails capitals, underscores, query strings and deep folders; passes a clean slug", () => {
+    expect(CHECKS.url_shape!({ pages: [pg("https://a.com/guides/wedding-budget", "x")] } as any).status).toBe("pass");
+    const bad = CHECKS.url_shape!({ pages: [pg("https://a.com/Guides/x", "x"), pg("https://a.com/a_b", "x"), pg("https://a.com/p?id=1", "x"), pg("https://a.com/1/2/3/4/5/6", "x")] } as any);
+    expect(bad.status).toBe("fail");
+    expect(bad.evidence).toHaveLength(4);
+  });
+  it("viewport_meta fails a page with no width=device-width tag", () => {
+    expect(CHECKS.viewport_meta!({ pages: [pg("https://a.com/", "x")] } as any).status).toBe("pass");
+    expect(CHECKS.viewport_meta!({ pages: [pg("https://a.com/", "x", "")] } as any).status).toBe("fail");
+  });
+  it("question_headings needs one question H2 on each guide page; no guide page is not checked", () => {
+    expect(CHECKS.question_headings!({ pages: [pg("https://a.com/guides/x", "<h2>How much does a venue cost?</h2>")] } as any).status).toBe("pass");
+    expect(CHECKS.question_headings!({ pages: [pg("https://a.com/guides/x", "<h2>Venue costs</h2><h2>Frequently asked questions</h2>")] } as any).status).toBe("fail");
+    expect(CHECKS.question_headings!({ pages: [pg("https://a.com/", "<h2>Hi</h2>")] } as any).status).toBe("not_checked");
+  });
+  it("contact_path passes a contact link or mailto, fails a homepage with neither", () => {
+    const home = (b: string) => ({ home: { url: "https://a.com/", html: `<body>${b}</body>` }, pages: [] });
+    expect(CHECKS.contact_path!(home('<a href="/contact/">Contact</a>') as any).status).toBe("pass");
+    expect(CHECKS.contact_path!(home('<a href="mailto:hi@a.com">Email</a>') as any).status).toBe("pass");
+    // wekeepyouspry.com, 5 Dec 2026: Cloudflare hides the address behind /cdn-cgi/l/email-protection and the form is on the page.
+    expect(CHECKS.contact_path!(home('<a href="/cdn-cgi/l/email-protection#6e06">Email</a>') as any).status).toBe("pass");
+    expect(CHECKS.contact_path!(home('<a href="/#inquire">Talk to us</a>') as any).status).toBe("pass");
+    expect(CHECKS.contact_path!(home('<form action="/api/lead"></form>') as any).status).toBe("pass");
+    expect(CHECKS.contact_path!(home('<a href="/about/">About</a>') as any).status).toBe("fail");
+  });
+  it("the recovered items are in the checklist, and the never-do list names its penalties", () => {
+    const ids = checklist.items.map((i: any) => i.id);
+    for (const id of ["b11", "b12", "b13", "c7", "d5", "h7"]) expect(ids).toContain(id);
+    const h7 = checklist.items.find((i: any) => i.id === "h7");
+    for (const w of ["fake reviews", "doorway", "keyword stuffing", "cloaking", "misleading schema"]) expect(h7.title).toContain(w);
+  });
+});
