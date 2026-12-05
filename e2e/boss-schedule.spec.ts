@@ -32,6 +32,8 @@ for (const vp of [PHONE, LAPTOP]) {
       await expect(s.locator(".schedule-row")).toHaveCount(manifest.week.reduce((a, d) => a + d.items.length, 0));
       await page.getByTestId("schedule-all-jobs").locator("summary").first().click();
       await expect(s.locator('[data-testid^="schedule-job-"]')).toHaveCount(manifest.rows.length);
+      // A paused job's pill is not a job card (its testid once began "schedule-job-" and counted 26 extra cards).
+      await expect(s.locator('[data-testid="schedule-paused-job"]')).toHaveCount(manifest.rows.filter((r) => (r as { paused?: string }).paused).length);
       await expectNoSidewaysScroll(page);
     });
 
