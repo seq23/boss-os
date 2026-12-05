@@ -60,6 +60,8 @@ import { WEEK_DAY } from "../../src/shared/boss/growth/weekly.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Her charter (Noelle phase 3, 4 Dec 2026): the one prompt file; the persona it replaced is gone. */
 export const CHARTER_FILE = join(HERE, "noelle", "charter.md");
+/** Her standing duties beyond the focus bets (5 Dec 2026): search on every site and the accounts setup plan. */
+export const STANDING_FILE = join(HERE, "noelle", "standing.md");
 /** Her reply playbook (29 Nov 2026, the approved plan step 9), appended to her persona: her sandbox cannot read this repo. */
 export const REPLIES_FILE = join(HERE, "noelle", "replies.md");
 export const HOME_DIR = () => process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle");
@@ -334,7 +336,7 @@ function cmdPersona(dir, lastDir) {
   const runId = process.env.NOELLE_RUN_ID;
   writeFileSync(join(GUARD_DIR(), "wake.json"), JSON.stringify({ runId, through: memory.through, before: memory.before }));
   const redirect = read(join(keep, "redirect.md")).trim();
-  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: `${read(CHARTER_FILE)}\n\n${read(REPLIES_FILE)}`.replaceAll("__HOME__", homedir()), call, dir, retry })
+  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: `${read(CHARTER_FILE)}\n\n${read(STANDING_FILE)}\n\n${read(REPLIES_FILE)}`.replaceAll("__HOME__", homedir()), call, dir, retry })
     + (redirect ? `\n\n## Simone's redirect for this run\nSimone, who you report to, set this direction for you. Do it first, within your rules:\n${redirect.slice(0, 4000)}\n` : "");
   writeFileSync(join(keep, "persona-full.md"), text);
   // Her run loads none of Sequoia's settings (--setting-sources=), so the one agent she may launch is passed in.
