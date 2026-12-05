@@ -598,7 +598,7 @@
       "handle": "approvalprep",
       "url": "https://www.linkedin.com/company/approvalprep/",
       "account_email": "unknown",
-      "status": "planned",
+      "status": "paused",
       "posts": {
         "by": "job",
         "what": "Weekdays 09:10 CT: the next banked post in data/linkedin/posts.json, as the ApprovalPrep page, through LinkedIn's own Posts API, each ending with the self-help line. Noelle banks the posts. Dormant (posts nothing) until LinkedIn grants page API access and data/linkedin/posted.json reads access: granted.",
@@ -616,7 +616,7 @@
           "approvalprep-linkedin-posts"
         ]
       },
-      "decision": "Page exists (organization 147008522). Her words 24 Nov 2026: \"make sure noelle is in charge of linkedin also for the apps that have a linkedin page\". Poster built in approvalprep #209; live_auto once LinkedIn grants Community Management API access."
+      "decision": "Page exists (organization 147008522). Her words 24 Nov 2026: \"make sure noelle is in charge of linkedin also for the apps that have a linkedin page\". Poster built in approvalprep #209; live_auto once LinkedIn grants Community Management API access. Paused 4 Dec 2026: its LinkedIn Posts workflow is switched off until LinkedIn grants page API access."
     },
     {
       "id": "apm-pinterest",
@@ -660,7 +660,7 @@
       "handle": "A Player Mode",
       "url": null,
       "account_email": "unknown",
-      "status": "planned",
+      "status": "paused",
       "posts": {
         "by": "job",
         "what": "Weekdays 09:20 CT: the next banked post in aplayermode/data/linkedin/posts.json, as the A Player Mode page, through LinkedIn's own Posts API, checked against A Player Mode's gate list. Noelle banks the posts. Dormant until LinkedIn grants page API access and posted.json reads access: granted.",
@@ -678,7 +678,7 @@
           "sprylabs-hpc-site-aplayermode-linkedin"
         ]
       },
-      "decision": "Page exists (organization 147023183). Her words 24 Nov 2026: \"make sure noelle is in charge of linkedin also for the apps that have a linkedin page\". Poster built in sprylabs-hpc-site #265; live_auto once LinkedIn grants Community Management API access."
+      "decision": "Page exists (organization 147023183). Her words 24 Nov 2026: \"make sure noelle is in charge of linkedin also for the apps that have a linkedin page\". Poster built in sprylabs-hpc-site #265; live_auto once LinkedIn grants Community Management API access. Paused 4 Dec 2026: its LinkedIn posts workflow is switched off until LinkedIn grants page API access."
     },
     {
       "id": "spry-gumroad",
@@ -893,7 +893,7 @@
       "handle": "@howweknowdeep",
       "url": "https://www.youtube.com/@howweknowdeep",
       "account_email": "personal — move",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
         "what": "Uploads daily at 09:00 Central and a Short at 18:00 Central from R2; the Mac renders.",
@@ -928,7 +928,7 @@
           "shorts-arm"
         ]
       },
-      "decision": "Evidence-first YouTube with affiliate links. Never more than 3 YouTube channels in total (5 Nov 2026)."
+      "decision": "Evidence-first YouTube with affiliate links. Never more than 3 YouTube channels in total (5 Nov 2026). Paused 4 Dec 2026 until further notice (her words: \"how we know and whisper alamance are paused until further notice\"); its upload and Shorts workflows are switched off on GitHub."
     },
     {
       "id": "wa-youtube",

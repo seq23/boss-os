@@ -9,3 +9,5 @@ export function entriesFrom(run: any, state: Record<string, any>, now?: number, 
 export function readStash(file: string | null): any[] | null;
 export function post(logFile: string, stateFile: string, o?: { api?: { post: (path: string, body: unknown) => Promise<any> }; stashFile?: string | null }): Promise<number>;
 export function sessionTokens(stream: string): string;
+export function claudeOutNotice(stream: string): string | null;
+export function claudeOutLine(notice: string): string;
