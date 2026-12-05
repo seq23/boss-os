@@ -173,3 +173,21 @@ describe("a cold load asks for the stylesheet and the app at once (item 13)", ()
     expect(main).toMatch(/Promise\.all\(\[import\("\.\/boss\/styles\.css"\)[^\]]*import\("\.\/boss\/App"\)\]\)/);
   });
 });
+
+describe("Growth opens on the focus bets (item 10)", async () => {
+  const { focusOrder } = await import("../src/client/boss/pages/Growth");
+  const { FOCUS } = await import("../src/shared/boss/growth/roster.mjs");
+  it("focus bets first in FOCUS order, everything else after in its own order", () => {
+    const cards = [{ key: "wpp-llm" }, { key: "peace-be-still" }, { key: "dream-wedding" }, { key: "keepmyproof" }, { key: "we-keep-you-spry" }];
+    const { focus, rest } = focusOrder(cards);
+    expect(focus.map((c) => c.key)).toEqual([...FOCUS]);
+    expect(rest.map((c) => c.key)).toEqual(["wpp-llm", "dream-wedding"]);
+    expect(focusOrder([{ key: "wpp-llm" }]).focus).toEqual([]);
+  });
+  it("draws a jump list on top and every non-focus card as one closed row", () => {
+    const src = read("src/client/boss/pages/Growth.tsx");
+    expect(src.indexOf('data-testid="growth-jump"')).toBeLessThan(src.indexOf("{focus.map((c) => <PlaybookCard"));
+    expect(src).toMatch(/\{rest\.map\(\(c\) => \(\s*<details key=/);
+    expect(src).not.toMatch(/<details[^>]*\bopen\b[^>]*growth-autopilot/);
+  });
+});
