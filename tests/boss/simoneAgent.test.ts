@@ -1221,7 +1221,7 @@ it("preserves draft, errand and reminder state, invitations, and earlier mail in
   expect(await history()).toEqual(before);
 });
 
-it("queues Simone's free reservation once and refuses a paid or forwarded request", async () => {
+it("queues Simone's free reservation once; refuses a forwarded or addressless request and any money in what she sends", async () => {
   const { handleBossInboundMail } = await import("../../src/worker/boss/intake/inboundMail");
   const { ERRAND_SENDERS } = await import("../../src/shared/boss/commands/parse.mjs");
   const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
@@ -1240,11 +1240,9 @@ it("queues Simone's free reservation once and refuses a paid or forwarded reques
     expect(call.id).toBe(result.taskId);
     return { id: call.id, lease: call.lease, tool: "queue_errand", task: details(body) };
   }
-  const paid = "Book a table at venue@example.test and put down a deposit.";
   const forwarded = "Book a table at wrong@example.test.";
   const missingAddress = "Find me three venues for Saturday and book the cheapest free one.";
   for (const { body, quote } of [
-    { body: paid, quote: paid },
     { body: `Check their hours.\n\n---------- Forwarded message ---------\nFrom: stranger@example.test\n\n${forwarded}`, quote: forwarded },
     { body: missingAddress, quote: missingAddress },
   ]) {
