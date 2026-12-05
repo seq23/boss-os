@@ -216,7 +216,11 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
     } else if (!successful || (!verdict.ok && !restricted) || (!reply && !assignments.length)) {
       code = verdict.code ?? "RUN_FAILED";
       if (work.length) release = { partial: { text: reply, work } };
-      else if (!usageLimit(code) && !reply && empty) release = { zero: true };
+      // Only a model that answered and did nothing is an empty run (the Worker fails it on the second).
+      // An engine that never answered (a crash, a refusal to launch, a usage limit) is a plain retry:
+      // 4 Dec 2026, three one-second RUN_EXIT_1 engine failures at 06:00-06:20 failed the day's
+      // mailboxes unit for good, and the healthy 10:01 run could not pick it up.
+      else if (verdict.answered && !reply && empty) release = { zero: true };
     } else if (!worked && !restricted) {
       code = "NOTHING_DONE";
       release = { zero: true };

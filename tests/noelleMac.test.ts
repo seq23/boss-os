@@ -685,7 +685,9 @@ describe("R1: her run log says RECIPES_CHANGED only when her session really chan
 
 it("keeps Noelle's usage, missing result and completed result readings", () => {
   const log = JSON.stringify({ result: "I checked it.\nOUTPUT: 1 done", num_turns: 3 });
-  expect(endVerdict({ log, limited: true })).toMatchObject({ ok: false, code: "CLAUDE_LIMIT", reply: "", turns: 3 });
-  expect(endVerdict({ log: "" })).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", reply: "", turns: 0 });
-  expect(endVerdict({ log, stop: "RUN_EXIT_1" })).toMatchObject({ ok: true, code: null, reply: "I checked it.", turns: 3 });
+  expect(endVerdict({ log, limited: true })).toMatchObject({ ok: false, code: "CLAUDE_LIMIT", reply: "", turns: 3, answered: false });
+  expect(endVerdict({ log: "" })).toMatchObject({ ok: false, code: "NO_CLAUDE_RESULT", reply: "", turns: 0, answered: false });
+  expect(endVerdict({ log: "", stop: "RUN_EXIT_1" })).toMatchObject({ ok: false, code: "RUN_EXIT_1", reply: "", answered: false });
+  expect(endVerdict({ log, stop: "RUN_EXIT_1" })).toMatchObject({ ok: true, code: null, reply: "I checked it.", turns: 3, answered: true });
+  expect(endVerdict({ log: JSON.stringify({ result: "", num_turns: 1 }) })).toMatchObject({ ok: false, code: "NO_OUTPUT_LINE", answered: true });
 });

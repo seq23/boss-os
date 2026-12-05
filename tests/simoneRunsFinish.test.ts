@@ -101,14 +101,34 @@ describe("a stop after real work keeps that work; an empty run is released as em
     expect(f.calls.at(-1)!.body).toMatchObject({ code: "TURN_CAP", partial: { work: ["WebSearch", "duties"] } });
   });
 
+  // 4 Dec 2026: the engine exited 1 in a second at 06:00, 06:10 and 06:20 without answering; the
+  // empty-run strike failed the day's mailboxes unit for good before the healthy 10:01 run.
   for (const [label, run, code] of [
+    ["an engine that exits 1 before answering", async () => ({ log: "", successful: false, stop: "RUN_EXIT_1" }), "RUN_EXIT_1"],
     ["a crash", async () => { throw new Error("offline"); }, "SIMONE_LAUNCH_FAILED"],
     ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE]"); }, "SANDBOX_UNAVAILABLE"],
     ["an empty log", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" }), "AI_RUN_MISSING"],
+  ] as const) {
+    it(`${label} never answered, so it is a plain retry: no empty strike, nothing kept`, async () => {
+      const f = fixture();
+      let fellBack = false;
+      const fallback = async () => { fellBack = true; return { log: "", successful: false, stop: "RUN_EXIT_1" }; };
+      expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "RUN_EXIT_1", id: "tsk_fixture" });
+      expect(fellBack).toBe(true);
+      expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);
+      expect(f.calls[1]!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "RUN_EXIT_1" });
+      // Without a fallback the launcher's own stop is the code, still with no strike.
+      const g = fixture();
+      expect(await runSimone({ api: g.api, run })).toEqual({ state: "retry", code, id: "tsk_fixture" });
+      expect(g.calls[1]!.body).toEqual({ id: "tsk_fixture", lease: 1, code });
+    });
+  }
+
+  for (const [label, run, code] of [
     ["a result without a closing line", async () => ({ log: jsonl(result("")), successful: true }), "NO_OUTPUT_LINE"],
     ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true }), "NOTHING_DONE"],
   ] as const) {
-    it(`${label} is released as an empty run, never as done`, async () => {
+    it(`${label} answered with nothing, so it is released as an empty run, never as done`, async () => {
       const f = fixture();
       expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code, zero: true });
       expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);

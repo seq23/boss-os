@@ -382,13 +382,19 @@ export function runVerdict({ text, subtype }) {
   return { ok: false, code: "NOTHING_DONE", line: `NAMED STOP [NOTHING_DONE] ${out.slice(0, 300)}`, reply, skipped: [] };
 }
 
-/** Read the launcher outcome before judging the session's closing message. */
+/**
+ * Read the launcher outcome before judging the session's closing message. `answered` is the one fact a
+ * caller needs to tell "the model ran and produced nothing" from "the engine never answered": true only
+ * when the model's own session result was judged; false for a usage limit, a launcher stop, a crash or an
+ * empty log (4 Dec 2026: three one-second engine failures closed Simone's mailboxes unit as "produced
+ * nothing" because the empty-run test read a list of stop-code names instead of this fact).
+ */
 export function endVerdict({ log, limited = false, stop = null }) {
   const result = runResult(log);
-  if (!limited && result.json) return { ...runVerdict(result), turns: result.turns };
+  if (!limited && result.json) return { ...runVerdict(result), turns: result.turns, answered: true };
   const code = limited ? "CLAUDE_LIMIT" : stop ?? "NO_CLAUDE_RESULT";
   const why = limited ? "Claude is out of usage" : stop ? "the launcher returned no session result" : "the Claude session returned no result";
-  return { ok: false, code, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [], turns: result.turns };
+  return { ok: false, code, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [], turns: result.turns, answered: false };
 }
 
 /**

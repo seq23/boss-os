@@ -76,7 +76,9 @@ describe("freeRead", () => {
   it("the real CLI with no free credentials ends unsure: exit 3, nothing on stdout", () => {
     const dir = mkdtempSync(join(tmpdir(), "free-read-"));
     writeFileSync(join(dir, "i.txt"), "Say PASS.");
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GEMINI_API_KEY|CF2_ACCOUNT_ID|CF2_WORKERS_AI_TOKEN)$/.test(k))) as Record<string, string>;
+    // No credential of any name: a list of key names to strip went stale when OpenRouter joined the
+    // chain (#671), so on a Mac with the vault loaded this CLI really read through a free lane.
+    const env = { PATH: process.env.PATH ?? "", HOME: dir };
     const r = spawnSync(process.execPath, ["scripts/ops/free-read.mjs", "--worker", "danielle", "--instruction-file", join(dir, "i.txt")], { input: "source", env, encoding: "utf8" });
     expect(r.status).toBe(3);
     expect(r.stdout).toBe("");
