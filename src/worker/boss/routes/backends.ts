@@ -11,7 +11,7 @@
  * screen gets to decide for itself that a deliberate decline is a failure.
  */
 
-import { spentCooldownSeconds, isPlanSpent, markSeatSpent } from "../backends/spent";
+import { spentCooldownSeconds, isPlanSpent } from "../backends/spent";
 import { selfStarted, usageWait } from "../queue/freeRung";
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
@@ -822,7 +822,7 @@ backends.post("/report", async (c) => {
         .bind(Date.now(), `NAMED STOP [CODEX_LIMIT] handed to the $0 free rung${notice ? `: ${notice}` : ""}`, run.id)
         .run();
       if ((closed.meta.changes ?? 0) > 0) {
-        await markSeatSpent(c.env.DB, run.backend_id, until, notice);
+        await c.env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`).bind(until, notice, run.backend_id).run();
         await c.env.DB
           .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'codex_limit_free_rung',?)`)
           .bind(newId("tev"), run.task_id, Date.now(), JSON.stringify({ run_id: run.id, exhausted_until: until }))
@@ -840,7 +840,7 @@ backends.post("/report", async (c) => {
         .bind(run.id)
         .run();
       if ((parked.meta.changes ?? 0) > 0) {
-        await markSeatSpent(c.env.DB, run.backend_id, until, notice);
+        await c.env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`).bind(until, notice, run.backend_id).run();
         if (run.task_id) {
           await c.env.DB
             .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'codex_limit_wait',?)`)
@@ -868,7 +868,10 @@ backends.post("/report", async (c) => {
         .run();
       if ((released.meta.changes ?? 0) > 0) {
         if (spentEvidence) {
-          await markSeatSpent(c.env.DB, run.backend_id, until as number, notice);
+          await c.env.DB
+            .prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`)
+            .bind(until, notice, run.backend_id)
+            .run();
         }
         if (run.task_id) {
           await c.env.DB
@@ -909,7 +912,7 @@ backends.post("/report", async (c) => {
           .bind(at0, `NAMED STOP [USAGE_LIMIT] ${run.backend_id} is out of usage; the task waits for the reset${notice ? `: ${notice}` : ""}`, run.id)
           .run();
         if ((closed.meta.changes ?? 0) > 0) {
-          await markSeatSpent(c.env.DB, run.backend_id, until, notice);
+          await c.env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`).bind(until, notice, run.backend_id).run();
           await c.env.DB
             .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'usage_limit_wait',?)`)
             .bind(newId("tev"), run.task_id, at0, JSON.stringify({ run_id: run.id, backend_id: run.backend_id, exhausted_until: until, notice }))
@@ -974,7 +977,10 @@ backends.post("/report", async (c) => {
   const spentNotice = ev.seat_exhausted && typeof ev.seat_exhausted === "object" ? (ev.seat_exhausted as Record<string, unknown>) : null;
   if (spentNotice) {
     const until = now + spentCooldownSeconds(spentNotice.retry_after_seconds) * 1000;
-    await markSeatSpent(c.env.DB, run.backend_id, until, (optionalText(spentNotice.notice) ?? "").slice(0, 300) || null);
+    await c.env.DB
+      .prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`)
+      .bind(until, (optionalText(spentNotice.notice) ?? "").slice(0, 300) || null, run.backend_id)
+      .run();
     await logEvent(c.env.DB, {
       level: "warn", scope: "backends", event: "seat_plan_spent", entityId: run.task_id ?? run.id,
       detail: { run_id: run.id, backend_id: run.backend_id, exhausted_until: until },

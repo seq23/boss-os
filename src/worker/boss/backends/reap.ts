@@ -94,7 +94,7 @@ export interface SilentRun {
   input: string | null;
   /** The parked seat's spent-plan reset (execution_backends.exhausted_until), when it has one. */
   seat_exhausted_until?: number | null;
-  /** When the run first became claimable, recorded by whoever made it wait (migration 0395). */
+  /** When the run first became claimable, recorded by whoever made it wait (migration 0396). */
   claimable_from?: number | null;
 }
 

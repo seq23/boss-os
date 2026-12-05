@@ -37,25 +37,3 @@ export function untilWords(untilMs: number, now: number): string {
   const d = Math.round(h / 24);
   return `${d} days`;
 }
-
-/**
- * THE ONE WRITER OF "THIS SEAT IS OUT OF USAGE" (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7).
- *
- * Stamps the seat AND every run still parked, unclaimed and unfinished on it with
- * `claimable_from = max(claimable_from, until)` (migration 0395): nothing may claim those runs before
- * the reset, so their wait starts there. "Backlink prospecting" parked on bk_codex 23 h 30 min before
- * the reset and Kendra, the reaper and Today all counted those hours as a machine failing to claim it.
- * A seat that goes spent AFTER a run was parked is the same fault, which a dispatch-time write alone
- * would miss. Clearing `exhausted_until` (a run that succeeds) never clears `claimable_from`: the
- * record of a wait that already happened outlives the wait, so a plan that gets its usage back early
- * starts the clock up to the old reset — late rather than loud, on purpose.
- */
-export async function markSeatSpent(db: D1Database, backendId: string, until: number, reason: string | null): Promise<void> {
-  await db.batch([
-    db.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`).bind(until, reason, backendId),
-    db.prepare(
-      `UPDATE backend_runs SET claimable_from = MAX(COALESCE(claimable_from, 0), ?)
-        WHERE backend_id = ? AND claimed_at IS NULL AND finished_at IS NULL AND status = 'running'`,
-    ).bind(until, backendId),
-  ]);
-}

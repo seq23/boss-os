@@ -15,9 +15,9 @@
  *
  * ─── The rule ──────────────────────────────────────────────────────────────
  *
- * The run carries the fact: `backend_runs.claimable_from` (migration 0395), the moment it first became
- * claimable, written once by whoever makes it wait (dispatch onto an already-spent seat, and
- * `markSeatSpent` for a seat that goes spent while a run sits on it). A run's wait is counted from
+ * The run carries the fact: `backend_runs.claimable_from` (migration 0396), the moment it first became
+ * claimable, written by ONE writer, the database: that migration's two triggers stamp a run parked on an
+ * already-spent seat, and every run still parked on a seat that goes spent later. A run's wait is counted from
  * `claimableFrom` — the later of its parking and that fact — and every reader (Kendra's stale-task
  * check, the five-minute reaper, Today's stuck-duty line) phrases THIS answer and nothing else.
  *

@@ -198,7 +198,7 @@ describe("a run held for a usage reset is a wait, not a fault (30 Nov 2026, alar
     expect(heldForReset({ parked: true, seat_exhausted_until: alarmAt }, alarmAt).held).toBe(false);
   });
   it("a reset just past is a fresh wait; a reset long past is still said (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7)", () => {
-    // The run carries the reset as `claimable_from` (migration 0395). Two minutes after the reset it has
+    // The run carries the reset as `claimable_from` (migration 0396). Two minutes after the reset it has
     // waited two minutes, not the four days and fourteen hours since it was parked.
     const justPast = reset + 2 * 60_000;
     const fresh = staleTaskVerdict({ ...practice, seat_exhausted_until: reset, claimable_from: reset }, null, justPast);

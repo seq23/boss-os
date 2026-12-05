@@ -57,7 +57,7 @@ export interface ParkedRun {
   /** The task's input JSON; `delivers` names what the run's delivery fills. */
   input?: string | null;
   seat_exhausted_until?: number | null;
-  /** When the run first became claimable, recorded by whoever made it wait (migration 0395). */
+  /** When the run first became claimable, recorded by whoever made it wait (migration 0396). */
   claimable_from?: number | null;
 }
 

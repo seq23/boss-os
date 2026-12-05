@@ -91,8 +91,12 @@ describe("the three readers share the one judgement, with no copy left behind", 
       expect(read(p), p).not.toMatch(/export (function|const) (heldForReset|pollingHoursMs|NEVER_CLAIMED_POLLING_MS)\b/);
     }
   });
-  it("one writer stamps a spent seat: no hand-written exhausted_until update outside markSeatSpent", () => {
-    expect(read("src/worker/boss/routes/backends.ts")).not.toMatch(/SET exhausted_until = \?/);
-    expect(read("src/worker/boss/backends/spent.ts")).toMatch(/SET claimable_from = MAX\(COALESCE\(claimable_from, 0\), \?\)/);
+  it("one writer stamps the fact: the migration's triggers, and no hand-written claimable_from anywhere in the Worker", () => {
+    const sql = read("migrations/0396_boss_a_parked_runs_wait_starts_when_it_can_be_claimed.sql");
+    expect(sql).toMatch(/AFTER UPDATE OF exhausted_until ON execution_backends/);
+    expect(sql).toMatch(/AFTER INSERT ON backend_runs/);
+    for (const p of ["src/worker/boss/routes/backends.ts", "src/worker/boss/backends/dispatch.ts", "src/worker/boss/backends/spent.ts"]) {
+      expect(read(p), p).not.toMatch(/claimable_from/);
+    }
   });
 });
