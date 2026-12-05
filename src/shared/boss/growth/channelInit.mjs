@@ -8,7 +8,7 @@
  *   2. a model scores each candidate channel on where this buyer decides, what rivals win with, format fit, cost
  *      (free first) and the accounts she already has; it answers JSON (initPrompt / INIT_SCHEMA);
  *   3. code holds the standing rules (initProblems): the channel names it knows, friends' and client sites search
- *      only except Porch & Party, Time-2-Read partnerships only, WHA none, Glory By Us backlinks only, every app a
+ *      only except Porch & Party, Time-2-Read partnerships only, the map's growthScope (WHA none, Glory By Us backlinks only), every app a
  *      short-video channel, backlinks where the 5 Dec ruling says; a pick that breaks one is refused by name;
  *   4. the pick becomes the locked `- channels:` line (each channel's why and kill rule, channelLock.mjs), so the lock
  *      governs every change after it;
@@ -18,6 +18,7 @@
  */
 import { lockedPart } from "./channelLock.mjs";
 import { ACCOUNTS_PLAN } from "./accountsPlan.mjs";
+import { BUSINESS_MAP } from "../businessMap.mjs";
 
 /** Channel names a pick may use: the ones the playbooks and Noelle's channel owners already know. */
 export const KNOWN_CHANNELS = Object.freeze([
@@ -33,13 +34,26 @@ const isShortVideo = (c) => (["tiktok", "instagram", "facebook-page"].includes(c
   || (/^youtube(-|$)/.test(c.channel) && c.formats.includes("short"));
 
 /**
- * Her standing rules for one entry → { only?: string[], none?: string, why } or null. Matched on the playbook key, or
- * on the business's own name for the two with no key of their own; a friends entry is a search-only client site.
+ * The business map's growth scope for a key → { only?, none?, why } or null. The map is the one source of what runs:
+ * each `growthScope` block on a map business holds her scope rulings by key (WHA none, Glory By Us backlinks only).
  */
-export function standingRule(entry) {
-  const key = entry?.key ?? ""; const label = String(entry?.label ?? "");
-  if (/shirley brown|\bWHA\b/i.test(label)) return { none: "her ruling: WHA gets no growth work at all", why: "WHA: none" };
-  if (/glory by us/i.test(label) || key === "glory-by-us") return { only: ["backlinks"], why: "Glory By Us: backlinks only" };
+export function mapGrowthScope(key, map = BUSINESS_MAP) {
+  if (!key) return null;
+  for (const b of map?.businesses ?? []) {
+    const s = b?.growthScope?.[key];
+    if (s && typeof s === "object" && !key.startsWith("_")) return { ...(s.only ? { only: [...s.only] } : {}), ...(s.none ? { none: s.none } : {}), why: s.why };
+  }
+  return null;
+}
+
+/**
+ * Her standing rules for one entry → { only?: string[], none?: string, why } or null. Matched on the playbook key only:
+ * the map's growthScope first, then Time-2-Read, then a friends entry is a search-only client site.
+ */
+export function standingRule(entry, map = BUSINESS_MAP) {
+  const key = entry?.key ?? "";
+  const scoped = mapGrowthScope(key, map);
+  if (scoped) return scoped;
   if (key === "time-2-read") return { only: ["partnerships"], why: "Time-2-Read: partnerships only, and parked" };
   if (key !== "porch-and-party" && entry?.tier === "search") return { only: SEARCH_ONLY, why: "friends' and client sites: search only (Porch & Party is the one that is different)" };
   return null;

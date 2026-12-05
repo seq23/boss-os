@@ -9,7 +9,8 @@
  */
 import { describe, expect, it } from "vitest";
 import { channelAsk, channelChangeProblems, entryLockProblems, lockOf, lockState, lockStatement, sectionChannelAsks } from "../src/shared/boss/growth/channelLock.mjs";
-import { againstNow, initProblems, lockedLine, ruledChannels, standingRule, liveChannels, plainCell } from "../src/shared/boss/growth/channelInit.mjs";
+import { againstNow, initProblems, lockedLine, mapGrowthScope, ruledChannels, standingRule, liveChannels, plainCell } from "../src/shared/boss/growth/channelInit.mjs";
+import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.mjs";
 import { mayAct, parseRoster } from "../src/shared/boss/growth/roster.mjs";
 import { pickChannels, withLockedChannels, withOverride } from "../scripts/ops/channels-init.mjs";
@@ -138,10 +139,32 @@ describe("the initialization engine", () => {
 
   it("holds her standing rules in code: friends search only, WHA none, Time-2-Read partnerships, Glory By Us backlinks", () => {
     expect(initProblems({ key: "hicks", label: "Hicks Consulting", tier: "search", channels: [] } as never, pick([{ channel: "search-pages" }, { channel: "instagram" }]))[0]).toMatch(/search only.*instagram is not allowed/);
-    expect(initProblems({ key: "x", label: "Shirley Brown / WHA", tier: "search", channels: [] } as never, pick([{ channel: "search-pages" }]))[0]).toMatch(/WHA: none/);
+    expect(initProblems({ key: "topbarz", label: "Top Barz and Shirley Brown / WHA", tier: "search", channels: [] } as never, pick([{ channel: "search-pages" }]))[0]).toMatch(/WHA: none/);
+    expect(initProblems({ key: "topbarz", label: "Top Barz and Shirley Brown / WHA", tier: "search", channels: [] } as never, pick([]))).toEqual([]);
     expect(standingRule({ key: "time-2-read", label: "Time-2-Read" })?.only).toEqual(["partnerships"]);
     expect(standingRule({ key: "glory-by-us", label: "Glory By Us" })?.only).toEqual(["backlinks"]);
+    expect(initProblems({ key: "glory-by-us", label: "Glory By Us", channels: [] } as never, pick([{ channel: "search-pages" }]))[0]).toMatch(/Glory By Us: backlinks only: search-pages is not allowed/);
     expect(standingRule({ key: "porch-and-party", label: "Porch & Party", tier: "search" })).toBeNull();
+    expect(standingRule({ key: "keepmyproof", label: "KeepMyProof" })).toBeNull();
+  });
+
+  it("takes WHA's and Glory By Us's scope from the business map's growthScope field: the key decides, never the label", () => {
+    const friends = BUSINESS_MAP.businesses.find((b: { key: string }) => b.key === "friends");
+    expect(friends.growthScope.topbarz).toMatchObject({ why: "WHA: none" });
+    expect(friends.growthScope["glory-by-us"]).toMatchObject({ only: ["backlinks"] });
+    // A renamed label still resolves by its key.
+    expect(standingRule({ key: "topbarz", label: "Top Barz" })?.none).toMatch(/no growth work/);
+    expect(standingRule({ key: "glory-by-us", label: "Carlos's brand" })?.only).toEqual(["backlinks"]);
+    // The old names on another key decide nothing.
+    expect(standingRule({ key: "some-new-site", label: "Shirley Brown / WHA" })).toBeNull();
+    expect(standingRule({ key: "some-new-site", label: "Glory By Us" })).toBeNull();
+    // A map without the field holds no such rule; a map that moves it moves the rule.
+    const bare = { businesses: [{ key: "friends" }] };
+    expect(mapGrowthScope("topbarz", bare)).toBeNull();
+    expect(standingRule({ key: "topbarz", label: "Top Barz and Shirley Brown / WHA" }, bare)).toBeNull();
+    const moved = { businesses: [{ key: "friends", growthScope: { "new-key": { only: ["backlinks"], why: "test: backlinks only" } } }] };
+    expect(standingRule({ key: "new-key", label: "anything" }, moved)).toEqual({ only: ["backlinks"], why: "test: backlinks only" });
+    expect(mapGrowthScope("_why", { businesses: [{ key: "friends", growthScope: { _why: { why: "x" } } }] })).toBeNull();
   });
 
   it("keeps what she already ruled (her accounts plan) and running work, and an app's short video", () => {
