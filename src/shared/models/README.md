@@ -10,7 +10,7 @@ West Peek OS read the same file's shape. It is plain JSON with no dependencies, 
 | Key | What it holds |
 |---|---|
 | `cooldownMinutes` | How long a lane that failed is passed over before it is tried again (never "for the whole run"). |
-| `claudeApiCap` | `warnCents` (a Notices line in her morning email), `stopCents` (every `claude_api` lane refuses with the named stop `stop` until the 1st). Cents per calendar month. |
+| `claudeApiCap` | `warnCents` (a Notices line in her morning email), `stopCents` (every `claude_api` lane refuses with the named stop `stop` until the cycle renews). `cycleStartDay`: the day of the month (Central) the plan's $200 API credit renews; the billing page shows the 26th or 27th, so the later one is used and the cap never starts afresh before the credit does. Cents per credit month. |
 | `lanes.<id>` | `company`, `where` (`mac` = Antigravity and Codex sign in with a file on her Mac, so they are skipped by name anywhere else; `anywhere`), `pay` (`plan`, `free`, `overage`, `capped`), `how`, and for Antigravity `agyGroup` (the group name `agy usage` prints). |
 | `models` | The concrete model ids. A step names a short model (`opus`, `hydrogen`); `models` resolves it per lane. |
 | `geminiKeyPool` | The vault names of every free Gemini key; the free lane rotates through them on 429. |

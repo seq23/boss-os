@@ -12,5 +12,5 @@ export interface MacLedger {
   paths: LedgerPaths;
 }
 export function ledgerPaths(env?: Record<string, string | undefined>): Required<LedgerPaths>;
-export function aiRunRows(text: string, since?: number): { spend: SpendRow[]; calls: CallRow[]; last: number };
+export function aiRunRows(text: string, since?: number, seen?: string[]): { spend: SpendRow[]; calls: CallRow[]; last: number; lastIds: string[] };
 export function macLedger(env?: Record<string, string | undefined>, deps?: { api?: { get(p: string): Promise<any>; post(p: string, b: unknown): Promise<any> }; paths?: LedgerPaths; now?: () => number }): MacLedger;

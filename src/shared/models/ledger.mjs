@@ -3,8 +3,9 @@
  * it"; Cloudflare overages up to $10 a month are fine, ruling 30 Nov 2026). Pure: the Worker (models/ledger.ts), the
  * Mac's ledger client (scripts/ops/lib/model-ledger.mjs) and the vault's credit gate all read these.
  *
- * - The Claude API month is the calendar month in Central (America/Chicago), never UTC: the 1st starts at local
- *   midnight. Warn at chains.json `claudeApiCap.warnCents` (one Notices line a month), stop at `stopCents`.
+ * - The Claude API month is the plan's credit month, in Central (America/Chicago), never UTC: it starts at local
+ *   midnight on chains.json `claudeApiCap.cycleStartDay` (the 27th: the billing page shows the credit renewing on the
+ *   26th or 27th, and the later day means the cap never starts afresh before the credit does). Warn at chains.json `claudeApiCap.warnCents` (one Notices line a month), stop at `stopCents`.
  * - The stop is enforced only once the coordinator turns `claude_api_cap_enforced` on (after reading her real
  *   Console balance). The ledger records and warns either way; a ledger that cannot be read refuses either way.
  * - Workers AI: 10,000 neurons a UTC day free per account, then $0.011 per 1,000 (Cloudflare pricing). Both accounts'
@@ -31,8 +32,18 @@ const parts = (now) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
   timeZone: LEDGER_TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", weekday: "short", hourCycle: "h23",
 }).formatToParts(new Date(now)).map((p) => [p.type, p.value]));
 
-/** "YYYY-MM", the Claude API ledger month, in Central. */
-export function ledgerMonth(now = Date.now()) { const p = parts(now); return `${p.year}-${p.month}`; }
+/**
+ * "YYYY-MM", the Claude API credit month, in Central: named for the month it starts in. With cycleStartDay 27,
+ * 27 Nov 00:00 to 26 Dec 23:59 is "2026-11". Every month has a 27th, so no month is skipped.
+ */
+export function ledgerMonth(now = Date.now()) {
+  const p = parts(now);
+  let y = Number(p.year), m = Number(p.month);
+  if (Number(p.day) < CLAUDE_API_CAP.cycleStartDay) { m -= 1; if (m === 0) { m = 12; y -= 1; } }
+  return `${y}-${String(m).padStart(2, "0")}`;
+}
+/** "the 27th": the day the Claude API credit month starts again. */
+const renewDay = () => { const d = CLAUDE_API_CAP.cycleStartDay; const s = d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th"; return `the ${d}${s}`; };
 /** "YYYY-MM-DD" in Central. */
 export function ledgerDay(now = Date.now()) { const p = parts(now); return `${p.year}-${p.month}-${p.day}`; }
 /** Hour (0-23) and weekday ("Mon") in Central. */
@@ -51,14 +62,14 @@ export function capDecision({ totalCents, enforced }) {
   const total = Number(totalCents);
   const warn = total >= CLAUDE_API_CAP.warnCents;
   if (enforced && total >= CLAUDE_API_CAP.stopCents) {
-    return { allow: false, warn, stop: CLAUDE_API_CAP.stop, line: `NAMED STOP [${CLAUDE_API_CAP.stop}] the Claude API has used ${dollars(total)} of its ${dollars(CLAUDE_API_CAP.stopCents)} this month; it stays off until the 1st` };
+    return { allow: false, warn, stop: CLAUDE_API_CAP.stop, line: `NAMED STOP [${CLAUDE_API_CAP.stop}] the Claude API has used ${dollars(total)} of its ${dollars(CLAUDE_API_CAP.stopCents)} this credit month; it stays off until ${renewDay()}` };
   }
-  return { allow: true, warn, stop: null, line: `Claude API this month: ${dollars(total)} of ${dollars(CLAUDE_API_CAP.stopCents)}${enforced ? "" : " (cap not switched on yet)"}` };
+  return { allow: true, warn, stop: null, line: `Claude API this credit month: ${dollars(total)} of ${dollars(CLAUDE_API_CAP.stopCents)}${enforced ? "" : " (cap not switched on yet)"}` };
 }
 
 /** The once-a-month Notices line at the warn mark. One sentence (Done for you keeps the first). */
 export function claudeApiWarnLine(month, totalCents) {
-  return { key: `claude-api:warn:${month}`, text: `The Claude API has used ${dollars(totalCents)} of its ${dollars(CLAUDE_API_CAP.stopCents)} this month; it stops by itself at ${dollars(CLAUDE_API_CAP.stopCents)} until the 1st.` };
+  return { key: `claude-api:warn:${month}`, text: `The Claude API has used ${dollars(totalCents)} of its ${dollars(CLAUDE_API_CAP.stopCents)} this credit month; it stops by itself at ${dollars(CLAUDE_API_CAP.stopCents)} until it renews on ${renewDay()}.` };
 }
 
 /** Workers AI overage in cents for one account's { "YYYY-MM-DD": neurons }. */
@@ -73,8 +84,10 @@ export function cloudflareOverageLine(month, byAccount) {
   return { key: `cloudflare-ai:over:${month}`, text: `Workers AI went past the $10 a month you allowed: ${dollars(total)} so far (${each}), so the main account's Workers AI lane is off until the 1st.` };
 }
 
-/** ai-run's usage-log engines, as chain lanes. */
-const ENGINE_LANES = { "claude-credit": "claude_api", claude: "claude_seat", "claude-override": "claude_seat", codex: "codex_seat", "agy-gemini": "agy_gemini", "agy-claude": "agy_claude" };
+/** ai-run's usage-log engines, as chain lanes. agy runs are logged as "agy:<model>" (agy:gemini-4-neon-high). */
+const ENGINE_LANES = { "claude-credit": "claude_api", claude: "claude_seat", "claude-override": "claude_seat", codex: "codex_seat" };
+/** agy's model groups (chains.json lanes.*.agyGroup): Gemini models are one allowance, Claude and GPT the other. */
+const agyLane = (model) => (/^gemini-/.test(model) ? "agy_gemini" : /^(claude-|gpt-)/.test(model) ? "agy_claude" : null);
 
 /** One ai-run usage-log line → { at, fields } or null. */
 export function parseAiRunLine(line) {
@@ -94,7 +107,11 @@ export function aiRunLineCents(fields) {
 }
 
 /** The lane an ai-run line ran on, or null for an engine the plan does not name. */
-export function aiRunLineLane(fields) { const l = ENGINE_LANES[fields.engine]; return l && LANE_IDS.includes(l) ? l : null; }
+export function aiRunLineLane(fields) {
+  const engine = String(fields.engine ?? "");
+  const l = engine.startsWith("agy:") ? agyLane(engine.slice(4)) : ENGINE_LANES[engine];
+  return l && LANE_IDS.includes(l) ? l : null;
+}
 
 /**
  * The Monday usage line from { lane, kind, calls } rows of the last 7 days. One sentence.

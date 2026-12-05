@@ -6,13 +6,13 @@
  *   - the vault hands the key to a credit child only after the gate; at the cap no other vault child gets the key;
  *   - the month and the cap's edges: Central's calendar month, $199.99 goes, $200.00 stops, switch off never stops.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiRunRows, macLedger } from "../scripts/ops/lib/model-ledger.mjs";
 import { creditGate, isCreditChild, withoutKeyAtCap } from "../scripts/vault/credit-gate.mjs";
-import { capDecision, ledgerMonth, weeklyUsageLine } from "../src/shared/models/ledger.mjs";
+import { aiRunLineLane, capDecision, ledgerMonth, weeklyUsageLine } from "../src/shared/models/ledger.mjs";
 
 const NOW = Date.parse("2026-12-10T18:00:00Z");
 const LOG = [
@@ -51,11 +51,22 @@ describe("the cap's rules", () => {
     expect(capDecision({ totalCents: 14999, enforced: true }).warn).toBe(false);
   });
 
-  it("the month is Central's, through both clock changes", () => {
-    expect(ledgerMonth(Date.parse("2026-12-01T05:59:59Z"))).toBe("2026-11"); // CST
-    expect(ledgerMonth(Date.parse("2026-12-01T06:00:00Z"))).toBe("2026-12");
-    expect(ledgerMonth(Date.parse("2027-04-01T04:59:59Z"))).toBe("2027-03"); // CDT
-    expect(ledgerMonth(Date.parse("2027-04-01T05:00:00Z"))).toBe("2027-04");
+  it("the month is the credit month: it starts at 00:00 Central on the 27th, through both clock changes and the year's end", () => {
+    expect(ledgerMonth(Date.parse("2026-12-27T05:59:59Z"))).toBe("2026-11"); // 23:59:59 CST on the 26th
+    expect(ledgerMonth(Date.parse("2026-12-27T06:00:00Z"))).toBe("2026-12"); // 00:00 CST on the 27th
+    expect(ledgerMonth(Date.parse("2027-01-10T18:00:00Z"))).toBe("2026-12"); // January before the 27th: December's credit month
+    expect(ledgerMonth(Date.parse("2027-01-01T05:59:59Z"))).toBe("2026-12"); // the calendar month's edge is no edge
+    expect(ledgerMonth(Date.parse("2027-04-27T04:59:59Z"))).toBe("2027-03"); // 23:59:59 CDT on the 26th
+    expect(ledgerMonth(Date.parse("2027-04-27T05:00:00Z"))).toBe("2027-04");
+    expect(ledgerMonth(Date.parse("2027-02-27T06:00:00Z"))).toBe("2027-02"); // February has a 27th too
+  });
+
+  it("agy runs are counted on their lane: ai-run logs them as agy:<model>", () => {
+    expect(aiRunLineLane({ engine: "agy:gemini-4-neon-high" })).toBe("agy_gemini");
+    expect(aiRunLineLane({ engine: "agy:claude-sonnet-5-5-high" })).toBe("agy_claude");
+    expect(aiRunLineLane({ engine: "agy:gpt-5-high" })).toBe("agy_claude");
+    expect(aiRunLineLane({ engine: "agy:mystery" })).toBeNull();
+    expect(aiRunLineLane({ engine: "codex" })).toBe("codex_seat");
   });
 
   it("an empty week says the count itself needs a look, never a quiet zero", () => {
@@ -74,12 +85,65 @@ describe("ai-run's usage log", () => {
   });
 });
 
+describe("no spend is lost between syncs", () => {
+  const A = "2026-12-04T19:06:10-0600\trole=brain\tengine=claude-credit\tcaller=a\texit=0\tcost_usd=0.40";
+  const B = "2026-12-04T19:06:10-0600\trole=brain\tengine=claude-credit\tcaller=b\texit=0\tcost_usd=3.10";
+
+  it("a line written in the same second as the last posted one is posted, and the posted one is not counted twice", async () => {
+    writeFileSync(paths.aiRunLog, `${A}\n`);
+    const api = fakeApi(0);
+    const ledger = macLedger({}, { api, paths, now: () => NOW });
+    await ledger.sync();
+    appendFileSync(paths.aiRunLog, `${B}\n`);
+    expect(ledger.pendingCents()).toBe(310);
+    await ledger.sync();
+    const spends = api.posts.filter((p) => p.path.endsWith("/spend")).map((p) => p.rows.map((r: any) => [r.caller, r.cents]));
+    expect(spends).toEqual([[["a", 40]], [["b", 310]]]);
+    await ledger.sync();
+    expect(api.posts.filter((p) => p.path.endsWith("/spend"))).toHaveLength(2);
+    expect(ledger.pendingCents()).toBe(0);
+  });
+
+  it("an overlapping sync never drops a row another process queued meanwhile", async () => {
+    const row = (id: string) => ({ type: "spend", row: { id, at: NOW - 1000, source: "any-model", model: "claude-haiku-5-5", cents: 5 } });
+    writeFileSync(paths.queue, `${JSON.stringify(row("mac:first-row"))}\n`);
+    const other = macLedger({}, { api: fakeApi(0), paths, now: () => NOW });
+    let once = false;
+    const api = fakeApi(0);
+    api.post = vi.fn(async (path: string, body: any) => {
+      api.posts.push({ path, rows: body.rows });
+      // While this sync posts, another one posts and clears the same row, then a new row is queued.
+      if (!once) { once = true; await other.sync(); appendFileSync(paths.queue, `${JSON.stringify(row("mac:late-row"))}\n`); }
+      return {};
+    });
+    await macLedger({}, { api, paths, now: () => NOW }).sync();
+    expect(readFileSync(paths.queue, "utf8")).toContain("mac:late-row");
+    expect(readFileSync(paths.queue, "utf8")).not.toContain("mac:first-row");
+  });
+
+  it("the queue's lock: a stale one (its process died) is broken; a live one is never rewritten past", async () => {
+    mkdirSync(`${paths.queue}.lock`, { recursive: true });
+    const old = (Date.now() - 60_000) / 1000;
+    utimesSync(`${paths.queue}.lock`, old, old);
+    const off = macLedger({}, { api: down, paths, now: () => NOW });
+    expect(await off.spend({ source: "any-model", model: "claude-haiku-5-5", cents: 7, at: NOW })).toBe("queued");
+    expect(existsSync(`${paths.queue}.lock`)).toBe(false);
+    // A live lock (another process inside its rewrite): the sync posts but leaves the queue as it is.
+    mkdirSync(`${paths.queue}.lock`);
+    await macLedger({}, { api: fakeApi(0), paths, now: () => NOW }).sync();
+    expect(readFileSync(paths.queue, "utf8")).toContain('"cents":7');
+    rmSync(`${paths.queue}.lock`, { recursive: true });
+    await macLedger({}, { api: fakeApi(0), paths, now: () => NOW }).sync();
+    expect(readFileSync(paths.queue, "utf8")).toBe("");
+  });
+});
+
 describe("the gate on the Mac", () => {
   it("reads Boss OS's total plus what is not posted yet, and keeps it for the offline case", async () => {
     writeFileSync(paths.aiRunLog, LOG);
     const api = fakeApi(19890);
     const g = await macLedger({}, { api, paths, now: () => NOW }).gate();
-    // The log's spend was posted by the sync, so nothing is pending and $48.90 goes.
+    // The log's spend was posted by the sync, so nothing is pending and $198.90 goes.
     expect(g).toMatchObject({ allow: true, from: "boss-os" });
     expect(api.posts.find((p) => p.path.endsWith("/spend"))!.rows).toHaveLength(2);
     expect(JSON.parse(readFileSync(paths.state, "utf8")).gate).toMatchObject({ totalCents: 19890, enforced: true });
@@ -109,7 +173,7 @@ describe("the gate on the Mac", () => {
     expect(await gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
     writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW - 7 * 3_600_000, month: ledgerMonth(NOW), totalCents: 0, enforced: false } }));
     expect(await gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
-    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW - 60_000, month: "2026-11", totalCents: 0, enforced: false } }));
+    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW - 60_000, month: "2026-10", totalCents: 0, enforced: false } }));
     expect(await gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
   });
 });

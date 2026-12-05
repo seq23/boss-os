@@ -20,6 +20,7 @@ import {
   type CapDecision, type NoticeLine,
 } from "../../../shared/models/ledger.mjs";
 import { appendMorningLines } from "../mail/morningSection.ts";
+import { dayIdInZone } from "../../../shared/boss/timezone.ts";
 
 export const LEDGER_JOB = "model_ledger";
 const ID_RE = /^[\w.:-]{8,120}$/;
@@ -80,7 +81,7 @@ export async function noticeOnce(db: D1Database, claimKey: string, line: NoticeL
     .bind(claimKey, line.key, now).run();
   if (!claim.meta?.changes) return false;
   try {
-    const problems = await appendMorningLines(db, { section: "notices", job: LEDGER_JOB, lines: [line], now });
+    const { problems } = await appendMorningLines(db, { section: "notices", job: LEDGER_JOB, day: dayIdInZone(now), lines: [line], now });
     if (problems.length) throw new Error(problems.join("; "));
     return true;
   } catch (e) {

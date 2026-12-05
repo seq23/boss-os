@@ -14,7 +14,7 @@
  * a total older than OFFLINE_TRUST_MS, from another month, or never read refuses: never open.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
@@ -24,6 +24,10 @@ import { bossApi } from "./duty-kit.mjs";
 
 const BATCH = 200;
 const API_TIMEOUT_MS = 15_000;
+/** The queue's lock (a directory: mkdir is atomic): waited for this long, and broken when older than LOCK_STALE_MS. */
+const LOCK_WAIT_MS = 2_000;
+const LOCK_STALE_MS = 30_000;
+const SLEEP = new Int32Array(new SharedArrayBuffer(4));
 
 export function ledgerPaths(env = process.env) {
   const dir = env.BOSS_MODEL_LEDGER_DIR || join(homedir(), ".boss-os", "model-ledger");
@@ -46,21 +50,29 @@ function readQueue(file) {
 const shortName = (v) => { const t = String(v ?? "").replace(/[^A-Za-z0-9._:\/ -]/g, "-").slice(0, 80); return t || null; };
 const lineId = (line) => `airun:${createHash("sha256").update(line).digest("hex").slice(0, 32)}`;
 
-/** Spend and call rows from the usage log's lines after `since` (ms). Pure apart from the text it is given. */
-export function aiRunRows(text, since = 0) {
+/**
+ * Spend and call rows from the usage log's lines from `since` (ms) on, less the lines in `seen` (ids of lines AT
+ * `since` already posted). ai-run logs to the second, so a line written in the same second as the last posted one is
+ * new, never skipped. Returns `last` (the newest line's time) and `lastIds` (the ids posted at it). Pure.
+ */
+export function aiRunRows(text, since = 0, seen = []) {
+  const done = new Set(seen);
   const spend = [], calls = [];
-  let last = since;
+  let last = since, lastIds = [...done];
   for (const line of String(text ?? "").split("\n")) {
     const p = parseAiRunLine(line);
-    if (!p || p.at <= since) continue;
-    last = Math.max(last, p.at);
+    if (!p || p.at < since) continue;
+    const id = lineId(line);
+    if (p.at === since && done.has(id)) continue;
+    if (p.at > last) { last = p.at; lastIds = []; }
+    if (p.at === last && !lastIds.includes(id)) lastIds.push(id);
     const source = p.fields.caller === "talk" ? "talk" : "ai-run";
     const cost = aiRunLineCents(p.fields);
-    if (cost) spend.push({ id: lineId(line), at: p.at, source, caller: shortName(p.fields.caller), kind: shortName(p.fields.kind ?? p.fields.role), model: null, cents: cost.cents, costKnown: cost.known });
+    if (cost) spend.push({ id, at: p.at, source, caller: shortName(p.fields.caller), kind: shortName(p.fields.kind ?? p.fields.role), model: null, cents: cost.cents, costKnown: cost.known });
     const lane = aiRunLineLane(p.fields);
-    if (lane && p.fields.exit === "0") calls.push({ id: `${lineId(line)}:c`, at: p.at, lane, kind: shortName(p.fields.kind ?? p.fields.role) ?? "unknown", source });
+    if (lane && p.fields.exit === "0") calls.push({ id: `${id}:c`, at: p.at, lane, kind: shortName(p.fields.kind ?? p.fields.role) ?? "unknown", source });
   }
-  return { spend, calls, last };
+  return { spend, calls, last, lastIds };
 }
 
 const withTimeout = (f) => (u, o = {}) => f(u, { ...o, signal: AbortSignal.timeout(API_TIMEOUT_MS) });
@@ -85,7 +97,24 @@ export function macLedger(env = process.env, deps = {}) {
       : bossApi(withTimeout(fetch), env)).catch((e) => { apiP = null; throw e; }));
   const state = () => readJson(paths.state, {});
   const save = (patch) => { mkdirSync(paths.dir, { recursive: true }); writeJson(paths.state, { ...state(), ...patch }); };
-  const queue = (entry) => { mkdirSync(paths.dir, { recursive: true }); appendFileSync(paths.queue, `${JSON.stringify(entry)}\n`); };
+  /**
+   * The queue's lock, so a sync's rewrite never drops a row another process appends meanwhile. Returns whether it is
+   * held; a lock older than LOCK_STALE_MS (a process that died holding it) is broken.
+   */
+  const lockPath = `${paths.queue}.lock`;
+  const lock = () => {
+    mkdirSync(paths.dir, { recursive: true });
+    const until = Date.now() + LOCK_WAIT_MS;
+    for (;;) {
+      try { mkdirSync(lockPath); return true; } catch (e) { if (e?.code !== "EEXIST") return false; }
+      try { if (Date.now() - statSync(lockPath).mtimeMs > LOCK_STALE_MS) { rmSync(lockPath, { recursive: true, force: true }); continue; } } catch { continue; }
+      if (Date.now() >= until) return false;
+      Atomics.wait(SLEEP, 0, 0, 20);
+    }
+  };
+  const unlock = () => { try { rmSync(lockPath, { recursive: true, force: true }); } catch { /* gone already */ } };
+  // An append waits for the lock, and appends anyway when it cannot get it: a spend row is never dropped.
+  const queue = (entry) => { const held = lock(); try { appendFileSync(paths.queue, `${JSON.stringify(entry)}\n`); } finally { if (held) unlock(); } };
   const note = (line) => { try { appendFileSync(paths.log ?? join(paths.dir, "model-ledger.log"), `${new Date(now()).toISOString()}\t${line}\n`); } catch { /* a log line never fails the ledger */ } };
   const logText = () => { try { return existsSync(paths.aiRunLog) ? readFileSync(paths.aiRunLog, "utf8") : ""; } catch { return ""; } };
 
@@ -93,7 +122,8 @@ export function macLedger(env = process.env, deps = {}) {
   const pendingCents = () => {
     const month = ledgerMonth(now());
     const queued = readQueue(paths.queue).filter((e) => e.type === "spend").map((e) => e.row);
-    const logged = aiRunRows(logText(), Number(state().aiRunSyncedThrough) || 0).spend;
+    const s = state();
+    const logged = aiRunRows(logText(), Number(s.aiRunSyncedThrough) || 0, s.aiRunSyncedIds ?? []).spend;
     return [...queued, ...logged].filter((r) => ledgerMonth(r.at) === month).reduce((s, r) => s + Number(r.cents || 0), 0);
   };
 
@@ -101,17 +131,23 @@ export function macLedger(env = process.env, deps = {}) {
   async function sync() {
     const a = await api();
     const entries = readQueue(paths.queue);
-    const cursor = Number(state().aiRunSyncedThrough) || 0;
-    const fromLog = aiRunRows(logText(), cursor);
+    const s = state();
+    const fromLog = aiRunRows(logText(), Number(s.aiRunSyncedThrough) || 0, s.aiRunSyncedIds ?? []);
     const spend = [...entries.filter((e) => e.type === "spend").map((e) => e.row), ...fromLog.spend];
     const calls = [...entries.filter((e) => e.type === "call").map((e) => e.row), ...fromLog.calls];
     for (let i = 0; i < spend.length; i += BATCH) await a.post("/model-ledger/claude-api/spend", { rows: spend.slice(i, i + BATCH) });
     for (let i = 0; i < calls.length; i += BATCH) await a.post("/model-ledger/calls", { rows: calls.slice(i, i + BATCH) });
-    // Only what was posted is cleared: a line queued during the posts stays for the next sync.
-    const after = readQueue(paths.queue).slice(entries.length);
-    mkdirSync(paths.dir, { recursive: true });
-    writeFileSync(paths.queue, after.map((e) => `${JSON.stringify(e)}\n`).join(""));
-    save({ aiRunSyncedThrough: fromLog.last });
+    // Only the entries this sync posted are cleared, by content, under the lock: a row queued during the posts, or
+    // one left by an overlapping sync, stays. Without the lock nothing is rewritten: a row posted twice counts once.
+    if (lock()) {
+      try {
+        const posted = new Map();
+        for (const e of entries) { const k = JSON.stringify(e); posted.set(k, (posted.get(k) ?? 0) + 1); }
+        const keep = readQueue(paths.queue).filter((e) => { const k = JSON.stringify(e); const n = posted.get(k) ?? 0; if (n) posted.set(k, n - 1); return !n; });
+        writeFileSync(paths.queue, keep.map((e) => `${JSON.stringify(e)}\n`).join(""));
+        save({ aiRunSyncedThrough: fromLog.last, aiRunSyncedIds: fromLog.lastIds });
+      } finally { unlock(); }
+    }
     note(`sync posted spend=${spend.length} calls=${calls.length}`);
     return { spend: spend.length, calls: calls.length };
   }

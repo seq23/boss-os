@@ -42,7 +42,7 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     expect(chainFor("wpos_lp").filter((s) => s.maskedOnly).map((s) => s.lane)).toEqual(["gemini_free", "workers_ai_cf2", "openrouter_free"]);
     // Every chain ends in the capped Claude API, and the cap is the plan's: warn $150, stop $200 (her yes 4 Dec 2026: the plan's $200 monthly API credit).
     for (const k of Object.keys(CHAINS.kinds)) expect(chainFor(k).at(-1)!.lane).toBe("claude_api");
-    expect(CHAINS.claudeApiCap).toEqual({ warnCents: 15000, stopCents: 20000, stop: "CLAUDE_API_CAP" });
+    expect(CHAINS.claudeApiCap).toEqual({ warnCents: 15000, stopCents: 20000, stop: "CLAUDE_API_CAP", cycleStartDay: 27 });
     expect(stepUpFor(3).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet"]);
     expect(stepUpFor(3, { deal: true }).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet", "claude_api:sonnet"]);
     // Every step resolves to a real model id, and the retired gemini-2.5-flash is nowhere in the file.
@@ -228,7 +228,7 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
 
   it("at the cap, or with no ledger, no request leaves; the default ledger in a test refuses", async () => {
     const post = vi.fn(async () => new Response("{}", { status: 200 })) as any;
-    const capped = { gate: async () => ({ allow: false, line: "NAMED STOP [CLAUDE_API_CAP] the Claude API has used $200.00 of its $200.00 this month" }), spend: vi.fn() } as any;
+    const capped = { gate: async () => ({ allow: false, line: "NAMED STOP [CLAUDE_API_CAP] the Claude API has used $200.00 of its $200.00 this credit month; it stays off until the 27th" }), spend: vi.fn() } as any;
     expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post, undefined, capped)).toEqual({ why: expect.stringContaining("CLAUDE_API_CAP"), skipped: true });
     expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post)).toEqual({ why: expect.stringContaining("CLAUDE_API_LEDGER_UNREAD"), skipped: true });
     expect(post).not.toHaveBeenCalled();

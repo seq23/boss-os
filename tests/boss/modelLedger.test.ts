@@ -3,7 +3,7 @@
  * cap it"). HOW IT BREAKS, each proven on the real D1 and the real Anthropic adapter:
  *   - at $200 with the switch on, no request leaves; under it, the call goes and its cents are written;
  *   - a path with no ledger, a model with no price, or a ledger that cannot be read: refused, switch or no switch;
- *   - $150: one Notices line a month, never two; the month is Central's (the 1st starts at local midnight);
+ *   - $150: one Notices line a month, never two; the month is the credit month in Central (from 00:00 on the 27th);
  *   - the Mac's POSTs are treated as lies: negative, huge, future, Worker-sourced or unsigned rows change nothing;
  *   - Workers AI: both accounts counted, the main lane off past $10 or with no reading in 2 days, one Notices line;
  *   - Monday: one usage line, calls per lane per kind and how many reached the Claude API.
@@ -90,12 +90,12 @@ describe("the $150 line and the month", () => {
     const lines = await notices();
     expect(lines).toHaveLength(1);
     expect(lines[0]!.key).toMatch(/^claude-api:warn:\d{4}-\d{2}$/);
-    expect(lines[0]!.text).toBe(`The Claude API has used $150.00 of its $200.00 this month; it stops by itself at $200.00 until the 1st.`);
+    expect(lines[0]!.text).toBe(`The Claude API has used $150.00 of its $200.00 this credit month; it stops by itself at $200.00 until it renews on the 27th.`);
   });
 
-  it("the month is Central's: 23:59 on 30 Nov in Memphis is November, 00:00 on 1 Dec is December", async () => {
-    const lastNov = Date.parse("2026-12-01T05:59:00Z"); // 23:59 CST
-    const firstDec = Date.parse("2026-12-01T06:00:00Z"); // 00:00 CST
+  it("the month is the credit month in Central: 23:59 on 26 Dec in Memphis is November's, 00:00 on 27 Dec is December's", async () => {
+    const lastNov = Date.parse("2026-12-27T05:59:00Z"); // 23:59 CST on the 26th
+    const firstDec = Date.parse("2026-12-27T06:00:00Z"); // 00:00 CST on the 27th
     await recordClaudeApiSpend(env.DB, [{ id: "edge:nov-last", at: lastNov, source: "talk", cents: 4000 }, { id: "edge:dec-first", at: firstDec, source: "talk", cents: 7 }], firstDec);
     const months = await env.DB.prepare(`SELECT id, month FROM claude_api_ledger WHERE id LIKE 'edge:%' ORDER BY id`).all();
     expect(months.results).toEqual([{ id: "edge:dec-first", month: "2026-12" }, { id: "edge:nov-last", month: "2026-11" }]);
