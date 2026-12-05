@@ -223,6 +223,8 @@ export async function runWeek(business, deps) {
 }
 
 /** The card as Simone's mail (the owner layout's Note: an FYI; her yes items sit in its decide list). */
+/** Scooter's held-items email (the noelle-weekly-held row): his reply keeps the subject, so his yes is filed. */
+export const heldMailArgs = ({ label, items, address }) => ({ to: address, subject: `${label}: ${items.length} ${SCOOTER_SUBJECT}`, layout: { happened: `Nothing for ${label} goes public until you reply yes. Reply yes for all, or name the ones to drop.`, details: items.map((x) => `${x.id}: ${x.what}`), decide: [] } });
 export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide }, owner: { layout: "note", why: c.happened } });
 
 // ─── The focus slots (rules: src/shared/boss/growth/focus.mjs) ─────────────────────────────────────────────
@@ -349,7 +351,7 @@ async function liveDeps(a, business) {
       if (!address) return "not emailed: his address was not read from the live friends brain's Settled decisions; the items stay held";
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const [noelle] = sendersFor("Noelle");
-      const res = await postEmployeeMail(noelle, employeeMail(noelle, { to: address, subject: `${label}: ${items.length} ${SCOOTER_SUBJECT}`, layout: { happened: `Nothing for ${label} goes public until you reply yes. Reply yes for all, or name the ones to drop.`, details: items.map((x) => `${x.id}: ${x.what}`), decide: [] } }), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}` });
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}` });
       return `${res.status} ${res.ok ? "emailed, items held until he says yes" : "not emailed; the items stay held"}`;
     },
     friendsMd: () => liveBrainMd("friends"),

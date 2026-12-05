@@ -344,7 +344,34 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   if (final.stops.length || scorecard.stops.length) details.push({ heading: "Stops" }, ...scorecard.stops, ...final.stops);
   const decide = [...final.needsHer.map((n) => `NEEDS HER (${n.kind || "her call"}): ${clip(n.ask, 160)}`), ...(final.clicks ?? []).map((c) => `ONE CLICK: ${c}`)];
   const happened = `${T}${clip(final.summary, 200) || `${label}'s plan for the week of ${week}`}. Reply to push back: your words go into ${label}'s notes as written and steer my next run.`;
-  return { subject, happened, details, decide };
+  return fitCard({ subject, happened, details, decide });
+}
+
+/** Which sections give up lines first when a card is over CARD_MAX_CHARS ("Why this week" and the asks go last). */
+const TRIM_FIRST = ["Where the experts disagreed", "Numbers", "What I changed in strategy", "Held back", "Stops", "Tests", "Waiting on Scooter", "New channels and accounts (my call)", "Shipped last week", "Ships next week"];
+const CUT_NOTE = (n, what = "") => `${n} more${what} not shown (cut to fit one phone screen)`;
+const MORE_RE = /^(\d+) more\b/;
+
+/**
+ * The whole card (cardText) is held to CARD_MAX_CHARS: lines come off the end of the least-needed section first, each
+ * section keeps its first line and says how many it lost; then the asks, keeping a count; then whole sections by name.
+ */
+export function fitCard(card, max = CARD_MAX_CHARS) {
+  const sections = [];
+  for (const d of card.details) if (typeof d === "string") sections.at(-1)?.lines.push(d); else sections.push({ heading: d.heading, lines: [], cut: 0 });
+  const rank = (h) => { const i = TRIM_FIRST.findIndex((t) => h.startsWith(t)); return i < 0 ? TRIM_FIRST.length : i; };
+  const order = [...sections].sort((a, b) => rank(a.heading) - rank(b.heading));
+  let decide = [...card.decide], asksCut = 0;
+  const build = () => ({ ...card, details: sections.flatMap((x) => [{ heading: x.heading }, ...x.lines, ...(x.cut ? [CUT_NOTE(x.cut)] : [])]), decide: [...decide, ...(asksCut ? [CUT_NOTE(asksCut, asksCut === 1 ? " ask" : " asks")] : [])] });
+  let out = build();
+  while (cardText(out).length > max) {
+    const s = order.find((x) => sections.includes(x) && x.lines.length > 1);
+    if (s) { const l = s.lines.pop(); s.cut += Number(MORE_RE.exec(l)?.[1] ?? 1); }
+    else if (decide.length > 1) { decide.pop(); asksCut += 1; }
+    else { const gone = order.find((x) => sections.includes(x) && rank(x.heading) < TRIM_FIRST.length); if (!gone) break; sections.splice(sections.indexOf(gone), 1); }
+    out = build();
+  }
+  return out;
 }
 
 /** Plain text of a card (the dry run's file, the test's reading). */

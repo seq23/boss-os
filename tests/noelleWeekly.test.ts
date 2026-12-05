@@ -183,6 +183,28 @@ describe("the card and her reply", () => {
     expect(clip("one two three four five six", 12)).toBe("one two…");
     expect(clip("Short. Then more.", 50)).toBe("Short");
   });
+  it("a card over 2,200 characters is cut to fit: least-needed lines first, every cut counted, what shipped and ships next and the asks kept", () => {
+    const words = (i: number) => `Line ${i} says something long enough to matter on a phone screen about this week's work and why it counts for the business`;
+    const many = (n: number, f: (i: number) => any) => Array.from({ length: n }, (_, i) => f(i));
+    const final = {
+      summary: "TEST big week", orders: many(8, (i) => ({ id: `o${i}`, channel: "search", format: "page", count: 1, what: words(i), inputs: ["Search Console"] })),
+      tests: many(6, (i) => ({ id: `t${i}`, what: words(i), win: "100 impressions", read_on: "2027-01-15" })),
+      strategy: { learned: many(4, words), current_bet: words(1), channels: words(2), why: words(3) },
+      needsHer: [{ ask: "TEST boost spend of $20", kind: "money" }], clicks: [], newChannels: [], sided: [], stops: [],
+      blocked: many(6, (i) => ({ id: `o${i}`, why: `${words(i)} reason ${i}` })), refused: [],
+    };
+    const scorecard = { sources: many(12, (i) => ({ label: `Source ${i}`, read: false, why: `reason ${i} ${words(i)}` })), rivals: [], stops: [] };
+    const t = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final, scorecard, verdicts: {}, shipped: many(6, words), test: true }));
+    expect(t.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
+    expect(t).toContain("## Shipped last week\n- Line 0");
+    expect(t).toContain("## Ships next week (week of 2026-12-07)\n- search page x1: Line 0");
+    expect(t).toContain("## Needs you\n- NEEDS HER (money): TEST boost spend of $20");
+    expect(t).toMatch(/- \d+ more not shown \(cut to fit one phone screen\)/);
+    // Lines come off the least-needed sections first: Numbers is down to one line before any order is cut.
+    expect(t).toMatch(/## Numbers\n- read: nothing\n- 12 more not shown/);
+    // "2 more reasons" was itself cut: it counts as 2, so 3 shown-then-cut lines + 2 = 5 more of the 6 reasons.
+    expect(t).toMatch(/## Held back\n- o0 blocked by Risk: Line 0[^\n]*\n- 5 more not shown/);
+  });
   it("applies her own strategy edit to Learned, the current bet and channels only", () => {
     const md = `# B\n\n## Growth\n\n${PLAYBOOK}\n- learned: none yet\n\n## Other\n`;
     const e = applyStrategy(md, cardOf(md), { learned: ["Spanish pages got 3x the clicks over 400 impressions"], current_bet: "30 sign-ups from Spanish search" }, "2026-12-07", MAP);
