@@ -207,6 +207,10 @@ describe("need first: a missing account is never a reason to pass a channel (her
   it("refuses a pass that says no page or account exists, and keeps need-based passes", async () => {
     const { initProblems, NO_ACCOUNT_REASON } = await import("../src/shared/boss/growth/channelInit.mjs");
     expect(NO_ACCOUNT_REASON.test("No KeepMyProof Page exists, and the reel channel is already covered by instagram and tiktok.")).toBe(true);
+    const { accountOnlyReason } = await import("../src/shared/boss/growth/channelInit.mjs");
+    // her words 5 Dec 2026: the other accounts covering the buyer is a need reason; a missing account alone is not.
+    expect(accountOnlyReason("No KeepMyProof Page exists, and the reel channel is already covered by instagram and tiktok.")).toBe(false);
+    expect(accountOnlyReason("No Dream Wedding Page exists yet.")).toBe(true);
     expect(NO_ACCOUNT_REASON.test("Holdco owners do not pick a $1,500 adviser from Quora answers")).toBe(false);
     const entry = { key: "x-test", label: "X" } as never;
     const pick = { channels: [{ channel: "search-pages", formats: ["guide"], why: "buyers search", kill: "0 clicks in 8 weeks" }, { channel: "backlinks", formats: ["guide"], why: "authority", kill: "none in 12 weeks" }],
