@@ -1,5 +1,5 @@
 import { CENTRAL, MAC_POLL_CLASS, MAC_POLL_EVERY_MS, formatIn, macLooksAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
-import { parkedWait } from "../../../shared/boss/backends/parkedWait.mjs";
+import { parkedWait, pollingHoursMs } from "../../../shared/boss/backends/parkedWait.mjs";
 
 /**
  * WHEN WORK NOBODY CLAIMED STOPS BEING "WAITING" AND BECOMES "NOT HAPPENING" (2 Dec 2026).
@@ -103,9 +103,13 @@ export function waitedFrom(run: ParkedRun, now: number): number {
   return waitOf(run, now).claimable_from ?? run.started_at;
 }
 
-/** How many of her Mac's polls went by while the run waited. Pure. */
+/**
+ * How many of her Mac's polls went by while the run waited: only the polls inside the claimer's own
+ * hours (`pollingHoursMs`, the one judgement), never wall-clock / five minutes (5 Dec 2026, repair of
+ * tsk_m8y1jj4kpg6265y7: a wait across her Mac's 07:00-10:00 rest counted 36 polls that never happened). Pure.
+ */
 export function claimChances(startedAt: number, now: number): number {
-  return Math.max(0, Math.floor((now - startedAt) / MAC_POLL_EVERY_MS));
+  return Math.max(0, Math.floor(pollingHoursMs(startedAt, now) / MAC_POLL_EVERY_MS));
 }
 
 function waited(ms: number): string {
@@ -116,7 +120,7 @@ function waited(ms: number): string {
 }
 
 /** The sentence the failed run and its task carry: facts, not a guess. Pure. */
-export function unclaimedSentence(reason: UnclaimedReason, startedAt: number, macSeenAt: number | null, now: number, afterHold = false): string {
+export function unclaimedSentence(reason: UnclaimedReason, startedAt: number, macSeenAt: number | null, now: number, afterHold = false, requeued = false): string {
   const seen = macSeenAt === null
     ? "Her Mac has never been seen polling."
     : `Her Mac was last seen polling at ${formatIn(macSeenAt, { hour: "2-digit", minute: "2-digit", hour12: false, month: "short", day: "numeric" })} Central.`;
@@ -131,7 +135,7 @@ export function unclaimedSentence(reason: UnclaimedReason, startedAt: number, ma
   if (reason === "mac_silent") {
     return `${head} Her Mac did not check for work in that time; it is written on the free Google lane instead.`;
   }
-  return `${head} ${dayLongCause(startedAt, macSeenAt)} The work did not happen.`;
+  return `${head} ${dayLongCause(startedAt, macSeenAt)} ${requeued ? "It is queued again for one more go." : "The work did not happen."}`;
 }
 
 /**

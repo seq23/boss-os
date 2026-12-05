@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { claimableFrom, heldForReset, parkedWait, pollingHoursMs, NEVER_CLAIMED_POLLING_MS } from "../src/shared/boss/backends/parkedWait.mjs";
 import { staleTaskVerdict, staleTaskText } from "../src/shared/boss/alarms/rules.mjs";
-import { unclaimedReason, unclaimedSentence, waitedFrom } from "../src/worker/boss/backends/claimDeadline";
+import { claimChances, unclaimedReason, unclaimedSentence, waitedFrom } from "../src/worker/boss/backends/claimDeadline";
 
 /**
  * A PARKED RUN'S WAIT STARTS WHEN IT CAN BE CLAIMED (4 Dec 2026, Kendra's alarm task:tsk_m8y1jj4kpg6265y7).
@@ -88,6 +88,23 @@ describe("the reaper's deadline counts from when the run could be claimed", () =
       expect(s).toMatch(/^No device claimed this run/);
       expect(s).toMatch(/The work did not happen\.$/);
     }
+  });
+  it("a requeued task's sentence says it is queued again, not that the work did not happen (5 Dec 2026)", () => {
+    const now = reset + 24 * HOUR + 60_000;
+    const again = unclaimedSentence("a_day", reset, null, now, true, true);
+    expect(again).toMatch(/It is queued again for one more go\.$/);
+    expect(again).not.toMatch(/The work did not happen/);
+  });
+  it("the chances to claim it count only her Mac's polling hours, never its 07:00-10:00 rest (5 Dec 2026)", () => {
+    // This failure's own clock: from the parking to the reaper's old instant, 24 h 30 min of wall clock,
+    // three hours of which (07:00-10:00 Central on 4 Dec) her Mac does not poll.
+    const reapedAt = parkedAt + 24 * HOUR + 30 * 60_000;
+    expect(claimChances(parkedAt, reapedAt)).toBe(Math.floor(pollingHoursMs(parkedAt, reapedAt) / (5 * 60_000)));
+    expect(claimChances(parkedAt, reapedAt)).toBeLessThan(Math.floor((reapedAt - parkedAt) / (5 * 60_000)));
+    // 07:00 to 10:00 Central on 4 Dec (13:00Z-16:00Z): no polls, no chances.
+    expect(claimChances(Date.parse("2026-12-04T13:00:00Z"), Date.parse("2026-12-04T16:00:00Z"))).toBe(0);
+    // 10:00 to 11:00 Central: twelve.
+    expect(claimChances(Date.parse("2026-12-04T16:00:00Z"), Date.parse("2026-12-04T17:00:00Z"))).toBe(12);
   });
   it("the morning's work keeps its clock from the parking: the briefing never waits on a seat", () => {
     const briefing = { ...run, input: JSON.stringify({ delivers: "executive_reports" }) };
