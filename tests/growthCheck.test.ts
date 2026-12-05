@@ -6,12 +6,15 @@
  * playbook that contradicts the map, an account the Social Map lacks, and an unread brain all fail.
  */
 import { describe, expect, it } from "vitest";
-import { checkPlaybooks, ACCOUNT_ELSEWHERE } from "../scripts/ops/growth-check.mjs";
+import { checkPlaybooks, ACCOUNT_ELSEWHERE, APP_KEYS, NO_BACKLINKS, SEARCH_ONLY_EXEMPT, isFriendsOrClient } from "../scripts/ops/growth-check.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { growthHomes, PLAYBOOK_FIELDS } from "../src/shared/boss/growth/roster.mjs";
 import SOCIAL from "../src/shared/boss/socialMap/manifest.json" with { type: "json" };
 
-const entry = (label: string, key: string, { channels = "search-pages [guide]", paused = "no" } = {}) => [
+/** Every test entry lists backlinks (her 5 Dec 2026 ruling); an app adds a short-video channel (rule a). */
+const DEFAULT_CHANNELS = "search-pages [guide] · backlinks [guide]";
+const APP_CHANNELS = `${DEFAULT_CHANNELS} · youtube-howweknow [short]`;
+const entry = (label: string, key: string, { channels = DEFAULT_CHANNELS, paused = "no" } = {}) => [
   `### ${label}`, `- key: ${key}`, `- strategy: TEST strategy`, `- customer: TEST customer`, `- offer: TEST offer`, `- channels: ${channels}`,
   `- current bet: TEST bet`, `- good looks like: TEST good`, `- kill rule: TEST kill`, `- limits: R-AI-02`, `- season: none dated`,
   `- learned: newest first`, `- sequoia's notes: none yet`, `- languages: en`, `- paused: ${paused}`, "",
@@ -23,7 +26,7 @@ function testBrains(map: any = BUSINESS_MAP) {
   for (const slug of growthHomes(map).keys()) out[slug] = [];
   for (const b of map.businesses) {
     if (b.playbook && !(b.units ?? []).some((u: any) => u.playbook && (u.brain ?? b.brain) === b.brain)) out[b.brain]!.push(entry(b.label, b.key));
-    for (const u of b.units ?? []) if (u.playbook) out[u.brain ?? b.brain]!.push(entry(u.label, u.key, u.status === "live" ? {} : { paused: `TEST ${u.status}` }));
+    for (const u of b.units ?? []) if (u.playbook) out[u.brain ?? b.brain]!.push(entry(u.label, u.key, { ...(APP_KEYS.includes(u.key) ? { channels: APP_CHANNELS } : {}), ...(u.status === "live" ? {} : { paused: `TEST ${u.status}` }) }));
   }
   return Object.fromEntries(Object.entries(out).map(([slug, es]) => [slug, `# ${slug}\n\n## Company\nTEST\n\n## Growth\n${es.join("\n")}\n## Settled decisions\n- none\n`]));
 }
@@ -36,6 +39,8 @@ describe("growth:check on test copies of every growth brain", () => {
     expect(r.verdict).toBe("PASS");
     expect(r.read).toBe(growthHomes().size);
     expect(r.entries).toBeGreaterThanOrEqual(15);
+    // Her 5 Dec 2026 channel rulings read every playbook (never pass on nothing read).
+    expect(r.channelRulesHeld).toBe(r.entries);
   });
 
   it("a unit on the map with no playbook fails by name", () => {
@@ -76,14 +81,14 @@ describe("growth:check on test copies of every growth brain", () => {
 
   it("an account channel needs its Social Map row for that business", () => {
     const b = testBrains();
-    b.spry = b.spry!.replace(/(- key: local-girl-23\n[\s\S]*?- channels: )search-pages \[guide\]/, "$1youtube [comparison-video]");
+    b.spry = b.spry!.replace(/(- key: local-girl-23\n[\s\S]*?- channels: )search-pages \[guide\] · backlinks \[guide\]/, "$1youtube [comparison-video]");
     const withRow = { ...SOCIAL, rows: [...SOCIAL.rows, { id: "lg23-youtube", business: "local-girl-23", platform: "YouTube" }] };
     expect(checkPlaybooks(reader(b), BUSINESS_MAP, withRow).lines).toEqual([]);
     const noRow = { ...SOCIAL, rows: SOCIAL.rows.filter((r: any) => r.business !== "local-girl-23") };
     expect(checkPlaybooks(reader(b), BUSINESS_MAP, noRow).lines).toEqual(["FAIL @Local_girl_23 (YouTube comparison channel): its playbook lists youtube, and the Social Map has no YouTube row for local-girl-23"]);
     // Not an account (search pages, store, KDP) needs no row; a channel posted from her own account by her ruling is named, not flagged.
     const t = testBrains();
-    t.wkys = t.wkys!.replace("- channels: search-pages [guide]", "- channels: search-pages [guide] · threads [reply]");
+    t.wkys = t.wkys!.replace(`- channels: ${DEFAULT_CHANNELS}`, `- channels: ${DEFAULT_CHANNELS} · threads [reply]`);
     expect(ACCOUNT_ELSEWHERE["we-keep-you-spry:threads"]).toMatch(/her own main account/);
     expect(checkPlaybooks(reader(t)).verdict).toBe("PASS");
     t.wkys = t.wkys!.replace("threads [reply]", "instagram [post]");
@@ -107,5 +112,108 @@ describe("growth:check on test copies of every growth brain", () => {
     const c = testBrains();
     c.approvalprep = c.approvalprep!.replace("- strategy: TEST strategy", "- strategy: TEST <!-- confidential -->x<!-- /confidential -->");
     expect(checkPlaybooks(reader(c)).lines.join("\n")).toMatch(/approvalprep: NAMED STOP \[PRIVATE_IN_GROWTH\]/);
+  });
+});
+
+/** The entry `key` in a test brain, with its channels line set to `channels`. */
+const setChannels = (md: string, key: string, channels: string) =>
+  md.replace(new RegExp(`(- key: ${key}\\n[\\s\\S]*?- channels: )[^\\n]*`), `$1${channels}`);
+const RULED = "her 5 Dec 2026 ruling";
+
+describe("growth:check holds her 5 Dec 2026 channel rulings", () => {
+  it("the app keys and exceptions are real playbook keys on the map (never guessed)", () => {
+    const units = BUSINESS_MAP.businesses.flatMap((b: any) => b.units ?? []);
+    for (const k of APP_KEYS) expect(units.find((u: any) => u.key === k)?.playbook, k).toBe(true);
+    for (const k of Object.keys(NO_BACKLINKS).filter((k) => k !== "creator-studios")) {
+      expect(BUSINESS_MAP.businesses.some((b: any) => b.key === k) || units.some((u: any) => u.key === k), k).toBe(true);
+    }
+    expect(BUSINESS_MAP.businesses.some((b: any) => b.key === Object.keys(SEARCH_ONLY_EXEMPT)[0])).toBe(true);
+  });
+
+  it("(a) an app with no short-video channel fails by name; a reel on tiktok, instagram or facebook-page, or a youtube-* short, passes", () => {
+    for (const app of APP_KEYS) {
+      const label = BUSINESS_MAP.businesses.flatMap((b: any) => b.units ?? []).find((u: any) => u.key === app)!.label;
+      const b = testBrains();
+      b[app] = setChannels(b[app]!, app, "search-pages [guide] · backlinks [guide] · youtube-howweknow [long-video] · email-list [signup-offer]");
+      expect(checkPlaybooks(reader(b)).lines, app).toEqual([`FAIL ${label}: lists no short-video channel (tiktok, instagram or facebook-page [reel], or youtube-* [short]); ${RULED}: every consumer app gets the viral video channels`]);
+    }
+    const social = { ...SOCIAL, rows: [...SOCIAL.rows, ...["TikTok", "Instagram", "Facebook Page", "YouTube"].map((platform) => ({ id: `t-${platform}`, business: "peace-be-still", platform }))] };
+    // A reel-less TikTok or Instagram is no short video (carousels and screen videos only).
+    const pbs = testBrains();
+    pbs["peace-be-still"] = setChannels(pbs["peace-be-still"]!, "peace-be-still", "backlinks [guide] · tiktok [carousel, screen-video] · instagram [carousel]");
+    expect(checkPlaybooks(reader(pbs), BUSINESS_MAP, social).lines).toEqual([`FAIL Peace Be Still: lists no short-video channel (tiktok, instagram or facebook-page [reel], or youtube-* [short]); ${RULED}: every consumer app gets the viral video channels`]);
+    for (const ok of ["tiktok [reel]", "instagram [picture-post, reel]", "facebook-page [reel]", "youtube-whisper [short]", "youtube [short]"]) {
+      const b = testBrains();
+      b["peace-be-still"] = setChannels(b["peace-be-still"]!, "peace-be-still", `backlinks [guide] · ${ok}`);
+      expect(checkPlaybooks(reader(b), BUSINESS_MAP, social).lines, ok).toEqual([]);
+    }
+    // A business that is not an app needs no short video (WKYS lists search and backlinks only in the passing set).
+    expect(checkPlaybooks(reader(testBrains())).verdict).toBe("PASS");
+  });
+
+  it("(b) a live growth business with no backlinks fails by name; the named exceptions and a paused entry do not", () => {
+    const b = testBrains();
+    b["porch-and-party"] = setChannels(b["porch-and-party"]!, "porch-and-party", "search-pages [guide]");
+    const pnp = BUSINESS_MAP.businesses.find((x: any) => x.key === "porch-and-party")!.label;
+    expect(checkPlaybooks(reader(b)).lines).toEqual([`FAIL ${pnp}: lists no backlinks channel; ${RULED}: every growth business gets backlinks where possible, except Time-2-Read`]);
+    const c = testBrains();
+    c["time-2-read"] = setChannels(c["time-2-read"]!, "time-2-read", "partner-outreach [email] · email-list [welcome]");
+    c.spry = setChannels(setChannels(c.spry!, "kdp", "kdp [book]"), "how-we-know", "youtube [long-video]");
+    expect(checkPlaybooks(reader(c)).lines).toEqual([]);
+    // How We Know is paused on the map; a paused entry with nothing running is not held to backlinks even off the list.
+    expect(NO_BACKLINKS["how-we-know"]).toBeTruthy();
+  });
+
+  it("(b) a paused entry off the exceptions list does not fail; the same entry live does", () => {
+    const b = testBrains();
+    b.friends = b.friends!.replace("## Settled", `${entry("Top Barz and Shirley Brown / WHA", "topbarz", { channels: "search-pages [guide]", paused: "nothing runs (her rules)" })}\n## Settled`);
+    expect(checkPlaybooks(reader(b)).lines).toEqual([]);
+    b.friends = b.friends!.replace("- paused: nothing runs (her rules)", "- paused: no");
+    expect(checkPlaybooks(reader(b)).lines).toEqual([`FAIL Top Barz and Shirley Brown / WHA: lists no backlinks channel; ${RULED}: every growth business gets backlinks where possible, except Time-2-Read`]);
+  });
+
+  it("(c) a friends or client business listing any channel but search-pages and backlinks fails, naming the channel", () => {
+    const b = testBrains();
+    b.friends = b.friends!.replace("## Settled", `${entry("Horse Legal Guide", "horse", { channels: "search-pages [guide] · backlinks [guide] · instagram [reel] · email-list [signup-offer]" })}\n## Settled`);
+    const social = { ...SOCIAL, rows: [...SOCIAL.rows, { id: "t-horse-ig", business: "horse", platform: "Instagram" }] };
+    const tail = `; ${RULED}: friends' and client sites get search (search-pages, backlinks) only, Porch & Party is the one that is different`;
+    expect(checkPlaybooks(reader(b), BUSINESS_MAP, social).lines).toEqual([`FAIL Horse Legal Guide: lists instagram${tail}`, `FAIL Horse Legal Guide: lists email-list${tail}`]);
+    // A paused friends entry is held too (unpausing must not bring in a channel she ruled out).
+    const p = testBrains();
+    p.friends = p.friends!.replace("## Settled", `${entry("Top Barz and Shirley Brown / WHA", "topbarz", { channels: "search-pages [guide] · backlinks [guide] · tiktok [reel]", paused: "nothing runs" })}\n## Settled`);
+    expect(checkPlaybooks(reader(p)).lines).toEqual([`FAIL Top Barz and Shirley Brown / WHA: lists tiktok${tail}`]);
+    // WPP-llm: the map names it among the friends aliases though its playbook lives in the west-peek brain.
+    const w = testBrains();
+    w["west-peek"] = w["west-peek"]!.replace("## Settled", `${entry("WPP-llm", "wpp-llm", { channels: "search-pages [guide] · backlinks [guide] · linkedin [text-post]" })}\n## Settled`);
+    const wSocial = { ...SOCIAL, rows: [...SOCIAL.rows, { id: "t-wpp-li", business: "wpp-llm", platform: "LinkedIn" }] };
+    expect(checkPlaybooks(reader(w), BUSINESS_MAP, wSocial).lines).toEqual([`FAIL WPP-llm: lists linkedin${tail}`]);
+  });
+
+  it("(c) passes: search-pages and backlinks only, creator studios' \"none\", paused Top Barz as written, and Porch & Party's full set", () => {
+    const b = testBrains();
+    b.friends = b.friends!.replace("## Settled", [
+      entry("Hicks Consulting", "hicks"),
+      entry("Creator studios", "creator-studios", { channels: "none: each creator posts their own", paused: "runs its creators' own posting; Noelle reads the weekly recaps only" }),
+      entry("Top Barz and Shirley Brown / WHA", "topbarz", { channels: "search-pages [guide] (the Top Barz Instagram is theirs to post, not ours) · backlinks [guide]", paused: "nothing runs (her rules: no search work; Top Barz's Instagram is by hand)" }),
+      "## Settled"].join("\n"));
+    b["porch-and-party"] = setChannels(b["porch-and-party"]!, "porch-and-party", "google-business-profile [weekly christmas post] · search-pages [guide] · facebook-groups (by hand) · backlinks [guide]");
+    expect(checkPlaybooks(reader(b)).lines).toEqual([]);
+    expect(SEARCH_ONLY_EXEMPT["porch-and-party"]).toMatch(/only one that is different/);
+    // Porch & Party stays exempt even were its playbook read as a friends entry; a friends entry is not.
+    expect(isFriendsOrClient({ key: "porch-and-party", label: "Porch & Party", home: "friends", tier: "search" })).toBe(false);
+    expect(isFriendsOrClient({ key: "detox-denver", label: "Detox Denver", home: "friends", tier: "search" })).toBe(true);
+  });
+
+  it("a channel part that does not read fails by name, so no rule passes on a channel it never saw", () => {
+    const b = testBrains();
+    b.friends = b.friends!.replace("## Settled", `${entry("Horse Legal Guide", "horse", { channels: "search-pages [guide] · backlinks [guide] · Instagram reels!!" })}\n## Settled`);
+    expect(checkPlaybooks(reader(b)).lines).toEqual(['FAIL Horse Legal Guide: the channel "Instagram reels!!" does not read (write "name [format, format] (note)"), so no channel rule can check it']);
+  });
+
+  it("Glory By Us is no growth business: a map and brains without it pass, and no rule names it", () => {
+    const r = checkPlaybooks(reader(testBrains()));
+    expect(r.verdict).toBe("PASS");
+    expect(JSON.stringify(BUSINESS_MAP)).not.toMatch(/glory/i);
+    expect([...APP_KEYS, ...Object.keys(NO_BACKLINKS), ...Object.keys(SEARCH_ONLY_EXEMPT)].join(" ")).not.toMatch(/glory/i);
   });
 });

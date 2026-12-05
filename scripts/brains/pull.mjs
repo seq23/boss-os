@@ -101,6 +101,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         for (const l of g.warnings ?? []) console.log(`growth-check: ${l}`);
         // The plays (5 Dec 2026): how many play lines read, so the log shows the workflow is there, never only silence.
         console.log(`growth-check: plays ${g.plays ?? 0} read, ${g.playProblems ?? 0} not read`);
+        // Her 5 Dec 2026 channel rulings: how many playbooks they held, so the log shows they ran.
+        console.log(`growth-check: channel rulings held on ${g.channelRulesHeld ?? 0} playbooks`);
         console.log(`growth-check: ${g.verdict} (${g.entries} playbooks in ${g.read} brains)`);
       }
     })

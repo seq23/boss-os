@@ -14,6 +14,10 @@
  *     (src/shared/boss/socialMap/manifest.json), so no playbook names an account the map does not know;
  *   - every play line reads (six parts, a known status); a focus business or A Player Mode with no plays is a
  *     WARN line (5 Dec 2026: plays are being written; a warning never changes the verdict).
+ *   - her 5 Dec 2026 channel rulings (CHANNEL_RULINGS below): every consumer app lists a short-video channel;
+ *     every live growth business lists backlinks, bar the named exceptions; a friends or client business lists
+ *     search-pages and backlinks only (Porch & Party is the one that is different); a channel part that does
+ *     not read is named, so no rule passes on a channel it never saw.
  *
  * It reads ~/Brains/<slug>.md (the hourly pull's copy) or `--dir <folder>`. CI has no brain access (a
  * public repo with no secrets): tests/growthCheck.test.ts runs the same function on test copies, and the
@@ -40,6 +44,51 @@ export const ACCOUNT_CHANNELS = Object.freeze({
 });
 /** A channel posted from an account that is not the business's own, by her ruling (business:channel → why). */
 export const ACCOUNT_ELSEWHERE = Object.freeze({ "we-keep-you-spry:threads": "replies go from her own main account (her 29 Nov 2026 reply ruling)" });
+
+/**
+ * HER 5 DEC 2026 CHANNEL RULINGS, in her words: "PNP doesnt have backlinks ? it should ----hell they all should if
+ * possible (except time-2-read) ; friends and client sites get growth that is search and seo/aeo/geo ONLY (PNP is the
+ * only one that is different)" and, of Peace Be Still's missing channels, "these are viral video channels!!!".
+ * Glory By Us (glorybyus.com) gets network backlinks only and is not a growth business: it has no playbook, is on no
+ * list here and is never required (a test proves a map and brains without it pass).
+ */
+export const CHANNEL_RULINGS = Object.freeze({ date: "5 Dec 2026" });
+/** (a) The consumer apps (spry units on the business map with their own app brain). Each lists a short-video channel. */
+export const APP_KEYS = Object.freeze(["a-player-mode", "approvalprep", "dream-wedding", "keepmyproof", "peace-be-still"]);
+/** A short-video channel: tiktok, instagram or facebook-page carrying a [reel] format, or a youtube or youtube-* channel carrying a [short]. */
+export const isShortVideo = (c) => (["tiktok", "instagram", "facebook-page"].includes(c.channel) && c.formats.includes("reel"))
+  || (/^youtube(-|$)/.test(c.channel) && c.formats.includes("short"));
+/**
+ * (b) Playbook keys that need no `backlinks` channel (her 5 Dec 2026 ruling: "except time-2-read"; the rest are not a
+ * site of their own to link to). A paused entry with nothing running is not held to (a) or (b) either: it lists
+ * what runs once she unpauses it, and the check reads it again then.
+ */
+export const NO_BACKLINKS = Object.freeze({
+  "time-2-read": "her words: \"except time-2-read\"",
+  "how-we-know": "a YouTube channel, not a site",
+  "whisper-almanac": "a YouTube channel, not a site",
+  "local-girl-23": "a YouTube channel that runs itself",
+  kdp: "books on Amazon, not a site",
+  ket: "a micro-drama app, parked",
+  "creator-studios": "each creator posts their own; Noelle reads the weekly recaps only",
+});
+/** (c) The only channels a friends or client business may list: search and SEO/AEO/GEO only. */
+export const SEARCH_ONLY_CHANNELS = Object.freeze(["search-pages", "backlinks"]);
+/** (c) The friends-and-family business that is different (her words: "PNP is the only one that is different"). */
+export const SEARCH_ONLY_EXEMPT = Object.freeze({ "porch-and-party": "her words: \"PNP is the only one that is different\"" });
+/**
+ * Who is a friends or client business: the map's `friends` business is the source. Every entry in its brain, every
+ * client key (parseRoster's "search" tier: Hicks, Horse wherever listed), and an entry the map names among its
+ * aliases though its playbook lives elsewhere (WPP-llm, in the west-peek brain). A paused one is held too, so
+ * unpausing never brings in a channel she ruled out (Top Barz / WHA lists search-pages and backlinks; its Instagram
+ * is theirs to post, not ours). "none: each creator posts their own" (creator studios) lists no channel and passes.
+ */
+export function isFriendsOrClient(e, map = BUSINESS_MAP) {
+  if (SEARCH_ONLY_EXEMPT[e.key]) return false;
+  const f = (map.businesses ?? []).find((b) => b.key === "friends");
+  const names = new Set((f?.aliases ?? []).map((a) => String(a).toLowerCase()));
+  return e.tier === "search" || (!!f?.brain && e.home === f.brain) || names.has(String(e.key ?? "").toLowerCase()) || names.has(String(e.label ?? "").toLowerCase());
+}
 
 /**
  * The verdict. `readBrain(slug)` returns the brain's text, or null when it cannot be read.
@@ -101,7 +150,18 @@ export function checkPlaybooks(readBrain, map = BUSINESS_MAP, social = SOCIAL_MA
       if (!rows.some((r) => r.business === e.key && String(r.platform ?? "").startsWith(platform))) lines.push(`FAIL ${e.label}: its playbook lists ${c.channel}, and the Social Map has no ${platform} row for ${e.key}`);
     }
   }
-  // 5. The plays: a written play line that does not read fails; a focus business or A Player Mode without plays warns.
+  // 5. Her 5 Dec 2026 channel rulings. A channel part that does not read would be invisible to every rule below: named first.
+  const ruled = `her ${CHANNEL_RULINGS.date} ruling`;
+  for (const e of entries) for (const p of e.channelsUnread ?? []) lines.push(`FAIL ${e.label}: the channel "${p.slice(0, 60)}" does not read (write "name [format, format] (note)"), so no channel rule can check it`);
+  let channelRulesHeld = 0;
+  for (const e of entries) {
+    channelRulesHeld++;
+    const has = (name) => e.channels.some((c) => c.channel === name);
+    if (APP_KEYS.includes(e.key) && !e.paused && !e.channels.some(isShortVideo)) lines.push(`FAIL ${e.label}: lists no short-video channel (tiktok, instagram or facebook-page [reel], or youtube-* [short]); ${ruled}: every consumer app gets the viral video channels`);
+    if (!NO_BACKLINKS[e.key] && !e.paused && !has("backlinks")) lines.push(`FAIL ${e.label}: lists no backlinks channel; ${ruled}: every growth business gets backlinks where possible, except Time-2-Read`);
+    if (isFriendsOrClient(e, map)) for (const c of e.channels) if (!SEARCH_ONLY_CHANNELS.includes(c.channel)) lines.push(`FAIL ${e.label}: lists ${c.channel}; ${ruled}: friends' and client sites get search (search-pages, backlinks) only, Porch & Party is the one that is different`);
+  }
+  // 6. The plays: a written play line that does not read fails; a focus business or A Player Mode without plays warns.
   for (const e of entries) for (const p of e.playProblems ?? []) lines.push(`FAIL ${e.home}: ${p}`);
   const warnings = [];
   for (const key of PLAYS_WANTED) {
@@ -110,7 +170,7 @@ export function checkPlaybooks(readBrain, map = BUSINESS_MAP, social = SOCIAL_MA
   }
   const plays = entries.reduce((n, e) => n + (e.plays ?? []).length, 0);
   const playProblems = entries.reduce((n, e) => n + (e.playProblems ?? []).length, 0);
-  return { verdict: lines.length ? "FAIL" : "PASS", read, entries: entries.length, lines, warnings, plays, playProblems };
+  return { verdict: lines.length ? "FAIL" : "PASS", read, entries: entries.length, lines, warnings, plays, playProblems, channelRulesHeld };
 }
 
 /** The businesses whose plays are wanted now (her ask 5 Dec 2026): the 3 focus bets and A Player Mode. */
@@ -127,7 +187,7 @@ async function main() {
   const r = checkPlaybooks(brainReader(dir));
   for (const l of r.lines) console.log(l);
   for (const l of r.warnings ?? []) console.log(l);
-  console.log(`growth-check: ${r.verdict} — ${r.entries} playbook(s) in ${r.read} brain(s) read from ${dir}, ${r.plays ?? 0} play(s) read${r.warnings?.length ? `, ${r.warnings.length} warning(s)` : ""}`);
+  console.log(`growth-check: ${r.verdict} — ${r.entries} playbook(s) in ${r.read} brain(s) read from ${dir}, ${r.plays ?? 0} play(s) read, channel rulings held on ${r.channelRulesHeld ?? 0}${r.warnings?.length ? `, ${r.warnings.length} warning(s)` : ""}`);
   process.exit(r.verdict === "PASS" ? 0 : r.verdict === "FAIL" ? 1 : 3);
 }
 

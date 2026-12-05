@@ -107,13 +107,17 @@ export function growthSection(slug, md) {
 
 const list = (v) => String(v ?? "").split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
 
+const CHANNEL_PART = /^([a-z0-9][a-z0-9-]*)\s*(?:\[([^\]]*)\])?\s*(?:\(([^)]*)\))?$/i;
+const channelParts = (v) => String(v ?? "").split(/\s*·\s*|\s*\|\s*/).map((p) => p.trim()).filter(Boolean);
 /** `instagram [reel, photo-set] · tiktok [reel]` → [{ channel, formats }]. */
 export function parseChannels(v) {
-  return String(v ?? "").split(/\s*·\s*|\s*\|\s*/).map((part) => {
-    const m = /^([a-z0-9][a-z0-9-]*)\s*(?:\[([^\]]*)\])?\s*(?:\(([^)]*)\))?$/i.exec(part.trim());
+  return channelParts(v).map((part) => {
+    const m = CHANNEL_PART.exec(part);
     return m ? { channel: m[1].toLowerCase(), formats: list(m[2]).map((f) => f.toLowerCase()), note: m[3] ?? null } : null;
   }).filter(Boolean);
 }
+/** The parts of a channels line that parseChannels drops (growth:check names each, so a channel never vanishes unread). */
+export const unreadChannelParts = (v) => (/^none\b/i.test(String(v ?? "").trim()) ? [] : channelParts(v).filter((p) => !CHANNEL_PART.test(p)));
 
 /** The 3 focus bets (her ruling 4 Dec 2026, spry brain: WKYS, KMP, PBS), first everywhere plays are listed; Noelle's plan reads them here too. */
 export const FOCUS = Object.freeze(["we-keep-you-spry", "keepmyproof", "peace-be-still"]);
@@ -190,7 +194,7 @@ export function parseRoster(body, home, map = BUSINESS_MAP) {
       label, brain: rulingsBrain, home, key: fields.key ?? null, tier,
       strategy: full("strategy"), customer: full("customer"), offer: fields.offer ?? null, bet: full("current bet"),
       good: full("good looks like"), kill: full("kill rule"), learned: full("learned"), notes: full("sequoia's notes"),
-      channels: parseChannels(fields.channels), channelsNone: /^none\b/i.test(fields.channels ?? ""),
+      channels: parseChannels(fields.channels), channelsNone: /^none\b/i.test(fields.channels ?? ""), channelsUnread: unreadChannelParts(fields.channels),
       languages: list(fields.languages).map((l) => l.toLowerCase()), voice: fields.voice ?? null,
       design: fields["design skill"] ?? null, limits: (fields.limits ?? "").match(/R-[A-Z]+-\d+/g) ?? [], limitsText: full("limits"), season: full("season"),
       linked: (fields["linked to-dos"] ?? "").match(/olp_[a-z0-9]+/g) ?? [],

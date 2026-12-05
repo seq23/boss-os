@@ -1,5 +1,12 @@
 export const ACCOUNT_CHANNELS: Readonly<Record<string, string>>;
 export const ACCOUNT_ELSEWHERE: Readonly<Record<string, string>>;
-export function checkPlaybooks(readBrain: (slug: string) => string | null, map?: unknown, social?: unknown): { verdict: "PASS" | "FAIL" | "UNREAD"; read: number; entries: number; lines: string[]; warnings: string[]; plays?: number; playProblems?: number };
+export function checkPlaybooks(readBrain: (slug: string) => string | null, map?: unknown, social?: unknown): { verdict: "PASS" | "FAIL" | "UNREAD"; read: number; entries: number; lines: string[]; warnings: string[]; plays?: number; playProblems?: number; channelRulesHeld?: number };
 export const PLAYS_WANTED: readonly string[];
 export const brainReader: (dir: string) => (slug: string) => string | null;
+export const CHANNEL_RULINGS: Readonly<{ date: string }>;
+export const APP_KEYS: readonly string[];
+export function isShortVideo(c: { channel: string; formats: string[] }): boolean;
+export const NO_BACKLINKS: Readonly<Record<string, string>>;
+export const SEARCH_ONLY_CHANNELS: readonly string[];
+export const SEARCH_ONLY_EXEMPT: Readonly<Record<string, string>>;
+export function isFriendsOrClient(e: { key: string | null; label: string; home: string; tier: string }, map?: unknown): boolean;
