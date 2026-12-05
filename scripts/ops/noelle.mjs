@@ -21,6 +21,7 @@
  *   brain <slug> [<section>|--whole]      (hers) headings, one section, or an explicitly requested whole brain
  *   notice <business> <what> <where> <https link>   (hers) one Notices line for a new thing she published
  *   ledger <business> <channel> <kind> <item> [receipt]   (hers) one measurement-ledger row
+ *   bet <file.json>                      (hers) open or judge a bet in the bet log, with the playbook version
  *   backlinks <business> <file.json>     (hers) link requests to the backlink network, [{ topic, draft, why }]
  *   search-console <business> <domain>   (hers) read one grid property's recent query/page performance
  *   post-results <business> <id>        (hers) read metrics for one verified Buffer post receipt
@@ -465,6 +466,20 @@ async function cmdLedger(business, channel, kind, item, receipt) {
   console.log(`OUTPUT ledger ${res.written ? "row written" : res.duplicate ? "row already there" : `not written (${res.why})`}`);
 }
 
+/**
+ * `bet <file.json>`: one bet-log write (phase 3). { action: "open", business, channel, number, floor, playbook,
+ * [start], [changed_of] } or { action: "judge", id, verdict, reading, lesson, playbook }. The Worker holds the rules
+ * (bets.mjs): a refusal is a NAMED STOP and a non-zero exit, never a quiet "done".
+ */
+export async function cmdBet(file, api = bossMachine(), env = process.env) {
+  let body;
+  try { body = JSON.parse(readFileSync(file, "utf8")); } catch (e) { throw new Error(`NAMED STOP [BET_SHAPE] the bet file is not JSON (${String(e?.message ?? e).slice(0, 80)})`); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("NAMED STOP [BET_SHAPE] the bet file is one JSON object");
+  const res = await api("POST", "/bet", { ...body, run: env.NOELLE_RUN_ID ?? null });
+  if (!res?.written) throw new Error(String(res?.why ?? "NAMED STOP [BET_NOT_WRITTEN] the bet log did not answer"));
+  console.log(`OUTPUT bet ${body.action === "judge" ? `${res.id} judged ${res.verdict}` : `${res.id} opened, judged on or after ${res.judge_day}`}`);
+}
+
 /** `backlinks <business> <file.json>`: her link requests to the backlink network, [{ topic, draft, why }]. */
 async function cmdBacklinks(business, file) {
   let requests = null;
@@ -622,6 +637,7 @@ async function main() {
   if (cmd === "brain") { process.stdout.write(readBrain(a, { section: b === "--whole" ? "" : b, whole: b === "--whole" })); console.log(`\nOUTPUT brain ${a} read`); return; }
   if (cmd === "notice") return cmdNotice(a, b, c, d);
   if (cmd === "ledger") return cmdLedger(a, b, c, d, e);
+  if (cmd === "bet") return cmdBet(a);
   if (cmd === "backlinks") return cmdBacklinks(a, b);
   if ((cmd === "read" || cmd === "draft") && a && b && c && d && !e) return cmdTask(cmd, a, b, c, d);
   if (["search-console", "post-results"].includes(cmd) && a && b && !c) {
@@ -631,7 +647,7 @@ async function main() {
     console.log(cmd === "search-console" ? `OUTPUT Search Console read ${result.domain}: ${result.rows.length} rows` : `OUTPUT Buffer post metrics read ${result.id}`);
     return;
   }
-  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|stop|finish|control|brain|notice|ledger|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
+  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|stop|finish|control|brain|notice|ledger|bet|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
   process.exit(2);
 }
 

@@ -129,7 +129,7 @@ for (const [scheme, width] of [["light", 390], ["dark", 390], ["light", 320]] as
     await card.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`growth-playbooks-${width}-${scheme}.png`), fullPage: true });
     await page.getByTestId("growth-tab-bets").click();
-    await expect(page.getByTestId("growth-bets-summary")).toHaveText("No bets yet: the bet log arrives with phase 3 of the Noelle plan.");
+    await expect(page.getByTestId("growth-bets-summary")).toHaveText("No bets yet: Noelle writes each bet here when she starts it.");
     await expect(page.getByTestId("growth-bets").locator("tbody tr")).toHaveCount(0);
     await expectNoSidewaysScroll(page);
     await page.screenshot({ path: info.outputPath(`growth-bets-${width}-${scheme}.png`), fullPage: true });

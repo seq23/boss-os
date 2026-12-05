@@ -166,7 +166,7 @@ function Bets({ bets }: { bets: PlaybookData["bets"] }) {
   return (
     <div className="brains" data-testid="growth-bets">
       <p className="brain-summary" data-testid="growth-bets-summary">{bets.rows.length ? plural(bets.rows.length, "bet") : bets.why}</p>
-      <p className="brain-hint">Each bet will show {bets.columns.map((c) => c.label.toLowerCase()).join(", ")}. Until 1 Jul 2027 bets are judged on reach and intent; money is recorded, never the reason to stop.</p>
+      <p className="brain-hint">Each bet shows {bets.columns.map((c) => c.label.toLowerCase()).join(", ")}. Until 1 Jul 2027 bets are judged on reach and intent; money is recorded, never the reason to stop.</p>
       {bets.rows.length ? (
         <div className="brain-tablewrap"><table className="brain-table">
           <thead><tr>{bets.columns.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>

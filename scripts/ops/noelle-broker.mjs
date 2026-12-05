@@ -48,6 +48,7 @@ export const VERBS = Object.freeze({
   notice: { n: [4], via: "noelle" },
   ledger: { n: [4, 5], via: "noelle" },
   backlinks: { n: [2], files: [1], via: "noelle" },
+  bet: { n: [1], files: [0], via: "noelle" },
   "search-console": { n: [2], via: "noelle" },
   "post-results": { n: [2], via: "noelle" },
   "reply-draft": { n: [1], files: [0], via: "noelle" },

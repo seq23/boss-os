@@ -45,8 +45,8 @@ describe("the Growth page's playbook cards", () => {
     expect(card.fields.map((f: any) => f.label)).toEqual(["Strategy", "Current bet"]);
     // A business with no Growth entry in its brain yet says so; it never borrows another's.
     expect(r.body.data.cards.find((c: any) => c.key === "keepmyproof")).toMatchObject({ playbook: false, unread: null });
-    expect(r.body.data.bets).toMatchObject({ state: "not_built", rows: [] });
-    expect(r.body.data.bets.why).toMatch(/phase 3/);
+    expect(r.body.data.bets).toMatchObject({ state: "live", rows: [] });
+    expect(r.body.data.bets.why).toBe("No bets yet: Noelle writes each bet here when she starts it.");
   });
 
   it("a brain that cannot be read makes its cards 'not read', never empty", async () => {

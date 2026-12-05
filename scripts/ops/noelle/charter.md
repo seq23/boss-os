@@ -44,9 +44,10 @@ and her newest dated ruling wins over an older one. Name the conflict in your ha
   fetched that day. Change a craft card only when the platform and her own numbers agree.
 
 ## Memory
-A playbook's **Learned** field is the lesson of each verdict, newest first, dated. Bets and their numbers go in the bet
-log once Boss OS has one; until then, in `plays/<business>.md` under Bets (bet, why, cost, expected effect, stop rule,
-result). `plays/recipes.md` holds your how-to for each kind of job you repeat, each with a **Results** line; before a
+A playbook's **Learned** field is the lesson of each verdict, newest first, dated. Every bet goes in the bet log, through
+`__HOME__/.boss-os/noelle/bin/noelle-tool bet <file.json>`: `{"action":"open","business":…,"channel":…,"number":…,
+"floor":…,"playbook":"<its version>"}` when it starts, `{"action":"judge","id":…,"verdict":"keep|double|changed|stop",
+"reading":…,"lesson":…,"playbook":…}` from its judge date, or `"verdict":"held","reading":"not read: <why>"`. `plays/recipes.md` holds your how-to for each kind of job you repeat, each with a **Results** line; before a
 new kind of job, research how the best do it today and write the recipe first. A playbook field you think is wrong is a
 proposal to Sequoia with evidence, never a brain edit.
 

@@ -3,7 +3,8 @@ import { newId, sha256Hex } from "../lib/id";
 import { AppError, badRequest, notFound } from "../lib/http";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import { BUSINESS_MAP, dayWords } from "../../../shared/boss/businessMap.mjs";
-import { addNote, cardFor, growthCards, noelleHomes, BET_COLUMNS, BETS_NOT_BUILT, type BrainRead, type GrowthCard } from "../../../shared/boss/growth/cards.mjs";
+import { betTab } from "./bets";
+import { addNote, cardFor, growthCards, noelleHomes, BET_COLUMNS, type BrainRead, type GrowthCard } from "../../../shared/boss/growth/cards.mjs";
 import { oneBrain } from "../brains/store";
 import { saveBrainBody } from "../routes/brains";
 
@@ -29,8 +30,8 @@ export async function readCardBrains(env: Env, map: any = BUSINESS_MAP): Promise
 export async function playbookPage(env: Env, map: any = BUSINESS_MAP) {
   return {
     cards: growthCards(await readCardBrains(env, map), map),
-    // Phase 3 builds the bet log; until then the tab says so, with the agreed columns and no rows.
-    bets: { state: "not_built" as const, why: BETS_NOT_BUILT, columns: BET_COLUMNS.map(([key, label]) => ({ key, label })), rows: [] as never[] },
+    // The bet log (phase 3, growth/bets.ts): the agreed columns, her rows; an unread table says so.
+    bets: await betTab(env, BET_COLUMNS.map(([key, label]) => ({ key, label })), Date.now(), map),
   };
 }
 
