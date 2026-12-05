@@ -91,6 +91,11 @@
     {
       "key": "friends", "label": "Friends-and-family businesses she helps (Hicks, Horse, WHA, DetoxDenver, WPP-llm, the creator studios)", "brain": "friends", "playbook": true, "aliases": ["Hicks", "Horse", "WHA", "DetoxDenver", "WPP-llm"],
       "status": "live", "lead": "Noelle", "jobs": { "schedule": null },
+      "growthScope": {
+        "_why": "Her standing growth-scope rulings, by playbook key (or the brand's own key when it has no playbook), read by the channel initialization engine (growth/channelInit.mjs standingRule). none = no channel at all; only = the only channels allowed. The key decides, never the business's name.",
+        "topbarz": { "none": "her ruling: WHA gets no growth work at all", "why": "WHA: none", "ruling": { "brain": "friends", "date": "2026-12-05", "words": "WHA is not a growth play" } },
+        "glory-by-us": { "only": ["backlinks"], "why": "Glory By Us: backlinks only", "ruling": { "brain": "friends", "date": "2026-12-05", "words": "im not doing his growth but i offered to do his backlinks" } }
+      },
       "ruling": { "brain": "personal", "date": "2026-12-04", "words": "growth is growth for all of my side businesses and frineds and family businesses" }
     },
     {
