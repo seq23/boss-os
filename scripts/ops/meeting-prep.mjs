@@ -364,7 +364,7 @@ export async function finishPrep(api, p, { ask = askClaudeJson, send = (who, msg
   return { ...r, prep: m };
 }
 
-export const CATCHUP_BRAINS = ["brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "personal"];
+export const CATCHUP_BRAINS = ["brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "personal"];
 const CATCHUP_FILE = path.join(DIR, "catchup.json");
 
 /** The roundup's start: the last catch-up prep sent, else a week before the meeting. */

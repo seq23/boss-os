@@ -103,6 +103,11 @@ export interface AdapterContext {
   ai?: WorkersAiBinding;
   /** Dedicated Cloudflare Workers Free account for the worker-job REST transport. */
   workersFreeAccountId?: string;
+  /**
+   * The Claude API ledger (modelLedger.ts). The Anthropic adapter refuses without it: a path that does not write
+   * the ledger never spends on the API (model plan draft 3, her cap of 4 Dec 2026).
+   */
+  claudeApiLedger?: { db: D1Database; source: "worker"; caller: string; kind?: string };
 }
 
 /**

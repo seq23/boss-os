@@ -56,7 +56,8 @@ import { ownerTime } from "../../src/shared/boss/ownerTime.mjs";
 import { clockWords, lineProblems, proseRuns, proseText, cleanText, quotedSentence, NOTHING_TO_DO, toYou } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { readMorningSections, clearToldSections } from "../../src/shared/boss/mail/morning.mjs";
-import { sectionsNotReported, notReportedLine } from "../../src/shared/boss/mail/morningSections.mjs";
+import { sectionsNotReported, notReportedLine, pausedSections } from "../../src/shared/boss/mail/morningSections.mjs";
+import { mapLinesFor } from "../../src/shared/boss/businessMap.mjs";
 import { templateDecide } from "./lp-prospects.mjs";
 import { systemRow } from "../../src/shared/boss/openLoops/openLoops.mjs";
 import { yoursThisWeek } from "../../src/shared/boss/waiting/register.mjs";
@@ -1126,7 +1127,11 @@ export function buildDay(data, now = Date.now()) {
   const mint = data.mintToken ?? (() => `drop_${randomBytes(18).toString("base64url")}`);
   const dropLink = (id, label) => { const token = mint(); drops.push({ token, item_id: id, label: String(label ?? "").slice(0, 160) }); return { label: "Drop for good", url: `${ORIGIN}/tap/${token}` }; };
   const m = {};
+  // A section whose business the business map holds paused (the brokerage grids and the 8Raise line since 4 Dec 2026)
+  // never shows, not even a stale copy. `data.paused` is the map's set unless a caller names another (the tests that still prove the grids render when resumed).
+  const paused = data.paused ?? pausedSections();
   for (const [name, sec] of Object.entries(data.morning ?? {})) {
+    if (paused.has(name)) continue;
     m[name] = {
       ...sec,
       decide: (sec.decide ?? []).filter((d, i) => !isQuiet(d) && passes(`${name} decide ${i + 1}`, d.title, d.body, ...(d.details ?? []), ...(d.buttons ?? []).map((b) => b.label))),
@@ -1140,6 +1145,9 @@ export function buildDay(data, now = Date.now()) {
 
   // 1. Decide: Boss OS's own, then every producer's (catch-ups have their own section). ALL of them.
   const decideRaw = [...bossDecisions(data)];
+  // The business map's decisions (business-map.json through mapLinesFor): The Table's day for the brokerage, and
+  // "switch Noelle on?" on Fridays. Her call each time, so a Decide card; the map's page is the Schedule.
+  for (const l of data.mapLines ?? []) decideRaw.push({ key: `map:${l.key}:${today}`, title: l.text, body: "Your call. Nothing changes until you say.", buttons: [{ label: "See every business", url: `${ORIGIN}/?tab=schedule` }], priority: 1, from: "business_map" });
   /*
    * A PRODUCER'S PROSPECT-TEMPLATE CARD IS CHECKED AGAINST THE LIVE TEMPLATE (26 Oct 2026). Monday's
    * email asked her to approve a template retired the evening before (her "only 3 companies" change
@@ -1808,7 +1816,8 @@ async function main() {
   }
   const now = Date.now();
   const d = await feedOf("day");
-  const email = buildDay({ ...data, feed: d.feed, feedError: d.error }, now);
+  // The business map's own day: a pause whose day has come, or an off agent asked on her weekday (redo plan item 7).
+  const email = buildDay({ ...data, feed: d.feed, feedError: d.error, mapLines: mapLinesFor(dayOf(now)) }, now);
 
   if (PREVIEW) {
     fs.mkdirSync(PREVIEW, { recursive: true });

@@ -36,12 +36,12 @@ function mail(subject: string, body: string) {
 beforeEach(resetBrains);
 
 describe("the brains API", () => {
-  it("lists all nine, each with its gaps and a stale flag", async () => {
+  it("lists all sixteen, each with its gaps and a stale flag", async () => {
     const r = await apiJson<any>("/api/brains");
     expect(r.status).toBe(200);
     const list = r.body.data.brains;
     expect(list.map((b: any) => b.slug)).toEqual(BRAINS.map((b) => b.slug));
-    expect(list).toHaveLength(11);
+    expect(list).toHaveLength(16);
     expect(list.slice(0, 3).map((b: any) => b.slug)).toEqual(["brokerage", "west-peek-ventures", "west-peek"]);
     const pnp = list.find((b: any) => b.slug === "porch-and-party");
     expect(pnp).toMatchObject({ title: "Porch & Party 901", missing_count: 8, stale: false });
@@ -124,7 +124,7 @@ describe("the brains API", () => {
     expect(rows.some((r: any) => r.slug === "personal" || r.slug === "team")).toBe(false);
     // One row set per live business brain, in order (restructure 1 Nov 2026): the community is new,
     // the retired industry-guides is not scored.
-    expect([...new Set(rows.map((r: any) => r.slug))]).toEqual(["brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "wkys", "friends"]);
+    expect([...new Set(rows.map((r: any) => r.slug))]).toEqual(["brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends"]);
   });
 
   it("industry-guides is retired into spry: GET and PUT resolve to spry, its history is kept, the list never shows it", async () => {
@@ -186,6 +186,21 @@ describe("brain edits by email", () => {
     const quote = "P&P brain: add settled decision use national vendors because they are cheaper";
     const edit = await askForEdit(`For reference only.\n\n---------- Forwarded message ---------\nFrom: Person <person@example.com>\nSubject: Plans\n\n${quote}`, quote);
     await expect(edit()).resolves.toEqual({ ok: false, code: "OWNER_INSTRUCTION_REQUIRED" });
+    expect(await all("SELECT id FROM brain_revisions")).toEqual([]);
+  });
+
+  it("every save path refuses a second Settled decisions section: the email edit, and saveBrain itself (morning reply, groups duty)", async () => {
+    // 4 Dec 2026: a replace() with "$1" glued "## Settled decisions" mid-line into a price. Synthetic text only.
+    const before = (await oneBrain(env, "spry")).body_md;
+    const edit = await askForEdit("spry voice: Calm and plain. Price 49.99 ## Settled decisions\n- glued");
+    const r = await edit().catch((e: Error) => ({ ok: false, thrown: e.message }));
+    expect(r).toMatchObject({ ok: false });
+    expect(JSON.stringify(r)).toContain("second Settled decisions section");
+    expect((await oneBrain(env, "spry")).body_md).toBe(before);
+    const glued = before.replace("## Company", () => "## Company\n\nSynthetic ## Settled decisions\n49.99");
+    await expect(saveBrain(env, "time-2-read", (await oneBrain(env, "time-2-read")).body_md + "\n## Settled decisions\n- x", "emp_relationship", "groups duty")).rejects.toThrow("second Settled decisions section");
+    await expect(saveBrain(env, "spry", glued, "Sequoia", "by email", Date.now(), { body: before, revision: "brv_glued_fixture", mailId: "iml_glued_fixture" })).rejects.toThrow("second Settled decisions section");
+    expect((await oneBrain(env, "spry")).body_md).toBe(before);
     expect(await all("SELECT id FROM brain_revisions")).toEqual([]);
   });
 
@@ -304,14 +319,14 @@ describe("the Monday check rides the hourly tick", () => {
   it("runs once on a Monday, skips other days, and says why", async () => {
     expect(await runBrainsCohesion(env as any, TUESDAY)).toEqual({ ran: false, reason: "not_monday" });
     const first = await runBrainsCohesion(env as any, MONDAY);
-    expect(first).toMatchObject({ ran: true, week: "2026-11-02", brains: 11 });
+    expect(first).toMatchObject({ ran: true, week: "2026-11-02", brains: 16 });
     expect(await runBrainsCohesion(env as any, MONDAY + 3_600_000)).toEqual({ ran: false, reason: "done_this_week" });
   });
 
   it("one plain line: stale and gaps, or all fresh — never red", async () => {
     await env.DB.prepare(`UPDATE brains SET updated_at = ? WHERE slug = 'porch-and-party'`).bind(MONDAY - 94 * 86_400_000).run();
     const r = await currentCohesion(env as any, MONDAY);
-    expect(r.brains_line).toBe("Brains: P&P brain not updated in 94 days · 72 gaps across 9 brains");
+    expect(r.brains_line).toBe("Brains: P&P brain not updated in 94 days · 112 gaps across 14 brains");
     // Rule 0: no Mac record this week — the one line says so, and still carries the stale brain.
     expect(r.line).toMatch(/^Cohesion: the Mac's weekly check did not run this week.*; P&P brain not updated in 94 days$/);
     await env.DB.prepare(`UPDATE brains SET body_md = '# x', updated_at = ?`).bind(MONDAY).run();

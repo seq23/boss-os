@@ -1969,7 +1969,12 @@ echo
 # `launchctl print` asks about ONE service rather than scanning a list, and answers as soon as the
 # job is registered. `launchctl list | grep` lagged by more than five seconds when both jobs were
 # cycled in the same run — long enough for the installer to declare a correctly loaded agent missing.
-loaded() { launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1; }
+# A job on her one paused list (~/bin/paused-jobs, 4 Dec 2026) counts as installed: launchd-reload kept its
+# file out of LaunchAgents on purpose, so a reboot cannot load it. Only "held" (exit 0) counts; a list that
+# cannot be read (exit 3) does not, so the job is reported missing rather than passed.
+PAUSED_JOBS="${PAUSED_JOBS_BIN:-$HOME/bin/paused-jobs}"
+held() { [ -x "$PAUSED_JOBS" ] && "$PAUSED_JOBS" held "$1" >/dev/null 2>&1; }
+loaded() { launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1 || held "$1"; }
 
 for _ in $(seq 1 20); do
   if loaded "$LABEL" && loaded "$NETWORK_LABEL" && loaded "$MAILBOX_LABEL" && loaded "$CRED_LABEL" && loaded "$LP_LABEL" && loaded "$SURFACE_LABEL" && loaded "$GRID_LABEL" && loaded "$BUYERS_LABEL"; then break; fi

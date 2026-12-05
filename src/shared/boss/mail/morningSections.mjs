@@ -6,6 +6,7 @@
  */
 
 import { HOME_TZ, civilIn, instantAt } from "../ownerTime.mjs";
+import { BUSINESS_MAP, pausedReason, statusOf } from "../businessMap.mjs";
 
 export const MORNING_EMAIL_HOUR = 6;
 export const MORNING_EMAIL_MINUTE = 40;
@@ -34,10 +35,25 @@ export function morningEmailSlot(now = Date.now()) {
  * grid_repos stayed missing all day — the catch-up refused it for a deadline already past).
  */
 const DAILY = Object.freeze(["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]);
+/**
+ * Sections whose business the one business map (business-map.json, redo plan item 7, 4 Dec 2026) holds
+ * paused, parked or off: never rendered in the morning email, never expected, never caught up. A section
+ * names its `business`; the map alone says whether that business runs, so restarting the brokerage is one
+ * line in the map, never an edit here.
+ */
+export const sectionPausedWhy = (spec, map = BUSINESS_MAP) => {
+  if (!spec?.business) return null;
+  const why = pausedReason(spec.business, map);
+  return why ? `${spec.business} ${statusOf(spec.business, map)} ${why}` : null;
+};
+export const pausedSections = (specs = MORNING_SECTION_SPECS, map = BUSINESS_MAP) => new Set(specs.filter((s) => sectionPausedWhy(s, map)).map((s) => s.name));
 export const MORNING_SECTION_SPECS = Object.freeze([
   // interest-grid.mjs, daily 05:30 on her Mac (com.seq.boss-capital). No email: safe to catch up.
-  { name: "deals", label: "New deals", expect: DAILY, catchUp: "capital:grid -- --keep-seen" },
-  { name: "monique_found", label: "Monique's matches", expect: DAILY, catchUp: "capital:grid -- --keep-seen" },
+  // The brokerage's: while the business map holds the brokerage paused (her ruling 4 Dec 2026, "we can pause all of
+  // that until further notice") the section is neither expected nor caught up (a catch-up would run the grid); its
+  // duties are paused through their own switch (POST /api/duties/:id/pause).
+  { name: "deals", label: "New deals", expect: null, business: "brokerage" },
+  { name: "monique_found", label: "Monique's matches", expect: null, business: "brokerage" },
   // lp-daily.mjs 06:15 (Mac); prospects Mon–Fri 09:30, so the next morning's email (Mac);
   // catchups 06:20 (cloud, job-catchups.yml). Eightraise: Worker hourly tick from 05:00 Central;
   // lp-eightraise.mjs replaces it at 06:25 (Mac) with the live balance when readable.
@@ -47,7 +63,8 @@ export const MORNING_SECTION_SPECS = Object.freeze([
     catchUpWhy: "lp-prospects.mjs sends prospect outreach; never re-run blind before the email",
   },
   { name: "catchups", label: "Catch up with", expect: DAILY, catchUpWhy: "moved to the cloud (job-catchups.yml, 1 Nov 2026); not a Mac script to re-run" },
-  { name: "eightraise", label: "the 8Raise credits", expect: DAILY, catchUpWhy: "written by the Worker hourly tick, with live balance supplied separately; not a Mac producer to re-run" },
+  // 8Raise is the brokerage's (an alias on the map): its footer line goes and comes back with the brokerage.
+  { name: "eightraise", label: "the 8Raise credits", expect: null, business: "8Raise" },
   // risk-watch.mjs daily 10:35 (Mac), so the next morning's email; posts an empty all clear.
   { name: "risk", label: "Toni's money and mail check", expect: DAILY, catchUpWhy: "risk-watch.mjs can send an alert when money is at risk (sendAs); never re-run blind" },
   // business-loop-<key>.mjs daily 05:20 (Mac), one duty per business, the business kit (4 Dec 2026): only readings that moved since yesterday;
@@ -159,7 +176,7 @@ export function catchUpPlan(missing, { long = false } = {}) {
     const spec = MORNING_SECTION_SPECS.find((s) => s.name === m.name);
     if (spec?.catchUp && (long || !spec.catchUpLongWhy)) { if (!commands.includes(spec.catchUp)) commands.push(spec.catchUp); }
     else if (spec?.catchUp) cannotCatchUp.push({ name: m.name, label: m.label, why: spec.catchUpLongWhy });
-    else cannotCatchUp.push({ name: m.name, label: m.label, why: spec?.catchUpWhy ?? "no catch-up is defined for this section" });
+    else cannotCatchUp.push({ name: m.name, label: m.label, why: spec?.catchUpWhy ?? (sectionPausedWhy(spec) ? `paused: ${sectionPausedWhy(spec)}` : "no catch-up is defined for this section") });
   }
   return { commands, cannotCatchUp };
 }

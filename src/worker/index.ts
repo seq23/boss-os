@@ -12,7 +12,7 @@ import { plainReply } from "./boss/intake/mailRefs";
 import { logEvent } from "./boss/lib/log";
 import { operatingStopped } from "./boss/lib/operatingStop";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
-import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, toBossEnv as toBossEnvForCron } from "./bossMount";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -404,6 +404,12 @@ export default {
       runBossEightraise(toBossEnvForCron(env), now.getTime()).then((r) => {
         if (r.ran || /NAMED STOP/.test(r.reason ?? "")) console.log("boss eightraise", JSON.stringify(r));
       }).catch((err) => console.error("boss eightraise failed", err)),
+    );
+    // The model ledger's Monday usage line (once, from 05:00 Central).
+    ctx.waitUntil(
+      runBossModelUsage(toBossEnvForCron(env), now.getTime()).then((r) => {
+        if (r.ran) console.log("boss model usage", JSON.stringify(r));
+      }).catch((err) => console.error("boss model usage failed", err)),
     );
     // Open Loops: once a day from 05:00 Central, the morning section and the overdue repairs.
     ctx.waitUntil(

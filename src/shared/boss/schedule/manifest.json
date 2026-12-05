@@ -159,15 +159,6 @@
           ]
         },
         {
-          "time": "22:15",
-          "tag": "me",
-          "text": "CI sweep: finds any repo with failing tests and fixes it (Tuesday and Saturday)",
-          "emails": false,
-          "refs": [
-            "ci-sweep"
-          ]
-        },
-        {
           "time": "7:30",
           "tag": "wf",
           "text": "Pre-seed watch: new pre-seed companies worth knowing",
@@ -420,15 +411,6 @@
       "label": "Saturday",
       "items": [
         {
-          "time": "22:15",
-          "tag": "me",
-          "text": "CI sweep: finds any repo with failing tests and fixes it (Tuesday and Saturday)",
-          "emails": false,
-          "refs": [
-            "ci-sweep"
-          ]
-        },
-        {
           "time": "4:00–8:00",
           "tag": "sl",
           "text": "Weekly upkeep for the side businesses, 15 min apart: ApprovalPrep's own weekly checks (Search Console results, Pinterest visits, the page refresh queue) and Dream Wedding's Pinterest refill",
@@ -603,9 +585,8 @@
     "capital-resume": {"owner": "Monique", "kind": "plumbing"},
     "catchups": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Contact conversations"}, "handled": {"count": "unavailable", "evidence": "Per-conversation catch-up receipt"}},
     "chatgpt-searches": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Buyer questions due on the search schedule"}, "handled": {"count": "unavailable", "evidence": "Captured search receipts per question"}},
-    "ci-sweep": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Failing default-branch checks"}, "handled": {"count": "unavailable", "evidence": "Per-check triage receipts"}},
-    "ci-sweep-resume": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "In-flight CI checks"}, "handled": {"count": "unavailable", "evidence": "Per-check resume receipts"}},
-    "ci-sweep-retry": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Retryable CI checks"}, "handled": {"count": "unavailable", "evidence": "Per-check retry receipts"}},
+    "whats-broken-night": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Stuck PRs and failing default-branch checks"}, "handled": {"count": "unavailable", "evidence": "Night records (prs.tsv) and the sweep verdict"}},
+    "whats-broken-list": {"owner": "Danielle", "kind": "plumbing"},
     "cloud-clock": {"owner": "Kendra", "kind": "plumbing", "call": "runBossCloudClock", "schedule": "boss-os-mail-alarm"},
     "cohesion": {"owner": "Zora", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Brain and skill rules"}, "handled": {"count": "unavailable", "evidence": "Per-rule cohesion receipts"}},
     "credentials": {"owner": "Kendra", "kind": "plumbing"},
@@ -616,6 +597,7 @@
     "drive-backup": {"owner": "Kendra", "kind": "plumbing"},
     "eightraise-budget": {"owner": "Monique", "kind": "plumbing"},
     "eightraise-daily": {"owner": "Monique", "kind": "plumbing", "call": "runBossEightraise"},
+    "model-usage-weekly": {"owner": "Toni", "kind": "plumbing", "call": "runBossModelUsage"},
     "errand-reminders": {"owner": "Simone", "kind": "plumbing"},
     "exec-intel": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
     "filing-research": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Open sell orders"}, "handled": {"count": "unavailable", "evidence": "Company filing search receipts"}},
@@ -641,11 +623,11 @@
     "landing-times": {"owner": "Danielle", "kind": "plumbing"},
     "ledger-hunt": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "New brokerage interest rows"}, "handled": {"count": "unavailable", "evidence": "Hunt checkpoint"}},
     "link-prospects": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
-    "business-loop-wkys": {"owner": "Celeste", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
-    "business-loop-time-2-read": {"owner": "Lena", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
-    "business-loop-industry-guides": {"owner": "Renee", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
-    "business-loop-youtube": {"owner": "Jade", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
-    "business-loop-kdp": {"owner": "Ruth", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "business-loop-wkys": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "business-loop-time-2-read": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "business-loop-industry-guides": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "business-loop-youtube": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "business-loop-kdp": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
     "life-review": {"owner": "Imani", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her calendars and personal mail headers"}, "handled": {"count": "unavailable", "evidence": "Morning section life_review"}},
     "hours-measure": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her typed Claude Code messages"}, "handled": {"count": "unavailable", "evidence": "Morning section hours"}},
     "rest-guard": {"owner": "Simone", "kind": "plumbing"},
@@ -1600,27 +1582,57 @@
       "macWindow": "HEAVY"
     },
     {
-      "id": "ci-sweep",
-      "name": "CI sweep",
-      "what": "Finds and fixes red checks across the repos.",
+      "id": "whats-broken-night",
+      "name": "What's broken: night pass",
+      "what": "Every night: lands each stuck PR that is green and complete (land-after; one needing a reviewer is listed for her, never landed), hands red PRs and PRs whose description land refuses to the Codex workers, and fixes red mains, through the CI sweep engine in its own state folder. Replaces the Tue/Sat CI sweep, its retry and its resume.",
       "business": "personal",
       "brand": "Repos",
       "system": "mac",
       "slots": [
-        "tue,sat 22:15"
+        "daily 22:00"
       ],
       "emails": true,
       "heavy": true,
       "trigger": {
         "launchd": [
-          "com.seq.ci-sweep"
+          "com.seq.whats-broken-night"
         ]
       },
       "output": {
         "floor": 0,
-        "reason": "A repair: it acts only on what is broken; nothing broken is the goal."
+        "reason": "A repair: a night with nothing stuck and every main green lands nothing by design; its OUTPUT line counts the PRs read, and a PR list it could not read is NOT READ (exit 3), never a quiet night."
       },
       "macWindow": "HEAVY"
+    },
+    {
+      "id": "whats-broken-list",
+      "name": "What's broken: morning list",
+      "what": "Every morning at 06:25: reads only last night's records (red mains from the sweep's last probe, every stuck PR and what the night did with it) into one HANDOFF block and one banner; no record, a stale one or an unread night says NOT READ, never all green.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "daily 06:25"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.whats-broken-list"
+        ]
+      },
+      "output": {
+        "metric": "morning lists written",
+        "floor": 1,
+        "runs": 2,
+        "reason": "Every morning writes one What's broken block, even when nothing is broken; a missing night record is NOT READ (exit 3)."
+      },
+      "macWindow": "MORNING",
+      "worstMin": {
+        "minutes": 2,
+        "measured": "2026-12-04",
+        "from": "whats-broken list on live GitHub with 9 stuck PRs and a 238-lane probe: 2.6 s; 2 used"
+      }
     },
     {
       "id": "drive-backup",
@@ -1903,52 +1915,6 @@
         "floor": 1,
         "runs": 2,
         "reason": "A night with sites due that checks 0 questions is FAIL (exit 1) or COULDNT-CHECK with its reason (exit 75), each a Notices line; a night with nothing left due says so."
-      },
-      "macWindow": "HEAVY"
-    },
-    {
-      "id": "ci-sweep-resume",
-      "name": "CI sweep resume",
-      "what": "Resumes a sweep the Mac's sleep interrupted.",
-      "business": "personal",
-      "brand": "Repos",
-      "system": "mac",
-      "slots": [
-        "every 300s"
-      ],
-      "emails": false,
-      "heavy": true,
-      "trigger": {
-        "launchd": [
-          "com.seq.ci-sweep-resume"
-        ]
-      },
-      "output": {
-        "floor": 0,
-        "reason": "A catch-up: it acts only when an earlier run did not finish."
-      },
-      "macWindow": "HEAVY"
-    },
-    {
-      "id": "ci-sweep-retry",
-      "name": "CI sweep retry",
-      "what": "Runs the sweep once more if the first did not end green.",
-      "business": "personal",
-      "brand": "Repos",
-      "system": "mac",
-      "slots": [
-        "tue,sat 22:20"
-      ],
-      "emails": true,
-      "heavy": true,
-      "trigger": {
-        "launchd": [
-          "com.seq.ci-sweep-retry"
-        ]
-      },
-      "output": {
-        "floor": 0,
-        "reason": "A catch-up: it acts only when an earlier run did not finish."
       },
       "macWindow": "HEAVY"
     },
@@ -3878,8 +3844,8 @@
     },
     {
       "id": "business-loop-wkys",
-      "name": "Celeste reads We Keep You Spry each morning",
-      "what": "Celeste, its General Manager, reads We Keep You Spry's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "name": "We Keep You Spry: the morning status read (Noelle's business)",
+      "what": "A read-only script for Noelle's business reads the signals of We Keep You Spry: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
       "brand": "Boss OS",
       "system": "mac",
@@ -3915,8 +3881,8 @@
     },
     {
       "id": "business-loop-time-2-read",
-      "name": "Lena reads Time-2-Read each morning",
-      "what": "Lena, its General Manager, reads Time-2-Read's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "name": "Time-2-Read: the morning status read (Noelle's business)",
+      "what": "A read-only script for Noelle's business reads the signals of Time-2-Read: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "time-2-read",
       "brand": "Boss OS",
       "system": "mac",
@@ -3952,8 +3918,8 @@
     },
     {
       "id": "business-loop-industry-guides",
-      "name": "Renee reads Industry Guides each morning",
-      "what": "Renee, its General Manager, reads Industry Guides's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "name": "Industry Guides: the morning status read (Noelle's business)",
+      "what": "A read-only script for Noelle's business reads the signals of Industry Guides: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
       "brand": "Boss OS",
       "system": "mac",
@@ -3989,8 +3955,8 @@
     },
     {
       "id": "business-loop-youtube",
-      "name": "Jade reads YouTube each morning",
-      "what": "Jade, its General Manager, reads YouTube's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "name": "YouTube: the morning status read (Noelle's business)",
+      "what": "A read-only script for Noelle's business reads the signals of YouTube: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
       "brand": "Boss OS",
       "system": "mac",
@@ -4026,8 +3992,8 @@
     },
     {
       "id": "business-loop-kdp",
-      "name": "Ruth reads KDP books each morning",
-      "what": "Ruth, its General Manager, reads KDP books's own signals: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
+      "name": "KDP books: the morning status read (Noelle's business)",
+      "what": "A read-only script for Noelle's business reads the signals of KDP books: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
       "brand": "Boss OS",
       "system": "mac",

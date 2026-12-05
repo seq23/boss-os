@@ -2464,7 +2464,7 @@
       "id": "wkys-inquiries",
       "initiative": "We Keep You Spry assessment requests",
       "business": "spry",
-      "owner": "Celeste · the daily business loop",
+      "owner": "Noelle · the daily business loop",
       "result": "Assessment and engagement requests through the site form",
       "jobs": [],
       "start": "2026-12-04",
@@ -2569,7 +2569,11 @@
       "kind": "helper",
       "why": "Works for you directly (a list, a prep, a reminder); you judge it, not a customer."
     },
-    "ci-sweep": {
+    "whats-broken-night": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "whats-broken-list": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
@@ -2586,14 +2590,6 @@
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
     "restore-drill": {
-      "kind": "system",
-      "why": "Keeps the system running or checks it; it has no customer result of its own."
-    },
-    "ci-sweep-resume": {
-      "kind": "system",
-      "why": "Keeps the system running or checks it; it has no customer result of its own."
-    },
-    "ci-sweep-retry": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
@@ -3179,14 +3175,12 @@
       {
         "key": "how-we-know",
         "label": "How We Know",
-        "brain": "spry",
-        "paused": "YouTube is paused until the Peace Be Still audio fill is done"
+        "brain": "spry"
       },
       {
         "key": "whisper-almanac",
         "label": "Whisper Almanac",
-        "brain": "spry",
-        "paused": "YouTube is paused until the Peace Be Still audio fill is done"
+        "brain": "spry"
       }
     ],
     "measures": [

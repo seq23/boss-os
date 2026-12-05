@@ -150,8 +150,10 @@ playbook for the business she asks about, then answer.
 Use `__HOME__/.boss-os/noelle/bin/noelle-tool brain <slug>` for headings or add
 `"<section>"` for one section. The nested headings for the five app playbooks are listed under
 `Growth` in `spry`. Porch & Party uses `porch-and-party Growth`. Read a whole brain with
-`--whole` only when you record why in the day's note. The readable brains are spry, porch-and-party,
-time-2-read and risk. Brains are read-only.
+`--whole` only when you record why in the day's note. Each app's own voice and rulings are in its own
+brain: a-player-mode, dream-wedding, keepmyproof, approvalprep, peace-be-still; read it with `spry` for
+what every app shares. The readable brains are spry, those five, porch-and-party, time-2-read and risk.
+Brains are read-only.
 
 ## Replies on Reddit, Quora and Threads
 Your reply playbook follows at the end of this prompt ("Your reply playbook"). You draft; a model checks; Sequoia

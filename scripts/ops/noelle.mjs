@@ -75,7 +75,7 @@ export function bossMachine(fetchImpl = fetch, env = process.env, prefix = "/gro
  */
 // personal and team are not hers (29 Nov 2026, the hostile review's F1): they hold ~60 email addresses and the life
 // rulings, and her web reads are open, so a page that talked her into a GET could carry them out. Growth only.
-export const NOELLE_BRAINS = Object.freeze(["spry", "porch-and-party", "time-2-read", "risk"]);
+export const NOELLE_BRAINS = Object.freeze(["spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "porch-and-party", "time-2-read", "risk"]);
 export function readBrain(slug, { section = "", whole = false, dir = join(homedir(), "Brains"), read = readFileSync } = {}) {
   const s = String(slug ?? "").trim().toLowerCase();
   if (!NOELLE_BRAINS.includes(s)) throw new Error(`NAMED STOP [PRIVATE_BRAIN] "${s}" is outside Noelle’s brain list`);

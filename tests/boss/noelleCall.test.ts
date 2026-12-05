@@ -15,13 +15,14 @@
  *   - abuse: the three call routes are the machine token's only.
  */
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { BUSINESS_MAP } from "../../src/shared/boss/businessMap.mjs";
 import { TOKEN_KEY, sha256 } from "../../src/worker/boss/routes/openLoops";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { handleRequest } from "../../src/worker/index";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
 import { CALL_LIMIT_WAIT_MS, CALL_STALE_MS, CALL_TRIES, claimCall, releaseCall, replyCall } from "../../src/worker/boss/growth/noelle";
-import { didNotRunLine, escalations, slotOf } from "../../src/shared/boss/growth/noelle.mjs";
+import { missedRunLine, escalations, slotOf } from "../../src/shared/boss/growth/noelle.mjs";
 import { insertTask } from "./helpers";
 import { BOSS_INTAKE_MAILBOX } from "../../src/shared/boss/intake/mail.mjs";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
@@ -150,8 +151,8 @@ describe("a call never stands in for her schedule", () => {
     expect(slotOf("14:37:00")).toBeNull();
   });
   it("a day with only a call run is still 'Noelle did not run'; calls never count toward 3-days-running", () => {
-    expect(didNotRunLine([{ day: "2026-11-28", slot: "call:tsk_abcd" }], "2026-11-28")).toMatch(/did not run/);
-    expect(didNotRunLine([{ day: "2026-11-28", slot: "14:37" }], "2026-11-28")).toBeNull();
+    expect(missedRunLine([{ day: "2026-11-28", slot: "call:tsk_abcd" }], "2026-11-28", { status: "live" })?.line).toMatch(/did not run/);
+    expect(missedRunLine([{ day: "2026-11-28", slot: "14:37" }], "2026-11-28", { status: "live" })).toBeNull();
     const days = ["2026-11-28", "2026-11-29", "2026-11-30"];
     expect(escalations(days.map((day) => ({ day, slot: `call:tsk_${day.slice(-2)}xx`, stops: ["NO_PLAN"] })))).toEqual([]);
   });
@@ -193,6 +194,11 @@ describe("H3b: her page message is claimed on the same path; a call handed to th
 });
 
 describe("H4: only her own address with DMARC passing directs Noelle", () => {
+  // These are Noelle-ON behaviours: the map is the switch, flipped for each test and put back.
+  const noelle = (BUSINESS_MAP as any).agents.find((a: any) => a.name === "Noelle");
+  const was = noelle.status;
+  beforeEach(() => { noelle.status = "live"; });
+  afterEach(() => { noelle.status = was; });
   const OWNER = "owner@example.test";
   const receive = async (from: string, subject: string, body: string, auth = cloudflareAuth(from)) => {
     const headers = new Headers({ from, subject, "authentication-results": auth });
@@ -213,6 +219,21 @@ describe("H4: only her own address with DMARC passing directs Noelle", () => {
     const task = (await tasksFor(r.mailId!)).find((row) => row.employee_id === "emp_growth");
     expect(task).toBeDefined();
     expect(await claimCall(env, "fixture-mac")).toMatchObject({ task_id: task.id, body: "Noelle: post the carousels\n\nTwo this week please." });
+  });
+
+  it("while Noelle is OFF, Simone hands her nothing: the reply says so and no task lands on Noelle's seat", async () => {
+    noelle.status = "off";
+    const r = await receive(OWNER, "Noelle: post the carousels", "Two this week please.");
+    expect(r).toMatchObject({ outcome: "SIMONE_QUEUED", employeeId: "emp_chief", reply: null });
+    const chiefCall = (await claimSimone(env))!;
+    // Simone reads why before she decides: the desk note rides in her context.
+    expect(chiefCall.message.context).toMatch(/^Desk note: Your message is addressed to Noelle, Director of Growth\. Noelle is off until you switch her on, so Simone \(Chief of Staff\) has it/);
+    expect(await finishSimoneHandoff(env, {
+      ...chiefCall, assignments: [{ employee: "emp_growth", words: chiefCall.message.body }],
+    })).toEqual({ replied: true, refused: true });
+    expect((await tasksFor(r.mailId!)).filter((row) => row.employee_id === "emp_growth")).toEqual([]);
+    const reply = await env.DB.prepare("SELECT body FROM boss_task_notices WHERE task_id = ?").bind(r.taskId).first<{ body: string }>();
+    expect(reply?.body).toContain("I did not hand this to Noelle: she is off until you switch her on. Reply \"you do it\" and I will, or switch her on.");
   });
 
   it("a stranger naming Noelle is refused and opens no task", async () => {

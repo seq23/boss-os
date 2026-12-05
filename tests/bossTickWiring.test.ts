@@ -24,6 +24,7 @@ describe("the Worker's scheduled() handler", () => {
       "runBossDuties(",
       "runBossOutreach(",
       "runBossEightraise(",
+      "runBossModelUsage(",
       "runBossOpenLoops(",
       "runBossDecided(",
       "runBossKendra(",

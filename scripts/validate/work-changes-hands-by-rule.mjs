@@ -237,7 +237,8 @@ export function theCodeDoesIt(intake, api, merge) {
       + "is moved off her desk — which is what happened to iml_m2bk4htrq4gvnzem in production.",
     );
   }
-  if (!/seatInDepartment\(roster/.test(intake)) {
+  // `routable` is the same D1 roster less the desks that are off on the business map (holdForOffDesk).
+  if (!(/seatInDepartment\(roster/.test(intake) || (/seatInDepartment\(routable\b/.test(intake) && /const routable = roster\.filter\(/.test(intake)))) {
     bad.push(`${INTAKE} does not resolve the destination out of the roster it read from D1 — a hardcoded seat is a second list of who works here.`);
   }
   const handoffAt = intake.indexOf("handoffFor(");

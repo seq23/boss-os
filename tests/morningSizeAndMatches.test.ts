@@ -38,6 +38,7 @@ function heavyDay() {
     priority: 10,
   }));
   return {
+    paused: new Set<string>(),   // as if the brokerage were resumed (paused 4 Dec 2026): these cases prove the grids still fit
     diary: [], tasks: [], approvals: [], repoChanges: [], feed: { items: Array.from({ length: 20 }, (_, i) => ({ kind: "deadline", title: `9:00 AM · Guest ${i} · Party setup`, detail: words(12, "detail"), due: "2026-10-24" })) },
     briefing: { for_day: "2026-10-24", headline: "h", sources: Array.from({ length: 40 }, (_, i) => ({ name: `Wire ${i}`, url: `https://news${i}.example/story/${i}` })), sections: [
       { key: "one_minute_summary", bullets: Array.from({ length: 5 }, (_, i) => `${words(45, "summary")} [${i + 1}].`) },
@@ -159,7 +160,7 @@ describe("matches are counted once and the email carries the best few", () => {
     expect(out.grid.length).toBe(MAX_EMAIL_MATCHES);
     expect(out.lines).toEqual([]);
     expect(out.counts.within).toBeGreaterThan(MAX_EMAIL_MATCHES);
-    const e = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: { monique_found: { section: "monique_found", at: new Date(NOW).toISOString(), ...out, matches: [], lines: [{ text: "Still looking: no one in your email yet for $50M Co 1 buyer." }, { text: "300 possible trades in all, on 40 companies, each buyer and seller counted once.", links: [], counts: out.counts }] } } } as any, NOW);
+    const e = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, paused: new Set(), morning: { monique_found: { section: "monique_found", at: new Date(NOW).toISOString(), ...out, matches: [], lines: [{ text: "Still looking: no one in your email yet for $50M Co 1 buyer." }, { text: "300 possible trades in all, on 40 companies, each buyer and seller counted once.", links: [], counts: out.counts }] } } } as any, NOW);
     expect(e.text).toContain("Monique found");
     expect((e.text.match(/ — Open ›: /g) ?? []).length).toBe(MAX_EMAIL_MATCHES);
     expect(e.text).not.toMatch(/possible trades in all|Still looking:/);

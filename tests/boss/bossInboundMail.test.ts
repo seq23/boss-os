@@ -3,7 +3,7 @@ import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { apiJson } from "./helpers";
 import { cloudflareAuth } from "./cloudflareAuth";
 import { handleBossInboundMail, isBossMailbox, activeRoster, looksLikeBook, MAX_BODY_BYTES } from "../../src/worker/boss/intake/inboundMail";
-import { routeToSeat, seatTag, replyBody } from "../../src/shared/boss/intake/mail.mjs";
+import { routeToSeat, seatTag, replyBody, offDesk } from "../../src/shared/boss/intake/mail.mjs";
 import { parseLiveBook, describeLot } from "../../src/shared/boss/intake/liveBook.mjs";
 import { storeLiveBook, currentBook, currentBookLines } from "../../src/worker/boss/capital/book";
 import { unansweredQuestionAlerts } from "../../src/worker/boss/intake/questions";
@@ -82,6 +82,7 @@ describe("the tag routes and the sender authorises", () => {
   it("routes the original tagged fixture and a message for each active colleague through Simone", async () => {
     const roster = await activeRoster(env);
     const colleagues = roster.filter((seat) => seat.id !== SIMONE);
+    const heldFor: string[] = [];
     expect(colleagues.some((seat) => seat.name === "Monique")).toBe(true);
     expect(colleagues.some((seat) => seat.name === "Noelle")).toBe(true);
     for (const seat of colleagues) {
@@ -91,6 +92,13 @@ describe("the tag routes and the sender authorises", () => {
       const call = await claimSimone(env);
       expect(call).toMatchObject({ id: res.taskId, message: { body: `${subject}\n\nplease` } });
       const { id, lease, message } = call!;
+      // A desk that is off on the business map (Noelle until her word) is handed nothing; the reply says so.
+      if (offDesk(seat.name)) {
+        heldFor.push(seat.name);
+        expect(await finishSimoneHandoff(env, { id, lease, assignments: [{ employee: seat.id, words: message.body }] })).toEqual({ replied: true, refused: true });
+        expect((await env.DB.prepare(`SELECT id FROM tasks WHERE json_extract(input, '$.simone_handoff') = ?`).bind(id).all()).results).toEqual([]);
+        continue;
+      }
       expect(await finishSimoneHandoff(env, { id, lease, assignments: [{ employee: seat.id, words: message.body }] })).toEqual({ replied: true, refused: false });
       const tasks = await env.DB.prepare(`SELECT employee_id, status, envelope_id FROM tasks WHERE json_extract(input, '$.simone_handoff') = ?`)
         .bind(id).all();
@@ -99,6 +107,20 @@ describe("the tag routes and the sender authorises", () => {
       const notice = await env.DB.prepare("SELECT body FROM boss_task_notices WHERE task_id = ?").bind(id).first();
       expect(notice).toEqual({ body: `I handed this to ${seat.name}.` });
     }
+    expect(heldFor).toEqual(["Noelle"]);
+  });
+
+  it("mail to a retired business-kit address reaches Simone with a desk note, never a bounce or a retired seat", async () => {
+    // The seat 0392 made and 0394 retired; its name is read from D1, the one place it still lives (as history).
+    const old = (await env.DB.prepare(`SELECT name, status, lifecycle, merged_into FROM employees WHERE id = 'emp_biz_wkys'`).first<any>())!;
+    expect(old).toMatchObject({ status: "retired", lifecycle: "merged", merged_into: "emp_growth" });
+    expect((await activeRoster(env)).some((s) => s.id === "emp_biz_wkys")).toBe(false);
+    const to = `${old.name.toLowerCase()}@sequoiataylor.com`;
+    const res = await handleBossInboundMail(mail({ to, subject: "TEST please look at the site", body: "TEST" }), env);
+    expect(res).toMatchObject({ outcome: "SIMONE_QUEUED", employeeId: SIMONE });
+    const call = (await claimSimone(env))!;
+    expect(call.id).toBe(res.taskId);
+    expect(call.message.context).toMatch(new RegExp(`^Desk note: Sent to ${to}, which was ${old.name}'s desk; it folded into Noelle \\(Director of Growth\\)\\. Noelle is off until you switch her on, so Simone \\(Chief of Staff\\) has it`));
   });
 
   it("REFUSES a stranger who types a perfect tag, and creates no work", async () => {

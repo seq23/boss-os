@@ -15,7 +15,8 @@
  *                          a post only with the platform's receipt id. A replay writes nothing twice.
  *
  * `duty_growth_director` (migration 0378) is her heartbeat on the Worker: 22:05 Central daily it runs
- * noelleWatch — no run row today → "Noelle did not run" in tomorrow's morning email; the same stop three
+ * noelleWatch — no run row today → "Noelle did not run" in tomorrow's morning email (only while the business map has
+ *   her live; off → "Noelle is off", unread map → NOELLE_STATE_UNREAD); the same stop three
  * days running → one line to Sequoia; Sundays, the week ahead, results against floors and the posts
  * reconciliation (a post with no ledger row is red, POST_NOT_LEDGERED).
  *
@@ -31,8 +32,9 @@ import { rulingsFor } from "../../../shared/boss/growth/roster.mjs";
 import { privateOnlyTerms, leaksIn, termCount } from "../../../shared/boss/growth/privacy.mjs";
 import { playbookBody } from "../../../shared/boss/growth/playbook.mjs";
 import { AI_SITES } from "../../../shared/boss/growth/aiAnswers.mjs";
-import { readGrid, season, slotFor, didNotRunLine, escalations, noticeLine, scheduleLines, zeroQueued, CHANNEL_NAMES, CHANNEL_OWNERS, LEDGER_STEP } from "../../../shared/boss/growth/noelle.mjs";
+import { readGrid, season, slotFor, missedRunLine, escalations, noticeLine, scheduleLines, zeroQueued, CHANNEL_NAMES, CHANNEL_OWNERS, LEDGER_STEP } from "../../../shared/boss/growth/noelle.mjs";
 import { appendToSection } from "../../../shared/boss/mail/morningSections.mjs";
+import { BUSINESS_MAP, findEntry } from "../../../shared/boss/businessMap.mjs";
 import { MAX_ACTED, cleanActed, floorsFor, measureFor, resultLines, postsWithoutRows, reportDue, fortnightReport, REPORT_KEY, REPORT_EVERY_DAYS } from "../../../shared/boss/growth/ledger.mjs";
 import { getSetting, setSetting } from "../lib/settings";
 import { latestReadings } from "../routes/growth";
@@ -96,8 +98,8 @@ export async function noelleContext(env: Env, now = Date.now()) {
   let terms: ReturnType<typeof privateOnlyTerms> | null = null;
   try { terms = privateOnlyTerms(mds, playbook); } catch { terms = null; }
   const businesses = roster.map((e: any) => {
-    const pub = { key: e.key, label: e.label, brain: e.brain, tier: e.tier, buyer: e.buyer, offer: e.offer, money: e.money, channels: e.channels, languages: e.languages, limits: e.limits, season: e.season, paused: e.paused, problems: e.problems, linked: e.linked, linkedNotes: e.linkedNotes };
-    const r = rulingsFor(e, mds[e.brain] ?? null);
+    const pub = { key: e.key, label: e.label, brain: e.brain, home: e.home, tier: e.tier, strategy: e.strategy, customer: e.customer, offer: e.offer, bet: e.bet, good: e.good, kill: e.kill, learned: e.learned, notes: e.notes, limitsText: e.limitsText, channels: e.channels, languages: e.languages, limits: e.limits, season: e.season, paused: e.paused, problems: e.problems, linked: e.linked, linkedNotes: e.linkedNotes };
+    const r = rulingsFor(e, mds[e.brain] ?? null, mds[e.home] ?? null);
     const text = [...r.own, ...r.shared].map((g: any) => `### ${g.heading}\n${g.body}`).join("\n\n");
     if (r.notRead) return { ...pub, rulings: "", held: `her rulings were not read (${r.notRead})` };
     if (!terms || !termCount(terms)) return { ...pub, rulings: "", held: "NAMED STOP [PRIVACY_UNREAD] no confidential word could be read from her growth brains, so a client name cannot be told from any other word" };
@@ -302,16 +304,21 @@ export async function ledgerResults(db: D1Database, today: string, labels: Recor
  * NAMED STOP, so the duty is red, never a quiet green. The same stop three days running → one line to
  * Sequoia (G16b), once per stop per day.
  */
-export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch) {
+export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch, map: unknown = BUSINESS_MAP) {
   const db = env.DB;
   const today = dayIdInZone(now);
   const runs = await recentRuns(db, today, 4);
   const lines: string[] = [];
-  const missed = didNotRunLine(runs, today);
-  if (missed) lines.push(missed);
-  // Item 9: Sunday's heartbeat writes the week ahead, so it is in Monday's morning email.
+  // The one business map says whether she is meant to run (redo plan, 4 Dec 2026): off → "off until her word", never
+  // "did not run"; an unreadable entry → unread and a named stop, never "did not run" and never green.
+  let entry: any = null;
+  try { entry = findEntry("Noelle", map as any); } catch { entry = null; }
+  const missed = missedRunLine(runs, today, entry);
+  if (missed) lines.push(missed.line);
+  // Item 9: Sunday's heartbeat writes the week ahead, so it is in Monday's morning email. While she is off there
+  // is no week to read: the off line says why, never "NOT READ. Noelle has not run".
   const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
-  if (dow === 0) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
+  if (dow === 0 && !missed?.off) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
   // Her replies (29 Nov 2026, growth/replies.ts): drafts the model could not read are checked again; Wednesday books
   // Sunday's 10:00 sitting (her calendar + this line, in Thursday's email); Sunday night closes it (carry once, drop).
   const replies = await import("./replies");
@@ -334,8 +341,9 @@ export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof 
     const bad = await putMorningSection(db, { section: "growth", job: "duty_growth_director", day: today, obj, now });
     if (bad.length) throw new Error(`NAMED STOP [GROWTH_REPORT_REFUSED] ${bad.join("; ")}`);
   }
-  if (missed) throw new Error(`NAMED STOP [NOELLE_DID_NOT_RUN] ${missed}`);
-  return { written: runs.filter((r) => r.day === today).length, line: `OUTPUT ${runs.filter((r) => r.day === today).length} runs today`, escalated: lines.length - (missed ? 1 : 0) };
+  if (missed?.stop) throw new Error(`NAMED STOP [${missed.stop}] ${missed.line}`);
+  const ran = runs.filter((r) => r.day === today).length;
+  return { written: ran, line: missed?.off ? `OUTPUT Noelle off on the business map; the morning line says so` : `OUTPUT ${ran} runs today`, escalated: lines.length - (missed ? 1 : 0) };
 }
 
 /** The week ahead from the latest run (two days at most) that read queues; labels from the roster when it reads. */

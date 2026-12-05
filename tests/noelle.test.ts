@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { parseRoster, growthSection } from "../src/shared/boss/growth/roster.mjs";
 import { replaceSection, skeleton } from "../src/shared/boss/brains/brain.mjs";
 import {
-  season, slotFor, didNotRunLine, escalations, readGrid, cadenceOf, noticeLine, callWindow, callAckLine, CALL_OPEN, CALL_CLOSE,
+  season, slotFor, missedRunLine, escalations, readGrid, cadenceOf, noticeLine, callWindow, callAckLine, CALL_OPEN, CALL_CLOSE,
 } from "../src/shared/boss/growth/noelle.mjs";
 import { routeToSeat, seatBySalutation } from "../src/shared/boss/intake/mail.mjs";
 import { cleanActed, ledgerRowsFrom, postsWithoutRows } from "../src/shared/boss/growth/ledger.mjs";
@@ -61,7 +61,7 @@ describe("kept: roster, cadence, read grid, season", () => {
     expect(roster.filter((e) => e.key !== "hicks").every((e) => e.tier === "full")).toBe(true);
     const ig = parseRoster("### Industry Guides\n- key: industry-guides\n- tier: search-watch\n- channels: search-pages [guide]\n", "spry")[0]!;
     expect(ig.tier).toBe("full");
-    expect(ig.problems).toContain('Industry Guides: "tier" is not a roster field (one of key, buyer, offer, money number, channels, languages, voice, design skill, limits, season, linked to-dos, paused)');
+    expect(ig.problems).toContain('Industry Guides: "tier" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused)');
     expect(parseRoster("### Horse\n- key: horse\n- channels: search-pages [guide]\n", "spry")[0]!.tier).toBe("search");
     expect(JSON.stringify(roster)).not.toMatch(/Zebulon|Quarterfield/);
   });
@@ -91,8 +91,8 @@ describe("kept: slot, did-not-run, escalation, notice", () => {
     expect(new Set(slots.map((s) => `${s.hour}:${s.minute}`)).size).toBeGreaterThan(3);
   });
   it("no run row by 22:00 is 'Noelle did not run'; a recorded run is nothing", () => {
-    expect(didNotRunLine([], "2026-11-23")).toMatch(/Noelle did not run on 2026-11-23/);
-    expect(didNotRunLine([{ day: "2026-11-23" }], "2026-11-23")).toBeNull();
+    expect(missedRunLine([], "2026-11-23", { status: "live" })?.line).toMatch(/Noelle did not run on 2026-11-23/);
+    expect(missedRunLine([{ day: "2026-11-23" }], "2026-11-23", { status: "live" })).toBeNull();
   });
   it("the same stop three days running is ONE line; two days or a gap is none", () => {
     const r = (day: string, stops: string[]) => ({ day, stops });

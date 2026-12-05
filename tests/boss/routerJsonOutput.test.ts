@@ -4,6 +4,7 @@
  * (first read, meaning) walk the free ladder (`freeLadder`), never `routeCompletion`; the router-level
  * `json` option had no caller and was removed (fresh review of #510, R3). Synthetic text only.
  */
+import { env } from "cloudflare:test";
 import { afterEach, describe, expect, it } from "vitest";
 import { readJsonObject, type CompletionRequest, type ProviderAdapter } from "../../src/worker/boss/router/types";
 import { anthropic } from "../../src/worker/boss/router/anthropic";
@@ -32,18 +33,20 @@ describe("readJsonObject", () => {
 });
 
 describe("each provider is asked in its own schema mode", () => {
-  async function bodyOf(adapter: ProviderAdapter, slug: string, reply: unknown): Promise<{ body: any; text: string }> {
+  async function bodyOf(adapter: ProviderAdapter, slug: string, reply: unknown, extra: Record<string, unknown> = {}): Promise<{ body: any; text: string }> {
     let body: any = null;
     restore = stubFetch(async (r) => {
       body = JSON.parse(await r.text());
       return new Response(JSON.stringify(reply), { status: 200, headers: { "content-type": "application/json" } });
     });
-    const out = await adapter.complete(req(slug), { baseUrl: "https://provider.test", apiKey: "test-key-not-a-real-credential" });
+    const out = await adapter.complete(req(slug), { baseUrl: "https://provider.test", apiKey: "test-key-not-a-real-credential", ...extra });
     return { body, text: out.text };
   }
 
   it("Anthropic: one forced tool, and the text is its input as JSON", async () => {
-    const { body, text } = await bodyOf(anthropic, "claude-test", { content: [{ type: "tool_use", name: "verdict", input: { ok: true } }], usage: {} });
+    // The Anthropic adapter spends only through the Claude API ledger, on a model with a price (tests/boss/modelLedger.test.ts).
+    const ledger = { claudeApiLedger: { db: env.DB, source: "worker", caller: "test:json" } };
+    const { body, text } = await bodyOf(anthropic, "claude-sonnet-4-5-20250929", { content: [{ type: "tool_use", name: "verdict", input: { ok: true } }], usage: {} }, ledger);
     expect(body.tools[0]).toMatchObject({ name: "verdict", input_schema: SHAPE.schema });
     expect(body.tool_choice).toEqual({ type: "tool", name: "verdict" });
     expect(JSON.parse(text)).toEqual({ ok: true });

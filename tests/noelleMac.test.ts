@@ -22,10 +22,10 @@ import { slotFor } from "../src/shared/boss/growth/noelle.mjs";
 const RULES = "# Working rules\n\n# 1. The bar\n- Done = a veteran would ship it.\n";
 const PERSONA = "# You are Noelle, Sequoia's Director of Growth\n";
 
-describe("H1: her brains are spry, porch-and-party, time-2-read and risk; never the others (personal and team out, 29 Nov 2026)", () => {
+describe("H1: her brains are spry, the five Spry Labs app brains, porch-and-party, time-2-read and risk; never the others (personal and team out, 29 Nov 2026; app brains in, 4 Dec 2026)", () => {
   const read = (f: string) => `# ${f}\nopen text <!-- confidential -->LP Zebulon Quarrington<!-- /confidential --> after`;
-  it("the four are read, with confidential spans cut", () => {
-    expect([...NOELLE_BRAINS].sort()).toEqual(["porch-and-party", "risk", "spry", "time-2-read"]);
+  it("the nine are read, with confidential spans cut", () => {
+    expect([...NOELLE_BRAINS].sort()).toEqual(["a-player-mode", "approvalprep", "dream-wedding", "keepmyproof", "peace-be-still", "porch-and-party", "risk", "spry", "time-2-read"]);
     for (const slug of NOELLE_BRAINS) {
       const t = readBrain(slug, { dir: "/b", read, whole: true });
       expect(t).toContain(`/b/${slug}.md`);

@@ -4,7 +4,7 @@
  * lived here, its Open Loops "growth#" writer and its model seam were removed in the same PR (replace,
  * don't add). What stays is what her run and the AI answers week share:
  *
- *   loadRoster    the roster from the growth brains (GROWTH_BRAINS); a broken section is a named problem
+ *   loadRoster    the playbooks from the growth brains the business map names (GROWTH_BRAINS); a broken section is a named problem
  *   brainMd       one brain's body
  *
  * Her Decide cards (card, askedRecently) went with the plan path on 24 Nov 2026: full Claude Code brings
@@ -33,5 +33,7 @@ export async function loadRoster(db: D1Database): Promise<{ roster: RosterEntry[
     try { const body = growthSection(slug, md); if (body) roster.push(...parseRoster(body, slug)); else problems.push(`${name}'s brain has no Growth section yet`); }
     catch (e) { problems.push(String((e as Error).message)); }
   }
+  // Every growth brain is read above (the apps and WKYS hold their own playbook since 4 Dec 2026), so an entry's
+  // rulings brain (mds[e.brain]) and its own brain (mds[e.home]) are both here; an unread one is null and holds it.
   return { roster, problems: [...problems, ...rosterProblems(roster)], mds };
 }

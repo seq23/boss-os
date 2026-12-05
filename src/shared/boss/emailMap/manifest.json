@@ -1068,10 +1068,10 @@
       "name": "Red builds",
       "sender": "GitHub", "owner": "Danielle",
       "from": "notifications@github.com", "to": "You",
-      "when": "Tuesdays and Saturdays 10:15 PM Central (retry 10:20 PM)",
-      "runs": "mac", "trigger": "Mac jobs com.seq.ci-sweep and com.seq.ci-sweep-retry",
-      "pause": "launchctl bootout gui/501/com.seq.ci-sweep (and -retry, -resume)",
-      "launchd": ["com.seq.ci-sweep", "com.seq.ci-sweep-retry"],
+      "when": "Nightly from 10:00 PM Central, when the night pass parks or cannot fix a repo",
+      "runs": "mac", "trigger": "Mac job com.seq.whats-broken-night (whats-broken night runs ci-sweep.sh)",
+      "pause": "write the last paused day (YYYY-MM-DD) to ~/Library/Logs/whats-broken/sweep/state/pause-until",
+      "launchd": ["com.seq.whats-broken-night"],
       "code": [{"repo": "~/bin", "paths": ["ci-sweep.sh"]}]
     },
     {

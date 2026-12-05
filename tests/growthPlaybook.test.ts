@@ -15,6 +15,12 @@ describe("the growth playbook", () => {
     expect(playbookBody()).not.toMatch(/^---/);
     expect(playbookBody().length).toBeGreaterThan(1000);
   });
+  it("never tells Noelle Reddit or Quora is hers to run today: she is OFF until the owner's word (4 Dec 2026)", () => {
+    const lines = PLAYBOOK.split("\n").filter((l) => /reddit|quora/i.test(l));
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.filter((l) => /not now/i.test(l) && !/withdrawing/i.test(l))).toEqual([]); // the 29 Nov yes replaced every "not now"
+    for (const l of lines.filter((x) => /noelle/i.test(x))) expect(l).toMatch(/once she is switched on/);
+  });
   it("the copy is missing, then the same, then a hand edit is caught", () => {
     const f = join(mkdtempSync(join(tmpdir(), "pb-")), "growth-director", "SKILL.md");
     expect(compare(f)).toBe("missing");
@@ -49,5 +55,24 @@ describe("the growth playbook", () => {
     const r = await runChecks({ home, dryRun: false, ...stub } as any);
     expect(r.playbook).toMatch(/^not checked/);
     expect(r.unchecked).toContain("the growth playbook skill");
+  });
+});
+
+describe("the craft and the charter (Noelle phase 1, 4 Dec 2026)", () => {
+  it("the skill is seven channel cards; her per-business notes and the money-first rule are gone from it", () => {
+    const cards = [...PLAYBOOK.matchAll(/^### \d\. (.+)$/gm)].map((m) => m[1]);
+    expect(cards).toEqual(["Search and AI answers (SEO, AEO, GEO)", "Pinterest", "YouTube and Shorts", "Email", "App Store and store listings (ASO)", "Partnerships and marketplaces", "Outreach and community replies"]);
+    for (const c of PLAYBOOK.split(/^### \d\. /m).slice(1)) for (const part of ["**The expert**", "**Good**"]) expect(c).toContain(part);
+    expect(PLAYBOOK).not.toMatch(/Her suggestions are inputs|Money first/);
+    expect(PLAYBOOK).toMatch(/do not judge money until after 1H of 2027/);
+  });
+  it("the charter is under 1,200 words and points at the map and the playbooks, never holding a business's facts", () => {
+    const charter = readFileSync(join(process.cwd(), "scripts/ops/noelle/charter.md"), "utf8");
+    const words = charter.split(/\s+/).filter(Boolean).length;
+    expect(words).toBeGreaterThan(400);
+    expect(words).toBeLessThan(1200);
+    expect(charter).toContain("business-map.json");
+    for (const f of ["strategy", "customer", "channels", "current bet", "kill rule", "Learned", "Sequoia's notes"]) expect(charter).toContain(f);
+    expect(charter).toMatch(/OUTPUT: <n> done/);
   });
 });

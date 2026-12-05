@@ -178,7 +178,7 @@ function selfTest() {
     ["a gate job with no ceiling is named", { ci: ci.replace(/^    timeout-minutes: 6\n/m, ""), e2e }, 1],
     ["the journeys back in ci.yml (post-merge or not)", { ci: ci + "\n  e2e:\n    runs-on: ubuntu-latest\n    timeout-minutes: 40\n    if: github.event_name != 'pull_request'\n    steps:\n      - run: npm run e2e\n", e2e }, 1],
     ["a shard denominator that skips files", { ci: ci.replace("--shard=${{ matrix.shard }}/4", "--shard=${{ matrix.shard }}/5"), e2e }, 1],
-    ["a one-shard matrix", { ci: ci.replace("shard: [1, 2, 3]", "shard: [1]"), e2e }, 1],
+    ["a one-shard matrix", { ci: ci.replace("shard: [1, 2, 3, 4]", "shard: [1]"), e2e }, 1],
     ["the unit shard gone parallel inside", { ci: ci.replace("node scripts/ops/vitest-pool.mjs node --shard", "npx vitest run --shard"), e2e }, 1],
     ["a gate job whose ceiling is the old 30", { ci: ci.replace(/^    timeout-minutes: 8\n/m, "    timeout-minutes: 30\n"), e2e }, 1],
     ["e2e.yml back on push", { ci, e2e: e2e.replace("\non:\n", "\non:\n  push:\n    branches: [main]\n") }, 1],

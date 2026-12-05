@@ -2,7 +2,7 @@
   "version": 1,
   "plan": "Model plan draft 3, her yes 4 Dec 2026 (\"ok yes go with draft 3\"). Shape documented in README.md beside this file.",
   "cooldownMinutes": 10,
-  "claudeApiCap": { "warnCents": 2500, "stopCents": 5000, "stop": "CLAUDE_API_CAP" },
+  "claudeApiCap": { "warnCents": 15000, "stopCents": 20000, "stop": "CLAUDE_API_CAP", "cycleStartDay": 27 },
   "lanes": {
     "claude_seat":     { "company": "anthropic",  "where": "anywhere", "pay": "plan",  "how": "claude CLI on her Mac login; off the Mac only with CLAUDE_CODE_OAUTH_TOKEN (vault ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)" },
     "agy_claude":      { "company": "anthropic",  "where": "mac",      "pay": "plan",  "how": "agy -p, Antigravity's Claude allowance", "agyGroup": "Claude and GPT models" },
@@ -31,9 +31,10 @@
     "KMP_GEMINI_API_KEY", "PBS_GEMINI_API_KEY", "PBS_FREE_GEMINI_API_KEY", "T2R_GEMINI_API_KEY", "WP_GEMINI_API_KEY"
   ],
   "claudeApiPriceMicrosPerToken": {
-    "claude-haiku-5-5":  { "in": 0.1, "out": 0.5 },
+    "claude-haiku-5-5":  { "in": 0.1, "out": 0.5, "longPromptOver": 100000, "longIn": 0.5, "longOut": 2.5 },
     "claude-sonnet-5-5": { "in": 2,   "out": 10 },
-    "claude-opus-5-5":   { "in": 4,   "out": 20 }
+    "claude-opus-5-5":   { "in": 4,   "out": 20 },
+    "claude-sonnet-4-5-20250929": { "in": 3, "out": 15 }
   },
   "kinds": {
     "1": {

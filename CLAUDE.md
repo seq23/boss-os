@@ -131,8 +131,9 @@ pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads thi
    email and the newest five; on an empty day one line, "Nothing decided for you yesterday", her ask of
    28 Nov 2026 and the one exception to the rule below) → 📈 Growth, from Noelle (her report, and on
    Mondays Sunday's "This week's schedule" and results against floors; left out when empty) → Catch up with → Porch & Party: To do for
-   Valerie (only when her list holds something) → sign-off → the 8Raise line only when something
-   is wrong. **A block with nothing in it is left out** (owner, 13 Nov 2026): no "nothing here" lines. Every other producer writes a section file (`src/shared/boss/mail/morning.mjs`) instead of
+   Valerie (only when her list holds something) → sign-off. **Paused with the brokerage (her ruling 4 Dec 2026):**
+   New deals, Monique found and the 8Raise line are not shown, expected or caught up (their `business` in
+   `MORNING_SECTION_SPECS` is paused on the business map, below; their 12 duties paused through the duty switch, `POST /api/duties/:id/pause`). **A block with nothing in it is left out** (owner, 13 Nov 2026): no "nothing here" lines. Every other producer writes a section file (`src/shared/boss/mail/morning.mjs`) instead of
    an email. Another email only when it cannot wait: a decision due today, money at risk, a deal moving now.
    **Every decision is in Decide, all of them** (24 Oct 2026: "6 decisions" showed 3 and Today showed
    none): the count is the number shown, each item says who (with their full address), what they
@@ -382,10 +383,13 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
 Owner, 31 Oct 2026 ("time to work"). One definition, `src/shared/boss/brains/brain.mjs`; stored in D1
 (`brains`, `brain_revisions`, migration 0323); pinned by `tests/brains.test.ts` (which reads this
 section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
-1. **Eleven brains.** Eight businesses, in scoreboard order (`brokerage` — Spry Ventures (spry.vc), the
-   brokerage, priority 1 — `west-peek-ventures` — the fund ONLY — `west-peek` — the community: Rooms,
+1. **Sixteen brains.** Thirteen businesses, in scoreboard order (`brokerage` — Spry Ventures (spry.vc), the
+   brokerage (status, lead and priority: the business map, below) — `west-peek-ventures` — the fund ONLY — `west-peek` — the community: Rooms,
    TLC, westpeek.live, the join site — `porch-and-party`, `time-2-read` — a Spry Labs company — `spry` —
-   Spry Labs, the umbrella for every side business, holding the Industry Guides — `wkys` — We Keep You Spry (WKYS), her private AI enablement business (27 Nov 2026, migration 0382), holding the commercial plan, backlog and security notes kept out of the public seq23/WKYS repo — `friends`), `personal`
+   Spry Labs, the umbrella for every side business, holding the Industry Guides and what every app shares —
+   `a-player-mode`, `dream-wedding`, `keepmyproof`, `approvalprep`, `peace-be-still` — one brain per Spry Labs app
+   (4 Dec 2026, migration 0393): its voice, own rulings and defense record line, split word for word out of `spry`;
+   app work reads its brain AND `spry` — `wkys` — We Keep You Spry (WKYS), her private AI enablement business (27 Nov 2026, migration 0382), holding the commercial plan, backlog and security notes kept out of the public seq23/WKYS repo — `friends`), `personal`
    (Boss OS itself, Spirit, gates, coaching, her schedule), `risk` ("don't get sued", 1 Nov 2026,
    migration 0329: numbered rules R-AREA-NN for every site and project she touches, each naming where it
    is enforced or "judgment"; a plain document with no confidential data, so any model may read it; Toni
@@ -394,11 +398,16 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    RETIRED into `spry` (`RETIRED_BRAINS`): its row and revisions stay as history, GET/PUT on the slug
    resolve to `spry`, and nothing lists, scores or reads it.
    Every brain but `risk` and `team` has the eight sections in order: Company, Numbers, Priorities, People, Voice,
-   Settled decisions, Open questions, Who does what. Gaps are written `[MISSING]`; Settled decisions
+   Settled decisions, Open questions, Who does what. ONE `## Settled decisions` section, newest first; rulings a later ruling replaced in full move to
+   `## History (superseded)` with the newer one named. **Size and shape** (`brainShape`, 4 Dec 2026): target 8,000
+   words, named on the Monday brains line past 10,000 (`shapeBit`); a PUT that adds a second Settled decisions
+   heading is refused. Gaps are written `[MISSING]`; Settled decisions
    lines read `- YYYY-MM-DD — decision — why`; Numbers is `| Metric | Definition | Source | Value | Last updated |`.
-   An optional ninth section, **Growth** (21 Nov 2026), holds the Growth Director's roster in the
-   `porch-and-party` and `spry` brains: one `### ` entry per business, read by code
-   (`src/shared/boss/growth/roster.mjs`); a channel or format not listed there is not approved.
+   An optional ninth section, **Growth** (21 Nov 2026), holds Noelle's playbooks (the 10 fields, 4 Dec 2026) in
+   the brain the business map names for each business (`playbook` in `business-map.json`): one `### ` entry per
+   business, read by code (`src/shared/boss/growth/roster.mjs`); a channel or format not listed there is not
+   approved. `npm run growth:check` holds the playbooks to the map and the Social Map (on test copies in CI,
+   on the real brains after each hourly brains pull).
 2. **The repo is public: seeds are skeletons only.** No real brain content in any git file, fixture,
    commit or PR. `validate:brains` fails the build if a seed is anything but `seedFor(slug, title)`.
 3. **Private spans** (LP names, fund terms, deal terms, investor names) are wrapped
@@ -531,6 +540,17 @@ counted, never guessed. ONE guard, `tests/infraMaps.test.ts`: every key resolves
 unmasked email address (addresses are written masked, her ruling: `st**@time-2-read.com`). A new repo,
 domain, site, login or vault key goes on its map in the same PR. No weekly drift job (her rule: the
 simplest thing that works); a refresh is a by-hand read of Cloudflare and the vault's key names.
+
+## The business map: live, paused, parked or off
+
+Her yes to the redo plan, 4 Dec 2026, item 7. `src/shared/boss/business-map.json` is the ONE place that says
+whether a business, unit, agent or system switch runs, until when or what, its lead and her words. Read through
+`src/shared/boss/businessMap.mjs` by the morning email (`pausedSections`, and a Decide card on a pause's day or an
+off agent's `askEvery` weekday), the growth dashboard (`growth/scoreboard.mjs`, `routes/growth.ts`) and the
+Schedule page; none keeps a status of its own, and a key the map lacks is not live. A ruling writes the map and its
+brain in one change; `npm run map:check` (also printed after every brains pull) says DRIFT when a brain's dated
+ruling newer than `asOf` names something on the map or a quoted ruling is gone, and UNREAD (exit 3, never PASS) when
+a brain cannot be read. Pinned by `tests/businessMap.test.ts`.
 
 ## The Schedule: every scheduled job, every system
 

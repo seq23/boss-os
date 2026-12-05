@@ -295,7 +295,20 @@ export const TRIAGE_FIELDS = "format=metadata&metadataHeaders=From&metadataHeade
  * failure throws with `read`: the headers read before it, in the order asked, so the run triages what it has.
  */
 export const HEADER_READS_PER_SECOND = 5;
-export async function toniHeaders(ids, access, readJson = readGmailJson, {
+
+/**
+ * TONI WAITS OUT A WHOLE QUOTA MINUTE (4 Dec 2026). The 4 Dec run read all 1,500 headers, then the thread
+ * reads met Gmail's per-user "Total Query Cost" limit (units per minute per user, a quota her other Mac jobs
+ * share). The shared reader's 5 tries wait ~15 s in all, so every thread after that waited 15 s and failed in
+ * turn: 66 minutes, one stop. Toni's own reads now try 9 times: waits of 1, 2, 4, 8, then 16 s four times,
+ * ~79 s, longer than the one-minute window, so a minute spent by another job is outlasted, not failed.
+ */
+export const TONI_GMAIL_TRIES = 9;
+export const toniGmailRead = (url, access, options = {}) => readGmailJson(url, access, { tries: TONI_GMAIL_TRIES, ...options });
+/** Google's rate-limit reasons, as readGmailJson's failure carries them. */
+const RATE_LIMITED = /rateLimitExceeded|userRateLimitExceeded|\(429\)/;
+
+export async function toniHeaders(ids, access, readJson = toniGmailRead, {
   parallel = 4, perSecond = HEADER_READS_PER_SECOND, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = Date.now,
 } = {}) {
   const one = async (id) => {
@@ -339,8 +352,8 @@ export async function toniHeaders(ids, access, readJson = readGmailJson, {
  * "other" in the existing checkpoint, so a run that stops resumes where it ended.
  */
 export async function scanToniMailbox({
-  token, rule, previous = {}, now = Date.now(), list = (access, query) => listLpTargets(access, query, readGmailJson),
-  load = (id, access) => lpReplyThread(id, access, readGmailJson), read,
+  token, rule, previous = {}, now = Date.now(), list = (access, query) => listLpTargets(access, query, toniGmailRead),
+  load = (id, access) => lpReplyThread(id, access, toniGmailRead), read,
   headers = (ids, access) => toniHeaders(ids, access), mailbox = "me", fullReads = FULL_READS_PER_RUN, headerReads = HEADER_READS_PER_RUN,
 }) {
   const floor = now - rule.days * DAY;
@@ -372,7 +385,7 @@ export async function scanToniMailbox({
           throw new Error("Gmail omitted a listed message");
         }
         // The headers read before a refusal are triaged all the same; the refusal still stops the run's line.
-        if (failed) why ??= String(failed?.message ?? failed).slice(0, 140);
+        if (failed) why ??= `Header read: ${String(failed?.message ?? failed)}`.slice(0, 140);
         const atOf = new Map(meta.map((row) => [row.id, row.at]));
         try {
           worth = await triageToniMessages({ headers: meta, rule, read });
@@ -394,9 +407,20 @@ export async function scanToniMailbox({
       // next runs read the rest. A backlog that stops shrinking is caught below.
       if (opened >= fullReads) { capped = true; break; }
       opened += 1;
+      let thread;
+      try {
+        thread = await load(threadId, access);
+      } catch (error) {
+        const text = String(error?.message ?? error);
+        why ??= `Thread read: ${text}`.slice(0, 140);
+        // A limit that outlasted a whole quota minute stops this run's thread reads: the rest are read next run,
+        // never each waited out in turn (4 Dec 2026: 66 minutes of one refusal after another).
+        if (RATE_LIMITED.test(text)) break;
+        continue;
+      }
       let classified;
       try {
-        classified = await classifyToniThread(boundThread(await load(threadId, access), targets), targets, rule, read);
+        classified = await classifyToniThread(boundThread(thread, targets), targets, rule, read);
       } catch (error) {
         const text = String(error?.message ?? error);
         why ??= text.slice(0, 140);

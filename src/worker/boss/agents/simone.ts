@@ -2,6 +2,7 @@ import type { Env } from "../env";
 import { newId, sha256Hex } from "../lib/id";
 import { AppError } from "../lib/http";
 import { activeRoster } from "../intake/inboundMail";
+import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { admitTask } from "../tasks/admit";
 import { classifyAtDoor } from "../intake/taskRead";
 import type { Classification } from "../intake/classify";
@@ -305,6 +306,10 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
   let unavailable = 0;
   for (const assignment of assignments) {
     const seat = roster.find((employee) => employee.id === assignment.employee)!;
+    // A desk that is off on the business map (Noelle until her word, 4 Dec 2026) is never handed work: Simone's
+    // reply says so and how to get it done, so nothing waits on a desk nobody is working.
+    const off = offDesk(seat.name);
+    if (off) { refused.push(`I did not hand this to ${seat.name}: she is ${off}. Reply "you do it" and I will, or switch her on.`); continue; }
     const key = await sha256Hex(JSON.stringify([request.id, seat.id, assignment.words]));
     const id = `tsk_${key.slice(0, 32)}`;
     const startAt = assignment.start ? Date.parse(assignment.start.at) : null;

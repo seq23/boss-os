@@ -170,8 +170,10 @@ describe("Rule 0: everything awaiting her is in Decide, and only there once", ()
     const e = buildDay(data, NOW);
     const awaiting = ["Approve a thing", "Start Danielle's plan for repo-a?", "Make Danielle's preview of repo-b live?",
       "How We Know on YouTube: 1 comment needs your word", "Toni is waiting for your word: Something held",
-      "Reply to an LP", "Co: a buyer and a seller who could trade", "A prospect wants to talk",
+      "Reply to an LP", "A prospect wants to talk",
       "1 prospect follow-up is due and cannot go out"];
+    // Monique's matches are paused with the brokerage (her ruling 4 Dec 2026): a stale section never reaches Decide.
+    expect(e.text).not.toContain("Co: a buyer and a seller who could trade");
     expect(e.digest.decide.map((d: any) => d.title).sort()).toEqual([...awaiting].sort());
     expect(e.text).toContain(`Decide (${awaiting.length})`);
     for (const t of awaiting) expect(e.text, t).toContain(t);
