@@ -208,12 +208,16 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
       reply = [lines.join("\n").trim(), ...salvaged.dropped].filter(Boolean).join("\n\n");
     }
     const restricted = verdict.code === "ACTION_RESTRICTED";
+    // THE DAILY PASS ENDS WHEN IT HAS CHECKED (5 Dec 2026, "Stop the leak: Simone checks once a day"). A daily
+    // pass that read the inventory (a receipt this run) and wrote her reply but changed nothing ("OUTPUT: 0 done")
+    // has done its check: it is recorded, never re-queued to run the same check again every ten minutes.
+    const checked = call.message?.source === "simone_daily" && verdict.code === "NOTHING_DONE" && work.length > 0 && Boolean(reply);
     const worked = work.length > 0 || assignments.length > 0 || priorWork.length > 0;
     const empty = !work.length && !assignments.length;
     if (hasCredential(verdict.reply)) {
       code = "SECRET_OUTPUT";
       if (work.length) release = { partial: { text: "", work } };
-    } else if (!successful || (!verdict.ok && !restricted) || (!reply && !assignments.length)) {
+    } else if (!successful || (!verdict.ok && !restricted && !checked) || (!reply && !assignments.length)) {
       code = verdict.code ?? "RUN_FAILED";
       if (work.length) release = { partial: { text: reply, work } };
       else if (!usageLimit(code) && !reply && empty) release = { zero: true };
@@ -227,7 +231,7 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
         ...(assignments.length ? { assignments } : {}), ...(stop ? { stop } : {}),
       });
       const unit = typeof call.message?.unit === "string" ? { unit: call.message.unit } : {};
-      if (result.replied) return { state: stop || result.refused ? "refused" : "done", id: call.id, ...unit };
+      if (result.replied) return { state: stop || result.refused ? "refused" : "done", id: call.id, ...unit, ...(checked ? { unchanged: true } : {}) };
       code = "RESULT_NOT_RECORDED";
       if (work.length) release = { partial: { text: reply, work } };
     }
@@ -393,7 +397,7 @@ async function main() {
   if (wake.stopped) return;
   if (checkFailed) process.exitCode = 1;
   const result = await runSimone({ api, run: (call, prompt) => runAgent(call, prompt, api), fallback: (call, prompt) => runAgent(call, prompt, api, "codex"), hasCredential: (text) => containsCredential(text, process.env) });
-  if (result.state === "done") console.log(`OUTPUT: 1 Simone run recorded${result.unit ? ` (daily unit ${result.unit})` : ""}`);
+  if (result.state === "done") console.log(`OUTPUT: 1 Simone run recorded${result.unit ? ` (daily unit ${result.unit}${result.unchanged ? ": checked, nothing to change" : ""})` : ""}`);
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");
   else if (result.zero) { console.error(`NAMED STOP [${result.code}] Simone's run produced nothing: one more try, then it stops with a Notices line`); process.exitCode = 1; }

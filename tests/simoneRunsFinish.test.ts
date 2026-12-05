@@ -74,10 +74,42 @@ describe("a bad HANDOFF line loses one item, never the run", () => {
   });
 });
 
-it("a daily unit's recorded run names its unit (the outcome check greps this)", async () => {
-  const f = fixture({ body: "Your unit of today’s daily work.", context: "", source: "simone_daily", unit: "duty" });
+it("a daily pass's recorded run names its unit (the outcome check greps this)", async () => {
+  const f = fixture({ body: "Today’s daily work.", context: "", source: "simone_daily", unit: "whole" });
   const run = async () => ({ log: jsonl(result("Resumed one duty.\nOUTPUT: 1 done")), successful: true, receipts: ["resume_recovered_duty"] });
-  expect(await runSimone({ api: f.api, run })).toEqual({ state: "done", id: "tsk_fixture", unit: "duty" });
+  expect(await runSimone({ api: f.api, run })).toEqual({ state: "done", id: "tsk_fixture", unit: "whole" });
+});
+
+describe("the daily pass checks once (5 Dec 2026: \"Stop the leak: Simone checks once a day\")", () => {
+  const daily = { body: "Today’s daily work.", context: "", source: "simone_daily" as const, unit: "whole" };
+  const checkedNothing = async () => ({ log: jsonl(result("Every miss is hers to decide.\nOUTPUT: 0 done")), successful: true, receipts: ["operations"] });
+
+  it("a pass that read the inventory and changed nothing is recorded, never re-queued", async () => {
+    const f = fixture(daily);
+    expect(await runSimone({ api: f.api, run: checkedNothing })).toEqual({ state: "done", id: "tsk_fixture", unit: "whole", unchanged: true });
+    expect(f.calls.map(({ path }) => path)).toEqual(["/claim", "/reply"]);
+    expect(f.calls[1]!.body).toMatchObject({ text: expect.stringContaining("Every miss is hers to decide."), work: ["operations"] });
+  });
+
+  it("a pass that read nothing is not a check: released, never recorded", async () => {
+    const f = fixture(daily);
+    const run = async () => ({ log: jsonl(result("Nothing to report.\nOUTPUT: 0 done")), successful: true, receipts: [] });
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code: "NOTHING_DONE" });
+    expect(f.calls.map(({ path }) => path)).toEqual(["/claim", "/release"]);
+  });
+
+  it("her own message that changed nothing is still not recorded as done (its retries are bounded by the Worker)", async () => {
+    const f = fixture({ body: "What is on today?", context: "", source: "boss_inbound_mail" });
+    expect(await runSimone({ api: f.api, run: checkedNothing })).toMatchObject({ state: "retry", code: "NOTHING_DONE" });
+    expect(f.calls.map(({ path }) => path)).toEqual(["/claim", "/release"]);
+  });
+
+  it("an idle poll starts no model run", async () => {
+    let runs = 0;
+    const api = async (_m: string, path: string) => (path === "/claim" ? {} : { released: true });
+    expect(await runSimone({ api, run: async () => { runs++; return checkedNothing(); } })).toEqual({ state: "idle" });
+    expect(runs).toBe(0);
+  });
 });
 
 describe("a stop after real work keeps that work; an empty run is released as empty", () => {
