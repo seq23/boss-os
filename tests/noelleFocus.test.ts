@@ -8,6 +8,7 @@ import { FOCUS, renderCard, cardText, finalize, scooterReply, CARD_MAX_CHARS } f
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { judgeSlot, readSeasons, runWeek, liveBrainMd, cardSendKey, heldMailArgs } from "../scripts/ops/noelle-weekly.mjs";
+import { employeeMail } from "../scripts/ops/notify.mjs";
 
 const CONFIG = { slots: 3, judgeEveryWeeks: 4, queueLowBelow: 3, focus: [{ key: "a", since: "2026-12-06" }, { key: "b", since: "2026-12-06" }, { key: "c", since: "2026-12-06" }], queue: ["d", "e"] };
 const pb = (notes = "  - none yet") => ({ text: `### X\n- key: x\n- Season: spring\n- Sequoia's notes (her words, dated, newest first):\n${notes}\n- languages: en` });
@@ -202,6 +203,11 @@ describe("Scooter's held-items email asks him, in plain words", () => {
     expect(m.layout.happened).toBe("Two Top Barz post ideas for the week of 7 Dec, not written yet.");
     // The ideas sit above the ask under their own name, in this email only.
     expect(m.layout).toMatchObject({ detailsFirst: true, detailsTitle: "The two ideas" });
+    // As sent (the owner layout through the send door's builder): the two ideas come before the ask, in text and HTML.
+    const sent = employeeMail({ from: "Noelle <noelle-test@example.com>", key: "x", reply_to: "noelle-test@example.com", tag: "#noelle", name: "Noelle" }, m);
+    expect(sent.text.indexOf("The two ideas:")).toBeGreaterThan(-1);
+    expect(sent.text.indexOf("The two ideas:")).toBeLessThan(sent.text.indexOf("Decide (1)"));
+    expect(sent.html.indexOf(">The two ideas<")).toBeLessThan(sent.html.indexOf("Decide (1)"));
     expect(m.layout.details).toEqual(["Instagram post: TEST open-mic recap with three crowd photos", "Google Business Profile post, 2 of them: TEST late-night menu, until 1 AM"]);
     // His yes is filed as his words for Noelle's next plan (releasing the posts the same week is on the Not built list): the ask never promises more.
     expect(m.layout.decide).toEqual(['Reply yes, no, or what to change (like "skip the Instagram one"). I\'ll plan next week from your answer. With no reply, nothing posts.']);

@@ -3,6 +3,7 @@
  * the rival watch, her narrowed asks, the FYI card and her reply. Fixtures are invented; no brain text.
  */
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import { buildScorecard, sourceRow, finalize, clipWhole, plainPrompt, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, sentence, plainIds, plainTargets, readPlain, applyPlain, CARD_MAX_CHARS, LINE_MAX, NOELLE_MODE, HARD_ASKS, ASK_FIRST_SITES } from "../src/shared/boss/growth/weekly.mjs";
 import { addNote, applyStrategy, growthCards } from "../src/shared/boss/growth/cards.mjs";
 import { parseRoster, parseChannels } from "../src/shared/boss/growth/roster.mjs";
@@ -391,7 +392,8 @@ describe("Noelle's first card, the 5 Dec 2026 final-review fixes", () => {
   it("an expert's change taken over Noelle's own draft is not a disagreement; her plan kept over the lawyer says she overruled the lawyer", () => {
     const orders = [good, { ...good, id: "o2", what: "Two English pages" }];
     const sided = [{ item: "o1", with: "strategy", against: "own", why: "Taken." }, { item: "o2", with: "own", against: "risk", why: "the pages name the rival only to state its end date" }];
-    const v = { strategy: { verdict: "CHANGE", changes: [{ item: "o1", change: "x" }], block: [] }, risk: { verdict: "CHANGE", changes: [{ item: "o2", change: "x" }], block: [] } };
+    // The Pinterest expert asked for a change and Noelle named no side on it (she may simply have done it): not shown either.
+    const v = { strategy: { verdict: "CHANGE", changes: [{ item: "o1", change: "x" }], block: [] }, risk: { verdict: "CHANGE", changes: [{ item: "o2", change: "x" }], block: [] }, "channel:pinterest": { verdict: "CHANGE", changes: [{ item: "o1", change: "x" }], block: [] } };
     const t = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final: fin({ orders, sided }), scorecard: NO_READ, verdicts: v }));
     expect(t).toContain("## Where the experts disagreed\n- Two English pages: Noelle kept her plan over the lawyer's change. The pages name the rival only to state its end date\n");
     expect(t).not.toMatch(/her own read|Taken|asked for changes Noelle did not answer/);
@@ -429,6 +431,13 @@ describe("Noelle's first card, the 5 Dec 2026 final-review fixes", () => {
     expect(src).toMatch(/\[A TEST'S WIN, READ ON 20 Dec: [^\]]*no time span or week number of its own[^\]]*\] 40 checklist downloads/);
     expect(plainPrompt([]).instruction).toMatch(/never point to another line/);
     expect(plainPrompt([]).instruction).toMatch(/the lawyer, the data expert/);
+  });
+  it("Simone, who routes her reply, is told the card's subject as it is now sent (and the older one)", () => {
+    const prompt = readFileSync(new URL("../scripts/ops/simone.mjs", import.meta.url), "utf8");
+    expect(prompt).toContain("“<business>: N to ship, N tests · Noelle's week”");
+    expect(prompt).toContain("“Noelle's week: <business>, N pieces to ship, N tests”");
+    const subject = renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: fin({ orders: [good] }), scorecard: NO_READ, verdicts: {} }).subject;
+    expect(subject).toBe("Test App: 1 to ship, 0 tests · Noelle's week");
   });
   it("model words are bounded between sentences, never mid-word (a reason once ended 'from a Search')", () => {
     const why = "The shift rests on about 21 impressions and 3 clicks from a single read. It also comes from a Search Console property that may be the wrong one, which the reader fix checks first.";
