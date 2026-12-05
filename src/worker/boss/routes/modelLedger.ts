@@ -21,7 +21,7 @@ import { ok, badRequest, AppError } from "../lib/http";
 import { CLAUDE_API_CAP, claudeApiCents } from "../../../shared/models/chains.mjs";
 import { CLOUDFLARE_ACCOUNTS } from "../../../shared/models/ledger.mjs";
 import {
-  callRowProblem, claudeApiGate, putCloudflareUsage, recordClaudeApiSpend, recordModelCalls, spendRowProblem,
+  callRowProblem, claudeApiGate, putCloudflareUsage, recordCappedSpend, recordClaudeApiSpend, recordModelCalls, spendRowProblem,
   type CallRow, type SpendRow,
 } from "../router/modelLedger";
 
@@ -120,11 +120,14 @@ modelLedger.post("/claude-api/spend", async (c) => {
       const p = typeof r === "string" ? r : spendRowProblem(r, now);
       if (p) throw badRequest(`rows[${i}]: ${p}`);
     }
-    const day = await machineCentsLastDay(c.env.DB, now);
-    const adding = (priced as SpendRow[]).reduce((n, r) => n + r.cents, 0);
-    if (day === null) throw new AppError(503, "Network OS day spend could not be read; nothing written");
-    if (day + adding > MACHINE_DAY_CENTS) throw new AppError(429, `Network OS day ceiling ($${MACHINE_DAY_CENTS / 100} in 24 hours) reached; nothing written`);
-    return ok(c, await recordClaudeApiSpend(c.env.DB, priced as SpendRow[], now), 201);
+    let written: Awaited<ReturnType<typeof recordCappedSpend>>;
+    try {
+      written = await recordCappedSpend(c.env.DB, priced as SpendRow[], MACHINE_SOURCE, MACHINE_DAY_CENTS, DAY_MS, now);
+    } catch {
+      throw new AppError(503, "Network OS day spend could not be read; nothing written");
+    }
+    if (written === "ceiling") throw new AppError(429, `Network OS day ceiling ($${MACHINE_DAY_CENTS / 100} in 24 hours) reached; nothing written`);
+    return ok(c, written, 201);
   }
   const rows = await rowsOf(c);
   for (const [i, r] of rows.entries()) {

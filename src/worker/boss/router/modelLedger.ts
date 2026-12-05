@@ -101,12 +101,48 @@ export async function recordClaudeApiSpend(db: D1Database, rows: SpendRow[], now
       r.inTokens ?? 0, r.outTokens ?? 0, r.cents, r.costKnown === false ? 0 : 1, now).run();
     inserted += res.meta?.changes ?? 0;
   }
+  return afterSpend(db, inserted, now);
+}
+
+async function afterSpend(db: D1Database, inserted: number, now: number): Promise<{ inserted: number; totalCents: number | null; warned: boolean }> {
   const { month, totalCents } = await claudeApiState(db, now);
   let warned = false;
   if (totalCents !== null && totalCents >= CLAUDE_API_CAP.warnCents) {
     warned = await noticeOnce(db, `claude_api_warned:${month}`, claudeApiWarnLine(month, totalCents), now);
   }
   return { inserted, totalCents, warned };
+}
+
+/**
+ * Rows from one source under a rolling 24-hour ceiling (by the server's write time, never the sender's `at`).
+ * All rows go in as ONE statement whose WHERE re-reads the source's day total, so two requests at the same
+ * moment can never both pass the ceiling: it is all the rows or none. "ceiling" when they would pass it.
+ * A failed read or write throws (the caller answers 503); nothing here ever says yes on an unread total.
+ */
+export async function recordCappedSpend(
+  db: D1Database, rows: SpendRow[], source: string, ceilingCents: number, windowMs: number, now = Date.now(),
+): Promise<{ inserted: number; totalCents: number | null; warned: boolean } | "ceiling"> {
+  if (rows.length === 0) return afterSpend(db, 0, now);
+  const adding = rows.reduce((n, r) => n + r.cents, 0);
+  const daySql = `SELECT COALESCE(SUM(cents), 0) AS total FROM claude_api_ledger WHERE source = ? AND created_at > ?`;
+  const insert = db.prepare(
+    `INSERT OR IGNORE INTO claude_api_ledger (id, month, at, source, caller, kind, model, in_tokens, out_tokens, cents, cost_known, created_at)
+     SELECT * FROM (VALUES ${rows.map(() => "(?,?,?,?,?,?,?,?,?,?,?,?)").join(",")}) WHERE (${daySql}) + ? <= ?`,
+  ).bind(
+    ...rows.flatMap((r) => [r.id, ledgerMonth(r.at), r.at, source, r.caller ?? null, r.kind ?? null, r.model ?? null,
+      r.inTokens ?? 0, r.outTokens ?? 0, r.cents, r.costKnown === false ? 0 : 1, now]),
+    source, now - windowMs, adding, ceilingCents,
+  );
+  const [res] = await db.batch([insert]);
+  const inserted = res!.meta?.changes ?? 0;
+  if (inserted === 0) {
+    // Nothing went in: either every id was already written (a retry) or the ceiling said no. Read which.
+    const day = await db.prepare(daySql).bind(source, now - windowMs).first<{ total: number }>();
+    const total = Number(day?.total);
+    if (!Number.isFinite(total)) throw new Error("day total unread");
+    if (total + adding > ceilingCents) return "ceiling";
+  }
+  return afterSpend(db, inserted, now);
 }
 
 export interface CallRow { id: string; at: number; lane: string; kind: string; source: string }
