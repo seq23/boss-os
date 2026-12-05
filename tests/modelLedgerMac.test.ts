@@ -83,6 +83,12 @@ describe("ai-run's usage log", () => {
     expect(aiRunRows(LOG).spend[0]!.id).toBe(spend[0]!.id);
     expect(aiRunRows(LOG, Date.parse("2026-12-04T14:59:59Z")).spend.map((r) => r.caller)).toEqual(["talk"]);
   });
+
+  it("an Antigravity lane ai-run skipped without calling it is not a call; one it called and that fell is", () => {
+    const skipped = "2026-12-04T19:06:10-0600\trole=brain\tengine=agy:claude-opus-5-5-high\tcaller=x\texit=0\tstop=AGY_LIMIT_TO_AGY\tlane=agy:claude-opus-5-5-high\tnext=agy:gemini-4-neon-xhigh\twhy=agy usage shows Claude and GPT models Weekly Limit Remaining 0%, resets 2026-12-09T17:00:09Z — skipped, not called\tbytes=3\tsecs=0";
+    const called = "2026-12-04T19:06:11-0600\trole=brain\tengine=agy:gemini-4-neon-xhigh\tcaller=x\texit=0\tstop=AGY_LIMIT_TO_CODEX\tlane=agy:gemini-4-neon-xhigh\tnext=codex\twhy=agy refused: error: Individual quota reached\tbytes=3\tsecs=4";
+    expect(aiRunRows(`${skipped}\n${called}\n`).calls.map((c) => c.lane)).toEqual(["agy_gemini"]);
+  });
 });
 
 describe("no spend is lost between syncs", () => {
