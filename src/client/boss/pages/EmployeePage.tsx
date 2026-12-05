@@ -14,6 +14,7 @@ import { TellSimone } from "../components/TellSimone";
  * After any action the page stays on the same duty, open, and says what happened under it.
  */
 import { useEffect, useState } from "react";
+import { HerAccounts } from "../components/HerAccounts";
 import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
@@ -90,6 +91,7 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       {e.id === "emp_growth" && <>
         <button className="btn btn-primary btn-wide" data-testid="noelle-open-growth" onClick={() => go(growthHref)}>Open Growth: every playbook, bet and this week ›</button>
+        <HerAccounts />
         <AllPlays />
         {/* Her week and her tools live on one page; Boss OS links to it, right under All plays (5 Dec 2026). */}
         <a className="panel office-link" data-testid="noelle-how-she-works" href={NOELLE_HOW_SHE_WORKS_URL} target="_blank" rel="noopener noreferrer">
