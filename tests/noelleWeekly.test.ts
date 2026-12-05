@@ -190,6 +190,9 @@ describe("the card and her reply", () => {
     expect(sentence("Short. Then more.")).toBe("Short");
     expect(sentence("Win: 100 impressions for the o2 URL by 15 Jan. Read on 1.5 weeks.")).toBe("Win: 100 impressions for the URL by 15 Jan");
     expect(plainIds("Run the custom page (o5) against the o6 page")).toBe("Run the custom page against the page");
+    // A sentence ends outside quotes: a quoted title with a full stop in it is not cut in two.
+    expect(sentence("Guide 'Your coaching ended. Start here.' opens on the date. More.")).toBe("Guide 'Your coaching ended. Start here.' opens on the date");
+    expect(sentence("The \"Pay once. Keep it.\" page wins. Then more.")).toBe("The \"Pay once. Keep it.\" page wins");
   });
   it("a line too long for a phone is dropped whole and counted, never cut mid-sentence", () => {
     const ramble = `${"the lawyer worries about the rival's registered mark and the wording of the subtitle and the page name and more ".repeat(3)}end`;
@@ -198,6 +201,9 @@ describe("the card and her reply", () => {
     const t = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {} }));
     expect(ramble.length).toBeGreaterThan(LINE_MAX);
     expect(t).toContain("## Held back\n- Spanish page, held by the lawyer: uses a rival's mark\n- 1 more not shown, to keep this short");
+    // Any section: a too-long line is left out whole at the fit, counted, the rest kept.
+    const s = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {}, shipped: [ramble, "Two Spanish pages went live"] }));
+    expect(s).toContain("## Shipped last week\n- Two Spanish pages went live\n- 1 more not shown, to keep this short");
     expect(t).not.toMatch(/…|registered mark and the wording/);
     // Every plan still counted in line 1, the dropped one too.
     expect(t).toContain("Noelle planned 2 things: 2 are held by the lawyer.");
@@ -282,6 +288,15 @@ describe("the plain-words pass and setup faults (reviews of 5 Dec 2026)", () => 
     expect(c).toContain("5 Spanish question pages: Noelle went with the customer over the data expert");
     expect(c).not.toMatch(/went with the strategist over the lawyer/);
     expect(c).toContain("10 quote pins of the executive team, held by the lawyer: uses real people's faces");
+  });
+  it("the disagreements shown are the first that fit a phone line; one too long is counted, never cut", () => {
+    const longWhy = `${"the customer reads the page on a phone and the strategist wants the date first and the data expert disagrees ".repeat(3)}end`;
+    const p = plan({ orders: [good, { ...good, id: "o2", what: "Two English pages" }, { ...good, id: "o3", what: "A French page" }], sided: [{ item: "o1", with: "customer", against: "data", why: longWhy }, { item: "o2", with: "strategy", against: "brand", why: "the brand voice holds either way" }, { item: "o3", with: "strategy", against: "devil", why: "one page is cheap to try" }] });
+    const v = { ...allPass(p), data: { verdict: "CHANGE", changes: [{ item: "o1", change: "x" }], block: [] }, brand: { verdict: "CHANGE", changes: [{ item: "o2", change: "x" }], block: [] }, devil: { verdict: "CHANGE", changes: [{ item: "o3", change: "x" }], block: [] } };
+    const f = finalize({ plan: p, verdicts: v, business: "test-app", roster: ROSTER, approved: ROSTER[0]!.channels, today: TODAY });
+    const c = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: v }));
+    expect(c).toContain("## Where the experts disagreed\n- Two English pages: Noelle went with the strategist over the brand expert. The brand voice holds either way\n- A French page: Noelle went with the strategist over the devil's advocate. One page is cheap to try\n- And 1 more where Noelle took one expert's side over another\n");
+    expect(c).not.toMatch(/strategist wants the date first/);
   });
   it("only a broken roster or a missing roster entry is a setup fault; a rule saying no is a refusal with its reason", () => {
     const broken = [{ ...ROSTER[0]!, problems: ["channels: unreadable"] }];
