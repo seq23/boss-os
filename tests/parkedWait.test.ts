@@ -74,6 +74,21 @@ describe("the reaper's deadline counts from when the run could be claimed", () =
     expect(from).toBe(reset);
     expect(unclaimedSentence("a_day", from, null, now, true)).toMatch(/^No device claimed this run in the 24 hours since its seat's usage reset/);
   });
+  it("the day-long sentence says what the record knows and never asserts the claimer is broken (tsk_m8y39gk3nx0kc2j7)", () => {
+    const now = reset + 24 * HOUR + 60_000;
+    const never = unclaimedSentence("a_day", reset, null, now, true);
+    expect(never).toMatch(/never been seen polling/);
+    expect(never).toMatch(/Nothing on record shows a device ever asking for work/);
+    const passed = unclaimedSentence("a_day", reset, reset + HOUR, now, true);
+    expect(passed).toMatch(/asked for work while this was claimable and did not take it/);
+    const silent = unclaimedSentence("a_day", reset, reset - HOUR, now, true);
+    expect(silent).toMatch(/did not ask for work at any time while this was claimable/);
+    for (const s of [never, passed, silent]) {
+      expect(s).not.toMatch(/is not picking work up/);
+      expect(s).toMatch(/^No device claimed this run/);
+      expect(s).toMatch(/The work did not happen\.$/);
+    }
+  });
   it("the morning's work keeps its clock from the parking: the briefing never waits on a seat", () => {
     const briefing = { ...run, input: JSON.stringify({ delivers: "executive_reports" }) };
     expect(waitedFrom(briefing, parkedAt + HOUR)).toBe(parkedAt);

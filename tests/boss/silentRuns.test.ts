@@ -187,7 +187,9 @@ describe("the reaper", () => {
     const never = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, unclaimedId);
     expect(never.status).toBe("failed");
     expect(never.error).toMatch(/No device claimed this run in the 80 hours since it was parked/);
-    expect(never.error).toMatch(/com\.seq\.boss-agent/);
+    // Her Mac never seen: the record says so, and the claimer is never named broken (5 Dec 2026, tsk_m8y39gk3nx0kc2j7).
+    expect(never.error).toMatch(/Nothing on record shows a device ever asking for work/);
+    expect(never.error).not.toMatch(/is not picking work up/);
     expect(never.error).not.toMatch(/never reported/);
     expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, briefTask)).status).toBe("failed");
 

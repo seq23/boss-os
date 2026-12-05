@@ -131,5 +131,19 @@ export function unclaimedSentence(reason: UnclaimedReason, startedAt: number, ma
   if (reason === "mac_silent") {
     return `${head} Her Mac did not check for work in that time; it is written on the free Google lane instead.`;
   }
-  return `${head} The claimer on her Mac (com.seq.boss-agent-poll) is not picking work up; the work did not happen.`;
+  return `${head} ${dayLongCause(startedAt, macSeenAt)} The work did not happen.`;
+}
+
+/**
+ * THE DAY-LONG SENTENCE SAYS WHAT THE RECORD SUPPORTS, NEVER A GUESS (5 Dec 2026, failed task
+ * tsk_m8y39gk3nx0kc2j7, "Tools worth knowing about"). It used to read "The claimer on her Mac is not
+ * picking work up" without ever reading `macSeenAt`, and the repair it opened went looking at a launchd
+ * job that was doing exactly what it was told. Three states, from the record: her Mac never seen; seen
+ * asking for work after this became claimable (`from`) and not taking it; not seen while it was
+ * claimable. Pure.
+ */
+export function dayLongCause(from: number, macSeenAt: number | null): string {
+  if (macSeenAt === null) return "Nothing on record shows a device ever asking for work, so nothing was there to claim it.";
+  if (macSeenAt >= from) return "Her Mac asked for work while this was claimable and did not take it (com.seq.boss-agent-poll passed it over).";
+  return "Her Mac did not ask for work at any time while this was claimable.";
 }
