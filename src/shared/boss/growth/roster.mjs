@@ -250,7 +250,7 @@ export function mayAct(roster, { business, channel, format, action = "post" }) {
   if (e.tier === "search") return { ok: false, stop: "SEARCH_ONLY", why: `${e.label} is a client site grown through search only: no social posts` };
   const ch = String(channel ?? "").toLowerCase();
   const c = e.channels.find((x) => x.channel === ch);
-  if (!c) return { ok: false, stop: "NOT_APPROVED", why: `${ch} is not in ${e.label}'s playbook: adding a channel is her call` };
+  if (!c) return { ok: false, stop: "NOT_APPROVED", why: `${ch} is not in ${e.label}'s locked channels: add it with a channel change backed by data or her override first (channelLock.mjs)` };
   if (/by hand/i.test(c.note ?? "")) return { ok: false, stop: "NOT_APPROVED", why: `${e.label}'s ${ch} is done by hand; no agent posts there` };
   if (/^\s*waits\b/i.test(c.note ?? "")) return { ok: false, stop: "NOT_APPROVED", why: `${e.label}'s ${ch} ${c.note.trim()}` };
   if (!format) return { ok: false, stop: "NOT_APPROVED", why: `no format given for ${e.label}'s ${ch}` };

@@ -1,7 +1,11 @@
 import { createExecutionContext, env } from "cloudflare:test";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Time-2-Read is parked on the real map (5 Dec 2026); this suite proves what resumes when it is live again.
+vi.mock("../../src/shared/boss/businessMap.mjs", async (orig) => (await import("./t2rLiveMap")).t2rLive(await orig()));
 import worker from "../../src/worker/boss/index";
 import { apiJson, row } from "./helpers";
+import { BUSINESS_MAP as MAP } from "../../src/shared/boss/businessMap.mjs";
+import { setT2r } from "./t2rLiveMap";
 import { DAY_MS } from "../../src/worker/boss/outreach/brakes";
 import { BUSINESSES, OUTREACH_MAILBOX, businessByKey } from "../../src/worker/boss/outreach/catalog";
 import { runOutreachTick } from "../../src/worker/boss/outreach/engine";
@@ -304,5 +308,39 @@ describe("what she reads", () => {
     expect(b.newPerDay).toBe(10);
     expect(b.sender).toBe("st@time-2-read.com");
     expect(b.segments).toEqual([]);
+  });
+});
+
+/**
+ * TIME-2-READ PARKED (her words, 5 Dec 2026: "this app is parked until further notice anyway!!!"). Its map entry
+ * lists time2read_groups and time2read under jobs.outreach: no group email goes, first or follow-up, and no new
+ * prospect listing is read; the refusal names the map. Flipping it live resumes both. Real map: t2rParked.test.ts.
+ */
+describe("Time-2-Read parked on the business map", () => {
+  afterEach(() => setT2r(MAP, "live"));
+
+  it("parked: the tick sends no group email and names the map; live again: the same group is written to", async () => {
+    await ready(1);
+    const g = fakeGmail();
+    setT2r(MAP, "parked");
+    const held = await runOutreachTick(tickEnv(), TUESDAY_10AM, g.fetchImpl);
+    expect(g.sends.filter((s) => s.to === group(1).email)).toHaveLength(0);
+    expect(held.refused[G]).toMatch(/^SKIPPED \[PAUSED_BY_OWNER\] time2read_groups: Time-2-Read .* is parked/);
+    expect(held.stops[G]).toBeUndefined();
+    setT2r(MAP, "live");
+    await runOutreachTick(tickEnv(), TUESDAY_10AM + HOUR, g.fetchImpl);
+    expect(g.sends.filter((s) => s.to === group(1).email)).toHaveLength(1);
+  });
+
+  it("parked: no prospect listing is read for the Time-2-Read affiliates; live again: it is", async () => {
+    const { readNextSlice } = await import("../../src/worker/boss/outreach/lists");
+    let calls = 0;
+    const empty = (async () => { calls += 1; return Response.json({ elements: [] }); }) as typeof fetch;
+    setT2r(MAP, "parked");
+    expect(await readNextSlice(env.DB, empty, TUESDAY_10AM, ["time2read"])).toBeNull();
+    expect(calls).toBe(0);
+    setT2r(MAP, "live");
+    expect((await readNextSlice(env.DB, empty, TUESDAY_10AM, ["time2read"]))?.slice).toMatch(/^time2read\|reading_tutors\|/);
+    expect(calls).toBeGreaterThan(0);
   });
 });

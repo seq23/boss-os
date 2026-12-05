@@ -103,11 +103,11 @@ describe("a broken entry acts on nothing", () => {
 });
 
 describe("what the Director may do", () => {
-  it("posts on an approved channel; a new format there is allowed and flagged (G7); a channel not in the playbook is her call, even on a live account", () => {
+  it("posts on an approved channel; a new format there is allowed and flagged (G7); a channel not in the locked line is refused until a backed change adds it, even on a live account (5 Dec 2026)", () => {
     expect(mayAct(roster, { business: "shop-a", channel: "instagram", format: "reel" })).toEqual({ ok: true });
     expect(mayAct(roster, { business: "shop-a", channel: "instagram", format: "carousel" })).toEqual({ ok: true, newFormat: true });
     expect(mayAct(roster, { business: "shop-a", channel: "instagram" })).toMatchObject({ ok: false, stop: "NOT_APPROVED" });
-    expect(mayAct(roster, { business: "shop-a", channel: "threads", format: "text-post" })).toMatchObject({ ok: false, stop: "NOT_APPROVED", why: expect.stringMatching(/her call/) });
+    expect(mayAct(roster, { business: "shop-a", channel: "threads", format: "text-post" })).toMatchObject({ ok: false, stop: "NOT_APPROVED", why: expect.stringMatching(/not in Shop A's locked channels: add it with a channel change backed by data or her override/) });
     expect(mayAct(roster, { business: "shop-a", channel: "google-business-profile", format: "post" })).toMatchObject({ ok: false, stop: "NOT_APPROVED" });
     expect(mayAct(roster, { business: "shop-z", channel: "instagram", format: "reel" })).toMatchObject({ ok: false, stop: "NOT_ON_ROSTER" });
   });

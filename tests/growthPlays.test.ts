@@ -79,7 +79,7 @@ function testBrains(playsFor: (key: string) => string[] | null) {
   const out: Record<string, string[]> = {};
   for (const slug of growthHomes().keys()) out[slug] = [];
   for (const b of BUSINESS_MAP.businesses as any[]) {
-    if (b.playbook && !(b.units ?? []).some((u: any) => u.playbook && (u.brain ?? b.brain) === b.brain)) out[b.brain]!.push(entry(b.label, b.key, playsFor(b.key)).replace("tiktok [reel] · search-pages [guide]", "search-pages [guide] · backlinks [guide]"));
+    if (b.playbook && !(b.units ?? []).some((u: any) => u.playbook && (u.brain ?? b.brain) === b.brain)) out[b.brain]!.push(entry(b.label, b.key, playsFor(b.key)).replace("tiktok [reel] · search-pages [guide]", "search-pages [guide] · backlinks [guide]").replace("- paused: no", b.status === "live" ? "- paused: no" : `- paused: TEST ${b.status}`));
     for (const u of b.units ?? []) if (u.playbook) out[u.brain ?? b.brain]!.push(entry(u.label, u.key, playsFor(u.key), []).replace("tiktok [reel] · search-pages [guide]", "search-pages [guide] · backlinks [guide] · youtube-howweknow [short]").replace("- paused: no", u.status === "live" ? "- paused: no" : `- paused: TEST ${u.status}`));
   }
   return Object.fromEntries(Object.entries(out).map(([slug, es]) => [slug, `# ${slug}\n\n## Company\nTEST\n\n## Growth\n${es.join("\n")}\n## Settled decisions\n- none\n`]));

@@ -41,6 +41,7 @@ import { healthOf } from "./engine";
 import { pauseReason } from "./brakes";
 import { noticeOnce } from "../service/notices";
 import { outboundProblems } from "../../../shared/boss/t2rGroups/rules.mjs";
+import { pausedBy } from "../../../shared/boss/businessMap.mjs";
 import { BUSINESSES, businessByKey, partnerBusinesses, type Business, type PartnerPage } from "./catalog";
 import {
   addressesToTry, advanceContact, brandNamedIn, campaignPlan, capabilitiesFrom, contactPending, holdOrgsIn, MAX_ADDRESSES_PER_PERSON, nameParts, pageProblems,
@@ -301,6 +302,10 @@ export async function macCampaignWork(env: Env, now = Date.now()) {
   const campaigns: Array<{ id: string; emails: string[] }> = [];
   const stops: string[] = [];
   for (const r of active) {
+    // A campaign whose business the map holds (jobs.outreach) gets no research or address checks (NeverBounce
+    // credits) until it is live again: named, so the Mac's log says why, never a silent skip.
+    const held = pausedBy("outreach", r.business_key);
+    if (held) { stops.push(held.line.replace(/^SKIPPED \[PAUSED_BY_OWNER\] [^:]+:/, `SKIPPED [PAUSED_BY_OWNER] ${r.id}:`)); continue; }
     const spec = j(r.spec) as CampaignSpec;
     const b = businessByKey(r.business_key);
     const pending = (spec.contacts ?? []).filter(contactPending);
@@ -632,6 +637,8 @@ export async function advancePartnerOrgs(env: Env, now: number): Promise<{ ended
   ).bind(now).run();
   const started: string[] = [];
   for (const b of BUSINESSES.filter((x) => x.partner)) {
+    // A business the map holds (jobs.outreach) starts no new organisation; the queue waits, in order.
+    if (pausedBy("outreach", b.key)) continue;
     const busy = await db.prepare(
       `SELECT 1 FROM outreach_partner_orgs WHERE business_key = ? AND state IN ('active','researching') LIMIT 1`,
     ).bind(b.key).first();

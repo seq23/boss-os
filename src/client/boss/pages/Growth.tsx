@@ -163,8 +163,11 @@ export function PlaybookCard({ card }: { card: GrowthCard }) {
         <>
           {card.problem ? <p className="brain-hint brain-warn">{card.problem}.</p> : null}
           {top.length ? <dl className="playbook-fields">{top.map((f) => <FieldRow key={f.name} label={f.label} text={f.text} />)}</dl> : null}
-          <h3 className="growth-when">Plays</h3>
-          {card.plays?.length ? <PlaysTable plays={card.plays} business={card.key} /> : <p className="brain-hint" data-testid={`plays-none-${card.key}`}>No plays written yet.</p>}
+          {card.plays?.length ? (
+            <details className="brain-expander" data-testid={`plays-fold-${card.key}`}><summary>{plural(card.plays.length, "play")} ▾</summary>
+              <PlaysTable plays={card.plays} business={card.key} />
+            </details>
+          ) : <><h3 className="growth-when">Plays</h3><p className="brain-hint" data-testid={`plays-none-${card.key}`}>No plays written yet.</p></>}
           {card.playProblems?.length ? <p className="brain-hint brain-warn">{card.playProblems.length === 1 ? "A play line does" : `${card.playProblems.length} play lines do`} not read: {card.playProblems[0]}.</p> : null}
           {rest.length ? (
             <details className="brain-expander"><summary>The whole playbook ▾</summary>
@@ -202,8 +205,26 @@ export function PlaybookCard({ card }: { card: GrowthCard }) {
   );
 }
 
+/**
+ * LONG FIELDS FOLD (5 Dec 2026, found live after #723: the focus cards kept the page at 25,920 px at 390, the
+ * KeepMyProof card alone 10,875 px). A field longer than FIELD_FOLD_AT shows its first sentence (or that many
+ * characters, cut at a word) and "Show more ▾"; every word is one tap away, nothing is cut.
+ */
+export const FIELD_FOLD_AT = 220;
+export function foldText(text: string, at = FIELD_FOLD_AT): { head: string; tail: string } {
+  if (text.length <= at) return { head: text, tail: "" };
+  const sentence = /^(.{40,}?[.!?])\s/.exec(text.slice(0, at + 1));
+  const cut = sentence ? sentence[1]!.length : Math.max(text.lastIndexOf(" ", at), 1);
+  return { head: text.slice(0, cut).trim(), tail: text.slice(cut).trim() };
+}
 function FieldRow({ label, text }: { label: string; text: string }) {
-  return <><dt>{label}</dt><dd>{text}</dd></>;
+  const [open, setOpen] = useState(false);
+  const { head, tail } = foldText(text);
+  return (
+    <><dt>{label}</dt><dd>{open || !tail ? text : head}{tail ? (
+      <> <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Show less ▴" : "Show more ▾"}</button></>
+    ) : null}</dd></>
+  );
 }
 
 function Bets({ bets }: { bets: PlaybookData["bets"] }) {

@@ -11,6 +11,7 @@
  * Never her network, never client data: nothing here reads a mailbox, a contact list or a sheet.
  */
 import { newId } from "../lib/id";
+import { pausedBy } from "../../../shared/boss/businessMap.mjs";
 import { BUSINESSES, METROS, businessByKey, metrosFor, outreachStateBlock, type Business, type Segment } from "./catalog";
 import { isBusinessEmail, isSuppressed, normaliseEmail } from "./suppression";
 
@@ -171,6 +172,8 @@ export async function readNextSlice(db: D1Database, fetchImpl: typeof fetch, now
     .map((r) => `${r.business_key}|${r.segment}|${r.metro}`));
   for (const b of BUSINESSES) {
     if (only && !only.includes(b.key)) continue;
+    // A business the map holds (jobs.outreach) reads no new prospects until it is live again.
+    if (pausedBy("outreach", b.key)) continue;
     for (const seg of b.segments) {
       for (const metro of metrosFor(b)) for (const [qi, box] of quadrants(metro.bbox).entries()) {
         const part = `${metro.key}:q${qi + 1}`;

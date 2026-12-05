@@ -5,7 +5,7 @@ import { operatingStopped } from "../lib/operatingStop";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import manifest from "../../../shared/boss/scorecard/manifest.json";
 import { readingProblems, summarize } from "../../../shared/boss/growth/scoreboard.mjs";
-import { pausedReason } from "../../../shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, findEntry, pausedReason } from "../../../shared/boss/businessMap.mjs";
 import { loadRoster } from "../growth/run";
 import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
@@ -90,7 +90,10 @@ export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/co
  * ending on the newest cycle): every decided row's orders, once each per business and topic. Never Open
  * Loops rows. A malformed actions row is skipped and logged.
  */
-export async function readBacklinkOrders(db: D1Database, now = Date.now()) {
+export async function readBacklinkOrders(db: D1Database, now = Date.now(), map: any = BUSINESS_MAP) {
+  // An order for a business the map holds paused, parked or off is not served (Time-2-Read parked, 5 Dec 2026);
+  // its row stays, so the order is served again once the entry is live. A key the map does not know is served as before.
+  const held = (k: string) => { const e = findEntry(k, map); return Boolean(e && e.status !== "live"); };
   const top = await db.prepare(`SELECT MAX(cycle) AS cycle FROM growth_decisions`).first<{ cycle: string | null }>();
   const cycle = top?.cycle ?? null;
   if (!cycle) return { cycle: null, read_at: new Date(now).toISOString(), orders: [] };
@@ -99,7 +102,7 @@ export async function readBacklinkOrders(db: D1Database, now = Date.now()) {
   for (const r of rows) {
     const one = backlinkOrders([r]);
     skipped.push(...one.skipped);
-    for (const o of one.orders) { const k = `${o.business}|${o.topic.toLowerCase()}`; if (!seen.has(k)) { seen.add(k); orders.push(o); } }
+    for (const o of one.orders) { if (held(o.business)) continue; const k = `${o.business}|${o.topic.toLowerCase()}`; if (!seen.has(k)) { seen.add(k); orders.push(o); } }
   }
   orders.sort((a, b) => a.business.localeCompare(b.business));
   if (skipped.length) console.warn(`backlink-orders: skipped ${skipped.length} growth_decisions row(s) whose actions are not a JSON list: ${skipped.join(", ")}`);

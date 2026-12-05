@@ -1,5 +1,5 @@
 {
-  "about": "THE ONE MAP of her businesses, her agents and her system switches (her yes to the redo plan, 4 Dec 2026, item 7): each business, live / paused / parked / off with the date or trigger that changes it, its lead agent, and where its jobs are (schedule manifest rows with this business key). Ownership and priority questions are answered from this file only. Her rulings write here and to the brain they came from in the same change; npm run map:check (and every brains pull) flags a brain ruling newer than asOf that names a business here. Each entry's ruling.words is her own words as the brain holds them. An entry that is not live silences what its jobs lists: jobs.rows (Schedule rows) skip with SKIPPED [PAUSED_BY_OWNER] in duty-run.sh, jobs.scorecard rows are not judged or emailed, and Inbox approvals of a jobs.decide kind stay out of the morning email's Decide (still in the Inbox); flipping its status back to live resumes them (5 Dec 2026).",
+  "about": "THE ONE MAP of her businesses, her agents and her system switches (her yes to the redo plan, 4 Dec 2026, item 7): each business, live / paused / parked / off with the date or trigger that changes it, its lead agent, and where its jobs are (schedule manifest rows with this business key). Ownership and priority questions are answered from this file only. Her rulings write here and to the brain they came from in the same change; npm run map:check (and every brains pull) flags a brain ruling newer than asOf that names a business here. Each entry's ruling.words is her own words as the brain holds them. An entry that is not live silences what its jobs lists: jobs.rows (Schedule rows) skip with SKIPPED [PAUSED_BY_OWNER] in duty-run.sh, jobs.outreach (outreach business keys) neither send nor start new research or prospect reads, jobs.scorecard rows are not judged or emailed, and Inbox approvals of a jobs.decide kind stay out of the morning email's Decide (still in the Inbox); flipping its status back to live resumes them (5 Dec 2026).",
   "asOf": "2026-12-05",
   "statuses": ["live", "paused", "parked", "off"],
   "agents": [
@@ -51,10 +51,11 @@
     },
     {
       "key": "time-2-read", "label": "Time-2-Read (with heygetonmylevel)", "brain": "time-2-read", "playbook": true, "aliases": ["Time-2-Read", "Time2Read", "heygetonmylevel"],
-      "status": "live", "lead": "Monique", "jobs": { "schedule": "time-2-read" },
-      "note": "Partnerships only; no search work until after the first week of January 2027. Partnerships move from Monique to Noelle the day Noelle is switched on.",
+      "status": "parked", "until": null, "trigger": "she unparks it",
+      "lead": "Monique", "jobs": { "schedule": "time-2-read", "rows": ["business-loop-time-2-read", "t2r-groups"], "scorecard": ["t2r-institutional", "t2r-parent-signups"], "outreach": ["time2read", "time2read_groups", "time2read_partners"] },
+      "note": "Parked until further notice (5 Dec 2026): no builds, reviews or new work. Its business loop, the groups duty and the partner, groups and affiliate outreach sends stop; its two Scorecard rows are not judged. What is live stays live: the app, checkout, lifecycle emails and the app's own checks. When she unparks it: partnerships only, no search work before 8 Jan 2027 (her 4 Dec ruling), and partnerships move from Monique to Noelle the day Noelle is switched on.",
       "searchFrom": "2027-01-08",
-      "ruling": { "brain": "time-2-read", "date": "2026-12-04", "words": "Time-2-Read grows through partnerships only, no search work for now" }
+      "ruling": { "brain": "time-2-read", "date": "2026-12-05", "words": "this app is parked until further notice anyway!!!" }
     },
     {
       "key": "spry", "label": "Spry Labs (the side businesses)", "brain": "spry", "playbook": true, "aliases": ["Spry Labs"],

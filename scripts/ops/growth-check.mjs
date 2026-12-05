@@ -35,6 +35,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BUSINESS_MAP } from "../../src/shared/boss/businessMap.mjs";
 import { growthHomes, growthSection, parseRoster, FOCUS } from "../../src/shared/boss/growth/roster.mjs";
+import { entryLockProblems, lockState } from "../../src/shared/boss/growth/channelLock.mjs";
 import SOCIAL_MAP from "../../src/shared/boss/socialMap/manifest.json" with { type: "json" };
 
 /** Playbook channel → the Social Map platform its account row starts with. Other channels (search pages, store, KDP, email, outreach, groups) are not an account. */
@@ -180,9 +181,18 @@ export function checkPlaybooks(readBrain, map = BUSINESS_MAP, social = SOCIAL_MA
     const e = (byKey.get(key) ?? [])[0];
     if (e && !e.paused && !(e.plays ?? []).length) warnings.push(`WARN ${e.label}: no plays yet (a "- plays:" field with one "  - channel | series | cadence | made by | judged on | status" line per play)`);
   }
+  // 7. The channel lock (her ask 5 Dec 2026): a half-locked entry or a change line that does not read fails; a live
+  //    entry not locked yet warns until `npm run channels:init -- <key>` locks it.
+  const lockWarnings = [];
+  for (const e of entries) {
+    if (e.paused || !e.channels.length) continue;
+    for (const p of entryLockProblems(null, e)) lines.push(`FAIL ${e.home}: ${p}`);
+    if (!lockState(e).any) lockWarnings.push(`WARN ${e.label}: channels not locked yet (npm run channels:init -- ${e.key ?? e.label})`);
+  }
+  const locked = entries.filter((e) => lockState(e).locked).length;
   const plays = entries.reduce((n, e) => n + (e.plays ?? []).length, 0);
   const playProblems = entries.reduce((n, e) => n + (e.playProblems ?? []).length, 0);
-  return { verdict: lines.length ? "FAIL" : "PASS", read, entries: entries.length, lines, warnings, plays, playProblems, channelRulesHeld };
+  return { verdict: lines.length ? "FAIL" : "PASS", read, entries: entries.length, lines, warnings, plays, playProblems, channelRulesHeld, locked, lockWarnings };
 }
 
 /** The businesses whose plays are wanted now (her ask 5 Dec 2026): the 3 focus bets and A Player Mode. */
@@ -199,7 +209,8 @@ async function main() {
   const r = checkPlaybooks(brainReader(dir));
   for (const l of r.lines) console.log(l);
   for (const l of r.warnings ?? []) console.log(l);
-  console.log(`growth-check: ${r.verdict} — ${r.entries} playbook(s) in ${r.read} brain(s) read from ${dir}, ${r.plays ?? 0} play(s) read, channel rulings held on ${r.channelRulesHeld ?? 0}${r.warnings?.length ? `, ${r.warnings.length} warning(s)` : ""}`);
+  for (const l of r.lockWarnings ?? []) console.log(l);
+  console.log(`growth-check: ${r.verdict} — ${r.entries} playbook(s) in ${r.read} brain(s) read from ${dir}, ${r.plays ?? 0} play(s) read, channel rulings held on ${r.channelRulesHeld ?? 0}, channels locked on ${r.locked ?? 0} (${r.lockWarnings?.length ?? 0} not locked yet)${r.warnings?.length ? `, ${r.warnings.length} warning(s)` : ""}`);
   process.exit(r.verdict === "PASS" ? 0 : r.verdict === "FAIL" ? 1 : 3);
 }
 
