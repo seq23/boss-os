@@ -11,7 +11,7 @@ and observations from it itself. So never copy observations, ids of answers or c
 reply: your job is to call the tools in order and to choose a lane for each question that cited us
 nowhere. If a reply is `{"error": …}` or a NAMED STOP, that site's block is a stop (step 2e).
 
-Make independent calls in the same turn: all six trackers together, then every site's estimate,
+Make independent calls in the same turn: every tracker together, then every site's estimate,
 results and sources together, then the next pages. Never write a person's name or an email address.
 
 ## Steps
