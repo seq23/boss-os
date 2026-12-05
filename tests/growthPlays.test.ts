@@ -160,7 +160,7 @@ describe("the plays on the page", () => {
     expect(html.indexOf('plays-group-keepmyproof')).toBeLessThan(html.indexOf('plays-group-a-player-mode'));
     expect(html).toContain(`href="${growthCardHref("a-player-mode").replace(/&/g, "&amp;")}"`);
     expect(html).toMatch(/KeepMyProof ›<\/a><span class="pill">Focus<\/span>/);
-    expect(allPlaysHref).toBe("/?tab=team&agent=emp_growth#all-plays");
+    expect(allPlaysHref).toBe("?tab=team&agent=emp_growth#all-plays");
   });
   it("the header never claims an edit that is not there", () => {
     expect(lastEditLine(null)).toBe("Noelle has not changed any plays yet.");

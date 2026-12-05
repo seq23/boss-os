@@ -16,11 +16,11 @@ import { go } from "../nav";
  */
 
 /** Noelle's page on the Team tab, scrolled to All plays. */
-export const allPlaysHref = "/?tab=team&agent=emp_growth#all-plays";
+export const allPlaysHref = "?tab=team&agent=emp_growth#all-plays";
 /** The Growth page. */
-export const growthHref = "/?tab=growth";
+export const growthHref = "?tab=growth";
 /** A business's card on the Growth page. */
-export const growthCardHref = (key: string) => `/?tab=growth&business=${encodeURIComponent(key)}`;
+export const growthCardHref = (key: string) => `?tab=growth&business=${encodeURIComponent(key)}`;
 
 const STATUS_WORD: Record<string, string> = { live: "Live", next: "Next", testing: "Testing", paused: "Paused" };
 

@@ -32,7 +32,7 @@ export function Team({ start = "team", focusRecent = 0, onOpenDeals = () => {} }
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  const open = (id: string) => { window.history.pushState({}, "", `/?tab=team&agent=${encodeURIComponent(id)}`); setEmployee(id); };
+  const open = (id: string) => { window.history.pushState({}, "", `?tab=team&agent=${encodeURIComponent(id)}`); setEmployee(id); };
   const back = () => { if (agentFromUrl()) window.history.back(); else setEmployee(null); };
 
   if (view === "team" && employee) return <EmployeePage id={employee} onBack={back} />;

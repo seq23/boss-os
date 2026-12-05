@@ -101,7 +101,8 @@ export default function App() {
   }, []);
   // A tab has an address (5 Dec 2026, the nav review: Back and a reload land where she was): a tab change pushes it.
   const goTab = (t: TabId) => {
-    const href = t === "today" ? "/" : `/?tab=${t}`;
+    // Relative to the page's own path ("/" live, "/boss" in the local build), so a reload stays in Boss OS.
+    const href = `${window.location.pathname}${t === "today" ? "" : `?tab=${t}`}`;
     if (`${window.location.pathname}${window.location.search}` !== href) window.history.pushState({}, "", href);
     setTab(t);
   };
