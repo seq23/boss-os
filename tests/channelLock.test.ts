@@ -9,10 +9,10 @@
  */
 import { describe, expect, it } from "vitest";
 import { channelAsk, channelChangeProblems, entryLockProblems, lockOf, lockState, lockStatement, sectionChannelAsks } from "../src/shared/boss/growth/channelLock.mjs";
-import { initProblems, lockedLine, ruledChannels, standingRule, liveChannels, plainCell } from "../src/shared/boss/growth/channelInit.mjs";
+import { againstNow, initProblems, lockedLine, ruledChannels, standingRule, liveChannels, plainCell } from "../src/shared/boss/growth/channelInit.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.mjs";
 import { mayAct, parseRoster } from "../src/shared/boss/growth/roster.mjs";
-import { pickChannels, withLockedChannels } from "../scripts/ops/channels-init.mjs";
+import { pickChannels, withLockedChannels, withOverride } from "../scripts/ops/channels-init.mjs";
 
 const NOTE = "TEST her words: drop pinterest for this app now please";
 const KILL = "under 20 saves a week by week 8 TEST";
@@ -164,6 +164,20 @@ describe("the initialization engine", () => {
     expect(lockState(e).locked).toBe(true);
     expect(e.channels.map((c) => lockOf(c.note)?.by)).toEqual(["expert", "her override"]);
     expect(plainCell("ask Google (and AI) · then | store")).not.toMatch(/[()·|]/);
+  });
+
+  it("a re-pick that adds a channel saves only with her override: one change line per channel and her words in her notes", () => {
+    const before = entryOf(playbook());
+    const p = pick([{ channel: "search-pages", formats: ["guide"] }, { channel: "pinterest", formats: ["pin"] }, { channel: "tiktok", formats: ["reel"] }]);
+    const line = lockedLine(p, "2026-12-05", before);
+    const locked = withLockedChannels(brain(playbook()), before, line);
+    const of = (md: string) => entryOf(md.split("## Growth\n\n")[1]!.split("\n\n## ")[0]!);
+    expect(entryLockProblems(before, of(locked)).join(" ")).toMatch(/tiktok/);
+    const words = "TEST we determine that first and all channels it needs";
+    const next = withOverride(locked, before, againstNow(before, p), words, "2026-12-05");
+    expect(next).toContain(`2026-12-05 channel change: add tiktok — her override: "${words}"`);
+    expect(entryLockProblems(before, of(next))).toEqual([]);
+    expect(withOverride(next, before, { added: [], dropped: [] }, words, "2026-12-05")).toBe(next);
   });
 
   it("a re-pick keeps the marks mayAct reads: a by-hand channel stays by hand, a waiting one keeps waiting", () => {
