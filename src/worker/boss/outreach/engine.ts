@@ -42,6 +42,7 @@ import { SEAT_OPEN, isSeatHolder, pitchFor, readSeat, type Pitch, type Seat } fr
 import { feedScoreboard, groupSendGate, queueReady, summary as groupSummary } from "./groups";
 import { advancePartnerOrgs, campaignBounced, pageUrl, refreshBonusProbe, retryHeldCampaigns, staggerHold, stopCompany } from "./campaign";
 import { GROUPS_KEY, suggestedPrice } from "../../../shared/boss/t2rGroups/rules.mjs";
+import { pausedBy } from "../../../shared/boss/businessMap.mjs";
 import { recipientLines, replyAllRecipients } from "../../../shared/boss/mail/replyNeed.mjs";
 
 type Recipients = { to: string[]; cc: string[] };
@@ -516,7 +517,9 @@ async function sendForBusiness(
     sending: settings.sending,
     routeReady: routeReadyFor(b, st),
     hasPostalAddress: Boolean(postal.address),
-    pausedReason: st.paused_at ? st.pause_reason : null,
+    // The business map first (Time-2-Read parked, 5 Dec 2026): a key a not-live entry lists under jobs.outreach
+    // sends nothing, first emails and follow-ups alike, until the entry is live again. A held send, never a stop.
+    pausedReason: pausedBy("outreach", b.key)?.line ?? (st.paused_at ? st.pause_reason : null),
   };
   // DNS is read only once every other brake would let a live send through; a gap refuses it.
   const hold = refusal({ ...gateBase, mailAuthMissing: null, isTestRecipient: false });

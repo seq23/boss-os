@@ -18,7 +18,7 @@ import { CHANNEL_OWNERS, READ_SOURCES } from "../../../src/shared/boss/growth/no
 import { ledgerRowsFrom } from "../../../src/shared/boss/growth/ledger.mjs";
 import { dayOf } from "../../../src/shared/boss/schedule/clock.mjs";
 import { outcomeWindows } from "../../../src/shared/boss/searchReadiness/search-outcomes.mjs";
-import { googleAccess, macContext, NamedStop } from "./scorecard-readers.mjs";
+import { d1Query, d1Sql, googleAccess, macContext, NamedStop } from "./scorecard-readers.mjs";
 
 export const OWNER = "seq23";
 
@@ -104,14 +104,97 @@ export function metricSources(today) {
   };
 }
 
-/** Sources with no reader on this Mac yet: an honest NOT READ with what would read it, never a pass. */
-export const NO_READER = Object.freeze({
-  "app-store": "no reader yet: the App Store Connect and Play Console ratings need a builder PR (G21)",
-  "guide-pinterest-rss": "no reader yet: the guide sites' Pinterest RSS feeds are not counted anywhere",
-  "pnp-gbp-post": "no reader yet: the Google Business Profile post log is not kept by any job",
-  "pnp-valerie-texts": "no reader yet: Valerie's texts are sent by hand and logged nowhere a job can read",
-  "link-prospects": "no reader yet: duty_link_prospects keeps its rows in the Worker, not in Noelle's context",
+// ─── Phase 2 readers (Noelle plan, her yes 4 Dec 2026): each failed read is a named NOT READ, never 0 ───
+
+/** link-prospects: rows duty_link_prospects found in the last 8 days, counted only when its last run is done.
+ * A run that failed or was never claimed leaves the table unchanged, so a count then would say "0 new" when
+ * the truth is "not looked". The error names the run. */
+export const LINK_PROSPECTS = Object.freeze({
+  db: "boss-os", duty: "duty_link_prospects", days: 8,
+  sql: "SELECT d.last_task_id AS task, t.status AS status, CASE WHEN t.status = 'done' THEN (SELECT COUNT(*) FROM link_prospects WHERE created_at >= :since_ms) END AS n FROM standing_duties d LEFT JOIN tasks t ON t.id = d.last_task_id WHERE d.id = 'duty_link_prospects'",
 });
+export async function readLinkProspects({ query, now }) {
+  const { db, duty } = LINK_PROSPECTS;
+  try {
+    const rows = await query(db, d1Sql(LINK_PROSPECTS, now));
+    if (rows.length !== 1) return { error: `NAMED STOP [DUTY_NOT_FOUND] ${duty} is not in ${db}.standing_duties (${rows.length} rows)` };
+    const { task, status, n } = rows[0];
+    if (!task) return { error: `NAMED STOP [DUTY_NEVER_RAN] unread: ${duty} has no last run` };
+    if (status !== "done") return { error: `NAMED STOP [LAST_RUN_NOT_DONE] unread: ${duty}'s last run ${task} ended "${status ?? "missing from tasks"}"` };
+    if (typeof n !== "number" || !Number.isFinite(n)) return { error: `NAMED STOP [D1_SHAPE] ${db} gave no link_prospects count` };
+    return { at: new Date(now).toISOString(), sha: null, rows: 1, value: n, file: `d1:${db} link_prospects`, note: `last run ${task} done` };
+  } catch (e) {
+    return { error: String(e?.message ?? e).slice(0, 200) };
+  }
+}
+
+/** guide-pinterest-rss: the accounts map decides whether a guide-site Pinterest channel exists at all.
+ * None is a read ("no channel", 0 channels); one that exists with nothing reading its feed is a NAMED STOP. */
+const ACCOUNTS_MAP = "src/shared/boss/maps/accounts.json";
+export function readGuidePinterest({ now, read = () => readFileSync(new URL(`../../../${ACCOUNTS_MAP}`, import.meta.url)) }) {
+  try {
+    const bytes = read();
+    const rows = JSON.parse(String(bytes))?.rows;
+    if (!Array.isArray(rows) || !rows.length) return { error: `NAMED STOP [MAP_EMPTY] ${ACCOUNTS_MAP} has no rows` };
+    const guideRepos = REPOS["industry-guides"];
+    const pins = rows.filter((r) => (r.id === "pinterest" || String(r.id).startsWith("pinterest-"))
+      && (r.business === "industry-guides" || (r.repos ?? []).some((x) => guideRepos.includes(x))));
+    if (pins.length) return { error: `NAMED STOP [NO_READER] the accounts map has a guide-site Pinterest account (${pins.map((r) => r.id).join(", ")}) and nothing reads its RSS yet` };
+    return { at: new Date(now).toISOString(), sha: createHash("sha256").update(bytes).digest("hex"), rows: 0, channel: "none", file: ACCOUNTS_MAP, note: "no channel: the guide sites have no Pinterest account in the accounts map, so there is no RSS to read" };
+  } catch (e) {
+    return { error: `${ACCOUNTS_MAP}: ${String(e?.message ?? e).slice(0, 120)}` };
+  }
+}
+
+/** app-store: ratings from Apple's free public lookup (no key). Ids from the spry brain's App Store table
+ * (App Store Connect app ids, 20 Nov 2026). An app not listed yet is named in the note; a lookup that fails,
+ * answers nothing, or gives no rating count is NOT READ, never 0. The Play listing has no free public reader. */
+export const APP_STORE_IDS = Object.freeze({
+  "peace-be-still": "6837331126", "a-player-mode": "6834891654", approvalprep: "6834891489",
+  "dream-wedding": "6834891267", keepmyproof: "6834891698",
+});
+export async function readAppStore({ fetchImpl, now }) {
+  const ids = Object.values(APP_STORE_IDS);
+  const url = `https://itunes.apple.com/lookup?id=${ids.join(",")}&country=us`;
+  let j;
+  try {
+    const r = await fetchImpl(url);
+    if (!r.ok) return { error: `NAMED STOP [APP_STORE_UNREAD] the App Store lookup answered ${r.status}` };
+    j = await r.json();
+  } catch (e) {
+    return { error: `NAMED STOP [APP_STORE_UNREAD] ${String(e?.message ?? e).slice(0, 120)}` };
+  }
+  const byId = new Map((Array.isArray(j?.results) ? j.results : []).map((x) => [String(x?.trackId), x]));
+  const apps = [];
+  const unlisted = [];
+  for (const [business, id] of Object.entries(APP_STORE_IDS)) {
+    const x = byId.get(id);
+    if (x && Number.isFinite(x.userRatingCount)) apps.push({ business, ratings: x.userRatingCount, average: Number.isFinite(x.averageUserRating) ? x.averageUserRating : null });
+    else unlisted.push(business);
+  }
+  if (!apps.length) return { error: `NAMED STOP [APP_STORE_UNREAD] the App Store lookup gave no rating count for any app (${unlisted.join(", ")})` };
+  const ratings = apps.reduce((a, x) => a + x.ratings, 0);
+  return {
+    at: new Date(now).toISOString(), sha: null, rows: apps.length, value: ratings, apps, file: "itunes.apple.com/lookup",
+    note: `${apps.map((x) => `${x.business} ${x.ratings} ratings${x.average != null && x.ratings ? ` (${x.average})` : ""}`).join("; ")}${unlisted.length ? `; not read (not found on the US App Store): ${unlisted.join(", ")}` : ""}; the Play listing is not read`,
+  };
+}
+
+/** pnp-gbp-post, pnp-valerie-texts: read from a one-tap "posted" / "sent" mark. No route or table records
+ * either mark yet (P&P admin's *_texted_at columns are booking messages, not texts to past requesters), so
+ * each is a NAMED STOP naming the missing writer, never a guessed store. Counts only once built. */
+export const MARK_WRITER_MISSING = Object.freeze({
+  "pnp-gbp-post": "NAMED STOP [MARK_WRITER_MISSING] not read: no one-tap \"posted\" mark exists for the weekly P&P Google Business Profile post, so no record says it went up",
+  "pnp-valerie-texts": "NAMED STOP [MARK_WRITER_MISSING] not read: no one-tap \"sent\" mark exists for Valerie's texts to past requesters, so no record counts them",
+});
+
+/** kdp: the kdp-units reader needs her signed-in KDP session; when its file is missing, unread or stale the
+ * fix is her KDP sign-in (her click), so that is the named stop, with what the read said. */
+const KDP_UNREAD_CODES = ["KDP_UNITS_NOT_RECORDED", "KDP_UNITS_UNREAD", "SOURCE_STALE"];
+export function kdpSignin(read) {
+  if (!read?.error || !KDP_UNREAD_CODES.some((c) => read.error.startsWith(`NAMED STOP [${c}]`))) return read;
+  return { error: `NAMED STOP [KDP_SIGNIN_NEEDED] not read: the KDP sales read needs her KDP sign-in in Chrome (her click), then the Monday 09:45 read. It said: ${read.error.slice(0, 160)}` };
+}
 
 const expand = (p) => p.replace(/^~(?=\/)/, homedir());
 
@@ -404,7 +487,11 @@ export async function collectReads({ context, env, fetchImpl, gh, d1, readMetric
   reads["ai-misses"] = Array.isArray(context.aiMisses) ? { at: nowIso, sha: null, rows: context.aiMisses.length, file: "ai_misses" } : { error: "the context carried no AI-answer misses" };
   reads.scorecard = Array.isArray(context.summaries) ? { at: nowIso, sha: null, rows: context.summaries.length, file: "scorecard readings" } : { error: "the context carried no scorecard" };
   reads["linked-todos"] = Array.isArray(context.linkedOpen) ? { at: nowIso, sha: null, rows: context.linkedOpen.length, file: "owner_open_loops" } : { error: "the context carried no linked rows" };
-  for (const [id, why] of Object.entries(NO_READER)) reads[id] = { error: why };
+  reads.kdp = kdpSignin(reads.kdp);
+  reads["link-prospects"] = await readLinkProspects({ query: (db, sql) => d1Query(metricCtx, db, sql), now });
+  reads["guide-pinterest-rss"] = readGuidePinterest({ now });
+  reads["app-store"] = await readAppStore({ fetchImpl, now });
+  for (const [id, why] of Object.entries(MARK_WRITER_MISSING)) reads[id] = { error: why };
   const calendar = await readCalendar({ env, fetchImpl, gh, d1, now, today });
   const readKeys = Object.keys(calendar.queues).length;
   reads.calendar = readKeys ? { at: nowIso, sha: null, rows: readKeys, file: "Studio social_posts, Buffer, Pinterest queues", ...(Object.keys(calendar.unread).length ? { note: `${Object.keys(calendar.unread).length} channels not read` } : {}) } : { error: "no calendar ledger answered" };

@@ -31,6 +31,7 @@ import { claimFreeSearch, centralDay } from "../research/searchQuota";
 import { freeDayStartedAt, recordOutcome } from "../router/experience";
 import { READ_MODES, REPLY_MODES, COMMANDS, COMMAND_KINDS, COMMENT_ACTIONS, CHECK_MEANINGS, type ReplyMode, type CommandKind, type CheckMeaning } from "../../../shared/boss/intake/intents.mjs";
 import { readJsonObject, type JsonOutput } from "../router/types";
+import { WORKERS_AI_READ_MODEL } from "../router/workersAi";
 import { stripConfidential } from "../../../shared/boss/brains/brain.mjs";
 import { INTAKE_KINDS, type IntakeKind, type RiskLevel } from "../../../shared/boss/governance";
 import { quoteStands } from "../../../shared/boss/text/wholeSentence.mjs";
@@ -51,8 +52,8 @@ export const FREE_AT_ONCE = 3;
 export const MIN_RUNG_MS = 4_000;
 /** The outcome kind that remembers a free rung's spent quota (model_job_outcome, nothing new stored). */
 export const QUOTA_KIND = "first_read_quota";
-/** The Workers AI rung's model: the general one already provisioned for this account. */
-export const WORKERS_AI_FIRST_READ_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
+/** The Workers AI rung's model: chains.json `models.workers_ai`, the one list (never a copy here). */
+export const WORKERS_AI_FIRST_READ_MODEL: string = WORKERS_AI_READ_MODEL;
 /** More unclear items than this and she is given the best reading of each to correct, not a quiz. */
 export const MAX_PLAIN_QUESTIONS = 5;
 const MAX_ITEMS = 12;
@@ -397,7 +398,7 @@ const withDeadline = async <T>(ms: number, run: (signal: AbortSignal) => Promise
 };
 
 /**
- * A SPENT FREE QUOTA COSTS NO TIME (15 Nov 2026 production dry run: gemini-2.5-flash answered 429 on
+ * A SPENT FREE QUOTA COSTS NO TIME (15 Nov 2026 production dry run: a free Gemini answered 429 on
  * two emails in a row and was asked again each time). A 429 is remembered on the model's row until the
  * window the provider named ("retry in 33s"), or, when it names none, until the free day resets; the
  * rung is skipped before any call until then. Pure: when the rung may be asked again.

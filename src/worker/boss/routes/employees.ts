@@ -180,9 +180,10 @@ employees.get("/operations", async (c) => {
     db.prepare(`SELECT COUNT(*) AS n FROM cron_runs WHERE status = 'failed' AND started_at >= ?`).bind(since),
     db.prepare(`SELECT COUNT(*) AS n FROM owned_deliverables WHERE needs_owner = 1 AND state IN ('open','blocked')`),
     db.prepare(
-      `SELECT r.local_job, r.outcome, r.finished_at, r.reason FROM duty_runs r
+      `SELECT r.local_job, r.outcome, r.finished_at, r.reason, r.duty_id, d.name FROM duty_runs r
          JOIN (SELECT local_job, MAX(finished_at) AS f FROM duty_runs GROUP BY local_job) m
-           ON m.local_job = r.local_job AND m.f = r.finished_at`,
+           ON m.local_job = r.local_job AND m.f = r.finished_at
+         LEFT JOIN standing_duties d ON d.id = r.duty_id`,
     ),
     // What the failed-runs count opens (26 Oct 2026: she saw "1 failed runs" and could not click it).
     db.prepare(
@@ -218,7 +219,8 @@ employees.get("/operations", async (c) => {
     },
     runs: { duty_failed_today: Number(one(dutyFails).n ?? 0), cron_failed_today: Number(one(cronFails).n ?? 0) },
     named_stops: Number(one(stops).n ?? 0),
-    local_jobs: (jobs?.results ?? []).map((j: any) => ({ local_job: j.local_job, outcome: j.outcome, finished_at: j.finished_at, reason: j.reason ?? null })),
+    // duty_id and name let Kendra's red-jobs list (scripts/ops/red-jobs.mjs) name a failed duty and skip one launchd already shows.
+    local_jobs: (jobs?.results ?? []).map((j: any) => ({ local_job: j.local_job, outcome: j.outcome, finished_at: j.finished_at, reason: j.reason ?? null, duty_id: j.duty_id ?? null, name: j.name ?? null })),
     failed_today: (failedList?.results ?? []).map((f: any) => ({ kind: f.kind, name: f.name, reason: f.reason ?? null, at: f.at, duty_id: f.duty_id ?? null, employee_id: f.employee_id ?? null })),
   });
 });

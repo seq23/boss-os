@@ -65,22 +65,28 @@ describe("the other free lanes", () => {
     vi.stubGlobal("fetch", fetch);
     await expect(readWorkerSource(input, { OPENROUTER_API_KEY: "or" })).resolves.toMatchObject({ status: "ok", provider: "openrouter", text: "yes" });
     const bodies = fetch.mock.calls.map(([, o]) => JSON.parse(String(o?.body)));
-    expect(bodies.map((b) => b.model)).toEqual(["deepseek/deepseek-v4-flash-0731:free", "z-ai/glm-5.2:free"]);
+    expect(bodies.map((b) => b.model)).toEqual(["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free"]);
     expect(bodies.every((b) => b.provider.max_price.prompt === 0 && b.provider.max_price.completion === 0)).toBe(true);
     expect(fetch.mock.calls.every(([u]) => String(u) === "https://openrouter.ai/api/v1/chat/completions")).toBe(true);
   });
 
-  it("never reaches the main Cloudflare account yet, and says so once by name", async () => {
+  it("reaches the main Cloudflare account only through its own binding with the overage meter, and says why not by name", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);
     const binding = { run: vi.fn() };
+    // The main account's names and binding, with no ledger (D1) to read its overage from: never reached.
     const main = { AI: binding, CLOUDFLARE_ACCOUNT_ID: "8d147e242033699dd37c6f5a451f48d2", CLOUDFLARE_API_TOKEN: "t" } as never;
     await expect(readWorkerSource(input, main)).resolves.toEqual({ status: "unavailable" });
     await readWorkerSource(input, main);
+    // No binding at all (the Mac): skipped by name, never a REST call on the main account's token.
+    await readWorkerSource(input, { CLOUDFLARE_ACCOUNT_ID: "8d147e242033699dd37c6f5a451f48d2", CLOUDFLARE_API_TOKEN: "t" } as never);
     expect(fetch).not.toHaveBeenCalled();
     expect(binding.run).not.toHaveBeenCalled();
     const skips = warn.mock.calls.map(([l]) => String(l)).filter((l) => l.startsWith("[model-chain] workers_ai_main"));
-    expect(skips).toEqual(["[model-chain] workers_ai_main failed: skipped (workers_ai_main: not reached until the Claude API ledger meters the main account's $10 overage cap) -> next: openrouter_free"]);
+    expect(skips).toEqual([
+      "[model-chain] workers_ai_main failed: skipped (workers_ai_main: no ledger here to meter the main account's overage) -> next: openrouter_free",
+      "[model-chain] workers_ai_main failed: skipped (workers_ai_main: no main-account AI binding here) -> next: openrouter_free",
+    ]);
   });
 
   it("every free lane down is unavailable with the last lane's cause, one line per lane, never ok", async () => {

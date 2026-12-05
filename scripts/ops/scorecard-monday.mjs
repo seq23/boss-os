@@ -23,12 +23,14 @@
  *   npm run scorecard:monday -- --dry        read and judge now, print the states; no email, no switch, no record
  *   npm run scorecard:monday -- --alarms --dry   run the between-Mondays alarm check now; print, write nothing
  *
- * RULE 0: zero rows, or every row unreadable, is a NAMED STOP (exit 2) — never a quiet green.
+ * RULE 0: zero rows, or every row unreadable, is a NAMED STOP (exit 2) — never a quiet green. The alarms too:
+ * fewer than ALARM_MIN_ROWS on-track rows to watch is NAMED STOP [ALARMS_WATCH_NOTHING] (exit 2).
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BUSINESS_MAP, pausedBy } from "../../src/shared/boss/businessMap.mjs";
 import { addDays, alarmReading, alarmTargets, centralDay, emailSection, judge, judgeReason, mondayOnOrBefore, pauseTargets, shapeProblems } from "../../src/shared/boss/scorecard/scorecard.mjs";
 import { macContext, readMetric } from "./lib/scorecard-readers.mjs";
 import { ORIGIN, bossApi, fixJob, loadState, movedReadings, saveState, stateMap } from "./lib/duty-kit.mjs";
@@ -80,6 +82,23 @@ async function applyRestarts(api, state, dry) {
  * recovery) once, in that morning's email. Returns the exit code. Rule 0: rows to check but none read is
  * a named stop; nothing on track is a plain zero, said in the OUTPUT line.
  */
+/** The fewest on-track rows the outcome alarms may watch before the run is a named stop. */
+export const ALARM_MIN_ROWS = 1;
+
+/**
+ * The rows a run judges: every row but those a paused, parked or off business-map entry lists under
+ * `jobs.scorecard` (KDP from 5 Dec 2026, her ruling: no KDP line in her morning email). A held row is not read,
+ * judged, paused, alarmed or emailed; its record stays as it is (POST /scorecard/run merges), so a restart picks
+ * up where it stopped. Pure.
+ */
+export function judgedRows(rows, map = BUSINESS_MAP, log = console.log) {
+  return rows.filter((r) => {
+    const p = pausedBy("scorecard", r.id, map);
+    if (p) log(p.line);
+    return !p;
+  });
+}
+
 export async function outcomeAlarms({ sc, state, ctx, today, dry, read = readMetric, write = writeMorningSection }) {
   const targets = alarmTargets(sc.rows, state, today);
   const label = (key) => sc.businesses.find((b) => b.key === key)?.label ?? key;
@@ -89,6 +108,16 @@ export async function outcomeAlarms({ sc, state, ctx, today, dry, read = readMet
   for (const r of readings) console.log(`  [${r.state}] ${r.line}`);
   if (targets.length && readings.every((r) => r.state === "stop")) {
     console.error(`NAMED STOP [ALARMS_READ_NOTHING] none of the ${targets.length} on-track rows could be read; the keys or the network are down on this Mac. Monday's run opens the repair.`);
+    return 2;
+  }
+  // MINIMUM ROWS (4 Dec 2026 redo plan: "the scorecard alarm needs a minimum number of rows"). It read 0 rows
+  // and passed for 7 days while the 30 Nov scorecard had 0 of 46 rows on track. An alarm that watches fewer
+  // rows than the floor is a named stop every day until rows are judged on track, never a quiet green.
+  if (targets.length < ALARM_MIN_ROWS) {
+    const by = {};
+    for (const e of Object.values(state?.rows ?? {})) by[e?.state ?? "not judged"] = (by[e?.state ?? "not judged"] ?? 0) + 1;
+    const mix = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(", ") || "no judged rows at all";
+    console.error(`NAMED STOP [ALARMS_WATCH_NOTHING] the outcome alarms watch ${targets.length} of ${sc.rows.length} scorecard rows (fewer than ${ALARM_MIN_ROWS}): ${mix}. A row is watched only once Monday's run judges it On track; the rows with no number need their reader fixed.`);
     return 2;
   }
   const prev = loadState("scorecard-alarms");
@@ -108,11 +137,13 @@ export async function main(argv = process.argv.slice(2)) {
   const dry = argv.includes("--dry");
   const now = Date.now();
   const today = centralDay(now);
-  const sc = readJson("src/shared/boss/scorecard/manifest.json");
+  const whole = readJson("src/shared/boss/scorecard/manifest.json");
   const schedule = readJson("src/shared/boss/schedule/manifest.json");
   const sites = readJson("src/shared/boss/searchReadiness/sites.json");
-  const shape = shapeProblems(sc);
+  const shape = shapeProblems(whole);
   if (shape.length) throw Object.assign(new Error(`NAMED STOP [SCORECARD_SHAPE] ${shape.slice(0, 3).join("; ")}`), { code: 1 });
+  // The shape is checked on the whole list; what is judged, alarmed and emailed leaves out what the map pauses.
+  const sc = { ...whole, rows: judgedRows(whole.rows) };
 
   const api = await bossApi();
   let state;

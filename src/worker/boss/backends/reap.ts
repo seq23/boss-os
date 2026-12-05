@@ -1,11 +1,10 @@
-import { retryFailedBriefing } from "../duties/deliverReport";
-import { dayIdInZone } from "../../../shared/boss/timezone";
+import { briefingFreeLaneToResume, writeBriefingOnFreeLane } from "../duties/briefingFreeLane";
 import type { Env } from "../env";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { macLastSeen } from "../queue/freeRung";
 import {
-  MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS, claimChances, morningWork, unclaimedReason, unclaimedSentence,
+  MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS, claimChances, morningWork, unclaimedReason, unclaimedSentence, waitedFrom,
 } from "./claimDeadline";
 
 export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS } from "./claimDeadline";
@@ -73,8 +72,11 @@ export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS } from "./claimDeadline"
  * reaper would have failed it with "the claimer on her Mac is not picking work up" — false; the
  * claimer was skipping the spent seat as told — and thrown away the week's note that runs by itself
  * after the reset. Her rule, 13 Nov 2026: out of usage is a wait, not a failure. A never-claimed run
- * whose seat's `exhausted_until` is still ahead (`heldForReset`, the one judgement Kendra and Today
- * read too) is not reaped; once the reset passes, the 24-hour rule applies again.
+ * whose seat's `exhausted_until` is still ahead is not reaped; once the reset passes, the 24-hour rule
+ * applies again, COUNTED FROM THE RESET (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7): the run carries
+ * `claimable_from`, and the one judgement Kendra and Today read too is `parkedWait`
+ * (shared/boss/backends/parkedWait.mjs). Counted from the parking, "Backlink prospecting" would have
+ * been failed half an hour after its 23-hour hold ended.
  */
 
 /** Never reap a run younger than this, whatever it asked for. */
@@ -92,6 +94,8 @@ export interface SilentRun {
   input: string | null;
   /** The parked seat's spent-plan reset (execution_backends.exhausted_until), when it has one. */
   seat_exhausted_until?: number | null;
+  /** When the run first became claimable, recorded by whoever made it wait (migration 0396). */
+  claimable_from?: number | null;
 }
 
 /** How long a run may stay silent after its claim before it is a failure. */
@@ -118,7 +122,7 @@ export function isSilent(run: Pick<SilentRun, "claimed_at" | "requested">, now: 
  * database. `macSeenAt` is when her Mac last polled (null: never seen); see claimDeadline.ts.
  */
 export function isUnclaimed(
-  run: Pick<SilentRun, "claimed_at" | "started_at" | "seat_exhausted_until"> & { input?: string | null },
+  run: Pick<SilentRun, "claimed_at" | "started_at" | "seat_exhausted_until" | "claimable_from"> & { input?: string | null },
   now: number,
   macSeenAt: number | null = null,
 ): boolean {
@@ -128,7 +132,7 @@ export function isUnclaimed(
 export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ examined: number; reaped: string[] }> {
   const rows = await env.DB
     .prepare(
-      `SELECT r.id, r.task_id, r.backend_id, r.claimed_by, r.claimed_at, r.started_at, r.requested, t.lane, t.input,
+      `SELECT r.id, r.task_id, r.backend_id, r.claimed_by, r.claimed_at, r.started_at, r.claimable_from, r.requested, t.lane, t.input,
               b.exhausted_until AS seat_exhausted_until
          FROM backend_runs r
     LEFT JOIN tasks t ON t.id = r.task_id
@@ -136,7 +140,7 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
         WHERE r.status = 'running' AND r.finished_at IS NULL
           AND ( (r.claimed_at IS NOT NULL AND r.claimed_at < ?)
              OR (r.claimed_at IS NULL AND r.started_at < ?
-                 AND (r.started_at < ? OR t.input LIKE '%"delivers":"executive_reports"%')) )`,
+                 AND (MAX(r.started_at, COALESCE(r.claimable_from, 0)) < ? OR t.input LIKE '%"delivers":"executive_reports"%')) )`,
     )
     .bind(now - REAP_FLOOR_MS, now - MORNING_CLAIM_ALLOWED_MS, now - UNCLAIMED_ALLOWED_MS)
     .all<SilentRun>();
@@ -144,12 +148,14 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
   const macSeenAt = (rows.results ?? []).some((r) => r.claimed_at === null) ? await macLastSeen(env) : null;
 
   const reaped: string[] = [];
-  let briefingReaped = false;
+  /** The newest briefing task reaped on this tick: the free lane writes it. */
+  let briefingTask: string | null = null;
+  let briefingStartedAt = 0;
   for (const run of rows.results ?? []) {
     const neverClaimed = run.claimed_at === null;
     const reason = neverClaimed ? unclaimedReason(run, macSeenAt, now) : null;
     if (neverClaimed ? reason === null : !isSilent(run, now)) continue;
-    const since = neverClaimed ? run.started_at : run.claimed_at!;
+    const since = neverClaimed ? waitedFrom(run, now) : run.claimed_at!;
     const hours = Math.round((now - since) / 3_600_000);
     /*
      * TWO FAULTS, TWO SENTENCES. The old one sent her to look at a machine that ran; a run nobody
@@ -157,7 +163,7 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
      * sentence says how long it waited, how many polls went by and when her Mac was last seen.
      */
     const error = neverClaimed
-      ? unclaimedSentence(reason!, run.started_at, macSeenAt, now)
+      ? unclaimedSentence(reason!, since, macSeenAt, now, since > run.started_at)
       : `${run.claimed_by ?? "a device"} claimed this run ${hours} hour${hours === 1 ? "" : "s"} ago and never reported. ` +
         "The runner most likely stopped with the machine; the work did not happen.";
     const statements = [
@@ -172,30 +178,34 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
     }
     await env.DB.batch(statements);
     reaped.push(run.id);
-    if (morningWork(run.input)) briefingReaped = true;
+    if (morningWork(run.input) && run.task_id && (briefingTask === null || run.started_at >= briefingStartedAt)) { briefingTask = run.task_id; briefingStartedAt = run.started_at; }
     await audit(env.DB, {
       actor: "system", lane: run.lane ?? "ops", entityType: "backend_run", entityId: run.id,
       action: neverClaimed ? "backend_run_never_claimed" : "backend_run_reaped",
       detail: {
         backend_id: run.backend_id, task_id: run.task_id, claimed_by: run.claimed_by, silent_hours: hours,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - run.started_at) / 60_000), claim_chances: claimChances(run.started_at, now), mac_last_seen_at: macSeenAt } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null } : {}),
       },
     }).catch(() => {});
     await logEvent(env.DB, {
       level: "error", scope: "backends", event: neverClaimed ? "run_never_claimed" : "run_silent", lane: run.lane ?? "ops", entityId: run.task_id ?? run.id,
       detail: {
         run_id: run.id, backend_id: run.backend_id, claimed_by: run.claimed_by, silent_hours: hours, never_claimed: neverClaimed,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - run.started_at) / 60_000), claim_chances: claimChances(run.started_at, now), mac_last_seen_at: macSeenAt } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null } : {}),
       },
     }).catch(() => {});
   }
-  // Retry once after all failures are recorded, even if several old briefing runs were reaped.
-  if (briefingReaped) {
-    // A retry only when something can claim it (retryFailedBriefing reads her Mac's last poll itself).
-    const retry = await retryFailedBriefing(env, dayIdInZone(now), now);
+  /*
+   * THE JUDGED BRIEFING IS WRITTEN ON THE FREE GOOGLE LANE, NOT RE-QUEUED FOR A SEAT (4 Dec 2026
+   * rebuild, duties/briefingFreeLane.ts). The newest reaped briefing is written once, after every
+   * failure is recorded; a free-lane run whose Worker died is picked up on a later tick.
+   */
+  const pending = briefingTask ?? await briefingFreeLaneToResume(env, now);
+  if (pending) {
+    const free = await writeBriefingOnFreeLane(env, pending, now).catch((err) => ({ state: "stopped" as const, code: "BRIEFING_FREE_LANE_DOWN", why: err instanceof Error ? err.message : String(err) }));
     await logEvent(env.DB, {
-      level: retry.queued ? "info" : "warn", scope: "backends", event: "reaped_briefing_retry",
-      entityId: "duty_exec_intel", detail: retry,
+      level: free.state === "stopped" ? "error" : "info", scope: "backends", event: "reaped_briefing_free_lane",
+      entityId: "duty_exec_intel", detail: { task_id: pending, ...free },
     }).catch(() => {});
   }
   return { examined: rows.results?.length ?? 0, reaped };

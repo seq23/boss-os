@@ -19,7 +19,7 @@ const ROOT = join(__dirname, "..");
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
 const sites = read("scripts/ops/noelle/sites.md");
 const [fullPart = "", clientPart = ""] = sites.split("## Client sites");
-const persona = read("scripts/ops/noelle/persona.md");
+const persona = read("scripts/ops/noelle/charter.md");
 const ops = read("docs/boss/OPERATIONS.md");
 const opsNoelle = ops.slice(ops.indexOf("## Noelle, the Growth Director"), ops.indexOf("\n## ", ops.indexOf("## Noelle, the Growth Director") + 5));
 const perms = JSON.parse(read("scripts/ops/noelle-permissions.json"));

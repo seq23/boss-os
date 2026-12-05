@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { scoreboardProblems, activeMeasures, toReading, readingProblems, summarize } from "../src/shared/boss/growth/scoreboard.mjs";
+import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { tagLink } from "../src/shared/boss/growth/taggedLink.mjs";
 import { readAll } from "../scripts/ops/growth-scoreboard.mjs";
 import { READERS } from "../scripts/ops/lib/scorecard-readers.mjs";
@@ -33,10 +34,16 @@ describe("the scoreboard list", () => {
     m.scoreboard.measures = [...m.scoreboard.measures.filter((x: any) => x.business !== "porch-and-party"), ...pnp];
     expect(scoreboardProblems(m).join(" ")).toMatch(/Porch & Party's requests must be the first/);
   });
-  it("measures nothing for a paused business", () => {
+  it("measures nothing for a business the business map holds paused, and measures it again when the map says live", () => {
     const m = clone(); m.scoreboard.measures.push({ ...m.scoreboard.measures[1], id: "hwk-x", business: "how-we-know" });
-    expect(scoreboardProblems(m).join(" ")).toMatch(/is paused/);
+    expect(activeMeasures(m).some((x: any) => x.id === "hwk-x")).toBe(false);
     expect(activeMeasures(manifest).some((x: any) => ["how-we-know", "whisper-almanac"].includes(x.business))).toBe(false);
+    const live = JSON.parse(JSON.stringify(BUSINESS_MAP));
+    live.businesses.find((b: any) => b.key === "spry").units.find((u: any) => u.key === "how-we-know").status = "live";
+    expect(activeMeasures(m, live).some((x: any) => x.id === "hwk-x")).toBe(true);
+    const off = JSON.parse(JSON.stringify(BUSINESS_MAP)); off.businesses.find((b: any) => b.key === "porch-and-party").status = "paused";
+    expect(activeMeasures(manifest, off).some((x: any) => x.business === "porch-and-party")).toBe(false);
+    expect(summarize(manifest, [], [], null, off).find((b: any) => b.key === "porch-and-party")).toMatchObject({ state: "paused" });
   });
   it("is empty → a named stop, never a quiet green", async () => {
     const m = clone(); m.scoreboard.measures = [];

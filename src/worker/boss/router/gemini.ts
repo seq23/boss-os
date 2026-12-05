@@ -5,8 +5,8 @@ export const GEMINI_HOST = "https://generativelanguage.googleapis.com/v1beta";
 /** The free reading model: src/shared/models/chains.json `models.gemini_free[0]`, never written here. */
 export const GEMINI_WORKER_READ_MODEL: string = CHAINS.models.gemini_free[0];
 
-/** Mirrors GEMINI_FREE_SEARCH_MODELS (backends.ts), kept here so the adapter imports no wiring. */
-const FREE_SEARCH = new Set(["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", GEMINI_WORKER_READ_MODEL, "gemini-3-flash-preview"]);
+/** The free Gemini models a grounded search may ask: chains.json `models.gemini_free`, the one list. */
+const FREE_SEARCH = new Set<string>(CHAINS.models.gemini_free);
 
 /**
  * THINKING HAS ITS OWN ALLOWANCE, ON TOP OF THE ANSWER'S (6 Nov 2026).

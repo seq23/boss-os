@@ -9,7 +9,7 @@
 #
 # The MERGE GATE — what a pull request waits on — is the fast half, run as parallel jobs:
 # typecheck + every registered scan + the client build in one job, the unit/integration suite in
-# four vitest shards, the Boss suites in three. Measured on run 35648912898 the single serial job took
+# four vitest shards, the Boss suites in four (three until 4 Dec 2026). Measured on run 35648912898 the single serial job took
 # 15m02s (unit 7m55s, Boss 5m00s, scans 0m57s, install+typecheck 0m42s); sharded, the longest
 # job is a quarter of the unit suite plus setup, so the gate finishes in about 3–4 minutes.
 #
@@ -261,10 +261,12 @@ jobs:
         run: node scripts/ops/vitest-pool.mjs node --shard=${{ matrix.shard }}/4
 
   boss:
-    name: Boss OS suites (shard ${{ matrix.shard }}/3)
+    name: Boss OS suites (shard ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
     # Normal: ~3–4m a shard. Two shards split 81 files 41/40 but 811/696 tests: shard 2 took 7m37s
-    # on run 35653650867 while shard 1 took 3m. Three shards keep the longest under the gate's target.
+    # on run 35653650867 while shard 1 took 3m. Three shards kept the longest under the gate's target
+    # until 4 Dec 2026, when shard 3 ran 7-8m and hit the 8m limit on four runs in one afternoon
+    # (brains/split, noelle-full, brains/growth-playbook-app-brains twice; main's took 6m23s). Four now.
     timeout-minutes: 8
     permissions:
       contents: read
@@ -272,7 +274,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
 
     steps:
       - name: Checkout
@@ -309,4 +311,4 @@ jobs:
 
       # The pool's storage race is retried once, by name, inside vitest-pool.mjs (never a failing assertion).
       - name: Boss OS suites (workerd, real D1/R2/KV)
-        run: node scripts/ops/vitest-pool.mjs boss --shard=${{ matrix.shard }}/3
+        run: node scripts/ops/vitest-pool.mjs boss --shard=${{ matrix.shard }}/4

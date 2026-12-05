@@ -14,12 +14,35 @@ import { EmployeePage } from "./EmployeePage";
 
 export type TeamView = "team" | "duties" | "owns" | "outreach" | "prompts" | "capabilities";
 
-export function Team({ start = "team", focusRecent = 0, onOpenDeals = () => {} }: { start?: TeamView; focusRecent?: number; onOpenDeals?: (view: "lp" | "prospects") => void } = {}) {
+export function Team({ start = "team", focusRecent = 0, onOpenDeals = () => {}, onAgent }: {
+  start?: TeamView; focusRecent?: number; onOpenDeals?: (view: "lp" | "prospects") => void;
+  /** Her name while a teammate's page is open, null on the cards: App titles the page with it and hides its own Back. */
+  onAgent?: (name: string | null) => void;
+} = {}) {
   const [view, setView] = useState<TeamView>(start);
   // Builder U: one page per employee, opened from her card; ← Back returns to the same cards.
-  const [employee, setEmployee] = useState<string | null>(null);
+  // A teammate's page has an address (/?tab=team&agent=<id>, 5 Dec 2026), so Back, a reload and the Growth page's
+  // link to Noelle's All plays all land on it. Opening one pushes its address; Back pops to the roster.
+  const agentFromUrl = () => (typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("agent"));
+  const [employee, setEmployee] = useState<string | null>(agentFromUrl);
+  useEffect(() => {
+    const onPop = () => {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get("tab") !== "team") return;
+      const m = q.get("agent");
+      if (m) setView("team");
+      setEmployee(m);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const open = (id: string) => { window.history.pushState({}, "", `?tab=team&agent=${encodeURIComponent(id)}`); setEmployee(id); };
+  const back = () => { if (agentFromUrl()) window.history.back(); else setEmployee(null); };
+  const onPage = view === "team" && !!employee;
+  useEffect(() => { if (!onPage) onAgent?.(null); }, [onPage]);
+  useEffect(() => () => onAgent?.(null), []);
 
-  if (view === "team" && employee) return <EmployeePage id={employee} onBack={() => setEmployee(null)} />;
+  if (onPage) return <EmployeePage id={employee!} onBack={back} onLoaded={(n) => onAgent?.(n ?? "Team")} />;
 
   return (
     <>
@@ -43,7 +66,7 @@ export function Team({ start = "team", focusRecent = 0, onOpenDeals = () => {} }
         <button className="btn" aria-pressed={view === "prompts"} onClick={() => setView("prompts")}>Prompts</button>
         <button className="btn" aria-pressed={view === "capabilities"} onClick={() => setView("capabilities")}>Capabilities</button>
       </div>
-      {view === "team" ? <><YourTeam onOpenEmployee={setEmployee} onOpenDeals={onOpenDeals} /><Roster focusRecent={focusRecent} /></>
+      {view === "team" ? <><YourTeam onOpenEmployee={open} onOpenDeals={onOpenDeals} /><Roster focusRecent={focusRecent} /></>
         : view === "duties" ? <Duties onOpenOutreach={() => setView("outreach")} />
         : view === "owns" ? <Owns />
         : view === "outreach" ? <OutreachDesk />

@@ -31,22 +31,22 @@
 
   /* Ink — a warm plum-brown. Pure black on cream reads as a printing error. */
   --ink: #3d2f33;
-  --muted: #907e84;
+  --muted: #76646a; /* was #907e84: 3.6:1 on cream, under AA (5 Dec 2026) */
 
   /* Blush and gold. */
   --blush: #f4dade;
   --blush-deep: #d99aa6;
-  --rose: #b4626f;
+  --rose: #9e4b59; /* was #b4626f */
   --gold: #c8a45c;
-  --gold-deep: #a8842f;
+  --gold-deep: #86681f; /* was #a8842f: 3.3:1, gold-deep is link text */
 
   /* Lanes. Gold is operations, plum is trading — the rail's whole job. */
   --lane-ops: #c8a45c;
   --lane-trading: #8a5c7a;
 
   /* State. Kept distinguishable without shouting. */
-  --reject: #c05a5a;
-  --ok: #6f9d78;
+  --reject: #a94444; /* was #c05a5a */
+  --ok: #3f7349; /* was #6f9d78: 2.9:1, green words were unreadable */
 
   --script: "Pinyon Script", "Snell Roundhand", cursive;
   --display: "Cormorant Garamond", ui-serif, Georgia, serif;
@@ -112,6 +112,34 @@
   --today-3-weight: 600;
   --today-4-size: 15px;   /* body: bullets, so-what lines, list items */
   --today-4-weight: 400;
+}
+
+/*
+ * ─── DARK, WHEN THE PHONE IS DARK (5 Dec 2026, hostile review item 12) ─────
+ * The same tokens, re-valued: warm near-black ground, cream ink, brighter gold and rose. Nothing after
+ * the token blocks names a colour, so this block is the whole of dark mode. Contrast is pinned by
+ * tests/bossNav.test.ts (body text 4.5:1 or more on ground and card, in both modes).
+ */
+:root { color-scheme: light dark; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ground: #17120f;
+    --card: #211a17;
+    --card-2: #2b221e;
+    --line: #3d322d;
+    --ink: #f3ebe4;
+    --muted: #b9a9a2;
+    --blush: #3b2529;
+    --blush-deep: #94606a;
+    --rose: #e9a5b0;
+    --gold: #d9b56b;
+    --gold-deep: #e6c47f;
+    --lane-ops: #d9b56b;
+    --lane-trading: #c597b6;
+    --reject: #f2978e;
+    --ok: #93c99d;
+    --lift: 0 8px 24px rgba(0, 0, 0, 0.35);
+  }
 }
 
 * { box-sizing: border-box; }
@@ -196,12 +224,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
  */
 .page {
   padding: 0 18px 24px;
-  max-width: 1040px;
+  max-width: 760px;
   margin: 0 auto;
 }
 
 /* The masthead follows the same column, or the title floats away from the content under it. */
-.topbar { max-width: 1040px; margin: 0 auto; width: 100%; }
+.topbar { max-width: 760px; margin: 0 auto; width: 100%; }
+/* A reading column on a laptop (hostile review item 15); a screen with a table keeps the wide desk. */
+.shell:has(.page table) .page, .shell:has(.page table) .topbar { max-width: 1040px; }
 
 .eyebrow {
   font-family: var(--mono);
@@ -560,6 +590,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .btn {
   flex: 1;
+  min-height: 44px;
   border: 1px solid var(--line);
   background: var(--card-2);
   border-radius: 2px;
@@ -1154,6 +1185,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .btn-small {
   flex: 0 0 auto;
+  min-height: 44px;
   padding: 7px 11px;
   font-size: 13px;
 }
@@ -1213,6 +1245,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .seg::-webkit-scrollbar { display: none; }
 .seg-btn {
   flex: 1 0 auto;
+  min-height: 44px;
   white-space: nowrap;
   padding: 9px 8px;
   background: none;
@@ -1619,14 +1652,38 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
  */
 .team-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .team-card {
-  display: flex; flex-direction: column; gap: 6px; text-align: left; width: 100%;
+  display: flex; flex-direction: row; align-items: flex-start; gap: 14px; text-align: left; width: 100%;
   background: var(--card); border: 1px solid var(--line); border-radius: 3px; padding: 14px 16px;
   color: var(--ink); font: inherit; cursor: pointer; box-shadow: var(--lift);
 }
 .team-card:hover { border-color: var(--muted); }
 .team-card:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .team-card-name { font-family: var(--display); font-size: 20px; font-weight: 600; }
-.team-card-line { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.team-card-line { font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.team-card-face { width: 64px; height: 64px; margin-right: 0; }
+.team-card-body { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; flex: 1; }
+.team-card-role { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.status-pill {
+  display: inline-block; padding: 2px 9px; border-radius: 999px; font-family: var(--mono); font-size: 12px;
+  letter-spacing: 0.06em; border: 1px solid var(--line);
+}
+.status-on { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.status-off { color: var(--muted); background: var(--card-2); }
+.office-head { margin: 4px 0 10px; align-items: flex-start; }
+.office-role { margin: 0 0 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 15px; }
+.office-about { margin: 0 0 6px; }
+.office-section { margin-top: 18px; }
+.office-link {
+  display: flex; align-items: center; min-height: 44px; margin: 8px 0 4px; padding: 12px 16px;
+  color: var(--gold-deep); font-weight: 600; font-size: 15px; text-decoration: none;
+}
+.office-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.link-btn {
+  all: unset; box-sizing: border-box; cursor: pointer; min-height: 44px; display: inline-flex; align-items: center;
+  color: var(--gold-deep); font-size: 14px; font-weight: 600;
+}
+.link-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.systems-also { margin: 0 0 8px; font-size: 14px; color: var(--muted); display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .team-card-open { margin-top: 4px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-deep); }
 .team-list { margin: 0; }
 .team-list-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
@@ -1785,7 +1842,8 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .tab-more-icon { font-size: 18px; line-height: 19px; height: 19px; }
 .more-panel {
   position: absolute; left: 0; right: 0; bottom: 100%;
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px;
+  display: flex; flex-direction: column; gap: 10px;
+  max-height: calc(100dvh - var(--nav-h, 128px) - 12px); overflow-y: auto; overscroll-behavior: contain;
   padding: 10px 12px; background: var(--card); border-top: 1px solid var(--line);
   box-shadow: 0 -8px 24px color-mix(in srgb, var(--ink) 12%, transparent);
 }
@@ -1800,10 +1858,27 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
   .more-panel {
     left: 50%; right: auto; transform: translateX(-50%);
     width: min(1040px, calc(100% - 24px));
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     border: 1px solid var(--line); border-bottom: none; border-radius: 12px 12px 0 0;
   }
+  .more-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  /* The bar is the phone's bar, centred under the column, not stretched across a desk (item 15). */
+  .tabs {
+    left: 50%; right: auto; transform: translateX(-50%); width: min(560px, calc(100% - 24px));
+    border: 1px solid var(--line); border-bottom: none; border-radius: 12px 12px 0 0;
+  }
+  .tabs .more-panel { left: 0; right: 0; transform: none; width: auto; }
 }
+.more-group { margin: 0; }
+.more-group-label { margin: 0 0 6px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; }
+.more-faces { display: flex; flex-wrap: wrap; gap: 4px 2px; min-height: 68px; }
+.more-faces-note { margin: 0; font-size: 13px; color: var(--muted); }
+.more-face {
+  all: unset; box-sizing: border-box; cursor: pointer; width: 64px; min-height: 64px; padding: 2px 0;
+  display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12px; color: var(--ink); text-align: center;
+}
+.more-face img { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; border: 1px solid var(--line); background: var(--card-2); }
+.more-face:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 8px; }
 
 .fab {
   background: var(--ink); color: var(--ground); border: none; border-radius: 999px;
@@ -1992,6 +2067,16 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 
 /* The Scorecard (1 Nov 2026): one state word per card; colour means escalation only. */
 .scorecard-business { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+/* Growth: focus bets first, the rest one closed row each, a jump list on top (5 Dec 2026, hostile review item 10). */
+.growth-group { margin: 22px 0 8px; font-family: var(--display); font-size: 18px; font-weight: 600; color: var(--ink); }
+.growth-jump { max-width: 360px; }
+.growth-autopilot { background: var(--card); border: 1px solid var(--line); border-radius: 3px; margin: 0 0 8px; }
+.growth-autopilot > summary {
+  cursor: pointer; min-height: 44px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.growth-autopilot > summary .email-map-business-name { font-size: 18px; }
+.growth-autopilot[open] > summary { border-bottom: 1px solid var(--line); }
+.growth-autopilot > .scorecard-business { margin: 0; padding: 0 14px 14px; border: none; box-shadow: none; }
 .growth-when { margin: 8px 0 0; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .scorecard-state { align-self: flex-start; font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; padding: 1px 6px; border-radius: 3px; border: 1px solid var(--line); color: var(--muted); }
 .scorecard-ok { color: var(--ok); border-color: var(--ok); }
@@ -2036,3 +2121,23 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .succession [id^="s-"] { scroll-margin-top: 80px; }
 .succession a { color: var(--rose); text-decoration-color: var(--blush-deep); text-underline-offset: 2px; }
 .succession code { font-family: var(--mono); font-size: 13px; background: var(--card-2); padding: 1px 4px; border-radius: 2px; }
+
+/* Growth playbook cards (Noelle plan phase 4, 4 Dec 2026): label above words on a phone, side by side wider. */
+.playbook-fields { display: grid; grid-template-columns: 1fr; gap: 2px 14px; margin: 8px 0; }
+.playbook-fields dt { font-size: 13px; font-weight: 600; color: var(--muted); margin-top: 8px; }
+.playbook-fields dd { margin: 0; white-space: pre-line; line-height: 1.5; overflow-wrap: anywhere; }
+@media (min-width: 640px) { .playbook-fields { grid-template-columns: 9.5em minmax(0, 1fr); } .playbook-fields dt { margin-top: 0; } }
+.playbook-notes li { white-space: pre-line; overflow-wrap: anywhere; }
+.playbook-note-box { margin-top: 10px; }
+
+/* THE PLAYS (5 Dec 2026): what runs where, how often, judged on what. On a phone the table is one card per play (phone-cards). */
+.plays-table { margin: 6px 0 10px; }
+.plays-table td:first-child { font-weight: 600; }
+.plays-sub { display: block; margin-top: 2px; }
+.plays-status { margin-left: 0; }
+.plays-live { color: var(--ink); border-color: var(--ink); }
+.plays-paused { opacity: .7; }
+.plays-filters { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: end; margin: 10px 0 4px; }
+.plays-filters .seg { flex: 1 1 260px; margin: 0; }
+.plays-business { flex: 1 1 180px; margin: 0; }
+.plays-group h3 a { color: inherit; }

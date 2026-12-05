@@ -1,4 +1,5 @@
 import { runEightraiseDaily } from "./lp/eightraiseSection";
+import { runModelUsageWeekly } from "./router/modelLedger";
 import { Hono } from "hono";
 import type { Env, TaskMessage, Vars } from "./env";
 import { waitingOn } from "./routes/waitingOn";
@@ -10,6 +11,7 @@ import { employees } from "./routes/employees";
 import { tasks } from "./routes/tasks";
 import { intake } from "./routes/intake";
 import { models } from "./routes/models";
+import { modelLedger, ledgerMachineRequest } from "./routes/modelLedger";
 import { memory, runPromotionSweep } from "./routes/memory";
 import { vault, takeSnapshot, pruneSnapshots } from "./routes/vault";
 import {
@@ -152,6 +154,8 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path === BACKLINK_ORDERS_PATH && c.req.method === "GET") return next();
   // Noelle's run on her Mac (context, done, notice, ledger, call): the same token, checked in routes/growth.ts.
   if (NOELLE_PATHS.has(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path)) return next();
+  // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
+  if (ledgerMachineRequest(c.req.path, c.req.header("authorization"))) return next();
   return requireSession(c, next);
 });
 
@@ -163,6 +167,7 @@ app.route("/api/tasks", tasks);
 app.route("/api/intake", intake);
 app.route("/api/simone", simone);
 app.route("/api/models", models);
+app.route("/api/model-ledger", modelLedger);
 app.route("/api/memory", memory);
 app.route("/api/relationships", relationships);
 app.route("/api/knowledge", knowledge);
@@ -561,4 +566,9 @@ export default {
 
 export async function runEightraise(env: Env, now = Date.now()) {
   return runEightraiseDaily(env, now);
+}
+
+/** Monday from 05:00 Central, once: the week's model usage line in Notices (router/modelLedger.ts). */
+export async function runModelUsage(env: Env, now = Date.now()) {
+  return runModelUsageWeekly(env.DB, now);
 }

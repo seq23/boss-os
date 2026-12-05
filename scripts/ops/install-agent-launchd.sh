@@ -1280,9 +1280,9 @@ echo "Installed $AIV_LABEL — daily 12:00 Central tick (LIGHT), weekly Tuesday 
 # scripts/ops/noelle.sh starts Claude Code as Noelle in ~/Work/noelle (builder tools, the rules file, skills) inside
 # Claude Code's OS sandbox (scripts/ops/lib/noelle-sandbox.sh); her guard scripts/ops/noelle-guard.mjs holds the
 # checks judged by name. A TICK EVERY 30 MINUTES, ANY: each tick claims a call
-# from Sequoia (10:00-22:59 Central, answered within 30 minutes) or asks `noelle.mjs due` and runs only at today's
-# slot (10:00-20:58, never on the hour), or two hours after a stopped run. No duty row: the Worker's 22:05 watch
-# (duty_growth_director) names a day with no recorded run. Free ladder: Claude, then Codex (ai-run); with both
+# from Sequoia (10:00-22:59 Central, answered within 30 minutes) or asks `noelle.mjs due` and runs only on Sundays at the
+# day's slot (10:00-20:58, never on the hour; no daily run since 5 Dec 2026), or two hours after a stopped run. No duty
+# row: the Worker's 22:05 watch (duty_growth_director) names a Sunday with no recorded run. Free ladder: Claude, then Codex (ai-run); with both
 # out, her call is answered by the Boss OS ladder (Workers AI, then Gemini).
 NOELLE_LABEL="com.seq.boss-noelle"
 NOELLE_PLIST="$HOME/Library/LaunchAgents/$NOELLE_LABEL.plist"
@@ -1314,7 +1314,7 @@ cat > "$NOELLE_PLIST" <<NOELLEEOF
 NOELLEEOF
 lint_plist "$NOELLE_PLIST"
 reload_plist "$NOELLE_PLIST"
-echo "Installed $NOELLE_LABEL — a tick every 30 minutes (ANY): her calls 10:00-22:59, her run once a day at its slot."
+echo "Installed $NOELLE_LABEL — a tick every 30 minutes (ANY): her calls 10:00-22:59, her weekly run Sundays at its slot (no daily run)."
 
 # ─── Danielle's on-demand repo-change lane ───────────────────────────────────
 #
@@ -1969,7 +1969,12 @@ echo
 # `launchctl print` asks about ONE service rather than scanning a list, and answers as soon as the
 # job is registered. `launchctl list | grep` lagged by more than five seconds when both jobs were
 # cycled in the same run — long enough for the installer to declare a correctly loaded agent missing.
-loaded() { launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1; }
+# A job on her one paused list (~/bin/paused-jobs, 4 Dec 2026) counts as installed: launchd-reload kept its
+# file out of LaunchAgents on purpose, so a reboot cannot load it. Only "held" (exit 0) counts; a list that
+# cannot be read (exit 3) does not, so the job is reported missing rather than passed.
+PAUSED_JOBS="${PAUSED_JOBS_BIN:-$HOME/bin/paused-jobs}"
+held() { [ -x "$PAUSED_JOBS" ] && "$PAUSED_JOBS" held "$1" >/dev/null 2>&1; }
+loaded() { launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1 || held "$1"; }
 
 for _ in $(seq 1 20); do
   if loaded "$LABEL" && loaded "$NETWORK_LABEL" && loaded "$MAILBOX_LABEL" && loaded "$CRED_LABEL" && loaded "$LP_LABEL" && loaded "$SURFACE_LABEL" && loaded "$GRID_LABEL" && loaded "$BUYERS_LABEL"; then break; fi
@@ -2089,7 +2094,8 @@ require_loaded "$REST_LABEL"
 [ -f "$REPO/scripts/ops/ahrefs-audit-fix-prompt.md" ] || missing="$missing scripts/ops/ahrefs-audit-fix-prompt.md"
 [ -L "$HOME/bin/ai-visibility.sh" ] || missing="$missing ~/bin/ai-visibility.sh(symlink)"
 [ -L "$HOME/bin/noelle.sh" ] || missing="$missing ~/bin/noelle.sh(symlink)"
-[ -f "$REPO/scripts/ops/noelle/persona.md" ] || missing="$missing scripts/ops/noelle/persona.md"
+[ -f "$REPO/scripts/ops/noelle/charter.md" ] || missing="$missing scripts/ops/noelle/charter.md"
+[ -f "$REPO/scripts/ops/noelle/standing.md" ] || missing="$missing scripts/ops/noelle/standing.md"
 [ -f "$REPO/scripts/ops/noelle-guard.mjs" ] || missing="$missing scripts/ops/noelle-guard.mjs"
 [ -f "$REPO/scripts/ops/ai-visibility-prompt.md" ] || missing="$missing scripts/ops/ai-visibility-prompt.md"
 [ -s "$REPO/scripts/ops/ai-visibility-permissions.json" ] || missing="$missing scripts/ops/ai-visibility-permissions.json"

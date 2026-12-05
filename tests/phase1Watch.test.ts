@@ -12,12 +12,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   billingProblemReadings, cloudflareUsageReading, workersAiReading, githubUsageReading, monthProgress, noticeReadings, planRisk, BILLING_MAIL, stripeReading, unreadKeys,
 } from "../scripts/ops/risk-watch.mjs";
-import { boundThread, classifyToniThread, mailboxReading, MESSAGE_CHARS, readGmailJson, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages, HEADER_READS_PER_SECOND } from "../scripts/ops/lib/toni-mail.mjs";
+import { boundThread, classifyToniThread, mailboxReading, MESSAGE_CHARS, readGmailJson, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages, HEADER_READS_PER_SECOND, TONI_GMAIL_TRIES } from "../scripts/ops/lib/toni-mail.mjs";
 import { headersFrom, isTriage, openAll } from "./helpers/toniTriage";
+import { planLocks } from "../scripts/ops/outside-locks.mjs";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morning.mjs";
 import { alarmReading, alarmTargets } from "../src/shared/boss/scorecard/scorecard.mjs";
-import { outcomeAlarms } from "../scripts/ops/scorecard-monday.mjs";
+import { ALARM_MIN_ROWS, outcomeAlarms } from "../scripts/ops/scorecard-monday.mjs";
 
 const NOW = Date.parse("2026-11-20T14:00:00Z");
 const GH_FAIL = (id: string, date: string) => ({ id, from_domain: "github.com", subject: "[GitHub] We had a problem billing your account", date, kind: "payment_failed", vendor: "GitHub", detail: "The card was declined for the seq23 account, attempt 3 of 3." });
@@ -205,11 +206,39 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
       load: async () => { throw new Error("no thread is opened when triage says not worth it"); },
       headers: (ids: string[]) => toniHeaders(ids, "fixture", readJson, { parallel: 1, sleep: async () => {} }),
       read: (async (input: { source: string }) => triageWith(() => false)(input)) as never });
-    // Three of five handled and kept for the next run; the refusal is still the line's reason, never an ok.
-    expect(out).toMatchObject({ handled: 3, count: 5, remaining: 2 });
-    expect(out.why).toMatch(/rateLimitExceeded/);
+    // Three of five handled and kept for the next run. Google's "slow down" after progress is a backlog (5 Dec
+    // 2026): no stop, no team chore, the window held open, the refusal kept on its own line.
+    expect(out).toMatchObject({ handled: 3, count: 5, remaining: 2, why: null, slowed: true, capped: true });
     expect(out.checkpoint.through).toBeUndefined();
     expect(Object.keys(out.checkpoint.receipts ?? {}).sort()).toEqual(["m0", "m1", "m2"]);
+    const line = mailboxReading("mailbox:personal", { label: "personal Gmail", ...out });
+    expect(line).toEqual({ key: "mailbox:personal", state: "ok", line: "personal Gmail: checked 3 of 5 listed messages; Google asked us to slow down, so the other 2 are read on the next runs." });
+    expect(planLocks([{ ...line, was: "stop" }]).fixes).toEqual([]);
+  });
+
+  it("5 Dec 2026: a slow-down that read nothing, or a slowed backlog that stopped shrinking, is still a stop", async () => {
+    const all = mailbox(4);
+    const quota = new Error("Gmail API read failed (403): PERMISSION_DENIED, rateLimitExceeded — Quota exceeded");
+    const list = async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]) as [string, Set<string>][];
+    const read = (async (input: { source: string }) => triageWith(() => false)(input)) as never;
+    // Refused on the very first get: no verdict gained, so this is not progress.
+    const nothing = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: async () => [], read,
+      headers: async () => { throw Object.assign(quota, { read: [] }); } });
+    expect(nothing).toMatchObject({ handled: 0, slowed: false });
+    expect(nothing.why).toMatch(/rateLimitExceeded.*nothing was read/);
+    expect(mailboxReading("mailbox:personal", { label: "personal Gmail", ...nothing }).state).toBe("stop");
+    // A slowed run that still kept a verdict, against a previous run that already had fewer left: the backlog grew.
+    const base = headersFrom(all);
+    const grew = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: async () => [], read,
+      previous: { remaining: 1 }, headers: async (ids: string[]) => { throw Object.assign(new Error(quota.message), { read: await base(ids.slice(0, 1)) }); } });
+    expect(grew.handled).toBe(1);
+    expect(grew.slowed).toBe(false);
+    expect(grew.why).toMatch(/did not shrink/);
+    // An outright refusal that is not a rate limit is never "slowed".
+    const denied = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: async () => [], read,
+      headers: async (ids: string[]) => { throw Object.assign(new Error("Gmail API read failed (403): PERMISSION_DENIED, insufficientPermissions"), { read: await base(ids.slice(0, 2)) }); } });
+    expect(denied).toMatchObject({ handled: 2, slowed: false });
+    expect(denied.why).toMatch(/insufficientPermissions/);
   });
 
   it("4 Dec 2026: at most headerReads metadata gets a run; the rest drain on the next runs, never a stop", async () => {
@@ -229,6 +258,62 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
     expect(third).toMatchObject({ why: null, capped: false, handled: 5, remaining: 0 });
   });
 
+  it("4 Dec 2026: a thread read refused for Gmail's quota stops the run's thread reads, named, never one refusal per thread", async () => {
+    const all = mailbox(6);
+    const quota = new Error("Gmail API read failed (403): PERMISSION_DENIED, rateLimitExceeded — Quota exceeded for quota metric 'Total Query Cost'");
+    const load = vi.fn(async (threadId: string) => { if (threadId === "t-m1") throw quota; return [all.find((m) => `t-${m.id}` === threadId)!]; });
+    const out = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list: async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]),
+      load, headers: headersFrom(all), read: openAll(async (input) => verdict(input)) as never });
+    // m0 read, m1 refused, m2..m5 never asked for: the quota is not spent again this run.
+    expect(load.mock.calls.map(([id]) => id)).toEqual(["t-m0", "t-m1"]);
+    // Progress was made (m0), so it is a slowed backlog, never a stop (5 Dec 2026).
+    expect(out).toMatchObject({ handled: 1, count: 6, remaining: 5, why: null, slowed: true });
+    expect(out.checkpoint.through).toBeUndefined();
+    // Any other thread failure still skips only its own thread.
+    const broken = vi.fn(async (threadId: string) => { if (threadId === "t-m1") throw new Error("Gmail did not return the LP thread"); return [all.find((m) => `t-${m.id}` === threadId)!]; });
+    const other = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list: async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]),
+      load: broken, headers: headersFrom(all), read: openAll(async (input) => verdict(input)) as never });
+    expect(broken).toHaveBeenCalledTimes(6);
+    expect(other).toMatchObject({ handled: 5, why: "Thread read: Gmail did not return the LP thread" });
+  });
+
+  it("4 Dec 2026: Toni's real reads (list, headers, thread) outlast a whole quota minute before they fail", async () => {
+    // The real default list, headers and load, through a stubbed fetch (the process boundary): every Gmail URL is
+    // refused 8 times for the per-user quota, then answers. The shared reader's 5 tries (~15 s) would fail here.
+    const refusals = new Map<string, number>();
+    const waits: number[] = [];
+    const limited = () => new Response(JSON.stringify({ error: { code: 403, errors: [{ reason: "rateLimitExceeded" }] } }), { status: 403 });
+    const b64 = (t: string) => Buffer.from(t).toString("base64url");
+    const message = { id: "m0", threadId: "t0", internalDate: String(NOW - 1000),
+      payload: { mimeType: "text/plain", headers: [{ name: "From", value: "billing@host.example" }, { name: "Subject", value: "Your payment failed" }, { name: "Date", value: "Fri, 20 Nov 2026 13:00:00 +0000" }], body: { data: b64("We could not charge your card.") } } };
+    const fetchMock = vi.fn(async (endpoint: URL) => {
+      const key = endpoint.pathname;
+      const n = refusals.get(key) ?? 0;
+      if (n < TONI_GMAIL_TRIES - 1) { refusals.set(key, n + 1); return limited(); }
+      if (key.endsWith("/messages")) return new Response(JSON.stringify({ messages: [{ id: "m0", threadId: "t0" }] }), { status: 200 });
+      if (key.endsWith("/messages/m0")) return new Response(JSON.stringify(message), { status: 200 });
+      if (key.endsWith("/threads/t0")) return new Response(JSON.stringify({ id: "t0", messages: [message] }), { status: 200 });
+      return new Response("{}", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    vi.useFakeTimers();
+    const realSet = globalThis.setTimeout;
+    try {
+      vi.spyOn(globalThis, "setTimeout").mockImplementation(((fn: () => void, ms?: number) => { if ((ms ?? 0) >= 1000) waits.push(ms!); return realSet(fn, ms); }) as never);
+      const run = scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, read: openAll(async (input) => verdict(input)) as never });
+      await vi.runAllTimersAsync();
+      const out = await run;
+      expect(out).toMatchObject({ why: null, count: 1, handled: 1 });
+      expect(out.notices.map((n) => n.id)).toEqual(["m0"]);
+    } finally { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); }
+    // The stub took effect: list, header and thread each refused 8 times, then read.
+    expect([...refusals.values()]).toEqual([8, 8, 8]);
+    expect(TONI_GMAIL_TRIES).toBe(9);
+    // One URL's 8 waits add up to more than a quota minute.
+    const perUrl = waits.reduce((a, b) => a + b, 0) / 3;
+    expect(perUrl).toBeGreaterThan(60_000);
+  });
+
   it("the full-thread exception stays narrow: one load, only for triaged candidates, bounded first", () => {
     // The validate:gmail content exception was granted for charge notices, never for opening every message in
     // a mailbox (29 Nov 2026: 2,776 full threads in one run). This pins the narrowing at the source.
@@ -237,7 +322,11 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
     expect(src).toMatch(/worth = await triageToniMessages\(\{ headers: meta, rule, read \}\)/);
     expect(src).toMatch(/headers = \(ids, access\) => toniHeaders\(ids, access\)/);
     expect(src).toMatch(/filter\(\(id\) => !done\(id\) && worth\.get\(id\) === true\)/);
-    expect(src).toMatch(/classifyToniThread\(boundThread\(await load\(threadId, access\), targets\), targets, rule, read\)/);
+    // 4 Dec 2026: the load sits in its own try (so a quota refusal is named and stops the thread reads); the one
+    // loaded thread still reaches the reader only through boundThread, and nothing else is ever passed to it.
+    expect(src).toMatch(/thread = await load\(threadId, access\);/);
+    expect(src).toMatch(/classifyToniThread\(boundThread\(thread, targets\), targets, rule, read\)/);
+    expect((src.match(/classifyToniThread\(/g) ?? []).length).toBe(2); // its definition and this one call
     expect(src).toContain('export const TRIAGE_FIELDS = "format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date";');
     expect(src).not.toMatch(/format=raw|\.snippet/);
   });
@@ -391,14 +480,21 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
     expect(planRisk([{ key: "github", state: "stop", was: null, line: "GitHub's bill could not be read (500)." }]).fixes).toHaveLength(1);
   });
 
-  it("Workers AI: a day past 9,000 neurons is named, $0.99 of overage in a month is her limit", () => {
-    expect(workersAiReading({ "2026-11-18": 1027, "2026-11-19": 34 }).state).toBe("ok");
-    const hot = workersAiReading({ "2026-11-19": 34, "2026-11-20": 29_072 });
-    expect(hot.state).toBe("alert");
-    expect(hot.line).toContain("2026-11-20");
-    expect(hot.line).toContain("$0.21");
-    const limit = workersAiReading({ "2026-11-15": 112_937, "2026-11-20": 9_500 });
-    expect(limit.line).toContain("$0.99 limit");
+  it("Workers AI: both accounts counted; under $10 of overage in a month is fine, at $10 it alerts (ruling 30 Nov 2026)", () => {
+    // 29,072 neurons on 20 Nov was an alert under the old $0.99 aim; under $10 a month it is fine.
+    const fine = workersAiReading({ main: { "2026-11-19": 34, "2026-11-20": 29_072 }, cf2: { "2026-11-20": 9_000 } });
+    expect(fine.state).toBe("ok");
+    expect(fine.line).toContain("$0.21");
+    expect(fine.line).toContain("second account 9,000 neurons, $0.00 over");
+    // $10.00 exactly: 10,000 + 909,091 neurons in one day is 1000.0001 cents of overage.
+    const at = workersAiReading({ main: { "2026-11-15": 919_091 }, cf2: null });
+    expect(at.state).toBe("alert");
+    expect(at.line).toContain("$10.00");
+    expect(at.line).toContain("second account not read");
+    // The two accounts add up: neither alone is over, together they are.
+    const split = workersAiReading({ main: { "2026-11-15": 500_000 }, cf2: { "2026-11-15": 500_000 } });
+    expect(split.state).toBe("alert");
+    expect(workersAiReading({ main: null, cf2: null }).state).toBe("stop");
     expect(workersAiReading(null).state).toBe("stop");
   });
 
@@ -458,6 +554,21 @@ describe("outcome alarms: a live result past its floor is said the same morning,
     raw = 7;
     await outcomeAlarms({ sc, state, ctx: {}, today: "2026-11-22", dry: false, read, write });
     expect(written[1].lines[0]).toMatch(/^Demo leads \(Spry Labs\) is back at its floor: 7/);
+  });
+
+  it("minimum rows: nothing on track to watch is a named stop that says the scorecard's mix, never a plain zero (4 Dec 2026)", async () => {
+    const errs: string[] = [];
+    const spy = vi.spyOn(console, "error").mockImplementation((s: string) => { errs.push(s); });
+    const none = { rows: { "demo-leads": { state: "Too early", record }, "other-row": { state: "No number", record } } };
+    try {
+      expect(await outcomeAlarms({ sc, state: none, ctx: {}, today: "2026-11-20", dry: false, read: async () => ({ raw: 9 }), write: () => { throw new Error("must not write"); } })).toBe(2);
+      expect(await outcomeAlarms({ sc, state: null, ctx: {}, today: "2026-11-20", dry: true, read: async () => ({ raw: 9 }), write: () => { throw new Error("must not write"); } })).toBe(2);
+    } finally { spy.mockRestore(); }
+    expect(errs[0]).toMatch(/^NAMED STOP \[ALARMS_WATCH_NOTHING\] the outcome alarms watch 0 of 2 scorecard rows \(fewer than 1\): 1 Too early, 1 No number\./);
+    expect(errs[1]).toMatch(/no judged rows at all/);
+    // The floor itself: exactly one on-track row is watched and passes.
+    expect(ALARM_MIN_ROWS).toBe(1);
+    expect(await outcomeAlarms({ sc, state, ctx: {}, today: "2026-11-20", dry: true, read: async () => ({ raw: 9 }), write: () => ({}) })).toBe(0);
   });
 
   it("rows on track but none readable is a named stop, never a quiet green", async () => {

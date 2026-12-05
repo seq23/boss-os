@@ -131,6 +131,9 @@ async function main() {
   ]);
   const ciNotices = mail.flatMap((box) => box.notices.map(githubNotice).filter(Boolean));
   for (const r of readings) console.log(`  [${r.state}] ${r.line}`);
+  // The duty's census line (duty-run.sh): messages in the window that hold a verdict, both mailboxes. Before
+  // 5 Dec 2026 it printed none, so every run was recorded as NO_OUTPUT_LINE, below its floor.
+  console.log(`OUTPUT ${mail.reduce((n, box) => n + (box.handled ?? 0), 0)} mail messages read`);
   const checkpoints = Object.fromEntries(mail.map((box) => [box.id, box.checkpoint]));
   const stop = readNothingStop(readings, "LOCKS_READ_NOTHING");
   if (stop) {

@@ -98,6 +98,22 @@ echo "[$(date +%H:%M:%S)] duty-run: $LOCAL_JOB" | tee -a "$RUN_LOG"
 # stop switch could be on.
 BRIEF_OUT="$LOG_DIR/$LOCAL_JOB-brief-$$.md"
 rm -f "$BRIEF_OUT"
+# THE BUSINESS MAP FIRST (her ruling 5 Dec 2026, KDP paused and handed to Noelle). A job whose Schedule row a
+# paused map entry lists under jobs.rows skips here, named, before anything opens a browser or asks Boss OS;
+# flipping the entry back to live resumes it. Exit 10 is the same named skip as the owner's pause below.
+# A map that cannot be read is a failure: the job is not run blind.
+if [ -d "$REPO" ]; then
+  ( cd "$REPO" && node scripts/ops/map-gate.mjs "$LOCAL_JOB" >> "$RUN_LOG" 2>&1 )
+  MRC=$?
+  if [ "$MRC" -eq 10 ]; then
+    tail -1 "$RUN_LOG"
+    exit 0
+  fi
+  if [ "$MRC" -ne 0 ]; then
+    echo "NAMED STOP [MAP_UNREAD] rc=$MRC — could not read whether the business map pauses $LOCAL_JOB. Not run. See $RUN_LOG." | tee -a "$RUN_LOG" >&2
+    exit "$MRC"
+  fi
+fi
 if [ ! -d "$REPO" ]; then
   echo "NAMED STOP [NO_REPO] $REPO — could not read the owner's settings for $LOCAL_JOB." | tee -a "$RUN_LOG" >&2
   exit 2

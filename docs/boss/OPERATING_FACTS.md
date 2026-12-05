@@ -20,10 +20,12 @@ they live in the repo, not only in someone's memory. Non-confidential. `STATUS.m
   The router applies it right after privacy and it only removes candidates; a `stop` job with no
   model ends in `NAMED STOP [NO_MODEL_FOR_JOB]`, never a weaker model's output.
 - **Gemini direct, free tier** (4 Nov 2026, migration 0338): `bk_gemini` / `prv_gemini`, host
-  `GEMINI_HOST`, secret `GEMINI_API_KEY`. Free ids are `GEMINI_FREE_MODELS` (backends.ts) and guard.ts
-  `FREE_ROUTES`; every row is `TRAINS_ON_PROMPTS`. Google Search grounding is free only on
-  `gemini-2.5-flash`, which retires **1 Dec 2026**: after that `POST /api/boss/research/person` falls
-  back to Brave Search, then the guest's fetched pages, then to "Couldn't research <name>: <reason>".
+  `GEMINI_HOST`, secret `GEMINI_API_KEY`. Free ids are `src/shared/models/chains.json`
+  `models.gemini_free`, the one list (backends.ts `GEMINI_FREE_MODELS`, guard.ts `FREE_ROUTES` and the
+  gemini.ts search list all read it); every row is `TRAINS_ON_PROMPTS`. Grounded search walks those free
+  models; `gemini-2.5-flash` retired on 1 Dec 2026 and its row is disabled (migration 0395). When every
+  free model is out, `POST /api/boss/research/person` falls back to Brave Search, then the guest's
+  fetched pages, then to "Couldn't research <name>: <reason>".
   The writer for those pages (`meeting_prep_write`, migration 0354) walks the next free Gemini models,
   then OpenRouter's free models (`MEETING_PREP_WRITERS` in jobPolicy.mjs); never a paid one.
 - **Brave Search, the second research route** (5 Nov 2026, migration 0340): `effects/braveSearchClient.ts`,

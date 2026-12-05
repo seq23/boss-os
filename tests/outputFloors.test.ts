@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import {
   parseOutputLine, outputLine, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet,
-  staleTaskVerdict, staleTaskText, heldForReset, usualDuration, pollingHoursMs, NEVER_CLAIMED_POLLING_MS, ownerMailVerdicts, ownerMailText, errorClass,
+  staleTaskVerdict, staleTaskText, usualDuration, ownerMailVerdicts, ownerMailText, errorClass,
 } from "../src/shared/boss/alarms/rules.mjs";
+import { heldForReset, pollingHoursMs, NEVER_CLAIMED_POLLING_MS } from "../src/shared/boss/backends/parkedWait.mjs";
 import { outputProblems, migrationFloors, dutyFloorProblems } from "../scripts/ops/lib/schedule.mjs";
 
 /**
@@ -191,10 +192,24 @@ describe("a run held for a usage reset is a wait, not a fault (30 Nov 2026, alar
     expect(v).toMatchObject({ stale: false, why: "waiting_for_reset", until: reset });
     expect(heldForReset({ parked: true, seat_exhausted_until: reset }, alarmAt)).toEqual({ held: true, until: reset });
   });
-  it("the same run with no reset, or a reset already past, is still said (the live fault keeps its voice)", () => {
+  it("the same run with no reset recorded is still said (the live fault keeps its voice)", () => {
     expect(staleTaskVerdict({ ...practice, seat_exhausted_until: null }, null, alarmAt)).toMatchObject({ stale: true, why: "never_claimed" });
     expect(staleTaskVerdict({ ...practice, seat_exhausted_until: alarmAt - 1 }, null, alarmAt)).toMatchObject({ stale: true, why: "never_claimed" });
     expect(heldForReset({ parked: true, seat_exhausted_until: alarmAt }, alarmAt).held).toBe(false);
+  });
+  it("a reset just past is a fresh wait; a reset long past is still said (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7)", () => {
+    // The run carries the reset as `claimable_from` (migration 0396). Two minutes after the reset it has
+    // waited two minutes, not the four days and fourteen hours since it was parked.
+    const justPast = reset + 2 * 60_000;
+    const fresh = staleTaskVerdict({ ...practice, seat_exhausted_until: reset, claimable_from: reset }, null, justPast);
+    expect(fresh).toMatchObject({ stale: false, why: "waiting_for_seat", waited: 2 * 60_000, after_hold: true });
+    // 12:59Z is 06:59 Central: one polling minute, then her Mac's rest 07:00-10:00 (13:00-16:00Z) adds
+    // nothing, then 10:00 Central on. Four polling hours are 00:01 + 3:59 past 16:00Z = 19:59Z; said after.
+    expect(staleTaskVerdict({ ...practice, seat_exhausted_until: reset, claimable_from: reset }, null, Date.parse("2026-12-04T19:58:00Z")).stale).toBe(false);
+    const long = staleTaskVerdict({ ...practice, seat_exhausted_until: reset, claimable_from: reset }, null, Date.parse("2026-12-04T20:01:00Z"));
+    expect(long).toMatchObject({ stale: true, why: "never_claimed", after_hold: true });
+    expect(staleTaskText({ title: "Practice — the week ahead", parked_on: "bk_codex" }, long))
+      .toBe('"Practice — the week ahead" has been waiting 7 h 02 min since its seat\'s usage reset for bk_codex to pick it up; no machine ever claimed it.');
   });
   it("only a parked run is held: a claimed run on a spent seat is judged as work", () => {
     expect(heldForReset({ parked: false, seat_exhausted_until: reset }, alarmAt)).toEqual({ held: false, until: null });

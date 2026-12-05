@@ -1,6 +1,6 @@
 #!/bin/bash
 # NOELLE, THE DIRECTOR OF GROWTH (24 Nov 2026, her words: "go - scheduled job that wakes up as a full agent";
-# brief ~/Work/tasks/noelle-builds-brief.md). What wakes is full Claude Code as Noelle (scripts/ops/noelle/persona.md
+# brief ~/Work/tasks/noelle-builds-brief.md). What wakes is full Claude Code as Noelle (scripts/ops/noelle/charter.md
 # on top of the whole rules file), working in her own home ~/Work/noelle (her working directory is the run folder:
 # the sandbox refuses .git/hooks and .git/config under it, which would stop every clone), with builder-level tools, the skills (read by
 # path) and one fresh `reviewer` per PR she opens. Her run is SANDBOXED and LOCKED (redesign 24 Nov 2026: safety by
@@ -15,16 +15,17 @@
 #   - a call from Sequoia (her email to boss@ that passed the owner check, or her message on Noelle's Boss OS
 #     page) is claimed on the next tick from 10:00 to 22:59: answered within 30 minutes (H3c). Outside that the
 #     Worker has already told her "Noelle is on it at 10:00 Central";
-#   - otherwise her daily run starts once at today's slot (slotFor: 10:00-20:58, Thursday after 14:00 is the
-#     weekly run), never after 21:00. A run that ends with nothing done gets ONE retry the same day (30 minutes
+#   - otherwise, on Sundays only (no daily run since 5 Dec 2026), her weekly run starts once at the day's slot
+#     (slotFor's hour and minute: 10:00-20:58), never after 21:00. A run that ends with nothing done gets ONE retry the same day (30 minutes
 #     on; two hours after a usage limit), told what the last try ended on and what was refused; if that retry
 #     also does nothing, or no retry fits before 21:00, Notices tells Sequoia why (her words 28 Nov 2026: "we
 #     need to make sure noelles runs dont stop"). A refused tool call never ends a run: it safely did not run,
 #     and the run is judged by its real output (noelle.mjs finish).
-# One run at a time (the lock); 200 turns; at ~200K context she writes her handoff and ends (her guard).
+# One run at a time (the lock); 200 turns across her day's sessions (noelle.mjs plan); at ~200K context she writes her handoff and ends (her guard).
 #
-# A Claude usage limit stops scheduled work and releases an owner call to the existing answer ladder.
-# The ladder answers on Workers AI or Gemini. A later scheduled tick can resume the build on Claude.
+# Her model plan (draft 3): ai-run's brain chain, every engine walled by lib/noelle-lane.mjs; a lane that is out hands
+# the same prompt to the next. Every lane out stops the run [ALL_LANES_OUT] and the next slot tries again; an owner call
+# goes to the existing answer ladder (Workers AI or Gemini).
 #
 # RULE 0: her last line `OUTPUT: <n> done …` or `NAMED STOP [CODE]` decides (noelle.mjs finish); nothing done is
 # never exit 0, except a tick that is not due (WAIT/HELD), which says why.
@@ -47,7 +48,7 @@ DAY="${NOELLE_DAY:-$(TZ=America/Chicago date +%F)}"
 NOW="${NOELLE_NOW:-$(TZ=America/Chicago date +%H:%M)}"
 MARK="$RUNS/$DAY.json"
 say() { echo "[$(date +%H:%M:%S)] $*" | tee -a "${RUN_LOG:-$LOG_DIR/ticks.log}"; }
-# Her recipes file's content hash, or "missing" (her own how-tos, persona "Level up your own craft"). Same content = same hash,
+# Her recipes file's content hash, or "missing" (her own how-tos, charter "Memory and receipts"). Same content = same hash,
 # so a touch or an unchanged rewrite never counts as a change.
 recipes_hash() { [ -f "$1" ] || { echo missing; return 0; }; shasum -a 256 < "$1" 2>/dev/null | cut -c1-64; }
 step() { (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs "$@") 2>&1 | tee -a "$RUN_LOG"; return "${PIPESTATUS[0]}"; }
@@ -87,6 +88,13 @@ if [ -z "$CALL" ]; then
 fi
 RUN_LOG="$LOG_DIR/$DAY-${SLOT//:/}-$$.log"
 mkdir -p "$WORK"
+# HER WEEK (her ruling 5 Dec 2026): in weekly mode the Sunday slot is one expert run per focus business
+# (scripts/ops/noelle-weekly.mjs), not the daily sessions; its last line decides, a stop is never exit 0.
+if [ -z "$CALL" ] && [ "$KIND" = "week" ]; then
+  (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle-weekly.mjs week --date "$DAY") 2>&1 | tee -a "$RUN_LOG"; WRC="${PIPESTATUS[0]}"
+  if [ "$WRC" = 0 ]; then node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; else node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped WEEK_STOPPED "$TRY" "$WORK"; fi
+  exit "$WRC"
+fi
 NOELLE_RUN_ID="noelle-${WORK##*/}-$TRY"; NOELLE_TRY="$TRY"; export NOELLE_RUN_ID NOELLE_TRY
 
 # Every end of a started run is recorded: on this Mac (the next tick reads it) and on Boss OS.
@@ -141,6 +149,10 @@ for _ in $(seq 1 50); do [ -S "$BROKER_SOCK" ] && break; /bin/sleep 0.2; done
 
 say "=== Noelle ${CALL:+called }$KIND run, slot $SLOT, try $TRY${RESUME:+ (resume)} ==="
 export NOELLE_HOME="$NHOME" NOELLE_REPO="$REPO" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard"
+# The guard's copy of her run folder (noelle.mjs keepDir; the #707 review): her plan, prompt files, reviewer agent and
+# each session's marks and logs live here, where her sandbox cannot write; nothing this script hands Claude or judges
+# is read from $WORK, which she can.
+KEEP="$NOELLE_GUARD_DIR/runs/${WORK##*/}"
 if ! local_step persona "$WORK" "${LAST_TRY:-}"; then
   WHY="$(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)"
   case "$WHY" in
@@ -149,11 +161,8 @@ if ! local_step persona "$WORK" "${LAST_TRY:-}"; then
   esac
 fi
 
-if [ -n "$CALL" ]; then
-  KICK="This is a light wake. Use the owner notes, handoff and the relevant playbook, then reply and rewrite the handoff."
-else
+if [ -z "$CALL" ]; then
   step reads "$WORK" || stopped NO_READS "NAMED STOP [NO_READS] her reads could not be gathered; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
-  KICK="This is your $KIND run. Use the owner notes, handoff, latest note, playbooks and today's summary. Rewrite the handoff when you end."
 fi
 
 # Her temp is hers (the #574 review's S2, 27 Nov 2026): her sandbox denies reads of /tmp, /private/tmp and
@@ -162,36 +171,64 @@ fi
 # ~/Work/noelle/claude-<uid> (seen in the locked TEST run of 27 Nov 2026). Claude Code keeps <root>/claude-<uid> to
 # 44 bytes and past that falls back, silently, to the shared /tmp/claude-<uid>: that is a stop, never a quiet fallback.
 NTMP="$WORK/tmp"
+# Claude Code itself (outside her walls) writes its temp files here, so a link her last try planted is never followed.
+[ ! -L "$NTMP" ] || stopped RUN_FILE_REFUSED "NAMED STOP [RUN_FILE_REFUSED] her run folder's tmp is a link; Claude Code's own temp files would follow it" 6
 mkdir -p -m 700 "$NTMP" || stopped NO_TMPDIR "NAMED STOP [NO_TMPDIR] her run folder's tmp could not be made" 6
 CC_TMP_ROOT="$NHOME/claude-$(id -u)"
 [ "${#CC_TMP_ROOT}" -le 44 ] || stopped TMPDIR_TOO_LONG "NAMED STOP [TMPDIR_TOO_LONG] $CC_TMP_ROOT is ${#CC_TMP_ROOT} bytes; past 44 Claude Code puts her temp in the shared /tmp" 6
 
-SESSION_LOG="$WORK/session.log"
+SESSION_LOG="$KEEP/session.log"
 RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
-SID="$(uuidgen | tr 'A-Z' 'a-z')" || stopped NO_SESSION_ID "NAMED STOP [NO_SESSION_ID] uuidgen failed" 6
-# AI_RUN_NO_CREDIT=1 (N1 of the same review): a usage limit is CLAUDE_LIMIT (rc 76, the answer ladder below), never a
-# rerun on the API credit, whose run holds ANTHROPIC_API_KEY in its environment and so in her session.
-AI_RUN_NO_CREDIT=1 TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
-AI_RUN_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $MAX_TURNS --output-format json --agents $WORK/agents.json --append-system-prompt-file $WORK/persona-full.md" \
-"$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$SESSION_LOG" -- "$KICK" >> "$RUN_LOG" 2>&1
-RC=$?
-say "=== her session (Claude, $MODEL) exited rc=$RC ==="
+# HER DAY AS SHORT SESSIONS (phase 3, step 5; her yes 4 Dec 2026): her playbooks are issued their versions and her
+# day planned (noelle.mjs plan: triage, the 4-week judging, the Monday review as a draft for Simone, the 3 focus
+# bets, autopilot businesses whose trigger fired; a session that does not fit her turn budget is a named stop). Then
+# one session at a time (noelle.mjs next): each its own session id, its own turn cap, and its own system prompt
+# (her charter plus that business's playbook and version). A row whose lanes are all out stops there; combine
+# judges every session and finish judges the day.
+step plan "$WORK" "$MAX_TURNS" || stopped NO_PLAN "NAMED STOP [NO_PLAN] her day could not be planned; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
+# HER MODEL PLAN (draft 3, her yes 4 Dec 2026: "ok yes go with draft 3"): ai-run's brain chain, the plan's
+# high-stakes order: Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini 4 Neon XHigh -> Codex -> the capped
+# Claude API, last. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
+# walls around agy, her Codex profile, each probed before it starts; her commands never see the API key.
+LANES="$REPO/scripts/ops/lib/noelle-lane"
+KICK="Do the session named at the end of your system prompt (THIS SESSION), using the owner notes, handoff, latest note and that session's playbook. Rewrite the handoff when you end."
+for _ in $(seq 1 20); do
+  NEXT="$(node "$REPO/scripts/ops/noelle.mjs" next "$WORK" 2>>"$RUN_LOG")"; NRC=$?
+  [ "$NRC" = 1 ] && break
+  [ "$NRC" = 0 ] || { say "NAMED STOP [PLAN_NEXT_FAILED] the next session could not be set up: $(echo "$NEXT" | grep 'NAMED STOP' | tail -1)"; break; }
+  # Exactly "<id> <turns>" or the row stops (noelle_session_line): a line that could carry a path or a flag never runs.
+  LINE="$(noelle_session_line "$NEXT")" || { say "$LINE"; break; }
+  read -r SESS STURNS <<< "$LINE"
+  SID="$(uuidgen | tr 'A-Z' 'a-z')" || { say "NAMED STOP [NO_SESSION_ID] uuidgen failed"; break; }
+  say "=== session $SESS ($STURNS turns) ==="
+  NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $KEEP/agents.json --append-system-prompt-file $KEEP/$SESS/persona-full.md" \
+  AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" AI_RUN_AGY_BIN="$LANES/agy.mjs" AI_RUN_CODEX_BIN="$LANES/codex.mjs" \
+  TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
+  "$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$KEEP/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1
+  RC=$?
+  echo "$RC" > "$KEEP/$SESS/rc"
+  # Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
+  claude_transcript "$SID" > "$KEEP/$SESS/transcript.path"
+  say "=== session $SESS (first lane Claude $MODEL) exited rc=$RC ==="
+  case "$RC" in 75|76) say "every lane of her model plan is out; the rest of today's sessions wait"; break ;; esac
+done
+COMBINED="$(local_step combine "$WORK")" || stopped NO_COMBINE "NAMED STOP [NO_COMBINE] her sessions could not be judged together; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
 # RECIPES_CHANGED only when her session really changed plays/recipes.md (the #622 Outcome reads recipes.log, which every
 # run's latest.log would not keep): the content hash before and after, never "it ran".
 RECIPES_AFTER="$(recipes_hash "$NHOME/plays/recipes.md")"
 [ "$RECIPES_BEFORE" = "$RECIPES_AFTER" ] || say "RECIPES_CHANGED plays/recipes.md ${RECIPES_BEFORE:0:12} -> ${RECIPES_AFTER:0:12} ($(wc -l < "$NHOME/plays/recipes.md" 2>/dev/null | tr -d ' ') lines)" | tee -a "$LOG_DIR/recipes.log" >/dev/null
-# Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
-TRANSCRIPT="$(claude_transcript "$SID")"
+TRANSCRIPT="$KEEP/transcript.jsonl"
 
+# Every lane out and nothing done (combine says LANES_OUT): ALL_LANES_OUT, the day's work waits for the next slot.
 FINISH_MODE=""
-[ "$RC" -ne 76 ] || FINISH_MODE="usage-limited"
+case "$COMBINED" in *LANES_OUT*) FINISH_MODE="lanes-out" ;; esac
 step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
 [ -n "$CALL" ] && exit "$FRC"
 case "$FRC" in
   0) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; exit 0 ;;
   6) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped NO_RETRY_LEFT 2 "$WORK"; exit 6 ;;
-  *) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$([ "$RC" -eq 76 ] && echo CLAUDE_LIMIT || echo RUN_STOPPED)" "$TRY" "$WORK"; exit "$FRC" ;;
+  *) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped "$([ "$FINISH_MODE" = lanes-out ] && echo ALL_LANES_OUT || echo RUN_STOPPED)" "$TRY" "$WORK"; exit "$FRC" ;;
 esac
 }
 

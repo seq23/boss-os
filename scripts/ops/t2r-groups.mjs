@@ -266,6 +266,33 @@ export function groupsOutputLine(out) {
   return out.ready === null ? null : outputLine(out.ready, "groups ready to write to");
 }
 
+/** Error codes that mean "the network gave no answer" (DNS, reset, refused, timeout), from Node and undici. */
+const NETWORK_CODES = new Set(["ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "EPIPE", "ENETUNREACH",
+  "EHOSTUNREACH", "ENETDOWN", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET", "UND_ERR_HEADERS_TIMEOUT", "UND_ERR_BODY_TIMEOUT"]);
+
+/** A call that got no answer at all (her Mac's wifi dropped, Boss OS or Supabase unreachable), never a refusal. */
+export function isNetworkFailure(e) {
+  return (e instanceof TypeError && e.message === "fetch failed") || NETWORK_CODES.has(e?.code) || NETWORK_CODES.has(e?.cause?.code)
+    || e?.name === "AbortError" || e?.name === "TimeoutError";
+}
+
+/**
+ * HOW A RUN THAT THREW ENDS (4 Dec 2026: "t2r-groups stopped: fetch failed" after NeverBounce, no named stop).
+ * A network failure is retryable (exit 75, NAMED STOP [FETCH_FAILED]); a retry loses and repeats nothing:
+ * NeverBounce verdicts are cached on disk before they are posted, the Worker records a verdict only on a
+ * group still 'found', a group's code is kept so a retry makes the same one, queueing takes only groups
+ * with no prospect yet, and this job sends no mail itself (the Worker's outreach tick does).
+ * Anything else is a real fault: exit 1 with its own message.
+ */
+export function stopFor(e) {
+  const msg = e?.message ?? String(e);
+  if (isNetworkFailure(e)) {
+    const why = e?.cause?.code ?? e?.cause?.errors?.[0]?.code ?? e?.code ?? e?.cause?.message ?? "no answer";
+    return { code: 75, line: `NAMED STOP [FETCH_FAILED] a network call got no answer (${msg}; ${why}); nothing is lost or sent twice, the next run carries on from here.` };
+  }
+  return { code: 1, line: `t2r-groups stopped: ${msg}` };
+}
+
 async function main() {
   const live = process.argv.includes("--live");
   const api = await bossApi();
@@ -277,5 +304,5 @@ async function main() {
   if (r.stops.length) process.exitCode = 1;
 }
 if (import.meta.url === `file://${process.argv[1]}`) {
-  main().catch((e) => { console.error(`t2r-groups stopped: ${e?.message ?? e}`); process.exitCode = 1; });
+  main().catch((e) => { const stop = stopFor(e); console.error(stop.line); process.exitCode = stop.code; });
 }

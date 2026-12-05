@@ -65,6 +65,24 @@ exit 0`
   w("gh", `[ "$1" = auth ] && exit 0; exit 0`);
   w("curl", `printf 200`);
   writeFileSync(join(bin, "ai-run"), FAKE_AI_RUN.replace("#!/bin/bash\n", `#!/bin/bash
+echo "role=$2 no_credit=\${AI_RUN_NO_CREDIT:-} routine=\${AI_RUN_ROUTINE:-} codex_only=\${AI_RUN_NO_CLAUDE_FALLBACK:-} worker=\${AI_RUN_WORKER:-}" >> "$HOME/ai-run-calls.log"
+# The real ai-run's model-plan chain (seq-bin tests/test-ai-run.sh proves its lane order), in its own words.
+case "\${FAKE_AI_RUN_CHAIN:-}" in
+  agy_answered)
+    echo "ai-run: lane codex could not answer (CODEX_LIMIT: resets unknown (Codex gave no reset time: You've hit your usage limit)); next lane: agy:gemini-4-neon-high."
+    mkdir -p "$BOSS_OS_SITE_AUDIT_DIR"; echo '{"findings":[]}' > "$BOSS_OS_SITE_AUDIT_DIR/findings.json"
+    echo "AHREFS-AUDIT-COMPLETE: projects=1 fixed=1 surfaced=0 off_limits=0 no_repo=0 ahrefs_side=0 ahrefs_credits=0 client_repo=0 in_flight=0"
+    exit 0 ;;
+  all_out)
+    echo "ai-run: lane codex could not answer (CODEX_LIMIT: resets Dec 10th 9:00 AM — the work waits for the reset); next lane: agy:gemini-4-neon-high."
+    echo "ai-run: lane agy:gemini-4-neon-high could not answer (AGY_LIMIT: agy usage shows Gemini Models Weekly Limit Remaining 0%, resets 2026-12-09T13:08:57Z — skipped, not called); next lane: agy:claude-sonnet-5-5-high."
+    echo "ai-run: lane agy:claude-sonnet-5-5-high could not answer (AGY_LIMIT: agy usage shows Claude and GPT models Weekly Limit Remaining 0%, resets 2026-12-09T17:00:09Z — skipped, not called); next lane: claude."
+    echo "NAMED STOP [CLAUDE_LIMIT] resets 7am (America/Chicago) — the work waits for the reset; every lane was tried (codex CODEX_LIMIT, agy:gemini-4-neon-high AGY_LIMIT, agy:claude-sonnet-5-5-high AGY_LIMIT)."
+    exit 76 ;;
+  codex_wait)
+    echo "NAMED STOP [WAIT_FOR_CODEX_RESET] Codex resets 10:04 AM (within 24 hours) and every free lane is out (codex CODEX_LIMIT, agy:gemini-4-neon-high AGY_LIMIT, agy:claude-sonnet-5-5-high AGY_LIMIT); this routine run waits for Codex instead of using Claude."
+    exit 75 ;;
+esac
 if [ "\${FAKE_AI_RUN_UNTIMED_LIMIT:-0}" = 1 ]; then
   echo "Usage limit reached"
   exit 1
@@ -108,6 +126,35 @@ function runFixer(opts: { claudeSignedIn: boolean; mode: "usage_limit" | "comple
     claudeRan: existsSync(claudeRanLog),
   };
 }
+
+describe("ahrefs-audit-fix.sh on her model plan's worker chain (4 Dec 2026)", () => {
+  it("the repair reaches ai-run as routine worker work with the API credit off and nothing pinning one engine; a pass a later lane finished is accepted", () => {
+    const { rc, out, home } = runFixer({ claudeSignedIn: false, mode: "usage_limit", extra: { FAKE_AI_RUN_CHAIN: "agy_answered" } });
+    const calls = readFileSync(join(home, "ai-run-calls.log"), "utf8").trim().split("\n");
+    expect(calls).toContain("role=worker no_credit=1 routine=1 codex_only= worker=");
+    expect(calls.every((c) => c.includes("no_credit=1")), calls.join("\n")).toBe(true);
+    expect(out).not.toMatch(/AI_USAGE_EXHAUSTED|AUDIT_DID_NOT_COMPLETE|CODEX_LIMIT\] resets/);
+    expect(rc, out).not.toBe(13);
+  }, 60000);
+
+  it("every lane out (Codex, both Antigravity lanes, Claude): NAMED STOP [AI_USAGE_EXHAUSTED] naming the chain, exit 13, retry at Claude's reset — never 0", () => {
+    const { rc, out, retryAfter } = runFixer({ claudeSignedIn: false, mode: "usage_limit", extra: { FAKE_AI_RUN_CHAIN: "all_out" } });
+    expect(rc, out).toBe(13);
+    expect(out).toMatch(/NAMED STOP \[AI_USAGE_EXHAUSTED\] every lane of the model plan's worker chain is out of usage \(ai-run: \[CLAUDE_LIMIT\] resets 7am .*agy:claude-sonnet-5-5-high AGY_LIMIT.*\); the next run retries at 7am\./);
+    const retry = readFileSync(retryAfter, "utf8").trim();
+    expect(retry).toMatch(/^\d+ 7am$/);
+    const at = new Date(Number(retry.split(" ")[0]) * 1000);
+    expect([at.getHours(), at.getMinutes()]).toEqual([7, 0]);
+    expect(at.getTime()).toBeGreaterThan(Date.now());
+  }, 60000);
+
+  it("routine work waiting for Codex (WAIT_FOR_CODEX_RESET, exit 75): CODEX_LIMIT with Codex's reset, exit 13, retry written at that time", () => {
+    const { rc, out, retryAfter } = runFixer({ claudeSignedIn: false, mode: "usage_limit", extra: { FAKE_AI_RUN_CHAIN: "codex_wait" } });
+    expect(rc, out).toBe(13);
+    expect(out).toMatch(/NAMED STOP \[CODEX_LIMIT\] resets 10:04 AM/);
+    expect(readFileSync(retryAfter, "utf8").trim()).toMatch(/^\d+ 10:04 AM$/);
+  }, 60000);
+});
 
 describe("ahrefs-audit-fix.sh: the sentinel is a result, not the prompt's own template", () => {
   it("codex echoes the template sentinel and hits its usage limit: CODEX_LIMIT with its reset, exit 13 (retried), no stack, never judged complete, no Claude", () => {

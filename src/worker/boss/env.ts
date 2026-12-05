@@ -46,6 +46,8 @@ export interface Env extends WorkerReadingCredentials {
   GSC_SERVICE_ACCOUNT_JSON?: string;
   /** R3: AES-256 key (base64, 32 bytes) for keys she emails as `SECRET NAME=value`. Absent → the door fails closed. */
   BOSS_OS_SECRET_HANDOFF_KEY?: string;
+  /** The model ledger's machine door (routes/modelLedger.ts): a shared token West Peek Network OS sends as Bearer. Absent → that door refuses. */
+  BOSS_LEDGER_TOKEN?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_ID?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_SECRET?: string;
   BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT?: string;

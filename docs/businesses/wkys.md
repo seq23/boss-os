@@ -1,8 +1,8 @@
 # We Keep You Spry: playbook
 
-Owner: Celeste, General Manager, We Keep You Spry. Brain: `wkys` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`wkys`).
+Owner: Noelle, Growth Director (her ruling 4 Dec 2026: every business-kit owner folds into Noelle). Brain: `wkys` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`wkys`).
 
-To give Celeste work: write to celeste@sequoiataylor.com, or put #celeste on a card. It becomes her task, through the same intake as every other seat.
+To give this business work: write to noelle@sequoiataylor.com, or put #noelle on a card. Noelle is off until Sequoia switches her on, so until then Simone takes it, with a note saying so; the daily loop below is a read-only script and runs either way.
 
 ## What it is for
 Her private AI enablement business, the one where clients pay her: we build it, we teach you, you own it. The work now is search first: the site, its landing pages and the Assessment form as every page's one action.

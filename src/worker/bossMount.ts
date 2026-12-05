@@ -13,7 +13,7 @@
  * while the two are being reconciled, and every Boss route keeps the path its own tests use.
  */
 import type { Env } from "./env";
-import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra } from "./boss/index";
+import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra, runModelUsage as runBossModelUsage } from "./boss/index";
 import { OPERATIONS_ENABLED, operatingStopped } from "./boss/lib/operatingStop";
 import type { Env as BossEnv, TaskMessage } from "./boss/env";
 import { handleTask, handleDeadLetter } from "./boss/queue/consumer";
@@ -102,6 +102,8 @@ export function toBossEnv(env: Env): BossEnv {
     GSC_SERVICE_ACCOUNT_JSON: env.GSC_SERVICE_ACCOUNT_JSON,
     // R3: the secret door's key. Omitted here, the door would be declared and fail closed forever.
     BOSS_OS_SECRET_HANDOFF_KEY: env.BOSS_OS_SECRET_HANDOFF_KEY,
+    // The model ledger's machine door. Omitted here, Network OS's Claude calls would all be refused.
+    BOSS_LEDGER_TOKEN: env.BOSS_LEDGER_TOKEN,
     BOSS_SIMONE_GOOGLE_CLIENT_ID: env.BOSS_SIMONE_GOOGLE_CLIENT_ID,
     BOSS_SIMONE_GOOGLE_CLIENT_SECRET: env.BOSS_SIMONE_GOOGLE_CLIENT_SECRET,
     BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT: env.BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT,
@@ -334,4 +336,4 @@ export async function drainBossTasks(
   return { ran, failed, dead, ...(reaped ? { reaped } : {}) };
 }
 
-export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra };
+export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage };

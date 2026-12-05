@@ -4,6 +4,7 @@ import REPOS from "@shared/boss/maps/repos.json";
 import { scheduleRepos } from "@shared/boss/maps/chain.mjs";
 import { FromRepoLine, repoOnly } from "./Maps";
 import { slotWords } from "@shared/boss/schedule/clock.mjs";
+import { mapEntries, findEntry, reasonOf } from "@shared/boss/businessMap.mjs";
 
 /**
  * THE SCHEDULE (owner approved the rebalanced week, 1 Nov 2026: "a Schedule page in Boss OS, next to
@@ -19,6 +20,8 @@ import { slotWords } from "@shared/boss/schedule/clock.mjs";
 export interface ScheduleRow {
   id: string; name: string; what: string; business: string; brand?: string; system: string;
   slots: string[]; emails: boolean; heavy: boolean;
+  /** Why it is switched off (her pause, a parked repo); held to GitHub's live workflow state by schedule-check.mjs. */
+  paused?: string;
   trigger: { duty?: string; launchd?: string[]; repo?: string; file?: string; crons?: string[]; wpos?: string; clock?: string; event?: string };
 }
 export interface WeekItem { time: string; tag: string; text: string; emails: boolean; refs: string[]; pending?: boolean }
@@ -38,7 +41,14 @@ export const SCHEDULE = manifest as unknown as ScheduleManifest;
 export function summaryLine(s: ScheduleManifest = SCHEDULE): string {
   const lines = s.week.reduce((a, d) => a + d.items.length, 0);
   const mails = s.week.reduce((a, d) => a + d.items.filter((i) => i.emails).length, 0);
-  return `Your week, one theme a day: ${lines} weekly jobs, ${mails} of them email you. All times are Central. ${s.rows.length} scheduled jobs in all, listed at the bottom.`;
+  const paused = s.rows.filter((r) => r.paused).length;
+  return `Your week, one theme a day: ${lines} weekly jobs, ${mails} of them email you. All times are Central. ${s.rows.length} scheduled jobs in all${paused ? ` (${paused} paused)` : ""}, listed at the bottom.`;
+}
+
+/** A line of the week is paused when every job it names is paused (a line naming no job never is). */
+export function itemPaused(it: Pick<WeekItem, "refs">, s: ScheduleManifest = SCHEDULE): boolean {
+  const paused = new Set(s.rows.filter((r) => r.paused).map((r) => r.id));
+  return it.refs.length > 0 && it.refs.every((id) => paused.has(id));
 }
 
 function Tag({ tag }: { tag: string }) {
@@ -56,6 +66,22 @@ export function firedBy(r: { system: string; trigger: { clock?: string } }): str
 export function jobTitle({ brand, name }: Pick<ScheduleRow, "brand" | "name">): string {
   if (!brand || name.toLowerCase().includes(brand.toLowerCase())) return name;
   return `${brand}: ${name}`;
+}
+
+/**
+ * A business's label with its status from the one business map (business-map.json, redo plan item 7): "Brokerage ·
+ * paused until Fri 11 Dec 2026 — …". A live business is its label alone; a key the map does not know says so.
+ */
+export function businessWords(key: string): string {
+  const label = SCHEDULE.businesses.find((b) => b.key === key)?.label ?? key;
+  const e = findEntry(key);
+  if (!e) return `${label} · not on the business map`;
+  return e.status === "live" ? label : `${label} · ${e.status} ${reasonOf(e)}`;
+}
+
+/** Every business, unit, agent and switch the map holds that is not live, one line each, in the map's words. */
+export function notLiveLines(): string[] {
+  return mapEntries().filter((e) => e.status !== "live").map((e) => `${e.label}: ${e.status} ${reasonOf(e)}`);
 }
 
 export function Schedule() {
@@ -82,6 +108,7 @@ export function Schedule() {
                   <div className="schedule-body">
                     <Tag tag={it.tag} />
                     <span className="schedule-text">{it.text}</span>
+                    {itemPaused(it) ? <span className="pill" data-testid="schedule-item-paused">Paused</span> : null}
                     {it.emails ? <span className="schedule-mail">✉ emails you</span> : null}
                   </div>
                 </div>
@@ -90,6 +117,10 @@ export function Schedule() {
           </details>
         );
       })}
+      <details className="brain-expander email-map-business" data-testid="schedule-not-live">
+        <summary><span className="email-map-business-name">Paused, parked or off</span><span className="email-map-count">{notLiveLines().length} from the business map — tap to open ▾</span></summary>
+        <ul className="schedule-list">{notLiveLines().map((t, i) => <li key={i}>{t}</li>)}</ul>
+      </details>
       <details className="brain-expander email-map-business" data-testid="schedule-every-day">
         <summary><span className="email-map-business-name">Every day</span><span className="email-map-count">Not moving — tap to open ▾</span></summary>
         <ul className="schedule-list">{SCHEDULE.everyDay.map((t, i) => <li key={i}>{t}</li>)}</ul>
@@ -110,10 +141,11 @@ export function Schedule() {
               <div className="brain-cards">
                 {rows.map((r) => (
                   <div key={r.id} className="brain-card email-map-card" data-testid={`schedule-job-${r.id}`}>
-                    <span className="email-map-what">{jobTitle(r)}</span>
+                    <span className="email-map-what">{jobTitle(r)}{r.paused ? <> <span className="pill" data-testid="schedule-paused-job">Paused</span></> : null}</span>
                     <span className="brain-card-line">{r.what}</span>
-                    <span className="brain-card-line">{r.slots.map(slotWords).join(" · ")}</span>
-                    <span className="email-map-runs">{SCHEDULE.businesses.find((b) => b.key === r.business)?.label ?? r.business}{r.emails ? " · emails you" : ""}{r.heavy ? " · heavy" : ""}{firedBy(r)}</span>
+                    {r.paused ? <span className="brain-card-line">{r.paused}</span> : null}
+                    <span className="brain-card-line">{r.paused ? `Not running (was ${r.slots.map(slotWords).join(" · ")})` : r.slots.map(slotWords).join(" · ")}</span>
+                    <span className="email-map-runs">{businessWords(r.business)}{r.emails ? " · emails you" : ""}{r.heavy ? " · heavy" : ""}{firedBy(r)}</span>
                   </div>
                 ))}
               </div>
