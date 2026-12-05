@@ -394,7 +394,7 @@ const SNAPSHOT_TABLES = [
   // survive a restore, or a rebuilt database would write to them a second time.
   "pnp_outreach_prospects",
   // The model ledger (0389): the month's Claude API spend must survive a restore, or a rebuilt database
-  // would forget the $50 cap was already reached and spend it a second time.
+  // would forget the monthly cap was already reached and spend it a second time.
   "claude_api_ledger", "model_calls", "cloudflare_ai_usage",
 ] as const;
 

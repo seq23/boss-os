@@ -58,7 +58,7 @@ export function capDecision({ totalCents, enforced }) {
 
 /** The once-a-month Notices line at the warn mark. One sentence (Done for you keeps the first). */
 export function claudeApiWarnLine(month, totalCents) {
-  return { key: `claude-api:warn:${month}`, text: `The Claude API has used ${dollars(totalCents)} of its ${dollars(CLAUDE_API_CAP.stopCents)} this month, the halfway mark, and it stops by itself at ${dollars(CLAUDE_API_CAP.stopCents)} until the 1st.` };
+  return { key: `claude-api:warn:${month}`, text: `The Claude API has used ${dollars(totalCents)} of its ${dollars(CLAUDE_API_CAP.stopCents)} this month; it stops by itself at ${dollars(CLAUDE_API_CAP.stopCents)} until the 1st.` };
 }
 
 /** Workers AI overage in cents for one account's { "YYYY-MM-DD": neurons }. */

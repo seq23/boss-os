@@ -640,7 +640,7 @@ async function main() {
   readings.push(...[await readCloudflareUsage(now)].flat());
   readings.push(...(await readStripe(now)));
   // The model ledger: ai-run's and talk's Claude API spend from the usage log, and anything queued offline, posted
-  // daily so the $25 Notices line never waits for the next credit run (scripts/ops/lib/model-ledger.mjs).
+  // daily so the $150 Notices line never waits for the next credit run (scripts/ops/lib/model-ledger.mjs).
   if (!DRY) {
     const synced = await macLedger(process.env).sync().catch((e) => ({ error: String(e?.message ?? e).slice(0, 120) }));
     console.log(`  model ledger: ${synced.error ? `not synced (${synced.error})` : `${synced.spend} spend and ${synced.calls} call rows posted`}`);
