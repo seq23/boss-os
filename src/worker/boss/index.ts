@@ -11,7 +11,7 @@ import { employees } from "./routes/employees";
 import { tasks } from "./routes/tasks";
 import { intake } from "./routes/intake";
 import { models } from "./routes/models";
-import { modelLedger } from "./routes/modelLedger";
+import { modelLedger, ledgerMachineRequest } from "./routes/modelLedger";
 import { memory, runPromotionSweep } from "./routes/memory";
 import { vault, takeSnapshot, pruneSnapshots } from "./routes/vault";
 import {
@@ -154,6 +154,8 @@ app.use("/api/*", async (c, next) => {
   if (c.req.path === BACKLINK_ORDERS_PATH && c.req.method === "GET") return next();
   // Noelle's run on her Mac (context, done, notice, ledger, call): the same token, checked in routes/growth.ts.
   if (NOELLE_PATHS.has(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path)) return next();
+  // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
+  if (ledgerMachineRequest(c.req.path, c.req.header("authorization"))) return next();
   return requireSession(c, next);
 });
 
