@@ -33,3 +33,6 @@ export const ASK_FIRST_SITES: readonly string[];
 export const NO_GROWTH_WORK: readonly string[];
 export const SCOOTER_YES: readonly string[];
 export const RECAP_ONLY: readonly string[];
+export function scooterAddress(friendsMd: unknown): string | null;
+export const SCOOTER_SUBJECT: string;
+export function scooterReply(input: { from?: string; subject?: string; body?: string }, friendsMd: unknown): { label: string; items: number; words: string } | null;

@@ -1,4 +1,5 @@
 import { fileSimoneMessage, SIMONE, type SimoneMessage } from "../agents/simone";
+import { fileScooterReply, SCOOTER_SUBJECT_TEST } from "../growth/playbookNotes";
 import { replyAllRecipients } from "../../../shared/boss/mail/replyNeed.mjs";
 import { refsIn } from "../../../shared/boss/mail/plain.mjs";
 import type { Env } from "../env";
@@ -607,6 +608,17 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
     }
     await env.DB.prepare(`UPDATE boss_inbound_mail SET object_key = ?, errand_reply = ? WHERE id = ?`).bind(externalKey, errandReply, mailId).run();
   };
+  // SCOOTER'S REPLY TO NOELLE'S HELD ITEMS (Top Barz, her ruling 5 Dec 2026): from the address the friends brain's Settled
+  // decisions name, DMARC-proven, on that email's subject. Simone files his words verbatim as his reply on Top Barz's
+  // playbook (growth/playbookNotes.ts fileScooterReply); nothing runs and nothing is sent back from here.
+  if (externalSender && dmarc && fromLine && !viaConsole && !errand && SCOOTER_SUBJECT_TEST(subject)) {
+    const filed = await fileScooterReply(env, { from: sender, subject, body: externalText, mailId, now }).catch(() => null);
+    if (filed) {
+      await recordArrival("SCOOTER_REPLY", filed.where);
+      await keepExternal();
+      return { mailId, outcome: "SCOOTER_REPLY", employeeId: SIMONE, taskId: null, reply: null };
+    }
+  }
   const admitted = !authorised && !errand ? await env.DB.prepare(`SELECT address FROM boss_mail_senders WHERE address = ?`).bind(sender).first() : null;
   if (errand || admitted) {
     const text = externalText || "This email is too large to show here. Tap View the original email to read it.";

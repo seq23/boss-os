@@ -1,4 +1,6 @@
 import type { Env } from "../env";
+import { scooterReply, SCOOTER_SUBJECT, SCOOTER_YES } from "../../../shared/boss/growth/weekly.mjs";
+import { brainMd } from "./run";
 import { newId, sha256Hex } from "../lib/id";
 import { AppError, badRequest, notFound } from "../lib/http";
 import { dayIdInZone } from "../../../shared/boss/timezone";
@@ -103,4 +105,19 @@ export async function saveStrategy(env: Env, input: { business: string; edit: { 
       throw err;
     }
   }
+}
+
+/**
+ * SCOOTER'S REPLY ON TOP BARZ'S HELD ITEMS (her ruling 5 Dec 2026: Top Barz's public-facing work waits on his yes).
+ * Identity and structure in code (scooterReply: his address from the live friends brain's Settled decisions, the held-items
+ * subject, words above the quote); his words are filed verbatim and dated on Top Barz's playbook as his reply, which
+ * Noelle's next run reads. → { where } or null when it is not his reply to that email.
+ */
+export const SCOOTER_SUBJECT_TEST = (subject: string) => String(subject ?? "").includes(SCOOTER_SUBJECT);
+export async function fileScooterReply(env: Env, input: { from: string; subject: string; body: string; mailId: string; now: number }) {
+  const friends = await brainMd(env.DB, "friends");
+  const r = scooterReply({ from: input.from, subject: input.subject, body: input.body }, friends);
+  if (!r) return null;
+  const saved = await saveNote(env, { business: SCOOTER_YES[0] ?? "topbarz", text: `Scooter's reply on the ${r.items} held item(s): ${r.words}`, by: "Scooter", via: "by email", seed: input.mailId, now: input.now });
+  return { where: `Scooter's reply filed on ${String(saved.where ?? "Top Barz's playbook").replace(/^Saved in /, "")}` };
 }

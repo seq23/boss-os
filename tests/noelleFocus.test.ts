@@ -4,10 +4,10 @@
  */
 import { describe, expect, it } from "vitest";
 import { weeklyFocusCheck, focusConfigProblems, focusState, isDue, applyVerdict, noteTrigger, seasonTrigger, numberTrigger, queueTrigger, readJudge, focusLine } from "../src/shared/boss/growth/focus.mjs";
-import { FOCUS, renderCard, cardText, finalize } from "../src/shared/boss/growth/weekly.mjs";
+import { FOCUS, renderCard, cardText, finalize, scooterReply } from "../src/shared/boss/growth/weekly.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 // @ts-expect-error plain .mjs script, no types
-import { judgeSlot, readSeasons, runWeek } from "../scripts/ops/noelle-weekly.mjs";
+import { judgeSlot, readSeasons, runWeek, liveBrainMd } from "../scripts/ops/noelle-weekly.mjs";
 
 const CONFIG = { slots: 3, judgeEveryWeeks: 4, queueLowBelow: 3, focus: [{ key: "a", since: "2026-12-06" }, { key: "b", since: "2026-12-06" }, { key: "c", since: "2026-12-06" }], queue: ["d", "e"] };
 const pb = (notes = "  - none yet") => ({ text: `### X\n- key: x\n- Season: spring\n- Sequoia's notes (her words, dated, newest first):\n${notes}\n- languages: en` });
@@ -171,5 +171,20 @@ describe("the creator studios are free favours: recap only", () => {
     expect(bad.stops[0]).toMatch(/NAMED STOP \[RECAP_UNREAD\]/);
     expect((await runWeek("creator-studios", { ask, context: {} })).stops[0]).toMatch(/no recap reader is built yet/);
     expect(asked).toBe(0);
+  });
+});
+
+describe("Scooter's address is read from the live friends brain", () => {
+  it("unlocks and reads the brain; no passcode, a refused unlock or a failed read is null (items stay held)", async () => {
+    const md = "## Settled decisions\n- 2026-12-05 — TEST Scooter: scooter-test@example.com";
+    const fake = (unlockOk: boolean, brainOk: boolean) => async (url: string) => (url.endsWith("/unlock")
+      ? new Response("{}", { status: unlockOk ? 200 : 401, headers: { "set-cookie": "boss=TEST; Path=/" } })
+      : new Response(JSON.stringify({ data: { body_md: md } }), { status: brainOk ? 200 : 503 }));
+    expect(await liveBrainMd("friends", { BOSS_PASSCODE: "TEST" }, fake(true, true))).toBe(md);
+    expect(await liveBrainMd("friends", {}, fake(true, true))).toBeNull();
+    expect(await liveBrainMd("friends", { BOSS_PASSCODE: "TEST" }, fake(false, true))).toBeNull();
+    expect(await liveBrainMd("friends", { BOSS_PASSCODE: "TEST" }, fake(true, false))).toBeNull();
+    expect(scooterReply({ from: "scooter-test@example.com", subject: "Re: Top Barz: 2 thing(s) for this week, yours to say yes to", body: "yes\n> quoted" }, md)).toEqual({ label: "Top Barz", items: 2, words: "yes" });
+    expect(scooterReply({ from: "other@example.com", subject: "Re: Top Barz: 2 thing(s) for this week, yours to say yes to", body: "yes" }, md)).toBeNull();
   });
 });

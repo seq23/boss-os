@@ -18,7 +18,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   FOCUS, MARKET_SOURCES, RIVALS_MAX, PANEL_SCHEMA, PLAN_SCHEMA, buildScorecard, scorecardText, panelFor, panelMissing,
-  readVerdict, readPlan, finalize, renderCard, cardText, replyNote, NO_GROWTH_WORK, RECAP_ONLY,
+  readVerdict, readPlan, finalize, renderCard, cardText, replyNote, NO_GROWTH_WORK, RECAP_ONLY, scooterAddress, SCOOTER_SUBJECT,
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
@@ -213,7 +213,7 @@ export async function runWeek(business, deps) {
   // Top Barz's public-facing work waits on Scooter's yes: he gets the held items; nothing of it ships until he says yes.
   if (final.waitingOnScooter?.length) {
     if (dry) live.push(`Scooter: not emailed in a dry run (${final.waitingOnScooter.length} item(s) held)`);
-    else if (deps.sendScooter) live.push(`Scooter: ${await deps.sendScooter({ label, items: final.waitingOnScooter, address: scooterAddress(deps.brains?.()?.friends?.md) })}`);
+    else if (deps.sendScooter) live.push(`Scooter: ${await deps.sendScooter({ label, items: final.waitingOnScooter, address: scooterAddress(await deps.friendsMd?.()) })}`);
     else live.push("Scooter: not emailed (no sender wired); the items stay held");
   }
   if (deps.send) { const r = await deps.send(cardOut); live.push(`card: ${r}`); }
@@ -222,15 +222,6 @@ export async function runWeek(business, deps) {
 }
 
 /** The card as Simone's mail (the owner layout's Note: an FYI; her yes items sit in its decide list). */
-/**
- * Scooter's address, read from the friends brain's Settled decisions (never hard-coded): the first line there that
- * names Scooter and carries an email address. → the address, or null (the items then stay held and the card says so).
- */
-export function scooterAddress(friendsMd) {
-  const settled = /^## Settled decisions\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(String(friendsMd ?? ""))?.[1] ?? "";
-  for (const line of settled.split("\n")) if (/\bScooter\b/i.test(line)) { const m = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(line); if (m) return m[0]; }
-  return null;
-}
 export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide }, owner: { layout: "note", why: c.happened } });
 
 // ─── The focus slots (rules: src/shared/boss/growth/focus.mjs) ─────────────────────────────────────────────
@@ -313,6 +304,20 @@ function brainsReader() {
   return () => Object.fromEntries([...growthHomes().keys()].map((slug) => { try { return [slug, { md: readFileSync(join(BRAINS(), `${slug}.md`), "utf8") }]; } catch { return [slug, { error: "not in ~/Brains" }]; } }));
 }
 
+/** One brain read live from Boss OS (her ~/Brains copy is pulled hourly and may be stale) → its text, or null. */
+export async function liveBrainMd(slug, env = process.env, fetchImpl = fetch) {
+  const O = "https://boss.sequoiataylor.com";
+  try {
+    if (!env.BOSS_PASSCODE) return null;
+    const u = await fetchImpl(`${O}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
+    const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
+    if (!u.ok || !cookie) return null;
+    const r = await fetchImpl(`${O}/api/boss/brains/${slug}`, { headers: { cookie } });
+    const md = r.ok ? (await r.json())?.data?.body_md : null;
+    return typeof md === "string" && md.trim() ? md : null;
+  } catch { return null; }
+}
+
 async function liveDeps(a, business) {
   const { bossMachine } = await import("./noelle.mjs");
   const api = bossMachine();
@@ -337,12 +342,13 @@ async function liveDeps(a, business) {
   };
   return {
     sendScooter: async ({ label, items, address }) => {
-      if (!address) return "not emailed: his address is not in the friends brain's Settled decisions; the items stay held";
+      if (!address) return "not emailed: his address was not read from the live friends brain's Settled decisions; the items stay held";
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const [noelle] = sendersFor("Noelle");
-      const res = await postEmployeeMail(noelle, employeeMail(noelle, { to: address, subject: `${label}: ${items.length} thing(s) for this week, yours to say yes to`, layout: { happened: `Nothing for ${label} goes public until you reply yes. Reply yes for all, or name the ones to drop.`, details: items.map((x) => `${x.id}: ${x.what}`), decide: [] } }), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}` });
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, { to: address, subject: `${label}: ${items.length} ${SCOOTER_SUBJECT}`, layout: { happened: `Nothing for ${label} goes public until you reply yes. Reply yes for all, or name the ones to drop.`, details: items.map((x) => `${x.id}: ${x.what}`), decide: [] } }), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}` });
       return `${res.status} ${res.ok ? "emailed, items held until he says yes" : "not emailed; the items stay held"}`;
     },
+    friendsMd: () => liveBrainMd("friends"),
     ask: (x) => askModel(x), fetchImpl: fetch, context, roster: rosterFromBrains(), today, dry, risk, gsc, brains: brainsReader(),
     out: arg(a, "--out") ?? join(homedir(), ".boss-os", "noelle", "weekly", weekOf(today), business),
     draft: arg(a, "--draft") ? JSON.parse(readFileSync(arg(a, "--draft"), "utf8")) : null,
@@ -356,7 +362,7 @@ async function main() {
   const [cmd, ...a] = process.argv.slice(2);
   if (cmd === "run" || cmd === "week") {
     if (cmd === "run" && (!a[0] || a[0].startsWith("--"))) throw new Error("NAMED STOP [USAGE] run <business> [--dry-run] …");
-    let plan = [{ key: a[0], focus: FOCUS.includes(a[0]), why: null }];
+    let plan = [{ key: a[0], focus: FOCUS.includes(a[0]), line: FOCUS.includes(a[0]) ? "a focus business (run by hand, outside the Sunday check)" : "on autopilot (run by hand, outside the Sunday check)" }];
     if (cmd === "week") {
       const { bossMachine } = await import("./noelle.mjs");
       const fc = await focusCheckLive(a, bossMachine(), arg(a, "--date") ?? centralToday(), a.includes("--dry-run"));
@@ -399,4 +405,4 @@ async function main() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   main().catch((e) => { console.log(String(e?.message ?? e).startsWith("NAMED STOP") ? String(e.message) : `NAMED STOP [WEEK_FAILED] ${clip(e?.message ?? e, 300)}`); process.exitCode = 3; });
 }
-export { existsSync };
+export { existsSync, scooterAddress };

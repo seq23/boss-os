@@ -361,3 +361,31 @@ export function replyNote({ subject, body }, businesses = []) {
   const words = (cut < 0 ? lines : lines.slice(0, cut)).join("\n").trim();
   return words ? { business: hit.key, words } : null;
 }
+
+/**
+ * Scooter's address, read from the friends brain's Settled decisions (never hard-coded): the first line there that
+ * names Scooter and carries an email address. → the address, or null (the items then stay held and the card says so).
+ */
+export function scooterAddress(friendsMd) {
+  const settled = /^## Settled decisions\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(String(friendsMd ?? ""))?.[1] ?? "";
+  for (const line of settled.split("\n")) if (/\bScooter\b/i.test(line)) { const m = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(line); if (m) return m[0]; }
+  return null;
+}
+/** The tail of Noelle's email to Scooter's subject; his reply keeps it ("Re: <label>: N thing(s) …"). */
+export const SCOOTER_SUBJECT = "thing(s) for this week, yours to say yes to";
+const SCOOTER_RE = /^(?:(?:re|aw|fwd?)\s*:\s*)*(.+?): (\d+) thing\(s\) for this week, yours to say yes to\s*$/i;
+/**
+ * Scooter's reply to Noelle's held-items email → { label, words } or null. Code checks only structure and identity: the
+ * sender is the address in the friends brain's Settled decisions, the subject is that email's, and he wrote words above
+ * the quote. What his words mean (yes to all, yes to some, no) is read by Noelle's next run from the filed note.
+ */
+export function scooterReply({ from, subject, body }, friendsMd) {
+  const address = scooterAddress(friendsMd);
+  if (!address || String(from ?? "").trim().toLowerCase() !== address.toLowerCase()) return null;
+  const m = SCOOTER_RE.exec(String(subject ?? "").trim());
+  if (!m) return null;
+  const lines = String(body ?? "").replace(/\r\n?/g, "\n").split("\n");
+  const cut = lines.findIndex((l) => /^\s*>/.test(l) || /^On .+wrote:\s*$/.test(l.trim()) || /^-{2,}\s*Original Message/i.test(l.trim()));
+  const words = (cut < 0 ? lines : lines.slice(0, cut)).join("\n").trim();
+  return words ? { label: m[1].trim(), items: Number(m[2]), words } : null;
+}
