@@ -15,8 +15,8 @@
 #   - a call from Sequoia (her email to boss@ that passed the owner check, or her message on Noelle's Boss OS
 #     page) is claimed on the next tick from 10:00 to 22:59: answered within 30 minutes (H3c). Outside that the
 #     Worker has already told her "Noelle is on it at 10:00 Central";
-#   - otherwise her daily run starts once at today's slot (slotFor: 10:00-20:58, Thursday after 14:00 is the
-#     weekly run), never after 21:00. A run that ends with nothing done gets ONE retry the same day (30 minutes
+#   - otherwise, on Sundays only (no daily run since 5 Dec 2026), her weekly run starts once at the day's slot
+#     (slotFor's hour and minute: 10:00-20:58), never after 21:00. A run that ends with nothing done gets ONE retry the same day (30 minutes
 #     on; two hours after a usage limit), told what the last try ended on and what was refused; if that retry
 #     also does nothing, or no retry fits before 21:00, Notices tells Sequoia why (her words 28 Nov 2026: "we
 #     need to make sure noelles runs dont stop"). A refused tool call never ends a run: it safely did not run,

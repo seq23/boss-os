@@ -37,7 +37,7 @@ export const SCOOTER_YES = Object.freeze(["topbarz"]);
 const SEARCH_ENGINES = Object.freeze(["search-loop", "backlinks"]);
 
 /** The switch (her ruling 5 Dec 2026): flags, never deletions. The daily path is kept and switched off. */
-export const NOELLE_MODE = Object.freeze({ weekly: true, dailySessions: false, receipts: false });
+export const NOELLE_MODE = Object.freeze({ weekly: true, receipts: false });
 
 /** The map's starting focus (growthFocus); the live rotation and the triggers are focus.mjs. */
 export const FOCUS = Object.freeze((BUSINESS_MAP.growthFocus?.focus ?? []).map((f) => f.key));

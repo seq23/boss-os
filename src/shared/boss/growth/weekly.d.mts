@@ -1,4 +1,4 @@
-export const NOELLE_MODE: Readonly<{ weekly: boolean; dailySessions: boolean; receipts: boolean }>;
+export const NOELLE_MODE: Readonly<{ weekly: boolean; receipts: boolean }>;
 export const FOCUS: readonly string[];
 export const WEEK_DAY: number;
 export const MARKET_SOURCES: readonly (readonly [string, string])[];

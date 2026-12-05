@@ -76,5 +76,10 @@ describe("the craft and the charter (Noelle phase 1, 4 Dec 2026)", () => {
     expect(charter).toContain("business-map.json");
     for (const f of ["strategy", "customer", "channels", "current bet", "kill rule", "Learned", "Sequoia's notes"]) expect(charter).toContain(f);
     expect(charter).toMatch(/OUTPUT: <n> done/);
+    // Her 5 Dec 2026 lock: the calendar and tool routes, no daily run (the old daily triage rhythm is gone).
+    expect(charter).toContain("## Your calendar and your tools (locked 5 Dec 2026");
+    expect(charter).toMatch(/\| Still pictures \| free only .*never Google Flow \|/);
+    expect(charter).toMatch(/\| Voice \| Cora \(Workers AI\) → Chatterbox; never her own cloned voice \|/);
+    expect(charter).not.toMatch(/triage\.json|Your rhythm|\(daily\)/);
   });
 });

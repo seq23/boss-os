@@ -10,7 +10,7 @@ import { sessionPlaybooks, playbookText, homeBrains } from "../src/shared/boss/g
 import { checkReceipt } from "../scripts/ops/noelle-broker.mjs";
 
 // The daily path, switched off 5 Dec 2026 (a flag, kept): its tests run it with the daily mode on.
-const DAILY_MODE = { weekly: false, dailySessions: true, receipts: true };
+const DAILY_MODE = { weekly: false, receipts: true };
 const checkReceiptDaily = (r: any, i: any) => checkReceipt(r, i, DAILY_MODE);
 
 /**

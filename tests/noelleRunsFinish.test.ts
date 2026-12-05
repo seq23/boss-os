@@ -19,8 +19,6 @@ import { join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
 import { finish, personaText, retryBlock, retryLeft, stopBody, tickDecision, MAX_TRIES } from "../scripts/ops/noelle.mjs";
 // The daily path, switched off 5 Dec 2026 (a flag, kept): its tests run it with the daily mode on.
-const DAILY_MODE = { weekly: false, dailySessions: true, receipts: true };
-const tickDecisionDaily = (x: any) => tickDecision({ ...x, mode: DAILY_MODE });
 // @ts-expect-error plain .mjs script, no types
 import { wakeMemory } from "../scripts/ops/lib/noelle-memory.mjs";
 
@@ -146,7 +144,7 @@ describe("4. 28 Nov 16:32: two harmless refusals never end the run; the retry is
     expect(await r.go()).toMatchObject({ ok: false, final: true });
     expect(r.done()).toMatchObject({ final: true, tries: 2 });
     const mark = { state: "stopped", code: "NO_RETRY_LEFT", tries: MAX_TRIES, at: MID + 3 * 3_600_000 };
-    expect(tickDecisionDaily({ env: { NOELLE_START_AT: "2026-11-01T00:00:00-05:00" }, day: "2026-11-30", now: "20:00", nowMs: MID + 4 * 3_600_000, mark })).toMatchObject({ run: false });
+    expect(tickDecision({ env: { NOELLE_START_AT: "2026-11-01T00:00:00-05:00" }, day: "2026-11-29", now: "20:00", nowMs: MID + 4 * 3_600_000, mark })).toMatchObject({ run: false, why: expect.stringMatching(/times/) });
   });
 });
 

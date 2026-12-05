@@ -252,7 +252,7 @@ describe("runWeek end to end (fake models and network)", () => {
 
 describe("the switch (flags, never deletions)", () => {
   it("daily sessions and receipts are off; Sunday is the week", () => {
-    expect(NOELLE_MODE).toEqual({ weekly: true, dailySessions: false, receipts: false });
+    expect(NOELLE_MODE).toEqual({ weekly: true, receipts: false });
     expect(tickDecision({ day: "2026-12-07", now: "20:50", nowMs: Date.parse("2026-12-08T02:50:00Z"), mark: null, env: { NOELLE_START_AT: "2026-01-01T00:00:00Z" } as any })).toMatchObject({ run: false });
     const sun = tickDecision({ day: "2026-12-06", now: "20:59", nowMs: Date.parse("2026-12-07T02:59:00Z"), mark: null, env: { NOELLE_START_AT: "2026-01-01T00:00:00Z" } as any });
     expect(sun.run === false ? sun.why : sun.kind).not.toMatch(/daily sessions are off/);
