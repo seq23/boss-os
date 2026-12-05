@@ -52,6 +52,21 @@ export const MARKET_SOURCES = Object.freeze([
   ["news", "News in the field"], ["gatherers", "Who already gathers these buyers"], ["early-signals", "Our early signals"],
   ["bets", "The bet log"], ["notes", "Sequoia's notes"],
 ]);
+/** What was read, counted in plain words for the card ("20 Search Console searches", never "Season dates (1)"). */
+const READ_WORDS = Object.freeze({
+  gsc: ["Search Console search", "Search Console searches"], autocomplete: ["Google autocomplete suggestion", "Google autocomplete suggestions"],
+  paa: ["“People also ask” question", "“People also ask” questions"], trends: ["Google Trends line", "Google Trends lines"],
+  "ai-answers": ["ChatGPT or Perplexity answer", "ChatGPT or Perplexity answers"], reddit: ["Reddit thread", "Reddit threads"],
+  quora: ["Quora question", "Quora questions"], "niche-top-posts": ["top post in the niche", "top posts in the niche"],
+  "pinterest-trends": ["Pinterest trend", "Pinterest trends"], season: ["season date", "season dates"], news: ["news story", "news stories"],
+  gatherers: ["place that already gathers these buyers", "places that already gather these buyers"],
+  "early-signals": ["early signal of ours", "early signals of ours"], bets: ["past bet", "past bets"], notes: ["note from you", "notes from you"],
+});
+export const readCount = (id, k) => (READ_WORDS[id] ? `${k} ${READ_WORDS[id][k === 1 ? 0 : 1]}` : null);
+/** A source's name inside a sentence ("our early signals", never "Our early signals" mid-line). */
+const SOURCE_NAME = Object.freeze({ "early-signals": "our early signals", bets: "the bet log", notes: "your notes" });
+/** "a, b and c". */
+const and = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "");
 export const RIVAL_PARTS = Object.freeze([
   ["site", "site and offer"], ["price", "price change"], ["ai-files", "AI files"], ["reviews", "new 1-3 star reviews"],
   ["meta-ads", "Meta Ad Library"], ["tiktok-cc", "TikTok Creative Center"], ["content", "new content and channels"],
@@ -204,7 +219,7 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
     return { summary: "", orders: [], tests: [], strategy: {}, needsHer: [], clicks: [], newChannels: [], refused: [], blocked: [], sided: [], waitingOnScooter, stops: [`NAMED STOP [NO_GROWTH_WORK] ${business}: no growth work is planned or ordered for it (her ruling 5 Dec 2026)`] };
   }
   const scooter = SCOOTER_YES.includes(business);
-  const needsHer = (plan.needs_her ?? []).map((n) => ({ ask: String(n?.ask ?? "").slice(0, 300), kind: String(n?.kind ?? "") })).filter((n) => n.ask);
+  const needsHer = (plan.needs_her ?? []).map((n) => ({ ask: clipWhole(n?.ask ?? "", 300), kind: String(n?.kind ?? "") })).filter((n) => n.ask);
   const risk = verdicts?.risk ?? null;
   const riskBlocks = new Map((risk?.block ?? []).map((b) => [b.item, b.why]));
   const riskOut = !risk ? "the Risk pass did not answer, so nothing outward is cleared (fail closed)" : null;
@@ -213,11 +228,11 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
   for (const o of plan.orders ?? []) {
     const id = String(o?.id ?? "?");
     if (riskOut || riskBlocks.has(id)) { blocked.push({ id, what: String(o?.what ?? ""), why: riskOut ?? riskBlocks.get(id) }); continue; }
-    if (o?.hard_ask && HARD_ASKS.includes(o.hard_ask)) { needsHer.push({ ask: String(o.what ?? "").slice(0, 300), kind: o.hard_ask }); continue; }
-    if (client) { needsHer.push({ ask: String(o?.what ?? "").slice(0, 300), kind: "client-site" }); continue; }
+    if (o?.hard_ask && HARD_ASKS.includes(o.hard_ask)) { needsHer.push({ ask: clipWhole(o.what ?? "", 300), kind: o.hard_ask }); continue; }
+    if (client) { needsHer.push({ ask: clipWhole(o?.what ?? "", 300), kind: "client-site" }); continue; }
     const inputs = Array.isArray(o?.inputs) ? o.inputs.filter((x) => typeof x === "string" && x.trim()) : [];
     if (!inputs.length) { refused.push({ id, what: String(o?.what ?? ""), why: "it cites no input (every order names what it came from)" }); continue; }
-    if (!ENGINES.includes(o?.engine)) { refused.push({ id, what: String(o?.what ?? ""), why: `"${String(o?.engine ?? "").slice(0, 40)}" is not an existing engine (${ENGINES.join(", ")})` }); continue; }
+    if (!ENGINES.includes(o?.engine)) { refused.push({ id, what: String(o?.what ?? ""), why: `"${clipWhole(o?.engine ?? "", 40)}" is not an existing engine (${ENGINES.join(", ")})` }); continue; }
     const gate = mayAct(roster, { business, channel: o.channel, format: o.format ?? "post" });
     // A friends site outside the ask-first list is Noelle's call through search (5 Dec 2026); social stays refused.
     const searchWork = gate.stop === "SEARCH_ONLY" && SEARCH_ENGINES.includes(o.engine);
@@ -227,16 +242,16 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
       newChannels.push(String(o.channel).toLowerCase());
     }
     if (o?.new_account) clicks.push(`${String(o.channel)} account for ${business}: the sign-up page is ready; only the password, code or bot check is yours`);
-    if (scooter) { waitingOnScooter.push({ id, what: String(o.what).slice(0, 300), channel: String(o.channel ?? "").toLowerCase(), format: o.format ?? null, count: Number(o.count) || 1 }); continue; }
-    orders.push({ id, channel: String(o.channel).toLowerCase(), format: o.format ?? null, engine: o.engine, what: String(o.what).slice(0, 400), count: Number(o.count) || 1, inputs: inputs.map((x) => x.slice(0, 160)), newFormat: Boolean(gate.newFormat), newChannel: !gate.ok && !searchWork, waitsOnAccount: Boolean(o?.new_account) });
+    if (scooter) { waitingOnScooter.push({ id, what: clipWhole(o.what, 300), channel: String(o.channel ?? "").toLowerCase(), format: o.format ?? null, count: Number(o.count) || 1 }); continue; }
+    orders.push({ id, channel: String(o.channel).toLowerCase(), format: o.format ?? null, engine: o.engine, what: clipWhole(o.what, 400), count: Number(o.count) || 1, inputs: inputs.map((x) => clipWhole(x, 160)), newFormat: Boolean(gate.newFormat), newChannel: !gate.ok && !searchWork, waitsOnAccount: Boolean(o?.new_account) });
   }
   const tests = [];
   for (const t of plan.tests ?? []) {
     const id = String(t?.id ?? "?");
     if (riskOut || riskBlocks.has(id)) { blocked.push({ id, what: String(t?.what ?? ""), why: riskOut ?? riskBlocks.get(id) }); continue; }
     if (!t?.what || !t?.win || !DAY_RE.test(String(t?.read_on ?? "")) || String(t.read_on) <= today) { refused.push({ id, what: String(t?.what ?? ""), why: "a test names what it tests, what counts as a win, and a read date after today" }); continue; }
-    if (scooter) { waitingOnScooter.push({ id, what: String(t.what).slice(0, 300), channel: "test", format: null, count: 1 }); continue; }
-    tests.push({ id, what: String(t.what).slice(0, 300), win: String(t.win).slice(0, 300), read_on: t.read_on, kind: String(t.kind ?? "own"), rival_evidence: t.rival_evidence ? String(t.rival_evidence).slice(0, 300) : null });
+    if (scooter) { waitingOnScooter.push({ id, what: clipWhole(t.what, 300), channel: "test", format: null, count: 1 }); continue; }
+    tests.push({ id, what: clipWhole(t.what, 300), win: clipWhole(t.win, 300), read_on: t.read_on, kind: String(t.kind ?? "own"), rival_evidence: t.rival_evidence ? clipWhole(t.rival_evidence, 300) : null });
   }
   if (focus) {
     if (tests.length < 1 || tests.length > 2) stops.push(`NAMED STOP [TESTS_SHAPE] ${business}: ${tests.length} test(s) cleared; a focus business runs 1-2 small tests a week`);
@@ -248,27 +263,27 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
   const s = plan.strategy ?? {};
   const strategy = {};
   const dataBlock = (item) => (verdicts?.data?.block ?? []).find((b) => b.item === item);
-  const dataWhy = (b) => `the data expert held it back as too small a sample: ${String(b.why ?? "").slice(0, 200)}`;
-  const learned = (Array.isArray(s.learned) ? s.learned : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.slice(0, 300));
+  const dataWhy = (b) => `the data expert held it back as too small a sample: ${clipWhole(b.why ?? "", 200)}`;
+  const learned = (Array.isArray(s.learned) ? s.learned : []).filter((x) => typeof x === "string" && x.trim()).map((x) => clipWhole(x, 300));
   const proposes = learned.length || (typeof s.current_bet === "string" && s.current_bet.trim()) || (typeof s.channels === "string" && s.channels.trim());
   if (riskOut || riskBlocks.has("strategy")) blocked.push({ id: "strategy", what: proposal(s, learned) || "the playbook edit", why: riskOut ?? riskBlocks.get("strategy") });
   else if (proposes && dataBlock("strategy")) refused.push({ id: "strategy", what: proposal(s, learned), why: dataWhy(dataBlock("strategy")) });
   else {
     if (learned.length && dataBlock("learned")) refused.push({ id: "learned", why: dataWhy(dataBlock("learned")) });
     else if (learned.length) strategy.learned = learned;
-    if (typeof s.current_bet === "string" && s.current_bet.trim()) strategy.current_bet = s.current_bet.trim().slice(0, 400);
+    if (typeof s.current_bet === "string" && s.current_bet.trim()) strategy.current_bet = clipWhole(s.current_bet, 400);
     if (typeof s.channels === "string" && s.channels.trim()) {
       const have = new Set((approved ?? []).map((c) => c.channel));
       const added = parseChannels(s.channels).filter((c) => !have.has(c.channel)).map((c) => c.channel);
       newChannels.push(...added);
-      strategy.channels = s.channels.trim().slice(0, 600);
+      strategy.channels = clipWhole(s.channels, 600);
     }
-    if (Object.keys(strategy).length) strategy.why = String(s.why ?? "").slice(0, 300);
+    if (Object.keys(strategy).length) strategy.why = clipWhole(s.why ?? "", 300);
   }
   // A setup fault held plans before any judge saw them: it is a stop too, so the run shows as stopped (FAULT_OWNER).
   const faulted = refused.filter((x) => setupFault(x.why));
-  if (faulted.length) stops.push(`NAMED STOP [SETUP_FAULT] ${business}: ${faulted.length} plan(s) held by ${[...new Set(faulted.map((x) => setupFault(x.why)))].join(", ")}: ${String(faulted[0].why).slice(0, 200)}`);
-  const sided = (plan.sided ?? []).filter((x) => x?.item && x?.with && x?.why).map((x) => ({ item: String(x.item), with: String(x.with), against: x.against ? String(x.against) : null, why: String(x.why).slice(0, 240) }));
+  if (faulted.length) stops.push(`NAMED STOP [SETUP_FAULT] ${business}: ${faulted.length} plan(s) held by ${[...new Set(faulted.map((x) => setupFault(x.why)))].join(", ")}: ${clipWhole(faulted[0].why, 200)}`);
+  const sided = (plan.sided ?? []).filter((x) => x?.item && x?.with && x?.why).map((x) => ({ item: String(x.item), with: String(x.with), against: x.against ? String(x.against) : null, why: clipWhole(x.why, 240) }));
   return { summary: plan.summary, orders, tests, strategy, needsHer, clicks, newChannels: [...new Set(newChannels)], refused, blocked, sided, waitingOnScooter, stops };
 }
 
@@ -278,7 +293,10 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
  */
 /** Her panel in plain words: the card never shows a pass id. */
 const PASS_NAME = Object.freeze({ strategy: "the strategist", customer: "the customer", brand: "the brand expert", pricing: "the pricing expert", risk: "the lawyer", data: "the data expert", devil: "the devil's advocate", own: "her own read" });
-export const passName = (p) => PASS_NAME[p] ?? (String(p).startsWith("channel:") ? `the ${String(p).slice(8).replace(/-/g, " ")} expert` : String(p));
+/** A channel's name as people write it ("the Pinterest expert", "the App Store expert", never "the pinterest expert"). */
+const CHANNEL_WORDS = Object.freeze({ wordpress: "WordPress", tiktok: "TikTok", youtube: "YouTube", linkedin: "LinkedIn", "search-pages": "search pages", "app-store": "App Store" });
+const channelWords = (c) => CHANNEL_WORDS[c] ?? c.split("-").map((w) => CHANNEL_WORDS[w] ?? w.replace(/^./, (x) => x.toUpperCase())).join(" ");
+export const passName = (p) => PASS_NAME[p] ?? (String(p).startsWith("channel:") ? `the ${channelWords(String(p).slice(8))} expert` : String(p));
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** The card's one date format: "7 Dec". */
 export const dayName = (ymd) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(ymd ?? "")); return m ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : String(ymd ?? ""); };
@@ -319,6 +337,28 @@ export function sentence(text) {
 }
 const cap = (s) => String(s).replace(/^([a-z])/, (m) => m.toUpperCase());
 /** Whole sentences from the start until the line says something (60+ characters) or the next would not fit. */
+/**
+ * At most `max` characters, cut only between sentences (5 Dec 2026: a reason sliced at 200 ended "from a Search" on the card
+ * when the plain pass did not answer). A first sentence longer than `max` is kept whole up to twice `max`, past that cut
+ * at a word (a bound still holds: the model's words are untrusted input).
+ */
+export function clipWhole(text, max) {
+  const t = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (t.length <= max) return t;
+  let out = "", rest = t;
+  while (rest) {
+    const s = sentence(rest);
+    if (!s) break;
+    const next = out ? `${out}. ${s}` : s;
+    if (next.length + 1 > max) break;
+    out = next;
+    const i = rest.indexOf(s);
+    rest = i < 0 ? "" : rest.slice(i + s.length).replace(/^[.!?]+\s*/, "");
+  }
+  if (out) return `${out}.`;
+  const first = sentence(t);
+  return first.length <= 2 * max ? `${first}.` : t.slice(0, 2 * max).replace(/\s+\S*$/, "");
+}
 export function lead(text, max = 200) {
   let rest = String(text ?? "").replace(/\s+/g, " ").trim(), out = "";
   while (rest) {
@@ -342,6 +382,9 @@ export function disagreements(verdicts, sided, nameOf = (id) => id, goesAhead = 
     for (const x of mine) {
       // A side taken on a plan that did not go ahead decided nothing this week: it is not shown.
       if (!goesAhead(x.item)) continue;
+      // An expert's change taken over Noelle's own draft is the panel doing its job, not a disagreement: not shown
+      // (5 Dec 2026 review: 40 "went with the strategist over her own read. Accepted as proposed" lines).
+      if (x.against === "own" || !x.against) continue;
       const key = `${x.item}|${x.with}`;
       if (!seen.has(key)) seen.set(key, { ...x, over: [] });
       if (x.against && !seen.get(key).over.includes(x.against)) seen.get(key).over.push(x.against);
@@ -351,15 +394,21 @@ export function disagreements(verdicts, sided, nameOf = (id) => id, goesAhead = 
   const weight = (x) => (x.over.includes("risk") ? 0 : x.over.includes("data") ? 1 : 2);
   for (const x of [...seen.values()].sort((a, b) => weight(a) - weight(b))) {
     const why = sentence(x.why).split(" ").length >= 3 ? sentence(x.why) : ""; // "Taken." says nothing
-    out.push(`${cap(nameOf(x.item))}: Noelle went with ${passName(x.with)}${x.over.length ? ` over ${x.over.map(passName).join(", ")}` : ""}${why ? `. ${cap(why)}` : ""}`);
+    // Her own plan kept over an expert reads as what it is: she overruled that expert's change.
+    const side = x.with === "own" ? `Noelle kept her plan over ${and(x.over.map((o) => `${passName(o)}'s`))} ${x.over.length === 1 ? "change" : "changes"}` : `Noelle went with ${passName(x.with)} over ${and(x.over.map(passName))}`;
+    out.push(`${cap(nameOf(x.item))}: ${side}${why ? `. ${cap(why)}` : ""}`);
   }
   if (silent.length) out.unshift(`No answer from ${silent.map(passName).join(", ")}`);
-  if (unanswered.length) out.push(`${cap(unanswered.map(passName).join(", "))} asked for changes Noelle did not answer`);
+  // A change pass Noelle took no named side on is not shown: code cannot tell an ignored change from one she simply did
+  // (5 Dec 2026: "the Pinterest expert asked for changes Noelle did not answer" when she had cut Pinterest as it asked).
   return out;
 }
 
-/** The card's whole text stays about one phone screen per business (her Sunday read, 60 seconds). */
-export const CARD_MAX_CHARS = 2200;
+/**
+ * The card's whole text stays a short read per business (her Sunday read). 2200 until 5 Dec 2026: the final reviews asked
+ * for every piece, both tests and every lawyer hold by name, and at 2200 the cap then hid a test and what was not read.
+ */
+export const CARD_MAX_CHARS = 2500;
 /** A line longer than this is a paragraph, not a line: fitCard drops it whole (counted), never cuts it. */
 export const LINE_MAX = 280;
 const CARD_MAX_DISAGREEMENTS = 2;
@@ -376,7 +425,8 @@ const READER_NOT_BUILT = /not built/i;
 export function renderCard({ label, business, week, final, scorecard, shipped = [], verdicts, test = false, focus = null, currentBet = null }) {
   const T = test ? "TEST — " : "";
   const n = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
-  const subject = `${T}Noelle's week: ${label}, ${n(final.orders.length, "piece")} to ship, ${n(final.tests.length, "test")}`;
+  // The business first, so an inbox list that cuts the subject still shows whose week it is (5 Dec 2026 review).
+  const subject = `${T}${label}: ${final.orders.length} to ship, ${n(final.tests.length, "test")} · Noelle's week`;
   // Items by name, never by id: "o2 CTA" reads as the order's own words.
   const waiting = final.waitingOnScooter ?? [];
   const items = [...final.orders, ...final.tests, ...final.blocked, ...final.refused, ...waiting];
@@ -395,7 +445,7 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   const blocked = final.blocked.filter((x) => !PLAIN[x.id]);
   // Every plan accounted for, once: the parts always add up to the total.
   const parts = [
-    [final.orders.length, (k) => `${n(k, "piece")} ${k === 1 ? "ships" : "ship"}`],
+    [final.orders.length, (k) => `${k} ${k === 1 ? "ships" : "ship"} this week`],
     [final.tests.length, (k) => `${n(k, "test")} ${k === 1 ? "starts" : "start"}`],
     [faults.length, (k) => `${k} ${k === 1 ? "is" : "are"} held by a setup fault`],
     [blocked.length, (k) => `${k} ${k === 1 ? "is" : "are"} held by the lawyer`],
@@ -412,7 +462,8 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   if (focus) details.push({ heading: "Why this week" }, cap(sentence(focus)));
   // The plan now: what goes ahead, and the bet in force (the new one if her strategy change went through).
   // One line: the tally in line 1 says what goes ahead; this says the bet it serves (or that nothing goes ahead).
-  const bet = st.current_bet ? `The new bet: ${lead(st.current_bet)}` : currentBet ? `The bet stays: ${lead(currentBet)}` : "";
+  // The playbook's bet is her own words: quoted as written, never reworded (5 Dec 2026 order).
+  const bet = st.current_bet ? `The new bet: ${lead(st.current_bet)}` : currentBet ? `The playbook's bet stands: “${lead(currentBet)}”` : "";
   const nothing = final.orders.length + final.tests.length ? "" : "Nothing goes ahead this week";
   if (bet || nothing) details.push({ heading: "The plan now" }, [nothing, bet].filter(Boolean).join(". "));
   details.push({ heading: "Shipped last week" }, ...(shipped.length ? shipped.map((x) => cap(sentence(x))) : ["Nothing recorded yet: this is the first weekly run"]));
@@ -425,18 +476,18 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
     return few && what !== name ? fit(`${name}${many}: ${what}`, `${name}${many}`) : `${name}${many}`;
   }) : ["Nothing"]));
   details.push({ heading: "Tests" }, ...(final.tests.length ? final.tests.map((t) => {
-    const tail = `. ${cap(sentence(t.win))}. Noelle reads it on ${dayName(t.read_on)}`;
-    return fit(`${cap(nameOf(t.id))}${tail}`, `${cap(nameOf(t.id))}. Noelle reads it on ${dayName(t.read_on)}`);
+    const tail = `. ${cap(sentence(t.win))}. Noelle reads the result on ${dayName(t.read_on)}`;
+    return fit(`${cap(nameOf(t.id))}${tail}`, `${cap(nameOf(t.id))}. Noelle reads the result on ${dayName(t.read_on)}`);
   }) : ["No test this week"]));
   const plain = (l) => String(l).replace(/\bSequoia's\b/g, "your");
   const read = scorecard.sources.filter((x) => x.read), unread = scorecard.sources.filter((x) => !x.read);
   const notBuilt = unread.filter((x) => READER_NOT_BUILT.test(String(x.why ?? ""))), failed = unread.filter((x) => !notBuilt.includes(x));
   const rivalsRead = scorecard.rivals.filter((r) => r.read), rivalsNot = scorecard.rivals.filter((r) => !r.read);
   details.push({ heading: "What Noelle read" },
-    read.length ? read.map((x) => `${plain(x.label)} (${x.n})`).join(", ") : "Nothing could be read",
-    ...(failed.length ? [`Came back empty or failed: ${failed.map((x) => plain(x.label)).join(", ")}`] : []),
-    ...(notBuilt.length ? [`${n(notBuilt.length, "source")} not read because ${notBuilt.length === 1 ? "its reader is" : "their readers are"} not built yet (on the Not built list)`] : []),
-    ...(scorecard.rivals.length ? [`Rivals checked: ${rivalsRead.length ? rivalsRead.map((r) => r.name).join(", ") : "none"}${rivalsNot.length ? `; could not read ${rivalsNot.map((r) => r.name).join(", ")}` : ""}`] : []));
+    read.length ? and(read.map((x) => readCount(x.id, x.n) ?? `${plain(x.label)} (${x.n})`)) : "Nothing could be read",
+    ...(failed.length ? [`Came back empty or failed: ${and(failed.map((x) => SOURCE_NAME[x.id] ?? plain(x.label)))}`] : []),
+    ...(notBuilt.length ? [`${n(notBuilt.length, "other source")} can't be read yet: ${notBuilt.length === 1 ? "its reader is" : "their readers are"} not built`] : []),
+    ...(scorecard.rivals.length ? [`Rivals checked: ${rivalsRead.length ? and(rivalsRead.map((r) => r.name)) : "none"}${rivalsNot.length ? `; could not read ${and(rivalsNot.map((r) => r.name))}` : ""}`] : []));
   const refusedStrategy = final.refused.find((x) => x.id === "strategy") ?? final.blocked.find((x) => x.id === "strategy");
   details.push({ heading: "Strategy" }, ...(Object.keys(st).length ? [
     ...(st.learned ?? []).map((l) => `Learned: ${sentence(l)}`), ...(st.channels ? [`Channels: ${sentence(st.channels)}`] : []), ...(st.why ? [`Why: ${sentence(st.why)}`] : []),
@@ -473,12 +524,13 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   return fitCard({ subject, happened, details, decide });
 }
 
-/** Which sections give up lines first when a card is over CARD_MAX_CHARS ("Why this week", the plan and the asks go last). */
-const TRIM_FIRST = ["Where the experts disagreed", "What Noelle read", "Stopped", "Shipped last week", "Strategy", "New channels and accounts (Noelle's call)", "Waiting on Scooter", "Held back", "Tests", "Ships in the week"];
-const CUT_NOTE = (n, what = "") => `${n} more${what} not shown`;
+/** Which sections give up lines first when a card is over CARD_MAX_CHARS ("Why this week", the plan, the tests and the asks are never trimmed). */
+const TRIM_FIRST = ["Where the experts disagreed", "What Noelle read", "Stopped", "Shipped last week", "Strategy", "New channels and accounts (Noelle's call)", "Waiting on Scooter", "Held back", "Ships in the week"];
+/** Tests are never trimmed: line 1 and the subject count them, so each is named (5 Dec 2026 review). A cut says what it cut. */
+const CUT_NOTE = (n, what = n === 1 ? " line" : " lines") => `${n} more${what} not shown`;
 /** A section's own words for what it left out (a bare count of disagreements read as alarm, 5 Dec 2026 review). */
 const SIDES_NOTE = (n) => `And ${n} more where Noelle took one expert's side over another`;
-const noteFor = (heading, n, empty) => (heading === "Where the experts disagreed" ? SIDES_NOTE(n) : empty ? `${n} not shown` : CUT_NOTE(n));
+const noteFor = (heading, n, empty) => (heading === "Where the experts disagreed" ? SIDES_NOTE(n) : empty ? `${n} ${n === 1 ? "line" : "lines"} not shown` : CUT_NOTE(n));
 const MORE_RE = /^(?:And )?(\d+) more\b/;
 
 /**
@@ -515,13 +567,16 @@ export function cardText(card) {
 }
 
 /**
- * Her reply to a card → { business, words } or null. The business comes from the card's subject, "Noelle's week:
- * <label>, N pieces to ship, N tests" (structure, not meaning: the mail layer strips brackets from her subjects, so the label is
+ * Her reply to a card → { business, words } or null. The business comes from the card's subject, "<label>: N to ship,
+ * N tests · Noelle's week" (or the older "Noelle's week: <label>, N pieces to ship, N tests") (structure, not meaning: the mail layer strips brackets from her subjects, so the label is
  * the tag), matched against `businesses` [{ key, label }]; her words are what she wrote above the quoted card.
  */
-export const CARD_SUBJECT_RE = /Noelle's week: (.+?), \d+ pieces? to ship, \d+ tests?\b/;
+export const CARD_SUBJECT_RE = /^(?:(?:re|aw|fwd?)\s*:\s*)*(?:TEST\s*[—–-]\s*)?(.+?): \d+ to ship, \d+ tests?[\s·|-]*Noelle's week\b/i;
+/** The subject before 5 Dec 2026 ("Noelle's week: <label>, N pieces to ship, N tests"): a reply to an older card still files. */
+export const CARD_SUBJECT_OLD_RE = /Noelle's week: (.+?), \d+ pieces? to ship, \d+ tests?\b/;
 export function replyNote({ subject, body }, businesses = []) {
-  const m = CARD_SUBJECT_RE.exec(String(subject ?? "").replace(/[\u2018\u2019]/g, "'"));
+  const subj = String(subject ?? "").replace(/[\u2018\u2019]/g, "'").trim();
+  const m = CARD_SUBJECT_RE.exec(subj) ?? CARD_SUBJECT_OLD_RE.exec(subj);
   const name = m?.[1]?.trim().toLowerCase();
   const hit = name ? businesses.find((x) => String(x.label ?? "").toLowerCase() === name || String(x.key ?? "") === name) : null;
   if (!hit) return null;
@@ -540,9 +595,13 @@ export function scooterAddress(friendsMd) {
   for (const line of settled.split("\n")) if (/\bScooter\b/i.test(line)) { const m = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(line); if (m) return m[0]; }
   return null;
 }
-/** The tail of Noelle's email to Scooter's subject; his reply keeps it ("Re: <label>: N thing(s) …"). */
-export const SCOOTER_SUBJECT = "for this week, yours to say yes to";
-const SCOOTER_RE = /^(?:(?:re|aw|fwd?)\s*:\s*)*(.+?): (\d+) (?:plans?|thing\(s\)) for this week, yours to say yes to\s*$/i;
+/** The tail of Noelle's email to Scooter's subject; his reply keeps it ("Re: Top Barz: 2 post ideas for the week of 7 Dec. Yes, no or changes?"). */
+export const SCOOTER_SUBJECT = "Yes, no or changes?";
+const SCOOTER_RE = /^(?:(?:re|aw|fwd?)\s*:\s*)*(?:TEST(?:\s*[—–-]\s*|\s+))?(.+?): (\d+) post ideas? for (?:the week of \d{1,2} [A-Z][a-z]{2}|this week)\. Yes, no or changes\?\s*$/i;
+/** The subject before 5 Dec 2026 ("<label>: N plans for this week, yours to say yes to"): his reply to an older email still files. */
+const SCOOTER_OLD_RE = /^(?:(?:re|aw|fwd?)\s*:\s*)*(.+?): (\d+) (?:plans?|thing\(s\)) for this week, yours to say yes to\s*$/i;
+/** Is this the subject of Noelle's email to Scooter (new or old)? The Worker's intake routes on it. */
+export const isScooterSubject = (subject) => { const s = String(subject ?? "").trim(); return SCOOTER_RE.test(s) || SCOOTER_OLD_RE.test(s); };
 /**
  * Scooter's reply to Noelle's held-items email → { label, words } or null. Code checks only structure and identity: the
  * sender is the address in the friends brain's Settled decisions, the subject is that email's, and he wrote words above
@@ -551,7 +610,8 @@ const SCOOTER_RE = /^(?:(?:re|aw|fwd?)\s*:\s*)*(.+?): (\d+) (?:plans?|thing\(s\)
 export function scooterReply({ from, subject, body }, friendsMd) {
   const address = scooterAddress(friendsMd);
   if (!address || String(from ?? "").trim().toLowerCase() !== address.toLowerCase()) return null;
-  const m = SCOOTER_RE.exec(String(subject ?? "").trim());
+  const subj = String(subject ?? "").trim();
+  const m = SCOOTER_RE.exec(subj) ?? SCOOTER_OLD_RE.exec(subj);
   if (!m) return null;
   const lines = String(body ?? "").replace(/\r\n?/g, "\n").split("\n");
   const cut = lines.findIndex((l) => /^\s*>/.test(l) || /^On .+wrote:\s*$/.test(l.trim()) || /^-{2,}\s*Original Message/i.test(l.trim()));
@@ -572,12 +632,21 @@ const PLAIN_FIELDS = [["orders", ["what"]], ["tests", ["what", "win"]], ["blocke
 /** Lists whose items the card names: each also gets a short name (NAME_MAX), so a line about it stays a line. */
 const NAMED = ["orders", "tests", "blocked", "refused", "waitingOnScooter"];
 export const NAME_MAX = 60;
+/**
+ * Where a line sits on the card, told to the model with it (5 Dec 2026 reviews): a piece's words follow its short name, so
+ * they never open on its kind ("guide: Guide …"); a test's win is followed by its read date, so it names no other time span
+ * and nothing done to the winner afterwards ("in 4 weeks … doubled in week 4 … reads it on 14 Jan").
+ */
+const HINTS = Object.freeze({
+  "orders.what": () => "FOLLOWS THE PLAN'S SHORT NAME: never open with what kind of thing it is (guide, page, post, listing); open with its title or what it does",
+  "tests.win": (t) => `A TEST'S WIN, READ ON ${dayName(t.read_on)}: say only what counts as a win and any condition on it; no time span or week number of its own (the card adds the read date), nothing done to the winner afterwards, and nothing that is only recorded and does not decide it`,
+});
 /** Every model-written string of a decided week: [{ at: [list, index, field] | ["strategy", key, index], text }]. */
 export function plainTargets(final) {
   const out = [];
   for (const [list, fields] of PLAIN_FIELDS) (final[list] ?? []).forEach((x, i) => {
     if (list === "refused" && setupFault(x.why)) return;
-    for (const f of fields) if (typeof x?.[f] === "string" && x[f].trim()) out.push({ at: [list, i, f], text: x[f] });
+    for (const f of fields) if (typeof x?.[f] === "string" && x[f].trim()) out.push({ at: [list, i, f], text: x[f], ...(HINTS[`${list}.${f}`] ? { hint: HINTS[`${list}.${f}`](x) } : {}) });
     if (NAMED.includes(list) && typeof x?.what === "string" && x.what.trim()) out.push({ at: [list, i, "name"], text: x.what, name: true });
   });
   const st = final.strategy ?? {};
@@ -586,8 +655,8 @@ export function plainTargets(final) {
   return out;
 }
 export const plainPrompt = (targets) => ({
-  instruction: "Rewrite each line below for a busy business owner reading on a phone. Each line becomes ONE complete plain sentence of at most 160 characters. Keep every number, name and quoted title exactly as written; write every date as day and short month (7 Dec, 14 Jan 2027); add no fact. Take out item codes such as o2 or t1 (say what the item is instead), internal words such as fixture, roster, schema, pass, engine, board, JSON or a stop code, and insider shorthand a newcomer would not know (say it plainly or leave it out). A name is a few plain words for what the plan makes, never a verb phrase that repeats its sentence. Answer JSON {\"lines\": [...]}, the same number of lines in the same order.",
-  source: targets.map((t, i) => `${i + 1}. ${t.name ? "[NAME ONLY: answer with a short name for this plan, at most 6 words] " : ""}${t.text.replace(/\s+/g, " ").trim()}`).join("\n"),
+  instruction: `Rewrite each line below for a busy business owner reading on a phone. Each line becomes ONE complete plain sentence of at most 160 characters. Keep every number, name and quoted title exactly as written; write every date as day and short month (7 Dec, 14 Jan 2027); add no fact. Take out item codes such as o2 or t1 (say what the item is instead), internal words such as fixture, roster, schema, pass, engine, board, JSON or a stop code, and insider shorthand a newcomer would not know (say it plainly or leave it out). A name is a few plain words for what the plan makes, never a verb phrase that repeats its sentence, and never a count (the card adds how many). Each line is read alone: never point to another line ("as above", "same reason"); say the reason itself. Call the reviewers by these names only: ${Object.values(PASS_NAME).filter((x) => x !== "her own read").join(", ")}, and a channel's reviewer as "the <channel> expert". Name an internal program or offer (such as "Founding 100") only with a few words saying what it is, or leave it out. Answer JSON {\"lines\": [...]}, the same number of lines in the same order.`,
+  source: targets.map((t, i) => `${i + 1}. ${t.name ? "[NAME ONLY: answer with a short name for this plan, at most 6 words] " : ""}${t.hint ? `[${t.hint}] ` : ""}${t.text.replace(/\s+/g, " ").trim()}`).join("\n"),
 });
 const NUMS = (s) => String(s).match(/\d+(?:[.,]\d+)*/g) ?? [];
 /** The model's answer → the rewrite of each target, or its original when the rewrite fails a check. */

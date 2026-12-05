@@ -1,5 +1,5 @@
 import type { Env } from "../env";
-import { scooterReply, SCOOTER_SUBJECT, SCOOTER_YES } from "../../../shared/boss/growth/weekly.mjs";
+import { scooterReply, isScooterSubject, SCOOTER_YES } from "../../../shared/boss/growth/weekly.mjs";
 import { brainMd } from "./run";
 import { newId, sha256Hex } from "../lib/id";
 import { AppError, badRequest, notFound } from "../lib/http";
@@ -130,7 +130,8 @@ export async function saveStrategy(env: Env, input: { business: string; edit: { 
  * subject, words above the quote); his words are filed verbatim and dated on Top Barz's playbook as his reply, which
  * Noelle's next run reads. → { where } or null when it is not his reply to that email.
  */
-export const SCOOTER_SUBJECT_TEST = (subject: string) => String(subject ?? "").includes(SCOOTER_SUBJECT);
+/** The held-items email's subject, new or old (5 Dec 2026: "Top Barz: 2 post ideas for the week of 7 Dec. Yes, no or changes?"). */
+export const SCOOTER_SUBJECT_TEST = (subject: string) => isScooterSubject(subject);
 export async function fileScooterReply(env: Env, input: { from: string; subject: string; body: string; mailId: string; now: number }) {
   const friends = await brainMd(env.DB, "friends");
   const r = scooterReply({ from: input.from, subject: input.subject, body: input.body }, friends);

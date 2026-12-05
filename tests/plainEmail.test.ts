@@ -674,3 +674,20 @@ describe("a reassurance in one section never holds the whole morning email (repa
     expect(plainProblems(real)).toContain('"needs a look" beside "nothing needed"');
   });
 });
+
+describe("the Details box can sit above Decide, for one email only (Noelle's post ideas to Scooter, 5 Dec 2026)", () => {
+  const base = { who: "Noelle", subject: "TEST ideas", happened: "Two TEST post ideas, not written yet.", decide: ["Reply yes, no or what to change."], details: ["TEST Instagram post: the recap"] };
+  it("by default every email keeps Details after Decide, under 'Details'", () => {
+    const laid = layoutEmail(base);
+    expect(laid.text.indexOf("Decide (1)")).toBeLessThan(laid.text.indexOf("Details:"));
+    expect(laid.html.indexOf("Decide (1)")).toBeLessThan(laid.html.indexOf(">Details<"));
+  });
+  it("opted in, the named list comes before the ask in the text and the HTML", () => {
+    const laid = layoutEmail({ ...base, detailsFirst: true, detailsTitle: "The two ideas" });
+    expect(laid.text.indexOf("The two ideas:")).toBeGreaterThan(-1);
+    expect(laid.text.indexOf("The two ideas:")).toBeLessThan(laid.text.indexOf("Decide (1)"));
+    expect(laid.html.indexOf(">The two ideas<")).toBeGreaterThan(-1);
+    expect(laid.html.indexOf(">The two ideas<")).toBeLessThan(laid.html.indexOf("Decide (1)"));
+    expect(laid.text).not.toMatch(/^Details:/m);
+  });
+});

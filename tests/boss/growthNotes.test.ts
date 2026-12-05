@@ -157,6 +157,13 @@ describe("Scooter's reply on Top Barz's held items (a marked TEST email)", () =>
     expect(md).not.toContain("o1: a page");
   });
 
+  it("his reply to the email's subject since 5 Dec 2026 files the same way (old and new subjects both route)", async () => {
+    await withScooter(SCOOTER);
+    const r = await handleBossInboundMail(mailFrom(SCOOTER, "Re: TEST — Top Barz: 2 post ideas for the week of 7 Dec. Yes, no or changes?", "TEST skip the Instagram one\n\nOn Sun, Noelle wrote:\n> The two ideas"), env);
+    expect(r).toMatchObject({ outcome: "SCOOTER_REPLY", taskId: null, reply: null });
+    expect(await friendsMd()).toMatch(/Scooter's reply on the 2 held item\(s\): TEST skip the Instagram one/);
+  });
+
   it("anyone else, a brain with no address for him, or another subject is refused as before and files nothing", async () => {
     await withScooter(SCOOTER);
     expect(await handleBossInboundMail(mailFrom("someone-test@example.com", SUBJECT, "TEST yes"), env)).toMatchObject({ outcome: "REFUSED_SENDER" });

@@ -899,7 +899,7 @@
     },
     {
       "id": "noelle-weekly-held", "business": "friends",
-      "what": "Top Barz's public-facing items for the week, held until its owner replies yes; the reply is filed on Top Barz's playbook",
+      "what": "Top Barz's post ideas for the week (not written yet) above one ask: yes, no or changes; nothing posts from it, and the reply is filed on Top Barz's playbook for Noelle's next plan",
       "name": "Noelle's held items for Top Barz's owner",
       "sender": "Noelle", "owner": "Simone",
       "from": "Noelle <noelle@sequoiataylor.com>", "to": "Top Barz's owner (address read from the friends brain, never written here)",

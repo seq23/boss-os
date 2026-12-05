@@ -214,10 +214,13 @@ export async function runWeek(business, deps) {
   const targets = plainTargets(final);
   let shown = final;
   if (targets.length) {
-    const r = await ask({ kind: 1, ...plainPrompt(targets), schema: PLAIN_SCHEMA });
-    const p = readPlain(r?.text, targets);
+    // One retry: a lane that fails once often answers the second time (5 Dec 2026 render: "not read (unreadable)").
+    let r, p;
+    for (let tries = 0; tries < 2 && !p?.read; tries += 1) { r = await ask({ kind: 1, ...plainPrompt(targets), schema: PLAIN_SCHEMA }); p = readPlain(r?.text, targets); }
     save("plain.json", { read: p.read, kept: p.kept, why: r?.text ? null : (r?.why ?? "no answer"), lines: targets.map((x, i) => ({ from: x.text, to: p.lines[i] })) });
     shown = applyPlain(final, targets, p.lines);
+    // Still not read: the card says its lines are Noelle's unedited words, and the run is a stop (never a quiet pass).
+    if (!p.read) { const stop = `NAMED STOP [PLAIN_NOT_READ] ${business}: the plain-words rewrite did not answer twice, so the card shows Noelle's own words, unedited`; stops.push(stop); shown.stops = [...(shown.stops ?? []), stop]; }
   }
   const currentBet = /^\s*-\s*current bet:\s*(.+)$/im.exec(pb.text)?.[1]?.trim() ?? null;
   const cardOut = renderCard({ label, business, week, final: shown, scorecard, shipped, verdicts, test: dry, focus: deps.focusLine ?? null, currentBet });
@@ -245,12 +248,17 @@ export const heldLine = (x) => {
 };
 export const heldMailArgs = ({ label, week, items, address }) => {
   const k = items.length, when = week ? ` for the week of ${dayName(week)}` : " for this week";
-  const happened = `${k === 1 ? "One" : countWord(k).replace(/^./, (c) => c.toUpperCase())} ${label} post ${k === 1 ? "idea" : "ideas"}${when}, not written yet. Nothing for ${label} goes public without your yes.`;
+  // Line 1 says what they are and that they are not written; it promises nothing a yes does not do (a yes posts
+  // nothing: it steers Noelle's next plan; 5 Dec 2026 review).
+  const happened = `${k === 1 ? "One" : countWord(k).replace(/^./, (c) => c.toUpperCase())} ${label} post ${k === 1 ? "idea" : "ideas"}${when}, not written yet.`;
   return {
-    to: address, subject: `${label}: ${k} ${k === 1 ? "plan" : "plans"} ${SCOOTER_SUBJECT}`,
+    to: address, subject: `${label}: ${k} post ${k === 1 ? "idea" : "ideas"}${when}. ${SCOOTER_SUBJECT}`,
     owner: { layout: "note", why: happened },
     layout: {
       happened,
+      // The ideas he is answering about sit above the ask, under their own name (this email only: the shared layout
+      // keeps Details after Decide for every other email).
+      detailsFirst: true, detailsTitle: k === 1 ? "The idea" : `The ${countWord(k)} ideas`,
       details: items.map(heldLine),
       decide: [`Reply yes, no, or what to change${k > 1 ? ` (like "skip the ${items[0].channel && items[0].channel !== "test" ? channelName(items[0].channel) : "first"} one")` : ""}. I'll plan next week from your answer. With no reply, nothing posts.`],
     },

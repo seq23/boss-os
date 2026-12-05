@@ -186,6 +186,10 @@ describe("Scooter's address is read from the live friends brain", () => {
     expect(await liveBrainMd("friends", { BOSS_PASSCODE: "TEST" }, fake(true, false))).toBeNull();
     expect(scooterReply({ from: "scooter-test@example.com", subject: "Re: Top Barz: 2 plans for this week, yours to say yes to", body: "yes\n> quoted" }, md)).toEqual({ label: "Top Barz", items: 2, words: "yes" });
     expect(scooterReply({ from: "other@example.com", subject: "Re: Top Barz: 2 thing(s) for this week, yours to say yes to", body: "yes" }, md)).toBeNull();
+    // The subject since 5 Dec 2026 is read too, with or without the TEST mark; another subject is not his reply.
+    expect(scooterReply({ from: "scooter-test@example.com", subject: "Re: Top Barz: 2 post ideas for the week of 7 Dec. Yes, no or changes?", body: "yes\n> quoted" }, md)).toEqual({ label: "Top Barz", items: 2, words: "yes" });
+    expect(scooterReply({ from: "scooter-test@example.com", subject: "RE: TEST — Top Barz: 1 post idea for the week of 14 Dec. Yes, no or changes?", body: "no" }, md)).toEqual({ label: "Top Barz", items: 1, words: "no" });
+    expect(scooterReply({ from: "scooter-test@example.com", subject: "Re: Top Barz: 2 post ideas for next month", body: "yes" }, md)).toBeNull();
   });
 });
 
@@ -193,8 +197,11 @@ describe("Scooter's held-items email asks him, in plain words", () => {
   it("leads with what and when, names each plan by where it goes (no numbers to mix up), says they are plans, and his reply to it is read", () => {
     const items = [{ id: "o1", what: "TEST open-mic recap with three crowd photos", channel: "instagram", format: "post", count: 1 }, { id: "o3", what: "TEST late-night menu, until 1 AM", channel: "google-business-profile", format: "post", count: 2 }];
     const m = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items, address: "scooter-test@example.com" });
-    expect(m.subject).toBe("Top Barz: 2 plans for this week, yours to say yes to");
-    expect(m.layout.happened).toBe("Two Top Barz post ideas for the week of 7 Dec, not written yet. Nothing for Top Barz goes public without your yes.");
+    expect(m.subject).toBe("Top Barz: 2 post ideas for the week of 7 Dec. Yes, no or changes?");
+    // Line 1 promises nothing a yes does not do (a yes posts nothing; it steers Noelle's next plan).
+    expect(m.layout.happened).toBe("Two Top Barz post ideas for the week of 7 Dec, not written yet.");
+    // The ideas sit above the ask under their own name, in this email only.
+    expect(m.layout).toMatchObject({ detailsFirst: true, detailsTitle: "The two ideas" });
     expect(m.layout.details).toEqual(["Instagram post: TEST open-mic recap with three crowd photos", "Google Business Profile post, 2 of them: TEST late-night menu, until 1 AM"]);
     // His yes is filed as his words for Noelle's next plan (releasing the posts the same week is on the Not built list): the ask never promises more.
     expect(m.layout.decide).toEqual(['Reply yes, no, or what to change (like "skip the Instagram one"). I\'ll plan next week from your answer. With no reply, nothing posts.']);
@@ -216,7 +223,7 @@ describe("the card's Held back list stays on one phone screen", () => {
     expect(c).toContain("Noelle planned 30 things: 25 are held by a setup fault and 5 were refused. The setup fault: X's channel list in the playbook could not be read. That is Claude's to fix, not yours");
     expect(c).not.toMatch(/\bo1\b|o25|ROSTER_BROKEN/);
     expect(c.match(/, refused: TEST reason/g)?.length).toBe(4);
-    expect(c).toMatch(/- 1 more not shown/);
+    expect(c).toMatch(/- 1 more line not shown/);
     expect(c.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
   });
 });
