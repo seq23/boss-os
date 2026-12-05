@@ -14,3 +14,5 @@ export function shownOnPages(out: any, onPage?: (row: any) => Promise<boolean>):
 export function personResearch(work: { id: string; org: string; domain?: string | null; brand: string; people: Array<{ name: string; title?: string }> }, opts?: { discover?: (...a: any[]) => Promise<any>; onPage?: (row: any) => Promise<boolean> }): Promise<{ people: Array<{ name: string; title: string; email?: string; source_url?: string }>; seen: Array<{ name: string; email: string }>; domain: string | null }>;
 
 export function groupsOutputLine(out: { ready: number | null }): string | null;
+export function isNetworkFailure(e: unknown): boolean;
+export function stopFor(e: unknown): { code: 1 | 75; line: string };
