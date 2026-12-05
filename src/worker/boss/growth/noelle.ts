@@ -222,7 +222,7 @@ export async function recordNotice(env: Env, body: any, now = Date.now()) {
   // same notice key (a replay is one row). Never fails the notice.
   const brain = BRAIN_SLUGS.includes(e.brain) ? e.brain : "spry";
   // The playbook version her broker checked (phase 3 receipts) rides in the decision's why: what it came from.
-  const playbook = receiptFor(body.playbook, e.key);
+  const playbook = receiptFor(body.playbook, String(e.key ?? ""));
   const why = [typeof body.why === "string" ? body.why : "", playbook ? `from playbook ${playbook}` : ""].filter(Boolean).join(" · ") || undefined;
   await recordAgentDecision(env.DB, noelleDecision({ label: e.label, what: body.what.slice(0, 160), where: body.where.slice(0, 80), link, key, why, business: brain }), now);
   return { written, duplicate: !written, why: null };
