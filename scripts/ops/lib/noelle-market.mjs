@@ -114,12 +114,17 @@ export async function rivalsFromBrain(brainText, { ask, priv = false, max = 5 } 
   const map = rivalMapLine(brainText);
   if (!map) return { error: "the business brain has no rival map line" };
   const ids = new Set([...map.text.matchAll(/\bid(\d{6,12})\b/g)].map((m) => m[1]));
-  const inLine = (name) => name && map.text.toLowerCase().includes(name.toLowerCase());
+  // A rival is named in the list itself, never only inside a bracket or a quote (notes like her words "… KMP …"
+  // there name our own business, not a rival).
+  let bare = map.text;
+  for (let i = 0; i < 4; i++) bare = bare.replace(/\([^()]*\)/g, " ");
+  bare = bare.replace(/"[^"]*"|“[^”]*”/g, " ").toLowerCase();
+  const inLine = (name) => name && bare.includes(name.toLowerCase());
   let named = null, note;
   if (ask) {
     const r = await ask({
       kind: 3, priv,
-      instruction: "List every rival business or app this line names, in its order. A group word (\"pay-once vaults\") is not a name; two names joined by \"and\" are two rivals. For each give its name exactly as written and the App Store id written beside it (the digits after \"id\"), or null. JSON only: {\"rivals\":[{\"name\":\"\",\"app_id\":null}]}",
+      instruction: "List every rival business or app this line names, in its order. A group word (\"pay-once vaults\") is not a name; nothing inside brackets or quotes is a rival, and the business this map belongs to (its name or initials) is never one; two names joined by \"and\" are two rivals. For each give its name exactly as written and the App Store id written beside it (the digits after \"id\"), or null. JSON only: {\"rivals\":[{\"name\":\"\",\"app_id\":null}]}",
       source: map.text,
     }).catch((e) => ({ text: null, why: clip(e?.message ?? e, 120) }));
     try {

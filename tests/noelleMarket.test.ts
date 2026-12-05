@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { rivalMapLine, rivalsFromBrain, readRival, readMarket, readBusiness, politeFetcher, inAppPurchases, findApp, GATED, FEED_RETRY_MS, sectionOf, RIVAL_PART_IDS, MARKET_IDS } from "../scripts/ops/lib/noelle-market.mjs";
 
 // Invented fixtures only: no brain text of hers, no real review words.
-const BRAIN = `## Growth\n### Example app\n  - rival map (5 Dec 2026): rivals: Vaultly (apps.apple.com/us/app/id111111), pay-once vaults Boxa and Cratey, Notes Cloud\n`;
+const BRAIN = `## Growth\n### Example app\n  - rival map (5 Dec 2026): rivals: Vaultly (apps.apple.com/us/app/id111111), pay-once vaults Boxa and Cratey, Notes Cloud (her words: \"a big rival to EXA\")\n`;
 const LOOKUP = { results: [{ trackId: 111111, trackName: "Vaultly: Photo Safe", sellerName: "Vaultly Inc", sellerUrl: "https://vaultly.example", formattedPrice: "Free", averageUserRating: 4.6, userRatingCount: 1200, version: "2.0", currentVersionReleaseDate: "2026-12-01T00:00:00Z", releaseNotes: "Faster sync", trackViewUrl: "https://apps.apple.com/us/app/vaultly/id111111?uo=4" }] };
 const review = (id: string, stars: number, words: string) => ({ id: { label: id }, updated: { label: "2026-12-02T10:00:00-07:00" }, "im:rating": { label: String(stars) }, title: { label: `t${id}` }, content: { label: words }, author: { name: { label: "A Person" } } });
 const APP_PAGE = `<li><div class="text-pair svelte-x"><span>Vaultly Yearly</span> <span>$29.99</span></div></li><li><div class="text-pair svelte-x"><span>Vaultly Monthly</span> <span>$4.99</span></div></li>`;
@@ -43,7 +43,7 @@ describe("the rival list comes from the brain's rival map", () => {
     expect(await rivalsFromBrain("## Growth\n- nothing here\n", {})).toEqual({ error: "the business brain has no rival map line" });
   });
   it("a reading model splits the names; a name not in the line and an id not in the line are dropped", async () => {
-    const ask = askReturning(JSON.stringify({ rivals: [{ name: "Vaultly", app_id: "111111" }, { name: "Boxa", app_id: "999999" }, { name: "Cratey", app_id: null }, { name: "Invented App", app_id: null }] }));
+    const ask = askReturning(JSON.stringify({ rivals: [{ name: "Vaultly", app_id: "111111" }, { name: "Boxa", app_id: "999999" }, { name: "Cratey", app_id: null }, { name: "Invented App", app_id: null }, { name: "EXA", app_id: null }] }));
     const r = await rivalsFromBrain(BRAIN, { ask });
     expect(r.rivals).toEqual([{ name: "Vaultly", appId: "111111" }, { name: "Boxa", appId: null }, { name: "Cratey", appId: null }]);
     expect(r.note).toBeUndefined();
