@@ -241,7 +241,9 @@ export function openPr(repo, branch, title, bodyFile, opts = {}) {
   const body = readHerFile(bodyFile, env).split(/\r?\n/)
     .filter((line) => !/^[\s>*_-]*(?:ship-ready|launch-ready|owner override)\s*:/i.test(line)).join("\n")
     // A client site's rule reaches every reviewer by code, never by Noelle's own words (sites.md, "Client sites").
-    + (Object.hasOwn(CLIENT_FOOTERS, r) ? `\n\n---\n${CLIENT_FOOTERS[r]}\n` : "");
+    + (Object.hasOwn(CLIENT_FOOTERS, r) ? `\n\n---\n${CLIENT_FOOTERS[r]}\n` : "")
+    // The playbook version her broker checked (phase 3 receipts): the PR says which playbook it came from.
+    + (/^pb:[a-z0-9-]{1,60}:[0-9a-f]{12}$/.test(String(env.NOELLE_PLAYBOOK ?? "")) ? `\n\nPlaybook: ${env.NOELLE_PLAYBOOK}\n` : "");
   const gdir = opts.guardDir ?? env.NOELLE_GUARD_DIR ?? join(homedir(), ".boss-os", "noelle", "guard");
   const lock = join(gdir, "open-pr.lock");
   try { writeFileSync(lock, "", { flag: "wx" }); }

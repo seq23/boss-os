@@ -35,6 +35,7 @@ import { AI_SITES } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { readGrid, season, slotFor, missedRunLine, escalations, noticeLine, scheduleLines, zeroQueued, CHANNEL_NAMES, CHANNEL_OWNERS, LEDGER_STEP } from "../../../shared/boss/growth/noelle.mjs";
 import { appendToSection } from "../../../shared/boss/mail/morningSections.mjs";
 import { BUSINESS_MAP, findEntry } from "../../../shared/boss/businessMap.mjs";
+import { receiptFor } from "../../../shared/boss/growth/bets.mjs";
 import { MAX_ACTED, cleanActed, floorsFor, measureFor, resultLines, postsWithoutRows, reportDue, fortnightReport, REPORT_KEY, REPORT_EVERY_DAYS } from "../../../shared/boss/growth/ledger.mjs";
 import { getSetting, setSetting } from "../lib/settings";
 import { latestReadings } from "../routes/growth";
@@ -220,7 +221,10 @@ export async function recordNotice(env: Env, body: any, now = Date.now()) {
   // Decided for you (28 Nov 2026): something went public, so it is one row on her page too, keyed on the
   // same notice key (a replay is one row). Never fails the notice.
   const brain = BRAIN_SLUGS.includes(e.brain) ? e.brain : "spry";
-  await recordAgentDecision(env.DB, noelleDecision({ label: e.label, what: body.what.slice(0, 160), where: body.where.slice(0, 80), link, key, why: body.why, business: brain }), now);
+  // The playbook version her broker checked (phase 3 receipts) rides in the decision's why: what it came from.
+  const playbook = receiptFor(body.playbook, e.key);
+  const why = [typeof body.why === "string" ? body.why : "", playbook ? `from playbook ${playbook}` : ""].filter(Boolean).join(" · ") || undefined;
+  await recordAgentDecision(env.DB, noelleDecision({ label: e.label, what: body.what.slice(0, 160), where: body.where.slice(0, 80), link, key, why, business: brain }), now);
   return { written, duplicate: !written, why: null };
 }
 
@@ -282,8 +286,10 @@ export async function writeLedger(env: Env, body: any, now = Date.now()) {
     const m = measureFor(manifest, a.business, a.channel);
     const base = m ? await db.prepare(`SELECT value, unread FROM growth_readings WHERE measure = ? AND day <= ? ORDER BY day DESC LIMIT 1`).bind(m.id, day).first<{ value: number | null; unread: string | null }>() : null;
     const f = floorsFor(a.scorecard, base && !base.unread && base.value !== null ? Number(base.value) : null);
-    const r = await db.prepare(`INSERT OR IGNORE INTO noelle_actions (id, run_id, day, kind, business, channel, item, post_at, measure, floor30, floor60, floor_source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(newId("nac"), run, day, a.kind, a.business, a.channel, a.item, a.at, m?.id ?? null, f.floor30, f.floor60, f.source, now).run();
+    // Her own act carries the playbook version her broker checked; a posting job's row has none (null).
+    const playbook = receiptFor(raw.playbook, a.business);
+    const r = await db.prepare(`INSERT OR IGNORE INTO noelle_actions (id, run_id, day, kind, business, channel, item, post_at, measure, floor30, floor60, floor_source, playbook_version, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(newId("nac"), run, day, a.kind, a.business, a.channel, a.item, a.at, m?.id ?? null, f.floor30, f.floor60, f.source, playbook, now).run();
     if (r.meta?.changes) written++; else duplicate++;
   }
   return many ? { written, duplicate, refused } : { written: written > 0, duplicate: duplicate > 0, why: refused.length ? `refused: ${refused[0]} (kind, business, channel, item; a post needs its receipt id)` : null };

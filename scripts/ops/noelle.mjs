@@ -457,13 +457,13 @@ const httpsOk = (u) => /^https:\/\/[^\s]+$/.test(String(u ?? ""));
 async function cmdNotice(business, what, where, link) {
   if (!business || !what || !where || !httpsOk(link)) throw new Error("NAMED STOP [NOTICE_SHAPE] notice <business> \"<what>\" \"<where>\" <https link>");
   const key = `noelle:${business}:${createHash("sha256").update(`${what}|${where}`).digest("hex").slice(0, 16)}`;
-  const res = await bossMachine()("POST", "/notice", { business, what, where, link, key });
+  const res = await bossMachine()("POST", "/notice", { business, what, where, link, key, ...(process.env.NOELLE_PLAYBOOK ? { playbook: process.env.NOELLE_PLAYBOOK } : {}) });
   console.log(`OUTPUT notice ${res.written ? "written" : `not written (${res.why})`}`);
   if (!res.written && !res.duplicate) process.exitCode = 4;
 }
 async function cmdLedger(business, channel, kind, item, receipt) {
   if (!LEDGER_KINDS.includes(kind)) throw new Error(`NAMED STOP [LEDGER_KIND] kind is one of ${LEDGER_KINDS.join(", ")}`);
-  const res = await bossMachine()("POST", "/ledger", { run: process.env.NOELLE_RUN_ID ?? null, business, channel, kind, item, ...(receipt ? { receipt: { id: receipt } } : {}) });
+  const res = await bossMachine()("POST", "/ledger", { run: process.env.NOELLE_RUN_ID ?? null, business, channel, kind, item, ...(receipt ? { receipt: { id: receipt } } : {}), ...(process.env.NOELLE_PLAYBOOK ? { playbook: process.env.NOELLE_PLAYBOOK } : {}) });
   console.log(`OUTPUT ledger ${res.written ? "row written" : res.duplicate ? "row already there" : `not written (${res.why})`}`);
 }
 

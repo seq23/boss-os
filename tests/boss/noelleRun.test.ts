@@ -357,6 +357,22 @@ describe("the results ledger: a post only on the platform's receipt (H5), measur
     env.DB.prepare(`INSERT INTO growth_readings (day, measure, business, kind, channel, language, value, unread, at) VALUES (?,?,?,?,?,'en',?,?,?)`).bind(day, measure, business, "requests", channel, value, unread, NOW).run();
   const post = (id: string, receipt: string | null, channel = "instagram") => ({ kind: "post", business: "peace-be-still", channel, item: `${id}:${receipt ?? "none"}`, ...(receipt ? { receipt: { id: receipt } } : {}), at: "2026-11-24T01:54:45.119Z" });
 
+  it("her act stores the playbook version her broker checked; another business's or a malformed one is stored as none (phase 3 receipts)", async () => {
+    const base = { kind: "studio-plan", business: "porch-and-party", channel: "instagram", at: "2026-11-23T18:00:00Z", run: "noelle-2026-11-23-1437-1" };
+    await call("/noelle/ledger", { ...base, item: "pb-1", playbook: "pb:porch-and-party:0123456789ab" });
+    await call("/noelle/ledger", { ...base, item: "pb-2", playbook: "pb:keepmyproof:0123456789ab" });
+    await call("/noelle/ledger", { ...base, item: "pb-3", playbook: "pb:porch-and-party:XYZ" });
+    expect(await rows(`SELECT item, playbook_version FROM noelle_actions ORDER BY item`)).toEqual([
+      { item: "pb-1", playbook_version: "pb:porch-and-party:0123456789ab" }, { item: "pb-2", playbook_version: null }, { item: "pb-3", playbook_version: null },
+    ]);
+    const notice = (over: Record<string, unknown>) => call("/noelle/notice", { business: "peace-be-still", what: "TEST piece", where: "Instagram", link: "https://www.instagram.com/p/abc123/", ...over });
+    await notice({ key: "noelle:peace-be-still:pb", playbook: "pb:peace-be-still:0123456789ab" });
+    await notice({ key: "noelle:peace-be-still:pb2", playbook: "pb:porch-and-party:0123456789ab" });
+    const why = await rows(`SELECT source_ref, why FROM decision WHERE source_ref LIKE 'noelle:peace-be-still:pb%' ORDER BY source_ref`);
+    expect(why[0].why).toContain("from playbook pb:peace-be-still:0123456789ab");
+    expect(why[1].why).not.toContain("pb:");
+  });
+
   it("a post with no receipt is refused by name; her own act is one row with its measure and floor", async () => {
     const bad = await json(await call("/noelle/ledger", post("p6", null)));
     expect(bad).toMatchObject({ written: false, duplicate: false, why: expect.stringMatching(/refused: peace-be-still:instagram:p6:none .*receipt/) });
