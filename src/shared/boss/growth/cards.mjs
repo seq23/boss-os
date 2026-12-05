@@ -94,7 +94,9 @@ const slugOf = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replac
 function cardKeyOf(e, home, map) {
   const k = mapKeyOf(e, map);
   if (home.unit) return k === home.key ? home.key : null;
-  if (k && k !== home.key) return null;
+  // An entry the map gives another business is that one's, unless only an alias names it there and its own
+  // `key:` line says otherwise (WPP-llm lives in the community brain; the map lists it among the friends).
+  if (k && k !== home.key && !(e.key && e.key !== k)) return null;
   const own = e.key ?? slugOf(e.label);
   return own === home.key ? home.key : own;
 }

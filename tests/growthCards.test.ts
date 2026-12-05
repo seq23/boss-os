@@ -85,6 +85,18 @@ describe("the playbook cards", () => {
     expect(cardFor(cards, "", MAP)).toBeNull();
   });
 
+  it("an entry that only an alias of another business names stays a card of the brain it lives in", () => {
+    const map = { businesses: [
+      { key: "test-community", label: "TEST Community", brain: "community-brain", status: "live", lead: "Parker", playbook: true },
+      { key: "test-clients", label: "TEST Clients", brain: "clients-brain", status: "live", lead: "Noelle", aliases: ["TEST Agency"] },
+    ] };
+    const community = { md: ["# c", "", "## Growth", "### TEST Agency", "- key: test-agency", "- strategy: Search only", ""].join("\n") };
+    const cards = growthCards({ "community-brain": community, "clients-brain": { md: CLIENTS } }, map);
+    expect(cards.map((c) => [c.key, c.brain])).toEqual([["test-agency", "community-brain"], ["client-a", "clients-brain"], ["client-b", "clients-brain"]]);
+    const md = addNote(community.md, cards[0]!, "TEST agency note", "Fri 4 Dec 2026", map).md;
+    expect(md).toContain("  - Fri 4 Dec 2026: TEST agency note");
+  });
+
   it("the Bets tab's columns are the plan's agreed shape", () => {
     expect(BET_COLUMNS.map(([k]) => k)).toEqual(["business", "channel", "number", "floor", "start", "judge", "verdict", "lesson"]);
   });

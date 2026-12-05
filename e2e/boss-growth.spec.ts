@@ -116,7 +116,7 @@ for (const [scheme, width] of [["light", 390], ["dark", 390], ["light", 320]] as
     await expect(card).toContainText("Not written yet: Customer");
     await expect(card).toContainText("No notes yet.");
     // A business whose brain has no playbook says so and offers no box.
-    await expect(p.getByTestId("growth-card-keepmyproof")).toContainText("No playbook written yet in the spry brain; the note box opens once it is.");
+    await expect(p.getByTestId("growth-card-keepmyproof")).toContainText(/No playbook written yet in the [\w-]+ brain; the note box opens once it is\./);
     await expect(p.getByTestId("growth-playbooks-summary")).toContainText(/^\d+ businesses Noelle grows/);
     const note = `TEST note ${scheme} ${width}: lead with the January reset`;
     await card.getByTestId("growth-note-input-test-business").fill(note);

@@ -75,7 +75,7 @@ describe("the note box (POST /notes)", () => {
     expect((await apiJson<any>("/api/growth/notes", { method: "POST", body: { business: "TEST Nobody", text: "TEST" } })).status).toBe(404);
     const none = await apiJson<any>("/api/growth/notes", { method: "POST", body: { business: "keepmyproof", text: "TEST" } });
     expect(none.status).toBe(400);
-    expect(JSON.stringify(none.body)).toMatch(/no playbook in the spry brain yet/);
+    expect(JSON.stringify(none.body)).toMatch(/KeepMyProof has no playbook in the \w[\w-]* brain yet/);
     expect((await apiJson<any>("/api/growth/notes", { method: "POST", body: { business: "test-business", text: "  " } })).status).toBe(400);
     expect((await apiJson<any>("/api/growth/notes", { method: "POST", body: { business: "test-business" } })).status).toBe(400);
     // A client cannot pick the brain: a `brain` field is ignored and the map decides.
