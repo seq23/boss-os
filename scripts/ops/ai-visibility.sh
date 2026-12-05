@@ -2,7 +2,7 @@
 # THE AI ANSWERS LOOP'S WEEKLY READ (her ask, 22 Nov 2026: "build the ai visibility loop"; weekly by her yes).
 #
 # `duty_ai_visibility` (migration 0377) names this script. Once a week a LOCKED Claude session reads
-# OpenSEO's weekly run for each of the six selling sites through the openseo plugin, and code records
+# OpenSEO's weekly run for each selling site in aiAnswers.mjs AI_SITES (seven since 5 Dec 2026) through the openseo plugin, and code records
 # it: scripts/ops/ai-visibility-report.mjs (context, then post), src/shared/boss/growth/aiAnswers.mjs
 # (the one reading of a site's week), POST /api/boss/growth/ai-week (every count recomputed there).
 #
@@ -39,7 +39,7 @@ PROMPT_FILE="${AI_VISIBILITY_PROMPT:-$REPO/scripts/ops/ai-visibility-prompt.md}"
 SETTINGS="$REPO/scripts/ops/ai-visibility-permissions.json"
 # The model is named (the BRAIN step's model, as every Claude duty): a judgement over answers, not a build.
 MODEL="${AI_VISIBILITY_MODEL:-claude-opus-5}"
-# Six sites × (tracker, estimate, results pages, sources pages) plus two whoami calls.
+# Seven sites × (tracker, estimate, results pages, sources pages) plus two whoami calls.
 MAX_TURNS="${AI_VISIBILITY_MAX_TURNS:-120}"
 LOG_DIR="$HOME/Library/Logs/ai-visibility"
 LOCK="$LOG_DIR/.lock.flock"
@@ -86,7 +86,7 @@ PROMPT_TEXT="$(cat "$PROMPT_FILE")
 $(cat "$WORK/context.txt")"
 : > "$WORK/openseo.jsonl"
 AI_VISIBILITY_HOOK="$HOOK" AI_VISIBILITY_STASH="$WORK/openseo.jsonl" \
-ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
+ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" AI_RUN_NO_CREDIT=1 \
 AI_RUN_CLAUDE_ARGS="--max-turns $MAX_TURNS --permission-mode dontAsk --setting-sources= --settings $SETTINGS --output-format stream-json --verbose" \
 "$AI_RUN" --role "$ROLE" --network --cwd "$HOME" --out "$WORK/session.jsonl" -- "$PROMPT_TEXT" >> "$RUN_LOG" 2>&1
 RC=$?
@@ -97,8 +97,18 @@ say "=== ai-run --role $ROLE exited rc=$RC ==="
 # 24 Nov. The stream holds every turn; this writes every assistant text block into the log, verbatim, and
 # names OPENSEO_NOT_REACHED when no OpenSEO call succeeded. The raw stream dies with $WORK.
 (cd "$REPO" && node scripts/ops/ai-visibility-report.mjs transcript "$WORK/session.jsonl") >> "$RUN_LOG" 2>&1
+TRANSCRIPT_RC=$?
 
+# ONLY CLAUDE CAN DO THIS READ, SO A CLAUDE-OUT DAY WAITS (her model plan, 4 Dec 2026). The openseo plugin, the
+# nine-tool read-only lock and the result hook load only in a Claude session, so no other lane of the plan can take
+# it; AI_RUN_NO_CREDIT=1 keeps the API credit out too (its monthly cap is not built yet). Claude out of usage — read
+# from the session's own stream by the transcript step (exit 75), which also holds ai-run's own [CLAUDE_LIMIT] stop — ends
+# NAMED WAIT [CLAUDE_OUT], exit 75: duty-run records nothing, so the duty stays due and tomorrow's 12:00 tick retries.
+# Never 0 and never a red run. The line is echoed bare: duty-run reads `^NAMED WAIT [` from what this prints.
 if ! has_sentinel "$RUN_LOG"; then
+  WAIT_LINE=""
+  [ "$TRANSCRIPT_RC" -eq 75 ] && WAIT_LINE="$(grep '^NAMED WAIT \[CLAUDE_OUT\]' "$RUN_LOG" | tail -1)"
+  if [ -n "$WAIT_LINE" ]; then echo "$WAIT_LINE"; exit 75; fi
   if usage_exhausted "$RUN_LOG"; then say "NAMED STOP [AI_USAGE_EXHAUSTED] the reading session is out of usage; the next run retries."; echo "OUTPUT 0 sites_read"; exit 13; fi
   say "NAMED STOP [AI_VISIBILITY_DID_NOT_COMPLETE] no sentinel: the session never reached its end, so nothing it printed is a week."
   echo "OUTPUT 0 sites_read"

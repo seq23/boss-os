@@ -886,6 +886,31 @@
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/simone-commands.mjs", "scripts/ops/notify.mjs", "src/worker/boss/commands/run.ts"] }]
     },
     {
+      "id": "noelle-weekly-card", "business": "personal",
+      "what": "Noelle's week for one growth business: what shipped, what ships next and the inputs behind it, the tests, numbers, her own strategy changes, where the experts disagreed, and only money, a new email type or a client site as your yes. Reply to push back: your words go into that business's notes",
+      "name": "Noelle's weekly card",
+      "sender": "Simone", "owner": "Simone",
+      "from": "Simone <simone@sequoiataylor.com>", "to": "You",
+      "when": "Sundays, one per focus business and per autopilot business a trigger stepped in that week (off while Noelle is off)",
+      "runs": "mac", "trigger": "launchd com.seq.boss-noelle, the Sunday slot in weekly mode",
+      "pause": "Simone's control for Noelle (paused), or leave Noelle off",
+      "launchd": ["com.seq.boss-noelle"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/noelle-weekly.mjs", "src/shared/boss/growth/weekly.mjs"] }]
+    },
+    {
+      "id": "noelle-weekly-held", "business": "friends",
+      "what": "Top Barz's post ideas for the week (not written yet) above one ask: yes, no or changes; nothing posts from it, and the reply is filed on Top Barz's playbook for Noelle's next plan",
+      "name": "Noelle's held items for Top Barz's owner",
+      "sender": "Noelle", "owner": "Simone",
+      "from": "Noelle <noelle@sequoiataylor.com>", "to": "Top Barz's owner (address read from the friends brain, never written here)",
+      "when": "Sundays, only when Top Barz has held items (off while Noelle is off)",
+      "runs": "mac", "trigger": "launchd com.seq.boss-noelle, the Sunday slot in weekly mode",
+      "pause": "Simone's control for Noelle (paused), or leave Noelle off",
+      "launchd": ["com.seq.boss-noelle"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/noelle-weekly.mjs", "src/worker/boss/growth/playbookNotes.ts"] }],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mxakexzg2o6l (claude seat) looked at /private/tmp/claude-501/s/145874191002/scratchpad/noelle719/held.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email", "review": "sr_mxakexzg2o6l"}
+    },
+    {
       "id": "errand-reminders", "business": "personal",
       "what": "\"Do you still want to go?\" 28 hours before a booking Simone made, with Yes, keep it / Cancel it",
       "name": "Errand reminders",
@@ -1068,10 +1093,10 @@
       "name": "Red builds",
       "sender": "GitHub", "owner": "Danielle",
       "from": "notifications@github.com", "to": "You",
-      "when": "Tuesdays and Saturdays 10:15 PM Central (retry 10:20 PM)",
-      "runs": "mac", "trigger": "Mac jobs com.seq.ci-sweep and com.seq.ci-sweep-retry",
-      "pause": "launchctl bootout gui/501/com.seq.ci-sweep (and -retry, -resume)",
-      "launchd": ["com.seq.ci-sweep", "com.seq.ci-sweep-retry"],
+      "when": "Nightly from 10:00 PM Central, when the night pass parks or cannot fix a repo",
+      "runs": "mac", "trigger": "Mac job com.seq.whats-broken-night (whats-broken night runs ci-sweep.sh)",
+      "pause": "write the last paused day (YYYY-MM-DD) to ~/Library/Logs/whats-broken/sweep/state/pause-until",
+      "launchd": ["com.seq.whats-broken-night"],
       "code": [{"repo": "~/bin", "paths": ["ci-sweep.sh"]}]
     },
     {

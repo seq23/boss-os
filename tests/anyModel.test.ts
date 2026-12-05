@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agySeat, agyUsage, apiCredit, claudeSeat, codexSeat, readAnyModel, resetAnyModel } from "../scripts/ops/lib/any-model.mjs";
 import { CHAINS, chainFor, stepUpFor } from "../src/shared/models/chains.mjs";
 import { onMac, planSeatEnv } from "../scripts/ops/lib/seat-env.mjs";
@@ -40,9 +40,9 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     expect(order(5)).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "claude_api:sonnet"]);
     expect(order("wpos_lp")).toEqual(["claude_seat:opus", "codex_seat", "agy_gemini:neon_high", "gemini_free", "workers_ai_cf2", "openrouter_free", "claude_api:opus"]);
     expect(chainFor("wpos_lp").filter((s) => s.maskedOnly).map((s) => s.lane)).toEqual(["gemini_free", "workers_ai_cf2", "openrouter_free"]);
-    // Every chain ends in the capped Claude API, and the cap is the plan's: warn $25, stop $50.
+    // Every chain ends in the capped Claude API, and the cap is the plan's: warn $150, stop $200 (her yes 4 Dec 2026: the plan's $200 monthly API credit).
     for (const k of Object.keys(CHAINS.kinds)) expect(chainFor(k).at(-1)!.lane).toBe("claude_api");
-    expect(CHAINS.claudeApiCap).toEqual({ warnCents: 2500, stopCents: 5000, stop: "CLAUDE_API_CAP" });
+    expect(CHAINS.claudeApiCap).toEqual({ warnCents: 15000, stopCents: 20000, stop: "CLAUDE_API_CAP", cycleStartDay: 27 });
     expect(stepUpFor(3).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet"]);
     expect(stepUpFor(3, { deal: true }).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet", "claude_api:sonnet"]);
     // Every step resolves to a real model id, and the retired gemini-2.5-flash is nowhere in the file.
@@ -201,7 +201,9 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
     const seen: any = {};
     const out = agySeat("p", { env: { GEMINI_API_KEY: "k", PATH: "/bin" }, model: "gemini-4-hydrogen-medium", run: (_b: string, args: string[], opts: any) => { seen.args = args; seen.opts = opts; return { status: 0, stdout: "OK\n" }; } });
     expect(out).toEqual({ text: "OK" });
-    expect(seen.args).toEqual(["-p=p", "--model", "gemini-4-hydrogen-medium", "--mode", "plan", "--output-format", "text", "--print-timeout", "150s"]);
+    expect(seen.args).toEqual(["-p=p", "--model", "gemini-4-hydrogen-medium", "--mode", "plan", "--output-format", "text", "--print-timeout", "150s", "--settings", '{"useG1Credits":false}']);
+    // Google AI credits are for Google Flow only: every agy call says so itself, never trusting agy's settings file.
+    expect(JSON.parse(seen.args[seen.args.indexOf("--settings") + 1])).toEqual({ useG1Credits: false });
     expect(seen.opts.timeout).toBe(165_000);
     expect(seen.opts.env.GEMINI_API_KEY).toBeUndefined();
     expect(agySeat("p", { run: () => ({ error: Object.assign(new Error("t"), { code: "ETIMEDOUT" }) }), model: "m" })).toEqual({ why: "timed out" });
@@ -224,15 +226,95 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
     expect(seen.opts.env.OPENAI_API_KEY).toBeUndefined();
   });
 
+  it("at the cap, or with no ledger, no request leaves; the default ledger in a test refuses", async () => {
+    const post = vi.fn(async () => new Response("{}", { status: 200 })) as any;
+    const capped = { gate: async () => ({ allow: false, line: "NAMED STOP [CLAUDE_API_CAP] the Claude API has used $200.00 of its $200.00 this credit month; it stays off until the 27th" }), spend: vi.fn() } as any;
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post, undefined, capped)).toEqual({ why: expect.stringContaining("CLAUDE_API_CAP"), skipped: true });
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post)).toEqual({ why: expect.stringContaining("CLAUDE_API_LEDGER_UNREAD"), skipped: true });
+    expect(post).not.toHaveBeenCalled();
+    expect(capped.spend).not.toHaveBeenCalled();
+  });
+
   it("never calls the API without the key; a refused call says why; the model comes from the chain file", async () => {
     let body: any = null;
     const post = (async (_u: string, o: any) => { body = JSON.parse(o.body); return new Response(JSON.stringify({ content: [{ type: "text", text: "yes" }], usage: { input_tokens: 10, output_tokens: 2 } }), { status: 200 }); }) as any;
-    expect(await apiCredit(input, {}, post)).toMatchObject({ skipped: true });
+    const spends: any[] = [];
+    const open = { gate: async () => ({ allow: true }), spend: async (r: any) => { spends.push(r); return "posted"; } } as any;
+    expect(await apiCredit(input, {}, post, undefined, open)).toMatchObject({ skipped: true });
     expect(body).toBeNull();
     const spent = (async () => new Response('{"error":{}}', { status: 400 })) as any;
-    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, spent)).toEqual({ why: "HTTP 400" });
-    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post)).toEqual({ text: "yes", inTokens: 10, outTokens: 2 });
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, spent, undefined, open)).toEqual({ why: "HTTP 400" });
+    expect(spends).toEqual([]);
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post, undefined, open, "3")).toEqual({ text: "yes", inTokens: 10, outTokens: 2 });
     expect(body.model).toBe(CHAINS.models.claude_api.haiku);
+    // Every answered call is written to the ledger: 10 in × $0.10/M + 2 out × $0.50/M rounds up to 0.01 cent.
+    expect(spends).toEqual([expect.objectContaining({ source: "any-model", kind: "3", model: CHAINS.models.claude_api.haiku, inTokens: 10, outTokens: 2, cents: 0.01 })]);
     expect(body.temperature).toBeUndefined();
+  });
+});
+
+/** Kind 1's second opinion (chains.json kinds.1.secondOpinion): a lane of another company checks the answer. */
+describe("kind 1: a top model from another company checks the answer before it goes out", () => {
+  /** Lanes that answer the job with `answer`, and a check (json schema second_opinion) with `verdict`. */
+  function checked(verdict: string | null, o: { mac?: boolean; down?: string[] } = {}) {
+    const calls: string[] = [];
+    const logs: string[] = [];
+    const lanes = Object.fromEntries(ALL.map((lane) => [lane, async (step: any, inp: any) => {
+      const isCheck = inp.json?.name === "second_opinion";
+      calls.push(`${isCheck ? "check:" : ""}${lane}`);
+      if (o.down?.includes(lane)) return { why: `${lane} down` };
+      if (!isCheck) return { text: "Send the wire on Friday." };
+      return verdict === null ? { why: "no verdict" } : { text: verdict };
+    }]));
+    return {
+      calls, logs,
+      deps: {
+        lanes, now: () => 1_000_000, mac: o.mac ?? true,
+        agyUsage: () => ({ "Gemini Models": 40, "Claude and GPT models": 40 }),
+        log: (lane: string, reason: string, next: string | null) => logs.push(`${lane} | ${reason} | ${next ?? "none"}`),
+      },
+    };
+  }
+  const k1 = { ...input, kind: 1 };
+
+  it("the plan names a second opinion on kind 1", () => {
+    expect(CHAINS.kinds["1"].secondOpinion).toMatch(/another company/);
+  });
+
+  it("an answer from Claude is checked by the first lane of another company, and only 'agrees' marks it checked", async () => {
+    const f = checked('{"verdict":"agrees","why":"The source says Friday."}');
+    const r: any = await readAnyModel(k1, {}, undefined, f.deps);
+    expect(r).toMatchObject({ status: "ok", provider: "claude-seat", text: "Send the wire on Friday.", checked: "checked", checkedBy: "agy_gemini" });
+    expect(f.calls).toEqual(["claude_seat", "check:agy_gemini"]); // agy_claude is the same company: never the checker
+  });
+
+  it("a checker that disagrees makes the read uncertain: the answer does not go out", async () => {
+    const f = checked('{"verdict":"disagrees","why":"The source says Monday."}');
+    const r: any = await readAnyModel(k1, {}, undefined, f.deps);
+    expect(r).toEqual({ status: "uncertain", checked: "disagreed", checkedBy: "agy_gemini", checkWhy: "The source says Monday." });
+    expect(r.text).toBeUndefined();
+  });
+
+  it("a checker outage walks to the next other-company lane, and with none left the answer is unchecked, never checked", async () => {
+    const next = checked('{"verdict":"agrees","why":"ok"}', { down: ["agy_gemini"] });
+    expect(await readAnyModel(k1, {}, undefined, next.deps)).toMatchObject({ checked: "checked", checkedBy: "codex_seat" });
+    const none = checked(null);
+    const r: any = await readAnyModel(k1, {}, undefined, none.deps);
+    expect(r).toMatchObject({ status: "ok", checked: "unchecked" });
+    expect(r.checkWhy).toMatch(/anthropic/);
+    expect(none.calls).toEqual(["claude_seat", "check:agy_gemini", "check:codex_seat"]);
+    const garbled = checked("looks fine to me");
+    expect(await readAnyModel(k1, {}, undefined, garbled.deps)).toMatchObject({ status: "ok", checked: "unchecked" });
+    const offMac = checked('{"verdict":"agrees","why":"ok"}', { mac: false, down: [] });
+    // Off the Mac the only kind-1 lanes are Anthropic's (her seat token, the API): no other company can check.
+    expect(await readAnyModel(k1, { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "x" }, undefined, offMac.deps)).toMatchObject({ checked: "unchecked" });
+  });
+
+  it("other kinds get no second opinion", async () => {
+    const f = checked('{"verdict":"disagrees","why":"no"}');
+    const r: any = await readAnyModel({ ...input, kind: 2 }, {}, undefined, f.deps);
+    expect(r).toMatchObject({ status: "ok", provider: "codex-seat" });
+    expect(r.checked).toBeUndefined();
+    expect(f.calls).toEqual(["codex_seat"]);
   });
 });

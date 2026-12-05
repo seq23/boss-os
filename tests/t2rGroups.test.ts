@@ -8,7 +8,11 @@ import { describe, expect, it } from "vitest";
 import * as R from "../src/shared/boss/t2rGroups/rules.mjs";
 import { ACCESS_CODE_SHAPE, normaliseCode } from "../src/shared/boss/commands/parse.mjs";
 import { INSTALLED_LOCAL_JOBS } from "../src/shared/boss/duties/lane.mjs";
-import { personResearch, researchPrompt, runGroups, groupsOutputLine, RESEARCH_BELOW } from "../scripts/ops/t2r-groups.mjs";
+import { personResearch, researchPrompt, runGroups, groupsOutputLine, RESEARCH_BELOW, stopFor } from "../scripts/ops/t2r-groups.mjs";
+import { spawnSync } from "node:child_process";
+import { createServer } from "node:net";
+/** A local port nothing listens on (opened, then closed): a connect there is refused, as when the wifi drops. */
+const closedPort = () => new Promise<number>((ok) => { const srv = createServer().listen(0, "127.0.0.1", () => { const { port } = srv.address() as { port: number }; srv.close(() => ok(port)); }); });
 import { t2rGroupsSectionFor } from "../scripts/ops/your-day.mjs";
 import { BUSINESSES, businessByKey } from "../src/worker/boss/outreach/catalog";
 
@@ -148,6 +152,39 @@ describe("the Mac job", () => {
     expect(api.posts.find((p) => p.op === "import").rows.map((x: any) => x.email)).toEqual(["info@maplegrove.example"]);
     expect(made[0]).toEqual({ op: "create", code: "MAPLEG15AAA", trial_days: 15, label: "Time2Read group: Maple" });
     expect(r).toMatchObject({ imported: 1, verdicts: 1, codes: 1, usage: 1, queued: 1, stops: [] });
+  });
+
+  it("a network failure after NeverBounce (4 Dec) ends NAMED STOP [FETCH_FAILED] exit 75, and a retry repeats nothing", async () => {
+    // A real undici failure: the connection is refused.
+    const netErr = await fetch(`http://127.0.0.1:${await closedPort()}/`).then(() => null, (e) => e);
+    expect(netErr?.cause?.code).toBe("ECONNREFUSED");
+    const api = fakeApi();
+    const post = api.post;
+    let dropped = false;
+    api.post = async (path: string, body: any) => { if (body.op === "verdicts" && !dropped) { dropped = true; throw netErr; } return post(path, body); };
+    let checks = 0;
+    const cache: Record<string, string> = {};
+    const verify = async (emails: string[]) => ({ verdicts: emails.map((email) => { if (!cache[email]) { checks += 1; cache[email] = "valid"; } return { email, result: cache[email] }; }) });
+    const run = () => runGroups({ live: true, now: TUESDAY, api, discover: async () => found, published: async () => true, verify,
+      codeTable: async (spec: any) => spec.op === "count" ? { ok: true, codes: [] } : { ok: true, already: false } });
+    const err = await run().then(() => null, (e) => e);
+    const stop = stopFor(err);
+    expect(stop.code).toBe(75);
+    expect(stop.line).toMatch(/^NAMED STOP \[FETCH_FAILED\] /);
+    expect(api.posts.some((p) => p.op === "code" || p.op === "queue")).toBe(false);
+    // The retry: NeverBounce is not paid twice (cached), and the run completes.
+    const r = await run();
+    expect(checks).toBe(1);
+    expect(r).toMatchObject({ verdicts: 1, codes: 1, queued: 1, stops: [] });
+    // A refusal is not a network failure: it stays an ordinary red run.
+    expect(stopFor(new Error("POST /t2r-groups → 500 boom")).code).toBe(1);
+  });
+
+  it("the real job, with Boss OS unreachable, prints NAMED STOP [FETCH_FAILED] and exits 75 (never 0, never a bare 'fetch failed')", async () => {
+    const r = spawnSync(process.execPath, [join(root, "scripts/ops/t2r-groups.mjs"), "--live"], {
+      env: { ...process.env, BOSS_PASSCODE: "test-not-a-passcode", BOSS_OS_ORIGIN: `http://127.0.0.1:${await closedPort()}` }, encoding: "utf8", timeout: 20000 });
+    expect(r.status).toBe(75);
+    expect(r.stderr).toMatch(/^NAMED STOP \[FETCH_FAILED\] a network call got no answer \(fetch failed; ECONNREFUSED\)/m);
   });
 
   it("a code that cannot be made is a NAMED STOP, and no group goes without its code", async () => {

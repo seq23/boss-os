@@ -1,4 +1,5 @@
 import { addressParser } from "postal-mime";
+import { findEntry, reasonOf } from "../businessMap.mjs";
 /**
  * BOSS OS'S OWN INBOX. `boss@sequoiataylor.com`, and nothing to do with West Peek.
  *
@@ -232,6 +233,60 @@ export function routeToSeat(text, roster, to = null) {
 }
 
 /**
+ * An agent the one business map says is not live, in words for her reply ("off until you switch her on");
+ * null when the seat is live or is not an agent on the map (a smart worker is never held). Pure.
+ */
+export function offDesk(name, map) {
+  const e = findEntry(name, map);
+  if (!e || e.kind !== "agent" || e.status === "live") return null;
+  return e.until ? `${e.status} ${reasonOf(e)}` : `${e.status} until you switch her on`;
+}
+
+/**
+ * WORK FOR A DESK THAT CANNOT TAKE IT GOES TO SIMONE, WITH A NOTE (her rulings 4 Dec 2026: the business-kit
+ * desks fold into Noelle, and "WE CAN TURN ON NOELLE WHEN I DECIDE WE HAVE EVERYTHIGN FUCKING RIGHT").
+ *
+ * After routeToSeat, two things it cannot see are settled here:
+ *   - a desk that FOLDED (a merged seat, `merged` = [{ name, into_id }] read from D1): her old tag or address
+ *     reaches the seat it merged into, instead of "no employee answers to …";
+ *   - a desk that is OFF on the business map (offDesk): the work goes to the Chief of Staff instead, held with
+ *     a note naming who it was for and why, so it never sits on a desk nobody is working.
+ * The note is the route's `why`, which rides on the task and the reply. `held` is the seat it was meant for.
+ * Never invents a seat: no fold and no off desk returns the route unchanged. Pure.
+ */
+export function holdForOffDesk(route, { to = null, text = "", roster = [], merged = [], map } = {}) {
+  if (!route || route.outcome === "AMBIGUOUS") return route;
+  const active = roster.filter((s) => s && s.id && s.name);
+  const byId = (id) => active.find((s) => s.id === id) ?? null;
+  const fallback = active.find((s) => String(s.role ?? "").toLowerCase() === BOSS_DEFAULT_ROUTE_ROLE.toLowerCase()) ?? null;
+  if (!fallback) return route;
+  let meant = null, via = route.why, folded = null, tag = route.tag;
+  if (route.outcome === "ROUTED") meant = route.seat;
+  else {
+    const folds = merged.filter((m) => m && m.name && byId(m.into_id)).map((m) => ({ id: `fold:${m.name}`, name: m.name, into: byId(m.into_id) }));
+    const byTag = (route.unknownTags ?? []).map((t) => [t, folds.find((f) => seatTag(f.name) === t)]).find(([, f]) => f);
+    const byAddr = hashtagsIn(text).length === 0 ? seatByAddress(to, folds) : null;
+    const f = byTag?.[1] ?? byAddr;
+    if (f) {
+      folded = f.name; meant = f.into;
+      tag = byTag ? byTag[0] : null;
+      via = `${byTag ? byTag[0] : `Sent to ${String(to).trim().toLowerCase()}, which`} was ${f.name}'s desk; it folded into ${meant.name} (${meant.role}).`;
+    }
+  }
+  if (!meant) return route;
+  const unknownTags = (route.unknownTags ?? []).filter((t) => t !== tag);
+  const off = offDesk(meant.name, map);
+  if (!off) {
+    return folded ? { ...route, outcome: "ROUTED", seat: meant, tag: seatTag(meant.name), unknownTags, candidates: [meant], why: via, folded } : route;
+  }
+  if (meant.id === fallback.id) return route;
+  return {
+    ...route, outcome: "DEFAULTED", seat: fallback, tag: null, unknownTags, candidates: [], held: meant.id, folded,
+    why: `${via} ${meant.name} is ${off}, so ${fallback.name} (${fallback.role}) has it, with this note; nothing waits on ${meant.name}.`,
+  };
+}
+
+/**
  * What to write back, so she is never guessing where her own mail went.
  *
  * ALWAYS SENT, including on the happy path. A reply only on failure trains her to read silence as
@@ -241,7 +296,7 @@ export function routeToSeat(text, roster, to = null) {
 export function replyBody(route, roster, subject) {
   const tags = [...roster].sort((a, b) => a.name.localeCompare(b.name))
     .map((s) => `  ${seatTag(s.name).padEnd(12)} ${s.name} — ${s.role}`);
-  const head = route.outcome === "ROUTED"
+  const head = route.outcome === "ROUTED" || route.held
     ? [`${route.seat.name} has it.`, "", route.why]
     : route.outcome === "AMBIGUOUS"
       ? ["I did not route this, because I could not tell which of them you meant.", "", route.why]

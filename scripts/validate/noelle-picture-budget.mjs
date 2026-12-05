@@ -9,7 +9,7 @@ import { join, dirname, normalize } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const SEEDS = ["scripts/ops/noelle.sh", "scripts/ops/lib/noelle-sandbox.sh", "scripts/ops/noelle-permissions.json", "scripts/ops/noelle/persona.md"];
+export const SEEDS = ["scripts/ops/noelle.sh", "scripts/ops/lib/noelle-sandbox.sh", "scripts/ops/noelle-permissions.json", "scripts/ops/noelle/charter.md", "scripts/ops/lib/noelle-lane.mjs"];
 export const ENTRIES = ["scripts/ops/noelle.mjs", "scripts/ops/noelle-github.mjs", "scripts/ops/noelle-guard.mjs"];
 export const MIN_FILES = 20;
 

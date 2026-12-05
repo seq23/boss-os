@@ -122,19 +122,21 @@ describe("S2: her sandbox cannot read the shared temp folders, and her temp is h
   });
 });
 
-describe("N1: a usage limit is the named stop, never a rerun on the API credit", () => {
-  it("her ai-run line sets AI_RUN_NO_CREDIT=1, and taking it out fails the build", () => {
+describe("N1 (model plan, 4 Dec 2026): her whole chain through walled lanes, the API key never in her commands", () => {
+  it("her ai-run line walls every engine, sets no Claude-only switch, and each change fails the build", () => {
     const sh = readFileSync(join(ROOT, "scripts/ops/noelle.sh"), "utf8");
-    const run = sh.split("\n").find((l) => /AI_RUN_CLAUDE_MODEL=/.test(l)) ?? "";
-    expect(run).toMatch(/(^|\s)AI_RUN_NO_CREDIT=1\s/);
-    expect(noelleLaunchProblems(sh.replaceAll("AI_RUN_NO_CREDIT=1 ", "")).join("\n")).toMatch(/AI_RUN_NO_CREDIT=1/);
+    expect(noelleLaunchProblems(sh)).toEqual([]);
+    expect(noelleLaunchProblems(sh.replace("NOELLE_SETTINGS=", "AI_RUN_NO_CREDIT=1 NOELLE_SETTINGS=")).join("\n")).toMatch(/sets AI_RUN_NO_CREDIT/);
+    expect(noelleLaunchProblems(sh.replace("NOELLE_SETTINGS=", 'AI_RUN_CLAUDE_ARGS="$CLAUDE_LOCK" NOELLE_SETTINGS=')).join("\n")).toMatch(/sets AI_RUN_CLAUDE_ARGS/);
+    expect(noelleLaunchProblems(sh.replace('AI_RUN_AGY_BIN="$LANES/agy.mjs" ', "")).join("\n")).toMatch(/AI_RUN_AGY_BIN/);
+    expect(noelleLaunchProblems(sh, "export const nothing = 1;").join("\n")).toMatch(/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB/);
     expect(noelleLaunchProblems("#!/bin/bash\n")).toEqual(["noelle.sh: her ai-run line is gone (nothing checked is not a pass)"]);
   });
 });
 
 describe("the persona says what is true", () => {
   it("says her commands reach only her named hosts, her reads are open through WebFetch or the web-fetch agent, and 'couldn't read', never a guess", () => {
-    const p = readFileSync(join(ROOT, "scripts/ops/noelle/persona.md"), "utf8");
+    const p = readFileSync(join(ROOT, "scripts/ops/noelle/charter.md"), "utf8");
     expect(p).not.toMatch(/preview sites and Buffer/);
     expect(p).toMatch(/its network reaches only GitHub,\s+npm, Boss OS and your own businesses' sites/);
     expect(p).toMatch(/\*\*Reading the web is open\*\*[\s\S]{0,300}`web-fetch` agent/);

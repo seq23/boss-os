@@ -191,10 +191,10 @@ describe("money (A8)", () => {
   });
   it("the weekly estimate: unread for any priceable site is a stop; over 500 is OVER_PLAN; 500 is within", () => {
     const six = (n: number) => Object.fromEntries(Object.keys(AI_SITES).map((h) => [h, n]));
-    expect(planProblem(six(72))).toMatchObject({ total: 432, stop: null, unpriced: [] });
+    expect(planProblem(six(70))).toMatchObject({ total: 490, stop: null, unpriced: [] }); // seven sites since 5 Dec 2026
     expect(planProblem({ ...six(72), "keepmyproof.com": 141 }).stop).toMatch(/OPENSEO_OVER_PLAN/);
-    expect(planProblem({ ...six(80), "keepmyproof.com": 100 })).toMatchObject({ total: 500, stop: null });
-    expect(planProblem({ ...six(80), "keepmyproof.com": 101 })).toMatchObject({ total: 501, stop: expect.stringMatching(/OPENSEO_OVER_PLAN/) });
+    expect(planProblem({ ...six(70), "keepmyproof.com": 80 })).toMatchObject({ total: 500, stop: null });
+    expect(planProblem({ ...six(70), "keepmyproof.com": 81 })).toMatchObject({ total: 501, stop: expect.stringMatching(/OPENSEO_OVER_PLAN/) });
     const five = six(72); delete (five as any)["keepmyproof.com"];
     expect(planProblem(five)).toMatchObject({ total: null, stop: expect.stringMatching(/OPENSEO_ESTIMATE_UNREAD\] .*keepmyproof\.com/) });
   });
@@ -202,7 +202,7 @@ describe("money (A8)", () => {
     const hosts = Object.keys(AI_SITES);
     const priceable = hosts.filter((h) => h !== "weddingplannerfree.com");
     const per = Object.fromEntries(priceable.map((h) => [h, 72]));
-    expect(planProblem(per, priceable)).toEqual({ total: 360, priced: priceable, unpriced: ["weddingplannerfree.com"], stop: null });
+    expect(planProblem(per, priceable)).toEqual({ total: 432, priced: priceable, unpriced: ["weddingplannerfree.com"], stop: null });
     // A priceable site with no estimate is still the stop, and is named in it.
     expect(planProblem({ ...per, "keepmyproof.com": null }, priceable)).toMatchObject({ total: null, stop: expect.stringMatching(/OPENSEO_ESTIMATE_UNREAD\] .*keepmyproof\.com/) });
     // Nothing priceable at all is never "within plan".
@@ -304,7 +304,7 @@ describe("the post step: exit codes, the OUTPUT line and the over-plan row (Rule
     expect(none.rc).toBe(10);
     expect(none.lines.some((l) => /^NAMED STOP \[OPENSEO_ESTIMATE_UNREAD\]/.test(l))).toBe(true);
   });
-  it("the 2 Dec 2026 live shape: five sites priced at 72, one with no OpenSEO project, exits 0 and names the unpriced site", async () => {
+  it("the 2 Dec 2026 live shape (plus We Keep You Spry, 5 Dec): six sites priced at 72, one with no OpenSEO project, exits 0 and names the unpriced site", async () => {
     const priced = Object.keys(AI_SITES).filter((h) => h !== "weddingplannerfree.com");
     const per = priced.flatMap((h) => stashFor(block(h), { estimate: 72 }).filter((r) => !r.tool.endsWith("list_projects")));
     const list = { tool: "mcp__plugin_openseo_openseo__list_projects", input: {}, response: [{ type: "text", text: JSON.stringify({ projects: priced.map((h) => ({ id: `proj-${h}`, name: h, domain: h })) }) }] };
@@ -313,7 +313,7 @@ describe("the post step: exit codes, the OUTPUT line and the over-plan row (Rule
     expect(r.rc).toBe(0);
     expect(r.lines).toContain("OUTPUT 5 sites_read");
     expect(r.lines.some((l) => /^NAMED STOP/.test(l))).toBe(false);
-    expect(r.lines).toContain("weekly estimate 360 credits across 5 sites, within the 500 plan; not priced: weddingplannerfree.com (OpenSEO has no project for weddingplannerfree.com)");
+    expect(r.lines).toContain("weekly estimate 432 credits across 6 sites, within the 500 plan; not priced: weddingplannerfree.com (OpenSEO has no project for weddingplannerfree.com)");
     expect(r.calls.find(([p]) => p === "/open-loops/intake")?.[1]).toMatchObject({ stop: "OPENSEO_OVER_PLAN", cleared: true });
   });
   it("Boss OS refusing the week is an error, never exit 0", async () => {

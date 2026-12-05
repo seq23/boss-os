@@ -99,13 +99,13 @@ for (const vp of [PHONE, LAPTOP]) {
       await page.getByTestId("team-card").filter({ hasText: "Camille" }).click();
       const sheet = page.getByTestId("employee-page");
       await expect(sheet).toBeVisible();
-      await expect(sheet).toContainText("What she is for");
+      await expect(sheet.getByLabel("What she is for")).toBeVisible();
       await expect(sheet.locator(".charter")).not.toHaveText("");
       await expect(sheet).toContainText("Her duties");
       const cards = sheet.getByTestId("duty-card");
       expect(await cards.count()).toBeGreaterThanOrEqual(1);
       await expect(sheet).toContainText("Executive Intelligence Report");
-      await sheet.getByRole("button", { name: "← Back to Your team", exact: true }).first().click();
+      await page.getByRole("button", { name: "← Back to Your team", exact: true }).click();
       await expect(sheet).toHaveCount(0);
       await expect(page.getByTestId("team-card").filter({ hasText: "Camille" })).toBeVisible();
       if (vp.name === "phone") await expectNoSidewaysScroll(page);

@@ -70,8 +70,9 @@ import { readState, writeJson } from "./interest-ledger.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { htmlToText } from "../../src/shared/boss/intake/messageBody.mjs";
 
-/** SEC Fair Access requires a descriptive agent with a contact address. It is a condition, not a nicety. */
-const USER_AGENT = process.env.SEC_USER_AGENT ?? "Boss OS capital research (seq.taylor@gmail.com)";
+/** SEC Fair Access requires a descriptive agent with a contact address. It is a condition, not a nicety.
+ *  The address lives in the vault (SEC_USER_AGENT, 4 Dec 2026): this repo is public and never holds an owner email. */
+const USER_AGENT = process.env.SEC_USER_AGENT ?? "Boss OS capital research (westpeek.ventures)";
 const FTS = "https://efts.sec.gov/LATEST/search-index";
 
 /*

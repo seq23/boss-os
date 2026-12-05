@@ -273,6 +273,16 @@ async function main() {
       const { bossOsProcessEnv, isCloudRun } = await import("../lib/vault-env.mjs");
       // A cloud run (GitHub Actions) has no Keychain: its secrets came from the reviewed-main environment already.
       const secrets = isCloudRun() ? {} : readVault(loadMasterKey());
+      // ai-run's credit run (and talk through it) is the Mac's one path that hands the API key to `claude`:
+      // the Claude API ledger is asked first, and a refusal never hands the key over (credit-gate.mjs).
+      const { creditGate, withoutKeyAtCap } = await import("./credit-gate.mjs");
+      const refused = await creditGate(childArgs, { ...process.env, ...secrets });
+      if (refused) fail(refused);
+      // At the cap (switched on), no other child gets the API key either.
+      if (!("ANTHROPIC_API_KEY" in await withoutKeyAtCap({ ...process.env, ...secrets }))) {
+        delete secrets.ANTHROPIC_API_KEY;
+        delete process.env.ANTHROPIC_API_KEY;
+      }
       // A West Peek key (the fund's Resend team, any WP_ credential) never reaches a Boss OS
       // process, whether it came from the shared vault or from the calling shell.
       const child = spawn(childArgs[0], childArgs.slice(1), {

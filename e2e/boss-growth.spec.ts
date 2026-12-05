@@ -22,6 +22,7 @@ for (const scheme of ["light"] as const) {
     ] } });
     expect(posted.status()).toBe(201);
     await tab(page, "Growth");
+    await page.getByTestId("growth-tab-week").click();
     const g = page.getByTestId("growth");
     await expect(g.getByTestId("growth-summary")).toBeVisible();
     const pnp = g.getByTestId("growth-business-porch-and-party");
@@ -73,6 +74,7 @@ for (const [w, h, size] of [[390, 844, "390"], [1280, 900, "desktop"]] as const)
       ] } });
       expect(posted.status()).toBe(201);
       await tab(page, "Growth");
+      await page.getByTestId("growth-tab-week").click();
       const kmp = page.getByTestId("growth-ai-keepmyproof.com");
       await expect(kmp).toContainText("Cited for 1 of 4 buyer questions, named in 2");
       await expect(kmp).toContainText("ChatGPT: cited 1, named 2 of 4 answered");
@@ -84,4 +86,90 @@ for (const [w, h, size] of [[390, 844, "390"], [1280, 900, "desktop"]] as const)
       expect(errors).toEqual([]);
     });
   }
+}
+
+/**
+ * THE PLAYBOOK CARDS AND HER NOTE BOX (Noelle plan phase 4, 4 Dec 2026). A TEST business is written into the
+ * local e2e database's friends brain through the real brain PUT; the page opens on its card, a marked TEST note
+ * is saved through the real route, the card says where it went and shows it first; the Bets tab is the honest
+ * empty state. 390 px and 320 px, light and dark (Boss OS has one light theme: dark proves nothing breaks).
+ */
+const TEST_GROWTH = ["## Growth", "### TEST Business", "- key: test-business", "- strategy: TEST win the January reset searches with one strong page a week",
+  "- current bet: TEST 5 sign-ups a week by Fri 1 Jan 2027", "- channels: search pages · Pinterest", "- kill rule: one changed version after a miss, then stop",
+  "- sequoia's notes: none yet", ""].join("\n");
+for (const [scheme, width] of [["light", 390], ["dark", 390], ["light", 320]] as const) {
+  test(`Growth playbooks and note box at ${width} px (${scheme})`, async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height: PHONE.height });
+    await unlock(page);
+    const brain = await (await page.request.get("/api/boss/brains/friends")).json();
+    const md = String(brain.data.body_md).replace(/\n## Growth[\s\S]*$/, "");
+    expect((await page.request.put("/api/boss/brains/friends", { data: { body_md: `${md.trim()}\n\n${TEST_GROWTH}`, note: "e2e TEST fixture" } })).status()).toBe(200);
+    await tab(page, "Growth");
+    const p = page.getByTestId("growth-playbooks");
+    await expect(p.getByTestId("growth-playbooks-summary")).toContainText("Noelle grows");
+    await p.getByTestId("growth-jump").selectOption("test-business");
+    const card = p.getByTestId("growth-card-test-business");
+    await expect(card).toContainText("TEST win the January reset searches");
+    await expect(card).toContainText("Current bet");
+    await expect(card).toContainText("Not written yet: Customer");
+    await expect(card).toContainText("No notes yet.");
+    // A business whose brain has no playbook says so and offers no box.
+    await expect(p.getByTestId("growth-card-keepmyproof")).toContainText(/No playbook written yet in the [\w-]+ brain; the note box opens once it is\./);
+    await expect(p.getByTestId("growth-playbooks-summary")).toContainText(/^\d+ businesses Noelle grows/);
+    const note = `TEST note ${scheme} ${width}: lead with the January reset`;
+    await card.getByTestId("growth-note-input-test-business").fill(note);
+    await card.getByTestId("growth-note-save-test-business").click();
+    await expect(card.getByTestId("growth-note-saved-test-business")).toContainText("Saved in TEST Business's playbook: the friends brain → Growth → Sequoia's notes, dated");
+    await expect(card.getByTestId("growth-notes-test-business").locator("li").first()).toContainText(note);
+    const saved = await (await page.request.get("/api/boss/brains/friends")).json();
+    expect(saved.data.body_md).toContain(`: ${note}`);
+    await expectNoSidewaysScroll(page);
+    await card.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath(`growth-playbooks-${width}-${scheme}.png`), fullPage: true });
+    await page.getByTestId("growth-tab-bets").click();
+    await expect(page.getByTestId("growth-bets-summary")).toHaveText("No bets yet: Noelle writes each bet here when she starts it.");
+    await expect(page.getByTestId("growth-bet")).toHaveCount(0);
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: info.outputPath(`growth-bets-${width}-${scheme}.png`), fullPage: true });
+    expect(errors).toEqual([]);
+  });
+}
+
+/**
+ * THE BETS TAB WITH A REAL BET (Noelle phase 3, 4 Dec 2026). A marked TEST bet is written through her real route
+ * (POST /api/boss/growth/noelle/bet, the machine token, a playbook receipt), then the tab shows it in the agreed
+ * columns: business, number, floor, start, judge date, "running". 320 px and 390 px, light and dark; runs after the
+ * empty-state journeys above (one worker, one local D1, in file order).
+ */
+for (const [scheme, width] of [["light", 320], ["dark", 320], ["light", 390], ["dark", 390]] as const) {
+  test(`Growth Bets tab with a TEST bet at ${width} px (${scheme})`, async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height: PHONE.height });
+    await unlock(page);
+    const { data: { token } } = await (await page.request.post("/api/boss/open-loops/intake-token")).json();
+    const wrote = await page.request.post("/api/boss/growth/noelle/bet", { headers: { Authorization: `Bearer ${token}` }, data: {
+      action: "open", run: "noelle-TEST-e2e", business: "keepmyproof", playbook: "pb:keepmyproof:abcdefabcdef",
+      channel: "TEST search pages", number: "TEST sign-ups a week", floor: "TEST 5 a week" } });
+    const res = (await wrote.json()).data;
+    // the first journey opens it; the rest find it open (one open bet per business), never a second row
+    expect(res.written || /BET_OPEN/.test(res.why)).toBe(true);
+    await tab(page, "Growth");
+    await page.getByTestId("growth-tab-bets").click();
+    await expect(page.getByTestId("growth-bets-summary")).toHaveText("1 bet");
+    const row = page.getByTestId("growth-bet");
+    await expect(row).toHaveCount(1);
+    await expect(row.locator("h2")).toHaveText("KeepMyProof · running");
+    for (const text of ["TEST search pages", "TEST sign-ups a week", "TEST 5 a week", "Judge date"]) await expect(row).toContainText(text);
+    // every line of the card sits inside the screen: nothing of the bet is off to the right
+    const box = await row.boundingBox();
+    expect(box && box.x + box.width).toBeLessThanOrEqual(width);
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: info.outputPath(`growth-bets-row-${width}-${scheme}.png`), fullPage: true });
+    expect(errors).toEqual([]);
+  });
 }

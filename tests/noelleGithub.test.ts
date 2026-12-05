@@ -39,6 +39,7 @@ if (a[0] === "api") {
   if (ep.endsWith("/rulesets?includes_parents=true")) { console.log(JSON.stringify(has("no-tag-ruleset") ? [] : [{ target: "tag", enforcement: "active" }])); process.exit(0); }
   if (ep.includes("/actions/runs?head_sha=")) { console.log(has("pending-runs") ? "111\\n222" : ""); process.exit(0); }
   const m = /^repos\\/([^/]+)\\/([^/?]+)$/.exec(ep);
+  if (m && m[1] === "seq23" && (has("machine-cannot-write") || has("machine-can-push"))) { console.log(JSON.stringify({ permissions: { admin: false, maintain: false, push: has("machine-can-push"), triage: false, pull: true } })); process.exit(0); }
   if (m && m[1] === "noelle-bot") {
     if (has("no-fork") && !has("forked")) process.exit(1);
     console.log(JSON.stringify({ fork: true, owner: { login: "noelle-bot" }, parent: { full_name: has("wrong-parent") ? "evil/" + m[2] : "seq23/" + m[2] } }));
@@ -183,6 +184,25 @@ describe("push-branch", () => {
     const result = run(["push-branch", "search-loop", "noelle/test-1124"], w.opts);
     expect(result.code).toBe(missing === "api-down" ? 3 : 2);
     expect(result.out).toMatch(missing === "api-down" ? /NAMED STOP \[NOELLE_FORK_FAILED\]/ : /NAMED STOP \[REPO_SETTINGS\]/);
+    expect(w.remote("noelle/test-1124")).toBe("");
+  });
+  it("main with no pull-request rule (bots publish there): pushes when the machine account cannot write to seq23/<repo>", () => {
+    const w = world();
+    writeFileSync(join(w.ghDir, "no-required-pr"), "");
+    writeFileSync(join(w.ghDir, "machine-cannot-write"), "");
+    const result = run(["push-branch", "search-loop", "noelle/test-1124"], w.opts);
+    expect(result.code).toBe(0);
+    expect(w.remote("noelle/test-1124")).toBe(G(w.clone, "rev-parse", "HEAD"));
+    const asked = w.calls().find((c) => c.argv[0] === "api" && c.argv[1] === "repos/seq23/search-loop")!;
+    expect(asked.token).toBe("test-machine-token"); // read as the machine account, never the Mac's own login
+  });
+  it.each(["machine-can-push", "unread"])("main with no pull-request rule and machine access %s: REPO_SETTINGS, nothing pushed", (access) => {
+    const w = world();
+    writeFileSync(join(w.ghDir, "no-required-pr"), "");
+    if (access !== "unread") writeFileSync(join(w.ghDir, access), "");
+    const result = run(["push-branch", "search-loop", "noelle/test-1124"], w.opts);
+    expect(result.code).toBe(2);
+    expect(result.out).toMatch(access === "unread" ? /NAMED STOP \[REPO_SETTINGS\].*must require a pull request/ : /NAMED STOP \[REPO_SETTINGS\].*can write to it/);
     expect(w.remote("noelle/test-1124")).toBe("");
   });
   it("makes the fork on first use, as the machine account, and pushes there", () => {

@@ -1,8 +1,8 @@
 # Time-2-Read: playbook
 
-Owner: Lena, General Manager, Time-2-Read. Brain: `time-2-read` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`time-2-read`).
+Owner: Noelle, Growth Director (her ruling 4 Dec 2026: every business-kit owner folds into Noelle). Brain: `time-2-read` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`time-2-read`).
 
-To give Lena work: write to lena@sequoiataylor.com, or put #lena on a card. It becomes her task, through the same intake as every other seat.
+To give this business work: write to noelle@sequoiataylor.com, or put #noelle on a card. Noelle is off until Sequoia switches her on, so until then Simone takes it, with a note saying so; the daily loop below is a read-only script and runs either way.
 
 ## What it is for
 The paid reading web app of the Divine 9, with heygetonmylevel as its free add-on (moving to levels.time-2-read.com). It grows through special partnerships and institutions, not online promotion.

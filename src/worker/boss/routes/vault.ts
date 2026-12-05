@@ -4,7 +4,7 @@ import { newId, sha256Hex } from "../lib/id";
 import { audit, auditStatement } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
-import { CHURN_TABLES, SNAPSHOT_KEEP } from "../cron/cadence";
+import { CHURN_TABLES, SNAPSHOT_KEEP, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 
 export const vault = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -300,6 +300,8 @@ const SNAPSHOT_TABLES = [
   "noelle_runs",
   // 0379 — Noelle's measurement ledger: a restore that lost it would lose every lever's 30/60-day read.
   "noelle_actions",
+  // 0395 — Noelle's bet log: a restore that lost it would lose every bet's verdict and lesson.
+  "growth_bets",
   // 0387 — Noelle's reply drafts: a restore that lost them would forget which threads already have a draft
   // (one per thread, ever) and what is booked for Sunday's sitting.
   "reply_drafts",
@@ -393,6 +395,9 @@ const SNAPSHOT_TABLES = [
   // Camille's office Christmas outreach (0318): which companies were written to, and when, must
   // survive a restore, or a rebuilt database would write to them a second time.
   "pnp_outreach_prospects",
+  // The model ledger (0389): the month's Claude API spend must survive a restore, or a rebuilt database
+  // would forget the monthly cap was already reached and spend it a second time.
+  "claude_api_ledger", "model_calls", "cloudflare_ai_usage",
 ] as const;
 
 const SNAPSHOT_VERSION = 2;
@@ -576,16 +581,16 @@ export interface SnapshotSkipped {
  * free of narrowing they have no reason to do.
  */
 export async function takeSnapshot(env: Env, label: string): Promise<SnapshotWritten>;
-export async function takeSnapshot(env: Env, label: string, opts: { now: number }): Promise<SnapshotWritten>;
+export async function takeSnapshot(env: Env, label: string, opts: { now?: number; partBytes?: number }): Promise<SnapshotWritten>;
 export async function takeSnapshot(
   env: Env,
   label: string,
-  opts: { skipIfUnchanged: true; now?: number },
+  opts: { skipIfUnchanged: true; now?: number; partBytes?: number },
 ): Promise<SnapshotWritten | SnapshotSkipped>;
 export async function takeSnapshot(
   env: Env,
   label: string,
-  opts: { skipIfUnchanged?: boolean; now?: number } = {},
+  opts: { skipIfUnchanged?: boolean; now?: number; partBytes?: number } = {},
 ): Promise<SnapshotWritten | SnapshotSkipped> {
   const id = newId("snp");
   /*
@@ -607,15 +612,65 @@ export async function takeSnapshot(
     .bind(id, ts, label)
     .run();
 
+  let out: SnapshotStream | null = null;
   try {
     const { tables: allowed, excluded } = await snapshotTablesFor(env);
-    const dump: Record<string, unknown[]> = {};
+    const r2Key = `snapshots/${new Date(ts).toISOString()}-${id}.json`;
+
+    /*
+     * STREAMED, NEVER HELD WHOLE (4 Dec 2026). Every nightly copy from 6 Nov failed: `brain_revisions`
+     * had grown to 69 MB, and this function read each table with one `SELECT *` and built the whole
+     * export in memory. 6-17 Nov the Worker died holding it (rows left `pending`, the catch never
+     * ran); from 18 Nov D1 refused the read outright ("D1 query result exceeded the maximum response
+     * size limit of 50 MB"). Now each table is read in pages sized from its largest row, each page
+     * is written out as it is read, and the bytes go to R2 in fixed parts. The file is byte for byte
+     * the JSON the old code wrote, so every reader of a snapshot is unchanged.
+     */
+    const stream = new SnapshotStream(env.VAULT, r2Key, id, opts.partBytes ?? SNAPSHOT_PART_BYTES);
+    out = stream;
+    const substance = sha256Stream();
+    const substanceWriter = substance.getWriter();
+    const enc = new TextEncoder();
+    const both = async (s: string, inSubstance: boolean) => {
+      const b = enc.encode(s);
+      await stream.write(b);
+      if (inSubstance) await substanceWriter.write(b);
+    };
+
+    const header = JSON.stringify({
+      snapshot_version: SNAPSHOT_VERSION,
+      version: env.BOSS_OS_VERSION,
+      ts,
+      domain: env.BOSS_DOMAIN === "private" ? "private" : "cloud",
+      // Named, so a restore knows what was never here rather than inferring completeness.
+      excluded_local_only: excluded,
+    });
+    await stream.write(enc.encode(`${header.slice(0, -1)},"tables":{`));
+    await substanceWriter.write(enc.encode("{"));
+
+    const shapes = await tableShapes(env.DB, allowed);
     const counts: Record<string, number> = {};
+    let firstTable = true;
+    let firstSubstance = true;
     for (const table of allowed) {
-      const rows = await env.DB.prepare(`SELECT * FROM ${table}`).all();
-      dump[table] = rows.results ?? [];
-      counts[table] = dump[table].length;
+      const inSubstance = !CHURN_TABLES.has(table);
+      await stream.write(enc.encode(`${firstTable ? "" : ","}${JSON.stringify(table)}:[`));
+      if (inSubstance) await substanceWriter.write(enc.encode(`${firstSubstance ? "" : ","}${JSON.stringify(table)}:[`));
+      firstTable = false;
+      if (inSubstance) firstSubstance = false;
+      let n = 0;
+      for await (const page of readTablePages(env.DB, table, shapes.get(table))) {
+        let chunk = "";
+        for (const r of page) chunk += `${n++ === 0 ? "" : ","}${JSON.stringify(r)}`;
+        await both(chunk, inSubstance);
+      }
+      await both("]", inSubstance);
+      counts[table] = n;
     }
+    await stream.write(enc.encode("}}"));
+    await substanceWriter.write(enc.encode("}"));
+    await substanceWriter.close();
+    const substanceSha = hex(await substance.digest);
 
     /*
      * HAS ANYTHING ACTUALLY CHANGED?
@@ -626,12 +681,9 @@ export async function takeSnapshot(
      * cron/cadence.ts CHURN_TABLES for why `audit_log` is deliberately not in that exemption.
      *
      * Compared against the last COMPLETE snapshot's substance, so a run that skipped and a run
-     * that failed cannot be mistaken for a baseline.
+     * that failed cannot be mistaken for a baseline. The bytes hashed are the same JSON the old
+     * in-memory `JSON.stringify(substance)` produced, so yesterday's hash still compares.
      */
-    const substance: Record<string, unknown[]> = {};
-    for (const table of allowed) if (!CHURN_TABLES.has(table)) substance[table] = dump[table] ?? [];
-    const substanceSha = await sha256Hex(JSON.stringify(substance));
-
     if (opts.skipIfUnchanged) {
       const previous = await env.DB
         .prepare(
@@ -642,6 +694,7 @@ export async function takeSnapshot(
         .first<{ id: string; substance_sha: string }>();
 
       if (previous?.substance_sha === substanceSha) {
+        await stream.abort();
         await env.DB
           .prepare(`UPDATE vault_snapshots SET status = 'skipped', substance_sha = ? WHERE id = ?`)
           .bind(substanceSha, id)
@@ -654,38 +707,34 @@ export async function takeSnapshot(
       }
     }
 
-    const payload = JSON.stringify({
-      snapshot_version: SNAPSHOT_VERSION,
-      version: env.BOSS_OS_VERSION,
-      ts,
-      domain: env.BOSS_DOMAIN === "private" ? "private" : "cloud",
-      // Named, so a restore knows what was never here rather than inferring completeness.
-      excluded_local_only: excluded,
-      tables: dump,
-    });
-    const bytes = new TextEncoder().encode(payload);
-    const sha = await sha256Hex(payload);
-    const r2Key = `snapshots/${new Date(ts).toISOString()}-${id}.json`;
+    const { bytes, sha } = await stream.finish();
+    out = null;
 
-    await env.VAULT.put(r2Key, bytes, {
-      httpMetadata: { contentType: "application/json" },
-      customMetadata: { sha256: sha, snapshotId: id },
-    });
+    /*
+     * RULE 0: A COPY IS COMPLETE ONLY WHEN THE BUCKET HOLDS IT, AT ITS FULL SIZE. Read back from R2,
+     * not from what this function believes it sent: a 0-byte or short object is a failure, named.
+     */
+    const stored = await env.VAULT.head(r2Key);
+    if (!stored || stored.size !== bytes || bytes < SNAPSHOT_MIN_BYTES) {
+      await env.VAULT.delete(r2Key).catch(() => undefined); // ours, just written, and not a copy
+      throw new Error(`NAMED STOP [SNAPSHOT_SHORT] the vault holds ${stored ? stored.size : "no"} bytes for ${r2Key}; ${bytes} were written (the floor is ${SNAPSHOT_MIN_BYTES})`);
+    }
 
     await env.DB
       .prepare(
         `UPDATE vault_snapshots SET r2_key = ?, bytes = ?, sha256 = ?, table_counts = ?, substance_sha = ?, status = 'complete' WHERE id = ?`,
       )
-      .bind(r2Key, bytes.byteLength, sha, JSON.stringify(counts), substanceSha, id)
+      .bind(r2Key, bytes, sha, JSON.stringify(counts), substanceSha, id)
       .run();
 
     await logEvent(env.DB, {
       level: "info", scope: "vault", event: "snapshot_complete", entityId: id,
-      detail: { bytes: bytes.byteLength, tables: SNAPSHOT_TABLES.length },
+      detail: { bytes, tables: allowed.length },
     });
 
-    return { id, r2Key, bytes: bytes.byteLength, sha256: sha, counts };
+    return { id, r2Key, bytes, sha256: sha, counts };
   } catch (err) {
+    await out?.abort();
     await env.DB
       .prepare(`UPDATE vault_snapshots SET status = 'failed' WHERE id = ?`).bind(id).run();
     await logEvent(env.DB, {
@@ -693,6 +742,153 @@ export async function takeSnapshot(
       detail: { message: err instanceof Error ? err.message : String(err) },
     });
     throw err;
+  }
+}
+
+/** R2 multipart: every part but the last must be the same size, and at least 5 MiB. */
+export const SNAPSHOT_PART_BYTES = 8 * 1024 * 1024;
+/** The most one D1 read is planned to return. D1 refuses anything over 50 MB; a Worker has 128 MB. */
+export const SNAPSHOT_PAGE_BYTES = 4 * 1024 * 1024;
+const SNAPSHOT_PAGE_MAX_ROWS = 2000;
+
+/** `crypto.DigestStream` is Workers-only: a SHA-256 fed in pieces, so the file is never whole in memory. */
+const sha256Stream = () => new (crypto as unknown as { DigestStream: typeof DigestStream }).DigestStream("SHA-256");
+const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+const ident = (name: string) => `"${name.replace(/"/g, '""')}"`;
+
+interface TableShape { rowid: boolean; maxRowBytes: number }
+
+/**
+ * Each table's largest row, in bytes of stored text, and whether it has a rowid to page on.
+ * Batched: one query for every column, then ~25 tables per query, so the whole plan costs about a
+ * dozen D1 reads however many tables there are (a Worker invocation may make 1,000).
+ */
+async function tableShapes(db: D1Database, tables: string[]): Promise<Map<string, TableShape>> {
+  const { results: cols } = await db
+    .prepare(
+      `SELECT m.name AS t, p.name AS c, m.sql AS ddl
+         FROM sqlite_master m, pragma_table_info(m.name) p
+        WHERE m.type = 'table' AND m.name IN (SELECT value FROM json_each(?))`,
+    )
+    // Only the tables being copied: D1 refuses to describe its own internal tables (`_cf_KV`).
+    .bind(JSON.stringify(tables))
+    .all<{ t: string; c: string; ddl: string | null }>();
+  const byTable = new Map<string, { cols: string[]; rowid: boolean }>();
+  for (const r of cols ?? []) {
+    const e = byTable.get(r.t) ?? { cols: [], rowid: !/WITHOUT\s+ROWID/i.test(r.ddl ?? "") };
+    e.cols.push(r.c);
+    byTable.set(r.t, e);
+  }
+  const shapes = new Map<string, TableShape>();
+  const known = tables.filter((t) => byTable.has(t));
+  for (let i = 0; i < known.length; i += 25) {
+    const batch = known.slice(i, i + 25);
+    const terms = batch.map((t, j) => {
+      // One flat call, never a chain of "+": SQLite refuses an expression more than 100 deep, and a
+      // wide table is wider than that. Its length is close to the row's length in the file.
+      const size = `length(json_array(${byTable.get(t)!.cols.map((c) => `CAST(${ident(c)} AS TEXT)`).join(",")}))`;
+      return `(SELECT COALESCE(MAX(${size}),0) FROM ${ident(t)}) AS m${j}`;
+    });
+    const row = await db.prepare(`SELECT ${terms.join(", ")}`).first<Record<string, number>>();
+    batch.forEach((t, j) => shapes.set(t, { rowid: byTable.get(t)!.rowid, maxRowBytes: Number(row?.[`m${j}`] ?? 0) }));
+  }
+  return shapes;
+}
+
+/** Rows per read for a table whose largest row is `maxRowBytes`: JSON can double text, so half the budget. */
+export function snapshotPageRows(maxRowBytes: number, pageBytes = SNAPSHOT_PAGE_BYTES): number {
+  return Math.max(1, Math.min(SNAPSHOT_PAGE_MAX_ROWS, Math.floor(pageBytes / (2 * maxRowBytes + 256))));
+}
+
+/**
+ * One table, page by page, in rowid order (keyset, so a row written mid-copy is never read twice).
+ * A table with no shape (not in the schema) is read the old way and fails the same way: a missing
+ * table is a broken copy, never a silently empty one.
+ */
+async function* readTablePages(db: D1Database, table: string, shape: TableShape | undefined): AsyncGenerator<Record<string, unknown>[]> {
+  const limit = snapshotPageRows(shape?.maxRowBytes ?? 0);
+  if (!shape?.rowid) {
+    for (let offset = 0; ; offset += limit) {
+      const { results } = await db.prepare(`SELECT * FROM ${ident(table)} LIMIT ? OFFSET ?`).bind(limit, offset).all<Record<string, unknown>>();
+      const rows = results ?? [];
+      if (rows.length) yield rows;
+      if (rows.length < limit) return;
+    }
+  }
+  let after: number | null = null;
+  for (;;) {
+    const { results }: D1Result<Record<string, unknown>> = await (after === null
+      ? db.prepare(`SELECT rowid AS __snapshot_rowid, * FROM ${ident(table)} ORDER BY rowid LIMIT ?`).bind(limit)
+      : db.prepare(`SELECT rowid AS __snapshot_rowid, * FROM ${ident(table)} WHERE rowid > ? ORDER BY rowid LIMIT ?`).bind(after, limit)
+    ).all<Record<string, unknown>>();
+    const rows: Record<string, unknown>[] = results ?? [];
+    if (!rows.length) return;
+    after = Number(rows[rows.length - 1]!.__snapshot_rowid);
+    for (const r of rows) delete r.__snapshot_rowid;
+    yield rows;
+    if (rows.length < limit) return;
+  }
+}
+
+/**
+ * The snapshot file on its way to R2: bytes in, fixed-size multipart parts out, hashed as they pass.
+ * A file smaller than one part goes up with one `put` (no multipart upload is ever opened for it).
+ */
+class SnapshotStream {
+  private buf: Uint8Array;
+  private fill = 0;
+  private total = 0;
+  private parts: R2UploadedPart[] = [];
+  private upload: R2MultipartUpload | null = null;
+  private hash = sha256Stream();
+  private hashWriter = this.hash.getWriter();
+
+  constructor(private bucket: R2Bucket, private key: string, private snapshotId: string, private partBytes: number) {
+    this.buf = new Uint8Array(partBytes);
+  }
+
+  async write(bytes: Uint8Array): Promise<void> {
+    await this.hashWriter.write(bytes);
+    let off = 0;
+    while (off < bytes.length) {
+      const n = Math.min(this.partBytes - this.fill, bytes.length - off);
+      this.buf.set(bytes.subarray(off, off + n), this.fill);
+      this.fill += n;
+      off += n;
+      this.total += n;
+      if (this.fill === this.partBytes) await this.flushPart();
+    }
+  }
+
+  private async flushPart(): Promise<void> {
+    this.upload ??= await this.bucket.createMultipartUpload(this.key, {
+      httpMetadata: { contentType: "application/json" },
+      customMetadata: { snapshotId: this.snapshotId },
+    });
+    this.parts.push(await this.upload.uploadPart(this.parts.length + 1, this.buf.slice(0, this.fill)));
+    this.fill = 0;
+  }
+
+  async finish(): Promise<{ bytes: number; sha: string }> {
+    await this.hashWriter.close();
+    const sha = hex(await this.hash.digest);
+    if (!this.upload) {
+      await this.bucket.put(this.key, this.buf.slice(0, this.fill), {
+        httpMetadata: { contentType: "application/json" },
+        customMetadata: { sha256: sha, snapshotId: this.snapshotId },
+      });
+    } else {
+      if (this.fill) await this.flushPart();
+      await this.upload.complete(this.parts);
+    }
+    return { bytes: this.total, sha };
+  }
+
+  /** Nothing is kept: an open multipart upload is aborted so no half file is left in the bucket. */
+  async abort(): Promise<void> {
+    await this.hashWriter.close().catch(() => undefined);
+    if (this.upload) await this.upload.abort().catch(() => undefined);
+    this.upload = null;
   }
 }
 

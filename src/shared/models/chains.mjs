@@ -61,6 +61,8 @@ export function stepUpFor(kind, { deal = false } = {}) {
 export function claudeApiCents(modelId, inTokens, outTokens) {
   const p = CHAINS.claudeApiPriceMicrosPerToken[modelId];
   if (!p) return null;
-  const micros = (Number(inTokens) || 0) * p.in + (Number(outTokens) || 0) * p.out;
-  return Math.ceil(micros / 10_000 * 100) / 100;
+  // Haiku bills a prompt over `longPromptOver` tokens at its long-prompt price (claude-api pricing, Dec 2026).
+  const long = p.longPromptOver && Number(inTokens) > p.longPromptOver;
+  const micros = (Number(inTokens) || 0) * (long ? p.longIn : p.in) + (Number(outTokens) || 0) * (long ? p.longOut : p.out);
+  return Math.ceil(micros / 100) / 100;
 }

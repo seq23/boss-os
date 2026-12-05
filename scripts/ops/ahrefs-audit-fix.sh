@@ -56,10 +56,10 @@ write_retry_after() {
       const fs = require("node:fs");
       const [file, time] = process.argv.slice(1);
       const now = Date.now(); const at = new Date(now);
-      const m = /^(\d{1,2}):(\d{2}) ([AP]M)$/i.exec(time);
+      const m = /^(\d{1,2})(?::(\d{2}))? ?([AP]M)$/i.exec(time);
       let epoch = Math.floor(now / 1000) + 1800, label = "no reset time given";
-      if (m && +m[1] >= 1 && +m[1] <= 12 && +m[2] < 60) {
-        at.setHours(+m[1] % 12 + (/pm/i.test(m[3]) ? 12 : 0), +m[2], 0, 0);
+      if (m && +m[1] >= 1 && +m[1] <= 12 && +(m[2] ?? 0) < 60) {
+        at.setHours(+m[1] % 12 + (/pm/i.test(m[3]) ? 12 : 0), +(m[2] ?? 0), 0, 0);
         if (at.getTime() <= now) at.setDate(at.getDate() + 1);
         epoch = Math.floor(at.getTime() / 1000); label = time;
       }
@@ -128,6 +128,9 @@ esac
 # THE ENGINE IS ~/bin/ai-run IN THE ROLE src/shared/boss/aiRoles.mjs NAMES (owner, 3 Nov 2026: Codex
 # is the worker, Claude the brain). Missing → a named stop the next run retries (exit 13).
 AI_RUN="${AI_RUN_BIN:-$HOME/bin/ai-run}"
+# A ROUTINE CALLER (model plan draft 3, part A): scheduled, so a Codex limit waits for its reset instead of taking
+# her plan's other seats. search-readiness-fix.sh runs through this script too. A by-hand run may set 0.
+export AI_RUN_ROUTINE="${AI_RUN_ROUTINE:-1}"
 [ -x "$AI_RUN" ] || { say "NAMED STOP [AI_RUN_MISSING] $AI_RUN is not installed (seq-bin); the next run retries."; exit 13; }
 [ -f "$PROMPT_FILE" ] || { say "NAMED STOP [NO_PROMPT_FILE] $PROMPT_FILE"; exit 5; }
 command -v gh >/dev/null 2>&1 || { say "NAMED STOP [NO_GH_CLI] a fix that cannot open a PR is a fix nobody sees."; exit 6; }
@@ -146,8 +149,13 @@ gh_ready; GH_RC=$?
 #                          which Codex cannot reach), read-only, writing a digest  → brain (Claude)
 #                          ONLY while personal Gmail has no read-only grant: with one, the free reader
 #                          writes the digest (scripts/ops/ahrefs-digest.mjs) and this role is not used.
-# A Codex limit ends the pass as NAMED STOP [CODEX_LIMIT] (exit 13, retried by the next run). It is
-# never handed to Claude.
+# THE REPAIR WALKS HER MODEL PLAN'S WORKER CHAIN (her yes 4 Dec 2026, draft 3; the chain and its order live in
+# ~/bin/ai-run): Codex → Antigravity Gemini → Antigravity Claude → Claude on her plan. It is routine work
+# (AI_RUN_ROUTINE=1): with Codex back within a day and both Antigravity lanes spent, it waits for Codex rather
+# than use Claude. The capped Claude API credit is NOT used here (AI_RUN_NO_CREDIT=1). When every lane is out,
+# ai-run ends on one named stop and this pass exits 13 (retried), never 0: see THE CHAIN'S LAST WORD below.
+# The mail digest stays on Claude alone (AI_RUN_NO_CREDIT=1 keeps a brain run Claude-only): only Claude reaches
+# the claude.ai Gmail connector, and a lane without it could only write an empty digest.
 role_of() { node "$REPO/scripts/ops/lib/ai-run.mjs" role "$1"; }
 REPAIR_ROLE="$(role_of site_audit.repair)" || { say "NAMED STOP [NO_AI_ROLE] site_audit.repair"; exit 11; }
 DIGEST_ROLE="$(role_of site_audit.mail_digest)" || { say "NAMED STOP [NO_AI_ROLE] site_audit.mail_digest"; exit 11; }
@@ -279,7 +287,7 @@ if [ -z "${SR_SCOPE_REPO:-}" ] && { [ -z "${AHREFS_DIGEST:-}" ] || [ ! -s "$AHRE
     exit 13
   else
     say "NAMED STOP [HER_ACCOUNT] no working personal Gmail read-only grant (none yet, or Google refused it: npm run gmail:grant); the Ahrefs mail is read through the connector this pass."
-    AI_RUN_CLAUDE_MODEL="$MODEL" "$AI_RUN" --role "$DIGEST_ROLE" --out "$AHREFS_DIGEST" -- "Read my personal Gmail through the Gmail connector for every Ahrefs Site Audit email of the last 8 days. Run these searches and record each one: from:sa@ahrefs.com newer_than:8d in:anywhere, and from:ahrefs.com newer_than:8d in:anywhere. Ahrefs sends two kinds and both count: the weekly report, and one alert email per issue whose subject is '(Project) Issue name: N URLs' (for example '(Spry) 3XX redirect: 2 URLs'), which never contains the words Site Audit. Change nothing and fix nothing. Reply with ONLY a markdown digest. Its first line is always, even in a week with no mail, SEARCHED: mailbox=<the address you read> since=<YYYY-MM-DD> until=<YYYY-MM-DD> messages=<total emails read> queries=<each search, separated by | >. Then, for each project, the site, the crawl date, the health score if given, and every issue named with its count and severity, exactly as the mail says. If there were none, keep the SEARCHED line first and then reply with the line NO AHREFS SITE AUDIT MAIL THIS WEEK followed by every search you ran and how many emails each returned." >> "$RUN_LOG" 2>&1
+    AI_RUN_NO_CREDIT=1 AI_RUN_CLAUDE_MODEL="$MODEL" "$AI_RUN" --role "$DIGEST_ROLE" --out "$AHREFS_DIGEST" -- "Read my personal Gmail through the Gmail connector for every Ahrefs Site Audit email of the last 8 days. Run these searches and record each one: from:sa@ahrefs.com newer_than:8d in:anywhere, and from:ahrefs.com newer_than:8d in:anywhere. Ahrefs sends two kinds and both count: the weekly report, and one alert email per issue whose subject is '(Project) Issue name: N URLs' (for example '(Spry) 3XX redirect: 2 URLs'), which never contains the words Site Audit. Change nothing and fix nothing. Reply with ONLY a markdown digest. Its first line is always, even in a week with no mail, SEARCHED: mailbox=<the address you read> since=<YYYY-MM-DD> until=<YYYY-MM-DD> messages=<total emails read> queries=<each search, separated by | >. Then, for each project, the site, the crawl date, the health score if given, and every issue named with its count and severity, exactly as the mail says. If there were none, keep the SEARCHED line first and then reply with the line NO AHREFS SITE AUDIT MAIL THIS WEEK followed by every search you ran and how many emails each returned." >> "$RUN_LOG" 2>&1
     DIGEST_RC=$?
     if [ ! -s "$AHREFS_DIGEST" ]; then
       say "NAMED STOP [NO_DIGEST] the brain step (rc=$DIGEST_RC) wrote no Ahrefs digest; the next run retries."
@@ -324,7 +332,7 @@ SR_FIX_SESSION="$(node -e 'console.log(crypto.randomUUID())')"
 # loaded tools and the allowed ones are one list.
 SR_FIX_TOOLS="$(node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).permissions.allow;console.log([...new Set(a.map(r=>r.replace(/\(.*$/,"")))].filter(t=>/^[A-Z][A-Za-z]+$/.test(t)).join(","))' "$SR_FIX_SETTINGS" 2>/dev/null)"
 case "$SR_FIX_TOOLS" in *Bash*) ;; *) say "NAMED STOP [NO_TOOL_LIST] could not read the worker's tools from $SR_FIX_SETTINGS (got '$SR_FIX_TOOLS')."; exit 6;; esac
-AI_RUN_CLAUDE_ARGS="--max-turns $MAX_TURNS --session-id $SR_FIX_SESSION --tools $SR_FIX_TOOLS --permission-mode dontAsk --setting-sources= --settings $SR_FIX_SETTINGS" \
+AI_RUN_NO_CREDIT=1 AI_RUN_CLAUDE_ARGS="--max-turns $MAX_TURNS --session-id $SR_FIX_SESSION --tools $SR_FIX_TOOLS --permission-mode dontAsk --setting-sources= --settings $SR_FIX_SETTINGS" \
 TMPDIR="$SR_TMP" "$AI_RUN" --role "$REPAIR_ROLE" --network --cwd "$HOME" --out "$RUN_LOG" -- "$PROMPT_TEXT" >> "$RUN_LOG" 2>&1
 RC=$?
 say "=== ai-run --role $REPAIR_ROLE exited rc=$RC ==="
@@ -343,10 +351,16 @@ if [ -n "$TRANSCRIPT" ]; then
 else
   say "no Claude transcript for session $SR_FIX_SESSION (Codex ran the pass, or Claude never started); no refusals to read"
 fi
-if [ "$RC" -eq 75 ] || grep -q 'NAMED STOP \[CODEX_LIMIT\]' "$RUN_LOG"; then
-  CODEX_LIMIT_LINE="$(grep -o 'NAMED STOP \[CODEX_LIMIT\].*' "$RUN_LOG" | tail -1)"
+# THE CHAIN'S LAST WORD (her model plan, 4 Dec 2026). When every lane is out, ai-run ends on ONE named stop: exit 75
+# [CODEX_LIMIT] or [WAIT_FOR_CODEX_RESET] (routine work waiting for Codex), or exit 76 [CLAUDE_LIMIT] (every lane was
+# tried, Claude last). Only that final stop counts: a lane that fell before another lane answered is not a spent pass.
+CODEX_RESETS="" CHAIN_OUT=""
+if [ "$RC" -eq 75 ] || grep -q 'NAMED STOP \[\(CODEX_LIMIT\|WAIT_FOR_CODEX_RESET\)\]' "$RUN_LOG"; then
+  CODEX_LIMIT_LINE="$(grep -oE 'NAMED STOP \[(CODEX_LIMIT|WAIT_FOR_CODEX_RESET)\].*' "$RUN_LOG" | tail -1)"
   CODEX_RESETS="$(printf '%s' "$CODEX_LIMIT_LINE" | sed -nE 's/.*resets ([0-9]{1,2}:[0-9]{2} [AaPp][Mm]).*/\1/p')"
   CODEX_RESETS="${CODEX_RESETS:-unknown}"
+elif [ "$RC" -eq 76 ] && CHAIN_OUT="$(grep -oE '^NAMED STOP \[CLAUDE_LIMIT\].*' "$RUN_LOG" | tail -1)" && [ -n "$CHAIN_OUT" ]; then
+  CLAUDE_RESETS="$(printf '%s' "$CHAIN_OUT" | sed -nE 's/^NAMED STOP \[CLAUDE_LIMIT\] resets ([0-9]{1,2}(:[0-9]{2})? ?[AaPp][Mm])([^0-9A-Za-z].*)?$/\1/p')"
 fi
 
 SENTINEL_OK=1
@@ -364,11 +378,15 @@ if [ "$SENTINEL_OK" -eq 0 ]; then
   USAGE_EXHAUSTED=0
   # 1 Dec 2026: 33 of 33 first-round passes hit the limit without a reset time. Record the fallback
   # too, so the runner can wait instead of spending the remaining rounds.
-  if ! has_sentinel "$RUN_LOG" && { [ -n "${CODEX_RESETS:-}" ] || usage_exhausted "$RUN_LOG"; }; then
+  # The fallback grep skips ai-run's hand-off notes: a lane that fell and was followed by another is not the pass's end.
+  if ! has_sentinel "$RUN_LOG" && { [ -n "${CODEX_RESETS:-}" ] || [ -n "$CHAIN_OUT" ] || usage_exhausted <(grep -v '^ai-run: lane ' "$RUN_LOG"); }; then
     USAGE_EXHAUSTED=1
     if [ -n "${CODEX_RESETS:-}" ]; then
       RETRY_AT="$CODEX_RESETS"
       say "NAMED STOP [CODEX_LIMIT] resets $CODEX_RESETS — this pass waits for the reset; the next scheduled run retries it. Not handed to Claude."
+    elif [ -n "$CHAIN_OUT" ]; then
+      RETRY_AT="${CLAUDE_RESETS:-}"
+      say "NAMED STOP [AI_USAGE_EXHAUSTED] every lane of the model plan's worker chain is out of usage (ai-run: ${CHAIN_OUT#NAMED STOP }); the next run retries${RETRY_AT:+ at $RETRY_AT}. The Claude API credit is not used for this job."
     else
       RETRY_LINE="$(grep -o 'try again at [0-9][0-9:]* *[AaPp][Mm]' "$RUN_LOG" | tail -1)"
       RETRY_AT="${RETRY_LINE#try again at }"

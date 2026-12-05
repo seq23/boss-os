@@ -2,7 +2,7 @@
  * NOELLE'S RECORD (rebuilt 24 Nov 2026, brief noelle-builds: "what wakes is full Claude Code with a persona").
  *
  * Noelle is Claude Code with a persona on her Mac (scripts/ops/noelle.sh → ~/bin/ai-run --role brain,
- * scripts/ops/noelle/persona.md), held by Claude Code's OS sandbox (scripts/ops/lib/noelle-sandbox.sh) and her guard (scripts/ops/noelle-guard.mjs).
+ * scripts/ops/noelle/charter.md), held by Claude Code's OS sandbox (scripts/ops/lib/noelle-sandbox.sh) and her guard (scripts/ops/noelle-guard.mjs).
  * She decides and builds herself; Boss OS only records. Every route takes the machine token.
  *
  *   GET  /noelle/context   what she reads first: the roster's public fields, her rulings per business with
@@ -15,7 +15,8 @@
  *                          a post only with the platform's receipt id. A replay writes nothing twice.
  *
  * `duty_growth_director` (migration 0378) is her heartbeat on the Worker: 22:05 Central daily it runs
- * noelleWatch — no run row today → "Noelle did not run" in tomorrow's morning email; the same stop three
+ * noelleWatch — no run row today → "Noelle did not run" in tomorrow's morning email (only while the business map has
+ *   her live; off → "Noelle is off", unread map → NOELLE_STATE_UNREAD); the same stop three
  * days running → one line to Sequoia; Sundays, the week ahead, results against floors and the posts
  * reconciliation (a post with no ledger row is red, POST_NOT_LEDGERED).
  *
@@ -31,14 +32,18 @@ import { rulingsFor } from "../../../shared/boss/growth/roster.mjs";
 import { privateOnlyTerms, leaksIn, termCount } from "../../../shared/boss/growth/privacy.mjs";
 import { playbookBody } from "../../../shared/boss/growth/playbook.mjs";
 import { AI_SITES } from "../../../shared/boss/growth/aiAnswers.mjs";
-import { readGrid, season, slotFor, didNotRunLine, escalations, noticeLine, scheduleLines, zeroQueued, CHANNEL_NAMES, CHANNEL_OWNERS, LEDGER_STEP } from "../../../shared/boss/growth/noelle.mjs";
+import { readGrid, season, slotFor, missedRunLine, escalations, noticeLine, scheduleLines, zeroQueued, CHANNEL_NAMES, CHANNEL_OWNERS, LEDGER_STEP } from "../../../shared/boss/growth/noelle.mjs";
 import { appendToSection } from "../../../shared/boss/mail/morningSections.mjs";
+import { BUSINESS_MAP, findEntry } from "../../../shared/boss/businessMap.mjs";
+import { receiptFor } from "../../../shared/boss/growth/bets.mjs";
+import { foldedSignals, homeBrains, sessionPlaybooks } from "../../../shared/boss/growth/sessionPlaybooks.mjs";
+import { listBets } from "./bets";
 import { MAX_ACTED, cleanActed, floorsFor, measureFor, resultLines, postsWithoutRows, reportDue, fortnightReport, REPORT_KEY, REPORT_EVERY_DAYS } from "../../../shared/boss/growth/ledger.mjs";
 import { getSetting, setSetting } from "../lib/settings";
 import { latestReadings } from "../routes/growth";
 import { putMorningSection } from "../mail/morningSection";
 import { BOSS_ORIGIN } from "../../../shared/boss/research/page.mjs";
-import { DIRECTOR, loadRoster } from "./run";
+import { DIRECTOR, brainMd, loadRoster } from "./run";
 import { recordAgentDecision } from "../routes/decisions";
 import { noelleDecision } from "../../../shared/boss/decisions/decisions.mjs";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
@@ -96,8 +101,8 @@ export async function noelleContext(env: Env, now = Date.now()) {
   let terms: ReturnType<typeof privateOnlyTerms> | null = null;
   try { terms = privateOnlyTerms(mds, playbook); } catch { terms = null; }
   const businesses = roster.map((e: any) => {
-    const pub = { key: e.key, label: e.label, brain: e.brain, tier: e.tier, buyer: e.buyer, offer: e.offer, money: e.money, channels: e.channels, languages: e.languages, limits: e.limits, season: e.season, paused: e.paused, problems: e.problems, linked: e.linked, linkedNotes: e.linkedNotes };
-    const r = rulingsFor(e, mds[e.brain] ?? null);
+    const pub = { key: e.key, label: e.label, brain: e.brain, home: e.home, tier: e.tier, strategy: e.strategy, customer: e.customer, offer: e.offer, bet: e.bet, good: e.good, kill: e.kill, learned: e.learned, notes: e.notes, limitsText: e.limitsText, channels: e.channels, languages: e.languages, limits: e.limits, season: e.season, paused: e.paused, plays: e.plays, problems: e.problems, linked: e.linked, linkedNotes: e.linkedNotes };
+    const r = rulingsFor(e, mds[e.brain] ?? null, mds[e.home] ?? null);
     const text = [...r.own, ...r.shared].map((g: any) => `### ${g.heading}\n${g.body}`).join("\n\n");
     if (r.notRead) return { ...pub, rulings: "", held: `her rulings were not read (${r.notRead})` };
     if (!terms || !termCount(terms)) return { ...pub, rulings: "", held: "NAMED STOP [PRIVACY_UNREAD] no confidential word could be read from her growth brains, so a client name cannot be told from any other word" };
@@ -105,6 +110,24 @@ export async function noelleContext(env: Env, now = Date.now()) {
     if (hit.private || hit.mail) return { ...pub, rulings: "", held: `NAMED STOP [PRIVATE_IN_PROMPT] ${hit.private} private word(s) and ${hit.mail} personal address(es) in this business's rulings or roster; mark them confidential in the brain` };
     return { ...pub, rulings: text, held: null };
   });
+  // Her sessions' playbooks (phase 3): each Growth entry of a business the map gives her, screened like her rulings.
+  const pbReads: Record<string, { md?: string; error?: string }> = {};
+  for (const slug of homeBrains(BUSINESS_MAP)) {
+    try { const md = await brainMd(db, slug); pbReads[slug] = md === null ? { error: "the brain is not in Boss OS" } : { md }; } catch (e) { pbReads[slug] = { error: String((e as Error)?.message ?? e).slice(0, 120) }; }
+  }
+  const screen = (text: string) => {
+    if (!terms || !termCount(terms)) return "PRIVACY_UNREAD no confidential word could be read from her growth brains";
+    const hit = leaksIn(text, terms);
+    return hit.private || hit.mail ? `PRIVATE_IN_PROMPT ${hit.private} private word(s) and ${hit.mail} personal address(es) in this playbook; mark them confidential in the brain` : null;
+  };
+  const sessions = sessionPlaybooks(pbReads, BUSINESS_MAP, screen);
+  // The 4-week judging reads the open bets; a log that cannot be read is null with why, never "nothing due".
+  let bets: unknown[] | null = null; let betsUnread: string | null = null;
+  try { bets = (await listBets(db)).filter((b) => !b.verdict || b.verdict === "held"); } catch (e) { betsUnread = `NAMED STOP [BETS_UNREAD] the bet log could not be read (${String((e as Error)?.message ?? e).slice(0, 120)})`; }
+  // The five folded seats' daily signal lines (step 6), screened like her playbooks.
+  let statusRow: { day?: string; body?: string; error?: string } | null = null;
+  try { statusRow = await db.prepare(`SELECT day, body FROM morning_sections WHERE section = 'business_status'`).first<{ day: string; body: string }>(); } catch (e) { statusRow = { error: String((e as Error)?.message ?? e) }; }
+  const folded = foldedSignals(statusRow, today, screen);
   const measures = summaries.flatMap((s: any) => (s.channels ?? []).map((c: any) => ({ business: s.key, channel: c.channel, language: c.language, value: c.value, unread: c.unread })));
   const runs = await recentRuns(db, today);
   const month = today.slice(0, 7);
@@ -115,6 +138,8 @@ export async function noelleContext(env: Env, now = Date.now()) {
     ORDER BY site, last_missed_week DESC, first_missed_week LIMIT 120`).bind(JSON.stringify(Object.keys(AI_SITES))).all();
   return {
     today, season: season(today), slot: slotFor(today), monthlyReviewDone: monthly ? month : null,
+    playbooks: sessions.playbooks, playbookStops: sessions.stops,
+    bets, betsUnread, folded,
     businesses, problems, summaries, grid: readGrid(roster, measures), linkedOpen: await linkedOpen(db, roster),
     runs: runs.slice(0, 10).map((r) => ({ day: r.day, kind: r.kind, state: r.state, stops: r.stops, line: r.line })),
     aiMisses: misses.map((miss) => ({ ...miss, rivals: parse<string[]>(miss.rivals, []), cited_sources: parse<string[]>(miss.cited_sources, []) })),
@@ -128,6 +153,23 @@ async function noticeOnce(db: D1Database, key: string, line: string, needsHer: 0
   await db.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her) VALUES (?,?,'ops','Noelle','update',?,?,?,?)`)
     .bind(newId("ntc"), key, line.slice(0, 200), line, now, needsHer).run();
   return true;
+}
+
+/**
+ * Her Monday memo (the #707 recheck): text she wrote, stored on her run row and read by Simone, so it passes the same
+ * privacy screen as her playbooks before it is kept: a private word or a personal address, or no screen to run
+ * (PRIVACY_UNREAD), keeps the memo's text out of the row and says why. Only the counts are said, never the word.
+ */
+export async function screenMemo(db: D1Database, memo: any) {
+  const text = typeof memo?.text === "string" ? memo.text.slice(0, 6000) : "";
+  const base = { draftFor: "Simone", sent: false };
+  if (!text.trim()) return { ...base, text: null, held: "the memo was empty" };
+  let terms: ReturnType<typeof privateOnlyTerms> | null = null;
+  try { terms = privateOnlyTerms((await loadRoster(db)).mds, playbookBody()); } catch { terms = null; }
+  if (!terms || !termCount(terms)) return { ...base, text: null, held: "PRIVACY_UNREAD no confidential word could be read from her growth brains, so the memo was not kept" };
+  const hit = leaksIn(text, terms);
+  if (hit.private || hit.mail) return { ...base, text: null, held: `PRIVATE_IN_MEMO ${hit.private} private word(s) and ${hit.mail} personal address(es); the memo was not kept` };
+  return { ...base, text };
 }
 
 const RUN_ID = /^noelle-[\w.-]{1,80}$/;
@@ -153,7 +195,9 @@ export async function recordDone(env: Env, body: any, now = Date.now()) {
   if (state === "done" && zeroQueued(reported)) throw new Error("[NOTHING_DONE] a zero-queue run cannot be recorded as done");
   const line = reported.slice(0, 600);
   const turns = Number.isInteger(body.turns) && body.turns >= 0 ? Math.min(body.turns, 10_000) : 0;
-  const reads = body.reads && typeof body.reads === "object" ? JSON.stringify(body.reads).slice(0, 60_000) : "{}";
+  let readsBody = body.reads && typeof body.reads === "object" ? body.reads : null;
+  if (readsBody && "weeklyMemo" in readsBody) readsBody = { ...readsBody, weeklyMemo: await screenMemo(db, readsBody.weeklyMemo) };
+  const reads = readsBody ? JSON.stringify(readsBody).slice(0, 60_000) : "{}";
   const r = await db.prepare(`INSERT OR IGNORE INTO noelle_runs (id, day, slot, kind, state, stops, calls, line, reads, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
     .bind(id, day, slot, body.kind === "weekly" ? "weekly" : "daily", state, JSON.stringify(stops), turns, line, reads, now, now).run();
   const written = Boolean(r.meta?.changes);
@@ -218,7 +262,10 @@ export async function recordNotice(env: Env, body: any, now = Date.now()) {
   // Decided for you (28 Nov 2026): something went public, so it is one row on her page too, keyed on the
   // same notice key (a replay is one row). Never fails the notice.
   const brain = BRAIN_SLUGS.includes(e.brain) ? e.brain : "spry";
-  await recordAgentDecision(env.DB, noelleDecision({ label: e.label, what: body.what.slice(0, 160), where: body.where.slice(0, 80), link, key, why: body.why, business: brain }), now);
+  // The playbook version her broker checked (phase 3 receipts) rides in the decision's why: what it came from.
+  const playbook = receiptFor(body.playbook, String(e.key ?? ""));
+  const why = [typeof body.why === "string" ? body.why : "", playbook ? `from playbook ${playbook}` : ""].filter(Boolean).join(" · ") || undefined;
+  await recordAgentDecision(env.DB, noelleDecision({ label: e.label, what: body.what.slice(0, 160), where: body.where.slice(0, 80), link, key, why, business: brain }), now);
   return { written, duplicate: !written, why: null };
 }
 
@@ -234,6 +281,8 @@ export async function recordBacklinks(env: Env, body: any, now = Date.now()) {
   const { roster } = await loadRoster(env.DB);
   const e = roster.find((x: any) => x.key === body?.business);
   if (!e) return { written: 0, duplicate: false, refused: [], why: "not a business on her roster" };
+  // A held business (its brain's paused line, or the map not live: Time-2-Read parked 5 Dec 2026) orders nothing.
+  if (e.paused) return { written: 0, duplicate: false, refused: [], why: `${e.label} is held: ${e.paused}` };
   const input = (Array.isArray(body?.requests) ? body.requests : []).slice(0, MAX_BACKLINKS);
   if (!input.length) return { written: 0, duplicate: false, refused: [], why: "send requests: [{ topic, draft, why }]" };
   const items: any[] = []; const refused: string[] = [];
@@ -280,8 +329,10 @@ export async function writeLedger(env: Env, body: any, now = Date.now()) {
     const m = measureFor(manifest, a.business, a.channel);
     const base = m ? await db.prepare(`SELECT value, unread FROM growth_readings WHERE measure = ? AND day <= ? ORDER BY day DESC LIMIT 1`).bind(m.id, day).first<{ value: number | null; unread: string | null }>() : null;
     const f = floorsFor(a.scorecard, base && !base.unread && base.value !== null ? Number(base.value) : null);
-    const r = await db.prepare(`INSERT OR IGNORE INTO noelle_actions (id, run_id, day, kind, business, channel, item, post_at, measure, floor30, floor60, floor_source, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(newId("nac"), run, day, a.kind, a.business, a.channel, a.item, a.at, m?.id ?? null, f.floor30, f.floor60, f.source, now).run();
+    // Her own act carries the playbook version her broker checked; a posting job's row has none (null).
+    const playbook = receiptFor(raw.playbook, a.business);
+    const r = await db.prepare(`INSERT OR IGNORE INTO noelle_actions (id, run_id, day, kind, business, channel, item, post_at, measure, floor30, floor60, floor_source, playbook_version, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(newId("nac"), run, day, a.kind, a.business, a.channel, a.item, a.at, m?.id ?? null, f.floor30, f.floor60, f.source, playbook, now).run();
     if (r.meta?.changes) written++; else duplicate++;
   }
   return many ? { written, duplicate, refused } : { written: written > 0, duplicate: duplicate > 0, why: refused.length ? `refused: ${refused[0]} (kind, business, channel, item; a post needs its receipt id)` : null };
@@ -302,16 +353,21 @@ export async function ledgerResults(db: D1Database, today: string, labels: Recor
  * NAMED STOP, so the duty is red, never a quiet green. The same stop three days running → one line to
  * Sequoia (G16b), once per stop per day.
  */
-export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch) {
+export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch, map: unknown = BUSINESS_MAP) {
   const db = env.DB;
   const today = dayIdInZone(now);
   const runs = await recentRuns(db, today, 4);
   const lines: string[] = [];
-  const missed = didNotRunLine(runs, today);
-  if (missed) lines.push(missed);
-  // Item 9: Sunday's heartbeat writes the week ahead, so it is in Monday's morning email.
+  // The one business map says whether she is meant to run (redo plan, 4 Dec 2026): off → "off until her word", never
+  // "did not run"; an unreadable entry → unread and a named stop, never "did not run" and never green.
+  let entry: any = null;
+  try { entry = findEntry("Noelle", map as any); } catch { entry = null; }
+  const missed = missedRunLine(runs, today, entry);
+  if (missed) lines.push(missed.line);
+  // Item 9: Sunday's heartbeat writes the week ahead, so it is in Monday's morning email. While she is off there
+  // is no week to read: the off line says why, never "NOT READ. Noelle has not run".
   const dow = new Date(`${today}T12:00:00Z`).getUTCDay();
-  if (dow === 0) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
+  if (dow === 0 && !missed?.off) lines.push(...(await weekSchedule(env, today, now, fetchImpl)));
   // Her replies (29 Nov 2026, growth/replies.ts): drafts the model could not read are checked again; Wednesday books
   // Sunday's 10:00 sitting (her calendar + this line, in Thursday's email); Sunday night closes it (carry once, drop).
   const replies = await import("./replies");
@@ -334,8 +390,9 @@ export async function noelleWatch(env: Env, now = Date.now(), fetchImpl: typeof 
     const bad = await putMorningSection(db, { section: "growth", job: "duty_growth_director", day: today, obj, now });
     if (bad.length) throw new Error(`NAMED STOP [GROWTH_REPORT_REFUSED] ${bad.join("; ")}`);
   }
-  if (missed) throw new Error(`NAMED STOP [NOELLE_DID_NOT_RUN] ${missed}`);
-  return { written: runs.filter((r) => r.day === today).length, line: `OUTPUT ${runs.filter((r) => r.day === today).length} runs today`, escalated: lines.length - (missed ? 1 : 0) };
+  if (missed?.stop) throw new Error(`NAMED STOP [${missed.stop}] ${missed.line}`);
+  const ran = runs.filter((r) => r.day === today).length;
+  return { written: ran, line: missed?.off ? `OUTPUT Noelle off on the business map; the morning line says so` : `OUTPUT ${ran} runs today`, escalated: lines.length - (missed ? 1 : 0) };
 }
 
 /** The week ahead from the latest run (two days at most) that read queues; labels from the roster when it reads. */

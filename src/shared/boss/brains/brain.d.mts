@@ -5,6 +5,11 @@ export interface BrainEdit { slug: string; section: string; op: "add" | "replace
 export interface ScoreRow { slug: string; business: string; metric: string | null; value: string | null; words: string; last_updated: string | null }
 export const BRAINS: readonly BrainMeta[];
 export const BRAIN_SLUGS: readonly string[];
+export const SPRY_APP_BRAINS: readonly string[];
+export const BRAIN_WORDS_TARGET: number;
+export const BRAIN_WORDS_MAX: number;
+export function brainShape(md: string): { words: number; settled: number; tooBig: boolean; overTarget: boolean; twoSettled: boolean };
+export function shapeBit(brains: { slug: string; title: string; body_md: string }[]): string | null;
 export const RETIRED_BRAINS: Readonly<Record<string, string>>;
 export function resolveBrainSlug(slug: string | null | undefined): string;
 export function historySlugsFor(slug: string): string[];

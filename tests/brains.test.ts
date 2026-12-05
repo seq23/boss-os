@@ -22,18 +22,18 @@ describe("the rules in CLAUDE.md are the rules in code", () => {
     expect(section).toContain("<!-- confidential -->…<!-- /confidential -->");
     expect(B.CONFIDENTIAL_OPEN).toBe("<!-- confidential -->");
     expect(B.CONFIDENTIAL_CLOSE).toBe("<!-- /confidential -->");
-    expect(B.BRAINS).toHaveLength(11);
+    expect(B.BRAINS).toHaveLength(16);
     expect(B.BRAIN_SLUGS).not.toContain("west-peek-events");
     expect(B.BRAIN_SLUGS).not.toContain("westpeek-live");
   });
 });
 
 describe("the restructure (owner, 1 Nov 2026)", () => {
-  it("has exactly eleven slugs: nine brains, the risk rules and the team doc, in scoreboard order", () => {
+  it("has exactly sixteen slugs: thirteen brains (five Spry Labs apps, 4 Dec 2026), the risk rules and the team doc, in scoreboard order", () => {
     expect([...B.BRAIN_SLUGS]).toEqual([
-      "brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "wkys", "friends", "personal", "risk", "team",
+      "brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends", "personal", "risk", "team",
     ]);
-    expect([...B.BUSINESS_SLUGS]).toEqual(["brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "wkys", "friends"]);
+    expect([...B.BUSINESS_SLUGS]).toEqual(["brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends"]);
     expect(B.BRAIN_SLUGS).not.toContain("industry-guides");
   });
   it("carries the approved titles", () => {
@@ -104,7 +104,7 @@ describe("who reads which brain", () => {
     // Owner, 31 Oct 2026: Monique runs time-2-read's group and institution sales and the Industry
     // Guides' outreach. Restructure 1 Nov 2026: the Industry Guides live in Spry Labs (`spry`), and
     // her TLC/Rooms-related work reads the community brain (`west-peek`).
-    expect(B.brainsFor("emp_relationship").slugs).toEqual(["brokerage", "west-peek-ventures", "west-peek", "time-2-read", "spry"]);
+    expect(B.brainsFor("emp_relationship").slugs).toEqual(["brokerage", "west-peek-ventures", "west-peek", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still"]);
     // Nobody reads a retired brain; every live brain is read by someone.
     for (const emp of Object.keys(B.EMPLOYEE_BRAINS)) expect(B.brainsFor(emp).slugs).not.toContain("industry-guides");
     for (const s of B.BUSINESS_SLUGS) expect(Object.keys(B.EMPLOYEE_BRAINS).some((e) => B.brainsFor(e).slugs.includes(s))).toBe(true);

@@ -22,6 +22,13 @@ export const BRAINS = Object.freeze([
   { slug: "porch-and-party", title: "Porch & Party 901" },
   { slug: "time-2-read", title: "Time-2-Read — a Spry Labs company" },
   { slug: "spry", title: "Spry Labs — the umbrella for every side business" },
+  // The five apps (her ask 4 Dec 2026: "do the brains cleanup now dont wait"): each app's own voice,
+  // rulings and defense record moved word for word out of `spry`, which keeps what every app shares.
+  { slug: "a-player-mode", title: "A Player Mode — a Spry Labs app" },
+  { slug: "dream-wedding", title: "Dream Wedding — a Spry Labs app" },
+  { slug: "keepmyproof", title: "KeepMyProof — a Spry Labs app" },
+  { slug: "approvalprep", title: "ApprovalPrep — a Spry Labs app" },
+  { slug: "peace-be-still", title: "Peace Be Still — a Spry Labs app" },
   // We Keep You Spry (owner, 27 Nov 2026): her private AI enablement business, the one where clients
   // pay her. Its commercial plan, backlog and security notes live here, not in the public seq23/WKYS repo.
   // Public name "We Keep You Spry" (WKYS), never "SPRY" alone (Spry Labs and Spry Ventures are others).
@@ -54,6 +61,8 @@ export function historySlugsFor(slug) {
   return [slug, ...Object.keys(RETIRED_BRAINS).filter((old) => RETIRED_BRAINS[old] === slug)];
 }
 export const BRAIN_SLUGS = Object.freeze(BRAINS.map((b) => b.slug));
+/** The Spry Labs apps with their own brain; each still reads `spry` for what every app shares. Each slug is also the app's Growth roster key. */
+export const SPRY_APP_BRAINS = Object.freeze(["a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still"]);
 /** Brains that are businesses. The scoreboard and "all" (every business) read only these. */
 export const NOT_A_BUSINESS = Object.freeze(["personal", "risk", "team"]);
 /** Brains that are one plain document rather than the eight sections. */
@@ -363,7 +372,7 @@ export function stripConfidential(text) {
 export const EMPLOYEE_BRAINS = Object.freeze({
   emp_chief: "all+personal",
   emp_research: ["porch-and-party"],
-  emp_relationship: ["brokerage", "west-peek-ventures", "west-peek", "time-2-read", "spry"],
+  emp_relationship: ["brokerage", "west-peek-ventures", "west-peek", "time-2-read", "spry", ...SPRY_APP_BRAINS],
   emp_repo: "all",
   emp_knowledge: "all",
   emp_continuity: [],
@@ -373,13 +382,6 @@ export const EMPLOYEE_BRAINS = Object.freeze({
   // growthSection) and each business's own groups of their Settled decisions (rulingsFor, her yes 22 Nov
   // 2026), never a whole brain: P&P's request names and private spans stay out.
   emp_growth: [],
-  // The business kit's General Managers (4 Dec 2026, migration 0392): each reads her own business's brain
-  // only (src/shared/boss/businesses/roster.mjs `brain`); tests/businessKit.test.ts holds the two together.
-  emp_biz_wkys: ["wkys"],
-  emp_biz_time_2_read: ["time-2-read"],
-  emp_biz_industry_guides: ["spry"],
-  emp_biz_youtube: ["spry"],
-  emp_biz_kdp: ["spry"],
 });
 
 export function brainsFor(employeeId) {
@@ -454,6 +456,11 @@ const BRAIN_ALIASES = [
   // Spry Labs took in the Industry Guides (retired brain, 1 Nov 2026).
   [/^(spry|spry ?labs|industry ?guides|guides|the ?industry ?guides|industry-guides)$/, "spry"],
   [/^(spry ?ventures|spry\.?vc|brokerage|the ?brokerage|secondaries|the ?desk)$/, "brokerage"],
+  [/^(a ?player ?mode|apm|aplayermode(\.com)?|bhpc)$/, "a-player-mode"],
+  [/^(dream ?wedding|dw|dream ?wedding ?builder|weddingchecklistpdf(\.com)?)$/, "dream-wedding"],
+  [/^(keep ?my ?proof|kmp|keepmyproof(\.com)?)$/, "keepmyproof"],
+  [/^(approval ?prep|ap|approvalprep(\.com)?)$/, "approvalprep"],
+  [/^(peace ?be ?still|pbs|every ?tongue|peacebestillapp(\.com)?)$/, "peace-be-still"],
   [/^(wkys|we ?keep ?you ?spry|wekeepyouspry(\.com)?)$/, "wkys"],
   [/^(friends|friends'? ?businesses)$/, "friends"],
   [/^(personal|boss ?os)$/, "personal"],
@@ -566,8 +573,34 @@ export function applyEdit(md, edit, today) {
 
 const SHORT = {
   "porch-and-party": "P&P", "west-peek-ventures": "West Peek Ventures", "west-peek": "West Peek", brokerage: "Spry Ventures",
-  spry: "Spry Labs", "time-2-read": "Time-2-Read",
+  spry: "Spry Labs", "time-2-read": "Time-2-Read", "a-player-mode": "A Player Mode", "dream-wedding": "Dream Wedding",
+  keepmyproof: "KeepMyProof", approvalprep: "ApprovalPrep", "peace-be-still": "Peace Be Still",
 };
+
+/**
+ * BRAIN SIZE AND SHAPE (her ask 4 Dec 2026, "is the brain system messy?"). A brain an agent reads first
+ * aims at BRAIN_WORDS_TARGET words; past BRAIN_WORDS_MAX (the target + 25%) it is too big to read and is
+ * named on the Monday line until it is split. Two "## Settled decisions" headings anywhere in a brain,
+ * even glued mid-line, is a broken save (4 Dec 2026: a script's replace() turned "$149.99" into
+ * "## Settled decisions\n49.99" inside spry); the PUT refuses a save that adds one.
+ */
+export const BRAIN_WORDS_TARGET = 8000;
+export const BRAIN_WORDS_MAX = 10000;
+export function brainShape(md) {
+  const text = String(md ?? "");
+  const words = text.split(/\s+/).filter(Boolean).length;
+  const settled = (text.match(/## Settled decisions/g) ?? []).length;
+  return { words, settled, tooBig: words > BRAIN_WORDS_MAX, overTarget: words > BRAIN_WORDS_TARGET, twoSettled: settled > 1 };
+}
+/** The Monday line's size-and-shape phrase, or null when every brain is in shape. */
+export function shapeBit(brains) {
+  const big = brains.map((b) => ({ b, s: brainShape(b.body_md) })).filter((x) => x.s.tooBig).sort((a, b) => b.s.words - a.s.words);
+  const two = brains.filter((b) => brainShape(b.body_md).twoSettled);
+  const bits = [];
+  if (big.length) bits.push(`${big.map((x) => `${shortName(x.b)} ${x.s.words.toLocaleString("en-US")} words`).join(", ")} (over ${BRAIN_WORDS_MAX.toLocaleString("en-US")}: split ${big.length === 1 ? "it" : "them"})`);
+  if (two.length) bits.push(`${two.map(shortName).join(", ")}: two Settled decisions sections`);
+  return bits.length ? bits.join(" · ") : null;
+}
 export const shortName = (b) => SHORT[b.slug] ?? b.title;
 
 /** The stale-brain phrase both lines share, or null: "P&P brain not updated in 94 days". */
@@ -583,11 +616,15 @@ export function staleBit(brains, now = Date.now()) {
  * many gaps are left, e.g. "P&P brain not updated in 94 days · 6 gaps across 3 brains".
  */
 export function cohesionLine(brains, now = Date.now()) {
+  // Rule 0: no brain read is never "all fresh".
+  if (!brains?.length) return "Brains: none read, so freshness, gaps, size and shape are unchecked";
   const gaps = brains.map((b) => ({ b, n: missingCount(b.body_md) })).filter((x) => x.n > 0);
   const total = gaps.reduce((s, x) => s + x.n, 0);
   const bits = [];
   const stale = staleBit(brains, now);
   if (stale) bits.push(stale);
+  const shape = shapeBit(brains);
+  if (shape) bits.push(shape);
   if (total > 0) bits.push(`${total} ${total === 1 ? "gap" : "gaps"} across ${gaps.length} ${gaps.length === 1 ? "brain" : "brains"}`);
   return bits.length ? `Brains: ${bits.join(" · ")}` : "Brains: all fresh";
 }

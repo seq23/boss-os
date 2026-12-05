@@ -2,10 +2,10 @@ import type { Env } from "../env";
 import { newId, sha256Hex } from "../lib/id";
 import { audit, auditOfPrevious } from "../lib/audit";
 import { getSetting, setSetting } from "../lib/settings";
-import { notFound } from "../lib/http";
+import { badRequest, notFound } from "../lib/http";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import {
-  BRAIN_SLUGS, applyEdit, historySlugsFor, resolveBrainSlug, brainBlock, brainsFor, cohesionCheckLine, cohesionEmailLine, cohesionLine, type MacCheck, daysSince, isStale, missingCount,
+  BRAIN_SLUGS, applyEdit, brainShape, historySlugsFor, resolveBrainSlug, brainBlock, brainsFor, cohesionCheckLine, cohesionEmailLine, cohesionLine, type MacCheck, daysSince, isStale, missingCount,
   parseBrainEdits, scoreboardRows, shortName, whosWhoBlock, TEAM_SLUG, type BrainEdit, type BrainRow,
 } from "../../../shared/boss/brains/brain.mjs";
 
@@ -47,8 +47,16 @@ export function listEntry(b: BrainRow, now = Date.now()) {
 
 /** Write the whole document and its revision in one batch. */
 export async function saveBrain(env: Env, asked: string, body: string, by: string, note: string, now = Date.now(),
-  expected?: { body: string; revision: string; mailId: string }) {
-  const { slug } = await oneBrain(env, asked);
+  expected?: { body: string; revision: string; mailId?: string }) {
+  const current = await oneBrain(env, asked);
+  const { slug } = current;
+  // 4 Dec 2026: a script's replace() glued a second "## Settled decisions" into spry. Every save path (the screen,
+  // email, her morning reply, the Time-2-Read groups duty, Decided for you) comes through here, so a save that ADDS
+  // one is refused here; a save that keeps or repairs an already-broken brain still goes through.
+  const after = brainShape(body).settled;
+  if (after > 1 && after > brainShape(expected?.body ?? current.body_md).settled) {
+    throw badRequest("This save would give the brain a second Settled decisions section; nothing was saved.", "Add the ruling inside the one Settled decisions section.");
+  }
   const id = expected?.revision ?? newId("brv");
   const [written] = await env.DB.batch([
     env.DB.prepare(`UPDATE brains SET body_md = ?, updated_at = ?, updated_by = ? WHERE slug = ?
@@ -59,7 +67,7 @@ export async function saveBrain(env: Env, asked: string, body: string, by: strin
     auditOfPrevious(env.DB, {
       actor: by, lane: "ops", entityType: "brain", entityId: slug, action: "brain_edited", detail: { revision: id, note },
     }, "revisions", { onlyIfChanged: true }),
-    ...(expected ? [auditOfPrevious(env.DB, {
+    ...(expected?.mailId ? [auditOfPrevious(env.DB, {
       actor: "owner", lane: "ops", entityType: "inbound_mail", entityId: expected.mailId,
       action: "brain_edited_by_email", detail: { slugs: [slug], revision: id },
     }, "edits", { onlyIfChanged: true })] : []),

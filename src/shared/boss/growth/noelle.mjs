@@ -14,6 +14,8 @@ export function zeroQueued(line) {
 }
 
 import { CENTRAL, dayOf } from "../schedule/clock.mjs";
+import { reasonOf } from "../businessMap.mjs";
+import { WEEK_DAY } from "./weekly.mjs";
 
 /**
  * G1: channels a scheduled job already fills. She changes that job's bank, plan or target in its own repo
@@ -145,9 +147,25 @@ export function slotOf(slot) {
   if (/^\d{2}:\d{2}$/.test(slot)) return slot;
   return isCallSlot(slot) ? slot : null;
 }
-/** Only her SCHEDULED run counts: a call that day never hides a missed daily run. */
-export function didNotRunLine(runs, day) {
-  return runs.some((r) => r.day === day && !isCallSlot(r.slot)) ? null : `Noelle did not run on ${day}: no run was recorded by 22:00 CT`;
+/**
+ * The morning line for a day with no scheduled run, read against Noelle's entry on the one business map
+ * (business-map.json, her ruling 4 Dec 2026: "Noelle stays OFF until she decides everything is right"):
+ *   - she ran (a SCHEDULED run; a call that day never hides a missed daily run) → null;
+ *   - the map has her live → "did not run" and NOELLE_DID_NOT_RUN (the duty goes red);
+ *   - the map has her off, paused or parked → she is off until her word, and no stop: no run was expected;
+ *   - the map entry is missing or has no status we know → her state is unread and NOELLE_STATE_UNREAD:
+ *     never "did not run" (that claims she should have) and never a quiet green.
+ */
+export function missedRunLine(runs, day, entry) {
+  if (runs.some((r) => r.day === day && !isCallSlot(r.slot))) return null;
+  const status = entry?.status;
+  // Her run is Sundays only (5 Dec 2026): another day with no run missed nothing.
+  if (status === "live" && new Date(`${day}T12:00:00Z`).getUTCDay() !== WEEK_DAY) return null;
+  if (status === "live") return { line: `Noelle did not run on ${day}: no run was recorded by 22:00 CT`, stop: "NOELLE_DID_NOT_RUN" };
+  if (status === "off" || status === "paused" || status === "parked") {
+    return { line: `Noelle is ${status} ${reasonOf(entry)}. No run was expected on ${day}.`, stop: null, off: true };
+  }
+  return { line: `Noelle's on/off state could not be read from the business map, so whether she should have run on ${day} is unknown`, stop: "NOELLE_STATE_UNREAD" };
 }
 /** G16b: the same named stop three days running becomes ONE line to Sequoia. */
 export function escalations(allRuns) {

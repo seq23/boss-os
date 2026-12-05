@@ -551,6 +551,40 @@ export const CHECKS = {
     }
     return bad.length ? fail(list(bad), { evidence: bad }) : pass("every FAQ and price in schema is on the page");
   },
+  // 5 Dec 2026: four signals of the original SEO / GEO / AEO audit skill that the checklist had lost.
+  url_shape(ctx) {
+    const bad = [];
+    for (const p of okPages(ctx)) {
+      const u = new URL(p.final ?? p.url);
+      const path = decodeURIComponent(u.pathname);
+      const why = [];
+      if (/[A-Z]/.test(path)) why.push("capitals");
+      if (/_/.test(path)) why.push("underscores");
+      if (/\s/.test(path)) why.push("spaces");
+      if (u.search) why.push("a query string");
+      if (path.split("/").filter(Boolean).length > 5) why.push("more than 5 folders");
+      if (why.length) bad.push(`${u.href}: ${why.join(", ")}`);
+    }
+    return bad.length ? fail(list(bad), { evidence: bad }) : pass("every sampled URL is short, lowercase and hyphenated");
+  },
+  viewport_meta(ctx) {
+    const bad = okPages(ctx).filter((p) => !/<meta\b[^>]*name=["']?viewport["']?[^>]*width=device-width/i.test(p.html) && !/<meta\b[^>]*width=device-width[^>]*name=["']?viewport/i.test(p.html)).map((p) => p.url);
+    return bad.length ? fail(`no mobile viewport tag: ${list(bad)}`, { evidence: bad }) : pass("every sampled page has a mobile viewport tag");
+  },
+  question_headings(ctx) {
+    const guides = okPages(ctx).filter((p) => /\/(guides?|questions)\/[^/]+/.test(new URL(p.url).pathname));
+    if (!guides.length) return notChecked("no guide or question page in the sample");
+    const q = /\?\s*$|^(how|what|why|when|where|who|which|can|does|do|is|are|should|will)\b/i;
+    const bad = guides.filter((p) => ![...p.html.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/gi)].some((m) => q.test(visibleText(m[1]).trim()))).map((p) => p.url);
+    return bad.length ? fail(`no H2 phrased as a question: ${list(bad)}`, { evidence: bad }) : pass(`${guides.length} guide pages have question headings`);
+  },
+  contact_path(ctx) {
+    const html = ctx.home?.html;
+    if (!html) return notChecked("the homepage was not read");
+    const ls = links(html, ctx.home.url);
+    const ok = ls.some((l) => /\/(contact|contact-us|get-in-touch|support|intake|book)\/?$/i.test(new URL(l.url).pathname)) || /href=["'](mailto:|tel:|\/cdn-cgi\/l\/email-protection|[^"']*#(contact|inquire|enquire|intake|book))/i.test(html) || /<form\b/i.test(html);
+    return ok ? pass("the homepage gives a way to reach a person") : fail("the homepage has no contact page link, email or phone");
+  },
   about_page(ctx) {
     const a = ctx.files["/about/"]?.status === 200 ? "/about/" : ctx.files["/about"]?.status === 200 ? "/about" : null;
     if (!a) return fail("no /about/ page answers 200", { missing: [`https://${ctx.host}/about/`] });

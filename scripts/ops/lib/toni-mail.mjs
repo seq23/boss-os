@@ -295,7 +295,20 @@ export const TRIAGE_FIELDS = "format=metadata&metadataHeaders=From&metadataHeade
  * failure throws with `read`: the headers read before it, in the order asked, so the run triages what it has.
  */
 export const HEADER_READS_PER_SECOND = 5;
-export async function toniHeaders(ids, access, readJson = readGmailJson, {
+
+/**
+ * TONI WAITS OUT A WHOLE QUOTA MINUTE (4 Dec 2026). The 4 Dec run read all 1,500 headers, then the thread
+ * reads met Gmail's per-user "Total Query Cost" limit (units per minute per user, a quota her other Mac jobs
+ * share). The shared reader's 5 tries wait ~15 s in all, so every thread after that waited 15 s and failed in
+ * turn: 66 minutes, one stop. Toni's own reads now try 9 times: waits of 1, 2, 4, 8, then 16 s four times,
+ * ~79 s, longer than the one-minute window, so a minute spent by another job is outlasted, not failed.
+ */
+export const TONI_GMAIL_TRIES = 9;
+export const toniGmailRead = (url, access, options = {}) => readGmailJson(url, access, { tries: TONI_GMAIL_TRIES, ...options });
+/** Google's rate-limit reasons, as readGmailJson's failure carries them. */
+const RATE_LIMITED = /rateLimitExceeded|userRateLimitExceeded|\(429\)/;
+
+export async function toniHeaders(ids, access, readJson = toniGmailRead, {
   parallel = 4, perSecond = HEADER_READS_PER_SECOND, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = Date.now,
 } = {}) {
   const one = async (id) => {
@@ -339,8 +352,8 @@ export async function toniHeaders(ids, access, readJson = readGmailJson, {
  * "other" in the existing checkpoint, so a run that stops resumes where it ended.
  */
 export async function scanToniMailbox({
-  token, rule, previous = {}, now = Date.now(), list = (access, query) => listLpTargets(access, query, readGmailJson),
-  load = (id, access) => lpReplyThread(id, access, readGmailJson), read,
+  token, rule, previous = {}, now = Date.now(), list = (access, query) => listLpTargets(access, query, toniGmailRead),
+  load = (id, access) => lpReplyThread(id, access, toniGmailRead), read,
   headers = (ids, access) => toniHeaders(ids, access), mailbox = "me", fullReads = FULL_READS_PER_RUN, headerReads = HEADER_READS_PER_RUN,
 }) {
   const floor = now - rule.days * DAY;
@@ -352,12 +365,17 @@ export async function scanToniMailbox({
   let why = null;
   let count = 0;
   let capped = false;
+  // Google's "slow down" (403 rateLimitExceeded / 429) after the per-request waits ran out. Its sentence, or null.
+  let slowedBy = null;
+  let handledBefore = 0;
   let rows = [];
   const done = (id) => Object.hasOwn(receipts, id) || Object.hasOwn(store.held, id);
+  const handledNow = () => rows.reduce((n, [, targets]) => n + [...targets].filter(done).length, 0);
   try {
     const access = await token();
     rows = await list(access, `after:${Math.floor(since / 1000) - 1} before:${Math.ceil(now / 1000)} -in:drafts -in:chats -in:sent`);
     count = rows.reduce((n, [, targets]) => n + targets.size, 0);
+    handledBefore = handledNow();
     const unread = rows.flatMap(([, targets]) => [...targets].filter((id) => !done(id)));
     // At most headerReads metadata gets a run (4 Dec 2026): the rest is a backlog the next runs drain, not a failure.
     const pending = unread.slice(0, Math.max(0, headerReads));
@@ -371,8 +389,12 @@ export async function scanToniMailbox({
         if ((!failed && meta.length !== pending.length) || meta.length > pending.length || meta.some((row, i) => row?.id !== pending[i])) {
           throw new Error("Gmail omitted a listed message");
         }
-        // The headers read before a refusal are triaged all the same; the refusal still stops the run's line.
-        if (failed) why ??= String(failed?.message ?? failed).slice(0, 140);
+        // The headers read before a refusal are triaged all the same. Google's "slow down" is progress cut short,
+        // read again next run (`slowedBy`); any other refusal still stops the run's line.
+        if (failed) {
+          const text = `Header read: ${String(failed?.message ?? failed)}`.slice(0, 140);
+          if (RATE_LIMITED.test(text)) slowedBy ??= text; else why ??= text;
+        }
         const atOf = new Map(meta.map((row) => [row.id, row.at]));
         try {
           worth = await triageToniMessages({ headers: meta, rule, read });
@@ -394,9 +416,20 @@ export async function scanToniMailbox({
       // next runs read the rest. A backlog that stops shrinking is caught below.
       if (opened >= fullReads) { capped = true; break; }
       opened += 1;
+      let thread;
+      try {
+        thread = await load(threadId, access);
+      } catch (error) {
+        const text = String(error?.message ?? error);
+        // A limit that outlasted a whole quota minute stops this run's thread reads: the rest are read next run,
+        // never each waited out in turn (4 Dec 2026: 66 minutes of one refusal after another).
+        if (RATE_LIMITED.test(text)) { slowedBy ??= `Thread read: ${text}`.slice(0, 140); break; }
+        why ??= `Thread read: ${text}`.slice(0, 140);
+        continue;
+      }
       let classified;
       try {
-        classified = await classifyToniThread(boundThread(await load(threadId, access), targets), targets, rule, read);
+        classified = await classifyToniThread(boundThread(thread, targets), targets, rule, read);
       } catch (error) {
         const text = String(error?.message ?? error);
         why ??= text.slice(0, 140);
@@ -418,8 +451,15 @@ export async function scanToniMailbox({
   }
   // Every listed message holding a verdict counts, including ones cached from earlier runs that sit after the
   // point a capped run stopped (#617 review P2): an undercount would make a draining backlog look stuck.
-  const handled = rows.reduce((n, [, targets]) => n + [...targets].filter(done).length, 0);
+  const handled = handledNow();
   const remaining = Math.max(0, count - handled);
+  // SLOWED IS NOT UNREAD (5 Dec 2026, rc_m912cppcnv79fwvq). On 4 Dec risk-watch's thread reads spent her per-user
+  // Gmail quota for an hour and the lock check, starting at 11:35 inside it, was refused after 396 of 1,702 header
+  // reads: "could not read mailbox:personal", a team chore, for a read that kept 396 verdicts and resumes next
+  // run. Google asking us to slow down is a backlog, held open like `capped`; it is a stop only when this run
+  // gained no verdict at all, or (below) when the backlog did not shrink since the last run.
+  if (slowedBy && !why && handled <= handledBefore) why = `${slowedBy} (nothing was read before Google asked us to slow down)`.slice(0, 200);
+  if (slowedBy && !why) capped = true;
   // A backlog that did not shrink since the last run is the loud one: a read that never drains is a fault.
   if (!why && capped && Number.isSafeInteger(previous.remaining) && remaining >= previous.remaining) {
     why = `The backlog did not shrink since the last run (${remaining} left, ${previous.remaining} before)`;
@@ -428,17 +468,19 @@ export async function scanToniMailbox({
   const held = Object.fromEntries(Object.entries(store.held).filter(([, row]) => (row.at ?? now) >= floor));
   const checkpoint = why || capped ? { through: previous.through, pendingSince: since, remaining, receipts, uncertain: store.uncertain, held }
     : { through: now, receipts: Object.fromEntries(Object.entries(receipts).filter(([, row]) => row.at >= floor)), uncertain: store.uncertain, held };
-  return { notices, checkpoint, count, handled, why, capped, remaining, held: heldNow.map((id) => ({ id, link: store.held[id].link })) };
+  return { notices, checkpoint, count, handled, why, capped, slowed: Boolean(slowedBy) && !why, remaining, held: heldNow.map((id) => ({ id, link: store.held[id].link })) };
 }
 
 /**
- * One mailbox's line, in three states (28 Nov 2026). Read in full → ok. Capped by the per-run full-read budget
+ * One mailbox's line, in four states (28 Nov 2026; slowed 5 Dec 2026). Read in full → ok. Capped by the per-run full-read budget
  * (FULL_READS_PER_RUN) with the backlog shrinking → ok, the rest named as read on the next runs. Errored, or
- * a backlog that did not shrink (the scan sets `why`) → stop, with the reader's own reason. Pure.
+ * a backlog that did not shrink (the scan sets `why`) → stop, with the reader's own reason. Google's "slow down"
+ * after the run kept some verdicts (`slowed`) → ok, its own sentence, the rest read on the next runs. Pure.
  */
 export function mailboxReading(key, box, how) {
   const status = `${box.label}: checked ${box.handled} of ${box.count} listed messages`;
   if (box.why) return { key, state: "stop", line: `${status}. ${box.why}.` };
+  if (box.slowed) return { key, state: "ok", line: `${status}; Google asked us to slow down, so the other ${box.remaining} are read on the next runs.` };
   if (box.capped) return { key, state: "ok", line: `${status}; the other ${box.remaining} are read on the next runs.` };
   return { key, state: "ok", line: `${status}${how ? ` ${how}` : ""}.` };
 }
@@ -522,6 +564,7 @@ export function mailCounts(mail, previous = {}, now = Date.now()) {
     source: mail.reduce((n, box) => n + box.count, 0),
     handled: mail.reduce((n, box) => n + box.handled, 0),
     unread: mail.filter((box) => box.why).map((box) => box.id),
+    ...(mail.some((box) => box.slowed) ? { slowed: mail.filter((box) => box.slowed).map((box) => box.id) } : {}),
     ...(mail.some((box) => box.refused) ? { refused: mail.reduce((n, box) => n + (box.refused ?? 0), 0) } : {}),
   };
   return kept;
@@ -530,5 +573,5 @@ export function mailCounts(mail, previous = {}, now = Date.now()) {
 /** The run-log line that says what the daily check will read (the PR's live outcome check greps it). Pure. */
 export function countsLine(job, counts, now = Date.now()) {
   const day = counts[dayOf(now)];
-  return `TONI-COUNTS ${job} ${dayOf(now)}: listed ${day.source}, handled ${day.handled}${day.unread.length ? `, unread: ${day.unread.join(", ")}` : ""}${day.refused ? `, refused calls skipped: ${day.refused}` : ""}`;
+  return `TONI-COUNTS ${job} ${dayOf(now)}: listed ${day.source}, handled ${day.handled}${day.unread.length ? `, unread: ${day.unread.join(", ")}` : ""}${day.slowed?.length ? `, slowed: ${day.slowed.join(", ")}` : ""}${day.refused ? `, refused calls skipped: ${day.refused}` : ""}`;
 }

@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { all, insertTask, row, uid } from "./helpers";
+import { all, insertTask, row, stubFetch, uid } from "./helpers";
 import { isSilent, isUnclaimed, reapSilentRuns, silenceAllowedMs, REAP_FLOOR_MS, UNCLAIMED_ALLOWED_MS, MORNING_CLAIM_ALLOWED_MS } from "../../src/worker/boss/backends/reap";
 import { CLAIM_POLLS, unclaimedReason } from "../../src/worker/boss/backends/claimDeadline";
 import { MAC_POLL_EVERY_MS } from "../../src/shared/boss/schedule/clock.mjs";
@@ -76,7 +76,7 @@ describe("a parked run held for a usage reset is not reaped (30 Nov 2026, alarm 
     expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: now - 1 }, now)).toBe(true);
     expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: null }, now)).toBe(true);
   });
-  it("end to end: thirty hours parked on a spent bk_codex stays running; after the reset it is reaped", async () => {
+  it("end to end: thirty hours parked on a spent bk_codex stays running; a day after the reset it is reaped", async () => {
     const now = Date.now();
     const task = await insertTask({ status: "running", title: "Practice — the week ahead" });
     const id = uid("brn");
@@ -89,10 +89,65 @@ describe("a parked run held for a usage reset is not reaped (30 Nov 2026, alarm 
     expect(r.reaped).not.toContain(id);
     expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
     expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, task)).status).toBe("running");
-    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(now - 60_000).run();
-    r = await reapSilentRuns(env as never, now);
+    // The run now carries the reset (migration 0396's trigger), so its wait starts there: minutes after
+    // the reset it is a fresh wait, not a machine that failed to claim it (4 Dec 2026, alarm
+    // task:tsk_m8y1jj4kpg6265y7); a day after the reset it is reaped, as before.
+    const reset = now + 4 * 24 * HOUR;
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, id)).claimable_from).toBe(reset);
+    r = await reapSilentRuns(env as never, reset + 60_000);
+    expect(r.reaped).not.toContain(id);
+    r = await reapSilentRuns(env as never, reset + 25 * HOUR);
     expect(r.reaped).toContain(id);
     await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+  });
+});
+
+describe("a run whose hold ended is judged from the reset, not the parking (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7)", () => {
+  it("parked 23.5 hours on a spent bk_codex: minutes after the reset it is not reaped; a day after it is, said from the reset", async () => {
+    const now = Date.now();
+    const task = await insertTask({ status: "running", title: "Backlink prospecting" });
+    const id = uid("brn");
+    await env.DB
+      .prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status, claimable_from) VALUES (?,?,'bk_codex','{}',?,NULL,'running',?)`)
+      .bind(id, task, now - 24 * HOUR - 60_000, now - 30 * 60_000)
+      .run();
+    let r = await reapSilentRuns(env as never, now);
+    expect(r.reaped).not.toContain(id);
+    expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
+    const later = now + 24 * HOUR;
+    r = await reapSilentRuns(env as never, later);
+    expect(r.reaped).toContain(id);
+    const failed = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, id);
+    expect(failed.status).toBe("failed");
+    // 24 h 30 min since the reset (from the parking it would read 49 hours).
+    expect(failed.error).toMatch(/^No device claimed this run in the 25 hours since its seat's usage reset/);
+  });
+  it("a seat going spent stamps every run still parked on it (the database's own trigger), and never moves a wait earlier", async () => {
+    const now = Date.now();
+    const parked = uid("brn");
+    const claimed = uid("brn");
+    const later = uid("brn");
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running')`).bind(parked, now - HOUR).run();
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status, claimed_at) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running',?)`).bind(claimed, now - HOUR, now - 50 * 60_000).run();
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status, claimable_from) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running',?)`).bind(later, now - HOUR, now + 9 * HOUR).run();
+    // Exactly the statement every route in routes/backends.ts already runs: the trigger does the rest.
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`).bind(now + 5 * HOUR, "weekly limit", "bk_codex").run();
+    expect((await row<any>(`SELECT exhausted_until, exhausted_reason FROM execution_backends WHERE id = 'bk_codex'`)).exhausted_until).toBe(now + 5 * HOUR);
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, parked)).claimable_from).toBe(now + 5 * HOUR);
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, claimed)).claimable_from).toBeNull();
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, later)).claimable_from).toBe(now + 9 * HOUR);
+    // A run parked on the seat while it is out of usage is born carrying the reset (the dispatch INSERT, unchanged).
+    const born = uid("brn");
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running')`).bind(born, now).run();
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, born)).claimable_from).toBe(now + 5 * HOUR);
+    // The seat getting its usage back never erases the record of a wait that already happened.
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL, exhausted_reason = NULL WHERE id = 'bk_codex'`).run();
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, parked)).claimable_from).toBe(now + 5 * HOUR);
+    // A run parked on a seat with usage left is claimable from its parking (NULL).
+    const free = uid("brn");
+    await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?,NULL,'bk_codex','{}',?,NULL,'running')`).bind(free, now).run();
+    expect((await row<any>(`SELECT claimable_from FROM backend_runs WHERE id = ?`, free)).claimable_from).toBeNull();
+    await env.DB.prepare(`UPDATE backend_runs SET status = 'cancelled', finished_at = ? WHERE id IN (?,?,?,?,?)`).bind(now, parked, claimed, later, born, free).run();
   });
 });
 
@@ -217,51 +272,63 @@ describe("the morning's deadline is the claimer's own cadence", () => {
     expect(MORNING_CLAIM_ALLOWED_MS).toBe(CLAIM_POLLS * MAC_POLL_EVERY_MS);
     expect(MORNING_CLAIM_ALLOWED_MS).toBe(20 * 60_000);
   });
-  it("the pure rule: passed over with her Mac polling, held with her Mac away until 07:00", () => {
+  it("the pure rule: after CLAIM_POLLS polls a briefing is judged whatever kept it; other work is not", () => {
     const run = { claimed_at: null, started_at: at(4), input: BRIEFING };
     expect(unclaimedReason(run, at(4, 20), at(4, 20))).toBe("passed_over");
     expect(unclaimedReason(run, at(4, 15), at(4, 15))).toBeNull();
-    expect(unclaimedReason(run, at(4, 10), at(6, 55))).toBeNull();
-    expect(unclaimedReason(run, null, at(6, 55))).toBeNull();
-    expect(unclaimedReason(run, null, at(7, 0))).toBe("hours_closed");
-    // Ordinary work at the same moment, her Mac polling: untouched.
+    // Her Mac not seen since the deadline: judged at the deadline, never held to 07:00 (the 30 Nov-4 Dec shape).
+    expect(unclaimedReason(run, at(4, 10), at(4, 20))).toBe("mac_silent");
+    expect(unclaimedReason(run, null, at(4, 20))).toBe("mac_silent");
+    // Every seat out of usage until after the morning: judged at the deadline, not held for the reset.
+    expect(unclaimedReason({ ...run, seat_exhausted_until: at(12, 59) }, at(4, 20), at(4, 20))).toBe("seat_out");
+    expect(unclaimedReason({ ...run, seat_exhausted_until: at(12, 59) }, at(4, 15), at(4, 15))).toBeNull();
+    // Ordinary work at the same moment, her Mac polling: untouched, and still held for its reset.
     expect(unclaimedReason({ ...run, input: JSON.stringify({ delivers: "practice_week" }) }, at(7, 20), at(7, 25))).toBeNull();
+    expect(unclaimedReason({ ...run, input: null, seat_exhausted_until: at(4) + 30 * HOUR }, null, at(4) + 25 * HOUR)).toBeNull();
+    expect(unclaimedReason({ ...run, input: null }, null, at(4) + 25 * HOUR)).toBe("a_day");
     expect(isUnclaimed({ ...run, input: JSON.stringify({ delivers: "practice_week" }) }, at(7, 25), at(7, 20))).toBe(false);
   });
 });
 
 describe("the reaper on the five-minute tick and the morning's briefing", () => {
-  it("a briefing parked 25 minutes with her Mac polling is failed, says so with the facts, and is retried", async () => {
+  it("a briefing parked 25 minutes with her Mac polling is failed, says so with the facts, and goes to the free lane", async () => {
     await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
     await seenMac(at(4, 25));
-    const { id, task } = await parkedBriefing(at(4));
-    const r = await reapSilentRuns(env as never, at(4, 25));
-    expect(r.reaped).toContain(id);
-    const run = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, id);
-    expect(run.status).toBe("failed");
-    expect(run.error).toMatch(/No device claimed this run in the 25 minutes since it was parked \(5 chances to claim it\)/);
-    expect(run.error).toMatch(/last seen polling at .*04:25 Central/);
-    expect(run.error).toMatch(/polling but not taking this work/);
-    expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, task)).status).toBe("failed");
-    const queued = await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`);
-    expect(queued).toHaveLength(1);
-    const ev = await row<any>(`SELECT detail FROM system_events WHERE event = 'run_never_claimed' AND entity_id = ? ORDER BY ts DESC LIMIT 1`, task);
-    expect(JSON.parse(ev.detail)).toMatchObject({ reason: "passed_over", waited_minutes: 25, claim_chances: 5, mac_last_seen_at: at(4, 25) });
-    await seenMac(null);
+    const seen: string[] = [];
+    const restore = stubFetch((req) => { seen.push(new URL(req.url).host); return new Response("down", { status: 503 }); });
+    try {
+      const { id, task } = await parkedBriefing(at(4));
+      const r = await reapSilentRuns(env as never, at(4, 25));
+      expect(r.reaped).toContain(id);
+      const run = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, id);
+      expect(run.status).toBe("failed");
+      expect(run.error).toMatch(/No device claimed this run in the 25 minutes since it was parked \(5 chances to claim it\)/);
+      expect(run.error).toMatch(/last seen polling at .*04:25 Central/);
+      expect(run.error).toMatch(/polling but not taking this work; it is written on the free Google lane instead/);
+      const ev = await row<any>(`SELECT detail FROM system_events WHERE event = 'run_never_claimed' AND entity_id = ? ORDER BY ts DESC LIMIT 1`, task);
+      expect(JSON.parse(ev.detail)).toMatchObject({ reason: "passed_over", waited_minutes: 25, claim_chances: 5, mac_last_seen_at: at(4, 25) });
+      // The free lane took it: its start is on the task, and with Google down it ends by name, never "running".
+      expect(await all<any>(`SELECT id FROM task_events WHERE task_id = ? AND event = 'briefing_free_lane'`, task)).not.toHaveLength(0);
+      const t = await row<any>(`SELECT status, error FROM tasks WHERE id = ?`, task);
+      expect(t.status).toBe("failed");
+      expect(t.error).toMatch(/NAMED STOP \[(BRIEFING_FREE_LANE_DOWN|FREE_SEARCH_CAP)\]/);
+      // The free lane down and her Mac polling: the failed day's row queues ONE seat retry (the bounded retry).
+      expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(1);
+    } finally { restore(); await seenMac(null); }
   });
 
-  it("the same with her Mac unseen is left claimable until 07:00, then failed with no retry nothing could claim", async () => {
+  it("the same with her Mac unseen, or every seat out, is judged at the deadline, never held to 07:00", async () => {
     await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
     await seenMac(null);
-    const { id } = await parkedBriefing(at(4));
-    expect((await reapSilentRuns(env as never, at(4, 25))).reaped).not.toContain(id);
-    expect((await reapSilentRuns(env as never, at(6, 55))).reaped).not.toContain(id);
-    expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
-    expect((await reapSilentRuns(env as never, at(7, 0))).reaped).toContain(id);
-    const run = await row<any>(`SELECT error FROM backend_runs WHERE id = ?`, id);
-    expect(run.error).toMatch(/Her Mac has never been seen polling/);
-    expect(run.error).toMatch(/hours for taking work closed at 07:00 Central/);
-    expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(0);
+    const restore = stubFetch(() => new Response("down", { status: 503 }));
+    try {
+      const { id } = await parkedBriefing(at(4));
+      expect((await reapSilentRuns(env as never, at(4, 15))).reaped).not.toContain(id);
+      expect((await reapSilentRuns(env as never, at(4, 25))).reaped).toContain(id);
+      const run = await row<any>(`SELECT error FROM backend_runs WHERE id = ?`, id);
+      expect(run.error).toMatch(/Her Mac has never been seen polling/);
+      expect(run.error).toMatch(/did not check for work in that time; it is written on the free Google lane instead/);
+    } finally { restore(); }
   });
 
   it("ordinary work parked 25 minutes with her Mac polling is untouched", async () => {

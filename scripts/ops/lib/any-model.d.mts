@@ -12,7 +12,7 @@ export function claudeSeat(prompt: string, o?: { env?: Env; run?: any; model?: s
 export function codexSeat(prompt: string, o?: { env?: Env; run?: any; usable?: () => { ok: boolean; why?: string } }): LaneResult;
 export function agyUsage(o?: { run?: any }): Record<string, number> | null;
 export function agySeat(prompt: string, o?: { env?: Env; run?: any; model?: string }): LaneResult;
-export function apiCredit(input: Input, env?: Env, post?: typeof fetch, model?: string): Promise<LaneResult>;
+export function apiCredit(input: Input, env?: Env, post?: typeof fetch, model?: string, ledger?: import("./model-ledger.mjs").MacLedger, kind?: string | null): Promise<LaneResult>;
 export const PRODUCTION_LANES: Record<string, (step: any, input: Input, ctx: any) => LaneResult | Promise<LaneResult>>;
 export function resetAnyModel(): void;
 export function readAnyModel(

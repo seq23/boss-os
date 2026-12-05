@@ -1,22 +1,21 @@
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { readRunFile } from "./noelle-runfile.mjs";
 import { createHash } from "node:crypto";
 
 const day = /\b\d{4}-\d{2}-\d{2}\b/;
 export const clip = (s, chars) => String(s ?? "").slice(0, chars);
 export const fingerprint = (text) => createHash("sha256").update(text).digest("hex");
 
+/** A file of hers read from outside her walls (readRunFile: no link followed, plain, one link, capped). */
 export function memoryFile(file, required = false) {
-  try {
-    const info = lstatSync(file);
-    if (!info.isFile() || info.nlink !== 1) throw new Error("expected a regular, unlinked file");
-    const text = readFileSync(file, "utf8");
-    if (required && !text.trim()) throw new Error("file is empty");
-    return { text, modified: info.mtime.toISOString().slice(0, 10) };
-  } catch (e) {
-    if (!required && e?.code === "ENOENT") return { text: "", modified: "" };
-    throw e;
+  const r = readRunFile(dirname(file), basename(file));
+  if (r.missing) {
+    if (required) throw Object.assign(new Error(`${basename(file)} is missing`), { code: "ENOENT" });
+    return { text: "", modified: "" };
   }
+  if (required && !r.text.trim()) throw new Error("file is empty");
+  return { text: r.text, modified: r.modified };
 }
 
 export function latestNote(home) {

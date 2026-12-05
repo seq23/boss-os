@@ -96,7 +96,7 @@ describe("her broker's reply verbs", () => {
   });
   it("her playbook reaches her (appended to her persona), and says she never submits on Reddit or Quora", () => {
     const src = readFileSync(join(__dirname, "../scripts/ops/noelle.mjs"), "utf8");
-    expect(src).toMatch(/read\(PERSONA_FILE\)\}\\n\\n\$\{read\(REPLIES_FILE\)\}/);
+    expect(src).toMatch(/read\(CHARTER_FILE\)\}\\n\\n\$\{read\(STANDING_FILE\)\}\\n\\n\$\{read\(REPLIES_FILE\)\}/); // charter, her standing duties (5 Dec 2026), then her replies playbook
     const p = readFileSync(join(__dirname, "../scripts/ops/noelle/replies.md"), "utf8");
     expect(p).toMatch(/never submit a Reddit or Quora reply/);
     expect(p).toMatch(/disclosure goes inside the reply/i);

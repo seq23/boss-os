@@ -36,6 +36,17 @@ export const HER_REPOS = Object.freeze([
   "local-guides-generator", "local-guides-citation-velocity", "WPP-llm", "hicks-consulting-canonical", "horse-legal-guide-velocity",
 ]);
 /**
+ * Whose each repo is (scripts/ops/noelle/sites.md): the playbook keys whose receipt may open a PR on it. The broker
+ * refuses an open-pr whose --playbook receipt is another business's (PLAYBOOK_RECEIPT). Search Loop is the shared engine
+ * every business's site runs, so any live business's receipt opens a PR there. A repo missing here opens no PR.
+ */
+export const REPO_BUSINESS = Object.freeze({
+  "p-n-p": ["porch-and-party"], approvalprep: ["approvalprep"], "aplayer-mode": ["a-player-mode"], "sprylabs-hpc-site": ["a-player-mode"],
+  "peace-be-still": ["peace-be-still"], "creator-studios": ["creator-studios"], "dream-wedding-builder": ["dream-wedding"], keepmyproof: ["keepmyproof"],
+  "search-loop": ["*"], "local-guides-generator": ["industry-guides"], "local-guides-citation-velocity": ["industry-guides"], "WPP-llm": ["wpp-llm"],
+  "hicks-consulting-canonical": ["hicks"], "horse-legal-guide-velocity": ["horse"],
+});
+/**
  * The two client sites (scripts/ops/noelle/sites.md, "Client sites"): the broker appends this fixed footer to every PR
  * it opens on them, so every reviewer is told the rule and where Sequoia's yes lives, whatever Noelle's body says.
  * Her yes lives only where Noelle cannot write: an owner-checked Boss OS call or ~/Work/noelle/owner-notes.md

@@ -2,7 +2,8 @@ import { chainFor, GEMINI_KEY_POOL, CHAINS, COOLDOWN_MS } from "../../../shared/
 import { chainRemainingMs, nextAttemptDeadlineMs } from "./deadlines.ts";
 import { gemini, GEMINI_HOST } from "./gemini.ts";
 import { openrouter, OPENROUTER_HOST } from "./openrouter.ts";
-import { ProviderCallError, readJsonObject, type CompletionResult, type JsonOutput, type ProviderAdapter } from "./types.ts";
+import { recordModelCalls, workersAiMainRefusal } from "./modelLedger.ts";
+import { ProviderCallError, readJsonObject, type CompletionResult, type JsonOutput, type ProviderAdapter, type WorkersAiBinding } from "./types.ts";
 import { workersAi } from "./workersAi.ts";
 
 /**
@@ -19,8 +20,9 @@ import { workersAi } from "./workersAi.ts";
  *   answers 429 cools for `cooldownMinutes` while the read moves to the next key, so one key is never hammered.
  * - `workers_ai_cf2`: the second Cloudflare account (`CF2_ACCOUNT_ID` + `CF2_WORKERS_AI_TOKEN`) has no Workers Paid
  *   plan, so it stops itself at 10,000 neurons a day. A CF2 id equal to the main account turns it off.
- * - `workers_ai_main`: the main account is Workers Paid and bills past its allowance (her cap: $10 a month). It is
- *   not reached until the Claude API ledger PR meters it; until then it is skipped by name, never quietly.
+ * - `workers_ai_main`: the main account is Workers Paid and bills past its allowance (her cap: $10 a month, ruling
+ *   30 Nov 2026). Reached only through the Worker's own AI binding, and only while the model ledger (modelLedger.ts)
+ *   holds a reading of both accounts' overage from the last 2 days that is under $10; otherwise skipped by name.
  * - `openrouter_free`: `:free` slugs only, `max_price` 0 (openrouter.ts), so a priced endpoint is refused.
  */
 export const MAIN_CLOUDFLARE_ACCOUNT_ID = "8d147e242033699dd37c6f5a451f48d2";
@@ -30,11 +32,7 @@ type ReaderProvider = "gemini" | "workers-ai" | "openrouter";
 const PROVIDER: Record<FreeLane, ReaderProvider> = {
   gemini_free: "gemini", workers_ai_cf2: "workers-ai", workers_ai_main: "workers-ai", openrouter_free: "openrouter",
 };
-/** Lanes in the chain file that this code does not reach yet, each with the reason a skip line names. */
-export const NOT_WIRED: Partial<Record<FreeLane, string>> = {
-  workers_ai_main: "not reached until the Claude API ledger meters the main account's $10 overage cap",
-};
-const WORKERS = ["monique", "toni", "danielle", "zora", "camille", "kendra", "imani"] as const;
+const WORKERS = ["monique", "toni", "danielle", "zora", "camille", "kendra", "imani", "noelle"] as const;
 type WorkerName = typeof WORKERS[number];
 
 export interface WorkerReadingCredentials {
@@ -51,6 +49,10 @@ export interface WorkerReadingCredentials {
   CF2_WORKERS_AI_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
   OPENROUTER_API_KEY?: string;
+  /** The Worker's own Workers AI binding (main account, metered): only with `DB`, where the overage is read. */
+  AI?: WorkersAiBinding;
+  /** Boss OS's D1: the model ledger (main-account overage, answered calls by lane and kind). */
+  DB?: D1Database;
 }
 
 /** The longest per-minute wait the reader honours, once per provider, before it moves on. */
@@ -134,9 +136,7 @@ export function geminiKeys(credentials: WorkerReadingCredentials): { keys: { nam
 interface Attempt { adapter: ProviderAdapter; modelSlug: string; context: Record<string, unknown>; keyName?: string; label: string }
 type LaneOutcome = WorkerReadingResult & { skipped?: true };
 
-function attemptsFor(lane: FreeLane, input: WorkerReading, credentials: WorkerReadingCredentials): Attempt[] | LaneOutcome {
-  const notWired = NOT_WIRED[lane];
-  if (notWired) return { status: "unavailable", why: `${lane}: ${notWired}`, skipped: true };
+async function attemptsFor(lane: FreeLane, input: WorkerReading, credentials: WorkerReadingCredentials): Promise<Attempt[] | LaneOutcome> {
   if (input.webSearch && lane !== "gemini_free") return { status: "unavailable", why: `${lane}: no grounded search`, skipped: true };
   if (lane === "gemini_free") {
     const { keys, cooling } = geminiKeys(credentials);
@@ -156,6 +156,12 @@ function attemptsFor(lane: FreeLane, input: WorkerReading, credentials: WorkerRe
     if (mainAccounts.includes(account.trim().toLowerCase())) return { status: "unavailable", why: "workers_ai_cf2: CF2_ACCOUNT_ID is the billed main account", skipped: true };
     return [{ adapter: workersAi, modelSlug: CHAINS.models.workers_ai as string, context: { baseUrl: "", workersFreeAccountId: account, apiKey: token }, label: "workers_ai_cf2" }];
   }
+  if (lane === "workers_ai_main") {
+    if (!credentials.AI) return { status: "unavailable", why: "workers_ai_main: no main-account AI binding here", skipped: true };
+    const no = await workersAiMainRefusal(credentials.DB);
+    if (no) return { status: "unavailable", why: `workers_ai_main: ${no}`, skipped: true };
+    return [{ adapter: workersAi, modelSlug: CHAINS.models.workers_ai as string, context: { baseUrl: "", ai: credentials.AI }, label: "workers_ai_main" }];
+  }
   // openrouter_free
   if (!credentials.OPENROUTER_API_KEY) return { status: "unavailable", why: "openrouter_free: OPENROUTER_API_KEY is not set", skipped: true };
   return (CHAINS.models.openrouter_free as string[]).filter((slug) => slug.endsWith(":free")).map((slug) => ({
@@ -173,7 +179,7 @@ export async function readFreeLane(
   recordRead?: (result: SuccessfulRead) => void | Promise<void>, startedAt = Date.now(),
 ): Promise<LaneOutcome> {
   if (invalid(input)) return { status: "refused" };
-  const planned = attemptsFor(lane, input, credentials);
+  const planned = await attemptsFor(lane, input, credentials);
   if (!Array.isArray(planned)) return planned;
   const provider = PROVIDER[lane];
   let exhausted = false;
@@ -257,6 +263,11 @@ export async function readWorkerSource(
     const lane = lanes[i]!;
     const next = lanes[i + 1] ?? null;
     const r = await readFreeLane(lane, input, credentials, recordRead, startedAt);
+    if (r.status === "ok" && credentials.DB) {
+      // The Monday usage line counts answered calls by lane and kind; a failed count never fails the read.
+      await recordModelCalls(credentials.DB, [{ id: `worker:${crypto.randomUUID()}`, at: Date.now(), lane, kind: String(input.kind ?? 3), source: "worker" }])
+        .catch((e) => console.error(`model ledger: call not counted (${String((e as Error)?.message ?? e).slice(0, 120)})`));
+    }
     if (r.status === "ok" || r.status === "refused") return r;
     if (r.skipped) {
       const reason = r.status === "unavailable" ? r.why ?? lane : lane;

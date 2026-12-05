@@ -19,7 +19,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  candidateRepos, chicagoOffset, cronProblems, disabledWorkflows, dutyProblems, installedJobs, launchdProblems,
+  candidateRepos, chicagoOffset, cronProblems, disabledWorkflows, dutyProblems, pausedProblems, installedJobs, launchdProblems,
   missingLabels, readSchedule, unloadedLabels, repoCronFiles, repoCronFilesApi, scheduleCategoryProblems, scheduleRepoDir, shapeProblems, weekProblems,
 } from "./lib/schedule.mjs";
 
@@ -76,8 +76,9 @@ const offset = chicagoOffset();
 let files = 0;
 for (const repo of repos) {
   const disabled = disabledWorkflows(OWNER, repo);
+  problems.push(...pausedProblems(m, repo, disabled));
   let list;
-  try { list = scheduleRepoDir(repo, ROOT) ? repoCronFiles(repo, ROOT, { disabled }) : repoCronFilesApi(OWNER, repo); }
+  try { list = scheduleRepoDir(repo, ROOT) ? repoCronFiles(repo, ROOT, { disabled: disabled ?? new Set() }) : repoCronFilesApi(OWNER, repo); }
   catch (e) { problems.push(`${repo}: its workflows could not be read from GitHub (${String(e?.message ?? e).split("\n")[0].slice(0, 120)})`); continue; }
   files += list.length;
   problems.push(...cronProblems(m, repo, list, offset));
