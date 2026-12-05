@@ -10,6 +10,9 @@ import { ACCESS_CODE_SHAPE, normaliseCode } from "../src/shared/boss/commands/pa
 import { INSTALLED_LOCAL_JOBS } from "../src/shared/boss/duties/lane.mjs";
 import { personResearch, researchPrompt, runGroups, groupsOutputLine, RESEARCH_BELOW, stopFor } from "../scripts/ops/t2r-groups.mjs";
 import { spawnSync } from "node:child_process";
+import { createServer } from "node:net";
+/** A local port nothing listens on (opened, then closed): a connect there is refused, as when the wifi drops. */
+const closedPort = () => new Promise<number>((ok) => { const srv = createServer().listen(0, "127.0.0.1", () => { const { port } = srv.address() as { port: number }; srv.close(() => ok(port)); }); });
 import { t2rGroupsSectionFor } from "../scripts/ops/your-day.mjs";
 import { BUSINESSES, businessByKey } from "../src/worker/boss/outreach/catalog";
 
@@ -152,9 +155,9 @@ describe("the Mac job", () => {
   });
 
   it("a network failure after NeverBounce (4 Dec) ends NAMED STOP [FETCH_FAILED] exit 75, and a retry repeats nothing", async () => {
-    // A real undici failure: nothing listens on port 1.
-    const netErr = await fetch("http://127.0.0.1:1/").then(() => null, (e) => e);
-    expect(netErr).toBeTruthy();
+    // A real undici failure: the connection is refused.
+    const netErr = await fetch(`http://127.0.0.1:${await closedPort()}/`).then(() => null, (e) => e);
+    expect(netErr?.cause?.code).toBe("ECONNREFUSED");
     const api = fakeApi();
     const post = api.post;
     let dropped = false;
@@ -177,11 +180,11 @@ describe("the Mac job", () => {
     expect(stopFor(new Error("POST /t2r-groups → 500 boom")).code).toBe(1);
   });
 
-  it("the real job, with Boss OS unreachable, prints NAMED STOP [FETCH_FAILED] and exits 75 (never 0, never a bare 'fetch failed')", () => {
+  it("the real job, with Boss OS unreachable, prints NAMED STOP [FETCH_FAILED] and exits 75 (never 0, never a bare 'fetch failed')", async () => {
     const r = spawnSync(process.execPath, [join(root, "scripts/ops/t2r-groups.mjs"), "--live"], {
-      env: { ...process.env, BOSS_PASSCODE: "test-not-a-passcode", BOSS_OS_ORIGIN: "http://127.0.0.1:1" }, encoding: "utf8", timeout: 20000 });
+      env: { ...process.env, BOSS_PASSCODE: "test-not-a-passcode", BOSS_OS_ORIGIN: `http://127.0.0.1:${await closedPort()}` }, encoding: "utf8", timeout: 20000 });
     expect(r.status).toBe(75);
-    expect(r.stderr).toMatch(/^NAMED STOP \[FETCH_FAILED\] /m);
+    expect(r.stderr).toMatch(/^NAMED STOP \[FETCH_FAILED\] a network call got no answer \(fetch failed; ECONNREFUSED\)/m);
   });
 
   it("a code that cannot be made is a NAMED STOP, and no group goes without its code", async () => {

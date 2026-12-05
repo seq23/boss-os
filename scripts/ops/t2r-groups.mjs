@@ -287,7 +287,7 @@ export function isNetworkFailure(e) {
 export function stopFor(e) {
   const msg = e?.message ?? String(e);
   if (isNetworkFailure(e)) {
-    const why = e?.cause?.code ?? e?.code ?? e?.name ?? "no answer";
+    const why = e?.cause?.code ?? e?.cause?.errors?.[0]?.code ?? e?.code ?? e?.cause?.message ?? "no answer";
     return { code: 75, line: `NAMED STOP [FETCH_FAILED] a network call got no answer (${msg}; ${why}); nothing is lost or sent twice, the next run carries on from here.` };
   }
   return { code: 1, line: `t2r-groups stopped: ${msg}` };
