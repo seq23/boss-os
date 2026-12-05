@@ -84,7 +84,7 @@ describe("finalize: the hard lines", () => {
     const friend = (key: string) => [{ key, label: key, tier: "search", channels: parseChannels("search [page]"), problems: [], paused: null }];
     const run = (key: string) => finalize({ plan: plan(), verdicts: allPass(plan()), business: key, roster: friend(key), approved: [], today: TODAY });
     for (const key of ["hicks", "horse"]) expect(run(key).needsHer.map((n: any) => n.kind), key).toEqual(["client-site"]);
-    for (const key of ["detox-denver", "cynthia-brown-dds", "wpp-llm", "creator-studios", "porch-and-party"]) {
+    for (const key of ["detox-denver", "cynthia-brown-dds", "wpp-llm", "porch-and-party"]) {
       const f = run(key);
       expect(f.needsHer, key).toEqual([]);
       expect(f.orders.map((o: any) => o.id), key).toEqual(["o1"]);

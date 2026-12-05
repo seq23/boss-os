@@ -18,23 +18,29 @@
  * This file is pure (no network, no model): scripts/ops/noelle-weekly.mjs runs it.
  */
 import { mayAct, parseChannels } from "./roster.mjs";
+import { BUSINESS_MAP } from "../businessMap.mjs";
 
 /**
  * Who says yes (her rulings 5 Dec 2026), keyed on the business key, never on a name. Client sites that wait on HER:
  * Hicks, Horse and Shirley Brown / WHA only ("client sites should just mean Hicks and Horse", then WHA added); every
- * other friends business (Top Barz, Detox Denver, Cynthia Brown DDS, WPP-llm, the creator studios, Porch & Party) is
+ * other friends business (Top Barz, Detox Denver, Cynthia Brown DDS, WPP-llm, Porch & Party) is
  * Noelle's call. WHA gets no growth work at all. Top Barz's public-facing work waits on Scooter's yes, not hers.
  */
 export const ASK_FIRST_SITES = Object.freeze(["hicks", "horse", "wha"]);
 export const NO_GROWTH_WORK = Object.freeze(["wha"]);
+/**
+ * The creator studios are free favours (her ruling 5 Dec 2026, via the coordinator): Noelle reads their weekly recaps
+ * only. No search work, no plan, no order, and no card to her unless the recap read is broken.
+ */
+export const RECAP_ONLY = Object.freeze(["creator-studios"]);
 export const SCOOTER_YES = Object.freeze(["topbarz"]);
 const SEARCH_ENGINES = Object.freeze(["search-loop", "backlinks"]);
 
 /** The switch (her ruling 5 Dec 2026): flags, never deletions. The daily path is kept and switched off. */
 export const NOELLE_MODE = Object.freeze({ weekly: true, dailySessions: false, receipts: false });
 
-/** Focus first (her plan's three bets); any other business runs only on a trigger. */
-export const FOCUS = Object.freeze(["we-keep-you-spry", "keepmyproof", "peace-be-still"]);
+/** The map's starting focus (growthFocus); the live rotation and the triggers are focus.mjs. */
+export const FOCUS = Object.freeze((BUSINESS_MAP.growthFocus?.focus ?? []).map((f) => f.key));
 /** Sunday: the card is in her inbox for Monday morning. */
 export const WEEK_DAY = 0;
 
@@ -192,7 +198,7 @@ export function readPlan(text) {
  */
 export function finalize({ plan, verdicts, business, roster, approved, today, focus = FOCUS.includes(business) }) {
   const refused = [], blocked = [], stops = [], waitingOnScooter = [];
-  if (NO_GROWTH_WORK.includes(business)) {
+  if (NO_GROWTH_WORK.includes(business) || RECAP_ONLY.includes(business)) {
     return { summary: "", orders: [], tests: [], strategy: {}, needsHer: [], clicks: [], newChannels: [], refused: [], blocked: [], sided: [], waitingOnScooter, stops: [`NAMED STOP [NO_GROWTH_WORK] ${business}: no growth work is planned or ordered for it (her ruling 5 Dec 2026)`] };
   }
   const scooter = SCOOTER_YES.includes(business);
@@ -301,11 +307,12 @@ const CARD_MAX_DISAGREEMENTS = 3;
 
 
 /** The FYI card (Simone's owner layout: happened, details, decide). `test` marks every line of it TEST. */
-export function renderCard({ label, business, week, final, scorecard, shipped = [], verdicts, test = false }) {
+export function renderCard({ label, business, week, final, scorecard, shipped = [], verdicts, test = false, focus = null }) {
   const T = test ? "TEST — " : "";
   const n = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
   const subject = `${T}Noelle's week: ${label}, ${n(final.orders.length, "order")}, ${n(final.tests.length, "test")}`;
   const details = [];
+  if (focus) details.push({ heading: "Why this week" }, clip(focus, 160));
   details.push({ heading: "Shipped last week" }, ...(shipped.length ? shipped.map((x) => clip(x, 110)) : ["nothing recorded (first weekly run, or last week's record was not read)"]));
   details.push({ heading: `Ships next week (week of ${week})` }, ...(final.orders.length ? final.orders.map((o) => `${o.channel}${o.format ? ` ${o.format}` : ""} x${o.count}: ${clip(o.what, 100)} — from ${clip(o.inputs[0], 60)}${o.inputs.length > 1 ? ` (+${o.inputs.length - 1} more)` : ""}`) : ["nothing cleared to ship"]));
   details.push({ heading: "Tests" }, ...(final.tests.length ? final.tests.map((t) => `${clip(t.what, 100)} · win: ${clip(t.win, 80)} · read on ${t.read_on}`) : ["no test cleared"]));

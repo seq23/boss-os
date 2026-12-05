@@ -32,3 +32,4 @@ export function replyNote(input: { subject: string; body: string }, businesses?:
 export const ASK_FIRST_SITES: readonly string[];
 export const NO_GROWTH_WORK: readonly string[];
 export const SCOOTER_YES: readonly string[];
+export const RECAP_ONLY: readonly string[];

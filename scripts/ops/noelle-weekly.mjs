@@ -3,7 +3,8 @@
  * NOELLE'S WEEK, ONE BUSINESS AT A TIME (her ruling 5 Dec 2026; rules in src/shared/boss/growth/weekly.mjs).
  *
  *   run <business> [--dry-run] [--date YYYY-MM-DD] [--send-test] [--draft <plan.json>] [--out <dir>] [--skip-pass <id>]
- *   week [--date YYYY-MM-DD]        the Sunday run: every focus business (noelle.sh, weekly mode)
+ *   week [--date YYYY-MM-DD] [--dry-run]  the Sunday run: the focus check (focus.mjs), then every focus business and
+ *                                    every autopilot business a trigger stepped in (noelle.sh, weekly mode)
  *   reply --subject <s> --body-file <f> [--date D] --out <dir>   her reply to a card, filed into a draft copy
  *
  * --dry-run writes nothing live: the scorecard, the draft, every panel pass, the decided plan, the playbook edit (on a
@@ -11,16 +12,17 @@
  * Models (model plan): Noelle's draft, every panel pass and her decision are kind 1; the market and rival reads kind 3.
  * Rule 0: the last line is `OUTPUT …` or `NAMED STOP [CODE]`; a run with a stop exits non-zero (a stop is on the card).
  */
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   FOCUS, MARKET_SOURCES, RIVALS_MAX, PANEL_SCHEMA, PLAN_SCHEMA, buildScorecard, scorecardText, panelFor, panelMissing,
-  readVerdict, readPlan, finalize, renderCard, cardText, replyNote, NO_GROWTH_WORK,
+  readVerdict, readPlan, finalize, renderCard, cardText, replyNote, NO_GROWTH_WORK, RECAP_ONLY,
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
+import { weeklyFocusCheck, focusConfigProblems, focusLine, readJudge, JUDGE_SCHEMA } from "../../src/shared/boss/growth/focus.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PANEL_DIR = join(HERE, "noelle", "panel");
@@ -144,6 +146,13 @@ export function rosterFromBrains(dir = BRAINS()) {
 export async function runWeek(business, deps) {
   const { ask, fetchImpl, context, roster, today, dry = true, out } = deps;
   const save = (name, v) => { if (out) { mkdirSync(out, { recursive: true }); writeFileSync(join(out, name), typeof v === "string" ? v : JSON.stringify(v, null, 1)); } };
+  if (RECAP_ONLY.includes(business)) {
+    // Recap only: no model, no plan, no card. Only a broken read is said (on the run's log, as a stop).
+    let recap = null; try { recap = deps.recap ? await deps.recap(business) : null; } catch { recap = null; }
+    if (!recap) return { recapOnly: true, stops: [`NAMED STOP [RECAP_UNREAD] ${business}: its weekly recap was not read (${deps.recap ? "the read failed" : "no recap reader is built yet"})`] };
+    save("recap.txt", String(recap));
+    return { recapOnly: true, stops: [], live: ["recap read"] };
+  }
   if (NO_GROWTH_WORK.includes(business)) return { stops: [`NAMED STOP [NO_GROWTH_WORK] ${business}: no growth work is planned or ordered for it (her ruling 5 Dec 2026)`] };
   const pb = context?.playbooks?.[business];
   if (!pb?.text) return { stops: [`NAMED STOP [PLAYBOOK_UNREAD] ${business}: her context carried no playbook for it`] };
@@ -179,7 +188,7 @@ export async function runWeek(business, deps) {
   const decided = readPlan(dd.text);
   if (!decided) return { stops: [...stops, `NAMED STOP [NO_DECISION] ${business}: Noelle's decision did not come back (${clip(dd.why ?? "unreadable", 160)})`], scorecard, verdicts };
   const approved = parseChannels(/^- Channels: (.+)$/im.exec(pb.text)?.[1] ?? "");
-  const final = finalize({ plan: decided, verdicts, business, roster, approved, today });
+  const final = finalize({ plan: decided, verdicts, business, roster, approved, today, focus: deps.focus ?? FOCUS.includes(business) });
   stops.push(...final.stops);
   save("final.json", final);
   // Writes: a dry run writes drafts only.
@@ -199,7 +208,7 @@ export async function runWeek(business, deps) {
     else live.push("draft playbook edit: not made (its brain was not read)");
   }
   const shipped = deps.lastWeek?.(business) ?? [];
-  const cardOut = renderCard({ label, business, week, final, scorecard, shipped, verdicts, test: dry });
+  const cardOut = renderCard({ label, business, week, final, scorecard, shipped, verdicts, test: dry, focus: deps.focusLine ?? null });
   save("card.txt", cardText(cardOut));
   // Top Barz's public-facing work waits on Scooter's yes: he gets the held items; nothing of it ships until he says yes.
   if (final.waitingOnScooter?.length) {
@@ -223,6 +232,79 @@ export function scooterAddress(friendsMd) {
   return null;
 }
 export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide }, owner: { layout: "note", why: c.happened } });
+
+// ─── The focus slots (rules: src/shared/boss/growth/focus.mjs) ─────────────────────────────────────────────
+const WEEKLY_ROOT = () => process.env.NOELLE_WEEKLY_DIR ?? join(homedir(), ".boss-os", "noelle", "weekly");
+const seasonLine = (text) => /^- Season: (.+)$/im.exec(String(text ?? ""))?.[1] ?? null;
+
+/** The next season date of each autopilot business, read by a reading model (kind 3). → { key: day|null } or { error }. */
+export async function readSeasons(ask, playbooks, keys, today) {
+  const lines = keys.map((k) => [k, seasonLine(playbooks[k]?.text)]);
+  const known = Object.fromEntries(lines.filter(([, l]) => !l).map(([k]) => [k, null]));
+  const asked = lines.filter(([, l]) => l);
+  if (!asked.length) return known;
+  const r = await ask({ kind: 3, priv: true, instruction: `Today is ${today}. For each business below, give the next date on or after today that its Season line names (a season's start or a key date in it), as YYYY-MM-DD, or null when it names no date. JSON only: {"<key>": "YYYY-MM-DD" | null}.`, source: asked.map(([k, l]) => `${k}: ${l}`).join("\n") });
+  try {
+    const j = JSON.parse(String(r.text ?? "").match(/\{[\s\S]*\}/)?.[0] ?? "");
+    return { ...known, ...Object.fromEntries(asked.filter(([k]) => k in j).map(([k]) => [k, j[k]])) };
+  } catch { return { error: `the season reader did not answer (${clip(r.why ?? "unreadable", 120)})` }; }
+}
+
+/** The weekly records of one business since a day: each week's decided plan, briefly. */
+export function evidenceSince(key, since, root = WEEKLY_ROOT()) {
+  const out = [];
+  let weeks = [];
+  try { weeks = readdirSync(root).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= since).sort(); } catch { return out; }
+  for (const w of weeks) {
+    try {
+      const f = JSON.parse(readFileSync(join(root, w, key, "final.json"), "utf8"));
+      out.push(`week of ${w}: ${clip(f.summary, 200)}; orders ${(f.orders ?? []).map((o) => `${o.channel} x${o.count}`).join(", ") || "none"}; tests ${(f.tests ?? []).map((t) => `${clip(t.what, 80)} (win: ${clip(t.win, 60)})`).join("; ") || "none"}`);
+      let sc = ""; try { sc = readFileSync(join(root, w, key, "scorecard.md"), "utf8"); } catch { /* the plan alone */ }
+      if (sc) out.push(`  numbers that week: ${clip(sc, 500)}`);
+    } catch { /* no record that week */ }
+  }
+  return out;
+}
+
+/** One focus business judged by a kind-1 model against its playbook; no record → unclear, never asked. */
+export async function judgeSlot(ask, slot, playbookText, evidence) {
+  if (!evidence.length) return { verdict: "unclear", why: `no weekly record since ${slot.since} was read` };
+  const field = (n) => new RegExp(`^- ${n}: (.+)$`, "im").exec(String(playbookText ?? ""))?.[1] ?? "not written";
+  const r = await ask({ kind: 1, priv: true, schema: JUDGE_SCHEMA, instruction: `You are a 20-year Chief Growth Officer judging one business after ${slot.versions > 1 ? `version ${slot.versions} of its plan` : "its first round"} as a focus business. Judge only from the records below against its own bar. "working": it meets or is clearly on track for "good looks like"; it moves to autopilot. "dead": the kill rule is met, or the numbers did not move while the plan ran as written. "unclear": too little data, or the plan did not run. JSON only: {"verdict":"working"|"dead"|"unclear","why":"<one plain sentence naming the numbers>"}.`, source: `GOOD LOOKS LIKE: ${field("good looks like")}\nKILL RULE: ${field("kill rule")}\nCURRENT BET: ${field("current bet")}\n\nWEEKLY RECORDS:\n${evidence.join("\n")}` });
+  return readJudge(r.text);
+}
+
+/** The Sunday focus check, live: reads, decides, saves the state (a dry run saves it to --out). */
+async function focusCheckLive(a, api, today, dry) {
+  const problems = focusConfigProblems();
+  if (problems.length) return { stops: [`NAMED STOP [FOCUS_MAP] growthFocus on the business map: ${problems.join("; ")}`], run: [] };
+  const context = await api("GET", "/context");
+  const statePath = join(WEEKLY_ROOT(), "focus-state.json");
+  let saved = null; try { saved = JSON.parse(readFileSync(statePath, "utf8")); } catch { /* first run: the map's start */ }
+  const playbooks = context?.playbooks ?? {};
+  const focusNow = new Set((saved?.focus ?? []).map((f) => f.key));
+  const autopilot = Object.keys(playbooks).filter((k) => !focusNow.has(k) && !FOCUS.includes(k));
+  const ask = (x) => askModel(x);
+  let seasons; try { seasons = await readSeasons(ask, playbooks, autopilot, today); } catch (e) { seasons = { error: clip(e?.message ?? e, 120) }; }
+  let queues;
+  try {
+    const { collectReads } = await import("./lib/noelle-reads.mjs");
+    const { d1Query, macContext, readMetric } = await import("./lib/scorecard-readers.mjs");
+    const { fetchLoopWeeks } = await import("./lib/search-loop-week.mjs");
+    const mctx = macContext({ now: Date.now() });
+    const { reads } = await collectReads({ context, env: process.env, fetchImpl: fetch, gh: mctx.gh, now: Date.now(), readMetric, metricCtx: mctx, fetchLoopWeeks, d1: (sql) => d1Query(mctx, "creator-studios-sample1-db", sql) });
+    queues = {};
+    for (const [k, v] of Object.entries(reads?.queues ?? {})) { const [b, ch] = k.split(":"); (queues[b] ??= []).push({ channel: ch, value: Number(v), unread: reads.unread?.[k] ?? null }); }
+    for (const [k, v] of Object.entries(reads?.unread ?? {})) { const [b, ch] = k.split(":"); if (!(reads.queues ?? {})[k]) (queues[b] ??= []).push({ channel: ch, value: null, unread: String(v) }); }
+  } catch (e) { queues = { error: `the queue reads failed (${clip(e?.message ?? e, 120)})` }; }
+  const r = await weeklyFocusCheck({ state: saved, today, playbooks, summaries: context?.summaries ?? [], queues, seasons,
+    judge: (slot) => judgeSlot(ask, slot, playbooks[slot.key]?.text, evidenceSince(slot.key, slot.since)) });
+  const out = dry ? (arg(a, "--out") ?? join(WEEKLY_ROOT(), "dry")) : WEEKLY_ROOT();
+  mkdirSync(out, { recursive: true });
+  writeFileSync(join(out, "focus-state.json"), JSON.stringify(r.state, null, 1));
+  writeFileSync(join(out, "focus-check.json"), JSON.stringify({ today, run: r.run, lines: r.lines, notRead: r.notRead, stops: r.stops }, null, 1));
+  return r;
+}
 
 // ─── CLI ────────────────────────────────────────────────────────────────────────────────────────────────────
 function arg(a, name) { const i = a.indexOf(name); return i >= 0 ? a[i + 1] : undefined; }
@@ -273,12 +355,23 @@ async function liveDeps(a, business) {
 async function main() {
   const [cmd, ...a] = process.argv.slice(2);
   if (cmd === "run" || cmd === "week") {
-    const businesses = cmd === "run" ? [a[0]] : FOCUS;
     if (cmd === "run" && (!a[0] || a[0].startsWith("--"))) throw new Error("NAMED STOP [USAGE] run <business> [--dry-run] …");
+    let plan = [{ key: a[0], focus: FOCUS.includes(a[0]), why: null }];
+    if (cmd === "week") {
+      const { bossMachine } = await import("./noelle.mjs");
+      const fc = await focusCheckLive(a, bossMachine(), arg(a, "--date") ?? centralToday(), a.includes("--dry-run"));
+      for (const l of [...(fc.lines ?? []), ...(fc.stops ?? [])]) console.log(l);
+      plan = [...fc.run.filter((p) => !RECAP_ONLY.includes(p.key)), ...RECAP_ONLY.map((key) => ({ key, focus: false, recapOnly: true }))];
+      if (!plan.length) { process.exitCode = 3; return; }
+      fc.notRead = fc.notRead ?? {};
+      for (const p of plan) p.line = focusLine(p, fc.notRead[p.key]);
+    }
     let stopped = 0, done = 0;
-    for (const b of businesses) {
-      const r = await runWeek(b, await liveDeps(a, b));
+    for (const p of plan) {
+      const b = p.key;
+      const r = await runWeek(b, { ...(await liveDeps(a, b)), focus: p.focus, focusLine: p.line ?? null });
       for (const l of r.stops ?? []) console.log(l);
+      if (r.recapOnly && !r.stops?.length) { console.log(`${b}: recap read (no plan, no card)`); continue; }
       if (r.final) { done++; console.log(`${b}: ${r.final.orders.length} order(s), ${r.final.tests.length} test(s), ${r.final.needsHer.length} for her, ${r.final.blocked.length} blocked; ${(r.live ?? []).join("; ")}`); }
       if (r.stops?.length) stopped++;
     }
