@@ -5,7 +5,7 @@
   "agents": [
     { "name": "Simone", "role": "Chief of Staff, Boss OS", "status": "live" },
     { "name": "Monique", "role": "Director of Relationships: brokerage and LP search", "status": "live", "note": "becomes a full agent at The Table, Fri 11 Dec 2026" },
-    { "name": "Noelle", "role": "Growth Director: growth for every side business and friends-and-family business", "status": "off", "until": null, "trigger": "she switches Noelle on; asked every Friday", "askEvery": "Friday", "ruling": { "brain": "spry", "date": "2026-12-04", "words": "Noelle stays OFF until she decides everything is right" } },
+    { "name": "Noelle", "role": "Growth Director: growth for every side business and friends-and-family business", "status": "off", "until": "2026-12-11", "trigger": "her launch day: switch Noelle on", "ruling": { "brain": "spry", "date": "2026-12-05", "words": "launch noelle next week 12-11" } },
     { "name": "Wren", "role": "Chief of Staff, West Peek OS (the fund)", "status": "live" },
     { "name": "Parker", "role": "Event Marketing Coordinator, West Peek community", "status": "live" },
     { "name": "Danielle", "role": "Technical Program Manager: engineering fixes only", "status": "live" }

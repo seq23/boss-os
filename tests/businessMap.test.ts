@@ -45,12 +45,12 @@ describe("the map covers everything that reads it", () => {
     }
   });
 
-  it("holds her 4 Dec rulings: brokerage paused to The Table (11 Dec), KET parked, Noelle off and asked Fridays, security off", () => {
+  it("holds her 4 Dec rulings: brokerage paused to The Table (11 Dec), KET parked, Noelle off until her 11 Dec launch, security off", () => {
     expect(findEntry("brokerage")).toMatchObject({ status: "paused", until: "2026-12-11" });
     expect(findEntry("brokerage")!.trigger).toMatch(/The Table/);
     expect(findEntry("8Raise")!.key).toBe("brokerage");
     expect(findEntry("ket")).toMatchObject({ status: "parked", until: "2026-12-11" });
-    expect(findEntry("noelle")).toMatchObject({ status: "off", askEvery: "Friday" });
+    expect(findEntry("noelle")).toMatchObject({ status: "off", until: "2026-12-11" });
     expect(findEntry("security-redo")).toMatchObject({ status: "off" });
     expect(findEntry("how-we-know")!.status).toBe("paused");
     expect(findEntry("whisper-almanac")!.status).toBe("paused");
@@ -78,11 +78,11 @@ describe("the readers take the map's word, with nothing hard-coded beside it", (
     expect(pausedSections(MORNING_SECTION_SPECS, withStatus("porch-and-party", "paused")).has("deals")).toBe(true);
   });
 
-  it("morning email: The Table's day and Fridays put the map's question in Decide, and no other day does", () => {
+  it("morning email: The Table and Noelle launch day put the map's question in Decide, and no other day does", () => {
     const table = mapLinesFor("2026-12-11").map((l) => l.key);
     expect(table).toEqual(expect.arrayContaining(["brokerage", "ket", "noelle"])); // 11 Dec 2026 is a Friday
     expect(mapLinesFor("2026-12-10")).toEqual([]);
-    expect(mapLinesFor("2026-12-04").map((l) => l.key)).toEqual(["noelle"]);
+    expect(mapLinesFor("2026-12-04").map((l) => l.key)).toEqual([]); // her 5 Dec ruling: no Friday ask; Noelle launches 11 Dec
     expect(mapLinesFor("2026-12-14").map((l) => l.key)).toEqual(expect.arrayContaining(["brokerage", "ket"]));
     expect(mapLinesFor("2026-12-14").find((l) => l.key === "brokerage")!.text).toMatch(/since Fri 11 Dec 2026/);
     const base = { tasks: [], approvals: [], repoChanges: [], morning: {}, waiting: [], carried: [], settings: [] };
