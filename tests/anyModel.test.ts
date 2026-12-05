@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { agySeat, agyUsage, apiCredit, claudeSeat, codexSeat, readAnyModel, resetAnyModel } from "../scripts/ops/lib/any-model.mjs";
 import { CHAINS, chainFor, stepUpFor } from "../src/shared/models/chains.mjs";
 import { onMac, planSeatEnv } from "../scripts/ops/lib/seat-env.mjs";
@@ -40,9 +40,9 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     expect(order(5)).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "claude_api:sonnet"]);
     expect(order("wpos_lp")).toEqual(["claude_seat:opus", "codex_seat", "agy_gemini:neon_high", "gemini_free", "workers_ai_cf2", "openrouter_free", "claude_api:opus"]);
     expect(chainFor("wpos_lp").filter((s) => s.maskedOnly).map((s) => s.lane)).toEqual(["gemini_free", "workers_ai_cf2", "openrouter_free"]);
-    // Every chain ends in the capped Claude API, and the cap is the plan's: warn $25, stop $50.
+    // Every chain ends in the capped Claude API, and the cap is the plan's: warn $150, stop $200 (her yes 4 Dec 2026: the plan's $200 monthly API credit).
     for (const k of Object.keys(CHAINS.kinds)) expect(chainFor(k).at(-1)!.lane).toBe("claude_api");
-    expect(CHAINS.claudeApiCap).toEqual({ warnCents: 2500, stopCents: 5000, stop: "CLAUDE_API_CAP" });
+    expect(CHAINS.claudeApiCap).toEqual({ warnCents: 15000, stopCents: 20000, stop: "CLAUDE_API_CAP", cycleStartDay: 27 });
     expect(stepUpFor(3).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet"]);
     expect(stepUpFor(3, { deal: true }).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet", "claude_api:sonnet"]);
     // Every step resolves to a real model id, and the retired gemini-2.5-flash is nowhere in the file.
@@ -201,7 +201,9 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
     const seen: any = {};
     const out = agySeat("p", { env: { GEMINI_API_KEY: "k", PATH: "/bin" }, model: "gemini-4-hydrogen-medium", run: (_b: string, args: string[], opts: any) => { seen.args = args; seen.opts = opts; return { status: 0, stdout: "OK\n" }; } });
     expect(out).toEqual({ text: "OK" });
-    expect(seen.args).toEqual(["-p=p", "--model", "gemini-4-hydrogen-medium", "--mode", "plan", "--output-format", "text", "--print-timeout", "150s"]);
+    expect(seen.args).toEqual(["-p=p", "--model", "gemini-4-hydrogen-medium", "--mode", "plan", "--output-format", "text", "--print-timeout", "150s", "--settings", '{"useG1Credits":false}']);
+    // Google AI credits are for Google Flow only: every agy call says so itself, never trusting agy's settings file.
+    expect(JSON.parse(seen.args[seen.args.indexOf("--settings") + 1])).toEqual({ useG1Credits: false });
     expect(seen.opts.timeout).toBe(165_000);
     expect(seen.opts.env.GEMINI_API_KEY).toBeUndefined();
     expect(agySeat("p", { run: () => ({ error: Object.assign(new Error("t"), { code: "ETIMEDOUT" }) }), model: "m" })).toEqual({ why: "timed out" });
@@ -224,15 +226,29 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
     expect(seen.opts.env.OPENAI_API_KEY).toBeUndefined();
   });
 
+  it("at the cap, or with no ledger, no request leaves; the default ledger in a test refuses", async () => {
+    const post = vi.fn(async () => new Response("{}", { status: 200 })) as any;
+    const capped = { gate: async () => ({ allow: false, line: "NAMED STOP [CLAUDE_API_CAP] the Claude API has used $200.00 of its $200.00 this credit month; it stays off until the 27th" }), spend: vi.fn() } as any;
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post, undefined, capped)).toEqual({ why: expect.stringContaining("CLAUDE_API_CAP"), skipped: true });
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post)).toEqual({ why: expect.stringContaining("CLAUDE_API_LEDGER_UNREAD"), skipped: true });
+    expect(post).not.toHaveBeenCalled();
+    expect(capped.spend).not.toHaveBeenCalled();
+  });
+
   it("never calls the API without the key; a refused call says why; the model comes from the chain file", async () => {
     let body: any = null;
     const post = (async (_u: string, o: any) => { body = JSON.parse(o.body); return new Response(JSON.stringify({ content: [{ type: "text", text: "yes" }], usage: { input_tokens: 10, output_tokens: 2 } }), { status: 200 }); }) as any;
-    expect(await apiCredit(input, {}, post)).toMatchObject({ skipped: true });
+    const spends: any[] = [];
+    const open = { gate: async () => ({ allow: true }), spend: async (r: any) => { spends.push(r); return "posted"; } } as any;
+    expect(await apiCredit(input, {}, post, undefined, open)).toMatchObject({ skipped: true });
     expect(body).toBeNull();
     const spent = (async () => new Response('{"error":{}}', { status: 400 })) as any;
-    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, spent)).toEqual({ why: "HTTP 400" });
-    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post)).toEqual({ text: "yes", inTokens: 10, outTokens: 2 });
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, spent, undefined, open)).toEqual({ why: "HTTP 400" });
+    expect(spends).toEqual([]);
+    expect(await apiCredit(input, { ANTHROPIC_API_KEY: "k" }, post, undefined, open, "3")).toEqual({ text: "yes", inTokens: 10, outTokens: 2 });
     expect(body.model).toBe(CHAINS.models.claude_api.haiku);
+    // Every answered call is written to the ledger: 10 in × $0.10/M + 2 out × $0.50/M rounds up to 0.01 cent.
+    expect(spends).toEqual([expect.objectContaining({ source: "any-model", kind: "3", model: CHAINS.models.claude_api.haiku, inTokens: 10, outTokens: 2, cents: 0.01 })]);
     expect(body.temperature).toBeUndefined();
   });
 });

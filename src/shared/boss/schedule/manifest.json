@@ -597,6 +597,7 @@
     "drive-backup": {"owner": "Kendra", "kind": "plumbing"},
     "eightraise-budget": {"owner": "Monique", "kind": "plumbing"},
     "eightraise-daily": {"owner": "Monique", "kind": "plumbing", "call": "runBossEightraise"},
+    "model-usage-weekly": {"owner": "Toni", "kind": "plumbing", "call": "runBossModelUsage"},
     "errand-reminders": {"owner": "Simone", "kind": "plumbing"},
     "exec-intel": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
     "filing-research": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Open sell orders"}, "handled": {"count": "unavailable", "evidence": "Company filing search receipts"}},

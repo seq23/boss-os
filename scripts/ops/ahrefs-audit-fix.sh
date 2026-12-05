@@ -128,6 +128,9 @@ esac
 # THE ENGINE IS ~/bin/ai-run IN THE ROLE src/shared/boss/aiRoles.mjs NAMES (owner, 3 Nov 2026: Codex
 # is the worker, Claude the brain). Missing → a named stop the next run retries (exit 13).
 AI_RUN="${AI_RUN_BIN:-$HOME/bin/ai-run}"
+# A ROUTINE CALLER (model plan draft 3, part A): scheduled, so a Codex limit waits for its reset instead of taking
+# her plan's other seats. search-readiness-fix.sh runs through this script too. A by-hand run may set 0.
+export AI_RUN_ROUTINE="${AI_RUN_ROUTINE:-1}"
 [ -x "$AI_RUN" ] || { say "NAMED STOP [AI_RUN_MISSING] $AI_RUN is not installed (seq-bin); the next run retries."; exit 13; }
 [ -f "$PROMPT_FILE" ] || { say "NAMED STOP [NO_PROMPT_FILE] $PROMPT_FILE"; exit 5; }
 command -v gh >/dev/null 2>&1 || { say "NAMED STOP [NO_GH_CLI] a fix that cannot open a PR is a fix nobody sees."; exit 6; }

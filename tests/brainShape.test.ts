@@ -46,7 +46,7 @@ describe("the five app brains", () => {
 });
 
 describe("Noelle reads an app's rulings from its own brain", () => {
-  const entry = { key: "keepmyproof", label: "KeepMyProof", brain: "spry", channels: [] } as any;
+  const entry = { key: "keepmyproof", label: "KeepMyProof", brain: "spry", home: "keepmyproof", channels: [] } as any;
   const SPRY = "# Spry\n\n## Settled decisions\n### Growth\n- g\n### Umbrella, scope and money\n- u\n### Brand and social\n- b\n### Search, sites and freshness\n- s\n";
   it("own rulings = the app brain's Settled, private spans cut", () => {
     const app = "# KMP\n\n## Settled decisions\n### KeepMyProof\n- 2026-11-29 — KMP-RULING\n- <!-- confidential -->SECRET<!-- /confidential -->\n";
@@ -57,6 +57,6 @@ describe("Noelle reads an app's rulings from its own brain", () => {
     expect(r.shared.length).toBeGreaterThan(0);
   });
   it("the app brain unread holds the business (never decided without its rulings)", () => {
-    expect(rulingsFor(entry, SPRY, null).notRead).toMatch(/keepmyproof brain could not be read/);
+    expect(rulingsFor(entry, SPRY, null).notRead).toMatch(/KeepMyProof brain could not be read/);
   });
 });
