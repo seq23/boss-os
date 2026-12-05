@@ -74,13 +74,13 @@ describe("the roster carries plays, and a bad play line never stops Noelle's act
   });
 });
 
-/** Test copies of every growth brain from the real map (as tests/growthCheck.test.ts), with plays where asked. */
+/** Test copies of every growth brain from the real map (as tests/growthCheck.test.ts), with plays where asked; channels meet her 5 Dec 2026 rulings (backlinks; a short video for each unit). */
 function testBrains(playsFor: (key: string) => string[] | null) {
   const out: Record<string, string[]> = {};
   for (const slug of growthHomes().keys()) out[slug] = [];
   for (const b of BUSINESS_MAP.businesses as any[]) {
-    if (b.playbook && !(b.units ?? []).some((u: any) => u.playbook && (u.brain ?? b.brain) === b.brain)) out[b.brain]!.push(entry(b.label, b.key, playsFor(b.key)).replace("tiktok [reel] · ", ""));
-    for (const u of b.units ?? []) if (u.playbook) out[u.brain ?? b.brain]!.push(entry(u.label, u.key, playsFor(u.key), []).replace("tiktok [reel] · ", "").replace("- paused: no", u.status === "live" ? "- paused: no" : `- paused: TEST ${u.status}`));
+    if (b.playbook && !(b.units ?? []).some((u: any) => u.playbook && (u.brain ?? b.brain) === b.brain)) out[b.brain]!.push(entry(b.label, b.key, playsFor(b.key)).replace("tiktok [reel] · search-pages [guide]", "search-pages [guide] · backlinks [guide]"));
+    for (const u of b.units ?? []) if (u.playbook) out[u.brain ?? b.brain]!.push(entry(u.label, u.key, playsFor(u.key), []).replace("tiktok [reel] · search-pages [guide]", "search-pages [guide] · backlinks [guide] · youtube-howweknow [short]").replace("- paused: no", u.status === "live" ? "- paused: no" : `- paused: TEST ${u.status}`));
   }
   return Object.fromEntries(Object.entries(out).map(([slug, es]) => [slug, `# ${slug}\n\n## Company\nTEST\n\n## Growth\n${es.join("\n")}\n## Settled decisions\n- none\n`]));
 }
