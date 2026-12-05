@@ -1,5 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { applyMigrations, createTestDb, disposeTestDb, type TestDb } from "./helpers/db";
+
+const require = createRequire(import.meta.url);
 
 let t: TestDb;
 
@@ -112,5 +118,45 @@ describe("event_record append-only enforcement (D15)", () => {
       .prepare("SELECT id FROM event_record WHERE id = 'evt_test_1'")
       .first<{ id: string }>();
     expect(row?.id).toBe("evt_test_1");
+  });
+});
+
+/*
+ * A MIGRATION NUMBER TWO FILES SHARE (engineering check on #708, 5 Dec 2026).
+ *
+ * Two PRs landing the same day can pick the same number: 0395 and 0396 each have two files on main,
+ * and ten numbers do in all. That is safe only while the runner keys on the FULL file name, never the
+ * number. Renumbering is the dangerous fix: production's ledger (`d1_migrations`) already holds every
+ * one of those names, so a renamed file would run a second time there. These two tests pin the key:
+ * the first on the copy of the runner every test database is built with, the second on wrangler's own
+ * code, the one `wrangler d1 migrations apply` runs in production.
+ */
+describe("a migration number two files share", () => {
+  const files = readdirSync(fileURLToPath(new URL("../migrations", import.meta.url))).filter((f) => f.endsWith(".sql"));
+  const byNumber = new Map<string, string[]>();
+  for (const f of files) byNumber.set(f.slice(0, 4), [...(byNumber.get(f.slice(0, 4)) ?? []), f]);
+  const shared = [...byNumber.values()].filter((names) => names.length > 1).flat();
+
+  it("applies every file of a shared number: the ledger keys on the full file name", async () => {
+    expect(shared.length).toBeGreaterThanOrEqual(4);
+    const rows = await t.db.prepare("SELECT name FROM d1_migrations").all<{ name: string }>();
+    const applied = new Set((rows.results ?? []).map((r) => r.name));
+    expect(shared.filter((f) => !applied.has(f))).toEqual([]);
+  });
+
+  it("wrangler's own runner keys on the full file name too", () => {
+    const cli = readFileSync(path.join(path.dirname(require.resolve("wrangler/package.json")), "wrangler-dist", "cli.js"), "utf8");
+    const pick = (name: string) => {
+      const at = cli.indexOf(`function ${name}(`);
+      expect(at, `wrangler-dist/cli.js has no ${name}; re-check how this wrangler names applied migrations`).toBeGreaterThan(-1);
+      return cli.slice(at, cli.indexOf("\n}\n", at) + 2);
+    };
+    // The applied list is the ledger's `name` column, compared whole against the file list.
+    expect(pick("getUnappliedMigrations")).toMatch(/\.map\(\(migration\) => \{\s*return migration\.name;\s*\}\)/);
+    const unapplied = new Function(`${pick("getUnappliedMigrationNames")}; return getUnappliedMigrationNames;`)() as (
+      migrations: string[],
+      applied: string[],
+    ) => string[];
+    expect(unapplied(["0396_a.sql", "0396_b.sql"], ["0396_a.sql"])).toEqual(["0396_b.sql"]);
   });
 });
