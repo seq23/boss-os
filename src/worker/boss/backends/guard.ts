@@ -1,3 +1,4 @@
+import { CHAINS } from "../../../shared/models/chains.mjs";
 /**
  * The refusal layer for the execution backend registry — Stage 1, `docs/boss/PLAN_v21.md`.
  *
@@ -221,13 +222,13 @@ const FREE_ROUTES: Record<string, { kind: "included_allowance" | "free_model_slu
   svc_gemini_grounded: {
     kind: "free_daily_quota",
     dailyCap: 20,
-    basis: "Google's free tier answers Gemini 2.5 Flash with Search grounding at no charge, about 20 requests a day on her key.",
+    basis: "Google's free tier answers its free Gemini models with Search grounding at no charge, about 20 requests a day on her key.",
   },
   // Google's free tier, by exact model id (4 Nov 2026). Any other Gemini slug on this backend is metered.
   bk_gemini: {
     kind: "free_model_slug",
-    // The same list as GEMINI_FREE_MODELS (router/backends.ts); a test pins the two together.
-    slugs: ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash-preview"],
+    // src/shared/models/chains.json `models.gemini_free`, the one list (never a copy here).
+    slugs: [...CHAINS.models.gemini_free],
     basis: "Google's free tier bills nothing for these Gemini models (it may train on what it is sent). Any other model, gemini-4-argon and the 3.1 Pro previews included, is metered.",
   },
   // Her email's first read on Workers AI (15 Nov 2026, intake/firstRead.ts): the last free rung, after

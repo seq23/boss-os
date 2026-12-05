@@ -1,6 +1,7 @@
 import { anthropic, probeAnthropicKey } from "./anthropic";
 import { fireworks } from "./fireworks";
-import { gemini, GEMINI_HOST, GEMINI_WORKER_READ_MODEL } from "./gemini";
+import { CHAINS } from "../../../shared/models/chains.mjs";
+import { gemini, GEMINI_HOST } from "./gemini";
 import { openai, probeOpenAiKey } from "./openai";
 import { openrouter } from "./openrouter";
 import { workersAi, WORKERS_AI_READ_MODEL } from "./workersAi";
@@ -64,13 +65,11 @@ export { GEMINI_HOST };
  * is metered, and gemini-4-argon and gemini-3.1-pro-preview* are NEVER free. The free tier trains on
  * prompts: data_use TRAINS_ON_PROMPTS.
  */
-export const GEMINI_FREE_MODELS = [
-  "gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", GEMINI_WORKER_READ_MODEL, "gemini-3-flash-preview",
-] as const;
+export const GEMINI_FREE_MODELS: readonly string[] = Object.freeze([...CHAINS.models.gemini_free]);
 /**
  * WHICH FREE MODELS A GROUNDED GOOGLE SEARCH MAY ASK: ALL OF THEM, AND THE KEY'S ANSWERS DECIDE
- * (repair, 13 Nov 2026). It was gemini-2.5-flash alone (verified free 4 Nov 2026), which retires
- * 1 Dec 2026 and was already dead on a sister key, so free research had one model and then none.
+ * (repair, 13 Nov 2026). It was one retired 2.5 model alone, so free research had one model and then
+ * none. The list is chains.json `models.gemini_free` (model plan, 4 Dec 2026); the 2.5 model is out of it.
  * The router now walks the free models and learns (experience.ts): a 404 "no longer available"
  * disables the model for good, a 429 on grounding passes it over until the daily reset. A free key
  * answers 429, never a bill; a model outside this list is refused before any request (gemini.ts).
@@ -78,6 +77,17 @@ export const GEMINI_FREE_MODELS = [
  * and research is never written from memory.
  */
 export const GEMINI_FREE_SEARCH_MODELS = GEMINI_FREE_MODELS;
+
+/** A free Gemini slug's registry row: gemini-3.8-flash → mdl_gemini_38_flash_free, "Gemini 3.8 Flash (Google, free)". */
+export function geminiFreeSeed(slug: string): BackendModelSeed {
+  const tail = slug.replace(/^gemini-/, "");
+  const id = `mdl_gemini_${tail.replace(/\./g, "").replace(/-/g, "_")}_free`;
+  const words = tail.split("-").map((w) => (w === "preview" ? "preview" : w.charAt(0).toUpperCase() + w.slice(1)));
+  return {
+    id, slug, displayName: `Gemini ${words.join(" ")} (Google, free)`,
+    capabilityTier: slug.endsWith("-lite") ? "fast" : "general", inMicros1k: 0, outMicros1k: 0, contextTokens: 1048576,
+  };
+}
 
 export const CLOUD_BACKENDS: CloudBackendWiring[] = [
   {
@@ -307,12 +317,8 @@ export const CLOUD_BACKENDS: CloudBackendWiring[] = [
     // gemini-2.5-flash is the ONE free model with Google Search, kept to research work only
     // (approved_task_kinds in 0338); it retires 1 Dec 2026.
     models: [
-      { id: "mdl_gemini_25_flash_free", slug: "gemini-2.5-flash", displayName: "Gemini 2.5 Flash with Google Search (Google, free)", capabilityTier: "general", inMicros1k: 0, outMicros1k: 0, contextTokens: 1048576 },
-      { id: "mdl_gemini_38_flash_free", slug: "gemini-3.8-flash", displayName: "Gemini 3.8 Flash (Google, free)", capabilityTier: "general", inMicros1k: 0, outMicros1k: 0, contextTokens: 1048576 },
-      { id: "mdl_gemini_36_flash_free", slug: "gemini-3.6-flash", displayName: "Gemini 3.6 Flash (Google, free)", capabilityTier: "general", inMicros1k: 0, outMicros1k: 0, contextTokens: 1048576 },
-      { id: "mdl_gemini_3_flash_preview_free", slug: "gemini-3-flash-preview", displayName: "Gemini 3 Flash preview (Google, free)", capabilityTier: "general", inMicros1k: 0, outMicros1k: 0, contextTokens: 1048576 },
-      { id: "mdl_gemini_35_flash_lite_free", slug: "gemini-3.5-flash-lite", displayName: "Gemini 3.5 Flash Lite (Google, free)", capabilityTier: "fast", inMicros1k: 0, outMicros1k: 0, contextTokens: 1048576 },
-      { id: "mdl_gemini_31_flash_lite_free", slug: "gemini-3.1-flash-lite", displayName: "Gemini 3.1 Flash Lite (Google, free)", capabilityTier: "fast", inMicros1k: 0, outMicros1k: 0, contextTokens: 1048576 },
+      // One row per chains.json `models.gemini_free` slug; the row id is the slug's (mdl_gemini_<n>_free).
+      ...GEMINI_FREE_MODELS.map(geminiFreeSeed),
     ],
   },
   {
