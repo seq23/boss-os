@@ -190,6 +190,30 @@ describe("the machine door (West Peek Network OS: Bearer BOSS_LEDGER_TOKEN, pric
     expect(await rows()).toEqual([]);
   });
 
+  it("one machine request adds little: at most 5 rows of real-sized calls, and $10 a day before the gate says no", async () => {
+    expect((await spend([1, 2, 3, 4, 5, 6].map(() => nrow()))).status).toBe(400);
+    expect((await spend([nrow({ inTokens: 300_001 })])).status).toBe(400);
+    expect((await spend([nrow({ outTokens: 64_001 })])).status).toBe(400);
+    expect(await rows()).toEqual([]);
+    // $9.99 already written by this source in the last 24 hours (by write time), plus $1 from another source.
+    await recordClaudeApiSpend(env.DB, [{ id: "network-os:seed-day", at: Date.now() - 1000, source: "network-os", cents: 999 }, { id: "airun:other-day", at: Date.now() - 1000, source: "ai-run", cents: 100 }]);
+    const over = await spend([nrow({ id: "call-over-day", model: "claude-opus-5-5", inTokens: 100_000, outTokens: 10_000 })]);
+    expect(over.status).toBe(429);
+    expect((await rows()).map((r: any) => r.id)).not.toContain("network-os:call-over-day");
+    expect((await spend([nrow({ id: "call-tiny-1", inTokens: 0, outTokens: 0 })])).status).toBe(201);
+    await recordClaudeApiSpend(env.DB, [{ id: "network-os:seed-day-2", at: Date.now() - 1000, source: "network-os", cents: 1 }]);
+    const gate = await (await call("/claude-api", { headers: { authorization: `Bearer ${TOKEN}` } })).json<any>();
+    expect(gate.data).toMatchObject({ allow: false, stop: "MACHINE_DAY_CEILING" });
+  });
+
+  it("a machine whose day total cannot be read is told no and writes nothing", async () => {
+    const broken = { ...withToken, DB: { batch: (stmts: unknown[]) => (env.DB as any).batch(stmts), prepare: (sql: string) => (/created_at >/.test(sql) ? { bind: () => ({ first: async () => { throw new Error("d1 down"); } }) } : (env.DB as any).prepare(sql)) } } as unknown as Env;
+    const gate = await (await call("/claude-api", { headers: { authorization: `Bearer ${TOKEN}` } }, broken)).json<any>();
+    expect(gate.data).toMatchObject({ allow: false, stop: "MACHINE_DAY_UNKNOWN" });
+    expect((await spend([nrow()], TOKEN, broken)).status).toBe(503);
+    expect(await rows()).toEqual([]);
+  });
+
   it("a machine row can never pre-empt another source's row: its id is always prefixed", async () => {
     expect((await spend([nrow({ id: "airun:line-7" })])).status).toBe(201);
     await recordClaudeApiSpend(env.DB, [{ id: "airun:line-7", at: Date.now() - 1000, source: "ai-run", cents: 50 }]);

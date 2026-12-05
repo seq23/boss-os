@@ -31,8 +31,27 @@ const MAX_ROWS = 500;
 /** The two paths index.ts lets past the session when a Bearer is sent; the check is the middleware below. */
 export const LEDGER_MACHINE_PATHS: ReadonlySet<string> = new Set(["/api/model-ledger/claude-api", "/api/model-ledger/claude-api/spend"]);
 export const MACHINE_SOURCE = "network-os";
-/** One Network OS call never bills more than this many tokens either way (a forged count still lands under MAX_ROW_CENTS). */
-const MAX_MACHINE_TOKENS = 2_000_000;
+/**
+ * How much one leaked token can add (follow-up to the door, 4 Dec 2026): a Network OS request carries at most
+ * MACHINE_MAX_ROWS rows, each a real-sized call (in and out tokens bounded), and the source adds at most
+ * MACHINE_DAY_CENTS in any 24 hours by the server's own clock; past that the gate says no to the machine and
+ * spend is 429. Before: 500 rows x $100, no rate limit, so one request could fill the month and shut the lane.
+ */
+export const MACHINE_MAX_ROWS = 5;
+const MAX_MACHINE_IN_TOKENS = 300_000;
+const MAX_MACHINE_OUT_TOKENS = 64_000;
+export const MACHINE_DAY_CENTS = 1_000;
+const DAY_MS = 86_400_000;
+
+/** The machine source's spend in the last 24 hours by write time (never the sender's `at`); null when unread. */
+async function machineCentsLastDay(db: D1Database, now: number): Promise<number | null> {
+  try {
+    const r = await db.prepare(`SELECT COALESCE(SUM(cents), 0) AS total FROM claude_api_ledger WHERE source = ? AND created_at > ?`)
+      .bind(MACHINE_SOURCE, now - DAY_MS).first<{ total: number }>();
+    const t = Number(r?.total);
+    return Number.isFinite(t) ? t : null;
+  } catch { return null; }
+}
 const bearerOf = (h: string | undefined) => /^Bearer\s+(\S+)$/i.exec(h ?? "")?.[1] ?? null;
 
 function sameToken(a: string, b: string): boolean {
@@ -60,9 +79,9 @@ export function machineSpendRow(r: Record<string, unknown> | null): SpendRow | s
   if (!r || typeof r !== "object") return "not a row";
   // The sender's own id is held to the ledger's rule before the prefix, so "x" never passes as "network-os:x".
   if (typeof r.id !== "string" || !/^[A-Za-z0-9_.:-]{8,100}$/.test(r.id)) return "id must be 8-100 letters, digits or _.:-";
-  for (const f of ["inTokens", "outTokens"] as const) {
+  for (const [f, max] of [["inTokens", MAX_MACHINE_IN_TOKENS], ["outTokens", MAX_MACHINE_OUT_TOKENS]] as const) {
     const n = r[f];
-    if (!Number.isInteger(n) || (n as number) < 0 || (n as number) > MAX_MACHINE_TOKENS) return `${f} is a whole number 0 to ${MAX_MACHINE_TOKENS}`;
+    if (!Number.isInteger(n) || (n as number) < 0 || (n as number) > max) return `${f} is a whole number 0 to ${max}`;
   }
   const cents = claudeApiCents(String(r.model ?? ""), r.inTokens as number, r.outTokens as number);
   if (cents === null) return "model has no price in chains.json";
@@ -82,17 +101,29 @@ async function rowsOf(c: { req: { json: () => Promise<unknown> } }): Promise<unk
 
 modelLedger.get("/claude-api", async (c) => {
   const g = await claudeApiGate(c.env.DB);
-  return ok(c, { month: g.month, totalCents: g.totalCents, enforced: g.enforced, warnCents: CLAUDE_API_CAP.warnCents, stopCents: CLAUDE_API_CAP.stopCents, allow: g.allow, stop: g.stop, line: g.line });
+  const body = { month: g.month, totalCents: g.totalCents, enforced: g.enforced, warnCents: CLAUDE_API_CAP.warnCents, stopCents: CLAUDE_API_CAP.stopCents, allow: g.allow, stop: g.stop, line: g.line };
+  if (!isMachine(c) || !g.allow) return ok(c, body);
+  // The machine also meets its own day ceiling; an unread day total is a no, never a yes.
+  const day = c.env.DB ? await machineCentsLastDay(c.env.DB, Date.now()) : null;
+  if (day === null) return ok(c, { ...body, allow: false, stop: "MACHINE_DAY_UNKNOWN", line: "Network OS day spend could not be read; Claude calls wait" });
+  if (day >= MACHINE_DAY_CENTS) return ok(c, { ...body, allow: false, stop: "MACHINE_DAY_CEILING", line: `Network OS used its $${MACHINE_DAY_CENTS / 100} in the last 24 hours; Claude calls wait` });
+  return ok(c, body);
 });
 
 modelLedger.post("/claude-api/spend", async (c) => {
   const now = Date.now();
   if (isMachine(c)) {
-    const priced = (await rowsOf(c)).map((r) => machineSpendRow(r as Record<string, unknown>));
+    const sent = await rowsOf(c);
+    if (sent.length > MACHINE_MAX_ROWS) throw badRequest(`rows: 1 to ${MACHINE_MAX_ROWS} rows from a machine`);
+    const priced = sent.map((r) => machineSpendRow(r as Record<string, unknown>));
     for (const [i, r] of priced.entries()) {
       const p = typeof r === "string" ? r : spendRowProblem(r, now);
       if (p) throw badRequest(`rows[${i}]: ${p}`);
     }
+    const day = await machineCentsLastDay(c.env.DB, now);
+    const adding = (priced as SpendRow[]).reduce((n, r) => n + r.cents, 0);
+    if (day === null) throw new AppError(503, "Network OS day spend could not be read; nothing written");
+    if (day + adding > MACHINE_DAY_CENTS) throw new AppError(429, `Network OS day ceiling ($${MACHINE_DAY_CENTS / 100} in 24 hours) reached; nothing written`);
     return ok(c, await recordClaudeApiSpend(c.env.DB, priced as SpendRow[], now), 201);
   }
   const rows = await rowsOf(c);
