@@ -17,7 +17,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   FOCUS, MARKET_SOURCES, RIVALS_MAX, PANEL_SCHEMA, PLAN_SCHEMA, buildScorecard, scorecardText, panelFor, panelMissing,
-  readVerdict, readPlan, finalize, renderCard, cardText, replyNote,
+  readVerdict, readPlan, finalize, renderCard, cardText, replyNote, NO_GROWTH_WORK,
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
@@ -108,7 +108,7 @@ export async function marketRead({ business, playbookText, context, seeds, gsc, 
 
 // ─── Prompts ────────────────────────────────────────────────────────────────────────────────────────────────
 const card = (f) => readFileSync(join(PANEL_DIR, f), "utf8");
-const NOELLE = "You are Noelle, Growth Director for a portfolio of small bootstrapped brands: a 20-year veteran Chief Growth Officer. You plan one business's next week from the scorecard below. There is no traction or money yet, so lean on the market read and above all the rival watch: piggyback on what rivals do when it fits, target their audiences and blue-ocean neighbours of them, and never copy their words, art or trademarks or make a false comparison. Work only through approved channels on existing accounts (the playbook's Channels line) and the existing engines (pin-queue, buffer, search-loop, replies, backlinks, studio, email). A new channel or account is your call (set new_account true on its order when the account does not exist yet). Only money, the first email of a new type (a new campaign or kind of audience) and client or friends' sites are needs_her lines (kind money | new-email-type | client-site), never orders. Every order cites the scorecard inputs it came from (e.g. \"14 Reddit threads\"). Give 1-2 small tests: what, what counts as a win, the read date; at least one copies a rival tactic, targets a rival's audience or a blue-ocean neighbour (kind copy-rival | rival-audience | blue-ocean), with the rival evidence named. Sequoia's notes override your own view. Answer with JSON only.";
+const NOELLE = "You are Noelle, Growth Director for a portfolio of small bootstrapped brands: a 20-year veteran Chief Growth Officer. You plan one business's next week from the scorecard below. There is no traction or money yet, so lean on the market read and above all the rival watch: piggyback on what rivals do when it fits, target their audiences and blue-ocean neighbours of them, and never copy their words, art or trademarks or make a false comparison. Work only through approved channels on existing accounts (the playbook's Channels line) and the existing engines (pin-queue, buffer, search-loop, replies, backlinks, studio, email). A new channel or account is your call (set new_account true on its order when the account does not exist yet). Only money, the first email of a new type (a new campaign or kind of audience) and the Hicks, Horse and Shirley Brown / WHA sites are needs_her lines (kind money | new-email-type | client-site), never orders; every other friends business is your call. Never plan anything for Shirley Brown / WHA. Top Barz's public-facing work waits on Scooter's yes (code holds it). Every order cites the scorecard inputs it came from (e.g. \"14 Reddit threads\"). Give 1-2 small tests: what, what counts as a win, the read date; at least one copies a rival tactic, targets a rival's audience or a blue-ocean neighbour (kind copy-rival | rival-audience | blue-ocean), with the rival evidence named. Sequoia's notes override your own view. Answer with JSON only.";
 export function draftPrompt({ playbookText, scorecard }) {
   return { instruction: `${NOELLE}\nShape: {"summary","orders":[{"id":"o1","channel","format","engine","what","count","inputs":[]}],"tests":[{"id":"t1","what","win","read_on":"YYYY-MM-DD","kind","rival_evidence"}],"strategy":{"learned":[],"current_bet","channels","why"},"needs_her":[{"ask","kind"}]}`, source: `${playbookText}\n\n${scorecardText(scorecard)}` };
 }
@@ -138,12 +138,13 @@ export function rosterFromBrains(dir = BRAINS()) {
 }
 
 /**
- * One business's week. deps: { ask, fetchImpl, context, roster, brains, gsc, send, post, today, dry, skipPass, draft }.
+ * One business's week. deps: { ask, fetchImpl, context, roster, brains, gsc, send, sendScooter, post, today, dry, skipPass, draft }.
  * → { stops, final, card, files } and every file written to deps.out.
  */
 export async function runWeek(business, deps) {
   const { ask, fetchImpl, context, roster, today, dry = true, out } = deps;
   const save = (name, v) => { if (out) { mkdirSync(out, { recursive: true }); writeFileSync(join(out, name), typeof v === "string" ? v : JSON.stringify(v, null, 1)); } };
+  if (NO_GROWTH_WORK.includes(business)) return { stops: [`NAMED STOP [NO_GROWTH_WORK] ${business}: no growth work is planned or ordered for it (her ruling 5 Dec 2026)`] };
   const pb = context?.playbooks?.[business];
   if (!pb?.text) return { stops: [`NAMED STOP [PLAYBOOK_UNREAD] ${business}: her context carried no playbook for it`] };
   if (pb.held) return { stops: [`NAMED STOP [PLAYBOOK_HELD] ${business} is held on the business map`] };
@@ -200,12 +201,27 @@ export async function runWeek(business, deps) {
   const shipped = deps.lastWeek?.(business) ?? [];
   const cardOut = renderCard({ label, business, week, final, scorecard, shipped, verdicts, test: dry });
   save("card.txt", cardText(cardOut));
+  // Top Barz's public-facing work waits on Scooter's yes: he gets the held items; nothing of it ships until he says yes.
+  if (final.waitingOnScooter?.length) {
+    if (dry) live.push(`Scooter: not emailed in a dry run (${final.waitingOnScooter.length} item(s) held)`);
+    else if (deps.sendScooter) live.push(`Scooter: ${await deps.sendScooter({ label, items: final.waitingOnScooter, address: scooterAddress(deps.brains?.()?.friends?.md) })}`);
+    else live.push("Scooter: not emailed (no sender wired); the items stay held");
+  }
   if (deps.send) { const r = await deps.send(cardOut); live.push(`card: ${r}`); }
   save("writes.json", live);
   return { stops, final, card: cardOut, scorecard, verdicts, live };
 }
 
 /** The card as Simone's mail (the owner layout's Note: an FYI; her yes items sit in its decide list). */
+/**
+ * Scooter's address, read from the friends brain's Settled decisions (never hard-coded): the first line there that
+ * names Scooter and carries an email address. → the address, or null (the items then stay held and the card says so).
+ */
+export function scooterAddress(friendsMd) {
+  const settled = /^## Settled decisions\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(String(friendsMd ?? ""))?.[1] ?? "";
+  for (const line of settled.split("\n")) if (/\bScooter\b/i.test(line)) { const m = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/.exec(line); if (m) return m[0]; }
+  return null;
+}
 export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide }, owner: { layout: "note", why: c.happened } });
 
 // ─── CLI ────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -238,6 +254,13 @@ async function liveDeps(a, business) {
     return { items: r.rows.slice(0, 20).map((x) => `"${x.query}": ${x.impressions} impressions, ${x.clicks} clicks, position ${Number(x.position).toFixed(1)}`) };
   };
   return {
+    sendScooter: async ({ label, items, address }) => {
+      if (!address) return "not emailed: his address is not in the friends brain's Settled decisions; the items stay held";
+      const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
+      const [noelle] = sendersFor("Noelle");
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, { to: address, subject: `${label}: ${items.length} thing(s) for this week, yours to say yes to`, layout: { happened: `Nothing for ${label} goes public until you reply yes. Reply yes for all, or name the ones to drop.`, details: items.map((x) => `${x.id}: ${x.what}`), decide: [] } }), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}` });
+      return `${res.status} ${res.ok ? "emailed, items held until he says yes" : "not emailed; the items stay held"}`;
+    },
     ask: (x) => askModel(x), fetchImpl: fetch, context, roster: rosterFromBrains(), today, dry, risk, gsc, brains: brainsReader(),
     out: arg(a, "--out") ?? join(homedir(), ".boss-os", "noelle", "weekly", weekOf(today), business),
     draft: arg(a, "--draft") ? JSON.parse(readFileSync(arg(a, "--draft"), "utf8")) : null,

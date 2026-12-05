@@ -29,3 +29,6 @@ export const CARD_MAX_CHARS: number;
 export function renderCard(input: any): { subject: string; happened: string; details: any[]; decide: string[] };
 export function cardText(card: any): string;
 export function replyNote(input: { subject: string; body: string }, businesses?: Array<{ key: string; label: string }>): { business: string; words: string } | null;
+export const ASK_FIRST_SITES: readonly string[];
+export const NO_GROWTH_WORK: readonly string[];
+export const SCOOTER_YES: readonly string[];

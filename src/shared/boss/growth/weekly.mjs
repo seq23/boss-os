@@ -17,7 +17,18 @@
  *      "Sequoia's notes" and overrides the next run.
  * This file is pure (no network, no model): scripts/ops/noelle-weekly.mjs runs it.
  */
-import { mayAct, parseChannels, CLIENT_KEYS } from "./roster.mjs";
+import { mayAct, parseChannels } from "./roster.mjs";
+
+/**
+ * Who says yes (her rulings 5 Dec 2026), keyed on the business key, never on a name. Client sites that wait on HER:
+ * Hicks, Horse and Shirley Brown / WHA only ("client sites should just mean Hicks and Horse", then WHA added); every
+ * other friends business (Top Barz, Detox Denver, Cynthia Brown DDS, WPP-llm, the creator studios, Porch & Party) is
+ * Noelle's call. WHA gets no growth work at all. Top Barz's public-facing work waits on Scooter's yes, not hers.
+ */
+export const ASK_FIRST_SITES = Object.freeze(["hicks", "horse", "wha"]);
+export const NO_GROWTH_WORK = Object.freeze(["wha"]);
+export const SCOOTER_YES = Object.freeze(["topbarz"]);
+const SEARCH_ENGINES = Object.freeze(["search-loop", "backlinks"]);
 
 /** The switch (her ruling 5 Dec 2026): flags, never deletions. The daily path is kept and switched off. */
 export const NOELLE_MODE = Object.freeze({ weekly: true, dailySessions: false, receipts: false });
@@ -180,13 +191,17 @@ export function readPlan(text) {
  * `verdicts` { [pass id]: readVerdict | null }; `roster` the Growth roster (mayAct); `approved` the playbook's channel list.
  */
 export function finalize({ plan, verdicts, business, roster, approved, today, focus = FOCUS.includes(business) }) {
-  const refused = [], blocked = [], stops = [];
+  const refused = [], blocked = [], stops = [], waitingOnScooter = [];
+  if (NO_GROWTH_WORK.includes(business)) {
+    return { summary: "", orders: [], tests: [], strategy: {}, needsHer: [], clicks: [], newChannels: [], refused: [], blocked: [], sided: [], waitingOnScooter, stops: [`NAMED STOP [NO_GROWTH_WORK] ${business}: no growth work is planned or ordered for it (her ruling 5 Dec 2026)`] };
+  }
+  const scooter = SCOOTER_YES.includes(business);
   const needsHer = (plan.needs_her ?? []).map((n) => ({ ask: String(n?.ask ?? "").slice(0, 300), kind: String(n?.kind ?? "") })).filter((n) => n.ask);
   const risk = verdicts?.risk ?? null;
   const riskBlocks = new Map((risk?.block ?? []).map((b) => [b.item, b.why]));
   const riskOut = !risk ? "the Risk pass did not answer, so nothing outward is cleared (fail closed)" : null;
   const orders = [], clicks = [], newChannels = [];
-  const client = CLIENT_KEYS.includes(business) || (roster ?? []).some((e) => e.key === business && e.tier === "search");
+  const client = ASK_FIRST_SITES.includes(business);
   for (const o of plan.orders ?? []) {
     const id = String(o?.id ?? "?");
     if (riskOut || riskBlocks.has(id)) { blocked.push({ id, what: String(o?.what ?? ""), why: riskOut ?? riskBlocks.get(id) }); continue; }
@@ -196,19 +211,23 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
     if (!inputs.length) { refused.push({ id, why: "it cites no input (every order names what it came from)" }); continue; }
     if (!ENGINES.includes(o?.engine)) { refused.push({ id, why: `"${String(o?.engine ?? "").slice(0, 40)}" is not an existing engine (${ENGINES.join(", ")})` }); continue; }
     const gate = mayAct(roster, { business, channel: o.channel, format: o.format ?? "post" });
-    if (!gate.ok) {
+    // A friends site outside the ask-first list is Noelle's call through search (5 Dec 2026); social stays refused.
+    const searchWork = gate.stop === "SEARCH_ONLY" && SEARCH_ENGINES.includes(o.engine);
+    if (!gate.ok && !searchWork) {
       // A channel not in the playbook is now hers to open (5 Dec 2026), reported; a hand-only channel stays by hand.
       if (gate.stop !== "NOT_APPROVED" || /by hand/i.test(gate.why)) { refused.push({ id, why: `${gate.stop}: ${gate.why}` }); continue; }
       newChannels.push(String(o.channel).toLowerCase());
     }
     if (o?.new_account) clicks.push(`${String(o.channel)} account for ${business}: the sign-up page is ready; only the password, code or bot check is yours`);
-    orders.push({ id, channel: String(o.channel).toLowerCase(), format: o.format ?? null, engine: o.engine, what: String(o.what).slice(0, 400), count: Number(o.count) || 1, inputs: inputs.map((x) => x.slice(0, 160)), newFormat: Boolean(gate.newFormat), newChannel: !gate.ok, waitsOnAccount: Boolean(o?.new_account) });
+    if (scooter) { waitingOnScooter.push({ id, what: String(o.what).slice(0, 300) }); continue; }
+    orders.push({ id, channel: String(o.channel).toLowerCase(), format: o.format ?? null, engine: o.engine, what: String(o.what).slice(0, 400), count: Number(o.count) || 1, inputs: inputs.map((x) => x.slice(0, 160)), newFormat: Boolean(gate.newFormat), newChannel: !gate.ok && !searchWork, waitsOnAccount: Boolean(o?.new_account) });
   }
   const tests = [];
   for (const t of plan.tests ?? []) {
     const id = String(t?.id ?? "?");
     if (riskOut || riskBlocks.has(id)) { blocked.push({ id, what: String(t?.what ?? ""), why: riskOut ?? riskBlocks.get(id) }); continue; }
     if (!t?.what || !t?.win || !DAY_RE.test(String(t?.read_on ?? "")) || String(t.read_on) <= today) { refused.push({ id, why: "a test names what it tests, what counts as a win, and a read date after today" }); continue; }
+    if (scooter) { waitingOnScooter.push({ id, what: String(t.what).slice(0, 300) }); continue; }
     tests.push({ id, what: String(t.what).slice(0, 300), win: String(t.win).slice(0, 300), read_on: t.read_on, kind: String(t.kind ?? "own"), rival_evidence: t.rival_evidence ? String(t.rival_evidence).slice(0, 300) : null });
   }
   if (focus) {
@@ -239,7 +258,7 @@ export function finalize({ plan, verdicts, business, roster, approved, today, fo
     if (Object.keys(strategy).length) strategy.why = String(s.why ?? "").slice(0, 300);
   }
   const sided = (plan.sided ?? []).filter((x) => x?.item && x?.with && x?.why).map((x) => ({ item: String(x.item), with: String(x.with), against: x.against ? String(x.against) : null, why: String(x.why).slice(0, 240) }));
-  return { summary: plan.summary, orders, tests, strategy, needsHer, clicks, newChannels: [...new Set(newChannels)], refused, blocked, sided, stops };
+  return { summary: plan.summary, orders, tests, strategy, needsHer, clicks, newChannels: [...new Set(newChannels)], refused, blocked, sided, waitingOnScooter, stops };
 }
 
 /**
@@ -306,6 +325,7 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   if (dis.length > shown.length) shown.push(`${dis.length - shown.length} more, smaller; ask in your reply and I send them`);
   details.push({ heading: "Where the experts disagreed" }, ...(shown.length ? shown : ["every expert passed the plan"]));
   if (final.newChannels?.length) details.push({ heading: "New channels and accounts (my call)" }, `opened ${final.newChannels.join(", ")}`);
+  if (final.waitingOnScooter?.length) details.push({ heading: "Waiting on Scooter" }, ...final.waitingOnScooter.map((x) => `${x.id}: ${clip(x.what, 100)} — waiting on Scooter's yes`));
   if (final.blocked.length || final.refused.length) details.push({ heading: "Held back" }, ...final.blocked.map((x) => `${x.id} blocked by Risk: ${clip(x.why, 110)}`), ...final.refused.map((x) => `${x.id} refused: ${clip(x.why, 110)}`));
   if (final.stops.length || scorecard.stops.length) details.push({ heading: "Stops" }, ...scorecard.stops, ...final.stops);
   const decide = [...final.needsHer.map((n) => `NEEDS HER (${n.kind || "her call"}): ${clip(n.ask, 160)}`), ...(final.clicks ?? []).map((c) => `ONE CLICK: ${c}`)];

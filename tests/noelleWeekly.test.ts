@@ -3,11 +3,11 @@
  * the rival watch, her narrowed asks, the FYI card and her reply. Fixtures are invented; no brain text.
  */
 import { describe, expect, it } from "vitest";
-import { buildScorecard, sourceRow, finalize, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, clip, CARD_MAX_CHARS, NOELLE_MODE, HARD_ASKS } from "../src/shared/boss/growth/weekly.mjs";
+import { buildScorecard, sourceRow, finalize, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, clip, CARD_MAX_CHARS, NOELLE_MODE, HARD_ASKS, ASK_FIRST_SITES } from "../src/shared/boss/growth/weekly.mjs";
 import { addNote, applyStrategy, growthCards } from "../src/shared/boss/growth/cards.mjs";
 import { parseRoster, parseChannels } from "../src/shared/boss/growth/roster.mjs";
 // @ts-expect-error plain .mjs script, no types
-import { runWeek, cardMailArgs } from "../scripts/ops/noelle-weekly.mjs";
+import { runWeek, cardMailArgs, scooterAddress } from "../scripts/ops/noelle-weekly.mjs";
 import { sendersFor, employeeMail, throughTheDoor } from "../scripts/ops/notify.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { tickDecision } from "../scripts/ops/noelle.mjs";
@@ -78,6 +78,38 @@ describe("finalize: the hard lines", () => {
     expect(f.clicks[0]).toMatch(/sign-up page is ready/);
     const client = finalize({ plan: plan(), verdicts: allPass(plan()), business: "hicks", roster: [], approved: [], today: TODAY });
     expect(client.needsHer[0].kind).toBe("client-site");
+  });
+  it("client sites wait on her only for Hicks, Horse and WHA; every other friends business is Noelle's call", () => {
+    expect([...ASK_FIRST_SITES].sort()).toEqual(["hicks", "horse", "wha"]);
+    const friend = (key: string) => [{ key, label: key, tier: "search", channels: parseChannels("search [page]"), problems: [], paused: null }];
+    const run = (key: string) => finalize({ plan: plan(), verdicts: allPass(plan()), business: key, roster: friend(key), approved: [], today: TODAY });
+    for (const key of ["hicks", "horse"]) expect(run(key).needsHer.map((n: any) => n.kind), key).toEqual(["client-site"]);
+    for (const key of ["detox-denver", "cynthia-brown-dds", "wpp-llm", "creator-studios", "porch-and-party"]) {
+      const f = run(key);
+      expect(f.needsHer, key).toEqual([]);
+      expect(f.orders.map((o: any) => o.id), key).toEqual(["o1"]);
+      expect(f.waitingOnScooter, key).toEqual([]);
+    }
+  });
+  it("WHA gets no growth work at all: nothing planned, nothing ordered, a named stop", () => {
+    const f = finalize({ plan: plan(), verdicts: allPass(plan()), business: "wha", roster: [], approved: [], today: TODAY });
+    expect([f.orders, f.tests, f.needsHer]).toEqual([[], [], []]);
+    expect(f.stops.join(" ")).toMatch(/NO_GROWTH_WORK/);
+  });
+  it("Top Barz's public-facing work waits on Scooter's yes; the card says so", () => {
+    const roster = [{ key: "topbarz", label: "Top Barz", tier: "search", channels: parseChannels("search [page]"), problems: [], paused: null }];
+    const f = finalize({ plan: plan(), verdicts: allPass(plan()), business: "topbarz", roster, approved: [], today: TODAY });
+    expect(f.orders).toEqual([]); expect(f.tests).toEqual([]); expect(f.needsHer).toEqual([]);
+    expect(f.waitingOnScooter.map((x: any) => x.id)).toEqual(["o1", "t1"]);
+    const sc = buildScorecard({ business: "topbarz", today: TODAY, market: {}, rivals: [] });
+    expect(cardText(renderCard({ label: "Top Barz", business: "topbarz", week: "2026-12-07", final: f, scorecard: sc, verdicts: allPass(plan()) }))).toMatch(/## Waiting on Scooter\n- o1: .* — waiting on Scooter's yes/);
+  });
+  it("Scooter's address comes only from the friends brain's Settled decisions; absent is null, never a guess", () => {
+    const md = (settled: string) => `# Friends\n\n## People\n- Scooter: wrong@example.com\n\n## Settled decisions\n${settled}\n\n## Other\n- Scooter other@example.com\n`;
+    expect(scooterAddress(md("- 2026-12-04 — Horse's site contact is horse.test@example.com\n- 2026-12-05 — Top Barz yes comes from Scooter (scooter.test@example.com)"))).toBe("scooter.test@example.com");
+    expect(scooterAddress(md("- 2026-12-04 — Horse's site contact is horse.test@example.com"))).toBeNull();
+    expect(scooterAddress(md("- 2026-12-05 — nothing about him"))).toBeNull();
+    expect(scooterAddress(undefined)).toBeNull();
   });
   it("refuses an order that cites no input, and stops a focus week with no rival-tied test", () => {
     const f = finalize({ plan: plan({ orders: [{ ...good, inputs: [] }], tests: [{ ...rivalTest, kind: "own", rival_evidence: null }] }), verdicts: allPass(plan()), business: "keepmyproof", roster: ROSTER, approved: [], today: TODAY });
@@ -171,6 +203,12 @@ describe("runWeek end to end (fake models and network)", () => {
     if (/growth panel/.test(x.instruction)) return { text: JSON.stringify(PASS) };
     return { text: JSON.stringify(draft) };
   };
+  it("WHA stops before any model is asked", async () => {
+    let asked = 0;
+    const r = await runWeek("wha", deps({ ask: async () => { asked++; return { text: "{}" }; } }));
+    expect(asked).toBe(0);
+    expect(r.stops.join(" ")).toMatch(/NO_GROWTH_WORK/);
+  });
   const deps = (over: any = {}) => ({ ask: ask(plan()), fetchImpl: fetchAll, context: ctx, roster: ROSTER, today: TODAY, dry: true, ...over });
   it("a dry run decides the week and writes nothing live", async () => {
     let posted = 0;
