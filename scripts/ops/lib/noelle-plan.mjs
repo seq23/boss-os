@@ -45,7 +45,8 @@ export function writeIssued(guardDir, runId, playbooks, nowMs = Date.now()) {
 // that order while her turn budget lasts; one that does not fit is NAMED STOP [TURN_BUDGET], named, never dropped.
 
 /** The 3 focus bets (the plan's "3 bets at a time"): each gets a session every day. */
-export const FOCUS = Object.freeze(["we-keep-you-spry", "keepmyproof", "peace-be-still"]);
+export { FOCUS } from "../../../src/shared/boss/growth/roster.mjs";
+import { FOCUS } from "../../../src/shared/boss/growth/roster.mjs";
 export const TURNS = Object.freeze({ triage: 30, judge: 30, monthly: 40, review: 40, focus: 40, autopilot: 25, pick: 25, call: 60 });
 export const TURN_BUDGET = 200;
 export const MAX_PICKS = 6;

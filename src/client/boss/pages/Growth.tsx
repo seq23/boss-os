@@ -6,6 +6,8 @@ import { shortDate } from "@shared/boss/scorecard/scorecard.mjs";
 import { APART_KINDS } from "@shared/boss/growth/scoreboard.mjs";
 import { ENGINE_LABEL } from "@shared/boss/growth/aiAnswers.mjs";
 import { whenCT } from "@shared/boss/growth/whenCT.mjs";
+import { PlaysTable, allPlaysHref } from "../components/Plays";
+import { go } from "../nav";
 
 /**
  * THE GROWTH PAGE (21 Nov 2026). ☰ More → Growth, /?tab=growth. Noelle, Director of Growth.
@@ -65,6 +67,7 @@ export function Growth() {
   };
   return (
     <div data-testid="growth-views">
+      <p className="brain-hint" data-testid="growth-all-plays-link">Every business's plays in one table, with filters: <a href={allPlaysHref} onClick={(ev) => { ev.preventDefault(); go(allPlaysHref); }}>All plays on Noelle's page ›</a></p>
       <div className="seg" role="tablist" aria-label="Growth">
         {VIEWS.map((v) => (
           <button key={v.id} type="button" role="tab" className="seg-btn" aria-selected={view === v.id} data-testid={`growth-tab-${v.id}`} onClick={() => pick(v.id)}>{v.label}</button>
@@ -80,6 +83,11 @@ type PlaybookData = Awaited<ReturnType<typeof api.growthPlaybooks>>;
 function Playbooks({ view }: { view: "playbooks" | "bets" }) {
   const [data, setData] = useState<PlaybookData | null | undefined>(undefined);
   useEffect(() => { api.growthPlaybooks().then(setData).catch(() => setData(null)); }, []);
+  // All plays links each business here (/?tab=growth&business=<key>): open on its card.
+  useEffect(() => {
+    const key = data ? new URLSearchParams(window.location.search).get("business") : null;
+    if (key) document.getElementById(`growth-card-${key}`)?.scrollIntoView();
+  }, [data]);
   if (data === undefined) return <Loading />;
   if (data === null) return <div className="brains"><p className="brain-summary">The playbooks did not load. Try again in a minute.</p></div>;
   if (view === "bets") return <Bets bets={data.bets} />;
@@ -96,7 +104,7 @@ function Playbooks({ view }: { view: "playbooks" | "bets" }) {
   );
 }
 
-function PlaybookCard({ card }: { card: GrowthCard }) {
+export function PlaybookCard({ card }: { card: GrowthCard }) {
   const [notes, setNotes] = useState(card.notes);
   const [text, setText] = useState("");
   const [state, setState] = useState<{ busy: boolean; said: string | null; error: string | null }>({ busy: false, said: null, error: null });
@@ -114,7 +122,7 @@ function PlaybookCard({ card }: { card: GrowthCard }) {
     }
   };
   return (
-    <section className="scorecard-business" data-testid={`growth-card-${card.key}`}>
+    <section className="scorecard-business" id={`growth-card-${card.key}`} data-testid={`growth-card-${card.key}`}>
       <h2 className="email-map-business-name">{card.label}</h2>
       {card.held ? <p className="brain-hint">{card.held.charAt(0).toUpperCase() + card.held.slice(1)}.</p> : null}
       {card.unread ? <p className="brain-hint brain-warn">Playbook {card.unread}.</p>
@@ -122,6 +130,9 @@ function PlaybookCard({ card }: { card: GrowthCard }) {
         <>
           {card.problem ? <p className="brain-hint brain-warn">{card.problem}.</p> : null}
           {top.length ? <dl className="playbook-fields">{top.map((f) => <FieldRow key={f.name} label={f.label} text={f.text} />)}</dl> : null}
+          <h3 className="growth-when">Plays</h3>
+          {card.plays?.length ? <PlaysTable plays={card.plays} business={card.key} /> : <p className="brain-hint" data-testid={`plays-none-${card.key}`}>No plays written yet.</p>}
+          {card.playProblems?.length ? <p className="brain-hint brain-warn">{card.playProblems.length === 1 ? "A play line does" : `${card.playProblems.length} play lines do`} not read: {card.playProblems[0]}.</p> : null}
           {rest.length ? (
             <details className="brain-expander"><summary>The whole playbook ▾</summary>
               <dl className="playbook-fields">{rest.map((f) => <FieldRow key={f.name} label={f.label} text={f.text} />)}</dl>

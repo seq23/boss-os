@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
+import { AllPlays } from "../components/Plays";
 import { go, tellSimoneHref, commandHref, taskHref } from "../nav";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
@@ -86,6 +87,7 @@ export function EmployeePage({ id, onBack }: { id: string; onBack: () => void })
 
       <p className="eyebrow" style={{ marginTop: 18 }}>What she is for</p>
       <p className="charter">{e.charter ?? "No charter recorded."}</p>
+      {e.id === "emp_growth" && <AllPlays />}
       <ErrorNotice error={recentError} onDismiss={() => setRecentError(null)} />
       {extra && (extra.recent_work ?? extra.recent_tasks ?? []).length > 0 && (
         <>
