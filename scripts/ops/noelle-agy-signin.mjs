@@ -14,8 +14,8 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
-import { herRoots, agyLaneSetup, agyChecks, agyGate, SRT, KEYCHAIN_CANARY } from "./lib/noelle-lane.mjs";
+import { dirname, join } from "node:path";
+import { herRoots, agyLaneSetup, agyChecks, agyGate, srtProbe, writeLaneWalls, SRT, KEYCHAIN_CANARY } from "./lib/noelle-lane.mjs";
 
 const fail = (code, why) => { console.log(`NAMED STOP [${code}] ${why}`); console.log("OUTPUT 0"); process.exit(3); };
 const settings = process.env.NOELLE_SETTINGS || join(homedir(), ".boss-os", "noelle", "settings.json");
@@ -26,6 +26,10 @@ const agy = process.env.NOELLE_AGY_REAL || [join(homedir(), ".local/bin/agy"), "
 if (!agy) fail("AGY_UNAVAILABLE", "no agy CLI on this Mac");
 const lane = agyLaneSetup({ roots, agy, dir: mkdtempSync(join(tmpdir(), "noelle-agy-")) });
 if (lane.stop) fail(lane.stop.code, lane.stop.why);
+// The same order as her agy lane: probe her walls first, and only when they hold write the walls file agy runs under.
+const probe = srtProbe({ config: lane.config, roots, cd: roots.write[roots.write.length - 1], dir: dirname(lane.file) });
+if (!probe.ok) fail("AGY_SANDBOX_OPEN", `her walls did not hold in the probe, so agy does not run: ${probe.lines.filter((l) => !/^(WALLED|READ|WROTE) /.test(l)).join("; ")}`);
+writeLaneWalls(lane);
 const cd = lane.home;
 
 if (!process.argv.includes("--check")) {
