@@ -15,8 +15,7 @@ import { sizeUsdIn } from "../../../shared/boss/intake/handoff.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { OPERATIONS_ENABLED, operatingStopped, STOP_UNREAD_LINE } from "../lib/operatingStop";
 import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthority";
-import { dailyUnits, operatingReport, UNIT_ROWS } from "./simoneOperations";
-import { dayIdInZone } from "../../../shared/boss/timezone";
+import { dayIdInZone, zonedTime } from "../../../shared/boss/timezone";
 import { noticeOnce } from "../service/notices";
 export { SIMONE } from "./simoneAuthority";
 
@@ -41,7 +40,7 @@ export interface SimoneMessage {
   to?: string;
   /** No model could check her email for a stop (operatingStop.ts): her reply says so and how to stop. */
   stop_unread?: true;
-  /** A daily wake's unit: the inventory kind it covers (fileSimoneDaily), or "rest" for everything else. */
+  /** A daily pass's unit: always "whole" since 5 Dec 2026 (fileSimoneDaily); the Mac's OUTPUT line names it. */
   unit?: string;
   /** Work earlier attempts of this task finished and recorded before a stop (releaseSimone). Never redone. */
   simone_done?: Array<{ lease: number; text: string; work: string[] }>;
@@ -50,38 +49,23 @@ export interface SimoneMessage {
 const DAILY_WHOLE = "Read the operating inventory and its receiving-end evidence. Inspect the misses you can address with your existing tools, act where you have authority, and record what changed. Keep any unreadable or unproven result open.";
 
 /**
- * THE DAILY WAKE, ONE TASK PER UNIT (28 Nov 2026). The first wake of a Central day decides the day's
- * units from that day's operating report: one task per inventory kind with a miss (`dailyUnits`) and
- * one for the rest of her daily work. Each is keyed by day and unit, so a later wake files nothing new
- * and a unit's fatal stop re-queues that unit alone. With no report yet, the day is one whole task, as
- * before: a missing inventory is itself the miss she reads first.
+ * ONE DAILY PASS (5 Dec 2026, her "Stop the leak: Simone checks once a day"). The first wake of a
+ * Central day (the Mac's 06:00 tick; the next tick if the Mac slept) files ONE task keyed by the day:
+ * read the operating inventory, act on the misses within her authority, record what changed. A later
+ * wake the same day files nothing. It replaced one task per inventory kind (28 Nov 2026): eleven
+ * tasks a day, each re-queued on every "OUTPUT: 0 done" with no bound, ran 55 times on 4 Dec. A stop
+ * still keeps its finished work (`simone_done`), so a retry does only the rest.
  */
 export async function fileSimoneDaily(env: Env, now = Date.now()) {
   const key = dayIdInZone(now).replaceAll("-", "");
-  const rest = `tsk_${(await sha256Hex(`simone:${key}`)).slice(0, 32)}`;
-  if (await env.DB.prepare(`SELECT 1 FROM tasks WHERE id = ?`).bind(rest).first()) return [rest];
-  const report = await operatingReport(env.DB, now);
-  const units = report ? dailyUnits(report) : [];
-  const ids: string[] = [];
-  for (const unit of units) {
-    ids.push(await fileSimoneMessage(env, {
-      source: "simone_daily", subject: `Simone’s daily work: ${unit.name}`, unit: unit.kind,
-      body: `Your unit of today’s daily work: the ${unit.count} ${unit.name} in the operating inventory that are not proven fine. ` +
-        `Their rows are in the context block${unit.count > UNIT_ROWS ? ` (the first ${UNIT_ROWS}; read the rest with operations)` : ""}. ` +
-        "Inspect each miss you can address with your existing tools, act where you have authority, and record what changed. " +
-        "Other kinds are their own units today; leave them. Keep any unreadable or unproven result open.",
-      context: JSON.stringify(unit.rows),
-    }, `${key}:${unit.kind}`, now));
-  }
-  ids.unshift(await fileSimoneMessage(env, {
-    source: "simone_daily", subject: "Simone’s daily work", unit: units.length ? "rest" : "whole",
-    body: units.length
-      ? `Read the operating inventory summary and its receiving-end evidence. Today’s misses in ${units.map(({ name }) => name).join(", ")} are each their own task; leave those rows to them. ` +
-        "Do the rest of your daily work with your existing tools, act where you have authority, and record what changed. Keep any unreadable or unproven result open."
-      : DAILY_WHOLE,
-  }, key, now));
-  return ids;
+  return [await fileSimoneMessage(env, { source: "simone_daily", subject: "Simone’s daily work", unit: "whole", body: DAILY_WHOLE }, key, now)];
 }
+
+/** Midnight of `now`'s Central day: a daily pass filed before it is a day that has passed. */
+const dayStart = (now: number) => {
+  const [y, m, d] = dayIdInZone(now).split("-").map(Number) as [number, number, number];
+  return zonedTime(y, m, d);
+};
 
 /** The classification Simone's own work list declares; the first read may only tighten it. */
 export const SIMONE_DECLARED: Classification = {
@@ -137,8 +121,9 @@ interface ClaimedTask {
 }
 
 /*
- * HER MAIL BEFORE THE DAILY UNITS (28 Nov 2026): the daily wake is now several tasks, one claimed a
- * tick, so an owner message is claimed ahead of every daily unit instead of waiting behind them.
+ * HER MAIL BEFORE THE DAILY PASS (28 Nov 2026): an owner message is claimed ahead of the daily pass
+ * instead of waiting behind it. A daily pass from an earlier Central day is never claimed (5 Dec 2026):
+ * today's pass is the check, so yesterday's leftover never runs beside it.
  */
 export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
   if (await operatingStopped(env.DB)) return null;
@@ -150,9 +135,10 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
          SELECT id FROM tasks WHERE employee_id = ? AND ${CHIEF} AND ${SIMONE_AVAILABLE}
            AND (status = 'queued' OR (status = 'running' AND started_at <= ?)) AND ${OPERATIONS_ENABLED}
            AND (? = 0 OR (json_extract(input, '$.source') IN ('boss_inbound_mail', 'tell_simone', 'boss_page') AND created_at <= ?))
+           AND (json_extract(input, '$.source') IS NOT 'simone_daily' OR created_at >= ?)
          ORDER BY json_extract(input, '$.source') = 'simone_daily', attempts, created_at, id LIMIT 1
        ) RETURNING id, input, attempts, created_at`,
-  ).bind(now, SIMONE, now - SIMONE_LEASE_MS, Number(cloud), now - 30 * 60_000).first<ClaimedTask>();
+  ).bind(now, SIMONE, now - SIMONE_LEASE_MS, Number(cloud), now - 30 * 60_000, dayStart(now)).first<ClaimedTask>();
   if (!row) return null;
   const message: SimoneMessage = JSON.parse(row.input);
   return {
@@ -192,6 +178,14 @@ export interface SimoneRelease {
  * repeated call is the same row. A run that produced nothing gets ONE more try; the second empty run
  * fails the task and leaves one plain line on her Notices, never a third silent try.
  */
+/*
+ * NO STOP LOOPS PAST ITS BUDGET (5 Dec 2026, "Stop the leak: Simone checks once a day"). A run that
+ * ended "OUTPUT: 0 done" (NOTHING_DONE) was re-queued every tick with no bound: 4 Dec's daily units
+ * ran 55 times, one of them 22. Now NOTHING_DONE on any task, and any stop on the daily pass, fails
+ * the task at SIMONE_RUN_ATTEMPTS. A usage limit is the exception: it waits for the limit to reset.
+ */
+const spent = `(? = 'NOTHING_DONE' OR (json_extract(input, '$.source') = 'simone_daily' AND ? NOT IN ('CLAUDE_LIMIT', 'CODEX_LIMIT')))`;
+
 export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
   const held = `id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`;
   const capped = `json_extract(input, '$.simone_tool_steps') >= ?`;
@@ -208,16 +202,19 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
         WHERE ${held} AND COALESCE(json_array_length(input, '$.simone_done'), 0) < 10`).bind(JSON.stringify(kept), id, SIMONE, lease),
     ] : []),
     db.prepare(
-      `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed' ELSE 'queued' END,
+      `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed'
+           WHEN ${spent} AND attempts >= ? THEN 'failed' ELSE 'queued' END,
          started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END,
          input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_zero_runs', ${zeros} + 1) ELSE input END
          WHERE ${held}`,
-    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), SIMONE_TOOL_STEPS, code, Number(zero), id, SIMONE, lease),
+    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), code, code, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS, code, Number(zero), id, SIMONE, lease),
   ]);
   const released = Boolean(writes.at(-1)?.meta.changes);
   if (released && zero) await tellNothingTwice(env, id, lease, code);
+  else if (released) await tellAttemptsSpent(env, id, lease, code);
   return released;
 }
+
 
 /** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */
 async function tellNothingTwice(env: Env, id: string, lease: number, code: string) {
@@ -229,6 +226,20 @@ async function tellNothingTwice(env: Env, id: string, lease: number, code: strin
     task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run produced nothing",
     lines: [`Simone ran “${task.title.slice(0, 160)}” twice and it produced nothing either time (${code}).`,
       "It is stopped, not done, and no step of it was recorded as done."],
+    ...(task.source === "simone_daily" ? { needsHer: false } : {}),
+  });
+}
+
+/** The attempts budget spent on a stop: one plain line, so a pass that ended for good is never silent. */
+async function tellAttemptsSpent(env: Env, id: string, lease: number, code: string) {
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
+    WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND error != 'SIMONE_STEP_CAP'`)
+    .bind(id, lease, code).first<{ id: string; lane: string; title: string; source: string | null }>();
+  if (!task) return;
+  await noticeOnce(env, {
+    task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s run stopped for good",
+    lines: [`Simone ran “${task.title.slice(0, 160)}” ${lease} times and it stopped each time (last: ${code}).`,
+      task.source === "simone_daily" ? "It is not retried today; tomorrow’s daily pass starts fresh." : "It is stopped, not done, and is not retried."],
     ...(task.source === "simone_daily" ? { needsHer: false } : {}),
   });
 }
