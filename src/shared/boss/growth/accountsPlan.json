@@ -1,0 +1,46 @@
+{
+  "_about": "Her social account plan (her yes 5 Dec 2026, personal and spry brains, Settled decisions, 'The social account plan, consolidated'; P&P groups and Marketplace in the porch-and-party brain). The one copy Boss OS renders (Team > Noelle, Her accounts). Each row's cites are exact phrases of the brain line; `npm run accounts:check` holds them to the brains. Public repo: business handles only; her own X handle is in the brain and the full plan page, never here.",
+  "decided": "2026-12-05",
+  "planKey": "**The social account plan, consolidated**",
+  "brains": ["personal", "spry"],
+  "fullPlan": "https://claude.ai/artifact/DspvSJ9PqdksQLwrCdW5fq#accounts",
+  "words": "the goal is to consolidate accounts so we dont have to keep up with so many",
+  "active": [
+    { "account": "The coder-girl persona", "where": "TikTok (today's @dreamweddingbuilder, renamed) and Instagram (new)", "posts": "The 5 apps: Dream Wedding, ApprovalPrep, KeepMyProof, A Player Mode, Peace Be Still. We Keep You Spry only if the data says so", "keeps": "Noelle",
+      "cites": ["TikTok (today's @dreamweddingbuilder TikTok, renamed)", "Instagram (new)", "TikTok and Instagram cover the 5 apps", "We Keep You Spry goes on TikTok and Instagram only if the data says so"] },
+    { "account": "The coder-girl persona", "where": "Threads", "posts": "The 5 apps plus We Keep You Spry, as posts and replies", "keeps": "Noelle",
+      "cites": ["Threads covers the 5 apps plus We Keep You Spry, as posts and replies"] },
+    { "account": "The coder-girl persona", "where": "X (your own X account, renamed after you check the old posts)", "posts": "We Keep You Spry and A Player Mode", "keeps": "Noelle, once you have checked the old posts",
+      "cites": ["renamed after she checks the old posts", "X covers We Keep You Spry and A Player Mode"] },
+    { "account": "Peace Be Still", "where": "Facebook Page", "posts": "Peace Be Still", "keeps": "Noelle",
+      "cites": ["The Peace Be Still Facebook Page"] },
+    { "account": "Porch & Party", "where": "Instagram, TikTok, Facebook Page", "posts": "Real P&P jobs. The Page joins and posts in Facebook groups, sparingly, never annoying; her plan sets how often per group", "keeps": "Noelle",
+      "cites": ["Porch & Party's own Instagram, TikTok, Facebook Page (the Page joins and posts in groups)"] },
+    { "account": "Porch & Party", "where": "Google Business Profile", "posts": "P&P posts, weekly", "keeps": "Valerie",
+      "cites": ["Google Business Profile"] },
+    { "account": "Porch & Party rentals", "where": "Facebook Marketplace, on your personal Facebook (business Pages can't list there)", "posts": "The rental listings, refreshed, never relisted; the content stays the same", "keeps": "Camille",
+      "cites": ["rental listings on Facebook Marketplace on her personal Facebook (business Pages can't list there)", "The listings are refreshed, never relisted; the content stays the same"] },
+    { "account": "How We Know Deep", "where": "YouTube", "posts": "Sponsored Shorts for WKYS, A Player Mode, KeepMyProof, ApprovalPrep and Dream Wedding", "keeps": "Noelle; YouTube is paused until you say",
+      "cites": ["How We Know Deep (sponsored Shorts for WKYS, APM, KMP, AP and Dream Wedding)"] },
+    { "account": "Whisper Almanac", "where": "YouTube", "posts": "Sponsored Peace Be Still Shorts", "keeps": "Noelle; YouTube is paused until you say",
+      "cites": ["Whisper Almanac (sponsored Peace Be Still Shorts)"] },
+    { "account": "@Local_girl_23", "where": "YouTube", "posts": "Its own channel", "keeps": "Runs by itself",
+      "cites": ["@Local_girl_23 (runs by itself)"] },
+    { "account": "ApprovalPrep and Dream Wedding", "where": "Pinterest", "posts": "Pins for each, 3 a day", "keeps": "Noelle, through the existing pin jobs",
+      "cites": ["Pinterest for ApprovalPrep and Dream Wedding"] }
+  ],
+  "quiet": {
+    "text": "These go quiet, never deleted, their bios pointing to the persona: @approvalprep and @peacebestillapp on Instagram and Threads, and @dreamweddingbuilder on Instagram.",
+    "cites": ["These go quiet, are never deleted, and their bios point to the persona: @approvalprep and @peacebestillapp on Instagram and Threads, and @dreamweddingbuilder on Instagram"]
+  },
+  "notOnSocial": {
+    "text": "Your own Threads posts nothing for the businesses (this replaces the 29 Nov reply ruling). Industry Guides, Time-2-Read and the client sites (Hicks, Horse, WHA) have no account in this plan.",
+    "cites": ["Her own Threads posts nothing for the businesses; this replaces the 29 Nov reply ruling"]
+  },
+  "rules": {
+    "text": "One handle on all four platforms; AI-made and says so in her bio; says she built the apps and calls WKYS her own studio; never shown as a customer; uses AI labels; never names a rival.",
+    "cites": ["AI-made and saying so in her bio, under the same handle", "the persona says she built the apps and calls WKYS her own studio; she is never shown as a customer; she uses AI labels and never names a rival"]
+  },
+  "handles": ["@dreamweddingbuilder", "@Local_girl_23", "@approvalprep", "@peacebestillapp"],
+  "personalHandles": 1
+}

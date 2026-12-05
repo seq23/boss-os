@@ -14,6 +14,7 @@ import { TellSimone } from "../components/TellSimone";
  * After any action the page stays on the same duty, open, and says what happened under it.
  */
 import { useEffect, useState } from "react";
+import { HerAccounts } from "../components/HerAccounts";
 import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
@@ -61,6 +62,7 @@ export function EmployeePage({ id, onBack }: { id: string; onBack: () => void })
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       {e.id === "emp_growth" && <>
         <button className="btn btn-primary btn-wide" data-testid="noelle-open-growth" onClick={() => go(growthHref)}>Open Growth: every playbook, bet and this week ›</button>
+        <HerAccounts />
         <AllPlays />
       </>}
 
