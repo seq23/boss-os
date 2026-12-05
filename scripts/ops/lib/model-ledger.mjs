@@ -70,7 +70,8 @@ export function aiRunRows(text, since = 0, seen = []) {
     const cost = aiRunLineCents(p.fields);
     if (cost) spend.push({ id, at: p.at, source, caller: shortName(p.fields.caller), kind: shortName(p.fields.kind ?? p.fields.role), model: null, cents: cost.cents, costKnown: cost.known });
     const lane = aiRunLineLane(p.fields);
-    if (lane && p.fields.exit === "0") calls.push({ id: `${id}:c`, at: p.at, lane, kind: shortName(p.fields.kind ?? p.fields.role) ?? "unknown", source });
+    // A lane ai-run skipped on its own usage read (agy at 0%: "skipped, not called") made no call: it is not counted.
+    if (lane && p.fields.exit === "0" && !/\bnot called\b/.test(p.fields.why ?? "")) calls.push({ id: `${id}:c`, at: p.at, lane, kind: shortName(p.fields.kind ?? p.fields.role) ?? "unknown", source });
   }
   return { spend, calls, last, lastIds };
 }

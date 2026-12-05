@@ -252,3 +252,69 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
     expect(body.temperature).toBeUndefined();
   });
 });
+
+/** Kind 1's second opinion (chains.json kinds.1.secondOpinion): a lane of another company checks the answer. */
+describe("kind 1: a top model from another company checks the answer before it goes out", () => {
+  /** Lanes that answer the job with `answer`, and a check (json schema second_opinion) with `verdict`. */
+  function checked(verdict: string | null, o: { mac?: boolean; down?: string[] } = {}) {
+    const calls: string[] = [];
+    const logs: string[] = [];
+    const lanes = Object.fromEntries(ALL.map((lane) => [lane, async (step: any, inp: any) => {
+      const isCheck = inp.json?.name === "second_opinion";
+      calls.push(`${isCheck ? "check:" : ""}${lane}`);
+      if (o.down?.includes(lane)) return { why: `${lane} down` };
+      if (!isCheck) return { text: "Send the wire on Friday." };
+      return verdict === null ? { why: "no verdict" } : { text: verdict };
+    }]));
+    return {
+      calls, logs,
+      deps: {
+        lanes, now: () => 1_000_000, mac: o.mac ?? true,
+        agyUsage: () => ({ "Gemini Models": 40, "Claude and GPT models": 40 }),
+        log: (lane: string, reason: string, next: string | null) => logs.push(`${lane} | ${reason} | ${next ?? "none"}`),
+      },
+    };
+  }
+  const k1 = { ...input, kind: 1 };
+
+  it("the plan names a second opinion on kind 1", () => {
+    expect(CHAINS.kinds["1"].secondOpinion).toMatch(/another company/);
+  });
+
+  it("an answer from Claude is checked by the first lane of another company, and only 'agrees' marks it checked", async () => {
+    const f = checked('{"verdict":"agrees","why":"The source says Friday."}');
+    const r: any = await readAnyModel(k1, {}, undefined, f.deps);
+    expect(r).toMatchObject({ status: "ok", provider: "claude-seat", text: "Send the wire on Friday.", checked: "checked", checkedBy: "agy_gemini" });
+    expect(f.calls).toEqual(["claude_seat", "check:agy_gemini"]); // agy_claude is the same company: never the checker
+  });
+
+  it("a checker that disagrees makes the read uncertain: the answer does not go out", async () => {
+    const f = checked('{"verdict":"disagrees","why":"The source says Monday."}');
+    const r: any = await readAnyModel(k1, {}, undefined, f.deps);
+    expect(r).toEqual({ status: "uncertain", checked: "disagreed", checkedBy: "agy_gemini", checkWhy: "The source says Monday." });
+    expect(r.text).toBeUndefined();
+  });
+
+  it("a checker outage walks to the next other-company lane, and with none left the answer is unchecked, never checked", async () => {
+    const next = checked('{"verdict":"agrees","why":"ok"}', { down: ["agy_gemini"] });
+    expect(await readAnyModel(k1, {}, undefined, next.deps)).toMatchObject({ checked: "checked", checkedBy: "codex_seat" });
+    const none = checked(null);
+    const r: any = await readAnyModel(k1, {}, undefined, none.deps);
+    expect(r).toMatchObject({ status: "ok", checked: "unchecked" });
+    expect(r.checkWhy).toMatch(/anthropic/);
+    expect(none.calls).toEqual(["claude_seat", "check:agy_gemini", "check:codex_seat"]);
+    const garbled = checked("looks fine to me");
+    expect(await readAnyModel(k1, {}, undefined, garbled.deps)).toMatchObject({ status: "ok", checked: "unchecked" });
+    const offMac = checked('{"verdict":"agrees","why":"ok"}', { mac: false, down: [] });
+    // Off the Mac the only kind-1 lanes are Anthropic's (her seat token, the API): no other company can check.
+    expect(await readAnyModel(k1, { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "x" }, undefined, offMac.deps)).toMatchObject({ checked: "unchecked" });
+  });
+
+  it("other kinds get no second opinion", async () => {
+    const f = checked('{"verdict":"disagrees","why":"no"}');
+    const r: any = await readAnyModel({ ...input, kind: 2 }, {}, undefined, f.deps);
+    expect(r).toMatchObject({ status: "ok", provider: "codex-seat" });
+    expect(r.checked).toBeUndefined();
+    expect(f.calls).toEqual(["codex_seat"]);
+  });
+});

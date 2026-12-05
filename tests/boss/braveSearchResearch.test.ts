@@ -36,8 +36,10 @@ function groundingDown(written: string) {
   restore = stubFetch(async (req) => {
     if (!req.url.startsWith(GEMINI_HOST)) return new Response("not here", { status: 500 });
     const model = decodeURIComponent(/models\/([^:]+):generateContent/.exec(req.url)![1]!);
-    models.push(model);
-    return model === "gemini-2.5-flash" ? new Response("quota", { status: 429 }) : geminiAnswer(written);
+    const body = await req.json() as any;
+    const grounded = Boolean(body.tools?.some((t: any) => t.google_search));
+    models.push(grounded ? `grounded:${model}` : model);
+    return grounded ? new Response("quota", { status: 429 }) : geminiAnswer(written);
   });
   return models;
 }
@@ -118,11 +120,12 @@ describe("meeting-prep research: Google, then Brave, then their pages", () => {
     expect(r.via).toBe("brave_search");
     expect(queries).toEqual(['"Pat Example" Example Family Office']);
     expect(browsed).toEqual(["https://news.example/pat-example", "https://conference.example/speakers"]);
-    // gemini-2.5-flash is only the grounded search (asked again on its 429); the writer is a Gemini 3 Flash.
-    expect(models[0]).toBe("gemini-2.5-flash");
-    const writers = models.filter((m) => m !== "gemini-2.5-flash");
+    // Grounded search is asked first (every grounded call 429s here); the writer is a free Gemini 3 Flash.
+    expect(models[0]).toMatch(/^grounded:gemini-/);
+    expect(models).not.toContain("grounded:gemini-2.5-flash"); // retired: never asked (0395)
+    const writers = models.filter((m) => !m.startsWith("grounded:"));
     expect(writers.length).toBeGreaterThan(0);
-    expect(writers.every((m) => ["gemini-3.6-flash", "gemini-3-flash-preview"].includes(m))).toBe(true);
+    expect(writers.every((m) => ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3-flash-preview"].includes(m))).toBe(true);
     expect(r.json.title).toEqual({ text: "Managing Director", url: "https://news.example/pat-example" });
     expect(r.json.upcoming).toEqual([{ text: "Speaks on 12 November 2026", url: "https://conference.example/speakers" }]);
     expect(r.json.background).toBeNull(); // cites a page Brave never returned: dropped

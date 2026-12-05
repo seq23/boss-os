@@ -502,8 +502,8 @@ export function readResearch(r, { now = Date.now() } = {}) {
 
 /**
  * GEMINI FIRST, GROUNDED; THEN THEIR OWN PAGES; THEN A NAMED STOP (owner, 4 Nov 2026).
- *   1. gemini-2.5-flash with Google Search grounding (the one free model where search works) answers
- *      in the research JSON; Google reports the pages it grounded on.
+ *   1. A free Gemini (chains.json `models.gemini_free`) with Google Search grounding answers in the
+ *      research JSON; Google reports the pages it grounded on.
  *   2. Else the Worker fetches their company site and public pages (Cloudflare browser binding) and a
  *      free Gemini 3 Flash writes ONLY from that fetched text.
  * Either way a fact is kept only when its link is one of the pages actually used (keepGroundedFacts):
