@@ -1,5 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+// Time-2-Read is parked on the real map (5 Dec 2026); this suite proves what resumes when it is live again.
+vi.mock("../../src/shared/boss/businessMap.mjs", async (orig) => (await import("./t2rLiveMap")).t2rLive(await orig()));
 import worker from "../../src/worker/boss/index";
 import { apiJson, row } from "./helpers";
 import { dailyCap, pauseReason, refusal, DAY_MS } from "../../src/worker/boss/outreach/brakes";

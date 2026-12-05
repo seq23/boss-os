@@ -281,6 +281,8 @@ export async function recordBacklinks(env: Env, body: any, now = Date.now()) {
   const { roster } = await loadRoster(env.DB);
   const e = roster.find((x: any) => x.key === body?.business);
   if (!e) return { written: 0, duplicate: false, refused: [], why: "not a business on her roster" };
+  // A held business (its brain's paused line, or the map not live: Time-2-Read parked 5 Dec 2026) orders nothing.
+  if (e.paused) return { written: 0, duplicate: false, refused: [], why: `${e.label} is held: ${e.paused}` };
   const input = (Array.isArray(body?.requests) ? body.requests : []).slice(0, MAX_BACKLINKS);
   if (!input.length) return { written: 0, duplicate: false, refused: [], why: "send requests: [{ topic, draft, why }]" };
   const items: any[] = []; const refused: string[] = [];
