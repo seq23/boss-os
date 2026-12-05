@@ -15,7 +15,7 @@
  *     allows a bare Bash or a wildcard, misses a must-deny, sets a defaultMode other than dontAsk,
  *     switches the claude.ai connectors off for a job that reads Gmail, or is named by no script;
  *   - THE AI ANSWERS SESSION CAN ONLY READ (A2, unchanged from the old validate:ai-visibility):
- *     ai-visibility-permissions.json allows exactly the nine read-only OpenSEO tools in READ_TOOLS,
+ *     ai-visibility-permissions.json allows exactly the ten read-only OpenSEO tools in READ_TOOLS,
  *     denies the spending ones, and no repo code calls OpenSEO over HTTP; and ai-visibility.sh reads the
  *     session through its event stream (stream-json to $WORK/session.jsonl, then the transcript step,
  *     before the sentinel check), never its last message alone (24 Nov 2026, two runs read 0 sites).
@@ -33,11 +33,13 @@ const P = "mcp__plugin_openseo_openseo__";
 export const READ_TOOLS = Object.freeze([
   "list_projects", "get_ai_visibility_tracker", "get_ai_visibility_run", "get_ai_visibility_results",
   "get_ai_visibility_sources", "get_ai_visibility_trend", "get_ai_visibility_answer", "estimate_ai_visibility_cost", "whoami",
+  // 5 Dec 2026 (gem 1, buyer words): the site's own Search Console queries. Read-only; OpenSEO: "Uses no credits".
+  "get_search_console_performance",
 ].map((t) => P + t));
 export const MUST_DENY = Object.freeze([
   ...["run_ai_visibility_check", "save_ai_visibility_tracker", "set_ai_visibility_schedule", "research_ai_visibility_prompts",
     "generate_ai_visibility_prompts", "explore_prompt", "complete_ai_research_setup", "update_project_context", "create_project",
-    "run_site_audit", "run_rank_tracker", "research_keywords"].map((t) => P + t),
+    "run_site_audit", "run_rank_tracker", "research_keywords", "set_search_console_site", "submit_indexnow_urls"].map((t) => P + t),
   "Bash", "Write", "Edit", "Read", "WebFetch", "WebSearch", "Agent", "Task", "Skill", "NotebookEdit",
 ]);
 
@@ -47,7 +49,7 @@ export function permissionProblems(settings) {
   if (!Array.isArray(allow) || !allow.length) return ["the permissions file has no allow list (Rule 0: nothing checked is not a pass)"];
   const deny = new Set(settings.permissions.deny ?? []);
   if (new Set(allow).size !== allow.length) out.push("an allow entry is repeated");
-  for (const a of allow) if (!READ_TOOLS.includes(a)) out.push(`allow has ${a}, which is not one of the nine read tools`);
+  for (const a of allow) if (!READ_TOOLS.includes(a)) out.push(`allow has ${a}, which is not one of the ten read tools`);
   for (const t of READ_TOOLS) if (!allow.includes(t)) out.push(`allow is missing ${t}`);
   for (const d of MUST_DENY) if (!deny.has(d)) out.push(`deny is missing ${d}`);
   for (const d of deny) if (allow.includes(d)) out.push(`${d} is both allowed and denied`);

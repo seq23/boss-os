@@ -27,9 +27,14 @@ type Todo = { id: string; title: string; next: string; date: string | null; else
 type Card = { id: string; title: string; status: string; requested_at: number };
 type Decision = { cycle: string; state: string; decision: string; evidence: string[]; test: any; actions: any[]; next_check: string | null };
 type Channel = { label: string; kind: string; value: number | null; before: number | null; hold: string | null; unread: string | null };
-type AiEngine = { engine: string; answered: number; mentioned: number; cited: number; before: { mentioned: number; cited: number } | null };
+type AiRec = { n: number; unread: number } | null;
+type AiEngine = { engine: string; answered: number; mentioned: number; cited: number; recommended: AiRec; before: { mentioned: number; cited: number } | null };
+type AiCap = { id: string; label: string; prompts: number; answered: number; mentioned: number; recommended: number; cited: number; rec_unread: number };
+type AiWrong = { prompt_id: string; engine: string; prompt: string; claims: { claim: string; fact: string }[]; lane: string; source_domain: string | null; page_url: string | null };
+type AiRewrite = { prompt_id: string; prompt: string; rewrite: string; queries: string[] };
 type Ai = { host: string; state: string; why?: string; week: string | null; day?: string; prompts?: number; cited?: number; mentioned?: number;
-  before?: { week: string; cited: number; mentioned: number } | null; engines?: AiEngine[] };
+  recommended?: AiRec; before?: { week: string; cited: number; mentioned: number; recommended: number | null } | null; engines?: AiEngine[];
+  capabilities?: AiCap[] | null; untagged?: number | null; facts_checked?: boolean | null; wrong?: AiWrong[] | null; rewrites?: AiRewrite[] | null };
 type Queue = { unread: string | null; channels: { channel: string; value: number | null; unread: string | null; items?: { at: string; text: string }[] }[] };
 type Biz = {
   key: string; label: string; paused: string | null; onRoster: boolean; ai: Ai | null; queue?: Queue;
@@ -358,22 +363,69 @@ function QueueLine({ q }: { q: Queue }) {
   );
 }
 
-/** The site's AI answers week: cited and named out of its buyer questions, per engine, beside last week. */
+/** "recommended in 2", "recommended in 2 (1 answer not read)", or "recommended: not read" (unread is never 0). */
+function recText(r: AiRec | undefined): string {
+  if (!r) return "recommended: not read";
+  return `recommended in ${r.n}${r.unread ? ` (${plural(r.unread, "answer")} that named us not read)` : ""}`;
+}
+
+/** One tracked capability's line: its counts (a capability with no question is listed apart, never 0% or 100%). */
+function capText(c: AiCap): string {
+  return `${c.label}: named in ${c.mentioned}, recommended in ${c.recommended}${c.rec_unread ? ` (${c.rec_unread} not read)` : ""}, cited for ${c.cited} of ${plural(c.prompts, "question")}`;
+}
+
+/**
+ * The site's AI answers week: cited, named and recommended out of its buyer questions, per engine, beside last week;
+ * then per capability, the wrong facts to fix and the buyer-word rewrites Noelle applies (her Saved Links gems, 5 Dec 2026).
+ */
 function AiAnswers({ ai }: { ai: Ai }) {
+  const old = ai.state === "read" && ai.capabilities == null;
   return (
     <div className="brain-card email-map-card" data-testid={`growth-ai-${ai.host}`}>
       <span className="email-map-what">AI answers{ai.state === "read" && ai.day ? `, ${shortDate(ai.day)}` : ""}</span>
       {ai.state !== "read" ? <span className="brain-card-line">Not read: {ai.why}</span> : (
         <>
           <span className="brain-card-line">
-            Cited for {ai.cited} of {plural(ai.prompts!, "buyer question")}, named in {ai.mentioned}
-            {ai.before ? ` (last week cited ${ai.before.cited}, named ${ai.before.mentioned})` : " · first week read"}
+            Cited for {ai.cited} of {plural(ai.prompts!, "buyer question")}, named in {ai.mentioned}, {recText(ai.recommended)}
+            {ai.before ? ` (last week cited ${ai.before.cited}, named ${ai.before.mentioned}${ai.before.recommended !== null ? `, recommended ${ai.before.recommended}` : ""})` : " · first week read"}
           </span>
           <ul className="schedule-list">
             {(ai.engines ?? []).map((e) => (
-              <li key={e.engine}>{ENGINE_LABEL[e.engine] ?? e.engine}: cited {e.cited}, named {e.mentioned} of {e.answered} answered{e.before ? ` (was ${e.before.cited} and ${e.before.mentioned})` : ""}</li>
+              <li key={e.engine}>{ENGINE_LABEL[e.engine] ?? e.engine}: cited {e.cited}, named {e.mentioned} of {e.answered} answered, {recText(e.recommended)}{e.before ? ` (was ${e.before.cited} and ${e.before.mentioned})` : ""}</li>
             ))}
           </ul>
+          {old ? <span className="brain-card-line" data-testid={`growth-ai-extras-${ai.host}`}>Recommended, what it does, wrong facts and buyer words: not read this week (this week was read before they were added).</span> : (
+            <>
+              <span className="brain-card-line">By what it does</span>
+              <ul className="schedule-list" data-testid={`growth-ai-caps-${ai.host}`}>
+                {(ai.capabilities ?? []).filter((c) => c.prompts > 0).map((c) => <li key={c.id}>{capText(c)}</li>)}
+                {(ai.capabilities ?? []).some((c) => !c.prompts) ? <li>No question tracked: {(ai.capabilities ?? []).filter((c) => !c.prompts).map((c) => c.label).join(", ")}</li> : null}
+                {ai.untagged ? <li>{plural(ai.untagged, "question")} not about any of these</li> : null}
+              </ul>
+              <span className="brain-card-line" data-testid={`growth-ai-wrong-${ai.host}`}>
+                {!ai.facts_checked ? "Wrong facts: not checked (no facts on file for this site)"
+                  : !ai.wrong?.length ? (ai.mentioned ? `Wrong facts: none in the answers that named us${ai.recommended?.unread ? " that were read" : ""}` : "Wrong facts: none to check (no answer named us)")
+                  : `Wrong facts to fix: ${ai.wrong.length}`}
+              </span>
+              {ai.wrong?.length ? (
+                <ul className="schedule-list">
+                  {ai.wrong.map((w) => (
+                    <li key={`${w.prompt_id}-${w.engine}`}>
+                      {ENGINE_LABEL[w.engine] ?? w.engine} on “{w.prompt}”: {w.claims.map((c) => c.claim).join(" ")} Fix: {w.lane === "contest" ? `contest ${w.source_domain ?? "the cited page"}` : `state it on ${w.page_url ?? "our page"}`}.
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              <span className="brain-card-line" data-testid={`growth-ai-words-${ai.host}`}>
+                {ai.rewrites == null ? "Buyer words: Search Console not read" : !ai.rewrites.length ? "Buyer words: the tracked questions already use what people search" : "Buyer words, for Noelle to apply to the tracker"}
+              </span>
+              {ai.rewrites?.length ? (
+                <ul className="schedule-list">
+                  {ai.rewrites.map((r) => <li key={r.prompt_id}>“{r.prompt}” → “{r.rewrite}” (searched: {r.queries.join(", ")})</li>)}
+                </ul>
+              ) : null}
+            </>
+          )}
         </>
       )}
       <span className="brain-card-line">ChatGPT, Gemini and Google AI Overviews, read every Tuesday; kept apart from Google search numbers.</span>

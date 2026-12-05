@@ -2,7 +2,7 @@
  * THE AI ANSWERS LOOP, PURE RULES (her ask, 22 Nov 2026: "build the ai visibility loop"; weekly by her yes).
  *
  * Once a week the Mac duty `ai-visibility` (scripts/ops/ai-visibility.sh) has a locked Claude session
- * read OpenSEO's weekly run for each selling site through the openseo plugin (9 read-only tools:
+ * read OpenSEO's weekly run for each selling site through the openseo plugin (10 read-only tools:
  * scripts/ops/ai-visibility-permissions.json). The session prints one JSON block per site, over many
  * turns; those blocks are read from the run's own event stream (`sessionTranscript`: every assistant
  * text block, in order), never from the run's final message alone, which carries only its last turn
@@ -69,6 +69,35 @@ export const AI_SITES = Object.freeze({
   "aplayermode.com": Object.freeze({ business: "a-player-mode", repo: "sprylabs-hpc-site", loop: false }),
   "billionairehighperformancecoach.com": Object.freeze({ business: "a-player-mode", repo: "sprylabs-hpc-site", loop: true }),
   "wekeepyouspry.com": Object.freeze({ business: "we-keep-you-spry", repo: "WKYS", loop: true }),
+});
+
+/**
+ * WHAT EACH SITE DOES, ONE ROW PER CAPABILITY (her Saved Links gem 4, 5 Dec 2026: "visibility per capability, not only
+ * per brand"). The reading session tags every tracked question with one of these ids; code counts named, recommended
+ * and cited per capability. A capability no question is tagged with is "no question tracked", never 0% or 100%: it
+ * says which thing the site does has no buyer question watched at all. Written from each site's search-loop topics
+ * (5 Dec 2026); a new capability is a line here, never a model's guess.
+ */
+const cap = (id, label) => Object.freeze({ id, label });
+export const AI_CAPABILITIES = Object.freeze({
+  "porchandparty901.com": Object.freeze([cap("porch-decor", "Seasonal porch decorating"), cap("party-decor", "Party, birthday and shower decor setup"),
+    cap("hotel-room-decor", "Hotel room decor"), cap("grazing-tables", "Grazing tables"), cap("game-rentals", "Party game rentals"), cap("office-party", "Office and holiday party decor")]),
+  "approvalprep.com": Object.freeze([cap("dispute-letters", "Credit dispute letters you send yourself"), cap("credit-repair-alternative", "An alternative to credit repair companies"),
+    cap("application-letters", "Letters for loans and rentals (explanation, employment, landlord)")]),
+  "weddingplannerfree.com": Object.freeze([cap("free-planner", "A free wedding planner instead of hiring one"), cap("checklists-timelines", "Wedding checklists and day-of timelines"),
+    cap("guests-seating", "Guest list and seating chart"), cap("small-diy-weddings", "Micro, backyard and DIY weddings")]),
+  "keepmyproof.com": Object.freeze([cap("divorce-custody", "Divorce and co-parenting records"), cap("work-records", "Workplace and unpaid-wage proof"),
+    cap("va-claims", "VA disability claim evidence"), cap("estate-records", "Estate and executor records"), cap("move-in-out", "Move-in and move-out proof"),
+    cap("private-vault", "A private vault for papers and photos")]),
+  "peacebestillapp.com": Object.freeze([cap("sleep-scripture", "Bedtime scripture, prayers and stories"), cap("bible-chat", "Bible chat and an AI Bible"),
+    cap("anxiety-calm", "Verses and calm for anxiety"), cap("black-bible-history", "Black history and people in the Bible"), cap("mindset", "Mindset and daily declarations")]),
+  "aplayermode.com": Object.freeze([cap("ai-coach", "The AI chat you use, set up as a coach"), cap("focus", "Beating procrastination and task paralysis"),
+    cap("founder-load", "Founder burnout and mental load"), cap("accountability", "An accountability partner")]),
+  // aplayermode.com's sister site (her ruling: BHPC mirrors A Player Mode), framed for high performers.
+  "billionairehighperformancecoach.com": Object.freeze([cap("high-performance-coach", "An AI high-performance coach"), cap("focus", "Focus and deep work for high performers"),
+    cap("founder-load", "Founder burnout and mental load"), cap("accountability", "An accountability partner")]),
+  "wekeepyouspry.com": Object.freeze([cap("ai-blueprint", "A personal AI plan (the Blueprint)"), cap("ai-business-case", "AI business case and ROI"),
+    cap("team-workflows", "AI for a department's workflows"), cap("solo-ai", "AI for solopreneurs and personal admin")]),
 });
 export const NO_LOOP_NOTE = "no search loop on this host";
 
@@ -187,7 +216,7 @@ const hasAddress = (s) => /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(s);
  * Returns { status: "read", week, run_id, run_at, prompts, answered, cited, mentioned, engines, obs,
  * misses, notes } or { status: "not_read", stop, why, week? }.
  */
-export function readSite(block, { host, now = Date.now(), prefix = null, pages = null } = {}) {
+export function readSite(block, { host, now = Date.now(), prefix = null, pages = null, facts = null } = {}) {
   if (!block || typeof block !== "object" || Array.isArray(block)) return notRead("OPENSEO_BAD_REPLY", "the reply for this site was not a JSON object");
   if (domainOf(block.site) !== host) return notRead("OPENSEO_BAD_REPLY", "the reply named a different site");
   if (block.stop != null) {
@@ -227,7 +256,8 @@ export function readSite(block, { host, now = Date.now(), prefix = null, pages =
     if (answered && (typeof o.mentioned !== "boolean" || typeof o.cited !== "boolean")) return notRead("OPENSEO_SHORT_READ", "an answered observation did not say whether we were named and cited", { week });
     seen.add(`${pid}|${engine}`); ids.add(oid);
     obs.push({ prompt_id: pid, engine, obs_id: oid, status, mentioned: answered ? o.mentioned : null, cited: answered ? o.cited : null,
-      rivals: answered ? domains(o.rivals, host) : [], sources: answered ? domains(o.sources, host) : [] });
+      rivals: answered ? domains(o.rivals, host) : [], sources: answered ? domains(o.sources, host) : [],
+      answer_read: answered && o.mentioned === true && o.answer_read === true });
   }
   if (obs.length !== expected) return notRead("OPENSEO_SHORT_READ", `read ${obs.length} of ${expected} answers`, { week });
 
@@ -240,7 +270,7 @@ export function readSite(block, { host, now = Date.now(), prefix = null, pages =
   const mentionObs = answeredObs.filter((o) => o.mentioned).length, citeObs = answeredObs.filter((o) => o.cited).length;
   if (Number(sum.mentions) !== mentionObs || Number(sum.citations) !== citeObs) return notRead("OPENSEO_SHORT_READ", `the answers add up to ${mentionObs} mentions and ${citeObs} citations; OpenSEO's summary says ${sum.mentions} and ${sum.citations}`, { week });
 
-  const per = Object.fromEntries(ENGINES.map((e) => [e, { answered: 0, mentioned: 0, cited: 0 }]));
+  const per = Object.fromEntries(ENGINES.map((e) => [e, { answered: 0, mentioned: 0, cited: 0, recommended: 0, rec_unread: 0 }]));
   for (const o of answeredObs) { per[o.engine].answered++; if (o.mentioned) per[o.engine].mentioned++; if (o.cited) per[o.engine].cited++; }
   const byPrompt = new Map([...text.keys()].map((k) => [k, answeredObs.filter((o) => o.prompt_id === k)]));
   const answeredPrompts = [...byPrompt.values()].filter((a) => a.length).length;
@@ -281,7 +311,96 @@ export function readSite(block, { host, now = Date.now(), prefix = null, pages =
       rivals, cited_sources: sources,
     });
   }
-  return { status: "read", week, run_id: str(run.id, 80), run_at: runAt, prompts: text.size, answered: answeredPrompts, cited, mentioned, engines: per, obs: obs.map((o) => ({ ...o, prompt: text.get(o.prompt_id) })), misses, notes };
+  const more = readAnswers(block, { host, text, obs, pages, facts, notes });
+  for (const o of answeredObs) { if (o.recommended === true) per[o.engine].recommended++; if (o.mentioned && o.recommended === null) per[o.engine].rec_unread++; }
+  const recommended = [...byPrompt.values()].filter((a) => a.some((o) => o.recommended === true)).length;
+  return { status: "read", week, run_id: str(run.id, 80), run_at: runAt, prompts: text.size, answered: answeredPrompts, cited, mentioned, recommended, engines: per,
+    obs: obs.map((o) => ({ ...o, prompt: text.get(o.prompt_id) })), misses, notes, ...more };
+}
+
+const MAX_CLAIMS = 5;
+
+/**
+ * GEMS 2, 3 AND 1 (her Saved Links box, 5 Dec 2026), read from the session's block beside the lanes. Code decides
+ * WHICH answers count and what they add up to; the model only reads an answer's meaning.
+ *   · recommended (gem 2): true only on an answer that NAMED us and whose text the session actually read
+ *     (`answer_read`, set on the Mac from the run's own stash of get_ai_visibility_answer results). Named but not
+ *     read is null ("not read"), never false; not named is false (an answer cannot pick what it never names).
+ *   · wrong_facts (gem 3): each claim cites the site FACT it contradicts; on the Mac (`facts` given) a claim whose
+ *     fact is not one of the site's facts is dropped. With no facts on file the check is null ("not checked").
+ *     Every answer with a wrong fact is a fix: `contest` (a domain that answer cited) or `own` (a page of ours).
+ *   · capability (gem 4): one id per question from AI_CAPABILITIES; counts per capability, and a capability no
+ *     question carries is `prompts: 0` (the page says "no question tracked", never a percentage).
+ *   · rewrites (gem 1): null when Search Console was not read for the site; else each proposal grounded in at least
+ *     one real query (the Mac drops any query Search Console did not return). Proposals only: nothing here changes
+ *     an OpenSEO tracker.
+ */
+function readAnswers(block, { host, text, obs, pages, facts, notes }) {
+  const factsOn = block.facts_on_file === true;
+  const factSet = Array.isArray(facts) ? new Set(facts.map((f) => str(f, 400))) : null;
+  const verdicts = new Map();
+  for (const a of Array.isArray(block.answers) ? block.answers : []) {
+    const k = `${str(a?.prompt_id, 80)}|${String(a?.engine ?? "")}`;
+    if (!verdicts.has(k)) verdicts.set(k, a);
+  }
+  const wrong = [];
+  for (const o of obs) {
+    o.recommended = o.status === "answered" && o.mentioned === false ? false : null;
+    o.wrong_facts = null;
+    if (!o.answer_read) continue;
+    const v = verdicts.get(`${o.prompt_id}|${o.engine}`);
+    if (!v || typeof v.recommended !== "boolean") continue;
+    o.recommended = v.recommended;
+    if (!factsOn) continue;
+    if (!Array.isArray(v.wrong_facts)) { o.recommended = null; continue; } // a verdict with no facts check is not a whole read
+    const claims = [];
+    for (const w of v.wrong_facts.slice(0, MAX_CLAIMS)) {
+      const claim = str(w?.claim, 300), fact = str(w?.fact, 400);
+      if (!claim || !fact || hasAddress(claim)) continue;
+      if (factSet && !factSet.has(fact)) { notes.push(`${o.prompt_id}/${o.engine}: a wrong fact named a fact that is not on file, dropped`); continue; }
+      claims.push({ claim, fact });
+    }
+    o.wrong_facts = claims;
+    if (!claims.length) continue;
+    // CONTEST needs a domain that answer cited; with none, the fix is OWN (state the right fact on our page).
+    const f = v.fix ?? {};
+    const sd = domainOf(f.source_domain);
+    const source_domain = f.lane === "contest" && sd && o.sources.includes(sd) ? sd : null;
+    if (f.lane === "contest" && sd && !source_domain) notes.push(`${o.prompt_id}/${o.engine}: source ${sd} was not cited by that answer, dropped`);
+    const lane = source_domain ? "contest" : "own";
+    const want = typeof f.page_url === "string" ? f.page_url : null;
+    const page_url = lane === "own" && want && pageOnHost(want, host) && (!pages || pages.all.has(want) || pages.engine.has(want)) ? want : null;
+    if (lane === "own" && want && !page_url) notes.push(`${o.prompt_id}/${o.engine}: page ${want} is not one of this site's pages, dropped`);
+    wrong.push({ prompt_id: o.prompt_id, engine: o.engine, prompt: text.get(o.prompt_id), claims, lane, source_domain, page_url, why: str(f.why, 300) || null });
+  }
+
+  const caps = AI_CAPABILITIES[host] ?? [];
+  const tags = block.capabilities && typeof block.capabilities === "object" && !Array.isArray(block.capabilities) ? block.capabilities : {};
+  const capOf = new Map();
+  for (const pid of text.keys()) { const c = String(tags[pid] ?? ""); if (caps.some((x) => x.id === c)) capOf.set(pid, c); }
+  for (const o of obs) o.capability = capOf.get(o.prompt_id) ?? null;
+  const capRow = (pids) => {
+    const a = obs.filter((o) => pids.includes(o.prompt_id) && o.status === "answered");
+    const some = (f) => pids.filter((p) => a.some((o) => o.prompt_id === p && f(o))).length;
+    return { prompts: pids.length, answered: some(() => true), mentioned: some((o) => o.mentioned), recommended: some((o) => o.recommended === true), cited: some((o) => o.cited),
+      rec_unread: a.filter((o) => o.mentioned && o.recommended === null).length };
+  };
+  const capabilities = caps.map((c) => ({ id: c.id, label: c.label, ...capRow([...capOf].filter(([, v]) => v === c.id).map(([k]) => k)) }));
+  const untagged = [...text.keys()].filter((k) => !capOf.has(k)).length;
+
+  let rewrites = null;
+  if (Array.isArray(block.rewrites)) {
+    const seenP = new Set();
+    rewrites = [];
+    for (const r of block.rewrites) {
+      const pid = str(r?.prompt_id, 80), rewrite = str(r?.rewrite, 200);
+      const queries = [...new Set((Array.isArray(r?.queries) ? r.queries : []).map((q) => str(q, 120).toLowerCase()).filter(Boolean))].slice(0, 5);
+      if (!text.has(pid) || seenP.has(pid) || !rewrite || hasAddress(rewrite) || !queries.length || rewrite.toLowerCase() === text.get(pid).toLowerCase()) continue;
+      seenP.add(pid);
+      rewrites.push({ prompt_id: pid, prompt: text.get(pid), rewrite, queries });
+    }
+  }
+  return { rec_unread: obs.filter((o) => o.mentioned && o.recommended === null).length, facts_checked: factsOn, wrong, capabilities, untagged, rewrites };
 }
 
 /** The credit lines the session prints before and after: both numbers, and equal (A8: the duty only reads). */
@@ -327,12 +446,29 @@ export function aiCard(reads, now = Date.now()) {
   const prev = read[1] ?? null;
   const parse = (t) => { try { return typeof t === "string" ? JSON.parse(t) : t ?? {}; } catch { return {}; } };
   const e = parse(cur.engines), pe = prev ? parse(prev.engines) : null;
+  // A week stored before 5 Dec 2026 has no `extras`: its recommended, capabilities, facts and buyer words are
+  // "not read" (null), never 0 or "none".
+  const x = cur.extras ? parse(cur.extras) : null;
+  const num = (v) => (Number.isFinite(v) ? v : null);
+  const rec = (n, unread) => (n === null ? null : { n, unread: unread ?? 0 });
   return {
     state: "read", week: cur.week, day: new Date(cur.run_at).toISOString().slice(0, 10), prompts: cur.prompts, cited: cur.cited, mentioned: cur.mentioned, answered: cur.answered,
-    before: prev ? { week: prev.week, cited: prev.cited, mentioned: prev.mentioned } : null,
+    recommended: x ? rec(num(cur.recommended), x.rec_unread) : null,
+    before: prev ? { week: prev.week, cited: prev.cited, mentioned: prev.mentioned, recommended: prev.extras ? num(prev.recommended) : null } : null,
     engines: ENGINES.map((k) => ({ engine: k, answered: e[k]?.answered ?? 0, mentioned: e[k]?.mentioned ?? 0, cited: e[k]?.cited ?? 0,
+      recommended: x ? rec(num(e[k]?.recommended), e[k]?.rec_unread) : null,
       before: pe ? { mentioned: pe[k]?.mentioned ?? 0, cited: pe[k]?.cited ?? 0 } : null })),
+    capabilities: x && Array.isArray(x.capabilities) ? x.capabilities : null,
+    untagged: x ? num(x.untagged) : null,
+    facts_checked: x ? x.facts_checked === true : null,
+    wrong: x && Array.isArray(x.wrong) ? x.wrong : null,
+    rewrites: x && Array.isArray(x.rewrites) ? x.rewrites : null,
   };
+}
+
+/** The extras a read week stores beside its counts (ai_answer_reads.extras): what aiCard shows for gems 1 to 4. */
+export function extrasOf(r) {
+  return { rec_unread: r.rec_unread, facts_checked: r.facts_checked, wrong: r.wrong, capabilities: r.capabilities, untagged: r.untagged, rewrites: r.rewrites };
 }
 
 /** The engines in her words. */

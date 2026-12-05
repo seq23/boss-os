@@ -310,7 +310,7 @@ growthRoutes.get("/page", async (c) => {
     `SELECT business, cycle, state, decision, evidence, test, actions, next_check FROM growth_decisions WHERE created_at >= ? ORDER BY cycle DESC, created_at DESC`,
   ).bind(Date.now() - HAPPENED_DAYS * 86_400_000).all<any>()).results ?? []);
   const parse = (t: string | null, d: unknown) => { try { return t ? JSON.parse(t) : d; } catch { return d; } };
-  const aiReads = ((await db.prepare(`SELECT site, week, status, stop, run_at, prompts, answered, cited, mentioned, engines FROM ai_answer_reads WHERE read_at >= ? ORDER BY week DESC`)
+  const aiReads = ((await db.prepare(`SELECT site, week, status, stop, run_at, prompts, answered, cited, mentioned, recommended, engines, extras FROM ai_answer_reads WHERE read_at >= ? ORDER BY week DESC`)
     .bind(Date.now() - 5 * 7 * 86_400_000).all<any>()).results ?? []);
   const noelle = await queueView(db);
   const hostOf = (key: string) => Object.entries(AI_SITES).find(([, v]) => v.business === key)?.[0] ?? null;

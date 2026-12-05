@@ -296,6 +296,7 @@ const SNAPSHOT_TABLES = [
   "ai_answer_obs",
   "ai_answer_reads",
   "ai_misses",
+  "ai_wrong_facts", // 0398: open wrong-fact fixes; a restore that lost them would forget a fix in flight
   // 0378 — Noelle's runs: a restore that lost them would let a slot already done run and post again.
   "noelle_runs",
   // 0379 — Noelle's measurement ledger: a restore that lost it would lose every lever's 30/60-day read.
