@@ -2,7 +2,7 @@
 # THE AI ANSWERS LOOP'S WEEKLY READ (her ask, 22 Nov 2026: "build the ai visibility loop"; weekly by her yes).
 #
 # `duty_ai_visibility` (migration 0377) names this script. Once a week a LOCKED Claude session reads
-# OpenSEO's weekly run for each of the six selling sites through the openseo plugin, and code records
+# OpenSEO's weekly run for each selling site in aiAnswers.mjs AI_SITES (seven since 5 Dec 2026) through the openseo plugin, and code records
 # it: scripts/ops/ai-visibility-report.mjs (context, then post), src/shared/boss/growth/aiAnswers.mjs
 # (the one reading of a site's week), POST /api/boss/growth/ai-week (every count recomputed there).
 #
@@ -39,7 +39,7 @@ PROMPT_FILE="${AI_VISIBILITY_PROMPT:-$REPO/scripts/ops/ai-visibility-prompt.md}"
 SETTINGS="$REPO/scripts/ops/ai-visibility-permissions.json"
 # The model is named (the BRAIN step's model, as every Claude duty): a judgement over answers, not a build.
 MODEL="${AI_VISIBILITY_MODEL:-claude-opus-5}"
-# Six sites × (tracker, estimate, results pages, sources pages) plus two whoami calls.
+# Seven sites × (tracker, estimate, results pages, sources pages) plus two whoami calls.
 MAX_TURNS="${AI_VISIBILITY_MAX_TURNS:-120}"
 LOG_DIR="$HOME/Library/Logs/ai-visibility"
 LOCK="$LOG_DIR/.lock.flock"

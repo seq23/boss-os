@@ -53,7 +53,7 @@ export const STOPS = Object.freeze({
 });
 
 /**
- * The six selling sites: host → business (the scoreboard and roster key) and whether the site runs
+ * The seven selling sites (We Keep You Spry added 5 Dec 2026, a focus bet with no AI answer tracking until then): host → business (the scoreboard and roster key) and whether the site runs
  * the search loop (it then reads its OWN misses through GET ai-misses). aplayermode.com has no loop:
  * its search-loop config belongs to another domain (A6), so its OWN misses are Director to-dos.
  */
@@ -64,6 +64,7 @@ export const AI_SITES = Object.freeze({
   "keepmyproof.com": Object.freeze({ business: "keepmyproof", repo: "keepmyproof", loop: true }),
   "peacebestillapp.com": Object.freeze({ business: "peace-be-still", repo: "peace-be-still", loop: true }),
   "aplayermode.com": Object.freeze({ business: "a-player-mode", repo: "sprylabs-hpc-site", loop: false }),
+  "wekeepyouspry.com": Object.freeze({ business: "we-keep-you-spry", repo: "WKYS", loop: true }),
 });
 export const NO_LOOP_NOTE = "no search loop on this host";
 
