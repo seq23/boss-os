@@ -671,7 +671,7 @@
     "quality-read": {"owner": "Kendra", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
     "repo-change": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Queued repository changes"}, "handled": {"count": "unavailable", "evidence": "End-to-end triage receipts"}},
     "restore-drill": {"owner": "Kendra", "kind": "plumbing"},
-    "resume-paused-jobs": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.resume-paused-jobs", "oneShot": true},
+    "resume-paused": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.resume-paused"},
     "review-574": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.review-574", "oneShot": true},
     "risk-watch": {"owner": "Toni", "kind": "reads-meaning", "freeReader": true, "source": {"count": "mail-listed", "state": "risk-watch", "evidence": "Billing and payment mail listed in both mailboxes"}, "handled": {"count": "mail-handled", "state": "risk-watch", "evidence": "Per-message billing classification receipt"}},
     "runtime-sync": {"owner": "Kendra", "kind": "plumbing"},
