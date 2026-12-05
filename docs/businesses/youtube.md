@@ -1,8 +1,8 @@
 # YouTube: playbook
 
-Owner: Jade, General Manager, YouTube. Brain: `spry` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`youtube`).
+Owner: Noelle, Growth Director (her ruling 4 Dec 2026: every business-kit owner folds into Noelle). Brain: `spry` (read first). Kit entry: `src/shared/boss/businesses/roster.mjs` (`youtube`).
 
-To give Jade work: write to jade@sequoiataylor.com, or put #jade on a card. It becomes her task, through the same intake as every other seat.
+To give this business work: write to noelle@sequoiataylor.com, or put #noelle on a card. Noelle is off until Sequoia switches her on, so until then Simone takes it, with a note saying so; its daily loop is suspended (since 4 Dec 2026, with the channels paused) and stays so until her word.
 
 ## What it is for
 The YouTube channels as one business: How We Know and Whisper Almanac, with their sites howweknowdeep.com and whisperalmanac.com.

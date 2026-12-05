@@ -57,9 +57,14 @@ describe("the email how-to page matches the mailbox", () => {
     for (const s of BOSS_INTAKE_SENDERS) expect(DOC).not.toContain(s);
     const inboxes = (RULES.rules as Array<{ matchers: Array<{ value: string }> }>).map((r) => String(r.matchers[0]?.value ?? "")).filter((a) => a.endsWith("@sequoiataylor.com") && a !== BOSS_INTAKE_MAILBOX);
     // Every employee's routed inbox (one per sender in notify.mjs's ROSTER, boss@ aside), none missed.
-    expect(inboxes.length).toBe(EMPLOYEE_LOCAL_PARTS.length);
-    expect(inboxes.length).toBeGreaterThan(0);
-    for (const a of inboxes) expect(DOC).toContain(a.split("@")[0] + "@");
+    const senders = inboxes.filter((a) => EMPLOYEE_LOCAL_PARTS.includes(a.split("@")[0]!));
+    expect(senders.length).toBe(EMPLOYEE_LOCAL_PARTS.length);
+    expect(senders.length).toBeGreaterThan(0);
+    for (const a of senders) expect(DOC).toContain(a.split("@")[0] + "@");
+    // A retired desk's address keeps its rule, so her mail to it reaches Simone instead of bouncing 550
+    // (migration 0394, holdForOffDesk), but the guide never offers it as somewhere to send work.
+    const retired = inboxes.filter((a) => !senders.includes(a));
+    for (const a of retired) expect(DOC).not.toContain(a.split("@")[0] + "@");
     expect(DOC).not.toMatch(/westpeek|joinwestpeek/i);
   });
 

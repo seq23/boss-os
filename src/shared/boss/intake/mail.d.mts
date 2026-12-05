@@ -29,6 +29,10 @@ export interface BossRoute {
   unknownTags: string[];
   candidates: BossSeat[];
   why: string;
+  /** The seat the work was meant for, when that desk is off and the Chief of Staff holds it (holdForOffDesk). */
+  held?: string | null;
+  /** The retired desk's name, when her tag or address named a desk that folded into another seat. */
+  folded?: string | null;
 }
 
 export declare const BOSS_INTAKE_MAILBOX: string;
@@ -41,6 +45,8 @@ export declare function seatTag(name: string): string;
 export declare function hashtagsIn(text: string): string[];
 export declare function routeToSeat(text: string, roster: readonly BossSeat[], to?: string | null): BossRoute | null;
 export declare function seatByAddress(to: string | null | undefined, roster: readonly BossSeat[]): BossSeat | null;
+export declare function offDesk(name: string, map?: unknown): string | null;
+export declare function holdForOffDesk(route: BossRoute, opts: { to?: string | null; text?: string; roster: readonly BossSeat[]; merged?: ReadonlyArray<{ name: string; into_id: string }>; map?: unknown }): BossRoute;
 export declare function replyBody(route: BossRoute, roster: readonly BossSeat[], subject: string): string;
 export declare function extractAddress(header: string | null | undefined): string | null;
 export declare function strippedSubject(subject: string): string;
