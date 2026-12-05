@@ -300,6 +300,8 @@ const SNAPSHOT_TABLES = [
   "noelle_runs",
   // 0379 — Noelle's measurement ledger: a restore that lost it would lose every lever's 30/60-day read.
   "noelle_actions",
+  // 0395 — Noelle's bet log: a restore that lost it would lose every bet's verdict and lesson.
+  "growth_bets",
   // 0387 — Noelle's reply drafts: a restore that lost them would forget which threads already have a draft
   // (one per thread, ever) and what is booked for Sunday's sitting.
   "reply_drafts",

@@ -30,6 +30,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { BUSINESS_MAP, pausedBy } from "../../src/shared/boss/businessMap.mjs";
 import { addDays, alarmReading, alarmTargets, centralDay, emailSection, judge, judgeReason, mondayOnOrBefore, pauseTargets, shapeProblems } from "../../src/shared/boss/scorecard/scorecard.mjs";
 import { macContext, readMetric } from "./lib/scorecard-readers.mjs";
 import { ORIGIN, bossApi, fixJob, loadState, movedReadings, saveState, stateMap } from "./lib/duty-kit.mjs";
@@ -84,6 +85,20 @@ async function applyRestarts(api, state, dry) {
 /** The fewest on-track rows the outcome alarms may watch before the run is a named stop. */
 export const ALARM_MIN_ROWS = 1;
 
+/**
+ * The rows a run judges: every row but those a paused, parked or off business-map entry lists under
+ * `jobs.scorecard` (KDP from 5 Dec 2026, her ruling: no KDP line in her morning email). A held row is not read,
+ * judged, paused, alarmed or emailed; its record stays as it is (POST /scorecard/run merges), so a restart picks
+ * up where it stopped. Pure.
+ */
+export function judgedRows(rows, map = BUSINESS_MAP, log = console.log) {
+  return rows.filter((r) => {
+    const p = pausedBy("scorecard", r.id, map);
+    if (p) log(p.line);
+    return !p;
+  });
+}
+
 export async function outcomeAlarms({ sc, state, ctx, today, dry, read = readMetric, write = writeMorningSection }) {
   const targets = alarmTargets(sc.rows, state, today);
   const label = (key) => sc.businesses.find((b) => b.key === key)?.label ?? key;
@@ -122,11 +137,13 @@ export async function main(argv = process.argv.slice(2)) {
   const dry = argv.includes("--dry");
   const now = Date.now();
   const today = centralDay(now);
-  const sc = readJson("src/shared/boss/scorecard/manifest.json");
+  const whole = readJson("src/shared/boss/scorecard/manifest.json");
   const schedule = readJson("src/shared/boss/schedule/manifest.json");
   const sites = readJson("src/shared/boss/searchReadiness/sites.json");
-  const shape = shapeProblems(sc);
+  const shape = shapeProblems(whole);
   if (shape.length) throw Object.assign(new Error(`NAMED STOP [SCORECARD_SHAPE] ${shape.slice(0, 3).join("; ")}`), { code: 1 });
+  // The shape is checked on the whole list; what is judged, alarmed and emailed leaves out what the map pauses.
+  const sc = { ...whole, rows: judgedRows(whole.rows) };
 
   const api = await bossApi();
   let state;

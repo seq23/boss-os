@@ -35,3 +35,4 @@ export function readManifest(root: string): SocialManifest;
 export function readSites(root: string): any;
 export function runSocialMapCheck(opts?: { root?: string; home?: string; repos?: string[]; fetchImpl?: typeof fetch; gh?: (repo: string, file: string) => any; now?: number; live?: boolean }): Promise<SocialCheckResult>;
 export function socialMapFlagWords(result: SocialCheckResult | null): string | null;
+export function pausedJobProblems(schedule: { rows?: Array<{ id: string; paused?: string }> }, manifest: unknown): string[];

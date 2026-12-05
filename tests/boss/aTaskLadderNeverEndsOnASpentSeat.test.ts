@@ -96,7 +96,7 @@ describe("the research ladder walks past a spent Codex seat to free Google searc
     await handleTask(withKey(), { taskId, lane: "ops" });
 
     expect(await all(`SELECT 1 FROM backend_runs WHERE task_id = ?`, taskId), "a seat was parked").toHaveLength(0);
-    expect(calls.filter((c) => c.grounded).map((c) => c.model)).toEqual(["gemini-2.5-flash", "gemini-2.5-flash"]); // one per part
+    expect(calls.filter((c) => c.grounded).map((c) => c.model)).toEqual(["gemini-3-flash-preview", "gemini-3-flash-preview"]); // one per part, the first free Gemini (2.5 retired, 0395)
     const task = await row<any>(`SELECT status, output FROM tasks WHERE id = ?`, taskId);
     expect(task.status).toBe("done");
     const page = await row<any>(`SELECT state, markdown, sources, summary FROM research_pages WHERE task_id = ?`, taskId);

@@ -23,3 +23,4 @@ export function reviewBrokerage(options: {
   compare?: (rows: any[]) => Promise<number | null>;
 }): Promise<{ status: string; checked: number; added: number; found?: number; missing?: number; held?: number; held_now?: string[] }>;
 export function nameHeld(ids: string[] | undefined, what: string, options?: { add?: (section: string, body: { lines: unknown[] }) => unknown }): Promise<void>;
+export function readDeal(input: Parameters<Reader>[0], env?: Record<string, string | undefined>, deps?: Record<string, unknown>): ReturnType<Reader>;

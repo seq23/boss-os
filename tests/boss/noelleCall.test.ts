@@ -151,8 +151,8 @@ describe("a call never stands in for her schedule", () => {
     expect(slotOf("14:37:00")).toBeNull();
   });
   it("a day with only a call run is still 'Noelle did not run'; calls never count toward 3-days-running", () => {
-    expect(missedRunLine([{ day: "2026-11-28", slot: "call:tsk_abcd" }], "2026-11-28", { status: "live" })?.line).toMatch(/did not run/);
-    expect(missedRunLine([{ day: "2026-11-28", slot: "14:37" }], "2026-11-28", { status: "live" })).toBeNull();
+    expect(missedRunLine([{ day: "2026-11-29", slot: "call:tsk_abcd" }], "2026-11-29", { status: "live" })?.line).toMatch(/did not run/);
+    expect(missedRunLine([{ day: "2026-11-29", slot: "14:37" }], "2026-11-29", { status: "live" })).toBeNull();
     const days = ["2026-11-28", "2026-11-29", "2026-11-30"];
     expect(escalations(days.map((day) => ({ day, slot: `call:tsk_${day.slice(-2)}xx`, stops: ["NO_PLAN"] })))).toEqual([]);
   });

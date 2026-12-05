@@ -14,10 +14,13 @@ import { TellSimone } from "../components/TellSimone";
  * After any action the page stays on the same duty, open, and says what happened under it.
  */
 import { useEffect, useState } from "react";
+import { HerAccounts } from "../components/HerAccounts";
 import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
+import { AllPlays, growthHref } from "../components/Plays";
 import { go, tellSimoneHref, commandHref, taskHref } from "../nav";
+import { agentStatus, charterLine, recentWork, NOELLE_HOW_SHE_WORKS_URL } from "../lib/team";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`;
@@ -28,79 +31,113 @@ const ADD_WHEN: { key: string; label: string; overrides: Record<string, unknown>
   ...["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"].map((d, i) => ({ key: `weekly:${i}`, label: `Every ${d}`, overrides: { cadence: "weekly", weekday: i } })),
 ];
 
-export function EmployeePage({ id, onBack }: { id: string; onBack: () => void }) {
+/**
+ * THE PAGE'S ORDER (her yes to the layout, 5 Dec 2026; hostile review items 5, 6, 8, 9, 16): her face, name,
+ * on/off from the business map and what she is for in one line; her duties; recent work; her own blocks;
+ * the forms (Give a task, Add a duty) last. Noelle's page carries Open Growth and All plays under her line
+ * (main's placement), then How Noelle works. One Back, this page's own at the top; the shell hides its "← Back
+ * to Today" here, and the page title is her name, reported up through `onLoaded`.
+ */
+export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () => void; onLoaded?: (name: string | null) => void }) {
   const [data, setData] = useState<{ employee: any; duties: any[]; removed: any[] } | null>(null);
   const [recentError, setRecentError] = useState<unknown>(null);
   const [extra, setExtra] = useState<any>(null);
   const [error, setError] = useState<unknown>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   function load() {
-    api.employeeDuties(id).then(setData).catch((e) => { setError(e); setData(null); });
+    api.employeeDuties(id).then((r) => { setData(r); onLoaded?.(r?.employee?.name ?? null); }).catch((e) => { setError(e); setData(null); });
     api.employee(id).then((r) => { setExtra(r); setRecentError(null); }).catch((e) => { setExtra(null); setRecentError(e); });
   }
   useEffect(load, [id]);
 
-  const e = data?.employee;
+  // ONE BACK (hostile review item 6): this one, at the top; the shell hides its "← Back to Today" here.
   const back = <button className="btn btn-small back-link" onClick={onBack}>← Back to Your team</button>;
   if (!data) return <>{back}<ErrorNotice error={error} onDismiss={() => setError(null)} />{!error && <Loading />}</>;
+  const e = data.employee;
+  const status = agentStatus(e.name, { total: data.duties.length, paused: data.duties.filter((d) => d.paused).length });
+  const about = charterLine(e.charter);
+  const today = new Date().toDateString();
+  const ranToday = data.duties.filter((d) => d.last_run_at && new Date(d.last_run_at).toDateString() === today).length;
+  const next = data.duties.filter((d) => !d.paused && d.next_due_at).sort((a, b) => a.next_due_at - b.next_due_at)[0];
+  const work = extra ? recentWork(extra.recent_work ?? extra.recent_tasks ?? []) : null;
 
   return (
     <div data-testid="employee-page">
       {back}
-      <div className="sheet-id" style={{ margin: "12px 0" }}>
+      <div className="sheet-id office-head">
         <img className="avatar avatar-lg" src={`/employees-boss/${String(e.name ?? "").toLowerCase()}.jpg`}
              alt={`${e.name}, ${e.role} — an AI-generated portrait of a person who does not exist`}
              onError={(ev) => { (ev.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} />
         <div>
-          <h2 className="employee-name">{e.name}</h2>
-          <div className="row-sub">{e.role} · {data.duties.length} {data.duties.length === 1 ? "duty" : "duties"}</div>
+          <p className="office-role">
+            {status && <span className={`status-pill ${status.on ? "status-on" : "status-off"}`} data-testid="office-status">{status.word}</span>}
+            {e.role}
+          </p>
+          {status?.why && <p className="row-sub" data-testid="office-status-why">{status.word} — {status.why}</p>}
+          <p className="row-sub" data-testid="office-today">
+            Today: {ranToday ? `${ranToday} of ${data.duties.length} ${data.duties.length === 1 ? "duty" : "duties"} ran` : "nothing ran yet"}
+            {next ? ` · next: ${next.name}, ${when(next.next_due_at)}` : ""}
+          </p>
         </div>
       </div>
+      {about.first ? (
+        <div className="office-about" data-testid="office-about" aria-label="What she is for">
+          <p className="charter">{about.first}{about.rest && aboutOpen ? ` ${about.rest}` : ""}</p>
+          {about.rest ? <button type="button" className="link-btn" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>{aboutOpen ? "Show less ▴" : "Show more ▾"}</button> : null}
+        </div>
+      ) : <p className="row-sub">What she is for is not written yet.</p>}
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
+      {e.id === "emp_growth" && <>
+        <button className="btn btn-primary btn-wide" data-testid="noelle-open-growth" onClick={() => go(growthHref)}>Open Growth: every playbook, bet and this week ›</button>
+        <HerAccounts />
+        <AllPlays />
+        {/* Her week and her tools live on one page; Boss OS links to it, right under All plays (5 Dec 2026). */}
+        <a className="panel office-link" data-testid="noelle-how-she-works" href={NOELLE_HOW_SHE_WORKS_URL} target="_blank" rel="noopener noreferrer">
+          How Noelle works: her week and her tools ›
+        </a>
+      </>}
 
-      <p className="eyebrow">Her duties (tap one to open)</p>
-      {data.duties.length === 0 ? <Empty title="No standing duties" hint="Add one below in plain words." /> : data.duties.map((d) => (
+      <p className="eyebrow office-section">Her duties (tap one to open)</p>
+      {data.duties.length === 0 ? <Empty title="No standing duties" hint="Add one at the bottom of this page in plain words." /> : data.duties.map((d) => (
         <DutyCard key={d.id} duty={d} open={open === d.id} onToggle={() => setOpen(open === d.id ? null : d.id)} onChanged={load} onError={setError} />
       ))}
 
-      {e.id === "emp_knowledge" && <WaitingOnRegister />}
+      <p className="eyebrow office-section">Recent work</p>
+      <ErrorNotice error={recentError} onDismiss={() => setRecentError(null)} />
+      {work === null ? (recentError ? null : <Loading />) : work.length === 0 ? (
+        <p className="row-sub" data-testid="recent-none">Nothing yet.</p>
+      ) : work.map((t: any) => (
+        <div className="row" key={t.id} data-testid="recent-row">
+          <div className="row-main">
+            <a className="row-title" href={t.type === "command" ? commandHref(t.id) : taskHref(t.id)} onClick={(ev) => { ev.preventDefault(); go(t.type === "command" ? commandHref(t.id) : taskHref(t.id)); }}>{t.title}</a>
+            <div className="row-sub">{String(t.status).replace(/_/g, " ")} · {when(t.created_at)}</div>
+          </div>
+        </div>
+      ))}
 
+      {e.id === "emp_knowledge" && <WaitingOnRegister />}
       {e.id === "emp_growth" && <MessageNoelle onError={setError} />}
       {e.id === "emp_chief" && <><TellSimone page /><SimoneAccounts /></>}
 
-      <section className="panel" data-testid="employee-tell-simone" aria-label={`Give ${e.name} a one-off task`}>
-        <p className="row-title" style={{ marginTop: 0 }}>Give {e.name} a one-off task</p>
-        <p className="row-sub">Goes through Simone, so it lands with the right person even if it isn&apos;t {e.name}&apos;s.</p>
-        <button className="btn btn-primary" style={{ marginTop: 10 }} onClick={() => go(tellSimoneHref())}>Tell Simone ↑</button>
-      </section>
-
-      <AddDuty employee={e} onDone={load} onError={setError} />
-
       {data.removed.length > 0 && (
         <>
-          <p className="eyebrow" style={{ marginTop: 18 }}>Removed duties (kept, not running)</p>
+          <p className="eyebrow office-section">Removed duties (kept, not running)</p>
           {data.removed.map((d) => <RemovedRow key={d.id} duty={d} onChanged={load} onError={setError} />)}
         </>
       )}
 
-      <p className="eyebrow" style={{ marginTop: 18 }}>What she is for</p>
-      <p className="charter">{e.charter ?? "No charter recorded."}</p>
-      <ErrorNotice error={recentError} onDismiss={() => setRecentError(null)} />
-      {extra && (extra.recent_work ?? extra.recent_tasks ?? []).length > 0 && (
-        <>
-          <p className="eyebrow">Recent work</p>
-          {(extra.recent_work ?? extra.recent_tasks ?? []).slice(0, 20).map((t: any) => (
-            <div className="row" key={t.id}>
-              <div className="row-main">
-                <a className="row-title" href={t.type === "command" ? commandHref(t.id) : taskHref(t.id)} onClick={(ev) => { ev.preventDefault(); go(t.type === "command" ? commandHref(t.id) : taskHref(t.id)); }}>{t.title}</a>
-                <div className="row-sub">{String(t.status).replace(/_/g, " ")} · {when(t.created_at)}</div>
-              </div>
-            </div>
-          ))}
-        </>
+      {/* Simone's own page already holds "Tell Simone": a block saying it goes through Simone is noise there. */}
+      {e.id !== "emp_chief" && (
+        <section className="panel" data-testid="employee-tell-simone" aria-label={`Give ${e.name} a one-off task`}>
+          <p className="row-title" style={{ marginTop: 0 }}>Give {e.name} a one-off task</p>
+          <p className="row-sub">Goes through Simone, so it lands with the right person even if it isn&apos;t {e.name}&apos;s.</p>
+          <button className="btn btn-primary" style={{ marginTop: 10 }} onClick={() => go(tellSimoneHref())}>Tell Simone ↑</button>
+        </section>
       )}
-      {back}
+
+      <AddDuty employee={e} onDone={load} onError={setError} />
     </div>
   );
 }

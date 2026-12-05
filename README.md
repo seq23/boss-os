@@ -40,7 +40,7 @@ and how to pause it — is on the **Email Map page in Boss OS** (☰ More → Em
 [OUTBOUND_EMAIL_MAP.md](docs/OUTBOUND_EMAIL_MAP.md) keeps the detailed audit of the Boss OS and
 side-business paths. The side businesses themselves are reviewed in
 [SIDE_BUSINESS_REVIEW.md](docs/SIDE_BUSINESS_REVIEW.md) (living page:
-https://claude.ai/artifact/2XkmYNmppidkqr4SU8xwiv; a repo copy).
+https://claude.ai/artifact/3ohvZx7uCRdWqaHXSJm9Ab; a repo copy).
 
 ## When everything runs
 

@@ -6,7 +6,7 @@ type Message = { id: string; internalDate: number; headers: Record<string, strin
 type Notice = { id: string; at: number; kind: string; from_domain?: string; from?: string; subject?: string; date?: string; vendor?: string; detail?: string };
 type Checkpoint = { through?: number; pendingSince?: number; remaining?: number; receipts?: Record<string, Notice>; uncertain?: Record<string, number>; held?: Record<string, { at?: number; link: string; runs: number }> };
 type Held = { id: string; link: string };
-type Scan = { notices: Notice[]; checkpoint: Checkpoint; count: number; handled: number; why: string | null; capped?: boolean; remaining?: number; held: Held[]; via?: "connector"; refused?: number };
+type Scan = { notices: Notice[]; checkpoint: Checkpoint; count: number; handled: number; why: string | null; capped?: boolean; slowed?: boolean; remaining?: number; held: Held[]; via?: "connector"; refused?: number };
 export function personalToken(opts?: { env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch }): Promise<string>;
 export function classifyToniThread(thread: Message[], targets: Iterable<string>, rule: MailRule, read?: typeof readWorkerSource): Promise<Notice[]>;
 export type HeaderRow = { id: string; from: string; subject: string; at: number };
@@ -20,7 +20,7 @@ export function boundThread<T extends { id: string; body?: string }>(thread: T[]
 export function triageToniMessages(opts: { headers: HeaderRow[]; rule: MailRule } & Reader): Promise<Map<string, boolean>>;
 export function scanToniMailbox(opts: { token: () => Promise<string>; rule: MailRule; previous?: Checkpoint; now?: number; list?: (token: string, query: string) => Promise<[string, Set<string>][]>;
   load?: (id: string, token: string) => Promise<Message[]>; headers?: (ids: string[], token: string) => Promise<HeaderRow[]>; mailbox?: string; fullReads?: number; headerReads?: number } & Reader): Promise<Scan>;
-export function mailboxReading(key: string, box: { label: string; handled: number; count: number; why: string | null; capped?: boolean; remaining?: number }, how?: string): Reading;
+export function mailboxReading(key: string, box: { label: string; handled: number; count: number; why: string | null; capped?: boolean; slowed?: boolean; remaining?: number }, how?: string): Reading;
 export function personalGrantPresent(env?: NodeJS.ProcessEnv | Record<string, string>): boolean;
 export function scanToniConnector(opts: { rule: MailRule; previous?: Checkpoint; now?: number; ask?: ((prompt: string, options: object) => { ok: boolean; json?: unknown; why?: string; refused?: string[] }) | null }): Scan;
 export function nameToniHeld(mail: { held?: Held[] }[], what: string, opts?: { add?: (section: string, x: { lines: unknown[] }) => void }): Promise<number>;
@@ -31,8 +31,8 @@ export function ownerGmail(env?: NodeJS.ProcessEnv | Record<string, string | und
 export function gmailProfile(access: string, fetchImpl?: typeof fetch): Promise<{ status: number; address: string | null; body: unknown }>;
 export function readToniMail(rule: MailRule, previous?: Record<string, Checkpoint>, now?: number, opts?: { grantOf?: () => Promise<PersonalGrant>; connectorScan?: typeof scanToniConnector; only?: "spry" | "personal" | null }): Promise<(Scan & { id: string; label: string })[]>;
 export function reconcileToniReadings(readings: Reading[], previous?: Record<string, string>, unreadPrefixes?: string[]): { states: Record<string, string>; moved: (Reading & { was: string | null })[] };
-export type DayCounts = { source: number; handled: number; unread: string[]; refused?: number };
-export function mailCounts(mail: { count: number; handled: number; why: string | null; id: string; refused?: number }[], previous?: Record<string, DayCounts>, now?: number): Record<string, DayCounts>;
+export type DayCounts = { source: number; handled: number; unread: string[]; slowed?: string[]; refused?: number };
+export function mailCounts(mail: { count: number; handled: number; why: string | null; id: string; slowed?: boolean; refused?: number }[], previous?: Record<string, DayCounts>, now?: number): Record<string, DayCounts>;
 export const GMAIL_TRIES: number;
 export function gmailRetryDelay(response: Response, attempt: number): Promise<number | null>;
 export function readGmailJson(url: string, access: string, options?: { sleep?: (ms: number) => Promise<void>; tries?: number; fetch?: typeof fetch }): Promise<Record<string, unknown>>;

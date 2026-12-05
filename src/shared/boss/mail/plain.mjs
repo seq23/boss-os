@@ -487,7 +487,7 @@ function cleanCard(c) {
 
 function cardText(c, n) {
   return [
-    `${n}. ${c.title}`, ...(c.body ? [c.body] : []), ...c.details.map((d) => `- ${d}`),
+    `${n ? `${n}. ` : ""}${c.title}`, ...(c.body ? [c.body] : []), ...c.details.map((d) => `- ${d}`),
     ...(c.draft ? [`${c.draft.heading}:`, ...c.draft.text.split("\n").map((l) => (l ? `  | ${PROSE_MARK}${l}${PROSE_MARK}` : "  |"))] : []),
     ...c.buttons.map((b) => `- ${b.label}: ${b.url}`),
   ];
@@ -627,10 +627,12 @@ function page(inner) {
  *   sections  `{ title, note?, boxed?, list? (bullets, link-free items), tone?: "done" | "decide", items?: (string | { text, links })[],
  *             rows?: { columns: [{ key, label }], data: [{ …cells, url?, url_label? }] }, cards?: […],
  *             link?: { label, url }, empty? }` — `empty: null` drops a section with nothing in it.
- *   details   strings (bullets) or `{ heading }`, under "Details" (what `fromLegacy` writes).
+ *   details   strings (bullets) or `{ heading }`, under "Details" (what `fromLegacy` writes). `detailsTitle` names
+ *             that box instead; `detailsFirst` puts it above Decide, for an email whose ask is about the list
+ *             itself (Noelle's post ideas to Scooter, 5 Dec 2026). Off by default: every other email keeps its order.
  *   footer    a small line above the name; `postscript` a small line below it (the 8Raise line).
  */
-export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, postscript = null, moreDecide = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [] }) {
+export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, postscript = null, moreDecide = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [], detailsTitle = null, detailsFirst = false, decideTitle = null }) {
   /*
    * BANNERS (18 Nov 2026): what must be seen before anything else — the "never miss twice" call-out
    * and a job that has STOPPED. In HTML a coloured block at the very top (inline styles, so Gmail
@@ -666,12 +668,21 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   const ps = postscript ? cleanText(postscript) : null;
   const cap = kind === "morning" ? MORNING_MAX_TEXT_CHARS : MAX_TEXT_CHARS;
 
+  // `decideTitle` (an email that asks one thing, 5 Dec 2026 review sr_mxajdnemyh1e): its own heading, no count, and a
+  // lone ask carries no "1." — a count and a number on a single question read as a form.
+  const askTitle = cleanText(decideTitle ?? "");
+  const decideHead = askTitle || `${DECIDE_HEADING} (${allDecide.length})`;
+  const numberOf = (i) => (askTitle && allDecide.length === 1 ? 0 : i + 1);
   const decideLines = shown.length
-    ? [`${DECIDE_HEADING} (${allDecide.length})`, ...shown.flatMap((c, i) => [...cardText(c, i + 1), ""]), ...(moreLine ? [moreLine] : [])]
+    ? [decideHead, ...shown.flatMap((c, i) => [...cardText(c, numberOf(i)), ""]), ...(moreLine ? [moreLine] : [])]
     : leadLine ? [] : [NOTHING_TO_DECIDE];
   let sectionLines = sectionList.flatMap(sectionText);
-  const detailLines = (list, cutNote) => (list.length || cutNote ? ["", "Details:", ...list.map((d) => (typeof d === "string" ? (/^\d+\. /.test(d) ? `  ${d}` : `- ${d}`) : `${d.heading}`)), ...(cutNote ? [`- ${cutNote}`] : [])] : []);
-  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...detailLines(list, cutNote), "", ...(foot ? [foot, ""] : []), `— ${name}`, ...(ps ? ["", ps] : [])]
+  const boxTitle = cleanText(detailsTitle ?? "") || "Details";
+  // A line that is the only one under its heading is a sentence, not a list of one (5 Dec 2026 review sr_mxajcn5tr010:
+  // eleven headings of one bullet each read as a generated report).
+  const loneAt = (list, i) => typeof list[i] === "string" && typeof list[i - 1] === "object" && list[i - 1] !== null && (i + 1 >= list.length || typeof list[i + 1] !== "string");
+  const detailLines = (list, cutNote) => (list.length || cutNote ? ["", `${boxTitle}:`, ...list.map((d, i) => (typeof d === "string" ? (/^\d+\. /.test(d) ? `  ${d}` : loneAt(list, i) && !(cutNote && i === list.length - 1) ? d : `- ${d}`) : `${d.heading}`)), ...(cutNote ? [`- ${cutNote}`] : [])] : []);
+  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, ...(detailsFirst ? detailLines(list, cutNote) : []), "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...(detailsFirst ? [] : detailLines(list, cutNote)), "", ...(foot ? [foot, ""] : []), `— ${name}`, ...(ps ? ["", ps] : [])]
     .join("\n").replace(/\n{3,}/g, "\n\n");
 
   /*
@@ -721,11 +732,12 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   let detailHtml = "";
   if (detailList.length || cutNote) {
     let open = false;
-    detailHtml += `<div style="margin:12px 0;padding:4px 14px 10px;border:1px solid ${C.line};border-radius:10px;background:#ffffff"><p ${SEC()}>Details</p>`;
+    detailHtml += `<div style="margin:12px 0;padding:4px 14px 10px;border:1px solid ${C.line};border-radius:10px;background:#ffffff"><p ${SEC()}>${esc(boxTitle)}</p>`;
     // One plain line is a sentence, not a list of one (23 Nov 2026 live read: a lone bullet read as a form).
     const lone = detailList.length === 1 && typeof detailList[0] === "string" && !cutNote;
     if (lone) detailHtml += `<p style="margin:0 0 8px">${linkify(detailList[0])}</p>`;
-    for (const d of lone ? [] : detailList) {
+    for (const [i, d] of (lone ? [] : detailList).entries()) {
+      if (typeof d === "string" && loneAt(detailList, i) && !(cutNote && i === detailList.length - 1)) { if (open) { detailHtml += "</ul>"; open = false; } detailHtml += `<p style="margin:0 0 8px">${linkify(d)}</p>`; continue; }
       if (typeof d === "string") { if (!open) { detailHtml += `<ul style="margin:0 0 8px;padding-left:20px">`; open = true; } detailHtml += `<li style="margin:0 0 6px">${linkify(d)}</li>`; }
       else { if (open) { detailHtml += "</ul>"; open = false; } detailHtml += `<p style="margin:12px 0 4px;font-weight:600">${esc(d.heading)}</p>`; }
     }
@@ -735,12 +747,13 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   }
   const html = page(
     bannerHtml + `<div style="background:#ffffff;border-radius:10px;padding:12px 14px;border:1px solid ${C.line}"><p style="margin:0;font-size:16px;line-height:1.45;font-weight:600">${linkify(first)}</p>${notes.map((x) => `<p style="margin:8px 0 0">${linkify(x)}</p>`).join("")}</div>`
+    + (detailsFirst ? detailHtml : "")
     + (shown.length
-      ? `<p ${SEC(C.decideInk)}>${DECIDE_HEADING} (${allDecide.length})</p>${shown.map((c, i) => cardHtml(c, i + 1)).join("")}${moreLine ? `<p style="margin:0 0 8px;font-size:13px;color:${C.muted}">${esc(moreLine)}</p>` : ""}`
+      ? `<p ${SEC(C.decideInk)}>${esc(decideHead)}</p>${shown.map((c, i) => cardHtml(c, numberOf(i))).join("")}${moreLine ? `<p style="margin:0 0 8px;font-size:13px;color:${C.muted}">${esc(moreLine)}</p>` : ""}`
       : leadLine ? "" : `<p style="margin:14px 2px;font-size:14px;color:${C.muted}">${NOTHING_TO_DECIDE}</p>`)
     + (after && after !== first ? `<p style="margin:14px 2px">${linkify(after)}</p>` : "")
     + sectionList.map(sectionHtml).join("")
-    + detailHtml
+    + (detailsFirst ? "" : detailHtml)
     + (foot ? `<p style="margin:16px 2px 0;font-size:13px;color:${C.muted}">${linkify(foot)}</p>` : "")
     + `<p style="margin:12px 2px 0">— ${esc(name)}</p>`
     + (ps ? `<p style="margin:14px 2px 0;font-size:12px;color:${C.muted}">${esc(ps)}</p>` : ""),

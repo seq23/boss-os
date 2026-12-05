@@ -22,9 +22,9 @@
       "carbon": "gemini-4-carbon-medium", "hydrogen": "gemini-4-hydrogen-medium",
       "claude_opus": "claude-opus-5-5-high", "claude_sonnet": "claude-sonnet-5-5-high"
     },
-    "gemini_free": ["gemini-3.1-flash-lite"],
+    "gemini_free": ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3-flash-preview"],
     "workers_ai": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-    "openrouter_free": ["deepseek/deepseek-v4-flash-0731:free", "z-ai/glm-5.2:free"]
+    "openrouter_free": ["nvidia/nemotron-3-ultra-550b-a55b:free", "nvidia/nemotron-3.5-super-vl:free"]
   },
   "geminiKeyPool": [
     "GEMINI_API_KEY", "APM_GEMINI_API_KEY", "AP_GEMINI_API_KEY", "DW_GEMINI_API_KEY",

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mailCounts } from "../scripts/ops/lib/toni-mail.mjs";
+import { countsLine, mailCounts } from "../scripts/ops/lib/toni-mail.mjs";
 import { readMailCounts, workerChecks } from "../scripts/ops/lib/worker-checks.mjs";
 import manifest from "../src/shared/boss/schedule/manifest.json";
 
@@ -22,6 +22,13 @@ describe("mailCounts", () => {
     expect(counts["2026-11-26"]).toEqual({ source: 7, handled: 5, unread: ["personal"] });
     expect(counts["2026-11-20"]).toBeDefined();
     expect(counts["2026-11-10"]).toBeUndefined();
+  });
+
+  it("5 Dec 2026: a mailbox Google slowed is named on the day and the run-log line, never read as full coverage", () => {
+    const counts = mailCounts([box("spry", 176, 176), { ...box("personal", 1702, 396), slowed: true }], {}, NOW);
+    expect(counts["2026-11-26"]).toEqual({ source: 1878, handled: 572, unread: [], slowed: ["personal"] });
+    expect(countsLine("outside-locks", counts, NOW)).toBe("TONI-COUNTS outside-locks 2026-11-26: listed 1878, handled 572, slowed: personal");
+    expect(mailCounts([box("spry", 1, 1)], {}, NOW)["2026-11-26"]).not.toHaveProperty("slowed");
   });
 });
 

@@ -6,6 +6,9 @@ import { shortDate } from "@shared/boss/scorecard/scorecard.mjs";
 import { APART_KINDS } from "@shared/boss/growth/scoreboard.mjs";
 import { ENGINE_LABEL } from "@shared/boss/growth/aiAnswers.mjs";
 import { whenCT } from "@shared/boss/growth/whenCT.mjs";
+import { FOCUS } from "@shared/boss/growth/roster.mjs";
+import { PlaysTable, allPlaysHref } from "../components/Plays";
+import { go } from "../nav";
 
 /**
  * THE GROWTH PAGE (21 Nov 2026). ☰ More → Growth, /?tab=growth. Noelle, Director of Growth.
@@ -65,6 +68,7 @@ export function Growth() {
   };
   return (
     <div data-testid="growth-views">
+      <p className="brain-hint" data-testid="growth-all-plays-link">Every business's plays in one table, with filters: <a href={allPlaysHref} onClick={(ev) => { ev.preventDefault(); go(allPlaysHref); }}>All plays on Noelle's page ›</a></p>
       <div className="seg" role="tablist" aria-label="Growth">
         {VIEWS.map((v) => (
           <button key={v.id} type="button" role="tab" className="seg-btn" aria-selected={view === v.id} data-testid={`growth-tab-${v.id}`} onClick={() => pick(v.id)}>{v.label}</button>
@@ -80,23 +84,60 @@ type PlaybookData = Awaited<ReturnType<typeof api.growthPlaybooks>>;
 function Playbooks({ view }: { view: "playbooks" | "bets" }) {
   const [data, setData] = useState<PlaybookData | null | undefined>(undefined);
   useEffect(() => { api.growthPlaybooks().then(setData).catch(() => setData(null)); }, []);
+  // All plays links each business here (/?tab=growth&business=<key>): open on its card.
+  useEffect(() => {
+    const key = data ? new URLSearchParams(window.location.search).get("business") : null;
+    if (key) jumpTo(key);
+  }, [data]);
   if (data === undefined) return <Loading />;
   if (data === null) return <div className="brains"><p className="brain-summary">The playbooks did not load. Try again in a minute.</p></div>;
   if (view === "bets") return <Bets bets={data.bets} />;
   const written = data.cards.filter((c) => c.playbook).length;
   const blank = data.cards.length - written;
+  const { focus, rest } = focusOrder(data.cards);
   return (
     <div className="brains" data-testid="growth-playbooks">
       <p className="brain-summary" data-testid="growth-playbooks-summary">
         {data.cards.length} {data.cards.length === 1 ? "business" : "businesses"} Noelle grows{blank ? ` · ${blank} without a playbook yet` : ""}
       </p>
+      <label className="field growth-jump">
+        <span>Jump to a business</span>
+        <select value="" data-testid="growth-jump" onChange={(ev) => { if (ev.target.value) jumpTo(ev.target.value); }}>
+          <option value="">Choose one…</option>
+          {[...focus, ...rest].map((c) => <option key={c.key} value={c.key}>{c.label}{FOCUS.includes(c.key) ? " (focus)" : ""}</option>)}
+        </select>
+      </label>
       <p className="brain-hint">Each card is that business's playbook, read from its brain. Add a note on any card: your words are saved as written, dated, at the top of its Sequoia's notes, and Noelle starts her next session for it there. You can also email Simone "note for Noelle: KeepMyProof: …".</p>
-      {data.cards.map((c) => <PlaybookCard key={`${c.brain}:${c.key}`} card={c} />)}
+      {focus.length ? <h2 className="growth-group" data-testid="growth-focus-head">Focus bets</h2> : null}
+      {focus.map((c) => <PlaybookCard key={`${c.brain}:${c.key}`} card={c} />)}
+      {rest.length ? <h2 className="growth-group">On autopilot (tap one to open)</h2> : null}
+      {rest.map((c) => (
+        <details key={`${c.brain}:${c.key}`} className="growth-autopilot" id={`growth-wrap-${c.key}`} data-testid={`growth-autopilot-${c.key}`}>
+          <summary><span className="email-map-business-name">{c.label}</span><span className="row-sub">{c.held ? c.held : c.playbook ? "Open ▾" : "No playbook yet ▾"}</span></summary>
+          <PlaybookCard card={c} />
+        </details>
+      ))}
     </div>
   );
 }
 
-function PlaybookCard({ card }: { card: GrowthCard }) {
+/**
+ * FOCUS BETS FIRST (5 Dec 2026, hostile review item 10). The page used to open on whichever card the brains
+ * listed first (a friend's site) and run 40,000px at 390. The focus bets (FOCUS in roster.mjs) come first, open;
+ * every other business is one closed row; a jump list at the top opens and scrolls to any of them.
+ */
+export function focusOrder<T extends { key: string }>(cards: T[], focus: readonly string[] = FOCUS): { focus: T[]; rest: T[] } {
+  const f = focus.map((k) => cards.find((c) => c.key === k)).filter((c): c is T => Boolean(c));
+  return { focus: f, rest: cards.filter((c) => !focus.includes(c.key)) };
+}
+
+function jumpTo(key: string) {
+  const wrap = document.getElementById(`growth-wrap-${key}`) as HTMLDetailsElement | null;
+  if (wrap) wrap.open = true;
+  (wrap ?? document.getElementById(`growth-card-${key}`))?.scrollIntoView({ block: "start" });
+}
+
+export function PlaybookCard({ card }: { card: GrowthCard }) {
   const [notes, setNotes] = useState(card.notes);
   const [text, setText] = useState("");
   const [state, setState] = useState<{ busy: boolean; said: string | null; error: string | null }>({ busy: false, said: null, error: null });
@@ -114,7 +155,7 @@ function PlaybookCard({ card }: { card: GrowthCard }) {
     }
   };
   return (
-    <section className="scorecard-business" data-testid={`growth-card-${card.key}`}>
+    <section className="scorecard-business" id={`growth-card-${card.key}`} data-testid={`growth-card-${card.key}`}>
       <h2 className="email-map-business-name">{card.label}</h2>
       {card.held ? <p className="brain-hint">{card.held.charAt(0).toUpperCase() + card.held.slice(1)}.</p> : null}
       {card.unread ? <p className="brain-hint brain-warn">Playbook {card.unread}.</p>
@@ -122,6 +163,12 @@ function PlaybookCard({ card }: { card: GrowthCard }) {
         <>
           {card.problem ? <p className="brain-hint brain-warn">{card.problem}.</p> : null}
           {top.length ? <dl className="playbook-fields">{top.map((f) => <FieldRow key={f.name} label={f.label} text={f.text} />)}</dl> : null}
+          {card.plays?.length ? (
+            <details className="brain-expander" data-testid={`plays-fold-${card.key}`}><summary>{plural(card.plays.length, "play")} ▾</summary>
+              <PlaysTable plays={card.plays} business={card.key} />
+            </details>
+          ) : <><h3 className="growth-when">Plays</h3><p className="brain-hint" data-testid={`plays-none-${card.key}`}>No plays written yet.</p></>}
+          {card.playProblems?.length ? <p className="brain-hint brain-warn">{card.playProblems.length === 1 ? "A play line does" : `${card.playProblems.length} play lines do`} not read: {card.playProblems[0]}.</p> : null}
           {rest.length ? (
             <details className="brain-expander"><summary>The whole playbook ▾</summary>
               <dl className="playbook-fields">{rest.map((f) => <FieldRow key={f.name} label={f.label} text={f.text} />)}</dl>
@@ -158,21 +205,40 @@ function PlaybookCard({ card }: { card: GrowthCard }) {
   );
 }
 
+/**
+ * LONG FIELDS FOLD (5 Dec 2026, found live after #723: the focus cards kept the page at 25,920 px at 390, the
+ * KeepMyProof card alone 10,875 px). A field longer than FIELD_FOLD_AT shows its first sentence (or that many
+ * characters, cut at a word) and "Show more ▾"; every word is one tap away, nothing is cut.
+ */
+export const FIELD_FOLD_AT = 220;
+export function foldText(text: string, at = FIELD_FOLD_AT): { head: string; tail: string } {
+  if (text.length <= at) return { head: text, tail: "" };
+  const sentence = /^(.{40,}?[.!?])\s/.exec(text.slice(0, at + 1));
+  const cut = sentence ? sentence[1]!.length : Math.max(text.lastIndexOf(" ", at), 1);
+  return { head: text.slice(0, cut).trim(), tail: text.slice(cut).trim() };
+}
 function FieldRow({ label, text }: { label: string; text: string }) {
-  return <><dt>{label}</dt><dd>{text}</dd></>;
+  const [open, setOpen] = useState(false);
+  const { head, tail } = foldText(text);
+  return (
+    <><dt>{label}</dt><dd>{open || !tail ? text : head}{tail ? (
+      <> <button type="button" className="link-btn" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "Show less ▴" : "Show more ▾"}</button></>
+    ) : null}</dd></>
+  );
 }
 
 function Bets({ bets }: { bets: PlaybookData["bets"] }) {
   return (
     <div className="brains" data-testid="growth-bets">
       <p className="brain-summary" data-testid="growth-bets-summary">{bets.rows.length ? plural(bets.rows.length, "bet") : bets.why}</p>
-      <p className="brain-hint">Each bet will show {bets.columns.map((c) => c.label.toLowerCase()).join(", ")}. Until 1 Jul 2027 bets are judged on reach and intent; money is recorded, never the reason to stop.</p>
-      {bets.rows.length ? (
-        <div className="brain-tablewrap"><table className="brain-table">
-          <thead><tr>{bets.columns.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
-          <tbody>{bets.rows.map((r, i) => <tr key={i}>{bets.columns.map((c) => <td key={c.key}>{r[c.key] ?? ""}</td>)}</tr>)}</tbody>
-        </table></div>
-      ) : null}
+      <p className="brain-hint">Each bet shows {bets.columns.map((c) => c.label.toLowerCase()).join(", ")}. Until 1 Jul 2027 bets are judged on reach and intent; money is recorded, never the reason to stop.</p>
+      {/* One card per bet, every agreed column a line: a phone reads the verdict and judge date without a sideways swipe. */}
+      {bets.rows.map((r, i) => (
+        <section key={i} className="scorecard-business" data-testid="growth-bet">
+          <h2 className="email-map-business-name">{r.business ?? ""} · {r.verdict ?? ""}</h2>
+          <dl className="playbook-fields">{bets.columns.filter((c) => c.key !== "business" && c.key !== "verdict").map((c) => <FieldRow key={c.key} label={c.label} text={r[c.key] || "none yet"} />)}</dl>
+        </section>
+      ))}
     </div>
   );
 }

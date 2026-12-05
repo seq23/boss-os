@@ -45,8 +45,8 @@ describe("the Growth page's playbook cards", () => {
     expect(card.fields.map((f: any) => f.label)).toEqual(["Strategy", "Current bet"]);
     // A business with no Growth entry in its brain yet says so; it never borrows another's.
     expect(r.body.data.cards.find((c: any) => c.key === "keepmyproof")).toMatchObject({ playbook: false, unread: null });
-    expect(r.body.data.bets).toMatchObject({ state: "not_built", rows: [] });
-    expect(r.body.data.bets.why).toMatch(/phase 3/);
+    expect(r.body.data.bets).toMatchObject({ state: "live", rows: [] });
+    expect(r.body.data.bets.why).toBe("No bets yet: Noelle writes each bet here when she starts it.");
   });
 
   it("a brain that cannot be read makes its cards 'not read', never empty", async () => {
@@ -130,5 +130,49 @@ describe("Simone's note_for_noelle (a marked TEST email)", () => {
     await expect(tool({ business: "TEST Business", quote: "TEST words she never wrote" })).resolves.toMatchObject({ ok: false, code: "OWNER_INSTRUCTION_REQUIRED" });
     await expect(tool({ business: "TEST Nobody", quote: "TEST real words" })).resolves.toMatchObject({ ok: false, code: "NO_SUCH_BUSINESS", note: expect.stringMatching(/no business called "TEST Nobody"/) });
     expect(await all(`SELECT id FROM brain_revisions`)).toEqual([]);
+  });
+});
+
+describe("Scooter's reply on Top Barz's held items (a marked TEST email)", () => {
+  const SCOOTER = "scooter-test@example.com";
+  const TOPBARZ = ["", "### TEST Top Barz", "- key: topbarz", "- strategy: TEST strategy", "- sequoia's notes: none yet", "- paused: no", ""].join("\n");
+  async function withScooter(address: string | null) {
+    let md = (await friendsMd()) + TOPBARZ;
+    if (address) md = md.replace(/^## Settled decisions\s*$/m, `## Settled decisions\n- 2026-12-05 — TEST Scooter's email is ${address} — for Top Barz's held items`);
+    await env.DB.prepare(`UPDATE brains SET body_md = ? WHERE slug = 'friends'`).bind(md).run();
+  }
+  function mailFrom(from: string, subject: string, body: string) {
+    const headers = new Headers({ from, subject, "authentication-results": `mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=${from.split("@")[1]}`, "message-id": `<${Math.random().toString(36).slice(2)}@example.com>` });
+    const raw = `From: ${from}\r\nSubject: ${subject}\r\n\r\n${body}`;
+    return { from, to: "noelle@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: raw.length };
+  }
+  const SUBJECT = "Re: TEST Top Barz: 2 thing(s) for this week, yours to say yes to";
+
+  it("files his words verbatim on Top Barz's playbook and runs nothing", async () => {
+    await withScooter(SCOOTER);
+    const r = await handleBossInboundMail(mailFrom(SCOOTER, SUBJECT, "TEST yes to both\n\nOn Sun, Noelle wrote:\n> o1: a page"), env);
+    expect(r).toMatchObject({ outcome: "SCOOTER_REPLY", taskId: null, reply: null });
+    const md = await friendsMd();
+    expect(md).toMatch(/Scooter's reply on the 2 held item\(s\): TEST yes to both/);
+    expect(md).not.toContain("o1: a page");
+  });
+
+  it("his reply to the email's subject since 5 Dec 2026 files the same way (old and new subjects both route)", async () => {
+    await withScooter(SCOOTER);
+    const r = await handleBossInboundMail(mailFrom(SCOOTER, "Re: TEST — Top Barz: 2 post ideas for the week of 7 Dec. Yes, no or changes?", "TEST skip the Instagram one\n\nOn Sun, Noelle wrote:\n> The two ideas"), env);
+    expect(r).toMatchObject({ outcome: "SCOOTER_REPLY", taskId: null, reply: null });
+    expect(await friendsMd()).toMatch(/Scooter's reply on the 2 held item\(s\): TEST skip the Instagram one/);
+  });
+
+  it("anyone else, a brain with no address for him, or another subject is refused as before and files nothing", async () => {
+    await withScooter(SCOOTER);
+    expect(await handleBossInboundMail(mailFrom("someone-test@example.com", SUBJECT, "TEST yes"), env)).toMatchObject({ outcome: "REFUSED_SENDER" });
+    expect(await handleBossInboundMail(mailFrom(SCOOTER, "Re: TEST something else", "TEST yes"), env)).toMatchObject({ outcome: "REFUSED_SENDER" });
+    expect(await friendsMd()).not.toContain("Scooter's reply");
+  });
+  it("with no address for him in the friends brain's Settled decisions, his mail is refused and nothing is filed", async () => {
+    await withScooter(null);
+    expect(await handleBossInboundMail(mailFrom(SCOOTER, SUBJECT, "TEST yes"), env)).toMatchObject({ outcome: "REFUSED_SENDER" });
+    expect(await friendsMd()).not.toContain("Scooter's reply");
   });
 });

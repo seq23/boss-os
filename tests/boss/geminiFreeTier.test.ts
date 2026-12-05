@@ -33,6 +33,11 @@ function stubGemini(answer: (model: string, body: any) => Response) {
   return { calls, other };
 }
 
+/** The free Gemini the grounded walk asks first (chains.json list, ordered inside the lane by the router). */
+const FIRST_FREE = "gemini-3-flash-preview";
+const FIRST_FREE_ID = "mdl_gemini_3_flash_preview_free";
+/** The retired 2.5 model is disabled by migration 0395 and never asked (model plan, 4 Dec 2026). */
+
 const route = (content: string, extra: Record<string, unknown> = {}) => ({
   routeId: "rt_ops_default", lane: "ops", intakeKind: "research", sensitivity: "private", risk: "low",
   messages: [{ role: "user" as const, content }], ...extra,
@@ -45,7 +50,7 @@ beforeEach(async () => {
 describe("4a · Gemini direct, free tier", () => {
   it("only the verified free ids are free; gemini-4-argon and the 3.1 Pro previews never are", () => {
     for (const slug of GEMINI_FREE_MODELS) expect(routeIsBilled("bk_gemini", slug)).toBe(false);
-    for (const slug of ["gemini-4-argon", "gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools", "gemini-2.5-pro", "gemini-2.5-flash-lite"]) {
+    for (const slug of ["gemini-4-argon", "gemini-3.1-pro-preview", "gemini-3.1-pro-preview-customtools", "gemini-2.5-pro", "gemini-2.5-flash-lite", "gemini-2.5-flash"]) {
       expect(routeIsBilled("bk_gemini", slug)).toBe(true);
     }
     // The same models through OpenRouter stay paid.
@@ -54,7 +59,11 @@ describe("4a · Gemini direct, free tier", () => {
 
   it("every Gemini row trains on prompts, and the backend reaches one host", async () => {
     const rows = (await env.DB.prepare(`SELECT slug, data_use FROM models WHERE provider_id = 'prv_gemini'`).all<any>()).results;
-    expect(rows.map((r) => r.slug).sort()).toEqual([...GEMINI_FREE_MODELS].sort());
+    const live = (await env.DB.prepare(`SELECT slug FROM models WHERE provider_id = 'prv_gemini' AND enabled = 1`).all<any>()).results;
+    // The live rows are exactly chains.json's free Gemini list; the retired 2.5 row stays, disabled (0395).
+    expect(live.map((r) => r.slug).sort()).toEqual([...GEMINI_FREE_MODELS].sort());
+    expect(rows.map((r) => r.slug)).toContain("gemini-2.5-flash");
+    expect(GEMINI_FREE_MODELS).not.toContain("gemini-2.5-flash");
     expect(new Set(rows.map((r) => r.data_use))).toEqual(new Set(["TRAINS_ON_PROMPTS"]));
     expect(GEMINI_HOST).toBe("https://generativelanguage.googleapis.com/v1beta");
     expect((await row<any>(`SELECT status FROM execution_backends WHERE id = 'bk_openai'`))!.status).not.toBe("enabled");
@@ -81,12 +90,12 @@ describe("meeting-prep research: Google-grounded, then their pages, then a named
   const who = { name: "Pat Example", email: "pat@familyoffice.example", firm: "Example Family Office", domain: "familyoffice.example", today: "2026-11-04" };
   const GROUNDED = '```json\n{"found":true,"title":{"text":"Managing Director","url":"https://news.example/pat"},"firm":{"text":"Example Family Office","url":"https://made-up.example/never-returned"},"background":null,"focus":null,"upcoming":[]}\n```';
 
-  it("grounded on gemini-2.5-flash: only facts on a page Google returned survive", async () => {
+  it("grounded on a free Gemini: only facts on a page Google returned survive", async () => {
     const g = stubGemini(() => geminiAnswer(GROUNDED, [{ uri: "https://news.example/pat", title: "News" }]));
     const r = await researchPerson(withKey(), who, async () => { throw new Error("no browsing needed"); });
     expect(r.ok).toBe(true);
     expect(r.via).toBe("google_search");
-    expect(g.calls).toEqual([{ model: "gemini-2.5-flash", grounded: true }]);
+    expect(g.calls).toEqual([{ model: FIRST_FREE, grounded: true }]);
     expect(r.json.title).toEqual({ text: "Managing Director", url: "https://news.example/pat" });
     expect(r.json.firm).toBeNull(); // its link was never a page Google returned: dropped, not written from memory
   });
@@ -113,20 +122,20 @@ describe("meeting-prep research: Google-grounded, then their pages, then a named
     expect(r.why).toMatch(/their website \(familyoffice.example\) could not be read/);
   });
 
-  // Loop olp_m6mnjapa3tdhv3d3: gemini-2.5-flash retires 1 Dec 2026. Its errors must not end prep.
+  // Loop olp_m6mnjapa3tdhv3d3: a retired free model's errors must not end prep.
   const PAGE2 = "Example Family Office invests in late-stage software. Pat Example, Managing Director, leads secondaries. ".repeat(4);
   const WRITTEN = '```json\n{"found":true,"title":{"text":"Managing Director","url":"https://familyoffice.example/team"},"firm":null,"background":null,"focus":null,"upcoming":[]}\n```';
   const readsPages = async (_e: unknown, url: string) => ({ ok: url.endsWith("/team"), text: PAGE2, finalUrl: url });
 
-  it("2.5-flash retired (404): the next free Gemini writes the prep from their pages", async () => {
-    const g = stubGemini((model, body) => (model === "gemini-2.5-flash" ? new Response("models/gemini-2.5-flash is not found for API version v1beta", { status: 404 })
+  it("the first free model retired (404): the next free Gemini writes the prep from their pages", async () => {
+    const g = stubGemini((model, body) => (model === FIRST_FREE ? new Response(`models/${FIRST_FREE} is not found for API version v1beta`, { status: 404 })
       : body.tools?.some((t: any) => t.google_search) ? new Response("quota", { status: 429 }) : geminiAnswer(WRITTEN)));
     const r = await researchPerson(withKey(), who, readsPages);
     expect(r).toMatchObject({ ok: true, via: "their_pages" });
     expect(r.json.title.url).toBe("https://familyoffice.example/team");
-    const writers = g.calls.filter((c) => c.model !== "gemini-2.5-flash" && !c.grounded);
+    const writers = g.calls.filter((c) => c.model !== FIRST_FREE && !c.grounded);
     expect(writers.length).toBeGreaterThan(0);
-    expect(["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3-flash-preview"]).toContain(writers[0]!.model);
+    expect(["gemini-3.8-flash", "gemini-3.6-flash"]).toContain(writers[0]!.model);
     expect(writers[0]!.grounded).toBe(false);
     for (const c of g.calls.filter((x) => x.grounded)) expect(GEMINI_FREE_MODELS as readonly string[]).toContain(c.model); // never a billed grounded search
   });
@@ -144,7 +153,7 @@ describe("meeting-prep research: Google-grounded, then their pages, then a named
     });
     const r = await researchPerson(e, who, readsPages);
     expect(r).toMatchObject({ ok: true, via: "their_pages" });
-    expect(gem.length).toBeGreaterThan(1); // 2.5-flash, then the next free Gemini models, before OpenRouter
+    expect(gem.length).toBeGreaterThan(1); // the free Gemini models, before OpenRouter
     expect(or.length).toBeGreaterThan(0);
     for (const m of or) expect(m).toMatch(/:free$/);
   });
@@ -170,27 +179,27 @@ describe("free Google-grounded search: the key's answers decide which model is a
   const SRC = [{ uri: "https://news.example/gardens", title: "News" }];
 
   beforeEach(async () => {
-    await env.DB.exec("UPDATE models SET enabled = 1 WHERE provider_id = 'prv_gemini'; DELETE FROM model_job_outcome WHERE task_kind = 'grounded_search';");
+    await env.DB.exec("UPDATE models SET enabled = 1 WHERE provider_id = 'prv_gemini' AND id <> 'mdl_gemini_25_flash_free'; DELETE FROM model_job_outcome WHERE task_kind = 'grounded_search';");
   });
 
   it("the first model is retired (404): it is dropped for good and the next free model answers with sources", async () => {
-    const g = stubGemini((model) => (model === "gemini-2.5-flash" ? new Response("models/gemini-2.5-flash is no longer available to new users", { status: 404 }) : geminiAnswer("Rules changed in March.", SRC)));
+    const g = stubGemini((model) => (model === FIRST_FREE ? new Response(`models/${FIRST_FREE} is no longer available to new users`, { status: 404 }) : geminiAnswer("Rules changed in March.", SRC)));
     const r = await routeCompletion(withKey(), grounded("tsk_ground_retired"));
     expect(r.text).toBe("Rules changed in March.");
     expect(r.sources?.map((x) => x.url)).toEqual(["https://news.example/gardens"]);
-    expect(await enabled("mdl_gemini_25_flash_free")).toBe(0);
+    expect(await enabled(FIRST_FREE_ID)).toBe(0);
 
     g.calls.length = 0;
     await routeCompletion(withKey(), grounded("tsk_ground_retired_2"));
-    expect(g.calls.map((c) => c.model)).not.toContain("gemini-2.5-flash"); // never asked again
+    expect(g.calls.map((c) => c.model)).not.toContain(FIRST_FREE); // never asked again
   });
 
   it("a model whose grounding is out for today (429) is passed over until the reset, and stays enabled", async () => {
-    const capped = "gemini-2.5-flash";
+    const capped = FIRST_FREE;
     const g = stubGemini((model) => (model === capped ? new Response("RESOURCE_EXHAUSTED", { status: 429 }) : geminiAnswer("Rules changed in March.", SRC)));
     await routeCompletion(withKey(), grounded("tsk_ground_capped"));
     expect(g.calls[0]).toEqual({ model: capped, grounded: true });
-    expect(await enabled("mdl_gemini_25_flash_free")).toBe(1);
+    expect(await enabled(FIRST_FREE_ID)).toBe(1);
 
     g.calls.length = 0;
     const r = await routeCompletion(withKey(), grounded("tsk_ground_capped_2"));

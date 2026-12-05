@@ -25,12 +25,16 @@
  *                                            (her sandbox cannot read this repo, so it imports nothing from it)
  */
 import { execFile } from "node:child_process";
+import { NOELLE_MODE } from "../../src/shared/boss/growth/weekly.mjs";
 import { createServer } from "node:net";
-import { appendFileSync, chmodSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { sourceLane } from "./lib/noelle-tasks.mjs";
+import { VERSION_RE } from "../../src/shared/boss/growth/bets.mjs";
+import { REPO_BUSINESS } from "./noelle-guard.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const MAX_REQUESTS = 300;
@@ -47,10 +51,14 @@ export const VERBS = Object.freeze({
   notice: { n: [4], via: "noelle" },
   ledger: { n: [4, 5], via: "noelle" },
   backlinks: { n: [2], files: [1], via: "noelle" },
+  bet: { n: [1], files: [0], via: "noelle" },
   "search-console": { n: [2], via: "noelle" },
   "post-results": { n: [2], via: "noelle" },
   "reply-draft": { n: [1], files: [0], via: "noelle" },
   "threads-post": { n: [0], via: "noelle" },
+  // Her model tasks (lib/noelle-tasks.mjs): read <task> <business> <instruction> <source file>, draft the same.
+  read: { n: [4], files: [3], via: "noelle", lane: true },
+  draft: { n: [4], files: [3], via: "noelle", lane: true },
   "push-branch": { n: [2], via: "github" },
   "open-pr": { n: [4], files: [3], via: "github" },
   "land-after": { n: [5], via: "land" },
@@ -59,6 +67,53 @@ export const VERBS = Object.freeze({
 export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !== "land-after").join("|")} …  ·  land-after <pr> --task noelle-<job> --repo seq23/<repo>`;
 
 const stopLine = (code, why) => `NAMED STOP [${code}] ${why}\nOUTPUT 0`;
+
+/**
+ * VERSION RECEIPTS (Noelle phase 3, step 4): every outward verb carries the playbook version her session was handed,
+ * as its last two arguments `--playbook pb:<business>:<12 hex>`. The broker checks it against the versions issued at
+ * this wake (guard/playbooks.json, written outside her sandbox by noelle.mjs plan): missing, malformed, not issued,
+ * held on the map, or for another business than the one acted on (open-pr: the repo is that business's in
+ * REPO_BUSINESS, noelle-guard.mjs) is refused, and nothing runs. An unreadable issue
+ * file refuses too (fail closed). The receipt reaches the verb as NOELLE_PLAYBOOK, so the act is stored with it.
+ */
+export const RECEIPT_VERBS = Object.freeze(["notice", "ledger", "bet", "backlinks", "open-pr", "threads-post"]);
+const RECEIPT_RE = VERSION_RE;
+
+/** { argv (receipt stripped), version } or { refusal }. `issued` is guard/playbooks.json parsed, or null when unread. */
+export function checkReceipt(req, issued, mode = NOELLE_MODE) {
+  const [verb, ...args] = req.argv;
+  if (!RECEIPT_VERBS.includes(verb)) return { argv: req.argv, version: null };
+  // Switched off with the daily sessions (her ruling 5 Dec 2026; a flag, kept): a receipt given is passed on, none is asked.
+  if (!mode.receipts) return args.at(-2) === "--playbook" ? { argv: [verb, ...args.slice(0, -2)], version: VERSION_RE.test(String(args.at(-1))) ? args.at(-1) : null } : { argv: req.argv, version: null };
+  const refuse = (why) => ({ refusal: stopLine("PLAYBOOK_RECEIPT", `${verb}: ${why}`) });
+  if (args.length < 2 || args.at(-2) !== "--playbook") return refuse("add --playbook <the version your session was handed> as the last two arguments");
+  const version = args.at(-1);
+  const m = RECEIPT_RE.exec(version);
+  if (!m) return refuse("the version is pb:<business>:<12 hex>, as your session was handed it");
+  const book = issued?.playbooks;
+  if (!book || typeof book !== "object") return refuse("this wake's playbook versions could not be read, so nothing outward runs (fail closed)");
+  const mine = Object.hasOwn(book, m[1]) ? book[m[1]] : null;
+  if (!mine || mine.version !== version) return refuse(`${version} was not issued at this wake; use the version in your session's playbook`);
+  if (mine.held) return { refusal: stopLine("PLAYBOOK_HELD", `${verb}: ${m[1]} is held on the business map; nothing is acted on for it`) };
+  const rest = args.slice(0, -2);
+  if (["notice", "ledger", "backlinks"].includes(verb) && rest[0] !== m[1]) return refuse(`the receipt is ${m[1]}'s, but this acts for "${String(rest[0] ?? "").slice(0, 60)}"`);
+  if (verb === "open-pr") {
+    const owners = Object.hasOwn(REPO_BUSINESS, rest[0]) ? REPO_BUSINESS[rest[0]] : [];
+    if (!owners.includes("*") && !owners.includes(m[1])) return refuse(`the receipt is ${m[1]}'s, but ${String(rest[0] ?? "").slice(0, 60)} is ${owners.length ? owners.join(" or ") : "no business"}'s repo`);
+  }
+  if (verb === "bet") {
+    let body = null;
+    try { body = JSON.parse(Buffer.from(String(req.files?.["0"] ?? ""), "base64").toString("utf8")); } catch { body = null; }
+    if (!body || body.playbook !== version) return refuse("the bet file's \"playbook\" is the same version as --playbook");
+    if (body.action === "open" && body.business !== m[1]) return refuse(`the receipt is ${m[1]}'s, but the bet opens for "${String(body.business ?? "").slice(0, 60)}"`);
+  }
+  return { argv: [verb, ...rest], version };
+}
+
+/** guard/playbooks.json, or null when it cannot be read. */
+export function readIssued(guardDir) {
+  try { return JSON.parse(readFileSync(join(guardDir, "playbooks.json"), "utf8")); } catch { return null; }
+}
 
 /** The request's shape, before anything runs. Returns null when it is fine, else the refusal text. */
 export function shapeProblem(req) {
@@ -109,7 +164,10 @@ export function plan(verb, args, { repo = REPO } = {}) {
  * The daemon's handler: shape → Simone's control → the verb. deps (tests): run(cmd, args, opts), control(), inbox, log.
  * Returns {code, out}.
  */
-export async function handle(req, deps) {
+export async function handle(raw, deps) {
+  const receipt = raw && Array.isArray(raw.argv) && raw.argv.every((a) => typeof a === "string") ? checkReceipt(raw, (deps.issued ?? (() => null))(), deps.mode ?? NOELLE_MODE) : { argv: raw?.argv, version: null };
+  if (receipt.refusal) return { code: 2, out: receipt.refusal };
+  const req = receipt.version ? { ...raw, argv: receipt.argv } : raw;
   const bad = shapeProblem(req);
   if (bad) return { code: 2, out: bad };
   const { state, caps } = await deps.control();
@@ -143,7 +201,10 @@ export async function handle(req, deps) {
       return await deps.run(join(deps.home ?? homedir(), "bin", "land-after"), [given[0], "--task", given[2], "--repo", given[4]], { cwd: deps.home ?? homedir() });
     }
     const [cmd, argv, cwd] = plan(verb, args, deps);
-    return await deps.run(cmd, argv, { cwd, fileRoots: box });
+    // Where her source sits decides whether a free lane may read it, proven here (outside her sandbox) from the path
+    // she named and the bytes she sent; noelle.mjs reads anything but "open" as private (fail closed).
+    const lane = spec.lane ? (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") }) : null;
+    return await deps.run(cmd, argv, { cwd, fileRoots: box, ...(lane ? { sourceLane: lane.lane } : {}), ...(receipt.version ? { playbook: receipt.version } : {}) });
   } finally {
     if (box) rmSync(box, { recursive: true, force: true });
   }
@@ -170,9 +231,10 @@ export function serve(sock, env = process.env) {
   const logFile = env.NOELLE_BROKER_LOG ?? join(homedir(), "Library", "Logs", "noelle", "broker.log");
   const counts = new Map();
   let cached = null;
-  const run = (cmd, args, { cwd, fileRoots }) => spawnVerb(cmd, args, { cwd, env: cleanEnv(env, fileRoots ? { NOELLE_FILE_ROOTS: fileRoots } : {}) });
+  const run = (cmd, args, { cwd, fileRoots, sourceLane: lane, playbook }) => spawnVerb(cmd, args, { cwd, env: cleanEnv(env, { ...(fileRoots ? { NOELLE_FILE_ROOTS: fileRoots } : {}), ...(lane ? { NOELLE_SOURCE_LANE: lane } : {}), ...(playbook ? { NOELLE_PLAYBOOK: playbook } : {}) }) });
+  const guardDir = env.NOELLE_GUARD_DIR ?? join(homedir(), ".boss-os", "noelle", "guard");
   const deps = {
-    inbox, repo: REPO, home: env.HOME ?? homedir(), run,
+    inbox, repo: REPO, home: env.HOME ?? homedir(), run, issued: () => readIssued(guardDir),
     count: (verb) => verb ? (counts.get(verb) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0),
     bump: (verb) => { counts.set(verb, (counts.get(verb) ?? 0) + 1); },
     control: async () => {

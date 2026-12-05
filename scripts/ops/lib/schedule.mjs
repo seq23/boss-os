@@ -381,7 +381,27 @@ export function cronProblems(m, repo, files, utcOffset = chicagoOffset()) {
     if (!sameSlots(real, want)) out.push(`${r.id}: says ${want.join(" + ")}, but its crons fire ${real.join(" + ")} Central now`);
   }
   const scheduled = new Set(files.filter((f) => f.crons.length).map((f) => f.file));
-  for (const r of rows) if (r.trigger.clock !== "worker" && !scheduled.has(r.trigger.file)) out.push(`${r.id}: ${repo}/${r.trigger.file} has no schedule any more (or is gone/disabled)`);
+  for (const r of rows) if (r.trigger.clock !== "worker" && !r.paused && !scheduled.has(r.trigger.file)) out.push(`${r.id}: ${repo}/${r.trigger.file} has no schedule any more (or is gone/disabled)`);
+  return out;
+}
+
+/**
+ * PAUSED ON THE PAGE = SWITCHED OFF ON GITHUB (4 Dec 2026: her pauses were made with `gh workflow disable`, and the
+ * Schedule page still showed those jobs running). A row's `paused` (why, in words) must agree with the workflow's live
+ * state: a paused row whose workflow is switched on, or a switched-off workflow whose row is not paused, is a problem.
+ * `disabled` is the repo's switched-off workflow paths (disabledWorkflows); null = not read, which is a problem of its
+ * own, never "all running". Pure.
+ */
+export function pausedProblems(m, repo, disabled) {
+  const rows = m.rows.filter((r) => r.trigger?.repo === repo && /^\.github\/workflows\//.test(r.trigger.file ?? ""));
+  if (!rows.length) return [];
+  if (!disabled) return [`${repo}: which workflows are switched off could not be read from GitHub, so ${rows.length} row(s)' paused state is unchecked`];
+  const out = [];
+  for (const r of rows) {
+    const off = disabled.has(r.trigger.file);
+    if (r.paused && !off) out.push(`${r.id}: the Schedule page shows it paused, but ${repo}/${r.trigger.file} is switched on on GitHub`);
+    if (!r.paused && off) out.push(`${r.id}: ${repo}/${r.trigger.file} is switched off on GitHub, but the Schedule page shows it running; give the row paused (why)`);
+  }
   return out;
 }
 
@@ -425,12 +445,13 @@ export function repoCronFiles(repo, root, { fetch = true, disabled = new Set() }
   return out;
 }
 
-/** Workflows GitHub has switched off in a repo (paths). Empty when gh cannot answer. */
+/** Workflows GitHub has switched off in a repo (paths). null when gh cannot answer: unknown, never "none off". */
 export function disabledWorkflows(owner, repo) {
   try {
     const j = ghApiRetrying(`repos/${owner}/${repo}/actions/workflows?per_page=100`);
-    return new Set((j.workflows ?? []).filter((w) => w.state !== "active").map((w) => w.path));
-  } catch { return new Set(); }
+    if (!Array.isArray(j?.workflows)) return null;
+    return new Set(j.workflows.filter((w) => w.state !== "active").map((w) => w.path));
+  } catch { return null; }
 }
 
 /**

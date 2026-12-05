@@ -1280,9 +1280,9 @@ echo "Installed $AIV_LABEL — daily 12:00 Central tick (LIGHT), weekly Tuesday 
 # scripts/ops/noelle.sh starts Claude Code as Noelle in ~/Work/noelle (builder tools, the rules file, skills) inside
 # Claude Code's OS sandbox (scripts/ops/lib/noelle-sandbox.sh); her guard scripts/ops/noelle-guard.mjs holds the
 # checks judged by name. A TICK EVERY 30 MINUTES, ANY: each tick claims a call
-# from Sequoia (10:00-22:59 Central, answered within 30 minutes) or asks `noelle.mjs due` and runs only at today's
-# slot (10:00-20:58, never on the hour), or two hours after a stopped run. No duty row: the Worker's 22:05 watch
-# (duty_growth_director) names a day with no recorded run. Free ladder: Claude, then Codex (ai-run); with both
+# from Sequoia (10:00-22:59 Central, answered within 30 minutes) or asks `noelle.mjs due` and runs only on Sundays at the
+# day's slot (10:00-20:58, never on the hour; no daily run since 5 Dec 2026), or two hours after a stopped run. No duty
+# row: the Worker's 22:05 watch (duty_growth_director) names a Sunday with no recorded run. Free ladder: Claude, then Codex (ai-run); with both
 # out, her call is answered by the Boss OS ladder (Workers AI, then Gemini).
 NOELLE_LABEL="com.seq.boss-noelle"
 NOELLE_PLIST="$HOME/Library/LaunchAgents/$NOELLE_LABEL.plist"
@@ -1314,7 +1314,7 @@ cat > "$NOELLE_PLIST" <<NOELLEEOF
 NOELLEEOF
 lint_plist "$NOELLE_PLIST"
 reload_plist "$NOELLE_PLIST"
-echo "Installed $NOELLE_LABEL — a tick every 30 minutes (ANY): her calls 10:00-22:59, her run once a day at its slot."
+echo "Installed $NOELLE_LABEL — a tick every 30 minutes (ANY): her calls 10:00-22:59, her weekly run Sundays at its slot (no daily run)."
 
 # ─── Danielle's on-demand repo-change lane ───────────────────────────────────
 #
@@ -2094,7 +2094,7 @@ require_loaded "$REST_LABEL"
 [ -f "$REPO/scripts/ops/ahrefs-audit-fix-prompt.md" ] || missing="$missing scripts/ops/ahrefs-audit-fix-prompt.md"
 [ -L "$HOME/bin/ai-visibility.sh" ] || missing="$missing ~/bin/ai-visibility.sh(symlink)"
 [ -L "$HOME/bin/noelle.sh" ] || missing="$missing ~/bin/noelle.sh(symlink)"
-[ -f "$REPO/scripts/ops/noelle/persona.md" ] || missing="$missing scripts/ops/noelle/persona.md"
+[ -f "$REPO/scripts/ops/noelle/charter.md" ] || missing="$missing scripts/ops/noelle/charter.md"
 [ -f "$REPO/scripts/ops/noelle-guard.mjs" ] || missing="$missing scripts/ops/noelle-guard.mjs"
 [ -f "$REPO/scripts/ops/ai-visibility-prompt.md" ] || missing="$missing scripts/ops/ai-visibility-prompt.md"
 [ -s "$REPO/scripts/ops/ai-visibility-permissions.json" ] || missing="$missing scripts/ops/ai-visibility-permissions.json"

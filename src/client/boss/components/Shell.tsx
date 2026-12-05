@@ -140,15 +140,33 @@ const LABELS: Record<TabId, string> = {
 /*
  * FIVE TABS AND "☰ MORE" (owner approved the new Today, 31 Oct 2026). Nine tabs in two rows took
  * ~250 of the phone's 844px. Today, Inbox, Capital and Spirit stay one tap away; Team, Brains, Email Map (31 Oct 2026), Social Map (8 Nov 2026), Repos, Domains, Sites and Accounts (8 Nov 2026, read in that order), Schedule (1 Nov 2026), Validators (1 Nov 2026), Memory,
- * Trading, Vault, Systems and Operations (the settings) are in "☰ More", two taps away.
+ * Trading, Vault, Systems and Settings are in "☰ More", two taps away (grouped 5 Dec 2026, below).
  */
 export const PRIMARY_TABS: readonly TabId[] = ["today", "inbox", "capital", "spirit"];
-export const MORE_TABS: readonly TabId[] = ["team", "brains", "repos", "domains", "sites", "accounts", "emails", "social", "schedule", "scorecard", "growth", "loops", "decided", "updates", "validators", "memory", "trading", "vault", "systems", "succession"];
+/*
+ * ☰ MORE IN FOUR GROUPS (her yes to the layout, 5 Dec 2026; hostile review item 11). It opens on the
+ * team's faces (each opens that teammate's page), then Growth and Team first, so Growth and any
+ * teammate are two taps from Today. Memory (empty) and Trading (paper only) are folded into Systems,
+ * which links to both; their addresses (/?tab=memory, /?tab=trading) still open them.
+ */
+export const MORE_GROUPS: readonly { label: string; tabs: readonly TabId[] }[] = [
+  { label: "People & growth", tabs: ["growth", "team", "decided", "updates", "loops"] },
+  { label: "Maps", tabs: ["brains", "repos", "domains", "sites", "accounts", "emails", "social", "schedule"] },
+  { label: "Health", tabs: ["scorecard", "validators", "systems", "vault"] },
+  { label: "Rarely", tabs: ["succession"] },
+];
+/** Reached from Systems, not tiled in More. */
+export const IN_SYSTEMS: readonly TabId[] = ["memory", "trading"];
+export const MORE_TABS: readonly TabId[] = [...MORE_GROUPS.flatMap((g) => g.tabs), ...IN_SYSTEMS];
 
 export function Shell({
   tab, onTab, title, lane, pending, onSettings, settingsOpen, offline, waiting, onBack, children,
-  needsYou = 0, onTellSimone, sheet = null,
+  needsYou = 0, onTellSimone, sheet = null, backLabel = "← Back to Today", moreTop,
 }: {
+  /** The one Back's words: "← Back to Today", or "← Back to Your team" on a teammate's page. */
+  backLabel?: string;
+  /** Drawn at the top of ☰ More (the team's faces); `close` shuts the panel. */
+  moreTop?: (close: () => void) => ReactNode;
   /** Today's one "needs you" count (/practice/list), on the Today tab. */
   needsYou?: number;
   /** The "✎ Tell Simone" button, on every tab. */
@@ -228,7 +246,7 @@ export function Shell({
       <main className="page">
         {onBack && (
           <div className="page-back">
-            <button className="btn btn-small" onClick={onBack} data-testid="back-to-today">← Back to Today</button>
+            <button className="btn btn-small" onClick={onBack} data-testid="back-to-today">{backLabel}</button>
           </div>
         )}
         {children}
@@ -261,12 +279,22 @@ export function Shell({
       <nav className="tabs" aria-label="Sections" ref={navRef}>
         {moreOpen && (
           <div className="more-panel" data-testid="more-panel">
-            {MORE_TABS.map((id) => (
-              <button key={id} className="more-item" aria-current={tab === id ? "page" : undefined} onClick={() => { setMoreOpen(false); onTab(id); }}>
-                {LABELS[id]}
-              </button>
+            {moreTop?.(() => setMoreOpen(false))}
+            {MORE_GROUPS.map((g) => (
+              <section key={g.label} className="more-group" aria-label={g.label}>
+                <p className="more-group-label">{g.label}</p>
+                <div className="more-grid">
+                  {g.tabs.map((id) => (
+                    <button key={id} className="more-item" aria-current={tab === id ? "page" : undefined} onClick={() => { setMoreOpen(false); onTab(id); }}>
+                      {LABELS[id]}
+                    </button>
+                  ))}
+                  {g.label === "Rarely" && (
+                    <button className="more-item" aria-label="Open settings" aria-current={settingsOpen ? "page" : undefined} onClick={() => { setMoreOpen(false); onSettings(); }}>Settings</button>
+                  )}
+                </div>
+              </section>
             ))}
-            <button className="more-item" aria-label="Open settings" onClick={() => { setMoreOpen(false); onSettings(); }}>Operations</button>
           </div>
         )}
         {PRIMARY_TABS.map((id) => (

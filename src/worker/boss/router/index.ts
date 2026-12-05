@@ -5,6 +5,8 @@ import { getBool, getSetting } from "../lib/settings";
 import { AppError } from "../lib/http";
 import { costPolicy, DEFAULT_MODEL_ACCESS } from "../../../shared/boss/governance";
 import { orderCandidates, vendorFamily } from "../../../shared/boss/router/candidateOrder.mjs";
+import { planLaneOf, planPosition } from "../../../shared/boss/router/planOrder.mjs";
+import { normalizeKind } from "../../../shared/models/chains.mjs";
 import { ATTEMPT_DEADLINE_MS, CHAIN_BUDGET_MS, nextAttemptDeadlineMs, RESEARCH_ATTEMPT_DEADLINE_MS } from "./deadlines";
 import { ProviderCallError, WEB_SEARCH_CALL_MICROS, type ChatMessage } from "./types";
 import { evaluateModel, estimateCostMicros, type ModelRow, type RouteStage } from "./policy";
@@ -207,6 +209,11 @@ export interface RouteRequest {
    * instead of landing a bad answer. A paid answer is never discarded here; its caller checks it.
    */
   accept?: (text: string) => string | null;
+  /**
+   * THE KIND OF WORK (model plan, src/shared/models/chains.json): the continuity candidates are tried in
+   * that kind's lane order. Default 3, reading and sorting; an unknown kind is refused before any call.
+   */
+  kind?: string | number;
 }
 
 export interface RouteResult {
@@ -443,6 +450,11 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
       "Check the brain's private marks: each opening mark needs its closing one.");
   }
   const db = env.DB;
+  const kind = normalizeKind(opts.kind);
+  if (!kind) {
+    throw new RoutingBlocked(`UNKNOWN_KIND: ${String(opts.kind)} is not a kind of work in the model plan, so nothing was sent`, "blocked_policy",
+      "Pass a kind from src/shared/models/chains.json (1-5), or none for reading and sorting.");
+  }
   await rollBudgetWindows(db);
 
   const risk = opts.risk ?? "low";
@@ -642,6 +654,13 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
   const RANK_WEIGHT = 1_000_000_000;
   // Smaller than one experience step, larger than any price estimate (100,000,000 micros = $100).
   const VENDOR_WEIGHT = 100_000_000;
+  // THE MODEL PLAN'S ORDER IS THE OUTERMOST KEY (4 Dec 2026): a row's lane place in its kind's chain
+  // (chains.json, planOrder.mjs). Experience, vendor and price only order rows inside one lane.
+  const PLAN_WEIGHT = 10 * RANK_WEIGHT;
+  const laneOf = (m: ModelRow) => {
+    const b = WIRING_BY_PROVIDER.get(m.provider_id)?.backendId;
+    return planLaneOf(b, m.slug, !b || routeIsBilled(b, m.slug));
+  };
   const continuity = orderCandidates(
     await loadContinuityModels(db, declaredIds),
     (m) => {
@@ -654,7 +673,7 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
       const r = promotable ? experienceRank(exp) : Math.max(1, experienceRank(exp));
       // Billed routes only: a free route keeps its place above every paid one.
       const vendor = opts.preferStrongVendors && price > 0 ? vendorFamily(m) * VENDOR_WEIGHT : 0;
-      return r * RANK_WEIGHT + vendor + price;
+      return planPosition(kind, laneOf(m)) * PLAN_WEIGHT + r * RANK_WEIGHT + vendor + price;
     },
   );
 
@@ -682,7 +701,9 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
   const memory = await freeMemory(db, opts.intakeKind ?? null);
   const isFreeRow = (m: ModelRow) => { const b = WIRING_BY_PROVIDER.get(m.provider_id)?.backendId; return Boolean(b) && !routeIsBilled(b!, m.slug); };
   const winnerAt = memory.lastWinner ? assembled.findIndex((c) => c.tier === "continuity" && c.model.id === memory.lastWinner && isFreeRow(c.model)) : -1;
-  const firstFreeAt = assembled.findIndex((c) => c.tier === "continuity" && isFreeRow(c.model));
+  // Inside its own plan lane only: the last winner never jumps a lane the plan puts before it.
+  const winnerLane = winnerAt >= 0 ? laneOf(assembled[winnerAt]!.model) : null;
+  const firstFreeAt = assembled.findIndex((c) => c.tier === "continuity" && isFreeRow(c.model) && laneOf(c.model) === winnerLane);
   if (winnerAt > firstFreeAt && firstFreeAt >= 0) assembled.splice(firstFreeAt, 0, ...assembled.splice(winnerAt, 1));
   // A grounded search passes over the models that refused grounding since today's reset (experience.ts).
   const groundingOut = opts.webSearch ? await groundingOutToday(db) : new Set<string>();

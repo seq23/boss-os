@@ -32,7 +32,7 @@ type ReaderProvider = "gemini" | "workers-ai" | "openrouter";
 const PROVIDER: Record<FreeLane, ReaderProvider> = {
   gemini_free: "gemini", workers_ai_cf2: "workers-ai", workers_ai_main: "workers-ai", openrouter_free: "openrouter",
 };
-const WORKERS = ["monique", "toni", "danielle", "zora", "camille", "kendra", "imani"] as const;
+const WORKERS = ["monique", "toni", "danielle", "zora", "camille", "kendra", "imani", "noelle"] as const;
 type WorkerName = typeof WORKERS[number];
 
 export interface WorkerReadingCredentials {

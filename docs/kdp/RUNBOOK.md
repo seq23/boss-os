@@ -1,5 +1,10 @@
 # Kindle publishing: Simone's runbook
 
+> **PAUSED since 5 Dec 2026 (her ruling, spry brain → KDP): handed to Noelle.** The `kdp` unit on
+> `src/shared/boss/business-map.json` is `paused`: the publish run skips (`SKIPPED [PAUSED_BY_OWNER]`, no Chrome, no
+> sign-in ask), the KDP Scorecard rows and Kindle-title approvals stay out of her morning email. To restart, set the
+> unit back to `live` and resume `duty_kdp_publish` on its employee page (it was paused there before 5 Dec).
+
 Kindle publishing is one part of Simone’s [Chief of Staff role](../boss/OPERATIONS.md#simone-the-chief-of-staff).
 She follows upkeep and new batches through to what readers can actually find on Kindle.
 The strategy is in the spry brain (Company › "KDP strategy (approved 8 Nov 2026)"). This page

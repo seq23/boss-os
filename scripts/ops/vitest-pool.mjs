@@ -18,7 +18,9 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const SIGNATURE = /Isolated storage failed/;
+// Two faces of the same race: the snapshot's own error, or workerd dropping the connection while the harness pops or
+// pushes a test's storage (stack in the runner's updateStackedStorage: PR #676 run 47416396299, 4 Dec 2026).
+const SIGNATURE = /Isolated storage failed|Network connection lost\.[\s\S]{0,400}WorkersTestRunner\.updateStackedStorage/;
 const REAL_FAILURE = /AssertionError: expected|TypeError|ReferenceError|Test timed out/;
 
 /** Whether a failed boss run died only on the pool's storage race. Pure. */
@@ -58,6 +60,8 @@ function selfTest() {
   if (!onlyTheHarnessRace("Error: Isolated storage failed. There should be ...")) throw new Error("missed the harness race");
   if (onlyTheHarnessRace("Isolated storage failed\nAssertionError: expected 1 to be 2")) throw new Error("retried a real failure");
   if (onlyTheHarnessRace("AssertionError: expected 1 to be 2")) throw new Error("retried a plain failure");
+  if (!onlyTheHarnessRace("Error: Network connection lost.\n ❯ WorkersTestRunner.updateStackedStorage test-runner.mjs:126:17")) throw new Error("missed the storage race's dropped connection");
+  if (onlyTheHarnessRace("Error: Network connection lost.\n ❯ fetchProspects src/x.ts:12:3")) throw new Error("retried a test's own lost connection");
   let threw = false; try { argsFor("other", []); } catch { threw = true; }
   if (!threw) throw new Error("accepted an unknown pool");
   // The unit suites share a miniflare per file and were written to run serially (the-merge-gate-is-fast relies on this).
