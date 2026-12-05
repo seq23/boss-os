@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs, no types
@@ -243,6 +243,20 @@ describe("the wake's plan and next commands, on a real run folder", () => {
     const sh = readFileSync(join(ROOT, "scripts/ops/noelle.sh"), "utf8");
     expect(sh).toMatch(/LINE="\$\(noelle_session_line "\$NEXT"\)" \|\| \{ say "\$LINE"; break; \}\n {2}read -r SESS STURNS <<< "\$LINE"/);
     expect(sh).not.toMatch(/read -r SESS STURNS <<< "\$NEXT"/);
+  });
+
+  it("a triage.json linked to an owner file is never read: NAMED STOP [RUN_FILE_REFUSED], exit 2, no pick (the #707 recheck)", () => {
+    const { root, dir, keep, env } = rig();
+    expect(node(["plan", dir, "200"], env).status).toBe(0);
+    expect(node(["next", dir], env).stdout.trim()).toBe("s0-triage 30");
+    const owner = join(root, "owner-secret.json"); // a TEST owner file holding a valid pick
+    writeFileSync(owner, JSON.stringify({ sessions: [{ business: "approvalprep", why: "TEST-OWNER-SECRET" }] }));
+    symlinkSync(owner, join(dir, "triage.json"));
+    const r = node(["next", dir], env);
+    expect(r.status).toBe(2);
+    expect(r.stdout.trim()).toMatch(/^NAMED STOP \[RUN_FILE_REFUSED\] triage\.json is a symbolic link/);
+    expect(JSON.parse(readFileSync(join(keep, "plan.json"), "utf8")).picked).toBeFalsy();
+    expect(readFileSync(join(keep, "plan.json"), "utf8")).not.toContain("TEST-OWNER-SECRET");
   });
 
   it("a context with no playbooks plans no outward work: no focus session, and the stop says why", () => {

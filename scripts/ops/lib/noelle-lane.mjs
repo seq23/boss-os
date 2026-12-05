@@ -28,11 +28,12 @@
 // no sandbox-runtime, or a probe that reads any wall: exit 64/69/70 and the engine never starts; ai-run then names
 // the fall and hands the same prompt to the next lane.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sessionLimit } from "./noelle-session-limit.mjs";
+import { writeRunFile } from "./noelle-runfile.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SRT = process.env.NOELLE_SRT || join(HERE, "..", "..", "..", "node_modules", ".bin", "srt");
@@ -134,7 +135,7 @@ export function srtProbe({ srt = SRT, config, roots, cd, dir, home = homedir() }
   if (!existsSync(srt)) return { ok: false, lines: [`NO_SANDBOX_RUNTIME ${srt} is missing (npm ci in boss-os)`] };
   const reads = roots.read.filter((p) => existsSync(p));
   const file = join(dir, "srt-probe.json");
-  writeFileSync(file, JSON.stringify(config));
+  writeRunFile(dir, "srt-probe.json", JSON.stringify(config));
   const args = [...walls.map((p) => `wall:${p}`), ...reads.map((p) => `read:${p}`), `write:${cd}`];
   const r = spawnSync(srt, ["--settings", file, "--", "/bin/sh", "-c", PROBE_SH, "probe", ...args], { encoding: "utf8", timeout: 60_000, cwd: cd });
   const lines = `${r.stdout || ""}`.split("\n").filter((l) => /^(WALLED|OPEN|READ|UNREAD|WROTE|UNWRITTEN) /.test(l));
@@ -152,6 +153,12 @@ export function srtProbe({ srt = SRT, config, roots, cd, dir, home = homedir() }
 const LOCK_VALUE = Object.freeze(["--permission-mode", "--settings", "--session-id", "--max-turns", "--agents", "--append-system-prompt-file"]);
 const LOCK_BARE = Object.freeze(["--setting-sources=", "--strict-mcp-config"]);
 export const keepRoot = (settingsFile) => join(dirname(resolve(settingsFile)), "guard", "runs");
+/**
+ * Where a lane writes the walls it hands sandbox-runtime (srt-probe.json, srt-agy.json): the guard's copy of her run
+ * folder, never her run folder (the #707 recheck: her session could rewrite the walls file between its write and
+ * srt's read, or plant a link there that the write would follow).
+ */
+export const laneGuard = (settingsFile, runDir) => { const g = join(keepRoot(settingsFile), basename(resolve(runDir))); mkdirSync(g, { recursive: true, mode: 0o700 }); return g; };
 export function lockedArgs(text, settingsFile) {
   const a = String(text ?? "").split(/\s+/).filter(Boolean);
   const at = (f) => a.indexOf(f);
@@ -265,7 +272,7 @@ async function claudeLane(argv) {
   const claude = process.env.NOELLE_CLAUDE_REAL || ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", join(homedir(), ".local/bin/claude")].find((p) => existsSync(p));
   if (!claude) return stop(69, "CLAUDE_UNAVAILABLE", "no claude CLI for her lane");
   const cd = process.cwd();
-  const p = srtProbe({ config: srtConfig(roots), roots, cd, dir: roots.write[roots.write.length - 1] });
+  const p = srtProbe({ config: srtConfig(roots), roots, cd, dir: laneGuard(file, roots.write[roots.write.length - 1]) });
   if (!p.ok) return stop(70, "CLAUDE_SANDBOX_OPEN", `her walls did not hold in the probe, so Claude does not run: ${p.lines.filter((l) => !/^(WALLED|READ|WROTE) /.test(l)).join("; ")}`);
   // The API credit's run hands its key in this environment: Claude's own process keeps it, her commands never see it.
   const env = { ...process.env, CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1" };
@@ -279,7 +286,7 @@ async function claudeLane(argv) {
 
 async function agyLane(argv) {
   const agy = process.env.NOELLE_AGY_REAL || [join(homedir(), ".local/bin/agy"), "/opt/homebrew/bin/agy"].find((p) => existsSync(p));
-  const { roots } = walls("agy");
+  const { file, roots } = walls("agy");
   if (!agy) return stop(69, "AGY_UNAVAILABLE", "no agy CLI for her lane");
   // ai-run's allowance read: no prompt, no model, nothing of hers; agy's own sign-in reads it.
   if (argv[0] === "usage" && argv[1] === "--json" && argv.length === 2) { const r = spawnSync(agy, argv, { stdio: "inherit", env: cleanEnv(process.env) }); process.exit(r.status ?? 70); }
@@ -288,11 +295,12 @@ async function agyLane(argv) {
   try { const pi = args.findIndex((x) => x.startsWith("--print=")); args[pi] = `--print=${withSession(sessionPrompt(process.env.NOELLE_CLAUDE_ARGS, process.env.NOELLE_SETTINGS), args[pi].slice("--print=".length))}`; } catch (e) { return stop(64, "NO_SESSION_PROMPT", `her agy lane does not start without her session's prompt: ${e.message}`); }
   const cd = process.cwd();
   if (!roots.write.some((w) => under(cd, w))) return stop(64, "AGY_REFUSED", `working folder ${cd} is not one she may write in`);
-  const run_dir = roots.write[roots.write.length - 1];
-  const lane = agyLaneSetup({ roots, agy, dir: run_dir });
+  const guard = laneGuard(file, roots.write[roots.write.length - 1]);
+  const lane = agyLaneSetup({ roots, agy, dir: guard });
   if (lane.stop) return stop(70, lane.stop.code, lane.stop.why);
-  const p = srtProbe({ config: lane.config, roots, cd, dir: run_dir });
+  const p = srtProbe({ config: lane.config, roots, cd, dir: guard });
   if (!p.ok) return stop(70, "AGY_SANDBOX_OPEN", `her walls did not hold in the probe, so agy does not run: ${p.lines.filter((l) => !/^(WALLED|READ|WROTE) /.test(l)).join("; ")}`);
+  writeLaneWalls(lane); // only now, after the probe held: the file agy's checks and agy itself run under
   const gate = agyGate(agyChecks({ ...lane, cd }));
   if (gate) return stop(70, gate.code, gate.why);
   const r = await run(SRT, ["--settings", lane.file, "--", lane.bin, ...args], { env: lane.env, cwd: cd, capture: false });
@@ -304,15 +312,17 @@ export const AGY_LANE_HOME = () => process.env.NOELLE_AGY_HOME || join(homedir()
 // The item that must stay out of reach inside her walls: her GitHub sign-in (measured found when the Keychain was open).
 export const KEYCHAIN_CANARY = "gh:github.com";
 
-/** The walls agy runs in, its home and its env, written to <dir>/srt-agy.json. { stop } when the home is unsafe. */
+/** The walls agy runs in, its home and its env; `file` is <dir>/srt-agy.json, written by writeLaneWalls after the probe. { stop } when the home is unsafe. */
 export function agyLaneSetup({ roots, agy, dir, home = AGY_LANE_HOME() }) {
   if (roots.write.some((w) => under(home, w) || under(w, home)) || roots.read.some((r) => under(home, r))) return { stop: { code: "AGY_HOME_SHARED", why: `her agy lane's home ${home} is inside a folder her sessions read or write, so its sign-in would be theirs` } };
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const bin = realpathSync(agy);
   const config = srtConfig(roots, { net: [...roots.domains, "*.googleapis.com"], read: [bin, home], write: [home], localBinding: true });
-  const file = join(dir, "srt-agy.json"); writeFileSync(file, JSON.stringify(config));
+  const file = join(dir, "srt-agy.json");
   return { bin, home, config, file, env: { ...cleanEnv(process.env), ...roots.env, HOME: home } };
 }
+/** agy's walls file, in the guard's run folder, written new and never through a link (writeRunFile). */
+export const writeLaneWalls = (lane) => writeRunFile(dirname(lane.file), basename(lane.file), JSON.stringify(lane.config));
 
 /** Inside her walls: is her GitHub item findable, and is agy signed in? Raw results, judged by agyGate. */
 export function agyChecks({ bin, file, env, cd, srt = SRT, spawn = spawnSync }) {

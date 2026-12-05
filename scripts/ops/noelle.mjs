@@ -42,6 +42,7 @@ import { parseSections, sectionBody, stripConfidential } from "../../src/shared/
 import { ORIGIN } from "./lib/duty-kit.mjs";
 import { clip, wakeMemory, handoffStop, monthlyReview } from "./lib/noelle-memory.mjs";
 import { GUARD_DIR } from "./noelle-guard.mjs";
+import { readRunFile, writeRunFile } from "./lib/noelle-runfile.mjs";
 
 /**
  * THE GUARD'S COPY OF HER RUN FOLDER (the #707 private-data review, 4 Dec 2026). Her sandbox may write her run folder
@@ -115,7 +116,7 @@ export function readBrain(slug, { section = "", whole = false, dir = join(homedi
   throw new Error(`NAMED STOP [BRAIN_SECTION_UNREAD] ${s} has no section "${section}"`);
 }
 
-const PLAYBOOK_SEEDS = [
+export const PLAYBOOK_SEEDS = [
   ["porch-and-party", "porch-and-party", "Growth"],
   ["keepmyproof", "spry", "Growth/KeepMyProof"],
   ["approvalprep", "spry", "Growth/ApprovalPrep"],
@@ -207,7 +208,8 @@ function cmdDue(day, now, markFile) {
 }
 
 function cmdMark(markFile, state, code, tries, dir) {
-  writeFileSync(markFile, JSON.stringify({ state, code: code || null, tries: Number(tries) || 1, at: Date.now(), ...(dir ? { dir } : {}) }));
+  // A call's mark is in her run folder (noelle.sh), so it is never written through a link (writeRunFile).
+  writeRunFile(dirname(markFile), basename(markFile), JSON.stringify({ state, code: code || null, tries: Number(tries) || 1, at: Date.now(), ...(dir ? { dir } : {}) }));
 }
 
 // ─── What she reads first, and who she is ──────────────────────────────────────
@@ -254,9 +256,10 @@ async function cmdReads(dir) {
     writeFileSync(wakePath, JSON.stringify({ ...wake, monthly }));
   }
   const reviewBrief = monthly ? `## Monthly review due\n\nUse the monthly review instructions in your charter. Date: ${monthly.day}. Businesses: ${monthly.businesses.join(", ")}.` : "";
-  writeFileSync(join(dir, "today.md"), [reviewBrief, readsText({ context, reads, calendar })].filter(Boolean).join("\n\n"));
+  // Her run folder is hers to write, so a name there may be a link she planted: never written through (writeRunFile).
+  writeRunFile(dir, "today.md", [reviewBrief, readsText({ context, reads, calendar })].filter(Boolean).join("\n\n"));
   const detailText = JSON.stringify({ context, reads, calendar }, null, 2);
-  writeFileSync(join(dir, "today-detail.json"), detailText);
+  writeRunFile(dir, "today-detail.json", detailText);
   writeFileSync(join(keepDir(dir), "today-detail.json"), detailText);
   writeFileSync(join(keepDir(dir), "state.json"), JSON.stringify({ day: context.today, reads: { sources: reads, queues: calendar.queues, unread: calendar.unread, items: calendar.items ?? {} } }, null, 2));
   const unread = Object.values(reads).filter((r) => r.error).length;
@@ -321,7 +324,8 @@ function cmdPersona(dir, lastDir) {
   const call = existsSync(join(keep, "call.json")) ? JSON.parse(readFileSync(join(keep, "call.json"), "utf8")) : null;
   // On the retry, the last try's end; a try that stopped before her session wrote none, and says so.
   let retry = null;
-  if (lastDir && lastDir !== "-") { try { retry = JSON.parse(readFileSync(join(lastDir, "end.json"), "utf8")); } catch { retry = { line: "it stopped before your session started (see Notices)", refused: [] }; } }
+  // end.json is the guard's (finish writes it in keepDir), never her run folder's, so she cannot write her own retry line.
+  if (lastDir && lastDir !== "-") { try { retry = JSON.parse(readRunFile(keepDir(lastDir), "end.json", { max: 64 * 1024 }).text); } catch { retry = { line: "it stopped before your session started (see Notices)", refused: [] }; } }
   const memory = wakeMemory(HOME_DIR(), { call: Boolean(call) });
   if (!call) seedPlaybooks(HOME_DIR());
   const runId = process.env.NOELLE_RUN_ID;
@@ -437,7 +441,11 @@ export async function finish({ dir, keep = dir, log, slot, kind, runId, api, hom
   const call = existsSync(join(keep, "call.json")) ? JSON.parse(readFileSync(join(keep, "call.json"), "utf8")) : null;
   let reads = state.reads ?? null;
   // The Monday review's memo: a draft for Simone kept on her run row, never sent from here.
-  const memo = existsSync(join(dir, "review-memo.md")) ? readFileSync(join(dir, "review-memo.md"), "utf8").trim() : "";
+  // Read from her run folder outside her walls: never through a link she planted (readRunFile). A refused memo stops
+  // the run by name and nothing of it is sent; the Worker screens a memo that is sent for private words (recordDone).
+  let memo = "";
+  try { const m = readRunFile(dir, "review-memo.md", { max: 64 * 1024 }); memo = m.missing ? "" : m.text.trim(); }
+  catch (e) { v = { ok: false, code: "RUN_FILE_REFUSED", line: String(e?.message ?? e).slice(0, 300), reply: v.reply, skipped: [] }; }
   if (memo) reads = { weeklyMemo: { draftFor: "Simone", sent: false, text: memo.slice(0, 6000) }, ...(reads ?? {}) };
   if (v.ok && !call && wake?.monthly) {
     const review = monthlyReview(dir, wake.monthly, runId, transcriptFile, join(dirname(GUARD_DIR()), "bin", "noelle-tool"));
@@ -451,8 +459,8 @@ export async function finish({ dir, keep = dir, log, slot, kind, runId, api, hom
   }
   const refused = refusals(transcriptFile);
   for (const x of refused ?? []) console.log(`DENIED ${x.tool}: ${String(x.command).replace(/\s+/g, " ").slice(0, 200)}`);
-  // What the retry reads (cmdPersona): written here, after her session ended, in this try's run folder.
-  writeFileSync(join(dir, "end.json"), JSON.stringify({ code: v.ok ? null : v.code, line: v.line, refused, at: nowMs }));
+  // What the retry reads (cmdPersona): written here, after her session ended, in the guard's copy of this try's run folder.
+  writeRunFile(keep, "end.json", JSON.stringify({ code: v.ok ? null : v.code, line: v.line, refused, at: nowMs }));
   const final = !v.ok && !call && !retryLeft({ tries, code: v.code, nowMs });
   const skipped = v.ok ? v.skipped.map((x) => ({ code: x.code, why: x.line.replace(/^NAMED STOP \[[A-Z0-9_]+\]\s*/, "").slice(0, 200) })) : [];
   const line = `${v.line}${skipped.length ? ` · skipped: ${skipped.map((x) => x.code).join(", ")}` : ""}${refusalNote(refused)}${final ? " · no retry left today; Notices has it for Sequoia" : !v.ok && !call ? " · today's one retry is next" : ""}`;
@@ -676,7 +684,9 @@ async function cmdNext(dir) {
   const started = (x) => existsSync(join(keep, x.id, "started"));
   if (!plan.picked && plan.sessions[0] && started(plan.sessions[0])) {
     let picks = "";
-    try { picks = readFileSync(join(dir, "triage.json"), "utf8"); } catch { picks = ""; }
+    // Her own output, in her run folder: read without following a link she planted; a refused file stops the plan.
+    try { const t = readRunFile(dir, "triage.json", { max: 64 * 1024 }); picks = t.missing ? "" : t.text; }
+    catch (e) { console.log(String(e?.message ?? e)); process.exitCode = 2; return; }
     plan = { ...addTriage(plan, picks, playbooks), bets: plan.bets };
     if (refused()) return;
     writeFileSync(join(keep, PLAN_FILE), JSON.stringify(plan, null, 1));

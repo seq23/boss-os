@@ -308,7 +308,7 @@ export function sandboxProblems(settings, spec) {
  * Claude-only switch (AI_RUN_CLAUDE_ARGS, AI_RUN_NO_CREDIT) or a lane of her own beside it; and her Claude lane keeps
  * the API credit's key out of her commands (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1).
  */
-export function noelleLaunchProblems(sh, lane = readFileSync(join(ROOT, "scripts/ops/lib/noelle-lane.mjs"), "utf8")) {
+export function noelleLaunchProblems(sh, lane = readFileSync(join(ROOT, "scripts/ops/lib/noelle-lane.mjs"), "utf8"), mjs = readFileSync(join(ROOT, "scripts/ops/noelle.mjs"), "utf8")) {
   const joined = sh.replace(/\\\n/g, " ");
   const run = joined.split("\n").find((l) => /AI_RUN_CLAUDE_MODEL=/.test(l)) ?? "";
   const out = [];
@@ -338,6 +338,13 @@ export function noelleLaunchProblems(sh, lane = readFileSync(join(ROOT, "scripts
   if (!/(^|\s)CLAUDE_CODE_TMPDIR="\$NHOME"\s/.test(run)) out.push("noelle.sh: her ai-run line does not set CLAUDE_CODE_TMPDIR to her home (Claude Code would keep her temp in the shared /tmp/claude-<uid>)");
   if (!/^NTMP="\$WORK\/tmp"/m.test(sh)) out.push("noelle.sh: NTMP is not her run folder's tmp");
   if (!/NAMED STOP \[TMPDIR_TOO_LONG\]/.test(sh)) out.push("noelle.sh: no TMPDIR_TOO_LONG stop (a long temp root falls back to the shared /tmp/claude-<uid> without a word)");
+  // The #707 recheck: her run folder is hers to write, so a name there may be a link she planted. Outside her walls
+  // nothing reads or writes it with a plain fs call (readRunFile/writeRunFile only), and the lanes' walls files live in
+  // the guard folder.
+  if (!/^\[ ! -L "\$NTMP" \] \|\| stopped RUN_FILE_REFUSED /m.test(sh)) out.push("noelle.sh: her run folder's tmp is not refused when it is a link (Claude Code's own temp files would follow it)");
+  if (/\b(readFileSync|writeFileSync|existsSync|unlinkSync)\(join\((dir|lastDir),/.test(mjs)) out.push("noelle.mjs: a plain fs call on her run folder (dir/lastDir), which follows a link she planted (use readRunFile/writeRunFile)");
+  if (/\bwriteFileSync\(/.test(lane)) out.push("noelle-lane.mjs: writeFileSync follows a link; a lane writes its walls with writeRunFile in the guard folder");
+  if ((lane.match(/(?<!function )srtProbe\(\{[^}]*\}\)/g) ?? []).some((c) => !/dir: (laneGuard\(|guard\b)/.test(c))) out.push("noelle-lane.mjs: a probe writes its walls file outside the guard folder (laneGuard)");
   return out;
 }
 
@@ -509,6 +516,10 @@ function selfTest() {
     must("noelle.sh without her locked flags for Claude", noelleLaunchProblems(nsh.replaceAll('NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK ', 'NOELLE_CLAUDE_ARGS="')));
     must("noelle.sh without the every-lane-out stop", noelleLaunchProblems(nsh.replace('case "$COMBINED" in *LANES_OUT*) FINISH_MODE="lanes-out" ;; esac', "")));
     must("noelle.sh without a session's exit kept", noelleLaunchProblems(nsh.replace('  echo "$RC" > "$KEEP/$SESS/rc"', "")));
+    must("noelle.sh without the tmp link refusal", noelleLaunchProblems(nsh.replace('[ ! -L "$NTMP" ] || stopped RUN_FILE_REFUSED ', "true || stopped X ")));
+    must("noelle.mjs reading her memo with a plain fs call", noelleLaunchProblems(nsh, undefined, 'const m = readFileSync(join(dir, "review-memo.md"), "utf8");'));
+    must("noelle-lane.mjs writing its walls with writeFileSync", noelleLaunchProblems(nsh, 'writeFileSync(file, JSON.stringify(config));'));
+    must("noelle-lane.mjs probing with its walls in her run folder", noelleLaunchProblems(nsh, 'const p = srtProbe({ config, roots, cd, dir: run_dir });'));
     must("noelle.sh with her prompt file back in her run folder", noelleLaunchProblems(nsh.replace("--append-system-prompt-file $KEEP/", "--append-system-prompt-file $WORK/")));
     must("noelle.sh with next's line read without the check", noelleLaunchProblems(nsh.replace('read -r SESS STURNS <<< "$LINE"', 'read -r SESS STURNS <<< "$NEXT"')));
     must("noelle.sh with a row that runs on after every lane is out", noelleLaunchProblems(nsh.replace(/^(\s*case "\$RC" in 75\|76\) ).*break ;; esac$/m, "$1;; esac")));

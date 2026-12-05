@@ -164,6 +164,8 @@ fi
 # ~/Work/noelle/claude-<uid> (seen in the locked TEST run of 27 Nov 2026). Claude Code keeps <root>/claude-<uid> to
 # 44 bytes and past that falls back, silently, to the shared /tmp/claude-<uid>: that is a stop, never a quiet fallback.
 NTMP="$WORK/tmp"
+# Claude Code itself (outside her walls) writes its temp files here, so a link her last try planted is never followed.
+[ ! -L "$NTMP" ] || stopped RUN_FILE_REFUSED "NAMED STOP [RUN_FILE_REFUSED] her run folder's tmp is a link; Claude Code's own temp files would follow it" 6
 mkdir -p -m 700 "$NTMP" || stopped NO_TMPDIR "NAMED STOP [NO_TMPDIR] her run folder's tmp could not be made" 6
 CC_TMP_ROOT="$NHOME/claude-$(id -u)"
 [ "${#CC_TMP_ROOT}" -le 44 ] || stopped TMPDIR_TOO_LONG "NAMED STOP [TMPDIR_TOO_LONG] $CC_TMP_ROOT is ${#CC_TMP_ROOT} bytes; past 44 Claude Code puts her temp in the shared /tmp" 6

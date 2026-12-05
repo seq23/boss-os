@@ -155,6 +155,23 @@ async function noticeOnce(db: D1Database, key: string, line: string, needsHer: 0
   return true;
 }
 
+/**
+ * Her Monday memo (the #707 recheck): text she wrote, stored on her run row and read by Simone, so it passes the same
+ * privacy screen as her playbooks before it is kept: a private word or a personal address, or no screen to run
+ * (PRIVACY_UNREAD), keeps the memo's text out of the row and says why. Only the counts are said, never the word.
+ */
+export async function screenMemo(db: D1Database, memo: any) {
+  const text = typeof memo?.text === "string" ? memo.text.slice(0, 6000) : "";
+  const base = { draftFor: "Simone", sent: false };
+  if (!text.trim()) return { ...base, text: null, held: "the memo was empty" };
+  let terms: ReturnType<typeof privateOnlyTerms> | null = null;
+  try { terms = privateOnlyTerms((await loadRoster(db)).mds, playbookBody()); } catch { terms = null; }
+  if (!terms || !termCount(terms)) return { ...base, text: null, held: "PRIVACY_UNREAD no confidential word could be read from her growth brains, so the memo was not kept" };
+  const hit = leaksIn(text, terms);
+  if (hit.private || hit.mail) return { ...base, text: null, held: `PRIVATE_IN_MEMO ${hit.private} private word(s) and ${hit.mail} personal address(es); the memo was not kept` };
+  return { ...base, text };
+}
+
 const RUN_ID = /^noelle-[\w.-]{1,80}$/;
 const SLOT = /^(\d\d:\d\d|call:[\w-]{1,60}|weekly)$/;
 
@@ -178,7 +195,9 @@ export async function recordDone(env: Env, body: any, now = Date.now()) {
   if (state === "done" && zeroQueued(reported)) throw new Error("[NOTHING_DONE] a zero-queue run cannot be recorded as done");
   const line = reported.slice(0, 600);
   const turns = Number.isInteger(body.turns) && body.turns >= 0 ? Math.min(body.turns, 10_000) : 0;
-  const reads = body.reads && typeof body.reads === "object" ? JSON.stringify(body.reads).slice(0, 60_000) : "{}";
+  let readsBody = body.reads && typeof body.reads === "object" ? body.reads : null;
+  if (readsBody && "weeklyMemo" in readsBody) readsBody = { ...readsBody, weeklyMemo: await screenMemo(db, readsBody.weeklyMemo) };
+  const reads = readsBody ? JSON.stringify(readsBody).slice(0, 60_000) : "{}";
   const r = await db.prepare(`INSERT OR IGNORE INTO noelle_runs (id, day, slot, kind, state, stops, calls, line, reads, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
     .bind(id, day, slot, body.kind === "weekly" ? "weekly" : "daily", state, JSON.stringify(stops), turns, line, reads, now, now).run();
   const written = Boolean(r.meta?.changes);

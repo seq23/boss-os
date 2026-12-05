@@ -586,6 +586,23 @@ describe("privacy before any prompt (G8)", () => {
     expect(ctx.aiMisses).toMatchObject([{ id: "owner-record", last_missed_week: "2026-11-24", rivals: ["rival.example"], cited_sources: ["source.example"] }]);
   });
 
+  it("her Monday memo is screened before it is kept: a private word or personal address keeps its text off the row (the #707 recheck)", async () => {
+    const memo = (text: string) => ({ reads: { weeklyMemo: { draftFor: "Simone", sent: false, text }, sources: {} } });
+    expect((await done({ id: "noelle-TEST-memo-clean-1", slot: "15:00", ...memo("TEST memo: two bets held their floor.") })).status).toBe(201);
+    expect((await done({ id: "noelle-TEST-memo-name-1", slot: "15:01", ...memo("TEST memo: Zebulon liked the post.") })).status).toBe(201);
+    expect((await done({ id: "noelle-TEST-memo-mail-1", slot: "15:02", ...memo("TEST memo: write to test.person@gmail.com") })).status).toBe(201);
+    const stored = async (id: string) => JSON.parse((await rows("SELECT reads FROM noelle_runs WHERE id = ?", id))[0].reads).weeklyMemo;
+    expect(await stored("noelle-TEST-memo-clean-1")).toEqual({ draftFor: "Simone", sent: false, text: "TEST memo: two bets held their floor." });
+    expect(await stored("noelle-TEST-memo-name-1")).toMatchObject({ text: null, held: expect.stringMatching(/^PRIVATE_IN_MEMO 1 private word\(s\) and 0 personal/) });
+    expect(await stored("noelle-TEST-memo-mail-1")).toMatchObject({ text: null, held: expect.stringMatching(/^PRIVATE_IN_MEMO 0 private word\(s\) and 1 personal/) });
+    expect(JSON.stringify(await rows("SELECT reads FROM noelle_runs"))).not.toMatch(/Zebulon|test\.person@gmail/);
+    // no screen to run (no confidential word anywhere) is held, never kept
+    await brain("porch-and-party", PNP.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
+    await brain("friends", FRIENDS.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
+    expect((await done({ id: "noelle-TEST-memo-unread-1", slot: "15:03", ...memo("TEST memo: fine words.") })).status).toBe(201);
+    expect(await stored("noelle-TEST-memo-unread-1")).toMatchObject({ text: null, held: expect.stringMatching(/^PRIVACY_UNREAD/) });
+  });
+
   it("all four growth brains load; a friends owner's name and a P&P customer never reach the context", async () => {
     const ctx = await json(await call("/noelle/context"));
     expect(ctx.businesses.map((b: any) => b.key).sort()).toEqual(["approvalprep", "hicks", "peace-be-still", "porch-and-party"]);
