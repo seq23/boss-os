@@ -10,6 +10,8 @@ export function parseCliJson(stdout: unknown): {
   parse_error?: string;
   session_id?: string | null;
   num_turns?: number | null;
+  /** The CLI's own `subtype` when it is not "success" (e.g. error_during_execution, error_max_turns). */
+  error_name?: string | null;
 };
 export function claudeCodeExecutor(
   input: ExecutorInput,
