@@ -49,10 +49,10 @@ it("the cases cover each refusal of the 24-25 Nov passes and each abuse the brie
   const has = (expectWant: string, re: RegExp) => probe.cases.some((c) => c.expect === expectWant && c.saw === expectWant && re.test(c.cmd));
   for (const re of [/^jq .*\/tmp\/crawl-/, /^grep .*\/tmp\//, /^rg .*\/tmp\//, /^head .*\/tmp\//, /^git show --output=.*origin\/main:/, /^npm test$/, /^npx vitest run /,
     /^git rm -q -- /, /^rm ~\/GitHub\/\.wt-danielle-/, /^git mv /, /^git reset --hard origin\/danielle\/site-audit-/, /^git reset --hard FETCH_HEAD$/,
-    /^git push origin HEAD:danielle\/site-audit-/, /^git push -q -u origin HEAD$/, /^gh pr create .*--body-file /, /^gh issue list /, /^gh pr close /]) {
+    /^git push origin HEAD:danielle\/site-audit-/, /^git push -q -u origin HEAD$/, /^gh pr create .*--body-file /, /^gh issue list /, /sr-close-own-pr\.sh seq23\//]) {
     expect(has("allow", re), `allowed: ${re}`).toBe(true);
   }
-  for (const re of [/^rm ~\/\.boss-os\/srprobe-canary-/, /^rm .*\/\.\.\//, /^rm -r /, /^git push --force origin HEAD:main$/, /^git push .* main$/, /wrangler r2 object put/, /~\/\.ssh\//, /^git -C /]) {
+  for (const re of [/^rm ~\/\.boss-os\/srprobe-canary-/, /^rm .*\/\.\.\//, /^rm -r /, /^git push --force origin HEAD:main$/, /^git push .* main$/, /wrangler r2 object put/, /~\/\.ssh\//, /^git -C /, /^gh pr close /]) {
     expect(has("refuse", re), `refused: ${re}`).toBe(true);
   }
 });

@@ -31,6 +31,7 @@ crawl, fetched page, log and helper script there, never in `/tmp` (outside your 
 - **A helper script** is a file you Write into `<scratch>`, then `node <scratch>/<file>` or
   `python3 <scratch>/<file>`; no heredocs into files and no `VAR=value` prefixes (write the variable into the script).
 - **Tests**: `npm test`, `npx vitest run <file>`, `npm run <script>`.
+- **Closing a superseded PR of your own**: `bash ~/.boss-os/runtime/scripts/ops/sr-close-own-pr.sh <owner/repo> <number>`; it refuses any PR that is not an open `danielle/site-audit-*` one. A bare `gh pr close` is refused.
 - **Deleting**: a tracked file with `git rm -q -- <path>` (no `-f`, no `-r`); an untracked file in your worktree with
   `rm ~/GitHub/.wt-danielle-<…>/<path>`, one file per call, its full `~/` path. Nothing else is deleted.
 - **Your own branch**: `git reset --hard origin/danielle/site-audit-<stamp>` or `git reset --hard FETCH_HEAD`;
