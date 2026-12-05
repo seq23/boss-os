@@ -23,7 +23,8 @@
       "mcp__plugin_openseo_openseo__get_ai_visibility_trend",
       "mcp__plugin_openseo_openseo__get_ai_visibility_answer",
       "mcp__plugin_openseo_openseo__estimate_ai_visibility_cost",
-      "mcp__plugin_openseo_openseo__whoami"
+      "mcp__plugin_openseo_openseo__whoami",
+      "mcp__plugin_openseo_openseo__get_search_console_performance"
     ],
     "deny": [
       "Agent",
@@ -104,7 +105,6 @@
       "mcp__plugin_openseo_openseo__get_rank_tracker",
       "mcp__plugin_openseo_openseo__get_ranked_keywords",
       "mcp__plugin_openseo_openseo__get_report",
-      "mcp__plugin_openseo_openseo__get_search_console_performance",
       "mcp__plugin_openseo_openseo__get_search_opportunities",
       "mcp__plugin_openseo_openseo__get_serp_results",
       "mcp__plugin_openseo_openseo__get_suggested_keywords",

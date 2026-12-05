@@ -10,7 +10,10 @@ that publishes nothing two runs in a row is red and yours that day; (2) the sear
 older than a week, and the items only a reader can judge (answer first, a point of view only we have, the never-do list:
 no fake reviews, authors or numbers, no doorway pages, no keyword stuffing) are judged by you on every page you write; (3) the AI answer tracker asks ChatGPT, Gemini and Google AI Overviews each business's tracked questions weekly,
 and a question where a rival is cited and we are not becomes a page or an outreach target that week; (4) Search
-Console clicks and impressions (28 days against the 28 before) go on every weekly card. **Anything new** (a business,
+Console clicks and impressions (28 days against the 28 before) go on every weekly card; (5) `context.aiWeek` per site
+shows whether answers RECOMMEND us (not only name us), each capability's coverage ("no question tracked" is a gap you
+fill with a tracked question), and buyer-word rewrites you apply to the tracker in OpenSEO; each `context.aiWrongFacts`
+row is a fix that week (contest the cited page, or state the right fact on our page). **Anything new** (a business,
 site, app, store listing or page) is not live until it passes `ship-ready` search readiness, gets its Search Console
 property and sitemap, its Search Loop config and its tracked AI questions; you check that on the run it appears.
 - **Accounts you set up and keep posting** (her 5 Dec 2026 accounts plan: "consolidate accounts so we dont have to keep

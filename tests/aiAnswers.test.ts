@@ -13,9 +13,9 @@ import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  AI_SITES, ENGINES, aiCard, creditsProblem, domainOf, expectedWeek, isoWeek, missId, openseoReached, pageOnHost, planProblem, readSite, sessionTranscript,
+  AI_CAPABILITIES, AI_SITES, ENGINES, aiCard, creditsProblem, extrasOf, domainOf, expectedWeek, isoWeek, missId, openseoReached, pageOnHost, planProblem, readSite, sessionTranscript,
 } from "../src/shared/boss/growth/aiAnswers.mjs";
-import { entriesFrom, parseRun, post, prefixFrom, sitePages, buildContext, transcriptText } from "../scripts/ops/ai-visibility-report.mjs";
+import { entriesFrom, factsFrom, parseRun, post, prefixFrom, sitePages, buildContext, transcriptText } from "../scripts/ops/ai-visibility-report.mjs";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -62,7 +62,7 @@ describe("readSite: one site's week, recounted", () => {
     expect(r.status).toBe("read");
     expect(r.week).toBe("2026-W48");
     expect([r.prompts, r.answered, r.cited, r.mentioned]).toEqual([2, 2, 1, 1]);
-    expect(r.engines.chatgpt).toEqual({ answered: 2, mentioned: 1, cited: 1 });
+    expect(r.engines.chatgpt).toEqual({ answered: 2, mentioned: 1, cited: 1, recommended: 0, rec_unread: 1 });
     expect(r.misses.map((m: any) => [m.prompt_id, m.lane, m.page_url])).toEqual([["p2", "own", Q1]]);
     // Domains only, and never our own host as a "source" or a rival.
     expect(r.misses[0].cited_sources).toEqual(["review-site.com"]);
@@ -432,6 +432,20 @@ describe("the context step", () => {
     expect(state[HOST].strengthened).toEqual([]);
     expect(state[HOST].notes.join(" ")).toMatch(/GH_DOWN/);
   });
+  it("each site's CAPABILITIES and FACTS go into the prompt; a config that cannot be read is 'FACTS: none', never a guess", async () => {
+    const api = { get: async () => ({ lanes: [], channels: {} }) };
+    const fetchImpl = (async () => new Response(`<urlset><url><loc>${Q1}</loc></url></urlset>`)) as unknown as typeof fetch;
+    const config = (repo: string) => (repo === "keepmyproof" ? { site: HOST, output: { url_prefix: PREFIX }, product: { facts: ["TEST fact one.", "TEST fact two."] } } : null);
+    const { state, text } = await buildContext({ api, fetchImpl, config, loopWeeks: () => ({ problem: "GH_DOWN" }), now: NOW } as any);
+    expect(state[HOST].facts).toEqual(["TEST fact one.", "TEST fact two."]);
+    const kmpPart = text.split("### ").find((p: string) => p.startsWith(HOST))!;
+    expect(kmpPart).toContain("CAPABILITIES:\ndivorce-custody: Divorce and co-parenting records\n");
+    expect(kmpPart).toContain("\nmove-in-out: Move-in and move-out proof\n");
+    expect(kmpPart).toContain("FACTS:\nTEST fact one.\nTEST fact two.");
+    const other = text.split("### ").find((p: string) => p.startsWith("approvalprep.com"))!;
+    expect(other).toContain("FACTS: none");
+    expect(state["approvalprep.com"].notes.join(" ")).toMatch(/wrong facts are not checked/);
+  });
 });
 
 describe("A4: strengthened[] from the search-loop week", () => {
@@ -500,5 +514,170 @@ describe("the card and the scoreboard measure: the newest week decides (A1)", ()
     expect(q()).toBe(4);
     put(HOST, "2026-W47", NOW - 9 * DAY, "read", 4);
     expect(q()).toBeNull();
+  });
+});
+
+/**
+ * THE FOUR GEMS (her Saved Links box, 5 Dec 2026): recommended apart from named and cited, wrong facts against the
+ * site's own facts, per capability, and buyer-word rewrites. How each breaks, proven here: a verdict on an answer the
+ * session never opened, a "recommended" on an answer that never named us, a fact not on file, a source the answer did
+ * not cite, a capability id that is not the site's, a rewrite with no real Search Console query, Search Console or the
+ * answer read failing (null, "not read", never 0 or "none"), and a week stored before the gems.
+ */
+describe("the four gems: recommended, wrong facts, per capability, buyer words", () => {
+  const FACT = "KeepMyProof is not in the App Store or Google Play yet: it is coming soon to both.";
+  /** block(): p1 named on every engine (cited on chatgpt), p2 named nowhere. Every named answer read by default. */
+  function gem(o: { read?: (e: string) => boolean; answers?: any[]; facts?: boolean; caps?: any; rewrites?: any } = {}) {
+    const b = block();
+    b.observations = b.observations.map((x: any) => ({ ...x, answer_read: x.mentioned && (o.read ?? (() => true))(x.engine) }));
+    b.answers = o.answers ?? [
+      { prompt_id: "p1", engine: "chatgpt", recommended: true, wrong_facts: [{ claim: "It says the app is already in the App Store.", fact: FACT }], fix: { lane: "contest", source_domain: "review-site.com", why: "the review page says it" } },
+      { prompt_id: "p1", engine: "gemini", recommended: false, wrong_facts: [] },
+      { prompt_id: "p1", engine: "google_ai_overview", recommended: false, wrong_facts: [] },
+    ];
+    b.facts_on_file = o.facts ?? true;
+    b.capabilities = o.caps ?? { p1: "move-in-out", p2: "move-in-out" };
+    b.rewrites = o.rewrites === undefined ? [{ prompt_id: "p2", rewrite: "proof of cash rent payment", queries: ["cash rent receipt"] }] : o.rewrites;
+    return b;
+  }
+  const g = (b: any, facts: string[] | null = [FACT]) => read(b, { facts }) as any;
+
+  it("recommended is its own count: one answer picks us, two only name us", () => {
+    const r = g(gem());
+    expect(r.recommended).toBe(1);
+    expect(r.mentioned).toBe(1);
+    expect(r.engines.chatgpt).toMatchObject({ mentioned: 1, recommended: 1, rec_unread: 0 });
+    expect(r.engines.gemini).toMatchObject({ mentioned: 1, recommended: 0, rec_unread: 0 });
+    expect(r.rec_unread).toBe(0);
+  });
+  it("a named answer the session never opened is 'not read' (null), never false: its verdict is ignored", () => {
+    const r = g(gem({ read: (e) => e !== "chatgpt" }));
+    expect(r.recommended).toBe(0);
+    expect(r.engines.chatgpt).toMatchObject({ recommended: 0, rec_unread: 1 });
+    expect(r.obs.find((x: any) => x.prompt_id === "p1" && x.engine === "chatgpt")).toMatchObject({ recommended: null, wrong_facts: null });
+    expect(r.wrong).toEqual([]);
+  });
+  it("a forged 'recommended' on an answer that never named us is false, and a forged answer_read there counts nothing", () => {
+    const b = gem({ answers: [{ prompt_id: "p2", engine: "chatgpt", recommended: true, wrong_facts: [] }] });
+    b.observations = b.observations.map((x: any) => (x.prompt_id === "p2" ? { ...x, answer_read: true } : x));
+    const r = g(b);
+    expect(r.recommended).toBe(0);
+    expect(r.obs.find((x: any) => x.prompt_id === "p2" && x.engine === "chatgpt").recommended).toBe(false);
+  });
+  it("a wrong fact is a fix: contest a domain that answer cited; one naming a fact not on file is dropped", () => {
+    const r = g(gem());
+    expect(r.wrong).toEqual([{ prompt_id: "p1", engine: "chatgpt", prompt: "best app to keep proof of rent payments",
+      claims: [{ claim: "It says the app is already in the App Store.", fact: FACT }], lane: "contest", source_domain: "review-site.com", page_url: null, why: "the review page says it" }]);
+    const made = g(gem({ answers: [{ prompt_id: "p1", engine: "chatgpt", recommended: false, wrong_facts: [{ claim: "x", fact: "a fact the model made up" }] }] }));
+    expect(made.wrong).toEqual([]);
+    expect(made.notes.join(" ")).toMatch(/not on file/);
+  });
+  it("a contest source the answer did not cite makes the fix OWN; an own page off the site is dropped", () => {
+    const off = g(gem({ answers: [{ prompt_id: "p1", engine: "chatgpt", recommended: false, wrong_facts: [{ claim: "c", fact: FACT }], fix: { lane: "contest", source_domain: "never-cited.com" } }] }));
+    expect(off.wrong[0]).toMatchObject({ lane: "own", source_domain: null, page_url: null });
+    expect(off.notes.join(" ")).toMatch(/never-cited\.com was not cited/);
+    const page = g(gem({ answers: [{ prompt_id: "p1", engine: "chatgpt", recommended: false, wrong_facts: [{ claim: "c", fact: FACT }], fix: { lane: "own", page_url: "https://evil.example/x" } }] }));
+    expect(page.wrong[0]).toMatchObject({ lane: "own", page_url: null });
+    const mine = g(gem({ answers: [{ prompt_id: "p1", engine: "chatgpt", recommended: false, wrong_facts: [{ claim: "c", fact: FACT }], fix: { lane: "own", page_url: ABOUT } }] }));
+    expect(mine.wrong[0]).toMatchObject({ lane: "own", page_url: ABOUT });
+  });
+  it("with no facts on file the facts check is null ('not checked'), never 'no wrong facts'", () => {
+    const r = g(gem({ facts: false }), []);
+    expect(r.facts_checked).toBe(false);
+    expect(r.wrong).toEqual([]);
+    expect(r.obs.find((x: any) => x.prompt_id === "p1" && x.engine === "chatgpt")).toMatchObject({ recommended: true, wrong_facts: null });
+  });
+  it("a verdict with facts on file but no facts check is not a whole read: recommended stays null", () => {
+    const r = g(gem({ answers: [{ prompt_id: "p1", engine: "chatgpt", recommended: true }] }));
+    expect(r.engines.chatgpt).toMatchObject({ recommended: 0, rec_unread: 1 });
+  });
+  it("per capability: counts per tagged capability; a capability with no question is prompts 0; an unknown id is untagged", () => {
+    const r = g(gem({ caps: { p1: "move-in-out", p2: "not-a-capability" } }));
+    const by = Object.fromEntries(r.capabilities.map((c: any) => [c.id, c]));
+    expect(by["move-in-out"]).toMatchObject({ prompts: 1, answered: 1, mentioned: 1, recommended: 1, cited: 1 });
+    expect(by["va-claims"]).toMatchObject({ prompts: 0, mentioned: 0 });
+    expect(r.capabilities.map((c: any) => c.id)).toEqual(AI_CAPABILITIES[HOST]!.map((c) => c.id));
+    expect(r.untagged).toBe(1);
+  });
+  it("every selling site has a capability list, and every id is unique within it", () => {
+    for (const host of Object.keys(AI_SITES)) {
+      const ids = (AI_CAPABILITIES[host] ?? []).map((c) => c.id);
+      expect(ids.length, host).toBeGreaterThanOrEqual(3);
+      expect(new Set(ids).size, host).toBe(ids.length);
+    }
+  });
+  it("buyer words: null stays null (Search Console not read); a rewrite with no query, the same words or an unknown question is dropped", () => {
+    expect(g(gem({ rewrites: null })).rewrites).toBeNull();
+    const r = g(gem({ rewrites: [
+      { prompt_id: "p2", rewrite: "proof of cash rent payment", queries: ["Cash Rent Receipt"] },
+      { prompt_id: "p1", rewrite: "best app", queries: [] },
+      { prompt_id: "p9", rewrite: "x", queries: ["q"] },
+      { prompt_id: "p1", rewrite: "Best app to keep proof of rent payments", queries: ["q"] },
+    ] }));
+    expect(r.rewrites).toEqual([{ prompt_id: "p2", prompt: "how to prove I paid rent in cash", rewrite: "proof of cash rent payment", queries: ["cash rent receipt"] }]);
+  });
+
+  describe("on the Mac, against the run's own stash", () => {
+    const P = "mcp__plugin_openseo_openseo__";
+    const pid = `proj-${HOST}`;
+    const answerRow = (oid: string, asked = oid) => ({ tool: P + "get_ai_visibility_answer", input: { projectId: pid, observationId: asked },
+      response: [{ type: "text", text: JSON.stringify({ status: "success", data: { observation: { id: oid }, answerText: "an answer", sources: [] } }) }] });
+    const gscRow = (queries: string[] | null) => ({ tool: P + "get_search_console_performance", input: { projectId: pid, dimensions: ["query"] },
+      response: [{ type: "text", text: JSON.stringify(queries ? { ok: true, rows: queries.map((q) => ({ keys: [q], clicks: 1, impressions: 9 })), hasMore: false } : { status: "error", error: { message: "no Search Console property" } }) }] });
+    const STATE = { [HOST]: { host: HOST, prefix: PREFIX, stop: null, notes: [], engine: [Q1], other: [ABOUT], strengthened: [], facts: [FACT] } };
+    const session = (b: any) => ({ blocks: { [HOST]: { block: { site: HOST, lanes: b.lanes, answers: b.answers, capabilities: b.capabilities, rewrites: b.rewrites } } }, before: 1, after: 1 });
+    const entry = (stash: any[], b = gem()) => entriesFrom(session(b) as any, STATE as any, NOW, stash).find((x: any) => x.host === HOST) as any;
+    const kmpRead = (e: any) => readSite(e.block, { host: HOST, now: NOW, prefix: PREFIX }) as any;
+
+    it("a verdict counts only for an answer the stash shows was opened (the session cannot claim a read it never made)", () => {
+      const base = stashFor(block());
+      const none = kmpRead(entry([...base, gscRow(["cash rent receipt"])]));
+      expect(none.recommended).toBe(0);
+      expect(none.rec_unread).toBe(3);
+      const opened = kmpRead(entry([...base, gscRow(["cash rent receipt"]), answerRow("p1-chatgpt"), answerRow("p1-gemini"), answerRow("p1-google_ai_overview")]));
+      expect(opened.recommended).toBe(1);
+      expect(opened.rec_unread).toBe(0);
+      expect(opened.wrong).toHaveLength(1);
+      // A reply for a different observation than the one asked for is not a read of the asked one.
+      const swapped = kmpRead(entry([...base, answerRow("p1-gemini", "p1-chatgpt")]));
+      expect(swapped.engines.chatgpt.rec_unread).toBe(1);
+    });
+    it("an answer read that failed is not a read", () => {
+      const failed = { ...answerRow("p1-chatgpt"), response: [{ type: "text", text: JSON.stringify({ status: "error", error: { message: "timeout" } }) }] };
+      expect(kmpRead(entry([...stashFor(block()), failed])).engines.chatgpt.rec_unread).toBe(1);
+    });
+    it("buyer words: Search Console failing or never called is null ('not read'); a query it did not return is dropped", () => {
+      const base = stashFor(block());
+      expect(kmpRead(entry(base)).rewrites).toBeNull();
+      expect(kmpRead(entry([...base, gscRow(null)])).rewrites).toBeNull();
+      expect(kmpRead(entry([...base, gscRow(["some other search"])])).rewrites).toEqual([]);
+      expect(kmpRead(entry([...base, gscRow(["cash rent receipt"])])).rewrites).toEqual([
+        { prompt_id: "p2", prompt: "how to prove I paid rent in cash", rewrite: "proof of cash rent payment", queries: ["cash rent receipt"] }]);
+    });
+    it("the posted block carries only what the Mac's checks kept: a fact not on file never reaches Boss OS", () => {
+      const b = gem({ answers: [{ prompt_id: "p1", engine: "chatgpt", recommended: false, wrong_facts: [{ claim: "c", fact: "made up" }] }] });
+      const e = entry([...stashFor(block()), answerRow("p1-chatgpt")], b);
+      expect(e.block.answers).toEqual([{ prompt_id: "p1", engine: "chatgpt", recommended: false, wrong_facts: [] }]);
+      expect(e.block.facts_on_file).toBe(true);
+    });
+    it("factsFrom reads product.facts and nothing else; no config is no facts", () => {
+      expect(factsFrom({ product: { facts: [" a  fact ", "a fact", 3, ""] } })).toEqual(["a fact"]);
+      expect(factsFrom(null)).toEqual([]);
+    });
+  });
+
+  it("the card: a week stored before the gems says 'not read' for them, never 0; a new week shows them", () => {
+    const at = NOW - DAY;
+    const old = aiCard([{ site: HOST, week: isoWeek(at), status: "read", run_at: at, prompts: 2, cited: 1, mentioned: 1, answered: 2, engines: "{}" }], NOW);
+    expect(old).toMatchObject({ state: "read", recommended: null, capabilities: null, wrong: null, rewrites: null, facts_checked: null });
+    expect(old.engines[0].recommended).toBeNull();
+    const r: any = g(gem());
+    const card = aiCard([{ site: HOST, week: r.week, status: "read", run_at: r.run_at, prompts: r.prompts, cited: r.cited, mentioned: r.mentioned, answered: r.answered,
+      recommended: r.recommended, engines: JSON.stringify(r.engines), extras: JSON.stringify(extrasOf(r)) }], NOW);
+    expect(card.recommended).toEqual({ n: 1, unread: 0 });
+    expect(card.engines.find((e: any) => e.engine === "chatgpt").recommended).toEqual({ n: 1, unread: 0 });
+    expect(card.wrong).toHaveLength(1);
+    expect(card.capabilities.find((c: any) => c.id === "va-claims").prompts).toBe(0);
+    expect(card.rewrites).toHaveLength(1);
   });
 });

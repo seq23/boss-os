@@ -43,11 +43,11 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { AI_SITES, STOPS, creditsProblem, pageOnHost, planProblem, prefixOk, readSite, sessionTranscript } from "../../src/shared/boss/growth/aiAnswers.mjs";
+import { AI_CAPABILITIES, AI_SITES, STOPS, creditsProblem, pageOnHost, planProblem, prefixOk, readSite, sessionTranscript } from "../../src/shared/boss/growth/aiAnswers.mjs";
 import { strengthenedOf, weekFor } from "../../src/shared/boss/searchLoop/week.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
 import { bossApi } from "./lib/duty-kit.mjs";
-import { estimatesFromStash, stashRows, weekFromStash } from "./lib/ai-visibility-digest.mjs";
+import { answersReadFromStash, estimatesFromStash, gscQueriesFromStash, stashRows, weekFromStash } from "./lib/ai-visibility-digest.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 
 const OWNER = "seq23";
@@ -61,6 +61,15 @@ export function prefixFrom(config, host) {
   if (site !== host) return { prefix: null, note: `the repo's search loop is for ${site || "another site"}, not ${host}` };
   const p = config.output?.url_prefix;
   return prefixOk(p) ? { prefix: p } : { problem: "LOOP_CONFIG_UNREAD" };
+}
+
+/** At most this many facts a site, each cut to FACT_CHARS: the session copies one back to name what a claim contradicts. */
+export const MAX_FACTS = 20;
+const FACT_CHARS = 400;
+/** The site's checked facts from its search-loop config (`product.facts`), one line each; [] when there are none. */
+export function factsFrom(config) {
+  const xs = Array.isArray(config?.product?.facts) ? config.product.facts : [];
+  return [...new Set(xs.filter((f) => typeof f === "string").map((f) => f.replace(/\s+/g, " ").trim().slice(0, FACT_CHARS)).filter(Boolean))].slice(0, MAX_FACTS);
 }
 
 /** Every <loc> in a sitemap or sitemap index. */
@@ -99,9 +108,14 @@ export async function buildContext({ api, fetchImpl = fetch, config = loopConfig
   const state = {};
   const parts = [];
   for (const [host, site] of Object.entries(AI_SITES)) {
-    const s = { host, prefix: null, stop: null, notes: [], engine: [], other: [], strengthened: [] };
+    const s = { host, prefix: null, stop: null, notes: [], engine: [], other: [], strengthened: [], facts: [] };
+    const cfg = config(site.repo);
+    // The site's checked facts (search-loop.config.json product.facts) for the wrong-facts read (gem 3). None
+    // readable → "FACTS: none" and every answer's facts check is null ("not checked"), never "no wrong facts".
+    s.facts = factsFrom(cfg);
+    if (!s.facts.length) s.notes.push("no product facts on file: wrong facts are not checked");
     if (site.loop) {
-      const p = prefixFrom(config(site.repo), host);
+      const p = prefixFrom(cfg, host);
       if (p.problem) s.stop = p.problem; else s.prefix = p.prefix;
       if (p.note) s.notes.push(p.note);
       const w = loopWeeks(site.repo, { now });
@@ -121,6 +135,8 @@ export async function buildContext({ api, fetchImpl = fetch, config = loopConfig
       `ENGINE PAGES:${s.engine.length ? "\n" + s.engine.slice(0, MAX_LISTED).join("\n") : " none"}`,
       `OTHER PAGES:${s.other.length ? "\n" + s.other.slice(0, MAX_LISTED).join("\n") : " none"}`,
       `OPEN LANES:${open.length ? "\n" + open.map((l) => `${l.prompt_id}: ${l.lane}`).join("\n") : " none"}`,
+      `CAPABILITIES:\n${(AI_CAPABILITIES[host] ?? []).map((c) => `${c.id}: ${c.label}`).join("\n")}`,
+      `FACTS:${s.facts.length ? "\n" + s.facts.join("\n") : " none"}`,
     ].join("\n"));
   }
   return { state, text: `## SITES\n\n${parts.join("\n\n")}\n` };
@@ -137,7 +153,7 @@ export function transcriptText(stream) {
 
 /**
  * CLAUDE WAS OUT (4 Dec 2026, her model plan): only a Claude session can do this read (the openseo plugin, its
- * nine-tool read-only lock and the result hook load only there), so a Claude usage limit is a wait, not a red run.
+ * ten-tool read-only lock and the result hook load only there), so a Claude usage limit is a wait, not a red run.
  * Read from the stream, never from the model's words: no OpenSEO call was made, and the session's whole answer is
  * Claude's own short limit notice (the same notice the Mac launcher reads: <= 600 characters). Returns the notice, or null.
  */
@@ -210,9 +226,23 @@ export function entriesFrom(run, state, now = Date.now(), stash = null) {
     if (!Array.isArray(stash)) { out.push({ host, stop: "OPENSEO_STASH_UNREAD" }); continue; }
     const week = weekFromStash(stash, host);
     if (week.stop) { out.push({ host, stop: week.stop, why: week.why }); continue; }
-    b.block = { ...week.block, lanes: Array.isArray(b.block.lanes) ? b.block.lanes : [] };
+    // Gems 1 to 4 (5 Dec 2026): the session's reading of each named answer counts only where the stash shows it
+    // opened that answer; a buyer-words rewrite keeps only the Search Console queries the stash shows it was given.
+    const opened = answersReadFromStash(stash, host);
+    const gsc = gscQueriesFromStash(stash, host);
+    const facts = Array.isArray(s.facts) ? s.facts : [];
+    const rewrites = gsc === null || !Array.isArray(b.block.rewrites) ? null
+      : b.block.rewrites.map((x) => ({ ...x, queries: (Array.isArray(x?.queries) ? x.queries : []).map((q) => String(q ?? "").replace(/\s+/g, " ").trim().toLowerCase()).filter((q) => gsc.has(q)) }));
+    b.block = {
+      ...week.block,
+      observations: week.block.observations.map((o) => ({ ...o, answer_read: opened.has(String(o.id)) })),
+      lanes: Array.isArray(b.block.lanes) ? b.block.lanes : [],
+      answers: Array.isArray(b.block.answers) ? b.block.answers : [],
+      capabilities: b.block.capabilities && typeof b.block.capabilities === "object" ? b.block.capabilities : {},
+      rewrites, facts_on_file: facts.length > 0,
+    };
     const pages = { engine: new Set(s.engine), all: new Set([...s.engine, ...s.other]) };
-    const r = readSite(b.block, { host, now, prefix: s.prefix, pages });
+    const r = readSite(b.block, { host, now, prefix: s.prefix, pages, facts });
     if (r.status === "not_read") { out.push({ host, stop: r.stop, why: r.why }); continue; }
     // Only the lanes the sitemap check kept go on: a page that is not the site's own is gone here.
     const kept = new Map(r.misses.map((m) => [m.prompt_id, m]));
@@ -220,7 +250,15 @@ export function entriesFrom(run, state, now = Date.now(), stash = null) {
       const m = kept.get(String(l.prompt_id));
       return { prompt_id: m.prompt_id, lane: m.lane, page_url: m.page_url, fit_url: m.fit_url, source_domain: m.source_domain, channel: m.channel, why: m.why };
     });
-    out.push({ host, block: { ...b.block, lanes }, prefix: s.prefix, strengthened: s.strengthened, notes: r.notes, read: { prompts: r.prompts, cited: r.cited } });
+    // Only what the Mac's checks kept goes on: answers with a dropped fact or page are posted as readSite left them.
+    const kept2 = new Map(r.wrong.map((w) => [`${w.prompt_id}|${w.engine}`, w]));
+    const answers = r.obs.filter((o) => o.recommended !== null && o.answer_read).map((o) => {
+      const w = kept2.get(`${o.prompt_id}|${o.engine}`);
+      return { prompt_id: o.prompt_id, engine: o.engine, recommended: o.recommended, wrong_facts: o.wrong_facts,
+        ...(w ? { fix: { lane: w.lane, source_domain: w.source_domain, page_url: w.page_url, why: w.why } } : {}) };
+    });
+    out.push({ host, block: { ...b.block, lanes, answers, rewrites: r.rewrites === null ? null : r.rewrites.map(({ prompt_id, rewrite, queries }) => ({ prompt_id, rewrite, queries })) },
+      prefix: s.prefix, strengthened: s.strengthened, notes: r.notes, read: { prompts: r.prompts, cited: r.cited, recommended: r.recommended } });
   }
   return out;
 }
@@ -245,7 +283,7 @@ export async function post(logFile, stateFile, { api, stashFile = null } = {}) {
   const res = await boss.post("/growth/ai-week", { sites: entries.map(({ host, block, stop, prefix, strengthened }) => ({ host, block, stop, prefix, strengthened })) });
   let rc = 0;
   for (const s of res.sites ?? []) {
-    if (s.status === "read") console.log(`READ ${s.host} ${s.week}: cited ${s.cited} of ${s.prompts}, named ${s.mentioned}; ${s.misses} not cited${s.unchanged ? " (same run, unchanged)" : ""}; ${(s.actions ?? []).map((a) => a.kind).join(", ") || "no new fixes"}`);
+    if (s.status === "read") console.log(`READ ${s.host} ${s.week}: cited ${s.cited} of ${s.prompts}, named ${s.mentioned}, recommended ${s.recommended ?? "not read"}${s.rec_unread ? ` (${s.rec_unread} named answers not read)` : ""}; wrong facts ${s.facts_checked ? s.wrong ?? 0 : "not checked"}; buyer-word rewrites ${s.rewrites ?? "not read"}; ${s.misses} not cited${s.unchanged ? " (same run, unchanged)" : ""}; ${(s.actions ?? []).map((a) => a.kind).join(", ") || "no new fixes"}`);
     else console.log(`NAMED STOP [${s.stop ?? "REFUSED"}] ${s.host}: ${s.why ?? STOPS[s.stop] ?? "not read"}`);
   }
   const read = res.read ?? 0;
