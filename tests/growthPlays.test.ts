@@ -97,6 +97,7 @@ describe("growth:check and the plays", () => {
   it("no warning once they have plays; a play line that does not read fails", () => {
     const ok = checkPlaybooks(reader(testBrains((k) => (PLAYS_WANTED.includes(k) ? [EG] : null))));
     expect(ok.warnings).toEqual([]);
+    expect(ok.plays).toBe(PLAYS_WANTED.length);
     expect(ok.verdict).toBe("PASS");
     const bad = checkPlaybooks(reader(testBrains((k) => (k === "keepmyproof" ? [EG, "  - TikTok | TEST | weekly | by hand | follows | maybe"] : null))));
     expect(bad.verdict).toBe("FAIL");

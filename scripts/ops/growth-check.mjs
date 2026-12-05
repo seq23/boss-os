@@ -108,7 +108,9 @@ export function checkPlaybooks(readBrain, map = BUSINESS_MAP, social = SOCIAL_MA
     const e = (byKey.get(key) ?? [])[0];
     if (e && !e.paused && !(e.plays ?? []).length) warnings.push(`WARN ${e.label}: no plays yet (a "- plays:" field with one "  - channel | series | cadence | made by | judged on | status" line per play)`);
   }
-  return { verdict: lines.length ? "FAIL" : "PASS", read, entries: entries.length, lines, warnings };
+  const plays = entries.reduce((n, e) => n + (e.plays ?? []).length, 0);
+  const playProblems = entries.reduce((n, e) => n + (e.playProblems ?? []).length, 0);
+  return { verdict: lines.length ? "FAIL" : "PASS", read, entries: entries.length, lines, warnings, plays, playProblems };
 }
 
 /** The businesses whose plays are wanted now (her ask 5 Dec 2026): the 3 focus bets and A Player Mode. */
@@ -125,7 +127,7 @@ async function main() {
   const r = checkPlaybooks(brainReader(dir));
   for (const l of r.lines) console.log(l);
   for (const l of r.warnings ?? []) console.log(l);
-  console.log(`growth-check: ${r.verdict} — ${r.entries} playbook(s) in ${r.read} brain(s) read from ${dir}${r.warnings?.length ? `, ${r.warnings.length} warning(s)` : ""}`);
+  console.log(`growth-check: ${r.verdict} — ${r.entries} playbook(s) in ${r.read} brain(s) read from ${dir}, ${r.plays ?? 0} play(s) read${r.warnings?.length ? `, ${r.warnings.length} warning(s)` : ""}`);
   process.exit(r.verdict === "PASS" ? 0 : r.verdict === "FAIL" ? 1 : 3);
 }
 
