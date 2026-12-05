@@ -295,7 +295,8 @@
     "agent-replies": "node scripts/vault/vault.mjs run -- node scripts/ops/agent-replies.mjs",
     "t2r:groups": "node scripts/vault/vault.mjs run -- node scripts/ops/t2r-groups.mjs",
     "alarm:watch": "node scripts/vault/vault.mjs run -- node scripts/ops/alarm-watch.mjs",
-    "ship-review": "node scripts/ops/ship-review.mjs"
+    "ship-review": "node scripts/ops/ship-review.mjs",
+    "signin:record": "node scripts/ops/signin-record.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.83",
