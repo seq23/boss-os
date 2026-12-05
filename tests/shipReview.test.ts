@@ -192,6 +192,12 @@ describe("phase 3: nothing new goes public without a PASS", () => {
     expect(before.email.length).toBeLessThanOrEqual(96);
     expect(before.social.length).toBeLessThanOrEqual(49);
   });
+  it("an email only she receives needs no reviewer PASS; one anyone else receives still does", () => {
+    const mine = { id: "owner-card", runs: "worker", to: "You" };
+    const theirs = { id: "customer-mail", runs: "worker", to: "The customer" };
+    expect(gateProblems([mine], { live: EMAIL_SENDS, liveBefore: [], map: "Email Map" })).toEqual([]);
+    expect(gateProblems([theirs], { live: EMAIL_SENDS, liveBefore: [], map: "Email Map" })).toHaveLength(1);
+  });
   it("a new sender or channel with no PASS fails the build, and a new channel needs a Launch-ready line", () => {
     const newSender = { id: "new-sender", runs: "mac" };
     expect(gateProblems([...emailMap.rows, newSender], { live: EMAIL_SENDS, liveBefore: before.email, map: "Email Map" })).toHaveLength(1);
