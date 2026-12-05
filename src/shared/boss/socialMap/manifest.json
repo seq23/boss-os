@@ -99,6 +99,13 @@
       "blurb": "One persona account set shared by the five apps (A Player Mode, ApprovalPrep, Dream Wedding, KeepMyProof, Peace Be Still) and We Keep You Spry, by her 5 Dec 2026 social account plan (spry and personal brains, Settled decisions: \"the goal is to consolidate\"). Its TikTok is today's Dream Wedding TikTok, renamed; Instagram, Threads and X are planned. The old app accounts keep posting until these exist and Noelle is switched on, then go quiet, never deleted."
     },
     {
+      "key": "we-keep-you-spry",
+      "label": "We Keep You Spry",
+      "group": "divine_9",
+      "blurb": "wekeepyouspry.com, her AI enablement business. LinkedIn goes out by hand from her alias LinkedIn profile (planned below). Its Threads and X are the coder-girl persona's (coder-girl-threads, coder-girl-x: one account each for the apps and We Keep You Spry, her 5 Dec 2026 social account plan), so they are not listed twice.",
+      "grid_business": "We Keep You Spry"
+    },
+    {
       "key": "local-girl-23",
       "label": "@Local_girl_23",
       "group": "other",
@@ -521,6 +528,22 @@
       },
       "decision": "Her 5 Dec 2026 social account plan: one coder-girl persona X for the apps and We Keep You Spry. Her old X account renamed once she has checked its old posts; carries A Player Mode and We Keep You Spry.",
       "no_url_why": "Not created yet; the handle is never written in this public repo."
+    },
+    {
+      "id": "wkys-linkedin",
+      "business": "we-keep-you-spry",
+      "site": "wekeepyouspry.com",
+      "platform": "LinkedIn (her alias profile)",
+      "handle": null,
+      "url": null,
+      "account_email": "unknown",
+      "status": "planned",
+      "posts": {
+        "by": "none",
+        "what": "Nothing yet: Noelle drafts 2 owner-operator posts a week once she is switched on, and they are posted by hand from the alias profile in her Chrome."
+      },
+      "decision": "We Keep You Spry playbook, channels (locked 5 Dec 2026, her override) and her 5 Dec 2026 note: LinkedIn posts for We Keep You Spry go out from her alias LinkedIn profile, not a company page. The profile exists; no We Keep You Spry post has gone out yet.",
+      "no_url_why": "A person's profile, even an alias, is never written in this public repo."
     },
     {
       "id": "ap-pinterest",

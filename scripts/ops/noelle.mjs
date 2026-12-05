@@ -91,17 +91,26 @@ export function bossMachine(fetchImpl = fetch, env = process.env, prefix = "/gro
  */
 // personal and team are not hers (29 Nov 2026, the hostile review's F1): they hold ~60 email addresses and the life
 // rulings, and her web reads are open, so a page that talked her into a GET could carry them out. Growth only.
-export const NOELLE_BRAINS = Object.freeze(["spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "porch-and-party", "time-2-read", "risk"]);
+// wkys (5 Dec 2026): We Keep You Spry is a focus business, so its playbook is hers; the brain's own "limits" line says
+// the playbook "is the only part of this brain Noelle reads" (its rulings, agreements and security notes are not
+// growth work), so SECTION_ONLY holds her to its `## Growth` section in code.
+export const NOELLE_BRAINS = Object.freeze(["spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "porch-and-party", "time-2-read", "wkys", "risk"]);
+/** Brains she may read only one top section of: no `--whole`, no other section, the heading list only under it. */
+export const SECTION_ONLY = Object.freeze({ wkys: "Growth" });
 export function readBrain(slug, { section = "", whole = false, dir = join(homedir(), "Brains"), read = readFileSync } = {}) {
   const s = String(slug ?? "").trim().toLowerCase();
   if (!NOELLE_BRAINS.includes(s)) throw new Error(`NAMED STOP [PRIVATE_BRAIN] "${s}" is outside Noelle’s brain list`);
+  const only = Object.hasOwn(SECTION_ONLY, s) ? SECTION_ONLY[s] : null;
+  if (only && (whole || (section && section.split("/")[0] !== only))) {
+    throw new Error(`NAMED STOP [PRIVATE_SECTION] ${s}: only its "${only}" section is yours (ask for "${only}" or "${only}/<entry>")`);
+  }
   let text;
   try { text = read(join(dir, `${s}.md`), "utf8"); } catch (e) { throw new Error(`NAMED STOP [BRAIN_UNREAD] ${s}: ${String(e?.code ?? e?.message ?? e)}`); }
   if (!String(text).trim()) throw new Error(`NAMED STOP [BRAIN_UNREAD] ${s} is empty`);
   const clean = stripConfidential(text);
   if (whole) return clean;
   if (!section) {
-    const headings = parseSections(clean).sections.flatMap(({ name, body }) => [
+    const headings = parseSections(clean).sections.filter(({ name }) => !only || name === only).flatMap(({ name, body }) => [
       name, ...Array.from(body.matchAll(/^### (.+)$/gm), ([, title]) => `${name}/${title.trim()}`),
     ]);
     return headings.length ? headings.join("\n") : "(no sections)";
@@ -121,11 +130,13 @@ export function readBrain(slug, { section = "", whole = false, dir = join(homedi
 
 export const PLAYBOOK_SEEDS = [
   ["porch-and-party", "porch-and-party", "Growth"],
-  ["keepmyproof", "spry", "Growth/KeepMyProof"],
-  ["approvalprep", "spry", "Growth/ApprovalPrep"],
-  ["dream-wedding", "spry", "Growth/Dream Wedding"],
-  ["a-player-mode", "spry", "Growth/A Player Mode"],
-  ["peace-be-still", "spry", "Growth/Peace Be Still"],
+  // Each app's playbook moved from spry into its own brain on 4 Dec 2026 (spry has no `## Growth/<app>` any more).
+  ["keepmyproof", "keepmyproof", "Growth/KeepMyProof"],
+  ["approvalprep", "approvalprep", "Growth/ApprovalPrep"],
+  ["dream-wedding", "dream-wedding", "Growth/Dream Wedding"],
+  ["a-player-mode", "a-player-mode", "Growth/A Player Mode"],
+  ["peace-be-still", "peace-be-still", "Growth/Peace Be Still"],
+  ["we-keep-you-spry", "wkys", "Growth/We Keep You Spry"],
 ];
 
 /** Seed new playbooks once. Noelle owns the research, bets and subsequent edits. */

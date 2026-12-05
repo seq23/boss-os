@@ -28,13 +28,13 @@ const perms = JSON.parse(read("scripts/ops/noelle-permissions.json"));
 const LABEL: Record<string, string> = {
   "porch-and-party": "Porch & Party", approvalprep: "ApprovalPrep", "dream-wedding": "Dream Wedding", "a-player-mode": "A Player Mode",
   keepmyproof: "KeepMyProof", "peace-be-still": "Peace Be Still", "industry-guides": "Industry Guides", "wpp-llm": "WPP-llm",
-  hicks: "Hicks", horse: "Horse",
+  hicks: "Hicks", horse: "Horse", "we-keep-you-spry": "We Keep You Spry",
 };
 
 /** The growth brain each business's roster entry lives in (WPP-llm in west-peek, the client sites in friends). */
 const BRAIN: Record<string, string> = {
   "porch-and-party": "porch-and-party", approvalprep: "spry", "dream-wedding": "spry", "a-player-mode": "spry", keepmyproof: "spry",
-  "peace-be-still": "spry", "industry-guides": "spry", "wpp-llm": "west-peek", hicks: "friends", horse: "friends",
+  "peace-be-still": "spry", "industry-guides": "spry", "wpp-llm": "west-peek", hicks: "friends", horse: "friends", "we-keep-you-spry": "wkys",
 };
 
 describe("Noelle's site lists agree across sites.md, reads, broker, roster, permissions, persona and docs", () => {

@@ -11,7 +11,8 @@
     { "n": 6, "date": "2026-12-07", "who": "sequoia", "account": "Buffers", "do": "Consent screens only: brands Buffer adds persona Instagram and Threads and drops the Dream Wedding Instagram (3 of 3); cryptoclearr Buffer drops ApprovalPrep Instagram and Threads and adds persona X and the alias LinkedIn (2 of 3); Peace Be Still Buffer drops its Instagram and Threads and keeps the Facebook Page (1 of 3)" },
     { "n": 7, "date": "2026-12-07", "who": "claude", "account": "Quiet accounts", "do": "Bios of @approvalprep and @peacebestillapp (Instagram, Threads) and @dreamweddingbuilder Instagram point to the persona; nothing deleted" },
     { "n": 8, "date": "2026-12-08", "who": "claude", "account": "The coder-girl persona", "do": "One apps page that lists every app, the persona's only bio link, live and search-ready" },
-    { "n": 9, "date": "2026-12-08", "who": "claude", "account": "Every kept account", "do": "First week queued in each Buffer or engine; buffer-check (Sundays) reads every one, and an empty queue is red that day" }
+    { "n": 9, "date": "2026-12-08", "who": "claude", "account": "Every kept account", "do": "First week queued in each Buffer or engine; buffer-check (Sundays) reads every one, and an empty queue is red that day" },
+    { "n": 10, "date": "2026-12-09", "who": "claude", "account": "The coder-girl persona", "do": "Posting engine: Dream Wedding's weekly brand-social job (dream-wedding-builder, Mondays 07:30 CT, queues into the brands Buffer) becomes the persona's engine, rotating the 5 apps; its data/brand-social/plan.json channels change with step 6 (persona Instagram, the renamed TikTok); one sample week goes to her first, then it runs every Monday", "buffer": "brands (sequoialtaylor@)" }
   ],
   "unchanged": [
     { "account": "Porch & Party", "how": "its own Buffer (seq.taylor@), Instagram, TikTok, Facebook Page, 3 of 3; Google Business Profile by hand" },
