@@ -1,5 +1,5 @@
 {
-  "_about": "Her social account plan (her yes 5 Dec 2026, personal and spry brains, Settled decisions, 'The social account plan, consolidated'; P&P groups and Marketplace in the porch-and-party brain). The one copy Boss OS renders (Team > Noelle, Her accounts). Each row's cites are exact phrases of the brain line; `npm run accounts:check` holds them to the brains. Public repo: business handles only; her own X handle is in the brain and the full plan page, never here.",
+  "_about": "Her social account plan (her yes 5 Dec 2026, personal and spry brains, Settled decisions, 'The social account plan, consolidated'; P&P groups and Marketplace in the porch-and-party brain). The one copy Boss OS renders (Team > Noelle, Her accounts). Each row's cites are exact phrases of the brain line; `npm run accounts:check` holds them to the brains. Public repo: business handles only; her own X handle and her LinkedIn alias name are in the brain and the full plan page, never here.",
   "decided": "2026-12-05",
   "planKey": "**The social account plan, consolidated**",
   "brains": ["personal", "spry"],
@@ -26,6 +26,8 @@
       "cites": ["Whisper Almanac (sponsored Peace Be Still Shorts)"] },
     { "account": "@Local_girl_23", "where": "YouTube", "posts": "Its own channel", "keeps": "Runs by itself",
       "cites": ["@Local_girl_23 (runs by itself)"] },
+    { "account": "Your alias LinkedIn profile", "where": "LinkedIn (the alias profile already signed in on your Mac)", "posts": "We Keep You Spry and A Player Mode", "keeps": "Noelle writes; posted by hand in your Chrome",
+      "cites": ["LinkedIn: her alias LinkedIn profile", "posts for We Keep You Spry and A Player Mode, by hand in her Chrome"] },
     { "account": "ApprovalPrep and Dream Wedding", "where": "Pinterest", "posts": "Pins for each, 3 a day", "keeps": "Noelle, through the existing pin jobs",
       "cites": ["Pinterest for ApprovalPrep and Dream Wedding"] }
   ],
