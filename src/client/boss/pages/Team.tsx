@@ -14,7 +14,11 @@ import { EmployeePage } from "./EmployeePage";
 
 export type TeamView = "team" | "duties" | "owns" | "outreach" | "prompts" | "capabilities";
 
-export function Team({ start = "team", focusRecent = 0, onOpenDeals = () => {} }: { start?: TeamView; focusRecent?: number; onOpenDeals?: (view: "lp" | "prospects") => void } = {}) {
+export function Team({ start = "team", focusRecent = 0, onOpenDeals = () => {}, onAgent }: {
+  start?: TeamView; focusRecent?: number; onOpenDeals?: (view: "lp" | "prospects") => void;
+  /** Her name while a teammate's page is open, null on the cards: App titles the page with it and hides its own Back. */
+  onAgent?: (name: string | null) => void;
+} = {}) {
   const [view, setView] = useState<TeamView>(start);
   // Builder U: one page per employee, opened from her card; ← Back returns to the same cards.
   // A teammate's page has an address (/?tab=team&agent=<id>, 5 Dec 2026), so Back, a reload and the Growth page's
@@ -34,8 +38,11 @@ export function Team({ start = "team", focusRecent = 0, onOpenDeals = () => {} }
   }, []);
   const open = (id: string) => { window.history.pushState({}, "", `?tab=team&agent=${encodeURIComponent(id)}`); setEmployee(id); };
   const back = () => { if (agentFromUrl()) window.history.back(); else setEmployee(null); };
+  const onPage = view === "team" && !!employee;
+  useEffect(() => { if (!onPage) onAgent?.(null); }, [onPage]);
+  useEffect(() => () => onAgent?.(null), []);
 
-  if (view === "team" && employee) return <EmployeePage id={employee} onBack={back} />;
+  if (onPage) return <EmployeePage id={employee!} onBack={back} onLoaded={(n) => onAgent?.(n ?? "Team")} />;
 
   return (
     <>

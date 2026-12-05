@@ -1,6 +1,6 @@
 {
-  "about": "THE ONE MAP of her businesses, her agents and her system switches (her yes to the redo plan, 4 Dec 2026, item 7): each business, live / paused / parked / off with the date or trigger that changes it, its lead agent, and where its jobs are (schedule manifest rows with this business key). Ownership and priority questions are answered from this file only. Her rulings write here and to the brain they came from in the same change; npm run map:check (and every brains pull) flags a brain ruling newer than asOf that names a business here. Each entry's ruling.words is her own words as the brain holds them.",
-  "asOf": "2026-12-04",
+  "about": "THE ONE MAP of her businesses, her agents and her system switches (her yes to the redo plan, 4 Dec 2026, item 7): each business, live / paused / parked / off with the date or trigger that changes it, its lead agent, and where its jobs are (schedule manifest rows with this business key). Ownership and priority questions are answered from this file only. Her rulings write here and to the brain they came from in the same change; npm run map:check (and every brains pull) flags a brain ruling newer than asOf that names a business here. Each entry's ruling.words is her own words as the brain holds them. An entry that is not live silences what its jobs lists: jobs.rows (Schedule rows) skip with SKIPPED [PAUSED_BY_OWNER] in duty-run.sh, jobs.scorecard rows are not judged or emailed, and Inbox approvals of a jobs.decide kind stay out of the morning email's Decide (still in the Inbox); flipping its status back to live resumes them (5 Dec 2026).",
+  "asOf": "2026-12-05",
   "statuses": ["live", "paused", "parked", "off"],
   "agents": [
     { "name": "Simone", "role": "Chief of Staff, Boss OS", "status": "live" },
@@ -77,7 +77,9 @@
         { "key": "local-girl-23", "label": "@Local_girl_23 (YouTube comparison channel)", "playbook": true, "aliases": ["Local_girl_23"], "status": "live", "lead": "Noelle", "note": "Runs on its own until Sep 2027; Noelle acts only when she asks." },
         { "key": "ket", "label": "KET (micro-drama app)", "playbook": true, "aliases": ["KET"], "status": "parked", "until": "2026-12-11", "trigger": "The Table, Fri 11 Dec 2026: off its park or stays parked, her call", "lead": "Noelle",
           "ruling": { "brain": "spry", "date": "2026-12-04", "words": "we are parking KET until next fri" } },
-        { "key": "kdp", "label": "KDP books", "playbook": true, "aliases": ["KDP"], "status": "live", "lead": "Noelle" }
+        { "key": "kdp", "label": "KDP books", "playbook": true, "aliases": ["KDP"], "status": "paused", "until": null, "trigger": "Noelle switch-on: she decides from sales data whether any line needs another book", "lead": "Noelle",
+          "jobs": { "rows": ["kdp-publish"], "decide": ["kdp_new_title"], "scorecard": ["spry-kdp", "kdp-batch1-keepmyproof", "kdp-batch1-aplayermode", "kdp-batch1-time2read", "kdp-batch1-wedding", "kdp-batch1-uscisexam"] },
+          "ruling": { "brain": "spry", "date": "2026-12-05", "words": "im so sick of getting a note in my morning email about KDP ----we need to put KDP on puase and let whoever is over it take it over ? is it noelle? do we need any more fucking books? seems like we have enough" } }
       ]
     },
     {

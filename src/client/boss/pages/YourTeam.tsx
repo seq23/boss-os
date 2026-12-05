@@ -22,6 +22,14 @@ import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
 import { MONIQUE_MONTHLY, EIGHTRAISE_BUDGET } from "../../../shared/boss/lp/plan.mjs";
 import { DutyBody } from "./EmployeePage";
+import { agentStatus } from "../lib/team";
+
+/** One line: the first thing she did today and how many more, or when she runs next. */
+export function todayLine(t: { today?: string[]; next?: { duty: string; at: number } | null }): string {
+  const did = t.today ?? [];
+  if (did.length) return did.length === 1 ? String(did[0]) : `${did[0]} · ${did.length - 1} more`;
+  return t.next ? `nothing yet · next ${t.next.duty}, ${at(t.next.at)}` : "nothing yet";
+}
 
 const at = (ms: number) => new Date(ms).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" });
 const day = (ms?: number | null) => (ms ? new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "—");
@@ -39,22 +47,26 @@ export function YourTeam({ onOpenEmployee, onOpenDeals }: { onOpenEmployee: (id:
         <Empty title="No one on the team yet" hint="Employees appear here once they are hired." />
       ) : (
         <div className="team-grid">
-          {team.map((t) => (
-            <button key={t.id} className="team-card" data-testid="team-card" onClick={() => onOpenEmployee(t.id)}
-                    aria-label={`${t.name}, ${t.role}. Open ${t.name}'s duties`}>
-              <span className="team-card-who">
-                <img className="avatar" src={`/employees-boss/${String(t.name ?? "").toLowerCase()}.jpg`}
+          {team.map((t) => {
+            // A picture card (her yes to the layout, 5 Dec 2026): face, name, role, on/off from the business map,
+            // one Today line, and the way into her page. Her duties are on that page, not listed here.
+            const s = agentStatus(t.name, { total: t.duty_count ?? 0, paused: t.paused_count ?? 0 });
+            return (
+              <button key={t.id} className="team-card" data-testid="team-card" onClick={() => onOpenEmployee(t.id)}
+                      aria-label={`${t.name}, ${t.role}${s ? `, ${s.word.toLowerCase()}` : ""}. Open ${t.name}'s office`}>
+                <img className="avatar team-card-face" src={`/employees-boss/${String(t.name ?? "").toLowerCase()}.jpg`}
                      alt={`${t.name}, ${t.role} — an AI-generated portrait of a person who does not exist`} loading="lazy"
                      onError={(ev) => { (ev.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} />
-                <span className="team-card-name">{t.name} <span className="row-sub">· {t.role}</span></span>
-              </span>
-              <span className="team-card-line"><b>Handles:</b> {t.handles.length ? t.handles.join("; ") : "Nothing standing yet"}</span>
-              <span className="team-card-line"><b>Today:</b> {t.today.length ? t.today.join(" · ") : "Nothing run yet today"}</span>
-              <span className="row-sub">Next: {t.next ? `${t.next.duty}, ${at(t.next.at)}` : "nothing scheduled"}
-                {t.paused_count > 0 ? ` · ${t.paused_count} paused` : ""}</span>
-              <span className="team-card-open">Open {t.name}&apos;s duties</span>
-            </button>
-          ))}
+                <span className="team-card-body">
+                  <span className="team-card-name">{t.name}</span>
+                  <span className="team-card-role">{t.role}</span>
+                  {s && <span className={`status-pill ${s.on ? "status-on" : "status-off"}`} data-testid="team-card-status">{s.word}</span>}
+                  <span className="team-card-line" data-testid="team-card-today">Today: {todayLine(t)}</span>
+                  <span className="team-card-open">Open {t.name}&apos;s office ›</span>
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
       <p className="eyebrow" style={{ marginTop: 22 }}>Every standing duty, in one list</p>

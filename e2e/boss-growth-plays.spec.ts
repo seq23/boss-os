@@ -24,6 +24,8 @@ for (const width of [390, 320]) {
     expect(saved.status()).toBe(200);
 
     await tab(page, "Growth");
+    // Not a focus bet, so its card is one closed row: the jump list opens it (5 Dec 2026).
+    await page.getByTestId("growth-jump").selectOption("a-player-mode");
     const card = page.getByTestId("growth-card-a-player-mode");
     await expect(card.getByTestId("plays-a-player-mode")).toContainText("Your AI coach picks up");
     await expect(card.getByTestId("plays-a-player-mode")).toContainText("judged on follows, profile taps, app installs");
@@ -52,7 +54,7 @@ for (const width of [390, 320]) {
     await expect(page.getByTestId("all-plays")).toBeVisible();
     await page.goBack();
     await expect(page).toHaveURL(/\?tab=growth$/);
-    await expect(page.getByTestId("growth-card-a-player-mode")).toBeVisible();
+    await expect(page.getByTestId("growth-autopilot-a-player-mode")).toBeVisible();
     await page.goForward();
     await expect(page.getByTestId("all-plays")).toBeVisible();
 

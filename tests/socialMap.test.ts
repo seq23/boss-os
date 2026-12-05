@@ -162,7 +162,7 @@ describe("the Social Map covers every account and posting job", () => {
     const page = readFileSync(path.join(ROOT, "src/client/boss/pages/SocialMap.tsx"), "utf8");
     expect(page).toMatch(/import manifest from "@shared\/boss\/socialMap\/manifest\.json"/);
     const shell = readFileSync(path.join(ROOT, "src/client/boss/components/Shell.tsx"), "utf8");
-    expect(shell).toMatch(/MORE_TABS[^\n]*"emails", "social", "schedule"/);
+    expect(shell).toMatch(/label: "Maps", tabs: \[[^\n]*"emails", "social", "schedule"/);
     const doc = readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8");
     const sec = /^## The Social Map[^\n]*\n([\s\S]*?)(?=^## )/m.exec(doc)?.[1] ?? "";
     expect(sec.length).toBeGreaterThan(200);
