@@ -214,11 +214,6 @@ export const CLOUD_BACKENDS: CloudBackendWiring[] = [
         inMicros1k: 250, outMicros1k: 2000, contextTokens: 400000,
       },
       {
-        id: "mdl_or_gemini_flash", slug: "google/gemini-2.5-flash",
-        displayName: "Gemini 2.5 Flash (OpenRouter)", capabilityTier: "general",
-        inMicros1k: 300, outMicros1k: 2500, contextTokens: 1048576,
-      },
-      {
         // The same model as the free rung at the top, by a paid road: when the free endpoint is
         // exhausted the work gets the same brain and a bill, not a weaker brain and silence.
         id: "mdl_or_nemotron_ultra", slug: "nvidia/nemotron-3-ultra-550b-a55b",
