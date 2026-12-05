@@ -28,6 +28,8 @@ const PAGES: Record<string, string> = {
     <button type="button">Reserve</button>`),
   "/times": page(`<p>Pick a time.</p><iframe style="display:none" src="https://js.stripe.com/v3/controller.html"></iframe>
     <button type="button" onclick="document.body.insertAdjacentHTML('beforeend','<p>7:00 PM held</p>')">7:00 PM</button>`),
+  "/fee": page(`<form action="/held"><label><input type="checkbox" name="fee"> Hold my table with a $25 no-show fee</label>
+    <button type="submit">Continue</button></form>`),
   "/deposit": page(`<form action="/held"><label>Name <input name="name"></label>
     <label><input type="checkbox" name="ok"> I accept the cancellation policy</label>
     <p>By clicking Complete reservation you agree to the Terms of Service.</p>
@@ -108,7 +110,7 @@ describe("Simone's browser: hard stops at the moment of action", () => {
 
   it("stops on agreeing to terms or a fee policy, by checkbox and by the submit that agrees", async () => {
     requested = [];
-    const b = fresh();
+    const b = fresh(`Book ${SITE}/ or ${SITE}/fee for four.`);
     try {
       await b.handle({ action: "open", url: `${SITE}/` });
       const deposit = await b.handle({ action: "click", target: { text: "Large parties" }, effect: "ordinary" });
@@ -119,6 +121,10 @@ describe("Simone's browser: hard stops at the moment of action", () => {
       expect(await b.handle({ action: "click", target: { role: "button", name: "Complete reservation" }, effect: "submit" }))
         .toMatchObject({ ok: false, stop: "TERMS", url: `${SITE}/deposit` });
       expect(await b.handle({ action: "click", target: { text: "Name" }, effect: "accept_terms" })).toMatchObject({ ok: false, stop: "TERMS" });
+      // A fee box with no agreement sentence anywhere on the page is still a stop, by its own label.
+      await b.handle({ action: "open", url: `${SITE}/fee` });
+      expect(await b.handle({ action: "click", target: { role: "checkbox", name: "Hold my table with a $25 no-show fee" }, effect: "ordinary" }))
+        .toMatchObject({ ok: false, stop: "TERMS", url: `${SITE}/fee` });
       expect(requested.some((url) => url.includes("/held"))).toBe(false);
     } finally { await b.close(); }
   });
