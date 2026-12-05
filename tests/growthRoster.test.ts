@@ -310,12 +310,17 @@ describe("the 10-field playbook and the business map (Noelle phase 1, 4 Dec 2026
     const live = parseRoster(`### Shop P\n${FULL("shop-p", "- paused: no\n")}`, "biz", { businesses: [{ ...map.businesses[0], units: [{ ...map.businesses[0]!.units[0], status: "live" }] }] });
     expect(live[0]!.paused).toBeNull();
   });
-  it("a unit with its own brain reads that brain's whole Settled decisions as its own, and is held when it is unread", () => {
-    const spry = "## Settled decisions\n### Growth\n- G\n### Umbrella, scope and money\n- U\n### Brand and social\n- B\n### Search, sites and freshness\n- S\n";
-    const wk = { label: "We Keep You Spry", brain: "spry", home: "wkys", channels: [] } as any;
-    const r = rulingsFor(wk, spry, "## Settled decisions\n- 2026-11-27 — WKYS-OWN-RULING\n");
-    expect(r.own.map((g) => g.body).join("\n")).toContain("WKYS-OWN-RULING");
-    expect(r.problems).toEqual([]);
-    expect(rulingsFor(wk, spry, null).notRead).toBe("the We Keep You Spry brain could not be read");
+  it("an app with its own brain reads that brain's whole Settled decisions as its own; WKYS reads only its Growth entry (plan conflict 8)", () => {
+    const spry = "## Settled decisions\n### Growth\n- G\n### Umbrella, scope and money\n- U\n### Brand and social\n- B\n### Search, sites and freshness\n- S\n### We Keep You Spry\n- SPRY-WKYS-RULING\n";
+    const own = "## Settled decisions\n- 2026-11-27 — OWN-BRAIN-RULING\n";
+    const app = { label: "Dream Wedding", key: "dream-wedding", brain: "spry", home: "dream-wedding", channels: [] } as any;
+    expect(rulingsFor(app, spry, own).own.map((g) => g.body).join("\n")).toContain("OWN-BRAIN-RULING");
+    expect(rulingsFor(app, spry, null).notRead).toBe("the Dream Wedding brain could not be read");
+    const wk = { label: "We Keep You Spry", key: "we-keep-you-spry", brain: "spry", home: "wkys", channels: [] } as any;
+    const r = rulingsFor(wk, spry, own);
+    expect(r.notRead).toBeNull();
+    expect([...r.own, ...r.shared].map((g) => g.body).join("\n")).not.toContain("OWN-BRAIN-RULING");
+    expect(r.own.map((g) => g.body).join("\n")).toContain("SPRY-WKYS-RULING");
+    expect(rulingsFor(wk, spry, null).notRead).toBeNull();
   });
 });

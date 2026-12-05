@@ -5,6 +5,7 @@ export const PLAYBOOK_FIELDS: readonly string[];
 export const FIELDS: readonly string[];
 export const REQUIRED: readonly string[];
 export const PRIVATE_CUT_BRAINS: readonly string[];
+export const GROWTH_ONLY_BRAINS: readonly string[];
 export const TIERS: readonly string[];
 export const REQUIRED_BY_TIER: Readonly<Record<string, readonly string[]>>;
 export const CLIENT_KEYS: readonly string[];

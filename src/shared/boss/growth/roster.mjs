@@ -67,6 +67,11 @@ export const GROWTH_BRAINS = Object.freeze([...HOMES.keys()]);
  */
 export const PRIVATE_CUT_BRAINS = Object.freeze(["friends", "west-peek", "time-2-read", "wkys"]);
 /**
+ * GROWTH-ONLY BRAINS (plan conflict 8, 4 Dec 2026: "WKYS only its Growth section (client material stays out)").
+ * Noelle reads their Growth entry and nothing else: their rulings come from the business brain (spry) only.
+ */
+export const GROWTH_ONLY_BRAINS = Object.freeze(["wkys"]);
+/**
  * THE TIER IS SET HERE, NEVER BY A BRAIN LINE (her rulings, 23 and 25 Nov 2026; the site rules in
  * scripts/ops/noelle/sites.md). Hicks and Horse are client sites grown through search only, no social
  * posts: "search". Every other business is "full". A `tier:` line left in a brain is "not a roster field".
@@ -249,7 +254,7 @@ export function rulingsFor(entry, md, appMd) {
   const own = groups.filter((g) => starts(g.heading, entry.label));
   // A unit with its own brain (the apps and WKYS, 4 Dec 2026): its rulings are that brain's whole Settled decisions,
   // private spans cut first; spry still gives the shared groups. Its brain unread holds the business.
-  if (entry.home && entry.home !== entry.brain) {
+  if (entry.home && entry.home !== entry.brain && !GROWTH_ONLY_BRAINS.includes(entry.home)) {
     if (appMd == null) return none(`the ${BRAIN_NAMES[entry.home] ?? entry.home} brain could not be read`);
     const appBody = sectionBody(stripConfidential(appMd), "Settled decisions")?.trim();
     if (written(appBody)) own.push({ heading: entry.label, body: appBody });
