@@ -22,13 +22,18 @@ export function launcherStop(result: {
   timedOut?: boolean;
   unavailable?: string | null;
   codexLimit?: { resets: string } | null;
+  log?: string;
+  engine?: 'claude' | 'codex';
 }): string | null;
+export function engineNotice(log: string): { limited: boolean; why: string };
 
 interface SimoneAttempt {
   log: string;
   successful: boolean;
   receipts?: string[];
   stop?: string | null;
+  why?: string;
+  sessionLog?: string;
 }
 
 export function runSimone(options: {
@@ -36,4 +41,4 @@ export function runSimone(options: {
   run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   hasCredential?: (text: string) => boolean;
-}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
+}): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number; launcher?: true; why?: string; sessionLog?: string }>;

@@ -176,6 +176,8 @@ export interface SimoneRelease {
   partial?: { text: string; work: string[] };
   /** The attempt produced nothing at all (no reply, no receipt): one retry, then failed with one notice. */
   zero?: boolean;
+  /** The session never started (the engine or launcher stopped it): retried inside the attempts budget, never "empty". */
+  launcher?: { why?: string };
 }
 
 /*
@@ -192,12 +194,15 @@ export interface SimoneRelease {
  * repeated call is the same row. A run that produced nothing gets ONE more try; the second empty run
  * fails the task and leaves one plain line on her Notices, never a third silent try.
  */
-export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false }: SimoneRelease = {}, now = Date.now()) {
+export async function releaseSimone(env: Env, id: string, lease: number, code: string, { partial, zero = false, launcher }: SimoneRelease = {}, now = Date.now()) {
   const held = `id = ? AND employee_id = ? AND ${CHIEF} AND status = 'running' AND attempts = ?`;
   const capped = `json_extract(input, '$.simone_tool_steps') >= ?`;
   const zeros = `COALESCE(json_extract(input, '$.simone_zero_runs'), 0)`;
+  const starts = `COALESCE(json_extract(input, '$.simone_launcher_stops'), 0)`;
   const kept = partial?.work.length && !containsCredential(JSON.stringify(partial), env)
     ? { lease, text: partial.text.trim().slice(0, 4000), work: partial.work.slice(0, 100) } : null;
+  const stopped = Boolean(launcher) && !zero && !kept;
+  const said = stopped ? launcherWhy(env, code, launcher?.why) : "";
   const db = env.DB;
   const writes = await db.batch([
     ...(kept ? [
@@ -207,16 +212,48 @@ export async function releaseSimone(env: Env, id: string, lease: number, code: s
           json_insert(COALESCE(json_extract(input, '$.simone_done'), '[]'), '$[#]', json(?)))
         WHERE ${held} AND COALESCE(json_array_length(input, '$.simone_done'), 0) < 10`).bind(JSON.stringify(kept), id, SIMONE, lease),
     ] : []),
+    ...(stopped ? [
+      db.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, id, ?, 'launcher', ? FROM tasks
+        WHERE ${held} ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_launcher_${lease}`, now, said, id, SIMONE, lease),
+    ] : []),
     db.prepare(
-      `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed' ELSE 'queued' END,
+      `UPDATE tasks SET status = CASE WHEN ${capped} AND attempts >= ? THEN 'failed' WHEN ? = 1 AND ${zeros} >= 1 THEN 'failed'
+           WHEN ? = 1 AND ${starts} + 1 >= ? THEN 'failed' ELSE 'queued' END,
          started_at = NULL, error = CASE WHEN ${capped} THEN 'SIMONE_STEP_CAP' ELSE ? END,
-         input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_zero_runs', ${zeros} + 1) ELSE input END
+         input = CASE WHEN ? = 1 THEN json_set(input, '$.simone_zero_runs', ${zeros} + 1)
+           WHEN ? = 1 THEN json_set(input, '$.simone_launcher_stops', ${starts} + 1) ELSE input END
          WHERE ${held}`,
-    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), SIMONE_TOOL_STEPS, code, Number(zero), id, SIMONE, lease),
+    ).bind(SIMONE_TOOL_STEPS, SIMONE_RUN_ATTEMPTS, Number(zero), Number(stopped), SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS, code,
+      Number(zero), Number(stopped), id, SIMONE, lease),
   ]);
   const released = Boolean(writes.at(-1)?.meta.changes);
   if (released && zero) await tellNothingTwice(env, id, lease, code);
+  if (released && stopped) await tellNeverStarted(env, id, lease, code, said);
   return released;
+}
+
+/** What the engine said, as one plain line: never a credential, never more than 200 characters. */
+function launcherWhy(env: Env, code: string, why: string | undefined) {
+  const text = typeof why === "string" ? why.replace(/\s+/g, " ").trim().slice(0, 200) : "";
+  return text && !containsCredential(text, env) ? text : `the launcher stopped with ${code} and said nothing readable`;
+}
+
+/*
+ * A SESSION THAT NEVER STARTED IS NOT AN EMPTY RUN (3 Dec 2026: Claude's weekly limit, unread, was failed
+ * as "Simone's run produced nothing" on the second try). It re-queues without spending the empty-run life, counted
+ * in `simone_launcher_stops`; the SIMONE_RUN_ATTEMPTS-th such stop fails it with ONE line saying the session never started, and why.
+ */
+async function tellNeverStarted(env: Env, id: string, lease: number, code: string, said: string) {
+  const task = await env.DB.prepare(`SELECT id, lane, title, json_extract(input, '$.source') AS source FROM tasks
+    WHERE id = ? AND status = 'failed' AND attempts = ? AND error = ? AND json_extract(input, '$.simone_launcher_stops') >= ?`)
+    .bind(id, lease, code, SIMONE_RUN_ATTEMPTS).first<{ id: string; lane: string; title: string; source: string | null }>();
+  if (!task) return;
+  await noticeOnce(env, {
+    task, fromName: "Simone", kind: `stop:${code}`, subject: "NOT WORKING: Simone’s session never started",
+    lines: [`Simone tried “${task.title.slice(0, 160)}” ${SIMONE_RUN_ATTEMPTS} times and her session never started (${code}): ${said}.`,
+      "It is stopped, not done, and no step of it was recorded as done."],
+    ...(task.source === "simone_daily" ? { needsHer: false } : {}),
+  });
 }
 
 /** The second empty run: one plain line through the shared notice writer (Updates; her inbox when she asked). */

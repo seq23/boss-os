@@ -7,7 +7,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { engineNotice, launcherStop, runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
 import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
@@ -101,10 +101,21 @@ describe("a stop after real work keeps that work; an empty run is released as em
     expect(f.calls.at(-1)!.body).toMatchObject({ code: "TURN_CAP", partial: { work: ["WebSearch", "duties"] } });
   });
 
+  // A session that never started is not one that produced nothing (3 Dec 2026): it is a launcher stop, with what was said.
+  for (const [label, run, code, why] of [
+    ["a crash", async () => { throw new Error("offline"); }, "SIMONE_LAUNCH_FAILED", "offline"],
+    ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE]"); }, "SANDBOX_UNAVAILABLE", "NAMED STOP [SANDBOX_UNAVAILABLE]"],
+    ["an empty log", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING", why: "ai-run is not installed" }), "AI_RUN_MISSING", "ai-run is not installed"],
+  ] as const) {
+    it(`${label} is released as a launcher stop, never as an empty run`, async () => {
+      const f = fixture();
+      expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code, launcher: true, why });
+      expect(f.calls.map((c) => c.path)).toEqual(["/claim", "/release"]);
+      expect(f.calls[1]!.body).toEqual({ id: "tsk_fixture", lease: 1, code, launcher: { why } });
+    });
+  }
+
   for (const [label, run, code] of [
-    ["a crash", async () => { throw new Error("offline"); }, "SIMONE_LAUNCH_FAILED"],
-    ["a named launch refusal", async () => { throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE]"); }, "SANDBOX_UNAVAILABLE"],
-    ["an empty log", async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" }), "AI_RUN_MISSING"],
     ["a result without a closing line", async () => ({ log: jsonl(result("")), successful: true }), "NO_OUTPUT_LINE"],
     ["a claim with no receipt", async () => ({ log: jsonl(result("I made the booking.\nOUTPUT: 1 done")), successful: true }), "NOTHING_DONE"],
   ] as const) {
@@ -134,6 +145,36 @@ describe("a stop after real work keeps that work; an empty run is released as em
     const fallback = async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" });
     expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
     expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
+  });
+
+  it("3 Dec 2026: Claude's limit inside a stream-json session log waits, and Codex is not launched", async () => {
+    const f = fixture();
+    let fellBack = false;
+    // The shape of the 3 Dec session logs (invented ids): a plain warning, init, the rate-limit event, the notice as the result.
+    const notice = "You've hit your weekly limit · resets 7am (America/Chicago) · out of usage credits";
+    const log = ["⚠ Permission mode forced to default", jsonl({ type: "system", subtype: "init", session_id: "s1" },
+      { type: "rate_limit_event", rate_limit_info: {} },
+      { type: "assistant", message: { content: [{ type: "text", text: notice }] }, error: "rate_limit" },
+      { type: "result", subtype: "success", is_error: true, num_turns: 1, api_error: "usage_limit_reached", result: notice })].join("\n");
+    const stop = launcherStop({ code: 1, out: "", err: "", log });
+    expect(stop).toBe("CLAUDE_LIMIT");
+    const run = async () => ({ log, successful: false, stop });
+    const fallback = async () => { fellBack = true; return { log: "", successful: false, stop: "RUN_EXIT_1" }; };
+    expect(await runSimone({ api: f.api, run, fallback })).toMatchObject({ state: "retry", code: "CLAUDE_LIMIT" });
+    expect(fellBack).toBe(false);
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
+  });
+
+  it("an exit the runner cannot read is released as a launcher stop with what the engine said, never as empty", async () => {
+    const f = fixture();
+    const log = jsonl({ type: "system", subtype: "init" }, { type: "result", subtype: "success", is_error: true, num_turns: 0, result: "API Error: 500 overloaded" });
+    const stop = launcherStop({ code: 1, log });
+    expect(stop).toBe("RUN_EXIT_1");
+    const run = async () => ({ log: "", successful: false, stop, why: engineNotice(log).why });
+    const fallback = async () => ({ log: "", successful: false, stop: "RUN_EXIT_1", why: "codex: stream closed" });
+    expect(await runSimone({ api: f.api, run, fallback })).toMatchObject({ state: "retry", code: "RUN_EXIT_1", launcher: true });
+    expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "RUN_EXIT_1", launcher: { why: "codex: stream closed" } });
+    expect(f.calls.at(-1)!.body.zero).toBeUndefined();
   });
 
   it("an explained stop with no work is neither empty nor partial", async () => {

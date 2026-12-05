@@ -2,7 +2,8 @@ import { generateKeyPairSync } from "node:crypto";
 import { readBrokerageGoogle } from "../scripts/ops/lib/simone-tools.mjs";
 import { expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { launcherStop, childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { spawnSync } from "node:child_process";
+import { engineNotice, launcherStop, childEnvironment, codexAgentArgs, completedTools, runSimone, type SimoneCall } from "../scripts/ops/simone.mjs";
 
 const call = {
   id: "tsk_fixture", lease: 2, roster: [],
@@ -472,6 +473,44 @@ it.each([
   expect(launcherStop(result)).toBe(stop);
 });
 
+/* 3 Dec 2026: the engine's own notice, read out of the session log a stream-json run always overfills. */
+const events = (...e: unknown[]) => e.map((x) => JSON.stringify(x)).join("\n");
+const claudeNotice = "You've hit your weekly limit · resets 7am (America/Chicago) · out of usage credits";
+it.each([
+  ["Claude's limit as the one-turn result of a stream-json log", { code: 1, log: events({ type: "system", subtype: "init" },
+    { type: "result", subtype: "success", is_error: true, num_turns: 1, result: claudeNotice }) }, "CLAUDE_LIMIT"],
+  ["Claude's limit as a plain line beside the events", { code: 1, log: `${events({ type: "system", subtype: "init" })}\n${claudeNotice}` }, "CLAUDE_LIMIT"],
+  ["Codex's limit inside its --json stream", { code: 1, engine: "codex", log: events({ type: "thread.started" },
+    { type: "error", message: "You've hit your usage limit. Try again at Dec 10th, 2026 2:15 AM." }) }, "CODEX_LIMIT"],
+  ["Codex's turn.failed event", { code: 1, engine: "codex", out: events({ type: "turn.failed", error: { message: "Rate limit reached, try again in 20 minutes" } }) }, "CODEX_LIMIT"],
+  ["a message no list recognises", { code: 1, log: events({ type: "result", is_error: true, num_turns: 0, result: "API Error: 500 overloaded" }) }, "RUN_EXIT_1"],
+  ["a long answer that discusses limits", { code: 1, log: events({ type: "result", subtype: "success", num_turns: 9,
+    result: `Your weekly limit will reset on Monday; you've hit your limit on retries. ${"Detail. ".repeat(120)}` }) }, "RUN_EXIT_1"],
+  ["assistant text that names a limit", { code: 1, log: events({ type: "assistant", message: { content: [{ type: "text", text: "the usage limit reached its cap" }] } }) }, "RUN_EXIT_1"],
+  ["a named stop before any notice", { code: 1, err: "NAMED STOP [PAUSED] seat paused", log: claudeNotice }, "PAUSED"],
+] as const)("reads %s", (_label, result, stop) => {
+  expect(launcherStop(result as Parameters<typeof launcherStop>[0])).toBe(stop);
+});
+
+it("says what the engine said when it is not a limit, clipped and on one line", () => {
+  const log = events({ type: "system", subtype: "init" }, { type: "result", is_error: true, num_turns: 0, result: `API Error:\n500 ${"x".repeat(400)}` });
+  const { limited, why } = engineNotice(log);
+  expect(limited).toBe(false);
+  expect(why).toMatch(/^API Error: 500 x+$/);
+  expect(why.length).toBeLessThanOrEqual(200);
+  expect(engineNotice(events({ type: "result", is_error: true, num_turns: 1, result: claudeNotice }))).toEqual({ limited: true, why: claudeNotice });
+});
+
 it("keeps automatic API credit out of Simone's launcher", () => {
   expect(childEnvironment({}, "/fixture", "/settings", "/persona").AI_RUN_NO_CREDIT).toBe("1");
+});
+
+/* duty-run.sh records the duty's reason from its own NAMED STOP line; a code with a digit (RUN_EXIT_1) must be read too. */
+it("duty-run.sh reads a NAMED STOP whose code carries a digit as the duty's reason", () => {
+  const script = readFileSync("scripts/ops/duty-run.sh", "utf8");
+  const pattern = /REASON="\$\(grep -o '([^']+)' "\$RUN_LOG"/.exec(script)?.[1];
+  expect(pattern).toBeTruthy();
+  const line = "NAMED STOP [RUN_EXIT_1] Simone's session never started: API Error: 500; her work is queued to retry";
+  const found = spawnSync("grep", ["-o", pattern!], { input: `OUTPUT 0 reply cards\n${line}\n`, encoding: "utf8" });
+  expect(found.stdout.trim()).toBe(line);
 });

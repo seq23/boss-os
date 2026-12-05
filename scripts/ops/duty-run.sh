@@ -132,8 +132,8 @@ FINISHED_AT=$(( $(date +%s) * 1000 ))
 # again (the morning email while the briefing is still being written). Nothing is recorded: it neither
 # ran nor failed, so the duty's clock, its output floor and its last outcome stay as they were. The
 # named line is required; a 75 without one is an ordinary failure below.
-if [ "$RC" -eq 75 ] && grep -q '^NAMED WAIT \[[A-Z_]*\]' "$RUN_LOG"; then
-  grep '^NAMED WAIT \[[A-Z_]*\]' "$RUN_LOG" | tail -1
+if [ "$RC" -eq 75 ] && grep -q '^NAMED WAIT \[[A-Z0-9_]*\]' "$RUN_LOG"; then
+  grep '^NAMED WAIT \[[A-Z0-9_]*\]' "$RUN_LOG" | tail -1
   exit 0
 fi
 
@@ -149,7 +149,7 @@ else
   # THE LAST THING IT PRINTED, which is what makes a red row actionable rather than merely red.
   # Named stops are preferred over the final line, because a named stop is the sentence the job
   # wrote for exactly this moment.
-  REASON="$(grep -o 'NAMED STOP \[[A-Z_]*\].*' "$RUN_LOG" | tail -1)"
+  REASON="$(grep -o 'NAMED STOP \[[A-Z0-9_]*\].*' "$RUN_LOG" | tail -1)"
   [ -n "$REASON" ] || REASON="$(tail -3 "$RUN_LOG" | tr '\n' ' ')"
   [ -n "$REASON" ] || REASON="the job exited $RC and printed nothing."
 fi

@@ -203,3 +203,62 @@ it("a daily unit that is empty twice is told on Updates only", async () => {
   }
   expect(await all("SELECT needs_her FROM boss_task_notices WHERE task_id = ?", id)).toEqual([{ needs_her: 0 }]);
 });
+
+/*
+ * 3 DECEMBER 2026: Claude's weekly limit, unread, was released as an empty run, and the day's work was failed
+ * "produced nothing" on the second try. A session that never started re-queues inside the attempts budget
+ * without spending the empty-run life; the last one fails it with what the engine said.
+ */
+it("a session that never started re-queues, and only the last of SIMONE_RUN_ATTEMPTS fails it with the reason", async () => {
+  const id = (await fileSimoneDaily(env, Date.now()))[0]!;
+  const notices = () => all<{ subject: string; body: string; needs_her: number }>("SELECT subject, body, needs_her FROM boss_task_notices WHERE task_id = ?", id);
+  const why = "codex: could not reach the engine";
+  for (let n = 0; n < 2; n++) {
+    const call = (await claimSimone(env))!;
+    expect(call.id).toBe(id);
+    expect(await releaseSimone(env, id, call.lease, "RUN_EXIT_1", { launcher: { why } })).toBe(true);
+    expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
+  }
+  expect(await notices()).toEqual([]);
+  expect(await row("SELECT json_extract(input, '$.simone_zero_runs') AS zeros, json_extract(input, '$.simone_launcher_stops') AS stops FROM tasks WHERE id = ?", id))
+    .toEqual({ zeros: null, stops: 2 });
+  const last = (await claimSimone(env))!;
+  expect(await releaseSimone(env, id, last.lease, "RUN_EXIT_1", { launcher: { why } })).toBe(true);
+  expect(await status(id)).toEqual({ status: "failed", error: "RUN_EXIT_1" });
+  const told = await notices();
+  expect(told).toHaveLength(1);
+  expect(told[0]!.subject).toMatch(/^NOT WORKING: Simone’s session never started/);
+  expect(told[0]!.body).toContain(why);
+  expect(told[0]!.body).not.toContain("produced nothing");
+  expect(told[0]!.needs_her).toBe(0);
+  expect(await all("SELECT detail FROM task_events WHERE task_id = ? AND event = 'launcher'", id)).toEqual([{ detail: why }, { detail: why }, { detail: why }]);
+  // A repeat release on the spent lease changes nothing.
+  expect(await releaseSimone(env, id, last.lease, "RUN_EXIT_1", { launcher: { why } })).toBe(false);
+  expect(await notices()).toHaveLength(1);
+});
+
+it("a launcher stop never carries a credential onto the task", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const secret = "re_" + "A".repeat(32);
+  expect(await releaseSimone({ ...env, RESEND_API_KEY: secret } as typeof env, id, call.lease, "RUN_EXIT_1", { launcher: { why: `key ${secret}` } })).toBe(true);
+  const [event] = await all<{ detail: string }>("SELECT detail FROM task_events WHERE task_id = ? AND event = 'launcher'", id);
+  expect(event!.detail).not.toContain(secret);
+  expect(event!.detail).toContain("RUN_EXIT_1");
+});
+
+it("the release route refuses a launcher stop that also claims to be empty or partial", async () => {
+  const token = "olt_" + "c".repeat(64);
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
+  const headers = { authorization: `Bearer ${token}` };
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "x", body: "Do it." });
+  const call = (await claimSimone(env))!;
+  const post = (body: unknown) => apiJson("/api/simone/release", { method: "POST", headers, body });
+  const base = { id, lease: call.lease, code: "RUN_EXIT_1" };
+  expect((await post({ ...base, launcher: {}, zero: true })).status).toBe(400);
+  expect((await post({ ...base, launcher: {}, partial: { text: "", work: ["x"] } })).status).toBe(400);
+  expect((await post({ ...base, launcher: { why: 7 } })).status).toBe(400);
+  expect((await post({ ...base, launcher: "yes" })).status).toBe(400);
+  expect((await post({ ...base, launcher: { why: "the engine refused" } })).body.data).toEqual({ released: true });
+  expect(await status(id)).toEqual({ status: "queued", error: "RUN_EXIT_1" });
+});
