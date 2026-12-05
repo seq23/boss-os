@@ -25,7 +25,7 @@ export function TeamFaces({ onOpen }: { onOpen: (id: string) => void }) {
         return (
           <button key={t.id} role="listitem" className="more-face" onClick={() => onOpen(t.id)}
                   aria-label={`${t.name}, ${t.role}${s && !s.on ? `, ${s.word.toLowerCase()}` : ""}. Open her office`}>
-            <img src={`/employees-boss/${t.name.toLowerCase()}.jpg`} alt={`${t.name} — an AI-generated portrait of a person who does not exist`} loading="lazy"
+            <img src={`/employees-boss/${t.name.toLowerCase()}.jpg`} alt={`${t.name} — an AI-generated portrait of a person who does not exist`} loading="eager"
                  onError={(ev) => { (ev.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} />
             <span>{t.name}</span>
           </button>

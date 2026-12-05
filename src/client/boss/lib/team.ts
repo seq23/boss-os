@@ -40,9 +40,21 @@ export function charterLine(charter: unknown): { first: string; rest: string } {
   const text = String(charter ?? "").trim();
   if (!text) return { first: "", rest: "" };
   const m = /^(.+?[.!?])(\s+)(?=[A-Z"“(])/.exec(text);
-  if (!m) return { first: text, rest: "" };
-  return { first: m[1] ?? text, rest: text.slice(m[0].length).trim() };
+  const first = m ? (m[1] ?? text) : text;
+  const after = m ? text.slice(m[0].length).trim() : "";
+  // ONE LINE (5 Dec 2026: Noelle's first sentence alone wrapped to 6 lines at 390 px). A first sentence over
+  // ONE_LINE_MAX is cut at its first clause break (" — ", ": ", "; ", ", "), never mid-word and never with "…";
+  // the cut part leads "rest", so "Show more" still shows every word.
+  if (first.length <= ONE_LINE_MAX) return { first, rest: after };
+  const cut = /^(.{20,}?)(?: — |: |; |, )/.exec(first.slice(0, ONE_LINE_MAX + 4));
+  if (!cut) return { first, rest: after };
+  const head = cut[1]!.replace(/[,;:]$/, "");
+  const tail = first.slice(cut[0].length).trim();
+  return { first: head + ".", rest: [tail.charAt(0).toUpperCase() + tail.slice(1), after].filter(Boolean).join(" ") };
 }
+
+/** The longest "what she is for" line shown before "Show more" (about one line at 390 px). */
+export const ONE_LINE_MAX = 90;
 
 /**
  * HOW NOELLE WORKS (her ask, 5 Dec 2026: "all of this should be locked into the noelle one page artifact and in
