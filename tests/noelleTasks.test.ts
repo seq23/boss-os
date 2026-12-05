@@ -1,12 +1,12 @@
 // Noelle's tasks, each on its kind's chain (her words 4 Dec 2026: "EVERY TASKS HAS A CHAIN SOMETIMES IT WOULD MAKE
 // SENSE TO NOT USE FREE"): the table row by row, the private flag through the REAL shared router (readAnyModel with
 // stand-in lanes), where a source sits deciding free lanes (fail closed), and the step-up check before any draft.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs, no types
-import { TASKS, taskKind, sourceLane, readTask, draftTask, verdictOf } from "../scripts/ops/lib/noelle-tasks.mjs";
+import { TASKS, taskKind, sourceLane, readTask, draftTask, verdictOf, OPEN_INSTRUCTION_MAX } from "../scripts/ops/lib/noelle-tasks.mjs";
 import { readAnyModel, resetAnyModel } from "../scripts/ops/lib/any-model.mjs";
 import { chainFor, KIND_IDS } from "../src/shared/models/chains.mjs";
 // @ts-expect-error plain .mjs, no types
@@ -30,6 +30,14 @@ describe("the table: each task walks its kind's chain from chains.json", () => {
     expect(Object.keys(TASKS).sort()).toEqual(Object.keys(WANT).sort());
     expect(taskKind("anything")).toBe(null);
     expect(taskKind("__proto__")).toBe(null);
+  });
+  it("her persona points at chains.json kind 1 for her session's order and writes no order out by hand", () => {
+    const persona = readFileSync(join(__dirname, "..", "scripts", "ops", "noelle", "persona.md"), "utf8");
+    const para = /- \*\*Your lanes:\*\*[\s\S]*?(?=\n- \*\*)/.exec(persona)?.[0] ?? "";
+    expect(para.length).toBeGreaterThan(100);
+    expect(para).toContain("src/shared/models/chains.json");
+    expect(para).toMatch(/kind 1 \(high_stakes\)/);
+    expect(para).not.toMatch(/\b(Claude|Antigravity|Gemini|Codex|capped API|OpenRouter|Workers AI)\b/);
   });
   it("her judgement (kind 1) has no free lane; her main session walks the same order as her brain chain", () => {
     const lanes = chainFor("1").map((s: { lane: string }) => s.lane);
@@ -66,6 +74,23 @@ describe("the private flag: a private source never reaches a free lane, in any k
     expect(b).toMatchObject({ ok: true, text: "TEST summary (seat)" });
     expect(shut.asked.filter((x) => FREE.includes(x.split(":")[1] ?? ""))).toEqual([]);
     expect(shut.asked.length).toBeGreaterThan(0);
+  });
+  it("a long instruction (it can carry a pasted note) makes the task private: read and draft ask no free lane", async () => {
+    const long = `TEST ${"x".repeat(OPEN_INSTRUCTION_MAX)}`;
+    const r = router({ gemini_free: "TEST free", claude_seat: '{"verdict":"PASS","why":"TEST"}' });
+    const a = await readTask({ task: "summary", instruction: long, source: "TEST public page", lane: "open" }, { read: r.read });
+    const d = await draftTask({ task: "pin-captions", business: "keepmyproof", instruction: long, source: "TEST public page", lane: "open" }, { read: r.read });
+    expect(a).toMatchObject({ ok: true, private: true });
+    expect(d).toMatchObject({ ok: true, private: true });
+    expect(r.asked.filter((x) => FREE.includes(x.split(":")[1] ?? ""))).toEqual([]);
+    expect(r.asked.length).toBeGreaterThan(0);
+    // at the line itself: exactly OPEN_INSTRUCTION_MAX characters still goes free first; a non-string never does
+    const edge = router({ gemini_free: "TEST free" });
+    expect(await readTask({ task: "read", instruction: "x".repeat(OPEN_INSTRUCTION_MAX), source: "TEST", lane: "open" }, { read: edge.read })).toMatchObject({ private: false });
+    expect(edge.asked).toEqual(["3:gemini_free"]);
+    const odd = router({ gemini_free: "TEST free", claude_seat: "TEST seat" });
+    await readTask({ task: "read", instruction: ["TEST"], source: "TEST", lane: "open" }, { read: odd.read });
+    expect(odd.asked.filter((x) => FREE.includes(x.split(":")[1] ?? ""))).toEqual([]);
   });
   it("no lane answers: a named stop, never text", async () => {
     const none = router({});
@@ -145,11 +170,37 @@ describe("where a source sits decides free lanes, fail closed (never its words)"
   afterAll(() => rmSync(home, { recursive: true, force: true }));
 
   it("her own file, bytes as sent: open", () => expect(lane({ path: open })).toBe("open"));
-  it("WKYS as the business: private, wherever the file sits", () => expect(lane({ path: open, business: "WKYS" })).toBe("private"));
+  it("WKYS as the business: private, wherever the file sits, however it is spelt", () => {
+    for (const business of ["WKYS", "wkys", " wkys", "wkys ", "\tWkYs\n"]) expect(lane({ path: open, business }), JSON.stringify(business)).toBe("private");
+  });
+  it("a business that is not one of hers: private (never guessed open)", () => {
+    for (const business of ["", undefined, "brokerage", "west-peek-ventures", "keepmyproof-x", "../keepmyproof"]) expect(lane({ path: open, business }), String(business)).toBe("private");
+    expect(lane({ path: open, business: " KeepMyProof " })).toBe("open"); // her own, padded: still hers
+  });
   it("a relative or missing path: private", () => {
     expect(lane({ path: "notes/page.md" })).toBe("private");
     expect(lane({ path: join(mine, "notes", "gone.md") })).toBe("private");
     expect(lane({ path: undefined })).toBe("private");
+  });
+  it("outside both her folders and every private place: private", () => {
+    mkdirSync(join(home, "Elsewhere"), { recursive: true });
+    expect(lane({ path: put(join(home, "Elsewhere", "notes.md")) })).toBe("private");
+  });
+  it("her private folder spelt another way (Private/, PRIVATE/): still private", () => {
+    const f = put(join(mine, "private", "names.md"));
+    expect(lane({ path: f })).toBe("private");
+    for (const spelt of ["Private", "PRIVATE"]) {
+      const p = join(mine, spelt, "names.md");
+      // a case-blind disk (APFS) finds the file; a case-true one (CI's Linux) does not, which is private too
+      if (existsSync(p)) expect(readFileSync(p, "utf8")).toBe("TEST source");
+      expect(lane({ path: p }), spelt).toBe("private");
+    }
+  });
+  it("a hard link in her folder to a WKYS file: private (it has another name elsewhere)", () => {
+    const target = put(join(home, "Work", "wkys", "hard.md"));
+    const link = join(mine, "notes", "hard.md");
+    linkSync(target, link);
+    expect(lane({ path: link })).toBe("private");
   });
   it("outside her folders, or in a private place: private", () => {
     expect(lane({ path: put(join(home, "Work", "wkys", "client.md")) })).toBe("private");

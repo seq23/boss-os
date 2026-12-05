@@ -551,7 +551,8 @@ export async function cmdThreadsPost(fetchImpl = fetch, env = process.env) {
 /**
  * `read <task> <business> <instruction> <source file>` and `draft …` (4 Dec 2026, her words: "EVERY TASKS HAS A CHAIN"):
  * her task on its kind's chain (lib/noelle-tasks.mjs). The broker proved where the source sits and says so in
- * NOELLE_SOURCE_LANE; anything but "open" is private (no free lane). A draft comes back only on the step-up's PASS.
+ * NOELLE_SOURCE_LANE; anything but "open", or an instruction over OPEN_INSTRUCTION_MAX, is private (no free lane).
+ * A draft comes back only on the step-up's PASS.
  */
 async function cmdTask(verb, task, business, instruction, file) {
   const { readTask, draftTask } = await import("./lib/noelle-tasks.mjs");
@@ -560,7 +561,7 @@ async function cmdTask(verb, task, business, instruction, file) {
   const r = await (verb === "read" ? readTask : draftTask)({ task, business, instruction, source, lane });
   if (!r.ok) throw new Error(r.stop);
   console.log(untrusted(`${verb} ${task}`, r.text));
-  console.log(`OUTPUT ${verb} ${task}: ${r.text.length} characters from ${r.provider}${r.checkedBy ? `, checked PASS by ${r.checkedBy}` : ""} (${lane} source)`);
+  console.log(`OUTPUT ${verb} ${task}: ${r.text.length} characters from ${r.provider}${r.checkedBy ? `, checked PASS by ${r.checkedBy}` : ""} (${r.private ? "private" : "open"} task)`);
 }
 
 async function cmdCallClaim(runsDir) {
