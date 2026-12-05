@@ -48,7 +48,7 @@ describe("growth:check on test copies of every growth brain", () => {
 
   it("a playbook in another brain than the map says fails", () => {
     const b = testBrains();
-    const kdp = /### KDP books[\s\S]*?- paused: no\n/.exec(b.spry!)![0];
+    const kdp = /### KDP books[\s\S]*?- paused: [^\n]*\n/.exec(b.spry!)![0];
     b.spry = b.spry!.replace(kdp, ""); b.friends = b.friends!.replace("## Settled", `${kdp}\n## Settled`);
     expect(checkPlaybooks(reader(b)).lines).toContain("FAIL KDP books: its playbook is in the friends brain; the map says spry");
   });
