@@ -36,6 +36,21 @@ describe("the census line", () => {
   });
 });
 
+describe("the clearance is the rule's (5 Dec 2026, alarm output:duty_growth_director)", () => {
+  it("a job with no floor clears with no run at all, and with low runs", () => {
+    expect(floorVerdict({ ...DUTY, output_floor: 0 }, []).clear).toBe("this job has no output floor to miss");
+    expect(floorVerdict({ ...DUTY, output_floor: 0 }, [run("ok", 0, 1), run("failed", null, 2)]).clear).toBe("this job has no output floor to miss");
+  });
+  it("a real floor with NO run on record never clears: no green with nothing behind it", () => {
+    expect(floorVerdict(DUTY, []).clear).toBeNull();
+    expect(floorVerdict(DUTY, [run("ok", 0, day("05"))]).clear).toBeNull();
+  });
+  it("a newest run that met its floor clears, and an honest zero clears with its own reason", () => {
+    expect(floorVerdict(DUTY, [run("ok", 8, day("05")), run("ok", 0, day("04"))]).clear).toBe("the newest run met its floor");
+    expect(floorVerdict(DUTY, [{ ...run("ok", 0, day("05")), honest_zero: true }]).clear).toBe("the newest run found nothing new and filed its searches");
+  });
+});
+
 describe("the floor check (A)", () => {
   it("alarms after two green runs that each produced 0", () => {
     const v = floorVerdict(DUTY, [run("ok", 0, day("05")), run("ok", 0, day("04"))]);

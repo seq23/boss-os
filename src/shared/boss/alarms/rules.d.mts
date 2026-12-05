@@ -6,7 +6,10 @@ export declare function outputLine(count: number, metric: string): string;
 
 export interface FloorRun { outcome?: string; output_count?: number | null; finished_at?: number; honest_zero?: boolean }
 export interface FloorDuty { name?: string; output_metric?: string | null; output_floor?: number | null; output_runs?: number | null }
-export interface FloorVerdict { alarm: boolean; low: number; needed: number; newest: FloorRun | null }
+export interface FloorVerdict { alarm: boolean; low: number; needed: number; newest: FloorRun | null; clear: string | null }
+export declare const CLEAR_NO_FLOOR: string;
+export declare const CLEAR_HONEST_ZERO: string;
+export declare const CLEAR_MET: string;
 export declare function runIsLow(run: FloorRun, floor: number | null | undefined): boolean;
 export declare function floorVerdict(duty: FloorDuty, runs: FloorRun[]): FloorVerdict;
 export declare function producedWords(run: FloorRun | null, metric: string): string;
