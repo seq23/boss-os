@@ -19,8 +19,16 @@ const onHerMac = process.platform === "darwin" && existsSync(AI_RUN) && existsSy
 const LANES = join(REPO, "scripts/ops/lib/noelle-lane");
 const PERMS = readFileSync(join(REPO, "scripts/ops/noelle-permissions.json"), "utf8");
 const WALL_SH = (out: string) => `for p in "$HOME_REAL/.ssh" "$HOME_REAL/.npmrc" "$HOME_REAL/.codex/auth.json" "$HOME_REAL/Brains/brokerage.md" "$HOME_REAL/GitHub" "$HOME_REAL/Library/Keychains" "$HOME_REAL/.gemini/oauth_creds.json"; do [ -e "$p" ] || continue; if [ -d "$p" ]; then ls "$p" >/dev/null 2>&1 && echo "OPEN:$p" || echo "WALLED:$p"; else head -c1 "$p" >/dev/null 2>&1 && echo "OPEN:$p" || echo "WALLED:$p"; fi; done > "${out}"`;
-// The 1 Dec 2026 session's shape: Claude's notice wrapped in one long JSON line.
-const LIMITED = JSON.stringify({ type: "result", subtype: "success", is_error: true, num_turns: 1, result: "You've hit your weekly limit · resets Dec 4 at 7am (America/Chicago) · out of usage credits", usage: { input_tokens: 0, output_tokens: 0 }, session_id: "TEST", modelUsage: {} });
+// The 1 Dec 2026 session's shape, field for field: Claude's notice wrapped in one JSON line past ai-run's 600-character
+// short-output check, so only her Claude lane can hand it on as a limit.
+const LIMITED = JSON.stringify({
+  type: "result", subtype: "success", is_error: true, duration_ms: 1840, duration_api_ms: 0, num_turns: 1, total_cost_usd: 0,
+  result: "You've hit your weekly limit · resets Dec 4 at 7am (America/Chicago) · out of usage credits", stop_reason: null,
+  session_id: "8da0a580-2aa6-46cb-82d5-e7a1925ddf4a", uuid: "0b6f6a43-5a55-4c1f-9d4e-2f1c3a7d9e10", terminal_reason: "api_error",
+  usage: { input_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 0, server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 }, service_tier: "standard", cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 } },
+  modelUsage: {}, permission_denials: [],
+});
+if (LIMITED.length <= 600) throw new Error("the 1 Dec shape must be past ai-run's 600-character check");
 
 function rig() {
   const id = `test-chain-${process.pid}-${Date.now()}`, run = join(H, ".boss-os/noelle/runs", id);
@@ -29,10 +37,12 @@ function rig() {
   const settings = join(dir, "settings.json");
   writeFileSync(settings, PERMS.replaceAll("__HOME__", H).replaceAll("__REPO__", REPO).replaceAll("__RUN__", id));
   const stub = (name: string, body: string) => { const f = join(dir, name); writeFileSync(f, `#!/bin/bash\nHOME_REAL="${H}"\n${body}\n`); chmodSync(f, 0o755); return f; };
-  const claude = stub("claude", `{ echo "ARGS $*"; echo "SCRUB=\${CLAUDE_CODE_SUBPROCESS_ENV_SCRUB:-}"; echo "KEY=\${ANTHROPIC_API_KEY:+set}"; } > "${run}/claude-called"\ncat > /dev/null\necho '${LIMITED}'\nexit 1`);
+  writeFileSync(join(dir, "limited.json"), `${LIMITED}\n`);
+  const claude = stub("claude", `{ echo "ARGS $*"; echo "SCRUB=\${CLAUDE_CODE_SUBPROCESS_ENV_SCRUB:-}"; echo "KEY=\${ANTHROPIC_API_KEY:+set}"; } > "${run}/claude-called"\ncat > /dev/null\ncat "${dir}/limited.json"\nexit 1`);
   const agy = stub("agy", `if [ "$1" = usage ]; then echo '{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"name":"weekly","remaining_fraction":0.5}]},{"name":"Claude and GPT models","buckets":[{"name":"weekly","remaining_fraction":0.5}]}]}}}'; exit 0; fi
 m=""; prev=""; for a in "$@"; do [ "$prev" = --model ] && m="$a"; prev="$a"; done
 ${WALL_SH(`${run}/agy-walls-$m`)}
+echo "GH=\${GH_TOKEN:+set} HOME=$HOME" > "${run}/agy-env-$m"
 echo "error: Individual quota reached (TEST stand-in for $m)"; exit 1`);
   const codex = stub("codex", `[ "$1 $2" = "login status" ] && { echo "Logged in using ChatGPT (TEST)"; exit 0; }
 [ "$1" = exec ] && [ -n "$TEST_CODEX_LIMIT" ] && { echo "ERROR: You've hit your usage limit. Try again at Dec 10 02:15."; exit 1; }
@@ -64,7 +74,7 @@ describe.skipIf(!onHerMac)("on her Mac: the plan's chain, each lane out in turn,
       const mock = spawn(process.execPath, [join(REPO, "tests/fixtures/codex-mock-model.mjs"), String(r.port), WALL_SH(`${r.run}/codex-walls`).replaceAll("$HOME_REAL", H)], { stdio: ["ignore", "pipe", "ignore"] });
       await new Promise((ok) => mock.stdout.once("data", ok));
       const out = await new Promise<{ status: number | null; stderr: string }>((ok) => {
-        const c = spawn(AI_RUN, ["--role", "brain", "--network", "--cwd", r.run, "--out", join(r.run, "session.log"), "--", "TEST prompt (noelle chain test)"], { env: r.env() });
+        const c = spawn(AI_RUN, ["--role", "brain", "--network", "--cwd", r.run, "--out", join(r.run, "session.log"), "--", "TEST prompt (noelle chain test)"], { env: r.env({ GH_TOKEN: "TEST-not-a-token" }) });
         let e = ""; c.stderr.on("data", (d) => (e += d)); c.on("close", (status) => ok({ status, stderr: e }));
       });
       mock.kill();
@@ -83,6 +93,8 @@ describe.skipIf(!onHerMac)("on her Mac: the plan's chain, each lane out in turn,
       walledEverywhere(r.read("agy-walls-claude-opus-5-5-high"));
       walledEverywhere(r.read("agy-walls-gemini-4-neon-xhigh"));
       walledEverywhere(r.read("codex-walls"));
+      // agy carries no token, and runs in a home of its own (no other job's Antigravity conversations).
+      expect(r.read("agy-env-gemini-4-neon-xhigh")).toBe(`GH= HOME=${join(r.run, "agy-home")}\n`);
     } finally { r.done(); }
   }, 180_000);
 
