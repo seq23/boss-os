@@ -17,6 +17,10 @@
  * [BUSINESS_LOOPS_READ_NOTHING], exit 2; a business whose every source was unreadable is a NAMED STOP
  * line of its own in the morning section.
  *
+ * A business the business map holds paused, parked or off (KDP from 5 Dec 2026, her ruling: "no KDP line in her
+ * morning email") is still read (read-only, so the status feed and Noelle keep its numbers and a restart tells
+ * only what moved), but none of its lines reach the morning email: SKIPPED [PAUSED_BY_OWNER] in the log.
+ *
  * Usage: npm run business-loops -- [--auto] [--dry] [--business <key>]
  *   --dry  reads and prints, writes no morning section and keeps no state.
  */
@@ -27,6 +31,7 @@ import { ROSTER, kitFor } from "../../src/shared/boss/businesses/roster.mjs";
 import { readMetric, macContext } from "./lib/scorecard-readers.mjs";
 import { readLeads } from "./lib/site-leads-read.mjs";
 import { loadState, saveState, movedReadings, stateMap, readNothingStop, toMorning } from "./lib/duty-kit.mjs";
+import { BUSINESS_MAP, findEntry, reasonOf } from "../../src/shared/boss/businessMap.mjs";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const STATE = "business-loops";
@@ -77,6 +82,12 @@ export function businessLines(entry, readings, prev) {
   return { status, moved, stop };
 }
 
+/** Why the map holds a roster business out of the morning email, or null when it is live or not on the map. Pure. */
+export function mapHeld(key, map = BUSINESS_MAP) {
+  const m = findEntry(key, map);
+  return m && m.status !== "live" ? `${m.label} is ${m.status} ${reasonOf(m)} (business map).` : null;
+}
+
 export async function main(argv = process.argv.slice(2), deps = {}) {
   const dry = argv.includes("--dry");
   const only = argv.includes("--business") ? argv[argv.indexOf("--business") + 1] : null;
@@ -93,7 +104,9 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
     all.push(...readings);
     const l = businessLines(e, readings, prev);
     status.push({ key: e.key, text: l.status });
-    morning.push(...l.stop, ...l.moved);
+    const held = mapHeld(e.key, deps.map ?? BUSINESS_MAP);
+    if (held) console.log(`SKIPPED [PAUSED_BY_OWNER] ${e.key}: ${l.stop.length + l.moved.length} line(s) kept out of the morning email; ${held}`);
+    else morning.push(...l.stop, ...l.moved);
     console.log(l.status);
   }
   const read = all.filter((r) => r.state !== "stop").length;

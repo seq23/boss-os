@@ -81,3 +81,26 @@ export function mapLinesFor(today, map = MAP) {
   }
   return out;
 }
+
+/**
+ * WHAT A PAUSE SILENCES (her ruling 5 Dec 2026, KDP paused and handed to Noelle). An entry that is not live
+ * names, under `jobs`, the things it stops: `rows` (Schedule manifest row ids, which duty-run.sh skips through
+ * scripts/ops/map-gate.mjs), `scorecard` (Scorecard rows the Monday run neither judges nor emails) and `decide`
+ * (approval resume kinds the morning email's Decide leaves out; they stay in the Inbox). Flipping
+ * the entry back to live resumes all of them; no job keeps a pause of its own.
+ *
+ * → null when no paused, parked or off entry lists `id` under `jobs[kind]`; otherwise
+ *   { key, label, status, line } where `line` is the named skip, e.g.
+ *   "SKIPPED [PAUSED_BY_OWNER] kdp-publish: KDP books is paused — Noelle switch-on: … (business map)."
+ */
+export function pausedBy(kind, id, map = MAP) {
+  const want = String(id ?? "").trim();
+  if (!want) return null;
+  for (const e of mapEntries(map)) {
+    if (e.status === "live") continue;
+    const list = e.jobs?.[kind];
+    if (!Array.isArray(list) || !list.includes(want)) continue;
+    return { key: e.key, label: e.label, status: e.status, line: `SKIPPED [PAUSED_BY_OWNER] ${want}: ${e.label} is ${e.status} ${reasonOf(e)} (business map).` };
+  }
+  return null;
+}
