@@ -147,12 +147,23 @@ export async function closeSitting(env: Env, now = Date.now()) {
 /** A Threads draft with a post id, checked, for an account under today's cap. */
 export async function nextThreadsDraft(env: Env, now = Date.now()) {
   const since = now - DAY_MS;
-  const rows = (await env.DB.prepare(`SELECT * FROM reply_drafts WHERE platform = 'threads' AND status = 'checked' AND reply_to_id IS NOT NULL ORDER BY created_at LIMIT 20`).all<ReplyRow>()).results ?? [];
+  const rows = (await env.DB.prepare(`SELECT * FROM reply_drafts WHERE platform = 'threads' AND status = 'checked' AND reply_to_id IS NOT NULL AND posting_at IS NULL ORDER BY created_at LIMIT 20`).all<ReplyRow>()).results ?? [];
   for (const r of rows) {
-    const n = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM reply_drafts WHERE platform = 'threads' AND account = ? AND status = 'posted' AND updated_at >= ?`).bind(r.account, since).first<{ n: number }>())?.n ?? 0);
-    if (n < THREADS_PER_DAY) return r;
+    // A claimed draft counts toward the cap too: it may be live on Threads already.
+    const n = Number((await env.DB.prepare(`SELECT COUNT(*) AS n FROM reply_drafts WHERE platform = 'threads' AND account = ? AND ((status = 'posted' AND updated_at >= ?) OR (status = 'checked' AND posting_at >= ?))`).bind(r.account, since, since).first<{ n: number }>())?.n ?? 0);
+    if (n >= THREADS_PER_DAY) continue;
+    // Claim before publishing (engineering check on #631): only one caller wins the row, so a reply is never posted
+    // twice. An ambiguous publish stays claimed for her to check by hand; only a clean refusal releases it.
+    const won = await env.DB.prepare(`UPDATE reply_drafts SET posting_at = ? WHERE id = ? AND status = 'checked' AND posting_at IS NULL`).bind(now, r.id).run();
+    if ((won.meta.changes ?? 0) > 0) return { ...r, posting_at: now };
   }
   return null;
+}
+
+/** Threads refused the reply before anything was made: the claim is released so a later tick may try again. */
+export async function releaseThreadsDraft(env: Env, id: string) {
+  const r = await env.DB.prepare(`UPDATE reply_drafts SET posting_at = NULL WHERE id = ? AND platform = 'threads' AND status = 'checked'`).bind(id).run();
+  return { released: (r.meta.changes ?? 0) > 0 };
 }
 
 const PERMALINK = /^https:\/\/(?:www\.|old\.)?(?:reddit\.com|quora\.com|threads\.net|threads\.com)\/\S+$/;

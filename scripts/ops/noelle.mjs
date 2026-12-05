@@ -589,7 +589,10 @@ export async function cmdThreadsPost(fetchImpl = fetch, env = process.env) {
   const form = (o) => new URLSearchParams({ ...o, access_token: token });
   const made = await fetchImpl(`${G}/me/threads`, { method: "POST", body: form({ media_type: "TEXT", text: draft.draft_text, reply_to_id: draft.reply_to_id }) });
   const c = await made.json().catch(() => ({}));
-  if (!made.ok || !c.id) throw new Error(`NAMED STOP [THREADS_REFUSED] Threads did not take the reply (${made.status}); nothing was posted`);
+  if (!made.ok || !c.id) {
+    await api("POST", "/replies/release", { id: draft.id }); // nothing was made, so a later tick may try again
+    throw new Error(`NAMED STOP [THREADS_REFUSED] Threads did not take the reply (${made.status}); nothing was posted`);
+  }
   const pub = await fetchImpl(`${G}/me/threads_publish`, { method: "POST", body: form({ creation_id: c.id }) });
   const p = await pub.json().catch(() => ({}));
   if (!pub.ok || !p.id) throw new Error(`NAMED STOP [THREADS_NOT_PUBLISHED] Threads made the reply but did not publish it (${pub.status})`);

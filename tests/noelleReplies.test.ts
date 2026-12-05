@@ -115,6 +115,7 @@ describe("threads-post: Meta's API, the checked text only", () => {
       const j = (o: unknown, s = 200) => new Response(JSON.stringify(o), { status: s });
       if (u.endsWith("/replies/next")) return j({ data: { draft: over.draft === undefined ? draft : over.draft } });
       if (u.endsWith("/replies/posted")) return j({ data: { posted: true } });
+      if (u.endsWith("/replies/release")) return j({ data: { released: true } });
       if (u.endsWith("/me/threads")) return over.refuse ? j({ error: {} }, 400) : j({ id: "c1" });
       if (u.endsWith("/me/threads_publish")) return j({ id: "p1" });
       if (u.includes("/p1?fields=permalink")) return j({ permalink: "https://www.threads.net/@peacebestill/post/abc" });
@@ -143,5 +144,6 @@ describe("threads-post: Meta's API, the checked text only", () => {
     const refused = fake({ refuse: true });
     await expect(cmdThreadsPost(refused.f, env)).rejects.toThrow(/THREADS_REFUSED/);
     expect(refused.calls.some((c) => c.url.endsWith("/replies/posted"))).toBe(false);
+    expect(refused.calls.some((c) => c.url.endsWith("/replies/release"))).toBe(true); // nothing made: the claim is freed
   });
 });
