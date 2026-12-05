@@ -198,23 +198,31 @@ describe("Scooter's held-items email asks him, in plain words", () => {
   it("leads with what and when, names each plan by where it goes (no numbers to mix up), says they are plans, and his reply to it is read", () => {
     const items = [{ id: "o1", what: "TEST open-mic recap with three crowd photos", channel: "instagram", format: "post", count: 1 }, { id: "o3", what: "TEST late-night menu, until 1 AM", channel: "google-business-profile", format: "post", count: 2 }];
     const m = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items, address: "scooter-test@example.com" });
-    expect(m.subject).toBe("Top Barz: 2 post ideas for the week of 7 Dec. Yes, no or changes?");
+    // The ideas are for the week his answer is planned into: the run on Sunday 13 Dec plans the week of 14 Dec.
+    expect(m.subject).toBe("Top Barz: 2 post ideas for the week of 14 Dec. Yes, no or changes?");
     // Line 1 promises nothing a yes does not do (a yes posts nothing; it steers Noelle's next plan).
-    expect(m.layout.happened).toBe("Two Top Barz post ideas for the week of 7 Dec, not written yet.");
+    expect(m.layout.happened).toBe("Two Top Barz post ideas for the week of 14 Dec, not written yet.");
     // The ideas sit above the ask under their own name, in this email only.
     expect(m.layout).toMatchObject({ detailsFirst: true, detailsTitle: "The two ideas" });
     // As sent (the owner layout through the send door's builder): the two ideas come before the ask, in text and HTML.
     const sent = employeeMail({ from: "Noelle <noelle-test@example.com>", key: "x", reply_to: "noelle-test@example.com", tag: "#noelle", name: "Noelle" }, m);
     expect(sent.text.indexOf("The two ideas:")).toBeGreaterThan(-1);
-    expect(sent.text.indexOf("The two ideas:")).toBeLessThan(sent.text.indexOf("Decide (1)"));
-    expect(sent.html.indexOf(">The two ideas<")).toBeLessThan(sent.html.indexOf("Decide (1)"));
+    expect(sent.text.indexOf("The two ideas:")).toBeLessThan(sent.text.indexOf("Your answer"));
+    expect(sent.html.indexOf(">The two ideas<")).toBeLessThan(sent.html.indexOf(">Your answer<"));
+    // One ask: a plain heading, no count and no "1." (5 Dec 2026 review sr_mxajdnemyh1e).
+    expect(sent.text).not.toMatch(/Decide \(1\)|^1\. Reply/m);
+    expect(sent.html).not.toMatch(/Decide \(1\)|>1\. Reply/);
     expect(m.layout.details).toEqual(["Instagram post: TEST open-mic recap with three crowd photos", "Google Business Profile post, 2 of them: TEST late-night menu, until 1 AM"]);
     // His yes is filed as his words for Noelle's next plan (releasing the posts the same week is on the Not built list): the ask never promises more.
-    expect(m.layout.decide).toEqual(['Reply yes, no, or what to change (like "skip the Instagram one"). I\'ll plan next week from your answer. With no reply, nothing posts.']);
+    // What his answer sets off, with the day (5 Dec 2026 review sr_mxajdnemyh1e): filed, planned from on the next Sunday run.
+    expect(m.layout.decide).toEqual([{ title: "Reply yes, no, or what to change (like “skip the Instagram one”).", body: "Say yes and on Sunday 13 Dec I plan them into the week of 14 Dec; every post still comes back to you for a yes before it goes live. With no reply, nothing posts." }]);
+    // The bold line is the action alone; Noelle is said to be an AI assistant.
+    expect(sent.html).toMatch(/font-weight:600">Reply yes, no, or what to change \(like “skip the Instagram one”\)\.<\/p><p style="margin:0 0 10px">Say yes and on Sunday 13 Dec/);
+    expect(sent.text).toContain("Noelle is the AI growth assistant on Sequoia's team.");
     expect(JSON.stringify(m)).not.toMatch(/\bo[13]\b|thing\(s\)|\b[12]\. |go ahead/);
     const one = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items: items.slice(0, 1), address: "x@example.com" });
-    expect(one.layout.happened).toMatch(/^One Top Barz post idea for the week of 7 Dec, not written yet/);
-    expect(one.layout.decide[0]).not.toMatch(/for example/);
+    expect(one.layout.happened).toMatch(/^One Top Barz post idea for the week of 14 Dec, not written yet/);
+    expect(JSON.stringify(one.layout.decide[0])).not.toMatch(/for example/);
     const md = "## Settled decisions\n- Scooter's address: scooter-test@example.com\n";
     expect(scooterReply({ from: "scooter-test@example.com", subject: `Re: ${m.subject}`, body: "skip the Instagram one" }, md)).toEqual({ label: "Top Barz", items: 2, words: "skip the Instagram one" });
   });
@@ -228,7 +236,7 @@ describe("the card's Held back list stays on one phone screen", () => {
     // 25 refusals with a setup-fault code are counted once in line 1, in plain words, with who fixes it; never 25 ids.
     expect(c).toContain("Noelle planned 30 things: 25 are held by a setup fault and 5 were refused. The setup fault: X's channel list in the playbook could not be read. That is Claude's to fix, not yours");
     expect(c).not.toMatch(/\bo1\b|o25|ROSTER_BROKEN/);
-    expect(c.match(/, refused: TEST reason/g)?.length).toBe(4);
+    expect(c.match(/, refused. TEST reason/g)?.length).toBe(4);
     expect(c).toMatch(/- 1 more line not shown/);
     expect(c.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
   });

@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import {
   FOCUS, MARKET_SOURCES, RIVALS_MAX, PANEL_SCHEMA, PLAN_SCHEMA, buildScorecard, scorecardText, panelFor, panelMissing,
   readVerdict, readPlan, finalize, renderCard, cardText, replyNote, NO_GROWTH_WORK, RECAP_ONLY, scooterAddress, SCOOTER_SUBJECT,
-  plainTargets, plainPrompt, readPlain, applyPlain, PLAIN_SCHEMA, dayName, sentence,
+  plainTargets, plainPrompt, readPlain, applyPlain, PLAIN_SCHEMA, dayName, sentence, WEEK_DAY,
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
@@ -112,7 +112,7 @@ export async function marketRead({ business, playbookText, context, seeds, gsc, 
 
 // ─── Prompts ────────────────────────────────────────────────────────────────────────────────────────────────
 const card = (f) => readFileSync(join(PANEL_DIR, f), "utf8");
-const NOELLE = "You are Noelle, Growth Director for a portfolio of small bootstrapped brands: a 20-year veteran Chief Growth Officer. You plan one business's next week from the scorecard below. There is no traction or money yet, so lean on the market read and above all the rival watch: piggyback on what rivals do when it fits, target their audiences and blue-ocean neighbours of them, and never copy their words, art or trademarks or make a false comparison. Work only through approved channels on existing accounts (the playbook's Channels line) and the existing engines (pin-queue, buffer, search-loop, replies, backlinks, studio, email). A new channel or account is your call (set new_account true on its order when the account does not exist yet). Only money, the first email of a new type (a new campaign or kind of audience) and the Hicks, Horse and Shirley Brown / WHA sites are needs_her lines (kind money | new-email-type | client-site), never orders; every other friends business is your call. Never plan anything for Shirley Brown / WHA. Top Barz's public-facing work waits on Scooter's yes (code holds it). Every order cites the scorecard inputs it came from (e.g. \"14 Reddit threads\"). Give 1-2 small tests: what, what counts as a win, the read date; at least one copies a rival tactic, targets a rival's audience or a blue-ocean neighbour (kind copy-rival | rival-audience | blue-ocean), with the rival evidence named. Sequoia's notes override your own view. Answer with JSON only.";
+const NOELLE = "You are Noelle, Growth Director for a portfolio of small bootstrapped brands: a 20-year veteran Chief Growth Officer. You plan one business's next week from the scorecard below. There is no traction or money yet, so lean on the market read and above all the rival watch: piggyback on what rivals do when it fits, target their audiences and blue-ocean neighbours of them, and never copy their words, art or trademarks or make a false comparison. Work only through approved channels on existing accounts (the playbook's Channels line) and the existing engines (pin-queue, buffer, search-loop, replies, backlinks, studio, email). A new channel or account is your call (set new_account true on its order when the account does not exist yet). Only money, the first email of a new type (a new campaign or kind of audience) and the Hicks, Horse and Shirley Brown / WHA sites are needs_her lines (kind money | new-email-type | client-site), never orders; every other friends business is your call. Never plan anything for Shirley Brown / WHA. Top Barz's public-facing work waits on Scooter's yes (code holds it): write each such idea with every fact it depends on (a date, a time, a price), so he can answer from the email alone. Every order cites the scorecard inputs it came from (e.g. \"14 Reddit threads\"). Give 1-2 small tests: what, what counts as a win, the read date; at least one copies a rival tactic, targets a rival's audience or a blue-ocean neighbour (kind copy-rival | rival-audience | blue-ocean), with the rival evidence named. Sequoia's notes override your own view. Answer with JSON only.";
 export function draftPrompt({ playbookText, scorecard }) {
   return { instruction: `${NOELLE}\nShape: {"summary","orders":[{"id":"o1","channel","format","engine","what","count","inputs":[]}],"tests":[{"id":"t1","what","win","read_on":"YYYY-MM-DD","kind","rival_evidence"}],"strategy":{"learned":[],"current_bet","channels","why"},"needs_her":[{"ask","kind"}]}`, source: `${playbookText}\n\n${scorecardText(scorecard)}` };
 }
@@ -211,19 +211,21 @@ export async function runWeek(business, deps) {
   }
   const shipped = deps.lastWeek?.(business) ?? [];
   // The plain-words pass (kind 1): the card and Scooter's email read the rewrite; the writes above used what was decided.
-  const targets = plainTargets(final);
+  // Her playbook's bet rides with the week into the plain pass, so the card shows a gloss; final.json keeps what was decided.
+  const currentBet = /^\s*-\s*current bet:\s*(.+)$/im.exec(pb?.text ?? "")?.[1]?.trim() ?? null;
+  const withBet = currentBet ? { ...final, bet: currentBet } : final;
+  const targets = plainTargets(withBet);
   let shown = final;
   if (targets.length) {
     // One retry: a lane that fails once often answers the second time (5 Dec 2026 render: "not read (unreadable)").
     let r, p;
-    for (let tries = 0; tries < 2 && !p?.read; tries += 1) { r = await ask({ kind: 1, ...plainPrompt(targets), schema: PLAIN_SCHEMA }); p = readPlain(r?.text, targets); }
+    for (let tries = 0; tries < 2 && !p?.read; tries += 1) { r = await ask({ kind: 1, ...plainPrompt(targets, withBet), schema: PLAIN_SCHEMA }); p = readPlain(r?.text, targets); }
     save("plain.json", { read: p.read, kept: p.kept, why: r?.text ? null : (r?.why ?? "no answer"), lines: targets.map((x, i) => ({ from: x.text, to: p.lines[i] })) });
-    shown = applyPlain(final, targets, p.lines);
+    shown = applyPlain(withBet, targets, p.lines);
     // Still not read: the card says its lines are Noelle's unedited words, and the run is a stop (never a quiet pass).
     if (!p.read) { const stop = `NAMED STOP [PLAIN_NOT_READ] ${business}: the plain-words rewrite did not answer twice, so the card shows Noelle's own words, unedited`; stops.push(stop); shown.stops = [...(shown.stops ?? []), stop]; }
   }
-  const currentBet = /^\s*-\s*current bet:\s*(.+)$/im.exec(pb.text)?.[1]?.trim() ?? null;
-  const cardOut = renderCard({ label, business, week, final: shown, scorecard, shipped, verdicts, test: dry, focus: deps.focusLine ?? null, currentBet, draft });
+  const cardOut = renderCard({ label, business, week, final: shown, scorecard, shipped, verdicts, test: dry, focus: deps.focusLine ?? null, currentBet, draft, channels: (roster ?? []).find((e) => e.key === business) ?? null });
   save("card.txt", cardText(cardOut));
   // Top Barz's public-facing work waits on Scooter's yes: he gets the held items; nothing of it ships until he says yes.
   if (shown.waitingOnScooter?.length) {
@@ -246,8 +248,19 @@ export const heldLine = (x) => {
   const where = x.channel === "test" ? "A test" : `${x.channel ? `${channelName(x.channel)} ` : ""}${x.format ?? "post"}${Number(x.count) > 1 ? `, ${x.count} of them` : ""}`;
   return `${where}: ${sentence(x.what)}`;
 };
+const plusDays = (ymd, k) => { const d = new Date(`${ymd}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
+/** The next weekly run (WEEK_DAY, a Sunday) after a plan's week starts → { day, said: "Sunday 13 Dec" }, or { day: null } with no week. */
+const nextRun = (week) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(week ?? ""))) return { day: null, said: "next Sunday" };
+  const dow = new Date(`${week}T12:00:00Z`).getUTCDay();
+  const day = plusDays(week, (7 + WEEK_DAY - dow) % 7 || 7);
+  return { day, said: `Sunday ${dayName(day)}` };
+};
 export const heldMailArgs = ({ label, week, items, address }) => {
-  const k = items.length, when = week ? ` for the week of ${dayName(week)}` : " for this week";
+  // His answer is read by the next Sunday run, which plans the week after this one: the ideas are named for that week, so
+  // the dates agree (5 Dec 2026 review sr_mxajzhiv0zyo: "for the week of 7 Dec" beside "on Sunday 13 Dec I plan from it").
+  const run = nextRun(week), after = run.day ? plusDays(run.day, 1) : null;
+  const k = items.length, when = after ? ` for the week of ${dayName(after)}` : " for this week";
   // Line 1 says what they are and that they are not written; it promises nothing a yes does not do (a yes posts
   // nothing: it steers Noelle's next plan; 5 Dec 2026 review).
   const happened = `${k === 1 ? "One" : countWord(k).replace(/^./, (c) => c.toUpperCase())} ${label} post ${k === 1 ? "idea" : "ideas"}${when}, not written yet.`;
@@ -260,11 +273,21 @@ export const heldMailArgs = ({ label, week, items, address }) => {
       // keeps Details after Decide for every other email).
       detailsFirst: true, detailsTitle: k === 1 ? "The idea" : `The ${countWord(k)} ideas`,
       details: items.map(heldLine),
-      decide: [`Reply yes, no, or what to change${k > 1 ? ` (like "skip the ${items[0].channel && items[0].channel !== "test" ? channelName(items[0].channel) : "first"} one")` : ""}. I'll plan next week from your answer. With no reply, nothing posts.`],
+      // One ask: its own heading, no count or number (5 Dec 2026 review sr_mxajdnemyh1e). What his answer sets off, with
+      // the day: it is filed as a note and the next Sunday run plans from it; a yes publishes nothing by itself.
+      decideTitle: "Your answer",
+      // The action is the card's bold line; what a yes sets off, and when, is the plain line under it (review sr_mxak7cakbenn).
+      // True by code: SCOOTER_YES holds every Top Barz post for his yes, so a planned post comes back to him first.
+      decide: [{
+        title: `Reply yes, no, or what to change${k > 1 ? ` (like “skip the ${items[0].channel && items[0].channel !== "test" ? channelName(items[0].channel) : "first"} one”)` : ""}.`,
+        body: `${run.day ? `Say yes and on ${run.said} I plan ${k === 1 ? "it" : "them"} into the week of ${dayName(after)}` : `Say yes and I plan ${k === 1 ? "it" : "them"} into next week`}; every post still comes back to you for a yes before it goes live. With no reply, nothing posts.`,
+      }],
+      // Who is writing: Noelle is an AI assistant, said plainly (review sr_mxak7cakbenn).
+      footer: "Noelle is the AI growth assistant on Sequoia's team. A reply to this email reaches her.",
     },
   };
 };
-export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide }, owner: { layout: "note", why: c.happened } });
+export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide, ...(c.footer ? { footer: c.footer } : {}) }, owner: { layout: "note", why: c.happened } });
 
 // ─── The focus slots (rules: src/shared/boss/growth/focus.mjs) ─────────────────────────────────────────────
 const WEEKLY_ROOT = () => process.env.NOELLE_WEEKLY_DIR ?? join(homedir(), ".boss-os", "noelle", "weekly");

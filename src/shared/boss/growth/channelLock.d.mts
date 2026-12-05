@@ -12,6 +12,6 @@ export function channelChanges(learned: string | null | undefined): { changes: C
 export function unbacked(change: ChannelChange | undefined, entry: LockEntry, before?: LockEntry | null): string | null;
 export function entryLockProblems(before: LockEntry | null, after: LockEntry): string[];
 export function channelChangeProblems(slug: string, beforeMd: string, afterMd: string, map?: unknown): string[];
-export function lockStatement(entry: LockEntry, since?: string, names?: Record<string, string>): string;
+export function lockStatement(entry: LockEntry, since?: string, names?: Record<string, string>, opts?: { whys?: boolean }): string;
 export function channelAsk(text: string, opts?: { signedIn?: readonly SignIn[] }): { stop: "CHANNEL_ASK" | "SIGNIN_ASKED_TWICE"; why: string } | null;
 export function sectionChannelAsks(obj: { decide?: { title?: string; body?: string }[]; lines?: (string | { text?: string })[] } | null | undefined, opts?: { signedIn?: readonly SignIn[] }): string[];

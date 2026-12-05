@@ -144,16 +144,20 @@ export function channelChangeProblems(slug, beforeMd, afterMd, map) {
 }
 
 /** The weekly card's statement (never a question): what is locked, and what changed since `since` and why. */
-export function lockStatement(entry, since = "0000-00-00", names = {}) {
+export function lockStatement(entry, since = "0000-00-00", names = {}, { whys = true } = {}) {
   const s = lockState(entry);
   const name = (c) => names[c] ?? c;
+  const list = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "");
   if (!s.channels.length) return `${entry.label}: no channels yet.`;
-  if (!s.locked) return `${entry.label}: channels not locked yet (${s.unlocked.map(name).join(", ")}); Noelle locks them on her next run.`;
-  const locked = `Channels locked: ${s.channels.map((c) => `${name(c.channel)} (${c.lock.why})`).join("; ")}.`;
   const recent = channelChanges(entry.learned).changes.filter((c) => c.date >= since);
   const changed = recent.length
     ? ` Changed: ${recent.map((c) => `${c.op === "add" ? "added" : "dropped"} ${name(c.channel)} because ${c.basis === "data" ? "the numbers said" : "you said"} "${c.quote}"`).join("; ")}.`
     : " Changed: nothing this week.";
+  // Not locked: the playbook's list is what runs; it is locked by the initialization engine (channels-init.mjs), which
+  // runs on demand, so the statement promises no date (5 Dec 2026: "on her next run" was not true of the weekly run).
+  if (!s.locked) return `${entry.label}: channels not locked yet, so the playbook's list stands: ${list(s.channels.map((c) => name(c.channel)))}.${changed}`;
+  // `whys: false` names the channels only (Noelle's weekly card holds the statement to one or two short sentences).
+  const locked = whys ? `Channels locked: ${s.channels.map((c) => `${name(c.channel)} (${c.lock.why})`).join("; ")}.` : `Channels locked: ${list(s.channels.map((c) => name(c.channel)))}.`;
   return `${entry.label}: ${locked}${changed}`;
 }
 

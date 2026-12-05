@@ -101,7 +101,7 @@ export function ownerEmail(spec) {
       who: spec.who, subject, lead, leadNotes, banners: spec.banners ?? [], happened: why && parts.happened && cleanText(parts.happened) !== why ? parts.happened : "", decide: parts.decide ?? [], needs: parts.needs ?? [],
       sections: [...extra, ...(parts.sections ?? [])], details: parts.details ?? [], refs: jobRefs, footer, postscript: parts.postscript ?? null,
       ...(parts.maxDecide !== undefined ? { maxDecide: parts.maxDecide } : {}), ...(parts.moreDecide ? { moreDecide: parts.moreDecide } : {}),
-      ...(parts.detailsTitle ? { detailsTitle: parts.detailsTitle } : {}), ...(parts.detailsFirst ? { detailsFirst: true } : {}), kind: parts.kind === "morning" ? "morning" : "plain",
+      ...(parts.detailsTitle ? { detailsTitle: parts.detailsTitle } : {}), ...(parts.detailsFirst ? { detailsFirst: true } : {}), ...(parts.decideTitle ? { decideTitle: parts.decideTitle } : {}), kind: parts.kind === "morning" ? "morning" : "plain",
     });
   }
   return { ...laid, ...(spec.kind === "report" ? { kind: "report" } : {}), layout, minimum: { why, act, ref: code, refShown, declared: Boolean(why), layout } };
