@@ -136,6 +136,26 @@ export function transcriptText(stream) {
 }
 
 /**
+ * CLAUDE WAS OUT (4 Dec 2026, her model plan): only a Claude session can do this read (the openseo plugin, its
+ * nine-tool read-only lock and the result hook load only there), so a Claude usage limit is a wait, not a red run.
+ * Read from the stream, never from the model's words: no OpenSEO call was made, and the session's whole answer is
+ * Claude's own short limit notice (the same notice ~/bin/ai-run reads: <= 600 characters). Returns the notice, or null.
+ */
+export function claudeOutNotice(stream) {
+  const t = sessionTranscript(stream);
+  if (t.openseo) return null;
+  const notice = String(t.final || t.raw || "").replace(/\s+/g, " ").trim();
+  if (!notice || notice.length > 600) return null;
+  return /(hit|reached) your ([a-z0-9-]+ ){0,2}limit|(5-hour|five-hour|weekly|session|daily|opus) (usage )?limit (reached|hit)|usage limit reached/i.test(notice) ? notice : null;
+}
+
+/** The named wait for a Claude-out day: the daily 12:00 tick (--only-if-due) retries; nothing is recorded. */
+export function claudeOutLine(notice) {
+  const reset = /\bresets ([^·|—]{1,60}?)\s*(?:[·|—]|$)/i.exec(String(notice ?? ""))?.[1]?.trim();
+  return `NAMED WAIT [CLAUDE_OUT] the AI-answer check runs only on Claude (the OpenSEO plugin and its read-only lock load only there) and Claude is out of usage${reset ? ` (resets ${reset})` : ""}; the next daily tick retries it, and the week is not recorded as read.`;
+}
+
+/**
  * What the session cost, from its own result event: `SESSION-TOKENS input=<n> output=<n> turns=<n>` (input = fresh +
  * cache read + cache write, every turn). The outcome check reads this line; a stream with no result event says
  * `SESSION-TOKENS unread`, never 0.
@@ -273,6 +293,8 @@ async function main(argv) {
     const text = transcriptText(stream);
     if (text) console.log(text);
     console.log(sessionTokens(stream));
+    const out = claudeOutNotice(stream);
+    if (out) { console.log(claudeOutLine(out)); return 75; }
     return 0;
   }
   console.error("usage: ai-visibility-report.mjs context <context.txt> <state.json> | transcript <session.jsonl> | post <run.log> <state.json> <openseo.jsonl>");
