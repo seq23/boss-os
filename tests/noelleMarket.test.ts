@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 // @ts-ignore plain ESM module
-import { rivalMapLine, rivalsFromBrain, readRival, readMarket, readBusiness, politeFetcher, inAppPurchases, findApp, GATED, FEED_RETRY_MS, sectionOf, RIVAL_PART_IDS, MARKET_IDS } from "../scripts/ops/lib/noelle-market.mjs";
+import { rivalMapLine, rivalsFromBrain, readRival, readMarket, readBusiness, politeFetcher, inAppPurchases, findApp, GATED, FEED_RETRY_MS, sectionOf, sitemapEntries, RIVAL_PART_IDS, MARKET_IDS } from "../scripts/ops/lib/noelle-market.mjs";
 
 // Invented fixtures only: no brain text of hers, no real review words.
 const BRAIN = `## Growth\n### Example app\n  - rival map (5 Dec 2026): rivals: Vaultly (apps.apple.com/us/app/id111111), pay-once vaults Boxa and Cratey, Notes Cloud (her words: \"a big rival to EXA\")\n`;
@@ -13,7 +13,7 @@ function fakeFetch(routes: Routes) {
   const calls: string[] = [];
   const f = async (url: string) => {
     calls.push(url);
-    const key = Object.keys(routes).find((k) => url.startsWith(k));
+    const key = Object.keys(routes).filter((k) => url.startsWith(k)).sort((a, b) => b.length - a.length)[0];
     const v = key === undefined ? 404 : typeof routes[key] === "function" ? (routes[key] as any)() : routes[key];
     if (v instanceof Error) throw v;
     return typeof v === "number" ? new Response("nope", { status: v }) : new Response(v as string, { status: 200 });
@@ -199,5 +199,20 @@ describe("counting a rival's publishing", () => {
   it("a price inside a script is not a price on the site", async () => {
     const r = await readRival({ name: "Vaultly", appId: "111111" }, { fetchImpl: fakeFetch(vaultlyRoutes({ "https://vaultly.example/": "<title>V</title><script>var x='$50,00'</script><p>Pro $3.99/mo</p>", "https://vaultly.example/pricing": 404 })), today: TODAY, pause: async () => {} });
     expect(r.parts.price.items.join("\n")).toMatch(/prices on the site: \$3\.99\/mo \(/);
+  });
+});
+
+describe("a rival's sitemap is counted whole or not at all", () => {
+  const index = "<sitemapindex><sitemap><loc>https://vaultly.example/s1.xml</loc></sitemap><sitemap><loc>https://vaultly.example/s2.xml</loc></sitemap></sitemapindex>";
+  it("reads every child map, lastmod found after hreflang links", async () => {
+    expect(sitemapEntries('<url><loc>https://v.example/guides/a/</loc><xhtml:link rel="alternate" hreflang="ru" href="https://v.example/ru/guides/a/"/><lastmod>2026-12-04</lastmod></url>'))
+      .toEqual([{ url: "https://v.example/guides/a/", lastmod: "2026-12-04" }]);
+    const r = await readRival({ name: "Vaultly", appId: "111111" }, { fetchImpl: fakeFetch(vaultlyRoutes({ "https://vaultly.example/sitemap.xml": index, "https://vaultly.example/s1.xml": "<urlset><url><loc>https://vaultly.example/guides/a</loc><lastmod>2026-12-04</lastmod></url></urlset>", "https://vaultly.example/s2.xml": "<urlset><url><loc>https://vaultly.example/ru/guides/b</loc><lastmod>2026-12-03</lastmod></url></urlset>" })), today: TODAY, pause: async () => {} });
+    expect(r.parts.content.items[0]).toMatch(/^2 pages listed, 2 dated in the last 7 days \(\/guides\/ 2\)/);
+  });
+  it("one child map failing makes the count not read, never a partial list that shows as new pages next week", async () => {
+    const r = await readRival({ name: "Vaultly", appId: "111111" }, { fetchImpl: fakeFetch(vaultlyRoutes({ "https://vaultly.example/sitemap.xml": index, "https://vaultly.example/s1.xml": "<urlset><url><loc>https://vaultly.example/a</loc></url></urlset>", "https://vaultly.example/s2.xml": 503 })), today: TODAY, pause: async () => {} });
+    expect(r.parts.content).toEqual({ error: "vaultly.example/s2.xml answered 503" });
+    expect(r.snapshot.urls).toBeUndefined();
   });
 });

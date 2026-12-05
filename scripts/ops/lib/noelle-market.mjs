@@ -180,25 +180,40 @@ export function inAppPurchases(html) {
 /** A page's first path folder ("/guides/a" → "/guides/"), or "/" for a top-level page. */
 export const sectionOf = (url) => { try { const p = new URL(url).pathname.split("/").filter(Boolean); if (p.length > 2 && /^[a-z]{2}(?:-[a-z]{2,4})?$/i.test(p[0])) p.shift(); // a language folder (/ru/guides/x) counts under its section
     return p.length > 1 ? `/${p[0]}/` : "/"; } catch { return "/"; } };
-/** Sitemap URLs (follows one level of a sitemap index, at most 40 child maps). */
+export const SITEMAP_MAX_BYTES = 50_000_000, SITEMAP_MAX_PAGES = 50_000;
+/** <url>/<sitemap> entries of one sitemap file: [{ url, lastmod }]. */
+export function sitemapEntries(xml) {
+  return [...String(xml).matchAll(/<(url|sitemap)>([\s\S]*?)<\/\1>/g)].map((m) => ({
+    url: /<loc>\s*([^<\s]+)\s*<\/loc>/.exec(m[2])?.[1] ?? null, lastmod: /<lastmod>\s*([^<\s]+)\s*<\/lastmod>/.exec(m[2])?.[1] ?? null,
+  })).filter((x) => x.url);
+}
+/**
+ * Every page the site's sitemaps list (one level of sitemap index, at most 40 child maps). A partial list would
+ * show next week as "new pages", so a child that fails, a file cut at the size limit or a list past the page limit
+ * makes the whole read fail with why.
+ */
 async function sitemapUrls(origin, getText) {
   let maps = [];
   try { maps = (await getText(`${origin}/robots.txt`, { max: 200_000 })).split("\n").map((l) => /^\s*sitemap:\s*(\S+)/i.exec(l)?.[1]).filter(Boolean); } catch { /* fall through */ }
   if (!maps.length) maps = [`${origin}/sitemap.xml`];
-  const urls = []; let lastErr;
-  for (const m of maps.slice(0, 3)) {
-    try {
-      const xml = await getText(m, { max: 3_000_000 });
-      const locs = [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>(?:\s*<lastmod>\s*([^<\s]+)\s*<\/lastmod>)?/g)].map((x) => ({ url: x[1], lastmod: x[2] ?? null }));
-      if (/<sitemapindex/i.test(xml)) {
-        for (const child of locs.slice(0, 40)) {
-          try { const c = await getText(child.url, { max: 3_000_000 }); urls.push(...[...c.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>(?:\s*<lastmod>\s*([^<\s]+)\s*<\/lastmod>)?/g)].map((x) => ({ url: x[1], lastmod: x[2] ?? null }))); } catch (e) { lastErr = e; }
-        }
-      } else urls.push(...locs);
-    } catch (e) { lastErr = e; }
+  const read = async (u) => {
+    const xml = await getText(u, { max: SITEMAP_MAX_BYTES });
+    if (xml.length >= SITEMAP_MAX_BYTES) throw new Error(`${u} is over ${SITEMAP_MAX_BYTES / 1e6} MB, so its pages are not counted`);
+    return xml;
+  };
+  const urls = [];
+  if (maps.length > 10) throw new Error(`${new URL(origin).host}/robots.txt names ${maps.length} sitemaps; past 10 the count would be partial`);
+  for (const m of maps) {
+    const xml = await read(m);
+    const entries = sitemapEntries(xml);
+    if (/<sitemapindex/i.test(xml)) {
+      if (entries.length > 40) throw new Error(`${m} lists ${entries.length} sitemaps; past 40 the count would be partial`);
+      for (const child of entries) urls.push(...sitemapEntries(await read(child.url)));
+    } else urls.push(...entries);
+    if (urls.length > SITEMAP_MAX_PAGES) throw new Error(`${new URL(origin).host} lists over ${SITEMAP_MAX_PAGES} pages, so they are not counted`);
   }
-  if (!urls.length) throw lastErr ?? new Error(`${new URL(origin).host} lists no sitemap pages`);
-  return urls.slice(0, 20_000);
+  if (!urls.length) throw new Error(`${new URL(origin).host} lists no sitemap pages`);
+  return [...new Map(urls.map((u) => [u.url, u])).values()];
 }
 
 /**
