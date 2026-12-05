@@ -51,12 +51,13 @@ brains.get("/:slug", async (c) => {
  * the length cap, the one-character-per-line refusal, then a revision. Throws a named 400 and saves
  * nothing when the save would be wrong.
  */
-export async function saveBrainBody(env: Env, slug: string, currentMd: string, next: string, note: string, by = "Sequoia") {
+export async function saveBrainBody(env: Env, slug: string, currentMd: string, next: string, note: string, by = "Sequoia",
+  expected?: { body: string; revision: string; mailId?: string }) {
   if (next.length > MAX_BODY) throw badRequest("That brain is too long to save", "Keep each brain under 200,000 characters.");
   // 4 Nov 2026: twice a save wrote a sentence one character per line. Refuse it; the stored brain stays.
   if (charSplitSections(currentMd, next).length) throw badRequest("This save would write text one character per line; nothing was saved.");
   // A second Settled decisions section is refused in saveBrain, for every save path.
-  return saveBrain(env, slug, next, by, note);
+  return saveBrain(env, slug, next, by, note, Date.now(), expected);
 }
 
 brains.put("/:slug", async (c) => {

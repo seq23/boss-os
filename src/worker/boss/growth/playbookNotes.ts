@@ -1,0 +1,74 @@
+import type { Env } from "../env";
+import { newId, sha256Hex } from "../lib/id";
+import { AppError, badRequest, notFound } from "../lib/http";
+import { dayIdInZone } from "../../../shared/boss/timezone";
+import { BUSINESS_MAP, dayWords } from "../../../shared/boss/businessMap.mjs";
+import { addNote, cardFor, growthCards, noelleHomes, BET_COLUMNS, BETS_NOT_BUILT, type BrainRead, type GrowthCard } from "../../../shared/boss/growth/cards.mjs";
+import { oneBrain } from "../brains/store";
+import { saveBrainBody } from "../routes/brains";
+
+/**
+ * THE GROWTH CARDS AND HER NOTES, server side (Noelle plan phase 4, 4 Dec 2026). The rules are
+ * src/shared/boss/growth/cards.mjs; this file reads the brains and saves through the brains' one save path
+ * (saveBrainBody: the length cap, the one-character-per-line refusal, a revision), conditional on the
+ * brain not having changed since it was read, so two notes at once never lose one (retried up to 3 times).
+ * The card and its brain are always worked out here from the map; a caller only names the business.
+ */
+
+/** Each brain the cards need, read once; a brain that cannot be read is { error }, never an empty playbook. */
+export async function readCardBrains(env: Env, map: any = BUSINESS_MAP): Promise<Record<string, BrainRead>> {
+  const out: Record<string, BrainRead> = {};
+  for (const slug of new Set(noelleHomes(map).map((h) => h.brain).filter(Boolean))) {
+    try { out[slug] = { md: (await oneBrain(env, slug)).body_md }; } catch (err) {
+      out[slug] = { error: err instanceof AppError && err.status === 404 ? "the brain does not exist" : "the brain could not be read" };
+    }
+  }
+  return out;
+}
+
+export async function playbookPage(env: Env, map: any = BUSINESS_MAP) {
+  return {
+    cards: growthCards(await readCardBrains(env, map), map),
+    // Phase 3 builds the bet log; until then the tab says so, with the agreed columns and no rows.
+    bets: { state: "not_built" as const, why: BETS_NOT_BUILT, columns: BET_COLUMNS.map(([key, label]) => ({ key, label })), rows: [] as never[] },
+  };
+}
+
+export type NoteSaved = { card: { key: string; label: string; brain: string }; day: string; already: boolean; where: string; revision: string | null };
+
+/** Where a note went, in one line she can follow to the brain. */
+export const whereLine = (c: Pick<GrowthCard, "label" | "brain">, day: string, already: boolean) =>
+  `${already ? "Already saved" : "Saved"} in ${c.label}'s playbook: the ${c.brain} brain → Growth → Sequoia's notes, dated ${day}.`;
+
+/**
+ * Save her words as the newest note on a business's playbook. `business` is a card key, a label or a map alias.
+ * `seed` makes a retried email one revision. Throws 404 for a business with no card, 400 for an empty or
+ * too-long note or a business whose brain has no playbook entry yet; nothing is saved then.
+ */
+export async function saveNote(env: Env, input: { business: string; text: string; by: string; via: string; seed?: string; now?: number }, map: any = BUSINESS_MAP): Promise<NoteSaved> {
+  const now = input.now ?? Date.now();
+  const day = dayWords(dayIdInZone(now));
+  for (let attempt = 0; ; attempt++) {
+    const reads = await readCardBrains(env, map);
+    const card = cardFor(growthCards(reads, map), input.business, map);
+    if (!card) throw notFound(`Noelle has no business called "${String(input.business).slice(0, 80)}"; nothing was saved.`);
+    const read = reads[card.brain];
+    if (!read || read.error != null || typeof read.md !== "string") throw new AppError(503, `The ${card.brain} brain could not be read, so the note was not saved. Try again in a minute.`);
+    let next: { md: string; already: boolean };
+    try { next = addNote(read.md, card, input.text, day, map); } catch (err: any) {
+      if (err?.code) throw badRequest(err.message);
+      throw err;
+    }
+    const out = { card: { key: card.key, label: card.label, brain: card.brain }, day, already: next.already, where: whereLine(card, day, next.already) };
+    if (next.already) return { ...out, revision: null };
+    const revision = input.seed ? `brv_${(await sha256Hex(JSON.stringify([input.seed, card.key, input.text]))).slice(0, 32)}` : newId("brv");
+    try {
+      await saveBrainBody(env, card.brain, read.md, next.md, `Note for Noelle on ${card.label} (${input.via})`, input.by, { body: read.md, revision });
+      return { ...out, revision };
+    } catch (err) {
+      // The brain changed between the read and the save (another note, a phase-1 write): read it again.
+      if (attempt < 2 && err instanceof Error && /changed while/.test(err.message)) continue;
+      throw err;
+    }
+  }
+}

@@ -141,6 +141,10 @@ export const api = {
   answerDecision: (id: string, body: { answer: "keep" | "change" | "undo"; text?: string }) =>
     call<{ decision: import("@shared/boss/decisions/decisions.mjs").Decision; brain?: string; loop_opened?: boolean }>(`/decisions/${encodeURIComponent(id)}/answer`, post("", body)),
   growthPage: () => call<any>("/growth/page"),
+  // Noelle plan phase 4 (4 Dec 2026): the playbook cards, the Bets tab and her note box.
+  growthPlaybooks: () => call<{ cards: import("@shared/boss/growth/cards.mjs").GrowthCard[]; bets: { state: "not_built"; why: string; columns: { key: string; label: string }[]; rows: Record<string, string>[] } }>("/growth/playbooks"),
+  growthNote: (business: string, text: string) =>
+    call<{ card: { key: string; label: string; brain: string }; day: string; already: boolean; where: string }>("/growth/notes", post("", { business, text })),
   scorecard: () => call<{ state: { at: number; week: string; rows: Record<string, any> } | null; strays: any[]; dailyChecks?: Record<string, { day: string; status: string; note: string }>; workerChecks?: { id: string; name: string; state: string; evidence: string }[] }>("/scorecard"),
   validators: () => call<{ matrix: import("@shared/boss/validators/matrix.mjs").Matrix | null; summary: string | null; flagged: string | null }>("/validators"),
   // Brains (31 Oct 2026): one document per business, read first by every employee.

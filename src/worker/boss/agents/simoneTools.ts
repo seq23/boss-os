@@ -23,6 +23,7 @@ import { OUTREACH_MAILBOX } from "../outreach/catalog";
 import { simoneAccountGate, simoneAccounts, simoneWorkspace } from "./simoneAccounts";
 import { GmailSession } from "../outreach/gmail";
 import { brainEditsFromMail, oneBrain } from "../brains/store";
+import { saveNote } from "../growth/playbookNotes";
 import { DISMISS_CODE_RE, dismissMatch, tapByCode } from "../capital/dismiss";
 import { recordConstraints } from "../service/constraints";
 import { commandOf } from "../../../shared/boss/mail/morningReply.mjs";
@@ -582,6 +583,30 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (!result) return { ok: false, code: "CAMPAIGN_INSTRUCTION_REQUIRED" } as const;
     if (result.outcome === "CAMPAIGN_REFUSED") return { ok: false, code: "CAMPAIGN_REFUSED", note: result.reply } as const;
     return { ok: true, receipt: result.campaignId ?? message.mail_id, outcome: result.outcome, note: result.reply } as const;
+  }
+  /*
+   * HER "NOTE FOR NOELLE: <business>: …" (Noelle plan phase 4, 4 Dec 2026). Simone reads which business and
+   * which words; code checks the words are in her own message, works out the playbook from the business map
+   * and writes them verbatim and dated as that business's newest Sequoia's note (growth/playbookNotes.ts).
+   * Saved whether Noelle is on or off. The receipt's note is the one line Simone's reply carries.
+   */
+  if (request.tool === "note_for_noelle") {
+    const message: SimoneMessage = JSON.parse(active.input);
+    const args = typeof request.task === "string" && request.task.length <= 12_000 ? readJsonObject(request.task) : null;
+    const quote = typeof args?.quote === "string" ? args.quote.trim() : "";
+    const business = typeof args?.business === "string" ? args.business.trim() : "";
+    if (message.source !== "boss_inbound_mail" || !quote || !business || !message.body.includes(quote)) {
+      return { ok: false, code: "OWNER_INSTRUCTION_REQUIRED" } as const;
+    }
+    const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const words = quote.replace(/^note\s+for\s+noelle\s*[:\-—–]\s*/i, "").replace(new RegExp(`^${esc(business)}\\s*[:\\-—–]\\s*`, "i"), "");
+    try {
+      const saved = await saveNote(env, { business, text: words, by: "Sequoia", via: "by email", seed: message.mail_id ?? request.id, now: active.created_at });
+      return { ok: true, receipt: saved.revision ?? request.id, note: saved.where } as const;
+    } catch (err) {
+      if (err instanceof AppError && err.status < 500) return { ok: false, code: err.status === 404 ? "NO_SUCH_BUSINESS" : "NOTE_NOT_SAVED", note: err.message } as const;
+      return { ok: false, code: "BRAIN_UNAVAILABLE", note: "The brain could not be written, so the note was not saved." } as const;
+    }
   }
   if (request.tool === "edit_brain" || request.tool === "record_constraint" ||
       request.tool === "dismiss_match" || request.tool === "apply_morning_reply" ||
