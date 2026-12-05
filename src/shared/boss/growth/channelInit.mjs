@@ -74,9 +74,10 @@ export const INIT_SCHEMA = Object.freeze({
 export function initPrompt(entry, { accounts = [], rule = standingRule(entry) } = {}) {
   return [
     `You are a bootstrapped growth lead with 20 years of $0-budget growth. Pick and lock the channels for ${entry.label}.`,
-    "Score every candidate channel on: where this buyer actually decides to buy; what the closest rivals win with; whether the business's formats fit the channel; cost (free first, never ads); and the accounts she already has (listed below; prefer them over a new account).",
+    "NEED FIRST (her words 5 Dec 2026: \"not having a fb account for it is not excuse to pass---does it NEED a fb yes or no ? we determine that first and all channels it fucking needs\"): for every candidate channel, first answer yes or no: does this buyer need it, meaning they look, compare or decide there? Whether an account exists is NEVER a reason to pick or pass: Noelle opens any account the business needs. An existing account only breaks a tie between two channels that serve the buyer equally.",
+    "Score every needed channel on: where this buyer actually decides to buy; what the closest rivals win with; whether the business's formats fit the channel; and cost (free first, never ads).",
     "Pick the fewest channels that reach this buyer where they decide, first to last by importance. For each: the channel name from the list, its formats, a one-line why (the buyer's behaviour or a rival's proof, never a guess about her taste) and a kill rule (the number, the floor and the date or weeks that would drop it).",
-    "List under passed every channel you considered and did not pick, with a one-line why.",
+    "List under passed every channel you considered and did not pick, with a one-line why that answers the need question from the buyer's side: they don't look or decide there, or a picked channel reaches the same people in the same moment (name it and say why it is the same moment). A missing account is never the reason by itself: \"no page exists\" alone is refused; \"we have no Page, and instagram and tiktok already reach the same buyer in the same moment\" is fine.",
     `Channel names you may use: ${KNOWN_CHANNELS.join(", ")}.`,
     rule?.only ? `Her standing rule: ${rule.why}. Pick only from: ${rule.only.join(", ")}.` : "",
     APP_KEYS.includes(entry.key) ? "This is a consumer app: include at least one short-video channel (tiktok, instagram or facebook-page) whose formats include \"reel\"." : "",
@@ -124,8 +125,19 @@ export function initProblems(entry, pick) {
   if (!rule) for (const r of ruledChannels(entry)) if (!seen.has(r.channel)) out.push(`her accounts plan puts ${entry.label} on ${r.channel} (${r.account}); the pick drops it`);
   for (const c of liveChannels(entry)) if (!seen.has(c) && (!rule?.only || rule.only.includes(c))) out.push(`${c} has a live play; the first lock keeps running work (a drop needs data, after the lock)`);
   if (!rule && !NO_BACKLINKS.includes(entry.key) && !seen.has("backlinks")) out.push("no backlinks channel (her 5 Dec ruling: every growth business gets backlinks where possible)");
+  for (const p of Array.isArray(pick?.passed) ? pick.passed : []) if (accountOnlyReason(p?.why)) out.push(`${p.channel} was passed because no account exists; decide it by need (her words 5 Dec 2026: "not having a fb account for it is not excuse to pass")`);
   return out;
 }
+
+/**
+ * A pass reason that is about a missing account, not the buyer's need (refused, her ruling 5 Dec 2026). Naming the
+ * missing account is fine when the reason is that channels we do have already reach the same buyer (her words 5 Dec
+ * 2026: "if the engine wants to say \"we dont have that account and the other 2 accounts we do have solves this...\"
+ * then thats fine"); only a missing account as the whole reason is refused.
+ */
+export const COVERED_REASON = /\b(already\s+(covered|cover|covers|reach|reaches|serve|serves)|covered\s+by|reach(es)?\s+the\s+same|serves?\s+the\s+same|solves?\s+(this|it|that)|same\s+(people|buyer|buyers|audience|moment))\b/i;
+export const accountOnlyReason = (why) => NO_ACCOUNT_REASON.test(String(why ?? "")) && !COVERED_REASON.test(String(why ?? ""));
+export const NO_ACCOUNT_REASON = /\b(no|without an?|lacks an?|doesn'?t have an?|has no)\s+(\w+\s+){0,3}(page|account|profile|handle|channel)\b[^.;]{0,25}\b(exists?|yet|set up|created)\b|\bno\s+(\w+\s+){0,3}(page|account|profile|handle|channel)\s+exists\b/i;
 
 /**
  * The marks mayAct reads in a channel's note (roster.mjs): "waits: ..." at the start and "by hand" anywhere. A re-pick

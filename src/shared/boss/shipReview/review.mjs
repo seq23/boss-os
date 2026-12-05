@@ -183,11 +183,17 @@ export const EMAIL_SENDS = (row) => !["inert", "not-email"].includes(String(row?
 export const SOCIAL_POSTS = (row) => ["live_auto", "live_manual"].includes(String(row?.status ?? ""));
 
 /** Problems, one plain line each. `launch` rows (a new channel) need the Launch-ready line. */
+/**
+ * An email only she receives (Email Map "to" is "You…") is an internal tool: hand-checked, never sent to the
+ * ship-ready reviewer (her ruling 5 Dec 2026: "this is an internal tool right? a card used internally? it doesnt
+ * need all this compute"). Anything another person receives still needs a PASS.
+ */
+export const ownerOnly = (r) => /^you\b/i.test(String(r?.to ?? "").trim());
 export function gateProblems(rows, { live, liveBefore, launch = false, map }) {
   const before = new Set(liveBefore ?? []);
   const out = [];
   for (const r of rows ?? []) {
-    if (!live(r) || before.has(r.id)) continue;
+    if (!live(r) || before.has(r.id) || ownerOnly(r)) continue;
     const sr = r.ship_ready;
     const m = PASS_LINE_RE.exec(String(sr?.pass ?? ""));
     if (!m) { out.push(`${map} row ${r.id} goes public with no ship-ready PASS: run \`npm run ship-review\` on its real output and put the PASS line and review id in its ship_ready field.`); continue; }
