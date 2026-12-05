@@ -159,7 +159,7 @@ export async function weeklyFocusCheck({ state: saved, config = FOCUS_CONFIG, to
   state.focus = kept;
   // 3. Autopilot businesses step in on a trigger.
   const focusKeys = new Set(kept.map((s) => s.key));
-  const run = kept.map((s) => ({ key: s.key, focus: true, why: `focus, week ${Math.floor(Math.max(0, days(s.since, today)) / 7) + 1} of ${config.judgeEveryWeeks}${s.versions > 1 ? `, version ${s.versions}` : ""}` }));
+  const run = kept.map((s) => ({ key: s.key, focus: true, why: `one of your focus businesses: week ${Math.floor(Math.max(0, days(s.since, today)) / 7) + 1} of ${config.judgeEveryWeeks} before Noelle judges it${s.versions > 1 ? ` (its changed version ${s.versions})` : ""}` }));
   for (const [key, pb] of Object.entries(playbooks)) {
     if (focusKeys.has(key) || pb?.held || !pb?.text || RECAP_ONLY.includes(key) || NO_GROWTH_WORK.includes(key)) continue;
     const reads = [

@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import {
   FOCUS, MARKET_SOURCES, RIVALS_MAX, PANEL_SCHEMA, PLAN_SCHEMA, buildScorecard, scorecardText, panelFor, panelMissing,
   readVerdict, readPlan, finalize, renderCard, cardText, replyNote, NO_GROWTH_WORK, RECAP_ONLY, scooterAddress, SCOOTER_SUBJECT,
+  plainTargets, plainPrompt, readPlain, applyPlain, PLAIN_SCHEMA, dayName, sentence,
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
@@ -209,12 +210,22 @@ export async function runWeek(business, deps) {
     else live.push("draft playbook edit: not made (its brain was not read)");
   }
   const shipped = deps.lastWeek?.(business) ?? [];
-  const cardOut = renderCard({ label, business, week, final, scorecard, shipped, verdicts, test: dry, focus: deps.focusLine ?? null });
+  // The plain-words pass (kind 1): the card and Scooter's email read the rewrite; the writes above used what was decided.
+  const targets = plainTargets(final);
+  let shown = final;
+  if (targets.length) {
+    const r = await ask({ kind: 1, ...plainPrompt(targets), schema: PLAIN_SCHEMA });
+    const p = readPlain(r?.text, targets);
+    save("plain.json", { read: p.read, kept: p.kept, why: r?.text ? null : (r?.why ?? "no answer"), lines: targets.map((x, i) => ({ from: x.text, to: p.lines[i] })) });
+    shown = applyPlain(final, targets, p.lines);
+  }
+  const currentBet = /^\s*-\s*current bet:\s*(.+)$/im.exec(pb.text)?.[1]?.trim() ?? null;
+  const cardOut = renderCard({ label, business, week, final: shown, scorecard, shipped, verdicts, test: dry, focus: deps.focusLine ?? null, currentBet });
   save("card.txt", cardText(cardOut));
   // Top Barz's public-facing work waits on Scooter's yes: he gets the held items; nothing of it ships until he says yes.
-  if (final.waitingOnScooter?.length) {
-    if (dry) live.push(`Scooter: not emailed in a dry run (${final.waitingOnScooter.length} item(s) held)`);
-    else if (deps.sendScooter) live.push(`Scooter: ${await deps.sendScooter({ label, items: final.waitingOnScooter, address: scooterAddress(await deps.friendsMd?.()) })}`);
+  if (shown.waitingOnScooter?.length) {
+    if (dry) live.push(`Scooter: not emailed in a dry run (${shown.waitingOnScooter.length} item(s) held)`);
+    else if (deps.sendScooter) live.push(`Scooter: ${await deps.sendScooter({ label, week, items: shown.waitingOnScooter, address: scooterAddress(await deps.friendsMd?.()) })}`);
     else live.push("Scooter: not emailed (no sender wired); the items stay held");
   }
   if (deps.send) { const r = await deps.send(cardOut); live.push(`card: ${r}`); }
@@ -224,12 +235,27 @@ export async function runWeek(business, deps) {
 
 /** The card as Simone's mail (the owner layout's Note: an FYI; her yes items sit in its decide list). */
 /** Scooter's held-items email (the noelle-weekly-held row): his reply keeps the subject, so his yes is filed. */
-export const heldMailArgs = ({ label, items, address }) => ({
-  to: address, subject: `${label}: ${items.length} ${items.length === 1 ? "plan" : "plans"} ${SCOOTER_SUBJECT}`,
-  layout: { happened: `Nothing for ${label} goes public without your yes. Here ${items.length === 1 ? "is this week's plan" : `are this week's ${items.length} plans`}.`,
-    details: items.map((x, i) => `${i + 1}. ${x.what}`),
-    decide: [`Reply "yes" to let ${items.length === 1 ? "it" : (items.length === 2 ? "both" : `all ${items.length}`)} go ahead${items.length > 1 ? `, or name the ones to drop, for example "drop 2"` : ', or "no"'}. With no reply, nothing posts.`] },
-});
+const NUMBER_WORDS = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const countWord = (k) => NUMBER_WORDS[k] ?? String(k);
+const channelName = (c) => String(c ?? "").split("-").map((w) => w.replace(/^./, (x) => x.toUpperCase())).join(" ");
+/** One held plan as Scooter reads it: where it goes, how many, what it is (the model's words, through the plain pass). */
+export const heldLine = (x) => {
+  const where = x.channel === "test" ? "A test" : `${x.channel ? `${channelName(x.channel)} ` : ""}${x.format ?? "post"}${Number(x.count) > 1 ? `, ${x.count} of them` : ""}`;
+  return `${where}: ${sentence(x.what)}`;
+};
+export const heldMailArgs = ({ label, week, items, address }) => {
+  const k = items.length, when = week ? ` for the week of ${dayName(week)}` : " for this week";
+  const happened = `${k === 1 ? "One" : countWord(k).replace(/^./, (c) => c.toUpperCase())} ${label} ${k === 1 ? "plan" : "plans"}${when}, waiting on your yes. Nothing for ${label} goes public without it.`;
+  return {
+    to: address, subject: `${label}: ${k} ${k === 1 ? "plan" : "plans"} ${SCOOTER_SUBJECT}`,
+    owner: { layout: "note", why: happened },
+    layout: {
+      happened,
+      details: [...items.map(heldLine), `These are plans: the posts are not written yet.`],
+      decide: [`Reply with yes, no, or what to change${k > 1 ? ` (for example "skip the ${items[0].channel && items[0].channel !== "test" ? channelName(items[0].channel) : "first"} one")` : ""}. Your words go into ${label}'s notes as you wrote them, and Noelle's next plan follows them. With no reply, nothing posts.`],
+    },
+  };
+};
 export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide }, owner: { layout: "note", why: c.happened } });
 
 // ─── The focus slots (rules: src/shared/boss/growth/focus.mjs) ─────────────────────────────────────────────
@@ -352,11 +378,11 @@ async function liveDeps(a, business) {
     return { items: r.rows.slice(0, 20).map((x) => `"${x.query}": ${x.impressions} impressions, ${x.clicks} clicks, position ${Number(x.position).toFixed(1)}`) };
   };
   return {
-    sendScooter: async ({ label, items, address }) => {
+    sendScooter: async ({ label, week, items, address }) => {
       if (!address) return "not emailed: his address was not read from the live friends brain's Settled decisions; the items stay held";
       const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
       const [noelle] = sendersFor("Noelle");
-      const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}` });
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, heldMailArgs({ label, week, items, address })), fetch, { idempotencyKey: `noelle-week-scooter:${business}:${today}` });
       return `${res.status} ${res.ok ? "emailed, items held until he says yes" : "not emailed; the items stay held"}`;
     },
     friendsMd: () => liveBrainMd("friends"),
@@ -373,7 +399,7 @@ async function main() {
   const [cmd, ...a] = process.argv.slice(2);
   if (cmd === "run" || cmd === "week") {
     if (cmd === "run" && (!a[0] || a[0].startsWith("--"))) throw new Error("NAMED STOP [USAGE] run <business> [--dry-run] …");
-    let plan = [{ key: a[0], focus: FOCUS.includes(a[0]), line: FOCUS.includes(a[0]) ? "a focus business" : "on autopilot, run by hand this week" }];
+    let plan = [{ key: a[0], focus: FOCUS.includes(a[0]), line: FOCUS.includes(a[0]) ? "one of your focus businesses; this run was started by hand" : "on autopilot; this run was started by hand, not by a trigger" }];
     if (cmd === "week") {
       const { bossMachine } = await import("./noelle.mjs");
       const fc = await focusCheckLive(a, bossMachine(), arg(a, "--date") ?? centralToday(), a.includes("--dry-run"));

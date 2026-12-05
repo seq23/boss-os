@@ -3,7 +3,7 @@
  * the rival watch, her narrowed asks, the FYI card and her reply. Fixtures are invented; no brain text.
  */
 import { describe, expect, it } from "vitest";
-import { buildScorecard, sourceRow, finalize, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, clip, CARD_MAX_CHARS, NOELLE_MODE, HARD_ASKS, ASK_FIRST_SITES } from "../src/shared/boss/growth/weekly.mjs";
+import { buildScorecard, sourceRow, finalize, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, sentence, plainIds, plainTargets, readPlain, applyPlain, CARD_MAX_CHARS, LINE_MAX, NOELLE_MODE, HARD_ASKS, ASK_FIRST_SITES } from "../src/shared/boss/growth/weekly.mjs";
 import { addNote, applyStrategy, growthCards } from "../src/shared/boss/growth/cards.mjs";
 import { parseRoster, parseChannels } from "../src/shared/boss/growth/roster.mjs";
 // @ts-expect-error plain .mjs script, no types
@@ -126,7 +126,11 @@ describe("finalize: the hard lines", () => {
     const p = plan({ strategy: { learned: ["pins win"], current_bet: "drop search for pins", channels: "pinterest [pin]", why: "w" } });
     const f = go(p, { ...allPass(p), data: { verdict: "CHANGE", changes: [{ item: "strategy", change: "wait" }], block: [{ item: "strategy", why: "one quiet week of search" }] } });
     expect(f.strategy).toEqual({});
-    expect(f.refused).toEqual([{ id: "strategy", why: expect.stringMatching(/one quiet week of search/) }]);
+    expect(f.refused).toEqual([{ id: "strategy", what: "drop search for pins", why: expect.stringMatching(/one quiet week of search/) }]);
+    // The card says what was proposed and that the plan stays on the playbook's bet (APM review, 5 Dec 2026).
+    const t = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: buildScorecard({ business: "test-app", today: TODAY, market: {}, rivals: [] }), verdicts: {}, currentBet: "20 sign-ups from search" }));
+    expect(t).toContain("## The plan now\n- The bet stays: 20 sign-ups from search");
+    expect(t).toContain("## Strategy\n- No change this week. The data expert held the change back as too small a sample: one quiet week of search\n");
   });
   it("the Data pass never blocks a test or an order", () => {
     const p = plan();
@@ -145,20 +149,22 @@ describe("the card and her reply", () => {
     const sc = buildScorecard({ business: "test-app", today: TODAY, market: {}, rivals: [] });
     const card = renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: sc, verdicts: v, test: true });
     const t = cardText(card);
-    expect(card.subject).toBe("TEST — Noelle's week: Test App, 1 order, 1 test");
-    expect(t).toContain("from 12 autocomplete phrases");
-    expect(t).toContain("5 Spanish question pages: I went with the customer over the search expert. buyers search in Spanish");
-    expect(t).not.toMatch(/\b[ot]\d\b|channel:|sided with/);
-    expect(t).toMatch(/not read yet: .*People also ask/);
+    expect(card.subject).toBe("TEST — Noelle's week: Test App, 1 piece to ship, 1 test");
+    // Line 1 and the subject count the same thing; every plan is in the tally once.
+    expect(card.happened).toBe("TEST — Test App, week of 7 Dec. Noelle planned 2 things: 1 piece ships and 1 test starts.");
+    expect(t).toContain("From 12 autocomplete phrases");
+    expect(t).toContain("5 Spanish question pages: Noelle went with the customer over the search expert. Buyers search in Spanish");
+    expect(t).not.toMatch(/\b[ot]\d\b|channel:|sided with|…/);
+    expect(t).toContain("## What Noelle read\n- Read: nothing");
     const BIZ = [{ key: "other-app", label: "Other App" }, { key: "test-app", label: "Test App" }];
     const n = replyNote({ subject: `Re: ${card.subject}`, body: "no, push Spanish harder\n\nOn Sun, Dec 6, 2026 at 6:01 PM Simone wrote:\n> Noelle's week" }, BIZ);
     expect(n).toEqual({ business: "test-app", words: "no, push Spanish harder" });
     expect(replyNote({ subject: "Re: hello", body: "x" }, BIZ)).toBeNull();
-    expect(replyNote({ subject: "Re: TEST — Noelle\u2019s week: Unknown Co, 2 orders, 1 test", body: "x" }, BIZ)).toBeNull();
+    expect(replyNote({ subject: "Re: TEST — Noelle\u2019s week: Unknown Co, 2 pieces to ship, 1 test", body: "x" }, BIZ)).toBeNull();
     const md = `# B\n\n## Growth\n\n${PLAYBOOK}\n\n## Other\n`;
     expect(addNote(md, cardOf(md), n!.words, "2026-12-07", MAP).md).toContain("  - 2026-12-07: no, push Spanish harder");
   });
-  it("the card fits one phone screen: each disagreement once, lines cut at a word, no '..'", () => {
+  it("the card fits one phone screen: each disagreement once, whole sentences only (never '…' or '..'), no item codes", () => {
     const long = "Publish the BetterUp-ends page on the coach site's Search Loop and state the date as a fact from their FAQ without knocking them. Then more detail the engine needs.";
     const orders = ["o1", "o2", "o3"].map((id) => ({ ...good, id, what: long, inputs: ["Search Console: 'ai chief of staff' 48 impressions, 0 clicks, position 62.8", "autocomplete"] }));
     const tests = ["t1", "t2"].map((id) => ({ ...rivalTest, id, what: `${long}.`, win: "5 or more installs from the tagged link, counted in App Store Connect, read at the four-week mark." }));
@@ -170,11 +176,10 @@ describe("the card and her reply", () => {
     const sc = buildScorecard({ business: "test-app", today: TODAY, market: { gsc: { items: Array(20).fill("q") }, autocomplete: { items: ["a"] } }, rivals: ["A", "B", "C", "D", "E"].map((name) => ({ name, parts: { site: { items: ["x"] } } })) });
     const t = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: sc, verdicts: v, test: true }));
     expect(t.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
-    expect(t).not.toMatch(/\.\./);
-    expect(t.match(/I went with the strategist over/g)).toHaveLength(1);
-    expect(t).toContain(": I went with the strategist over the customer, the devil's advocate, the data expert. Pinterest is off the playbook, so the order becomes the page\n");
-    expect(t).toMatch(/\d+ more not shown, to keep this short/);
-    expect(t).not.toMatch(/\bW1\b/);
+    expect(t).not.toMatch(/\.\.|…/);
+    expect(t.match(/Noelle went with the strategist over/g)).toHaveLength(1);
+    expect(t).toContain(": Noelle went with the strategist over the customer, the devil's advocate, the data expert. Pinterest is off the playbook, so the order becomes the page\n");
+    expect(t).not.toMatch(/\bW1\b|\b[ot]\d\b/);
     // The real send path: the mail door sends it as written (it once stripped the "[nw …]" tag her reply needs).
     const card = renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: sc, verdicts: v, test: true });
     const simone = sendersFor("Simone")[0] ?? { from: "Simone · Boss OS <simone@example.com>", key: "test-key", reply_to: "simone@example.com", tag: "#simone", name: "Simone" };
@@ -182,8 +187,20 @@ describe("the card and her reply", () => {
     expect(door.repaired).toEqual([]);
     expect(door.problems).toEqual([]);
     expect(replyNote({ subject: `Re: ${door.payload.subject}`, body: "more Spanish" }, [{ key: "test-app", label: "Test App" }])).toEqual({ business: "test-app", words: "more Spanish" });
-    expect(clip("one two three four five six", 12)).toBe("one two…");
-    expect(clip("Short. Then more.", 50)).toBe("Short");
+    expect(sentence("Short. Then more.")).toBe("Short");
+    expect(sentence("Win: 100 impressions for the o2 URL by 15 Jan. Read on 1.5 weeks.")).toBe("Win: 100 impressions for the URL by 15 Jan");
+    expect(plainIds("Run the custom page (o5) against the o6 page")).toBe("Run the custom page against the page");
+  });
+  it("a line too long for a phone is dropped whole and counted, never cut mid-sentence", () => {
+    const ramble = `${"the lawyer worries about the rival's registered mark and the wording of the subtitle and the page name and more ".repeat(3)}end`;
+    const final = { summary: "s", orders: [], tests: [], strategy: {}, needsHer: [], clicks: [], newChannels: [], sided: [], stops: [], refused: [],
+      blocked: [{ id: "o5", what: "Custom product page", why: ramble }, { id: "o6", what: "Spanish page", why: "uses a rival's mark" }] };
+    const t = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {} }));
+    expect(ramble.length).toBeGreaterThan(LINE_MAX);
+    expect(t).toContain("## Held back\n- Spanish page, held by the lawyer: uses a rival's mark\n- 1 more not shown, to keep this short");
+    expect(t).not.toMatch(/…|registered mark and the wording/);
+    // Every plan still counted in line 1, the dropped one too.
+    expect(t).toContain("Noelle planned 2 things: 2 are held by the lawyer.");
   });
   it("a card over 2,200 characters is cut to fit: least-needed lines first, every cut counted, what shipped and ships next and the asks kept", () => {
     const words = (i: number) => `Line ${i} says something long enough to matter on a phone screen about this week's work and why it counts for the business`;
@@ -198,14 +215,14 @@ describe("the card and her reply", () => {
     const scorecard = { sources: many(12, (i) => ({ label: `Source ${i}`, read: false, why: `reason ${i} ${words(i)}` })), rivals: [], stops: [] };
     const t = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final, scorecard, verdicts: {}, shipped: many(6, words), test: true }));
     expect(t.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
+    expect(t).toContain("Noelle planned 20 things: 8 pieces ship, 6 tests start and 6 are held by the lawyer.");
     expect(t).toContain("## Shipped last week\n- Line 0");
-    expect(t).toContain("## Ships in the week of 7 Dec\n- search page x1: Line 0");
+    expect(t).toContain("## Ships in the week of 7 Dec\n- Search, page: Line 0");
     expect(t).toContain("## Needs you\n- Your yes (money): TEST boost spend of $20");
     expect(t).toMatch(/- \d+ more not shown, to keep this short/);
-    // Lines come off the least-needed sections first: What I read is down to one line before any order is cut.
-    expect(t).toMatch(/## What I read\n- read: nothing\n- 1 more not shown/);
-    // "2 more reasons" was itself cut: it counts as 2, so 3 shown-then-cut lines + 2 = 5 more of the 6 reasons.
-    expect(t).toMatch(/## Held back\n- Blocked piece 0 held by the lawyer: Line 0[^\n]*\n- 5 more not shown/);
+    // Lines come off the least-needed sections first: What Noelle read is down to one line before any order is cut.
+    expect(t).toMatch(/## What Noelle read\n- Read: nothing\n- 1 more not shown/);
+    expect(t).not.toMatch(/…/);
   });
   it("applies her own strategy edit to Learned, the current bet and channels only", () => {
     const md = `# B\n\n## Growth\n\n${PLAYBOOK}\n- learned: none yet\n\n## Other\n`;
@@ -214,6 +231,70 @@ describe("the card and her reply", () => {
     expect(e.md).toContain("- current bet: 30 sign-ups from Spanish search");
     expect(e.md).toContain("  - 2026-12-07: Spanish pages got 3x the clicks over 400 impressions");
     expect(e.md).toContain("  - 2026-12-01: push Spanish harder");
+  });
+});
+
+describe("the plain-words pass and setup faults (reviews of 5 Dec 2026)", () => {
+  const f0 = () => finalize({ plan: plan({ tests: [{ ...rivalTest, what: "Publish the o2 hub page (o5) for the TEST fixture", win: "100 impressions by 15 Jan" }] }), verdicts: allPass(plan()), business: "test-app", roster: ROSTER, approved: ROSTER[0]!.channels, today: TODAY });
+  it("takes a good rewrite, and keeps the original for a line with an item code, a new number, fixture talk or the wrong count", () => {
+    const f = f0();
+    const targets = plainTargets(f);
+    expect(targets.map((x: any) => [x.text, Boolean(x.name)])).toEqual([["5 Spanish question pages", false], ["5 Spanish question pages", true], ["Publish the o2 hub page (o5) for the TEST fixture", false], ["100 impressions by 15 Jan", false], ["Publish the o2 hub page (o5) for the TEST fixture", true]]);
+    const good5 = readPlain(JSON.stringify({ lines: ["Five Spanish question pages, 5 in all", "Spanish pages", "Publish the hub page", "100 impressions by 15 Jan", "Hub page"] }), targets);
+    expect(good5).toEqual({ lines: ["Five Spanish question pages, 5 in all", "Spanish pages", "Publish the hub page", "100 impressions by 15 Jan", "Hub page"], kept: [], read: true });
+    const bad = readPlain(JSON.stringify({ lines: ["6 Spanish pages", "A name far too long to be a short name for a plan on a phone card", "Publish the o2 page", "the fixture wins", "Hub page"] }), targets);
+    expect(bad.kept).toEqual([0, 1, 2, 3]);
+    // A failed sentence keeps its words; a failed name is null (the card names the plan by its first sentence).
+    expect(bad.lines).toEqual([targets[0]!.text, null, targets[2]!.text, targets[3]!.text, "Hub page"]);
+    expect(readPlain(JSON.stringify({ lines: ["one"] }), targets)).toMatchObject({ read: false, kept: [0, 1, 2, 3, 4] });
+    expect(readPlain(null, targets).read).toBe(false);
+    const shown = applyPlain(f, targets, good5.lines);
+    expect(shown.tests[0].what).toBe("Publish the hub page");
+    expect(shown.tests[0].name).toBe("Hub page");
+    expect(applyPlain(f, targets, bad.lines).orders[0].name).toBeUndefined();
+    expect(f.tests[0].what).toMatch(/o2/);
+  });
+  it("runWeek puts the card through the pass; a failed pass still sends a card with item codes taken out", async () => {
+    const fake = (plainAnswer: any) => async (x: any) => {
+      if (x.kind === 3) return { text: JSON.stringify({ seeds: ["q"], rivals: [{ name: "A", site: "a.example" }, { name: "B", site: "b.example" }, { name: "C", site: "c.example" }] }) };
+      if (/growth panel/.test(x.instruction)) return { text: JSON.stringify(PASS) };
+      if (/Rewrite each line/.test(x.instruction)) return plainAnswer;
+      return { text: JSON.stringify(plan({ tests: [{ ...rivalTest, what: "Publish the o2 hub page" }] })) };
+    };
+    const fetchAny = async (url: string) => ({ ok: true, status: 200, text: async () => (url.includes("suggestqueries") ? JSON.stringify(["q", ["q a"]]) : "<title>R</title>") });
+    const ctx = { playbooks: { "test-app": { label: "Test App", text: PLAYBOOK } }, results: [], bets: [] };
+    const base = { fetchImpl: fetchAny, context: ctx, roster: ROSTER, today: TODAY, dry: true };
+    const ok = await runWeek("test-app", { ...base, ask: fake({ text: JSON.stringify({ lines: ["Five Spanish question pages", "Spanish pages", "Publish the hub page", "40 checklist downloads from 1,000 visits", "Hub page"] }) }) });
+    const t = cardText(ok.card);
+    expect(t).toContain("Five Spanish question pages");
+    expect(t).not.toMatch(/\bo2\b/);
+    expect(t).toContain("The bet stays: 20 sign-ups from search");
+    const down = await runWeek("test-app", { ...base, ask: fake({ text: null, why: "no lane" }) });
+    expect(cardText(down.card)).toContain("Publish the hub page");
+    expect(cardText(down.card)).toContain("5 Spanish question pages");
+    expect(cardText(down.card)).not.toMatch(/\bo2\b/);
+  });
+  it("a side Noelle took on a plan that did not go ahead is not shown as a disagreement (it decided nothing)", () => {
+    const p = plan({ orders: [good, { ...good, id: "o2", what: "10 quote pins of the executive team" }], sided: [{ item: "o2", with: "strategy", against: "risk", why: "pins are cheap" }, { item: "o1", with: "customer", against: "data", why: "buyers search in Spanish" }] });
+    const v = { ...allPass(p), risk: { verdict: "CHANGE", changes: [{ item: "o2", change: "drop" }], block: [{ item: "o2", why: "uses real people's faces" }] }, data: { verdict: "CHANGE", changes: [{ item: "o1", change: "x" }], block: [] } };
+    const f = finalize({ plan: p, verdicts: v, business: "test-app", roster: ROSTER, approved: ROSTER[0]!.channels, today: TODAY });
+    const c = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: v }));
+    expect(c).toContain("5 Spanish question pages: Noelle went with the customer over the data expert");
+    expect(c).not.toMatch(/went with the strategist over the lawyer/);
+    expect(c).toContain("10 quote pins of the executive team, held by the lawyer: uses real people's faces");
+  });
+  it("only a broken roster or a missing roster entry is a setup fault; a rule saying no is a refusal with its reason", () => {
+    const broken = [{ ...ROSTER[0]!, problems: ["channels: unreadable"] }];
+    const f = finalize({ plan: plan(), verdicts: allPass(plan()), business: "test-app", roster: broken, approved: [], today: TODAY });
+    expect(f.stops.join(" ")).toMatch(/NAMED STOP \[SETUP_FAULT\] test-app: 1 plan\(s\) held by ROSTER_BROKEN/);
+    const hand = [{ ...ROSTER[0]!, channels: parseChannels("search [page] (by hand)") }];
+    const g = finalize({ plan: plan(), verdicts: allPass(plan()), business: "test-app", roster: hand, approved: [], today: TODAY });
+    expect(g.refused[0]?.why).toMatch(/^NOT_APPROVED:/);
+    expect(g.stops.join(" ")).not.toMatch(/SETUP_FAULT/);
+    const c = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: g, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {} }));
+    expect(c).toContain("1 was refused");
+    expect(c).not.toMatch(/setup fault|NOT_APPROVED/);
+    expect(c).toMatch(/5 Spanish question pages, refused: Test App's search is done by hand; no agent posts there/);
   });
 });
 

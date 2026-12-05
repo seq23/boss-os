@@ -149,7 +149,7 @@ describe("the card says why this business ran this week", () => {
   it("prints the focus line under its own heading", () => {
     const final = { summary: "s", orders: [], tests: [], strategy: {}, blocked: [], refused: [], stops: [], needsHer: [], sided: [] };
     const c = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {}, focus: "on autopilot, stepped in: her note of 2026-12-03" }));
-    expect(c).toMatch(/## Why this week\n- on autopilot, stepped in: her note of 2026-12-03/);
+    expect(c).toMatch(/## Why this week\n- On autopilot, stepped in: her note of 2026-12-03/);
   });
 });
 
@@ -190,15 +190,20 @@ describe("Scooter's address is read from the live friends brain", () => {
 });
 
 describe("Scooter's held-items email asks him, in plain words", () => {
-  it("numbers the plans, puts the ask in the decide box (never 'nothing to decide'), and his reply to it is read", () => {
-    const items = [{ id: "o1", what: "TEST Instagram post: the open-mic recap" }, { id: "o3", what: "TEST Google post: late-night menu" }];
-    const m = heldMailArgs({ label: "Top Barz", items, address: "scooter-test@example.com" });
+  it("leads with what and when, names each plan by where it goes (no numbers to mix up), says they are plans, and his reply to it is read", () => {
+    const items = [{ id: "o1", what: "TEST open-mic recap with three crowd photos", channel: "instagram", format: "post", count: 1 }, { id: "o3", what: "TEST late-night menu, until 1 AM", channel: "google-business-profile", format: "post", count: 2 }];
+    const m = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items, address: "scooter-test@example.com" });
     expect(m.subject).toBe("Top Barz: 2 plans for this week, yours to say yes to");
-    expect(m.layout.details).toEqual(["1. TEST Instagram post: the open-mic recap", "2. TEST Google post: late-night menu"]);
-    expect(m.layout.decide).toEqual(['Reply "yes" to let both go ahead, or name the ones to drop, for example "drop 2". With no reply, nothing posts.']);
-    expect(JSON.stringify(m)).not.toMatch(/\bo[13]\b|thing\(s\)/);
+    expect(m.layout.happened).toBe("Two Top Barz plans for the week of 7 Dec, waiting on your yes. Nothing for Top Barz goes public without it.");
+    expect(m.layout.details).toEqual(["Instagram post: TEST open-mic recap with three crowd photos", "Google Business Profile post, 2 of them: TEST late-night menu, until 1 AM", "These are plans: the posts are not written yet."]);
+    // His yes is filed as his words for Noelle's next plan (releasing the posts the same week is on the Not built list): the ask never promises more.
+    expect(m.layout.decide).toEqual(['Reply with yes, no, or what to change (for example "skip the Instagram one"). Your words go into Top Barz\'s notes as you wrote them, and Noelle\'s next plan follows them. With no reply, nothing posts.']);
+    expect(JSON.stringify(m)).not.toMatch(/\bo[13]\b|thing\(s\)|\b[12]\. |go ahead/);
+    const one = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items: items.slice(0, 1), address: "x@example.com" });
+    expect(one.layout.happened).toMatch(/^One Top Barz plan for the week of 7 Dec/);
+    expect(one.layout.decide[0]).not.toMatch(/for example/);
     const md = "## Settled decisions\n- Scooter's address: scooter-test@example.com\n";
-    expect(scooterReply({ from: "scooter-test@example.com", subject: `Re: ${m.subject}`, body: "drop 2" }, md)).toEqual({ label: "Top Barz", items: 2, words: "drop 2" });
+    expect(scooterReply({ from: "scooter-test@example.com", subject: `Re: ${m.subject}`, body: "skip the Instagram one" }, md)).toEqual({ label: "Top Barz", items: 2, words: "skip the Instagram one" });
   });
 });
 
@@ -207,10 +212,10 @@ describe("the card's Held back list stays on one phone screen", () => {
     const refused = Array.from({ length: 30 }, (_, i) => ({ id: `o${i + 1}`, why: i < 25 ? "ROSTER_BROKEN: a field is not read" : `TEST reason ${i}` }));
     const final = { summary: "s", orders: [], tests: [], strategy: {}, blocked: [], refused, stops: [], needsHer: [], sided: [] };
     const c = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {} }));
-    // 25 refusals that are a named stop code are one plain line: a fault in her setup, never 25 ids.
-    expect(c).toContain("nothing: 25 of this week's 30 plans were held by a fault in my setup (ROSTER_BROKEN), not by a judgement on the plan");
-    expect(c).not.toMatch(/\bo1\b|o25/);
-    expect(c.match(/ refused: TEST reason/g)?.length).toBe(4);
+    // 25 refusals with a setup-fault code are counted once in line 1, in plain words, with who fixes it; never 25 ids.
+    expect(c).toContain("Noelle planned 30 things: 25 are held by a setup fault and 5 were refused. The setup fault: X's channel list in the playbook could not be read. That is Claude's to fix, not yours");
+    expect(c).not.toMatch(/\bo1\b|o25|ROSTER_BROKEN/);
+    expect(c.match(/, refused: TEST reason/g)?.length).toBe(4);
     expect(c).toMatch(/- 1 more not shown, to keep this short/);
     expect(c.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
   });
