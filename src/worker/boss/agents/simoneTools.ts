@@ -896,7 +896,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       return { ok: true, receipt: command.id, state: stored.state, venue: JSON.parse(stored.spec).to } as const;
     }
     const namedByOwner = original || message.source === "boss_page" || message.source === "tell_simone";
-    if (!namedByOwner || ERRAND_MONEY_RE.test(message.body)) return { ok: false, code: "INVITE_NOT_AUTHORIZED" } as const;
+    if (!namedByOwner) return { ok: false, code: "INVITE_NOT_AUTHORIZED" } as const;
     const spec = inviteSpec(request.task, message.body);
     if (!spec || spec.start <= active.created_at) return { ok: false, code: "INVITE_DETAILS_MISSING" } as const;
     if (spec.calendar !== "personal" && !await simoneAccountGate(env, spec.calendar.toLowerCase(), "calendar", now)) {

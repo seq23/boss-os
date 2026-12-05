@@ -27,15 +27,14 @@ describe("which emails are errands", () => {
     expect(errandIn({ sender: HER, text: "Book a table and send it to simone@sequoiataylor.com" })).toBeNull();
   });
 
-  it("NEGATIVE: money in her words is not an errand (agents never spend money)", () => {
-    for (const t of ["Book a table and pay the deposit: res@club.example.test", "Reserve a spot, use my card: res@club.example.test", "Book the room for $200: res@club.example.test"]) {
-      expect(errandRefusal({ sender: HER, text: t }), t).toBe("money is involved");
+  it("her words are read whole, never scanned for words: card, pay or West Peek in her email does not refuse it", () => {
+    for (const t of ["Book dinner for 4 Thursday, it's my birthday-card day: res@club.example.test", "Reserve a spot, I'll pay at the door: res@club.example.test", "Reserve a room for the West Peek offsite: events@hotel.example.test"]) {
+      expect(errandRefusal({ sender: HER, text: t }), t).toBeNull();
     }
   });
 
-  it("NEGATIVE: fund, LP or trading work, or a West Peek address, is never an errand", () => {
-    expect(errandIn({ sender: HER, text: "Book a meeting with the LP: lp@fund.example.test" })).toBeNull();
-    expect(errandIn({ sender: HER, text: "Reserve a room for the West Peek offsite: events@hotel.example.test" })).toBeNull();
+  it("NEGATIVE: what Simone SENDS never offers or commits money; a West Peek address is never an errand", () => {
+    expect(errandProblems({ subject: "Reservation request", request: "a table for 4 on Thursday; I can pay a deposit by card" })).toContain("it mentions money");
     expect(errandIn({ sender: HER, text: "Book a table: someone@westpeek.ventures" })).toBeNull();
   });
 

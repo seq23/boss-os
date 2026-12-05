@@ -322,8 +322,8 @@ export function classify(input: {
    * herself — a booking or request to a business whose address is in her own words, from her own
    * Gmail. Her email IS the approval, so Simone sends it with notice, not a second Send. The
    * definition is `errandRefusal` (src/shared/boss/commands/parse.mjs), shared with the intake: a
-   * guessed address, money, fund/LP/trading work, a West Peek address or any other sender is refused
-   * there and keeps the rule below. The trading lane and MONEY still apply after this.
+   * guessed address, a West Peek address or any other sender is refused there and keeps the rule
+   * below. Her words are never scanned for money; what Simone sends is (errandProblems).
    */
   const ownerErrand = input.lane !== "trading" && errandRefusal({ sender: input.sender ?? "", subject: input.title, text: input.prompt ?? "" }) === null;
   if (ownerErrand) {
@@ -338,7 +338,8 @@ export function classify(input: {
     matched.push("outbound");
   }
 
-  if (MONEY.test(text)) {
+  // Her own errand is read whole by the model; Simone's outgoing text carries the money stop.
+  if (!ownerErrand && MONEY.test(text)) {
     risk = "high";
     if (assignment !== "USER_ONLY") assignment = "AI_EXECUTE_WITH_APPROVAL";
     reason += " Money is involved, so it cannot execute unapproved.";
