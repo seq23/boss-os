@@ -194,13 +194,13 @@ describe("Scooter's held-items email asks him, in plain words", () => {
     const items = [{ id: "o1", what: "TEST open-mic recap with three crowd photos", channel: "instagram", format: "post", count: 1 }, { id: "o3", what: "TEST late-night menu, until 1 AM", channel: "google-business-profile", format: "post", count: 2 }];
     const m = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items, address: "scooter-test@example.com" });
     expect(m.subject).toBe("Top Barz: 2 plans for this week, yours to say yes to");
-    expect(m.layout.happened).toBe("Two Top Barz plans for the week of 7 Dec, waiting on your yes. Nothing for Top Barz goes public without it.");
-    expect(m.layout.details).toEqual(["Instagram post: TEST open-mic recap with three crowd photos", "Google Business Profile post, 2 of them: TEST late-night menu, until 1 AM", "These are plans: the posts are not written yet."]);
+    expect(m.layout.happened).toBe("Two Top Barz post ideas for the week of 7 Dec, not written yet. Nothing for Top Barz goes public without your yes.");
+    expect(m.layout.details).toEqual(["Instagram post: TEST open-mic recap with three crowd photos", "Google Business Profile post, 2 of them: TEST late-night menu, until 1 AM"]);
     // His yes is filed as his words for Noelle's next plan (releasing the posts the same week is on the Not built list): the ask never promises more.
-    expect(m.layout.decide).toEqual(['Reply with yes, no, or what to change (for example "skip the Instagram one"). Your words go into Top Barz\'s notes as you wrote them, and Noelle\'s next plan follows them. With no reply, nothing posts.']);
+    expect(m.layout.decide).toEqual(['Reply yes, no, or what to change (like "skip the Instagram one"). I\'ll plan next week from your answer. With no reply, nothing posts.']);
     expect(JSON.stringify(m)).not.toMatch(/\bo[13]\b|thing\(s\)|\b[12]\. |go ahead/);
     const one = heldMailArgs({ label: "Top Barz", week: "2026-12-07", items: items.slice(0, 1), address: "x@example.com" });
-    expect(one.layout.happened).toMatch(/^One Top Barz plan for the week of 7 Dec/);
+    expect(one.layout.happened).toMatch(/^One Top Barz post idea for the week of 7 Dec, not written yet/);
     expect(one.layout.decide[0]).not.toMatch(/for example/);
     const md = "## Settled decisions\n- Scooter's address: scooter-test@example.com\n";
     expect(scooterReply({ from: "scooter-test@example.com", subject: `Re: ${m.subject}`, body: "skip the Instagram one" }, md)).toEqual({ label: "Top Barz", items: 2, words: "skip the Instagram one" });
@@ -216,7 +216,7 @@ describe("the card's Held back list stays on one phone screen", () => {
     expect(c).toContain("Noelle planned 30 things: 25 are held by a setup fault and 5 were refused. The setup fault: X's channel list in the playbook could not be read. That is Claude's to fix, not yours");
     expect(c).not.toMatch(/\bo1\b|o25|ROSTER_BROKEN/);
     expect(c.match(/, refused: TEST reason/g)?.length).toBe(4);
-    expect(c).toMatch(/- 1 more not shown, to keep this short/);
+    expect(c).toMatch(/- 1 more not shown/);
     expect(c.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
   });
 });

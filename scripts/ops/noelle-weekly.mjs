@@ -245,14 +245,14 @@ export const heldLine = (x) => {
 };
 export const heldMailArgs = ({ label, week, items, address }) => {
   const k = items.length, when = week ? ` for the week of ${dayName(week)}` : " for this week";
-  const happened = `${k === 1 ? "One" : countWord(k).replace(/^./, (c) => c.toUpperCase())} ${label} ${k === 1 ? "plan" : "plans"}${when}, waiting on your yes. Nothing for ${label} goes public without it.`;
+  const happened = `${k === 1 ? "One" : countWord(k).replace(/^./, (c) => c.toUpperCase())} ${label} post ${k === 1 ? "idea" : "ideas"}${when}, not written yet. Nothing for ${label} goes public without your yes.`;
   return {
     to: address, subject: `${label}: ${k} ${k === 1 ? "plan" : "plans"} ${SCOOTER_SUBJECT}`,
     owner: { layout: "note", why: happened },
     layout: {
       happened,
-      details: [...items.map(heldLine), `These are plans: the posts are not written yet.`],
-      decide: [`Reply with yes, no, or what to change${k > 1 ? ` (for example "skip the ${items[0].channel && items[0].channel !== "test" ? channelName(items[0].channel) : "first"} one")` : ""}. Your words go into ${label}'s notes as you wrote them, and Noelle's next plan follows them. With no reply, nothing posts.`],
+      details: items.map(heldLine),
+      decide: [`Reply yes, no, or what to change${k > 1 ? ` (like "skip the ${items[0].channel && items[0].channel !== "test" ? channelName(items[0].channel) : "first"} one")` : ""}. I'll plan next week from your answer. With no reply, nothing posts.`],
     },
   };
 };

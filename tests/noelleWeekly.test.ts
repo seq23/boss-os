@@ -152,10 +152,10 @@ describe("the card and her reply", () => {
     expect(card.subject).toBe("TEST — Noelle's week: Test App, 1 piece to ship, 1 test");
     // Line 1 and the subject count the same thing; every plan is in the tally once.
     expect(card.happened).toBe("TEST — Test App, week of 7 Dec. Noelle planned 2 things: 1 piece ships and 1 test starts.");
-    expect(t).toContain("From 12 autocomplete phrases");
+    expect(t).toContain("## Ships in the week of 7 Dec\n- 5 Spanish question pages (5 of them)\n");
     expect(t).toContain("5 Spanish question pages: Noelle went with the customer over the search expert. Buyers search in Spanish");
     expect(t).not.toMatch(/\b[ot]\d\b|channel:|sided with|…/);
-    expect(t).toContain("## What Noelle read\n- Read: nothing");
+    expect(t).toContain("## What Noelle read\n- Nothing could be read");
     const BIZ = [{ key: "other-app", label: "Other App" }, { key: "test-app", label: "Test App" }];
     const n = replyNote({ subject: `Re: ${card.subject}`, body: "no, push Spanish harder\n\nOn Sun, Dec 6, 2026 at 6:01 PM Simone wrote:\n> Noelle's week" }, BIZ);
     expect(n).toEqual({ business: "test-app", words: "no, push Spanish harder" });
@@ -200,10 +200,10 @@ describe("the card and her reply", () => {
       blocked: [{ id: "o5", what: "Custom product page", why: ramble }, { id: "o6", what: "Spanish page", why: "uses a rival's mark" }] };
     const t = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {} }));
     expect(ramble.length).toBeGreaterThan(LINE_MAX);
-    expect(t).toContain("## Held back\n- Spanish page, held by the lawyer: uses a rival's mark\n- 1 more not shown, to keep this short");
+    expect(t).toContain("## Held back\n- Spanish page, held by the lawyer: uses a rival's mark\n- 1 more not shown");
     // Any section: a too-long line is left out whole at the fit, counted, the rest kept.
     const s = cardText(renderCard({ label: "X", business: "x", week: "2026-12-07", final, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {}, shipped: [ramble, "Two Spanish pages went live"] }));
-    expect(s).toContain("## Shipped last week\n- Two Spanish pages went live\n- 1 more not shown, to keep this short");
+    expect(s).toContain("## Shipped last week\n- Two Spanish pages went live\n- 1 more not shown");
     expect(t).not.toMatch(/…|registered mark and the wording/);
     // Every plan still counted in line 1, the dropped one too.
     expect(t).toContain("Noelle planned 2 things: 2 are held by the lawyer.");
@@ -223,11 +223,11 @@ describe("the card and her reply", () => {
     expect(t.length).toBeLessThanOrEqual(CARD_MAX_CHARS);
     expect(t).toContain("Noelle planned 20 things: 8 pieces ship, 6 tests start and 6 are held by the lawyer.");
     expect(t).toContain("## Shipped last week\n- Line 0");
-    expect(t).toContain("## Ships in the week of 7 Dec\n- Search, page: Line 0");
+    expect(t).toContain("## Ships in the week of 7 Dec\n- Line 0 says");
     expect(t).toContain("## Needs you\n- Your yes (money): TEST boost spend of $20");
-    expect(t).toMatch(/- \d+ more not shown, to keep this short/);
+    expect(t).toMatch(/- \d+ more not shown/);
     // Lines come off the least-needed sections first: What Noelle read is down to one line before any order is cut.
-    expect(t).toMatch(/## What Noelle read\n- Read: nothing\n- 1 more not shown/);
+    expect(t).toMatch(/## What Noelle read\n- Nothing could be read\n- 1 more not shown/);
     expect(t).not.toMatch(/…/);
   });
   it("applies her own strategy edit to Learned, the current bet and channels only", () => {
@@ -307,7 +307,7 @@ describe("the plain-words pass and setup faults (reviews of 5 Dec 2026)", () => 
     expect(f.refused).toEqual([]);
     expect(f.stops.join(" ")).not.toMatch(/SETUP_FAULT/);
     const c = cardText(renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: { sources: [], rivals: [], stops: [] }, verdicts: {} }));
-    for (const l of ["Tiktok, short, 5 of them: TEST tiktok piece", "Youtube whisper, short, 5 of them: TEST youtube-whisper piece", "Youtube howweknow, short, 5 of them: TEST youtube-howweknow piece", "Backlinks, guide-syndication, 5 of them: TEST backlinks piece"]) expect(c).toContain(l);
+    expect(c).toContain("## Ships in the week of 7 Dec\n- TEST tiktok piece (5 of them)\n- TEST youtube-whisper piece (5 of them)\n- TEST youtube-howweknow piece (5 of them)\n- TEST backlinks piece (5 of them)\n");
   });
   it("only a broken roster or a missing roster entry is a setup fault; a rule saying no is a refusal with its reason", () => {
     const broken = [{ ...ROSTER[0]!, problems: ["channels: unreadable"] }];

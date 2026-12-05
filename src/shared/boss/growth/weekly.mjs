@@ -418,21 +418,22 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   details.push({ heading: "Shipped last week" }, ...(shipped.length ? shipped.map((x) => cap(sentence(x))) : ["Nothing recorded yet: this is the first weekly run"]));
   // The longest line that fits: with its source, then without, then by its short name (never cut).
   const fit = (...tries) => tries.find((l) => l.length <= LINE_MAX) ?? tries.at(-1);
+  // Every piece by its short name, one line each (the count in line 1 is the count here); a short list also says what.
+  const few = final.orders.length <= 3;
   details.push({ heading: `Ships in the week of ${dayName(week)}` }, ...(final.orders.length ? final.orders.map((o) => {
-    const head = `${cap(o.channel.replace(/-/g, " "))}${o.format ? `, ${o.format}` : ""}${o.count > 1 ? `, ${o.count} of them` : ""}`;
-    const from = `. From ${sentence(o.inputs[0])}${o.inputs.length > 1 ? ` and ${o.inputs.length - 1} more` : ""}`;
-    return fit(`${head}: ${sentence(o.what)}${from}`, `${head}: ${sentence(o.what)}`, `${head}: ${nameOf(o.id)}`);
+    const name = cap(nameOf(o.id)), many = o.count > 1 ? ` (${o.count} of them)` : "", what = cap(sentence(o.what));
+    return few && what !== name ? fit(`${name}${many}: ${what}`, `${name}${many}`) : `${name}${many}`;
   }) : ["Nothing"]));
   details.push({ heading: "Tests" }, ...(final.tests.length ? final.tests.map((t) => {
-    const tail = `. A win: ${sentence(t.win)}. Noelle reads it on ${dayName(t.read_on)}`;
-    return fit(`${cap(sentence(t.what))}${tail}`, `${cap(nameOf(t.id))}${tail}`);
+    const tail = `. ${cap(sentence(t.win))}. Noelle reads it on ${dayName(t.read_on)}`;
+    return fit(`${cap(nameOf(t.id))}${tail}`, `${cap(nameOf(t.id))}. Noelle reads it on ${dayName(t.read_on)}`);
   }) : ["No test this week"]));
   const plain = (l) => String(l).replace(/\bSequoia's\b/g, "your");
   const read = scorecard.sources.filter((x) => x.read), unread = scorecard.sources.filter((x) => !x.read);
   const notBuilt = unread.filter((x) => READER_NOT_BUILT.test(String(x.why ?? ""))), failed = unread.filter((x) => !notBuilt.includes(x));
   const rivalsRead = scorecard.rivals.filter((r) => r.read), rivalsNot = scorecard.rivals.filter((r) => !r.read);
   details.push({ heading: "What Noelle read" },
-    read.length ? `Read: ${read.map((x) => `${plain(x.label)} (${x.n})`).join(", ")}` : "Read: nothing",
+    read.length ? read.map((x) => `${plain(x.label)} (${x.n})`).join(", ") : "Nothing could be read",
     ...(failed.length ? [`Came back empty or failed: ${failed.map((x) => plain(x.label)).join(", ")}`] : []),
     ...(notBuilt.length ? [`${n(notBuilt.length, "source")} not read because ${notBuilt.length === 1 ? "its reader is" : "their readers are"} not built yet (on the Not built list)`] : []),
     ...(scorecard.rivals.length ? [`Rivals checked: ${rivalsRead.length ? rivalsRead.map((r) => r.name).join(", ") : "none"}${rivalsNot.length ? `; could not read ${rivalsNot.map((r) => r.name).join(", ")}` : ""}`] : []));
@@ -473,11 +474,11 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
 }
 
 /** Which sections give up lines first when a card is over CARD_MAX_CHARS ("Why this week", the plan and the asks go last). */
-const TRIM_FIRST = ["Where the experts disagreed", "What Noelle read", "Tests", "Held back", "Stopped", "Strategy", "Waiting on Scooter", "New channels and accounts (Noelle's call)", "Shipped last week", "Ships in the week"];
-const CUT_NOTE = (n, what = "") => `${n} more${what} not shown, to keep this short`;
+const TRIM_FIRST = ["Where the experts disagreed", "What Noelle read", "Stopped", "Shipped last week", "Strategy", "New channels and accounts (Noelle's call)", "Waiting on Scooter", "Held back", "Tests", "Ships in the week"];
+const CUT_NOTE = (n, what = "") => `${n} more${what} not shown`;
 /** A section's own words for what it left out (a bare count of disagreements read as alarm, 5 Dec 2026 review). */
 const SIDES_NOTE = (n) => `And ${n} more where Noelle took one expert's side over another`;
-const noteFor = (heading, n, empty) => (heading === "Where the experts disagreed" ? SIDES_NOTE(n) : empty ? `${n} not shown, to keep this short` : CUT_NOTE(n));
+const noteFor = (heading, n, empty) => (heading === "Where the experts disagreed" ? SIDES_NOTE(n) : empty ? `${n} not shown` : CUT_NOTE(n));
 const MORE_RE = /^(?:And )?(\d+) more\b/;
 
 /**
@@ -585,7 +586,7 @@ export function plainTargets(final) {
   return out;
 }
 export const plainPrompt = (targets) => ({
-  instruction: "Rewrite each line below for a busy business owner reading on a phone. Each line becomes ONE complete plain sentence of at most 160 characters. Keep every number, date, name and quoted title exactly as written; add no fact. Take out item codes such as o2 or t1 (say what the item is instead), and internal words such as fixture, roster, schema, pass, engine, JSON or a stop code. Answer JSON {\"lines\": [...]}, the same number of lines in the same order.",
+  instruction: "Rewrite each line below for a busy business owner reading on a phone. Each line becomes ONE complete plain sentence of at most 160 characters. Keep every number, name and quoted title exactly as written; write every date as day and short month (7 Dec, 14 Jan 2027); add no fact. Take out item codes such as o2 or t1 (say what the item is instead), internal words such as fixture, roster, schema, pass, engine, board, JSON or a stop code, and insider shorthand a newcomer would not know (say it plainly or leave it out). A name is a few plain words for what the plan makes, never a verb phrase that repeats its sentence. Answer JSON {\"lines\": [...]}, the same number of lines in the same order.",
   source: targets.map((t, i) => `${i + 1}. ${t.name ? "[NAME ONLY: answer with a short name for this plan, at most 6 words] " : ""}${t.text.replace(/\s+/g, " ").trim()}`).join("\n"),
 });
 const NUMS = (s) => String(s).match(/\d+(?:[.,]\d+)*/g) ?? [];
