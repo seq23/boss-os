@@ -180,6 +180,20 @@ describe("the initialization engine", () => {
     expect(withOverride(next, before, { added: [], dropped: [] }, words, "2026-12-05")).toBe(next);
   });
 
+  it("an override re-pick saves when her notes are the entry's last field and the added channel was picked by the expert (5 Dec: 8 of 8 refused)", () => {
+    const last = (md: string) => md.replace("- languages: en", "\n### Other TEST\n- key: other-test\n- strategy: TEST");
+    const before = entryOf(last(playbook()));
+    const p = pick([{ channel: "search-pages", formats: ["guide"] }, { channel: "reddit", formats: ["comment"] }]);
+    const locked = withLockedChannels(last(brain(playbook())), before, lockedLine(p, "2026-12-05", before));
+    const of = (md: string) => entryOf(md.split("## Growth\n\n")[1]!.split("\n\n## ")[0]!);
+    expect(of(locked).channels.find((c) => c.channel === "reddit")?.note).toMatch(/locked 2026-12-05, expert/);
+    const words = "TEST we determine that first and all channels it needs";
+    const next = withOverride(locked, before, againstNow(before, p), words, "2026-12-05");
+    expect(next.match(/- sequoia's notes:/g)?.length).toBe(1);
+    expect(of(next).channels.find((c) => c.channel === "reddit")?.note).toMatch(/locked 2026-12-05, her override/);
+    expect(entryLockProblems(before, of(next))).toEqual([]);
+  });
+
   it("a re-pick keeps the marks mayAct reads: a by-hand channel stays by hand, a waiting one keeps waiting", () => {
     const pnp = { ...entryOf(playbook({ channels: "google-business-profile [post] (1st: locals search Maps; by hand, Valerie) · linkedin [text-post] (waits: no live page yet)" })), key: "test-shop" };
     const line = lockedLine(pick([{ channel: "google-business-profile", formats: ["post"], why: "locals search Maps first" }, { channel: "linkedin", formats: ["text-post"], why: "buyers read it" }]), "2026-12-05", pnp);

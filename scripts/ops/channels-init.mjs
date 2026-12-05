@@ -95,10 +95,19 @@ export function withOverride(md, entry, diff, words, day) {
   const li = field("learned");
   if (li < 0) throw stop(2, "LEARNED_UNREAD", `${entry.label}: no "- learned:" field`);
   lines.splice(li + 1, 0, ...changes);
+  end += changes.length; // the fields after learned moved down; without this a last "sequoia's notes" was missed and duplicated
+  // A channel added on her override is locked by her override, not by the expert (channelLock entryLockProblems).
+  const ci = field("channels");
+  if (ci >= 0) for (const c of diff.added) {
+    lines[ci] = lines[ci].split(" · ").map((part) => {
+      const head = part.replace(/^- channels:\s*/, "");
+      return head.startsWith(`${c} `) || head.startsWith(`${c}[`) || head === c ? part.replace(/; locked ([^,;]+), expert;/, "; locked $1, her override;") : part;
+    }).join(" · ");
+  }
   const ni = field("sequoia's notes");
   const note = `  - ${day}: "${w}"`;
-  if (ni < 0) { let i = end + changes.length; while (i > at + 1 && !lines[i - 1].trim()) i--; lines.splice(i, 0, "- sequoia's notes: her words, verbatim", note); }
-  else if (!lines.slice(ni, end + changes.length).join("\n").includes(w)) {
+  if (ni < 0) { let i = end; while (i > at + 1 && !lines[i - 1].trim()) i--; lines.splice(i, 0, "- sequoia's notes: her words, verbatim", note); }
+  else if (!lines.slice(ni, end).join("\n").includes(w)) {
     if (/none yet/i.test(lines[ni])) lines[ni] = "- sequoia's notes: her words, verbatim";
     lines.splice(ni + 1, 0, note);
   }
