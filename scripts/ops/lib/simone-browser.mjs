@@ -1,0 +1,299 @@
+/**
+ * SIMONE'S BROWSER (her ask 5 Dec 2026: "also give simone a browser").
+ *
+ * One headless Chrome per Simone run, on its own profile (`~/.boss-os/browser/simone-web`, through the shared launcher
+ * in browser.mjs): never Sequoia's Chrome, never the KDP profile, and nothing ever signs it in. Simone calls it as the
+ * `browse` tool through her run's broker (simone-tools.mjs), after the Worker has counted the step against her lease.
+ *
+ * HARD STOPS AT THE MOMENT OF ACTION. Before any click, typing or choice, code reads the real page and the real
+ * element: a password field, a CAPTCHA or bot check, a card or payment field (or a payment provider's frame), or a step
+ * that agrees to terms or a fee policy ends the action with a stop that names what is needed and the page link for
+ * Sequoia. The model also names the effect of every action; naming pay, accept_terms or sign_in is a stop as well.
+ * These checks can only stop an action, never allow one, so a page that is misread errs toward asking her.
+ *
+ * NO OPEN FETCH (security check 15, #582 review). Simone reads mail and Drive in the same run, so an injected email
+ * could ask her to open https://x/?d=<her subjects>. She may open only a URL that something other than the model put
+ * there: a link in Sequoia's own request, a result of her WebSearch tool (read from the run's own transcript, which
+ * her sandbox cannot write), a link on a page this browser opened, or a page it was redirected to. Requests to her Mac
+ * or her home network (localhost, private addresses, .local) are refused at the network layer, downloads are off.
+ */
+import { readFile } from "node:fs/promises";
+import { openProfile } from "../browser.mjs";
+
+export const SIMONE_BROWSER_PROFILE = "simone-web";
+export const ACTIONS = Object.freeze(["open", "read", "click", "type", "select"]);
+export const EFFECTS = Object.freeze(["ordinary", "submit", "pay", "accept_terms", "sign_in"]);
+const NAV_TIMEOUT_MS = 30_000;
+const SETTLE_MS = 6_000;
+const TEXT_LIMIT = 20_000;
+const LINKS_SHOWN = 120;
+const VALUE_LIMIT = 200;
+
+const CAPTCHA_SELECTOR = ".g-recaptcha, .h-captcha, .cf-turnstile, #challenge-form, #challenge-running, #cf-challenge-running, #px-captcha, iframe[src*='captcha'], [data-sitekey]";
+const CAPTCHA_FRAME = /(?:google\.com\/recaptcha|recaptcha\.net|hcaptcha\.com|challenges\.cloudflare\.com|arkoselabs\.com|funcaptcha\.com|captcha-delivery\.com|perimeterx\.net)/i;
+const PAYMENT_FRAME = /(?:js\.stripe\.com|checkout\.stripe\.com|braintreegateway\.com|braintree-api\.com|adyen\.com|squareup\.com|squarecdn\.com|paypal\.com|pay\.google\.com|checkout\.com|spreedly\.com|recurly\.com|authorize\.net|toasttab\.com\/.*payment)/i;
+// Safety backstops only: each can stop an action, none can allow one.
+const AGREEMENT = String.raw`\bby (?:clicking|continuing|submitting|booking|reserving|placing|selecting|signing|completing|tapping|confirming|proceeding)\b[^.]{0,160}\b(?:agree|accept|consent)|\bi (?:agree|accept|consent)\b|\bagree to (?:the|our|these)\b`;
+const TERMS_LABEL = /terms|conditions|agree|accept|consent|policy|policies|waiver|cancellation|no-show|deposit|fee/i;
+
+export const STOP_TEXT = Object.freeze({
+  PASSWORD: "This step needs a sign-in, and I never type passwords. Signing in is yours:",
+  CAPTCHA: "This page put up a robot check (a CAPTCHA). Those are yours; I never get around them:",
+  PAYMENT: "This step asks for a card or a payment. I never enter card details or pay; this one is yours:",
+  TERMS: "This step agrees to the site's terms or a fee policy for you. I never accept those on your behalf; it is yours:",
+});
+
+/** A request the browser must never make: anything but http(s) (data/blob/about are page-internal), or her own network. */
+export function blockedRequest(url) {
+  let u;
+  try { u = new URL(String(url)); } catch { return true; }
+  if (u.protocol === "data:" || u.protocol === "blob:" || u.protocol === "about:") return false;
+  if (u.protocol !== "http:" && u.protocol !== "https:") return true;
+  const host = u.hostname.toLowerCase();
+  if (host.startsWith("[") || host.includes(":")) return true;
+  if (host === "localhost" || /\.(?:localhost|local|internal|lan|home\.arpa)$/.test(host) || !host.includes(".")) return true;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    const [a, b] = host.split(".").map(Number);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  return false;
+}
+
+/** The comparable form of a URL (no fragment), or null when it is not a URL the browser may open. */
+export function normalUrl(url) {
+  try {
+    const u = new URL(String(url).trim());
+    if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+    u.hash = "";
+    return blockedRequest(u.href) ? null : u.href;
+  } catch { return null; }
+}
+
+/** http(s) links written in a text (Sequoia's own request). */
+export function urlsInText(text) {
+  return [...String(text ?? "").matchAll(/https?:\/\/[^\s<>"'`)\]]+/g)].map(([raw]) => normalUrl(raw.replace(/[.,;:!?]+$/, ""))).filter(Boolean);
+}
+
+/** Result links of the run's own WebSearch calls, from its stream-json transcript. The query line is never read. */
+export function searchResultUrls(log) {
+  const searches = new Set();
+  const urls = [];
+  for (const line of String(log ?? "").split("\n")) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    for (const block of event?.message?.content ?? []) {
+      if (event.type === "assistant" && block.type === "tool_use" && block.name === "WebSearch") searches.add(block.id);
+      if (event.type !== "user" || block.type !== "tool_result" || !searches.has(block.tool_use_id) || block.is_error) continue;
+      const content = typeof block.content === "string" ? block.content
+        : (block.content ?? []).map((part) => (typeof part?.text === "string" ? part.text : "")).join("\n");
+      for (const row of content.split("\n")) {
+        if (!row.startsWith("Links: ")) continue;
+        try {
+          for (const item of JSON.parse(row.slice(7))) { const url = normalUrl(item?.url); if (url) urls.push(url); }
+        } catch { /* a line that is not the result list adds nothing */ }
+      }
+    }
+  }
+  return urls;
+}
+
+/** The stop an action meets, or null. Pure: `page` and `element` are what the browser read just before acting. */
+export function actionStop({ action, effect, element, page }) {
+  if (page.captcha) return "CAPTCHA";
+  if (effect === "pay") return "PAYMENT";
+  if (effect === "accept_terms") return "TERMS";
+  if (effect === "sign_in") return "PASSWORD";
+  if (element.password) return "PASSWORD";
+  if (element.card) return "PAYMENT";
+  if (element.checkbox && TERMS_LABEL.test(element.label)) return "TERMS";
+  if (action === "click" && element.pressable) {
+    if (element.scopePassword) return "PASSWORD";
+    if (element.scopeCard || page.paymentFrame) return "PAYMENT";
+    if (element.scopeAgreement) return "TERMS";
+  }
+  return null;
+}
+
+// ── In-page readers (run inside the page; they cannot close over module values) ────────────────────────────────────
+function readPage({ captchaSelector, agreement, textLimit }) {
+  const shown = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none"; };
+  const auto = (el) => (el.getAttribute("autocomplete") || "").toLowerCase();
+  const ident = (el) => `${el.name || ""} ${el.id || ""} ${el.getAttribute("aria-label") || ""} ${el.placeholder || ""}`.toLowerCase();
+  const isPassword = (el) => el.type === "password" || auto(el).includes("password");
+  const isCard = (el) => /(?:^|\s)cc-/.test(auto(el)) || /card.?num|cc.?num|\bcvv\b|\bcvc\b|security.?code|card.?expir/.test(ident(el));
+  const label = (el) => (el.labels?.[0]?.innerText || el.getAttribute("aria-label") || el.placeholder || el.innerText || el.value || el.name || "").trim().replace(/\s+/g, " ").slice(0, 100);
+  const controls = [...document.querySelectorAll("input:not([type=hidden]), select, textarea, button, [role=button]")].filter(shown);
+  const text = document.body?.innerText ?? "";
+  return {
+    title: document.title.slice(0, 200),
+    text: text.slice(0, textLimit),
+    clipped: text.length > textLimit,
+    links: [...document.querySelectorAll("a[href]")].filter((a) => /^https?:/.test(a.href)).slice(0, 500)
+      .map((a) => ({ text: (a.innerText || a.getAttribute("aria-label") || "").trim().replace(/\s+/g, " ").slice(0, 80), url: a.href })),
+    controls: controls.slice(0, 60).map((el) => ({ kind: el.tagName.toLowerCase(), type: (el.getAttribute("type") || el.getAttribute("role") || "").toLowerCase(), label: label(el) })),
+    password: controls.some(isPassword),
+    card: controls.some(isCard),
+    captcha: Boolean(document.querySelector(captchaSelector)),
+    agreement: new RegExp(agreement, "i").test(text),
+  };
+}
+
+function readElement(el, { agreement }) {
+  const auto = (node) => (node.getAttribute("autocomplete") || "").toLowerCase();
+  const ident = (node) => `${node.name || ""} ${node.id || ""} ${node.getAttribute("aria-label") || ""} ${node.placeholder || ""}`.toLowerCase();
+  const isPassword = (node) => node.type === "password" || auto(node).includes("password");
+  const isCard = (node) => /(?:^|\s)cc-/.test(auto(node)) || /card.?num|cc.?num|\bcvv\b|\bcvc\b|security.?code|card.?expir/.test(ident(node));
+  const tag = el.tagName.toLowerCase();
+  const type = (el.getAttribute("type") || "").toLowerCase();
+  const role = (el.getAttribute("role") || "").toLowerCase();
+  const scope = el.form || el.closest("form") || document.body;
+  const inputs = [...scope.querySelectorAll("input, select, textarea")];
+  const href = tag === "a" ? el.getAttribute("href") || "" : "";
+  return {
+    password: isPassword(el),
+    card: isCard(el),
+    checkbox: type === "checkbox" || type === "radio" || role === "checkbox" || role === "radio" || role === "switch",
+    label: `${el.labels?.[0]?.innerText || ""} ${el.closest("label")?.innerText || ""} ${el.getAttribute("aria-label") || ""} ${el.innerText || ""}`.trim().slice(0, 300),
+    // A plain link to another page submits nothing; every other click may.
+    pressable: !(tag === "a" && /^(?:https?:|\/|\.|[a-z0-9])/i.test(href) && !/^javascript:/i.test(href)),
+    scopePassword: inputs.some(isPassword),
+    scopeCard: inputs.some(isCard),
+    scopeAgreement: new RegExp(agreement, "i").test(scope.innerText || ""),
+  };
+}
+
+/**
+ * The browser for one Simone run. `ownerText` is Sequoia's own request; `searchLog` the run's transcript path;
+ * `launch` returns { context } (the shared launcher by default; tests pass a bundled Chromium with fixture routes).
+ */
+export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCredential = () => false,
+  launch = () => openProfile(SIMONE_BROWSER_PROFILE, { acceptDownloads: false }) } = {}) {
+  const known = new Set(urlsInText(ownerText));
+  let session = null;
+  let page = null;
+  let queue = Promise.resolve();
+
+  const stop = (code, url) => ({ ok: false, code: "BROWSER_STOP", stop: code, url, tell_sequoia: `${STOP_TEXT[code]} ${url}` });
+  const refused = (code, detail) => ({ ok: false, code, ...(detail ? { detail } : {}) });
+
+  async function ensure() {
+    if (page) return page;
+    session ??= (async () => {
+      const { context } = await launch();
+      await context.route("**/*", (route) => (blockedRequest(route.request().url()) ? route.abort("blockedbyclient") : route.fallback()));
+      return context;
+    })();
+    const context = await session;
+    page = context.pages()[0] ?? await context.newPage();
+    page.setDefaultTimeout(NAV_TIMEOUT_MS);
+    return page;
+  }
+
+  // A payment provider's frame the person can see. Booking sites load hidden payment controllers on every page; those
+  // ask for nothing, so only a frame drawn on the page counts.
+  async function shownPaymentFrame() {
+    for (const frame of page.frames()) {
+      if (!PAYMENT_FRAME.test(frame.url())) continue;
+      const element = await frame.frameElement().catch(() => null);
+      const box = element && await element.isVisible().catch(() => false) ? await element.boundingBox().catch(() => null) : null;
+      if (box && box.width >= 20 && box.height >= 10) return true;
+    }
+    return false;
+  }
+
+  async function snapshot(response) {
+    await page.waitForLoadState("domcontentloaded", { timeout: NAV_TIMEOUT_MS }).catch(() => {});
+    // Booking pages draw themselves after load: give them a few quiet seconds, never the whole timeout.
+    await page.waitForLoadState("networkidle", { timeout: SETTLE_MS }).catch(() => {});
+    const facts = await page.evaluate(readPage, { captchaSelector: CAPTCHA_SELECTOR, agreement: AGREEMENT, textLimit: TEXT_LIMIT });
+    const frames = page.frames().map((frame) => frame.url());
+    const url = page.url();
+    const challenged = response?.headers?.()["cf-mitigated"] === "challenge";
+    const captcha = facts.captcha || challenged || frames.some((src) => CAPTCHA_FRAME.test(src));
+    const paymentFrame = await shownPaymentFrame();
+    for (const link of facts.links) { const clean = normalUrl(link.url); if (clean) known.add(clean); }
+    const here = normalUrl(url);
+    if (here) known.add(here);
+    return { url, title: facts.title, text: facts.text, clipped: facts.clipped, links: facts.links.slice(0, LINKS_SHOWN),
+      controls: facts.controls, password: facts.password, card: facts.card || paymentFrame, captcha, paymentFrame, agreement: facts.agreement };
+  }
+
+  const answer = (seen) => (seen.captcha ? stop("CAPTCHA", seen.url) : {
+    ok: true, receipt: "browse", url: seen.url, title: seen.title, text: seen.text, ...(seen.clipped ? { clipped: true } : {}),
+    links: seen.links, controls: seen.controls,
+    // What the next step will meet: each is a stop at the moment of action.
+    ahead: [seen.password && "sign-in field", seen.card && "card or payment field", seen.agreement && "a terms or policy agreement"].filter(Boolean),
+  });
+
+  async function open(url) {
+    const clean = normalUrl(url);
+    if (!clean) return refused("BROWSER_URL_NOT_ALLOWED", "Only public http(s) pages, never her Mac or home network.");
+    if (!known.has(clean) && searchLog) {
+      const log = await readFile(searchLog, "utf8").catch(() => "");
+      for (const found of searchResultUrls(log)) known.add(found);
+    }
+    if (!known.has(clean)) {
+      return refused("BROWSER_URL_UNSOURCED", "Open a link from Sequoia's request, your WebSearch results, or a page you opened, exactly as given.");
+    }
+    await ensure();
+    const response = await page.goto(clean, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS });
+    return answer(await snapshot(response));
+  }
+
+  async function act({ action, target, value, effect }) {
+    if (!page) return refused("NO_PAGE_OPEN");
+    if (!EFFECTS.includes(effect)) return refused("NAME_THE_EFFECT", `effect is one of ${EFFECTS.join(", ")}`);
+    if (!target || typeof target !== "object") return refused("NAME_THE_TARGET", "target is {role, name}, {label} or {text}");
+    if (action !== "click") {
+      if (typeof value !== "string" || !value.length || value.length > VALUE_LIMIT) return refused("VALUE_REQUIRED", `a value of 1-${VALUE_LIMIT} characters`);
+      if (hasCredential(value)) return refused("SECRET_OUTPUT");
+    }
+    const before = await snapshot();
+    if (before.captcha) return stop("CAPTCHA", before.url);
+    // Exactly as labelled first; a label that also holds its control's value ("Party size 2") is matched loosely.
+    const find = (exact) => (target.role ? page.getByRole(String(target.role), { name: String(target.name ?? ""), exact })
+      : target.label ? page.getByLabel(String(target.label), { exact })
+        : target.text ? page.getByText(String(target.text), { exact }) : null);
+    let locator = find(true);
+    if (locator && (await locator.count()) === 0) locator = find(false);
+    if (!locator || (await locator.count()) !== 1) return refused("TARGET_NOT_FOUND_ONCE", "Name one element exactly as the page labels it.");
+    const element = await locator.evaluate(readElement, { agreement: AGREEMENT });
+    const code = actionStop({ action, effect, element, page: before });
+    if (code) return stop(code, before.url);
+    if (action === "click") await locator.click({ timeout: NAV_TIMEOUT_MS });
+    else if (action === "type") await locator.fill(value, { timeout: NAV_TIMEOUT_MS });
+    else await locator.selectOption({ label: value }, { timeout: NAV_TIMEOUT_MS }).catch(() => locator.selectOption(value, { timeout: NAV_TIMEOUT_MS }));
+    return answer(await snapshot());
+  }
+
+  async function run(task) {
+    let spec;
+    try { spec = typeof task === "string" ? JSON.parse(task) : task; } catch { return refused("BROWSE_JSON_REQUIRED"); }
+    const action = spec?.action;
+    if (!ACTIONS.includes(action)) return refused("BROWSE_ACTION_REQUIRED", `action is one of ${ACTIONS.join(", ")}`);
+    try {
+      if (action === "open") return await open(spec.url);
+      if (action === "read") return page ? answer(await snapshot()) : refused("NO_PAGE_OPEN");
+      return await act(spec);
+    } catch (error) {
+      // A page that would not load or answer is unknown, never read.
+      return refused("BROWSER_COULD_NOT_READ", String(error?.message ?? error).split("\n")[0].slice(0, 200));
+    }
+  }
+
+  return {
+    /** One browse call; calls in the same run take turns on the one page. */
+    handle(task) {
+      const next = queue.then(() => run(task));
+      queue = next.catch(() => {});
+      return next;
+    },
+    async close() {
+      const current = session;
+      session = null;
+      page = null;
+      if (current) await (await current.catch(() => null))?.close().catch(() => {});
+    },
+  };
+}

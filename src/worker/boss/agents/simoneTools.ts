@@ -177,7 +177,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     return { ok: false, code: exhausted ? "SIMONE_STEP_CAP" : "STALE_SIMONE_RUN" } as const;
   }
   switch (request.tool) {
-    case "github": {
+    case "github":
+    case "browse": {
+      // Both act on the open web, so both need a run the owner started herself (or her daily wake) that she has not
+      // steered to a hold. The Mac does the work after this answer; authorization itself is never a work receipt.
       const message: SimoneMessage = JSON.parse(active.input);
       const trusted = message.source === "boss_page" || message.source === "tell_simone" || message.source === "simone_daily" ||
         (message.source === "boss_inbound_mail" && message.mail_id && await env.DB.prepare(`SELECT id FROM boss_inbound_mail
@@ -185,8 +188,9 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
           .bind(message.mail_id, request.id).first());
       if (!trusted || !await env.DB.prepare(`SELECT 1 FROM tasks WHERE ${activeRun}
         AND json_extract(input, '$.steer_pending') IS NULL`).bind(...lease).first()) {
-        return { ok: false, code: "GITHUB_NOT_AUTHORIZED" } as const;
+        return { ok: false, code: request.tool === "github" ? "GITHUB_NOT_AUTHORIZED" : "BROWSE_NOT_AUTHORIZED" } as const;
       }
+      if (request.tool === "browse") return { ok: true } as const;
       return { ok: true, ...await publicDraftRefusal(env, request.task) } as const;
     }
     case "google_accounts":

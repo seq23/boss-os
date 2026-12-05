@@ -23,6 +23,15 @@ export function listenForSimoneTools(
     /** Files read into the copy ledger at the start (default: her sandbox's allowRead roots). */
     readRoots?: string[];
     readDraft?: (draft: { title: string; added: string }) => Promise<string | null> | string | null;
+    /** The run's transcript, where her WebSearch result links are read from (Claude runs only). */
+    searchLog?: string | null;
+    /** Where each browse step's outcome and host are appended (default ~/Library/Logs/simone-browse.log; null: none). */
+    browseLog?: string | null;
+    /** Replaces Simone's browser (tests). */
+    createBrowser?: (input: { ownerText: string; searchLog: string | null; hasCredential: (text: string) => boolean }) => {
+      handle: (task: unknown) => Promise<Record<string, unknown>>;
+      close: () => Promise<void>;
+    };
     github?: {
       run?: (command: string, args: string[], input?: string, cwd?: string) => Promise<string>;
       verified?: (repo: string) => void | Promise<void>;

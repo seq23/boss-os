@@ -132,7 +132,7 @@ export function lateness(due, now = new Date()) {
   return minutes >= 30 ? minutes : null;
 }
 
-export async function openProfile(name, { headed = false } = {}) {
+export async function openProfile(name, { headed = false, ...options } = {}) {
   const dir = profilePath(name);
   if (!dir) throw new Error(`"${name}" is not a usable profile name (letters, digits, dash, underscore)`);
   const { mkdir } = await import("node:fs/promises");
@@ -142,6 +142,7 @@ export async function openProfile(name, { headed = false } = {}) {
     channel: "chrome",
     headless: !headed,
     viewport: { width: 1440, height: 900 },
+    ...options,
   });
   return { context, dir };
 }
