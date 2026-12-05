@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import {
   parseOutputLine, outputLine, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet,
-  staleTaskVerdict, staleTaskText, heldForReset, usualDuration, pollingHoursMs, NEVER_CLAIMED_POLLING_MS, ownerMailVerdicts, ownerMailText, errorClass,
+  staleTaskVerdict, staleTaskText, heldForReset, claimWait, staleClearedReason, usualDuration, pollingHoursMs, NEVER_CLAIMED_POLLING_MS, ownerMailVerdicts, ownerMailText, errorClass,
 } from "../src/shared/boss/alarms/rules.mjs";
 import { outputProblems, migrationFloors, dutyFloorProblems } from "../scripts/ops/lib/schedule.mjs";
 
@@ -193,13 +193,59 @@ describe("a run held for a usage reset is a wait, not a fault (30 Nov 2026, alar
   });
   it("the same run with no reset, or a reset already past, is still said (the live fault keeps its voice)", () => {
     expect(staleTaskVerdict({ ...practice, seat_exhausted_until: null }, null, alarmAt)).toMatchObject({ stale: true, why: "never_claimed" });
-    expect(staleTaskVerdict({ ...practice, seat_exhausted_until: alarmAt - 1 }, null, alarmAt)).toMatchObject({ stale: true, why: "never_claimed" });
+    // A reset from before the parking does not restart the clock: the wait is the parking's.
+    expect(staleTaskVerdict({ ...practice, seat_exhausted_until: practice.parked_at - 1 }, null, alarmAt)).toMatchObject({ stale: true, why: "never_claimed", since_reset: false });
+    // A reset a millisecond ago DOES (4 Dec 2026): the claimer has had no chance yet.
+    expect(staleTaskVerdict({ ...practice, seat_exhausted_until: alarmAt - 1 }, null, alarmAt)).toMatchObject({ stale: false, why: "waiting_for_seat", since_reset: true });
     expect(heldForReset({ parked: true, seat_exhausted_until: alarmAt }, alarmAt).held).toBe(false);
   });
   it("only a parked run is held: a claimed run on a spent seat is judged as work", () => {
     expect(heldForReset({ parked: false, seat_exhausted_until: reset }, alarmAt)).toEqual({ held: false, until: null });
     const claimed = { ...practice, parked: false, claimed_at: practice.started_at, seat_exhausted_until: reset };
     expect(staleTaskVerdict(claimed, null, alarmAt)).toMatchObject({ stale: true, why: "no_progress" });
+  });
+});
+
+/*
+ * THE WAIT IS COUNTED FROM WHEN THE WORK BECAME CLAIMABLE (4 Dec 2026, alarm alm_m90j9p9zv3c9qesg).
+ * "Tools worth knowing about" (duty_tool_scout) parked on bk_codex at its Thu 08:00 Central slot,
+ * 2026-12-03T14:00Z; her Codex plan was out of usage until 2026-12-04T12:59Z; Kendra's 13:00:59Z scan
+ * said "has been waiting 23 h 01 min … no machine ever claimed it", 1 min 59 s after the reset.
+ */
+describe("claimWait: one judgement of how long a parked run has been claimable (4 Dec 2026)", () => {
+  const parkedAt = Date.parse("2026-12-03T13:59:59Z");
+  const reset = Date.parse("2026-12-04T12:59:00Z");
+  const alarmAt = Date.parse("2026-12-04T13:00:59.461Z");
+  const scout = { started_at: parkedAt, parked_at: parkedAt, claimed_at: null, parked: true, seat_exhausted_until: reset };
+  it("from is the parking while held, the reset once it has passed, the parking when the reset came first", () => {
+    const held = claimWait(scout, reset - 60_000);
+    expect(held).toMatchObject({ from: parkedAt, held: true, until: reset, since_reset: false });
+    const after = claimWait(scout, alarmAt);
+    expect(after).toMatchObject({ from: reset, held: false, until: null, since_reset: true, waited: alarmAt - reset });
+    expect(after.polling).toBe(pollingHoursMs(reset, alarmAt));
+    expect(claimWait({ ...scout, seat_exhausted_until: parkedAt - 1 }, alarmAt)).toMatchObject({ from: parkedAt, since_reset: false });
+    expect(claimWait({ ...scout, seat_exhausted_until: null }, alarmAt)).toMatchObject({ from: parkedAt, since_reset: false });
+    // No parked_at: the task's start, as before.
+    expect(claimWait({ started_at: parkedAt, seat_exhausted_until: null }, alarmAt).from).toBe(parkedAt);
+  });
+  it("the 4 Dec scan: a wait for the seat, about a minute of polling, never 'no machine ever claimed it'", () => {
+    const v = staleTaskVerdict(scout, null, alarmAt);
+    expect(v).toMatchObject({ stale: false, why: "waiting_for_seat", since_reset: true });
+    expect(v.polling!).toBeLessThan(5 * 60_000);
+    // The clock it replaced: measured from the parking, the same scan saw far more than four polling hours.
+    expect(pollingHoursMs(parkedAt, alarmAt)).toBeGreaterThan(NEVER_CLAIMED_POLLING_MS);
+    expect(staleClearedReason(v, "bk_codex")).toMatch(/^bk_codex's usage reset at 2026-12-04T12:59:00.000Z; it has been claimable \d+ min of the 4 polling hours it is given$/);
+  });
+  it("four polling hours after the reset with nobody claiming it, it is said, naming the reset", () => {
+    const later = Date.parse("2026-12-04T20:05:00Z");
+    const v = staleTaskVerdict(scout, null, later);
+    expect(v).toMatchObject({ stale: true, why: "never_claimed", since_reset: true, from: reset });
+    expect(staleTaskText({ title: "Tools worth knowing about", parked_on: "bk_codex" }, v))
+      .toBe(`"Tools worth knowing about" has been waiting 7 h 06 min for bk_codex to pick it up since its usage reset at Dec 4, 06:59 Central; no machine ever claimed it.`);
+  });
+  it("a closing alarm says the true reason, the 30 Nov held wording kept", () => {
+    expect(staleClearedReason({ stale: false, why: "waiting_for_reset", until: reset }, "bk_codex")).toBe(`it is waiting for bk_codex's usage to reset at ${new Date(reset).toISOString()}`);
+    expect(staleClearedReason(null, null)).toBe("the task is no longer stuck running");
   });
 });
 

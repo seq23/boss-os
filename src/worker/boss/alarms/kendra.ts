@@ -24,7 +24,7 @@ import { newId } from "../lib/id";
 import { admitTask } from "../tasks/admit";
 import { logEvent } from "../lib/log";
 import {
-  KENDRA, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
+  KENDRA, floorVerdict, floorAlarmText, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, staleClearedReason, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
@@ -420,6 +420,12 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
    * the count is in the result, so a wait that should have been a hand-off stays on the record hourly.
    */
   const held = new Map<string, { seat: string | null; until: number }>();
+  /*
+   * WHY EACH RUNNING TASK IS NOT STALE, from the verdict itself (4 Dec 2026): an open alarm on it
+   * closes with that reason (`staleClearedReason`), never "no longer stuck running" for a task that
+   * is waiting for its seat since a usage reset.
+   */
+  const cleared = new Map<string, string>();
   for (const t of running ?? []) {
     /*
      * NO ALARM ON KENDRA'S OWN REPAIR (7 Nov 2026). Each repair of a stale task ran long, went stale
@@ -446,8 +452,8 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     const last = Math.max(Number(t.last_event_at ?? 0), Number(t.last_claim_at ?? 0)) || null;
     const parked = Number(t.run_count ?? 0) > 0 && t.claimed_at == null;
     const v = staleTaskVerdict({ started_at: t.started_at, claimed_at: t.claimed_at, parked, parked_at: t.parked_at, last_progress_at: last, seat_exhausted_until: t.seat_exhausted_until }, usualMs, now);
-    if (v.why === "waiting_for_reset" && v.until != null) { held.set(t.id, { seat: t.run_seat, until: v.until }); continue; }
-    if (!v.stale) continue;
+    if (v.why === "waiting_for_reset" && v.until != null) held.set(t.id, { seat: t.run_seat, until: v.until });
+    if (!v.stale) { cleared.set(t.id, staleClearedReason(v, t.run_seat)); continue; }
     stillStale.add(t.id);
     const r = await raiseAlarm(env, { key: `task:${t.id}`, kind: "stale_task", subject_id: t.id, text: staleTaskText({ title: t.title, seat: parked ? null : t.run_seat, parked_on: t.run_seat }, v) }, now);
     (r.action === "kept" ? out.stale.kept : out.stale.opened).push(t.id);
@@ -457,10 +463,7 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     .all<{ alarm_key: string; subject_id: string }>();
   for (const a of openStale ?? []) {
     if (stillStale.has(a.subject_id)) continue;
-    const h = held.get(a.subject_id);
-    const reason = h
-      ? `it is waiting for ${h.seat ?? "its seat"}'s usage to reset at ${new Date(h.until).toISOString()}`
-      : "the task is no longer stuck running";
+    const reason = cleared.get(a.subject_id) ?? staleClearedReason(null, null);
     if (await clearAlarm(env, a.alarm_key, reason, now)) out.stale.cleared.push(a.subject_id);
   }
   out.stale.held = held.size;

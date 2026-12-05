@@ -73,10 +73,14 @@ describe("a parked run held for a usage reset is not reaped (30 Nov 2026, alarm 
   it("the pure rule: held while the seat's reset is ahead, unclaimed again once it passes", () => {
     const now = Date.now();
     expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: now + 4 * 24 * HOUR }, now)).toBe(false);
-    expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: now - 1 }, now)).toBe(true);
+    // The reset a moment ago: the wait starts there, not at the parking (4 Dec 2026, claimWait).
+    expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: now - 1 }, now)).toBe(false);
+    // A day after the reset with nobody claiming it: the day rule applies.
+    expect(isUnclaimed({ claimed_at: null, started_at: now - 60 * HOUR, seat_exhausted_until: now - 25 * HOUR }, now)).toBe(true);
+    expect(unclaimedReason({ claimed_at: null, started_at: now - 60 * HOUR, seat_exhausted_until: now - 25 * HOUR }, null, now)).toBe("a_day");
     expect(isUnclaimed({ claimed_at: null, started_at: now - 30 * HOUR, seat_exhausted_until: null }, now)).toBe(true);
   });
-  it("end to end: thirty hours parked on a spent bk_codex stays running; after the reset it is reaped", async () => {
+  it("end to end: thirty hours parked on a spent bk_codex stays running; a minute after the reset too; a day after it, it is reaped", async () => {
     const now = Date.now();
     const task = await insertTask({ status: "running", title: "Practice — the week ahead" });
     const id = uid("brn");
@@ -89,9 +93,19 @@ describe("a parked run held for a usage reset is not reaped (30 Nov 2026, alarm 
     expect(r.reaped).not.toContain(id);
     expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
     expect((await row<any>(`SELECT status FROM tasks WHERE id = ?`, task)).status).toBe("running");
+    // 4 Dec 2026: the reset a minute ago. The claimer has had one chance, not 360: still waiting.
     await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(now - 60_000).run();
     r = await reapSilentRuns(env as never, now);
+    expect(r.reaped).not.toContain(id);
+    expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
+    // Twenty-five hours after the reset, nobody claiming it: reaped, and the sentence counts from the reset.
+    const later = now + 25 * HOUR;
+    r = await reapSilentRuns(env as never, later);
     expect(r.reaped).toContain(id);
+    const failed = await row<any>(`SELECT error FROM backend_runs WHERE id = ?`, id);
+    expect(failed.error).toMatch(/No device claimed this run in the 25 hours since its seat's usage reset at .* Central \(300 chances to claim it\)/);
+    const ev = await row<any>(`SELECT detail FROM system_events WHERE event = 'run_never_claimed' AND entity_id = ? ORDER BY ts DESC LIMIT 1`, task);
+    expect(JSON.parse(ev.detail)).toMatchObject({ reason: "a_day", since_reset: true, claim_chances: 300 });
     await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
   });
 });

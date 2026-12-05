@@ -27,16 +27,22 @@ export declare function pollingHoursMs(from: number, to: number): number;
 export interface StaleVerdict {
   stale: boolean;
   why: "twice_usual" | "no_progress" | "never_claimed" | "waiting_for_seat" | "waiting_for_reset" | "fine" | "not started";
-  age?: number; quiet?: number; usualMs?: number; waited?: number; polling?: number; until?: number | null;
+  age?: number; quiet?: number; usualMs?: number; waited?: number; polling?: number; until?: number | null; since_reset?: boolean; from?: number;
 }
 export declare function heldForReset(
   run: { parked?: boolean; seat_exhausted_until?: number | null } | null | undefined, now: number,
 ): { held: boolean; until: number | null };
+export interface ClaimWait { from: number; waited: number; polling: number; held: boolean; until: number | null; since_reset: boolean }
+export declare function claimWait(
+  run: { parked_at?: number | null; started_at?: number | null; seat_exhausted_until?: number | null } | null | undefined, now: number,
+): ClaimWait;
 export declare function staleTaskVerdict(
   task: { started_at: number | null; claimed_at?: number | null; parked?: boolean; parked_at?: number | null; last_progress_at?: number | null; seat_exhausted_until?: number | null },
   usualMs: number | null, now: number,
 ): StaleVerdict;
 export declare function staleTaskText(task: { title: string; seat?: string | null; parked_on?: string | null }, verdict: StaleVerdict): string;
+
+export declare function staleClearedReason(verdict: StaleVerdict | null, seat: string | null | undefined): string;
 
 export declare const MAIL_FAILS_IN_A_ROW: number;
 export declare function errorClass(detail: unknown): string;

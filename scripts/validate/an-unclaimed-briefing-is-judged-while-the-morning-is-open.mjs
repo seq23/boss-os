@@ -24,7 +24,9 @@
  *   3. (Retired 4 Dec 2026: the 07:00 "hours closed" cutoff. Nothing waits for it now.)
  *   4. BEHAVIOUR: the shipped judgement (backends/claimDeadline.ts unclaimedReason) is run over a real
  *      morning: passed over with her Mac polling, judged at the deadline with her Mac silent or every
- *      seat out, other work untouched for a day, other work's usage-reset wait never failed.
+ *      seat out, other work untouched for a day, other work's usage-reset wait never failed, and
+ *      work parked before a reset judged FROM the reset (4 Dec 2026, alarm alm_m90j9p9zv3c9qesg:
+ *      "Tools worth knowing about" would have been failed an hour after the reset as a day unclaimed).
  *   5. SOURCE: reap.ts judges through unclaimedReason with no bare 24-hour constant, hands a reaped
  *      briefing to the free lane, claimDeadline.ts derives its deadline from clock.mjs, and the Worker
  *      runs the reaper on a tick wrangler.toml really fires (today the five-minute one, since #653);
@@ -123,6 +125,12 @@ export function behaviourProblems(mod) {
   expect("other work with her Mac polling, at 07:30", mod.unclaimedReason(run(other), at(7, 25), at(7, 30)), null);
   expect("other work after a full day", mod.unclaimedReason(run(other), null, at(4) + 25 * 60 * MIN), "a_day");
   expect("other work held for its seat's usage reset, after a full day", mod.unclaimedReason(run(other, { seat_exhausted_until: at(4) + 30 * 60 * MIN }), null, at(4) + 25 * 60 * MIN), null);
+  // 4 Dec 2026: parked at 04:00, its seat spent until 23 hours later. Two hours after the reset it is
+  // still waiting (25 h from the parking, 2 h from the reset); a day after the reset it is a day.
+  const resetAt = at(4) + 23 * 60 * MIN;
+  expect("other work 25 h from parking, 2 h after its seat's reset", mod.unclaimedReason(run(other, { seat_exhausted_until: resetAt }), null, at(4) + 25 * 60 * MIN), null);
+  expect("other work a full day after its seat's reset", mod.unclaimedReason(run(other, { seat_exhausted_until: resetAt }), null, resetAt + 25 * 60 * MIN), "a_day");
+  expect("a briefing whose seat reset at 04:10, judged at 04:" + fast, mod.unclaimedReason(run(briefing, { seat_exhausted_until: at(4, 10) }), at(4, fast), at(4, fast)), null);
   expect("a claimed briefing is not unclaimed", mod.unclaimedReason(run(briefing, { claimed_at: at(4, 5) }), at(5), at(5)), null);
   if (mod.claimerTakesWorkAt(at(7, 30)) !== false) out.push("The claimer is said to take work at 07:30 Central, inside her Mac's rest.");
   if (mod.claimerTakesWorkAt(at(4, 30)) !== true) out.push("The claimer is said not to take work at 04:30 Central.");
@@ -137,6 +145,9 @@ export function sourceProblems(files) {
   const deadline = code(files.deadline);
   if (/24\s*\*\s*60\s*\*\s*60/.test(reap)) out.push("reap.ts carries a bare 24-hour constant again; the deadline lives in claimDeadline.ts, judged by unclaimedReason.");
   if (!/unclaimedReason\(/.test(reap)) out.push("reap.ts no longer judges a never-claimed run through unclaimedReason.");
+  if (/now\s*-\s*run\.started_at/.test(reap)) out.push("reap.ts counts a never-claimed run's wait from the parking on its own again; the wait is claimWait's.");
+  if (!/claimWait\(/.test(deadline)) out.push("claimDeadline.ts no longer judges the wait through claimWait (alarms/rules.mjs), the one judgement Kendra and Today read.");
+  if (/heldForReset\(/.test(deadline)) out.push("claimDeadline.ts tests the hold on its own again beside claimWait: two judgements of one wait.");
   if (!/writeBriefingOnFreeLane\(/.test(reap)) out.push("reap.ts no longer hands a reaped briefing to the free lane.");
   if (/retryFailedBriefing\(/.test(reap)) out.push("reap.ts re-queues a reaped briefing for a seat again (the old path kept beside the new one).");
   if (!/MORNING_CLAIM_ALLOWED_MS\s*=\s*CLAIM_POLLS\s*\*\s*MAC_POLL_EVERY_MS/.test(deadline)) out.push("claimDeadline.ts no longer derives the morning deadline from the claimer's own cadence (CLAIM_POLLS * MAC_POLL_EVERY_MS).");
@@ -195,10 +206,15 @@ if (process.argv.includes("--self-test")) {
   check("a judgement that fails every run in twenty minutes is caught", behaviourProblems(everything).length > 0);
   const heldAgain = { ...mod, unclaimedReason: (r, seen, now) => (r.seat_exhausted_until > now ? null : mod.unclaimedReason(r, seen, now)) };
   check("the 30 Nov shape (a briefing held for its seat's reset) is caught", behaviourProblems(heldAgain).length > 0);
+  const fromParking = { ...mod, unclaimedReason: (r, seen, now) => (r.seat_exhausted_until != null && r.seat_exhausted_until > now ? (mod.morningWork(r.input) && now >= r.started_at + mod.MORNING_CLAIM_ALLOWED_MS ? "seat_out" : null) : mod.unclaimedReason({ ...r, seat_exhausted_until: null }, seen, now)) };
+  check("a judgement that measures the wait from the parking, not the seat's reset (the 4 Dec shape), is caught", behaviourProblems(fromParking).length > 0);
   const restless = { ...mod, claimerTakesWorkAt: () => true };
   check("a claimer said to work through her Mac's rest is caught", behaviourProblems(restless).length > 0);
   check("a bare 24-hour constant back in reap.ts is caught", sourceProblems({ ...files, reap: files.reap + "\nexport const UNCLAIMED_ALLOWED_MS = 24 * 60 * 60 * 1000;\n" }).length > 0);
   check("reap.ts judging without unclaimedReason is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("unclaimedReason(", "isOld(") }).length > 0);
+  check("reap.ts counting the wait from the parking on its own is caught", sourceProblems({ ...files, reap: files.reap + "\nconst w = now - run.started_at;\n" }).length > 0);
+  check("claimDeadline.ts judging without claimWait is caught", sourceProblems({ ...files, deadline: files.deadline.replaceAll("claimWait(", "ownClock(") }).length > 0);
+  check("claimDeadline.ts testing the hold on its own again is caught", sourceProblems({ ...files, deadline: files.deadline + "\nconst h = heldForReset(run, now);\n" }).length > 0);
   check("reap.ts no longer handing a reaped briefing to the free lane is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("writeBriefingOnFreeLane(", "noLane(") }).length > 0);
   check("the old seat re-queue kept beside the free lane is caught", sourceProblems({ ...files, reap: files.reap + "\nawait retryFailedBriefing(env, day, now);\n" }).length > 0);
   check("a literal deadline in claimDeadline.ts is caught", sourceProblems({ ...files, deadline: files.deadline.replace(/MORNING_CLAIM_ALLOWED_MS\s*=\s*CLAIM_POLLS\s*\*\s*MAC_POLL_EVERY_MS/, "MORNING_CLAIM_ALLOWED_MS = 20 * 60_000") }).length > 0);

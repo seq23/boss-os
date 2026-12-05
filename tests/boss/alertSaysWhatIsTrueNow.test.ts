@@ -313,6 +313,14 @@ describe("a duty whose run waits for a usage reset", () => {
     expect(held?.severity).toBe("medium");
     expect(lines.some((a: any) => /nothing picked it up/.test(a.text))).toBe(false);
 
+    // 4 Dec 2026: the reset a minute ago. A wait since the reset at medium, never "nothing picked it up".
+    await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(now - 60_000).run();
+    lines = await stuckLine("duty_practice_week");
+    const sinceReset = lines.find((a: any) => /since its seat's usage reset/.test(a.text));
+    expect(sinceReset?.text).toMatch(new RegExp(`^"${duty.name}" fired, and its run has been waiting for a machine to pick it up since its seat's usage reset (6\\d seconds|1 minute) ago\\.$`));
+    expect(sinceReset?.severity).toBe("medium");
+    expect(lines.some((a: any) => /nothing picked it up/.test(a.text))).toBe(false);
+
     await env.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
     lines = await stuckLine("duty_practice_week");
     const fault = lines.find((a: any) => /nothing picked it up/.test(a.text));

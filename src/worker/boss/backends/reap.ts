@@ -3,6 +3,7 @@ import type { Env } from "../env";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { macLastSeen } from "../queue/freeRung";
+import { claimWait } from "../../../shared/boss/alarms/rules.mjs";
 import {
   MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS, claimChances, morningWork, unclaimedReason, unclaimedSentence,
 } from "./claimDeadline";
@@ -72,8 +73,10 @@ export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS } from "./claimDeadline"
  * reaper would have failed it with "the claimer on her Mac is not picking work up" — false; the
  * claimer was skipping the spent seat as told — and thrown away the week's note that runs by itself
  * after the reset. Her rule, 13 Nov 2026: out of usage is a wait, not a failure. A never-claimed run
- * whose seat's `exhausted_until` is still ahead (`heldForReset`, the one judgement Kendra and Today
- * read too) is not reaped; once the reset passes, the 24-hour rule applies again.
+ * whose seat's `exhausted_until` is still ahead is not reaped; once the reset passes, the 24-hour
+ * rule counts from the reset, not the parking (`claimWait`, the one judgement Kendra and Today read
+ * too, 4 Dec 2026). The SQL below is looser than that judgement (a wait from the reset is never
+ * longer than the wait from the parking), so it never misses a row the judgement would reap.
  */
 
 /** Never reap a run younger than this, whatever it asked for. */
@@ -150,7 +153,9 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
     const neverClaimed = run.claimed_at === null;
     const reason = neverClaimed ? unclaimedReason(run, macSeenAt, now) : null;
     if (neverClaimed ? reason === null : !isSilent(run, now)) continue;
-    const since = neverClaimed ? run.started_at : run.claimed_at!;
+    // The wait the claim deadline judged (claimWait): its own `from`, never a second subtraction here.
+    const wait = neverClaimed ? claimWait(run, now) : null;
+    const since = neverClaimed ? wait!.from : run.claimed_at!;
     const hours = Math.round((now - since) / 3_600_000);
     /*
      * TWO FAULTS, TWO SENTENCES. The old one sent her to look at a machine that ran; a run nobody
@@ -158,7 +163,7 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
      * sentence says how long it waited, how many polls went by and when her Mac was last seen.
      */
     const error = neverClaimed
-      ? unclaimedSentence(reason!, run.started_at, macSeenAt, now)
+      ? unclaimedSentence(reason!, run, macSeenAt, now)
       : `${run.claimed_by ?? "a device"} claimed this run ${hours} hour${hours === 1 ? "" : "s"} ago and never reported. ` +
         "The runner most likely stopped with the machine; the work did not happen.";
     const statements = [
@@ -179,14 +184,14 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
       action: neverClaimed ? "backend_run_never_claimed" : "backend_run_reaped",
       detail: {
         backend_id: run.backend_id, task_id: run.task_id, claimed_by: run.claimed_by, silent_hours: hours,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - run.started_at) / 60_000), claim_chances: claimChances(run.started_at, now), mac_last_seen_at: macSeenAt } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round(wait!.waited / 60_000), claim_chances: claimChances(wait!.from, now), since_reset: wait!.since_reset, mac_last_seen_at: macSeenAt } : {}),
       },
     }).catch(() => {});
     await logEvent(env.DB, {
       level: "error", scope: "backends", event: neverClaimed ? "run_never_claimed" : "run_silent", lane: run.lane ?? "ops", entityId: run.task_id ?? run.id,
       detail: {
         run_id: run.id, backend_id: run.backend_id, claimed_by: run.claimed_by, silent_hours: hours, never_claimed: neverClaimed,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - run.started_at) / 60_000), claim_chances: claimChances(run.started_at, now), mac_last_seen_at: macSeenAt } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round(wait!.waited / 60_000), claim_chances: claimChances(wait!.from, now), since_reset: wait!.since_reset, mac_last_seen_at: macSeenAt } : {}),
       },
     }).catch(() => {});
   }

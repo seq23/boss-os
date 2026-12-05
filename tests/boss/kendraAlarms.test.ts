@@ -178,6 +178,38 @@ describe("G2: a run held for a usage reset is a wait, not a stuck task (30 Nov 2
   });
 });
 
+/*
+ * THE WAIT STARTS AT THE RESET (4 Dec 2026, alarm alm_m90j9p9zv3c9qesg). "Tools worth knowing about"
+ * parked 23 hours on a spent bk_codex; the first scan after the reset said "no machine ever claimed
+ * it", 1 min 59 s after the claimer could first take it. The live shape: the alarm is open, the reset
+ * has just passed, and the next scan closes it with the true reason (claimWait, staleClearedReason).
+ */
+describe("G2: a run whose seat just reset is waiting from the reset, not the parking (4 Dec 2026, alarm alm_m90j9p9zv3c9qesg)", () => {
+  it("raises nothing a minute after the reset, and an open alarm closes itself saying when the seat reset", async () => {
+    const now = Date.now();
+    await E.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, status, created_at, started_at, intake_kind) VALUES ('tsk_test_scout','ops','emp_continuity','Tools worth knowing about','running',?,?,'research')`)
+      .bind(now - 23 * H, now - 23 * H).run();
+    await E.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, status) VALUES ('brn_test_scout','tsk_test_scout','bk_codex','{}',?, 'running')`)
+      .bind(now - 23 * H).run();
+    // The open alarm, as the 13:00:59Z scan left it (no reset recorded, the old clock's verdict).
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+    let r = await runKendraChecks(E, now);
+    expect(r.stale.opened).toContain("tsk_test_scout");
+    // The seat's reset a minute ago: the next scan judges the wait from it.
+    const reset = now - 60_000;
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = 'bk_codex'`).bind(reset).run();
+    r = await runKendraChecks(E, now + 60_000);
+    expect(r.stale.opened).not.toContain("tsk_test_scout");
+    expect(r.stale.kept).not.toContain("tsk_test_scout");
+    expect(r.stale.cleared).toContain("tsk_test_scout");
+    const closed = await alarm("task:tsk_test_scout");
+    expect(closed.status).toBe("closed");
+    expect(closed.closed_reason).toMatch(new RegExp(`^bk_codex's usage reset at ${new Date(reset).toISOString().replace(/\./g, "\\.")}; it has been claimable \\d+ min of the 4 polling hours it is given$`));
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+    await E.DB.prepare(`UPDATE tasks SET status = 'done', finished_at = ? WHERE id = 'tsk_test_scout'`).bind(now).run();
+  });
+});
+
 describe("G2: a stale-task alarm goes to the repair path, never research, and never feeds itself (7 Nov 2026)", () => {
   it("its repair is not research work, opens no research page, and a stale repair raises no alarm of its own", async () => {
     const now = Date.now();

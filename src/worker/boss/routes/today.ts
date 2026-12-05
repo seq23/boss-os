@@ -49,7 +49,7 @@ import {
 } from "../today/briefing";
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
-import { heldForReset } from "../../../shared/boss/alarms/rules.mjs";
+import { NEVER_CLAIMED_POLLING_MS, claimWait } from "../../../shared/boss/alarms/rules.mjs";
 import { untilWords } from "../backends/spent";
 import { roster, type EmployeeDutyRow, type EmployeeRow } from "../today/roster";
 import { adjustToday } from "../today/adjust";
@@ -842,11 +842,13 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
     /*
      * AND WHETHER ITS RUN IS HELD FOR A USAGE RESET (30 Nov 2026): the newest run's claim and its
      * seat's `exhausted_until`, so a run parked on a spent seat by her rule is said as the wait it
-     * is (heldForReset, the one judgement Kendra's alarm and the reaper read too).
+     * is, and the newest run's parking, so a wait that began at the reset is judged from the reset
+     * (claimWait, the one judgement Kendra's alarm and the reaper read too, 4 Dec 2026).
      */
-    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null }>(A, () => env.DB.prepare(
-      `SELECT d.id, d.name, t.status,
+    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; run_started_at: number | null; task_started_at: number | null; seat_exhausted_until: number | null }>(A, () => env.DB.prepare(
+      `SELECT d.id, d.name, t.status, t.started_at AS task_started_at,
               (SELECT COUNT(*) FROM backend_runs r WHERE r.task_id = t.id) AS run_count,
+              (SELECT MAX(r.started_at) FROM backend_runs r WHERE r.task_id = t.id) AS run_started_at,
               (SELECT r.claimed_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_claimed_at,
               (SELECT b.exhausted_until FROM execution_backends b
                 WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_until
@@ -1271,11 +1273,20 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
 
   for (const d of stuckDuties.results ?? []) {
     const parked = d.status === "running" && Number(d.run_count ?? 0) > 0 && d.run_claimed_at == null;
-    const hold = heldForReset({ parked, seat_exhausted_until: d.seat_exhausted_until }, now);
-    if (hold.held && hold.until != null) {
+    const wait = parked ? claimWait({ parked_at: d.run_started_at, started_at: d.task_started_at, seat_exhausted_until: d.seat_exhausted_until }, now) : null;
+    if (wait?.held && wait.until != null) {
       alerts.push({
         severity: "medium",
-        text: `"${d.name}" fired, and its run is waiting for a usage limit to reset in about ${untilWords(hold.until, now)}.`,
+        text: `"${d.name}" fired, and its run is waiting for a usage limit to reset in about ${untilWords(wait.until, now)}.`,
+        source_type: "tasks", source_id: d.id,
+      });
+      continue;
+    }
+    // A wait that began at the seat's reset and is still inside its polling hours is a wait, not a fault.
+    if (wait?.since_reset && wait.polling <= NEVER_CLAIMED_POLLING_MS) {
+      alerts.push({
+        severity: "medium",
+        text: `"${d.name}" fired, and its run has been waiting for a machine to pick it up since its seat's usage reset ${untilWords(now, wait.from)} ago.`,
         source_type: "tasks", source_id: d.id,
       });
       continue;
