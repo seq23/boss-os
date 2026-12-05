@@ -10,11 +10,11 @@ West Peek OS read the same file's shape. It is plain JSON with no dependencies, 
 | Key | What it holds |
 |---|---|
 | `cooldownMinutes` | How long a lane that failed is passed over before it is tried again (never "for the whole run"). |
-| `claudeApiCap` | `warnCents` (a Notices line in her morning email), `stopCents` (every `claude_api` lane refuses with the named stop `stop` until the 1st). Cents per calendar month. |
+| `claudeApiCap` | `warnCents` (a Notices line in her morning email), `stopCents` (every `claude_api` lane refuses with the named stop `stop` until the cycle renews). `cycleStartDay`: the day of the month (Central) the plan's $200 API credit renews; the billing page shows the 26th or 27th, so the later one is used and the cap never starts afresh before the credit does. Cents per credit month. |
 | `lanes.<id>` | `company`, `where` (`mac` = Antigravity and Codex sign in with a file on her Mac, so they are skipped by name anywhere else; `anywhere`), `pay` (`plan`, `free`, `overage`, `capped`), `how`, and for Antigravity `agyGroup` (the group name `agy usage` prints). |
 | `models` | The concrete model ids. A step names a short model (`opus`, `hydrogen`); `models` resolves it per lane. |
 | `geminiKeyPool` | The vault names of every free Gemini key; the free lane rotates through them on 429. |
-| `claudeApiPriceMicrosPerToken` | Price per token in millionths of a dollar, for the cap ledger's cents. |
+| `claudeApiPriceMicrosPerToken` | Price per token in millionths of a dollar, for the cap ledger's cents. `longPromptOver` with `longIn`/`longOut`: the price past that many prompt tokens (Haiku). A model with no price is refused before any call. |
 | `kinds.<id>` | `name`, `label`, `order` (first → last; each step `{ lane, model?, maskedOnly? }`), and for kind 3 `stepUp` / `dealStepUp` (asked once when an answer is unsure). |
 
 ## Kinds
@@ -29,3 +29,21 @@ else, in every system, uses kinds 1–5 with no masking.
 - An unknown kind is refused, never read on another kind's order.
 - Every lane that fails or is skipped logs one line: lane, reason, next lane.
 - Every chain ends in `claude_api`, and every `claude_api` use goes through the cap.
+
+## The ledger and the cap (`ledger.mjs`, migration 0389)
+
+- **Where it is written.** D1 `claude_api_ledger` (one row per use, cents, Central calendar month), `model_calls`
+  (answered calls by lane and kind) and `cloudflare_ai_usage` (Workers AI neurons per account per UTC day).
+- **Every claude_api path writes it and asks it first.** The Worker's Anthropic adapter (`router/anthropic.ts`,
+  refuses without `claudeApiLedger` in its context); `any-model.mjs` (`apiCredit` through `macLedger`); ai-run's
+  credit run and talk (the vault's credit gate, `scripts/vault/credit-gate.mjs`, before the key is handed over;
+  their spend is the usage log's `claude-credit` lines, posted by `macLedger().sync()`). At the cap no other vault
+  child gets `ANTHROPIC_API_KEY` either.
+- **The switch.** The stop at `stopCents` is enforced once the setting `claude_api_cap_enforced` is `"true"`
+  (`PUT /api/boss/system/settings/claude_api_cap_enforced`). Recording and the `warnCents` Notices line run either
+  way; a ledger that cannot be read refuses either way. Offline, the Mac trusts the last total for 6 hours, plus
+  what it has not posted yet.
+- **Workers AI.** Toni's risk watch reads both accounts' neurons daily and posts them; past $10 of overage across
+  both accounts in a month the `workers_ai_main` lane stops and one Notices line goes out. No reading in 2 days
+  also stops it.
+- **Monday.** One Notices line: calls per lane per kind last week, and how many reached the Claude API.

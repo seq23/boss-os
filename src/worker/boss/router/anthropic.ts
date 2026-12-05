@@ -1,3 +1,5 @@
+import { claudeApiCents } from "../../../shared/models/chains.mjs";
+import { claudeApiGate, recordClaudeApiSpend } from "./modelLedger.ts";
 import { ProviderCallError, statusIsRetryable, type ProviderAdapter } from "./types";
 
 /**
@@ -37,6 +39,16 @@ export const anthropic: ProviderAdapter = {
       throw new ProviderCallError("ANTHROPIC_API_KEY is not in this Worker's environment", null, false);
     }
 
+    /*
+     * THE CAP (her words 4 Dec 2026: "claude api fallback is last resort but cap it"). No ledger, a model with no
+     * price, a ledger that cannot be read, or the month at its cap (once switched on): refused before any request.
+     */
+    const ledger = ctx.claudeApiLedger;
+    if (!ledger) throw new ProviderCallError("NAMED STOP [CLAUDE_API_LEDGER_UNREAD] this call path writes no Claude API ledger, so it never spends on the API", null, false);
+    if (claudeApiCents(req.modelSlug, 0, 0) === null) throw new ProviderCallError(`NAMED STOP [CLAUDE_API_UNPRICED] ${req.modelSlug} has no price in chains.json, so its spend could not be counted`, null, false);
+    const gate = await claudeApiGate(ledger.db);
+    if (!gate.allow) throw new ProviderCallError(gate.line, null, false);
+
     const system = req.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
     const messages = req.messages
       .filter((m) => m.role !== "system")
@@ -72,6 +84,13 @@ export const anthropic: ProviderAdapter = {
     }
 
     const json = (await res.json()) as any;
+    // Spent once the API answered: written before the answer is judged, so an empty reply is still counted.
+    const inTokens = Number(json?.usage?.input_tokens ?? 0), outTokens = Number(json?.usage?.output_tokens ?? 0);
+    await recordClaudeApiSpend(ledger.db, [{
+      id: typeof json?.id === "string" && /^[\w.:-]{8,120}$/.test(json.id) ? json.id : `worker:${crypto.randomUUID()}`,
+      at: Date.now(), source: "worker", caller: ledger.caller, kind: ledger.kind ?? null, model: req.modelSlug,
+      inTokens, outTokens, cents: claudeApiCents(req.modelSlug, inTokens, outTokens) ?? 0,
+    }]).catch((e) => console.error(`model ledger: the Claude API spend was not written (${String((e as Error)?.message ?? e).slice(0, 120)})`));
     const tool = req.json ? (json?.content ?? []).find((b: any) => b?.type === "tool_use" && b?.input && typeof b.input === "object") : null;
     const text = tool ? JSON.stringify(tool.input) : (json?.content ?? [])
       .filter((b: any) => b?.type === "text")
@@ -82,11 +101,7 @@ export const anthropic: ProviderAdapter = {
     if (!text) {
       throw new ProviderCallError("Anthropic answered with no text content", null, false);
     }
-    return {
-      text,
-      inTokens: json?.usage?.input_tokens ?? 0,
-      outTokens: json?.usage?.output_tokens ?? 0,
-    };
+    return { text, inTokens, outTokens };
   },
 };
 

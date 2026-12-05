@@ -1056,7 +1056,7 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
              */
             signal: AbortSignal.timeout(attemptBudgetMs),
           },
-          { baseUrl: model.base_url, apiKey: cred.apiKey, ai: cred.ai },
+          { baseUrl: model.base_url, apiKey: cred.apiKey, ai: cred.ai, claudeApiLedger: { db, source: "worker", caller: `${opts.lane}:${opts.routeId}` } },
         );
         attemptError = null;
         break;

@@ -3,7 +3,7 @@ export const CHAINS: any;
 export const LANE_IDS: readonly string[];
 export const KIND_IDS: readonly string[];
 export const COOLDOWN_MS: number;
-export const CLAUDE_API_CAP: Readonly<{ warnCents: number; stopCents: number; stop: string }>;
+export const CLAUDE_API_CAP: Readonly<{ warnCents: number; stopCents: number; stop: string; cycleStartDay: number }>;
 export const GEMINI_KEY_POOL: readonly string[];
 export const DEFAULT_KIND: string;
 export function normalizeKind(kind: unknown): string | null;
