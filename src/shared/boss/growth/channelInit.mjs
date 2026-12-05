@@ -127,11 +127,25 @@ export function initProblems(entry, pick) {
   return out;
 }
 
+/**
+ * The marks mayAct reads in a channel's note (roster.mjs): "waits: ..." at the start and "by hand" anywhere. A re-pick
+ * keeps them from the old note, so a channel posted by hand never becomes one an agent posts on.
+ */
+export function carryMarks(oldNote, why) {
+  const old = String(oldNote ?? "");
+  let out = String(why ?? "");
+  const hand = /by hand[^;·|()]*/i.exec(old);
+  if (hand && !/by hand/i.test(out)) out = `${out}, ${hand[0].trim().replace(/[,.]$/, "")}`;
+  const waits = /^\s*waits\b[^;·|()]*/i.exec(old);
+  if (waits && !/^\s*waits\b/i.test(out)) out = `${waits[0].trim().replace(/[,.]$/, "")}, ${out}`;
+  return out;
+}
+
 /** The locked `- channels:` line's value for a pick made on `day`. */
 export function lockedLine(pick, day, entry = null) {
   const ruled = new Set(ruledChannels(entry).map((r) => r.channel));
   return pick.channels.map((c) => lockedPart({ channel: String(c.channel).toLowerCase(), formats: (c.formats ?? []).map((x) => String(x).toLowerCase()) },
-    { why: c.why, since: day, by: ruled.has(String(c.channel).toLowerCase()) ? "her override" : "expert", kill: c.kill })).join(" · ");
+    { why: carryMarks((entry?.channels ?? []).find((o) => o.channel === String(c.channel).toLowerCase())?.note, c.why), since: day, by: ruled.has(String(c.channel).toLowerCase()) ? "her override" : "expert", kill: c.kill })).join(" · ");
 }
 
 /** How the pick compares with the channels the playbook lists now: kept, added, dropped. */

@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { channelAsk, channelChangeProblems, entryLockProblems, lockOf, lockState, lockStatement, sectionChannelAsks } from "../src/shared/boss/growth/channelLock.mjs";
 import { initProblems, lockedLine, ruledChannels, standingRule, liveChannels, plainCell } from "../src/shared/boss/growth/channelInit.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.mjs";
-import { parseRoster } from "../src/shared/boss/growth/roster.mjs";
+import { mayAct, parseRoster } from "../src/shared/boss/growth/roster.mjs";
 import { pickChannels, withLockedChannels } from "../scripts/ops/channels-init.mjs";
 
 const NOTE = "TEST her words: drop pinterest for this app now please";
@@ -164,5 +164,13 @@ describe("the initialization engine", () => {
     expect(lockState(e).locked).toBe(true);
     expect(e.channels.map((c) => lockOf(c.note)?.by)).toEqual(["expert", "her override"]);
     expect(plainCell("ask Google (and AI) · then | store")).not.toMatch(/[()·|]/);
+  });
+
+  it("a re-pick keeps the marks mayAct reads: a by-hand channel stays by hand, a waiting one keeps waiting", () => {
+    const pnp = { ...entryOf(playbook({ channels: "google-business-profile [post] (1st: locals search Maps; by hand, Valerie) · linkedin [text-post] (waits: no live page yet)" })), key: "test-shop" };
+    const line = lockedLine(pick([{ channel: "google-business-profile", formats: ["post"], why: "locals search Maps first" }, { channel: "linkedin", formats: ["text-post"], why: "buyers read it" }]), "2026-12-05", pnp);
+    const e = entryOf(playbook({ channels: line }));
+    expect(mayAct([{ ...e, key: "keepmyproof", problems: [] }] as never, { business: "keepmyproof", channel: "google-business-profile", format: "post" })).toMatchObject({ ok: false, why: expect.stringMatching(/by hand/) });
+    expect(mayAct([{ ...e, key: "keepmyproof", problems: [] }] as never, { business: "keepmyproof", channel: "linkedin", format: "text-post" })).toMatchObject({ ok: false, why: expect.stringMatching(/waits: no live page yet/) });
   });
 });
