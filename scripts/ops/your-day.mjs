@@ -57,7 +57,7 @@ import { clockWords, lineProblems, proseRuns, proseText, cleanText, quotedSenten
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { readMorningSections, clearToldSections } from "../../src/shared/boss/mail/morning.mjs";
 import { sectionsNotReported, notReportedLine, pausedSections } from "../../src/shared/boss/mail/morningSections.mjs";
-import { mapLinesFor } from "../../src/shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, mapLinesFor, pausedBy } from "../../src/shared/boss/businessMap.mjs";
 import { templateDecide } from "./lp-prospects.mjs";
 import { systemRow } from "../../src/shared/boss/openLoops/openLoops.mjs";
 import { yoursThisWeek } from "../../src/shared/boss/waiting/register.mjs";
@@ -292,6 +292,17 @@ export function dutyChangeCard(title, task, worker) {
 }
 
 /**
+ * An approval whose kind (`payload.resume_kind`) a paused business-map entry lists under `jobs.decide` (her ruling
+ * 5 Dec 2026: no KDP line in her morning email while KDP is paused). It stays in the Inbox, untouched, and comes
+ * back to Decide the day the entry is live again. A payload that cannot be read is shown, never hidden. Pure.
+ */
+export function mapHeldApproval(a, map = BUSINESS_MAP) {
+  let kind = null;
+  try { kind = (typeof a?.payload === "string" ? JSON.parse(a.payload) : a?.payload)?.resume_kind ?? null; } catch { kind = null; }
+  return kind ? pausedBy("decide", kind, map) : null;
+}
+
+/**
  * Boss OS's own decisions for her: Inbox approvals, Danielle's plans and previews, work held for her
  * word. Each says what she is deciding and what each choice does, and opens its own screen. An
  * approval and the task that waits on it are ONE decision, shown once (2 Nov 2026: the same duty
@@ -309,6 +320,7 @@ export function bossDecisions(data) {
     const task = [...tasks, ...(data.approvalTasks ?? [])].find((t) => t.id === approvalTaskId(a)) ?? null;
     if (task && isRepairTask(task)) continue; // a repair is the team's, never her decision (7 Nov 2026)
     if (intakeHeldDutyRun(a, task)) continue; // intake's guess on a duty's run: the team's (selfStartedWaiting)
+    if (mapHeldApproval(a, data.map ?? BUSINESS_MAP)) continue; // its business is paused on the map: Inbox only (KDP, 5 Dec 2026)
     const worker = a.employee_name ?? task?.employee_name ?? null;
     const duty = dutyChangeCard(a.title, task, worker);
     out.push({

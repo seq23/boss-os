@@ -33,6 +33,34 @@ for (const vp of [PHONE, LAPTOP]) {
     });
     test.afterAll(() => { provisionLocalD1(cleanSql()); });
 
+    test("a teammate's page has an address: two taps from Today, titled with her name, reload and Back both work", async ({ page }) => {
+      await unlock(page);
+      const nav = page.getByRole("navigation", { name: "Sections" });
+      await nav.getByRole("button", { name: "☰ More", exact: true }).click();
+      await page.getByTestId("more-faces").getByRole("listitem", { name: /^Noelle,/ }).click();
+      await expect(page).toHaveURL(/\?tab=team&agent=emp_growth$/);
+      await expect(page.getByRole("heading", { level: 1, name: "Noelle", exact: true })).toBeVisible();
+      await expect(page.getByTestId("office-status")).toHaveText("Off"); // business-map.json: Noelle is off
+      await expect(page.getByTestId("office-status-why")).toContainText("she switches Noelle on");
+      const how = page.getByTestId("noelle-how-she-works");
+      await expect(how).toHaveText("How Noelle works: her week and her tools ›");
+      await expect(how).toHaveAttribute("href", "https://claude.ai/artifact/DspvSJ9PqdksQLwrCdW5fq#calendar");
+      await expect(how).toHaveAttribute("target", "_blank");
+      await expect(page.getByRole("button", { name: /← Back/ })).toHaveCount(1);
+      await page.reload();
+      await expect(page.getByRole("heading", { level: 1, name: "Noelle", exact: true })).toBeVisible();
+      await page.goBack();
+      await expect(page.getByRole("heading", { level: 1, name: "Today", exact: true })).toBeVisible();
+      await tab(page, "Team");
+      await expect(page).toHaveURL(/\?tab=team$/);
+      await page.getByTestId("team-card").filter({ hasText: "Noelle" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "Noelle", exact: true })).toBeVisible();
+      await page.goBack();
+      await expect(page.getByTestId("team-card").first()).toBeVisible();
+      await page.goBack();
+      await expect(page.getByRole("heading", { level: 1, name: "Today", exact: true })).toBeVisible();
+    });
+
     test("one card per employee from the roster, and every list Monique keeps with its count", async ({ page }) => {
       await unlock(page);
       await tab(page, "Team");
@@ -42,10 +70,12 @@ for (const vp of [PHONE, LAPTOP]) {
       await expect(cards.first()).toBeVisible({ timeout: 15_000 });
       expect(await cards.count()).toBe(roster.length);
       const monique = cards.filter({ hasText: "Monique" });
-      await expect(monique).toContainText("Handles:");
-      await expect(monique).toContainText("Today:");
-      await expect(monique).toContainText("Next:");
-      await expect(monique).toContainText("Open Monique's duties");
+      // A picture card (5 Dec 2026): face, name, role, on/off from the business map, one Today line, the way in.
+      await expect(monique.locator("img.team-card-face")).toHaveCount(1);
+      await expect(monique.getByTestId("team-card-status")).toHaveText("On");
+      await expect(monique.getByTestId("team-card-today")).toContainText("Today:");
+      await expect(monique).toContainText("Open Monique's office ›");
+      await expect(monique).not.toContainText("Handles:");
 
       const lists = page.getByTestId("monique-list");
       await expect(lists).toHaveCount(6);
@@ -122,7 +152,9 @@ for (const vp of [PHONE, LAPTOP]) {
       await expect(pageEl.getByTestId("employee-add-duty")).toBeVisible();
       if (vp.name === "phone") await expectNoSidewaysScroll(page);
 
-      await pageEl.getByRole("button", { name: "← Back to Your team", exact: true }).first().click();
+      // One Back, the page's own (the shell hides "← Back to Today" here).
+      await expect(page.getByRole("button", { name: /← Back/ })).toHaveCount(1);
+      await page.getByRole("button", { name: "← Back to Your team", exact: true }).click();
       await expect(page.getByTestId("team-card").first()).toBeVisible();
     });
   });

@@ -724,7 +724,7 @@ where it runs and how to pause it — is on the **Email Map page in Boss OS** (�
 [OUTBOUND_EMAIL_MAP.md](../OUTBOUND_EMAIL_MAP.md) keeps the detailed audit of the Boss OS and
 side-business paths. The side businesses themselves are reviewed in
 [SIDE_BUSINESS_REVIEW.md](../SIDE_BUSINESS_REVIEW.md) (living page:
-https://claude.ai/artifact/2XkmYNmppidkqr4SU8xwiv; a repo copy).
+https://claude.ai/artifact/3ohvZx7uCRdWqaHXSJm9Ab; a repo copy).
 
 **The rule:** any new or changed sender — in any repo, launchd job or Worker cron — is added to the
 map (the manifest, and the doc for a Boss OS or side-business path) in the same PR. `tests/outboundEmailMap.test.ts` enforces it for this
@@ -1156,6 +1156,34 @@ Posting workflows use the shared `ledger-rows` action to send confirmed receipts
 A gap in the ledger raises `POST_NOT_LEDGERED`. Unread paths and paths without a platform
 receipt get a reason. The 14-day report leads with Porch & Party's results and its Studio receipts.
 `/noelle/done` refuses zero-queue completion and records named stops for the heartbeat.
+
+### Noelle's market and rival readers (5 Dec 2026)
+
+Her ask: "rely on competitor data heavily ... finding out what they are doing and doing it too if it makes sense
+and finding out what people they are targeting and targeting those too". Code: `scripts/ops/lib/noelle-market.mjs`
+(the readers) and `scripts/ops/noelle-market.mjs` (`npm run vault:run -- npm run noelle:market -- --business
+<slug> [--seeds "a|b"] [--dry]`). Pinned by `tests/noelleMarket.test.ts`.
+
+- **Rivals come from the brain**: the `- rival map (<date>): rivals: …` line in `~/Brains/<business>.md`. A reading
+  model (kind 3; private for WKYS) splits the names; code keeps only names written in the line and App Store ids
+  written beside them. With no model, only rivals written with an App Store id are read, and the read says so.
+- **Each rival, each week** (diffed against last week's snapshot in `~/.boss-os/noelle/rivals/<business>.json`;
+  `--dry` never moves it): the App Store listing (Apple's lookup/search API) and its in-app prices (the public app
+  page); 1-3 star reviews new since last week (Apple's customer-reviews RSS; reviewer names are never kept; an empty
+  feed is read once more after 30 s, then "not read"); the site's title, description and h1 (the developer site the
+  listing names); site prices; `llms.txt` lines; sitemap pages, new since last week and counted by section with language folders folded in (a rival
+  that publishes a guide a day reads `/guides/ 7`).
+- **The market**: Google autocomplete (suggestqueries.google.com), and the AI-answer misses from the AI answers
+  duty's weekly OpenSEO run (already in Noelle's context, no new credits).
+- **Not read, with why** (`GATED`): Meta Ad Library, TikTok Creative Center, Reddit, Quora, People also ask, Google
+  Trends. Each needs her account or bars automated readers; the click that would open it is in `GATED[id].click`.
+- **Rules**: robots.txt obeyed on every page (robots-parser; a 5xx or unreachable robots.txt refuses the host);
+  Apple's documented feeds are APIs, paced at one rival every 10 s (Apple asks ~20 calls a minute); a plain
+  `growth-research/1.0` user agent, never a browser disguise; nothing past a sign-in, CAPTCHA or bot check.
+- **Output**: every read is `{ items, rows: [{ source, url, date, text }] }`, the weekly scorecard's shape (PR #719);
+  an unreadable source is `{ error }`, printed "not read: <why>". The CLI writes
+  `~/.boss-os/noelle/market/<business>-<date>.json`, appends one dated line per source to `~/Library/Logs/boss-noelle-market/noelle-market.log`, and exits 2 (`NAMED STOP [MARKET_READ_EMPTY]`) when no rival
+  part or no market source read.
 
 ## Backlink requests (22 Nov 2026)
 

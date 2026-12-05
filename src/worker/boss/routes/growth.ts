@@ -5,7 +5,7 @@ import { operatingStopped } from "../lib/operatingStop";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import manifest from "../../../shared/boss/scorecard/manifest.json";
 import { readingProblems, summarize } from "../../../shared/boss/growth/scoreboard.mjs";
-import { pausedReason } from "../../../shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, findEntry, pausedReason } from "../../../shared/boss/businessMap.mjs";
 import { loadRoster } from "../growth/run";
 import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { backlinkOrders } from "../../../shared/boss/growth/director.mjs";
@@ -17,7 +17,7 @@ import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
 import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
-import { playbookPage, saveNote } from "../growth/playbookNotes";
+import { playbookPage, saveNote, savePlays, saveStrategy } from "../growth/playbookNotes";
 import { writeBet } from "../growth/bets";
 
 /**
@@ -83,14 +83,17 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/strategy", "/api/growth/noelle/plays"]);
 
 /**
  * The backlink orders of the newest WEEK (Noelle runs daily since 23 Nov 2026, so a week is the 7 days
  * ending on the newest cycle): every decided row's orders, once each per business and topic. Never Open
  * Loops rows. A malformed actions row is skipped and logged.
  */
-export async function readBacklinkOrders(db: D1Database, now = Date.now()) {
+export async function readBacklinkOrders(db: D1Database, now = Date.now(), map: any = BUSINESS_MAP) {
+  // An order for a business the map holds paused, parked or off is not served (Time-2-Read parked, 5 Dec 2026);
+  // its row stays, so the order is served again once the entry is live. A key the map does not know is served as before.
+  const held = (k: string) => { const e = findEntry(k, map); return Boolean(e && e.status !== "live"); };
   const top = await db.prepare(`SELECT MAX(cycle) AS cycle FROM growth_decisions`).first<{ cycle: string | null }>();
   const cycle = top?.cycle ?? null;
   if (!cycle) return { cycle: null, read_at: new Date(now).toISOString(), orders: [] };
@@ -99,7 +102,7 @@ export async function readBacklinkOrders(db: D1Database, now = Date.now()) {
   for (const r of rows) {
     const one = backlinkOrders([r]);
     skipped.push(...one.skipped);
-    for (const o of one.orders) { const k = `${o.business}|${o.topic.toLowerCase()}`; if (!seen.has(k)) { seen.add(k); orders.push(o); } }
+    for (const o of one.orders) { if (held(o.business)) continue; const k = `${o.business}|${o.topic.toLowerCase()}`; if (!seen.has(k)) { seen.add(k); orders.push(o); } }
   }
   orders.sort((a, b) => a.business.localeCompare(b.business));
   if (skipped.length) console.warn(`backlink-orders: skipped ${skipped.length} growth_decisions row(s) whose actions are not a JSON list: ${skipped.join(", ")}`);
@@ -258,6 +261,21 @@ const HAPPENED_DAYS = 56;
  *                    business's Sequoia's notes; answers where it went. The brain is worked out here, never sent.
  */
 growthRoutes.get("/playbooks", async (c) => ok(c, await playbookPage(c.env)));
+// Noelle's weekly strategy edit (her ruling 5 Dec 2026): Learned, current bet, channels; machine token only.
+growthRoutes.post("/noelle/strategy", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const body = await c.req.json<any>().catch(() => null);
+  if (!body || typeof body.business !== "string" || !body.edit || typeof body.edit !== "object" || typeof body.seed !== "string") throw badRequest("Send { business, edit, seed }");
+  return ok(c, await saveStrategy(c.env, { business: body.business, edit: body.edit, seed: body.seed }));
+});
+
+// Noelle's plays edit (5 Dec 2026): one business's whole plays list, with her reason; machine token only.
+growthRoutes.post("/noelle/plays", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const body = await c.req.json<any>().catch(() => null);
+  if (!body || typeof body.business !== "string" || !Array.isArray(body.plays) || typeof body.why !== "string" || typeof body.seed !== "string") throw badRequest("Send { business, plays: [{ channel, series, cadence, madeBy, judgedOn, status }], why, seed }");
+  return ok(c, await savePlays(c.env, { business: body.business, plays: body.plays, why: body.why, seed: body.seed }));
+});
 growthRoutes.post("/notes", async (c) => {
   const body = await c.req.json<{ business?: unknown; text?: unknown }>().catch(() => null);
   if (!body || typeof body.business !== "string" || typeof body.text !== "string") throw badRequest("Send the business and the note's words");

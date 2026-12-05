@@ -103,11 +103,11 @@ describe("a broken entry acts on nothing", () => {
 });
 
 describe("what the Director may do", () => {
-  it("posts on an approved channel; a new format there is allowed and flagged (G7); a channel not in the playbook is her call, even on a live account", () => {
+  it("posts on an approved channel; a new format there is allowed and flagged (G7); a channel not in the locked line is refused until a backed change adds it, even on a live account (5 Dec 2026)", () => {
     expect(mayAct(roster, { business: "shop-a", channel: "instagram", format: "reel" })).toEqual({ ok: true });
     expect(mayAct(roster, { business: "shop-a", channel: "instagram", format: "carousel" })).toEqual({ ok: true, newFormat: true });
     expect(mayAct(roster, { business: "shop-a", channel: "instagram" })).toMatchObject({ ok: false, stop: "NOT_APPROVED" });
-    expect(mayAct(roster, { business: "shop-a", channel: "threads", format: "text-post" })).toMatchObject({ ok: false, stop: "NOT_APPROVED", why: expect.stringMatching(/her call/) });
+    expect(mayAct(roster, { business: "shop-a", channel: "threads", format: "text-post" })).toMatchObject({ ok: false, stop: "NOT_APPROVED", why: expect.stringMatching(/not in Shop A's locked channels: add it with a channel change backed by data or her override/) });
     expect(mayAct(roster, { business: "shop-a", channel: "google-business-profile", format: "post" })).toMatchObject({ ok: false, stop: "NOT_APPROVED" });
     expect(mayAct(roster, { business: "shop-z", channel: "instagram", format: "reel" })).toMatchObject({ ok: false, stop: "NOT_ON_ROSTER" });
   });
@@ -281,7 +281,7 @@ describe("the 10-field playbook and the business map (Noelle phase 1, 4 Dec 2026
       expect(e!.problems).toContain(`Shop F: no ${f}`);
     }
     const [old] = parseRoster(`### Shop G\n${FULL("shop-g")}- buyer: x\n- money number: y\n`, "spry");
-    expect(old!.problems).toEqual(['Shop G: "buyer" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused)', 'Shop G: "money number" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused)']);
+    expect(old!.problems).toEqual(['Shop G: "buyer" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused, plays)', 'Shop G: "money number" is not a roster field (one of key, strategy, customer, offer, channels, current bet, good looks like, kill rule, limits, season, learned, sequoia\'s notes, languages, voice, design skill, linked to-dos, paused, plays)']);
   });
   it("\"channels: none: why\" is a stated empty list, never a missing channel", () => {
     const none = parseRoster(`### Shop H\n${FULL("shop-h")}`.replace("- channels: instagram [reel]", "- channels: none: each creator posts their own"), "spry");

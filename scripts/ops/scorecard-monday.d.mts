@@ -5,3 +5,4 @@ export function pauseOne(api: { post(p: string, b: unknown): Promise<unknown>; p
 export const ALARM_MIN_ROWS: number;
 export function outcomeAlarms(a: { sc: any; state: any; ctx: any; today: string; dry: boolean; read?: (metric: any, ctx: any) => Promise<any>; write?: (section: string, data: any) => unknown }): Promise<number>;
 export function main(argv?: string[]): Promise<number>;
+export function judgedRows<T extends { id: string }>(rows: T[], map?: any, log?: (line: string) => void): T[];

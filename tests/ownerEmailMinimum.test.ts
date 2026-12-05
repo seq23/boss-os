@@ -22,6 +22,9 @@ import { stoppedEmail, researchDoneEmail, noticeOwner } from "../scripts/ops/tas
 import { buildDay } from "../scripts/ops/your-day.mjs";
 import { noticeArgs } from "../scripts/ops/simone-commands.mjs";
 import { ancestralMail, hicksMail } from "../scripts/ops/errand-reminders.mjs";
+// @ts-expect-error plain .mjs script, no types
+import { cardMailArgs } from "../scripts/ops/noelle-weekly.mjs";
+import { renderCard } from "../src/shared/boss/growth/weekly.mjs";
 import { practiceLayout } from "../scripts/ops/practice-nudges.mjs";
 import { restNote } from "../scripts/ops/rest-guard.mjs";
 // @ts-expect-error — plain ESM with no declaration file
@@ -97,6 +100,7 @@ function cases(): Case[] {
 
   // Simone's commands and her errand reminders.
   const errand = errandNotice({ to: "desk@example.com" }, { booking: { at: NOW + 28 * 3_600_000, time: "7:30 pm", label: "dinner", confirmed: true }, request: "a table for two at Example Cafe on Saturday", rules: [], cancel_rule: [] }, "tokAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+  add("scripts/ops/noelle-weekly.mjs", "Simone", "Noelle's weekly card (Note)", mail("Simone", cardMailArgs(renderCard({ label: "TEST App", business: "test-app", week: "2026-12-07", test: true, verdicts: {}, scorecard: { sources: [], rivals: [], stops: [] }, final: { summary: "TEST plan", orders: [], tests: [], strategy: {}, needsHer: [{ ask: "TEST boost", kind: "money" }], clicks: [], newChannels: [], refused: [], blocked: [], sided: [], stops: [] } }), TO)));
   add("scripts/ops/errand-reminders.mjs", "Simone", "errand reminder (Note, one tap)", mail("Simone", noticeArgs("cmd_m5guard0005", errand, TO, { layout: "note" })));
   add("scripts/ops/simone-commands.mjs", "Simone", "command answer (D)", mail("Simone", noticeArgs("cmd_m5guard0006", { subject: "The number you asked for", happened: "Example Gym's front desk is 555 0100; it is on your Today page.", details: [] })));
   add("scripts/ops/simone-commands.mjs", "Simone", "command waiting on her (A)", mail("Simone", noticeArgs("cmd_m5guard0007", { subject: "An email to send for you", happened: "I wrote the email you asked for to Example Gym.", decide: [{ title: "Send it as written?", buttons: [{ label: "Send as is", url: `${ORIGIN}/tap/tokBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB?do=send` }] }] })));

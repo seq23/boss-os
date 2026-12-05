@@ -9,7 +9,10 @@
  * (her notes, a niche read), so a dash inside it is never read as a field of its own.
  *   the 10 playbook fields: strategy, customer, channels, current bet, good looks like, kill rule,
  *     limits, season, learned, sequoia's notes;
- *   the lines code reads: key, offer, languages, voice, design skill, linked to-dos, paused.
+ *   the lines code reads: key, offer, languages, voice, design skill, linked to-dos, paused, plays.
+ * `plays` (5 Dec 2026, her ask "where is the workflow ... what she will adj once data is in") is the one live
+ * home for the workflow: what runs on which channel, as which series, how often, made by what, judged on what.
+ * One indented `  - ` line per play, six parts split by "|" (parsePlays below); Noelle edits it from data.
  * `channels` is the APPROVED list: `instagram [reel, photo-set] · tiktok [reel] · ...`. A channel or
  * format not written there is NOT approved: the Director may only propose it to her (mayAct). A channel
  * whose note starts "waits:" or says "by hand" is listed for her to see, never posted by an agent.
@@ -79,7 +82,7 @@ export const GROWTH_ONLY_BRAINS = Object.freeze(["wkys"]);
 export const TIERS = Object.freeze(["full", "search"]);
 /** The 10 playbook fields (plan section 2, 4 Dec 2026), every entry states each one. */
 export const PLAYBOOK_FIELDS = Object.freeze(["strategy", "customer", "channels", "current bet", "good looks like", "kill rule", "limits", "season", "learned", "sequoia's notes"]);
-export const FIELDS = Object.freeze(["key", "strategy", "customer", "offer", "channels", "current bet", "good looks like", "kill rule", "limits", "season", "learned", "sequoia's notes", "languages", "voice", "design skill", "linked to-dos", "paused"]);
+export const FIELDS = Object.freeze(["key", "strategy", "customer", "offer", "channels", "current bet", "good looks like", "kill rule", "limits", "season", "learned", "sequoia's notes", "languages", "voice", "design skill", "linked to-dos", "paused", "plays"]);
 export const REQUIRED = Object.freeze(["key", ...PLAYBOOK_FIELDS, "offer", "languages"]);
 /** What each tier must state. A client (search) entry is judged on its search levers, still with a full playbook. */
 export const REQUIRED_BY_TIER = Object.freeze({ full: REQUIRED, search: Object.freeze(["key", ...PLAYBOOK_FIELDS]) });
@@ -104,12 +107,56 @@ export function growthSection(slug, md) {
 
 const list = (v) => String(v ?? "").split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
 
+const CHANNEL_PART = /^([a-z0-9][a-z0-9-]*)\s*(?:\[([^\]]*)\])?\s*(?:\(([^)]*)\))?$/i;
+const channelParts = (v) => String(v ?? "").split(/\s*·\s*|\s*\|\s*/).map((p) => p.trim()).filter(Boolean);
 /** `instagram [reel, photo-set] · tiktok [reel]` → [{ channel, formats }]. */
 export function parseChannels(v) {
-  return String(v ?? "").split(/\s*·\s*|\s*\|\s*/).map((part) => {
-    const m = /^([a-z0-9][a-z0-9-]*)\s*(?:\[([^\]]*)\])?\s*(?:\(([^)]*)\))?$/i.exec(part.trim());
+  return channelParts(v).map((part) => {
+    const m = CHANNEL_PART.exec(part);
     return m ? { channel: m[1].toLowerCase(), formats: list(m[2]).map((f) => f.toLowerCase()), note: m[3] ?? null } : null;
   }).filter(Boolean);
+}
+/** The parts of a channels line that parseChannels drops (growth:check names each, so a channel never vanishes unread). */
+export const unreadChannelParts = (v) => (/^none\b/i.test(String(v ?? "").trim()) ? [] : channelParts(v).filter((p) => !CHANNEL_PART.test(p)));
+
+/** The 3 focus bets (her ruling 4 Dec 2026, spry brain: WKYS, KMP, PBS), first everywhere plays are listed; Noelle's plan reads them here too. */
+export const FOCUS = Object.freeze(["we-keep-you-spry", "keepmyproof", "peace-be-still"]);
+/** A play's status: running now, the next to start, a small test, or stopped for now. */
+export const PLAY_STATUSES = Object.freeze(["live", "next", "testing", "paused"]);
+/** The six parts of a play line, in order. */
+export const PLAY_PARTS = Object.freeze(["channel", "series", "cadence", "madeBy", "judgedOn", "status"]);
+const PLAY_PLACEHOLDER_RE = /^(none( yet)?|\[MISSING\]|-|—)?\.?$/i;
+
+/**
+ * THE PLAYS of one entry (5 Dec 2026): the `- plays:` field line's text and the indented lines under it.
+ *   - plays:
+ *     - <channel> | <series or format> | <cadence> | <made by> | <judged on> | <status: live, next, testing or paused>
+ * Each `  - ` line (1-3 spaces) is one play; a deeper-indented line continues the play above it. The status is
+ * its first word, any words after it a note ("paused until Jan"). A line that does not read is named in
+ * `problems`, never guessed into a play. → { plays: Play[], problems: string[] }.
+ */
+export function parsePlays(first, more = []) {
+  const items = [];
+  const head = String(first ?? "").trim();
+  if (head && !PLAY_PLACEHOLDER_RE.test(head)) items.push(head);
+  for (const l of more ?? []) {
+    const item = /^ {1,3}[-*]\s+(.*)$/.exec(l);
+    if (item) items.push(item[1].trim());
+    else if (items.length && String(l).trim()) items[items.length - 1] += ` ${String(l).trim()}`;
+  }
+  const plays = []; const problems = [];
+  for (const raw of items) {
+    const cells = raw.split("|").map((c) => c.trim());
+    const short = raw.length > 80 ? `${raw.slice(0, 77)}...` : raw;
+    if (cells.length !== PLAY_PARTS.length) { problems.push(`the play "${short}" has ${cells.length} parts; a play has 6, split by "|": channel | series | cadence | made by | judged on | status`); continue; }
+    const empty = PLAY_PARTS.filter((_, i) => !cells[i]);
+    if (empty.length) { problems.push(`the play "${short}" has no ${empty.join(", ")}`); continue; }
+    const [word, ...note] = cells[5].split(/\s+/);
+    const status = word.toLowerCase().replace(/[.,;:]$/, "");
+    if (!PLAY_STATUSES.includes(status)) { problems.push(`the play "${short}" has status "${cells[5]}"; it is one of ${PLAY_STATUSES.join(", ")}`); continue; }
+    plays.push({ channel: cells[0], series: cells[1], cadence: cells[2], madeBy: cells[3], judgedOn: cells[4], status, statusNote: note.join(" ") || null });
+  }
+  return { plays, problems };
 }
 
 /**
@@ -140,11 +187,14 @@ export function parseRoster(body, home, map = BUSINESS_MAP) {
     // Every friends entry is a client site, and a client key is one wherever it is listed.
     const tier = home === "friends" || CLIENT_KEYS.includes(fields.key) ? "search" : "full";
     const full = (k) => (fields[k] == null ? null : [fields[k], ...(more[k] ?? [])].join("\n"));
+    // A missing plays field is allowed for now (growth:check warns); a play line that does not read is named apart
+    // from `problems`, so one bad play line never stops every act for the business (mayAct reads `problems`).
+    const plays = fields.plays == null ? { plays: [], problems: [] } : parsePlays(fields.plays, more.plays);
     return {
       label, brain: rulingsBrain, home, key: fields.key ?? null, tier,
       strategy: full("strategy"), customer: full("customer"), offer: fields.offer ?? null, bet: full("current bet"),
       good: full("good looks like"), kill: full("kill rule"), learned: full("learned"), notes: full("sequoia's notes"),
-      channels: parseChannels(fields.channels), channelsNone: /^none\b/i.test(fields.channels ?? ""),
+      channels: parseChannels(fields.channels), channelsNone: /^none\b/i.test(fields.channels ?? ""), channelsUnread: unreadChannelParts(fields.channels),
       languages: list(fields.languages).map((l) => l.toLowerCase()), voice: fields.voice ?? null,
       design: fields["design skill"] ?? null, limits: (fields.limits ?? "").match(/R-[A-Z]+-\d+/g) ?? [], limitsText: full("limits"), season: full("season"),
       linked: (fields["linked to-dos"] ?? "").match(/olp_[a-z0-9]+/g) ?? [],
@@ -152,6 +202,7 @@ export function parseRoster(body, home, map = BUSINESS_MAP) {
       // from the Open Loops row itself (that table is LOCAL_ONLY: no row text goes to a model).
       linkedNotes: Object.fromEntries([...(fields["linked to-dos"] ?? "").matchAll(/(olp_[a-z0-9]+)\s*\(([^)]+)\)/g)].map((m) => [m[1], m[2].trim()])),
       paused,
+      plays: plays.plays, playsWritten: fields.plays != null, playProblems: plays.problems.map((p) => `${label}: ${p}`),
       problems: [
         ...REQUIRED_BY_TIER[tier].filter((k) => !fields[k]).map((k) => `${label}: no ${k}`),
         ...unknown.map((k) => `${label}: "${k}" is not a roster field (one of ${FIELDS.join(", ")})`),
@@ -199,7 +250,7 @@ export function mayAct(roster, { business, channel, format, action = "post" }) {
   if (e.tier === "search") return { ok: false, stop: "SEARCH_ONLY", why: `${e.label} is a client site grown through search only: no social posts` };
   const ch = String(channel ?? "").toLowerCase();
   const c = e.channels.find((x) => x.channel === ch);
-  if (!c) return { ok: false, stop: "NOT_APPROVED", why: `${ch} is not in ${e.label}'s playbook: adding a channel is her call` };
+  if (!c) return { ok: false, stop: "NOT_APPROVED", why: `${ch} is not in ${e.label}'s locked channels: add it with a channel change backed by data or her override first (channelLock.mjs)` };
   if (/by hand/i.test(c.note ?? "")) return { ok: false, stop: "NOT_APPROVED", why: `${e.label}'s ${ch} is done by hand; no agent posts there` };
   if (/^\s*waits\b/i.test(c.note ?? "")) return { ok: false, stop: "NOT_APPROVED", why: `${e.label}'s ${ch} ${c.note.trim()}` };
   if (!format) return { ok: false, stop: "NOT_APPROVED", why: `no format given for ${e.label}'s ${ch}` };

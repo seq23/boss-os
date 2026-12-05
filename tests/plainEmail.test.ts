@@ -53,6 +53,9 @@ const SAMPLES: Record<string, Array<{ who: string; subject: string; text: string
     { who: "Imani", subject: "4 days. Some tough love.", text: "4 days: no gates, no coaching, app not opened.\n\nDecide (1)\n1. One tiny thing: a 5-minute coach talk\nFive minutes, one question at a time. Nothing you say is saved.\n- 5-minute coach talk ›: https://boss.sequoiataylor.com/?view=coach\n\nDetails:\n- In your own words (Law 10, Resume, Don’t Rebuild): \"After drift, resume from the current system. Do not restart it.\"\n- You built a cockpit and stopped sitting in it." },
     { who: "Imani", subject: "Midday: did you hold Law 4?", text: "Law 4, No Mid-Day Renegotiation: \"The day is an execution environment. Emotional spikes do not rewrite the morning plan.\"\n\nDecide (1)\n1. Your Midday gate\nDid you hold it today?\n- Open the Midday gate ›: https://boss.sequoiataylor.com/?view=gate&gate=midday" },
   ],
+  "scripts/ops/noelle-weekly.mjs": [
+    { who: "Simone", subject: "TEST — Noelle's week: Example App, 2 orders, 1 test", text: "TEST — Two Spanish search pages and one rival-copy test this week. Reply to push back: your words go into Example App's notes as written and steer my next run.\n\nShips next week (week of 2026-12-07)\n- search page x2: Spanish question pages on lease deposits — from Search Console: 'deposito de renta' 40 impressions\n\nTests\n- Copy Rival A's free checklist hook · win: 40 downloads from 1,000 visits · read on 2026-12-20\n\nWhere the experts disagreed\n- o1: sided with customer over channel:search — buyers search in Spanish" },
+  ],
   "scripts/ops/rest-guard.mjs": [
     { who: "Simone", subject: "12 hours with Claude today", text: "You've been at it about 12 hours today. Nothing for you to do tonight.\n\nI'm holding anything that needs a decision or a fix from you until morning, so it will be waiting when you wake up. Answers to things you asked for still arrive as usual. If something can't wait, reply here." },
   ],
@@ -669,5 +672,22 @@ describe("a reassurance in one section never holds the whole morning email (repa
     // A negation in an earlier clause never swallows a real "needs you" after it.
     const real = { subject: "Ok", text: "x\n\nNothing to decide — this is just so you know.\nNothing has changed, but the risk report needs you.\n\n— Simone" };
     expect(plainProblems(real)).toContain('"needs a look" beside "nothing needed"');
+  });
+});
+
+describe("the Details box can sit above Decide, for one email only (Noelle's post ideas to Scooter, 5 Dec 2026)", () => {
+  const base = { who: "Noelle", subject: "TEST ideas", happened: "Two TEST post ideas, not written yet.", decide: ["Reply yes, no or what to change."], details: ["TEST Instagram post: the recap"] };
+  it("by default every email keeps Details after Decide, under 'Details'", () => {
+    const laid = layoutEmail(base);
+    expect(laid.text.indexOf("Decide (1)")).toBeLessThan(laid.text.indexOf("Details:"));
+    expect(laid.html.indexOf("Decide (1)")).toBeLessThan(laid.html.indexOf(">Details<"));
+  });
+  it("opted in, the named list comes before the ask in the text and the HTML", () => {
+    const laid = layoutEmail({ ...base, detailsFirst: true, detailsTitle: "The two ideas" });
+    expect(laid.text.indexOf("The two ideas:")).toBeGreaterThan(-1);
+    expect(laid.text.indexOf("The two ideas:")).toBeLessThan(laid.text.indexOf("Decide (1)"));
+    expect(laid.html.indexOf(">The two ideas<")).toBeGreaterThan(-1);
+    expect(laid.html.indexOf(">The two ideas<")).toBeLessThan(laid.html.indexOf("Decide (1)"));
+    expect(laid.text).not.toMatch(/^Details:/m);
   });
 });

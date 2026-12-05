@@ -15,6 +15,7 @@ export function zeroQueued(line) {
 
 import { CENTRAL, dayOf } from "../schedule/clock.mjs";
 import { reasonOf } from "../businessMap.mjs";
+import { WEEK_DAY } from "./weekly.mjs";
 
 /**
  * G1: channels a scheduled job already fills. She changes that job's bank, plan or target in its own repo
@@ -158,6 +159,8 @@ export function slotOf(slot) {
 export function missedRunLine(runs, day, entry) {
   if (runs.some((r) => r.day === day && !isCallSlot(r.slot))) return null;
   const status = entry?.status;
+  // Her run is Sundays only (5 Dec 2026): another day with no run missed nothing.
+  if (status === "live" && new Date(`${day}T12:00:00Z`).getUTCDay() !== WEEK_DAY) return null;
   if (status === "live") return { line: `Noelle did not run on ${day}: no run was recorded by 22:00 CT`, stop: "NOELLE_DID_NOT_RUN" };
   if (status === "off" || status === "paused" || status === "parked") {
     return { line: `Noelle is ${status} ${reasonOf(entry)}. No run was expected on ${day}.`, stop: null, off: true };

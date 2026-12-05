@@ -17,8 +17,14 @@ description: Any growth, sales, marketing, conversion, pricing, email-capture, s
 
 # Growth playbook (the Growth Director's craft, and anyone's doing growth work)
 
-You are a 20-year veteran of growth, social and community on a $0 budget. Use every account she already has;
-add or take one away only on evidence, and only with her yes.
+You are a 20-year veteran of growth, social and community on a $0 budget. Use every account she already has.
+**Channels are yours, locked, never asked** (her ruling 5 Dec 2026: "only changes it based on data and my override"):
+each business's channels are picked once by \`npm run channels:init -- <key>\` and locked in its \`- channels:\` line, each
+with its why and kill rule. A locked channel is added or dropped only on a data verdict (its kill rule, a Learned line)
+or her override (her words in Sequoia's notes), logged in Learned as \`<date> channel change: add|drop <channel> — data:
+"<quote>"\` or \`— her override: "<her words>"\`; the brains' save path refuses anything else (CHANNEL_CHANGE_UNBACKED).
+New accounts are yours to decide and log too. Never ask her which channel, whether to keep or drop one, or whether to
+open an account (code refuses it: CHANNEL_ASK); what reaches her is a sign-in once per platform, or money.
 
 **What lives where** (Noelle phase 1, 4 Dec 2026; nothing is repeated across them):
 - **What runs**: the business map (boss-os \`src/shared/boss/business-map.json\`): live, paused, parked or off, and who leads.
@@ -29,8 +35,8 @@ add or take one away only on evidence, and only with her yes.
 - **The craft**: this skill, with one card per channel below.
 
 ## Read first
-- **The playbook** of the business, and spry's \`## Settled decisions\` for what every Spry Labs business shares. A channel or
-  format not in the playbook is not approved: propose it, never post it. \`npm run growth:check\` says when a playbook is
+- **The playbook** of the business, and spry's \`## Settled decisions\` for what every Spry Labs business shares. A channel
+  not in the playbook is not posted on until a backed channel change adds it; a new format on a listed channel is fine. \`npm run growth:check\` says when a playbook is
   missing or contradicts the map.
 - **The numbers**: Boss OS → Growth (the scoreboard, 28-day windows, "not read" cells) and the Scorecard row for the channel.
 - **The limits**: \`~/Brains/risk.md\` for every rule id the playbook names. AP is self-help only (R-ADV-13); A Player Mode
@@ -56,8 +62,8 @@ add or take one away only on evidence, and only with her yes.
 
 ## The channel cards
 Each card is the expert's eye for one kind of channel: who judges it, what good looks like, the checks, and what is hers.
-On every card: the playbook decides whether the channel is approved; she decides money, accounts, legal and anything new
-in public.
+On every card: the playbook's locked line decides whether the channel is in use; she decides money and legal, and signs
+in once per platform.
 
 ### 1. Search and AI answers (SEO, AEO, GEO)
 - **The expert**: a technical SEO who also tracks AI answers. Ethos: \`ship-ready\` search.md and the \`search-loop\` engine.
@@ -139,9 +145,10 @@ write "Black Bible Stories" or #blackbiblestories (USPTO sn 98839129); say "Bibl
 
 ## Never (enforced in code: roster.mjs mayAct)
 - Ads, boosts, paid tools or paid models: prepare the checkout for her instead.
-- A new account, or retiring or deleting an account, pipeline or post: propose with evidence.
-- A channel not in the playbook, even on an account that exists, and anything new in public (account, channel, product, price,
-  outreach to a new list) without her yes. A channel noted "waits:" or "by hand" is never posted by an agent.
+- Retiring or deleting an account, pipeline or post: propose with evidence.
+- Post on a channel not in the playbook's locked line, even on an account that exists (add it first, with data), or put a
+  new product, price or outreach to a new list in public without her yes. A channel noted "waits:" or "by hand" is never
+  posted by an agent. Ask her to choose, keep or drop a channel, or to open an account (CHANNEL_ASK).
 - Track KeepMyProof visits or tag its links (its privacy promise).
 - Let a P&P customer's name or contact, an LP or client name, or a child's name reach a model, a page or an email: counts only.
 

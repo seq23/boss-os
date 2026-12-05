@@ -35,6 +35,7 @@
     "hicks:dry-run": "node scripts/ops/hicks-update-dry-run.mjs",
     "brains:pull": "node scripts/brains/pull.mjs",
     "map:check": "node scripts/brains/map-check.mjs",
+    "accounts:check": "node scripts/ops/accounts-plan-check.mjs",
     "succession:build": "node scripts/ops/succession-book.mjs",
     "validators:matrix": "node scripts/ops/validator-matrix.mjs",
     "brains:cohesion": "bash scripts/ops/self-update-checkout.sh && node scripts/brains/cohesion-check.mjs",
@@ -124,7 +125,9 @@
     "your-day": "node scripts/vault/vault.mjs run -- node scripts/ops/your-day.mjs",
     "pnp:photo-ask": "node scripts/vault/vault.mjs run -- node scripts/ops/pnp-photo-ask.mjs",
     "growth:check": "node scripts/ops/growth-check.mjs",
+    "channels:init": "node scripts/ops/channels-init.mjs",
     "noelle:agy-signin": "node scripts/ops/noelle-agy-signin.mjs",
+    "noelle:market": "node scripts/ops/noelle-market.mjs",
     "growth:playbook": "node scripts/ops/growth-playbook.mjs",
     "growth:scoreboard": "node scripts/ops/growth-scoreboard.mjs",
     "scorecard:monday": "node scripts/vault/vault.mjs run -- node scripts/ops/scorecard-monday.mjs",
@@ -292,16 +295,19 @@
     "agent-replies": "node scripts/vault/vault.mjs run -- node scripts/ops/agent-replies.mjs",
     "t2r:groups": "node scripts/vault/vault.mjs run -- node scripts/ops/t2r-groups.mjs",
     "alarm:watch": "node scripts/vault/vault.mjs run -- node scripts/ops/alarm-watch.mjs",
-    "ship-review": "node scripts/ops/ship-review.mjs"
+    "ship-review": "node scripts/ops/ship-review.mjs",
+    "signin:record": "node scripts/ops/signin-record.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.83",
     "@cloudflare/puppeteer": "^1.3.0",
     "@modelcontextprotocol/sdk": "1.32.2",
+    "entities": "^4.5.0",
     "hono": "^4.6.14",
     "postal-mime": "4.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "robots-parser": "^3.1.2",
     "zod": "^3.23.8"
   },
   "devDependencies": {

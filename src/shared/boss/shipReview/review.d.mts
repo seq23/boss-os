@@ -19,6 +19,7 @@ export declare function findingLines(findings: Finding[]): string[];
 export declare const EMAIL_SENDS: (row: { runs?: string }) => boolean;
 export declare const SOCIAL_POSTS: (row: { status?: string }) => boolean;
 export declare function gateProblems(rows: Array<{ id: string; ship_ready?: { pass?: string; review?: string } } & Record<string, unknown>>, o: { live: (r: any) => boolean; liveBefore: readonly string[]; launch?: boolean; map: string }): string[];
+export declare const ownerOnly: (r: { to?: unknown } | null | undefined) => boolean;
 export interface TapFailure { code: string; where: string; what: string; shot?: string | null }
 export declare const TAP_THROUGH_BRIEF: string;
 export declare function withTapFailures<T extends { verdict?: string; findings?: Finding[]; error?: string } | null>(result: T, failures?: TapFailure[]): T;

@@ -1,5 +1,7 @@
 import { env } from "cloudflare:test";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { vi, afterEach, beforeEach, describe, expect, it } from "vitest";
+// Time-2-Read is parked on the real map (5 Dec 2026); this suite proves what resumes when it is live again.
+vi.mock("../../src/shared/boss/businessMap.mjs", async (orig) => (await import("./t2rLiveMap")).t2rLive(await orig()));
 import worker from "../../src/worker/boss/index";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { claimSimone, replySimone } from "../../src/worker/boss/agents/simone";
@@ -13,6 +15,8 @@ import { composeEmail } from "../../src/worker/boss/outreach/compose";
 import { outboundProblems } from "../../src/shared/boss/t2rGroups/rules.mjs";
 import { pageProblems } from "../../src/shared/boss/outreach/campaign.mjs";
 import { all, apiJson, row, stubFetch } from "./helpers";
+import { BUSINESS_MAP as MAP } from "../../src/shared/boss/businessMap.mjs";
+import { setT2r } from "./t2rLiveMap";
 
 /**
  * "IF I EMAILED THIS TO BOSS@ I NEED THEM TO TAKE THIS AND DO IT END 2 END" (owner, 8 Nov 2026).
@@ -589,5 +593,37 @@ describe("research first, then guess, and keep guessing", () => {
     const { retryHeldCampaigns } = await import("../../src/worker/boss/outreach/campaign");
     await retryHeldCampaigns(env as never, MON_10AM_CT + 15 * DAY);
     expect((await prospects(c.id)).map((p) => p.email)).toContain("dfakename@acmelearn.example");
+  });
+});
+
+/**
+ * TIME-2-READ PARKED (her words, 5 Dec 2026: "this app is parked until further notice anyway!!!"). Its business
+ * map entry lists time2read_partners under jobs.outreach: no new organisation starts and no research or address
+ * check goes to the Mac while it is parked; flipping it live resumes both. The real map's entry: t2rParked.test.ts.
+ */
+describe("Time-2-Read parked on the business map", () => {
+  afterEach(() => setT2r(MAP, "live"));
+
+  it("parked: no org starts and the Mac gets no research, named; live again: both resume", async () => {
+    const { c } = await campaignFromHer();
+    const b = businessByKey(PARTNERS_KEY)!;
+    await holdOrgs(env as never, b, ["Solo Org"], c.org_name, MON_10AM_CT);
+    await env.DB.prepare(`UPDATE outreach_campaigns SET state = 'ended' WHERE id = ?`).bind(c.id).run();
+    setT2r(MAP, "parked");
+    const held = await macCampaignWork(env as never, MON_10AM_CT);
+    expect(held.campaign_research).toEqual([]);
+    expect(held.campaigns).toEqual([]);
+    expect((await advancePartnerOrgs(env as never, MON_10AM_CT)).started).toEqual([]);
+    expect((await row<any>(`SELECT state FROM outreach_partner_orgs WHERE org_name = 'Solo Org'`)).state).toBe("waiting");
+
+    await env.DB.prepare(`UPDATE outreach_campaigns SET state = 'live' WHERE id = ?`).bind(c.id).run();
+    const named = await macCampaignWork(env as never, MON_10AM_CT);
+    expect(named.campaign_research).toEqual([]);
+    expect(named.campaign_stops).toEqual([expect.stringMatching(new RegExp(`^SKIPPED \\[PAUSED_BY_OWNER\\] ${c.id}: Time-2-Read .* is parked`))]);
+
+    setT2r(MAP, "live");
+    expect((await macCampaignWork(env as never, MON_10AM_CT)).campaign_research.map((r) => r.id)).toEqual([c.id]);
+    await env.DB.prepare(`UPDATE outreach_campaigns SET state = 'ended' WHERE id = ?`).bind(c.id).run();
+    expect((await advancePartnerOrgs(env as never, MON_10AM_CT)).started).toEqual([`${PARTNERS_KEY}:Solo Org`]);
   });
 });
