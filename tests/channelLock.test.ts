@@ -174,3 +174,21 @@ describe("the initialization engine", () => {
     expect(mayAct([{ ...e, key: "keepmyproof", problems: [] }] as never, { business: "keepmyproof", channel: "linkedin", format: "text-post" })).toMatchObject({ ok: false, why: expect.stringMatching(/waits: no live page yet/) });
   });
 });
+
+describe("need first: a missing account is never a reason to pass a channel (her words 5 Dec 2026)", () => {
+  it("refuses a pass that says no page or account exists, and keeps need-based passes", async () => {
+    const { initProblems, NO_ACCOUNT_REASON } = await import("../src/shared/boss/growth/channelInit.mjs");
+    expect(NO_ACCOUNT_REASON.test("No KeepMyProof Page exists, and the reel channel is already covered by instagram and tiktok.")).toBe(true);
+    expect(NO_ACCOUNT_REASON.test("Holdco owners do not pick a $1,500 adviser from Quora answers")).toBe(false);
+    const entry = { key: "x-test", label: "X" } as never;
+    const pick = { channels: [{ channel: "search-pages", formats: ["guide"], why: "buyers search", kill: "0 clicks in 8 weeks" }, { channel: "backlinks", formats: ["guide"], why: "authority", kill: "none in 12 weeks" }],
+      passed: [{ channel: "facebook-page", why: "No X Page exists yet" }] } as never;
+    expect(initProblems(entry, pick).some((p: string) => /no account exists/.test(p))).toBe(true);
+  });
+  it("the prompt asks the need question first and bans account reasons", async () => {
+    const { initPrompt } = await import("../src/shared/boss/growth/channelInit.mjs");
+    const text = JSON.stringify(initPrompt({ key: "x-test", label: "X" } as never));
+    expect(text).toMatch(/NEED FIRST/);
+    expect(text).toMatch(/NEVER a reason to pick or pass/);
+  });
+});

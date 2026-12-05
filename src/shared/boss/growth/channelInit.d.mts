@@ -10,6 +10,7 @@ export function initSource(entry: InitEntry, rulings?: string): string;
 export function plainCell(t: string | null | undefined): string;
 export function plainPick<T>(pick: T): T;
 export function initProblems(entry: InitEntry, pick: Pick | null | undefined): string[];
+export const NO_ACCOUNT_REASON: RegExp;
 export function lockedLine(pick: Pick, day: string, entry?: Partial<InitEntry> | null): string;
 export function againstNow(entry: InitEntry, pick: Pick): { kept: string[]; added: string[]; dropped: string[] };
 export function initStatement(entry: InitEntry, pick: Pick): string;
