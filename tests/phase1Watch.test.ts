@@ -14,6 +14,7 @@ import {
 } from "../scripts/ops/risk-watch.mjs";
 import { boundThread, classifyToniThread, mailboxReading, MESSAGE_CHARS, readGmailJson, reconcileToniReadings, scanToniMailbox, THREAD_CHARS, toniHeaders, triageToniMessages, HEADER_READS_PER_SECOND, TONI_GMAIL_TRIES } from "../scripts/ops/lib/toni-mail.mjs";
 import { headersFrom, isTriage, openAll } from "./helpers/toniTriage";
+import { planLocks } from "../scripts/ops/outside-locks.mjs";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morning.mjs";
 import { alarmReading, alarmTargets } from "../src/shared/boss/scorecard/scorecard.mjs";
@@ -205,11 +206,39 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
       load: async () => { throw new Error("no thread is opened when triage says not worth it"); },
       headers: (ids: string[]) => toniHeaders(ids, "fixture", readJson, { parallel: 1, sleep: async () => {} }),
       read: (async (input: { source: string }) => triageWith(() => false)(input)) as never });
-    // Three of five handled and kept for the next run; the refusal is still the line's reason, never an ok.
-    expect(out).toMatchObject({ handled: 3, count: 5, remaining: 2 });
-    expect(out.why).toMatch(/rateLimitExceeded/);
+    // Three of five handled and kept for the next run. Google's "slow down" after progress is a backlog (5 Dec
+    // 2026): no stop, no team chore, the window held open, the refusal kept on its own line.
+    expect(out).toMatchObject({ handled: 3, count: 5, remaining: 2, why: null, slowed: true, capped: true });
     expect(out.checkpoint.through).toBeUndefined();
     expect(Object.keys(out.checkpoint.receipts ?? {}).sort()).toEqual(["m0", "m1", "m2"]);
+    const line = mailboxReading("mailbox:personal", { label: "personal Gmail", ...out });
+    expect(line).toEqual({ key: "mailbox:personal", state: "ok", line: "personal Gmail: checked 3 of 5 listed messages; Google asked us to slow down, so the other 2 are read on the next runs." });
+    expect(planLocks([{ ...line, was: "stop" }]).fixes).toEqual([]);
+  });
+
+  it("5 Dec 2026: a slow-down that read nothing, or a slowed backlog that stopped shrinking, is still a stop", async () => {
+    const all = mailbox(4);
+    const quota = new Error("Gmail API read failed (403): PERMISSION_DENIED, rateLimitExceeded — Quota exceeded");
+    const list = async () => all.map((m) => [`t-${m.id}`, new Set([m.id])]) as [string, Set<string>][];
+    const read = (async (input: { source: string }) => triageWith(() => false)(input)) as never;
+    // Refused on the very first get: no verdict gained, so this is not progress.
+    const nothing = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: async () => [], read,
+      headers: async () => { throw Object.assign(quota, { read: [] }); } });
+    expect(nothing).toMatchObject({ handled: 0, slowed: false });
+    expect(nothing.why).toMatch(/rateLimitExceeded.*nothing was read/);
+    expect(mailboxReading("mailbox:personal", { label: "personal Gmail", ...nothing }).state).toBe("stop");
+    // A slowed run that still kept a verdict, against a previous run that already had fewer left: the backlog grew.
+    const base = headersFrom(all);
+    const grew = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: async () => [], read,
+      previous: { remaining: 1 }, headers: async (ids: string[]) => { throw Object.assign(new Error(quota.message), { read: await base(ids.slice(0, 1)) }); } });
+    expect(grew.handled).toBe(1);
+    expect(grew.slowed).toBe(false);
+    expect(grew.why).toMatch(/did not shrink/);
+    // An outright refusal that is not a rate limit is never "slowed".
+    const denied = await scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: async () => [], read,
+      headers: async (ids: string[]) => { throw Object.assign(new Error("Gmail API read failed (403): PERMISSION_DENIED, insufficientPermissions"), { read: await base(ids.slice(0, 2)) }); } });
+    expect(denied).toMatchObject({ handled: 2, slowed: false });
+    expect(denied.why).toMatch(/insufficientPermissions/);
   });
 
   it("4 Dec 2026: at most headerReads metadata gets a run; the rest drain on the next runs, never a stop", async () => {
@@ -237,8 +266,8 @@ describe("Toni's charge read: metadata triage first, full threads only for the c
       load, headers: headersFrom(all), read: openAll(async (input) => verdict(input)) as never });
     // m0 read, m1 refused, m2..m5 never asked for: the quota is not spent again this run.
     expect(load.mock.calls.map(([id]) => id)).toEqual(["t-m0", "t-m1"]);
-    expect(out.why).toMatch(/^Thread read: .*rateLimitExceeded/);
-    expect(out).toMatchObject({ handled: 1, count: 6, remaining: 5 });
+    // Progress was made (m0), so it is a slowed backlog, never a stop (5 Dec 2026).
+    expect(out).toMatchObject({ handled: 1, count: 6, remaining: 5, why: null, slowed: true });
     expect(out.checkpoint.through).toBeUndefined();
     // Any other thread failure still skips only its own thread.
     const broken = vi.fn(async (threadId: string) => { if (threadId === "t-m1") throw new Error("Gmail did not return the LP thread"); return [all.find((m) => `t-${m.id}` === threadId)!]; });
