@@ -5,6 +5,8 @@
  *   /?morning=<day>&item=<id>   one item of that morning (a decision, a deal, a finding, a done line)
  *   /?task=<id>                 one piece of work (what it waits on, in full)
  *   /?employee=<id>             one employee's open work (Today's "Monique: 1 open")
+ *   /?tab=team&agent=<id>       one teammate's own page (her "office"): duties, recent work, her blocks
+ *   /?tab=<id>                  a tab (Team, Growth, Systems…); every tab tap writes it, so Back works
  *   /?view=briefing             Today, opened at Camille's briefing
  *   /?view=morning              Today, opened at "This morning's email"
  *   /?view=tell                 Today, at the "Tell Simone" box, cursor in it
@@ -63,5 +65,10 @@ export function go(href: string) {
 export const morningHref = (day: string, item: string) => `/?morning=${encodeURIComponent(day)}&item=${encodeURIComponent(item)}`;
 export const taskHref = (id: string) => `/?task=${encodeURIComponent(id)}`;
 export const employeeHref = (id: string) => `/?employee=${encodeURIComponent(id)}`;
+
+/** A teammate's own page (5 Dec 2026): Team reads `agent` from the address; ☰ More's faces push it. */
+export const agentHref = (id: string) => `/?tab=team&agent=${encodeURIComponent(id)}`;
+/** The address a tab tap writes: Today is "/", every other tab "/?tab=<id>". */
+export const tabHref = (tab: string) => (tab === "today" ? "/" : `/?tab=${encodeURIComponent(tab)}`);
 
 export const commandHref = (id: string) => `/?command=${encodeURIComponent(id)}`;

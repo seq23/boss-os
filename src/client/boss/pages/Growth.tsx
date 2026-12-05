@@ -6,6 +6,7 @@ import { shortDate } from "@shared/boss/scorecard/scorecard.mjs";
 import { APART_KINDS } from "@shared/boss/growth/scoreboard.mjs";
 import { ENGINE_LABEL } from "@shared/boss/growth/aiAnswers.mjs";
 import { whenCT } from "@shared/boss/growth/whenCT.mjs";
+import { FOCUS } from "@shared/boss/growth/roster.mjs";
 import { PlaysTable, allPlaysHref } from "../components/Plays";
 import { go } from "../nav";
 
@@ -86,22 +87,54 @@ function Playbooks({ view }: { view: "playbooks" | "bets" }) {
   // All plays links each business here (/?tab=growth&business=<key>): open on its card.
   useEffect(() => {
     const key = data ? new URLSearchParams(window.location.search).get("business") : null;
-    if (key) document.getElementById(`growth-card-${key}`)?.scrollIntoView();
+    if (key) jumpTo(key);
   }, [data]);
   if (data === undefined) return <Loading />;
   if (data === null) return <div className="brains"><p className="brain-summary">The playbooks did not load. Try again in a minute.</p></div>;
   if (view === "bets") return <Bets bets={data.bets} />;
   const written = data.cards.filter((c) => c.playbook).length;
   const blank = data.cards.length - written;
+  const { focus, rest } = focusOrder(data.cards);
   return (
     <div className="brains" data-testid="growth-playbooks">
       <p className="brain-summary" data-testid="growth-playbooks-summary">
         {data.cards.length} {data.cards.length === 1 ? "business" : "businesses"} Noelle grows{blank ? ` · ${blank} without a playbook yet` : ""}
       </p>
+      <label className="field growth-jump">
+        <span>Jump to a business</span>
+        <select value="" data-testid="growth-jump" onChange={(ev) => { if (ev.target.value) jumpTo(ev.target.value); }}>
+          <option value="">Choose one…</option>
+          {[...focus, ...rest].map((c) => <option key={c.key} value={c.key}>{c.label}{FOCUS.includes(c.key) ? " (focus)" : ""}</option>)}
+        </select>
+      </label>
       <p className="brain-hint">Each card is that business's playbook, read from its brain. Add a note on any card: your words are saved as written, dated, at the top of its Sequoia's notes, and Noelle starts her next session for it there. You can also email Simone "note for Noelle: KeepMyProof: …".</p>
-      {data.cards.map((c) => <PlaybookCard key={`${c.brain}:${c.key}`} card={c} />)}
+      {focus.length ? <h2 className="growth-group" data-testid="growth-focus-head">Focus bets</h2> : null}
+      {focus.map((c) => <PlaybookCard key={`${c.brain}:${c.key}`} card={c} />)}
+      {rest.length ? <h2 className="growth-group">On autopilot (tap one to open)</h2> : null}
+      {rest.map((c) => (
+        <details key={`${c.brain}:${c.key}`} className="growth-autopilot" id={`growth-wrap-${c.key}`} data-testid={`growth-autopilot-${c.key}`}>
+          <summary><span className="email-map-business-name">{c.label}</span><span className="row-sub">{c.held ? c.held : c.playbook ? "Open ▾" : "No playbook yet ▾"}</span></summary>
+          <PlaybookCard card={c} />
+        </details>
+      ))}
     </div>
   );
+}
+
+/**
+ * FOCUS BETS FIRST (5 Dec 2026, hostile review item 10). The page used to open on whichever card the brains
+ * listed first (a friend's site) and run 40,000px at 390. The focus bets (FOCUS in roster.mjs) come first, open;
+ * every other business is one closed row; a jump list at the top opens and scrolls to any of them.
+ */
+export function focusOrder<T extends { key: string }>(cards: T[], focus: readonly string[] = FOCUS): { focus: T[]; rest: T[] } {
+  const f = focus.map((k) => cards.find((c) => c.key === k)).filter((c): c is T => Boolean(c));
+  return { focus: f, rest: cards.filter((c) => !focus.includes(c.key)) };
+}
+
+function jumpTo(key: string) {
+  const wrap = document.getElementById(`growth-wrap-${key}`) as HTMLDetailsElement | null;
+  if (wrap) wrap.open = true;
+  (wrap ?? document.getElementById(`growth-card-${key}`))?.scrollIntoView({ block: "start" });
 }
 
 export function PlaybookCard({ card }: { card: GrowthCard }) {

@@ -32,7 +32,8 @@ import { Settings } from "./pages/Settings";
 import { Systems } from "./pages/Systems";
 import { startAutoFlush, pendingCount } from "./offline/outbox";
 import { MorningItem, WorkItem } from "./pages/MorningItem";
-import { readRoute, readFocus, readGateFocus, type Route } from "./nav";
+import { readRoute, readFocus, readGateFocus, agentHref, go, type Route } from "./nav";
+import { TeamFaces } from "./components/TeamFaces";
 
 /*
  * ─── THE PEOPLE TAB IS GONE, AND THE RECORD IS NOT ──────────────────────────
@@ -71,6 +72,8 @@ export default function App() {
    * bar carries which (nav.ts); the browser's Back returns to where she was.
    */
   const [route, setRoute] = useState<Route>(() => readRoute());
+  // The open teammate's name (Team reports it), or null: her page is titled with it and has one Back, its own.
+  const [agentName, setAgentName] = useState<string | null>(null);
   const [focus, setFocus] = useState(() => readFocus());
   const [gateFocus, setGateFocus] = useState(() => readGateFocus());
   // THE FLOATING "✎ TELL SIMONE" (31 Oct 2026): one tap from any tab, a sheet over the page.
@@ -239,15 +242,17 @@ export default function App() {
     );
 
   const lane = tab === "trading" ? "trading" : "ops";
+  const onAgentPage = tab === "team" && !!agentName && !route && !settingsOpen;
   const title = route ? (route.kind === "morning" ? "This morning" : route.kind === "task" ? "The work" : route.kind === "command" ? "Your request" : route.kind === "mail" ? "Your email" : "Open work")
-    : settingsOpen ? "Settings" : tab === "today" && focus === "briefing" ? "Briefing" : openApproval && tab === "inbox" ? "Docket" : TITLES[tab];
+    : settingsOpen ? "Settings" : onAgentPage ? agentName! : tab === "today" && focus === "briefing" ? "Briefing" : openApproval && tab === "inbox" ? "Docket" : TITLES[tab];
 
   return (
     <Shell
       tab={tab}
       onTab={(t) => { closeRoute(); goTab(t); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); }}
-      onBack={route || tab !== "today" || settingsOpen || focus === "briefing" ? () => { closeRoute(); if (focus) { window.history.pushState({}, "", "/"); setFocus(null); setGateFocus(null); } setTab("today"); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); } : undefined}
+      onBack={onAgentPage ? undefined : route || tab !== "today" || settingsOpen || focus === "briefing" ? () => { closeRoute(); if (focus) { window.history.pushState({}, "", "/"); setFocus(null); setGateFocus(null); } setTab("today"); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); } : undefined}
       title={title}
+      moreTop={(close) => <TeamFaces onOpen={(id) => { close(); setSettingsOpen(false); go(agentHref(id)); }} />}
       lane={lane}
       pending={pending}
       offline={offline}
@@ -308,7 +313,7 @@ export default function App() {
       ) : tab === "spirit" ? (
         <Spirit />
       ) : tab === "team" ? (
-        <Team key={teamStart} start={teamStart} focusRecent={recentFocus} onOpenDeals={(v) => { setCapitalStart(v); setTab("capital"); }} />
+        <Team key={teamStart} start={teamStart} focusRecent={recentFocus} onAgent={setAgentName} onOpenDeals={(v) => { setCapitalStart(v); setTab("capital"); }} />
       ) : tab === "brains" ? (
         <Brains />
       ) : tab === "emails" ? (

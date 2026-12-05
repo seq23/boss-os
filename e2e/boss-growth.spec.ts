@@ -110,6 +110,7 @@ for (const [scheme, width] of [["light", 390], ["dark", 390], ["light", 320]] as
     await tab(page, "Growth");
     const p = page.getByTestId("growth-playbooks");
     await expect(p.getByTestId("growth-playbooks-summary")).toContainText("Noelle grows");
+    await p.getByTestId("growth-jump").selectOption("test-business");
     const card = p.getByTestId("growth-card-test-business");
     await expect(card).toContainText("TEST win the January reset searches");
     await expect(card).toContainText("Current bet");
