@@ -36,7 +36,7 @@ Nine businesses on the Divine 9 list, all under Spry Labs, the trade name of Red
 
 *dailystory + heygetonmylevel · time-2-read.com, heygetonmylevel.com · subscription · one ed-tech business with two apps (her ruling, 10 Nov)*
 
-Status (business map): **live**. Lead: Monique. Partnerships only; no search work until 8 Jan 2027 (her ruling, 4 Dec).
+Status (business map): **parked**. Parked by her ruling 5 Dec 2026: its loop, groups duty, outreach, Scorecard rows and backlink orders are stopped by name until she unparks it (boss-os #727).
 
 #### Live now
 
