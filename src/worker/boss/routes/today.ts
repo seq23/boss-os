@@ -49,7 +49,8 @@ import {
 } from "../today/briefing";
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
-import { heldForReset } from "../../../shared/boss/alarms/rules.mjs";
+import { parkedWait } from "../../../shared/boss/backends/parkedWait.mjs";
+import { UNCLAIMED_ALLOWED_MS } from "../backends/claimDeadline";
 import { untilWords } from "../backends/spent";
 import { roster, type EmployeeDutyRow, type EmployeeRow } from "../today/roster";
 import { adjustToday } from "../today/adjust";
@@ -842,12 +843,16 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
     /*
      * AND WHETHER ITS RUN IS HELD FOR A USAGE RESET (30 Nov 2026): the newest run's claim and its
      * seat's `exhausted_until`, so a run parked on a spent seat by her rule is said as the wait it
-     * is (heldForReset, the one judgement Kendra's alarm and the reaper read too).
+     * is (parkedWait, the one judgement Kendra's alarm and the reaper read too). And when the hold
+     * has ended, the run's `claimable_from` (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7): a run whose
+     * seat reset minutes ago is a fresh wait for her Mac, not "nothing picked it up".
      */
-    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null }>(A, () => env.DB.prepare(
+    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null; run_started_at: number | null; claimable_from: number | null }>(A, () => env.DB.prepare(
       `SELECT d.id, d.name, t.status,
               (SELECT COUNT(*) FROM backend_runs r WHERE r.task_id = t.id) AS run_count,
               (SELECT r.claimed_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_claimed_at,
+              (SELECT r.started_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_started_at,
+              (SELECT r.claimable_from FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS claimable_from,
               (SELECT b.exhausted_until FROM execution_backends b
                 WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_until
          FROM standing_duties d
@@ -1271,11 +1276,19 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
 
   for (const d of stuckDuties.results ?? []) {
     const parked = d.status === "running" && Number(d.run_count ?? 0) > 0 && d.run_claimed_at == null;
-    const hold = heldForReset({ parked, seat_exhausted_until: d.seat_exhausted_until }, now);
-    if (hold.held && hold.until != null) {
+    const wait = parkedWait({ parked, parked_at: d.run_started_at, claimable_from: d.claimable_from, seat_exhausted_until: d.seat_exhausted_until }, now);
+    if (wait.held && wait.until != null) {
       alerts.push({
         severity: "medium",
-        text: `"${d.name}" fired, and its run is waiting for a usage limit to reset in about ${untilWords(hold.until, now)}.`,
+        text: `"${d.name}" fired, and its run is waiting for a usage limit to reset in about ${untilWords(wait.until, now)}.`,
+        source_type: "tasks", source_id: d.id,
+      });
+      continue;
+    }
+    if (parked && wait.after_hold && wait.waited <= UNCLAIMED_ALLOWED_MS) {
+      alerts.push({
+        severity: "medium",
+        text: `"${d.name}" fired; its seat's usage reset ${untilWords(now, now - wait.waited)} ago and its run is waiting for your Mac to claim it.`,
         source_type: "tasks", source_id: d.id,
       });
       continue;
