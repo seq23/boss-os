@@ -191,3 +191,29 @@ describe("Growth opens on the focus bets (item 10)", async () => {
     expect(src).not.toMatch(/<details[^>]*\bopen\b[^>]*growth-autopilot/);
   });
 });
+
+describe("small follow-ups after #723 (5 Dec 2026)", () => {
+  it("a long first sentence becomes one line cut at a clause break, every word still behind Show more", async () => {
+    const { charterLine, ONE_LINE_MAX } = await import("../src/client/boss/lib/team");
+    const long = "You are the Growth Director for every business she runs, from the apps to the friends' sites — you pick the channels, plan the week and read the numbers every day. Second sentence.";
+    const r = charterLine(long);
+    expect(r.first.length).toBeLessThanOrEqual(ONE_LINE_MAX + 1);
+    expect(r.first).not.toContain("…");
+    expect((r.first.replace(/\.$/, "") + " " + r.rest).replace(/\s+/g, " ")).toContain("plan the week and read the numbers every day");
+    expect(r.rest.endsWith("Second sentence.")).toBe(true);
+  });
+  it("a long playbook field folds at a sentence or word, never losing words", async () => {
+    const { foldText, FIELD_FOLD_AT } = await import("../src/client/boss/pages/Growth");
+    const text = "First sentence that is long enough to count as one. " + "word ".repeat(80).trim();
+    const f = foldText(text);
+    expect(f.head.length).toBeLessThanOrEqual(FIELD_FOLD_AT);
+    expect(f.tail.length).toBeGreaterThan(0);
+    expect((f.head + " " + f.tail).replace(/\s+/g, " ")).toBe(text.replace(/\s+/g, " "));
+    expect(foldText("short").tail).toBe("");
+  });
+  it("the More faces load eagerly", async () => {
+    const fs = await import("node:fs");
+    const src = fs.readFileSync("src/client/boss/components/TeamFaces.tsx", "utf8");
+    expect(src).not.toContain('loading="lazy"');
+  });
+});
