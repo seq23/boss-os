@@ -18,12 +18,7 @@ import {
   evaluateProjectDiscipline,
 } from "../src/shared/boss/scorecard/businessGoals.mjs";
 import { evaluateSpotCheckSample, pickSpotCheckReader } from "../src/shared/boss/simone/spotCheck.mjs";
-import {
-  WORKSPACE_TOOL_SCOPES,
-  checkBrowserAction,
-  playwrightMcpArgs,
-  resolveGitHubBotToken,
-} from "../scripts/ops/lib/simone-mcp.mjs";
+import { WORKSPACE_TOOL_SCOPES, resolveGitHubBotToken } from "../scripts/ops/lib/simone-mcp.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -252,18 +247,8 @@ describe("Step 7: Monthly spot-checks by a different model reading real output",
   });
 });
 
-describe("Step 8: Playwright MCP hard stops, Workspace scopes, and seq23-bot helper", () => {
-  it("blocks password typing, blocks payment/legal/account-settings submit, and requires read-back", () => {
-    expect(checkBrowserAction({ action: "type", fieldType: "password" })).toMatchObject({ allowed: false, code: "PASSWORD_TYPING_FORBIDDEN" });
-    expect(checkBrowserAction({ action: "submit", url: "https://shop.example/checkout", readBackConfirmed: true })).toMatchObject({ allowed: false, code: "BLOCKED_SUBMIT_PAGE" });
-    expect(checkBrowserAction({ action: "submit", url: "https://app.example/account-settings", readBackConfirmed: true })).toMatchObject({ allowed: false, code: "BLOCKED_SUBMIT_PAGE" });
-    expect(checkBrowserAction({ action: "submit", url: "https://vendor.example/contact", readBackConfirmed: false })).toMatchObject({ allowed: false, code: "READ_BACK_REQUIRED" });
-    expect(checkBrowserAction({ action: "submit", url: "https://vendor.example/contact", readBackConfirmed: true })).toEqual({ allowed: true });
-  });
-
-  it("builds Playwright MCP args when enabled, keeps Drive MCP off Gmail, and resolves seq23-bot token", () => {
-    expect(playwrightMcpArgs({ enabled: false, userDataDir: "/tmp/simone" })).toEqual([]);
-    expect(playwrightMcpArgs({ enabled: true, userDataDir: "/tmp/simone" }).join(" ")).toContain("@playwright/mcp");
+describe("Step 8: Workspace scopes and seq23-bot helper", () => {
+  it("keeps Drive MCP off Gmail and resolves the seq23-bot token", () => {
     expect(WORKSPACE_TOOL_SCOPES.driveDocsSheets.gmailScopeAllowed).toBe(false);
     expect(resolveGitHubBotToken({})).toMatchObject({ token: null, actor: null });
     expect(resolveGitHubBotToken({ GITHUB_BOT_TOKEN: "ghp_test" })).toMatchObject({ token: "ghp_test", actor: "seq23-bot" });

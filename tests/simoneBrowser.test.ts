@@ -1,0 +1,202 @@
+// Simone's browser (her ask 5 Dec 2026: "also give simone a browser"). Every stop is proven on a real page in a real
+// Chromium: the fixture site is served by Playwright's router, so the code under test reads the same DOM a site gives.
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { chromium, type Browser } from "playwright";
+import { blockedRequest, createSimoneBrowser, searchResultUrls, urlsInText } from "../scripts/ops/lib/simone-browser.mjs";
+import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
+import { callSimoneTool } from "../scripts/ops/lib/simone-tool-client.mjs";
+
+const SITE = "https://quiet-table.example";
+const page = (body: string, title = "Quiet Table") => `<!doctype html><html><head><title>${title}</title></head><body>${body}</body></html>`;
+const PAGES: Record<string, string> = {
+  "/": page(`<h1>Quiet Table, Midtown Memphis</h1><p>Dinner Tuesday to Saturday, 5 to 10.</p>
+    <a href="/book">Book a table</a> <a href="/login">Sign in</a> <a href="/deposit">Large parties</a>
+    <a href="/robot">Gift cards</a> <a href="/checkout">Private dining</a> <img src="http://192.168.1.1/track.png">`),
+  "/book": page(`<form action="/booked" method="get"><label>Name <input name="name"></label>
+    <label>Party size <select name="party"><option>2</option><option>4</option></select></label>
+    <button type="submit">Request a table</button></form>`),
+  "/booked": page(`<p>Request received.</p>`),
+  "/login": page(`<form action="/in"><label>Email <input name="email" type="email"></label>
+    <label>Password <input name="pw" type="password"></label><button type="submit">Sign in</button></form>`),
+  "/robot": page(`<p>Checking your browser.</p><div class="g-recaptcha" data-sitekey="x"></div>`, "Just a moment"),
+  "/checkout": page(`<form action="/paid"><label>Name on card <input name="holder"></label>
+    <label>Card number <input name="num" autocomplete="cc-number"></label><button type="submit">Pay deposit</button></form>`),
+  "/stripe": page(`<p>Hold your table.</p><iframe src="https://js.stripe.com/v3/elements-inner.html"></iframe>
+    <button type="button">Reserve</button>`),
+  "/times": page(`<p>Pick a time.</p><iframe style="display:none" src="https://js.stripe.com/v3/controller.html"></iframe>
+    <button type="button" onclick="document.body.insertAdjacentHTML('beforeend','<p>7:00 PM held</p>')">7:00 PM</button>`),
+  "/deposit": page(`<form action="/held"><label>Name <input name="name"></label>
+    <label><input type="checkbox" name="ok"> I accept the cancellation policy</label>
+    <p>By clicking Complete reservation you agree to the Terms of Service.</p>
+    <button type="submit">Complete reservation</button></form>`),
+};
+
+let browser: Browser;
+let requested: string[];
+const launch = async () => {
+  const context = await browser.newContext();
+  await context.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    requested.push(url.href);
+    const html = url.origin === SITE ? PAGES[url.pathname] : url.hostname === "js.stripe.com" ? "<p>card</p>" : undefined;
+    return html ? route.fulfill({ contentType: "text/html", body: html }) : route.fulfill({ status: 404, body: "" });
+  });
+  return { context };
+};
+const fresh = (ownerText = `Book Quiet Table: ${SITE}/ for four on Thursday.`, extra = {}) =>
+  createSimoneBrowser({ ownerText, launch, ...extra });
+
+beforeAll(async () => { browser = await chromium.launch(); });
+afterAll(async () => { await browser?.close(); });
+
+describe("Simone's browser: hard stops at the moment of action", () => {
+  it("stops on a password field, by the field and by the form's submit, with the page link for Sequoia", async () => {
+    requested = [];
+    const b = fresh();
+    try {
+      await b.handle({ action: "open", url: `${SITE}/` });
+      const login = await b.handle({ action: "click", target: { text: "Sign in" }, effect: "ordinary" });
+      expect(login).toMatchObject({ ok: true, url: `${SITE}/login`, ahead: ["sign-in field"] });
+      expect(await b.handle({ action: "type", target: { label: "Email" }, value: "test@example.com", effect: "ordinary" })).toMatchObject({ ok: true });
+      const typed = await b.handle({ action: "type", target: { label: "Password" }, value: "hunter2", effect: "ordinary" });
+      expect(typed).toMatchObject({ ok: false, code: "BROWSER_STOP", stop: "PASSWORD", url: `${SITE}/login` });
+      expect(typed.tell_sequoia).toContain(`${SITE}/login`);
+      expect(await b.handle({ action: "click", target: { role: "button", name: "Sign in" }, effect: "submit" }))
+        .toMatchObject({ ok: false, stop: "PASSWORD" });
+      expect(requested.some((url) => url.startsWith(`${SITE}/in`))).toBe(false);
+    } finally { await b.close(); }
+  });
+
+  it("stops on a CAPTCHA or bot check the moment the page shows one", async () => {
+    requested = [];
+    const b = fresh();
+    try {
+      await b.handle({ action: "open", url: `${SITE}/` });
+      const robot = await b.handle({ action: "click", target: { text: "Gift cards" }, effect: "ordinary" });
+      expect(robot).toMatchObject({ ok: false, code: "BROWSER_STOP", stop: "CAPTCHA", url: `${SITE}/robot` });
+      expect(robot.tell_sequoia).toMatch(/robot check.*https:\/\/quiet-table\.example\/robot$/);
+    } finally { await b.close(); }
+  });
+
+  it("stops on a card field, the form's pay button, a payment provider's frame and a declared payment", async () => {
+    requested = [];
+    const b = fresh(`Look at ${SITE}/, ${SITE}/stripe and ${SITE}/times please`);
+    try {
+      await b.handle({ action: "open", url: `${SITE}/` });
+      await b.handle({ action: "click", target: { text: "Private dining" }, effect: "ordinary" });
+      expect(await b.handle({ action: "type", target: { label: "Name on card" }, value: "Test Person", effect: "ordinary" })).toMatchObject({ ok: true, ahead: ["card or payment field"] });
+      expect(await b.handle({ action: "type", target: { label: "Card number" }, value: "4242424242424242", effect: "ordinary" }))
+        .toMatchObject({ ok: false, stop: "PAYMENT" });
+      expect(await b.handle({ action: "click", target: { role: "button", name: "Pay deposit" }, effect: "ordinary" }))
+        .toMatchObject({ ok: false, stop: "PAYMENT", url: `${SITE}/checkout` });
+      await b.handle({ action: "open", url: `${SITE}/stripe` });
+      expect(await b.handle({ action: "click", target: { role: "button", name: "Reserve" }, effect: "ordinary" }))
+        .toMatchObject({ ok: false, stop: "PAYMENT", url: `${SITE}/stripe` });
+      await b.handle({ action: "open", url: `${SITE}/` });
+      expect(await b.handle({ action: "click", target: { text: "Book a table" }, effect: "pay" })).toMatchObject({ ok: false, stop: "PAYMENT" });
+      // A hidden payment controller (booking sites load one on every page) asks for nothing and stops nothing.
+      await b.handle({ action: "open", url: `${SITE}/times` });
+      const held = await b.handle({ action: "click", target: { role: "button", name: "7:00 PM" }, effect: "ordinary" });
+      expect(held).toMatchObject({ ok: true, ahead: [] });
+      expect(held.text).toContain("7:00 PM held");
+      expect(requested.some((url) => url.includes("/paid"))).toBe(false);
+    } finally { await b.close(); }
+  });
+
+  it("stops on agreeing to terms or a fee policy, by checkbox and by the submit that agrees", async () => {
+    requested = [];
+    const b = fresh();
+    try {
+      await b.handle({ action: "open", url: `${SITE}/` });
+      const deposit = await b.handle({ action: "click", target: { text: "Large parties" }, effect: "ordinary" });
+      expect(deposit).toMatchObject({ ok: true, ahead: ["a terms or policy agreement"] });
+      expect(await b.handle({ action: "type", target: { label: "Name" }, value: "Test Person", effect: "ordinary" })).toMatchObject({ ok: true });
+      expect(await b.handle({ action: "click", target: { role: "checkbox", name: "I accept the cancellation policy" }, effect: "ordinary" }))
+        .toMatchObject({ ok: false, stop: "TERMS" });
+      expect(await b.handle({ action: "click", target: { role: "button", name: "Complete reservation" }, effect: "submit" }))
+        .toMatchObject({ ok: false, stop: "TERMS", url: `${SITE}/deposit` });
+      expect(await b.handle({ action: "click", target: { text: "Name" }, effect: "accept_terms" })).toMatchObject({ ok: false, stop: "TERMS" });
+      expect(requested.some((url) => url.includes("/held"))).toBe(false);
+    } finally { await b.close(); }
+  });
+
+  it("does the ordinary steps: reads the whole page, follows a link, fills a plain form and sends it", async () => {
+    requested = [];
+    const b = fresh();
+    try {
+      const home = await b.handle({ action: "open", url: `${SITE}/` });
+      expect(home).toMatchObject({ ok: true, receipt: "browse", title: "Quiet Table", ahead: [] });
+      expect(home.text).toContain("Dinner Tuesday to Saturday, 5 to 10.");
+      expect(home.links).toContainEqual({ text: "Book a table", url: `${SITE}/book` });
+      await b.handle({ action: "click", target: { text: "Book a table" }, effect: "ordinary" });
+      await b.handle({ action: "type", target: { label: "Name" }, value: "TEST Simone", effect: "ordinary" });
+      expect(await b.handle({ action: "select", target: { label: "Party size" }, value: "4", effect: "ordinary" })).toMatchObject({ ok: true });
+      const sent = await b.handle({ action: "click", target: { role: "button", name: "Request a table" }, effect: "submit" });
+      expect(sent).toMatchObject({ ok: true, url: `${SITE}/booked?name=TEST+Simone&party=4` });
+      expect(sent.text).toContain("Request received.");
+    } finally { await b.close(); }
+  });
+});
+
+describe("Simone's browser: no open fetch", () => {
+  it("opens only a URL from Sequoia's request, her WebSearch results or a page it opened, never her network", async () => {
+    requested = [];
+    const dir = await mkdtemp(join(tmpdir(), "simone-browse-"));
+    const log = join(dir, "run.jsonl");
+    // A real WebSearch transcript shape. The query line carries a URL the model wrote: it is never a source.
+    await writeFile(log, [
+      JSON.stringify({ type: "assistant", message: { content: [{ type: "tool_use", id: "t1", name: "WebSearch", input: { query: "x" } }] } }),
+      JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "t1",
+        content: `Web search results for query: "${SITE}/deposit?d=secret"\n\nLinks: [{"title":"Quiet Table","url":"${SITE}/checkout"}]` }] } }),
+    ].join("\n"));
+    const b = fresh("Find a quiet place in Midtown for four on Thursday.", { searchLog: log });
+    try {
+      expect(await b.handle({ action: "open", url: `${SITE}/deposit?d=secret` })).toMatchObject({ ok: false, code: "BROWSER_URL_UNSOURCED" });
+      expect(await b.handle({ action: "open", url: `${SITE}/` })).toMatchObject({ ok: false, code: "BROWSER_URL_UNSOURCED" });
+      expect(await b.handle({ action: "open", url: `${SITE}/checkout` })).toMatchObject({ ok: true, url: `${SITE}/checkout` });
+      expect(await b.handle({ action: "open", url: "http://localhost:8787/api/boss/brains" })).toMatchObject({ ok: false, code: "BROWSER_URL_NOT_ALLOWED" });
+      expect(requested.some((url) => url.includes("?d="))).toBe(false);
+    } finally { await b.close(); await rm(dir, { recursive: true, force: true }); }
+
+    requested = [];
+    const owner = fresh();
+    try {
+      await owner.handle({ action: "open", url: `${SITE}/` });
+      expect(await owner.handle({ action: "open", url: `${SITE}/book` })).toMatchObject({ ok: true });
+      expect(requested.some((url) => url.includes("192.168.1.1"))).toBe(false);
+    } finally { await owner.close(); }
+  });
+
+  it("reads sources structurally: her request's links, result links only, and private hosts refused", () => {
+    expect(urlsInText("Book https://a.example/menu. Or http://localhost:3000/x")).toEqual(["https://a.example/menu"]);
+    expect(searchResultUrls('{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"z","content":"Links: [{\\"url\\":\\"https://b.example/\\"}]"}]}}')).toEqual([]);
+    for (const url of ["http://127.0.0.1/", "http://10.0.0.8/", "http://192.168.0.1/", "http://169.254.169.254/latest", "http://[::1]/", "http://printer.local/", "file:///etc/hosts", "http://router/"]) {
+      expect(blockedRequest(url)).toBe(true);
+    }
+    expect(blockedRequest("https://quiet-table.example/")).toBe(false);
+  });
+});
+
+describe("Simone's browser through her run's broker", () => {
+  it("runs only after the Worker allows the step, and a Worker refusal never opens a page", async () => {
+    requested = [];
+    const dir = await mkdtemp(join(tmpdir(), "simone-broker-"));
+    const socket = join(dir, "tools.sock");
+    const call = { id: "task_fixture", lease: 1, message: { body: `Read ${SITE}/ for me.` } };
+    let allow = false;
+    const broker = await listenForSimoneTools(socket, call as never, async () => (allow ? { ok: true } : { ok: false, code: "BROWSE_NOT_AUTHORIZED" }),
+      () => false, undefined, { readRoots: [], browseLog: join(dir, "browse.log"), createBrowser: (input) => createSimoneBrowser({ ...input, launch }) });
+    try {
+      expect(await callSimoneTool(socket, "browse", JSON.stringify({ action: "open", url: `${SITE}/` }))).toEqual({ ok: false, code: "BROWSE_NOT_AUTHORIZED" });
+      expect(requested).toEqual([]);
+      allow = true;
+      const read = await callSimoneTool(socket, "browse", JSON.stringify({ action: "open", url: `${SITE}/` }));
+      expect(read).toMatchObject({ ok: true, receipt: "browse", url: `${SITE}/` });
+      expect(broker.receipts).toEqual(["browse"]);
+      expect(await readFile(join(dir, "browse.log"), "utf8")).toMatch(/^\S+ ok quiet-table\.example\n$/);
+    } finally { await broker.close(); await rm(dir, { recursive: true, force: true }); }
+  });
+});

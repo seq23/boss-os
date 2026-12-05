@@ -1,5 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { createServer } from "node:net";
+import { appendFile } from "node:fs/promises";
+import { join } from "node:path";
 import { homedir } from "node:os";
 import { simoneGitHub } from "../simone/github.mjs";
 import { runReadings, sandboxReadRoots } from "../simone/public-draft.mjs";
@@ -7,6 +9,7 @@ import { googleAccess, macContext } from "./scorecard-readers.mjs";
 import { INVITE_INBOXES } from "../../../src/shared/boss/invitations/invitations.mjs";
 import { askClaudeJson } from "./duty-kit.mjs";
 import { carriesSecretLine } from "../../../src/shared/boss/service/secretLines.mjs";
+import { createSimoneBrowser } from "./simone-browser.mjs";
 
 const PERSONAL_READS = {
   read_personal_mail: {
@@ -89,6 +92,12 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
   const readings = runReadings();
   readings.addFiles(options.readRoots ?? sandboxReadRoots());
   readings.add(call ?? {});
+  // One browser for the run, opened on first use; Sequoia's own request and the run's WebSearch results are where
+  // a URL may come from (simone-browser.mjs).
+  const browseLog = options.browseLog === undefined ? join(homedir(), "Library", "Logs", "simone-browse.log") : options.browseLog;
+  const browser = (options.createBrowser ?? createSimoneBrowser)({
+    ownerText: call?.message?.body ?? "", searchLog: options.searchLog ?? null, hasCredential,
+  });
   const server = createServer({ allowHalfOpen: true }, (client) => {
     let input = "";
     client.setEncoding("utf8");
@@ -112,6 +121,12 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
             ...options.github, recheck: async () => (await request()).ok, readings,
             ...(options.readDraft ? { readDraft: options.readDraft } : {}),
           });
+        }
+        if (result.ok && tool === "browse") {
+          result = await browser.handle(task);
+          // One line per page step, the host only (never a path, query or page text), so a run's browsing can be read back.
+          const host = (() => { try { return new URL(result.url).host; } catch { return "-"; } })();
+          if (browseLog) await appendFile(browseLog, `${new Date().toISOString()} ${result.ok ? "ok" : result.stop ?? result.code} ${host}\n`).catch(() => {});
         }
         if (result.ok && result.brokerageRead && tool === "gmail") {
           const path = result.brokerageRead;
@@ -147,5 +162,11 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
     server.once("error", reject);
     server.listen(path, resolve);
   });
-  return { receipts, close: () => new Promise((resolve) => server.close(resolve)) };
+  return {
+    receipts,
+    close: async () => {
+      await browser.close();
+      await new Promise((resolve) => server.close(resolve));
+    },
+  };
 }
