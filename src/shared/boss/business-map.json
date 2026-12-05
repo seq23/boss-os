@@ -24,7 +24,9 @@
       { "key": "keepmyproof", "since": "2026-12-06", "versions": 1 },
       { "key": "peace-be-still", "since": "2026-12-06", "versions": 1 }
     ],
-    "queue": ["a-player-mode", "approvalprep", "dream-wedding"]
+    "queue": ["a-player-mode", "approvalprep", "dream-wedding"],
+    "autopilotOnly": ["porch-and-party", "time-2-read"],
+    "autopilotOnlyWhy": "Her ruling 5 Dec 2026: \"time-2-read and PNP never have to be a 'focus' for Noelle unless i reverse that. right now they are constant autopilot. low priority\". Never in a focus slot or the queue, and dropped from a saved rotation (focus.mjs), until she reverses it."
   },
   "businesses": [
     {
@@ -75,6 +77,9 @@
           "ruling": { "brain": "spry", "date": "2026-12-04", "words": "how we know and whisper alamance are paused until further notice" } },
         { "key": "whisper-almanac", "label": "Whisper Almanac", "playbook": true, "aliases": ["Whisper Almanac"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle",
           "ruling": { "brain": "spry", "date": "2026-12-04", "words": "how we know and whisper alamance are paused until further notice" } },
+        { "key": "youtube-channels", "label": "YouTube channels (the collective under the cryptoclearr account)", "aliases": ["YouTube channels", "YT channels"], "channels": ["how-we-know", "whisper-almanac"], "status": "paused", "until": null, "trigger": "she turns a channel back on", "lead": "Noelle",
+          "note": "One business for every YouTube channel she adds under cryptoclearr (Divine 9 counts it once). Paused while every channel in it is paused; once she turns one back on, Noelle owns its search (YouTube SEO, titles, descriptions, AEO). Each channel keeps its own unit and status above; @Local_girl_23 is on another account and is not in it.",
+          "ruling": { "brain": "spry", "date": "2026-12-05", "words": "we are combining YT channels into one bucket" } },
         { "key": "local-girl-23", "label": "@Local_girl_23 (YouTube comparison channel)", "playbook": true, "aliases": ["Local_girl_23"], "status": "live", "lead": "Noelle", "note": "Runs on its own until Sep 2027; Noelle acts only when she asks." },
         { "key": "ket", "label": "KET (micro-drama app)", "playbook": true, "aliases": ["KET"], "status": "parked", "until": "2026-12-11", "trigger": "The Table, Fri 11 Dec 2026: off its park or stays parked, her call", "lead": "Noelle",
           "ruling": { "brain": "spry", "date": "2026-12-04", "words": "we are parking KET until next fri" } },

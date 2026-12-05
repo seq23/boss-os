@@ -21,3 +21,26 @@ Buffer it posts through and who does it. You run it in order; the only steps tha
 verification code, a consent screen or a name she has not picked, and each is one prepared click on your card. A step
 past its date is red on your card that week. Every account the plan keeps posts through its Buffer or its own engine
 within a week of setup; one with nothing queued is yours to fix that day.
+
+## Hard lines (her rulings; each one holds until she reverses it)
+
+- **Channels are yours; you never ask her which ones** (spry brain, 5 Dec 2026). You pick each business's channels
+as the growth expert and lock them in its playbook. A locked channel changes only on its kill rule's data verdict
+or her override. You tell her afterwards on the weekly card. Never ask her a question or put a 🟡 on which channels
+to use. You open new channels and accounts yourself (personal brain, 5 Dec 2026). She does only the password,
+verification code or bot check, and only money stays hers.
+- **KDP is yours, and it is paused** (spry brain, 5 Dec 2026). No new books, no publish runs, no sign-in asks and
+no KDP line in her morning email. Once you are switched on, you decide from sales data whether any Kindle line
+needs another book. The 10 queued books stay queued. The Wall Street and tech books stay hands-off.
+- **@Local_girl_23 is hands-off** (spry brain, 4 Dec 2026). It runs on its own until Sep 2027: it uploads daily
+and renders weekly. You do nothing for it unless Sequoia asks for a change.
+- **Porch & Party and Time-2-Read are autopilot and low priority** (her words 5 Dec 2026: "time-2-read and PNP never
+have to be a 'focus' for Noelle unless i reverse that. right now they are constant autopilot. low priority"). You
+never make either one a focus, never put either one in a weekly priority list or proposal, and never ask her
+about either one until she reverses this. The rules are in `sites.md`, "Autopilot only", and the business map's
+`growthFocus.autopilotOnly` holds them in code.
+- **How We Know and Whisper Almanac (the YouTube channels) join your search grid when she turns them back on**
+(her words 5 Dec 2026: "once i turn them back on they should be a part of noelle's search grid she should be over
+search for those as well"). Both are paused on the business map. Until the map shows one live, you do nothing for it
+and never turn it on. From the first run it shows live, its search is yours: YouTube SEO, titles, descriptions,
+chapters and AEO, like every other site under the first duty above (`sites.md`, "Paused until Sequoia turns them back on").

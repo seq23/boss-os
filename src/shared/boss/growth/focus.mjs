@@ -46,12 +46,19 @@ export function focusConfigProblems(map = BUSINESS_MAP) {
   for (const f of c.focus ?? []) if (!DAY_RE.test(String(f?.since))) p.push(`${f?.key}: since is not a day`);
   const all = [...focus, ...(c.queue ?? [])];
   for (const k of all) if (!keys.has(k)) p.push(`${k} has no playbook on the map`);
+  for (const k of all) if (autopilotOnly(c).includes(k)) p.push(`${k} is autopilot only (her 5 Dec 2026 ruling) and never takes a focus slot or a queue place`);
+  if (c.autopilotOnly != null && (!Array.isArray(c.autopilotOnly) || c.autopilotOnly.some((k) => !keys.has(k)))) p.push("autopilotOnly is not a list of playbook keys on the map");
   const dup = all.filter((k, i) => all.indexOf(k) !== i);
   if (dup.length) p.push(`listed twice: ${[...new Set(dup)].join(", ")}`);
   return p;
 }
 
 export const FOCUS_CONFIG = Object.freeze(BUSINESS_MAP.growthFocus ?? {});
+
+/** Businesses that are always autopilot (growthFocus.autopilotOnly; her 5 Dec 2026 ruling on Porch & Party and Time-2-Read). */
+export function autopilotOnly(config = FOCUS_CONFIG) {
+  return Array.isArray(config?.autopilotOnly) ? config.autopilotOnly.map(String) : [];
+}
 
 /** The rotation's state: the saved one when it reads, else the map's start. */
 export function focusState(saved, config = FOCUS_CONFIG) {
@@ -131,6 +138,12 @@ export function queueTrigger(queues, key, below) {
 export async function weeklyFocusCheck({ state: saved, config = FOCUS_CONFIG, today, playbooks = {}, summaries = [], queues, seasons, judge }) {
   const state = focusState(saved, config);
   const lines = [], stops = [];
+  // 0. Autopilot-only businesses never hold a focus slot or a queue place, even in a saved rotation.
+  const never = autopilotOnly(config);
+  const dropped = [...state.focus.map((f) => f.key), ...state.queue].filter((k) => never.includes(k));
+  state.focus = state.focus.filter((f) => !never.includes(f.key));
+  state.queue = state.queue.filter((k) => !never.includes(k));
+  for (const k of [...new Set(dropped)]) lines.push(`${k}: autopilot only (her 5 Dec 2026 ruling), taken out of the focus rotation`);
   const notRead = {};
   // 1. Judge every focus business whose round is up.
   const kept = [];
@@ -155,7 +168,7 @@ export async function weeklyFocusCheck({ state: saved, config = FOCUS_CONFIG, to
   }
   state.queue.unshift(...skipped);
   if (skipped.length) lines.push(`queue: ${skipped.join(", ")} skipped this week (playbook not read or held)`);
-  if (kept.length < config.slots) lines.push(`${config.slots - kept.length} focus slot(s) empty: the queue has nothing ready; Noelle proposes the next business on the card`);
+  if (kept.length < config.slots) lines.push(`${config.slots - kept.length} focus slot(s) empty: the queue has nothing ready; Noelle proposes the next business on the card${never.length ? ` (never ${never.join(" or ")})` : ""}`);
   state.focus = kept;
   // 3. Autopilot businesses step in on a trigger.
   const focusKeys = new Set(kept.map((s) => s.key));
