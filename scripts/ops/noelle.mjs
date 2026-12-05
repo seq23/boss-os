@@ -2,7 +2,7 @@
 /**
  * NOELLE'S TOOLS ON HER MAC (24 Nov 2026, her words: "go - scheduled job that wakes up as a full agent").
  *
- * Noelle is Claude Code with a persona (scripts/ops/noelle/persona.md), started by scripts/ops/noelle.sh in
+ * Noelle is Claude Code with her charter (scripts/ops/noelle/charter.md), started by scripts/ops/noelle.sh in
  * her own home (~/Work/noelle). She has builder-level tools; nothing here plans for her or gates her plan.
  * These are the few steps around her run, and the four tools she calls herself (through the vault wrapper
  * ~/Work/noelle/bin/noelle-tool, which runs this file under `npm run vault:run`):
@@ -46,7 +46,8 @@ import { runResult, sessionLimit } from "./lib/noelle-session-limit.mjs";
 export { runResult, sessionLimit };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-export const PERSONA_FILE = join(HERE, "noelle", "persona.md");
+/** Her charter (Noelle phase 3, 4 Dec 2026): the one prompt file; the persona it replaced is gone. */
+export const CHARTER_FILE = join(HERE, "noelle", "charter.md");
 /** Her reply playbook (29 Nov 2026, the approved plan step 9), appended to her persona: her sandbox cannot read this repo. */
 export const REPLIES_FILE = join(HERE, "noelle", "replies.md");
 export const HOME_DIR = () => process.env.NOELLE_HOME ?? join(homedir(), "Work", "noelle");
@@ -235,7 +236,7 @@ async function cmdReads(dir) {
     const wake = JSON.parse(readFileSync(wakePath, "utf8"));
     writeFileSync(wakePath, JSON.stringify({ ...wake, monthly }));
   }
-  const reviewBrief = monthly ? `## Monthly review due\n\nUse the monthly review instructions in your persona. Date: ${monthly.day}. Businesses: ${monthly.businesses.join(", ")}.` : "";
+  const reviewBrief = monthly ? `## Monthly review due\n\nUse the monthly review instructions in your charter. Date: ${monthly.day}. Businesses: ${monthly.businesses.join(", ")}.` : "";
   writeFileSync(join(dir, "today.md"), [reviewBrief, readsText({ context, reads, calendar })].filter(Boolean).join("\n\n"));
   writeFileSync(join(dir, "today-detail.json"), JSON.stringify({ context, reads, calendar }, null, 2));
   writeFileSync(join(dir, "state.json"), JSON.stringify({ day: context.today, reads: { sources: reads, queues: calendar.queues, unread: calendar.unread, items: calendar.items ?? {} } }, null, 2));
@@ -270,7 +271,7 @@ export function retryBlock(end) {
     "## THIS IS TODAY'S ONE RETRY",
     `Your last try today ended with nothing done: ${String(end.line ?? "(its end could not be read)").slice(0, 400)}`,
     refused === null ? "Which of its calls were refused could not be read."
-      : refused.length ? `These calls were refused, so they did not run. Do each the allowed way ("When something is refused or fails" in your persona):\n${untrusted("refused-calls", refused.map((x) => `- ${x.tool}: ${String(x.command).replace(/\s+/g, " ").slice(0, 200)}`).join("\n"))}`
+      : refused.length ? `These calls were refused, so they did not run. Do each the allowed way ("When something is refused or fails" in your charter):\n${untrusted("refused-calls", refused.map((x) => `- ${x.tool}: ${String(x.command).replace(/\s+/g, " ").slice(0, 200)}`).join("\n"))}`
         : "None of its calls were refused.",
     "Carry on from your handoff, finish what that try left, and end with your OUTPUT line. There is no third try today.",
   ].join("\n");
@@ -279,9 +280,9 @@ export function retryBlock(end) {
 /** Her system prompt: the whole rules file, then her persona, then the call. Fail closed on an unread rules file. */
 export function personaText({ rules, persona, call = null, dir, memory, runId, retry = null }) {
   if (!String(rules ?? "").trim() || !/#\s*1\.\s*The bar/.test(rules)) throw new Error("NAMED STOP [RULES_UNREAD] the rules file (~/.claude/CLAUDE.md) could not be read; she does not run without it");
-  if (!String(persona ?? "").trim()) throw new Error("NAMED STOP [PERSONA_UNREAD] scripts/ops/noelle/persona.md could not be read");
+  if (!String(persona ?? "").trim()) throw new Error("NAMED STOP [PERSONA_UNREAD] scripts/ops/noelle/charter.md could not be read");
   return [
-    "# THE RULES FILE (~/.claude/CLAUDE.md; it binds you, as changed by your persona below)", rules, "",
+    "# THE RULES FILE (~/.claude/CLAUDE.md; it binds you, as changed by your charter below)", rules, "",
     persona, "",
     ...(memory ? [
       `## 1. Sequoia’s owner notes through ${memory.through}`,
@@ -306,7 +307,7 @@ function cmdPersona(dir, lastDir) {
   const runId = process.env.NOELLE_RUN_ID;
   writeFileSync(join(GUARD_DIR(), "wake.json"), JSON.stringify({ runId, through: memory.through, before: memory.before }));
   const redirect = read(join(dir, "redirect.md")).trim();
-  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: `${read(PERSONA_FILE)}\n\n${read(REPLIES_FILE)}`.replaceAll("__HOME__", homedir()), call, dir, retry })
+  const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: `${read(CHARTER_FILE)}\n\n${read(REPLIES_FILE)}`.replaceAll("__HOME__", homedir()), call, dir, retry })
     + (redirect ? `\n\n## Simone's redirect for this run\nSimone, who you report to, set this direction for you. Do it first, within your rules:\n${redirect.slice(0, 4000)}\n` : "");
   writeFileSync(join(dir, "persona-full.md"), text);
   // Her run loads none of Sequoia's settings (--setting-sources=), so the one agent she may launch is passed in.

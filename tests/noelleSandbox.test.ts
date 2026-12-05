@@ -136,7 +136,7 @@ describe("N1 (model plan, 4 Dec 2026): her whole chain through walled lanes, the
 
 describe("the persona says what is true", () => {
   it("says her commands reach only her named hosts, her reads are open through WebFetch or the web-fetch agent, and 'couldn't read', never a guess", () => {
-    const p = readFileSync(join(ROOT, "scripts/ops/noelle/persona.md"), "utf8");
+    const p = readFileSync(join(ROOT, "scripts/ops/noelle/charter.md"), "utf8");
     expect(p).not.toMatch(/preview sites and Buffer/);
     expect(p).toMatch(/its network reaches only GitHub,\s+npm, Boss OS and your own businesses' sites/);
     expect(p).toMatch(/\*\*Reading the web is open\*\*[\s\S]{0,300}`web-fetch` agent/);

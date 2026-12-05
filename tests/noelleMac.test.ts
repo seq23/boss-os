@@ -103,7 +103,7 @@ describe("H4: only Sequoia directs her; what she forwards, quotes or reads is da
     expect(() => personaText({ rules: RULES, persona: " ", dir: "/d" })).toThrow(/PERSONA_UNREAD/);
   });
   it("the real persona file names her brains, her one reviewer, her caps and who directs her", () => {
-    const real = readFileSync(join(__dirname, "../scripts/ops/noelle/persona.md"), "utf8");
+    const real = readFileSync(join(__dirname, "../scripts/ops/noelle/charter.md"), "utf8");
     for (const s of NOELLE_BRAINS) expect(real).toContain(s);
     expect(real).toMatch(/ONE fresh `reviewer` agent per PR/);
     expect(real).toMatch(/At most 3 PRs per run and 200 turns/);
@@ -118,7 +118,7 @@ describe("H4: only Sequoia directs her; what she forwards, quotes or reads is da
     expect(real).not.toMatch(/PERMISSION_DENIED/);
   });
   it("her persona gives her growth decisions within the ask-first limits and asks for evidence, payoff and a stop rule", () => {
-    const real = readFileSync(join(__dirname, "../scripts/ops/noelle/persona.md"), "utf8");
+    const real = readFileSync(join(__dirname, "../scripts/ops/noelle/charter.md"), "utf8");
     const [introduction = ""] = real.split("\n## ", 1);
     const opening = introduction.replace(/\s+/g, " ");
     expect(opening).not.toContain("which channels, how often, and what to stop");
@@ -198,7 +198,7 @@ describe("Noelle's wake and handoff", () => {
     const home = memoryHome();
     writeFileSync(join(home, "owner-notes.md"), "## 2026-11-27\nFixture");
     const memory = wakeMemory(home);
-    const persona = readFileSync(join(__dirname, "../scripts/ops/noelle/persona.md"), "utf8");
+    const persona = readFileSync(join(__dirname, "../scripts/ops/noelle/charter.md"), "utf8");
     const prompt = personaText({ rules: RULES, persona, memory, runId: "fixture", dir: "/d" });
     const rawDetail = "detail ".repeat(30_000);
     const summary = readsText({

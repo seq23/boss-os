@@ -1,6 +1,6 @@
 #!/bin/bash
 # NOELLE, THE DIRECTOR OF GROWTH (24 Nov 2026, her words: "go - scheduled job that wakes up as a full agent";
-# brief ~/Work/tasks/noelle-builds-brief.md). What wakes is full Claude Code as Noelle (scripts/ops/noelle/persona.md
+# brief ~/Work/tasks/noelle-builds-brief.md). What wakes is full Claude Code as Noelle (scripts/ops/noelle/charter.md
 # on top of the whole rules file), working in her own home ~/Work/noelle (her working directory is the run folder:
 # the sandbox refuses .git/hooks and .git/config under it, which would stop every clone), with builder-level tools, the skills (read by
 # path) and one fresh `reviewer` per PR she opens. Her run is SANDBOXED and LOCKED (redesign 24 Nov 2026: safety by
@@ -48,7 +48,7 @@ DAY="${NOELLE_DAY:-$(TZ=America/Chicago date +%F)}"
 NOW="${NOELLE_NOW:-$(TZ=America/Chicago date +%H:%M)}"
 MARK="$RUNS/$DAY.json"
 say() { echo "[$(date +%H:%M:%S)] $*" | tee -a "${RUN_LOG:-$LOG_DIR/ticks.log}"; }
-# Her recipes file's content hash, or "missing" (her own how-tos, persona "Level up your own craft"). Same content = same hash,
+# Her recipes file's content hash, or "missing" (her own how-tos, charter "Memory and receipts"). Same content = same hash,
 # so a touch or an unchanged rewrite never counts as a change.
 recipes_hash() { [ -f "$1" ] || { echo missing; return 0; }; shasum -a 256 < "$1" 2>/dev/null | cut -c1-64; }
 step() { (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs "$@") 2>&1 | tee -a "$RUN_LOG"; return "${PIPESTATUS[0]}"; }

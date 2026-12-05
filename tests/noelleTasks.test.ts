@@ -32,7 +32,7 @@ describe("the table: each task walks its kind's chain from chains.json", () => {
     expect(taskKind("__proto__")).toBe(null);
   });
   it("her persona points at chains.json kind 1 for her session's order and writes no order out by hand", () => {
-    const persona = readFileSync(join(__dirname, "..", "scripts", "ops", "noelle", "persona.md"), "utf8");
+    const persona = readFileSync(join(__dirname, "..", "scripts", "ops", "noelle", "charter.md"), "utf8");
     const para = /- \*\*Your lanes:\*\*[\s\S]*?(?=\n- \*\*)/.exec(persona)?.[0] ?? "";
     expect(para.length).toBeGreaterThan(100);
     expect(para).toContain("src/shared/models/chains.json");
