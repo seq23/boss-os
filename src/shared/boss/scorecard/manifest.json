@@ -3739,6 +3739,20 @@
         }
       },
       {
+        "id": "bhpc-ai-answers",
+        "business": "a-player-mode",
+        "kind": "answers",
+        "channel": "ai-answers",
+        "language": "en",
+        "label": "buyer questions where ChatGPT, Gemini or Google AI Overviews cite billionairehighperformancecoach.com",
+        "reader": "d1",
+        "params": {
+          "db": "boss-os",
+          "sql": "SELECT (SELECT CASE WHEN status = 'read' AND run_at >= :since_ms THEN cited END FROM ai_answer_reads WHERE site = 'billionairehighperformancecoach.com' ORDER BY week DESC LIMIT 1) AS n",
+          "days": 8
+        }
+      },
+      {
         "id": "pbs-ai-answers",
         "business": "peace-be-still",
         "kind": "answers",
