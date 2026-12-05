@@ -724,7 +724,7 @@ where it runs and how to pause it — is on the **Email Map page in Boss OS** (�
 [OUTBOUND_EMAIL_MAP.md](../OUTBOUND_EMAIL_MAP.md) keeps the detailed audit of the Boss OS and
 side-business paths. The side businesses themselves are reviewed in
 [SIDE_BUSINESS_REVIEW.md](../SIDE_BUSINESS_REVIEW.md) (living page:
-https://claude.ai/artifact/2XkmYNmppidkqr4SU8xwiv; a repo copy).
+https://claude.ai/artifact/3ohvZx7uCRdWqaHXSJm9Ab; a repo copy).
 
 **The rule:** any new or changed sender — in any repo, launchd job or Worker cron — is added to the
 map (the manifest, and the doc for a Boss OS or side-business path) in the same PR. `tests/outboundEmailMap.test.ts` enforces it for this
