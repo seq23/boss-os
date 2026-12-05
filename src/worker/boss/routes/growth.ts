@@ -18,6 +18,7 @@ import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
 import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
 import { playbookPage, saveNote } from "../growth/playbookNotes";
+import { writeBet } from "../growth/bets";
 
 /**
  * THE GROWTH DIRECTOR'S RECORD (21 Nov 2026).
@@ -82,7 +83,7 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted"]);
 
 /**
  * The backlink orders of the newest WEEK (Noelle runs daily since 23 Nov 2026, so a week is the 7 days
@@ -131,6 +132,12 @@ growthRoutes.post("/noelle/backlinks", async (c) => {
 growthRoutes.post("/noelle/ledger", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
   return ok(c, await writeLedger(c.env, await c.req.json<any>().catch(() => null)));
+});
+
+// Her bet log (phase 3): { action: "open" | "judge", … } with the playbook version she acted on (growth/bets.ts).
+growthRoutes.post("/noelle/bet", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  return ok(c, await writeBet(c.env, await c.req.json<any>().catch(() => null)));
 });
 
 // Simone's control over Noelle (29 Nov 2026, the approved plan's step 7): her Mac run and her broker read it with the

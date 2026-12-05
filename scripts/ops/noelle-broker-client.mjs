@@ -11,7 +11,7 @@ import { readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 export const SOCK = process.env.NOELLE_BROKER_SOCK_FIXED ?? "__SOCK__";
-export const FILE_ARGS = Object.freeze({ "open-pr": [3], backlinks: [1], "reply-draft": [0], read: [3], draft: [3] });
+export const FILE_ARGS = Object.freeze({ "open-pr": [3], backlinks: [1], bet: [0], "reply-draft": [0], read: [3], draft: [3] });
 // The verbs whose source's PLACE the broker proves (where it sits decides free lanes): sent as an absolute path.
 const PLACED = new Set(["read", "draft"]);
 export const FILE_MAX = 200_000;

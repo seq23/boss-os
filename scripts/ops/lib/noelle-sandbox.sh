@@ -74,3 +74,14 @@ noelle_git_ignores_node_modules() {
   rm -rf "$t"
   echo "$ok"
 }
+
+# noelle_session_line <next's output>: prints it back when it is exactly "<id> <turns>" (one line, two fields, the id
+# s<n>-<kind>[-<business>], the turns a whole number under 1000), else one NAMED STOP [SESSION_LINE_REFUSED] line and
+# returns 1. The #707 review: a forged plan made `next` print "../escaped-dir 40 --mcp-config …", and the old
+# `read -r SESS STURNS` put the extra words into her Claude flags.
+noelle_session_line() {
+  local line="$1" re='^(s[0-9]{1,2}-[a-z]+(-[a-z0-9-]{1,60})?) ([1-9][0-9]{0,2})$'
+  if [[ "$line" =~ $re ]]; then printf '%s %s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[3]}"; return 0; fi
+  printf 'NAMED STOP [SESSION_LINE_REFUSED] the next session line was not exactly "<id> <turns>": %s\n' "$(printf '%s' "$line" | tr '\n' ' ' | cut -c1-120)"
+  return 1
+}

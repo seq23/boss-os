@@ -357,6 +357,22 @@ describe("the results ledger: a post only on the platform's receipt (H5), measur
     env.DB.prepare(`INSERT INTO growth_readings (day, measure, business, kind, channel, language, value, unread, at) VALUES (?,?,?,?,?,'en',?,?,?)`).bind(day, measure, business, "requests", channel, value, unread, NOW).run();
   const post = (id: string, receipt: string | null, channel = "instagram") => ({ kind: "post", business: "peace-be-still", channel, item: `${id}:${receipt ?? "none"}`, ...(receipt ? { receipt: { id: receipt } } : {}), at: "2026-11-24T01:54:45.119Z" });
 
+  it("her act stores the playbook version her broker checked; another business's or a malformed one is stored as none (phase 3 receipts)", async () => {
+    const base = { kind: "studio-plan", business: "porch-and-party", channel: "instagram", at: "2026-11-23T18:00:00Z", run: "noelle-2026-11-23-1437-1" };
+    await call("/noelle/ledger", { ...base, item: "pb-1", playbook: "pb:porch-and-party:0123456789ab" });
+    await call("/noelle/ledger", { ...base, item: "pb-2", playbook: "pb:keepmyproof:0123456789ab" });
+    await call("/noelle/ledger", { ...base, item: "pb-3", playbook: "pb:porch-and-party:XYZ" });
+    expect(await rows(`SELECT item, playbook_version FROM noelle_actions ORDER BY item`)).toEqual([
+      { item: "pb-1", playbook_version: "pb:porch-and-party:0123456789ab" }, { item: "pb-2", playbook_version: null }, { item: "pb-3", playbook_version: null },
+    ]);
+    const notice = (over: Record<string, unknown>) => call("/noelle/notice", { business: "peace-be-still", what: "TEST piece", where: "Instagram", link: "https://www.instagram.com/p/abc123/", ...over });
+    await notice({ key: "noelle:peace-be-still:pb", playbook: "pb:peace-be-still:0123456789ab" });
+    await notice({ key: "noelle:peace-be-still:pb2", playbook: "pb:porch-and-party:0123456789ab" });
+    const why = await rows(`SELECT source_ref, why FROM decision WHERE source_ref LIKE 'noelle:peace-be-still:pb%' ORDER BY source_ref`);
+    expect(why[0].why).toContain("from playbook pb:peace-be-still:0123456789ab");
+    expect(why[1].why).not.toContain("pb:");
+  });
+
   it("a post with no receipt is refused by name; her own act is one row with its measure and floor", async () => {
     const bad = await json(await call("/noelle/ledger", post("p6", null)));
     expect(bad).toMatchObject({ written: false, duplicate: false, why: expect.stringMatching(/refused: peace-be-still:instagram:p6:none .*receipt/) });
@@ -570,12 +586,68 @@ describe("privacy before any prompt (G8)", () => {
     expect(ctx.aiMisses).toMatchObject([{ id: "owner-record", last_missed_week: "2026-11-24", rivals: ["rival.example"], cited_sources: ["source.example"] }]);
   });
 
+  it("her Monday memo is screened before it is kept: a private word or personal address keeps its text off the row (the #707 recheck)", async () => {
+    const memo = (text: string) => ({ reads: { weeklyMemo: { draftFor: "Simone", sent: false, text }, sources: {} } });
+    expect((await done({ id: "noelle-TEST-memo-clean-1", slot: "15:00", ...memo("TEST memo: two bets held their floor.") })).status).toBe(201);
+    expect((await done({ id: "noelle-TEST-memo-name-1", slot: "15:01", ...memo("TEST memo: Zebulon liked the post.") })).status).toBe(201);
+    expect((await done({ id: "noelle-TEST-memo-mail-1", slot: "15:02", ...memo("TEST memo: write to test.person@gmail.com") })).status).toBe(201);
+    const stored = async (id: string) => JSON.parse((await rows("SELECT reads FROM noelle_runs WHERE id = ?", id))[0].reads).weeklyMemo;
+    expect(await stored("noelle-TEST-memo-clean-1")).toEqual({ draftFor: "Simone", sent: false, text: "TEST memo: two bets held their floor." });
+    expect(await stored("noelle-TEST-memo-name-1")).toMatchObject({ text: null, held: expect.stringMatching(/^PRIVATE_IN_MEMO 1 private word\(s\) and 0 personal/) });
+    expect(await stored("noelle-TEST-memo-mail-1")).toMatchObject({ text: null, held: expect.stringMatching(/^PRIVATE_IN_MEMO 0 private word\(s\) and 1 personal/) });
+    expect(JSON.stringify(await rows("SELECT reads FROM noelle_runs"))).not.toMatch(/Zebulon|test\.person@gmail/);
+    // no screen to run (no confidential word anywhere) is held, never kept
+    await brain("porch-and-party", PNP.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
+    await brain("friends", FRIENDS.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
+    expect((await done({ id: "noelle-TEST-memo-unread-1", slot: "15:03", ...memo("TEST memo: fine words.") })).status).toBe(201);
+    expect(await stored("noelle-TEST-memo-unread-1")).toMatchObject({ text: null, held: expect.stringMatching(/^PRIVACY_UNREAD/) });
+  });
+
   it("all four growth brains load; a friends owner's name and a P&P customer never reach the context", async () => {
     const ctx = await json(await call("/noelle/context"));
     expect(ctx.businesses.map((b: any) => b.key).sort()).toEqual(["approvalprep", "hicks", "peace-be-still", "porch-and-party"]);
     expect(ctx.businesses.find((b: any) => b.key === "hicks").tier).toBe("search");
     expect(JSON.stringify(ctx)).not.toMatch(/Zebulon|Quarrington|Brindlewood/);
     expect(ctx.businesses.every((b: any) => b.held === null)).toBe(true);
+  });
+
+  it("her sessions' playbooks come in the context, each a Growth entry's text; a private word holds that one by name (phase 3)", async () => {
+    const ctx = await json(await call("/noelle/context"));
+    expect(ctx.playbooks["porch-and-party"].text).toMatch(/^### Porch & Party \(porch-and-party\)\n- Channels: instagram/);
+    expect(ctx.playbooks["porch-and-party"].held).toBe(false);
+    expect(ctx.playbookStops).toEqual(expect.arrayContaining([expect.stringMatching(/^NAMED STOP \[PLAYBOOK_BROKEN\] west-peek: no playbook entry/)]));
+    expect(JSON.stringify(ctx.playbooks)).not.toMatch(/Zebulon|Quarrington|Brindlewood/);
+    // A personal address written unmarked in a playbook holds that playbook only (a name marked private anywhere is cut
+    // by its marks; one written unmarked is public by the privacy rule's own definition, privacy.mjs).
+    await brain("time-2-read", "## Growth\n### Time-2-Read\n- key: time-2-read\n- strategy: TEST write to test.person@gmail.com for a quote\n");
+    const leak = await json(await call("/noelle/context"));
+    expect(leak.playbooks["time-2-read"]).toBeUndefined();
+    expect(leak.playbooks["porch-and-party"]).toBeDefined();
+    expect(leak.playbookStops).toEqual(expect.arrayContaining([expect.stringMatching(/^NAMED STOP \[PRIVATE_IN_PROMPT\] time-2-read: 0 private word\(s\) and 1 personal address/)]));
+    expect(JSON.stringify(leak.playbooks)).not.toMatch(/gmail/);
+  });
+
+  it("her context carries the open bets for the 4-week judging, and the five folded seats' lines for today (phase 3)", async () => {
+    await env.DB.exec(`DELETE FROM growth_bets; DELETE FROM morning_sections WHERE section = 'business_status';`);
+    const bet = (id: string, business: string, verdict: string | null) => env.DB.prepare(`INSERT INTO growth_bets (id, business, channel, number, floor, start_day, judge_day, verdict, playbook_version, run_id, created_at)
+      VALUES (?, ?, 'pinterest', 'TEST clicks', '10', '2026-11-01', '2026-11-29', ?, 'pb:x:abcdefabcdef', 'TEST', ?)`).bind(id, business, verdict, NOW).run();
+    await bet("tb-open", "approvalprep", null); await bet("tb-held", "keepmyproof", "held"); await bet("tb-closed", "approvalprep", "keep");
+    await env.DB.prepare(`INSERT INTO morning_sections (section, job, day, body, status, created_at, updated_at) VALUES ('business_status', 'TEST', ?, ?, 'fresh', ?, ?)`)
+      .bind(dayIdInZone(Date.now()), JSON.stringify({ lines: [{ key: "wkys", text: "Noelle · TEST WKYS: site up" }] }), NOW, NOW).run();
+    const ctx = await json(await call("/noelle/context"));
+    expect(ctx.bets.map((b: any) => b.id).sort()).toEqual(["tb-held", "tb-open"]);
+    expect(ctx.betsUnread).toBeNull();
+    expect(ctx.folded.wkys.line).toBe("Noelle · TEST WKYS: site up");
+    expect(ctx.folded.kdp).toMatchObject({ line: null, why: "no line from duty_business_loop_kdp today" });
+    expect(Object.keys(ctx.folded)).toHaveLength(5);
+  });
+
+  it("no private word known anywhere → every playbook held PRIVACY_UNREAD and none sent", async () => {
+    await brain("porch-and-party", PNP.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
+    await brain("friends", FRIENDS.replace(/ ?<!--\s*confidential\s*-->[^<]*<!--\s*\/confidential\s*-->/, ""));
+    const ctx = await json(await call("/noelle/context"));
+    expect(ctx.playbooks).toEqual({});
+    expect(ctx.playbookStops.some((l: string) => /PRIVACY_UNREAD/.test(l))).toBe(true);
   });
 
   it("no private word known anywhere → every business held PRIVACY_UNREAD, its rulings never sent", async () => {

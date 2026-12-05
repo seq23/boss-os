@@ -9,25 +9,31 @@ import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, exist
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs
-import { VERBS, MAX_REQUESTS, shapeProblem, handle, plan, parseControl, listen } from "../scripts/ops/noelle-broker.mjs";
+import { VERBS, MAX_REQUESTS, shapeProblem, handle, plan, parseControl, listen, RECEIPT_VERBS } from "../scripts/ops/noelle-broker.mjs";
 // @ts-expect-error plain .mjs
 import { FILE_ARGS, request, send } from "../scripts/ops/noelle-broker-client.mjs";
+// @ts-expect-error plain .mjs
+import { HER_REPOS, REPO_BUSINESS } from "../scripts/ops/noelle-guard.mjs";
 import { readControl, applyControl, DEFAULT_CONTROL } from "../src/shared/boss/growth/noelleControl.mjs";
 
-type Call = { cmd: string; args: string[]; cwd?: string; fileRoots?: string | null; files?: Record<string, string> };
+type Call = { cmd: string; args: string[]; cwd?: string; fileRoots?: string | null; files?: Record<string, string>; playbook?: string };
+/** This wake's issued versions (guard/playbooks.json): approvalprep live, keepmyproof held on the map. */
+const AP = "pb:approvalprep:0123456789ab";
+const ISSUED = { runId: "r", playbooks: { approvalprep: { version: AP, held: false }, keepmyproof: { version: "pb:keepmyproof:ba9876543210", held: true } } };
+const RCPT = ["--playbook", AP];
 function deps(control: { state: string; caps?: Record<string, number> } = { state: "run" }, answer = { code: 0, out: "OUTPUT ok" }) {
   const inbox = mkdtempSync(join(tmpdir(), "noelle-inbox-"));
   const calls: Call[] = [];
   const counts = new Map<string, number>();
   return {
-    calls, inbox, repo: "/repo", home: "/home/x",
+    calls, inbox, repo: "/repo", home: "/home/x", issued: () => ISSUED as unknown,
     count: (v?: string) => (v ? (counts.get(v) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0)),
     bump: (v: string) => { counts.set(v, (counts.get(v) ?? 0) + 1); },
     control: async () => ({ caps: {}, ...control }),
-    run: async (cmd: string, args: string[], o: { cwd?: string; fileRoots?: string | null }) => {
+    run: async (cmd: string, args: string[], o: { cwd?: string; fileRoots?: string | null; playbook?: string }) => {
       const files: Record<string, string> = {};
       if (o.fileRoots) for (const a of args) if (a.startsWith(o.fileRoots)) files[a] = readFileSync(a, "utf8");
-      calls.push({ cmd, args, cwd: o.cwd, fileRoots: o.fileRoots, files });
+      calls.push({ cmd, args, cwd: o.cwd, fileRoots: o.fileRoots, files, playbook: o.playbook });
       return answer;
     },
   };
@@ -68,11 +74,13 @@ describe("nothing she types runs as a shell (F2)", () => {
   it("$(…), backticks, ; and < arrive as literal argv for node, never through a shell", async () => {
     const d = deps();
     const evil = ['$(security find-generic-password -s gh:github.com -w)', "`id`", "x; rm -rf ~", "< /etc/passwd"];
-    await handle({ argv: ["notice", ...evil], files: {} }, d);
-    expect(d.calls).toHaveLength(1);
+    await handle({ argv: ["notice", "approvalprep", ...evil.slice(0, 3), ...RCPT], files: {} }, d);
+    await handle({ argv: ["brain", evil[3]!], files: {} }, d);
+    expect(d.calls).toHaveLength(2);
     const c = d.calls[0]!;
     expect(c.cmd).toBe("npm");
-    expect(c.args).toEqual(["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle.mjs", "notice", ...evil]);
+    expect(c.args).toEqual(["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle.mjs", "notice", "approvalprep", ...evil.slice(0, 3)]);
+    expect(d.calls[1]!.args.at(-1)).toBe(evil[3]);
     expect(plan("open-pr", ["a", "b", "c", "d"], { repo: "/r" })).toEqual(["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-github.mjs", "open-pr", "a", "b", "c", "d"], "/r"]);
   });
 });
@@ -80,7 +88,7 @@ describe("nothing she types runs as a shell (F2)", () => {
 describe("files travel as bytes, never as her paths (F9)", () => {
   it("open-pr's body reaches the verb as the broker's own copy in its inbox, and the copy is gone after", async () => {
     const d = deps();
-    await handle({ argv: ["open-pr", "search-loop", "noelle/x", "TEST", "/Users/x/Work/noelle/body.md"], files: { "3": b64("TEST body\n") } }, d);
+    await handle({ argv: ["open-pr", "search-loop", "noelle/x", "TEST", "/Users/x/Work/noelle/body.md", ...RCPT], files: { "3": b64("TEST body\n") } }, d);
     const c = d.calls[0]!;
     const path = c.args[c.args.length - 1]!;
     expect(path.startsWith(d.inbox)).toBe(true);
@@ -91,8 +99,8 @@ describe("files travel as bytes, never as her paths (F9)", () => {
   });
   it("a missing or oversized file is refused before anything runs", async () => {
     const d = deps();
-    expect((await handle({ argv: ["backlinks", "approvalprep", "x.json"], files: {} }, d)).out).toMatch(/BROKER_FILE/);
-    expect((await handle({ argv: ["backlinks", "approvalprep", "x.json"], files: { "1": b64("x".repeat(200_001)) } }, d)).out).toMatch(/BROKER_FILE/);
+    expect((await handle({ argv: ["backlinks", "approvalprep", "x.json", ...RCPT], files: {} }, d)).out).toMatch(/BROKER_FILE/);
+    expect((await handle({ argv: ["backlinks", "approvalprep", "x.json", ...RCPT], files: { "1": b64("x".repeat(200_001)) } }, d)).out).toMatch(/BROKER_FILE/);
     expect(d.calls).toEqual([]);
   });
   it("the client reads her file once, itself; a link she swaps in later reaches nothing outside", () => {
@@ -121,7 +129,7 @@ describe("Simone's control comes first, and fails closed (F6)", () => {
   });
   it("her caps only lower the broker's: requests and PRs", async () => {
     const d = deps({ state: "run", caps: { requestsPerRun: 2, prsPerRun: 1 } });
-    const pr = { argv: ["open-pr", "search-loop", "noelle/x", "t", "b.md"], files: { "3": b64("b") } };
+    const pr = { argv: ["open-pr", "search-loop", "noelle/x", "t", "b.md", ...RCPT], files: { "3": b64("b") } };
     expect((await handle(pr, d)).code).toBe(0);
     expect((await handle(pr, d)).out).toMatch(/PR_CAP/);
     expect((await handle({ argv: ["brain", "spry"], files: {} }, d)).code).toBe(0);
@@ -174,5 +182,58 @@ describe("over a real socket, client to broker", () => {
     expect(down.code).toBe(3);
     expect(down.out).toMatch(/NAMED STOP \[BROKER_DOWN\]/);
     mkdirSync(join(dir, "x"));
+  });
+});
+
+describe("version receipts: every outward act carries the playbook version issued at this wake (Noelle phase 3, step 4)", () => {
+  const bet = (o: Record<string, unknown>) => ({ "0": b64(JSON.stringify(o)) });
+  it("an act with this wake's live version runs, with the receipt stripped and handed on as NOELLE_PLAYBOOK", async () => {
+    const d = deps();
+    const r = await handle({ argv: ["ledger", "approvalprep", "pinterest", "post", "pin-1", ...RCPT], files: {} }, d);
+    expect(r.code).toBe(0);
+    expect(d.calls[0]!.args.slice(-5)).toEqual(["ledger", "approvalprep", "pinterest", "post", "pin-1"]);
+    expect(d.calls[0]!.playbook).toBe(AP);
+    expect((await handle({ argv: ["bet", "b.json", ...RCPT], files: bet({ action: "open", business: "approvalprep", playbook: AP }) }, d)).code).toBe(0);
+    expect((await handle({ argv: ["threads-post", ...RCPT], files: {} }, d)).code).toBe(0);
+    expect(d.calls).toHaveLength(3);
+  });
+  it("refuses, and runs nothing, on a missing, malformed, unissued, held, other-business or unread receipt", async () => {
+    const d = deps();
+    const cases: [string[], Record<string, string>, RegExp][] = [
+      [["notice", "approvalprep", "w", "x", "https://a.b"], {}, /PLAYBOOK_RECEIPT.*--playbook/],
+      [["notice", "approvalprep", "w", "x", "https://a.b", "--playbook", "pb:approvalprep:XYZ"], {}, /PLAYBOOK_RECEIPT.*pb:<business>/],
+      [["notice", "approvalprep", "w", "x", "https://a.b", "--playbook", "pb:approvalprep:000000000000"], {}, /PLAYBOOK_RECEIPT.*not issued/],
+      [["notice", "dream-wedding", "w", "x", "https://a.b", "--playbook", "pb:dream-wedding:0123456789ab"], {}, /PLAYBOOK_RECEIPT.*not issued/],
+      [["notice", "keepmyproof", "w", "x", "https://a.b", "--playbook", "pb:keepmyproof:ba9876543210"], {}, /PLAYBOOK_HELD/],
+      [["notice", "dream-wedding", "w", "x", "https://a.b", ...RCPT], {}, /PLAYBOOK_RECEIPT.*approvalprep's/],
+      [["backlinks", "dream-wedding", "x.json", ...RCPT], { "1": b64("[]") }, /PLAYBOOK_RECEIPT.*approvalprep's/],
+      [["bet", "b.json", ...RCPT], bet({ action: "open", business: "dream-wedding", playbook: AP }), /PLAYBOOK_RECEIPT.*bet opens/],
+      [["bet", "b.json", ...RCPT], bet({ action: "judge", id: "x", playbook: "pb:approvalprep:000000000000" }), /PLAYBOOK_RECEIPT.*same version/],
+      [["open-pr", "search-loop", "noelle/x", "t", "b.md"], { "3": b64("b") }, /PLAYBOOK_RECEIPT/],
+      // the #707 review's note: an open-pr is tied to the receipt's business (REPO_BUSINESS), never any repo of hers
+      [["open-pr", "keepmyproof", "noelle/x", "t", "b.md", ...RCPT], { "3": b64("b") }, /PLAYBOOK_RECEIPT.*approvalprep's, but keepmyproof is keepmyproof's repo/],
+      [["open-pr", "hicks-consulting-canonical", "noelle/x", "t", "b.md", ...RCPT], { "3": b64("b") }, /PLAYBOOK_RECEIPT.*hicks's repo/],
+      [["open-pr", "boss-os", "noelle/x", "t", "b.md", ...RCPT], { "3": b64("b") }, /PLAYBOOK_RECEIPT.*no business's repo/],
+    ];
+    for (const [argv, files, want] of cases) expect((await handle({ argv, files }, d)).out, argv.join(" ")).toMatch(want);
+    const unread = { ...deps(), issued: () => null };
+    expect((await handle({ argv: ["notice", "approvalprep", "w", "x", "https://a.b", ...RCPT], files: {} }, unread)).out).toMatch(/PLAYBOOK_RECEIPT.*fail closed/);
+    expect(d.calls).toHaveLength(0);
+    expect(unread.calls).toHaveLength(0);
+  });
+  it("open-pr runs on the receipt's own repo, and on the shared Search Loop engine for any live business", async () => {
+    const d = deps();
+    expect((await handle({ argv: ["open-pr", "approvalprep", "noelle/x", "t", "b.md", ...RCPT], files: { "3": b64("b") } }, d)).code).toBe(0);
+    expect((await handle({ argv: ["open-pr", "search-loop", "noelle/x", "t", "b.md", ...RCPT], files: { "3": b64("b") } }, d)).code).toBe(0);
+    expect(d.calls.map((c) => c.args[c.args.indexOf("open-pr") + 1])).toEqual(["approvalprep", "search-loop"]);
+  });
+  it("every repo she may open a PR on has its business named", () => {
+    expect(Object.keys(REPO_BUSINESS).sort()).toEqual([...HER_REPOS].sort());
+  });
+  it("reads that act on nothing outward need no receipt", async () => {
+    const d = deps();
+    expect((await handle({ argv: ["brain", "spry"], files: {} }, d)).code).toBe(0);
+    expect(d.calls[0]!.playbook).toBeUndefined();
+    expect(RECEIPT_VERBS).toEqual(["notice", "ledger", "bet", "backlinks", "open-pr", "threads-post"]);
   });
 });

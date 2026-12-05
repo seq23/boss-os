@@ -129,10 +129,46 @@ for (const [scheme, width] of [["light", 390], ["dark", 390], ["light", 320]] as
     await card.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath(`growth-playbooks-${width}-${scheme}.png`), fullPage: true });
     await page.getByTestId("growth-tab-bets").click();
-    await expect(page.getByTestId("growth-bets-summary")).toHaveText("No bets yet: the bet log arrives with phase 3 of the Noelle plan.");
-    await expect(page.getByTestId("growth-bets").locator("tbody tr")).toHaveCount(0);
+    await expect(page.getByTestId("growth-bets-summary")).toHaveText("No bets yet: Noelle writes each bet here when she starts it.");
+    await expect(page.getByTestId("growth-bet")).toHaveCount(0);
     await expectNoSidewaysScroll(page);
     await page.screenshot({ path: info.outputPath(`growth-bets-${width}-${scheme}.png`), fullPage: true });
+    expect(errors).toEqual([]);
+  });
+}
+
+/**
+ * THE BETS TAB WITH A REAL BET (Noelle phase 3, 4 Dec 2026). A marked TEST bet is written through her real route
+ * (POST /api/boss/growth/noelle/bet, the machine token, a playbook receipt), then the tab shows it in the agreed
+ * columns: business, number, floor, start, judge date, "running". 320 px and 390 px, light and dark; runs after the
+ * empty-state journeys above (one worker, one local D1, in file order).
+ */
+for (const [scheme, width] of [["light", 320], ["dark", 320], ["light", 390], ["dark", 390]] as const) {
+  test(`Growth Bets tab with a TEST bet at ${width} px (${scheme})`, async ({ page }, info) => {
+    const errors: string[] = [];
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.setViewportSize({ width, height: PHONE.height });
+    await unlock(page);
+    const { data: { token } } = await (await page.request.post("/api/boss/open-loops/intake-token")).json();
+    const wrote = await page.request.post("/api/boss/growth/noelle/bet", { headers: { Authorization: `Bearer ${token}` }, data: {
+      action: "open", run: "noelle-TEST-e2e", business: "keepmyproof", playbook: "pb:keepmyproof:abcdefabcdef",
+      channel: "TEST search pages", number: "TEST sign-ups a week", floor: "TEST 5 a week" } });
+    const res = (await wrote.json()).data;
+    // the first journey opens it; the rest find it open (one open bet per business), never a second row
+    expect(res.written || /BET_OPEN/.test(res.why)).toBe(true);
+    await tab(page, "Growth");
+    await page.getByTestId("growth-tab-bets").click();
+    await expect(page.getByTestId("growth-bets-summary")).toHaveText("1 bet");
+    const row = page.getByTestId("growth-bet");
+    await expect(row).toHaveCount(1);
+    await expect(row.locator("h2")).toHaveText("KeepMyProof · running");
+    for (const text of ["TEST search pages", "TEST sign-ups a week", "TEST 5 a week", "Judge date"]) await expect(row).toContainText(text);
+    // every line of the card sits inside the screen: nothing of the bet is off to the right
+    const box = await row.boundingBox();
+    expect(box && box.x + box.width).toBeLessThanOrEqual(width);
+    await expectNoSidewaysScroll(page);
+    await page.screenshot({ path: info.outputPath(`growth-bets-row-${width}-${scheme}.png`), fullPage: true });
     expect(errors).toEqual([]);
   });
 }

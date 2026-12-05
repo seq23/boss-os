@@ -1060,7 +1060,7 @@ else waits for a reviewer or Sequoia. PRs she opened before 29 Nov 2026 are not 
 
 ## Noelle, the Growth Director
 
-Noelle runs as Claude Code with the persona in `scripts/ops/noelle/persona.md`. The persona directs
+Noelle runs as Claude Code with her charter, `scripts/ops/noelle/charter.md` (it replaced the persona on 4 Dec 2026), plus each session's playbook. The charter directs
 her to read the [site rules](../../scripts/ops/noelle/sites.md) each run for her remit and client
 approvals. She chooses growth bets by weighing cost against likely sales within the ask-first rules.
 The launcher holds scheduled and called runs until November 28, 2026 at midnight Central. After the

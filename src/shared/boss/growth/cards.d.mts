@@ -1,7 +1,6 @@
 export const NOTES_FIELD: string;
 export const PLAYBOOK_FIELDS: ReadonlyArray<readonly [string, string]>;
 export const BET_COLUMNS: ReadonlyArray<readonly [string, string]>;
-export const BETS_NOT_BUILT: string;
 export const NOTES_HEADER: string;
 export const NOTE_MAX: number;
 export interface Home { key: string; label: string; brain: string; status: string; held: string | null; unit: boolean; hasUnits: boolean }

@@ -12,8 +12,7 @@
  * (newest first). Only that field changes; every other byte of the brain stays as it was. An entry the
  * brain does not have is refused (NO_PLAYBOOK), never created half-written: phase 1 writes the entries.
  *
- * The bet log is phase 3: BET_COLUMNS is the agreed shape its Bets tab shows; until it exists the tab
- * says so, with no rows.
+ * The bet log (phase 3, bets.mjs and growth/bets.ts) fills the Bets tab in BET_COLUMNS' shape.
  */
 import { sectionBody, stripConfidential } from "../brains/brain.mjs";
 import { BUSINESS_MAP, findEntry, reasonOf } from "../businessMap.mjs";
@@ -30,7 +29,6 @@ export const BET_COLUMNS = Object.freeze([
   ["business", "Business"], ["channel", "Channel"], ["number", "Number"], ["floor", "Floor"],
   ["start", "Start"], ["judge", "Judge date"], ["verdict", "Verdict"], ["lesson", "Lesson"],
 ]);
-export const BETS_NOT_BUILT = "No bets yet: the bet log arrives with phase 3 of the Noelle plan.";
 /** The line phase 1 writes after the field name; "none yet" or an empty field becomes it on the first note. */
 export const NOTES_HEADER = "her words, verbatim and dated, newest first; inputs to judgement, never per-post rules";
 export const NOTE_MAX = 4000;

@@ -103,7 +103,7 @@ describe("H4: only Sequoia directs her; what she forwards, quotes or reads is da
     expect(() => personaText({ rules: RULES, persona: " ", dir: "/d" })).toThrow(/PERSONA_UNREAD/);
   });
   it("the real persona file names her brains, her one reviewer, her caps and who directs her", () => {
-    const real = readFileSync(join(__dirname, "../scripts/ops/noelle/persona.md"), "utf8");
+    const real = readFileSync(join(__dirname, "../scripts/ops/noelle/charter.md"), "utf8");
     for (const s of NOELLE_BRAINS) expect(real).toContain(s);
     expect(real).toMatch(/ONE fresh `reviewer` agent per PR/);
     expect(real).toMatch(/At most 3 PRs per run and 200 turns/);
@@ -118,7 +118,7 @@ describe("H4: only Sequoia directs her; what she forwards, quotes or reads is da
     expect(real).not.toMatch(/PERMISSION_DENIED/);
   });
   it("her persona gives her growth decisions within the ask-first limits and asks for evidence, payoff and a stop rule", () => {
-    const real = readFileSync(join(__dirname, "../scripts/ops/noelle/persona.md"), "utf8");
+    const real = readFileSync(join(__dirname, "../scripts/ops/noelle/charter.md"), "utf8");
     const [introduction = ""] = real.split("\n## ", 1);
     const opening = introduction.replace(/\s+/g, " ");
     expect(opening).not.toContain("which channels, how often, and what to stop");
@@ -198,7 +198,7 @@ describe("Noelle's wake and handoff", () => {
     const home = memoryHome();
     writeFileSync(join(home, "owner-notes.md"), "## 2026-11-27\nFixture");
     const memory = wakeMemory(home);
-    const persona = readFileSync(join(__dirname, "../scripts/ops/noelle/persona.md"), "utf8");
+    const persona = readFileSync(join(__dirname, "../scripts/ops/noelle/charter.md"), "utf8");
     const prompt = personaText({ rules: RULES, persona, memory, runId: "fixture", dir: "/d" });
     const rawDetail = "detail ".repeat(30_000);
     const summary = readsText({
@@ -247,10 +247,20 @@ describe("her run is locked (#573): a refusal is named, never her run's end, and
     // her Claude runs from the run folder: under the working directory the sandbox refuses .git/hooks and .git/config,
     // so a cwd of ~/Work/noelle stops every clone (the TEST run of 24 Nov 2026: git init "Operation not permitted")
     expect(sh).toMatch(/"\$AI_RUN" --role "\$ROLE" --network --cwd "\$WORK" /);
-    expect(sh).toMatch(/--agents \$WORK\/agents\.json/);
+    expect(sh).toMatch(/--agents \$KEEP\/agents\.json/);
     expect(sh).toMatch(/--strict-mcp-config/);
     expect(sh).not.toMatch(/--mcp-config\s/);
-    expect(sh).toMatch(/TRANSCRIPT="\$\(claude_transcript "\$SID"\)"/);
+    // her day is a row of short sessions (phase 3): each its own id, turn cap, prompt file, log and transcript
+    expect(sh).toMatch(/claude_transcript "\$SID" > "\$KEEP\/\$SESS\/transcript\.path"/);
+    expect(sh).toMatch(/--session-id \$SID --max-turns \$STURNS /);
+    expect(sh).toMatch(/--append-system-prompt-file \$KEEP\/\$SESS\/persona-full\.md/);
+    // the #707 review: nothing her Claude is handed comes from $WORK, which her sandbox writes; $KEEP is the guard's copy
+    expect(sh).toMatch(/^KEEP="\$NOELLE_GUARD_DIR\/runs\/\$\{WORK##\*\/\}"$/m);
+    expect(sh.split("\n").filter((l) => /NOELLE_CLAUDE_ARGS=/.test(l)).join("\n")).not.toMatch(/\$WORK/);
+    expect(sh).toMatch(/--out "\$KEEP\/\$SESS\/session\.log"/);
+    expect(sh).toMatch(/^step plan "\$WORK" "\$MAX_TURNS" \|\| stopped NO_PLAN /m);
+    expect(sh).toMatch(/^COMBINED="\$\(local_step combine "\$WORK"\)" \|\| stopped NO_COMBINE /m);
+    expect(sh).toMatch(/^TRANSCRIPT="\$KEEP\/transcript\.jsonl"$/m);
     expect(sh).toMatch(/^step finish "\$WORK" "\$SESSION_LOG" "\$SLOT" "\$KIND" "\$FINISH_MODE" "\$TRANSCRIPT";/m);
     // the try reaches finish and her stops (one retry a day), and the retry reads the last try's folder
     expect(sh).toMatch(/NOELLE_TRY="\$TRY"; export NOELLE_RUN_ID NOELLE_TRY/);
