@@ -15,9 +15,9 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "u
 
 describe("one address per teammate's page (item 4, main's shape)", () => {
   it("is /?tab=team&agent=<id>, and ☰ More's faces push it", () => {
-    expect(agentHref("emp_growth")).toBe("/?tab=team&agent=emp_growth");
+    expect(agentHref("emp_growth")).toBe("?tab=team&agent=emp_growth");
     expect(tabHref("today")).toBe("/");
-    expect(tabHref("growth")).toBe("/?tab=growth");
+    expect(tabHref("growth")).toBe("?tab=growth");
     expect(read("src/client/boss/App.tsx")).toMatch(/<TeamFaces onOpen=\{\(id\) => \{ close\(\); setSettingsOpen\(false\); go\(agentHref\(id\)\); \}\} \/>/);
   });
   it("the agent page is titled with her name and has one Back: the shell's is hidden there", () => {

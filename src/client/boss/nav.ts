@@ -67,8 +67,8 @@ export const taskHref = (id: string) => `/?task=${encodeURIComponent(id)}`;
 export const employeeHref = (id: string) => `/?employee=${encodeURIComponent(id)}`;
 
 /** A teammate's own page (5 Dec 2026): Team reads `agent` from the address; ☰ More's faces push it. */
-export const agentHref = (id: string) => `/?tab=team&agent=${encodeURIComponent(id)}`;
+export const agentHref = (id: string) => `?tab=team&agent=${encodeURIComponent(id)}`; // relative, like Team's own push: the app may sit under a path
 /** The address a tab tap writes: Today is "/", every other tab "/?tab=<id>". */
-export const tabHref = (tab: string) => (tab === "today" ? "/" : `/?tab=${encodeURIComponent(tab)}`);
+export const tabHref = (tab: string) => (tab === "today" ? "/" : `?tab=${encodeURIComponent(tab)}`);
 
 export const commandHref = (id: string) => `/?command=${encodeURIComponent(id)}`;
