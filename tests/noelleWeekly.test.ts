@@ -1,0 +1,159 @@
+/**
+ * Noelle's week (her ruling 5 Dec 2026): one weekly expert run per business, the expert panel, the market read with
+ * the rival watch, her narrowed asks, the FYI card and her reply. Fixtures are invented; no brain text.
+ */
+import { describe, expect, it } from "vitest";
+import { buildScorecard, sourceRow, finalize, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, NOELLE_MODE, HARD_ASKS } from "../src/shared/boss/growth/weekly.mjs";
+import { addNote, applyStrategy, growthCards } from "../src/shared/boss/growth/cards.mjs";
+import { parseRoster, parseChannels } from "../src/shared/boss/growth/roster.mjs";
+// @ts-expect-error plain .mjs script, no types
+import { runWeek } from "../scripts/ops/noelle-weekly.mjs";
+// @ts-expect-error plain .mjs script, no types
+import { tickDecision } from "../scripts/ops/noelle.mjs";
+// @ts-expect-error plain .mjs script, no types
+import { checkReceipt } from "../scripts/ops/noelle-broker.mjs";
+
+const PLAYBOOK = [
+  "### Test App", "- key: test-app", "- strategy: help night-shift workers keep proof of hours", "- customer: hourly workers", "- channels: pinterest [pin] · search [page]",
+  "- current bet: 20 sign-ups from search", "- Season: tax season from 15 Jan", "- Sequoia's notes (her words, dated, newest first; inputs, never per-post rules):", "  - 2026-12-01: push Spanish harder",
+].join("\n");
+const ROSTER = [{ key: "test-app", label: "Test App", tier: "full", channels: parseChannels("pinterest [pin] · search [page]"), problems: [], paused: null }];
+const TODAY = "2026-12-06";
+const MAP = { businesses: [{ key: "test-co", label: "TEST Co", brain: "b", status: "live", lead: "Noelle", units: [{ key: "test-app", label: "Test App", status: "live", lead: "Noelle" }] }] };
+const cardOf = (md: string) => growthCards({ b: { md } }, MAP).find((c: any) => c.key === "test-app")!;
+const good = { id: "o1", channel: "search", format: "page", engine: "search-loop", what: "5 Spanish question pages", count: 5, inputs: ["12 autocomplete phrases"] };
+const rivalTest = { id: "t1", what: "copy Rival A's free checklist hook", win: "40 checklist downloads from 1,000 visits", read_on: "2026-12-20", kind: "copy-rival", rival_evidence: "Rival A's pricing page: free checklist" };
+const PASS = { verdict: "PASS", changes: [], block: [] };
+const plan = (over: any = {}) => ({ summary: "s", orders: [good], tests: [rivalTest], strategy: {}, needs_her: [], sided: [], ...over });
+const allPass = (draft: any) => Object.fromEntries(panelFor(draft, "test-app").map((p) => [p.id, PASS]));
+
+describe("the scorecard: unread is never blank", () => {
+  it("names an empty answer and a failed read 'not read: why', never 0 or blank", () => {
+    expect(sourceRow("x", "X", { items: [] })).toMatchObject({ read: false, why: "it answered with nothing" });
+    expect(sourceRow("x", "X", { error: "403" })).toMatchObject({ read: false, why: "403" });
+    expect(sourceRow("x", "X", undefined)).toMatchObject({ read: false, why: "no reader ran" });
+    const sc = buildScorecard({ business: "test-app", today: TODAY, market: { autocomplete: { items: ["a"] } }, rivals: [{ name: "R", parts: { site: { items: ["title: R"] } } }, { name: "S", parts: {} }, { name: "T", parts: {} }] });
+    expect(sc.sources.find((s: any) => s.id === "gsc")).toMatchObject({ read: false });
+    expect(sc.rivals[1]).toMatchObject({ read: false, why: "no part of it could be read" });
+  });
+  it("RIVALS_NOT_READ when the rival step reads nothing", () => {
+    const sc = buildScorecard({ business: "test-app", today: TODAY, market: { autocomplete: { items: ["a"] } }, rivals: [{ name: "R", parts: {} }] });
+    expect(sc.stops.join(" ")).toMatch(/RIVALS_NOT_READ/);
+  });
+});
+
+describe("the panel", () => {
+  it("has a customer pass and one channel pass per channel; a skipped one is named", () => {
+    const d = plan({ orders: [good, { ...good, id: "o2", channel: "pinterest", engine: "pin-queue" }] });
+    const ids = panelFor(d, "test-app").map((p) => p.id);
+    expect(ids).toEqual(expect.arrayContaining(["strategy", "customer", "brand", "pricing", "risk", "data", "devil", "channel:search", "channel:pinterest"]));
+    const v = allPass(d); delete v.customer;
+    expect(panelMissing(d, "test-app", v)).toEqual(["customer"]);
+  });
+  it("reads PASS or CHANGE; a CHANGE with no change, or prose, is not read", () => {
+    expect(readVerdict('{"verdict":"CHANGE","changes":[{"item":"o1","change":"add TikTok"}]}')?.verdict).toBe("CHANGE");
+    expect(readVerdict('{"verdict":"CHANGE","changes":[]}')).toBeNull();
+    expect(readVerdict("looks good")).toBeNull();
+  });
+});
+
+describe("finalize: the hard lines", () => {
+  const go = (p: any, verdicts?: any) => finalize({ plan: p, verdicts: verdicts ?? allPass(p), business: "test-app", roster: ROSTER, approved: ROSTER[0]!.channels, today: TODAY });
+  it("a Risk block stops that item only; an unread Risk pass clears nothing", () => {
+    const p = plan({ orders: [good, { ...good, id: "o2" }] });
+    const v = { ...allPass(p), risk: { verdict: "CHANGE", changes: [{ item: "o2", change: "x" }], block: [{ item: "o2", why: "copies the rival's tagline" }] } };
+    const f = go(p, v);
+    expect(f.orders.map((o: any) => o.id)).toEqual(["o1"]);
+    expect(f.blocked[0]).toMatchObject({ id: "o2", why: "copies the rival's tagline" });
+    const none = go(p, { ...allPass(p), risk: null });
+    expect(none.orders).toEqual([]); expect(none.tests).toEqual([]);
+  });
+  it("her yes only for money, a new email type and client sites; a new channel is Noelle's, reported; a new account is one click", () => {
+    expect([...HARD_ASKS]).toEqual(["money", "new-email-type", "client-site"]);
+    const f = go(plan({ orders: [good, { ...good, id: "o2", hard_ask: "money", what: "boost a pin" }, { ...good, id: "o3", channel: "tiktok", format: "reel", engine: "buffer", new_account: true }] }));
+    expect(f.needsHer).toEqual([{ ask: "boost a pin", kind: "money" }]);
+    expect(f.orders.map((o: any) => o.id)).toEqual(["o1", "o3"]);
+    expect(f.newChannels).toEqual(["tiktok"]);
+    expect(f.clicks[0]).toMatch(/sign-up page is ready/);
+    const client = finalize({ plan: plan(), verdicts: allPass(plan()), business: "hicks", roster: [], approved: [], today: TODAY });
+    expect(client.needsHer[0].kind).toBe("client-site");
+  });
+  it("refuses an order that cites no input, and stops a focus week with no rival-tied test", () => {
+    const f = finalize({ plan: plan({ orders: [{ ...good, inputs: [] }], tests: [{ ...rivalTest, kind: "own", rival_evidence: null }] }), verdicts: allPass(plan()), business: "keepmyproof", roster: ROSTER, approved: [], today: TODAY });
+    expect(f.refused[0].why).toMatch(/cites no input/);
+    expect(f.stops.join(" ")).toMatch(/NO_RIVAL_TEST/);
+  });
+  it("the Data pass's refusal keeps a small-sample Learned line out", () => {
+    const p = plan({ strategy: { learned: ["pins win (3 saves)"], why: "w" } });
+    const f = go(p, { ...allPass(p), data: { verdict: "CHANGE", changes: [{ item: "learned", change: "too few" }], block: [{ item: "learned", why: "3 saves is noise" }] } });
+    expect(f.strategy.learned).toBeUndefined();
+    expect(f.refused[0].why).toMatch(/3 saves is noise/);
+  });
+});
+
+describe("the card and her reply", () => {
+  it("shows orders with their inputs, tests, disagreements and TEST marks; her reply files word for word", () => {
+    const p = plan({ sided: [{ item: "o1", with: "customer", against: "channel:search", why: "buyers search in Spanish" }] });
+    const v = { ...allPass(p), "channel:search": { verdict: "CHANGE", changes: [{ item: "o1", change: "English first" }], block: [] } };
+    const f = finalize({ plan: p, verdicts: v, business: "test-app", roster: ROSTER, approved: ROSTER[0]!.channels, today: TODAY });
+    const sc = buildScorecard({ business: "test-app", today: TODAY, market: {}, rivals: [] });
+    const card = renderCard({ label: "Test App", business: "test-app", week: "2026-12-07", final: f, scorecard: sc, verdicts: v, test: true });
+    const t = cardText(card);
+    expect(card.subject).toMatch(/^TEST — .*\[nw test-app\]$/);
+    expect(t).toContain("from 12 autocomplete phrases");
+    expect(t).toContain("o1: sided with customer over channel:search — buyers search in Spanish");
+    expect(t).toContain("not read: no reader ran");
+    const n = replyNote({ subject: `Re: ${card.subject}`, body: "no, push Spanish harder\n\nOn Sun, Dec 6, 2026 at 6:01 PM Simone wrote:\n> Noelle's week" });
+    expect(n).toEqual({ business: "test-app", words: "no, push Spanish harder" });
+    expect(replyNote({ subject: "Re: hello", body: "x" })).toBeNull();
+    const md = `# B\n\n## Growth\n\n${PLAYBOOK}\n\n## Other\n`;
+    expect(addNote(md, cardOf(md), n!.words, "2026-12-07", MAP).md).toContain("  - 2026-12-07: no, push Spanish harder");
+  });
+  it("applies her own strategy edit to Learned, the current bet and channels only", () => {
+    const md = `# B\n\n## Growth\n\n${PLAYBOOK}\n- learned: none yet\n\n## Other\n`;
+    const e = applyStrategy(md, cardOf(md), { learned: ["Spanish pages got 3x the clicks over 400 impressions"], current_bet: "30 sign-ups from Spanish search" }, "2026-12-07", MAP);
+    expect(e.changed.sort()).toEqual(["current bet", "learned"]);
+    expect(e.md).toContain("- current bet: 30 sign-ups from Spanish search");
+    expect(e.md).toContain("  - 2026-12-07: Spanish pages got 3x the clicks over 400 impressions");
+    expect(e.md).toContain("  - 2026-12-01: push Spanish harder");
+  });
+});
+
+describe("runWeek end to end (fake models and network)", () => {
+  const ctx = { playbooks: { "test-app": { label: "Test App", text: PLAYBOOK } }, results: ["test-app pinterest: 120 impressions"], bets: [] };
+  const ok = (body: any) => ({ ok: true, status: 200, text: async () => (typeof body === "string" ? body : JSON.stringify(body)) });
+  const fetchAll = async (url: string) => (url.includes("suggestqueries") ? ok(["q", ["q spanish", "q free"]]) : url.includes("/pricing") ? ok("from $9/mo") : url.includes("itunes") ? ok({}) : url.endsWith("/") ? ok("<title>Rival</title>") : ({ ok: false, status: 404, text: async () => "" }));
+  const fetchNone = async () => ({ ok: false, status: 403, text: async () => "" });
+  const ask = (draft: any) => async (x: any) => {
+    if (x.kind === 3) return { text: JSON.stringify({ seeds: ["proof of hours"], rivals: [{ name: "A", site: "a.example" }, { name: "B", site: "b.example" }, { name: "C", site: "c.example" }] }) };
+    if (/growth panel/.test(x.instruction)) return { text: JSON.stringify(PASS) };
+    return { text: JSON.stringify(draft) };
+  };
+  const deps = (over: any = {}) => ({ ask: ask(plan()), fetchImpl: fetchAll, context: ctx, roster: ROSTER, today: TODAY, dry: true, ...over });
+  it("a dry run decides the week and writes nothing live", async () => {
+    let posted = 0;
+    const r = await runWeek("test-app", deps({ post: async () => { posted++; return {}; } }));
+    expect(r.final.orders.map((o: any) => o.id)).toEqual(["o1"]);
+    expect(posted).toBe(0);
+    expect(r.scorecard.rivals.filter((x: any) => x.read).length).toBe(3);
+  });
+  it("the rival step reading nothing is a stop, never a clean run", async () => {
+    const r = await runWeek("test-app", deps({ fetchImpl: fetchNone }));
+    expect((r.stops ?? []).join(" ")).toMatch(/RIVALS_NOT_READ/);
+  });
+  it("a skipped customer pass stops the week before anything is decided", async () => {
+    const r = await runWeek("test-app", deps({ skipPass: "customer" }));
+    expect(r.final).toBeUndefined();
+    expect(r.stops.join(" ")).toMatch(/PANEL_INCOMPLETE.*customer/);
+  });
+});
+
+describe("the switch (flags, never deletions)", () => {
+  it("daily sessions and receipts are off; Sunday is the week", () => {
+    expect(NOELLE_MODE).toEqual({ weekly: true, dailySessions: false, receipts: false });
+    expect(tickDecision({ day: "2026-12-07", now: "20:50", nowMs: Date.parse("2026-12-08T02:50:00Z"), mark: null, env: { NOELLE_START_AT: "2026-01-01T00:00:00Z" } as any })).toMatchObject({ run: false });
+    const sun = tickDecision({ day: "2026-12-06", now: "20:59", nowMs: Date.parse("2026-12-07T02:59:00Z"), mark: null, env: { NOELLE_START_AT: "2026-01-01T00:00:00Z" } as any });
+    expect(sun.run === false ? sun.why : sun.kind).not.toMatch(/daily sessions are off/);
+    expect(checkReceipt({ argv: ["notice", "test-app", "w"] } as any, null)).toEqual({ argv: ["notice", "test-app", "w"], version: null });
+  });
+});

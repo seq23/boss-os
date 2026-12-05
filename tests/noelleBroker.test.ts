@@ -26,7 +26,7 @@ function deps(control: { state: string; caps?: Record<string, number> } = { stat
   const calls: Call[] = [];
   const counts = new Map<string, number>();
   return {
-    calls, inbox, repo: "/repo", home: "/home/x", issued: () => ISSUED as unknown,
+    calls, inbox, repo: "/repo", home: "/home/x", issued: () => ISSUED as unknown, mode: { weekly: false, dailySessions: true, receipts: true }, // the daily path (switched off 5 Dec 2026) under test
     count: (v?: string) => (v ? (counts.get(v) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0)),
     bump: (v: string) => { counts.set(v, (counts.get(v) ?? 0) + 1); },
     control: async () => ({ caps: {}, ...control }),

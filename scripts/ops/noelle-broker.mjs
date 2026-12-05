@@ -25,6 +25,7 @@
  *                                            (her sandbox cannot read this repo, so it imports nothing from it)
  */
 import { execFile } from "node:child_process";
+import { NOELLE_MODE } from "../../src/shared/boss/growth/weekly.mjs";
 import { createServer } from "node:net";
 import { appendFileSync, chmodSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -79,9 +80,11 @@ export const RECEIPT_VERBS = Object.freeze(["notice", "ledger", "bet", "backlink
 const RECEIPT_RE = VERSION_RE;
 
 /** { argv (receipt stripped), version } or { refusal }. `issued` is guard/playbooks.json parsed, or null when unread. */
-export function checkReceipt(req, issued) {
+export function checkReceipt(req, issued, mode = NOELLE_MODE) {
   const [verb, ...args] = req.argv;
   if (!RECEIPT_VERBS.includes(verb)) return { argv: req.argv, version: null };
+  // Switched off with the daily sessions (her ruling 5 Dec 2026; a flag, kept): a receipt given is passed on, none is asked.
+  if (!mode.receipts) return args.at(-2) === "--playbook" ? { argv: [verb, ...args.slice(0, -2)], version: VERSION_RE.test(String(args.at(-1))) ? args.at(-1) : null } : { argv: req.argv, version: null };
   const refuse = (why) => ({ refusal: stopLine("PLAYBOOK_RECEIPT", `${verb}: ${why}`) });
   if (args.length < 2 || args.at(-2) !== "--playbook") return refuse("add --playbook <the version your session was handed> as the last two arguments");
   const version = args.at(-1);
@@ -162,7 +165,7 @@ export function plan(verb, args, { repo = REPO } = {}) {
  * Returns {code, out}.
  */
 export async function handle(raw, deps) {
-  const receipt = raw && Array.isArray(raw.argv) && raw.argv.every((a) => typeof a === "string") ? checkReceipt(raw, (deps.issued ?? (() => null))()) : { argv: raw?.argv, version: null };
+  const receipt = raw && Array.isArray(raw.argv) && raw.argv.every((a) => typeof a === "string") ? checkReceipt(raw, (deps.issued ?? (() => null))(), deps.mode ?? NOELLE_MODE) : { argv: raw?.argv, version: null };
   if (receipt.refusal) return { code: 2, out: receipt.refusal };
   const req = receipt.version ? { ...raw, argv: receipt.argv } : raw;
   const bad = shapeProblem(req);

@@ -9,6 +9,10 @@ import { sessionPlaybooks, playbookText, homeBrains } from "../src/shared/boss/g
 // @ts-expect-error plain .mjs, no types
 import { checkReceipt } from "../scripts/ops/noelle-broker.mjs";
 
+// The daily path, switched off 5 Dec 2026 (a flag, kept): its tests run it with the daily mode on.
+const DAILY_MODE = { weekly: false, dailySessions: true, receipts: true };
+const checkReceiptDaily = (r: any, i: any) => checkReceipt(r, i, DAILY_MODE);
+
 /**
  * Noelle phase 3, steps 3 and 5: her prompt is built from the playbooks, each issued a version at wake. Every
  * brain here is an invented TEST fixture; no real brain content is in this file (the repo is public).
@@ -91,7 +95,7 @@ describe("playbook versions at wake (step 3)", () => {
     expect(issued.playbooks["test-app"]).toEqual({ version: playbooks["test-app"].version, held: false });
     expect(JSON.stringify(issued)).not.toContain("Win TEST searches");
     const v = playbooks["test-app"].version;
-    expect(checkReceipt({ argv: ["notice", "test-app", "w", "x", "https://a.b", "--playbook", v] }, issued)).toEqual({ argv: ["notice", "test-app", "w", "x", "https://a.b"], version: v });
-    expect(checkReceipt({ argv: ["notice", "test-held", "w", "x", "https://a.b", "--playbook", playbooks["test-held"].version] }, issued).refusal).toMatch(/PLAYBOOK_HELD/);
+    expect(checkReceiptDaily({ argv: ["notice", "test-app", "w", "x", "https://a.b", "--playbook", v] }, issued)).toEqual({ argv: ["notice", "test-app", "w", "x", "https://a.b"], version: v });
+    expect(checkReceiptDaily({ argv: ["notice", "test-held", "w", "x", "https://a.b", "--playbook", playbooks["test-held"].version] }, issued).refusal).toMatch(/PLAYBOOK_HELD/);
   });
 });

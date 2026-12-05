@@ -886,6 +886,18 @@
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/simone-commands.mjs", "scripts/ops/notify.mjs", "src/worker/boss/commands/run.ts"] }]
     },
     {
+      "id": "noelle-weekly-card", "business": "personal",
+      "what": "Noelle's week for one growth business: what shipped, what ships next and the inputs behind it, the tests, numbers, her own strategy changes, where the experts disagreed, and only money, a new email type or a client site as your yes. Reply to push back: your words go into that business's notes",
+      "name": "Noelle's weekly card",
+      "sender": "Simone", "owner": "Noelle",
+      "from": "Simone <simone@sequoiataylor.com>", "to": "You",
+      "when": "Sundays, one per focus business (off while Noelle is off)",
+      "runs": "mac", "trigger": "launchd com.seq.boss-noelle, the Sunday slot in weekly mode",
+      "pause": "Simone's control for Noelle (paused), or leave Noelle off",
+      "launchd": ["com.seq.boss-noelle"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/noelle-weekly.mjs", "src/shared/boss/growth/weekly.mjs"] }]
+    },
+    {
       "id": "errand-reminders", "business": "personal",
       "what": "\"Do you still want to go?\" 28 hours before a booking Simone made, with Yes, keep it / Cancel it",
       "name": "Errand reminders",

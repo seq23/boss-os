@@ -4,7 +4,7 @@ import { AppError, badRequest, notFound } from "../lib/http";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import { BUSINESS_MAP, dayWords } from "../../../shared/boss/businessMap.mjs";
 import { betTab } from "./bets";
-import { addNote, cardFor, growthCards, noelleHomes, BET_COLUMNS, type BrainRead, type GrowthCard } from "../../../shared/boss/growth/cards.mjs";
+import { addNote, applyStrategy, cardFor, growthCards, noelleHomes, BET_COLUMNS, type BrainRead, type GrowthCard } from "../../../shared/boss/growth/cards.mjs";
 import { oneBrain } from "../brains/store";
 import { saveBrainBody } from "../routes/brains";
 
@@ -68,6 +68,37 @@ export async function saveNote(env: Env, input: { business: string; text: string
       return { ...out, revision };
     } catch (err) {
       // The brain changed between the read and the save (another note, a phase-1 write): read it again.
+      if (attempt < 2 && err instanceof Error && /changed while/.test(err.message)) continue;
+      throw err;
+    }
+  }
+}
+
+/**
+ * NOELLE'S OWN STRATEGY EDIT (her weekly run; her ruling 5 Dec 2026: she applies her own strategy changes, logged).
+ * Learned, the current bet and the channels of one business's playbook, through the brains' one save path (a
+ * revision is the log). A new channel is hers to open (her ruling 5 Dec 2026); the card reports it.
+ */
+export async function saveStrategy(env: Env, input: { business: string; edit: { learned?: string[]; current_bet?: string; channels?: string; why?: string }; seed: string; now?: number }, map: any = BUSINESS_MAP) {
+  const now = input.now ?? Date.now();
+  const day = dayWords(dayIdInZone(now));
+  for (let attempt = 0; ; attempt++) {
+    const reads = await readCardBrains(env, map);
+    const card = cardFor(growthCards(reads, map), input.business, map);
+    if (!card) throw notFound(`Noelle has no business called "${String(input.business).slice(0, 80)}"; nothing was saved.`);
+    const read = reads[card.brain];
+    if (!read || read.error != null || typeof read.md !== "string") throw new AppError(503, `The ${card.brain} brain could not be read, so the strategy edit was not saved.`);
+    let next: { md: string; changed: string[] };
+    try { next = applyStrategy(read.md, card, input.edit, day, map); } catch (err: any) {
+      if (err?.code) throw badRequest(err.message);
+      throw err;
+    }
+    if (!next.changed.length) return { card: { key: card.key, label: card.label, brain: card.brain }, day, changed: [], revision: null };
+    const revision = `brv_${(await sha256Hex(JSON.stringify([input.seed, card.key, input.edit]))).slice(0, 32)}`;
+    try {
+      await saveBrainBody(env, card.brain, read.md, next.md, `Noelle's weekly strategy edit on ${card.label}: ${next.changed.join(", ")}${input.edit.why ? ` (${String(input.edit.why).slice(0, 200)})` : ""}`, "Noelle", { body: read.md, revision });
+      return { card: { key: card.key, label: card.label, brain: card.brain }, day, changed: next.changed, revision };
+    } catch (err) {
       if (attempt < 2 && err instanceof Error && /changed while/.test(err.message)) continue;
       throw err;
     }

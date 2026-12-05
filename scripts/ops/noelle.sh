@@ -88,6 +88,13 @@ if [ -z "$CALL" ]; then
 fi
 RUN_LOG="$LOG_DIR/$DAY-${SLOT//:/}-$$.log"
 mkdir -p "$WORK"
+# HER WEEK (her ruling 5 Dec 2026): in weekly mode the Sunday slot is one expert run per focus business
+# (scripts/ops/noelle-weekly.mjs), not the daily sessions; its last line decides, a stop is never exit 0.
+if [ -z "$CALL" ] && [ "$KIND" = "week" ]; then
+  (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle-weekly.mjs week --date "$DAY") 2>&1 | tee -a "$RUN_LOG"; WRC="${PIPESTATUS[0]}"
+  if [ "$WRC" = 0 ]; then node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; else node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped WEEK_STOPPED "$TRY" "$WORK"; fi
+  exit "$WRC"
+fi
 NOELLE_RUN_ID="noelle-${WORK##*/}-$TRY"; NOELLE_TRY="$TRY"; export NOELLE_RUN_ID NOELLE_TRY
 
 # Every end of a started run is recorded: on this Mac (the next tick reads it) and on Boss OS.

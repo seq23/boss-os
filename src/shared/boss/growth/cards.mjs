@@ -203,3 +203,40 @@ export function addNote(md, card, text, day, map = BUSINESS_MAP) {
   }
   return { md: lines.join("\n"), already: false };
 }
+
+/**
+ * NOELLE'S OWN STRATEGY EDIT (her weekly run, her ruling 5 Dec 2026: she applies her own strategy changes, logged).
+ * Only three fields: Learned (her dated lines added newest first), the current bet and the channels (replaced).
+ * Sequoia's notes and every other field are never touched. → { md, changed: [field names] }.
+ * Throws NoteError NO_PLAYBOOK when the brain has no entry for the card.
+ */
+export const STRATEGY_FIELDS = Object.freeze(["learned", "current bet", "channels"]);
+export function applyStrategy(md, card, edit, day, map = BUSINESS_MAP) {
+  const lines = String(md ?? "").replace(/\r\n/g, "\n").split("\n");
+  const range = growthRange(lines);
+  const entries = range ? parseEntries(lines, range[0], range[1]) : [];
+  const home = noelleHomes(map).find((h) => h.key === card.home);
+  const entry = home ? entries.find((e) => cardKeyOf(e, home, map) === card.key) : null;
+  if (!entry) throw new NoteError("NO_PLAYBOOK", `${card.label} has no playbook in the ${card.brain} brain yet, so the strategy edit was not saved.`);
+  const one = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
+  // Bottom-up, so earlier line numbers stay right.
+  const jobs = [];
+  if (Array.isArray(edit?.learned) && edit.learned.length) jobs.push(["learned", (f) => {
+    const add = edit.learned.map((l) => `  - ${day}: ${one(l)}`).filter((l) => !f?.more.some((m) => m.trimEnd() === l));
+    return add.length ? { first: f && !PLACEHOLDER_RE.test(f.first) ? f.first : "what worked and what did not, newest first", more: [...add, ...(f?.more ?? [])] } : null;
+  }]);
+  if (typeof edit?.current_bet === "string" && one(edit.current_bet)) jobs.push(["current bet", (f) => (f && f.first === one(edit.current_bet) && !f.more.length ? null : { first: one(edit.current_bet), more: [] })]);
+  if (typeof edit?.channels === "string" && one(edit.channels)) jobs.push(["channels", (f) => (f && f.first === one(edit.channels) && !f.more.length ? null : { first: one(edit.channels), more: [] })]);
+  const changed = [];
+  const at = (f) => (f ? f.at : entry.end);
+  for (const [name, make] of jobs.sort((a, b) => at(entry.fields[b[0]]) - at(entry.fields[a[0]]))) {
+    const f = entry.fields[name];
+    const next = make(f);
+    if (!next) continue;
+    const block = [`- ${name}: ${next.first}`, ...next.more];
+    if (f) lines.splice(f.at, 1 + f.more.length, ...block);
+    else { let i = entry.end; while (i > entry.start + 1 && !lines[i - 1].trim()) i--; lines.splice(i, 0, ...block); }
+    changed.push(name);
+  }
+  return { md: lines.join("\n"), changed };
+}

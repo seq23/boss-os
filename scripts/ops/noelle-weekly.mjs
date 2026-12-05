@@ -1,0 +1,285 @@
+#!/usr/bin/env node
+/**
+ * NOELLE'S WEEK, ONE BUSINESS AT A TIME (her ruling 5 Dec 2026; rules in src/shared/boss/growth/weekly.mjs).
+ *
+ *   run <business> [--dry-run] [--date YYYY-MM-DD] [--send-test] [--draft <plan.json>] [--out <dir>] [--skip-pass <id>]
+ *   week [--date YYYY-MM-DD]        the Sunday run: every focus business (noelle.sh, weekly mode)
+ *   reply --subject <s> --body-file <f> [--date D] --out <dir>   her reply to a card, filed into a draft copy
+ *
+ * --dry-run writes nothing live: the scorecard, the draft, every panel pass, the decided plan, the playbook edit (on a
+ * copy of the brain) and the card go to --out. --send-test (dry run only) sends the card to her, marked TEST.
+ * Models (model plan): Noelle's draft, every panel pass and her decision are kind 1; the market and rival reads kind 3.
+ * Rule 0: the last line is `OUTPUT …` or `NAMED STOP [CODE]`; a run with a stop exits non-zero (a stop is on the card).
+ */
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  FOCUS, MARKET_SOURCES, RIVALS_MAX, PANEL_SCHEMA, PLAN_SCHEMA, buildScorecard, scorecardText, panelFor, panelMissing,
+  readVerdict, readPlan, finalize, renderCard, cardText, replyNote,
+} from "../../src/shared/boss/growth/weekly.mjs";
+import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
+import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const PANEL_DIR = join(HERE, "noelle", "panel");
+const BRAINS = () => process.env.NOELLE_BRAINS_DIR ?? join(homedir(), "Brains");
+const clip = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+
+// ─── Models ─────────────────────────────────────────────────────────────────────────────────────────────────
+/** One model call on a kind of the model plan → text, or null with why. Injected in tests (deps.ask). */
+export async function askModel({ kind, instruction, source, schema, priv = true }, env = process.env) {
+  const { readAnyModel } = await import("./lib/any-model.mjs");
+  const r = await readAnyModel({ worker: "noelle", kind: String(kind), instruction, source, maxOutputTokens: 4000, ...(schema ? { json: { schema } } : {}), ...(priv ? { private: true } : {}) }, env);
+  return r?.status === "ok" && typeof r.text === "string" ? { text: r.text, provider: r.provider } : { text: null, why: `${r?.status ?? "no result"}${r?.why ? `: ${r.why}` : ""}` };
+}
+
+// ─── The market read (free sources only) ────────────────────────────────────────────────────────────────────
+const UA = { "user-agent": "Mozilla/5.0 (compatible; growth-research/1.0)" };
+async function getText(fetchImpl, url, max = 400_000) {
+  const res = await fetchImpl(url, { headers: UA, redirect: "follow", signal: AbortSignal.timeout(15_000) });
+  if (!res.ok) throw new Error(`${new URL(url).host} answered ${res.status}`);
+  return (await res.text()).slice(0, max);
+}
+export async function readAutocomplete(seeds, fetchImpl) {
+  const items = [];
+  for (const q of seeds) {
+    const j = JSON.parse(await getText(fetchImpl, `https://suggestqueries.google.com/complete/search?client=firefox&q=${encodeURIComponent(q)}`));
+    for (const s of j?.[1] ?? []) if (typeof s === "string" && s !== q) items.push(s);
+  }
+  return { items: [...new Set(items)] };
+}
+/** The page's title and description, or throws. */
+function pageSummary(html) {
+  const t = /<title[^>]*>([^<]{1,200})<\/title>/i.exec(html)?.[1];
+  const d = /<meta[^>]+name=["']description["'][^>]+content=["']([^"']{1,300})/i.exec(html)?.[1];
+  return [t && `title: ${clip(t, 160)}`, d && `says: ${clip(d, 240)}`].filter(Boolean);
+}
+/** One rival: its site, AI files and App Store 1-3 star reviews; the login-walled ad libraries are named not read. */
+export async function readRival(rival, fetchImpl) {
+  const parts = {};
+  const tryPart = async (id, fn) => { try { parts[id] = await fn(); } catch (e) { parts[id] = { error: clip(e?.message ?? e, 160) }; } };
+  const site = /^[a-z0-9.-]+\.[a-z]{2,}$/i.test(String(rival.site ?? "")) ? rival.site : null;
+  await tryPart("site", async () => { if (!site) throw new Error("no site named"); return { items: pageSummary(await getText(fetchImpl, `https://${site}/`)) }; });
+  await tryPart("price", async () => {
+    if (!site) throw new Error("no site named");
+    const html = await getText(fetchImpl, `https://${site}/pricing`);
+    const prices = [...new Set((html.match(/[$€£]\s?\d{1,4}(?:[.,]\d{2})?(?:\s?\/\s?(?:mo|month|yr|year))?/g) ?? []))].slice(0, 8);
+    return { items: prices.map((p) => `price seen: ${p}`) };
+  });
+  await tryPart("ai-files", async () => { if (!site) throw new Error("no site named"); const t = await getText(fetchImpl, `https://${site}/llms.txt`, 4000); return { items: t.split("\n").filter((l) => l.trim()).slice(0, 6).map((l) => clip(l, 160)) }; });
+  await tryPart("reviews", async () => {
+    if (!rival.app) throw new Error("no app named");
+    const s = JSON.parse(await getText(fetchImpl, `https://itunes.apple.com/search?entity=software&limit=1&term=${encodeURIComponent(rival.app)}`));
+    const id = s?.results?.[0]?.trackId;
+    if (!id) throw new Error("the App Store found no such app");
+    const j = JSON.parse(await getText(fetchImpl, `https://itunes.apple.com/us/rss/customerreviews/id=${id}/sortby=mostrecent/json`));
+    const low = (j?.feed?.entry ?? []).filter((e) => Number(e?.["im:rating"]?.label) <= 3 && e?.content?.label);
+    return { items: low.slice(0, 8).map((e) => `${e["im:rating"].label} stars: ${clip(e.content.label, 200)}`) };
+  });
+  parts["meta-ads"] = { error: "the Meta Ad Library refuses automated fetches; the read through her Chrome is Not built" };
+  parts["tiktok-cc"] = { error: "TikTok Creative Center refuses automated fetches; the read through her Chrome is Not built" };
+  parts.content = { error: "no free reader for a rival's new posts yet (Not built)" };
+  return { name: rival.name, site, parts };
+}
+
+const NOT_BUILT = "no free reader built yet (Not built)";
+/** Every market source: read, or "not read: why". */
+export async function marketRead({ business, playbookText, context, seeds, gsc, fetchImpl }) {
+  const m = Object.fromEntries(MARKET_SOURCES.map(([id]) => [id, { error: NOT_BUILT }]));
+  // These refuse automated fetches (5 Dec 2026): read through her Chrome, read-only, or named not read. Never zero.
+  for (const id of ["reddit", "trends"]) m[id] = { error: "it refuses automated fetches; the read through her Chrome is Not built" };
+  if (!seeds?.length) for (const id of ["autocomplete"]) m[id] = { error: "no search phrases (the reading lane did not answer)" };
+  else {
+    try { m.autocomplete = await readAutocomplete(seeds, fetchImpl); } catch (e) { m.autocomplete = { error: clip(e?.message ?? e, 160) }; }
+  }
+  try { m.gsc = gsc ? await gsc() : { error: "this business has no site on the grid" }; } catch (e) { m.gsc = { error: clip(e?.message ?? e, 160) }; }
+  const field = (name) => new RegExp(`^- ${name}: (.+)$`, "im").exec(playbookText ?? "")?.[1];
+  m.season = field("Season") ? { items: [clip(field("Season"), 300)] } : { error: "the playbook has no season line" };
+  const mine = (l) => String(l).toLowerCase().includes(business);
+  const results = Array.isArray(context?.results) ? context.results.filter(mine) : null;
+  m["early-signals"] = results ? { items: results.map((l) => clip(l, 200)) } : { error: "the ledger was not in her context" };
+  m.bets = Array.isArray(context?.bets) ? { items: context.bets.filter((b) => b?.business === business).map((b) => `${b.id}: ${clip(b.number, 120)} (floor ${clip(b.floor, 80)}, judged ${b.judge_day})${b.verdict ? ` → ${b.verdict}` : ""}`) } : { error: "the bet log was not read" };
+  const notes = /Sequoia's notes[^\n]*\n((?:\s+- .+\n?)+)/i.exec(playbookText ?? "")?.[1];
+  m.notes = notes ? { items: notes.split("\n").map((l) => l.replace(/^\s+-\s*/, "").trim()).filter((l) => l && l !== "none yet") } : { error: "the playbook carried no notes field" };
+  return m;
+}
+
+// ─── Prompts ────────────────────────────────────────────────────────────────────────────────────────────────
+const card = (f) => readFileSync(join(PANEL_DIR, f), "utf8");
+const NOELLE = "You are Noelle, Growth Director for a portfolio of small bootstrapped brands: a 20-year veteran Chief Growth Officer. You plan one business's next week from the scorecard below. There is no traction or money yet, so lean on the market read and above all the rival watch: piggyback on what rivals do when it fits, target their audiences and blue-ocean neighbours of them, and never copy their words, art or trademarks or make a false comparison. Work only through approved channels on existing accounts (the playbook's Channels line) and the existing engines (pin-queue, buffer, search-loop, replies, backlinks, studio, email). A new channel or account is your call (set new_account true on its order when the account does not exist yet). Only money, the first email of a new type (a new campaign or kind of audience) and client or friends' sites are needs_her lines (kind money | new-email-type | client-site), never orders. Every order cites the scorecard inputs it came from (e.g. \"14 Reddit threads\"). Give 1-2 small tests: what, what counts as a win, the read date; at least one copies a rival tactic, targets a rival's audience or a blue-ocean neighbour (kind copy-rival | rival-audience | blue-ocean), with the rival evidence named. Sequoia's notes override your own view. Answer with JSON only.";
+export function draftPrompt({ playbookText, scorecard }) {
+  return { instruction: `${NOELLE}\nShape: {"summary","orders":[{"id":"o1","channel","format","engine","what","count","inputs":[]}],"tests":[{"id":"t1","what","win","read_on":"YYYY-MM-DD","kind","rival_evidence"}],"strategy":{"learned":[],"current_bet","channels","why"},"needs_her":[{"ask","kind"}]}`, source: `${playbookText}\n\n${scorecardText(scorecard)}` };
+}
+export function passPrompt(seat, { business, label, draft, playbookText, scorecard, risk }) {
+  const cards = seat.cards.map(card).join("\n\n");
+  const extra = seat.id === "risk" ? `\n\nTHE RISK BRAIN (rules; block anything that breaks one):\n${risk ?? "not read"}` : "";
+  const ask = seat.id === "risk"
+    ? "Put in `block` every order or test (by id, or \"strategy\") that copies a rival's words, art or trademarks, makes a false or unprovable comparison, a health, money or legal claim, or breaks a rule above. Blocks stop the item."
+    : seat.id === "data" ? "Refuse (in `block`, item \"learned\" or \"strategy\") any Learned line or verdict built on a small sample; name the sample." : "`block` is ignored for your seat; use `changes`.";
+  return {
+    instruction: `You are on ${label}'s growth panel as: ${seat.role}. Judge Noelle's draft plan for next week by your card below, from your seat only${seat.channel ? ` (the ${seat.channel} channel)` : ""}. Answer PASS, or CHANGE with the exact changes (item id and what to change). ${ask} JSON only: {"verdict":"PASS|CHANGE","changes":[{"item","change"}],"block":[{"item","why"}]}\n\nYOUR CARD:\n${cards}${extra}`,
+    source: `DRAFT PLAN:\n${JSON.stringify(draft, null, 1)}\n\nPLAYBOOK:\n${playbookText}\n\n${scorecardText(scorecard)}`,
+  };
+}
+export function decidePrompt({ draft, verdicts, playbookText, scorecard }) {
+  return { instruction: `${NOELLE}\nYour expert panel answered below. You decide: take or reject each change. For every CHANGE you answer, add a "sided" line {"item","with":"<pass id or own>","against":"<pass id>","why"}. A Risk block cannot be overruled. Return the final plan in the same shape plus "sided".`, source: `YOUR DRAFT:\n${JSON.stringify(draft, null, 1)}\n\nTHE PANEL:\n${JSON.stringify(verdicts, null, 1)}\n\nPLAYBOOK:\n${playbookText}\n\n${scorecardText(scorecard)}` };
+}
+
+// ─── The run ────────────────────────────────────────────────────────────────────────────────────────────────
+export const weekOf = (today) => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7)); return d.toISOString().slice(0, 10); };
+
+/** The Growth roster from her local brains (mayAct's input); a brain that cannot be read gives no entries. */
+export function rosterFromBrains(dir = BRAINS()) {
+  const out = [];
+  for (const slug of growthHomes().keys()) { try { const body = growthSection(slug, readFileSync(join(dir, `${slug}.md`), "utf8")); if (body) out.push(...parseRoster(body, slug)); } catch { /* not read: mayAct then refuses its orders */ } }
+  return out;
+}
+
+/**
+ * One business's week. deps: { ask, fetchImpl, context, roster, brains, gsc, send, post, today, dry, skipPass, draft }.
+ * → { stops, final, card, files } and every file written to deps.out.
+ */
+export async function runWeek(business, deps) {
+  const { ask, fetchImpl, context, roster, today, dry = true, out } = deps;
+  const save = (name, v) => { if (out) { mkdirSync(out, { recursive: true }); writeFileSync(join(out, name), typeof v === "string" ? v : JSON.stringify(v, null, 1)); } };
+  const pb = context?.playbooks?.[business];
+  if (!pb?.text) return { stops: [`NAMED STOP [PLAYBOOK_UNREAD] ${business}: her context carried no playbook for it`] };
+  if (pb.held) return { stops: [`NAMED STOP [PLAYBOOK_HELD] ${business} is held on the business map`] };
+  const label = pb.label ?? business;
+  const priv = business === "we-keep-you-spry" || business === "wkys";
+  // Seeds and rivals: a reading model (kind 3) reads the playbook's meaning.
+  const sr = await ask({ kind: 3, priv, instruction: `From this growth playbook, give 3 short phrases a buyer would type into Google, and ${RIVALS_MAX} real rival businesses (name, their site's bare domain, their App Store app name or null). JSON only: {"seeds":[],"rivals":[{"name","site","app"}]}`, source: pb.text });
+  let seeds = [], rivals = null;
+  try { const j = JSON.parse(String(sr.text ?? "").match(/\{[\s\S]*\}/)?.[0] ?? ""); seeds = (j.seeds ?? []).filter((s) => typeof s === "string").slice(0, 3); rivals = (j.rivals ?? []).filter((r) => r?.name).slice(0, RIVALS_MAX); } catch { rivals = { error: sr.why ?? "the reading lane's answer could not be read" }; }
+  const market = await marketRead({ business, playbookText: pb.text, context, seeds, gsc: deps.gsc, fetchImpl });
+  const rivalReads = Array.isArray(rivals) ? await Promise.all(rivals.map((r) => readRival(r, fetchImpl))) : rivals;
+  const scorecard = buildScorecard({ business, label, today, market, rivals: rivalReads });
+  save("scorecard.md", scorecardText(scorecard));
+  const stops = [...scorecard.stops];
+  // Noelle's draft (kind 1), or a given draft (the fixtures).
+  let draft = deps.draft ?? null;
+  if (!draft) { const d = await ask({ kind: 1, ...draftPrompt({ playbookText: pb.text, scorecard }), schema: PLAN_SCHEMA }); draft = readPlan(d.text); if (!draft) return { stops: [...stops, `NAMED STOP [NO_DRAFT] ${business}: Noelle's draft did not come back (${clip(d.why ?? "unreadable", 160)})`], scorecard }; }
+  save("draft.json", draft);
+  // The panel: one kind-1 pass per seat.
+  const verdicts = {}, raw = {};
+  for (const seat of panelFor(draft, business)) {
+    if (deps.skipPass === seat.id) continue;
+    const r = await ask({ kind: 1, ...passPrompt(seat, { business, label, draft, playbookText: pb.text, scorecard, risk: deps.risk }), schema: PANEL_SCHEMA });
+    verdicts[seat.id] = readVerdict(r.text);
+    raw[seat.id] = verdicts[seat.id] ?? { verdict: "NOT READ", why: r.why ?? "the answer could not be read" };
+  }
+  save("panel.json", raw);
+  const missing = panelMissing(draft, business, verdicts);
+  if (missing.length) return { stops: [...stops, `NAMED STOP [PANEL_INCOMPLETE] ${business}: no pass from ${missing.join(", ")}; nothing is decided without every seat`], scorecard, verdicts };
+  const dd = await ask({ kind: 1, ...decidePrompt({ draft, verdicts, playbookText: pb.text, scorecard }), schema: PLAN_SCHEMA });
+  const decided = readPlan(dd.text);
+  if (!decided) return { stops: [...stops, `NAMED STOP [NO_DECISION] ${business}: Noelle's decision did not come back (${clip(dd.why ?? "unreadable", 160)})`], scorecard, verdicts };
+  const approved = parseChannels(/^- Channels: (.+)$/im.exec(pb.text)?.[1] ?? "");
+  const final = finalize({ plan: decided, verdicts, business, roster, approved, today });
+  stops.push(...final.stops);
+  save("final.json", final);
+  // Writes: a dry run writes drafts only.
+  const week = weekOf(today);
+  const live = [];
+  if (!dry) {
+    for (const o of final.orders) {
+      if (o.engine === "backlinks") { const r = await deps.post("/backlinks", { business, requests: [{ topic: o.what, draft: o.what, why: o.inputs.join("; ") }] }); live.push(`${o.id}: backlinks ${r?.written ? "written" : r?.duplicate ? "already there" : `not written (${clip(r?.why, 80)})`}`); }
+      else { final.refused.push({ id: o.id, why: `the ${o.engine} engine has no order intake yet (Not built), so it was not sent` }); }
+    }
+    final.orders = final.orders.filter((o) => o.engine === "backlinks");
+    if (Object.keys(final.strategy).length) { const r = await deps.post("/strategy", { business, edit: final.strategy, seed: `${business}:${week}` }); live.push(`strategy: ${r?.changed?.length ? r.changed.join(", ") : "unchanged"}`); }
+  } else if (Object.keys(final.strategy).length && deps.brains) {
+    const reads = deps.brains();
+    const c = cardFor(growthCards(reads), business);
+    if (c && reads[c.brain]?.md) { const e = applyStrategy(reads[c.brain].md, c, final.strategy, today); save(`playbook-edit-${c.brain}.md`, e.md); live.push(`draft playbook edit: ${e.changed.join(", ") || "no change"}`); }
+    else live.push("draft playbook edit: not made (its brain was not read)");
+  }
+  const shipped = deps.lastWeek?.(business) ?? [];
+  const cardOut = renderCard({ label, business, week, final, scorecard, shipped, verdicts, test: dry });
+  save("card.txt", cardText(cardOut));
+  if (deps.send) { const r = await deps.send(cardOut); live.push(`card: ${r}`); }
+  save("writes.json", live);
+  return { stops, final, card: cardOut, scorecard, verdicts, live };
+}
+
+/** The card as Simone's mail (the owner layout's Note: an FYI; her yes items sit in its decide list). */
+export const cardMailArgs = (c, to) => ({ to, subject: c.subject, layout: { happened: c.happened, details: c.details, decide: c.decide }, owner: { layout: "note", why: c.happened } });
+
+// ─── CLI ────────────────────────────────────────────────────────────────────────────────────────────────────
+function arg(a, name) { const i = a.indexOf(name); return i >= 0 ? a[i + 1] : undefined; }
+function centralToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date()); }
+function brainsReader() {
+  return () => Object.fromEntries([...growthHomes().keys()].map((slug) => { try { return [slug, { md: readFileSync(join(BRAINS(), `${slug}.md`), "utf8") }]; } catch { return [slug, { error: "not in ~/Brains" }]; } }));
+}
+
+async function liveDeps(a, business) {
+  const { bossMachine } = await import("./noelle.mjs");
+  const api = bossMachine();
+  const dry = a.includes("--dry-run");
+  const today = arg(a, "--date") ?? centralToday();
+  const context = await api("GET", "/context");
+  let risk = null; try { risk = readFileSync(join(BRAINS(), "risk.md"), "utf8").slice(0, 30_000); } catch { /* the Risk pass names it not read */ }
+  const sendCard = async (c) => {
+    const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
+    const { OWNER_TO } = await import("./lib/duty-kit.mjs");
+    const [simone] = sendersFor("Simone");
+    const res = await postEmployeeMail(simone, employeeMail(simone, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: `noelle-week:${business}:${today}:${dry ? "test" : "live"}` });
+    return `${res.status} ${res.ok ? "sent" : "not sent"}`;
+  };
+  const gsc = async () => {
+    const { readSearchConsole, REPOS } = await import("./lib/noelle-reads.mjs");
+    const sites = JSON.parse(readFileSync(new URL("../../src/shared/boss/searchReadiness/sites.json", import.meta.url), "utf8")).grid_repos;
+    const site = sites.find((s) => (REPOS[business] ?? []).includes(s.repo));
+    if (!site) return { error: "this business has no site on the grid" };
+    const r = await readSearchConsole(business, site.domain);
+    return { items: r.rows.slice(0, 20).map((x) => `"${x.query}": ${x.impressions} impressions, ${x.clicks} clicks, position ${Number(x.position).toFixed(1)}`) };
+  };
+  return {
+    ask: (x) => askModel(x), fetchImpl: fetch, context, roster: rosterFromBrains(), today, dry, risk, gsc, brains: brainsReader(),
+    out: arg(a, "--out") ?? join(homedir(), ".boss-os", "noelle", "weekly", weekOf(today), business),
+    draft: arg(a, "--draft") ? JSON.parse(readFileSync(arg(a, "--draft"), "utf8")) : null,
+    skipPass: arg(a, "--skip-pass"),
+    send: (!dry || a.includes("--send-test")) ? sendCard : null,
+    post: (path, body) => api("POST", path, body),
+  };
+}
+
+async function main() {
+  const [cmd, ...a] = process.argv.slice(2);
+  if (cmd === "run" || cmd === "week") {
+    const businesses = cmd === "run" ? [a[0]] : FOCUS;
+    if (cmd === "run" && (!a[0] || a[0].startsWith("--"))) throw new Error("NAMED STOP [USAGE] run <business> [--dry-run] …");
+    let stopped = 0, done = 0;
+    for (const b of businesses) {
+      const r = await runWeek(b, await liveDeps(a, b));
+      for (const l of r.stops ?? []) console.log(l);
+      if (r.final) { done++; console.log(`${b}: ${r.final.orders.length} order(s), ${r.final.tests.length} test(s), ${r.final.needsHer.length} for her, ${r.final.blocked.length} blocked; ${(r.live ?? []).join("; ")}`); }
+      if (r.stops?.length) stopped++;
+    }
+    if (!done) { console.log("NAMED STOP [NO_WEEK] no business's week was decided"); process.exitCode = 3; return; }
+    console.log(`OUTPUT ${done} week(s) decided${stopped ? `, ${stopped} with a stop` : ""}`);
+    if (stopped) process.exitCode = 4;
+    return;
+  }
+  if (cmd === "reply") {
+    const subject = arg(a, "--subject"), body = readFileSync(arg(a, "--body-file"), "utf8"), out = arg(a, "--out");
+    const n = replyNote({ subject, body });
+    if (!n) { console.log("NAMED STOP [NOT_A_CARD_REPLY] no card tag in the subject, or no words above the quote"); process.exitCode = 3; return; }
+    const reads = brainsReader()();
+    const c = cardFor(growthCards(reads), n.business);
+    if (!c || !reads[c.brain]?.md) { console.log(`NAMED STOP [NO_PLAYBOOK] ${n.business}`); process.exitCode = 3; return; }
+    const e = addNote(reads[c.brain].md, c, n.words, arg(a, "--date") ?? centralToday());
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, `notes-${c.brain}.md`), e.md);
+    console.log(`OUTPUT her reply filed as ${c.label}'s newest note (draft copy of the ${c.brain} brain${e.already ? ", already there" : ""})`);
+    return;
+  }
+  throw new Error("NAMED STOP [USAGE] run <business> | week | reply");
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch((e) => { console.log(String(e?.message ?? e).startsWith("NAMED STOP") ? String(e.message) : `NAMED STOP [WEEK_FAILED] ${clip(e?.message ?? e, 300)}`); process.exitCode = 3; });
+}
+export { existsSync };

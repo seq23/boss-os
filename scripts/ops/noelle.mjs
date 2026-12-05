@@ -56,6 +56,7 @@ export const keepDir = (dir) => { const k = join(GUARD_DIR(), "runs", basename(r
 import { runResult, sessionLimit } from "./lib/noelle-session-limit.mjs";
 export { runResult, sessionLimit };
 
+import { NOELLE_MODE, WEEK_DAY } from "../../src/shared/boss/growth/weekly.mjs";
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Her charter (Noelle phase 3, 4 Dec 2026): the one prompt file; the persona it replaced is gone. */
 export const CHARTER_FILE = join(HERE, "noelle", "charter.md");
@@ -184,10 +185,12 @@ export function heldUntil(nowMs, env = process.env) {
   return nowMs < Date.parse(start) ? `NAMED STOP [HELD_UNTIL] she starts ${start}; nothing ran` : null;
 }
 
-export function tickDecision({ day, now, nowMs, mark, env = process.env }) {
+export function tickDecision({ day, now, nowMs, mark, env = process.env, mode = NOELLE_MODE }) {
   const held = heldUntil(nowMs, env);
   if (held) return { run: false, held: true, why: held };
-  const s = slotFor(day);
+  // Her ruling 5 Dec 2026: one weekly expert run per business replaces the daily triage and sessions (a flag, kept).
+  if (!mode.dailySessions && new Date(`${day}T12:00:00Z`).getUTCDay() !== WEEK_DAY) return { run: false, why: "daily sessions are off; her weekly expert run is on Sundays" };
+  const s = mode.dailySessions ? slotFor(day) : { ...slotFor(day), kind: "week" };
   const slot = `${String(s.hour).padStart(2, "0")}:${String(s.minute).padStart(2, "0")}`;
   if (mark?.state === "done") return { run: false, why: `today's ${s.kind} run is done` };
   if (now >= LAST_START) return { run: false, why: `past ${LAST_START} Central; tomorrow's slot runs` };

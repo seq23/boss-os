@@ -17,7 +17,7 @@ import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
 import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
-import { playbookPage, saveNote } from "../growth/playbookNotes";
+import { playbookPage, saveNote, saveStrategy } from "../growth/playbookNotes";
 import { writeBet } from "../growth/bets";
 
 /**
@@ -83,7 +83,7 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/strategy"]);
 
 /**
  * The backlink orders of the newest WEEK (Noelle runs daily since 23 Nov 2026, so a week is the 7 days
@@ -258,6 +258,13 @@ const HAPPENED_DAYS = 56;
  *                    business's Sequoia's notes; answers where it went. The brain is worked out here, never sent.
  */
 growthRoutes.get("/playbooks", async (c) => ok(c, await playbookPage(c.env)));
+// Noelle's weekly strategy edit (her ruling 5 Dec 2026): Learned, current bet, channels; machine token only.
+growthRoutes.post("/noelle/strategy", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const body = await c.req.json<any>().catch(() => null);
+  if (!body || typeof body.business !== "string" || !body.edit || typeof body.edit !== "object" || typeof body.seed !== "string") throw badRequest("Send { business, edit, seed }");
+  return ok(c, await saveStrategy(c.env, { business: body.business, edit: body.edit, seed: body.seed }));
+});
 growthRoutes.post("/notes", async (c) => {
   const body = await c.req.json<{ business?: unknown; text?: unknown }>().catch(() => null);
   if (!body || typeof body.business !== "string" || typeof body.text !== "string") throw badRequest("Send the business and the note's words");
