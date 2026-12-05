@@ -33,6 +33,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sourceLane } from "./lib/noelle-tasks.mjs";
 import { VERSION_RE } from "../../src/shared/boss/growth/bets.mjs";
+import { REPO_BUSINESS } from "./noelle-guard.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const MAX_REQUESTS = 300;
@@ -70,7 +71,8 @@ const stopLine = (code, why) => `NAMED STOP [${code}] ${why}\nOUTPUT 0`;
  * VERSION RECEIPTS (Noelle phase 3, step 4): every outward verb carries the playbook version her session was handed,
  * as its last two arguments `--playbook pb:<business>:<12 hex>`. The broker checks it against the versions issued at
  * this wake (guard/playbooks.json, written outside her sandbox by noelle.mjs plan): missing, malformed, not issued,
- * held on the map, or for another business than the one acted on is refused, and nothing runs. An unreadable issue
+ * held on the map, or for another business than the one acted on (open-pr: the repo is that business's in
+ * REPO_BUSINESS, noelle-guard.mjs) is refused, and nothing runs. An unreadable issue
  * file refuses too (fail closed). The receipt reaches the verb as NOELLE_PLAYBOOK, so the act is stored with it.
  */
 export const RECEIPT_VERBS = Object.freeze(["notice", "ledger", "bet", "backlinks", "open-pr", "threads-post"]);
@@ -92,6 +94,10 @@ export function checkReceipt(req, issued) {
   if (mine.held) return { refusal: stopLine("PLAYBOOK_HELD", `${verb}: ${m[1]} is held on the business map; nothing is acted on for it`) };
   const rest = args.slice(0, -2);
   if (["notice", "ledger", "backlinks"].includes(verb) && rest[0] !== m[1]) return refuse(`the receipt is ${m[1]}'s, but this acts for "${String(rest[0] ?? "").slice(0, 60)}"`);
+  if (verb === "open-pr") {
+    const owners = Object.hasOwn(REPO_BUSINESS, rest[0]) ? REPO_BUSINESS[rest[0]] : [];
+    if (!owners.includes("*") && !owners.includes(m[1])) return refuse(`the receipt is ${m[1]}'s, but ${String(rest[0] ?? "").slice(0, 60)} is ${owners.length ? owners.join(" or ") : "no business"}'s repo`);
+  }
   if (verb === "bet") {
     let body = null;
     try { body = JSON.parse(Buffer.from(String(req.files?.["0"] ?? ""), "base64").toString("utf8")); } catch { body = null; }

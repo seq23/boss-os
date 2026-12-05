@@ -52,6 +52,23 @@ export const MAX_PICKS = 6;
 export const QUEUE_DAYS = 7;
 export const PLAN_FILE = "plan.json";
 
+/**
+ * The one line `next` hands the shell, "<id> <turns>", or a NAMED STOP. Her plan lives where her sandbox cannot write,
+ * and it is still read as hostile (the #707 review): the id is s<n>-<kind>[-<business>] matching the session's own
+ * kind and business, so it can never name a path outside her run; turns is a whole number from 1 to TURNS[kind],
+ * so it can never carry a flag.
+ */
+export const SESSION_ID_RE = /^s([0-9]{1,2})-(triage|judge|monthly|review|focus|autopilot|pick|call)(?:-([a-z0-9-]{1,60}))?$/;
+export function sessionLine(s) {
+  const id = typeof s?.id === "string" ? s.id : "";
+  const m = SESSION_ID_RE.exec(id);
+  const shown = JSON.stringify(String(s?.id ?? "")).slice(0, 80);
+  if (!m || m[2] !== s.kind || (m[3] ?? null) !== (s.business ?? null)) return { stop: `NAMED STOP [PLAN_REFUSED] session id ${shown} is not s<n>-<kind>[-<business>] for its own kind and business` };
+  const max = TURNS[s.kind];
+  if (!Number.isInteger(s.turns) || s.turns < 1 || s.turns > max) return { stop: `NAMED STOP [PLAN_REFUSED] ${id}: turns ${JSON.stringify(s.turns ?? null).slice(0, 40)} is not a whole number from 1 to ${max}` };
+  return { line: `${id} ${s.turns}` };
+}
+
 /** 1 = Monday, from the Central day id (noon UTC is the same day in Central). */
 export const weekdayOf = (today) => new Date(`${today}T12:00:00Z`).getUTCDay();
 

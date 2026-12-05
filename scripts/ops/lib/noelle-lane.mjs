@@ -22,6 +22,8 @@
 //           AGY_SIGNIN_NEEDED: Sequoia signs in once with `npm run noelle:agy-signin`). Either stop falls to the next lane.
 //   codex   every command the model runs on a Codex permission profile from her file, no network (unchanged from the
 //           #676 review fix); Codex's own process reads its sign-in to reach OpenAI.
+// agy and Codex take no system prompt, so each gets her session's prompt (the guard's persona-full.md that Claude gets
+// as --append-system-prompt-file) ahead of the kick, else NAMED STOP [NO_SESSION_PROMPT] (sessionPrompt).
 // Fail closed: settings missing or unreadable, a root at or above her home folder, a flag this file does not know,
 // no sandbox-runtime, or a probe that reads any wall: exit 64/69/70 and the engine never starts; ai-run then names
 // the fall and hands the same prompt to the next lane.
@@ -141,7 +143,15 @@ export function srtProbe({ srt = SRT, config, roots, cd, dir, home = homedir() }
   return { ok, lines: ok ? lines : [...lines, ...(r.stderr ? [`stderr: ${r.stderr.trim().split("\n").slice(-2).join(" | ")}`] : []), `expected ${want} lines, exit 0`] };
 }
 
-/** Her locked Claude flags: exactly the lock (claude-lock.sh) on HER settings file, plus her session's own flags. */
+/**
+ * Her locked Claude flags: exactly the lock (claude-lock.sh) on HER settings file, plus her session's own flags, and
+ * nothing else (the #707 review: a session line that smuggled `--mcp-config` in was accepted). Every flag once; the
+ * session id and turn cap in their shapes; her prompt and agents files only inside the guard's run folders
+ * (<settings dir>/guard/runs/), which her sandbox cannot write.
+ */
+const LOCK_VALUE = Object.freeze(["--permission-mode", "--settings", "--session-id", "--max-turns", "--agents", "--append-system-prompt-file"]);
+const LOCK_BARE = Object.freeze(["--setting-sources=", "--strict-mcp-config"]);
+export const keepRoot = (settingsFile) => join(dirname(resolve(settingsFile)), "guard", "runs");
 export function lockedArgs(text, settingsFile) {
   const a = String(text ?? "").split(/\s+/).filter(Boolean);
   const at = (f) => a.indexOf(f);
@@ -149,8 +159,40 @@ export function lockedArgs(text, settingsFile) {
   if (!a.includes("--setting-sources=")) throw new Error("her flags do not switch off her own settings (--setting-sources=)");
   if (at("--settings") < 0 || resolve(a[at("--settings") + 1] ?? "") !== resolve(settingsFile)) throw new Error("her flags do not load her run's settings file");
   if (a.some((x) => /^--(dangerously|allow-dangerously)-skip-permissions$|^--permission-mode=|^--add-dir$|^--output-format/.test(x))) throw new Error("her flags carry a flag her lane decides itself");
+  const seen = new Set(), val = {};
+  for (let i = 0; i < a.length; i++) {
+    const f = a[i];
+    if (seen.has(f)) throw new Error(`her flags carry ${f.slice(0, 40)} twice`);
+    seen.add(f);
+    if (LOCK_BARE.includes(f)) continue;
+    if (!LOCK_VALUE.includes(f)) throw new Error(`her flags carry ${f.slice(0, 40)}, which her lane does not take`);
+    const v = a[++i];
+    if (v === undefined || v.startsWith("-")) throw new Error(`${f} has no value`);
+    val[f] = v;
+  }
+  if (val["--session-id"] !== undefined && !/^[A-Za-z0-9-]{1,64}$/.test(val["--session-id"])) throw new Error("her session id is not an id");
+  if (val["--max-turns"] !== undefined && !/^[1-9][0-9]{0,2}$/.test(val["--max-turns"])) throw new Error("her turn cap is not a whole number under 1000");
+  for (const f of ["--agents", "--append-system-prompt-file"]) {
+    if (val[f] !== undefined && !under(resolve(val[f]), keepRoot(settingsFile) + sep)) throw new Error(`${f} is outside the guard's run folders her sandbox cannot write`);
+  }
   return a;
 }
+
+/**
+ * The backup lanes (agy, Codex) take one prompt, no system prompt: her session's prompt (charter, playbook, THIS
+ * SESSION, the same file Claude gets as --append-system-prompt-file) goes first, then the kick. Read from her locked
+ * flags only, so the file is the guard's copy; none, or unreadable, and the lane does not start (fail closed).
+ */
+export function sessionPrompt(text, settingsFile, read = (f) => readFileSync(f, "utf8")) {
+  const a = lockedArgs(text, settingsFile);
+  const i = a.indexOf("--append-system-prompt-file");
+  if (i < 0) throw new Error("her flags name no session prompt (--append-system-prompt-file)");
+  let body;
+  try { body = read(a[i + 1]); } catch (e) { throw new Error(`her session prompt could not be read: ${e.code ?? e.message}`); }
+  if (!String(body).trim()) throw new Error("her session prompt is empty");
+  return String(body);
+}
+export const withSession = (system, kick) => `${system.trimEnd()}\n\n---\n\n${kick}`;
 
 /** ai-run's claude flags -> hers: -p, the model, and (the credit lane) its own output format. Anything else is refused. */
 export function claudeArgs(argv, locked) {
@@ -243,6 +285,7 @@ async function agyLane(argv) {
   if (argv[0] === "usage" && argv[1] === "--json" && argv.length === 2) { const r = spawnSync(agy, argv, { stdio: "inherit", env: cleanEnv(process.env) }); process.exit(r.status ?? 70); }
   let args;
   try { args = agyArgs(argv); } catch (e) { return stop(64, "AGY_REFUSED", e.message); }
+  try { const pi = args.findIndex((x) => x.startsWith("--print=")); args[pi] = `--print=${withSession(sessionPrompt(process.env.NOELLE_CLAUDE_ARGS, process.env.NOELLE_SETTINGS), args[pi].slice("--print=".length))}`; } catch (e) { return stop(64, "NO_SESSION_PROMPT", `her agy lane does not start without her session's prompt: ${e.message}`); }
   const cd = process.cwd();
   if (!roots.write.some((w) => under(cd, w))) return stop(64, "AGY_REFUSED", `working folder ${cd} is not one she may write in`);
   const run_dir = roots.write[roots.write.length - 1];
@@ -304,6 +347,7 @@ function codexLane(argv) {
   if (argv[0] !== "exec") return stop(64, "CODEX_REFUSED", `codex ${argv[0] ?? "(nothing)"} is not part of her lane`);
   let args;
   try { args = execArgs(argv.slice(1), profileArgs(roots)); } catch (e) { return stop(64, "CODEX_REFUSED", e.message); }
+  try { args[args.length - 1] = withSession(sessionPrompt(process.env.NOELLE_CLAUDE_ARGS, process.env.NOELLE_SETTINGS), args[args.length - 1]); } catch (e) { return stop(64, "NO_SESSION_PROMPT", `her Codex lane does not start without her session's prompt: ${e.message}`); }
   const ci = args.indexOf("-C"), cd = ci > 0 ? resolve(args[ci + 1]) : process.cwd();
   if (!roots.write.some((w) => under(cd, w))) return stop(64, "CODEX_REFUSED", `working folder ${cd} is not one she may write in`);
   const p = probe({ codex, roots, cd });

@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { VERBS, MAX_REQUESTS, shapeProblem, handle, plan, parseControl, listen, RECEIPT_VERBS } from "../scripts/ops/noelle-broker.mjs";
 // @ts-expect-error plain .mjs
 import { FILE_ARGS, request, send } from "../scripts/ops/noelle-broker-client.mjs";
+// @ts-expect-error plain .mjs
+import { HER_REPOS, REPO_BUSINESS } from "../scripts/ops/noelle-guard.mjs";
 import { readControl, applyControl, DEFAULT_CONTROL } from "../src/shared/boss/growth/noelleControl.mjs";
 
 type Call = { cmd: string; args: string[]; cwd?: string; fileRoots?: string | null; files?: Record<string, string>; playbook?: string };
@@ -208,12 +210,25 @@ describe("version receipts: every outward act carries the playbook version issue
       [["bet", "b.json", ...RCPT], bet({ action: "open", business: "dream-wedding", playbook: AP }), /PLAYBOOK_RECEIPT.*bet opens/],
       [["bet", "b.json", ...RCPT], bet({ action: "judge", id: "x", playbook: "pb:approvalprep:000000000000" }), /PLAYBOOK_RECEIPT.*same version/],
       [["open-pr", "search-loop", "noelle/x", "t", "b.md"], { "3": b64("b") }, /PLAYBOOK_RECEIPT/],
+      // the #707 review's note: an open-pr is tied to the receipt's business (REPO_BUSINESS), never any repo of hers
+      [["open-pr", "keepmyproof", "noelle/x", "t", "b.md", ...RCPT], { "3": b64("b") }, /PLAYBOOK_RECEIPT.*approvalprep's, but keepmyproof is keepmyproof's repo/],
+      [["open-pr", "hicks-consulting-canonical", "noelle/x", "t", "b.md", ...RCPT], { "3": b64("b") }, /PLAYBOOK_RECEIPT.*hicks's repo/],
+      [["open-pr", "boss-os", "noelle/x", "t", "b.md", ...RCPT], { "3": b64("b") }, /PLAYBOOK_RECEIPT.*no business's repo/],
     ];
     for (const [argv, files, want] of cases) expect((await handle({ argv, files }, d)).out, argv.join(" ")).toMatch(want);
     const unread = { ...deps(), issued: () => null };
     expect((await handle({ argv: ["notice", "approvalprep", "w", "x", "https://a.b", ...RCPT], files: {} }, unread)).out).toMatch(/PLAYBOOK_RECEIPT.*fail closed/);
     expect(d.calls).toHaveLength(0);
     expect(unread.calls).toHaveLength(0);
+  });
+  it("open-pr runs on the receipt's own repo, and on the shared Search Loop engine for any live business", async () => {
+    const d = deps();
+    expect((await handle({ argv: ["open-pr", "approvalprep", "noelle/x", "t", "b.md", ...RCPT], files: { "3": b64("b") } }, d)).code).toBe(0);
+    expect((await handle({ argv: ["open-pr", "search-loop", "noelle/x", "t", "b.md", ...RCPT], files: { "3": b64("b") } }, d)).code).toBe(0);
+    expect(d.calls.map((c) => c.args[c.args.indexOf("open-pr") + 1])).toEqual(["approvalprep", "search-loop"]);
+  });
+  it("every repo she may open a PR on has its business named", () => {
+    expect(Object.keys(REPO_BUSINESS).sort()).toEqual([...HER_REPOS].sort());
   });
   it("reads that act on nothing outward need no receipt", async () => {
     const d = deps();

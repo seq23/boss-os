@@ -83,7 +83,12 @@ if [ "$1" = sandbox ]; then while [ "$1" != "--" ]; do shift; done; shift; exec 
 { printf '%s\\n' "$@"; echo "GIT_CONFIG_GLOBAL=$GIT_CONFIG_GLOBAL"; } > "${dir}/exec-called"; exit 0
 `);
   chmodSync(fake, 0o755);
-  const run = (args: string[]) => spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: { ...process.env, HOME: home, NOELLE_CODEX_REAL: fake, NOELLE_SETTINGS: settings } });
+  // her session's prompt, in the guard's copy of her run folder (<settings dir>/guard/runs/<run>), as noelle.sh passes it
+  const prompt = join(dir, "guard", "runs", "r1", "s0-call", "persona-full.md");
+  mkdirSync(join(prompt, ".."), { recursive: true });
+  writeFileSync(prompt, "TEST CHARTER for her session\n## THIS SESSION: call");
+  const lock = `--permission-mode dontAsk --setting-sources= --settings ${settings} --session-id t1 --max-turns 60 --append-system-prompt-file ${prompt}`;
+  const run = (args: string[], extra: Record<string, string> = {}) => spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: { ...process.env, HOME: home, NOELLE_CODEX_REAL: fake, NOELLE_SETTINGS: settings, NOELLE_CLAUDE_ARGS: lock, ...extra } });
   const wall = () => { for (const p of [".codex/auth.json", "Brains/brokerage.md", ".ssh", "GitHub"]) chmodSync(join(home, p), 0o000); };
   const unwall = () => { for (const p of [".codex/auth.json", "Brains/brokerage.md", ".ssh", "GitHub"]) chmodSync(join(home, p), 0o700); };
   const called = () => (existsSync(join(dir, "exec-called")) ? readFileSync(join(dir, "exec-called"), "utf8") : "");
@@ -111,6 +116,33 @@ describe("the probe runs before every exec, and open walls stop Codex", () => {
     expect(args).toContain('default_permissions="noelle"');
     expect(args).not.toMatch(/^workspace-write$/m);
     expect(args).toContain(`GIT_CONFIG_GLOBAL=${r.home}/.boss-os/noelle/gitconfig`);
+    // the #707 review's note: Codex gets her session's prompt (charter, THIS SESSION) ahead of the kick
+    expect(args).toContain("TEST CHARTER for her session\n## THIS SESSION: call\n\n---\n\nTEST prompt");
+    rmSync(r.dir, { recursive: true, force: true });
+  });
+  it("no session prompt in her flags, or one outside the guard's run folders: NAMED STOP [NO_SESSION_PROMPT], Codex never starts", () => {
+    const r = rig();
+    const lockNoPrompt = `--permission-mode dontAsk --setting-sources= --settings ${r.settings} --max-turns 60`;
+    const outside = join(r.home, "Work/noelle/p.md");
+    writeFileSync(outside, "TEST forged charter");
+    for (const extra of [{ NOELLE_CLAUDE_ARGS: lockNoPrompt }, { NOELLE_CLAUDE_ARGS: `${lockNoPrompt} --append-system-prompt-file ${outside}` }, { NOELLE_CLAUDE_ARGS: `${lockNoPrompt} --append-system-prompt-file ${join(r.dir, "guard/runs/r1/none.md")}` }]) {
+      const out = r.run(["exec", ...AI_RUN_EXEC(join(r.home, "Work/noelle"))], extra);
+      expect(out.status).toBe(64);
+      expect(out.stderr).toMatch(/NAMED STOP \[NO_SESSION_PROMPT\]/);
+    }
+    expect(r.called()).toBe("");
+    rmSync(r.dir, { recursive: true, force: true });
+  });
+  it("agy gets the same prompt: none in her flags is NAMED STOP [NO_SESSION_PROMPT] before agy starts", () => {
+    const r = rig();
+    const agy = join(r.dir, "agy");
+    writeFileSync(agy, `#!/bin/bash\necho called > "${r.dir}/agy-called"\n`);
+    chmodSync(agy, 0o755);
+    const lane = (args: string) => spawnSync(process.execPath, [join(REPO, "scripts/ops/lib/noelle-lane/agy.mjs"), "--model", "TEST", "--print=TEST prompt"], { encoding: "utf8", env: { ...process.env, HOME: r.home, NOELLE_AGY_REAL: agy, NOELLE_SETTINGS: r.settings, NOELLE_CLAUDE_ARGS: args } });
+    const out = lane(`--permission-mode dontAsk --setting-sources= --settings ${r.settings} --max-turns 60`);
+    expect(out.status).toBe(64);
+    expect(out.stderr).toMatch(/NAMED STOP \[NO_SESSION_PROMPT\] her agy lane/);
+    expect(existsSync(join(r.dir, "agy-called"))).toBe(false);
     rmSync(r.dir, { recursive: true, force: true });
   });
   it("a working folder she may not write in, no settings, or another codex command: refused before Codex", () => {
@@ -135,6 +167,7 @@ describe.skipIf(!onHerMac)("on her Mac: from inside Codex's real exec, the model
     mkdirSync(runDir, { recursive: true }); mkdirSync(join(dir, "codex-home"));
     try {
       const settings = join(dir, "settings.json"); writeFileSync(settings, settingsFor(H, id));
+      const prompt = join(dir, "guard/runs", id, "s0-call/persona-full.md"); mkdirSync(join(prompt, ".."), { recursive: true }); writeFileSync(prompt, "TEST charter");
       const port = 47900 + (process.pid % 90);
       // Her own config (sandbox_mode = "workspace-write" and all), pointed at the stand-in model.
       writeFileSync(join(dir, "codex-home/config.toml"), `model_provider = "testmock"\n${readFileSync(join(H, ".codex/config.toml"), "utf8")}\n[model_providers.testmock]\nname = "testmock"\nbase_url = "http://127.0.0.1:${port}/v1"\nwire_api = "responses"\n`);
@@ -142,7 +175,7 @@ describe.skipIf(!onHerMac)("on her Mac: from inside Codex's real exec, the model
       const mock = spawn(process.execPath, [join(REPO, "tests/fixtures/codex-mock-model.mjs"), String(port), cmd], { stdio: ["ignore", "pipe", "ignore"] });
       await new Promise((ok) => mock.stdout.once("data", ok));
       const out = await new Promise<string>((ok) => {
-        const c = spawn(process.execPath, [BIN, "exec", ...AI_RUN_EXEC(runDir)], { env: { ...process.env, CODEX_HOME: join(dir, "codex-home"), NOELLE_CODEX_REAL: CODEX, NOELLE_SETTINGS: settings }, stdio: ["ignore", "pipe", "pipe"] });
+        const c = spawn(process.execPath, [BIN, "exec", ...AI_RUN_EXEC(runDir)], { env: { ...process.env, CODEX_HOME: join(dir, "codex-home"), NOELLE_CODEX_REAL: CODEX, NOELLE_SETTINGS: settings, NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --append-system-prompt-file ${prompt}` }, stdio: ["ignore", "pipe", "pipe"] });
         let s = ""; c.stdout.on("data", (d) => (s += d)); c.stderr.on("data", (d) => (s += d)); c.on("close", () => ok(s));
       });
       mock.kill();
@@ -178,6 +211,19 @@ describe("her Claude lane runs only on her locked flags", () => {
     expect(() => lockedArgs(`${lock} --dangerously-skip-permissions`, file)).toThrow(/decides itself/);
     expect(() => lockedArgs(`${lock} --add-dir /`, file)).toThrow(/decides itself/);
     expect(() => claudeArgs(["-p", "--model", "opus", "--add-dir", "/"], lockedArgs(lock, file))).toThrow(/not allowed/);
+  });
+  it("the #707 review: only her lock and her session's own flags, each once, its files in the guard's run folders", () => {
+    const keep = `${H}/.boss-os/noelle/guard/runs/2026-12-08-1000`;
+    const ok = `${lock} --strict-mcp-config --agents ${keep}/agents.json --append-system-prompt-file ${keep}/s0-triage/persona-full.md`;
+    expect(lockedArgs(ok, file)).toContain("--agents");
+    // the reviewer's exact forged line: a path for an id, then --mcp-config in the turns
+    expect(() => lockedArgs(`${lock.replace("--max-turns 200", "--max-turns 40 --mcp-config /her/run/m.json")}`, file)).toThrow(/--mcp-config, which her lane does not take/);
+    expect(() => lockedArgs(`${lock} --mcp-config /x.json`, file)).toThrow(/does not take/);
+    expect(() => lockedArgs(`${lock} --max-turns 5`, file)).toThrow(/twice/);
+    expect(() => lockedArgs(lock.replace("--max-turns 200", "--max-turns 40x"), file)).toThrow(/turn cap/);
+    expect(() => lockedArgs(`${lock} --append-system-prompt-file ${H}/.boss-os/noelle/runs/2026-12-08-1000/s0/persona-full.md`, file)).toThrow(/outside the guard/);
+    expect(() => lockedArgs(`${lock} --agents ${keep}/../../../runs/x/agents.json`, file)).toThrow(/outside the guard/);
+    expect(() => lockedArgs(`${lock} --agents`, file)).toThrow(/no value/);
   });
 });
 

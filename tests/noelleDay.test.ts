@@ -158,41 +158,100 @@ describe("combine: every session judged on its own end, the day judged on all of
 describe("the wake's plan and next commands, on a real run folder", () => {
   const node = (args: string[], env: Record<string, string>) => spawnSync(process.execPath, [join(ROOT, "scripts/ops/noelle.mjs"), ...args], { encoding: "utf8", env: { ...process.env, ...env } });
 
-  it("plan issues the versions and writes the day; next hands out each session once, adds triage's picks after s0, then ends", () => {
-    const dir = mkdtempSync(join(tmpdir(), "noelle-day-"));
-    const guard = join(dir, "guard");
-    mkdirSync(guard);
+  /** A run folder under runs/ and its guard copy (noelle.mjs keepDir: <guard>/runs/<run folder name>). */
+  const rig = () => {
+    const root = mkdtempSync(join(tmpdir(), "noelle-day-"));
+    const dir = join(root, "runs", "2026-12-08-1000");
+    const guard = join(root, "guard");
+    const keep = join(guard, "runs", "2026-12-08-1000");
+    mkdirSync(dir, { recursive: true });
+    mkdirSync(keep, { recursive: true });
     writeFileSync(join(guard, "wake.json"), JSON.stringify({ runId: "TEST" }));
     const context = { today: TUESDAY, playbooks: Object.fromEntries(Object.entries(PLAYBOOKS).map(([k, p]) => [k, { label: p.label, held: p.held, text: p.text }])), playbookStops: [], bets: [] };
-    writeFileSync(join(dir, "today-detail.json"), JSON.stringify({ context, calendar: { days: {}, unread: {} } }));
-    writeFileSync(join(dir, "persona-full.md"), "TEST BASE PROMPT");
-    const env = { NOELLE_GUARD_DIR: guard, NOELLE_RUN_ID: "TEST-run" };
+    writeFileSync(join(keep, "today-detail.json"), JSON.stringify({ context, calendar: { days: {}, unread: {} } }));
+    writeFileSync(join(keep, "persona-full.md"), "TEST BASE PROMPT");
+    return { root, dir, guard, keep, env: { NOELLE_GUARD_DIR: guard, NOELLE_RUN_ID: "TEST-run" } };
+  };
+
+  it("plan issues the versions and writes the day; next hands out each session once, adds triage's picks after s0, then ends", () => {
+    const { dir, guard, keep, env } = rig();
     const planned = node(["plan", dir, "200"], env);
     expect(planned.status, planned.stdout + planned.stderr).toBe(0);
     expect(planned.stdout).toMatch(/OUTPUT day planned: 4 session\(s\)/);
     expect(Object.keys(JSON.parse(readFileSync(join(guard, "playbooks.json"), "utf8")).playbooks)).toHaveLength(6);
+    // the plan and the playbooks' text are the guard's, never in her run folder
+    expect(existsSync(join(keep, "plan.json")) && existsSync(join(keep, "playbooks.json"))).toBe(true);
+    expect(existsSync(join(dir, "plan.json")) || existsSync(join(dir, "playbooks.json"))).toBe(false);
     const first = node(["next", dir], env);
     expect(first.stdout.trim()).toBe("s0-triage 30");
-    expect(readFileSync(join(dir, "s0-triage", "persona-full.md"), "utf8")).toMatch(/^TEST BASE PROMPT\n\n## THIS SESSION: triage/);
+    expect(readFileSync(join(keep, "s0-triage", "persona-full.md"), "utf8")).toMatch(/^TEST BASE PROMPT\n\n## THIS SESSION: triage/);
     writeFileSync(join(dir, "triage.json"), JSON.stringify({ sessions: [{ business: "approvalprep", why: "TEST red job" }] }));
     const seen = [first.stdout.trim()];
     for (let i = 0; i < 6; i++) { const r = node(["next", dir], env); if (r.status === 1) break; seen.push(r.stdout.trim()); }
     expect(seen).toEqual(["s0-triage 30", "s1-focus-we-keep-you-spry 40", "s2-focus-keepmyproof 40", "s3-focus-peace-be-still 40", "s4-pick-approvalprep 25"]);
-    expect(readFileSync(join(dir, "s4-pick-approvalprep", "persona-full.md"), "utf8")).toContain("--playbook pb:approvalprep:");
+    expect(readFileSync(join(keep, "s4-pick-approvalprep", "persona-full.md"), "utf8")).toContain("--playbook pb:approvalprep:");
     const none = node(["next", dir], env);
     expect(none.status).toBe(1);
-    expect(existsSync(join(dir, "s5-pick-approvalprep"))).toBe(false);
+    expect(existsSync(join(keep, "s5-pick-approvalprep"))).toBe(false);
+  });
+
+  // The #707 private-data review: her sandbox writes her run folder; a plan.json or playbooks.json she writes there
+  // must never reach `next`, and a plan that somehow carries a path or a flag is a named stop, never a session.
+  const FORGED = (extra: Record<string, unknown> = {}) => JSON.stringify({ today: TUESDAY, budget: 200, picked: true, stops: [], bets: [], sessions: [{ id: "../escaped-dir", kind: "focus", business: null, turns: "40 --mcp-config /her/run/m.json", why: "TEST forged" }], ...extra });
+
+  it("a plan.json and playbooks.json she rewrites in her run folder are never read: next hands out the guard's session", () => {
+    const { root, dir, keep, env } = rig();
+    expect(node(["plan", dir, "200"], env).status).toBe(0);
+    writeFileSync(join(dir, "plan.json"), FORGED());
+    writeFileSync(join(dir, "playbooks.json"), JSON.stringify({ approvalprep: { version: "pb:approvalprep:000000000000", held: false, label: "TEST", text: "TEST forged playbook" } }));
+    const r = node(["next", dir], env);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout.trim()).toBe("s0-triage 30");
+    expect(readFileSync(join(keep, "s0-triage", "persona-full.md"), "utf8")).not.toContain("TEST forged playbook");
+    expect(existsSync(join(root, "runs", "escaped-dir")) || existsSync(join(keep, "..", "escaped-dir"))).toBe(false);
+  });
+
+  it("a forged plan (a path for an id, flags in the turns) is NAMED STOP [PLAN_REFUSED], exit 2, and makes no folder", () => {
+    const { dir, keep, env } = rig();
+    expect(node(["plan", dir, "200"], env).status).toBe(0);
+    writeFileSync(join(keep, "plan.json"), FORGED());
+    const r = node(["next", dir], env);
+    expect(r.status).toBe(2);
+    expect(r.stdout.trim()).toMatch(/^NAMED STOP \[PLAN_REFUSED\] session id "\.\.\/escaped-dir"/);
+    expect(existsSync(join(keep, "..", "escaped-dir"))).toBe(false);
+    for (const [s, why] of [
+      [{ id: "s0-focus-keepmyproof", kind: "focus", business: "keepmyproof", turns: "40 --mcp-config /x" }, /turns "40 --mcp-config/],
+      [{ id: "s0-focus-keepmyproof", kind: "focus", business: "keepmyproof", turns: 41 }, /turns 41 is not a whole number from 1 to 40/],
+      [{ id: "s0-focus-keepmyproof", kind: "call", business: "keepmyproof", turns: 40 }, /for its own kind and business/],
+      [{ id: "s0-focus-keepmyproof", kind: "focus", business: "approvalprep", turns: 40 }, /for its own kind and business/],
+    ] as const) {
+      writeFileSync(join(keep, "plan.json"), FORGED({ sessions: [s] }));
+      const x = node(["next", dir], env);
+      expect(x.status).toBe(2);
+      expect(x.stdout).toMatch(why);
+    }
+  });
+
+  it("noelle.sh runs a session only on exactly \"<id> <turns>\": a line with a path or a flag is NAMED STOP [SESSION_LINE_REFUSED]", () => {
+    const line = (l: string) => spawnSync("bash", ["-c", `source "${join(ROOT, "scripts/ops/lib/noelle-sandbox.sh")}"; noelle_session_line "$1"`, "x", l], { encoding: "utf8" });
+    expect(line("s1-focus-we-keep-you-spry 40")).toMatchObject({ status: 0, stdout: "s1-focus-we-keep-you-spry 40\n" });
+    for (const bad of ["../escaped-dir 40 --mcp-config /her/run/m.json", "s0-triage 30 --mcp-config /x", "s0-triage 30\nmore", "s0-triage", "s0-triage 0", "s0-triage  30", "NAMED STOP [X] y"]) {
+      const r = line(bad);
+      expect(r.status, bad).toBe(1);
+      expect(r.stdout).toMatch(/^NAMED STOP \[SESSION_LINE_REFUSED\]/);
+    }
+    const sh = readFileSync(join(ROOT, "scripts/ops/noelle.sh"), "utf8");
+    expect(sh).toMatch(/LINE="\$\(noelle_session_line "\$NEXT"\)" \|\| \{ say "\$LINE"; break; \}\n {2}read -r SESS STURNS <<< "\$LINE"/);
+    expect(sh).not.toMatch(/read -r SESS STURNS <<< "\$NEXT"/);
   });
 
   it("a context with no playbooks plans no outward work: no focus session, and the stop says why", () => {
-    const dir = mkdtempSync(join(tmpdir(), "noelle-day-"));
-    const guard = join(dir, "guard");
-    mkdirSync(guard);
-    writeFileSync(join(dir, "today-detail.json"), JSON.stringify({ context: { today: TUESDAY, bets: [] }, calendar: {} }));
-    const r = node(["plan", dir], { NOELLE_GUARD_DIR: guard });
+    const { dir, keep, env } = rig();
+    writeFileSync(join(keep, "today-detail.json"), JSON.stringify({ context: { today: TUESDAY, bets: [] }, calendar: {} }));
+    const r = node(["plan", dir], env);
     expect(r.status).toBe(0);
     expect(r.stdout).toMatch(/NAMED STOP \[PLAYBOOKS_UNREAD\]/);
-    expect(JSON.parse(readFileSync(join(dir, "plan.json"), "utf8")).sessions.map((s: any) => s.kind)).toEqual(["triage"]);
+    expect(JSON.parse(readFileSync(join(keep, "plan.json"), "utf8")).sessions.map((s: any) => s.kind)).toEqual(["triage"]);
   });
 });
 

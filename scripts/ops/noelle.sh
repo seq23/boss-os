@@ -142,6 +142,10 @@ for _ in $(seq 1 50); do [ -S "$BROKER_SOCK" ] && break; /bin/sleep 0.2; done
 
 say "=== Noelle ${CALL:+called }$KIND run, slot $SLOT, try $TRY${RESUME:+ (resume)} ==="
 export NOELLE_HOME="$NHOME" NOELLE_REPO="$REPO" NOELLE_GUARD_DIR="$HOME/.boss-os/noelle/guard"
+# The guard's copy of her run folder (noelle.mjs keepDir; the #707 review): her plan, prompt files, reviewer agent and
+# each session's marks and logs live here, where her sandbox cannot write; nothing this script hands Claude or judges
+# is read from $WORK, which she can.
+KEEP="$NOELLE_GUARD_DIR/runs/${WORK##*/}"
 if ! local_step persona "$WORK" "${LAST_TRY:-}"; then
   WHY="$(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)"
   case "$WHY" in
@@ -164,7 +168,7 @@ mkdir -p -m 700 "$NTMP" || stopped NO_TMPDIR "NAMED STOP [NO_TMPDIR] her run fol
 CC_TMP_ROOT="$NHOME/claude-$(id -u)"
 [ "${#CC_TMP_ROOT}" -le 44 ] || stopped TMPDIR_TOO_LONG "NAMED STOP [TMPDIR_TOO_LONG] $CC_TMP_ROOT is ${#CC_TMP_ROOT} bytes; past 44 Claude Code puts her temp in the shared /tmp" 6
 
-SESSION_LOG="$WORK/session.log"
+SESSION_LOG="$KEEP/session.log"
 RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
 # HER DAY AS SHORT SESSIONS (phase 3, step 5; her yes 4 Dec 2026): her playbooks are issued their versions and her
 # day planned (noelle.mjs plan: triage, the 4-week judging, the Monday review as a draft for Simone, the 3 focus
@@ -183,17 +187,19 @@ for _ in $(seq 1 20); do
   NEXT="$(node "$REPO/scripts/ops/noelle.mjs" next "$WORK" 2>>"$RUN_LOG")"; NRC=$?
   [ "$NRC" = 1 ] && break
   [ "$NRC" = 0 ] || { say "NAMED STOP [PLAN_NEXT_FAILED] the next session could not be set up: $(echo "$NEXT" | grep 'NAMED STOP' | tail -1)"; break; }
-  read -r SESS STURNS <<< "$NEXT"
+  # Exactly "<id> <turns>" or the row stops (noelle_session_line): a line that could carry a path or a flag never runs.
+  LINE="$(noelle_session_line "$NEXT")" || { say "$LINE"; break; }
+  read -r SESS STURNS <<< "$LINE"
   SID="$(uuidgen | tr 'A-Z' 'a-z')" || { say "NAMED STOP [NO_SESSION_ID] uuidgen failed"; break; }
   say "=== session $SESS ($STURNS turns) ==="
-  NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $WORK/agents.json --append-system-prompt-file $WORK/$SESS/persona-full.md" \
+  NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $KEEP/agents.json --append-system-prompt-file $KEEP/$SESS/persona-full.md" \
   AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" AI_RUN_AGY_BIN="$LANES/agy.mjs" AI_RUN_CODEX_BIN="$LANES/codex.mjs" \
   TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
-  "$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$WORK/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1
+  "$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$KEEP/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1
   RC=$?
-  echo "$RC" > "$WORK/$SESS/rc"
+  echo "$RC" > "$KEEP/$SESS/rc"
   # Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
-  claude_transcript "$SID" > "$WORK/$SESS/transcript.path"
+  claude_transcript "$SID" > "$KEEP/$SESS/transcript.path"
   say "=== session $SESS (first lane Claude $MODEL) exited rc=$RC ==="
   case "$RC" in 75|76) say "every lane of her model plan is out; the rest of today's sessions wait"; break ;; esac
 done
@@ -202,7 +208,7 @@ COMBINED="$(local_step combine "$WORK")" || stopped NO_COMBINE "NAMED STOP [NO_C
 # run's latest.log would not keep): the content hash before and after, never "it ran".
 RECIPES_AFTER="$(recipes_hash "$NHOME/plays/recipes.md")"
 [ "$RECIPES_BEFORE" = "$RECIPES_AFTER" ] || say "RECIPES_CHANGED plays/recipes.md ${RECIPES_BEFORE:0:12} -> ${RECIPES_AFTER:0:12} ($(wc -l < "$NHOME/plays/recipes.md" 2>/dev/null | tr -d ' ') lines)" | tee -a "$LOG_DIR/recipes.log" >/dev/null
-TRANSCRIPT="$WORK/transcript.jsonl"
+TRANSCRIPT="$KEEP/transcript.jsonl"
 
 # Every lane out and nothing done (combine says LANES_OUT): ALL_LANES_OUT, the day's work waits for the next slot.
 FINISH_MODE=""

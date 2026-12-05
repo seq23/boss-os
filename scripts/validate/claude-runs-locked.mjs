@@ -324,7 +324,12 @@ export function noelleLaunchProblems(sh, lane = readFileSync(join(ROOT, "scripts
   }
   // Her day is a row of sessions (phase 3): each session's ai-run exit is kept for combine, the row stops at a
   // session whose lanes are all out (75/76), and combine's LANES_OUT names the day ALL_LANES_OUT (lanes-out).
-  if (!/^\s*echo "\$RC" > "\$WORK\/\$SESS\/rc"$/m.test(sh)) out.push("noelle.sh: a session's ai-run exit is not kept ($WORK/$SESS/rc), so combine cannot tell a session whose lanes were all out");
+  if (!/^\s*echo "\$RC" > "\$KEEP\/\$SESS\/rc"$/m.test(sh)) out.push("noelle.sh: a session's ai-run exit is not kept in the guard's copy ($KEEP/$SESS/rc), so combine cannot tell a session whose lanes were all out");
+  // The #707 review: what her Claude is handed (prompt file, agents) never comes from $WORK, which her sandbox writes,
+  // and `next`'s line reaches her flags only through noelle_session_line (exactly "<id> <turns>").
+  const claudeArgs = run.match(/NOELLE_CLAUDE_ARGS="([^"]*)"/)?.[1] ?? "";
+  if (/\$WORK|\$\{WORK/.test(claudeArgs)) out.push("noelle.sh: her Claude flags name a file in $WORK, which her sandbox can rewrite (use the guard's copy, $KEEP)");
+  if (!/^\s*LINE="\$\(noelle_session_line "\$NEXT"\)" \|\| \{ say "\$LINE"; break; \}$/m.test(sh) || /read -r [^\n]*<<< "\$NEXT"/.test(sh)) out.push("noelle.sh: next's line reaches her flags without noelle_session_line (a forged plan could add a path or a flag)");
   if (!/^\s*case "\$RC" in 75\|76\) .*break ;; esac$/m.test(sh)) out.push("noelle.sh: the row of sessions does not stop when every lane is out (ai-run 75/76)");
   if (!/^case "\$COMBINED" in \*LANES_OUT\*\) FINISH_MODE="lanes-out" ;; esac$/m.test(sh)) out.push("noelle.sh: every lane out (combine's LANES_OUT) is not named ALL_LANES_OUT (lanes-out), so a day with no lane would be judged as an empty session");
   if (/noelle-fallback|noelle_codex_lane/.test(sh)) out.push("noelle.sh: a second fallback lane beside ai-run's chain");
@@ -503,7 +508,9 @@ function selfTest() {
     must("noelle.sh with her Codex lane unwalled", noelleLaunchProblems(nsh.replaceAll('AI_RUN_CODEX_BIN="$LANES/codex.mjs" ', "")));
     must("noelle.sh without her locked flags for Claude", noelleLaunchProblems(nsh.replaceAll('NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK ', 'NOELLE_CLAUDE_ARGS="')));
     must("noelle.sh without the every-lane-out stop", noelleLaunchProblems(nsh.replace('case "$COMBINED" in *LANES_OUT*) FINISH_MODE="lanes-out" ;; esac', "")));
-    must("noelle.sh without a session's exit kept", noelleLaunchProblems(nsh.replace('  echo "$RC" > "$WORK/$SESS/rc"', "")));
+    must("noelle.sh without a session's exit kept", noelleLaunchProblems(nsh.replace('  echo "$RC" > "$KEEP/$SESS/rc"', "")));
+    must("noelle.sh with her prompt file back in her run folder", noelleLaunchProblems(nsh.replace("--append-system-prompt-file $KEEP/", "--append-system-prompt-file $WORK/")));
+    must("noelle.sh with next's line read without the check", noelleLaunchProblems(nsh.replace('read -r SESS STURNS <<< "$LINE"', 'read -r SESS STURNS <<< "$NEXT"')));
     must("noelle.sh with a row that runs on after every lane is out", noelleLaunchProblems(nsh.replace(/^(\s*case "\$RC" in 75\|76\) ).*break ;; esac$/m, "$1;; esac")));
     must("her Claude lane without the key scrub", noelleLaunchProblems(nsh, readFileSync(join(ROOT, "scripts/ops/lib/noelle-lane.mjs"), "utf8").replaceAll('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"', "")));
     must("noelle.sh with her TMPDIR back on the Mac's", noelleLaunchProblems(nsh.replaceAll('TMPDIR="$NTMP" ', "")));

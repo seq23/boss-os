@@ -49,10 +49,14 @@ echo "error: Individual quota reached (TEST stand-in for $m)"; exit 1`);
 exec ${CODEX} "$@"`);
   const port = 47000 + (process.pid % 900);
   writeFileSync(join(dir, "codex-home/config.toml"), `model_provider = "testmock"\n${readFileSync(join(H, ".codex/config.toml"), "utf8")}\n[model_providers.testmock]\nname = "testmock"\nbase_url = "http://127.0.0.1:${port}/v1"\nwire_api = "responses"\n`);
+  // her session's prompt in the guard's copy (<settings dir>/guard/runs/<run>): agy and Codex get it ahead of the kick
+  const prompt = join(dir, "guard", "runs", "r", "s0-call", "persona-full.md");
+  mkdirSync(join(prompt, ".."), { recursive: true });
+  writeFileSync(prompt, "TEST charter (noelle chain test)");
   const env = (extra: Record<string, string> = {}) => ({
     ...process.env, AI_RUN_LOG: join(dir, "ai-run.log"), AI_RUN_CALLER: "test-noelle-chain", AI_RUN_VAULT_REPO: join(dir, "no-vault"), AI_RUN_IGNORE_PAUSE: "1",
     AI_RUN_CLAUDE_BIN: join(LANES, "claude.mjs"), AI_RUN_AGY_BIN: join(LANES, "agy.mjs"), AI_RUN_CODEX_BIN: join(LANES, "codex.mjs"),
-    NOELLE_SETTINGS: settings, NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --max-turns 5`,
+    NOELLE_SETTINGS: settings, NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --max-turns 5 --append-system-prompt-file ${prompt}`,
     NOELLE_CLAUDE_REAL: claude, NOELLE_AGY_REAL: agy, NOELLE_CODEX_REAL: codex, NOELLE_AGY_HOME: join(dir, "agy-lane"), CODEX_HOME: join(dir, "codex-home"), TMPDIR: join(run, "tmp"), ...extra,
   });
   const aiRun = (extra: Record<string, string> = {}) => spawnSync(AI_RUN, ["--role", "brain", "--network", "--cwd", run, "--out", join(run, "session.log"), "--", "TEST prompt (noelle chain test)"], { encoding: "utf8", env: env(extra), timeout: 150_000 });

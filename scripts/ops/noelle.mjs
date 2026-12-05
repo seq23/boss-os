@@ -12,9 +12,9 @@
  *   window <HH:MM>                        OPEN | CLOSED: a call is answered 10:00-22:59 Central (H3c)
  *   call-claim <runsDir>                  CALL <slot> <dir> | NONE (an email or a page message from Sequoia)
  *   reads <dir>                           what she reads first: <dir>/today.md (all data, marked untrusted)
- *   persona <dir> [<last try's dir>]       <dir>/persona-full.md = the rules file + her persona (+ the call, or
+ *   persona <dir> [<last try's dir>]       the guard's persona-full.md (keepDir) = the rules file + her persona (+ the call, or
  *                                         on today's one retry what the last try ended on and was refused),
- *                                         and <dir>/agents.json, the one reviewer agent she may launch;
+ *                                         and the guard's agents.json, the one reviewer agent she may launch;
  *                                         a rules file that cannot be read is NAMED STOP [RULES_UNREAD]
  *   finish <dir> <log> <slot> <kind> [lanes-out] [transcript]  her run's end: the Rule 0 verdict on her real output,
  *                                         /noelle/done, the reply to her call; nothing done with no retry left → Notices
@@ -31,7 +31,7 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { slotFor, callWindow, zeroQueued } from "../../src/shared/boss/growth/noelle.mjs";
 import { dayOf, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
@@ -42,6 +42,16 @@ import { parseSections, sectionBody, stripConfidential } from "../../src/shared/
 import { ORIGIN } from "./lib/duty-kit.mjs";
 import { clip, wakeMemory, handoffStop, monthlyReview } from "./lib/noelle-memory.mjs";
 import { GUARD_DIR } from "./noelle-guard.mjs";
+
+/**
+ * THE GUARD'S COPY OF HER RUN FOLDER (the #707 private-data review, 4 Dec 2026). Her sandbox may write her run folder
+ * (~/.boss-os/noelle/runs/<run>), so nothing this side reads to decide a flag, a path, a reply or a verdict is taken
+ * from there: the plan, the issued playbooks, her prompt files, the reviewer agent, each session's marks and logs,
+ * the call and the day's reads live in ~/.boss-os/noelle/guard/runs/<run>, which her sandbox cannot write. Her run
+ * folder keeps only what she reads (today.md, today-detail.json) and what she writes (triage.json, review-memo.md,
+ * read as hostile).
+ */
+export const keepDir = (dir) => { const k = join(GUARD_DIR(), "runs", basename(resolve(dir))); mkdirSync(k, { recursive: true }); return k; };
 import { runResult, sessionLimit } from "./lib/noelle-session-limit.mjs";
 export { runResult, sessionLimit };
 
@@ -245,8 +255,10 @@ async function cmdReads(dir) {
   }
   const reviewBrief = monthly ? `## Monthly review due\n\nUse the monthly review instructions in your charter. Date: ${monthly.day}. Businesses: ${monthly.businesses.join(", ")}.` : "";
   writeFileSync(join(dir, "today.md"), [reviewBrief, readsText({ context, reads, calendar })].filter(Boolean).join("\n\n"));
-  writeFileSync(join(dir, "today-detail.json"), JSON.stringify({ context, reads, calendar }, null, 2));
-  writeFileSync(join(dir, "state.json"), JSON.stringify({ day: context.today, reads: { sources: reads, queues: calendar.queues, unread: calendar.unread, items: calendar.items ?? {} } }, null, 2));
+  const detailText = JSON.stringify({ context, reads, calendar }, null, 2);
+  writeFileSync(join(dir, "today-detail.json"), detailText);
+  writeFileSync(join(keepDir(dir), "today-detail.json"), detailText);
+  writeFileSync(join(keepDir(dir), "state.json"), JSON.stringify({ day: context.today, reads: { sources: reads, queues: calendar.queues, unread: calendar.unread, items: calendar.items ?? {} } }, null, 2));
   const unread = Object.values(reads).filter((r) => r.error).length;
   if (Object.keys(reads).length - unread === 0) throw new Error("NAMED STOP [NOTHING_READ] not one source answered");
   console.log(`OUTPUT ${Object.keys(reads).length - unread} sources read, ${unread} not read; ${Object.keys(calendar.queues).length} queues read`);
@@ -305,7 +317,8 @@ export function personaText({ rules, persona, call = null, dir, memory, runId, r
 
 function cmdPersona(dir, lastDir) {
   const read = (f) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
-  const call = existsSync(join(dir, "call.json")) ? JSON.parse(readFileSync(join(dir, "call.json"), "utf8")) : null;
+  const keep = keepDir(dir);
+  const call = existsSync(join(keep, "call.json")) ? JSON.parse(readFileSync(join(keep, "call.json"), "utf8")) : null;
   // On the retry, the last try's end; a try that stopped before her session wrote none, and says so.
   let retry = null;
   if (lastDir && lastDir !== "-") { try { retry = JSON.parse(readFileSync(join(lastDir, "end.json"), "utf8")); } catch { retry = { line: "it stopped before your session started (see Notices)", refused: [] }; } }
@@ -313,14 +326,14 @@ function cmdPersona(dir, lastDir) {
   if (!call) seedPlaybooks(HOME_DIR());
   const runId = process.env.NOELLE_RUN_ID;
   writeFileSync(join(GUARD_DIR(), "wake.json"), JSON.stringify({ runId, through: memory.through, before: memory.before }));
-  const redirect = read(join(dir, "redirect.md")).trim();
+  const redirect = read(join(keep, "redirect.md")).trim();
   const text = personaText({ memory, runId, rules: read(process.env.NOELLE_RULES ?? join(homedir(), ".claude", "CLAUDE.md")), persona: `${read(CHARTER_FILE)}\n\n${read(REPLIES_FILE)}`.replaceAll("__HOME__", homedir()), call, dir, retry })
     + (redirect ? `\n\n## Simone's redirect for this run\nSimone, who you report to, set this direction for you. Do it first, within your rules:\n${redirect.slice(0, 4000)}\n` : "");
-  writeFileSync(join(dir, "persona-full.md"), text);
+  writeFileSync(join(keep, "persona-full.md"), text);
   // Her run loads none of Sequoia's settings (--setting-sources=), so the one agent she may launch is passed in.
   const agents = reviewerAgent(read(process.env.NOELLE_REVIEWER ?? join(homedir(), ".claude", "agents", "reviewer.md")));
   if (!agents) throw new Error("NAMED STOP [NO_REVIEWER] ~/.claude/agents/reviewer.md is missing or has no description and prompt");
-  writeFileSync(join(dir, "agents.json"), JSON.stringify(agents));
+  writeFileSync(join(keep, "agents.json"), JSON.stringify(agents));
   console.log(`OUTPUT persona written (${text.length} characters${call ? ", with her call" : ""}${retry ? ", with the last try's end" : ""}; the reviewer agent)`);
 }
 
@@ -409,7 +422,7 @@ export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, 
   return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, lanesOut: mode === "lanes-out", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
 }
 
-export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, lanesOut = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
+export async function finish({ dir, keep = dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, lanesOut = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
   const verdict = endVerdict({ log, lanesOut });
   let v = verdict;
   const memoryStop = handoffStop(home, wake?.runId === runId ? wake : null, runId);
@@ -420,8 +433,8 @@ export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR
     const why = memoryStop === "OWNER_NOTES_UNREAD" ? "the start-of-run owner notes read was not recorded" : "rewrite HANDOFF.md with this run and the owner notes date before ending";
     v = { ok: false, code: memoryStop, line: `NAMED STOP [${memoryStop}] ${why}`, reply: v.reply, skipped: [] };
   }
-  const state = existsSync(join(dir, "state.json")) ? JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) : {};
-  const call = existsSync(join(dir, "call.json")) ? JSON.parse(readFileSync(join(dir, "call.json"), "utf8")) : null;
+  const state = existsSync(join(keep, "state.json")) ? JSON.parse(readFileSync(join(keep, "state.json"), "utf8")) : {};
+  const call = existsSync(join(keep, "call.json")) ? JSON.parse(readFileSync(join(keep, "call.json"), "utf8")) : null;
   let reads = state.reads ?? null;
   // The Monday review's memo: a draft for Simone kept on her run row, never sent from here.
   const memo = existsSync(join(dir, "review-memo.md")) ? readFileSync(join(dir, "review-memo.md"), "utf8").trim() : "";
@@ -509,14 +522,14 @@ async function cmdBacklinks(business, file) {
 
 /**
  * Simone's control (29 Nov 2026, the approved plan's step 7): GET /control → { state run|paused|stopped, redirect, caps }.
- * Prints `CONTROL <state>`; a redirect note goes into <dir>/redirect.md for the persona. Anything unreadable throws,
+ * Prints `CONTROL <state>`; a redirect note goes into the guard's redirect.md (keepDir) for the persona. Anything unreadable throws,
  * and noelle.sh and the broker read a missing CONTROL line as stopped.
  */
 async function cmdControl(dir) {
   const c = await bossMachine()("GET", "/control");
   if (!["run", "paused", "stopped"].includes(c?.state)) throw new Error("NAMED STOP [NOELLE_CONTROL_UNREAD] the control row had no state");
   if (dir && existsSync(dir)) {
-    const f = join(dir, "redirect.md");
+    const f = join(keepDir(dir), "redirect.md");
     if (c.redirect) writeFileSync(f, String(c.redirect).slice(0, 4000)); else if (existsSync(f)) unlinkSync(f);
   }
   console.log(`CONTROL ${c.state} caps=${JSON.stringify(c.caps ?? {})}`);
@@ -595,7 +608,7 @@ async function cmdCallClaim(runsDir) {
   if (!call) { console.log("NONE"); return; }
   const dir = join(runsDir, `call-${call.task_id}-${call.try}`);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "call.json"), JSON.stringify(call, null, 2));
+  writeFileSync(join(keepDir(dir), "call.json"), JSON.stringify(call, null, 2));
   console.log(`CALL ${call.slot} ${dir}`);
 }
 
@@ -607,7 +620,7 @@ async function cmdCallClaim(runsDir) {
 export const CLOUD_STOP = "NAMED STOP [CLOUD_ANSWER] Claude is out of usage; the Boss OS ladder answers this one";
 async function cmdCallRelease(dir, stopLine) {
   if (stopLine === "cloud") stopLine = CLOUD_STOP;
-  const call = JSON.parse(readFileSync(join(dir, "call.json"), "utf8"));
+  const call = JSON.parse(readFileSync(join(keepDir(dir), "call.json"), "utf8"));
   const res = await bossMachine()("POST", "/call/release", { task_id: call.task_id, stop: stopLine });
   console.log(`OUTPUT call ${res.gave_up ? "answered with its stop (last try)" : res.waits ? "waits 2 hours (usage), no try spent" : "back to waiting for the next tick"}`);
 }
@@ -615,60 +628,73 @@ async function cmdCallRelease(dir, stopLine) {
 // ─── Her day as short sessions (phase 3, step 5) ───────────────────────────────
 
 /**
- * `plan <dir> [budget]`, after reads (or, on a call, alone): her playbooks are issued their versions (the guard copy
- * and <dir>/playbooks.json with the text), and her day is planned into <dir>/plan.json. A daily run reads the
- * context reads already fetched (today-detail.json); a call fetches it. A plan with no session is a NAMED STOP.
+ * `plan <dir> [budget]`, after reads (or, on a call, alone): her playbooks are issued their versions (guard/playbooks.json,
+ * versions only, for the broker) and her day is planned. The plan and the playbooks' text go to the guard's copy of
+ * her run folder (keepDir), never her run folder. A daily run reads the context reads already fetched (the guard's
+ * today-detail.json); a call fetches it. A plan with no session is a NAMED STOP.
  */
 async function cmdPlan(dir, budgetArg) {
   const { playbookVersions, writeIssued, planDay, planCall, PLAYBOOKS_FILE, PLAN_FILE, TURN_BUDGET } = await import("./lib/noelle-plan.mjs");
   const budget = Number(budgetArg) || TURN_BUDGET;
-  const call = existsSync(join(dir, "call.json"));
-  const detail = call ? null : JSON.parse(readFileSync(join(dir, "today-detail.json"), "utf8"));
+  const keep = keepDir(dir);
+  const call = existsSync(join(keep, "call.json"));
+  const detail = call ? null : JSON.parse(readFileSync(join(keep, "today-detail.json"), "utf8"));
   const context = call ? await bossMachine()("GET", "/context") : detail.context;
   const { playbooks, stops } = playbookVersions(context);
   const issued = writeIssued(GUARD_DIR(), process.env.NOELLE_RUN_ID ?? null, playbooks);
-  writeFileSync(join(dir, PLAYBOOKS_FILE), JSON.stringify(playbooks));
+  writeFileSync(join(keep, PLAYBOOKS_FILE), JSON.stringify(playbooks));
   let wake = {};
   try { wake = JSON.parse(readFileSync(join(GUARD_DIR(), "wake.json"), "utf8")); } catch { /* no monthly review planned */ }
   const plan = call ? planCall({ today: context.today, budget })
     : planDay({ today: context.today, playbooks, bets: context.bets, betsUnread: context.betsUnread, calendar: detail.calendar, monthly: Boolean(wake.monthly), budget });
   plan.stops = [...stops, ...plan.stops];
   if (!plan.sessions.length) throw new Error("NAMED STOP [NOTHING_PLANNED] her day planned no session");
-  writeFileSync(join(dir, PLAN_FILE), JSON.stringify({ ...plan, bets: Array.isArray(context.bets) ? context.bets : [] }, null, 1));
+  writeFileSync(join(keep, PLAN_FILE), JSON.stringify({ ...plan, bets: Array.isArray(context.bets) ? context.bets : [] }, null, 1));
   for (const l of plan.stops) console.log(l);
   console.log(`OUTPUT day planned: ${plan.sessions.length} session(s) (${plan.sessions.map((x) => x.id).join(", ")}), ${Object.keys(issued).length} playbook(s) issued`);
 }
 
 /**
- * `next <dir>`: the next session not yet started → its folder with persona-full.md (her base prompt plus this
- * session's block: its playbook text and version) and a `started` mark; prints "<id> <turns>". After the triage
- * session the picks are added (once). Exit 1 when none is left.
+ * `next <dir>`: the next session not yet started → its folder in the guard's copy (keepDir) with persona-full.md (her
+ * base prompt plus this session's block: its playbook text and version) and a `started` mark; prints exactly
+ * "<id> <turns>". Everything it reads is the guard's copy except triage.json, her own output, which addTriage reads as
+ * hostile. Every session must pass sessionLine (id s<n>-<kind>[-<business>], turns a whole number up to TURNS[kind])
+ * before anything is made: else NAMED STOP [PLAN_REFUSED] and exit 2. After the triage session the picks are added
+ * (once). Exit 1 when none is left.
  */
 async function cmdNext(dir) {
-  const { addTriage, sessionBlock, PLAYBOOKS_FILE, PLAN_FILE } = await import("./lib/noelle-plan.mjs");
-  let plan = JSON.parse(readFileSync(join(dir, PLAN_FILE), "utf8"));
-  const playbooks = JSON.parse(readFileSync(join(dir, PLAYBOOKS_FILE), "utf8"));
-  const started = (x) => existsSync(join(dir, x.id, "started"));
+  const { addTriage, sessionBlock, sessionLine, PLAYBOOKS_FILE, PLAN_FILE } = await import("./lib/noelle-plan.mjs");
+  const keep = keepDir(dir);
+  let plan = JSON.parse(readFileSync(join(keep, PLAN_FILE), "utf8"));
+  const playbooks = JSON.parse(readFileSync(join(keep, PLAYBOOKS_FILE), "utf8"));
+  const refused = () => {
+    const bad = (Array.isArray(plan?.sessions) ? plan.sessions : [null]).map(sessionLine).find((v) => v.stop);
+    if (bad) { console.log(bad.stop); process.exitCode = 2; }
+    return Boolean(bad);
+  };
+  if (refused()) return;
+  const started = (x) => existsSync(join(keep, x.id, "started"));
   if (!plan.picked && plan.sessions[0] && started(plan.sessions[0])) {
     let picks = "";
     try { picks = readFileSync(join(dir, "triage.json"), "utf8"); } catch { picks = ""; }
     plan = { ...addTriage(plan, picks, playbooks), bets: plan.bets };
-    writeFileSync(join(dir, PLAN_FILE), JSON.stringify(plan, null, 1));
+    if (refused()) return;
+    writeFileSync(join(keep, PLAN_FILE), JSON.stringify(plan, null, 1));
   }
   const s = plan.sessions.find((x) => !started(x));
   if (!s) { console.log("NONE every planned session has started"); process.exitCode = 1; return; }
-  mkdirSync(join(dir, s.id), { recursive: true });
-  const base = readFileSync(join(dir, "persona-full.md"), "utf8");
-  writeFileSync(join(dir, s.id, "persona-full.md"), `${base}\n\n${sessionBlock(s, { dir, playbooks, bets: plan.bets ?? [], plan })}\n`);
-  writeFileSync(join(dir, s.id, "started"), String(Date.now()));
-  console.log(`${s.id} ${s.turns}`);
+  mkdirSync(join(keep, s.id), { recursive: true });
+  const base = readFileSync(join(keep, "persona-full.md"), "utf8");
+  writeFileSync(join(keep, s.id, "persona-full.md"), `${base}\n\n${sessionBlock(s, { dir, playbooks, bets: plan.bets ?? [], plan })}\n`);
+  writeFileSync(join(keep, s.id, "started"), String(Date.now()));
+  console.log(sessionLine(s).line);
 }
 
 /**
- * `combine <dir>`: every session judged by its own end (endVerdict), then one result line in <dir>/session.log that
+ * `combine <dir>`: every session judged by its own end (endVerdict), then one result line in the guard's session.log that
  * finish judges as before: the done sessions' OUTPUT counts summed, each stopped or unrun session one NAMED STOP
  * line, the replies kept. Triage alone is never a done run (it only plans). The transcripts are joined into
- * <dir>/transcript.jsonl for the refused-call count. Prints LANES_OUT when nothing was done and a session ran out
+ * the guard's transcript.jsonl for the refused-call count. Prints LANES_OUT when nothing was done and a session ran out
  * of lanes, so finish names ALL_LANES_OUT.
  */
 export function combineSessions(plan, readSession) {
@@ -694,17 +720,18 @@ export function combineSessions(plan, readSession) {
 }
 
 function cmdCombine(dir) {
-  const plan = JSON.parse(readFileSync(join(dir, "plan.json"), "utf8"));
+  const keep = keepDir(dir);
+  const plan = JSON.parse(readFileSync(join(keep, "plan.json"), "utf8"));
   const read = (f) => { try { return readFileSync(f, "utf8"); } catch { return ""; } };
   const transcripts = [];
   const r = combineSessions(plan, (s) => {
-    const sd = join(dir, s.id);
+    const sd = join(keep, s.id);
     const t = read(join(sd, "transcript.path")).trim();
     if (t) transcripts.push(read(t));
     return { started: existsSync(join(sd, "started")), rc: read(join(sd, "rc")).trim(), log: read(join(sd, "session.log")) };
   });
-  writeFileSync(join(dir, "session.log"), `${JSON.stringify({ type: "result", subtype: "", result: r.text, num_turns: r.turns })}\n`);
-  writeFileSync(join(dir, "transcript.jsonl"), transcripts.join("\n"));
+  writeFileSync(join(keep, "session.log"), `${JSON.stringify({ type: "result", subtype: "", result: r.text, num_turns: r.turns })}\n`);
+  writeFileSync(join(keep, "transcript.jsonl"), transcripts.join("\n"));
   console.log(`OUTPUT combined ${plan.sessions.length} session(s): ${r.done} done, ${r.turns} turns`);
   if (r.lanesOut) console.log("LANES_OUT");
 }
@@ -736,7 +763,7 @@ async function main() {
   if (cmd === "finish") {
     let wake = null;
     try { wake = JSON.parse(readFileSync(join(GUARD_DIR(), "wake.json"), "utf8")); } catch { /* finish records an unread wake */ }
-    const r = await finish({ ...finishOptions(process.argv.slice(3), { log: existsSync(b) ? readFileSync(b, "utf8") : "", api: bossMachine() }), wake });
+    const r = await finish({ ...finishOptions(process.argv.slice(3), { log: existsSync(b) ? readFileSync(b, "utf8") : "", api: bossMachine() }), keep: keepDir(a), wake });
     console.log(r.out);
     console.log(r.ok ? `OUTPUT ${r.out}` : "OUTPUT 0");
     if (!r.ok) process.exitCode = r.final ? 6 : 5;
