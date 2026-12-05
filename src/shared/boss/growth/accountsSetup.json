@@ -1,0 +1,26 @@
+{
+  "_about": "The dated setup plan for her 5 Dec 2026 accounts plan (accountsPlan.json). Noelle runs it in order; while Noelle is off, Claude runs it. Only a name she has not picked, a password, a verification code or a consent screen waits for Sequoia, as one prepared click. Buffer is the free plan: 3 channels per Buffer login, so no new spend. Read by tests/accountsSetup.test.ts: every account the plan keeps has a step here.",
+  "decided": "2026-12-05",
+  "sitting": { "date": "2026-12-07", "minutes": 20, "where": "her Chrome, every page opened and filled first; she only types passwords and codes and presses the consent buttons" },
+  "steps": [
+    { "n": 1, "date": "2026-12-05", "who": "sequoia", "account": "The coder-girl persona", "do": "Pick the persona's name and one handle for all four platforms from the prepared options", "why_her": "a persona name is hers (CLAUDE.md ask-first)" },
+    { "n": 2, "date": "2026-12-07", "who": "sequoia", "account": "The coder-girl persona", "do": "Instagram: create the new persona account (password and code are hers); Claude fills the name, handle, AI-made bio and the one apps link", "buffer": "brands (sequoialtaylor@)" },
+    { "n": 3, "date": "2026-12-07", "who": "sequoia", "account": "The coder-girl persona", "do": "Threads: turn it on from the new Instagram (one tap)", "buffer": "brands (sequoialtaylor@)" },
+    { "n": 4, "date": "2026-12-07", "who": "claude", "account": "The coder-girl persona", "do": "TikTok: rename @dreamweddingbuilder to the persona handle, new AI-made bio and apps link (she signs in if TikTok asks)", "buffer": "brands (sequoialtaylor@), already connected" },
+    { "n": 5, "date": "2026-12-07", "who": "sequoia", "account": "The coder-girl persona", "do": "X: she reads her old posts first, then Claude renames it to the persona handle with the AI-made bio", "buffer": "cryptoclearr@" },
+    { "n": 6, "date": "2026-12-07", "who": "sequoia", "account": "Buffers", "do": "Consent screens only: brands Buffer adds persona Instagram and Threads and drops the Dream Wedding Instagram (3 of 3); cryptoclearr Buffer drops ApprovalPrep Instagram and Threads and adds persona X and the alias LinkedIn (2 of 3); Peace Be Still Buffer drops its Instagram and Threads and keeps the Facebook Page (1 of 3)" },
+    { "n": 7, "date": "2026-12-07", "who": "claude", "account": "Quiet accounts", "do": "Bios of @approvalprep and @peacebestillapp (Instagram, Threads) and @dreamweddingbuilder Instagram point to the persona; nothing deleted" },
+    { "n": 8, "date": "2026-12-08", "who": "claude", "account": "The coder-girl persona", "do": "One apps page that lists every app, the persona's only bio link, live and search-ready" },
+    { "n": 9, "date": "2026-12-08", "who": "claude", "account": "Every kept account", "do": "First week queued in each Buffer or engine; buffer-check (Sundays) reads every one, and an empty queue is red that day" }
+  ],
+  "unchanged": [
+    { "account": "Porch & Party", "how": "its own Buffer (seq.taylor@), Instagram, TikTok, Facebook Page, 3 of 3; Google Business Profile by hand" },
+    { "account": "Porch & Party rentals", "how": "Facebook Marketplace on her personal Facebook, the weekly Marketplace edit" },
+    { "account": "Peace Be Still", "how": "Facebook Page through Peace Be Still's Buffer" },
+    { "account": "How We Know Deep", "how": "its own YouTube pipeline (paused to 11 Dec)" },
+    { "account": "Whisper Almanac", "how": "its own YouTube pipeline (paused to 11 Dec)" },
+    { "account": "@Local_girl_23", "how": "the nightly Google Flow to YouTube run, no Buffer" },
+    { "account": "Your alias LinkedIn profile", "how": "through the cryptoclearr Buffer from step 6" },
+    { "account": "ApprovalPrep and Dream Wedding", "how": "Pinterest through the pin engine, no Buffer" }
+  ]
+}
