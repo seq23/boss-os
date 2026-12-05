@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `npm run channels:init -- <business key> [--dry-run] [--dir <brains folder>]` — THE CHANNEL INITIALIZATION ENGINE
+ * `npm run channels:init -- <business key> [--dry-run] [--again] [--override "<her words>"] [--dir <brains folder>]` — THE CHANNEL INITIALIZATION ENGINE
  * (her words 5 Dec 2026: "u need a fucking initialization engine that picks the channels"). Pure parts and the why:
  * src/shared/boss/growth/channelInit.mjs; the lock it writes: channelLock.mjs.
  *
@@ -75,6 +75,36 @@ export function withLockedChannels(md, entry, line) {
   return lines.join("\n");
 }
 
+/**
+ * Her override for a re-pick (`--override "<her words>"`): one change line per channel added or dropped goes into the
+ * entry's learned field, and her words into its sequoia's notes, so the brain's save path sees each change backed
+ * (channelLock: unbacked). Her words carry no double quote; they are kept verbatim.
+ */
+export function withOverride(md, entry, diff, words, day) {
+  const w = String(words ?? "").replace(/"/g, "'").trim();
+  if (!w) throw stop(2, "OVERRIDE_EMPTY", "--override needs her words");
+  const lines = String(md).split("\n");
+  const at = lines.findIndex((l) => l.trim() === `- key: ${entry.key}`);
+  if (at < 0) throw stop(2, "CHANNELS_LINE_UNREAD", `${entry.label}: no key line`);
+  let end = at + 1;
+  while (end < lines.length && !/^###\s/.test(lines[end]) && !/^- key:/.test(lines[end])) end++;
+  const field = (name) => { for (let i = at; i < end; i++) if (lines[i].startsWith(`- ${name}:`)) return i; return -1; };
+  const changes = [...diff.added.map((c) => ["add", c]), ...diff.dropped.map((c) => ["drop", c])]
+    .map(([op, c]) => `  - ${day} channel change: ${op} ${c} — her override: "${w}"`);
+  if (!changes.length) return md;
+  const li = field("learned");
+  if (li < 0) throw stop(2, "LEARNED_UNREAD", `${entry.label}: no "- learned:" field`);
+  lines.splice(li + 1, 0, ...changes);
+  const ni = field("sequoia's notes");
+  const note = `  - ${day}: "${w}"`;
+  if (ni < 0) { let i = end + changes.length; while (i > at + 1 && !lines[i - 1].trim()) i--; lines.splice(i, 0, "- sequoia's notes: her words, verbatim", note); }
+  else if (!lines.slice(ni, end + changes.length).join("\n").includes(w)) {
+    if (/none yet/i.test(lines[ni])) lines[ni] = "- sequoia's notes: her words, verbatim";
+    lines.splice(ni + 1, 0, note);
+  }
+  return lines.join("\n");
+}
+
 async function api(passcode) {
   if (!passcode) throw stop(3, "NO_PASSCODE", "BOSS_PASSCODE is not set; run through the vault");
   const u = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode }) });
@@ -92,7 +122,8 @@ async function main() {
   const args = process.argv.slice(2);
   const dry = args.includes("--dry-run");
   const di = args.indexOf("--dir");
-  const key = args.filter((a, i) => !a.startsWith("--") && !(di >= 0 && i === di + 1))[0];
+  const oi0 = args.indexOf("--override");
+  const key = args.filter((a, i) => !a.startsWith("--") && !(di >= 0 && i === di + 1) && !(oi0 >= 0 && i === oi0 + 1))[0];
   if (!key) { console.log("usage: npm run channels:init -- <business key> [--dry-run] [--dir <brains folder>]"); process.exit(2); }
   const dir = di >= 0 ? args[di + 1] : join(homedir(), "Brains");
   const conn = dry ? { read: (slug) => { try { return readFileSync(join(dir, `${slug}.md`), "utf8"); } catch { return null; } } } : await api(process.env.BOSS_PASSCODE);
@@ -110,7 +141,9 @@ async function main() {
   const statement = initStatement(entry, pick);
   console.log(`  her statement: ${statement}`);
   if (dry) { console.log("channels-init: DRY RUN, nothing written"); return; }
-  const next = withLockedChannels(md, entry, line);
+  const oi = args.indexOf("--override");
+  let next = withLockedChannels(md, entry, line);
+  if (oi >= 0) next = withOverride(next, entry, d, args[oi + 1], day);
   const p = await fetch(`${ORIGIN}/api/boss/brains/${home}`, { method: "PUT", headers: { cookie: conn.cookie, "content-type": "application/json" }, body: JSON.stringify({ body_md: next, note: `Channels locked for ${entry.label} (channels:init)` }) });
   if (!p.ok) throw stop(3, "NOT_SAVED", `Boss OS did not keep the lock (${p.status}): ${(await p.text()).slice(0, 300)}`);
   const { addMorningLines } = await import("../../src/shared/boss/mail/morning.mjs");
