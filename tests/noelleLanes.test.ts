@@ -9,10 +9,10 @@ import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script, no types
-import { execArgs, herRoots, profileArgs } from "../scripts/ops/lib/noelle-codex.mjs";
+import { agyArgs, claudeArgs, cleanEnv, execArgs, herRoots, lockedArgs, profileArgs } from "../scripts/ops/lib/noelle-lane.mjs";
 
 const REPO = resolve(__dirname, "..");
-const BIN = join(REPO, "scripts/ops/lib/noelle-codex.mjs");
+const BIN = join(REPO, "scripts/ops/lib/noelle-lane/codex.mjs");
 const PERMS = readFileSync(join(REPO, "scripts/ops/noelle-permissions.json"), "utf8");
 const settingsFor = (home: string, run: string) => PERMS.replaceAll("__HOME__", home).replaceAll("__REPO__", REPO).replaceAll("__RUN__", run);
 // What ai-run's codex_cmd sends (seq-bin ai-run, 4 Dec 2026).
@@ -83,7 +83,7 @@ if [ "$1" = sandbox ]; then while [ "$1" != "--" ]; do shift; done; shift; exec 
 { printf '%s\\n' "$@"; echo "GIT_CONFIG_GLOBAL=$GIT_CONFIG_GLOBAL"; } > "${dir}/exec-called"; exit 0
 `);
   chmodSync(fake, 0o755);
-  const run = (args: string[]) => spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: { ...process.env, HOME: home, NOELLE_CODEX_REAL: fake, NOELLE_CODEX_SETTINGS: settings } });
+  const run = (args: string[]) => spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: { ...process.env, HOME: home, NOELLE_CODEX_REAL: fake, NOELLE_SETTINGS: settings } });
   const wall = () => { for (const p of [".codex/auth.json", "Brains/brokerage.md", ".ssh", "GitHub"]) chmodSync(join(home, p), 0o000); };
   const unwall = () => { for (const p of [".codex/auth.json", "Brains/brokerage.md", ".ssh", "GitHub"]) chmodSync(join(home, p), 0o700); };
   const called = () => (existsSync(join(dir, "exec-called")) ? readFileSync(join(dir, "exec-called"), "utf8") : "");
@@ -117,7 +117,7 @@ describe("the probe runs before every exec, and open walls stop Codex", () => {
     const r = rig();
     expect(r.run(["exec", ...AI_RUN_EXEC(join(r.home, "GitHub"))]).status).toBe(64);
     expect(r.run(["mcp", "list"]).stderr).toMatch(/NAMED STOP \[CODEX_REFUSED\]/);
-    const none = spawnSync(process.execPath, [BIN, "login", "status"], { encoding: "utf8", env: { ...process.env, HOME: r.home, NOELLE_CODEX_SETTINGS: join(r.dir, "missing.json") } });
+    const none = spawnSync(process.execPath, [BIN, "login", "status"], { encoding: "utf8", env: { ...process.env, HOME: r.home, NOELLE_SETTINGS: join(r.dir, "missing.json") } });
     expect(none.status).toBe(64);
     expect(none.stderr).toMatch(/NAMED STOP \[CODEX_NO_WALLS\]/);
     expect(r.called()).toBe("");
@@ -142,7 +142,7 @@ describe.skipIf(!onHerMac)("on her Mac: from inside Codex's real exec, the model
       const mock = spawn(process.execPath, [join(REPO, "tests/fixtures/codex-mock-model.mjs"), String(port), cmd], { stdio: ["ignore", "pipe", "ignore"] });
       await new Promise((ok) => mock.stdout.once("data", ok));
       const out = await new Promise<string>((ok) => {
-        const c = spawn(process.execPath, [BIN, "exec", ...AI_RUN_EXEC(runDir)], { env: { ...process.env, CODEX_HOME: join(dir, "codex-home"), NOELLE_CODEX_REAL: CODEX, NOELLE_CODEX_SETTINGS: settings }, stdio: ["ignore", "pipe", "pipe"] });
+        const c = spawn(process.execPath, [BIN, "exec", ...AI_RUN_EXEC(runDir)], { env: { ...process.env, CODEX_HOME: join(dir, "codex-home"), NOELLE_CODEX_REAL: CODEX, NOELLE_SETTINGS: settings }, stdio: ["ignore", "pipe", "pipe"] });
         let s = ""; c.stdout.on("data", (d) => (s += d)); c.stderr.on("data", (d) => (s += d)); c.on("close", () => ok(s));
       });
       mock.kill();
@@ -157,4 +157,45 @@ describe.skipIf(!onHerMac)("on her Mac: from inside Codex's real exec, the model
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   }, 120_000);
+});
+
+// Her Claude and agy lanes (model plan draft 3, 4 Dec 2026): ai-run's flags in, her walls out, anything else refused.
+describe("her Claude lane runs only on her locked flags", () => {
+  const H = "/Users/test", file = `${H}/.boss-os/noelle/settings.json`;
+  const lock = `--permission-mode dontAsk --setting-sources= --settings ${file} --session-id abc --max-turns 200`;
+  it("ai-run's skip flag is dropped, her lock goes on, the answer format is JSON unless the credit lane set its own", () => {
+    const { args } = claudeArgs(["-p", "--model", "opus", "--dangerously-skip-permissions"], lockedArgs(lock, file));
+    expect(args).not.toContain("--dangerously-skip-permissions");
+    expect(args.join(" ")).toContain(`--permission-mode dontAsk --setting-sources= --settings ${file}`);
+    expect(args.slice(-2)).toEqual(["--output-format", "json"]);
+    const credit = claudeArgs(["-p", "--model", "opus", "--dangerously-skip-permissions", "--output-format", "stream-json", "--verbose"], lockedArgs(lock, file));
+    expect(credit.format).toBe("stream-json");
+    expect(credit.args.filter((a: string) => a === "--output-format")).toHaveLength(1);
+  });
+  it("no lock, another settings file, or a flag that would open her up: refused", () => {
+    expect(() => lockedArgs("--session-id abc", file)).toThrow(/dontAsk/);
+    expect(() => lockedArgs(lock.replace(file, "/Users/test/.claude/settings.json"), file)).toThrow(/settings file/);
+    expect(() => lockedArgs(`${lock} --dangerously-skip-permissions`, file)).toThrow(/decides itself/);
+    expect(() => lockedArgs(`${lock} --add-dir /`, file)).toThrow(/decides itself/);
+    expect(() => claudeArgs(["-p", "--model", "opus", "--add-dir", "/"], lockedArgs(lock, file))).toThrow(/not allowed/);
+  });
+});
+
+describe("her agy lane keeps only ai-run's run flags", () => {
+  const AI_RUN_AGY = ["--model", "claude-opus-5-5-high", "--dangerously-skip-permissions", "--settings", '{"useG1Credits":false}', "--print-timeout", "3600s", "--add-dir", "/Users/test/GitHub/x/.git", "--print=TEST prompt"];
+  it("--add-dir goes (her walls decide), credits stay off, the prompt stays last", () => {
+    const a = agyArgs(AI_RUN_AGY);
+    expect(a).not.toContain("--add-dir");
+    expect(a).toContain('{"useG1Credits":false}');
+    expect(a[a.length - 1]).toBe("--print=TEST prompt");
+  });
+  it("other agy settings, unknown flags or no prompt: refused", () => {
+    expect(() => agyArgs(AI_RUN_AGY.map((x) => (x.startsWith("{") ? '{"useG1Credits":false,"permissions":{"allow":["*"]}}' : x)))).toThrow(/useG1Credits/);
+    expect(() => agyArgs(["--sandbox", ...AI_RUN_AGY])).toThrow(/not allowed/);
+    expect(() => agyArgs(AI_RUN_AGY.slice(0, -1))).toThrow(/no prompt/);
+  });
+  it("no engine of hers carries a key or a sign-in token", () => {
+    const env = cleanEnv({ PATH: "/bin", ANTHROPIC_API_KEY: "TEST", CLAUDE_CODE_OAUTH_TOKEN: "TEST", GH_TOKEN: "TEST", OPENAI_API_KEY: "TEST", HOME: "/x" });
+    expect(Object.keys(env).sort()).toEqual(["HOME", "PATH"]);
+  });
 });

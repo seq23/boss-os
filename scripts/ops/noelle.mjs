@@ -16,7 +16,7 @@
  *                                         on today's one retry what the last try ended on and was refused),
  *                                         and <dir>/agents.json, the one reviewer agent she may launch;
  *                                         a rules file that cannot be read is NAMED STOP [RULES_UNREAD]
- *   finish <dir> <log> <slot> <kind> [usage-limited] [transcript]  her run's end: the Rule 0 verdict on her real output,
+ *   finish <dir> <log> <slot> <kind> [lanes-out] [transcript]  her run's end: the Rule 0 verdict on her real output,
  *                                         /noelle/done, the reply to her call; nothing done with no retry left → Notices
  *   brain <slug> [<section>|--whole]      (hers) headings, one section, or an explicitly requested whole brain
  *   notice <business> <what> <where> <https link>   (hers) one Notices line for a new thing she published
@@ -41,7 +41,8 @@ import { parseSections, sectionBody, stripConfidential } from "../../src/shared/
 import { ORIGIN } from "./lib/duty-kit.mjs";
 import { clip, wakeMemory, handoffStop, monthlyReview } from "./lib/noelle-memory.mjs";
 import { GUARD_DIR } from "./noelle-guard.mjs";
-import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
+import { runResult, sessionLimit } from "./lib/noelle-session-limit.mjs";
+export { runResult, sessionLimit };
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PERSONA_FILE = join(HERE, "noelle", "persona.md");
@@ -142,7 +143,7 @@ export const RETRY_AFTER_MS = 30 * 60_000;
 export const LIMIT_RETRY_AFTER_MS = 2 * 3_600_000;
 export const MAX_TRIES = 2;
 const TICK_MS = 30 * 60_000;
-export const retryWait = (code) => (code === "CLAUDE_LIMIT" ? LIMIT_RETRY_AFTER_MS : RETRY_AFTER_MS);
+export const retryWait = (code) => (code === "CLAUDE_LIMIT" || code === "ALL_LANES_OUT" ? LIMIT_RETRY_AFTER_MS : RETRY_AFTER_MS);
 const hhmm = (ms) => { const w = wallClock(ms); return `${String(w.h).padStart(2, "0")}:${String(w.min).padStart(2, "0")}`; };
 /**
  * Whether today's one retry is still to come after a try that did nothing: it was the first try, and the tick
@@ -346,15 +347,6 @@ export function refusalNote(refused) {
 // ─── Her run's end ─────────────────────────────────────────────────────────────
 
 /** Claude's --output-format json result (the last JSON line with `result`), or an unrecognized log. */
-export function runResult(log) {
-  const lines = String(log ?? "").split("\n").reverse();
-  for (const l of lines) {
-    if (!l.trim().startsWith("{")) continue;
-    try { const j = JSON.parse(l); if (typeof j?.result === "string") return { text: j.result, turns: Number(j.num_turns) || 0, subtype: String(j.subtype ?? ""), json: true }; } catch { /* not the result line */ }
-  }
-  return { text: String(log ?? ""), turns: 0, subtype: "", json: false };
-}
-
 const CLOSING = /^\s*(OUTPUT:|NAMED STOP \[)/;
 /**
  * RULE 0 on her own last message, judged by its real output. Her message closes with one `NAMED STOP [CODE]
@@ -384,46 +376,38 @@ export function runVerdict({ text, subtype }) {
 }
 
 /**
- * Claude's own usage-limit notice as her session's whole result (1 Dec 2026: `--output-format json` wrapped "You've
- * hit your weekly limit · resets Dec 4 at 7am" in a 1,000-character JSON line, so ai-run's short-output check missed
- * it, the run exited 1 and was judged HANDOFF_NOT_WRITTEN). The notice line, or "" when the result is real work.
+ * Read the launcher outcome before judging the session's closing message. `lanesOut`: ai-run ended on its last lane's
+ * limit (every lane of her model plan was out). A Claude lane answers in JSON; agy, Codex and the API credit's run
+ * answer in plain text, judged by the same closing block.
  */
-export function sessionLimit(log) {
+export function endVerdict({ log, lanesOut = false, stop = null }) {
   const result = runResult(log);
-  if (!result.json || result.turns > 1) return "";
-  const hit = detectUsageLimit({ stdout: result.text });
-  return hit.limited ? hit.snippet : "";
-}
-
-/** Read the launcher outcome before judging the session's closing message. */
-export function endVerdict({ log, limited = false, stop = null, plain = false }) {
-  // The Codex lane (lib/noelle-fallback.sh) answers in plain text, judged by the same closing block.
-  if (plain && !limited) { const text = String(log ?? ""); return { ...runVerdict({ text, subtype: "" }), turns: 0 }; }
-  const result = runResult(log);
-  const notice = limited ? "" : sessionLimit(log);
-  if (notice) limited = true;
-  if (!limited && result.json) return { ...runVerdict(result), turns: result.turns };
-  const code = limited ? "CLAUDE_LIMIT" : stop ?? "NO_CLAUDE_RESULT";
-  const why = limited ? `Claude is out of usage${notice ? `: ${notice}` : ""}` : stop ? "the launcher returned no session result" : "the Claude session returned no result";
+  const notice = lanesOut ? "" : sessionLimit(log);
+  if (!lanesOut && !notice && result.json) return { ...runVerdict(result), turns: result.turns };
+  if (!lanesOut && !notice && !stop && result.text.trim()) return { ...runVerdict({ text: result.text, subtype: "" }), turns: 0 };
+  const code = lanesOut ? "ALL_LANES_OUT" : notice ? "CLAUDE_LIMIT" : stop ?? "NO_CLAUDE_RESULT";
+  const last = String(log ?? "").split("\n").filter((l) => /NAMED STOP \[/.test(l)).pop()?.replace(/^.*?NAMED STOP /, "") ?? "";
+  const why = lanesOut ? `every lane of her model plan is out; today's work waits for the next slot${last ? ` (last: ${last.slice(0, 200)})` : ""}`
+    : notice ? `Claude is out of usage: ${notice}` : stop ? "the launcher returned no session result" : "the session returned no result";
   return { ok: false, code, line: `NAMED STOP [${code}] ${why}`, reply: "", skipped: [], turns: result.turns };
 }
 
 /**
- * `finish <dir> <log> <slot> <kind> [usage-limited] [transcript]` → finish()'s options. The try comes from
+ * `finish <dir> <log> <slot> <kind> [lanes-out] [transcript]` → finish()'s options. The try comes from
  * NOELLE_TRY; one that cannot be read leaves no retry, so the stop reaches her Notices now.
  */
 export function finishOptions([dir, , slot, kind, mode, transcriptFile], { log, api, env = process.env }) {
-  return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, limited: mode === "usage-limited", plain: mode === "codex-lane", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
+  return { dir, log, slot, kind: kind === "weekly" ? "weekly" : "daily", runId: env.NOELLE_RUN_ID, api, lanesOut: mode === "lanes-out", transcriptFile: transcriptFile || null, tries: Number(env.NOELLE_TRY) || MAX_TRIES };
 }
 
-export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, limited = false, plain = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
-  const verdict = endVerdict({ log, limited, plain });
+export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR(), wake = null, lanesOut = false, transcriptFile = null, tries = MAX_TRIES, nowMs = Date.now() }) {
+  const verdict = endVerdict({ log, lanesOut });
   let v = verdict;
   const memoryStop = handoffStop(home, wake?.runId === runId ? wake : null, runId);
   if (memoryStop === "HANDOFF_NOT_WRITTEN" && v.ok) {
     // Her output is real; the missing handoff is one skipped piece, named, never a zeroed run.
     v = { ...v, skipped: [...v.skipped, { code: memoryStop, line: `NAMED STOP [${memoryStop}] HANDOFF.md was not rewritten with this run and the owner notes date` }] };
-  } else if (memoryStop && v.code !== "CLAUDE_LIMIT") { // a session that never started wrote nothing: name the limit, not the handoff
+  } else if (memoryStop && v.code !== "CLAUDE_LIMIT" && v.code !== "ALL_LANES_OUT") { // a session that never started wrote nothing: name the lanes, not the handoff
     const why = memoryStop === "OWNER_NOTES_UNREAD" ? "the start-of-run owner notes read was not recorded" : "rewrite HANDOFF.md with this run and the owner notes date before ending";
     v = { ok: false, code: memoryStop, line: `NAMED STOP [${memoryStop}] ${why}`, reply: v.reply, skipped: [] };
   }
@@ -449,7 +433,7 @@ export async function finish({ dir, log, slot, kind, runId, api, home = HOME_DIR
   const line = `${v.line}${skipped.length ? ` · skipped: ${skipped.map((x) => x.code).join(", ")}` : ""}${refusalNote(refused)}${final ? " · no retry left today; Notices has it for Sequoia" : !v.ok && !call ? " · today's one retry is next" : ""}`;
   const done = await api("POST", "/done", { id: runId, day: wake?.monthly?.day ?? state.day, slot: call ? call.slot : slot, kind, state: v.ok ? "done" : "stopped", stops: v.ok ? [] : [v.code], turns: verdict.turns, line: line.slice(0, 600), reads, final, tries, skipped });
   let said = "";
-  if (call && limited) {
+  if (call && lanesOut) {
     const release = await api("POST", "/call/release", { task_id: call.task_id, stop: CLOUD_STOP });
     said = release.cloud ? " call released to the Boss OS answer ladder" : " answer ladder release was not confirmed";
   } else if (call) {
@@ -616,7 +600,6 @@ async function main() {
     if (!r.ok) process.exitCode = r.final ? 6 : 5;
     return;
   }
-  if (cmd === "limit") { const line = sessionLimit(existsSync(a ?? "") ? readFileSync(a, "utf8") : ""); console.log(line ? `CLAUDE_LIMIT ${line}` : "NONE"); process.exitCode = line ? 0 : 1; return; }
   if (cmd === "control") return cmdControl(a);
   if (cmd === "reply-draft" && a && !b) return cmdReplyDraft(a);
   if (cmd === "threads-post" && !a) return cmdThreadsPost();

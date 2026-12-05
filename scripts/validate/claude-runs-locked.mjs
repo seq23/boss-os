@@ -300,17 +300,31 @@ export function sandboxProblems(settings, spec) {
 }
 
 /**
- * Her launcher's run line (the #574 review's S2 and N1, 27 Nov 2026). Her session's temp is hers: TMPDIR in her run
- * folder, and Claude Code's own temp root (CLAUDE_CODE_TMPDIR) in her home, which must stay short: past 44 bytes for
- * <root>/claude-<uid> Claude Code silently puts her commands' temp back in the shared /tmp/claude-<uid>, beside every
- * other session's. And a usage limit is the named stop (AI_RUN_NO_CREDIT=1), never a rerun on the API credit, whose
- * run carries ANTHROPIC_API_KEY into her session.
+ * Her launcher's run line (the #574 review's S2 and N1, 27 Nov 2026; her model plan, 4 Dec 2026). Her session's temp
+ * is hers: TMPDIR in her run folder, and Claude Code's own temp root (CLAUDE_CODE_TMPDIR) in her home, which must stay
+ * short: past 44 bytes for <root>/claude-<uid> Claude Code silently puts her commands' temp back in the shared
+ * /tmp/claude-<uid>, beside every other session's. Her model plan's whole chain runs through ONE mechanism: ai-run's
+ * brain chain with every engine her walled lane (lib/noelle-lane/*.mjs, her settings and locked flags), never a
+ * Claude-only switch (AI_RUN_CLAUDE_ARGS, AI_RUN_NO_CREDIT) or a lane of her own beside it; and her Claude lane keeps
+ * the API credit's key out of her commands (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1).
  */
-export function noelleLaunchProblems(sh) {
-  const run = sh.split("\n").find((l) => /AI_RUN_CLAUDE_MODEL=/.test(l)) ?? "";
+export function noelleLaunchProblems(sh, lane = readFileSync(join(ROOT, "scripts/ops/lib/noelle-lane.mjs"), "utf8")) {
+  const joined = sh.replace(/\\\n/g, " ");
+  const run = joined.split("\n").find((l) => /AI_RUN_CLAUDE_MODEL=/.test(l)) ?? "";
   const out = [];
   if (!run) return ["noelle.sh: her ai-run line is gone (nothing checked is not a pass)"];
-  if (!/(^|\s)AI_RUN_NO_CREDIT=1\s/.test(run)) out.push("noelle.sh: her ai-run line does not set AI_RUN_NO_CREDIT=1 (a usage limit would rerun her on the API credit, with the key in her session)");
+  for (const [k, v] of [["AI_RUN_CLAUDE_BIN", "claude"], ["AI_RUN_AGY_BIN", "agy"], ["AI_RUN_CODEX_BIN", "codex"]]) {
+    if (!new RegExp(`(^|\\s)${k}="\\$LANES/${v}\\.mjs"\\s`).test(run)) out.push(`noelle.sh: her ai-run line does not set ${k} to her walled ${v} lane ($LANES/${v}.mjs)`);
+  }
+  if (!/^LANES="\$REPO\/scripts\/ops\/lib\/noelle-lane"$/m.test(sh)) out.push("noelle.sh: LANES is not scripts/ops/lib/noelle-lane");
+  if (!/(^|\s)NOELLE_SETTINGS="\$SETTINGS"\s/.test(run)) out.push("noelle.sh: her ai-run line does not hand her lanes her settings (NOELLE_SETTINGS)");
+  if (!/(^|\s)NOELLE_CLAUDE_ARGS="\$CLAUDE_LOCK\s/.test(run)) out.push("noelle.sh: her ai-run line does not hand her Claude lane her locked flags (NOELLE_CLAUDE_ARGS=\"$CLAUDE_LOCK ...\")");
+  for (const k of ["AI_RUN_CLAUDE_ARGS", "AI_RUN_NO_CREDIT", "AI_RUN_NO_CLAUDE_FALLBACK", "AI_RUN_BARE", "AI_RUN_WORKER"]) {
+    if (new RegExp(`(^|\\s)${k}=`).test(run)) out.push(`noelle.sh: her ai-run line sets ${k}, which takes her off her model plan's chain`);
+  }
+  if (!/^case "\$RC" in 75\|76\) FINISH_MODE="lanes-out" ;; esac$/m.test(sh)) out.push("noelle.sh: every lane out (ai-run 75/76) is not named ALL_LANES_OUT (lanes-out), so a day with no lane would be judged as an empty session");
+  if (/noelle-fallback|noelle_codex_lane/.test(sh)) out.push("noelle.sh: a second fallback lane beside ai-run's chain");
+  if (!/CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"/.test(lane)) out.push("noelle-lane.mjs: her Claude lane does not scrub keys from her commands (CLAUDE_CODE_SUBPROCESS_ENV_SCRUB), so the API credit's key would reach her session");
   if (!/(^|\s)TMPDIR="\$NTMP"\s/.test(run)) out.push("noelle.sh: her ai-run line does not set TMPDIR to her run folder's tmp ($NTMP)");
   if (!/(^|\s)CLAUDE_CODE_TMPDIR="\$NHOME"\s/.test(run)) out.push("noelle.sh: her ai-run line does not set CLAUDE_CODE_TMPDIR to her home (Claude Code would keep her temp in the shared /tmp/claude-<uid>)");
   if (!/^NTMP="\$WORK\/tmp"/m.test(sh)) out.push("noelle.sh: NTMP is not her run folder's tmp");
@@ -321,6 +335,8 @@ export function noelleLaunchProblems(sh) {
 /** Calls that may stay unlocked, each with its reason. `match` is text on the call's own line. */
 export const EXCEPTIONS = Object.freeze([
   { file: "scripts/validate/the-repo-lane-lands-only-on-green.mjs", match: 'runner: "import { PHASE_MODELS', what: "runs claude -p without lockedArgs()", why: "a self-test fixture string standing in for repo-change.mjs; it is never spawned" },
+  { file: "scripts/ops/lib/noelle-lane.mjs", match: 'if (a === "--dangerously-skip-permissions") continue;', why: "her Claude lane DROPS ai-run's skip flag and runs her locked flags instead (tests/noelleLanes.test.ts)" },
+  { file: "scripts/ops/lib/noelle-lane.mjs", match: 'if (a === "--dangerously-skip-permissions") { out.push(a); continue; }', why: "her agy lane: agy's own approval prompts are off so it runs unattended; the whole agy process is inside sandbox-runtime with her walls, probed first (tests/noelleLanes.test.ts)" },
   { file: "scripts/ops/kdp-surface.sh", match: '"$AI_RUN" --role "$AI_ROLE" --out "$RUN_LOG"', why: "ai-run brain with no AI_RUN_CLAUDE_ARGS (ai-run's default skips permissions); found beyond the 24 Nov brief, not locked in this PR (see its Not built)" },
   { file: "scripts/ops/ahrefs-audit-fix.sh", match: '--out "$AHREFS_DIGEST"', why: "the Gmail digest step: ai-run brain with no AI_RUN_CLAUDE_ARGS; found beyond the 24 Nov brief, not locked in this PR (the repair pass below it is locked)" },
   { file: "scripts/ops/kdp-kmp-draft.mjs", match: null, why: "ai-run brain review with no AI_RUN_CLAUDE_ARGS; found beyond the 24 Nov brief, not locked in this PR" },
@@ -354,7 +370,9 @@ export function unlockedCalls(file, text) {
     if (SKIP.test(t)) add(n, "skips permissions", t);
     if (sh) {
       if (/(?:"\$\{?CLAUDE\}?"|\$CLAUDE\b|(?:^|[\s;(&|])claude)\s+-p\b/.test(t) && !LOCK_SH.test(t)) add(n, "runs claude -p without the lock", t);
-      if (/"\$\{?(?:NOELLE_)?AI_RUN\}?"\s+--role/.test(t) && !/AI_RUN_CLAUDE_ARGS=\S*/.test(t.replace(/AI_RUN_CLAUDE_ARGS="[^"]*"/, (m) => (LOCK_SH.test(m) ? m : "")))) add(n, "runs ai-run without locked AI_RUN_CLAUDE_ARGS", t);
+      // Locked by AI_RUN_CLAUDE_ARGS, or (Noelle) by her walled Claude lane carrying her lock (noelleLaunchProblems checks it whole).
+      const walledLane = /AI_RUN_CLAUDE_BIN="\$LANES\/claude\.mjs"/.test(t) && /NOELLE_CLAUDE_ARGS="\$CLAUDE_LOCK\s/.test(t);
+      if (/"\$\{?(?:NOELLE_)?AI_RUN\}?"\s+--role/.test(t) && !walledLane && !/AI_RUN_CLAUDE_ARGS=\S*/.test(t.replace(/AI_RUN_CLAUDE_ARGS="[^"]*"/, (m) => (LOCK_SH.test(m) ? m : "")))) add(n, "runs ai-run without locked AI_RUN_CLAUDE_ARGS", t);
     } else {
       if (/["']-p["']\s*,/.test(t) && /\b(CLAUDE|claude|bin)\b/.test(`${before}\n${t}`) && !/unzip/.test(t) && !/lockedArgs\(/.test(t)) add(n, "runs claude -p without lockedArgs()", t);
     }
@@ -475,7 +493,13 @@ function selfTest() {
   { // her launcher: the real one passes; each fix taken back is caught
     const nsh = readFileSync(join(ROOT, "scripts/ops/noelle.sh"), "utf8");
     if (noelleLaunchProblems(nsh).length) { console.error(`self-test: the real noelle.sh fails: ${noelleLaunchProblems(nsh).join("; ")}`); bad++; }
-    must("noelle.sh rerunning on the API credit", noelleLaunchProblems(nsh.replaceAll("AI_RUN_NO_CREDIT=1 ", "")));
+    must("noelle.sh back on a Claude-only switch", noelleLaunchProblems(nsh.replace("NOELLE_SETTINGS=", "AI_RUN_NO_CREDIT=1 NOELLE_SETTINGS=")));
+    must("noelle.sh with her Claude lane unwalled", noelleLaunchProblems(nsh.replaceAll('AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" ', "")));
+    must("noelle.sh with her agy lane unwalled", noelleLaunchProblems(nsh.replaceAll('AI_RUN_AGY_BIN="$LANES/agy.mjs" ', "")));
+    must("noelle.sh with her Codex lane unwalled", noelleLaunchProblems(nsh.replaceAll('AI_RUN_CODEX_BIN="$LANES/codex.mjs" ', "")));
+    must("noelle.sh without her locked flags for Claude", noelleLaunchProblems(nsh.replaceAll('NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK ', 'NOELLE_CLAUDE_ARGS="')));
+    must("noelle.sh without the every-lane-out stop", noelleLaunchProblems(nsh.replace('case "$RC" in 75|76) FINISH_MODE="lanes-out" ;; esac', "")));
+    must("her Claude lane without the key scrub", noelleLaunchProblems(nsh, readFileSync(join(ROOT, "scripts/ops/lib/noelle-lane.mjs"), "utf8").replaceAll('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"', "")));
     must("noelle.sh with her TMPDIR back on the Mac's", noelleLaunchProblems(nsh.replaceAll('TMPDIR="$NTMP" ', "")));
     must("noelle.sh with Claude Code's temp root back in /tmp", noelleLaunchProblems(nsh.replaceAll('CLAUDE_CODE_TMPDIR="$NHOME" ', "")));
     must("noelle.sh without the TMPDIR_TOO_LONG stop", noelleLaunchProblems(nsh.replace(/NAMED STOP \[TMPDIR_TOO_LONG\]/g, "")));
