@@ -30,15 +30,16 @@ import { newId } from "../lib/id";
 import { appToken } from "./githubApp";
 import { centralDay } from "../../../shared/boss/alarms/rules.mjs";
 import { isContainerEvent } from "../../../shared/boss/schedule/runner.mjs";
+import { startOnRunner } from "./jobsRunner";
 
 /** One repository on one fixed host: never read from a request. */
 export const DISPATCH_URL = "https://api.github.com/repos/seq23/boss-os/dispatches";
 export const CLOCK_ALARM_KEY = "mail:cloud-clock";
 /** A claim older than this was a tick that died mid-call; the next tick may take the slot again. */
 export const RECLAIM_MS = 4 * 60_000;
-const TIMEOUT_MS = 10_000;
-const MINUTE_MS = 60_000;
-const TICK_MS = 5 * MINUTE_MS;
+export const TIMEOUT_MS = 10_000;
+export const MINUTE_MS = 60_000;
+export const TICK_MS = 5 * MINUTE_MS;
 /** A watched slot that has not started this long after it was due is late. */
 export const SLOT_LATE_MS = 20 * MINUTE_MS;
 export const SLOT_NOTICE_KIND = "slot_missed";
@@ -71,9 +72,9 @@ function retryAfter(headers: Headers, now: number): number {
   return Math.max(now + MINUTE_MS, hinted || 0, Number(reset) * 1000 || 0);
 }
 
-type Slot = Pick<DueJob, "id" | "event" | "due_at" | "key">;
+export type Slot = Pick<DueJob, "id" | "event" | "due_at" | "key">;
 type PendingSlot = Slot & { detail: string; retry_until: number; retry_after: number };
-type DispatchResult = { status: string; detail: string; retryAfter?: number };
+export type DispatchResult = { status: string; detail: string; retryAfter?: number };
 
 export interface CloudClockResult {
   due: number;
@@ -98,29 +99,6 @@ async function claim(env: Env, j: Slot, now: number): Promise<boolean> {
         AND (cloud_job_dispatches.retry_until IS NULL OR cloud_job_dispatches.retry_until >= ?5)`,
   ).bind(j.key, j.id, j.event, j.due_at, now, now - RECLAIM_MS).run();
   return (r.meta.changes ?? 0) > 0;
-}
-
-/**
- * Start one slot in the private container runner (workers/jobs-runner) through the service binding.
- * Only the job id and slot key cross; the runner looks up the command and secrets itself. 202 is
- * accepted; 409 (the last slot still running) waits a tick; anything else is a refusal by name.
- */
-export async function startOnRunner(j: Slot, runner: { fetch: (req: Request) => Promise<Response> } | undefined, now: number): Promise<DispatchResult> {
-  if (!runner) {
-    return { status: "no_token", detail: "the Worker has no JOBS_RUNNER binding, so it cannot start the job in the cloud runner" };
-  }
-  try {
-    const res = await runner.fetch(new Request("https://boss-jobs-runner/run", {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ job: j.id, key: j.key }), signal: AbortSignal.timeout(TIMEOUT_MS),
-    }));
-    const said = String(((await res.json().catch(() => ({}))) as { detail?: unknown }).detail ?? "").slice(0, 200);
-    if (res.status === 202) return { status: "accepted", detail: `the cloud runner started it (${res.status})` };
-    if (res.status === 409 || res.status >= 500) return { status: "refused", detail: `the cloud runner said ${res.status}: ${said}`, retryAfter: now + TICK_MS };
-    return { status: "refused", detail: `the cloud runner refused with ${res.status}: ${said}` };
-  } catch (err) {
-    return { status: "error", detail: `the call to the cloud runner failed: ${String(err instanceof Error ? err.message : err).slice(0, 160)}`, retryAfter: now + MINUTE_MS };
-  }
 }
 
 async function dispatch(j: Slot, token: string | undefined, now: number, fetchImpl: Fetch): Promise<DispatchResult> {

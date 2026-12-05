@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { runnerSpec, runnerRowProblems, runnerSecretNames, isContainerEvent } from "../src/shared/boss/schedule/runner.mjs";
-import { startOnRunner } from "../src/worker/boss/cron/dispatch";
+import { startOnRunner } from "../src/worker/boss/cron/jobsRunner";
 import schedule from "../src/shared/boss/schedule/manifest.json";
 
 const row = (over: Record<string, unknown> = {}, trig: Record<string, unknown> = {}) => ({
