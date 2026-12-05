@@ -141,7 +141,7 @@ export function Schedule() {
               <div className="brain-cards">
                 {rows.map((r) => (
                   <div key={r.id} className="brain-card email-map-card" data-testid={`schedule-job-${r.id}`}>
-                    <span className="email-map-what">{jobTitle(r)}{r.paused ? <> <span className="pill" data-testid="schedule-job-paused">Paused</span></> : null}</span>
+                    <span className="email-map-what">{jobTitle(r)}{r.paused ? <> <span className="pill" data-testid="schedule-paused-job">Paused</span></> : null}</span>
                     <span className="brain-card-line">{r.what}</span>
                     {r.paused ? <span className="brain-card-line">{r.paused}</span> : null}
                     <span className="brain-card-line">{r.paused ? `Not running (was ${r.slots.map(slotWords).join(" · ")})` : r.slots.map(slotWords).join(" · ")}</span>
