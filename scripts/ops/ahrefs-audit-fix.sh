@@ -332,7 +332,7 @@ SR_FIX_SESSION="$(node -e 'console.log(crypto.randomUUID())')"
 # loaded tools and the allowed ones are one list.
 SR_FIX_TOOLS="$(node -e 'const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).permissions.allow;console.log([...new Set(a.map(r=>r.replace(/\(.*$/,"")))].filter(t=>/^[A-Z][A-Za-z]+$/.test(t)).join(","))' "$SR_FIX_SETTINGS" 2>/dev/null)"
 case "$SR_FIX_TOOLS" in *Bash*) ;; *) say "NAMED STOP [NO_TOOL_LIST] could not read the worker's tools from $SR_FIX_SETTINGS (got '$SR_FIX_TOOLS')."; exit 6;; esac
-AI_RUN_NO_CREDIT=1 AI_RUN_ROUTINE=1 AI_RUN_CLAUDE_ARGS="--max-turns $MAX_TURNS --session-id $SR_FIX_SESSION --tools $SR_FIX_TOOLS --permission-mode dontAsk --setting-sources= --settings $SR_FIX_SETTINGS" \
+AI_RUN_NO_CREDIT=1 AI_RUN_CLAUDE_ARGS="--max-turns $MAX_TURNS --session-id $SR_FIX_SESSION --tools $SR_FIX_TOOLS --permission-mode dontAsk --setting-sources= --settings $SR_FIX_SETTINGS" \
 TMPDIR="$SR_TMP" "$AI_RUN" --role "$REPAIR_ROLE" --network --cwd "$HOME" --out "$RUN_LOG" -- "$PROMPT_TEXT" >> "$RUN_LOG" 2>&1
 RC=$?
 say "=== ai-run --role $REPAIR_ROLE exited rc=$RC ==="
