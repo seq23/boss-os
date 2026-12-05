@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { api } from "../api";
+import { go, tabHref } from "../nav";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
 import { Panel, Row, asList, text, usePanel } from "../components/panels";
@@ -87,6 +88,11 @@ export function Systems() {
   });
   return (
     <>
+      {/* Memory and Trading moved here out of ☰ More (5 Dec 2026, hostile review item 11): rarely opened. */}
+      <p className="systems-also" data-testid="systems-also">Also here:{" "}
+        <a className="maps-link" href={tabHref("memory")} onClick={(ev) => { ev.preventDefault(); go(tabHref("memory")); }}>Memory ›</a>{" "}
+        <a className="maps-link" href={tabHref("trading")} onClick={(ev) => { ev.preventDefault(); go(tabHref("trading")); }}>Trading ›</a>
+      </p>
       <div className="seg" role="tablist" aria-label="Systems">
         {SECTIONS.map((s) => (
           <button
