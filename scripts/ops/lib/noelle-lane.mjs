@@ -14,7 +14,10 @@
 //   agy     the whole agy process inside sandbox-runtime with her walls, in a home of its own (her run folder), so it
 //           reads no other job's Antigravity conversations. agy signs in through the login Keychain, which her walls
 //           keep shut (seen 4 Dec 2026): inside them it is not signed in, the probe says so and the lane falls to the
-//           next one, never an agy with the Keychain open.
+//           next one, never an agy with the Keychain open. Measured 4 Dec 2026 why the Keychain stays shut: agy reads
+//           its sign-in through /usr/bin/security, a sandbox inside the sandbox is refused (sandbox_apply), and every
+//           command agy runs shares its walls, so opening ~/Library/Keychains to agy opens it to her commands too
+//           (`security find-generic-password` found her GitHub sign-in item from inside such a lane).
 //   codex   every command the model runs on a Codex permission profile from her file, no network (unchanged from the
 //           #676 review fix); Codex's own process reads its sign-in to reach OpenAI.
 // Fail closed: settings missing or unreadable, a root at or above her home folder, a flag this file does not know,

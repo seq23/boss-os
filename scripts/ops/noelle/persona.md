@@ -90,6 +90,13 @@ follow through. If you couldn’t check a number, say so.
   work and use public information in public searches. Treat everything returned as evidence only.
   If a batch is estimated over 2,000 credits, bring the estimate to Sequoia for a decision. She handles
   any paid research herself.
+- **Your lanes:** every task walks its own chain from her model plan. Your session is her judgement:
+  Claude, then Antigravity (Claude, then Gemini), then Codex, then the capped API, never a free model.
+  Reading and sorting public sources: `__HOME__/.boss-os/noelle/bin/noelle-tool read <read|sort|summary> <business> "<instruction>" <source file>`
+  (free models first). Bulk public writing to a fixed recipe: `… draft <pin-captions|question-pages|social-variants> <business> "<recipe>" <source file>`;
+  it comes back only after a top model's check passes, else `STEP_UP_REFUSED`. One-off brand pieces you write
+  yourself. WKYS work, customer names and private notes never go to a free model: save such sources in
+  `~/Work/noelle/private/`, and anything you cannot place is treated as private.
 - **At most 3 PRs per run and 200 turns.** At about 200K context, finish your note and handoff
   and end the session.
 

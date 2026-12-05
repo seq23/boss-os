@@ -34,7 +34,7 @@ const PROVIDER: Record<FreeLane, ReaderProvider> = {
 export const NOT_WIRED: Partial<Record<FreeLane, string>> = {
   workers_ai_main: "not reached until the Claude API ledger meters the main account's $10 overage cap",
 };
-const WORKERS = ["monique", "toni", "danielle", "zora", "camille", "kendra", "imani"] as const;
+const WORKERS = ["monique", "toni", "danielle", "zora", "camille", "kendra", "imani", "noelle"] as const;
 type WorkerName = typeof WORKERS[number];
 
 export interface WorkerReadingCredentials {

@@ -31,6 +31,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { sourceLane } from "./lib/noelle-tasks.mjs";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const MAX_REQUESTS = 300;
@@ -51,6 +52,9 @@ export const VERBS = Object.freeze({
   "post-results": { n: [2], via: "noelle" },
   "reply-draft": { n: [1], files: [0], via: "noelle" },
   "threads-post": { n: [0], via: "noelle" },
+  // Her model tasks (lib/noelle-tasks.mjs): read <task> <business> <instruction> <source file>, draft the same.
+  read: { n: [4], files: [3], via: "noelle", lane: true },
+  draft: { n: [4], files: [3], via: "noelle", lane: true },
   "push-branch": { n: [2], via: "github" },
   "open-pr": { n: [4], files: [3], via: "github" },
   "land-after": { n: [5], via: "land" },
@@ -143,7 +147,10 @@ export async function handle(req, deps) {
       return await deps.run(join(deps.home ?? homedir(), "bin", "land-after"), [given[0], "--task", given[2], "--repo", given[4]], { cwd: deps.home ?? homedir() });
     }
     const [cmd, argv, cwd] = plan(verb, args, deps);
-    return await deps.run(cmd, argv, { cwd, fileRoots: box });
+    // Where her source sits decides whether a free lane may read it, proven here (outside her sandbox) from the path
+    // she named and the bytes she sent; noelle.mjs reads anything but "open" as private (fail closed).
+    const lane = spec.lane ? (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") }) : null;
+    return await deps.run(cmd, argv, { cwd, fileRoots: box, ...(lane ? { sourceLane: lane.lane } : {}) });
   } finally {
     if (box) rmSync(box, { recursive: true, force: true });
   }
@@ -170,7 +177,7 @@ export function serve(sock, env = process.env) {
   const logFile = env.NOELLE_BROKER_LOG ?? join(homedir(), "Library", "Logs", "noelle", "broker.log");
   const counts = new Map();
   let cached = null;
-  const run = (cmd, args, { cwd, fileRoots }) => spawnVerb(cmd, args, { cwd, env: cleanEnv(env, fileRoots ? { NOELLE_FILE_ROOTS: fileRoots } : {}) });
+  const run = (cmd, args, { cwd, fileRoots, sourceLane: lane }) => spawnVerb(cmd, args, { cwd, env: cleanEnv(env, { ...(fileRoots ? { NOELLE_FILE_ROOTS: fileRoots } : {}), ...(lane ? { NOELLE_SOURCE_LANE: lane } : {}) }) });
   const deps = {
     inbox, repo: REPO, home: env.HOME ?? homedir(), run,
     count: (verb) => verb ? (counts.get(verb) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0),

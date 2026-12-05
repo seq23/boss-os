@@ -548,6 +548,21 @@ export async function cmdThreadsPost(fetchImpl = fetch, env = process.env) {
   console.log(`OUTPUT threads-post 1 ${l.permalink}`);
 }
 
+/**
+ * `read <task> <business> <instruction> <source file>` and `draft …` (4 Dec 2026, her words: "EVERY TASKS HAS A CHAIN"):
+ * her task on its kind's chain (lib/noelle-tasks.mjs). The broker proved where the source sits and says so in
+ * NOELLE_SOURCE_LANE; anything but "open" is private (no free lane). A draft comes back only on the step-up's PASS.
+ */
+async function cmdTask(verb, task, business, instruction, file) {
+  const { readTask, draftTask } = await import("./lib/noelle-tasks.mjs");
+  const source = brokerFile(file, "TASK_PATH");
+  const lane = process.env.NOELLE_SOURCE_LANE === "open" ? "open" : "private";
+  const r = await (verb === "read" ? readTask : draftTask)({ task, business, instruction, source, lane });
+  if (!r.ok) throw new Error(r.stop);
+  console.log(untrusted(`${verb} ${task}`, r.text));
+  console.log(`OUTPUT ${verb} ${task}: ${r.text.length} characters from ${r.provider}${r.checkedBy ? `, checked PASS by ${r.checkedBy}` : ""} (${lane} source)`);
+}
+
 async function cmdCallClaim(runsDir) {
   const { call } = await bossMachine()("POST", "/call/claim", { device_id: `mac:${process.env.USER ?? "mac"}` });
   if (!call) { console.log("NONE"); return; }
@@ -607,6 +622,7 @@ async function main() {
   if (cmd === "notice") return cmdNotice(a, b, c, d);
   if (cmd === "ledger") return cmdLedger(a, b, c, d, e);
   if (cmd === "backlinks") return cmdBacklinks(a, b);
+  if ((cmd === "read" || cmd === "draft") && a && b && c && d && !e) return cmdTask(cmd, a, b, c, d);
   if (["search-console", "post-results"].includes(cmd) && a && b && !c) {
     const { readSearchConsole, readPostResults } = await import("./lib/noelle-reads.mjs");
     const result = cmd === "search-console" ? await readSearchConsole(a, b) : await readPostResults(a, b);
@@ -614,7 +630,7 @@ async function main() {
     console.log(cmd === "search-console" ? `OUTPUT Search Console read ${result.domain}: ${result.rows.length} rows` : `OUTPUT Buffer post metrics read ${result.id}`);
     return;
   }
-  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|stop|finish|control|brain|notice|ledger|backlinks|reply-draft|threads-post|search-console|post-results …");
+  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|stop|finish|control|brain|notice|ledger|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
   process.exit(2);
 }
 
