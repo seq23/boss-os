@@ -84,6 +84,7 @@ Scripts a job may run on the model's request, as `npm run <name> -- <args>` in t
 - `validate:duty-delivery` — `node scripts/validate/duties-deliver-somewhere.mjs && node scripts/validate/duties-deliver-somewhere.mjs --self-test`
 - `validate:duty-clock` — `node scripts/validate/the-clock-belongs-to-code.mjs && node scripts/validate/the-clock-belongs-to-code.mjs --self-test`
 - `validate:email-plain` — `node scripts/validate/email-plain.mjs && node scripts/validate/email-plain.mjs --self-test`
+- `validate:email-plain-live` — `node scripts/validate/email-plain.mjs --live-sections` (read-only: her real morning sections on the Mac; never in CI)
 - `validate:employee-addresses-receive` — `node scripts/validate/every-employee-address-receives.mjs --offline && node scripts/validate/every-employee-address-receives.mjs --self-test`
 - `validate:employee-tags` — `node scripts/validate/every-employee-has-a-reachable-tag.mjs && node scripts/validate/every-employee-has-a-reachable-tag.mjs --self-test`
 - `validate:figure-sourced` — `node scripts/validate/a-figure-carries-its-source.mjs && node scripts/validate/a-figure-carries-its-source.mjs --self-test`

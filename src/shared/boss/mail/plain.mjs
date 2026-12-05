@@ -67,7 +67,7 @@ export const JARGON = [
   { ban: /\bslugs?\b/i, find: /\bslug(s?)\b/gi, plain: (m, s) => (s ? "names" : "name"), sample: "a slug" },
   { ban: /\bseats?\b/i, find: /\bseat(s?)\b/gi, plain: (m, s) => (s ? "teammates" : "teammate"), sample: "the seat" },
   { ban: /\bduty_/i, find: /\bduty_[a-z0-9_]*/gi, plain: "", sample: "duty_x" },
-  { ban: /\bNAMED STOP\b/i, find: /\bNAMED STOP\b(?:\s*\[[A-Z0-9_]+\])?:?/g, plain: "Stopped:", sample: "NAMED STOP" },
+  { ban: /\bNAMED STOP\b/i, find: /\bNAMED STOP\b(?:\s*\[[A-Z0-9_]+\])?:?/gi, plain: "Stopped:", sample: "NAMED STOP" },
   { ban: /\bexecutor\b/i, find: /\bexecutor\b/gi, plain: "the teammate who runs it", sample: "the executor" },
   { ban: /\bpayload\b/i, find: /\bpayload\b/gi, plain: "details", sample: "the payload" },
   // 23 Oct 2026, from her inbox review.
@@ -144,7 +144,13 @@ const HEX_ID_RE = /\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,}\b…?/;
 const COMMAND_RE = /\bnpm (?:run|i|install|ci|test)\b|\bnpx\s|\bnode\s+scripts\/|\bgit\s+(?:push|pull|merge|checkout|rebase|commit)\b|\bwrangler\s|\bcurl\s|\blaunchctl\b|\bvault:run\b|(?:^|[\s`'"(\[])--[a-z][a-z-]{2,}\b/i;
 const COMMAND_SPAN = /`[^`]*`|\b(?:npm (?:run|i|install|ci|test)|npx|node scripts\/|launchctl|wrangler|curl|git (?:push|pull|merge|checkout|rebase|commit))\s*[^\s.,;)]*(?:\s+--?\s*[^\s.,;)]*)*/gi;
 const API_PATH_RE = /(?:^|[\s("'])\/api\/[\w/:.-]*/;
-const PR_NUMBER_RE = /\bPRs?\s*#?\d+\b|\bpull request\s*#?\d+\b|(?:^|[\s(])#\d+\b/i;
+/**
+ * A bare PR number ("#737", "(#737 lands)"). ONE pattern, read by the cleaner (which strips it) and by
+ * the gate's PR_NUMBER_RE (which refuses it), so the two can never drift again (5 Dec 2026: the gate's
+ * left boundary took "(" and the cleaner's did not, so "main (#737 lands)" was refused and never cleaned).
+ */
+export const BARE_PR_RE = /(^|[\s(])#\d+\b/;
+const PR_NUMBER_RE = new RegExp(`\\bPRs?\\s*#?\\d+\\b|\\bpull request\\s*#?\\d+\\b|${BARE_PR_RE.source}`, "i");
 const UTC_RE = /\bUTC\b|\bGMT\b|\b\d{1,2}:\d{2}(?::\d{2})?(?:\.\d+)?Z\b/;
 const TAG_RE = /(?:^|\s)#[a-z][a-z0-9_-]*/i;
 const COULD_NOT_READ_RE = /\bI could(?: not|n['’]t) read\b/i;
@@ -269,6 +275,9 @@ function capsWord(w) {
   return isShouting(w.replace(/[^A-Za-z0-9]/g, "")) ? w.toLowerCase() : w;
 }
 
+/** How many times cleanText repeats its rewrites at most; real text settles in two. */
+export const MAX_CLEAN_ROUNDS = 4;
+
 /**
  * One line, made plain: no ids or codes, no commands, no /api paths, no PR numbers, no UTC, no #tags,
  * no snake_case, no cron or time-zone strings, no shouting, no jargon. Idempotent, so a structured
@@ -278,13 +287,30 @@ export function cleanText(input, { prose = false } = {}) {
   if (input === null || input === undefined) return "";
   if (prose) return cleanProse(input);
   const { out, restore } = protect(String(input));
+  const wasAllCaps = /[A-Z]{3}/.test(out) && !/[a-z]/.test(out.replace(/\u0000\d+\u0000/g, ""));
+  // CLEANED TO A FIXED POINT (5 Dec 2026: "automation_lane" became the bare word "lane" in the
+  // snake_case step, long after the jargon pass had run, and the gate dropped the line). Each rewrite
+  // can make a word an earlier rule removes, so the rewrites repeat until the text stops changing.
+  // That is what makes cleanText idempotent by construction. If the bound is reached, the last text
+  // goes on and the gate still refuses whatever is left, exactly as before.
+  let s = out;
+  for (let round = 0; round < MAX_CLEAN_ROUNDS; round += 1) {
+    const next = cleanOnce(s);
+    if (next === s) break;
+    s = next;
+  }
+  if (wasAllCaps && s) s = s.charAt(0).toUpperCase() + s.slice(1);
+  return restore(s);
+}
+
+/** One pass of the rewrites, on text whose kept spans (links, addresses, REF codes) are already protected. */
+function cleanOnce(input) {
   // A byte lost upstream (a client that lied about its charset) is a replacement character here,
   // never shown as a black diamond: dropped, with the spacing around it tidied to one space.
-  let s = out.replace(/\s*�\s*/g, " ");
+  let s = input.replace(/\s*�\s*/g, " ");
   // "1 report(s)" is a count the code could not be bothered to agree with (6 Nov 2026 live read: the
   // morning said "1 reports did not arrive"): the count picks the word.
   s = s.replace(/\b(\d[\d,]*)\s+([A-Za-z]+)\(s\)/g, (_, n, w) => `${n} ${n === "1" ? w : `${w}s`}`);
-  const wasAllCaps = /[A-Z]{3}/.test(s) && !/[a-z]/.test(s.replace(/\u0000\d+\u0000/g, ""));
   // A whole sentence that reads as a command to type — bare, backticked, bracketed or quoted —
   // is dropped here so every sender agrees with the gate, not only `fromLegacy`'s own line pass.
   s = dropCommandSentences(s);
@@ -301,8 +327,12 @@ export function cleanText(input, { prose = false } = {}) {
   // path was cut (7 Nov 2026 live read: "Amazon needs you to sign in." had read "…to sign.").
   s = s.replace(/(\s+\b(?:via|at|see|through|in|from))?(?:\s*\(\s*(?:(?:GET|POST|PUT|PATCH|DELETE)\s+)?\/api\/[^)]*\)|\s*(?:\b(?:GET|POST|PUT|PATCH|DELETE)\s+)?(?<![\w.])\/api\/[\w/:.?=&-]*)(?=\s*(?:[.,;:]|$))/g, "");
   s = s.replace(/(?:\b(?:GET|POST|PUT|PATCH|DELETE)\s+)?(?<![\w.])\/api\/[\w/:.?=&-]*/g, "");
-  // PR numbers: "(#112)" and "(PR #112)" go, "PR #12" is "the change".
-  s = s.replace(/\s*\(\s*(?:PR|pull request)?\s*#\d+\s*\)/gi, "").replace(/\b(?:PR|pull request)\s*#?\d+\b/gi, "the change").replace(/(^|\s)#\d+\b/g, "$1");
+  // PR numbers: "(#112)" and "(PR #112)" go, "PR #12" is "the change", "(#737 lands)" is
+  // "(the change lands)", and any bare "#12" left goes by the gate's own pattern (BARE_PR_RE).
+  s = s.replace(/\s*\(\s*(?:PR|pull request)?\s*#\d+\s*\)/gi, "")
+    .replace(/\((?:\s*(?:PR|pull request))?\s*#\d+(?=\s+\S)/gi, "(the change")
+    .replace(/\b(?:PR|pull request)\s*#?\d+\b/gi, "the change")
+    .replace(new RegExp(BARE_PR_RE.source, "g"), "$1");
   // #tags: "#simone" is Simone.
   s = s.replace(/(^|\s)#([a-z][a-z0-9_-]*)/gi, (m, p, w) => `${p}${w.charAt(0).toUpperCase()}${w.slice(1)}`);
   // Ids: bracketed or in parentheses go with their brackets; bare ones go alone; hex codes too.
@@ -335,13 +365,13 @@ export function cleanText(input, { prose = false } = {}) {
   s = s.replace(/[A-Za-z0-9][A-Za-z0-9'’-]*/g, (w, at, all) => (w === "STOPPED" && /🔴\s*$/u.test(all.slice(Math.max(0, at - 4), at)) ? w : capsWord(w)));
   s = s.replace(/\(\s*\)/g, "").replace(/\[\s*\]/g, "").replace(/\s+([,.;:!?])/g, "$1").replace(/[ \t]{2,}/g, " ").trim();
   s = s.replace(/^[—–-]\s+/, "").replace(/\s+[—–-]$/, "");
-  if (wasAllCaps && s) s = s.charAt(0).toUpperCase() + s.slice(1);
-  return restore(s);
+  return s;
 }
 
 /**
  * One run of research prose, cleaned only of what never belongs in her email (ids, commands, /api
- * paths, Mac paths, backticks, markdown asterisks). Capitals, "#1" and every word are kept.
+ * paths, Mac paths, backticks, markdown asterisks). Capitals, "#1" and every word are kept. It only
+ * deletes, never rewrites one word into another, so unlike cleanText it needs no second pass.
  */
 function cleanProse(input) {
   const { out, restore } = protect(String(input));
