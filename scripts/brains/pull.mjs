@@ -94,6 +94,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
         const r = checkMap(BUSINESS_MAP, brainReader(w[0].replace(/\/[^/]+$/, "")));
         for (const l of r.lines) console.log(`map-check: ${l}`);
         console.log(`map-check: ${r.verdict} (${r.read} brains read)`);
+        // Noelle's playbooks against the same copy (phase 1, 4 Dec 2026): CI cannot read brains, so the real run is here.
+        const { checkPlaybooks } = await import("../ops/growth-check.mjs");
+        const g = checkPlaybooks(brainReader(w[0].replace(/\/[^/]+$/, "")));
+        for (const l of g.lines) console.log(`growth-check: ${l}`);
+        console.log(`growth-check: ${g.verdict} (${g.entries} playbooks in ${g.read} brains)`);
       }
     })
     .catch((e) => { console.error(e.message); process.exit(e.code ?? 1); });

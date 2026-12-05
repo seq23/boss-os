@@ -403,9 +403,11 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    words, named on the Monday brains line past 10,000 (`shapeBit`); a PUT that adds a second Settled decisions
    heading is refused. Gaps are written `[MISSING]`; Settled decisions
    lines read `- YYYY-MM-DD — decision — why`; Numbers is `| Metric | Definition | Source | Value | Last updated |`.
-   An optional ninth section, **Growth** (21 Nov 2026), holds the Growth Director's roster in the
-   `porch-and-party` and `spry` brains: one `### ` entry per business, read by code
-   (`src/shared/boss/growth/roster.mjs`); a channel or format not listed there is not approved.
+   An optional ninth section, **Growth** (21 Nov 2026), holds Noelle's playbooks (the 10 fields, 4 Dec 2026) in
+   the brain the business map names for each business (`playbook` in `business-map.json`): one `### ` entry per
+   business, read by code (`src/shared/boss/growth/roster.mjs`); a channel or format not listed there is not
+   approved. `npm run growth:check` holds the playbooks to the map and the Social Map (on test copies in CI,
+   on the real brains after each hourly brains pull).
 2. **The repo is public: seeds are skeletons only.** No real brain content in any git file, fixture,
    commit or PR. `validate:brains` fails the build if a seed is anything but `seedFor(slug, title)`.
 3. **Private spans** (LP names, fund terms, deal terms, investor names) are wrapped
