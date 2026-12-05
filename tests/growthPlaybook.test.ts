@@ -57,3 +57,22 @@ describe("the growth playbook", () => {
     expect(r.unchecked).toContain("the growth playbook skill");
   });
 });
+
+describe("the craft and the charter (Noelle phase 1, 4 Dec 2026)", () => {
+  it("the skill is seven channel cards; her per-business notes and the money-first rule are gone from it", () => {
+    const cards = [...PLAYBOOK.matchAll(/^### \d\. (.+)$/gm)].map((m) => m[1]);
+    expect(cards).toEqual(["Search and AI answers (SEO, AEO, GEO)", "Pinterest", "YouTube and Shorts", "Email", "App Store and store listings (ASO)", "Partnerships and marketplaces", "Outreach and community replies"]);
+    for (const c of PLAYBOOK.split(/^### \d\. /m).slice(1)) for (const part of ["**The expert**", "**Good**"]) expect(c).toContain(part);
+    expect(PLAYBOOK).not.toMatch(/Her suggestions are inputs|Money first/);
+    expect(PLAYBOOK).toMatch(/do not judge money until after 1H of 2027/);
+  });
+  it("the charter is under 1,200 words and points at the map and the playbooks, never holding a business's facts", () => {
+    const charter = readFileSync(join(process.cwd(), "scripts/ops/noelle/charter.md"), "utf8");
+    const words = charter.split(/\s+/).filter(Boolean).length;
+    expect(words).toBeGreaterThan(400);
+    expect(words).toBeLessThan(1200);
+    expect(charter).toContain("business-map.json");
+    for (const f of ["strategy", "customer", "channels", "current bet", "kill rule", "Learned", "Sequoia's notes"]) expect(charter).toContain(f);
+    expect(charter).toMatch(/OUTPUT: <n> done/);
+  });
+});
