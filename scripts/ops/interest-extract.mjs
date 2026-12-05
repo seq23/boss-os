@@ -139,6 +139,14 @@ If you cannot complete the reading, return {"status":"uncertain","rows":[]}.`,
   return { status: result.status === "allowance-exhausted" ? result.status : result.status === "ok" || result.status === "uncertain" ? "uncertain" : "unavailable", rows: [] };
 }
 
+/**
+ * Every deal read in this file (extract, review, recheck): THE ONE MODEL ORDER, kind 3 with the deal step-up
+ * (lib/any-model.mjs). A spent free lane walks on to the next (Workers AI, OpenRouter free, Hydrogen, her Claude
+ * seat, the capped API) instead of ending the run (30 Nov and 4 Dec 2026: free Gemini's pooled keys all 429 after
+ * the 03:45 scan, and the pre-plan reader stopped with 0 read). `deps` swaps the lanes in a test only.
+ */
+export const readDeal = (input, env = process.env, deps = undefined) => readAnyModel({ ...input, deal: true }, env, undefined, deps);
+
 const rowKey = (r) => JSON.stringify([r.source_message, r.side, r.asset.toLowerCase(), r.size_usd ?? r.size_shares ?? null]);
 
 export function extractVerdict({ status, checked }) {
@@ -152,14 +160,15 @@ export function extractVerdict({ status, checked }) {
   return {
     exitCode: 9,
     line: status === "allowance-exhausted"
-      ? "NAMED STOP [FREE_ALLOWANCE_EXHAUSTED] Remaining candidate mail will be retried next run."
+      // readAnyModel says allowance-exhausted only once EVERY lane of the order failed and a free one was spent.
+      ? "NAMED STOP [FREE_ALLOWANCE_EXHAUSTED] Every model lane failed, a spent free allowance among them (the [model-chain] lines above name each lane). Remaining candidate mail will be retried next run."
       : "NAMED STOP [EXTRACTION_NEVER_RAN] A candidate could not be read; its batch is retained for the next run.",
   };
 }
 
 /** The caller holds the existing scan lock. The ledger write precedes its receipt and batch removal. */
 export async function extractCandidates({
-  directory = DIR, read = (input) => readAnyModel({ ...input, deal: true }, process.env), loadThread = reloadBrokerageThread,
+  directory = DIR, read = readDeal, loadThread = reloadBrokerageThread,
   prompt = fs.readFileSync(PROMPT, "utf8"), identity = loadIdentity(), limit = 0,
 } = {}) {
   const batches = path.join(directory, "candidates");
@@ -234,7 +243,7 @@ const sourceKey = (row) => JSON.stringify([row.source_message, row.side, issuerK
 /** Independent verification of every target, with a resumable snapshot in the extraction checkpoint. */
 export async function reviewBrokerage({
   directory = DIR, kind, now = Date.now(), list = brokerageTargets, load = brokerageThread,
-  read = (input) => readAnyModel({ ...input, deal: true }, process.env), prompt = fs.readFileSync(PROMPT, "utf8"),
+  read = readDeal, prompt = fs.readFileSync(PROMPT, "utf8"),
   identity = loadIdentity(), compare,
 }) {
   const checkpointFile = path.join(directory, "extract-checkpoint.json");
@@ -365,7 +374,7 @@ async function recheck() {
   if (!interests.length) throw new Error("No ledger to recheck");
   const ids = new Set(interests.filter((row) => row.via === "model").map((row) => row.source_message));
   const reread = new Map();
-  const dependencies = { read: (input) => readAnyModel({ ...input, deal: true }, process.env), loadThread: reloadBrokerageThread,
+  const dependencies = { read: readDeal, loadThread: reloadBrokerageThread,
     prompt: fs.readFileSync(PROMPT, "utf8"), identity: loadIdentity() };
   for (const id of ids) {
     const thread = await reloadBrokerageThread(id);
