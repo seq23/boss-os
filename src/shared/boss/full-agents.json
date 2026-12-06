@@ -88,7 +88,10 @@
       "helpers": { "state": "have", "proof": [
         { "path": "scripts/ops/noelle-permissions.json", "shows": "\"Agent\"" }
       ] },
-      "second_model": { "state": "missing", "loop": "1dpy7k", "due": "2026-12-10", "why": "her Antigravity lane is built but not signed in" }
+      "second_model": { "state": "have", "note": "Antigravity lane signed in 5 Dec 2026 18:05 by her; `npm run noelle:agy-signin -- --check` says signed in", "proof": [
+        { "path": "scripts/ops/lib/noelle-lane.mjs", "shows": "AGY_CLI_FORCE_FILE_TOKEN_STORAGE: \"1\"" },
+        { "path": "scripts/ops/noelle-agy-signin.mjs", "shows": "agy inside the walls" }
+      ] }
     }
   }
 }
