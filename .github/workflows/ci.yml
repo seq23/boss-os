@@ -173,6 +173,11 @@ jobs:
       - name: A stale block is not live inventory
         run: npm run validate:capital-staleness
 
+      # Checks every business's owner, agent role, company name, account record, repo scope, and
+      # project label against the owner's lists, refusing out-of-scope task repos and drifted labels.
+      - name: Owner identity, accounts, project labels, and task scope
+        run: npx vitest run tests/ownerIdentityScope.test.ts
+
       - name: Build client
         run: npm run build
 
