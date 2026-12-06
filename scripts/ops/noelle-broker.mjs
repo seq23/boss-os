@@ -48,6 +48,8 @@ export const LINE_MAX = 2_000_000; // a request with two 200 KB files in base64 
  */
 export const VERBS = Object.freeze({
   brain: { n: [1, 2], via: "noelle" },
+  // Her brain write (Open Loops 790zyz): brain-write <slug> <section> <text file>; the rules are noelleBrainWrite.mjs.
+  "brain-write": { n: [3], files: [2], via: "noelle" },
   notice: { n: [4], via: "noelle" },
   ledger: { n: [4, 5], via: "noelle" },
   backlinks: { n: [2], files: [1], via: "noelle" },

@@ -26,3 +26,4 @@ export const PLAYS_FIELD: string;
 export type PlayInput = Pick<Play, "channel" | "series" | "cadence" | "madeBy" | "judgedOn"> & { status: string };
 export function playLine(p: PlayInput, i?: number): string;
 export function applyPlays(md: string, card: Pick<GrowthCard, "key" | "home" | "label" | "brain">, plays: PlayInput[], why: string, map?: any): { md: string; changed: boolean };
+export function setOwnField(md: string, card: Pick<GrowthCard, "key" | "home" | "label" | "brain">, field: string, lines: string[], map?: any): { md: string; before: string[] };

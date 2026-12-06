@@ -80,7 +80,11 @@
       "schedule": { "state": "have", "note": "the schedule exists; she is off by her ruling until she switches her on", "proof": [
         { "path": "scripts/ops/install-agent-launchd.sh", "shows": "com.seq.boss-noelle" }
       ] },
-      "memory": { "state": "missing", "loop": "790zyz", "due": "2026-12-11", "why": "she reads the brains and keeps her own notes, but cannot write a brain" },
+      "memory": { "state": "have", "note": "writes her own Growth fields, Numbers and Open questions through brain-write; never Settled decisions", "proof": [
+        { "path": "scripts/ops/noelle-broker.mjs", "shows": "\"brain-write\": { n: [3], files: [2], via: \"noelle\" }" },
+        { "path": "src/worker/boss/routes/growth.ts", "shows": "\"/api/growth/noelle/brain\"" },
+        { "path": "src/shared/boss/growth/noelleBrainWrite.mjs", "shows": "stop(\"PRIVATE_SECTION\"" }
+      ] },
       "helpers": { "state": "have", "proof": [
         { "path": "scripts/ops/noelle-permissions.json", "shows": "\"Agent\"" }
       ] },
