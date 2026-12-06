@@ -4820,9 +4820,9 @@
         ]
       },
       "output": {
-        "metric": "on-track rows read for outcome alarms",
+        "metric": "scorecard rows read by the outcome alarms",
         "floor": 0,
-        "reason": "Zero until a row is on track (every row is still too early or has no number in Nov 2026); on-track rows with none readable is the named stop ALARMS_READ_NOTHING."
+        "reason": "A checking job: every judged row is read each morning (5 Dec 2026), each unread row is named with its reason, and fewer than 1 read is the named stop ALARMS_READ_NOTHING (exit 2). Monday's judging run prints no alarm count."
       },
       "macWindow": "MORNING",
       "worstMin": {
