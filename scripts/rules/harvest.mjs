@@ -14,6 +14,9 @@ const sources = [];
 const add = (kind, p) => existsSync(p) && sources.push({ kind, p });
 add('claude-md', join(H, '.claude', 'CLAUDE.md'));
 add('rules-history', join(H, '.claude', 'rules-history.md'));
+// the hand-written CLAUDE.md files the registry replaced: a rule that lived only there must not vanish
+const RD = join(H, '.boss-os', 'rules');
+if (existsSync(RD)) for (const f of readdirSync(RD)) if (f.startsWith('CLAUDE.md.before')) add('claude-md-before', join(RD, f));
 for (const d of readdirSync(join(H, '.claude', 'skills'))) add('skill', join(H, '.claude', 'skills', d, 'SKILL.md'));
 const mem = join(H, '.claude', 'projects', '-Users-sequoiataylor', 'memory');
 for (const f of readdirSync(mem)) if (f.endsWith('.md') && f !== 'MEMORY.md') add('memory', join(mem, f));
