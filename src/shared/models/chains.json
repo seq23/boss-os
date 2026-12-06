@@ -2,7 +2,7 @@
   "version": 1,
   "plan": "Model plan draft 3, her yes 4 Dec 2026 (\"ok yes go with draft 3\"). Shape documented in README.md beside this file.",
   "cooldownMinutes": 10,
-  "claudeApiCap": { "warnCents": 15000, "stopCents": 20000, "stop": "CLAUDE_API_CAP", "cycleStartDay": 27 },
+  "claudeApiCap": { "warnCents": 25000, "stopCents": 30000, "stop": "CLAUDE_API_CAP", "cycleStartDay": 27 },
   "lanes": {
     "claude_seat":     { "company": "anthropic",  "where": "anywhere", "pay": "plan",  "how": "claude CLI on her Mac login; off the Mac only with CLAUDE_CODE_OAUTH_TOKEN (vault ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)" },
     "agy_claude":      { "company": "anthropic",  "where": "mac",      "pay": "plan",  "how": "agy -p, Antigravity's Claude allowance", "agyGroup": "Claude and GPT models" },
