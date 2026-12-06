@@ -33,7 +33,7 @@
     {
       "key": "brokerage", "label": "Spry Ventures (brokerage)", "brain": "brokerage", "aliases": ["brokerage", "Spry Ventures", "8Raise"],
       "status": "paused", "until": "2026-12-11", "trigger": "The Table, Fri 11 Dec 2026: the brokerage overhaul; it restarts from that day or stays paused, her call",
-      "lead": "Monique", "jobs": { "schedule": "brokerage" },
+      "lead": "Monique", "jobs": { "schedule": "brokerage", "scorecard": ["brokerage-prospect-emails", "brokerage-deal-matches"] },
       "ruling": { "brain": "brokerage", "date": "2026-12-04", "words": "we can pause all of that until further notice" }
     },
     {
@@ -73,9 +73,9 @@
         { "key": "dream-wedding", "label": "Dream Wedding", "brain": "dream-wedding", "playbook": true, "aliases": ["Dream Wedding"], "status": "live", "lead": "Noelle" },
         { "key": "a-player-mode", "label": "A Player Mode", "brain": "a-player-mode", "playbook": true, "aliases": ["A Player Mode", "APM"], "status": "live", "lead": "Noelle" },
         { "key": "industry-guides", "label": "Industry Guides", "playbook": true, "aliases": ["Industry Guides", "guide outreach"], "status": "live", "lead": "Monique", "note": "Guide outreach moves from Monique to Noelle the day Noelle is switched on." },
-        { "key": "how-we-know", "label": "How We Know", "playbook": true, "aliases": ["How We Know"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle",
+        { "key": "how-we-know", "label": "How We Know", "playbook": true, "aliases": ["How We Know"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle", "jobs": { "scorecard": ["how-we-know-youtube"] },
           "ruling": { "brain": "spry", "date": "2026-12-04", "words": "how we know and whisper alamance are paused until further notice" } },
-        { "key": "whisper-almanac", "label": "Whisper Almanac", "playbook": true, "aliases": ["Whisper Almanac"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle",
+        { "key": "whisper-almanac", "label": "Whisper Almanac", "playbook": true, "aliases": ["Whisper Almanac"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle", "jobs": { "scorecard": ["whisper-almanac-youtube"] },
           "ruling": { "brain": "spry", "date": "2026-12-04", "words": "how we know and whisper alamance are paused until further notice" } },
         { "key": "youtube-channels", "label": "YouTube channels (the collective under the cryptoclearr account)", "aliases": ["YouTube channels", "YT channels"], "channels": ["how-we-know", "whisper-almanac"], "status": "paused", "until": null, "trigger": "she turns a channel back on", "lead": "Noelle",
           "note": "One business for every YouTube channel she adds under cryptoclearr (Divine 9 counts it once). Paused while every channel in it is paused; once she turns one back on, Noelle owns its search (YouTube SEO, titles, descriptions, AEO). Each channel keeps its own unit and status above; @Local_girl_23 is on another account and is not in it.",
