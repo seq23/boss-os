@@ -1,9 +1,9 @@
 /**
  * THE MODEL LEDGER, WORKER SIDE (model plan draft 3; her words 4 Dec 2026: "claude api fallback is last resort but
  * cap it"). HOW IT BREAKS, each proven on the real D1 and the real Anthropic adapter:
- *   - at $300 with the switch on, no request leaves; under it, the call goes and its cents are written;
+ *   - at $200 with the switch on, no request leaves; under it, the call goes and its cents are written;
  *   - a path with no ledger, a model with no price, or a ledger that cannot be read: refused, switch or no switch;
- *   - $250: one Notices line a month, never two; the month is the credit month in Central (from 00:00 on the 27th);
+ *   - $150: one Notices line a month, never two; the month is the credit month in Central (from 00:00 on the 27th);
  *   - the Mac's POSTs are treated as lies: negative, huge, future, Worker-sourced or unsigned rows change nothing;
  *   - Workers AI: both accounts counted, the main lane off past $10 or with no reading in 2 days, one Notices line;
  *   - Monday: one usage line, calls per lane per kind and how many reached the Claude API.
@@ -43,11 +43,24 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("the cap on the Worker's Anthropic adapter", () => {
-  it("at $300 with the switch on, no request leaves; at $299.99 it goes and its cents are written", async () => {
+  it("the setting claude_api_cap_dollars moves the stop with no code change: at \"300\", $250 goes and $300 stops", async () => {
+    await setSetting(env.DB, "claude_api_cap_enforced", "true");
+    await setSetting(env.DB, "claude_api_cap_dollars", "300");
+    const fetch = vi.fn(async () => Response.json(answer));
+    vi.stubGlobal("fetch", fetch);
+    await seed(25000);
+    await expect(anthropic.complete(req, ctx())).resolves.toMatchObject({ text: "yes" });
+    expect(await claudeApiGate(env.DB)).toMatchObject({ stopCents: 30000, warnCents: 25000, capFrom: "setting", allow: true });
+    await seed(5000);
+    await expect(anthropic.complete(req, ctx())).rejects.toThrow(/NAMED STOP \[CLAUDE_API_CAP\]/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("at $200 with the switch on, no request leaves; at $199.99 it goes and its cents are written", async () => {
     await setSetting(env.DB, "claude_api_cap_enforced", "true");
     const fetch = vi.fn(async () => Response.json(answer));
     vi.stubGlobal("fetch", fetch);
-    await seed(29999);
+    await seed(19999);
     await expect(anthropic.complete(req, ctx())).resolves.toMatchObject({ text: "yes", inTokens: 1000, outTokens: 100 });
     expect(fetch).toHaveBeenCalledTimes(1);
     // 1000 in × $3/M + 100 out × $15/M = $0.0045 → 0.45 cents.
@@ -58,9 +71,9 @@ describe("the cap on the Worker's Anthropic adapter", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("with the switch off the ledger still counts and warns, and the call goes past $300", async () => {
+  it("with the switch off the ledger still counts and warns, and the call goes past $200", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json(answer)));
-    await seed(31000);
+    await seed(21000);
     await expect(anthropic.complete(req, ctx())).resolves.toMatchObject({ text: "yes" });
     expect((await claudeApiGate(env.DB)).enforced).toBe(false);
   });
@@ -82,9 +95,9 @@ describe("the cap on the Worker's Anthropic adapter", () => {
   });
 });
 
-describe("the $250 line and the month", () => {
-  it("crossing $250 writes one Notices line that month, never a second", async () => {
-    await seed(24999);
+describe("the $150 line and the month", () => {
+  it("crossing $150 writes one Notices line that month, never a second", async () => {
+    await seed(14999);
     expect(await notices()).toEqual([]);
     const r = await seed(1);
     expect(r.warned).toBe(true);
@@ -92,7 +105,7 @@ describe("the $250 line and the month", () => {
     const lines = await notices();
     expect(lines).toHaveLength(1);
     expect(lines[0]!.key).toMatch(/^claude-api:warn:\d{4}-\d{2}$/);
-    expect(lines[0]!.text).toBe(`The Claude API has used $250.00 of its $300.00 this credit month; it stops by itself at $300.00 until it renews on the 27th.`);
+    expect(lines[0]!.text).toBe(`The Claude API has used $150.00 of its $200.00 this credit month; it stops by itself at $200.00 until it renews on the 27th.`);
   });
 
   it("the month is the credit month in Central: 23:59 on 26 Dec in Memphis is November's, 00:00 on 27 Dec is December's", async () => {
@@ -134,7 +147,7 @@ describe("POST /api/boss/model-ledger (the Mac's way in)", () => {
     expect((await post("/claude-api/spend", { rows: [once] }, cookie)).status).toBe(201);
     expect(await total()).toBe(8.26);
     const gate = await (await handleRequest(new Request("https://boss.sequoiataylor.com/api/boss/model-ledger/claude-api", { headers: { cookie } }), outer)).json<any>();
-    expect(gate.data).toMatchObject({ totalCents: 8.26, stopCents: 30000, warnCents: 25000, enforced: false, allow: true });
+    expect(gate.data).toMatchObject({ totalCents: 8.26, stopCents: 20000, warnCents: 15000, enforced: false, allow: true });
     expect((await post("/calls", { rows: [{ id: "call:unknown-lane", at: Date.now(), lane: "gpt_paid", kind: "3", source: "any-model" }] }, cookie)).status).toBe(400);
     expect((await post("/cloudflare-usage", { account: "third", neuronsByDay: { "2026-12-01": 1 } }, cookie)).status).toBe(400);
     expect((await post("/cloudflare-usage", { account: "main", neuronsByDay: { "2026-12-01": -1 } }, cookie)).status).toBe(400);
@@ -154,7 +167,7 @@ describe("the machine door (West Peek Network OS: Bearer BOSS_LEDGER_TOKEN, pric
   it("the right token reads the gate and writes a row priced from chains.json, its own cents ignored, source and id forced", async () => {
     const gate = await call("/claude-api", { headers: { authorization: `Bearer ${TOKEN}` } });
     expect(gate.status).toBe(200);
-    expect((await gate.json<any>()).data).toMatchObject({ totalCents: 0, stopCents: 30000, allow: true });
+    expect((await gate.json<any>()).data).toMatchObject({ totalCents: 0, stopCents: 20000, allow: true });
     // 10,000 in x 0.1 + 2,000 out x 0.5 = 2,000 micros of a dollar = 0.2 cents (Haiku 5.5 in chains.json).
     expect((await spend([nrow({ id: "call-priced-1", cents: 0, source: "ai-run" })])).status).toBe(201);
     expect(await rows()).toEqual([{ id: "network-os:call-priced-1", source: "network-os", model: "claude-haiku-5-5", cents: 0.2 }]);

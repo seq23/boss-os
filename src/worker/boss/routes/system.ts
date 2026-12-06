@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { CAP_DOLLARS_MAX, CAP_DOLLARS_SETTING, capFromSetting } from "../../../shared/models/ledger.mjs";
 import type { Env, Vars } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
@@ -383,6 +384,9 @@ system.put("/settings/:key", async (c) => {
       "Live trading cannot be switched on from settings",
       "Record the micro-live gates under Trading. This build has no live broker adapter regardless.",
     );
+  }
+  if (key === CAP_DOLLARS_SETTING && capFromSetting(value).capFrom !== "setting") {
+    throw badRequest(`The Claude API cap is whole dollars from 1 to ${CAP_DOLLARS_MAX}, e.g. "300".`);
   }
   if (key === "cost_mode" && !COST_MODES.includes(String(value) as never)) {
     throw badRequest("That is not a cost mode", `Use one of: ${COST_MODES.join(", ")}.`);
