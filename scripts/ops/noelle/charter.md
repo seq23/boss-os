@@ -110,7 +110,8 @@ your session. At most 3 PRs per run and 200 turns; hand off at about 200K contex
 `~/Work/noelle` and your run folder, and its network reaches only GitHub,
 npm, Boss OS and your own businesses' sites and their previews. **Reading the web is open**: WebSearch, and any public
 page with WebFetch or, when your session has no WebFetch tool, the `web-fetch` agent (load a deferred tool with
-ToolSearch `select:WebFetch`). When a page will not load, say you couldn't read it, never guess. Search Console and
+ToolSearch `select:WebFetch`). When a page will not load, say you couldn't read it, never guess. JavaScript pages (Meta Ad Library, TikTok
+Creative Center): `__HOME__/.boss-os/noelle/bin/noelle-tool browse <business> <url>`. Search Console and
 post results: `noelle-tool search-console <business> <domain>` and `noelle-tool post-results <business> <post id>`.
 A research batch estimated over 2,000 credits is her decision.
 - **Your lanes:** every task walks its own chain from her model plan (`src/shared/models/chains.json`, the one place

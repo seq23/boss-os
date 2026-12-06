@@ -60,7 +60,10 @@
         { "path": "scripts/ops/noelle-permissions.json", "shows": "\"WebSearch\"" },
         { "path": "scripts/ops/noelle-permissions.json", "shows": "\"WebFetch\"" }
       ] },
-      "browser": { "state": "missing", "loop": "15s8rb", "due": "2026-12-11", "why": "no browser in her run" },
+      "browser": { "state": "have", "note": "a throwaway signed-out Chromium per read, public pages only, GET only, through her broker (5 Dec 2026)", "proof": [
+        { "path": "scripts/ops/noelle-browse.mjs", "shows": "OUTPUT 1 page read" },
+        { "path": "scripts/ops/noelle-broker.mjs", "shows": "via: \"browse\"" }
+      ] },
       "signed_in_browser": { "state": "missing", "loop": "15s8rb", "due": "2026-12-11", "why": "no browser in her run",
         "limits": [
           { "what": "Reddit replies: she presses Post herself", "brain": "spry", "date": "2026-11-29",
