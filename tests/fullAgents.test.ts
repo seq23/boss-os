@@ -19,7 +19,7 @@ describe("the full-agent list", () => {
     }
     const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-05" } });
     expect(run.status).toBe(0);
-    expect(run.stdout).toMatch(/OUTPUT 20 capabilities checked across 2 full agents; 4 missing/);
+    expect(run.stdout).toMatch(/OUTPUT 20 capabilities checked across 2 full agents; 3 missing/);
   });
 
   it("the real gate goes red the day after a missing capability's due day", () => {

@@ -9,6 +9,7 @@ import { betTab } from "./bets";
 import { addNote, applyPlays, applyStrategy, cardFor, growthCards, noelleHomes, BET_COLUMNS, type BrainRead, type GrowthCard, type PlayInput } from "../../../shared/boss/growth/cards.mjs";
 import { oneBrain } from "../brains/store";
 import { saveBrainBody } from "../routes/brains";
+import { applyBrainWrite, checkBrainWrite, BrainWriteStop } from "../../../shared/boss/growth/noelleBrainWrite.mjs";
 
 /**
  * THE GROWTH CARDS AND HER NOTES, server side (Noelle plan phase 4, 4 Dec 2026). The rules are
@@ -135,6 +136,37 @@ export async function saveStrategy(env: Env, input: { business: string; edit: { 
     try {
       await saveBrainBody(env, card.brain, read.md, next.md, strategyNote(card.label, next.changed, why), "Noelle", { body: read.md, revision });
       return { card: { key: card.key, label: card.label, brain: card.brain }, day, changed: next.changed, revision };
+    } catch (err) {
+      if (attempt < 2 && err instanceof Error && /changed while/.test(err.message)) continue;
+      throw err;
+    }
+  }
+}
+
+/**
+ * NOELLE'S BRAIN WRITE (Open Loops 790zyz, 5 Dec 2026): Growth/<her business>/<her own field>, Numbers or Open questions,
+ * checked again here on the real brain (src/shared/boss/growth/noelleBrainWrite.mjs), then the brains' one save path
+ * with a revision by "Noelle", conditional on the brain not having changed since it was read (retried up to 3 times).
+ * Every refusal is a 400 carrying its NAMED STOP; an unread brain is a 503; nothing is saved then.
+ */
+export async function saveNoelleBrainWrite(env: Env, input: { slug: unknown; section: unknown; text: unknown; now?: number }) {
+  const now = input.now ?? Date.now();
+  const day = dayIdInZone(now);
+  const refuse = (err: unknown) => { if (err instanceof BrainWriteStop) throw badRequest(err.message); throw err; };
+  let w: ReturnType<typeof checkBrainWrite>;
+  try { w = checkBrainWrite(String(input.slug ?? ""), String(input.section ?? ""), typeof input.text === "string" ? input.text : ""); } catch (err) { return refuse(err); }
+  for (let attempt = 0; ; attempt++) {
+    let md: string;
+    try { md = (await oneBrain(env, w.slug)).body_md; } catch {
+      throw new AppError(503, `NAMED STOP [BRAIN_UNREAD] the ${w.slug} brain could not be read, so nothing was written.`);
+    }
+    let next: { md: string; note: string };
+    try { next = applyBrainWrite(md, w, day); } catch (err) { return refuse(err); }
+    if (next.md === md) return { slug: w.slug, section: w.section, day, revision: null, note: "nothing changed" };
+    const revision = newId("brv");
+    try {
+      await saveBrainBody(env, w.slug, md, next.md, next.note, "Noelle", { body: md, revision });
+      return { slug: w.slug, section: w.section, day, revision, note: next.note };
     } catch (err) {
       if (attempt < 2 && err instanceof Error && /changed while/.test(err.message)) continue;
       throw err;

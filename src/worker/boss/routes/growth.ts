@@ -17,7 +17,7 @@ import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { getSetting, setSetting } from "../lib/settings";
 import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
-import { playbookPage, saveNote, saveStrategy } from "../growth/playbookNotes";
+import { playbookPage, saveNote, saveNoelleBrainWrite, saveStrategy } from "../growth/playbookNotes";
 import { writeBet } from "../growth/bets";
 
 /**
@@ -83,7 +83,7 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/brain"]);
 
 /**
  * The backlink orders of the newest WEEK (Noelle runs daily since 23 Nov 2026, so a week is the 7 days
@@ -274,6 +274,15 @@ growthRoutes.post("/noelle/strategy", async (c) => {
   const body = await c.req.json<any>().catch(() => null);
   if (!body || typeof body.business !== "string" || !body.edit || typeof body.edit !== "object" || typeof body.seed !== "string") throw badRequest("Send { business, edit, seed }");
   return ok(c, await saveStrategy(c.env, { business: body.business, edit: body.edit, seed: body.seed }));
+});
+
+// Noelle's brain write (Open Loops 790zyz, 5 Dec 2026): Growth/<her business>/<her own field>, Numbers or Open questions;
+// never Settled decisions, History or a private brain. Machine token only; the rules are noelleBrainWrite.mjs.
+growthRoutes.post("/noelle/brain", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  const body = await c.req.json<any>().catch(() => null);
+  if (!body || typeof body !== "object") throw badRequest("Send { slug, section, text }");
+  return ok(c, await saveNoelleBrainWrite(c.env, { slug: body.slug, section: body.section, text: body.text }));
 });
 
 growthRoutes.post("/notes", async (c) => {
