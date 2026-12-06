@@ -173,6 +173,14 @@ jobs:
       - name: A stale block is not live inventory
         run: npm run validate:capital-staleness
 
+      # Every owner request and approved decision in the repo's registries must have a tracked row
+      # in src/shared/boss/openLoops/open-loops.json and stay synced in docs/boss/OWNER_REQUESTS_STATUS.md.
+      - name: Every owner request is tracked in open loops and status file
+        run: npm run validate:owner-requests
+
+      - name: Owner requests status and open-loops test
+        run: npx vitest run tests/ownerRequests.test.ts
+
       - name: Build client
         run: npm run build
 
