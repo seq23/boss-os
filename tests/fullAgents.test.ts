@@ -19,13 +19,13 @@ describe("the full-agent list", () => {
     }
     const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-05" } });
     expect(run.status).toBe(0);
-    expect(run.stdout).toMatch(/OUTPUT 20 capabilities checked across 2 full agents; 5 missing/);
+    expect(run.stdout).toMatch(/OUTPUT 20 capabilities checked across 2 full agents; 4 missing/);
   });
 
   it("the real gate goes red the day after a missing capability's due day", () => {
-    const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-11" } });
+    const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-12" } });
     expect(run.status).toBe(1);
-    expect(run.stdout).toMatch(/Noelle\.second_model: PAST DUE \(was due 2026-12-10, Open Loops 1dpy7k\)/);
+    expect(run.stdout).toMatch(/Noelle\.browser: PAST DUE \(was due 2026-12-11, Open Loops 15s8rb\)/);
     expect(run.stdout).toMatch(/NAMED STOP \[FULL_AGENT_GAP\]/);
   });
 
@@ -37,7 +37,7 @@ describe("the full-agent list", () => {
   it("records Noelle's browser and Antigravity sign-in as the rows and days she was given", () => {
     const n = FULL_AGENTS.agents.Noelle!;
     expect(n.browser).toMatchObject({ state: "missing", loop: "15s8rb", due: "2026-12-11" });
-    expect(n.second_model).toMatchObject({ state: "missing", loop: "1dpy7k", due: "2026-12-10" });
+    expect(n.second_model).toMatchObject({ state: "have" }); // she signed the Antigravity lane in, 5 Dec 2026 18:05
     expect(n.signed_in_browser.limits[0].words).toMatch(/press post/);
   });
 });
@@ -46,7 +46,7 @@ describe("the morning email", () => {
   it("shows one line per missing capability with its due day", () => {
     const section = fullAgentsSectionFor({ fullAgentsMissing: missingCapabilities() });
     expect(section?.items).toHaveLength(missingCapabilities().length);
-    expect(section?.items[0]?.text).toBe("Noelle: a second model lane of its own, signed in, so work goes on when the main seat is out or busy. Due Thursday, December 10.");
+    expect(section?.items[0]?.text).toBe("Noelle: a real browser that renders pages with their scripts. Due Friday, December 11.");
     const e = buildDay({ fullAgentsMissing: missingCapabilities() }, NOW);
     expect(e.text).toMatch(/Full agents: still missing[\s\S]*Simone: a signed-in browser[^\n]*Due Friday, December 18\./);
   });
