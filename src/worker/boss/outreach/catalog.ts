@@ -99,13 +99,44 @@ export const PI_NO_OUTREACH_STATES: Readonly<Record<string, string>> = {
   FL: "Florida: not until the annual Florida Bar reporting for paid directories is set up (Rule 4-7.22)",
 };
 
+/**
+ * WE KEEP YOU SPRY: STATES OUTREACH NEVER WRITES TO (owner, 28 Nov 2026 and her yes 5 Dec 2026; wkys
+ * brain, Settled decisions: "No outreach to California, New Jersey or Maine: no prospect in those
+ * states is emailed or contacted"; the 28 Nov line gives the why, bot-disclosure laws).
+ * Bound to the BRAND, not to a catalog field: a WKYS entry that forgets `noOutreachStates` is still
+ * barred (`noOutreachStatesOf`). A refusal names the stop, so the log reads as one.
+ */
+export const WKYS_STATE_BLOCKED = "WKYS_STATE_BLOCKED";
+export const WKYS_NO_OUTREACH_STATES: Readonly<Record<string, string>> = {
+  CA: `NAMED STOP [${WKYS_STATE_BLOCKED}] California: WKYS never writes to a prospect here (bot-disclosure law; wkys brain, 5 Dec 2026)`,
+  NJ: `NAMED STOP [${WKYS_STATE_BLOCKED}] New Jersey: WKYS never writes to a prospect here (bot-disclosure law; wkys brain, 5 Dec 2026)`,
+  ME: `NAMED STOP [${WKYS_STATE_BLOCKED}] Maine: WKYS never writes to a prospect here (bot-disclosure law; wkys brain, 5 Dec 2026)`,
+};
+const WKYS_DOMAIN = "wekeepyouspry.com";
+const onWkys = (raw: string | undefined): boolean => {
+  const host = String(raw ?? "").trim().toLowerCase().replace(/^.*@/, "").replace(/^https?:\/\//, "").split(/[/:?#>]/)[0] ?? "";
+  return host === WKYS_DOMAIN || host.endsWith("." + WKYS_DOMAIN);
+};
+/** Is `b` a We Keep You Spry entry, by key, site, sending address or offer link? */
+export function isWkys(b: Pick<Business, "key" | "domain" | "sender" | "offerUrl">): boolean {
+  return b.key === "wkys" || onWkys(b.domain) || onWkys(b.sender) || onWkys(b.offerUrl);
+}
+
+/** Every state `b` may never write to: its own list plus any its brand carries. Null when none. */
+export function noOutreachStatesOf(b: Business): Readonly<Record<string, string>> | null {
+  const brand = isWkys(b) ? WKYS_NO_OUTREACH_STATES : null;
+  if (!brand) return b.noOutreachStates ?? null;
+  return { ...(b.noOutreachStates ?? {}), ...brand };
+}
+
 /** Why `b` may not write to a prospect in `metro` (a key, "key:qN" or label), or null when it may. Unknown metro = refused. */
 export function outreachStateBlock(b: Business, metro: string | null | undefined): string | null {
-  if (!b.noOutreachStates) return null;
+  const barred = noOutreachStatesOf(b);
+  if (!barred) return null;
   const m = METROS.find((x) => x.key === String(metro ?? "").split(":")[0] || x.label === metro);
-  if (!m) return `metro "${metro ?? ""}" is not in the catalog, so its state cannot be checked`;
-  const hit = m.states.find((s) => s in b.noOutreachStates!);
-  return hit ? `${m.label} is in ${hit}. ${b.noOutreachStates[hit]}` : null;
+  if (!m) return `${isWkys(b) ? `NAMED STOP [${WKYS_STATE_BLOCKED}] ` : ""}metro "${metro ?? ""}" is not in the catalog, so its state cannot be checked`;
+  const hit = m.states.find((s) => s in barred);
+  return hit ? `${m.label} is in ${hit}. ${barred[hit]}` : null;
 }
 
 /** The metros this business's public listings are read in: never one in a state it may not write to. */
