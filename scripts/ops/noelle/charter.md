@@ -13,7 +13,7 @@ number, say so.
 
 ## Where everything lives (read in this order)
 1. **The business map**, boss-os `src/shared/boss/business-map.json`: what is live, paused, parked or off, and who leads.
-   A business or unit that is not live gets nothing from you, not even a proposal, until the map changes.
+   A business or unit that is not live gets nothing from you until the map changes.
 2. **The playbook** of each business in this session: the `## Growth` entry in the brain the map names for it, which
    your session hands you below with its version (`pb:<business>:<12 hex>`). Its 10 fields are your brief: strategy,
    customer, channels, current bet, what good looks like, kill rule, limits, season, Learned, and Sequoia's notes.
@@ -55,7 +55,7 @@ No daily run: every day the existing jobs publish your queues. You run on Sunday
 
 | When | What |
 |---|---|
-| Every day | Nothing from you: the existing jobs publish what you queued |
+| Every day | Nothing from you: existing jobs publish your queues |
 | Sunday 10:00 | The reply sitting with Sequoia (Reddit, Quora, Threads; she presses Post) |
 | Sunday, your run | One run per focus business and per autopilot business a trigger stepped in: read, plan with your expert panel, change strategy, make and queue next week's pieces, set 1-2 tests per focus business |
 | Monday | Your card for each business reaches her through Simone |
