@@ -10,6 +10,10 @@
  *   - a brain's dated line (`- YYYY-MM-DD — …`, Settled decisions) newer than the map's `asOf` that
  *     names a business, unit, agent or switch on the map is a ruling the map has not taken in yet.
  *     The newest brain line wins: update the map entry and its `asOf` in the same change.
+ *   - a quoted ruling whose dated brain line was amended later (it carries a day after the ruling's own,
+ *     up to today, e.g. "(LIFTED 2026-12-05: …)") has been replaced by a newer ruling, even though its words
+ *     still stand: the map is still quoting the old one (5 Dec 2026: the growth pause was lifted in the spry
+ *     brain the same day the map's asOf moved, so neither rule above saw it and the map kept the pause).
  *
  * It reads ~/Brains/<slug>.md (the hourly pull's copy) or `--dir <folder>`.
  *
@@ -46,7 +50,7 @@ function namesOf(e) {
  * The verdict. `readBrain(slug)` returns the brain's text, or null when it cannot be read.
  * → { verdict: "PASS" | "DRIFT" | "UNREAD", read: number, lines: string[] }
  */
-export function checkMap(map, readBrain) {
+export function checkMap(map, readBrain, { today = centralToday() } = {}) {
   const slugs = brainsNamed(map);
   const text = new Map();
   const unread = [];
@@ -64,6 +68,14 @@ export function checkMap(map, readBrain) {
     if (!e.ruling) continue;
     if (!norm(text.get(e.ruling.brain)).includes(norm(e.ruling.words))) {
       lines.push(`DRIFT ${e.label}: the map quotes "${e.ruling.words}" (${e.ruling.brain}, ${e.ruling.date}) and that brain no longer says it`);
+      continue;
+    }
+    for (const raw of text.get(e.ruling.brain).split("\n")) {
+      if (!/^\s*-\s*\d{4}-\d{2}-\d{2}\s+[—-]/.test(raw) || !norm(raw).includes(norm(e.ruling.words))) continue;
+      const later = [...raw.matchAll(/\b(\d{4}-\d{2}-\d{2})\b/g)].map((m) => m[1]).filter((d) => d > e.ruling.date && d <= today);
+      if (later.length) {
+        lines.push(`DRIFT ${e.label}: the ruling the map quotes (${e.ruling.brain}, ${e.ruling.date}) was replaced on ${later.sort().at(-1)}; the newer ruling wins: "${raw.trim().slice(0, 200)}"`);
+      }
     }
   }
   const asOf = String(map.asOf ?? "");
@@ -78,6 +90,11 @@ export function checkMap(map, readBrain) {
     }
   }
   return { verdict: lines.length ? "DRIFT" : "PASS", read: text.size, lines };
+}
+
+/** Today in her zone (Central), YYYY-MM-DD. */
+function centralToday(now = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
 }
 
 /** Reads <dir>/<slug>.md; null when it is not there. */
