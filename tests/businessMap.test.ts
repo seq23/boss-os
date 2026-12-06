@@ -8,7 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BUSINESS_MAP, findEntry, mapEntries, mapLinesFor, pausedReason, reasonOf } from "../src/shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, findEntry, mapEntries, mapLinesFor, pausedBy, pausedReason, reasonOf } from "../src/shared/boss/businessMap.mjs";
 import { MORNING_SECTION_SPECS, pausedSections } from "../src/shared/boss/mail/morningSections.mjs";
 import { summarize } from "../src/shared/boss/growth/scoreboard.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
@@ -52,6 +52,13 @@ describe("the map covers everything that reads it", () => {
     for (const name of ["Wren", "Walker"]) {
       expect(findEntry(name), name).toMatchObject({ kind: "agent", status: "off", until: "2026-12-11", system: "west-peek-os" });
     }
+  });
+
+  it("a paused business's Scorecard rows are held, named, never judged (brokerage, How We Know, Whisper Almanac)", () => {
+    for (const id of ["brokerage-prospect-emails", "brokerage-deal-matches", "how-we-know-youtube", "whisper-almanac-youtube"]) {
+      expect(pausedBy("scorecard", id)?.line, id).toMatch(/^SKIPPED \[PAUSED_BY_OWNER\] /);
+    }
+    expect(pausedBy("scorecard", "fund-lp-drip")).toBeNull();
   });
 
   it("holds her 4 Dec rulings: brokerage paused to The Table (11 Dec), KET parked, Noelle off until her 11 Dec launch, security off", () => {
