@@ -45,6 +45,15 @@ describe("the map covers everything that reads it", () => {
     }
   });
 
+  it("holds the 5 Dec truth: the growth pause is lifted, Wren and Walker are West Peek OS agents off until 11 Dec", () => {
+    const spry = findEntry("spry") as any;
+    expect(spry.growthPaused).toBeUndefined();
+    expect(spry.ruling).toMatchObject({ brain: "spry", date: "2026-12-05" });
+    for (const name of ["Wren", "Walker"]) {
+      expect(findEntry(name), name).toMatchObject({ kind: "agent", status: "off", until: "2026-12-11", system: "west-peek-os" });
+    }
+  });
+
   it("holds her 4 Dec rulings: brokerage paused to The Table (11 Dec), KET parked, Noelle off and asked Fridays, security off", () => {
     expect(findEntry("brokerage")).toMatchObject({ status: "paused", until: "2026-12-11" });
     expect(findEntry("brokerage")!.trigger).toMatch(/The Table/);
@@ -132,6 +141,17 @@ describe("map-check: the map against the brains", () => {
     const r = checkMap(BUSINESS_MAP, reader(b));
     expect(r.verdict).toBe("DRIFT");
     expect(r.lines.join("\n")).toMatch(/brokerage ruling of 2026-12-11 is newer than the map .* names Spry Ventures \(brokerage\)/);
+  });
+
+  it("DRIFT when the brain line a quote stands on was amended later: a newer ruling replaced it (5 Dec growth pause)", () => {
+    const b = brains();
+    const e = mapEntries().find((x: any) => x.key === "ket") as any;
+    b.spry = b.spry!.replace(`"${e.ruling.words}"`, `"${e.ruling.words}" (LIFTED 2026-12-06: she unparked it)`);
+    const r = checkMap(BUSINESS_MAP, reader(b), { today: "2026-12-07" });
+    expect(r.verdict).toBe("DRIFT");
+    expect(r.lines.join("\n")).toMatch(/KET \(micro-drama app\): the ruling the map quotes \(spry, 2026-12-04\) was replaced on 2026-12-06/);
+    // A day still ahead in the line (a deadline) is not an amendment, and neither is the ruling's own day.
+    expect(checkMap(BUSINESS_MAP, reader(b), { today: "2026-12-05" })).toMatchObject({ verdict: "PASS" });
   });
 
   it("DRIFT when a quoted ruling is gone from its brain", () => {
