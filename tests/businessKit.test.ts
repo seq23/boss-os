@@ -236,7 +236,7 @@ describe("work for a folded or off desk goes to Simone with a note (holdForOffDe
   });
 
   it("the real map today has Noelle off, and a smart worker who is not on the map is never held", () => {
-    expect(offDesk("Noelle")).toBe("off until you switch her on");
+    expect(offDesk("Noelle")).toBe("off until Fri 11 Dec 2026 — her launch day");
     expect(offDesk("Danielle")).toBeNull();
     expect(offDesk("Kendra")).toBeNull();
   });
