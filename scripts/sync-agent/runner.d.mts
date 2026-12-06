@@ -113,12 +113,25 @@ export interface RunDeps {
   backend?: { allowed_kinds?: string[]; capabilities?: string[]; credential_ref?: string };
 }
 
+export interface SeatReport {
+  usable: string[];
+  unusable: Array<{ backend_id: string; why: string; until?: number }>;
+}
+
+export interface PreflightEntry {
+  backend_id: string;
+  ok: boolean;
+  detail?: string;
+}
+
 export interface WorkDeps extends RunDeps {
   origin: string;
   deviceId: string;
   backendId?: string;
-  /** Seats on this machine that failed preflight this cycle; the cloud may hand their ladder-successor's work to this seat. */
+  /** Seats on this machine that failed preflight or are spent this cycle; derived from `seats.unusable`. */
   fallbackFrom?: string[];
+  /** Bounded seat availability report sent alongside every claim. */
+  seats?: SeatReport | null;
   fetchImpl?: typeof fetch;
   cookie?: string;
 }
@@ -140,7 +153,11 @@ export const DELIVERS_REPAIR_SECONDS: number;
 export function invalidDelivers(result: ExecutorResult): string | null;
 export function deliversRepairPrompt(why: string): string;
 export function executeRun(envelope: Envelope, deps?: RunDeps): Promise<EvidencePacket>;
-export function claimRun(opts: { origin: string; deviceId: string; backendId?: string; fetchImpl?: typeof fetch; cookie?: string }): Promise<Envelope | null>;
+export const SEAT_PROBES: Record<string, string>;
+export function buildSeatReport(opts?: { preflightResults?: PreflightEntry[]; exhaustion?: { activeUntil(id: string): number | null } | null; now?: number }): SeatReport;
+export function reportSeatProbes(preflightResults: PreflightEntry[], opts: { origin: string; fetchImpl?: typeof fetch; cookie?: string }): Promise<{ posted: number; applied?: unknown[] }>;
+export function reportSeatAvailability(opts: { origin: string; deviceId: string; seats: SeatReport; fetchImpl?: typeof fetch; cookie?: string }): Promise<Envelope | null>;
+export function claimRun(opts: { origin: string; deviceId: string; backendId?: string | null; fallbackFrom?: string[]; seats?: SeatReport | null; fetchImpl?: typeof fetch; cookie?: string }): Promise<Envelope | null>;
 export function reportRun(evidence: EvidencePacket, opts: { origin: string; deviceId: string; fetchImpl?: typeof fetch; cookie?: string }): Promise<Record<string, unknown>>;
 export function workOnce(deps: WorkDeps): Promise<{ claimed: boolean; reported?: boolean; released?: boolean; next_seat?: string | null; error: string | null; evidence: EvidencePacket | null }>;
 export function defaultRunCommand(cmd: string, opts?: { cwd?: string; forbidden?: string[]; timeoutMs?: number }): Promise<{ exit_code: number; tail: string }>;

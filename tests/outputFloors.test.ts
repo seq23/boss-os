@@ -205,7 +205,7 @@ describe("a run held for a usage reset is a wait, not a fault (30 Nov 2026, alar
   it("a parked run whose seat is out of usage is waiting for the reset, never 'no machine ever claimed it'", () => {
     const v = staleTaskVerdict({ ...practice, seat_exhausted_until: reset }, null, alarmAt);
     expect(v).toMatchObject({ stale: false, why: "waiting_for_reset", until: reset });
-    expect(heldForReset({ parked: true, seat_exhausted_until: reset }, alarmAt)).toEqual({ held: true, until: reset });
+    expect(heldForReset({ parked: true, seat_exhausted_until: reset }, alarmAt)).toEqual({ held: true, until: reset, kind: "report" });
   });
   it("the same run with no reset recorded is still said (the live fault keeps its voice)", () => {
     expect(staleTaskVerdict({ ...practice, seat_exhausted_until: null }, null, alarmAt)).toMatchObject({ stale: true, why: "never_claimed" });
@@ -227,7 +227,7 @@ describe("a run held for a usage reset is a wait, not a fault (30 Nov 2026, alar
       .toBe('"Practice — the week ahead" has been waiting 7 h 02 min since its seat\'s usage reset for bk_codex to pick it up; no machine ever claimed it.');
   });
   it("only a parked run is held: a claimed run on a spent seat is judged as work", () => {
-    expect(heldForReset({ parked: false, seat_exhausted_until: reset }, alarmAt)).toEqual({ held: false, until: null });
+    expect(heldForReset({ parked: false, seat_exhausted_until: reset }, alarmAt)).toEqual({ held: false, until: null, kind: null });
     const claimed = { ...practice, parked: false, claimed_at: practice.started_at, seat_exhausted_until: reset };
     expect(staleTaskVerdict(claimed, null, alarmAt)).toMatchObject({ stale: true, why: "no_progress" });
   });

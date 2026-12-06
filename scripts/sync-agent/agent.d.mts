@@ -41,3 +41,12 @@ export function syncOnce(
 ): Promise<AgentHealth>;
 export function status(db: LocalDb): AgentStatus;
 export function unlock(origin: string, passcode: string, fetchImpl?: typeof fetch): Promise<string>;
+export function runSeatWorkCycle(opts: {
+  origin: string;
+  deviceId: string;
+  cookie?: string;
+  preflightResults?: Array<{ backend_id: string; ok: boolean; detail?: string }>;
+  exhaustion?: { activeUntil(id: string): number | null; mark(id: string, retryAfterSeconds?: unknown): number; clear(id: string): void } | null;
+  now?: number;
+  fetchImpl?: typeof fetch;
+}): Promise<{ claimed: boolean; reported?: boolean; released?: boolean; next_seat?: string | null; error: string | null; evidence: unknown; seats_reported?: { usable: string[]; unusable: Array<{ backend_id: string; why: string; until?: number }> } }>;

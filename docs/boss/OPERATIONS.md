@@ -1266,3 +1266,18 @@ Overviews answered while citing the site, and how many named it. Every miss gets
 - **Rerun by hand:** `bash scripts/ops/ai-visibility.sh` (logs `~/Library/Logs/ai-visibility/`, newest `latest.log`).
   That bare run does not move the duty row: a re-run that must record the outcome (and so let Kendra's floor alarm
   clear) goes through the wrapper, `bash scripts/ops/duty-run.sh ai-visibility.sh -- bash scripts/ops/ai-visibility.sh`.
+
+## Parked runs: waiting vs dead (5 Dec 2026)
+
+One module (`src/shared/boss/backends/parkedWait.mjs`) decides whether a parked run is held, still waiting, or
+past its deadline, and every reader (the five-minute reaper, Kendra's stale-task check and Today) phrases that
+single answer. Each fact has one writer: a run that reports its plan out of usage (`POST /api/boss/backends/report`)
+writes `execution_backends.exhausted_until` with `exhausted_by = 'report'`; her Mac's claimer
+(`scripts/sync-agent/agent.mjs`, via `POST /api/boss/backends/claim` — including on cycles where no seat is usable)
+writes what each local seat can and cannot work (`exhausted_by = 'device'`, bounded to `DEVICE_HOLD_POLLS` of
+`clock.mjs` `MAC_POLL_EVERY_MS` or the local spent timestamp, never shortening or re-labelling a `'report'` hold)
+and posts seat login liveness to `POST /api/boss/credentials/probe`; migration 0396's database triggers stamp
+`backend_runs.claimable_from` whenever `exhausted_until` moves ahead. A `'report'` hold waits quietly for its
+reset; a `'device'` hold that stays active past four of her Mac's polling hours is raised loudly by Kendra naming
+the seat and the sign-in needed to clear it; and a run that goes unclaimed past its window records what the clock
+and `sync_device.last_seen_at` actually show rather than guessing.

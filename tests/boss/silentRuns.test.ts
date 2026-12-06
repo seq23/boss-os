@@ -385,4 +385,26 @@ describe("the reaper on the five-minute tick and the morning's briefing", () => 
     expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, id)).status).toBe("running");
     await seenMac(null);
   });
+
+  it("at a day, the sentence distinguishes her Mac seen while claimable from her Mac not seen while claimable", async () => {
+    const parked = Date.UTC(2026, 11, 2, 10, 0);
+    const reapedAt = parked + 25 * HOUR;
+
+    // Mac seen BEFORE it was parked (not seen while claimable): says her Mac did not ask for work.
+    await seenMac(parked - HOUR);
+    const silentRun = await parkedBriefing(parked, JSON.stringify({ delivers: "sourcing_candidates" }));
+    expect((await reapSilentRuns(env as never, reapedAt)).reaped).toContain(silentRun.id);
+    const silentErr = (await row<any>(`SELECT error FROM backend_runs WHERE id = ?`, silentRun.id)).error;
+    expect(silentErr).toMatch(/did not ask for work at any time while this was claimable/);
+    expect(silentErr).not.toMatch(/is not picking work up/);
+
+    // Mac seen AFTER it was parked (seen while claimable): says her Mac asked for work and did not take it.
+    await seenMac(parked + 2 * HOUR);
+    const passedRun = await parkedBriefing(parked, JSON.stringify({ delivers: "sourcing_candidates" }));
+    expect((await reapSilentRuns(env as never, reapedAt)).reaped).toContain(passedRun.id);
+    const passedErr = (await row<any>(`SELECT error FROM backend_runs WHERE id = ?`, passedRun.id)).error;
+    expect(passedErr).toMatch(/asked for work while this was claimable and did not take it/);
+    expect(passedErr).not.toMatch(/is not picking work up/);
+    await seenMac(null);
+  });
 });

@@ -51,7 +51,7 @@ import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
 import { parkedWait } from "../../../shared/boss/backends/parkedWait.mjs";
 import { UNCLAIMED_ALLOWED_MS } from "../backends/claimDeadline";
-import { untilWords } from "../backends/spent";
+import { holdWords, untilWords } from "../backends/spent";
 import { roster, type EmployeeDutyRow, type EmployeeRow } from "../today/roster";
 import { adjustToday } from "../today/adjust";
 import { anchorStreak, stalledDeals } from "../today/close";
@@ -847,14 +847,18 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
      * has ended, the run's `claimable_from` (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7): a run whose
      * seat reset minutes ago is a fresh wait for her Mac, not "nothing picked it up".
      */
-    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null; run_started_at: number | null; claimable_from: number | null }>(A, () => env.DB.prepare(
+    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null; seat_exhausted_by: string | null; seat_exhausted_reason: string | null; run_started_at: number | null; claimable_from: number | null }>(A, () => env.DB.prepare(
       `SELECT d.id, d.name, t.status,
               (SELECT COUNT(*) FROM backend_runs r WHERE r.task_id = t.id) AS run_count,
               (SELECT r.claimed_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_claimed_at,
               (SELECT r.started_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_started_at,
               (SELECT r.claimable_from FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS claimable_from,
               (SELECT b.exhausted_until FROM execution_backends b
-                WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_until
+                WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_until,
+              (SELECT b.exhausted_by FROM execution_backends b
+                WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_by,
+              (SELECT b.exhausted_reason FROM execution_backends b
+                WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_reason
          FROM standing_duties d
          JOIN tasks t ON t.id = d.last_task_id
         WHERE d.suspended = 0
@@ -1276,11 +1280,16 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
 
   for (const d of stuckDuties.results ?? []) {
     const parked = d.status === "running" && Number(d.run_count ?? 0) > 0 && d.run_claimed_at == null;
-    const wait = parkedWait({ parked, parked_at: d.run_started_at, claimable_from: d.claimable_from, seat_exhausted_until: d.seat_exhausted_until }, now);
+    const wait = parkedWait({
+      parked, parked_at: d.run_started_at, claimable_from: d.claimable_from,
+      seat_exhausted_until: d.seat_exhausted_until, seat_exhausted_by: d.seat_exhausted_by,
+    }, now);
     if (wait.held && wait.until != null) {
       alerts.push({
-        severity: "medium",
-        text: `"${d.name}" fired, and its run is waiting for a usage limit to reset in about ${untilWords(wait.until, now)}.`,
+        severity: wait.kind === "device" ? "high" : "medium",
+        text: wait.kind === "device"
+          ? `"${d.name}" fired, and its run is waiting because ${holdWords({ exhausted_until: wait.until, exhausted_by: "device", exhausted_reason: d.seat_exhausted_reason }, now)}.`
+          : `"${d.name}" fired, and its run is waiting for a usage limit to reset in about ${untilWords(wait.until, now)}.`,
         source_type: "tasks", source_id: d.id,
       });
       continue;
