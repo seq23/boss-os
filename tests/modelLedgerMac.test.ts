@@ -4,7 +4,7 @@
  *     not yet posted; a total older than 6 hours, from last month, or never read refuses (never open);
  *   - ai-run's own spend is its usage log's claude-credit lines: a run that started with no cost counts $1, never $0;
  *   - the vault hands the key to a credit child only after the gate; at the cap no other vault child gets the key;
- *   - the month and the cap's edges: Central's calendar month, $299.99 goes, $300.00 stops, switch off never stops.
+ *   - the month and the cap's edges: Central's calendar month, $199.99 goes, $200.00 stops, switch off never stops.
  */
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiRunRows, macLedger } from "../scripts/ops/lib/model-ledger.mjs";
 import { creditGate, isCreditChild, withoutKeyAtCap } from "../scripts/vault/credit-gate.mjs";
-import { aiRunLineLane, capDecision, ledgerMonth, weeklyUsageLine } from "../src/shared/models/ledger.mjs";
+import { aiRunLineLane, capDecision, capFromSetting, ledgerMonth, weeklyUsageLine } from "../src/shared/models/ledger.mjs";
 
 const NOW = Date.parse("2026-12-10T18:00:00Z");
 const LOG = [
@@ -42,13 +42,23 @@ const fakeApi = (total: number | null, enforced = true) => {
 const down = { get: vi.fn(async () => { throw new Error("fetch failed"); }), post: vi.fn(async () => { throw new Error("fetch failed"); }) };
 
 describe("the cap's rules", () => {
-  it("$299.99 goes, $300.00 stops once switched on, never with the switch off; an unread ledger always stops", () => {
-    expect(capDecision({ totalCents: 29999.99, enforced: true }).allow).toBe(true);
-    expect(capDecision({ totalCents: 30000, enforced: true })).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
+  it("$199.99 goes, $200.00 stops once switched on, never with the switch off; an unread ledger always stops", () => {
+    expect(capDecision({ totalCents: 19999.99, enforced: true }).allow).toBe(true);
+    expect(capDecision({ totalCents: 20000, enforced: true })).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
     expect(capDecision({ totalCents: 25000, enforced: false }).allow).toBe(true);
     expect(capDecision({ totalCents: null, enforced: false })).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
-    expect(capDecision({ totalCents: 25000, enforced: true }).warn).toBe(true);
+    expect(capDecision({ totalCents: 15000, enforced: true }).warn).toBe(true);
     expect(capDecision({ totalCents: 14999, enforced: true }).warn).toBe(false);
+  });
+
+  it("her budget is a setting: \"300\" moves the stop to $300 and the warn to $250; a typo falls back to the default, never higher", () => {
+    expect(capFromSetting("300")).toEqual({ stopCents: 30000, warnCents: 25000, capFrom: "setting" });
+    for (const bad of [null, undefined, "", "abc", "0", "-5", "5000"]) expect(capFromSetting(bad).capFrom).toBe("default");
+    const cap = capFromSetting("300");
+    expect(capDecision({ totalCents: 29999, enforced: true, ...cap }).allow).toBe(true);
+    expect(capDecision({ totalCents: 30000, enforced: true, ...cap })).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
+    expect(capDecision({ totalCents: 25000, enforced: true, ...cap }).warn).toBe(true);
+    expect(capDecision({ totalCents: 24999, enforced: true, ...cap }).warn).toBe(false);
   });
 
   it("the month is the credit month: it starts at 00:00 Central on the 27th, through both clock changes and the year's end", () => {
@@ -155,17 +165,17 @@ describe("the gate on the Mac", () => {
     expect(JSON.parse(readFileSync(paths.state, "utf8")).gate).toMatchObject({ totalCents: 19890, enforced: true });
     expect(readFileSync(paths.log, "utf8")).toMatch(/sync posted spend=2 calls=2\n.*gate from=boss-os allow=true total_cents=19890 enforced=true\n$/);
     // Boss OS now says $200: refused by name.
-    expect(await macLedger({}, { api: fakeApi(30000), paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
+    expect(await macLedger({}, { api: fakeApi(20000), paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
   });
 
   it("offline: spend is queued, the last total plus the queue decides, and the next sync posts it once", async () => {
-    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW - 3_600_000, month: ledgerMonth(NOW), totalCents: 29950, enforced: true }, aiRunSyncedThrough: NOW }));
+    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW - 3_600_000, month: ledgerMonth(NOW), totalCents: 19950, enforced: true }, aiRunSyncedThrough: NOW }));
     const off = macLedger({}, { api: down, paths, now: () => NOW });
     expect(await off.gate()).toMatchObject({ allow: true, from: "last-known" });
     expect(await off.spend({ source: "any-model", model: "claude-haiku-5-5", cents: 60, at: NOW - 1000 })).toBe("queued");
     // $199.50 known + $0.60 queued = $200.10: refused, though Boss OS never saw the $0.60.
     expect(await off.gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP", from: "last-known" });
-    const api = fakeApi(29950);
+    const api = fakeApi(19950);
     const back = macLedger({}, { api, paths, now: () => NOW });
     await back.sync();
     expect(api.posts).toEqual([{ path: "/model-ledger/claude-api/spend", rows: [expect.objectContaining({ cents: 60, source: "any-model" })] }]);
@@ -197,9 +207,9 @@ describe("the vault's credit gate", () => {
   it("at the cap (switched on), every other vault child runs without ANTHROPIC_API_KEY; under it or switched off, with it", async () => {
     const at = (totalCents: number, enforced: boolean) => writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW, month: ledgerMonth(NOW), totalCents, enforced } }));
     const env = { ANTHROPIC_API_KEY: "sk-test", BOSS_MODEL_LEDGER_DIR: dir, OTHER: "kept" };
-    at(30000, true);
+    at(20000, true);
     expect(await withoutKeyAtCap(env, NOW)).toEqual({ BOSS_MODEL_LEDGER_DIR: dir, OTHER: "kept" });
-    at(29999, true);
+    at(19999, true);
     expect((await withoutKeyAtCap(env, NOW)).ANTHROPIC_API_KEY).toBe("sk-test");
     at(25000, false);
     expect((await withoutKeyAtCap(env, NOW)).ANTHROPIC_API_KEY).toBe("sk-test");

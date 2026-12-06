@@ -17,6 +17,22 @@ export { claudeApiCents };
 
 export const LEDGER_TZ = "America/Chicago";
 export const CAP_SETTING = "claude_api_cap_enforced";
+/**
+ * Her monthly budget, in whole dollars, as a Boss OS setting (her ask 6 Dec 2026: a cap change is one
+ * setting, never a code change): `PUT /api/boss/system/settings/claude_api_cap_dollars` with "300".
+ * The warn line sits the same distance below it as chains.json's default ($50). Missing, unreadable,
+ * under $1 or over CAP_DOLLARS_MAX -> chains.json's default (a typo never lifts the stop).
+ */
+export const CAP_DOLLARS_SETTING = "claude_api_cap_dollars";
+export const CAP_DOLLARS_MAX = 500;
+export function capFromSetting(value) {
+  const d = value === null || value === undefined || String(value).trim() === "" ? NaN : Number(value);
+  if (!Number.isFinite(d) || d < 1 || d > CAP_DOLLARS_MAX) {
+    return { stopCents: CLAUDE_API_CAP.stopCents, warnCents: CLAUDE_API_CAP.warnCents, capFrom: "default" };
+  }
+  const stopCents = Math.round(d * 100);
+  return { stopCents, warnCents: Math.max(0, stopCents - (CLAUDE_API_CAP.stopCents - CLAUDE_API_CAP.warnCents)), capFrom: "setting" };
+}
 export const CLOUDFLARE_OVERAGE_CAP_CENTS = 1000;
 export const WORKERS_AI_FREE_NEURONS_PER_DAY = 10_000;
 /** $0.011 per 1,000 neurons = 0.0011 cents a neuron. */
@@ -55,21 +71,21 @@ const dollars = (cents) => `$${(Math.max(0, Number(cents) || 0) / 100).toFixed(2
  * May a claude_api call go out? `totalCents` null means the ledger could not be read: refused, switch or no switch.
  * Returns { allow, warn, stop, line }: `stop` is the named stop's code when refused.
  */
-export function capDecision({ totalCents, enforced }) {
+export function capDecision({ totalCents, enforced, stopCents = CLAUDE_API_CAP.stopCents, warnCents = CLAUDE_API_CAP.warnCents }) {
   if (totalCents === null || totalCents === undefined || !Number.isFinite(Number(totalCents))) {
     return { allow: false, warn: false, stop: "CLAUDE_API_LEDGER_UNREAD", line: "NAMED STOP [CLAUDE_API_LEDGER_UNREAD] the Claude API ledger could not be read, so no API call goes out" };
   }
   const total = Number(totalCents);
-  const warn = total >= CLAUDE_API_CAP.warnCents;
-  if (enforced && total >= CLAUDE_API_CAP.stopCents) {
-    return { allow: false, warn, stop: CLAUDE_API_CAP.stop, line: `NAMED STOP [${CLAUDE_API_CAP.stop}] the Claude API has used ${dollars(total)} of its ${dollars(CLAUDE_API_CAP.stopCents)} this credit month; it stays off until ${renewDay()}` };
+  const warn = total >= warnCents;
+  if (enforced && total >= stopCents) {
+    return { allow: false, warn, stop: CLAUDE_API_CAP.stop, line: `NAMED STOP [${CLAUDE_API_CAP.stop}] the Claude API has used ${dollars(total)} of its ${dollars(stopCents)} this credit month; it stays off until ${renewDay()}` };
   }
-  return { allow: true, warn, stop: null, line: `Claude API this credit month: ${dollars(total)} of ${dollars(CLAUDE_API_CAP.stopCents)}${enforced ? "" : " (cap not switched on yet)"}` };
+  return { allow: true, warn, stop: null, line: `Claude API this credit month: ${dollars(total)} of ${dollars(stopCents)}${enforced ? "" : " (cap not switched on yet)"}` };
 }
 
 /** The once-a-month Notices line at the warn mark. One sentence (Done for you keeps the first). */
-export function claudeApiWarnLine(month, totalCents) {
-  return { key: `claude-api:warn:${month}`, text: `The Claude API has used ${dollars(totalCents)} of its ${dollars(CLAUDE_API_CAP.stopCents)} this credit month; it stops by itself at ${dollars(CLAUDE_API_CAP.stopCents)} until it renews on ${renewDay()}.` };
+export function claudeApiWarnLine(month, totalCents, stopCents = CLAUDE_API_CAP.stopCents) {
+  return { key: `claude-api:warn:${month}`, text: `The Claude API has used ${dollars(totalCents)} of its ${dollars(stopCents)} this credit month; it stops by itself at ${dollars(stopCents)} until it renews on ${renewDay()}.` };
 }
 
 /** Workers AI overage in cents for one account's { "YYYY-MM-DD": neurons }. */

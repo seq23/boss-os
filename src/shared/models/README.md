@@ -43,6 +43,9 @@ else, in every system, uses kinds 1–5 with no masking.
   (`PUT /api/boss/system/settings/claude_api_cap_enforced`). Recording and the `warnCents` Notices line run either
   way; a ledger that cannot be read refuses either way. Offline, the Mac trusts the last total for 6 hours, plus
   what it has not posted yet.
+- **Her monthly budget is a setting, not code** (her ask 6 Dec 2026). `PUT /api/boss/system/settings/claude_api_cap_dollars`
+  with whole dollars ("300") moves `stopCents`, and `warnCents` sits $50 below it. Delete the setting (or set nothing) and
+  chains.json's default ($200 / $150) applies. A value outside 1 to 500 is refused when set, and ignored if found.
 - **Workers AI.** Toni's risk watch reads both accounts' neurons daily and posts them; past $10 of overage across
   both accounts in a month the `workers_ai_main` lane stops and one Notices line goes out. No reading in 2 days
   also stops it.
