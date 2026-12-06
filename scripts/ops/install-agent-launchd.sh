@@ -1916,6 +1916,37 @@ lint_plist "$RISK_PLIST"
 reload_plist "$RISK_PLIST"
 echo "Installed $RISK_LABEL — daily 10:35 Central, reporting to duty_risk_watch (Toni)."
 
+# SEARCH FOR AGENTS: WORTH IT? MONDAY 06:05 (her ask 5 Dec 2026). One Notices line per site with Search for
+# Agents on (searches served, what re-reading cost, ChatGPT that week), before the 06:40 email; read-only on
+# Cloudflare. ANY class: a light read that must land before the morning email.
+AISEARCH_LABEL="com.seq.boss-ai-search-week"
+AISEARCH_PLIST="$HOME/Library/LaunchAgents/$AISEARCH_LABEL.plist"
+
+cat > "$AISEARCH_PLIST" <<AISEARCHEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$AISEARCH_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; npm run --silent ai-search:week</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>5</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>$LOGS/ai-search-week.log</string>
+  <key>StandardErrorPath</key><string>$LOGS/ai-search-week.err</string>
+  <key>RunAtLoad</key><false/>
+</dict></plist>
+AISEARCHEOF
+lint_plist "$AISEARCH_PLIST"
+reload_plist "$AISEARCH_PLIST"
+echo "Installed $AISEARCH_LABEL — Monday 06:05 Central (ai-search-week.mjs)."
+
 # SIMONE'S "YOUR DAY", EVERY MORNING AT 06:40 (owner-approved 22 Oct 2026; Mondays add "Your week").
 # After the 06:05 briefing claim and before Valerie's 7 AM list, so the Porch & Party box matches what
 # she is about to read. duty-run.sh reports each run to duty_your_day (migration 0291).
@@ -2081,6 +2112,7 @@ require_loaded "$LOOPS_LABEL"
 require_loaded com.seq.boss-life-review
 require_loaded com.seq.boss-hours-measure
 require_loaded "$REST_LABEL"
+require_loaded "$AISEARCH_LABEL"
 
 # THE SYMLINKS ARE VERIFIED TOO. An installer that loaded a job pointing at a prompt that is not
 # there would exit 0 having installed something inert, which is Rule 0's exact prohibition.
