@@ -435,7 +435,7 @@
   {
    "id": "credits-economy",
    "checkpoint": "always",
-   "rule": "Context is the cost: hand off at ~200K, script first for repeated jobs, read only exceptions; be economical until credits renew.",
+   "rule": "Context is the cost: hand off at ~200K, script first for repeated jobs, read only exceptions; be economical until credits renew. Minimal words and the fewest tool calls when credits are low.",
    "enforce": [
     {
      "by": "model"
@@ -673,7 +673,7 @@
   {
    "id": "no-nags",
    "checkpoint": "reply",
-   "rule": "Her inbox approvals never go in NEEDS YOU; never mention personal bills; no yes-line for keeping the status quo; never ask what is done (read the records); explain in chat before any popup.",
+   "rule": "Her inbox approvals never go in NEEDS YOU; never mention personal bills; no yes-line for keeping the status quo; never ask what is done (read the records); explain in chat before any popup. A 🟡 only for something I recommend doing that needs her yes; an unmentioned recommendation in a table is approved.",
    "enforce": [
     {
      "by": "model"
@@ -956,6 +956,66 @@
      "where": "~/bin/reply-check.mjs",
      "marker": "LAST_LINE"
     },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "small-jobs-myself",
+   "checkpoint": "brief",
+   "rule": "Small mechanical changes (a map flag, a config line, a few-line fix, a brain or Open Loops edit) I do myself in a worktree and land on green; agents only for multi-file work.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "internal-tools-hand-review",
+   "checkpoint": "merge",
+   "rule": "Internal tools for her own use (Open Loops, seq-bin scripts, her boards) never get a reviewer agent; I read the diff myself and land, with her bypass when a protected path asks for review.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "no-code-for-small-rules",
+   "checkpoint": "always",
+   "rule": "A small habit rule (wording, capitals, formatting) is followed, not enforced in code: no builder, no gap, no report line.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "never-ask-channels",
+   "checkpoint": "reply",
+   "rule": "Never ask her which channels a business uses or whether to drop one: the growth expert decides, locks it in the playbook and tells her after.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "her-links",
+   "checkpoint": "ask",
+   "rule": "Links she sends are read in full, added to the Saved Links Review artifact, and only the gems we do not already run are pulled into work.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "judge-as-the-buyer",
+   "checkpoint": "spend",
+   "rule": "A paid deliverable is judged by opening the real rendered output as each buyer type and asking \"would I pay this price for this?\", every batch, before it counts as passing.",
+   "enforce": [
     {
      "by": "model"
     }
