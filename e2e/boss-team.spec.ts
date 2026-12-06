@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { provisionLocalD1, queryLocalD1 } from "./support/provision";
 import { unlock, tab, expectNoSidewaysScroll, PHONE, LAPTOP } from "./support/boss";
+
+const BUSINESS_MAP = JSON.parse(readFileSync(new URL("../src/shared/boss/business-map.json", import.meta.url), "utf8")) as {
+  agents: Array<{ name: string; status: string; trigger?: string }>;
+};
+const NOELLE_MAP = BUSINESS_MAP.agents.find((a) => a.name === "Noelle");
 
 /**
  * YOUR TEAM AND ONE PAGE PER EMPLOYEE — Builder U, approved 23 Oct 2026 (boards 7 + 8).
@@ -41,7 +47,8 @@ for (const vp of [PHONE, LAPTOP]) {
       await expect(page).toHaveURL(/\?tab=team&agent=emp_growth$/);
       await expect(page.getByRole("heading", { level: 1, name: "Noelle", exact: true })).toBeVisible();
       await expect(page.getByTestId("office-status")).toHaveText("Off"); // business-map.json: Noelle is off
-      await expect(page.getByTestId("office-status-why")).toContainText("she switches Noelle on");
+      expect(NOELLE_MAP?.trigger).toBeTruthy();
+      await expect(page.getByTestId("office-status-why")).toContainText(NOELLE_MAP!.trigger!);
       const how = page.getByTestId("noelle-how-she-works");
       await expect(how).toHaveText("How Noelle works: her week and her tools ›");
       await expect(how).toHaveAttribute("href", "https://claude.ai/artifact/DspvSJ9PqdksQLwrCdW5fq#calendar");
