@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { mkdtempSync, symlinkSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// @ts-expect-error plain .mjs
 import { browse, hostIsPublic, isLoginUrl, isPrivateAddress, parseArgs, shotDir, tidyText, urlProblem, BROWSE_MAX } from "../scripts/ops/noelle-browse.mjs";
+// @ts-expect-error plain .mjs
 import { VERBS, handle } from "../scripts/ops/noelle-broker.mjs";
 
 /* Noelle's browser (5 Dec 2026; her words: "how the fuckis noelle supposed to help with growth if she cannot go into
