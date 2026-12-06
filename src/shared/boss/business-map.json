@@ -6,7 +6,8 @@
     { "name": "Simone", "role": "Chief of Staff, Boss OS", "status": "live" },
     { "name": "Monique", "role": "Director of Relationships: brokerage and LP search", "status": "live", "note": "becomes a full agent at The Table, Fri 11 Dec 2026" },
     { "name": "Noelle", "role": "Growth Director: growth for every side business and friends-and-family business", "status": "off", "until": null, "trigger": "she switches Noelle on; asked every Friday", "askEvery": "Friday", "ruling": { "brain": "spry", "date": "2026-12-04", "words": "Noelle stays OFF until she decides everything is right" } },
-    { "name": "Wren", "role": "Chief of Staff, West Peek OS (the fund)", "status": "live" },
+    { "name": "Wren", "role": "Chief of Staff, West Peek OS (the fund)", "status": "off", "until": "2026-12-11", "trigger": "she resumes their daily sessions in West Peek OS after the master plan's leak fix (Open Loops, Fri 11 Dec 2026)", "system": "west-peek-os", "note": "A West Peek OS agent, shown here only so the map tells the truth; Boss OS runs nothing for her. Her seat is ACTIVE but her daily session (wren_daily_wake) read PAUSED in West Peek OS on 5 Dec 2026." },
+    { "name": "Walker", "role": "Scooter's Chief of Staff, West Peek OS (Scooter's week, West Peek Productions)", "status": "off", "until": "2026-12-11", "trigger": "she resumes their daily sessions in West Peek OS after the master plan's leak fix (Open Loops, Fri 11 Dec 2026)", "system": "west-peek-os", "note": "A West Peek OS agent, shown here only so the map tells the truth; Boss OS runs nothing for him. His seat is ACTIVE but his daily session (walker_daily_wake) read PAUSED in West Peek OS on 5 Dec 2026." },
     { "name": "Parker", "role": "Event Marketing Coordinator, West Peek community", "status": "live" },
     { "name": "Danielle", "role": "Technical Program Manager: engineering fixes only", "status": "live" }
   ],
@@ -32,7 +33,7 @@
     {
       "key": "brokerage", "label": "Spry Ventures (brokerage)", "brain": "brokerage", "aliases": ["brokerage", "Spry Ventures", "8Raise"],
       "status": "paused", "until": "2026-12-11", "trigger": "The Table, Fri 11 Dec 2026: the brokerage overhaul; it restarts from that day or stays paused, her call",
-      "lead": "Monique", "jobs": { "schedule": "brokerage" },
+      "lead": "Monique", "jobs": { "schedule": "brokerage", "scorecard": ["brokerage-prospect-emails", "brokerage-deal-matches"] },
       "ruling": { "brain": "brokerage", "date": "2026-12-04", "words": "we can pause all of that until further notice" }
     },
     {
@@ -62,9 +63,8 @@
     {
       "key": "spry", "label": "Spry Labs (the side businesses)", "brain": "spry", "playbook": true, "aliases": ["Spry Labs"],
       "status": "live", "lead": "Noelle", "jobs": { "schedule": "spry" },
-      "note": "Growth work (new growth, marketing, posting, SEO or traffic builds) is paused until the Noelle meeting; repairs continue.",
-      "growthPaused": "until the meeting about Noelle",
-      "ruling": { "brain": "spry", "date": "2026-12-04", "words": "we wont waste time on growth stuff until we have a meeting about noelle" },
+      "note": "The growth pause is lifted (5 Dec 2026: the Noelle meeting happened). Growth work is Noelle's from her launch day, Fri 11 Dec 2026.",
+      "ruling": { "brain": "spry", "date": "2026-12-05", "words": "we had our fucking noelle meeting already" },
       "units": [
         { "key": "we-keep-you-spry", "label": "We Keep You Spry", "brain": "wkys", "playbook": true, "aliases": ["WKYS", "We Keep You Spry"], "status": "live", "lead": "Noelle", "note": "First growth bet (Divine 9)." },
         { "key": "keepmyproof", "label": "KeepMyProof", "brain": "keepmyproof", "playbook": true, "aliases": ["KeepMyProof", "KMP"], "status": "live", "lead": "Noelle", "note": "First growth bet (Divine 9)." },
@@ -73,9 +73,9 @@
         { "key": "dream-wedding", "label": "Dream Wedding", "brain": "dream-wedding", "playbook": true, "aliases": ["Dream Wedding"], "status": "live", "lead": "Noelle" },
         { "key": "a-player-mode", "label": "A Player Mode", "brain": "a-player-mode", "playbook": true, "aliases": ["A Player Mode", "APM"], "status": "live", "lead": "Noelle" },
         { "key": "industry-guides", "label": "Industry Guides", "playbook": true, "aliases": ["Industry Guides", "guide outreach"], "status": "live", "lead": "Monique", "note": "Guide outreach moves from Monique to Noelle the day Noelle is switched on." },
-        { "key": "how-we-know", "label": "How We Know", "playbook": true, "aliases": ["How We Know"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle",
+        { "key": "how-we-know", "label": "How We Know", "playbook": true, "aliases": ["How We Know"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle", "jobs": { "scorecard": ["how-we-know-youtube"] },
           "ruling": { "brain": "spry", "date": "2026-12-04", "words": "how we know and whisper alamance are paused until further notice" } },
-        { "key": "whisper-almanac", "label": "Whisper Almanac", "playbook": true, "aliases": ["Whisper Almanac"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle",
+        { "key": "whisper-almanac", "label": "Whisper Almanac", "playbook": true, "aliases": ["Whisper Almanac"], "status": "paused", "until": null, "trigger": "until she says (paused until further notice)", "lead": "Noelle", "jobs": { "scorecard": ["whisper-almanac-youtube"] },
           "ruling": { "brain": "spry", "date": "2026-12-04", "words": "how we know and whisper alamance are paused until further notice" } },
         { "key": "youtube-channels", "label": "YouTube channels (the collective under the cryptoclearr account)", "aliases": ["YouTube channels", "YT channels"], "channels": ["how-we-know", "whisper-almanac"], "status": "paused", "until": null, "trigger": "she turns a channel back on", "lead": "Noelle",
           "note": "One business for every YouTube channel she adds under cryptoclearr (Divine 9 counts it once). Paused while every channel in it is paused; once she turns one back on, Noelle owns its search (YouTube SEO, titles, descriptions, AEO). Each channel keeps its own unit and status above; @Local_girl_23 is on another account and is not in it.",
