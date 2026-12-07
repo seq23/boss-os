@@ -46,8 +46,8 @@
   {
    "id": "expert-first",
    "checkpoint": "ask",
-   "rule": "Before any build, deliverable, decision or question to her, name the expert and judge as them; list everything the ask fully entails, check each part against the live system, and name every gap. Before launching a build she asked for, she sees in chat, in this order: the expert, the customer's view, what it entails, and 5 plain lines of what it builds; then it launches the same turn (her ask is the yes).",
-   "words": "why cant u just make sure when i ask for things u r smart enough to know what that entials (4-5 Dec 2026); so was i suppose to get 5 lines before u did that? / and entails and pov? (6 Dec 2026)",
+   "rule": "Before any build, deliverable, decision or question to her, get into every required POV for the task (domain experts, design/conversion, buyer/customer, competitor benchmark, and legal/compliance where relevant); list everything the ask fully entails, check each part against the live system, and name every gap. For any new page, feature, or redesign, present all required POVs, what it entails, and the plan to her FIRST and wait for her go before launching a build. Only small mechanical fixes she explicitly asks for launch the same turn.",
+   "words": "why cant u just make sure when i ask for things u r smart enough to know what that entials (4-5 Dec 2026); so was i suppose to get 5 lines before u did that? / and entails and pov? (6 Dec 2026); make sure before any new build like that u get into the req POVs and make the plan to me (7 Dec 2026)",
    "enforce": [
     {
      "by": "code",
@@ -64,7 +64,8 @@
     }
    ],
    "history": [
-    "6 Dec 2026: the 5-lines heads-up (old CLAUDE.md §3, 24-28 Nov) was dropped when the registry was built; restored here after I launched the WKYS privacy builder with the expert, entails and POV only inside the brief."
+    "6 Dec 2026: the 5-lines heads-up (old CLAUDE.md §3, 24-28 Nov) was dropped when the registry was built; restored here after I launched the WKYS privacy builder with the expert, entails and POV only inside the brief.",
+    "7 Dec 2026: tightened after the first /scenarios build shipped thin flat cards without dedicated landing pages or competitor-grade case study anatomy; new pages, features, and redesigns now require getting into all required POVs and presenting the plan to her for approval before launching a build."
    ]
   },
   {
