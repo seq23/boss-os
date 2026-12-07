@@ -46,7 +46,7 @@
   {
    "id": "expert-first",
    "checkpoint": "ask",
-   "rule": "Before any build, deliverable, decision or question to her, get into every required POV for the task (domain experts, design/conversion, buyer/customer, competitor benchmark, and legal/compliance where relevant); list everything the ask fully entails, check each part against the live system, and name every gap. For any new page, feature, or redesign, present all required POVs, what it entails, and the plan to her FIRST and wait for her go before launching a build. Only small mechanical fixes she explicitly asks for launch the same turn.",
+   "rule": "Before any build, deliverable, decision or question to her, get into every required POV for the task (domain experts, design/conversion, buyer/customer, competitor benchmark, and legal/compliance where relevant — always running a final personal-counsel POV pass protecting her downside, liability caps, and litigation exposure on any legal, contract, terms, privacy, or disclosure work); list everything the ask fully entails, check each part against the live system, and name every gap. For any new page, feature, or redesign, present all required POVs, what it entails, and the plan to her FIRST and wait for her go before launching a build. Only small mechanical fixes she explicitly asks for launch the same turn.",
    "words": "why cant u just make sure when i ask for things u r smart enough to know what that entials (4-5 Dec 2026); so was i suppose to get 5 lines before u did that? / and entails and pov? (6 Dec 2026); make sure before any new build like that u get into the req POVs and make the plan to me (7 Dec 2026)",
    "enforce": [
     {
@@ -263,7 +263,7 @@
   {
    "id": "lawyer-pov",
    "checkpoint": "brief",
-   "rule": "Every reviewer brief carries LAWYER POV beside the expert and customer reads.",
+   "rule": "Every reviewer brief carries LAWYER POV beside the expert and customer reads — always acting as her own personal counsel on a final legal pass to minimize her liability caps, financial exposure, and litigation/court risk.",
    "enforce": [
     {
      "by": "code",
