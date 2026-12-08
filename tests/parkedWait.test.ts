@@ -27,8 +27,26 @@ describe("one judgement over a parked run (shared/boss/backends/parkedWait.mjs)"
   });
   it("while the seat is out of usage the run is held and has waited nothing", () => {
     const w = parkedWait(backlink, reset - HOUR);
-    expect(w).toMatchObject({ held: true, until: reset, waited: 0, polling: 0 });
-    expect(heldForReset(backlink, reset - HOUR)).toEqual({ held: true, until: reset });
+    expect(w).toMatchObject({ held: true, until: reset, kind: "report", waited: 0, polling: 0 });
+    expect(heldForReset(backlink, reset - HOUR)).toEqual({ held: true, until: reset, kind: "report" });
+  });
+  it("carries the hold's kind ('report' vs 'device') and tracks device-held polling hours so a device hold cannot hide forever", () => {
+    const deviceHeld = { ...backlink, seat_exhausted_until: Date.parse("2026-12-04T21:00:00Z"), seat_exhausted_by: "device" };
+    expect(heldForReset(deviceHeld, parkedAt + HOUR)).toEqual({ held: true, until: deviceHeld.seat_exhausted_until, kind: "device" });
+    // Under 4 polling hours of device hold: still waiting, quiet.
+    const early = parkedWait(deviceHeld, parkedAt + HOUR);
+    expect(early).toMatchObject({ held: true, kind: "device", waited: 0, polling: 0 });
+    expect(early.held_polling).toBeLessThanOrEqual(NEVER_CLAIMED_POLLING_MS);
+    expect(staleTaskVerdict(deviceHeld, null, parkedAt + HOUR)).toMatchObject({ stale: false, why: "waiting_for_reset", kind: "device" });
+    // Past 4 polling hours of device hold: loud, naming the seat and the sign-in.
+    const lateAt = Date.parse("2026-12-04T20:05:00Z");
+    const late = staleTaskVerdict(deviceHeld, null, lateAt);
+    expect(late).toMatchObject({ stale: true, why: "device_hold", kind: "device" });
+    expect(staleTaskText({ title: backlink.title, parked_on: "bk_codex", hold_reason: "Codex CLI not signed in" }, late))
+      .toMatch(/bk_codex.*Codex CLI not signed in.*Sign bk_codex back in/);
+    // A 'report' hold at the exact same instant stays quiet because a plan reset ends by itself.
+    const reportHeld = { ...deviceHeld, seat_exhausted_by: "report" };
+    expect(staleTaskVerdict(reportHeld, null, lateAt)).toMatchObject({ stale: false, why: "waiting_for_reset", kind: "report" });
   });
   it("THIS alarm's instants: two minutes after the reset the run has waited two minutes, not 23 h 31 min", () => {
     const w = parkedWait(backlink, alarmAt);

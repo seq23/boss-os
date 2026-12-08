@@ -173,8 +173,41 @@ describe("G2: a run held for a usage reset is a wait, not a stuck task (30 Nov 2
     // A second scan while still held opens nothing again.
     r = await runKendraChecks(E, now + 2 * 60_000);
     expect(r.stale.opened).not.toContain("tsk_test_held");
-    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL WHERE id = 'bk_codex'`).run();
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL, exhausted_by = NULL, exhausted_reason = NULL WHERE id = 'bk_codex'`).run();
     await E.DB.prepare(`UPDATE tasks SET status = 'done', finished_at = ? WHERE id = 'tsk_test_held'`).bind(now).run();
+  });
+
+  it("a 'device' hold past four polling hours IS said, naming the seat and the sign-in; a 'report' plan reset stays silent (5 Dec 2026)", async () => {
+    // 2026-12-04T16:00Z = 10:00 Central (inside polling hours); 21:00Z = 15:00 Central (5 polling hours later).
+    const parked = Date.parse("2026-12-04T16:00:00Z");
+    const later = Date.parse("2026-12-04T21:00:00Z");
+    const holdUntil = later + 15 * 60_000;
+    await E.DB.prepare(`INSERT INTO tasks (id, lane, employee_id, title, status, created_at, started_at, intake_kind) VALUES ('tsk_test_devhold','ops','emp_research','Brokerage Sourcing Sweep','running',?,?,'research')`)
+      .bind(parked, parked).run();
+    await E.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, status) VALUES ('brn_test_devhold','tsk_test_devhold','bk_codex','{}',?,'running')`)
+      .bind(parked).run();
+
+    // First: as a 'report' hold (plan reset), five polling hours later it stays silent.
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_by = 'report', exhausted_reason = 'weekly limit' WHERE id = 'bk_codex'`).bind(holdUntil).run();
+    let r = await runKendraChecks(E, later);
+    expect(r.stale.opened).not.toContain("tsk_test_devhold");
+    expect(await alarm("task:tsk_test_devhold")).toBeNull();
+
+    // Second: as a 'device' hold (her Mac cannot work the seat), five polling hours later Kendra raises it naming the seat and sign-in.
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_by = 'device', exhausted_reason = 'Codex CLI not signed in' WHERE id = 'bk_codex'`).bind(holdUntil).run();
+    r = await runKendraChecks(E, later);
+    expect(r.stale.opened).toContain("tsk_test_devhold");
+    const a = await alarm("task:tsk_test_devhold");
+    expect(a).toMatchObject({ kind: "stale_task", status: "open", hers: 1 });
+    expect(a.text).toMatch(/bk_codex/);
+    expect(a.text).toMatch(/Codex CLI not signed in/);
+    expect(a.text).toMatch(/Sign bk_codex back in/);
+
+    // Clean up and verify clearing when task finishes.
+    await E.DB.prepare(`UPDATE execution_backends SET exhausted_until = NULL, exhausted_by = NULL, exhausted_reason = NULL WHERE id = 'bk_codex'`).run();
+    await E.DB.prepare(`UPDATE tasks SET status = 'done', finished_at = ? WHERE id = 'tsk_test_devhold'`).bind(later).run();
+    r = await runKendraChecks(E, later + 60_000);
+    expect(r.stale.cleared).toContain("tsk_test_devhold");
   });
 });
 

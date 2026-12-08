@@ -118,8 +118,10 @@ export interface SilentRun {
   requested: string | null;
   lane: string | null;
   input: string | null;
-  /** The parked seat's spent-plan reset (execution_backends.exhausted_until), when it has one. */
+  /** The parked seat's hold end and kind (execution_backends.exhausted_until/exhausted_by), when it has one. */
   seat_exhausted_until?: number | null;
+  seat_exhausted_by?: string | null;
+  seat_exhausted_reason?: string | null;
   /** When the run first became claimable, recorded by whoever made it wait (migration 0396). */
   claimable_from?: number | null;
   /** The task's own status and starts (tasks.attempts), read for the one requeue. */
@@ -151,7 +153,7 @@ export function isSilent(run: Pick<SilentRun, "claimed_at" | "requested">, now: 
  * database. `macSeenAt` is when her Mac last polled (null: never seen); see claimDeadline.ts.
  */
 export function isUnclaimed(
-  run: Pick<SilentRun, "claimed_at" | "started_at" | "seat_exhausted_until" | "claimable_from"> & { input?: string | null },
+  run: Pick<SilentRun, "claimed_at" | "started_at" | "seat_exhausted_until" | "seat_exhausted_by" | "claimable_from"> & { input?: string | null },
   now: number,
   macSeenAt: number | null = null,
 ): boolean {
@@ -162,7 +164,7 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
   const rows = await env.DB
     .prepare(
       `SELECT r.id, r.task_id, r.backend_id, r.claimed_by, r.claimed_at, r.started_at, r.claimable_from, r.requested, t.lane, t.input, t.status AS task_status, t.attempts AS task_attempts,
-              b.exhausted_until AS seat_exhausted_until
+              b.exhausted_until AS seat_exhausted_until, b.exhausted_by AS seat_exhausted_by, b.exhausted_reason AS seat_exhausted_reason
          FROM backend_runs r
     LEFT JOIN tasks t ON t.id = r.task_id
     LEFT JOIN execution_backends b ON b.id = r.backend_id
@@ -192,8 +194,11 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
      * sentence says how long it waited, how many polls went by and when her Mac was last seen.
      */
     const requeue = neverClaimed && requeuesUnclaimed(run);
+    const holdKind = run.seat_exhausted_by === "device" ? "device" as const : run.seat_exhausted_by === "report" ? "report" as const : null;
     const error = neverClaimed
-      ? unclaimedSentence(reason!, since, macSeenAt, now, since > run.started_at, requeue)
+      ? unclaimedSentence(reason!, since, macSeenAt, now, since > run.started_at, requeue, {
+          seat: run.backend_id, kind: holdKind, reason: run.seat_exhausted_reason ?? null,
+        })
       : `${run.claimed_by ?? "a device"} claimed this run ${hours} hour${hours === 1 ? "" : "s"} ago and never reported. ` +
         "The runner most likely stopped with the machine; the work did not happen.";
     const statements = [
@@ -228,14 +233,14 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
       action: neverClaimed ? "backend_run_never_claimed" : "backend_run_reaped",
       detail: {
         backend_id: run.backend_id, task_id: run.task_id, claimed_by: run.claimed_by, silent_hours: hours,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null, task_requeued: requeue } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null, seat_exhausted_by: holdKind, task_requeued: requeue } : {}),
       },
     }).catch(() => {});
     await logEvent(env.DB, {
       level: "error", scope: "backends", event: neverClaimed ? "run_never_claimed" : "run_silent", lane: run.lane ?? "ops", entityId: run.task_id ?? run.id,
       detail: {
         run_id: run.id, backend_id: run.backend_id, claimed_by: run.claimed_by, silent_hours: hours, never_claimed: neverClaimed,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null, task_requeued: requeue } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null, seat_exhausted_by: holdKind, task_requeued: requeue } : {}),
       },
     }).catch(() => {});
   }

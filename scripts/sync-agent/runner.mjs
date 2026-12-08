@@ -716,21 +716,84 @@ function gitRisks(before, after) {
 
 /* ─── Claim and report ───────────────────────────────────────────────────── */
 
+/** One credential_probes row per agent_executed seat (migration 0400). */
+export const SEAT_PROBES = {
+  bk_claude_code: "cred_seat_claude_code",
+  bk_codex: "cred_seat_codex",
+};
+
+const MAX_SEAT_HOLD_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Build the bounded seat availability report her Mac sends with every claim (and on a seatless cycle).
+ * Pure: derives both `usable` and `unusable` (with `why` <= 300 chars and `until` finite and <= 7 days ahead)
+ * from preflight results and the local spent-plan memory. `fallback_from` is derived from `unusable`,
+ * so there is one vocabulary.
+ */
+export function buildSeatReport({ preflightResults = [], exhaustion = null, now = Date.now() } = {}) {
+  const usable = [];
+  const unusable = [];
+  const maxUntil = now + MAX_SEAT_HOLD_MS;
+  for (const r of preflightResults ?? []) {
+    const id = typeof r?.backend_id === "string" ? r.backend_id.trim() : "";
+    if (!id) continue;
+    if (!r.ok) {
+      const why = String(r.detail || "seat failed preflight on her Mac").trim().slice(0, 300) || "seat failed preflight on her Mac";
+      unusable.push({ backend_id: id, why });
+      continue;
+    }
+    const until = exhaustion?.activeUntil?.(id) ?? null;
+    if (typeof until === "number" && Number.isFinite(until) && until > now) {
+      unusable.push({
+        backend_id: id,
+        why: "local memory holds this seat out of usage",
+        until: Math.min(Math.round(until), maxUntil),
+      });
+      continue;
+    }
+    usable.push(id);
+  }
+  return { usable, unusable };
+}
+
+/**
+ * Report each seat's preflight liveness into the credential register that already exists (`POST /credentials/probe`).
+ * No '@' may cross that boundary; any '@' in a detail is rewritten rather than failing the batch.
+ */
+export async function reportSeatProbes(preflightResults, { origin, fetchImpl = fetch, cookie = "" }) {
+  const probes = [];
+  for (const r of preflightResults ?? []) {
+    const probeId = SEAT_PROBES[r?.backend_id];
+    if (!probeId) continue;
+    const rawDetail = String(r.detail ?? (r.ok ? "Seat preflight succeeded." : "Seat preflight failed.")).replace(/@/g, " at ").trim().slice(0, 600);
+    probes.push({ id: probeId, state: r.ok ? "live" : "dead", detail: rawDetail || null });
+  }
+  if (probes.length === 0) return { posted: 0 };
+  const res = await fetchImpl(`${origin}/api/boss/credentials/probe`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify({ probes }),
+  });
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body?.ok) throw new Error(body?.error ?? `HTTP ${res.status}`);
+  return { posted: probes.length, applied: body.data?.applied ?? [] };
+}
+
 /**
  * The cloud contract. One run at a time, claimed by this device, reported when it ends.
  *
  * ONE AT A TIME IS DELIBERATE. Concurrency here buys nothing — there is one machine and one owner —
  * and costs the ability to say plainly what is running when something has to be stopped.
  */
-export async function claimRun({ origin, deviceId, backendId = "bk_claude_code", fallbackFrom = [], fetchImpl = fetch, cookie = "" }) {
+export async function claimRun({ origin, deviceId, backendId = "bk_claude_code", fallbackFrom = [], seats = null, fetchImpl = fetch, cookie = "" }) {
   const res = await fetchImpl(`${origin}/api/boss/backends/claim`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
     /*
-     * `fallback_from` names the seats on THIS machine that failed preflight this cycle. The cloud
-     * may then hand this seat a run parked for one of them, when the run's own ladder lists this
-     * seat below it. A seat never asks for another seat's work on its own initiative — only for
-     * work the other seat provably cannot take right now.
+     * `fallback_from` names the seats on THIS machine that failed preflight or are spent this cycle.
+     * The cloud may then hand this seat a run parked for one of them, when the run's own ladder lists
+     * this seat below it. `seats` carries the full usable/unusable list so the cloud records device
+     * holds (and lifts them when a seat returns), including on a seatless cycle (`backendId: null`).
      *
      * `release_claims: true` — SAFE BECAUSE OF THE LOCK THIS PROCESS HOLDS, NOT A GUESS (3 Nov
      * 2026). `agent-claim.sh` holds one Mac-wide lock and this function is the claim's only
@@ -742,13 +805,21 @@ export async function claimRun({ origin, deviceId, backendId = "bk_claude_code",
      * on the very next claim instead of waiting for the hourly reaper.
      */
     body: JSON.stringify({
-      device_id: deviceId, backend_id: backendId, release_claims: true,
+      device_id: deviceId,
+      release_claims: true,
+      ...(backendId !== null && backendId !== undefined ? { backend_id: backendId } : {}),
       ...(fallbackFrom.length ? { fallback_from: fallbackFrom } : {}),
+      ...(seats ? { seats } : {}),
     }),
   });
   const body = await res.json().catch(() => null);
   if (!res.ok || !body?.ok) throw new Error(body?.error ?? `HTTP ${res.status}`);
   return body.data?.run ?? null;
+}
+
+/** Tell the cloud which seats cannot work on a cycle where NO seat on this machine is usable. Claims nothing. */
+export async function reportSeatAvailability({ origin, deviceId, seats, fetchImpl = fetch, cookie = "" }) {
+  return claimRun({ origin, deviceId, backendId: null, seats, fetchImpl, cookie });
 }
 
 export async function reportRun(evidence, { origin, deviceId, fetchImpl = fetch, cookie = "" }) {
@@ -771,10 +842,10 @@ export async function reportRun(evidence, { origin, deviceId, fetchImpl = fetch,
  * same principle as the sync half: nothing is dropped on an outage.
  */
 export async function workOnce(deps = {}) {
-  const { origin, deviceId, backendId = "bk_claude_code", fallbackFrom = [], fetchImpl = fetch, cookie = "", ...rest } = deps;
+  const { origin, deviceId, backendId = "bk_claude_code", fallbackFrom = [], seats = null, fetchImpl = fetch, cookie = "", ...rest } = deps;
   let envelope = null;
   try {
-    envelope = await claimRun({ origin, deviceId, backendId, fallbackFrom, fetchImpl, cookie });
+    envelope = await claimRun({ origin, deviceId, backendId, fallbackFrom, seats, fetchImpl, cookie });
   } catch (err) {
     return { claimed: false, error: String(err), evidence: null };
   }

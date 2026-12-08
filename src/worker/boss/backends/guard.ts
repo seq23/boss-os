@@ -20,7 +20,7 @@ import { CHAINS } from "../../../shared/models/chains.mjs";
  * same logic applies to "where may this run".
  */
 
-import { isPlanSpent, untilWords } from "./spent";
+import { holdKind, holdWords, isPlanSpent } from "./spent";
 import type { AiProcessing } from "../policy/airlock";
 import type { Sensitivity } from "../../../shared/boss/governance";
 import type { Backend } from "./registry";
@@ -580,12 +580,15 @@ export function evaluateBackend(env: Env, backend: Backend, taskKind: string | n
    * spent plan cannot answer anybody, and parking her request on it would only make it wait.
    */
   if (isPlanSpent(backend, now) && !req.waitOutSpentPlan) {
+    const kind = holdKind(backend);
+    const sentence = kind === "device"
+      ? `${backend.display_name} was skipped because ${holdWords(backend, now)}.`
+      : `${backend.display_name} reported that ${holdWords(backend, now)}.`;
     return refuse(
       backend.id,
       "plan_spent",
-      `${backend.display_name} reported that its plan is out of usage, so it was skipped and will be tried again in about ` +
-        `${untilWords(backend.exhausted_until as number, now)}.${backend.exhausted_reason ? ` It said: ${backend.exhausted_reason.slice(0, 160)}` : ""}`,
-      { exhausted_until: backend.exhausted_until, exhausted_reason: backend.exhausted_reason ?? null },
+      sentence,
+      { exhausted_until: backend.exhausted_until, exhausted_reason: backend.exhausted_reason ?? null, exhausted_by: kind },
     );
   }
 
