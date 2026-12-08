@@ -1,22 +1,25 @@
 #!/usr/bin/env node
 /**
  * Before every Marketplace listings run (~/bin/pnp-listings.sh): find the newest real-work photos
- * and clips, print one line Camille's run reads, and — when nothing new has come in for two weeks
- * and she has not been asked this week — put ONE item in the owner's morning email asking for more
- * (owner ruling, 1 Nov 2026; the rule is src/shared/boss/pnp/photoAsk.mjs).
+ * and clips, print one line Camille's run reads, and — when nothing new has come in for 30 days
+ * and Valerie has not been asked in the last 30 days — email Valerie (hello@porchandparty901.com)
+ * asking for her latest porch/party camera-roll photos with the direct P&P Studio upload link
+ * (owner ruling, 8 Dec 2026; kills the 1 Nov 2026 "never Valerie" rule; rule is in
+ * src/shared/boss/pnp/photoAsk.mjs).
  *
  * Read-only on both sources (P&P Studio's D1 and the P&P admin's D1). Prints only dates and counts,
  * never a file name, customer or address.
  *   exit 0  the line was printed (asked, or not due, with why)
- *   exit 2  NAMED STOP [PNP_PHOTOS_NOT_READ]: no source could be read, so nothing was asked
- * Flags: --dry-run (decide and print, write nothing).
+ *   exit 2  NAMED STOP [PNP_PHOTOS_NOT_READ] or [PNP_PHOTO_ASK_SEND_FAILED]
+ * Flags: --dry-run (decide and print, send and write nothing).
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { photoAskDue, photoAskItem, STUDIO_PHOTOS_SQL, d1Time } from "../../src/shared/boss/pnp/photoAsk.mjs";
-import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
+import { pathToFileURL } from "node:url";
+import { photoAskDue, photoAskEmail, STUDIO_PHOTOS_SQL, d1Time } from "../../src/shared/boss/pnp/photoAsk.mjs";
+import { sendAsEmployee } from "./notify.mjs";
 
 const GH = path.join(os.homedir(), "GitHub");
 const STATE = path.join(os.homedir(), ".boss-os", "pnp-listings", "photo-ask.json");
@@ -39,26 +42,48 @@ function read(src) {
   }
 }
 
-const DRY = process.argv.includes("--dry-run");
-const now = Date.now();
-const got = SOURCES.map(read);
-const ok = got.filter((g) => !g.error);
-if (!ok.length) {
-  console.log(`NAMED STOP [PNP_PHOTOS_NOT_READ]: neither photo source could be read (${got.map((g) => `${g.name}: ${g.error}`).join("; ")}); nothing was asked.`);
-  process.exit(2);
-}
-const newestOf = ok.map((g) => g.newest).filter((x) => x !== null);
-const newest = newestOf.length ? Math.max(...newestOf) : null;
-let state = {};
-try { state = JSON.parse(fs.readFileSync(STATE, "utf8")); } catch { state = {}; }
-const lastAsked = state.last_asked ? Date.parse(state.last_asked) : null;
-const due = photoAskDue({ newest, lastAsked, now });
-const day = (t) => (t === null ? "none" : new Date(t).toISOString().slice(0, 10));
-const where = got.map((g) => (g.error ? `${g.name}: not read` : `${g.name}: ${g.n} on file, newest ${day(g.newest)}`)).join("; ");
+async function main() {
+  const DRY = process.argv.includes("--dry-run");
+  const now = Date.now();
+  const got = SOURCES.map(read);
+  const ok = got.filter((g) => !g.error);
+  if (!ok.length) {
+    console.log(`NAMED STOP [PNP_PHOTOS_NOT_READ]: neither photo source could be read (${got.map((g) => `${g.name}: ${g.error}`).join("; ")}); nothing was asked.`);
+    process.exit(2);
+  }
+  const newestOf = ok.map((g) => g.newest).filter((x) => x !== null);
+  const newest = newestOf.length ? Math.max(...newestOf) : null;
+  let state = {};
+  try { state = JSON.parse(fs.readFileSync(STATE, "utf8")); } catch { state = {}; }
+  const lastAsked = state.last_asked ? Date.parse(state.last_asked) : null;
+  const due = photoAskDue({ newest, lastAsked, now });
+  const day = (t) => (t === null ? "none" : new Date(t).toISOString().slice(0, 10));
+  const where = got.map((g) => (g.error ? `${g.name}: not read` : `${g.name}: ${g.n} on file, newest ${day(g.newest)}`)).join("; ");
 
-if (due.ask && !DRY) {
-  writeMorningSection("pnp_marketplace", { decide: [photoAskItem({ days: due.days })] });
-  fs.mkdirSync(path.dirname(STATE), { recursive: true });
-  fs.writeFileSync(STATE, JSON.stringify({ last_asked: new Date(now).toISOString(), days: due.days }, null, 2));
+  if (due.ask && !DRY) {
+    const email = photoAskEmail({ days: due.days });
+    const sent = await sendAsEmployee("Noelle", {
+      to: email.to,
+      subject: email.subject,
+      text: email.text,
+      owner: { layout: "note", why: email.why },
+    });
+    if (!sent.ok) {
+      console.log(`NAMED STOP [PNP_PHOTO_ASK_SEND_FAILED]: could not email ${email.to} (${sent.error}); state not updated.`);
+      process.exit(2);
+    }
+    fs.mkdirSync(path.dirname(STATE), { recursive: true });
+    fs.writeFileSync(STATE, JSON.stringify({ last_asked: new Date(now).toISOString(), days: due.days, to: email.to, id: sent.id ?? null }, null, 2));
+  }
+  const askStatus = due.ask
+    ? (DRY ? `due (dry run, would email ${photoAskEmail({ days: due.days }).to})` : `emailed ${photoAskEmail({ days: due.days }).to}`)
+    : "not due";
+  console.log(`Newest real work: ${where}. Valerie photo ask: ${askStatus} (${due.why}).`);
 }
-console.log(`Newest real work: ${where}. Morning ask: ${due.ask ? (DRY ? "due (dry run, not written)" : "asked the owner") : "not due"} (${due.why}).`);
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  main().catch((err) => {
+    console.error(`NAMED STOP [PNP_PHOTO_ASK_FAILED]: ${err?.message ?? err}`);
+    process.exit(2);
+  });
+}

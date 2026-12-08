@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync, exist
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs
-import { VERBS, MAX_REQUESTS, shapeProblem, handle, plan, parseControl, listen, RECEIPT_VERBS } from "../scripts/ops/noelle-broker.mjs";
+import { VERBS, MAX_REQUESTS, shapeProblem, handle, plan, parseControl, listen, RECEIPT_VERBS, PNP_STUDIO_ORIGIN, callPnpStudio } from "../scripts/ops/noelle-broker.mjs";
 // @ts-expect-error plain .mjs
 import { FILE_ARGS, request, send } from "../scripts/ops/noelle-broker-client.mjs";
 // @ts-expect-error plain .mjs
@@ -235,5 +235,78 @@ describe("version receipts: every outward act carries the playbook version issue
     expect((await handle({ argv: ["brain", "spry"], files: {} }, d)).code).toBe(0);
     expect(d.calls[0]!.playbook).toBeUndefined();
     expect(RECEIPT_VERBS).toEqual(["notice", "ledger", "bet", "backlinks", "open-pr", "threads-post"]);
+  });
+});
+
+describe("pnp-studio broker verb (8 Dec 2026: full P&P Studio ownership)", () => {
+  const VALID_TOKEN = "pnp_live_token_abcdefghijklmnopqrstuvwxyz123456";
+
+  it("routes valid GET/POST/PATCH/DELETE /api/... calls through vault:run to noelle-pnp-studio.mjs", async () => {
+    const d = deps();
+    expect((await handle({ argv: ["pnp-studio", "GET", "/api/packs"], files: {} }, d)).code).toBe(0);
+    expect((await handle({ argv: ["pnp-studio", "POST", "/api/packs/make", '{"title":"Spring Porch"}'], files: {} }, d)).code).toBe(0);
+    expect((await handle({ argv: ["pnp-studio", "PATCH", "/api/posts/12", '{"caption":"Fresh porch"}'], files: {} }, d)).code).toBe(0);
+    expect((await handle({ argv: ["pnp-studio", "DELETE", "/api/posts/12"], files: {} }, d)).code).toBe(0);
+    expect(d.calls).toHaveLength(4);
+    expect(d.calls[0]!.cmd).toBe("npm");
+    expect(d.calls[0]!.args).toEqual(["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-pnp-studio.mjs", "GET", "/api/packs"]);
+    expect(d.calls[1]!.args).toEqual(["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-pnp-studio.mjs", "POST", "/api/packs/make", '{"title":"Spring Porch"}']);
+  });
+
+  it("refuses /api/auth/*, path traversal, foreign hosts, non-/api paths, bad methods, and bad JSON before anything runs", async () => {
+    const d = deps();
+    const badCalls = [
+      ["pnp-studio", "GET", "/api/auth"],
+      ["pnp-studio", "POST", "/api/auth/login", '{"user":"a"}'],
+      ["pnp-studio", "GET", "/api/AUTH/session"],
+      ["pnp-studio", "GET", "/api/../admin"],
+      ["pnp-studio", "GET", "/api/packs/../../secret"],
+      ["pnp-studio", "GET", "/api/%2e%2e/secret"],
+      ["pnp-studio", "GET", "/api/%2E%2E/auth/token"],
+      ["pnp-studio", "GET", "https://sheila.spryexecutiveos.com/api/packs"],
+      ["pnp-studio", "GET", "https://mercedes.spryexecutiveos.com/api/packs"],
+      ["pnp-studio", "GET", "//hadiyahstudio.seq-taylor.workers.dev/api/packs"],
+      ["pnp-studio", "GET", "/admin/packs"],
+      ["pnp-studio", "PUT", "/api/packs/1", "{}"],
+      ["pnp-studio", "GET", "/api/packs", '{"body":"nope"}'],
+      ["pnp-studio", "POST", "/api/packs", "{not-json"],
+    ];
+    for (const argv of badCalls) {
+      const r = await handle({ argv, files: {} }, d);
+      expect(r.code, argv.join(" ")).toBe(2);
+      expect(r.out, argv.join(" ")).toMatch(/PNP_STUDIO_REFUSED/);
+    }
+    expect(d.calls).toEqual([]);
+  });
+
+  it("attaches Authorization: Bearer ONLY to pnpstudio.spryexecutiveos.com, fails closed on missing/short token, and never leaks the token", async () => {
+    const seen: Array<{ url: string; init: RequestInit }> = [];
+    const fakeFetch = async (url: string, init: RequestInit) => {
+      seen.push({ url, init });
+      return new Response(JSON.stringify({ ok: true, echo: VALID_TOKEN }), { status: 200 });
+    };
+
+    // Missing or short token fails closed without calling fetch
+    for (const badEnv of [{}, { NOELLE_STUDIO_TOKEN: "" }, { NOELLE_STUDIO_TOKEN: "short-token-31-chars-1234567890" }]) {
+      const r = await callPnpStudio({ method: "GET", path: "/api/packs" }, { env: badEnv, fetchImpl: fakeFetch });
+      expect(r.code).toBe(2);
+      expect(r.out).toMatch(/PNP_STUDIO_NO_TOKEN/);
+    }
+    expect(seen).toHaveLength(0);
+
+    // Valid token sends Authorization: Bearer to hardcoded pnpstudio.spryexecutiveos.com and redacts any token in output
+    const ok = await callPnpStudio(
+      { method: "POST", path: "/api/packs", body: '{"title":"Spring Porch"}' },
+      { env: { NOELLE_STUDIO_TOKEN: VALID_TOKEN }, fetchImpl: fakeFetch },
+    );
+    expect(ok.code).toBe(0);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]!.url).toBe(`${PNP_STUDIO_ORIGIN}/api/packs`);
+    expect(new URL(seen[0]!.url).hostname).toBe("pnpstudio.spryexecutiveos.com");
+    expect((seen[0]!.init.headers as Record<string, string>).Authorization).toBe(`Bearer ${VALID_TOKEN}`);
+    expect(seen[0]!.init.method).toBe("POST");
+    expect(ok.out).not.toContain(VALID_TOKEN);
+    expect(ok.out).toContain("[REDACTED]");
+    expect(ok.out).toMatch(/OUTPUT 1 pnp-studio POST \/api\/packs \(200\)/);
   });
 });

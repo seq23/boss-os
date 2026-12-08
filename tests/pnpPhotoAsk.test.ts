@@ -1,38 +1,50 @@
 /**
- * MARKETPLACE LISTINGS USE OUR REAL WORK (owner ruling, 1 Nov 2026): when nothing new has come in for
- * two weeks, ask the owner once in the morning email — at most once a week — and never otherwise.
+ * MONTHLY REAL-WORK PHOTO ASK TO VALERIE (owner ruling, 8 Dec 2026 — kills the 1 Nov 2026 "never
+ * Valerie" / weekly Sequoia Decide-item rule): when nothing new has come in for 30 days, email
+ * Valerie (hello@porchandparty901.com) at most once a month with the direct P&P Studio upload link.
  */
 import { describe, expect, it } from "vitest";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { photoAskDue, photoAskItem, STUDIO_PHOTOS_SQL, d1Time } from "../src/shared/boss/pnp/photoAsk.mjs";
-import { readMorningSections, writeMorningSection } from "../src/shared/boss/mail/morning.mjs";
+import {
+  NOTHING_NEW_DAYS,
+  ASK_EVERY_DAYS,
+  PHOTO_ASK_TO,
+  STUDIO_URL,
+  photoAskDue,
+  photoAskEmail,
+  STUDIO_PHOTOS_SQL,
+  d1Time,
+} from "../src/shared/boss/pnp/photoAsk.mjs";
 
 const DAY = 86_400_000;
-const now = Date.parse("2026-11-20T20:00:00Z");
+const now = Date.parse("2026-12-08T20:00:00Z");
 
-describe("the Marketplace photo ask", () => {
-  it("asks only after two weeks with nothing new, and at most once a week, and the item reaches the morning email", () => {
-    expect(photoAskDue({ newest: now - 13 * DAY, lastAsked: null, now }).ask).toBe(false);
-    expect(photoAskDue({ newest: now - 14 * DAY, lastAsked: null, now }).ask).toBe(true);
+describe("the monthly Porch & Party photo ask to Valerie", () => {
+  it("uses a 30-day cadence (NOTHING_NEW_DAYS = 30, ASK_EVERY_DAYS = 30) and targets hello@porchandparty901.com", () => {
+    expect(NOTHING_NEW_DAYS).toBe(30);
+    expect(ASK_EVERY_DAYS).toBe(30);
+    expect(PHOTO_ASK_TO).toBe("hello@porchandparty901.com");
+
+    expect(photoAskDue({ newest: now - 29 * DAY, lastAsked: null, now }).ask).toBe(false);
+    expect(photoAskDue({ newest: now - 30 * DAY, lastAsked: null, now }).ask).toBe(true);
     expect(photoAskDue({ newest: null, lastAsked: null, now }).ask).toBe(true);
-    expect(photoAskDue({ newest: now - 30 * DAY, lastAsked: now - 6 * DAY, now }).ask).toBe(false);
-    expect(photoAskDue({ newest: now - 30 * DAY, lastAsked: now - 7 * DAY, now }).ask).toBe(true);
-    const dir = mkdtempSync(join(tmpdir(), "photo-ask-"));
-    writeMorningSection("pnp_marketplace", { decide: [photoAskItem({ days: 16 })] }, { dir, now });
-    const { sections, skipped } = readMorningSections({ dir, now: now + 10 * 3_600_000 });
-    expect(skipped).toEqual([]);
-    expect(sections.pnp_marketplace!.decide![0]!.body).toContain("16 days");
-    expect(sections.pnp_marketplace!.decide![0]!.body).not.toMatch(/Valerie/);
+    expect(photoAskDue({ newest: now - 45 * DAY, lastAsked: now - 29 * DAY, now }).ask).toBe(false);
+    expect(photoAskDue({ newest: now - 45 * DAY, lastAsked: now - 30 * DAY, now }).ask).toBe(true);
+
+    const email = photoAskEmail({ days: 34 });
+    expect(email.to).toBe("hello@porchandparty901.com");
+    expect(email.subject).toMatch(/camera roll/i);
+    expect(email.text).toMatch(/Valerie/);
+    expect(email.text).toContain("34 days");
+    expect(email.text).toContain(STUDIO_URL);
+    expect(email.text).toMatch(/AI-generated/i);
   });
 });
 
 /**
  * A PHOTO SET IS REAL WORK (13 Nov 2026). P&P Studio's photo sets (`pack_photos`) were not counted, so
- * the newest real work read 24 Oct when photos had come in on 12 Nov, and she was about to be asked
- * again. The job's own SQL is run here against P&P Studio's table shapes (creator-studios migrations
- * 0001, 0020 and 0043), then judged by the job's own rule.
+ * the newest real work read stale even when photos had just come in. The job's own SQL is run here
+ * against P&P Studio's table shapes (creator-studios migrations 0001, 0020 and 0043), then judged
+ * by the job's own 30-day rule.
  */
 describe("P&P Studio photo sets count as new real work", () => {
   const studio = (rows: { assets?: string[]; clips?: string[]; sets?: [string, string, string?][] }) => {
@@ -49,20 +61,20 @@ describe("P&P Studio photo sets count as new real work", () => {
     return { n: Number(r.n), newest: d1Time(r.newest) };
   };
   const old = "2026-10-24T15:00:00.000Z";
-  it("a photo set uploaded within two weeks → no ask", () => {
-    const got = studio({ assets: [old], clips: ["2026-10-20 12:00:00"], sets: [["uploaded", "2026-11-12T18:30:00.000Z"]] });
+  it("a photo set uploaded within 30 days → no ask", () => {
+    const got = studio({ assets: [old], clips: ["2026-10-20 12:00:00"], sets: [["uploaded", "2026-11-20T18:30:00.000Z"]] });
     expect(got.n).toBe(3);
-    expect(got.newest).toBe(Date.parse("2026-11-12T18:30:00.000Z"));
+    expect(got.newest).toBe(Date.parse("2026-11-20T18:30:00.000Z"));
     expect(photoAskDue({ newest: got.newest, lastAsked: null, now }).ask).toBe(false);
   });
   it("negative: with no recent photo set the same shelf IS asked about; a set still uploading does not count", () => {
     expect(photoAskDue({ newest: studio({ assets: [old] }).newest, lastAsked: null, now }).ask).toBe(true);
-    const half = studio({ assets: [old], sets: [["uploading", "2026-11-12T18:30:00.000Z"], ["failed", "2026-11-13T09:00:00.000Z"]] });
+    const half = studio({ assets: [old], sets: [["uploading", "2026-11-20T18:30:00.000Z"], ["failed", "2026-11-21T09:00:00.000Z"]] });
     expect(half.n).toBe(1);
     expect(photoAskDue({ newest: half.newest, lastAsked: null, now }).ask).toBe(true);
   });
-  it("a content-engine carousel (made_by engine, 20 Nov 2026) is not real work: she is still asked", () => {
-    const got = studio({ assets: [old], sets: [["uploaded", "2026-11-12T18:30:00.000Z", "engine"]] });
+  it("a content-engine carousel (made_by engine, 20 Nov 2026) is not real work: Valerie is still asked", () => {
+    const got = studio({ assets: [old], sets: [["uploaded", "2026-11-20T18:30:00.000Z", "engine"]] });
     expect(got.n).toBe(1);
     expect(photoAskDue({ newest: got.newest, lastAsked: null, now }).ask).toBe(true);
   });

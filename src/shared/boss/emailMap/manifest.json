@@ -335,6 +335,18 @@
       "code": [{ "repo": "~/bin", "paths": ["pnp-listings.sh"] }]
     },
     {
+      "id": "pnp-photo-ask", "business": "porch-and-party",
+      "what": "Monthly check-in asking Valerie for her latest Porch & Party camera-roll photos with the P&P Studio upload link",
+      "name": "Monthly Valerie photo ask",
+      "sender": "Noelle", "owner": "Noelle",
+      "from": "Noelle · Boss OS <noelle@sequoiataylor.com>", "to": "Valerie",
+      "when": "At most once every 30 days, when no real job photos have come in for 30 days",
+      "runs": "mac", "trigger": "Runs before the daily Marketplace listings job",
+      "pause": "Pause the Porch & Party Marketplace listings job on the Mac",
+      "launchd": ["com.seq.boss-fb-renew"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/pnp-photo-ask.mjs", "src/shared/boss/pnp/photoAsk.mjs"] }]
+    },
+    {
       "id": "pnp-valerie-todo", "business": "porch-and-party",
       "what": "Valerie's 7 AM to-do; on Mondays the same email carries \"Your week\"",
       "name": "Valerie's to-do",
