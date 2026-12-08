@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { provisionLocalD1, queryLocalD1 } from "./support/provision";
 import { unlock, tab, expectNoSidewaysScroll, PHONE, LAPTOP } from "./support/boss";
+
+const BUSINESS_MAP = JSON.parse(readFileSync(new URL("../src/shared/boss/business-map.json", import.meta.url), "utf8")) as {
+  agents: Array<{ name: string; status: string; trigger?: string }>;
+};
+const NOELLE_MAP = BUSINESS_MAP.agents.find((a) => a.name === "Noelle");
 
 /**
  * YOUR TEAM AND ONE PAGE PER EMPLOYEE — Builder U, approved 23 Oct 2026 (boards 7 + 8).

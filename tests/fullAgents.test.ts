@@ -17,6 +17,11 @@ describe("the full-agent list", () => {
     for (const caps of Object.values(FULL_AGENTS.agents)) {
       expect(Object.keys(caps).sort()).toEqual(FULL_AGENTS.capabilities.map((c: { id: string }) => c.id).sort());
     }
+    const missing = missingCapabilities();
+    expect(missing.map((m: { agent: string; id: string }) => `${m.agent}.${m.id}`)).toEqual([
+      "Noelle.signed_in_browser",
+      "Simone.signed_in_browser",
+    ]);
     const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-05" } });
     expect(run.status).toBe(0);
     expect(run.stdout).toMatch(/OUTPUT 20 capabilities checked across 2 full agents; \d+ missing, none past due/);
