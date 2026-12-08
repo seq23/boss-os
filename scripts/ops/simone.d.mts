@@ -15,14 +15,25 @@ export function salvageHandoff(directive: string, call: Pick<SimoneCall, 'roster
 export function simoneMemory(home: string): Promise<string>;
 export const SIMONE_TOOLS: readonly string[];
 export function childEnvironment(env: NodeJS.ProcessEnv, home: string, settings: string, promptFile: string): NodeJS.ProcessEnv;
+export function claudeStreamLimit(log: string): boolean;
+export function isCodexUsageLimit(stdout: string, stderr?: string): boolean;
 export function launcherStop(result: {
   code: number | null;
   out?: string;
   err?: string;
+  log?: string;
   timedOut?: boolean;
   unavailable?: string | null;
-  codexLimit?: { resets: string } | null;
+  codexLimit?: { resets: string } | boolean | null;
+  claudeLimit?: boolean;
 }): string | null;
+export function runOnCodex(options: {
+  home: string;
+  work: string;
+  socket: string;
+  prompt: string;
+  execImpl?: (file: string, args: string[], options: Record<string, unknown>) => Promise<{ stdout: string; stderr: string }> & { child?: { stdin?: { on: (e: string, cb: () => void) => void; end: (s: string) => void } } };
+}): Promise<SimoneAttempt>;
 
 interface SimoneAttempt {
   log: string;

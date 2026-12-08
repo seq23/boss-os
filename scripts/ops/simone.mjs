@@ -6,7 +6,8 @@ import { promisify } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { bossMachine, endVerdict, untrusted } from "./noelle.mjs";
+import { bossMachine, endVerdict, sessionLimit, untrusted } from "./noelle.mjs";
+import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
 import { runAs } from "./lib/ai-run.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
@@ -132,10 +133,49 @@ export function childEnvironment(env, home, settings, promptFile) {
 const namedStop = (text) => String(text ?? "").match(/^\s*NAMED STOP \[([A-Z0-9_]{1,50})\]/m)?.[1] ?? null;
 const usageLimit = (code) => code === "CLAUDE_LIMIT" || code === "CODEX_LIMIT";
 
-export function launcherStop({ code, out, err, timedOut, unavailable, codexLimit }) {
+export function claudeStreamLimit(log) {
+  const text = String(log ?? "");
+  if (!text.trim()) return false;
+  if (sessionLimit(text)) return true;
+  let rateLimitHit = false;
+  let hasCleanSuccess = false;
+  for (const line of text.split("\n")) {
+    if (!line.trim().startsWith("{")) continue;
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (event.type === "result") {
+      const subtype = String(event.subtype ?? "");
+      const err = typeof event.error === "string" ? event.error : JSON.stringify(event.error ?? "");
+      const resultText = typeof event.result === "string" ? event.result : "";
+      if (/usage_limit_reached/i.test(subtype) || /usage_limit_reached/i.test(err)) return true;
+      if (event.is_error || (Number(event.num_turns) || 0) <= 1) {
+        if (/usage_limit_reached/i.test(resultText) || detectUsageLimit({ stdout: resultText }).limited) return true;
+      }
+      if (!event.is_error && subtype === "success" && resultText.trim()) hasCleanSuccess = true;
+    } else if (event.type === "error") {
+      const errText = typeof event.error === "string" ? event.error : JSON.stringify(event.error ?? event.message ?? "");
+      if (/usage_limit_reached/i.test(errText) || detectUsageLimit({ stdout: errText }).limited) return true;
+    } else if (event.type === "rate_limit_event" && event.rate_limit_info?.status === "rejected") {
+      rateLimitHit = true;
+    } else if (event.type === "assistant" && (event.error === "rate_limit" || event.error === "usage_limit_reached")) {
+      rateLimitHit = true;
+    }
+  }
+  return rateLimitHit && !hasCleanSuccess;
+}
+
+export function isCodexUsageLimit(stdout, stderr = "") {
+  const combined = `${stdout ?? ""}\n${stderr ?? ""}`;
+  if (/usage_limit_reached|usage limit|hit your (?:[\w -]{0,20})?limit|rate[- ]limit|quota exceeded|insufficient[_ ]quota|resets at\b/i.test(combined)) {
+    return true;
+  }
+  return detectUsageLimit({ stdout, stderr }).limited;
+}
+
+export function launcherStop({ code, out, err, log, timedOut, unavailable, codexLimit, claudeLimit }) {
   if (timedOut) return "RUN_TIMED_OUT";
   if (unavailable) return unavailable;
-  if (code === CLAUDE_LIMIT_EXIT) return "CLAUDE_LIMIT";
+  if (code === CLAUDE_LIMIT_EXIT || claudeLimit || (log && claudeStreamLimit(log))) return "CLAUDE_LIMIT";
   if (codexLimit) return "CODEX_LIMIT";
   if (code === 0) return null;
   return namedStop(err) ?? namedStop(out) ?? (code === CODEX_LIMIT_EXIT ? "CODEX_LIMIT" : `RUN_EXIT_${code ?? "UNKNOWN"}`);
@@ -197,12 +237,28 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
       return { state: "retry", code: "HANDOFF_UNAVAILABLE", id: call.id };
     }
     const prompt = simonePrompt(call);
-    let attempt = await run(call, prompt).catch(failedRun);
-    if (!attempt.successful && !usageLimit(attempt.stop) && !attempt.receipts?.length && !completedTools(attempt.log).length && fallback) {
-      attempt = await fallback(call, prompt).catch(failedRun);
+    let primary = await run(call, prompt).catch(failedRun);
+    if (!usageLimit(primary.stop) && !primary.receipts?.length && !completedTools(primary.log).length && claudeStreamLimit(primary.log)) {
+      primary = { ...primary, successful: false, stop: "CLAUDE_LIMIT" };
+    }
+    let attempt = primary;
+    if (!primary.successful && !usageLimit(primary.stop) && !primary.receipts?.length && !completedTools(primary.log).length && fallback) {
+      const secondary = await fallback(call, prompt).catch(failedRun);
+      if (secondary.successful || secondary.receipts?.length || completedTools(secondary.log).length) {
+        attempt = secondary;
+      } else {
+        const stop = usageLimit(primary.stop) ? primary.stop
+          : usageLimit(secondary.stop) ? secondary.stop
+          : (secondary.stop ?? primary.stop);
+        const log = [primary.log, secondary.log].filter((s) => typeof s === "string" && s.trim()).join("\n");
+        console.error(`[simone] primary (${primary.stop ?? "unknown"}) and fallback (${secondary.stop ?? "unknown"}) both failed`);
+        attempt = { ...secondary, log, stop };
+      }
     }
     const { log, successful, receipts = [] } = attempt;
-    const verdict = endVerdict({ log, limited: attempt.stop === "CLAUDE_LIMIT", stop: attempt.stop });
+    const verdict = usageLimit(attempt.stop)
+      ? { ok: false, code: attempt.stop, reply: "" }
+      : endVerdict({ log, stop: attempt.stop });
     work = [...completedTools(log), ...receipts].slice(0, 100);
     let reply = verdict.reply;
     let assignments = [];
@@ -302,7 +358,9 @@ async function runAgent(call, prompt, api, provider = "claude") {
       cwd: work, out: sessionLog, timeoutMin: 60,
       env: childEnvironment(process.env, home, settings, promptFile),
     });
-    return { log: await readFile(sessionLog, "utf8"), successful: result.code === 0, receipts: [...tools.receipts], stop: launcherStop(result) };
+    const log = await readFile(sessionLog, "utf8");
+    const stop = launcherStop({ ...result, log });
+    return { log, successful: result.code === 0 && !stop, receipts: [...tools.receipts], stop };
   } finally {
     await tools.close();
   }
@@ -336,27 +394,33 @@ export function codexWebReceipts(log) {
   return [...receipts].map(() => "WebSearch").slice(0, 100);
 }
 
-async function runOnCodex({ home, work, socket, prompt }) {
+export async function runOnCodex({ home, work, socket, prompt, execImpl = runFile }) {
   const output = join(work, "codex-result");
+  const logFile = join(work, "codex.log");
+  const writeCodexLog = (entry) => writeFile(logFile, entry, { mode: 0o600 }).catch(() => {});
   const env = { HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin" };
   const options = { cwd: work, env, timeout: 10_000 };
-  const status = await runFile("codex", ["login", "status"], options).catch((error) => {
+  const status = await execImpl("codex", ["login", "status"], options).catch(async (error) => {
+    await writeCodexLog(`[login status error code=${error.code ?? "UNKNOWN"}]\nstdout:\n${error.stdout ?? ""}\nstderr:\n${error.stderr ?? ""}\n`);
     // The CLI exits 1 when logged out.
     if (error.code === 1 && /not logged in/i.test(`${error.stdout}\n${error.stderr}`)) return error;
     if (error.code === "ENOENT") throw new Error("NAMED STOP [CODEX_UNAVAILABLE] the Codex CLI could not start");
     throw error;
   });
-  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) return stoppedRun("CODEX_NOT_SIGNED_IN");
-  const running = runFile("codex", codexAgentArgs(output, socket), {
+  if (!/chatgpt/i.test(`${status.stdout}\n${status.stderr}`)) {
+    await writeCodexLog(`[login status not signed in]\nstdout:\n${status.stdout ?? ""}\nstderr:\n${status.stderr ?? ""}\n`);
+    return stoppedRun("CODEX_NOT_SIGNED_IN");
+  }
+  const running = execImpl("codex", codexAgentArgs(output, socket), {
     ...options, timeout: 45 * 60_000, maxBuffer: 8 * 1024 * 1024,
   });
-  running.child.stdin.on("error", () => { /* The exec result reports why the child exited. */ });
-  running.child.stdin.end(prompt);
+  running.child?.stdin?.on("error", () => { /* The exec result reports why the child exited. */ });
+  running.child?.stdin?.end(prompt);
   const launched = await running.then(
-    ({ stdout }) => ({ stdout, stop: null }),
+    ({ stdout = "", stderr = "" }) => ({ stdout, stderr, code: 0, stop: null }),
     (error) => {
-      const { code, stdout = "", stderr } = error;
-      const limit = /usage_limit_reached|you['’]ve hit your usage limit/i.test(`${stdout}\n${stderr ?? ""}`);
+      const { code, stdout = "", stderr = "" } = error;
+      const limit = isCodexUsageLimit(stdout, stderr);
       const unavailable = code === "ENOENT" ? "CODEX_UNAVAILABLE" : null;
       const stop = launcherStop({
         code: typeof code === "number" ? code : null,
@@ -366,8 +430,11 @@ async function runOnCodex({ home, work, socket, prompt }) {
         unavailable,
         codexLimit: limit,
       });
-      return { stdout, stop };
+      return { stdout, stderr, code: typeof code === "number" ? code : null, stop };
     },
+  );
+  await writeCodexLog(
+    `[codex exec code=${launched.code ?? "UNKNOWN"} stop=${launched.stop ?? "none"}]\nstdout:\n${launched.stdout}\nstderr:\n${launched.stderr}\n`,
   );
   const receipts = codexWebReceipts(launched.stdout);
   if (launched.stop) return { ...stoppedRun(launched.stop), receipts };
@@ -375,7 +442,10 @@ async function runOnCodex({ home, work, socket, prompt }) {
     if (error.code === "ENOENT") return "";
     throw error;
   });
-  if (!text.trim()) return { ...stoppedRun("CODEX_NO_OUTPUT"), receipts };
+  if (!text.trim()) {
+    const stop = isCodexUsageLimit(launched.stdout, launched.stderr) ? "CODEX_LIMIT" : "CODEX_NO_OUTPUT";
+    return { ...stoppedRun(stop), receipts };
+  }
   return {
     log: JSON.stringify({ type: "result", subtype: "success", result: text }),
     successful: true,
