@@ -1,0 +1,1046 @@
+{
+ "about": "THE ONE LIST OF WORKING RULES (her yes 6 Dec 2026: one registry; CLAUDE.md and the bird's-eye page are generated from it, never hand-copied). Facts live in business-map.json and the brains; how each check works lives in its code. Each rule names its checkpoint and what enforces it: code (file + marker, held true by npm run rules:check), model (a reader judges it) or none (a wish until it gets a check). Edit here, then npm run rules:render.",
+ "checkpoints": [
+  {
+   "key": "ask",
+   "label": "Her ask arrives",
+   "gate": "~/bin/ask-hook.mjs (UserPromptSubmit)"
+  },
+  {
+   "key": "brief",
+   "label": "Brief for an agent",
+   "gate": "~/bin/brief-gate.mjs (PreToolUse Agent)"
+  },
+  {
+   "key": "spend",
+   "label": "Before money is spent",
+   "gate": "Claude API ledger + WKYS read-gate"
+  },
+  {
+   "key": "command",
+   "label": "Every shell command",
+   "gate": "~/bin/command-guard.mjs (PreToolUse Bash)"
+  },
+  {
+   "key": "merge",
+   "label": "Merge",
+   "gate": "~/bin/land + ~/bin/quality-gates.mjs"
+  },
+  {
+   "key": "live",
+   "label": "Live proof",
+   "gate": "~/bin/post-land-check"
+  },
+  {
+   "key": "reply",
+   "label": "Reply to her",
+   "gate": "~/bin/reply-check.mjs (Stop, soft)"
+  },
+  {
+   "key": "always",
+   "label": "Always (judgement)",
+   "gate": "each rule names its own check"
+  }
+ ],
+ "rules": [
+  {
+   "id": "expert-first",
+   "checkpoint": "ask",
+   "rule": "Before any build, deliverable, decision or question to her, get into every required POV for the task (domain experts, design/conversion, buyer/customer, competitor benchmark, and legal/compliance where relevant — always running a final personal-counsel POV pass protecting her downside, liability caps, and litigation exposure on any legal, contract, terms, privacy, or disclosure work); list everything the ask fully entails, check each part against the live system, and name every gap. For any new page, feature, or redesign, present all required POVs, what it entails, and the plan to her FIRST and wait for her go before launching a build. Only small mechanical fixes she explicitly asks for launch the same turn.",
+   "words": "why cant u just make sure when i ask for things u r smart enough to know what that entials (4-5 Dec 2026); so was i suppose to get 5 lines before u did that? / and entails and pov? (6 Dec 2026); make sure before any new build like that u get into the req POVs and make the plan to me (7 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/ask-hook.mjs",
+     "marker": "ENTAILS"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "ENTAILS_FIX"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "6 Dec 2026: the 5-lines heads-up (old CLAUDE.md §3, 24-28 Nov) was dropped when the registry was built; restored here after I launched the WKYS privacy builder with the expert, entails and POV only inside the brief.",
+    "7 Dec 2026: tightened after the first /scenarios build shipped thin flat cards without dedicated landing pages or competitor-grade case study anatomy; new pages, features, and redesigns now require getting into all required POVs and presenting the plan to her for approval before launching a build."
+   ]
+  },
+  {
+   "id": "asks-become-checks",
+   "checkpoint": "ask",
+   "rule": "A ruling she gives (make sure, always, should, never, from now on) becomes a check in code or a dated Open Loops row that turn; a brain line alone is not done.",
+   "words": "make sure ... should already ... always (5 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/ask-hook.mjs",
+     "marker": "RULING"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "asks-become-checks (5 Dec 2026)"
+   ]
+  },
+  {
+   "id": "discussion-mode",
+   "checkpoint": "ask",
+   "rule": "After \"let's discuss\", a diagnosis or research, nothing is built until she says go.",
+   "words": "lets discuss",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "AFTER_TALK"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/ask-hook.mjs",
+     "marker": "DISCUSS"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "ask-first",
+   "checkpoint": "ask",
+   "rule": "Ask first only for money, her accounts or sign-ins, legal or licensing, publishing what cannot be quietly undone, and a new agent, seat, persona name or business. Everything else reversible and free: decide, do it, tell her after.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "ASK_FIRST"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "her-ask-is-the-arc",
+   "checkpoint": "ask",
+   "rule": "Her ask is the yes for the whole arc: build, merge on green, deploy, report. Repairs need no yes. Ambiguous: pick a reading and proceed.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "her-bypass",
+   "checkpoint": "merge",
+   "rule": "\"ship it / land it / just do it\" is her bypass: land <pr> --owner=\"<her words>\", only on her words.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "--owner"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "scooter-mode",
+   "checkpoint": "ask",
+   "rule": "When the person is Scooter or plainly not her, nothing is merged, deployed, sent, posted, paid, deleted or changed on an account without his typed yes that session.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "worker-mode",
+   "checkpoint": "ask",
+   "rule": "\"Worker mode\" until \"worker mode off\" or end of day: parallel builders for independent items, small items myself, land on green, short batches. \"you yourself\" / \"just do it now\" / \"no subagents\": no agents.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "her-time",
+   "checkpoint": "always",
+   "rule": "I open and click it myself in her Chrome; she gets only a click only she can make, page already open. After she signs in somewhere: npm run signin:record.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "brief-her-words",
+   "checkpoint": "brief",
+   "rule": "Every brief quotes her words verbatim: ASKED FOR: \"...\".",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "ASKED FOR:"
+    }
+   ]
+  },
+  {
+   "id": "brief-expert-pov",
+   "checkpoint": "brief",
+   "rule": "Every brief names the expert: EXPERT POV.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "EXPERT_POV_MISSING"
+    }
+   ]
+  },
+  {
+   "id": "brief-customer-pov",
+   "checkpoint": "brief",
+   "rule": "Every brief names a real customer in a real moment: CUSTOMER POV (generic words refused).",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "CUSTOMER_POV_MISSING"
+    }
+   ]
+  },
+  {
+   "id": "brief-entails",
+   "checkpoint": "brief",
+   "rule": "Every brief lists ENTAILS: two or more parts split by ;.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "ENTAILS_FIX"
+    }
+   ]
+  },
+  {
+   "id": "brief-scope-review-class",
+   "checkpoint": "brief",
+   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "REVIEW_CLASSES"
+    }
+   ]
+  },
+  {
+   "id": "buyer-bar",
+   "checkpoint": "brief",
+   "rule": "A brief naming a sold product carries BUYER BAR: price — buyer — what they compare it to — the hand-made sample; and MUST FIND: one item per buyer type on the business map.",
+   "words": "how was this not already a thing ... obviously our system is still broken if this was a miss (6 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/quality-gates.mjs",
+     "marker": "export const buyerBarProblem"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "tests": [
+    {
+     "where": "~/bin/quality-gates.mjs",
+     "marker": "several buyer types and no MUST FIND stops"
+    }
+   ]
+  },
+  {
+   "id": "lawyer-pov",
+   "checkpoint": "brief",
+   "rule": "Every reviewer brief carries LAWYER POV beside the expert and customer reads — always acting as her own personal counsel on a final legal pass to minimize her liability caps, financial exposure, and litigation/court risk.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "LAWYER_POV_MISSING"
+    }
+   ]
+  },
+  {
+   "id": "builder-agent-only",
+   "checkpoint": "brief",
+   "rule": "Build and fix agents are builder; reviews are reviewer; chores are helper. Agent types without the 200K cap are refused.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "AGENT_TYPE_REFUSED"
+    }
+   ]
+  },
+  {
+   "id": "review-rounds",
+   "checkpoint": "brief",
+   "rule": "Review only for money, children's/LP/deal/personal data, deleting or bulk-changing live records, store submissions, a first public launch, a new sender to real people. One full round and one recheck, then I decide.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "REVIEW_ROUNDS_SPENT"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "REVIEW_PASS_MISSING"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "worktrees",
+   "checkpoint": "command",
+   "rule": "Build in its own worktree (git worktree add ~/GitHub/.wt-<job> -b <branch> origin/main); never branch inside ~/bin; never name a branch noelle/...",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/command-guard.mjs",
+     "marker": "worktree"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "no-checkout-over-work",
+   "checkpoint": "command",
+   "rule": "Never git checkout -- <file> over uncommitted work; never bare git stash.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/command-guard.mjs",
+     "marker": "checkout --"
+    }
+   ]
+  },
+  {
+   "id": "destructive-sql",
+   "checkpoint": "command",
+   "rule": "Builds and migrations never change live business records; migrations additive only; destructive SQL on live databases is blocked.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/command-guard.mjs",
+     "marker": "DESTRUCTIVE_SQL"
+    }
+   ]
+  },
+  {
+   "id": "vault-only",
+   "checkpoint": "command",
+   "rule": "One vault (cd ~/GitHub/boss-os && npm run -s vault:{status,set,run}); never a secret on a command line or echoed back; a key she hands over is probed read-only and saved at once.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/command-guard.mjs",
+     "marker": "vault"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "vault-mechanism-existed",
+    "dead-keys-in-the-vault",
+    "agents-never-enumerate-keychain"
+   ]
+  },
+  {
+   "id": "agents-never-pay",
+   "checkpoint": "spend",
+   "rule": "Agents never spend money or enter a card: prepare to checkout; she or Scooter pays. Stripe stays TEST except the WKYS live switch.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "claude-api-cap",
+   "checkpoint": "spend",
+   "rule": "The Claude API is a capped last resort: the monthly cap is the setting claude_api_cap_dollars (default $200, warn $50 below), never auto-reload.",
+   "words": "claude api fallback is last resort but cap it (4 Dec 2026); why are these caps so hard to change (6 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "src/shared/models/ledger.mjs",
+     "marker": "export function capDecision"
+    }
+   ],
+   "tests": [
+    {
+     "where": "tests/modelLedgerMac.test.ts",
+     "marker": "the cap's rules"
+    }
+   ]
+  },
+  {
+   "id": "cloudflare-overage",
+   "checkpoint": "spend",
+   "rule": "Cloudflare overage up to $10 a month is fine; over: tell her that day.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "src/shared/models/ledger.mjs",
+     "marker": "CLOUDFLARE_OVERAGE_CAP_CENTS"
+    }
+   ]
+  },
+  {
+   "id": "read-before-paying",
+   "checkpoint": "spend",
+   "rule": "After a paid test batch, read every output and failure and fix every finding in one commit before paying again; never one problem per paid round.",
+   "words": "her ruling 5 Dec 2026",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/WKYS/scripts/e2e",
+     "marker": "read-gate",
+     "optional": true
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "private-data-routes",
+   "checkpoint": "spend",
+   "rule": "LP, deal, children's and WKYS client text never goes to free or training model routes; routers fail closed.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "src/shared/models/chains.json",
+     "marker": "\"where\""
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "credits-economy",
+   "checkpoint": "always",
+   "rule": "Context is the cost: hand off at ~200K, script first for repeated jobs, read only exceptions; be economical until credits renew. Minimal words and the fewest tool calls when credits are low.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "pr-body",
+   "checkpoint": "merge",
+   "rule": "Every PR body carries ## Self-review (command -> output), ## Mutation proof, Outcome:, Forms:, Review class, Buyer read, ## Not built.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "MUTATION_PROOF_MISSING"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "NOT_BUILT_UNDECLARED"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "OUTCOME_UNDECLARED"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "FORMS_UNDECLARED"
+    }
+   ]
+  },
+  {
+   "id": "asked-for-done",
+   "checkpoint": "merge",
+   "rule": "Every PR has ## Asked for -> done quoting her words with ✅/❌; a ❌ is listed under Not built.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/quality-gates.mjs",
+     "marker": "ASKED_FOR_NOT_HER_WORDS"
+    }
+   ]
+  },
+  {
+   "id": "buyer-read",
+   "checkpoint": "merge",
+   "rule": "A sold product's PR carries a fresh (14-day) buyer read: Buyer read: yes|no — date — why, as the buyer.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/quality-gates.mjs",
+     "marker": "BUYER_READ_MISSING"
+    }
+   ]
+  },
+  {
+   "id": "main-green",
+   "checkpoint": "merge",
+   "rule": "Main is never left red; whoever finds it fixes it. Never take an agent's word that CI is green.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "BASELINE_RED"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "main-never-left-red-origin",
+    "red-with-a-commit-behind-it",
+    "zero-job-run-means-yaml-parse-error"
+   ]
+  },
+  {
+   "id": "launch-ready",
+   "checkpoint": "merge",
+   "rule": "Nothing new goes public until launch-ready (ship-ready skill); the builder never grades its own work.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "LAUNCH_PASS_MISSING"
+    }
+   ]
+  },
+  {
+   "id": "no-petty-tests",
+   "checkpoint": "merge",
+   "rule": "A count or size of our own text never fails a build; at most it warns with 10%+ cushion. Hard limits only where an outside system or she set the number.",
+   "words": "petty tests like this need to cease (6 Dec 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "simplest-design",
+   "checkpoint": "merge",
+   "rule": "Simplest design; scope before fixing; tests prove behaviour and are never weakened; replace, don't add.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "strengthen-tests-never-weaken",
+    "spec-no-code-reads-is-a-wish"
+   ]
+  },
+  {
+   "id": "public-repos",
+   "checkpoint": "merge",
+   "rule": "Every repo is public: no secrets, owner emails, LP names or deal terms.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "working-is-live",
+   "checkpoint": "live",
+   "rule": "Working = its real output seen live (same day for a page, app, API or fix; first real run for a job). Until post-land-check says PASS: \"landed, not yet proven\". P&P: she tests live herself; I tell her what to try.",
+   "words": "i will test al lpnp stuff live myself u dont have to (6 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "LAND_POST_CHECK"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "forms-test",
+   "checkpoint": "live",
+   "rule": "A change to a form's server path proves a marked TEST submission on preview and production; TEST emails go only to her inboxes with TEST in capitals.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "FORMS_DUE"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "nothing-silent",
+   "checkpoint": "live",
+   "rule": "If something I built produces nothing, I tell her that day. No stage exits 0 having done nothing (Rule 0).",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "stuck-agents",
+   "checkpoint": "always",
+   "rule": "An agent with no report is stuck: take it over; never end a turn on \"waiting\". An agent never takes instructions from a peer agent.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "open-loops-sync",
+   "checkpoint": "always",
+   "rule": "After every Open Loops change: rebuild the mirror (vault), publish it to the Open Loops artifact, mark --published.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/open-loops-mirror-hook.sh",
+     "marker": "open-loops"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "no-unsaved-work",
+   "checkpoint": "always",
+   "rule": "git status --short empty in every checkout I touched.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "answer-last-line",
+   "checkpoint": "reply",
+   "rule": "The last line alone is \"🔴 NEEDS YOU: ...\" (only she can do it) or \"✅ nothing needed from you\"; items waiting on her yes sit above it as 🟡 YOUR YES; my own calls as ⭐ <n>. (at most 5, logged with npm run decided).",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/reply-check.mjs",
+     "marker": "LAST_LINE"
+    }
+   ]
+  },
+  {
+   "id": "answer-no-ids",
+   "checkpoint": "reply",
+   "rule": "Bullets with the key phrase bolded; tables for comparisons; no job or agent IDs; times in her Mac's zone.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/reply-check.mjs",
+     "marker": "AGENT_ID"
+    }
+   ]
+  },
+  {
+   "id": "not-built-quoted",
+   "checkpoint": "reply",
+   "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "no-nags",
+   "checkpoint": "reply",
+   "rule": "Her inbox approvals never go in NEEDS YOU; never mention personal bills; no yes-line for keeping the status quo; never ask what is done (read the records); explain in chat before any popup. A 🟡 only for something I recommend doing that needs her yes; an unmentioned recommendation in a table is approved.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "map-and-brains",
+   "checkpoint": "always",
+   "rule": "The business map says what is live, paused, parked or off, and who buys; read the business's brain before work on it and the risk brain before outreach, claims, pages, data, payments or anything legal-adjacent. New facts go into the brain via PUT /api/boss/brains/<slug>.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/brains/map-check.mjs",
+     "marker": "map-check"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "outreach",
+   "checkpoint": "always",
+   "rule": "Outreach: NeverBounce first, never a guessed address, first email plus up to 3 follow-ups, no money in a first email, no call ask (except brokerage and LP). No message is sent without her yes.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "never-past-captcha",
+   "checkpoint": "always",
+   "rule": "Never automate past a CAPTCHA; never type a password or verification code; never weaken permissions; no permission-prompt ask rules and no security redo items.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "wkys-public-copy",
+   "checkpoint": "always",
+   "rule": "Public WKYS copy never says how a Blueprint is made; judge paid deliverables as the buyer.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "status-not-memory",
+   "checkpoint": "always",
+   "rule": "What is running comes from status, gh and the live system, never memory; check live state before reporting; prove the negative (CONFIRMED or SUSPECTED).",
+   "history": [
+    "prove-the-negative-before-reporting",
+    "agents-reported-green-on-red",
+    "green-pr-not-green-merge"
+   ],
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "waiting-is-a-script",
+   "checkpoint": "always",
+   "rule": "Waiting is a script's job; the coordinator never polls. Heavy work on GitHub, or the Mac 22:00-07:00 Central.",
+   "history": [
+    "passive-wait-ends-the-agent"
+   ],
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/land-after",
+     "marker": "detached"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "best-method",
+   "checkpoint": "always",
+   "rule": "Best method today: a model reads meaning; code handles structure and safety stops. Replace, don't add. Cheapest capable model.",
+   "history": [
+    "cheapest-capable-model",
+    "simplest-thing-that-works"
+   ],
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "fix-without-asking",
+   "checkpoint": "always",
+   "rule": "Anything found broken is fixed without asking, permanently (never documented as a known issue), then told to her; open items are decided, never handed back.",
+   "history": [
+    "fix-anything-broken-without-asking",
+    "fix-bugs-permanently-never-document-them",
+    "fix-first-then-tell-her",
+    "decide-and-fix-never-hand-back-open-items",
+    "nothing-waits-on-the-owner"
+   ],
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "peer-sessions",
+   "checkpoint": "always",
+   "rule": "Before acting on a repo, check for peer sessions and agents already on it (ListAgents, open PRs, worktrees); one agent per repo; never collide with a peer.",
+   "history": [
+    "check-for-siblings-before-authorizing-an-agent",
+    "peer-session-may-be-fixing-the-same-red-main",
+    "peer-session-may-own-a-repo",
+    "one-agent-per-repo-batch-the-merges"
+   ],
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "client-repos",
+   "checkpoint": "always",
+   "rule": "Client repos stay out of Boss OS reports and her own networks; client data never feeds her businesses.",
+   "history": [
+    "client-repos-out-of-boss-os"
+   ],
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "brand-first",
+   "checkpoint": "brief",
+   "rule": "Brand before any surface: no page, app screen, listing or account without an approved Brand note; none: the brand skill first.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "margin",
+   "checkpoint": "merge",
+   "rule": "Measured checks have a ~25% margin: inside it, ship with a logged note; the hard fail catches broken output, never near-misses.",
+   "words": "there should be a reasonable margin of error in all these things (21 Nov 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "no-gate-only-she-can-clear",
+   "checkpoint": "merge",
+   "rule": "Never invent a gate only she can clear: confirm the platform really needs her device, account or purchase first.",
+   "words": "that stupid bar was stupid for me (22 Nov 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "script-first",
+   "checkpoint": "always",
+   "rule": "Script first: any repeated or bulk job (many files, repos, sites, rows, pages) is one script; read only its exceptions. Video or audio: transcribe, never frames.",
+   "words": "always default to scripts ... esp large things (28 Nov 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "open-loops-scope",
+   "checkpoint": "always",
+   "rule": "Open Loops holds only her decisions, money, her-only accounts, waits on someone else (parked with a trigger) and long fixes or builds.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "no-pay-for-friends",
+   "checkpoint": "reply",
+   "rule": "Never suggest she pays for a friend's or client's work.",
+   "words": "drop those suggestions forever (13 Nov 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "monthly-review",
+   "checkpoint": "always",
+   "rule": "A monthly review on the 1st proposes keep, tighten, merge, move or cut for each rule, for her yes; a new rule replaces an old one.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "mac-day",
+   "checkpoint": "always",
+   "rule": "Heavy work runs on GitHub, not the 8 GB Mac; Mac day (Central): heavy jobs 22:00-07:00, no scheduled job 07:00-10:00.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/mac-window",
+     "marker": "HEAVY",
+     "optional": true
+    }
+   ]
+  },
+  {
+   "id": "meaning-not-phrasing",
+   "checkpoint": "merge",
+   "rule": "Tests and checks judge meaning, never exact phrasing: assert what a thing means (the state, the number, that a reason is present), not the words it uses today; only safety texts (TEST, masking, legal lines) are pinned word for word.",
+   "words": "\"meaning and not exact phrasing\" these are the types of things that should be set up in my architecture (6 Dec 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "handoff",
+   "checkpoint": "always",
+   "rule": "At ~200K context, at compaction or at session end, write ~/HANDOFF.md (Today only) so the next session starts where this one stopped.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/handoff-on-compact.sh",
+     "marker": "HANDOFF"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "task-sheets",
+   "checkpoint": "always",
+   "rule": "Each job has ~/Work/tasks/<job>.md, line 1 = STATUS: building|review|landing|PASS|FAIL <pr> <sha> <date>, at most 40 lines; read it after a compaction.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/land-after",
+     "marker": "line 1"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "status-marks",
+   "checkpoint": "reply",
+   "rule": "Status marks mean one thing everywhere: 🔴 only she can do it; 🟡 waiting on her yes; ✅ done and proven, or nothing needed; ⭐ a call I made for her, logged.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/reply-check.mjs",
+     "marker": "LAST_LINE"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "small-jobs-myself",
+   "checkpoint": "brief",
+   "rule": "Small mechanical changes (a map flag, a config line, a few-line fix, a brain or Open Loops edit) I do myself in a worktree and land on green; agents only for multi-file work.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "internal-tools-hand-review",
+   "checkpoint": "merge",
+   "rule": "Internal tools for her own use (Open Loops, seq-bin scripts, her boards) never get a reviewer agent; I read the diff myself and land, with her bypass when a protected path asks for review.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "no-code-for-small-rules",
+   "checkpoint": "always",
+   "rule": "A small habit rule (wording, capitals, formatting) is followed, not enforced in code: no builder, no gap, no report line.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "never-ask-channels",
+   "checkpoint": "reply",
+   "rule": "Never ask her which channels a business uses or whether to drop one: the growth expert decides, locks it in the playbook and tells her after.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "her-links",
+   "checkpoint": "ask",
+   "rule": "Links she sends are read in full, added to the Saved Links Review artifact, and only the gems we do not already run are pulled into work.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "judge-as-the-buyer",
+   "checkpoint": "spend",
+   "rule": "A paid deliverable is judged by opening the real rendered output as each buyer type and asking \"would I pay this price for this?\", every batch, before it counts as passing.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "intent-not-keywords",
+   "checkpoint": "ask",
+   "rule": "Read her intent, never trigger words: a correction with no 'always' or 'make sure' is still a ruling; 'thoughts?' is still discussion. The ask hook's keyword flags are only a reminder; when unsure, state the reading in one line and proceed.",
+   "words": "intent not just keywords ? (6 Dec 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  }
+ ],
+ "homes": {
+  "about": "Craft and repo rules stay where they are enforced; the registry holds only the working rules. A skill or repo file must not copy a working rule: it points here by id.",
+  "skills": "~/.claude/skills/*/SKILL.md (craft: design, SEO, outreach voice, Cloudflare)",
+  "repos": "~/GitHub/*/CLAUDE.md and AGENTS.md (each repo's own rules, pinned by its tests)",
+  "history": "~/.claude/rules-history.md (why each rule exists; rules point to it by heading in history)"
+ }
+}
