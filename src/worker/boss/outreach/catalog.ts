@@ -100,18 +100,16 @@ export const PI_NO_OUTREACH_STATES: Readonly<Record<string, string>> = {
 };
 
 /**
- * WE KEEP YOU SPRY: STATES OUTREACH NEVER WRITES TO (owner, 28 Nov 2026 and her yes 5 Dec 2026; wkys
- * brain, Settled decisions: "No outreach to California, New Jersey or Maine: no prospect in those
- * states is emailed or contacted"; the 28 Nov line gives the why, bot-disclosure laws).
- * Bound to the BRAND, not to a catalog field: a WKYS entry that forgets `noOutreachStates` is still
- * barred (`noOutreachStatesOf`). A refusal names the stop, so the log reads as one.
+ * WE KEEP YOU SPRY: ALL 50 STATES ALLOWED (owner ruling 7 Dec 2026; replaces the 5 Dec CA/NJ/ME
+ * geographic block). One universal rule applies everywhere instead of state bans:
+ *   1. Never impersonate a human with an autonomous bot.
+ *   2. Human/team B2B email (including PumpGTM or AI-drafted emails where replies go to a real
+ *      person) needs only standard CAN-SPAM footer + opt-out.
+ *   3. Autonomous AI-agent outreach/replies include 1 plain disclosure line everywhere.
+ *   4. No cold AI voice calls or cold SMS.
  */
 export const WKYS_STATE_BLOCKED = "WKYS_STATE_BLOCKED";
-export const WKYS_NO_OUTREACH_STATES: Readonly<Record<string, string>> = {
-  CA: `NAMED STOP [${WKYS_STATE_BLOCKED}] California: WKYS never writes to a prospect here (bot-disclosure law; wkys brain, 5 Dec 2026)`,
-  NJ: `NAMED STOP [${WKYS_STATE_BLOCKED}] New Jersey: WKYS never writes to a prospect here (bot-disclosure law; wkys brain, 5 Dec 2026)`,
-  ME: `NAMED STOP [${WKYS_STATE_BLOCKED}] Maine: WKYS never writes to a prospect here (bot-disclosure law; wkys brain, 5 Dec 2026)`,
-};
+export const WKYS_NO_OUTREACH_STATES: Readonly<Record<string, string>> = {};
 const WKYS_DOMAIN = "wekeepyouspry.com";
 const onWkys = (raw: string | undefined): boolean => {
   const host = String(raw ?? "").trim().toLowerCase().replace(/^.*@/, "").replace(/^https?:\/\//, "").split(/[/:?#>]/)[0] ?? "";
@@ -122,9 +120,9 @@ export function isWkys(b: Pick<Business, "key" | "domain" | "sender" | "offerUrl
   return b.key === "wkys" || onWkys(b.domain) || onWkys(b.sender) || onWkys(b.offerUrl);
 }
 
-/** Every state `b` may never write to: its own list plus any its brand carries. Null when none. */
+/** Every state `b` may never write to: its own list plus any non-empty brand list. Null when none. */
 export function noOutreachStatesOf(b: Business): Readonly<Record<string, string>> | null {
-  const brand = isWkys(b) ? WKYS_NO_OUTREACH_STATES : null;
+  const brand = isWkys(b) && Object.keys(WKYS_NO_OUTREACH_STATES).length > 0 ? WKYS_NO_OUTREACH_STATES : null;
   if (!brand) return b.noOutreachStates ?? null;
   return { ...(b.noOutreachStates ?? {}), ...brand };
 }
@@ -134,7 +132,7 @@ export function outreachStateBlock(b: Business, metro: string | null | undefined
   const barred = noOutreachStatesOf(b);
   if (!barred) return null;
   const m = METROS.find((x) => x.key === String(metro ?? "").split(":")[0] || x.label === metro);
-  if (!m) return `${isWkys(b) ? `NAMED STOP [${WKYS_STATE_BLOCKED}] ` : ""}metro "${metro ?? ""}" is not in the catalog, so its state cannot be checked`;
+  if (!m) return `metro "${metro ?? ""}" is not in the catalog, so its state cannot be checked`;
   const hit = m.states.find((s) => s in barred);
   return hit ? `${m.label} is in ${hit}. ${barred[hit]}` : null;
 }
