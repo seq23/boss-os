@@ -3,11 +3,12 @@
  * HANDOFF item drops alone, a stop after real work keeps that work, an empty run is released as empty,
  * and a refused call inside a connector read is judged by what the read returned.
  */
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { claudeStreamLimit, isCodexUsageLimit, launcherStop, runOnCodex, runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
 import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
@@ -233,5 +234,96 @@ describe("a refused call inside a connector read is judged by its output", () =>
     const r = askClaudeJson("Judge the draft.", { run, attempts: 2 });
     expect(r.ok).toBe(false);
     expect((r as { why: string }).why).toContain("PERMISSION_DENIED");
+  });
+});
+
+describe("Claude stream-json usage limit, Codex fallback diagnostics, and launchd idle exit", () => {
+  it("classifies Claude stream-json usage_limit_reached as CLAUDE_LIMIT without calling Codex fallback", async () => {
+    const streamLimitLogs = [
+      jsonl({ type: "result", subtype: "usage_limit_reached", is_error: true, result: "usage_limit_reached" }),
+      jsonl({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 1, result: "usage_limit_reached" }),
+      jsonl({ type: "error", error: { type: "usage_limit_reached", message: "Usage limit reached" } }),
+      jsonl({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: "5pm" } }),
+    ];
+    for (const log of streamLimitLogs) {
+      expect(claudeStreamLimit(log)).toBe(true);
+      expect(launcherStop({ code: 1, log })).toBe("CLAUDE_LIMIT");
+      expect(launcherStop({ code: 0, log })).toBe("CLAUDE_LIMIT");
+
+      const f = fixture();
+      let fellBack = false;
+      const run = async () => ({ log, successful: false, stop: "RUN_EXIT_1" });
+      const fallback = async () => { fellBack = true; return { log: "", successful: false, stop: "RUN_EXIT_1" }; };
+      expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
+      expect(fellBack).toBe(false);
+      expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" } });
+    }
+  });
+
+  it("classifies Codex usage limits as CODEX_LIMIT and writes Codex stdout/stderr to the run dir log", async () => {
+    for (const sample of [
+      "You've hit your usage limit. Try again later.",
+      "ERROR: usage_limit_reached",
+      "Rate limit exceeded for account",
+      "Your quota resets at 4:00 PM Central",
+    ]) {
+      expect(isCodexUsageLimit(sample, "")).toBe(true);
+    }
+
+    const work = mkdtempSync(join(tmpdir(), "simone-codex-log-"));
+    try {
+      const stdout = JSON.stringify({ type: "error", message: "You've hit your usage limit. Resets at 5pm." });
+      const stderr = "ERROR: usage limit reached";
+      const execImpl = (async (_file: string, args: string[]) => {
+        if (args[0] === "login") return { stdout: "Logged in using ChatGPT", stderr: "" };
+        const err = Object.assign(new Error("codex exited 1"), { code: 1, stdout, stderr });
+        throw err;
+      }) as Parameters<typeof runOnCodex>[0]["execImpl"];
+
+      const outcome = await runOnCodex({ home: work, work, socket: join(work, "tools.sock"), prompt: "check status", execImpl });
+      expect(outcome).toMatchObject({ successful: false, stop: "CODEX_LIMIT" });
+
+      const written = readFileSync(join(work, "codex.log"), "utf8");
+      expect(written).toContain("You've hit your usage limit");
+      expect(written).toContain("ERROR: usage limit reached");
+      expect(written).toContain("stop=CODEX_LIMIT");
+
+      const f = fixture();
+      const run = async () => ({ log: "claude crashed", successful: false, stop: "RUN_EXIT_1" });
+      const fallback = async () => outcome;
+      expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CODEX_LIMIT", id: "tsk_fixture" });
+      expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: "CODEX_LIMIT" } });
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it("treats simone-commands idle exit 7 as clean 0 in the launchd wrapper while propagating real failures", () => {
+    const installer = readFileSync("scripts/ops/install-simone-commands.sh", "utf8");
+    const match = installer.match(/<string>-lc<\/string><string>([^<]+)<\/string>/);
+    expect(match).not.toBeNull();
+    const rawCmd = match![1]!
+      .replaceAll("&amp;", "&")
+      .replaceAll("\\$", "$")
+      .replace(/cd \$REPO && /, "");
+
+    const runWithCodes = (cmdRc: number, agentRc: number) => {
+      const stubbed = rawCmd
+        .replace("npm run --silent vault:run -- node scripts/ops/simone-commands.mjs", `(exit ${cmdRc})`)
+        .replace("npm run --silent vault:run -- node scripts/ops/simone.mjs", `(exit ${agentRc})`);
+      try {
+        execFileSync("/bin/bash", ["-c", stubbed]);
+        return 0;
+      } catch (error: any) {
+        return error.status;
+      }
+    };
+
+    expect(runWithCodes(7, 0)).toBe(0);
+    expect(runWithCodes(0, 0)).toBe(0);
+    expect(runWithCodes(1, 0)).toBe(1);
+    expect(runWithCodes(2, 0)).toBe(2);
+    expect(runWithCodes(7, 1)).toBe(1);
+    expect(runWithCodes(0, 3)).toBe(3);
   });
 });
