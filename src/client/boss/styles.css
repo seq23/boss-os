@@ -2191,5 +2191,6 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .noelle-cal-biz { font-size: 11px; font-weight: 600; color: var(--rose); }
 .noelle-cal-what { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
 .noelle-cal-meta { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.noelle-cal-unscheduled { background: var(--card); border: 1px dashed var(--line); border-radius: 4px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
 .noelle-metrics-fold { margin-top: 14px; }
 .noelle-metrics-body { margin-top: 10px; }
