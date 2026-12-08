@@ -52,15 +52,24 @@ function week(host: string) {
   const observations = prompts.flatMap((p, i) => ENGINES.map((e) => ({
     id: `${p.id}-${e}`, prompt_id: p.id, engine: e, status: "answered",
     mentioned: i < 2 && e !== "gemini", cited: i === 0 && e === "chatgpt", rivals: ["rival.example"], sources: ["review-site.example"],
+    answer_read: i < 2 && e !== "gemini",
   })));
+  // Gems 1 to 4 (5 Dec 2026): every named answer read; ChatGPT picks us on question 1 and gets one fact wrong.
+  const answers = observations.filter((o) => o.mentioned).map((o) => ({
+    prompt_id: o.prompt_id, engine: o.engine, recommended: o.prompt_id === "e2e-p1" && o.engine === "chatgpt",
+    wrong_facts: o.prompt_id === "e2e-p1" && o.engine === "chatgpt" ? [{ claim: "Says the app is already in the App Store.", fact: "TEST fact: coming soon to both stores." }] : [],
+    fix: { lane: "contest", source_domain: "review-site.example", page_url: null, why: "the review page carries it" },
+  }));
   return {
     site: host, tracker: { prompts, engines: ENGINES },
     run: { id: "e2e-run-1", createdAt: new Date(Date.now() - 2 * 3_600_000).toISOString(), expected: 12, completed: 12, failed: 0 },
     summary_own: { mentions: observations.filter((o) => o.mentioned).length, citations: observations.filter((o) => o.cited).length },
-    observations, lanes: [],
+    observations, lanes: [], answers, facts_on_file: true,
+    capabilities: { "e2e-p1": "divorce-custody", "e2e-p2": "divorce-custody", "e2e-p3": "work-records" },
+    rewrites: [{ prompt_id: "e2e-p3", rewrite: "how to prove unpaid wages", queries: ["proof of unpaid wages"] }],
   };
 }
-for (const [w, h, size] of [[390, 844, "390"], [1280, 900, "desktop"]] as const) {
+for (const [w, h, size] of [[320, 700, "320"], [390, 844, "390"], [1280, 900, "desktop"]] as const) {
   for (const scheme of ["light", "dark"] as const) {
     test(`Growth AI answers card at ${size} (${scheme})`, async ({ page }, info) => {
       const errors: string[] = [];
@@ -78,6 +87,16 @@ for (const [w, h, size] of [[390, 844, "390"], [1280, 900, "desktop"]] as const)
       const kmp = page.getByTestId("growth-ai-keepmyproof.com");
       await expect(kmp).toContainText("Cited for 1 of 4 buyer questions, named in 2");
       await expect(kmp).toContainText("ChatGPT: cited 1, named 2 of 4 answered");
+      // The four gems: recommended apart from named and cited, per capability, wrong facts and buyer words.
+      await expect(kmp).toContainText("Cited for 1 of 4 buyer questions, named in 2, recommended in 1");
+      await expect(kmp).toContainText("Gemini: cited 0, named 0 of 4 answered, recommended in 0");
+      await expect(page.getByTestId("growth-ai-caps-keepmyproof.com")).toContainText("Divorce and co-parenting records: named in 2, recommended in 1, cited for 1 of 2 questions");
+      await expect(page.getByTestId("growth-ai-caps-keepmyproof.com")).toContainText("No question tracked: VA disability claim evidence, Estate and executor records, Move-in and move-out proof, A private vault for papers and photos");
+      await expect(page.getByTestId("growth-ai-caps-keepmyproof.com")).toContainText("1 question not about any of these");
+      await expect(page.getByTestId("growth-ai-wrong-keepmyproof.com")).toContainText("Wrong facts to fix: 1");
+      await expect(kmp).toContainText("ChatGPT on “buyer question 1”: Says the app is already in the App Store. Fix: contest review-site.example.");
+      await expect(page.getByTestId("growth-ai-words-keepmyproof.com")).toContainText("Buyer words, for Noelle to apply to the tracker");
+      await expect(kmp).toContainText("“buyer question 3” → “how to prove unpaid wages” (searched: proof of unpaid wages)");
       await expect(page.getByTestId("growth-ai-approvalprep.com")).toContainText("Not read:");
       await expect(page.getByTestId("growth")).not.toContainText("NAMED STOP");
       await expectNoSidewaysScroll(page);

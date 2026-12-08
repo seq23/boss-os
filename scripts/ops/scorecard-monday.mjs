@@ -15,23 +15,24 @@
  * Runs on her Mac, daily 06:10 Central (launchd com.seq.boss-scorecard, through the vault, because
  * every key lives there). Mondays it judges (or the first later day when that Monday was missed:
  * judgeReason); other days it switches back on the workflows of a row she restarted with the one-tap
- * link, and sounds the OUTCOME ALARMS (owner, 19 Nov 2026): every row last judged "On track" is read
- * again, and one now past its floor is a line in that morning's email (said once per drop; state in
- * ~/.boss-os/duties/scorecard-alarms.json).
+ * link, and sounds the OUTCOME ALARMS (owner, 19 Nov 2026; every row from 5 Dec 2026): every judged row is
+ * read again; an "On track" row now past its floor, or a row newly not read, is a line in that morning's
+ * email (said once per change; state in ~/.boss-os/duties/scorecard-alarms.json).
  *
  *   npm run scorecard:monday                 the real run (Mondays judge; other days restarts only)
  *   npm run scorecard:monday -- --dry        read and judge now, print the states; no email, no switch, no record
  *   npm run scorecard:monday -- --alarms --dry   run the between-Mondays alarm check now; print, write nothing
  *
  * RULE 0: zero rows, or every row unreadable, is a NAMED STOP (exit 2) — never a quiet green. The alarms too:
- * fewer than ALARM_MIN_ROWS on-track rows to watch is NAMED STOP [ALARMS_WATCH_NOTHING] (exit 2).
+ * they read every judged row daily, name each unread row's reason, and fewer than ALARM_MIN_ROWS rows read is
+ * NAMED STOP [ALARMS_READ_NOTHING] (exit 2).
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUSINESS_MAP, pausedBy } from "../../src/shared/boss/businessMap.mjs";
-import { addDays, alarmReading, alarmTargets, centralDay, emailSection, judge, judgeReason, mondayOnOrBefore, pauseTargets, shapeProblems } from "../../src/shared/boss/scorecard/scorecard.mjs";
+import { addDays, alarmReading, alarmTargets, centralDay, emailSection, judge, judgeReason, mondayOnOrBefore, pauseTargets, plainStop, shapeProblems } from "../../src/shared/boss/scorecard/scorecard.mjs";
 import { macContext, readMetric } from "./lib/scorecard-readers.mjs";
 import { ORIGIN, bossApi, fixJob, loadState, movedReadings, saveState, stateMap } from "./lib/duty-kit.mjs";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
@@ -77,12 +78,7 @@ async function applyRestarts(api, state, dry) {
   return out;
 }
 
-/**
- * The between-Mondays outcome alarms. Reads each "On track" row's judged floor, says a new drop (and a
- * recovery) once, in that morning's email. Returns the exit code. Rule 0: rows to check but none read is
- * a named stop; nothing on track is a plain zero, said in the OUTPUT line.
- */
-/** The fewest on-track rows the outcome alarms may watch before the run is a named stop. */
+/** The fewest rows the outcome alarms must read a number from before the run is a named stop. */
 export const ALARM_MIN_ROWS = 1;
 
 /**
@@ -99,37 +95,65 @@ export function judgedRows(rows, map = BUSINESS_MAP, log = console.log) {
   });
 }
 
+/**
+ * THE BETWEEN-MONDAYS OUTCOME ALARMS read EVERY judged row each morning (5 Dec 2026 audit: they watched 0 of 48
+ * rows, because only rows judged "On track" were read and none was). Each row ends in one of three ways, never
+ * skipped and never silent:
+ *   - On track with a floor due: read on that floor; a drop past it (and a recovery) is said once, as before;
+ *   - read: its reader returned a number; nothing to alarm on until Monday judges it On track;
+ *   - not read: <reason>: either of its readers failed today (each failed floor is named), or Monday's run had
+ *     no number for it (its note says why).
+ * A row newly not read, or read again, is one line in that morning's email, said once per change (state in
+ * ~/.boss-os/duties/scorecard-alarms.json); the log lists every row every day. Returns the exit code.
+ * Rule 0: fewer than ALARM_MIN_ROWS rows read is a named stop that names each unread row's reason.
+ */
 export async function outcomeAlarms({ sc, state, ctx, today, dry, read = readMetric, write = writeMorningSection }) {
-  const targets = alarmTargets(sc.rows, state, today);
-  const label = (key) => sc.businesses.find((b) => b.key === key)?.label ?? key;
-  const readings = [];
-  for (const t of targets) readings.push(alarmReading(t, await read(t.row[t.key], ctx), today, label(t.row.business)));
-  console.log(`OUTPUT ${readings.filter((r) => r.state !== "stop").length} on-track rows read for outcome alarms (${targets.length} on track)`);
-  for (const r of readings) console.log(`  [${r.state}] ${r.line}`);
-  if (targets.length && readings.every((r) => r.state === "stop")) {
-    console.error(`NAMED STOP [ALARMS_READ_NOTHING] none of the ${targets.length} on-track rows could be read; the keys or the network are down on this Mac. Monday's run opens the repair.`);
-    return 2;
+  const targets = new Map(alarmTargets(sc.rows, state, today).map((t) => [t.row.id, t]));
+  const label = (key) => sc.businesses?.find((b) => b.key === key)?.label ?? key;
+  const floors = [];
+  const rows = [];
+  for (const row of sc.rows) {
+    const t = targets.get(row.id);
+    const entry = state?.rows?.[row.id];
+    const key = `read:${row.id}`;
+    if (t) {
+      const r = alarmReading(t, await read(row[t.key], ctx), today, label(row.business));
+      floors.push(r);
+      rows.push(r.state === "stop"
+        ? { key, state: "unread", line: `${row.initiative} (${label(row.business)}): not read: ${r.line.slice(row.initiative.length + 2)}` }
+        : { key, state: "ok", line: `${row.initiative} (${label(row.business)}): read again.` });
+      continue;
+    }
+    const got = { first: await read(row.first, ctx), real: await read(row.real, ctx) };
+    const failed = ["first", "real"].filter((k) => !got[k] || got[k].error);
+    let why = null;
+    if (failed.length) why = failed.map((k) => `${row[k].label}: ${plainStop(got[k]?.error ?? "the reader returned nothing")}`).join("; ");
+    else if (entry?.state === "No number") why = `${entry.note || "Monday's run had no number for it"} (Monday's check)`;
+    rows.push(why
+      ? { key, state: "unread", line: `${row.initiative} (${label(row.business)}): not read: ${why}` }
+      : { key, state: "ok", line: `${row.initiative} (${label(row.business)}): read again.` });
   }
-  // MINIMUM ROWS (4 Dec 2026 redo plan: "the scorecard alarm needs a minimum number of rows"). It read 0 rows
-  // and passed for 7 days while the 30 Nov scorecard had 0 of 46 rows on track. An alarm that watches fewer
-  // rows than the floor is a named stop every day until rows are judged on track, never a quiet green.
-  if (targets.length < ALARM_MIN_ROWS) {
-    const by = {};
-    for (const e of Object.values(state?.rows ?? {})) by[e?.state ?? "not judged"] = (by[e?.state ?? "not judged"] ?? 0) + 1;
-    const mix = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${k}`).join(", ") || "no judged rows at all";
-    console.error(`NAMED STOP [ALARMS_WATCH_NOTHING] the outcome alarms watch ${targets.length} of ${sc.rows.length} scorecard rows (fewer than ${ALARM_MIN_ROWS}): ${mix}. A row is watched only once Monday's run judges it On track; the rows with no number need their reader fixed.`);
+  const readCount = rows.filter((r) => r.state === "ok").length;
+  const unread = rows.filter((r) => r.state === "unread");
+  console.log(`OUTPUT ${readCount} scorecard rows read by the outcome alarms (of ${sc.rows.length}; ${targets.size} on track; ${unread.length} not read)`);
+  for (const r of floors) console.log(`  [${r.state}] ${r.line}`);
+  for (const r of unread) console.log(`  [not read] ${r.line}`);
+  if (readCount < ALARM_MIN_ROWS) {
+    console.error(`NAMED STOP [ALARMS_READ_NOTHING] the outcome alarms read ${readCount} of ${sc.rows.length} scorecard rows (fewer than ${ALARM_MIN_ROWS}); the keys or the network may be down on this Mac. ${unread.slice(0, 5).map((r) => r.line).join(" | ")}`);
     return 2;
   }
   const prev = loadState("scorecard-alarms");
-  const moved = movedReadings(readings, prev.states ?? {});
-  const lines = moved.filter((r) => r.state === "alert" || (r.state === "ok" && r.was === "alert")).map((r) => r.line);
-  console.log(`outcome alarms ${today}: ${readings.filter((r) => r.state === "alert").length} below floor, ${lines.length} new to say.`);
+  const moved = movedReadings([...floors, ...rows], prev.states ?? {});
+  const lines = moved.filter((r) => r.state === "alert" || r.state === "unread" || (r.state === "ok" && (r.was === "alert" || r.was === "unread"))).map((r) => r.line);
+  console.log(`outcome alarms ${today}: ${floors.filter((r) => r.state === "alert").length} below floor, ${unread.length} not read, ${lines.length} new to say.`);
   if (dry) return 0;
   if (lines.length) {
-    try { write("scorecard", { title: `🚨 Scorecard alarm: ${lines.length} result${lines.length === 1 ? "" : "s"} moved past a floor`, lines }); }
+    const n = (st) => moved.filter((r) => lines.includes(r.line) && r.state === st).length;
+    const parts = [n("alert") && `${n("alert")} past ${n("alert") === 1 ? "its" : "their"} floor`, n("unread") && `${n("unread")} not read`, n("ok") && `${n("ok")} back`].filter(Boolean);
+    try { write("scorecard", { title: `🚨 Scorecard alarm: ${parts.join(", ")}`, lines }); }
     catch (e) { console.error(`NAMED STOP [MORNING_SECTION_REFUSED] ${e?.message ?? e}; state not saved so the next run says it again.`); return 9; }
   }
-  saveState("scorecard-alarms", { at: new Date().toISOString(), states: stateMap(readings) });
+  saveState("scorecard-alarms", { at: new Date().toISOString(), states: stateMap([...floors, ...rows]) });
   return 0;
 }
 
@@ -173,7 +197,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (dry) {
     for (const r of results) {
       const v = (k) => (r.values[k].error ? r.values[k].error.match(/\[([A-Z_]+)\]/)?.[1] ?? "error" : r.values[k].value ?? "—");
-      console.log(`${r.state.padEnd(17)} ${r.id.padEnd(26)} first=${v("first")} real=${v("real")}${r.next ? ` next=${r.next}` : ""}${r.actions.length ? ` WOULD: ${r.actions.map((a) => a.kind).join(",")}` : ""}`);
+      console.log(`${r.state.padEnd(17)} ${r.id.padEnd(26)} first=${v("first")} real=${v("real")}${r.next ? ` next=${r.next}` : ""}${r.actions.length ? ` WOULD: ${r.actions.map((a) => a.kind).join(",")}` : ""}${r.state === "No number" ? ` WHY: ${r.note}` : ""}`);
     }
     const n = (s) => results.filter((r) => r.state === s).length;
     console.log(`dry run ${today}: ${results.length} rows — ${["On track", "Too early", "Trying version B", "Paused", "No number"].map((s) => `${n(s)} ${s.toLowerCase()}`).join(", ")}; nothing recorded, no email, no switch.`);

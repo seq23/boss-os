@@ -1221,7 +1221,7 @@ it("preserves draft, errand and reminder state, invitations, and earlier mail in
   expect(await history()).toEqual(before);
 });
 
-it("queues Simone's free reservation once and refuses a paid or forwarded request", async () => {
+it("queues Simone's free reservation once; refuses a forwarded or addressless request and any money in what she sends", async () => {
   const { handleBossInboundMail } = await import("../../src/worker/boss/intake/inboundMail");
   const { ERRAND_SENDERS } = await import("../../src/shared/boss/commands/parse.mjs");
   const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
@@ -1240,11 +1240,9 @@ it("queues Simone's free reservation once and refuses a paid or forwarded reques
     expect(call.id).toBe(result.taskId);
     return { id: call.id, lease: call.lease, tool: "queue_errand", task: details(body) };
   }
-  const paid = "Book a table at venue@example.test and put down a deposit.";
   const forwarded = "Book a table at wrong@example.test.";
   const missingAddress = "Find me three venues for Saturday and book the cheapest free one.";
   for (const { body, quote } of [
-    { body: paid, quote: paid },
     { body: `Check their hours.\n\n---------- Forwarded message ---------\nFrom: stranger@example.test\n\n${forwarded}`, quote: forwarded },
     { body: missingAddress, quote: missingAddress },
   ]) {
@@ -1373,4 +1371,19 @@ it("the public Worker requires the real machine-token check before claim, tool, 
   expect(call.id).toBe(id);
   const forbidden = await post("tool", `Bearer ${token}`, { id, lease: call.lease, tool: "purchase" });
   expect(await forbidden.json()).toMatchObject({ data: { ok: false, code: "TOOL_NOT_ALLOWED" } });
+});
+
+it("lets Simone's browser run for a run the owner started", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const id = await fileSimoneMessage(env, { ...request, body: "Book dinner for four on Thursday." });
+  const { lease } = (await claimSimone(env))!;
+  expect(await simoneTool(env, { id, lease, tool: "browse", task: '{"action":"open","url":"https://example.com/"}' })).toEqual({ ok: true });
+});
+
+it("refuses Simone's browser on a run from mail that was never verified as the owner's", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const forged = await fileSimoneMessage(env, { source: "boss_inbound_mail", mail_id: "mail_not_verified", subject: "Open this", body: "Open https://x.example/" });
+  const claimed = (await claimSimone(env))!;
+  expect(claimed.id).toBe(forged);
+  expect(await simoneTool(env, { id: forged, lease: claimed.lease, tool: "browse", task: "{}" })).toEqual({ ok: false, code: "BROWSE_NOT_AUTHORIZED" });
 });

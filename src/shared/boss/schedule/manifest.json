@@ -566,6 +566,7 @@
   "workerJobs": {
     "agent": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Snapshot, sync and queued work sources"}, "handled": {"count": "unavailable", "evidence": "Per-item coverage receipt"}},
     "agent-poll": {"owner": "Kendra", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Seat-eligible work"}, "handled": {"count": "unavailable", "evidence": "Per-item Mac poll receipts"}},
+    "ai-search-week": {"owner": "Toni", "kind": "plumbing"},
     "agent-search-guard": {"owner": "Toni", "kind": "plumbing"},
     "skill-check": {"owner": "Zora", "kind": "plumbing"},
     "lessons-adopt": {"owner": "Zora", "kind": "plumbing"},
@@ -1845,6 +1846,31 @@
         "reason": "Check-only: a day under the limit changes nothing; the OUTPUT line still says whether the usage was read, and an unread day is COULDNT-CHECK, never under."
       },
       "macWindow": "LIGHT"
+    },
+    {
+      "id": "ai-search-week",
+      "name": "Search for Agents: worth it?",
+      "what": "Every Monday before your morning email: one line per site with Search for Agents on (searches its agent search answered, what re-reading the site cost, and whether ChatGPT showed the site that week) in Notices; in the week of 4 Jan 2027 the totals since 1 Dec for your keep or stop per site.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "mon 06:05"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.boss-ai-search-week"
+        ]
+      },
+      "output": {
+        "metric": "site lines",
+        "floor": 1,
+        "runs": 1,
+        "reason": "Cloudflare unreadable is COULDNT-CHECK (exit 75) and no site on or no usage row is a NAMED STOP (exit 3), each with a Notices line; never a week of zeros."
+      },
+      "macWindow": "ANY"
     },
     {
       "id": "skill-check",
@@ -4820,9 +4846,9 @@
         ]
       },
       "output": {
-        "metric": "on-track rows read for outcome alarms",
+        "metric": "scorecard rows read by the outcome alarms",
         "floor": 0,
-        "reason": "Zero until a row is on track (every row is still too early or has no number in Nov 2026); on-track rows with none readable is the named stop ALARMS_READ_NOTHING."
+        "reason": "A checking job: every judged row is read each morning (5 Dec 2026), each unread row is named with its reason, and fewer than 1 read is the named stop ALARMS_READ_NOTHING (exit 2). Monday's judging run prints no alarm count."
       },
       "macWindow": "MORNING",
       "worstMin": {

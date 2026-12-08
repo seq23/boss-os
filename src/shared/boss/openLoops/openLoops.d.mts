@@ -1,9 +1,15 @@
 /** Types for the pure Open Loops rules. See openLoops.mjs. */
 export interface Loop {
   id: string; title: string; finish_line: string; next_step: string | null; owner: string; next_date: string | null;
-  business: string; section: "not_finished" | "parked" | "proving" | "growth"; status: "open" | "closed"; closed_reason: string | null; closed_at: number | null;
-  source: string; source_key: string | null; blocked_by: string | null; repair_for: string | null; proof_pr?: string | null; long_build?: number | boolean | null; created_at: number; updated_at: number;
+  business: string; section: "not_finished" | "parked" | "proving" | "growth" | "decide"; status: "open" | "closed"; closed_reason: string | null; closed_at: number | null;
+  source: string; source_key: string | null; blocked_by: string | null; repair_for: string | null; proof_pr?: string | null; long_build?: number | boolean | null; due_date?: string | null; link?: string | null; state?: LoopState; created_at: number; updated_at: number;
 }
+export type LoopState = "open" | "parked" | "unproven" | "decide";
+export const STATES: readonly LoopState[];
+export const STATE_LABELS: Readonly<Record<LoopState, string>>;
+export const STATE_SECTION: Readonly<Record<LoopState, Loop["section"]>>;
+export function stateOf(l: Partial<Loop> | null | undefined): LoopState;
+export function isLink(v: unknown): boolean;
 export const SECTIONS: readonly string[];
 export const PROVING_LABEL: string;
 export const GROWTH_LABEL: string;

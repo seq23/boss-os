@@ -135,6 +135,12 @@ export function behaviourProblems(mod) {
   const heldRun = run(other, { started_at: parked, claimable_from: reset, seat_exhausted_until: reset });
   expect("other work whose 23.5-hour hold ended 30 minutes ago, a day from its parking", mod.unclaimedReason(heldRun, null, parked + 24 * 60 * MIN + MIN), null);
   expect("the same a day after its seat's reset", mod.unclaimedReason(heldRun, null, reset + 24 * 60 * MIN + MIN), "a_day");
+  // 7: the day-long sentence reads the record (5 Dec 2026, tsk_m8y39gk3nx0kc2j7): never a guessed cause.
+  const dayNow = reset + 24 * 60 * MIN + MIN;
+  for (const [name, seen, want] of [["never seen", null, /Nothing on record shows a device/], ["seen after it was claimable", reset + 60 * MIN, /did not take it/], ["not seen while it was claimable", reset - 60 * MIN, /did not ask for work at any time/]]) {
+    const said = mod.unclaimedSentence("a_day", reset, seen, dayNow, true);
+    if (!want.test(said) || /is not picking work up/.test(said)) out.push(`The day-long sentence with her Mac ${name} does not say what the record knows: "${said}".`);
+  }
   expect("a claimed briefing is not unclaimed", mod.unclaimedReason(run(briefing, { claimed_at: at(4, 5) }), at(5), at(5)), null);
   if (mod.claimerTakesWorkAt(at(7, 30)) !== false) out.push("The claimer is said to take work at 07:30 Central, inside her Mac's rest.");
   if (mod.claimerTakesWorkAt(at(4, 30)) !== true) out.push("The claimer is said not to take work at 04:30 Central.");
@@ -218,6 +224,8 @@ if (process.argv.includes("--self-test")) {
   check("a copy of heldForReset back in alarms/rules.mjs is caught", sourceProblems({ ...files, rules: files.rules + "\nexport function heldForReset(run, now) { return { held: false, until: null }; }\n" }).length > 0);
   check("today.ts with its own pollingHoursMs is caught", sourceProblems({ ...files, today: files.today + "\nconst pollingHoursMs = () => 0;\n" }).length > 0);
   check("reap.ts no longer reading claimable_from is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("claimable_from", "parked_from") }).length > 0);
+  const guessed = { ...mod, unclaimedSentence: (reason, from, seen, now, after) => (reason === "a_day" ? `No device claimed this run. The claimer on her Mac (com.seq.boss-agent-poll) is not picking work up; the work did not happen.` : mod.unclaimedSentence(reason, from, seen, now, after)) };
+  check("the guessed day-long sentence (the claimer named broken without reading her Mac's record) is caught", behaviourProblems(guessed).length > 0);
   const restless = { ...mod, claimerTakesWorkAt: () => true };
   check("a claimer said to work through her Mac's rest is caught", behaviourProblems(restless).length > 0);
   check("a bare 24-hour constant back in reap.ts is caught", sourceProblems({ ...files, reap: files.reap + "\nexport const UNCLAIMED_ALLOWED_MS = 24 * 60 * 60 * 1000;\n" }).length > 0);

@@ -8,7 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BUSINESS_MAP, findEntry, mapEntries, mapLinesFor, pausedReason, reasonOf } from "../src/shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, findEntry, mapEntries, mapLinesFor, pausedBy, pausedReason, reasonOf } from "../src/shared/boss/businessMap.mjs";
 import { MORNING_SECTION_SPECS, pausedSections } from "../src/shared/boss/mail/morningSections.mjs";
 import { summarize } from "../src/shared/boss/growth/scoreboard.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
@@ -45,12 +45,28 @@ describe("the map covers everything that reads it", () => {
     }
   });
 
-  it("holds her 4 Dec rulings: brokerage paused to The Table (11 Dec), KET parked, Noelle off and asked Fridays, security off", () => {
+  it("holds the 5 Dec truth: the growth pause is lifted, Wren and Walker are West Peek OS agents off until 11 Dec", () => {
+    const spry = findEntry("spry") as any;
+    expect(spry.growthPaused).toBeUndefined();
+    expect(spry.ruling).toMatchObject({ brain: "spry", date: "2026-12-05" });
+    for (const name of ["Wren", "Walker"]) {
+      expect(findEntry(name), name).toMatchObject({ kind: "agent", status: "off", until: "2026-12-11", system: "west-peek-os" });
+    }
+  });
+
+  it("a paused business's Scorecard rows are held, named, never judged (brokerage, How We Know, Whisper Almanac)", () => {
+    for (const id of ["brokerage-prospect-emails", "brokerage-deal-matches", "how-we-know-youtube", "whisper-almanac-youtube"]) {
+      expect(pausedBy("scorecard", id)?.line, id).toMatch(/^SKIPPED \[PAUSED_BY_OWNER\] /);
+    }
+    expect(pausedBy("scorecard", "fund-lp-drip")).toBeNull();
+  });
+
+  it("holds her 4 Dec rulings: brokerage paused to The Table (11 Dec), KET parked, Noelle off until her 11 Dec launch, security off", () => {
     expect(findEntry("brokerage")).toMatchObject({ status: "paused", until: "2026-12-11" });
     expect(findEntry("brokerage")!.trigger).toMatch(/The Table/);
     expect(findEntry("8Raise")!.key).toBe("brokerage");
     expect(findEntry("ket")).toMatchObject({ status: "parked", until: "2026-12-11" });
-    expect(findEntry("noelle")).toMatchObject({ status: "off", askEvery: "Friday" });
+    expect(findEntry("noelle")).toMatchObject({ status: "off", until: "2026-12-11" });
     expect(findEntry("security-redo")).toMatchObject({ status: "off" });
     expect(findEntry("how-we-know")!.status).toBe("paused");
     expect(findEntry("whisper-almanac")!.status).toBe("paused");
@@ -78,11 +94,11 @@ describe("the readers take the map's word, with nothing hard-coded beside it", (
     expect(pausedSections(MORNING_SECTION_SPECS, withStatus("porch-and-party", "paused")).has("deals")).toBe(true);
   });
 
-  it("morning email: The Table's day and Fridays put the map's question in Decide, and no other day does", () => {
+  it("morning email: The Table and Noelle launch day put the map's question in Decide, and no other day does", () => {
     const table = mapLinesFor("2026-12-11").map((l) => l.key);
     expect(table).toEqual(expect.arrayContaining(["brokerage", "ket", "noelle"])); // 11 Dec 2026 is a Friday
     expect(mapLinesFor("2026-12-10")).toEqual([]);
-    expect(mapLinesFor("2026-12-04").map((l) => l.key)).toEqual(["noelle"]);
+    expect(mapLinesFor("2026-12-04").map((l) => l.key)).toEqual([]); // her 5 Dec ruling: no Friday ask; Noelle launches 11 Dec
     expect(mapLinesFor("2026-12-14").map((l) => l.key)).toEqual(expect.arrayContaining(["brokerage", "ket"]));
     expect(mapLinesFor("2026-12-14").find((l) => l.key === "brokerage")!.text).toMatch(/since Fri 11 Dec 2026/);
     const base = { tasks: [], approvals: [], repoChanges: [], morning: {}, waiting: [], carried: [], settings: [] };
@@ -132,6 +148,17 @@ describe("map-check: the map against the brains", () => {
     const r = checkMap(BUSINESS_MAP, reader(b));
     expect(r.verdict).toBe("DRIFT");
     expect(r.lines.join("\n")).toMatch(/brokerage ruling of 2026-12-11 is newer than the map .* names Spry Ventures \(brokerage\)/);
+  });
+
+  it("DRIFT when the brain line a quote stands on was amended later: a newer ruling replaced it (5 Dec growth pause)", () => {
+    const b = brains();
+    const e = mapEntries().find((x: any) => x.key === "ket") as any;
+    b.spry = b.spry!.replace(`"${e.ruling.words}"`, `"${e.ruling.words}" (LIFTED 2026-12-06: she unparked it)`);
+    const r = checkMap(BUSINESS_MAP, reader(b), { today: "2026-12-07" });
+    expect(r.verdict).toBe("DRIFT");
+    expect(r.lines.join("\n")).toMatch(/KET \(micro-drama app\): the ruling the map quotes \(spry, 2026-12-04\) was replaced on 2026-12-06/);
+    // A day still ahead in the line (a deadline) is not an amendment, and neither is the ruling's own day.
+    expect(checkMap(BUSINESS_MAP, reader(b), { today: "2026-12-05" })).toMatchObject({ verdict: "PASS" });
   });
 
   it("DRIFT when a quoted ruling is gone from its brain", () => {

@@ -6,3 +6,7 @@ export function digestFor(tool: string, response: unknown): any;
 export function weekFromStash(rows: any[], site: string): { block?: any; stop?: string; why?: string };
 export function stashRows(text: string): { rows: any[]; bad: number };
 export function estimatesFromStash(rows: any[], sites: string[]): Record<string, { credits: number | null } | { unpriced: string }>;
+export const ANSWER_CHARS: number;
+export const GSC_QUERIES: number;
+export function answersReadFromStash(rows: any[], site: string): Set<string>;
+export function gscQueriesFromStash(rows: any[], site: string): Set<string> | null;

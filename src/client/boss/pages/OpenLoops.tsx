@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Loading } from "../components/Shell";
 import { BRAINS } from "@shared/boss/brains/brain.mjs";
-import { GROWTH_LABEL, PROVING_LABEL, dayWords, groupLoops, herView, inHerView, isLongBuild, isOverdue, ownerWords, visibleLoops, type Loop } from "@shared/boss/openLoops/openLoops.mjs";
+import { GROWTH_LABEL, PROVING_LABEL, STATE_LABELS, dayWords, groupLoops, herView, inHerView, isLongBuild, isOverdue, ownerWords, visibleLoops, type Loop } from "@shared/boss/openLoops/openLoops.mjs";
 
 /**
  * OPEN LOOPS (owner ruling, 1 Nov 2026: "Open Loops is the one list of everything approved but not
@@ -41,6 +41,7 @@ export function OpenLoops() {
   const { shown, waiting } = visibleLoops(pool);
   const late = shown.filter((l) => isOverdue(l, data.today)).length;
   const parked = pool.filter((l) => l.status === "open" && l.section === "parked");
+  const decide = pool.filter((l) => l.status === "open" && l.section === "decide");
   const proving = pool.filter((l) => l.status === "open" && l.section === "proving");
   const growth = pool.filter((l) => l.status === "open" && l.section === "growth").sort((a, b) => a.business.localeCompare(b.business) || a.title.localeCompare(b.title));
   const closed = data.loops.filter((l) => l.status === "closed").sort((a, b) => (b.closed_at ?? 0) - (a.closed_at ?? 0));
@@ -83,6 +84,14 @@ export function OpenLoops() {
           <p className="brain-hint">Every growth row, in one place. Noelle is paused; nothing here is dated or chased until you plan her purview and turn her on.</p>
           <div className="brain-cards">{growth.map((l) => <Parked key={l.id} loop={l} onChanged={load} />)}</div>
         </details>
+      )}
+
+      {decide.length > 0 && (
+        <>
+          <h2 className="email-map-business-name loops-parked-h">{STATE_LABELS.decide}</h2>
+          <p className="brain-hint">Rows nobody could place yet: decide how, then bring one back with a day.</p>
+          <div className="brain-cards" data-testid="open-loops-decide">{decide.map((l) => <Parked key={l.id} loop={l} onChanged={load} />)}</div>
+        </>
       )}
 
       <h2 className="email-map-business-name loops-parked-h">Parked ideas</h2>
@@ -147,7 +156,7 @@ function Parked({ loop, onChanged }: { loop: Loop; onChanged: () => void }) {
       <span className="brain-card-line">{loop.finish_line}</span>
       {loop.next_step && <span className="brain-card-line">When it comes back: {loop.next_step}</span>}
       <div className="t-actions">
-        <button className="done-btn" onClick={() => api.updateOpenLoop(loop.id, { section: "not_finished" }).then(onChanged).catch((e) => setErr(e?.message ?? "That did not save."))}>↑ Bring back</button>
+        <button className="done-btn" onClick={() => api.updateOpenLoop(loop.id, { state: "open" }).then(onChanged).catch((e) => setErr(e?.message ?? "That did not save."))}>↑ Bring back</button>
       </div>
       {err && <span className="brain-card-line">{err}</span>}
     </div>

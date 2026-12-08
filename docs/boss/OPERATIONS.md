@@ -994,14 +994,21 @@ The existing Simone Mac poll runs
 owner’s words and separate context from the original mail. A fresh run reads `owner-notes.md`,
 `HANDOFF.md`, the latest daily note, and task sheets under `~/Work/simone`.
 
-**Runs keep their finished work (28 Nov 2026).** The first wake of a Central day files one daily
-task per operating-inventory kind that has a miss, plus one for the rest of her daily work
-(`fileSimoneDaily`); with no inventory yet the day is one whole task. Each has its own steps,
-result and retry, and her own messages are claimed ahead of them. A run that did real work and then
+**One daily pass (5 Dec 2026, her "Stop the leak: Simone checks once a day").** The first wake of a
+Central day (the Mac's 06:00 tick; the next tick if the Mac slept) files ONE daily task
+(`fileSimoneDaily`, keyed by the day); later wakes file nothing, and a pass from an earlier day is
+never claimed. A pass that read the inventory and changed nothing ("OUTPUT: 0 done" with a receipt) is
+recorded, not re-queued. "OUTPUT: 0 done" on any task, and any stop on the daily pass, fails the task
+at `SIMONE_RUN_ATTEMPTS` with one "NOT WORKING: Simone’s run stopped for good" line (a usage limit
+waits instead). The ten-minute poll starts no model run when nothing is queued. Before this, eleven
+per-kind daily tasks re-queued on every "0 done" ran 55 times on 4 Dec. Her own messages are claimed
+ahead of the pass.
+
+**Runs keep their finished work (28 Nov 2026).** A run that did real work and then
 stopped is released with that work (`partial`): it is kept on the task (`simone_done`, one
 `partial` event) and the retry is told it is done. A run that produced nothing is retried once; the
 second empty run fails the task with one "NOT WORKING: Simone’s run produced nothing" line on
-Updates for a daily unit, and in her inbox when she asked for the work. A HANDOFF item that fails the check is dropped with a
+Updates for the daily pass, and in her inbox when she asked for the work. A HANDOFF item that fails the check is dropped with a
 `HANDOFF_DROPPED` line in her reply and the other items kept; a handoff with no permission envelope
 or a 4xx refusal fails that handoff only, and an outage leaves the rest admitted for the retry. In
 the shared Mac reads (`askClaudeJson`), a refused call is told back on the next try, and a read with a

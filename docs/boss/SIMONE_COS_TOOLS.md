@@ -25,11 +25,15 @@ Approved plan: `~/Work/tasks/simone-cos-plan.md` (29 Nov 2026).
 6. **Monthly spot-checks (`src/shared/boss/simone/spotCheck.mjs`)**:
    - Reader model must be a different model family than the agent that produced the output; 0 real outputs fails the sample (`NOT WORKING`).
 
-## Free / Open-Source MCP & API Integrations (`scripts/ops/lib/simone-mcp.mjs`)
+## Free / Open-Source Tools & API Integrations
+
+WebFetch stays off in her runs (`simone-permissions.json`): it would open any URL she writes, and an injected email could
+carry her mail out in one. The browser above opens only URLs she did not write. Nothing signs into a site for her: a page
+behind a sign-in is a stop with its link.
 
 | Need | Tool / API | Cost / License | Runtime | Guardrails |
 |---|---|---|---|---|
-| Browser behind sign-ins | `@playwright/mcp` on Simone's `browser.mjs` Chrome profile | Free, Apache-2.0 | Mac (`-c mcp_servers.playwright.*`) | No password typing; read form back before Submit; hard stop on payment, legal, and account-settings pages (`checkBrowserAction`) |
+| Reading and using public web pages | Her own browser: the broker's `browse` tool (`scripts/ops/lib/simone-browser.mjs`), headless Chrome on the separate profile `~/.boss-os/browser/simone-web` through `scripts/ops/browser.mjs` | Free (Playwright, Apache-2.0) | Mac, in every Simone run (Claude and the Codex fallback) | Never Sequoia's Chrome and never signed in. Opens only a link from Sequoia's request, Simone's WebSearch results or a page it opened; never her Mac or home network; no downloads. Hard stops before any click, typing or choice: a password field, a CAPTCHA or bot check, a card or payment field, or agreeing to terms or a fee policy ends the step with a plain line and the page link for Sequoia (`actionStop`) |
 | Calendar writes | Google Calendar API | Free | Worker | Accepts only on Sequoia's Go? tap |
 | Drive / Docs / Sheets | Drive API (Worker) or Google Workspace MCP | Free, MIT | Worker / Mac | **Strictly no Gmail scope** (`gmailScopeAllowed: false`) so `gmail-metadata-only.mjs` stays intact |
 | Traffic analytics | GA4 Data API (`analytics.readonly`) | Free | Worker | Read-only |

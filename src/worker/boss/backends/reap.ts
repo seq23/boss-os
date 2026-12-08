@@ -1,6 +1,7 @@
 import { briefingFreeLaneToResume, writeBriefingOnFreeLane } from "../duties/briefingFreeLane";
 import type { Env } from "../env";
 import { audit } from "../lib/audit";
+import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
 import { macLastSeen } from "../queue/freeRung";
 import {
@@ -32,8 +33,8 @@ export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS } from "./claimDeadline"
  * in its own request, doubled for a slow machine — and never less than an hour, so a run that asked
  * for ninety seconds is not reaped by a tick that arrived while it was still typing. Reaped means:
  * the run is `failed` with a sentence that names the device and the silence; the task is `failed`
- * the same way the report route fails it; both are audited; and the duty that raised it stays
- * exactly where it was, because the work did not happen and the duty is still due.
+ * the same way the report route fails it; both are audited. (A run NOBODY claimed is different: its
+ * task goes back in the queue once, below, because the duty clock already moved at fire time.)
  *
  * Runs on every five-minute tick (since 2 Dec 2026; it was the hourly one), its own `waitUntil`, so it
  * can neither be swallowed by nor swallow the duty clock and the drain: the tick that moves work is the
@@ -79,6 +80,31 @@ export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS } from "./claimDeadline"
  * been failed half an hour after its 23-hour hold ended.
  */
 
+/*
+ * ─── AND A RUN NOBODY CLAIMED GOES BACK IN THE QUEUE, ONCE, 5 DECEMBER 2026 ──
+ *
+ * Repair of tsk_m8y1jj4kpg6265y7 ("Backlink prospecting"). The clock above decides WHEN a never-claimed
+ * run is judged; nothing decided what happened next, and the answer was "nothing": the task was failed
+ * dead, the duty clock had already moved at fire time (duties/materialise.ts writes `next_due_at` before
+ * the task exists), so a weekly duty lost its week, and the one path written to put it back
+ * (scripts/ops/task-notices.mjs, on a `stopped` notice) could never fire because the reaper writes none.
+ *
+ * So the reaper does it, where the fact lives: the RUN stays failed with its sentence (it did not
+ * happen), and the TASK is put back exactly as POST /tasks/:id/requeue does (queued, error and
+ * finished_at cleared, a `requeued` task_event, a message on TASKS). Bounded by the existing
+ * `tasks.attempts` (the consumer adds one per start): a task started `UNCLAIMED_REQUEUE_STARTS` times
+ * is failed with the reason as before, so a Mac that never comes back cannot loop it. The morning's
+ * briefing keeps its free Google lane and is never re-queued for a seat.
+ */
+export const UNCLAIMED_REQUEUE_STARTS = 2;
+
+/** Does a never-claimed run's task get one more go? Pure. */
+export function requeuesUnclaimed(run: { task_id: string | null; input?: string | null; task_status?: string | null; task_attempts?: number | null }): boolean {
+  if (!run.task_id || morningWork(run.input)) return false;
+  if (run.task_status !== "queued" && run.task_status !== "running") return false;
+  return Number(run.task_attempts ?? 0) < UNCLAIMED_REQUEUE_STARTS;
+}
+
 /** Never reap a run younger than this, whatever it asked for. */
 export const REAP_FLOOR_MS = 60 * 60 * 1000;
 
@@ -96,6 +122,9 @@ export interface SilentRun {
   seat_exhausted_until?: number | null;
   /** When the run first became claimable, recorded by whoever made it wait (migration 0396). */
   claimable_from?: number | null;
+  /** The task's own status and starts (tasks.attempts), read for the one requeue. */
+  task_status?: string | null;
+  task_attempts?: number | null;
 }
 
 /** How long a run may stay silent after its claim before it is a failure. */
@@ -132,7 +161,7 @@ export function isUnclaimed(
 export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ examined: number; reaped: string[] }> {
   const rows = await env.DB
     .prepare(
-      `SELECT r.id, r.task_id, r.backend_id, r.claimed_by, r.claimed_at, r.started_at, r.claimable_from, r.requested, t.lane, t.input,
+      `SELECT r.id, r.task_id, r.backend_id, r.claimed_by, r.claimed_at, r.started_at, r.claimable_from, r.requested, t.lane, t.input, t.status AS task_status, t.attempts AS task_attempts,
               b.exhausted_until AS seat_exhausted_until
          FROM backend_runs r
     LEFT JOIN tasks t ON t.id = r.task_id
@@ -162,21 +191,36 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
      * claimed means the claimer never got to it, which is a different place to look. A never-claimed
      * sentence says how long it waited, how many polls went by and when her Mac was last seen.
      */
+    const requeue = neverClaimed && requeuesUnclaimed(run);
     const error = neverClaimed
-      ? unclaimedSentence(reason!, since, macSeenAt, now, since > run.started_at)
+      ? unclaimedSentence(reason!, since, macSeenAt, now, since > run.started_at, requeue)
       : `${run.claimed_by ?? "a device"} claimed this run ${hours} hour${hours === 1 ? "" : "s"} ago and never reported. ` +
         "The runner most likely stopped with the machine; the work did not happen.";
     const statements = [
       env.DB.prepare(`UPDATE backend_runs SET status = 'failed', finished_at = ?, error = ? WHERE id = ? AND status = 'running' AND finished_at IS NULL`)
         .bind(now, error, run.id),
     ];
-    if (run.task_id) {
+    if (run.task_id && requeue) {
+      statements.push(
+        env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ? AND status IN ('queued','running')`)
+          .bind(run.task_id),
+        env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'requeued',?)`)
+          .bind(newId("tev"), run.task_id, now, JSON.stringify({ by: "reaper", run_id: run.id, reason, why: error })),
+      );
+    } else if (run.task_id) {
       statements.push(
         env.DB.prepare(`UPDATE tasks SET status = 'failed', finished_at = COALESCE(finished_at, ?), error = ? WHERE id = ? AND status IN ('queued','running')`)
           .bind(now, error, run.task_id),
       );
     }
     await env.DB.batch(statements);
+    if (run.task_id && requeue) {
+      // A queue that refuses the message leaves no task reading `queued` with nothing behind it: it is failed as before.
+      await env.TASKS.send({ taskId: run.task_id, lane: run.lane ?? "ops" }).catch(async (err) => {
+        const why = `${error.replace(/ It is queued again for one more go\.$/, " The work did not happen.")} The queue refused the retry (${err instanceof Error ? err.message : String(err)}).`;
+        await env.DB.prepare(`UPDATE tasks SET status = 'failed', finished_at = ?, error = ? WHERE id = ? AND status = 'queued'`).bind(now, why, run.task_id).run();
+      });
+    }
     reaped.push(run.id);
     if (morningWork(run.input) && run.task_id && (briefingTask === null || run.started_at >= briefingStartedAt)) { briefingTask = run.task_id; briefingStartedAt = run.started_at; }
     await audit(env.DB, {
@@ -184,14 +228,14 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
       action: neverClaimed ? "backend_run_never_claimed" : "backend_run_reaped",
       detail: {
         backend_id: run.backend_id, task_id: run.task_id, claimed_by: run.claimed_by, silent_hours: hours,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null, task_requeued: requeue } : {}),
       },
     }).catch(() => {});
     await logEvent(env.DB, {
       level: "error", scope: "backends", event: neverClaimed ? "run_never_claimed" : "run_silent", lane: run.lane ?? "ops", entityId: run.task_id ?? run.id,
       detail: {
         run_id: run.id, backend_id: run.backend_id, claimed_by: run.claimed_by, silent_hours: hours, never_claimed: neverClaimed,
-        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null } : {}),
+        ...(neverClaimed ? { reason, waited_minutes: Math.round((now - since) / 60_000), claim_chances: claimChances(since, now), mac_last_seen_at: macSeenAt, parked_at: run.started_at, claimable_from: run.claimable_from ?? null, task_requeued: requeue } : {}),
       },
     }).catch(() => {});
   }

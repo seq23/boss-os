@@ -11,3 +11,5 @@ export function post(logFile: string, stateFile: string, o?: { api?: { post: (pa
 export function sessionTokens(stream: string): string;
 export function claudeOutNotice(stream: string): string | null;
 export function claudeOutLine(notice: string): string;
+export function factsFrom(config: unknown): string[];
+export const MAX_FACTS: number;
