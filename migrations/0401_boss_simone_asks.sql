@@ -17,4 +17,9 @@ CREATE TABLE IF NOT EXISTS simone_asks (
 CREATE INDEX IF NOT EXISTS idx_simone_asks_open_chase ON simone_asks (status, kind, next_chase_at);
 CREATE INDEX IF NOT EXISTS idx_simone_asks_open_remind ON simone_asks (status, kind, remind_at);
 
+INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VALUES
+  ('simone_asks', 'duties', 'CLOUD_SYNC', 'LOCAL_ONLY',
+   'Simone follow-through ledger of open asks and dated one-off reminders for the owner. Read by Simone tools and the daily chaser; stays in Boss OS D1 and never goes to third-party training routes.')
+ON CONFLICT(entity) DO NOTHING;
+
 INSERT OR IGNORE INTO schema_version (migration) VALUES ('0401_boss_simone_asks');
