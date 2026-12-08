@@ -43,6 +43,19 @@ beforeEach(async () => {
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("the cap on the Worker's Anthropic adapter", () => {
+  it("the setting claude_api_cap_dollars moves the stop with no code change: at \"300\", $250 goes and $300 stops", async () => {
+    await setSetting(env.DB, "claude_api_cap_enforced", "true");
+    await setSetting(env.DB, "claude_api_cap_dollars", "300");
+    const fetch = vi.fn(async () => Response.json(answer));
+    vi.stubGlobal("fetch", fetch);
+    await seed(25000);
+    await expect(anthropic.complete(req, ctx())).resolves.toMatchObject({ text: "yes" });
+    expect(await claudeApiGate(env.DB)).toMatchObject({ stopCents: 30000, warnCents: 25000, capFrom: "setting", allow: true });
+    await seed(5000);
+    await expect(anthropic.complete(req, ctx())).rejects.toThrow(/NAMED STOP \[CLAUDE_API_CAP\]/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it("at $200 with the switch on, no request leaves; at $199.99 it goes and its cents are written", async () => {
     await setSetting(env.DB, "claude_api_cap_enforced", "true");
     const fetch = vi.fn(async () => Response.json(answer));

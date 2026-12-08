@@ -34,7 +34,7 @@ export async function withoutKeyAtCap(env, now = Date.now()) {
   let gate = null;
   try { gate = JSON.parse(readFileSync(join(env.BOSS_MODEL_LEDGER_DIR || join(homedir(), ".boss-os", "model-ledger"), "state.json"), "utf8")).gate ?? null; } catch { gate = null; }
   if (!gate || gate.month !== ledgerMonth(now) || gate.enforced !== true) return env;
-  if (capDecision({ totalCents: gate.totalCents, enforced: true }).allow) return env;
+  if (capDecision({ totalCents: gate.totalCents, enforced: true, stopCents: Number.isFinite(gate.stopCents) ? gate.stopCents : undefined }).allow) return env;
   const { ANTHROPIC_API_KEY: _held, ...rest } = env;
   return rest;
 }

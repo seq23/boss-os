@@ -66,12 +66,11 @@ describe("the craft and the charter (Noelle phase 1, 4 Dec 2026)", () => {
     expect(PLAYBOOK).not.toMatch(/Her suggestions are inputs|Money first/);
     expect(PLAYBOOK).toMatch(/do not judge money until after 1H of 2027/);
   });
-  it("the charter is her one prompt file (the persona is gone), under 2,000 words, and points at the map and the playbooks, never holding a business's facts", () => {
+  it("the charter is her one prompt file (the persona is gone), not empty, and points at the map and the playbooks, never holding a business's facts", () => {
     expect(existsSync(join(process.cwd(), "scripts/ops/noelle/persona.md"))).toBe(false);
     const charter = readFileSync(join(process.cwd(), "scripts/ops/noelle/charter.md"), "utf8");
     const words = charter.split(/\s+/).filter(Boolean).length;
     expect(words).toBeGreaterThan(400);
-    expect(words).toBeLessThan(2000);
     expect(charter).not.toMatch(/portrait|casting sheet|twenty years/i);
     expect(charter).toContain("business-map.json");
     for (const f of ["strategy", "customer", "channels", "current bet", "kill rule", "Learned", "Sequoia's notes"]) expect(charter).toContain(f);

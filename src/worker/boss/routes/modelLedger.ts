@@ -18,7 +18,7 @@
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, AppError } from "../lib/http";
-import { CLAUDE_API_CAP, claudeApiCents } from "../../../shared/models/chains.mjs";
+import { claudeApiCents } from "../../../shared/models/chains.mjs";
 import { CLOUDFLARE_ACCOUNTS } from "../../../shared/models/ledger.mjs";
 import {
   callRowProblem, claudeApiGate, putCloudflareUsage, recordCappedSpend, recordClaudeApiSpend, recordModelCalls, spendRowProblem,
@@ -101,7 +101,7 @@ async function rowsOf(c: { req: { json: () => Promise<unknown> } }): Promise<unk
 
 modelLedger.get("/claude-api", async (c) => {
   const g = await claudeApiGate(c.env.DB);
-  const body = { month: g.month, totalCents: g.totalCents, enforced: g.enforced, warnCents: CLAUDE_API_CAP.warnCents, stopCents: CLAUDE_API_CAP.stopCents, allow: g.allow, stop: g.stop, line: g.line };
+  const body = { month: g.month, totalCents: g.totalCents, enforced: g.enforced, warnCents: g.warnCents, stopCents: g.stopCents, capFrom: g.capFrom, allow: g.allow, stop: g.stop, line: g.line };
   if (!isMachine(c) || !g.allow) return ok(c, body);
   // The machine also meets its own day ceiling; an unread day total is a no, never a yes.
   const day = c.env.DB ? await machineCentsLastDay(c.env.DB, Date.now()) : null;
