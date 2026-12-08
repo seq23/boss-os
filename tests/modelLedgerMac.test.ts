@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiRunRows, macLedger } from "../scripts/ops/lib/model-ledger.mjs";
 import { creditGate, isCreditChild, withoutKeyAtCap } from "../scripts/vault/credit-gate.mjs";
-import { aiRunLineLane, capDecision, ledgerMonth, weeklyUsageLine } from "../src/shared/models/ledger.mjs";
+import { aiRunLineLane, capDecision, capFromSetting, ledgerMonth, weeklyUsageLine } from "../src/shared/models/ledger.mjs";
 
 const NOW = Date.parse("2026-12-10T18:00:00Z");
 const LOG = [
@@ -49,6 +49,16 @@ describe("the cap's rules", () => {
     expect(capDecision({ totalCents: null, enforced: false })).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
     expect(capDecision({ totalCents: 15000, enforced: true }).warn).toBe(true);
     expect(capDecision({ totalCents: 14999, enforced: true }).warn).toBe(false);
+  });
+
+  it("her budget is a setting: \"300\" moves the stop to $300 and the warn to $250; a typo falls back to the default, never higher", () => {
+    expect(capFromSetting("300")).toEqual({ stopCents: 30000, warnCents: 25000, capFrom: "setting" });
+    for (const bad of [null, undefined, "", "abc", "0", "-5", "5000"]) expect(capFromSetting(bad).capFrom).toBe("default");
+    const cap = capFromSetting("300");
+    expect(capDecision({ totalCents: 29999, enforced: true, ...cap }).allow).toBe(true);
+    expect(capDecision({ totalCents: 30000, enforced: true, ...cap })).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
+    expect(capDecision({ totalCents: 25000, enforced: true, ...cap }).warn).toBe(true);
+    expect(capDecision({ totalCents: 24999, enforced: true, ...cap }).warn).toBe(false);
   });
 
   it("the month is the credit month: it starts at 00:00 Central on the 27th, through both clock changes and the year's end", () => {

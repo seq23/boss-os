@@ -173,6 +173,12 @@ jobs:
       - name: A stale block is not live inventory
         run: npm run validate:capital-staleness
 
+      # A plan to her: every constraint cites a written rule of hers or is a question, every area an
+      # agent owns has a daily-flow and a growth entry, every abbreviation is spelled out, and a
+      # strategy plan has no empty input (lesson of 4-5 Dec 2026, seen 19 times).
+      - name: Plan review refuses unsourced, incomplete or undefined plans
+        run: npx vitest run tests/planReview.test.ts
+
       - name: Build client
         run: npm run build
 
