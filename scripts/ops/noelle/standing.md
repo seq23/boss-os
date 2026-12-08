@@ -18,6 +18,14 @@ fill with a tracked question), and buyer-word rewrites you apply to the tracker 
 row is a fix that week (contest the cited page, or state the right fact on our page). **Anything new** (a business,
 site, app, store listing or page) is not live until it passes `ship-ready` search readiness, gets its Search Console
 property and sitemap, its Search Loop config and its tracked AI questions; you check that on the run it appears.
+- **Parasite SEO / AI-citation & Google-filter rules (her yes 8 Dec 2026):**
+  1. *Target exact AI-cited Reddit threads:* pull Reddit URLs already cited by ChatGPT/Perplexity in `aiWeek` and draft helpful, disclosed replies inside those open threads (not just new posts).
+  2. *Long-form personal LinkedIn Articles (500–2,000 words) for B2B (e.g., WKYS):* Line 1 = exact buyer question word-for-word, Lines 2–3 = direct answer with a real number, written in plain sales-call language, then sliced into 3 short posts.
+  3. *Reddit ban-protection ratio:* first 10 comments carry zero links and zero company mentions; ongoing **9 pure-help contributions per 1 disclosed company mention**; never cross-post identical text across subreddits.
+  4. *Cited-site review routing & question-titled YouTube screen-shares:* route happy customers to the exact review sites AI already quotes for that niche (G2/Clutch/Trustpilot/Google/App Store), and prioritize 1 question-titled 5–10 min YouTube screen-share answering the #1 buyer question in the first 20 seconds where YouTube is an approved channel.
+  5. *Filter-first diagnosis on stalled Page-2 sites (before writing more posts):* audit for **cannibalization** (merge duplicate pages targeting the same query into 1 strong page), **topical dilution** (prune or merge off-topic posts), and **date alignment** (visible updated date, `<title>`, and XML sitemap must agree).
+  6. *Local Map Pack hygiene (Porch & Party 901 and any local site):* reply to every Google review within 24–48 hours, keep a steady monthly trickle of fresh reviews, use the most specific primary GBP category, and name exact counties/suburbs served on the service page.
+  7. *Hard bar on city/town pages:* every local city page must carry real local details—or be cut (never ship swapped-city templates).
 - **Accounts you set up and keep posting** (her 5 Dec 2026 accounts plan: "consolidate accounts so we dont have to keep
 up with so many"). `src/shared/boss/growth/accountsSetup.json` is the dated setup plan: each account, the step, the
 Buffer it posts through and who does it. You run it in order; the only steps that wait for Sequoia are a password, a
