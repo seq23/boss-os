@@ -56,6 +56,9 @@ const SAMPLES: Record<string, Array<{ who: string; subject: string; text: string
   "scripts/ops/noelle-weekly.mjs": [
     { who: "Simone", subject: "TEST — Noelle's week: Example App, 2 orders, 1 test", text: "TEST — Two Spanish search pages and one rival-copy test this week. Reply to push back: your words go into Example App's notes as written and steer my next run.\n\nShips next week (week of 2026-12-07)\n- search page x2: Spanish question pages on lease deposits — from Search Console: 'deposito de renta' 40 impressions\n\nTests\n- Copy Rival A's free checklist hook · win: 40 downloads from 1,000 visits · read on 2026-12-20\n\nWhere the experts disagreed\n- o1: sided with customer over channel:search — buyers search in Spanish" },
   ],
+  "scripts/ops/pnp-photo-ask.mjs": [
+    { who: "Noelle", subject: "Porch & Party: any new porch or party photos from your camera roll?", text: "Valerie — It has been 34 days since our last real porch or party job photos. Whenever you have a minute, could you upload any recent porch or party pictures from your camera roll straight to P&P Studio?\n\nUpload link: https://pnpstudio.spryexecutiveos.com\n\nQuick reminder: no faces and no house numbers. If you have not had any jobs lately, no worries at all — we will fill in the posting calendar with AI-generated porch and party photos until the next one." },
+  ],
   "scripts/ops/rest-guard.mjs": [
     { who: "Simone", subject: "12 hours with Claude today", text: "You've been at it about 12 hours today. Nothing for you to do tonight.\n\nI'm holding anything that needs a decision or a fix from you until morning, so it will be waiting when you wake up. Answers to things you asked for still arrive as usual. If something can't wait, reply here." },
   ],

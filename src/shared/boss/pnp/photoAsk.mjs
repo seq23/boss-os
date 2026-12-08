@@ -1,24 +1,26 @@
 /**
- * MARKETPLACE LISTINGS USE OUR REAL WORK (owner ruling, 1 Nov 2026; porch-and-party brain, Settled
- * decisions). Camille uses real P&P job photos and clips first (P&P Studio uploads, P&P admin job
- * photos, newest first). When nothing new has come in for two weeks she asks the OWNER — never
- * Valerie — in one short item in the morning email, at most once a week.
+ * MONTHLY REAL-WORK PHOTO ASK TO VALERIE (owner ruling, 8 Dec 2026 — kills the 1 Nov 2026 "never
+ * Valerie" / weekly Sequoia Decide-item rule). When nothing new has come in for 30 days, Noelle
+ * emails Valerie (hello@porchandparty901.com) at most once a month asking for her latest porch and
+ * party photos from her camera roll, with the direct P&P Studio upload link. Between jobs, Noelle
+ * fills calendar gaps with AI-generated porch and party photos.
  *
- * The pure rule: whether today's run asks, and the Decide item it writes. Read by
+ * The pure rule: whether today's run asks, and the email it sends to Valerie. Read by
  * `scripts/ops/pnp-photo-ask.mjs`, which ~/bin/pnp-listings.sh runs before every listings run.
  */
-export const NOTHING_NEW_DAYS = 14;
-export const ASK_EVERY_DAYS = 7;
+export const NOTHING_NEW_DAYS = 30;
+export const ASK_EVERY_DAYS = 30;
 export const STUDIO_URL = "https://pnpstudio.spryexecutiveos.com";
+export const PHOTO_ASK_TO = "hello@porchandparty901.com";
 const DAY = 86_400_000;
 
 /**
  * WHAT COUNTS AS NEW REAL WORK IN P&P STUDIO: an uploaded photo or video, a clip, AND A PHOTO SET
  * (13 Nov 2026: photo sets, `pack_photos`, were not counted, so the newest real work read 24 Oct when
  * photos had come in on 12 Nov, and she was about to be asked again for photos she had just added).
- * Only sets the owner uploaded count (`photo_packs.made_by = 'studio'`): the content engine (20 Nov 2026)
- * writes its own designed carousels as photo sets (`made_by = 'engine'`) every day, and counting them
- * would mean she is never asked for real job photos again.
+ * Only sets uploaded as real work count (`photo_packs.made_by = 'studio'`): the content engine
+ * writes its own designed carousels as photo sets (`made_by = 'engine'`), and counting them would
+ * mean Valerie is never asked for real job photos again.
  * One row: `n` on file, `newest` the latest created_at.
  */
 export const STUDIO_PHOTOS_SQL = "SELECT COUNT(*) AS n, MAX(created_at) AS newest FROM ("
@@ -35,23 +37,73 @@ export function d1Time(value) {
 
 /**
  * `newest`: the newest real-work photo or clip time (ms) across every source that was read, or null
- * when the sources hold none. `lastAsked`: when she was last asked (ms) or null. Pure.
+ * when the sources hold none. `lastAsked`: when Valerie was last asked (ms) or null. Pure.
  */
 export function photoAskDue({ newest, lastAsked, now }) {
   const days = newest === null || newest === undefined ? null : Math.floor((now - newest) / DAY);
   if (days !== null && days < NOTHING_NEW_DAYS) return { ask: false, days, why: `newest real-work photo is ${days} days old` };
   if (lastAsked !== null && lastAsked !== undefined && now - lastAsked < ASK_EVERY_DAYS * DAY) {
-    return { ask: false, days, why: `asked ${Math.floor((now - lastAsked) / DAY)} days ago; at most once a week` };
+    return { ask: false, days, why: `asked ${Math.floor((now - lastAsked) / DAY)} days ago; at most once a month` };
   }
   return { ask: true, days, why: days === null ? "no real-work photos on file" : `nothing new in ${days} days` };
 }
 
-/** The one Decide item: one short line, one button. Never names a customer. Pure. */
-export function photoAskItem({ days }) {
+/** Plain-English gap phrasing so the email never exposes a raw day counter. Pure. */
+function humanGap(days) {
+  if (days === null || days === undefined) return null;
+  if (days >= 50) return "a couple of months";
+  return "about a month";
+}
+
+function targetDateLabel(now) {
+  const d = new Date((now ?? Date.now()) + 7 * DAY);
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "America/Chicago" });
+}
+
+/** Monthly email to Valerie asking for her latest camera-roll photos. Never names a customer. Pure. */
+export function photoAskEmail({ days, now } = {}) {
+  const span = humanGap(days);
+  const byWhen = targetDateLabel(now);
+  const opener = span === null
+    ? `We're lining up next month's Porch & Party posts and would love 5 to 10 shots from recent setups (full porch, details, or before-and-after) by ${byWhen}.`
+    : `It's been ${span} since your last batch of job photos. We're lining up next month's Porch & Party posts and would love 5 to 10 shots from recent setups (full porch, details, or before-and-after) by ${byWhen}.`;
+  const privacy = "Quick note before you upload: please crop out any faces or house numbers.";
+  const uploadNote = `Upload straight to P&P Studio:\n${STUDIO_URL}\n(Or just reply to this email if that's easier.)`;
+  const aiLine = "No jobs lately? No problem. We'll post styled ideas clearly marked as inspiration, never as your work.";
+  const signoff = "Thanks so much,\nNoelle (AI assistant) for the Porch & Party social team";
+  const text = `Hi Valerie,\n\n${opener}\n\n${privacy}\n\n${uploadNote}\n\n${aiLine}\n\n${signoff}`;
+  const html = `<!doctype html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:24px 16px;background:#faf7f2;font-family:Georgia,'Times New Roman',serif;color:#2c1810;line-height:1.6;font-size:15px;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;">5 to 10 recent setup photos by ${byWhen}, upload or just reply.&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;</div>
+  <div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #ece4d8;border-radius:12px;overflow:hidden;">
+    <div style="background:#2c1810;color:#faf7f2;padding:18px 24px;">
+      <div style="font-size:18px;font-weight:700;letter-spacing:0.06em;">PORCH &amp; PARTY</div>
+      <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:12px;color:#e7d8c3;margin-top:2px;">Memphis &middot; Seasonal Porches &amp; Parties</div>
+    </div>
+    <div style="padding:24px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+      <p style="margin:0 0 14px;">Hi Valerie,</p>
+      <p style="margin:0 0 16px;">${opener.replace(/&/g, "&amp;")}</p>
+      <p style="margin:0 0 18px;font-size:14px;color:#5c4033;">${privacy}</p>
+      <p style="margin:0 0 14px;">
+        <a href="${STUDIO_URL}" style="display:inline-block;background:#b45309;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 24px;border-radius:8px;">Upload photos</a>
+      </p>
+      <p style="margin:0 0 18px;font-size:13px;color:#6b5b4f;">Prefer email? Just reply here and attach them.</p>
+      <p style="margin:0 0 20px;color:#44403c;">${aiLine}</p>
+      <p style="margin:0;padding-top:14px;border-top:1px solid #ece4d8;color:#57534e;font-size:13px;">
+        Thanks so much,<br>
+        <strong style="color:#2c1810;">Noelle (AI assistant) for the Porch &amp; Party social team</strong>
+      </p>
+    </div>
+  </div>
+</body>
+</html>`;
   return {
-    key: "pnp-marketplace-photos",
-    title: "Porch & Party: a few new photos of real jobs, please",
-    body: `${days === null ? "There are no real-job photos on file yet" : `Nothing new from real jobs in ${days} days`}, so the Marketplace listings are reusing older pictures. Add a few from recent jobs in P&P Studio (no faces, no house numbers).`,
-    buttons: [{ label: "Add photos in P&P Studio", url: STUDIO_URL }],
+    to: PHOTO_ASK_TO,
+    subject: "Got any recent Porch & Party photos on your camera roll?",
+    why: "Monthly check-in for any new Porch & Party photos from your camera roll.",
+    text,
+    html,
   };
 }

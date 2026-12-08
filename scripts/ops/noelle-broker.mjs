@@ -36,6 +36,8 @@ import { sourceLane } from "./lib/noelle-tasks.mjs";
 import { VERSION_RE } from "../../src/shared/boss/growth/bets.mjs";
 import { REPO_BUSINESS } from "./noelle-guard.mjs";
 import { BROWSE_MAX } from "./noelle-browse.mjs";
+import { PNP_STUDIO_ORIGIN, PNP_STUDIO_HOST, pnpStudioProblem, callPnpStudio } from "./noelle-pnp-studio.mjs";
+export { PNP_STUDIO_ORIGIN, PNP_STUDIO_HOST, pnpStudioProblem, callPnpStudio };
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const MAX_REQUESTS = 300;
@@ -68,6 +70,8 @@ export const VERBS = Object.freeze({
   "land-after": { n: [5], via: "land" },
   // Rendered public pages (5 Dec 2026): browse <business> <url> [--screenshot] [--scroll N]; read-only, at most BROWSE_MAX a run.
   browse: { n: [2, 3, 4, 5], via: "browse" },
+  // Full P&P Studio ownership (8 Dec 2026): pnp-studio <GET|POST|PATCH|DELETE> </api/...> [json-body]; hardcoded to pnpstudio.spryexecutiveos.com.
+  "pnp-studio": { n: [2, 3], via: "pnp-studio" },
 });
 
 export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !== "land-after").join("|")} …  ·  land-after <pr> --task noelle-<job> --repo seq23/<repo>`;
@@ -140,6 +144,10 @@ export function shapeProblem(req) {
       return stopLine("LAND_SHAPE", "land-after <pr> --task noelle-<job> --repo seq23/<your repo>");
     }
   }
+  if (verb === "pnp-studio") {
+    const badStudio = pnpStudioProblem(args[0], args[1], args[2]);
+    if (badStudio) return stopLine("PNP_STUDIO_REFUSED", badStudio);
+  }
   return null;
 }
 
@@ -163,6 +171,7 @@ export function spawnVerb(cmd, args, { cwd, env, timeout = 15 * 60_000 }) {
 /** What a noelle or github verb runs, as [cmd, argv, cwd]: node under the vault, argv only. Pure, so the tests read it. */
 export function plan(verb, args, { repo = REPO } = {}) {
   if (VERBS[verb].via === "browse") return ["node", ["scripts/ops/noelle-browse.mjs", ...args], repo];
+  if (VERBS[verb].via === "pnp-studio") return ["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-pnp-studio.mjs", ...args], repo];
   const file = VERBS[verb].via === "github" ? "scripts/ops/noelle-github.mjs" : "scripts/ops/noelle.mjs";
   return ["npm", ["run", "--silent", "vault:run", "--", "node", file, verb, ...args], repo];
 }
