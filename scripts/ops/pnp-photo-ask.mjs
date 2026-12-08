@@ -61,12 +61,12 @@ async function main() {
   const where = got.map((g) => (g.error ? `${g.name}: not read` : `${g.name}: ${g.n} on file, newest ${day(g.newest)}`)).join("; ");
 
   if (due.ask && !DRY) {
-    const email = photoAskEmail({ days: due.days });
+    const email = photoAskEmail({ days: due.days, now });
     const sent = await sendAsEmployee("Noelle", {
       to: email.to,
       subject: email.subject,
       text: email.text,
-      owner: { layout: "note", why: email.why },
+      html: email.html,
     });
     if (!sent.ok) {
       console.log(`NAMED STOP [PNP_PHOTO_ASK_SEND_FAILED]: could not email ${email.to} (${sent.error}); state not updated.`);

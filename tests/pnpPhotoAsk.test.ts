@@ -34,9 +34,11 @@ describe("the monthly Porch & Party photo ask to Valerie", () => {
     expect(email.to).toBe("hello@porchandparty901.com");
     expect(email.subject).toMatch(/camera roll/i);
     expect(email.text).toMatch(/Valerie/);
-    expect(email.text).toContain("34 days");
+    expect(email.text).toMatch(/about a month/i);
     expect(email.text).toContain(STUDIO_URL);
-    expect(email.text).toMatch(/AI-generated/i);
+    expect(email.text).toMatch(/inspiration/i);
+    expect(email.html).toContain(STUDIO_URL);
+    expect(email.html).toMatch(/Upload photos/i);
   });
 });
 

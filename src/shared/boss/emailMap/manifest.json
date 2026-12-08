@@ -344,7 +344,8 @@
       "runs": "mac", "trigger": "Runs before the daily Marketplace listings job",
       "pause": "Pause the Porch & Party Marketplace listings job on the Mac",
       "launchd": ["com.seq.boss-fb-renew"],
-      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/pnp-photo-ask.mjs", "src/shared/boss/pnp/photoAsk.mjs"] }]
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/pnp-photo-ask.mjs", "src/shared/boss/pnp/photoAsk.mjs"] }],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mxfahwmyuf9d (claude seat) looked at /tmp/pnp-photo-ask-review-v8.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email with 1 planned placeholder(s) excluded", "review": "sr_mxfahwmyuf9d"}
     },
     {
       "id": "pnp-valerie-todo", "business": "porch-and-party",
