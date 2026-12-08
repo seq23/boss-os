@@ -88,13 +88,6 @@ if [ -z "$CALL" ]; then
 fi
 RUN_LOG="$LOG_DIR/$DAY-${SLOT//:/}-$$.log"
 mkdir -p "$WORK"
-# HER WEEK (her ruling 5 Dec 2026): in weekly mode the Sunday slot is one expert run per focus business
-# (scripts/ops/noelle-weekly.mjs), not the daily sessions; its last line decides, a stop is never exit 0.
-if [ -z "$CALL" ] && [ "$KIND" = "week" ]; then
-  (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle-weekly.mjs week --date "$DAY") 2>&1 | tee -a "$RUN_LOG"; WRC="${PIPESTATUS[0]}"
-  if [ "$WRC" = 0 ]; then node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; else node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped WEEK_STOPPED "$TRY" "$WORK"; fi
-  exit "$WRC"
-fi
 NOELLE_RUN_ID="noelle-${WORK##*/}-$TRY"; NOELLE_TRY="$TRY"; export NOELLE_RUN_ID NOELLE_TRY
 
 # Every end of a started run is recorded: on this Mac (the next tick reads it) and on Boss OS.
@@ -106,6 +99,28 @@ stopped() { # <code> <line> <exit>
   echo "OUTPUT 0 (stopped: $1)"
   exit "$3"
 }
+
+# Simone's control (29 Nov 2026, the approved plan's step 7): run, paused or stopped, and a redirect note she reads
+# first. Checked BEFORE the Sunday weekly planner AND the full agent run so paused/stopped always halts both;
+# unreadable is stopped (fail closed). The broker reads it again per call.
+CONTROL="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs control "$WORK") 2>>"$RUN_LOG" | tail -1)"
+case "$CONTROL" in
+  "CONTROL run"*) ;;
+  "CONTROL paused"*|"CONTROL stopped"*) say "HELD Simone has Noelle ${CONTROL#CONTROL }; no run until she sets it back to run"; [ -n "$CALL" ] && step call-release "$WORK" "NAMED STOP [NOELLE_PAUSED] Simone has paused Noelle" >/dev/null; exit 0 ;;
+  *) stopped NOELLE_CONTROL_UNREAD "NAMED STOP [NOELLE_CONTROL_UNREAD] Simone's control for Noelle could not be read, so she does not run (fail closed)" 6 ;;
+esac
+
+# HER WEEK (5 Dec 2026 + 8 Dec 2026 full-agent restoration): on Sundays, first run the panel-reviewed weekly
+# planner (scripts/ops/noelle-weekly.mjs) to publish the week's plan to Boss OS (/noelle/plan), then fall through
+# into her full Claude Code agent loop below so she executes non-stopped items autonomously under Simone.
+if [ -z "$CALL" ] && [ "$KIND" = "week" ]; then
+  (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle-weekly.mjs week --date "$DAY") 2>&1 | tee -a "$RUN_LOG"; WRC="${PIPESTATUS[0]}"
+  if [ "$WRC" != 0 ]; then
+    node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped WEEK_STOPPED "$TRY" "$WORK"
+    exit "$WRC"
+  fi
+  say "=== weekly plan published; continuing into full Claude Code agent execution ==="
+fi
 
 AI_RUN="${AI_RUN_BIN:-$HOME/bin/ai-run}"
 [ -x "$AI_RUN" ] || stopped AI_RUN_MISSING "NAMED STOP [AI_RUN_MISSING] $AI_RUN is not installed (seq-bin)" 13
@@ -126,15 +141,6 @@ CLAUDE_LOCK="$(claude_lock_args "$SETTINGS" 2>>"$RUN_LOG")" || stopped NO_PERMIS
 # No GitHub credential reaches her run (owner, 24 Nov 2026: "u do it why do u need me for any of this?"): inside her
 # sandbox git and gh are logged out. She pushes and opens PRs only through noelle-tool push-branch / open-pr (the broker).
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
-
-# Simone's control (29 Nov 2026, the approved plan's step 7): run, paused or stopped, and a redirect note she reads
-# first. Read before anything of hers starts; unreadable is stopped (fail closed). The broker reads it again per call.
-CONTROL="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs control "$WORK") 2>>"$RUN_LOG" | tail -1)"
-case "$CONTROL" in
-  "CONTROL run"*) ;;
-  "CONTROL paused"*|"CONTROL stopped"*) say "HELD Simone has Noelle ${CONTROL#CONTROL }; no run until she sets it back to run"; [ -n "$CALL" ] && step call-release "$WORK" "NAMED STOP [NOELLE_PAUSED] Simone has paused Noelle" >/dev/null; exit 0 ;;
-  *) stopped NOELLE_CONTROL_UNREAD "NAMED STOP [NOELLE_CONTROL_UNREAD] Simone's control for Noelle could not be read, so she does not run (fail closed)" 6 ;;
-esac
 
 # Her broker, outside the sandbox, for this run only (the approved plan's step 4): her noelle-tool and land-after are
 # clients inside the sandbox that talk to it over one Unix socket. Started from an empty environment; stopped on exit.

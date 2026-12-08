@@ -2141,3 +2141,55 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .plays-filters .seg { flex: 1 1 260px; margin: 0; }
 .plays-business { flex: 1 1 180px; margin: 0; }
 .plays-group h3 a { color: inherit; }
+
+/* Noelle weekly plan dashboard, posting calendar & stop/comment controls (8 Dec 2026). */
+.noelle-plan-wrap { display: flex; flex-direction: column; gap: 12px; }
+.noelle-plan-bar { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; justify-content: space-between; background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; }
+.noelle-week-picker { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.noelle-week-picker select { font: inherit; color: var(--ink); background: var(--ground); border: 1px solid var(--line); border-radius: 3px; padding: 5px 8px; }
+.noelle-view-toggle { margin: 0; }
+.noelle-plan-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.noelle-ext-link { font-size: 13px; font-weight: 600; color: var(--gold-deep); border: 1px solid var(--line); background: var(--ground); border-radius: 3px; padding: 5px 10px; text-decoration: none; }
+.noelle-ext-link:hover { border-color: var(--gold); }
+.noelle-control-btn { font: inherit; font-size: 13px; font-weight: 600; border-radius: 3px; padding: 5px 10px; cursor: pointer; border: 1px solid var(--line); background: var(--card-2); color: var(--ink); }
+.noelle-control-btn.is-running { border-color: var(--ok); color: var(--ok); }
+.noelle-control-btn.is-paused { border-color: var(--reject); color: var(--reject); }
+.noelle-plan-cards { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.noelle-plan-card { display: flex; flex-direction: column; gap: 8px; }
+.noelle-plan-card.is-stopped { opacity: 0.72; border-left: 3px solid var(--reject); }
+.noelle-plan-card.is-highlighted { border-color: var(--gold); box-shadow: var(--lift); }
+.noelle-plan-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.noelle-plan-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.noelle-badge { font-family: var(--mono); font-size: 11px; color: var(--muted); background: var(--card-2); border: 1px solid var(--line); border-radius: 2px; padding: 2px 6px; }
+.noelle-badge-kind { color: var(--ink); font-weight: 600; }
+.noelle-status { font-family: var(--mono); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; padding: 2px 7px; border-radius: 2px; border: 1px solid var(--line); }
+.noelle-status-planned { color: var(--gold-deep); border-color: var(--gold); }
+.noelle-status-running { color: var(--rose); border-color: var(--rose); }
+.noelle-status-done { color: var(--ok); border-color: var(--ok); }
+.noelle-status-stopped, .noelle-status-refused { color: var(--reject); border-color: var(--reject); }
+.noelle-plan-what { margin: 0; line-height: 1.45; }
+.noelle-plan-count { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+.noelle-plan-card-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.noelle-stop-btn { font-size: 13px; padding: 5px 12px; }
+.noelle-plan-note-box { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; border-top: 1px solid var(--line); }
+.noelle-quiet-list { margin: 4px 0; }
+.noelle-quiet-row { font-size: 14px; color: var(--muted); }
+.noelle-quiet-row strong { color: var(--ink); }
+.noelle-calendar-wrap { display: flex; flex-direction: column; gap: 12px; }
+.noelle-calendar-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 720px) { .noelle-calendar-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+.noelle-cal-day { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.noelle-cal-head { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--line); padding-bottom: 4px; }
+.noelle-cal-dow { font-weight: 600; font-size: 13px; color: var(--ink); }
+.noelle-cal-date { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.noelle-cal-empty { margin: 6px 0; color: var(--muted); font-size: 13px; }
+.noelle-cal-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.noelle-cal-item { width: 100%; text-align: left; font: inherit; background: var(--ground); border: 1px solid var(--line); border-radius: 3px; padding: 6px 7px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; color: var(--ink); }
+.noelle-cal-item:hover { border-color: var(--gold); }
+.noelle-cal-item.is-stopped { opacity: 0.65; border-left: 3px solid var(--reject); }
+.noelle-cal-item.is-done { border-left: 3px solid var(--ok); }
+.noelle-cal-biz { font-size: 11px; font-weight: 600; color: var(--rose); }
+.noelle-cal-what { font-size: 12px; line-height: 1.35; overflow-wrap: anywhere; }
+.noelle-cal-meta { font-family: var(--mono); font-size: 10px; color: var(--muted); }
+.noelle-metrics-fold { margin-top: 14px; }
+.noelle-metrics-body { margin-top: 10px; }

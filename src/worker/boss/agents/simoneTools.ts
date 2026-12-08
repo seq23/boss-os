@@ -204,13 +204,27 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   if (request.tool === "noelle_control" || request.tool === "set_noelle_control") {
     const raw = await getSetting(env.DB, NOELLE_CONTROL_KEY);
     if (request.tool === "noelle_control") {
-      // What she did and how her runs ended, last 3 days: the digest Simone judges her by (ids and kinds only).
+      // What she did, how her runs ended (last 3 days), and her current week's published plan items:
+      // the digest Simone judges and oversees her by.
       const since = now - 3 * 86_400_000;
-      const [actions, runs] = await Promise.all([
+      const [actions, runs, latestWeek] = await Promise.all([
         env.DB.prepare(`SELECT day, kind, business, channel, item FROM noelle_actions WHERE created_at >= ? ORDER BY created_at DESC LIMIT 40`).bind(since).all(),
         env.DB.prepare(`SELECT day, slot, state, stops, line FROM noelle_runs WHERE created_at >= ? ORDER BY created_at DESC LIMIT 10`).bind(since).all(),
+        env.DB.prepare(`SELECT MAX(week) AS week FROM noelle_plan_items`).first<{ week: string | null }>(),
       ]);
-      return { ok: true, control: readControl(raw), actions: actions.results ?? [], runs: runs.results ?? [] } as const;
+      const planItems = latestWeek?.week
+        ? ((await env.DB.prepare(
+            `SELECT id, week, business, label, is_focus, kind, channel, engine, what, count, scheduled_day, status, status_why, owner_note
+               FROM noelle_plan_items WHERE week = ? ORDER BY is_focus DESC, business ASC, kind ASC, id ASC LIMIT 80`,
+          ).bind(latestWeek.week).all()).results ?? [])
+        : [];
+      return {
+        ok: true,
+        control: readControl(raw),
+        actions: actions.results ?? [],
+        runs: runs.results ?? [],
+        plan: { week: latestWeek?.week ?? null, items: planItems },
+      } as const;
     }
     const args = typeof request.task === "string" && request.task.length <= 5000 ? readJsonObject(request.task) : null;
     const r = applyControl(raw, args, "simone", now);
