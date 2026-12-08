@@ -19,6 +19,7 @@ import { getSetting, setSetting } from "../lib/settings";
 import { NOELLE_CONTROL_KEY, readControl, applyControl } from "../../../shared/boss/growth/noelleControl.mjs";
 import { playbookPage, saveNote, saveNoelleBrainWrite, saveStrategy } from "../growth/playbookNotes";
 import { writeBet } from "../growth/bets";
+import { publishPlan, listPlanForNoelle, transitionPlanItemState, getOwnerPlanView, updateOwnerPlanItem } from "../growth/noellePlan";
 
 /**
  * THE GROWTH DIRECTOR'S RECORD (21 Nov 2026).
@@ -83,7 +84,10 @@ growthRoutes.get("/", async (c) => {
  */
 export const BACKLINK_ORDERS_PATH = "/api/growth/backlink-orders";
 /** Noelle's machine routes (her Mac's run and the posting jobs' ledger rows): the machine token only, checked in each handler below. */
-export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/brain"]);
+export const NOELLE_PATHS: ReadonlySet<string> = new Set(["/api/growth/noelle/context", "/api/growth/noelle/done", "/api/growth/noelle/notice", "/api/growth/noelle/ledger", "/api/growth/noelle/bet", "/api/growth/noelle/backlinks", "/api/growth/noelle/call/claim", "/api/growth/noelle/call/reply", "/api/growth/noelle/call/release", "/api/growth/noelle/control", "/api/growth/noelle/replies", "/api/growth/noelle/replies/next", "/api/growth/noelle/replies/posted", "/api/growth/noelle/replies/release", "/api/growth/noelle/strategy", "/api/growth/noelle/brain", "/api/growth/noelle/plan"]);
+/** Matches both exact NOELLE_PATHS and parameterized machine routes (PATCH /api/growth/noelle/plan/:id/state). */
+export const isNoellePath = (path: string) =>
+  NOELLE_PATHS.has(path) || /^\/api\/growth\/noelle\/plan\/[^/]+\/state$/.test(path);
 
 /**
  * The backlink orders of the newest WEEK (Noelle runs daily since 23 Nov 2026, so a week is the 7 days
@@ -283,6 +287,29 @@ growthRoutes.post("/noelle/brain", async (c) => {
   const body = await c.req.json<any>().catch(() => null);
   if (!body || typeof body !== "object") throw badRequest("Send { slug, section, text }");
   return ok(c, await saveNoelleBrainWrite(c.env, { slug: body.slug, section: body.section, text: body.text }));
+});
+
+// Noelle's weekly plan items (machine token): publish/upsert with 8-week auto-prune, pre-execution read,
+// and atomic fail-closed state transitions (409 ITEM_STOPPED when stopped by the owner).
+growthRoutes.post("/noelle/plan", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  return ok(c, await publishPlan(c.env.DB, await c.req.json<any>().catch(() => null)), 201);
+});
+growthRoutes.get("/noelle/plan", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  return ok(c, await listPlanForNoelle(c.env.DB, { week: c.req.query("week") ?? undefined, business: c.req.query("business") ?? undefined }));
+});
+growthRoutes.patch("/noelle/plan/:id/state", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  return ok(c, await transitionPlanItemState(c.env.DB, c.req.param("id"), await c.req.json<any>().catch(() => null)));
+});
+
+// Owner weekly plan dashboard & stop/comment controls (passcode-gated session, NOT in NOELLE_PATHS).
+growthRoutes.get("/plan", async (c) => {
+  return ok(c, await getOwnerPlanView(c.env.DB, { week: c.req.query("week") ?? undefined }));
+});
+growthRoutes.patch("/plan/:id", async (c) => {
+  return ok(c, await updateOwnerPlanItem(c.env.DB, c.req.param("id"), await c.req.json<any>().catch(() => null)));
 });
 
 growthRoutes.post("/notes", async (c) => {

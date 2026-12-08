@@ -78,7 +78,7 @@ import { quality } from "./routes/quality";
 import { brains } from "./routes/brains";
 import { validators } from "./routes/validators";
 import { scorecardRoutes } from "./routes/scorecard";
-import { growthRoutes, BACKLINK_ORDERS_PATH, NOELLE_PATHS } from "./routes/growth";
+import { growthRoutes, BACKLINK_ORDERS_PATH, isNoellePath } from "./routes/growth";
 import { aiAnswerRoutes, AI_MISSES_PATH } from "./growth/aiAnswers";
 import { openLoops, INTAKE_PATH as OPEN_LOOPS_INTAKE, runOpenLoopsDaily } from "./routes/openLoops";
 import { decisions, runDecidedDaily } from "./routes/decisions";
@@ -153,7 +153,7 @@ app.use("/api/*", async (c, next) => {
   // The backlink network's read of the Director's backlink orders: the same token, checked in routes/growth.ts.
   if (c.req.path === BACKLINK_ORDERS_PATH && c.req.method === "GET") return next();
   // Noelle's run on her Mac (context, done, notice, ledger, call): the same token, checked in routes/growth.ts.
-  if (NOELLE_PATHS.has(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path)) return next();
+  if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path)) return next();
   // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
   if (ledgerMachineRequest(c.req.path, c.req.header("authorization"))) return next();
   return requireSession(c, next);

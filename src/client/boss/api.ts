@@ -36,6 +36,35 @@ export interface SimoneMessageResult {
 export interface BrainSummary { slug: string; title: string; updated_at: number; updated_by: string | null; missing_count: number; stale: boolean; days_since: number }
 export interface BrainFull extends BrainSummary { body_md: string; sections: { name: string; body: string }[] }
 export interface BrainRevision { id: string; slug: string; body_md: string; changed_at: number; changed_by: string; note: string | null }
+export interface GrowthPlanItem {
+  id: string;
+  week: string;
+  business: string;
+  label: string;
+  is_focus: boolean;
+  kind: "order" | "test" | "strategy";
+  channel: string | null;
+  engine: string | null;
+  what: string;
+  count: number;
+  scheduled_day: string | null;
+  meta: Record<string, unknown>;
+  status: "planned" | "running" | "done" | "stopped" | "refused";
+  status_why: string | null;
+  owner_note: string | null;
+  owner_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+export interface GrowthPlanResponse {
+  week: string;
+  weeks: string[];
+  control: { state: string; redirect?: string; why?: string };
+  items: GrowthPlanItem[];
+  focusKeys: string[];
+  autopilotKeys: string[];
+  labels: Record<string, string>;
+}
 export interface ScoreRow { slug: string; business: string; metric: string | null; value: string | null; words: string; last_updated: string | null }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -141,6 +170,11 @@ export const api = {
   answerDecision: (id: string, body: { answer: "keep" | "change" | "undo"; text?: string }) =>
     call<{ decision: import("@shared/boss/decisions/decisions.mjs").Decision; brain?: string; loop_opened?: boolean }>(`/decisions/${encodeURIComponent(id)}/answer`, post("", body)),
   growthPage: () => call<any>("/growth/page"),
+  growthPlan: (week?: string) => call<GrowthPlanResponse>(`/growth/plan${week ? `?week=${encodeURIComponent(week)}` : ""}`),
+  updateGrowthPlanItem: (id: string, body: { status?: "stopped" | "planned"; owner_note?: string | null }) =>
+    call<GrowthPlanItem>(`/growth/plan/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  setNoelleControl: (body: { state: "run" | "paused" | "stopped"; redirect?: string }) =>
+    call<{ state: string; redirect?: string }>("/growth/noelle/control/set", post("", body)),
   // Noelle plan phase 4 (4 Dec 2026): the playbook cards, the Bets tab and her note box.
   growthPlaybooks: () => call<{ cards: import("@shared/boss/growth/cards.mjs").GrowthCard[]; lastPlaysEdit: { at: number; business: string; why: string } | null | "unread"; bets: { state: "live" | "unread"; why: string; columns: { key: string; label: string }[]; rows: Record<string, string>[] } }>("/growth/playbooks"),
   growthNote: (business: string, text: string) =>

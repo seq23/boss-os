@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { GrowthCard } from "@shared/boss/growth/cards.mjs";
-import { api } from "../api";
+import { api, type GrowthPlanItem, type GrowthPlanResponse } from "../api";
 import { Loading } from "../components/Shell";
 import { shortDate } from "@shared/boss/scorecard/scorecard.mjs";
 import { APART_KINDS } from "@shared/boss/growth/scoreboard.mjs";
@@ -57,7 +57,7 @@ const ACT: Record<string, string> = { queued: "Queued", ordered: "Requested from
  *   This week — the page as it was: upcoming, happening, happened per business.
  */
 type View = "playbooks" | "bets" | "week";
-const VIEWS: { id: View; label: string }[] = [{ id: "playbooks", label: "Playbooks" }, { id: "bets", label: "Bets" }, { id: "week", label: "This week" }];
+const VIEWS: { id: View; label: string }[] = [{ id: "playbooks", label: "Playbooks" }, { id: "bets", label: "Bets" }, { id: "week", label: "This week's plan" }];
 const viewFromUrl = (): View => {
   const v = new URLSearchParams(window.location.search).get("view");
   return v === "bets" || v === "week" ? v : "playbooks";
@@ -248,28 +248,466 @@ function Bets({ bets }: { bets: PlaybookData["bets"] }) {
   );
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  planned: "Planned",
+  running: "Running",
+  done: "Done",
+  stopped: "Stopped",
+  refused: "Refused",
+};
+const KIND_LABEL: Record<string, string> = {
+  order: "Order",
+  test: "Test",
+  strategy: "Strategy",
+};
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+function addDays(ymd: string, offset: number): string {
+  const d = new Date(`${ymd}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + offset);
+  return d.toISOString().slice(0, 10);
+}
+
 function ThisWeek() {
+  const [plan, setPlan] = useState<GrowthPlanResponse | null | undefined>(undefined);
+  const [selectedWeek, setSelectedWeek] = useState<string | undefined>(undefined);
+  const [mode, setMode] = useState<"cards" | "calendar">("cards");
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  const [controlBusy, setControlBusy] = useState(false);
+  const [controlErr, setControlErr] = useState<string | null>(null);
   const [data, setData] = useState<Page | null | undefined>(undefined);
-  useEffect(() => { api.growthPage().then(setData).catch(() => setData(null)); }, []);
-  if (data === undefined) return <Loading />;
-  if (data === null) return <div className="brains"><p className="brain-summary">The Growth page did not load. Try again in a minute.</p></div>;
-  const cards = data.businesses.reduce((n, b) => n + b.upcoming.cards.length, 0);
-  const { decided, held } = data.week;
+
+  useEffect(() => {
+    setPlan(undefined);
+    api.growthPlan(selectedWeek).then(setPlan).catch(() => setPlan(null));
+  }, [selectedWeek]);
+
+  useEffect(() => {
+    api.growthPage().then(setData).catch(() => setData(null));
+  }, []);
+
+  useEffect(() => {
+    if (mode === "cards" && highlightId) {
+      const el = document.getElementById(`plan-item-${highlightId}`);
+      if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [mode, highlightId]);
+
+  const onItemUpdated = (updated: GrowthPlanItem) => {
+    setPlan((prev) => (prev ? { ...prev, items: prev.items.map((x) => (x.id === updated.id ? updated : x)) } : prev));
+  };
+
+  const toggleNoelle = async () => {
+    if (!plan || controlBusy) return;
+    const isRunning = plan.control.state === "run";
+    const nextState = isRunning ? "paused" : "run";
+    setControlBusy(true);
+    setControlErr(null);
+    try {
+      const res = await api.setNoelleControl({ state: nextState });
+      setPlan((prev) => (prev ? { ...prev, control: { ...prev.control, state: res.state } } : prev));
+    } catch (err) {
+      setControlErr(err instanceof Error ? err.message : "Could not update Noelle's status.");
+    } finally {
+      setControlBusy(false);
+    }
+  };
+
+  const jumpFromCalendar = (id: string) => {
+    setHighlightId(id);
+    setMode("cards");
+  };
+
+  if (plan === undefined && data === undefined) return <Loading />;
+
+  const weekOptions = plan
+    ? (plan.weeks.includes(plan.week) ? plan.weeks : [plan.week, ...plan.weeks])
+    : [];
+  const isRunning = plan?.control?.state === "run";
+  const itemsByBiz = new Map<string, GrowthPlanItem[]>();
+  for (const item of plan?.items ?? []) {
+    const list = itemsByBiz.get(item.business) ?? [];
+    list.push(item);
+    itemsByBiz.set(item.business, list);
+  }
+  const focusKeys = plan?.focusKeys ?? [...FOCUS];
+  const autopilotKeys = plan?.autopilotKeys ?? [];
+  const labels = plan?.labels ?? {};
+  const activeAutopilot = autopilotKeys.filter((k) => (itemsByBiz.get(k)?.length ?? 0) > 0);
+  const quietAutopilot = autopilotKeys.filter((k) => (itemsByBiz.get(k)?.length ?? 0) === 0);
+
+  const cards = data ? data.businesses.reduce((n, b) => n + b.upcoming.cards.length, 0) : 0;
+  const decided = data?.week.decided ?? 0;
+  const held = data?.week.held ?? 0;
+
   return (
     <div className="brains" data-testid="growth">
-      <p className="brain-summary" data-testid="growth-summary">
-        {cards ? `${plural(cards, "growth idea")} waiting for you in Decide` : "Nothing needs you here"}
-        {decided + held ? ` · this week ${decided} decided, ${held} held` : " · no decision written yet this week"}
+      {plan === null ? (
+        <p className="brain-summary">Noelle's weekly plan did not load. Try again in a minute.</p>
+      ) : plan ? (
+        <div className="noelle-plan-wrap" data-testid="noelle-plan">
+          <div className="noelle-plan-bar" data-testid="noelle-plan-bar">
+            <label className="noelle-week-picker">
+              <span>Week of</span>
+              <select
+                value={plan.week}
+                data-testid="noelle-week-select"
+                onChange={(ev) => setSelectedWeek(ev.target.value)}
+              >
+                {weekOptions.map((w, i) => (
+                  <option key={w} value={w}>{shortDate(w)}{i === 0 ? " (latest)" : ""}</option>
+                ))}
+              </select>
+            </label>
+
+            <div className="seg noelle-view-toggle" role="tablist" aria-label="Plan view">
+              <button
+                type="button"
+                role="tab"
+                className="seg-btn"
+                aria-selected={mode === "cards"}
+                data-testid="plan-mode-cards"
+                onClick={() => setMode("cards")}
+              >
+                By Business
+              </button>
+              <button
+                type="button"
+                role="tab"
+                className="seg-btn"
+                aria-selected={mode === "calendar"}
+                data-testid="plan-mode-calendar"
+                onClick={() => setMode("calendar")}
+              >
+                Posting Calendar
+              </button>
+            </div>
+
+            <div className="noelle-plan-actions">
+              <a
+                className="noelle-ext-link"
+                href="https://publish.buffer.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="link-buffer"
+              >
+                Buffer ↗
+              </a>
+              <a
+                className="noelle-ext-link"
+                href="https://pnpstudio.spryexecutiveos.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="link-pnp-studio"
+              >
+                P&amp;P Studio ↗
+              </a>
+              <button
+                type="button"
+                className={`noelle-control-btn ${isRunning ? "is-running" : "is-paused"}`}
+                disabled={controlBusy}
+                data-testid="noelle-control-toggle"
+                onClick={toggleNoelle}
+              >
+                {controlBusy ? "Saving…" : isRunning ? "Noelle: Running" : `Noelle: ${plan.control.state === "stopped" ? "Stopped" : "Paused"}`}
+              </button>
+            </div>
+          </div>
+
+          {controlErr ? <p className="brain-hint brain-warn" role="alert">{controlErr}</p> : null}
+
+          <p className="brain-hint">
+            Noelle runs her weekly expert plan every Sunday and executes non-stopped items under Simone (plus on-demand calls). Stop any item or add a redirect note below — she reads it before acting. Past weeks clear automatically after 8 weeks.
+          </p>
+
+          {mode === "calendar" ? (
+            <PlanCalendar week={plan.week} items={plan.items} onPick={jumpFromCalendar} />
+          ) : (
+            <>
+              <h2 className="growth-group" data-testid="plan-focus-head">Current Focus Bets</h2>
+              {focusKeys.map((key) => {
+                const bizItems = itemsByBiz.get(key) ?? [];
+                return (
+                  <section key={key} className="scorecard-business" data-testid={`plan-biz-${key}`}>
+                    <h3 className="email-map-business-name">{labels[key] ?? key}</h3>
+                    {bizItems.length === 0 ? (
+                      <p className="brain-hint">No items published yet for the week of {shortDate(plan.week)}.</p>
+                    ) : (
+                      <div className="noelle-plan-cards">
+                        {bizItems.map((item) => (
+                          <PlanItemCard
+                            key={item.id}
+                            item={item}
+                            highlighted={highlightId === item.id}
+                            onUpdated={onItemUpdated}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+
+              <h2 className="growth-group" data-testid="plan-autopilot-head">Autopilot</h2>
+              {activeAutopilot.map((key) => {
+                const bizItems = itemsByBiz.get(key) ?? [];
+                return (
+                  <section key={key} className="scorecard-business" data-testid={`plan-biz-${key}`}>
+                    <h3 className="email-map-business-name">{labels[key] ?? key}</h3>
+                    <div className="noelle-plan-cards">
+                      {bizItems.map((item) => (
+                        <PlanItemCard
+                          key={item.id}
+                          item={item}
+                          highlighted={highlightId === item.id}
+                          onUpdated={onItemUpdated}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+
+              {quietAutopilot.length > 0 && (
+                <section className="scorecard-business" data-testid="plan-autopilot-quiet">
+                  <ul className="schedule-list noelle-quiet-list">
+                    {quietAutopilot.map((key) => (
+                      <li key={key} className="noelle-quiet-row">
+                        <strong>{labels[key] ?? key}</strong> — Evergreen engines running — no new Noelle changes this week
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      ) : null}
+
+      {data ? (
+        <details className="brain-expander noelle-metrics-fold" data-testid="growth-metrics-details">
+          <summary>Weekly metrics, queues &amp; past decisions ▾</summary>
+          <div className="noelle-metrics-body">
+            <p className="brain-summary" data-testid="growth-summary">
+              {cards ? `${plural(cards, "growth idea")} waiting for you in Decide` : "Nothing needs you here"}
+              {decided + held ? ` · this week ${decided} decided, ${held} held` : " · no decision written yet this week"}
+            </p>
+            <p className="brain-hint">Noelle, Director of Growth, runs her weekly expert plan every Sunday (and answers on-demand calls), updates playbooks, and queues Porch &amp; Party's Studio posts, each passed by a fresh reviewer before it goes out. She never spends money or opens a paid account without your yes.</p>
+            {data.problems.length > 0 && <p className="brain-hint" data-testid="growth-problems">The Growth roster needs a fix: {data.problems.slice(0, 3).map((p) => p.replace(/NAMED STOP \[[A-Z0-9_]+\]\s*/g, "")).join(" · ")}</p>}
+            {data.general.length > 0 && (
+              <section className="scorecard-business" data-testid="growth-general">
+                <h2 className="email-map-business-name">Across the businesses</h2>
+                <div className="brain-cards">{data.general.map((t) => <TodoCard key={t.id} t={t} />)}</div>
+              </section>
+            )}
+            {data.businesses.map((b) => <Business key={b.key} b={b} />)}
+          </div>
+        </details>
+      ) : data === null ? (
+        <p className="brain-hint">Weekly metrics did not load. Try again in a minute.</p>
+      ) : null}
+    </div>
+  );
+}
+
+function PlanItemCard({
+  item,
+  highlighted,
+  onUpdated,
+}: {
+  item: GrowthPlanItem;
+  highlighted: boolean;
+  onUpdated: (updated: GrowthPlanItem) => void;
+}) {
+  const [noteOpen, setNoteOpen] = useState(Boolean(item.owner_note));
+  const [note, setNote] = useState(item.owner_note ?? "");
+  const [busy, setBusy] = useState(false);
+  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    setNote(item.owner_note ?? "");
+  }, [item.owner_note]);
+
+  const isStopped = item.status === "stopped";
+  const isDone = item.status === "done";
+
+  const toggleStop = async () => {
+    if (busy || isDone) return;
+    setBusy(true);
+    setErr(null);
+    setSavedMsg(null);
+    try {
+      const updated = await api.updateGrowthPlanItem(item.id, { status: isStopped ? "planned" : "stopped" });
+      onUpdated(updated);
+      setSavedMsg(updated.status === "stopped" ? "Stopped — Noelle will skip this." : "Resumed — back in Noelle's queue.");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not update item.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveNote = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    setSavedMsg(null);
+    try {
+      const updated = await api.updateGrowthPlanItem(item.id, { owner_note: note.trim() || null });
+      onUpdated(updated);
+      setSavedMsg(updated.owner_note ? "Redirect note saved for Noelle." : "Note cleared.");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Could not save note.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <article
+      id={`plan-item-${item.id}`}
+      className={`brain-card noelle-plan-card ${isStopped ? "is-stopped" : ""} ${highlighted ? "is-highlighted" : ""}`}
+      data-testid={`plan-item-${item.id}`}
+    >
+      <div className="noelle-plan-card-head">
+        <div className="noelle-plan-badges">
+          <span className="noelle-badge noelle-badge-kind">{KIND_LABEL[item.kind] ?? item.kind}</span>
+          {item.channel ? <span className="noelle-badge">{item.channel}</span> : null}
+          {item.engine ? <span className="noelle-badge">{item.engine}</span> : null}
+          {item.scheduled_day ? <span className="noelle-badge">{shortDate(item.scheduled_day)}</span> : null}
+        </div>
+        <span className={`noelle-status noelle-status-${item.status}`} data-testid={`plan-status-${item.id}`}>
+          {STATUS_LABEL[item.status] ?? item.status}
+        </span>
+      </div>
+
+      <p className="email-map-what noelle-plan-what">
+        {item.what}
+        {item.count > 1 ? <span className="noelle-plan-count"> (×{item.count})</span> : null}
       </p>
-      <p className="brain-hint">Noelle, Director of Growth, reads what each business earns once a day, writes a decision for each one here, and makes Porch & Party's Studio posts, each passed by a fresh reviewer before it is queued. She never sends email, spends or opens an account; anything new comes to you as a card.</p>
-      {data.problems.length > 0 && <p className="brain-hint" data-testid="growth-problems">The Growth roster needs a fix: {data.problems.slice(0, 3).map((p) => p.replace(/NAMED STOP \[[A-Z0-9_]+\]\s*/g, "")).join(" · ")}</p>}
-      {data.general.length > 0 && (
-        <section className="scorecard-business" data-testid="growth-general">
-          <h2 className="email-map-business-name">Across the businesses</h2>
-          <div className="brain-cards">{data.general.map((t) => <TodoCard key={t.id} t={t} />)}</div>
-        </section>
+
+      {item.status_why ? <p className="brain-card-line">{item.status_why}</p> : null}
+
+      <div className="noelle-plan-card-controls">
+        <button
+          type="button"
+          className={`btn noelle-stop-btn ${isStopped ? "is-resume" : ""}`}
+          disabled={busy || isDone}
+          data-testid={`plan-stop-${item.id}`}
+          onClick={toggleStop}
+        >
+          {isStopped ? "Resume" : "Stop / Hold"}
+        </button>
+        <button
+          type="button"
+          className="link-btn"
+          data-testid={`plan-comment-toggle-${item.id}`}
+          onClick={() => setNoteOpen((v) => !v)}
+        >
+          {noteOpen ? "Hide comment ▴" : item.owner_note ? "Edit comment ▾" : "Comment / Redirect ▾"}
+        </button>
+      </div>
+
+      {noteOpen ? (
+        <div className="noelle-plan-note-box">
+          <label className="field">
+            <span>Redirect or comment for Noelle</span>
+            <textarea
+              rows={2}
+              value={note}
+              maxLength={2000}
+              placeholder="e.g., Shift angle to weekend hosts, or hold until Friday…"
+              data-testid={`plan-note-input-${item.id}`}
+              onChange={(e) => { setNote(e.target.value); setSavedMsg(null); setErr(null); }}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            data-testid={`plan-note-save-${item.id}`}
+            onClick={saveNote}
+          >
+            {busy ? "Saving…" : "Save comment"}
+          </button>
+        </div>
+      ) : null}
+
+      {savedMsg ? <p className="brain-saved" role="status">{savedMsg}</p> : null}
+      {err ? <p className="brain-hint brain-warn" role="alert">{err}</p> : null}
+    </article>
+  );
+}
+
+function PlanCalendar({
+  week,
+  items,
+  onPick,
+}: {
+  week: string;
+  items: GrowthPlanItem[];
+  onPick: (id: string) => void;
+}) {
+  const days = WEEKDAYS.map((name, idx) => ({ name, ymd: addDays(week, idx) }));
+  const daySet = new Set(days.map((d) => d.ymd));
+  const unscheduled = items.filter((i) => !i.scheduled_day || !daySet.has(i.scheduled_day));
+
+  return (
+    <div className="noelle-calendar-wrap" data-testid="plan-calendar">
+      <div className="noelle-calendar-grid">
+        {days.map((d) => {
+          const dayItems = items.filter((i) => i.scheduled_day === d.ymd);
+          return (
+            <div key={d.ymd} className="noelle-cal-day" data-testid={`cal-day-${d.ymd}`}>
+              <div className="noelle-cal-head">
+                <span className="noelle-cal-dow">{d.name}</span>
+                <span className="noelle-cal-date">{shortDate(d.ymd)}</span>
+              </div>
+              {dayItems.length === 0 ? (
+                <p className="noelle-cal-empty">—</p>
+              ) : (
+                <ul className="noelle-cal-list">
+                  {dayItems.map((item) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        className={`noelle-cal-item is-${item.status}`}
+                        data-testid={`cal-item-${item.id}`}
+                        onClick={() => onPick(item.id)}
+                      >
+                        <span className="noelle-cal-biz">{item.label}</span>
+                        <span className="noelle-cal-what">{item.what}</span>
+                        <span className="noelle-cal-meta">
+                          {item.channel ?? KIND_LABEL[item.kind]} · {STATUS_LABEL[item.status]}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {unscheduled.length > 0 && (
+        <div className="noelle-cal-unscheduled">
+          <h3 className="growth-when">Unscheduled / other dates</h3>
+          <div className="noelle-cal-list">
+            {unscheduled.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={`noelle-cal-item is-${item.status}`}
+                onClick={() => onPick(item.id)}
+              >
+                <span className="noelle-cal-biz">{item.label}</span>
+                <span className="noelle-cal-what">{item.what}</span>
+              </button>
+            ))}
+          </div>
+        </div>
       )}
-      {data.businesses.map((b) => <Business key={b.key} b={b} />)}
     </div>
   );
 }
@@ -311,7 +749,7 @@ function Business({ b }: { b: Biz }) {
       {b.paused && !d ? null : <h3 className="growth-when">Happening</h3>}
       <div className="brain-cards">
         {b.paused && !d ? null : <div className="brain-card email-map-card">
-          <span className="email-map-what">{d ? d.decision : b.happening.last ? `No decision this week yet (last: ${shortDate(b.happening.last)}). Noelle runs once a day.` : "No decision yet: Noelle runs once a day."}</span>
+          <span className="email-map-what">{d ? d.decision : b.happening.last ? `No decision this week yet (last: ${shortDate(b.happening.last)}). Noelle runs her weekly plan on Sundays and answers on-demand calls.` : "No decision yet: Noelle runs her weekly plan on Sundays and answers on-demand calls."}</span>
           {d ? <span className="brain-card-line">Week of {shortDate(d.cycle)}{d.next_check ? ` · next check ${shortDate(d.next_check)}` : ""}</span> : null}
           {d?.evidence?.length ? <ul className="schedule-list">{d.evidence.slice(0, 4).map((e, i) => <li key={i}>{e}</li>)}</ul> : null}
           {d?.test ? <span className="brain-card-line">Test recorded, not yet started: {d.test.what}{d.test.channel ? ` on ${d.test.channel}` : ""}, to be judged by {d.test.number}, stops {d.test.stop}</span> : null}
