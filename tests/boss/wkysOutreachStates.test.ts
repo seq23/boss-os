@@ -45,20 +45,18 @@ async function addProspect(email: string, metro: string | null, state = "new") {
   return id;
 }
 
-describe("WKYS never writes to California, New Jersey or Maine (her yes 5 Dec 2026)", () => {
+describe("WKYS outreach allows all 50 states under the 1-rule policy (her yes 7 Dec 2026)", () => {
   beforeEach(async () => {
     await env.DB.prepare(`DELETE FROM outreach_prospects`).run();
   });
 
-  it("the barred states are exactly CA, NJ and ME, each a named stop", () => {
-    expect(Object.keys(WKYS_NO_OUTREACH_STATES).sort()).toEqual(["CA", "ME", "NJ"]);
-    for (const why of Object.values(WKYS_NO_OUTREACH_STATES)) expect(why).toMatch(/^NAMED STOP \[WKYS_STATE_BLOCKED\] /);
+  it("WKYS has no geographic state bans (CA, NJ, ME block removed)", () => {
+    expect(Object.keys(WKYS_NO_OUTREACH_STATES)).toEqual([]);
   });
 
-  it("a WKYS entry is barred by its brand even when it forgets the field", () => {
+  it("isWkys still identifies the brand and noOutreachStatesOf returns null unless the entry sets its own list", () => {
     expect(WKYS().noOutreachStates).toBeUndefined();
-    expect(noOutreachStatesOf(WKYS())).toEqual(WKYS_NO_OUTREACH_STATES);
-    // Any one sign of the brand is enough: key, site, sending address or offer link.
+    expect(noOutreachStatesOf(WKYS())).toBeNull();
     const bare = { key: "x", domain: "other.example", sender: "a@other.example", offerUrl: "https://other.example/" };
     expect(isWkys(bare)).toBe(false);
     expect(isWkys({ ...bare, key: "wkys" })).toBe(true);
@@ -66,40 +64,29 @@ describe("WKYS never writes to California, New Jersey or Maine (her yes 5 Dec 20
     expect(isWkys({ ...bare, sender: "We Keep You Spry <Hello@WeKeepYouSpry.com>" })).toBe(true);
     expect(isWkys({ ...bare, offerUrl: "https://wekeepyouspry.com/ai-opportunity-assessment" })).toBe(true);
     expect(isWkys({ ...bare, domain: "notwekeepyouspry.com" })).toBe(false);
-    // A business that both carries its own list and is WKYS keeps both.
-    const both = { ...WKYS(), noOutreachStates: PI_NO_OUTREACH_STATES };
-    expect(Object.keys(noOutreachStatesOf(both)!).sort()).toEqual(["CA", "CO", "FL", "KY", "ME", "MI", "NJ", "RI", "TX"]);
+    // Explicit legal-bar lists (like attorney directory rules) still apply when set on an entry.
+    const withOwnList = { ...WKYS(), noOutreachStates: PI_NO_OUTREACH_STATES };
+    expect(Object.keys(noOutreachStatesOf(withOwnList)!).sort()).toEqual(Object.keys(PI_NO_OUTREACH_STATES).sort());
   });
 
-  it("every metro touching CA or NJ is refused with the named stop; the rest may be written to", () => {
-    expect(outreachStateBlock(WKYS(), "la")).toMatch(/Los Angeles is in CA\. NAMED STOP \[WKYS_STATE_BLOCKED\] California/);
-    expect(outreachStateBlock(WKYS(), "la:q3")).toMatch(/WKYS_STATE_BLOCKED/);
-    expect(outreachStateBlock(WKYS(), "New York City")).toMatch(/New York City is in NJ\. NAMED STOP \[WKYS_STATE_BLOCKED\] New Jersey/);
-    for (const ok of ["chicago", "Dallas", "houston", "memphis"]) expect(outreachStateBlock(WKYS(), ok), ok).toBeNull();
-    expect(metrosFor(WKYS()).map((m) => m.key)).toEqual(["chicago", "dallas", "houston"]);
-  });
-
-  it("a prospect whose state cannot be placed is refused, never sent", () => {
-    for (const unknown of [null, undefined, "", "Portland", "maine"]) {
-      expect(outreachStateBlock(WKYS(), unknown), String(unknown)).toMatch(/^NAMED STOP \[WKYS_STATE_BLOCKED\] .*cannot be checked/);
+  it("CA, NJ, ME and all other US metros are allowed for WKYS", () => {
+    for (const ok of ["la", "la:q3", "New York City", "chicago", "Dallas", "houston", "memphis", "Portland", "maine", null]) {
+      expect(outreachStateBlock(WKYS(), ok), String(ok)).toBeNull();
     }
+    expect(metrosFor(WKYS()).map((m) => m.key)).toEqual(["nyc", "la", "chicago", "dallas", "houston"]);
   });
 
-  it("queued WKYS prospects in a barred or unknown state leave the queue, each logged with the stop", async () => {
+  it("queued WKYS prospects in CA, NJ, and other states stay in the queue", async () => {
     const la = await addProspect("owner@la-agency.example", "la:q1");
     const nyc = await addProspect("owner@nyc-agency.example", "nyc", "in_sequence");
-    const nowhere = await addProspect("owner@nowhere-agency.example", null);
     const dallas = await addProspect("owner@dallas-agency.example", "dallas");
-    expect(await dropStateBlocked(env.DB, NOW)).toBe(3);
-    for (const id of [la, nyc, nowhere]) {
-      expect(await env.DB.prepare(`SELECT state, next_due_at FROM outreach_prospects WHERE id = ?`).bind(id).first()).toMatchObject({ state: "done", next_due_at: null });
-      const logged = await env.DB.prepare(`SELECT detail FROM system_events WHERE event = 'prospect_state_blocked' AND entity_id = ?`).bind(id).first<any>();
-      expect(JSON.parse(logged.detail).reason).toMatch(/NAMED STOP \[WKYS_STATE_BLOCKED\]/);
-    }
+    expect(await dropStateBlocked(env.DB, NOW)).toBe(0);
+    expect((await env.DB.prepare(`SELECT state FROM outreach_prospects WHERE id = ?`).bind(la).first<any>()).state).toBe("new");
+    expect((await env.DB.prepare(`SELECT state FROM outreach_prospects WHERE id = ?`).bind(nyc).first<any>()).state).toBe("in_sequence");
     expect((await env.DB.prepare(`SELECT state FROM outreach_prospects WHERE id = ?`).bind(dallas).first<any>()).state).toBe("new");
   });
 
-  it("no real catalog entry on the WKYS brand escapes the bar", () => {
-    for (const b of BUSINESSES.filter((x) => isWkys(x))) expect(outreachStateBlock(b, "la"), b.key).toMatch(/WKYS_STATE_BLOCKED/);
+  it("no real catalog entry on the WKYS brand is blocked in CA", () => {
+    for (const b of BUSINESSES.filter((x) => isWkys(x))) expect(outreachStateBlock(b, "la"), b.key).toBeNull();
   });
 });

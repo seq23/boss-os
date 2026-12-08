@@ -702,7 +702,7 @@
   {
    "id": "outreach",
    "checkpoint": "always",
-   "rule": "Outreach: NeverBounce first, never a guessed address, first email plus up to 3 follow-ups, no money in a first email, no call ask (except brokerage and LP). No message is sent without her yes.",
+   "rule": "Outreach: NeverBounce first, never a guessed address, first email plus up to 3 follow-ups, no money in a first email, no call ask (except brokerage and LP). All 50 states allowed (no CA/NJ/ME ban): never impersonate a human with an autonomous bot; human/team B2B email (including PumpGTM) needs only CAN-SPAM footer + opt-out; autonomous AI agent outreach/replies include 1 plain disclosure line everywhere; no cold AI voice or cold SMS. No message is sent without her yes.",
    "enforce": [
     {
      "by": "model"
