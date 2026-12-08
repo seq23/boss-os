@@ -306,6 +306,8 @@ const SNAPSHOT_TABLES = [
   // 0387 — Noelle's reply drafts: a restore that lost them would forget which threads already have a draft
   // (one per thread, ever) and what is booked for Sunday's sitting.
   "reply_drafts",
+  // 0401 — Simone's follow-through ledger: open asks and dated one-off reminders for the owner.
+  "simone_asks",
   // 0202 — the register of owned work. THE MOST IMPORTANT ADDITION TO THIS LIST IN A WHILE: these
   // rows are the commitments she has personally handed people, and a restore that lost them would
   // silently drop every one of them — which is the precise thing the mechanism exists to make
