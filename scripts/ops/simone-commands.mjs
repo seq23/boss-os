@@ -29,7 +29,7 @@
  */
 import os from "node:os";
 import path from "node:path";
-import { bossApi, askClaudeJson, googleToken, gmailHeaders, OWNER_TO } from "./lib/duty-kit.mjs";
+import { bossApi, askClaudeJson, googleToken, gmailHeaders, OWNER_TO, loadState, saveState } from "./lib/duty-kit.mjs";
 import { sendersFor, employeeMail, postEmployeeMail, flushSentMail, errandMail, postErrandMail } from "./notify.mjs";
 import { addMorningLines } from "../../src/shared/boss/mail/morning.mjs";
 import { finishPrep } from "./meeting-prep.mjs";
@@ -242,7 +242,7 @@ async function main() {
 
   // PARTNER CAMPAIGNS (outreach/campaign.ts). Research first (owner, 9 Nov 2026): each person's published
   // address on public pages, one campaign a tick, through the research seats' ladder (t2r-groups.mjs).
-  for (const s of work.campaign_stops ?? []) console.error(s);
+  for (const s of heldOnce(work.campaign_stops ?? [])) console.error(s);
   for (const r of (work.campaign_research ?? []).slice(0, 1)) {
     const { personResearch } = await import("./t2r-groups.mjs");
     const found = await personResearch(r).catch((e) => ({ failed: String(e?.message ?? e).slice(0, 300) }));
@@ -281,6 +281,34 @@ async function main() {
   if (failures.length) console.error(`${failures.length} command(s) failed and went to Danielle as jobs: ${failures.join(", ")}`);
   if (!did && !failures.length) { console.log("NAMED STOP [NOTHING_WAITING] no lookup, draft, errand, prep, bounce or notice was waiting."); process.exit(7); }
   console.log(`simone-commands: ${did} thing(s) done.`);
+}
+
+/**
+ * A HELD COMMAND IS SAID ONCE (5 Dec 2026 audit: the parked Time-2-Read campaign was re-skipped with the same
+ * SKIPPED [PAUSED_BY_OWNER] line on every tick, all day). The server already holds a campaign whose business the
+ * map pauses or parks (campaign.ts macCampaignWork); this keeps the Mac's log honest without repeating it:
+ *   - the first tick a campaign is held prints one note: HELD … until the map says live, not tried again;
+ *   - later ticks print nothing for it while the same hold stands;
+ *   - when it is no longer held (the map says live, or the campaign closed), one RELEASED line.
+ * Every other stop (a guessing pause, a NeverBounce miss) prints every tick, as before. State:
+ * ~/.boss-os/duties/simone-held.json. Pure apart from that file; returns the lines to print.
+ */
+export function heldOnce(stops, { load = () => loadState("simone-held"), save = (st) => saveState("simone-held", st) } = {}) {
+  let prev = {};
+  try { prev = load()?.held ?? {}; } catch { prev = {}; } // unreadable: say each hold again, never stay silent
+  const held = {};
+  const out = [];
+  for (const s of stops) {
+    const m = /^SKIPPED \[PAUSED_BY_OWNER\] ([^:\s]+): (.*)$/.exec(String(s));
+    if (!m) { out.push(s); continue; }
+    held[m[1]] = m[2];
+    if (prev[m[1]] !== m[2]) out.push(`HELD [PAUSED_BY_OWNER] ${m[1]}: ${m[2]} Held until the map says live: no research or address checks for it, and this is not said again until then.`);
+  }
+  for (const id of Object.keys(prev)) if (!(id in held)) out.push(`RELEASED ${id}: no longer held by the business map; it runs again from this tick.`);
+  if (JSON.stringify(prev) !== JSON.stringify(held)) {
+    try { save({ at: new Date().toISOString(), held }); } catch { /* not saved: the next tick says it again */ }
+  }
+  return out;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

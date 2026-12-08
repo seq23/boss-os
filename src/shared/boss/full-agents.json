@@ -1,0 +1,100 @@
+{
+  "about": "WHAT A FULL AGENT CAN DO, AND WHERE SIMONE AND NOELLE STAND ON EACH (owner, 5 Dec 2026: \"i asked several timse for these to become full a gents before today … how do i sotp this fucking stupidity form happening\"). A full agent can do what Claude Code itself does for her. Each capability, for each full agent, is exactly one of: have (with files that prove it, each holding the named text), missing (with its Open Loops row and a due day not yet past) or her_ruling (her own words withholding it). scripts/validate/every-full-agent-has-every-capability.mjs fails CI on anything else, and the morning email (scripts/ops/your-day.mjs) lists every missing one with its due day.",
+  "ruling": {
+    "brain": "personal",
+    "date": "2026-11-25",
+    "words": "Simone and Noelle are the only full agents in Boss OS"
+  },
+  "capabilities": [
+    { "id": "web_search", "what": "search the web and read what it finds" },
+    { "id": "browser", "what": "a real browser that renders pages with their scripts" },
+    { "id": "signed_in_browser", "what": "a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once)" },
+    { "id": "email", "what": "read mail sent to it and send through its own sender" },
+    { "id": "github", "what": "branch, open a PR and land it through her land path" },
+    { "id": "shell", "what": "a shell in its own walled lane" },
+    { "id": "schedule", "what": "runs on a schedule without anyone starting it" },
+    { "id": "memory", "what": "reads and writes its memory and the company brains" },
+    { "id": "helpers", "what": "hands parts of a job to helpers and reads what they did" },
+    { "id": "second_model", "what": "a second model lane of its own, signed in, so work goes on when the main seat is out or busy" }
+  ],
+  "agents": {
+    "Simone": {
+      "web_search": { "state": "have", "proof": [
+        { "path": "scripts/ops/simone-permissions.json", "shows": "\"WebSearch\"" },
+        { "path": "scripts/ops/lib/simone-browser.mjs", "shows": "ACTIONS = Object.freeze([\"open\", \"read\"" }
+      ] },
+      "browser": { "state": "have", "note": "headless Chrome on her own signed-out profile (#755)", "proof": [
+        { "path": "scripts/ops/lib/simone-browser.mjs", "shows": "SIMONE_BROWSER_PROFILE = \"simone-web\"" },
+        { "path": "scripts/ops/browser.mjs", "shows": "launchPersistentContext(" }
+      ] },
+      "signed_in_browser": { "state": "missing", "loop": "aj3ffz", "due": "2026-12-18", "why": "her browser is signed out by design: a page behind a sign-in is a stop with its link" },
+      "email": { "state": "have", "proof": [
+        { "path": "src/shared/boss/commands/simoneMail.mjs", "shows": "simone@sequoiataylor.com" },
+        { "path": "scripts/ops/lib/simone-tools.mjs", "shows": "read_personal_mail" }
+      ] },
+      "github": { "state": "have", "proof": [
+        { "path": "scripts/ops/simone/github.mjs", "shows": "\"simone/\"" },
+        { "path": "scripts/ops/simone/land.mjs", "shows": "simoneLand" }
+      ] },
+      "shell": { "state": "have", "proof": [
+        { "path": "scripts/ops/simone-permissions.json", "shows": "\"failIfUnavailable\": true" }
+      ] },
+      "schedule": { "state": "have", "proof": [
+        { "path": "src/worker/boss/agents/simone.ts", "shows": "simone_daily" },
+        { "path": "scripts/ops/install-agent-launchd.sh", "shows": "com.seq.boss-simone-commands" }
+      ] },
+      "memory": { "state": "have", "proof": [
+        { "path": "src/worker/boss/agents/simoneTools.ts", "shows": "request.tool === \"edit_brain\"" },
+        { "path": "scripts/ops/simone.mjs", "shows": "Use read_brain" }
+      ] },
+      "helpers": { "state": "have", "note": "hands colleague parts on a HANDOFF line and reads them back with team_task", "proof": [
+        { "path": "scripts/ops/simone.mjs", "shows": "HANDOFF:" },
+        { "path": "scripts/ops/simone.mjs", "shows": "team_task" }
+      ] },
+      "second_model": { "state": "have", "proof": [
+        { "path": "src/worker/boss/agents/simoneFallback.ts", "shows": "routeSimoneWhenMacIsDown" }
+      ] }
+    },
+    "Noelle": {
+      "web_search": { "state": "have", "proof": [
+        { "path": "scripts/ops/noelle-permissions.json", "shows": "\"WebSearch\"" },
+        { "path": "scripts/ops/noelle-permissions.json", "shows": "\"WebFetch\"" }
+      ] },
+      "browser": { "state": "have", "note": "a throwaway signed-out Chromium per read, public pages only, GET only, through her broker (5 Dec 2026)", "proof": [
+        { "path": "scripts/ops/noelle-browse.mjs", "shows": "OUTPUT 1 page read" },
+        { "path": "scripts/ops/noelle-broker.mjs", "shows": "via: \"browse\"" }
+      ] },
+      "signed_in_browser": { "state": "missing", "loop": "15s8rb", "due": "2026-12-11", "why": "no browser in her run",
+        "limits": [
+          { "what": "Reddit replies: she presses Post herself", "brain": "spry", "date": "2026-11-29",
+            "words": "we just pick a day for me to press post on all of them" }
+        ] },
+      "email": { "state": "have", "proof": [
+        { "path": "src/shared/boss/intake/mail.mjs", "shows": "Seats a salutation reaches without a tag (H3a): Noelle" },
+        { "path": "scripts/ops/noelle-weekly.mjs", "shows": "sendersFor(\"Noelle\")" }
+      ] },
+      "github": { "state": "have", "proof": [
+        { "path": "scripts/ops/noelle-broker.mjs", "shows": "\"open-pr\"" },
+        { "path": "scripts/ops/noelle-broker.mjs", "shows": "\"land-after\"" }
+      ] },
+      "shell": { "state": "have", "proof": [
+        { "path": "scripts/ops/noelle-permissions.json", "shows": "\"allowUnsandboxedCommands\": false" }
+      ] },
+      "schedule": { "state": "have", "note": "the schedule exists; she is off by her ruling until she switches her on", "proof": [
+        { "path": "scripts/ops/install-agent-launchd.sh", "shows": "com.seq.boss-noelle" }
+      ] },
+      "memory": { "state": "have", "note": "writes her own Growth fields, Numbers and Open questions through brain-write; never Settled decisions", "proof": [
+        { "path": "scripts/ops/noelle-broker.mjs", "shows": "\"brain-write\": { n: [3], files: [2], via: \"noelle\" }" },
+        { "path": "src/worker/boss/routes/growth.ts", "shows": "\"/api/growth/noelle/brain\"" },
+        { "path": "src/shared/boss/growth/noelleBrainWrite.mjs", "shows": "stop(\"PRIVATE_SECTION\"" }
+      ] },
+      "helpers": { "state": "have", "proof": [
+        { "path": "scripts/ops/noelle-permissions.json", "shows": "\"Agent\"" }
+      ] },
+      "second_model": { "state": "have", "note": "Antigravity lane signed in 5 Dec 2026 18:05 by her; `npm run noelle:agy-signin -- --check` says signed in", "proof": [
+        { "path": "scripts/ops/lib/noelle-lane.mjs", "shows": "AGY_CLI_FORCE_FILE_TOKEN_STORAGE: \"1\"" },
+        { "path": "scripts/ops/noelle-agy-signin.mjs", "shows": "agy inside the walls" }
+      ] }
+    }
+  }
+}

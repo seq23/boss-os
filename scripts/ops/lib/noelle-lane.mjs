@@ -17,7 +17,8 @@
 //           a sandbox inside the sandbox is refused (sandbox_apply), and every command agy runs shares its walls, so
 //           opening ~/Library/Keychains to agy opens it to her commands too (measured 4 Dec 2026: `security
 //           find-generic-password` found her GitHub sign-in item from inside such a lane). With the Keychain shut agy
-//           keeps its sign-in in its own file store under that home (phase 3, step 7). Before every run, inside the
+//           keeps its sign-in in a file under that home (AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 on every lane call; agy logs
+//           "Using file-based token storage", measured 5 Dec 2026). Before every run, inside the
 //           walls: her GitHub item must NOT be found (else AGY_KEYCHAIN_OPEN), and agy must be signed in (else
 //           AGY_SIGNIN_NEEDED: Sequoia signs in once with `npm run noelle:agy-signin`). Either stop falls to the next lane.
 //   codex   every command the model runs on a Codex permission profile from her file, no network (unchanged from the
@@ -319,17 +320,42 @@ export function agyLaneSetup({ roots, agy, dir, home = AGY_LANE_HOME() }) {
   const bin = realpathSync(agy);
   const config = srtConfig(roots, { net: [...roots.domains, "*.googleapis.com"], read: [bin, home], write: [home], localBinding: true });
   const file = join(dir, "srt-agy.json");
-  return { bin, home, config, file, env: { ...cleanEnv(process.env), ...roots.env, HOME: home } };
+  return { bin, home, config, file, env: { ...cleanEnv(process.env), ...roots.env, HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" } };
 }
 /** agy's walls file, in the guard's run folder, written new and never through a link (writeRunFile). */
 export const writeLaneWalls = (lane) => writeRunFile(dirname(lane.file), basename(lane.file), JSON.stringify(lane.config));
 /**
- * The one interactive exception: her sign-in. agy's sign-in screen is a terminal UI that puts her Terminal in raw
- * mode, an ioctl on /dev/ttys* that her walls refuse (measured 5 Dec 2026: "error entering raw mode: operation not
- * permitted"). The same walls plus sandbox-runtime's allowPty, which opens only /dev/ptmx and /dev/ttys* (no file,
- * folder, host or Keychain), in its own file beside the lane's. Every lane run and every check keeps lane.file.
+ * Her sign-in (5 Dec 2026, after the terminal sign-in failed her: a pager hid the code prompt, `open` is refused in her
+ * walls, and a pasted code belonged to a dead PKCE challenge). agy's ACP server signs in with no screen: `authenticate`
+ * (oauth-personal) binds http://localhost:<port>/auth/callback inside the walls and runs `open <link>`. The same walls
+ * as every lane run, plus read of one folder holding OPEN_SHIM, which only writes the link into the lane's own home;
+ * the script outside the walls reads it, checks it (signinLink) and shows it. Her browser's redirect reaches the
+ * callback (measured: curl from outside got agy's own "Invalid or missing state parameter"). No terminal, no Keychain.
  */
-export const signinWalls = (lane) => ({ ...lane, config: { ...lane.config, allowPty: true }, file: join(dirname(lane.file), "srt-agy-signin.json") });
+export const SIGNIN_LINK_FILE = ".agy-signin-url";
+export const OPEN_SHIM = `#!/bin/sh\nprintf '%s\\n' "$*" > "$HOME/${SIGNIN_LINK_FILE}"\n`;
+export const signinLane = (lane, shimDir) => ({
+  ...lane,
+  config: { ...lane.config, filesystem: { ...lane.config.filesystem, allowRead: [...lane.config.filesystem.allowRead, shimDir] } },
+  file: join(dirname(lane.file), "srt-agy-signin.json"),
+  env: { ...lane.env, PATH: `${shimDir}:${lane.env.PATH || "/usr/bin:/bin"}` },
+});
+/**
+ * The link agy handed `open`, treated as untrusted: only Google's own sign-in page with a PKCE challenge whose
+ * redirect comes back to agy's loopback callback on this Mac. Anything else is { stop } and is never shown or opened.
+ */
+export function signinLink(raw) {
+  const text = String(raw ?? "").trim();
+  const odd = (why) => ({ stop: { code: "AGY_SIGNIN_LINK_ODD", why: `agy's sign-in link was not Google's sign-in page back to this Mac (${why}), so it is not shown` } });
+  if (!text || /\s/.test(text)) return odd("empty or more than one word");
+  let u, r;
+  try { u = new URL(text); } catch { return odd("not a link"); }
+  if (u.protocol !== "https:" || u.hostname !== "accounts.google.com") return odd(`host ${u.hostname || "none"}`);
+  if (u.searchParams.get("response_type") !== "code" || !u.searchParams.get("code_challenge")) return odd("no PKCE code request");
+  try { r = new URL(u.searchParams.get("redirect_uri") ?? ""); } catch { return odd("no redirect"); }
+  if (r.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(r.hostname) || !/^\d+$/.test(r.port) || r.pathname !== "/auth/callback") return odd(`redirect ${r.origin}${r.pathname}`);
+  return { link: text, port: Number(r.port) };
+}
 
 /** Inside her walls: is her GitHub item findable, and is agy signed in? Raw results, judged by agyGate. */
 export function agyChecks({ bin, file, env, cd, srt = SRT, spawn = spawnSync }) {
@@ -345,7 +371,7 @@ export function agyChecks({ bin, file, env, cd, srt = SRT, spawn = spawnSync }) 
 export function agyGate({ keychain, signin }) {
   if (keychain?.status === 0) return { code: "AGY_KEYCHAIN_OPEN", why: `inside her walls the login Keychain answered for ${KEYCHAIN_CANARY}, so agy does not run` };
   if (keychain?.status !== 44 || !/could not be found/i.test(keychain?.out ?? "")) return { code: "AGY_KEYCHAIN_UNKNOWN", why: `inside her walls the Keychain check did not answer "not found" (exit ${keychain?.status ?? "none"}), so agy does not run` };
-  if (signin?.status !== 0 || /sign in/i.test(signin?.out ?? "")) return { code: "AGY_SIGNIN_NEEDED", why: "her agy lane is not signed in yet: Sequoia signs in once with `npm run noelle:agy-signin` (agy opens inside the lane's walls; she picks her account in the browser); the next lane answers" };
+  if (signin?.status !== 0 || /sign in/i.test(signin?.out ?? "")) return { code: "AGY_SIGNIN_NEEDED", why: "her agy lane is not signed in yet: Sequoia signs in once with `npm run noelle:agy-signin` (it shows one Google link; she picks her account in the browser); the next lane answers" };
   return null;
 }
 

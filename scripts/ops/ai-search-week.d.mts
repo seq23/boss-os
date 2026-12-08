@@ -1,0 +1,21 @@
+/** Types for ai-search-week.mjs. See that file. */
+import type { AiSearchInstance, IngestRow, QueryRow } from "./lib/ai-search-usage.mjs";
+export type ChatgptCount = { checked: number; ours: number; why: string | null };
+export type ChatgptNight = { night: string; week?: string; verdict?: string; line?: string; sites: Record<string, { week?: string; asked?: Record<string, { status?: string; ours?: boolean }> }> };
+export type DayStore = { ingest?: Record<string, Record<string, number>>; queries?: Record<string, Record<string, number>>; covered?: string[] };
+export type SiteWeek = { host: string; searches: number; tokens: number; cents: number | null; chatgpt: { now: ChatgptCount; last: ChatgptCount } | null };
+export type NoticeLine = { text: string; key: string; links: unknown[] };
+export const VERDICT_FROM: string;
+export const VERDICT_UNTIL: string;
+export const MEASURED_SINCE: string;
+export function isoWeek(day: string): string;
+export function weekWindow(now: number): { from: string; to: string };
+export function chatgptWeek(siteId: string, week: string, nights: ChatgptNight[] | null): ChatgptCount;
+export function siteForHost(host: string, sites: Array<{ id: string; domains: string[] }> | null): { id: string; domains: string[] } | null;
+export function mergeStore(store: DayStore, x: { ingest: IngestRow[]; queries: QueryRow[]; since: string; to: string }): Required<DayStore>;
+export function storeRows(store: DayStore): { ingest: IngestRow[]; queries: QueryRow[] };
+export function pricingGap(store: DayStore, from: string, to: string): string | null;
+export function buildWeek(x: { instances: AiSearchInstance[]; ingest: IngestRow[]; queries: QueryRow[]; from: string; to: string; chatgpt: (host: string) => { now: ChatgptCount; last: ChatgptCount } | null; gap?: string | null }): { stop: { code: string; reason: string } | null; sites: SiteWeek[]; lines: string[]; pausedCents?: number | null; monthCents?: number | null };
+export function verdictLines(x: { instances: AiSearchInstance[]; ingest: IngestRow[]; queries: QueryRow[]; to: string; gap?: string | null }): string[];
+export function readChatgptNights(dir?: string): ChatgptNight[] | null;
+export function runWeek(x: { now?: number; env?: Record<string, string | undefined>; fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>; notices: (lines: NoticeLine[]) => boolean; record: (rec: unknown) => void; store?: DayStore; saveStore?: (s: DayStore) => void; nights?: ChatgptNight[] | null; sites?: Array<{ id: string; domains: string[] }> | null; dry?: boolean }): Promise<{ code: number; lines: string[]; out: string[] }>;

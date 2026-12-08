@@ -16,7 +16,7 @@
  *
  * THE PLAYS (5 Dec 2026): each card carries its entry's `- plays:` lines, read by roster.mjs parsePlays (the one
  * parser), and Noelle's plays edit is applyPlays: it rewrites only that field, with her reason, through the
- * brains' one save path (growth/playbookNotes.ts savePlays). Every other byte of the brain stays as it was.
+ * brains' one save path (growth/playbookNotes.ts saveStrategy, the one route that edits plays). Every other byte of the brain stays as it was.
  */
 import { sectionBody, stripConfidential } from "../brains/brain.mjs";
 import { BUSINESS_MAP, findEntry, reasonOf } from "../businessMap.mjs";
@@ -245,6 +245,28 @@ export function applyStrategy(md, card, edit, day, map = BUSINESS_MAP) {
     changed.push(name);
   }
   return { md: lines.join("\n"), changed };
+}
+
+/**
+ * NOELLE'S OWN FIELD (brain-write, 5 Dec 2026): set one field of `card`'s entry that is hers to keep, never one of the 10
+ * playbook fields (a playbook change is a proposal to Sequoia, or her logged strategy edit), its key or its plays.
+ * `field` is the lower-case name; `lines` is [first, ...more] already shaped (more indented). Replaces the field when
+ * present, else adds it at the entry's end. → { md, before } (`before` the field's old lines, [] when new).
+ * Throws NoteError NO_PLAYBOOK when the brain has no entry for the card.
+ */
+export function setOwnField(md, card, field, lines, map = BUSINESS_MAP) {
+  const all = String(md ?? "").replace(/\r\n/g, "\n").split("\n");
+  const range = growthRange(all);
+  const entries = range ? parseEntries(all, range[0], range[1]) : [];
+  const home = noelleHomes(map).find((h) => h.key === card.home);
+  const entry = home ? entries.find((e) => cardKeyOf(e, home, map) === card.key) : null;
+  if (!entry) throw new NoteError("NO_PLAYBOOK", `${card.label} has no playbook in the ${card.brain} brain yet, so nothing was saved.`);
+  const f = entry.fields[field];
+  const block = [`- ${field}: ${lines[0]}`, ...lines.slice(1)];
+  let before = [];
+  if (f) { before = all.slice(f.at, f.end); all.splice(f.at, f.end - f.at, ...block); }
+  else { let i = entry.end; while (i > entry.start + 1 && !all[i - 1].trim()) i--; all.splice(i, 0, ...block); }
+  return { md: all.join("\n"), before };
 }
 
 /** The most plays one entry holds, and the longest part: a play line is read on a phone. */

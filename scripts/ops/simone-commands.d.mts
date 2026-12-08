@@ -7,3 +7,4 @@ export function draftPrompt(spec: Record<string, any>, o?: { changeNote?: string
 export function noticeArgs(id: string, notice: Record<string, any>, to?: string, opts?: { layout?: string | null }): any;
 export function errandPrompt(spec: Record<string, any>, now?: number): string;
 export function buildErrand(json: Record<string, any> | null, options?: { freeOnly?: boolean }): { subject: string; request: string; text: string; problems: string[] };
+export function heldOnce(stops: string[], o?: { load?: () => any; save?: (state: any) => void }): string[];

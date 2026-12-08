@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import {
   whenIn, minutesIn, commandReplyIn, accessCodeIn, ACCESS_CODE_SHAPE, renderUrl, confirmLine, ownWords,
 } from "../src/shared/boss/commands/parse.mjs";
-import { codeCalls, runCode, lookupPrompt, draftPrompt, noticeArgs, SUPABASE_KEY_NAME } from "../scripts/ops/simone-commands.mjs";
+import { codeCalls, runCode, lookupPrompt, draftPrompt, noticeArgs, SUPABASE_KEY_NAME, heldOnce } from "../scripts/ops/simone-commands.mjs";
 import { mailGate, employeeMail } from "../scripts/ops/notify.mjs";
 
 const NOW = Date.parse("2026-10-25T17:00:00Z"); // Sunday, noon Central
@@ -134,5 +134,45 @@ describe("the Mac seat's instructions", () => {
     expect(payload.headers!["X-Boss-Ref"]).toBe("cmd_0abc1def2");
     expect(payload.text).not.toContain("cmd_");
     expect(mailGate(payload)).toEqual([]);
+  });
+});
+
+describe("a held command is said once, not re-skipped every tick (5 Dec 2026 audit)", () => {
+  const line = "SKIPPED [PAUSED_BY_OWNER] cmp_t2r1: Time-2-Read (with heygetonmylevel) is parked — she unparks it (business map).";
+  const store = () => {
+    let st: any = {}; let saves = 0;
+    return { load: () => st, save: (x: any) => { st = x; saves++; }, saves: () => saves };
+  };
+
+  it("the first tick prints one HELD note; the next ticks print nothing for it; other stops print every tick", () => {
+    const s = store();
+    const other = "NAMED STOP [GUESSING_PAUSED] cmp_x: bounces this week";
+    expect(heldOnce([line, other], s)).toEqual([
+      "HELD [PAUSED_BY_OWNER] cmp_t2r1: Time-2-Read (with heygetonmylevel) is parked — she unparks it (business map). Held until the map says live: no research or address checks for it, and this is not said again until then.",
+      other,
+    ]);
+    expect(heldOnce([line, other], s)).toEqual([other]);
+    expect(heldOnce([line], s)).toEqual([]);
+    expect(s.saves()).toBe(1);
+  });
+
+  it("released once when the map no longer holds it; a changed hold is said again", () => {
+    const s = store();
+    heldOnce([line], s);
+    expect(heldOnce([line.replace("is parked — she unparks it", "is paused — until Fri 11 Dec 2026")], s)).toHaveLength(1);
+    expect(heldOnce([], s)).toEqual(["RELEASED cmp_t2r1: no longer held by the business map; it runs again from this tick."]);
+    expect(heldOnce([], s)).toEqual([]);
+  });
+
+  it("an unreadable state file says the hold again rather than staying silent", () => {
+    expect(heldOnce([line], { load: () => { throw new Error("disk"); }, save: () => {} } as any)).toHaveLength(1);
+  });
+});
+
+describe("the tick prints campaign stops only through heldOnce", () => {
+  it("no raw print of campaign_stops is left beside it", () => {
+    const src = readFileSync("scripts/ops/simone-commands.mjs", "utf8");
+    expect(src).toMatch(/for \(const s of heldOnce\(work\.campaign_stops \?\? \[\]\)\) console\.error\(s\);/);
+    expect(src).not.toMatch(/for \(const s of work\.campaign_stops/);
   });
 });

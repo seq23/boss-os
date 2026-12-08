@@ -13,9 +13,9 @@
  * - Monday: one usage line (calls per lane per kind, and how many reached the Claude API).
  * Nothing here ever reloads, buys or raises anything.
  */
-import { CLAUDE_API_CAP, KIND_IDS, LANE_IDS } from "../../../shared/models/chains.mjs";
+import { KIND_IDS, LANE_IDS } from "../../../shared/models/chains.mjs";
 import {
-  CAP_SETTING, CLOUDFLARE_ACCOUNTS, CLOUDFLARE_OVERAGE_CAP_CENTS, LEDGER_SOURCES, capDecision, centralClock,
+  CAP_DOLLARS_SETTING, CAP_SETTING, capFromSetting, CLOUDFLARE_ACCOUNTS, CLOUDFLARE_OVERAGE_CAP_CENTS, LEDGER_SOURCES, capDecision, centralClock,
   claudeApiWarnLine, cloudflareOverageLine, ledgerDay, ledgerMonth, weeklyUsageLine, workersAiOverageCents,
   type CapDecision, type NoticeLine,
 } from "../../../shared/models/ledger.mjs";
@@ -30,22 +30,24 @@ const FUTURE_SLACK_MS = 10 * 60_000;
 /** One use is never more than $100: a larger number is a broken caller, refused rather than believed. */
 const MAX_ROW_CENTS = 10_000;
 
-export interface ClaudeApiState { month: string; totalCents: number | null; enforced: boolean }
+export interface ClaudeApiState { month: string; totalCents: number | null; enforced: boolean; stopCents: number; warnCents: number; capFrom: "default" | "setting" }
 
 /** The month's total and the switch. A failed read is `totalCents: null` (refused by capDecision). */
 export async function claudeApiState(db: D1Database | undefined, now = Date.now()): Promise<ClaudeApiState> {
   const month = ledgerMonth(now);
-  if (!db) return { month, totalCents: null, enforced: true };
+  if (!db) return { month, totalCents: null, enforced: true, ...capFromSetting(null) };
   try {
-    const [sum, sw] = await db.batch([
+    const [sum, sw, cap] = await db.batch([
       db.prepare(`SELECT COALESCE(SUM(cents), 0) AS total FROM claude_api_ledger WHERE month = ?`).bind(month),
       db.prepare(`SELECT value FROM settings WHERE key = ?`).bind(CAP_SETTING),
+      db.prepare(`SELECT value FROM settings WHERE key = ?`).bind(CAP_DOLLARS_SETTING),
     ]);
+    const dollars = (cap!.results?.[0] as { value?: string } | undefined)?.value;
     const total = Number((sum!.results?.[0] as { total?: number } | undefined)?.total);
     const value = (sw!.results?.[0] as { value?: string } | undefined)?.value;
-    return { month, totalCents: Number.isFinite(total) ? total : null, enforced: value === "true" };
+    return { month, totalCents: Number.isFinite(total) ? total : null, enforced: value === "true", ...capFromSetting(dollars) };
   } catch {
-    return { month, totalCents: null, enforced: true };
+    return { month, totalCents: null, enforced: true, ...capFromSetting(null) };
   }
 }
 
@@ -105,10 +107,10 @@ export async function recordClaudeApiSpend(db: D1Database, rows: SpendRow[], now
 }
 
 async function afterSpend(db: D1Database, inserted: number, now: number): Promise<{ inserted: number; totalCents: number | null; warned: boolean }> {
-  const { month, totalCents } = await claudeApiState(db, now);
+  const { month, totalCents, warnCents, stopCents } = await claudeApiState(db, now);
   let warned = false;
-  if (totalCents !== null && totalCents >= CLAUDE_API_CAP.warnCents) {
-    warned = await noticeOnce(db, `claude_api_warned:${month}`, claudeApiWarnLine(month, totalCents), now);
+  if (totalCents !== null && totalCents >= warnCents) {
+    warned = await noticeOnce(db, `claude_api_warned:${month}`, claudeApiWarnLine(month, totalCents, stopCents), now);
   }
   return { inserted, totalCents, warned };
 }

@@ -160,8 +160,9 @@ export function macLedger(env = process.env, deps = {}) {
       await sync().catch(() => undefined); // a failed post still lets the gate count what is pending
       const g = await a.get("/model-ledger/claude-api");
       const total = typeof g?.totalCents === "number" ? g.totalCents : null;
-      if (total !== null) save({ gate: { at: now(), month: g.month, totalCents: total, enforced: g.enforced === true } });
-      const d = capDecision({ totalCents: total === null ? null : total + pendingCents(), enforced: g?.enforced === true });
+      const cap = { stopCents: Number.isFinite(g?.stopCents) ? g.stopCents : undefined, warnCents: Number.isFinite(g?.warnCents) ? g.warnCents : undefined };
+      if (total !== null) save({ gate: { at: now(), month: g.month, totalCents: total, enforced: g.enforced === true, ...cap } });
+      const d = capDecision({ totalCents: total === null ? null : total + pendingCents(), enforced: g?.enforced === true, ...cap });
       note(`gate from=boss-os allow=${d.allow} total_cents=${total} enforced=${g?.enforced === true}`);
       return { ...d, totalCents: total, enforced: g?.enforced === true, from: "boss-os" };
     } catch (e) {
@@ -172,7 +173,7 @@ export function macLedger(env = process.env, deps = {}) {
         note(`gate from=none allow=false stop=${d.stop}`);
         return { ...d, line: `${d.line} (Boss OS unreachable: ${String(e?.message ?? e).slice(0, 80)}; no total from the last 6 hours)`, totalCents: null, enforced: true, from: "none" };
       }
-      const d = capDecision({ totalCents: c.totalCents + pendingCents(), enforced: c.enforced });
+      const d = capDecision({ totalCents: c.totalCents + pendingCents(), enforced: c.enforced, stopCents: Number.isFinite(c.stopCents) ? c.stopCents : undefined, warnCents: Number.isFinite(c.warnCents) ? c.warnCents : undefined });
       note(`gate from=last-known allow=${d.allow} total_cents=${c.totalCents} enforced=${c.enforced}`);
       return { ...d, totalCents: c.totalCents, enforced: c.enforced, from: "last-known" };
     }

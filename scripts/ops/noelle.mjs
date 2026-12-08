@@ -19,6 +19,7 @@
  *   finish <dir> <log> <slot> <kind> [lanes-out] [transcript]  her run's end: the Rule 0 verdict on her real output,
  *                                         /noelle/done, the reply to her call; nothing done with no retry left → Notices
  *   brain <slug> [<section>|--whole]      (hers) headings, one section, or an explicitly requested whole brain
+ *   brain-write <slug> <section> <file>   (hers) Growth/<business>/<her own field>, Numbers or Open questions; revision by Noelle
  *   notice <business> <what> <where> <https link>   (hers) one Notices line for a new thing she published
  *   ledger <business> <channel> <kind> <item> [receipt]   (hers) one measurement-ledger row
  *   bet <file.json>                      (hers) open or judge a bet in the bet log, with the playbook version
@@ -39,6 +40,7 @@ import { permissionDenials } from "./lib/permission-denials.mjs";
 export { callWindow };
 import { LEDGER_KINDS } from "../../src/shared/boss/growth/ledger.mjs";
 import { parseSections, sectionBody, stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
+import { checkBrainWrite, WRITE_MAX } from "../../src/shared/boss/growth/noelleBrainWrite.mjs";
 import { ORIGIN } from "./lib/duty-kit.mjs";
 import { clip, wakeMemory, handoffStop, monthlyReview } from "./lib/noelle-memory.mjs";
 import { GUARD_DIR } from "./noelle-guard.mjs";
@@ -515,6 +517,22 @@ async function cmdLedger(business, channel, kind, item, receipt) {
 }
 
 /**
+ * `brain-write <slug> <section> <file>` (Open Loops 790zyz, 5 Dec 2026): her one way to write a brain. The same rules
+ * refuse here first (noelleBrainWrite.mjs), then the Worker refuses again on the real brain before the brains' one save
+ * path keeps a revision by Noelle. Every refusal is a NAMED STOP and a non-zero exit, never a quiet "done".
+ */
+export async function cmdBrainWrite(slug, section, file, api = bossMachine(), read = readFileSync) {
+  let text;
+  try { text = read(file, "utf8"); } catch (e) { throw new Error(`NAMED STOP [BRAIN_WRITE_FILE] the text file could not be read (${String(e?.code ?? e?.message ?? e).slice(0, 80)})`); }
+  if (String(text).length > WRITE_MAX) throw new Error(`NAMED STOP [WRITE_TOO_LONG] the text is ${String(text).length} characters; the most is ${WRITE_MAX}`);
+  const w = checkBrainWrite(slug, section, text);
+  const res = await api("POST", "/brain", { slug: w.slug, section, text });
+  if (!res || !Object.hasOwn(res, "revision")) throw new Error("NAMED STOP [BRAIN_WRITE_UNANSWERED] Boss OS did not say the write was saved");
+  console.log(`OUTPUT brain-write ${w.slug} ${section}: ${res.revision ? `saved (${res.note})` : "nothing changed"}`);
+  return res;
+}
+
+/**
  * `bet <file.json>`: one bet-log write (phase 3). { action: "open", business, channel, number, floor, playbook,
  * [start], [changed_of] } or { action: "judge", id, verdict, reading, lesson, playbook }. The Worker holds the rules
  * (bets.mjs): a refusal is a NAMED STOP and a non-zero exit, never a quiet "done".
@@ -804,6 +822,7 @@ async function main() {
   if (cmd === "brain") { process.stdout.write(readBrain(a, { section: b === "--whole" ? "" : b, whole: b === "--whole" })); console.log(`\nOUTPUT brain ${a} read`); return; }
   if (cmd === "notice") return cmdNotice(a, b, c, d);
   if (cmd === "ledger") return cmdLedger(a, b, c, d, e);
+  if (cmd === "brain-write") return cmdBrainWrite(a, b, c);
   if (cmd === "bet") return cmdBet(a);
   if (cmd === "backlinks") return cmdBacklinks(a, b);
   if ((cmd === "read" || cmd === "draft") && a && b && c && d && !e) return cmdTask(cmd, a, b, c, d);
@@ -814,7 +833,7 @@ async function main() {
     console.log(cmd === "search-console" ? `OUTPUT Search Console read ${result.domain}: ${result.rows.length} rows` : `OUTPUT Buffer post metrics read ${result.id}`);
     return;
   }
-  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|notice|ledger|bet|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
+  console.error("usage: noelle.mjs due|mark|window|call-claim|call-release|reads|persona|plan|next|combine|stop|finish|control|brain|brain-write|notice|ledger|bet|backlinks|read|draft|reply-draft|threads-post|search-console|post-results …");
   process.exit(2);
 }
 

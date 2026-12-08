@@ -227,13 +227,13 @@ describe("H4: only her own address with DMARC passing directs Noelle", () => {
     expect(r).toMatchObject({ outcome: "SIMONE_QUEUED", employeeId: "emp_chief", reply: null });
     const chiefCall = (await claimSimone(env))!;
     // Simone reads why before she decides: the desk note rides in her context.
-    expect(chiefCall.message.context).toMatch(/^Desk note: Your message is addressed to Noelle, Director of Growth\. Noelle is off until you switch her on, so Simone \(Chief of Staff\) has it/);
+    expect(chiefCall.message.context).toMatch(/^Desk note: Your message is addressed to Noelle, Director of Growth\. Noelle is off until Fri 11 Dec 2026 — her launch day, so Simone \(Chief of Staff\) has it/);
     expect(await finishSimoneHandoff(env, {
       ...chiefCall, assignments: [{ employee: "emp_growth", words: chiefCall.message.body }],
     })).toEqual({ replied: true, refused: true });
     expect((await tasksFor(r.mailId!)).filter((row) => row.employee_id === "emp_growth")).toEqual([]);
     const reply = await env.DB.prepare("SELECT body FROM boss_task_notices WHERE task_id = ?").bind(r.taskId).first<{ body: string }>();
-    expect(reply?.body).toContain("I did not hand this to Noelle: she is off until you switch her on. Reply \"you do it\" and I will, or switch her on.");
+    expect(reply?.body).toContain("I did not hand this to Noelle: she is off until Fri 11 Dec 2026 — her launch day. Reply \"you do it\" and I will, or switch her on.");
   });
 
   it("a stranger naming Noelle is refused and opens no task", async () => {

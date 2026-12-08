@@ -1,7 +1,11 @@
 /**
- * Her one Antigravity sign-in (5 Dec 2026): after #707 the lane's walls file is written only after the probe holds
- * (writeLaneWalls), so the sign-in script must probe and write it too, or srt refuses with "srt-agy.json does not exist"
- * and the Keychain check answers unknown. Source-order check: probe, then write, then the first srt spawn.
+ * Her one Antigravity sign-in. After #707 the lane's walls file is written only after the probe holds
+ * (writeLaneWalls), so the sign-in script must probe and write it too (source-order check below).
+ *
+ * 5 Dec 2026 (her words: "this fucking anti gravity bull shit u want me to do is not fucking working"): the terminal
+ * sign-in failed her (a pager hid the code prompt, `open` is refused inside her walls, a pasted code belonged to a
+ * dead PKCE challenge). The sign-in now runs agy's ACP server inside the same walls, catches the link agy hands
+ * `open`, checks it, prints it, and waits for agy's own loopback callback. No terminal, no code to paste.
  */
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,15 +13,16 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs script, no types
-import { signinWalls } from "../scripts/ops/lib/noelle-lane.mjs";
+import { signinLane, signinLink } from "../scripts/ops/lib/noelle-lane.mjs";
 
 const src = readFileSync(new URL("../scripts/ops/noelle-agy-signin.mjs", import.meta.url), "utf8");
+const GOOD = "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=TEST.apps.googleusercontent.com&code_challenge=TESTCHALLENGE&code_challenge_method=S256&prompt=consent&redirect_uri=http%3A%2F%2Flocalhost%3A54357%2Fauth%2Fcallback&response_type=code&scope=openid&state=TESTSTATE";
 
 describe("noelle:agy-signin writes her walls before agy runs", () => {
   it("probes her walls, writes the walls file, then spawns srt", () => {
     const probe = src.indexOf("srtProbe(");
     const write = src.indexOf("writeLaneWalls(lane)");
-    const spawn = src.indexOf("spawnSync(SRT");
+    const spawn = src.indexOf("spawn(SRT");
     const checks = src.indexOf("agyChecks(");
     expect(probe).toBeGreaterThan(-1);
     expect(write).toBeGreaterThan(probe);
@@ -29,29 +34,51 @@ describe("noelle:agy-signin writes her walls before agy runs", () => {
   });
 });
 
-/**
- * 5 Dec 2026, her real Terminal: agy died at once under srt, "error entering raw mode: operation not permitted": her
- * walls refuse the tty ioctl agy's sign-in screen needs. The sign-in alone runs under the same walls plus srt's
- * allowPty (/dev/ptmx and /dev/ttys* only); every probe, check and lane run keeps the walls without it.
- */
-describe("her sign-in gets a terminal, nothing else does", () => {
-  const lane = { bin: "/TEST/agy", home: "/TEST/lane", env: { HOME: "/TEST/lane" }, file: "/TEST/run/srt-agy.json",
-    config: { network: { allowedDomains: ["*.googleapis.com"], deniedDomains: [] }, filesystem: { denyRead: ["/TEST"], allowRead: [], allowWrite: ["/TEST/lane"], denyWrite: [] } } };
-  it("signinWalls adds allowPty to the same walls, in its own file, and leaves the lane's walls as they were", () => {
+describe("signinLink: only Google's sign-in page coming back to agy on this Mac is shown", () => {
+  it("takes Google's PKCE link to a loopback callback, and its port", () => {
+    expect(signinLink(`${GOOD}\n`)).toEqual({ link: GOOD, port: 54357 });
+    expect(signinLink(GOOD.replace("localhost", "127.0.0.1")).port).toBe(54357);
+  });
+  it.each([
+    ["empty", ""],
+    ["two words", `${GOOD} ${GOOD}`],
+    ["not a link", "open sesame"],
+    ["another host", GOOD.replace("accounts.google.com", "accounts.google.com.evil.test")],
+    ["plain http", GOOD.replace("https://", "http://")],
+    ["no PKCE", GOOD.replace("code_challenge=TESTCHALLENGE&", "")],
+    ["a token request, not a code", GOOD.replace("response_type=code", "response_type=token")],
+    ["redirect to another host", GOOD.replace("localhost%3A54357", "evil.test%3A54357")],
+    ["redirect without a port", GOOD.replace("localhost%3A54357", "localhost")],
+    ["redirect to another path", GOOD.replace("%2Fauth%2Fcallback", "%2Fsteal")],
+    ["no redirect", GOOD.replace(/&redirect_uri=[^&]+/, "")],
+  ])("%s is a named stop", (_why, raw) => {
+    expect(signinLink(raw).stop?.code).toBe("AGY_SIGNIN_LINK_ODD");
+  });
+});
+
+describe("signinLane: the lane's own walls plus one read-only folder, no terminal", () => {
+  const lane = { bin: "/TEST/agy", home: "/TEST/lane", env: { HOME: "/TEST/lane", PATH: "/usr/bin:/bin" }, file: "/TEST/run/srt-agy.json",
+    config: { network: { allowedDomains: ["*.googleapis.com"], deniedDomains: [] }, filesystem: { denyRead: ["/TEST"], allowRead: ["/TEST/lane"], allowWrite: ["/TEST/lane"], denyWrite: [] } } };
+  it("adds only the shim folder to reads and in front of PATH, in its own file, and leaves the lane as it was", () => {
     const before = JSON.stringify(lane);
-    const s = signinWalls(lane);
-    expect(s.config.allowPty).toBe(true);
+    const s = signinLane(lane, "/TEST/shim");
     expect(s.file).toBe("/TEST/run/srt-agy-signin.json");
-    const { allowPty, ...rest } = s.config;
-    expect(rest).toEqual(lane.config);
-    expect(s.env).toEqual(lane.env);
+    expect(s.config.allowPty).toBeUndefined();
+    expect(s.config.filesystem).toEqual({ ...lane.config.filesystem, allowRead: ["/TEST/lane", "/TEST/shim"] });
+    expect(s.config.network).toEqual(lane.config.network);
+    expect(s.env).toEqual({ ...lane.env, PATH: "/TEST/shim:/usr/bin:/bin" });
     expect(JSON.stringify(lane)).toBe(before);
   });
+});
 
-  // The real script end to end, with a stand-in srt that answers the probe and the checks and records the walls
-  // file each call ran under (srt itself is macOS's sandbox; its pty rule is shown on her Mac in the PR).
+/**
+ * The real script end to end, with a stand-in srt: it answers the probe and the checks, and for `agy acp` it plays
+ * agy's ACP server (initialize, then authenticate runs `open <link>` from PATH, so the real shim is exercised).
+ * FAKE_ACP says how agy behaves. srt itself is macOS's sandbox; the real run against agy is in the PR.
+ */
+describe("the one-click sign-in, end to end", () => {
   const REPO = resolve(__dirname, "..");
-  const run = (extra: string[]) => {
+  const run = (extra: string[], acp: string, env: Record<string, string> = {}) => {
     const t = mkdtempSync(join(tmpdir(), "agy-signin-"));
     const home = join(t, "home");
     for (const d of [".ssh", "Work/noelle", ".boss-os/noelle/runs/run-1"]) mkdirSync(join(home, d), { recursive: true });
@@ -62,36 +89,114 @@ describe("her sign-in gets a terminal, nothing else does", () => {
     const srt = join(t, "srt.mjs");
     // Absolute node: the lane runs its checks with a clean PATH, which on a Linux runner holds no node.
     writeFileSync(srt, `#!${process.execPath}
-import { appendFileSync, readFileSync } from "node:fs";
-const a = process.argv.slice(2), cmd = a.slice(a.indexOf("--") + 1);
-const cfg = JSON.parse(readFileSync(a[a.indexOf("--settings") + 1], "utf8"));
-appendFileSync(${JSON.stringify(join(t, "calls.jsonl"))}, JSON.stringify({ cmd, file: a[a.indexOf("--settings") + 1], allowPty: cfg.allowPty === true }) + "\\n");
+import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createInterface } from "node:readline";
+const a = process.argv.slice(2), cmd = a.slice(a.indexOf("--") + 1), file = a[a.indexOf("--settings") + 1];
+const cfg = JSON.parse(readFileSync(file, "utf8"));
+appendFileSync(${JSON.stringify(join(t, "calls.jsonl"))}, JSON.stringify({ cmd, file, allowPty: cfg.allowPty === true, allowRead: cfg.filesystem.allowRead, PATH: process.env.PATH, FILE_STORE: process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE }) + "\\n");
 if (cmd[0] === "/bin/sh") { for (const p of cmd.slice(cmd.indexOf("probe") + 1)) console.log(p.replace(/^wall:/, "WALLED ").replace(/^read:/, "READ ").replace(/^write:/, "WROTE ")); process.exit(0); }
 if (cmd[0] === "/usr/bin/security") { console.error("The specified item could not be found in the keychain."); process.exit(44); }
-if (cmd[1] === "usage") { console.log("{}"); process.exit(0); }
-process.exit(0);
-`); chmodSync(srt, 0o755);
-    const r = spawnSync(process.execPath, [join(REPO, "scripts/ops/noelle-agy-signin.mjs"), ...extra], { encoding: "utf8",
-      env: { PATH: process.env.PATH, HOME: home, TMPDIR: t, NOELLE_SETTINGS: settings, NOELLE_SRT: srt, NOELLE_AGY_REAL: agy, NOELLE_AGY_HOME: join(home, ".boss-os/noelle/agy-lane") } });
-    if (!existsSync(join(t, "calls.jsonl"))) throw new Error(`srt never ran: ${r.stdout}${r.stderr}`);
-    const calls = readFileSync(join(t, "calls.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
-    return { r, calls, agy };
-  };
-  it("the sign-in run opens agy itself under allowPty; the probe and both checks run without it", () => {
-    const { r, calls } = run([]);
-    expect(r.stdout).toContain("OUTPUT her agy lane holds");
-    const signin = calls.filter((c) => c.cmd.length === 1);
-    expect(signin).toHaveLength(1);
-    expect(signin[0].allowPty).toBe(true);
-    expect(signin[0].file).toMatch(/srt-agy-signin\.json$/);
-    const rest = calls.filter((c) => c.cmd.length !== 1);
-    expect(rest.map((c) => c.cmd[0])).toEqual(["/bin/sh", "/usr/bin/security", expect.stringMatching(/agy$/)]);
-    for (const c of rest) expect(c.allowPty).toBe(false);
+if (cmd[1] === "usage") { if (process.env.FAKE_SIGNED_OUT) { console.error("Error: Please sign in to view account usage."); process.exit(1); } console.log("{}"); process.exit(0); }
+if (cmd[1] === "acp") {
+  const mode = process.env.FAKE_ACP, out = (m) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...m }) + "\\n");
+  const link = mode === "odd" ? ${JSON.stringify(GOOD.replace("accounts.google.com", "evil.test"))} : ${JSON.stringify(GOOD)};
+  if (mode === "exit") process.exit(9);
+  createInterface({ input: process.stdin }).on("line", (l) => {
+    const m = JSON.parse(l);
+    if (m.method === "initialize") out({ id: m.id, result: { authMethods: [{ id: "oauth-personal" }] } });
+    if (m.method !== "authenticate" || m.params.methodId !== "oauth-personal") return;
+    if (mode !== "nolink") spawnSync("open", [link], { env: process.env });
+    const caught = process.env.HOME + "/.agy-signin-url";
+    appendFileSync(${JSON.stringify(join(t, "seen.jsonl"))}, JSON.stringify({ caught: existsSync(caught) }) + "\\n");
+    // The browser's redirect: while agy waits, the link is on show in her file, readable by her only.
+    setTimeout(() => {
+      const out2 = process.env.LINK_OUT;
+      const shown = existsSync(out2) ? { text: readFileSync(out2, "utf8"), mode: (statSync(out2).mode & 0o777).toString(8) } : null;
+      appendFileSync(${JSON.stringify(join(t, "seen.jsonl"))}, JSON.stringify({ shown }) + "\\n");
+      if (mode === "ok") out({ id: m.id, result: {} });
+      if (mode === "refused") out({ id: m.id, error: { code: -32000, message: "Couldn't sign in: invalid_grant" } });
+    }, 800);
   });
-  it("--check never opens agy's screen and never asks for a terminal", () => {
-    const { r, calls } = run(["--check"]);
+  setInterval(() => {}, 1000);
+} else process.exit(0);
+`); chmodSync(srt, 0o755);
+    const r = spawnSync(process.execPath, [join(REPO, "scripts/ops/noelle-agy-signin.mjs"), ...extra], { encoding: "utf8", timeout: 30_000,
+      env: { PATH: process.env.PATH, HOME: home, TMPDIR: t, NOELLE_SETTINGS: settings, NOELLE_SRT: srt, NOELLE_AGY_REAL: agy, NOELLE_AGY_HOME: join(home, ".boss-os/noelle/agy-lane"),
+        FAKE_ACP: acp, LINK_OUT: join(home, ".boss-os/noelle/agy-signin-url.txt"), NOELLE_AGY_SIGNIN_LINK_MS: "3000", NOELLE_AGY_SIGNIN_WAIT_MS: "6000", ...env } });
+    const lines = (f: string) => (existsSync(join(t, f)) ? readFileSync(join(t, f), "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+    const calls = lines("calls.jsonl");
+    if (!calls.length) throw new Error(`srt never ran: ${r.stdout}${r.stderr}`);
+    return { r, calls, seen: lines("seen.jsonl"), home, linkOut: join(home, ".boss-os/noelle/agy-signin-url.txt"), caught: join(home, ".boss-os/noelle/agy-lane/.agy-signin-url") };
+  };
+
+  it("one link is shown (and kept 0600 while agy waits); agy's answer is checked inside the walls; nothing is left behind", () => {
+    const { r, calls, seen, linkOut, caught, home } = run([], "ok");
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain(GOOD);
+    expect(r.stdout).toContain("Nothing to paste");
     expect(r.stdout).toContain("OUTPUT her agy lane holds");
-    expect(calls.some((c) => c.cmd.length === 1)).toBe(false);
-    expect(calls.some((c) => c.allowPty)).toBe(false);
+    expect(seen).toContainEqual({ caught: true });
+    expect(seen).toContainEqual({ shown: { text: `${GOOD}\n`, mode: "600" } });
+    const acp = calls.filter((c) => c.cmd[1] === "acp");
+    expect(acp).toHaveLength(1);
+    expect(acp[0].file).toMatch(/srt-agy-signin\.json$/);
+    expect(acp[0].allowPty).toBe(false);
+    const shim = acp[0].PATH.split(":")[0];
+    expect(acp[0].allowRead).toContain(shim);
+    expect(acp[0].FILE_STORE).toBe("1");
+    const rest = calls.filter((c) => c.cmd[1] !== "acp");
+    expect(rest.map((c) => c.cmd[0])).toEqual(["/bin/sh", "/usr/bin/security", expect.stringMatching(/agy$/)]);
+    for (const c of rest) { expect(c.allowPty).toBe(false); expect(c.allowRead).not.toContain(shim); }
+    expect(rest[2].file).toMatch(/srt-agy\.json$/);
+    expect(existsSync(linkOut)).toBe(false);
+    expect(existsSync(caught)).toBe(false);
+    expect(existsSync(shim)).toBe(false);
+    expect(readFileSync(join(home, "Library/Logs/noelle-agy-signin.log"), "utf8")).toMatch(/^\S+ OUTPUT her agy lane holds/m);
+  });
+  it("agy saying the sign-in failed is a named stop, never a pass", () => {
+    const { r, home } = run([], "refused");
+    expect(r.status).toBe(3);
+    expect(r.stdout).toContain("NAMED STOP [AGY_SIGNIN_FAILED]");
+    expect(r.stdout).toContain("invalid_grant");
+    expect(r.stdout).not.toContain("OUTPUT her agy lane holds");
+    const log = readFileSync(join(home, "Library/Logs/noelle-agy-signin.log"), "utf8");
+    expect(log).toContain("NAMED STOP [AGY_SIGNIN_FAILED]");
+    expect(log).not.toContain("OUTPUT her agy lane holds");
+  });
+  it("agy answering done but the lane still signed out is AGY_SIGNIN_NEEDED, never a pass", () => {
+    const { r } = run([], "ok", { FAKE_SIGNED_OUT: "1" });
+    expect(r.status).toBe(3);
+    expect(r.stdout).toContain("agy inside the walls: not signed in");
+    expect(r.stdout).toContain("NAMED STOP [AGY_SIGNIN_NEEDED]");
+  });
+  it("a link that is not Google's sign-in back to this Mac is never shown", () => {
+    const { r, linkOut } = run([], "odd");
+    expect(r.status).toBe(3);
+    expect(r.stdout).toContain("NAMED STOP [AGY_SIGNIN_LINK_ODD]");
+    expect(r.stdout).not.toContain("https://evil.test"); // the host is named in the stop, the link never
+    expect(existsSync(linkOut)).toBe(false);
+  });
+  it("no link from agy is a named stop", () => {
+    const { r } = run([], "nolink");
+    expect(r.status).toBe(3);
+    expect(r.stdout).toContain("NAMED STOP [AGY_SIGNIN_NO_LINK]");
+  });
+  it("no sign-in within the wait is a named stop, and the dead link is removed", () => {
+    const { r, linkOut } = run([], "silent");
+    expect(r.status).toBe(3);
+    expect(r.stdout).toContain(GOOD);
+    expect(r.stdout).toContain("NAMED STOP [AGY_SIGNIN_TIMEOUT]");
+    expect(existsSync(linkOut)).toBe(false);
+  });
+  it("agy stopping before it answers is a named stop", () => {
+    const { r } = run([], "exit");
+    expect(r.status).toBe(3);
+    expect(r.stdout).toContain("NAMED STOP [AGY_SIGNIN_EXITED]");
+  });
+  it("--check never starts the sign-in", () => {
+    const { r, calls } = run(["--check"], "ok");
+    expect(r.stdout).toContain("OUTPUT her agy lane holds");
+    expect(calls.some((c) => c.cmd[1] === "acp")).toBe(false);
   });
 });

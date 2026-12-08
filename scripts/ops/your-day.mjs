@@ -60,6 +60,7 @@ import { sectionsNotReported, notReportedLine, pausedSections } from "../../src/
 import { BUSINESS_MAP, mapLinesFor, pausedBy } from "../../src/shared/boss/businessMap.mjs";
 import { templateDecide } from "./lp-prospects.mjs";
 import { systemRow } from "../../src/shared/boss/openLoops/openLoops.mjs";
+import { missingCapabilities } from "../../src/shared/boss/fullAgents.mjs";
 import { yoursThisWeek } from "../../src/shared/boss/waiting/register.mjs";
 import { dedupeEvents, isAttending, others } from "../../src/shared/boss/meetingPrep/prep.mjs";
 import { gratitudeFromBrain, coachPressure } from "../../src/shared/boss/mail/morningReply.mjs";
@@ -1009,6 +1010,19 @@ export function brainsSectionFor(data, now = Date.now()) {
 }
 
 /**
+ * FULL AGENTS STILL MISSING SOMETHING (owner, 5 Dec 2026: "how do i sotp this fucking stupidity form happening").
+ * One line per capability a full agent still lacks, with its due day, from `src/shared/boss/full-agents.json`
+ * (the list CI holds: scripts/validate/every-full-agent-has-every-capability.mjs), put on the data by `read`.
+ * Nothing when every one is had.
+ */
+export function fullAgentsSectionFor(data = {}) {
+  const rows = data.fullAgentsMissing ?? [];
+  if (!rows.length) return null;
+  const items = rows.map((r) => ({ text: `${r.agent}: ${r.what}. Due ${dayWords(r.due)}.`, links: [] }));
+  return { title: "Full agents: still missing", items, link: { label: "Open Loops ›", url: `${ORIGIN}/?tab=loops` }, empty: null };
+}
+
+/**
  * MONDAYS: ONE PLAIN LINE ABOUT TIME-2-READ GROUPS (owner, 31 Oct 2026): "Time-2-Read groups: N
  * emailed, N replied, N codes in use", from Monique's groups duty (the Worker's own counts). A count
  * that did not load says so, rather than leaving the line out (Rule 0).
@@ -1402,6 +1416,7 @@ export function buildDay(data, now = Date.now()) {
 
   // 4c. Brains (31 Oct 2026): Mondays one plain line, never red; the 1st of the month the scoreboard.
   const brainsSection = brainsSectionFor(data, now);
+  const fullAgentsSection = fullAgentsSectionFor(data);
   const t2rGroupsSection = t2rGroupsSectionFor(data, now);
   const qualitySection = qualitySectionFor(data, now);
   const scoreSection = scoreboardSectionFor(data, now);
@@ -1485,6 +1500,7 @@ export function buildDay(data, now = Date.now()) {
       ...(scorecardSection ? [scorecardSection] : []),
       ...(operatingSection ? [operatingSection] : []),
       ...(redJobsSection ? [redJobsSection] : []),
+      ...(fullAgentsSection ? [fullAgentsSection] : []),
       ...(scoreSection ? [scoreSection] : []),
       ...(brainsSection ? [brainsSection] : []),
       ...(t2rGroupsSection ? [t2rGroupsSection] : []),
@@ -1750,7 +1766,7 @@ export async function read(api, now) {
   const gratitudeList = gratitudeFromBrain(personal?.body_md ?? "");
   const pressure = coachPressure(personal?.body_md ?? "");
   const gateDone = Boolean(today?.day?.morning_completed_at);
-  return { stallBanners: stalls, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, lapseLine, waiting, carried, morning: reported.sections, notReported: reported.missing };
+  return { fullAgentsMissing: missingCapabilities(), stallBanners: stalls, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, lapseLine, waiting, carried, morning: reported.sections, notReported: reported.missing };
 }
 
 export async function feedOf(range) {
