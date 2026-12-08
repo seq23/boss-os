@@ -36,7 +36,7 @@ import { basename, join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export { MORNING_SECTIONS, STALE_MS, morningSectionProblems, appendToSection, newerSections } from "./morningSections.mjs";
+export { MORNING_SECTIONS, STALE_MS, morningSectionProblems, appendToSection, newerSections, simoneActivityLine } from "./morningSections.mjs";
 import { morningEmailSlot, STALE_MS, morningSectionProblems, appendToSection, newerSections } from "./morningSections.mjs";
 
 export function morningDir() {

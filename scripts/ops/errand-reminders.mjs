@@ -34,8 +34,10 @@ async function main() {
   failed.push(...practice.failed);
   const hicks = await hicksUpdateNotice(api);
   if (hicks.failed) failed.push(hicks.failed);
+  const followups = await simoneFollowupsDue(api);
+  failed.push(...followups.failed);
   if (failed.length) { console.error(`NAMED STOP [REMINDER_NOT_SENT] ${failed.join(", ")}`); process.exit(1); }
-  console.log(`${sent ? `ERRAND-REMINDERS: ${sent} reminder(s) sent.` : "ERRAND-REMINDERS: checked; no booking is 28 hours away."} ${ancestral.line} ${practice.line} ${hicks.line}`);
+  console.log(`${sent ? `ERRAND-REMINDERS: ${sent} reminder(s) sent.` : "ERRAND-REMINDERS: checked; no booking is 28 hours away."} ${ancestral.line} ${practice.line} ${hicks.line} ${followups.line}`);
 }
 
 /** The ancestral hour's reminder, in the owner layout (7 Nov 2026): a Note with one tap. Pure. */
@@ -90,6 +92,45 @@ export async function hicksUpdateNotice(api, fetchImpl = fetch, senders = sender
   if (!res.ok) return { line: "Hicks update: approval email NOT sent.", failed: `hicks-update ${r.id} (${res.status ?? res.error ?? "refused"})`, sent: false };
   await api.post(`/clients/hicks-update/${r.id}/emailed?version=${r.version ?? 0}`);
   return { line: "Hicks update: approval email sent to you.", sent: true };
+}
+
+/** Plain-English follow-up or one-off dated reminder email from Simone (Phase 5). Pure. */
+export function followupMail(notice) {
+  return {
+    to: OWNER_TO,
+    subject: notice.subject,
+    layout: { happened: notice.happened, details: notice.details ?? [], decide: [] },
+    owner: { layout: "note", why: notice.happened },
+  };
+}
+
+/**
+ * SIMONE PHASE 5 DAILY CHASER & DATED REMINDERS.
+ * Checks due open asks (`next_chase_at <= now`) and one-off dated reminders (`remind_at <= now`),
+ * emails Sequoia in plain English from Simone, and marks each chased/completed.
+ */
+export async function simoneFollowupsDue(api, fetchImpl = fetch, senders = sendersFor) {
+  let r;
+  try { r = await api.post("/simone/followups/due"); } catch (e) {
+    const why = String(e?.message ?? e);
+    if (/→ 404\b/.test(why)) return { line: "Simone follow-ups: route pending deploy; next run retries.", sent: 0, failed: [] };
+    return { line: "Simone follow-ups: NOT checked.", sent: 0, failed: [`simone-followups (${why.slice(0, 120)})`] };
+  }
+  const items = r?.followups ?? [];
+  if (!items.length) return { line: "Simone follow-ups: nothing due.", sent: 0, failed: [] };
+  const [simone] = senders("Simone");
+  let sent = 0;
+  const failed = [];
+  for (const item of items) {
+    const res = await postEmployeeMail(simone, employeeMail(simone, followupMail(item)), fetchImpl);
+    if (res.ok) {
+      await api.post("/simone/followups/chased", { id: item.id });
+      sent++;
+    } else {
+      failed.push(`followup ${item.id} (${res.status ?? res.error ?? "refused"})`);
+    }
+  }
+  return { line: `Simone follow-ups: ${sent} sent.`, sent, failed };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

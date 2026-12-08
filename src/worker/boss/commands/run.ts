@@ -797,6 +797,11 @@ export async function errandReplied(env: Env, row: CommandRow, reply: { from: st
   const confirmed = Boolean(booking?.confirmed) && (read.kind === "confirmed" || legacyConfirmation);
   const kind = confirmsPending ? "confirmed" : read.kind;
   const rules = { rules: offer.rules.length ? offer.rules : (result.rules ?? []), cancel_rule: offer.cancel_rule.length ? offer.cancel_rule : (result.cancel_rule ?? []) };
+  const confirmationNumber = offer.confirmation_number ?? result.confirmation_number ?? booking?.confirmation_number ?? null;
+  const cancellationPolicy = offer.cancellation_policy ?? (rules.cancel_rule.length ? rules.cancel_rule.join(" ") : (result.cancellation_policy ?? booking?.cancellation_policy ?? null));
+  if (booking && (confirmationNumber || cancellationPolicy)) {
+    booking = { ...booking, ...(confirmationNumber ? { confirmation_number: confirmationNumber } : {}), ...(cancellationPolicy ? { cancellation_policy: cancellationPolicy } : {}) };
+  }
   const decideOpen = kind === "decide" && !confirmed;
   const token = kind === "decide" || confirmed ? row.tap_token ?? tapToken() : null;
   const notice = errandReplyNotice({
@@ -809,8 +814,9 @@ export async function errandReplied(env: Env, row: CommandRow, reply: { from: st
   // Who her answer goes to, shown to her (owner, 2 Nov 2026): the business, and whoever they copied.
   if (decideOpen && cc.length && Array.isArray((notice as any).details)) (notice as any).details.push("Your answer goes to everyone on their email:", ...recipientLines({ to: [spec.to], cc }));
   return record(read.kind === "card" ? "needs_card" : confirmed ? "booked" : "replied", {
-    ...result, replies, thread, ...rules, booking: confirmed ? booking : (booking ?? null), decide_open: decideOpen,
-    offer: { options: offer.options, needs: offer.needs, rules: offer.rules, cancel_rule: offer.cancel_rule, greet: offer.greet },
+    ...result, replies, thread, ...rules, confirmation_number: confirmationNumber, cancellation_policy: cancellationPolicy,
+    booking: confirmed ? booking : (booking ?? null), decide_open: decideOpen,
+    offer: { options: offer.options, needs: offer.needs, rules: offer.rules, cancel_rule: offer.cancel_rule, confirmation_number: offer.confirmation_number, cancellation_policy: offer.cancellation_policy, greet: offer.greet },
   }, token ?? row.tap_token, notice, "errand_answered", { kind, confirmed, from: reply.from, dmarc: reply.dmarc });
 }
 
@@ -893,15 +899,18 @@ export function reminderNotice(spec: Json, result: Json, token: string): Notice 
   const what = `${b.label ? `The ${b.time} ${b.label}` : `Your booking at ${b.time}`}${partyIn(errandWords(spec, result)) ? `, party of ${partyIn(errandWords(spec, result))}` : ""}`;
   const rules: string[] = result.rules ?? [];
   const cancel: string[] = result.cancel_rule ?? [];
+  const confirmationNumber: string | null = b.confirmation_number ?? result.confirmation_number ?? null;
+  const cancellationPolicy: string | null = b.cancellation_policy ?? result.cancellation_policy ?? (cancel.length ? cancel.join(" ") : null);
   return {
     subject: `Do you still want to go? ${when}`,
     happened: `Your booking is in 28 hours. ${b.confirmed && result.replies?.at(-1)?.kind !== "card" && !result.offer?.needs?.some((n: string) => /card/.test(n)) ? "They have confirmed it." : "They have NOT confirmed it yet: I asked them to, and I'm watching for their answer."}`,
     details: [
       `What: ${what}`,
       `Where: ${String(result.request ?? "").match(/\bat\s+([A-Z][^,]+?)\s+on\b/)?.[1] ?? "the place you asked for"} (${spec.to})`,
-      `When: ${when} (New York time)`,
+      `When: ${when} (${zoneLabel(b.tz ?? ERRAND_TZ)} time)`,
+      ...(confirmationNumber ? [`Confirmation number: ${confirmationNumber}`] : []),
       ...(rules.length ? [`Their rules: ${rules.join(" ")}`] : []),
-      ...(cancel.length ? [`Cancelling: ${cancel.join(" ")}`] : []),
+      ...(cancellationPolicy ? [`Cancelling: ${cancellationPolicy}`] : []),
       `Do you still want to go? Tap one, or reply "yes" or "cancel". If you cancel, Simone tells them in the same thread.`,
     ],
     decide: [{

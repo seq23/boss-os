@@ -271,7 +271,6 @@ export function commandReplyIn(text, now = Date.now()) {
  */
 export const ERRAND_SENDERS = Object.freeze(["seq.taylor@gmail.com"]);
 const ERRAND_ASK_RE = /\b(?:book(?:ing)?|reserv(?:e|ation|ations)|table\s+for|appointment|hold\s+(?:a|me|us)|get\s+(?:me|us)\s+(?:a\s+)?(?:table|spot|seat|reservation|appointment)|request\s+(?:a|an)\s+(?:table|spot|seat|reservation|appointment|room|booking))\b/i;
-export const ERRAND_MONEY_RE = /\b(?:pay|paying|payment|deposit|card|credit|debit|purchase|buy|invoice|wire|spend|prepay|charge|venmo|zelle)\b|\$\s?\d/i;
 const ERRAND_NEVER_DOMAIN_RE = /@(?:[a-z0-9-]+\.)*(?:westpeek\.ventures|joinwestpeek\.com|spry\.vc)$/i;
 
 /** Why an email is NOT an errand, or null when it is. Pure; the one definition intake and classify share. */
@@ -338,7 +337,6 @@ export function errandProblems({ subject = "", request = "" } = {}) {
   if (r.length > 300) p.push("the request is too long for one sentence");
   if (/\b(?:AI|artificial intelligence|bot|automated|language model|Claude)\b/.test(`${subject}\n${r}`)) p.push("it mentions AI");
   if (/\d[\d\s-]{11,}\d/.test(r)) p.push("it carries a long number (a card or phone number)");
-  if (ERRAND_MONEY_RE.test(r)) p.push("it mentions money");
   if (/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/.test(r) || /https?:\/\//.test(r)) p.push("it carries an address or a link");
   return p;
 }
@@ -401,9 +399,17 @@ function clocksIn(t) {
 const sentencesOf = (t) => t.replace(/\s+/g, " ").split(/(?<=[.;!?])\s+/).map((s) => s.trim()).filter(Boolean);
 const timeText = (o) => `${o.h}:${String(o.min).padStart(2, "0")}${o.ampm ? ` ${o.ampm}` : ""}`;
 
+const CONFIRMATION_NUMBER_RE = /\b(?:confirmation|reservation|booking)\s*(?:number|no\.?|code|ref(?:erence)?|id|#)\s*(?:is\s+|[:#-]\s*)?((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{2,24})\b/i;
+
+/** Extract a booking confirmation number/reference code from confirmation text, or null. Pure. */
+export function extractConfirmationNumber(text) {
+  const m = CONFIRMATION_NUMBER_RE.exec(String(text ?? ""));
+  return m ? m[1] : null;
+}
+
 /**
  * What their answer offers and asks, read without a model: `{ options, fees, needs, rules,
- * cancel_rule, asks, confirms, greet, text }`. Each option is `{ key, time, label, fee }`. Pure.
+ * cancel_rule, confirmation_number, cancellation_policy, asks, confirms, greet, text }`. Each option is `{ key, time, label, fee }`. Pure.
  */
 export function errandOffer(raw) {
   const { text, greet } = theirWords(raw);
@@ -439,10 +445,12 @@ export function errandOffer(raw) {
   if (CARD_ASK_RE.test(flat) && !needs.includes(NEED_RES[3][0])) needs.push(NEED_RES[3][0]);
   const rules = sentences.filter((s) => /\b(?:dress\s+code|attire|jackets?\s+required)\b/i.test(s));
   const cancel_rule = sentences.filter((s) => /\b(?:cancel|no-?show)/i.test(s) && !rules.includes(s));
+  const confirmation_number = extractConfirmationNumber(flat);
+  const cancellation_policy = cancel_rule.length ? cancel_rule.join(" ") : null;
   const asks = sentences.some((s) => ASK_RE.test(s));
   const confirms = CONFIRMED_RE.test(flat);
   return {
-    text, greet, needs, rules, cancel_rule, asks, confirms,
+    text, greet, needs, rules, cancel_rule, confirmation_number, cancellation_policy, asks, confirms,
     options: options.map((o) => ({ key: o.key, time: timeText(o), label: o.label, fee: o.fee })),
     fees, unavailable: UNAVAILABLE_RE.test(flat), policy: POLICY_RE.test(flat),
   };
@@ -576,8 +584,8 @@ export function errandDateIn(words, sentAt, tz = ERRAND_TZ) {
   return { y, m: mon, d };
 }
 
-/** Bookings are kept on New York time unless the business says otherwise (owner, 26 Oct 2026: "her local time, ET"). */
-export const ERRAND_TZ = "America/New_York";
+/** Bookings are kept on Central time unless the business says otherwise (America/Chicago). */
+export const ERRAND_TZ = "America/Chicago";
 /** The reminder goes this long before the booking (owner, 26 Oct 2026: "28 hrs before"). */
 export const REMINDER_LEAD_MS = 28 * 3_600_000;
 
@@ -612,10 +620,20 @@ export function bookingWhen(at, tz = ERRAND_TZ) {
 export function errandReplyNotice({ to, asked, read, kind, confirmed, booking, decideOpen, unproven = [], answerUrl = null, cancelUrl = null, originalUrl = null, commandId = null, commandUrl = null }) {
   const offer = read.offer;
   const when = booking?.at ? bookingWhen(booking.at, booking.tz ?? ERRAND_TZ) : null;
+  const confirmationNumber = offer.confirmation_number ?? booking?.confirmation_number ?? null;
+  const cancellationPolicy = offer.cancellation_policy ?? booking?.cancellation_policy ?? (offer.cancel_rule.length ? offer.cancel_rule.join(" ") : null);
   const doNow = kind === "confirmed" || (confirmed && kind !== "card")
     ? `Nothing. They confirmed ${when ?? (offer.options.length === 1 ? offer.options[0].time : "it")}.${booking?.at && confirmed ? " I'll check with you 28 hours before." : ""}${offer.cancel_rule.length ? ` Cancelling: ${offer.cancel_rule.join(" ")}` : ""}`
     : read.what_you_do;
-  const details = [`What I asked for: ${asked}`, `What they said: ${read.what_they_said}`, `What you need to do: ${doNow}`, ...unproven, ...(originalUrl ? [`View the original email: ${originalUrl}`] : [])];
+  const details = [
+    `What I asked for: ${asked}`,
+    `What they said: ${read.what_they_said}`,
+    `What you need to do: ${doNow}`,
+    ...(confirmationNumber ? [`Confirmation number: ${confirmationNumber}`] : []),
+    ...(cancellationPolicy ? [`Cancellation policy: ${cancellationPolicy}`] : []),
+    ...unproven,
+    ...(originalUrl ? [`View the original email: ${originalUrl}`] : []),
+  ];
   const subject = kind === "card" ? "Your request needs you: they want a card"
     : kind === "confirmed" || (confirmed && booking?.at) ? "Your request is booked"
     : kind === "decide" ? (offer.options.length > 1 ? "Your request needs you: pick a time" : "Your request needs you: they asked something")

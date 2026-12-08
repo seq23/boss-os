@@ -2,6 +2,7 @@ export const SIMONE_BROWSER_PROFILE: string;
 export const ACTIONS: readonly string[];
 export const EFFECTS: readonly string[];
 export const STOP_TEXT: Readonly<Record<"PASSWORD" | "CAPTCHA" | "PAYMENT" | "TERMS", string>>;
+export function extractBookingProof(text: string): { confirmation_number: string | null; cancellation_policy: string | null };
 export function blockedRequest(url: string): boolean;
 export function normalUrl(url: string): string | null;
 export function urlsInText(text: string): string[];

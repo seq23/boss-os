@@ -18,3 +18,4 @@ export const APPEND_FRESH_MS: number;
 export function morningSectionProblems(obj: unknown): string[];
 export function appendToSection(prev: MorningSection | null, section: string, add: { lines?: MorningSection["lines"]; decide?: MorningDecide[] }, now?: number): MorningSection;
 export function newerSections(...sources: Array<Record<string, MorningSection> | null | undefined>): Record<string, MorningSection>;
+export function simoneActivityLine(input?: { runs?: number; spendCents?: number }): string;

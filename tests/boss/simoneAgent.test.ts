@@ -1256,7 +1256,7 @@ it("queues Simone's free reservation once; refuses a forwarded or addressless re
     .resolves.toEqual({ ok: false, code: "ERRAND_NOT_AUTHORIZED" });
   await expect(simoneTool(env, { ...run, task: details(words, { request: "a table and payment of the deposit" }) }))
     .resolves.toEqual({ ok: false, code: "ERRAND_DETAILS_NOT_ALLOWED" });
-  await expect(simoneTool(env, { ...run, task: details(words, { subject: "Pay for the table" }) }))
+  await expect(simoneTool(env, { ...run, task: details(words, { request: `${phrase} card 4111 1111 1111 1111` }) }))
     .resolves.toEqual({ ok: false, code: "ERRAND_DETAILS_NOT_ALLOWED" });
   await expect(simoneTool(env, { ...run, task: details(words, { request: "a table on Saturday at 8 p.m. for two" }) }))
     .resolves.toEqual({ ok: false, code: "ERRAND_DETAILS_NOT_ALLOWED" });

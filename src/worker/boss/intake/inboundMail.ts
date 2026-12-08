@@ -1674,7 +1674,7 @@ async function notReadTwice(
   } catch {
     kept = null;
   }
-  const why = `NAMED STOP [${MAIL_READ_KILLED}] Two reads of this email were stopped before they finished, so it was not read a third time. ${kept ? `It is kept whole at ${kept}.` : "Storing it failed too; it is still in the sender's mailbox."}`;
+  const why = `Two reads of this email were stopped before they finished, so it was not read a third time. ${kept ? `It is kept whole at ${kept}.` : "Storing it failed too; it is still in the sender's mailbox."}`;
   const reply = [
     `Your email "${m.subject.slice(0, 120) || "with no subject"}" reached me, but reading it was stopped twice before it finished, so I did not try a third time. Nothing in it has started yet.`,
     "",
@@ -1693,7 +1693,7 @@ async function notReadTwice(
     "What is being done: it is not read automatically a third time; the team reads it by hand.",
     "The one thing to do: if it is urgent, reply to it with the key part typed out.",
   ].join("\n"), m.now).run();
-  await logEvent(env.DB, { level: "error", scope: "intake", event: "boss_mail_read_killed", lane: "ops", entityId: m.mailId, detail: { attempts: m.attempt - 1, bytes: message.rawSize, kept } });
+  await logEvent(env.DB, { level: "error", scope: "intake", event: "boss_mail_read_killed", lane: "ops", entityId: m.mailId, detail: { code: MAIL_READ_KILLED, attempts: m.attempt - 1, bytes: message.rawSize, kept } });
   return { mailId: m.mailId, outcome: "NOT_READ_TWICE", employeeId: "emp_chief", taskId: null, reply, messageId: m.messageId, signer: "Simone" };
 }
 
