@@ -7,6 +7,7 @@ import { dayIdInZone } from "../../../shared/boss/timezone";
 import type { Env } from "../env";
 import { AppError, badRequest } from "../lib/http";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
+import { simoneActivitySummary } from "../mail/morningSection";
 import { workerEvidence } from "./workerEvidence";
 import { startOfDay } from "../../../shared/boss/schedule/clock.mjs";
 
@@ -116,8 +117,9 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
   const moves = await env.DB.prepare(`SELECT json_extract(detail, '$.line') AS line FROM task_events
     WHERE event = 'simone_route_changed' AND ts > ? AND ts <= ? ORDER BY ts, id`)
     .bind(previous?.observedAt ?? now - 86_400_000, now).all<{ line: string }>();
+  const activity = await simoneActivitySummary(env.DB, now);
   const note = { section: "operations", at: new Date(now).toISOString(), title: "Simone’s operating check",
-    lines: [...summary, ...moves.results.map(({ line }) => line), ...(report.proposal ? [report.proposal] : [])],
+    lines: [...summary, ...moves.results.map(({ line }) => line), activity.line, ...(report.proposal ? [report.proposal] : [])],
     // A screen, never an /api link: her email holds the whole morning when it carries one (28 Nov 2026).
     link: { label: "See it on Updates", url: `${BOSS_ORIGIN}/?tab=updates` },
   };

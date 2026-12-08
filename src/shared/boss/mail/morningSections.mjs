@@ -231,3 +231,15 @@ export function newerSections(...sources) {
   }
   return out;
 }
+
+/**
+ * Plain-English daily visibility line for Simone's runs and API spend in the morning email.
+ * Visibility only — never enforces or implies any daily dollar budget cap (owner ruling, 7 Dec 2026).
+ */
+export function simoneActivityLine({ runs = 0, spendCents = 0 } = {}) {
+  const count = Math.max(0, Math.floor(Number(runs) || 0));
+  const cents = Math.max(0, Number(spendCents) || 0);
+  const dollars = `$${(cents / 100).toFixed(2)}`;
+  if (count === 0) return `Simone yesterday: no runs, ${dollars} API spend.`;
+  return `Simone yesterday: ${count} ${count === 1 ? "run" : "runs"}, ${dollars} API spend.`;
+}

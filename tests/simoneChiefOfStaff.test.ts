@@ -82,11 +82,11 @@ describe("Step 3: send_as_simone own-address sending hard stops", () => {
     }
   });
 
-  it("refuses sending in Sequoia's name, money asks, spry.vc, and over daily cap", () => {
+  it("refuses sending in Sequoia's name, spry.vc, and over daily cap; allows ordinary booking wording with card/pay", () => {
     expect(validateSimoneOwnSend({ ...VALID, from: "sequoia@sequoiataylor.com" })).toMatchObject({ ok: false, code: "SENDER_MUST_BE_SIMONE" });
     expect(validateSimoneOwnSend({ ...VALID, body: "Please confirm.\n\nBest,\nSequoia" })).toMatchObject({ ok: false, code: "IN_SEQUOIA_NAME_FORBIDDEN" });
     expect(validateSimoneOwnSend({ ...VALID, body: "Hi, I am Sequoia and I wanted to check in." })).toMatchObject({ ok: false, code: "IN_SEQUOIA_NAME_FORBIDDEN" });
-    expect(validateSimoneOwnSend({ ...VALID, body: "Please send the invoice for $250 deposit." })).toMatchObject({ ok: false, code: "MONEY_ASK_FORBIDDEN" });
+    expect(validateSimoneOwnSend({ ...VALID, body: "Please let us know if a card hold is required or if she can pay on arrival." })).toMatchObject({ ok: true });
     expect(validateSimoneOwnSend({ ...VALID, from: "simone@spry.vc" })).toMatchObject({ ok: false, code: "SPRY_VC_FORBIDDEN" });
     expect(validateSimoneOwnSend({ ...VALID, to: "deals@spry.vc" })).toMatchObject({ ok: false, code: "SPRY_VC_FORBIDDEN" });
     expect(validateSimoneOwnSend(VALID, { sentToday: SIMONE_OWN_SEND_DAILY_CAP })).toMatchObject({ ok: false, code: "SIMONE_DAILY_SEND_CAP" });

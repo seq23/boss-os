@@ -22,7 +22,6 @@ export function normaliseCode(c: string): string;
 export function accessCodeIn(text: string): { op: "create" | "count" | "off"; code: string | null; trial_days?: number; label?: string | null; error?: string } | null;
 export function codeLines(rows: Array<{ code: string; trial_days: number; label?: string | null; active?: boolean; checkouts_started?: number; signups?: number }>): string[];
 export const ERRAND_SENDERS: readonly string[];
-export const ERRAND_MONEY_RE: RegExp;
 export function errandRefusal(i?: { sender?: string; subject?: string; text?: string }): string | null;
 export function errandIn(i?: { sender?: string; subject?: string; text?: string }): { to: string; ask: string } | null;
 export function freeErrandRecipient(sender: string, quote: string, verifiedRecipient?: string | null): string | null;
@@ -30,7 +29,8 @@ export function refreshErrandSignature(text: string): string;
 export function errandText(request: string, options?: { freeOnly?: boolean }): string;
 export function errandProblems(i?: { subject?: string; request?: string }): string[];
 export interface ErrandOption { key: string; time: string; label: string | null; fee: string | null }
-export interface ErrandOffer { text: string; greet: string | null; needs: string[]; rules: string[]; cancel_rule: string[]; asks: boolean; confirms: boolean; options: ErrandOption[]; fees: string[]; unavailable: boolean; policy: boolean }
+export interface ErrandOffer { text: string; greet: string | null; needs: string[]; rules: string[]; cancel_rule: string[]; confirmation_number: string | null; cancellation_policy: string | null; asks: boolean; confirms: boolean; options: ErrandOption[]; fees: string[]; unavailable: boolean; policy: boolean }
+export function extractConfirmationNumber(text: string): string | null;
 export function theirWords(text: string): { text: string; greet: string | null };
 export function errandOffer(text: string): ErrandOffer;
 export function optionText(o: ErrandOption): string;
@@ -54,7 +54,7 @@ export function errandReplyNotice(i: {
   read: { kind: "card" | "decide" | "confirmed" | "other"; what_they_said: string; what_you_do: string; offer: ErrandOffer };
   kind: string;
   confirmed: boolean;
-  booking?: { at?: number; tz?: string } | null;
+  booking?: { at?: number; tz?: string; confirmation_number?: string | null; cancellation_policy?: string | null } | null;
   decideOpen: boolean;
   unproven?: string[];
   originalUrl?: string | null;

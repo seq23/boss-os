@@ -23,7 +23,7 @@ const NOW = Date.parse("2026-10-26T20:00:00Z");
 const REQUEST_ID = "<fixture-request@example.test>";
 const FOLLOW_UP_ID = "<fixture-follow-up@example.test>";
 const CANCELLATION_ID = "<fixture-cancellation@example.test>";
-const DUE = Date.parse("2026-10-28T23:00:00Z"); // Wednesday 7:00 pm New York time
+const DUE = Date.parse("2026-10-29T00:00:00Z"); // Wednesday 7:00 pm Central time
 
 function mail(o: { from: string; body: string; subject?: string; messageId?: string; inReplyTo?: string }) {
   const headers = new Headers({
@@ -108,7 +108,7 @@ describe("her answer goes to them in their thread", () => {
     expect(f!.text).toContain(`Sequoia would like the 11:00 pm DJ set on Thursday, October 29, for a party of 2. Her phone number is ${PHONE}.`);
     expect(await errandFollowedUp(env as never, id, { message_id: "em_fake2" })).toBe(true);
     expect((await row(id)).state).toBe("sent");
-    expect((await result(id)).booking).toMatchObject({ time: "11:00 pm", confirmed: false, at: Date.parse("2026-10-30T03:00:00Z") });
+    expect((await result(id)).booking).toMatchObject({ time: "11:00 pm", confirmed: false, at: Date.parse("2026-10-30T04:00:00Z") });
   });
   it("NEGATIVE: card details are never queued; a missing number is asked for", async () => {
     const id = await answered();

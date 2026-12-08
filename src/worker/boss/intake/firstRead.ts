@@ -485,7 +485,7 @@ export async function freeLadder<T>(
       if (left < 1500) { out.tried.push(`${rung.id}: out of time`); break; }
       const cap = input.dry ? await peekCap(env, now) : await claimFreeSearch(env.DB, FIRST_READ_SERVICE, now).catch(() => ({ ok: false, used: 0, cap: 0 }));
       if (!cap.ok) {
-        out.stop = `NAMED STOP [${FIRST_READ_STOP}] Workers AI's free first reads for today are used (${cap.used} of ${cap.cap}); nothing is paid past them, so the rules read this email.`;
+        out.stop = `Today's free quick-read allowance is used (${cap.used} of ${cap.cap}), so I read this email using the standard rules instead.`;
         out.tried.push(`${rung.id}: at the free cap`);
         continue;
       }

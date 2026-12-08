@@ -1,0 +1,213 @@
+/**
+ * SIMONE PHASE 5 — FOLLOW-THROUGH LEDGER (unified asks + daily chaser + dated one-off reminders).
+ *
+ * Every ask Simone accepts (or one-off dated reminder Sequoia sets, e.g. "remind me on the 12th")
+ * lives in `simone_asks` so nothing gets dropped. Due open asks are chased daily and dated reminders
+ * fire once on their target date/time in Central time (America/Chicago).
+ */
+import { newId } from "../lib/id";
+import { CENTRAL, dayOf, instantAt } from "../../../shared/boss/schedule/clock.mjs";
+
+export const DAILY_CHASE_MS = 24 * 3_600_000;
+const DEFAULT_REMINDER_HOUR_CT = 9;
+const OFFSET_TS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface SimoneAskRow {
+  id: string;
+  subject: string;
+  summary: string;
+  status: "open" | "done" | "cancelled";
+  proof: string | null;
+  next_chase_at: number | null;
+  remind_at: number | null;
+  kind: "ask" | "reminder";
+  last_chased_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface FollowupNotice {
+  id: string;
+  kind: "ask" | "reminder";
+  subject: string;
+  happened: string;
+  details: string[];
+}
+
+/**
+ * Parse an ISO timestamp with offset, a numeric epoch ms, or a YYYY-MM-DD date string
+ * (interpreted as 9:00 AM Central time, America/Chicago). Returns null if invalid.
+ */
+export function parseCentralTimestamp(value: unknown, defaultHour = DEFAULT_REMINDER_HOUR_CT): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) return Math.floor(value);
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (OFFSET_TS.test(trimmed)) {
+    const ms = Date.parse(trimmed);
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (DATE_ONLY.test(trimmed)) {
+    const [y, m, d] = trimmed.split("-").map(Number) as [number, number, number];
+    const check = Date.parse(trimmed);
+    if (!Number.isFinite(check) || dayOf(check, "UTC") !== trimmed) return null;
+    try {
+      const ms = instantAt(CENTRAL, y, m, d, defaultHour, 0);
+      return Number.isFinite(ms) ? ms : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+export async function logAsk(
+  db: D1Database,
+  input: { subject: string; summary: string; next_chase_at?: unknown; kind?: "ask" | "reminder"; remind_at?: unknown },
+  now = Date.now(),
+): Promise<{ ok: true; ask: SimoneAskRow } | { ok: false; code: string; reason: string }> {
+  const subject = typeof input.subject === "string" ? input.subject.trim() : "";
+  const summary = typeof input.summary === "string" ? input.summary.trim() : "";
+  const kind = input.kind === "reminder" ? "reminder" : "ask";
+  if (!subject || subject.length > 200) return { ok: false, code: "ASK_SUBJECT_REQUIRED", reason: "A short subject (1-200 chars) is required." };
+  if (!summary || summary.length > 2000) return { ok: false, code: "ASK_SUMMARY_REQUIRED", reason: "A summary (1-2000 chars) is required." };
+
+  let remindAt: number | null = null;
+  let nextChaseAt: number | null = null;
+
+  if (kind === "reminder") {
+    remindAt = parseCentralTimestamp(input.remind_at);
+    if (remindAt === null) return { ok: false, code: "REMIND_TIME_REQUIRED", reason: "Provide remind_at as YYYY-MM-DD (Central time) or an ISO timestamp with offset." };
+  } else {
+    if (input.next_chase_at !== undefined && input.next_chase_at !== null) {
+      nextChaseAt = parseCentralTimestamp(input.next_chase_at);
+      if (nextChaseAt === null) return { ok: false, code: "CHASE_TIME_INVALID", reason: "next_chase_at must be YYYY-MM-DD or an ISO timestamp with offset." };
+    } else {
+      nextChaseAt = now + DAILY_CHASE_MS;
+    }
+  }
+
+  const id = newId("ask");
+  await db.prepare(
+    `INSERT INTO simone_asks (id, subject, summary, status, proof, next_chase_at, remind_at, kind, last_chased_at, created_at, updated_at)
+     VALUES (?, ?, ?, 'open', NULL, ?, ?, ?, NULL, ?, ?)`,
+  ).bind(id, subject, summary, nextChaseAt, remindAt, kind, now, now).run();
+
+  const ask: SimoneAskRow = {
+    id, subject, summary, status: "open", proof: null, next_chase_at: nextChaseAt, remind_at: remindAt,
+    kind, last_chased_at: null, created_at: now, updated_at: now,
+  };
+  return { ok: true, ask };
+}
+
+export async function setReminder(
+  db: D1Database,
+  input: { subject: string; summary?: string; remind_at: unknown },
+  now = Date.now(),
+): Promise<{ ok: true; ask: SimoneAskRow } | { ok: false; code: string; reason: string }> {
+  const subject = typeof input.subject === "string" ? input.subject.trim() : "";
+  const summary = typeof input.summary === "string" && input.summary.trim() ? input.summary.trim() : subject;
+  return logAsk(db, { subject, summary, kind: "reminder", remind_at: input.remind_at }, now);
+}
+
+export async function listOpenAsks(
+  db: D1Database,
+  opts: { kind?: "ask" | "reminder"; limit?: number } = {},
+): Promise<SimoneAskRow[]> {
+  const limit = Math.min(100, Math.max(1, Number(opts.limit) || 50));
+  if (opts.kind === "ask" || opts.kind === "reminder") {
+    const { results } = await db.prepare(
+      `SELECT * FROM simone_asks WHERE status = 'open' AND kind = ?
+       ORDER BY COALESCE(remind_at, next_chase_at, created_at) ASC LIMIT ?`,
+    ).bind(opts.kind, limit).all<SimoneAskRow>();
+    return results ?? [];
+  }
+  const { results } = await db.prepare(
+    `SELECT * FROM simone_asks WHERE status = 'open'
+     ORDER BY COALESCE(remind_at, next_chase_at, created_at) ASC LIMIT ?`,
+  ).bind(limit).all<SimoneAskRow>();
+  return results ?? [];
+}
+
+export async function completeAsk(
+  db: D1Database,
+  input: { id: string; proof?: string | null; status?: "done" | "cancelled" },
+  now = Date.now(),
+): Promise<{ ok: true; ask: SimoneAskRow } | { ok: false; code: string }> {
+  const id = typeof input.id === "string" ? input.id.trim() : "";
+  if (!id || id.length > 160) return { ok: false, code: "ASK_ID_REQUIRED" };
+  const status = input.status === "cancelled" ? "cancelled" : "done";
+  const proof = typeof input.proof === "string" && input.proof.trim() ? input.proof.trim().slice(0, 2000) : null;
+  const updated = await db.prepare(
+    `UPDATE simone_asks SET status = ?, proof = COALESCE(?, proof), updated_at = ?
+     WHERE id = ? AND status = 'open' RETURNING *`,
+  ).bind(status, proof, now, id).first<SimoneAskRow>();
+  if (!updated) {
+    const existing = await db.prepare(`SELECT * FROM simone_asks WHERE id = ?`).bind(id).first<SimoneAskRow>();
+    if (!existing) return { ok: false, code: "ASK_NOT_FOUND" };
+    return { ok: true, ask: existing };
+  }
+  return { ok: true, ask: updated };
+}
+
+function formatCentralDate(ms: number): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: CENTRAL, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit",
+  }).format(new Date(ms));
+}
+
+/** Format a due ask or dated reminder as a clean plain-English notice for Sequoia. */
+export function followupNotice(row: SimoneAskRow): FollowupNotice {
+  if (row.kind === "reminder") {
+    const when = row.remind_at ? formatCentralDate(row.remind_at) : "today";
+    return {
+      id: row.id,
+      kind: "reminder",
+      subject: `Reminder: ${row.subject}`,
+      happened: `Here is the reminder you asked me to send for ${when} (Central time).`,
+      details: [
+        row.summary,
+        "Reply if you'd like me to take care of anything on this or set another reminder.",
+      ],
+    };
+  }
+  return {
+    id: row.id,
+    kind: "ask",
+    subject: `Following up: ${row.subject}`,
+    happened: `Checking in on an open item I'm tracking for you: ${row.subject}.`,
+    details: [
+      `Where it stands: ${row.summary}`,
+      "Reply with an update, or tell me to close it out.",
+    ],
+  };
+}
+
+/** Return all open asks due for a daily chase and all one-off reminders due now. */
+export async function dueFollowups(db: D1Database, now = Date.now()): Promise<FollowupNotice[]> {
+  const { results } = await db.prepare(
+    `SELECT * FROM simone_asks
+     WHERE status = 'open'
+       AND ((kind = 'reminder' AND remind_at IS NOT NULL AND remind_at <= ?)
+         OR (kind = 'ask' AND next_chase_at IS NOT NULL AND next_chase_at <= ?))
+     ORDER BY COALESCE(remind_at, next_chase_at, created_at) ASC LIMIT 50`,
+  ).bind(now, now).all<SimoneAskRow>();
+  return (results ?? []).map(followupNotice);
+}
+
+/** Record that a due follow-up was sent: reminders close out; open asks advance to tomorrow. */
+export async function markFollowupChased(db: D1Database, id: string, now = Date.now()): Promise<boolean> {
+  const row = await db.prepare(`SELECT id, kind, status FROM simone_asks WHERE id = ?`).bind(id).first<Pick<SimoneAskRow, "id" | "kind" | "status">>();
+  if (!row || row.status !== "open") return false;
+  if (row.kind === "reminder") {
+    const r = await db.prepare(
+      `UPDATE simone_asks SET status = 'done', last_chased_at = ?, updated_at = ? WHERE id = ? AND status = 'open'`,
+    ).bind(now, now, id).run();
+    return Boolean(r.meta.changes);
+  }
+  const nextChase = now + DAILY_CHASE_MS;
+  const r = await db.prepare(
+    `UPDATE simone_asks SET last_chased_at = ?, next_chase_at = ?, updated_at = ? WHERE id = ? AND status = 'open'`,
+  ).bind(now, nextChase, now, id).run();
+  return Boolean(r.meta.changes);
+}

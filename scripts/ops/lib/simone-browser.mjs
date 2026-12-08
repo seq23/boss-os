@@ -43,6 +43,20 @@ export const STOP_TEXT = Object.freeze({
   TERMS: "This step agrees to the site's terms or a fee policy for you. I never accept those on your behalf; it is yours:",
 });
 
+const BOOKING_CONFIRMATION_RE = /\b(?:confirmation|reservation|booking)\s*(?:number|no\.?|code|ref(?:erence)?|id|#)\s*(?:is\s+|[:#-]\s*)?((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{2,24})\b/i;
+
+/** Extract confirmation number and cancellation policy from a booking confirmation page. Pure. */
+export function extractBookingProof(text) {
+  const flat = String(text ?? "").replace(/\s+/g, " ").trim();
+  const m = BOOKING_CONFIRMATION_RE.exec(flat);
+  const sentences = flat.split(/(?<=[.;!?])\s+/).map((s) => s.trim()).filter(Boolean);
+  const cancelSentences = sentences.filter((s) => /\b(?:cancel(?:l?ation|l?ations|led)?|no-?show|refund(?:able)?)\b/i.test(s));
+  return {
+    confirmation_number: m ? m[1] : null,
+    cancellation_policy: cancelSentences.length ? cancelSentences.slice(0, 3).join(" ").slice(0, 400) : null,
+  };
+}
+
 /** A request the browser must never make: anything but http(s) (data/blob/about are page-internal), or her own network. */
 export function blockedRequest(url) {
   let u;
@@ -219,12 +233,17 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
       controls: facts.controls, password: facts.password, card: facts.card || paymentFrame, captcha, paymentFrame, agreement: facts.agreement };
   }
 
-  const answer = (seen) => (seen.captcha ? stop("CAPTCHA", seen.url) : {
-    ok: true, receipt: "browse", url: seen.url, title: seen.title, text: seen.text, ...(seen.clipped ? { clipped: true } : {}),
-    links: seen.links, controls: seen.controls,
-    // What the next step will meet: each is a stop at the moment of action.
-    ahead: [seen.password && "sign-in field", seen.card && "card or payment field", seen.agreement && "a terms or policy agreement"].filter(Boolean),
-  });
+  const answer = (seen) => {
+    if (seen.captcha) return stop("CAPTCHA", seen.url);
+    const proof = extractBookingProof(seen.text);
+    return {
+      ok: true, receipt: "browse", url: seen.url, title: seen.title, text: seen.text, ...(seen.clipped ? { clipped: true } : {}),
+      links: seen.links, controls: seen.controls,
+      ...(proof.confirmation_number || proof.cancellation_policy ? { booking_proof: proof } : {}),
+      // What the next step will meet: each is a stop at the moment of action.
+      ahead: [seen.password && "sign-in field", seen.card && "card or payment field", seen.agreement && "a terms or policy agreement"].filter(Boolean),
+    };
+  };
 
   async function open(url) {
     const clean = normalUrl(url);

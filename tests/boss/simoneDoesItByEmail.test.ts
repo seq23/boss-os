@@ -529,14 +529,12 @@ describe("Simone reschedules a Workspace block", () => {
     expect(calls).toEqual([]);
   });
 
-  it("refuses ambiguous, shared and recurring blocks without updating one of them", async () => {
+  it("refuses ambiguous, other-organizer and recurring blocks without updating one of them", async () => {
     const move = await editRequest();
     events.set("other-block", { ...original, id: "other-block" });
     expect(await move()).toEqual({ ok: false, code: "CALENDAR_BLOCK_AMBIGUOUS" });
     events.delete("other-block");
     for (const fields of [
-      { attendees: [{ email: "guest@example.test" }] },
-      { attendeesOmitted: true },
       { organizer: { self: false } },
       { recurringEventId: "series" },
     ]) {
@@ -593,7 +591,7 @@ describe("Simone reschedules a Workspace block", () => {
     expect(events.get(allDay.id)).toMatchObject({ ...allDay, etag: '"moved"', summary: "Budget review", end: { date: "2026-10-31" } });
   });
 
-  it("rejects mixed and malformed dates and will not move a shared all-day event", async () => {
+  it("rejects mixed and malformed dates on all-day events", async () => {
     const quote = "Move the all-day Quarterly planning block from October 27 to October 31.";
     const edit = await editRequest(quote);
     const input = { quote, title: allDay.summary, from: allDay.start.date, to: "2026-10-31" };
@@ -605,11 +603,6 @@ describe("Simone reschedules a Workspace block", () => {
       { ...args, quote, through: "2026-10-31" },
     ]) expect(await edit(bad)).toEqual({ ok: false, code: "CALENDAR_BLOCK_TIME_REQUIRED" });
     expect(calls).toEqual([]);
-    const shared = { ...allDay, attendees: [{ email: "guest@example.test" }] };
-    events.set(allDay.id, shared);
-    expect(await edit(input)).toEqual({ ok: false, code: "CALENDAR_BLOCK_NOT_EDITABLE" });
-    expect(moves()).toEqual([]);
-    expect(events.get(allDay.id)).toEqual(shared);
   });
 });
 
@@ -672,13 +665,12 @@ describe("Simone cancels a Workspace block", () => {
     expect(calls).toEqual([]);
   });
 
-  it("leaves ambiguous, shared and recurring events in place", async () => {
+  it("leaves ambiguous, other-organizer and recurring events in place", async () => {
     const call = await request();
     events.set("second-block", { ...block, id: "second-block" });
     expect(await cancel(call)).toEqual({ ok: false, code: "CALENDAR_BLOCK_AMBIGUOUS" });
     events.delete("second-block");
-    for (const fields of [{ attendees: [{ email: "guest@example.test" }] }, { organizer: { self: false } },
-      { attendeesOmitted: true }, { recurringEventId: "series" }]) {
+    for (const fields of [{ organizer: { self: false } }, { recurringEventId: "series" }]) {
       const event = { ...block, ...fields };
       events.set(block.id, event);
       expect(await cancel(call)).toEqual({ ok: false, code: "CALENDAR_BLOCK_NOT_EDITABLE" });

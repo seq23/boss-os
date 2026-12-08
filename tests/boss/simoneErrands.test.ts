@@ -98,15 +98,15 @@ describe("her errand by email", () => {
     expect(await errands()).toHaveLength(0);
   });
 
-  it("her words are read whole: 'pay the deposit' in her email does not refuse it; what Simone sends carries no money", async () => {
+  it("her words are read whole: ordinary booking wording with card/pay is allowed, while a card number is refused", async () => {
     const quote = `Book me a table for two on Thursday after 8pm and pay the deposit: ${BIZ}`;
     await say({ from: `Sequoia <${HER}>`, subject: "Dinner", body: quote });
     const call = (await claimSimone(env))!;
     expect(await simoneTool(env, { ...call, tool: "queue_errand", task: JSON.stringify({
-      quote, subject: "Reservation request", request: `${REQUEST} and the deposit by card`,
+      quote, subject: "Reservation request", request: `${REQUEST} card 4111 1111 1111 1111`,
     }) })).toEqual({ ok: false, code: "ERRAND_DETAILS_NOT_ALLOWED" });
     expect((await simoneTool(env, { ...call, tool: "queue_errand", task: JSON.stringify({
-      quote, subject: "Reservation request", request: REQUEST,
+      quote, subject: "Reservation request", request: `${REQUEST}; let us know if a card hold is required`,
     }) }))).toMatchObject({ ok: true, state: "queued", venue: BIZ });
   });
 
@@ -167,7 +167,7 @@ describe("her errand by email", () => {
     const work = (await macWork(env)).errands;
     expect(work).toHaveLength(1);
     expect(work[0]?.spec).toMatchObject({ to: BIZ, free_only: true, previous_booking: previous.id,
-      request: "a reservation for 2 people on Saturday, October 31 at 8:00 pm Eastern time" });
+      request: "a reservation for 2 people on Saturday, October 31 at 7:00 pm Central time" });
     const receipt = work[0]!.id;
     expect(await env.DB.prepare(`SELECT count(*) AS n FROM audit_log WHERE entity_id = ? AND action = 'errand_approved_by_her_email'`)
       .bind(receipt).first()).toEqual({ n: 1 });

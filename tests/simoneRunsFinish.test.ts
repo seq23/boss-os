@@ -49,7 +49,8 @@ describe("a bad HANDOFF line loses one item, never the run", () => {
     const reply = f.calls.find((c) => c.path === "/reply")!.body;
     expect(reply.assignments).toEqual([items[0], items[2]]);
     expect(reply.text).toContain("I checked the hours myself too.");
-    expect(reply.text).toContain("HANDOFF_DROPPED: I didn’t hand on “Words she never wrote.” to Camille");
+    expect(reply.text).toContain("I didn’t hand on “Words she never wrote.” to Camille");
+    expect(reply.text).not.toContain("HANDOFF_DROPPED:");
     expect(reply.work).toEqual(["WebSearch"]);
   });
 
@@ -60,7 +61,8 @@ describe("a bad HANDOFF line loses one item, never the run", () => {
     expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "done" });
     const reply = f.calls.find((c) => c.path === "/reply")!.body;
     expect(reply.assignments).toBeUndefined();
-    expect(reply.text).toMatch(/^I found the hours\.\n\nHANDOFF_UNREADABLE/);
+    expect(reply.text).toMatch(/^I found the hours\.\n\nI couldn’t read my own handoff note/);
+    expect(reply.text).not.toContain("HANDOFF_UNREADABLE:");
   });
 
   it("checks items together: a second copy with a different intent is dropped, the first kept", () => {

@@ -4,11 +4,12 @@ import { getSetting, setSetting } from "../lib/settings";
 import { newId, sha256Hex } from "../lib/id";
 import { AppError } from "../lib/http";
 import { SIMONE, SIMONE_AVAILABLE, type SimoneMessage } from "./simone";
-import { accessCodeIn, addressesIn, bookingWhen, confirmLine, errandDateIn, errandProblems, freeErrandRecipient, ERRAND_MONEY_RE, DEFAULT_MAILBOX, OWNER_TZ } from "../../../shared/boss/commands/parse.mjs";
+import { accessCodeIn, addressesIn, bookingWhen, confirmLine, errandDateIn, errandProblems, freeErrandRecipient, DEFAULT_MAILBOX, OWNER_TZ } from "../../../shared/boss/commands/parse.mjs";
 import { audit, auditOfPrevious } from "../lib/audit";
 import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, verifiedBookingChannels } from "../commands/run";
-import { calendarAgenda, cancelCalendarBlock, clashes, editCalendarBlock, mailboxAllowed, putOnCalendar, type CalendarBlockPeriod,
+import { calendarAgenda, calendarFreeBusy, cancelCalendarBlock, clashes, editCalendarBlock, mailboxAllowed, putOnCalendar, type CalendarBlockPeriod,
   type CalendarBlockVersion } from "../commands/google";
+import { completeAsk, listOpenAsks, logAsk, setReminder } from "./simoneAsks";
 import { validateSimoneOwnSend, simoneSendDecision, validateDraftForHer, SIMONE_OWN_SEND_DAILY_CAP } from "../../../shared/boss/commands/simoneMail.mjs";
 import { classifySearchAlert, routeSearchAlert } from "../../../shared/boss/growth/searchAlertChain.mjs";
 import { recordAgentDecision } from "../routes/decisions";
@@ -360,6 +361,51 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       ...task, error: task.error?.slice(0, 600) ?? null, repo_failure: task.repo_failure?.slice(0, 600) ?? null,
     }, events } as const;
   }
+  if (request.tool === "calendar_free_busy") {
+    const args = typeof request.task === "string" && request.task.length <= 2000 ? readJsonObject(request.task) : null;
+    const calendar = args?.calendar ?? DEFAULT_MAILBOX;
+    const from = args?.from;
+    const to = args?.to;
+    const rawGuests = args?.guests;
+    const rawTz = args?.timeZone;
+    if (!args || Object.keys(args).some((key) => !["from", "to", "guests", "calendar", "timeZone"].includes(key)) ||
+        typeof calendar !== "string" || !mailboxAllowed(calendar) ||
+        typeof from !== "string" || !OFFSET_TIMESTAMP.test(from) ||
+        typeof to !== "string" || !OFFSET_TIMESTAMP.test(to)) {
+      return { ok: false, code: "CALENDAR_WINDOW_REQUIRED" } as const;
+    }
+    const start = Date.parse(from);
+    const end = Date.parse(to);
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || end - start > 14 * 86_400_000) {
+      return { ok: false, code: "CALENDAR_WINDOW_REQUIRED" } as const;
+    }
+    let guests: string[] = [];
+    if (rawGuests !== undefined) {
+      if (!Array.isArray(rawGuests) || rawGuests.length > 20 ||
+          rawGuests.some((g) => typeof g !== "string" || !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(g.trim()))) {
+        return { ok: false, code: "CALENDAR_GUESTS_INVALID" } as const;
+      }
+      guests = rawGuests.map((g) => g.trim().toLowerCase());
+    }
+    let timeZone = OWNER_TZ;
+    if (rawTz !== undefined) {
+      if (typeof rawTz !== "string" || !rawTz.trim()) return { ok: false, code: "CALENDAR_TIMEZONE_INVALID" } as const;
+      try {
+        timeZone = new Intl.DateTimeFormat("en-US", { timeZone: rawTz.trim() }).resolvedOptions().timeZone;
+      } catch {
+        return { ok: false, code: "CALENDAR_TIMEZONE_INVALID" } as const;
+      }
+    }
+    if (!await simoneAccountGate(env, calendar.toLowerCase(), "calendar", now)) return { ok: false, code: "GOOGLE_ACCOUNT_OFF" } as const;
+    try {
+      const result = await calendarFreeBusy(env, { mailbox: calendar.toLowerCase(), start, end, guests, timeZone });
+      if (!result.ok) return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
+      if (containsCredential(JSON.stringify(result), env)) return { ok: false, code: "SECRET_OUTPUT" } as const;
+      return { ...result, receipt: "calendar_free_busy" } as const;
+    } catch {
+      return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
+    }
+  }
   if (request.tool === "calendar_busy" || request.tool === "calendar_agenda") {
     const args = typeof request.task === "string" && request.task.length <= 500 ? readJsonObject(request.task) : null;
     const calendar = args?.calendar ?? DEFAULT_MAILBOX;
@@ -392,13 +438,15 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const args = typeof request.task === "string" && request.task.length <= 2500 ? readJsonObject(request.task) : null;
     const editing = request.tool === "edit_calendar_block";
     const cancelling = request.tool === "cancel_calendar_block";
-    const allowedFields = editing ? ["quote", "title", "from", "to", "newTitle", "minutes", "through", "calendar"]
-      : cancelling ? ["quote", "title", "from", "calendar"]
+    const allowedFields = editing ? ["quote", "title", "from", "to", "newTitle", "minutes", "through", "calendar", "notify_guests"]
+      : cancelling ? ["quote", "title", "from", "calendar", "notify_guests"]
       : ["quote", "title", "at", "minutes", "date", "through", "calendar"];
     const calendar = args?.calendar ?? DEFAULT_MAILBOX;
     const quote = args?.quote;
     const title = typeof args?.title === "string" ? args.title.trim() : "";
+    const notifyGuests = args?.notify_guests;
     if (!args || Object.keys(args).some((key) => !allowedFields.includes(key)) ||
+        (notifyGuests !== undefined && typeof notifyGuests !== "boolean") ||
         typeof quote !== "string" || quote.length < 8 || !message.body.includes(quote) ||
         !title || title.length > 120 || !quote.includes(title) ||
         typeof calendar !== "string" || !mailboxAllowed(calendar) ||
@@ -426,7 +474,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       try {
         const saved = await env.DB.prepare("SELECT detail FROM task_events WHERE id = ?").bind(key).first<string>("detail");
         const previous = saved ? JSON.parse(saved) as CalendarBlockVersion : null;
-        const result = await cancelCalendarBlock(env, { mailbox, title, allDay, from: start }, previous, async (target) => {
+        const result = await cancelCalendarBlock(env, { mailbox, title, allDay, from: start, notifyGuests: notifyGuests as boolean | undefined }, previous, async (target) => {
           // Record the original provider version before deletion. A retry may have a new lease but keeps this target.
           const [, pinned] = await env.DB.batch<{ detail: string }>([
             env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail)
@@ -438,7 +486,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
           return pinned?.results[0] ? JSON.parse(pinned.results[0].detail) as CalendarBlockVersion : null;
         });
         if (!result.ok) return result;
-        return { ok: true, receipt: result.eventId, title, calendar: mailbox, state: "cancelled",
+        return { ok: true, receipt: result.eventId, title, calendar: mailbox, state: "cancelled", notified_guests: result.notifiedGuests,
           ...(allDay ? { date: from } : { start }) } as const;
       } catch {
         return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
@@ -477,10 +525,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
         : [request.id, mailbox, title, oldStart, newStart, newTitle, minutes];
       const requestKey = await sha256Hex(JSON.stringify(key));
       try {
-        const result = await editCalendarBlock(env, { mailbox, title, allDay, from: oldStart, to: newStart, newTitle, duration, requestKey });
+        const result = await editCalendarBlock(env, { mailbox, title, allDay, from: oldStart, to: newStart, newTitle, duration, requestKey, notifyGuests: notifyGuests as boolean | undefined });
         if (!result.ok) return { ok: false, code: result.code } as const;
         const time = allDay ? { date: to, through: dayOf(result.end, "UTC", -1) } : { start: newStart, end: result.end };
-        return { ok: true, receipt: result.eventId, title: result.title, ...time, calendar: mailbox } as const;
+        return { ok: true, receipt: result.eventId, title: result.title, ...time, calendar: mailbox, notified_guests: result.notifiedGuests } as const;
       } catch {
         return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
       }
@@ -880,7 +928,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
         if (!channel) return { ok: false, code: "ERRAND_CHANNEL_UNAVAILABLE" } as const;
         recipient = channel.recipient;
         subject = "Reservation request";
-        phrase = `a reservation for ${party} ${party === 1 ? "person" : "people"} on ${bookingWhen(at)} Eastern time`;
+        phrase = `a reservation for ${party} ${party === 1 ? "person" : "people"} on ${bookingWhen(at)} Central time`;
       } else if (Object.keys(args ?? {}).some((key) => !["quote", "subject", "request"].includes(key))) {
         return { ok: false, code: "ERRAND_NOT_AUTHORIZED" } as const;
       }
@@ -888,7 +936,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       if (!to) return { ok: false, code: "ERRAND_NOT_AUTHORIZED" } as const;
       if (typeof subject !== "string" || subject.length > 100 || typeof phrase !== "string" ||
           /[\r\n]/.test(subject + phrase) || errandProblems({ subject, request: phrase }).length ||
-          !errandDateIn(phrase, active.created_at) || ERRAND_MONEY_RE.test(subject) ||
+          !errandDateIn(phrase, active.created_at) ||
           containsCredential(`${subject}\n${phrase}`, env)) {
         return { ok: false, code: "ERRAND_DETAILS_NOT_ALLOWED" } as const;
       }
@@ -1002,6 +1050,46 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const alert = classifySearchAlert(args ?? {});
     if (!alert) return { ok: false, code: "NOT_A_SEARCH_ALERT" } as const;
     return { ok: true, route: routeSearchAlert(alert) } as const;
+  }
+  if (request.tool === "log_ask") {
+    const args = typeof request.task === "string" && request.task.length <= 4000 ? readJsonObject(request.task) : null;
+    if (!args) return { ok: false, code: "ASK_SUBJECT_REQUIRED" } as const;
+    const res = await logAsk(env.DB, {
+      subject: String(args.subject ?? ""),
+      summary: String(args.summary ?? ""),
+      next_chase_at: args.next_chase_at,
+      kind: "ask",
+    }, now);
+    if (!res.ok) return res;
+    return { ok: true, receipt: res.ask.id, ask: res.ask } as const;
+  }
+  if (request.tool === "set_reminder") {
+    const args = typeof request.task === "string" && request.task.length <= 4000 ? readJsonObject(request.task) : null;
+    if (!args) return { ok: false, code: "REMIND_TIME_REQUIRED" } as const;
+    const res = await setReminder(env.DB, {
+      subject: String(args.subject ?? ""),
+      summary: typeof args.summary === "string" ? args.summary : undefined,
+      remind_at: args.remind_at,
+    }, now);
+    if (!res.ok) return res;
+    return { ok: true, receipt: res.ask.id, reminder: res.ask } as const;
+  }
+  if (request.tool === "list_open_asks") {
+    const args = typeof request.task === "string" && request.task.length <= 500 ? readJsonObject(request.task) : null;
+    const kind = args?.kind === "ask" || args?.kind === "reminder" ? args.kind : undefined;
+    const rows = await listOpenAsks(env.DB, { kind });
+    return { ok: true, receipt: "list_open_asks", rows } as const;
+  }
+  if (request.tool === "complete_ask") {
+    const args = typeof request.task === "string" && request.task.length <= 4000 ? readJsonObject(request.task) : null;
+    if (!args || typeof args.id !== "string") return { ok: false, code: "ASK_ID_REQUIRED" } as const;
+    const res = await completeAsk(env.DB, {
+      id: args.id,
+      proof: typeof args.proof === "string" ? args.proof : undefined,
+      status: args.status === "cancelled" ? "cancelled" : "done",
+    }, now);
+    if (!res.ok) return res;
+    return { ok: true, receipt: res.ask.id, ask: res.ask } as const;
   }
   if (request.tool !== "retry_team_task") return { ok: false, code: "TOOL_NOT_ALLOWED" } as const;
   if (typeof request.task !== "string" || !request.task || request.task.length > 160) return { ok: false, code: "TASK_REQUIRED" } as const;

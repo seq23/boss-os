@@ -178,7 +178,8 @@ describe("the ladder is free, and only free", () => {
     ]);
     expect(called, "nothing is called past the free cap").toBe(0);
     expect(r.brief).toBeNull();
-    expect(r.stop).toMatch(/^NAMED STOP \[FIRST_READ_FREE_CAP\]/);
+    expect(r.stop).toContain("free quick-read allowance is used");
+    expect(r.stop).not.toContain("NAMED STOP [");
   });
 
   it("the real ladder holds no Claude, no OpenAI and nothing billed", async () => {
