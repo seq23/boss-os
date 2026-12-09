@@ -1,9 +1,10 @@
 /**
  * THE ONE MODEL ORDER (model plan draft 3, her yes 4 Dec 2026: "ok yes go with draft 3").
  *
- * `chains.json` beside this file is the only place a lane order, a model id or the Claude API cap is written.
+ * `chains.json` beside this file is the only place a lane order, a model id or the Claude API pool (its keys and caps) is written.
  * Boss OS (any-model.mjs, freeModel.ts), ai-run and West Peek OS read the same JSON; this file is the tiny
  * dependency-free reader for .mjs and .ts. Shape: README.md beside it.
+ * The Claude API is a two-key pool (claudeApiPool); its rules (per-key caps, failover) are ledger.mjs.
  */
 import CHAINS from "./chains.json" with { type: "json" };
 
@@ -11,7 +12,16 @@ export { CHAINS };
 export const LANE_IDS = Object.freeze(Object.keys(CHAINS.lanes));
 export const KIND_IDS = Object.freeze(Object.keys(CHAINS.kinds));
 export const COOLDOWN_MS = CHAINS.cooldownMinutes * 60_000;
-export const CLAUDE_API_CAP = Object.freeze({ ...CHAINS.claudeApiCap });
+/** The two-key Claude API pool (her ask 9 Dec 2026): each key its own cap, credit month and ledger rows. */
+export const CLAUDE_API_POOL = Object.freeze(CHAINS.claudeApiPool);
+export const POOL_KEY_IDS = Object.freeze(Object.keys(CHAINS.claudeApiPool.keys));
+export const POOL_SCOPES = Object.freeze(Object.keys(CHAINS.claudeApiPool.order));
+/** One key's cap and credit month; throws on a key the pool does not name (never another key's cap by mistake). */
+export function poolKey(id = "seq") {
+  const k = CHAINS.claudeApiPool.keys[id];
+  if (!k || !Object.hasOwn(CHAINS.claudeApiPool.keys, id)) throw new Error(`UNKNOWN_KEY: ${String(id)} is not a key in chains.json claudeApiPool`);
+  return k;
+}
 export const GEMINI_KEY_POOL = Object.freeze([...CHAINS.geminiKeyPool]);
 export const DEFAULT_KIND = "3";
 

@@ -10,8 +10,8 @@
  */
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { anthropic } from "../../src/worker/boss/router/anthropic";
-import { claudeApiGate, putCloudflareUsage, recordClaudeApiSpend, runModelUsageWeekly, workersAiMainRefusal } from "../../src/worker/boss/router/modelLedger";
+import { anthropic, creditOut } from "../../src/worker/boss/router/anthropic";
+import { claudeApiGate, claudeApiState, putCloudflareUsage, recordClaudeApiSpend, runModelUsageWeekly, workersAiMainRefusal } from "../../src/worker/boss/router/modelLedger";
 import { readWorkerSource } from "../../src/worker/boss/router/freeModel";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { handleRequest } from "../../src/worker/index";
@@ -167,7 +167,8 @@ describe("the machine door (West Peek Network OS: Bearer BOSS_LEDGER_TOKEN, pric
   it("the right token reads the gate and writes a row priced from chains.json, its own cents ignored, source and id forced", async () => {
     const gate = await call("/claude-api", { headers: { authorization: `Bearer ${TOKEN}` } });
     expect(gate.status).toBe(200);
-    expect((await gate.json<any>()).data).toMatchObject({ totalCents: 0, stopCents: 20000, allow: true });
+    // No scope: the machine is Network OS, which holds only West Peek's key, so it reads that key's $100 cap.
+    expect((await gate.json<any>()).data).toMatchObject({ scope: "network-os", key: "westpeek", totalCents: 0, stopCents: 10000, warnCents: 7500, allow: true });
     // 10,000 in x 0.1 + 2,000 out x 0.5 = 2,000 micros of a dollar = 0.2 cents (Haiku 5.5 in chains.json).
     expect((await spend([nrow({ id: "call-priced-1", cents: 0, source: "ai-run" })])).status).toBe(201);
     expect(await rows()).toEqual([{ id: "network-os:call-priced-1", source: "network-os", model: "claude-haiku-5-5", cents: 0.2 }]);
@@ -317,5 +318,121 @@ describe("the Monday usage line", () => {
     const lines = (await notices()).filter((l) => l.key.startsWith("model-usage:week"));
     expect(lines).toHaveLength(1);
     expect(lines[0]!.text).toBe("Models last week: 19 calls, 2 of them reached the Claude API (gemini_free kind 3 12; codex_seat worker 5; claude_api kind 3 2).");
+  });
+});
+
+describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's $100 key, each capped on its own)", () => {
+  const TOKEN = "p".repeat(16) + "0123456789abcdef0123456789abcdef";
+  const withToken = { ...outer, BOSS_LEDGER_TOKEN: TOKEN } as unknown as Env;
+  const call = (path: string, init: RequestInit = {}) =>
+    handleRequest(new Request(`https://boss.sequoiataylor.com/api/boss/model-ledger${path}`, init), withToken);
+  const gate = async (scope?: string) => (await (await call(`/claude-api${scope ? `?scope=${scope}` : ""}`, { headers: { authorization: `Bearer ${TOKEN}` } })).json<any>());
+  const spend = (rows: unknown[]) =>
+    call("/claude-api/spend", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ rows }) });
+  const seedKey = (key: string, cents: number, at = Date.now()) =>
+    recordClaudeApiSpend(env.DB, Array.from({ length: Math.ceil(cents / 10_000) }, (_, i) => ({ id: `seed:${key}:${crypto.randomUUID()}:${i}`, at, source: "any-model", cents: Math.min(10_000, cents - i * 10_000), key })), at);
+  const stops = async () => (await env.DB.prepare(`SELECT key_id, stop, cents FROM claude_api_ledger WHERE stop IS NOT NULL ORDER BY id`).all<any>()).results;
+
+  it("each key is counted on its own: West Peek spend never moves her own key's total, nor hers West Peek's", async () => {
+    // 28 Dec: both keys' credit months are "2026-12", so only the key keeps their totals apart.
+    const AT = Date.parse("2026-12-28T18:00:00Z");
+    await seedKey("westpeek", 9000, AT);
+    await seedKey("seq", 1234, AT);
+    expect((await claudeApiState(env.DB, AT, "seq")).month).toBe((await claudeApiState(env.DB, AT, "westpeek")).month);
+    expect((await claudeApiState(env.DB, AT, "seq")).totalCents).toBe(1234);
+    expect((await claudeApiState(env.DB, AT, "westpeek")).totalCents).toBe(9000);
+    // A row with no key is her own key's (every row before the pool was): it can only make hers stop sooner.
+    await seed(100, AT);
+    expect((await claudeApiState(env.DB, AT, "seq")).totalCents).toBe(1334);
+    expect((await claudeApiState(env.DB, AT, "westpeek")).totalCents).toBe(9000);
+  });
+
+  it("Boss OS at her key's $200 is refused, never moved onto the West Peek key it does not hold, and no request leaves", async () => {
+    await setSetting(env.DB, "claude_api_cap_enforced", "true");
+    const fetch = vi.fn(async () => Response.json(answer));
+    vi.stubGlobal("fetch", fetch);
+    await seedKey("seq", 20000);
+    const g = await claudeApiGate(env.DB, Date.now(), "boss-os");
+    expect(g).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP", unreachable: ["westpeek"] });
+    expect(g.line).toMatch(/CLAUDE_API_KEY_UNREACHABLE/);
+    await expect(anthropic.complete(req, ctx())).rejects.toThrow(/NAMED STOP \[CLAUDE_API_CAP\]/);
+    expect(fetch).not.toHaveBeenCalled();
+    // The cap stop is written to the ledger once that month, however many calls meet it.
+    expect(await stops()).toEqual([{ key_id: "seq", stop: "CLAUDE_API_CAP", cents: 0 }]);
+  });
+
+  it("West Peek uses its own key first; at its $100 it moves to her key as a named, logged failover; both full is refused", async () => {
+    await setSetting(env.DB, "claude_api_cap_enforced", "true");
+    expect(await gate("west-peek")).toMatchObject({ data: { scope: "west-peek", key: "westpeek", allow: true, stop: null, stopCents: 10000, warnCents: 7500 } });
+    await seedKey("westpeek", 10000);
+    const moved = (await gate("west-peek")).data;
+    expect(moved).toMatchObject({ key: "seq", allow: true, stop: "CLAUDE_API_KEY_FAILOVER", failover: { from: "westpeek", to: "seq", why: "CLAUDE_API_CAP" } });
+    expect(moved.keys.westpeek).toMatchObject({ totalCents: 10000, allow: false, stop: "CLAUDE_API_CAP" });
+    await gate("west-peek");
+    expect(await stops()).toEqual([
+      { key_id: "westpeek", stop: "CLAUDE_API_CAP", cents: 0 },
+      { key_id: "seq", stop: "CLAUDE_API_KEY_FAILOVER", cents: 0 },
+    ]);
+    await seedKey("seq", 20000);
+    expect((await gate("west-peek")).data).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP" });
+  });
+
+  it("the West Peek key's month runs from the 9th in Central, and its $75 line is written once, apart from hers", async () => {
+    const before = Date.parse("2026-12-09T05:59:00Z"); // 23:59 on 8 Dec in Memphis
+    await recordClaudeApiSpend(env.DB, [{ id: "wp-month-1", at: before, source: "any-model", cents: 5, key: "westpeek" }], before);
+    await recordClaudeApiSpend(env.DB, [{ id: "wp-month-2", at: before + 60_000, source: "any-model", cents: 7, key: "westpeek" }], before + 60_000);
+    expect((await env.DB.prepare(`SELECT month FROM claude_api_ledger WHERE id IN ('wp-month-1','wp-month-2') ORDER BY id`).all<any>()).results.map((r: any) => r.month)).toEqual(["2026-11", "2026-12"]);
+    await env.DB.exec("DELETE FROM claude_api_ledger;");
+    await seedKey("westpeek", 7500);
+    await seedKey("westpeek", 1);
+    const lines = (await notices()).filter((l) => l.key.startsWith("claude-api:warn:"));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.key).toMatch(/^claude-api:warn:westpeek:/);
+    expect(lines[0]!.text).toContain("$100.00");
+  });
+
+  it("Anthropic's credit-out answer marks her key out for the month: the next call is refused before any request, switch or no switch", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "Your credit balance is too low to access the Anthropic API." } }), { status: 400 }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(anthropic.complete(req, ctx())).rejects.toThrow(/NAMED STOP \[CLAUDE_API_CREDIT_OUT\]/);
+    expect(await stops()).toEqual([{ key_id: "seq", stop: "CLAUDE_API_CREDIT_OUT", cents: 0 }]);
+    await expect(anthropic.complete(req, ctx())).rejects.toThrow(/CLAUDE_API_CREDIT_OUT/);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    // An ordinary 400 is not a credit stop.
+    expect(creditOut(400, JSON.stringify({ error: { type: "invalid_request_error", message: "max_tokens too large" } }))).toBe(false);
+    expect(creditOut(500, "credit balance")).toBe(false);
+  });
+
+  it("West Peek OS marks its own key out of credit through the machine door, and its gate moves to her key", async () => {
+    expect((await spend([{ id: "wp-credit-out-1", at: Date.now() - 1000, key: "westpeek", stop: "CLAUDE_API_CREDIT_OUT" }])).status).toBe(201);
+    expect((await gate("west-peek")).data).toMatchObject({ key: "seq", stop: "CLAUDE_API_KEY_FAILOVER", failover: { from: "westpeek", why: "CLAUDE_API_CREDIT_OUT" } });
+  });
+
+  it("Network OS (its Pages secret is the West Peek key) counts on West Peek's $100 cap, never hers, and at it is refused, not moved", async () => {
+    await setSetting(env.DB, "claude_api_cap_enforced", "true");
+    const base = { at: Date.now() - 1000, model: "claude-haiku-5-5", inTokens: 10_000, outTokens: 2_000 };
+    expect((await spend([{ ...base, id: "nos-nokey-001" }])).status).toBe(201);
+    expect(await env.DB.prepare(`SELECT key_id FROM claude_api_ledger WHERE id = 'network-os:nos-nokey-001'`).first("key_id")).toBe("westpeek");
+    expect((await claudeApiState(env.DB, Date.now(), "seq")).totalCents).toBe(0);
+    expect((await claudeApiState(env.DB, Date.now(), "westpeek")).totalCents).toBe(0.2);
+    // A credit-out row with no key marks West Peek's key, never hers.
+    expect((await spend([{ id: "nos-credit-001", at: Date.now() - 1000, stop: "CLAUDE_API_CREDIT_OUT" }])).status).toBe(201);
+    expect((await claudeApiState(env.DB, Date.now(), "seq")).creditOut).toBe(false);
+    expect((await gate()).data).toMatchObject({ scope: "network-os", allow: false, key: null, stop: "CLAUDE_API_CREDIT_OUT" });
+    await env.DB.exec("DELETE FROM claude_api_ledger;");
+    await seedKey("westpeek", 10000);
+    // Her key is free, but Network OS does not hold it: refused, never a call on her key.
+    expect((await gate()).data).toMatchObject({ scope: "network-os", allow: false, key: null, stop: "CLAUDE_API_CAP", failover: null });
+  });
+
+  it("the machine is treated as lying: an unknown key, any other stop, or an unknown scope is refused and writes nothing", async () => {
+    const base = { at: Date.now() - 1000, model: "claude-haiku-5-5", inTokens: 10, outTokens: 10 };
+    expect((await spend([{ ...base, id: "bad-key-0001", key: "free" }])).status).toBe(400);
+    expect((await spend([{ id: "bad-stop-001", at: Date.now() - 1000, key: "seq", stop: "CLAUDE_API_CAP" }])).status).toBe(400);
+    expect((await call("/claude-api?scope=everyone", { headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(400);
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM claude_api_ledger`).first("n"))).toBe(0);
+    // A priced row names its key, and lands on that key alone.
+    expect((await spend([{ ...base, id: "wp-priced-001", key: "westpeek" }])).status).toBe(201);
+    expect(await env.DB.prepare(`SELECT key_id FROM claude_api_ledger WHERE id = 'network-os:wp-priced-001'`).first("key_id")).toBe("westpeek");
   });
 });

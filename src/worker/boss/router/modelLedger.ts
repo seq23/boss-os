@@ -5,19 +5,24 @@
  * Anthropic adapter (anthropic.ts), any-model.mjs and ai-run/talk on the Mac (POST /api/boss/model-ledger/...). The
  * rules are src/shared/models/ledger.mjs; this file is only their D1 side.
  *
- * - Gate: before any claude_api call. A ledger that cannot be read refuses (CLAUDE_API_LEDGER_UNREAD), switch or no
- *   switch; at chains.json `stopCents` it refuses (CLAUDE_API_CAP) once `claude_api_cap_enforced` is "true".
- * - Warn: the first spend that takes the month to `warnCents` writes ONE Notices line that month.
+ * - Two keys (chains.json `claudeApiPool`, her ask 9 Dec 2026): every row carries its `key_id`; each key has its own
+ *   total, cap, credit month and warn line. Nothing here ever adds one key's spend to the other's.
+ * - Gate: before any claude_api call, for a scope (boss-os, west-peek). A key whose ledger cannot be read refuses
+ *   (CLAUDE_API_LEDGER_UNREAD), switch or no switch; a key Anthropic said is out of credit refuses
+ *   (CLAUDE_API_CREDIT_OUT); at its `stopCents` it refuses (CLAUDE_API_CAP) once `claude_api_cap_enforced` is "true".
+ *   The scope then moves to its next held key (CLAUDE_API_KEY_FAILOVER). Each stop and failover is written to the
+ *   ledger as a 0-cent row, once per key, scope and credit month.
+ * - Warn: the first spend that takes a key's month to its `warnCents` writes ONE Notices line that month.
  * - Workers AI: neurons per account per day (read by Toni's risk watch from Cloudflare's analytics). Past $10 of
  *   overage across both accounts the main account's lane stops and ONE Notices line goes out that day.
  * - Monday: one usage line (calls per lane per kind, and how many reached the Claude API).
  * Nothing here ever reloads, buys or raises anything.
  */
-import { KIND_IDS, LANE_IDS } from "../../../shared/models/chains.mjs";
+import { CLAUDE_API_POOL, KIND_IDS, LANE_IDS, POOL_KEY_IDS, poolKey } from "../../../shared/models/chains.mjs";
 import {
-  CAP_DOLLARS_SETTING, CAP_SETTING, capFromSetting, CLOUDFLARE_ACCOUNTS, CLOUDFLARE_OVERAGE_CAP_CENTS, LEDGER_SOURCES, capDecision, centralClock,
-  claudeApiWarnLine, cloudflareOverageLine, ledgerDay, ledgerMonth, weeklyUsageLine, workersAiOverageCents,
-  type CapDecision, type NoticeLine,
+  CAP_SETTING, capFromSetting, CLOUDFLARE_ACCOUNTS, CLOUDFLARE_OVERAGE_CAP_CENTS, LEDGER_SOURCES, capDecision, centralClock,
+  claudeApiWarnLine, cloudflareOverageLine, ledgerDay, ledgerMonth, poolDecision, weeklyUsageLine, workersAiOverageCents,
+  type CapDecision, type NoticeLine, type PoolDecision,
 } from "../../../shared/models/ledger.mjs";
 import { appendMorningLines } from "../mail/morningSection.ts";
 import { dayIdInZone } from "../../../shared/boss/timezone.ts";
@@ -30,36 +35,77 @@ const FUTURE_SLACK_MS = 10 * 60_000;
 /** One use is never more than $100: a larger number is a broken caller, refused rather than believed. */
 const MAX_ROW_CENTS = 10_000;
 
-export interface ClaudeApiState { month: string; totalCents: number | null; enforced: boolean; stopCents: number; warnCents: number; capFrom: "default" | "setting" }
+export interface ClaudeApiState { key: string; month: string; totalCents: number | null; creditOut: boolean; enforced: boolean; stopCents: number; warnCents: number; capFrom: "default" | "setting" }
 
-/** The month's total and the switch. A failed read is `totalCents: null` (refused by capDecision). */
-export async function claudeApiState(db: D1Database | undefined, now = Date.now()): Promise<ClaudeApiState> {
-  const month = ledgerMonth(now);
-  if (!db) return { month, totalCents: null, enforced: true, ...capFromSetting(null) };
+/** One key's credit-month total, its credit-out mark and the switch. A failed read is `totalCents: null` (refused). */
+export async function claudeApiState(db: D1Database | undefined, now = Date.now(), key = "seq"): Promise<ClaudeApiState> {
+  const k = poolKey(key);
+  const month = ledgerMonth(now, key);
+  if (!db) return { key, month, totalCents: null, creditOut: false, enforced: true, ...capFromSetting(null, key) };
   try {
     const [sum, sw, cap] = await db.batch([
-      db.prepare(`SELECT COALESCE(SUM(cents), 0) AS total FROM claude_api_ledger WHERE month = ?`).bind(month),
+      db.prepare(`SELECT COALESCE(SUM(cents), 0) AS total, COALESCE(MAX(stop = ?), 0) AS credit_out FROM claude_api_ledger WHERE key_id = ? AND month = ?`)
+        .bind(CLAUDE_API_POOL.creditStop, key, month),
       db.prepare(`SELECT value FROM settings WHERE key = ?`).bind(CAP_SETTING),
-      db.prepare(`SELECT value FROM settings WHERE key = ?`).bind(CAP_DOLLARS_SETTING),
+      db.prepare(`SELECT value FROM settings WHERE key = ?`).bind(k.dollarsSetting),
     ]);
+    const row = sum!.results?.[0] as { total?: number; credit_out?: number } | undefined;
     const dollars = (cap!.results?.[0] as { value?: string } | undefined)?.value;
-    const total = Number((sum!.results?.[0] as { total?: number } | undefined)?.total);
+    const total = Number(row?.total);
     const value = (sw!.results?.[0] as { value?: string } | undefined)?.value;
-    return { month, totalCents: Number.isFinite(total) ? total : null, enforced: value === "true", ...capFromSetting(dollars) };
+    return { key, month, totalCents: Number.isFinite(total) ? total : null, creditOut: Number(row?.credit_out) === 1, enforced: value === "true", ...capFromSetting(dollars, key) };
   } catch {
-    return { month, totalCents: null, enforced: true, ...capFromSetting(null) };
+    return { key, month, totalCents: null, creditOut: false, enforced: true, ...capFromSetting(null, key) };
   }
 }
 
-/** May a claude_api call go out now? */
-export async function claudeApiGate(db: D1Database | undefined, now = Date.now()): Promise<CapDecision & ClaudeApiState> {
-  const state = await claudeApiState(db, now);
-  return { ...state, ...capDecision(state) };
+export type ClaudeApiGate = PoolDecision & Omit<ClaudeApiState, "key"> & { scope: string; states: Record<string, ClaudeApiState> };
+
+/**
+ * May a claude_api call go out now for this scope, and on which key? Reads every key the scope holds, asks
+ * poolDecision, and writes each stop and failover it meets to the ledger (0-cent rows, once a key/scope/month).
+ * The top-level month/total/cap fields are the chosen key's, or the scope's first key's when refused.
+ */
+export async function claudeApiGate(db: D1Database | undefined, now = Date.now(), scope = "boss-os"): Promise<ClaudeApiGate> {
+  const order = (CLAUDE_API_POOL.order as Record<string, string[]>)[scope] ?? [];
+  const held = order.filter((id) => poolKey(id).heldBy.includes(scope));
+  const states: Record<string, ClaudeApiState> = {};
+  for (const id of held) states[id] = await claudeApiState(db, now, id);
+  const decisions = Object.fromEntries(held.map((id) => [id, capDecision(states[id]!)]));
+  const pool = poolDecision({ scope, decisions });
+  if (db) await logPoolStops(db, scope, pool, states, now);
+  const shown = states[pool.key ?? held[0] ?? ""] ?? await claudeApiState(undefined, now);
+  const { key: _k, ...rest } = shown;
+  return { ...rest, ...pool, scope, states };
+}
+
+/** The stops and the failover a gate met, each one 0-cent ledger row a key, scope and credit month. Never throws. */
+async function logPoolStops(db: D1Database, scope: string, pool: PoolDecision, states: Record<string, ClaudeApiState>, now: number) {
+  const rows: { id: string; key: string; month: string; stop: string }[] = [];
+  for (const [key, d] of Object.entries(pool.keys)) {
+    const month = states[key]?.month;
+    if (!d.allow && month && (d.stop === CLAUDE_API_POOL.stop)) rows.push({ id: `pool:${d.stop}:${key}:${scope}:${month}`, key, month, stop: d.stop });
+  }
+  if (pool.failover) {
+    const month = states[pool.failover.to]!.month;
+    rows.push({ id: `pool:${CLAUDE_API_POOL.failover}:${pool.failover.from}-${pool.failover.to}:${scope}:${month}`, key: pool.failover.to, month, stop: CLAUDE_API_POOL.failover });
+  }
+  for (const r of rows) {
+    await db.prepare(
+      `INSERT OR IGNORE INTO claude_api_ledger (id, month, at, source, caller, kind, model, in_tokens, out_tokens, cents, cost_known, created_at, key_id, stop)
+       VALUES (?,?,?,?,?,NULL,NULL,0,0,0,1,?,?,?)`,
+    ).bind(r.id, r.month, now, "worker", `pool:${scope}`, now, r.key, r.stop).run()
+      .catch((e) => console.error(`model ledger: the ${r.stop} row was not written (${String((e as Error)?.message ?? e).slice(0, 120)})`));
+  }
 }
 
 export interface SpendRow {
   id: string; at: number; source: string; caller?: string | null; kind?: string | null; model?: string | null;
   inTokens?: number; outTokens?: number; cents: number; costKnown?: boolean;
+  /** The pool key it was spent on (default "seq", her own key). */
+  key?: string;
+  /** Only CLAUDE_API_CREDIT_OUT, on a 0-cent row: Anthropic said this key has no credit left this month. */
+  stop?: string | null;
 }
 
 /** What is wrong with a posted spend row, or null. Every caller is treated as untrusted. */
@@ -71,8 +117,11 @@ export function spendRowProblem(r: Partial<SpendRow> | null, now = Date.now()): 
   if (typeof r.cents !== "number" || !Number.isFinite(r.cents) || r.cents < 0 || r.cents > MAX_ROW_CENTS) return `cents must be 0 to ${MAX_ROW_CENTS}`;
   for (const f of ["caller", "kind", "model"] as const) if (r[f] != null && !(typeof r[f] === "string" && SHORT_RE.test(r[f] as string))) return `${f} is a short name`;
   for (const f of ["inTokens", "outTokens"] as const) if (r[f] != null && !(Number.isInteger(r[f]) && (r[f] as number) >= 0)) return `${f} is a whole number`;
+  if (r.key != null && !POOL_KEY_IDS.includes(String(r.key))) return `key must be one of ${POOL_KEY_IDS.join(", ")}`;
+  if (r.stop != null && (r.stop !== CLAUDE_API_POOL.creditStop || r.cents !== 0)) return `stop is only ${CLAUDE_API_POOL.creditStop}, on a 0-cent row`;
   return null;
 }
+const keyOfRow = (r: SpendRow) => r.key ?? "seq";
 
 /**
  * Write one month's Notices line once: the claim (a settings row) is taken first so two writers never both write
@@ -96,23 +145,34 @@ export async function noticeOnce(db: D1Database, claimKey: string, line: NoticeL
 export async function recordClaudeApiSpend(db: D1Database, rows: SpendRow[], now = Date.now()): Promise<{ inserted: number; totalCents: number | null; warned: boolean }> {
   let inserted = 0;
   for (const r of rows) {
+    const key = keyOfRow(r);
     const res = await db.prepare(
-      `INSERT OR IGNORE INTO claude_api_ledger (id, month, at, source, caller, kind, model, in_tokens, out_tokens, cents, cost_known, created_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).bind(r.id, ledgerMonth(r.at), r.at, r.source, r.caller ?? null, r.kind ?? null, r.model ?? null,
-      r.inTokens ?? 0, r.outTokens ?? 0, r.cents, r.costKnown === false ? 0 : 1, now).run();
+      `INSERT OR IGNORE INTO claude_api_ledger (id, month, at, source, caller, kind, model, in_tokens, out_tokens, cents, cost_known, created_at, key_id, stop)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    ).bind(r.id, ledgerMonth(r.at, key), r.at, r.source, r.caller ?? null, r.kind ?? null, r.model ?? null,
+      r.inTokens ?? 0, r.outTokens ?? 0, r.cents, r.costKnown === false ? 0 : 1, now, key, r.stop ?? null).run();
     inserted += res.meta?.changes ?? 0;
   }
-  return afterSpend(db, inserted, now);
+  return afterSpend(db, inserted, now, rows.map(keyOfRow));
 }
 
-async function afterSpend(db: D1Database, inserted: number, now: number): Promise<{ inserted: number; totalCents: number | null; warned: boolean }> {
-  const { month, totalCents, warnCents, stopCents } = await claudeApiState(db, now);
+/**
+ * After a write: each touched key's warn line, once a month. `totalCents` is the first touched key's total
+ * (her own key's when nothing was touched), so the Mac's reply reads as before.
+ */
+async function afterSpend(db: D1Database, inserted: number, now: number, keys: string[]): Promise<{ inserted: number; totalCents: number | null; warned: boolean }> {
+  const touched = [...new Set(keys.length ? keys : ["seq"])];
   let warned = false;
-  if (totalCents !== null && totalCents >= warnCents) {
-    warned = await noticeOnce(db, `claude_api_warned:${month}`, claudeApiWarnLine(month, totalCents, stopCents), now);
+  let first: number | null | undefined;
+  for (const key of touched) {
+    const { month, totalCents, warnCents, stopCents } = await claudeApiState(db, now, key);
+    if (first === undefined) first = totalCents;
+    if (totalCents !== null && totalCents >= warnCents) {
+      const claim = key === "seq" ? `claude_api_warned:${month}` : `claude_api_warned:${key}:${month}`;
+      warned = (await noticeOnce(db, claim, claudeApiWarnLine(month, totalCents, stopCents, key), now)) || warned;
+    }
   }
-  return { inserted, totalCents, warned };
+  return { inserted, totalCents: first ?? null, warned };
 }
 
 /**
@@ -124,15 +184,15 @@ async function afterSpend(db: D1Database, inserted: number, now: number): Promis
 export async function recordCappedSpend(
   db: D1Database, rows: SpendRow[], source: string, ceilingCents: number, windowMs: number, now = Date.now(),
 ): Promise<{ inserted: number; totalCents: number | null; warned: boolean } | "ceiling"> {
-  if (rows.length === 0) return afterSpend(db, 0, now);
+  if (rows.length === 0) return afterSpend(db, 0, now, []);
   const adding = rows.reduce((n, r) => n + r.cents, 0);
   const daySql = `SELECT COALESCE(SUM(cents), 0) AS total FROM claude_api_ledger WHERE source = ? AND created_at > ?`;
   const insert = db.prepare(
-    `INSERT OR IGNORE INTO claude_api_ledger (id, month, at, source, caller, kind, model, in_tokens, out_tokens, cents, cost_known, created_at)
-     SELECT * FROM (VALUES ${rows.map(() => "(?,?,?,?,?,?,?,?,?,?,?,?)").join(",")}) WHERE (${daySql}) + ? <= ?`,
+    `INSERT OR IGNORE INTO claude_api_ledger (id, month, at, source, caller, kind, model, in_tokens, out_tokens, cents, cost_known, created_at, key_id, stop)
+     SELECT * FROM (VALUES ${rows.map(() => "(?,?,?,?,?,?,?,?,?,?,?,?,?,?)").join(",")}) WHERE (${daySql}) + ? <= ?`,
   ).bind(
-    ...rows.flatMap((r) => [r.id, ledgerMonth(r.at), r.at, source, r.caller ?? null, r.kind ?? null, r.model ?? null,
-      r.inTokens ?? 0, r.outTokens ?? 0, r.cents, r.costKnown === false ? 0 : 1, now]),
+    ...rows.flatMap((r) => [r.id, ledgerMonth(r.at, keyOfRow(r)), r.at, source, r.caller ?? null, r.kind ?? null, r.model ?? null,
+      r.inTokens ?? 0, r.outTokens ?? 0, r.cents, r.costKnown === false ? 0 : 1, now, keyOfRow(r), r.stop ?? null]),
     source, now - windowMs, adding, ceilingCents,
   );
   const [res] = await db.batch([insert]);
@@ -144,7 +204,7 @@ export async function recordCappedSpend(
     if (!Number.isFinite(total)) throw new Error("day total unread");
     if (total + adding > ceilingCents) return "ceiling";
   }
-  return afterSpend(db, inserted, now);
+  return afterSpend(db, inserted, now, rows.map(keyOfRow));
 }
 
 export interface CallRow { id: string; at: number; lane: string; kind: string; source: string }

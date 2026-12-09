@@ -1,5 +1,6 @@
 import { Hono } from "hono";
-import { CAP_DOLLARS_MAX, CAP_DOLLARS_SETTING, capFromSetting } from "../../../shared/models/ledger.mjs";
+import { CAP_DOLLARS_SETTINGS, capFromSetting } from "../../../shared/models/ledger.mjs";
+import { poolKey } from "../../../shared/models/chains.mjs";
 import type { Env, Vars } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
@@ -385,8 +386,9 @@ system.put("/settings/:key", async (c) => {
       "Record the micro-live gates under Trading. This build has no live broker adapter regardless.",
     );
   }
-  if (key === CAP_DOLLARS_SETTING && capFromSetting(value).capFrom !== "setting") {
-    throw badRequest(`The Claude API cap is whole dollars from 1 to ${CAP_DOLLARS_MAX}, e.g. "300".`);
+  const poolKeyId = Object.hasOwn(CAP_DOLLARS_SETTINGS, key) ? CAP_DOLLARS_SETTINGS[key]! : null;
+  if (poolKeyId && capFromSetting(value, poolKeyId).capFrom !== "setting") {
+    throw badRequest(`This Claude API cap is whole dollars from 1 to ${poolKey(poolKeyId).maxDollars}, e.g. "${Math.min(300, poolKey(poolKeyId).maxDollars)}".`);
   }
   if (key === "cost_mode" && !COST_MODES.includes(String(value) as never)) {
     throw badRequest("That is not a cost mode", `Use one of: ${COST_MODES.join(", ")}.`);

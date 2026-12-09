@@ -2,7 +2,16 @@
   "version": 1,
   "plan": "Model plan draft 3, her yes 4 Dec 2026 (\"ok yes go with draft 3\"). Shape documented in README.md beside this file.",
   "cooldownMinutes": 10,
-  "claudeApiCap": { "warnCents": 15000, "stopCents": 20000, "stop": "CLAUDE_API_CAP", "cycleStartDay": 27 },
+  "claudeApiPool": {
+    "why": "Her ask 9 Dec 2026: the direct Claude API lane is one pool of her own $200 monthly API credit and West Peek's $100 monthly credit. Two keys, each with its own cap, credit month and ledger rows (claude_api_ledger.key_id). A scope uses its own key first; when that key is at its cap or out of credit it moves to the next key in its order, a named stop written to the ledger, never silent.",
+    "stop": "CLAUDE_API_CAP", "creditStop": "CLAUDE_API_CREDIT_OUT", "failover": "CLAUDE_API_KEY_FAILOVER", "unreachable": "CLAUDE_API_KEY_UNREACHABLE",
+    "keys": {
+      "seq":      { "account": "her own Anthropic login", "secret": "ANTHROPIC_API_KEY", "heldBy": ["boss-os", "west-peek"], "warnCents": 15000, "stopCents": 20000, "cycleStartDay": 27, "dollarsSetting": "claude_api_cap_dollars", "maxDollars": 500 },
+      "westpeek": { "account": "the West Peek Anthropic login", "secret": "WP_ANTHROPIC_API_KEY", "heldBy": ["west-peek", "network-os"], "warnCents": 7500, "stopCents": 10000, "cycleStartDay": 9, "dollarsSetting": "claude_api_cap_dollars_westpeek", "maxDollars": 100 }
+    },
+    "order": { "boss-os": ["seq", "westpeek"], "west-peek": ["westpeek", "seq"], "network-os": ["westpeek"] },
+    "westPeekSide": "WP_ANTHROPIC_API_KEY lives only in the west-peek-os vault and Worker (boss-os vault:run strips WP_ names), so Boss OS never reads it: a Boss OS caller at seq's stop gets CLAUDE_API_KEY_UNREACHABLE, never a call on the West Peek key. West Peek OS spends the westpeek key, posts its rows to the Boss OS ledger through the machine door with key \"westpeek\", and reads its pool answer from GET /api/boss/model-ledger/claude-api?scope=west-peek. West Peek Network OS (a Pages app whose ANTHROPIC_API_KEY secret is the West Peek key since 9 Dec 2026) is the network-os scope: it holds only the West Peek key, so its machine rows count there and at that key's stop it is refused, never moved."
+  },
   "lanes": {
     "claude_seat":     { "company": "anthropic",  "where": "anywhere", "pay": "plan",  "how": "claude CLI on her Mac login; off the Mac only with CLAUDE_CODE_OAUTH_TOKEN (vault ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)" },
     "agy_claude":      { "company": "anthropic",  "where": "mac",      "pay": "plan",  "how": "agy -p, Antigravity's Claude allowance", "agyGroup": "Claude and GPT models" },
@@ -12,7 +21,7 @@
     "workers_ai_cf2":  { "company": "cloudflare", "where": "anywhere", "pay": "free",  "how": "Workers AI on the second Cloudflare account (no Workers Paid, stops itself at the daily allowance)" },
     "workers_ai_main": { "company": "cloudflare", "where": "anywhere", "pay": "overage", "how": "Workers AI on the main account (Workers Paid): free allowance, then overage capped at $10 a month" },
     "openrouter_free": { "company": "openrouter", "where": "anywhere", "pay": "free",  "how": "OpenRouter :free models, max_price 0" },
-    "claude_api":      { "company": "anthropic",  "where": "anywhere", "pay": "capped", "how": "Anthropic API on the plan's monthly credit; every use is written to the Boss OS ledger; refuses at claudeApiCap.stopCents" }
+    "claude_api":      { "company": "anthropic",  "where": "anywhere", "pay": "capped", "how": "Anthropic API on the two-key pool (claudeApiPool): every use is written to the Boss OS ledger under its key; each key refuses at its own stopCents" }
   },
   "models": {
     "claude_seat": { "haiku": "haiku", "sonnet": "sonnet", "opus": "opus" },

@@ -2,7 +2,8 @@
  * /api/boss/model-ledger — the Mac's way into the model ledger (router/modelLedger.ts). Behind the session like every
  * /api/boss route: the Mac's ledger client (scripts/ops/lib/model-ledger.mjs) signs in with the vault's passcode.
  *
- *   GET  /claude-api          the month's total, the cap and whether it is switched on: the gate the Mac reads
+ *   GET  /claude-api[?scope=] the pool's answer for a scope (boss-os with a session; network-os for the machine;
+ *                             west-peek, asked for by West Peek OS): which key, each key's totals and caps, any stop
  *   POST /claude-api/spend    { rows: SpendRow[] }   any-model, ai-run and talk spend (idempotent by id)
  *   POST /calls               { rows: CallRow[] }    answered calls by lane and kind (the Monday line)
  *   POST /cloudflare-usage    { account, neuronsByDay }  Workers AI neurons per UTC day, from Cloudflare's analytics
@@ -10,7 +11,10 @@
  * THE MACHINE DOOR (West Peek Network OS, a Pages app with no session): `Authorization: Bearer <BOSS_LEDGER_TOKEN>` opens
  * GET /claude-api and POST /claude-api/spend only. Its rows send tokens and a model, never cents: the price comes from
  * chains.json here, the source is always "network-os" and every id is prefixed "network-os:", so a leaked token can add
- * spend (which only stops the API lane sooner) but can never lower, hide or pre-empt another source's row.
+ * spend (which only stops the API lane sooner) but can never lower, hide or pre-empt another source's row. A row
+ * names its pool key; no key is "westpeek", the key Network OS holds (its Pages secret since 9 Dec 2026), so its
+ * calls count on West Peek's own $100 cap, never hers. A 0-cent row with stop CLAUDE_API_CREDIT_OUT marks that key
+ * out of credit for its month (it can only stop the lane sooner).
  *
  * Every row is checked as if its sender lied: a negative or huge amount, a future time, an unknown lane or account
  * is refused whole, so a bad caller can never lower the month's total. Nothing here deletes a spend row.
@@ -18,7 +22,7 @@
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, AppError } from "../lib/http";
-import { claudeApiCents } from "../../../shared/models/chains.mjs";
+import { CLAUDE_API_POOL, POOL_SCOPES, claudeApiCents } from "../../../shared/models/chains.mjs";
 import { CLOUDFLARE_ACCOUNTS } from "../../../shared/models/ledger.mjs";
 import {
   callRowProblem, claudeApiGate, putCloudflareUsage, recordCappedSpend, recordClaudeApiSpend, recordModelCalls, spendRowProblem,
@@ -31,6 +35,9 @@ const MAX_ROWS = 500;
 /** The two paths index.ts lets past the session when a Bearer is sent; the check is the middleware below. */
 export const LEDGER_MACHINE_PATHS: ReadonlySet<string> = new Set(["/api/model-ledger/claude-api", "/api/model-ledger/claude-api/spend"]);
 export const MACHINE_SOURCE = "network-os";
+/** Network OS's pool scope and key: its ANTHROPIC_API_KEY Pages secret is the West Peek key (9 Dec 2026). */
+export const MACHINE_SCOPE = "network-os";
+export const MACHINE_KEY = "westpeek";
 /**
  * How much one leaked token can add (follow-up to the door, 4 Dec 2026): a Network OS request carries at most
  * MACHINE_MAX_ROWS rows, each a real-sized call (in and out tokens bounded), and the source adds at most
@@ -79,6 +86,13 @@ export function machineSpendRow(r: Record<string, unknown> | null): SpendRow | s
   if (!r || typeof r !== "object") return "not a row";
   // The sender's own id is held to the ledger's rule before the prefix, so "x" never passes as "network-os:x".
   if (typeof r.id !== "string" || !/^[A-Za-z0-9_.:-]{8,100}$/.test(r.id)) return "id must be 8-100 letters, digits or _.:-";
+  // An unknown key passes through to spendRowProblem, which refuses it with the pool's list.
+  const key = r.key == null ? MACHINE_KEY : String(r.key);
+  if (r.stop != null) {
+    if (r.stop !== CLAUDE_API_POOL.creditStop) return `stop is only ${CLAUDE_API_POOL.creditStop}`;
+    return { id: `${MACHINE_SOURCE}:${r.id}`, at: r.at as number, source: MACHINE_SOURCE, cents: 0, costKnown: true, key, stop: CLAUDE_API_POOL.creditStop,
+      caller: (r.caller as string | null) ?? null, kind: null, model: null, inTokens: 0, outTokens: 0 };
+  }
   for (const [f, max] of [["inTokens", MAX_MACHINE_IN_TOKENS], ["outTokens", MAX_MACHINE_OUT_TOKENS]] as const) {
     const n = r[f];
     if (!Number.isInteger(n) || (n as number) < 0 || (n as number) > max) return `${f} is a whole number 0 to ${max}`;
@@ -88,7 +102,7 @@ export function machineSpendRow(r: Record<string, unknown> | null): SpendRow | s
   return {
     id: `${MACHINE_SOURCE}:${r.id}`, at: r.at as number, source: MACHINE_SOURCE, cents, costKnown: true,
     caller: (r.caller as string | null) ?? null, kind: (r.kind as string | null) ?? null, model: String(r.model),
-    inTokens: r.inTokens as number, outTokens: r.outTokens as number,
+    inTokens: r.inTokens as number, outTokens: r.outTokens as number, key,
   };
 }
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -100,8 +114,16 @@ async function rowsOf(c: { req: { json: () => Promise<unknown> } }): Promise<unk
 }
 
 modelLedger.get("/claude-api", async (c) => {
-  const g = await claudeApiGate(c.env.DB);
-  const body = { month: g.month, totalCents: g.totalCents, enforced: g.enforced, warnCents: g.warnCents, stopCents: g.stopCents, capFrom: g.capFrom, allow: g.allow, stop: g.stop, line: g.line };
+  // No scope: the machine is West Peek Network OS, which holds only the West Peek key (network-os: that key's cap,
+  // never a move onto hers); a session is Boss OS (her own key).
+  const scope = c.req.query("scope") ?? (isMachine(c) ? MACHINE_SCOPE : "boss-os");
+  if (!POOL_SCOPES.includes(scope)) throw badRequest(`scope must be one of ${POOL_SCOPES.join(", ")}`);
+  const g = await claudeApiGate(c.env.DB, Date.now(), scope);
+  const keys = Object.fromEntries(Object.entries(g.states).map(([id, st]) => [id, {
+    month: st.month, totalCents: st.totalCents, creditOut: st.creditOut, warnCents: st.warnCents, stopCents: st.stopCents, capFrom: st.capFrom,
+    allow: g.keys[id]?.allow ?? false, stop: g.keys[id]?.stop ?? null,
+  }]));
+  const body = { scope, key: g.key, month: g.month, totalCents: g.totalCents, creditOut: g.creditOut, enforced: g.enforced, warnCents: g.warnCents, stopCents: g.stopCents, capFrom: g.capFrom, allow: g.allow, stop: g.stop, line: g.line, failover: g.failover, unreachable: g.unreachable, keys };
   if (!isMachine(c) || !g.allow) return ok(c, body);
   // The machine also meets its own day ceiling; an unread day total is a no, never a yes.
   const day = c.env.DB ? await machineCentsLastDay(c.env.DB, Date.now()) : null;
