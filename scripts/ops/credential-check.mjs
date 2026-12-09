@@ -334,6 +334,7 @@ export function probeConnector() {
   // Under vault:run the parent carries ANTHROPIC_API_KEY; the CLI would take it over her login and
   // disable the very connector this probes. `seatEnv` strips it — see scripts/ops/lib/seat-env.mjs.
   // Locked to its own list (lib/claude-lock.mjs); stream-json so a refused call can be seen.
+  // STAYS ON THE MAC LOGIN, NOT THE PLAN TOKEN (9 Dec 2026): a token run loads no claude.ai connectors (seat-env.mjs).
   const run = spawnSync(
     claude,
     ["-p", CONNECTOR_PROMPT, "--model", MODEL, ...lockedArgs("credential-check"), "--output-format", "stream-json", "--verbose"],

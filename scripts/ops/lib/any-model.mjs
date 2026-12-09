@@ -6,7 +6,8 @@
  * nothing else changes. The order is not written here: a caller passes `kind` (src/shared/models/chains.json; default
  * 3, reading and sorting) and this walks that kind's lanes first → last:
  *   - claude_seat   her Claude plan: one tool-less turn of `claude -p` (text-only-permissions.json). On the Mac her
- *                   login; off the Mac only with her plan token (seat-env.mjs planSeatEnv), never the API key.
+ *                   plan token on and off the Mac (her words 9 Dec 2026: "Boss OS on the seq.taylor token"); the Mac login
+ *                   only when no token exists (seat-env.mjs planSeatEnv); never the API key.
  *   - agy_gemini / agy_claude   Antigravity (`agy -p --mode plan`), Mac only. `agy usage` is read first: a group at
  *                   0% weekly remaining (or unreadable) is skipped by name without a call.
  *   - codex_seat    her ChatGPT seat, read-only sandbox, Mac only.
@@ -37,7 +38,7 @@ import { readJsonObject } from "../../../src/worker/boss/router/types.ts";
 import { CHAINS, COOLDOWN_MS, chainFor, claudeApiCents, normalizeKind, stepUpFor } from "../../../src/shared/models/chains.mjs";
 import { macLedger } from "./model-ledger.mjs";
 import { lockedArgs, refusals, resultText } from "./claude-lock.mjs";
-import { onMac, planSeatEnv } from "./seat-env.mjs";
+import { onMac, planSeatEnv, seatLine } from "./seat-env.mjs";
 import { codexSeatUsable } from "../../lib/codex-seat.mjs";
 
 const API_BASE = "https://api.anthropic.com/v1";
@@ -93,9 +94,11 @@ function spawnWhy(r) {
 export function claudeSeat(prompt, { env = process.env, run = spawnSync, model = CHAINS.models.claude_seat.haiku, mac } = {}) {
   const childEnv = planSeatEnv(env, mac === undefined ? undefined : { mac });
   if (!childEnv) return { why: "off the Mac with no plan token (ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)", skipped: true };
+  const seat = seatLine(env, mac === undefined ? undefined : { mac });
+  console.error(`claude_seat ${seat}`);
   const args = ["-p", "--no-session-persistence", "--model", model, "--max-turns", "1", ...lockedArgs("text-only"), "--output-format", "stream-json", "--verbose"];
   const r = run(process.env.CLAUDE_BIN ?? "claude", args, { input: prompt, encoding: "utf8", timeout: LANE_TIMEOUT_MS, env: childEnv, cwd: homedir(), maxBuffer: 16 * 1024 * 1024 });
-  if (r.error || r.status !== 0) return { why: spawnWhy(r) };
+  if (r.error || r.status !== 0) return { why: `${spawnWhy(r)} (${seat})` };
   const stdout = String(r.stdout ?? "");
   if (refusals(stdout).length) return { why: "a locked tool was refused" };
   const text = resultText(stdout);

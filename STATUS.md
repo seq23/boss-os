@@ -517,7 +517,9 @@ hire fails the build until `npm run employee:address -- <name>` has made her rul
 resume**: "try again" on a failed change's thread — token or References — keeps the row with her
 instruction, repo, folder, pre-approval and force phrase; nothing new opens. **The CLI runs on her
 seat**: every vault-run `claude` spawn passes `seatEnv()`, which strips `ANTHROPIC_*` / `CLAUDE_*`
-auth (both of her first jobs died on an API key with no credit).
+auth (both of her first jobs died on an API key with no credit). Since 9 Dec 2026 (her words: "Boss OS on the seq.taylor
+token, which is already in the vault") a seat run passes `planSeatEnv()`: her seq.taylor plan token as the one
+auth name, Mac included; the Mac login only when no token exists, and for connector reads (a token loads none).
 
 **Pre-approval in the request (21 Sep 2026).** `your call` / `you decide` / `no need to ask` /
 `just do it` / `pick everything` / `no options` in HER request: the plan decides everything (a
