@@ -46,8 +46,8 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     for (const k of Object.keys(CHAINS.kinds)) expect(chainFor(k).at(-1)!.lane).toBe("claude_api");
     const pool = CHAINS.claudeApiPool;
     expect(pool.keys.seq).toMatchObject({ secret: "ANTHROPIC_API_KEY", warnCents: 15000, stopCents: 20000, cycleStartDay: 27, heldBy: ["boss-os", "west-peek"] });
-    expect(pool.keys.westpeek).toMatchObject({ secret: "WP_ANTHROPIC_API_KEY", warnCents: 7500, stopCents: 10000, heldBy: ["west-peek"] });
-    expect(pool.order).toEqual({ "boss-os": ["seq", "westpeek"], "west-peek": ["westpeek", "seq"] });
+    expect(pool.keys.westpeek).toMatchObject({ secret: "WP_ANTHROPIC_API_KEY", warnCents: 7500, stopCents: 10000, heldBy: ["west-peek", "network-os"] });
+    expect(pool.order).toEqual({ "boss-os": ["seq", "westpeek"], "west-peek": ["westpeek", "seq"], "network-os": ["westpeek"] });
     expect(stepUpFor(3).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet"]);
     expect(stepUpFor(3, { deal: true }).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet", "claude_api:sonnet"]);
     // Every step resolves to a real model id, and the retired gemini-2.5-flash is nowhere in the file.

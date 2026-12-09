@@ -167,8 +167,8 @@ describe("the machine door (West Peek Network OS: Bearer BOSS_LEDGER_TOKEN, pric
   it("the right token reads the gate and writes a row priced from chains.json, its own cents ignored, source and id forced", async () => {
     const gate = await call("/claude-api", { headers: { authorization: `Bearer ${TOKEN}` } });
     expect(gate.status).toBe(200);
-    // No scope: Boss OS's answer (her own key), so a West Peek OS build that still spends her key meets its cap.
-    expect((await gate.json<any>()).data).toMatchObject({ scope: "boss-os", key: "seq", totalCents: 0, stopCents: 20000, allow: true });
+    // No scope: the machine is Network OS, which holds only West Peek's key, so it reads that key's $100 cap.
+    expect((await gate.json<any>()).data).toMatchObject({ scope: "network-os", key: "westpeek", totalCents: 0, stopCents: 10000, warnCents: 7500, allow: true });
     // 10,000 in x 0.1 + 2,000 out x 0.5 = 2,000 micros of a dollar = 0.2 cents (Haiku 5.5 in chains.json).
     expect((await spend([nrow({ id: "call-priced-1", cents: 0, source: "ai-run" })])).status).toBe(201);
     expect(await rows()).toEqual([{ id: "network-os:call-priced-1", source: "network-os", model: "claude-haiku-5-5", cents: 0.2 }]);
@@ -406,6 +406,23 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
   it("West Peek OS marks its own key out of credit through the machine door, and its gate moves to her key", async () => {
     expect((await spend([{ id: "wp-credit-out-1", at: Date.now() - 1000, key: "westpeek", stop: "CLAUDE_API_CREDIT_OUT" }])).status).toBe(201);
     expect((await gate("west-peek")).data).toMatchObject({ key: "seq", stop: "CLAUDE_API_KEY_FAILOVER", failover: { from: "westpeek", why: "CLAUDE_API_CREDIT_OUT" } });
+  });
+
+  it("Network OS (its Pages secret is the West Peek key) counts on West Peek's $100 cap, never hers, and at it is refused, not moved", async () => {
+    await setSetting(env.DB, "claude_api_cap_enforced", "true");
+    const base = { at: Date.now() - 1000, model: "claude-haiku-5-5", inTokens: 10_000, outTokens: 2_000 };
+    expect((await spend([{ ...base, id: "nos-nokey-001" }])).status).toBe(201);
+    expect(await env.DB.prepare(`SELECT key_id FROM claude_api_ledger WHERE id = 'network-os:nos-nokey-001'`).first("key_id")).toBe("westpeek");
+    expect((await claudeApiState(env.DB, Date.now(), "seq")).totalCents).toBe(0);
+    expect((await claudeApiState(env.DB, Date.now(), "westpeek")).totalCents).toBe(0.2);
+    // A credit-out row with no key marks West Peek's key, never hers.
+    expect((await spend([{ id: "nos-credit-001", at: Date.now() - 1000, stop: "CLAUDE_API_CREDIT_OUT" }])).status).toBe(201);
+    expect((await claudeApiState(env.DB, Date.now(), "seq")).creditOut).toBe(false);
+    expect((await gate()).data).toMatchObject({ scope: "network-os", allow: false, key: null, stop: "CLAUDE_API_CREDIT_OUT" });
+    await env.DB.exec("DELETE FROM claude_api_ledger;");
+    await seedKey("westpeek", 10000);
+    // Her key is free, but Network OS does not hold it: refused, never a call on her key.
+    expect((await gate()).data).toMatchObject({ scope: "network-os", allow: false, key: null, stop: "CLAUDE_API_CAP", failover: null });
   });
 
   it("the machine is treated as lying: an unknown key, any other stop, or an unknown scope is refused and writes nothing", async () => {

@@ -2,8 +2,8 @@
  * /api/boss/model-ledger — the Mac's way into the model ledger (router/modelLedger.ts). Behind the session like every
  * /api/boss route: the Mac's ledger client (scripts/ops/lib/model-ledger.mjs) signs in with the vault's passcode.
  *
- *   GET  /claude-api[?scope=] the pool's answer for a scope (boss-os, the default for everyone; west-peek, asked for
- *                             by West Peek OS): which key, each key's total and cap, the switch, any stop
+ *   GET  /claude-api[?scope=] the pool's answer for a scope (boss-os with a session; network-os for the machine;
+ *                             west-peek, asked for by West Peek OS): which key, each key's totals and caps, any stop
  *   POST /claude-api/spend    { rows: SpendRow[] }   any-model, ai-run and talk spend (idempotent by id)
  *   POST /calls               { rows: CallRow[] }    answered calls by lane and kind (the Monday line)
  *   POST /cloudflare-usage    { account, neuronsByDay }  Workers AI neurons per UTC day, from Cloudflare's analytics
@@ -12,8 +12,9 @@
  * GET /claude-api and POST /claude-api/spend only. Its rows send tokens and a model, never cents: the price comes from
  * chains.json here, the source is always "network-os" and every id is prefixed "network-os:", so a leaked token can add
  * spend (which only stops the API lane sooner) but can never lower, hide or pre-empt another source's row. A row
- * names its pool key ("westpeek" for West Peek's own key; no key counts on "seq", her own key, the side that stops
- * sooner); a 0-cent row with stop CLAUDE_API_CREDIT_OUT marks that key out of credit for its month (again: sooner).
+ * names its pool key; no key is "westpeek", the key Network OS holds (its Pages secret since 9 Dec 2026), so its
+ * calls count on West Peek's own $100 cap, never hers. A 0-cent row with stop CLAUDE_API_CREDIT_OUT marks that key
+ * out of credit for its month (it can only stop the lane sooner).
  *
  * Every row is checked as if its sender lied: a negative or huge amount, a future time, an unknown lane or account
  * is refused whole, so a bad caller can never lower the month's total. Nothing here deletes a spend row.
@@ -34,6 +35,9 @@ const MAX_ROWS = 500;
 /** The two paths index.ts lets past the session when a Bearer is sent; the check is the middleware below. */
 export const LEDGER_MACHINE_PATHS: ReadonlySet<string> = new Set(["/api/model-ledger/claude-api", "/api/model-ledger/claude-api/spend"]);
 export const MACHINE_SOURCE = "network-os";
+/** Network OS's pool scope and key: its ANTHROPIC_API_KEY Pages secret is the West Peek key (9 Dec 2026). */
+export const MACHINE_SCOPE = "network-os";
+export const MACHINE_KEY = "westpeek";
 /**
  * How much one leaked token can add (follow-up to the door, 4 Dec 2026): a Network OS request carries at most
  * MACHINE_MAX_ROWS rows, each a real-sized call (in and out tokens bounded), and the source adds at most
@@ -83,7 +87,7 @@ export function machineSpendRow(r: Record<string, unknown> | null): SpendRow | s
   // The sender's own id is held to the ledger's rule before the prefix, so "x" never passes as "network-os:x".
   if (typeof r.id !== "string" || !/^[A-Za-z0-9_.:-]{8,100}$/.test(r.id)) return "id must be 8-100 letters, digits or _.:-";
   // An unknown key passes through to spendRowProblem, which refuses it with the pool's list.
-  const key = r.key == null ? "seq" : String(r.key);
+  const key = r.key == null ? MACHINE_KEY : String(r.key);
   if (r.stop != null) {
     if (r.stop !== CLAUDE_API_POOL.creditStop) return `stop is only ${CLAUDE_API_POOL.creditStop}`;
     return { id: `${MACHINE_SOURCE}:${r.id}`, at: r.at as number, source: MACHINE_SOURCE, cents: 0, costKnown: true, key, stop: CLAUDE_API_POOL.creditStop,
@@ -110,9 +114,9 @@ async function rowsOf(c: { req: { json: () => Promise<unknown> } }): Promise<unk
 }
 
 modelLedger.get("/claude-api", async (c) => {
-  // No scope is Boss OS's answer (her own key only), for the machine too: a West Peek OS build that has not yet asked
-  // for scope=west-peek still spends and posts on her own key, so it must keep meeting that key's cap.
-  const scope = c.req.query("scope") ?? "boss-os";
+  // No scope: the machine is West Peek Network OS, which holds only the West Peek key (network-os: that key's cap,
+  // never a move onto hers); a session is Boss OS (her own key).
+  const scope = c.req.query("scope") ?? (isMachine(c) ? MACHINE_SCOPE : "boss-os");
   if (!POOL_SCOPES.includes(scope)) throw badRequest(`scope must be one of ${POOL_SCOPES.join(", ")}`);
   const g = await claudeApiGate(c.env.DB, Date.now(), scope);
   const keys = Object.fromEntries(Object.entries(g.states).map(([id, st]) => [id, {

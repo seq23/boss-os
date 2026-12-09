@@ -164,9 +164,10 @@ export function macLedger(env = process.env, deps = {}) {
       const creditOut = g?.creditOut === true;
       if (total !== null) save({ gate: { at: now(), month: g.month, totalCents: total, enforced: g.enforced === true, creditOut, ...cap } });
       // Boss OS's own no (a credit-out key, a pool stop) stands even when the Mac's count would say yes.
-      if (g?.allow === false && g?.stop) {
-        note(`gate from=boss-os allow=false stop=${g.stop} total_cents=${total}`);
-        return { allow: false, warn: total !== null && Number.isFinite(cap.warnCents) && total >= cap.warnCents, key: "seq", stop: g.stop, line: String(g.line ?? `NAMED STOP [${g.stop}]`), totalCents: total, enforced: g?.enforced === true, from: "boss-os" };
+      if (g?.allow === false) {
+        const stop = typeof g?.stop === "string" && g.stop ? g.stop : "CLAUDE_API_REFUSED";
+        note(`gate from=boss-os allow=false stop=${stop} total_cents=${total}`);
+        return { allow: false, warn: total !== null && Number.isFinite(cap.warnCents) && total >= cap.warnCents, key: "seq", stop, line: String(g.line ?? `NAMED STOP [${stop}] Boss OS said no`), totalCents: total, enforced: g?.enforced === true, from: "boss-os" };
       }
       const d = capDecision({ totalCents: total === null ? null : total + pendingCents(), enforced: g?.enforced === true, creditOut, ...cap });
       note(`gate from=boss-os allow=${d.allow} total_cents=${total} enforced=${g?.enforced === true}`);

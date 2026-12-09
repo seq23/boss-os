@@ -7,10 +7,10 @@
     "stop": "CLAUDE_API_CAP", "creditStop": "CLAUDE_API_CREDIT_OUT", "failover": "CLAUDE_API_KEY_FAILOVER", "unreachable": "CLAUDE_API_KEY_UNREACHABLE",
     "keys": {
       "seq":      { "account": "her own Anthropic login", "secret": "ANTHROPIC_API_KEY", "heldBy": ["boss-os", "west-peek"], "warnCents": 15000, "stopCents": 20000, "cycleStartDay": 27, "dollarsSetting": "claude_api_cap_dollars", "maxDollars": 500 },
-      "westpeek": { "account": "the West Peek Anthropic login", "secret": "WP_ANTHROPIC_API_KEY", "heldBy": ["west-peek"], "warnCents": 7500, "stopCents": 10000, "cycleStartDay": 9, "dollarsSetting": "claude_api_cap_dollars_westpeek", "maxDollars": 100 }
+      "westpeek": { "account": "the West Peek Anthropic login", "secret": "WP_ANTHROPIC_API_KEY", "heldBy": ["west-peek", "network-os"], "warnCents": 7500, "stopCents": 10000, "cycleStartDay": 9, "dollarsSetting": "claude_api_cap_dollars_westpeek", "maxDollars": 100 }
     },
-    "order": { "boss-os": ["seq", "westpeek"], "west-peek": ["westpeek", "seq"] },
-    "westPeekSide": "WP_ANTHROPIC_API_KEY lives only in the west-peek-os vault and Worker (boss-os vault:run strips WP_ names), so Boss OS never reads it: a Boss OS caller at seq's stop gets CLAUDE_API_KEY_UNREACHABLE, never a call on the West Peek key. West Peek OS spends the westpeek key, posts its rows to the Boss OS ledger through the machine door with key \"westpeek\", and reads its pool answer from GET /api/boss/model-ledger/claude-api?scope=west-peek."
+    "order": { "boss-os": ["seq", "westpeek"], "west-peek": ["westpeek", "seq"], "network-os": ["westpeek"] },
+    "westPeekSide": "WP_ANTHROPIC_API_KEY lives only in the west-peek-os vault and Worker (boss-os vault:run strips WP_ names), so Boss OS never reads it: a Boss OS caller at seq's stop gets CLAUDE_API_KEY_UNREACHABLE, never a call on the West Peek key. West Peek OS spends the westpeek key, posts its rows to the Boss OS ledger through the machine door with key \"westpeek\", and reads its pool answer from GET /api/boss/model-ledger/claude-api?scope=west-peek. West Peek Network OS (a Pages app whose ANTHROPIC_API_KEY secret is the West Peek key since 9 Dec 2026) is the network-os scope: it holds only the West Peek key, so its machine rows count there and at that key's stop it is refused, never moved."
   },
   "lanes": {
     "claude_seat":     { "company": "anthropic",  "where": "anywhere", "pay": "plan",  "how": "claude CLI on her Mac login; off the Mac only with CLAUDE_CODE_OAUTH_TOKEN (vault ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)" },
