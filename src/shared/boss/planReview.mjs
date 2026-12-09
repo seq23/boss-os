@@ -14,6 +14,9 @@
  *   - `## Constraints`: one `- ` line per constraint, each citing its source;
  *   - `## Daily flow` and `## Growth`: one `- <area or agent>: <text>` line per owned area and agent;
  *   - `## Inputs` (strategy plans): one `- <name>: <value>` line per input;
+ *   - `## Items` (when present): one `- <item>: size <S|M|L|words>; ETA <N>h; due <date>; reason <why>` line
+ *     per piece of work. Each states its size and an ETA in hours; an item under one day (24h) due
+ *     later than tomorrow needs a `reason` (lesson of 4 Dec 2026, slow delivery and wrong timelines, seen 6 times);
  *   - `## Glossary`: one `- <ABBR>: <meaning>` line per abbreviation not spelled out in the text.
  *
  * Result: `fails` (the plan may not go to her) and `questions` (go to her as questions, never as
@@ -24,6 +27,37 @@ import { BUSINESS_MAP } from "./businessMap.mjs";
 import { PLAYBOOK_FIELDS } from "./growth/roster.mjs";
 import RULES from "./rules.json" with { type: "json" };
 
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const dayNumber = (y, m, d) => Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+/** A day number for the first date in `s` (2026-12-04 or 4 Dec 2026), or null. */
+export function dateIn(s) {
+  const iso = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(s);
+  if (iso) return dayNumber(+iso[1], +iso[2], +iso[3]);
+  const w = new RegExp(`\\b(\\d{1,2}) (${MONTH}) (\\d{4})\\b`, "i").exec(s);
+  return w ? dayNumber(+w[3], MONTHS.indexOf(w[2].slice(0, 3).toLowerCase()) + 1, +w[1]) : null;
+}
+/** The ETA in hours stated in `s` ("ETA 3h", "ETA: 2 days" = 48), or null. */
+export function etaHours(s) {
+  const m = /\beta\b[:\s]*~?\s*(\d+(?:\.\d+)?)\s*(h|hr|hrs|hours?|d|days?)\b/i.exec(s);
+  return m ? Number(m[1]) * (/^d/i.test(m[2]) ? 24 : 1) : null;
+}
+/**
+ * Problems with one plan item line: no size, no ETA in hours, or an under-one-day item due after
+ * tomorrow with no stated reason. `today` is a Date (default now).
+ */
+export function itemProblems(line, today = new Date()) {
+  const out = [];
+  const hours = etaHours(line);
+  if (!/\bsize\b[:\s]+\S/i.test(line)) out.push("no size (write `size S`, `M` or `L`, or in words)");
+  if (hours === null) out.push("no ETA in hours (write `ETA 3h`)");
+  // The due date is the one after the last `due`, never a date named in the item itself ("the 20 Dec 2026 launch").
+  const due = dateIn(/.*\bdue\b[:\s]*(.*)$/i.exec(line.replace(/\breason\b.*$/i, ""))?.[1] ?? "");
+  const todayN = dayNumber(today.getUTCFullYear(), today.getUTCMonth() + 1, today.getUTCDate());
+  const reason = /\b(?:reason|because)\b[:\s]+(?!(?:tbd|tbc|todo|none|n\/a)\b)\S{3}/i.test(line);
+  if (hours !== null && hours < 24 && due !== null && due > todayN + 1 && !reason) out.push(`under a day (${hours}h) but due after tomorrow with no reason (write \`reason <why>\` or schedule it by tomorrow)`);
+  return out;
+}
+
 /** The inputs every strategy plan fills: the growth playbook's fields, the repo's one strategy shape. */
 export const STRATEGY_INPUTS = Object.freeze([...PLAYBOOK_FIELDS]);
 /**
@@ -33,7 +67,7 @@ export const STRATEGY_INPUTS = Object.freeze([...PLAYBOOK_FIELDS]);
  * teach everyone to ignore the check.
  */
 export const NOT_ABBREVIATIONS = Object.freeze([
-  "OK", "TEST", "AM", "PM", "MISSING", "TBD", "TBC", "TODO",
+  "OK", "ETA", "TEST", "AM", "PM", "MISSING", "TBD", "TBC", "TODO",
   "A", "NO", "NOT", "ONE", "TWO", "ALL", "AND", "THE", "FOR", "OFF", "ON", "OR", "IS", "IT", "IN", "OF", "TO",
   "BE", "DO", "NOW", "YES", "STOP", "LIVE", "DONE", "HER", "SHE", "HE", "WHY", "WHAT", "HOW", "NEW", "PASS",
   "FAIL", "ONLY", "MUST", "EVER", "EACH", "BAR", "REAL", "GET", "POST", "PUT", "SET", "RUN", "SEND", "SENT",
@@ -135,7 +169,7 @@ export function undefinedAbbreviations(md) {
  * Review one plan. `map` is the business map (the live one by default).
  * Returns `{ fails, questions, owner, kind }`; the plan passes when `fails` is empty.
  */
-export function reviewPlan(md, { map = BUSINESS_MAP } = {}) {
+export function reviewPlan(md, { map = BUSINESS_MAP, today = new Date() } = {}) {
   const fails = [];
   const questions = [];
   const body = String(md ?? "");
@@ -188,5 +222,8 @@ export function reviewPlan(md, { map = BUSINESS_MAP } = {}) {
       }
     }
   }
+
+  // 5. Every work item states its size and an ETA in hours; an under-one-day item is not parked past tomorrow unexplained.
+  for (const item of bullets(sections.items)) for (const p of itemProblems(item, today)) fails.push(`item "${item.slice(0, 60)}": ${p}.`);
   return { fails, questions, owner, kind };
 }
