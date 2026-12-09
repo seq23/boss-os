@@ -393,6 +393,39 @@
    ]
   },
   {
+   "id": "one-model-order",
+   "checkpoint": "spend",
+   "rule": "Every repo's model calls follow the one model order, boss-os src/shared/models/chains.json (lanes, models, fallbacks, the capped Claude API pool); no repo types its own order or model id. Boss OS holds it by its AI-boundary scan; every other repo by search-loop's model-call-check in its own checks.",
+   "words": "make sure the model fallback plan is turned on sytem wide (9 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/validate/no-direct-provider-calls.mjs",
+     "marker": "no-direct-provider-calls"
+    },
+    {
+     "by": "code",
+     "where": "~/GitHub/search-loop/bin/model-call-check.mjs",
+     "marker": "model-call-check",
+     "optional": true
+    }
+   ]
+  },
+  {
+   "id": "westpeek-on-westpeek-usage",
+   "checkpoint": "spend",
+   "rule": "All West Peek OS, West Peek Productions and Top Barz Claude work runs on the West Peek account's own plan token and API key, never a silent fallback to her own login: with the token missing, the run stops by name (WP_SEAT_TOKEN_MISSING); the API key moves to hers only as the pool's named failover.",
+   "words": "the work needs to all flow via the info@westpeek usage (9 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/west-peek-os/scripts/lib/vault-env.mjs",
+     "marker": "WP_SEAT_TOKEN_MISSING",
+     "optional": true
+    }
+   ]
+  },
+  {
    "id": "cloudflare-overage",
    "checkpoint": "spend",
    "rule": "Cloudflare overage up to $10 a month is fine; over: tell her that day.",
@@ -770,6 +803,17 @@
     "cheapest-capable-model",
     "simplest-thing-that-works"
    ],
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "site-from-meaning",
+   "checkpoint": "always",
+   "rule": "Which site or property an inbound email is about is decided by a model reading the whole email; who sent it and which address it came to are hints only, never the decision.",
+   "words": "any email i send it needs to read and be intelligent and figure out which site we are referring to it doesnt matter who emails about what site (9 Dec 2026)",
    "enforce": [
     {
      "by": "model"
