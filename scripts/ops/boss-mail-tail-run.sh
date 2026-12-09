@@ -63,7 +63,7 @@ WATCHDOG=$!
 FINISHER=$!
 wait "$AGENT"; RC=$?
 kill "$WATCHDOG" "$FINISHER" 2>/dev/null
-echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) agent rc=$RC log=$TAIL_LOG" >> "$REPORT_LOG"
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) agent rc=$RC log=$TAIL_LOG $(grep -m1 -E '^seat: ' "$TAIL_LOG" 2>/dev/null || echo 'seat: unknown (no seat line in the log)')" >> "$REPORT_LOG"
 
 STATE="$(node "$LIB" state "$REPORT_FILE" 2>/dev/null || echo missing)"
 if [ "$STATE" != "complete" ]; then
