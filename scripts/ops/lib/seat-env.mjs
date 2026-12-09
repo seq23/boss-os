@@ -42,12 +42,21 @@ export function seatEnv(source = process.env) {
 }
 
 /**
- * OFF THE MAC, HER PLAN TOKEN (model plan draft 3, her yes 4 Dec 2026).
+ * HER PLAN TOKEN FIRST, ON THE MAC TOO (her words 9 Dec 2026: "My recommendation is to tie each system to its own
+ * account so the sign-in stops deciding: Boss OS on the seq.taylor token, which is already in the vault, and West
+ * Peek OS on a West Peek plan token." — "yes do this now").
  *
- * On her Mac the CLI runs on her login, so `seatEnv` strips every override, the plan token included. A Cloudflare
- * container or a GitHub job has no Mac login: there the child gets exactly one auth name, `CLAUDE_CODE_OAUTH_TOKEN`,
- * read from the vault name `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN` (or an already-set `CLAUDE_CODE_OAUTH_TOKEN`). That
- * token is her Claude plan, never the API: `ANTHROPIC_API_KEY` and every other override stay stripped.
+ * Until 9 Dec the Mac ran every seat on whatever account the Mac's Claude Code was signed into; that day the Mac was
+ * signed into the West Peek account and every Boss OS seat silently billed West Peek's plan. Now a seat run gets
+ * exactly one auth name, `CLAUDE_CODE_OAUTH_TOKEN`, read from the vault name `ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN` (her
+ * seq.taylor plan, `claude setup-token`, saved 28 Nov 2026) or an already-set `CLAUDE_CODE_OAUTH_TOKEN`, on the Mac and
+ * off it. Only when there is no token does the Mac fall back to its login; off the Mac there is then no seat (null).
+ * `ANTHROPIC_API_KEY` and every other override stay stripped either way.
+ *
+ * NOT FOR CONNECTOR RUNS. Proven 9 Dec 2026 on the Mac: a `claude -p` run on the token loads no claude.ai connectors
+ * (its init event lists none; the same run on the login lists them). A run that reads Gmail, Calendar or Drive through
+ * a connector (duty-kit's askClaudeJson, credential-check's connector probe, kdp-signin's Gmail read) keeps `seatEnv`,
+ * the login, and says so where it spawns.
  */
 export const PLAN_TOKEN_NAMES = Object.freeze(["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN"]);
 
@@ -56,19 +65,58 @@ export function onMac(env = process.env, platform = process.platform) {
   return platform === "darwin" && !env.GITHUB_ACTIONS && !env.CI && env.BOSS_RUNNER !== "container";
 }
 
-/** The plan token off the Mac, or null. */
+/** Her plan token, or null. */
 export function planToken(source = process.env) {
   for (const name of PLAN_TOKEN_NAMES) if (typeof source[name] === "string" && source[name].trim()) return source[name].trim();
   return null;
 }
 
+/** What a seat run authenticates as: "plan token", "Mac login" (Mac, no token) or null (off the Mac, no token). */
+export function seatAuth(source = process.env, { mac = onMac(source) } = {}) {
+  if (planToken(source)) return "plan token";
+  return mac ? "Mac login" : null;
+}
+
 /**
- * The child environment for a `claude -p` seat run: her login on the Mac (no auth name at all); off the Mac her plan
- * token as `CLAUDE_CODE_OAUTH_TOKEN`, or null when there is none (the caller skips the lane by name).
+ * The child environment for a `claude -p` seat run: her plan token as `CLAUDE_CODE_OAUTH_TOKEN` whenever there is one;
+ * with none, the Mac login on the Mac (no auth name at all) and null off it (the caller skips the lane by name).
  */
 export function planSeatEnv(source = process.env, { mac = onMac(source) } = {}) {
   const env = seatEnv(source);
-  if (mac) return env;
   const token = planToken(source);
-  return token ? { ...env, CLAUDE_CODE_OAUTH_TOKEN: token } : null;
+  if (token) return { ...env, CLAUDE_CODE_OAUTH_TOKEN: token };
+  return mac ? env : null;
 }
+
+/** The one log line a seat run writes, so its log says which account paid: `seat: plan token` / `seat: Mac login`. */
+export function seatLine(source = process.env, opts) {
+  return `seat: ${seatAuth(source, opts) ?? "none (off the Mac with no plan token)"}`;
+}
+
+/**
+ * `node scripts/ops/lib/seat-env.mjs run -- <cmd> [args...]`: the shell scripts' way onto the same rule. Run under
+ * vault:run (so the token is in the parent), it writes the seat line to stderr, runs <cmd> with `planSeatEnv`, passes
+ * SIGTERM/SIGINT/SIGHUP on to it and exits with its code. No seat (off the Mac, no token) is exit 3, NAMED STOP [NO_SEAT].
+ */
+async function main(argv) {
+  const sep = argv.indexOf("--");
+  if (argv[0] !== "run" || sep < 0 || sep === argv.length - 1) {
+    console.error("usage: node scripts/ops/lib/seat-env.mjs run -- <command> [args...]");
+    process.exit(2);
+  }
+  const env = planSeatEnv(process.env);
+  if (!env) {
+    console.error(`NAMED STOP [NO_SEAT] ${seatLine(process.env)}`);
+    process.exit(3);
+  }
+  console.error(seatLine(process.env));
+  const { spawn } = await import("node:child_process");
+  const { constants } = await import("node:os");
+  const [cmd, ...args] = argv.slice(sep + 1);
+  const child = spawn(cmd, args, { stdio: "inherit", env });
+  for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => child.kill(sig));
+  child.on("error", (e) => { console.error(`NAMED STOP [SEAT_START_FAILED] ${cmd}: ${e.code ?? e.message}`); process.exit(127); });
+  child.on("exit", (code, signal) => process.exit(code ?? 128 + (constants.signals[signal] ?? 0)));
+}
+
+if (process.argv[1] && import.meta.url === (await import("node:url")).pathToFileURL(process.argv[1]).href) await main(process.argv.slice(2));

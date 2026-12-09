@@ -563,7 +563,8 @@ describe("the 22 Oct 2026 repairs stay repaired", () => {
     // A finished agent is ended once its stream's result event lands, so the report never waits on it.
     const run = readFileSync(path.join(ROOT, "scripts/ops/boss-mail-tail-run.sh"), "utf8");
     expect(run).toMatch(/grep -q '"type":"result"' "\$TAIL_LOG"[\s\S]{0,120}pkill -TERM -P "\$AGENT"[\s\S]{0,40}kill "\$AGENT"/);
-    expect(run).toContain('exec "$CLAUDE" -p');
+    // On the seq.taylor plan token through the seat runner, which passes the watchdog's SIGTERM on (9 Dec 2026).
+    expect(run).toMatch(/exec node scripts\/vault\/vault\.mjs run -- node scripts\/ops\/lib\/seat-env\.mjs run -- "\$CLAUDE" -p/);
   });
 
   it("one morning email (23 Oct 2026): Zora's audit and Toni's locks send nothing; Toni sends only money at risk", () => {

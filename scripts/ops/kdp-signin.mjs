@@ -112,6 +112,7 @@ export function otpIn(text) {
  * Locked to kdp-signin-permissions.json (search and read mail, nothing else; lib/claude-lock.mjs). A
  * call that list refuses answers `REFUSED_ANSWER`, never a code and never "none", so the sign-in stops
  * by name instead of polling a mailbox it is not allowed to read.
+ * STAYS ON THE MAC LOGIN, NOT THE PLAN TOKEN (9 Dec 2026): a token run loads no claude.ai connectors (seat-env.mjs).
  */
 export const REFUSED_ANSWER = "NAMED STOP [PERMISSION_DENIED]";
 export function gmailAnswer(stream) {

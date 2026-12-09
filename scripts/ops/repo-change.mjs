@@ -50,7 +50,7 @@ import { generateRunbook, readWranglerToml, readWranglerJson, mayRunFromRunbook,
 import { vaultLookup, envForRepoRun } from "../lib/vault-env.mjs";
 import { servicePracticesBlock } from "../../src/shared/boss/service/practices.mjs";
 import { waitDetail, threeParts, missingSecretLine } from "../../src/shared/boss/service/waits.mjs";
-import { seatEnv } from "./lib/seat-env.mjs";
+import { planSeatEnv, seatEnv, seatLine } from "./lib/seat-env.mjs";
 import { lockedArgs, refusals } from "./lib/claude-lock.mjs";
 import { refsIn } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
@@ -297,13 +297,15 @@ function phasePrompt(phase, vars) {
 
 function spawnClaude({ phase, prompt, cwd, log, model, maxTurns, timeoutMin }) {
   return new Promise((resolve) => {
-    appendFileSync(log, `\n=== ${phase} starting ${new Date().toISOString()} model=${model} max-turns=${maxTurns} timeout=${timeoutMin}m cwd=${cwd}\n`);
+    appendFileSync(log, `\n=== ${phase} starting ${new Date().toISOString()} model=${model} max-turns=${maxTurns} timeout=${timeoutMin}m cwd=${cwd} ${seatLine(process.env)}\n`);
     if (DRY) { appendFileSync(log, "DRY RUN — claude not invoked\n"); return resolve({ rc: 0, timedOut: false, code: 0, out: "", err: "", isError: false }); }
     /*
      * ON HER SEAT, NEVER ON AN API KEY. This process runs under `vault:run`, so `process.env` carries
      * ANTHROPIC_API_KEY; handed to the CLI it overrides her login, disables the claude.ai connectors,
      * and bills an account with no credit ("Credit balance is too low", 21 Sep 2026 — both of her
      * first jobs died in 3 s). `seatEnv` strips every ANTHROPIC_* / CLAUDE_* auth override.
+     * ON THE SEQ.TAYLOR PLAN TOKEN, MAC INCLUDED (her words 9 Dec 2026: "Boss OS on the seq.taylor token"):
+     * `planSeatEnv` hands the CLI that one token and nothing else; the Mac login only when no token exists.
      */
     /*
      * THE LOG CARRIES THE TRANSCRIPT. 21 Sep 2026: a build that had committed, pushed and opened
@@ -319,7 +321,7 @@ function spawnClaude({ phase, prompt, cwd, log, model, maxTurns, timeoutMin }) {
      * `land` is found on PATH (the folder LAND lives in), so its allow rule names no home path.
      */
     const child = spawn(CLAUDE, ["-p", prompt, "--model", model, "--max-turns", String(maxTurns), ...lockedArgs("builder"), "--output-format", "stream-json", "--verbose"], {
-      cwd, env: { ...seatEnv(process.env), PATH: `${dirname(LAND)}:${process.env.PATH ?? ""}` }, stdio: ["ignore", "pipe", "pipe"],
+      cwd, env: { ...(planSeatEnv(process.env) ?? seatEnv(process.env)), PATH: `${dirname(LAND)}:${process.env.PATH ?? ""}` }, stdio: ["ignore", "pipe", "pipe"],
     });
     let raw = "";
     let timedOut = false;

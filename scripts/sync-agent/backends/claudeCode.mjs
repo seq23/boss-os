@@ -34,6 +34,20 @@
 import { detectUsageLimit } from "../../lib/seat-usage-limit.mjs";
 import { seatFailureReason } from "../../lib/seat-failure-reason.mjs";
 import { childEnv } from "../runner.mjs";
+import { planToken } from "../../ops/lib/seat-env.mjs";
+
+/**
+ * THE CHILD'S ENVIRONMENT: the allowlist, plus her seq.taylor plan token when the vault carries it (her words
+ * 9 Dec 2026: "Boss OS on the seq.taylor token"), so the Mac's sign-in no longer decides which plan pays. A Claude
+ * in Chrome run keeps the Mac login: the browser extension pairs with the signed-in claude.ai account, which a
+ * `claude setup-token` token is not (a token run loads no claude.ai connectors, proven on the Mac 9 Dec 2026).
+ */
+export function executorEnv(envelope, source = {}) {
+  const env = childEnv(source);
+  if (envelope?.browser === "chrome") return env;
+  const token = planToken(source);
+  return token ? { ...env, CLAUDE_CODE_OAUTH_TOKEN: token } : env;
+}
 
 /** Tools this backend may never use, spelled the way the CLI spells them. */
 export const DENIED_TOOLS = [
@@ -152,7 +166,7 @@ export async function claudeCodeExecutor({ envelope, prompt, cwd }, { spawnImpl,
 
   const child = spawn(binary, args, {
     cwd,
-    env: childEnv(typeof process === "undefined" ? {} : process.env),
+    env: executorEnv(envelope, typeof process === "undefined" ? {} : process.env),
     stdio: ["pipe", "pipe", "pipe"],
   });
 

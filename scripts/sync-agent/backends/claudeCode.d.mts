@@ -26,6 +26,8 @@ export function claudeCodeExecutor(
   },
 ): Promise<ExecutorResult & { session_id?: string | null; delivers: Record<string, unknown> | null }>;
 export function defaultReadDelivers(cwd: string): Promise<string | null>;
+/** The CLI child's environment: the allowlist plus her plan token (never for a Chrome run). */
+export function executorEnv(envelope: Envelope | null | undefined, source?: Record<string, string | undefined>): Record<string, string>;
 export function describeAuth(source?: Record<string, string | undefined>): {
   mode: "api_key" | "owner_session";
   ok: boolean;

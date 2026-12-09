@@ -170,13 +170,14 @@ describe("readAnyModel walks the kind's order", () => {
 describe("the seats run on her plans, never bill and never get a tool", () => {
   const ok = (seen: any) => (_bin: string, args: string[], opts: any) => { seen.args = args; seen.opts = opts; return { status: 0, stdout: `${JSON.stringify({ type: "result", result: "answer" })}\n` }; };
 
-  it("on the Mac, Claude runs one tool-less turn on her login with no auth name at all", () => {
+  it("on the Mac, Claude runs one tool-less turn on her plan token, never the API key", () => {
     const seen: any = {};
     const env = { ANTHROPIC_API_KEY: "sk-test", ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "plan", HOME: "/tmp" };
     expect(claudeSeat("p", { env, run: ok(seen), model: "sonnet", mac: true })).toEqual({ text: "answer" });
     expect(seen.args).toEqual(expect.arrayContaining(["--max-turns", "1", "--permission-mode", "dontAsk", "--model", "sonnet"]));
     expect(seen.args.join(" ")).toContain("text-only-permissions.json");
-    expect(Object.keys(seen.opts.env).filter((k) => /ANTHROPIC|CLAUDE_CODE_OAUTH/.test(k))).toEqual([]);
+    expect(Object.keys(seen.opts.env).filter((k) => /ANTHROPIC/.test(k))).toEqual([]);
+    expect(seen.opts.env.CLAUDE_CODE_OAUTH_TOKEN).toBe("plan");
     expect(seen.opts.input).toBe("p");
   });
 
@@ -189,12 +190,22 @@ describe("the seats run on her plans, never bill and never get a tool", () => {
     let ran = false;
     expect(claudeSeat("p", { env: { PATH: "/bin" }, run: () => { ran = true; return { status: 0 }; }, mac: false })).toMatchObject({ skipped: true });
     expect(ran).toBe(false);
-    expect(planSeatEnv({ CLAUDE_CODE_OAUTH_TOKEN: "t" }, { mac: true })).toEqual({});
+    // On the Mac too the token wins over the login (her words 9 Dec 2026: "Boss OS on the seq.taylor token").
+    expect(planSeatEnv({ CLAUDE_CODE_OAUTH_TOKEN: "t" }, { mac: true })).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: "t" });
+  });
+
+  it("on the Mac with no plan token, Claude falls back to the Mac login, still without the API key", () => {
+    const env = { ANTHROPIC_API_KEY: "sk-test", ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "plan-token", PATH: "/bin" };
+    const login: any = {};
+    expect(claudeSeat("p", { env: { ANTHROPIC_API_KEY: "sk-test", PATH: "/bin" }, run: ok(login), mac: true })).toEqual({ text: "answer" });
+    expect(login.opts.env).toEqual({ PATH: "/bin" });
+    // A failed run names which account it ran on.
+    expect(claudeSeat("p", { env, run: () => ({ status: 1, stdout: "" }), mac: true }).why).toMatch(/plan token/);
   });
 
   it("a failed or refused Claude run says why", () => {
-    expect(claudeSeat("p", { run: () => ({ status: 1, stdout: "" }), mac: true })).toEqual({ why: "exit 1" });
-    expect(claudeSeat("p", { run: () => ({ error: Object.assign(new Error("x"), { code: "ENOENT" }) }), mac: true })).toEqual({ why: "could not start (ENOENT)" });
+    expect(claudeSeat("p", { env: { PATH: "/bin" }, run: () => ({ status: 1, stdout: "" }), mac: true })).toEqual({ why: "exit 1 (seat: Mac login)" });
+    expect(claudeSeat("p", { env: { PATH: "/bin" }, run: () => ({ error: Object.assign(new Error("x"), { code: "ENOENT" }) }), mac: true })).toEqual({ why: "could not start (ENOENT) (seat: Mac login)" });
   });
 
   it("agy runs read-only in plan mode, bounded so it can never hang a run, credentials stripped", () => {
