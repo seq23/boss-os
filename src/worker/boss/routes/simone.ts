@@ -1,4 +1,6 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { getCookie } from "hono/cookie";
+import { readSession } from "../auth";
 import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
 import { claimSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
@@ -180,13 +182,20 @@ simone.post("/wake", async (c) => {
   return ok(c, { taskId: taskIds[0], taskIds });
 });
 
+/** Follow-ups are read by the errand-reminders job, which signs in with a normal session (bossApi),
+ *  and by machine callers with the token: either door, never neither. */
+async function followupsAllowed(c: Context<{ Bindings: Env; Variables: Vars }>): Promise<boolean> {
+  if (await machineTokenOk(c)) return true;
+  return Boolean(await readSession(c.env, getCookie(c, "boss_session")));
+}
+
 simone.post("/followups/due", async (c) => {
-  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  if (!(await followupsAllowed(c))) throw new AppError(401, "Locked");
   return ok(c, { followups: await dueFollowups(c.env.DB, Date.now()) });
 });
 
 simone.post("/followups/chased", async (c) => {
-  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  if (!(await followupsAllowed(c))) throw new AppError(401, "Locked");
   const b = await c.req.json<{ id?: unknown }>().catch(() => null);
   if (!b || typeof b.id !== "string" || !b.id.trim()) throw badRequest("A follow-up id is required.");
   const chased = await markFollowupChased(c.env.DB, b.id.trim(), Date.now());
