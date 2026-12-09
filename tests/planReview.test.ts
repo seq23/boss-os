@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { constraintSource, ownedBy, reviewPlan, STRATEGY_INPUTS, undefinedAbbreviations } from "../src/shared/boss/planReview.mjs";
+import { constraintSource, etaHours, itemProblems, ownedBy, reviewPlan, STRATEGY_INPUTS, undefinedAbbreviations } from "../src/shared/boss/planReview.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import RULES from "../src/shared/boss/rules.json" with { type: "json" };
 
@@ -111,6 +111,21 @@ describe("plan review", () => {
     expect(reviewPlan(GOOD.replace(/## Inputs[\s\S]*?## Glossary/, "## Glossary"), { map: MAP }).fails.join("\n")).toMatch(/no "## Inputs" section/);
     // A plan that is not a strategy plan is not held to the strategy inputs.
     expect(reviewPlan(GOOD.replace("Kind: strategy", "Kind: build").replace("growth strategy", "growth").replace(/## Inputs[\s\S]*?## Glossary/, "## Glossary"), { map: MAP }).fails).toEqual([]);
+  });
+
+  it("each work item states size and an ETA in hours; an under-one-day item due past tomorrow needs a reason", () => {
+    const today = new Date("2026-12-09T15:00:00Z");
+    const plan = (items: string) => GOOD + `\n## Items\n${items}\n`;
+    const ok = "- Fix the TEST link: size S; ETA 2h; due 2026-12-10\n- Rebuild TEST page: size L; ETA 3 days; due 15 Dec 2026\n- Small TEST tweak: size S; ETA 1h; due 2026-12-14; reason waiting on her yes of 9 Dec 2026";
+    expect(reviewPlan(plan(ok), { map: MAP, today }).fails).toEqual([]);
+    expect(reviewPlan(GOOD, { map: MAP, today }).fails).toEqual([]); // no Items section: nothing to check
+    const r = reviewPlan(plan("- TEST a: ETA 2h\n- TEST b: size S\n- TEST c: size S; ETA 2h; due 2026-12-12\n- TEST d: size S; ETA 2h; due 2026-12-12; reason TBD"), { map: MAP, today });
+    expect(r.fails).toHaveLength(4);
+    expect(r.fails.join("\n")).toMatch(/TEST a.*no size/);
+    expect(r.fails.join("\n")).toMatch(/TEST b.*no ETA in hours/);
+    expect(r.fails.join("\n")).toMatch(/TEST c.*due after tomorrow/);
+    expect(etaHours("ETA: 2 days")).toBe(48);
+    expect(itemProblems("x: size M; ETA 20h", today)).toEqual([]);
   });
 
   it("an empty plan is a failure, never a pass over nothing", () => {

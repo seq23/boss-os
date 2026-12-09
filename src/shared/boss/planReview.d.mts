@@ -4,4 +4,7 @@ export function constraintSource(line: string): string | null;
 export function planSections(md: string): { head: string[]; sections: Record<string, string[]> };
 export function ownedBy(agent: string, map?: any): { agent: string; areas: any[] } | null;
 export function undefinedAbbreviations(md: string): string[];
-export function reviewPlan(md: string, opts?: { map?: any }): { fails: string[]; questions: string[]; owner: string | null; kind: string | null };
+export function reviewPlan(md: string, opts?: { map?: any; today?: Date }): { fails: string[]; questions: string[]; owner: string | null; kind: string | null };
+export function dateIn(s: string): number | null;
+export function etaHours(s: string): number | null;
+export function itemProblems(line: string, today?: Date): string[];
