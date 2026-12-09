@@ -342,6 +342,13 @@ function ThisWeek() {
 
   return (
     <div className="brains" data-testid="growth">
+      {/* Line 1 says what needs her, outside the metrics fold: a phone user sees it without opening anything. */}
+      {data && (
+        <p className="brain-summary" data-testid="growth-summary">
+          {cards ? `${plural(cards, "growth idea")} waiting for you in Decide` : "Nothing needs you here"}
+          {decided + held ? ` · this week ${decided} decided, ${held} held` : " · no decision written yet this week"}
+        </p>
+      )}
       {plan === null ? (
         <p className="brain-summary">Noelle's weekly plan did not load. Try again in a minute.</p>
       ) : plan ? (
@@ -488,10 +495,6 @@ function ThisWeek() {
         <details className="brain-expander noelle-metrics-fold" data-testid="growth-metrics-details">
           <summary>Weekly metrics, queues &amp; past decisions ▾</summary>
           <div className="noelle-metrics-body">
-            <p className="brain-summary" data-testid="growth-summary">
-              {cards ? `${plural(cards, "growth idea")} waiting for you in Decide` : "Nothing needs you here"}
-              {decided + held ? ` · this week ${decided} decided, ${held} held` : " · no decision written yet this week"}
-            </p>
             <p className="brain-hint">Noelle, Director of Growth, runs her weekly expert plan every Sunday (and answers on-demand calls), updates playbooks, and queues Porch &amp; Party's Studio posts, each passed by a fresh reviewer before it goes out. She never spends money or opens a paid account without your yes.</p>
             {data.problems.length > 0 && <p className="brain-hint" data-testid="growth-problems">The Growth roster needs a fix: {data.problems.slice(0, 3).map((p) => p.replace(/NAMED STOP \[[A-Z0-9_]+\]\s*/g, "")).join(" · ")}</p>}
             {data.general.length > 0 && (

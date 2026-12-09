@@ -159,7 +159,12 @@ describe("every scripts/ops job that must run once at a time takes the kernel lo
 });
 
 describe("boss-mail-tail's fix agent holds the kernel lock for its whole life (its old mkdir/pid lock is gone)", () => {
-  /** A copy of the runner's own tree, with a fake agent and a vault runner that does nothing. */
+  /**
+   * A copy of the runner's own tree, with a fake agent that stays at work until the test writes `go` (capped at 30 s).
+   * The vault and seat runners are pass-throughs, so the agent really runs: the lock is held for exactly as long as
+   * the test needs, never for however long the runner's own steps happen to take on a slow CI machine (the old
+   * vault stub ran nothing, so the "working" agent never existed and the lock was only held for ~1 s of node calls).
+   */
   function tailTree() {
     const repo = scratch();
     mkdirSync(join(repo, "scripts/ops/lib"), { recursive: true });
@@ -167,18 +172,26 @@ describe("boss-mail-tail's fix agent holds the kernel lock for its whole life (i
     for (const f of ["boss-mail-tail-run.sh", "lib/flock.sh", "lib/tail-report.mjs", "lib/claude-lock.sh", "lib/permission-denials.mjs", "builder-permissions.json"]) {
       writeFileSync(join(repo, "scripts/ops", f), readFileSync(join(process.cwd(), "scripts/ops", f)));
     }
-    writeFileSync(join(repo, "scripts/vault/vault.mjs"), "console.log('folded');\n");
+    // `vault.mjs run -- <cmd>` and `seat-env.mjs run -- <cmd>` both run <cmd>; the morning-email fold only says "folded".
+    const passThrough = `import { spawnSync } from "node:child_process";
+const cmd = process.argv.slice(process.argv.indexOf("--") + 1);
+if (cmd.some((a) => a.endsWith("boss-mail-tail-report.mjs"))) { console.log("folded"); process.exit(0); }
+process.exit(spawnSync(cmd[0], cmd.slice(1), { stdio: "inherit" }).status ?? 1);
+`;
+    writeFileSync(join(repo, "scripts/vault/vault.mjs"), passThrough);
+    writeFileSync(join(repo, "scripts/ops/lib/seat-env.mjs"), passThrough);
     const state = join(repo, "state");
     mkdirSync(state);
     const report = join(state, "report.txt");
     const claude = join(repo, "fake-claude");
-    writeFileSync(claude, `#!/bin/bash\nsleep 3\nprintf 'subject\\nDone.\\nFRICTION_FIXED: 0\\n' > ${JSON.stringify(report)}\n`, { mode: 0o755 });
+    const go = join(state, "go");
+    writeFileSync(claude, `#!/bin/bash\nfor i in $(seq 600); do [ -e ${JSON.stringify(go)} ] && break; sleep 0.05; done\nprintf 'subject\\nDone.\\nFRICTION_FIXED: 0\\n' > ${JSON.stringify(report)}\n`, { mode: 0o755 });
     const prompt = join(state, "prompt.txt");
     writeFileSync(prompt, "fix it");
     const lock = join(state, ".agent-lock.flock");
     const env = { ...(process.env as Record<string, string>), BOSS_OS_REPO: repo, HOME: repo };
     const args = [join(repo, "scripts/ops/boss-mail-tail-run.sh"), prompt, join(state, "tail.jsonl"), lock, claude, report, "subject", ""];
-    return { state, lock, env, args };
+    return { state, lock, env, args, finish: () => writeFileSync(go, "") };
   }
 
   it("busy while the agent works, a second agent beside it steps aside, and free the moment it ends", async () => {
@@ -189,7 +202,10 @@ describe("boss-mail-tail's fix agent holds the kernel lock for its whole life (i
     const second = spawnSync("/bin/bash", t.args, { env: t.env, encoding: "utf8", timeout: 20000 });
     expect(second.status).toBe(0);
     expect(readFileSync(join(t.state, "report.log"), "utf8")).toMatch(/steps aside/);
-    await done;
+    expect(busy(t.lock), "still held: the agent has not been let finish").toBe("rc=0");
+    t.finish();
+    expect(await done).toBe(0);
+    expect(readFileSync(join(t.state, "report.txt"), "utf8"), "the fake agent really ran and wrote its report").toMatch(/^subject\nDone\./);
     expect(busy(t.lock), "free straight after the agent ended").toBe("rc=1");
   }, 60000);
 
@@ -201,7 +217,9 @@ describe("boss-mail-tail's fix agent holds the kernel lock for its whole life (i
     const holders = spawnSync("/bin/bash", ["-c", 'for p in $(pgrep -f -- "-MFcntl=:flock"); do [ "$p" = "$$" ] && continue; a="$(ps -o args= -p "$p")"; case "$a" in "perl "*) printf %s "$a" | grep -qF -- "$1" && echo "$p" ;; esac; done', "x", t.lock], { encoding: "utf8" }).stdout.trim().split("\n").filter(Boolean);
     expect(holders.length, "the one holder of the agent lock").toBe(1);
     process.kill(Number(holders[0]), "SIGKILL");
-    await done;
+    t.finish();
+    expect(await done).toBe(0);
+    expect(readFileSync(join(t.state, "report.txt"), "utf8"), "the fake agent really ran and wrote its report").toMatch(/^subject\nDone\./);
     expect(readFileSync(join(t.state, "report.log"), "utf8")).toMatch(/NAMED STOP \[LOCK_LOST\]/);
   }, 60000);
 });

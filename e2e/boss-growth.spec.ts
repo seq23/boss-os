@@ -24,7 +24,11 @@ for (const scheme of ["light"] as const) {
     await tab(page, "Growth");
     await page.getByTestId("growth-tab-week").click();
     const g = page.getByTestId("growth");
+    // What needs her is seen before she opens anything (the summary once sat inside the closed metrics fold).
     await expect(g.getByTestId("growth-summary")).toBeVisible();
+    await expect(g.getByTestId("growth-summary")).toContainText("this week");
+    // The per-business numbers live in the metrics fold (#793): she opens it, as on her phone.
+    await g.getByTestId("growth-metrics-details").locator(":scope > summary").click();
     const pnp = g.getByTestId("growth-business-porch-and-party");
     await expect(pnp).toContainText("Upcoming");
     await expect(pnp).toContainText("Happening");
