@@ -3,15 +3,19 @@
  * it"; Cloudflare overages up to $10 a month are fine, ruling 30 Nov 2026). Pure: the Worker (models/ledger.ts), the
  * Mac's ledger client (scripts/ops/lib/model-ledger.mjs) and the vault's credit gate all read these.
  *
- * - The Claude API month is the plan's credit month, in Central (America/Chicago), never UTC: it starts at local
- *   midnight on chains.json `claudeApiCap.cycleStartDay` (the 27th: the billing page shows the credit renewing on the
- *   26th or 27th, and the later day means the cap never starts afresh before the credit does). Warn at chains.json `claudeApiCap.warnCents` (one Notices line a month), stop at `stopCents`.
+ * - The Claude API is a two-key pool (chains.json `claudeApiPool`, her ask 9 Dec 2026). Each key has its own cap and
+ *   its own credit month, in Central (America/Chicago), never UTC: a month starts at local midnight on the key's
+ *   `cycleStartDay` (her own key: the 27th, the later of the two days the billing page shows, so the cap never starts
+ *   afresh before the credit does). Warn at the key's `warnCents` (one Notices line a month), stop at `stopCents`.
+ * - A scope (boss-os, west-peek) uses the keys in its `order`. When its first key is at its cap or out of credit it
+ *   moves to the next key it holds: CLAUDE_API_KEY_FAILOVER, a named stop written to the ledger. A key the scope does
+ *   not hold (Boss OS never holds the West Peek key) is CLAUDE_API_KEY_UNREACHABLE, never a call on it.
  * - The stop is enforced only once the coordinator turns `claude_api_cap_enforced` on (after reading her real
  *   Console balance). The ledger records and warns either way; a ledger that cannot be read refuses either way.
  * - Workers AI: 10,000 neurons a UTC day free per account, then $0.011 per 1,000 (Cloudflare pricing). Both accounts'
  *   overage counts toward her $10; past it the main account's lane stops and one Notices line goes out that day.
  */
-import { CHAINS, CLAUDE_API_CAP, LANE_IDS, claudeApiCents } from "./chains.mjs";
+import { CHAINS, CLAUDE_API_POOL, LANE_IDS, POOL_KEY_IDS, claudeApiCents, poolKey } from "./chains.mjs";
 
 export { claudeApiCents };
 
@@ -23,15 +27,18 @@ export const CAP_SETTING = "claude_api_cap_enforced";
  * The warn line sits the same distance below it as chains.json's default ($50). Missing, unreadable,
  * under $1 or over CAP_DOLLARS_MAX -> chains.json's default (a typo never lifts the stop).
  */
-export const CAP_DOLLARS_SETTING = "claude_api_cap_dollars";
-export const CAP_DOLLARS_MAX = 500;
-export function capFromSetting(value) {
+export const CAP_DOLLARS_SETTING = poolKey("seq").dollarsSetting;
+export const CAP_DOLLARS_MAX = poolKey("seq").maxDollars;
+/** Each pool key's own budget setting (the West Peek key: claude_api_cap_dollars_westpeek, at most its $100 credit). */
+export const CAP_DOLLARS_SETTINGS = Object.freeze(Object.fromEntries(POOL_KEY_IDS.map((id) => [poolKey(id).dollarsSetting, id])));
+export function capFromSetting(value, key = "seq") {
+  const k = poolKey(key);
   const d = value === null || value === undefined || String(value).trim() === "" ? NaN : Number(value);
-  if (!Number.isFinite(d) || d < 1 || d > CAP_DOLLARS_MAX) {
-    return { stopCents: CLAUDE_API_CAP.stopCents, warnCents: CLAUDE_API_CAP.warnCents, capFrom: "default" };
+  if (!Number.isFinite(d) || d < 1 || d > k.maxDollars) {
+    return { stopCents: k.stopCents, warnCents: k.warnCents, capFrom: "default" };
   }
   const stopCents = Math.round(d * 100);
-  return { stopCents, warnCents: Math.max(0, stopCents - (CLAUDE_API_CAP.stopCents - CLAUDE_API_CAP.warnCents)), capFrom: "setting" };
+  return { stopCents, warnCents: Math.max(0, stopCents - (k.stopCents - k.warnCents)), capFrom: "setting" };
 }
 export const CLOUDFLARE_OVERAGE_CAP_CENTS = 1000;
 export const WORKERS_AI_FREE_NEURONS_PER_DAY = 10_000;
@@ -49,17 +56,18 @@ const parts = (now) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
 }).formatToParts(new Date(now)).map((p) => [p.type, p.value]));
 
 /**
- * "YYYY-MM", the Claude API credit month, in Central: named for the month it starts in. With cycleStartDay 27,
- * 27 Nov 00:00 to 26 Dec 23:59 is "2026-11". Every month has a 27th, so no month is skipped.
+ * "YYYY-MM", one key's Claude API credit month, in Central: named for the month it starts in. With cycleStartDay 27,
+ * 27 Nov 00:00 to 26 Dec 23:59 is "2026-11". Every month has a 27th (and a 9th), so no month is skipped.
  */
-export function ledgerMonth(now = Date.now()) {
+export function ledgerMonth(now = Date.now(), key = "seq") {
+  const start = poolKey(key).cycleStartDay;
   const p = parts(now);
   let y = Number(p.year), m = Number(p.month);
-  if (Number(p.day) < CLAUDE_API_CAP.cycleStartDay) { m -= 1; if (m === 0) { m = 12; y -= 1; } }
+  if (Number(p.day) < start) { m -= 1; if (m === 0) { m = 12; y -= 1; } }
   return `${y}-${String(m).padStart(2, "0")}`;
 }
-/** "the 27th": the day the Claude API credit month starts again. */
-const renewDay = () => { const d = CLAUDE_API_CAP.cycleStartDay; const s = d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th"; return `the ${d}${s}`; };
+/** "the 27th": the day a key's Claude API credit month starts again. */
+const renewDay = (key = "seq") => { const d = poolKey(key).cycleStartDay; const s = d % 10 === 1 && d !== 11 ? "st" : d % 10 === 2 && d !== 12 ? "nd" : d % 10 === 3 && d !== 13 ? "rd" : "th"; return `the ${d}${s}`; };
 /** "YYYY-MM-DD" in Central. */
 export function ledgerDay(now = Date.now()) { const p = parts(now); return `${p.year}-${p.month}-${p.day}`; }
 /** Hour (0-23) and weekday ("Mon") in Central. */
@@ -67,25 +75,69 @@ export function centralClock(now = Date.now()) { const p = parts(now); return { 
 
 const dollars = (cents) => `$${(Math.max(0, Number(cents) || 0) / 100).toFixed(2)}`;
 
+/** "the Claude API" for her own key, "the West Peek Claude API key" for the other: the words a stop line uses. */
+const keyName = (key) => (key === "seq" ? "the Claude API" : `the ${key === "westpeek" ? "West Peek" : key} Claude API key`);
+const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
+
 /**
- * May a claude_api call go out? `totalCents` null means the ledger could not be read: refused, switch or no switch.
- * Returns { allow, warn, stop, line }: `stop` is the named stop's code when refused.
+ * May a claude_api call go out on one key? `totalCents` null means its ledger could not be read: refused, switch or
+ * no switch. `creditOut` (Anthropic said this key's credit is used up this month, a ledger row) refuses switch or no
+ * switch: the API itself would refuse. Returns { allow, warn, stop, line, key }: `stop` is the named stop when refused.
  */
-export function capDecision({ totalCents, enforced, stopCents = CLAUDE_API_CAP.stopCents, warnCents = CLAUDE_API_CAP.warnCents }) {
+export function capDecision({ totalCents, enforced, key = "seq", creditOut = false, stopCents = poolKey(key).stopCents, warnCents = poolKey(key).warnCents }) {
+  const name = keyName(key);
   if (totalCents === null || totalCents === undefined || !Number.isFinite(Number(totalCents))) {
-    return { allow: false, warn: false, stop: "CLAUDE_API_LEDGER_UNREAD", line: "NAMED STOP [CLAUDE_API_LEDGER_UNREAD] the Claude API ledger could not be read, so no API call goes out" };
+    return { allow: false, warn: false, key, stop: "CLAUDE_API_LEDGER_UNREAD", line: `NAMED STOP [CLAUDE_API_LEDGER_UNREAD] the ledger for ${name} could not be read, so no API call goes out on it` };
   }
   const total = Number(totalCents);
   const warn = total >= warnCents;
-  if (enforced && total >= stopCents) {
-    return { allow: false, warn, stop: CLAUDE_API_CAP.stop, line: `NAMED STOP [${CLAUDE_API_CAP.stop}] the Claude API has used ${dollars(total)} of its ${dollars(stopCents)} this credit month; it stays off until ${renewDay()}` };
+  if (creditOut === true) {
+    return { allow: false, warn, key, stop: CLAUDE_API_POOL.creditStop, line: `NAMED STOP [${CLAUDE_API_POOL.creditStop}] Anthropic says ${name} has no credit left this month (${dollars(total)} counted); it stays off until ${renewDay(key)}` };
   }
-  return { allow: true, warn, stop: null, line: `Claude API this credit month: ${dollars(total)} of ${dollars(stopCents)}${enforced ? "" : " (cap not switched on yet)"}` };
+  if (enforced && total >= stopCents) {
+    return { allow: false, warn, key, stop: CLAUDE_API_POOL.stop, line: `NAMED STOP [${CLAUDE_API_POOL.stop}] ${name} has used ${dollars(total)} of its ${dollars(stopCents)} this credit month; it stays off until ${renewDay(key)}` };
+  }
+  return { allow: true, warn, key, stop: null, line: `${cap1(name)} this credit month: ${dollars(total)} of ${dollars(stopCents)}${enforced ? "" : " (cap not switched on yet)"}` };
 }
 
-/** The once-a-month Notices line at the warn mark. One sentence (Done for you keeps the first). */
-export function claudeApiWarnLine(month, totalCents, stopCents = CLAUDE_API_CAP.stopCents) {
-  return { key: `claude-api:warn:${month}`, text: `The Claude API has used ${dollars(totalCents)} of its ${dollars(stopCents)} this credit month; it stops by itself at ${dollars(stopCents)} until it renews on ${renewDay()}.` };
+/**
+ * Which key a scope's claude_api call goes out on. `decisions` is { keyId: capDecision } for the keys read; a key
+ * missing from it counts as unread (refused). Walks the scope's order: the first key the scope holds and capDecision
+ * allows is used. Using any key but the first is CLAUDE_API_KEY_FAILOVER (allowed, named, for the ledger); a key the
+ * scope does not hold is CLAUDE_API_KEY_UNREACHABLE and never used. No key allowed: refused with the first key's stop.
+ * An unknown scope is refused: a caller never silently gets another scope's order.
+ */
+export function poolDecision({ scope, decisions }) {
+  const order = Object.hasOwn(CLAUDE_API_POOL.order, String(scope)) ? CLAUDE_API_POOL.order[scope] : null;
+  if (!order) return { allow: false, key: null, stop: "CLAUDE_API_UNKNOWN_SCOPE", line: `NAMED STOP [CLAUDE_API_UNKNOWN_SCOPE] ${String(scope)} is not a scope in chains.json claudeApiPool`, failover: null, unreachable: [], keys: {} };
+  const keys = {};
+  const unreachable = [];
+  let chosen = null;
+  for (const id of order) {
+    if (!poolKey(id).heldBy.includes(scope)) { unreachable.push(id); continue; }
+    const d = decisions?.[id] ?? capDecision({ totalCents: null, enforced: true, key: id });
+    keys[id] = d;
+    if (d.allow && !chosen) chosen = id;
+  }
+  const first = order[0];
+  const firstD = keys[first] ?? null;
+  const gone = unreachable.length ? `; ${unreachable.map(keyName).join(" and ")} is not held by ${scope} (${CLAUDE_API_POOL.unreachable})` : "";
+  if (!chosen) {
+    const lead = firstD ?? Object.values(keys)[0] ?? capDecision({ totalCents: null, enforced: true, key: first });
+    const others = Object.values(keys).filter((d) => d !== lead).map((d) => d.line).join("; ");
+    return { allow: false, key: null, stop: lead.stop, line: `${lead.line}${others ? `; ${others}` : ""}${gone}, so no API call goes out`, failover: null, unreachable, keys };
+  }
+  const d = keys[chosen];
+  if (chosen === first) return { allow: true, key: chosen, stop: null, line: d.line, failover: null, unreachable, keys };
+  const why = firstD ? firstD.stop : CLAUDE_API_POOL.unreachable;
+  const line = `NAMED STOP [${CLAUDE_API_POOL.failover}] ${keyName(first)} is off (${why}), so this call goes out on ${keyName(chosen)} (${d.line[0].toLowerCase()}${d.line.slice(1)})`;
+  return { allow: true, key: chosen, stop: CLAUDE_API_POOL.failover, line, failover: { from: first, to: chosen, why }, unreachable, keys };
+}
+
+/** The once-a-month Notices line at a key's warn mark. One sentence (Done for you keeps the first). */
+export function claudeApiWarnLine(month, totalCents, stopCents, key = "seq") {
+  const stop = stopCents ?? poolKey(key).stopCents;
+  return { key: key === "seq" ? `claude-api:warn:${month}` : `claude-api:warn:${key}:${month}`, text: `${cap1(keyName(key))} has used ${dollars(totalCents)} of its ${dollars(stop)} this credit month; it stops by itself at ${dollars(stop)} until it renews on ${renewDay(key)}.` };
 }
 
 /** Workers AI overage in cents for one account's { "YYYY-MM-DD": neurons }. */

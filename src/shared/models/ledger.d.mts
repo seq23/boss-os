@@ -2,7 +2,8 @@ export const LEDGER_TZ: string;
 export const CAP_SETTING: string;
 export const CAP_DOLLARS_SETTING: string;
 export const CAP_DOLLARS_MAX: number;
-export function capFromSetting(value: unknown): { stopCents: number; warnCents: number; capFrom: "default" | "setting" };
+export const CAP_DOLLARS_SETTINGS: Readonly<Record<string, string>>;
+export function capFromSetting(value: unknown, key?: string): { stopCents: number; warnCents: number; capFrom: "default" | "setting" };
 export const CLOUDFLARE_OVERAGE_CAP_CENTS: number;
 export const WORKERS_AI_FREE_NEURONS_PER_DAY: number;
 export const NEURON_CENTS: number;
@@ -11,12 +12,14 @@ export const OFFLINE_TRUST_MS: number;
 export const CLOUDFLARE_ACCOUNTS: readonly string[];
 export const LEDGER_SOURCES: readonly string[];
 export interface NoticeLine { key: string; text: string }
-export interface CapDecision { allow: boolean; warn: boolean; stop: string | null; line: string }
-export function ledgerMonth(now?: number): string;
+export interface CapDecision { allow: boolean; warn: boolean; stop: string | null; line: string; key: string }
+export interface PoolDecision { allow: boolean; key: string | null; stop: string | null; line: string; failover: { from: string; to: string; why: string } | null; unreachable: string[]; keys: Record<string, CapDecision> }
+export function ledgerMonth(now?: number, key?: string): string;
 export function ledgerDay(now?: number): string;
 export function centralClock(now?: number): { hour: number; weekday: string };
-export function capDecision(a: { totalCents: number | null | undefined; enforced: boolean; stopCents?: number; warnCents?: number }): CapDecision;
-export function claudeApiWarnLine(month: string, totalCents: number, stopCents?: number): NoticeLine;
+export function capDecision(a: { totalCents: number | null | undefined; enforced: boolean; key?: string; creditOut?: boolean; stopCents?: number; warnCents?: number }): CapDecision;
+export function poolDecision(a: { scope: string; decisions: Record<string, CapDecision> }): PoolDecision;
+export function claudeApiWarnLine(month: string, totalCents: number, stopCents?: number, key?: string): NoticeLine;
 export function claudeApiCents(modelId: string, inTokens: number, outTokens: number): number | null;
 export function workersAiOverageCents(neuronsByDay: Record<string, number> | null | undefined): number;
 export function cloudflareOverageLine(month: string, byAccount: Record<string, number>): NoticeLine;

@@ -21,7 +21,8 @@ export async function creditGate(childArgs, env, ledger = null) {
 }
 
 /**
- * Every OTHER vault run: once the cap is on and the last total the Mac read is at it this month, ANTHROPIC_API_KEY
+ * Every OTHER vault run: once the cap is on and the last total the Mac read is at it this month (or Boss OS said the
+ * key is out of credit this month), ANTHROPIC_API_KEY
  * is left out of the child's environment, so no other Mac path can spend on the API either. A file read, no network:
  * the total is the one the last gate (any credit run, any-model's API lane, the daily risk watch) wrote.
  */
@@ -33,8 +34,10 @@ export async function withoutKeyAtCap(env, now = Date.now()) {
   const { capDecision, ledgerMonth } = await import("../../src/shared/models/ledger.mjs");
   let gate = null;
   try { gate = JSON.parse(readFileSync(join(env.BOSS_MODEL_LEDGER_DIR || join(homedir(), ".boss-os", "model-ledger"), "state.json"), "utf8")).gate ?? null; } catch { gate = null; }
-  if (!gate || gate.month !== ledgerMonth(now) || gate.enforced !== true) return env;
-  if (capDecision({ totalCents: gate.totalCents, enforced: true, stopCents: Number.isFinite(gate.stopCents) ? gate.stopCents : undefined }).allow) return env;
+  if (!gate || gate.month !== ledgerMonth(now)) return env;
+  // A key Anthropic said is out of credit is held back with or without the switch; the cap only once it is on.
+  if (gate.enforced !== true && gate.creditOut !== true) return env;
+  if (capDecision({ totalCents: gate.totalCents, enforced: gate.enforced === true, creditOut: gate.creditOut === true, stopCents: Number.isFinite(gate.stopCents) ? gate.stopCents : undefined }).allow) return env;
   const { ANTHROPIC_API_KEY: _held, ...rest } = env;
   return rest;
 }
