@@ -50,7 +50,8 @@ export function itemProblems(line, today = new Date()) {
   const hours = etaHours(line);
   if (!/\bsize\b[:\s]+\S/i.test(line)) out.push("no size (write `size S`, `M` or `L`, or in words)");
   if (hours === null) out.push("no ETA in hours (write `ETA 3h`)");
-  const due = dateIn(line.replace(/\breason\b.*$/i, ""));
+  // The due date is the one after the last `due`, never a date named in the item itself ("the 20 Dec 2026 launch").
+  const due = dateIn(/.*\bdue\b[:\s]*(.*)$/i.exec(line.replace(/\breason\b.*$/i, ""))?.[1] ?? "");
   const todayN = dayNumber(today.getUTCFullYear(), today.getUTCMonth() + 1, today.getUTCDate());
   const reason = /\b(?:reason|because)\b[:\s]+(?!(?:tbd|tbc|todo|none|n\/a)\b)\S{3}/i.test(line);
   if (hours !== null && hours < 24 && due !== null && due > todayN + 1 && !reason) out.push(`under a day (${hours}h) but due after tomorrow with no reason (write \`reason <why>\` or schedule it by tomorrow)`);

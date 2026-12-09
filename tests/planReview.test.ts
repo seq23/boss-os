@@ -126,6 +126,9 @@ describe("plan review", () => {
     expect(r.fails.join("\n")).toMatch(/TEST c.*due after tomorrow/);
     expect(etaHours("ETA: 2 days")).toBe(48);
     expect(itemProblems("x: size M; ETA 20h", today)).toEqual([]);
+    // A date in the item's own name is not its due date.
+    expect(itemProblems("Prep TEST for the 20 Dec 2026 launch: size S; ETA 2h; due 10 Dec 2026", today)).toEqual([]);
+    expect(itemProblems("Prep TEST for the 1 Dec 2026 recap: size S; ETA 2h; due 20 Dec 2026", today)).toHaveLength(1);
   });
 
   it("an empty plan is a failure, never a pass over nothing", () => {
