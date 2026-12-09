@@ -276,6 +276,10 @@ describe("the two-key pool's rules (her ask 9 Dec 2026: her own $200 key and Wes
     const api = { get: vi.fn(async () => ({ month: ledgerMonth(NOW), totalCents: 10, enforced: false, creditOut: true, allow: false, stop: "CLAUDE_API_CREDIT_OUT", line: "NAMED STOP [CLAUDE_API_CREDIT_OUT] out" })), post: vi.fn(async () => ({})) };
     expect(await macLedger({}, { api, paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CREDIT_OUT" });
     expect(await macLedger({}, { api: down, paths, now: () => NOW + 60_000 }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CREDIT_OUT", from: "last-known" });
+    // Any other no from Boss OS (a pool stop the Mac's own count cannot see) stands too.
+    const pool = { get: vi.fn(async () => ({ month: ledgerMonth(NOW), totalCents: 10, enforced: true, allow: false, stop: "CLAUDE_API_KEY_UNREACHABLE", line: "NAMED STOP [CLAUDE_API_KEY_UNREACHABLE] x" })), post: vi.fn(async () => ({})) };
+    expect(await macLedger({}, { api: pool, paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_KEY_UNREACHABLE" });
+    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW, month: ledgerMonth(NOW), totalCents: 10, enforced: false, creditOut: true } }));
     // And no other vault child gets the key while it is out of credit, switch or no switch.
     const env = { ANTHROPIC_API_KEY: "sk-test", BOSS_MODEL_LEDGER_DIR: dir };
     expect((await withoutKeyAtCap(env, NOW)).ANTHROPIC_API_KEY).toBeUndefined();

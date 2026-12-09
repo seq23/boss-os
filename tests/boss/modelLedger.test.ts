@@ -329,19 +329,22 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
   const gate = async (scope?: string) => (await (await call(`/claude-api${scope ? `?scope=${scope}` : ""}`, { headers: { authorization: `Bearer ${TOKEN}` } })).json<any>());
   const spend = (rows: unknown[]) =>
     call("/claude-api/spend", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ rows }) });
-  const seedKey = (key: string, cents: number) =>
-    recordClaudeApiSpend(env.DB, Array.from({ length: Math.ceil(cents / 10_000) }, (_, i) => ({ id: `seed:${key}:${crypto.randomUUID()}:${i}`, at: Date.now(), source: "any-model", cents: Math.min(10_000, cents - i * 10_000), key })));
+  const seedKey = (key: string, cents: number, at = Date.now()) =>
+    recordClaudeApiSpend(env.DB, Array.from({ length: Math.ceil(cents / 10_000) }, (_, i) => ({ id: `seed:${key}:${crypto.randomUUID()}:${i}`, at, source: "any-model", cents: Math.min(10_000, cents - i * 10_000), key })), at);
   const stops = async () => (await env.DB.prepare(`SELECT key_id, stop, cents FROM claude_api_ledger WHERE stop IS NOT NULL ORDER BY id`).all<any>()).results;
 
   it("each key is counted on its own: West Peek spend never moves her own key's total, nor hers West Peek's", async () => {
-    await seedKey("westpeek", 9000);
-    await seedKey("seq", 1234);
-    expect((await claudeApiState(env.DB, Date.now(), "seq")).totalCents).toBe(1234);
-    expect((await claudeApiState(env.DB, Date.now(), "westpeek")).totalCents).toBe(9000);
+    // 28 Dec: both keys' credit months are "2026-12", so only the key keeps their totals apart.
+    const AT = Date.parse("2026-12-28T18:00:00Z");
+    await seedKey("westpeek", 9000, AT);
+    await seedKey("seq", 1234, AT);
+    expect((await claudeApiState(env.DB, AT, "seq")).month).toBe((await claudeApiState(env.DB, AT, "westpeek")).month);
+    expect((await claudeApiState(env.DB, AT, "seq")).totalCents).toBe(1234);
+    expect((await claudeApiState(env.DB, AT, "westpeek")).totalCents).toBe(9000);
     // A row with no key is her own key's (every row before the pool was): it can only make hers stop sooner.
-    await seed(100);
-    expect((await claudeApiState(env.DB, Date.now(), "seq")).totalCents).toBe(1334);
-    expect((await claudeApiState(env.DB, Date.now(), "westpeek")).totalCents).toBe(9000);
+    await seed(100, AT);
+    expect((await claudeApiState(env.DB, AT, "seq")).totalCents).toBe(1334);
+    expect((await claudeApiState(env.DB, AT, "westpeek")).totalCents).toBe(9000);
   });
 
   it("Boss OS at her key's $200 is refused, never moved onto the West Peek key it does not hold, and no request leaves", async () => {

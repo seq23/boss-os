@@ -21,7 +21,7 @@
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, AppError } from "../lib/http";
-import { CLAUDE_API_POOL, POOL_KEY_IDS, POOL_SCOPES, claudeApiCents } from "../../../shared/models/chains.mjs";
+import { CLAUDE_API_POOL, POOL_SCOPES, claudeApiCents } from "../../../shared/models/chains.mjs";
 import { CLOUDFLARE_ACCOUNTS } from "../../../shared/models/ledger.mjs";
 import {
   callRowProblem, claudeApiGate, putCloudflareUsage, recordCappedSpend, recordClaudeApiSpend, recordModelCalls, spendRowProblem,
@@ -82,7 +82,7 @@ export function machineSpendRow(r: Record<string, unknown> | null): SpendRow | s
   if (!r || typeof r !== "object") return "not a row";
   // The sender's own id is held to the ledger's rule before the prefix, so "x" never passes as "network-os:x".
   if (typeof r.id !== "string" || !/^[A-Za-z0-9_.:-]{8,100}$/.test(r.id)) return "id must be 8-100 letters, digits or _.:-";
-  if (r.key != null && !POOL_KEY_IDS.includes(String(r.key))) return `key must be one of ${POOL_KEY_IDS.join(", ")}`;
+  // An unknown key passes through to spendRowProblem, which refuses it with the pool's list.
   const key = r.key == null ? "seq" : String(r.key);
   if (r.stop != null) {
     if (r.stop !== CLAUDE_API_POOL.creditStop) return `stop is only ${CLAUDE_API_POOL.creditStop}`;
