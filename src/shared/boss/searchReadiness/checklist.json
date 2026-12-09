@@ -394,7 +394,8 @@
     "applies_to": [
      "guide",
      "hyperlocal",
-     "authority"
+     "authority",
+     "brand"
     ]
    }
   },
@@ -761,7 +762,8 @@
     "applies_to": [
      "guide",
      "hyperlocal",
-     "authority"
+     "authority",
+     "brand"
     ]
    }
   },
