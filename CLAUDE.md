@@ -526,7 +526,10 @@ Owner, 8 Nov 2026: "a canonical map of what repos and sites have social media pa
    "<domain> mailbox" for a named mailbox there, "personal — move" (the personal address itself is never
    written), "no account" or "unknown" (`accountEmailProblems`). The rows still "personal — move" are one
    clause in the Monday cohesion line until they move (`personalMoveRows`). The three publications share
-   one WordPress.com account, he**@founderoperatorlibrary.com, by decision.
+   one WordPress.com account, he**@founderoperatorlibrary.com, by decision. **The brokerage address is
+   brokerage-only** (her ruling, 10 Dec 2026: "platform and side accounts use cryptoclearr@gmail.com;
+   staylor@spry.vc is brokerage-only"): a lane of any other business on it, written in full, masked or as
+   "spry.vc mailbox", is refused (`BROKERAGE_ONLY_EMAIL`, `isBrokerageAddress`).
 
 ## The maps: Repos, Domains, Sites, Accounts
 
