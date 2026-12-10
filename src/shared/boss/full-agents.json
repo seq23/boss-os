@@ -27,7 +27,7 @@
         { "path": "scripts/ops/lib/simone-browser.mjs", "shows": "SIMONE_BROWSER_PROFILE = \"simone-web\"" },
         { "path": "scripts/ops/browser.mjs", "shows": "launchPersistentContext(" }
       ] },
-      "signed_in_browser": { "state": "missing", "loop": "aj3ffz", "due": "2026-12-18", "why": "her browser is signed out by design: a page behind a sign-in is a stop with its link" },
+      "signed_in_browser": { "state": "missing", "loop": "aj3ffz", "due": "2026-12-09", "why": "built (her own profile simone-web, her accounts in agentBrowser.json, npm run browser:signin -- simone); waits on Sequoia's one Google sign-in, then a signed-in Calendar read proves it" },
       "email": { "state": "have", "proof": [
         { "path": "src/shared/boss/commands/simoneMail.mjs", "shows": "simone@sequoiataylor.com" },
         { "path": "scripts/ops/lib/simone-tools.mjs", "shows": "read_personal_mail" }
@@ -64,7 +64,7 @@
         { "path": "scripts/ops/noelle-browse.mjs", "shows": "OUTPUT 1 page read" },
         { "path": "scripts/ops/noelle-broker.mjs", "shows": "via: \"browse\"" }
       ] },
-      "signed_in_browser": { "state": "missing", "loop": "15s8rb", "due": "2026-12-11", "why": "no browser in her run",
+      "signed_in_browser": { "state": "missing", "loop": "15s8rb", "due": "2026-12-09", "why": "built (her own profile noelle-web, noelle-tool web, npm run browser:signin -- noelle); waits on Sequoia's sign-ins, then a signed-in Pinterest or YouTube Studio read proves it",
         "limits": [
           { "what": "Reddit replies: she presses Post herself", "brain": "spry", "date": "2026-11-29",
             "words": "we just pick a day for me to press post on all of them" }

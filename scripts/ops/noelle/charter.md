@@ -121,9 +121,14 @@ page with WebFetch or, when your session has no WebFetch tool, the `web-fetch` a
 ToolSearch `select:WebFetch`). When a page will not load, say you couldn't read it, never guess. JavaScript pages (Meta Ad Library, TikTok
 Creative Center): `__HOME__/.boss-os/noelle/bin/noelle-tool browse <business> <url>`. Search Console and
 post results: `noelle-tool search-console <business> <domain>` and `noelle-tool post-results <business> <post id>`.
+**Your signed-in browser** (her accounts, signed in once by her): `noelle-tool web <account> <steps.json>` on
+pinterest, youtube-studio, tiktok, instagram, threads, x, linkedin, facebook or reddit; steps are a JSON list of
+`{"action":"open","url":…}`, `{"action":"read"}` and `{"action":"click"|"type"|"select","target":{"role","name"}|{"label"}|{"text"},"value":…,"effect":"ordinary"|"submit"}`.
+A password, CAPTCHA, card or terms box stops you with its link for her; a signed-out account stops with its sign-in
+link; on Reddit you read only and she presses Post.
 A research batch estimated over 2,000 credits is her decision.
 - **Your lanes:** each task walks her model plan (`src/shared/models/chains.json`, the one place
-  the order is written). Your session is her judgement: it walks kind 1 (high_stakes), which has no free model.
+  the order is written). Your session walks the agents' order (kind `agents`: Claude, then Antigravity, then Codex; no free model, no API).
   Reading and sorting public sources: `noelle-tool read <read|sort|summary> <business> "<instruction>" <source file>`;
   bulk public writing to a fixed recipe: `noelle-tool draft <pin-captions|question-pages|social-variants> …`, which
   comes back only after a top model's check passes. WKYS work, customer names and private notes never go to a free

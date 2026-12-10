@@ -206,3 +206,51 @@ describe("Simone's browser through her run's broker", () => {
     } finally { await broker.close(); await rm(dir, { recursive: true, force: true }); }
   });
 });
+
+describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)", () => {
+  // Fake account hosts; signed in = the site's own sign-in cookie (SID) is in the profile, as after her sign-in.
+  const accountLaunch = (signedIn: boolean) => async () => {
+    const context = await browser.newContext();
+    const expires = Math.floor(Date.now() / 1000) + 3600;
+    if (signedIn) await context.addCookies([{ name: "SID", value: "TEST", domain: ".google.com", path: "/", expires }, { name: "reddit_session", value: "TEST", domain: ".reddit.com", path: "/", expires }]);
+    await context.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      if (url.hostname === "calendar.google.com") {
+        return route.fulfill({ contentType: "text/html", body: page("<h1>TEST calendar</h1><p>Thursday 7 PM: TEST dinner</p>", "Google Calendar") });
+      }
+      if (url.hostname === "accounts.google.com") return route.fulfill({ contentType: "text/html", body: page("<p>Sign in</p>") });
+      if (url.hostname === "www.reddit.com") return route.fulfill({ contentType: "text/html", body: page(`<textarea aria-label="Reply"></textarea><button type="button">Post</button>`, "Reddit") });
+      if (url.origin === SITE) return route.fulfill({ contentType: "text/html", body: PAGES[url.pathname] ?? "" });
+      return route.fulfill({ status: 404, body: "" });
+    });
+    return { context };
+  };
+
+  it("Simone opens her signed-in account without a sourced link and reads it", async () => {
+    const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(true) });
+    try {
+      const r = await b.handle({ action: "open", url: "https://calendar.google.com/calendar/r" });
+      expect(r).toMatchObject({ ok: true });
+      expect((r as { text: string }).text).toContain("TEST dinner");
+    } finally { await b.close(); }
+  });
+
+  it("a signed-out account is a named stop carrying its sign-in link, never a read", async () => {
+    const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(false) });
+    try {
+      const r = await b.handle({ action: "open", url: "https://calendar.google.com/calendar/r" });
+      expect(r).toMatchObject({ ok: false, stop: "SIGNED_OUT", url: expect.stringContaining("accounts.google.com/ServiceLogin") });
+      expect((r as { tell_sequoia: string }).tell_sequoia).toMatch(/browser:signin/);
+    } finally { await b.close(); }
+  });
+
+  it("Noelle opens only her accounts, and on Reddit she reads but never clicks or types (Sequoia presses Post)", async () => {
+    const b = createSimoneBrowser({ agent: "noelle", onlyAccounts: true, ownerText: `${SITE}/`, launch: accountLaunch(true) });
+    try {
+      expect(await b.handle({ action: "open", url: `${SITE}/` })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
+      expect(await b.handle({ action: "open", url: "https://www.reddit.com/r/test/comments/x/" })).toMatchObject({ ok: true });
+      expect(await b.handle({ action: "type", target: { label: "Reply" }, value: "TEST", effect: "ordinary" })).toMatchObject({ ok: false, stop: "SHE_POSTS" });
+      expect(await b.handle({ action: "click", target: { role: "button", name: "Post" }, effect: "ordinary" })).toMatchObject({ ok: false, stop: "SHE_POSTS" });
+    } finally { await b.close(); }
+  });
+});

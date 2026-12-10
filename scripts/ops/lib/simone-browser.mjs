@@ -19,6 +19,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { openProfile } from "../browser.mjs";
+import { accountFor, agentBrowser, judgeAccount } from "./agent-accounts.mjs";
 
 export const SIMONE_BROWSER_PROFILE = "simone-web";
 export const ACTIONS = Object.freeze(["open", "read", "click", "type", "select"]);
@@ -41,6 +42,8 @@ export const STOP_TEXT = Object.freeze({
   CAPTCHA: "This page put up a robot check (a CAPTCHA). Those are yours; I never get around them:",
   PAYMENT: "This step asks for a card or a payment. I never enter card details or pay; this one is yours:",
   TERMS: "This step agrees to the site's terms or a fee policy for you. I never accept those on your behalf; it is yours:",
+  SIGNED_OUT: "This account is signed out in my browser. You sign in once (npm run browser:signin -- <agent> opens the window); its sign-in page:",
+  SHE_POSTS: "On this site you press Post yourself (your ruling, 29 Nov 2026); I only read it. The page:",
 });
 
 const BOOKING_CONFIRMATION_RE = /\b(?:confirmation|reservation|booking)\s*(?:number|no\.?|code|ref(?:erence)?|id|#)\s*(?:is\s+|[:#-]\s*)?((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{2,24})\b/i;
@@ -181,8 +184,8 @@ function readElement(el, { agreement }) {
  * The browser for one Simone run. `ownerText` is Sequoia's own request; `searchLog` the run's transcript path;
  * `launch` returns { context } (the shared launcher by default; tests pass a bundled Chromium with fixture routes).
  */
-export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCredential = () => false,
-  launch = () => openProfile(SIMONE_BROWSER_PROFILE, { acceptDownloads: false }) } = {}) {
+export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCredential = () => false, agent = "simone", onlyAccounts = false,
+  launch = () => openProfile(agentBrowser(agent).profile, { acceptDownloads: false }) } = {}) {
   const known = new Set(urlsInText(ownerText));
   let session = null;
   let page = null;
@@ -252,12 +255,18 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
       const log = await readFile(searchLog, "utf8").catch(() => "");
       for (const found of searchResultUrls(log)) known.add(found);
     }
-    if (!known.has(clean)) {
+    // An account she signed this agent into (agentBrowser.json) may be opened directly; Noelle opens nothing else.
+    const account = accountFor(agent, clean);
+    if (onlyAccounts && !account) return refused("BROWSER_NOT_HER_ACCOUNT", "Only pages of the accounts she signed you into (src/shared/boss/agentBrowser.json).");
+    if (!account && !known.has(clean)) {
       return refused("BROWSER_URL_UNSOURCED", "Open a link from Sequoia's request, your WebSearch results, or a page you opened, exactly as given.");
     }
     await ensure();
     const response = await page.goto(clean, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS });
-    return answer(await snapshot(response));
+    const seen = await snapshot(response);
+    const landed = accountFor(agent, clean);
+    if (landed && judgeAccount(landed, { url: seen.url, cookies: await page.context().cookies() }).state === "signed_out") return stop("SIGNED_OUT", landed.signIn);
+    return answer(seen);
   }
 
   async function act({ action, target, value, effect }) {
@@ -270,6 +279,8 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     }
     const before = await snapshot();
     if (before.captcha) return stop("CAPTCHA", before.url);
+    if (accountFor(agent, before.url)?.readOnly) return stop("SHE_POSTS", before.url);
+    if (onlyAccounts && !accountFor(agent, before.url)) return refused("BROWSER_NOT_HER_ACCOUNT", "The page left her accounts; nothing is clicked or typed there.");
     // Exactly as labelled first; a label that also holds its control's value ("Party size 2") is matched loosely.
     const find = (exact) => (target.role ? page.getByRole(String(target.role), { name: String(target.name ?? ""), exact })
       : target.label ? page.getByLabel(String(target.label), { exact })
