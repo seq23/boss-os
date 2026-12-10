@@ -5,7 +5,9 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { chromium, type Browser } from "playwright";
-import { blockedRequest, createSimoneBrowser, searchResultUrls, urlsInText } from "../scripts/ops/lib/simone-browser.mjs";
+import { blockedRequest, createSimoneBrowser, privateIp, resolvesPrivate, searchResultUrls, urlsInText } from "../scripts/ops/lib/simone-browser.mjs";
+// Test pages are served by the fake browser under made-up public names; DNS answers them as public.
+const publicDns = async () => [{ address: "93.184.216.34" }];
 import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
 import { callSimoneTool } from "../scripts/ops/lib/simone-tool-client.mjs";
 
@@ -49,7 +51,7 @@ const launch = async () => {
   return { context };
 };
 const fresh = (ownerText = `Book Quiet Table: ${SITE}/ for four on Thursday.`, extra = {}) =>
-  createSimoneBrowser({ ownerText, launch, ...extra });
+  createSimoneBrowser({ ownerText, launch, lookup: publicDns, ...extra });
 
 beforeAll(async () => { browser = await chromium.launch(); });
 afterAll(async () => { await browser?.close(); });
@@ -184,6 +186,14 @@ describe("Simone's browser: no open fetch", () => {
     }
     expect(blockedRequest("https://quiet-table.example/")).toBe(false);
   });
+
+  it("refuses a public name that resolves to her network, and a name that does not resolve (engfix #755)", async () => {
+    const dns = (map: Record<string, string[]>) => async (h: string) => { if (!map[h]) throw new Error("ENOTFOUND"); return map[h].map((address) => ({ address })); };
+    const lookup = dns({ "localtest.me": ["127.0.0.1"], "lan.example": ["192.168.1.4"], "v6.example": ["fd00::1"], "mapped.example": ["::ffff:10.0.0.1"], "ok.example": ["93.184.216.34"] });
+    for (const h of ["localtest.me", "lan.example", "v6.example", "mapped.example", "nope.example"]) expect(await resolvesPrivate(`https://${h}/`, lookup)).toBe(true);
+    expect(await resolvesPrivate("https://ok.example/", lookup)).toBe(false);
+    expect(privateIp("8.8.8.8")).toBe(false);
+  });
 });
 
 describe("Simone's browser through her run's broker", () => {
@@ -194,7 +204,7 @@ describe("Simone's browser through her run's broker", () => {
     const call = { id: "task_fixture", lease: 1, message: { body: `Read ${SITE}/ for me.` } };
     let allow = false;
     const broker = await listenForSimoneTools(socket, call as never, async () => (allow ? { ok: true } : { ok: false, code: "BROWSE_NOT_AUTHORIZED" }),
-      () => false, undefined, { readRoots: [], browseLog: join(dir, "browse.log"), createBrowser: (input) => createSimoneBrowser({ ...input, launch }) });
+      () => false, undefined, { readRoots: [], browseLog: join(dir, "browse.log"), createBrowser: (input) => createSimoneBrowser({ ...input, launch, lookup: publicDns }) });
     try {
       expect(await callSimoneTool(socket, "browse", JSON.stringify({ action: "open", url: `${SITE}/` }))).toEqual({ ok: false, code: "BROWSE_NOT_AUTHORIZED" });
       expect(requested).toEqual([]);
@@ -228,7 +238,7 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
   };
 
   it("Simone opens her signed-in account without a sourced link and reads it", async () => {
-    const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(true) });
+    const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(true), lookup: publicDns });
     try {
       const r = await b.handle({ action: "open", url: "https://calendar.google.com/calendar/r" });
       expect(r).toMatchObject({ ok: true });
@@ -237,7 +247,7 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
   });
 
   it("her account pages are read-only in code: no send, share, post or allow, whatever effect the model names", async () => {
-    const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(true) });
+    const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(true), lookup: publicDns });
     try {
       expect(await b.handle({ action: "open", url: "https://calendar.google.com/calendar/r" })).toMatchObject({ ok: true });
       for (const step of [{ action: "click", target: { text: "TEST dinner" }, effect: "ordinary" }, { action: "type", target: { text: "TEST dinner" }, value: "x", effect: "ordinary" }]) {
@@ -249,7 +259,7 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
   it("every page that is not her account (a link inside her mail included) opens in the signed-out browser", async () => {
     const used: string[] = [];
     const signedIn = accountLaunch(true), signedOut = accountLaunch(false);
-    const b = createSimoneBrowser({ ownerText: `${SITE}/`, launch: async () => { used.push("account"); return signedIn(); }, launchOpen: async () => { used.push("open"); return signedOut(); } });
+    const b = createSimoneBrowser({ ownerText: `${SITE}/`, launch: async () => { used.push("account"); return signedIn(); }, launchOpen: async () => { used.push("open"); return signedOut(); }, lookup: publicDns });
     try {
       expect(await b.handle({ action: "open", url: "https://calendar.google.com/calendar/r" })).toMatchObject({ ok: true });
       expect(await b.handle({ action: "open", url: `${SITE}/` })).toMatchObject({ ok: true });
@@ -258,7 +268,7 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
   });
 
   it("a signed-out account is a named stop carrying its sign-in link, never a read", async () => {
-    const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(false) });
+    const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(false), lookup: publicDns });
     try {
       const r = await b.handle({ action: "open", url: "https://calendar.google.com/calendar/r" });
       expect(r).toMatchObject({ ok: false, stop: "SIGNED_OUT", url: expect.stringContaining("accounts.google.com/ServiceLogin") });
@@ -267,7 +277,7 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
   });
 
   it("Noelle opens only her signed-in accounts: Pinterest analytics yes; Reddit and any other site never (Sequoia presses Post)", async () => {
-    const b = createSimoneBrowser({ agent: "noelle", onlyAccounts: true, ownerText: `${SITE}/`, launch: accountLaunch(true) });
+    const b = createSimoneBrowser({ agent: "noelle", onlyAccounts: true, ownerText: `${SITE}/`, launch: accountLaunch(true), lookup: publicDns });
     try {
       expect(await b.handle({ action: "open", url: `${SITE}/` })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
       expect(await b.handle({ action: "open", url: "https://www.reddit.com/r/test/comments/x/" })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });

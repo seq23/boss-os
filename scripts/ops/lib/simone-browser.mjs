@@ -17,6 +17,7 @@
  * her sandbox cannot write), a link on a page this browser opened, or a page it was redirected to. Requests to her Mac
  * or her home network (localhost, private addresses, .local) are refused at the network layer, downloads are off.
  */
+import { lookup as dnsLookup } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import { openProfile } from "../browser.mjs";
 import { accountFor, agentBrowser, judgeAccount } from "./agent-accounts.mjs";
@@ -69,12 +70,32 @@ export function blockedRequest(url) {
   const host = u.hostname.toLowerCase();
   if (host.startsWith("[") || host.includes(":")) return true;
   if (host === "localhost" || /\.(?:localhost|local|internal|lan|home\.arpa)$/.test(host) || !host.includes(".")) return true;
-  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
-    const [a, b] = host.split(".").map(Number);
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return privateIp(host);
+  return false;
+}
+
+/** True for an address on her own network (or not a public unicast address at all), v4 or v6. */
+export function privateIp(ip) {
+  const s = String(ip).toLowerCase();
+  const v4 = s.startsWith("::ffff:") ? s.slice(7) : s;
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(v4)) {
+    const [a, b] = v4.split(".").map(Number);
     return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) ||
       (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
   }
-  return false;
+  return s === "::" || s === "::1" || /^f[cd]/.test(s) || /^fe[89ab]/.test(s) || /^ff/.test(s);
+}
+
+/** The network-layer stop (engfix #755): a public name that resolves to her network is refused too.
+ * A name that does not resolve is refused (fail closed). lookup is injectable for tests. */
+export async function resolvesPrivate(url, lookup = dnsLookup) {
+  let host;
+  try { host = new URL(String(url)).hostname; } catch { return true; }
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) return privateIp(host);
+  try {
+    const addrs = await lookup(host, { all: true });
+    return !addrs.length || addrs.some((a) => privateIp(a.address));
+  } catch { return true; }
 }
 
 /** The comparable form of a URL (no fragment), or null when it is not a URL the browser may open. */
@@ -200,7 +221,7 @@ async function signedOutChrome() {
  * `launch` builds the signed-in context, `launchOpen` the signed-out one (tests pass fakes; launch alone serves both).
  */
 export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCredential = () => false, agent = "simone", onlyAccounts = false,
-  launch, launchOpen } = {}) {
+  launch, launchOpen, lookup = dnsLookup } = {}) {
   const known = new Set(urlsInText(ownerText));
   const launchers = {
     account: launch ?? (() => openProfile(agentBrowser(agent).profile, { acceptDownloads: false })),
@@ -220,7 +241,12 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     if (pages[kind]) return (page = pages[kind]);
     sessions[kind] ??= (async () => {
       const { context } = await launchers[kind]();
-      await context.route("**/*", (route) => (blockedRequest(route.request().url()) ? route.abort("blockedbyclient") : route.fallback()));
+      await context.route("**/*", async (route) => {
+        const url = route.request().url();
+        if (blockedRequest(url)) return route.abort("blockedbyclient");
+        if (/^https?:/i.test(url) && await resolvesPrivate(url, lookup)) return route.abort("blockedbyclient");
+        return route.fallback();
+      });
       return context;
     })();
     const context = await sessions[kind];
