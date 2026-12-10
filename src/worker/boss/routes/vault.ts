@@ -1111,9 +1111,11 @@ vault.get("/snapshots/:id/verify", async (c) => {
     declared_sha256: row.sha256,
     computed_sha256: scan.sha256,
     sha_match: scan.sha256 === row.sha256,
+    // `checked: "structure"`: the scan proves the snapshot's shape (balanced, matching brackets, every
+    // table a list of objects, the counts recorded), not every value inside a row (engfix #715).
     parse: parseOk
-      ? { ok: true, tables: Object.keys(scan.tables).length, rows: scan.totalRows }
-      : { ok: false, reason: scan.reason ?? countProblems.slice(0, 3).join("; ") },
+      ? { ok: true, checked: "structure", tables: Object.keys(scan.tables).length, rows: scan.totalRows }
+      : { ok: false, checked: "structure", reason: scan.reason ?? countProblems.slice(0, 3).join("; ") },
     bytes: scan.bytes,
   });
 });
@@ -1162,6 +1164,7 @@ export async function scanSnapshotStream(body: ReadableStream<Uint8Array>): Prom
   let bytes = 0;
   let totalRows = 0;
   let depth = 0;
+  const open: number[] = []; // the bracket kinds open now, so `{ ]` is refused (engfix #715)
   let inString = false;
   let escaped = false;
   let collect: number[] | null = null; // bytes of a short string we may need (keys, excluded names)
@@ -1204,6 +1207,7 @@ export async function scanSnapshotStream(body: ReadableStream<Uint8Array>): Prom
       if (key1 === "ts" && depth === 1 && ((b >= 0x30 && b <= 0x39) || b === 0x2d || b === 0x2e)) { tsDigits += String.fromCharCode(b); continue; }
       switch (b) {
         case 0x22: // "
+          if (depth === 3 && tableOpen !== null) { fail(`Table ${tableOpen} holds a row that is not an object`); break; }
           inString = true;
           // Only strings that can be keys or table / excluded names are kept: never a row's text.
           collect = depth <= 2 ? [] : null;
@@ -1219,6 +1223,7 @@ export async function scanSnapshotStream(body: ReadableStream<Uint8Array>): Prom
           else if (depth === 1 && key1 === "tables") { tablesDepth = 2; sawTablesObject = true; }
           else if (depth === 3 && tableOpen !== null) { tables[tableOpen]!++; totalRows++; }
           else if (depth === 2 && tablesDepth === 2) fail(`Table ${key2} is not an array of rows`);
+          open.push(0x7d);
           depth++;
           break;
         case 0x5b: // [
@@ -1226,10 +1231,12 @@ export async function scanSnapshotStream(body: ReadableStream<Uint8Array>): Prom
           else if (depth === 1 && key1 === "excluded_local_only") excludedOpen = true;
           else if (depth === 2 && tablesDepth === 2 && key2 !== null) { tableOpen = key2; tables[key2] = 0; }
           else if (depth === 3 && tableOpen !== null) fail(`Table ${tableOpen} holds a row that is not an object`);
+          open.push(0x5d);
           depth++;
           break;
         case 0x7d: // }
         case 0x5d: // ]
+          if (open.pop() !== b) { fail("The file is not valid JSON: its brackets do not match"); break; }
           depth--;
           if (depth < 0) { fail("The file is not valid JSON"); break; }
           if (depth === 1 && tablesDepth === 2 && b === 0x7d) tablesDepth = 0;
