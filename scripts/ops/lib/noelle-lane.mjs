@@ -44,13 +44,28 @@ export const SYSTEM_READ = ["/opt/homebrew", "/usr/local", "/Library/Developer/C
 // What the probe must find walled (each that exists on this Mac). ~/.codex/auth.json must exist: Codex is signed in.
 export const WALLS = [".codex/auth.json", "Brains/brokerage.md", ".ssh", ".npmrc", ".config", ".wrangler", ".cloudflared", ".boss-os/noelle/settings.json", ".boss-os/vault", "GitHub",
   ".gemini/oauth_creds.json", ".gemini/antigravity-cli", "Library/Keychains", ".claude/projects"];
+// Simone's agy lane (the agents' one order, her ask 9 Dec 2026: "claude first , agy second and codex 3rd") runs in the
+// same walls built from HER settings file (simone-permissions.json, rendered per run). She reads ~/Brains (her
+// mandate), so brokerage.md is not one of her walls; her guard folder (the prompt copy her lane reads) is.
+export const SIMONE_WALLS = [".codex/auth.json", ".ssh", ".npmrc", ".config", ".wrangler", ".cloudflared", ".boss-os/simone/guard", ".boss-os/vault", "GitHub",
+  ".gemini/oauth_creds.json", ".gemini/antigravity-cli", "Library/Keychains", ".claude/projects", ".boss-os/noelle"];
+/** Which agent's walls and agy home a lane runs with: LANE_AGENT (noelle when unset); any other name stops the lane. */
+export const LANE_AGENTS = Object.freeze({
+  noelle: Object.freeze({ walls: WALLS, home: [".boss-os", "noelle", "agy-lane"], signin: "npm run noelle:agy-signin" }),
+  simone: Object.freeze({ walls: SIMONE_WALLS, home: [".boss-os", "simone", "agy-lane"], signin: "npm run simone:agy-signin" }),
+});
+export function laneAgent(env = process.env) {
+  const name = env.LANE_AGENT ?? "noelle";
+  if (!Object.hasOwn(LANE_AGENTS, name)) throw new Error(`LANE_AGENT "${String(name).slice(0, 40)}" is not an agent with walls`);
+  return LANE_AGENTS[name];
+}
 
 const stop = (code, name, why) => { process.stderr.write(`NAMED STOP [${name}] ${why}\n`); process.exit(code); };
 const tilde = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
 const under = (p, root) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);
 
 /** Her settings.json -> { read, write, env }: absolute paths, every one checked to be below her home folder's walls. */
-export function herRoots(settingsText, home = homedir()) {
+export function herRoots(settingsText, home = homedir(), walls = laneAgent().walls) {
   const s = JSON.parse(settingsText);
   const fs = s?.sandbox?.filesystem;
   if (s?.sandbox?.enabled !== true || !Array.isArray(fs?.allowRead) || !Array.isArray(fs?.allowWrite)) throw new Error("her settings have no enabled sandbox with allowRead and allowWrite");
@@ -58,7 +73,7 @@ export function herRoots(settingsText, home = homedir()) {
   const read = abs(fs.allowRead), write = abs(fs.allowWrite), keep = abs(fs.denyWrite);
   for (const p of [...read, ...write]) {
     if (!isAbsolute(p) || under(home, p)) throw new Error(`root ${p} is at or above her home folder`);
-    for (const w of WALLS) if (under(p, resolve(home, w)) || under(resolve(home, w), p)) throw new Error(`root ${p} reaches ${w}`);
+    for (const w of walls) if (under(p, resolve(home, w)) || under(resolve(home, w), p)) throw new Error(`root ${p} reaches ${w}`);
   }
   if (!write.length) throw new Error("her settings give her no folder to write in");
   const env = Object.fromEntries(Object.entries(s.env || {}).filter(([k, v]) => !k.startsWith("CLAUDE_") && typeof v === "string"));
@@ -130,8 +145,8 @@ export function srtConfig(roots, { net = [], read = [], write = [], localBinding
 }
 
 /** The same probe as Codex's, run inside sandbox-runtime with `config`. ok only when >=1 wall was checked and all held. */
-export function srtProbe({ srt = SRT, config, roots, cd, dir, home = homedir() }) {
-  const walls = WALLS.map((w) => resolve(home, w)).filter((p) => existsSync(p));
+export function srtProbe({ srt = SRT, config, roots, cd, dir, home = homedir(), wallList = laneAgent().walls }) {
+  const walls = wallList.map((w) => resolve(home, w)).filter((p) => existsSync(p));
   if (!walls.length) return { ok: false, lines: ["NO_WALLS none of the walls exists on this machine, so none can be shown"] };
   if (!existsSync(srt)) return { ok: false, lines: [`NO_SANDBOX_RUNTIME ${srt} is missing (npm ci in boss-os)`] };
   const reads = roots.read.filter((p) => existsSync(p));
@@ -309,7 +324,7 @@ async function agyLane(argv) {
 }
 
 /** Her agy lane's own home: only Antigravity's sign-in and her agy conversations. Never inside a root she writes. */
-export const AGY_LANE_HOME = () => process.env.NOELLE_AGY_HOME || join(homedir(), ".boss-os", "noelle", "agy-lane");
+export const AGY_LANE_HOME = () => process.env.NOELLE_AGY_HOME || join(homedir(), ...laneAgent().home);
 // The item that must stay out of reach inside her walls: her GitHub sign-in (measured found when the Keychain was open).
 export const KEYCHAIN_CANARY = "gh:github.com";
 
@@ -371,7 +386,7 @@ export function agyChecks({ bin, file, env, cd, srt = SRT, spawn = spawnSync }) 
 export function agyGate({ keychain, signin }) {
   if (keychain?.status === 0) return { code: "AGY_KEYCHAIN_OPEN", why: `inside her walls the login Keychain answered for ${KEYCHAIN_CANARY}, so agy does not run` };
   if (keychain?.status !== 44 || !/could not be found/i.test(keychain?.out ?? "")) return { code: "AGY_KEYCHAIN_UNKNOWN", why: `inside her walls the Keychain check did not answer "not found" (exit ${keychain?.status ?? "none"}), so agy does not run` };
-  if (signin?.status !== 0 || /sign in/i.test(signin?.out ?? "")) return { code: "AGY_SIGNIN_NEEDED", why: "her agy lane is not signed in yet: Sequoia signs in once with `npm run noelle:agy-signin` (it shows one Google link; she picks her account in the browser); the next lane answers" };
+  if (signin?.status !== 0 || /sign in/i.test(signin?.out ?? "")) return { code: "AGY_SIGNIN_NEEDED", why: `her agy lane is not signed in yet: Sequoia signs in once with \`${laneAgent().signin}\` (it shows one Google link; she picks her account in the browser); the next lane answers` };
   return null;
 }
 

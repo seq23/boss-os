@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +18,7 @@ import { readAssignments, routingInstructions } from "../../src/shared/boss/inta
 import { containsCredential } from "../../src/shared/boss/service/secretLines.mjs";
 import { OPERATIONS_PAGE_ROWS, SIMONE_RUN_TURNS, SIMONE_TOOL_STEPS } from "../../src/shared/boss/simoneBudget.mjs";
 import { CLAUDE_LIMIT_EXIT, CODEX_LIMIT_EXIT } from "../../src/shared/boss/aiRoles.mjs";
+import { agentsChain } from "../../src/shared/models/chains.mjs";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
@@ -131,7 +132,7 @@ export function childEnvironment(env, home, settings, promptFile) {
 }
 
 const namedStop = (text) => String(text ?? "").match(/^\s*NAMED STOP \[([A-Z0-9_]{1,50})\]/m)?.[1] ?? null;
-const usageLimit = (code) => code === "CLAUDE_LIMIT" || code === "CODEX_LIMIT";
+const usageLimit = (code) => code === "CLAUDE_LIMIT" || code === "CODEX_LIMIT" || code === "AGY_LIMIT";
 
 export function claudeStreamLimit(log) {
   const text = String(log ?? "");
@@ -220,7 +221,19 @@ export function salvageHandoff(directive, call) {
  * (no reply, no receipt, or a claim with no receipt) is released `zero`: the Worker gives it one more
  * try and fails it with one Notices line on the second. Neither is ever recorded as done.
  */
-export async function runSimone({ api, run, fallback, hasCredential = () => false }) {
+/**
+ * The lanes her run walks, from the agents' one order (chains.json kind "agents", her ask 9 Dec 2026: "now they should
+ * have claude first , agy second and codex 3rd"). Simone reads ~/Brains, so her run is private text: lanes outside the
+ * kind's privateLanes are skipped, each a logged named event. `runFor(lane, modelId)` builds one lane's runner.
+ */
+export function simoneLanes(runFor, log = console.error) {
+  const { steps, skipped } = agentsChain({ private: true });
+  for (const s of skipped) log(`[simone] NAMED EVENT [AGENT_LANE_SKIPPED] ${s.lane}: ${s.why}`);
+  return steps.map((s) => ({ lane: s.lane, run: runFor(s.lane, s.modelId) }));
+}
+
+export async function runSimone({ api, run, fallback, lanes, hasCredential = () => false }) {
+  lanes ??= [run && { lane: "claude_seat", run }, fallback && { lane: "codex_seat", run: fallback }].filter(Boolean);
   const { call } = await api("POST", "/claim");
   if (!call) return { state: "idle" };
   const lease = { id: call.id, lease: call.lease };
@@ -237,23 +250,26 @@ export async function runSimone({ api, run, fallback, hasCredential = () => fals
       return { state: "retry", code: "HANDOFF_UNAVAILABLE", id: call.id };
     }
     const prompt = simonePrompt(call);
-    let primary = await run(call, prompt).catch(failedRun);
-    if (!usageLimit(primary.stop) && !primary.receipts?.length && !completedTools(primary.log).length && claudeStreamLimit(primary.log)) {
-      primary = { ...primary, successful: false, stop: "CLAUDE_LIMIT" };
-    }
-    let attempt = primary;
-    if (!primary.successful && !usageLimit(primary.stop) && !primary.receipts?.length && !completedTools(primary.log).length && fallback) {
-      const secondary = await fallback(call, prompt).catch(failedRun);
-      if (secondary.successful || secondary.receipts?.length || completedTools(secondary.log).length) {
-        attempt = secondary;
-      } else {
-        const stop = usageLimit(primary.stop) ? primary.stop
-          : usageLimit(secondary.stop) ? secondary.stop
-          : (secondary.stop ?? primary.stop);
-        const log = [primary.log, secondary.log].filter((s) => typeof s === "string" && s.trim()).join("\n");
-        console.error(`[simone] primary (${primary.stop ?? "unknown"}) and fallback (${secondary.stop ?? "unknown"}) both failed`);
-        attempt = { ...secondary, log, stop };
+    // Each lane in order; a lane that did nothing (its limit, its sign-in, an error) hands the SAME prompt to the
+    // next, one logged named event per hand-off. A lane that did any work is the attempt, even when it failed after.
+    const tries = [];
+    let attempt = null;
+    for (const [i, { lane, run: runLane }] of lanes.entries()) {
+      let tried = await runLane(call, prompt).catch(failedRun);
+      if (!usageLimit(tried.stop) && !tried.receipts?.length && !completedTools(tried.log).length && claudeStreamLimit(tried.log)) {
+        tried = { ...tried, successful: false, stop: "CLAUDE_LIMIT" };
       }
+      tries.push(tried);
+      if (tried.successful || tried.receipts?.length || completedTools(tried.log).length) { attempt = tried; break; }
+      const next = lanes[i + 1];
+      console.error(`[simone] NAMED EVENT [AGENT_FAILOVER] ${lane} stopped (${tried.stop ?? "unknown"})${next ? `; the same prompt goes to ${next.lane}` : "; no lane left"}`);
+    }
+    if (!attempt) {
+      // Every lane fell: a usage limit anywhere is a wait (retried, never an empty attempt), else the last lane's stop.
+      const last = tries.at(-1) ?? stoppedRun("NO_LANE");
+      const stop = tries.find((t) => usageLimit(t.stop))?.stop ?? last.stop;
+      const log = tries.map((t) => t.log).filter((t) => typeof t === "string" && t.trim()).join("\n");
+      attempt = { ...last, log, stop };
     }
     const { log, successful, receipts = [] } = attempt;
     const verdict = usageLimit(attempt.stop)
@@ -320,7 +336,9 @@ export async function simoneMemory(home) {
     .map(([source, body]) => untrusted(source, clip(body, 8_000))).join("\n\n");
 }
 
-async function runAgent(call, prompt, api, provider = "claude") {
+async function runAgent(call, prompt, api, lane = "claude_seat", model = null) {
+  if (!["claude_seat", "agy_claude", "agy_gemini", "codex_seat"].includes(lane)) return stoppedRun("LANE_UNKNOWN");
+  const provider = lane === "codex_seat" ? "codex" : lane.startsWith("agy_") ? "agy" : "claude";
   const home = homedir();
   const simoneHome = join(home, "Work", "simone");
   const id = randomUUID();
@@ -345,6 +363,10 @@ async function runAgent(call, prompt, api, provider = "claude") {
       const outcome = await runOnCodex({ home, work, socket, prompt: [rules, persona, context].join("\n\n") });
       return { ...outcome, receipts: [...outcome.receipts, ...tools.receipts] };
     }
+    if (provider === "agy") {
+      const outcome = await runOnAgy({ home, id, work, model, socket, rules, persona, context });
+      return { ...outcome, receipts: [...outcome.receipts, ...tools.receipts] };
+    }
     // This file configures the runner. Simone’s Chief of Staff mandate is in persona.md.
     const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
     const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket);
@@ -367,6 +389,58 @@ async function runAgent(call, prompt, api, provider = "claude") {
 }
 
 const runFile = promisify(execFile);
+
+/**
+ * Her Antigravity lane (the agents' order, second after the Claude seat): agy inside the SAME walls as her Claude run,
+ * built from her rendered settings by lib/noelle-lane.mjs with LANE_AGENT=simone (her own wall list and her own agy
+ * home, ~/.boss-os/simone/agy-lane, signed in once with `npm run simone:agy-signin`). agy takes no system prompt, so
+ * the lane reads her rules + persona from a guard copy her sandbox cannot write. Her tools are the same socket her
+ * Claude run reaches with `node simone-tool.mjs`. Google AI credits are never spent (useG1Credits:false).
+ */
+export const AGY_PRINT_TIMEOUT_S = 2400;
+export function agyStop({ code, out = "", err = "", timedOut = false }) {
+  const text = `${out}\n${err}`;
+  if (timedOut) return "AGY_TIMEOUT";
+  if (/RESOURCE_EXHAUSTED|quota reached|code 429/i.test(err) || (code !== 0 && /RESOURCE_EXHAUSTED|quota reached|code 429/i.test(text))) return "AGY_LIMIT";
+  const named = String(err).match(/NAMED STOP \[([A-Z0-9_]{1,50})\]/)?.[1];
+  if (code !== 0) return named ?? (code === null ? "AGY_ERROR" : `AGY_EXIT_${code}`);
+  if (!String(out).trim()) return "AGY_EMPTY";
+  return null;
+}
+
+export async function runOnAgy({ home, id, work, model, socket, rules, persona, context, spawnImpl = spawn }) {
+  if (!model) return stoppedRun("AGY_NO_MODEL");
+  const runtime = join(home, ".boss-os", "simone");
+  const guard = join(runtime, "guard", "runs", id);
+  await mkdir(guard, { recursive: true, mode: 0o700 });
+  const settings = join(runtime, `${id}.settings.json`);
+  const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
+  await writeFile(settings, template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket), { mode: 0o600 });
+  const promptFile = join(guard, "persona.md");
+  await writeFile(promptFile, `${rules}\n\n${persona}`, { mode: 0o600 });
+  await copyFile(join(HERE, "lib", "simone-tool-client.mjs"), join(work, "simone-tool.mjs"));
+  const env = {
+    HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR: "/tmp", LANE_AGENT: "simone",
+    NOELLE_SETTINGS: settings, NOELLE_AGY_HOME: join(runtime, "agy-lane"),
+    NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --append-system-prompt-file ${promptFile}`,
+  };
+  const args = [join(HERE, "lib", "noelle-lane", "agy.mjs"), "--model", model, "--dangerously-skip-permissions",
+    "--settings", JSON.stringify({ useG1Credits: false }), "--print-timeout", `${AGY_PRINT_TIMEOUT_S}s`, `--print=${context}`];
+  const launched = await new Promise((resolve) => {
+    let out = "", err = "", timedOut = false;
+    const child = spawnImpl(process.execPath, args, { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
+    const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, (AGY_PRINT_TIMEOUT_S + 60) * 1000);
+    child.stdout?.on("data", (d) => { out += d; });
+    child.stderr?.on("data", (d) => { err += d; });
+    child.on("error", (e) => { clearTimeout(timer); resolve({ code: null, out, err: `${err}${e.message}`, timedOut }); });
+    child.on("close", (code) => { clearTimeout(timer); resolve({ code, out, err, timedOut }); });
+  });
+  await writeFile(join(work, "agy.log"), `[agy ${model} code=${launched.code ?? "none"}]\nstderr:\n${launched.err.slice(-4000)}\n`, { mode: 0o600 }).catch(() => {});
+  const stop = agyStop(launched);
+  if (stop) return stoppedRun(stop);
+  return { log: JSON.stringify({ type: "result", subtype: "success", result: launched.out.trim() }), successful: true, receipts: [], stop: null };
+}
+
 
 export function codexAgentArgs(output, socket) {
   const server = join(HERE, "lib", "simone-tool-server.mjs");
@@ -472,7 +546,8 @@ async function main() {
   const wake = await api("POST", "/wake", {});
   if (wake.stopped) return;
   if (checkFailed) process.exitCode = 1;
-  const result = await runSimone({ api, run: (call, prompt) => runAgent(call, prompt, api), fallback: (call, prompt) => runAgent(call, prompt, api, "codex"), hasCredential: (text) => containsCredential(text, process.env) });
+  const lanes = simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt, api, lane, model));
+  const result = await runSimone({ api, lanes, hasCredential: (text) => containsCredential(text, process.env) });
   if (result.state === "done") console.log(`OUTPUT: 1 Simone run recorded${result.unit ? ` (daily unit ${result.unit}${result.unchanged ? ": checked, nothing to change" : ""})` : ""}`);
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");

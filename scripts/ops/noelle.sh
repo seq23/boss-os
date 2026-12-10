@@ -192,9 +192,9 @@ RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
 # (her charter plus that business's playbook and version). A row whose lanes are all out stops there; combine
 # judges every session and finish judges the day.
 step plan "$WORK" "$MAX_TURNS" || stopped NO_PLAN "NAMED STOP [NO_PLAN] her day could not be planned; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
-# HER MODEL PLAN (draft 3, her yes 4 Dec 2026: "ok yes go with draft 3"): ai-run's brain chain, the plan's
-# high-stakes order: Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini 4 Neon XHigh -> Codex -> the capped
-# Claude API, last. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
+# THE AGENTS' ORDER (her ask 9 Dec 2026: "now they should have claude first , agy second and codex 3rd"): ai-run walks
+# chains.json's `agents` kind, the one order Simone shares: Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini
+# 4 Neon XHigh -> Codex; never a free lane, never the Claude API. Each hand-off is ai-run's own logged named stop. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
 # walls around agy, her Codex profile, each probed before it starts; her commands never see the API key.
 LANES="$REPO/scripts/ops/lib/noelle-lane"
 KICK="Do the session named at the end of your system prompt (THIS SESSION), using the owner notes, handoff, latest note and that session's playbook. Rewrite the handoff when you end."
@@ -210,7 +210,7 @@ for _ in $(seq 1 20); do
   NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $KEEP/agents.json --append-system-prompt-file $KEEP/$SESS/persona-full.md" \
   AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" AI_RUN_AGY_BIN="$LANES/agy.mjs" AI_RUN_CODEX_BIN="$LANES/codex.mjs" \
   TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
-  "$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$KEEP/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1
+  "$AI_RUN" --role "$ROLE" --kind agents --network --cwd "$WORK" --out "$KEEP/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1
   RC=$?
   echo "$RC" > "$KEEP/$SESS/rc"
   # Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.

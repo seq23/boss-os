@@ -22,14 +22,14 @@ import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { herRoots, agyLaneSetup, agyChecks, agyGate, srtProbe, writeLaneWalls, signinLane, signinLink, OPEN_SHIM, SIGNIN_LINK_FILE, SRT, KEYCHAIN_CANARY } from "./lib/noelle-lane.mjs";
+import { AGY_LANE_HOME, herRoots, agyLaneSetup, agyChecks, agyGate, srtProbe, writeLaneWalls, signinLane, signinLink, OPEN_SHIM, SIGNIN_LINK_FILE, SRT, KEYCHAIN_CANARY } from "./lib/noelle-lane.mjs";
 
 // Every run's last line also goes to ~/Library/Logs/noelle-agy-signin.log: the PR's Outcome reads it (never a secret).
 const LOG = join(homedir(), "Library", "Logs", "noelle-agy-signin.log");
 const say = (line) => { console.log(line); try { mkdirSync(dirname(LOG), { recursive: true }); appendFileSync(LOG, `${new Date().toISOString()} ${line}\n`); } catch { /* the console line stands */ } };
 const fail = (code, why) => { say(`NAMED STOP [${code}] ${why}`); console.log("OUTPUT 0"); process.exit(3); };
 const settings = process.env.NOELLE_SETTINGS || join(homedir(), ".boss-os", "noelle", "settings.json");
-const LINK_OUT = join(homedir(), ".boss-os", "noelle", "agy-signin-url.txt");
+const LINK_OUT = join(AGY_LANE_HOME(), "..", "agy-signin-url.txt"); // beside the lane home of the agent signing in (LANE_AGENT)
 const WAIT_MS = Number(process.env.NOELLE_AGY_SIGNIN_WAIT_MS) || 10 * 60_000;
 const LINK_MS = Number(process.env.NOELLE_AGY_SIGNIN_LINK_MS) || 60_000;
 let roots;

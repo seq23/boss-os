@@ -112,6 +112,17 @@
         { "lane": "codex_seat" }
       ]
     },
+    "agents": {
+      "name": "agents", "label": "The agents' own sessions: Simone and Noelle (tools, her accounts, her brains)",
+      "why": "Her ask 9 Dec 2026: \"now they should have claude first , agy second and codex 3rd\". Plan lanes only: never a free lane, never the capped Claude API. A run with private text (private brain sections, LP or deal text) uses only the privateLanes below; any other lane is skipped with a named event, fail closed.",
+      "privateLanes": ["claude_seat", "agy_claude", "codex_seat"],
+      "order": [
+        { "lane": "claude_seat", "model": "opus" },
+        { "lane": "agy_claude",  "model": "claude_opus" },
+        { "lane": "agy_gemini",  "model": "neon_xhigh" },
+        { "lane": "codex_seat" }
+      ]
+    },
     "wpos_lp": {
       "name": "wpos_real_lp_data", "label": "West Peek OS, real LP data only (LP names, commitments, fund terms)",
       "order": [

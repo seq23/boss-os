@@ -470,6 +470,24 @@
    ]
   },
   {
+   "id": "agents-model-order",
+   "checkpoint": "spend",
+   "rule": "The agents (Simone, Noelle) run Claude first, Antigravity (agy) second, Codex third: one order, the `agents` kind in chains.json; plan lanes only, never a free lane or the Claude API; private brain text skips agy Gemini; every failover is a logged named event.",
+   "words": "fix the browser shit show and now they should have claude first , agy second and codex 3rd (9 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "src/shared/models/chains.json",
+     "marker": "\"agents\": {"
+    },
+    {
+     "by": "code",
+     "where": "src/shared/models/chains.mjs",
+     "marker": "AGENTS_LANE_NOT_PLAN"
+    }
+   ]
+  },
+  {
    "id": "credits-economy",
    "checkpoint": "always",
    "rule": "Context is the cost: hand off at ~200K, script first for repeated jobs, read only exceptions; be economical until credits renew. Minimal words and the fewest tool calls when credits are low.",

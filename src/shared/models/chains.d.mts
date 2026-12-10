@@ -15,3 +15,4 @@ export function modelFor(step: { lane: string; model?: string }): string | null;
 export function chainFor(kind?: unknown): readonly ChainStep[];
 export function stepUpFor(kind?: unknown, o?: { deal?: boolean }): readonly ChainStep[];
 export function claudeApiCents(modelId: string, inTokens: number, outTokens: number): number | null;
+export function agentsChain(o?: { private?: boolean }): { steps: readonly ChainStep[]; skipped: { lane: string; why: string }[] };
