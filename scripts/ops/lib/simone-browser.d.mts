@@ -22,3 +22,5 @@ export function createSimoneBrowser(input?: {
   launchOpen?: () => Promise<{ context: unknown }>;
   launch?: () => Promise<{ context: unknown }>;
 }): { handle: (task: unknown) => Promise<Record<string, any>>; close: () => Promise<void> };
+export function privateIp(ip: string): boolean;
+export function resolvesPrivate(url: string, lookup?: (host: string, o: { all: true }) => Promise<{ address: string }[]>): Promise<boolean>;
