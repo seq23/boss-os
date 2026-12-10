@@ -229,7 +229,7 @@
   {
    "id": "brief-scope-review-class",
    "checkpoint": "brief",
-   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach.",
+   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach; the class tells the coordinator's hand review what to check, never a reviewer agent.",
    "enforce": [
     {
      "by": "code",
@@ -263,44 +263,22 @@
   {
    "id": "lawyer-pov",
    "checkpoint": "brief",
-   "rule": "Every reviewer brief carries LAWYER POV beside the expert and customer reads — always acting as her own personal counsel on a final legal pass to minimize her liability caps, financial exposure, and litigation/court risk.",
+   "rule": "The coordinator's hand review of a PR carries a LAWYER POV beside the expert and customer reads — always acting as her own personal counsel on a final legal pass to minimize her liability caps, financial exposure, and litigation/court risk.",
    "enforce": [
     {
-     "by": "code",
-     "where": "~/bin/brief-gate.mjs",
-     "marker": "LAWYER_POV_MISSING"
+     "by": "model"
     }
    ]
   },
   {
    "id": "builder-agent-only",
    "checkpoint": "brief",
-   "rule": "Build and fix agents are builder; reviews are reviewer; chores are helper. Agent types without the 200K cap are refused.",
+   "rule": "Build and fix agents are builder; chores are helper; no reviewer agents are launched (hand-review). Agent types without the 200K cap are refused.",
    "enforce": [
     {
      "by": "code",
      "where": "~/bin/brief-gate.mjs",
      "marker": "AGENT_TYPE_REFUSED"
-    }
-   ]
-  },
-  {
-   "id": "review-rounds",
-   "checkpoint": "brief",
-   "rule": "Review only for money, children's/LP/deal/personal data, deleting or bulk-changing live records, store submissions, a first public launch, a new sender to real people. One full round and one recheck, then I decide.",
-   "enforce": [
-    {
-     "by": "code",
-     "where": "~/bin/brief-gate.mjs",
-     "marker": "REVIEW_ROUNDS_SPENT"
-    },
-    {
-     "by": "code",
-     "where": "~/bin/land",
-     "marker": "REVIEW_PASS_MISSING"
-    },
-    {
-     "by": "model"
     }
    ]
   },
@@ -1073,14 +1051,15 @@
    ]
   },
   {
-   "id": "internal-tools-hand-review",
+   "id": "hand-review",
    "checkpoint": "merge",
-   "rule": "Internal tools for her own use (Open Loops, seq-bin scripts, her boards) never get a reviewer agent; I read the diff myself and land, with her bypass when a protected path asks for review.",
+   "rule": "No separate reviewer agents run: the coordinator reads every PR's diff by hand and lands it with land <pr> --owner=\"<her words>\", money, private-data, delete, store, launch, outreach and protected (.github/, noelle/) PRs included. The review class says what that hand read checks.",
    "enforce": [
     {
      "by": "model"
     }
-   ]
+   ],
+   "words": "all of the things here need to land on my bypass orders - no separate reviewers needed going forward, just hand review them yourself and land fast (10 Dec 2026)"
   },
   {
    "id": "no-code-for-small-rules",
