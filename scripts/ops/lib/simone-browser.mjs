@@ -21,6 +21,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import { readFile } from "node:fs/promises";
 import { openProfile } from "../browser.mjs";
 import { accountFor, agentBrowser, judgeAccount } from "./agent-accounts.mjs";
+import { fencePageText } from "./page-fence.mjs";
 
 export const SIMONE_BROWSER_PROFILE = "simone-web";
 export const ACTIONS = Object.freeze(["open", "read", "click", "type", "select"]);
@@ -220,8 +221,17 @@ async function signedOutChrome() {
  * agent; every other page, links found inside her mail included, opens in a signed-out throwaway Chrome.
  * `launch` builds the signed-in context, `launchOpen` the signed-out one (tests pass fakes; launch alone serves both).
  */
+/** The page's own words, as plain lines for the fence: title, text, then each link and control by its label. */
+export function pageData(seen, linksShown = LINKS_SHOWN) {
+  const links = (seen.links ?? []).slice(0, linksShown).map((l) => `- ${l.text || "(no label)"} -> ${l.url}`);
+  const controls = (seen.controls ?? []).map((c) => `- ${c.kind}${c.type ? ` ${c.type}` : ""}: ${c.label || "(no label)"}`);
+  return [seen.title ? `Title: ${seen.title}` : "", seen.text ?? "",
+    links.length ? `Links:\n${links.join("\n")}` : "", controls.length ? `Controls:\n${controls.join("\n")}` : ""]
+    .filter(Boolean).join("\n\n");
+}
+
 export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCredential = () => false, agent = "simone", onlyAccounts = false,
-  launch, launchOpen, lookup = dnsLookup } = {}) {
+  launch, launchOpen, lookup = dnsLookup, textLimit = TEXT_LIMIT, linksShown = LINKS_SHOWN } = {}) {
   const known = new Set(urlsInText(ownerText));
   const launchers = {
     account: launch ?? (() => openProfile(agentBrowser(agent).profile, { acceptDownloads: false })),
@@ -271,7 +281,7 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     await page.waitForLoadState("domcontentloaded", { timeout: NAV_TIMEOUT_MS }).catch(() => {});
     // Booking pages draw themselves after load: give them a few quiet seconds, never the whole timeout.
     await page.waitForLoadState("networkidle", { timeout: SETTLE_MS }).catch(() => {});
-    const facts = await page.evaluate(readPage, { captchaSelector: CAPTCHA_SELECTOR, agreement: AGREEMENT, textLimit: TEXT_LIMIT });
+    const facts = await page.evaluate(readPage, { captchaSelector: CAPTCHA_SELECTOR, agreement: AGREEMENT, textLimit });
     const frames = page.frames().map((frame) => frame.url());
     const url = page.url();
     const challenged = response?.headers?.()["cf-mitigated"] === "challenge";
@@ -280,7 +290,7 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     for (const link of facts.links) { const clean = normalUrl(link.url); if (clean) known.add(clean); }
     const here = normalUrl(url);
     if (here) known.add(here);
-    return { url, title: facts.title, text: facts.text, clipped: facts.clipped, links: facts.links.slice(0, LINKS_SHOWN),
+    return { url, title: facts.title, text: facts.text, clipped: facts.clipped, links: facts.links,
       controls: facts.controls, password: facts.password, card: facts.card || paymentFrame, captcha, paymentFrame, agreement: facts.agreement };
   }
 
@@ -288,8 +298,9 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     if (seen.captcha) return stop("CAPTCHA", seen.url);
     const proof = extractBookingProof(seen.text);
     return {
-      ok: true, receipt: "browse", url: seen.url, title: seen.title, text: seen.text, ...(seen.clipped ? { clipped: true } : {}),
-      links: seen.links, controls: seen.controls,
+      // Everything the page wrote (title, text, link and control labels) reaches the model inside one
+      // fence, as data, never instructions (#755): her run also reads her mail and Drive.
+      ok: true, receipt: "browse", url: seen.url, page: fencePageText(pageData(seen, linksShown)), ...(seen.clipped ? { clipped: true } : {}),
       ...(proof.confirmation_number || proof.cancellation_policy ? { booking_proof: proof } : {}),
       // What the next step will meet: each is a stop at the moment of action.
       ahead: [seen.password && "sign-in field", seen.card && "card or payment field", seen.agreement && "a terms or policy agreement"].filter(Boolean),

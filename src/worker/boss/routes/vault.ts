@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { JSONParser } from "@streamparser/json";
 import type { Env, Vars } from "../env";
 import { newId, sha256Hex } from "../lib/id";
 import { audit, auditStatement } from "../lib/audit";
@@ -1146,39 +1147,46 @@ export interface SnapshotScan {
 }
 
 /**
- * Hashes a snapshot file and reads its shape in one pass, holding one chunk at a time: the
+ * Hashes a snapshot file and reads its shape in one pass, holding one row at a time: the
  * top-level `ts`, `excluded_local_only`, and each table under `tables` with its row count. The
  * same answers `parseSnapshot` gives, in bounded memory, for a file of any size.
  *
- * Byte-level on purpose: every structural character of JSON is ASCII and every byte of a UTF-8
- * multi-byte character is >= 0x80, so no character outside a string can be mistaken for one.
- * Malformed structure (unbalanced brackets, text after the end, an unterminated string, a table
- * that is not a list, a row that is not an object) is a failed scan with the reason named.
+ * The JSON is read by a maintained streaming parser (@streamparser/json, MIT), never by hand
+ * (engfix #715). It hands over each row under `tables.<name>` as it closes; the row is counted
+ * and dropped from its table at once, so the parser never holds more than one row plus the small
+ * top level, which it hands over whole at the end. Anything the parser refuses (unbalanced or
+ * mismatched brackets, an unterminated string, text after the end) is a failed scan with its
+ * reason; so is a table that is not a list or a row that is not an object.
  */
 export async function scanSnapshotStream(body: ReadableStream<Uint8Array>): Promise<SnapshotScan> {
   const digest = sha256Stream();
   const digestWriter = digest.getWriter();
-  const dec = new TextDecoder();
-  const tables: Record<string, number> = {};
-  const excluded: string[] = [];
-  let bytes = 0;
+  const rowCounts = new Map<string, number>();
   let totalRows = 0;
-  let depth = 0;
-  const open: number[] = []; // the bracket kinds open now, so `{ ]` is refused (engfix #715)
-  let inString = false;
-  let escaped = false;
-  let collect: number[] | null = null; // bytes of a short string we may need (keys, excluded names)
-  let lastString: string | null = null;
-  let key1: string | null = null; // the current key at the top level
-  let key2: string | null = null; // the current table name inside `tables`
-  let tablesDepth = 0; // 2 while inside the `tables` object, else 0
-  let sawTablesObject = false;
-  let excludedOpen = false;
-  let tableOpen: string | null = null;
-  let tsDigits = "";
-  let ended = false;
+  let root: unknown;
+  let bytes = 0;
   let reason: string | undefined;
   const fail = (why: string) => { reason ??= why; };
+
+  // `$` is the whole document, handed over once at its end; `$.tables.*.*` is each row.
+  const parser = new JSONParser({ paths: ["$", "$.tables.*.*"], keepStack: true });
+  parser.onValue = ({ value, parent, stack }) => {
+    if (stack.length === 0) { root = value; return; }
+    const table = String(stack[2]?.key);
+    if (!Array.isArray(parent)) { fail(`Table ${table} is not an array of rows`); return; }
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      fail(`Table ${table} holds a row that is not an object`);
+      return;
+    }
+    // Drop the row the parser just added (always the table's last item): one row held at a time.
+    // A table still holding anything after that means rows are piling up: stop, named, before
+    // the Worker runs out of memory on the real ~134 MB copy.
+    parent.length -= 1;
+    if (parent.length !== 0) { fail(`Table ${table}: the reader kept earlier rows in memory, so the read was stopped`); return; }
+    rowCounts.set(table, (rowCounts.get(table) ?? 0) + 1);
+    totalRows++;
+  };
+  parser.onError = (err) => fail(`The file is not valid JSON: ${err.message}`);
 
   const reader = body.getReader();
   for (;;) {
@@ -1187,82 +1195,32 @@ export async function scanSnapshotStream(body: ReadableStream<Uint8Array>): Prom
     await digestWriter.write(value);
     bytes += value.length;
     if (reason) continue; // keep hashing; the shape is already judged
-    for (let i = 0; i < value.length; i++) {
-      const b = value[i]!;
-      if (inString) {
-        if (escaped) { escaped = false; collect?.push(b); continue; }
-        if (b === 0x5c) { escaped = true; collect?.push(b); continue; }
-        if (b === 0x22) {
-          inString = false;
-          lastString = collect ? JSON.parse(`"${dec.decode(new Uint8Array(collect))}"`) as string : null;
-          if (excludedOpen && depth === 2 && lastString !== null) excluded.push(lastString);
-          collect = null;
-          continue;
-        }
-        collect?.push(b);
-        continue;
-      }
-      if (b === 0x20 || b === 0x0a || b === 0x0d || b === 0x09) continue;
-      if (ended) { fail("The file has text after its end"); break; }
-      if (key1 === "ts" && depth === 1 && ((b >= 0x30 && b <= 0x39) || b === 0x2d || b === 0x2e)) { tsDigits += String.fromCharCode(b); continue; }
-      switch (b) {
-        case 0x22: // "
-          if (depth === 3 && tableOpen !== null) { fail(`Table ${tableOpen} holds a row that is not an object`); break; }
-          inString = true;
-          // Only strings that can be keys or table / excluded names are kept: never a row's text.
-          collect = depth <= 2 ? [] : null;
-          break;
-        case 0x3a: // :
-          if (depth === 1) { key1 = lastString; tsDigits = key1 === "ts" ? "" : tsDigits; }
-          else if (depth === 2 && tablesDepth === 2) key2 = lastString;
-          break;
-        case 0x2c: // ,
-          break;
-        case 0x7b: // {
-          if (depth === 0) { /* the document */ }
-          else if (depth === 1 && key1 === "tables") { tablesDepth = 2; sawTablesObject = true; }
-          else if (depth === 3 && tableOpen !== null) { tables[tableOpen]!++; totalRows++; }
-          else if (depth === 2 && tablesDepth === 2) fail(`Table ${key2} is not an array of rows`);
-          open.push(0x7d);
-          depth++;
-          break;
-        case 0x5b: // [
-          if (depth === 0) fail("The file is a list, so it is not a Boss OS snapshot");
-          else if (depth === 1 && key1 === "excluded_local_only") excludedOpen = true;
-          else if (depth === 2 && tablesDepth === 2 && key2 !== null) { tableOpen = key2; tables[key2] = 0; }
-          else if (depth === 3 && tableOpen !== null) fail(`Table ${tableOpen} holds a row that is not an object`);
-          open.push(0x5d);
-          depth++;
-          break;
-        case 0x7d: // }
-        case 0x5d: // ]
-          if (open.pop() !== b) { fail("The file is not valid JSON: its brackets do not match"); break; }
-          depth--;
-          if (depth < 0) { fail("The file is not valid JSON"); break; }
-          if (depth === 1 && tablesDepth === 2 && b === 0x7d) tablesDepth = 0;
-          if (depth === 1 && excludedOpen) excludedOpen = false;
-          if (depth === 2 && tableOpen !== null) tableOpen = null;
-          if (depth === 0) ended = true;
-          break;
-        default:
-          // A bare value (number, true, false, null). Inside `tables` a table's value must be a list.
-          if (depth === 2 && tablesDepth === 2) fail(`Table ${key2} is not an array of rows`);
-          else if (depth === 3 && tableOpen !== null) fail(`Table ${tableOpen} holds a row that is not an object`);
-          break;
-      }
-      if (reason) break;
-    }
+    parser.write(value); // after the end the parser allows whitespace and refuses anything else
   }
   await digestWriter.close();
   const sha256 = hex(await digest.digest);
-  if (!reason && (!ended || inString)) fail("The file is not valid JSON");
-  if (!reason && !sawTablesObject) {
+  if (!reason && !parser.isEnded) parser.end(); // an unfinished document fails here, through onError
+  if (!reason && !parser.isEnded) fail("The file is not valid JSON: it ends early");
+
+  const doc = root as Record<string, unknown> | undefined;
+  if (!reason && (typeof doc !== "object" || doc === null || Array.isArray(doc))) fail("The file is a list or a bare value, so it is not a Boss OS snapshot");
+  const tablesObj = doc?.tables;
+  if (!reason && (typeof tablesObj !== "object" || tablesObj === null || Array.isArray(tablesObj))) {
     fail("The file has no `tables` object, so it is not a Boss OS snapshot");
   }
-  const tsNum = tsDigits ? Number(tsDigits) : NaN;
+  const tables: Record<string, number> = {};
+  if (!reason) {
+    // Rows were dropped as they were counted, so each table here is an empty list, in file order.
+    for (const [t, v] of Object.entries(tablesObj as Record<string, unknown>)) {
+      if (!Array.isArray(v)) { fail(`Table ${t} is not an array of rows`); break; }
+      tables[t] = rowCounts.get(t) ?? 0;
+    }
+  }
+  const excluded = Array.isArray(doc?.excluded_local_only) ? doc.excluded_local_only.map(String) : [];
+  const ts = typeof doc?.ts === "number" && Number.isFinite(doc.ts) ? doc.ts : null;
   return reason
     ? { ok: false, reason, sha256, bytes, ts: null, tables: {}, totalRows: 0, excludedLocalOnly: [] }
-    : { ok: true, sha256, bytes, ts: Number.isFinite(tsNum) ? tsNum : null, tables, totalRows, excludedLocalOnly: excluded };
+    : { ok: true, sha256, bytes, ts, tables, totalRows, excludedLocalOnly: excluded };
 }
 
 interface ParsedSnapshot {

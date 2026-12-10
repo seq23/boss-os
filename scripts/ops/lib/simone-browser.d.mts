@@ -22,6 +22,9 @@ export function createSimoneBrowser(input?: {
   launchOpen?: () => Promise<{ context: unknown }>;
   launch?: () => Promise<{ context: unknown }>;
   lookup?: (host: string, o: { all: true }) => Promise<{ address: string }[]>;
+  textLimit?: number;
+  linksShown?: number;
 }): { handle: (task: unknown) => Promise<Record<string, any>>; close: () => Promise<void> };
+export function pageData(seen: { title?: string; text?: string; links?: { text: string; url: string }[]; controls?: { kind: string; type: string; label: string }[] }, linksShown?: number): string;
 export function privateIp(ip: string): boolean;
 export function resolvesPrivate(url: string, lookup?: (host: string, o: { all: true }) => Promise<{ address: string }[]>): Promise<boolean>;
