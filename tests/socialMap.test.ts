@@ -158,6 +158,20 @@ describe("the Social Map covers every account and posting job", () => {
     expect(socialMapFlagWords({ status: 0, census: "", problems: [], personal: [] })).toBeNull();
   });
 
+  it("the brokerage address is brokerage-only: any other business's lane on it is refused, in full, masked or as its mailbox (her ruling, 10 Dec 2026)", () => {
+    const base = m.rows.find((r) => r.business !== "brokerage")!;
+    for (const v of ["staylor@spry.vc", "st**@spry.vc", "spry.vc mailbox", " StAylor@Spry.vc "]) {
+      const p = accountEmailProblems({ ...m, rows: [{ ...base, account_email: v }] }, sites);
+      expect(p, v).toHaveLength(1);
+      expect(p[0]).toMatch(/brokerage-only/);
+    }
+    const broker = (v: string) => accountEmailProblems({ ...m, rows: [{ ...base, business: "brokerage", account_email: v }] }, sites);
+    expect(broker("st**@spry.vc")).toEqual([]);
+    expect(broker("spry.vc mailbox")).toEqual([]);
+    expect(broker("staylor@spry.vc")[0]).toMatch(/written in full/);
+    expect(m.rows.filter((r) => r.business !== "brokerage" && /spry\.vc/i.test(r.account_email ?? ""))).toEqual([]);
+  });
+
   it("the page renders the one manifest, sits in ☰ More, and CLAUDE.md's section names every piece", () => {
     const page = readFileSync(path.join(ROOT, "src/client/boss/pages/SocialMap.tsx"), "utf8");
     expect(page).toMatch(/import manifest from "@shared\/boss\/socialMap\/manifest\.json"/);

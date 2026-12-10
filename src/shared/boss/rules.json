@@ -761,6 +761,28 @@
    ]
   },
   {
+   "id": "account-emails",
+   "checkpoint": "always",
+   "rule": "Platform and side accounts sign up on cryptoclearr@gmail.com; staylor@spry.vc is brokerage-only (the broker-dealer supervises it), never behind another business's account. The Social Map refuses it on any non-brokerage lane.",
+   "words": "platform and side accounts use cryptoclearr@gmail.com; staylor@spry.vc is brokerage-only (10 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/ops/lib/social-map.mjs",
+     "marker": "BROKERAGE_ONLY_EMAIL"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "tests": [
+    {
+     "where": "tests/socialMap.test.ts",
+     "marker": "the brokerage address is brokerage-only"
+    }
+   ]
+  },
+  {
    "id": "partner-ask-sends",
    "checkpoint": "always",
    "rule": "When she or another partner says to email someone, send it: no extra yes, no 'not on the thread' refusal. Each business's owner gets its emails (Scooter for Top Barz and West Peek Productions).",
