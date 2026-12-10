@@ -796,7 +796,7 @@
   {
    "id": "status-not-memory",
    "checkpoint": "always",
-   "rule": "What is running comes from status, gh and the live system, never memory; check live state before reporting; prove the negative (CONFIRMED or SUSPECTED).",
+   "rule": "What is running comes from status, gh and the live system, never memory; check live state before reporting; prove the negative (CONFIRMED or SUSPECTED). Before any Open Loops row or listed job is started, its live state is read (merged and open PRs, main, the live page); a row already done is closed with its proof, never rebuilt (her ruling 10 Dec 2026).",
    "history": [
     "prove-the-negative-before-reporting",
     "agents-reported-green-on-red",
