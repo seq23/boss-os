@@ -1127,7 +1127,7 @@
   {
    "id": "judge-as-the-buyer",
    "checkpoint": "spend",
-   "rule": "A paid deliverable is judged by opening the real rendered output as each buyer type and asking \"would I pay this price for this?\", every batch, before it counts as passing.",
+   "rule": "A paid deliverable is judged by opening the real rendered output, every batch, through the business's expert panel (named in its brain) and as each buyer type, for quality only: complete, specific to that buyer, buildable without getting stuck, and premium in presentation, A players for A players. The price is hers and is never re-argued; a weak deliverable is rewritten, never warned about to a customer (her yes 10 Dec 2026).",
    "enforce": [
     {
      "by": "model"
