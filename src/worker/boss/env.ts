@@ -48,6 +48,8 @@ export interface Env extends WorkerReadingCredentials {
   BOSS_OS_SECRET_HANDOFF_KEY?: string;
   /** The model ledger's machine door (routes/modelLedger.ts): a shared token West Peek Network OS sends as Bearer. Absent → that door refuses. */
   BOSS_LEDGER_TOKEN?: string;
+  /** West Peek OS's own machine-door token: pins its ledger calls to the west-peek pool scope (10 Dec 2026). */
+  BOSS_LEDGER_TOKEN_WESTPEEK?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_ID?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_SECRET?: string;
   BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT?: string;
