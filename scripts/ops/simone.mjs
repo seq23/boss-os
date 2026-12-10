@@ -401,7 +401,7 @@ export const AGY_PRINT_TIMEOUT_S = 2400;
 export function agyStop({ code, out = "", err = "", timedOut = false }) {
   const text = `${out}\n${err}`;
   if (timedOut) return "AGY_TIMEOUT";
-  if (/RESOURCE_EXHAUSTED|quota reached|code 429/i.test(err) || (code !== 0 && /RESOURCE_EXHAUSTED|quota reached|code 429/i.test(text))) return "AGY_LIMIT";
+  if (code !== 0 && /RESOURCE_EXHAUSTED|quota reached|code 429/i.test(text)) return "AGY_LIMIT";
   const named = String(err).match(/NAMED STOP \[([A-Z0-9_]{1,50})\]/)?.[1];
   if (code !== 0) return named ?? (code === null ? "AGY_ERROR" : `AGY_EXIT_${code}`);
   if (!String(out).trim()) return "AGY_EMPTY";
