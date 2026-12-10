@@ -44,7 +44,12 @@ interface SimoneAttempt {
 
 export function runSimone(options: {
   api: (method: string, path: string, body?: unknown) => Promise<{ call?: SimoneCall; replied?: boolean; refused?: boolean; released?: boolean }>;
-  run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
+  run?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
+  lanes?: { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
   hasCredential?: (text: string) => boolean;
 }): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
+
+export function simoneLanes(runFor: (lane: string, modelId: string | null) => (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>, log?: (line: string) => void): { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
+export const AGY_PRINT_TIMEOUT_S: number;
+export function agyStop(o: { code: number | null; out?: string; err?: string; timedOut?: boolean }): string | null;

@@ -17,5 +17,7 @@ export function createSimoneBrowser(input?: {
   ownerText?: string;
   searchLog?: string | null;
   hasCredential?: (text: string) => boolean;
+  agent?: "simone" | "noelle";
+  onlyAccounts?: boolean;
   launch?: () => Promise<{ context: unknown }>;
 }): { handle: (task: unknown) => Promise<Record<string, any>>; close: () => Promise<void> };
