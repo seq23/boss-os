@@ -87,6 +87,9 @@ describe("reading a copy back without holding it whole", () => {
       [`{"ts":1,"rows":[{"id":1}]}`, /no `tables` object/],
       [`[{"tables":{}}]`, /is a list/],
       [`{"tables":{"a":[{"s":"unterminated}]}}`, /not valid JSON/],
+      // engfix #715: mismatched bracket kinds and a string row were passing.
+      [`{"ts":1,"tables":{"a":[{"id":1]}}}`, /brackets do not match/],
+      [`{"ts":1,"tables":{"a":["row"]}}`, /Table a holds a row that is not an object/],
     ];
     for (const [text, why] of cases) {
       const s = await scanSnapshotStream(chunked(text, 3));
