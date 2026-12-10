@@ -399,6 +399,27 @@ export function unlockedCalls(file, text) {
   return out;
 }
 
+/**
+ * THE SEAT (her words 9 Dec 2026: "i clearly asked for all model routing to be doen today"; Open Loops bq7rdk). ~/bin/ai-run
+ * runs every Claude seat run on her seq.taylor plan token, which loads no claude.ai connectors. These calls read Gmail
+ * through a connector, so each sets AI_RUN_SEAT=login (the Mac's login); without it the run would have no Gmail.
+ */
+export const CONNECTOR_SEATS = Object.freeze([
+  { file: "scripts/ops/mailbox-sweep.sh", match: '"$AI_RUN" --role "$AI_ROLE" --out "$RUN_LOG"' },
+  { file: "scripts/ops/kdp-surface.sh", match: '"$AI_RUN" --role "$AI_ROLE" --out "$RUN_LOG"' },
+  { file: "scripts/ops/ahrefs-audit-fix.sh", match: '--out "$AHREFS_DIGEST"' },
+]);
+export function seatProblems(files, list = CONNECTOR_SEATS) {
+  const out = [];
+  for (const e of list) {
+    const text = files.find(([f]) => f === e.file)?.[1];
+    const calls = text == null ? [] : codeLines(text, true).filter((l) => l.text.includes(e.match) && /"\$AI_RUN"\s+--role/.test(l.text));
+    if (!calls.length) out.push(`${e.file}: its connector ai-run call (${e.match}) is gone; update CONNECTOR_SEATS`);
+    for (const c of calls) if (!/(^|\s)AI_RUN_SEAT=login\s/.test(c.text)) out.push(`${e.file}:${c.n} reads a claude.ai connector through ai-run without AI_RUN_SEAT=login (the plan token has no connectors)`);
+  }
+  return out;
+}
+
 export function scanProblems(files, exceptions = EXCEPTIONS) {
   const out = [];
   const used = new Set();
@@ -545,6 +566,12 @@ function selfTest() {
   must("a node spawn of claude", scanProblems([["x.mjs", 'spawn("claude", ["-p", prompt, "--model", m])']], []));
   must("ai-run with no args", scanProblems([["x.sh", 'AI_RUN_CLAUDE_MODEL="$M" "$AI_RUN" --role "$R" --out "$L" < p']], []));
   must("ai-run with unlocked args", scanProblems([["x.sh", 'AI_RUN_CLAUDE_ARGS="--max-turns 9" "$AI_RUN" --role "$R" < p']], []));
+  {
+    const real = CONNECTOR_SEATS.map((e) => [e.file, readFileSync(join(ROOT, e.file), "utf8")]);
+    if (seatProblems(real).length) { console.error(`self-test: the real connector calls fail: ${seatProblems(real).join("; ")}`); bad++; }
+    for (const [f, text] of real) must(`AI_RUN_SEAT=login dropped from ${f}`, seatProblems(real.map(([g, t]) => [g, g === f ? text.replaceAll("AI_RUN_SEAT=login ", "") : t])));
+    must("a connector call that is gone", seatProblems(real.filter(([f]) => f !== CONNECTOR_SEATS[0].file)));
+  }
   must("a stale exception", scanProblems([["x.sh", "echo ok"]], [{ file: "x.sh", match: "nothing", why: "t" }]));
   must("a job's file named by no script", namedBy({ name: "kdp-watch", scripts: ["x.sh"] }, [["x.sh", "claude"]]));
   if (bad) process.exit(1);
@@ -563,7 +590,7 @@ function main() {
     if (problems.length) { for (const p of problems) console.error(`✗ ${p}`); process.exit(1); }
     return console.log(`ai-visibility reads only (${READ_TOOLS.length} read tools)`);
   }
-  problems.push(...scanProblems(scriptFiles));
+  problems.push(...scanProblems(scriptFiles), ...seatProblems(scriptFiles));
   for (const job of JOBS) {
     const s = settingsOf(job.name);
     problems.push(...(s ? jobProblems(s, job) : [`scripts/ops/${job.name}-permissions.json is missing or not JSON`]), ...namedBy(job, scriptFiles));

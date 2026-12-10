@@ -126,7 +126,8 @@ else
   say "NAMED STOP [KMP_DRAFT_FAILED] rc=$KMP_RC — see the KeepMyProof lines above; the next monthly run tries again."
 fi
 
-AI_RUN_CLAUDE_MODEL="$MODEL" "$AI_RUN" --role "$AI_ROLE" --out "$RUN_LOG" < "$PROMPT_FILE"
+# AI_RUN_SEAT=login: the Gmail connector is on the Mac's Claude login only (a plan-token run has none; ai-run THE SEAT).
+AI_RUN_SEAT=login AI_RUN_CLAUDE_MODEL="$MODEL" "$AI_RUN" --role "$AI_ROLE" --out "$RUN_LOG" < "$PROMPT_FILE"
 RC=$?
 say "=== ai-run --role $AI_ROLE exited rc=$RC ==="
 

@@ -102,7 +102,9 @@ cd "$HOME" || { say "NAMED STOP [NO_HOME]"; exit 8; }
 . "$REPO/scripts/ops/lib/claude-lock.sh"
 CLAUDE_LOCK="$(claude_lock_args "$REPO/scripts/ops/mailbox-sweep-permissions.json")" || { say "NAMED STOP [NO_PERMISSIONS_FILE] claude was not started."; exit 13; }
 SID="$(uuidgen | tr '[:upper:]' '[:lower:]')"
-AI_RUN_CLAUDE_MODEL="$MODEL" AI_RUN_CLAUDE_ARGS="--max-turns $MAX_TURNS --session-id $SID $CLAUDE_LOCK" \
+# AI_RUN_SEAT=login: the Gmail connector is on the Mac's Claude login only; every other ~/bin/ai-run seat run takes her
+# plan token, which loads no claude.ai connectors (ai-run THE SEAT, 9 Dec 2026).
+AI_RUN_SEAT=login AI_RUN_CLAUDE_MODEL="$MODEL" AI_RUN_CLAUDE_ARGS="--max-turns $MAX_TURNS --session-id $SID $CLAUDE_LOCK" \
   "$AI_RUN" --role "$AI_ROLE" --out "$RUN_LOG" < "$PROMPT_FILE"
 RC=$?
 say "=== ai-run --role $AI_ROLE exited rc=$RC ==="
