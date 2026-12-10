@@ -67,3 +67,26 @@ the vault as `BOSS_OPEN_LOOPS_TOKEN` and re-set every adopter's secret.
 - `seq23/keepmyproof`: `scripts/release-gate.mjs` (the store release gate).
 
 - `seq23/boss-os`: `scripts/ops/sr-run-stopped.mjs` (Search Readiness usage and network waits; owned by Codex, cleared when the queue reaches zero).
+
+## Owner yes for a job move or feature pause
+
+`npm run validate:owner-yes` is a read-only change gate in CI's registered scans.
+It compares the business map and schedule manifest to the PR base (the prior commit on
+a push, `origin/main` locally), including local edits. It lists affected entries and
+jobs before refusing an unapproved move, removal, new pause, or changed pause scope.
+Existing unchanged pauses, descriptions, and resumptions need no new yes.
+
+After the owner approves the listed scope, record her yes below on its own line:
+
+```text
+Owner yes | sequoia | move-or-pause | exact-target | full-change-sha256 | olp_actualRowId
+```
+
+Use `move` or `pause`, the exact target and digest printed by the check, and the
+real Open Loops row containing her approval. Each change needs its own line; changing
+the proposal invalidates the old digest. Do not copy private approval text into this
+public repo. An agent's plan, a brain quote, or a yes for another target is insufficient.
+The line is a reviewer-verifiable record, not authentication: this offline gate cannot
+verify the live row or the speaker. It guards these two versioned inventories, not live
+API edits, external move commands, or emergency stops. Existing schedule/map tests
+continue to check their runtime wiring.
