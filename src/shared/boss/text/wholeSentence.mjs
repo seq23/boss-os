@@ -2,7 +2,7 @@
  * EVERY KEYWORD RULE JUDGES THE WHOLE SENTENCE ITS WORDS SIT IN (owner ruling, 19 Nov 2026; the same judge as
  * West Peek OS's src/shared/text/wholeSentence.ts).
  *
- * The first read (a free model) decides what her reply meant. The keyword rules are the logged last resort when no
+ * The first read (Claude first, the first_read chain) decides what her reply meant. The keyword rules are the logged last resort when no
  * first read answered, and even then a phrase never acts on its own: "no rush, approved" is not a hold, "if the
  * numbers are wrong, hold it" is not a hold yet, "approved?" is a question.
  *

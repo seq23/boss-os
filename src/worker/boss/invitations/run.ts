@@ -8,7 +8,7 @@
  *      by a Gmail search, plus the invites still "awaiting reply" on her Workspace calendars; a place the
  *      owner switched Off on Simone's accounts page is left out and the section says so. Headers,
  *      the .ics part and the first 800 characters only; nothing of the body is stored.
- *   2. SORT. The free model reads eligible subjects and the first 800 characters, Spry Ventures mail
+ *   2. SORT. Claude (the first_read chain) reads eligible subjects and the first 800 characters, Spry Ventures mail
  *      included (nothing in Boss OS is masked, her ruling 24 Nov 2026). When no model answers the rules decide.
  *   3. ONE ROW PER INVITATION (owner_invitations), deduped by calendar UID or sender + day + title.
  *   4. THE CARDS: the "invitations" morning section, so each card is in Simone's email and on Today.
@@ -22,6 +22,7 @@
  */
 import { simoneAccountSwitchedOn } from "../agents/simoneAccounts";
 import { putMorningSection } from "../mail/morningSection";
+import { readJsonObject } from "../router/types";
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { getSetting, setSetting } from "../lib/settings";
@@ -41,28 +42,43 @@ export const ORIGIN = "https://boss.sequoiataylor.com";
 const PART_BOUND = 200_000;
 const MAX_MODEL_READS = 15;
 
-// ─── The model seam (tests swap in a fake; production asks the router for a free route) ─────────
+// ─── The model seam (tests swap in a fake; production reads on the first_read chain: Claude, never a free model) ───
 
 export type ModelReading = { invitation: boolean; title?: string | null; date?: string | null; time?: string | null; where?: string | null; asks_answer?: boolean } | null;
-type Reader = (env: Env, input: { subject: string; excerpt: string; today: string }) => Promise<ModelReading>;
+export type Reader = (env: Env, input: { subject: string; excerpt: string; today: string }) => Promise<ModelReading>;
 
-const routerReader: Reader = async (env, input) => {
-  const { routeCompletion } = await import("../router");
-  try {
-    const r = await routeCompletion(env, {
-      routeId: "rt_ops_default", lane: "ops", intakeKind: "drafting", risk: "low", employeeId: "emp_chief",
-      freeOnly: true,
-      messages: [
-        { role: "system", content: 'You decide whether an email personally invites the reader to an event (a dinner, party, gathering, coffee, celebration). Answer with JSON only: {"invitation": true|false, "title": "short event name", "date": "YYYY-MM-DD" or null, "time": "HH:MM" 24-hour Central or null, "where": "place" or null, "asks_answer": true|false}. A newsletter, a webinar sent to a list, a ticket receipt, a sales pitch or a meeting someone already set is false.' },
-        { role: "user", content: `Today is ${input.today}.\nSubject: ${input.subject}\n\n${input.excerpt}` },
-      ],
-    } as any);
-    const j = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] ?? "null");
-    return j && typeof j.invitation === "boolean" ? j : null;
-  } catch { return null; }
+const NSTR = { type: ["string", "null"] } as const;
+export const INVITE_JSON = {
+  name: "invitation",
+  schema: {
+    type: "object",
+    properties: { invitation: { type: "boolean" }, title: NSTR, date: NSTR, time: NSTR, where: NSTR, asks_answer: { type: "boolean" } },
+    required: ["invitation", "title", "date", "time", "where", "asks_answer"],
+    additionalProperties: false,
+  } as Record<string, unknown>,
 };
-let readerImpl: Reader = routerReader;
-export function setInviteModel(f: Reader | null): void { readerImpl = f ?? routerReader; }
+export const INVITE_PROMPT = 'You decide whether an email personally invites the reader to an event (a dinner, party, gathering, coffee, celebration). Answer with JSON only: {"invitation": true|false, "title": "short event name", "date": "YYYY-MM-DD" or null, "time": "HH:MM" 24-hour Central or null, "where": "place" or null, "asks_answer": true|false}. A newsletter, a webinar sent to a list, a ticket receipt, a sales pitch or a meeting someone already set is false.';
+
+/*
+ * HER INBOX IS READ BY CLAUDE (her ruling 9 Dec 2026: "stupid models shouldnt get the first read"). This reads the
+ * subject and first lines of mail in her own inboxes, so it walks the `first_read` chain (firstRead.ts `readLadder`:
+ * Claude on her key through the cap's ledger, confidential spans cut, no free lane). No lane answers: null, and the
+ * message is left unread this run, never guessed.
+ */
+export const claudeInviteReader: Reader = async (env, input) => {
+  const { readLadder } = await import("../intake/firstRead");
+  const out = await readLadder<NonNullable<ModelReading>>(env, {
+    prompt: `${INVITE_PROMPT}\n\nToday is ${input.today}.\nSubject: ${input.subject}\n\n${input.excerpt}`,
+    json: INVITE_JSON, caller: "invitations_read",
+    read: (text) => {
+      const j = readJsonObject(text) as ModelReading;
+      return j && typeof j.invitation === "boolean" ? j : "not an invitation reading";
+    },
+  });
+  return out.value;
+};
+let readerImpl: Reader = claudeInviteReader;
+export function setInviteModel(f: Reader | null): void { readerImpl = f ?? claudeInviteReader; }
 
 // ─── Gmail, read-only (the token and the GET live in ../lib/googleRead, the Worker's one read seam) ───
 

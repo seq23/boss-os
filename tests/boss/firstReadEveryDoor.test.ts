@@ -80,11 +80,12 @@ describe("Team → New task and the API: the first read sets kind, risk and audi
     expect(JSON.parse(ev!.detail).why).toContain("503 upstream unavailable");
   });
 
-  it("no free model set up at all: still created, and the reason says so", async () => {
+  it("no Claude lane answers at all: still created, and the reason names the chain's stop", async () => {
     setFirstReadRungs([]);
     const { status, body } = await post("/api/tasks", { title: "Draft a summary of the quarter" });
     expect(status).toBe(201);
-    expect(body.data.first_read).toMatchObject({ by: "KEYWORD", why: "no free model is set up to read it" });
+    expect(body.data.first_read).toMatchObject({ by: "KEYWORD" });
+    expect(body.data.first_read.why).toContain("FIRST_READ_CHAIN_OUT");
   });
 
   it("a declared kind, risk and audience stand; the read never loosens", async () => {

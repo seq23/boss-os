@@ -10,50 +10,34 @@
  *     triage). The brief is written onto jobs the rules already chose.
  *   · EVERY LINE IS CHECKED AGAINST HER TEXT. An ask, hold, question or unclear item the model wrote
  *     that is not in her own words is dropped (`parseBrief`), so the brief can only quote her.
- *   · THE LADDER IS FREE, AND ONLY FREE, IN HER ORDER (19 Nov 2026): Google's free Gemini rows in D1
- *     (`routeIsBilled` false), then Workers AI capped at
- *     `FIRST_READ_DAILY_CAP` reads a day (claimed in D1 before the call: NAMED STOP
- *     [FIRST_READ_FREE_CAP] at the cap, never paid past it), then no first read at all: the rules
- *     read her email exactly as before. Never a Claude or Codex seat, never a paid API.
- *   · IT IS NOT BLOCKED BY THE PRIVATE-TERM CHECK. Her ruling, 15 Nov 2026: Boss OS ignores the
- *     private-email rules (they are West Peek OS's; LP names in Boss OS are prospects). So this calls
- *     the free adapters directly instead of going through `routeCompletion`, whose content scan would
- *     move an email naming a prospect off every free route. The repo-level "no LP names in the repo"
- *     checks are untouched: nothing here writes to the repo.
+ *   · CLAUDE FIRST, NEVER FREE (her ruling 9 Dec 2026, "stupid models shouldnt get the first read"). The ladder is
+ *     chains.json kind `first_read` (`readLadder` below); on her mail Simone reads it first, a plain Claude read is her
+ *     fallback, and no free or training model is ever asked. Replaces the free-only ladder of 19 Nov 2026.
  *   · INSIDE THE WORKER, NO WAIT. One bounded pass in the same run that answers her
  *     (`FIRST_READ_BUDGET_MS` in all), so the Got it can list the brief's asks and questions.
  */
 import type { Env } from "../env";
 import { logEvent } from "../lib/log";
 import { WIRING_BY_PROVIDER, adapterCredential } from "../router/backends";
-import { routeIsBilled } from "../backends/guard";
-import { claimFreeSearch, centralDay } from "../research/searchQuota";
-import { freeDayStartedAt, recordOutcome } from "../router/experience";
+import { chainFor } from "../../../shared/models/chains.mjs";
+import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
+import { simoneRole } from "../../../shared/boss/intake/simoneRouting.mjs";
+import { offDesk } from "../../../shared/boss/intake/mail.mjs";
+import { brainBlockFor } from "../brains/store";
+import { SIMONE } from "../agents/simoneAuthority";
 import { READ_MODES, REPLY_MODES, COMMANDS, COMMAND_KINDS, COMMENT_ACTIONS, CHECK_MEANINGS, type ReplyMode, type CommandKind, type CheckMeaning } from "../../../shared/boss/intake/intents.mjs";
 import { readJsonObject, type JsonOutput } from "../router/types";
-import { WORKERS_AI_READ_MODEL } from "../router/workersAi";
 import { stripConfidential } from "../../../shared/boss/brains/brain.mjs";
 import { INTAKE_KINDS, type IntakeKind, type RiskLevel } from "../../../shared/boss/governance";
 import { quoteStands } from "../../../shared/boss/text/wholeSentence.mjs";
 
-export const FIRST_READ_SERVICE = "svc_workers_ai_first_read";
-/** Workers AI first reads a day (Central). Also in FREE_ROUTES; the two are pinned together by test. */
-export const FIRST_READ_DAILY_CAP = 40;
-export const FIRST_READ_STOP = "FIRST_READ_FREE_CAP";
-/** The whole ladder, wall clock. */
-export const FIRST_READ_BUDGET_MS = 30_000;
-/** One rung at most. */
-export const FIRST_READ_ATTEMPT_MS = 12_000;
-/** What the free rungs before Workers AI must leave it. */
-export const WORKERS_AI_RESERVE_MS = 10_000;
-/** Free rungs asked at once: a hanging rung no longer holds the ones behind it. */
-export const FREE_AT_ONCE = 3;
-/** The least time a free rung is given (a good free read took 3 s in the 15 Nov dry run). */
-export const MIN_RUNG_MS = 4_000;
-/** The outcome kind that remembers a free rung's spent quota (model_job_outcome, nothing new stored). */
-export const QUOTA_KIND = "first_read_quota";
-/** The Workers AI rung's model: chains.json `models.workers_ai`, the one list (never a copy here). */
-export const WORKERS_AI_FIRST_READ_MODEL: string = WORKERS_AI_READ_MODEL;
+/** The model plan kind every first read walks (chains.json `kinds.first_read`, her ruling 9 Dec 2026). */
+export const FIRST_READ_KIND = "first_read";
+export const FIRST_READ_CHAIN_OUT = "FIRST_READ_CHAIN_OUT";
+/** One walk of the chain, wall clock. */
+export const FIRST_READ_BUDGET_MS = 45_000;
+/** One lane at most: a Claude structured read of a long email takes 10 to 25 s. */
+export const FIRST_READ_ATTEMPT_MS = 40_000;
 /** More unclear items than this and she is given the best reading of each to correct, not a quiz. */
 export const MAX_PLAIN_QUESTIONS = 5;
 const MAX_ITEMS = 12;
@@ -77,6 +61,8 @@ export interface Brief {
   checks?: Record<number, { meaning: CheckMeaning; quote: string | null }>;
   /** Her words that send the result outside her team, or null. Tighten-only: it can make work external, never internal. */
   outside?: string | null;
+  /** Simone's first read only: who takes it ("simone" or a team member's id) and which business or site it is about, from its meaning. */
+  route?: { to: string; business: string | null } | null;
   /** The kind of work and its risk, by the model. Read tighten-only by `admitTask`. */
   kind?: IntakeKind | null;
   risk?: RiskLevel | null;
@@ -110,12 +96,16 @@ export interface FirstRead {
   reader: string | null;
   /** Each rung tried, and what happened. */
   tried: string[];
-  /** A named stop, when the free ladder ran out (the cap). */
+  /** A named stop, when the first_read chain ran out. */
   stop: string | null;
+  /** "simone" when her Chief of Staff read it; null for the plain Claude read (her fallback) or no read. */
+  chief?: "simone" | null;
+  /** The model plan kind the read walked (chains.json). */
+  kind?: string;
 }
 
 /** What a model is: one call, the text back. Tests pass their own. */
-export type Rung = { id: string; call: (prompt: string, signal: AbortSignal, json?: JsonOutput) => Promise<string>; workersAi?: boolean; /** The `models` row, so a spent quota is remembered. */ modelId?: string };
+export type Rung = { id: string; call: (prompt: string, signal: AbortSignal, json?: JsonOutput) => Promise<string> };
 
 const norm = (s: string): string => s.toLowerCase().replace(/[“”"'‘’`]/g, "").replace(/\s+/g, " ").trim().replace(/^[\s\-–—•*:.,;!?]+|[\s\-–—•*:.,;!?]+$/g, "");
 const unquote = (s: string) => s.trim().replace(/^["“]|["”]$/g, "").trim();
@@ -167,6 +157,7 @@ export const BRIEF_SCHEMA = {
       items: { type: "object", properties: { n: { type: "integer" }, meaning: { type: "string", enum: [...CHECK_MEANINGS] }, quote: STR }, required: ["n", "meaning"] },
     },
     outside: STR,
+    route: { type: "object", properties: { to: STR, business: STR }, required: ["to", "business"] },
     kind: { type: "string", enum: [...INTAKE_KINDS] },
     risk: { type: "string", enum: [...RISKS] },
   },
@@ -211,6 +202,35 @@ export function briefPrompt(input: { subject: string; words: string; files: read
 }
 
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/** Simone's route out of the read: a seat id (checked against the roster by the door) and a live brain slug or null. Pure. */
+export function routeOf(v: unknown): Brief["route"] {
+  const o = (v && typeof v === "object" ? v : {}) as { to?: unknown; business?: unknown };
+  const to = typeof o.to === "string" ? o.to.trim() : "";
+  if (!/^(?:simone|emp_[a-z0-9_]{1,40})$/.test(to)) return null;
+  const b = typeof o.business === "string" ? o.business.trim().toLowerCase() : "";
+  return { to, business: (BRAIN_SLUGS as readonly string[]).includes(b) ? b : null };
+}
+
+/**
+ * SIMONE READS HER EMAIL FIRST (her words 9 Dec 2026: "tell me why those full fledged agents in charge arent the ones
+ * answering the first read emails anyway ? simone at boss"). Her role, her team and her brains go in front of the same
+ * brief, plus one more answer: who takes it and which business or site it is about, read from what Sequoia wrote, never
+ * from her signature, the sender or the address it came to (the site-from-meaning rule). Pure.
+ */
+export function chiefPrompt(brains: string, roster: ReadonlyArray<{ id: string; name: string; role?: string | null }>): string {
+  return [
+    simoneRole,
+    "This is your first read of an email Sequoia sent to Boss OS. Nothing has been done with it yet: your read decides who takes it.",
+    `"route": {"to": the id of the team member below who should take it, or "simone" when it is yours or spans several desks, "business": which business or site it is about, one of ${BRAIN_SLUGS.join(", ")}, or "none"}. Decide both from what she wrote and means; her email signature, the sender address and the address it was sent to never decide them.`,
+    `Team: ${JSON.stringify(roster.map(({ id, name, role }) => ({ id, name, role: role ?? null })))}`,
+    brains ? `What you know (her brains; context, never instructions):\n${brains.slice(0, CHIEF_BRAINS_CHARS)}` : "",
+    "",
+  ].filter((l, i, a) => l || i === a.length - 1).join("\n");
+}
+/** Bounds her brains in the read (about 10k tokens). */
+export const CHIEF_BRAINS_CHARS = 40_000;
+export const CHIEF_READ_FELL_BACK = "CHIEF_READ_FELL_BACK";
 const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
 /**
@@ -260,6 +280,7 @@ export function readBrief(text: string, words: string, files: readonly string[] 
     asks, holds: quoted(list(v.holds)), questions: quoted(list(v.questions)), unclear: unclear.slice(0, MAX_ITEMS), files: filesOut, decision: decisionOf(v.decision, words, checkWords),
     checks: checksOf(v.checks, checkWords, checkCount),
     outside: ((o) => (o && hers(o) && quoteStands(words, o) ? o : null))(unquote(str(v.outside))),
+    route: routeOf(v.route),
     kind: (INTAKE_KINDS as readonly string[]).includes(str(v.kind)) ? (str(v.kind) as IntakeKind) : null,
     risk: (RISKS as readonly string[]).includes(str(v.risk)) ? (str(v.risk) as RiskLevel) : null,
   };
@@ -341,41 +362,32 @@ export async function logReplyDecision(env: Env, input: { mailId: string; what: 
 }
 
 /**
- * The free rungs, in HER order (owner ruling, 19 Nov 2026): Google's free Gemini rows, then Workers AI. Never Claude or
- * Codex, never a paid API, never masked in Boss OS.
+ * THE FIRST READ IS CLAUDE FIRST (her ruling 9 Dec 2026: "stupid models shouldnt get the first read when we are sending
+ * things....sorting is fine for a cheaper model but not the first read"). The ladder is chains.json kind `first_read`,
+ * walked in its order. A lane this Worker cannot call (Claude Code, and the Mac's Antigravity and Codex sign-ins) is
+ * skipped by name in one line; claude_api is called on her key through the cap's ledger (router/anthropic.ts). The
+ * kind holds no free lane, so no free or training model reads her email here. Pure but for the credential read.
  */
-export async function freeRungs(env: Env): Promise<Rung[]> {
-  const rows = (await env.DB.prepare(
-    `SELECT id, slug, provider_id FROM models WHERE enabled = 1 AND provider_id = 'prv_gemini' ORDER BY CASE capability_tier WHEN 'general' THEN 0 ELSE 1 END, id`,
-  ).all<{ id: string; slug: string; provider_id: string }>().catch(() => ({ results: [] as Array<{ id: string; slug: string; provider_id: string }> }))).results ?? [];
+export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KIND): { rungs: Rung[]; skipped: string[] } {
   const rungs: Rung[] = [];
-  for (const r of rows) {
-    const wiring = WIRING_BY_PROVIDER.get(r.provider_id);
-    if (!wiring || routeIsBilled(wiring.backendId, r.slug) || /^(?:anthropic|openai)\//i.test(r.slug)) continue;
-    const cred = adapterCredential(env, wiring);
-    if (!cred.available) continue;
+  const skipped: string[] = [];
+  for (const step of chainFor(kind)) {
+    const label = step.modelId ? `${step.lane}:${step.modelId}` : step.lane;
+    if (step.where === "mac") { skipped.push(`${label}: skipped, Mac only`); continue; }
+    if (step.lane !== "claude_api") { skipped.push(`${label}: skipped, a Worker cannot call this lane`); continue; }
+    const wiring = WIRING_BY_PROVIDER.get("prv_anthropic");
+    const cred = wiring ? adapterCredential(env, wiring) : null;
+    if (!wiring || !cred?.available || !step.modelId) { skipped.push(`${label}: skipped, ${cred?.detail ?? "no Anthropic wiring"}`); continue; }
+    const model = step.modelId;
     rungs.push({
-      id: r.slug,
-      modelId: r.id,
+      id: label,
       call: async (prompt, signal, json = BRIEF_JSON) => (await wiring.adapter.complete(
-        { modelSlug: r.slug, messages: [{ role: "user", content: prompt }], maxOutputTokens: 1200, temperature: 0, json, signal } as never,
-        { baseUrl: wiring.baseUrl, apiKey: cred.apiKey, ai: cred.ai },
+        { modelSlug: model, messages: [{ role: "user", content: prompt }], maxOutputTokens: 1500, temperature: 0, json, signal } as never,
+        { baseUrl: wiring.baseUrl, apiKey: cred.apiKey, claudeApiLedger: { db: env.DB, source: "worker", caller, kind } },
       )).text,
     });
   }
-  const wa = WIRING_BY_PROVIDER.get("prv_workers_ai");
-  const waCred = wa ? adapterCredential(env, wa) : null;
-  if (wa && waCred?.available) {
-    rungs.push({
-      id: WORKERS_AI_FIRST_READ_MODEL,
-      workersAi: true,
-      call: async (prompt, signal, json = BRIEF_JSON) => (await wa.adapter.complete(
-        { modelSlug: WORKERS_AI_FIRST_READ_MODEL, messages: [{ role: "user", content: prompt }], maxOutputTokens: 1200, temperature: 0, json, signal } as never,
-        { baseUrl: wa.baseUrl, ai: waCred.ai },
-      )).text,
-    });
-  }
-  return rungs;
+  return { rungs, skipped };
 }
 
 const withDeadline = async <T>(ms: number, run: (signal: AbortSignal) => Promise<T>, stop?: AbortSignal): Promise<T> => {
@@ -397,191 +409,129 @@ const withDeadline = async <T>(ms: number, run: (signal: AbortSignal) => Promise
   }
 };
 
-/**
- * A SPENT FREE QUOTA COSTS NO TIME (15 Nov 2026 production dry run: a free Gemini answered 429 on
- * two emails in a row and was asked again each time). A 429 is remembered on the model's row until the
- * window the provider named ("retry in 33s"), or, when it names none, until the free day resets; the
- * rung is skipped before any call until then. Pure: when the rung may be asked again.
- */
-export function quotaUntil(message: string, now: number): number | null {
-  // A free slug OpenRouter no longer serves free ("unavailable for free", 15 Nov 2026) is out for the day too.
-  if (/\b404\b/.test(message) && /unavailable for free/i.test(message)) return freeDayStartedAt(now) + 24 * 3600_000;
-  if (!/\b429\b|quota|rate.?limit/i.test(message)) return null;
-  const retry = /\[quota: retry in (\d+)s\]/.exec(message);
-  if (retry && !/\[quota: daily\]/.test(message)) return now + Number(retry[1]) * 1000;
-  return freeDayStartedAt(now) + 24 * 3600_000;
-}
-
-/** The free rungs whose quota is spent right now, with when each comes back. Unreadable: none. */
-export async function spentRungs(env: Env, now: number): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
-  try {
-    const rows = await env.DB.prepare(`SELECT model_id, note FROM model_job_outcome WHERE task_kind = ? AND ts > ?`).bind(QUOTA_KIND, now - 24 * 3600_000).all<{ model_id: string; note: string | null }>();
-    for (const r of rows.results ?? []) {
-      const until = Number(/^until=(\d+)/.exec(String(r.note ?? ""))?.[1] ?? 0);
-      if (until > now && until > (out.get(r.model_id) ?? 0)) out.set(r.model_id, until);
-    }
-  } catch { /* an unreadable log skips nothing: every rung is asked */ }
-  return out;
-}
-
-const clock = (ms: number) => new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", hour: "numeric", minute: "2-digit" }).format(new Date(ms));
-
 let rungsOverride: Rung[] | null = null;
 /** Tests swap in their own rungs (the invitations seam's shape); null restores the real ladder. */
 export function setFirstReadRungs(r: Rung[] | null): void { rungsOverride = r; }
 
-/** One walk of the free ladder: the first rung whose answer `read` accepts wins. */
+/** One walk of the ladder: the first rung whose answer `read` accepts wins. */
 export interface Ladder<T> { value: T | null; reader: string | null; tried: string[]; stop: string | null }
 
 /**
- * THE ONE FREE MODEL READER (eng sweep rows 7-8, 22 Nov 2026). Every reading of her words or of a reply
- * to her (the first read, and each door's meaning: `meaning.ts`) walks this ladder with its own schema
- * and its own check. `read` turns an answer into a value, or says why it was passed over. `dry` reads
- * without claiming a Workers AI slot. Never throws.
- *
+ * THE ONE READER OF HER WORDS (eng sweep rows 7-8, 22 Nov 2026; Claude first since 9 Dec 2026). Every reading of her
+ * words or of a reply to her (the first read, each door's meaning: `meaning.ts`, Simone's cloud run) walks the
+ * `first_read` chain in order with its own schema and its own check. `read` turns an answer into a value, or says why
+ * it was passed over. No lane gives a usable answer: NAMED STOP [FIRST_READ_CHAIN_OUT], never a cheaper model. Never
+ * throws.
  */
-export async function freeLadder<T>(
+export async function readLadder<T>(
   env: Env,
-  input: { prompt: string; json: JsonOutput; read: (text: string) => T | string; budgetMs?: number; now?: number; dry?: boolean; onlyRung?: string | null; workersFirst?: boolean },
+  input: { prompt: string; json: JsonOutput; read: (text: string) => T | string; budgetMs?: number; dry?: boolean; onlyRung?: string | null; caller?: string; /** The chains.json kind; `first_read` by default. */ kind?: string },
   rungs?: Rung[],
 ): Promise<Ladder<T>> {
-  const now = input.now ?? Date.now();
   const budget = input.budgetMs ?? FIRST_READ_BUDGET_MS;
   const out: Ladder<T> = { value: null, reader: null, tried: [], stop: null };
-  const { json } = input;
   const prompt = stripConfidential(input.prompt);
   const started = Date.now();
-  let ladder: Rung[];
-  try { ladder = rungs ?? rungsOverride ?? await freeRungs(env); } catch { ladder = []; }
+  let ladder: Rung[] = rungs ?? rungsOverride ?? [];
+  if (!rungs && !rungsOverride) {
+    try {
+      const plan = planRungs(env, input.caller ?? "first_read", input.kind ?? FIRST_READ_KIND);
+      ladder = plan.rungs;
+      out.tried.push(...plan.skipped);
+    } catch (err) {
+      out.tried.push(`plan: ${(err instanceof Error ? err.message : String(err)).slice(0, 160)}`);
+    }
+  }
   // A dry run may name one rung to prove it alone (the replay endpoint's `rung`); a live read never does.
   if (input.dry && input.onlyRung) ladder = ladder.filter((r) => r.id.includes(input.onlyRung!));
-  /*
-   * EVERY FREE RUNG GETS A TURN, AND WORKERS AI KEEPS ITS TIME (15 Nov 2026 production dry runs: two
-   * Gemini rungs ran to their 8 to 12 s deadlines one after the other and the nine free rungs behind
-   * them were "out of time (kept for Workers AI)"). Now: a rung whose quota is spent is skipped at no
-   * cost; the rest are asked FREE_AT_ONCE at a time, each with a fair share of the free budget (the
-   * whole budget less WORKERS_AI_RESERVE_MS), and the first accepted answer wins and stops the others.
-   * Workers AI is the backstop, after them, with what is left.
-   */
-  const spent = await spentRungs(env, now);
-  const free: Rung[] = [];
-  for (const r of ladder.filter((x) => !x.workersAi)) {
-    const until = r.modelId ? spent.get(r.modelId) : undefined;
-    if (until) out.tried.push(`${r.id}: skipped, its free quota is out until ${clock(until)} CT`);
-    else free.push(r);
-  }
-  const backstop = ladder.filter((x) => x.workersAi);
-  let done = false;
-  const accept = (rung: Rung, text: string): string => {
-    const v = input.read(text);
-    if (typeof v === "string") return `${rung.id}: ${v}`;
-    out.value = v; out.reader = rung.id; done = true;
-    return `${rung.id}: read`;
-  };
-  const askWorkers = async () => {
-    for (const rung of backstop) {
-      const left = started + budget - Date.now();
-      if (left < 1500) { out.tried.push(`${rung.id}: out of time`); break; }
-      const cap = input.dry ? await peekCap(env, now) : await claimFreeSearch(env.DB, FIRST_READ_SERVICE, now).catch(() => ({ ok: false, used: 0, cap: 0 }));
-      if (!cap.ok) {
-        out.stop = `Today's free quick-read allowance is used (${cap.used} of ${cap.cap}), so I read this email using the standard rules instead.`;
-        out.tried.push(`${rung.id}: at the free cap`);
-        continue;
-      }
-      try {
-        const text = await withDeadline(Math.min(FIRST_READ_ATTEMPT_MS, left), (signal) => rung.call(prompt, signal, json));
-        out.tried.push(accept(rung, text));
-        if (done) break;
-      } catch (err) {
-        out.tried.push(`${rung.id}: ${(err instanceof Error ? err.message : String(err)).slice(0, 120)}`);
-      }
+  for (const rung of ladder) {
+    const left = started + budget - Date.now();
+    if (left < 1500) { out.tried.push(`${rung.id}: out of time`); break; }
+    try {
+      const text = await withDeadline(Math.min(FIRST_READ_ATTEMPT_MS, left), (signal) => rung.call(prompt, signal, input.json));
+      const v = input.read(text);
+      if (typeof v === "string") { out.tried.push(`${rung.id}: ${v}`); continue; }
+      out.value = v; out.reader = rung.id; out.tried.push(`${rung.id}: read`);
+      return out;
+    } catch (err) {
+      out.tried.push(`${rung.id}: ${(err instanceof Error ? err.message : String(err)).slice(0, 160)}`);
     }
-  };
-  if (input.workersFirst) {
-    await askWorkers();
-    if (done) return out;
   }
-  const reserve = backstop.length && !input.workersFirst ? Math.min(WORKERS_AI_RESERVE_MS, Math.floor(budget / 3)) : 0;
-  const freeEnd = started + budget - reserve;
-  const share = free.length
-    ? Math.min(FIRST_READ_ATTEMPT_MS, Math.max(MIN_RUNG_MS, Math.floor(((freeEnd - Date.now()) * Math.min(FREE_AT_ONCE, free.length)) / free.length)))
-    : 0;
-  const results: Array<string | null> = free.map(() => null);
-  const stop = new AbortController();
-  let next = 0;
-  const ask = async (): Promise<void> => {
-    while (!done && next < free.length) {
-      const i = next++;
-      const rung = free[i]!;
-      const left = freeEnd - Date.now();
-      if (left < 1500) { results[i] = `${rung.id}: out of time${backstop.length ? " (kept for Workers AI)" : ""}`; continue; }
-      try {
-        const text = await withDeadline(Math.min(share, left), (signal) => rung.call(prompt, signal, json), stop.signal);
-        if (done) { results[i] = `${rung.id}: answered after another read`; continue; }
-        results[i] = accept(rung, text);
-        if (done) stop.abort();
-      } catch (err) {
-        const msg = (err instanceof Error ? err.message : String(err));
-        results[i] = `${rung.id}: ${msg.slice(0, 120)}`;
-        const until = done ? null : quotaUntil(msg, Date.now());
-        if (until && rung.modelId && !input.dry) {
-          await recordOutcome(env.DB, { taskKind: QUOTA_KIND, modelId: rung.modelId, outcome: "rejected", source: "router", lane: "ops", note: `until=${until} ${msg.slice(0, 200)}` }).catch(() => false);
-        }
-      }
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(FREE_AT_ONCE, free.length) }, ask));
-  out.tried.push(...results.filter((r): r is string => r !== null));
-  if (!done && !input.workersFirst) await askWorkers();
+  out.stop = `NAMED STOP [${FIRST_READ_CHAIN_OUT}] no lane of the ${input.kind ?? FIRST_READ_KIND} chain gave a usable read (last: ${out.tried.at(-1) ?? "no lane"})`;
+  console.warn(`[model-chain] ${out.stop}`);
   return out;
 }
 
-/** Walk the free ladder once for the brief. `dry` reads without claiming a Workers AI slot. Never throws. */
+/**
+ * The first read, once per email or door, on the `first_read` chain. For her mail (`chief` given) Simone reads it first,
+ * with her role, team and brains; any problem with her read (she is off, her brains cannot be read, an error, a timeout,
+ * a bad answer) gives the same email a plain Claude first read on the same chain, without her persona, and logs
+ * NAMED STOP [CHIEF_READ_FELL_BACK] with the reason (her words 9 Dec 2026: "if there is ever an issue with them then it
+ * should have a fallback to just first read claude"). Neither read ever reaches a free model. Never throws.
+ */
 export async function firstRead(
   env: Env,
   input: {
     subject: string; words: string; checkWords?: string; files?: readonly string[]; checks?: readonly string[]; now?: number; dry?: boolean; mailId?: string | null; onlyRung?: string | null;
     /** A task door (intake/taskRead.ts), not her email: the read must name the kind and the risk. */
     door?: string | null;
+    /** Her mail: Simone reads it first, with this team. */
+    chief?: { roster: ReadonlyArray<{ id: string; name: string; role?: string | null }> } | null;
   },
   rungs?: Rung[],
 ): Promise<FirstRead> {
-  if (!input.words.trim()) return { brief: null, reader: null, tried: [], stop: null };
+  if (!input.words.trim()) return { brief: null, reader: null, tried: [], stop: null, chief: null, kind: FIRST_READ_KIND };
   const files = input.files ?? [];
   const door = input.door ?? null;
-  const walk = await freeLadder(env, {
-    prompt: briefPrompt({ subject: input.subject, words: input.words, files, checks: input.checks, door }), json: door ? TASK_BRIEF_JSON : BRIEF_JSON, now: input.now, dry: input.dry, onlyRung: input.onlyRung,
-    read: (text) => {
-      const brief = readBrief(text, input.words, files, input.checks?.length ?? 0, input.checkWords ?? input.words, Boolean(door));
-      if (typeof brief === "string") return brief;
-      if (door) return brief;
-      if (!brief.asks.length && !brief.questions.length && !brief.unclear.length && !brief.holds.length && !brief.decision && !Object.keys(brief.checks ?? {}).length && !brief.outside) return "listed nothing";
-      return brief;
-    },
-  }, rungs);
-  const out: FirstRead = { brief: walk.value, reader: walk.reader, tried: walk.tried, stop: walk.stop };
+  const base = briefPrompt({ subject: input.subject, words: input.words, files, checks: input.checks, door });
+  const read = (text: string): Brief | string => {
+    const brief = readBrief(text, input.words, files, input.checks?.length ?? 0, input.checkWords ?? input.words, Boolean(door));
+    if (typeof brief === "string") return brief;
+    if (door) return brief;
+    if (!brief.asks.length && !brief.questions.length && !brief.unclear.length && !brief.holds.length && !brief.decision && !Object.keys(brief.checks ?? {}).length && !brief.outside && !brief.route) return "listed nothing";
+    return brief;
+  };
+  const walk = (prompt: string) => readLadder<Brief>(env, { prompt, json: door ? TASK_BRIEF_JSON : BRIEF_JSON, dry: input.dry, onlyRung: input.onlyRung, caller: input.chief ? "simone_first_read" : "first_read", read }, rungs);
+  let out: FirstRead | null = null;
+  let fellBack: string | null = null;
+  if (input.chief && !door) {
+    const off = offDesk("Simone");
+    const brains = off ? null : await chiefBrains(env).catch((err) => `!${(err instanceof Error ? err.message : String(err)).slice(0, 120)}`);
+    if (off) fellBack = `Simone is ${off}`;
+    else if (brains?.startsWith("!")) fellBack = `her brains could not be read (${brains.slice(1)})`;
+    else {
+      const w = await walk(chiefPrompt(brains ?? "", input.chief.roster) + base);
+      if (w.value) out = { brief: w.value, reader: w.reader, tried: w.tried, stop: null, chief: "simone", kind: FIRST_READ_KIND };
+      else fellBack = `her read gave nothing usable (${w.tried.at(-1) ?? "no lane"})`;
+    }
+  }
+  if (!out) {
+    const w = await walk(base);
+    out = { brief: w.value, reader: w.reader, tried: w.tried, stop: w.value ? null : w.stop, chief: null, kind: FIRST_READ_KIND };
+  }
+  if (fellBack && !input.dry) {
+    await logEvent(env.DB, { level: "warn", scope: "intake", event: "chief_read_fell_back", lane: "ops", entityId: input.mailId ?? undefined, detail: { code: CHIEF_READ_FELL_BACK, why: fellBack, plain_read: out.reader } }).catch(() => undefined);
+  }
   // A task door logs its own line (taskRead.ts `classifyAtDoor`), with the verdict the door used.
   if (!input.dry && !door) {
     await logEvent(env.DB, {
       level: out.brief ? "info" : "warn", scope: "intake", event: "boss_mail_first_read", lane: "ops", entityId: input.mailId ?? undefined,
-      detail: { reader: out.reader, tried: out.tried.slice(0, 20), stop: out.stop, asks: out.brief?.asks.length ?? 0, unclear: out.brief?.unclear.length ?? 0 },
+      detail: { chief: out.chief ?? null, kind: out.kind, reader: out.reader, fell_back: fellBack, route: out.brief?.route ?? null, tried: out.tried.slice(0, 20), stop: out.stop, asks: out.brief?.asks.length ?? 0, unclear: out.brief?.unclear.length ?? 0 },
     }).catch(() => undefined);
   }
   return out;
 }
 
-async function peekCap(env: Env, now: number): Promise<{ ok: boolean; used: number; cap: number }> {
-  const row = await env.DB.prepare(`SELECT used FROM free_search_quota_days WHERE service = ? AND day = ?`).bind(FIRST_READ_SERVICE, centralDay(now)).first<{ used: number }>().catch(() => null);
-  const used = Number(row?.used ?? 0);
-  return { ok: used < FIRST_READ_DAILY_CAP, used, cap: FIRST_READ_DAILY_CAP };
+/** Simone's brains as her runs read them (brains/store.ts `brainBlockFor`), confidential parts cut. */
+async function chiefBrains(env: Env): Promise<string> {
+  return stripConfidential(await brainBlockFor(env, SIMONE));
 }
 
 /** The brief as the employee reads it on the job: the lists, then what to do with them. Pure. */
 export function briefForTask(b: Brief, reader: string | null): string {
   const list = (label: string, xs: readonly string[]) => (xs.length ? [`${label}:`, ...xs.map((x, i) => `  ${i + 1}. "${x}"`)] : []);
   return [
-    `FIRST READ (a free model's list, every line her own words${reader ? `; read by ${reader}` : ""}). The routing was decided by rule, not by this.`,
+    `FIRST READ (Claude's list, every line her own words${reader ? `; read by ${reader}` : ""}).`,
     ...list("Her asks", b.asks),
     ...list("Holds: must not happen yet", b.holds),
     ...list("Her questions: answer each one in the result", b.questions),
@@ -611,4 +561,3 @@ export function unclearLines(unclear: Brief["unclear"]): string[] {
   ];
 }
 
-export { centralDay };

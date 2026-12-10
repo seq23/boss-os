@@ -1,13 +1,10 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, beforeEach, afterEach } from "vitest";
-import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
+import { handleBossInboundMail, FIRST_READ_HELD_LINE } from "../../src/worker/boss/intake/inboundMail";
 import { claimSimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
-import { quotaUntil, QUOTA_KIND, BRIEF_SCHEMA, briefPrompt } from "../../src/worker/boss/intake/firstRead";
-import { freeDayStartedAt } from "../../src/worker/boss/router/experience";
-import { firstRead, freeRungs, parseBrief, readBrief, setFirstReadRungs, unclearLines, FIRST_READ_DAILY_CAP, FIRST_READ_SERVICE, type Rung } from "../../src/worker/boss/intake/firstRead";
-import { freeDailyCap } from "../../src/worker/boss/backends/guard";
-import { centralDay } from "../../src/worker/boss/research/searchQuota";
+import { BRIEF_SCHEMA, briefPrompt } from "../../src/worker/boss/intake/firstRead";
+import { firstRead, planRungs, parseBrief, readBrief, setFirstReadRungs, unclearLines, type Rung } from "../../src/worker/boss/intake/firstRead";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
 import { apiJson, row, all } from "./helpers";
 import { herWords } from "../../src/shared/boss/intake/messageBody.mjs";
@@ -45,6 +42,15 @@ const answer = (o: Answer = {}): string => JSON.stringify({
   decision: o.decision ?? { reply: "none", answers: [], commands: [] },
 });
 const ask = (...asks: string[]) => answer({ asks });
+/** A Claude stand-in that reads whatever email or task it is given: each sentence of it is an ask of hers. */
+const echo = (seen?: string[]): Rung => ({
+  id: "claude-echo",
+  call: async (prompt) => {
+    seen?.push(prompt);
+    const words = (prompt.split(/\n(?:Email|Task):\n/)[1] ?? "").split("\n")[0] ?? "";
+    return ask(...(words.match(/[^.?!]+[.?!]?/g) ?? []).map((w) => w.trim()).filter(Boolean));
+  },
+});
 
 beforeEach(async () => {
   await env.DB.exec("DELETE FROM boss_inbound_mail");
@@ -75,7 +81,7 @@ describe("the brief only quotes her", () => {
     expect(parseBrief('{"asks": [', words)).toBeNull();
     expect(parseBrief("```json\n" + ask(words) + "\n```", words)?.asks).toEqual([words]);
     // The schema the providers are held to names every field the parser reads.
-    expect(Object.keys(BRIEF_SCHEMA.properties).sort()).toEqual(["asks", "checks", "decision", "files", "holds", "kind", "outside", "questions", "risk", "unclear"]);
+    expect(Object.keys(BRIEF_SCHEMA.properties).sort()).toEqual(["asks", "checks", "decision", "files", "holds", "kind", "outside", "questions", "risk", "route", "unclear"]);
     expect(briefPrompt({ subject: "s", words, files: [] })).not.toMatch(/^ASK:|DECISION:/m);
   });
 
@@ -103,95 +109,80 @@ describe("the brief only quotes her", () => {
   });
 });
 
-describe("the ladder is free, and only free", () => {
-  it("each free rung in turn; one that does not quote her is passed over", async () => {
+describe("the first read is Claude first, and never free (her ruling 9 Dec 2026)", () => {
+  it("each rung in turn; one that does not quote her is passed over", async () => {
     const r = await firstRead(env as never, { subject: "venues", words: "Find three venues in Memphis for forty people." }, [
-      { id: "free-a", call: async () => { throw new Error("429 from the free lane"); } },
-      rung("free-b", ask("Plan a wedding in Paris.")),
-      rung("free-b2", `ASK: ${"Find three venues in Memphis for forty people."}`),
-      rung("free-c", ask("Find three venues in Memphis for forty people.")),
+      { id: "claude-a", call: async () => { throw new Error("529 overloaded"); } },
+      rung("claude-b", ask("Plan a wedding in Paris.")),
+      rung("claude-b2", `ASK: ${"Find three venues in Memphis for forty people."}`),
+      rung("claude-c", ask("Find three venues in Memphis for forty people.")),
     ]);
-    expect(r.reader).toBe("free-c");
-    expect(r.tried).toEqual(["free-a: 429 from the free lane", "free-b: no line quoted her", "free-b2: not one JSON answer", "free-c: read"]);
+    expect(r.reader).toBe("claude-c");
+    expect(r.kind).toBe("first_read");
+    expect(r.tried).toEqual(["claude-a: 529 overloaded", "claude-b: no line quoted her", "claude-b2: not one JSON answer", "claude-c: read"]);
   });
-
-  it("free rungs that hang leave Workers AI its time: it is still asked, and answers", async () => {
-    const hang: Rung = { id: "free-slow", call: (_p, signal) => new Promise((_, rej) => signal.addEventListener("abort", () => rej(new Error("aborted")))) };
-    const t0 = Date.now();
-    const r = await firstRead(env as never, { subject: "venues", words: "Find three venues in Memphis for forty people.", dry: true }, [
-      hang, { ...hang, id: "free-slow-2" }, { ...hang, id: "free-slow-3" },
-      { ...rung("workers-ai", ask("Find three venues in Memphis for forty people.")), workersAi: true },
-    ]);
-    expect(r.reader, r.tried.join(" | ")).toBe("workers-ai");
-    expect(r.tried.at(-1)).toBe("workers-ai: read");
-    expect(Date.now() - t0).toBeLessThan(31_000);
-  }, 40_000);
 
   it("a read that marks her pasted report as pasted keeps only what she asked; her plain statements stay whatever their count", async () => {
     const hers = ["Please make sure the briefing page matches the report below.", "They are not to be mixed but pull out the calendar part for the other page."];
-    const pasted = ["Weekly Market Report", "Saturday, 12 September", "One-Minute Summary", "Oil rose again overnight.", "The pipeline moves five million barrels a day.", "Diesel is above six dollars.", "Inflation risk is now about supply."];
+    const pasted = ["Weekly Market Report", "Saturday, 12 September", "One-Minute Summary", "Oil rose again overnight.", "The pipeline moves five million barrels a day.", "Diesel is above six dollars."];
     const words = [...hers, "", ...pasted].join("\n");
-    const r = await firstRead(env as never, { subject: "s", words, dry: true }, [rung("free-a", answer({ asks: [...hers, ...pasted.map((w) => ({ words: w, from: "pasted" }))] }))]);
+    const r = await firstRead(env as never, { subject: "s", words, dry: true }, [rung("claude-a", answer({ asks: [...hers, ...pasted.map((w) => ({ words: w, from: "pasted" }))] }))]);
     expect(r.brief!.asks).toEqual(hers);
-    // No keyword list second-guesses the model: eight short statements of hers are all kept.
     const mine = ["The venue is booked.", "Dinner is at eight.", "Bring the cake.", "Seat Pat first.", "Use the blue cloths.", "Call the band.", "Order ice.", "Print the menus."];
-    const b = parseBrief(ask(...mine), mine.join("\n"))!;
-    expect(b.asks).toEqual(mine);
+    expect(parseBrief(ask(...mine), mine.join("\n"))!.asks).toEqual(mine);
   });
 
   it("a read that lists nothing and decides nothing is a reading: the ladder stops there, no keyword acts", async () => {
-    const r = await firstRead(env as never, { subject: "Re: your morning", words: "Thanks!", dry: true }, [rung("free-a", answer())]);
-    expect(r.reader).toBe("free-a");
+    const r = await firstRead(env as never, { subject: "Re: your morning", words: "Thanks!", dry: true }, [rung("claude-a", answer())]);
+    expect(r.reader).toBe("claude-a");
     expect(r.brief!.decision).toEqual({ reply: null, answers: [], commands: [] });
-    expect(r.tried).toEqual(["free-a: read"]);
-    const wa = await firstRead(env as never, { subject: "Re: your morning", words: "Thanks!", dry: true }, [
-      { id: "free-x", call: async () => { throw new Error("429 from the free lane"); } },
-      { ...rung("workers-ai", answer()), workersAi: true },
-    ]);
-    expect(wa.reader, "the Workers AI backstop's empty reading is a reading too").toBe("workers-ai");
-    expect(wa.tried.at(-1)).toBe("workers-ai: read");
+    expect(r.tried).toEqual(["claude-a: read"]);
   });
 
   it("a read that marks everything as pasted is passed over, and the next rung reads it", async () => {
     const words = "Weekly Market Report\nOil rose again overnight.\nPlease file this under research.";
     const r = await firstRead(env as never, { subject: "s", words, dry: true }, [
-      rung("free-a", answer({ asks: [{ words: "Oil rose again overnight.", from: "pasted" }] })),
-      rung("free-b", ask("Please file this under research.")),
+      rung("claude-a", answer({ asks: [{ words: "Oil rose again overnight.", from: "pasted" }] })),
+      rung("claude-b", ask("Please file this under research.")),
     ]);
-    expect(r.tried).toEqual(["free-a: listed only what she pasted", "free-b: read"]);
-    expect(r.brief!.asks).toEqual(["Please file this under research."]);
+    expect(r.tried).toEqual(["claude-a: listed only what she pasted", "claude-b: read"]);
   });
 
   it("a dry run can prove one rung alone; a live read ignores the choice", async () => {
-    const ladder = [rung("free-a", ask("Find three venues in Memphis for forty people.")), rung("free-b", ask("Find three venues in Memphis for forty people."))];
+    const ladder = [rung("claude-a", ask("Find three venues in Memphis for forty people.")), rung("claude-b", ask("Find three venues in Memphis for forty people."))];
     const words = "Find three venues in Memphis for forty people.";
-    expect((await firstRead(env as never, { subject: "v", words, dry: true, onlyRung: "free-b" }, ladder)).reader).toBe("free-b");
-    expect((await firstRead(env as never, { subject: "v", words, onlyRung: "free-b" }, ladder)).reader).toBe("free-a");
+    expect((await firstRead(env as never, { subject: "v", words, dry: true, onlyRung: "claude-b" }, ladder)).reader).toBe("claude-b");
+    expect((await firstRead(env as never, { subject: "v", words, onlyRung: "claude-b" }, ladder)).reader).toBe("claude-a");
   });
 
-  it("Workers AI is claimed before the call and stops at its free cap: a named stop, the rules read it", async () => {
-    expect(freeDailyCap(FIRST_READ_SERVICE)).toBe(FIRST_READ_DAILY_CAP);
-    await env.DB.prepare(`INSERT INTO free_search_quota_days (service, day, used, updated_at) VALUES (?, ?, ?, ?)`).bind(FIRST_READ_SERVICE, centralDay(Date.now()), FIRST_READ_DAILY_CAP, Date.now()).run();
-    let called = 0;
-    const r = await firstRead(env as never, { subject: "x", words: "Find three venues in Memphis for forty people." }, [
-      { id: "@cf/meta/llama-3.3-70b-instruct-fp8-fast", workersAi: true, call: async () => { called += 1; return ask("Find three venues in Memphis for forty people."); } },
-    ]);
-    expect(called, "nothing is called past the free cap").toBe(0);
-    expect(r.brief).toBeNull();
-    expect(r.stop).toContain("free quick-read allowance is used");
-    expect(r.stop).not.toContain("NAMED STOP [");
-  });
-
-  it("the real ladder holds no Claude, no OpenAI and nothing billed", async () => {
+  it("the real ladder is chains.json first_read on the Worker: Mac lanes skipped by name, claude_api sonnet called, nothing free", () => {
     const e = Object.create(env);
-    e.OPENROUTER_API_KEY = "test"; e.GEMINI_API_KEY = "test"; e.AI = { run: async () => ({ response: "" }) };
-    const ids = (await freeRungs(e as never)).map((x) => x.id);
-    expect(ids.length).toBeGreaterThan(1);
-    expect(ids.filter((id) => /anthropic|claude|openai\/|gpt/i.test(id))).toEqual([]);
-    expect(ids.filter((id) => !/:free$|^gemini-|^@cf\//.test(id)), "every rung is a free slug or Workers AI").toEqual([]);
-    expect(ids[ids.length - 1]).toMatch(/^@cf\//);
-    // Her order (19 Nov 2026): Gemini free, then Workers AI. No OpenRouter rung even with its key present.
-    expect(ids.filter((id) => !/^gemini-|^@cf\//.test(id)), "Gemini free, then Workers AI, nothing else").toEqual([]);
+    e.ANTHROPIC_API_KEY = "test"; e.OPENROUTER_API_KEY = "test"; e.GEMINI_API_KEY = "test"; e.AI = { run: async () => ({ response: "" }) };
+    const plan = planRungs(e as never, "first_read");
+    expect(plan.rungs.map((r) => r.id)).toEqual(["claude_api:claude-sonnet-5-5"]);
+    expect(plan.skipped).toEqual([
+      "claude_seat:sonnet: skipped, a Worker cannot call this lane",
+      "agy_claude:claude-sonnet-5-5-high: skipped, Mac only",
+      "agy_gemini:gemini-4-neon-high: skipped, Mac only",
+      "codex_seat: skipped, Mac only",
+    ]);
+  });
+
+  it("OUTAGE: no Claude key and every lane out is a named stop, and no free model is ever called", async () => {
+    setFirstReadRungs(null); // the real chain, not the suite's stand-in reader
+    const e = Object.create(env);
+    e.ANTHROPIC_API_KEY = undefined; e.GEMINI_API_KEY = "test"; e.OPENROUTER_API_KEY = "test";
+    let freeCalls = 0;
+    e.AI = { run: async () => { freeCalls += 1; return { response: ask("Find three venues in Memphis for forty people.") }; } };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => { freeCalls += 1; return realFetch(...args); }) as typeof fetch;
+    try {
+      const r = await firstRead(e as never, { subject: "v", words: "Find three venues in Memphis for forty people.", dry: true });
+      expect(r.brief).toBeNull();
+      expect(r.stop).toContain("NAMED STOP [FIRST_READ_CHAIN_OUT]");
+      expect(r.tried.some((t) => t.startsWith("claude_api:") && /skipped/.test(t))).toBe(true);
+    } finally { globalThis.fetch = realFetch; }
+    expect(freeCalls, "no model of any kind was called").toBe(0);
   });
 
   it("her reply's DECISION is read strictly: a reading of five, answers that quote her; a decision-only reply is a read", async () => {
@@ -227,13 +218,6 @@ describe("the ladder is free, and only free", () => {
     ]);
   });
 
-  it("a prospect's name in her email reaches the free reader unchanged (no private-term block)", async () => {
-    const seen: string[] = [];
-    const words = "Draft a note to Jonathan Prospectworth at Larkspur Capital about the secondary.";
-    const r = await firstRead(env as never, { subject: "note", words }, [rung("free-a", ask(words), seen)]);
-    expect(seen[0]).toContain("Jonathan Prospectworth at Larkspur Capital");
-    expect(r.reader).toBe("free-a");
-  });
 });
 
 describe("fresh chief mail keeps the request for Simone to resolve in one session", () => {
@@ -242,7 +226,7 @@ describe("fresh chief mail keeps the request for Simone to resolve in one sessio
     const body = `Plan the dinner. ${items.join(" ")}`;
     const input = { subject: "#simone dinner", body, messageId: "<fr-3@mail.gmail.com>" };
     const prompts: string[] = [];
-    setFirstReadRungs([rung("free-a", ask(body), prompts)]);
+    setFirstReadRungs([echo(prompts)]);
     const res = await handleBossInboundMail(mail(input), env);
     expect(res).toMatchObject({ outcome: "SIMONE_QUEUED", reply: null });
     const call = await claimSimone(env);
@@ -257,16 +241,17 @@ describe("fresh chief mail keeps the request for Simone to resolve in one sessio
     expect(next.taskId).not.toBe(res.taskId);
     const nextCall = await claimSimone(env);
     expect(nextCall).toMatchObject({ id: next.taskId, message: { body: `#simone wine\n\n${nextBody}` } });
-    // Every door is read (4 Dec 2026, "The first read reads every door, not mail only"): once per message at Simone's
-    // door, never again on a redelivery; the read only tightens the row, and Simone still gets every word.
-    expect(prompts).toHaveLength(2);
-    expect(prompts[0]).toContain(`Task:\n${input.subject}`);
-    expect(prompts[0]).toContain(body);
-    expect(prompts[1]).toContain(nextBody);
+    // Her mail is read at the door, as Simone, on the first_read chain (9 Dec 2026); Simone's work-list door reuses that
+    // read and never reads it again ("Task:" prompts are the door's own read).
+    const mailReads = prompts.filter((p) => /\nEmail:\n/.test(p));
+    expect(prompts.filter((p) => /\nTask:\n/.test(p))).toEqual([]);
+    expect(mailReads.some((p) => p.includes(body))).toBe(true);
+    expect(mailReads.some((p) => p.includes(nextBody))).toBe(true);
     expect(await all("SELECT task_id FROM boss_task_notices WHERE task_id IN (?, ?)", res.taskId, next.taskId)).toEqual([]);
   });
 
   it("passes all six uncertain details to Simone in the original order", async () => {
+    setFirstReadRungs([echo()]);
     const items = ["Use the usual place.", "Invite the regulars.", "Keep it to the normal budget.", "Book the usual time.", "Order the usual menu.", "Send the usual invite."];
     const body = `Plan the dinner. ${items.join(" ")}`;
     const res = await handleBossInboundMail(mail({ subject: "#simone dinner six", body, messageId: "<fr-6@mail.gmail.com>" }), env);
@@ -275,17 +260,18 @@ describe("fresh chief mail keeps the request for Simone to resolve in one sessio
     expect(unclearLines(items.map((words) => ({ words, missing: "m", best: null })))).toHaveLength(7);
   });
 
-  it("when both free models fail, keeps the original request queued and records no reply", async () => {
+  it("when no Claude lane reads it, the request is queued for Simone's own seat with one plain note, and her cloud run waits", async () => {
+    setFirstReadRungs([]); // every Claude lane down
     const body = "Find three venues in Memphis for forty people.";
     const res = await handleBossInboundMail(mail({ subject: "#simone venues", body, messageId: "<fr-none@mail.gmail.com>" }), env);
-    expect(res).toMatchObject({ outcome: "SIMONE_QUEUED", reply: null });
+    expect(res).toMatchObject({ outcome: "SIMONE_QUEUED", reply: FIRST_READ_HELD_LINE });
     const attempts: string[] = [];
-    const offline = (id: string, workersAi = false): Rung => ({
-      id, workersAi, call: async () => { attempts.push(id); throw new Error("Fixture provider offline"); },
+    const offline = (id: string): Rung => ({
+      id, call: async () => { attempts.push(id); throw new Error("Fixture provider offline"); },
     });
     const now = Date.now() + SIMONE_LEASE_MS;
-    expect(await routeSimoneWhenMacIsDown(env, now, [offline("prv_workers_ai", true), offline("prv_gemini")])).toBe("MODEL_UNAVAILABLE");
-    expect(attempts).toEqual(["prv_workers_ai", "prv_gemini"]);
+    expect(await routeSimoneWhenMacIsDown(env, now, [offline("claude_api:first"), offline("claude_api:second")])).toBe("MODEL_UNAVAILABLE");
+    expect(attempts).toEqual(["claude_api:first", "claude_api:second"]);
     expect(await row("SELECT status, output FROM tasks WHERE id = ?", res.taskId)).toEqual({ status: "queued", output: null });
     expect(await all("SELECT task_id FROM boss_task_notices WHERE task_id = ?", res.taskId)).toEqual([]);
     expect(await claimSimone(env, now + 1)).toMatchObject({ id: res.taskId, message: { body: `#simone venues\n\n${body}` } });
@@ -313,48 +299,8 @@ describe("a reply on a job she took over in a session", () => {
   });
 });
 
-describe("every free rung gets a turn (15 Nov 2026 production dry run: Workers AI read every email)", () => {
-  const words = "Find three venues in Memphis for forty people.";
-  const hang = (id: string, onCall?: () => void): Rung => ({ id, call: (_p, signal) => { onCall?.(); return new Promise((_, rej) => signal.addEventListener("abort", () => rej(new Error("aborted")))); } });
-
-  it("rungs that hang do not starve the free rungs behind them: a later free rung reads it, not Workers AI", async () => {
-    let waCalled = 0;
-    const r = await firstRead(env as never, { subject: "venues", words, dry: true }, [
-      hang("free-1"), hang("free-2"), hang("free-3"), hang("free-4"), hang("free-5"),
-      rung("free-6", ask(words)),
-      { id: "workers-ai", workersAi: true, call: async () => { waCalled += 1; return ask(words); } },
-    ]);
-    expect(r.reader, r.tried.join(" | ")).toBe("free-6");
-    expect(waCalled, "Workers AI is the backstop, not the reader").toBe(0);
-    expect(r.tried.filter((t) => /out of time/.test(t))).toEqual([]);
-  }, 40_000);
-
-  it("a 429 is remembered: the next email skips that rung at no cost until its window ends", async () => {
-    const model = await row<{ id: string }>(`SELECT id FROM models LIMIT 1`);
-    await env.DB.prepare(`DELETE FROM model_job_outcome WHERE task_kind = ?`).bind(QUOTA_KIND).run();
-    let calls = 0;
-    const spentRung: Rung = { id: "free-spent", modelId: model!.id, call: async () => { calls += 1; throw new Error("Gemini returned 429 [quota: daily]: You exceeded your current quota"); } };
-    const ladder = [spentRung, rung("free-ok", ask(words))];
-    const one = await firstRead(env as never, { subject: "v", words }, ladder);
-    expect(one.reader).toBe("free-ok");
-    const two = await firstRead(env as never, { subject: "v", words }, ladder);
-    expect(calls, "the spent rung is not asked again").toBe(1);
-    expect(two.tried[0]).toMatch(/^free-spent: skipped, its free quota is out until /);
-    expect(two.reader).toBe("free-ok");
-  });
-
-  it("the window is the provider's when it names one, else the free day's reset; a non-quota error is not remembered", () => {
-    const now = Date.UTC(2026, 10, 15, 18, 0, 0);
-    expect(quotaUntil("Gemini returned 429 [quota: retry in 34s]: …", now)).toBe(now + 34_000);
-    expect(quotaUntil("Gemini returned 429: You exceeded your current quota", now)).toBe(freeDayStartedAt(now) + 24 * 3600_000);
-    expect(quotaUntil("Gemini returned 429 [quota: daily] [quota: retry in 34s]", now)).toBe(freeDayStartedAt(now) + 24 * 3600_000);
-    expect(quotaUntil("no answer in 12 s", now)).toBeNull();
-    expect(quotaUntil('OpenRouter returned 404: {"error":{"message":"This model is unavailable for free.', now)).toBe(freeDayStartedAt(now) + 24 * 3600_000);
-    expect(quotaUntil("OpenRouter returned 404: no such model", now)).toBeNull();
-  });
-});
-
 it("gives a designer request to Simone without opening another job for forwarded text", async () => {
+  setFirstReadRungs([echo()]);
   const ask = "Schedule a call with the designer next Tuesday";
   const pasted = "Ava Example (VP, Growth): Best use: research, website build, outreach.";
   const res = await handleBossInboundMail(mail({

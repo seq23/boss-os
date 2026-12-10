@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { all, apiJson, row } from "./helpers";
 import { setFirstReadRungs, type Rung } from "../../src/worker/boss/intake/firstRead";
 import { listEditsFromMail, applyListEdit } from "../../src/worker/boss/capital/grid";
-import { activeRoster, emailReading, handleBossInboundMail, herSubjectOf } from "../../src/worker/boss/intake/inboundMail";
+import { activeRoster, emailReading, handleBossInboundMail, herSubjectOf, FIRST_READ_HELD_LINE } from "../../src/worker/boss/intake/inboundMail";
 import { BOSS_INTAKE_MAILBOX } from "../../src/shared/boss/intake/mail.mjs";
 import type { Env } from "../../src/worker/boss/env";
 import { herWords, ownWords } from "../../src/shared/boss/intake/messageBody.mjs";
@@ -219,7 +219,8 @@ describe("one read per email (#514 review)", () => {
     const raw = `From: ${from}\r\nSubject: ${subject}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n${body.replace(/\n/g, "\r\n")}`;
     const headers = new Headers({ from, subject, "authentication-results": cloudflareAuth(from), "message-id": `<${id}@example.test>` });
     const result = await handleBossInboundMail({ from, to: BOSS_INTAKE_MAILBOX, headers, raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length } as never, runtime);
-    expect(result).toMatchObject({ outcome: "SIMONE_QUEUED", reply: null, mailId: expect.any(String) });
+    // Model down: nothing acts; Simone has it, and her one note says Claude could not read it (9 Dec 2026).
+    expect(result).toMatchObject({ outcome: "SIMONE_QUEUED", reply: FIRST_READ_HELD_LINE, mailId: expect.any(String) });
     return result;
   };
   const prompt = async () => (await row<{ owner_prompt: string | null }>(`SELECT owner_prompt FROM standing_duties WHERE id = '${WRITTEN}'`))!.owner_prompt;

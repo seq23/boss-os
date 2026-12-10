@@ -3,8 +3,8 @@
  *
  * A door that must know what a reply MEANS (her answer to a prospect-email draft, a venue's answer to
  * her booking) asks here, with the meanings it can act on and what its keywords read. One schema, one
- * free ladder (`freeLadder` in firstRead.ts: Gemini's free rows, then Workers AI; never Claude, Codex
- * or a paid API), one record of both readings (`logReplyDecision`).
+ * reader (`readLadder` in firstRead.ts: the model plan's `first_read` chain, Claude first, never a free model,
+ * her ruling 9 Dec 2026), one record of both readings (`logReplyDecision`).
  *
  *   · UNSURE IS AN ANSWER. The model may say "unsure", and must when the words do not plainly say one
  *     meaning. Unsure never acts: the door asks her (or leaves it hers to decide).
@@ -16,12 +16,12 @@
 import type { Env } from "../env";
 import { logEvent } from "../lib/log";
 import { readJsonObject } from "../router/types";
-import { freeLadder, logReplyDecision, type FirstRead, type Rung } from "./firstRead";
+import { readLadder, logReplyDecision, type FirstRead, type Rung } from "./firstRead";
 import { quoteStands } from "../../../shared/boss/text/wholeSentence.mjs";
 
 export const UNSURE = "unsure" as const;
 /** Short doors get a short ladder: the reply waits on it. */
-export const MEANING_BUDGET_MS = 15_000;
+export const MEANING_BUDGET_MS = 30_000;
 
 export interface MeaningAsk<T extends string> {
   /** What is being read, in the log ("her reply to the prospect email"). */
@@ -97,11 +97,10 @@ export function checkMeaning<T extends string>(raw: unknown, options: readonly T
 /** Read what a text means. Never throws: a ladder that cannot answer falls back to the keywords, logged. */
 export async function readMeaning<T extends string>(env: Env, ask: MeaningAsk<T>, rungs?: Rung[]): Promise<Meaning<T>> {
   const options = Object.keys(ask.options) as T[];
-  let walk: Awaited<ReturnType<typeof freeLadder<{ value: T | typeof UNSURE; quote: string | null }>>> | null = null;
-  // Private text is held off every free rung inside `freeLadder` itself (its default scan); its stop is logged below.
+  let walk: Awaited<ReturnType<typeof readLadder<{ value: T | typeof UNSURE; quote: string | null }>>> | null = null;
   if (ask.text.trim()) {
-    walk = await freeLadder(env, {
-      prompt: meaningPrompt(ask), json: meaningJson(options), budgetMs: MEANING_BUDGET_MS, now: ask.now,
+    walk = await readLadder(env, {
+      prompt: meaningPrompt(ask), json: meaningJson(options), budgetMs: MEANING_BUDGET_MS, caller: "meaning",
       read: (t) => checkMeaning(readJsonObject(t), options, ask.text, ask.acts ?? []),
     }, rungs).catch(() => null);
   }

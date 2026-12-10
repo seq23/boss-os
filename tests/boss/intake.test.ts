@@ -4,6 +4,7 @@ import { classify } from "../../src/worker/boss/intake/classify";
 import { buildEnvelope } from "../../src/worker/boss/intake/envelope";
 import { admitTask, guessedRestriction, overruledAxes, overruledGuess } from "../../src/worker/boss/tasks/admit";
 import { apiJson, insertTask, row, all } from "./helpers";
+import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 
 const post = (path: string, body: unknown) => apiJson(path, { method: "POST", body });
 
@@ -136,6 +137,8 @@ describe("Phase 2 — intake admits work through the right door", () => {
   });
 
   it("a keyword's guess does not make a repair restricted; her words, a declared sensitivity and the trading lane still do (28 Nov 2026)", async () => {
+    // The keyword guess with no read at the task door (every Claude lane down): the case this test pins.
+    setFirstReadRungs([]);
     // tsk_m8h0f3jhht7v3s7w's own words: the unread mailbox is named by its label.
     const prompt = "Simone's invitations duty (duty_invitations, src/worker/boss/invitations/run.ts) could not read: West Peek inbox (Gmail answered 403). Find why at source and fix it.";
     const title = "Invitations: an inbox could not be read (2026-11-28)";

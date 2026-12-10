@@ -1,7 +1,7 @@
 /**
  * STRUCTURED OUTPUT IN THE PROVIDERS (eng sweep row 8, 22 Nov 2026). A request that carries `json`
  * gets each provider's own schema mode, so no reader fishes fields out of prose. The readers that use it
- * (first read, meaning) walk the free ladder (`freeLadder`), never `routeCompletion`; the router-level
+ * (first read, meaning) walk the first_read chain (`readLadder`, Claude), never `routeCompletion`; the router-level
  * `json` option had no caller and was removed (fresh review of #510, R3). Synthetic text only.
  */
 import { env } from "cloudflare:test";
