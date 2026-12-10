@@ -49,7 +49,7 @@ export const UNKNOWN_RUN_CENTS = 100;
 /** Offline, the last total Boss OS gave is trusted this long; older, the API lane refuses. */
 export const OFFLINE_TRUST_MS = 6 * 3_600_000;
 export const CLOUDFLARE_ACCOUNTS = Object.freeze(["main", "cf2"]);
-export const LEDGER_SOURCES = Object.freeze(["worker", "any-model", "ai-run", "talk", "network-os"]);
+export const LEDGER_SOURCES = Object.freeze(["worker", "any-model", "ai-run", "talk", "network-os", "west-peek"]);
 
 const parts = (now) => Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
   timeZone: LEDGER_TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", weekday: "short", hourCycle: "h23",

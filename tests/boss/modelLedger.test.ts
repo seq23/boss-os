@@ -323,12 +323,15 @@ describe("the Monday usage line", () => {
 
 describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's $100 key, each capped on its own)", () => {
   const TOKEN = "p".repeat(16) + "0123456789abcdef0123456789abcdef";
-  const withToken = { ...outer, BOSS_LEDGER_TOKEN: TOKEN } as unknown as Env;
+  const WP_TOKEN = "w".repeat(16) + "fedcba9876543210fedcba9876543210";
+  const withToken = { ...outer, BOSS_LEDGER_TOKEN: TOKEN, BOSS_LEDGER_TOKEN_WESTPEEK: WP_TOKEN } as unknown as Env;
   const call = (path: string, init: RequestInit = {}) =>
     handleRequest(new Request(`https://boss.sequoiataylor.com/api/boss/model-ledger${path}`, init), withToken);
-  const gate = async (scope?: string) => (await (await call(`/claude-api${scope ? `?scope=${scope}` : ""}`, { headers: { authorization: `Bearer ${TOKEN}` } })).json<any>());
-  const spend = (rows: unknown[]) =>
-    call("/claude-api/spend", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ rows }) });
+  const gate = async (scope?: string, token = TOKEN) => (await (await call(`/claude-api${scope ? `?scope=${scope}` : ""}`, { headers: { authorization: `Bearer ${token}` } })).json<any>());
+  // West Peek OS reads its pool with its OWN token; its scope is pinned by that token (10 Dec 2026).
+  const wpGate = () => gate("west-peek", WP_TOKEN);
+  const spend = (rows: unknown[], token = TOKEN, extra: Record<string, unknown> = {}) =>
+    call("/claude-api/spend", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` }, body: JSON.stringify({ rows, ...extra }) });
   const seedKey = (key: string, cents: number, at = Date.now()) =>
     recordClaudeApiSpend(env.DB, Array.from({ length: Math.ceil(cents / 10_000) }, (_, i) => ({ id: `seed:${key}:${crypto.randomUUID()}:${i}`, at, source: "any-model", cents: Math.min(10_000, cents - i * 10_000), key })), at);
   const stops = async () => (await env.DB.prepare(`SELECT key_id, stop, cents FROM claude_api_ledger WHERE stop IS NOT NULL ORDER BY id`).all<any>()).results;
@@ -363,18 +366,18 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
 
   it("West Peek uses its own key first; at its $100 it moves to her key as a named, logged failover; both full is refused", async () => {
     await setSetting(env.DB, "claude_api_cap_enforced", "true");
-    expect(await gate("west-peek")).toMatchObject({ data: { scope: "west-peek", key: "westpeek", allow: true, stop: null, stopCents: 10000, warnCents: 7500 } });
+    expect(await wpGate()).toMatchObject({ data: { scope: "west-peek", key: "westpeek", allow: true, stop: null, stopCents: 10000, warnCents: 7500 } });
     await seedKey("westpeek", 10000);
-    const moved = (await gate("west-peek")).data;
+    const moved = (await wpGate()).data;
     expect(moved).toMatchObject({ key: "seq", allow: true, stop: "CLAUDE_API_KEY_FAILOVER", failover: { from: "westpeek", to: "seq", why: "CLAUDE_API_CAP" } });
     expect(moved.keys.westpeek).toMatchObject({ totalCents: 10000, allow: false, stop: "CLAUDE_API_CAP" });
-    await gate("west-peek");
+    await wpGate();
     expect(await stops()).toEqual([
       { key_id: "westpeek", stop: "CLAUDE_API_CAP", cents: 0 },
       { key_id: "seq", stop: "CLAUDE_API_KEY_FAILOVER", cents: 0 },
     ]);
     await seedKey("seq", 20000);
-    expect((await gate("west-peek")).data).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP" });
+    expect((await wpGate()).data).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP" });
   });
 
   it("the West Peek key's month runs from the 9th in Central, and its $75 line is written once, apart from hers", async () => {
@@ -404,8 +407,8 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
   });
 
   it("West Peek OS marks its own key out of credit through the machine door, and its gate moves to her key", async () => {
-    expect((await spend([{ id: "wp-credit-out-1", at: Date.now() - 1000, key: "westpeek", stop: "CLAUDE_API_CREDIT_OUT" }])).status).toBe(201);
-    expect((await gate("west-peek")).data).toMatchObject({ key: "seq", stop: "CLAUDE_API_KEY_FAILOVER", failover: { from: "westpeek", why: "CLAUDE_API_CREDIT_OUT" } });
+    expect((await spend([{ id: "wp-credit-out-1", at: Date.now() - 1000, key: "westpeek", stop: "CLAUDE_API_CREDIT_OUT" }], WP_TOKEN, { scope: "west-peek" })).status).toBe(201);
+    expect((await wpGate()).data).toMatchObject({ key: "seq", stop: "CLAUDE_API_KEY_FAILOVER", failover: { from: "westpeek", why: "CLAUDE_API_CREDIT_OUT" } });
   });
 
   it("Network OS (its Pages secret is the West Peek key) counts on West Peek's $100 cap, never hers, and at it is refused, not moved", async () => {
@@ -429,10 +432,70 @@ describe("the two-key pool (her ask 9 Dec 2026: her own $200 key and West Peek's
     const base = { at: Date.now() - 1000, model: "claude-haiku-5-5", inTokens: 10, outTokens: 10 };
     expect((await spend([{ ...base, id: "bad-key-0001", key: "free" }])).status).toBe(400);
     expect((await spend([{ id: "bad-stop-001", at: Date.now() - 1000, key: "seq", stop: "CLAUDE_API_CAP" }])).status).toBe(400);
-    expect((await call("/claude-api?scope=everyone", { headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(400);
+    // A machine never chooses its scope: any scope but its own pinned one is 403, before the scope list is read.
+    expect((await call("/claude-api?scope=everyone", { headers: { authorization: `Bearer ${TOKEN}` } })).status).toBe(403);
     expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM claude_api_ledger`).first("n"))).toBe(0);
     // A priced row names its key, and lands on that key alone.
     expect((await spend([{ ...base, id: "wp-priced-001", key: "westpeek" }])).status).toBe(201);
     expect(await env.DB.prepare(`SELECT key_id FROM claude_api_ledger WHERE id = 'network-os:wp-priced-001'`).first("key_id")).toBe("westpeek");
+  });
+
+  describe("each machine caller is pinned to its own scope (10 Dec 2026)", () => {
+    const base = { at: Date.now() - 1000, model: "claude-haiku-5-5", inTokens: 10_000, outTokens: 2_000 };
+    const count = async () => Number(await env.DB.prepare(`SELECT COUNT(*) AS n FROM claude_api_ledger`).first("n"));
+
+    it("Network OS's token cannot read another scope's pool: west-peek or boss-os is 403", async () => {
+      for (const scope of ["west-peek", "boss-os"]) {
+        const res = await call(`/claude-api?scope=${scope}`, { headers: { authorization: `Bearer ${TOKEN}` } });
+        expect(res.status, scope).toBe(403);
+        expect(JSON.stringify(await res.json())).not.toMatch(/totalCents/);
+      }
+      expect((await gate()).data.scope).toBe("network-os");
+    });
+
+    it("West Peek OS's token reads west-peek with or without asking, and never boss-os or network-os", async () => {
+      expect((await gate(undefined, WP_TOKEN)).data).toMatchObject({ scope: "west-peek", key: "westpeek" });
+      for (const scope of ["boss-os", "network-os"]) {
+        expect((await call(`/claude-api?scope=${scope}`, { headers: { authorization: `Bearer ${WP_TOKEN}` } })).status, scope).toBe(403);
+      }
+    });
+
+    it("Network OS cannot count spend on her key, or mark it out of credit: refused whole, nothing written", async () => {
+      expect((await spend([{ ...base, id: "nos-on-seq-01", key: "seq" }])).status).toBe(400);
+      expect((await spend([{ id: "nos-seq-out-01", at: Date.now() - 1000, key: "seq", stop: "CLAUDE_API_CREDIT_OUT" }])).status).toBe(400);
+      expect((await spend([{ ...base, id: "nos-ok-00001" }, { ...base, id: "nos-on-seq-02", key: "seq" }])).status).toBe(400);
+      expect(await count()).toBe(0);
+      expect((await claudeApiState(env.DB, Date.now(), "seq")).creditOut).toBe(false);
+    });
+
+    it("a body scope that is not the caller's own is 403 and writes nothing", async () => {
+      expect((await spend([{ ...base, id: "nos-scope-001" }], TOKEN, { scope: "west-peek" })).status).toBe(403);
+      expect((await spend([{ ...base, id: "wp-scope-0001" }], WP_TOKEN, { scope: "boss-os" })).status).toBe(403);
+      expect(await count()).toBe(0);
+    });
+
+    it("West Peek OS sends key westpeek and scope west-peek: its own source; a failover row on her key counts on hers", async () => {
+      expect((await spend([{ ...base, id: "wp-call-00001", key: "westpeek" }], WP_TOKEN, { scope: "west-peek" })).status).toBe(201);
+      expect((await spend([{ ...base, id: "wp-call-00002", key: "seq" }], WP_TOKEN, { scope: "west-peek" })).status).toBe(201);
+      expect((await env.DB.prepare(`SELECT id, source, key_id FROM claude_api_ledger ORDER BY id`).all<any>()).results).toEqual([
+        { id: "west-peek:wp-call-00001", source: "west-peek", key_id: "westpeek" },
+        { id: "west-peek:wp-call-00002", source: "west-peek", key_id: "seq" },
+      ]);
+      expect((await spend([{ ...base, id: "wp-call-00003" }], WP_TOKEN)).status).toBe(201);
+      expect(await env.DB.prepare(`SELECT key_id FROM claude_api_ledger WHERE id = 'west-peek:wp-call-00003'`).first("key_id")).toBe("westpeek");
+    });
+
+    it("each caller's day ceiling counts its own source only: Network OS past both ceilings does not stop West Peek OS", async () => {
+      await recordClaudeApiSpend(env.DB, [{ id: "network-os:seed-full", at: Date.now() - 1000, source: "network-os", cents: 3000 }]);
+      expect((await gate()).data).toMatchObject({ allow: false, stop: "MACHINE_DAY_CEILING" });
+      expect((await wpGate()).data).toMatchObject({ allow: true, scope: "west-peek" });
+      expect((await spend([{ ...base, id: "wp-after-nos1" }], WP_TOKEN)).status).toBe(201);
+    });
+
+    it("an unset or short West Peek token opens nothing", async () => {
+      const url = "https://boss.sequoiataylor.com/api/boss/model-ledger/claude-api";
+      expect((await handleRequest(new Request(url, { headers: { authorization: `Bearer ${WP_TOKEN}` } }), { ...outer, BOSS_LEDGER_TOKEN: TOKEN } as unknown as Env)).status).toBe(401);
+      expect((await handleRequest(new Request(url, { headers: { authorization: "Bearer short" } }), { ...outer, BOSS_LEDGER_TOKEN: TOKEN, BOSS_LEDGER_TOKEN_WESTPEEK: "short" } as unknown as Env)).status).toBe(401);
+    });
   });
 });
