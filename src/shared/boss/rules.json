@@ -670,6 +670,16 @@
    ]
   },
   {
+   "id": "store-changes-sent",
+   "checkpoint": "always",
+   "rule": "Store changes never sit unsent: after any Play Console or App Store Connect change, every app shows nothing \"not yet sent for review\" (her ruling 10 Dec 2026: \"make sure all changes sent for review in google play\").",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "answer-last-line",
    "checkpoint": "reply",
    "rule": "The last line alone is \"🔴 NEEDS YOU: ...\" (only she can do it) or \"✅ nothing needed from you\"; items waiting on her yes sit above it as 🟡 YOUR YES; my own calls as ⭐ <n>. (at most 5, logged with npm run decided).",
