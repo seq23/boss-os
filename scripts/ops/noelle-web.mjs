@@ -42,13 +42,12 @@ export async function runWeb(args, { browser } = {}) {
   try { text = readFileSync(file, "utf8"); } catch { return stop("WEB_STEPS", "the steps file could not be read"); }
   const want = parseWeb(accountId, text);
   if (want.code) return want;
-  const b = browser ?? createSimoneBrowser({ agent: "noelle", onlyAccounts: true });
+  const b = browser ?? createSimoneBrowser({ agent: "noelle", onlyAccounts: true, textLimit: WEB_TEXT_MAX, linksShown: 40 });
   const lines = [];
   try {
     for (const [i, step] of want.steps.entries()) {
       const r = await b.handle(step);
-      const shown = r.ok ? { ...r, text: String(r.text ?? "").slice(0, WEB_TEXT_MAX), links: (r.links ?? []).slice(0, 40) } : r;
-      lines.push(JSON.stringify({ step: i + 1, ...shown }));
+      lines.push(JSON.stringify({ step: i + 1, ...r })); // the page: capped and fenced by the browser
       if (!r.ok) {
         const why = r.tell_sequoia ?? `${r.code}${r.detail ? `: ${r.detail}` : ""}`;
         return { code: 2, out: `${lines.join("\n")}\nNAMED STOP [${r.stop ?? r.code}] step ${i + 1}: ${why}\nOUTPUT ${i}` };

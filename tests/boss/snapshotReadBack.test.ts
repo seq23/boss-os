@@ -77,10 +77,35 @@ describe("reading a copy back without holding it whole", () => {
     }
   });
 
+  it("whitespace after the end is allowed (a copy saved with a final newline still reads)", async () => {
+    const s = await scanSnapshotStream(chunked(AWKWARD + "\n  ", 3));
+    expect(s.ok).toBe(true);
+    expect(s.totalRows).toBe(6);
+  });
+
+  it("holds one row at a time: a table of many big rows reads without growing", async () => {
+    // 2,000 rows of 64 KB each (~128 MB were they all kept): the scan drops each row once counted.
+    const row = JSON.stringify({ id: 0, body: "x".repeat(64 * 1024) });
+    const enc = new TextEncoder();
+    const N = 2000;
+    let i = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(ctl) {
+        if (i === 0) ctl.enqueue(enc.encode(`{"ts":1,"tables":{"big":[`));
+        if (i < N) ctl.enqueue(enc.encode((i ? "," : "") + row));
+        else { ctl.enqueue(enc.encode(`],"small":[]}}`)); ctl.close(); }
+        i++;
+      },
+    });
+    const s = await scanSnapshotStream(body);
+    expect(s.reason).toBeUndefined();
+    expect(s.tables).toEqual({ big: N, small: 0 });
+  });
+
   it("names a broken file, and still hashes all of it", async () => {
     const cases: [string, RegExp][] = [
       [AWKWARD.slice(0, -40), /not valid JSON/],
-      [AWKWARD + "x", /text after its end/],
+      [AWKWARD + "x", /not valid JSON/],
       [`{"ts":1,"tables":{"a":{"id":1}}}`, /Table a is not an array of rows/],
       [`{"ts":1,"tables":{"a":5}}`, /Table a is not an array of rows/],
       [`{"ts":1,"tables":{"a":[1,2]}}`, /Table a holds a row that is not an object/],
@@ -88,7 +113,7 @@ describe("reading a copy back without holding it whole", () => {
       [`[{"tables":{}}]`, /is a list/],
       [`{"tables":{"a":[{"s":"unterminated}]}}`, /not valid JSON/],
       // engfix #715: mismatched bracket kinds and a string row were passing.
-      [`{"ts":1,"tables":{"a":[{"id":1]}}}`, /brackets do not match/],
+      [`{"ts":1,"tables":{"a":[{"id":1]}}}`, /not valid JSON/],
       [`{"ts":1,"tables":{"a":["row"]}}`, /Table a holds a row that is not an object/],
     ];
     for (const [text, why] of cases) {
