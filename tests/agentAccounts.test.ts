@@ -3,17 +3,21 @@ import { describe, expect, it } from "vitest";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+// @ts-expect-error plain .mjs
 import { CHROME, accountFor, agentBrowser, judgeAccount, signinWindow, signedOutStop } from "../scripts/ops/lib/agent-accounts.mjs";
+// @ts-expect-error plain .mjs
 import { parseWeb, runWeb } from "../scripts/ops/noelle-web.mjs";
+// @ts-expect-error plain .mjs
 import { VERBS, plan } from "../scripts/ops/noelle-broker.mjs";
+// @ts-expect-error plain .mjs
 import { FILE_ARGS } from "../scripts/ops/noelle-broker-client.mjs";
 
 const later = Math.floor(Date.now() / 1000) + 3600;
 
 describe("the accounts each agent signs into", () => {
   it("Simone has her Google (Calendar, Gmail); Noelle only what no API reaches (her ruling 9 Dec 2026: Buffer and studio apps cover the rest)", () => {
-    expect(agentBrowser("simone").accounts.map((a) => a.id)).toEqual(["google"]);
-    expect(agentBrowser("noelle").accounts.map((a) => a.id)).toEqual(["pinterest", "youtube-studio"]);
+    expect(agentBrowser("simone").accounts.map((a: { id: string }) => a.id)).toEqual(["google"]);
+    expect(agentBrowser("noelle").accounts.map((a: { id: string }) => a.id)).toEqual(["pinterest", "youtube-studio"]);
     for (const name of ["simone", "noelle"]) for (const a of agentBrowser(name).accounts) {
       expect(a.signIn, a.id).toMatch(/^https:\/\//);
       expect(a.hosts.length, a.id).toBeGreaterThan(0);

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { CHAINS, agentsChain, chainFor } from "../src/shared/models/chains.mjs";
 import { agyStop, runSimone, simoneLanes } from "../scripts/ops/simone.mjs";
+// @ts-expect-error plain .mjs
 import { LANE_AGENTS, herRoots, laneAgent } from "../scripts/ops/lib/noelle-lane.mjs";
 
 describe("the agents' order", () => {
