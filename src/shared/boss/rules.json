@@ -466,6 +466,29 @@
    ]
   },
   {
+   "id": "first-read-on-claude",
+   "checkpoint": "spend",
+   "rule": "The first read of every email and ask (who it is for, which business or site, what to do) runs on the model plan's first_read kind: Claude first, never a free lane; nothing acts on an email before that read. Sorting after the read may use a cheaper model. Built in boss-os#804, boss-os#806 and west-peek-os#689.",
+   "words": "stupid models shouldnt get the first read when we are sending things....sorting is fine for a cheaper model but not the first read so we can route things to the proper agent etc.... (9 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "src/shared/models/chains.json",
+     "marker": "\"first_read\": {"
+    },
+    {
+     "by": "code",
+     "where": "src/worker/boss/agents/simone.ts",
+     "marker": "by Simone on the first_read chain"
+    },
+    {
+     "by": "code",
+     "where": "~/GitHub/west-peek-os/src/shared/ai/modelOrder.json",
+     "marker": "\"FIRST_READ\": { \"kind\": \"first_read\""
+    }
+   ]
+  },
+  {
    "id": "credits-economy",
    "checkpoint": "always",
    "rule": "Context is the cost: hand off at ~200K, script first for repeated jobs, read only exceptions; be economical until credits renew. Minimal words and the fewest tool calls when credits are low.",
