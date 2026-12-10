@@ -14,8 +14,7 @@
             "calendar.google.com",
             "mail.google.com",
             "drive.google.com",
-            "docs.google.com",
-            "myaccount.google.com"
+            "docs.google.com"
           ],
           "signedOut": "accounts\\.google\\.com|workspace\\.google\\.com|/ServiceLogin",
           "authCookie": {

@@ -5,8 +5,9 @@
  *   noelle-tool web <account> <steps.json>
  *
  * <account> is one of her accounts in src/shared/boss/agentBrowser.json (pinterest, youtube-studio, tiktok, …);
- * <steps.json> is a list of at most WEB_STEPS steps, each Simone's browser shape: {"action":"open","url":…},
- * {"action":"read"}, {"action":"click"|"type"|"select","target":{…},"value":…,"effect":"ordinary"|"submit"|…}.
+ * <steps.json> is a list of at most WEB_STEPS steps, each Simone's browser shape: {"action":"open","url":…} or
+ * {"action":"read"}. Her account pages are READ-ONLY in code (simone-browser.mjs ACCOUNT_READ_ONLY): a click, typed
+ * word or select there is a stop, so nothing is posted, replied or changed by this verb.
  * It runs outside her sandbox (the broker starts it, plain node, no vault), on her own profile noelle-web, which only
  * Sequoia signs into (npm run browser:signin -- noelle). The engine and every hard stop are simone-browser.mjs's:
  * a password, a CAPTCHA, a card or payment, a terms box stop the step with its link for Sequoia; a signed-out account

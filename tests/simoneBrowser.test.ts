@@ -236,6 +236,27 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
     } finally { await b.close(); }
   });
 
+  it("her account pages are read-only in code: no send, share, post or allow, whatever effect the model names", async () => {
+    const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(true) });
+    try {
+      expect(await b.handle({ action: "open", url: "https://calendar.google.com/calendar/r" })).toMatchObject({ ok: true });
+      for (const step of [{ action: "click", target: { text: "TEST dinner" }, effect: "ordinary" }, { action: "type", target: { text: "TEST dinner" }, value: "x", effect: "ordinary" }]) {
+        expect(await b.handle(step)).toMatchObject({ ok: false, stop: "ACCOUNT_READ_ONLY" });
+      }
+    } finally { await b.close(); }
+  });
+
+  it("every page that is not her account (a link inside her mail included) opens in the signed-out browser", async () => {
+    const used: string[] = [];
+    const signedIn = accountLaunch(true), signedOut = accountLaunch(false);
+    const b = createSimoneBrowser({ ownerText: `${SITE}/`, launch: async () => { used.push("account"); return signedIn(); }, launchOpen: async () => { used.push("open"); return signedOut(); } });
+    try {
+      expect(await b.handle({ action: "open", url: "https://calendar.google.com/calendar/r" })).toMatchObject({ ok: true });
+      expect(await b.handle({ action: "open", url: `${SITE}/` })).toMatchObject({ ok: true });
+      expect(used).toEqual(["account", "open"]);
+    } finally { await b.close(); }
+  });
+
   it("a signed-out account is a named stop carrying its sign-in link, never a read", async () => {
     const b = createSimoneBrowser({ ownerText: "TEST", launch: accountLaunch(false) });
     try {
