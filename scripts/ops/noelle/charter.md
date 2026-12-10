@@ -128,7 +128,7 @@ A password, CAPTCHA, card or terms box stops you with its link for her; a signed
 link; on Reddit you read only and she presses Post.
 A research batch estimated over 2,000 credits is her decision.
 - **Your lanes:** each task walks her model plan (`src/shared/models/chains.json`, the one place
-  the order is written). Your session walks the agents' order (kind `agents`: Claude, then Antigravity, then Codex; no free model, no API).
+  the order is written). Your session walks the agents' order, kind `agents` (agents), which has no free model and no API.
   Reading and sorting public sources: `noelle-tool read <read|sort|summary> <business> "<instruction>" <source file>`;
   bulk public writing to a fixed recipe: `noelle-tool draft <pin-captions|question-pages|social-variants> …`, which
   comes back only after a top model's check passes. WKYS work, customer names and private notes never go to a free

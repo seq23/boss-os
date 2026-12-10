@@ -31,12 +31,12 @@ describe("the table: each task walks its kind's chain from chains.json", () => {
     expect(taskKind("anything")).toBe(null);
     expect(taskKind("__proto__")).toBe(null);
   });
-  it("her persona points at chains.json kind 1 for her session's order and writes no order out by hand", () => {
+  it("her persona points at chains.json's agents kind for her session's order and writes no order out by hand", () => {
     const persona = readFileSync(join(__dirname, "..", "scripts", "ops", "noelle", "charter.md"), "utf8");
     const para = /- \*\*Your lanes:\*\*[\s\S]*?(?=\n- \*\*)/.exec(persona)?.[0] ?? "";
     expect(para.length).toBeGreaterThan(100);
     expect(para).toContain("src/shared/models/chains.json");
-    expect(para).toMatch(/kind 1 \(high_stakes\)/);
+    expect(para).toMatch(/kind `agents`/); // the agents' one order (her ask 9 Dec 2026)
     expect(para).not.toMatch(/\b(Claude|Antigravity|Gemini|Codex|capped API|OpenRouter|Workers AI)\b/);
   });
   it("her judgement (kind 1) has no free lane; her main session walks the same order as her brain chain", () => {
