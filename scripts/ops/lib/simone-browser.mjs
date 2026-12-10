@@ -43,7 +43,6 @@ export const STOP_TEXT = Object.freeze({
   PAYMENT: "This step asks for a card or a payment. I never enter card details or pay; this one is yours:",
   TERMS: "This step agrees to the site's terms or a fee policy for you. I never accept those on your behalf; it is yours:",
   SIGNED_OUT: "This account is signed out in my browser. You sign in once (npm run browser:signin -- <agent> opens the window); its sign-in page:",
-  SHE_POSTS: "On this site you press Post yourself (your ruling, 29 Nov 2026); I only read it. The page:",
 });
 
 const BOOKING_CONFIRMATION_RE = /\b(?:confirmation|reservation|booking)\s*(?:number|no\.?|code|ref(?:erence)?|id|#)\s*(?:is\s+|[:#-]\s*)?((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{2,24})\b/i;
@@ -279,7 +278,6 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
     }
     const before = await snapshot();
     if (before.captcha) return stop("CAPTCHA", before.url);
-    if (accountFor(agent, before.url)?.readOnly) return stop("SHE_POSTS", before.url);
     if (onlyAccounts && !accountFor(agent, before.url)) return refused("BROWSER_NOT_HER_ACCOUNT", "The page left her accounts; nothing is clicked or typed there.");
     // Exactly as labelled first; a label that also holds its control's value ("Party size 2") is matched loosely.
     const find = (exact) => (target.role ? page.getByRole(String(target.role), { name: String(target.name ?? ""), exact })

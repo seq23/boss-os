@@ -11,15 +11,15 @@ import { FILE_ARGS } from "../scripts/ops/noelle-broker-client.mjs";
 const later = Math.floor(Date.now() / 1000) + 3600;
 
 describe("the accounts each agent signs into", () => {
-  it("Simone has her Google (Calendar, Gmail); Noelle her channels; Reddit is read-only with her words", () => {
+  it("Simone has her Google (Calendar, Gmail); Noelle only what no API reaches (her ruling 9 Dec 2026: Buffer and studio apps cover the rest)", () => {
     expect(agentBrowser("simone").accounts.map((a) => a.id)).toEqual(["google"]);
-    expect(agentBrowser("noelle").accounts.map((a) => a.id)).toEqual(["pinterest", "youtube-studio", "tiktok", "instagram", "threads", "x", "linkedin", "facebook", "reddit"]);
+    expect(agentBrowser("noelle").accounts.map((a) => a.id)).toEqual(["pinterest", "youtube-studio"]);
     for (const name of ["simone", "noelle"]) for (const a of agentBrowser(name).accounts) {
       expect(a.signIn, a.id).toMatch(/^https:\/\//);
       expect(a.hosts.length, a.id).toBeGreaterThan(0);
       expect(a.authCookie.name, a.id).toBeTruthy();
     }
-    expect(agentBrowser("noelle").accounts.find((a) => a.id === "reddit")!.readOnly).toMatchObject({ brain: "spry", date: "2026-11-29" });
+    expect(accountFor("noelle", "https://www.reddit.com/r/x/")).toBeNull(); // she presses Post herself, in her own Chrome
     expect(() => agentBrowser("mallory")).toThrow(/NO_SUCH_AGENT/);
     expect(accountFor("simone", "https://calendar.google.com/calendar/r")!.id).toBe("google");
     expect(accountFor("noelle", "https://calendar.google.com/calendar/r")).toBeNull();
@@ -74,7 +74,7 @@ describe("Noelle's web verb", () => {
     expect(parseWeb("myspace", "[]")).toMatchObject({ code: 2, out: expect.stringContaining("WEB_ACCOUNT") });
     expect(parseWeb("pinterest", "not json")).toMatchObject({ out: expect.stringContaining("WEB_STEPS") });
     expect(parseWeb("pinterest", JSON.stringify(Array(21).fill({ action: "read" })))).toMatchObject({ out: expect.stringContaining("WEB_STEPS") });
-    expect(parseWeb("pinterest", JSON.stringify([{ action: "open", url: "https://www.reddit.com/" }]))).toMatchObject({ out: expect.stringContaining("WEB_OTHER_ACCOUNT") });
+    expect(parseWeb("pinterest", JSON.stringify([{ action: "open", url: "https://studio.youtube.com/" }]))).toMatchObject({ out: expect.stringContaining("WEB_OTHER_ACCOUNT") });
     expect(parseWeb("pinterest", JSON.stringify([{ action: "open", url: "https://www.pinterest.com/business/hub/" }]))).toMatchObject({ account: { id: "pinterest" } });
   });
 

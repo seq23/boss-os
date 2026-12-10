@@ -64,7 +64,7 @@
         { "path": "scripts/ops/noelle-browse.mjs", "shows": "OUTPUT 1 page read" },
         { "path": "scripts/ops/noelle-broker.mjs", "shows": "via: \"browse\"" }
       ] },
-      "signed_in_browser": { "state": "missing", "loop": "15s8rb", "due": "2026-12-11", "why": "built (her own profile noelle-web, noelle-tool web, npm run browser:signin -- noelle); waits on Sequoia's sign-ins, then a signed-in Pinterest or YouTube Studio read proves it",
+      "signed_in_browser": { "state": "missing", "loop": "15s8rb", "due": "2026-12-11", "why": "built (her own profile noelle-web, noelle-tool web, npm run browser:signin -- noelle); waits on Sequoia's sign-ins, then a signed-in Pinterest or YouTube Studio read proves it; every other channel is reached by API (Buffers, P&P Studio, pin feeds), her ruling 9 Dec 2026",
         "limits": [
           { "what": "Reddit replies: she presses Post herself", "brain": "spry", "date": "2026-11-29",
             "words": "we just pick a day for me to press post on all of them" }

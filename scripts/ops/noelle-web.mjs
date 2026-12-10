@@ -10,8 +10,8 @@
  * It runs outside her sandbox (the broker starts it, plain node, no vault), on her own profile noelle-web, which only
  * Sequoia signs into (npm run browser:signin -- noelle). The engine and every hard stop are simone-browser.mjs's:
  * a password, a CAPTCHA, a card or payment, a terms box stop the step with its link for Sequoia; a signed-out account
- * stops with its sign-in link; only the named account's pages open; on Reddit she reads and never clicks or types
- * (Sequoia presses Post, spry brain 29 Nov 2026). Nothing spends money. Exit 0 only when every step answered.
+ * stops with its sign-in link; only the named account's pages open (Reddit is never hers: Sequoia presses Post in her
+ * own Chrome, spry brain 29 Nov 2026). Nothing spends money. Exit 0 only when every step answered.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";

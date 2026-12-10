@@ -1,50 +1,68 @@
 {
-  "_about": "Each agent's own signed-in Chrome profile and the accounts she signs into ONCE (her ask 9 Dec 2026: \"fix the browser shit show\"). Read by scripts/ops/lib/agent-accounts.mjs. Accounts come from the records: maps/accounts.json (google-personal; pinterest, youtube-howweknow, youtube-whisper), growth/signIns.json and growth/accountsSetup.json (the persona on TikTok, Instagram, Threads, X; the alias LinkedIn; the P&P Facebook Page) and the spry brain (Reddit: she presses Post herself, 29 Nov 2026). signedOut is a URL shape; authCookie is the site's own sign-in cookie: both are structure, never a guess at meaning. No password, code or card is ever typed by an agent.",
+  "_about": "Each agent's own signed-in Chrome profile and the accounts she signs into ONCE (her ask 9 Dec 2026: \"fix the browser shit show\"). Read by scripts/ops/lib/agent-accounts.mjs. Only what an agent cannot reach by API is here (her ruling 9 Dec 2026: \"this is stupid for noelle - she will have acccess to every account via various buffer and createro studio type apps\"): Noelle posts to Instagram, TikTok, Threads and the Facebook Pages through the Buffers (maps/accounts.json buffer-*, their API tokens), X through the persona's Buffer, P&P through P&P Studio (noelle-tool pnp-studio), Pinterest pins through each site's pin feed workflow; the alias LinkedIn is posted by hand in her Chrome (5 Dec 2026) and Reddit replies are pressed Post by her in her own Chrome (29 Nov 2026), so neither is an agent sign-in. Left: Pinterest business (analytics; no Pinterest API key) and YouTube Studio (analytics and comments; the only YouTube key is the public read key). signedOut is a URL shape; authCookie is the site's own sign-in cookie: both are structure, never a guess at meaning. No password, code or card is ever typed by an agent.",
   "agents": {
     "simone": {
       "profile": "simone-web",
       "accounts": [
-        { "id": "google", "label": "Google: Calendar, Gmail and Drive (her personal account)",
+        {
+          "id": "google",
+          "label": "Google: Calendar, Gmail and Drive (her personal account)",
           "signIn": "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fcalendar.google.com%2Fcalendar%2Fr",
-          "home": "https://calendar.google.com/calendar/r", "proof": "https://calendar.google.com/calendar/r",
-          "hosts": ["calendar.google.com", "mail.google.com", "drive.google.com", "docs.google.com", "myaccount.google.com"],
-          "signedOut": "accounts\\.google\\.com|workspace\\.google\\.com|/ServiceLogin", "authCookie": { "domain": "google.com", "name": "SID" } }
+          "home": "https://calendar.google.com/calendar/r",
+          "proof": "https://calendar.google.com/calendar/r",
+          "hosts": [
+            "calendar.google.com",
+            "mail.google.com",
+            "drive.google.com",
+            "docs.google.com",
+            "myaccount.google.com"
+          ],
+          "signedOut": "accounts\\.google\\.com|workspace\\.google\\.com|/ServiceLogin",
+          "authCookie": {
+            "domain": "google.com",
+            "name": "SID"
+          }
+        }
       ]
     },
     "noelle": {
       "profile": "noelle-web",
       "accounts": [
-        { "id": "pinterest", "label": "Pinterest (one login, the business accounts)",
-          "signIn": "https://www.pinterest.com/login/", "home": "https://www.pinterest.com/business/hub/", "proof": "https://www.pinterest.com/business/hub/",
-          "hosts": ["www.pinterest.com", "pinterest.com", "analytics.pinterest.com", "ads.pinterest.com"],
-          "signedOut": "/login|/signup", "authCookie": { "domain": "pinterest.com", "name": "_auth", "value": "1" } },
-        { "id": "youtube-studio", "label": "YouTube Studio (How We Know, Whisper Almanac)",
+        {
+          "id": "pinterest",
+          "label": "Pinterest business (analytics for the pin feeds; no Pinterest API key)",
+          "signIn": "https://www.pinterest.com/login/",
+          "home": "https://www.pinterest.com/business/hub/",
+          "proof": "https://www.pinterest.com/business/hub/",
+          "hosts": [
+            "www.pinterest.com",
+            "pinterest.com",
+            "analytics.pinterest.com",
+            "ads.pinterest.com"
+          ],
+          "signedOut": "/login|/signup",
+          "authCookie": {
+            "domain": "pinterest.com",
+            "name": "_auth",
+            "value": "1"
+          }
+        },
+        {
+          "id": "youtube-studio",
+          "label": "YouTube Studio (How We Know, Whisper Almanac: analytics and comments; the only YouTube key reads public data)",
           "signIn": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fstudio.youtube.com%2F",
-          "home": "https://studio.youtube.com/", "proof": "https://studio.youtube.com/",
-          "hosts": ["studio.youtube.com", "www.youtube.com"],
-          "signedOut": "accounts\\.google\\.com|/ServiceLogin", "authCookie": { "domain": "google.com", "name": "SID" } },
-        { "id": "tiktok", "label": "TikTok (the persona)",
-          "signIn": "https://www.tiktok.com/login", "home": "https://www.tiktok.com/tiktokstudio", "proof": "https://www.tiktok.com/tiktokstudio",
-          "hosts": ["www.tiktok.com"], "signedOut": "/login", "authCookie": { "domain": "tiktok.com", "name": "sessionid" } },
-        { "id": "instagram", "label": "Instagram (the persona)",
-          "signIn": "https://www.instagram.com/accounts/login/", "home": "https://www.instagram.com/accounts/edit/", "proof": "https://www.instagram.com/accounts/edit/",
-          "hosts": ["www.instagram.com"], "signedOut": "/accounts/login", "authCookie": { "domain": "instagram.com", "name": "sessionid" } },
-        { "id": "threads", "label": "Threads (the persona)",
-          "signIn": "https://www.threads.com/login", "home": "https://www.threads.com/", "proof": "https://www.threads.com/",
-          "hosts": ["www.threads.com", "www.threads.net"], "signedOut": "/login", "authCookie": { "domain": "threads.com", "name": "sessionid" } },
-        { "id": "x", "label": "X (the persona)",
-          "signIn": "https://x.com/i/flow/login", "home": "https://x.com/settings/account", "proof": "https://x.com/settings/account",
-          "hosts": ["x.com"], "signedOut": "/i/flow/login|/login", "authCookie": { "domain": "x.com", "name": "auth_token" } },
-        { "id": "linkedin", "label": "LinkedIn (her alias profile)",
-          "signIn": "https://www.linkedin.com/login", "home": "https://www.linkedin.com/feed/", "proof": "https://www.linkedin.com/feed/",
-          "hosts": ["www.linkedin.com"], "signedOut": "/login|/authwall|/uas/login|/signup", "authCookie": { "domain": "linkedin.com", "name": "li_at" } },
-        { "id": "facebook", "label": "Facebook (the Porch & Party Page, the Peace Be Still Page)",
-          "signIn": "https://www.facebook.com/login/", "home": "https://www.facebook.com/settings", "proof": "https://www.facebook.com/settings",
-          "hosts": ["www.facebook.com", "business.facebook.com"], "signedOut": "/login", "authCookie": { "domain": "facebook.com", "name": "c_user" } },
-        { "id": "reddit", "label": "Reddit (read and pre-fill only: she presses Post herself)",
-          "signIn": "https://www.reddit.com/login/", "home": "https://www.reddit.com/settings/account", "proof": "https://www.reddit.com/settings/account",
-          "hosts": ["www.reddit.com", "old.reddit.com"], "signedOut": "/login", "authCookie": { "domain": "reddit.com", "name": "reddit_session" },
-          "readOnly": { "brain": "spry", "date": "2026-11-29", "words": "we just pick a day for me to press post on all of them" } }
+          "home": "https://studio.youtube.com/",
+          "proof": "https://studio.youtube.com/",
+          "hosts": [
+            "studio.youtube.com",
+            "www.youtube.com"
+          ],
+          "signedOut": "accounts\\.google\\.com|/ServiceLogin",
+          "authCookie": {
+            "domain": "google.com",
+            "name": "SID"
+          }
+        }
       ]
     }
   }

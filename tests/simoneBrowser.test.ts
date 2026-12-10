@@ -212,13 +212,14 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
   const accountLaunch = (signedIn: boolean) => async () => {
     const context = await browser.newContext();
     const expires = Math.floor(Date.now() / 1000) + 3600;
-    if (signedIn) await context.addCookies([{ name: "SID", value: "TEST", domain: ".google.com", path: "/", expires }, { name: "reddit_session", value: "TEST", domain: ".reddit.com", path: "/", expires }]);
+    if (signedIn) await context.addCookies([{ name: "SID", value: "TEST", domain: ".google.com", path: "/", expires }, { name: "_auth", value: "1", domain: ".pinterest.com", path: "/", expires }]);
     await context.route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.hostname === "calendar.google.com") {
         return route.fulfill({ contentType: "text/html", body: page("<h1>TEST calendar</h1><p>Thursday 7 PM: TEST dinner</p>", "Google Calendar") });
       }
       if (url.hostname === "accounts.google.com") return route.fulfill({ contentType: "text/html", body: page("<p>Sign in</p>") });
+      if (url.hostname === "www.pinterest.com") return route.fulfill({ contentType: "text/html", body: page("<h1>TEST analytics</h1><p>Impressions 120</p>", "Pinterest") });
       if (url.hostname === "www.reddit.com") return route.fulfill({ contentType: "text/html", body: page(`<textarea aria-label="Reply"></textarea><button type="button">Post</button>`, "Reddit") });
       if (url.origin === SITE) return route.fulfill({ contentType: "text/html", body: PAGES[url.pathname] ?? "" });
       return route.fulfill({ status: 404, body: "" });
@@ -244,13 +245,14 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
     } finally { await b.close(); }
   });
 
-  it("Noelle opens only her accounts, and on Reddit she reads but never clicks or types (Sequoia presses Post)", async () => {
+  it("Noelle opens only her signed-in accounts: Pinterest analytics yes; Reddit and any other site never (Sequoia presses Post)", async () => {
     const b = createSimoneBrowser({ agent: "noelle", onlyAccounts: true, ownerText: `${SITE}/`, launch: accountLaunch(true) });
     try {
       expect(await b.handle({ action: "open", url: `${SITE}/` })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
-      expect(await b.handle({ action: "open", url: "https://www.reddit.com/r/test/comments/x/" })).toMatchObject({ ok: true });
-      expect(await b.handle({ action: "type", target: { label: "Reply" }, value: "TEST", effect: "ordinary" })).toMatchObject({ ok: false, stop: "SHE_POSTS" });
-      expect(await b.handle({ action: "click", target: { role: "button", name: "Post" }, effect: "ordinary" })).toMatchObject({ ok: false, stop: "SHE_POSTS" });
+      expect(await b.handle({ action: "open", url: "https://www.reddit.com/r/test/comments/x/" })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
+      const r = await b.handle({ action: "open", url: "https://www.pinterest.com/business/hub/" });
+      expect(r).toMatchObject({ ok: true });
+      expect((r as { text: string }).text).toContain("Impressions 120");
     } finally { await b.close(); }
   });
 });
