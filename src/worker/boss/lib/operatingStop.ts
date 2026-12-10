@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { stripSignature } from "../../../shared/boss/intake/messageBody.mjs";
 import { auditOfPrevious } from "./audit";
+import { readJsonObject } from "../router/types";
 
 export const OPERATING_STOP = "owner_operating_stop";
 export const OPERATIONS_ENABLED = `NOT EXISTS (SELECT 1 FROM settings
@@ -54,17 +55,18 @@ const STOP_SYSTEM = [
   'Answer with JSON only: {"intent": "stop"|"resume"|"none", "confirmed": true|false}.',
 ].join(" ");
 
+// Her email is read on the model plan's first_read chain (Claude first, never a free model; her ruling 9 Dec 2026).
+const STOP_JSON = { name: "operating_stop", schema: { type: "object", properties: { intent: { type: "string", enum: ["stop", "resume", "none"] }, confirmed: { type: "boolean" } }, required: ["intent", "confirmed"] } };
 const routerStopReader: StopReader = async (env, words) => {
-  const { routeCompletion } = await import("../router");
-  try {
-    const r = await routeCompletion(env, {
-      routeId: "rt_ops_default", lane: "ops", intakeKind: "drafting", risk: "low", employeeId: "emp_chief",
-      freeOnly: true,
-      messages: [{ role: "system", content: STOP_SYSTEM }, { role: "user", content: `Her email:\n${words}` }],
-    } as any);
-    const j = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] ?? "null");
-    return j && ["stop", "resume", "none"].includes(j.intent) ? j : null;
-  } catch { return null; }
+  const { readLadder } = await import("../intake/firstRead");
+  const walk = await readLadder<NonNullable<StopIntent>>(env, {
+    prompt: `${STOP_SYSTEM}\n\nHer email:\n${words}`, json: STOP_JSON, caller: "operating_stop",
+    read: (t) => {
+      const j = readJsonObject(t) as { intent?: unknown; confirmed?: unknown } | null;
+      return j && ["stop", "resume", "none"].includes(String(j.intent)) ? { intent: j.intent as "stop" | "resume" | "none", confirmed: j.confirmed === true } : "not the asked shape";
+    },
+  }).catch(() => null);
+  return walk?.value ?? null;
 };
 let stopReaderImpl: StopReader = routerStopReader;
 /** Tests swap in a fake model; null restores the router. */

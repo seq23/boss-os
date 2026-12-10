@@ -4,6 +4,7 @@ import { AppError } from "../lib/http";
 import { activeRoster } from "../intake/inboundMail";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
 import { admitTask } from "../tasks/admit";
+import type { Brief } from "../intake/firstRead";
 import { classifyAtDoor } from "../intake/taskRead";
 import type { Classification } from "../intake/classify";
 import { DEFAULT_MODEL_ACCESS } from "../../../shared/boss/governance";
@@ -74,8 +75,8 @@ export const SIMONE_DECLARED: Classification = {
 };
 
 export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: string, now?: number): Promise<string>;
-export async function fileSimoneMessage(env: Env, message: SimoneMessage, key: string, now: number, arrival: { objectKey: string | null }): Promise<string | null>;
-export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: string, now = Date.now(), arrival?: { objectKey: string | null }) {
+export async function fileSimoneMessage(env: Env, message: SimoneMessage, key: string, now: number, arrival: { objectKey: string | null; brief?: Brief | null }): Promise<string | null>;
+export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: string, now = Date.now(), arrival?: { objectKey: string | null; brief?: Brief | null }) {
   const id = key ? `tsk_${(await sha256Hex(`simone:${key}`)).slice(0, 32)}` : newId("tsk");
   const title = message.subject.slice(0, 180) || "Message to Simone";
   /*
@@ -87,7 +88,8 @@ export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: 
   const filed = key ? await env.DB.prepare(`SELECT 1 AS x FROM tasks WHERE id = ?`).bind(id).first<{ x: number }>().catch(() => null) : null;
   const { classification: c, read } = filed
     ? { classification: SIMONE_DECLARED, read: null }
-    : await classifyAtDoor(env, "simone", { title, prompt: message.body ?? "" }, { declared: SIMONE_DECLARED, now });
+    // Her mail was read once already, at the door, by Simone on the first_read chain: never read twice (9 Dec 2026).
+    : await classifyAtDoor(env, "simone", { title, prompt: message.body ?? "" }, { declared: SIMONE_DECLARED, now, ...(arrival && arrival.brief !== undefined ? { brief: arrival.brief } : {}) });
   const input = { ...message, agent: "simone", first_read: read };
   const [, , linked] = await env.DB.batch([
     env.DB.prepare(

@@ -74,11 +74,13 @@ const NO_READ: FirstRead = { brief: null, reader: null, tried: [], stop: null };
  *   · A not-before hold is never read away: a model "not" could only loosen it, so the words' hold always stands.
  *   · A deadline the read says she did not set ("last Friday's report") is dropped; unsure or no read keeps it,
  *     because a deadline orders work and never deletes, sends or approves.
- *   · NOTHING HERE CALLS THE MODEL. `read`, `dutyAt`, `listsAt` and `dueAt` read when a door asks, so the
- *     guards (ambiguous, a book that failed, a question back to her) still stand in front of the reader.
+ *   · NOTHING HERE CALLS THE MODEL. `read`, `dutyAt`, `listsAt` and `dueAt` read once; the door asks for `read` first,
+ *     before anything acts (9 Dec 2026), and every later door gets the same answer.
  */
 export async function emailReading(env: Env, m: {
   subject: string; her: string; own: string; readable: string; files: string[]; roster: LaneSeat[]; now: number; mailId: string; oversize: boolean; isReply: boolean;
+  /** Her mail: Simone reads it first, with this team (firstRead.ts). */
+  chief?: ReadonlyArray<{ id: string; name: string; role?: string | null }>;
 }) {
   const lists = m.her.trim() ? parseListEdits(m.her) : [];
   const duty = m.her.trim() ? await findDutyEdit(env, { roster: m.roster, subject: m.subject, text: m.her }) : null;
@@ -96,7 +98,7 @@ export async function emailReading(env: Env, m: {
   ];
   let once: Promise<FirstRead | null> | null = null;
   const read = () => (once ??= !m.oversize && (m.own || m.readable).trim()
-    ? firstRead(env, { subject: m.subject, words: m.own || m.readable, checkWords: herText, files: m.files, checks, now: m.now, mailId: m.mailId })
+    ? firstRead(env, { subject: m.subject, words: m.own || m.readable, checkWords: herText, files: m.files, checks, now: m.now, mailId: m.mailId, chief: m.chief ? { roster: m.chief } : null })
     : Promise.resolve(null));
   const at = async (base: number): Promise<SharedRead> => ({ read: (await read()) ?? NO_READ, base });
   const dueBase = lists.length + (dutyName ? 1 : 0);
@@ -390,6 +392,8 @@ export function consoleMessageId(mailId: string): string {
 }
 
 /** Her one plain line when the keywords decided because no model read her reply (an outage or the day's free cap). */
+/** Her one plain note when no lane of the first_read chain could read her email in the Worker. */
+export const FIRST_READ_HELD_LINE = "Claude could not read this email just now, so nothing has been done with it yet. Simone has it and will read it on her own Claude seat, then reply.";
 export const FALLBACK_LINE = "No model could read this email just now (down, or today's free reads are used up), so I acted only on your exact lines.";
 type Said = { fellBack: boolean; stopUnread?: boolean };
 const toldFallback = (reply: string, said: Said) => {
@@ -790,6 +794,24 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   const writtenByOwner = herWords(read?.readable ?? "");
   const directVerified = !origin && !/^(?:fw|fwd)\s*:/i.test(subject) && !viaConsole && cloudflareChecked &&
     /;\s*dkim\s*=\s*pass\b/i.test(authentication) && /;\s*spf\s*=\s*pass\b/i.test(authentication);
+  /*
+   * THE FIRST READ COMES FIRST (her rulings 9 Dec 2026: "Claude reads every partner email first, nothing acted on before
+   * that" for Boss OS mail too, and "simone at boss"). Simone reads her email on the model plan's `first_read` chain
+   * (Claude first, never a free model; a plain Claude read if Simone's has any problem) before anything is done with it:
+   * no stop, cover, list, brain, card, reply or job acts above this line, and every door below uses this one read. Only
+   * the secret door runs earlier, so a pasted key never reaches any model. No lane could read it: nothing below acts on
+   * keywords; the email goes to Simone's own Claude seat on the Mac (the chain's first lane) with one plain note to her.
+   */
+  const isReply = isReplyMessage({
+    subject, inReplyTo: message.headers.get("in-reply-to"), references: message.headers.get("references"),
+  });
+  const attached = (parsed?.mail?.attachments ?? []).map((a) => a.filename ?? "").filter(Boolean);
+  const reading = await emailReading(env, {
+    subject: herSubject, her: writtenByOwner, own: ownWords(read?.readable ?? ""), readable: read?.readable ?? "", files: attached,
+    roster, now, mailId, oversize, isReply, chief: roster,
+  });
+  const firstOut = await reading.read();
+  const unread = Boolean((writtenByOwner || read?.readable || "").trim()) && !oversize && !firstOut?.brief;
   const operatingStop = directVerified ? await readOperatingStop(env, writtenByOwner) : null;
   if (operatingStop === "unread") said.stopUnread = true;
   else if (operatingStop !== null) {
@@ -881,7 +903,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   // Direct list edits still use the same list writer and first-read check as replies
   // to an existing record. Other direct messages carry their delivery address to Simone.
   const directListEdit = seatByAddress(to, roster)?.id === "emp_relationship" && parseListEdits(writtenByOwner).length > 0;
-  if ((!threadRefs.refs.length || simoneThread) && !linkedArrival && !directListEdit) {
+  if (((!threadRefs.refs.length || simoneThread) && !linkedArrival && !directListEdit) || unread) {
     // The worker can decode local text and archive the original. Simone's seat reads the
     // message first, and any offline routing uses the same text-only context.
     const localFiles = parsed ? await readEverything(env, parsed, "", { ai: null }) : EMPTY_FILES;
@@ -906,14 +928,15 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
       source: "boss_inbound_mail", subject: subject || "Message to Simone",
       ...(viaConsole ? { console: true } : {}),
       body: [simoneThread ? "" : herSubject, writtenByOwner].filter(Boolean).join("\n\n"),
-      context: [deskNote, context].filter(Boolean).join("\n\n"), has_mail_material: hasMailMaterial,
+      context: [deskNote, unread ? `No Claude lane on the Worker could read this email (${firstOut?.stop ?? "no read"}); nothing was done with it. Yours is its first read.` : null, firstOut?.brief?.route ? `Your first read routed it to ${firstOut.brief.route.to}${firstOut.brief.route.business ? `, about ${firstOut.brief.route.business}` : ""}.` : null, context].filter(Boolean).join("\n\n"), has_mail_material: hasMailMaterial,
       ...(threadJobs.length ? { thread_jobs: threadJobs } : {}),
       // No model could check this email for her stop: Simone's reply carries the line (replySimone), in code.
       ...(said.stopUnread ? { stop_unread: true as const } : {}),
       mail_id: mailId, from: sender, to, message_id: messageId ?? undefined, reply_chain: chain,
-    }, identity, now, { objectKey });
+    }, identity, now, { objectKey, brief: firstOut?.brief ?? null });
     if (!taskId) return { mailId, outcome: "DUPLICATE", employeeId: null, taskId: null, reply: null, messageId };
-    return { mailId, outcome: "SIMONE_QUEUED", employeeId: SIMONE, taskId, reply: null, messageId };
+    // The one plain note when no Claude lane could read it here (FIRST_READ_CHAIN_OUT); Simone's own reply follows.
+    return { mailId, outcome: "SIMONE_QUEUED", employeeId: SIMONE, taskId, reply: unread ? FIRST_READ_HELD_LINE : null, messageId, signer: "Simone" };
   }
 
   const files: FilesRead = parsed ? await readEverything(env, parsed, read?.readable ?? "") : EMPTY_FILES;
@@ -929,10 +952,6 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
 
   const trueSubject = origin?.subject ? decodeHeader(origin.subject) : subject;
   const fileNames = [...files.heard.map((h) => h.filename), ...files.read.map((r) => r.filename), ...files.unopened.map((u) => u.filename)];
-  const isReply = isReplyMessage({
-    subject, inReplyTo: message.headers.get("in-reply-to"), references: message.headers.get("references"),
-  });
-  const reading = await emailReading(env, { subject: herSubject, her, own, readable, files: fileNames, roster, now, mailId, oversize, isReply });
   const listEdit = reading.listsAt ? await listEditsFromMail(env, her, mailId, now, await reading.listsAt()) : null;
   if (listEdit?.onlyEdits) {
     await finish({ outcome: "LIST_EDITED", why: listEdit.note, objectKey, reply: listEdit.note });
@@ -1450,15 +1469,14 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   if (followed) route.seat = followed.seat;
 
   /*
-   * THE FIRST READ (15 Nov 2026, firstRead.ts): a free model's brief of her asks, holds, questions,
+   * THE FIRST READ (firstRead.ts; Simone on the first_read chain since 9 Dec 2026): the brief of her asks, holds, questions,
    * unclear items and files. It runs BEFORE the split (15 Nov 2026 production dry run: a pasted
    * contact list became two jobs): her asks open the jobs and everything else rides along as their
-   * material. The seat is still the rules' choice. Free rungs only; at the free cap, or with nothing
-   * answering, the rules read her email exactly as before.
+   * material. This path is a reply on a job the thread already names; new work goes to Simone, whose read routes it.
+   * The read was taken at the top of the door, before anything acted; this only uses it.
    */
   if (route.outcome !== "AMBIGUOUS" && !bookFailure && !question && !filedByVerb) {
-    // Inside the guard: nothing unclear, unread or already done ever reaches the free reader either.
-    // One read per email: a reply was read above, before the reply doors.
+    // One read per email: the read taken at the top of the door.
     first = await reading.read();
     due = await reading.dueAt();
     briefBlock = first?.brief ? briefForTask(first.brief, first.reader) : first?.stop ?? null;

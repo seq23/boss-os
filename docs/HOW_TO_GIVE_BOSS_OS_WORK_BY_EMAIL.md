@@ -75,6 +75,12 @@ part and tells you what the business requested.
 
 ## What happens after you send
 
+Simone reads your email first, on Claude, before anything is done with it: her read decides who takes
+it and which business it is about, from what you wrote (never from your signature or the address you
+sent from). If her read has any problem, a plain Claude read takes its place. No free model ever reads
+your email. If Claude cannot be reached at all, nothing is done with the email; you get one short note
+and Simone reads it on her own Claude seat.
+
 Simone answers in the original thread when she has a result. If a colleague takes part of the work,
 the reply names who has it. A temporary outage keeps the request queued for another attempt.
 The Tell Simone box and Simone’s page show the result where you asked.
