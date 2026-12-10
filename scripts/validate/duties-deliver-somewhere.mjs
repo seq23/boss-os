@@ -379,7 +379,7 @@ function scan() {
       problems.push(`${duty.id}: ${jobScript} lost its required call into the fixed free reading route.`);
     }
     const reachesAModel = readerCode !== null
-      ? /\bclaude\b|run_ai|routeCompletion|api\.anthropic|CLAUDE_/.test(readerCode)
+      ? /\bclaude\b|run_ai|routeCompletion|readLadder|api\.anthropic|CLAUDE_/.test(readerCode)
       : jobScript === null || /\bclaude\b|run_ai|api\.anthropic|CLAUDE_/.test(jobCode);
 
     if (!fixedFreeReader && reachesAModel && !namesAModel(duty.id, duty.text)) {
