@@ -20,15 +20,19 @@ West Peek OS read the same file's shape. It is plain JSON with no dependencies, 
 ## Kinds
 
 1 high stakes, 2 hard internal, 3 reading and sorting (the default when a caller passes none), 4 public writing in
-bulk, 5 her sessions, `wpos_lp` West Peek OS real LP data only. `maskedOnly: true` on a step means a free model may
-see that kind only with names and amounts masked; **only real LP data in West Peek OS is limited** — everything
+bulk, 5 her sessions, `first_read` the first read of every email and ask (who it is for, which business or site, what
+to do: Claude first, no free lanes; her ruling 9 Dec 2026, "first read = Claude first; sorting = cheap"), `wpos_lp` West Peek OS
+real LP data only. `maskedOnly: true` on a step means a free model may
+see that kind only with names masked (names only, nothing else; her ruling 9 Dec 2026: "just mask names only"); **only real LP data in West Peek OS is limited** — everything
 else, in every system, uses kinds 1–5 with no masking.
 
 ## Rules a reader keeps
 
 - An unknown kind is refused, never read on another kind's order.
 - Every lane that fails or is skipped logs one line: lane, reason, next lane.
-- Every chain ends in `claude_api`, and every `claude_api` use goes through the cap.
+- Every chain holds `claude_api`, and every `claude_api` use goes through the cap. It is the last step of every kind
+  except `first_read`, where it comes before the other companies' lanes so the first read stays Claude while any
+  Claude lane answers (her ruling 9 Dec 2026).
 
 ## The ledger and the cap (`ledger.mjs`, migration 0389)
 

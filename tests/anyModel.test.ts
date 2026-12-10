@@ -38,12 +38,19 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     expect(order(3)).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free", "agy_gemini:hydrogen", "claude_seat:haiku", "claude_api:haiku"]);
     expect(order(4)).toEqual(["gemini_free", "openrouter_free", "agy_gemini:carbon", "claude_seat:sonnet", "claude_api:sonnet"]);
     expect(order(5)).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "claude_api:sonnet"]);
+    expect(order("first_read")).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "claude_api:sonnet", "agy_gemini:neon_high", "codex_seat"]);
     expect(order("wpos_lp")).toEqual(["claude_seat:opus", "codex_seat", "agy_gemini:neon_high", "gemini_free", "workers_ai_cf2", "openrouter_free", "claude_api:opus"]);
     expect(chainFor("wpos_lp").filter((s) => s.maskedOnly).map((s) => s.lane)).toEqual(["gemini_free", "workers_ai_cf2", "openrouter_free"]);
-    // Every chain ends in the capped Claude API: a two-key pool (her ask 9 Dec 2026). Her own key warns at $150 and stops
+    // Every chain holds the capped Claude API, last except in first_read (Claude before other companies, her ruling 9 Dec 2026): a two-key pool (her ask 9 Dec 2026). Her own key warns at $150 and stops
     // at $200 from the 27th; West Peek's warns at $75 and stops at $100 (its $100 monthly credit). Boss OS uses hers first,
     // West Peek its own, each moving to the other; Boss OS never holds the West Peek key.
-    for (const k of Object.keys(CHAINS.kinds)) expect(chainFor(k).at(-1)!.lane).toBe("claude_api");
+    for (const k of Object.keys(CHAINS.kinds)) {
+      expect(chainFor(k).some((s) => s.lane === "claude_api"), k).toBe(true);
+      if (k !== "first_read") expect(chainFor(k).at(-1)!.lane, k).toBe("claude_api");
+    }
+    // The first read never reaches a free lane, and Claude answers first (her ruling 9 Dec 2026).
+    expect(chainFor("first_read").filter((s) => CHAINS.lanes[s.lane as keyof typeof CHAINS.lanes].pay === "free")).toEqual([]);
+    expect(CHAINS.lanes[chainFor("first_read")[0]!.lane as keyof typeof CHAINS.lanes].company).toBe("anthropic");
     const pool = CHAINS.claudeApiPool;
     expect(pool.keys.seq).toMatchObject({ secret: "ANTHROPIC_API_KEY", warnCents: 15000, stopCents: 20000, cycleStartDay: 27, heldBy: ["boss-os", "west-peek"] });
     expect(pool.keys.westpeek).toMatchObject({ secret: "WP_ANTHROPIC_API_KEY", warnCents: 7500, stopCents: 10000, heldBy: ["west-peek", "network-os"] });
