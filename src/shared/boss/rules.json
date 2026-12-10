@@ -943,7 +943,7 @@
   {
    "id": "open-loops-scope",
    "checkpoint": "always",
-   "rule": "Open Loops holds only her decisions, money, her-only accounts, waits on someone else (parked with a trigger) and long fixes or builds.",
+   "rule": "Open Loops holds only her decisions, money, her-only accounts, waits on someone else (parked with a trigger) and long fixes or builds. Parked means waiting on someone else, with the trigger named; work I can do now is never parked: I do it that turn (her ruling 10 Dec 2026).",
    "enforce": [
     {
      "by": "model"
