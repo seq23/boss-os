@@ -41,6 +41,7 @@ export { PNP_STUDIO_ORIGIN, PNP_STUDIO_HOST, pnpStudioProblem, callPnpStudio };
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const MAX_REQUESTS = 300;
+export const WEB_MAX = 30;
 export const FILE_MAX = 200_000;
 export const LINE_MAX = 2_000_000; // a request with two 200 KB files in base64 fits
 
@@ -72,6 +73,8 @@ export const VERBS = Object.freeze({
   browse: { n: [2, 3, 4, 5], via: "browse" },
   // Full P&P Studio ownership (8 Dec 2026): pnp-studio <GET|POST|PATCH|DELETE> </api/...> [json-body]; hardcoded to pnpstudio.spryexecutiveos.com.
   "pnp-studio": { n: [2, 3], via: "pnp-studio" },
+  // Her signed-in accounts (9 Dec 2026): web <account> <steps file>; noelle-web.mjs, her own profile, every hard stop.
+  web: { n: [2], files: [1], via: "web" },
 });
 
 export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !== "land-after").join("|")} …  ·  land-after <pr> --task noelle-<job> --repo seq23/<repo>`;
@@ -171,6 +174,7 @@ export function spawnVerb(cmd, args, { cwd, env, timeout = 15 * 60_000 }) {
 /** What a noelle or github verb runs, as [cmd, argv, cwd]: node under the vault, argv only. Pure, so the tests read it. */
 export function plan(verb, args, { repo = REPO } = {}) {
   if (VERBS[verb].via === "browse") return ["node", ["scripts/ops/noelle-browse.mjs", ...args], repo];
+  if (VERBS[verb].via === "web") return ["node", ["scripts/ops/noelle-web.mjs", ...args], repo];
   if (VERBS[verb].via === "pnp-studio") return ["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-pnp-studio.mjs", ...args], repo];
   const file = VERBS[verb].via === "github" ? "scripts/ops/noelle-github.mjs" : "scripts/ops/noelle.mjs";
   return ["npm", ["run", "--silent", "vault:run", "--", "node", file, verb, ...args], repo];
@@ -194,6 +198,9 @@ export async function handle(raw, deps) {
   const [verb, ...given] = req.argv;
   if (verb === "open-pr" && Number.isInteger(caps?.prsPerRun) && deps.count("open-pr") >= caps.prsPerRun) {
     return { code: 2, out: stopLine("PR_CAP", `Simone set ${caps.prsPerRun} PRs as your most this run; write the rest into your handoff`) };
+  }
+  if (verb === "web" && deps.count("web") >= WEB_MAX) {
+    return { code: 2, out: stopLine("WEB_CAP", `${WEB_MAX} signed-in browser runs is the most in one run; write the rest into your handoff`) };
   }
   if (verb === "browse" && deps.count("browse") >= BROWSE_MAX) {
     return { code: 2, out: stopLine("BROWSE_CAP", `${BROWSE_MAX} pages is the most you browse in one run; write the rest into your handoff`) };

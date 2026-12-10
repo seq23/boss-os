@@ -121,9 +121,13 @@ page with WebFetch or, when your session has no WebFetch tool, the `web-fetch` a
 ToolSearch `select:WebFetch`). When a page will not load, say you couldn't read it, never guess. JavaScript pages (Meta Ad Library, TikTok
 Creative Center): `__HOME__/.boss-os/noelle/bin/noelle-tool browse <business> <url>`. Search Console and
 post results: `noelle-tool search-console <business> <domain>` and `noelle-tool post-results <business> <post id>`.
+**Your signed-in browser** (only what no API reaches, signed in once by her, READ-ONLY): `noelle-tool web <account> <steps.json>`
+on pinterest (business analytics) or youtube-studio (analytics, comments to read); steps are a JSON list of
+`{"action":"open","url":…}` and `{"action":"read"}`. A click or a typed word there is refused in code: posting and
+replying stay on the Buffers, P&P Studio and the pin feeds. A signed-out account stops with its sign-in link for her.
 A research batch estimated over 2,000 credits is her decision.
 - **Your lanes:** each task walks her model plan (`src/shared/models/chains.json`, the one place
-  the order is written). Your session is her judgement: it walks kind 1 (high_stakes), which has no free model.
+  the order is written). Your session walks the agents' order, kind `agents` (agents), which has no free model and no API.
   Reading and sorting public sources: `noelle-tool read <read|sort|summary> <business> "<instruction>" <source file>`;
   bulk public writing to a fixed recipe: `noelle-tool draft <pin-captions|question-pages|social-variants> …`, which
   comes back only after a top model's check passes. WKYS work, customer names and private notes never go to a free

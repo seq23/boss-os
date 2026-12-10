@@ -159,15 +159,17 @@ describe("a stop after real work keeps that work; an empty run is released as em
     expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: stop } });
   });
 
-  it("a Claude limit result does not launch Codex or count as empty", async () => {
+  it("a Claude limit hands the same prompt to the next lane (her ask 9 Dec 2026); all lanes out is a wait, never empty", async () => {
     const f = fixture();
     const run = async () => ({
       log: jsonl(result("Usage limit reached")),
       successful: false,
       stop: "CLAUDE_LIMIT",
     });
-    const fallback = async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" });
+    const prompts: string[] = [];
+    const fallback = async (_c: unknown, prompt: string) => { prompts.push(prompt); return { log: "", successful: false, stop: "AI_RUN_MISSING" }; };
     expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
+    expect(prompts).toHaveLength(1);
     expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
   });
 
@@ -238,7 +240,7 @@ describe("a refused call inside a connector read is judged by its output", () =>
 });
 
 describe("Claude stream-json usage limit, Codex fallback diagnostics, and launchd idle exit", () => {
-  it("classifies Claude stream-json usage_limit_reached as CLAUDE_LIMIT without calling Codex fallback", async () => {
+  it("classifies Claude stream-json usage_limit_reached as CLAUDE_LIMIT and walks on to the next lane", async () => {
     const streamLimitLogs = [
       jsonl({ type: "result", subtype: "usage_limit_reached", is_error: true, result: "usage_limit_reached" }),
       jsonl({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 1, result: "usage_limit_reached" }),
@@ -255,7 +257,7 @@ describe("Claude stream-json usage limit, Codex fallback diagnostics, and launch
       const run = async () => ({ log, successful: false, stop: "RUN_EXIT_1" });
       const fallback = async () => { fellBack = true; return { log: "", successful: false, stop: "RUN_EXIT_1" }; };
       expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
-      expect(fellBack).toBe(false);
+      expect(fellBack).toBe(true);
       expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" } });
     }
   });

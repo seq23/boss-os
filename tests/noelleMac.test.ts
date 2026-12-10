@@ -258,7 +258,8 @@ describe("her run is locked (#573): a refusal is named, never her run's end, and
     expect(sh).toMatch(/CLAUDE_LOCK="\$\(claude_lock_args "\$SETTINGS"/);
     // her Claude runs from the run folder: under the working directory the sandbox refuses .git/hooks and .git/config,
     // so a cwd of ~/Work/noelle stops every clone (the TEST run of 24 Nov 2026: git init "Operation not permitted")
-    expect(sh).toMatch(/"\$AI_RUN" --role "\$ROLE" --network --cwd "\$WORK" /);
+    // the agents' one order (chains.json kind "agents", her ask 9 Dec 2026): Claude, then agy, then Codex
+    expect(sh).toMatch(/"\$AI_RUN" --role "\$ROLE" --kind agents --network --cwd "\$WORK" /);
     expect(sh).toMatch(/--agents \$KEEP\/agents\.json/);
     expect(sh).toMatch(/--strict-mcp-config/);
     expect(sh).not.toMatch(/--mcp-config\s/);

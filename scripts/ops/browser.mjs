@@ -147,6 +147,39 @@ export async function openProfile(name, { headed = false, ...options } = {}) {
   return { context, dir };
 }
 
+async function agentCommand(command, who, accountId) {
+  const lib = await import("./lib/agent-accounts.mjs");
+  const report = (rows) => {
+    const out = rows.filter((r) => r.state !== "signed_in");
+    for (const r of rows) console.log(`  ${r.id}: ${r.state} (${r.why})`);
+    for (const r of out) {
+      const account = lib.agentBrowser(who).accounts.find((a) => a.id === r.id);
+      console.log(lib.signedOutStop(who, account));
+    }
+    if (out.length) say("SESSION_EXPIRED", `${who}: ${rows.length - out.length} of ${rows.length} accounts signed in; signed out: ${out.map((r) => r.id).join(", ")}`, 6);
+    else say("BROWSER_OK", `${who}: all ${rows.length} accounts signed in`, 0);
+  };
+  try {
+    lib.agentBrowser(who);
+    if (command === "signin") {
+      const { opened, rows } = await lib.signinWindow(who, { openProfile, profileDir: profilePath, waitMs: Number(process.env.BOSS_OS_SIGNIN_WINDOW_MS ?? 4 * 60 * 60_000) });
+      if (!opened.length) console.log(`${who}: every account was already signed in at the last check; no window opened.`);
+      report(rows);
+    } else if (command === "accounts") {
+      report(await lib.checkAccounts(who, { openProfile }));
+    } else {
+      const r = await lib.proveAccount(who, accountId, { openProfile });
+      console.log(r.line);
+      if (r.state === "signed_in") say("BROWSER_OK", `${who} read ${r.account.label} signed in; screenshot ${r.shot}`, 0);
+      else { console.log(lib.signedOutStop(who, r.account)); say("SESSION_EXPIRED", `${who}'s ${r.account.id} is signed out; screenshot ${r.shot}`, 6); }
+    }
+  } catch (err) {
+    const m = String(err?.message ?? err);
+    const named = m.match(/NAMED STOP \[([A-Z_]+)\]/);
+    say(named ? named[1] : "BROWSER_UNAVAILABLE", m.replace(/^.*?NAMED STOP \[[A-Z_]+\] /, "").slice(0, 300), 4);
+  }
+}
+
 async function main() {
   const profile = flag("profile", process.env.BOSS_OS_BROWSER_PROFILE ?? "shared");
   const url = flag("url");
@@ -162,6 +195,14 @@ async function main() {
   if (COMMAND === "where") {
     // No browser needed, and it still establishes something: where this employee's session lives.
     say("BROWSER_OK", `${profile}'s session lives in ${dir}`, 0);
+    return;
+  }
+
+  // An agent's own signed-in browser (her ask 9 Dec 2026): `signin simone|noelle` opens her one sign-in window,
+  // `accounts <agent>` checks every account headless, `prove <agent> <account>` is one real signed-in read.
+  const who = args[1] && !args[1].startsWith("--") ? args[1] : null;
+  if (who && ["signin", "accounts", "prove"].includes(COMMAND)) {
+    await agentCommand(COMMAND, who, args[2]);
     return;
   }
 

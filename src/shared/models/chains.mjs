@@ -76,3 +76,24 @@ export function claudeApiCents(modelId, inTokens, outTokens) {
   const micros = (Number(inTokens) || 0) * (long ? p.longIn : p.in) + (Number(outTokens) || 0) * (long ? p.longOut : p.out);
   return Math.ceil(micros / 100) / 100;
 }
+
+/**
+ * The agents' own order (Simone, Noelle; her ask 9 Dec 2026: "claude first , agy second and codex 3rd"), from the
+ * `agents` kind. Plan lanes only, checked here, fail closed: a step on a lane that is not paid by her plan (free,
+ * overage, the capped API) throws NAMED STOP [AGENTS_LANE_NOT_PLAN] and no lane runs. `private: true` (a run that can
+ * read private brain text) keeps only the kind's privateLanes; every other step comes back in `skipped` with its why.
+ */
+export function agentsChain({ private: isPrivate = false } = {}) {
+  const kind = CHAINS.kinds.agents;
+  if (!kind) throw new Error("NAMED STOP [AGENTS_ORDER_MISSING] chains.json has no agents kind");
+  const steps = chainFor("agents");
+  for (const s of steps) {
+    if (CHAINS.lanes[s.lane]?.pay !== "plan") throw new Error(`NAMED STOP [AGENTS_LANE_NOT_PLAN] ${s.lane} is not a plan lane; the agents never use a free lane or the API`);
+  }
+  if (!isPrivate) return { steps, skipped: [] };
+  const allowed = new Set(kind.privateLanes ?? []);
+  return {
+    steps: steps.filter((s) => allowed.has(s.lane)),
+    skipped: steps.filter((s) => !allowed.has(s.lane)).map((s) => ({ lane: s.lane, why: "PRIVATE_TEXT_LANE: private brain text stays on Claude, agy-Claude or Codex" })),
+  };
+}

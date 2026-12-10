@@ -133,6 +133,7 @@
     "growth:check": "node scripts/ops/growth-check.mjs",
     "channels:init": "node scripts/ops/channels-init.mjs",
     "noelle:agy-signin": "node scripts/ops/noelle-agy-signin.mjs",
+    "simone:agy-signin": "node scripts/ops/simone-agy-signin.mjs",
     "noelle:market": "node scripts/ops/noelle-market.mjs",
     "growth:playbook": "node scripts/ops/growth-playbook.mjs",
     "growth:scoreboard": "node scripts/ops/growth-scoreboard.mjs",

@@ -19,6 +19,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { openProfile } from "../browser.mjs";
+import { accountFor, agentBrowser, judgeAccount } from "./agent-accounts.mjs";
 
 export const SIMONE_BROWSER_PROFILE = "simone-web";
 export const ACTIONS = Object.freeze(["open", "read", "click", "type", "select"]);
@@ -41,6 +42,8 @@ export const STOP_TEXT = Object.freeze({
   CAPTCHA: "This page put up a robot check (a CAPTCHA). Those are yours; I never get around them:",
   PAYMENT: "This step asks for a card or a payment. I never enter card details or pay; this one is yours:",
   TERMS: "This step agrees to the site's terms or a fee policy for you. I never accept those on your behalf; it is yours:",
+  ACCOUNT_READ_ONLY: "On your signed-in accounts I only read; sending, sharing, posting, allowing or changing anything there is yours (or goes through a tool that asks your yes). The page:",
+  SIGNED_OUT: "This account is signed out in my browser. You sign in once (npm run browser:signin -- <agent> opens the window); its sign-in page:",
 });
 
 const BOOKING_CONFIRMATION_RE = /\b(?:confirmation|reservation|booking)\s*(?:number|no\.?|code|ref(?:erence)?|id|#)\s*(?:is\s+|[:#-]\s*)?((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{2,24})\b/i;
@@ -181,27 +184,49 @@ function readElement(el, { agreement }) {
  * The browser for one Simone run. `ownerText` is Sequoia's own request; `searchLog` the run's transcript path;
  * `launch` returns { context } (the shared launcher by default; tests pass a bundled Chromium with fixture routes).
  */
-export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCredential = () => false,
-  launch = () => openProfile(SIMONE_BROWSER_PROFILE, { acceptDownloads: false }) } = {}) {
+/** A signed-out, throwaway Chrome for every page that is not one of her accounts: her sign-ins never reach it. */
+async function signedOutChrome() {
+  const { chromium } = await import("playwright");
+  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const context = await browser.newContext({ acceptDownloads: false, viewport: { width: 1440, height: 900 } });
+  context.on("close", () => { browser.close().catch(() => {}); });
+  return { context };
+}
+
+/**
+ * Two lanes, never mixed (review of #807): her ACCOUNT pages (agentBrowser.json) open in the agent's signed-in profile
+ * and are READ-ONLY there in code, so nothing on a page she is signed into can be sent, shared, posted or allowed by an
+ * agent; every other page, links found inside her mail included, opens in a signed-out throwaway Chrome.
+ * `launch` builds the signed-in context, `launchOpen` the signed-out one (tests pass fakes; launch alone serves both).
+ */
+export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCredential = () => false, agent = "simone", onlyAccounts = false,
+  launch, launchOpen } = {}) {
   const known = new Set(urlsInText(ownerText));
-  let session = null;
+  const launchers = {
+    account: launch ?? (() => openProfile(agentBrowser(agent).profile, { acceptDownloads: false })),
+    open: launchOpen ?? launch ?? signedOutChrome,
+  };
+  const sessions = {};
+  const pages = {};
   let page = null;
+  let lane = null;
   let queue = Promise.resolve();
 
   const stop = (code, url) => ({ ok: false, code: "BROWSER_STOP", stop: code, url, tell_sequoia: `${STOP_TEXT[code]} ${url}` });
   const refused = (code, detail) => ({ ok: false, code, ...(detail ? { detail } : {}) });
 
-  async function ensure() {
-    if (page) return page;
-    session ??= (async () => {
-      const { context } = await launch();
+  async function ensure(kind) {
+    lane = kind;
+    if (pages[kind]) return (page = pages[kind]);
+    sessions[kind] ??= (async () => {
+      const { context } = await launchers[kind]();
       await context.route("**/*", (route) => (blockedRequest(route.request().url()) ? route.abort("blockedbyclient") : route.fallback()));
       return context;
     })();
-    const context = await session;
-    page = context.pages()[0] ?? await context.newPage();
-    page.setDefaultTimeout(NAV_TIMEOUT_MS);
-    return page;
+    const context = await sessions[kind];
+    pages[kind] = context.pages()[0] ?? await context.newPage();
+    pages[kind].setDefaultTimeout(NAV_TIMEOUT_MS);
+    return (page = pages[kind]);
   }
 
   // A payment provider's frame the person can see. Booking sites load hidden payment controllers on every page; those
@@ -252,12 +277,18 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
       const log = await readFile(searchLog, "utf8").catch(() => "");
       for (const found of searchResultUrls(log)) known.add(found);
     }
-    if (!known.has(clean)) {
+    // An account she signed this agent into (agentBrowser.json) may be opened directly; Noelle opens nothing else.
+    const account = accountFor(agent, clean);
+    if (onlyAccounts && !account) return refused("BROWSER_NOT_HER_ACCOUNT", "Only pages of the accounts she signed you into (src/shared/boss/agentBrowser.json).");
+    if (!account && !known.has(clean)) {
       return refused("BROWSER_URL_UNSOURCED", "Open a link from Sequoia's request, your WebSearch results, or a page you opened, exactly as given.");
     }
-    await ensure();
+    await ensure(account ? "account" : "open");
     const response = await page.goto(clean, { waitUntil: "domcontentloaded", timeout: NAV_TIMEOUT_MS });
-    return answer(await snapshot(response));
+    const seen = await snapshot(response);
+    const landed = accountFor(agent, clean);
+    if (landed && judgeAccount(landed, { url: seen.url, cookies: await page.context().cookies() }).state === "signed_out") return stop("SIGNED_OUT", landed.signIn);
+    return answer(seen);
   }
 
   async function act({ action, target, value, effect }) {
@@ -268,8 +299,10 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
       if (typeof value !== "string" || !value.length || value.length > VALUE_LIMIT) return refused("VALUE_REQUIRED", `a value of 1-${VALUE_LIMIT} characters`);
       if (hasCredential(value)) return refused("SECRET_OUTPUT");
     }
+    if (lane === "account") return stop("ACCOUNT_READ_ONLY", page.url());
     const before = await snapshot();
     if (before.captcha) return stop("CAPTCHA", before.url);
+    if (onlyAccounts && !accountFor(agent, before.url)) return refused("BROWSER_NOT_HER_ACCOUNT", "The page left her accounts; nothing is clicked or typed there.");
     // Exactly as labelled first; a label that also holds its control's value ("Party size 2") is matched loosely.
     const find = (exact) => (target.role ? page.getByRole(String(target.role), { name: String(target.name ?? ""), exact })
       : target.label ? page.getByLabel(String(target.label), { exact })
@@ -309,10 +342,11 @@ export function createSimoneBrowser({ ownerText = "", searchLog = null, hasCrede
       return next;
     },
     async close() {
-      const current = session;
-      session = null;
+      const open = Object.values(sessions);
+      for (const k of Object.keys(sessions)) delete sessions[k];
+      for (const k of Object.keys(pages)) delete pages[k];
       page = null;
-      if (current) await (await current.catch(() => null))?.close().catch(() => {});
+      for (const s of open) await (await s.catch(() => null))?.close().catch(() => {});
     },
   };
 }
