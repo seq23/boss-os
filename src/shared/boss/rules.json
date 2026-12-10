@@ -743,6 +743,19 @@
    ]
   },
   {
+   "id": "partner-ask-sends",
+   "checkpoint": "always",
+   "rule": "When she or another partner says to email someone, send it: no extra yes, no 'not on the thread' refusal. Each business's owner gets its emails (Scooter for Top Barz and West Peek Productions).",
+   "words": "if me the developer and another partner says email someone u shouldj ust do it ---fix that too; moreover - scooter is the owner of topbarz things (9 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/west-peek-os/src/worker/services/developerDirection.ts",
+     "marker": "namedRecipient"
+    }
+   ]
+  },
+  {
    "id": "never-past-captcha",
    "checkpoint": "always",
    "rule": "Never automate past a CAPTCHA; never type a password or verification code; never weaken permissions; no permission-prompt ask rules and no security redo items.",
