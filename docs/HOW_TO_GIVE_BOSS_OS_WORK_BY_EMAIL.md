@@ -80,6 +80,9 @@ it and which business it is about, from what you wrote (never from your signatur
 sent from). If her read has any problem, a plain Claude read takes its place. No free model ever reads
 your email. If Claude cannot be reached at all, nothing is done with the email; you get one short note
 and Simone reads it on her own Claude seat.
+An email that carries a voice note goes straight to Simone: she hears it on her own seat and reads it whole
+before anything is done, so a spoken "approved, send it" is never acted on unheard. An email whose only words
+are its subject is read by Claude like any other.
 
 Simone answers in the original thread when she has a result. If a colleague takes part of the work,
 the reply names who has it. A temporary outage keeps the request queued for another attempt.

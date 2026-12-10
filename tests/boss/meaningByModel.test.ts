@@ -10,7 +10,7 @@ import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { apiJson } from "./helpers";
 import { BRIEF_SCHEMA, setFirstReadRungs, type Rung } from "../../src/worker/boss/intake/firstRead";
-import { handleBossInboundMail, emailReading, FALLBACK_LINE } from "../../src/worker/boss/intake/inboundMail";
+import { handleBossInboundMail, emailReading, FIRST_READ_HELD_LINE } from "../../src/worker/boss/intake/inboundMail";
 import { BOSS_INTAKE_MAILBOX } from "../../src/shared/boss/intake/mail.mjs";
 import { publicCompanies } from "../../src/worker/boss/capital/publicCompanies";
 import { applyListEdit, listEditsFromMail } from "../../src/worker/boss/capital/grid";
@@ -153,7 +153,7 @@ const FWD_CMDS = "fyi\n\n---------- Forwarded message ---------\nFrom: Someone <
 const droppedIds = async () => ((await env.DB.prepare(`SELECT item_id FROM decide_dismissed ORDER BY item_id`).all<{ item_id: string }>()).results ?? []).map((r) => r.item_id);
 const dismissedCodes = async () => ((await env.DB.prepare(`SELECT code FROM capital_dismissed`).all<{ code: string }>()).results ?? []).map((r) => r.code);
 
-describe("outage: no model answer, the keywords read only her words and she is told (#539 F1)", () => {
+describe("outage: no Claude answer, nothing acts on keywords and she is told (#539 F1; 9 Dec 2026)", () => {
   beforeEach(async () => {
     setFirstReadRungs([]);
     await env.DB.exec("DELETE FROM decide_dismissed; DELETE FROM morning_digests; DELETE FROM capital_match_taps; DELETE FROM capital_dismissed; DELETE FROM boss_mail_refs;");
@@ -171,27 +171,25 @@ describe("outage: no model answer, the keywords read only her words and she is t
     expect(await dismissedCodes()).toEqual([]);
   });
 
-  it("control: the same lines in her OWN words do act on the fallback, and her reply says the keywords decided", async () => {
+  it("control: the same lines in her OWN words never act on keywords with no Claude read; Simone has it and she is told (9 Dec 2026)", async () => {
     const r = await send("Examplecorp is public\ndrop 2");
-    expect(r.outcome).toBe("MORNING_REPLY");
-    expect(await isPublic()).toBe(true);
-    expect(await droppedIds()).toEqual(["decide-bbbbbbbb02"]);
-    expect(r.reply).toContain(FALLBACK_LINE);
-    const kept = await env.DB.prepare(`SELECT reply_text FROM boss_inbound_mail WHERE id = ?`).bind(r.mailId).first<{ reply_text: string }>();
-    expect(kept?.reply_text, "the reply she is sent carries the line too").toContain(FALLBACK_LINE);
+    expect(r.outcome).toBe("SIMONE_QUEUED");
+    expect(await isPublic()).toBe(false);
+    expect(await droppedIds()).toEqual([]);
+    expect(r.reply).toContain(FIRST_READ_HELD_LINE);
   });
 
-  it("control: her own \"dismiss k3m9q\" dismisses on the fallback, and says so", async () => {
+  it("control: her own \"dismiss k3m9q\" never dismisses with no Claude read, and says so", async () => {
     const r = await send("dismiss k3m9q");
-    expect(await dismissedCodes()).toEqual(["k3m9q"]);
-    expect(r.reply).toContain(FALLBACK_LINE);
+    expect(await dismissedCodes()).toEqual([]);
+    expect(r.reply).toContain(FIRST_READ_HELD_LINE);
   });
 
   it("with a model reading, no fallback line is added", async () => {
     setFirstReadRungs(credulous);
     const r = await send("Examplecorp is public");
     expect(await isPublic()).toBe(true);
-    expect(r.reply ?? "").not.toContain(FALLBACK_LINE);
+    expect(r.reply ?? "").not.toContain(FIRST_READ_HELD_LINE);
   });
 });
 

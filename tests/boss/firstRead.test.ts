@@ -169,6 +169,7 @@ describe("the first read is Claude first, and never free (her ruling 9 Dec 2026)
   });
 
   it("OUTAGE: no Claude key and every lane out is a named stop, and no free model is ever called", async () => {
+    setFirstReadRungs(null); // the real chain, not the suite's stand-in reader
     const e = Object.create(env);
     e.ANTHROPIC_API_KEY = undefined; e.GEMINI_API_KEY = "test"; e.OPENROUTER_API_KEY = "test";
     let freeCalls = 0;
@@ -260,16 +261,17 @@ describe("fresh chief mail keeps the request for Simone to resolve in one sessio
   });
 
   it("when no Claude lane reads it, the request is queued for Simone's own seat with one plain note, and her cloud run waits", async () => {
+    setFirstReadRungs([]); // every Claude lane down
     const body = "Find three venues in Memphis for forty people.";
     const res = await handleBossInboundMail(mail({ subject: "#simone venues", body, messageId: "<fr-none@mail.gmail.com>" }), env);
     expect(res).toMatchObject({ outcome: "SIMONE_QUEUED", reply: FIRST_READ_HELD_LINE });
     const attempts: string[] = [];
-    const offline = (id: string, workersAi = false): Rung => ({
-      id, workersAi, call: async () => { attempts.push(id); throw new Error("Fixture provider offline"); },
+    const offline = (id: string): Rung => ({
+      id, call: async () => { attempts.push(id); throw new Error("Fixture provider offline"); },
     });
     const now = Date.now() + SIMONE_LEASE_MS;
-    expect(await routeSimoneWhenMacIsDown(env, now, [offline("prv_workers_ai", true), offline("prv_gemini")])).toBe("MODEL_UNAVAILABLE");
-    expect(attempts).toEqual(["prv_workers_ai", "prv_gemini"]);
+    expect(await routeSimoneWhenMacIsDown(env, now, [offline("claude_api:first"), offline("claude_api:second")])).toBe("MODEL_UNAVAILABLE");
+    expect(attempts).toEqual(["claude_api:first", "claude_api:second"]);
     expect(await row("SELECT status, output FROM tasks WHERE id = ?", res.taskId)).toEqual({ status: "queued", output: null });
     expect(await all("SELECT task_id FROM boss_task_notices WHERE task_id = ?", res.taskId)).toEqual([]);
     expect(await claimSimone(env, now + 1)).toMatchObject({ id: res.taskId, message: { body: `#simone venues\n\n${body}` } });

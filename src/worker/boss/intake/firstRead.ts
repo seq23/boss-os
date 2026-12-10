@@ -105,7 +105,7 @@ export interface FirstRead {
 }
 
 /** What a model is: one call, the text back. Tests pass their own. */
-export type Rung = { id: string; call: (prompt: string, signal: AbortSignal, json?: JsonOutput) => Promise<string>; workersAi?: boolean; /** The `models` row, so a spent quota is remembered. */ modelId?: string };
+export type Rung = { id: string; call: (prompt: string, signal: AbortSignal, json?: JsonOutput) => Promise<string> };
 
 const norm = (s: string): string => s.toLowerCase().replace(/[“”"'‘’`]/g, "").replace(/\s+/g, " ").trim().replace(/^[\s\-–—•*:.,;!?]+|[\s\-–—•*:.,;!?]+$/g, "");
 const unquote = (s: string) => s.trim().replace(/^["“]|["”]$/g, "").trim();
@@ -425,7 +425,7 @@ export interface Ladder<T> { value: T | null; reader: string | null; tried: stri
  */
 export async function readLadder<T>(
   env: Env,
-  input: { prompt: string; json: JsonOutput; read: (text: string) => T | string; budgetMs?: number; dry?: boolean; onlyRung?: string | null; caller?: string },
+  input: { prompt: string; json: JsonOutput; read: (text: string) => T | string; budgetMs?: number; dry?: boolean; onlyRung?: string | null; caller?: string; /** The chains.json kind; `first_read` by default. */ kind?: string },
   rungs?: Rung[],
 ): Promise<Ladder<T>> {
   const budget = input.budgetMs ?? FIRST_READ_BUDGET_MS;
@@ -435,7 +435,7 @@ export async function readLadder<T>(
   let ladder: Rung[] = rungs ?? rungsOverride ?? [];
   if (!rungs && !rungsOverride) {
     try {
-      const plan = planRungs(env, input.caller ?? "first_read");
+      const plan = planRungs(env, input.caller ?? "first_read", input.kind ?? FIRST_READ_KIND);
       ladder = plan.rungs;
       out.tried.push(...plan.skipped);
     } catch (err) {
@@ -457,7 +457,7 @@ export async function readLadder<T>(
       out.tried.push(`${rung.id}: ${(err instanceof Error ? err.message : String(err)).slice(0, 160)}`);
     }
   }
-  out.stop = `NAMED STOP [${FIRST_READ_CHAIN_OUT}] no lane of the ${FIRST_READ_KIND} chain gave a usable read (last: ${out.tried.at(-1) ?? "no lane"})`;
+  out.stop = `NAMED STOP [${FIRST_READ_CHAIN_OUT}] no lane of the ${input.kind ?? FIRST_READ_KIND} chain gave a usable read (last: ${out.tried.at(-1) ?? "no lane"})`;
   console.warn(`[model-chain] ${out.stop}`);
   return out;
 }

@@ -1,8 +1,10 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { handleBossInboundMail, FIRST_READ_HELD_LINE } from "../../src/worker/boss/intake/inboundMail";
+import { handleBossInboundMail, FIRST_READ_HELD_LINE, FIRST_READ_EMPTY_LINE } from "../../src/worker/boss/intake/inboundMail";
 import { setFirstReadRungs } from "../../src/worker/boss/intake/firstRead";
 import { setOperatingStopReader } from "../../src/worker/boss/lib/operatingStop";
+import { claudeInviteReader } from "../../src/worker/boss/invitations/run";
+import { claudeReplyChecker } from "../../src/worker/boss/growth/replies";
 import { simoneRole } from "../../src/shared/boss/intake/simoneRouting.mjs";
 import { stubFetch, row, all, insertTask } from "./helpers";
 
@@ -178,5 +180,113 @@ describe("replays through the real door: Claude reads first, as Simone, before a
     claudeOnly(seen);
     expect(await firstReadEvent(r.mailId)).toMatchObject({ chief: "simone", kind: "first_read" });
     expect((await all(`SELECT id FROM tasks`)).length).toBe(1);
+  });
+
+  /*
+   * HOSTILE: HER WORDS ONLY IN A VOICE NOTE (#806 review, finding 2). A reply on a job awaiting approval whose only words
+   * are a recording that says "Approved, send it." No Worker model (Whisper) hears her mail before Claude, so the door
+   * never hears it and never acts on it: the email goes to Simone, whose seat hears it and reads it whole.
+   */
+  const SPOKEN = "Approved, send it.";
+  function voiceReply(subject: string, messageId: string, typed = "") {
+    const audio = btoa(String.fromCharCode(...new Uint8Array(4096).fill(3)));
+    const raw = [
+      "From: Sequoia <seq.taylor@gmail.com>", "To: boss@sequoiataylor.com", `Subject: ${subject}`, "MIME-Version: 1.0",
+      'Content-Type: multipart/mixed;\r\n boundary="VOICE"', "",
+      "--VOICE", "Content-Type: text/plain; charset=utf-8", "", typed, "",
+      "--VOICE", 'Content-Type: audio/mp4; name="New Recording 9.m4a"', 'Content-Disposition: attachment; filename="New Recording 9.m4a"', "Content-Transfer-Encoding: base64", "", audio,
+      "--VOICE--", "",
+    ].join("\r\n");
+    return {
+      from: "seq.taylor@gmail.com", to: "boss@sequoiataylor.com",
+      headers: new Headers({ from: "Sequoia <seq.taylor@gmail.com>", subject, "authentication-results": AUTH, "message-id": messageId }),
+      raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length,
+    };
+  }
+  /** Claude on the API; Whisper on the Worker's binding hears "Approved, send it." and is counted apart. */
+  function hearingEnv(s: Seen, heard: { n: number }) {
+    const e = claudeEnv(s);
+    e.AI = { run: async (model: string) => {
+      if (/whisper/.test(model)) { heard.n += 1; return { text: SPOKEN }; }
+      s.freeCalls += 1; return { response: "{}" };
+    } };
+    return e;
+  }
+  async function simoneContext(taskId: string | null) {
+    return JSON.parse((await row<{ input: string }>(`SELECT input FROM tasks WHERE id = ?`, taskId))!.input).context as string;
+  }
+
+  for (const [name, answer] of [
+    ["Claude down", () => 529],
+    ["Claude reads the typed line and decides nothing", () => ({ ...brief(["Here you go"]), decision: { reply: "none", quote: "", answers: [], commands: [] } })],
+    ["Claude reads the typed line as approved", () => ({ ...brief(["Here you go"]), decision: { reply: "approved", quote: "Here you go", answers: [], commands: [] } })],
+  ] as const) {
+    it(`HOSTILE: a spoken 'approved, send it' on a job awaiting approval never approves at the door (${name})`, async () => {
+      const job = await insertTask({ title: "Draft the porch party flyer", status: "awaiting_approval", employee_id: "emp_chief" });
+      const heard = { n: 0 };
+      restore = anthropicStub(seen, answer as never);
+      const r = await handleBossInboundMail(voiceReply(`Re: flyer ${job}`, `<voice-${name.length}@mail.gmail.com>`, "Here you go"), hearingEnv(seen, heard));
+      expect(heard.n, "no Worker model heard the recording before Claude").toBe(0);
+      expect(seen.freeCalls).toBe(0);
+      expect(seen.prompts.join("\n")).not.toContain(SPOKEN);
+      expect(r.outcome, "no reply door acted").toBe("SIMONE_QUEUED");
+      expect((await row<{ status: string }>(`SELECT status FROM tasks WHERE id = ?`, job))!.status).toBe("awaiting_approval");
+      expect(await simoneContext(r.taskId), "Simone is told to hear it first").toMatch(/New Recording 9\.m4a[\s\S]*read_mail_material/);
+      expect(r.reply, "Simone replies herself once she has heard it").toBeNull();
+    });
+  }
+
+  it("EDGE: a reply whose only words are its subject is read by Claude, and unread goes to Simone, never to keywords", async () => {
+    const job = await insertTask({ title: "Draft the porch party flyer", status: "awaiting_approval", employee_id: "emp_chief" });
+    restore = anthropicStub(seen, () => 529);
+    const r = await handleBossInboundMail(mail({ subject: `Re: approved, send it ${job}`, body: "", messageId: "<subj-1@mail.gmail.com>" }), claudeEnv(seen));
+    expect(seen.prompts[0], "the subject was the read's words").toMatch(/Email:\napproved, send it/);
+    expect(r.outcome).toBe("SIMONE_QUEUED");
+    expect((await row<{ status: string }>(`SELECT status FROM tasks WHERE id = ?`, job))!.status).toBe("awaiting_approval");
+  });
+
+  it("an email Claude read and found nothing in: the note says it was read, never that Claude could not read it", async () => {
+    restore = anthropicStub(seen, () => ({ asks: [], holds: [], questions: [], unclear: [], outside: "" }));
+    const r = await handleBossInboundMail(mail({ subject: "hi", body: "Thanks!", messageId: "<empty-1@mail.gmail.com>" }), claudeEnv(seen));
+    claudeOnly(seen);
+    expect(r.outcome).toBe("SIMONE_QUEUED");
+    expect(r.reply).toContain(FIRST_READ_EMPTY_LINE);
+    expect(r.reply).not.toContain(FIRST_READ_HELD_LINE);
+  });
+});
+
+
+/*
+ * HER INBOX AND NOELLE'S DRAFTS ARE READ BY CLAUDE TOO (#806 review, finding 3): the invitations sorter reads the subject and
+ * first lines of mail in her own inboxes, and the reply checker reads drafts posted in her name. Both walk the Claude chain
+ * through the cap's ledger; Claude down is "not read", never a free model.
+ */
+describe("the invitations sorter and the reply checker read on Claude, never a free model", () => {
+  const draft = { business: "keepmyproof", platform: "reddit", account: "u/test", place: "r/test", thread_title: "TEST thread", draft_text: "TEST reply text." } as never;
+
+  it("the invitations sorter asks only Anthropic, on the first_read kind, through the ledger", async () => {
+    restore = anthropicStub(seen, () => ({ invitation: true, title: "TEST dinner", date: "2026-12-20", time: "19:00", where: null, asks_answer: true }));
+    const got = await claudeInviteReader(claudeEnv(seen), { subject: "TEST dinner at ours", excerpt: "Come to dinner on the 20th?", today: "2026-12-10" });
+    expect(got).toMatchObject({ invitation: true, title: "TEST dinner" });
+    expect([...new Set(seen.hosts)]).toEqual(["api.anthropic.com"]);
+    expect(seen.freeCalls).toBe(0);
+    expect(await row(`SELECT kind FROM claude_api_ledger WHERE caller = 'invitations_read'`)).toMatchObject({ kind: "first_read" });
+  });
+
+  it("the reply checker asks only Anthropic, on the hard_internal kind, through the ledger", async () => {
+    restore = anthropicStub(seen, () => ({ verdict: "fail", reasons: ["no disclosure"] }));
+    const got = await claudeReplyChecker(claudeEnv(seen), { draft, others: [] });
+    expect(got).toEqual({ verdict: "fail", reasons: ["no disclosure"] });
+    expect([...new Set(seen.hosts)]).toEqual(["api.anthropic.com"]);
+    expect(seen.freeCalls).toBe(0);
+    expect(await row(`SELECT kind FROM claude_api_ledger WHERE caller = 'noelle_reply_check'`)).toMatchObject({ kind: "hard_internal" });
+  });
+
+  it("OUTAGE: Claude down leaves both unread (null), and no free model is asked", async () => {
+    restore = anthropicStub(seen, () => 529);
+    expect(await claudeInviteReader(claudeEnv(seen), { subject: "TEST", excerpt: "TEST", today: "2026-12-10" })).toBeNull();
+    expect(await claudeReplyChecker(claudeEnv(seen), { draft, others: [] })).toBeNull();
+    expect(seen.freeCalls).toBe(0);
+    expect([...new Set(seen.hosts)]).toEqual(["api.anthropic.com"]);
   });
 });
