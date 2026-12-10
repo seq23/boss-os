@@ -139,7 +139,7 @@ command -v gh >/dev/null 2>&1 || { say "NAMED STOP [NO_GH_CLI] a fix that cannot
 # api.github.com answers at all: no answer waits (bounded, ~2 h, said in the log); an answer with gh
 # still failing is the login stop. Exit 13 = the network, so the runner resumes rather than gives up.
 # shellcheck source=lib/net-wait.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/net-wait.sh"
+source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/lib/net-wait.sh"  # symlinks followed, as line 120 (launchd runs ~/bin/ahrefs-audit-fix.sh, a symlink)
 gh_ready; GH_RC=$?
 [ "$GH_RC" -eq 0 ] || exit "$GH_RC"
 
