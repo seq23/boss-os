@@ -32,6 +32,8 @@ export interface Env extends WorkerReadingCredentials {
   BRAVE_SEARCH_API_KEY?: string;
   /** Boss OS's own clock (cron/dispatch.ts): fires the boss-os GitHub jobs by repository_dispatch. Absent → NAMED STOP [CLOUD_CLOCK_NO_TOKEN]. */
   GITHUB_SEQ23_PAT?: string;
+  /** Service binding to boss-jobs-runner (workers/jobs-runner), the private container runner. Absent = container jobs cannot start (named, alarmed). */
+  JOBS_RUNNER?: { fetch: (req: Request) => Promise<Response> };
   /** The boss-os-clock GitHub App (4 Dec 2026, cron/githubApp.ts): its own quota for the clock. */
   BOSS_CLOCK_GITHUB_APP_ID?: string;
   BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY?: string;

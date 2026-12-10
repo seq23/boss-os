@@ -1,0 +1,28 @@
+# boss-jobs-runner: private Cloudflare Container runner for Boss OS's private Mac jobs (4 Dec 2026).
+# Deployed only from main by .github/workflows/jobs-runner-deploy.yml (reviewed-main). Secrets: npm run
+# vault:sync:runner (names from the Schedule's container rows, src/shared/boss/schedule/runner.mjs).
+# No route and no workers.dev URL: only the boss-os Worker's JOBS_RUNNER service binding reaches it.
+name = "boss-jobs-runner"
+main = "src/index.ts"
+compatibility_date = "2025-10-01"
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = true
+
+[[containers]]
+class_name = "JobRunner"
+image = "./Dockerfile"
+image_build_context = "../.."
+# basic = 1 GiB, 1/4 vCPU. Cost guard: her $10/month Cloudflare overage rule; read usage after week 1.
+instance_type = "basic"
+max_instances = 4
+
+[[durable_objects.bindings]]
+name = "RUNNER"
+class_name = "JobRunner"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["JobRunner"]

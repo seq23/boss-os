@@ -1,0 +1,43 @@
+name: Deploy the jobs runner (private container)
+
+# boss-jobs-runner (workers/jobs-runner): the private Cloudflare Container that runs Boss OS's private
+# Mac jobs. Deployed only from main, in reviewed-main, with its own token (containers + workers on the
+# Boss OS account), never the main deploy's. The image holds no secret; the runner's secrets are set
+# from the vault by `npm run vault:sync:runner`. Nothing a job prints reaches this log: jobs never run here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "workers/jobs-runner/**"
+      - "scripts/ops/container-job.sh"
+      - "src/shared/boss/schedule/runner.mjs"
+      - "src/shared/boss/schedule/manifest.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jobs-runner-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: reviewed-main
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund > /dev/null
+      - name: Deploy (builds the image with Docker, pushes to the account's private registry)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.BOSS_RUNNER_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "NAMED STOP [RUNNER_NO_TOKEN] reviewed-main has no BOSS_RUNNER_CLOUDFLARE_API_TOKEN"; exit 3; }
+          npm run --silent deploy:jobs-runner 2>&1 | tail -20
+          exit "${PIPESTATUS[0]}"
