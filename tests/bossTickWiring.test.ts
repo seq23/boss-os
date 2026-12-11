@@ -34,12 +34,19 @@ describe("the Worker's scheduled() handler", () => {
       expect(hourly, `the hourly tick no longer calls ${call}`).toContain(call);
     }
     expect((hourly.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(lanes.length);
+    // The */5 tick: the mail alarm, the cloud clock, Simone's cloud fallback, and the work mover (duty clock
+    // then drain): one waitUntil each.
     expect(fiveStart).toBeGreaterThan(-1);
-    // Recovery has its own waitUntil so it still runs if the duty clock or reaper fails.
-    expect(five).toMatch(/ctx\.waitUntil\(\s*ensureTodaysBriefing\(/);
     expect(five).toContain("routeSimoneWhenMacIsDown(");
+    // The reaper rides the tick that moves work (2 Dec 2026): a run nobody claimed is judged in the
+    // claimer's five-minute polls, so never on the hourly tick, where its deadline is read an hour late.
     expect(five).toContain("runBossReaper(");
-    expect(hourly).not.toMatch(/runBossReaper\(|ensureTodaysBriefing\(/);
+    expect(hourly).not.toContain("runBossReaper(");
+    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(5);
+    // The day's briefing guarantee rides the reaper (11 Dec 2026): after the reaper, whether or not the reaper threw.
+    const reaper = readFileSync(new URL("../src/worker/boss/backends/reap.ts", import.meta.url), "utf8");
+    const entry = /export async function reapSilentRuns\([\s\S]*?\n\}/.exec(reaper)?.[0] ?? "";
+    expect(entry).toMatch(/\} catch \(err\) \{[\s\S]*\n  await ensureTodaysBriefing\(env, now\)/);
   });
 
   /*
@@ -62,7 +69,7 @@ describe("the Worker's scheduled() handler", () => {
     }
     const held = five.slice(fiveStop, close);
     expect(close, "the owner's stop block never closes").toBeGreaterThan(fiveStop);
-    for (const call of ["runBossCloudClock(", "routeSimoneWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper(", "ensureTodaysBriefing("]) {
+    for (const call of ["runBossCloudClock(", "routeSimoneWhenMacIsDown(", "runBossDutyClock(", "drainBossTasks(", "runBossReaper("]) {
       expect(held, `${call} runs outside the owner's stop`).toContain(call);
     }
     expect(five.slice(close), "work runs after the owner's stop block").not.toMatch(/ctx\.waitUntil\(/);

@@ -1,4 +1,4 @@
-import { recoverTodaysBriefing } from "../duties/briefingFreeLane";
+import { ensureTodaysBriefing, recoverTodaysBriefing } from "../duties/briefingFreeLane";
 import type { Env } from "../env";
 import { audit } from "../lib/audit";
 import { newId } from "../lib/id";
@@ -150,7 +150,28 @@ export function isUnclaimed(
   return unclaimedReason(run, macSeenAt, now) !== null;
 }
 
+/*
+ * THE MORNING'S FLOOR RIDES THE REAPER (11 Dec 2026, Camille's briefing late for the morning email). The reaper already
+ * runs on the five-minute tick, behind the operations stop, in its own waitUntil; the guarantee that today's briefing
+ * lands (ensureTodaysBriefing: the shared morning decision, the free lane as the floor, a duty that never fired
+ * included) runs right after it on that same tick. A reaper that throws never stops the guarantee, and the guarantee
+ * never hides the reaper's own failure. The tick wiring itself (src/worker/index.ts) is the owner's guard file.
+ */
 export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ examined: number; reaped: string[] }> {
+  let reaped: { examined: number; reaped: string[] } | undefined;
+  let reapError: unknown = null;
+  try {
+    reaped = await reapRuns(env, now);
+  } catch (err) {
+    reapError = err;
+  }
+  await ensureTodaysBriefing(env, now).catch((err) => console.error("boss briefing recovery failed", err));
+  if (!reaped) throw reapError;
+  return reaped;
+}
+
+/** The reaper alone: fails or re-queues runs that went silent or were never claimed. The tick calls reapSilentRuns. */
+export async function reapRuns(env: Env, now = Date.now()): Promise<{ examined: number; reaped: string[] }> {
   const rows = await env.DB
     .prepare(
       `SELECT r.id, r.task_id, r.backend_id, r.claimed_by, r.claimed_at, r.started_at, r.claimable_from, r.requested, t.lane, t.input, t.status AS task_status, t.attempts AS task_attempts,

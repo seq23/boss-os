@@ -7,6 +7,8 @@ import { briefingDueMinute } from "./the-agent-polls-without-overlap.mjs";
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 const files = {
   tick: read("src/worker/index.ts"),
+  mount: read("src/worker/boss/index.ts"),
+  reaper: read("src/worker/boss/backends/reap.ts"),
   wrangler: read("wrangler.toml"),
   recovery: read("src/worker/boss/duties/briefingFreeLane.ts"),
   state: read("src/worker/boss/duties/briefingMorning.ts"),
@@ -49,7 +51,9 @@ function problems(source, decide = morningRecovery) {
   }
   const fiveMinute = source.tick.split("if (event?.cron === MAIL_ALARM_CRON) {")[1]?.split("\n      return;")[0] ?? "";
   if (!/if \(!\(await operatingStopped/.test(fiveMinute) ||
-      !/ctx\.waitUntil\(ensureTodaysBriefing\(/.test(fiveMinute) ||
+      !/ctx\.waitUntil\(\s*runBossReaper\(/.test(fiveMinute) ||
+      !/export async function runReaper\([^{]*\{\s*return reapSilentRuns\(env, now\);/.test(source.mount) ||
+      !/export async function reapSilentRuns\([\s\S]*?\n\}/.exec(source.reaper)?.[0].match(/\} catch \(err\) \{[\s\S]*\n  await ensureTodaysBriefing\(env, now\)/) ||
       !/^crons\s*=\s*\[[^\n]*"\*\/5 \* \* \* \*"/m.test(source.wrangler)) {
     out.push("The briefing guarantee must run on the configured five-minute tick, behind the operations stop.");
   }
@@ -77,7 +81,9 @@ if (process.argv.includes("--self-test")) {
     ...cases.map((scenario) => () => problems(files, (input) =>
       input.nowMinute === scenario.minute ? { action: "nothing_lands" } : morningRecovery(input))
       .some((failure) => failure.startsWith(scenario.name))),
-    () => problems({ ...files, tick: files.tick.replace("ensureTodaysBriefing(", "skip(") }).length > 0,
+    () => problems({ ...files, tick: files.tick.replace("runBossReaper(", "skip(") }).length > 0,
+    () => problems({ ...files, reaper: files.reaper.replace("await ensureTodaysBriefing(env, now)", "void 0") }).length > 0,
+    () => problems({ ...files, mount: files.mount.replace("return reapSilentRuns(env, now);", "return { examined: 0, reaped: [] };") }).length > 0,
     () => problems({ ...files, wrangler: files.wrangler.replaceAll("*/5 * * * *", "0 * * * *") }).length > 0,
     () => problems({ ...files, recovery: files.recovery.replaceAll('"briefing_free_lane"', '"seat"') }).length > 0,
     () => problems({ ...files, email: files.email.replace("recovery_pending", "ignored") }).length > 0,

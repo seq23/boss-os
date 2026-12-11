@@ -4,7 +4,7 @@ import { all, apiJson, insertTask, row, stubFetch, uid } from "./helpers";
 import { DEVICE_HOLD_MS, DEVICE_HOLD_POLLS, SEAT_SPENT_MAX_COOLDOWN_S, holdWords } from "../../src/worker/boss/backends/spent";
 import { evaluateBackend } from "../../src/worker/boss/backends/guard";
 import { getBackend } from "../../src/worker/boss/backends/registry";
-import { reapSilentRuns } from "../../src/worker/boss/backends/reap";
+import { reapRuns } from "../../src/worker/boss/backends/reap";
 import { MAC_POLL_EVERY_MS } from "../../src/shared/boss/schedule/clock.mjs";
 
 /**
@@ -91,7 +91,7 @@ describe("device seat reports write holds, trigger claimable_from, and never wea
     expect(run.claimable_from).toBe(codex.exhausted_until);
 
     // Reaper keeps the 30-hour-old run instead of failing it while the device hold is active.
-    const reaped = await reapSilentRuns(env as never, now + 1000);
+    const reaped = await reapRuns(env as never, now + 1000);
     expect(reaped.reaped).not.toContain(runId);
     expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, runId)).status).toBe("running");
 
@@ -230,7 +230,7 @@ describe("device seat reports write holds, trigger claimable_from, and never wea
 
     const restore = stubFetch(() => new Response("down", { status: 503 }));
     try {
-      const r = await reapSilentRuns(env as never, now + 25 * 60_000);
+      const r = await reapRuns(env as never, now + 25 * 60_000);
       expect(r.reaped).toContain(runId);
       const failed = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, runId);
       expect(failed.status).toBe("failed");
