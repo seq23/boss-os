@@ -1,5 +1,22 @@
 import { test, expect } from "@playwright/test";
 import { unlock, expectNoSidewaysScroll, PHONE } from "./support/boss";
+import { provisionLocalD1 } from "./support/provision";
+
+/**
+ * Rows are written straight into the local D1 (11 Dec 2026). A NEW row through POST /api/boss/open-loops is read by
+ * a model first (`readLoopScope`, #844), and this offline server has no model, so the POST answers 503 by design.
+ * These journeys prove the page, not the door: the door's refusal is pinned by the worker unit tests.
+ */
+let seq = 0;
+function seedLoop(r: { title: string; owner: string; section: string; finish_line: string; next_date?: string | null; long_build?: boolean }): void {
+  const q = (v: string | null | undefined) => (v == null ? "NULL" : `'${v.replace(/'/g, "''")}'`);
+  const now = Date.now();
+  const id = `olp_e2e_${now}_${(seq += 1)}`;
+  provisionLocalD1(
+    `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, due_date, link, created_at, updated_at) ` +
+    `VALUES (${q(id)}, ${q(r.title)}, ${q(r.finish_line)}, NULL, ${q(r.owner)}, ${q(r.next_date ?? null)}, 'personal', ${q(r.section)}, 'open', 'manual', NULL, NULL, NULL, ${r.long_build ? 1 : 0}, NULL, NULL, ${now}, ${now})`,
+  );
+}
 
 /**
  * OPEN LOOPS, HER VIEW (owner, 4 Dec 2026: "onluy incl me when i absolutey have to click a button"). At phone
@@ -14,10 +31,8 @@ for (const vp of [SMALL_PHONE, PHONE]) {
     test("hers and long builds by default; agent work behind one toggle", async ({ page }) => {
       await unlock(page);
       const tag = `${vp.width}-${Date.now()}`;
-      const make = async (b: Record<string, unknown>) => {
-        const r = await page.request.post("/api/boss/open-loops", { data: { business: "personal", finish_line: "Live and working", next_date: "2999-01-01", section: "not_finished", ...b } });
-        expect(r.status()).toBe(201);
-      };
+      const make = async (b: { title: string; owner: string; long_build?: boolean }) =>
+        seedLoop({ finish_line: "Live and working", next_date: "2999-01-01", section: "not_finished", ...b });
       await make({ title: `E2E her row ${tag}`, owner: "sequoia" });
       await make({ title: `E2E store build ${tag}`, owner: "claude", long_build: true });
       await make({ title: `E2E agent row ${tag}`, owner: "claude" });
@@ -42,8 +57,7 @@ for (const vp of [SMALL_PHONE, PHONE]) {
       page.on("pageerror", (e) => errors.push(String(e)));
       await unlock(page);
       const title = `E2E where does this go ${vp.width}-${Date.now()}`;
-      const r = await page.request.post("/api/boss/open-loops", { data: { business: "personal", finish_line: "Placed", owner: "sequoia", state: "decide", title } });
-      expect(r.status()).toBe(201);
+      seedLoop({ title, finish_line: "Placed", owner: "sequoia", section: "decide" });
       await page.goto("/boss?tab=loops");
       const block = page.getByTestId("open-loops-decide");
       await expect(page.getByRole("heading", { name: "Needs decision" })).toBeVisible();
