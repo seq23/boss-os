@@ -758,6 +758,16 @@
    ]
   },
   {
+   "id": "push-back-when-planned",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ],
+   "checkpoint": "reply",
+   "rule": "When she asks for something already planned or queued (a build that starts on merge, a step a script is already waiting to run), say so in one line, with when it happens and why, instead of rushing it; push back is allowed. Doing it early only when that really gets it done sooner and safely. (her words 11 Dec 2026: \"why didnt u just push back and tell u had planned to queue it that is allowed u know\")"
+  },
+  {
    "id": "map-and-brains",
    "checkpoint": "always",
    "rule": "The business map says what is live, paused, parked or off, and who buys; read the business's brain before work on it and the risk brain before outreach, claims, pages, data, payments or anything legal-adjacent. New facts go into the brain via PUT /api/boss/brains/<slug>.",
