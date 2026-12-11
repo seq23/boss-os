@@ -1656,6 +1656,9 @@ install_l_job com.seq.boss-t2r-groups "duty-run.sh t2r-groups.mjs -- npm run --s
 # to duty_owner_mail_watch (0350).
 install_l_job com.seq.boss-owner-mail-watch "duty-run.sh owner-mail-watch.mjs -- npm run --silent owner-mail:watch" '<dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>25</integer></dict><dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict>' owner-mail-watch
 # IMANI: THE SUNDAY LIFE REVIEW (4 Dec 2026). Sundays 05:30 Central, 05:55 a due-gated retry; reports to
+# duty_legal_watch (0406). Constance's monthly legal watch: the risk brain re-counted, every open gap and every
+# legal date inside 45 days a dated Open Loops row. Claude routes only. The 12:15 tick is a due-gated retry.
+install_l_job com.seq.boss-legal-watch "duty-run.sh legal-watch.mjs --only-if-due -- npm run --silent legal-watch" '<dict><key>Day</key><integer>1</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>45</integer></dict><dict><key>Day</key><integer>1</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>15</integer></dict>' legal-watch
 # duty_life_review (0392). Reads her calendars and personal mail through the private reader only; writes the
 # life_review morning section.
 install_l_job com.seq.boss-life-review "duty-run.sh life-review.mjs --only-if-due -- npm run --silent life-review" '<dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>30</integer></dict><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' life-review
@@ -2149,6 +2152,7 @@ require_loaded com.seq.boss-owner-mail-watch
 require_loaded "$TIDY_LABEL"
 require_loaded "$LOOPS_LABEL"
 require_loaded com.seq.boss-life-review
+require_loaded com.seq.boss-legal-watch
 require_loaded com.seq.boss-hours-measure
 require_loaded "$REST_LABEL"
 require_loaded "$AISEARCH_LABEL"

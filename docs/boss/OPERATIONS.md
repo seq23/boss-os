@@ -33,6 +33,7 @@ the work; the job is the only thing that can do it.
 | **Kendra** | Systems Manager | — | Tool scouting |
 | **Simone** | Chief of Staff | Execution | Runs your day and is in charge of everything Boss OS runs |
 | **Toni** | Chief Risk Officer | — | The credentials this whole system runs on, and the West Peek reply path |
+| **Constance** | General Counsel | Legal | The monthly legal watch (`duty_legal_watch`, the 1st 11:45 Central): the risk brain re-counted, every open gap and legal date inside 45 days a dated Open Loops row, new questions for a lawyer. Claude routes only; never signs, files or pays; not legal advice |
 | Zora | Archivist | — | No standing duty |
 
 Before 7 September, **Camille owned every duty in the system** and the other eight employees had a

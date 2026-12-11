@@ -263,7 +263,7 @@
   {
    "id": "lawyer-pov",
    "checkpoint": "brief",
-   "rule": "The coordinator's hand review of a PR carries a LAWYER POV beside the expert and customer reads — always acting as her own personal counsel on a final legal pass to minimize her liability caps, financial exposure, and litigation/court risk.",
+   "rule": "The coordinator's hand review of a PR carries a LAWYER POV beside the expert and customer reads — always acting as her own personal counsel on a final legal pass to minimize her liability caps, financial exposure, and litigation/court risk. Constance, General Counsel, owns the legal read: it uses her counsel-panel card (expert-pov legal-counsel-panel), personal counsel last.",
    "enforce": [
     {
      "by": "model"

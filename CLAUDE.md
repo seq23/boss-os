@@ -393,7 +393,7 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    (Boss OS itself, Spirit, gates, coaching, her schedule), `risk` ("don't get sued", 1 Nov 2026,
    migration 0329: numbered rules R-AREA-NN for every site and project she touches, each naming where it
    is enforced or "judgment"; a plain document with no confidential data, so any model may read it; Toni
-   keeps it and reads it first) and `team` (who's who across her AI teams, a plain document). Restructured by the owner on 1 Nov 2026 (migration 0326): the fund and the community
+   reads it first; Constance, General Counsel, keeps it each month with `scripts/ops/legal-watch.mjs`, migration 0406) and `team` (who's who across her AI teams, a plain document). Restructured by the owner on 1 Nov 2026 (migration 0326): the fund and the community
    are separate brains that link to each other and never repeat each other's facts; `industry-guides` is
    RETIRED into `spry` (`RETIRED_BRAINS`): its row and revisions stay as history, GET/PUT on the slug
    resolve to `spry`, and nothing lists, scores or reads it.
