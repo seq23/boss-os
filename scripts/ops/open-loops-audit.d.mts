@@ -1,0 +1,10 @@
+export const LABELS: readonly string[];
+export const BATCH: number;
+export function prRefs(row: Record<string, unknown>): string[];
+export function prPositive(row: { section?: string } | null | undefined, st: { merged?: boolean; verdict?: string | null } | null | undefined): boolean;
+export const AUDIT_JSON: { readonly name: string; readonly schema: Record<string, unknown> };
+export const AUDIT_INSTRUCTION: string;
+export type AuditLabel = { label: string; reason: string; proof?: string };
+export function checkLabels(answer: unknown, batchIds: string[], evidence: Record<string, Array<{ key: string; what: string; found: string; positive: boolean }>>, openIds: Set<string>): Map<string, AuditLabel>;
+export function countLabels(results: Array<{ label: string }>): Record<string, number>;
+export function renderReport(day: string, results: Array<Record<string, unknown> & { id: string; label: string }>, counts: Record<string, number>): string;

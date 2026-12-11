@@ -8,6 +8,7 @@ import { stalledDeals, anchorStreak } from "./close";
 import { ownerTime, OWNER_TZ_KEY } from "../../../shared/boss/ownerTime.mjs";
 import { getSetting } from "../lib/settings";
 import { dayOf } from "../../../shared/boss/schedule/clock.mjs";
+import { dayWords, isOverdue, sortLoops, trulyHers, visibleLoops, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
 
 /**
  * THE THREE PILLAR CONTRACTS THAT SAID `available: false`.
@@ -892,6 +893,10 @@ export async function executionContract(env: Env, weekday: number): Promise<Pill
   const loopP = env.DB
     .prepare(`SELECT id, title, created_at, priority FROM open_loops WHERE status = 'open' ORDER BY priority ASC, created_at ASC LIMIT 1`)
     .first<{ id: string; title: string; created_at: number; priority: number }>();
+  // Her own Open Loops rows (owner_open_loops, the list she keeps), read alongside: the rung after the day's loop.
+  const herRowsP = env.DB
+    .prepare(`SELECT * FROM owner_open_loops WHERE status = 'open' AND section = 'not_finished'`)
+    .all<Loop>().then((r) => r.results ?? [], () => null);
   const stalled = await stalledDeals(env);
   if (stalled.length > 0) {
     const d = stalled[0]!;
@@ -949,6 +954,26 @@ export async function executionContract(env: Env, weekday: number): Promise<Pill
   }
 
   /*
+   * HER OLDEST OPEN LOOPS ROW (her ask 11 Dec 2026: this said "No open loops" while Open Loops held 244 open rows,
+   * because it read only the day-loops table). Hers only (`trulyHers`: her name, not the system's own work), not
+   * waiting on an open step (`visibleLoops`), the most overdue first (`sortLoops`).
+   */
+  const today = herDay();
+  // A failed read is "could not read", never "nothing needs you" (the last line below says which).
+  const herRows = await herRowsP;
+  const herRow = herRows ? sortLoops(visibleLoops(herRows).shown.filter(trulyHers), today)[0] : undefined;
+  if (herRow) {
+    return {
+      available: true,
+      means: MEANS,
+      action: `Close: ${herRow.title}`,
+      why: isOverdue(herRow, today)
+        ? `Your oldest open loop on Open Loops, due ${dayWords(herRow.next_date)}. Finishing beats starting a fourth thing.`
+        : "Your next open loop on Open Loops. Finishing beats starting a fourth thing.",
+    };
+  }
+
+  /*
    * WEDNESDAY IS THE WEST PEEK MEETING, and on that day the completion action is the thing with a
    * deadline attached rather than whatever is oldest. §5.4 names the cadence; this is it having a
    * consequence instead of being a fact on a screen.
@@ -984,7 +1009,9 @@ export async function executionContract(env: Env, weekday: number): Promise<Pill
     available: true,
     means: MEANS,
     action: "Nothing is owed. Take the empty slot or bank it.",
-    why: "No open loops, and every other line is parked or self-running. That is the system working, not a gap.",
+    why: herRows === null
+      ? "Open Loops could not be read just now, so this cannot say nothing is waiting on you; every other line is parked or self-running."
+      : "Nothing on Open Loops needs you, and every other line is parked or self-running. That is the system working, not a gap.",
   };
 }
 

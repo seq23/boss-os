@@ -1,5 +1,9 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { setScopeReader } from "../../src/worker/boss/openLoops/scopeRead";
+
+// These suites test what happens to a row once it is a loop; what earns a row is tests/boss/openLoopsScope.test.ts.
+beforeAll(() => setScopeReader(async () => ({ status: "ok", kind: "loop", reason: "", reader: "test" })));
 import worker from "../../src/worker/boss/index";
 import { apiJson } from "./helpers";
 import { runOpenLoopsDaily } from "../../src/worker/boss/routes/openLoops";

@@ -314,6 +314,53 @@ export function reminderEmail(loop, { origin, late, nth, names = {} }) {
   };
 }
 
+/**
+ * WHAT TODAY SAYS ABOUT OPEN LOOPS (her ask 11 Dec 2026: Today said "no open loops" while 244 rows were open).
+ * `open` = open rows still being worked (not finished or needing a decision; parked, growth and proving are not
+ * counted), `yours` = those in her view (her rows and long builds, `inHerView`). Pure.
+ */
+export function todayLoopCounts(loops) {
+  const active = (loops ?? []).filter((l) => l?.status === "open" && (l.section === "not_finished" || l.section === "decide"));
+  return { open: active.length, yours: active.filter(inHerView).length };
+}
+
+/**
+ * TODAY'S OPEN LOOPS LINE: the day's own loops (`total`, the older `open_loops` table), then the Open Loops page
+ * (`page`, `todayLoopCounts`). "Nothing is hanging." only when both are empty. Pure.
+ */
+export function openLoopsSummary(c) {
+  const day = Number(c?.total ?? 0);
+  const open = Number(c?.page?.open ?? 0);
+  const yours = Number(c?.page?.yours ?? 0);
+  if (day === 0 && open === 0) return "Nothing is hanging.";
+  const parts = [];
+  if (day) parts.push(`${day} open today${c.carried_forward ? `, ${c.carried_forward} carried from earlier days` : ""}`);
+  if (open) parts.push(`${open} on Open Loops, ${yours} for you`);
+  return `${parts.join(" · ")}.`;
+}
+
+/**
+ * A ROW THAT KEEPS SLIPPING, OR THAT NOBODY OWNS, IS A REPAIR (her ask 11 Dec 2026, the Open Loops overhaul).
+ * `date_pushes` counts each edit that moved the suggested day or the hard deadline LATER (migration 0407, written by
+ * PUT /api/boss/open-loops/:id through `pushedLater`); at REDATED_REPAIR_AT the row is shown as a repair: split it,
+ * unblock it or close it, never pushed a third time unseen. A row's owner must be a name the page can show:
+ * sequoia, claude, codex or an employee seat that exists. Pure.
+ */
+export const REDATED_REPAIR_AT = 2;
+/** True when an edit moved a day later: both are real days and `after` comes after `before`. Pure. */
+export const pushedLater = (before, after) => isDay(before) && isDay(after) && after > before;
+/** Why an open row is a repair item, in plain words; empty when it is not one. `names` = employee seats by id. Pure. */
+export function repairReasons(loop, names = {}) {
+  if (!loop || loop.status !== "open") return [];
+  const out = [];
+  const pushes = Number(loop.date_pushes ?? 0);
+  if (pushes >= REDATED_REPAIR_AT) out.push(`its date was moved back ${pushes} times`);
+  const o = String(loop.owner ?? "");
+  const named = OWNER_WORDS.includes(o) || (EMP_RE.test(o) && Object.prototype.hasOwnProperty.call(names ?? {}, o));
+  if (!named) out.push(o ? `its owner (${o}) is not a seat that exists` : "it has no owner");
+  return out;
+}
+
 /** What is wrong with a row as sent, by name. `partial` = an update (only the fields sent are checked). Pure. */
 export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   const p = [];

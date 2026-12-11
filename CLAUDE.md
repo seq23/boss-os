@@ -665,6 +665,11 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    item has one, `link` one http(s) link (migration 0399). Her one-line edits are `~/bin/loop` (seq-bin); the weekly
    board is its mirror page. Pinned by `tests/boss/openLoopsWeekly.test.ts`.
 
+6. **What earns a row** (her ask, 11 Dec 2026): her decision, money, her accounts, a wait with its trigger, a long or
+   multi-file build; never a ruling (rules.json) or same-day work. The add path's model read refuses the rest; a row
+   moved back twice or with no real owner is a repair item; `scripts/ops/open-loops-audit.mjs` labels every open row,
+   read-only. `docs/open-loops.md`. Pinned by `tests/boss/openLoopsScope.test.ts`.
+
 ## Decided for you: every consequential decision made for her
 
 Owner, 28 Nov 2026 ("an central place to look for all decisions you made for me (that are consequential
