@@ -71,7 +71,7 @@
   {
    "id": "asks-become-checks",
    "checkpoint": "ask",
-   "rule": "A ruling she gives (make sure, always, should, never, from now on) becomes a check in code or a dated Open Loops row that turn; a brain line alone is not done.",
+   "rule": "A ruling she gives (make sure, always, should, never, from now on) becomes, that turn, a rule in this registry, a check in code, or both; an Open Loops row only when the check is a multi-file build. A brain line alone is not done (her words 11 Dec 2026: \"why the fuck is this an open loops row\").",
    "words": "make sure ... should already ... always (5 Dec 2026)",
    "enforce": [
     {
@@ -904,12 +904,13 @@
   {
    "id": "peer-sessions",
    "checkpoint": "always",
-   "rule": "Before acting on a repo, check for peer sessions and agents already on it (ListAgents, open PRs, worktrees); one agent per repo; never collide with a peer.",
+   "rule": "Before acting on a repo, check for peer sessions and agents already on it (ListAgents, open PRs, worktrees); one agent per repo; never collide with a peer. When a peer session works on the same business, every fix or finding I make there is sent to it by SendMessage that same turn (her words 11 Dec 2026: \"any fixes u r doing here need to send message to the other sesion letting it know\").",
    "history": [
     "check-for-siblings-before-authorizing-an-agent",
     "peer-session-may-be-fixing-the-same-red-main",
     "peer-session-may-own-a-repo",
-    "one-agent-per-repo-batch-the-merges"
+    "one-agent-per-repo-batch-the-merges",
+    "tell-the-peer-every-fix (11 Dec 2026)"
    ],
    "enforce": [
     {
@@ -1113,6 +1114,16 @@
    "id": "never-ask-channels",
    "checkpoint": "reply",
    "rule": "Never ask her which channels a business uses or whether to drop one: the growth expert decides, locks it in the playbook and tells her after.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "post-by-api",
+   "checkpoint": "always",
+   "rule": "Social posts go out on their own: by API where a key exists (LinkedIn posts as the alias profile through the saved key), otherwise by an agent in her Chrome. Reddit is the only channel she posts by hand; a draft is never left for her to post anywhere else (her words 11 Dec 2026: \"i thought we had dev acct for linekdin? i thought reddit was the only thing i had todo manually\").",
    "enforce": [
     {
      "by": "model"
