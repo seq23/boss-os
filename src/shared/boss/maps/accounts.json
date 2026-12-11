@@ -98,7 +98,9 @@
         "CAL_ICS_WESTPEEK",
         "GMAIL_WESTPEEK_VENTURES_OAUTH_CLIENT_ID",
         "GMAIL_WESTPEEK_VENTURES_OAUTH_CLIENT_SECRET",
-        "GMAIL_WESTPEEK_VENTURES_REFRESH_TOKEN"
+        "GMAIL_WESTPEEK_VENTURES_REFRESH_TOKEN",
+        "GMAIL_INFO_WESTPEEK_CLIENT",
+        "GMAIL_INFO_WESTPEEK_REFRESH_TOKEN"
       ],
       "used_by": "The fund's mail and LP outreach; read on your Mac through the service account.",
       "security": "not known yet",
