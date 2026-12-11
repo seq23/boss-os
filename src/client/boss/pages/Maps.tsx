@@ -1,8 +1,11 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import repos from "@shared/boss/maps/repos.json";
 import domains from "@shared/boss/maps/domains.json";
 import sites from "@shared/boss/maps/sites.json";
 import accounts from "@shared/boss/maps/accounts.json";
+import aiKeys from "@shared/boss/maps/ai-keys.json";
+import { mismatches } from "@shared/boss/maps/aiKeys.mjs";
+import { api } from "../api";
 import emailMap from "@shared/boss/emailMap/manifest.json";
 import schedule from "@shared/boss/schedule/manifest.json";
 import scorecard from "@shared/boss/scorecard/manifest.json";
@@ -17,7 +20,8 @@ import { MAP_ORDER, OUTSIDE, linksByRepo, notLinked, scorecardSites, registrable
  * each site's Scorecard and Search Readiness) → Accounts, then on to the Email Map, Social Map and
  * Schedule. Each renders its ONE manifest (src/shared/boss/maps/*.json, never a copy) joined through
  * src/shared/boss/maps/chain.mjs. Logins and mail routes are written masked, her way (8 Nov 2026):
- * st**@time-2-read.com. Nothing is fetched: the page is the manifests.
+ * st**@time-2-read.com. Nothing is fetched: the page is the manifests. One exception, AI keys (11 Dec 2026):
+ * its last 4 characters and last check come from the private store behind the sign-in (/api/ai-keys).
  *
  * Links in: /?tab=repos[&repo=x], /?tab=domains[&domain=x|&repo=x], /?tab=sites[&site=x|&repo=x|&domain=x],
  * /?tab=accounts[&account=x|&repo=x]. Every row says where it comes from ("← from repo x") and links on.
@@ -28,7 +32,7 @@ const R = repos as any, D = domains as any, S = sites as any, A = accounts as an
 const CTX = { repos: R, domains: D, sites: S, accounts: A, emails: emailMap as any, schedule: schedule as any, scorecard: scorecard as any, readiness: readiness as any, social: social as any };
 export const LINKS = linksByRepo(CTX);
 export const NOT_LINKED = notLinked(CTX);
-export type MapTab = "repos" | "domains" | "sites" | "accounts";
+export type MapTab = "repos" | "domains" | "sites" | "accounts" | "aikeys";
 
 const q = () => (typeof window === "undefined" ? new URLSearchParams() : new URLSearchParams(window.location.search));
 const href = (tab: string, key?: string, value?: string) => `/?tab=${tab}${key && value ? `&${key}=${encodeURIComponent(value)}` : ""}`;
@@ -338,6 +342,91 @@ function AccountCard({ a }: { a: Row }) {
       {a.vault_keys?.length ? <><dt>Vault keys (names only)</dt><dd className="email-map-code">{a.vault_keys.join(", ")}</dd></> : null}
       {a.note ? <><dt>Note</dt><dd>{a.note}</dd></> : null}
       <dt>Business</dt><dd>{bizLabel(a.business)}</dd>
+    </Card>
+  );
+}
+
+// ─── AI keys (her ask, 11 Dec 2026: "a page nearby where our login accounts ... sits", checked once a quarter) ───
+
+const K = aiKeys as any;
+type Check = { checked_at: number | null; rows: { name: string; probe: string; last4?: string | null; observed_tier?: string | null; detail?: string | null }[] };
+const PROBE_WORDS: Record<string, string> = {
+  live: "Works", dead: "Refused by the provider (dead or revoked)", missing: "Not in the vault",
+  skipped: "Not checked", unknown: "Could not tell", unmapped: "In the vault, not on this map",
+};
+const dayOf = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "America/Chicago" }).replace(",", "");
+
+export function aiKeysSummary(): string {
+  const n = (f: (r: Row) => boolean) => K.rows.filter(f).length;
+  return `${K.rows.length} AI keys: ${n((r) => /^paid/.test(r.tier))} paid, ${n((r) => r.tier === "free")} free, ${n((r) => r.tier === "plan")} on your Claude plan, ${n((r) => r.tier === "unknown")} tier not known yet. ${n((r) => r.private_text === "yes")} may carry private text.`;
+}
+
+/** The private store's newest check: undefined while reading, null when it could not be read. */
+function useAiKeyCheck(): Check | null | undefined {
+  const [check, setCheck] = useState<Check | null | undefined>(undefined);
+  useEffect(() => { let live = true; api.aiKeys().then((c) => { if (live) setCheck(c); }).catch(() => { if (live) setCheck(null); }); return () => { live = false; }; }, []);
+  return check;
+}
+
+export function AiKeysMap() {
+  const p = q();
+  const only = p.get("key"), repo = p.get("repo");
+  const check = useAiKeyCheck();
+  const seen = new Map((check?.rows ?? []).map((r) => [r.name, r]));
+  const rows = K.rows.filter((r: Row) => (!only || r.name === only) && (!repo || (r.repos ?? []).includes(repo)));
+  const off = check?.checked_at ? mismatches(K, check.rows as any) : [];
+  const unmapped = (check?.rows ?? []).filter((r) => r.probe === "unmapped");
+  const lastLine = check === undefined ? "Reading the last check…"
+    : check === null ? "Could not read the last check (the private store did not answer), so last 4 characters and results are not shown."
+    : !check.checked_at ? "Not checked yet. The check runs on the first business day of January, April, July and October."
+    : `Last checked ${dayOf(check.checked_at)}: ${off.length ? `${off.length} to look at (marked below).` : "every key matches this map."} Next check on the first business day of the next quarter.`;
+  return (
+    <div className="brains" data-testid="map-aikeys">
+      <Chain here="aikeys" />
+      <p className="brain-summary">{aiKeysSummary()}</p>
+      <p className="brain-hint" data-testid="aikeys-last-check">{lastLine}</p>
+      <p className="brain-hint">Keys are listed by vault name, never their values. The last 4 characters show only here, behind your sign-in.</p>
+      <Filtered tab="aikeys" words={only ?? (repo ? `the AI keys ${repoLabel(repo)} uses` : null)} />
+      {off.length ? (
+        <section className="brain-expander" data-testid="aikeys-mismatches">
+          <h3 className="email-map-business-name">To look at</h3>
+          <ul>{off.map((m, i) => <li key={`${m.name}-${i}`}><a href={href("aikeys", "key", m.name)}>{m.name}</a>: {m.why}.</li>)}</ul>
+        </section>
+      ) : null}
+      {Object.entries(R.businesses).map(([b, label]) => {
+        const shown = rows.filter((r: Row) => r.business === b);
+        if (!shown.length) return null;
+        return (
+          <Group key={b} title={label as string} count={plural(shown.length, "key", "keys")} open={Boolean(only || repo)}>
+            {shown.map((r: Row) => <AiKeyCard key={r.name} r={r} seen={seen.get(r.name)} checked={Boolean(check?.checked_at)} />)}
+          </Group>
+        );
+      })}
+      {unmapped.length && !only && !repo ? (
+        <Group title="In the vault, not on this map" count={plural(unmapped.length, "key", "keys")} open>
+          {unmapped.map((u) => <Card key={u.name} id={u.name} title={u.name} sub="Found by the last check. Add it to the map with what it is and who uses it." />)}
+        </Group>
+      ) : null}
+    </div>
+  );
+}
+
+function AiKeyCard({ r, seen, checked }: { r: Row; seen?: Check["rows"][number]; checked: boolean }) {
+  const provider = K.providers[r.provider];
+  // A row's own account wins; null means the login behind this key is not known yet, so no link.
+  const account = "account" in r ? r.account : provider?.account;
+  const ends = seen?.last4 ? `ends …${seen.last4}` : null;
+  const probe = seen ? `${PROBE_WORDS[seen.probe] ?? seen.probe}${seen.detail && (seen.probe === "skipped" || seen.probe === "unknown") ? `: ${seen.detail}` : ""}` : checked ? "Not in the last check" : null;
+  return (
+    <Card id={r.name} title={r.key_label !== "not known yet" ? `${r.key_label} (${r.name})` : r.name}
+      sub={<>{provider?.label ?? r.provider} · project: {r.project} · {K.tiers[r.tier] ?? r.tier}<br />Private text: {K.private_text[r.private_text] ?? r.private_text}{ends ? <> · <span style={{ whiteSpace: "nowrap" }}>{ends}</span></> : null}{probe ? ` · ${probe}` : ""}</>}
+      links={<>{(r.repos ?? []).map((x: string) => <From key={x} repo={x} />)}{account ? <L to={href("accounts", "account", account)}>Login ›</L> : null}</>}>
+      <dt>Vault name</dt><dd className="email-map-code">{r.name}{r.same_as ? ` (the same key as ${r.same_as})` : ""}</dd>
+      <dt>What uses it</dt><dd>{r.used_by}</dd>
+      {r.private_why ? <><dt>Why</dt><dd>{r.private_why}</dd></> : null}
+      {seen?.observed_tier ? <><dt>Tier the check saw</dt><dd>{seen.observed_tier === "paid" ? "Paid" : "Free"}</dd></> : null}
+      <dt>Source</dt><dd>{r.source}, {plainDate(r.as_of)}</dd>
+      <dt>Business</dt><dd>{bizLabel(r.business)}</dd>
     </Card>
   );
 }

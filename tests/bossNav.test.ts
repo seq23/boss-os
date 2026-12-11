@@ -112,7 +112,7 @@ describe("Team cards are picture cards (item 7)", () => {
 });
 
 describe("☰ More (item 11 and the recommendation)", () => {
-  const all: TabId[] = ["today", "inbox", "capital", "spirit", "team", "brains", "repos", "domains", "sites", "accounts", "emails", "social", "schedule", "scorecard", "growth", "loops", "decided", "updates", "validators", "memory", "trading", "vault", "systems", "succession"];
+  const all: TabId[] = ["today", "inbox", "capital", "spirit", "team", "brains", "repos", "domains", "sites", "accounts", "aikeys", "emails", "social", "schedule", "scorecard", "growth", "loops", "decided", "updates", "validators", "memory", "trading", "vault", "systems", "succession"];
   it("four groups, Growth then Team first, Memory and Trading in Systems, every tab reachable once", () => {
     expect(MORE_GROUPS.map((g) => g.label)).toEqual(["People & growth", "Maps", "Health", "Rarely"]);
     expect(MORE_GROUPS[0]!.tabs.slice(0, 2)).toEqual(["growth", "team"]);

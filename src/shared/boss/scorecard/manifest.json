@@ -3078,6 +3078,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "ai-keys-check": {
+      "kind": "system",
+      "why": "Checks the AI keys map against the providers once a quarter; it has no customer result of its own."
+    },
     "succession-book": {
       "kind": "system",
       "why": "Keeps the emergency book current for Scooter; it has no customer result of its own."

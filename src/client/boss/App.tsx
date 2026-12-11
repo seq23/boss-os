@@ -17,7 +17,7 @@ import { Memory } from "./pages/Memory";
 import { Brains } from "./pages/Brains";
 import { EmailMap } from "./pages/EmailMap";
 import { SocialMap } from "./pages/SocialMap";
-import { ReposMap, DomainsMap, SitesMap, AccountsMap } from "./pages/Maps";
+import { ReposMap, DomainsMap, SitesMap, AccountsMap, AiKeysMap } from "./pages/Maps";
 import { Schedule } from "./pages/Schedule";
 import { Growth } from "./pages/Growth";
 import { Scorecard } from "./pages/Scorecard";
@@ -54,7 +54,7 @@ import { TeamFaces } from "./components/TeamFaces";
  */
 const TITLES: Record<TabId, string> = {
   today: "Today", inbox: "Inbox", capital: "Capital",
-  spirit: "Spirit", team: "Team", brains: "Brains", repos: "Repos", domains: "Domains", sites: "Sites", accounts: "Accounts", emails: "Email Map", social: "Social Map", schedule: "Schedule", scorecard: "Scorecard", growth: "Growth", loops: "Open Loops", decided: "Decided for you", updates: "Updates", validators: "Validators", memory: "Memory", trading: "Trading", vault: "Vault",
+  spirit: "Spirit", team: "Team", brains: "Brains", repos: "Repos", domains: "Domains", sites: "Sites", accounts: "Accounts", aikeys: "AI keys", emails: "Email Map", social: "Social Map", schedule: "Schedule", scorecard: "Scorecard", growth: "Growth", loops: "Open Loops", decided: "Decided for you", updates: "Updates", validators: "Validators", memory: "Memory", trading: "Trading", vault: "Vault",
   systems: "Systems", succession: "Succession Book",
 };
 
@@ -326,6 +326,8 @@ export default function App() {
         <SitesMap />
       ) : tab === "accounts" ? (
         <AccountsMap />
+      ) : tab === "aikeys" ? (
+        <AiKeysMap />
       ) : tab === "social" ? (
         <SocialMap />
       ) : tab === "schedule" ? (

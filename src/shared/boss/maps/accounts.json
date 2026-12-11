@@ -787,7 +787,7 @@
         "T2R_GEMINI_API_KEY",
         "WP_GEMINI_API_KEY"
       ],
-      "used_by": "The free model route first in every app (20 grounded requests a day).",
+      "used_by": "Gemini keys, one per app or project, some paid and some free. Which key each business uses, its project, tier and whether it may carry private text: the AI keys map (/?tab=aikeys).",
       "security": "not known yet",
       "login": "se**@gmail.com"
     },

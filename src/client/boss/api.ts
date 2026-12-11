@@ -180,6 +180,8 @@ export const api = {
   growthNote: (business: string, text: string) =>
     call<{ card: { key: string; label: string; brain: string }; day: string; already: boolean; where: string }>("/growth/notes", post("", { business, text })),
   scorecard: () => call<{ state: { at: number; week: string; rows: Record<string, any> } | null; strays: any[]; dailyChecks?: Record<string, { day: string; status: string; note: string }>; workerChecks?: { id: string; name: string; state: string; evidence: string }[] }>("/scorecard"),
+  // The AI keys map's private half (routes/aiKeys.ts): last 4 characters and the newest quarterly check.
+  aiKeys: () => call<{ check_id: string | null; checked_at: number | null; rows: import("@shared/boss/maps/aiKeys.mjs").KeyResult[]; mismatches: { name: string; why: string }[] }>("/ai-keys"),
   validators: () => call<{ matrix: import("@shared/boss/validators/matrix.mjs").Matrix | null; summary: string | null; flagged: string | null }>("/validators"),
   // Brains (31 Oct 2026): one document per business, read first by every employee.
   brains: () => call<{ brains: BrainSummary[] }>("/brains"),

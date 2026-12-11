@@ -543,6 +543,10 @@ counted, never guessed. ONE guard, `tests/infraMaps.test.ts`: every key resolves
 unmasked email address (addresses are written masked, her ruling: `st**@time-2-read.com`). A new repo,
 domain, site, login or vault key goes on its map in the same PR. No weekly drift job (her rule: the
 simplest thing that works); a refresh is a by-hand read of Cloudflare and the vault's key names.
+**AI keys** (her ask, 11 Dec 2026) sits right after Accounts (`/?tab=aikeys`): `ai-keys.json` names every AI
+provider key in the vault with its project, tier, apps and private-text rule; its last 4 characters and the
+quarterly check live only in the private store (`ai_key_checks`, behind the sign-in). Pinned by
+`tests/aiKeysMap.test.ts` and `tests/boss/aiKeys.test.ts`; how it runs: `docs/boss/OPERATIONS.md`.
 
 ## The business map: live, paused, parked or off
 
