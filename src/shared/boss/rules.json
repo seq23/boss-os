@@ -1117,7 +1117,7 @@
   {
    "id": "her-links",
    "checkpoint": "ask",
-   "rule": "Links she sends are read in full, added to the Saved Links Review artifact, and only the gems we do not already run are pulled into work.",
+   "rule": "Her links come only from her own text thread with herself (each message appears twice: de-duplicate), are read in full, and land on the Saved Links Review artifact as cards: what it offers, use / already have / watch / skip, why, how it applies to each workflow (growth, Noelle, WKYS, Boss OS, agents) and app; only the gems we do not already run are pulled into work, design finds go to design-arsenal and security finds to the trap ledger (her words 11 Dec 2026).",
    "enforce": [
     {
      "by": "model"
