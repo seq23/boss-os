@@ -7021,8 +7021,8 @@
     },
     {
       "id": "keepmyproof-syndicate",
-      "name": "Blogger and WordPress posts",
-      "what": "Posts one KeepMyProof guide a day to its own Blogger blog and its own WordPress.com blog, each linking back.",
+      "name": "WordPress.com posts",
+      "what": "Posts one KeepMyProof guide a day to its own WordPress.com blog, linking back (Blogger retired 10 Dec 2026).",
       "business": "spry",
       "brand": "KeepMyProof",
       "system": "github",

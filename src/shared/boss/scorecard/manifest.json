@@ -1945,20 +1945,20 @@
     },
     {
       "id": "keepmyproof-syndication",
-      "initiative": "KeepMyProof guides on Blogger and WordPress.com",
+      "initiative": "KeepMyProof guides on WordPress.com",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
-      "result": "One guide a day on each blog, then Google clicks to keepmyproof.com's guides rising",
+      "result": "One guide a day on the WordPress.com blog (Blogger retired 10 Dec 2026), then Google clicks to keepmyproof.com's guides rising",
       "jobs": [
         "keepmyproof-syndicate"
       ],
       "start": "2026-11-08",
       "first": {
-        "label": "guides posted to Blogger and WordPress.com (28 days)",
+        "label": "guides posted to WordPress.com (28 days)",
         "by": 30,
         "floor": {
           "op": ">=",
-          "value": 40
+          "value": 21
         },
         "reader": "repo-json",
         "params": {
