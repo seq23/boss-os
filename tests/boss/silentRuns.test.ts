@@ -255,33 +255,26 @@ describe("the reaper", () => {
   });
 });
 
-describe("a reaped briefing recovers the morning, only when something can claim the retry", () => {
-  // 4 Nov 2026 is CST: 16:30Z is 10:30 Central, inside the claimer's hours; 15:00Z is 09:00, her Mac's rest.
+describe("reaped runs go through morning recovery", () => {
   it.each([
-    ["briefing before noon", "2026-11-04T16:30:00Z", true, 1, 1, true],
-    ["several briefings queue only one retry", "2026-11-04T16:30:00Z", true, 2, 1, true],
-    ["other work", "2026-11-04T16:30:00Z", false, 1, 0, true],
-    ["briefing at noon", "2026-11-04T18:00:00Z", true, 1, 0, true],
-    ["briefing after noon", "2026-11-04T19:00:00Z", true, 1, 0, true],
-    ["three attempts already", "2026-11-04T16:30:00Z", true, 3, 0, true],
-    ["briefing while her Mac rests (09:00)", "2026-11-04T15:00:00Z", true, 1, 0, true],
-    ["briefing with her Mac not seen", "2026-11-04T16:30:00Z", true, 1, 0, false],
-  ])("%s", async (_label, clock, briefing, count, expected, macThere) => {
-    const now = Date.parse(clock);
-    await seenMac(macThere ? now - 60_000 : null);
-    for (let i = 0; i < count; i++) {
-      const task = await insertTask({ status: "running", input: JSON.stringify({ delivers: briefing ? "executive_reports" : "other" }) });
-      await env.DB.prepare(`UPDATE tasks SET created_at = ? WHERE id = ?`).bind(now - 2 * HOUR, task).run();
-      await claimedRun({ task_id: task, claimed_at: now - 2 * HOUR });
-    }
-    const result = await reapSilentRuns(env as never, now);
-    expect(result.reaped).toHaveLength(count);
-    const queued = await all<any>(`SELECT id, input FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`);
-    expect(queued).toHaveLength(expected);
-    if (expected) expect(JSON.parse(queued[0].input).delivers).toBe("executive_reports");
-    await reapSilentRuns(env as never, now);
-    expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(expected);
-    await seenMac(null);
+    { label: "one briefing", now: at(5, 10), briefing: true, count: 1, freeStarts: 1 },
+    { label: "two briefings share one free write", now: at(5, 10), briefing: true, count: 2, freeStarts: 1 },
+    { label: "the email cutoff has passed", now: at(7, 46), briefing: true, count: 1, freeStarts: 0 },
+    { label: "ordinary work stays out of briefing recovery", now: at(5, 10), briefing: false, count: 1, freeStarts: 0 },
+  ])("$label", async ({ now, briefing, count, freeStarts }) => {
+    const restore = stubFetch(() => new Response("down", { status: 503 }));
+    try {
+      for (let i = 0; i < count; i++) {
+        const id = await insertTask({ status: "running", input: JSON.stringify({ delivers: briefing ? "executive_reports" : "other" }) });
+        await env.DB.prepare(`UPDATE tasks SET created_at = ? WHERE id = ?`).bind(now - HOUR, id).run();
+        await claimedRun({ task_id: id, claimed_at: now - HOUR - 60_000 });
+      }
+      const result = await reapSilentRuns(env as never, now);
+      expect(result.reaped).toHaveLength(count);
+      expect((await reapSilentRuns(env as never, now)).reaped).toHaveLength(0);
+      expect(await all(`SELECT id FROM task_events WHERE event = 'briefing_free_lane' AND json_extract(detail, '$.phase') = 'started'`)).toHaveLength(freeStarts);
+      expect(await all(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(0);
+    } finally { restore(); }
   });
 });
 
@@ -351,7 +344,7 @@ describe("the reaper on the five-minute tick and the morning's briefing", () => 
       expect(run.status).toBe("failed");
       expect(run.error).toMatch(/No device claimed this run in the 25 minutes since it was parked \(5 chances to claim it\)/);
       expect(run.error).toMatch(/last seen polling at .*04:25 Central/);
-      expect(run.error).toMatch(/polling but not taking this work; it is written on the free Google lane instead/);
+      expect(run.error).toMatch(/polling but not taking this work/);
       const ev = await row<any>(`SELECT detail FROM system_events WHERE event = 'run_never_claimed' AND entity_id = ? ORDER BY ts DESC LIMIT 1`, task);
       expect(JSON.parse(ev.detail)).toMatchObject({ reason: "passed_over", waited_minutes: 25, claim_chances: 5, mac_last_seen_at: at(4, 25) });
       // The free lane took it: its start is on the task, and with Google down it ends by name, never "running".
@@ -359,8 +352,8 @@ describe("the reaper on the five-minute tick and the morning's briefing", () => 
       const t = await row<any>(`SELECT status, error FROM tasks WHERE id = ?`, task);
       expect(t.status).toBe("failed");
       expect(t.error).toMatch(/NAMED STOP \[(BRIEFING_FREE_LANE_DOWN|FREE_SEARCH_CAP)\]/);
-      // The free lane down and her Mac polling: the failed day's row queues ONE seat retry (the bounded retry).
-      expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(1);
+      // An outage on the free lane leaves recovery on that lane even if her Mac is polling.
+      expect(await all<any>(`SELECT id FROM tasks WHERE status = 'queued' AND input LIKE '%"delivers":"executive_reports"%'`)).toHaveLength(0);
     } finally { restore(); await seenMac(null); }
   });
 
@@ -374,7 +367,7 @@ describe("the reaper on the five-minute tick and the morning's briefing", () => 
       expect((await reapSilentRuns(env as never, at(4, 25))).reaped).toContain(id);
       const run = await row<any>(`SELECT error FROM backend_runs WHERE id = ?`, id);
       expect(run.error).toMatch(/Her Mac has never been seen polling/);
-      expect(run.error).toMatch(/did not check for work in that time; it is written on the free Google lane instead/);
+      expect(run.error).toMatch(/did not check for work in that time/);
     } finally { restore(); }
   });
 

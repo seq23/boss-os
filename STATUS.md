@@ -8,6 +8,11 @@ Last verified against the code and against production: **20 September 2026.**
 
 ---
 
+## 11 December 2026 — Camille's morning briefing recovery
+
+A failed seat run was re-queued onto the same two seats until noon and could never reach the free Google lane, and a day the duty never fired left no task for the reaper, so the morning email went without the briefing. One shared module (`src/shared/boss/briefing/morning.mjs`) now holds the 07:45 Central cap and the one recovery decision; the five-minute Worker tick (`ensureTodaysBriefing`) writes the day's report on the free Google lane whenever nothing else can land it before the cap, materialising the duty first when the day has no task. The seat re-queue and its noon window are deleted. Today, the failed row and Simone's email read the same decision. Guard: `validate:briefing-lands`.
+
+
 ## The one-paragraph version
 
 Boss OS is Sequoia Taylor's private, single-user executive operating system. It runs as one

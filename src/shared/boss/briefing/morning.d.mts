@@ -1,0 +1,23 @@
+export const BRIEFING_CAP: Readonly<{ hour: number; minute: number }>;
+export const BRIEFING_CAP_MINUTE: number;
+export const FREE_LANE_WORST_MIN: number;
+export const FREE_LANE_LAST_START: number;
+export const MAX_SEAT_ATTEMPTS: number;
+export const MAX_FREE_ATTEMPTS: number;
+export function morningMinute(now: number): number;
+export function morningTime(minute: number): string;
+export type MorningDecision = { action: "none" | "seat_retry" | "free_lane" | "nothing_lands"; why: string };
+export function morningRecovery(input: {
+  reportStatus?: string | null;
+  taskStatus?: string | null;
+  liveRunUntil?: number | null;
+  attemptsToday?: number;
+  freeAttemptsToday?: number;
+  macClaiming?: boolean;
+  seatWorstMin?: number;
+  nowMinute: number;
+  dueMinute: number;
+  recoveryMinute?: number;
+  freeStop?: string | null;
+  suspended?: boolean;
+}): MorningDecision;

@@ -577,6 +577,7 @@
     "boss-nightly": {"owner": "Simone", "kind": "plumbing", "call": "runBossNightly"},
     "boss-os-mail-alarm": {"owner": "Simone", "kind": "plumbing"},
     "boss-os-wrangler-toml": {"owner": "Kendra", "kind": "plumbing"},
+    "briefing-recovery": {"owner": "Camille", "kind": "plumbing", "call": "ensureTodaysBriefing", "schedule": "boss-os-mail-alarm"},
     "boss-reaper": {"owner": "Simone", "kind": "plumbing", "call": "runBossReaper", "schedule": "boss-os-mail-alarm"},
     "brains-cohesion": {"owner": "Zora", "kind": "plumbing", "call": "runBrainsCohesion"},
     "brains-pull": {"owner": "Zora", "kind": "plumbing"},
@@ -2610,6 +2611,11 @@
       "heavy": true,
       "trigger": {
         "duty": "duty_exec_intel"
+      },
+      "worstMin": {
+        "minutes": 25,
+        "measured": "2026-11-21",
+        "from": "Measured morning seat runs, recorded in migration 0373"
       },
       "output": {
         "metric": "reports delivered",

@@ -5,7 +5,7 @@ import { honestNothingNew, researchPageFloor, rowsFloor, sourcesReachable } from
 import { deliverExecutiveReport } from "../../src/worker/boss/duties/deliverReport";
 import { seatFailedTwice } from "../../src/worker/boss/duties/seatOrder";
 import { readResearchDelivery } from "../../src/shared/boss/research/page.mjs";
-import { briefingArrivingBy, BRIEFING_RUN_MS } from "../../src/worker/boss/routes/today";
+import { briefingArrivingBy } from "../../src/worker/boss/routes/today";
 import { all, api, row, stubFetch, uid } from "./helpers";
 import STANDARD from "../fixtures/briefing/standard-2026-10-22.delivers.json";
 import BELOW from "../fixtures/briefing/below-2026-10-27.delivers.json";
@@ -314,22 +314,24 @@ describe("a missed floor at the door (/api/backends/report)", () => {
   });
 });
 
-describe("when a late briefing is expected (for the morning email's \"arriving by\")", () => {
-  const at = Date.parse("2026-11-13T13:45:00Z"); // 07:45 Central
-  it("a running run lands a run's length after it started; one waiting for usage, a run's length after the seat is back", () => {
-    const started = Date.parse("2026-11-13T13:00:00Z");
-    expect(briefingArrivingBy({ task_status: "running", task_created_at: started }, at)).toBe(Date.parse("2026-11-13T14:15:00Z"));
-    const reset = Date.parse("2026-11-13T15:00:00Z");
-    expect(briefingArrivingBy({ task_status: "queued", task_created_at: started, task_resume_at: reset }, at)).toBe(reset + BRIEFING_RUN_MS);
+describe("the briefing arrival time follows the morning decision", () => {
+  const at = Date.parse("2026-11-13T13:40:00Z");
+  const cap = Date.parse("2026-11-13T13:45:00Z");
+
+  it("uses a live writer's allowance, bounded by the email cutoff", () => {
+    const decision = { action: "none" as const, why: "in flight" };
+    expect(briefingArrivingBy({ decision, liveUntil: at + 60_000 }, at)).toBe(at + 60_000);
+    expect(briefingArrivingBy({ decision, liveUntil: cap + 60_000 }, at)).toBe(cap);
+    expect(briefingArrivingBy({ decision, liveUntil: cap + 60_000 }, cap)).toBeNull();
   });
-  it("is never in the past, and is null when no run is on its way", () => {
-    const longAgo = Date.parse("2026-11-13T10:00:00Z");
-    expect(briefingArrivingBy({ task_status: "running", task_created_at: longAgo }, at)).toBe(Date.parse("2026-11-13T14:00:00Z"));
-    for (const status of ["failed", "cancelled", "done", null]) expect(briefingArrivingBy({ task_status: status, task_created_at: longAgo }, at), String(status)).toBeNull();
+
+  it("gives a scheduled free-lane recovery time and stops forecasting a missed window", () => {
+    const early = Date.parse("2026-11-13T13:00:00Z");
+    expect(briefingArrivingBy({ decision: { action: "free_lane", why: "" }, liveUntil: null }, early)).toBeGreaterThan(early);
+    expect(briefingArrivingBy({ decision: { action: "nothing_lands", why: "" }, liveUntil: null }, at)).toBeNull();
     expect(briefingArrivingBy(null, at)).toBeNull();
   });
 });
-
 
 /** The run is told how it is checked (13 Nov 2026): the floor is only fair if the run knows it. */
 describe("a row-delivering duty's task carries the delivery rules", () => {

@@ -236,7 +236,7 @@ describe("device seat reports write holds, trigger claimable_from, and never wea
       expect(failed.status).toBe("failed");
       expect(failed.error).toContain("bk_claude_code cannot be worked by her Mac right now");
       expect(failed.error).toContain("Claude Code not signed in");
-      expect(failed.error).toContain("written on the free Google lane instead");
+      expect(failed.error).toContain("morning recovery");
       expect(await all<any>(`SELECT id FROM task_events WHERE task_id = ? AND event = 'briefing_free_lane'`, task)).not.toHaveLength(0);
     } finally {
       restore();

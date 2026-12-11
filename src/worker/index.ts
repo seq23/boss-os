@@ -10,6 +10,7 @@ import { plainReply } from "./boss/intake/mailRefs";
 // The structured event spine, for the one thing in this file that writes to it: a reply that did
 // not go. Everything else here logs through the handlers it calls.
 import { logEvent } from "./boss/lib/log";
+import { ensureTodaysBriefing } from "./boss/duties/briefingFreeLane";
 import { operatingStopped } from "./boss/lib/operatingStop";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
 import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, toBossEnv as toBossEnvForCron } from "./bossMount";
@@ -366,6 +367,8 @@ export default {
             .then((r) => { if (r.ran || r.failed || r.dead) console.log("boss task drain", JSON.stringify(r)); })
             .catch((err) => console.error("boss task drain failed", err)),
         );
+        ctx.waitUntil(ensureTodaysBriefing(toBossEnvForCron(env), now.getTime())
+          .catch((err) => console.error("boss briefing recovery failed", err)));
         // THE REAPER rides the tick that moves work (2 Dec 2026, Camille's briefing late again): a run
         // nobody claimed is judged in the claimer's own five-minute polls (boss/backends/claimDeadline.ts),
         // so it must be judged as often, and the 07:00 cutoff before the morning email's 07:10 run. It was

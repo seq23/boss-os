@@ -54,13 +54,13 @@ export const REMEDY = `npm run device:set -- <id>   (writes ${DEVICE_FILE}; defa
  * registered would attribute runs to her Mac from somewhere else, and the whole point of the id is
  * that the evidence says where the work actually happened.
  */
-export function resolveDeviceId(env = process.env) {
+export function resolveDeviceId(env = process.env, file = DEVICE_FILE) {
   const fromEnv = (env.BOSS_OS_DEVICE_ID ?? "").trim();
   if (fromEnv) return fromEnv;
 
-  if (!existsSync(DEVICE_FILE)) return null;
+  if (!existsSync(file)) return null;
   try {
-    const parsed = JSON.parse(readFileSync(DEVICE_FILE, "utf8"));
+    const parsed = JSON.parse(readFileSync(file, "utf8"));
     const id = typeof parsed?.device_id === "string" ? parsed.device_id.trim() : "";
     return id || null;
   } catch {
@@ -69,10 +69,10 @@ export function resolveDeviceId(env = process.env) {
 }
 
 /** Write the id to its one home. Used by the installer and by `npm run device:set`. */
-export function writeDeviceId(id = DEFAULT_DEVICE_ID) {
+export function writeDeviceId(id = DEFAULT_DEVICE_ID, file = DEVICE_FILE) {
   const value = String(id).trim() || DEFAULT_DEVICE_ID;
-  mkdirSync(dirname(DEVICE_FILE), { recursive: true });
-  writeFileSync(DEVICE_FILE, `${JSON.stringify({ device_id: value }, null, 2)}\n`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${JSON.stringify({ device_id: value }, null, 2)}\n`);
   return value;
 }
 
