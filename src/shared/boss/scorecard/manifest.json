@@ -2806,6 +2806,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "pnp-fb-groups": {
+      "kind": "parked",
+      "why": "Porch & Party Facebook group posts run dry (they write the posts and post nothing) until p-n-p config/fb-groups.json says live. It gets a scorecard row (group posts, then requests that say they came from a group) the day it goes live."
+    },
     "pnp-marketplace": {
       "kind": "excluded",
       "why": "Porch & Party Facebook Marketplace: no scorecard row, it performs (your ruling, 1 Nov 2026)."
