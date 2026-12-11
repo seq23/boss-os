@@ -112,6 +112,7 @@
     "inbox-tidy": "node scripts/vault/vault.mjs run -- node scripts/ops/inbox-tidy.mjs",
     "business-loops": "node scripts/vault/vault.mjs run -- node scripts/ops/business-loops.mjs",
     "life-review": "node scripts/vault/vault.mjs run -- node scripts/ops/life-review.mjs",
+    "legal-watch": "node scripts/vault/vault.mjs run -- node scripts/ops/legal-watch.mjs",
     "hours:measure": "node scripts/vault/vault.mjs run -- node scripts/ops/hours-measure.mjs",
     "rest-guard": "node scripts/vault/vault.mjs run -- node scripts/ops/rest-guard.mjs",
     "businesses:sync": "node scripts/ops/businesses-sync.mjs",

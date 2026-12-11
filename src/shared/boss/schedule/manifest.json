@@ -631,6 +631,7 @@
     "business-loop-industry-guides": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
     "business-loop-youtube": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
     "business-loop-kdp": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
+    "legal-watch": {"owner": "Constance", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "The risk brain's rule rows"}, "handled": {"count": "unavailable", "evidence": "Counts table, Open Loops rows per area"}},
     "life-review": {"owner": "Imani", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her calendars and personal mail headers"}, "handled": {"count": "unavailable", "evidence": "Morning section life_review"}},
     "hours-measure": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her typed Claude Code messages"}, "handled": {"count": "unavailable", "evidence": "Morning section hours"}},
     "rest-guard": {"owner": "Simone", "kind": "plumbing"},
@@ -4128,6 +4129,38 @@
         "measured": "2026-12-04",
         "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
       }
+    },
+    {
+      "id": "legal-watch",
+      "name": "Constance's monthly legal watch",
+      "what": "Constance, General Counsel, re-counts the risk brain's rules, puts every open legal gap and every legal date inside 45 days on Open Loops with a dated next step, and adds new questions for a lawyer.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "day1 11:45"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_legal_watch",
+        "ticks": {
+          "com.seq.boss-legal-watch": [
+            "day1 11:45",
+            "day1 12:15"
+          ]
+        },
+        "launchd": [
+          "com.seq.boss-legal-watch"
+        ]
+      },
+      "output": {
+        "metric": "rules",
+        "floor": 1,
+        "runs": 1,
+        "reason": "The risk brain holds over 100 rule rows; zero rows read means the brain was not read."
+      },
+      "macWindow": "LIGHT"
     },
     {
       "id": "life-review",

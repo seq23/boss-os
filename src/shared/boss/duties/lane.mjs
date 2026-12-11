@@ -291,6 +291,7 @@ export const INSTALLED_LOCAL_JOBS = [
   "business-loop-youtube.mjs", // the business kit's daily loop for youtube, 4 Dec 2026
   "business-loop-kdp.mjs", // the business kit's daily loop for kdp, 4 Dec 2026
   "life-review.mjs", // Imani's Sunday life review, 4 Dec 2026
+  "legal-watch.mjs", // Constance's monthly legal watch, 11 Dec 2026
   "hours-measure.mjs", // Simone's Monday hours re-measure, 4 Dec 2026
   "lp-eightraise.mjs", // boss fix L
   "lp-prospect-discovery.mjs", // boss fix L

@@ -50,6 +50,12 @@
       "name": "Noelle",
       "role": "Director of Growth",
       "look": "short twists with a soft side part, deep emerald silk blouse, gold hoop earrings"
+    },
+    {
+      "name": "Constance",
+      "role": "General Counsel",
+      "look": "sleek low chignon, tailored charcoal pinstripe suit over ivory silk, pearl studs",
+      "_note": "Named for Constance Baker Motley, the first Black woman federal judge (her ask 11 Dec 2026). Shot with ops:shoot-roster --only Constance (her yes 11 Dec 2026)."
     }
   ]
 }

@@ -11,7 +11,7 @@ front door.
 Simone is your Chief of Staff. She runs your day and is in charge of everything Boss OS runs.
 Write to her in your own words. She handles the work or gets it to the colleague who owns it.
 If you want a particular person, write to them directly:
-danielle@, camille@, monique@, zora@, toni@, imani@, kendra@ or noelle@sequoiataylor.com, or put their
+danielle@, camille@, monique@, zora@, toni@, imani@, kendra@, noelle@ or constance@sequoiataylor.com, or put their
 name with a # in front (#danielle). Simone reads both as part of your request.
 Send edits to your deal lists directly to Monique. She confirms the changes on the thread.
 

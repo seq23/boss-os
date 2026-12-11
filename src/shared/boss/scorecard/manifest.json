@@ -2994,6 +2994,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "legal-watch": {
+      "kind": "helper",
+      "why": "Works for you directly (your legal gaps owned and dated each month); you judge it, not a customer."
+    },
     "life-review": {
       "kind": "helper",
       "why": "Works for you directly (what is due at home this week); you judge it, not a customer."
