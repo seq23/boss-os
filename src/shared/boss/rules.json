@@ -466,6 +466,17 @@
    ]
   },
   {
+   "id": "gov-free-only",
+   "checkpoint": "spend",
+   "rule": "The government contracts and grants work never uses a paid model or her Claude seat: it runs as scheduled jobs stamped cost_mode FREE_ONLY (the guard refuses every paid route, Haiku included), never as Camille agent turns on the agents lane; pricing and requirement matching are done in code; no Chrome-session filling (Amber and other applications arrive as copy-paste kits she pastes); the one-time build may use the builder seat.",
+   "words": "i want u to make sure no paid models are used for it its not important enough to me for to use my claude usage (11 Dec 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "first-read-on-claude",
    "checkpoint": "spend",
    "rule": "The first read of every email and ask (who it is for, which business or site, what to do) runs on the model plan's first_read kind: Claude first, never a free lane; nothing acts on an email before that read. Sorting after the read may use a cheaper model. Built in boss-os#804, boss-os#806 and west-peek-os#689.",
