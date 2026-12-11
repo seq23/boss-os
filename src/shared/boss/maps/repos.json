@@ -80,7 +80,8 @@
       "label": "Porch & Party",
       "category": "mine",
       "business": "porch-and-party",
-      "what": "porchandparty901.com, its admin, quotes and P&P Studio."
+      "what": "porchandparty901.com, its admin, quotes and P&P Studio.",
+      "launchd": ["com.seq.pnp-fb-groups"]
     },
     {
       "repo": "dailystory",
