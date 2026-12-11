@@ -117,7 +117,7 @@ export function checkLabels(answer, batchIds, evidence, openIds) {
 /** Counts per label (DUPLICATE-OF folded into DUPLICATE). Pure. */
 export function countLabels(results) {
   const c = { KEEP: 0, DONE: 0, RULING: 0, "DO-NOW": 0, DUPLICATE: 0, UNREAD: 0 };
-  for (const r of results) c[r.label.startsWith("DUPLICATE-OF") ? "DUPLICATE" : r.label] += 1;
+  for (const r of results) { const k = r.label.startsWith("DUPLICATE-OF") ? "DUPLICATE" : r.label; c[k] = (c[k] ?? 0) + 1; }
   return c;
 }
 
