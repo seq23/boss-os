@@ -768,6 +768,16 @@
    "rule": "Push back is allowed on anything she asks: when it is already planned or queued (a build that starts on merge, a step a script is waiting to run), or when a better way exists, say so in one line with when, why and the better way, instead of rushing or obeying blindly. She says when she is using her final say; then it is done her way, no more push back. (her words 11 Dec 2026: \"why didnt u just push back and tell u had planned to queue it that is allowed u know\"; \"ur allowed to pushback and i will tell u if im invoking my final say so and forcing u to do something\")"
   },
   {
+   "id": "auto-send-after-gates",
+   "checkpoint": "reply",
+   "rule": "Do it for me, system-wide: posts, clips, growth and sales content and outreach for every business go out without her approval, but only after multiple gates pass in order (domain expert panel, quality, buyer, legal; a failed gate holds the item with its reason, never sends it). She gets an email of what went out, each item with a link to read it, pull it back, and leave a note (never do again / change) that feeds the next round. Only emails to prospective LPs and brokerage people wait for her yes before sending. (her words 11 Dec 2026: \"if everything has gone thru its pov panel of experts and proper POV then post for me\"; \"i should get an meail with what has been sent out with a link for me to easily review somthing and easily pull something bck and give notes\"; \"the only things id want to see are emails to prospective LPs, and broekrage people bfore it goes out\")",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "map-and-brains",
    "checkpoint": "always",
    "rule": "The business map says what is live, paused, parked or off, and who buys; read the business's brain before work on it and the risk brain before outreach, claims, pages, data, payments or anything legal-adjacent. New facts go into the brain via PUT /api/boss/brains/<slug>.",
@@ -785,7 +795,7 @@
   {
    "id": "outreach",
    "checkpoint": "always",
-   "rule": "Outreach: NeverBounce first, never a guessed address, first email plus up to 3 follow-ups, no money in a first email, no call ask (except brokerage and LP). All 50 states allowed (no CA/NJ/ME ban): never impersonate a human with an autonomous bot; human/team B2B email (including PumpGTM) needs only CAN-SPAM footer + opt-out; autonomous AI agent outreach/replies include 1 plain disclosure line everywhere; no cold AI voice or cold SMS. No message is sent without her yes.",
+   "rule": "Outreach: NeverBounce first, never a guessed address, first email plus up to 3 follow-ups, no money in a first email, no call ask (except brokerage and LP). All 50 states allowed (no CA/NJ/ME ban): never impersonate a human with an autonomous bot; human/team B2B email (including PumpGTM) needs only CAN-SPAM footer + opt-out; autonomous AI agent outreach/replies include 1 plain disclosure line everywhere; no cold AI voice or cold SMS. Emails to prospective LPs and brokerage people are sent only after her yes; all other outreach goes out on its own after the gates in auto-send-after-gates.",
    "enforce": [
     {
      "by": "model"
