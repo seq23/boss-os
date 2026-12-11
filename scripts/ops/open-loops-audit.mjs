@@ -4,7 +4,7 @@
  * out wtf goes in as a row"). Read-only: it labels every open row and writes a report; it closes nothing. The
  * coordinator reads the report by hand and closes rows.
  *
- *   cd ~/GitHub/boss-os && npm run -s vault:run -- node scripts/ops/open-loops-audit.mjs [--out-dir <dir>] [--limit <n>]
+ *   cd ~/GitHub/boss-os && npm run -s vault:run -- npm run -s open-loops:audit -- [--out-dir <dir>] [--limit <n>]
  *
  * Each open row gets ONE label, read from its meaning by a model against LOOP_SCOPE (src/shared/boss/openLoops/scope.mjs):
  *   KEEP              a true loop: her decision, money, her accounts, a wait with its trigger, a long or multi-file build
