@@ -661,6 +661,12 @@
     "people-worth-a-call": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Contact conversations"}, "handled": {"count": "unavailable", "evidence": "Per-conversation read receipt"}},
     "plc-reenable": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.plc-reenable", "oneShot": true},
     "pnp-corporate-outreach": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "existing", "evidence": "Campaign intake"}, "handled": {"count": "existing", "evidence": "Receiving mailbox verification"}},
+    "pnp-fb-groups": {
+      "owner": "Camille",
+      "kind": "reads-meaning",
+      "source": { "count": "unavailable", "evidence": "Facebook groups she is in and their rules" },
+      "handled": { "count": "unavailable", "evidence": "Every post with its link in ~/.boss-os/pnp-groups/posts.jsonl" }
+    },
     "pnp-marketplace": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Marketplace listings"}, "handled": {"count": "unavailable", "evidence": "Per-listing review receipts"}},
     "pnp-photo-ask": {"owner": "Camille", "kind": "plumbing"},
     "post-land-check": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Landed pull requests with due outcomes"}, "handled": {"count": "unavailable", "evidence": "Per-outcome proof receipts"}},
@@ -4786,6 +4792,29 @@
         "metric": "emails sent",
         "floor": 1,
         "runs": 2
+      },
+      "macWindow": "LIGHT"
+    },
+    {
+      "id": "pnp-fb-groups",
+      "name": "Facebook group posts",
+      "what": "Posts about Porch & Party 901 in the Facebook groups she is in that allow business posts, at most 3 a week, one different post per group with a real job photo; dry (writes, posts nothing) until the p-n-p config says live.",
+      "business": "porch-and-party",
+      "brand": "Porch & Party",
+      "system": "mac",
+      "slots": [
+        "fri 10:50"
+      ],
+      "emails": true,
+      "heavy": true,
+      "trigger": {
+        "launchd": [
+          "com.seq.pnp-fb-groups"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A week with no group due (every group resting, or 3 posts already) is a named zero; the run prints groups: OUTPUT <n> group posts or a NAMED STOP."
       },
       "macWindow": "LIGHT"
     },
