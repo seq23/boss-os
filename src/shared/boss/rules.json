@@ -670,7 +670,7 @@
   {
    "id": "open-loops-sync",
    "checkpoint": "always",
-   "rule": "After every Open Loops change: rebuild the mirror (vault), publish it to the Open Loops artifact, mark --published.",
+   "rule": "After every Open Loops change: rebuild the mirror (vault), publish it to the Open Loops artifact, mark --published. Any session on any login publishes it; never wait for a particular login (her words 11 Dec 2026: \"u can fucking publish any open loop u want\").",
    "enforce": [
     {
      "by": "code",
