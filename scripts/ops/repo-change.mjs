@@ -1384,36 +1384,50 @@ async function watchChecks(row, log, waitMinutes) {
 
 // ─── main ─────────────────────────────────────────────────────────────────────
 
+async function tick(queuePath, overnight) {
+  const list = await api(queuePath);
+  if (!list.ok) stop(6, "QUEUE_UNREADABLE", `${list.status} reading ${queuePath}`);
+  if (overnight && list.data.scope !== "live-outcome-repairs") {
+    stop(6, "QUEUE_SCOPE_UNAVAILABLE", "the server has not confirmed the live repair filter");
+  }
+  const { claimable, waiting } = list.data;
+  for (const w of waiting.filter((x) => x.phase === "landing" || x.phase === "previewing")) {
+    const full = await api(`/${w.id}`);
+    if (full.ok && full.data?.pr_number) await watchChecks(full.data, null, 0);
+  }
+  const again = await api(queuePath);
+  const todo = again.ok && (!overnight || again.data.scope === "live-outcome-repairs") ? again.data.claimable : claimable;
+  if (todo.length) say(`${todo.length} claimable: ${todo.map((t) => `${t.id}:${t.phase}`).join(", ")}`);
+  for (const item of todo) {
+    const claim = await api(`/${item.id}/claim`, { device_id: DEVICE });
+    if (!claim.ok) { say(`not claimed ${item.id}: ${claim.error ?? claim.status}`); continue; }
+    await runPhase(claim.data);
+  }
+  return { todo, waiting };
+}
+
 async function main() {
   DEVICE = resolveDeviceId();
   if (!DEVICE) stop(3, "NO_DEVICE_ID", missingDeviceIdMessage());
   if (!existsSync(PROMPT_FILE)) stop(5, "NO_PROMPT_FILE", PROMPT_FILE);
   await unlock();
 
-  const list = await api("/claimable");
-  if (!list.ok) stop(6, "QUEUE_UNREADABLE", `${list.status} reading /repo-changes/claimable`);
-  const { claimable, waiting } = list.data;
-
-  // Landing rows: ask gh, record, and land on green in this tick.
-  for (const w of waiting.filter((x) => x.phase === "landing" || x.phase === "previewing")) {
-    const full = await api(`/${w.id}`);
-    if (!full.ok || !full.data?.pr_number) continue;
-    await watchChecks(full.data, null, 0);
-  }
-
-  const again = await api("/claimable");
-  const todo = again.ok ? again.data.claimable : claimable;
-  if (todo.length === 0) {
+  const overnight = process.argv.includes("--live-outcome-repairs");
+  const queuePath = overnight ? "/claimable?scope=live-outcome-repairs" : "/claimable";
+  let ran = false;
+  while (true) {
+    const { todo, waiting } = await tick(queuePath, overnight);
+    if (todo.length) ran = true;
+    if (overnight && (todo.length || waiting.some((row) => row.phase === "landing"))) {
+      // The wrapper bounds this run to the heavy window. Wait for CI or the
+      // next phase without opening a model or polling unrelated change rows.
+      await new Promise((resolve) => setTimeout(resolve, 60_000));
+      continue;
+    }
+    if (ran) return;
     for (const w of waiting) say(`waiting: ${w.id} (${w.repo ?? "package"}) ${w.phase} — ${w.why}`);
-    console.error("NAMED STOP [NOTHING_CLAIMABLE] no repo change is waiting for this Mac. Email boss@sequoiataylor.com with #danielle, a grid repo and/or a Drive folder, and instructions.");
+    console.error("NAMED STOP [NOTHING_CLAIMABLE] no repo change is waiting for this Mac.");
     process.exit(NOTHING_CLAIMABLE);
-  }
-
-  say(`${todo.length} claimable: ${todo.map((t) => `${t.id}:${t.phase}`).join(", ")}`);
-  for (const item of todo) {
-    const claim = await api(`/${item.id}/claim`, { device_id: DEVICE });
-    if (!claim.ok) { say(`not claimed ${item.id}: ${claim.error ?? claim.status}`); continue; }
-    await runPhase(claim.data);
   }
 }
 
