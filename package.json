@@ -107,6 +107,7 @@
     "kdp:open": "node scripts/vault/vault.mjs run -- node scripts/ops/kdp-open.mjs",
     "kdp:units": "node scripts/ops/kdp-units.mjs",
     "gmail:grant": "node scripts/vault/vault.mjs run -- node scripts/ops/gmail-grant.mjs",
+    "gmail:key": "node scripts/vault/vault.mjs run -- node scripts/ops/gmail-key.mjs",
     "gmail:grant-tidy": "node scripts/vault/vault.mjs run -- node scripts/ops/gmail-grant-tidy.mjs",
     "inbox-tidy": "node scripts/vault/vault.mjs run -- node scripts/ops/inbox-tidy.mjs",
     "business-loops": "node scripts/vault/vault.mjs run -- node scripts/ops/business-loops.mjs",
