@@ -1,0 +1,255 @@
+{
+  "_note": "THE AI KEYS MAP (her ask, 11 Dec 2026: 'it need to be a page nearby where our login accounts for all things sits and u can check 1 per qtr'). One row per AI provider key in the Boss OS vault, by NAME only. This file is public: it never holds a key value, a key's last characters, or a vendor project ID or number (tests/aiKeysMap.test.ts fails on any of them). Last 4 characters and the last check live only in the private store behind the Boss OS sign-in (D1 ai_key_checks, written by scripts/ops/ai-keys-check.mjs each quarter). 'not known yet' is written where nobody has read it; never guessed.",
+  "providers": {
+    "gemini": { "label": "Google Gemini (AI Studio)", "account": "gemini" },
+    "anthropic": { "label": "Anthropic (Claude)", "account": "anthropic" },
+    "openai": { "label": "OpenAI", "account": "openai" },
+    "openrouter": { "label": "OpenRouter", "account": "openrouter" },
+    "perplexity": { "label": "Perplexity", "account": "perplexity" },
+    "cloudflare-ai": { "label": "Cloudflare (Workers AI, AI Search)", "account": "cloudflare-main" },
+    "runware": { "label": "Runware (pictures)", "account": "runware" },
+    "runway": { "label": "Runway (video)", "account": "runway" },
+    "elevenlabs": { "label": "ElevenLabs (voice)", "account": "elevenlabs" },
+    "fish": { "label": "Fish Audio (voice)", "account": "fish-audio" },
+    "heygen": { "label": "HeyGen (video avatars)", "account": "heygen" },
+    "tavus": { "label": "Tavus (live video avatar)", "account": null },
+    "huggingface": { "label": "Hugging Face", "account": "huggingface" }
+  },
+  "tiers": {
+    "paid-tier-2": "Paid, Tier 2",
+    "free": "Free",
+    "plan": "Your Claude plan (a sign-in token, not a paid API key)",
+    "unknown": "Tier not known yet"
+  },
+  "private_text": {
+    "yes": "May carry private text",
+    "no": "Never private text",
+    "unknown": "not known yet"
+  },
+  "rows": [
+    {
+      "name": "GEMINI_WKYS_API_KEY", "provider": "gemini", "business": "spry",
+      "project": "PBS WKYS PRODUCTION", "key_label": "WKYS-key", "tier": "paid-tier-2",
+      "used_by": "The WKYS live Blueprint checker and the paid TEST batches.", "repos": ["WKYS"],
+      "private_text": "yes", "private_why": "WKYS client text.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "PBS_GEMINI_API_KEY", "provider": "gemini", "business": "spry",
+      "project": "PBS WKYS PRODUCTION", "key_label": "PBS-key", "tier": "paid-tier-2",
+      "used_by": "Peace Be Still paid chat.", "repos": ["peace-be-still"],
+      "private_text": "yes", "private_why": "Paid members' chat.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "T2R_GEMINI_API_KEY", "provider": "gemini", "business": "time-2-read",
+      "project": "SPRY LABS GENERAL", "key_label": "Time-2-Read", "tier": "paid-tier-2",
+      "used_by": "Time-2-Read's daily stories (children's writing); West Peek OS's first free route.", "repos": ["dailystory", "west-peek-os"],
+      "private_text": "yes", "private_why": "Children's writing.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "PBS_FREE_GEMINI_API_KEY", "provider": "gemini", "business": "spry",
+      "project": "PBS FREE CHAT PRODUCTION", "key_label": "PBS free chat", "tier": "free",
+      "used_by": "Peace Be Still free chat.", "repos": ["peace-be-still"],
+      "private_text": "no", "private_why": "A free key may be used to train. Whether keeping free chat private is worth a paid key is still your open decision.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "WP_GEMINI_API_KEY", "account": null, "provider": "gemini", "business": "west-peek-ventures",
+      "project": "West-Peek-OS", "key_label": "wp-os-key-11-26", "tier": "free",
+      "used_by": "West Peek OS free search lane.", "repos": ["west-peek-os"],
+      "private_text": "no", "private_why": "A free key; West Peek OS's code keeps LP and deal text off it.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "DW_GEMINI_API_KEY", "provider": "gemini", "business": "spry",
+      "project": "Dream Wedding", "key_label": "dream-wedding", "tier": "free",
+      "used_by": "The couple's one-sentence AI draft, sent only with their consent that it may be kept.", "repos": ["dream-wedding-builder"],
+      "private_text": "no", "private_why": "A free key; the couple agrees first that the sentence may be kept.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "KMP_GEMINI_API_KEY", "provider": "gemini", "business": "spry",
+      "project": "KeepMyProof", "key_label": "not known yet", "tier": "free",
+      "used_by": "KeepMyProof's search pages only.", "repos": ["keepmyproof"],
+      "private_text": "no", "private_why": "A free key; public search pages only.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "APM_GEMINI_API_KEY", "provider": "gemini", "business": "spry",
+      "project": "A Player Mode", "key_label": "not known yet", "tier": "free",
+      "used_by": "A Player Mode's cost posture and search pages.", "repos": ["aplayer-mode"],
+      "private_text": "no", "private_why": "A free key.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "AP_GEMINI_API_KEY", "provider": "gemini", "business": "spry",
+      "project": "ApprovalPrep", "key_label": "not known yet", "tier": "free",
+      "used_by": "ApprovalPrep's search pages.", "repos": ["approvalprep"],
+      "private_text": "no", "private_why": "A free key; public search pages only.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "BOSS_GEMINI_API_KEY", "provider": "gemini", "business": "personal",
+      "project": "Boss OS (its own project)", "key_label": "Boss-OS-key", "tier": "free",
+      "used_by": "Boss OS's general free lane (moved off Pitch Lab's project on 11 Dec 2026).", "repos": ["boss-os"],
+      "private_text": "no", "private_why": "A free key.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "GEMINI_API_KEY", "provider": "gemini", "business": "personal", "same_as": "BOSS_GEMINI_API_KEY",
+      "project": "Boss OS (its own project)", "key_label": "Boss-OS-key", "tier": "free",
+      "used_by": "The name the Boss OS Worker reads; the same key as BOSS_GEMINI_API_KEY.", "repos": ["boss-os"],
+      "private_text": "no", "private_why": "A free key.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "PITCHLAB_GEMINI_API_KEY", "provider": "gemini", "business": "west-peek",
+      "project": "PitchLab", "key_label": "PitchLab_key", "tier": "free",
+      "used_by": "Pitch Lab. The live copy is in West Peek's own secret store; this vault copy is a backup only.", "repos": ["west-peek-pitch-lab"],
+      "private_text": "no", "private_why": "A free key.",
+      "source": "Your AI Studio screenshots", "as_of": "2026-12-11"
+    },
+    {
+      "name": "ANTHROPIC_API_KEY", "provider": "anthropic", "business": "personal",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "The capped Claude API, the last rung of every model chain (Boss OS Worker and Mac jobs).", "repos": ["boss-os"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json and the accounts map", "as_of": "2026-12-11"
+    },
+    {
+      "name": "ANTHROPIC_WKYS_API_KEY", "provider": "anthropic", "business": "spry",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "WKYS provider key, read on your Mac by the WKYS activation scripts.", "repos": ["WKYS"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN", "provider": "anthropic", "business": "personal",
+      "project": "not known yet", "key_label": "not known yet", "tier": "plan",
+      "used_by": "Your Claude plan sign-in for unattended jobs on your Mac (ai-run, seat-env).", "repos": ["boss-os", "seq-bin"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "WP_ANTHROPIC_API_KEY", "account": null, "provider": "anthropic", "business": "west-peek-ventures",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "West Peek OS's Claude key (its provider router).", "repos": ["west-peek-os"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json and your personal brain", "as_of": "2026-12-11"
+    },
+    {
+      "name": "WP_CLAUDE_CODE_OAUTH_TOKEN", "account": null, "provider": "anthropic", "business": "west-peek-ventures",
+      "project": "not known yet", "key_label": "not known yet", "tier": "plan",
+      "used_by": "West Peek OS's Claude seat claimer.", "repos": ["west-peek-os"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "OPENAI_API_KEY", "provider": "openai", "business": "personal",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Synced to the Boss OS Worker; the paid OpenAI API is off (4 Nov 2026), Codex runs on your ChatGPT plan.", "repos": ["boss-os"],
+      "private_text": "unknown",
+      "source": "the accounts map", "as_of": "2026-12-11"
+    },
+    {
+      "name": "OPENROUTER_API_KEY", "provider": "openrouter", "business": "personal",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "The OpenRouter rung of the free model chains (Boss OS Worker).", "repos": ["boss-os"],
+      "private_text": "unknown",
+      "source": "the accounts map", "as_of": "2026-12-11"
+    },
+    {
+      "name": "T2R_OPENROUTER_API_KEY", "provider": "openrouter", "business": "time-2-read",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "OpenRouter for Time-2-Read's daily stories and Creator Studios.", "repos": ["dailystory", "creator-studios"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "GOLDEN_OPENROUTER_API_KEY", "provider": "openrouter", "business": "spry",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Creator Studios' golden-set check (a GitHub repo secret).", "repos": ["creator-studios"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "PERPLEXITY_API_KEY", "provider": "perplexity", "business": "personal",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Research (synced to the Boss OS Worker).", "repos": ["boss-os"],
+      "private_text": "unknown",
+      "source": "the accounts map", "as_of": "2026-12-11"
+    },
+    {
+      "name": "CF2_WORKERS_AI_TOKEN", "provider": "cloudflare-ai", "business": "personal",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Workers AI on the second Cloudflare account (content-engine image runs, the reading chain).", "repos": ["boss-os"],
+      "private_text": "unknown",
+      "source": "your personal brain", "as_of": "2026-12-11"
+    },
+    {
+      "name": "T2R_CLOUDFLARE_WORKERS_AI_TOKEN", "provider": "cloudflare-ai", "business": "time-2-read",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Workers AI on the main Cloudflare account for the sites that call it.", "repos": ["dailystory", "west-peek-os", "dream-wedding-builder", "local-guides-generator"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "CLOUDFLARE_AI_SEARCH_TOKEN", "provider": "cloudflare-ai", "business": "personal",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Cloudflare AI Search for the seq-bin agent-search tool on your Mac.", "repos": ["seq-bin"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "RUNWARE_API_KEY", "provider": "runware", "business": "time-2-read",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Story pictures for Time-2-Read.", "repos": ["boss-os"],
+      "private_text": "unknown",
+      "source": "the accounts map", "as_of": "2026-12-11"
+    },
+    {
+      "name": "RUNWAY_API_KEY", "provider": "runway", "business": "spry",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Video generation from your Mac (the slate tooling).", "repos": [],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "ELEVENLABS_API_KEY", "provider": "elevenlabs", "business": "spry",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Voice for How We Know (paid voice is off for new channels).", "repos": ["how-we-know"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "FISH_API_KEY", "provider": "fish", "business": "spry",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Voice for How We Know.", "repos": ["how-we-know"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "HEYGEN_API_KEY", "provider": "heygen", "business": "spry",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Video avatars (no AI avatars for the brands).", "repos": [],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "TAVUS_API_KEY", "provider": "tavus", "business": "spry",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "The A Player Mode AI Coach's live video avatar (its API Worker).", "repos": ["aplayer-mode"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    },
+    {
+      "name": "HUGGINGFACE_TOKEN", "provider": "huggingface", "business": "spry",
+      "project": "not known yet", "key_label": "not known yet", "tier": "unknown",
+      "used_by": "Downloads the free voice models for How We Know.", "repos": ["how-we-know"],
+      "private_text": "unknown",
+      "source": "cloudflare-mapping.json", "as_of": "2026-12-11"
+    }
+  ]
+}

@@ -673,7 +673,7 @@ describe("the Email Map page's manifest covers every sender", () => {
     const page = readFileSync(path.join(ROOT, "src/client/boss/pages/EmailMap.tsx"), "utf8");
     expect(page).toContain('from "@shared/boss/emailMap/manifest.json"');
     const shell = readFileSync(path.join(ROOT, "src/client/boss/components/Shell.tsx"), "utf8");
-    expect(shell).toMatch(/label: "Maps", tabs: \[[^\n]*"brains", "repos", "domains", "sites", "accounts", "emails"/);
+    expect(shell).toMatch(/label: "Maps", tabs: \[[^\n]*"brains", "repos", "domains", "sites", "accounts", "aikeys", "emails"/);
   });
 
   // The other repos are read where their checkouts are (her Mac); CI has only this repo.

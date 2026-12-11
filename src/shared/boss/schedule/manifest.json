@@ -591,6 +591,7 @@
     "cloud-clock": {"owner": "Kendra", "kind": "plumbing", "call": "runBossCloudClock", "schedule": "boss-os-mail-alarm"},
     "cohesion": {"owner": "Zora", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Brain and skill rules"}, "handled": {"count": "unavailable", "evidence": "Per-rule cohesion receipts"}},
     "credentials": {"owner": "Kendra", "kind": "plumbing"},
+    "ai-keys-check": {"owner": "Toni", "kind": "plumbing"},
     "crossmatch": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "LP and buyer lists"}, "handled": {"count": "unavailable", "evidence": "Per-contact comparison receipt"}},
     "deal-grid": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "existing", "evidence": "Brokerage inbox and sent"}, "handled": {"count": "existing", "evidence": "Deals grid coverage check"}},
     "dev-housekeeping": {"owner": "Kendra", "kind": "plumbing"},
@@ -2127,6 +2128,29 @@
         "measured": "2026-11-21",
         "from": "boss-duty logs, 8 Nov"
       }
+    },
+    {
+      "id": "ai-keys-check",
+      "name": "AI keys check",
+      "what": "Once a quarter, on the first business day of January, April, July and October: one free read-only call per AI key on the AI keys map, so the map shows each key's last 4 characters and whether it still works. It wakes on the 1st-5th of every month and stops at once on any other day.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "day1,day2,day3,day4,day5 10:15"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.boss-ai-keys"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: on a check day every mapped key is reported (a run that drops one is refused) and a mismatch is one notice; other wakes print SKIP with the next check day."
+      },
+      "macWindow": "LIGHT"
     },
     {
       "id": "crossmatch",

@@ -769,6 +769,7 @@ npm run capital:match -- --revive     # only the leads: interests expressed and 
 npm run capital:match -- --nudge      # the monthly note: three people, anchored on the company
 npm run capital:match -- --not "someone@example.com"   # never recommend this person again
 npm run credentials:check         # are the logins still working? four real calls, about a cent
+npm run ai-keys:check -- --force  # the quarterly AI keys check now (free read-only calls); --dry-run writes nothing
 npm run kdp:covers                # put the covers in ~/.boss-os/kdp/covers/final/ in your Inbox
 npm run kdp:resume                # she approved; start Simone now rather than waiting for Friday
 npm run lp:replies                # Monique's LP digest — the grant landed, so it runs
@@ -1281,3 +1282,19 @@ and posts seat login liveness to `POST /api/boss/credentials/probe`; migration 0
 reset; a `'device'` hold that stays active past four of her Mac's polling hours is raised loudly by Kendra naming
 the seat and the sign-in needed to clear it; and a run that goes unclaimed past its window records what the clock
 and `sync_device.last_seen_at` actually show rather than guessing.
+
+## The AI keys map (11 Dec 2026)
+
+Her ask: "it need to be a page nearby where our login accounts for all things sits and u can check 1 per qtr".
+☰ More → AI keys (`/?tab=aikeys`, right after Accounts; deep links `?key=<VAULT_NAME>` and `?repo=<repo>`).
+Each AI provider key in the vault, by name: provider, vendor project, key label, tier, which apps use it and
+whether it may carry private text. Public half: `src/shared/boss/maps/ai-keys.json` (never a value, last
+characters or a project ID; `tests/aiKeysMap.test.ts`). Private half: D1 `ai_key_checks` (migration 0405),
+`GET /api/boss/ai-keys` behind the sign-in, holding each key's last 4 and the newest check.
+The check is `scripts/ops/ai-keys-check.mjs` (launchd `com.seq.boss-ai-keys`, 10:15 Central on the 1st-5th,
+acting only on the first business day of January, April, July and October; log `~/Library/Logs/boss-ai-keys/`).
+It makes one free GET per key, never a generation. Perplexity, Runware and Fish Audio have no free read-only
+call and are skipped by name; West Peek keys (`WP_*`) are kept out of Boss OS's vault run and are skipped by name.
+A paid key reading free, a dead key, a mapped key missing from the vault or an AI key in the vault not on the
+map is ONE notice for her (from Toni). A new AI key goes on the map in the same PR (the test fails otherwise).
+

@@ -764,6 +764,44 @@ lint_plist "$SUCCESSION_PLIST"
 reload_plist "$SUCCESSION_PLIST"
 echo "Installed $SUCCESSION_LABEL — the 1st at 11:10 Central."
 
+# THE QUARTERLY AI KEYS CHECK (her ask, 11 Dec 2026: "u can check 1 per qtr not weekly"). One free,
+# read-only call per AI key on the AI keys map; last 4 characters and results go to Boss OS's private
+# store (npm run ai-keys:check, POST /api/boss/ai-keys/check). launchd has no month in the
+# Schedule's slots, so it wakes 10:15 Central on the 1st-5th of every month and the script acts only
+# on the first business day of Jan, Apr, Jul and Oct (or a later wake that quarter with no check yet).
+AIKEYS_LOGS="$HOME/Library/Logs/boss-ai-keys"
+mkdir -p "$AIKEYS_LOGS"
+AIKEYS_LABEL="com.seq.boss-ai-keys"
+AIKEYS_PLIST="$HOME/Library/LaunchAgents/$AIKEYS_LABEL.plist"
+cat > "$AIKEYS_PLIST" <<AIKEYSEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$AIKEYS_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; npm run --silent ai-keys:check</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Day</key><integer>1</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Day</key><integer>2</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Day</key><integer>3</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Day</key><integer>4</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Day</key><integer>5</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+  </array>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>$AIKEYS_LOGS/check.log</string>
+  <key>StandardErrorPath</key><string>$AIKEYS_LOGS/check.err</string>
+</dict></plist>
+AIKEYSEOF
+lint_plist "$AIKEYS_PLIST"
+reload_plist "$AIKEYS_PLIST"
+echo "Installed $AIKEYS_LABEL — the 1st-5th at 10:15 Central; checks on a quarter's first business day."
+
 COHESION_LABEL="com.seq.boss-cohesion"
 COHESION_PLIST="$HOME/Library/LaunchAgents/$COHESION_LABEL.plist"
 cat > "$COHESION_PLIST" <<COHEOF
@@ -2101,6 +2139,7 @@ require_loaded "$SIMONE_CMD_LABEL"
 require_loaded "$BRAINS_PULL_LABEL"
 require_loaded "$COHESION_LABEL"
 require_loaded "$SUCCESSION_LABEL"
+require_loaded "$AIKEYS_LABEL"
 # WITH THE JOB, 1 November: real job photos first, before the Marketplace listings run.
 require_loaded "$PNP_PHOTOS_LABEL"
 require_loaded "$SCORECARD_LABEL"

@@ -30,6 +30,7 @@ import { spirit } from "./routes/spirit";
 import { kdp } from "./routes/kdp";
 import { duties } from "./routes/duties";
 import { credentials } from "./routes/credentials";
+import { aiKeys } from "./routes/aiKeys";
 import { judgement } from "./routes/judgement";
 import { lp } from "./routes/lp";
 import { diaryRoutes } from "./routes/diary";
@@ -178,6 +179,8 @@ app.route("/api/kdp", kdp);
 // and the duty is resolved from its own task_input.$.local_job, so there is no second list to drift.
 app.route("/api/duties", duties);
 app.route("/api/credentials", credentials);
+// The AI keys map's private half: last 4 characters and the quarterly check (scripts/ops/ai-keys-check.mjs).
+app.route("/api/ai-keys", aiKeys);
 // Work that needs her judgement, with the work itself in the item. Approving is what resumes it.
 app.route("/api/judgement", judgement);
 // One link, every meeting agenda, newest first. A page rather than a client screen — her call:
