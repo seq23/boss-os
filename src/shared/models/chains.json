@@ -37,7 +37,7 @@
   },
   "geminiKeyPool": [
     "GEMINI_API_KEY", "APM_GEMINI_API_KEY", "AP_GEMINI_API_KEY", "DW_GEMINI_API_KEY",
-    "KMP_GEMINI_API_KEY", "PBS_GEMINI_API_KEY", "PBS_FREE_GEMINI_API_KEY", "T2R_GEMINI_API_KEY", "WP_GEMINI_API_KEY"
+    "KMP_GEMINI_API_KEY", "PBS_FREE_GEMINI_API_KEY", "WP_GEMINI_API_KEY"
   ],
   "claudeApiPriceMicrosPerToken": {
     "claude-haiku-5-5":  { "in": 0.1, "out": 0.5, "longPromptOver": 100000, "longIn": 0.5, "longOut": 2.5 },

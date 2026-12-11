@@ -8,16 +8,19 @@ const input = { worker: "toni", instruction: "Read.", source: "s", maxOutputToke
 const googleAnswer = { candidates: [{ content: { parts: [{ text: "yes" }] } }] };
 const spent = () => Response.json({ error: { message: "GenerateRequestsPerDay" } }, { status: 429 });
 const keyOf = (call: any[]) => (call[1]?.headers as Record<string, string>)["x-goog-api-key"];
-const pool = { GEMINI_API_KEY: "k1", AP_GEMINI_API_KEY: "k2", T2R_GEMINI_API_KEY: "k3", WP_GEMINI_API_KEY: "k1" };
+const pool = { GEMINI_API_KEY: "k1", AP_GEMINI_API_KEY: "k2", KMP_GEMINI_API_KEY: "k3", WP_GEMINI_API_KEY: "k1" };
 let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => { resetFreeLanes(); warn = vi.spyOn(console, "warn").mockImplementation(() => {}); });
 afterEach(() => { vi.unstubAllGlobals(); warn.mockRestore(); });
 
 describe("the Gemini key pool", () => {
-  it("is the vault's nine Gemini names, the shared file's list", () => {
+  it("is the vault's free-tier Gemini names, the shared file's list", () => {
     expect(GEMINI_KEY_POOL).toEqual(["GEMINI_API_KEY", "APM_GEMINI_API_KEY", "AP_GEMINI_API_KEY", "DW_GEMINI_API_KEY",
-      "KMP_GEMINI_API_KEY", "PBS_GEMINI_API_KEY", "PBS_FREE_GEMINI_API_KEY", "T2R_GEMINI_API_KEY", "WP_GEMINI_API_KEY"]);
+      "KMP_GEMINI_API_KEY", "PBS_FREE_GEMINI_API_KEY", "WP_GEMINI_API_KEY"]);
+    // PBS_GEMINI_API_KEY and T2R_GEMINI_API_KEY are on billed projects (Tier 2, her AI Studio screenshots 11 Dec 2026): never in a free pool.
+    expect(GEMINI_KEY_POOL).not.toContain("PBS_GEMINI_API_KEY");
+    expect(GEMINI_KEY_POOL).not.toContain("T2R_GEMINI_API_KEY");
     expect(freeLanesFor(3)).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free"]);
     expect(freeLanesFor(4)).toEqual(["gemini_free", "openrouter_free"]);
   });
