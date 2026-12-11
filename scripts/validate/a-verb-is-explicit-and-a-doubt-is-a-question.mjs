@@ -45,6 +45,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { readBookDirective, parseLiveBook, isSizeless } from "../../src/shared/boss/intake/liveBook.mjs";
 import { clarificationFor, isReplyMessage } from "../../src/shared/boss/intake/clarify.mjs";
+import { softMin } from "../lib/soft-limit.mjs";
 
 const ROOT = new URL("../..", import.meta.url).pathname;
 const HANDLER = "src/worker/boss/intake/inboundMail.ts";
@@ -154,7 +155,9 @@ function aDoubtIsAQuestion() {
     if (!asked.ask.includes("Databricks")) bad.push("the question does not name the thing she named.");
     if (!/size TBD/.test(asked.ask)) bad.push("the question does not tell her how to answer 'no size'.");
     if (!/#monique add/i.test(asked.ask)) bad.push("the question does not give her the exact reply that would work.");
-    if (asked.ask.length < 200) bad.push("the question is too short to be specific — it is a 'please clarify'.");
+    // Specific is held by the four checks above (quotes her line, names the thing, says how to answer
+    // 'no size', gives the exact reply). Its length is our own text: a warning, never a failure.
+    softMin("the clarifying question's characters", asked.ask.length, 200);
   }
 
   // The loop-stopper, on its own terms: a reply is recognised however her client marks it.

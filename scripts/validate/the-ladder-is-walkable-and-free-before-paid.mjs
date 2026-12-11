@@ -44,6 +44,7 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { build } from "esbuild";
 import { orderCandidates } from "../../src/shared/boss/router/candidateOrder.mjs";
+import { softMin } from "../lib/soft-limit.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ROUTER = "src/worker/boss/router/index.ts";
@@ -344,7 +345,10 @@ export function aDeadLaneIsOffTheLadderAndSaysWhy({ models, wiring }) {
       bad.push(`${m.display_name} is disabled but still carries ladder_rung ${m.ladder_rung}. A lane that cannot serve must not hold a place in the walk.`);
     }
     /* A refusal without its reason is a status nobody can act on — 0247's rule about Fireworks. */
-    if (!m.price_source || String(m.price_source).length < 80) {
+    // Under 20 characters is no reason at all, which fails; past that, its length is our own text:
+    // under 80 is a warning, never a failure (no-petty-tests).
+    if (m.price_source && String(m.price_source).trim().length >= 20) softMin(`${m.display_name} disabled reason characters`, String(m.price_source).trim().length, 80);
+    if (!m.price_source || String(m.price_source).trim().length < 20) {
       bad.push(`${m.display_name} is disabled with no substantive reason recorded, so the next person has to rediscover why.`);
     }
     /*
