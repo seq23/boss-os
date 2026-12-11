@@ -51,6 +51,7 @@ import {
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
 import { parkedWait } from "../../../shared/boss/backends/parkedWait.mjs";
+import { PAGE_PATH, todayLoopCounts, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { UNCLAIMED_ALLOWED_MS } from "../backends/claimDeadline";
 import { holdWords, untilWords } from "../backends/spent";
 import { roster, type EmployeeDutyRow, type EmployeeRow } from "../today/roster";
@@ -1419,6 +1420,14 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
     (openIncidents.results?.length ?? 0) > 0;
 
   const carried = loops.filter((l) => l.carried_from !== null).length;
+  /*
+   * THE OPEN LOOPS PAGE COUNTS HERE TOO (her ask 11 Dec 2026: Today said "Nothing is hanging" while Open Loops held
+   * 244 open rows). `open_loops` above is the older day-loops table; the list she keeps is `owner_open_loops`.
+   * The block is empty only when BOTH are.
+   */
+  const pageCounts = want("open_loops")
+    ? todayLoopCounts((await db.prepare(`SELECT id, owner, long_build, section, status FROM owner_open_loops WHERE status = 'open'`).all<Loop>()).results ?? [])
+    : { open: 0, yours: 0 };
 
   // ── Meetings, canon §15's fourth element and canon §40's unit of work ──
   const meetingsToday = (todaysMeetings.results ?? []).map((m) => ({
@@ -1728,8 +1737,9 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
         loops: loops.slice(0, 10),
         total: loops.length,
         carried_forward: carried,
+        page: { ...pageCounts, url: PAGE_PATH },
       },
-      isEmpty: loops.length === 0,
+      isEmpty: loops.length === 0 && pageCounts.open === 0,
     }),
     critical_alerts: () => ({
       content: {

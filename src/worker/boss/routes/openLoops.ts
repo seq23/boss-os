@@ -30,8 +30,10 @@ import { readSession } from "../auth";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
-import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
+import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { admitTask } from "../tasks/admit";
+import { readLoopScope } from "../openLoops/scopeRead";
+import { scopeRefusal } from "../../../shared/boss/openLoops/scope.mjs";
 import { appToken } from "../cron/githubApp";
 import { needsHer } from "../../../shared/boss/mail/noticeGate.mjs";
 
@@ -82,7 +84,9 @@ openLoops.get("/", async (c) => {
   const now = Date.now();
   const loops = await allLoops(c.env.DB, now - 30 * 86_400_000);
   const { waiting } = visibleLoops(loops);
-  return ok(c, { loops: loops.map((l) => ({ ...l, state: stateOf(l) })), waiting, names: await employeeNames(c.env.DB), today: dayIdInZone(now) });
+  const names = await employeeNames(c.env.DB);
+  // Each open row says why it is a repair item (moved back twice, no owner that exists), or nothing.
+  return ok(c, { loops: loops.map((l) => ({ ...l, state: stateOf(l), repair: repairReasons(l, names) })), waiting, names, today: dayIdInZone(now) });
 });
 
 openLoops.post("/", async (c) => {
@@ -107,6 +111,15 @@ openLoops.post("/", async (c) => {
       .bind(b!.finish_line.trim(), b!.next_step ?? null, now, same.id).run();
     return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(same.id).first(), deduped: true });
   }
+  /*
+   * ONLY A TRUE LOOP GETS A ROW (her ask 11 Dec 2026: "figuring out wtf goes in as a row"). A model reads the new
+   * row's meaning (`readLoopScope`): a standing rule goes to the rules registry, a same-day small task is just done.
+   * No reader answered: nothing is saved (503), never let in unread. A same-title refresh above is not a new row.
+   */
+  const scope = await readLoopScope(c.env, b!);
+  if (scope.status !== "ok") throw new AppError(503, "Could not check that this is an open loop", `Nothing was saved; try again in a minute (${scope.why}).`);
+  const refused = scopeRefusal(scope.kind, scope.reason);
+  if (refused) throw new AppError(422, refused.message, refused.hint);
   const id = newId("olp");
   // A row about the system's own work (a stopped job, a queue, an agent's run) is never filed as
   // hers, whoever posts it: it is the team's row, and overdue it becomes a repair (`systemRow`).
@@ -132,15 +145,18 @@ openLoops.put("/:id", async (c) => {
   for (const k of FIELDS) if (b && k in b) next[k] = typeof b[k] === "string" ? b[k].trim() || null : b[k];
   next.long_build = next.long_build ? 1 : 0;
   if (UNDATED_SECTIONS.includes(next.section)) next.next_date = null;
+  // Moving the suggested day or the deadline LATER counts once per edit; twice makes the row a repair item.
+  const pushed = pushedLater(row.next_date, next.next_date) || pushedLater(row.due_date, next.due_date);
+  next.date_pushes = Number(row.date_pushes ?? 0) + (pushed ? 1 : 0);
   const proof = proofPrProblem(next);
   if (proof) throw badRequest("That edit was not saved", proof);
   // "Bring back" reopens a parked row, and editing a closed row reopens it only when asked.
   if (b?.reopen === true) { next.status = "open"; next.closed_reason = null; next.closed_at = null; }
   await c.env.DB.prepare(
     `UPDATE owner_open_loops SET title = ?, finish_line = ?, next_step = ?, owner = ?, next_date = ?, business = ?, section = ?, blocked_by = ?,
-       proof_pr = ?, long_build = ?, due_date = ?, link = ?, status = ?, closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ?`,
+       proof_pr = ?, long_build = ?, due_date = ?, link = ?, status = ?, closed_reason = ?, closed_at = ?, date_pushes = ?, updated_at = ? WHERE id = ?`,
   ).bind(next.title, next.finish_line, next.next_step, next.owner, next.next_date, next.business, next.section, next.blocked_by,
-    next.proof_pr ?? null, next.long_build, next.due_date ?? null, next.link ?? null, next.status, next.closed_reason, next.closed_at, Date.now(), id).run();
+    next.proof_pr ?? null, next.long_build, next.due_date ?? null, next.link ?? null, next.status, next.closed_reason, next.closed_at, next.date_pushes, Date.now(), id).run();
   return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() });
 });
 

@@ -1,0 +1,10 @@
+export const LOOP_SCOPE: string;
+export type ScopeKind = "loop" | "rule" | "small_task";
+export const SCOPE_KINDS: readonly ScopeKind[];
+export const SCOPE_JSON: { readonly name: string; readonly schema: Record<string, unknown> };
+export const SCOPE_INSTRUCTION: string;
+export function scopeSource(b: Record<string, unknown> | null | undefined): string;
+export function parseScope(text: unknown): { kind: ScopeKind; reason: string } | null;
+export const PRIVATE_LOOP_BUSINESSES: readonly string[];
+export function isPrivateLoop(b: { business?: unknown } | null | undefined): boolean;
+export function scopeRefusal(kind: string, reason?: string): { message: string; hint: string } | null;

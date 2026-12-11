@@ -2,7 +2,7 @@
 export interface Loop {
   id: string; title: string; finish_line: string; next_step: string | null; owner: string; next_date: string | null;
   business: string; section: "not_finished" | "parked" | "proving" | "growth" | "decide"; status: "open" | "closed"; closed_reason: string | null; closed_at: number | null;
-  source: string; source_key: string | null; blocked_by: string | null; repair_for: string | null; proof_pr?: string | null; long_build?: number | boolean | null; due_date?: string | null; link?: string | null; state?: LoopState; created_at: number; updated_at: number;
+  source: string; source_key: string | null; date_pushes?: number | null; repair?: string[]; blocked_by: string | null; repair_for: string | null; proof_pr?: string | null; long_build?: number | boolean | null; due_date?: string | null; link?: string | null; state?: LoopState; created_at: number; updated_at: number;
 }
 export type LoopState = "open" | "parked" | "unproven" | "decide";
 export const STATES: readonly LoopState[];
@@ -49,3 +49,8 @@ export function rowsWaitingOn(loops: Loop[] | null | undefined, pr: string): Loo
 export function isLongBuild(loop: Partial<Loop> | null | undefined): boolean;
 export function inHerView(loop: Partial<Loop> | null | undefined): boolean;
 export function herView(loops: Loop[] | null | undefined): { hers: Loop[]; agent: Loop[] };
+export const REDATED_REPAIR_AT: number;
+export function pushedLater(before: unknown, after: unknown): boolean;
+export function repairReasons(loop: Partial<Loop> | null | undefined, names?: Record<string, string>): string[];
+export function todayLoopCounts(loops: Array<Partial<Loop>> | null | undefined): { open: number; yours: number };
+export function openLoopsSummary(c: { total?: number; carried_forward?: number; page?: { open?: number; yours?: number } } | null | undefined): string;

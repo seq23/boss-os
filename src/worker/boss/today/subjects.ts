@@ -54,6 +54,11 @@ export const WORK_SUBJECTS = new Set([
   "people",
   /** Things she wrote down and has not closed. §5.7. */
   "open_loops",
+  /**
+   * Her Open Loops list (11 Dec 2026). Her work only as the contract reads it: `trulyHers` keeps rows in her name
+   * that are not about the system's own work (a stopped job, an agent, a queue), so machinery never reaches here.
+   */
+  "owner_open_loops",
   /** Buyers and sellers her analyst surfaced for her to keep or reject. Her decision, not a queue. */
   "sourcing_candidates",
   /** Deals found in her own mailbox, awaiting her pairing. */
