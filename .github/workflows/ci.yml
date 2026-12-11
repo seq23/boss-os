@@ -276,10 +276,6 @@ jobs:
       # `--shard` splits the FILE list across the matrix; `--no-file-parallelism` keeps each shard
       # serial inside, because these suites share a miniflare per file and were never written to
       # run beside each other. Four shards, one runner each: the parallelism is between jobs.
-      - name: Repeated or noisy notices regression guard
-        if: matrix.shard == 1
-        run: npx vitest run tests/repeatedOrNoisyNotices.test.ts --no-file-parallelism
-
       - name: Unit and integration tests
         run: node scripts/ops/vitest-pool.mjs node --shard=${{ matrix.shard }}/4
 
