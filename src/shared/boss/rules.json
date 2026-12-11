@@ -198,7 +198,7 @@
     {
      "by": "code",
      "where": "~/bin/brief-gate.mjs",
-     "marker": "EXPERT_POV_MISSING"
+     "marker": "export const povProblem"
     }
    ]
   },
@@ -210,7 +210,7 @@
     {
      "by": "code",
      "where": "~/bin/brief-gate.mjs",
-     "marker": "CUSTOMER_POV_MISSING"
+     "marker": "CUSTOMER POV (her ask 4 Dec 2026"
     }
    ]
   },
@@ -1020,11 +1020,16 @@
   {
    "id": "meaning-not-phrasing",
    "checkpoint": "merge",
-   "rule": "Tests and checks judge meaning, never exact phrasing: assert what a thing means (the state, the number, that a reason is present), not the words it uses today; only safety texts (TEST, masking, legal lines) are pinned word for word.",
-   "words": "\"meaning and not exact phrasing\" these are the types of things that should be set up in my architecture (6 Dec 2026)",
+   "rule": "Tests and checks judge meaning and intent, never exact phrasing: assert what a thing means (the state, the number, that a reason is present), not the words it uses today; only safety texts (TEST, masking, legal lines) are pinned word for word. Gates on a PR description never stop a land on her words: a missing or oddly worded line warns, and land infers the proof.",
+   "words": "\"meaning and not exact phrasing\" these are the types of things that should be set up in my architecture (6 Dec 2026); \"its about intent not petty wording\" (11 Dec 2026)",
    "enforce": [
     {
      "by": "model"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "INTENT, NOT WORDING"
     }
    ]
   },
