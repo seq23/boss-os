@@ -43,6 +43,10 @@ describe("the Worker's scheduled() handler", () => {
     expect(five).toContain("runBossReaper(");
     expect(hourly).not.toContain("runBossReaper(");
     expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(5);
+    // The day's briefing guarantee rides the reaper (11 Dec 2026): after the reaper, whether or not the reaper threw.
+    const reaper = readFileSync(new URL("../src/worker/boss/backends/reap.ts", import.meta.url), "utf8");
+    const entry = /export async function reapSilentRuns\([\s\S]*?\n\}/.exec(reaper)?.[0] ?? "";
+    expect(entry).toMatch(/\} catch \(err\) \{[\s\S]*\n  await ensureTodaysBriefing\(env, now\)/);
   });
 
   /*

@@ -171,7 +171,7 @@ export async function suggestOwner(
  * Throws the same `AppError`s the route threw, so the HTTP behaviour is unchanged — they carry
  * their own status codes and are handled by the error middleware wherever they are raised.
  */
-export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string; researchQuestion?: string; chrome?: boolean }): Promise<AdmitResult> {
+export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string; researchQuestion?: string; chrome?: boolean; workerOwnsDispatch?: boolean }): Promise<AdmitResult> {
   if (!b?.title) throw badRequest("A task needs a title", "Send { title, lane, input }.");
   const lane = isLane(b.lane) ? b.lane : "ops";
   const input = b.input ?? {};
@@ -577,7 +577,7 @@ export async function admitTask(env: Env, b: AdmitInput, handoff?: { id: string;
 
   // A Queue retry can find the complete admission. A D1 failure rolls it all back.
   await env.DB.batch(writes);
-  if (queued) {
+  if (queued && !handoff?.workerOwnsDispatch) {
     const delayMs = b.not_before && b.not_before > now ? b.not_before - now : 0;
     await env.TASKS.send({ taskId: id, lane }, delayMs ? { delaySeconds: Math.ceil(delayMs / 1000) } : undefined);
   }

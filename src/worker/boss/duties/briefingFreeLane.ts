@@ -5,20 +5,14 @@ import { SECTION_SHAPES } from "./briefingSpec";
 import { deliverExecutiveReport, type DeliveredReport, type WrittenBy } from "./deliverReport";
 import { dayIdInZone } from "@shared/boss/timezone";
 import { newId } from "../lib/id";
+import { operatingStopped } from "../lib/operatingStop";
+import { materialiseDueDuties } from "./materialise";
+import { BRIEFING_DUTY, FREE_LANE_EVENT, FREE_LANE_RESUME_AFTER_MS, readBriefingMorning, withinBriefingRecoveryDay } from "./briefingMorning";
 
 /**
- * CAMILLE'S BRIEFING NEVER WAITS ON A SEAT OR A MAC (4 Dec 2026 rebuild, her yes to the redo plan).
- *
- * From 30 Nov to 4 Dec there was no Executive Intelligence Report. Claude's weekly limit ran to 06:59
- * Central on the 4th and Codex was out until 10 Dec, so every 04:00 run was parked "for the reset"
- * and then failed. Three patches to that wait (#653, #657, #674) never produced a report: patch twice,
- * rebuild. The rebuild is one rule, in two places:
- *
- *   - backends/claimDeadline.ts: a briefing nobody claims within `CLAIM_POLLS` of her Mac's polls is
- *     judged, whatever kept it (seat out, Mac silent, passed over);
- *   - backends/reap.ts: the judged briefing is written HERE, by the Worker, on the free Google lane
- *     the research rung already uses (research/grounded.ts: Gemini free tier with Google Search, one
- *     grounded call per section, only lines Google tied to a page kept, resumable from task_events).
+ * Morning recovery applies the same decision after seat failure, after reaping, and when there
+ * is no task at all. The grounded rung uses public section briefs and retains finished sections
+ * in task events when a Worker invocation needs to resume.
  *
  * Her model plan (4 Dec 2026): reading work starts on free Gemini. Nothing paid is ever called here.
  * NOTHING PRIVATE GOES TO THE FREE TIER: the ask is the sections' public briefs and the date. Her
@@ -31,10 +25,6 @@ import { newId } from "../lib/id";
 
 /** The dashboard table is built by the system from market data, never typed by a model, so it is not asked. */
 export const FREE_LANE_SECTIONS = SECTION_SHAPES.filter((s) => s.key !== "markets_dashboard");
-
-export const FREE_LANE_EVENT = "briefing_free_lane";
-/** A free-lane run whose Worker died is picked up again after this long (a cron runs at most 15 minutes). */
-export const FREE_LANE_RESUME_AFTER_MS = 20 * 60_000;
 
 export const FREE_LANE_WRITER: Omit<WrittenBy, "model"> = {
   kind: "cloud_rung",
@@ -122,13 +112,13 @@ export async function writeBriefingOnFreeLane(
 
   const dayId = dayIdInZone(now);
   const already = await env.DB
-    .prepare(`SELECT id FROM executive_reports WHERE day_id = ? AND status != 'failed' LIMIT 1`).bind(dayId)
+    .prepare(`SELECT id FROM executive_reports WHERE day_id = ? AND (status = 'complete' OR (status = 'partial' AND json_extract(written_by, '$.kind') = 'cloud_rung')) LIMIT 1`).bind(dayId)
     .first<{ id: string }>();
   if (already) return { state: "skipped", why: `today's report ${already.id} is already delivered` };
 
   const event = (detail: Record<string, unknown>) => env.DB
     .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,?,?)`)
-    .bind(newId("tev"), taskId, Date.now(), FREE_LANE_EVENT, JSON.stringify(detail)).run();
+    .bind(newId("tev"), taskId, now, FREE_LANE_EVENT, JSON.stringify(detail)).run();
   await env.DB.prepare(`UPDATE tasks SET status = 'running', error = NULL, finished_at = NULL WHERE id = ?`).bind(taskId).run();
   await event({ phase: "started", day_id: dayId });
 
@@ -141,14 +131,17 @@ export async function writeBriefingOnFreeLane(
     outcome = { state: "unavailable", why: err instanceof Error ? err.message : String(err) };
   }
 
-  if (outcome.state !== "done") {
+  const parsed = outcome.state === "done"
+    ? { report: reportFromGroundedPage(outcome.page, dayId, new Date(now).toISOString()), model: outcome.model }
+    : null;
+  if (!parsed || !(parsed.report.sections as unknown[]).length || !(parsed.report.sources as unknown[]).length) {
     const code = outcome.state === "stop" ? outcome.code : "BRIEFING_FREE_LANE_DOWN";
     const why = outcome.state === "stop"
       ? outcome.why
-      : `NAMED STOP [BRIEFING_FREE_LANE_DOWN] the free Google lane could not write the briefing: ${outcome.why}`;
+      : `NAMED STOP [BRIEFING_FREE_LANE_DOWN] the free Google lane could not write the briefing: ${outcome.state === "unavailable" ? outcome.why : "no sourced section was returned"}`;
     await deliverExecutiveReport(env, {
       taskId, runId: `free_${taskId}`, report: null, runStatus: "failed", now,
-      writtenBy: { ...FREE_LANE_WRITER, model: null },
+      writtenBy: { ...FREE_LANE_WRITER, model: null }, failureReason: why,
     }).catch(() => null);
     await env.DB.prepare(`UPDATE tasks SET status = 'failed', finished_at = ?, error = ? WHERE id = ?`).bind(now, why.slice(0, 900), taskId).run();
     await event({ phase: "stopped", code, why: why.slice(0, 400) });
@@ -156,13 +149,13 @@ export async function writeBriefingOnFreeLane(
     return { state: "stopped", code, why };
   }
 
-  const report = reportFromGroundedPage(outcome.page, dayId, new Date(now).toISOString());
+  const { report, model } = parsed;
   const out: { status?: "complete" | "partial" | "failed" } = {};
   const reportId = await deliverExecutiveReport(env, {
     taskId, runId: `free_${taskId}`, report, runStatus: "succeeded", now, out,
-    writtenBy: { ...FREE_LANE_WRITER, model: outcome.model },
+    writtenBy: { ...FREE_LANE_WRITER, model },
   });
-  const status = out.status ?? "partial";
+  const status = out.status ?? "failed";
   await env.DB.prepare(`UPDATE tasks SET status = ?, finished_at = ?, error = ? WHERE id = ?`)
     .bind(status === "failed" ? "failed" : "done", now, status === "failed" ? "The free-lane report did not pass the briefing's floor; the failed row says why." : null, taskId).run();
   await event({ phase: "delivered", report_id: reportId, status, sections: (report.sections as unknown[]).length, sources: (report.sources as unknown[]).length });
@@ -170,18 +163,66 @@ export async function writeBriefingOnFreeLane(
   return { state: "delivered", reportId, status };
 }
 
-/**
- * A free-lane run whose Worker invocation died mid-way: the task still reads `running`, its last
- * free-lane event is a start older than `FREE_LANE_RESUME_AFTER_MS`, and no seat run holds it. The
- * grounded rung keeps finished sections, so picking it up repeats no search.
- */
-export async function briefingFreeLaneToResume(env: Env, now = Date.now()): Promise<string | null> {
-  const row = await env.DB.prepare(
-    `SELECT t.id FROM tasks t
-      WHERE t.status = 'running' AND t.input LIKE '%"delivers":"executive_reports"%'
-        AND (SELECT MAX(e.ts) FROM task_events e WHERE e.task_id = t.id AND e.event = ?) BETWEEN ? AND ?
-        AND NOT EXISTS (SELECT 1 FROM backend_runs r WHERE r.task_id = t.id AND r.status = 'running')
-      ORDER BY t.created_at DESC LIMIT 1`,
-  ).bind(FREE_LANE_EVENT, now - 6 * 3_600_000, now - FREE_LANE_RESUME_AFTER_MS).first<{ id: string }>().catch(() => null);
-  return row?.id ?? null;
+const RECOVERY_LEASE = "briefing_morning_recovery";
+
+async function recordBriefingStop(env: Env, now: number, why: string, taskId?: string | null) {
+  await env.DB.prepare(
+    `INSERT INTO executive_reports (id, day_id, generated_at, task_id, status, summary)
+      VALUES (?, ?, ?, ?, 'failed', ?)
+      ON CONFLICT(day_id) DO UPDATE SET summary =
+        CASE WHEN executive_reports.summary IS NULL THEN excluded.summary
+             ELSE executive_reports.summary || ' ' || excluded.summary END
+      WHERE executive_reports.status = 'failed' AND
+            instr(COALESCE(executive_reports.summary, ''), excluded.summary) = 0`,
+  ).bind(newId("xrp"), dayIdInZone(now), now, taskId ?? null, why).run();
+}
+
+export async function recoverTodaysBriefing(
+  env: Env, now = Date.now(), run: typeof runGroundedResearch = runGroundedResearch,
+) {
+  const beforeLease = await readBriefingMorning(env, now);
+  if (beforeLease.decision.action === "none" || (beforeLease.decision.action === "nothing_lands" && !beforeLease.recordStop)) return;
+  // The reaper and tick can arrive together. D1 owns the lease, including across Worker isolates.
+  const token = newId("brf");
+  const lease = await env.DB.prepare(
+    `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
+     WHERE settings.updated_at <= ?`,
+  ).bind(RECOVERY_LEASE, token, now, now - FREE_LANE_RESUME_AFTER_MS).run();
+  if (!lease.meta.changes) return;
+  try {
+    if (await operatingStopped(env.DB)) return;
+    const { decision, task, recordStop } = await readBriefingMorning(env, now);
+    if (decision.action === "none") return;
+    if (decision.action === "nothing_lands") {
+      if (recordStop) await recordBriefingStop(env, now, decision.why, task?.id);
+      return;
+    }
+
+    if (decision.action === "seat_retry") {
+      const retry = await materialiseDueDuties(env, now, BRIEFING_DUTY);
+      if (retry.fired.some((entry) => entry.task_id)) return;
+      // An intake miss must never strand the recovery on the seat path.
+    }
+
+    let taskId = task?.id;
+    if (!taskId) {
+      const materialised = await materialiseDueDuties(env, now, BRIEFING_DUTY, "briefing_free_lane");
+      taskId = materialised.fired[0]?.task_id ?? undefined;
+      if (!taskId) {
+        const why = materialised.skipped.map((x) => x.reason).join(", ") || "no briefing task was admitted";
+        await recordBriefingStop(env, now, `The briefing task could not be admitted: ${why}.`);
+        await logEvent(env.DB, { level: "error", scope: "duties", event: "briefing_recovery_not_admitted", entityId: BRIEFING_DUTY, detail: { why } });
+        return;
+      }
+    }
+    return await writeBriefingOnFreeLane(env, taskId, now, run);
+  } finally {
+    await env.DB.prepare(`UPDATE settings SET updated_at = 0 WHERE key = ? AND value = ?`).bind(RECOVERY_LEASE, token).run();
+  }
+}
+
+/** Keep the scheduled guarantee independent of the normal duty clock and queue drain. */
+export async function ensureTodaysBriefing(env: Env, now = Date.now(), run?: typeof runGroundedResearch) {
+  if (withinBriefingRecoveryDay(now)) return recoverTodaysBriefing(env, now, run);
 }

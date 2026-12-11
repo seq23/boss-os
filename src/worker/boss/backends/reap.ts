@@ -1,14 +1,14 @@
-import { briefingFreeLaneToResume, writeBriefingOnFreeLane } from "../duties/briefingFreeLane";
+import { ensureTodaysBriefing, recoverTodaysBriefing } from "../duties/briefingFreeLane";
 import type { Env } from "../env";
 import { audit } from "../lib/audit";
 import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
 import { macLastSeen } from "../queue/freeRung";
 import {
-  MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS, claimChances, morningWork, unclaimedReason, unclaimedSentence, waitedFrom,
+  MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS, REAP_FLOOR_MS, silenceAllowedMs, claimChances, morningWork, unclaimedReason, unclaimedSentence, waitedFrom,
 } from "./claimDeadline";
 
-export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS } from "./claimDeadline";
+export { MORNING_CLAIM_ALLOWED_MS, UNCLAIMED_ALLOWED_MS, REAP_FLOOR_MS, silenceAllowedMs } from "./claimDeadline";
 
 /**
  * A RUN THE MACHINE CLAIMED AND NEVER REPORTED IS A FAILURE, AND IT IS SAID SO.
@@ -105,9 +105,6 @@ export function requeuesUnclaimed(run: { task_id: string | null; input?: string 
   return Number(run.task_attempts ?? 0) < UNCLAIMED_REQUEUE_STARTS;
 }
 
-/** Never reap a run younger than this, whatever it asked for. */
-export const REAP_FLOOR_MS = 60 * 60 * 1000;
-
 export interface SilentRun {
   id: string;
   task_id: string | null;
@@ -127,13 +124,6 @@ export interface SilentRun {
   /** The task's own status and starts (tasks.attempts), read for the one requeue. */
   task_status?: string | null;
   task_attempts?: number | null;
-}
-
-/** How long a run may stay silent after its claim before it is a failure. */
-export function silenceAllowedMs(requested: string | null | undefined): number {
-  let asked = 0;
-  try { asked = Number(JSON.parse(requested ?? "{}")?.max_seconds ?? 0); } catch { asked = 0; }
-  return Math.max(REAP_FLOOR_MS, (Number.isFinite(asked) ? asked : 0) * 2 * 1000);
 }
 
 /**
@@ -160,7 +150,28 @@ export function isUnclaimed(
   return unclaimedReason(run, macSeenAt, now) !== null;
 }
 
+/*
+ * THE MORNING'S FLOOR RIDES THE REAPER (11 Dec 2026, Camille's briefing late for the morning email). The reaper already
+ * runs on the five-minute tick, behind the operations stop, in its own waitUntil; the guarantee that today's briefing
+ * lands (ensureTodaysBriefing: the shared morning decision, the free lane as the floor, a duty that never fired
+ * included) runs right after it on that same tick. A reaper that throws never stops the guarantee, and the guarantee
+ * never hides the reaper's own failure. The tick wiring itself (src/worker/index.ts) is the owner's guard file.
+ */
 export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ examined: number; reaped: string[] }> {
+  let reaped: { examined: number; reaped: string[] } | undefined;
+  let reapError: unknown = null;
+  try {
+    reaped = await reapRuns(env, now);
+  } catch (err) {
+    reapError = err;
+  }
+  await ensureTodaysBriefing(env, now).catch((err) => console.error("boss briefing recovery failed", err));
+  if (!reaped) throw reapError;
+  return reaped;
+}
+
+/** The reaper alone: fails or re-queues runs that went silent or were never claimed. The tick calls reapSilentRuns. */
+export async function reapRuns(env: Env, now = Date.now()): Promise<{ examined: number; reaped: string[] }> {
   const rows = await env.DB
     .prepare(
       `SELECT r.id, r.task_id, r.backend_id, r.claimed_by, r.claimed_at, r.started_at, r.claimable_from, r.requested, t.lane, t.input, t.status AS task_status, t.attempts AS task_attempts,
@@ -179,9 +190,7 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
   const macSeenAt = (rows.results ?? []).some((r) => r.claimed_at === null) ? await macLastSeen(env) : null;
 
   const reaped: string[] = [];
-  /** The newest briefing task reaped on this tick: the free lane writes it. */
-  let briefingTask: string | null = null;
-  let briefingStartedAt = 0;
+  let briefingReaped = false;
   for (const run of rows.results ?? []) {
     const neverClaimed = run.claimed_at === null;
     const reason = neverClaimed ? unclaimedReason(run, macSeenAt, now) : null;
@@ -202,24 +211,31 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
       : `${run.claimed_by ?? "a device"} claimed this run ${hours} hour${hours === 1 ? "" : "s"} ago and never reported. ` +
         "The runner most likely stopped with the machine; the work did not happen.";
     const statements = [
-      env.DB.prepare(`UPDATE backend_runs SET status = 'failed', finished_at = ?, error = ? WHERE id = ? AND status = 'running' AND finished_at IS NULL`)
-        .bind(now, error, run.id),
+      env.DB.prepare(`UPDATE backend_runs SET status = 'failed', finished_at = ?, error = ? WHERE id = ? AND status = 'running' AND finished_at IS NULL AND claimed_at IS ?`)
+        .bind(now, error, run.id, run.claimed_at),
     ];
     if (run.task_id && requeue) {
       statements.push(
-        env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ? AND status IN ('queued','running')`)
+        env.DB.prepare(`UPDATE tasks SET status = 'queued', error = NULL, finished_at = NULL WHERE id = ? AND status IN ('queued','running') AND changes() > 0`)
           .bind(run.task_id),
-        env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'requeued',?)`)
+        env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, ?, ?, 'requeued', ? WHERE changes() > 0`)
           .bind(newId("tev"), run.task_id, now, JSON.stringify({ by: "reaper", run_id: run.id, reason, why: error })),
       );
     } else if (run.task_id) {
       statements.push(
-        env.DB.prepare(`UPDATE tasks SET status = 'failed', finished_at = COALESCE(finished_at, ?), error = ? WHERE id = ? AND status IN ('queued','running')`)
+        env.DB.prepare(`UPDATE tasks SET status = 'failed', finished_at = COALESCE(finished_at, ?), error = ? WHERE id = ? AND status IN ('queued','running') AND changes() > 0`)
           .bind(now, error, run.task_id),
       );
     }
-    await env.DB.batch(statements);
-    if (run.task_id && requeue) {
+    const briefing = morningWork(run.input) && run.task_id;
+    if (briefing) {
+      statements.push(env.DB.prepare(
+        `INSERT INTO task_events (id, task_id, ts, event, detail) SELECT ?, ?, ?, 'briefing_seat_reaped', ? WHERE changes() > 0`,
+      ).bind(newId("tev"), run.task_id, now, JSON.stringify({ why: error, run_id: run.id })));
+    }
+    const [updated, taskUpdated] = await env.DB.batch(statements);
+    if (!updated?.meta.changes) continue;
+    if (run.task_id && requeue && taskUpdated?.meta.changes) {
       // A queue that refuses the message leaves no task reading `queued` with nothing behind it: it is failed as before.
       await env.TASKS.send({ taskId: run.task_id, lane: run.lane ?? "ops" }).catch(async (err) => {
         const why = `${error.replace(/ It is queued again for one more go\.$/, " The work did not happen.")} The queue refused the retry (${err instanceof Error ? err.message : String(err)}).`;
@@ -227,7 +243,7 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
       });
     }
     reaped.push(run.id);
-    if (morningWork(run.input) && run.task_id && (briefingTask === null || run.started_at >= briefingStartedAt)) { briefingTask = run.task_id; briefingStartedAt = run.started_at; }
+    if (briefing) briefingReaped = true;
     await audit(env.DB, {
       actor: "system", lane: run.lane ?? "ops", entityType: "backend_run", entityId: run.id,
       action: neverClaimed ? "backend_run_never_claimed" : "backend_run_reaped",
@@ -244,18 +260,6 @@ export async function reapSilentRuns(env: Env, now = Date.now()): Promise<{ exam
       },
     }).catch(() => {});
   }
-  /*
-   * THE JUDGED BRIEFING IS WRITTEN ON THE FREE GOOGLE LANE, NOT RE-QUEUED FOR A SEAT (4 Dec 2026
-   * rebuild, duties/briefingFreeLane.ts). The newest reaped briefing is written once, after every
-   * failure is recorded; a free-lane run whose Worker died is picked up on a later tick.
-   */
-  const pending = briefingTask ?? await briefingFreeLaneToResume(env, now);
-  if (pending) {
-    const free = await writeBriefingOnFreeLane(env, pending, now).catch((err) => ({ state: "stopped" as const, code: "BRIEFING_FREE_LANE_DOWN", why: err instanceof Error ? err.message : String(err) }));
-    await logEvent(env.DB, {
-      level: free.state === "stopped" ? "error" : "info", scope: "backends", event: "reaped_briefing_free_lane",
-      entityId: "duty_exec_intel", detail: { task_id: pending, ...free },
-    }).catch(() => {});
-  }
+  if (briefingReaped) await recoverTodaysBriefing(env, now);
   return { examined: rows.results?.length ?? 0, reaped };
 }

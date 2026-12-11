@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { all, insertTask, row, stubFetch } from "./helpers";
 import {
-  FREE_LANE_SECTIONS, briefingFreeLaneToResume, freeLaneInstruction, reportFromGroundedPage, writeBriefingOnFreeLane,
+  FREE_LANE_SECTIONS, freeLaneInstruction, reportFromGroundedPage, writeBriefingOnFreeLane,
 } from "../../src/worker/boss/duties/briefingFreeLane";
 import { groundedSections, type GroundedOutcome } from "../../src/worker/boss/research/grounded";
 
@@ -134,11 +134,4 @@ describe("writeBriefingOnFreeLane", () => {
     expect(called).toBe(0);
   });
 
-  it("a free-lane run whose Worker died is found again after 20 minutes, not before", async () => {
-    const task = await briefingTask();
-    await env.DB.prepare(`UPDATE tasks SET status = 'running' WHERE id = ?`).bind(task).run();
-    await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES ('tev_fl1', ?, ?, 'briefing_free_lane', '{"phase":"started"}')`).bind(task, at(4, 25)).run();
-    expect(await briefingFreeLaneToResume(env as never, at(4, 40))).toBeNull();
-    expect(await briefingFreeLaneToResume(env as never, at(4, 46))).toBe(task);
-  });
 });

@@ -311,7 +311,7 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
   const slotsInPlist = [...agentBlock.matchAll(/<key>Hour<\/key><integer>(\d+)<\/integer><key>Minute<\/key><integer>(\d+)<\/integer>/g)].map((m) => `${m[1]}:${m[2]}`);
   if (slotsInCode.length === 0) problems.push("routes/today.ts has no MAC_CLAIM_SLOTS_CT, so a failed run cannot name its retry time.");
   else if (slotsInCode.join(",") !== slotsInPlist.join(",")) problems.push(`The retry slots the screen names (${slotsInCode.join(", ")}) are not the boss-agent's launchd slots (${slotsInPlist.join(", ")}).`);
-  if (!/retryFailedBriefing\(/.test(F.deliver) || !/materialiseDueDuties\(env, now, "duty_exec_intel"\)/.test(F.deliver)) problems.push("deliverReport.ts does not re-queue a failed morning.");
+  if (!/readBriefingMorning\(env, now\)/.test(F.deliver)) problems.push("deliverReport.ts does not read the shared recovery decision on failure.");
   if (!/local_hour = 6,\s*local_minute = 0/.test(F.migration)) problems.push("Migration 0257 does not move the duty to 06:00 Central.");
   // 21 Nov 2026 (the Mac's day: morning work done by 06:30 with twice its worst runtime to spare): 04:00.
   if (!/SET local_hour = 4, local_minute = 0, [^;]*WHERE id = 'duty_exec_intel'/.test(F.macDay)) problems.push("Migration 0373 does not move the briefing duty to 04:00 Central.");
@@ -370,7 +370,7 @@ async function selfTest() {
     { name: "a five-minute tick with no duty clock is caught", input: { ...good, files: { ...good.files, tick: good.files.tick.replace("runBossDutyClock(toBossEnvForCron(env), now.getTime())", "Promise.resolve({ fired: [] })") } }, expect: 1 },
     { name: "a five-minute drain on the tick's stale clock is caught", input: { ...good, files: { ...good.files, tick: good.files.tick.replace("drainBossTasks(env, new Date())", "drainBossTasks(env, now)") } }, expect: 1 },
     { name: "an hourly tick that materialises duties again is caught", input: { ...good, files: { ...good.files, tick: good.files.tick.replace("runBossDuties(toBossEnvForCron(env), now.getTime())", "runBossDutyClock(toBossEnvForCron(env), now.getTime())") } }, expect: 1 },
-    { name: "a delivery that stopped re-queuing a failed morning is caught", input: { ...good, files: { ...good.files, deliver: good.files.deliver.replace(/retryFailedBriefing\(/g, "noRetry(") } }, expect: 1 },
+    { name: "a delivery that lost the shared recovery decision on failure is caught", input: { ...good, files: { ...good.files, deliver: good.files.deliver.replace(/readBriefingMorning\(/g, "noRecovery(") } }, expect: 1 },
     { name: "the standard cut to three headlines fails the floor", input: { ...good, standards: { ...good.standards, standard: (() => { const f = clone(good.standards.standard); const t = f.sections.find((x) => x.key === "top_5_headlines"); t.items = t.items.slice(0, 3); return f; })() } }, expect: 1 },
     { name: "the standard cut to fifteen sources fails the floor", input: { ...good, standards: { ...good.standards, standard: { ...good.standards.standard, sources: good.standards.standard.sources.slice(0, 15) } } }, expect: 1 },
     { name: "the standard with its reasoning cut to a sentence fails the floor", input: { ...good, standards: { ...good.standards, standard: (() => { const f = clone(good.standards.standard); for (const h of f.sections.find((x) => x.key === "top_5_headlines").items) h.why_it_matters = String(h.why_it_matters).slice(0, 400); return f; })() } }, expect: 1 },

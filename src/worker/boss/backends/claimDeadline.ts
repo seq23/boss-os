@@ -148,20 +148,20 @@ export function unclaimedSentence(
     : "since it was parked";
   const head = `No device claimed this run in the ${waited(now - startedAt)} ${since} (${claimChances(startedAt, now)} chances to claim it). ${seen}`;
   if (reason === "passed_over") {
-    return `${head} The claimer on her Mac (com.seq.boss-agent-poll) is polling but not taking this work; it is written on the free Google lane instead.`;
+    return `${head} The claimer on her Mac (com.seq.boss-agent-poll) is polling but not taking this work. The morning recovery checks whether the free Google lane still has time.`;
   }
   if (reason === "seat_out") {
     const note = hold?.reason ? ` (${hold.reason.trim().slice(0, 160)})` : "";
     if (hold?.kind === "device") {
-      return `${head} ${hold.seat ?? "Its seat"} cannot be worked by her Mac right now${note}; it is written on the free Google lane instead.`;
+      return `${head} ${hold.seat ?? "Its seat"} cannot be worked by her Mac right now${note}. The morning recovery checks whether the free Google lane still has time.`;
     }
     if (hold?.seat) {
-      return `${head} ${hold.seat}'s plan is out of usage${note}; it is written on the free Google lane instead.`;
+      return `${head} ${hold.seat}'s plan is out of usage${note}. The morning recovery checks whether the free Google lane still has time.`;
     }
-    return `${head} Every seat that writes it is out of usage${note}; it is written on the free Google lane instead.`;
+    return `${head} Every seat that writes it is out of usage${note}. The morning recovery checks whether the free Google lane still has time.`;
   }
   if (reason === "mac_silent") {
-    return `${head} Her Mac did not check for work in that time; it is written on the free Google lane instead.`;
+    return `${head} Her Mac did not check for work in that time. The morning recovery checks whether the free Google lane still has time.`;
   }
   return `${head} ${dayLongCause(startedAt, macSeenAt)} ${requeued ? "It is queued again for one more go." : "The work did not happen."}`;
 }
@@ -178,4 +178,14 @@ export function dayLongCause(from: number, macSeenAt: number | null): string {
   if (macSeenAt === null) return "Nothing on record shows a device ever asking for work, so nothing was there to claim it.";
   if (macSeenAt >= from) return "Her Mac asked for work while this was claimable and did not take it (com.seq.boss-agent-poll passed it over).";
   return "Her Mac did not ask for work at any time while this was claimable.";
+}
+
+/** Never reap a run younger than this, whatever it asked for. */
+export const REAP_FLOOR_MS = 60 * 60 * 1000;
+
+/** How long a run may stay silent after its claim before it is a failure. */
+export function silenceAllowedMs(requested: string | null | undefined): number {
+  let asked = 0;
+  try { asked = Number(JSON.parse(requested ?? "{}")?.max_seconds ?? 0); } catch { asked = 0; }
+  return Math.max(REAP_FLOOR_MS, (Number.isFinite(asked) ? asked : 0) * 2 * 1000);
 }

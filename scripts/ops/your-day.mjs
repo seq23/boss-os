@@ -42,6 +42,9 @@
  *   npm run your-day -- --dry-run    # print what would be sent, send nothing
  *   npm run your-day -- --preview <dir>   # write the HTML and text to <dir>, send nothing
  */
+import { BRIEFING_CAP_MINUTE, morningMinute, morningTime } from "../../src/shared/boss/briefing/morning.mjs";
+export { BRIEFING_CAP } from "../../src/shared/boss/briefing/morning.mjs";
+
 import { startedBySystem } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { doneForYou, failedDoneLine, jobFamily, jobName, splitRepeats, fixJobsToOpen, answeredUnderneath, withinShowings } from "../../src/shared/boss/mail/morningMemory.mjs";
@@ -579,7 +582,7 @@ export function briefingFull(briefing) {
 
 /** Today's executive report has landed (Camille files it at about 07:10 Central). */
 export function briefingReady(briefing, today) {
-  return Boolean(briefing && briefing.for_day === today && (briefing.headline || briefing.summary || (briefing.sections ?? []).length));
+  return Boolean(briefing && briefing.status !== "failed" && briefing.for_day === today && (briefing.headline || briefing.summary || (briefing.sections ?? []).length));
 }
 
 /**
@@ -590,6 +593,7 @@ export function briefingReady(briefing, today) {
 export function briefingLateLine(briefing, now, tz = null) {
   const by = Number(briefing?.arriving_by);
   if (Number.isFinite(by) && by > now) return `Briefing late, arriving by ${timeOf(by, tz)}. It will be on your Today page.`;
+  if (briefing?.recovery_why) return `Briefing late. ${briefing.recovery_why}`;
   return "Briefing late: no run is on its way right now, so it may not arrive today. The team is fixing it.";
 }
 
@@ -603,9 +607,6 @@ export function briefingBelowLine(briefing) {
   return `Best attempt today, below the usual standard: ${first.replace(/^Below the standard today:\s*/, "").replace(/\.$/, "")}.`;
 }
 
-/** The latest the morning email waits for Camille's briefing: 07:45 Central. */
-export const BRIEFING_CAP = Object.freeze({ hour: 7, minute: 45 });
-
 /**
  * THE TIMING RULE (coordinator finding, 23 Oct 2026: the report lands about 07:10, the email went at
  * 06:40 and could never carry it). From 06:40 the run waits for today's report and sends the moment
@@ -617,9 +618,8 @@ export function briefingDecision(briefing, now, { inProgress = true } = {}) {
   if (briefingReady(briefing, today)) return "send";
   // Nobody is writing it (13 Nov 2026: the report's job had stopped at 06:10, out of usage, and the
   // email waited an hour for a briefing that could not land): send now, as at the cap.
-  if (!inProgress) return "send_late";
-  const p = parts(now);
-  return p.hour * 60 + p.minute >= BRIEFING_CAP.hour * 60 + BRIEFING_CAP.minute ? "send_late" : "wait";
+  if (!(briefing?.recovery_pending ?? inProgress)) return "send_late";
+  return morningMinute(now) >= BRIEFING_CAP_MINUTE ? "send_late" : "wait";
 }
 
 /**
@@ -1831,7 +1831,10 @@ async function main() {
   const toldFile = path.join(SENT_DIR, "told.json");
   let told = { decide: {}, done: [] }; try { told = { ...told, ...JSON.parse(fs.readFileSync(toldFile, "utf8")) }; } catch { /* first run */ }
   const data = { ...(await read(api, Date.now())), told };
-  const decision = briefingDecision(data.briefing, Date.now(), { inProgress: briefingInProgress(data.tasks, Date.now()) });
+  const briefingNow = Date.now();
+  const decision = briefingDecision(data.briefing, briefingNow, {
+    inProgress: briefingInProgress(data.tasks, briefingNow),
+  });
   /*
    * THE WAIT IS THE NEXT TICK, NEVER A SLEEP (13 Nov 2026: the 06:40 run slept an hour inside the
    * runner, holding the 07:50 safety tick behind it). While the briefing is still being written this
@@ -1839,7 +1842,7 @@ async function main() {
    * asks again; duty-run.sh reads NOT_YET as "not a run", so nothing is recorded as sent or failed.
    */
   if (decision === "wait" && !DRY && !PREVIEW && !NOW_WAIT) {
-    console.log(`NAMED WAIT [BRIEFING_NOT_IN] today's briefing is still being written; the next tick sends the morning email (07:45 Central at the latest).`);
+    console.log(`NAMED WAIT [BRIEFING_NOT_IN] today's briefing is still being written; the next tick sends the morning email (${morningTime(BRIEFING_CAP_MINUTE)} at the latest).`);
     process.exit(NOT_YET);
   }
   const now = Date.now();
@@ -1860,7 +1863,7 @@ async function main() {
   }
   if (DRY) { console.log(`--- ${email.subject}\n${email.text}\n${email.problems.length ? `HELD: ${email.problems.join("; ")}` : ""}`); return; }
 
-  if (decision === "send_late") await fixJob(api, "Camille's briefing was late for the morning email", `today's executive report had not landed by 07:45 Central, so Simone's morning email (scripts/ops/your-day.mjs) went without it. Find why the briefing duty ran late and fix it at source.`);
+  if (decision === "send_late") await fixJob(api, "Camille's briefing was late for the morning email", `today's executive report had not landed by ${morningTime(BRIEFING_CAP_MINUTE)}, so Simone's morning email (scripts/ops/your-day.mjs) went without it. Find why the briefing duty ran late and fix it at source.`);
   if (email.dropped.length) await fixJob(api, "A morning-email section wrote a line that is not plain", `Simone's morning email dropped these lines because they failed the plain-email check (src/shared/boss/mail/plain.mjs lineProblems): ${email.dropped.join(" | ")}. Fix the producer that wrote them (~/.boss-os/morning/<section>.json, src/shared/boss/mail/morning.mjs).`);
   // Every task that failed since yesterday is the team's to fix (its done line says so).
   const failMarks = path.join(SENT_DIR, "failed-told.json");
