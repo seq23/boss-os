@@ -8,6 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { EMAIL_MAP, RUNS_SHORT, centralClock, countLine, macLine, summaryLine, summaryParts } from "../src/client/boss/pages/EmailMap";
 import { plainWhere } from "../src/client/boss/pages/Team";
+import { softMax } from "../scripts/lib/soft-limit.mjs";
 
 describe("the Email Map's numbers add up", () => {
   it("every row is in exactly one part, and the parts make the one total", () => {
@@ -45,7 +46,11 @@ describe("one email, one description, on both pages", () => {
   });
 
   it("every card title is a short name and every runs place has plain words", () => {
-    for (const r of EMAIL_MAP.rows) expect(r.name.length, r.id).toBeLessThanOrEqual(40);
+    // A title's length is our own text: a warning near 45 characters, never a failure (no-petty-tests).
+    for (const r of EMAIL_MAP.rows) {
+      expect(r.name.trim(), r.id).not.toBe("");
+      softMax(`Email Map card title ${r.id}`, r.name.length, 45); // 40 today at most: 10%+ cushion
+    }
     for (const key of Object.keys(EMAIL_MAP.runs)) expect(RUNS_SHORT[key], key).toBeTruthy();
   });
 

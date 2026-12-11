@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../src/shared/boss/businessMap.mjs", async (orig) => (await import("./t2rLiveMap")).t2rLive(await orig()));
 import worker from "../../src/worker/boss/index";
 import { apiJson, row } from "./helpers";
+import { softMax, softMin } from "../../scripts/lib/soft-limit.mjs";
 import { dailyCap, pauseReason, refusal, DAY_MS } from "../../src/worker/boss/outreach/brakes";
 import { bouncedAddress, type ReplyMeaning } from "../../src/worker/boss/outreach/classify";
 import { composeEmail, footerCompany, UMBRELLA_COMPANY, UMBRELLA_CONTACT } from "../../src/worker/boss/outreach/compose";
@@ -1248,11 +1249,14 @@ describe("the Industry Guides read like a person, signed S.L. Taylor (owner, 16 
           const signature = `S.L. Taylor\nThe Industry Guides\n${b.domain}`;
           expect(m.body, at).toContain(`\n\n${signature}\n\n--\n`);
           const n = wordsBeforeSignature(m.body, signature);
-          expect(n, `${at}: ${n} words`).toBeGreaterThanOrEqual(60);
+          expect(n, `${at}: a body before the signature`).toBeGreaterThan(0);
+          // 60-110 words is our own template's target, not hers or an outside limit: a warning, never a
+          // failure (no-petty-tests). "Stands alone" is held below by what the words say.
           // The one longer step: the senior seat's day 4 carries the owner's approved price line verbatim
           // (16 Oct 2026: term and move-in fee included), which the 110-word template cannot hold.
-          const ceiling = b.seat && pitch === "A" && step === 1 ? 125 : 110;
-          expect(n, `${at}: ${n} words`).toBeLessThanOrEqual(ceiling);
+          const ceiling = b.seat && pitch === "A" && step === 1 ? 125 : 120; // 106 today at most: 10%+ cushion past the 110 target
+          softMin(`${at} words`, n, 60);
+          softMax(`${at} words`, n, ceiling);
           const message = m.body.slice(0, m.body.indexOf(`\n\n${signature}`));
           expect(message, at).not.toMatch(/Reply\s+"yes"/i);
           expect(message, at).not.toMatch(/featured listing/i);

@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 import { jobFamily, firstSentence, fixJobsToOpen, thinDecideLine } from "../src/shared/boss/mail/morningMemory.mjs";
+import { softMax } from "../scripts/lib/soft-limit.mjs";
 
 const MON = Date.parse("2026-10-26T12:15:00Z");
 const TUE = Date.parse("2026-10-27T12:15:00Z");
@@ -39,7 +40,9 @@ describe("a Decide item she has already seen is one thin line", () => {
     // 18 Nov 2026: the carried line is a preview: whose turn, which way the days run, and its links.
     const line = day2.text.split("\n").find((l) => l.startsWith("- Answer Ken Example"))!;
     expect(line).toMatch(/Your turn: they've waited 12 days\..*Open ›: https:\/\//);
-    expect(thinDecideLine(lpDecide, "2026-10-26", TUE)!.length).toBeLessThan(120);
+    const thin = thinDecideLine(lpDecide, "2026-10-26", TUE)!;
+    expect(thin).toMatch(/^Still yours to answer: .+ · \d+ days?$/); // one line: who, and how long
+    softMax("thin Decide line characters", thin.length, 120); // our own words: a warning, never a failure
     expect(day2.html).toContain("Still yours to answer");
     expect(day2.digest.still_yours).toHaveLength(1);
     // The thin line keeps the person's key, so the third-reminder rule can count it (6 Nov 2026).

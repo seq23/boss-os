@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { all, apiJson, uid } from "./helpers";
 import { buildPrompt } from "../../src/worker/boss/queue/consumer";
 import { loadFirmNotices, renderNotices } from "../../src/worker/boss/prompt/notices";
+import { softMin } from "../../scripts/lib/soft-limit.mjs";
 
 /**
  * FIRMWIDE NOTICES — and the only assertion that matters: they reach the words a model is given.
@@ -39,8 +40,9 @@ describe("firmwide notices", () => {
     expect(text).not.toContain("west peek productions");
     for (const n of notices) {
       expect(n.title.trim().length).toBeGreaterThan(10);
-      // Long enough to be actionable prose rather than a slogan.
-      expect(n.body.trim().length).toBeGreaterThan(120);
+      // Actionable prose rather than a slogan: a body is required; its length is our own text, so a warning.
+      expect(n.body.trim()).not.toBe("");
+      softMin(`firm notice ${n.title} body characters`, n.body.trim().length, 120);
       expect(n.author.trim()).toBeTruthy();
       expect(Number.isFinite(n.created_at)).toBe(true);
     }

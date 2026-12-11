@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { all, api, apiJson, insertTask, row } from "./helpers";
 import { TIER_1_TRIGGERS, compilePacket, detectTriggers, scorePacket } from "../../src/worker/boss/prompt/compile";
 import { PEDESTAL_NAMES } from "../../src/worker/boss/routes/prompt";
+import { softMax } from "../../scripts/lib/soft-limit.mjs";
 
 /**
  * Phase 17 — Prompt Intelligence and the Mastery Lens Bench.
@@ -26,7 +27,7 @@ describe("Phase 17 — the bench", () => {
     const { status, body } = await apiJson("/api/prompt/lenses");
     expect(status).toBe(200);
     expect(body.data.lenses.length).toBeGreaterThanOrEqual(15);
-    expect(body.data.lenses.length).toBeLessThanOrEqual(20);
+    softMax("seeded prompt lenses", body.data.lenses.length, 21); // 18 today; our own list: a warning, never a failure
     expect(body.data.categories.length).toBeGreaterThanOrEqual(6);
 
     for (const lens of body.data.lenses) {
