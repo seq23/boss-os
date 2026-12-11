@@ -60,7 +60,7 @@ export function OpenLoops() {
       <p className="brain-hint">Everything approved but not finished. A loop closes on the real outcome (live, selling, in store), then it moves to the Scorecard.</p>
 
       {repairs.length > 0 && (
-        <details className="brain-expander loops-repairs" data-testid="open-loops-repairs">
+        <details className="brain-expander" data-testid="open-loops-repairs">
           <summary>To repair ({repairs.length}) · Show ▾</summary>
           <p className="brain-hint">Each was moved back twice or has no owner that exists. Split it, unblock it, give it an owner or close it.</p>
           <ul className="schedule-list">{repairs.map((l) => <li key={l.id}>{l.title} ({ownerWords(l.owner, data.names)}): {l.repair!.join("; ")}.</li>)}</ul>
