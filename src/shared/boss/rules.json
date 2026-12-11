@@ -765,7 +765,7 @@
     }
    ],
    "checkpoint": "reply",
-   "rule": "When she asks for something already planned or queued (a build that starts on merge, a step a script is already waiting to run), say so in one line, with when it happens and why, instead of rushing it; push back is allowed. Doing it early only when that really gets it done sooner and safely. (her words 11 Dec 2026: \"why didnt u just push back and tell u had planned to queue it that is allowed u know\")"
+   "rule": "Push back is allowed on anything she asks: when it is already planned or queued (a build that starts on merge, a step a script is waiting to run), or when a better way exists, say so in one line with when, why and the better way, instead of rushing or obeying blindly. She says when she is using her final say; then it is done her way, no more push back. (her words 11 Dec 2026: \"why didnt u just push back and tell u had planned to queue it that is allowed u know\"; \"ur allowed to pushback and i will tell u if im invoking my final say so and forcing u to do something\")"
   },
   {
    "id": "map-and-brains",
