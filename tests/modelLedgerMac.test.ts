@@ -288,3 +288,69 @@ describe("the two-key pool's rules (her ask 9 Dec 2026: her own $200 key and Wes
     expect((await withoutKeyAtCap(env, NOW)).ANTHROPIC_API_KEY).toBeUndefined();
   });
 });
+
+// This suite is also run from the immutable published snapshot by model-ledger-proof.mjs.
+describe("configured Mac limits", () => {
+  const configured = (totalCents: number, stopCents = 30000, warnCents = 25000) => ({
+    get: async () => ({ month: ledgerMonth(NOW), totalCents, enforced: true, stopCents, warnCents }),
+    post: async () => ({}),
+  });
+  it("lower stop", async () => {
+    expect(await macLedger({}, { api: configured(10000, 10000, 5000), paths, now: () => NOW }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_CAP", from: "boss-os" });
+  });
+  it("higher stop", async () => {
+    for (const [total, allow] of [[20000, true], [29999, true], [30000, false]] as const) {
+      expect(await macLedger({}, { api: configured(total), paths, now: () => NOW }).gate()).toMatchObject({ allow, from: "boss-os" });
+    }
+  });
+  it("warn boundaries", async () => {
+    for (const [total, warn] of [[24999, false], [25000, true]] as const) {
+      expect(await macLedger({}, { api: configured(total), paths, now: () => NOW }).gate()).toMatchObject({ allow: true, warn });
+    }
+  });
+  it("cached stop and warn", async () => {
+    for (const [total, stop, warn, allow, warned] of [
+      [9999, 10000, 5000, true, true], [10000, 10000, 5000, false, true],
+      [24999, 30000, 25000, true, false], [25000, 30000, 25000, true, true], [30000, 30000, 25000, false, true],
+    ] as const) {
+      await macLedger({}, { api: configured(total, stop, warn), paths, now: () => NOW }).gate();
+      expect(await macLedger({}, { api: down, paths, now: () => NOW + 60000 }).gate())
+        .toMatchObject({ allow, warn: warned, from: "last-known" });
+    }
+  });
+  it("pending costs after failed sync", async () => {
+    const api = { ...configured(9800, 10000, 5000), post: down.post };
+    const ledger = macLedger({}, { api, paths, now: () => NOW });
+    await ledger.spend({ source: "synthetic-proof", cents: 100, at: NOW });
+    writeFileSync(paths.aiRunLog, "2026-12-10T12:00:00-0600\tengine=claude-credit\tcaller=test\texit=0\tcost_usd=1\n");
+    expect(await ledger.gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP", from: "boss-os" });
+    expect(await macLedger({}, { api: down, paths, now: () => NOW + 60000 }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_CAP", from: "last-known" });
+    expect(existsSync(paths.queue)).toBe(true);
+  });
+  it("stale cache", async () => {
+    await macLedger({}, { api: configured(10), paths, now: () => NOW }).gate();
+    expect(await macLedger({}, { api: down, paths, now: () => NOW + 6 * 3600000 + 1 }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD", from: "none" });
+  });
+  it("absent cache", async () => {
+    expect(await macLedger({}, { api: down, paths, now: () => NOW }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD", from: "none" });
+  });
+  it("unreadable cache", async () => {
+    writeFileSync(paths.state, "invalid JSON");
+    expect(await macLedger({}, { api: down, paths, now: () => NOW }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD", from: "none" });
+  });
+  it("wrong month cache", async () => {
+    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW, month: "2025-01", totalCents: 0, enforced: true, stopCents: 30000, warnCents: 25000 } }));
+    expect(await macLedger({}, { api: down, paths, now: () => NOW }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD", from: "none" });
+  });
+  it("credit out overrides configured allowance", async () => {
+    const api = { ...configured(0), get: async () => ({ ...(await configured(0).get()), creditOut: true }) };
+    expect(await macLedger({}, { api, paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CREDIT_OUT" });
+    expect(await macLedger({}, { api: down, paths, now: () => NOW + 60000 }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CREDIT_OUT" });
+  });
+});
