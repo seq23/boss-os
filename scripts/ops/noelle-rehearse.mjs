@@ -74,7 +74,7 @@ function selfTests() {
 
 async function main() {
   const a = process.argv.slice(2);
-  const out = a.includes("--out") ? a[a.indexOf("--out") + 1] : join(homedir(), ".boss-os", "noelle", "rehearsal", today);
+  const out = a.includes("--out") ? a[a.indexOf("--out") + 1] : join(homedir(), "Library", "Logs", "noelle", "rehearsal", today);
   mkdirSync(out, { recursive: true });
   const map = JSON.parse(readFileSync(join(REPO, "src", "shared", "boss", "business-map.json"), "utf8"));
   const { liveBrainMd } = await import("./noelle-weekly.mjs");
