@@ -19,18 +19,19 @@ describe("the full-agent list", () => {
     }
     const missing = missingCapabilities();
     expect(missing.map((m: { agent: string; id: string }) => `${m.agent}.${m.id}`)).toEqual([
-      "Noelle.signed_in_browser",
       "Simone.signed_in_browser",
     ]);
+    // Noelle's signed-in browser is her ruling now (11 Dec 2026: "why does she need to sign in to pintereest").
+    expect(FULL_AGENTS.agents.Noelle!.signed_in_browser).toMatchObject({ state: "her_ruling", brain: "spry", date: "2026-12-11" });
     const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-05" } });
     expect(run.status).toBe(0);
     expect(run.stdout).toMatch(/OUTPUT 20 capabilities checked across 2 full agents; \d+ missing, none past due/);
   });
 
   it("the real gate goes red the day after a missing capability's due day", () => {
-    const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-12" } });
+    const run = spawnSync(process.execPath, [GATE], { encoding: "utf8", env: { ...process.env, FULL_AGENTS_TODAY: "2026-12-19" } });
     expect(run.status).toBe(1);
-    expect(run.stdout).toMatch(/Noelle\.signed_in_browser: PAST DUE \(was due 2026-12-11, Open Loops 15s8rb\)/);
+    expect(run.stdout).toMatch(/Simone\.signed_in_browser: PAST DUE \(was due 2026-12-18, Open Loops aj3ffz\)/);
     expect(run.stdout).toMatch(/NAMED STOP \[FULL_AGENT_GAP\]/);
   });
 
@@ -51,7 +52,7 @@ describe("the morning email", () => {
   it("shows one line per missing capability with its due day", () => {
     const section = fullAgentsSectionFor({ fullAgentsMissing: missingCapabilities() });
     expect(section?.items).toHaveLength(missingCapabilities().length);
-    expect(section?.items[0]?.text).toBe("Noelle: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once). Due Friday, December 11.");
+    expect(section?.items[0]?.text).toBe("Simone: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once). Due Friday, December 18.");
     const e = buildDay({ fullAgentsMissing: missingCapabilities() }, NOW);
     expect(e.text).toMatch(/Full agents: still missing[\s\S]*Simone: a signed-in browser[^\n]*Due Friday, December 18\./);
   });
