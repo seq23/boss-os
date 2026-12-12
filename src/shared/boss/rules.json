@@ -1203,6 +1203,18 @@
    ]
   },
   {
+   "id": "freeze-when-clean",
+   "checkpoint": "spend",
+   "rule": "A design for a paid deliverable freezes, and its build starts, only when a full hostile review round (every buyer type, veterans of its target industries plus one random unanticipated industry, legal with personal counsel last, UX and customer experience, and her as operator) yields little to no substantial objection: no FAIL verdict and no must-fix item. Otherwise she is shown the objections and the next version is written and reviewed again.",
+   "words": "after the 9 way review i wnat to see if there are objections and we need to possibly do a v6 ---we only freeze when the review yields little to no real substantial ojections",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ],
+   "history": ["11 Dec 2026: her ruling on the SPRY AI Blueprint design rounds."]
+  },
+  {
    "id": "intent-not-keywords",
    "checkpoint": "ask",
    "rule": "Read her intent, never trigger words: a correction with no 'always' or 'make sure' is still a ruling; 'thoughts?' is still discussion. The ask hook's keyword flags are only a reminder; when unsure, state the reading in one line and proceed.",
