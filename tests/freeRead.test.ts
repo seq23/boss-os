@@ -76,7 +76,9 @@ describe("freeRead", () => {
   it("the real CLI with no free credentials ends unsure: exit 3, nothing on stdout", () => {
     const dir = mkdtempSync(join(tmpdir(), "free-read-"));
     writeFileSync(join(dir, "i.txt"), "Say PASS.");
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(GEMINI_API_KEY|CF2_ACCOUNT_ID|CF2_WORKERS_AI_TOKEN)$/.test(k))) as Record<string, string>;
+    // No credential at all and off the Mac (BOSS_RUNNER=container): a strip list of key names went stale when the Gemini
+    // key pool grew, and on her Mac the seat lanes answer, so a run here spent a real turn and exited 0.
+    const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", BOSS_RUNNER: "container" };
     const r = spawnSync(process.execPath, ["scripts/ops/free-read.mjs", "--worker", "danielle", "--instruction-file", join(dir, "i.txt")], { input: "source", env, encoding: "utf8" });
     expect(r.status).toBe(3);
     expect(r.stdout).toBe("");

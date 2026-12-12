@@ -9,3 +9,13 @@ export declare function connectorStartFailure(error: { code?: string } | undefin
 export declare function feedState(text: unknown): { state: "live" | "dead"; detail: string };
 /** The read-only grant on her personal Gmail: OK / MISSING / REJECTED / UNKNOWN, never an address. */
 export declare function probePersonalGrant(opts?: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch }): Promise<CredentialProbe>;
+/** The sentinel the seat probe asks its one tool-less turn to print. */
+export declare const SEAT_SENTINEL: string;
+/** A short reason from the CLI's own words, with no `@` and no part of the token. */
+export declare function seatReason(text: unknown, token?: string | null): string;
+/** Which account Boss OS's unattended seat runs use: one turn on the plan token; live only on the sentinel. */
+export declare function probeSeat(opts?: {
+  env?: Record<string, string | undefined>;
+  mac?: boolean;
+  run?: (cmd: string, args: string[], opts: any) => any;
+}): CredentialProbe;
