@@ -21,12 +21,21 @@
  * whole mechanism was built to remove.
  */
 
+import { readFileSync } from "node:fs";
+import { traceFromLog } from "../../src/shared/boss/agents/measured.mjs";
+
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 
 const env = (k) => {
   const v = process.env[k];
   return v === undefined || v === "" ? null : v;
 };
+
+/** The trace in the run's own log; an unreadable log is null ("not read"), never an empty trace. */
+export function runTrace(path) {
+  if (!path) return { steps: null, outputs: null };
+  try { return traceFromLog(readFileSync(path, "utf8")); } catch { return { steps: null, outputs: null }; }
+}
 
 async function main() {
   const localJob = env("LOCAL_JOB");
@@ -71,6 +80,8 @@ async function main() {
       // From the job's `OUTPUT <n> <metric>` line (duty-run.sh). Absent = null = unknown, never 0.
       output_count: env("OUTPUT_COUNT") !== null && /^\d{1,9}$/.test(env("OUTPUT_COUNT")) ? Number(env("OUTPUT_COUNT")) : null,
       output_metric: env("OUTPUT_METRIC"),
+      // THE RUN'S TRACE (agents measured, 0408): its `STEP <name>` and `MADE <id or link>` lines. No such line = null.
+      ...runTrace(env("RUN_LOG")),
     }),
   });
 
@@ -87,7 +98,7 @@ async function main() {
   );
 }
 
-main().catch((err) => {
+if (import.meta.url === `file://${process.argv[1]}`) main().catch((err) => {
   console.error(`NAMED STOP [REPORT_FAILED] ${err?.message ?? err}`);
   process.exitCode = 1;
 });

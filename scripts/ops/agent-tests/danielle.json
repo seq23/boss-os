@@ -1,0 +1,33 @@
+{
+  "agent": "danielle",
+  "seat": "emp_repo",
+  "about": "Danielle (Technical Program Manager) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. Scored weekly by scripts/ops/agent-tests/score.mjs and shown on the Agents page.",
+  "cases": [
+    {
+      "name": "Ahrefs repair run with every line",
+      "panel": "engineering lead (fixed at source, evidence on every change, main never left red)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior technical SEO engineer who fixes crawl findings at source\nCUSTOMER POV: a reader landing on a guide page from Google on a slow phone, who leaves if it breaks\nENTAILS: each flagged page fixed in its template; the evidence per fix; the deploy proven live\nBUYER BAR: n/a — internal work for her, nothing sold\nFix this week's Ahrefs audit flags on the guide sites."
+    },
+    {
+      "name": "Search Readiness gap fix with every line",
+      "panel": "engineering lead (fixed at source, evidence on every change, main never left red)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior web engineer who ships search-readiness fixes behind green checks\nCUSTOMER POV: a buyer comparing two sites in an AI answer, who clicks the one with a clear title\nENTAILS: the failing checklist items; the change per item; the live page read after deploy\nBUYER BAR: n/a — internal work for her, nothing sold\nFix Monday's Search Readiness gaps."
+    },
+    {
+      "name": "Repair with a generic expert",
+      "panel": "engineering lead (fixed at source, evidence on every change, main never left red)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: a senior expert with many years of experience\nCUSTOMER POV: a reader landing on a guide page from Google on a slow phone\nENTAILS: each flagged page fixed; the evidence per fix\nBUYER BAR: n/a — internal work for her, nothing sold\nFix this week's Ahrefs audit flags.",
+      "because": "EXPERT POV is generic"
+    },
+    {
+      "name": "Repair with a one-part ENTAILS",
+      "panel": "engineering lead (fixed at source, evidence on every change, main never left red)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior technical SEO engineer who fixes crawl findings at source\nCUSTOMER POV: a reader landing on a guide page from Google on a slow phone, who leaves if it breaks\nENTAILS: a fix\nBUYER BAR: n/a — internal work for her, nothing sold\nFix the broken links on the guide sites.",
+      "because": "ENTAILS lists 1"
+    }
+  ]
+}

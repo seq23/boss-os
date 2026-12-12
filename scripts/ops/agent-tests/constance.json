@@ -1,0 +1,33 @@
+{
+  "agent": "constance",
+  "seat": "emp_legal",
+  "about": "Constance (General Counsel) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. Scored weekly by scripts/ops/agent-tests/score.mjs and shown on the Agents page.",
+  "cases": [
+    {
+      "name": "Monthly legal watch with every line",
+      "panel": "counsel panel (legal-counsel-panel card), personal counsel last; not legal advice",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior general counsel who keeps a risk register for a founder's businesses\nCUSTOMER POV: Sequoia on the 1st at her desk, wanting every legal date inside 45 days with a next step\nENTAILS: the risk brain counts; each open gap as a dated next step; questions for a real lawyer\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the monthly legal watch."
+    },
+    {
+      "name": "Claim review with every line",
+      "panel": "counsel panel (legal-counsel-panel card), personal counsel last; not legal advice",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior FTC advertising lawyer who reviews marketing claims\nCUSTOMER POV: a parent reading an app's store page at night, deciding whether the claim is believable\nENTAILS: each claim that needs proof; the safer wording; what needs a real lawyer\nBUYER BAR: n/a — internal work for her, nothing sold\nReview the store page claims for legal risk."
+    },
+    {
+      "name": "Legal watch with a generic customer",
+      "panel": "counsel panel (legal-counsel-panel card), personal counsel last; not legal advice",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior general counsel who keeps a risk register\nCUSTOMER POV: the user\nENTAILS: the counts; each gap; questions for a lawyer\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the monthly legal watch.",
+      "because": "CUSTOMER POV (is generic|has [0-9] word)"
+    },
+    {
+      "name": "Contract read with no ENTAILS",
+      "panel": "counsel panel (legal-counsel-panel card), personal counsel last; not legal advice",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior contracts lawyer who reads vendor terms for a solo founder\nCUSTOMER POV: Sequoia reading a vendor's terms before she signs, worried about auto-renewal\nBUYER BAR: n/a — internal work for her, nothing sold\nRead the vendor terms.",
+      "because": "no ENTAILS"
+    }
+  ]
+}

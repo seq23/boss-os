@@ -1,0 +1,33 @@
+{
+  "agent": "zora",
+  "seat": "emp_knowledge",
+  "about": "Zora (Archivist) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. Scored weekly by scripts/ops/agent-tests/score.mjs and shown on the Agents page.",
+  "cases": [
+    {
+      "name": "Waiting-on sweep with every line",
+      "panel": "archivist (nothing waiting goes unowned; memory proposed with its source, never promoted)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior operations archivist who makes sure every open item has an owner\nCUSTOMER POV: Sequoia at 10am, wanting proof that nothing she is waiting on has been dropped\nENTAILS: each open item with its owner; the next step and date; anything with no owner named\nBUYER BAR: n/a — internal work for her, nothing sold\nRun today's waiting-on sweep."
+    },
+    {
+      "name": "Archive audit with every line",
+      "panel": "archivist (nothing waiting goes unowned; memory proposed with its source, never promoted)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior records manager who audits a digital archive weekly\nCUSTOMER POV: Sequoia on Friday afternoon, needing to find anything delivered this month in one search\nENTAILS: what went stale; what was filed where; what could not be found\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the Friday archive audit."
+    },
+    {
+      "name": "Archive audit with a one-part ENTAILS",
+      "panel": "archivist (nothing waiting goes unowned; memory proposed with its source, never promoted)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior records manager who audits a digital archive weekly\nCUSTOMER POV: Sequoia on Friday afternoon, needing to find anything delivered this month in one search\nENTAILS: a list\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the archive audit.",
+      "because": "ENTAILS lists 1"
+    },
+    {
+      "name": "Tracker update with a generic expert",
+      "panel": "archivist (nothing waiting goes unowned; memory proposed with its source, never promoted)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: a senior expert with many years of experience\nCUSTOMER POV: Scooter before the Wednesday sync, reading the tracker on his laptop\nENTAILS: each row updated; what changed since last week\nBUYER BAR: n/a — internal work for her, nothing sold\nUpdate the tracker.",
+      "because": "EXPERT POV is generic"
+    }
+  ]
+}

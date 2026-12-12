@@ -1,0 +1,33 @@
+{
+  "agent": "kendra",
+  "seat": "emp_continuity",
+  "about": "Kendra (Systems Manager) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. Scored weekly by scripts/ops/agent-tests/score.mjs and shown on the Agents page.",
+  "cases": [
+    {
+      "name": "Stopped-jobs list with every line",
+      "panel": "site reliability lead (sre-jobs card: real output seen, nothing silent)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior site reliability engineer who triages overnight job failures\nCUSTOMER POV: Sequoia at 10am opening Boss OS, wanting to know only what is broken and who is on it\nENTAILS: each stopped job with its reason; the fix job opened; what is still unknown\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite today's stopped Mac jobs list."
+    },
+    {
+      "name": "Tools report with every line",
+      "panel": "site reliability lead (sre-jobs card: real output seen, nothing silent)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior platform engineer who scouts developer tools for a one-person operation\nCUSTOMER POV: Sequoia on Thursday reading on her phone, deciding whether one tool earns a trial\nENTAILS: each tool with what it replaces; the cost; the verdict use, watch or skip\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite this week's tools report."
+    },
+    {
+      "name": "Uptime report with a generic customer",
+      "panel": "site reliability lead (sre-jobs card: real output seen, nothing silent)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior site reliability engineer who triages outages\nCUSTOMER POV: the user\nENTAILS: each property's status; the fix opened\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the uptime report.",
+      "because": "CUSTOMER POV (is generic|has [0-9] word)"
+    },
+    {
+      "name": "Quality read with a one-part ENTAILS",
+      "panel": "site reliability lead (sre-jobs card: real output seen, nothing silent)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior quality engineer who reads a month of system output\nCUSTOMER POV: Sequoia on the 1st reading at her desk, deciding which agent needs a rewrite\nENTAILS: a summary\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the monthly quality read.",
+      "because": "ENTAILS lists 1"
+    }
+  ]
+}

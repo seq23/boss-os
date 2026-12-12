@@ -11,6 +11,7 @@ import { ok, badRequest, notFound, conflict } from "../lib/http";
 import { dayIdInZone, wallClock, zonedTime } from "../../../shared/boss/timezone";
 import { overlappingCharters, type RosterMember } from "@shared/boss/rosterOverlap";
 import { centralClockOf, isOverdue, shownNextRun } from "../duties/cadence";
+import { measuredSeats } from "../agents/measured";
 
 export const employees = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -299,6 +300,43 @@ employees.get("/duties/drafts", async (c) => {
     }),
     how: "Email boss@sequoiataylor.com with `#<seat> new duty` and the duty in your words, or use Add a duty here. Reply `approved` to create it, `changes: …` to redraft.",
   });
+});
+
+/**
+ * AGENTS MEASURED (her words 11 Dec 2026): each seat's job description, outputs made against owed, last test
+ * score and last run's trace. OK with 0 outputs is amber; a seat with no source data is "not read".
+ */
+employees.get("/measured", async (c) => {
+  const seats = await measuredSeats(c.env);
+  return ok(c, { read_at: Date.now(), seats });
+});
+
+/**
+ * A scored test set, posted by scripts/ops/agent-tests/score.mjs after the shared gate (pov-gates.mjs) scored
+ * it on the Mac. Every field is checked: an unknown seat, a score above its total or a malformed row is refused.
+ */
+employees.post("/scores", async (c) => {
+  const b = await c.req.json().catch(() => null);
+  const list = Array.isArray(b?.scores) ? b.scores : null;
+  if (!list || list.length === 0 || list.length > 50) throw badRequest("Send scores: a list of 1-50 scored test sets", "Each is { employee_id, agent, ok, total, rows }.");
+  const { results } = await c.env.DB.prepare(`SELECT id FROM employees WHERE lifecycle NOT IN ('retired','merged')`).all<{ id: string }>();
+  const known = new Set((results ?? []).map((r) => r.id));
+  const now = Date.now();
+  const rows = list.map((s: any, i: number) => {
+    const okN = Number(s?.ok), total = Number(s?.total);
+    if (typeof s?.employee_id !== "string" || !known.has(s.employee_id)) throw badRequest(`Score ${i + 1}: no such seat on the roster`, String(s?.employee_id ?? "").slice(0, 40));
+    if (!Number.isInteger(okN) || !Number.isInteger(total) || total < 1 || total > 50 || okN < 0 || okN > total) throw badRequest(`Score ${i + 1}: ok and total must be whole numbers, 0 <= ok <= total <= 50`, "");
+    const caseRows = Array.isArray(s?.rows) ? s.rows.slice(0, 50).map((r: any) => ({
+      name: String(r?.name ?? "").slice(0, 120), ok: r?.ok === true, want: String(r?.want ?? "").slice(0, 10), got: String(r?.got ?? "").slice(0, 10),
+    })) : [];
+    if (caseRows.length !== total) throw badRequest(`Score ${i + 1}: ${caseRows.length} case rows for a total of ${total}`, "");
+    if (caseRows.filter((r: any) => r.ok).length !== okN) throw badRequest(`Score ${i + 1}: ok does not match the rows that passed`, "");
+    return { id: newId("ats"), employee_id: s.employee_id, agent: String(s?.agent ?? "").slice(0, 40), ok: okN, total, rows: JSON.stringify(caseRows), gate: String(s?.gate ?? "").slice(0, 80) };
+  });
+  await c.env.DB.batch(rows.map((r: any) =>
+    c.env.DB.prepare(`INSERT INTO agent_test_scores (id, employee_id, agent, ok, total, rows, gate, scored_at) VALUES (?,?,?,?,?,?,?,?)`)
+      .bind(r.id, r.employee_id, r.agent, r.ok, r.total, r.rows, r.gate, now)));
+  return ok(c, { recorded: rows.length, scored_at: now }, 201);
 });
 
 employees.get("/", async (c) => {

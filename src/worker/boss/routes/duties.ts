@@ -59,6 +59,7 @@ import {
   dutyBrief, editDuty, employeeDuties, loadDuty, pauseDuty, removeDuty, teamCards, allDuties, undoDuty, type EditInput,
 } from "../duties/ownerEdits";
 import { routeFixedDutyChange } from "../duties/editByMail";
+import { cleanTrace } from "@shared/boss/agents/measured.mjs";
 
 export const duties = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -190,6 +191,9 @@ duties.post("/ran", async (c) => {
     ? null
     : Number.isInteger(Number(b.output_count)) && Number(b.output_count) >= 0 ? Number(b.output_count) : null;
   const outputMetric = outputCount === null ? null : text(b?.output_metric, 80);
+  // THE RUN'S TRACE (0408, agents measured): `STEP` and `MADE` lines from its log, cleaned; malformed is null, never trusted.
+  const steps = cleanTrace(b?.steps, "names");
+  const outputs = cleanTrace(b?.outputs, "refs");
 
   if (outcome === "failed" && !reason) {
     throw badRequest(
@@ -201,10 +205,11 @@ duties.post("/ran", async (c) => {
   const runId = newId("dr");
   await c.env.DB
     .prepare(
-      `INSERT INTO duty_runs (id, duty_id, local_job, started_at, finished_at, outcome, exit_code, reason, source, created_at, output_count, output_metric)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO duty_runs (id, duty_id, local_job, started_at, finished_at, outcome, exit_code, reason, source, created_at, output_count, output_metric, steps, outputs)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
-    .bind(runId, duty.id, localJob, startedAt, now, outcome, exitCode, reason, source, now, outputCount, outputMetric)
+    .bind(runId, duty.id, localJob, startedAt, now, outcome, exitCode, reason, source, now, outputCount, outputMetric,
+      steps ? JSON.stringify(steps) : null, outputs ? JSON.stringify(outputs) : null)
     .run();
 
   if (outcome === "ok") {
