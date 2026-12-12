@@ -33,7 +33,8 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { seatEnv } from "./lib/seat-env.mjs";
+import { onMac, planToken, seatAuth, seatEnv } from "./lib/seat-env.mjs";
+import { claudeSeat } from "./lib/any-model.mjs";
 import { lockedArgs, refusals, resultText } from "./lib/claude-lock.mjs";
 import { gmailProfile, ownerGmail, personalGrant } from "./lib/toni-mail.mjs";
 
@@ -370,10 +371,75 @@ export async function probePersonalGrant({ env = process.env, fetchImpl = fetch 
     : { id, state: "dead", detail: "REJECTED: the saved grant reads a different Google account. Run npm run gmail:grant and choose your personal Gmail." };
 }
 
+// ─── Probe 5: which account Boss OS's unattended seat runs bill (seq23/boss-os#798) ──
+
+/*
+ * AFTER 9 DEC 2026 EVERY UNATTENDED BOSS OS SEAT RUN IS ON HER OWN PLAN TOKEN, NOT THE MAC'S SIGN-IN.
+ *
+ * That is a load-bearing fact (the Mac had been signed into the West Peek account and every Boss OS seat
+ * silently billed West Peek's plan), and until this probe nothing recorded it unless a mail-tail agent
+ * happened to run: #798's outcome check read 0 for exactly that reason. So it is asked here, daily, the
+ * way every credential here is asked: by USING it. The seat is resolved exactly as every seat run resolves
+ * it (`seatAuth` / `planSeatEnv`) and one tool-less Haiku turn goes through the same `claudeSeat` lane
+ * (text-only-permissions.json) with a sentinel. About a cent a day, the connector probe's cost shape.
+ *
+ * live    — the plan token answered the sentinel.
+ * dead    — no plan token on the Mac (the Mac's sign-in decides again: the regression #798 closed), or the
+ *           token was refused, is at its plan limit, or the CLI failed — with the CLI's own short reason.
+ * unknown — no sentinel came back, the run timed out, or off the Mac with no token. Never `live` (Rule 0).
+ * The detail never carries an `@`, the token, or any part of it.
+ */
+export const SEAT_SENTINEL = "CRED-SEAT-OK";
+const SEAT_PROMPT = `This is a sign-in check. Reply with exactly ${SEAT_SENTINEL} and nothing else.`;
+const SEAT_ID = "cred_claude_seat";
+
+/** A short, safe reason from the CLI's own words: no `@`, no token characters, one line, at most 160 characters. */
+export function seatReason(text, token) {
+  let t = String(text ?? "").replace(/\s+/g, " ").trim();
+  if (token) {
+    t = t.split(token).join("[token]");
+    for (let i = 0; i + 8 <= token.length; i++) t = t.split(token.slice(i, i + 8)).join("[token]");
+  }
+  t = t.replace(/@/g, " at ").replace(/[^\w .,:;()'|\[\]\/·-]/g, " ").replace(/\s+/g, " ").trim();
+  return t.length > 160 ? `${t.slice(0, 157)}...` : t;
+}
+
+const REFUSED = /limit|invalid|expired|unauthori[sz]ed|forbidden|denied|revoked|not logged in|log ?in|credit|401|403/i;
+
+export function probeSeat({ env = process.env, mac = onMac(env), run = spawnSync } = {}) {
+  const auth = seatAuth(env, { mac });
+  if (!auth) return { id: SEAT_ID, state: "unknown", detail: "Checked off the Mac with no plan token, so which account the Mac's seat runs use cannot be answered here." };
+  if (auth !== "plan token") {
+    return { id: SEAT_ID, state: "dead", detail: "No plan token is in the vault, so Boss OS's unattended seat runs fall back to whatever account the Mac's Claude Code is signed into. That is the regression of 9 Dec 2026." };
+  }
+  const token = planToken(env);
+  let seen = null;
+  const capture = (cmd, args, opts) => { seen = run(cmd, args, opts); return seen; };
+  const out = claudeSeat(SEAT_PROMPT, { env, mac, run: capture });
+  if (typeof out.text === "string" && out.text.includes(SEAT_SENTINEL)) {
+    return { id: SEAT_ID, state: "live", detail: "seat: plan token. One seat turn on your own Claude plan answered, so unattended Boss OS jobs run on your plan, not the Mac's sign-in." };
+  }
+  if (out.skipped) return { id: SEAT_ID, state: "unknown", detail: "The seat could not be resolved, so which account it uses is unknown." };
+  if (seen?.error?.code === "ETIMEDOUT") return { id: SEAT_ID, state: "unknown", detail: "The seat check did not finish within three minutes, so whether the plan token works is unknown." };
+  const cliWords = seatReason(resultText(seen?.stdout ?? "") || String(seen?.stderr ?? "").trim().split("\n").pop() || out.text || "", token);
+  const failed = Boolean(seen?.error) || (seen && seen.status !== 0);
+  if (failed || REFUSED.test(cliWords)) {
+    const why = cliWords || seatReason(out.why ?? "the CLI gave no reason", token);
+    return { id: SEAT_ID, state: "dead", detail: `seat: plan token. The plan token could not run a seat turn: ${why}` };
+  }
+  return { id: SEAT_ID, state: "unknown", detail: "seat: plan token. The seat turn ran but never returned its sentinel, so whether the plan token works is unknown." };
+}
+
 // ─── Report ─────────────────────────────────────────────────────────────────
 
 async function main() {
-  const probes = [...(await probeGoogle()), ...(await probeCalendars()), probeConnector(), await probePersonalGrant()];
+  if (process.argv.includes("--seat-only")) {
+    // Read-only and on demand: one probe line, nothing posted, no passcode. Exit 0 live, 5 dead, 6 unknown.
+    const p = probeSeat();
+    console.log(`${p.id}: ${p.state} — ${p.detail}`);
+    process.exit(p.state === "live" ? 0 : p.state === "dead" ? 5 : 6);
+  }
+  const probes = [...(await probeGoogle()), ...(await probeCalendars()), probeConnector(), await probePersonalGrant(), probeSeat()];
 
   /*
    * RULE 0. A prober that examined nothing must not exit 0 looking pleased — it would leave every

@@ -116,3 +116,75 @@ describe("the seat runner passes a stop on", () => {
     expect(code).toBe(0);
   });
 });
+
+/**
+ * WHICH ACCOUNT THE SEAT RUNS ON, IN THE DAILY CREDENTIAL REGISTER (12 Dec 2026, the live repair of #798).
+ * The outcome of #798 could only be seen if a mail-tail agent happened to run; probeSeat answers it daily by
+ * using the plan token once, and never says `live` without the sentinel.
+ */
+describe("probeSeat: the seat's account is checked daily", async () => {
+  const { probeSeat, SEAT_SENTINEL } = await import("../scripts/ops/credential-check.mjs");
+  const TOKEN = "sk-ant-oat01-abcdefghijklmnopqrstuvwxyz0123456789";
+  const stream = (result: string) => `${JSON.stringify({ type: "result", result })}\n`;
+  const fake = (r: Record<string, unknown>) => {
+    const calls: Array<{ env: Record<string, string> }> = [];
+    const run = (_cmd: string, _args: string[], opts: { env: Record<string, string> }) => { calls.push({ env: opts.env }); return r; };
+    return { run, calls };
+  };
+  const clean = (d: string) => {
+    expect(d).not.toContain("@");
+    expect(d).not.toContain(TOKEN);
+    expect(d).not.toContain(TOKEN.slice(10, 18));
+  };
+
+  it("a plan token whose seat answers the sentinel is live, and the child ran on that token", () => {
+    const { run, calls } = fake({ status: 0, stdout: stream(SEAT_SENTINEL), stderr: "" });
+    const p = probeSeat({ env: { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: TOKEN, ANTHROPIC_API_KEY: "sk-nope" }, mac: true, run });
+    expect(p.id).toBe("cred_claude_seat");
+    expect(p.state).toBe("live");
+    expect(calls[0]?.env.CLAUDE_CODE_OAUTH_TOKEN).toBe(TOKEN);
+    expect(calls[0]?.env).not.toHaveProperty("ANTHROPIC_API_KEY");
+    clean(p.detail);
+  });
+
+  it("no plan token on the Mac is dead, says the sign-in would decide, and spends no turn", () => {
+    const { run, calls } = fake({ status: 0, stdout: stream(SEAT_SENTINEL) });
+    const p = probeSeat({ env: {}, mac: true, run });
+    expect(p.state).toBe("dead");
+    expect(p.detail).toMatch(/signed into/i);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("off the Mac with no token is unknown, never live", () => {
+    expect(probeSeat({ env: {}, mac: false, run: fake({ status: 0, stdout: stream(SEAT_SENTINEL) }).run }).state).toBe("unknown");
+  });
+
+  it("a seat at its plan limit is dead and carries the CLI's own reason", () => {
+    const words = "You've hit your weekly limit · resets Dec 12, 6am (America/Chicago)";
+    const p = probeSeat({ env: { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: TOKEN }, mac: true, run: fake({ status: 1, stdout: stream(words), stderr: "" }).run });
+    expect(p.state).toBe("dead");
+    expect(p.detail).toMatch(/weekly limit/);
+    clean(p.detail);
+  });
+
+  it("a refusal that echoes the token or an address never carries either", () => {
+    const words = `Invalid bearer token ${TOKEN} for someone@example.com`;
+    const p = probeSeat({ env: { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: TOKEN }, mac: true, run: fake({ status: 1, stdout: "", stderr: words }).run });
+    expect(p.state).toBe("dead");
+    clean(p.detail);
+  });
+
+  it("a seat that answers nothing, or times out, is unknown", () => {
+    const env = { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: TOKEN };
+    expect(probeSeat({ env, mac: true, run: fake({ status: 0, stdout: stream("hello"), stderr: "" }).run }).state).toBe("unknown");
+    expect(probeSeat({ env, mac: true, run: fake({ status: null, error: Object.assign(new Error("t"), { code: "ETIMEDOUT" }), stdout: "", stderr: "" }).run }).state).toBe("unknown");
+  });
+
+  it("the daily run's probe list includes it", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(fileURLToPath(new URL("../scripts/ops/credential-check.mjs", import.meta.url)), "utf8");
+    expect(src).toMatch(/const probes = \[[^\n]*probeSeat\(\)/);
+    const mig = readFileSync(fileURLToPath(new URL("../migrations/0409_boss_the_seat_login_is_checked_daily.sql", import.meta.url)), "utf8");
+    expect(mig).toContain("'cred_claude_seat'");
+  });
+});

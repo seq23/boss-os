@@ -9,7 +9,6 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { freeRead, freeReadArgs } from "../scripts/ops/free-read.mjs";
-import { GEMINI_KEY_POOL } from "../src/shared/models/chains.mjs";
 
 const job = { worker: "danielle", instruction: "Answer with a verdict line.", source: "the output", maxOutputTokens: 64 };
 
@@ -77,9 +76,9 @@ describe("freeRead", () => {
   it("the real CLI with no free credentials ends unsure: exit 3, nothing on stdout", () => {
     const dir = mkdtempSync(join(tmpdir(), "free-read-"));
     writeFileSync(join(dir, "i.txt"), "Say PASS.");
-    // Every key a free lane reads is removed (12 Dec 2026: a shell holding OPENROUTER_API_KEY answered and the test failed on her Mac).
-    const freeKeys = new Set<string>([...GEMINI_KEY_POOL, "CF2_ACCOUNT_ID", "CF2_WORKERS_AI_TOKEN", "OPENROUTER_API_KEY"]);
-    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !freeKeys.has(k))) as Record<string, string>;
+    // No credential at all and off the Mac (BOSS_RUNNER=container): a strip list of key names went stale when the Gemini
+    // key pool grew, and on her Mac the seat lanes answer, so a run here spent a real turn and exited 0.
+    const env = { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", BOSS_RUNNER: "container" };
     const r = spawnSync(process.execPath, ["scripts/ops/free-read.mjs", "--worker", "danielle", "--instruction-file", join(dir, "i.txt")], { input: "source", env, encoding: "utf8" });
     expect(r.status).toBe(3);
     expect(r.stdout).toBe("");
