@@ -360,19 +360,28 @@
   {
    "id": "claude-api-cap",
    "checkpoint": "spend",
-   "rule": "The Claude API is a capped last resort: the monthly cap is the setting claude_api_cap_dollars (default $200, warn $50 below), never auto-reload.",
-   "words": "claude api fallback is last resort but cap it (4 Dec 2026); why are these caps so hard to change (6 Dec 2026)",
+   "rule": "The Claude API is the last resort, reached only when every plan and free lane in the chain has failed: it is the last step of every kind and step-up in chains.json, no code calls it directly or places it before another lane, and a Worker or cloud job that could not try the Mac's plan lanes never reaches it (the work goes to the Mac or waits; only a Mac that is down counts as out). Capped by the setting claude_api_cap_dollars (default $200, warn $50 below), never auto-reload. WKYS's paid product engine keeps its own API route.",
+   "words": "claude api fallback is last resort but cap it (4 Dec 2026); why are these caps so hard to change (6 Dec 2026); claude api credit should be a last resort when everything is out nothing should run on it -----fix that now; the paid wkys is api and thats fine (11 Dec 2026)",
    "enforce": [
     {
      "by": "code",
      "where": "src/shared/models/ledger.mjs",
      "marker": "export function capDecision"
+    },
+    {
+     "by": "code",
+     "where": "scripts/validate/claude-api-last.mjs",
+     "marker": "export function callerProblems"
     }
    ],
    "tests": [
     {
      "where": "tests/modelLedgerMac.test.ts",
      "marker": "the cap's rules"
+    },
+    {
+     "where": "tests/claudeApiLast.test.ts",
+     "marker": "the Claude API is the last resort"
     }
    ]
   },

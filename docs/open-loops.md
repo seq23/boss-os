@@ -17,8 +17,12 @@ A row is ONLY: her decision; money; her own accounts or sign-ins; a wait on some
 `src/shared/boss/rules.json`), work that can be done the same day (just do it), a duplicate, anything already done.
 The definition is `LOOP_SCOPE` in `src/shared/boss/openLoops/scope.mjs`. `POST /api/boss/open-loops` has a model
 read each new row's meaning against it (`src/worker/boss/openLoops/scopeRead.ts`) and refuses a ruling or a
-same-day task (422, the hint names where it goes); no reader answering saves nothing (503). A brokerage,
-west-peek-ventures or wkys row is read on the paid Claude API only. Every open row has an owner that exists
+same-day task (422, the hint names where it goes). The Worker reads on the free lanes only and never calls the
+Claude API (her ruling 11 Dec 2026: the API is the last resort). No free answer, or a brokerage, west-peek-ventures
+or wkys row (never sent to a free lane): the row is saved as `pending_read` (202), counted nowhere, and the Mac's
+five-minute poll reads it (`scripts/ops/open-loops-pending.mjs`: private rows on the Claude seat, Antigravity Claude
+and Codex, plain rows on kind 3, the API last in both) and posts the verdict to `POST /:id/scope`: a loop opens, a
+ruling or same-day task is closed with the refusal's words. `GET /pending-reads` lists what waits. Every open row has an owner that exists
 (sequoia, claude, codex or an employee seat); a row whose date or deadline was moved later twice
 (`date_pushes`, migration 0407), or whose owner is no seat, is listed under **To repair** on the page.
 `scripts/ops/open-loops-audit.mjs` labels every open row KEEP / DONE / RULING / DO-NOW / DUPLICATE-OF and writes a

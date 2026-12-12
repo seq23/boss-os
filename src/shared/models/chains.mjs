@@ -97,3 +97,27 @@ export function agentsChain({ private: isPrivate = false } = {}) {
     skipped: steps.filter((s) => !allowed.has(s.lane)).map((s) => ({ lane: s.lane, why: "PRIVATE_TEXT_LANE: private brain text stays on Claude, agy-Claude or Codex" })),
   };
 }
+
+/**
+ * THE CLAUDE API IS THE LAST RESORT (her ruling 11 Dec 2026: "claude api credit should be a last resort when everything
+ * is out nothing should run on it"). In every kind and every step-up, `claude_api` is the last step, so a walker reaches
+ * it only after every plan and free lane before it failed. A walker that could not even try an earlier lane (a Worker or
+ * a cloud job, where the Mac's plan lanes do not run) never reaches the API either: it ends on NAMED STOP
+ * [MAC_LANES_FIRST] and the work goes to the Mac (or waits), where the whole order runs. The one exception is a lane
+ * that cannot run because her Mac is down: then it is out, like a spent seat.
+ */
+export const API_LANE = "claude_api";
+export const MAC_LANES_FIRST = "MAC_LANES_FIRST";
+export const MAC_LANES_FIRST_WHY = `NAMED STOP [${MAC_LANES_FIRST}] the plan lanes before the Claude API could not be tried here; the Mac runs the whole order`;
+
+/** Every place in a chain file where the Claude API is not the last step (empty = the file keeps the rule). Pure. */
+export function apiLastProblems(chains = CHAINS) {
+  const out = [];
+  for (const [id, kind] of Object.entries(chains.kinds ?? {})) {
+    for (const key of ["order", "stepUp", "dealStepUp"]) {
+      const steps = kind[key] ?? [];
+      steps.forEach((s, i) => { if (s.lane === API_LANE && i !== steps.length - 1) out.push(`kinds.${id}.${key}[${i}]: claude_api is step ${i + 1} of ${steps.length}; it must be last`); });
+    }
+  }
+  return out;
+}

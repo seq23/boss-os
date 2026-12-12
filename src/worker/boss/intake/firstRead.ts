@@ -19,7 +19,8 @@
 import type { Env } from "../env";
 import { logEvent } from "../lib/log";
 import { WIRING_BY_PROVIDER, adapterCredential } from "../router/backends";
-import { chainFor } from "../../../shared/models/chains.mjs";
+import { API_LANE, MAC_LANES_FIRST_WHY, chainFor } from "../../../shared/models/chains.mjs";
+import { macSeen } from "../queue/freeRung";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { simoneRole } from "../../../shared/boss/intake/simoneRouting.mjs";
 import { offDesk } from "../../../shared/boss/intake/mail.mjs";
@@ -365,16 +366,21 @@ export async function logReplyDecision(env: Env, input: { mailId: string; what: 
  * THE FIRST READ IS CLAUDE FIRST (her ruling 9 Dec 2026: "stupid models shouldnt get the first read when we are sending
  * things....sorting is fine for a cheaper model but not the first read"). The ladder is chains.json kind `first_read`,
  * walked in its order. A lane this Worker cannot call (Claude Code, and the Mac's Antigravity and Codex sign-ins) is
- * skipped by name in one line; claude_api is called on her key through the cap's ledger (router/anthropic.ts). The
- * kind holds no free lane, so no free or training model reads her email here. Pure but for the credential read.
+ * skipped by name in one line. The capped Claude API is the chain's last step and the last resort (her ruling 11 Dec
+ * 2026): a lane skipped here was not tried, so it is not out, and the Worker calls the API only when her Mac is DOWN
+ * (`macDown`: not seen, so its plan lanes cannot answer). With the Mac up the read ends on NAMED STOP [MAC_LANES_FIRST]
+ * and the job goes to the Mac, which walks the whole order. The kind holds no free lane, so no free or training model
+ * reads her email here. Pure but for the credential read.
  */
-export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KIND): { rungs: Rung[]; skipped: string[] } {
+export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KIND, opts: { macDown?: boolean } = {}): { rungs: Rung[]; skipped: string[] } {
   const rungs: Rung[] = [];
   const skipped: string[] = [];
+  let unreached = false;
   for (const step of chainFor(kind)) {
     const label = step.modelId ? `${step.lane}:${step.modelId}` : step.lane;
-    if (step.where === "mac") { skipped.push(`${label}: skipped, Mac only`); continue; }
-    if (step.lane !== "claude_api") { skipped.push(`${label}: skipped, a Worker cannot call this lane`); continue; }
+    if (step.where === "mac") { unreached = true; skipped.push(`${label}: skipped, Mac only`); continue; }
+    if (step.lane !== API_LANE) { unreached = true; skipped.push(`${label}: skipped, a Worker cannot call this lane`); continue; }
+    if (unreached && opts.macDown !== true) { skipped.push(`${label}: skipped, ${MAC_LANES_FIRST_WHY}`); continue; }
     const wiring = WIRING_BY_PROVIDER.get("prv_anthropic");
     const cred = wiring ? adapterCredential(env, wiring) : null;
     if (!wiring || !cred?.available || !step.modelId) { skipped.push(`${label}: skipped, ${cred?.detail ?? "no Anthropic wiring"}`); continue; }
@@ -435,7 +441,9 @@ export async function readLadder<T>(
   let ladder: Rung[] = rungs ?? rungsOverride ?? [];
   if (!rungs && !rungsOverride) {
     try {
-      const plan = planRungs(env, input.caller ?? "first_read", input.kind ?? FIRST_READ_KIND);
+      // Her Mac not seen = its plan lanes are out, so the API may be the last resort; a read that fails counts as seen.
+      const macDown = !(await macSeen(env).catch(() => true));
+      const plan = planRungs(env, input.caller ?? "first_read", input.kind ?? FIRST_READ_KIND, { macDown });
       ladder = plan.rungs;
       out.tried.push(...plan.skipped);
     } catch (err) {

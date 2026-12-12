@@ -15,7 +15,7 @@
  *   DUPLICATE-OF <id> the same loop as another open row
  *   UNREAD            no model answered for it: never counted as any of the above
  * Cheapest capable model: kind 3 (free lanes first) for most rows; a brokerage, west-peek-ventures or wkys row is read
- * on the paid Claude route only (her plan seat, then the capped API), never a free or training lane.
+ * on the plan lanes private text may use (any-model PRIVATE_TEXT_READ), the capped API last, never a free or training lane.
  *
  * Writes <out-dir>/open-loops-audit-<day>.md (a table) and .json (default out-dir ~/Work/tasks, never the repo:
  * row titles may carry private words).
@@ -202,7 +202,7 @@ async function evidenceFor(rows) {
 
 // ─── the readers ─────────────────────────────────────────────────────────────────────────────────
 async function readBatch(batch, evidence, index, priv) {
-  const { readAnyModel, claudeSeat, apiCredit, seatPrompt, usableAnswer } = await import("./lib/any-model.mjs");
+  const { readAnyModel, PRIVATE_TEXT_READ } = await import("./lib/any-model.mjs");
   const { readJsonObject } = await import("../../src/worker/boss/router/types.ts");
   const ev = Object.fromEntries(batch.map((r) => [r.id, evidence[r.id] ?? []]));
   const pick = ({ id, title, finish_line, next_step, owner, next_date, due_date, business, section, long_build, created_at }) =>
@@ -211,16 +211,10 @@ async function readBatch(batch, evidence, index, priv) {
     worker: "danielle", kind: 3, instruction: AUDIT_INSTRUCTION, maxOutputTokens: 4000, json: AUDIT_JSON,
     source: JSON.stringify({ rows: batch.map(pick), evidence: ev, index }),
   };
-  if (!priv) {
-    const r = await readAnyModel(input, process.env);
-    return r.status === "ok" ? { answer: readJsonObject(r.text), reader: r.provider } : { why: r.why ?? r.status };
-  }
-  // Private rows: the paid Claude route only (her plan seat, then the capped API), never a free lane.
-  const seat = claudeSeat(seatPrompt(input), { env: process.env });
-  if (seat.text && usableAnswer(seat.text, input)) return { answer: readJsonObject(seat.text), reader: "claude_seat" };
-  const api = await apiCredit(input, process.env);
-  if (api.text && usableAnswer(api.text, input)) return { answer: readJsonObject(api.text), reader: "claude_api" };
-  return { why: `claude_seat: ${seat.why ?? "unusable"}; claude_api: ${api.why ?? "unusable"}` };
+  // Private rows (brokerage, west-peek-ventures, wkys): the plan lanes private text may use, then the capped API last
+  // (her ruling 11 Dec 2026: the API is the last resort); never a free lane.
+  const r = await readAnyModel(priv ? { ...input, ...PRIVATE_TEXT_READ } : input, process.env);
+  return r.status === "ok" ? { answer: readJsonObject(r.text), reader: r.provider } : { why: r.why ?? r.status };
 }
 
 function centralDay(at = Date.now()) {

@@ -32,8 +32,8 @@ import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
 import { HER, UNDATED_SECTIONS, STATE_SECTION, stateOf, loopKey, loopProblems, proofPrProblem, morningSection, systemRow, repairsDue, remindersDue, reminderEmail, sourceKeyOf, visibleLoops, isOwner, isDay, isProofPr, proofVerdict, proofCloseReason, rowsWaitingOn, pushedLater, repairReasons, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { admitTask } from "../tasks/admit";
-import { readLoopScope } from "../openLoops/scopeRead";
-import { scopeRefusal } from "../../../shared/boss/openLoops/scope.mjs";
+import { PENDING_READ, readLoopScope } from "../openLoops/scopeRead";
+import { parseScope, scopeRefusal } from "../../../shared/boss/openLoops/scope.mjs";
 import { appToken } from "../cron/githubApp";
 import { needsHer } from "../../../shared/boss/mail/noticeGate.mjs";
 
@@ -104,32 +104,70 @@ openLoops.post("/", async (c) => {
    * with the same title, case and spacing aside, is kept and its words refreshed; her edits to its
    * owner, date and business stand, as on the intake. A closed row is history: a new one opens.
    */
-  const open = (await c.env.DB.prepare(`SELECT id, title FROM owner_open_loops WHERE status = 'open' ORDER BY created_at`).all<{ id: string; title: string }>()).results ?? [];
+  // A row still waiting for its read (pending_read) is the same row too: a retry never files it twice.
+  const open = (await c.env.DB.prepare(`SELECT id, title, status FROM owner_open_loops WHERE status IN ('open', '${PENDING_READ}') ORDER BY created_at`).all<{ id: string; title: string; status: string }>()).results ?? [];
   const same = open.find((l) => loopKey(l.title) === loopKey(b!.title));
   if (same) {
     await c.env.DB.prepare(`UPDATE owner_open_loops SET finish_line = ?, next_step = COALESCE(?, next_step), updated_at = ? WHERE id = ?`)
       .bind(b!.finish_line.trim(), b!.next_step ?? null, now, same.id).run();
-    return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(same.id).first(), deduped: true });
+    return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(same.id).first(), deduped: true, ...(same.status === PENDING_READ ? { pending: true } : {}) });
   }
   /*
    * ONLY A TRUE LOOP GETS A ROW (her ask 11 Dec 2026: "figuring out wtf goes in as a row"). A model reads the new
    * row's meaning (`readLoopScope`): a standing rule goes to the rules registry, a same-day small task is just done.
-   * No reader answered: nothing is saved (503), never let in unread. A same-title refresh above is not a new row.
+   * The Worker reads it on the free lanes only, never the Claude API (her ruling 11 Dec 2026). No free answer, or a
+   * private row: it is saved as pending_read (202), counted nowhere, and the Mac reads it on the plan lanes
+   * (POST /:id/scope); never let in unread. A same-title refresh above is not a new row.
    */
   const scope = await readLoopScope(c.env, b!);
-  if (scope.status !== "ok") throw new AppError(503, "Could not check that this is an open loop", `Nothing was saved; try again in a minute (${scope.why}).`);
-  const refused = scopeRefusal(scope.kind, scope.reason);
-  if (refused) throw new AppError(422, refused.message, refused.hint);
+  if (scope.status === "ok") {
+    const refused = scopeRefusal(scope.kind, scope.reason);
+    if (refused) throw new AppError(422, refused.message, refused.hint);
+  }
+  const status = scope.status === "ok" ? "open" : PENDING_READ;
   const id = newId("olp");
   // A row about the system's own work (a stopped job, a queue, an agent's run) is never filed as
   // hers, whoever posts it: it is the team's row, and overdue it becomes a repair (`systemRow`).
   const owner = b!.owner === HER && systemRow({ title: b!.title }) ? (/codex/i.test(b!.title) ? "codex" : "claude") : b!.owner;
   await c.env.DB.prepare(
     `INSERT INTO owner_open_loops (id, title, finish_line, next_step, owner, next_date, business, section, status, source, source_key, blocked_by, proof_pr, long_build, due_date, link, created_at, updated_at)
-     VALUES (?,?,?,?,?,?,?,?,'open',?,NULL,?,?,?,?,?,?,?)`,
+     VALUES (?,?,?,?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?)`,
   ).bind(id, b!.title.trim(), b!.finish_line.trim(), b!.next_step ?? null, owner, UNDATED_SECTIONS.includes(section) ? null : (b!.next_date || null), b!.business, section,
-    b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, b!.long_build ? 1 : 0, b!.due_date || null, b!.link || null, now, now).run();
-  return ok(c, { loop: await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first() }, 201);
+    status, b!.source ?? "manual", b!.blocked_by || null, b!.proof_pr || null, b!.long_build ? 1 : 0, b!.due_date || null, b!.link || null, now, now).run();
+  const loop = await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE id = ?`).bind(id).first();
+  if (status === PENDING_READ) {
+    return ok(c, { loop, pending: true, message: "Saved as waiting to be read: it is not an open row until the Mac reads it (within minutes while the Mac is on).", why: scope.status === "pending" ? scope.why : null }, 202);
+  }
+  return ok(c, { loop }, 201);
+});
+
+/**
+ * THE MAC'S READ OF A WAITING ROW (her ruling 11 Dec 2026: the Claude API is the last resort). scripts/ops/open-loops-pending.mjs,
+ * on the Mac's five-minute poll, reads each pending_read row on the plan lanes (the API last) and posts the verdict here.
+ *   GET  /pending-reads   the rows waiting, oldest first
+ *   POST /:id/scope       { kind, reason, reader }: a loop opens; a rule or small task is closed with the refusal's words
+ */
+openLoops.get("/pending-reads", async (c) => {
+  const { results } = await c.env.DB.prepare(`SELECT * FROM owner_open_loops WHERE status = ? ORDER BY created_at LIMIT 50`).bind(PENDING_READ).all();
+  return ok(c, { pending: results ?? [] });
+});
+
+openLoops.post("/:id/scope", async (c) => {
+  const id = c.req.param("id");
+  const b = (await c.req.json().catch(() => null)) as { kind?: unknown; reason?: unknown; reader?: unknown } | null;
+  const verdict = parseScope(JSON.stringify({ kind: b?.kind, reason: b?.reason }));
+  if (!verdict) throw badRequest("That read was not saved", "Send { kind: loop | rule | small_task, reason } from a model's read.");
+  const reader = String(b?.reader ?? "").slice(0, 60);
+  if (!reader) throw badRequest("That read was not saved", "Name the lane that read it (reader).");
+  const refused = scopeRefusal(verdict.kind, verdict.reason);
+  const now = Date.now();
+  // Only a row still waiting moves: a row already read, closed or edited open is never flipped by a late verdict.
+  const r = refused
+    ? await c.env.DB.prepare(`UPDATE owner_open_loops SET status = 'closed', closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ? AND status = ?`)
+      .bind(`Not an open loop (read by ${reader}): ${refused.message} ${refused.hint}`.slice(0, 400), now, now, id, PENDING_READ).run()
+    : await c.env.DB.prepare(`UPDATE owner_open_loops SET status = 'open', updated_at = ? WHERE id = ? AND status = ?`).bind(now, id, PENDING_READ).run();
+  if (!r.meta.changes) throw notFound("No row waiting to be read with that id");
+  return ok(c, { id, outcome: refused ? "refused" : "opened", kind: verdict.kind, reader });
 });
 
 openLoops.put("/:id", async (c) => {
@@ -151,7 +189,8 @@ openLoops.put("/:id", async (c) => {
   const proof = proofPrProblem(next);
   if (proof) throw badRequest("That edit was not saved", proof);
   // "Bring back" reopens a parked row, and editing a closed row reopens it only when asked.
-  if (b?.reopen === true) { next.status = "open"; next.closed_reason = null; next.closed_at = null; }
+  // A row waiting to be read (pending_read) is never opened by an edit: only the Mac's read opens it (POST /:id/scope).
+  if (b?.reopen === true && row.status === "closed") { next.status = "open"; next.closed_reason = null; next.closed_at = null; }
   await c.env.DB.prepare(
     `UPDATE owner_open_loops SET title = ?, finish_line = ?, next_step = ?, owner = ?, next_date = ?, business = ?, section = ?, blocked_by = ?,
        proof_pr = ?, long_build = ?, due_date = ?, link = ?, status = ?, closed_reason = ?, closed_at = ?, date_pushes = ?, updated_at = ? WHERE id = ?`,
@@ -165,7 +204,7 @@ openLoops.post("/:id/close", async (c) => {
   const b = (await c.req.json().catch(() => null)) as { reason?: string } | null;
   const reason = String(b?.reason ?? "").trim();
   if (!reason) throw badRequest("Say the real outcome", "A loop closes on what happened (live, selling, in store), never on \"PR merged\".");
-  const r = await c.env.DB.prepare(`UPDATE owner_open_loops SET status = 'closed', closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ? AND status = 'open'`)
+  const r = await c.env.DB.prepare(`UPDATE owner_open_loops SET status = 'closed', closed_reason = ?, closed_at = ?, updated_at = ? WHERE id = ? AND status IN ('open', '${PENDING_READ}')`)
     .bind(reason.slice(0, 400), Date.now(), Date.now(), id).run();
   if (!r.meta.changes) throw notFound("No open loop with that id");
   return ok(c, { closed: id });

@@ -21,7 +21,7 @@ West Peek OS read the same file's shape. It is plain JSON with no dependencies, 
 
 1 high stakes, 2 hard internal, 3 reading and sorting (the default when a caller passes none), 4 public writing in
 bulk, 5 her sessions, `first_read` the first read of every email and ask (who it is for, which business or site, what
-to do: Claude first, no free lanes; her ruling 9 Dec 2026, "first read = Claude first; sorting = cheap"), `agents` the agents' own sessions (Simone, Noelle): Claude seat, then Antigravity Claude, then Antigravity
+to do: Claude first, no free lanes, the capped API last; her ruling 9 Dec 2026, "first read = Claude first; sorting = cheap"), `agents` the agents' own sessions (Simone, Noelle): Claude seat, then Antigravity Claude, then Antigravity
 Gemini, then Codex; plan lanes only, never free and never the API (her ask 9 Dec 2026, "claude first , agy second and codex 3rd"); a
 run that can read private brain text keeps only `privateLanes` (`agentsChain` in chains.mjs, fail closed), `wpos_lp` West Peek OS
 real LP data only. `maskedOnly: true` on a step means a free model may
@@ -32,9 +32,14 @@ else, in every system, uses kinds 1–5 with no masking.
 
 - An unknown kind is refused, never read on another kind's order.
 - Every lane that fails or is skipped logs one line: lane, reason, next lane.
-- Every chain except `agents` holds `claude_api`, and every `claude_api` use goes through the cap. It is the last step of every kind
-  except `first_read`, where it comes before the other companies' lanes so the first read stays Claude while any
-  Claude lane answers (her ruling 9 Dec 2026).
+- **The Claude API is the last resort** (her ruling 11 Dec 2026: "claude api credit should be a last resort when
+  everything is out nothing should run on it"). Every chain except `agents` holds `claude_api`, always as its LAST step
+  (every kind, `stepUp` and `dealStepUp`), and every use goes through the cap. A walker reaches it only after every plan
+  and free lane before it failed. A walker that could not even try an earlier lane (the Worker, a cloud job: the Mac's
+  plan lanes do not run there) stops on NAMED STOP [MAC_LANES_FIRST] instead and the work goes to the Mac or waits;
+  only a Mac that is down (not seen by the Worker) counts as those lanes being out. No code calls the API lane outside
+  a chain walker. `npm run validate:api-last` fails a chain file or a source file that breaks this. WKYS's paid
+  product engine keeps its own API route (her words 11 Dec 2026: "the paid wkys is api and thats fine").
 
 ## The ledger and the cap (`ledger.mjs`, migration 0389)
 

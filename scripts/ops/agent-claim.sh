@@ -77,6 +77,10 @@ if [ "$mode" = "poll" ]; then
   # re-checked, Drive folders loaded. Cheap (a few HTTP calls), so it runs on every poll tick BEFORE the
   # peek, whether or not a run is waiting, and its outcome never stops the claim. Logged, never silent.
   npm run --silent vault:run -- node scripts/ops/service-tick.mjs >>"${BOSS_OS_HOME:-$HOME/.boss-os}/service-tick.log" 2>&1 || true
+  # OPEN LOOPS ROWS WAITING TO BE READ (her ruling 11 Dec 2026: the Claude API is the last resort). The Worker never
+  # spends the API on the door's read; a row it could not read on a free lane waits as pending_read, and this pass
+  # reads it on the Mac's plan lanes (the API last). One HTTP call when nothing waits. Logged, never stops the claim.
+  npm run --silent vault:run -- node scripts/ops/open-loops-pending.mjs >>"${BOSS_OS_HOME:-$HOME/.boss-os}/open-loops-pending.log" 2>&1 || true
 
   npm run --silent vault:run -- node scripts/sync-agent/agent.mjs peek >/dev/null 2>&1 || exit 0
 
