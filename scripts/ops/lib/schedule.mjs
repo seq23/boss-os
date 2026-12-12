@@ -326,6 +326,39 @@ export function launchdProblems(m, jobs) {
 export const missingLabels = (m, jobs) => [...rowsByLabel(m).keys()].filter((l) => !(l in jobs));
 
 /**
+ * ~/.config/paused-jobs.tsv (the one paused list, ~/bin/paused-jobs) → Map<label, { until, why }>. Pure.
+ * null text (the file could not be read) → null, so the caller says so instead of passing.
+ */
+export function parsePausedList(text) {
+  if (text == null) return null;
+  const out = new Map();
+  for (const line of String(text).split(/\r?\n/)) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    const [label, until, ...why] = line.split("\t");
+    if (label && until) out.set(label.trim(), { until: until.trim(), why: why.join(" ").trim() });
+  }
+  return out;
+}
+
+/**
+ * Rows' launchd labels against what is installed and the one paused list (11 Dec 2026: 25 held jobs
+ * read as "not installed", because the check never read the list apply-pauses keeps). A held label is
+ * meant to be absent, and its row must say paused (why); a missing label nobody held is a problem; a
+ * row that says paused while its job is installed and not held is showing her the wrong state.
+ */
+export function launchdPausedProblems(m, jobs, held) {
+  const out = [];
+  for (const [label, r] of rowsByLabel(m)) {
+    const h = held?.get(label);
+    const installed = label in jobs;
+    if (!installed && h) { if (!r.paused) out.push(`${r.id}: launchd ${label} is held on the paused list (${h.until}: ${h.why || "no reason given"}), but the Schedule page shows it running; give the row paused (why)`); continue; }
+    if (!installed) { out.push(`launchd ${label} is on the Schedule and not installed on this Mac${held ? "" : " (the paused list could not be read)"}`); continue; }
+    if (r.paused && !h && [].concat(r.trigger.launchd).every((l) => l in jobs && !held?.get(l))) out.push(`${r.id}: the Schedule page shows it paused, but launchd ${label} is installed and on no paused list`);
+  }
+  return out;
+}
+
+/**
  * The labels rows name whose plist IS installed but launchd does not hold: a file alone never fires.
  * 23 Nov 2026: com.seq.boss-ai-visibility's plist was on disk and never loaded, and this check read
  * only the files, so it passed. `launchctlList` is `launchctl list` output; `disabledText` is
