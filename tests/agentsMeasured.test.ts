@@ -138,7 +138,7 @@ describe("the living map", () => {
   it("every seat that owes has a test set of 3-5 cases, each naming its seat, and no set names a seat that owes nothing", () => {
     const { sets, bad } = testSets();
     expect(bad).toEqual([]);
-    const bySeat = new Map(sets.map((s) => [s.set.seat, s.set]));
+    const bySeat = new Map<string, any>(sets.map((s: any) => [s.set.seat, s.set]));
     for (const id of Object.keys(owesBySeat)) {
       const s = bySeat.get(id);
       expect(s, `${id} has no test set`).toBeTruthy();

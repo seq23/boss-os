@@ -20,6 +20,8 @@ const STATE: Record<string, { cls: string; word: string }> = {
 };
 const PER: Record<string, string> = { day: "a day", week: "a week", month: "a month" };
 
+const ORDER: Record<string, number> = { red: 0, amber: 1, green: 2, paused: 3, "not read": 4 };
+const cap = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 const when = (ms: number | null | undefined) =>
   ms ? new Date(ms).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "not read";
 
@@ -38,7 +40,8 @@ export function Agents() {
         {["red", "amber", "green", "not read"].filter((c) => counted[c]).map((c) => `${counted[c]} ${STATE[c]!.word.toLowerCase()}`).join(" · ")}
       </p>
       <div className="brain-cards">
-        {data.seats.map((s: any) => <SeatCard key={s.id ?? s.name} s={s} />)}
+        {[...data.seats].sort((a: any, b: any) => (ORDER[a.verdict.color] ?? 9) - (ORDER[b.verdict.color] ?? 9))
+          .map((s: any) => <SeatCard key={s.id ?? s.name} s={s} />)}
       </div>
     </div>
   );
@@ -54,9 +57,9 @@ function SeatCard({ s }: { s: any }) {
       <div className="brain-card-title">
         {s.name} <span className={`pill ${st.cls}`} data-testid="agent-state">{st.word}</span>
       </div>
-      <p className="brain-card-line">{s.role}{first ? ` · ${first}` : ""}</p>
+      <p className="brain-card-line">{first && first.startsWith(s.role) ? first : `${s.role}${first ? ` · ${first}` : ""}`}</p>
       <p className="brain-card-line" data-testid="agent-made">
-        {v.made === null ? `Made: not read (${v.why})` : `Made ${v.made} of ${v.owed} owed this week. ${v.color === "green" ? "" : v.why}`}
+        {v.made === null ? `Made: not read (${v.why})` : `Made ${v.made} of ${v.owed} owed this week.${v.color === "green" ? "" : ` ${cap(v.why)}.`}`}
       </p>
       {v.items?.length ? (
         <details>
@@ -76,7 +79,7 @@ function SeatCard({ s }: { s: any }) {
       </p>
       <p className="brain-card-line" data-testid="agent-trace">
         {s.trace
-          ? `Last run: ${s.trace.duty_name}, ${when(s.trace.started_at)} → ${when(s.trace.finished_at)}, ${s.trace.verdict}; ` +
+          ? `Last run: ${s.trace.duty_name}, ${s.trace.started_at ? `${when(s.trace.started_at)} → ${when(s.trace.finished_at)}` : `finished ${when(s.trace.finished_at)}`}, ${s.trace.verdict}; ` +
             `steps ${s.trace.steps ? `${s.trace.steps.count} (${s.trace.steps.names.slice(0, 4).join(", ")})` : "not read"}; ` +
             `outputs ${s.trace.outputs?.count ?? "not read"}${s.trace.outputs?.refs?.length ? ` (${s.trace.outputs.refs.slice(0, 2).join(", ")})` : ""}`
           : `Last run: not read`}
