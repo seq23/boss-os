@@ -52,6 +52,9 @@ Scripts a job may run on the model's request, as `npm run <name> -- <args>` in t
 - `test` — `vitest run && vitest run --config vitest.boss.config.ts`
 - `test:boss` — `vitest run --config vitest.boss.config.ts`
 - `typecheck` — `tsc --noEmit`
+- `rules:check` — `node scripts/rules/rules.mjs check` (every code marker the working-rules registry names is still where it says; exit 1 on a miss, 3 NAMED STOP RULES_NOTHING_CHECKED when nothing could be read)
+- `rules:doc` — `node scripts/rules/rules.mjs claude docs/WORKING_RULES.md` (renders the public copy of the working rules; commit it with any change to `src/shared/boss/rules.json`)
+- `rules:proof` — `node scripts/rules/rules.mjs proof` (`-- <rule id>`: prints the live check that proves a landed rule from `docs/WORKING_RULES.md` on main; exit 1 NAMED STOP RULES_NO_SUCH_RULE for an id not in the registry)
 - `validate` — `npm run validate:scans && npm run typecheck && npm run test`
 - `validate:agent-poll` — `node scripts/validate/the-agent-polls-without-overlap.mjs && node scripts/validate/the-agent-polls-without-overlap.mjs --self-test`
 - `validate:ai-boundary` — `node scripts/validate/no-direct-provider-calls.mjs && node scripts/validate/no-direct-provider-calls.mjs --self-test`
@@ -172,4 +175,5 @@ Names only. The duty looks each up in the vault (exact name, then vendor prefix)
 ## Guards, and what each pins
 
 - `npm run validate` — the repo's own check; a PR is not green without it.
+- `tests/rulesRegistry.test.ts` — `docs/WORKING_RULES.md` is exactly the working-rules registry rendered, so a landed rule is provable on main with no shell and no sign-in (`npm run rules:proof -- <id>` prints the check). 11 Dec 2026: #820's live check read the repo's own `CLAUDE.md`, a hand-written guide the renderer never writes, and could never pass; `~/.claude/CLAUDE.md` is her machine's copy and is never a live-check target.
 - `npm run validate:failure-says-what` — a failed seat run (Claude Code or Codex) records WHAT failed: the CLI's own words or error name, the kill, the failed start, the unreadable output, with the exit code last and never alone, keys redacted; both adapters compose it through `scripts/lib/seat-failure-reason.mjs` (5 Dec 2026: the Executive Intelligence Report recorded only "exit 1").
