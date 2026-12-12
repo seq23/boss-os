@@ -183,8 +183,9 @@ describe("a failed run that was redone in its own period no longer reads red (12
   it("an earlier success never hides a later failure", () => {
     expect(tallyRuns([{ outcome: "ok", output_count: 3, finished_at: 1 * D }, { outcome: "failed", output_count: null, finished_at: 2 * D }], "month").failed).toBe(1);
   });
-  it("a daily failure is not hidden by a success days later", () => {
-    expect(tallyRuns([{ outcome: "failed", output_count: null, finished_at: 1 * D }, { outcome: "ok", output_count: 1, finished_at: 9 * D }], "day").failed).toBe(1);
+  it("a daily failure is not hidden by the next day's run, only by a retry the same day", () => {
+    expect(tallyRuns([{ outcome: "failed", output_count: null, finished_at: 1 * D }, { outcome: "ok", output_count: 1, finished_at: 2.5 * D }], "day").failed).toBe(1);
+    expect(tallyRuns([{ outcome: "failed", output_count: null, finished_at: 1 * D }, { outcome: "ok", output_count: 1, finished_at: 1.2 * D }], "day").redone).toBe(1);
   });
   it("without a period or times, a failure stays a failure", () => {
     expect(tallyRuns([{ outcome: "failed", output_count: null }, { outcome: "ok", output_count: 1 }]).failed).toBe(1);

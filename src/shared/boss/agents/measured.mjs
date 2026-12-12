@@ -71,7 +71,7 @@ export function owedIn(item, duty, now) {
  */
 export function tallyRuns(runs, per) {
   const t = { runs: 0, made: 0, ok_zero: 0, unknown: 0, failed: 0, redone: 0 };
-  const span = (WINDOW_DAYS[per] ?? 0) * DAY_MS;
+  const span = ({ day: 1, week: 7, month: 31 }[per] ?? 0) * DAY_MS;
   const goodAt = (runs ?? []).filter((r) => r.outcome === "ok" && Number(r.output_count) >= 1 && Number.isFinite(Number(r.finished_at))).map((r) => Number(r.finished_at));
   for (const r of runs ?? []) {
     t.runs++;
