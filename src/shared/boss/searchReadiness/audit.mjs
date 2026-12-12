@@ -1466,7 +1466,10 @@ function repoFresh(ctx, names) {
   if (!hits.length) return fail(`no ${name} in the repo`);
   const newest = Math.max(...hits.map((h) => h.at));
   const days = (ctx.now - newest) / 86_400_000;
-  return days <= 3 ? pass(`${name} committed ${days.toFixed(1)} days ago`) : fail(`${name} last committed ${days.toFixed(0)} days ago`);
+  const maxAgeDays = ctx.site.gsc_freshness_days ?? 3;
+  return days <= maxAgeDays
+    ? pass(`${name} committed ${days.toFixed(1)} days ago`)
+    : fail(`${name} last committed ${days.toFixed(1)} days ago (limit ${maxAgeDays} days)`);
 }
 
 /** Run every applicable item for one site. Protected pages are taken out of cosmetic items. */
