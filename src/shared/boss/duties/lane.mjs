@@ -263,6 +263,8 @@ const pad = (n) => String(n).padStart(2, "0");
 export const INSTALLED_LOCAL_JOBS = [
   "cohesion-check.mjs", // Zora: duty_cohesion (0410)
   "succession-book.mjs", // Zora: duty_succession_book (0410)
+  "where-map.mjs", // Zora: duty_where_map (0411)
+  "open-loops-owners.mjs", // Zora: duty_open_loops_owners (0411)
   "rest-guard.mjs", // Imani: duty_rest_guard (0410)
   "owner-mail-watch.mjs",
   "meeting-prep.mjs",

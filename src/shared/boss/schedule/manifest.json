@@ -592,6 +592,8 @@
     "whats-broken-night": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Stuck PRs and failing default-branch checks"}, "handled": {"count": "unavailable", "evidence": "Night records (prs.tsv) and the sweep verdict"}},
     "whats-broken-list": {"owner": "Danielle", "kind": "plumbing"},
     "cloud-clock": {"owner": "Kendra", "kind": "plumbing", "call": "runBossCloudClock", "schedule": "boss-os-mail-alarm"},
+    "open-loops-owners": {"owner": "Zora", "kind": "reads-meaning", "source": {"count": "existing", "evidence": "Open Loops open rows (OUTPUT rows checked)"}, "handled": {"count": "existing", "evidence": "OWNERS line: named, no seat fits, not read"}},
+    "where-map": {"owner": "Zora", "kind": "plumbing"},
     "cohesion": {"owner": "Zora", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Brain and skill rules"}, "handled": {"count": "unavailable", "evidence": "Per-rule cohesion receipts"}},
     "credentials": {"owner": "Kendra", "kind": "plumbing"},
     "ai-keys-check": {"owner": "Toni", "kind": "plumbing"},
@@ -1516,6 +1518,58 @@
         "floor": 1,
         "runs": 1,
         "reason": "One book a month; zero built means the book is stale."
+      },
+      "macWindow": "LIGHT"
+    },
+    {
+      "id": "where-map",
+      "name": "Where things live check",
+      "what": "Looks for every place and command on the where-things-live map on the Mac, and rewrites the README pointer to it.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "sun 18:30"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_where_map",
+        "launchd": [
+          "com.seq.boss-where-map"
+        ]
+      },
+      "output": {
+        "metric": "places checked",
+        "floor": 1,
+        "runs": 1,
+        "reason": "The map always names places to look for; zero checked means the check did not look."
+      },
+      "macWindow": "LIGHT"
+    },
+    {
+      "id": "open-loops-owners",
+      "name": "Open Loops owners",
+      "what": "Gives every open loop still owned by a tool, or by a seat that no longer works, the seat whose job it is.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "daily 19:47"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "duty": "duty_open_loops_owners",
+        "launchd": [
+          "com.seq.boss-open-loops-owners"
+        ]
+      },
+      "output": {
+        "metric": "rows checked",
+        "floor": 1,
+        "runs": 1,
+        "reason": "Open Loops always holds open rows; zero checked means the list was not read."
       },
       "macWindow": "LIGHT"
     },

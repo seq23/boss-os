@@ -765,6 +765,62 @@ lint_plist "$SUCCESSION_PLIST"
 reload_plist "$SUCCESSION_PLIST"
 echo "Installed $SUCCESSION_LABEL — the 1st at 11:10 Central."
 
+# ZORA'S WHERE-THINGS-LIVE CHECK (overhaul task 10, 12 Dec 2026; duty_where_map, 0411): every path, runbook and
+# command on src/shared/boss/maps/where.json is looked for on the Mac each Sunday 18:30 Central, and ~/README.md is
+# rewritten as the pointer to the map (scripts/ops/where-map.mjs). Plain code, no model, no vault.
+WHERE_MAP_LABEL="com.seq.boss-where-map"
+WHERE_MAP_PLIST="$HOME/Library/LaunchAgents/$WHERE_MAP_LABEL.plist"
+cat > "$WHERE_MAP_PLIST" <<WHEREEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$WHERE_MAP_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh where-map.mjs -- npm run --silent where:map</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>$BRAINS_LOGS/where-map.log</string>
+  <key>StandardErrorPath</key><string>$BRAINS_LOGS/where-map.err</string>
+</dict></plist>
+WHEREEOF
+lint_plist "$WHERE_MAP_PLIST"
+reload_plist "$WHERE_MAP_PLIST"
+echo "Installed $WHERE_MAP_LABEL — Sunday 18:30 Central."
+
+# ZORA'S OPEN LOOPS OWNERS (overhaul task 14, 12 Dec 2026; duty_open_loops_owners, 0411): every open row owned by a
+# tool or by a seat that no longer works is given the seat whose job it is, daily 19:47 Central
+# (scripts/ops/open-loops-owners.mjs). Through the vault for BOSS_PASSCODE and the readers' keys.
+OWNERS_LABEL="com.seq.boss-open-loops-owners"
+OWNERS_PLIST="$HOME/Library/LaunchAgents/$OWNERS_LABEL.plist"
+cat > "$OWNERS_PLIST" <<OWNERSEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$OWNERS_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh open-loops-owners.mjs -- npm run --silent vault:run -- npm run --silent open-loops:owners</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>47</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>$BRAINS_LOGS/open-loops-owners.log</string>
+  <key>StandardErrorPath</key><string>$BRAINS_LOGS/open-loops-owners.err</string>
+</dict></plist>
+OWNERSEOF
+lint_plist "$OWNERS_PLIST"
+reload_plist "$OWNERS_PLIST"
+echo "Installed $OWNERS_LABEL — daily 19:47 Central."
+
 # THE QUARTERLY AI KEYS CHECK (her ask, 11 Dec 2026: "u can check 1 per qtr not weekly"). One free,
 # read-only call per AI key on the AI keys map; last 4 characters and results go to Boss OS's private
 # store (npm run ai-keys:check, POST /api/boss/ai-keys/check). launchd has no month in the
@@ -2145,6 +2201,8 @@ require_loaded "$SIMONE_CMD_LABEL"
 require_loaded "$BRAINS_PULL_LABEL"
 require_loaded "$COHESION_LABEL"
 require_loaded "$SUCCESSION_LABEL"
+require_loaded "$WHERE_MAP_LABEL"
+require_loaded "$OWNERS_LABEL"
 require_loaded "$AIKEYS_LABEL"
 # WITH THE JOB, 1 November: real job photos first, before the Marketplace listings run.
 require_loaded "$PNP_PHOTOS_LABEL"

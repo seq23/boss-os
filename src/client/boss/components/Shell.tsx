@@ -101,7 +101,7 @@ function useReadingPosition() {
   return { progress, scrollable, atEnd };
 }
 
-export type TabId = "today" | "inbox" | "capital" | "spirit" | "team" | "agents" | "brains" | "repos" | "domains" | "sites" | "accounts" | "aikeys" | "emails" | "social" | "schedule" | "scorecard" | "growth" | "loops" | "decided" | "updates" | "validators" | "memory" | "trading" | "vault" | "systems" | "succession";
+export type TabId = "today" | "inbox" | "capital" | "spirit" | "team" | "agents" | "brains" | "repos" | "domains" | "sites" | "accounts" | "aikeys" | "emails" | "social" | "schedule" | "where" | "scorecard" | "growth" | "loops" | "decided" | "updates" | "validators" | "memory" | "trading" | "vault" | "systems" | "succession";
 
 const ICONS: Record<TabId, ReactNode> = {
   today: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.5 2" />,
@@ -119,6 +119,7 @@ const ICONS: Record<TabId, ReactNode> = {
   emails: <path d="M3 6h18v12H3zM3 6l9 7 9-7" />,
   social: <path d="M6 9a3 3 0 100-6 3 3 0 000 6zM18 21a3 3 0 100-6 3 3 0 000 6zM18 9a3 3 0 100-6 3 3 0 000 6zM8.6 7.5l6.8 3.5M8.6 4.5l6.8-1M15.5 16.5L8.6 9" />,
   schedule: <path d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4" />,
+  where: <path d="M12 21s-7-6.5-7-12a7 7 0 0114 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />,
   scorecard: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   growth: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />,
   loops: <path d="M4 6h11M4 12h11M4 18h7M18 5l2 2 3-3" />,
@@ -135,7 +136,7 @@ const ICONS: Record<TabId, ReactNode> = {
 /** Canon §15: Today is the default operating screen, and so the first tab. */
 const LABELS: Record<TabId, string> = {
   today: "Today", inbox: "Inbox", capital: "Capital",
-  spirit: "Spirit", team: "Team", agents: "Agents", brains: "Brains", repos: "Repos", domains: "Domains", sites: "Sites", accounts: "Accounts", aikeys: "AI keys", emails: "Email Map", social: "Social Map", schedule: "Schedule", scorecard: "Scorecard", growth: "Growth", loops: "Open Loops", decided: "Decided for you", updates: "Updates", validators: "Validators", memory: "Memory", trading: "Trading", vault: "Vault",
+  spirit: "Spirit", team: "Team", agents: "Agents", brains: "Brains", repos: "Repos", domains: "Domains", sites: "Sites", accounts: "Accounts", aikeys: "AI keys", emails: "Email Map", social: "Social Map", schedule: "Schedule", where: "Where things live", scorecard: "Scorecard", growth: "Growth", loops: "Open Loops", decided: "Decided for you", updates: "Updates", validators: "Validators", memory: "Memory", trading: "Trading", vault: "Vault",
   systems: "Systems", succession: "Succession Book",
 };
 
@@ -153,7 +154,7 @@ export const PRIMARY_TABS: readonly TabId[] = ["today", "inbox", "capital", "spi
  */
 export const MORE_GROUPS: readonly { label: string; tabs: readonly TabId[] }[] = [
   { label: "People & growth", tabs: ["growth", "team", "agents", "decided", "updates", "loops"] },
-  { label: "Maps", tabs: ["brains", "repos", "domains", "sites", "accounts", "aikeys", "emails", "social", "schedule"] },
+  { label: "Maps", tabs: ["brains", "repos", "domains", "sites", "accounts", "aikeys", "emails", "social", "schedule", "where"] },
   { label: "Health", tabs: ["scorecard", "validators", "systems", "vault"] },
   { label: "Rarely", tabs: ["succession"] },
 ];

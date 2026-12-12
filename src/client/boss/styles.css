@@ -2033,6 +2033,9 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .email-map-dl { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 8px 0 0; font-size: 14px; }
 .email-map-dl dt { color: var(--muted); margin-top: 6px; }
 .email-map-dl dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+/* Where things live (overhaul task 10): long paths and commands wrap on a 320px phone, never scroll sideways. */
+.where-path { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.where-do code { font-size: 13px; overflow-wrap: anywhere; white-space: normal; }
 .email-map-code { font-family: var(--mono); font-size: 12px; }
 /* The Social Map (☰ More → Social Map, 8 Nov 2026): three sections, one expander per business. */
 .social-section { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }

@@ -12,6 +12,7 @@ import scorecard from "@shared/boss/scorecard/manifest.json";
 import readiness from "@shared/boss/searchReadiness/sites.json";
 import checklist from "@shared/boss/searchReadiness/checklist.json";
 import social from "@shared/boss/socialMap/manifest.json";
+import where from "@shared/boss/maps/where.json";
 import { MAP_ORDER, OUTSIDE, linksByRepo, notLinked, scorecardSites, registrable, bufferTable } from "@shared/boss/maps/chain.mjs";
 
 /**
@@ -428,5 +429,40 @@ function AiKeyCard({ r, seen, checked }: { r: Row; seen?: Check["rows"][number];
       <dt>Source</dt><dd>{r.source}, {plainDate(r.as_of)}</dd>
       <dt>Business</dt><dd>{bizLabel(r.business)}</dd>
     </Card>
+  );
+}
+
+// ─── Where things live (overhaul task 10, 12 Dec 2026) ─────────────────────────────────────────
+
+/** The one-line summary of the where-things-live map. */
+export function whereSummary(): string {
+  const W = where as any;
+  return `${plural(W.homes.length, "place", "places")} the system lives, and ${plural(W.runbook.length, "thing", "things")} to do when something goes wrong. Zora checks every path and command on the Mac each Sunday.`;
+}
+
+/** A runbook step's words, with each `command` shown as code. */
+const withCode = (text: string) => text.split(/(`[^`]+`)/g).map((part, i) => (part.startsWith("`") ? <code key={i}>{part.slice(1, -1)}</code> : part));
+
+/** WHERE THINGS LIVE: src/shared/boss/maps/where.json, rendered (the map is the page; nothing is fetched). */
+export function WhereMap() {
+  const W = where as any;
+  return (
+    <div className="brains" data-testid="map-where">
+      <p className="brain-summary">{whereSummary()}</p>
+      <Group title="Where each part lives" count={plural(W.homes.length, "place", "places")} open>
+        {W.homes.map((h: Row) => (
+          <Card key={h.id} id={h.id} title={h.thing} sub={h.for}
+            links={(h.urls ?? []).map((u: string) => <L key={u} to={u}>{u.replace(/^https:\/\//, "")} ›</L>)}>
+            <dt>On the Mac</dt><dd>{(h.paths ?? []).length ? (h.paths as string[]).map((p) => <code key={p} className="where-path">{p}</code>) : "Nothing on the Mac"}</dd>
+            <dt>Runbook</dt><dd><code className="where-path">{h.runbook}</code></dd>
+          </Card>
+        ))}
+      </Group>
+      <Group title="What to do when" count={plural(W.runbook.length, "step", "steps")} open>
+        {W.runbook.map((s: Row, i: number) => (
+          <Card key={i} id={`runbook-${i}`} title={s.when} sub={<span className="where-do">{withCode(s.do)}</span>} />
+        ))}
+      </Group>
+    </div>
   );
 }

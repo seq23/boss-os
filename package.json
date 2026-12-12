@@ -42,6 +42,8 @@
     "rules:render": "npm run rules:doc && node scripts/rules/rules.mjs page ~/.boss-os/rules/index.html && cp ~/.claude/CLAUDE.md ~/.boss-os/rules/CLAUDE.md.before && node scripts/rules/rules.mjs claude ~/.claude/CLAUDE.md",
     "accounts:check": "node scripts/ops/accounts-plan-check.mjs",
     "succession:build": "node scripts/ops/succession-book.mjs",
+    "where:map": "node scripts/ops/where-map.mjs",
+    "open-loops:owners": "node scripts/ops/open-loops-owners.mjs",
     "validators:matrix": "node scripts/ops/validator-matrix.mjs",
     "brains:cohesion": "bash scripts/ops/self-update-checkout.sh && node scripts/ops/cohesion-check.mjs",
     "brains:t2r-numbers": "bash scripts/ops/self-update-checkout.sh && node scripts/brains/t2r-numbers.mjs",
