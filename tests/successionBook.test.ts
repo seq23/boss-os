@@ -216,6 +216,11 @@ describe("the Succession Book generator", () => {
     expect(() => teamBlock([])).toThrow(/NAMED STOP \[NO_SEATS\]/);
     expect(() => teamBlock([{ id: "emp_gm_wkys", name: "Celeste", lifecycle: "merged" }])).toThrow(/NAMED STOP \[NO_SEATS\]/);
     expect(() => buildBook(input({ seats: [] }))).toThrow(/NAMED STOP \[NO_SEATS\]/);
+    // A seat merged away is never listed, even when its address still routes.
+    const t = teamBlock([{ id: "emp_chief", name: "Simone", role: "Chief of Staff" }, { id: "emp_research", name: "Camille", role: "Research", lifecycle: "merged" }]);
+    expect(t).toMatch(/Simone/);
+    expect(t).not.toMatch(/Camille/);
+    expect(t).toMatch(/^1 AI employees/);
   });
 
   it("a hand-written Divine 10 is refused: the group's name is counted from the scorecard", () => {
