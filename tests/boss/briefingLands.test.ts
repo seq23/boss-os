@@ -1,6 +1,7 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
 import { ensureTodaysBriefing } from "../../src/worker/boss/duties/briefingFreeLane";
+import { FREE_LANE_RESUME_AFTER_MS, readBriefingMorning } from "../../src/worker/boss/duties/briefingMorning";
 import { reapSilentRuns } from "../../src/worker/boss/backends/reap";
 import { all, insertTask, row, uid } from "./helpers";
 
@@ -117,6 +118,18 @@ describe("the five-minute briefing guarantee", () => {
       const duty = await row("SELECT last_task_id FROM standing_duties WHERE id = 'duty_exec_intel'");
       expect(await latest()).toMatchObject({ status: "partial", task_id: duty.last_task_id });
     } finally { clock.mockRestore(); }
+  });
+
+  it("keeps the briefing running between rungs and refreshes its live window", async () => {
+    const id = await task("running", at(4, 25));
+    const event = (idForEvent: string, when: number, detail: object) => env.DB.prepare(
+      `INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?, ?, ?, 'briefing_free_lane', ?)`,
+    ).bind(idForEvent, id, when, JSON.stringify(detail)).run();
+    await event("tev_started", at(4, 25), { phase: "started" });
+    await event("tev_google_cap", at(4, 32), { phase: "rung", code: "FREE_SEARCH_CAP", why: "Google capped" });
+    expect(await readBriefingMorning(env as never, at(4, 46))).toMatchObject({
+      decision: { action: "none" }, liveUntil: at(4, 32) + FREE_LANE_RESUME_AFTER_MS,
+    });
   });
 
   it("resumes a stopped Worker on the same task after its lease expires", async () => {

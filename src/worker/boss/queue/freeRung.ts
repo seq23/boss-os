@@ -20,7 +20,8 @@ import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
 import { noticeOnce, dutyNotRunning } from "../service/notices";
 import { startedBySystem, openedBySystem } from "../../../shared/boss/mail/noticeGate.mjs";
-import { runGroundedResearch, type FreeSearchEngine, type GroundedOutcome } from "../research/grounded";
+import { runGroundedResearch, type GroundedOutcome } from "../research/grounded";
+import { walkFreeSearchRungs } from "../research/freeSearch";
 import { getBackend } from "../backends/registry";
 import { isPlanSpent } from "../backends/spent";
 import { OPENAI_SEAT, seatsForRoutes } from "../duties/seatOrder";
@@ -280,47 +281,24 @@ export async function runFreeResearch(
   const step = (detail: Record<string, unknown>) => env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'ladder_step',?)`)
     .bind(newId("tev"), t.id, Date.now(), JSON.stringify(detail)).run();
 
-  const reasons: string[] = [];
-  let capped: { code: string; why: string; resumeAt: number | null } | null = null;
-  const rungs: { engine: FreeSearchEngine; backend: string; label: string }[] = [
-    { engine: "google", backend: "bk_gemini", label: "free Google search" },
-    { engine: "brave", backend: "bk_openrouter", label: "OpenRouter free models with Brave Search" },
-  ];
-  for (const rung of rungs) {
-    if (rung.engine === "brave" && !env.BRAVE_SEARCH_API_KEY) {
-      await step({ backend_id: rung.backend, refused: "no free search source for OpenRouter (BRAVE_SEARCH_API_KEY is not on this Worker); its web plugin costs money", next: "the seats" });
-      reasons.push("no free search source for OpenRouter");
-      continue;
-    }
-    await step({ backend_id: rung.backend, next: rung.label, why: "research walks the free tiers first, then the subscription seats" });
-    const out = await runGroundedResearch(env, task, ask, Date.now, rung.engine);
-    if (out.state === "unavailable") {
-      await step({ backend_id: rung.backend, refused: out.why, next: rung.engine === "google" ? "OpenRouter free models with Brave Search" : "the seats" });
-      reasons.push(`${rung.label}: ${out.why.slice(0, 160)}`);
-      continue;
-    }
-    if (out.state === "stop") {
-      await step({ backend_id: rung.backend, refused: out.why, code: out.code, resume_at: out.resumeAt, next: rung.engine === "google" ? "OpenRouter free models with Brave Search" : "the seats" });
-      reasons.push(out.why.slice(0, 200));
-      if (!capped || (out.resumeAt !== null && (capped.resumeAt === null || out.resumeAt < capped.resumeAt))) capped = { code: out.code, why: out.why, resumeAt: out.resumeAt };
-      continue;
-    }
-    // What this free route's page measured, kept for the weekly drift line (duties/drift.ts).
-    const { recordMeasures } = await import("../duties/drift");
-    await recordMeasures(env, {
-      deliverable: "research_page", taskId: t.id, route: rung.backend,
-      verdict: { pass: out.page.sources.length > 0, misses: out.page.sources.length ? [] : ["the page cites no source"], measured: { sources: out.page.sources.length, sources_reachable: "not read: a free route's sources are not fetch-checked" } },
-    });
-    // A page with no source is not a delivery (deliverReport.ts fileResearchPage refuses it): the walk goes on.
-    if (out.page.sources.length === 0) {
-      await step({ backend_id: rung.backend, refused: "the page it wrote cites no source a person can open", next: rung.engine === "google" ? "OpenRouter free models with Brave Search" : "the seats" });
-      reasons.push(`${rung.label}: wrote a page with no source`);
-      continue;
-    }
-    await fileFreePage(env, task, input, t, out, o.employeeName ?? null, rung.label);
-    return { handled: true };
-  }
-  return { handled: false, capped, why: reasons.join(" | ") };
+  const result = await walkFreeSearchRungs(env, {
+    task, ask, run: runGroundedResearch, step,
+    async accept(out, rung) {
+      // What this free route's page measured, kept for the weekly drift line (duties/drift.ts).
+      const { recordMeasures } = await import("../duties/drift");
+      await recordMeasures(env, {
+        deliverable: "research_page", taskId: t.id, route: rung.backend,
+        verdict: { pass: out.page.sources.length > 0, misses: out.page.sources.length ? [] : ["the page cites no source"], measured: { sources: out.page.sources.length, sources_reachable: "not read: a free route's sources are not fetch-checked" } },
+      });
+      if (out.page.sources.length === 0) {
+        return { refused: "the page it wrote cites no source a person can open", reason: "wrote a page with no source" };
+      }
+      await fileFreePage(env, task, input, t, out, o.employeeName ?? null, rung.label);
+      return { value: true };
+    },
+  });
+  if (result.state === "accepted") return { handled: true };
+  return { handled: false, capped: result.capped, why: result.reasons.join(" | ") };
 }
 
 /** File Camille's page from a free rung, complete the task and write the "Done" notice. */

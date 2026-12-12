@@ -21,11 +21,10 @@
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { routeCompletion } from "../router";
-import { claimFreeSearch } from "./searchQuota";
+import { claimFreeSearch, GOOGLE_SEARCH_ZONE, GROUNDED_SERVICE, markFreeSearchRefused } from "./searchQuota";
 import { braveSearch, type BraveResult } from "../../effects/braveSearchClient";
 import { CENTRAL, instantAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
 
-export const GROUNDED_SERVICE = "svc_gemini_grounded";
 export const GROUNDED_SEARCH_JOB = "research_grounded_search";
 export const GROUNDED_WRITE_JOB = "research_write";
 export const BRAVE_SERVICE = "svc_brave_search";
@@ -152,10 +151,9 @@ export function sourcedSummary(summary: string, maxRef: number): string {
 
 /** The next midnight in Google's own zone (Pacific), when the free allowance resets, plus five minutes. */
 export function freeTierResetAt(now: number): number {
-  const w = wallClock(now, PACIFIC);
-  return instantAt(PACIFIC, w.y, w.m, w.d + 1, 0, 5);
+  const w = wallClock(now, GOOGLE_SEARCH_ZONE);
+  return instantAt(GOOGLE_SEARCH_ZONE, w.y, w.m, w.d + 1, 0, 5);
 }
-const PACIFIC = "America/Los_Angeles";
 
 /** Google's grounding links are redirects; the page a person reads is where they land. */
 async function landingUrl(url: string): Promise<string> {
@@ -281,14 +279,17 @@ export async function runGroundedResearch(
   let model = engine === "brave" ? "an OpenRouter free model with Brave Search" : "Gemini 2.5 Flash with Google Search (Google, free)";
   for (const s of brief.sections) {
     if (done.has(s.n)) continue;
-    const slot = await claimFreeSearch(env.DB, service, now());
+    const requestedAt = now();
+    const slot = await claimFreeSearch(env.DB, service, requestedAt);
     if (!slot.ok && "monthly" in slot && slot.monthly) {
       return { state: "stop", code: "BRAVE_MONTHLY_CAP", resumeAt: nextCentralMonth(now()),
         why: `NAMED STOP [BRAVE_MONTHLY_CAP] Brave Search's free credits for this month are held at ${slot.cap} searches and ${slot.used} are used; ${done.size} of ${brief.sections.length} parts are done and kept` };
     }
     if (!slot.ok) {
       return { state: "stop", code: "FREE_SEARCH_CAP", resumeAt: engine === "brave" ? nextCentralMidnight(now()) : freeTierResetAt(now()),
-        why: `NAMED STOP [FREE_SEARCH_CAP] the free ${engineName} allowance for today is used (${slot.used} of ${slot.cap}); ${done.size} of ${brief.sections.length} parts are done and kept, the rest run after the reset` };
+        why: slot.refused
+          ? `NAMED STOP [FREE_SEARCH_CAP] ${engineName} already refused further free searches today (${slot.used} slots claimed); ${done.size} of ${brief.sections.length} parts are done and kept`
+          : `NAMED STOP [FREE_SEARCH_CAP] the free ${engineName} allowance for today is used (${slot.used} of ${slot.cap}); ${done.size} of ${brief.sections.length} parts are done and kept, the rest run after the reset` };
     }
     let rec: SectionDone;
     try {
@@ -332,6 +333,7 @@ export async function runGroundedResearch(
     } catch (e) {
       const why = e instanceof Error ? e.message : String(e);
       if (/\b429\b|RESOURCE_EXHAUSTED|quota/i.test(why)) {
+        if (engine === "google") await markFreeSearchRefused(env.DB, service, requestedAt);
         return { state: "stop", code: "FREE_SEARCH_CAP", resumeAt: freeTierResetAt(now()),
           why: `NAMED STOP [FREE_SEARCH_CAP] ${engine === "brave" ? "OpenRouter's free tier" : "Google's free tier"} refused more searches today (${why.slice(0, 160)}); ${done.size} of ${brief.sections.length} parts are done and kept` };
       }

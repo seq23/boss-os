@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { logEvent } from "../lib/log";
 import { runGroundedResearch, type GroundedOutcome } from "../research/grounded";
+import { walkFreeSearchRungs } from "../research/freeSearch";
 import { SECTION_SHAPES } from "./briefingSpec";
 import { deliverExecutiveReport, type DeliveredReport, type WrittenBy } from "./deliverReport";
 import { dayIdInZone } from "@shared/boss/timezone";
@@ -26,10 +27,17 @@ import { BRIEFING_DUTY, FREE_LANE_EVENT, FREE_LANE_RESUME_AFTER_MS, readBriefing
 /** The dashboard table is built by the system from market data, never typed by a model, so it is not asked. */
 export const FREE_LANE_SECTIONS = SECTION_SHAPES.filter((s) => s.key !== "markets_dashboard");
 
-export const FREE_LANE_WRITER: Omit<WrittenBy, "model"> = {
-  kind: "cloud_rung",
-  backend_id: "bk_gemini",
-  label: "Gemini free tier with Google Search (no seat could take it this morning)",
+const FREE_LANE_WRITERS: Record<"google" | "brave", Omit<WrittenBy, "model">> = {
+  google: {
+    kind: "cloud_rung",
+    backend_id: "bk_gemini",
+    label: "Gemini free tier with Google Search (no seat could take it this morning)",
+  },
+  brave: {
+    kind: "cloud_rung",
+    backend_id: "bk_openrouter",
+    label: "OpenRouter free models with Brave Search (no seat could take it this morning)",
+  },
 };
 
 /** The numbered ask the grounded rung splits into one search per section. Pure. */
@@ -74,7 +82,7 @@ export function reportFromGroundedPage(
   }).filter((s) => s.bullets.length > 0);
   const missing = FREE_LANE_SECTIONS.filter((shape) => !sections.some((s) => s.key === shape.key));
   const gaps = [
-    ...page.gaps.map((g) => ({ wanted: g, why: "Google Search tied no page to it" })),
+    ...page.gaps.map((g) => ({ wanted: g, why: "the free search tied no page to it" })),
     ...missing.map((s) => ({ wanted: s.heading, why: "nothing in this section could be tied to a page" })),
   ];
   return {
@@ -96,7 +104,7 @@ export type FreeLaneResult =
 
 /**
  * Write today's briefing for `taskId` on the free lane and deliver it like a seat's. `run` is the
- * grounded rung (tests hand in a stub at this boundary; the real one makes the Google calls).
+ * grounded search runner (tests hand in a stub at this boundary).
  */
 export async function writeBriefingOnFreeLane(
   env: Env,
@@ -116,44 +124,47 @@ export async function writeBriefingOnFreeLane(
     .first<{ id: string }>();
   if (already) return { state: "skipped", why: `today's report ${already.id} is already delivered` };
 
+  const startedAt = Date.now();
   const event = (detail: Record<string, unknown>) => env.DB
     .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,?,?)`)
-    .bind(newId("tev"), taskId, now, FREE_LANE_EVENT, JSON.stringify(detail)).run();
+    .bind(newId("tev"), taskId, now + Math.max(0, Date.now() - startedAt), FREE_LANE_EVENT, JSON.stringify(detail)).run();
   await env.DB.prepare(`UPDATE tasks SET status = 'running', error = NULL, finished_at = NULL WHERE id = ?`).bind(taskId).run();
   await event({ phase: "started", day_id: dayId });
 
   const dayLabel = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "long", year: "numeric", month: "long", day: "numeric" }).format(new Date(now));
-  let outcome: GroundedOutcome;
-  try {
-    // The briefing's ask is public by construction (see the header), so it is sent as public work.
-    outcome = await run(env, { id: task.id, lane: task.lane, title: task.title ?? "Executive Intelligence Report", employee_id: task.employee_id, risk: task.risk, sensitivity: "public", model_access: task.model_access }, freeLaneInstruction(dayLabel));
-  } catch (err) {
-    outcome = { state: "unavailable", why: err instanceof Error ? err.message : String(err) };
-  }
+  const outcome = await walkFreeSearchRungs<DeliveredReport>(env, {
+    // The briefing's ask is public by construction (see the header).
+    task: { id: task.id, lane: task.lane, title: task.title ?? "Executive Intelligence Report", employee_id: task.employee_id, risk: task.risk, sensitivity: "public", model_access: task.model_access },
+    ask: freeLaneInstruction(dayLabel),
+    run,
+    step: ({ backend_id, refused }) => event({ phase: "rung", backend_id, ...(refused ? { why: refused.slice(0, 300) } : {}) }),
+    async accept(result) {
+      const report = reportFromGroundedPage(result.page, dayId, new Date(now).toISOString());
+      if (!(report.sections as unknown[]).length || !(report.sources as unknown[]).length) {
+        return { refused: "no sourced section was returned" };
+      }
+      return { value: report };
+    },
+  });
 
-  const parsed = outcome.state === "done"
-    ? { report: reportFromGroundedPage(outcome.page, dayId, new Date(now).toISOString()), model: outcome.model }
-    : null;
-  if (!parsed || !(parsed.report.sections as unknown[]).length || !(parsed.report.sources as unknown[]).length) {
-    const code = outcome.state === "stop" ? outcome.code : "BRIEFING_FREE_LANE_DOWN";
-    const why = outcome.state === "stop"
-      ? outcome.why
-      : `NAMED STOP [BRIEFING_FREE_LANE_DOWN] the free Google lane could not write the briefing: ${outcome.state === "unavailable" ? outcome.why : "no sourced section was returned"}`;
+  if (outcome.state === "out") {
+    const code = outcome.capped?.all ? "FREE_SEARCH_CAP" : "BRIEFING_FREE_LANE_DOWN";
+    const why = `NAMED STOP [${code}] the free search lanes could not write the briefing: ${outcome.reasons.join(" | ")}`;
     await deliverExecutiveReport(env, {
       taskId, runId: `free_${taskId}`, report: null, runStatus: "failed", now,
-      writtenBy: { ...FREE_LANE_WRITER, model: null }, failureReason: why,
+      failureReason: why,
     }).catch(() => null);
     await env.DB.prepare(`UPDATE tasks SET status = 'failed', finished_at = ?, error = ? WHERE id = ?`).bind(now, why.slice(0, 900), taskId).run();
-    await event({ phase: "stopped", code, why: why.slice(0, 400) });
-    await logEvent(env.DB, { level: "error", scope: "duties", event: "briefing_free_lane_stopped", entityId: "duty_exec_intel", detail: { task_id: taskId, code, why: why.slice(0, 400) } }).catch(() => {});
+    await event({ phase: "stopped", code, why });
+    await logEvent(env.DB, { level: "error", scope: "duties", event: "briefing_free_lane_stopped", entityId: "duty_exec_intel", detail: { task_id: taskId, code, why } }).catch(() => {});
     return { state: "stopped", code, why };
   }
 
-  const { report, model } = parsed;
+  const { value: report, model, rung } = outcome;
   const out: { status?: "complete" | "partial" | "failed" } = {};
   const reportId = await deliverExecutiveReport(env, {
     taskId, runId: `free_${taskId}`, report, runStatus: "succeeded", now, out,
-    writtenBy: { ...FREE_LANE_WRITER, model },
+    writtenBy: { ...FREE_LANE_WRITERS[rung.engine], model },
   });
   const status = out.status ?? "failed";
   await env.DB.prepare(`UPDATE tasks SET status = ?, finished_at = ?, error = ? WHERE id = ?`)
