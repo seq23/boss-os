@@ -324,7 +324,9 @@
       "business": "porch-and-party",
       "owner": "Camille · your morning email",
       "result": "Views and saves per clip, then requests from social",
-      "jobs": ["creator-studios-pnp-ledger"],
+      "jobs": [
+        "creator-studios-pnp-ledger"
+      ],
       "start": null,
       "startWhen": {
         "label": "Instagram and TikTok posting starts",
@@ -480,6 +482,8 @@
         "local-guides-citation-velocity-search-loop",
         "dream-wedding-builder-search-loop",
         "sprylabs-hpc-site-search-measurements"
+      ,
+        "wkys-search-loop"
       ],
       "start": "2026-11-01",
       "first": {
@@ -2467,7 +2471,7 @@
       "business": "spry",
       "owner": "Noelle · the daily business loop",
       "result": "Assessment and engagement requests through the site form",
-      "jobs": ["wkys-search-loop"],
+      "jobs": [],
       "start": "2026-12-04",
       "kit": "wkys",
       "first": {
@@ -3225,7 +3229,11 @@
         "label": "Peace Be Still",
         "brain": "spry"
       },
-        { "key": "we-keep-you-spry", "label": "We Keep You Spry", "brain": "wkys" },
+      {
+        "key": "we-keep-you-spry",
+        "label": "We Keep You Spry",
+        "brain": "wkys"
+      },
       {
         "key": "how-we-know",
         "label": "How We Know",
