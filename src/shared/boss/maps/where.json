@@ -1,0 +1,39 @@
+{
+  "about": "WHERE THINGS LIVE, AND WHAT TO DO WHEN (overhaul task 10, 12 Dec 2026). The one map of where each part of the system lives, with its runbook, so she or Scooter can trust any page they open. Zora's duty_where_map (scripts/ops/where-map.mjs, Sunday 18:30 Central) checks every path and every command here against the Mac: a path that is gone or a command that no longer exists is a named stop, and it rewrites ~/README.md as a short pointer to this map with the Mac's own counts. Counts are never typed here: the duty reads them from the machine. Shown in Boss OS at Maps -> Where things live (/?tab=where) and in the succession book.",
+  "homes": [
+    { "id": "boss-os", "thing": "Boss OS (the office)", "paths": ["~/GitHub/boss-os"], "urls": ["https://boss.sequoiataylor.com"], "for": "Agents, duties, Open Loops, brains, the Today page, the schedule, the maps and the succession book", "runbook": "~/GitHub/boss-os/CLAUDE.md" },
+    { "id": "brains", "thing": "Brains (business facts and rulings)", "paths": ["~/Brains"], "urls": ["https://boss.sequoiataylor.com/?tab=brains"], "for": "What is true for each business; every agent reads its brain before work. Edit in Boss OS, never the copies", "runbook": "~/GitHub/boss-os/docs/boss/BRAINS.md" },
+    { "id": "rules", "thing": "Working rules", "paths": ["~/GitHub/boss-os/src/shared/boss/rules.json", "~/.claude/CLAUDE.md", "~/.claude/rules-history.md"], "urls": [], "for": "How every agent works with her; ~/.claude/CLAUDE.md is generated from rules.json, and why each rule exists is in rules-history.md", "runbook": "~/GitHub/boss-os/docs/WORKING_RULES.md" },
+    { "id": "business-map", "thing": "Business map", "paths": ["~/GitHub/boss-os/src/shared/boss/business-map.json"], "urls": [], "for": "What is live, paused, parked or off, who leads it and who buys", "runbook": "~/GitHub/boss-os/CLAUDE.md" },
+    { "id": "vault", "thing": "Vault (every key)", "paths": ["~/.west-peek-os/vault/secrets.vault"], "urls": [], "for": "Every key for Boss OS and West Peek OS. Names only: cd ~/GitHub/boss-os && npm run -s vault:status", "runbook": "~/GitHub/boss-os/CLAUDE.md" },
+    { "id": "schedule", "thing": "Schedule list", "paths": ["~/GitHub/boss-os/src/shared/boss/schedule/manifest.json", "~/.config/paused-jobs.tsv"], "urls": ["https://boss.sequoiataylor.com/?tab=schedule"], "for": "What runs when, on the Mac, in the Worker and on GitHub; schedule:check fails when it and the Mac disagree; paused-jobs.tsv is the one list of held jobs", "runbook": "~/GitHub/boss-os/CLAUDE.md" },
+    { "id": "mac-jobs", "thing": "Mac jobs", "paths": ["~/Library/LaunchAgents", "~/Library/Logs"], "urls": [], "for": "The scheduled jobs on the Mac (com.seq.*) and their logs", "runbook": "~/bin/README.md" },
+    { "id": "tools", "thing": "Tools (seq-bin)", "paths": ["~/bin"], "urls": ["https://github.com/seq23/seq-bin"], "for": "land, pr-watch, the gates and hooks, backups, the Scooter watch: how changes are checked, merged and proven", "runbook": "~/bin/README.md" },
+    { "id": "skills", "thing": "Skills", "paths": ["~/.claude/skills"], "urls": [], "for": "Craft: ship-ready and its trap ledger, design-arsenal, growth-director, brand, expert-pov and the rest", "runbook": "~/.claude/CLAUDE.md" },
+    { "id": "in-flight", "thing": "Today and in flight", "paths": ["~/HANDOFF.md", "~/Work/tasks"], "urls": [], "for": "Where each session left off; one task sheet per job", "runbook": "~/.claude/CLAUDE.md" },
+    { "id": "work", "thing": "Working files", "paths": ["~/Work"], "urls": [], "for": "Every project's working files: task sheets, the succession template, design drafts, briefs", "runbook": "~/.claude/CLAUDE.md" },
+    { "id": "succession", "thing": "Succession book", "paths": ["~/Work/succession"], "urls": ["https://boss.sequoiataylor.com/?tab=succession"], "for": "Scooter's book, rebuilt on the 1st by Zora; also in her Drive folder Succession", "runbook": "~/GitHub/boss-os/scripts/ops/succession-book.mjs" },
+    { "id": "west-peek-os", "thing": "West Peek OS", "paths": ["~/GitHub/west-peek-os"], "urls": ["https://os.joinwestpeek.com"], "for": "Wren, Walker, Porter, Parker and Wynn: the fund and community office", "runbook": "~/GitHub/west-peek-os/CLAUDE.md" },
+    { "id": "code", "thing": "Code", "paths": ["~/GitHub", "~/aplayer-mode"], "urls": ["https://github.com/seq23"], "for": "Every site and app, one folder per repo, every repo public. A Player Mode lives in ~/aplayer-mode on purpose. Folders named .wt-* are temporary work copies", "runbook": "~/GitHub/boss-os/src/shared/boss/maps/repos.json" },
+    { "id": "boss-state", "thing": "Boss OS on this Mac", "paths": ["~/.boss-os"], "urls": [], "for": "Job outputs, browser profiles and the Open Loops mirror; nothing here is hand-edited", "runbook": "~/GitHub/boss-os/CLAUDE.md" },
+    { "id": "backups", "thing": "Backups", "paths": ["~/GitHub/boss-os/scripts/backup"], "urls": [], "for": "Code is on GitHub; Drive Mac-Backup nightly; an encrypted whole-Mac snapshot on the 1st and 15th (passphrase in the Keychain item mac-snapshot); a restore drill proves it", "runbook": "~/GitHub/boss-os/scripts/backup/README.md" },
+    { "id": "archive", "thing": "Archive", "paths": ["~/Archive"], "urls": [], "for": "Everything retired, by date. Nothing is deleted, only archived", "runbook": "~/.claude/CLAUDE.md" }
+  ],
+  "runbook": [
+    { "when": "What is going on? Is anything broken?", "do": "`~/bin/status`, then `~/bin/whats-broken list`; or the morning email and the Boss OS Scorecard tab" },
+    { "when": "A site is down or shows the old page", "do": "`curl -sI https://site | head -1`; its repo and host are in the Boss OS Sites tab; `gh run list -R seq23/repo -L 3` shows the last deploy. Never touch DNS or mail on sequoiataylor.com" },
+    { "when": "A PR is red or sitting there", "do": "`~/bin/pr-brief seq23/repo pr` and `~/bin/ci-status seq23/repo pr`" },
+    { "when": "Merge a PR and put it live", "do": "`~/bin/land pr --owner=\"her words\"`; then post-land-check says PASS or FAIL on the PR" },
+    { "when": "A scheduled job failed", "do": "`launchctl list | grep <name>` (the middle number is the last exit) and `tail -5 ~/Library/Logs/<name>.log`; reload only with `~/bin/launchd-reload`" },
+    { "when": "Pause AI jobs", "do": "All: `~/bin/ai-pause 3` or off. One: add a line to `~/.config/paused-jobs.tsv`, then `~/bin/apply-pauses`; `~/bin/resume-paused` brings it back" },
+    { "when": "A key or login is missing", "do": "`cd ~/GitHub/boss-os && npm run -s vault:status` (names only); add with `npm run -s vault:set`" },
+    { "when": "The Claude plan ran out", "do": "`~/bin/talk \"message\"` carries on using the API credit; spend: `node ~/bin/token-report.mjs`" },
+    { "when": "Disk full or the Mac is slow", "do": "`df -h /`; `~/bin/disk-sweep.sh` (it also runs daily)" },
+    { "when": "Lost a file, or a new Mac", "do": "Drive Mac-Backup (nightly); the whole Mac: Drive Mac-Snapshots (1st and 15th); prove a restore with `~/bin/restore-drill.sh`" },
+    { "when": "An email did not arrive or send", "do": "The Boss OS Email Map tab; failures are emailed to her the same day" },
+    { "when": "Add or close an Open Loop", "do": "`~/bin/loop`; the mirror rebuilds and publishes after it" },
+    { "when": "Start work in a repo", "do": "Check for peers (`gh pr list`, worktrees), then a new worktree from origin/main" },
+    { "when": "Where is a fact, a login, a rule", "do": "Facts: `~/Brains`. Logins: the Boss OS Accounts tab. Rules: `~/.claude/CLAUDE.md`" },
+    { "when": "A domain is expiring", "do": "The Boss OS Domains tab; renewing is her login and card" }
+  ]
+}

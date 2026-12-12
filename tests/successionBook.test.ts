@@ -3,7 +3,7 @@
  * public, so no real brain, handoff or book text is ever here.
  */
 import { describe, expect, it } from "vitest";
-import { ENVELOPE, bookProblems, buildBook, fillBlocks, herWords, mdToHtml, repoCategory, safetyProblems } from "../scripts/ops/succession-book.mjs";
+import { ENVELOPE, bookProblems, buildBook, divineBlock, divineName, divineNameProblems, teamBlock, fillBlocks, herWords, mdToHtml, repoCategory, safetyProblems } from "../scripts/ops/succession-book.mjs";
 
 const TEMPLATE = [
   "# Book", "", "Hand-written words stay.", "",
@@ -13,6 +13,11 @@ const TEMPLATE = [
   "<!-- GEN:social -->", "<!-- /GEN:social -->",
   "<!-- GEN:emails -->", "<!-- /GEN:emails -->",
   "<!-- GEN:posting -->", "<!-- /GEN:posting -->",
+  "<!-- GEN:core -->", "<!-- /GEN:core -->",
+  "<!-- GEN:divine -->", "<!-- /GEN:divine -->",
+  "<!-- GEN:team -->", "<!-- /GEN:team -->",
+  "<!-- GEN:where -->", "<!-- /GEN:where -->",
+  "<!-- GEN:runbook -->", "<!-- /GEN:runbook -->",
   "## 1. Every business at a glance", "", "| Business | Status |", "|---|---|", "| **Example Co** | Videos made automatically on the Mac. |", "",
   "## 3. Layers", "", "The sealed envelope holds:", "", "<!-- GEN:envelope -->", "<!-- /GEN:envelope -->", "",
   "### First day", "", "3. Sign in to her personal Gmail, then run Claude.", "",
@@ -21,6 +26,29 @@ const TEMPLATE = [
   "<!-- GEN:gaps -->", "<!-- /GEN:gaps -->",
   "Built <!-- GEN:built --><!-- /GEN:built -->.", "",
 ].join("\n");
+// Invented fakes in the real shapes (business-map.json, GET /api/boss/employees, maps/where.json).
+const BUSINESS_MAP = {
+  agents: [{ name: "Noelle", status: "off", trigger: "she switches Noelle on herself" }],
+  businesses: [
+    { key: "brokerage", label: "Example Brokerage", status: "paused", lead: "Monique", trigger: "her call" },
+    { key: "porch-and-party", label: "Example Party Co", status: "live", lead: "Noelle" },
+    { key: "time-2-read", label: "Time-2-Read", status: "parked", lead: "Monique", trigger: "she unparks it" },
+    { key: "spry", label: "Spry Labs", status: "live", units: [
+      { key: "keepmyproof", status: "live", lead: "Noelle" }, { key: "youtube-channels", status: "paused", lead: "Noelle", trigger: "she turns a channel on" },
+      { key: "a-player-mode", status: "live", lead: "Noelle" },
+    ] },
+  ],
+};
+const SEATS = [
+  { id: "emp_legal", name: "Constance", role: "General Counsel", lifecycle: "active" },
+  { id: "emp_growth", name: "Noelle", role: "Director of Growth", lifecycle: "active" },
+  { id: "emp_chief", name: "Simone", role: "Chief of Staff", lifecycle: "active" },
+  { id: "emp_gm_wkys", name: "Celeste", role: "General Manager", lifecycle: "merged" },
+];
+const WHERE = {
+  homes: [{ id: "office", thing: "The office", paths: ["~/GitHub/office"], urls: ["https://office.example"], for: "Everything", runbook: "~/GitHub/office/README.md" }],
+  runbook: [{ when: "Something broke", do: "`~/bin/status`" }],
+};
 const CATS = { mine: ["alpha-repo"], friends: ["pal-repo", "parked-repo"], system: ["boss-os"], parked: ["parked-repo"] };
 const input = (over: Record<string, unknown> = {}) => ({
   template: TEMPLATE,
@@ -53,6 +81,9 @@ const input = (over: Record<string, unknown> = {}) => ({
     { id: "weekly", business: "spry", what: "Weekly report", to: "No one directly (the weekly carries it)", pause: "–" },
   ] },
   spryBody: "## Company\n- Sells apps.\n\n**App Store apps (ids checked 1 Dec)**\n| App | Bundle id | App Store Connect app id | State |\n|---|---|---|---|\n| Example App | com.example.app | 1234567890 | live |\n\nAfter the table.\n",
+  businessMap: BUSINESS_MAP,
+  seats: SEATS,
+  where: WHERE,
   now: new Date("2026-12-01T12:00:00Z"),
   ...over,
 });
@@ -161,4 +192,41 @@ describe("the Succession Book generator", () => {
     expect(herWords("the business you named; what you approved")).toBe("the business Sequoia named; what Sequoia approved");
     expect(herWords("the address you wrote; until you un-park it")).toBe("the address Sequoia wrote; until Sequoia un-parks it");
   });
+
+  it("builds the businesses, team and where blocks from the live maps (overhaul task 41)", () => {
+    const md = buildBook(input());
+    // Divine 9 from the scorecard list, each state from the business map; parked is growth-only, paused names its trigger.
+    expect(divineName()).toBe("Divine 9");
+    expect(md).toMatch(/\| \*\*KeepMyProof\*\* \| Noelle \| Running \|/);
+    expect(md).toMatch(/\*\*A Player Mode\*\* \| Noelle \| Running/); // the scorecard's aplayer-mode is the map's a-player-mode
+    expect(md).toMatch(/\*\*YouTube[^|]*\*\* \| Noelle \| Paused[^|]*she turns a channel on/);
+    expect(md).toMatch(/\*\*Time-2-Read\*\* \| Monique \| Parked for growth and outreach only/);
+    expect(md).toMatch(/\*\*Dream Wedding\*\* \| – \| Not on the business map/); // a business the map lacks is said, never "Running"
+    expect(md).toMatch(/\*\*Example Brokerage\*\* \| Monique \| Paused[^|]*her call/);
+    // The team: working seats with their routed address; a merged seat is never listed; an off agent says off.
+    expect(md).toMatch(/\*\*Constance\*\* \| General Counsel \| constance@sequoiataylor\.com \| Working/);
+    expect(md).toMatch(/\*\*Noelle\*\*[^\n]*\| Off until she switches Noelle on herself/);
+    expect(md).toMatch(/simone@sequoiataylor\.com, boss@sequoiataylor\.com/);
+    expect(md).not.toMatch(/Celeste/);
+    expect(md).toMatch(/\| The office \| ~\/GitHub\/office, https:\/\/office\.example \| Everything \|/);
+    expect(md).toMatch(/\| Something broke \| `~\/bin\/status` \|/);
+  });
+
+  it("an empty seat list stops the book by name, never an empty team table", () => {
+    expect(() => teamBlock([])).toThrow(/NAMED STOP \[NO_SEATS\]/);
+    expect(() => teamBlock([{ id: "emp_gm_wkys", name: "Celeste", lifecycle: "merged" }])).toThrow(/NAMED STOP \[NO_SEATS\]/);
+    expect(() => buildBook(input({ seats: [] }))).toThrow(/NAMED STOP \[NO_SEATS\]/);
+  });
+
+  it("a hand-written Divine 10 is refused: the group's name is counted from the scorecard", () => {
+    expect(divineNameProblems("The Divine 9 run themselves.")).toEqual([]);
+    expect(divineNameProblems("Most of the Divine 10 run themselves.")[0]).toMatch(/Divine 10/);
+    expect(divineNameProblems("the divine ten")[0]).toMatch(/divine ten/i);
+    expect(() => buildBook(input({ template: `${TEMPLATE}\nThe Divine 10 are listed here.\n` }))).toThrow(/NAMED STOP \[BOOK_CONTRADICTS_ITSELF\][^\n]*Divine 10/);
+    // The count is the list's: a tenth business in the group changes the name the book must use.
+    const ten = [...Array.from({ length: 10 }, (_, i) => ({ id: `b${i}`, name: `B${i}`, group: "divine_9" }))];
+    expect(divineName(ten)).toBe("Divine 10");
+    expect(divineBlock({ businesses: [] }, ten)).toMatch(/^The Divine 10/);
+  });
 });
+
