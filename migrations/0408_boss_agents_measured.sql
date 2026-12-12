@@ -22,6 +22,10 @@ CREATE TABLE IF NOT EXISTS agent_test_scores (
   scored_at   INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_agent_test_scores_seat ON agent_test_scores (employee_id, scored_at);
+INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VALUES
+  ('agent_test_scores', 'ops', 'CLOUD_SYNC', 'LOCAL_ONLY',
+   'Each seat''s scored test set: case names and whether the shared gate passed them. Read only by the Agents page behind the sign-in; never sent to any model.')
+ON CONFLICT(entity) DO NOTHING;
 UPDATE employees SET owes = '[{"duty": "duty_your_day", "what": "the morning email", "per": "day", "count": 1}, {"duty": "duty_inbox_tidy", "what": "the inbox cleaned out", "per": "day", "count": 1}, {"duty": "duty_hours_measure", "what": "the Monday hours re-measure", "per": "week", "count": 1}]' WHERE id = 'emp_chief';
 UPDATE employees SET owes = '[{"duty": "duty_exec_intel", "what": "the Executive Intelligence Report", "per": "day", "count": 1}, {"duty": "duty_pnp_marketplace", "what": "Porch & Party Marketplace listings checked", "per": "day", "count": 1}, {"duty": "duty_property_gsc", "what": "Search Console readings per property", "per": "week", "count": 1}]' WHERE id = 'emp_research';
 UPDATE employees SET owes = '[{"duty": "duty_grid_watch", "what": "grid health readings filed", "per": "day", "count": 1}, {"duty": "duty_site_audit_repair", "what": "Ahrefs audit flags fixed at source", "per": "week", "count": 1}, {"duty": "duty_search_readiness_repair", "what": "Search Readiness gaps fixed", "per": "week", "count": 1}, {"duty": "duty_link_prospects", "what": "the backlink prospects report", "per": "week", "count": 1}]' WHERE id = 'emp_repo';
