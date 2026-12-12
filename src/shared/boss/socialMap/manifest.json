@@ -540,7 +540,15 @@
       "status": "planned",
       "posts": {
         "by": "none",
-        "what": "Nothing yet: once she is switched on, Noelle banks 2 owner-operator posts a week (scripts/ops/noelle/post-bank.json) and scripts/ops/noelle-linkedin.mjs posts them from the alias profile through its saved LinkedIn API key after the gates, never by hand (rule post-by-api, 11 Dec 2026); not yet on a schedule."
+        "what": "Nothing yet: once she is switched on, Noelle banks 2 owner-operator posts a week (scripts/ops/noelle/post-bank.json) and scripts/ops/noelle-linkedin.mjs posts them from the alias profile through its saved LinkedIn API key after the gates, never by hand (rule post-by-api, 11 Dec 2026); not yet on a schedule.",
+        "code": [
+          {
+            "repo": "boss-os",
+            "paths": [
+              "scripts/ops/noelle-linkedin.mjs"
+            ]
+          }
+        ]
       },
       "decision": "We Keep You Spry playbook, channels (locked 5 Dec 2026, her override) and her 5 Dec 2026 note: LinkedIn posts for We Keep You Spry go out from her alias LinkedIn profile, not a company page. The profile exists; no We Keep You Spry post has gone out yet.",
       "no_url_why": "A person's profile, even an alias, is never written in this public repo."
