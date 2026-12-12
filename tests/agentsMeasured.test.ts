@@ -165,3 +165,28 @@ describe("the living map", () => {
     expect(seats.filter((s) => s.name === "Simone").length).toBe(1);
   });
 });
+
+describe("a failed run that was redone in its own period no longer reads red (12 Dec 2026, Kendra)", () => {
+  const month = { what: "monthly quality read", duty: "d", per: "month", count: 1 } as any;
+  const D = 86_400_000;
+  it("a later OK run that made something, inside the month, supersedes the failure", () => {
+    const t = tallyRuns([{ outcome: "failed", output_count: null, finished_at: 4 * D }, { outcome: "ok", output_count: 4, finished_at: 12 * D }], "month");
+    expect(t.failed).toBe(0);
+    expect(t.redone).toBe(1);
+    const v = itemVerdict(month, 1, t);
+    expect(v.color).toBe("green");
+    expect(v.why).toMatch(/redone/);
+  });
+  it("a later OK run that made nothing does not supersede it", () => {
+    expect(tallyRuns([{ outcome: "failed", output_count: null, finished_at: 4 * D }, { outcome: "ok", output_count: 0, finished_at: 5 * D }], "month").failed).toBe(1);
+  });
+  it("an earlier success never hides a later failure", () => {
+    expect(tallyRuns([{ outcome: "ok", output_count: 3, finished_at: 1 * D }, { outcome: "failed", output_count: null, finished_at: 2 * D }], "month").failed).toBe(1);
+  });
+  it("a daily failure is not hidden by a success days later", () => {
+    expect(tallyRuns([{ outcome: "failed", output_count: null, finished_at: 1 * D }, { outcome: "ok", output_count: 1, finished_at: 9 * D }], "day").failed).toBe(1);
+  });
+  it("without a period or times, a failure stays a failure", () => {
+    expect(tallyRuns([{ outcome: "failed", output_count: null }, { outcome: "ok", output_count: 1 }]).failed).toBe(1);
+  });
+});

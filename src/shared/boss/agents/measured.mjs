@@ -64,12 +64,23 @@ export function owedIn(item, duty, now) {
   return dueDays(from, now, Array.isArray(weekdays) ? weekdays : null).length * item.count;
 }
 
-/** What one owed item's runs add up to. */
-export function tallyRuns(runs) {
-  const t = { runs: 0, made: 0, ok_zero: 0, unknown: 0, failed: 0 };
+/**
+ * What one owed item's runs add up to. A failed run that was redone (a later run of the same duty, inside one
+ * period of `per`, finished OK and made at least 1) counts as `redone`, not `failed`: the work owed for that
+ * period was delivered (12 Dec 2026, Kendra red for a 1 Dec read that was re-run and delivered on 12 Dec).
+ */
+export function tallyRuns(runs, per) {
+  const t = { runs: 0, made: 0, ok_zero: 0, unknown: 0, failed: 0, redone: 0 };
+  const span = (WINDOW_DAYS[per] ?? 0) * DAY_MS;
+  const goodAt = (runs ?? []).filter((r) => r.outcome === "ok" && Number(r.output_count) >= 1 && Number.isFinite(Number(r.finished_at))).map((r) => Number(r.finished_at));
   for (const r of runs ?? []) {
     t.runs++;
-    if (r.outcome !== "ok") { t.failed++; continue; }
+    if (r.outcome !== "ok") {
+      const at = Number(r.finished_at);
+      if (span && Number.isFinite(at) && goodAt.some((g) => g > at && g - at <= span)) t.redone++;
+      else t.failed++;
+      continue;
+    }
     if (r.output_count === null || r.output_count === undefined) t.unknown++;
     else if (Number(r.output_count) >= 1) t.made++;
     else t.ok_zero++;
@@ -90,7 +101,8 @@ export function itemVerdict(item, owed, t) {
   if (t.runs === 0) return { color: "red", why: `no run in the window, ${owed} due` };
   const allowance = item.per === "day" ? 1 : 0;
   if (t.made < owed - allowance) return { color: "amber", why: `made ${t.made} of ${owed} owed` };
-  return { color: "green", why: t.made < owed ? `made ${t.made} of ${owed}; today's run may still be due` : `made ${t.made} of ${owed} owed` };
+  const redo = t.redone ? `; ${t.redone} failed run${t.redone === 1 ? " was" : "s were"} redone` : "";
+  return { color: "green", why: (t.made < owed ? `made ${t.made} of ${owed}; today's run may still be due` : `made ${t.made} of ${owed} owed`) + redo };
 }
 
 const RANK = { red: 3, amber: 2, green: 1, paused: 0 };
@@ -108,7 +120,7 @@ export function seatVerdict({ owes, items, now }) {
     if (runs === null || runs === undefined) { lines.push({ ...item, color: "not read", why: "its runs could not be read", made: null, owed: null }); continue; }
     readAny = true;
     const o = owedIn(item, duty, now);
-    const t = tallyRuns(runs);
+    const t = tallyRuns(runs, item.per);
     const v = itemVerdict(item, o, t);
     made += t.made; owed += o;
     lines.push({ ...item, ...t, owed: o, color: v.color, why: v.why });
