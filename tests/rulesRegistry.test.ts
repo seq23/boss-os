@@ -4,9 +4,10 @@
  * checked on her Mac by `npm run rules:check`.
  */
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs module
-import { check, load } from "../scripts/rules/rules.mjs";
+import { check, claudeRules, load, proofFor } from "../scripts/rules/rules.mjs";
 
 describe("the rules registry", () => {
   it("passes its own self-test (a removed marker, a duplicate id, an unknown checkpoint are caught)", () => {
@@ -16,5 +17,21 @@ describe("the rules registry", () => {
     const res = check(load()).filter((x: { state: string }) => x.state !== "absent");
     expect(res.filter((x: { state: string }) => x.state === "missing" && !/~\//.test((x as { why?: string }).why ?? ""))).toEqual([]);
     expect(res.filter((x: { state: string }) => x.state === "ok").length).toBeGreaterThan(0);
+  });
+  // 11 Dec 2026: #820's live check read the repo's own CLAUDE.md, which the renderer never writes. The public
+  // rendered copy on main is docs/WORKING_RULES.md; it must never lag the registry.
+  it("docs/WORKING_RULES.md is the registry rendered (run npm run rules:doc and commit it if this fails)", () => {
+    const committed = readFileSync("docs/WORKING_RULES.md", "utf8");
+    const rendered = claudeRules(load());
+    if (committed !== rendered) {
+      throw new Error("docs/WORKING_RULES.md differs from src/shared/boss/rules.json rendered: run npm run rules:doc and commit docs/WORKING_RULES.md");
+    }
+    expect(committed).toContain("**rules-proof-is-public**:");
+  });
+  it("a landed rule's live check reads the public copy on main, never a CLAUDE.md, and an unknown id has none", () => {
+    const pf = proofFor(load(), "store-changes-sent");
+    expect(pf.check).toContain("docs/WORKING_RULES.md");
+    expect(pf.check).not.toMatch(/CLAUDE\.md/);
+    expect(proofFor(load(), "no-such-rule-id")).toBeNull();
   });
 });

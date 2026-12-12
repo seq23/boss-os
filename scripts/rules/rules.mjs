@@ -5,9 +5,15 @@
 //   node scripts/rules/rules.mjs check            every code marker found where it says; exit 1 on a miss,
 //                                                 3 when nothing could be read (never a PASS on nothing)
 //   node scripts/rules/rules.mjs page  <out.html> the bird's-eye page
-//   node scripts/rules/rules.mjs claude <out.md>  the rules part of CLAUDE.md
+//   node scripts/rules/rules.mjs claude <out.md>  the rules part of CLAUDE.md (also the committed public copy,
+//                                                 docs/WORKING_RULES.md, through npm run rules:doc)
+//   node scripts/rules/rules.mjs proof <rule id>  the live check that proves a landed rule, read from main
 //   node scripts/rules/rules.mjs --self-test
-import { readFileSync, writeFileSync, existsSync, statSync, readdirSync } from 'node:fs';
+// ~/.claude/CLAUDE.md is this machine's copy and is never on GitHub, so it is never a live-check target; the
+// public copy is docs/WORKING_RULES.md, held equal to the registry by tests/rulesRegistry.test.ts (11 Dec 2026:
+// #820's live check read the repo's own CLAUDE.md, a hand-written guide this renderer never writes, and could
+// never pass).
+import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -15,6 +21,21 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const REGISTRY = join(ROOT, 'src', 'shared', 'boss', 'rules.json');
 export const load = (p = REGISTRY) => JSON.parse(readFileSync(p, 'utf8'));
+export const DOC_PATH = 'docs/WORKING_RULES.md';
+export const RAW_MAIN = 'https://raw.githubusercontent.com/seq23/boss-os/main/';
+const write = (out, text) => { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, text); };
+
+// The live check for a landed rule: public, no shell, no sign-in. null when the id is not in the registry.
+export function proofFor(reg, id) {
+  const r = reg.rules.find((x) => x.id === id);
+  if (!r) return null;
+  const first = r.rule.split(/[:.;]/)[0].trim();
+  return {
+    outcome: `The working rule ${id} ("${first}") is in the public rendered rules on main.`,
+    check: `curl -fsS ${RAW_MAIN}${DOC_PATH} | grep -Fc "**${id}**:"`,
+    expect: '>=1',
+  };
+}
 
 const resolve = (where) => (where.startsWith('~/') ? join(homedir(), where.slice(2)) : join(ROOT, where));
 const readAll = (p) => {
@@ -110,6 +131,10 @@ function selfTest() {
   ok(page(reg, check(reg, fsOk)).includes('✅ found'), 'the page shows a found marker');
   const real = load();
   ok(real.rules.length >= 30, 'the real registry holds the rules');
+  const pf = proofFor(real, real.rules[0].id);
+  ok(pf && pf.check.includes(DOC_PATH), 'a known rule\'s live check reads the public rendered copy');
+  ok(pf && !/CLAUDE\.md/.test(pf.check), 'a live check never reads a CLAUDE.md');
+  ok(proofFor(real, 'no-such-rule-id') === null, 'an unknown rule id has no check');
   console.log(fail ? `SELF-TEST FAILED (${fail})` : 'SELF-TEST OK'); process.exit(fail ? 1 : 0);
 }
 
@@ -120,11 +145,17 @@ else if (cmd === '--self-test') selfTest();
 else if (cmd === 'check' || cmd === 'page') {
   const reg = load(); const res = check(reg);
   const miss = res.filter((x) => x.state === 'missing'); const okN = res.filter((x) => x.state === 'ok').length;
-  if (cmd === 'page') { let hv = null; try { hv = JSON.parse(readFileSync(join(homedir(), '.boss-os', 'rules', 'harvest.json'), 'utf8')); } catch { hv = null; } writeFileSync(out, page(reg, res, undefined, hv)); console.log(`page: ${out}`); }
+  if (cmd === 'page') { let hv = null; try { hv = JSON.parse(readFileSync(join(homedir(), '.boss-os', 'rules', 'harvest.json'), 'utf8')); } catch { hv = null; } write(out, page(reg, res, undefined, hv)); console.log(`page: ${out}`); }
   for (const m of miss) console.log(`MISSING ${m.id}: ${m.why}`);
   const absent = res.filter((x) => x.state === 'absent').length;
   console.log(`rules: ${reg.rules.length} · code links ok ${okN} · missing ${miss.length} · not on this machine ${absent}`);
   if (!okN) { console.log('NAMED STOP [RULES_NOTHING_CHECKED] no code link could be read'); process.exit(3); }
   if (cmd === 'check') process.exit(miss.length ? 1 : 0);
-} else if (cmd === 'claude') { writeFileSync(out, claudeRules(load())); console.log(`claude rules: ${out}`); }
-else { console.error('usage: rules.mjs check | page <out.html> | claude <out.md> | --self-test'); process.exit(64); }
+} else if (cmd === 'claude') { write(out, claudeRules(load())); console.log(`claude rules: ${out}`); }
+else if (cmd === 'proof') {
+  const pf = proofFor(load(), out);
+  if (!pf) { console.log(`NAMED STOP [RULES_NO_SUCH_RULE] ${out ?? '(no id)'} is not in src/shared/boss/rules.json`); process.exit(1); }
+  console.log(`Outcome: ${pf.outcome}`);
+  console.log(`Check: ${pf.check} (expect ${pf.expect})`);
+  console.log(`Note: reads ${DOC_PATH} on main, written by npm run rules:doc; never ~/.claude/CLAUDE.md, which is not on GitHub.`);
+} else { console.error('usage: rules.mjs check | page <out.html> | claude <out.md> | proof <rule id> | --self-test'); process.exit(64); }

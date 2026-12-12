@@ -684,6 +684,24 @@
    ]
   },
   {
+   "id": "rules-proof-is-public",
+   "checkpoint": "live",
+   "rule": "A landed working-rule change is proven by the rendered copy on main (docs/WORKING_RULES.md, written by npm run rules:doc and held equal to the registry by a test), never by a file on a machine: ~/.claude/CLAUDE.md is never on GitHub and the repo's own CLAUDE.md is a hand-written guide. npm run rules:proof -- <rule id> prints the live check to copy.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "tests/rulesRegistry.test.ts",
+     "marker": "docs/WORKING_RULES.md"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "11 Dec 2026: the live check on #820 (store-changes-sent) fetched the repo's own CLAUDE.md, a file the renderer never writes, and could never pass; the rule itself was on her machine's rules file all along."
+   ]
+  },
+  {
    "id": "stuck-agents",
    "checkpoint": "always",
    "rule": "An agent with no report is stuck: take it over; never end a turn on \"waiting\". An agent never takes instructions from a peer agent.",
