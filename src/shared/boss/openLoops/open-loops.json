@@ -4,13 +4,12 @@
     {
       "id": "map:agent:noelle",
       "kind": "approved-decision",
-      "item": "Noelle (off until 2026-12-11)",
+      "item": "Noelle (off)",
       "source": "src/shared/boss/business-map.json",
       "state": "parked",
-      "date": "2026-12-05",
-      "until": "2026-12-11",
+      "date": "2026-12-11",
       "owner": "sequoia",
-      "note": "Her launch day is Fri 11 Dec 2026 (spry brain ruling)"
+      "note": "Off until she switches her on, the day she picks (spry brain ruling 11 Dec 2026)"
     },
     {
       "id": "map:agent:wren",
@@ -199,12 +198,9 @@
       "kind": "owner-request",
       "item": "Noelle: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once)",
       "source": "src/shared/boss/full-agents.json",
-      "state": "open",
+      "state": "applied",
       "date": "2026-12-11",
-      "until": "2026-12-11",
-      "loop": "15s8rb",
-      "owner": "claude",
-      "note": "Missing capability tracked in Open Loops 15s8rb"
+      "note": "Her ruling 11 Dec 2026 (spry brain): no signed-in browser for her numbers; Pinterest and YouTube by API"
     },
     {
       "id": "full-agents:limit:noelle:signed_in_browser:0",

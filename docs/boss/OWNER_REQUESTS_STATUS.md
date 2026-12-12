@@ -6,7 +6,7 @@ Generated from `src/shared/boss/openLoops/open-loops.json` and the repo's four o
 Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run validate:owner-requests`.
 
 - **Total tracked items:** 33 (33 from repo registries)
-- **By state:** open: 12 · parked: 11 · unproven: 0 · decide: 0 · applied: 10
+- **By state:** open: 11 · parked: 11 · unproven: 0 · decide: 0 · applied: 11
 
 | ID | Item | Kind | State | Date | Review / Due | Loop | Owner | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -20,19 +20,18 @@ Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run va
 | `accounts-setup:step-8` | Accounts setup #8 (The coder-girl persona): One apps page listing every app as the persona's bio link, live and search-ready | owner-request | **open** | 2026-12-08 | 2026-12-08 | — | claude | `src/shared/boss/growth/accountsSetup.json` |
 | `accounts-setup:step-9` | Accounts setup #9 (Every kept account): First week queued in each Buffer or engine; verified by Sunday buffer-check | owner-request | **open** | 2026-12-08 | 2026-12-08 | — | claude | `src/shared/boss/growth/accountsSetup.json` |
 | `accounts-setup:step-10` | Accounts setup #10 (The coder-girl persona): Weekly brand-social posting engine rotated across the 5 apps; sample week to her first | owner-request | **open** | 2026-12-09 | 2026-12-09 | — | claude | `src/shared/boss/growth/accountsSetup.json` |
-| `full-agents:noelle:signed_in_browser` | Noelle: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once) | owner-request | **open** | 2026-12-11 | 2026-12-11 | 15s8rb | claude | `src/shared/boss/full-agents.json` |
 | `full-agents:simone:signed_in_browser` | Simone: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once) | owner-request | **open** | 2026-12-18 | 2026-12-18 | aj3ffz | claude | `src/shared/boss/full-agents.json` |
 | `map:business:brokerage` | Spry Ventures (brokerage) (paused until 2026-12-11) | approved-decision | **parked** | 2026-12-04 | 2026-12-11 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:switch:security-redo` | Security redo items (vault clean-out, per-job key limits, token clicks for her) (off) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:how-we-know` | How We Know (paused) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:ket` | KET (micro-drama app) (parked until 2026-12-11) | approved-decision | **parked** | 2026-12-04 | 2026-12-11 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:unit:whisper-almanac` | Whisper Almanac (paused) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |
-| `map:agent:noelle` | Noelle (off until 2026-12-11) | approved-decision | **parked** | 2026-12-05 | 2026-12-11 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:agent:walker` | Walker (off until 2026-12-11) | approved-decision | **parked** | 2026-12-05 | 2026-12-11 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:agent:wren` | Wren (off until 2026-12-11) | approved-decision | **parked** | 2026-12-05 | 2026-12-11 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:business:time-2-read` | Time-2-Read (with heygetonmylevel) (parked) | approved-decision | **parked** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:kdp` | KDP books (paused) | approved-decision | **parked** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:youtube-channels` | YouTube channels (the collective under the cryptoclearr account) (paused) | approved-decision | **parked** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
+| `map:agent:noelle` | Noelle (off) | approved-decision | **parked** | 2026-12-11 | — | — | sequoia | `src/shared/boss/business-map.json` |
 | `full-agents:ruling` | Full agents roster (Simone and Noelle) | approved-decision | **applied** | 2026-11-25 | — | — | — | `src/shared/boss/full-agents.json` |
 | `full-agents:limit:noelle:signed_in_browser:0` | Noelle limit: Reddit replies: she presses Post herself | approved-decision | **applied** | 2026-11-29 | — | — | — | `src/shared/boss/full-agents.json` |
 | `map:business:friends` | Friends-and-family businesses she helps (Hicks, Horse, WHA, DetoxDenver, WPP-llm, the creator studios) (live) | approved-decision | **applied** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |
@@ -43,3 +42,4 @@ Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run va
 | `map:growth-focus:autopilot-only` | Noelle autopilot-only businesses (porch-and-party, time-2-read) | approved-decision | **applied** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:growth-scope:glory-by-us` | Growth scope: Glory By Us: backlinks only | approved-decision | **applied** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:growth-scope:topbarz` | Growth scope: WHA: none | approved-decision | **applied** | 2026-12-05 | — | — | — | `src/shared/boss/business-map.json` |
+| `full-agents:noelle:signed_in_browser` | Noelle: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once) | owner-request | **applied** | 2026-12-11 | — | — | — | `src/shared/boss/full-agents.json` |

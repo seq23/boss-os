@@ -1,0 +1,181 @@
+// Noelle ready to launch (task 47, her words 11 Dec 2026: "fold noelle overhual into another last task and then i can
+// just launch her when im ready" and "why does she need to sign in to pintereest"). Invented fixtures only.
+import { describe, it, expect } from "vitest";
+import { mkdtempSync, existsSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+// @ts-expect-error plain JS module
+import { launchDayLines, readLine, launchPlanItems, launchCard } from "../src/shared/boss/growth/launchDay.mjs";
+// @ts-expect-error plain JS module
+import { runLaunch } from "../scripts/ops/noelle-weekly.mjs";
+// @ts-expect-error plain JS module
+import { readPinterest, readYouTube, missingKeys, window28 } from "../scripts/ops/lib/growth-numbers.mjs";
+// @ts-expect-error plain JS module
+import { run as postRun, choose, heldWhy, littleText } from "../scripts/ops/noelle-linkedin.mjs";
+// @ts-expect-error plain JS module
+import { decide } from "../scripts/ops/noelle-reply-check.mjs";
+// @ts-expect-error plain JS module
+import { rehearse } from "../scripts/ops/noelle-rehearse.mjs";
+
+const SPRY = `# Spry Labs\n\n## Growth\n### Noelle launch day: pull this first (every business)\nIntro line, not an item.\n- Porch & Party: posts in the Facebook buyer groups. Facts: porch-and-party brain, Growth playbook. Old row olp_aaaa1111.\n- Spry Labs apps: TEST accounts for the persona.\n- KDP: the TEST overhaul. Facts: spry brain. Old rows olp_bbbb2222, olp_cccc3333.\n\nThe growth playbooks follow.\n\n### Industry Guides\n- key: industry-guides\n`;
+
+describe("the launch-day list becomes plan items she brings to Sequoia", () => {
+  it("reads every line of the section and nothing after the next heading", () => {
+    const r = launchDayLines(SPRY);
+    expect(r.lines).toHaveLength(3);
+    expect(r.lines.join(" ")).not.toMatch(/key: industry-guides|Intro line/);
+  });
+  it("a missing or empty list is a named stop, never zero items passing quietly", () => {
+    expect(launchDayLines("# Spry\n## Growth\n").error).toMatch(/LAUNCH_LIST_MISSING/);
+    expect(launchDayLines("### Noelle launch day: pull this first\nnothing here\n### Next\n- x").error).toMatch(/LAUNCH_LIST_EMPTY/);
+  });
+  it("each line names its business by the map, the longest name first, else Spry Labs", () => {
+    expect(readLine("Porch & Party: x. Facts: a brain. Old row olp_x1").business).toBe("porch-and-party");
+    expect(readLine("Spry Labs apps: TEST").business).toBe("spry");
+    expect(readLine("KDP: TEST").business).toBe("kdp");
+    expect(readLine("Every business: TEST").business).toBe("spry");
+  });
+  it("one order per line for Sequoia, dated launch day, with its facts and old rows", () => {
+    const items = launchPlanItems({ lines: launchDayLines(SPRY).lines, day: "2026-12-18", week: "2026-12-21" });
+    expect(items).toHaveLength(3);
+    expect(items.every((x: any) => x.kind === "order" && x.scheduled_day === "2026-12-18" && x.meta.launch_day && x.meta.for === "Sequoia")).toBe(true);
+    expect(new Set(items.map((x: any) => x.id)).size).toBe(3);
+    expect(items[2].meta.old_rows).toEqual(["olp_bbbb2222", "olp_cccc3333"]);
+    expect(items[0].meta.facts).toMatch(/porch-and-party brain/);
+    const card = launchCard({ items, day: "2026-12-18", test: true });
+    expect(card.subject).toMatch(/^TEST /);
+    expect(card.details.filter((d: any) => typeof d === "string")).toHaveLength(3);
+  });
+});
+
+describe("runLaunch: once, after she is switched on", () => {
+  const dir = () => mkdtempSync(join(tmpdir(), "noelle-launch-"));
+  it("a dry run publishes, sends and marks nothing", async () => {
+    let posted = 0; const d = dir();
+    const r = await runLaunch({ spryMd: SPRY, day: "2026-12-18", dry: true, out: d, markPath: join(d, "mark.json"), post: async () => { posted++; } });
+    expect(r.done).toBe(3); expect(posted).toBe(0); expect(existsSync(join(d, "mark.json"))).toBe(false);
+    expect(JSON.parse(readFileSync(join(d, "launch-items.json"), "utf8")).items).toHaveLength(3);
+  });
+  it("live: publishes the items, sends one card, writes the mark; the next run waits", async () => {
+    const calls: any[] = []; const d = dir(); const markPath = join(d, "mark.json");
+    const deps = { spryMd: SPRY, day: "2026-12-18", dry: false, markPath, post: async (p: string, b: any) => { calls.push([p, b]); return { saved: b.items.length }; }, send: async () => "200 sent" };
+    const r = await runLaunch(deps);
+    expect(calls).toHaveLength(1); expect(calls[0][0]).toBe("/plan"); expect(calls[0][1].items).toHaveLength(3);
+    expect(r.lines.join(" ")).toMatch(/card: 200 sent/);
+    expect(existsSync(markPath)).toBe(true);
+    const again = await runLaunch(deps);
+    expect(again.line).toMatch(/^WAIT/); expect(calls).toHaveLength(1);
+  });
+  it("a failed publish is a named stop and leaves no mark, so the next run tries again", async () => {
+    const d = dir(); const markPath = join(d, "mark.json");
+    const r = await runLaunch({ spryMd: SPRY, day: "2026-12-18", dry: false, markPath, post: async () => { throw new Error("POST /plan → 503"); } });
+    expect(r.stop).toMatch(/LAUNCH_PLAN_UNSAVED/); expect(existsSync(markPath)).toBe(false);
+  });
+  it("an unread brain is a named stop", async () => {
+    expect((await runLaunch({ spryMd: null, day: "2026-12-18", dry: true })).stop).toMatch(/LAUNCH_BRAIN_UNREAD/);
+  });
+});
+
+describe("her Pinterest and YouTube numbers by API, never a sign-in, never a made-up 0", () => {
+  const PIN = { PINTEREST_APP_ID: "a", PINTEREST_APP_SECRET: "b", PINTEREST_REFRESH_TOKEN: "c" };
+  const YT = { GOOGLE_OAUTH_CLIENT_ID: "a", GOOGLE_OAUTH_CLIENT_SECRET: "b", YOUTUBE_ANALYTICS_REFRESH_TOKEN: "c" };
+  const reply = (status: number, body: unknown) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+  const fetchOf = (token: any, data: any) => async (url: string) => (/oauth|token/.test(url) ? token : data);
+  it("no key is 'not connected' naming the key, never 0", async () => {
+    const r = await readPinterest({ env: {}, fetchImpl: async () => { throw new Error("must not call"); }, today: "2026-12-11" });
+    expect(r.status).toBe("not_connected"); expect(r.missing).toContain("PINTEREST_REFRESH_TOKEN"); expect(r.line).toMatch(/not 0/);
+    expect(missingKeys("youtube", { GOOGLE_OAUTH_CLIENT_ID: "x", GOOGLE_OAUTH_CLIENT_SECRET: "y" })).toEqual(["YOUTUBE_ANALYTICS_REFRESH_TOKEN"]);
+  });
+  it("a refused token or a failed read is 'unread' with the reason", async () => {
+    expect((await readPinterest({ env: PIN, fetchImpl: fetchOf(reply(401, { message: "bad refresh" }), null), today: "2026-12-11" })).status).toBe("unread");
+    expect((await readYouTube({ env: YT, fetchImpl: async () => { throw new Error("offline"); }, today: "2026-12-11" })).why).toMatch(/offline/);
+    expect((await readPinterest({ env: PIN, fetchImpl: fetchOf(reply(200, { access_token: "t" }), reply(200, { all: {} })), today: "2026-12-11" })).status).toBe("unread");
+    expect((await readPinterest({ env: PIN, fetchImpl: fetchOf(reply(200, { access_token: "t" }), reply(200, { all: { summary_metrics: {} } })), today: "2026-12-11" })).status).toBe("unread");
+  });
+  it("a real answer is the 28 days' numbers", async () => {
+    const p = await readPinterest({ env: PIN, fetchImpl: fetchOf(reply(200, { access_token: "t" }), reply(200, { all: { summary_metrics: { IMPRESSION: 1200, SAVE: 40, PIN_CLICK: 30, OUTBOUND_CLICK: 9 } } })), today: "2026-12-11" });
+    expect(p).toMatchObject({ status: "ok", impressions: 1200, outboundClicks: 9 });
+    const y = await readYouTube({ env: YT, fetchImpl: fetchOf(reply(200, { access_token: "t" }), reply(200, { columnHeaders: [{ name: "views" }, { name: "estimatedMinutesWatched" }, { name: "subscribersGained" }], rows: [[500, 900, 7]] })), today: "2026-12-11" });
+    expect(y).toMatchObject({ status: "ok", views: 500, subscribersGained: 7 });
+    expect(window28("2026-03-09")).toEqual({ start: "2026-02-09", end: "2026-03-08" });
+  });
+});
+
+describe("the alias LinkedIn poster: gates, her switch, never twice", () => {
+  const good = { id: "TEST-1", business: "we-keep-you-spry", channel: "linkedin", kind: "post", text: "TEST post: an owner who misses five calls a week loses real money; count it.", gates: { panel: "pass", quality: "pass", buyer: "pass", legal: "pass" } };
+  const created = (urn = "urn:li:share:1") => ({ status: 201, ok: true, headers: { get: () => urn }, json: async () => ({}) });
+  const me = { ok: true, status: 200, json: async () => ({ sub: "abc" }) };
+  it("any gate not passed holds the post with the reason", () => {
+    expect(heldWhy({ ...good, gates: { ...good.gates, legal: "hold: claim" } })).toMatch(/legal=hold: claim/);
+    expect(heldWhy({ ...good, gates: {} })).toMatch(/panel=not run/);
+    expect(heldWhy(good)).toBeNull();
+  });
+  it("her switch off or unread refuses, even with a ready post", async () => {
+    for (const control of [async () => "stopped", async () => { throw new Error("down"); }]) {
+      const r = await postRun({ bank: { posts: [good] }, ledger: { posted: [] }, control, live: true, env: { LINKEDIN_AUTHORITY_ACCESS_TOKEN: "t" }, fetchImpl: async () => { throw new Error("must not post"); } });
+      expect(r.stop).toMatch(/NOELLE_OFF/);
+    }
+  });
+  it("an empty bank is a named stop", async () => {
+    expect((await postRun({ bank: { posts: [] }, ledger: {}, control: async () => "run" })).stop).toMatch(/LINKEDIN_BANK_EMPTY/);
+  });
+  it("live: posts as the member once, ledgers it, and the next run skips it", async () => {
+    let saved: any = null; const sent: any[] = [];
+    const fetchImpl = async (url: string, init: any) => { sent.push([url, init]); return url.includes("userinfo") ? me : created(); };
+    const r = await postRun({ bank: { posts: [good] }, ledger: { posted: [] }, control: async () => "run", live: true, env: { LINKEDIN_AUTHORITY_ACCESS_TOKEN: "t" }, fetchImpl, saveLedger: (l: any) => { saved = l; } });
+    expect(r.out).toMatch(/posted 1/);
+    expect(JSON.parse(sent[1][1].body).author).toBe("urn:li:person:abc");
+    expect(saved.posted[0]).toMatchObject({ id: "TEST-1", urn: "urn:li:share:1" });
+    expect(choose({ posts: [good] }, saved).next).toBeNull();
+  });
+  it("a refused key or post is a named stop and nothing is ledgered", async () => {
+    let saved = false;
+    const r = await postRun({ bank: { posts: [good] }, ledger: { posted: [] }, control: async () => "run", live: true, env: { LINKEDIN_AUTHORITY_ACCESS_TOKEN: "t" }, fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}) }), saveLedger: () => { saved = true; } });
+    expect(r.stop).toMatch(/LINKEDIN_KEY_REFUSED/); expect(saved).toBe(false);
+    const r2 = await postRun({ bank: { posts: [good] }, ledger: { posted: [] }, control: async () => "run", live: true, env: { LINKEDIN_AUTHORITY_ACCESS_TOKEN: "t" }, fetchImpl: async (u: string) => (u.includes("userinfo") ? me : { status: 422, headers: { get: () => null } }), saveLedger: () => { saved = true; } });
+    expect(r2.stop).toMatch(/LINKEDIN_POST_REFUSED/); expect(saved).toBe(false);
+  });
+  it("LinkedIn's reserved characters are escaped", () => { expect(littleText("a (b) #c")).toBe("a \\(b\\) \\#c"); });
+});
+
+describe("the same gates on her runs", () => {
+  it("her settings load the command guard, the brief gate, her guard and the reply check (Stop)", () => {
+    const s = JSON.parse(readFileSync(join(__dirname, "..", "scripts", "ops", "noelle-permissions.json"), "utf8"));
+    expect(JSON.stringify(s.hooks.PreToolUse)).toMatch(/command-guard\.mjs[^]*brief-gate\.mjs[^]*noelle-guard\.mjs/);
+    expect(JSON.stringify(s.hooks.Stop)).toMatch(/noelle-reply-check\.mjs/);
+  });
+  it("the reply check blocks a live claim, passes her OUTPUT line, and fails closed", async () => {
+    const mod = { liveClaimProblems: async (t: string) => ({ hard: /is live/.test(t) ? ["LIVE_CLAIM: x"] : [], soft: [] }) };
+    expect((await decide("KeepMyProof Plus is live.\nOUTPUT: 1 done", { mod })).block).toMatch(/LIVE_CLAIM/);
+    expect((await decide("OUTPUT: 2 done - 2 posts banked", { mod })).pass).toBe(true);
+    expect((await decide("x", { mod: {} })).block).toMatch(/fail closed/);
+    expect((await decide("x", { mod: { liveClaimProblems: async () => { throw new Error("proof list down"); } } })).block).toMatch(/fail closed/);
+  });
+});
+
+describe("her run record never reads 0 on a healthy day (#625's Outcome FAIL)", () => {
+  const sh = readFileSync(join(__dirname, "..", "scripts", "ops", "noelle.sh"), "utf8");
+  it("every finished run appends one line to runs.log, never a link the next run repoints", () => {
+    expect(sh).toMatch(/>> "\$LOG_DIR\/runs\.log"/);
+  });
+  it("her launch-day read runs only when her switch reads run, once", () => {
+    expect(sh).toMatch(/"CONTROL run"\*\) \(cd "\$REPO" && npm run --silent vault:run -- node scripts\/ops\/noelle-weekly\.mjs launch\)/);
+    expect(sh).toMatch(/\[ ! -f "\$LAUNCH_MARK" \]/);
+  });
+});
+
+describe("the dry rehearsal", () => {
+  const base = { spryMd: SPRY, out: mkdtempSync(join(tmpdir(), "reh-")), numbers: async () => ({ pinterest: { status: "not_connected", line: "p" }, youtube: { status: "not_connected", line: "y" } }), bank: { posts: [] }, selfTests: () => [{ name: "g", ok: true }] };
+  it("passes all five steps with her off", async () => {
+    const r = await rehearse({ ...base, mapStatus: "off", control: async () => "stopped" });
+    expect(r.passed).toBe(5);
+  });
+  it("is refused while she is on", async () => {
+    expect((await rehearse({ ...base, mapStatus: "off", control: async () => "run" })).stop).toMatch(/REHEARSAL_WHILE_ON/);
+    expect((await rehearse({ ...base, mapStatus: "live", control: async () => "stopped" })).stop).toMatch(/REHEARSAL_WHILE_ON/);
+  });
+  it("a numbers read that invents a value fails its step", async () => {
+    const r = await rehearse({ ...base, mapStatus: "off", control: async () => "stopped", numbers: async () => ({ pinterest: { status: "ok", line: "p" }, youtube: { status: "not_connected", line: "y" } }) });
+    expect(r.passed).toBe(4);
+  });
+});

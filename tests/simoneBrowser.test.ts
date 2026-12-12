@@ -310,14 +310,12 @@ describe("the agents' signed-in accounts (agentBrowser.json, her ask 9 Dec 2026)
     } finally { await b.close(); }
   });
 
-  it("Noelle opens only her signed-in accounts: Pinterest analytics yes; Reddit and any other site never (Sequoia presses Post)", async () => {
+  it("Noelle has no signed-in accounts: Pinterest, Reddit and every other site are refused (her numbers come by API, 11 Dec 2026)", async () => {
     const b = createSimoneBrowser({ agent: "noelle", onlyAccounts: true, ownerText: `${SITE}/`, launch: accountLaunch(true), lookup: publicDns });
     try {
       expect(await b.handle({ action: "open", url: `${SITE}/` })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
       expect(await b.handle({ action: "open", url: "https://www.reddit.com/r/test/comments/x/" })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
-      const r = await b.handle({ action: "open", url: "https://www.pinterest.com/business/hub/" });
-      expect(r).toMatchObject({ ok: true });
-      expect((r as { page: string }).page).toContain("Impressions 120");
+      expect(await b.handle({ action: "open", url: "https://www.pinterest.com/business/hub/" })).toMatchObject({ ok: false, code: "BROWSER_NOT_HER_ACCOUNT" });
     } finally { await b.close(); }
   });
 });

@@ -238,6 +238,17 @@
         ]
       }
     ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node __REPO__/scripts/ops/noelle-reply-check.mjs",
+            "timeout": 60
+          }
+        ]
+      }
+    ],
     "PreCompact": [
       {
         "hooks": [

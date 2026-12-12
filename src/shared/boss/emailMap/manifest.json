@@ -911,6 +911,18 @@
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/noelle-weekly.mjs", "src/shared/boss/growth/weekly.mjs"] }]
     },
     {
+      "id": "noelle-launch-card", "business": "personal",
+      "what": "Noelle's launch day: once, on her first run after you switch her on, every line of her launch-day list (spry brain, Growth) as a thing she brings you first; nothing to do",
+      "name": "Noelle's launch-day card",
+      "sender": "Noelle", "owner": "Noelle",
+      "from": "Noelle <noelle@sequoiataylor.com>", "to": "You",
+      "when": "Once: the first tick inside her window after her switch reads run (off while Noelle is off)",
+      "runs": "mac", "trigger": "launchd com.seq.boss-noelle, the launch-day read in noelle.sh",
+      "pause": "Leave Noelle off (her switch on her page)",
+      "launchd": ["com.seq.boss-noelle"],
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/noelle-weekly.mjs", "src/shared/boss/growth/launchDay.mjs", "scripts/ops/noelle.sh"] }]
+    },
+    {
       "id": "noelle-weekly-held", "business": "friends",
       "what": "Top Barz's post ideas for the week (not written yet) above one ask: yes, no or changes; nothing posts from it, and the reply is filed on Top Barz's playbook for Noelle's next plan",
       "name": "Noelle's held items for Top Barz's owner",

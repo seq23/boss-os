@@ -81,6 +81,19 @@ if [ -z "${NOELLE_NO_CALLS:-}" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" win
     *) say "the call check failed (the schedule carries on): $CLAIM" ;;
   esac
 fi
+# HER LAUNCH DAY (task 47; her words 11 Dec 2026: "then i can just launch her when im ready"). Her one switch is her
+# control on her Boss OS page (noelle_control: stopped while she is off). On the first tick inside her window after it
+# reads `run`, any day, she reads the spry brain's "Noelle launch day: pull this first" list and turns every line into a
+# plan item she brings to Sequoia, with one card to her (noelle-weekly.mjs launch); the mark makes it once. Off, stopped
+# or unreadable: nothing is read and the tick says why. A failed launch read leaves no mark, so the next tick retries.
+LAUNCH_MARK="$HOME/.boss-os/noelle/launch-read.json"
+if [ ! -f "$LAUNCH_MARK" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" window "$NOW")" = "OPEN" ]; then
+  LCTL="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs control) 2>/dev/null | tail -1)"
+  case "$LCTL" in
+    "CONTROL run"*) (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle-weekly.mjs launch) 2>&1 | tee -a "$LOG_DIR/launch.log" | tail -3 | while read -r l; do say "launch day: $l"; done ;;
+    *) say "launch day waits: her switch reads '${LCTL:-unread}', not run" ;;
+  esac
+fi
 if [ -z "$CALL" ]; then
   case "$DUE" in WAIT*) say "$DUE"; exit 0 ;; esac
   read -r _ SLOT KIND TRY RESUME LAST_TRY <<< "$DUE"
@@ -230,6 +243,10 @@ FINISH_MODE=""
 case "$COMBINED" in *LANES_OUT*) FINISH_MODE="lanes-out" ;; esac
 step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
+# EVERY FINISHED RUN, ONE LINE, NEVER OVERWRITTEN (the root fix for #625's Outcome FAIL "saw 0": its check read
+# latest.log, a link the next run of any kind repoints, so a healthy day could read 0). runs.log only ever grows:
+# day, slot, kind, try, finish's exit code and her closing OUTPUT / NAMED STOP line (rc=0 is a run finish judged done).
+printf '%s %s %s try%s rc=%s %s\n' "$DAY" "$SLOT" "$([ -n "$CALL" ] && echo call || echo "$KIND")" "$TRY" "$FRC" "$(grep -h -E '^(OUTPUT|NAMED STOP)' "$RUN_LOG" | tail -1 | tr -d '\n' | cut -c1-300)" >> "$LOG_DIR/runs.log"
 [ -n "$CALL" ] && exit "$FRC"
 case "$FRC" in
   0) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; exit 0 ;;
