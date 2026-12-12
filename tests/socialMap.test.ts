@@ -181,7 +181,7 @@ describe("the Social Map covers every account and posting job", () => {
     const sec = /^## The Social Map[^\n]*\n([\s\S]*?)(?=^## )/m.exec(doc)?.[1] ?? "";
     expect(sec.length).toBeGreaterThan(200);
     for (const piece of ["src/shared/boss/socialMap/manifest.json", "src/client/boss/pages/SocialMap.tsx", "/?tab=social", "tests/socialMap.test.ts",
-      "scripts/ops/lib/social-map.mjs", "npm run social-map:check", "SOCIAL_MAP_NOTHING_CHECKED", "scripts/brains/cohesion-check.mjs", "same PR"]) expect(sec).toContain(piece);
+      "scripts/ops/lib/social-map.mjs", "npm run social-map:check", "SOCIAL_MAP_NOTHING_CHECKED", "scripts/ops/cohesion-check.mjs", "same PR"]) expect(sec).toContain(piece);
     expect(JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).scripts["social-map:check"]).toBe("node scripts/ops/social-map-check.mjs");
     expect(m._note).toMatch(/same PR/);
   });

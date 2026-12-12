@@ -428,13 +428,17 @@ async function versionCounts(env: Env, employeeId: string | null) {
 
 /** One employee's page: every duty with what it does, the instructions it follows, when it runs. */
 export async function employeeDuties(env: Env, employeeId: string, now = Date.now()) {
-  const e = await env.DB.prepare(`SELECT id, name, role, charter FROM employees WHERE id = ?`).bind(employeeId).first<any>();
+  // lifecycle/status/merged_into: a retired seat's office shows it merged into the seat that took its work, never live.
+  const e = await env.DB.prepare(
+    `SELECT e.id, e.name, e.role, e.charter, e.lifecycle, e.status, e.merged_into, m.name AS merged_into_name
+       FROM employees e LEFT JOIN employees m ON m.id = e.merged_into WHERE e.id = ?`,
+  ).bind(employeeId).first<any>();
   if (!e) throw notFound("No employee with that id");
   const rows = (await env.DB.prepare(`SELECT * FROM standing_duties WHERE employee_id = ? ORDER BY name`).bind(employeeId).all<OwnedDuty>()).results ?? [];
   const counts = await versionCounts(env, employeeId);
   const shape = (d: OwnedDuty) => shapeDuty(d, counts, now);
   return {
-    employee: { id: e.id, name: e.name, role: e.role, charter: e.charter },
+    employee: { id: e.id, name: e.name, role: e.role, charter: e.charter, lifecycle: e.lifecycle ?? null, status: e.status ?? null, merged_into: e.merged_into ?? null, merged_into_name: e.merged_into_name ?? null },
     duties: rows.filter((d) => !d.removed_at).map(shape),
     removed: rows.filter((d) => d.removed_at).map(shape),
   };

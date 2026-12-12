@@ -19,3 +19,5 @@ export declare function probeSeat(opts?: {
   mac?: boolean;
   run?: (cmd: string, args: string[], opts: any) => any;
 }): CredentialProbe;
+/** The run's census: a NOTE naming probes with no answer, then `OUTPUT <n> logins checked` (live or dead only). */
+export declare function outputLines(probes: { id: string; state: string }[], applied?: ({ id: string; state?: string } | null)[]): string[];

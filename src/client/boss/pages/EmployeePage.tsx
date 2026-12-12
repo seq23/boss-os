@@ -19,8 +19,13 @@ import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
 import { AllPlays, growthHref } from "../components/Plays";
-import { go, tellSimoneHref, commandHref, taskHref } from "../nav";
+import { go, tellSimoneHref, commandHref, taskHref, agentHref } from "../nav";
 import { agentStatus, charterLine, recentWork, NOELLE_HOW_SHE_WORKS_URL } from "../lib/team";
+import { seatAddresses, isRetiredSeat, owesLine, businessesRunBy } from "@shared/boss/seats/office.mjs";
+
+/** The owes row's colour, the Agents page's classes: amber for OK-with-0, quiet for "not read". */
+const TONE: Record<string, string> = { green: "state-good", amber: "state-live", red: "state-bad", quiet: "state-quiet" };
+const PER_WORD: Record<string, string> = { day: "a day", week: "a week", month: "a month" };
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 const hourLabel = (h: number) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`;
@@ -45,8 +50,11 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
   const [error, setError] = useState<unknown>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
+  // The seat's line of GET /api/employees/measured (the Agents page's own read); null = not read, never 0.
+  const [measured, setMeasured] = useState<any>(undefined);
 
   function load() {
+    api.agentsMeasured().then((r) => setMeasured((r?.seats ?? []).find((s: any) => s.id === id) ?? null)).catch(() => setMeasured(null));
     api.employeeDuties(id).then((r) => { setData(r); onLoaded?.(r?.employee?.name ?? null); }).catch((e) => { setError(e); setData(null); });
     api.employee(id).then((r) => { setExtra(r); setRecentError(null); }).catch((e) => { setExtra(null); setRecentError(e); });
   }
@@ -56,6 +64,21 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
   const back = <button className="btn btn-small back-link" onClick={onBack}>← Back to Your team</button>;
   if (!data) return <>{back}<ErrorNotice error={error} onDismiss={() => setError(null)} />{!error && <Loading />}</>;
   const e = data.employee;
+  // A RETIRED SEAT IS NEVER A LIVE OFFICE (settled 4 Dec 2026): no portrait, no duties, no forms; who took her work.
+  if (isRetiredSeat(e)) return (
+    <div data-testid="employee-page">
+      {back}
+      <section className="panel" data-testid="office-retired">
+        <p className="row-title" style={{ marginTop: 0 }}>{e.name} · {e.role}</p>
+        <p className="row-sub">Retired{e.merged_into_name ? `, merged into ${e.merged_into_name}` : ""}. This is not a live office; nothing runs here.</p>
+        {e.merged_into && <button className="btn btn-small" style={{ marginTop: 10 }} data-testid="office-merged-into"
+          onClick={() => go(agentHref(e.merged_into))}>Open {e.merged_into_name ?? "her"}&apos;s office ›</button>}
+      </section>
+    </div>
+  );
+  const emails = seatAddresses(e.id);
+  const owes = measured === undefined ? null : owesLine(measured);
+  const runs = businessesRunBy(e.id);
   const status = agentStatus(e.name, { total: data.duties.length, paused: data.duties.filter((d) => d.paused).length });
   const about = charterLine(e.charter);
   const today = new Date().toDateString();
@@ -76,6 +99,21 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
             {e.role}
           </p>
           {status?.why && <p className="row-sub" data-testid="office-status-why">{status.word} — {status.why}</p>}
+          {emails.length > 0 && (
+            <p className="row-sub office-email" data-testid="office-email">
+              {emails.map((m, i) => <span key={m}>{i ? " · " : ""}<a href={`mailto:${m}`}>{m}</a></span>)}
+            </p>
+          )}
+          {owes === null ? <p className="row-sub" data-testid="office-owes">Owes: reading…</p> : owes.items.length ? (
+            <details className="office-owes" data-testid="office-owes" data-tone={owes.tone}>
+              <summary><span className={TONE[owes.tone]}>{owes.text}</span></summary>
+              <ul className="agent-owes">
+                {owes.items.map((i) => (
+                  <li key={i.duty}><span className={TONE[i.tone]}>{i.word}</span> {i.what}, {i.count} {PER_WORD[i.per] ?? i.per}{i.why ? `: ${i.why}` : ""}</li>
+                ))}
+              </ul>
+            </details>
+          ) : <p className="row-sub" data-testid="office-owes" data-tone={owes.tone}><span className={TONE[owes.tone]}>{owes.text}</span></p>}
           <p className="row-sub" data-testid="office-today">
             Today: {ranToday ? `${ranToday} of ${data.duties.length} ${data.duties.length === 1 ? "duty" : "duties"} ran` : "nothing ran yet"}
             {next ? ` · next: ${next.name}, ${when(next.next_due_at)}` : ""}
@@ -88,6 +126,11 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
           {about.rest ? <button type="button" className="link-btn" aria-expanded={aboutOpen} onClick={() => setAboutOpen((v) => !v)}>{aboutOpen ? "Show less ▴" : "Show more ▾"}</button> : null}
         </div>
       ) : <p className="row-sub">What she is for is not written yet.</p>}
+      {runs.length > 0 && (
+        <p className="row-sub" data-testid="office-runs">
+          Runs the business loops for {runs.map((b) => b.status === "live" ? b.name : `${b.name} (${b.status})`).join(", ")}.
+        </p>
+      )}
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       {e.id === "emp_growth" && <>
         <button className="btn btn-primary btn-wide" data-testid="noelle-open-growth" onClick={() => go(growthHref)}>Open Growth: every playbook, bet and this week ›</button>

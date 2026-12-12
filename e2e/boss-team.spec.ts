@@ -67,6 +67,31 @@ for (const vp of [PHONE, LAPTOP]) {
       await expect(page.getByRole("heading", { level: 1, name: "Today", exact: true })).toBeVisible();
     });
 
+    test("every live office shows her routed address and a measured owes row; a retired seat is merged, never live", async ({ page }, info) => {
+      // 12 Dec 2026 (her words "each needs an office"). Zora: Knowledge Keeper since 0410.
+      await unlock(page);
+      await page.goto("/boss?tab=team&agent=emp_knowledge");
+      await expect(page.getByRole("heading", { level: 1, name: "Zora", exact: true })).toBeVisible();
+      await expect(page.getByTestId("employee-page")).toContainText("Knowledge Keeper");
+      await expect(page.getByTestId("office-email").getByRole("link").first()).toHaveAttribute("href", "mailto:zora@sequoiataylor.com");
+      const owes = page.getByTestId("office-owes");
+      await expect(owes).not.toContainText("reading");
+      // A fresh local D1 has no runs: never green with nothing made, never a bare 0 owed.
+      expect(await owes.getAttribute("data-tone")).not.toBe("green");
+      await expectNoSidewaysScroll(page);
+      await page.screenshot({ path: info.outputPath(`zora-office-${vp.name}.png`), fullPage: false });
+      await page.goto("/boss?tab=team&agent=emp_biz_wkys");
+      const retired = page.getByTestId("office-retired");
+      await expect(retired).toContainText("Noelle");
+      await expect(page.locator("img.avatar")).toHaveCount(0);
+      await expect(page.getByTestId("office-email")).toHaveCount(0);
+      await expect(page.getByText("Her duties (tap one to open)")).toHaveCount(0);
+      await page.getByTestId("office-merged-into").click();
+      await expect(page.getByRole("heading", { level: 1, name: "Noelle", exact: true })).toBeVisible();
+      await expect(page.getByTestId("office-owes")).toContainText(/off/);
+      await expect(page.getByTestId("office-runs")).toContainText("We Keep You Spry");
+    });
+
     test("one card per employee from the roster, and every list Monique keeps with its count", async ({ page }) => {
       await unlock(page);
       await tab(page, "Team");

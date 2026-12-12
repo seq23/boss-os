@@ -98,7 +98,15 @@ const CALLER = "src/worker/boss/routes/backends.ts";
 const INSTALLER = "scripts/ops/install-agent-launchd.sh";
 const READERS = "src/worker/boss/health/readers.ts";
 const MATERIALISE = "src/worker/boss/duties/materialise.ts";
+/*
+ * Jobs whose code says "claude" only as text, never as a call: succession-book.mjs searches HANDOFF for the phrase
+ * "run Claude" and files a stop with Open Loops owner "claude"; no model reads the book (19 Nov 2026 ruling).
+ */
+// where-map.mjs says "claude" only in the ~/.claude/skills path it counts; it reads no model (0411).
+const NO_MODEL_LOCAL_JOBS = new Set(["succession-book.mjs", "where-map.mjs"]);
 const FIXED_FREE_LOCAL_READERS = new Map([
+  ["cohesion-check.mjs", /\breadAnyModel\b/], // Zora's duty_cohesion: skills read by the free reader (0410)
+  ["open-loops-owners.mjs", /\breadAnyModel\b/], // Zora's duty_open_loops_owners: rows read on the any-model ladder, private rows on private lanes (0411)
   ["interest-extract.mjs", /\b(?:readAnyModel|readWorkerSource)\(/],
   ["interest-grid.mjs", /\bresolveIssuers\(/],
   ["interest-match.mjs", /\bresolveIssuers\(/],
@@ -380,7 +388,7 @@ function scan() {
     }
     const reachesAModel = readerCode !== null
       ? /\bclaude\b|run_ai|routeCompletion|readLadder|api\.anthropic|CLAUDE_/.test(readerCode)
-      : jobScript === null || /\bclaude\b|run_ai|api\.anthropic|CLAUDE_/.test(jobCode);
+      : jobScript === null || (!NO_MODEL_LOCAL_JOBS.has(jobScript) && /\bclaude\b|run_ai|api\.anthropic|CLAUDE_/.test(jobCode));
 
     if (!fixedFreeReader && reachesAModel && !namesAModel(duty.id, duty.text)) {
       problems.push(

@@ -36,6 +36,9 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseRepoCategories } from "../../src/shared/boss/repos/categories.mjs";
+import { DIVINE_9_GOALS } from "../../src/shared/boss/scorecard/businessGoals.mjs";
+import { seatAddresses, isRetiredSeat } from "../../src/shared/boss/seats/office.mjs";
+import { homeRows, runbookRows } from "../../src/shared/boss/maps/where.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ORIGIN = process.env.BOSS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -361,7 +364,64 @@ export function bookProblems(md, { emailMap, social }) {
   return p;
 }
 
-export function buildBook({ template, live, mapRows, cats, domains, social, emailMap, spryBody, now = new Date() }) {
+// ─── From the live maps (overhaul task 41, 12 Dec 2026: "rebuild from the live maps") ───────────────
+// The business map says what is live, paused or parked; the scorecard's Divine 9 list says which businesses are
+// in the group; the seats say who works; the where-things-live map says where each part lives. None of these is
+// typed into the template again, so the book cannot fall behind them.
+
+/** What a status means to Scooter. "Parked" is parked for growth and outreach only (her ruling 11 Dec 2026). */
+export const STATUS_WORDS = Object.freeze({
+  live: "Running",
+  paused: "Paused: nothing runs until she (or you) says so",
+  parked: "Parked for growth and outreach only: the app keeps running and selling, nobody pushes it",
+  off: "Off",
+});
+const statusWords = (e) => `${STATUS_WORDS[e?.status] ?? "Not on the business map"}${e?.status !== "live" && e?.trigger ? `. Changes when: ${e.trigger}` : ""}`;
+/** Scorecard ids that the business map writes another way. */
+const MAP_KEY = Object.freeze({ "aplayer-mode": "a-player-mode", "youtube-group": "youtube-channels" });
+
+/** The name of her paid group, counted from the scorecard's list ("Divine 9"). Pure. */
+export const divineName = (goals = DIVINE_9_GOALS) => `Divine ${goals.filter((g) => g.group === "divine_9").length}`;
+
+/** The Divine 9 table: each business in the group with its state on the business map. Pure. */
+export function divineBlock(map, goals = DIVINE_9_GOALS) {
+  const units = (map?.businesses ?? []).flatMap((b) => [b, ...(b.units ?? [])]);
+  const rows = goals.filter((g) => g.group === "divine_9").map((g) => {
+    const e = units.find((u) => u.key === (MAP_KEY[g.id] ?? g.id));
+    return [`**${g.name}**`, e?.lead ?? "–", statusWords(e)];
+  });
+  return `The ${divineName(goals)} (from the Boss OS scorecard and business map):\n\n${table(["Business", "Run by", "State today"], rows)}`;
+}
+
+/** Her other businesses on the business map (everything but the Spry Labs group, which is listed above). Pure. */
+export function coreBlock(map) {
+  const rows = (map?.businesses ?? []).filter((b) => b.key !== "spry" && b.key !== "time-2-read" && b.key !== "personal")
+    .map((b) => [`**${b.label}**`, b.lead ?? "–", statusWords(b)]);
+  return table(["Business", "Run by", "State today"], rows);
+}
+
+/** Boss OS's working seats: name, role, address. Retired and merged seats are left out. Pure. */
+export function teamBlock(seats, agents = []) {
+  const live = (seats ?? []).filter((e) => e && !isRetiredSeat(e) && seatAddresses(e.id).length);
+  if (!live.length) throw new Stop("NO_SEATS", "Boss OS returned no working seats, so the team table would be empty.");
+  // On or off comes from the business map's agents (Noelle is off until she switches her on), never a guess.
+  const now = (e) => { const a = agents.find((x) => x.name === e.name); return a && a.status !== "live" ? (a.trigger ? `Off until ${a.trigger}` : "Off") : "Working"; };
+  const rows = live.map((e) => [`**${e.name}**`, e.role ?? "–", seatAddresses(e.id).join(", "), now(e)]);
+  return `${live.length} AI employees, each a generated character (no real person). Each one emails from her own address:\n\n${table(["Name", "Job", "Email", "Now"], rows)}`;
+}
+
+/** Where everything lives, and what to do when (src/shared/boss/maps/where.json). Pure. */
+export const whereBlock = (where) => table(["What", "Where", "What it is for", "Runbook"], homeRows(where));
+export const runbookBlock = (where) => table(["When", "Do this"], runbookRows(where));
+
+/** A hand-written "Divine 10" (or any other count) where the group is the Divine 9 today. Pure. */
+export function divineNameProblems(md, goals = DIVINE_9_GOALS) {
+  const want = divineName(goals);
+  const seen = [...new Set([...String(md).matchAll(/Divine (\d+|Ten|Nine|Eight)\b/gi)].map((m) => m[0]))].filter((n) => n.toLowerCase() !== want.toLowerCase());
+  return seen.length ? [`the book says ${seen.join(" and ")} where her paid group is the ${want}`] : [];
+}
+
+export function buildBook({ template, live, mapRows, cats, domains, social, emailMap, spryBody, businessMap, seats, where, now = new Date() }) {
   if (!String(template ?? "").trim()) throw new Stop("NO_TEMPLATE", "The template is empty.");
   if (!live.length) throw new Stop("NO_REPOS", "`gh repo list seq23` returned no repos.");
   const firstPass = fillBlocks(template, {
@@ -374,12 +434,17 @@ export function buildBook({ template, live, mapRows, cats, domains, social, emai
     built: now.toISOString().slice(0, 10),
     envelope: envelopeBlock(),
     "day1-stop": dayOneIds(emailMap).join(", "),
+    divine: divineBlock(businessMap),
+    core: coreBlock(businessMap),
+    team: teamBlock(seats, businessMap?.agents ?? []),
+    where: whereBlock(where),
+    runbook: runbookBlock(where),
     gaps: "",
   });
   const md = firstPass.replace(/(<!-- GEN:gaps -->)[\s\S]*?(<!-- \/GEN:gaps -->)/, (_m, a, b) => `${a}\n${gapsBlock(firstPass)}\n${b}`);
   const problems = safetyProblems(md);
   if (problems.length) throw new Stop("UNSAFE_CONTENT", `The built book holds ${problems.join(", ")}; nothing was stored.`);
-  const clash = bookProblems(md, { emailMap, social });
+  const clash = [...bookProblems(md, { emailMap, social }), ...divineNameProblems(md)];
   if (clash.length) throw new Stop("BOOK_CONTRADICTS_ITSELF", `${clash.join("; ")}. Nothing was stored.`);
   return md;
 }
@@ -470,6 +535,10 @@ export async function run({ argv = process.argv.slice(2), env = process.env, fet
     social: readJson("src/shared/boss/socialMap/manifest.json"),
     emailMap: readJson("src/shared/boss/emailMap/manifest.json"),
     spryBody: spry?.body_md,
+    businessMap: readJson("src/shared/boss/business-map.json"),
+    // The working seats; a failed read stops the book, never an empty team table.
+    seats: await api.get("/employees").catch((e) => { throw new Stop("SEATS_UNREAD", `Boss OS did not return the seats (${e.message}), so the team table could not be built.`); }),
+    where: readJson("src/shared/boss/maps/where.json"),
   });
   const local = join(dirname(templatePath), "book.md");
   mkdirSync(dirname(local), { recursive: true });

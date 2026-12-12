@@ -2033,6 +2033,9 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .email-map-dl { display: grid; grid-template-columns: 1fr; gap: 2px; margin: 8px 0 0; font-size: 14px; }
 .email-map-dl dt { color: var(--muted); margin-top: 6px; }
 .email-map-dl dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+/* Where things live (overhaul task 10): long paths and commands wrap on a 320px phone, never scroll sideways. */
+.where-path { display: block; font-size: 13px; overflow-wrap: anywhere; }
+.where-do code { font-size: 13px; overflow-wrap: anywhere; white-space: normal; }
 .email-map-code { font-family: var(--mono); font-size: 12px; }
 /* The Social Map (☰ More → Social Map, 8 Nov 2026): three sections, one expander per business. */
 .social-section { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
@@ -2198,3 +2201,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 /* Agents measured (11 Dec 2026): what a seat owes, one line each. */
 .agent-owes { margin: 6px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
 .agent-owes li { margin: 2px 0; overflow-wrap: anywhere; }
+/* The office's email and owes rows (12 Dec 2026): two calm lines in the office head, wrapping at 320 px. */
+.office-email a { overflow-wrap: anywhere; color: var(--gold-deep); font-weight: 600; text-underline-offset: 2px; }
+.office-owes { margin: 2px 0 0; font-size: 14px; }
+.office-owes summary { cursor: pointer; overflow-wrap: anywhere; }

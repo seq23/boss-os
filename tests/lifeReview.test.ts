@@ -2,7 +2,7 @@
  * IMANI'S SUNDAY LIFE REVIEW, THE REST GUARD AND THE MONDAY HOURS RE-MEASURE (overhaul plan week 4, 4 Dec 2026).
  * Every fixture here is invented: no real name, bill, date or message of hers is in this file.
  */
-import { mkdtempSync, existsSync, rmSync } from "node:fs";
+import { mkdtempSync, existsSync, rmSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +10,8 @@ import { readAnyModel } from "../scripts/ops/lib/any-model.mjs";
 import CHAINS from "../src/shared/models/chains.json";
 import { personalIds } from "../scripts/ops/lib/toni-mail.mjs";
 import { lifeReview, taxDatesWithin, SECTION_TITLE as LIFE_TITLE } from "../scripts/ops/life-review.mjs";
-import { restGuard, restHoldActive, REST_HOURS } from "../scripts/ops/rest-guard.mjs";
+import { restGuard, restHoldActive, REST_HOURS, REST_SENDER } from "../scripts/ops/rest-guard.mjs";
+import { SEAT_ADDRESSES } from "../src/shared/boss/seats/office.mjs";
 import { keptForRest } from "../scripts/ops/task-notices.mjs";
 import { hoursMeasure, lastWeek, readBatch, hoursLines } from "../scripts/ops/hours-measure.mjs";
 import { MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
@@ -147,6 +148,23 @@ describe("the rest guard", () => {
   const typing = (hours: number) => Array.from({ length: hours }, (_, i) => ({ at: at(day, 8 + i), text: "a message" }));
   const now = at(day, 22, 50);
 
+  it("a quiet day is a day checked (census >= 1), never an OK that made nothing; unread logs print no census", async () => {
+    const lines: string[] = [];
+    await restGuard({ now, dir: tmp(), read: async () => [], send: vi.fn(async () => ({ ok: true })), log: (l) => lines.push(l) });
+    const census = lines.map((l) => /^OUTPUT (\d+) /.exec(l)).find(Boolean);
+    expect(Number(census?.[1])).toBeGreaterThanOrEqual(1);
+    const unread: string[] = [];
+    await restGuard({ now, dir: tmp(), read: async () => null, send: vi.fn(async () => ({ ok: true })), log: (l) => unread.push(l) });
+    expect(unread.some((l) => /^OUTPUT /.test(l))).toBe(false);
+  });
+
+  it("the note is signed by the seat that owns duty_rest_guard (Imani since 0410), from her own routed address", () => {
+    const sql = readFileSync(join(__dirname, "..", "migrations", "0410_boss_offices_zora_imani.sql"), "utf8");
+    const owner = /\('duty_rest_guard',\s*'[^']*',\s*'(emp_[a-z_]+)'/.exec(sql)?.[1];
+    expect(owner).toBeTruthy();
+    expect(SEAT_ADDRESSES[owner!]).toBe(REST_SENDER.toLowerCase());
+  });
+
   it(`under ${REST_HOURS} active hours: no hold and no note`, async () => {
     const dir = tmp(); const send = vi.fn(async () => ({ ok: true }));
     const r = await restGuard({ now, dir, read: async () => typing(REST_HOURS - 1), send, log: () => {} });
@@ -155,7 +173,7 @@ describe("the rest guard", () => {
     expect(restHoldActive({ dir, now })).toBe(false);
   });
 
-  it(`at ${REST_HOURS}: one note from Simone a day, and the hold for the rest of that day only`, async () => {
+  it(`at ${REST_HOURS}: one note from Imani a day, and the hold for the rest of that day only`, async () => {
     const dir = tmp(); const send = vi.fn(async () => ({ ok: true }));
     const first = await restGuard({ now, dir, read: async () => typing(REST_HOURS), send, log: () => {} });
     expect(first).toMatchObject({ code: 0, held: true, told: true });

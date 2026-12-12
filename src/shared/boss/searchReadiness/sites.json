@@ -1079,6 +1079,7 @@
    "kind": "brand",
    "roles": [],
    "label": "heygetonmylevel",
+   "gsc_freshness_days": 8,
    "coverage": {
     "model": "not_local",
     "why": "An app companion to Time-2-Read; no place-based pages. In search work since 1 Nov 2026 (reverses the 25 Oct exclusion); its pages lead to the Time-2-Read free week."

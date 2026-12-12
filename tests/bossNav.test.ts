@@ -81,7 +81,7 @@ describe("the page's order (items 5, 6, 16)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
   it("has one Back of its own, at the top, and hides Give-a-task on Simone's page", () => {
-    expect(body.match(/\{back\}/g)?.length).toBe(2); // the loading state and the page, never twice on one screen
+    expect(body.match(/\{back\}/g)?.length).toBe(3); // the loading state, a retired seat (12 Dec 2026) and the page, never twice on one screen
     expect(body).toMatch(/e\.id !== "emp_chief" && \(\s*<section className="panel" data-testid="employee-tell-simone"/);
   });
   it("Noelle's page links once to How Noelle works, right under All plays, in a new tab", () => {
@@ -112,7 +112,7 @@ describe("Team cards are picture cards (item 7)", () => {
 });
 
 describe("☰ More (item 11 and the recommendation)", () => {
-  const all: TabId[] = ["today", "inbox", "capital", "spirit", "team", "agents", "brains", "repos", "domains", "sites", "accounts", "aikeys", "emails", "social", "schedule", "scorecard", "growth", "loops", "decided", "updates", "validators", "memory", "trading", "vault", "systems", "succession"];
+  const all: TabId[] = ["today", "inbox", "capital", "spirit", "team", "agents", "brains", "repos", "domains", "sites", "accounts", "aikeys", "emails", "social", "schedule", "where", "scorecard", "growth", "loops", "decided", "updates", "validators", "memory", "trading", "vault", "systems", "succession"];
   it("four groups, Growth then Team first, Memory and Trading in Systems, every tab reachable once", () => {
     expect(MORE_GROUPS.map((g) => g.label)).toEqual(["People & growth", "Maps", "Health", "Rarely"]);
     expect(MORE_GROUPS[0]!.tabs.slice(0, 2)).toEqual(["growth", "team"]);
