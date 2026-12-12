@@ -21,8 +21,8 @@
  * whole mechanism was built to remove.
  */
 
-import { readFileSync } from "node:fs";
-import { traceFromLog } from "../../src/shared/boss/agents/measured.mjs";
+import { readFileSync, realpathSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 
@@ -31,10 +31,16 @@ const env = (k) => {
   return v === undefined || v === "" ? null : v;
 };
 
-/** The trace in the run's own log; an unreadable log is null ("not read"), never an empty trace. */
-export function runTrace(path) {
+/**
+ * The trace in the run's own log; an unreadable log is null ("not read"), never an empty trace. The rule module is
+ * loaded here, not at the top: a trace that cannot be read must never stop the run itself from being recorded.
+ */
+export async function runTrace(path) {
   if (!path) return { steps: null, outputs: null };
-  try { return traceFromLog(readFileSync(path, "utf8")); } catch { return { steps: null, outputs: null }; }
+  try {
+    const { traceFromLog } = await import("../../src/shared/boss/agents/measured.mjs");
+    return traceFromLog(readFileSync(path, "utf8"));
+  } catch { return { steps: null, outputs: null }; }
 }
 
 async function main() {
@@ -81,7 +87,7 @@ async function main() {
       output_count: env("OUTPUT_COUNT") !== null && /^\d{1,9}$/.test(env("OUTPUT_COUNT")) ? Number(env("OUTPUT_COUNT")) : null,
       output_metric: env("OUTPUT_METRIC"),
       // THE RUN'S TRACE (agents measured, 0408): its `STEP <name>` and `MADE <id or link>` lines. No such line = null.
-      ...runTrace(env("RUN_LOG")),
+      ...(await runTrace(env("RUN_LOG"))),
     }),
   });
 
@@ -98,7 +104,9 @@ async function main() {
   );
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main().catch((err) => {
+/** Run as a script (also through a symlinked checkout, where argv[1] is the link and import.meta.url the real file). */
+const isMain = (() => { try { return realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url); } catch { return false; } })();
+if (isMain) main().catch((err) => {
   console.error(`NAMED STOP [REPORT_FAILED] ${err?.message ?? err}`);
   process.exitCode = 1;
 });

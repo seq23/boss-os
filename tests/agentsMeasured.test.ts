@@ -65,10 +65,10 @@ describe("missing data is 'not read', never 0", () => {
     expect(scoreCell({ ok: 4, total: 4, scored_at: NOW - 9 * DAY_MS }, NOW).text).toMatch(/stale/);
     expect(scoreCell({ ok: 4, total: 4, scored_at: NOW - 8 * DAY_MS }, NOW).color).toBe("green");
   });
-  it("a log with no STEP or MADE line has a trace of nulls, never zeros", () => {
+  it("a log with no STEP or MADE line has a trace of nulls, never zeros", async () => {
     expect(traceFromLog("ran\nOUTPUT 3 rows\n")).toEqual({ steps: null, outputs: null });
-    expect(runTrace(null)).toEqual({ steps: null, outputs: null });
-    expect(runTrace("/no/such/log")).toEqual({ steps: null, outputs: null });
+    expect(await runTrace(null)).toEqual({ steps: null, outputs: null });
+    expect(await runTrace("/no/such/log")).toEqual({ steps: null, outputs: null });
   });
 });
 
@@ -104,11 +104,11 @@ describe("the trace", () => {
     expect(cleanTrace("{bad", "refs")).toBeNull();
     expect(cleanTrace({ count: 2, refs: ["a", "b"] }, "refs")).toEqual({ count: 2, refs: ["a", "b"] });
   });
-  it("duty-ran reads the trace from the run's own log", () => {
+  it("duty-ran reads the trace from the run's own log", async () => {
     const dir = mkdtempSync(join(tmpdir(), "trace-"));
     const f = join(dir, "run.log");
     writeFileSync(f, "STEP fetch\nMADE row:1\n");
-    expect(runTrace(f)).toEqual({ steps: { count: 1, names: ["fetch"] }, outputs: { count: 1, refs: ["row:1"] } });
+    expect(await runTrace(f)).toEqual({ steps: { count: 1, names: ["fetch"] }, outputs: { count: 1, refs: ["row:1"] } });
   });
 });
 

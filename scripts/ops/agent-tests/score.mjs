@@ -13,7 +13,7 @@
  * Rule 0: no test set, or a gate that cannot be loaded, is a NAMED STOP (never "0 scored, fine"); a set that cannot
  * be read is named and the others still go. Prints `OUTPUT <n> seats scored`.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -68,4 +68,5 @@ async function main() {
   console.log(`OUTPUT ${scores.length} seats scored`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) main().catch((e) => { console.log(`NAMED STOP [SCORES_NOT_RECORDED] ${e?.message ?? e}`); process.exit(1); });
+const isMain = (() => { try { return realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url); } catch { return false; } })();
+if (isMain) main().catch((e) => { console.log(`NAMED STOP [SCORES_NOT_RECORDED] ${e?.message ?? e}`); process.exit(1); });
