@@ -905,7 +905,7 @@
     "mode": "auto",
     "type": "gsc_truth_fresh",
     "source": "repo",
-    "how": "The repo's default branch has a gsc_truth.json committed within the last 3 days.",
+    "how": "The repo's default branch has a gsc_truth.json committed within the site's freshness window (3 days by default).",
     "applies_to": [
      "guide",
      "hyperlocal",
@@ -927,7 +927,7 @@
     "mode": "auto",
     "type": "index_coverage_fresh",
     "source": "repo",
-    "how": "The repo's default branch has an index_coverage.json committed within the last 3 days.",
+    "how": "The repo's default branch has an index_coverage.json committed within the site's freshness window (3 days by default).",
     "applies_to": [
      "guide",
      "hyperlocal",
