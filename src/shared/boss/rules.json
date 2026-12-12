@@ -756,7 +756,7 @@
   {
    "id": "no-nags",
    "checkpoint": "reply",
-   "rule": "Her inbox approvals never go in NEEDS YOU; never mention personal bills; no yes-line for keeping the status quo; never ask what is done (read the records); explain in chat before any popup. A 🟡 only for something I recommend doing that needs her yes; an unmentioned recommendation in a table is approved. Never lead a report with something she paused or chose herself (Noelle off, growth off, a parked business): that is the status quo, not a finding (her words 11 Dec 2026: \"i fucking know that noelle is off and growth is off\").",
+   "rule": "Her inbox approvals never go in NEEDS YOU; never mention personal bills; no yes-line for keeping the status quo; never ask what is done (read the records); explain in chat before any popup. A 🟡 only for something I recommend doing that needs her yes; an unmentioned recommendation in a table is approved. Never lead a report with something she paused or chose herself (Noelle off, growth off, a parked business): that is the status quo, not a finding (her words 11 Dec 2026: \"i fucking know that noelle is off and growth is off\") Anything already on Open Loops as hers (a test, a click, a decision) never goes in 🔴 NEEDS YOU again; the reply ends ✅ nothing needed from you (her words 11 Dec 2026: \"if its on open loops why are you giving me a red dot ill get to it later\"). No \"not yet proven for sale\" notices in reports: her store or TestFlight test is an Open Loops row, and that row is the reminder (her words 11 Dec 2026: \"these not yet proven for sale notices can be dropepd\").",
    "enforce": [
     {
      "by": "model"
