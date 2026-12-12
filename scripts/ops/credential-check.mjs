@@ -425,6 +425,24 @@ async function main() {
       ? `Reported ${probes.length} credential probe(s) to Boss OS. None dead.`
       : `Reported ${probes.length} credential probe(s) to Boss OS. DEAD: ${dead.map((d) => d.id).join(", ")} — named on Today with the steps to fix each.`,
   );
+  for (const l of outputLines(probes, back?.data?.applied ?? [])) console.log(l);
+}
+
+/**
+ * The run's census in the shape duty-run.sh and the Agents page read (12 Dec 2026, Toni amber: 7 OK runs with
+ * no output count). What this duty owes is "the logins checked" (migration 0408): a login counts as checked
+ * when its probe reached an answer, live or dead, and was reported to Boss OS (this runs only after the report
+ * was accepted). A probe that ended "unknown" was not checked and is named, never counted. Pure; OUTPUT is last.
+ */
+export function outputLines(probes, applied = []) {
+  const ids = new Set(probes.map((p) => p.id));
+  const all = [...probes, ...applied.filter((a) => a && !ids.has(a.id))];
+  const answered = all.filter((p) => p.state === "live" || p.state === "dead");
+  const unsure = all.filter((p) => !(p.state === "live" || p.state === "dead"));
+  return [
+    ...(unsure.length ? [`NOTE [NOT_CHECKED] ${unsure.length} login(s) gave no answer, so they are not counted as checked: ${unsure.map((p) => p.id).join(", ")}.`] : []),
+    `OUTPUT ${answered.length} logins checked`,
+  ];
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
