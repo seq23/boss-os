@@ -1992,7 +1992,7 @@
       "brand": "Repos",
       "system": "mac",
       "slots": [
-        "sun 22:00"
+        "sun 22:10"
       ],
       "emails": false,
       "heavy": true,
@@ -2062,7 +2062,7 @@
       "brand": "Spry Labs",
       "system": "mac",
       "slots": [
-        "daily 22:00"
+        "daily 22:05"
       ],
       "emails": false,
       "heavy": false,
@@ -8037,7 +8037,7 @@
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
       },
-      "macWindow": "LIGHT"
+      "macWindow": "ANY"
     },
     {
       "id": "resume-paused",
@@ -8060,7 +8060,7 @@
         "floor": 0,
         "reason": "Acts only on a day a paused job is due back."
       },
-      "macWindow": "LIGHT"
+      "macWindow": "ANY"
     },
     {
       "id": "wkys-search-loop",
