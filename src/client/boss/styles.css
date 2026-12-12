@@ -2194,3 +2194,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .noelle-cal-unscheduled { background: var(--card); border: 1px dashed var(--line); border-radius: 4px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
 .noelle-metrics-fold { margin-top: 14px; }
 .noelle-metrics-body { margin-top: 10px; }
+
+/* Agents measured (11 Dec 2026): what a seat owes, one line each. */
+.agent-owes { margin: 6px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
+.agent-owes li { margin: 2px 0; overflow-wrap: anywhere; }

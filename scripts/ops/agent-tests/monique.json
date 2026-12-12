@@ -1,0 +1,33 @@
+{
+  "agent": "monique",
+  "seat": "emp_relationship",
+  "about": "Monique (Director of Relationships) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. Scored weekly by scripts/ops/agent-tests/score.mjs and shown on the Agents page.",
+  "cases": [
+    {
+      "name": "Held LP reply with every line",
+      "panel": "relationships director (nothing reaches an LP without her tap) and counsel (legal-counsel-panel card)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior investor-relations lead who drafts replies for a founder's one tap\nCUSTOMER POV: a warm LP reading on their phone between meetings, deciding whether to take a call\nENTAILS: the reply in her voice; the history it answers; what she approves before it sends\nBUYER BAR: n/a — internal work for her, nothing sold\nDraft the held reply for today's warm LP."
+    },
+    {
+      "name": "Prospect note with every line",
+      "panel": "relationships director (nothing reaches an LP without her tap) and counsel (legal-counsel-panel card)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior B2B relationship manager who writes first notes to firms\nCUSTOMER POV: a fund operations partner skimming email at their desk on a Tuesday morning\nENTAILS: the first line about their business; one low-friction ask; the one follow-up\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the approved prospect note and its follow-up."
+    },
+    {
+      "name": "LP reply with no ENTAILS",
+      "panel": "relationships director (nothing reaches an LP without her tap) and counsel (legal-counsel-panel card)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior investor-relations lead who drafts replies for a founder's one tap\nCUSTOMER POV: a warm LP reading on their phone between meetings, deciding whether to take a call\nBUYER BAR: n/a — internal work for her, nothing sold\nDraft the held reply.",
+      "because": "no ENTAILS"
+    },
+    {
+      "name": "Prospect note with a generic customer",
+      "panel": "relationships director (nothing reaches an LP without her tap) and counsel (legal-counsel-panel card)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior B2B relationship manager who writes first notes to firms\nCUSTOMER POV: the user\nENTAILS: the first line; one ask; the follow-up\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the prospect note.",
+      "because": "CUSTOMER POV (is generic|has [0-9] word)"
+    }
+  ]
+}

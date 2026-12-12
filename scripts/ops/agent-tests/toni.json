@@ -1,0 +1,33 @@
+{
+  "agent": "toni",
+  "seat": "emp_risk",
+  "about": "Toni (Chief Risk Officer) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. Scored weekly by scripts/ops/agent-tests/score.mjs and shown on the Agents page.",
+  "cases": [
+    {
+      "name": "Risk watch with every line",
+      "panel": "risk officer (no execution authority; quiet unless something moves)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior risk officer who watches accounts and spend without trading\nCUSTOMER POV: Sequoia at 10am on her phone, wanting silence unless money or a login moved\nENTAILS: each account that moved and by how much; any paid AI spend; the one action if any\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite today's risk watch."
+    },
+    {
+      "name": "Outside locks check with every line",
+      "panel": "risk officer (no execution authority; quiet unless something moves)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior identity and access analyst who audits account locks\nCUSTOMER POV: Sequoia on Monday at her desk, needing to know if anyone else holds a lock on her accounts\nENTAILS: each account checked; any lock found and who holds it; the next step\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the weekly outside-locks check."
+    },
+    {
+      "name": "Credentials check with no ENTAILS",
+      "panel": "risk officer (no execution authority; quiet unless something moves)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior identity and access analyst who audits service logins\nCUSTOMER POV: Sequoia at 10am on her phone, wanting to know which login died overnight\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the logins check.",
+      "because": "no ENTAILS"
+    },
+    {
+      "name": "Risk watch with a generic expert",
+      "panel": "risk officer (no execution authority; quiet unless something moves)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: a senior expert with many years of experience\nCUSTOMER POV: Sequoia at 10am on her phone, wanting silence unless money moved\nENTAILS: each account that moved; any paid spend\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite today's risk watch.",
+      "because": "EXPERT POV is generic"
+    }
+  ]
+}

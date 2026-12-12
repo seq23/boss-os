@@ -1,0 +1,33 @@
+{
+  "agent": "camille",
+  "seat": "emp_research",
+  "about": "Camille (Director of Research) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. Scored weekly by scripts/ops/agent-tests/score.mjs and shown on the Agents page.",
+  "cases": [
+    {
+      "name": "Executive Intelligence Report with every line",
+      "panel": "research editor (fact and analysis apart, every figure dated and sourced)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior markets research editor who writes a daily executive briefing\nCUSTOMER POV: Sequoia at 6am on her phone, scanning for the one market move that changes her day\nENTAILS: three headlines; every figure with its source and the time it was read; what changed since yesterday\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite today's Executive Intelligence Report."
+    },
+    {
+      "name": "Marketplace listing renewal with every line",
+      "panel": "research editor (fact and analysis apart, every figure dated and sourced)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior Facebook Marketplace seller for party rentals\nCUSTOMER POV: a Memphis mom planning a backyard birthday, scrolling Marketplace on her lunch break\nENTAILS: the listing title; the season line; the price as the site shows it\nBUYER BAR: n/a — internal work for her, nothing sold\nRenew the Porch & Party bounce house listing."
+    },
+    {
+      "name": "Report with no ENTAILS",
+      "panel": "research editor (fact and analysis apart, every figure dated and sourced)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior markets research editor who writes a daily executive briefing\nCUSTOMER POV: Sequoia at 6am on her phone, scanning for the one market move that changes her day\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite today's Executive Intelligence Report.",
+      "because": "no ENTAILS"
+    },
+    {
+      "name": "Listing with a generic customer",
+      "panel": "research editor (fact and analysis apart, every figure dated and sourced)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior Facebook Marketplace seller for party rentals\nCUSTOMER POV: the user\nENTAILS: the listing title; the season line; the price\nBUYER BAR: n/a — internal work for her, nothing sold\nRenew the Porch & Party tent listing.",
+      "because": "CUSTOMER POV (is generic|has [0-9] word)"
+    }
+  ]
+}
