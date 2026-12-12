@@ -80,7 +80,8 @@ if [ "$mode" = "poll" ]; then
   # OPEN LOOPS ROWS WAITING TO BE READ (her ruling 11 Dec 2026: the Claude API is the last resort). The Worker never
   # spends the API on the door's read; a row it could not read on a free lane waits as pending_read, and this pass
   # reads it on the Mac's plan lanes (the API last). One HTTP call when nothing waits. Logged, never stops the claim.
-  npm run --silent vault:run -- node scripts/ops/open-loops-pending.mjs >>"${BOSS_OS_HOME:-$HOME/.boss-os}/open-loops-pending.log" 2>&1 || true
+  mkdir -p "$HOME/Library/Logs/boss-agent"
+  npm run --silent vault:run -- node scripts/ops/open-loops-pending.mjs >>"$HOME/Library/Logs/boss-agent/open-loops-pending.log" 2>&1 || true
 
   npm run --silent vault:run -- node scripts/sync-agent/agent.mjs peek >/dev/null 2>&1 || exit 0
 
