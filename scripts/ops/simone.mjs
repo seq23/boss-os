@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bossMachine, endVerdict, sessionLimit, untrusted } from "./noelle.mjs";
 import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
-import { runAs } from "./lib/ai-run.mjs";
+import { aiRunBin, runAs } from "./lib/ai-run.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
 import { localConfig, senderClient } from "./pnp-corporate-outreach.mjs";
@@ -261,6 +261,8 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       }
       tries.push(tried);
       if (tried.successful || tried.receipts?.length || completedTools(tried.log).length) { attempt = tried; break; }
+      // ai-run could not add the shared gates: the run ends here, never handed to a lane that would run without them.
+      if (tried.stop === "GATES_UNREADABLE") { console.error(`[simone] NAMED STOP [GATES_UNREADABLE] ${lane}: the shared gates could not be added; no lane runs ungated`); break; }
       const next = lanes[i + 1];
       console.error(`[simone] NAMED EVENT [AGENT_FAILOVER] ${lane} stopped (${tried.stop ?? "unknown"})${next ? `; the same prompt goes to ${next.lane}` : "; no lane left"}`);
     }
@@ -364,7 +366,7 @@ async function runAgent(call, prompt, api, lane = "claude_seat", model = null) {
       return { ...outcome, receipts: [...outcome.receipts, ...tools.receipts] };
     }
     if (provider === "agy") {
-      const outcome = await runOnAgy({ home, id, work, model, socket, rules, persona, context });
+      const outcome = await runOnAgy({ home, id, work, lane, model, socket, rules, persona, context });
       return { ...outcome, receipts: [...outcome.receipts, ...tools.receipts] };
     }
     // This file configures the runner. Simone’s Chief of Staff mandate is in persona.md.
@@ -396,19 +398,44 @@ const runFile = promisify(execFile);
  * home, ~/.boss-os/simone/agy-lane, signed in once with `npm run simone:agy-signin`). agy takes no system prompt, so
  * the lane reads her rules + persona from a guard copy her sandbox cannot write. Her tools are the same socket her
  * Claude run reaches with `node simone-tool.mjs`. Google AI credits are never spent (useG1Credits:false).
+ *
+ * THROUGH ai-run (11 Dec 2026, task 20/22 follow-up: "an agent that skips the shared checks is the gap"): the lane is
+ * one ai-run call, never a direct spawn, so it gets ai-run's gates (command-guard, brief-gate, reply-check, which her
+ * lane keeps in her walls), its usage log, the one pause and the run caps. ai-run runs THAT lane only: its order comes
+ * from lib/one-lane-chain.mjs (AI_RUN_ONE_LANE), so Simone keeps walking the agents' order herself. Gates ai-run cannot
+ * add are its NAMED STOP [GATES_UNREADABLE]: the run ends there (runSimone), never handed to an ungated lane.
  */
 export const AGY_PRINT_TIMEOUT_S = 2400;
 export function agyStop({ code, out = "", err = "", timedOut = false }) {
   const text = `${out}\n${err}`;
   if (timedOut) return "AGY_TIMEOUT";
   if (code !== 0 && /RESOURCE_EXHAUSTED|quota reached|code 429/i.test(text)) return "AGY_LIMIT";
-  const named = String(err).match(/NAMED STOP \[([A-Z0-9_]{1,50})\]/)?.[1];
+  // ai-run prints a lane's fall on stdout, her lane on stderr: the named stop is read from either, newest last.
+  const named = [...text.matchAll(/NAMED STOP \[([A-Z0-9_]{1,50})\]/g)].at(-1)?.[1];
   if (code !== 0) return named ?? (code === null ? "AGY_ERROR" : `AGY_EXIT_${code}`);
+  if (named) return named; // ai-run exits 0 only when the lane answered; a named stop on 0 is never an answer
   if (!String(out).trim()) return "AGY_EMPTY";
   return null;
 }
 
-export async function runOnAgy({ home, id, work, model, socket, rules, persona, context, spawnImpl = spawn }) {
+/** The environment of her agy lane's ai-run call: her walls, the one lane, her timeout, no credit, nothing else of the Mac's. */
+export function agyLaneEnv({ home, work, settings, promptFile, lane, model }) {
+  const runtime = join(home, ".boss-os", "simone");
+  return {
+    HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR: "/tmp", LANE_AGENT: "simone",
+    NOELLE_SETTINGS: settings, NOELLE_AGY_HOME: join(runtime, "agy-lane"),
+    NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --append-system-prompt-file ${promptFile}`,
+    LANE_AGY_STDERR: join(work, "agy.stderr"),
+    AI_RUN_CHAINS_MJS: join(HERE, "lib", "one-lane-chain.mjs"), AI_RUN_ONE_LANE: `${lane}:${model}`,
+    AI_RUN_AGY_BIN: join(HERE, "lib", "noelle-lane", "agy.mjs"), AI_RUN_AGY_MAX_SECS: String(AGY_PRINT_TIMEOUT_S),
+    // Never AI_RUN_NO_CREDIT, AI_RUN_CLAUDE_ARGS or AI_RUN_BARE: on a brain run any of them makes ai-run skip the plan and
+    // run Claude itself (measured 11 Dec 2026: a TEST run with AI_RUN_NO_CREDIT went to an unwalled Claude). The one-lane
+    // chain has no credit lane, and a Claude or Codex lane ai-run might still pick runs nothing: its binary is false.
+    AI_RUN_CLAUDE_BIN: "/usr/bin/false", AI_RUN_CODEX_BIN: "/usr/bin/false", AI_RUN_CALLER: "simone-agy",
+  };
+}
+
+export async function runOnAgy({ home, id, work, lane = "agy_claude", model, socket, rules, persona, context, spawnImpl = spawn, bin = aiRunBin() }) {
   if (!model) return stoppedRun("AGY_NO_MODEL");
   const runtime = join(home, ".boss-os", "simone");
   const guard = join(runtime, "guard", "runs", id);
@@ -419,23 +446,19 @@ export async function runOnAgy({ home, id, work, model, socket, rules, persona, 
   const promptFile = join(guard, "persona.md");
   await writeFile(promptFile, `${rules}\n\n${persona}`, { mode: 0o600 });
   await copyFile(join(HERE, "lib", "simone-tool-client.mjs"), join(work, "simone-tool.mjs"));
-  const env = {
-    HOME: home, PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", TMPDIR: "/tmp", LANE_AGENT: "simone",
-    NOELLE_SETTINGS: settings, NOELLE_AGY_HOME: join(runtime, "agy-lane"),
-    NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --append-system-prompt-file ${promptFile}`,
-  };
-  const args = [join(HERE, "lib", "noelle-lane", "agy.mjs"), "--model", model, "--dangerously-skip-permissions",
-    "--settings", JSON.stringify({ useG1Credits: false }), "--print-timeout", `${AGY_PRINT_TIMEOUT_S}s`, `--print=${context}`];
+  const env = agyLaneEnv({ home, work, settings, promptFile, lane, model });
+  const args = ["--role", "brain", "--kind", "one_lane", "--cwd", work, "--", context];
   const launched = await new Promise((resolve) => {
     let out = "", err = "", timedOut = false;
-    const child = spawnImpl(process.execPath, args, { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
-    const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, (AGY_PRINT_TIMEOUT_S + 60) * 1000);
+    const child = spawnImpl(bin, args, { cwd: work, env, stdio: ["ignore", "pipe", "pipe"] });
+    const timer = setTimeout(() => { timedOut = true; child.kill("SIGTERM"); }, (AGY_PRINT_TIMEOUT_S + 300) * 1000);
     child.stdout?.on("data", (d) => { out += d; });
     child.stderr?.on("data", (d) => { err += d; });
     child.on("error", (e) => { clearTimeout(timer); resolve({ code: null, out, err: `${err}${e.message}`, timedOut }); });
     child.on("close", (code) => { clearTimeout(timer); resolve({ code, out, err, timedOut }); });
   });
-  await writeFile(join(work, "agy.log"), `[agy ${model} code=${launched.code ?? "none"}]\nstderr:\n${launched.err.slice(-4000)}\n`, { mode: 0o600 }).catch(() => {});
+  const agyErr = await readFile(env.LANE_AGY_STDERR, "utf8").catch(() => "");
+  await writeFile(join(work, "agy.log"), `[ai-run ${lane} ${model} code=${launched.code ?? "none"}]\nai-run stdout tail:\n${launched.out.slice(-1000)}\nai-run stderr:\n${launched.err.slice(-4000)}\nagy stderr:\n${agyErr.slice(-4000)}\n`, { mode: 0o600 }).catch(() => {});
   const stop = agyStop(launched);
   if (stop) return stoppedRun(stop);
   return { log: JSON.stringify({ type: "result", subtype: "success", result: launched.out.trim() }), successful: true, receipts: [], stop: null };

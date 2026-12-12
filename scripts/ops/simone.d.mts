@@ -53,3 +53,8 @@ export function runSimone(options: {
 export function simoneLanes(runFor: (lane: string, modelId: string | null) => (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>, log?: (line: string) => void): { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
 export const AGY_PRINT_TIMEOUT_S: number;
 export function agyStop(o: { code: number | null; out?: string; err?: string; timedOut?: boolean }): string | null;
+export function agyLaneEnv(o: { home: string; work: string; settings: string; promptFile: string; lane: string; model: string }): Record<string, string>;
+export function runOnAgy(o: {
+  home: string; id: string; work: string; lane?: string; model: string | null; socket: string; rules: string; persona: string; context: string;
+  spawnImpl?: unknown; bin?: string;
+}): Promise<SimoneAttempt>;

@@ -54,7 +54,7 @@ exec ${CODEX} "$@"`);
   mkdirSync(join(prompt, ".."), { recursive: true });
   writeFileSync(prompt, "TEST charter (noelle chain test)");
   const env = (extra: Record<string, string> = {}) => ({
-    ...process.env, AI_RUN_LOG: join(dir, "ai-run.log"), AI_RUN_CALLER: "test-noelle-chain", AI_RUN_VAULT_REPO: join(dir, "no-vault"), AI_RUN_IGNORE_PAUSE: "1",
+    ...process.env, AI_RUN_LOG: join(dir, "ai-run.log"), AI_RUN_CALLER: "test-noelle-chain", AI_RUN_VAULT_REPO: join(dir, "no-vault"), AI_RUN_IGNORE_PAUSE: "1", CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-TEST-noelle-chain",
     AI_RUN_CLAUDE_BIN: join(LANES, "claude.mjs"), AI_RUN_AGY_BIN: join(LANES, "agy.mjs"), AI_RUN_CODEX_BIN: join(LANES, "codex.mjs"),
     NOELLE_SETTINGS: settings, NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --max-turns 5 --append-system-prompt-file ${prompt}`,
     NOELLE_CLAUDE_REAL: claude, NOELLE_AGY_REAL: agy, NOELLE_CODEX_REAL: codex, NOELLE_AGY_HOME: join(dir, "agy-lane"), CODEX_HOME: join(dir, "codex-home"), TMPDIR: join(run, "tmp"), ...extra,
@@ -118,8 +118,13 @@ describe.skipIf(!onHerMac)("on her Mac: the plan's chain, each lane out in turn,
     const r = rig();
     try {
       const open = join(r.dir, "srt-open"); writeFileSync(open, '#!/bin/bash\nwhile [ "$1" != "--" ]; do shift; done; shift; exec "$@"\n'); chmodSync(open, 0o755);
+      // ai-run's real gates (seq-bin #310), so the lane reaches its walls check: without them it stops first, GATES_UNREADABLE
+      const gatesMjs = join(homedir(), "bin", "ai-run-gates.mjs");
+      const claudeGates = spawnSync(process.execPath, [gatesMjs, "claude-settings", ""], { encoding: "utf8" }).stdout.trim();
+      const gateWs = join(r.dir, "agy-gates"); mkdirSync(join(gateWs, ".agents"), { recursive: true });
+      writeFileSync(join(gateWs, ".agents", "hooks.json"), spawnSync(process.execPath, [gatesMjs, "agy-hooks"], { encoding: "utf8" }).stdout.trim());
       for (const lane of ["claude", "agy"]) {
-        const args = lane === "claude" ? ["-p", "--model", "opus", "--dangerously-skip-permissions"] : ["--model", "gemini-4-neon-xhigh", "--dangerously-skip-permissions", "--print=TEST"];
+        const args = lane === "claude" ? ["-p", "--model", "opus", "--dangerously-skip-permissions", "--settings", claudeGates] : ["--model", "gemini-4-neon-xhigh", "--dangerously-skip-permissions", "--add-dir", gateWs, "--print=TEST"];
         const c = spawnSync(process.execPath, [join(LANES, `${lane}.mjs`), ...args], { encoding: "utf8", cwd: r.run, input: "TEST", env: r.env({ NOELLE_SRT: open }) });
         expect(c.status).toBe(70);
         expect(c.stderr).toMatch(new RegExp(`NAMED STOP \\[${lane.toUpperCase()}_SANDBOX_OPEN\\].*OPEN `));

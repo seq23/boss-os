@@ -138,7 +138,15 @@ describe("the probe runs before every exec, and open walls stop Codex", () => {
     const agy = join(r.dir, "agy");
     writeFileSync(agy, `#!/bin/bash\necho called > "${r.dir}/agy-called"\n`);
     chmodSync(agy, 0o755);
-    const lane = (args: string) => spawnSync(process.execPath, [join(REPO, "scripts/ops/lib/noelle-lane/agy.mjs"), "--model", "TEST", "--print=TEST prompt"], { encoding: "utf8", env: { ...process.env, HOME: r.home, NOELLE_AGY_REAL: agy, NOELLE_SETTINGS: r.settings, NOELLE_CLAUDE_ARGS: args } });
+    // ai-run's gate workspace (seq-bin #310), as ai-run-gates.mjs agy-hooks writes it
+    const gates = join(r.dir, "ai-run-agy-TEST");
+    mkdirSync(join(gates, ".agents"), { recursive: true });
+    writeFileSync(join(gates, ".agents", "hooks.json"), JSON.stringify({ "ai-run-gates": { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "node /Users/test/bin/ai-run-gates.mjs agy-hook" }] }], Stop: [{ type: "command", command: "node /Users/test/bin/ai-run-gates.mjs agy-hook" }] } }));
+    const lane = (args: string, add = ["--add-dir", gates]) => spawnSync(process.execPath, [join(REPO, "scripts/ops/lib/noelle-lane/agy.mjs"), "--model", "TEST", ...add, "--print=TEST prompt"], { encoding: "utf8", env: { ...process.env, HOME: r.home, NOELLE_AGY_REAL: agy, NOELLE_SETTINGS: r.settings, NOELLE_CLAUDE_ARGS: args } });
+    // the real lane entry, launched without ai-run's gates: NAMED STOP [GATES_UNREADABLE], agy never starts
+    const ungated = lane(`--permission-mode dontAsk --setting-sources= --settings ${r.settings} --max-turns 60`, []);
+    expect(ungated.status).toBe(78);
+    expect(ungated.stderr).toMatch(/NAMED STOP \[GATES_UNREADABLE\] her agy lane/);
     const out = lane(`--permission-mode dontAsk --setting-sources= --settings ${r.settings} --max-turns 60`);
     expect(out.status).toBe(64);
     expect(out.stderr).toMatch(/NAMED STOP \[NO_SESSION_PROMPT\] her agy lane/);
@@ -193,15 +201,17 @@ describe.skipIf(!onHerMac)("on her Mac: from inside Codex's real exec, the model
 });
 
 // Her Claude and agy lanes (model plan draft 3, 4 Dec 2026): ai-run's flags in, her walls out, anything else refused.
+// ai-run's gates for a Claude run (ai-run-gates.mjs claude-settings "", seq-bin #310); tests/agentsThroughAiRun.test.ts holds the gate cases.
+const GATES = JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "node /Users/test/bin/command-guard.mjs" }] }, { matcher: "Agent", hooks: [{ type: "command", command: "node /Users/test/bin/brief-gate.mjs" }] }], Stop: [{ hooks: [{ type: "command", command: "node /Users/test/bin/reply-check.mjs" }] }] } });
 describe("her Claude lane runs only on her locked flags", () => {
   const H = "/Users/test", file = `${H}/.boss-os/noelle/settings.json`;
   const lock = `--permission-mode dontAsk --setting-sources= --settings ${file} --session-id abc --max-turns 200`;
   it("ai-run's skip flag is dropped, her lock goes on, the answer format is JSON unless the credit lane set its own", () => {
-    const { args } = claudeArgs(["-p", "--model", "opus", "--dangerously-skip-permissions"], lockedArgs(lock, file));
+    const { args } = claudeArgs(["-p", "--model", "opus", "--dangerously-skip-permissions", "--settings", GATES], lockedArgs(lock, file), "{}");
     expect(args).not.toContain("--dangerously-skip-permissions");
-    expect(args.join(" ")).toContain(`--permission-mode dontAsk --setting-sources= --settings ${file}`);
+    expect(args.join(" ")).toContain("--permission-mode dontAsk --setting-sources= --settings {");
     expect(args.slice(-2)).toEqual(["--output-format", "json"]);
-    const credit = claudeArgs(["-p", "--model", "opus", "--dangerously-skip-permissions", "--output-format", "stream-json", "--verbose"], lockedArgs(lock, file));
+    const credit = claudeArgs(["-p", "--model", "opus", "--dangerously-skip-permissions", "--settings", GATES, "--output-format", "stream-json", "--verbose"], lockedArgs(lock, file), "{}");
     expect(credit.format).toBe("stream-json");
     expect(credit.args.filter((a: string) => a === "--output-format")).toHaveLength(1);
   });
@@ -228,9 +238,9 @@ describe("her Claude lane runs only on her locked flags", () => {
 });
 
 describe("her agy lane keeps only ai-run's run flags", () => {
-  const AI_RUN_AGY = ["--model", "claude-opus-5-5-high", "--dangerously-skip-permissions", "--settings", '{"useG1Credits":false}', "--print-timeout", "3600s", "--add-dir", "/Users/test/GitHub/x/.git", "--print=TEST prompt"];
+  const AI_RUN_AGY = ["--model", "claude-opus-5-5-high", "--dangerously-skip-permissions", "--settings", '{"useG1Credits":false}', "--print-timeout", "3600s", "--add-dir", "/gates", "--add-dir", "/Users/test/GitHub/x/.git", "--print=TEST prompt"];
   it("--add-dir goes (her walls decide), credits stay off, the prompt stays last", () => {
-    const a = agyArgs(AI_RUN_AGY);
+    const a = agyArgs(AI_RUN_AGY, (d: string) => (d === "/gates" ? { hooks: {}, dir: "/Users/test/bin" } : null));
     expect(a).not.toContain("--add-dir");
     expect(a).toContain('{"useG1Credits":false}');
     expect(a[a.length - 1]).toBe("--print=TEST prompt");
