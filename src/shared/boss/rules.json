@@ -117,7 +117,7 @@
   {
    "id": "ask-first",
    "checkpoint": "ask",
-   "rule": "Ask first only for money, her accounts or sign-ins, legal or licensing, publishing what cannot be quietly undone, and a new agent, seat, persona name or business. Everything else reversible and free: decide, do it, tell her after.",
+   "rule": "Ask first only for money, her accounts or sign-ins, signing a contract or licence in her name, publishing what cannot be quietly undone, and a new agent, seat, persona name or business. Legal wording, disclaimers, notices and whether something creates a duty or exposure for her are decided by the counsel panel (expert-pov legal-counsel-panel, personal counsel last) and told to her after, never asked of her (her words 11 Dec 2026: \"these are questiosn for the POV lawyers and whether or not we will incur any burden and what we can say to absolve ourselves and cover our ass!!!\"). Everything else reversible and free: decide, do it, tell her after.",
    "enforce": [
     {
      "by": "code",
