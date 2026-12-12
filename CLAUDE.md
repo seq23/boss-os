@@ -241,7 +241,7 @@ cover"). Pinned by `tests/lifeReview.test.ts`:
    (her sessions: her plan seats, then the capped Claude API) with `private: true`, which skips every free lane in
    any kind, fail closed. Fixtures are invented; nothing of hers is written to the repo.
 3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
-   typing in a day, Simone sends ONE note that day and the notices drain keeps every notice that asks her for
+   typing in a day, Imani (her `duty_rest_guard`, 0410) sends ONE note that day and the notices drain keeps every notice that asks her for
    something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
 4. **The Monday hours re-measure** (`scripts/ops/hours-measure.mjs`, `duty_hours_measure`, Mondays 05:20): her typed
    messages last week, corrections and where they went (read by the private reader), against the 20-30 Nov
@@ -429,7 +429,7 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    injected as `BOSS_PASSCODE` by the caller), hourly at :23 (07:00-10:59 aside: the Mac is off until 10:00 and its boot pulls) from launchd `com.seq.boss-brains-pull`,
    installed by `scripts/ops/install-agent-launchd.sh`.
 8. **The weekly cohesion check** (plan step 10): launchd `com.seq.boss-cohesion`, Sunday 18:45 Central
-   (counts for the week that starts Monday, so Monday's 06:40 email carries it; rebalanced week, 1 Nov 2026), runs `npm run brains:cohesion` (`scripts/brains/cohesion-check.mjs`). It
+   (counts for the week that starts Monday, so Monday's 06:40 email carries it; rebalanced week, 1 Nov 2026), runs `npm run brains:cohesion` (`scripts/ops/cohesion-check.mjs`). It
    moves memory strays (any `*.md` but `MEMORY.md` under `~/.claude/projects/*/memory/`) into
    `~/.claude/memory-archive/<date>/`, never deletes; flags a home `MEMORY.md` grown past an index,
    active repos under `~/GitHub` without a `## Company brain` section (client repos never named,
@@ -516,7 +516,7 @@ Owner, 8 Nov 2026: "a canonical map of what repos and sites have social media pa
    code on its default branch, curls each URL (a login wall is "unverifiable", never dead) and checks
    each live_auto row's job (its feed's newest pin, its workflow's last run, its launchd log); exit 2
    `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read.
-3. **Weekly, inside the Sunday cohesion check** (`scripts/brains/cohesion-check.mjs`, `socialMapFlag`):
+3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`, `socialMapFlag`):
    a gap is one clause in Simone's Monday cohesion line, never an email.
 4. **Public repo.** Business accounts only: handles and public profile URLs, never an email address
    outside `account_email`, never a person's own profile (`privacyProblems`).
@@ -607,7 +607,7 @@ central matrix). Pinned by `tests/validatorMatrix.test.ts` and `tests/boss/valid
    up by its file name; nothing in this repo lists the repos. `npm run validators:matrix`
    (`scripts/ops/validator-matrix.mjs`) prints the census; exit 2 `NAMED STOP
    [VALIDATOR_MATRIX_NOTHING_CHECKED]` when there is no review file.
-3. **Weekly, inside the Sunday cohesion check** (`scripts/brains/cohesion-check.mjs`): the matrix is
+3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`): the matrix is
    posted to `POST /api/boss/validators` (setting `validator_matrix`, stamped on arrival) and the page
    (☰ More → Validators, `/?tab=validators`, `src/client/boss/pages/Validators.tsx`) reads it back.
 4. **Flagged, never blocking**: a matrix row its repo does not carry, or a validator a repo carries

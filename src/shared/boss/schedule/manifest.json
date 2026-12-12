@@ -634,7 +634,7 @@
     "legal-watch": {"owner": "Constance", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "The risk brain's rule rows"}, "handled": {"count": "unavailable", "evidence": "Counts table, Open Loops rows per area"}},
     "life-review": {"owner": "Imani", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her calendars and personal mail headers"}, "handled": {"count": "unavailable", "evidence": "Morning section life_review"}},
     "hours-measure": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her typed Claude Code messages"}, "handled": {"count": "unavailable", "evidence": "Morning section hours"}},
-    "rest-guard": {"owner": "Simone", "kind": "plumbing"},
+    "rest-guard": {"owner": "Imani", "kind": "plumbing"},
     "inbox-tidy": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Inbox threads"}, "handled": {"count": "unavailable", "evidence": "Per-day archive ledger"}},
     "lp-daily": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "LP reply threads"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
     "lp8-drip": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Reply threads eligible for suppression"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
@@ -694,7 +694,7 @@
     "slot-catchup": {"owner": "Simone", "kind": "plumbing"},
     "spry-weekly": {"owner": "Noelle", "kind": "plumbing"},
     "sr-resume": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Unfinished Search Readiness work"}, "handled": {"count": "unavailable", "evidence": "Per-finding resume receipts"}},
-    "succession-book": {"owner": "Kendra", "kind": "plumbing"},
+    "succession-book": {"owner": "Zora", "kind": "plumbing"},
     "t2r-groups": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Institution source pages"}, "handled": {"count": "unavailable", "evidence": "Per-page read receipt"}},
     "t2r-numbers": {"owner": "Noelle", "kind": "plumbing"},
     "task-drain": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Routable tasks"}, "handled": {"count": "unavailable", "evidence": "Per-task terminal routing receipt"}, "call": "drainBossTasks"},
@@ -1504,6 +1504,7 @@
       "emails": false,
       "heavy": false,
       "trigger": {
+        "duty": "duty_succession_book",
         "launchd": [
           "com.seq.boss-succession-book"
         ]
@@ -1511,7 +1512,8 @@
       "output": {
         "metric": "books built",
         "floor": 1,
-        "runs": 1
+        "runs": 1,
+        "reason": "One book a month; zero built means the book is stale."
       },
       "macWindow": "LIGHT"
     },
@@ -1987,13 +1989,16 @@
       "emails": false,
       "heavy": false,
       "trigger": {
+        "duty": "duty_cohesion",
         "launchd": [
           "com.seq.boss-cohesion"
         ]
       },
       "output": {
-        "floor": 0,
-        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+        "metric": "sources read",
+        "floor": 1,
+        "runs": 1,
+        "reason": "There are always repos, skills and validators to read; zero read means the check did not look."
       },
       "macWindow": "LIGHT"
     },
@@ -4286,24 +4291,32 @@
     },
     {
       "id": "rest-guard",
-      "name": "The rest guard",
-      "what": "After 12 hours of typing to Claude in a day, Simone sends you one gentle note and holds anything that only asks you for something until the next morning. Nothing is stopped.",
+      "name": "Imani's rest guard",
+      "what": "Checked every hour from 12:50 PM to 11:50 PM Central: after 12 hours of typing to Claude in a day, Imani sends you one gentle note and holds anything that only asks you for something until the next morning. Nothing is stopped.",
       "business": "personal",
       "brand": "Boss OS",
       "system": "mac",
       "slots": [
-        "daily 12:50-23:50/60m"
+        "daily 12:50"
       ],
       "emails": true,
       "heavy": false,
       "trigger": {
+        "duty": "duty_rest_guard",
+        "ticks": {
+          "com.seq.boss-rest-guard": [
+            "daily 12:50-23:50/60m"
+          ]
+        },
         "launchd": [
           "com.seq.boss-rest-guard"
         ]
       },
       "output": {
-        "floor": 0,
-        "reason": "Acts only on a 12-hour day; it prints the hours it counted every run, and unreadable logs are a named stop."
+        "metric": "days checked",
+        "floor": 1,
+        "runs": 1,
+        "reason": "Each run reads today's logs; zero means the logs were not read."
       },
       "macWindow": "ANY",
       "macWindowWhy": "A few-second read of today's logs; its point is the late evening, so it runs to 23:50 like the 23:30 token report"

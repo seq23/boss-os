@@ -99,6 +99,19 @@ const printed = spawnSync(process.execPath, [join(ROOT, "scripts/validate/every-
 let seats = [];
 try { seats = JSON.parse(printed.stdout || "[]").map((s) => seatTag(s.name).slice(1)); } catch { seats = []; }
 if (seats.length === 0) { console.error("FAIL: zero active seats came out of the migrations — a broken replay, not a clean roster."); process.exit(2); }
+/*
+ * THE OFFICE LINE (12 Dec 2026). Every office page shows its seat's address from SEAT_ADDRESSES (seats/office.mjs),
+ * the same map ROSTER is built from. So each active seat's id must map to her own tag, and a retired seat must not
+ * be in it: a wrong pairing would show one seat's address on another's office.
+ */
+const { SEAT_ADDRESSES } = await import(join(ROOT, "src/shared/boss/seats/office.mjs"));
+let seatRows = [];
+try { seatRows = JSON.parse(printed.stdout || "[]"); } catch { seatRows = []; }
+const officeGaps = [
+  ...seatRows.filter((s) => SEAT_ADDRESSES[s.id] !== seatTag(s.name).slice(1)).map((s) => `active seat ${s.id} (${s.name}) shows "${SEAT_ADDRESSES[s.id] ?? "no address"}" on her office, not ${seatTag(s.name).slice(1)}@ (src/shared/boss/seats/office.mjs SEAT_ADDRESSES).`),
+  ...Object.keys(SEAT_ADDRESSES).filter((id) => !seatRows.some((s) => s.id === id)).map((id) => `SEAT_ADDRESSES names ${id}, which is not an active seat: a retired seat gets no office line.`),
+];
+if (officeGaps.length) { console.error("EMPLOYEE ADDRESSES FAILED (office map):"); for (const g of officeGaps) console.error(`  ✗ ${g}`); process.exit(1); }
 const rosterGaps = [
   ...seats.filter((t) => !EMPLOYEE_LOCAL_PARTS.includes(t)).map((t) => `active seat "${t}" is not in ROSTER (scripts/ops/notify.mjs) — she cannot send mail and has no address to check. Add her, then: npm run vault:run -- node scripts/ops/employee-address.mjs ${t}`),
   ...EMPLOYEE_LOCAL_PARTS.filter((l) => !seats.includes(l)).map((l) => `sender "${l}" in ROSTER is not an active seat in D1 — mail signed by nobody.`),

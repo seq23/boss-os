@@ -1,13 +1,13 @@
 /**
  * THE MONDAY COHESION CHECK (owner's Company Brains plan, step 10). The Mac half
- * (scripts/brains/cohesion-check.mjs) on a synthetic home directory, and the one line Simone's
+ * (scripts/ops/cohesion-check.mjs) on a synthetic home directory, and the one line Simone's
  * Monday email reads (cohesionCheckLine). Rule 0: no Mac record this week never reads "all clear".
  */
 import { describe, expect, it } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { checkMemory, checkRepos, checkSkills, checkCopy, checkRestating, mapCheckWords, runChecks, MEMORY_INDEX_MAX_LINES } from "../scripts/brains/cohesion-check.mjs";
+import { checkMemory, checkRepos, checkSkills, checkCopy, checkRestating, mapCheckWords, runChecks, MEMORY_INDEX_MAX_LINES } from "../scripts/ops/cohesion-check.mjs";
 import { cohesionCheckLine, cohesionEmailLine, cohesionLine } from "../src/shared/boss/brains/brain.mjs";
 
 const NOW = Date.parse("2026-11-02T12:05:00Z");

@@ -685,7 +685,7 @@ echo "Installed $SR_LABEL — Monday 05:40 Central."
 # email it was meant to feed). A Sunday record counts for the week that starts next morning
 # (macCheckWeek), so Monday's email carries this week's line. It moves
 # memory strays to the archive, restarts a stale pull, and posts what it found to Boss OS
-# (scripts/brains/cohesion-check.mjs). Both through the vault for BOSS_PASSCODE.
+# (scripts/ops/cohesion-check.mjs). Both through the vault for BOSS_PASSCODE.
 BRAINS_LOGS="$HOME/Library/Logs/boss-brains"
 mkdir -p "$BRAINS_LOGS"
 BRAINS_PULL_LABEL="com.seq.boss-brains-pull"
@@ -735,8 +735,9 @@ reload_plist "$BRAINS_PULL_PLIST"
 echo "Installed $BRAINS_PULL_LABEL — hourly at :23, except 07:00-10:59 (the Mac is off until 10:00; its RunAtLoad pulls at boot)."
 
 # THE SUCCESSION BOOK (owner ruling 19 Nov 2026): Scooter's emergency book, rebuilt the 1st of
-# every month at 06:20 Central from the brains, HANDOFF and GitHub; stored behind the Boss OS
+# every month at 11:10 Central from the brains, HANDOFF and GitHub; stored behind the Boss OS
 # passcode and copied to her Drive (scripts/ops/succession-book.mjs). No model reads it.
+# Zora's duty_succession_book since 12 Dec 2026 (0410): this one plist, through duty-run.sh, records each run.
 SUCCESSION_LOGS="$HOME/Library/Logs/boss-succession"
 mkdir -p "$SUCCESSION_LOGS"
 SUCCESSION_LABEL="com.seq.boss-succession-book"
@@ -751,7 +752,7 @@ cat > "$SUCCESSION_PLIST" <<SUCCEOF
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent vault:run -- npm run --silent succession:build</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh succession-book.mjs -- npm run --silent vault:run -- npm run --silent succession:build</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict><key>Day</key><integer>1</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>10</integer></dict>
@@ -802,6 +803,7 @@ lint_plist "$AIKEYS_PLIST"
 reload_plist "$AIKEYS_PLIST"
 echo "Installed $AIKEYS_LABEL — the 1st-5th at 10:15 Central; checks on a quarter's first business day."
 
+# THE COHESION CHECK: Zora's duty_cohesion since 12 Dec 2026 (0410). This one plist, through duty-run.sh, records each run.
 COHESION_LABEL="com.seq.boss-cohesion"
 COHESION_PLIST="$HOME/Library/LaunchAgents/$COHESION_LABEL.plist"
 cat > "$COHESION_PLIST" <<COHEOF
@@ -814,7 +816,7 @@ cat > "$COHESION_PLIST" <<COHEOF
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent vault:run -- npm run --silent brains:cohesion</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh cohesion-check.mjs -- npm run --silent vault:run -- npm run --silent brains:cohesion</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>45</integer></dict>
@@ -1666,8 +1668,9 @@ install_l_job com.seq.boss-life-review "duty-run.sh life-review.mjs --only-if-du
 # duty_hours_measure (0392); writes the hours morning section before the 06:40 email.
 install_l_job com.seq.boss-hours-measure "duty-run.sh hours-measure.mjs --only-if-due -- npm run --silent hours:measure" '<dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>20</integer></dict><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' hours-measure
 # THE REST GUARD (4 Dec 2026). Hourly at :50 from 12:50 to 23:50 Central: 12 active hours cannot be reached
-# earlier. No duty (a duty cannot run hourly); rest-guard.mjs exits non-zero on a named stop. Light: it reads
-# today's Claude Code logs and counts hours.
+# earlier. Imani's daily duty_rest_guard since 12 Dec 2026 (0410): every hourly tick goes through duty-run.sh (no
+# --only-if-due: the guard must look every hour), so each run is recorded and the day is measured; rest-guard.mjs
+# exits non-zero on a named stop. Light: it reads today's Claude Code logs and counts hours.
 REST_LABEL="com.seq.boss-rest-guard"
 REST_PLIST="$HOME/Library/LaunchAgents/$REST_LABEL.plist"
 REST_LOGS="$HOME/Library/Logs/rest-guard"
@@ -1682,7 +1685,7 @@ cat > "$REST_PLIST" <<RESTEOF
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent rest-guard</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh rest-guard.mjs -- npm run --silent rest-guard</string>
   </array>
   <key>StartCalendarInterval</key>
   <array>

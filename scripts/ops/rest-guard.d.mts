@@ -1,4 +1,5 @@
 export const REST_HOURS: number;
+export const REST_SENDER: string;
 export function restDir(): string;
 export function holdFile(dir?: string): string;
 export function toldFile(day: string, dir?: string): string;
