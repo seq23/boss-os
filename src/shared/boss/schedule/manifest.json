@@ -837,6 +837,30 @@
       }
     },
     {
+      "id": "approvalprep-release",
+      "name": "Release (staging, TEST, production)",
+      "what": "Every 30 minutes and on each push to main: builds ApprovalPrep, deploys staging with Stripe TEST, runs the TEST checkout smoke, then ships the same build to production (approvalprep #254).",
+      "business": "spry",
+      "brand": "ApprovalPrep",
+      "system": "github",
+      "slots": [
+        "every 30m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "approvalprep",
+        "file": ".github/workflows/release.yml",
+        "crons": [
+          "CRON_TZ=America/Chicago */30 * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A deploy: on a quiet half hour nothing changed on main, so nothing ships."
+      }
+    },
+    {
       "id": "approvalprep-citation-os-weekly",
       "name": "Citation OS Weekly",
       "what": "Reads Search Console and finds what to improve.",
