@@ -16,3 +16,7 @@ export function chainFor(kind?: unknown): readonly ChainStep[];
 export function stepUpFor(kind?: unknown, o?: { deal?: boolean }): readonly ChainStep[];
 export function claudeApiCents(modelId: string, inTokens: number, outTokens: number): number | null;
 export function agentsChain(o?: { private?: boolean }): { steps: readonly ChainStep[]; skipped: { lane: string; why: string }[] };
+export declare const API_LANE: "claude_api";
+export declare const MAC_LANES_FIRST: "MAC_LANES_FIRST";
+export declare const MAC_LANES_FIRST_WHY: string;
+export declare function apiLastProblems(chains?: unknown): string[];

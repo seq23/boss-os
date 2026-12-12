@@ -328,7 +328,7 @@ growthRoutes.get("/page", async (c) => {
   const loops = ((await db.prepare(
     `SELECT id, title, next_step, owner, next_date, business, status, source_key, updated_at FROM owner_open_loops
       WHERE (owner = ? OR source_key LIKE 'growth#%' OR source_key LIKE 'growth-yes#%' OR id IN (SELECT value FROM json_each(?)))
-        AND (status = 'open' OR updated_at >= ?)
+        AND (status = 'open' OR (status = 'closed' AND updated_at >= ?))
       ORDER BY updated_at DESC LIMIT 200`,
   ).bind(DIRECTOR, JSON.stringify(linked), Date.now() - HAPPENED_DAYS * 86_400_000).all<any>()).results ?? []);
   // The Director's cards are judgement calls (resume kind growth_proposal); the business rides in resume_detail.

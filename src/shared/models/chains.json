@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "plan": "Model plan draft 3, her yes 4 Dec 2026 (\"ok yes go with draft 3\"); first read = Claude first; sorting = cheap (her ruling 9 Dec 2026). Shape documented in README.md beside this file.",
+  "plan": "Model plan draft 3, her yes 4 Dec 2026 (\"ok yes go with draft 3\"); first read = Claude first; sorting = cheap (her ruling 9 Dec 2026); the capped Claude API is the last step of every kind and step-up, reached only when every plan and free lane before it has failed (her ruling 11 Dec 2026). Shape documented in README.md beside this file.",
   "cooldownMinutes": 10,
   "claudeApiPool": {
     "why": "Her ask 9 Dec 2026: the direct Claude API lane is one pool of her own $200 monthly API credit and West Peek's $100 monthly credit. Two keys, each with its own cap, credit month and ledger rows (claude_api_ledger.key_id). A scope uses its own key first; when that key is at its cap or out of credit it moves to the next key in its order, a named stop written to the ledger, never silent.",
@@ -80,7 +80,7 @@
         { "lane": "claude_api",  "model": "haiku" }
       ],
       "stepUp": [{ "lane": "claude_seat", "model": "sonnet" }],
-      "dealStepUp": [{ "lane": "claude_seat", "model": "sonnet" }, { "lane": "claude_api", "model": "sonnet" }]
+      "dealStepUp": [{ "lane": "claude_seat", "model": "sonnet" }, { "lane": "agy_claude", "model": "claude_sonnet" }, { "lane": "codex_seat" }, { "lane": "claude_api", "model": "sonnet" }]
     },
     "4": {
       "name": "public_bulk", "label": "Public writing in bulk",
@@ -103,13 +103,13 @@
     },
     "first_read": {
       "name": "first_read", "label": "First read: understanding and routing every email and ask (who it is for, which business/site, what to do)",
-      "why": "Her ruling 9 Dec 2026: \"stupid models shouldnt get the first read when we are sending things....sorting is fine for a cheaper model but not the first read so we can route things to the proper agent\". Claude first, no free lanes; the capped API comes before the other companies here, so the read stays Claude while any Claude lane answers.",
+      "why": "Her ruling 9 Dec 2026: \"stupid models shouldnt get the first read when we are sending things....sorting is fine for a cheaper model but not the first read so we can route things to the proper agent\". Claude first, no free lanes. The capped Claude API is the last resort here as in every kind (her ruling 11 Dec 2026: \"claude api credit should be a last resort when everything is out\"): every plan lane is tried first, Claude's then the other companies'.",
       "order": [
         { "lane": "claude_seat", "model": "sonnet" },
         { "lane": "agy_claude",  "model": "claude_sonnet" },
-        { "lane": "claude_api",  "model": "sonnet" },
         { "lane": "agy_gemini",  "model": "neon_high" },
-        { "lane": "codex_seat" }
+        { "lane": "codex_seat" },
+        { "lane": "claude_api",  "model": "sonnet" }
       ]
     },
     "agents": {

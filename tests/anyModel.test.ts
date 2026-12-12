@@ -38,16 +38,16 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     expect(order(3)).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free", "agy_gemini:hydrogen", "claude_seat:haiku", "claude_api:haiku"]);
     expect(order(4)).toEqual(["gemini_free", "openrouter_free", "agy_gemini:carbon", "claude_seat:sonnet", "claude_api:sonnet"]);
     expect(order(5)).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "claude_api:sonnet"]);
-    expect(order("first_read")).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "claude_api:sonnet", "agy_gemini:neon_high", "codex_seat"]);
+    expect(order("first_read")).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "agy_gemini:neon_high", "codex_seat", "claude_api:sonnet"]);
     expect(order("wpos_lp")).toEqual(["claude_seat:opus", "codex_seat", "agy_gemini:neon_high", "gemini_free", "workers_ai_cf2", "openrouter_free", "claude_api:opus"]);
     expect(chainFor("wpos_lp").filter((s) => s.maskedOnly).map((s) => s.lane)).toEqual(["gemini_free", "workers_ai_cf2", "openrouter_free"]);
-    // Every chain holds the capped Claude API, last except in first_read (Claude before other companies, her ruling 9 Dec 2026): a two-key pool (her ask 9 Dec 2026). Her own key warns at $150 and stops
+    // Every chain holds the capped Claude API, always last (her ruling 11 Dec 2026: the last resort): a two-key pool (her ask 9 Dec 2026). Her own key warns at $150 and stops
     // at $200 from the 27th; West Peek's warns at $75 and stops at $100 (its $100 monthly credit). Boss OS uses hers first,
     // West Peek its own, each moving to the other; Boss OS never holds the West Peek key.
     for (const k of Object.keys(CHAINS.kinds)) {
       if (k === "agents") continue; // the agents' own order holds plan lanes only (her ask 9 Dec 2026), tested below
       expect(chainFor(k).some((s) => s.lane === "claude_api"), k).toBe(true);
-      if (k !== "first_read") expect(chainFor(k).at(-1)!.lane, k).toBe("claude_api");
+      expect(chainFor(k).at(-1)!.lane, k).toBe("claude_api");
     }
     // The first read never reaches a free lane, and Claude answers first (her ruling 9 Dec 2026).
     expect(chainFor("first_read").filter((s) => CHAINS.lanes[s.lane as keyof typeof CHAINS.lanes].pay === "free")).toEqual([]);
@@ -57,7 +57,7 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     expect(pool.keys.westpeek).toMatchObject({ secret: "WP_ANTHROPIC_API_KEY", warnCents: 7500, stopCents: 10000, heldBy: ["west-peek", "network-os"] });
     expect(pool.order).toEqual({ "boss-os": ["seq", "westpeek"], "west-peek": ["westpeek", "seq"], "network-os": ["westpeek"] });
     expect(stepUpFor(3).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet"]);
-    expect(stepUpFor(3, { deal: true }).map((s) => `${s.lane}:${s.model}`)).toEqual(["claude_seat:sonnet", "claude_api:sonnet"]);
+    expect(stepUpFor(3, { deal: true }).map((s) => (s.model ? `${s.lane}:${s.model}` : s.lane))).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "codex_seat", "claude_api:sonnet"]);
     // Every step resolves to a real model id, and the retired gemini-2.5-flash is nowhere in the file.
     for (const k of Object.keys(CHAINS.kinds)) for (const s of chainFor(k)) if (s.lane !== "codex_seat") expect(s.modelId, `${k} ${s.lane}`).toBeTruthy();
     expect(JSON.stringify(CHAINS)).not.toContain("gemini-2.5-flash");
@@ -120,7 +120,8 @@ describe("readAnyModel walks the kind's order", () => {
     expect(walkOn.calls).toEqual(["gemini_free", "claude_seat:sonnet", "workers_ai_cf2"]);
     const deal = fake({ gemini_free: "unsure", "claude_api:sonnet": "yes" });
     expect(await readAnyModel({ ...input, deal: true }, {}, undefined, deal.deps)).toMatchObject({ provider: "anthropic-api" });
-    expect(deal.calls).toEqual(["gemini_free", "claude_seat:sonnet", "claude_api:sonnet"]);
+    // A deal's step-up tries every private plan lane (seat, Antigravity Claude, Codex) before the capped API (11 Dec 2026).
+    expect(deal.calls).toEqual(["gemini_free", "claude_seat:sonnet", "agy_claude:claude_sonnet", "codex_seat", "claude_api:sonnet"]);
 
     // Only once per read: a second unsure lane does not step up again, and the caller hears "uncertain".
     const twice = fake({ gemini_free: "unsure", workers_ai_cf2: "unsure" });
@@ -160,13 +161,23 @@ describe("readAnyModel walks the kind's order", () => {
     expect(unread.logs).toContain('agy_gemini | skipped (agy usage unreadable for "Gemini Models") | codex_seat');
   });
 
-  it("off the Mac, the agy and Codex lanes are skipped by name and the rest run", async () => {
+  it("off the Mac, the agy and Codex lanes are skipped by name, the rest run, and the API is never reached past them", async () => {
     const f = fake({}, { mac: false });
-    await readAnyModel({ ...input, kind: 1 }, {}, undefined, f.deps);
-    expect(f.calls).toEqual(["claude_seat:opus", "claude_api:opus"]);
+    const r = await readAnyModel({ ...input, kind: 1 }, {}, undefined, f.deps);
+    // The Claude API is the last resort (her ruling 11 Dec 2026): the Mac's plan lanes were not tried, so they are not
+    // out; the run stops on MAC_LANES_FIRST and the API is never called.
+    expect(f.calls).toEqual(["claude_seat:opus"]);
+    expect(r).toMatchObject({ status: "unavailable" });
+    expect((r as any).why).toContain("MAC_LANES_FIRST");
     expect(f.logs).toEqual(expect.arrayContaining([
       "agy_claude | skipped (off the Mac) | agy_gemini", "agy_gemini | skipped (off the Mac) | codex_seat", "codex_seat | skipped (off the Mac) | claude_api",
     ]));
+    expect(f.logs.some((l) => l.startsWith("claude_api | skipped (NAMED STOP [MAC_LANES_FIRST]"))).toBe(true);
+    // Off the Mac a kind with no Mac lane before the API (none today) would still reach it; on the Mac with every lane
+    // out, the API answers last.
+    const on = fake({ claude_api: "yes" });
+    expect(await readAnyModel({ ...input, kind: 1 }, {}, undefined, on.deps)).toMatchObject({ status: "ok", provider: "anthropic-api" });
+    expect(on.calls).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_xhigh", "codex_seat", "claude_api:opus"]);
     expect(onMac({}, "darwin")).toBe(true);
     expect(onMac({ GITHUB_ACTIONS: "true" }, "darwin")).toBe(false);
     expect(onMac({ BOSS_RUNNER: "container" }, "darwin")).toBe(false);
@@ -330,7 +341,7 @@ describe("kind 1: a top model from another company checks the answer before it g
     const garbled = checked("looks fine to me");
     expect(await readAnyModel(k1, {}, undefined, garbled.deps)).toMatchObject({ status: "ok", checked: "unchecked" });
     const offMac = checked('{"verdict":"agrees","why":"ok"}', { mac: false, down: [] });
-    // Off the Mac the only kind-1 lanes are Anthropic's (her seat token, the API): no other company can check.
+    // Off the Mac the only kind-1 lane is her seat token (the API is held behind the untried Mac lanes): no other company can check.
     expect(await readAnyModel(k1, { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "x" }, undefined, offMac.deps)).toMatchObject({ checked: "unchecked" });
   });
 
@@ -340,5 +351,14 @@ describe("kind 1: a top model from another company checks the answer before it g
     expect(r).toMatchObject({ status: "ok", provider: "codex-seat" });
     expect(r.checked).toBeUndefined();
     expect(f.calls).toEqual(["codex_seat"]);
+  });
+});
+
+describe("onlyLanes: LP, deal and WKYS client text keeps to the private plan lanes, the API last", () => {
+  it("a private read walks only the lanes it names, never a free lane or Antigravity Gemini", async () => {
+    const { PRIVATE_TEXT_READ } = await import("../scripts/ops/lib/any-model.mjs");
+    const f = fake({ claude_api: "yes" });
+    expect(await readAnyModel({ ...input, ...PRIVATE_TEXT_READ }, {}, undefined, f.deps)).toMatchObject({ status: "ok", provider: "anthropic-api" });
+    expect(f.calls).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "codex_seat", "claude_api:sonnet"]);
   });
 });

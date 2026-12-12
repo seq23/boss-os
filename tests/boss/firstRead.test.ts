@@ -155,17 +155,27 @@ describe("the first read is Claude first, and never free (her ruling 9 Dec 2026)
     expect((await firstRead(env as never, { subject: "v", words, onlyRung: "claude-b" }, ladder)).reader).toBe("claude-a");
   });
 
-  it("the real ladder is chains.json first_read on the Worker: Mac lanes skipped by name, claude_api sonnet called, nothing free", () => {
+  it("the real ladder is chains.json first_read on the Worker: Mac lanes skipped by name, the Claude API only when her Mac is down, nothing free", () => {
     const e = Object.create(env);
     e.ANTHROPIC_API_KEY = "test"; e.OPENROUTER_API_KEY = "test"; e.GEMINI_API_KEY = "test"; e.AI = { run: async () => ({ response: "" }) };
-    const plan = planRungs(e as never, "first_read");
-    expect(plan.rungs.map((r) => r.id)).toEqual(["claude_api:claude-sonnet-5-5"]);
-    expect(plan.skipped).toEqual([
+    const skippedHere = [
       "claude_seat:sonnet: skipped, a Worker cannot call this lane",
       "agy_claude:claude-sonnet-5-5-high: skipped, Mac only",
       "agy_gemini:gemini-4-neon-high: skipped, Mac only",
       "codex_seat: skipped, Mac only",
-    ]);
+    ];
+    // The Claude API is the last resort (her ruling 11 Dec 2026): her Mac up (or unknown) means its plan lanes are not
+    // out, so the Worker never calls the API; the read stops on MAC_LANES_FIRST and the job goes to the Mac.
+    for (const opts of [{}, { macDown: false }]) {
+      const up = planRungs(e as never, "first_read", "first_read", opts);
+      expect(up.rungs).toEqual([]);
+      expect(up.skipped.slice(0, 4)).toEqual(skippedHere);
+      expect(up.skipped[4]).toContain("NAMED STOP [MAC_LANES_FIRST]");
+    }
+    // Her Mac down: every plan lane is out, so the API is the last resort.
+    const down = planRungs(e as never, "first_read", "first_read", { macDown: true });
+    expect(down.rungs.map((r) => r.id)).toEqual(["claude_api:claude-sonnet-5-5"]);
+    expect(down.skipped).toEqual(skippedHere);
   });
 
   it("OUTAGE: no Claude key and every lane out is a named stop, and no free model is ever called", async () => {

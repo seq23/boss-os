@@ -26,16 +26,19 @@
  * gives a verdict (off the Mac, all down, an unreadable reply) the answer comes back `checked: "unchecked"`.
  *
  * `private: true` (her calendar, personal mail, her own chat) skips every free lane in any kind, fail closed.
+ * `onlyLanes: [...]` keeps the walk to those lanes (LP, deal and WKYS client text: the agents kind's privateLanes and the API).
+ * The capped API is the last step of every kind, and a run that could not try a Mac lane (off the Mac) never reaches it:
+ * NAMED STOP [MAC_LANES_FIRST] (her ruling 11 Dec 2026, chains.mjs).
  * A web-search read (Monique) needs a lane that searches: only gemini_free does, so it goes there alone.
  * Seat runs are one at a time (spawnSync): her 8 GB Mac runs one model process per job, never a fan-out.
  */
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { readFreeLane, FREE_LANES, laneFailed } from "../../../src/worker/boss/router/freeModel.ts";
 import { readJsonObject } from "../../../src/worker/boss/router/types.ts";
-import { CHAINS, COOLDOWN_MS, chainFor, claudeApiCents, normalizeKind, stepUpFor } from "../../../src/shared/models/chains.mjs";
+import { API_LANE, CHAINS, COOLDOWN_MS, MAC_LANES_FIRST_WHY, chainFor, claudeApiCents, normalizeKind, stepUpFor } from "../../../src/shared/models/chains.mjs";
 import { macLedger } from "./model-ledger.mjs";
 import { lockedArgs, refusals, resultText } from "./claude-lock.mjs";
 import { onMac, planSeatEnv, seatLine } from "./seat-env.mjs";
@@ -45,6 +48,12 @@ const API_BASE = "https://api.anthropic.com/v1";
 const LANE_TIMEOUT_MS = 180_000;
 /** agy's own print limit; the spawn is killed 15 s after it, so agy can never hang a run. */
 export const AGY_PRINT_TIMEOUT_S = 150;
+/**
+ * LP, DEAL AND WKYS CLIENT TEXT (private-data-routes): read like a first read, on the lanes private brain text may use
+ * (the agents kind's privateLanes: Claude seat, Antigravity Claude, Codex), then the capped API last. Never a free lane.
+ */
+export const PRIVATE_TEXT_READ = Object.freeze({ kind: "first_read", private: true, onlyLanes: Object.freeze([...(CHAINS.kinds.agents.privateLanes ?? []), API_LANE]) });
+
 /** An argv-borne prompt past this is skipped by name (macOS ARG_MAX is 1 MB). */
 const AGY_MAX_PROMPT = 400_000;
 /** The API's thinking runs inside max_tokens on the current models; this is its room on top of the answer's. */
@@ -188,7 +197,7 @@ export async function apiCredit(input, env = process.env, post = fetch, model = 
     const inTokens = Number(body?.usage?.input_tokens ?? 0), outTokens = Number(body?.usage?.output_tokens ?? 0);
     await ledger.spend({
       ...(typeof body?.id === "string" && /^[\w.:-]{8,120}$/.test(body.id) ? { id: body.id } : {}),
-      source: "any-model", caller: String(env.AI_RUN_CALLER ?? env.BOSS_DUTY ?? "any-model").replace(/[^A-Za-z0-9._:\/ -]/g, "-").slice(0, 80),
+      source: "any-model", caller: String(env.AI_RUN_CALLER ?? env.BOSS_DUTY ?? (process.argv[1] ? basename(process.argv[1]) : "any-model")).replace(/[^A-Za-z0-9._:\/ -]/g, "-").slice(0, 80),
       kind: kind ?? null, model, inTokens, outTokens, cents: claudeApiCents(model, inTokens, outTokens) ?? 0,
     });
     const text = (body?.content ?? []).filter((b) => b?.type === "text").map((b) => b.text).join("");
@@ -268,6 +277,10 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
   let unsure = false;
   let why = null;
   let refused = false;
+  // THE API IS THE LAST RESORT (her ruling 11 Dec 2026): a plan lane this run could not even try (off the Mac) is not
+  // out, so the walk never moves past it to the capped API; it ends on MAC_LANES_FIRST and the job runs on the Mac.
+  let unreached = false;
+  let apiHeld = false;
 
   /** One step: an answer `{ text, provider, result? }`, or null with the walk's state updated and one log line. */
   const attempt = async (step, next, inp = input) => {
@@ -277,7 +290,9 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
     // PRIVATE TEXT NEVER REACHES A FREE LANE (4 Dec 2026: her calendar, personal mail and chat; Imani's life review
     // and the hours re-measure), whatever the kind's order says: fail closed, the next paid or plan lane reads it.
     if (inp.private && FREE_LANES.includes(step.lane)) return skip("private text never goes to a free lane");
-    if (MAC_ONLY.has(step.lane) && !ctx.mac) return skip("off the Mac");
+    if (inp.onlyLanes && !inp.onlyLanes.includes(step.lane)) return skip("not a lane this read may use");
+    if (MAC_ONLY.has(step.lane) && !ctx.mac) { unreached = true; return skip("off the Mac"); }
+    if (step.lane === API_LANE && unreached) { apiHeld = true; return skip(MAC_LANES_FIRST_WHY); }
     if ((down.get(key) ?? 0) > ctx.now()) return skip("cooling down after a failure");
     if (step.lane.startsWith("agy_")) { const no = agyRoom(step.lane, ctx); if (no) return skip(no); }
     const run = lanes[step.lane];
@@ -348,5 +363,6 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
   if (refused) return { status: "refused" };
   if (exhausted) return { status: "allowance-exhausted", provider: exhausted };
   if (unsure) return { status: "uncertain" };
+  if (apiHeld) return { status: "unavailable", why: `${MAC_LANES_FIRST_WHY}${why ? ` (last: ${why})` : ""}`.slice(0, 240) };
   return { status: "unavailable", why: `NO_MODEL: every kind ${kind} lane failed${why ? ` (last: ${why})` : ""}`.slice(0, 240) };
 }

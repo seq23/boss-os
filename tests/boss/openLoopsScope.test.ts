@@ -7,7 +7,8 @@ import { executionContract } from "../../src/worker/boss/today/pillars";
 /**
  * THE OPEN LOOPS OVERHAUL (her ask 11 Dec 2026: "figuring out wtf goes in as a row"). Four behaviours:
  *   1. the add path refuses a standing rule and a same-day small task, each with where it goes instead; a real
- *      wait, decision or build still gets its row; no reader answering saves nothing (503);
+ *      wait, decision or build still gets its row; no free reader answering saves the row as pending_read (202),
+ *      counted nowhere, and the Mac's read opens or refuses it; the Worker never calls the Claude API for it;
  *   2. a brokerage / west-peek-ventures / wkys row is never sent to a free lane;
  *   3. a row moved back twice, or owned by no seat that exists, is a repair item; no owner is refused;
  *   4. Today counts the Open Loops page: never "Nothing is hanging" or "No open loops" while rows are open.
@@ -49,28 +50,67 @@ describe("Open Loops: what earns a row", () => {
     expect(await count()).toBe(3);
   });
 
-  it("no reader answering is a refusal (503), never a row let in unread", async () => {
-    says({ status: "unavailable", why: "every lane down" });
-    const r = await apiJson("/api/open-loops", { method: "POST", body: { ...ROW, title: "Wait on the vendor's reply" } });
-    expect(r.status).toBe(503);
-    expect(await count()).toBe(0);
+  it("no free reader answering saves the row as waiting to be read (202), never open, never a 503", async () => {
+    says({ status: "pending", why: "free lanes unavailable" });
+    const r = await apiJson("/api/open-loops", { method: "POST", body: { ...ROW, title: "Wait on the vendor's reply", next_date: "2026-12-20" } });
+    expect(r.status).toBe(202);
+    expect(r.body.data.pending).toBe(true);
+    const row = await env.DB.prepare(`SELECT id, status FROM owner_open_loops`).first<{ id: string; status: string }>();
+    expect(row?.status).toBe("pending_read");
+    // Not an open row: the list, Today's counts and the open-row dedupe never see it as open.
+    const list = await apiJson("/api/open-loops");
+    expect(JSON.stringify(list.body)).not.toContain(row!.id);
+    // A retry with the same title is the same waiting row, never a second one.
+    const again = await apiJson("/api/open-loops", { method: "POST", body: { ...ROW, title: "wait on the vendor's  reply" } });
+    expect(again.body.data).toMatchObject({ deduped: true, pending: true });
+    expect(await count()).toBe(1);
+    // An edit cannot open it (a forged reopen): only the Mac's read does.
+    await apiJson(`/api/open-loops/${row!.id}`, { method: "PUT", body: { reopen: true } });
+    expect((await env.DB.prepare(`SELECT status FROM owner_open_loops WHERE id = ?`).bind(row!.id).first<{ status: string }>())?.status).toBe("pending_read");
   });
 
-  it("the real reader: a spry row is read on a free lane; a brokerage row never reaches one", async () => {
+  it("the Mac's read: a loop opens, a rule is closed with the refusal, a late or forged verdict changes nothing", async () => {
+    says({ status: "pending", why: "free lanes unavailable" });
+    const a = await apiJson("/api/open-loops", { method: "POST", body: { ...ROW, title: "Apple review of the 1.3 build", next_date: "2026-12-20" } });
+    const b = await apiJson("/api/open-loops", { method: "POST", body: { ...ROW, title: "From now on quote her words" } });
+    const waiting = await apiJson("/api/open-loops/pending-reads");
+    expect(waiting.body.data.pending.map((r: { id: string }) => r.id).sort()).toEqual([a.body.data.loop.id, b.body.data.loop.id].sort());
+    expect((await apiJson(`/api/open-loops/${a.body.data.loop.id}/scope`, { method: "POST", body: { kind: "nonsense", reason: "x", reader: "claude-seat" } })).status).toBe(400);
+    expect((await apiJson(`/api/open-loops/${a.body.data.loop.id}/scope`, { method: "POST", body: { kind: "loop", reason: "a wait on Apple" } })).status).toBe(400);
+    const opened = await apiJson(`/api/open-loops/${a.body.data.loop.id}/scope`, { method: "POST", body: { kind: "loop", reason: "a wait on Apple", reader: "claude-seat" } });
+    expect(opened.body.data).toMatchObject({ outcome: "opened" });
+    const refused = await apiJson(`/api/open-loops/${b.body.data.loop.id}/scope`, { method: "POST", body: { kind: "rule", reason: "a standing habit", reader: "agy-claude" } });
+    expect(refused.body.data).toMatchObject({ outcome: "refused" });
+    const rows = (await env.DB.prepare(`SELECT id, status, closed_reason FROM owner_open_loops`).all<{ id: string; status: string; closed_reason: string | null }>()).results;
+    expect(rows.find((r) => r.id === a.body.data.loop.id)?.status).toBe("open");
+    const closed = rows.find((r) => r.id === b.body.data.loop.id)!;
+    expect(closed.status).toBe("closed");
+    expect(closed.closed_reason).toContain("rules.json");
+    // A second verdict on a row already read moves nothing.
+    expect((await apiJson(`/api/open-loops/${b.body.data.loop.id}/scope`, { method: "POST", body: { kind: "loop", reason: "late", reader: "x" } })).status).toBe(404);
+    expect((await env.DB.prepare(`SELECT status FROM owner_open_loops WHERE id = ?`).bind(b.body.data.loop.id).first<{ status: string }>())?.status).toBe("closed");
+  });
+
+  it("the real reader: a spry row is read on a free lane; a brokerage row never reaches one; neither ever calls the Claude API", async () => {
     const hosts: string[] = [];
     const restore = stubFetch((req) => {
       hosts.push(new URL(req.url).host);
       return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"kind":"rule","reason":"a standing habit"}' }] }, finishReason: "STOP" }] }), { status: 200, headers: { "content-type": "application/json" } });
     });
     try {
-      const keyed = { ...env, GEMINI_API_KEY: "test-key", ANTHROPIC_API_KEY: undefined } as any;
+      const keyed = { ...env, GEMINI_API_KEY: "test-key", ANTHROPIC_API_KEY: "test-anthropic-key" } as any;
       const free = await realScopeReader(keyed, { ...ROW, title: "Always quote her words" });
       expect(free).toMatchObject({ status: "ok", kind: "rule" });
       expect(hosts.some((h) => h.includes("googleapis"))).toBe(true);
       hosts.length = 0;
       const priv = await realScopeReader(keyed, { ...ROW, business: "brokerage", title: "Always quote the seller's terms" });
-      expect(hosts.filter((h) => !h.includes("anthropic"))).toEqual([]);
-      expect(priv.status).toBe("unavailable");
+      expect(hosts).toEqual([]);
+      expect(priv.status).toBe("pending");
+      // Only the API would be left (every free lane down, an Anthropic key present): pending, and no API call.
+      const down = { ...env, GEMINI_API_KEY: undefined, ANTHROPIC_API_KEY: "test-anthropic-key" } as any;
+      const spry = await realScopeReader(down, { ...ROW, title: "Wait on Apple's review" });
+      expect(spry.status).toBe("pending");
+      expect(hosts.filter((h) => h.includes("anthropic"))).toEqual([]);
     } finally { restore(); }
   });
 
