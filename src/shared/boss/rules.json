@@ -46,8 +46,8 @@
   {
    "id": "expert-first",
    "checkpoint": "ask",
-   "rule": "Before any build, deliverable, decision or question to her, get into every required POV for the task (domain experts, design/conversion, buyer/customer, competitor benchmark, and legal/compliance where relevant — always running a final personal-counsel POV pass protecting her downside, liability caps, and litigation exposure on any legal, contract, terms, privacy, or disclosure work); list everything the ask fully entails, check each part against the live system, and name every gap. For any new page, feature, or redesign, present all required POVs, what it entails, and the plan to her FIRST and wait for her go before launching a build. Only small mechanical fixes she explicitly asks for launch the same turn.",
-   "words": "why cant u just make sure when i ask for things u r smart enough to know what that entials (4-5 Dec 2026); so was i suppose to get 5 lines before u did that? / and entails and pov? (6 Dec 2026); make sure before any new build like that u get into the req POVs and make the plan to me (7 Dec 2026)",
+   "rule": "Before building any new page, feature, product, app screen or paid deliverable, an independent panel agent (never the designer or the coordinator; brief starting PANEL REVIEW:) writes a panel file judging it from every constituent: the domain expert, every buyer type on the business map for that offer, a competitor benchmark with real links, a product designer/UX, the operator (her, e.g. the founder reviewing in her cockpit), and legal/privacy with personal counsel last; it is first checked against the live system (the existing code, the brain's Settled decisions and the live pages it read, listed in the file) and never proposes changing a settled ruling. The panel hands back decisions, not options. The experts decide design; she is told the verdict and gives her yes only for money, legal and launch. The builder brief names the file with PANEL: <path> and the brief gate reads it. Small mechanical fixes she asks for directly, and repairs to what exists, still launch the same turn.",
+   "words": "why cant u just make sure when i ask for things u r smart enough to know what that entials (4-5 Dec 2026); so was i suppose to get 5 lines before u did that? / and entails and pov? (6 Dec 2026); make sure before any new build like that u get into the req POVs and make the plan to me (7 Dec 2026); i really dont want to give my opiion i want an expert POV for all constitutents to tell me (11 Dec 2026)",
    "enforce": [
     {
      "by": "code",
@@ -60,12 +60,18 @@
      "marker": "ENTAILS_FIX"
     },
     {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "PANEL_FIX"
+    },
+    {
      "by": "model"
     }
    ],
    "history": [
     "6 Dec 2026: the 5-lines heads-up (old CLAUDE.md §3, 24-28 Nov) was dropped when the registry was built; restored here after I launched the WKYS privacy builder with the expert, entails and POV only inside the brief.",
-    "7 Dec 2026: tightened after the first /scenarios build shipped thin flat cards without dedicated landing pages or competitor-grade case study anatomy; new pages, features, and redesigns now require getting into all required POVs and presenting the plan to her for approval before launching a build."
+    "7 Dec 2026: tightened after the first /scenarios build shipped thin flat cards without dedicated landing pages or competitor-grade case study anatomy; new pages, features, and redesigns now require getting into all required POVs and presenting the plan to her for approval before launching a build.",
+    "11 Dec 2026: the WKYS Blueprint intake shipped with only self-graded one-line POVs; her words: \"i really dont want to give my opiion i want an expert POV for all constitutents to tell me\" and \"ok yes build it\". Now an independent panel file is required before any new build (brief gate PANEL_MISSING / PANEL_INCOMPLETE), the experts decide design, and a pre-build panel runs past the PR-reviewer ban. Same night: the panel must list what it checked in the live system, after the intake panel proposed a 24-month retention the live system already set at 90 days."
    ]
   },
   {
