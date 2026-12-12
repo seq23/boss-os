@@ -1762,8 +1762,8 @@
     },
     {
       "id": "pr-watch",
-      "name": "PR watch",
-      "what": "Every 30 minutes in the day, finds open pull requests that have sat red or unmerged for 30+ minutes: lands the green ones through land-after and names the rest in HANDOFF, with one banner a day per PR.",
+      "name": "What's broken — day watch",
+      "what": "Every 30 minutes in the day (10:00-21:59 CT), whats-broken day finds open pull requests that have sat red or unmerged 30+ minutes: lands the green ones through land-after (never a head the night pass already started in the last 24 h) and names the rest in HANDOFF, with one banner a day per PR (none for a PR the 06:25 list already named).",
       "business": "personal",
       "brand": "Repos",
       "system": "mac",
