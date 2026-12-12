@@ -27,3 +27,5 @@ export function planRun(opts: Record<string, unknown>): any;
 export function capArchive(offered: any[], labels: Map<string, string>, inboxCount: number): any[];
 export function run(opts?: Record<string, any>): Promise<{ mode: string; archive: any[]; archived: number; kept: Record<string, number>; unknown: number; behind: number; census: string }>;
 export function undo(day: string, opts?: Record<string, any>): Promise<{ restored: number; skipped: number }>;
+/** The run's census: `OUTPUT 1 inbox cleaned out` for a live run that left only what she reads, else 0 with a named NOTE. */
+export declare function outputLines(r: { mode: string; planned: number; archived: number; unapplied?: number; kept: number }): string[];

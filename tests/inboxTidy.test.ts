@@ -206,7 +206,42 @@ describe("a run, end to end on a mocked Gmail", () => {
     expect(r.archive).toHaveLength(8); // the 8 junk threads of 14 in the inbox (57%, under the 60% stop)
     expect(lines.join("\n")).not.toMatch(/subject j/);
     expect(readFileSync(join(dir, `dry-run-2026-11-29.txt`), "utf8")).toMatch(/## Promotions \(8\)/);
-    expect(lines.at(-1)).toBe("OUTPUT 0 threads archived");
+    // Simone amber, 12 Dec 2026: a dry run cleans nothing, so it counts 0 and says why on a named line.
+    expect(lines).toContain("NOTE [DRY_RUN] Live mode is off (~/.boss-os/inbox-tidy/LIVE is not there), so nothing was archived; a live run would have archived 8.");
+    expect(lines.at(-1)).toMatch(/^OUTPUT 0 inbox cleaned out \(dry run/);
+  });
+
+  it("a live run that leaves only what she reads counts the inbox cleaned out once", async () => {
+    const g = gmail(mailbox());
+    writeFileSync(join(dir, "LIVE"), "");
+    const lines: string[] = [];
+    await run({ ...deps(g), mode: "auto", say: (l: string) => lines.push(l) });
+    expect(lines.at(-1)).toBe("OUTPUT 1 inbox cleaned out (8 archived, 6 kept)");
+    expect(lines.some((l) => l.startsWith("NOTE ["))).toBe(false);
+  });
+
+  it("a live run on an inbox already clean counts 1 and names why nothing was archived", async () => {
+    const box = mailbox();
+    for (const k of Object.keys(box)) if (k.startsWith("tj")) delete (box as any)[k];
+    const g = gmail(box);
+    writeFileSync(join(dir, "LIVE"), "");
+    const lines: string[] = [];
+    await run({ ...deps(g), mode: "auto", say: (l: string) => lines.push(l) });
+    expect(g.state.posts.filter((p) => p.url === "/messages/batchModify")).toEqual([]);
+    expect(lines).toContain("NOTE [ALREADY_CLEAN] Every one of the 6 inbox threads is one she reads, so there was nothing to archive.");
+    expect(lines.at(-1)).toBe("OUTPUT 1 inbox cleaned out (0 archived, 6 kept)");
+  });
+
+  it("a live run whose archive Gmail did not apply counts 0, never a clean inbox", async () => {
+    const g = gmail(mailbox());
+    writeFileSync(join(dir, "LIVE"), "");
+    // Gmail answers 204 to the archive and changes nothing (an outage that looks like success).
+    const ignored = (async (u: any, init: any = {}) => (String(u).includes("batchModify") ? new Response(null, { status: 204 }) : g.fetchImpl(u, init))) as typeof fetch;
+    const lines: string[] = [];
+    const r = await run({ ...deps(g), fetchImpl: ignored, mode: "auto", say: (l: string) => lines.push(l) });
+    expect(r.archived).toBe(0);
+    expect(lines).toContain("NOTE [NOT_ALL_ARCHIVED] 8 of 8 threads did not leave the inbox (see today's ledger), so the inbox is not clean.");
+    expect(lines.at(-1)).toBe("OUTPUT 0 inbox cleaned out (0 archived, 8 not applied)");
   });
 
   it("live mode is refused without the LIVE file, and with no label grant nothing is read or written", async () => {

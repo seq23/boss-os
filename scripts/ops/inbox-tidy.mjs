@@ -335,6 +335,7 @@ export async function run({
   for (const t of archive) byLabel[labels.get(t.id)] = (byLabel[labels.get(t.id)] ?? 0) + 1;
 
   let archived = 0;
+  let unapplied = 0;
   if (mode === "live" && archive.length) {
     const ids = await ensureLabels(write, { readAccess: access, read, fetchImpl });
     const tidyIds = new Set(TIDY_LABELS.map((n) => ids.get(`${PARENT}/${n}`)));
@@ -354,6 +355,7 @@ export async function run({
       item.status = done.length === item.messages.length ? "archived" : done.length ? "partly archived" : "not applied";
       item.messages = done.map((m) => m.id);
       if (done.length) archived += 1;
+      if (item.status !== "archived") unapplied += 1;
     }
     writeFileSync(ledgerPath, JSON.stringify(prior, null, 1));
   }
@@ -374,8 +376,35 @@ export async function run({
   if (mode !== "live") say(`Examples per label: ~/.boss-os/inbox-tidy/dry-run-${day}.txt`);
   else say(`Undo: npm run inbox-tidy -- --undo ${day}`);
   if (!inboxIds.length) say("Inbox already clean: 0 to archive.");
-  say(`OUTPUT ${mode === "live" ? archived : 0} threads archived`);
+  const out = outputLines({ mode, planned: archive.length, archived, unapplied, kept: Object.values(kept).reduce((a, b) => a + b, 0) });
+  for (const l of out) say(l);
   return { mode, archive, archived, kept, unknown, behind, census };
+}
+
+/**
+ * The run's census in the shape duty-run.sh and the Agents page read (12 Dec 2026, Simone amber: 7 OK runs that
+ * "made 0"). What this duty owes is "the inbox cleaned out", once a day (migration 0408), so the count is that:
+ * 1 when a live run left the inbox holding only what she reads (every planned archive applied, or none needed),
+ * else 0 with a named NOTE saying why. A dry run never counts: until ~/.boss-os/inbox-tidy/LIVE exists the
+ * duty has cleaned nothing, and the Agents page must keep saying so (amber), with the reason on the line.
+ * The OUTPUT line is last, so it is the one duty-run.sh keeps.
+ */
+export function outputLines({ mode, planned, archived, unapplied = 0, kept }) {
+  if (mode !== "live") {
+    return [
+      `NOTE [DRY_RUN] Live mode is off (~/.boss-os/inbox-tidy/LIVE is not there), so nothing was archived; a live run would have archived ${planned}.`,
+      `OUTPUT 0 inbox cleaned out (dry run, LIVE off; would archive ${planned})`,
+    ];
+  }
+  if (unapplied > 0) {
+    return [
+      `NOTE [NOT_ALL_ARCHIVED] ${unapplied} of ${planned} threads did not leave the inbox (see today's ledger), so the inbox is not clean.`,
+      `OUTPUT 0 inbox cleaned out (${archived} archived, ${unapplied} not applied)`,
+    ];
+  }
+  const why = kept === 0 ? "The inbox was empty" : `Every one of the ${kept} inbox threads is one she reads`;
+  const lines = planned === 0 ? [`NOTE [ALREADY_CLEAN] ${why}, so there was nothing to archive.`] : [];
+  return [...lines, `OUTPUT 1 inbox cleaned out (${archived} archived, ${kept} kept)`];
 }
 
 /** Undo one day: threads that still carry their Tidy/ label and are not in TRASH or SPAM go back to the inbox. */
