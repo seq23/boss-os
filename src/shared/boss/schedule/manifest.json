@@ -212,12 +212,11 @@
         {
           "time": "7:00–8:00",
           "tag": "sl",
-          "text": "Seven side businesses each work out their weekly results: A Player Mode, Creator Network, Citation Velocity, the Spry Labs site, Local Guides, ApprovalPrep, Dream Wedding",
+          "text": "Six side businesses each work out their weekly results: A Player Mode, Creator Network, the Spry Labs site, Local Guides, ApprovalPrep, Dream Wedding (Citation Velocity moved to Tuesday)",
           "emails": false,
           "refs": [
             "aplayer-mode-weekly-outcome-report",
             "creator-network-weekly-owner-report",
-            "local-guides-citation-velocity-search-outcomes-weekly",
             "sprylabs-hpc-site-weekly-outcome-report",
             "local-guides-generator-weekly-outcome-report",
             "approvalprep-spry-weekly-summary",
@@ -577,6 +576,7 @@
     "boss-nightly": {"owner": "Simone", "kind": "plumbing", "call": "runBossNightly"},
     "boss-os-mail-alarm": {"owner": "Simone", "kind": "plumbing"},
     "boss-os-wrangler-toml": {"owner": "Kendra", "kind": "plumbing"},
+    "briefing-832-proof": {"owner": "Camille", "kind": "plumbing", "label": "com.seq.briefing-832-proof", "oneShot": true},
     "briefing-recovery": {"owner": "Camille", "kind": "plumbing", "call": "ensureTodaysBriefing", "schedule": "boss-os-mail-alarm"},
     "boss-reaper": {"owner": "Simone", "kind": "plumbing", "call": "runBossReaper", "schedule": "boss-os-mail-alarm"},
     "brains-cohesion": {"owner": "Zora", "kind": "plumbing", "call": "runBrainsCohesion"},
@@ -656,17 +656,13 @@
     "pbs-chat-redteam-once": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-chat-redteam-once", "oneShot": true},
     "pbs-fill-start-11pm-once": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-fill-start-11pm-once", "oneShot": true},
     "pbs-fill-start-once": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-fill-start-once", "oneShot": true},
+    "pbs-fill-pace": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-fill-pace"},
     "pbs-library-fill": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Peace Be Still audio library inputs"}, "handled": {"count": "unavailable", "evidence": "Per-input review receipt"}},
     "pbs-mfy-soak-once": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-mfy-soak-once", "oneShot": true},
     "people-worth-a-call": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Contact conversations"}, "handled": {"count": "unavailable", "evidence": "Per-conversation read receipt"}},
     "plc-reenable": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.plc-reenable", "oneShot": true},
     "pnp-corporate-outreach": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "existing", "evidence": "Campaign intake"}, "handled": {"count": "existing", "evidence": "Receiving mailbox verification"}},
-    "pnp-fb-groups": {
-      "owner": "Camille",
-      "kind": "reads-meaning",
-      "source": { "count": "unavailable", "evidence": "Facebook groups she is in and their rules" },
-      "handled": { "count": "unavailable", "evidence": "Every post with its link in ~/.boss-os/pnp-groups/posts.jsonl" }
-    },
+    "pnp-fb-groups": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Facebook groups she is in and their rules"}, "handled": {"count": "unavailable", "evidence": "Every post with its link in ~/.boss-os/pnp-groups/posts.jsonl"}},
     "pnp-marketplace": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Marketplace listings"}, "handled": {"count": "unavailable", "evidence": "Per-listing review receipts"}},
     "pnp-photo-ask": {"owner": "Camille", "kind": "plumbing"},
     "post-land-check": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Landed pull requests with due outcomes"}, "handled": {"count": "unavailable", "evidence": "Per-outcome proof receipts"}},
@@ -1520,6 +1516,7 @@
       "id": "buyer-hunt",
       "name": "Buyers for what you are selling",
       "what": "One Tuesday email, two sections: people in your own mail who want what you are selling, and funds that report holding it.",
+      "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
       "business": "brokerage",
       "brand": "Brokerage",
       "system": "mac",
@@ -2086,7 +2083,7 @@
       "slots": [
         "daily 07:30",
         "hourly :00",
-        "mon 05:00-06:20/20m"
+        "mon 05:00-06:40/20m"
       ],
       "emails": false,
       "heavy": true,
@@ -2100,7 +2097,8 @@
           "20 12 * * 1",
           "0 11 * * 1",
           "20 11 * * 1",
-          "40 11 * * 1"
+          "40 11 * * 1",
+          "40 12 * * 1"
         ]
       },
       "output": {
@@ -2187,6 +2185,7 @@
       "id": "dailystory-entity-backlink-watch",
       "name": "entity backlink watch",
       "what": "Checks who links to the site and that it is named right.",
+      "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 11 Dec.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
       "system": "github",
@@ -2331,6 +2330,7 @@
       "id": "dev-housekeeping",
       "name": "Dev housekeeping",
       "what": "Clears caches and old logs.",
+      "paused": "We are doing this all today (overhaul 11: dead job, last ran 1 Oct); held on the Mac's paused list (until her word).",
       "business": "personal",
       "brand": "Repos",
       "system": "mac",
@@ -2571,6 +2571,7 @@
       "id": "eightraise-budget",
       "name": "8Raise credits",
       "what": "Reads and logs the month's 8Raise credits for the morning email.",
+      "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
       "business": "west-peek-ventures",
       "brand": "West Peek Ventures",
       "system": "mac",
@@ -2658,6 +2659,7 @@
       "id": "filing-research",
       "name": "Buyers for what you are selling: the funds section",
       "what": "Danielle reads the public SEC fund filings for funds that hold what you are selling: the second section of Tuesday's email.",
+      "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
       "business": "brokerage",
       "brand": "Brokerage",
       "system": "mac",
@@ -3217,6 +3219,7 @@
       "id": "howweknow-backfill",
       "name": "Upload lane",
       "what": "Uploads the episodes that are ready.",
+      "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "How We Know",
       "system": "mac",
@@ -3240,6 +3243,7 @@
       "id": "howweknow-batch",
       "name": "Night narration",
       "what": "Narrates and renders the episodes overnight.",
+      "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "How We Know",
       "system": "mac",
@@ -3264,6 +3268,7 @@
       "id": "howweknow-batch-resume",
       "name": "Night narration resume",
       "what": "Resumes a night a restart interrupted.",
+      "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "How We Know",
       "system": "mac",
@@ -3287,6 +3292,7 @@
       "id": "howweknow-food",
       "name": "Food episode night",
       "what": "Narrates and renders the week's food episode.",
+      "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "How We Know",
       "system": "mac",
@@ -3311,6 +3317,7 @@
       "id": "howweknow-food-resume",
       "name": "Food night resume",
       "what": "Resumes a food night that died.",
+      "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "How We Know",
       "system": "mac",
@@ -3334,6 +3341,7 @@
       "id": "howweknow-nightquit",
       "name": "Quit apps before narration",
       "what": "Quits Chrome, Signal and Spotify so the voice model has memory.",
+      "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "How We Know",
       "system": "mac",
@@ -3357,6 +3365,7 @@
       "id": "pbs-library-fill",
       "name": "Peace Be Still library fill",
       "what": "Voices the KJV and RV1909 read aloud (Psalms first), checks each file, shelves it on Drive; How We Know pauses while it runs.",
+      "paused": "Library finished 27 Nov; 0 files per run since (her yes 4 Dec); held on the Mac's paused list (retired).",
       "business": "spry",
       "brand": "Peace Be Still",
       "system": "mac",
@@ -3405,6 +3414,7 @@
       "id": "inbound-supply",
       "name": "New supply, matched",
       "what": "Reads new deals in the mailbox and matches them against everyone who wanted them.",
+      "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
       "business": "brokerage",
       "brand": "Brokerage",
       "system": "mac",
@@ -3435,6 +3445,7 @@
       "id": "interest-nudge",
       "name": "Interest nudge",
       "what": "Three people worth a note, chosen by their company.",
+      "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
       "business": "brokerage",
       "brand": "Brokerage",
       "system": "mac",
@@ -3459,6 +3470,7 @@
       "id": "kdp-publish",
       "name": "Kindle: publish",
       "what": "Reads each book's sales and Kindle Unlimited pages, puts approved Kindle books up on Amazon and follows them to Live; Chrome opens at once with no note first, an email when one is live or stops.",
+      "paused": "All books published; more books is Noelle's strategy call when she is back (her words 11 Dec); held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "KDP books",
       "system": "mac",
@@ -3483,6 +3495,7 @@
       "id": "kdp-surface",
       "name": "Kindle: what Amazon sent",
       "what": "Reads everything Amazon sent and says what it means.",
+      "paused": "Fails nightly for lack of AI room; back after the cloud move (her yes 4 Dec); held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "KDP books",
       "system": "mac",
@@ -3507,6 +3520,7 @@
       "id": "ledger-hunt",
       "name": "Ledger hunt",
       "what": "Who to route it to, the same day your mail names a side.",
+      "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
       "business": "brokerage",
       "brand": "Brokerage",
       "system": "mac",
@@ -3541,6 +3555,7 @@
       "id": "deal-grid",
       "name": "The deal grid and Monique found",
       "what": "Every buy and sell in your inbox as one row, and what Monique found for them.",
+      "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
       "business": "brokerage",
       "brand": "Brokerage",
       "system": "mac",
@@ -3571,6 +3586,7 @@
       "id": "capital-resume",
       "name": "Capital chain resume",
       "what": "Picks up an unfinished capital chain (the deal grid's producer).",
+      "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
       "business": "brokerage",
       "brand": "Brokerage",
       "system": "mac",
@@ -3744,11 +3760,13 @@
       "brand": "Industry Guides",
       "system": "github",
       "slots": [
+        "mon 19:08",
         "thu,fri,sat,sun 06:30",
-        "wed 07:03",
-        "wed 11:00",
-        "wed 14:00",
-        "wed 17:00"
+        "tue 00:00",
+        "tue 10:00",
+        "tue 23:00",
+        "wed 09:00",
+        "wed 15:00"
       ],
       "emails": false,
       "heavy": true,
@@ -3756,9 +3774,9 @@
         "repo": "local-guides-citation-velocity",
         "file": ".github/workflows/search-outcomes-weekly.yml",
         "crons": [
-          "3 12 * * 3",
-          "3 13 * * 3",
-          "0 17,20,23 * * 3",
+          "8 1 * * 2",
+          "0 6,16 * * 2",
+          "0 5,15,21 * * 3",
           "30 12 * * 0,4-6"
         ]
       },
@@ -4724,7 +4742,8 @@
       "brand": "Porch & Party",
       "system": "cloudflare",
       "slots": [
-        "hourly :00"
+        "hourly :00",
+        "hourly :20"
       ],
       "emails": false,
       "heavy": false,
@@ -4732,7 +4751,8 @@
         "repo": "p-n-p",
         "file": "workers/pnp-mailer/wrangler.toml",
         "crons": [
-          "0 * * * *"
+          "0 * * * *",
+          "20 * * * *"
         ]
       },
       "output": {
@@ -4769,6 +4789,7 @@
       "id": "pnp-corporate-outreach",
       "name": "Office Christmas outreach",
       "what": "Camille writes to offices about holiday events, under the sending limits.",
+      "paused": "P&P office outreach off until next fall; Noelle decides the start (her words 11 Dec); held on the Mac's paused list (until her word).",
       "business": "porch-and-party",
       "brand": "Porch & Party",
       "system": "mac",
@@ -5151,6 +5172,7 @@
       "id": "prospects",
       "name": "Prospect emails",
       "what": "Monique's approved note and up to three follow-ups (day 3, 7, 14), weekdays only, under the limits.",
+      "paused": "Monique off until The Table overhaul (her words 11 Dec); sent 8 LP prospect emails on 11 Dec while she believed Monique was off; held on the Mac's paused list (until her word).",
       "business": "west-peek-ventures",
       "brand": "West Peek Ventures",
       "system": "mac",
@@ -5175,6 +5197,7 @@
       "id": "lp8-drip",
       "name": "One-list LP emails",
       "what": "Four emails to each person on your one private LP list (day 0, 3, 7 and 14, one thread), at most 6 new a weekday, only once you approved the words; a reply, bounce or block anywhere at their firm stops everyone there.",
+      "paused": "Monique off until The Table overhaul (her words 11 Dec); held on the Mac's paused list (until her word).",
       "business": "west-peek-ventures",
       "brand": "West Peek Ventures · fund",
       "system": "mac",
@@ -5368,6 +5391,7 @@
       "id": "seller-hunt",
       "name": "Sellers for what your LPs want to buy",
       "what": "One Thursday email, the mirror of Tuesday for your buy orders: people in your own mail who hold or can source it, and funds that report holding it.",
+      "paused": "Brokerage paused 4 Dec, until her word (11 Dec review); held on the Mac's paused list (until her word).",
       "business": "brokerage",
       "brand": "Brokerage",
       "system": "mac",
@@ -5421,6 +5445,7 @@
       "id": "shorts-arm",
       "name": "Shorts lane check",
       "what": "Makes sure the evening Shorts have something to publish.",
+      "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "How We Know",
       "system": "mac",
@@ -5553,6 +5578,7 @@
       "id": "site-audit-repair",
       "name": "Ahrefs audit fix",
       "what": "Crawls the Ahrefs audits, fixes what they found and lands it.",
+      "paused": "Fails nightly for lack of AI room; back after the cloud move (her yes 4 Dec); held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "Industry Guides",
       "system": "mac",
@@ -5582,6 +5608,7 @@
       "id": "ai-visibility",
       "name": "AI answers read",
       "what": "Reads OpenSEO's weekly ChatGPT, Gemini and Google AI Overviews answers for the six selling sites, scores each site on Growth and starts one fix per miss.",
+      "paused": "Fails nightly for lack of AI room; back after the cloud move (her yes 4 Dec); held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "Spry Labs",
       "system": "mac",
@@ -5763,6 +5790,7 @@
       "id": "t2r-groups",
       "name": "Time-2-Read groups",
       "what": "Monique writes to homeschool pods, libraries and programs.",
+      "paused": "Monique off until The Table overhaul; Time-2-Read parked for outreach (her words 11 Dec); held on the Mac's paused list (until her word).",
       "business": "time-2-read",
       "brand": "Time-2-Read",
       "system": "mac",
@@ -5843,6 +5871,7 @@
       "id": "growth-director",
       "name": "Noelle: Director of Growth (Claude Code)",
       "what": "Noelle, the Director of Growth, on your Mac. No daily run: every day the existing jobs publish her queues. Sundays at one slot between 10:00 and 20:58 (never on the hour) her weekly expert run, one per focus business and per autopilot business a trigger stepped in: she reads the numbers and rivals, plans with her expert panel, changes strategy, makes and queues next week's pieces and sets 1-2 tests; her card for each reaches you through Simone for Monday morning. Every 4 weeks she judges the focus businesses; on the 1st, a deeper market read. Your email to boss@ naming her, or your message on her Boss OS page, is answered within 30 minutes from 10:00 to 22:59 (outside that: \"Noelle is on it at 10:00 Central\"). Never spends, opens an account or uses a paid API (her guard).",
+      "paused": "Noelle's 30-minute check off while she is off (4 Dec); held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "Spry Labs",
       "system": "mac",
@@ -6662,6 +6691,7 @@
       "id": "youtube-comment-watch",
       "name": "YouTube comment watch",
       "what": "Reads the How We Know channel's comments; acts only on your word.",
+      "paused": "YouTube comment check off while the channels are paused (4 Dec); held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "How We Know",
       "system": "mac",
@@ -7164,6 +7194,7 @@
       "id": "sprylabs-hpc-site-aplayermode-pin-drip",
       "name": "A Player Mode pin queue",
       "what": "Mondays: refills A Player Mode's Pinterest queue and counts the visits each pin brought.",
+      "paused": "Pinterest dropped for A Player Mode in the 5 Dec 2026 channel review (founders don't choose a coach on Pinterest; 0 pin visits since October); switched off on GitHub.",
       "business": "spry",
       "brand": "A Player Mode",
       "system": "github",
@@ -7360,6 +7391,7 @@
       "id": "dailystory-search-loop",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on guides.time-2-read.com.",
+      "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 11 Dec.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
       "system": "github",
@@ -7383,13 +7415,15 @@
     {
       "id": "join-west-peek-main-forms-mailer",
       "name": "Forms test submission",
-      "what": "Sends a signed test through the West Peek site forms and alarms if it does not arrive: westpeek.ventures daily, the other two sites on Mondays. It wakes at 7 and 8 AM and runs only at 8 (the cloud clock does not move with daylight saving).",
+      "what": "Sends a signed test through the West Peek site forms and alarms if it does not arrive: westpeek.ventures daily, the other two sites on Mondays. It wakes at 7 and 8 AM and runs only at 8 (the cloud clock does not move with daylight saving). At :25 every hour it watches for new leads, and at :55 it checks that the :25 watch is still finishing its runs.",
       "business": "west-peek-ventures",
       "brand": "West Peek Ventures",
       "system": "cloudflare",
       "slots": [
         "daily 07:00",
-        "daily 08:00"
+        "daily 08:00",
+        "hourly :25",
+        "hourly :55"
       ],
       "emails": true,
       "heavy": false,
@@ -7397,7 +7431,9 @@
         "repo": "join-west-peek-main",
         "file": "workers/forms-mailer/wrangler.toml",
         "crons": [
-          "0 13,14 * * *"
+          "0 13,14 * * *",
+          "25 * * * *",
+          "55 * * * *"
         ]
       },
       "output": {
@@ -7696,6 +7732,7 @@
       "id": "peace-be-still-fill-cloud",
       "name": "Library fill (cloud)",
       "what": "Peace Be Still: fills the read-aloud library on GitHub while the launch fill runs.",
+      "paused": "The read-aloud library finished 27 Nov 2026 (the Mac fill was retired with her yes 4 Dec); switched off on GitHub after its last run 5 Dec.",
       "business": "spry",
       "brand": "Peace Be Still",
       "system": "github",
@@ -7812,6 +7849,267 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "briefing-832-proof",
+      "name": "Briefing proof (one-shot)",
+      "what": "Runs once on 12 Dec at 07:50 to prove #832's briefing landed before the morning email, then removes itself.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "mac",
+      "slots": [
+        "day12 07:50"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.briefing-832-proof"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "One-shot proof: its verdict goes to the post-land log."
+      },
+      "macWindow": "LIGHT"
+    },
+    {
+      "id": "pbs-fill-pace",
+      "name": "Library fill pace",
+      "what": "Peace Be Still: reads the December fill's progress and sends a notice if it falls behind pace (pbs-fill-dec sheet).",
+      "business": "spry",
+      "brand": "Peace Be Still",
+      "system": "mac",
+      "slots": [
+        "daily 05:30"
+      ],
+      "emails": true,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.pbs-fill-pace"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      },
+      "macWindow": "LIGHT"
+    },
+    {
+      "id": "resume-paused",
+      "name": "Resume paused jobs",
+      "what": "Brings each dated job on the one paused list back on its date and takes its line off the list. Never paused itself.",
+      "business": "personal",
+      "brand": "Mac",
+      "system": "mac",
+      "slots": [
+        "daily 06:40"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.resume-paused"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Acts only on a day a paused job is due back."
+      },
+      "macWindow": "LIGHT"
+    },
+    {
+      "id": "wkys-search-loop",
+      "name": "Search loop",
+      "what": "We Keep You Spry: the shared search loop finds easy searches and proposes question pages; the site's own accepted-content list decides what publishes.",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "daily 03:53"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/search-loop.yml",
+        "crons": [
+          "53 9 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Publishes only searches that pass its quality gate; the weekly search-loop-week report judges what it made."
+      }
+    },
+    {
+      "id": "wkys-vendor-prices-check",
+      "name": "Vendor prices check (quarterly)",
+      "what": "We Keep You Spry: once a quarter, checks the vendor prices the Blueprints quote are still current.",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "day1 08:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/vendor-prices-check.yml",
+        "crons": [
+          "0 14 1 1,4,7,10 *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "wkys-writer-live-check",
+      "name": "Writer live check",
+      "what": "We Keep You Spry: a daily read-only check that production's Blueprint writer route answers (no paid model call).",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "daily 07:17"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/writer-live-check.yml",
+        "crons": [
+          "17 13 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "creator-studios-pnp-ledger",
+      "name": "P&P Studio growth ledger",
+      "what": "Porch & Party Studio: writes the day's growth ledger.",
+      "business": "porch-and-party",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "daily 08:17"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/pnp-ledger.yml",
+        "crons": [
+          "17 14 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Acts only when there is something to act on; Kendra sets a floor once it prints an OUTPUT line."
+      }
+    },
+    {
+      "id": "west-peek-os-ci-nightly",
+      "name": "Nightly validation",
+      "what": "West Peek OS: runs the repo's full gate (types, tests, validators, client build) on main every night, as well as on every push.",
+      "business": "west-peek-ventures",
+      "brand": "West Peek OS",
+      "system": "github",
+      "slots": [
+        "daily 02:30"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "west-peek-os",
+        "file": ".github/workflows/ci.yml",
+        "crons": [
+          "30 8 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "local-guides-generator-town-page-filter-yearly",
+      "name": "Town page filter (yearly)",
+      "what": "Once a year, renders all six guide sites and scores every town page for swapped-town-name, thin or duplicate text.",
+      "business": "spry",
+      "brand": "Local guides",
+      "system": "github",
+      "slots": [
+        "day15 08:17"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "repo": "local-guides-generator",
+        "file": ".github/workflows/town-page-filter-yearly.yml",
+        "crons": [
+          "17 14 15 1 *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "dailystory-discount-live-check",
+      "name": "Discount code live check",
+      "what": "Time-2-Read: one marked TEST discount-code redemption through the live endpoints, with a TEST account and code deleted again; no real customer or charge touched.",
+      "business": "time-2-read",
+      "brand": "Time-2-Read",
+      "system": "github",
+      "slots": [
+        "daily 05:50"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "dailystory",
+        "file": ".github/workflows/discount-live-check.yml",
+        "crons": [
+          "CRON_TZ=America/Chicago 50 5 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "sprylabs-hpc-site-apm-store-live",
+      "name": "A Player Mode App Store switch",
+      "what": "Reads Apple's public lookup once a day; when the app appears, it switches aplayermode.com's App Store link on (her words 4 Dec 2026).",
+      "business": "spry",
+      "brand": "A Player Mode",
+      "system": "github",
+      "slots": [
+        "daily 08:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "sprylabs-hpc-site",
+        "file": ".github/workflows/apm-store-live.yml",
+        "crons": [
+          "0 14 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Acts only on the day Apple lists the app."
       }
     }
   ]

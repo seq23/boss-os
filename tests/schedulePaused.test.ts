@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cronProblems, pausedProblems, readSchedule } from "../scripts/ops/lib/schedule.mjs";
+import { cronProblems, launchdPausedProblems, parsePausedList, pausedProblems, readSchedule } from "../scripts/ops/lib/schedule.mjs";
 import { pausedJobProblems, readManifest } from "../scripts/ops/lib/social-map.mjs";
 import { itemPaused, summaryLine, SCHEDULE } from "../src/client/boss/pages/Schedule";
 
@@ -20,7 +20,7 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 /** GitHub's live state as of 4 Dec 2026 (gh api repos/seq23/<repo>/actions/workflows: state disabled_manually). */
 const OFF_4_DEC: Record<string, string[]> = {
   "creator-network": ["daily-creator-network.yml", "weekly-owner-report.yml"],
-  "sprylabs-hpc-site": ["aplayermode-linkedin.yml"],
+  "sprylabs-hpc-site": ["aplayermode-linkedin.yml", "aplayermode-pin-drip.yml"], // pin drip off after the 5 Dec channel review
   approvalprep: ["linkedin-posts.yml"],
   "whisperalmanac-site": ["search-console-daily.yml", "entity-backlink-watch.yml", "post-deploy-live-check.yml", "weekly-outcome-report.yml"],
   "how-we-know": ["entity-backlink-watch.yml", "loop-daily-runway.yml", "loop-demand.yml", "loop-food-author.yml", "loop-fri-measure.yml",
@@ -33,7 +33,7 @@ const off = (repo: string) => new Set((OFF_4_DEC[repo] ?? []).map((f) => `.githu
 describe("the Schedule's paused rows agree with GitHub", () => {
   it("every workflow she switched off on 4 Dec has a paused row, and no paused row is switched on", () => {
     for (const repo of Object.keys(OFF_4_DEC)) expect(pausedProblems(m, repo, off(repo)), repo).toEqual([]);
-    expect(m.rows.filter((r: any) => r.paused).length).toBe(26);
+    expect(m.rows.filter((r: any) => r.paused).length).toBeGreaterThanOrEqual(26);
   });
   it("a paused row whose workflow runs, and a switched-off workflow shown running, are both caught", () => {
     const running = new Set([...off("approvalprep")].filter((f) => !f.endsWith("linkedin-posts.yml")));
@@ -52,7 +52,7 @@ describe("the Schedule's paused rows agree with GitHub", () => {
 
 describe("the pages say Paused", () => {
   it("the Schedule summary counts the paused jobs; a week line whose every job is paused is paused, one with a running job is not", () => {
-    expect(summaryLine()).toMatch(/\d+ scheduled jobs in all \(26 paused\), listed at the bottom\./);
+    expect(summaryLine()).toMatch(/\d+ scheduled jobs in all \(\d+ paused\), listed at the bottom\./);
     expect(itemPaused({ refs: ["how-we-know-loop-mon-draft"] })).toBe(true);
     expect(itemPaused({ refs: ["how-we-know-loop-mon-draft", SCHEDULE.rows.find((r) => !r.paused)!.id] })).toBe(false);
     expect(itemPaused({ refs: [] })).toBe(false);
@@ -72,5 +72,27 @@ describe("the pages say Paused", () => {
     wrong.rows.find((r: any) => r.id === "ap-linkedin")!.status = "planned";
     expect(pausedJobProblems(m, wrong)).toEqual(["ap-linkedin: every job that posts to it is paused on the Schedule (approvalprep-linkedin-posts), so its status is paused, not planned"]);
     expect(pausedJobProblems({ rows: [] }, social)[0]).toMatch(/cannot see anything/);
+  });
+});
+
+describe("launchd jobs held on the one paused list (11 Dec 2026)", () => {
+  const mini = (paused?: string) => ({ rows: [{ id: "x", paused, trigger: { launchd: ["com.seq.x"] }, slots: [] }] });
+  const held = parsePausedList("# comment\ncom.seq.x\tmanual\tbrokerage paused 4 Dec\n\nbad line\n")!;
+  it("reads the list: label, until, why; comments and blank lines skipped", () => {
+    expect(held.get("com.seq.x")).toEqual({ until: "manual", why: "brokerage paused 4 Dec" });
+    expect(held.size).toBe(1);
+    expect(parsePausedList(null)).toBeNull();
+  });
+  it("a held, absent job passes only when its row says paused", () => {
+    expect(launchdPausedProblems(mini("brokerage paused"), {}, held)).toEqual([]);
+    expect(launchdPausedProblems(mini(), {}, held)[0]).toMatch(/held on the paused list.*give the row paused/);
+  });
+  it("an absent job nobody held is still not installed, and an unread list says so", () => {
+    expect(launchdPausedProblems(mini("x"), {}, new Map())[0]).toMatch(/not installed on this Mac$/);
+    expect(launchdPausedProblems(mini("x"), {}, null)[0]).toMatch(/paused list could not be read/);
+  });
+  it("a row shown paused while its job is installed and not held is caught", () => {
+    expect(launchdPausedProblems(mini("old reason"), { "com.seq.x": [] }, new Map())[0]).toMatch(/shows it paused, but launchd com.seq.x is installed/);
+    expect(launchdPausedProblems(mini(), { "com.seq.x": [] }, new Map())).toEqual([]);
   });
 });

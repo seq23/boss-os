@@ -324,7 +324,7 @@
       "business": "porch-and-party",
       "owner": "Camille · your morning email",
       "result": "Views and saves per clip, then requests from social",
-      "jobs": [],
+      "jobs": ["creator-studios-pnp-ledger"],
       "start": null,
       "startWhen": {
         "label": "Instagram and TikTok posting starts",
@@ -2467,7 +2467,7 @@
       "business": "spry",
       "owner": "Noelle · the daily business loop",
       "result": "Assessment and engagement requests through the site form",
-      "jobs": [],
+      "jobs": ["wkys-search-loop"],
       "start": "2026-12-04",
       "kit": "wkys",
       "first": {
@@ -2506,6 +2506,42 @@
     }
   ],
   "exempt": {
+    "briefing-832-proof": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "pbs-fill-pace": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "resume-paused": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-vendor-prices-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-writer-live-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "west-peek-os-ci-nightly": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "local-guides-generator-town-page-filter-yearly": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "dailystory-discount-live-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "sprylabs-hpc-site-apm-store-live": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "dream-wedding-builder-email-health": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."

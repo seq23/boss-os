@@ -709,7 +709,7 @@
       "handle": "aplayermode",
       "url": "https://www.pinterest.com/aplayermode/",
       "account_email": "personal — move",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
         "what": "Pinterest auto-publish reads /pinfeed.xml and 4 board feeds built from the pin queue.",
@@ -1001,7 +1001,7 @@
       "handle": "@whisperalmanac",
       "url": "https://www.youtube.com/@whisperalmanac",
       "account_email": "personal — move",
-      "status": "planned",
+      "status": "paused",
       "posts": {
         "by": "job",
         "what": "The Mac's night batch renders the whispered episodes in her cloned voice, uploads them and schedules Shorts cut from each.",
