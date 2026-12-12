@@ -376,6 +376,8 @@
         "com.seq.pr-watch",
         "com.seq.agent-search-guard",
         "com.seq.skill-check",
+        "com.seq.claude-scout",
+        "com.seq.skills-quarterly",
         "com.seq.lessons-adopt",
         "com.seq.chatgpt-searches",
         "com.seq.token-report"

@@ -568,6 +568,8 @@
     "ai-search-week": {"owner": "Toni", "kind": "plumbing"},
     "agent-search-guard": {"owner": "Toni", "kind": "plumbing"},
     "skill-check": {"owner": "Zora", "kind": "plumbing"},
+    "claude-scout": {"owner": "Zora", "kind": "plumbing"},
+    "skills-quarterly": {"owner": "Zora", "kind": "plumbing"},
     "lessons-adopt": {"owner": "Zora", "kind": "plumbing"},
     "ai-visibility": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "AI visibility search sources"}, "handled": {"count": "unavailable", "evidence": "Per-query review receipt"}},
     "archive-audit": {"owner": "Zora", "kind": "plumbing"},
@@ -1923,6 +1925,53 @@
       },
       "output": {
         "metric": "skill asks checked",
+        "floor": 1,
+        "runs": 1
+      },
+      "macWindow": "HEAVY"
+    },
+    {
+      "id": "claude-scout",
+      "name": "Weekly Claude scout",
+      "what": "Reads the public Claude release notes, Anthropic's Claude Code, Agent SDK, skills and plugin repos, and new community Claude skill and agent repos; drops anything already on Saved Links Review, in the repo library or carded before; and writes one card per new find (use, already have, watch or skip, with why and how it applies) for the coordinator to publish. A stop opens one seq-bin issue.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "sun 22:00"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "launchd": [
+          "com.seq.claude-scout"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A week with no new Claude release, skill or repo writes no card by design; the OUTPUT line counts finds examined and cards written, and every source unread is a NAMED STOP (exit 75) with an issue."
+      },
+      "macWindow": "HEAVY"
+    },
+    {
+      "id": "skills-quarterly",
+      "name": "Quarterly skills check",
+      "what": "On 1 Jan, 1 Apr, 1 Jul and 1 Oct (launchd gates the month; the slot shows the 1st), proposes keep or replace for every skill and any skill to add, from skill loads, the weekly skill check, Anthropic's official skills and the quarter's scout cards, for her monthly review; it files one seq-bin issue and never edits a skill.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "day1 01:00"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "launchd": [
+          "com.seq.skills-quarterly"
+        ]
+      },
+      "output": {
+        "metric": "skills judged",
         "floor": 1,
         "runs": 1
       },
