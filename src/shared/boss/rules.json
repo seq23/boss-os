@@ -197,7 +197,7 @@
    "enforce": [
     {
      "by": "code",
-     "where": "~/bin/brief-gate.mjs",
+     "where": "~/bin/pov-gates.mjs",
      "marker": "export const povProblem"
     }
    ]
@@ -209,8 +209,8 @@
    "enforce": [
     {
      "by": "code",
-     "where": "~/bin/brief-gate.mjs",
-     "marker": "CUSTOMER POV (her ask 4 Dec 2026"
+     "where": "~/bin/pov-gates.mjs",
+     "marker": "export const customerPovProblem"
     }
    ]
   },
@@ -780,12 +780,17 @@
   {
    "id": "map-and-brains",
    "checkpoint": "always",
-   "rule": "The business map says what is live, paused, parked or off, and who buys; read the business's brain before work on it and the risk brain before outreach, claims, pages, data, payments or anything legal-adjacent. New facts go into the brain via PUT /api/boss/brains/<slug>.",
+   "rule": "The business map says what is live, paused, parked or off, and who buys; nothing is planned or built for a paused or parked business until she says go (her words 11 Dec 2026: \"my YT channels were getting an overhaul and those are all parked\"); read the business's brain before work on it and the risk brain before outreach, claims, pages, data, payments or anything legal-adjacent. New facts go into the brain via PUT /api/boss/brains/<slug>.",
    "enforce": [
     {
      "by": "code",
      "where": "scripts/brains/map-check.mjs",
      "marker": "map-check"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "parkedProblem"
     },
     {
      "by": "model"
