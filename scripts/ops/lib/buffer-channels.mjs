@@ -2,7 +2,7 @@
  * THE BUFFER DRIFT GUARD (owner, 18 Nov 2026: "we need to make sure we have a table of all accounts and
  * which buffers they are in"). The Accounts map's Buffer rows (buffer-*) say which channels sit in which
  * Buffer; this reads every Buffer's live channels, one GraphQL query per vault key (read-only), and names
- * every difference. Runs weekly inside the Sunday cohesion check (scripts/brains/cohesion-check.mjs
+ * every difference. Runs weekly inside the Sunday cohesion check (scripts/ops/cohesion-check.mjs
  * runMapChecks, under vault:run so the keys are in the environment); `npm run buffer:check` by hand.
  * RULE 0: a key that could not be read is a problem by name, and zero channels read in all is a NAMED STOP.
  */

@@ -33,7 +33,7 @@ describe("the growth playbook", () => {
     expect(compare(f)).toBe("differs");
   });
   it("the cohesion check regenerates a drifted copy (and only reports on a dry run)", async () => {
-    const { runChecks } = await import("../scripts/brains/cohesion-check.mjs");
+    const { runChecks } = await import("../scripts/ops/cohesion-check.mjs");
     const home = mkdtempSync(join(tmpdir(), "home-"));
     const f = join(home, ".claude", "skills", "growth-director", "SKILL.md");
     mkdirSync(join(home, ".claude", "skills", "growth-director"), { recursive: true });
@@ -48,7 +48,7 @@ describe("the growth playbook", () => {
     expect(real.unchecked).not.toContain("the growth playbook skill");
   });
   it("a copy it cannot write is named in unchecked, never counted as clean (rule 0)", async () => {
-    const { runChecks } = await import("../scripts/brains/cohesion-check.mjs");
+    const { runChecks } = await import("../scripts/ops/cohesion-check.mjs");
     const home = mkdtempSync(join(tmpdir(), "home-"));
     // A FILE where the skills directory should be: the check cannot read or write the copy.
     mkdirSync(join(home, ".claude"), { recursive: true });

@@ -11,7 +11,7 @@ import { allBrains, currentCohesion, recordMacCohesion, listEntry, oneBrain, rev
  *   GET  /                      every brain: slug, title, updated_at, missing_count, stale (90+ days)
  *   GET  /scoreboard            one row per tracked metric from each Numbers table; "not tracked yet" otherwise
  *   GET  /cohesion              this week's Monday check: one line for the whole setup
- *   POST /cohesion/mac          what the Mac's Monday check found (scripts/brains/cohesion-check.mjs)
+ *   POST /cohesion/mac          what the Mac's Monday check found (scripts/ops/cohesion-check.mjs)
  *   GET  /:slug                 one brain, whole, with its sections
  *   PUT  /:slug                 { body_md } or { section, text } (+ note) — records a revision
  *   GET  /:slug/revisions       its history, newest first

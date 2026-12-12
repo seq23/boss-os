@@ -2198,3 +2198,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 /* Agents measured (11 Dec 2026): what a seat owes, one line each. */
 .agent-owes { margin: 6px 0 0; padding-left: 18px; font-size: 14px; color: var(--muted); }
 .agent-owes li { margin: 2px 0; overflow-wrap: anywhere; }
+/* The office's email and owes rows (12 Dec 2026): two calm lines in the office head, wrapping at 320 px. */
+.office-email a { overflow-wrap: anywhere; color: var(--gold-deep); font-weight: 600; text-underline-offset: 2px; }
+.office-owes { margin: 2px 0 0; font-size: 14px; }
+.office-owes summary { cursor: pointer; overflow-wrap: anywhere; }

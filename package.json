@@ -43,7 +43,7 @@
     "accounts:check": "node scripts/ops/accounts-plan-check.mjs",
     "succession:build": "node scripts/ops/succession-book.mjs",
     "validators:matrix": "node scripts/ops/validator-matrix.mjs",
-    "brains:cohesion": "bash scripts/ops/self-update-checkout.sh && node scripts/brains/cohesion-check.mjs",
+    "brains:cohesion": "bash scripts/ops/self-update-checkout.sh && node scripts/ops/cohesion-check.mjs",
     "brains:t2r-numbers": "bash scripts/ops/self-update-checkout.sh && node scripts/brains/t2r-numbers.mjs",
     "validate:migrations-keep-data": "node scripts/validate/migrations-keep-their-data.mjs && node scripts/validate/migrations-keep-their-data.mjs --self-test",
     "validate:keys-on-main": "node scripts/validate/keys-stay-on-main.mjs && node scripts/validate/keys-stay-on-main.mjs --self-test",

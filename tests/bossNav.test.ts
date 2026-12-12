@@ -81,7 +81,7 @@ describe("the page's order (items 5, 6, 16)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
   it("has one Back of its own, at the top, and hides Give-a-task on Simone's page", () => {
-    expect(body.match(/\{back\}/g)?.length).toBe(2); // the loading state and the page, never twice on one screen
+    expect(body.match(/\{back\}/g)?.length).toBe(3); // the loading state, a retired seat (12 Dec 2026) and the page, never twice on one screen
     expect(body).toMatch(/e\.id !== "emp_chief" && \(\s*<section className="panel" data-testid="employee-tell-simone"/);
   });
   it("Noelle's page links once to How Noelle works, right under All plays, in a new tab", () => {
