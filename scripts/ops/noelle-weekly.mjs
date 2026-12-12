@@ -6,6 +6,8 @@
  *   week [--date YYYY-MM-DD] [--dry-run]  the Sunday run: the focus check (focus.mjs), then every focus business and
  *                                    every autopilot business a trigger stepped in (noelle.sh, weekly mode)
  *   reply --subject <s> --body-file <f> [--date D] --out <dir>   her reply to a card, filed into a draft copy
+ *   launch [--date YYYY-MM-DD] [--dry-run] [--out <dir>]   her first run after she is switched on (task 47): the spry
+ *                                    brain's launch-day list becomes plan items she brings to Sequoia, and one card
  *
  * --dry-run writes nothing live: the scorecard, the draft, every panel pass, the decided plan, the playbook edit (on a
  * copy of the brain) and the card go to --out. --send-test (dry run only) sends the card to her, marked TEST.
@@ -24,6 +26,7 @@ import {
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
+import { launchDayLines, launchPlanItems, launchCard, LAUNCH_MARK } from "../../src/shared/boss/growth/launchDay.mjs";
 import { weeklyFocusCheck, focusConfigProblems, focusLine, readJudge, JUDGE_SCHEMA } from "../../src/shared/boss/growth/focus.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -519,8 +522,60 @@ async function liveDeps(a, business) {
   };
 }
 
+/**
+ * LAUNCH DAY (task 47): once, on her first run after she is switched on. Reads the spry brain (live from Boss OS; the
+ * ~/Brains copy only when Boss OS cannot be read, and says so), turns every launch-day line into a plan item for Sequoia,
+ * publishes them (POST /noelle/plan) and sends her ONE card, then writes the mark so it never runs twice. A dry run
+ * publishes, sends and marks nothing: it writes the items and the card to `out`. Rule 0: no list, no items or a failed
+ * publish is a NAMED STOP and no mark, so the next run tries again.
+ * deps: { spryMd, source, day, dry, post, send, markPath, out }
+ */
+export async function runLaunch(deps) {
+  const { spryMd, day, dry = true, markPath } = deps;
+  if (!dry && markPath && existsSync(markPath)) return { line: `WAIT launch-day list already read (${markPath})`, done: 0 };
+  if (!spryMd) return { stop: "NAMED STOP [LAUNCH_BRAIN_UNREAD] the spry brain could not be read, so the launch-day list was not read" };
+  const r = launchDayLines(spryMd);
+  if (r.error) return { stop: r.error };
+  const week = weekOf(day);
+  const items = launchPlanItems({ lines: r.lines, day, week });
+  const card = launchCard({ items, day, test: dry });
+  const lines = [`launch-day list read from ${deps.source ?? "the spry brain"}: ${items.length} line(s) -> ${items.length} plan item(s) for Sequoia`];
+  if (dry) {
+    if (deps.out) { mkdirSync(deps.out, { recursive: true }); writeFileSync(join(deps.out, "launch-items.json"), JSON.stringify({ week, items }, null, 2)); writeFileSync(join(deps.out, "launch-card.json"), JSON.stringify(card, null, 2)); lines.push(`dry run: items and card written to ${deps.out}; nothing published, sent or marked`); }
+    return { lines, items, card, done: items.length };
+  }
+  let saved;
+  try { saved = await deps.post("/plan", { week, items }); }
+  catch (e) { return { stop: `NAMED STOP [LAUNCH_PLAN_UNSAVED] the launch-day plan items were not published (${clip(e?.message ?? e, 160)}); she tries again next run`, lines }; }
+  lines.push(`plan: ${saved?.saved ?? items.length} item(s) published for week ${week}`);
+  lines.push(`card: ${deps.send ? await deps.send(card) : "no sender"}`);
+  mkdirSync(dirname(markPath), { recursive: true }); writeFileSync(markPath, JSON.stringify({ day, items: items.length, at: Date.now() }));
+  return { lines, items, card, done: items.length };
+}
+
 async function main() {
   const [cmd, ...a] = process.argv.slice(2);
+  if (cmd === "launch") {
+    const dry = a.includes("--dry-run");
+    const day = arg(a, "--date") ?? centralToday();
+    let spryMd = await liveBrainMd("spry"), source = "the spry brain (live, Boss OS)";
+    if (!spryMd) { try { spryMd = readFileSync(join(BRAINS(), "spry.md"), "utf8"); source = "the spry brain (~/Brains copy: Boss OS could not be read)"; } catch { spryMd = null; } }
+    const markPath = join(homedir(), ".boss-os", "noelle", LAUNCH_MARK);
+    const { bossMachine } = dry ? {} : await import("./noelle.mjs");
+    const api = dry ? null : bossMachine();
+    const send = dry ? null : async (c) => {
+      const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
+      const { OWNER_TO } = await import("./lib/duty-kit.mjs");
+      const [noelle] = sendersFor("Noelle");
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: `noelle-launch:${day}` });
+      return `${res.status} ${res.ok ? "sent" : "not sent"}`;
+    };
+    const r = await runLaunch({ spryMd, source, day, dry, markPath, out: arg(a, "--out") ?? (dry ? join(homedir(), ".boss-os", "noelle", "launch-dry") : null), post: (p, b) => api("POST", p, b), send });
+    for (const l of r.lines ?? []) console.log(l);
+    if (r.stop) { console.log(r.stop); process.exitCode = 3; return; }
+    console.log(r.line ?? `OUTPUT: ${r.done} done - launch-day plan item(s) ${dry ? "built (dry run)" : "published for Sequoia"}`);
+    return;
+  }
   if (cmd === "run" || cmd === "week") {
     if (cmd === "run" && (!a[0] || a[0].startsWith("--"))) throw new Error("NAMED STOP [USAGE] run <business> [--dry-run] …");
     let plan = [{ key: a[0], focus: FOCUS.includes(a[0]), line: FOCUS.includes(a[0]) ? "one of your focus businesses; this run was started by hand" : "on autopilot; this run was started by hand, not by a trigger" }];
@@ -579,7 +634,7 @@ async function main() {
     console.log(`OUTPUT her reply filed as ${c.label}'s newest note (draft copy of the ${c.brain} brain${e.already ? ", already there" : ""})`);
     return;
   }
-  throw new Error("NAMED STOP [USAGE] run <business> | week | reply");
+  throw new Error("NAMED STOP [USAGE] run <business> | week | reply | launch");
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

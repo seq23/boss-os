@@ -61,12 +61,12 @@ describe("the map covers everything that reads it", () => {
     expect(pausedBy("scorecard", "fund-lp-drip")).toBeNull();
   });
 
-  it("holds her 4 Dec rulings: brokerage paused to The Table (11 Dec), KET parked, Noelle off until her 11 Dec launch, security off", () => {
+  it("holds her 4 Dec rulings: brokerage paused to The Table (11 Dec), KET parked, Noelle off with no date (she launches her when she is ready, 11 Dec), security off", () => {
     expect(findEntry("brokerage")).toMatchObject({ status: "paused", until: "2026-12-11" });
     expect(findEntry("brokerage")!.trigger).toMatch(/The Table/);
     expect(findEntry("8Raise")!.key).toBe("brokerage");
     expect(findEntry("ket")).toMatchObject({ status: "parked", until: "2026-12-11" });
-    expect(findEntry("noelle")).toMatchObject({ status: "off", until: "2026-12-11" });
+    expect(findEntry("noelle")).toMatchObject({ status: "off", until: null }); // her words 11 Dec 2026: "then i can just launch her when im ready"
     expect(findEntry("security-redo")).toMatchObject({ status: "off" });
     expect(findEntry("how-we-know")!.status).toBe("paused");
     expect(findEntry("whisper-almanac")!.status).toBe("paused");
@@ -94,9 +94,10 @@ describe("the readers take the map's word, with nothing hard-coded beside it", (
     expect(pausedSections(MORNING_SECTION_SPECS, withStatus("porch-and-party", "paused")).has("deals")).toBe(true);
   });
 
-  it("morning email: The Table and Noelle launch day put the map's question in Decide, and no other day does", () => {
+  it("morning email: The Table puts the map's question in Decide on its day, no other day does, and Noelle never nags (no date)", () => {
     const table = mapLinesFor("2026-12-11").map((l) => l.key);
-    expect(table).toEqual(expect.arrayContaining(["brokerage", "ket", "noelle"])); // 11 Dec 2026 is a Friday
+    expect(table).toEqual(expect.arrayContaining(["brokerage", "ket"])); // 11 Dec 2026 is a Friday
+    expect(table).not.toContain("noelle");
     expect(mapLinesFor("2026-12-10")).toEqual([]);
     expect(mapLinesFor("2026-12-04").map((l) => l.key)).toEqual([]); // her 5 Dec ruling: no Friday ask; Noelle launches 11 Dec
     expect(mapLinesFor("2026-12-14").map((l) => l.key)).toEqual(expect.arrayContaining(["brokerage", "ket"]));

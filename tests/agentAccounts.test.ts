@@ -1,12 +1,12 @@
 /** Each agent's signed-in browser (her ask 9 Dec 2026): the accounts list, the sign-in judge, the sign-in window, Noelle's web verb. */
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain .mjs
 import { CHROME, accountFor, agentBrowser, judgeAccount, signinWindow, signedOutStop } from "../scripts/ops/lib/agent-accounts.mjs";
 // @ts-expect-error plain .mjs
-import { parseWeb, runWeb } from "../scripts/ops/noelle-web.mjs";
+import { parseWeb } from "../scripts/ops/noelle-web.mjs";
 // @ts-expect-error plain .mjs
 import { VERBS, plan } from "../scripts/ops/noelle-broker.mjs";
 // @ts-expect-error plain .mjs
@@ -15,9 +15,11 @@ import { FILE_ARGS } from "../scripts/ops/noelle-broker-client.mjs";
 const later = Math.floor(Date.now() / 1000) + 3600;
 
 describe("the accounts each agent signs into", () => {
-  it("Simone has her Google (Calendar, Gmail); Noelle only what no API reaches (her ruling 9 Dec 2026: Buffer and studio apps cover the rest)", () => {
+  it("Simone has her Google (Calendar, Gmail); Noelle none: her numbers come by API (her words 11 Dec 2026: \"why does she need to sign in to pintereest\")", () => {
     expect(agentBrowser("simone").accounts.map((a: { id: string }) => a.id)).toEqual(["google"]);
-    expect(agentBrowser("noelle").accounts.map((a: { id: string }) => a.id)).toEqual(["pinterest", "youtube-studio"]);
+    expect(agentBrowser("noelle").accounts).toEqual([]);
+    expect(accountFor("noelle", "https://www.pinterest.com/business/hub/")).toBeNull();
+    expect(accountFor("noelle", "https://studio.youtube.com/")).toBeNull();
     for (const name of ["simone", "noelle"]) for (const a of agentBrowser(name).accounts) {
       expect(a.signIn, a.id).toMatch(/^https:\/\//);
       expect(a.hosts.length, a.id).toBeGreaterThan(0);
@@ -37,9 +39,7 @@ describe("the accounts each agent signs into", () => {
     expect(judgeAccount(g, { url: "https://calendar.google.com/calendar/r", cookies: [] }).state).toBe("signed_out");
     expect(judgeAccount(g, { url: "https://calendar.google.com/calendar/r", cookies: [{ ...sid, expires: 1000 }] }).state).toBe("signed_out");
     expect(judgeAccount(g, { url: "https://calendar.google.com/calendar/r", cookies: [{ ...sid, domain: ".notgoogle.com" }] }).state).toBe("signed_out");
-    const p = agentBrowser("noelle").accounts[0]!;
-    expect(judgeAccount(p, { url: "https://www.pinterest.com/business/hub/", cookies: [{ name: "_auth", domain: ".pinterest.com", value: "0", expires: later }] }).state).toBe("signed_out");
-    expect(signedOutStop("noelle", p)).toMatch(/NAMED STOP \[ACCOUNT_SIGNED_OUT\].*npm run browser:signin -- noelle.*pinterest\.com\/login/);
+    expect(signedOutStop("simone", g)).toMatch(/NAMED STOP \[ACCOUNT_SIGNED_OUT\].*npm run browser:signin -- simone/);
   });
 
   it("her sign-in window is plain Chrome on the agent's profile, one tab per account not yet signed in, and closes itself when all are in", async () => {
@@ -74,24 +74,9 @@ describe("Noelle's web verb", () => {
     expect(plan("web", ["pinterest", "/inbox/x/steps.json"])).toEqual(["node", ["scripts/ops/noelle-web.mjs", "pinterest", "/inbox/x/steps.json"], expect.any(String)]);
   });
 
-  it("refuses an unknown account, a bad steps file, too many steps, and a page of another account", () => {
+  it("with no signed-in accounts, every account is refused before any page opens (Pinterest included)", () => {
     expect(parseWeb("myspace", "[]")).toMatchObject({ code: 2, out: expect.stringContaining("WEB_ACCOUNT") });
-    expect(parseWeb("pinterest", "not json")).toMatchObject({ out: expect.stringContaining("WEB_STEPS") });
-    expect(parseWeb("pinterest", JSON.stringify(Array(21).fill({ action: "read" })))).toMatchObject({ out: expect.stringContaining("WEB_STEPS") });
-    expect(parseWeb("pinterest", JSON.stringify([{ action: "open", url: "https://studio.youtube.com/" }]))).toMatchObject({ out: expect.stringContaining("WEB_OTHER_ACCOUNT") });
-    expect(parseWeb("pinterest", JSON.stringify([{ action: "open", url: "https://www.pinterest.com/business/hub/" }]))).toMatchObject({ account: { id: "pinterest" } });
-  });
-
-  it("a stop ends the run with its named stop and the link for her; exit is never 0", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "noelle-web-"));
-    const file = join(dir, "steps.json");
-    writeFileSync(file, JSON.stringify([{ action: "open", url: "https://www.pinterest.com/business/hub/" }, { action: "read" }]));
-    let closed = false;
-    const browser = { handle: async () => ({ ok: false, code: "BROWSER_STOP", stop: "SIGNED_OUT", url: "https://www.pinterest.com/login/", tell_sequoia: "signed out: https://www.pinterest.com/login/" }), close: async () => { closed = true; } };
-    const r = await runWeb(["pinterest", file], { browser } as never);
-    expect(r.code).toBe(2);
-    expect(r.out).toMatch(/NAMED STOP \[SIGNED_OUT\] step 1: .*pinterest\.com\/login/);
-    expect(r.out).toMatch(/OUTPUT 0$/);
-    expect(closed).toBe(true);
+    expect(parseWeb("pinterest", JSON.stringify([{ action: "open", url: "https://www.pinterest.com/business/hub/" }]))).toMatchObject({ code: 2, out: expect.stringContaining("WEB_ACCOUNT") });
+    expect(parseWeb("youtube-studio", "[]")).toMatchObject({ code: 2, out: expect.stringContaining("WEB_ACCOUNT") });
   });
 });

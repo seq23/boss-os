@@ -273,7 +273,7 @@ export function readsText({ context, reads, calendar, plan = null }) {
   if (plan) {
     out.push("## This week's published plan (respect STOPPED items and OWNER NOTEs; transition via PATCH /noelle/plan/:id/state)", planText(plan), "");
   }
-  out.push("## Sources", untrusted("sources", Object.entries(reads).map(([id, r]) => `- ${id}: ${r.error ? `NOT READ (${clip(r.error, 150)})` : `read ${r.at ?? ""}${r.rows != null ? `, ${r.rows} rows` : ""}`}`).slice(0, 60).join("\n")), "");
+  out.push("## Sources", untrusted("sources", Object.entries(reads).map(([id, r]) => `- ${id}: ${r.error ? `NOT READ (${clip(r.error, 150)})` : `read ${r.at ?? ""}${r.rows != null ? `, ${r.rows} rows` : ""}${r.line ? `: ${clip(r.line, 200)}` : ""}`}`).slice(0, 60).join("\n")), "");
   out.push("## Queues (business:channel → posts scheduled ahead)");
   out.push(untrusted("queues", Object.keys({ ...calendar.queues, ...calendar.unread }).sort().map((k) => `- ${k}: ${k in calendar.queues ? `${calendar.queues[k]} (${(calendar.days?.[k] ?? []).length} days)` : `NOT READ: ${calendar.unread[k]}`}`).join("\n")));
   out.push("", "## Did not publish (P&P Studio; fix or re-queue these first)", (calendar.missed ?? []).length ? untrusted("studio-missed", calendar.missed.slice(0, 10).map((m) => `- ${clip(missedLine(m), 220)}`).join("\n")) : "- none");
@@ -304,6 +304,12 @@ async function cmdReads(dir) {
     const wake = JSON.parse(readFileSync(wakePath, "utf8"));
     writeFileSync(wakePath, JSON.stringify({ ...wake, monthly }));
   }
+  // Her Pinterest and YouTube numbers by API, never a browser sign-in (task 47): "not connected" until Sequoia's one
+  // consent click each, "not read: <why>" on a failure, never 0 (lib/growth-numbers.mjs).
+  const { readGrowthNumbers } = await import("./lib/growth-numbers.mjs");
+  const numbers = await readGrowthNumbers({ env: process.env, fetchImpl: fetch, today: context.today });
+  reads.pinterest_numbers = numbers.pinterest.status === "ok" ? { line: numbers.pinterest.line } : { error: numbers.pinterest.line };
+  reads.youtube_numbers = numbers.youtube.status === "ok" ? { line: numbers.youtube.line } : { error: numbers.youtube.line };
   const reviewBrief = monthly ? `## Monthly review due\n\nUse the monthly review instructions in your charter. Date: ${monthly.day}. Businesses: ${monthly.businesses.join(", ")}.` : "";
   // Her run folder is hers to write, so a name there may be a link she planted: never written through (writeRunFile).
   writeRunFile(dir, "today.md", [reviewBrief, readsText({ context, reads, calendar, plan })].filter(Boolean).join("\n\n"));

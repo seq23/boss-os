@@ -69,7 +69,7 @@ describe("owner requests and approved decisions tracking", () => {
   it("fails when a tracking row disagrees with its source state or date, or the generated status file is stale", () => {
     const { sources, openLoopsFile, statusMarkdown } = loadAll();
     const badState = JSON.parse(JSON.stringify(openLoopsFile));
-    badState.rows.find((r: any) => r.id === "full-agents:noelle:signed_in_browser").state = "applied";
+    badState.rows.find((r: any) => r.id === "full-agents:simone:signed_in_browser").state = "applied";
     expect(ownerRequestsProblems(sources, badState).some((p) => p.includes("STATE_MISMATCH"))).toBe(true);
 
     const stale = statusMarkdown.replace("Total tracked items:", "Total items:");

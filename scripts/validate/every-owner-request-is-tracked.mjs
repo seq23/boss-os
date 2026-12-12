@@ -96,7 +96,7 @@ function selfTest() {
   check(
     "marking a missing full-agent capability as applied in open-loops.json fails",
     (s) => {
-      const row = s.openLoopsFile.rows.find((r) => r.id === "full-agents:noelle:signed_in_browser");
+      const row = s.openLoopsFile.rows.find((r) => r.id === "full-agents:simone:signed_in_browser");
       row.state = "applied";
     },
     "STATE_MISMATCH",
@@ -112,7 +112,7 @@ function selfTest() {
   check(
     "mismatched Open Loops ID fails",
     (s) => {
-      const row = s.openLoopsFile.rows.find((r) => r.id === "full-agents:noelle:signed_in_browser");
+      const row = s.openLoopsFile.rows.find((r) => r.id === "full-agents:simone:signed_in_browser");
       row.loop = "zzzzzz";
     },
     "LOOP_MISMATCH",

@@ -120,7 +120,7 @@ describe("the tag routes and the sender authorises", () => {
     expect(res).toMatchObject({ outcome: "SIMONE_QUEUED", employeeId: SIMONE });
     const call = (await claimSimone(env))!;
     expect(call.id).toBe(res.taskId);
-    expect(call.message.context).toMatch(new RegExp(`^Desk note: Sent to ${to}, which was ${old.name}'s desk; it folded into Noelle \\(Director of Growth\\)\\. Noelle is off until Fri 11 Dec 2026 — her launch day, so Simone \\(Chief of Staff\\) has it`));
+    expect(call.message.context).toMatch(new RegExp(`^Desk note: Sent to ${to}, which was ${old.name}'s desk; it folded into Noelle \\(Director of Growth\\)\\. Noelle is off until you switch her on, so Simone \\(Chief of Staff\\) has it`));
   });
 
   it("REFUSES a stranger who types a perfect tag, and creates no work", async () => {

@@ -26,43 +26,8 @@
     },
     "noelle": {
       "profile": "noelle-web",
-      "accounts": [
-        {
-          "id": "pinterest",
-          "label": "Pinterest business (analytics for the pin feeds; no Pinterest API key)",
-          "signIn": "https://www.pinterest.com/login/",
-          "home": "https://www.pinterest.com/business/hub/",
-          "proof": "https://www.pinterest.com/business/hub/",
-          "hosts": [
-            "www.pinterest.com",
-            "pinterest.com",
-            "analytics.pinterest.com",
-            "ads.pinterest.com"
-          ],
-          "signedOut": "/login|/signup",
-          "authCookie": {
-            "domain": "pinterest.com",
-            "name": "_auth",
-            "value": "1"
-          }
-        },
-        {
-          "id": "youtube-studio",
-          "label": "YouTube Studio (How We Know, Whisper Almanac: analytics and comments; the only YouTube key reads public data)",
-          "signIn": "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fstudio.youtube.com%2F",
-          "home": "https://studio.youtube.com/",
-          "proof": "https://studio.youtube.com/",
-          "hosts": [
-            "studio.youtube.com",
-            "www.youtube.com"
-          ],
-          "signedOut": "accounts\\.google\\.com|/ServiceLogin",
-          "authCookie": {
-            "domain": "google.com",
-            "name": "SID"
-          }
-        }
-      ]
+      "accounts": [],
+      "_why_none": "No signed-in accounts (her words 11 Dec 2026: \"why does she need to sign in to pintereest\"): her Pinterest and YouTube numbers come by API (scripts/ops/lib/growth-numbers.mjs), her posts by API (Buffers, pin feeds, her alias LinkedIn key)."
     }
   }
 }

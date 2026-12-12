@@ -64,7 +64,7 @@
         { "path": "scripts/ops/noelle-browse.mjs", "shows": "OUTPUT 1 page read" },
         { "path": "scripts/ops/noelle-broker.mjs", "shows": "via: \"browse\"" }
       ] },
-      "signed_in_browser": { "state": "missing", "loop": "15s8rb", "due": "2026-12-11", "why": "built (her own profile noelle-web, noelle-tool web, npm run browser:signin -- noelle); waits on Sequoia's sign-ins, then a signed-in Pinterest or YouTube Studio read proves it; every other channel is reached by API (Buffers, P&P Studio, pin feeds), her ruling 9 Dec 2026",
+      "signed_in_browser": { "state": "her_ruling", "brain": "spry", "date": "2026-12-11", "words": "why does she need to sign in to pintereest", "note": "no signed-in browser for her numbers: Pinterest by API v5 and YouTube by the YouTube Analytics API (scripts/ops/lib/growth-numbers.mjs; one consent click each, scripts/ops/growth-consent.mjs); posting by API (Buffers, P&P Studio, pin feeds, her alias LinkedIn key: scripts/ops/noelle-linkedin.mjs)",
         "limits": [
           { "what": "Reddit replies: she presses Post herself", "brain": "spry", "date": "2026-11-29",
             "words": "we just pick a day for me to press post on all of them" }
@@ -80,8 +80,9 @@
       "shell": { "state": "have", "proof": [
         { "path": "scripts/ops/noelle-permissions.json", "shows": "\"allowUnsandboxedCommands\": false" }
       ] },
-      "schedule": { "state": "have", "note": "the schedule exists; she is off by her ruling until she switches her on", "proof": [
-        { "path": "scripts/ops/install-agent-launchd.sh", "shows": "com.seq.boss-noelle" }
+      "schedule": { "state": "have", "note": "the schedule exists; she is off (her switch, noelle_control on her page, reads stopped) until Sequoia switches her on; her first tick after that reads the launch-day list", "proof": [
+        { "path": "scripts/ops/install-agent-launchd.sh", "shows": "com.seq.boss-noelle" },
+        { "path": "scripts/ops/noelle.sh", "shows": "noelle-weekly.mjs launch" }
       ] },
       "memory": { "state": "have", "note": "writes her own Growth fields, Numbers and Open questions through brain-write; never Settled decisions", "proof": [
         { "path": "scripts/ops/noelle-broker.mjs", "shows": "\"brain-write\": { n: [3], files: [2], via: \"noelle\" }" },

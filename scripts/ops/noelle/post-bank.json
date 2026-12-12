@@ -1,0 +1,4 @@
+{
+  "about": "Noelle's LinkedIn post bank (task 47). Posts go out from her alias LinkedIn profile through its saved API key (scripts/ops/noelle-linkedin.mjs), one at a time, only when her switch reads run and every gate below is \"pass\". Each post: id, business (a business-map key), channel \"linkedin\", kind (post | article-slice), text (public words only: no customer, LP or client names), source (where it came from, such as the 100 Coffees essay), gates { panel, quality, buyer, legal } each \"pass\" | \"hold: <why>\" | \"not run\". Noelle fills it (WKYS posts two a week, the 100 Coffees essay sliced into three posts, second-brain article slices); it starts empty, which the poster reports as LINKEDIN_BANK_EMPTY, never a quiet pass.",
+  "posts": []
+}
