@@ -1169,7 +1169,7 @@
   {
    "id": "noelle-launch-list",
    "checkpoint": "always",
-   "rule": "While Noelle is off, any growth work I find or finish that she should own (accounts, posts, content and search rewrites, outreach, channel switch-ons) goes that turn on her launch-day list in the spry brain (Growth, \"Noelle launch day: pull this first\": business, what, where its facts live), never on Open Loops or my own build queue; on the day she is turned on, Noelle reads that list first and brings each item up herself (her words 11 Dec 2026: \"alot of this has a mechanism for her to take over or we are figuring out her overhaul pieces to make sure she takes over what she need to\").",
+   "rule": "While Noelle is off, any growth work I find or finish that she should own (accounts, posts, LinkedIn articles and drafts, content and search rewrites, outreach, review asks, channel switch-ons, growth items from her saved links), never handed to a peer session or parked as an Open Loops row, goes that turn on her launch-day list in the spry brain (Growth, \"Noelle launch day: pull this first\": business, what, where its facts live), never on Open Loops or my own build queue; on the day she is turned on, Noelle reads that list first and brings each item up herself (her words 11 Dec 2026: \"alot of this has a mechanism for her to take over or we are figuring out her overhaul pieces to make sure she takes over what she need to\"). (her words 11 Dec 2026: \"task 39 needs to give its work to noelle for when she launches ---thisis her purview\")",
    "enforce": [
     {
      "by": "model"
