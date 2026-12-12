@@ -34,7 +34,7 @@ INSERT OR IGNORE INTO standing_duties
   (id, name, employee_id, lane, local_hour, local_minute, timezone, cadence, weekday,
    next_due_at, executor, task_kind, task_title, task_input, success_criteria, suspended) VALUES
   ('duty_cohesion',
-   'Zora: the Sunday cohesion check (brains, rules and skills read against live code)',
+   'Brains, rules and skills read against live code every Sunday (the cohesion check)',
    'emp_knowledge', 'ops',
    18, 45, 'America/Chicago', 'weekly', 0,
    0, 'local_job', 'ops',
@@ -52,7 +52,7 @@ INSERT OR IGNORE INTO standing_duties
   (id, name, employee_id, lane, local_hour, local_minute, timezone, cadence, weekday,
    next_due_at, executor, task_kind, task_title, task_input, success_criteria, suspended) VALUES
   ('duty_succession_book',
-   'Zora: the monthly succession book (Scooter''s emergency book, rebuilt)',
+   'Scooter''s emergency book, rebuilt on the 1st (the succession book)',
    'emp_knowledge', 'ops',
    11, 10, 'America/Chicago', 'monthly', NULL,
    0, 'local_job', 'ops',
@@ -70,7 +70,7 @@ INSERT OR IGNORE INTO standing_duties
   (id, name, employee_id, lane, local_hour, local_minute, timezone, cadence, weekday,
    next_due_at, executor, task_kind, task_title, task_input, success_criteria, suspended) VALUES
   ('duty_rest_guard',
-   'Imani: the rest guard (her typing hours checked hourly from 12:50; one note on a 12-hour day)',
+   'Your typing hours checked hourly from 12:50, one gentle note on a 12-hour day (the rest guard)',
    'emp_practice', 'ops',
    12, 50, 'America/Chicago', 'daily', NULL,
    0, 'local_job', 'ops',
