@@ -1,6 +1,6 @@
 {
   "source": "seq23/west-peek-os src/shared/ai/modelOrder.json",
-  "commit": "2306ea814a1816ecc69042ed62254be943b64631",
+  "commit": "e1990ea6693b8f16992e7b3e47b1245f45169030",
   "modelOrder": {
     "$comment": "THE ONE CHAIN LIST FOR WEST PEEK OS (owner, 4 Dec 2026, model plan draft 3: \"ok yes go with draft 3\"). Read by src/shared/ai/seatOrder.ts (the Worker's router) and scripts/lib/model-roles.mjs (the Mac's job runner); nothing else holds an order. Work is placed by KIND (what it needs), never by which system it lives in. The one exception is real LP data, decided by src/shared/ai/lpFence.mjs: it takes the LP row. Lane ids, kinds 1-4, the LP row and each lane's model match Boss OS's one chain list, seq23/boss-os src/shared/models/chains.json (merged in #664, checked 4 Dec 2026), with one difference on purpose: the LP row's masked Workers AI lane is workers_ai_main, because this Worker has no binding to Boss OS's second Cloudflare account (workers_ai_cf2). Kind 5 (her own sessions) has no caller here.",
     "shape": "boss-os-chains-v1",
@@ -174,15 +174,15 @@
             "model": "claude-sonnet-5-5-high"
           },
           {
-            "lane": "claude_api",
-            "model": "sonnet"
-          },
-          {
             "lane": "agy_gemini",
             "model": "gemini-4-neon-high"
           },
           {
             "lane": "codex_seat"
+          },
+          {
+            "lane": "claude_api",
+            "model": "sonnet"
           }
         ]
       },
