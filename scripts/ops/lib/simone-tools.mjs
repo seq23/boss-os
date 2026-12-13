@@ -10,6 +10,7 @@ import { INVITE_INBOXES } from "../../../src/shared/boss/invitations/invitations
 import { askClaudeJson } from "./duty-kit.mjs";
 import { carriesSecretLine } from "../../../src/shared/boss/service/secretLines.mjs";
 import { createSimoneBrowser } from "./simone-browser.mjs";
+import { RESEARCH_TOOLS, createSimoneResearch } from "./simone-research.mjs";
 
 const PERSONAL_READS = {
   read_personal_mail: {
@@ -98,6 +99,10 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
   const browser = (options.createBrowser ?? createSimoneBrowser)({
     ownerText: call?.message?.body ?? "", searchLog: options.searchLog ?? null, hasCredential,
   });
+  // Her two research tools (simone-research.mjs): video links come from the same places as the browser's.
+  const research = (options.createResearch ?? createSimoneResearch)({
+    ownerText: call?.message?.body ?? "", searchLog: options.searchLog ?? null, hasCredential,
+  });
   const server = createServer({ allowHalfOpen: true }, (client) => {
     let input = "";
     client.setEncoding("utf8");
@@ -128,6 +133,7 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
           const host = (() => { try { return new URL(result.url).host; } catch { return "-"; } })();
           if (browseLog) await appendFile(browseLog, `${new Date().toISOString()} ${result.ok ? "ok" : result.stop ?? result.code} ${host}\n`).catch(() => {});
         }
+        if (result.ok && RESEARCH_TOOLS.includes(tool)) result = await research.handle(tool, task);
         if (result.ok && result.brokerageRead && tool === "gmail") {
           const path = result.brokerageRead;
           result = await readBrokerageGoogle(path, async () => {
