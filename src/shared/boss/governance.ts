@@ -44,6 +44,7 @@ export type ExecutionAssignment = (typeof EXECUTION_ASSIGNMENTS)[number];
 
 export const COST_MODES = [
   "SHUTDOWN_MANUAL",
+  "FREE_ONLY",
   "EMERGENCY_LOW_COST",
   "NORMAL",
   "HIGH_PERFORMANCE",
@@ -118,6 +119,27 @@ export const COST_MODE_POLICY: Record<CostMode, CostModePolicy> = {
     autonomousSpendAllowed: false,
     taskBudgetShare: 0,
     note: "No agent spend. Work queues but does not run until you change the mode.",
+  },
+  /*
+   * FREE_ONLY IS A REAL MODE (her words 11 Dec 2026, rule gov-free-only: "make sure no paid models are used
+   * for it", "if usage is gone we can skip until its back"). Before 12 Dec 2026 it was only a stamp: it was
+   * not in this list, so `costPolicy("FREE_ONLY")` fell back to NORMAL and a stamped task was held to $0
+   * only because the global spend lever happened to sit at FREE_ONLY. Now the stamp is the guard:
+   * the router passes a task's cost mode to `backends/guard.ts`, which refuses under this mode every
+   * metered route (Haiku and every billed API) and her Claude seat, whatever the lever says. No paid
+   * fallback hop. The task budget share stays NORMAL's so the envelopes of tasks already stamped
+   * FREE_ONLY (Simone's, edit-by-mail) are unchanged; nothing billed passes the guard anyway.
+   * The gov work goes further: its one model call, `gov/govWrite.ts`, reads free Gemini only and
+   * waits when that allowance is spent. Pinned by tests/boss/freeOnlyCostMode.test.ts.
+   */
+  FREE_ONLY: {
+    id: "FREE_ONLY",
+    label: "Free only",
+    allowedTiers: ["fast", "general"],
+    maxFallbackHops: 0,
+    autonomousSpendAllowed: true,
+    taskBudgetShare: 0.15,
+    note: "$0 only: never a billed route (Haiku included) and never her Claude seat; out of free allowance means wait.",
   },
   EMERGENCY_LOW_COST: {
     id: "EMERGENCY_LOW_COST",
