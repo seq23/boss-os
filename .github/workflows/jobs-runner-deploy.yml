@@ -4,14 +4,10 @@ name: Deploy the jobs runner (private container)
 # Mac jobs. Deployed only from main, in reviewed-main, with its own token (containers + workers on the
 # Boss OS account), never the main deploy's. The image holds no secret; the runner's secrets are set
 # from the vault by `npm run vault:sync:runner`. Nothing a job prints reaches this log: jobs never run here.
+# Run by hand (workflow_dispatch) until reviewed-main holds BOSS_RUNNER_CLOUDFLARE_API_TOKEN with Containers
+# edit: the main deploy token has no Containers permission (13 Dec 2026 run 49138180401: /containers/me
+# refused), so a push trigger only left main red. The push trigger comes back with that token.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "workers/jobs-runner/**"
-      - "scripts/ops/container-job.sh"
-      - "src/shared/boss/schedule/runner.mjs"
-      - "src/shared/boss/schedule/manifest.json"
   workflow_dispatch:
 
 permissions:
@@ -35,9 +31,9 @@ jobs:
       - run: npm ci --no-audit --no-fund > /dev/null
       - name: Deploy (builds the image with Docker, pushes to the account's private registry)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.BOSS_RUNNER_CLOUDFLARE_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.BOSS_RUNNER_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "NAMED STOP [RUNNER_NO_TOKEN] reviewed-main has neither BOSS_RUNNER_CLOUDFLARE_API_TOKEN nor CLOUDFLARE_API_TOKEN"; exit 3; }
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "NAMED STOP [RUNNER_NO_TOKEN] reviewed-main has no BOSS_RUNNER_CLOUDFLARE_API_TOKEN (Containers edit)"; exit 3; }
           npm run --silent deploy:jobs-runner 2>&1 | tail -20
           exit "${PIPESTATUS[0]}"
