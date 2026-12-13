@@ -9,3 +9,5 @@ UPDATE standing_duties
        local_minute = 15,
        next_due_at = (unixepoch(date('now', '-6 hours', '+1 day', 'weekday 3')) + 28 * 3600 + 15 * 60) * 1000
  WHERE id IN ('duty_search_readiness_repair', 'duty_site_audit_repair');
+
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0414_boss_maintenance_cadence_dec13');
