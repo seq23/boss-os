@@ -215,14 +215,16 @@ export const ROLE_LOCAL = /^(hello|support|info|contact|team|admin|social|press|
 /** Addresses are written masked (her ruling, 8 Nov 2026): the first two letters, "**", "@" and the full domain. */
 export const MASKED_LOCAL = /^[a-z0-9._%+-]{1,2}\*\*$/;
 /**
- * BROKERAGE_ONLY_EMAIL (her ruling, 10 Dec 2026: "platform and side accounts use cryptoclearr@gmail.com;
- * staylor@spry.vc is brokerage-only"). The broker-dealer supervises that mailbox, so no other business's
+ * BROKERAGE_ONLY_EMAIL (her ruling, 10 Dec 2026: "platform and side accounts use [the side-accounts Gmail];
+ * [her spry.vc mailbox] is brokerage-only"). The broker-dealer supervises that mailbox, so no other business's
  * account may sit behind it, in any of the ways the map can write it: in full, masked, or as the
  * "spry.vc mailbox" the named-mailbox rule below would turn it into.
  */
 export const BROKERAGE_BUSINESS = "brokerage";
-export const BROKERAGE_FORMS = Object.freeze(["staylor@spry.vc", "st**@spry.vc", "spry.vc mailbox"]);
-export const isBrokerageAddress = (v) => BROKERAGE_FORMS.includes(String(v ?? "").trim().toLowerCase());
+/** Every mailbox at spry.vc is the broker-dealer's, so the domain decides: no owner address is written here (13 Dec 2026). */
+export const isBrokerageAddress = (v) => /^(?:[^\s@]+@spry\.vc|spry\.vc mailbox)$/.test(String(v ?? "").trim().toLowerCase());
+/** A problem line is printed and kept in logs, so an address in it is always masked. */
+export const maskAddresses = (text) => String(text).replace(/([A-Za-z0-9._%+-]{1,2})[A-Za-z0-9._%+-]*@([A-Za-z0-9.-]+\.[a-z]{2,})/gi, "$1**@$2");
 export function brandDomains(sites) {
   return new Set((sites?.grid_repos ?? []).map((s) => String(s.domain ?? "").toLowerCase().replace(/^www\./, "")).filter(Boolean));
 }
@@ -248,7 +250,7 @@ export function accountEmailProblems(manifest, sites) {
     else if (ROLE_LOCAL.test(at[1])) out.push(`${r.id}: ${v} is written in full; write it masked, ${at[1].slice(0, 2)}**@${at[2]} (her ruling, 8 Nov 2026)`);
     else out.push(`${r.id}: ${v} is a named mailbox; write "${at[2]} mailbox" (no owner addresses in a public repo)`);
   }
-  return out;
+  return out.map(maskAddresses);
 }
 /** The rows still under a personal address: one clause of the Monday cohesion line until they move. */
 export const personalMoveRows = (manifest) => (manifest.rows ?? []).filter((r) => r.account_email === PERSONAL_MOVE).map((r) => r.id);
@@ -259,7 +261,7 @@ export function privacyProblems(manifest) {
   const out = [];
   for (const m of text.matchAll(/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[a-z]{2,}/g)) out.push(`${m[0]} looks like an email address`);
   for (const r of manifest.rows ?? []) if (r.url && PERSON_PROFILE.test(urlKey(r.url))) out.push(`${r.id}: ${r.url} is a person's own profile`);
-  return out;
+  return out.map(maskAddresses);
 }
 
 // ---------------------------------------------------------------- the Mac / CI runner's half

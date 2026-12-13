@@ -115,7 +115,7 @@ describe("Toni's judgements", () => {
     const old = { id: "m-old", internalDate: now - 5 * 86_400_000, headers: { from: "x@vendor.example", subject: "Re: account" }, body: "?" };
     const fresh = { id: "m-new", internalDate: now - 3_600_000, headers: { from: "billing@host.example", subject: "Payment failed" }, body: "We could not charge your card." };
     const threads: Record<string, typeof old> = { "t-old": old, "t-new": fresh };
-    const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now, previous, mailbox: "staylor@spry.vc",
+    const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now, previous, mailbox: "owner@spry.vc",
       // Gmail lists newest first.
       list: async () => [["t-new", new Set(["m-new"])], ["t-old", new Set(["m-old"])]], load: async (id: string) => [threads[id]!],
       headers: headersFrom([fresh, old]),
@@ -131,7 +131,7 @@ describe("Toni's judgements", () => {
     const r2 = await run(r1.checkpoint);
     expect(r2.held).toEqual([]);
     const r3 = await run(r2.checkpoint);
-    expect(r3.held).toEqual([{ id: "m-old", link: "https://mail.google.com/mail/u/staylor%40spry.vc/#all/m-old" }]);
+    expect(r3.held).toEqual([{ id: "m-old", link: "https://mail.google.com/mail/u/owner%40spry.vc/#all/m-old" }]);
     expect(r3.why).toBeNull();
     expect(r3.notices.map((n) => n.id)).not.toContain("m-old");
     const r4 = await run(r3.checkpoint);
@@ -144,7 +144,7 @@ describe("Toni's judgements", () => {
   it("a reader answer in the wrong shape counts as uncertain and is held by run 3, never a stall (#584 recheck R2)", async () => {
     const now = Date.parse("2026-11-27T18:00:00Z");
     const msg = { id: "m9", internalDate: now - 86_400_000, headers: { from: "x@y.example", subject: "Notice" }, body: "?" };
-    const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now, previous, mailbox: "staylor@spry.vc",
+    const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now, previous, mailbox: "owner@spry.vc",
       list: async () => [["t9", new Set(["m9"])]], load: async () => [msg], headers: headersFrom([msg]),
       read: openAll(async () => ({ status: "uncertain", provider: "workers-ai", text: "", inTokens: 1, outTokens: 1 })) });
     const r1 = await run(); const r2 = await run(r1.checkpoint); const r3 = await run(r2.checkpoint);

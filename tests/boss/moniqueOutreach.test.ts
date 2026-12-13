@@ -10,7 +10,7 @@ import { bouncedAddress, type ReplyMeaning } from "../../src/worker/boss/outreac
 import { composeEmail, footerCompany, UMBRELLA_COMPANY, UMBRELLA_CONTACT } from "../../src/worker/boss/outreach/compose";
 import { isSuppressed, suppress, isBusinessEmail } from "../../src/worker/boss/outreach/suppression";
 import {
-  GUIDES_SENDER, MAX_FOLLOW_UPS, NEURO_QUALIFY, assertOutreachMailboxAllowed, assertOutreachSetupTarget, assertSenderAllowed, businessByKey, BUSINESSES, OUTREACH_MAILBOX,
+  GUIDES_SENDER, MAX_FOLLOW_UPS, NEURO_QUALIFY, assertOutreachMailboxAllowed, assertOutreachSetupTarget, assertSenderAllowed, businessByKey, BUSINESSES, OUTREACH_MAILBOX, TEST_RECIPIENTS,
 } from "../../src/worker/boss/outreach/catalog";
 import CATALOG_SOURCE from "../../src/worker/boss/outreach/catalog.ts?raw";
 const OUTREACH_SOURCES = import.meta.glob("../../src/worker/boss/outreach/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
@@ -647,12 +647,12 @@ describe("the tick", () => {
     await runOutreachTick(await tickEnv(), TUESDAY_10AM, none.fetchImpl);
     // Nothing From a guide, a retired alias, or to a business (time2read's own sender may prove itself).
     expect(none.sends.filter((s) => s.from !== "st@time-2-read.com")).toHaveLength(0);
-    expect(none.sends.filter((s) => s.to !== "cryptoclearr@gmail.com")).toHaveLength(0);
+    expect(none.sends.filter((s) => s.to !== TEST_RECIPIENTS[0])).toHaveLength(0);
     expect((await row<any>(`SELECT route_state FROM outreach_domain_state WHERE business_key = 'dentistryguides'`))?.route_state).toBe("awaiting_route");
 
     const alias = fakeGmail({ sendAs: ["hello@theindustryguides.com"] });
     await runOutreachTick(await tickEnv(), TUESDAY_10AM, alias.fetchImpl);
-    const proofs = alias.sends.filter((s) => s.to === "cryptoclearr@gmail.com");
+    const proofs = alias.sends.filter((s) => s.to === TEST_RECIPIENTS[0]);
     expect(proofs).toHaveLength(1);
     expect(proofs[0]!.from).toBe("hello@theindustryguides.com");
     const guides = BUSINESSES.filter((b) => b.kind === "local_guide").map((b) => b.key);
@@ -667,7 +667,7 @@ describe("the tick", () => {
     // A later tick sends no second proof.
     const again = fakeGmail({ sendAs: ["hello@theindustryguides.com"] });
     await runOutreachTick(await tickEnv(), TUESDAY_10AM + 3_600_000, again.fetchImpl);
-    expect(again.sends.filter((s) => s.to === "cryptoclearr@gmail.com")).toHaveLength(0);
+    expect(again.sends.filter((s) => s.to === TEST_RECIPIENTS[0])).toHaveLength(0);
   });
 
   it("stops on any reply, suppresses an unsubscribe even with the kill switch on, and cards an interested one", async () => {
