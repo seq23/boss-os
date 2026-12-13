@@ -2514,10 +2514,6 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
-    "briefing-832-proof": {
-      "kind": "system",
-      "why": "Keeps the system running or checks it; it has no customer result of its own."
-    },
     "pbs-fill-pace": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
@@ -2529,6 +2525,18 @@
     "wkys-db-backup": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-entity-backlink-watch": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-signwell-live-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-weekly-outcome-report": {
+      "kind": "system",
+      "why": "Measures or reports; the rows it feeds are judged instead."
     },
     "wkys-search-console-evidence": {
       "kind": "system",

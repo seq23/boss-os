@@ -16,7 +16,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  canonical, chicagoOffset, cronEvents, cronProblems, displayWindow, dutyProblems, dutySlots, gatedCrons, activeCrons,
+  canonical, chicagoOffset, cronEvents, cronProblems, displayWindow, dutyProblems, dutySlots, gatedCrons, isDeployedWrangler, activeCrons,
   installerJobs, launchdProblems, plistEvents, unloadedLabels, readSchedule, scheduleCategoryProblems, shapeProblems, weekProblems, wranglerCrons, workflowCrons, workflowEntry, workflowDispatchTypes,
 } from "../scripts/ops/lib/schedule.mjs";
 import { composeSpryWeekly, hostAllowed, loopSection, SPRY_WEEKLY } from "../src/shared/boss/spryWeekly/compose.mjs";
@@ -158,6 +158,18 @@ describe("the Schedule manifest", () => {
     const moved = { ...m, rows: m.rows.map((r: any) => (r.trigger?.ticks?.[".github/workflows/job-errand-reminders.yml"]
       ? { ...r, trigger: { ...r.trigger, ticks: { ".github/workflows/job-errand-reminders.yml": ["hourly :00"] } } } : r)) };
     expect(cronProblems(moved, "boss-os", files, chicagoOffset()).join()).toMatch(/errand-reminders: says hourly :00, but its crons fire every 10m/);
+  });
+
+  it("the WKYS watch, signing check and weekly report each have a row at their real Central time; a template is no job", () => {
+    const files = [
+      { file: ".github/workflows/entity-backlink-watch.yml", crons: ["23 13 * * 1"], gated: { "-5": [], "-6": [] } },
+      { file: ".github/workflows/signwell-live-check.yml", crons: ["41 9 * * *"], gated: { "-5": [], "-6": [] } },
+      { file: ".github/workflows/weekly-outcome-report.yml", crons: ["40 13 * * 1"], gated: { "-5": [], "-6": [] } },
+    ];
+    expect(cronProblems(m, "WKYS", files, -6)).toEqual([]);
+    for (const f of ["wrangler.toml", "workers/jobs/wrangler.jsonc", "templates-site/wrangler.toml"]) expect(isDeployedWrangler(f), f).toBe(true);
+    // a customer fills this file in and runs it on their own account; nothing of hers fires it
+    for (const f of ["templates/dashboard/wrangler.jsonc", "tests/fixtures/wrangler.toml", "node_modules/x/wrangler.toml", "wrangler.lock"]) expect(isDeployedWrangler(f), f).toBe(false);
   });
 
   it("Boss OS's clock (21 Nov 2026): a worker-clocked job has one clock, and its workflow listens", () => {

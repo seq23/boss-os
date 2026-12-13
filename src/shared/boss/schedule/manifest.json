@@ -578,7 +578,6 @@
     "boss-nightly": {"owner": "Simone", "kind": "plumbing", "call": "runBossNightly"},
     "boss-os-mail-alarm": {"owner": "Simone", "kind": "plumbing"},
     "boss-os-wrangler-toml": {"owner": "Kendra", "kind": "plumbing"},
-    "briefing-832-proof": {"owner": "Camille", "kind": "plumbing", "label": "com.seq.briefing-832-proof", "oneShot": true},
     "briefing-recovery": {"owner": "Camille", "kind": "plumbing", "call": "ensureTodaysBriefing", "schedule": "boss-os-mail-alarm"},
     "boss-reaper": {"owner": "Simone", "kind": "plumbing", "call": "runBossReaper", "schedule": "boss-os-mail-alarm"},
     "brains-cohesion": {"owner": "Zora", "kind": "plumbing", "call": "runBrainsCohesion"},
@@ -8064,29 +8063,6 @@
       }
     },
     {
-      "id": "briefing-832-proof",
-      "name": "Briefing proof (one-shot)",
-      "what": "Runs once on 12 Dec at 07:50 to prove #832's briefing landed before the morning email, then removes itself.",
-      "business": "personal",
-      "brand": "Boss OS",
-      "system": "mac",
-      "slots": [
-        "day12 07:50"
-      ],
-      "emails": false,
-      "heavy": false,
-      "trigger": {
-        "launchd": [
-          "com.seq.briefing-832-proof"
-        ]
-      },
-      "output": {
-        "floor": 0,
-        "reason": "One-shot proof: its verdict goes to the post-land log."
-      },
-      "macWindow": "LIGHT"
-    },
-    {
       "id": "pbs-fill-pace",
       "name": "Library fill pace",
       "what": "Peace Be Still: reads the December fill's progress and sends a notice if it falls behind pace (pbs-fill-dec sheet).",
@@ -8203,6 +8179,78 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "wkys-entity-backlink-watch",
+      "name": "Entity backlink watch",
+      "what": "We Keep You Spry: once a week, checks that every profile the site links itself to still opens and that the live homepage still names them.",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "mon 07:23"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/entity-backlink-watch.yml",
+        "crons": [
+          "23 13 * * 1"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "wkys-signwell-live-check",
+      "name": "SignWell live check",
+      "what": "We Keep You Spry: once a day, signs one TEST document through the real signing service and deletes it, so a broken signing step is seen before a customer meets it.",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "daily 03:41"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/signwell-live-check.yml",
+        "crons": [
+          "41 9 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "wkys-weekly-outcome-report",
+      "name": "Weekly Outcome Report",
+      "what": "We Keep You Spry: compares the site's two latest Search Console weeks and keeps one open issue in its repo while the week is red (no email of its own).",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "mon 07:40"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/weekly-outcome-report.yml",
+        "crons": [
+          "40 13 * * 1"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A read-only measurement: a red week is its own issue, and a fail is already its own red run."
       }
     },
     {
