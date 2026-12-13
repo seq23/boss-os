@@ -13,12 +13,12 @@ import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail"
 import { macWork, errandSent, commandFromMail, errandFollowedUp, errandRemindersDue, errandReminded, errandTap, getCommand } from "../../src/worker/boss/commands/run";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
 import { recordSentMail } from "../../src/worker/boss/mail/history";
-import { ERRAND_SENDERS } from "../../src/shared/boss/commands/parse.mjs";
+import { OWNER_GMAIL } from "../helpers/ownerSettings";
 import { layoutEmail, plainProblems } from "../../src/shared/boss/mail/plain.mjs";
 import { OPTIONS_REPLY, VENUE, VENUE_MESSAGE_ID, PHONE } from "../fixtures/errandReplyOptions.mjs";
 import { cloudflareAuth } from "./cloudflareAuth";
 
-const HER = ERRAND_SENDERS[0]!;
+const HER = OWNER_GMAIL;
 const NOW = Date.parse("2026-10-26T20:00:00Z");
 const REQUEST_ID = "<fixture-request@example.test>";
 const FOLLOW_UP_ID = "<fixture-follow-up@example.test>";

@@ -15,6 +15,8 @@
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
+import { dayOf } from "../../../shared/boss/schedule/clock.mjs";
+import { settingsReport } from "../../../shared/boss/settings/ownerAddresses.mjs";
 
 export const UNACKNOWLEDGED_MS = 5 * 60_000;
 /**
@@ -25,10 +27,42 @@ export const UNACKNOWLEDGED_MS = 5 * 60_000;
 export const MAIL_ALARM_CRON = "*/5 * * * *";
 const LOOKBACK_MS = 24 * 3600_000;
 
+/** What stops when one of her address settings is gone, in her words (settings/ownerAddresses.mjs). */
+const STOPPED: Record<string, string> = {
+  BOSS_EXTRA_OWNER_SENDERS: "Boss OS cannot tell which email is yours, so it is refusing all of it",
+  BOSS_NOTIFY_TO: "Boss OS cannot tell which email is yours, so it is refusing all of it",
+  BROKERAGE_MAILBOX: "letters to your spry.vc drafts, your invitations read and Simone's accounts page have stopped",
+  BOSS_SIDE_INBOX: "Monique's test emails have stopped",
+};
+
+/**
+ * A MISSING ADDRESS SETTING IS TOLD WITHIN FIVE MINUTES (13 Dec 2026, #815). With no list of her addresses the
+ * intake refuses everyone, her included, and gives no reply, so this is the only way she hears. One notice a day
+ * per setting; her Mac's drain emails it. It names the setting, never a value.
+ */
+export async function settingsNotice(env: Env, now = Date.now()): Promise<string[]> {
+  const wrong = settingsReport().filter((r) => r.problem);
+  for (const { name, problem } of wrong) {
+    const key = `setting-${name}-${dayOf(now)}`;
+    const body = [
+      `What broke: ${STOPPED[name] ?? "part of Boss OS has stopped"}. The private setting ${name} ${problem}.`,
+      "What was lost: Nothing. Email that arrives is kept whole, and nothing in it is run.",
+      "What is being done: Claude has to put the setting back from the vault: npm run settings:push in boss-os.",
+    ].join("\n");
+    await env.DB.prepare(
+      `INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her)
+       SELECT ?,?,'ops','Kendra','setting_missing',?,?,?,1 WHERE NOT EXISTS (SELECT 1 FROM boss_task_notices WHERE task_id = ? AND kind = 'setting_missing')`,
+    ).bind(newId("tnt"), key, `A private setting is missing: ${name}`, body, now, key).run();
+  }
+  return wrong.map((r) => r.name);
+}
+
 export async function runMailAlarm(env: Env, now = Date.now()): Promise<{ checked: number; raised: number; output: string }> {
   let checked = 0;
   let raised = 0;
+  let settings: string[] = [];
   try {
+    settings = await settingsNotice(env, now);
     const rows = (await env.DB.prepare(
       `SELECT m.id, m.subject, m.outcome, m.reply_state, m.reply_error, m.message_id, m.received_at
          FROM boss_inbound_mail m
@@ -62,7 +96,7 @@ export async function runMailAlarm(env: Env, now = Date.now()): Promise<{ checke
     console.error("mail alarm failed", err);
     await logEvent(env.DB, { level: "error", scope: "intake", event: "boss_mail_alarm_failed", lane: "ops", detail: { error: String(err instanceof Error ? err.message : err).slice(0, 300) } }).catch(() => undefined);
   }
-  const output = `OUTPUT ${raised} mail_no_got_it_alarms (checked ${checked})`;
-  if (raised) console.log(output);
+  const output = `OUTPUT ${raised} mail_no_got_it_alarms (checked ${checked})${settings.length ? ` NAMED STOP [SETTING_MISSING] ${settings.join(", ")}` : ""}`;
+  if (raised || settings.length) console.log(output);
   return { checked, raised, output };
 }

@@ -25,7 +25,7 @@ import { apiJson, row, all } from "./helpers";
  *   · the dry run reads everything and writes nothing.
  */
 
-const AUTH = "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com";
+const AUTH = "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com";
 const b64 = (bytes: Uint8Array) => {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -68,7 +68,7 @@ function bigEmail(totalBytes: number) {
   const photo = new Uint8Array(Math.floor(totalBytes * 0.2)).fill(7);
   const pdf = new Uint8Array(Math.floor(totalBytes * 0.1)).fill(5);
   const raw = [
-    "From: Sequoia <seq.taylor@gmail.com>", "To: boss@sequoiataylor.com", "Subject: #camille the deck", "MIME-Version: 1.0",
+    "From: Sequoia <owner@example.com>", "To: boss@sequoiataylor.com", "Subject: #camille the deck", "MIME-Version: 1.0",
     'Content-Type: multipart/mixed;\r\n boundary="Apple-Mail=_BIG"', "",
     "--Apple-Mail=_BIG", "Content-Type: text/plain; charset=utf-8", "", WORDS, "",
     "--Apple-Mail=_BIG", 'Content-Type: audio/mp4; name="New Recording 7.m4a"', 'Content-Disposition: attachment; filename="New Recording 7.m4a"', "Content-Transfer-Encoding: base64", "", b64(audio),
@@ -82,9 +82,9 @@ function bigEmail(totalBytes: number) {
 
 function mail(raw: string, messageId: string) {
   return {
-    from: "seq.taylor@gmail.com",
+    from: "owner@example.com",
     to: "boss@sequoiataylor.com",
-    headers: new Headers({ from: "Sequoia <seq.taylor@gmail.com>", subject: /^Subject: (.*)$/m.exec(raw)?.[1] ?? "", "authentication-results": AUTH, "message-id": messageId }),
+    headers: new Headers({ from: "Sequoia <owner@example.com>", subject: /^Subject: (.*)$/m.exec(raw)?.[1] ?? "", "authentication-results": AUTH, "message-id": messageId }),
     raw: new Response(raw).body!,
     rawSize: new TextEncoder().encode(raw).length,
   };
@@ -193,10 +193,10 @@ describe("a Drive link is her material too", () => {
 });
 
 describe("a stopped read is never silent", () => {
-  const plain = (id: string) => mail("From: seq.taylor@gmail.com\r\nSubject: #camille hosting\r\n\r\nResearch the three cheapest ways to host a static site.", id);
+  const plain = (id: string) => mail("From: owner@example.com\r\nSubject: #camille hosting\r\n\r\nResearch the three cheapest ways to host a static site.", id);
   const stoppedRow = async (id: string, messageId: string, ago: number, over: Record<string, unknown> = {}) => {
     await env.DB.prepare(`INSERT INTO boss_inbound_mail (id, received_at, to_addr, from_addr, dmarc_pass, authorised, subject, outcome, why, bytes, message_id, reply_state, reply_text, employee_id)
-      VALUES (?,?, 'boss@sequoiataylor.com', 'seq.taylor@gmail.com', 1, 1, '#camille hosting', ?, 'x', 10, ?, ?, ?, ?)`)
+      VALUES (?,?, 'boss@sequoiataylor.com', 'owner@example.com', 1, 1, '#camille hosting', ?, 'x', 10, ?, ?, ?, ?)`)
       .bind(id, Date.now() - ago, over.outcome ?? "RECEIVED", messageId, over.reply_state ?? "due", over.reply_text ?? null, over.employee_id ?? null).run();
   };
 
@@ -242,10 +242,10 @@ describe("no Got it after five minutes is one alarm", () => {
   it("raises once for a stopped read, never for one a redelivery answered, never twice", async () => {
     const at = Date.now();
     await env.DB.prepare(`INSERT INTO boss_inbound_mail (id, received_at, to_addr, from_addr, dmarc_pass, authorised, subject, outcome, why, bytes, message_id, reply_state)
-      VALUES ('iml_alarm1', ?, 'boss@sequoiataylor.com', 'seq.taylor@gmail.com', 1, 1, 'the deck', 'RECEIVED', 'x', 10, '<al-1@x>', 'due'),
-             ('iml_alarm2', ?, 'boss@sequoiataylor.com', 'seq.taylor@gmail.com', 1, 1, 'answered later', 'RECEIVED', 'x', 10, '<al-2@x>', 'due'),
-             ('iml_alarm2b', ?, 'boss@sequoiataylor.com', 'seq.taylor@gmail.com', 1, 1, 'answered later', 'ROUTED', 'x', 10, '<al-2@x>', 'sent'),
-             ('iml_alarm3', ?, 'boss@sequoiataylor.com', 'seq.taylor@gmail.com', 1, 1, 'too new', 'RECEIVED', 'x', 10, '<al-3@x>', 'due')`)
+      VALUES ('iml_alarm1', ?, 'boss@sequoiataylor.com', 'owner@example.com', 1, 1, 'the deck', 'RECEIVED', 'x', 10, '<al-1@x>', 'due'),
+             ('iml_alarm2', ?, 'boss@sequoiataylor.com', 'owner@example.com', 1, 1, 'answered later', 'RECEIVED', 'x', 10, '<al-2@x>', 'due'),
+             ('iml_alarm2b', ?, 'boss@sequoiataylor.com', 'owner@example.com', 1, 1, 'answered later', 'ROUTED', 'x', 10, '<al-2@x>', 'sent'),
+             ('iml_alarm3', ?, 'boss@sequoiataylor.com', 'owner@example.com', 1, 1, 'too new', 'RECEIVED', 'x', 10, '<al-3@x>', 'due')`)
       .bind(at - 10 * 60_000, at - 12 * 60_000, at - 6 * 60_000, at - 60_000).run();
     const first = await runMailAlarm(env as never, at);
     expect(first.raised).toBe(1);

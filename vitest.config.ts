@@ -1,5 +1,6 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
+import { OWNER_TEST_SETTINGS } from "./tests/helpers/ownerSettings";
 
 export default defineConfig({
   resolve: {
@@ -16,6 +17,7 @@ export default defineConfig({
     // per-file miniflare setup. They run under vitest.boss.config.ts instead.
     exclude: ["tests/boss/**"],
     environment: "node",
+    env: OWNER_TEST_SETTINGS,
     testTimeout: 60_000,
     hookTimeout: 60_000,
     /**

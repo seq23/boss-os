@@ -17,13 +17,13 @@ import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail"
 function mail(opts: { from?: string; subject?: string; body?: string }) {
   const body = opts.body ?? "";
   const headers = new Headers({
-    from: opts.from ?? "Sequoia <seq.taylor@gmail.com>",
+    from: opts.from ?? "Sequoia <owner@example.com>",
     subject: opts.subject ?? "",
-    "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com",
+    "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
   });
-  const raw = `From: ${opts.from ?? "seq.taylor@gmail.com"}\r\nSubject: ${opts.subject ?? ""}\r\n\r\n${body}`;
+  const raw = `From: ${opts.from ?? "owner@example.com"}\r\nSubject: ${opts.subject ?? ""}\r\n\r\n${body}`;
   return {
-    from: (opts.from ?? "seq.taylor@gmail.com").replace(/.*<|>.*/g, ""),
+    from: (opts.from ?? "owner@example.com").replace(/.*<|>.*/g, ""),
     to: "simone@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length,
   };
 }

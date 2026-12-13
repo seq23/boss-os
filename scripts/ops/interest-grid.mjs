@@ -27,6 +27,7 @@
  *                                         # rows "seen", so the chain's own next run still finds them new
  */
 
+import { brokerageMailbox, ownerGmail } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import fs from "node:fs";
 import { issuerKey, resolveIssuers } from "./lib/deal-reading.mjs";
 import { isRoleMailbox, roleWords } from "../../src/shared/boss/people/role.mjs";
@@ -46,7 +47,6 @@ export { LOOKBACK_DAYS, withinLookback };
 
 const DIR = process.env.BOSS_OS_CAPITAL_DIR ?? path.join(os.homedir(), ".boss-os", "capital");
 const MORNING_DIR = process.env.BOSS_OS_MORNING_DIR ?? path.join(os.homedir(), ".boss-os", "morning");
-export const MAILBOX = process.env.BROKERAGE_MAILBOX ?? "staylor@spry.vc";
 export const RRLIST = (process.env.RRLIST_ADDRESS ?? `rrlist@${FIRM_DOMAIN}`).toLowerCase();
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 export const DEALS_PAGE = `${ORIGIN}/?tab=capital&view=grid`;
@@ -56,22 +56,23 @@ export const MATCHES_PAGE = `${ORIGIN}/?tab=capital&view=matches`;
 // ─── Who she is ──────────────────────────────────────────────────────────────
 
 /**
- * HER IDENTITY, SO SHE IS NEVER HER OWN COUNTERPARTY. The three addresses below were already in
- * interest-extract.mjs; her firm address and any others live in `~/.boss-os/capital/self.json`
+ * HER IDENTITY, SO SHE IS NEVER HER OWN COUNTERPARTY. Two of the three addresses below are
+ * settings (settings/ownerAddresses.mjs); her firm address and any others live in `~/.boss-os/capital/self.json`
  * ({ "names": [], "addresses": [] }) on her Mac, never in this public repo. An address on her firm's
  * domain with the same local part as one of hers is hers too, so her Rainmaker address is caught
  * without being written down here.
  */
-const BUILTIN_SELF = {
+const builtinSelf = () => ({
   names: ["Sequoia Taylor"],
-  addresses: ["staylor@spry.vc", "sequoia@westpeek.ventures", "seq.taylor@gmail.com"],
-};
+  addresses: [brokerageMailbox(), "sequoia@westpeek.ventures", ownerGmail()],
+});
 
 export function loadIdentity(file = path.join(DIR, "self.json")) {
   let extra = {};
   try { extra = JSON.parse(fs.readFileSync(file, "utf8")); } catch { /* optional */ }
-  const names = [...BUILTIN_SELF.names, ...(extra.names ?? [])].map((n) => String(n).trim()).filter(Boolean);
-  const addresses = [...BUILTIN_SELF.addresses, ...(extra.addresses ?? [])].map((a) => String(a).toLowerCase().trim()).filter(Boolean);
+  const self = builtinSelf();
+  const names = [...self.names, ...(extra.names ?? [])].map((n) => String(n).trim()).filter(Boolean);
+  const addresses = [...self.addresses, ...(extra.addresses ?? [])].map((a) => String(a).toLowerCase().trim()).filter(Boolean);
   return { names, addresses };
 }
 
@@ -219,7 +220,7 @@ export function fromWords(row, hers) {
 }
 
 /** A Gmail link that opens the message itself in her brokerage mailbox. Never a bare id. */
-export const gmailUrl = (id, mailbox = MAILBOX) =>
+export const gmailUrl = (id, mailbox = brokerageMailbox()) =>
   `https://mail.google.com/mail/u/${encodeURIComponent(mailbox)}/#all/${encodeURIComponent(String(id))}`;
 
 const SIDE_LABEL = { buy: "Buy", sell: "Sell", yours: "Yours" };
@@ -227,7 +228,7 @@ const SIDE_LABEL = { buy: "Buy", sell: "Sell", yours: "Yours" };
 export const yoursLabel = (direction) => (direction === "buy" ? "Yours: buyer" : direction === "sell" ? "Yours: seller" : "Yours: side unclear — open the email");
 
 /** One ledger interest → one grid row. */
-export function gridRow(r, { identity, lists, mailbox = MAILBOX }) {
+export function gridRow(r, { identity, lists, mailbox = brokerageMailbox() }) {
   const hers = isHers(r, identity);
   const side = hers ? "yours" : r.side;
   const company = String(r.asset ?? "").trim();
@@ -265,7 +266,7 @@ export function countMissingGridInterests(expected, delivered) {
   return expected.filter((row) => !keys.has(gridInterestKey(row))).length;
 }
 
-export function buildGrid(interests, { identity, lists, senders = {}, wrong = new Set(), now = Date.now(), mailbox = MAILBOX, archive = false }) {
+export function buildGrid(interests, { identity, lists, senders = {}, wrong = new Set(), now = Date.now(), mailbox = brokerageMailbox(), archive = false }) {
   const out = new Map();
   for (const raw of interests) {
     if (!raw?.asset || !raw?.side || !raw?.source_message) continue;

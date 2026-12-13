@@ -1,4 +1,5 @@
 /** Structured data and reply helpers for invitations, access codes, and errands. */
+import { ownerGmailIfSet } from "../settings/ownerAddresses.mjs";
 import { civilIn, instantAt } from "../ownerTime.mjs";
 
 export const OWNER_TZ = "America/Chicago";
@@ -34,10 +35,10 @@ export const PRODUCT_REPOS = Object.freeze([
   Object.freeze({ re: /\btime[- ]?2[- ]?read\b|\btime to read\b/i, product: "time-2-read", github_repo: "seq23/dailystory" }),
 ]);
 
-const OWN_ADDRESS_RE = /@(?:sequoiataylor\.com|westpeek\.ventures|joinwestpeek\.com|spry\.vc|time-2-read\.com)$|^seq\.taylor@gmail\.com$/i;
+const OWN_ADDRESS_RE = /@(?:sequoiataylor\.com|westpeek\.ventures|joinwestpeek\.com|spry\.vc|time-2-read\.com)$/i;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 export function addressesIn(text) {
-  return [...new Set((String(text ?? "").match(EMAIL_RE) ?? []).map((a) => a.replace(/[.,;:]+$/, "").toLowerCase()))].filter((a) => !OWN_ADDRESS_RE.test(a));
+  return [...new Set((String(text ?? "").match(EMAIL_RE) ?? []).map((a) => a.replace(/[.,;:]+$/, "").toLowerCase()))].filter((a) => !OWN_ADDRESS_RE.test(a) && a !== ownerGmailIfSet());
 }
 
 // ─── Time ──────────────────────────────────────────────────────────────────
@@ -262,21 +263,22 @@ export function commandReplyIn(text, now = Date.now()) {
  * to cc me next time"), watches for the answer and tells her what they said.
  *
  * NARROW ON PURPOSE. Each of these keeps the ordinary path (a draft for her Send, or the triage):
- *   - a sender other than ERRAND_SENDERS (her own Gmail only);
+ *   - a sender other than her own Gmail (the BOSS_NOTIFY_TO setting); with no setting, every sender;
  *   - no address in her words, or more than one (an address is never guessed or looked up for this);
  *   - one of her own addresses (OWN_ADDRESS_RE) or a West Peek / spry.vc domain;
  * Her words are never scanned for money or fund words (her ruling 5 Dec 2026: a model reads each
  * email whole). The money stop is on what Simone SENDS (errandProblems, simoneMail): she never
  * offers, asks for or commits money.
  */
-export const ERRAND_SENDERS = Object.freeze(["seq.taylor@gmail.com"]);
 const ERRAND_ASK_RE = /\b(?:book(?:ing)?|reserv(?:e|ation|ations)|table\s+for|appointment|hold\s+(?:a|me|us)|get\s+(?:me|us)\s+(?:a\s+)?(?:table|spot|seat|reservation|appointment)|request\s+(?:a|an)\s+(?:table|spot|seat|reservation|appointment|room|booking))\b/i;
 const ERRAND_NEVER_DOMAIN_RE = /@(?:[a-z0-9-]+\.)*(?:westpeek\.ventures|joinwestpeek\.com|spry\.vc)$/i;
 
 /** Why an email is NOT an errand, or null when it is. Pure; the one definition intake and classify share. */
 export function errandRefusal({ sender = "", subject = "", text = "" } = {}) {
   const s = String(sender ?? "").trim().toLowerCase().replace(/.*<|>.*/g, "");
-  if (!ERRAND_SENDERS.includes(s)) return "not from her own address";
+  const owner = ownerGmailIfSet();
+  if (!owner) return "BOSS_NOTIFY_TO is not set, so no sender can be recognised as her";
+  if (s !== owner) return "not from her own address";
   const words = `${subject ?? ""}\n${text ?? ""}`;
   if (!ERRAND_ASK_RE.test(words)) return "not a booking or request";
   return errandBoundary(words);
@@ -294,7 +296,7 @@ function errandBoundary(words, verifiedRecipient = null) {
 
 /** The agent reads intent. Code checks the address from the owner's words or an archived booking. */
 export function freeErrandRecipient(sender, quote, verifiedRecipient = null) {
-  if (!ERRAND_SENDERS.includes(sender.toLowerCase()) || errandBoundary(quote, verifiedRecipient)) return null;
+  if (sender.toLowerCase() !== ownerGmailIfSet() || errandBoundary(quote, verifiedRecipient)) return null;
   return verifiedRecipient ?? addressesIn(quote)[0] ?? null;
 }
 

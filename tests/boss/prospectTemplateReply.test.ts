@@ -14,11 +14,11 @@ const NAMES = [{ name: "Alpha" }, { name: "Beta" }, { name: "Gamma" }];
 const WED_10AM = Date.parse("2026-10-28T15:00:00Z");
 
 function mail(body: string) {
-  const from = "Sequoia <seq.taylor@gmail.com>";
+  const from = "Sequoia <owner@example.com>";
   const subject = "Re: Sunday: 5 decisions";
-  const headers = new Headers({ from, subject, "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com", "message-id": `<${Math.random().toString(36).slice(2)}@mail.gmail.com>`, "in-reply-to": "<morning@example.test>" });
+  const headers = new Headers({ from, subject, "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com", "message-id": `<${Math.random().toString(36).slice(2)}@mail.gmail.com>`, "in-reply-to": "<morning@example.test>" });
   const raw = `From: ${from}\r\nSubject: ${subject}\r\n\r\n${body}`;
-  return { from: "seq.taylor@gmail.com", to: "boss@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: raw.length };
+  return { from: "owner@example.com", to: "boss@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: raw.length };
 }
 
 async function morningWith(keys: string[]) {

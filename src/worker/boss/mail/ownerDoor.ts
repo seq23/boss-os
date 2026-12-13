@@ -13,8 +13,11 @@
 import type { Env } from "../env";
 import { logEvent } from "../lib/log";
 import { isOwner, extractAddress } from "../../../shared/boss/intake/mail.mjs";
+import { senderList } from "../../../shared/boss/settings/ownerAddresses.mjs";
 import { ownerDoor } from "../../../shared/boss/mail/ownerDoor.mjs";
 import type { OwnerMinimum } from "../../../shared/boss/mail/ownerLayout.mjs";
+
+const ownerListed = (senders: string | undefined) => senderList(senders).length > 0;
 
 export interface DoorMail { to: string; subject: string; text: string; html?: string | null }
 
@@ -24,6 +27,12 @@ export interface DoorMail { to: string; subject: string; text: string; html?: st
  */
 export async function throughOwnerDoor<T extends DoorMail>(env: Pick<Env, "DB"> & { BOSS_EXTRA_OWNER_SENDERS?: string }, mail: T, opts: { where: string; replyTo?: string | null; minimum?: OwnerMinimum | null; repair?: boolean }): Promise<T> {
   const to = extractAddress(mail.to) ?? String(mail.to ?? "").trim().toLowerCase();
+  if (!ownerListed(env.BOSS_EXTRA_OWNER_SENDERS)) {
+    // Unknown, never "not hers": it goes (the Worker never holds) and is logged by name; the mail alarm tells her.
+    console.error(`NAMED STOP [SETTING_MISSING] BOSS_EXTRA_OWNER_SENDERS is not set, so "${mail.subject}" (${opts.where}) went without the owner-mail check`);
+    await logEvent(env.DB, { level: "error", scope: "mail", event: "owner_mail_not_checked", detail: { where: opts.where, setting: "BOSS_EXTRA_OWNER_SENDERS" } }).catch(() => {});
+    return mail;
+  }
   if (!isOwner(to, env.BOSS_EXTRA_OWNER_SENDERS ?? "")) return mail;
   const door = ownerDoor({ subject: mail.subject, text: mail.text, html: mail.html ?? null, to: [to], reply_to: opts.replyTo ?? null }, { minimum: opts.minimum ?? null, replyTo: opts.replyTo ?? null });
   const repair = opts.repair !== false;

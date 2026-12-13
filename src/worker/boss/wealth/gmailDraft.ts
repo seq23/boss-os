@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { SettingStop, brokerageMailbox, settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
 import { encodeSubject, replySubject } from "../../../shared/boss/mail/subject.mjs";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
@@ -39,8 +40,6 @@ import { audit } from "../lib/audit";
  * has not propagated. Both are printed on the card in those words.
  */
 
-/** The mailbox the draft is created in. Hers, at the broker-dealer; never a sender line here. */
-export const BROKERAGE_MAILBOX = "staylor@spry.vc";
 
 /** The one scope, and the one endpoint. Both constants, never read from a request. */
 const COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose";
@@ -54,7 +53,7 @@ export interface GmailDraftOutcome {
   state: GmailDraftState;
   gmail_draft_id: string | null;
   gmail_message_id: string | null;
-  failure_code: "no_worker_key" | "grant_missing" | "gmail_refused" | "unreachable" | null;
+  failure_code: "no_worker_key" | "no_brokerage_mailbox" | "grant_missing" | "gmail_refused" | "unreachable" | null;
   failure_detail: string | null;
   /** One sentence for the card. */
   detail: string;
@@ -174,8 +173,19 @@ export async function createGmailDraft(
   env: Env,
   letter: { subject: string; body: string; to?: string | null; cc?: string[] | null },
   fetchImpl: typeof fetch = fetch,
-  mailbox: string = BROKERAGE_MAILBOX,
+  toMailbox?: string,
 ): Promise<GmailDraftOutcome> {
+  // No mailbox named = hers at the broker-dealer (the BROKERAGE_MAILBOX setting): never a sender line here, never guessed.
+  const unset = toMailbox ? null : settingProblem("BROKERAGE_MAILBOX");
+  if (unset) {
+    return {
+      state: "blocked", gmail_draft_id: null, gmail_message_id: null,
+      failure_code: "no_brokerage_mailbox",
+      failure_detail: new SettingStop("BROKERAGE_MAILBOX", unset).message,
+      detail: `Blocked: the BROKERAGE_MAILBOX setting on the Worker ${unset}, so there is no mailbox to put the draft in. The letter is approved and on the desk.`,
+    };
+  }
+  const mailbox = toMailbox ?? brokerageMailbox();
   const creds = serviceAccountFrom(env);
   if (!creds) {
     return {
@@ -226,7 +236,7 @@ export async function createGmailDraft(
         failure_code: grant ? "grant_missing" : "gmail_refused",
         failure_detail: `drafts.create ${res.status}: ${text.slice(0, 300)}`,
         detail: grant
-          ? `Waiting for the gmail.compose grant: Gmail answered ${res.status} to the draft call for ${BROKERAGE_MAILBOX}. The letter is approved and on the desk.`
+          ? `Waiting for the gmail.compose grant: Gmail answered ${res.status} to the draft call for ${mailbox}. The letter is approved and on the desk.`
           : `Gmail refused the draft (HTTP ${res.status}). The letter is approved and on the desk; try again from there.`,
       };
     }
@@ -279,11 +289,13 @@ export async function createDraftForOutreach(
     .prepare(`SELECT id, gmail_draft_id, gmail_message_id FROM gmail_drafts WHERE outreach_draft_id = ? AND state = 'created' ORDER BY updated_at DESC LIMIT 1`)
     .bind(outreachDraftId)
     .first<{ id: string; gmail_draft_id: string; gmail_message_id: string | null }>();
+  // The row says which mailbox was asked for; with no setting it says so, and createGmailDraft answers "blocked".
+  const mailbox = settingProblem("BROKERAGE_MAILBOX") ? "not set" : brokerageMailbox();
   if (existing) {
     return {
       state: "created", gmail_draft_id: existing.gmail_draft_id, gmail_message_id: existing.gmail_message_id,
       failure_code: null, failure_detail: null,
-      detail: `Already in your Gmail drafts (${BROKERAGE_MAILBOX}).`,
+      detail: `Already in your Gmail drafts (${mailbox}).`,
       gmail_drafts_id: existing.id, already: true,
     };
   }
@@ -295,7 +307,7 @@ export async function createDraftForOutreach(
       `INSERT INTO gmail_drafts (id, outreach_draft_id, candidate_id, mailbox, state, requested_at, updated_at)
        VALUES (?,?,?,?,'requested',?,?)`,
     )
-    .bind(id, letter.id, letter.candidate_id, BROKERAGE_MAILBOX, now, now)
+    .bind(id, letter.id, letter.candidate_id, mailbox, now, now)
     .run();
 
   const outcome = await createGmailDraft(env, { subject: letter.subject, body: letter.body }, fetchImpl);

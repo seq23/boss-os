@@ -4,6 +4,7 @@
  * npm run capital:scan -- --backfill      # start with the whole mailbox history
  * npm run capital:scan -- --since 2026/10/01
  */
+import { brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -15,12 +16,11 @@ import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 import { holdForPerson, stillUncertain } from "./lib/held-for-person.mjs";
 
 /**
- * THE MAILBOX IS A NAMED CONSTANT AND IT IS PUT IN THE JWT's `sub` CLAIM, so it cannot silently
+ * THE MAILBOX IS A NAMED SETTING (BROKERAGE_MAILBOX) AND IT IS PUT IN THE JWT's `sub` CLAIM, so it cannot silently
  * become a different one. An earlier attempt in this repository routed a brokerage question through
  * the claude.ai connector, which is bound to her PERSONAL account: it searched the wrong mailbox and
  * filed a confident, quiet, wrong answer.
  */
-const MAILBOX = process.env.BROKERAGE_MAILBOX ?? "staylor@spry.vc";
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 
 const DIR = process.env.BOSS_OS_CAPITAL_DIR ?? path.join(os.homedir(), ".boss-os", "capital");
@@ -43,7 +43,7 @@ async function accessToken(creds) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(JSON.stringify({
-    iss: creds.client_email, sub: MAILBOX, scope: SCOPE,
+    iss: creds.client_email, sub: brokerageMailbox(), scope: SCOPE,
     aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
   }));
   const signer = crypto.createSign("RSA-SHA256");
@@ -163,7 +163,7 @@ export async function reloadBrokerageThread(messageId) {
   return readBrokerageThread(api, message.threadId, [messageId]);
 }
 
-export function candidateFromMessage(message, thread, mailbox = MAILBOX) {
+export function candidateFromMessage(message, thread, mailbox = brokerageMailbox()) {
   const { from: author, to, cc, subject } = message.headers;
   const from = addressIn(author);
   return {
@@ -350,7 +350,7 @@ async function backfillSenders() {
       from,
       from_name: (String(h.from).match(/^\s*"?([^"<]{2,60}?)"?\s*</) ?? ["", ""])[1].trim() || null,
       to_rrlist: to.includes(RRLIST),
-      outbound: from === MAILBOX.toLowerCase(),
+      outbound: from === mailbox.toLowerCase(),
     };
   });
   fs.writeFileSync(SENDERS, JSON.stringify({ updated_at: new Date().toISOString(), senders: have }), "utf8");
@@ -366,7 +366,7 @@ async function main() {
   CREDS = JSON.parse(raw);
   if (SENDERS_BACKFILL) { await backfillSenders(); return; }
   const result = await scanBrokerage({
-    directory: DIR, mailbox: MAILBOX, api,
+    directory: DIR, mailbox: brokerageMailbox(), api,
     read: (input) => readAnyModel({ ...input, deal: true }, process.env),
     since: SINCE, backfill: BACKFILL,
   });

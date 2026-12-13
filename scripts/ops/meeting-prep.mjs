@@ -18,6 +18,7 @@
  *   npm run meeting-prep -- --day 2026-10-30 --preview <file>   # render that day's preps to a file, send nothing
  *   npm run meeting-prep -- --dry-run           # print what would be sent now, send nothing
  */
+import { addressList, brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,7 +37,7 @@ const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 const DIR = path.join(os.homedir(), ".boss-os", "meeting-prep");
 const SENT = path.join(DIR, "sent.json");
 const CACHE = path.join(DIR, "summaries.json");
-export const HER_ADDRESSES = (process.env.BOSS_HER_ADDRESSES ?? `${ownerTo()},sequoia@westpeek.ventures,staylor@spry.vc,st@time-2-read.com`).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+export const herOwnAddresses = () => addressList(process.env.BOSS_HER_ADDRESSES ?? `${ownerTo()},sequoia@westpeek.ventures,${brokerageMailbox()},st@time-2-read.com`);
 const WHISPER = "/opt/homebrew/bin/whisper-cli";
 const WHISPER_MODEL = path.join(os.homedir(), "Library", "Caches", "how-we-know", "ggml-small.en.bin");
 const SINCE_SEP = Date.parse("2026-09-01T00:00:00Z");
@@ -152,7 +153,7 @@ async function newsFor(firm, now) {
  * Boss OS cards that mention them, and their company's homepage. Never a guessed fact: what is not
  * found is left out, and anything inferred says it is a guess.
  */
-export const WORKSPACE_MAILBOXES = (process.env.MEETING_PREP_MAILBOXES ?? "staylor@spry.vc,sequoia@westpeek.ventures").split(",").map((s) => s.trim()).filter(Boolean);
+export const workspaceMailboxes = () => addressList(process.env.MEETING_PREP_MAILBOXES ?? `${brokerageMailbox()},sequoia@westpeek.ventures`);
 const CONTEXT_TOOLS = "select:mcp__claude_ai_Gmail__search_threads,mcp__claude_ai_Gmail__get_thread,mcp__claude_ai_Google_Calendar__search_events";
 const GMAIL_READONLY = "https://www.googleapis.com/auth/gmail.readonly";
 
@@ -226,7 +227,7 @@ export async function siteOf(domain, fetchImpl = fetch) {
 
 /** Everything the prep reads about one meeting, with how each source went (said on stderr, never invented). */
 export async function gatherContext(event, data, { api = null, ask = askClaudeJson, fetchImpl = fetch, now = Date.now(), log = console.error, tz = DISPLAY_TZ } = {}) {
-  const lead = others(event, HER_ADDRESSES)[0] ?? null;
+  const lead = others(event, herOwnAddresses())[0] ?? null;
   const name = (lead?.name && !lead.name.includes("@") ? lead.name : null) ?? nameFromTitle(event.title);
   const rec = recordsFor({ email: lead?.email ?? null, name }, data);
   const firm = guestFirm(rec, event, lead?.email ?? null);
@@ -240,7 +241,7 @@ export async function gatherContext(event, data, { api = null, ask = askClaudeJs
   if (r.ok) ctx = { ...ctx, ...readContext(r.json) };
   else log(`meeting-prep: her Gmail and calendar were not read for "${event.title}" (${r.why})`);
 
-  for (const mb of WORKSPACE_MAILBOXES) {
+  for (const mb of workspaceMailboxes()) {
     if (!lead?.email) break;
     try {
       const token = await googleToken(GMAIL_READONLY, mb, fetchImpl);
@@ -266,7 +267,7 @@ export async function gatherContext(event, data, { api = null, ask = askClaudeJs
  * Null for a meeting with no outside guest.
  */
 export async function researchGuest(event, data, { api, ask = askClaudeJson, now = Date.now(), log = console.error } = {}) {
-  const lead = others(event, HER_ADDRESSES)[0] ?? null;
+  const lead = others(event, herOwnAddresses())[0] ?? null;
   const name = (lead?.name && !lead.name.includes("@") ? lead.name : null) ?? nameFromTitle(event.title);
   if (!lead?.email && !name) return null;
   const rec = recordsFor({ email: lead?.email ?? null, name }, data);
@@ -327,7 +328,7 @@ export function planFor(event, prep, context, { ask = askClaudeJson, log = conso
 
 /** The finished email for one meeting: layoutEmail, so it passes the same plain gate as every email. */
 export function prepEmail(event, data, opts = {}) {
-  const p = buildPrep(event, data, { herAddresses: HER_ADDRESSES, ...opts });
+  const p = buildPrep(event, data, { herAddresses: herOwnAddresses(), ...opts });
   // The owner layout (7 Nov 2026): a prep is what she asked for (D); line 1 says so and whether she must act.
   const laid = ownerEmail({ who: "Simone", layout: "delivered", why: p.happened, subject: opts.subject ?? p.subject, happened: p.happened, decide: p.decide, sections: p.sections, refs: opts.refs ?? [] });
   return { ...p, laid };
@@ -338,7 +339,7 @@ export const eventSnapshot = (e) => ({ title: e.title, scheduled_at: e.scheduled
 
 /** Send one prep with its row's code, so her reply in the thread finds it. `{ ok, id, error }`. */
 export async function sendPrep(api, event, data, { context, purpose = null, plan = null, subject = null, thread = [], tz = DISPLAY_TZ, send = (who, msg) => sendAsEmployee(who, msg), to = ownerTo() } = {}) {
-  const draft = buildPrep(event, data, { herAddresses: HER_ADDRESSES, context, purpose, plan, tz });
+  const draft = buildPrep(event, data, { herAddresses: herOwnAddresses(), context, purpose, plan, tz });
   const id = (await api.post("/commands/meeting-prep", { key: draft.key, asked: draft.needsPurpose, spec: { who: draft.who, subject: subject ?? draft.subject, event: eventSnapshot(event), context } }))?.id;
   const m = prepEmail(event, data, { context, purpose, plan, tz, refs: id ? [id] : [], subject: subject ?? draft.subject });
   const r = await send("Simone", { to, subject: m.laid.subject, prelaid: m.laid, thread });
@@ -355,7 +356,7 @@ export async function finishPrep(api, p, { ask = askClaudeJson, send = (who, msg
   const data = await readRecords(api).catch(() => ({}));
   const context = p.spec.context ?? {};
   const tz = await ownerZone(api, log);
-  const first = buildPrep(event, data, { herAddresses: HER_ADDRESSES, context, purpose: p.purpose, tz });
+  const first = buildPrep(event, data, { herAddresses: herOwnAddresses(), context, purpose: p.purpose, tz });
   const plan = planFor(event, first, context, { ask, log, tz });
   const subject = `Re: ${repairMojibake(String(p.spec.subject ?? first.subject)).replace(/^re:\s*/i, "")}`;
   const m = prepEmail(event, data, { context, purpose: p.purpose, plan, tz, refs: [p.id], subject });
@@ -382,7 +383,7 @@ const dayKeyCt = (ms) => dayOf(ms);
  * guest whose address is not on one of her own business domains; or, with no guest list at all, a
  * person named in the title. Her own team on her own domains is internal. Pure.
  */
-export function hasOutsideGuest(event, herAddresses = HER_ADDRESSES) {
+export function hasOutsideGuest(event, herAddresses = herOwnAddresses()) {
   const mine = new Set(herAddresses.map((a) => companyDomain(a)).filter(Boolean));
   const guests = others(event, herAddresses);
   if (guests.length) return guests.some((g) => { const at = String(g.email ?? "").toLowerCase().split("@")[1]; return Boolean(at) && !mine.has(at); });
@@ -393,7 +394,7 @@ export function hasOutsideGuest(event, herAddresses = HER_ADDRESSES) {
  * Which preps get an EMAIL, given how many went today: meetings with outside people first, then the
  * earliest; `items` are `{ e }` (the event). The rest are still made and filed (`filePrep`). Pure.
  */
-export function capPreps(items, sentToday = 0, max = MAX_PREP_EMAILS_PER_DAY, herAddresses = HER_ADDRESSES) {
+export function capPreps(items, sentToday = 0, max = MAX_PREP_EMAILS_PER_DAY, herAddresses = herOwnAddresses()) {
   const ranked = [...items].sort((a, b) => Number(hasOutsideGuest(b.e, herAddresses)) - Number(hasOutsideGuest(a.e, herAddresses)) || a.e.scheduled_at - b.e.scheduled_at);
   const room = Math.max(0, max - sentToday);
   const send = new Set(ranked.slice(0, room));
@@ -410,7 +411,7 @@ export const prepUrl = (id) => `${ORIGIN}/?command=${encodeURIComponent(id)}`;
  * opens, holding the whole prep in words, so it opens from Today and from the morning line.
  */
 export async function filePrep(api, event, data, { context, purpose = null, plan = null, subject = null, tz = DISPLAY_TZ } = {}) {
-  const draft = buildPrep(event, data, { herAddresses: HER_ADDRESSES, context, purpose, plan, tz });
+  const draft = buildPrep(event, data, { herAddresses: herOwnAddresses(), context, purpose, plan, tz });
   const spec = { who: draft.who, subject: subject ?? draft.subject, event: eventSnapshot(event), context };
   const id = (await api.post("/commands/meeting-prep", { key: draft.key, asked: false, spec }))?.id;
   if (!id) return { ok: false, error: "Boss OS did not file the prep" };
@@ -446,7 +447,7 @@ export async function sendCatchUps(api, events, { now = Date.now(), dry = false,
   for (const e of events) {
     const since = catchUpSince(e, state.last);
     const roundup = roundupFrom({ loops, brains, since, now });
-    const p = buildCatchUp(e, roundup, { herAddresses: HER_ADDRESSES, since, tz });
+    const p = buildCatchUp(e, roundup, { herAddresses: herOwnAddresses(), since, tz });
     const laid = ownerEmail({ who: "Simone", layout: "delivered", why: p.happened, subject: p.subject, happened: p.happened, decide: [], sections: p.sections });
     out.push({ subject: laid.subject, text: laid.text });
     if (dry || preview) continue;
@@ -485,7 +486,7 @@ async function main() {
 
   const sentState = readJson(SENT, { keys: [] });
   const sent = new Set(DAY || PREVIEW || DRY || FORCE ? [] : sentState.keys);
-  const pick = (personal) => dueMeetings(cal.events, { now, sent, day: DAY, herAddresses: HER_ADDRESSES, personal }).filter((e) => !ONLY || String(e.title ?? "").toLowerCase().includes(ONLY.toLowerCase()));
+  const pick = (personal) => dueMeetings(cal.events, { now, sent, day: DAY, herAddresses: herOwnAddresses(), personal }).filter((e) => !ONLY || String(e.title ?? "").toLowerCase().includes(ONLY.toLowerCase()));
   if (pick(null).length === 0) { console.log(`meeting-prep: read ${cal.read} calendar(s), ${cal.events.length} event(s); no meeting due a prep now.`); return; }
 
   const api = await session();
@@ -507,12 +508,12 @@ async function main() {
     } catch (e) { console.error(`meeting-prep: sent mail not scanned for warm lines (${e.message})`); }
   }
   // A catch-up with Scooter needs no research and no question: it is her roundup (owner, 5 Nov 2026).
-  const catchUps = due.filter((e) => isScooterCatchUp(e, HER_ADDRESSES));
+  const catchUps = due.filter((e) => isScooterCatchUp(e, herOwnAddresses()));
   if (catchUps.length) {
     const r = await sendCatchUps(api, catchUps, { now, dry: DRY, preview: PREVIEW, force: FORCE, sentState });
     if (r.failed) process.exitCode = 9;
   }
-  const rest = due.filter((e) => !isScooterCatchUp(e, HER_ADDRESSES));
+  const rest = due.filter((e) => !isScooterCatchUp(e, herOwnAddresses()));
   if (rest.length === 0) return;
   due.length = 0; due.push(...rest);
   const data = await readRecords(api);
@@ -522,7 +523,7 @@ async function main() {
   const checks = [];
   // One stuck item never halts the list (18 Nov 2026, src/shared/boss/duties/stall.mjs).
   await eachItem(due, async (e) => {
-    const lead = others(e, HER_ADDRESSES)[0] ?? null;
+    const lead = others(e, herOwnAddresses())[0] ?? null;
     const rec = recordsFor({ email: lead?.email ?? null, name: lead?.name ?? nameFromTitle(e.title) }, data);
     for (const r of rec.references) {
       if (r.verified === 0 || data.summaries[r.url]) continue;
@@ -545,7 +546,7 @@ async function main() {
     const context = await gatherContext(e, data, { api, now, tz });
     // Every work meeting with an outside guest is researched before anything is sent (4 Nov 2026).
     context.research = await researchGuest(e, data, { api, now });
-    const first = buildPrep(e, data, { herAddresses: HER_ADDRESSES, context, purpose: PURPOSE, tz });
+    const first = buildPrep(e, data, { herAddresses: herOwnAddresses(), context, purpose: PURPOSE, tz });
     const plan = planFor(e, first, context, { tz });
     built.push({ e, context, plan, m: prepEmail(e, data, { context, purpose: PURPOSE, plan, tz, subject: SUBJECT }) });
   }, { label: (e) => `the prep for "${e.title}"` });

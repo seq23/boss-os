@@ -33,7 +33,7 @@ import { gmailRead, readToken, GoogleReadRefused } from "../lib/googleRead";
 import { awaitingReply, selfAnswer, mailboxAllowed } from "../commands/google";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
 import {
-  INVITE_INBOXES, SECTION, FIRST_LOOKBACK_DAYS, EXCERPT_CHARS, MAX_PER_MAILBOX, mailQuery, parseIcs, readInvitation,
+  inviteInboxes, SECTION, FIRST_LOOKBACK_DAYS, EXCERPT_CHARS, MAX_PER_MAILBOX, mailQuery, parseIcs, readInvitation,
   dedupeKey, askPlan, cardFor, centralDay, outputLine, yesWords, noWords, platformOf, notInvitation,
 } from "../../../shared/boss/invitations/invitations.mjs";
 
@@ -201,7 +201,8 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
   // A place the owner switched Off on Simone's accounts page: not read, and said so in the section.
   const off = new Set<string>();
-  const switchedOn = async (box: (typeof INVITE_INBOXES)[number], what: string) => {
+  const inboxes = inviteInboxes();
+  const switchedOn = async (box: (typeof inboxes)[number], what: string) => {
     if (await simoneAccountSwitchedOn(env, box.address)) return true;
     off.add(what);
     return false;
@@ -210,7 +211,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   let modelReads = 0;
 
   // 1a. Her calendars: invites still waiting for her answer.
-  for (const box of INVITE_INBOXES.filter((b) => b.writable)) {
+  for (const box of inboxes.filter((b) => b.writable)) {
     if (!creds) break;
     if (!await switchedOn(box, box.label.replace(/^your /, "").replace(/ inbox$/, " calendar"))) continue;
     const r = await awaitingReply(env, box.address, now, now + 60 * 86_400_000);
@@ -226,7 +227,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   }
 
   // 1b. Every inbox, new mail since the last run.
-  for (const box of INVITE_INBOXES) {
+  for (const box of inboxes) {
     if (!await switchedOn(box, box.label.replace(/^your /, ""))) continue;
     const key = `invitations_read_through:${box.address}`;
     const since = Number(await getSetting(env.DB, key)) || now - FIRST_LOOKBACK_DAYS * 86_400_000;

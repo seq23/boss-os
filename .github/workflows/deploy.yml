@@ -149,6 +149,8 @@ jobs:
           # Without this, wrangler returns a 7403 that reads like a revoked token
           # and is not one. It cost a deploy on 18 Sep 2026.
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Which of her address settings the cloud jobs have, by NAME only (scripts/deploy/owner-settings.mjs).
+          SETTINGS_IN_CLOUD: ${{ secrets.BOSS_NOTIFY_TO != '' && 'BOSS_NOTIFY_TO' || '' }},${{ secrets.BROKERAGE_MAILBOX != '' && 'BROKERAGE_MAILBOX' || '' }}
         run: npm run deploy:production
 
       # One GitHub Deployment per production deploy (environment `production`), the same record

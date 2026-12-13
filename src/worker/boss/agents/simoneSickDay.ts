@@ -16,7 +16,9 @@
 import type { Env } from "../env";
 import { getSetting } from "../lib/settings";
 import { ownerTime, ownerZone, OWNER_TZ_KEY } from "../../../shared/boss/ownerTime.mjs";
-import { SICK_DAY_MAILBOXES } from "./simoneAccounts";
+import { settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
+import { DEFAULT_MAILBOX } from "../../../shared/boss/commands/parse.mjs";
+import { sickDayMailboxes } from "./simoneAccounts";
 import { readJsonObject } from "../router/types";
 
 const DAY = 86_400_000;
@@ -65,11 +67,13 @@ export async function readSickDayAsk(env: Env, words: string, now: number): Prom
   const text = words.trim();
   if (!text || text.length > 4_000) return { kind: "none" };
   const tz = ownerZone(await getSetting(env.DB, OWNER_TZ_KEY).catch(() => null));
+  // Without the brokerage setting that mailbox cannot be named or switched on, so it stays off; the mail alarm says why.
+  const mailboxes = settingProblem("BROKERAGE_MAILBOX") ? [DEFAULT_MAILBOX] : sickDayMailboxes();
   const reading = await readerImpl(env, { words: text, nowText: `${new Date(now).toISOString()} (${whenText(now, tz)})`,
-    mailboxes: SICK_DAY_MAILBOXES }).catch(() => null);
+    mailboxes }).catch(() => null);
   if (!reading?.cover) return { kind: "none" };
   const address = typeof reading.mailbox === "string" ? reading.mailbox.trim().toLowerCase() : "";
-  if (!SICK_DAY_MAILBOXES.includes(address)) return { kind: "none" };
+  if (!mailboxes.includes(address)) return { kind: "none" };
   // Anything else she asked goes on to Simone; only a model sure it is the whole email answers it here.
   const alsoAsks = reading.also !== false;
   // An end with no offset would be read as UTC, hours off in her zone: refused, never guessed (27 Nov 2026).

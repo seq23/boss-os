@@ -16,12 +16,12 @@ import { stubFetch, row, all, insertTask } from "./helpers";
  * first_read kind. Every email here is synthetic.
  */
 
-const AUTH = "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com";
+const AUTH = "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com";
 function mail(o: { subject: string; body: string; messageId: string }) {
-  const raw = `From: seq.taylor@gmail.com\r\nSubject: ${o.subject}\r\n\r\n${o.body}`;
+  const raw = `From: owner@example.com\r\nSubject: ${o.subject}\r\n\r\n${o.body}`;
   return {
-    from: "seq.taylor@gmail.com", to: "boss@sequoiataylor.com",
-    headers: new Headers({ from: "Sequoia <seq.taylor@gmail.com>", subject: o.subject, "authentication-results": AUTH, "message-id": o.messageId }),
+    from: "owner@example.com", to: "boss@sequoiataylor.com",
+    headers: new Headers({ from: "Sequoia <owner@example.com>", subject: o.subject, "authentication-results": AUTH, "message-id": o.messageId }),
     raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length,
   };
 }
@@ -191,15 +191,15 @@ describe("replays through the real door: Claude reads first, as Simone, before a
   function voiceReply(subject: string, messageId: string, typed = "") {
     const audio = btoa(String.fromCharCode(...new Uint8Array(4096).fill(3)));
     const raw = [
-      "From: Sequoia <seq.taylor@gmail.com>", "To: boss@sequoiataylor.com", `Subject: ${subject}`, "MIME-Version: 1.0",
+      "From: Sequoia <owner@example.com>", "To: boss@sequoiataylor.com", `Subject: ${subject}`, "MIME-Version: 1.0",
       'Content-Type: multipart/mixed;\r\n boundary="VOICE"', "",
       "--VOICE", "Content-Type: text/plain; charset=utf-8", "", typed, "",
       "--VOICE", 'Content-Type: audio/mp4; name="New Recording 9.m4a"', 'Content-Disposition: attachment; filename="New Recording 9.m4a"', "Content-Transfer-Encoding: base64", "", audio,
       "--VOICE--", "",
     ].join("\r\n");
     return {
-      from: "seq.taylor@gmail.com", to: "boss@sequoiataylor.com",
-      headers: new Headers({ from: "Sequoia <seq.taylor@gmail.com>", subject, "authentication-results": AUTH, "message-id": messageId }),
+      from: "owner@example.com", to: "boss@sequoiataylor.com",
+      headers: new Headers({ from: "Sequoia <owner@example.com>", subject, "authentication-results": AUTH, "message-id": messageId }),
       raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length,
     };
   }

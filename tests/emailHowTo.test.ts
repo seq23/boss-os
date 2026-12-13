@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { BOSS_INTAKE_MAILBOX, BOSS_INTAKE_SENDERS, SIMONE_MAILBOX, routeToSeat } from "../src/shared/boss/intake/mail.mjs";
+import { BOSS_INTAKE_MAILBOX, SIMONE_MAILBOX, routeToSeat } from "../src/shared/boss/intake/mail.mjs";
 import { readAssignments } from "../src/shared/boss/intake/simoneRouting.mjs";
 import { readReply } from "../src/shared/boss/repoChange/lane.mjs";
 import { blockReplyDoor } from "../src/shared/boss/service/waits.mjs";
@@ -54,7 +54,8 @@ describe("the email how-to page matches the mailbox", () => {
     expect(DOC).toMatch(/^# How to give Boss OS work by email$/m);
     expect(DOC).toContain(`**${BOSS_INTAKE_MAILBOX}**`);
     expect(DOC).toContain("Only authenticated owner");
-    for (const s of BOSS_INTAKE_SENDERS) expect(DOC).not.toContain(s);
+    // Hers by value are caught by hash in tests/ownerAddresses.test.ts; here, no personal-mail address of any kind.
+    expect(DOC).not.toMatch(/@(?:gmail|icloud|me|mac|spry)\.(?:com|vc)/i);
     const inboxes = (RULES.rules as Array<{ matchers: Array<{ value: string }> }>).map((r) => String(r.matchers[0]?.value ?? "")).filter((a) => a.endsWith("@sequoiataylor.com") && a !== BOSS_INTAKE_MAILBOX);
     // Every employee's routed inbox (one per sender in notify.mjs's ROSTER, boss@ aside), none missed.
     const senders = inboxes.filter((a) => EMPLOYEE_LOCAL_PARTS.includes(a.split("@")[0]!));

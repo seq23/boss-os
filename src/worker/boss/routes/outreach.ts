@@ -28,7 +28,8 @@ import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, notFound } from "../lib/http";
 import { audit } from "../lib/audit";
-import { BUSINESSES, TEST_RECIPIENTS, businessByKey } from "../outreach/catalog";
+import { settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
+import { BUSINESSES, testRecipients, businessByKey } from "../outreach/catalog";
 import { BOUNCE_WINDOW_MS, chicagoParts, dailyCap } from "../outreach/brakes";
 import { domainState, effectivePostalAddress, outreachStopText, readSettings, routeReadyFor, runOutreachTick, sendTest } from "../outreach/engine";
 import { GmailSession } from "../outreach/gmail";
@@ -91,7 +92,7 @@ outreach.get("/", async (c) => {
     };
   });
   return ok(c, {
-    settings, test_recipients: TEST_RECIPIENTS, businesses, recent_replies: recent.results ?? [],
+    settings, test_recipients: settingProblem("BOSS_SIDE_INBOX") ? ["not set (the BOSS_SIDE_INBOX setting)"] : testRecipients(), businesses, recent_replies: recent.results ?? [],
     last_tick: lastTick ? { at: lastTick.ts, detail: safeJson(lastTick.detail) } : null,
   });
 });

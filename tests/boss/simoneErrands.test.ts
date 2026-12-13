@@ -14,11 +14,11 @@ import { macWork, errandSent } from "../../src/worker/boss/commands/run";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
 import { classify } from "../../src/worker/boss/intake/classify";
 import { recordSentMail } from "../../src/worker/boss/mail/history";
-import { ERRAND_SENDERS } from "../../src/shared/boss/commands/parse.mjs";
+import { OWNER_GMAIL } from "../helpers/ownerSettings";
 import { layoutEmail, plainProblems } from "../../src/shared/boss/mail/plain.mjs";
 import { cloudflareAuth } from "./cloudflareAuth";
 
-const HER = ERRAND_SENDERS[0]!;
+const HER = OWNER_GMAIL;
 const BIZ = "reservations@club.example.test";
 const NOW = Date.parse("2026-10-26T15:00:00Z");
 const REQUEST = "a table for two on Thursday, October 29 after 8:00 pm";

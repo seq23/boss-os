@@ -30,10 +30,10 @@ beforeEach(async () => {
 });
 
 function testMail(subject: string, body: string) {
-  const from = "Sequoia <seq.taylor@gmail.com>";
-  const headers = new Headers({ from, subject, "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com", "message-id": `<${Math.random().toString(36).slice(2)}@mail.gmail.com>` });
+  const from = "Sequoia <owner@example.com>";
+  const headers = new Headers({ from, subject, "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com", "message-id": `<${Math.random().toString(36).slice(2)}@mail.gmail.com>` });
   const raw = `From: ${from}\r\nSubject: ${subject}\r\n\r\n${body}`;
-  return { from: "seq.taylor@gmail.com", to: "boss@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: raw.length };
+  return { from: "owner@example.com", to: "boss@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: raw.length };
 }
 
 describe("the Growth page's playbook cards", () => {

@@ -15,6 +15,8 @@
     "promise:check": "python3 -B scripts/ops/promise-check.py",
     "test:promise-check": "python3 -B -m unittest discover -s tests -p test_promise_check.py",
     "deploy:production": "node scripts/deploy/production.mjs",
+    "settings:check": "node scripts/vault/vault.mjs run -- node scripts/deploy/owner-settings.mjs",
+    "settings:push": "node scripts/vault/vault.mjs run -- node scripts/deploy/owner-settings.mjs --push",
     "deploy:mail-fanout": "node scripts/deploy/mail-fanout.mjs",
     "deploy:jobs-runner": "cd workers/jobs-runner && wrangler deploy",
     "dev": "npm run build && wrangler dev",

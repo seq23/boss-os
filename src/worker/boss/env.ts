@@ -14,7 +14,7 @@ export interface Env extends WorkerReadingCredentials {
   BOSS_DOMAIN?: string;
   BOSS_PASSCODE: string;
   SESSION_SECRET: string;
-  /** Optional comma-separated owner addresses, in addition to the built-in intake list. */
+  /** WHO MAY INSTRUCT BOSS OS: the owner's addresses, comma list. Absent = nobody (settings/ownerAddresses.mjs). */
   BOSS_EXTRA_OWNER_SENDERS?: string;
   FIREWORKS_API_KEY?: string;
   ANTHROPIC_API_KEY?: string;

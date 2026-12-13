@@ -5,7 +5,8 @@ import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail"
 import { commandFromMail, errandReplied, getCommand, macWork, openErrandFor, errandRemindersDue, errandFollowedUp } from "../../src/worker/boss/commands/run";
 import { mailHistory, recordSentMail, replyWithHistory, stageSentMail } from "../../src/worker/boss/mail/history";
 import { BOSS_INTAKE_MAILBOX } from "../../src/shared/boss/intake/mail.mjs";
-import { readErrandReply, errandReplyNotice, ERRAND_SENDERS } from "../../src/shared/boss/commands/parse.mjs";
+import { OWNER_GMAIL } from "../helpers/ownerSettings";
+import { readErrandReply, errandReplyNotice } from "../../src/shared/boss/commands/parse.mjs";
 import { layoutEmail, plainProblems } from "../../src/shared/boss/mail/plain.mjs";
 import { cloudflareAuth } from "./cloudflareAuth";
 
@@ -262,7 +263,7 @@ it.each([true, false])("a numbered morning reply stands down its errand through 
   const now = Date.now();
   await env.DB.prepare(`INSERT OR REPLACE INTO morning_digests (day, payload, sent_at, created_at, updated_at) VALUES ('2026-10-27',?,?,?,?)`).bind(JSON.stringify({ decide: [{ title: "A different decision" }, card] }), now, now, now).run();
   await env.DB.prepare(`INSERT INTO boss_mail_refs (message_id, refs, created_at) VALUES ('<morning-fixture@example.test>','yd_20261027',?)`).bind(now).run();
-  const { message } = incoming(ERRAND_SENDERS[0]!, "2: I'll handle it", "Re: Tuesday: your morning");
+  const { message } = incoming(OWNER_GMAIL, "2: I'll handle it", "Re: Tuesday: your morning");
   message.headers.set("references", "<morning-fixture@example.test>"); message.headers.set("in-reply-to", "<morning-fixture@example.test>");
   const reply = await handleBossInboundMail(message as never, env as never);
   expect(reply.outcome).toBe("DECIDE_ANSWERED");

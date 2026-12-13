@@ -6,13 +6,14 @@
 import { env } from "cloudflare:test";
 import forgedNest from "../fixtures/mail/malformed-nesting.eml?raw";
 import { describe, expect, it } from "vitest";
-import { BOSS_INTAKE_MAILBOX, BOSS_INTAKE_SENDERS } from "../../src/shared/boss/intake/mail.mjs";
+import { BOSS_INTAKE_MAILBOX } from "../../src/shared/boss/intake/mail.mjs";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
+import { OWNER_GMAIL } from "../helpers/ownerSettings";
 import { cloudflareAuth } from "./cloudflareAuth";
 
 describe("an unparseable message at the Boss door", () => {
   it("is kept in R2, opens its task with the text as it arrived, and is flagged on the card", async () => {
-    const from = BOSS_INTAKE_SENDERS[0]!;
+    const from = OWNER_GMAIL;
     const raw = forgedNest.replace(/^From: .*$/m, `From: ${from}`);
     const headers = new Headers({ from, subject: "nested forward", "authentication-results": cloudflareAuth(from) });
     const result = await handleBossInboundMail({ from, to: BOSS_INTAKE_MAILBOX, headers, raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length }, env);

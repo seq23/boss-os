@@ -5,7 +5,7 @@ Authentication-Results: mx.cloudflare.net; dkim=pass header.d=spry.vc; spf=pass;
 ARC-Seal: i=1; a=rsa-sha256; s=cf2024-1; d=cloudflare-email.net; cv=none; b=Zm9vYmFy
 DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=spry.vc; s=selector1;
 	h=From:Date:Subject:MIME-Version:Content-Type; b=QUJDREVGRw==
-From: Sequoia Taylor <staylor@spry.vc>
+From: Sequoia Taylor <brokerage.test@spry.vc>
 To: boss@sequoiataylor.com
 Subject: =?UTF-8?Q?#simone_=E2=80=94_board_dinner?=
 Date: Fri, 11 Sep 2026 09:14:00 +0000

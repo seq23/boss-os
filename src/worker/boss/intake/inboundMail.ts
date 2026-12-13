@@ -19,6 +19,8 @@ import {
   holdForOffDesk,
   offDesk,
 } from "../../../shared/boss/intake/mail.mjs";
+import { ownerDoorShut } from "../../../shared/boss/settings/ownerAddresses.mjs";
+import { settingsNotice } from "./mailAlarm";
 import { parseLiveBook, readBookDirective } from "../../../shared/boss/intake/liveBook.mjs";
 import type { BookDirective } from "../../../shared/boss/intake/liveBook.mjs";
 import { clarificationFor, isReplyMessage } from "../../../shared/boss/intake/clarify.mjs";
@@ -440,7 +442,9 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
     !(/;\s*spf=(?:softfail|fail)\b/i.test(firstAuth) && /;\s*dkim=fail\b/i.test(firstAuth)));
   // DMARC aligns to the From line, never the envelope: with no From line nobody is proven.
   const fromLine = Boolean(message.headers.get("from")?.trim());
-  const authorised = fromLine && isOwner(sender, env.BOSS_EXTRA_OWNER_SENDERS ?? "") && dmarc;
+  // NO LIST, NOBODY IN (#815, 13 Dec 2026): with the setting missing every sender is refused, and the reason names it.
+  const shut = ownerDoorShut(env.BOSS_EXTRA_OWNER_SENDERS ?? "");
+  const authorised = !shut && fromLine && isOwner(sender, env.BOSS_EXTRA_OWNER_SENDERS ?? "") && dmarc;
   // Email Routing prepends its own result; the operating-stop check below reads it too.
   const authentication = message.headers.get("authentication-results")?.split(",", 1)[0] ?? "";
   const cloudflareChecked = /^mx\.cloudflare\.net\s*;/i.test(authentication.trim());
@@ -618,6 +622,13 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
     }
     await env.DB.prepare(`UPDATE boss_inbound_mail SET object_key = ?, errand_reply = ? WHERE id = ?`).bind(externalKey, errandReply, mailId).run();
   };
+  if (shut) {
+    await recordArrival("REFUSED_SENDER", `${shut} Nobody can instruct Boss OS until it is set. The email is kept and nothing in it was run.`);
+    await keepExternal();
+    await logEvent(env.DB, { level: "error", scope: "intake", event: "boss_mail_owner_list_missing", lane: "ops", entityId: mailId, detail: { stop: shut } });
+    await settingsNotice(env, now);
+    return { mailId, outcome: "REFUSED_SENDER", employeeId: null, taskId: null, reply: null };
+  }
   // SCOOTER'S REPLY TO NOELLE'S HELD ITEMS (Top Barz, her ruling 5 Dec 2026): from the address the friends brain's Settled
   // decisions name, DMARC-proven, on that email's subject. Simone files his words verbatim as his reply on Top Barz's
   // playbook (growth/playbookNotes.ts fileScooterReply); nothing runs and nothing is sent back from here.

@@ -24,13 +24,13 @@ const ITEMS = [
 function mail(opts: { from?: string; subject?: string; body?: string; dmarc?: string }) {
   const body = opts.body ?? "";
   const headers = new Headers({
-    from: opts.from ?? "Sequoia <seq.taylor@gmail.com>",
+    from: opts.from ?? "Sequoia <owner@example.com>",
     subject: opts.subject ?? "",
-    "authentication-results": opts.dmarc ?? "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com",
+    "authentication-results": opts.dmarc ?? "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
   });
-  const raw = `From: ${opts.from ?? "seq.taylor@gmail.com"}\r\nSubject: ${opts.subject ?? ""}\r\n\r\n${body}`;
+  const raw = `From: ${opts.from ?? "owner@example.com"}\r\nSubject: ${opts.subject ?? ""}\r\n\r\n${body}`;
   return {
-    from: (opts.from ?? "seq.taylor@gmail.com").replace(/.*<|>.*/g, ""),
+    from: (opts.from ?? "owner@example.com").replace(/.*<|>.*/g, ""),
     to: "boss@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length,
   };
 }
@@ -163,7 +163,7 @@ describe("her word, and only hers, becomes an instruction", () => {
     expect(res.reply).toContain("1 item still has no instruction");
     const rows = await all(`SELECT n, action, reply_text, instructed_by, source FROM comment_watch_items WHERE digest_id = ? ORDER BY n`, id);
     expect(rows.map((r) => [r.n, r.action])).toEqual([[1, "hide"], [2, "reply"], [3, "reply"], [4, null]]);
-    expect(rows[0].instructed_by).toBe("seq.taylor@gmail.com");
+    expect(rows[0].instructed_by).toBe("owner@example.com");
     expect(rows[0].source).toContain(`email reply [${id}] mail`);
     expect(rows[2].reply_text).toBe("Noted, thank you - it is AIR-oh-jel.");
     const pending = await apiJson("/api/comment-watch-items/pending-instructions");

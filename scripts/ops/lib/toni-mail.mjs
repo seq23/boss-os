@@ -1,4 +1,4 @@
-import { INVITE_INBOXES } from "../../../src/shared/boss/invitations/invitations.mjs";
+import { brokerageMailbox, ownerGmailIfSet } from "../../../src/shared/boss/settings/ownerAddresses.mjs";
 import { dayOf } from "../../../src/shared/boss/schedule/clock.mjs";
 import { readAnyModel } from "./any-model.mjs";
 import { readJsonObject } from "../../../src/worker/boss/router/types.ts";
@@ -10,10 +10,9 @@ import { heldLine, holdForPerson, messageLink, stillUncertain } from "./held-for
 
 const DAY = 86_400_000;
 const READONLY = "https://www.googleapis.com/auth/gmail.readonly";
-const BROKERAGE = INVITE_INBOXES.find(({ address, writable }) => !writable && address.endsWith("@spry.vc"))?.address;
 const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const MAILBOXES = [
-  { id: "spry", label: "spry.vc mailbox", token: businessToken, address: BROKERAGE },
+  { id: "spry", label: "spry.vc mailbox", token: businessToken, get address() { return brokerageMailbox(); } },
   { id: "personal", label: "personal Gmail", address: "me", connector: true },
 ];
 
@@ -23,9 +22,9 @@ export const personalGrantPresent = (env = process.env) =>
   Boolean(env.TONI_GMAIL_CLIENT_ID && env.TONI_GMAIL_CLIENT_SECRET && env.TONI_GMAIL_REFRESH_TOKEN);
 
 async function businessToken() {
-  if (!BROKERAGE) throw new Error("The read-only business mailbox is missing from the account map");
+  const mailbox = brokerageMailbox(); // a NAMED STOP when the setting is missing
   try {
-    return await googleToken(READONLY, BROKERAGE, (url, init) => {
+    return await googleToken(READONLY, mailbox, (url, init) => {
       if (url !== GOOGLE_TOKEN_ENDPOINT) throw new Error("Google OAuth endpoint refused");
       return fetch(url, { ...init, redirect: "error", signal: AbortSignal.timeout(20_000) });
     });
@@ -80,11 +79,7 @@ export async function personalGrant({ env = process.env, fetchImpl = fetch } = {
 }
 
 /** Her personal Gmail address, from the vault's BOSS_NOTIFY_TO (where her mail is sent), or null. */
-export function ownerGmail(env = process.env) {
-  const raw = String(env.BOSS_NOTIFY_TO ?? "").trim();
-  const address = (/<([^<>]+)>\s*$/.exec(raw)?.[1] ?? raw).trim().toLowerCase();
-  return /^[^\s@<>,]+@[^\s@<>,]+\.[^\s@<>,]+$/.test(address) ? address : null;
-}
+export const ownerGmail = (env = process.env) => ownerGmailIfSet(env);
 
 const GMAIL_PROFILE = "https://gmail.googleapis.com/gmail/v1/users/me/profile";
 

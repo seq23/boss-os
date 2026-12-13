@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { OWNER_TEST_SETTINGS } from "./tests/helpers/ownerSettings";
 import { defineWorkersConfig, readD1Migrations } from "@cloudflare/vitest-pool-workers/config";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -56,6 +57,7 @@ export default defineWorkersConfig(async () => {
               BOSS_DOMAIN: "private",
               BOSS_OS_VERSION: "21.0.0-test",
               DEFAULT_PROVIDER: "fireworks",
+              ...OWNER_TEST_SETTINGS,
               BOSS_PASSCODE: "test-passcode",
               SESSION_SECRET: "test-session-secret",
               FIREWORKS_API_KEY: "test-key-not-a-real-credential",

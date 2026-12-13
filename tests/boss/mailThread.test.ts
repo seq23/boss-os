@@ -21,15 +21,15 @@ const FOLDER = "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUv";
 const DEVICE = "mac-thread-test";
 
 function mail(opts: { to?: string; subject: string; body: string; messageId?: string; references?: string }) {
-  const from = "Sequoia <seq.taylor@gmail.com>";
+  const from = "Sequoia <owner@example.com>";
   const headers = new Headers({
     from, subject: opts.subject,
-    "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com",
+    "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
     "message-id": opts.messageId ?? `<${Math.random().toString(36).slice(2)}@mail.gmail.com>`,
     ...(opts.references ? { references: opts.references, "in-reply-to": opts.references.split(" ").pop()! } : {}),
   });
   const raw = `From: ${from}\r\nSubject: ${opts.subject}\r\n\r\n${opts.body}`;
-  return { from: "seq.taylor@gmail.com", to: opts.to ?? "boss@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: raw.length };
+  return { from: "owner@example.com", to: opts.to ?? "boss@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: raw.length };
 }
 
 beforeEach(async () => {
@@ -79,7 +79,7 @@ describe("Danielle's plan: her one-word reply finds the change by its thread", (
 
 describe("a stopped task: \"try again\" on the notice's thread runs it again", () => {
   it("the notice's code is read from References and the task is queued; without the thread nothing moves", async () => {
-    const taskId = await insertTask({ status: "failed", title: "Make the cover", input: JSON.stringify({ from: "seq.taylor@gmail.com" }) });
+    const taskId = await insertTask({ status: "failed", title: "Make the cover", input: JSON.stringify({ from: "owner@example.com" }) });
     await apiJson("/api/mail-refs", { method: "POST", body: { message_id: "<0100notice@email.amazonses.com>", refs: [taskId] } });
 
     const lost = await handleBossInboundMail(mail({ to: "simone@sequoiataylor.com", subject: "Re: Stopped: Make the cover", body: "try again" }) as never, env as never);

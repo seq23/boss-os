@@ -21,11 +21,11 @@ const FOLDER = "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUv";
 
 function mail(opts: { from?: string; subject?: string; body?: string; dmarc?: string; messageId?: string; references?: string }) {
   const body = opts.body ?? "";
-  const from = opts.from ?? "Sequoia <seq.taylor@gmail.com>";
+  const from = opts.from ?? "Sequoia <owner@example.com>";
   const headers = new Headers({
     from,
     subject: opts.subject ?? "",
-    "authentication-results": opts.dmarc ?? "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com",
+    "authentication-results": opts.dmarc ?? "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
     "message-id": opts.messageId ?? `<${Math.random().toString(36).slice(2)}@mail.gmail.com>`,
     ...(opts.references ? { references: opts.references, "in-reply-to": opts.references } : {}),
   });
@@ -494,14 +494,14 @@ describe("a package that is not publish-ready lands only after she has seen the 
     let rc = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, id);
     expect(rc.phase).toBe("build");
     expect(rc.answers_mode).toBe("forced");
-    expect(rc.forced_by).toBe("seq.taylor@gmail.com");
+    expect(rc.forced_by).toBe("owner@example.com");
     expect(rc.forced_at).toBeTruthy();
     expect(JSON.parse(rc.forced_placeholders)).toEqual(["Team bios for two of four people are not in the package"]);
     expect(rc.forced_mail_id).toBe(reply.mailId);
     expect(isForced(rc)).toBe(true);
     const finding = await row<any>(`SELECT detail FROM task_events WHERE task_id = ? AND event = 'repo_change_forced'`, taskId);
     expect(finding).toBeTruthy();
-    expect(JSON.parse(finding.detail).by).toBe("seq.taylor@gmail.com");
+    expect(JSON.parse(finding.detail).by).toBe("owner@example.com");
     const auditRow = await row<any>(`SELECT COUNT(*) AS n FROM audit_log WHERE entity_id = ? AND action = 'forced_to_production'`, id);
     expect(auditRow.n).toBe(1);
 
@@ -512,7 +512,7 @@ describe("a package that is not publish-ready lands only after she has seen the 
     expect(rc.phase).toBe("land");
     expect(rc.preview_sent_at).toBeNull();
     expect(canLand(rc).ok).toBe(true);
-    expect(canLand(rc).why).toMatch(/forced to production by seq.taylor@gmail.com/);
+    expect(canLand(rc).why).toMatch(/forced to production by owner@example.com/);
     expect((await claim(id)).status).toBe(201);
   });
 
@@ -586,10 +586,10 @@ describe("pre-approval in the request: she said pick everything", () => {
     const { res, rc } = await open(`Update WPP-llm from ${FOLDER}. New hero — your call, no need to ask.`);
     expect(res.outcome).toBe("SIMONE_QUEUED");
     expect(rc.pre_approved_phrase).toBe("your call");
-    expect(rc.pre_approved_by).toBe("seq.taylor@gmail.com");
+    expect(rc.pre_approved_by).toBe("owner@example.com");
     const finding = await row<any>(`SELECT detail FROM task_events WHERE task_id = ? AND event = 'repo_change_pre_approved'`, res.taskId);
     expect(JSON.parse(finding.detail).phrase).toBe("your call");
-    expect(JSON.parse(finding.detail).by).toBe("seq.taylor@gmail.com");
+    expect(JSON.parse(finding.detail).by).toBe("owner@example.com");
 
     // A pre-approved plan that still asks is refused; one that decides everything files as approved.
     const asking = await plan(rc.id, READY, [{ question: "Which headline?", default: "A" }]);
@@ -601,7 +601,7 @@ describe("pre-approval in the request: she said pick everything", () => {
     let r = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, rc.id);
     expect(r.phase).toBe("build");
     expect(r.answered_at).toBeTruthy();
-    expect(r.plan_approved_by).toBe('seq.taylor@gmail.com (pre-approved in the request: "your call")');
+    expect(r.plan_approved_by).toBe('owner@example.com (pre-approved in the request: "your call")');
     expect(canEnterBuild(r).ok).toBe(true);
 
     const b = await build(rc.id);
@@ -637,7 +637,7 @@ describe("pre-approval in the request: she said pick everything", () => {
     const filed = await plan(rc.id, NOT_READY);
     expect(filed.body.data.phase).toBe("build");
     let r = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, rc.id);
-    expect(r.forced_by).toBe("seq.taylor@gmail.com");
+    expect(r.forced_by).toBe("owner@example.com");
     expect(JSON.parse(r.forced_placeholders)).toEqual(NOT_READY.placeholders);
     const forcedFinding = await row<any>(`SELECT detail FROM task_events WHERE task_id = ? AND event = 'repo_change_forced'`, res.taskId);
     expect(JSON.parse(forcedFinding.detail).at).toBe("request");
@@ -647,7 +647,7 @@ describe("pre-approval in the request: she said pick everything", () => {
     r = await row<any>(`SELECT * FROM repo_changes WHERE id = ?`, rc.id);
     expect(r.phase).toBe("land");
     expect(canLand(r).ok).toBe(true);
-    expect(canLand(r).why).toMatch(/forced to production by seq.taylor@gmail.com/);
+    expect(canLand(r).why).toMatch(/forced to production by owner@example.com/);
   });
 
   it("\"stop\" within the build withdraws the approval; \"stop\" while landing parks the PR unlanded", async () => {
@@ -762,7 +762,7 @@ describe("a retry is a resume of her original instruction, never a new one", () 
     expect(after.phase).toBe("plan");
     expect(after.failure).toBeNull();
     expect(after.pre_approved_phrase).toBe("your call");
-    expect(after.pre_approved_by).toBe("seq.taylor@gmail.com");
+    expect(after.pre_approved_by).toBe("owner@example.com");
     expect(after.repo).toBe("how-we-know");
     expect(after.drive_folder).toBe("1AbCdEfGhIjKlMnOpQrStUv");
     expect(after.instruction).toBe(rc.instruction); // "try again" adds nothing to it

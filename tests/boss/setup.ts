@@ -24,7 +24,10 @@ globalThis.fetch = (async () => { throw new Error("the network is off in tests: 
  * the outage included, and proves the line.
  */
 import { beforeEach } from "vitest";
+import { useSettings } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { setOperatingStopReader } from "../../src/worker/boss/lib/operatingStop";
+/* HER ADDRESS SETTINGS, as bossMount.ts hands them over in production: made-up addresses (tests/helpers/ownerSettings.ts). */
+beforeEach(() => { useSettings(env); });
 beforeEach(() => { setOperatingStopReader(async () => ({ intent: "none", confirmed: false })); });
 
 /*

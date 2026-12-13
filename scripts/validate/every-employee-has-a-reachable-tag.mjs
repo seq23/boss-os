@@ -44,7 +44,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import {
-  BOSS_DEFAULT_ROUTE_ROLE, BOSS_INTAKE_SENDERS, authenticationVerdict, isOwner,
+  BOSS_DEFAULT_ROUTE_ROLE, authenticationVerdict, isOwner,
   replyBody, routeToSeat, seatTag,
 } from "../../src/shared/boss/intake/mail.mjs";
 
@@ -151,7 +151,8 @@ export function authorisationIsTheSender(handlerSource) {
   // Behaviour: neither predicate can be satisfied by anything a stranger controls in the body.
   if (isOwner("attacker@example.com", "")) bad.push("isOwner() accepted an address that is not hers.");
   if (isOwner("", " , , ")) bad.push("isOwner() accepted an empty address.");
-  if (!BOSS_INTAKE_SENDERS.every((a) => isOwner(a, ""))) bad.push("isOwner() rejects an address on its own allowlist.");
+  if (isOwner("owner.fixture@example.com", "")) bad.push("isOwner() lets someone in while the owner list is empty.");
+  if (isOwner("sequoia@westpeek.ventures", "sequoia@westpeek.ventures")) bad.push("isOwner() lets a West Peek address instruct Boss OS.");
   if (!isOwner("work@example.com", " , WORK@EXAMPLE.COM , ")) bad.push("isOwner() rejects a configured owner address.");
   if (isOwner("attacker@example.com", "work@example.com")) bad.push("isOwner() accepts an unconfigured address.");
   const ok = (h, from = "owner.fixture@gmail.com") => authenticationVerdict(h, from).passed;

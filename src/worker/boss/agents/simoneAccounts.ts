@@ -1,11 +1,10 @@
 import { DEFAULT_MAILBOX, WORKSPACE_MAILBOXES } from "../../../shared/boss/commands/parse.mjs";
-import { INVITE_INBOXES } from "../../../shared/boss/invitations/invitations.mjs";
+import { brokerageMailbox, isBrokerageAddress } from "../../../shared/boss/settings/ownerAddresses.mjs";
 import { BOSS_ORIGIN } from "../../../shared/boss/research/page.mjs";
 import type { Env } from "../env";
 import { AppError } from "../lib/http";
 import { sha256Hex } from "../lib/id";
 import { operatingStopped } from "../lib/operatingStop";
-import { BROKERAGE_MAILBOX } from "../wealth/gmailDraft";
 import { decryptSecret, encryptSecret, secretDoorConfigured } from "../service/secretHandoff";
 import { carriesSecretLine, containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 
@@ -23,16 +22,16 @@ const REDIRECT = BOSS_ORIGIN + "/api/boss/simone/accounts/callback";
  * not inboxes and stay on by default, as #577 built them (the review of #582, 27 Nov 2026, finding 1).
  * The brokerage account is read on the Mac only, so every Google service of it waits for the switch.
  */
-const RESTRICTED = INVITE_INBOXES.filter(({ address, writable }) => address === DEFAULT_MAILBOX || !writable)
-  .map(({ address }) => address);
+/* HELD BY ITS DOMAIN, LET IN BY ITS EXACT ADDRESS (13 Dec 2026): any spry.vc address is refused here even with the
+ * BROKERAGE_MAILBOX setting missing; only the setting's own address can ever be listed or switched on. */
+const restrictedMail = (address: string) => address === DEFAULT_MAILBOX || isBrokerageAddress(address);
 /** The only inboxes the owner's sick-day email can switch on (simoneSickDay.ts reads her words). */
-export const SICK_DAY_MAILBOXES: readonly string[] = Object.freeze([...RESTRICTED]);
-const RESTRICTED_ALL = INVITE_INBOXES.filter(({ writable }) => !writable).map(({ address }) => address);
+export const sickDayMailboxes = (): readonly string[] => [DEFAULT_MAILBOX, brokerageMailbox()];
 /** What Simone is about to touch in an account: its mail, or one of its other Google services. */
 export type SimoneAccountUse = "mail" | "calendar" | "drive" | "docs" | "sheets";
 /** Whether this use of this account waits for the owner's sick-day email. */
 export function needsSickDay(address: string, use: SimoneAccountUse) {
-  return RESTRICTED_ALL.includes(address) || (use === "mail" && RESTRICTED.includes(address));
+  return isBrokerageAddress(address) || (use === "mail" && restrictedMail(address));
 }
 const SCOPES = ["openid", "email", ...["gmail.readonly", "calendar.readonly", "drive.readonly"]
   .map((scope) => "https://www.googleapis.com/auth/" + scope)];
@@ -45,7 +44,7 @@ function canonicalAddress(value: unknown) {
 type GoogleAccount = { address: string; enabled: boolean; tokenRef?: string; disconnecting?: boolean };
 const accountKey = async (address: string) => ACCOUNT + await sha256Hex(address);
 const vaultKey = (id: string) => `simone/google/${id}`;
-const delegated = (address: string) => WORKSPACE_MAILBOXES.includes(address) || RESTRICTED.includes(address);
+const delegated = (address: string) => WORKSPACE_MAILBOXES.includes(address) || (isBrokerageAddress(address) && address === brokerageMailbox());
 
 async function setting<T>(db: D1Database, key: string) {
   const row = await db.prepare("SELECT value FROM settings WHERE key = ?").bind(key).first<{ value: string }>();
@@ -81,7 +80,7 @@ export async function simoneAccounts(env: Env, now = Date.now()) {
     .bind(ACCOUNT, ACCOUNT + "~").all<{ value: string }>();
   const known = new Map<string, GoogleAccount>();
   const personal = canonicalAddress(env.BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT);
-  for (const address of [...new Set([...WORKSPACE_MAILBOXES, ...RESTRICTED, ...(personal ? [personal] : [])])]) {
+  for (const address of [...new Set([...WORKSPACE_MAILBOXES, ...sickDayMailboxes(), ...(personal ? [personal] : [])])]) {
     known.set(address, { address, enabled: true });
   }
   for (const { value } of results) {
@@ -89,8 +88,8 @@ export async function simoneAccounts(env: Env, now = Date.now()) {
     known.set(entry.address, entry);
   }
   return Promise.all([...known.values()].map(async ({ address, enabled, tokenRef, disconnecting }) => {
-    const restricted = RESTRICTED.includes(address);
-    const whole = RESTRICTED_ALL.includes(address);
+    const restricted = restrictedMail(address);
+    const whole = isBrokerageAddress(address);
     const until = restricted ? await setting<number>(env.DB, SICK_DAY + address) : null;
     return {
       address, enabled: enabled && !disconnecting && (!whole || (until ?? 0) > now),
@@ -105,7 +104,7 @@ export async function simoneAccounts(env: Env, now = Date.now()) {
 export async function switchSimoneAccount(env: Env, value: unknown, enabled: boolean, now = Date.now()) {
   const address = canonicalAddress(value);
   if (!address) throw new AppError(400, "Choose a Google account.");
-  if (enabled && RESTRICTED_ALL.includes(address)) throw new AppError(403, "Use your authenticated email to start temporary access.");
+  if (enabled && isBrokerageAddress(address)) throw new AppError(403, "Use your authenticated email to start temporary access.");
   const key = await accountKey(address);
   const known = delegated(address) || address === canonicalAddress(env.BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT);
   const result = known
@@ -120,7 +119,7 @@ export async function switchSimoneAccount(env: Env, value: unknown, enabled: boo
 }
 
 export async function enableSickDay(env: Env, { address, until }: { address: string; until: number }, now: number) {
-  if (!RESTRICTED.includes(address) || !Number.isSafeInteger(until) || until <= now || until > now + 7 * DAY) {
+  if (!sickDayMailboxes().includes(address) || !Number.isSafeInteger(until) || until <= now || until > now + 7 * DAY) {
     throw new AppError(400, "Choose a temporary access end time within seven days.");
   }
   const key = await accountKey(address);
@@ -182,7 +181,7 @@ export async function connectSimoneGoogle(env: Env, session: string, state: stri
   const profile = identity.ok ? await identity.json<{ email?: string; email_verified?: boolean }>() : null;
   const address = profile?.email_verified === true ? canonicalAddress(profile.email) : null;
   if (!address) throw new AppError(502, "Google did not confirm the account address.");
-  if (address === BROKERAGE_MAILBOX) throw new AppError(403, "The brokerage inbox uses Mac delegation.");
+  if (isBrokerageAddress(address)) throw new AppError(403, "The brokerage inbox uses Mac delegation.");
   const granted = new Set(token.scope?.split(" "));
   if (!SCOPES.slice(2).every((scope) => granted.has(scope))) throw new AppError(409, "Allow all three Google services (mail, calendar and Drive) to finish connecting.");
   const acct = await accountKey(address);
@@ -309,7 +308,7 @@ export async function simoneWorkspace(env: Env, service: keyof typeof WORKSPACE_
     const use: SimoneAccountUse = service === "gmail" ? "mail" : service;
     const account = await simoneAccountGate(env, address, use, now);
     if (!account) return refusal("GOOGLE_ACCOUNT_OFF");
-    if (address === BROKERAGE_MAILBOX) {
+    if (isBrokerageAddress(address)) {
       return service === "gmail"
         ? { ok: true, brokerageRead: url.pathname + url.search } as const
         : refusal("BROKERAGE_MAC_READ_REQUIRED");

@@ -10,10 +10,10 @@ import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail"
 import { recordMailRefs } from "../../src/worker/boss/intake/mailRefs";
 import { macWork, getCommand, openMeetingPrep, prepFinished, prepMentions, personalPreps } from "../../src/worker/boss/commands/run";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
-import { ERRAND_SENDERS } from "../../src/shared/boss/commands/parse.mjs";
+import { OWNER_GMAIL } from "../helpers/ownerSettings";
 import { cloudflareAuth } from "./cloudflareAuth";
 
-const HER = ERRAND_SENDERS[0]!;
+const HER = OWNER_GMAIL;
 const NOW = Date.parse("2026-10-26T23:10:00Z");
 const PREP_ID = "<prep-fake-1@mail.example.org>";
 const REAL_NOW = Date.now;

@@ -1,16 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BOSS_INTAKE_SENDERS, isOwner } from "../src/shared/boss/intake/mail.mjs";
+import { isOwner } from "../src/shared/boss/intake/mail.mjs";
+import { OWNER_SETTING_NAMES } from "../src/shared/boss/settings/ownerAddresses.mjs";
 import { toBossEnv } from "../src/worker/bossMount";
 import { bossOsProcessEnv, syncPlan } from "../scripts/lib/vault-env.mjs";
 
 describe("extra owner sender configuration", () => {
   beforeEach(() => vi.stubEnv("BOSS_EXTRA_OWNER_SENDERS", ""));
   afterEach(() => vi.unstubAllEnvs());
-  it("trims and case-folds every extra address, preserving the existing list", () => {
+  it("trims and case-folds every address on the list", () => {
     const extra = " , Work@Example.com, product@example.com , ,";
-    for (const address of ["work@example.com", " PRODUCT@EXAMPLE.COM ", ...BOSS_INTAKE_SENDERS]) {
+    for (const address of ["work@example.com", " PRODUCT@EXAMPLE.COM "]) {
       expect(isOwner(address, extra), address).toBe(true);
     }
     for (const address of ["unknown@example.com", "", " ", null, undefined, "other-work@example.com"]) {
@@ -18,8 +19,8 @@ describe("extra owner sender configuration", () => {
     }
   });
 
-  it.each([undefined, "", " , , "])("keeps the old behavior for %s", (extra) => {
-    for (const address of BOSS_INTAKE_SENDERS) expect(isOwner(address, extra)).toBe(true);
+  it.each([undefined, "", " , , "])("an empty list (%s) lets nobody in", (extra) => {
+    expect(isOwner("owner@example.com", extra)).toBe(false);
     expect(isOwner("work@example.com", extra)).toBe(false);
     expect(isOwner("", extra)).toBe(false);
   });
@@ -40,13 +41,16 @@ describe("extra owner sender configuration", () => {
     expect(mapping.not_synced).not.toHaveProperty("BOSS_EXTRA_OWNER_SENDERS");
   });
 
-  it("the Worker sync skips it when the vault has none (blank means the built-in list), and still refuses any other gap", () => {
+  it("the Worker sync refuses a vault that lacks any of the four (no built-in list is left to fall back to)", () => {
     const mapping = JSON.parse(readFileSync("scripts/vault/cloudflare-mapping.json", "utf8"));
-    const held = Object.fromEntries(mapping.secret_names.filter((n: string) => n !== "BOSS_EXTRA_OWNER_SENDERS").map((n: string) => [n, "x"]));
-    const plan = syncPlan(mapping, held);
-    expect(plan).toMatchObject({ skipped: ["BOSS_EXTRA_OWNER_SENDERS"], missing: [], strayOptional: [] });
-    expect(plan.upload).toHaveLength(mapping.secret_names.length - 1);
-    expect(syncPlan(mapping, { ...held, BOSS_EXTRA_OWNER_SENDERS: "work@example.com" }).upload).toContain("BOSS_EXTRA_OWNER_SENDERS");
+    const held = Object.fromEntries(mapping.secret_names.map((n: string) => [n, "x"]));
+    expect(syncPlan(mapping, held)).toMatchObject({ skipped: [], missing: [], strayOptional: [] });
+    for (const name of OWNER_SETTING_NAMES) {
+      const { [name]: _gone, ...lacking } = held;
+      expect(syncPlan(mapping, lacking).missing, name).toEqual([name]);
+    }
+    const { BOSS_LEDGER_TOKEN_WESTPEEK: _optional, ...without } = held;
+    expect(syncPlan(mapping, without)).toMatchObject({ skipped: ["BOSS_LEDGER_TOKEN_WESTPEEK"], missing: [] });
     const { ANTHROPIC_API_KEY: _gone, ...lacking } = held;
     expect(syncPlan(mapping, lacking).missing).toEqual(["ANTHROPIC_API_KEY"]);
     expect(syncPlan({ secret_names: ["A"], optional_secret_names: ["B"] }, { A: "x" }).strayOptional).toEqual(["B"]);
