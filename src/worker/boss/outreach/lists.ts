@@ -174,6 +174,8 @@ export async function readNextSlice(db: D1Database, fetchImpl: typeof fetch, now
     if (only && !only.includes(b.key)) continue;
     // A business the map holds (jobs.outreach) reads no new prospects until it is live again.
     if (pausedBy("outreach", b.key)) continue;
+    // A state-limited offer reads only its directory: a map listing has no state to check.
+    if (b.offerStates) continue;
     for (const seg of b.segments) {
       for (const metro of metrosFor(b)) for (const [qi, box] of quadrants(metro.bbox).entries()) {
         const part = `${metro.key}:q${qi + 1}`;
@@ -305,6 +307,8 @@ export interface DirectoryRow {
   email: string | null;
   licence: string | null;
   city: string | null;
+  /** Two-letter state, upper case; null when the row names none. */
+  state: string | null;
 }
 
 export function parseDirectory(json: unknown): DirectoryRow[] {
@@ -321,6 +325,7 @@ export function parseDirectory(json: unknown): DirectoryRow[] {
       name, website, email: email || null,
       licence: r.license_number != null && String(r.license_number).trim() ? String(r.license_number).trim() : null,
       city: typeof r.city === "string" ? r.city : null,
+      state: typeof r.state === "string" && r.state.trim() ? r.state.trim().toUpperCase() : null,
     });
   }
   return out;
@@ -364,7 +369,9 @@ export async function readDirectory(
   const mx = new Map<string, boolean>();
   let prospects = 0;
   let candidates = 0;
+  let outOfState = 0;
   for (const row of rows) {
+    if (b.offerStates && !(row.state && b.offerStates.includes(row.state))) { outOfState += 1; continue; }
     const sourceUrl = `${b.directory}#licence-${row.licence ?? encodeURIComponent(row.name)}`;
     const email = row.email && isBusinessEmail(row.email) ? row.email : null;
     if (email && !(await isSuppressed(db, email))) {
@@ -390,5 +397,6 @@ export async function readDirectory(
       candidates += ins.meta?.changes ?? 0;
     }
   }
-  return { ok: true, prospects, candidates, detail: `${rows.length} facilities: ${prospects} new prospects, ${candidates} websites to read` };
+  const skipped = outOfState ? `, ${outOfState} outside ${b.offerStates!.join("/")} (no paid offer)` : "";
+  return { ok: true, prospects, candidates, detail: `${rows.length} facilities: ${prospects} new prospects, ${candidates} websites to read${skipped}` };
 }

@@ -19,7 +19,7 @@ import GMAIL_SOURCE from "../../src/worker/boss/outreach/gmail.ts?raw";
 import DOMAINS_SCRIPT from "../../scripts/outreach/domains.mjs?raw";
 import CLAUDE_MD from "../../CLAUDE.md?raw";
 import OPERATIONS_MD from "../../docs/boss/OPERATIONS.md?raw";
-import { crawlCandidates, pickEmail, parseOverpass, parseDirectory, readDirectories } from "../../src/worker/boss/outreach/lists";
+import { crawlCandidates, pickEmail, parseOverpass, parseDirectory, readDirectories, readNextSlice } from "../../src/worker/boss/outreach/lists";
 import { METROS, NATIONAL_METROS, PI_NO_OUTREACH_STATES, metrosFor, outreachStateBlock } from "../../src/worker/boss/outreach/catalog";
 import { isSeatHolder, normaliseHolderDomain, parseSeat, pitchFor, readSeat, seatEndMonth, SEAT_OPEN } from "../../src/worker/boss/outreach/seat";
 import { runOutreachTick } from "../../src/worker/boss/outreach/engine";
@@ -1204,6 +1204,31 @@ describe("Memphis Senior Care Homes: the licensed directory feeds prospects", ()
     const again = await readDirectories(env.DB, dirFetch(FIXTURE, { reads }), TUESDAY_10AM + DAY_MS + 1);
     expect(reads.length).toBe(2);
     expect(again.prospects + again.candidates).toBe(0);
+  });
+
+  it("the paid offer goes to Tennessee communities only: a Mississippi or unstated row gets no email and no website read (R-LEAD-09)", async () => {
+    expect(businessByKey("memphisseniorcarehomes")!.offerStates).toEqual(["TN"]);
+    const mixed = { facilities: [
+      facility({ name: "Oak Court Assisted Living", license_number: "101", website: "https://oakcourt.example", email: "admissions@oakcourt.example" }),
+      facility({ name: "Southaven Gardens", license_number: "MS-9", state: "MS", city: "Southaven", website: "https://southaven.example", email: "admissions@oakcourt.example.ms" }),
+      facility({ name: "Olive Branch Manor", license_number: "MS-10", state: "ms", city: "Olive Branch", website: "https://olivebranch.example", email: "" }),
+      facility({ name: "No State Home", license_number: "106", state: "", website: "https://nostate.example", email: "" }),
+    ] };
+    const r = await readDirectories(env.DB, dirFetch(mixed), TUESDAY_10AM);
+    expect(r.prospects).toBe(1);
+    expect(r.candidates).toBe(0);
+    expect(r.detail.memphisseniorcarehomes).toMatch(/3 outside TN/);
+    const prospects = await env.DB.prepare(`SELECT org_name FROM outreach_prospects WHERE business_key = 'memphisseniorcarehomes' AND source = 'licensed_directory'`).all<any>();
+    expect((prospects.results ?? []).map((p: any) => p.org_name)).toEqual(["Oak Court Assisted Living"]);
+    const cands = await env.DB.prepare(`SELECT org_name FROM outreach_candidates WHERE business_key = 'memphisseniorcarehomes' AND source_url LIKE '%facilities.json%'`).all<any>();
+    expect(cands.results ?? []).toEqual([]);
+  });
+
+  it("a state-limited business never reads map listings, which carry no state", async () => {
+    const asked: string[] = [];
+    const r = await readNextSlice(env.DB, (async (i: RequestInfo | URL) => { asked.push(String(i)); return Response.json({ elements: [] }); }) as typeof fetch, TUESDAY_10AM, ["memphisseniorcarehomes"]);
+    expect(r).toBeNull();
+    expect(asked).toEqual([]);
   });
 
   it("a failed read is recorded and retried within hours, and the tick reads the directory", async () => {
