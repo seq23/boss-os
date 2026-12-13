@@ -70,7 +70,11 @@ export function proofPrProblem(row) {
  * so anyone can type that line in a comment. The newest verdict wins (a later FAIL keeps the row open); no
  * verdict, COULDNT-CHECK or FAIL leaves the row exactly as it is. Structure only. Pure.
  */
-const VERDICT_RE = /^Outcome check \(live\): (PASS|FAIL|COULDNT-CHECK)\s*[—–-]\s*(.*)$/;
+const VERDICT_PREFIX = "Outcome check (live): ";
+const VERDICT_RE = /^(PASS|FAIL|COULDNT-CHECK)\s*[—–-]\s*(.*)$/;
+export function verdictLine(verdict, seen) {
+  return `${VERDICT_PREFIX}${verdict} — ${seen.replace(/\s+/g, " ").trim()}`;
+}
 export function proofVerdict(comments, pr) {
   if (!isProofPr(pr)) return null;
   const repo = pr.split("#")[0];
@@ -79,7 +83,8 @@ export function proofVerdict(comments, pr) {
   let best = null;
   for (const c of Array.isArray(comments) ? comments : []) {
     if (c?.user?.login !== owner) continue;
-    const m = VERDICT_RE.exec(String(c.body ?? "").split("\n")[0].trim());
+    const line = String(c.body ?? "").split("\n")[0].trim();
+    const m = line.startsWith(VERDICT_PREFIX) ? VERDICT_RE.exec(line.slice(VERDICT_PREFIX.length)) : null;
     const at = Date.parse(String(c.created_at ?? ""));
     const url = String(c.html_url ?? "");
     if (!m || !Number.isFinite(at) || !url.startsWith(urlStart)) continue;
