@@ -5887,7 +5887,8 @@
       "brand": "Spry Labs site",
       "system": "github",
       "slots": [
-        "daily 05:41"
+        "daily 05:41",
+        "daily 08:41"
       ],
       "emails": false,
       "heavy": false,
@@ -5895,7 +5896,8 @@
         "repo": "sprylabs-hpc-site",
         "file": ".github/workflows/search-loop.yml",
         "crons": [
-          "41 11 * * *"
+          "41 11 * * *",
+          "41 14 * * *"
         ]
       },
       "output": {
@@ -8117,6 +8119,7 @@
       "business": "spry",
       "brand": "Spry Labs",
       "system": "github",
+      "paused": "Off on GitHub until the Blueprint writer is switched on (12 Dec 2026); switched back on the night the writer passes its live check.",
       "slots": [
         "daily 07:17"
       ],
@@ -8132,6 +8135,58 @@
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "wkys-search-console-evidence",
+      "name": "Search Console evidence",
+      "what": "We Keep You Spry: a daily read-only pull of Search Console numbers for the site.",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "daily 04:17"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/search-console-evidence.yml",
+        "crons": [
+          "17 10 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A read-only measurement: a fail is already its own red run."
+      }
+    },
+    {
+      "id": "wkys-db-backup",
+      "name": "WKYS database backup",
+      "what": "We Keep You Spry: nightly encrypted backup of the shared database to its own private bucket, a morning check that last night's backup exists, and a monthly restore drill.",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "daily 02:30",
+        "daily 08:40",
+        "day1 05:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/db-backup.yml",
+        "crons": [
+          "30 8 * * *",
+          "40 14 * * *",
+          "0 11 1 * *"
+        ]
+      },
+      "output": {
+        "floor": 1,
+        "reason": "Every backup run writes one encrypted file and prints OUTPUT 1; a night with no file fails the run, and the morning watch fails if the newest backup is over 26 hours old."
       }
     },
     {
