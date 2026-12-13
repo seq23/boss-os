@@ -61,6 +61,8 @@ export interface DispatchInput {
   sensitivity?: Sensitivity | null;
   aiProcessing?: AiProcessing | null;
   estimatedCostMicros?: number;
+  /** The task's own cost mode. Required: a caller that forgot it sent FREE_ONLY work to her seat (13 Dec 2026). */
+  costMode: string | null;
 }
 
 export interface DispatchResult {
@@ -154,6 +156,7 @@ export async function dispatchRunForTask(env: Env, input: DispatchInput): Promis
     aiProcessing: input.aiProcessing ?? null,
     model: null,
     estimatedCostMicros: input.estimatedCostMicros,
+    costMode: input.costMode,
     waitOutSpentPlan: input.waitOutSpentPlan === true,
   });
 

@@ -278,6 +278,7 @@ backends.post("/dispatch", async (c) => {
   const backend = await getBackend(c.env.DB, backendId);
   if (!backend) throw notFound("No backend is registered with that id");
 
+  const costMode = (await getSetting(c.env.DB, "cost_mode")) ?? "NORMAL";
   const verdict = await checkBackend(c.env, backendId, kind, {
     lane,
     actions: stringList(b?.actions),
@@ -289,6 +290,7 @@ backends.post("/dispatch", async (c) => {
       b?.estimated_cost_micros === undefined || b?.estimated_cost_micros === null
         ? undefined
         : Number(b.estimated_cost_micros),
+    costMode,
   });
 
   if (verdict.refused) {
@@ -302,7 +304,6 @@ backends.post("/dispatch", async (c) => {
 
   // Every door is read first (intake/taskRead.ts): the keyword table only when no free model answers, logged.
   const { classification, read: firstReadVerdict } = await classifyAtDoor(c.env, "backend_dispatch", { title, prompt, lane, intakeKind: b?.intake_kind, risk: b?.risk, sensitivity: b?.sensitivity });
-  const costMode = (await getSetting(c.env.DB, "cost_mode")) ?? "NORMAL";
   const taskId = newId("tsk");
   const runId = newId("brn");
   const now = Date.now();
@@ -1405,9 +1406,11 @@ backends.post("/:id/check", async (c) => {
   const taskId = optionalText(body?.task_id);
   const lane = optionalText(body?.lane) ?? "ops";
 
+  let costMode: string | null = null;
   if (taskId) {
-    const task = await c.env.DB.prepare(`SELECT id FROM tasks WHERE id = ?`).bind(taskId).first<{ id: string }>();
+    const task = await c.env.DB.prepare(`SELECT id, cost_mode FROM tasks WHERE id = ?`).bind(taskId).first<{ id: string; cost_mode: string | null }>();
     if (!task) throw badRequest(`No task with id ${taskId}`, "Omit task_id to check without attaching the result to a task.");
+    costMode = task.cost_mode;
   }
 
   const req: BackendRequest & { lane: string } = {
@@ -1422,6 +1425,7 @@ backends.post("/:id/check", async (c) => {
       body?.estimated_cost_micros === undefined || body?.estimated_cost_micros === null
         ? undefined
         : Number(body.estimated_cost_micros),
+    costMode,
   };
 
   const verdict = await checkBackend(c.env, id, taskKind, req);

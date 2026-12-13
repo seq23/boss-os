@@ -57,7 +57,7 @@ export async function routeFixedDutyChange(env: Env, duty: OwnedDuty, words: str
       : `Change how the duty "${duty.name}" works`.slice(0, 200),
     lane: "ops",
     employee_id: REPO_CHANGE_SEAT,
-    ...(options.taskId ? { cost_mode: "FREE_ONLY" as const } : {}),
+    ...(options.taskId ? { cost_mode: "PLAN_ONLY" as const } : {}),
     input: {
       source: options.source, mail_id: options.mailId, from: options.sender, build_ask: true, duty_id: duty.id, body,
       ...(options.seatName ? { routing: `Her ruling changes the existing duty ${duty.id}, whose steps are fixed in code, so it went to Danielle's repo lane.` } : {}),

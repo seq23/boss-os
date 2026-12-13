@@ -530,8 +530,8 @@ export interface BackendRequest {
   /** Omitting it is not a shortcut to OPEN — an absent lever is FREE_ONLY. */
   lever?: SpendLeverState;
   /**
-   * The task's own cost mode (governance.ts COST_MODES). Only FREE_ONLY changes anything here: under it,
-   * a metered route and her Claude seat are refused (`cost_mode_free_only`), whatever the lever says.
+   * The task's own cost mode (governance.ts COST_MODES). Two change anything here, whatever the lever says:
+   * FREE_ONLY refuses a metered route and her own seats, PLAN_ONLY refuses a metered route (`cost_mode_free_only`).
    */
   costMode?: string | null;
   now?: number;
@@ -681,12 +681,12 @@ export function evaluateBackend(env: Env, backend: Backend, taskKind: string | n
    * and an included allowance that cannot bill pass. Checked before the free-route permit below, so a
    * "free" seat can never slip through it. Pinned by tests/boss/freeOnlyCostMode.test.ts.
    */
-  if (req.costMode === "FREE_ONLY" && (cost.kind === "metered" || cost.kind === "no_vendor_call")) {
+  if ((req.costMode === "FREE_ONLY" && cost.kind === "no_vendor_call") || ((req.costMode === "FREE_ONLY" || req.costMode === "PLAN_ONLY") && cost.kind === "metered")) {
     return refuse(
       backend.id,
       "cost_mode_free_only",
-      `${backend.display_name}${req.model ? ` (${req.model})` : ""} ${cost.kind === "no_vendor_call" ? "runs on her own Claude seat" : "would charge for this"}, ` +
-        `and this work's cost mode is FREE_ONLY, so it does not run: the work waits for a free route instead.`,
+      `${backend.display_name}${req.model ? ` (${req.model})` : ""} ${cost.kind === "no_vendor_call" ? "runs on her own seat" : "would charge for this"}, ` +
+        `and this work's cost mode is ${req.costMode}, so it does not run there.`,
       { cost_mode: req.costMode, free_tier: cost.kind, backend_class: backend.class },
     );
   }
