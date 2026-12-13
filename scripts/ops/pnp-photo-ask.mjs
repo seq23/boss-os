@@ -20,6 +20,8 @@ import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { photoAskDue, photoAskEmail, STUDIO_PHOTOS_SQL, d1Time } from "../../src/shared/boss/pnp/photoAsk.mjs";
 import { sendAsEmployee } from "./notify.mjs";
+import { d1Query } from "./lib/scorecard-readers.mjs";
+import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 
 const GH = path.join(os.homedir(), "GitHub");
 const STATE = path.join(os.homedir(), ".boss-os", "pnp-listings", "photo-ask.json");
@@ -30,11 +32,17 @@ const SOURCES = [
     sql: "SELECT COUNT(*) AS n, MAX(created_at) AS newest FROM (SELECT created_at FROM checklist_photos UNION ALL SELECT created_at FROM inventory_photos)" },
 ];
 
-function read(src) {
+async function read(src) {
   try {
-    const out = execFileSync("npx", ["wrangler", "d1", "execute", src.db, "--remote", "--json", "--command", src.sql],
-      { cwd: src.cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 90_000 });
-    const r = JSON.parse(out)?.[0]?.results?.[0];
+    let r;
+    if (process.env.BOSS_OS_CLOUD_RUN === "1" || (!fs.existsSync(src.cwd) && process.env.CLOUDFLARE_ACCOUNT_ID && process.env.CLOUDFLARE_API_TOKEN)) {
+      const rows = await d1Query({ env: process.env, fetch }, src.db, src.sql);
+      r = rows?.[0];
+    } else {
+      const out = execFileSync("npx", ["wrangler", "d1", "execute", src.db, "--remote", "--json", "--command", src.sql],
+        { cwd: src.cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 90_000 });
+      r = JSON.parse(out)?.[0]?.results?.[0];
+    }
     if (!r) return { ...src, error: "no result" };
     return { ...src, n: Number(r.n ?? 0), newest: d1Time(r.newest) };
   } catch (e) {
@@ -45,7 +53,7 @@ function read(src) {
 async function main() {
   const DRY = process.argv.includes("--dry-run");
   const now = Date.now();
-  const got = SOURCES.map(read);
+  const got = await Promise.all(SOURCES.map(read));
   const ok = got.filter((g) => !g.error);
   if (!ok.length) {
     console.log(`NAMED STOP [PNP_PHOTOS_NOT_READ]: neither photo source could be read (${got.map((g) => `${g.name}: ${g.error}`).join("; ")}); nothing was asked.`);
@@ -79,6 +87,7 @@ async function main() {
     ? (DRY ? `due (dry run, would email ${photoAskEmail({ days: due.days }).to})` : `emailed ${photoAskEmail({ days: due.days }).to}`)
     : "not due";
   console.log(`Newest real work: ${where}. Valerie photo ask: ${askStatus} (${due.why}).`);
+  console.log(outputLine(ok.length, "photo sources read"));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {

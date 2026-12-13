@@ -490,8 +490,10 @@ const LABEL_FILERS = new Map([
  * TIDY_GMAIL_REFRESH_TOKEN (gmail.modify) is read only by the clean-out and its grant.
  * scripts/vault/cloudflare-mapping.json names it only to hold it OFF the Boss OS Worker (not_synced):
  * the vault gate refuses to sync while any vault key is unclassified, so the name must appear there.
+ * src/shared/boss/schedule/manifest.json may name it ONLY in the inbox-tidy container row's trigger.secrets
+ * allowlist (checked below) so boss-jobs-runner hands it to inbox-tidy's container and no other job.
  */
-const TIDY_TOKEN_READERS = new Set(["scripts/ops/inbox-tidy.mjs", "scripts/ops/gmail-grant-tidy.mjs", "scripts/validate/gmail-metadata-only.mjs", "scripts/vault/cloudflare-mapping.json"]);
+const TIDY_TOKEN_READERS = new Set(["scripts/ops/inbox-tidy.mjs", "scripts/ops/gmail-grant-tidy.mjs", "scripts/validate/gmail-metadata-only.mjs", "scripts/vault/cloudflare-mapping.json", "src/shared/boss/schedule/manifest.json"]);
 {
   const walk = (dir, out = []) => {
     for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
@@ -503,6 +505,9 @@ const TIDY_TOKEN_READERS = new Set(["scripts/ops/inbox-tidy.mjs", "scripts/ops/g
   };
   const readers = [...walk("scripts"), ...walk("src")].filter((f) => read(f).includes("TIDY_GMAIL_REFRESH_TOKEN"));
   for (const f of readers) if (!TIDY_TOKEN_READERS.has(f)) bad(`${f}: reads TIDY_GMAIL_REFRESH_TOKEN (gmail.modify). Only the inbox clean-out and its grant may.`);
+  const sched = JSON.parse(read("src/shared/boss/schedule/manifest.json"));
+  const badRows = (sched.rows ?? []).filter((r) => r.id !== "inbox-tidy" && JSON.stringify(r).includes("TIDY_GMAIL_REFRESH_TOKEN")).map((r) => r.id);
+  if (badRows.length) bad(`src/shared/boss/schedule/manifest.json: TIDY_GMAIL_REFRESH_TOKEN may appear only on the inbox-tidy row, not ${badRows.join(", ")}.`);
   const cfMap = JSON.parse(read("scripts/vault/cloudflare-mapping.json"));
   if ((cfMap.secret_names ?? []).includes("TIDY_GMAIL_REFRESH_TOKEN") || !cfMap.not_synced?.TIDY_GMAIL_REFRESH_TOKEN) {
     bad("scripts/vault/cloudflare-mapping.json: TIDY_GMAIL_REFRESH_TOKEN (gmail.modify) must sit in not_synced, never secret_names — the Boss OS Worker never holds it.");

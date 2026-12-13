@@ -3,19 +3,23 @@
 #
 # The container's whole life is this one job: the runner Worker starts it with this script as the
 # entrypoint and ONLY the env runnerSpec() built (src/shared/boss/schedule/runner.mjs): the job's own
-# secrets, its slot key and its command from the reviewed Schedule row. When the job ends, this script
-# exits and the container stops (billing stops with it).
+# secrets, its slot key, its optional R2 state dirs + bucket from config, and its command from the
+# reviewed Schedule row. When the job ends, this script exits and the container stops (billing stops with it).
 #
 # PRIVATE: what the job prints goes to this container's stdout, which only the Cloudflare account can
 # read (Workers Logs). Nothing here reaches GitHub. That is why the private Mac jobs come here and not
 # to cloud-job.yml.
+#
+# R2 STATE: when STATE_DIRS is set (from trigger.state), scripts/ops/r2-state.mjs pulls each
+# ~/.boss-os/<dir> tarball from R2 before the job starts (missing = NAMED STOP [STATE_NOT_SEEDED],
+# exit 3, command never run) and pushes it back after (failed save = NAMED STOP [STATE_NOT_SAVED], exit 4).
 #
 # RULE 0 (rule-zero-shapes): exit 0 only when the job printed its census line `OUTPUT <n> <metric>`
 # with n >= the row's output.floor, or a named skip (duty-run.sh: paused, or not due). A job that
 # printed nothing is NAMED STOP [NO_OUTPUT_LINE], exit 9, and the slot is reported failed, so Boss
 # OS's late-slot notice names it.
 #
-#   env: JOB SLOT_KEY COMMAND OUTPUT_FLOOR BOSS_PASSCODE (+ the job's secrets); BOSS_OS_RUNNER=container
+#   env: JOB SLOT_KEY COMMAND OUTPUT_FLOOR BOSS_PASSCODE (+ the job's secrets; optional STATE_DIRS STATE_BUCKET); BOSS_OS_RUNNER=container
 set -uo pipefail
 
 APP="${BOSS_OS_REPO:-/app}"
@@ -48,6 +52,15 @@ fi
 
 PHASE=start node scripts/ops/cloud-slot.mjs
 
+# ── pull R2 state before running (fail closed: never run on empty state) ──
+if [ -n "${STATE_DIRS:-}" ]; then
+  if ! PHASE=pull node scripts/ops/r2-state.mjs; then
+    PHASE=end OUTCOME=failure node scripts/ops/cloud-slot.mjs
+    rm -f "$LOG"
+    exit 3
+  fi
+fi
+
 bash -c "$COMMAND" 2>&1 | tee "$LOG"
 RC=${PIPESTATUS[0]}
 
@@ -64,6 +77,14 @@ if [ "$RC" -eq 0 ]; then
     if [ "$n" -lt "$OUTPUT_FLOOR" ]; then
       stop BELOW_FLOOR "$JOB printed '$OUT', under its floor of $OUTPUT_FLOOR."; RC=9
     fi
+  fi
+fi
+
+# ── push R2 state back after running (Rule 0: unsaved state is a failure) ──
+if [ -n "${STATE_DIRS:-}" ]; then
+  if ! PHASE=push node scripts/ops/r2-state.mjs; then
+    stop STATE_NOT_SAVED "$JOB ran (exit $RC) but state ($STATE_DIRS) was not saved to R2."
+    RC=4
   fi
 fi
 

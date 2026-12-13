@@ -9,6 +9,7 @@
  */
 import { parseRepoCategories } from "../src/shared/boss/repos/categories.mjs";
 import { clockRows } from "../src/shared/boss/schedule/clock.mjs";
+import { isContainerEvent, runnerRowProblems } from "../src/shared/boss/schedule/runner.mjs";
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -173,10 +174,12 @@ describe("the Schedule manifest", () => {
     expect(clocked.length).toBeGreaterThan(0);
     expect(m.rows.filter((r: any) => r.trigger?.clock === "worker").map((r: any) => r.id)).toEqual(clocked.map((r: any) => r.id));
     for (const r of clocked) {
+      if (isContainerEvent(r.trigger.event)) continue;
       const f = files.find((x) => x.file === r.trigger.file);
       expect(f?.crons, `${r.trigger.file} keeps no schedule of its own`).toEqual([]);
       expect(f?.dispatch, `${r.trigger.file} listens for ${r.trigger.event}`).toContain(r.trigger.event);
     }
+    expect(runnerRowProblems(m)).toEqual([]);
     expect(cronProblems(m, "boss-os", files, chicagoOffset())).toEqual([]);
     // NEGATIVE: two clocks — the workflow kept its schedule after its row moved to the Worker.
     const twice = files.map((f) => (f.file === ".github/workflows/job-your-day.yml" ? { ...f, crons: ["CRON_TZ=America/Chicago 40 6 * * *"] } : f));

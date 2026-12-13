@@ -90,6 +90,7 @@
     "vault:set": "node scripts/vault/vault.mjs set",
     "vault:status": "node scripts/vault/vault.mjs status",
     "vault:sync:cloudflare": "node scripts/vault/vault.mjs sync:cloudflare",
+    "vault:sync:runner": "node scripts/vault/vault.mjs sync:runner",
     "validate:gmail": "node scripts/validate/gmail-metadata-only.mjs",
     "holdings": "node scripts/vault/vault.mjs run -- node scripts/ops/holdings-lookup.mjs",
     "lp:sync": "node scripts/vault/vault.mjs run -- node scripts/ops/lp-tracker-sync.mjs",

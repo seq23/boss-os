@@ -87,11 +87,14 @@ describe("door 3 — no Boss OS file reads a West Peek key", () => {
   });
 });
 
-describe("a cloud run passes the vault through only on GitHub Actions (1 Nov 2026)", () => {
-  it("needs the runner, the workflow's flag and a non-Mac host, all three", () => {
+describe("a cloud run passes the vault through only on GitHub Actions or the private container runner (1 Nov 2026 / 13 Dec 2026)", () => {
+  it("needs a cloud runner flag, BOSS_OS_CLOUD_RUN=1 and a non-Mac host, all three", () => {
     expect(isCloudRun({ GITHUB_ACTIONS: "true", BOSS_OS_CLOUD_RUN: "1" }, "linux")).toBe(true);
+    expect(isCloudRun({ BOSS_OS_RUNNER: "container", BOSS_OS_CLOUD_RUN: "1" }, "linux")).toBe(true);
     expect(isCloudRun({ BOSS_OS_CLOUD_RUN: "1" }, "linux")).toBe(false);
     expect(isCloudRun({ GITHUB_ACTIONS: "true" }, "linux")).toBe(false);
+    expect(isCloudRun({ BOSS_OS_RUNNER: "container" }, "linux")).toBe(false);
     expect(isCloudRun({ GITHUB_ACTIONS: "true", BOSS_OS_CLOUD_RUN: "1" }, "darwin")).toBe(false);
+    expect(isCloudRun({ BOSS_OS_RUNNER: "container", BOSS_OS_CLOUD_RUN: "1" }, "darwin")).toBe(false);
   });
 });

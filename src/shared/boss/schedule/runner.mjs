@@ -16,7 +16,13 @@
  * the LP sender's key. A named secret the runner does not hold is a NAMED STOP before start, never a
  * run that discovers it half way.
  *
- * Pure: no I/O. Tests: tests/boss/jobsRunner.test.ts.
+ * R2 STATE FOR `--state` JOBS. A row that keeps files under `~/.boss-os/<dir>` between runs declares
+ * `trigger.state: ["<dir>", ...]`. The runner passes `STATE_DIRS` and `STATE_BUCKET` (read from
+ * workers/jobs-runner/wrangler.toml `[vars]`, never hardcoded) into the container; `container-job.sh`
+ * pulls each tarball before the command and pushes it back after through Boss OS's existing R2 binding
+ * (`/api/boss/duties/state/:dir`), with no new account-wide keys.
+ *
+ * Pure: no I/O. Tests: tests/jobsRunner.test.ts.
  */
 
 /** Every container job needs these: the slot report and the duty record both unlock Boss OS. */
@@ -29,6 +35,8 @@ export const RUNNER_MAX_TIMEOUT_MIN = 30;
 
 const SECRET_NAME_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
 const JOB_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
+export const STATE_DIR_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const LAUNCHD_LABEL_RE = /^com\.seq\.[a-z0-9.-]+$/;
 
 /** Is this row (or slot event) one the container runner starts? Pure. */
 export const isContainerEvent = (event) => typeof event === "string" && event.startsWith(CONTAINER_EVENT_PREFIX);
@@ -44,6 +52,17 @@ export function runnerSecretNames(manifest) {
   return [...names].sort();
 }
 
+/** Every R2 state directory name declared by any container row in the Schedule. Pure. */
+export function runnerStateDirs(manifest) {
+  const dirs = new Set();
+  for (const r of containerRows(manifest)) {
+    for (const d of Array.isArray(r.trigger.state) ? r.trigger.state : []) {
+      if (typeof d === "string" && STATE_DIR_RE.test(d)) dirs.add(d);
+    }
+  }
+  return [...dirs].sort();
+}
+
 /** Every reason a container row cannot be run, by name. Pure. */
 export function runnerRowProblems(manifest) {
   const out = [];
@@ -53,14 +72,128 @@ export function runnerRowProblems(manifest) {
     if (t.event !== `${CONTAINER_EVENT_PREFIX}${r.id}`) out.push(`${r.id}: trigger.event must be "${CONTAINER_EVENT_PREFIX}${r.id}"`);
     if (typeof t.command !== "string" || !t.command.trim()) out.push(`${r.id}: a container row needs trigger.command, the same command launchd ran`);
     if (/\/Users\/|~\/|\$HOME|Library\//.test(t.command ?? "")) out.push(`${r.id}: trigger.command names a Mac path; the container has none`);
-    if (t.state) out.push(`${r.id}: trigger.state is not supported by the container runner yet (no state store); keep this job on the Mac`);
+    if (t.state !== undefined) {
+      if (!Array.isArray(t.state) || t.state.length === 0) {
+        out.push(`${r.id}: trigger.state must be a non-empty array of ~/.boss-os/<dir> names`);
+      } else {
+        for (const d of t.state) {
+          if (typeof d !== "string" || !STATE_DIR_RE.test(d)) {
+            out.push(`${r.id}: trigger.state "${d}" is not a valid state directory name`);
+          }
+        }
+      }
+    }
     if (!Array.isArray(t.secrets)) out.push(`${r.id}: a container row needs trigger.secrets (may be empty), the only secrets it is given`);
     for (const s of t.secrets ?? []) if (!SECRET_NAME_RE.test(s)) out.push(`${r.id}: "${s}" is not a secret name`);
     const to = t.timeout ?? 15;
     if (!(Number.isInteger(to) && to >= 1 && to <= RUNNER_MAX_TIMEOUT_MIN)) out.push(`${r.id}: trigger.timeout must be 1-${RUNNER_MAX_TIMEOUT_MIN} minutes`);
     if ((r.output?.floor ?? null) === null) out.push(`${r.id}: a container row needs output.floor (Rule 0: what counts as done)`);
+    if (t.launchd?.length) out.push(`${r.id}: a container row must not keep trigger.launchd (one runner per job; retire the plist in launchd/retired.txt)`);
   }
   return out;
+}
+
+/**
+ * Parse `launchd/retired.txt` (`<label>\t<schedule-id>\t<reason>`). Pure.
+ */
+export function parseRetiredLaunchd(text) {
+  const entries = [];
+  for (const raw of String(text ?? "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const [label = "", jobId = "", ...rest] = line.split("\t");
+    entries.push({ label: label.trim(), jobId: jobId.trim(), reason: rest.join("\t").trim() });
+  }
+  return entries;
+}
+
+/**
+ * One runner per job: a retired Mac plist is listed in `launchd/retired.txt` IFF its cloud container
+ * row is present in the Schedule, and the Mac installer does not install it. Pure.
+ */
+export function retiredSyncProblems(manifest, retiredText, installedLabels = []) {
+  const out = [];
+  const rows = containerRows(manifest);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const entries = parseRetiredLaunchd(retiredText);
+  const byLabel = new Map();
+  const byJob = new Map();
+  const installed = new Set(installedLabels);
+
+  for (const e of entries) {
+    if (!LAUNCHD_LABEL_RE.test(e.label)) out.push(`launchd/retired.txt: "${e.label}" is not a launchd label`);
+    if (byLabel.has(e.label)) out.push(`launchd/retired.txt: duplicate label ${e.label}`);
+    byLabel.set(e.label, e);
+    if (!e.jobId) { out.push(`launchd/retired.txt: ${e.label} has no Schedule row id`); continue; }
+    if (byJob.has(e.jobId)) out.push(`launchd/retired.txt: duplicate Schedule row id ${e.jobId}`);
+    byJob.set(e.jobId, e);
+    const row = byId.get(e.jobId);
+    if (!row) out.push(`launchd/retired.txt: ${e.label} names "${e.jobId}", which has no container row in the Schedule`);
+    else if (row.trigger.retired_launchd !== e.label) out.push(`launchd/retired.txt: ${e.label} names "${e.jobId}", whose row says retired_launchd "${row.trigger.retired_launchd ?? "(none)"}"`);
+    if (installed.has(e.label)) out.push(`${e.label}: retired in launchd/retired.txt but still installed by install-agent-launchd.sh (two runners)`);
+  }
+
+  for (const r of rows) {
+    const lbl = r.trigger.retired_launchd;
+    if (!lbl || !LAUNCHD_LABEL_RE.test(lbl)) {
+      out.push(`${r.id}: container row needs trigger.retired_launchd naming the Mac plist retired in launchd/retired.txt`);
+      continue;
+    }
+    const e = byLabel.get(lbl);
+    if (!e || e.jobId !== r.id) out.push(`${r.id}: container row retires ${lbl}, which is missing from launchd/retired.txt for ${r.id}`);
+    if (installed.has(lbl)) out.push(`${r.id}: container row retires ${lbl}, which is still installed by install-agent-launchd.sh (two runners)`);
+  }
+  return out;
+}
+
+/**
+ * Does root `wrangler.toml` bind `JOBS_RUNNER` to the jobs-runner Worker under `[env.production]`?
+ * Wrangler does NOT inherit bindings into named environments, so a top-level `[[services]]` block
+ * does not reach production — `[[env.production.services]]` must declare it explicitly. Pure.
+ */
+export function hasJobsRunnerBinding(rootWranglerToml, expectedService = "boss-jobs-runner") {
+  let inProdServices = false;
+  let binding = null;
+  let service = null;
+  const check = () => binding === "JOBS_RUNNER" && service === expectedService;
+  for (const raw of String(rootWranglerToml ?? "").split(/\r?\n/)) {
+    const line = raw.replace(/#.*$/, "").trim();
+    if (!line) continue;
+    const hdr = /^\[+([^\]]+)\]+$/.exec(line);
+    if (hdr) {
+      if (inProdServices && check()) return true;
+      inProdServices = /^\[\[env\.production\.services\]\]$/.test(line);
+      binding = null;
+      service = null;
+      continue;
+    }
+    if (!inProdServices) continue;
+    const kv = /^([a-zA-Z0-9_]+)\s*=\s*(?:"([^"]*)"|'([^']*)')$/.exec(line);
+    if (!kv) continue;
+    const val = kv[2] ?? kv[3] ?? "";
+    if (kv[1] === "binding") binding = val;
+    if (kv[1] === "service") service = val;
+  }
+  return inProdServices && check();
+}
+
+/**
+ * Never land a container Schedule row without the production `JOBS_RUNNER` service binding wired
+ * in root `wrangler.toml`: otherwise the Mac plist is retired while the cloud clock returns
+ * `no_token` on every slot. Pure.
+ */
+export function runnerBindingProblems(manifest, rootWranglerToml, runnerWranglerToml = "") {
+  const rows = containerRows(manifest);
+  if (rows.length === 0) return [];
+  const nameMatch = /^\s*name\s*=\s*"([^"]+)"/m.exec(String(runnerWranglerToml ?? ""));
+  const expectedService = nameMatch?.[1]?.trim() || "boss-jobs-runner";
+  if (!hasJobsRunnerBinding(rootWranglerToml, expectedService)) {
+    return [
+      `wrangler.toml: ${rows.length} container row(s) (${rows.map((r) => r.id).join(", ")}) exist in the Schedule, `
+      + `but [env.production] has no [[env.production.services]] binding = "JOBS_RUNNER" pointing to "${expectedService}"`,
+    ];
+  }
+  return [];
 }
 
 /**
@@ -74,14 +207,22 @@ export function runnerSpec(manifest, job, key, held) {
   if (!row) return { stop: `NAMED STOP [RUNNER_UNKNOWN_JOB] ${job} is not a container job in the Schedule` };
   const problems = runnerRowProblems({ rows: [row] });
   if (problems.length) return { stop: `NAMED STOP [RUNNER_ROW_INVALID] ${problems[0]}` };
-  const env = {};
+  const vars = {};
   const missing = [];
   for (const name of [...RUNNER_BASE_SECRETS, ...row.trigger.secrets]) {
     const v = held?.[name];
-    if (typeof v === "string" && v.length) env[name] = v; else missing.push(name);
+    if (typeof v === "string" && v.length) vars[name] = v; else missing.push(name);
   }
   if (missing.length) return { stop: `NAMED STOP [RUNNER_SECRET_MISSING] the runner does not hold ${missing.join(", ")}; run npm run vault:sync:runner` };
-  Object.assign(env, {
+  const stateDirs = Array.isArray(row.trigger.state) ? row.trigger.state : [];
+  if (stateDirs.length) {
+    const bucket = typeof held?.STATE_BUCKET === "string" ? held.STATE_BUCKET.trim() : "";
+    if (!bucket) return { stop: `NAMED STOP [RUNNER_STATE_NO_BUCKET] ${job} needs R2 state (${stateDirs.join(",")}) and STATE_BUCKET is not set in workers/jobs-runner/wrangler.toml` };
+    vars.STATE_DIRS = stateDirs.join(",");
+    vars.STATE_BUCKET = bucket;
+    vars.STATE_PREFIX = typeof held?.STATE_PREFIX === "string" && held.STATE_PREFIX.trim() ? held.STATE_PREFIX.trim() : "job-state/dirs";
+  }
+  Object.assign(vars, {
     BOSS_OS_CLOUD_RUN: "1",
     BOSS_OS_RUNNER: "container",
     JOB: job,
@@ -89,5 +230,5 @@ export function runnerSpec(manifest, job, key, held) {
     COMMAND: row.trigger.command,
     OUTPUT_FLOOR: String(row.output.floor),
   });
-  return { env, timeoutMin: row.trigger.timeout ?? 15 };
+  return { env: vars, timeoutMin: row.trigger.timeout ?? 15 };
 }

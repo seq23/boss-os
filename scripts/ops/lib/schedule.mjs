@@ -29,6 +29,7 @@ import path from "node:path";
 import { centralToLocalOffset } from "../plist-central.mjs";
 import { categoryProblems, isClientRepo, repoDir } from "./email-map.mjs";
 import { CENTRAL, zoneOffsetMs } from "../../../src/shared/boss/schedule/clock.mjs";
+import { isContainerEvent } from "../../../src/shared/boss/schedule/runner.mjs";
 
 export const DAY_NAMES = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const ORDER = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -415,8 +416,10 @@ export function cronProblems(m, repo, files, utcOffset = chicagoOffset()) {
     }
   }
   for (const r of clocked) {
-    const f = files.find((x) => x.file === r.trigger.file);
-    if (!f || !(f.dispatch ?? []).includes(r.trigger.event)) out.push(`${r.id}: Boss OS's clock fires "${r.trigger.event}", and ${repo}/${r.trigger.file} does not listen for it (repository_dispatch types)`);
+    if (!isContainerEvent(r.trigger.event)) {
+      const f = files.find((x) => x.file === r.trigger.file);
+      if (!f || !(f.dispatch ?? []).includes(r.trigger.event)) out.push(`${r.id}: Boss OS's clock fires "${r.trigger.event}", and ${repo}/${r.trigger.file} does not listen for it (repository_dispatch types)`);
+    }
     const real = canonical(r.trigger.crons.flatMap((c) => cronEvents(c, utcOffset)));
     const want = labelSlots(r, r.trigger.file);
     if (!sameSlots(real, want)) out.push(`${r.id}: says ${want.join(" + ")}, but its crons fire ${real.join(" + ")} Central now`);

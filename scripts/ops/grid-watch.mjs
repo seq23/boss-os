@@ -100,10 +100,26 @@ const DAY = 86_400_000;
 const days = (ts) => Math.floor((Date.now() - ts) / DAY);
 
 /**
- * A READ. `gh api` with no `--method` is a GET, `gh` carries her own auth, and no token is read,
- * stored or passed by this script.
+ * A READ. On the Mac `gh api` with no `--method` is a GET (`gh` carries her own auth); inside the
+ * private cloud container (no `gh` binary), a direct GET against api.github.com with GITHUB_SEQ23_PAT.
  */
 async function gh(path) {
+  if (process.env.BOSS_OS_CLOUD_RUN === "1" && process.env.GITHUB_SEQ23_PAT) {
+    try {
+      const clean = String(path).replace(/^\/+/, "");
+      const res = await fetch(`https://api.github.com/${clean}`, {
+        method: "GET",
+        headers: {
+          authorization: `Bearer ${process.env.GITHUB_SEQ23_PAT}`,
+          accept: "application/vnd.github+json",
+          "user-agent": "boss-os-grid-watch",
+        },
+        signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) return null;
+      return await res.json().catch(() => null);
+    } catch { return null; }
+  }
   const { execFile } = await import("node:child_process");
   return new Promise((resolve) => {
     execFile("gh", ["api", path], { maxBuffer: 8 * 1024 * 1024 }, (err, stdout) => {

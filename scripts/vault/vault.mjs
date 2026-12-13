@@ -454,9 +454,16 @@ async function main() {
       );
       break;
     }
+    case "sync:runner": {
+      const key = loadMasterKey();
+      const secrets = readVault(key);
+      const { syncRunnerSecrets } = await import("./runner-sync.mjs");
+      syncRunnerSecrets({ secrets, dryRun: rest.includes("--dry-run") });
+      break;
+    }
     default:
       console.error(
-        "usage: vault.mjs init | import <path> | set <NAME> | set-many | status | run -- <cmd...> | remove <NAME> | doctor | sync:cloudflare",
+        "usage: vault.mjs init | import <path> | set <NAME> | set-many | status | run -- <cmd...> | remove <NAME> | doctor | sync:cloudflare | sync:runner",
       );
       process.exit(1);
   }

@@ -11,6 +11,12 @@ preview_urls = false
 [observability]
 enabled = true
 
+[vars]
+# Bucket name comes from config (shared boss-os-documents R2 bucket, accessed through Boss OS's
+# existing VAULT R2 binding at /api/boss/duties/state/:dir — no new account-wide keys).
+STATE_BUCKET = "boss-os-documents"
+STATE_PREFIX = "job-state/dirs"
+
 [[containers]]
 class_name = "JobRunner"
 image = "./Dockerfile"
