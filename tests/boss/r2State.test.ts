@@ -2,7 +2,6 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { afterEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { sessionFingerprint } from "../../src/worker/boss/auth";
-import { readContainerState, writeContainerState } from "../../src/worker/boss/routes/duties";
 import { uid } from "./helpers";
 
 /**
@@ -12,19 +11,6 @@ import { uid } from "./helpers";
  * behind the passcode session, strictly allowlisted to directories declared in `manifest.json`
  * container rows (`runnerStateDirs`).
  */
-const FIXTURE_MANIFEST = {
-  rows: [
-    {
-      id: "demo-state-job",
-      trigger: {
-        clock: "worker",
-        event: "container-demo-state-job",
-        state: ["demo-state"],
-      },
-    },
-  ],
-};
-
 async function signedRequest(path: string, init: RequestInit = {}): Promise<Response> {
   const token = uid("ses");
   await env.SESSIONS.put(
@@ -43,7 +29,58 @@ async function signedRequest(path: string, init: RequestInit = {}): Promise<Resp
 
 describe("container R2 state routes (/api/duties/state/:dir)", () => {
   afterEach(async () => {
-    await env.VAULT.delete("job-state/dirs/demo-state.tgz");
+    await env.VAULT.delete("job-state/dirs/inbox-tidy.tgz");
+    await env.VAULT.delete("job-state/dirs/pnp-listings.tgz");
+  });
+
+  it("returns 404 STATE_NOT_SEEDED before a declared state directory is seeded", async () => {
+    const res = await signedRequest("/api/duties/state/inbox-tidy");
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("STATE_NOT_SEEDED");
+  });
+
+  it("round-trips tarball bytes for a declared state dir (PUT then GET)", async () => {
+    const payload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 1, 2, 3, 4, 5]);
+    const put = await signedRequest("/api/duties/state/inbox-tidy", {
+      method: "PUT",
+      headers: { "content-type": "application/gzip" },
+      body: payload,
+    });
+    expect(put.status).toBe(200);
+    const putJson = (await put.json()) as { ok: boolean; data: { dir: string; key: string; bytes: number } };
+    expect(putJson.ok).toBe(true);
+    expect(putJson.data).toMatchObject({ dir: "inbox-tidy", key: "job-state/dirs/inbox-tidy.tgz", bytes: payload.byteLength });
+
+    const get = await signedRequest("/api/duties/state/inbox-tidy");
+    expect(get.status).toBe(200);
+    expect(get.headers.get("content-type")).toBe("application/gzip");
+    expect(new Uint8Array(await get.arrayBuffer())).toEqual(payload);
+  });
+
+  it("refuses undeclared state directories and path traversal on both GET and PUT", async () => {
+    for (const bad of ["not-declared", "lp", "owner-mail", "..%2Fetc"]) {
+      const g = await signedRequest(`/api/duties/state/${bad}`);
+      expect(g.status, `GET ${bad}`).toBe(400);
+      expect(await g.text()).toContain("STATE_DIR_REFUSED");
+
+      const p = await signedRequest(`/api/duties/state/${bad}`, {
+        method: "PUT",
+        headers: { "content-type": "application/gzip" },
+        body: new Uint8Array([1, 2, 3]),
+      });
+      expect(p.status, `PUT ${bad}`).toBe(400);
+      expect(await p.text()).toContain("STATE_DIR_REFUSED");
+    }
+  });
+
+  it("refuses an empty PUT body (STATE_EMPTY) so R2 state is never wiped", async () => {
+    const put = await signedRequest("/api/duties/state/pnp-listings", {
+      method: "PUT",
+      headers: { "content-type": "application/gzip" },
+      body: new Uint8Array([]),
+    });
+    expect(put.status).toBe(400);
+    expect(await put.text()).toContain("STATE_EMPTY");
   });
 
   it("requires an authenticated Boss OS session (401 without cookie)", async () => {
@@ -52,46 +89,5 @@ describe("container R2 state routes (/api/duties/state/:dir)", () => {
     const res = await worker.fetch(req, env, ctx);
     await waitOnExecutionContext(ctx);
     expect(res.status).toBe(401);
-  });
-
-  it("refuses every directory on the live HTTP route while zero container rows are declared", async () => {
-    for (const dir of ["inbox-tidy", "not-declared", "lp", "..%2Fetc"]) {
-      const g = await signedRequest(`/api/duties/state/${dir}`);
-      expect(g.status, `GET ${dir}`).toBe(400);
-      expect(await g.text()).toContain("STATE_DIR_REFUSED");
-
-      const p = await signedRequest(`/api/duties/state/${dir}`, {
-        method: "PUT",
-        headers: { "content-type": "application/gzip" },
-        body: new Uint8Array([1, 2, 3]),
-      });
-      expect(p.status, `PUT ${dir}`).toBe(400);
-      expect(await p.text()).toContain("STATE_DIR_REFUSED");
-    }
-  });
-
-  it("returns 404 STATE_NOT_SEEDED before a declared state directory is seeded", async () => {
-    await expect(readContainerState(env, "demo-state", FIXTURE_MANIFEST))
-      .rejects.toMatchObject({ status: 404, message: expect.stringContaining("STATE_NOT_SEEDED") });
-  });
-
-  it("round-trips tarball bytes for a declared state dir in R2 (PUT then GET)", async () => {
-    const payload = new Uint8Array([0x1f, 0x8b, 0x08, 0x00, 1, 2, 3, 4, 5]);
-    const saved = await writeContainerState(env, "demo-state", payload.buffer, FIXTURE_MANIFEST);
-    expect(saved).toMatchObject({ dir: "demo-state", key: "job-state/dirs/demo-state.tgz", bytes: payload.byteLength });
-
-    const res = await readContainerState(env, "demo-state", FIXTURE_MANIFEST);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("application/gzip");
-    expect(new Uint8Array(await res.arrayBuffer())).toEqual(payload);
-  });
-
-  it("refuses undeclared dirs, path traversal, and empty PUT bodies (STATE_EMPTY)", async () => {
-    await expect(readContainerState(env, "not-declared", FIXTURE_MANIFEST))
-      .rejects.toMatchObject({ status: 400, message: expect.stringContaining("STATE_DIR_REFUSED") });
-    await expect(writeContainerState(env, "../etc", new Uint8Array([1, 2]).buffer, FIXTURE_MANIFEST))
-      .rejects.toMatchObject({ status: 400, message: expect.stringContaining("STATE_DIR_REFUSED") });
-    await expect(writeContainerState(env, "demo-state", new Uint8Array([]).buffer, FIXTURE_MANIFEST))
-      .rejects.toMatchObject({ status: 400, message: expect.stringContaining("STATE_EMPTY") });
   });
 });

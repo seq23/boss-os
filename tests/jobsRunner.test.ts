@@ -106,16 +106,29 @@ describe("the container runner's job table (runner.mjs)", () => {
     expect(runnerRowProblems(M(row({}, { state: ["inbox-tidy"] })))).toEqual([]);
   });
 
-  it("groundwork holds zero live container rows and stays West-Peek-free", () => {
+  it("the live Schedule's 3 moved daily private rows are all runnable, floored, and West-Peek-free", () => {
     expect(runnerRowProblems(schedule)).toEqual([]);
-    expect(containerRows(schedule)).toEqual([]);
-    expect(runnerStateDirs(schedule)).toEqual([]);
+    const moved = containerRows(schedule);
+    expect(moved.map((r) => r.id).sort()).toEqual(["grid-watch", "inbox-tidy", "pnp-photo-ask"]);
+
+    // Rule 0 floors for each moved job
+    const byId = Object.fromEntries(moved.map((r) => [r.id, r]));
+    expect((byId["inbox-tidy"] as any).output?.floor).toBe(0);
+    expect((byId["grid-watch"] as any).output?.floor).toBe(1);
+    expect((byId["pnp-photo-ask"] as any).output?.floor).toBe(0);
+    expect(runnerStateDirs(schedule)).toEqual(["inbox-tidy", "pnp-listings"]);
+
+    // Every moved job uses container-<id> event and holds no West Peek secret
+    for (const r of moved) {
+      expect(r.trigger.event).toBe(`container-${r.id}`);
+      expect(r.trigger.launchd).toBeUndefined();
+      expect(typeof r.trigger.retired_launchd).toBe("string");
+    }
     const secrets = runnerSecretNames(schedule);
-    expect(secrets).toEqual(["BOSS_PASSCODE"]);
+    expect(secrets).toContain("BOSS_PASSCODE");
     expect(secrets.filter((s) => isWestPeekKey(s))).toEqual([]);
 
     expect(runnerSecretNames(M())).toEqual(["BOSS_PASSCODE", "DEMO_KEY"]);
-    expect(runnerStateDirs(M(row({}, { state: ["inbox-tidy", "pnp-listings"] })))).toEqual(["inbox-tidy", "pnp-listings"]);
     expect(isContainerEvent("container-x")).toBe(true);
     expect(isContainerEvent("job-x")).toBe(false);
   });
@@ -128,33 +141,38 @@ describe("one runner per job: launchd/retired.txt, Schedule container rows, and 
   const runnerWrangler = readFileSync("workers/jobs-runner/wrangler.toml", "utf8");
   const installed = installedLabelsIn(installerText);
 
-  it("groundwork keeps zero retired labels, zero container rows, and all 3 Mac plists active", () => {
+  it("live manifest, launchd/retired.txt, install-agent-launchd.sh, and wrangler.toml agree with zero overlaps", () => {
     expect(installed.length).toBeGreaterThan(20);
-    expect(parseRetiredLaunchd(retiredText)).toEqual([]);
-    expect(installed).toEqual(expect.arrayContaining([
+    const entries = parseRetiredLaunchd(retiredText);
+    expect(entries.map((e) => e.label).sort()).toEqual([
       "com.seq.boss-grid",
       "com.seq.boss-inbox-tidy",
       "com.seq.boss-pnp-photos",
-    ]));
+    ]);
     expect(retiredSyncProblems(schedule, retiredText, installed)).toEqual([]);
+    expect(hasJobsRunnerBinding(rootWrangler, "boss-jobs-runner")).toBe(true);
     expect(runnerBindingProblems(schedule, rootWrangler, runnerWrangler)).toEqual([]);
   });
 
   it("fails if a container row is missing from launchd/retired.txt", () => {
-    const probs = retiredSyncProblems(M(), "", []);
-    expect(probs.some((p) => p.includes("com.seq.boss-demo-job") && p.includes("launchd/retired.txt"))).toBe(true);
+    const missing = retiredText.split("\n").filter((l) => !l.includes("com.seq.boss-grid")).join("\n");
+    const probs = retiredSyncProblems(schedule, missing, installed);
+    expect(probs.some((p) => p.includes("com.seq.boss-grid") && p.includes("launchd/retired.txt"))).toBe(true);
   });
 
-  it("fails if launchd/retired.txt retires a label with no container cloud row", () => {
+  it("fails if any retired label lacks a container cloud row", () => {
     const extra = `${retiredText.trim()}\ncom.seq.boss-phantom\tphantom-job\tshould fail\n`;
     const probs = retiredSyncProblems(schedule, extra, installed);
     expect(probs.some((p) => p.includes("com.seq.boss-phantom") && p.includes("no container row"))).toBe(true);
+
+    const withoutGridRow = { rows: schedule.rows.filter((r: any) => r.id !== "grid-watch") };
+    const missingRowProbs = retiredSyncProblems(withoutGridRow, retiredText, installed);
+    expect(missingRowProbs.some((p) => p.includes("com.seq.boss-grid") && p.includes("no container row"))).toBe(true);
   });
 
   it("fails if a retired label is still installed by install-agent-launchd.sh", () => {
-    const retired = "com.seq.boss-demo-job\tdemo-job\tbatch test\n";
-    const probs = retiredSyncProblems(M(), retired, ["com.seq.boss-demo-job"]);
-    expect(probs.some((p) => p.includes("com.seq.boss-demo-job") && p.includes("still installed"))).toBe(true);
+    const probs = retiredSyncProblems(schedule, retiredText, [...installed, "com.seq.boss-inbox-tidy"]);
+    expect(probs.some((p) => p.includes("com.seq.boss-inbox-tidy") && p.includes("still installed"))).toBe(true);
   });
 
   it("fails if a container row omits trigger.retired_launchd", () => {
@@ -163,24 +181,21 @@ describe("one runner per job: launchd/retired.txt, Schedule container rows, and 
     expect(probs.some((p) => p.includes("retired_launchd"))).toBe(true);
   });
 
-  it("fails if any container row exists while the production JOBS_RUNNER binding is absent", () => {
-    const probs = runnerBindingProblems(M(), rootWrangler, runnerWrangler);
+  it("fails if any container row exists while the production JOBS_RUNNER binding is absent from wrangler.toml", () => {
+    const withoutBinding = rootWrangler.replace(/\[\[env\.production\.services\]\][\s\S]*?service\s*=\s*"boss-jobs-runner"/, "");
+    expect(hasJobsRunnerBinding(withoutBinding, "boss-jobs-runner")).toBe(false);
+    const probs = runnerBindingProblems(schedule, withoutBinding, runnerWrangler);
     expect(probs.some((p) => p.includes("JOBS_RUNNER") && p.includes("boss-jobs-runner"))).toBe(true);
 
     // Top-level [[services]] is NOT inherited into [env.production], so it must still fail.
-    const topLevelOnly = `${rootWrangler}\n[[services]]\nbinding = "JOBS_RUNNER"\nservice = "boss-jobs-runner"\n`;
+    const topLevelOnly = `${withoutBinding}\n[[services]]\nbinding = "JOBS_RUNNER"\nservice = "boss-jobs-runner"\n`;
     expect(hasJobsRunnerBinding(topLevelOnly, "boss-jobs-runner")).toBe(false);
-    expect(runnerBindingProblems(M(), topLevelOnly, runnerWrangler).length).toBe(1);
+    expect(runnerBindingProblems(schedule, topLevelOnly, runnerWrangler).length).toBe(1);
 
     // Wrong service name fails too.
-    const wrongService = `${rootWrangler}\n[[env.production.services]]\nbinding = "JOBS_RUNNER"\nservice = "other-worker"\n`;
+    const wrongService = `${withoutBinding}\n[[env.production.services]]\nbinding = "JOBS_RUNNER"\nservice = "other-worker"\n`;
     expect(hasJobsRunnerBinding(wrongService, "boss-jobs-runner")).toBe(false);
-    expect(runnerBindingProblems(M(), wrongService, runnerWrangler).length).toBe(1);
-
-    // Proper [[env.production.services]] binding passes.
-    const wired = `${rootWrangler}\n[[env.production.services]]\nbinding = "JOBS_RUNNER"\nservice = "boss-jobs-runner"\n`;
-    expect(hasJobsRunnerBinding(wired, "boss-jobs-runner")).toBe(true);
-    expect(runnerBindingProblems(M(), wired, runnerWrangler)).toEqual([]);
+    expect(runnerBindingProblems(schedule, wrongService, runnerWrangler).length).toBe(1);
   });
 
   it("toBossEnv forwards JOBS_RUNNER so the production service binding reaches the cloud clock", () => {
