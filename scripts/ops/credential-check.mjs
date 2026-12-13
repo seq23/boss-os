@@ -330,20 +330,40 @@ export function connectorVerdict(stdout, stderr = "") {
   };
 }
 
-export function probeConnector() {
+/*
+ * ONE MORE TRY WHEN THE RUN SIMPLY DID NOT FINISH (12 Dec 2026). 19 of 85 daily runs came back
+ * unknown for want of a sentinel or a timeout: the Mac waking, claude.ai slow. A second run a minute
+ * later settles most of them. Only those two causes are retried: a refused call (PERMISSION_DENIED),
+ * a missing CLI, live and dead are answers, and are returned at once.
+ */
+export const CONNECTOR_TRIES = 2;
+export function retryable(v, error) {
+  if (error) return String(error.code ?? "") === "ETIMEDOUT";
+  return v.state === "unknown" && /never reached its sentinel/.test(v.detail);
+}
+
+export function probeConnector({ run = spawnSync, tries = CONNECTOR_TRIES, pause = () => spawnSync("sleep", ["60"]) } = {}) {
+  let v;
+  for (let i = 1; i <= tries; i++) {
+    const r = connectorRun(run);
+    v = r.error ? connectorStartFailure(r.error) : connectorVerdict(r.stdout ?? "", r.stderr ?? "");
+    if (!retryable(v, r.error)) return i > 1 ? { ...v, detail: `${v.detail} (second try)` } : v;
+    if (i < tries) pause();
+  }
+  return { ...v, detail: `${v.detail} Tried ${tries} times.` };
+}
+
+function connectorRun(spawn) {
   const claude = process.env.CLAUDE_BIN ?? "claude";
   // Under vault:run the parent carries ANTHROPIC_API_KEY; the CLI would take it over her login and
   // disable the very connector this probes. `seatEnv` strips it — see scripts/ops/lib/seat-env.mjs.
   // Locked to its own list (lib/claude-lock.mjs); stream-json so a refused call can be seen.
   // STAYS ON THE MAC LOGIN, NOT THE PLAN TOKEN (9 Dec 2026): a token run loads no claude.ai connectors (seat-env.mjs).
-  const run = spawnSync(
+  return spawn(
     claude,
     ["-p", CONNECTOR_PROMPT, "--model", MODEL, ...lockedArgs("credential-check"), "--output-format", "stream-json", "--verbose"],
     { encoding: "utf8", timeout: 180_000, env: seatEnv(process.env) },
   );
-
-  if (run.error) return connectorStartFailure(run.error);
-  return connectorVerdict(run.stdout ?? "", run.stderr ?? "");
 }
 
 // ─── Probe 4: the read-only grant on her personal Gmail ─────────────────────
