@@ -160,7 +160,7 @@ export function bossOsProcessEnv(env) {
  * that sets the flag by mistake still fails closed on the Keychain, as before.
  */
 export function isCloudRun(env = process.env, plat = process.platform) {
-  return env.GITHUB_ACTIONS === "true" && env.BOSS_OS_CLOUD_RUN === "1" && plat !== "darwin";
+  return (env.GITHUB_ACTIONS === "true" || env.BOSS_OS_RUNNER === "container") && env.BOSS_OS_CLOUD_RUN === "1" && plat !== "darwin";
 }
 
 /**

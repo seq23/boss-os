@@ -1,0 +1,4 @@
+# Retired Boss OS Mac launchd jobs moved to the private Cloudflare Container runner (workers/jobs-runner).
+# scripts/ops/install-agent-launchd.sh boots out and archives every label listed here, and never installs it.
+# One runner per job: a label is listed here iff its cloud container row exists in src/shared/boss/schedule/manifest.json.
+# Format: <label><TAB><schedule-id><TAB><reason>

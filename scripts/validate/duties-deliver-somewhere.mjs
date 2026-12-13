@@ -89,6 +89,7 @@ import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { usesFixedFreeReader } from "../../src/shared/boss/duties/lane.mjs";
+import { containerRows } from "../../src/shared/boss/schedule/runner.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
@@ -317,10 +318,15 @@ function scan() {
   const tables = createdTables(allSql);
   const deliverSrc = read(DELIVER);
   const callerSrc = read(CALLER);
-  // A local job is installed on her Mac (the installer) or runs on GitHub Actions (a job-*.yml, 1 Nov 2026).
+  // A local job is installed on her Mac (the installer), runs on GitHub Actions (a job-*.yml, 1 Nov 2026),
+  // or runs in the private container runner (manifest.json container-* rows).
   const wfDir = join(ROOT, ".github", "workflows");
   const cloudJobs = existsSync(wfDir) ? readdirSync(wfDir).filter((f) => /^job-.+\.ya?ml$/.test(f)).map((f) => read(`.github/workflows/${f}`)).join("\n") : "";
-  const installerSrc = (existsSync(join(ROOT, INSTALLER)) ? read(INSTALLER) : "") + "\n" + cloudJobs;
+  const schedulePath = join(ROOT, "src/shared/boss/schedule/manifest.json");
+  const containerJobs = existsSync(schedulePath)
+    ? containerRows(JSON.parse(readFileSync(schedulePath, "utf8"))).map((r) => String(r?.trigger?.command ?? "")).join("\n")
+    : "";
+  const installerSrc = (existsSync(join(ROOT, INSTALLER)) ? read(INSTALLER) : "") + "\n" + cloudJobs + "\n" + containerJobs;
   const handlers = handlersIn(deliverSrc);
 
   const problems = [];

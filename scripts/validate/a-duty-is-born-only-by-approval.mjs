@@ -41,6 +41,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { containerRows } from "../../src/shared/boss/schedule/runner.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const LANE = "src/shared/boss/duties/lane.mjs";
@@ -276,12 +277,17 @@ if (process.argv.includes("--self-test")) {
 }
 
 const files = readWorker();
-/** The installer plus every cloud job workflow (.github/workflows/job-*.yml, 1 Nov 2026): a local job runs in one of them. */
+/** The installer plus every cloud job workflow (.github/workflows/job-*.yml, 1 Nov 2026) and container row: a local job runs in one of them. */
 function installerAndCloudJobs() {
   const wf = join(ROOT, ".github", "workflows");
   let cloud = "";
   try { cloud = readdirSync(wf).filter((f) => /^job-.+\.ya?ml$/.test(f)).map((f) => readFileSync(join(wf, f), "utf8")).join("\n"); } catch { cloud = ""; }
-  return readFileSync(join(ROOT, INSTALLER), "utf8") + "\n" + cloud;
+  let containers = "";
+  try {
+    const m = JSON.parse(readFileSync(join(ROOT, "src/shared/boss/schedule/manifest.json"), "utf8"));
+    containers = containerRows(m).map((r) => String(r?.trigger?.command ?? "")).join("\n");
+  } catch { containers = ""; }
+  return readFileSync(join(ROOT, INSTALLER), "utf8") + "\n" + cloud + "\n" + containers;
 }
 
 const installer = installerAndCloudJobs();

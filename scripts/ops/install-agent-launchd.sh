@@ -594,13 +594,21 @@ lint_plist "$HOME/Library/LaunchAgents/$GRID_LABEL.plist"
 lint_plist "$HOME/Library/LaunchAgents/$GRID_LABEL.plist"
 reload_plist "$HOME/Library/LaunchAgents/$GRID_LABEL.plist"
 
-# Archive a job that now runs on GitHub Actions (owner-approved 1 Nov 2026): unload it and move its plist
-# to ~/Archive/launchagents-retired-2026-11-01 (never deleted), so the Mac and the cloud are never both live.
+# Archive a job that now runs in the cloud (GitHub Actions or workers/jobs-runner): unload it and move
+# its plist to ~/Archive/launchagents-retired-2026-11-01 (never deleted), so Mac and cloud are never both live.
 cloud_moved() {
   local label="$1" plist="$HOME/Library/LaunchAgents/$1.plist" archive="$HOME/Archive/launchagents-retired-2026-11-01"
   launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
   if [ -f "$plist" ]; then mkdir -p "$archive" && mv "$plist" "$archive/" && echo "Moved $label to the cloud; plist archived."; fi
 }
+
+# Boot out and archive every Mac plist retired in launchd/retired.txt (one runner per job).
+if [ -f "$REPO/launchd/retired.txt" ]; then
+  while IFS=$'\t' read -r retired_label _; do
+    case "$retired_label" in ''|'#'*) continue ;; esac
+    cloud_moved "$retired_label"
+  done < "$REPO/launchd/retired.txt"
+fi
 
 PROPS_LABEL="com.seq.boss-properties"
 PROPS_PLIST="$HOME/Library/LaunchAgents/$PROPS_LABEL.plist"

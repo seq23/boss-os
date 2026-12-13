@@ -29,15 +29,17 @@ import { logEvent } from "../lib/log";
 import { newId } from "../lib/id";
 import { appToken } from "./githubApp";
 import { centralDay } from "../../../shared/boss/alarms/rules.mjs";
+import { isContainerEvent } from "../../../shared/boss/schedule/runner.mjs";
+import { startOnRunner } from "./jobsRunner";
 
 /** One repository on one fixed host: never read from a request. */
 export const DISPATCH_URL = "https://api.github.com/repos/seq23/boss-os/dispatches";
 export const CLOCK_ALARM_KEY = "mail:cloud-clock";
 /** A claim older than this was a tick that died mid-call; the next tick may take the slot again. */
 export const RECLAIM_MS = 4 * 60_000;
-const TIMEOUT_MS = 10_000;
-const MINUTE_MS = 60_000;
-const TICK_MS = 5 * MINUTE_MS;
+export const TIMEOUT_MS = 10_000;
+export const MINUTE_MS = 60_000;
+export const TICK_MS = 5 * MINUTE_MS;
 /** A watched slot that has not started this long after it was due is late. */
 export const SLOT_LATE_MS = 20 * MINUTE_MS;
 export const SLOT_NOTICE_KIND = "slot_missed";
@@ -70,9 +72,9 @@ function retryAfter(headers: Headers, now: number): number {
   return Math.max(now + MINUTE_MS, hinted || 0, Number(reset) * 1000 || 0);
 }
 
-type Slot = Pick<DueJob, "id" | "event" | "due_at" | "key">;
+export type Slot = Pick<DueJob, "id" | "event" | "due_at" | "key">;
 type PendingSlot = Slot & { detail: string; retry_until: number; retry_after: number };
-type DispatchResult = { status: string; detail: string; retryAfter?: number };
+export type DispatchResult = { status: string; detail: string; retryAfter?: number };
 
 export interface CloudClockResult {
   due: number;
@@ -171,15 +173,21 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
     if (!(await claim(env, j, now))) { out.already.push(j.key); continue; }
 
     // Boss OS's own GitHub quota first (4 Dec 2026, githubApp.ts); her PAT only when the app cannot mint.
-    const app = await appToken(env, now, fetchImpl);
-    let result = await dispatch(j, app.token ?? env.GITHUB_SEQ23_PAT, now, fetchImpl);
-    // An app token GitHub refuses (401/403/404: key rotated, app lost the repo) falls back to her PAT, so the clock
-    // never stops on the app alone (engineering check on #660). The mint failure reason is kept in the detail.
-    if (app.token && env.GITHUB_SEQ23_PAT && result.status === "refused" && /dispatch with (401|403|404)\b/.test(result.detail)) {
-      const viaPat = await dispatch(j, env.GITHUB_SEQ23_PAT, now, fetchImpl);
-      result = { ...viaPat, detail: `app token refused (${result.detail.slice(0, 80)}); PAT: ${viaPat.detail}` };
-    } else if (!app.token && result.status !== "accepted") {
-      result = { ...result, detail: `${result.detail} (app: ${app.why})` };
+    let result: DispatchResult;
+    if (isContainerEvent(j.event)) {
+      // Private jobs start in the Cloudflare Container runner, never on public GitHub (runner.mjs).
+      result = await startOnRunner(j, env.JOBS_RUNNER, now);
+    } else {
+      const app = await appToken(env, now, fetchImpl);
+      result = await dispatch(j, app.token ?? env.GITHUB_SEQ23_PAT, now, fetchImpl);
+      // An app token GitHub refuses (401/403/404: key rotated, app lost the repo) falls back to her PAT, so the clock
+      // never stops on the app alone (engineering check on #660). The mint failure reason is kept in the detail.
+      if (app.token && env.GITHUB_SEQ23_PAT && result.status === "refused" && /dispatch with (401|403|404)\b/.test(result.detail)) {
+        const viaPat = await dispatch(j, env.GITHUB_SEQ23_PAT, now, fetchImpl);
+        result = { ...viaPat, detail: `app token refused (${result.detail.slice(0, 80)}); PAT: ${viaPat.detail}` };
+      } else if (!app.token && result.status !== "accepted") {
+        result = { ...result, detail: `${result.detail} (app: ${app.why})` };
+      }
     }
     // Leave two five-minute ticks after the quota frees (a tick can land seconds late), within the
     // absolute 90-minute slot cap.
@@ -213,7 +221,7 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
     out.stop = `NAMED STOP [${tag}] ${first.detail}`;
     await raiseAlarm(env, {
       key: CLOCK_ALARM_KEY, kind: "owner_mail",
-      text: `Boss OS's clock could not start ${faults.map((f) => slot(f.key)).join(", ")} on GitHub. ${cause}. The next accepted dispatch closes this alarm.`,
+      text: `Boss OS's clock could not start ${faults.map((f) => slot(f.key)).join(", ")} on GitHub or the cloud runner. ${cause}. The next accepted dispatch closes this alarm.`,
     }, now).catch((err) => console.error("cloud clock: the alarm could not be raised", err));
     await logEvent(env.DB, { level: "error", scope: "cloud_clock", event: "cloud_clock_stop", lane: "ops", detail: { stop: out.stop, failed: faults } }).catch(() => undefined);
   } else if (out.dispatched.length) {

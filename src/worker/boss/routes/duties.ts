@@ -49,9 +49,11 @@ import type { Env, Vars } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
-import { ok, badRequest, notFound } from "../lib/http";
+import { ok, badRequest, notFound, conflict } from "../lib/http";
 import { materialiseDueDuties } from "../duties/materialise";
 import { recordSlot } from "../cron/dispatch";
+import schedule from "../../../shared/boss/schedule/manifest.json";
+import { STATE_DIR_RE, runnerStateDirs } from "../../../shared/boss/schedule/runner.mjs";
 import { isDue, nextDueAt, EARLY_RUN_GRACE_MS } from "../duties/cadence";
 import { effectiveNextDue } from "../duties/clock";
 export { EARLY_RUN_GRACE_MS };
@@ -127,6 +129,47 @@ duties.post("/slot", async (c) => {
   if (typeof marked === "string") throw badRequest(`Slot report refused: ${marked}`, "A slot report names a slot the clock dispatched, a phase and, at the end, the job's outcome.");
   if (!marked) throw notFound("No accepted clock slot has that key");
   return ok(c, { marked: true });
+});
+
+/**
+ * R2 state for private container `--state` jobs (`scripts/ops/r2-state.mjs`).
+ *
+ * Uses Boss OS's existing VAULT R2 binding (`boss-os-documents`, `job-state/dirs/<dir>.tgz`) behind
+ * the passcode session — zero new account-wide keys. Only state directories declared on a container
+ * row in the reviewed Schedule manifest (`runnerStateDirs`) are permitted.
+ */
+const STATE_PREFIX = "job-state/dirs";
+const allowedStateDir = (dir: string, manifest: unknown = schedule) =>
+  STATE_DIR_RE.test(dir) && runnerStateDirs(manifest).includes(dir);
+
+export async function readContainerState(env: Pick<Env, "VAULT">, dir: string, manifest: unknown = schedule): Promise<Response> {
+  if (!allowedStateDir(dir, manifest)) throw badRequest(`NAMED STOP [STATE_DIR_REFUSED] "${dir}" is not a declared container state directory.`);
+  if (!env.VAULT) throw conflict("NAMED STOP [STATE_NO_BUCKET] VAULT R2 bucket is not bound.");
+  const key = `${STATE_PREFIX}/${dir}.tgz`;
+  const obj = await env.VAULT.get(key);
+  if (!obj) throw notFound(`NAMED STOP [STATE_NOT_SEEDED] ${key} has no copy in R2 yet.`);
+  return new Response(obj.body, { status: 200, headers: { "content-type": "application/gzip" } });
+}
+
+export async function writeContainerState(
+  env: Pick<Env, "VAULT">,
+  dir: string,
+  bytes: ArrayBuffer,
+  manifest: unknown = schedule,
+): Promise<{ dir: string; key: string; bytes: number }> {
+  if (!allowedStateDir(dir, manifest)) throw badRequest(`NAMED STOP [STATE_DIR_REFUSED] "${dir}" is not a declared container state directory.`);
+  if (!env.VAULT) throw conflict("NAMED STOP [STATE_NO_BUCKET] VAULT R2 bucket is not bound.");
+  if (bytes.byteLength === 0) throw badRequest("NAMED STOP [STATE_EMPTY] refusing to overwrite R2 state with an empty tarball.");
+  const key = `${STATE_PREFIX}/${dir}.tgz`;
+  await env.VAULT.put(key, bytes, { httpMetadata: { contentType: "application/gzip" } });
+  return { dir, key, bytes: bytes.byteLength };
+}
+
+duties.get("/state/:dir", async (c) => readContainerState(c.env, c.req.param("dir")));
+
+duties.put("/state/:dir", async (c) => {
+  const saved = await writeContainerState(c.env, c.req.param("dir"), await c.req.arrayBuffer());
+  return ok(c, saved);
 });
 
 duties.post("/ran", async (c) => {

@@ -50,6 +50,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { containerRows } from "../../src/shared/boss/schedule/runner.mjs";
 /*
  * PARSED HERE RATHER THAN IMPORTED, AND THAT IS NOT DUPLICATION FOR ITS OWN SAKE.
  * `duties-deliver-somewhere.mjs` runs its whole scan at module scope, so importing its parser would
@@ -125,6 +126,14 @@ export function cloudJobWorkflows(root = ROOT) {
   return existsSync(dir) ? readdirSync(dir).filter((f) => /^job-.+\.ya?ml$/.test(f)).sort().map((f) => `.github/workflows/${f}`) : [];
 }
 
+/** Commands of private container rows in the Schedule manifest (one runner per job, counted alongside launchd and job-*.yml). */
+export function containerJobCommands(root = ROOT) {
+  const p = join(root, "src", "shared", "boss", "schedule", "manifest.json");
+  if (!existsSync(p)) return [];
+  const m = JSON.parse(readFileSync(p, "utf8"));
+  return containerRows(m).map((r) => String(r?.trigger?.command ?? "")).filter(Boolean);
+}
+
 /** Is a duty's declaration an `executor = 'local_job'` one? */
 export function isLocalJob(text) {
   return /'local_job'\s*,\s*'[A-Za-z0-9_.-]+\.(?:sh|mjs)'/.test(text) || /'local_job'/.test(text);
@@ -165,11 +174,12 @@ function scan() {
   if (problems.length) return { declared, wrapped: [], problems };
 
   /*
-   * A job runs on her Mac (the installer) OR on GitHub Actions (.github/workflows/job-*.yml, moved
-   * 1 Nov 2026), never both: both places are counted together, so a job left in the installer after
-   * its cloud workflow lands is "wrapped 2 times" and fails here — the two would both send.
+   * A job runs on her Mac (the installer), on GitHub Actions (.github/workflows/job-*.yml, moved
+   * 1 Nov 2026), OR in the private container runner (manifest.json container-* rows), never two:
+   * all three places are counted together, so a job left in the installer after its cloud row lands
+   * is "wrapped 2 times" and fails here — the two would both send.
    */
-  const installer = read(INSTALLER) + "\n" + cloudJobWorkflows().map((f) => read(f)).join("\n");
+  const installer = read(INSTALLER) + "\n" + cloudJobWorkflows().map((f) => read(f)).join("\n") + "\n" + containerJobCommands().join("\n");
   const wrapped = wrappedJobs(installer);
 
   // 1. Every wrapped token resolves to a duty that exists.

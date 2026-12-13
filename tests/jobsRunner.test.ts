@@ -1,0 +1,437 @@
+import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  containerRows,
+  hasJobsRunnerBinding,
+  isContainerEvent,
+  parseRetiredLaunchd,
+  retiredSyncProblems,
+  runnerBindingProblems,
+  runnerRowProblems,
+  runnerSecretNames,
+  runnerSpec,
+  runnerStateDirs,
+} from "../src/shared/boss/schedule/runner.mjs";
+import { toBossEnv } from "../src/worker/bossMount";
+import { isWestPeekKey } from "../scripts/lib/vault-env.mjs";
+import {
+  parseRunnerVar,
+  parseRunnerWorkerName,
+  planRunnerSync,
+  syncRunnerSecrets,
+} from "../scripts/vault/runner-sync.mjs";
+import { parseStateDirs, pullState, pushState, stateKey } from "../scripts/ops/r2-state.mjs";
+import { startOnRunner } from "../src/worker/boss/cron/jobsRunner";
+import schedule from "../src/shared/boss/schedule/manifest.json";
+
+const row = (over: Record<string, unknown> = {}, trig: Record<string, unknown> = {}) => ({
+  id: "demo-job", slots: ["daily 10:00"], output: { floor: 1 },
+  trigger: {
+    clock: "worker", repo: "boss-os", event: "container-demo-job",
+    crons: ["CRON_TZ=America/Chicago 0 10 * * *"],
+    command: "npm run --silent demo", secrets: ["DEMO_KEY"], timeout: 10,
+    retired_launchd: "com.seq.boss-demo-job",
+    ...trig,
+  },
+  ...over,
+});
+const M = (r = row()) => ({ rows: [r] });
+const HELD = { BOSS_PASSCODE: "p", DEMO_KEY: "d", OTHER_JOBS_KEY: "secret-of-another-job", STATE_BUCKET: "boss-os-documents" };
+
+/** Extract every launchd label actively installed (`require_loaded`) or written as a plist in install-agent-launchd.sh. */
+function installedLabelsIn(installerText: string): string[] {
+  const vars = new Map<string, string>();
+  for (const m of installerText.matchAll(/^([A-Z0-9_]+_LABEL|LABEL)="(com\.seq\.[^"]+)"/gm)) {
+    if (m[1] && m[2]) vars.set(m[1], m[2]);
+  }
+  const resolve = (token: string) => {
+    const clean = token.replace(/^["']|["']$/g, "");
+    const vm = /^\$\{?([A-Z0-9_]+)\}?$/.exec(clean);
+    return vm?.[1] ? (vars.get(vm[1]) ?? clean) : clean;
+  };
+  const out = new Set<string>();
+  for (const m of installerText.matchAll(/^\s*require_loaded\s+(\S+)/gm)) {
+    if (m[1]) out.add(resolve(m[1]));
+  }
+  for (const m of installerText.matchAll(/<key>Label<\/key>\s*<string>([^<]+)<\/string>/g)) {
+    if (m[1]) out.add(resolve(m[1].trim()));
+  }
+  return [...out].sort();
+}
+
+describe("the container runner's job table (runner.mjs)", () => {
+  it("starts a job with ONLY its own secrets plus the base, from the reviewed row", () => {
+    const s = runnerSpec(M(), "demo-job", "demo-job:2026-12-04:10:00", HELD) as { env: Record<string, string>; timeoutMin: number };
+    expect(s.env.DEMO_KEY).toBe("d");
+    expect(s.env.BOSS_PASSCODE).toBe("p");
+    expect(s.env.OTHER_JOBS_KEY).toBeUndefined();
+    expect(s.env.COMMAND).toBe("npm run --silent demo");
+    expect(s.env.OUTPUT_FLOOR).toBe("1");
+    expect(s.env.STATE_DIRS).toBeUndefined();
+    expect(s.timeoutMin).toBe(10);
+  });
+
+  it("wires STATE_DIRS + STATE_BUCKET from config when a job declares trigger.state, and refuses without STATE_BUCKET", () => {
+    const withState = M(row({}, { state: ["inbox-tidy"] }));
+    const s = runnerSpec(withState, "demo-job", "demo-job:2026-12-04:10:00", HELD) as { env: Record<string, string>; timeoutMin: number };
+    expect(s.env.STATE_DIRS).toBe("inbox-tidy");
+    expect(s.env.STATE_BUCKET).toBe("boss-os-documents");
+    expect(s.env.STATE_PREFIX).toBe("job-state/dirs");
+
+    const noBucket = { BOSS_PASSCODE: "p", DEMO_KEY: "d" };
+    expect(runnerSpec(withState, "demo-job", "demo-job:2026-12-04:10:00", noBucket)).toEqual({
+      stop: expect.stringContaining("RUNNER_STATE_NO_BUCKET"),
+    });
+  });
+
+  it("refuses by name: unknown job, a slot key of another job, a missing secret, a GitHub row", () => {
+    expect(runnerSpec(M(), "nope", "nope:x", HELD)).toEqual({ stop: expect.stringContaining("RUNNER_UNKNOWN_JOB") });
+    expect(runnerSpec(M(), "demo-job", "other:2026", HELD)).toEqual({ stop: expect.stringContaining("RUNNER_BAD_KEY") });
+    expect(runnerSpec(M(), "demo-job", "demo-job:k", { BOSS_PASSCODE: "p" })).toEqual({ stop: expect.stringContaining("RUNNER_SECRET_MISSING") });
+    expect(runnerSpec(M(row({}, { event: "job-demo-job" })), "demo-job", "demo-job:k", HELD)).toEqual({ stop: expect.stringContaining("RUNNER_UNKNOWN_JOB") });
+  });
+
+  it("row problems: Mac paths, invalid state, lingering launchd, no floor, bad timeout are named", () => {
+    expect(runnerRowProblems(M(row({}, { command: "bash /Users/x/bin/y" })))[0]).toMatch(/Mac path/);
+    expect(runnerRowProblems(M(row({}, { state: "lp" })))[0]).toMatch(/state/);
+    expect(runnerRowProblems(M(row({}, { state: [] })))[0]).toMatch(/state/);
+    expect(runnerRowProblems(M(row({}, { state: ["../etc"] })))[0]).toMatch(/state/);
+    expect(runnerRowProblems(M(row({}, { launchd: "com.seq.boss-demo-job" })))[0]).toMatch(/launchd/);
+    expect(runnerRowProblems(M(row({ output: {} })))[0]).toMatch(/floor/);
+    expect(runnerRowProblems(M(row({}, { timeout: 90 })))[0]).toMatch(/timeout/);
+    expect(runnerRowProblems(M())).toEqual([]);
+    expect(runnerRowProblems(M(row({}, { state: ["inbox-tidy"] })))).toEqual([]);
+  });
+
+  it("groundwork holds zero live container rows and stays West-Peek-free", () => {
+    expect(runnerRowProblems(schedule)).toEqual([]);
+    expect(containerRows(schedule)).toEqual([]);
+    expect(runnerStateDirs(schedule)).toEqual([]);
+    const secrets = runnerSecretNames(schedule);
+    expect(secrets).toEqual(["BOSS_PASSCODE"]);
+    expect(secrets.filter((s) => isWestPeekKey(s))).toEqual([]);
+
+    expect(runnerSecretNames(M())).toEqual(["BOSS_PASSCODE", "DEMO_KEY"]);
+    expect(runnerStateDirs(M(row({}, { state: ["inbox-tidy", "pnp-listings"] })))).toEqual(["inbox-tidy", "pnp-listings"]);
+    expect(isContainerEvent("container-x")).toBe(true);
+    expect(isContainerEvent("job-x")).toBe(false);
+  });
+});
+
+describe("one runner per job: launchd/retired.txt, Schedule container rows, and JOBS_RUNNER binding", () => {
+  const retiredText = readFileSync("launchd/retired.txt", "utf8");
+  const installerText = readFileSync("scripts/ops/install-agent-launchd.sh", "utf8");
+  const rootWrangler = readFileSync("wrangler.toml", "utf8");
+  const runnerWrangler = readFileSync("workers/jobs-runner/wrangler.toml", "utf8");
+  const installed = installedLabelsIn(installerText);
+
+  it("groundwork keeps zero retired labels, zero container rows, and all 3 Mac plists active", () => {
+    expect(installed.length).toBeGreaterThan(20);
+    expect(parseRetiredLaunchd(retiredText)).toEqual([]);
+    expect(installed).toEqual(expect.arrayContaining([
+      "com.seq.boss-grid",
+      "com.seq.boss-inbox-tidy",
+      "com.seq.boss-pnp-photos",
+    ]));
+    expect(retiredSyncProblems(schedule, retiredText, installed)).toEqual([]);
+    expect(runnerBindingProblems(schedule, rootWrangler, runnerWrangler)).toEqual([]);
+  });
+
+  it("fails if a container row is missing from launchd/retired.txt", () => {
+    const probs = retiredSyncProblems(M(), "", []);
+    expect(probs.some((p) => p.includes("com.seq.boss-demo-job") && p.includes("launchd/retired.txt"))).toBe(true);
+  });
+
+  it("fails if launchd/retired.txt retires a label with no container cloud row", () => {
+    const extra = `${retiredText.trim()}\ncom.seq.boss-phantom\tphantom-job\tshould fail\n`;
+    const probs = retiredSyncProblems(schedule, extra, installed);
+    expect(probs.some((p) => p.includes("com.seq.boss-phantom") && p.includes("no container row"))).toBe(true);
+  });
+
+  it("fails if a retired label is still installed by install-agent-launchd.sh", () => {
+    const retired = "com.seq.boss-demo-job\tdemo-job\tbatch test\n";
+    const probs = retiredSyncProblems(M(), retired, ["com.seq.boss-demo-job"]);
+    expect(probs.some((p) => p.includes("com.seq.boss-demo-job") && p.includes("still installed"))).toBe(true);
+  });
+
+  it("fails if a container row omits trigger.retired_launchd", () => {
+    const badManifest = M(row({}, { retired_launchd: undefined }));
+    const probs = retiredSyncProblems(badManifest, "", []);
+    expect(probs.some((p) => p.includes("retired_launchd"))).toBe(true);
+  });
+
+  it("fails if any container row exists while the production JOBS_RUNNER binding is absent", () => {
+    const probs = runnerBindingProblems(M(), rootWrangler, runnerWrangler);
+    expect(probs.some((p) => p.includes("JOBS_RUNNER") && p.includes("boss-jobs-runner"))).toBe(true);
+
+    // Top-level [[services]] is NOT inherited into [env.production], so it must still fail.
+    const topLevelOnly = `${rootWrangler}\n[[services]]\nbinding = "JOBS_RUNNER"\nservice = "boss-jobs-runner"\n`;
+    expect(hasJobsRunnerBinding(topLevelOnly, "boss-jobs-runner")).toBe(false);
+    expect(runnerBindingProblems(M(), topLevelOnly, runnerWrangler).length).toBe(1);
+
+    // Wrong service name fails too.
+    const wrongService = `${rootWrangler}\n[[env.production.services]]\nbinding = "JOBS_RUNNER"\nservice = "other-worker"\n`;
+    expect(hasJobsRunnerBinding(wrongService, "boss-jobs-runner")).toBe(false);
+    expect(runnerBindingProblems(M(), wrongService, runnerWrangler).length).toBe(1);
+
+    // Proper [[env.production.services]] binding passes.
+    const wired = `${rootWrangler}\n[[env.production.services]]\nbinding = "JOBS_RUNNER"\nservice = "boss-jobs-runner"\n`;
+    expect(hasJobsRunnerBinding(wired, "boss-jobs-runner")).toBe(true);
+    expect(runnerBindingProblems(M(), wired, runnerWrangler)).toEqual([]);
+  });
+
+  it("toBossEnv forwards JOBS_RUNNER so the production service binding reaches the cloud clock", () => {
+    const fakeRunner = { fetch: async () => new Response("ok", { status: 202 }) };
+    const bossEnv = toBossEnv({
+      WP_OS_DB: {} as D1Database,
+      WP_OS_DOCUMENTS: {} as R2Bucket,
+      WP_OS_KV: {} as KVNamespace,
+      ASSETS: {} as Fetcher,
+      WP_OS_ENV: "production",
+      JOBS_RUNNER: fakeRunner,
+    });
+    expect(bossEnv.JOBS_RUNNER).toBe(fakeRunner);
+  });
+});
+
+describe("vault:sync:runner (scripts/vault/runner-sync.mjs)", () => {
+  const realToml = readFileSync("workers/jobs-runner/wrangler.toml", "utf8");
+
+  it("parses worker name and STATE_BUCKET from workers/jobs-runner/wrangler.toml", () => {
+    expect(parseRunnerWorkerName(realToml)).toBe("boss-jobs-runner");
+    expect(parseRunnerVar(realToml, "STATE_BUCKET")).toBe("boss-os-documents");
+    expect(parseRunnerVar(realToml, "STATE_PREFIX")).toBe("job-state/dirs");
+  });
+
+  it("syncs ONLY runnerSecretNames via stdin (never argv, never logged, never extra vault keys)", () => {
+    const calls: Array<{ cmd: string; args: string[]; input: string }> = [];
+    const logs: string[] = [];
+    const secrets = {
+      BOSS_PASSCODE: "SECRET_PASS_VALUE_123",
+      DEMO_KEY: "SECRET_DEMO_VALUE_456",
+      EXTRA_PRIVATE_KEY: "DO_NOT_SYNC_789",
+      ANTHROPIC_API_KEY: "DO_NOT_SYNC_CLAUDE",
+      RESEND_API_KEY: "DO_NOT_SYNC_FUND",
+      CLOUDFLARE_ACCOUNT_ID: "acct-test",
+      BOSS_RUNNER_CLOUDFLARE_API_TOKEN: "tok-test",
+    };
+
+    const res = syncRunnerSecrets({
+      manifest: M(),
+      secrets,
+      tomlText: realToml,
+      env: {},
+      run: (cmd: string, args: string[], opts: { input: string }) => {
+        calls.push({ cmd, args, input: opts.input });
+        return { status: 0, stdout: "", stderr: "" };
+      },
+      log: (line: string) => logs.push(line),
+    });
+
+    expect(res.workerName).toBe("boss-jobs-runner");
+    expect(res.synced).toEqual(["BOSS_PASSCODE", "DEMO_KEY"]);
+    expect(calls.map((c) => c.args)).toEqual([
+      ["--no-install", "wrangler", "secret", "put", "BOSS_PASSCODE", "--config", "workers/jobs-runner/wrangler.toml"],
+      ["--no-install", "wrangler", "secret", "put", "DEMO_KEY", "--config", "workers/jobs-runner/wrangler.toml"],
+    ]);
+    // Secret values travel ONLY on stdin (`input`), never in argv, never in logs.
+    expect(calls.map((c) => c.input)).toEqual(["SECRET_PASS_VALUE_123", "SECRET_DEMO_VALUE_456"]);
+    const allArgs = calls.flatMap((c) => c.args).join(" ");
+    const allLogs = logs.join("\n");
+    for (const secretVal of ["SECRET_PASS_VALUE_123", "SECRET_DEMO_VALUE_456", "DO_NOT_SYNC_789", "DO_NOT_SYNC_CLAUDE", "DO_NOT_SYNC_FUND"]) {
+      expect(allArgs).not.toContain(secretVal);
+      expect(allLogs).not.toContain(secretVal);
+    }
+  });
+
+  it("dryRun makes zero wrangler calls and never logs secret values", () => {
+    let ran = 0;
+    const logs: string[] = [];
+    const res = syncRunnerSecrets({
+      manifest: M(),
+      secrets: { BOSS_PASSCODE: "TOP_SECRET_A", DEMO_KEY: "TOP_SECRET_B", CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "tok" },
+      tomlText: realToml,
+      env: {},
+      dryRun: true,
+      run: () => { ran += 1; return { status: 0 }; },
+      log: (l: string) => logs.push(l),
+    });
+    expect(ran).toBe(0);
+    expect(res.synced).toEqual([]);
+    expect(res.planned).toEqual(["BOSS_PASSCODE", "DEMO_KEY"]);
+    expect(logs.join("\n")).not.toContain("TOP_SECRET_A");
+    expect(logs.join("\n")).not.toContain("TOP_SECRET_B");
+  });
+
+  it("fails closed before writing anything on missing secret, West Peek key, foreign worker, missing auth, or bad row", () => {
+    const base = {
+      manifest: M(),
+      secrets: { BOSS_PASSCODE: "p", DEMO_KEY: "d", CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "tok" },
+      tomlText: realToml,
+      env: {},
+    };
+    expect(planRunnerSync({ ...base, secrets: { BOSS_PASSCODE: "p", CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "tok" } }).error).toContain("RUNNER_VAULT_MISSING");
+    expect(planRunnerSync({ ...base, manifest: M(row({}, { secrets: ["RESEND_API_KEY"] })) }).error).toContain("RUNNER_FUND_KEY");
+    expect(planRunnerSync({ ...base, tomlText: 'name = "west-peek-os"\n' }).error).toContain("RUNNER_FOREIGN_TARGET");
+    expect(planRunnerSync({ ...base, secrets: { BOSS_PASSCODE: "p", DEMO_KEY: "d", CLOUDFLARE_API_TOKEN: "tok" } }).error).toContain("RUNNER_NO_ACCOUNT");
+    expect(planRunnerSync({ ...base, secrets: { BOSS_PASSCODE: "p", DEMO_KEY: "d", CLOUDFLARE_ACCOUNT_ID: "acct" } }).error).toContain("RUNNER_NO_TOKEN");
+    expect(planRunnerSync({ ...base, manifest: M(row({}, { command: "bash /Users/x/y.sh" })) }).error).toContain("RUNNER_ROW_INVALID");
+
+    // Non-zero wrangler exit throws NAMED STOP without leaking the secret value.
+    expect(() => syncRunnerSecrets({
+      ...base,
+      secrets: { ...base.secrets, DEMO_KEY: "NEVER_ECHO_THIS_VALUE" },
+      run: () => ({ status: 1, stdout: "", stderr: "auth error" }),
+      log: () => {},
+    })).toThrow(/RUNNER_SECRET_PUT_FAILED/);
+  });
+});
+
+describe("R2 state sync for --state container jobs (scripts/ops/r2-state.mjs)", () => {
+  it("parses and validates state dirs, refusing path traversal", () => {
+    expect(parseStateDirs("inbox-tidy, pnp-listings, inbox-tidy")).toEqual(["inbox-tidy", "pnp-listings"]);
+    expect(stateKey("inbox-tidy")).toBe("job-state/dirs/inbox-tidy.tgz");
+    expect(stateKey("inbox-tidy", "/custom/prefix/")).toBe("custom/prefix/inbox-tidy.tgz");
+    expect(() => parseStateDirs("../etc")).toThrow(/STATE_BAD_DIR/);
+    expect(() => parseStateDirs("/Users/seq/.boss-os/inbox-tidy")).toThrow(/STATE_BAD_DIR/);
+  });
+
+  it("round-trips a real directory via pushState → pullState through the Boss OS R2 endpoint", async () => {
+    const store = new Map<string, Uint8Array>();
+    const seenHeaders: Array<Record<string, string>> = [];
+    const fetchMock = async (url: string, init: RequestInit = {}) => {
+      if (url.endsWith("/api/boss/auth/unlock")) {
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "set-cookie": "boss_session=tok123; Path=/" } });
+      }
+      const m = /\/api\/boss\/duties\/state\/([^/?]+)$/.exec(url);
+      if (!m?.[1]) return new Response("not found", { status: 404 });
+      const dir = decodeURIComponent(m[1]);
+      seenHeaders.push((init.headers ?? {}) as Record<string, string>);
+      if (init.method === "PUT") {
+        store.set(dir, new Uint8Array(init.body as Uint8Array));
+        return new Response(JSON.stringify({ ok: true, dir }), { status: 200 });
+      }
+      const saved = store.get(dir);
+      if (!saved) return new Response("NAMED STOP [STATE_NOT_SEEDED]", { status: 404 });
+      return new Response(Buffer.from(saved), { status: 200, headers: { "content-type": "application/gzip" } });
+    };
+
+    const srcHome = mkdtempSync(join(tmpdir(), "r2-src-"));
+    const dstHome = mkdtempSync(join(tmpdir(), "r2-dst-"));
+    try {
+      mkdirSync(join(srcHome, "inbox-tidy"), { recursive: true });
+      writeFileSync(join(srcHome, "inbox-tidy", "seen.json"), JSON.stringify({ lastId: "msg_42" }));
+
+      const pushed = await pushState({
+        dirs: ["inbox-tidy"], bucket: "boss-os-documents", origin: "https://boss.test",
+        passcode: "p", stateHome: srcHome, fetchImpl: fetchMock as any,
+      });
+      expect(pushed.pushed).toEqual(["inbox-tidy"]);
+      expect(store.get("inbox-tidy")?.byteLength).toBeGreaterThan(20);
+
+      const pulled = await pullState({
+        dirs: ["inbox-tidy"], bucket: "boss-os-documents", origin: "https://boss.test",
+        passcode: "p", stateHome: dstHome, fetchImpl: fetchMock as any,
+      });
+      expect(pulled.pulled).toEqual(["inbox-tidy"]);
+      expect(JSON.parse(readFileSync(join(dstHome, "inbox-tidy", "seen.json"), "utf8"))).toEqual({ lastId: "msg_42" });
+      expect(seenHeaders.every((h) => h["x-boss-state-bucket"] === "boss-os-documents" && h.cookie === "boss_session=tok123")).toBe(true);
+    } finally {
+      rmSync(srcHome, { recursive: true, force: true });
+      rmSync(dstHome, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed on missing bucket (2), unseeded 404 (3), missing local dir on push (4), and failed PUT (4)", async () => {
+    const emptyHome = mkdtempSync(join(tmpdir(), "r2-fail-"));
+    try {
+      await expect(pullState({ dirs: ["inbox-tidy"], bucket: "", passcode: "p", stateHome: emptyHome }))
+        .rejects.toMatchObject({ message: expect.stringContaining("STATE_NO_BUCKET"), code: 2 });
+
+      const fetch404 = async (url: string) => url.endsWith("/unlock")
+        ? new Response("{}", { status: 200, headers: { "set-cookie": "boss_session=s; Path=/" } })
+        : new Response("not seeded", { status: 404 });
+      await expect(pullState({ dirs: ["inbox-tidy"], bucket: "boss-os-documents", origin: "https://boss.test", passcode: "p", stateHome: emptyHome, fetchImpl: fetch404 as any }))
+        .rejects.toMatchObject({ message: expect.stringContaining("STATE_NOT_SEEDED"), code: 3 });
+
+      await expect(pushState({ dirs: ["inbox-tidy"], bucket: "boss-os-documents", origin: "https://boss.test", passcode: "p", stateHome: emptyHome, fetchImpl: fetch404 as any }))
+        .rejects.toMatchObject({ message: expect.stringContaining("STATE_NOT_SAVED"), code: 4 });
+
+      mkdirSync(join(emptyHome, "inbox-tidy"), { recursive: true });
+      writeFileSync(join(emptyHome, "inbox-tidy", "a.txt"), "hi");
+      const fetch500 = async (url: string) => url.endsWith("/unlock")
+        ? new Response("{}", { status: 200, headers: { "set-cookie": "boss_session=s; Path=/" } })
+        : new Response("r2 down", { status: 500 });
+      await expect(pushState({ dirs: ["inbox-tidy"], bucket: "boss-os-documents", origin: "https://boss.test", passcode: "p", stateHome: emptyHome, fetchImpl: fetch500 as any }))
+        .rejects.toMatchObject({ message: expect.stringContaining("STATE_NOT_SAVED"), code: 4 });
+    } finally {
+      rmSync(emptyHome, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the clock starts container slots through the runner binding (dispatch.ts)", () => {
+  const slot = { id: "demo-job", event: "container-demo-job", due_at: 0, key: "demo-job:2026-12-04:10:00" } as never;
+  const runner = (status: number, seen: unknown[] = []) => ({
+    fetch: async (req: Request) => { seen.push(await req.json()); return new Response(JSON.stringify({ detail: "x" }), { status }); },
+  });
+  it("sends only job and key; 202 is accepted", async () => {
+    const seen: unknown[] = [];
+    expect((await startOnRunner(slot, runner(202, seen), 0)).status).toBe("accepted");
+    expect(seen).toEqual([{ job: "demo-job", key: "demo-job:2026-12-04:10:00" }]);
+  });
+  it("no binding is a named refusal, never accepted; 409 waits a tick; 422 is terminal", async () => {
+    expect((await startOnRunner(slot, undefined, 0)).status).toBe("no_token");
+    expect(await startOnRunner(slot, runner(409), 0)).toMatchObject({ status: "refused", retryAfter: 300_000 });
+    const r = await startOnRunner(slot, runner(422), 0);
+    expect(r.status).toBe("refused");
+    expect(r.retryAfter).toBeUndefined();
+  });
+  it("a runner that throws is an error with a retry, never accepted", async () => {
+    const r = await startOnRunner(slot, { fetch: async () => { throw new Error("down"); } }, 0);
+    expect(r).toMatchObject({ status: "error", retryAfter: 60_000 });
+  });
+});
+
+describe("container-job.sh: Rule 0 and R2 state gating inside the container", () => {
+  const run = (command: string, floor = "1", extraEnv: Record<string, string> = {}) => spawnSync("bash", ["scripts/ops/container-job.sh"], {
+    encoding: "utf8",
+    env: {
+      PATH: process.env.PATH, HOME: process.env.HOME, BOSS_OS_RUNNER: "container", BOSS_OS_CLOUD_RUN: "1",
+      RUNNER_SKIP_REFRESH: "1", BOSS_OS_REPO: process.cwd(), JOB: "demo-job", SLOT_KEY: "",
+      COMMAND: command, OUTPUT_FLOOR: floor, ...extraEnv,
+    },
+  });
+  it("a job that writes nothing goes red: NO_OUTPUT_LINE, exit 9", () => {
+    const r = run("echo working; true");
+    expect(r.status).toBe(9);
+    expect(r.stdout).toContain("NAMED STOP [NO_OUTPUT_LINE]");
+  });
+  it("a census under the floor goes red; at the floor is green; named skip is green; the job's own failure keeps its code", () => {
+    expect(run("echo 'OUTPUT 0 rows'", "1").status).toBe(9);
+    expect(run("echo 'OUTPUT 2 rows'", "1").status).toBe(0);
+    expect(run("echo 'OUTPUT 0 rows'", "0").status).toBe(0);
+    expect(run("echo 'SKIPPED: paused by owner'", "1").status).toBe(0);
+    expect(run("echo 'OUTPUT 5 rows'; exit 3", "1").status).toBe(3);
+  });
+  it("refuses to run outside the container", () => {
+    const r = spawnSync("bash", ["scripts/ops/container-job.sh"], { encoding: "utf8", env: { PATH: process.env.PATH, JOB: "x", COMMAND: "echo OUTPUT 1 x", OUTPUT_FLOOR: "0" } });
+    expect(r.status).toBe(2);
+    expect(r.stdout).toContain("NOT_A_CONTAINER_RUN");
+  });
+  it("stops BEFORE running the command when STATE_DIRS is set and R2 state pull fails", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cj-state-"));
+    const marker = join(dir, "ran.txt");
+    try {
+      const r = run(`touch ${marker}; echo 'OUTPUT 1 ok'`, "0", { STATE_DIRS: "inbox-tidy" });
+      expect(r.status).toBe(3);
+      expect(r.stderr + r.stdout).toContain("STATE_NO_BUCKET");
+      expect(existsSync(marker)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
