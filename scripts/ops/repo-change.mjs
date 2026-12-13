@@ -1008,6 +1008,7 @@ async function runPhase(claim) {
     return;
   }
   const prompts = phasePrompts(phase, vars, claim.rewrite_reasons);
+  say(`her corrections in this ${phase} prompt: ${typeof claim.rewrite_reasons === "string" ? (claim.rewrite_reasons.match(/^- \d{4}-\d{2}-\d{2} /gm) ?? []).length : "not sent by Boss OS"}`);
   const { rc, timedOut, servedBy, waitForSeat, codexLimit, unavailable } = unreported
     ? (say(`reusing the unreported ${phase}.json from the previous tick; the model is not run again`), { rc: 0, timedOut: false })
     : await runPhaseModel({

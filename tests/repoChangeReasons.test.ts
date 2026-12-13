@@ -63,6 +63,9 @@ describe("Danielle's runner", () => {
       await new Promise((r) => child.on("close", r));
       expect(existsSync(path.join(home, "claude.txt")), out).toBe(true);
       expect(existsSync(path.join(home, "codex.txt")), out).toBe(true);
+      // The log says how many rode along, never what they say.
+      expect(out).toMatch(/her corrections in this plan prompt: 2\b/);
+      expect(out).not.toContain(PRIVATE);
     } finally {
       server.close();
     }
