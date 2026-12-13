@@ -87,7 +87,7 @@ describe("the digest always has words", () => {
     const text = read(d);
     expect(d.subject).toMatch(/week of December 14/);
     expect(d.subject).toMatch(/nothing to bid on/);
-    expect(text.split("\n")[0]).toMatch(/from Camille/);
+    expect(text.split("\n")[0]).toMatch(/This is Camille/);
     expect(text).toMatch(/Skipped 2 notices: 1 needing a SAM registration, 1 outside the areas you serve/);
     expect(text).toMatch(/SAM registration for Test Decor LLC would have let you quote 1 item worth about \$41,000/);
     expect(text).toContain("apexaccelerators.us");
@@ -114,7 +114,7 @@ describe("the digest always has words", () => {
     const newYear = at(Date.UTC(2027, 0, 1, 20), [registered]);
     expect(newYear).toMatch(/due Friday, January 1 at 2:00 PM Central, 18 days from now/);
     expect(newYear).toMatch(/federal holiday/);
-    expect(newYear).toMatch(/You.re registered, so fill in your SBA small-business profile/);
+    expect(newYear).toMatch(/You.re registered, so check how your business shows/);
     const plain = at(Date.UTC(2027, 0, 5, 21), [entity({ registrations: {} })]);
     expect(plain).toMatch(/22 days from now/);
     expect(plain).not.toMatch(/federal holiday/);

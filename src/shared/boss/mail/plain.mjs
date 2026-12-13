@@ -547,6 +547,8 @@ const BTN_ONE_LINE_MAX = 28;
  * ~44 px tall tap area, so the buttons left are the decisions.
  */
 const TEXT_LINK = `style="display:inline-block;padding:12px 0;font-size:13px;color:${C.link};text-decoration:underline"`;
+/** The same quiet link inside a sentence: no padding, so the paragraph keeps its lines (sr_mxlfdolda8e1). */
+const INLINE_LINK = `style="color:${C.link};text-decoration:underline"`;
 const BTN = (primary, label = "") => `style="display:inline-block;max-width:100%;box-sizing:border-box;margin:0 8px 8px 0;padding:11px 14px;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;${String(label).length <= BTN_ONE_LINE_MAX ? "white-space:nowrap;" : ""}border:1px solid ${C.link};${primary ? `background:${C.link};color:#ffffff` : `background:#ffffff;color:${C.link}`}"`;
 
 function cardHtml(c, n, tone = "decide") {
@@ -627,7 +629,7 @@ function sectionHtml(sec) {
     any = true;
     // `list`: short items of one kind as bullets with a gap, so they never run together (ship-review sr_mx0wjnmo4ugb).
     if (sec.list && sec.items.every((i) => !i.links.length && !i.runs)) inner += `<ul style="margin:0 0 8px;padding-left:20px">${sec.items.map((i) => `<li style="margin:0 0 8px;line-height:1.45">${linkify(i.text)}</li>`).join("")}</ul>`;
-    else if (sec.textLinks) inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}${i.links.map((l) => ` <a href="${esc(l.url)}" ${TEXT_LINK}>${esc(l.label)}</a>`).join("")}</p>`).join("");
+    else if (sec.textLinks) inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}${i.links.map((l) => ` <a href="${esc(l.url)}" ${INLINE_LINK}>${esc(l.label)}</a>`).join("")}</p>`).join("");
     else inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
   }
   if (!any && sec.empty) { any = true; inner += `<p ${P}>${esc(sec.empty)}</p>`; }

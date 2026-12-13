@@ -165,7 +165,7 @@ export function scoreItem(item: Item, e: Entity, now: number, incumbent: { read:
   else if (item.setAside === "SMALL") why.push("Only small businesses may bid.");
   if (incumbent.read && !incumbent.name) { winOdds += 5; why.push("No incumbent found on USAspending."); }
   const local = (item.metro === "memphis" || item.metro === "nyc") && (e.metros ?? []).includes(item.metro);
-  if (local) { winOdds += 6; why.push(`Local work for a ${item.metro === "nyc" ? "New York" : "Memphis"} business.`); }
+  if (local) { winOdds += 6; why.push(`The work is in ${item.metro === "nyc" ? "New York City" : "Memphis"}, inside the area you serve.`); }
   if ((e.references ?? []).some((r) => r.okOnFile && naicsMatch(r.naics ? [r.naics] : [], item.naics))) winOdds += 4;
   winOdds = Math.min(30, winOdds);
   const fit = naicsMatch(e.pastNaics, item.naics) ? 25 : naicsMatch(e.naics, item.naics) ? 18 : item.naics ? 12 : 10;
@@ -376,7 +376,8 @@ const HI = "Camille here, Sequoia Taylor's AI bids assistant.";
 /** "Riverbend Party Rentals'" / "Test Decor LLC's". */
 const poss = (name: string) => /s$/i.test(name) ? `${name}'` : `${name}'s`;
 /** The Amber Grant's own rules (https://ambergrantsforwomen.com/grant-rules/, read 12 Dec 2026). */
-const AMBER_AWARD = "The Amber Grant's rules say three $15,000 grants are awarded each month.";
+const AMBER_RULES = "https://ambergrantsforwomen.com/grant-rules/";
+const AMBER_AWARD = "The Amber Grant's rules page says three $15,000 grants are awarded each month.";
 const PROVENANCE = "Every number here comes from the notice or USAspending. Nothing is signed, certified or submitted for you.";
 
 /** One lane's Monday email: who it is from and which week, the verdict, the bids with their taps, then the headed sections. */
@@ -394,10 +395,10 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
     ? `This lane is paused: ${x.paused}.`
     : cards.length
       ? cards.length === 1
-        ? `One bid is worth a Yes this week: ${cards[0]!.title}${cards[0]!.valueCents !== null ? `, about ${money(cards[0]!.valueCents)}` : ""}${cards[0]!.dueAt !== null ? `, due ${dayWords(cards[0]!.dueAt, zoneShift)}` : ""}.`
+        ? `One bid is worth a Yes this week${cards[0]!.dueAt !== null ? `, due ${dayWords(cards[0]!.dueAt, zoneShift)}` : ""}.`
         : `${cards.length} bids are worth a Yes this week${soon ? `, and ${soon === 1 ? "one is" : `${soon} are`} due within 5 days` : ""}.`
       : "Nothing is worth bidding on this week. Below is what I'm watching and the one step that would change that.";
-  const happened = `${said} Your government bids for the week of ${week}, ${FROM}.`;
+  const happened = `${said} This is Camille, Sequoia Taylor's AI bids assistant, with your government bids for the week of ${week}.`;
 
   const decide = cards.map((c) => {
     const thing = c.how.replace(/^a /, "");
@@ -417,7 +418,7 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
         ...(c.incumbent ? [`Who has this work now: ${c.incumbent}.`] : []),
         ...(c.price ? [`Past prices: ${c.price}${c.typicalCents && c.valueCents ? (c.typicalCents < c.valueCents ? ` That is below this notice's ${money(c.valueCents)}, so a quote nearer ${money(c.typicalCents)} is in line with what has won before.` : c.typicalCents > c.valueCents ? ` That is above this notice's ${money(c.valueCents)}, so the notice's amount may be on the low side.` : ` That matches this notice's amount.`) : ""}`] : []),
         ...c.steps,
-        "Tap Yes and I'll build your copy-paste kit. You send it yourself, from your own email or the agency's portal.",
+        "Tap Yes and I'll build your copy-paste kit; you send it yourself, from your own email or the agency's portal. Ask Camille opens a page where you type a question about this notice, and my answer shows there.",
       ],
       buttons: [
         { label: "Yes, build my kit", url: c.taps.yes },
@@ -462,10 +463,10 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
   if (!x.entities.length) ready.push("No bidder record is set up for this lane yet, so nothing could be matched.");
   ready.push({ text: "Free help with SAM registration, certifications and finding bids comes from your local APEX Accelerator counselor.", links: [{ label: "Find your APEX counselor", url: APEX_URL }] });
   const allRegistered = x.entities.length > 0 && x.entities.every((e) => activeOn(e.registrations?.sam, x.now));
-  const sbs = { label: "Open SBA Small Business Search", url: SBS_URL };
+  const sbs = { label: "See how you show in SBA Small Business Search", url: SBS_URL };
   ready.push(allRegistered
-    ? { text: "You're registered, so fill in your SBA small-business profile now. It shows in SBA Small Business Search, which is how bigger contractors find subcontractors.", links: [sbs] }
-    : { text: "Once SAM registration is done, fill in your SBA small-business profile the same day. It shows in SBA Small Business Search, which is how bigger contractors find subcontractors.", links: [sbs] });
+    ? { text: "You're registered, so check how your business shows in SBA Small Business Search, where bigger contractors look for subcontractors.", links: [sbs] }
+    : { text: "Once SAM registration is done, check how your business shows in SBA Small Business Search, where bigger contractors look for subcontractors.", links: [sbs] });
   sections.push({ title: "Getting ready", empty: null, items: ready });
   if (x.otherLanes?.length) {
     sections.push({ title: "Other lanes", empty: null, items: x.otherLanes.map((o) => `${o.lane[0]!.toUpperCase()}${o.lane.slice(1)}: ${o.cards} bid${o.cards === 1 ? "" : "s"} worth a Yes${o.note ? `, ${o.note}` : ""}.`) });
@@ -484,14 +485,14 @@ export function reminderLayout(r: { title: string; agency: string; days: number;
   return {
     subject: `Due ${when}: ${r.title}`,
     layout: {
-      happened: `${HI} Your quote for “${r.title}” is due ${when}, on ${dayWords(r.dueAt, zoneShift)}${w.y ? `, ${w.y}` : ""}${at ? ` at ${at}` : ""}.`,
+      happened: `Your quote for “${r.title}” is due ${when}: ${dayWords(r.dueAt, zoneShift)}${w.y ? `, ${w.y}` : ""}${at ? ` at ${at}` : ""}. This is Camille, Sequoia Taylor's AI bids assistant.`,
       decideTitle: `Bid as ${r.entityName}`, decide: [{
         title: "Copy your answers and send them before the deadline",
-        body: `For ${agencyWords(r.agency)}. ${r.metro === "memphis" ? "The work is in Memphis. " : r.metro === "nyc" ? "The work is in New York City. " : r.metro === "remote" ? "The work can be done remotely. " : ""}Your kit has every answer ready to copy. You send them from your own email or the agency's portal; the notice names where they go.`,
+        body: `It is for the ${agencyWords(r.agency).replace(/^the /i, "")}${r.metro === "memphis" ? ", with the work in Memphis" : r.metro === "nyc" ? ", with the work in New York City" : r.metro === "remote" ? ", and the work can be done remotely" : ""}. Your kit has every answer ready to copy. You send them from your own email or the agency's portal; the notice names where they go.`,
         buttons: [{ label: "Open my kit", url: r.kitUrl }, { label: "Read the notice", url: r.noticeUrl }],
       }],
       sections: [],
-      footer: `${r.days === 1 ? "This is the last reminder." : "One more reminder comes the day before it closes, then no more."} I never submit anything for you, so if you skip it, nothing happens.`,
+      footer: `${r.days === 1 ? "This is the last reminder." : "One more reminder comes the day before it closes, then no more."} If you skip it, no quote goes in and the job goes to someone else: I never submit anything for you.`,
     },
   };
 }
@@ -509,7 +510,7 @@ export function amberConfirmLayout(a: { entityName: string; month: string; yesUr
       happened: `${HI} One question before I write your ${monthName(a.month)} Amber Grant kit for ${a.entityName}.`,
       decideTitle: `Amber Grant · closes ${monthName(a.month)} ${lastDay(a.month)}`, decide: [{
         title: `Is ${a.entityName} still at least half owned by women?`,
-        body: `The Amber Grant is for businesses at least half owned by women, in the US or Canada. If that is still true, tap Yes, confirm on the page that opens, and your copy-paste kit comes by email. This month's grant closes at ${amberDeadline(a.month)}. If not, ignore this email and no kit is written for ${monthName(a.month)}.`,
+        body: `The Amber Grant is for businesses at least half owned by women, in the US or Canada. If that is still true, tap Yes, confirm on the page that opens, and your copy-paste kit comes by email. This month's grant closes at ${amberDeadline(a.month)}. If it isn't, you don't need to do anything: without a Yes I don't write a kit, and I'll ask again next month.`,
         buttons: [{ label: "Yes, write my kit", url: a.yesUrl }],
       }],
       sections: [],
@@ -535,7 +536,7 @@ export function amberKitLayout(a: { entityName: string; month: string; kitUrl: s
           : `Paste the answers into the Amber Grant form, pay the $15 entry fee, and submit. ${AMBER_AWARD} It is open to businesses at least half owned by women in the US or Canada, and you told me ${a.entityName} qualifies.`,
         buttons: [{ label: held ? "See my kit" : "Open my kit", url: a.kitUrl }],
       }],
-      sections: [], footer: `Nothing is submitted or paid for you.`,
+      sections: [], footer: `Nothing is submitted or paid for you. Your kit page shows each answer with a Copy button and where to find the Amber Grant form, with no sign-in.`, footerLinks: [{ label: "Read the Amber Grant rules", url: AMBER_RULES }],
     },
   };
 }
