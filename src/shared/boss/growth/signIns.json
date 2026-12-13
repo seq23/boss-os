@@ -25,6 +25,11 @@
       "platform": "appstoreconnect",
       "what": "App Store Connect in her Chrome (APM privacy answers + Submit)",
       "date": "2026-12-05"
+    },
+    {
+      "platform": "buffer",
+      "what": "Peace Be Still Buffer, to replace its expiring API key",
+      "date": "2026-12-12"
     }
   ]
 }
