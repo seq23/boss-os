@@ -43,11 +43,15 @@ export async function rehearse(deps) {
   // 4 linkedin
   const { run: postRun } = await import("./noelle-linkedin.mjs");
   const real = await postRun({ bank: deps.bank, ledger: { posted: [] }, control: deps.control });
-  const testBank = { posts: [{ id: "TEST-rehearsal-1", business: "we-keep-you-spry", channel: "linkedin", kind: "post", text: "TEST rehearsal post: never sent. An owner who misses five calls a week loses real money; here is how to count it.", gates: { panel: "pass", quality: "pass", buyer: "pass", legal: "pass" } }] };
-  const off = await postRun({ bank: testBank, ledger: { posted: [] }, control: deps.control, fetchImpl: () => { throw new Error("no network in a rehearsal"); }, live: true });
-  const dry = await postRun({ bank: testBank, ledger: { posted: [] }, control: async () => "run", fetchImpl: () => { throw new Error("no network in a rehearsal"); }, live: false });
-  const offOk = /NOELLE_OFF/.test(off.stop ?? ""), dryOk = /dry run/.test(dry.out ?? "");
-  step("linkedin", offOk && dryOk && Boolean(real.stop ?? real.out), `real bank: ${real.stop ?? real.out} | TEST post while off: ${off.stop ?? off.out} | switch forced on, dry: ${dry.out ?? dry.stop}`);
+  const testBank = { posts: [{ id: "TEST-rehearsal-1", business: "we-keep-you-spry", channel: "linkedin", kind: "post", text: "TEST rehearsal post: never sent. An owner who misses five calls a week loses real money; here is how to count it." }] };
+  const noNet = () => { throw new Error("no network in a rehearsal"); };
+  // The four gates are stood in for here (no model is asked in a rehearsal): a pass must reach "would post", silence must hold.
+  const test = { bank: testBank, ledger: { posted: [] }, fetchImpl: noNet, map: { businesses: [{ key: "we-keep-you-spry", label: "TEST business", brain: "test", status: "live", offers: [{ name: "TEST", buyer: "a TEST owner" }] }] }, brain: async () => "## Voice\nTEST\n## Settled decisions\nTEST\n## Growth\nTEST", check: () => null };
+  const off = await postRun({ ...test, control: deps.control, gates: noNet, live: true });
+  const dry = await postRun({ ...test, control: async () => "run", gates: () => ({ verdict: "PASS", gates: [] }) });
+  const silent = await postRun({ ...test, control: async () => "run", gates: () => null, live: true });
+  const offOk = /NOELLE_OFF/.test(off.stop ?? ""), dryOk = /dry run/.test(dry.out ?? ""), silentOk = /SEND_GATES_UNKNOWN/.test(silent.stop ?? "");
+  step("linkedin", offOk && dryOk && silentOk && Boolean(real.stop ?? real.out), `real bank: ${real.stop ?? real.out} | TEST post while off: ${off.stop ?? off.out} | switch forced on, stand-in gates pass, dry: ${dry.out ?? dry.stop} | stand-in gates silent: ${silent.stop ?? silent.out}`);
   // 5 gates
   const g = deps.selfTests();
   step("gates", g.every((x) => x.ok), g.map((x) => `${x.name} ${x.ok ? "ok" : `FAILED (${x.why})`}`).join("; "));

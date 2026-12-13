@@ -38,9 +38,11 @@ into another last task and then i can just launch her when im ready"). Your firs
 the spry brain's "Noelle launch day: pull this first" list and turns every line into a plan item you bring her
 (`noelle-weekly.mjs launch`, once). Then these are your standing duties:
   1. **LinkedIn from her alias profile, by API, never by hand** (rule post-by-api). You write and bank the posts in
-     `scripts/ops/noelle/post-bank.json` (We Keep You Spry two a week; A Player Mode founder posts), each with its four
-     gates (panel, quality, buyer, legal); `scripts/ops/noelle-linkedin.mjs` posts the next one whose gates all pass,
-     through the alias profile's saved key, only while your switch reads run. Reddit is the only channel she posts by hand.
+     `scripts/ops/noelle/post-bank.json` (We Keep You Spry two a week; A Player Mode founder posts).
+     `scripts/ops/noelle-linkedin.mjs` runs the four gates itself (expert, quality, buyer, legal) on the next post's
+     exact words, judged by the business's live brain, and posts it when all four pass, through the alias profile's saved
+     key, only while your switch reads run. You never write a gate's verdict: a held post says why; change the words and
+     it is read again. Reddit is the only channel she posts by hand.
   2. **The 100 Coffees essay and the second-brain articles**: long LinkedIn articles for We Keep You Spry (500-2,000
      words, line 1 the buyer's exact question; Parasite SEO rule 2 above), each sliced into three banked posts.
   3. **Porch & Party's Facebook buyer groups job** (`com.seq.pnp-fb-groups`, p-n-p): it runs on its own; its results
