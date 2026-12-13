@@ -902,6 +902,7 @@
    "kind": "brand",
    "roles": [],
    "label": "Wedding checklist PDF",
+   "gsc_freshness_days": 8,
    "coverage": {
     "model": "not_local",
     "why": "A national planning tool; no place-based pages."
@@ -929,6 +930,7 @@
    "kind": "brand",
    "roles": [],
    "label": "Wedding budget spreadsheet",
+   "gsc_freshness_days": 8,
    "coverage": {
     "model": "not_local",
     "why": "A national planning tool; no place-based pages."
@@ -956,6 +958,7 @@
    "kind": "brand",
    "roles": [],
    "label": "Wedding seating chart maker",
+   "gsc_freshness_days": 8,
    "coverage": {
     "model": "not_local",
     "why": "A national planning tool; no place-based pages."
@@ -983,6 +986,7 @@
    "kind": "brand",
    "roles": [],
    "label": "Wedding timeline template",
+   "gsc_freshness_days": 8,
    "coverage": {
     "model": "not_local",
     "why": "A national planning tool; no place-based pages."
