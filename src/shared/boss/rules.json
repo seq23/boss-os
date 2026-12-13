@@ -1161,7 +1161,7 @@
   {
    "id": "hand-review",
    "checkpoint": "merge",
-   "rule": "No separate reviewer agents run: the coordinator reads every PR's diff by hand and lands it with land <pr> --owner=\"<her words>\", money, private-data, delete, store, launch, outreach and protected (.github/, noelle/) PRs included. The review class says what that hand read checks.",
+   "rule": "Until 1 Jan 2027 no separate reviewer agents run; from 2 Jan 2027 a fresh reviewer agent reads each PR again, with the coordinator's hand review kept for heavy days (her words 12 Dec 2026: \"lets go back to a separate review after jan 1\"). Until then the coordinator reads every PR's diff by hand and lands it with land <pr> --owner=\"<her words>\", money, private-data, delete, store, launch, outreach and protected (.github/, noelle/) PRs included. The review class says what that hand read checks.",
    "enforce": [
     {
      "by": "model"

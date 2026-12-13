@@ -43,7 +43,7 @@ GENERATED from boss-os `src/shared/boss/rules.json` by `npm run rules:render` (h
 - **margin**: Measured checks have a ~25% margin: inside it, ship with a logged note; the hard fail catches broken output, never near-misses.
 - **no-gate-only-she-can-clear**: Never invent a gate only she can clear: confirm the platform really needs her device, account or purchase first.
 - **meaning-not-phrasing**: Tests and checks judge meaning and intent, never exact phrasing: assert what a thing means (the state, the number, that a reason is present), not the words it uses today; only safety texts (TEST, masking, legal lines) are pinned word for word. Gates on a PR description never stop a land on her words: a missing or oddly worded line warns, and land infers the proof. (code)
-- **hand-review**: No separate reviewer agents run: the coordinator reads every PR's diff by hand and lands it with land <pr> --owner="<her words>", money, private-data, delete, store, launch, outreach and protected (.github/, noelle/) PRs included. The review class says what that hand read checks.
+- **hand-review**: Until 1 Jan 2027 no separate reviewer agents run; from 2 Jan 2027 a fresh reviewer agent reads each PR again, with the coordinator's hand review kept for heavy days (her words 12 Dec 2026: "lets go back to a separate review after jan 1"). Until then the coordinator reads every PR's diff by hand and lands it with land <pr> --owner="<her words>", money, private-data, delete, store, launch, outreach and protected (.github/, noelle/) PRs included. The review class says what that hand read checks.
 - Checked by code at this point (~/bin/land + ~/bin/quality-gates.mjs): **pr-body**, **asked-for-done**, **buyer-read**, **launch-ready**.
 
 ## Live proof
