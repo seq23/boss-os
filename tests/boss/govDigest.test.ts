@@ -176,6 +176,54 @@ describe("taps: a GET never acts; Yes builds a paste-only kit; Stop pauses the l
   });
 });
 
+describe("a reminder's answers after a Yes: Already sent and Not bidding are recorded and stop what is still to come", () => {
+  async function saidYes() {
+    await runGovDigest(env as any, MON_0730, deps(net(), ok));
+    const card = await env.DB.prepare(`SELECT * FROM gov_cards WHERE kind = 'bid'`).first<any>();
+    await tap(`/api/auth/tap/${card.tap_token}?do=yes`, "POST");
+    return card;
+  }
+  const reminders = async () => (await env.DB.prepare(`SELECT key, emailed_at FROM gov_outbox WHERE kind = 'reminder' ORDER BY send_after`).all<any>()).results;
+  const row = (id: string) => env.DB.prepare(`SELECT status, reason FROM gov_cards WHERE id = ?`).bind(id).first<any>();
+
+  it("the reminder carries both answers as taps on this bid's own token", async () => {
+    const card = await saidYes();
+    const text = seen(await outbox(`reminder:${card.id}:t3`));
+    for (const d of ["sent", "drop"]) expect(text).toContain(`/tap/${card.tap_token}?do=${d}`);
+  });
+
+  it("Already sent: a GET only confirms; the POST records it, keeps the reminder already emailed, cancels the one to come, and the kit still opens", async () => {
+    const card = await saidYes();
+    await env.DB.prepare(`UPDATE gov_outbox SET emailed_at = 1 WHERE key = ?`).bind(`reminder:${card.id}:t3`).run();
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=sent`)).text).toContain("Tap to confirm");
+    expect(await row(card.id)).toEqual({ status: "yes", reason: null });
+    expect(await reminders()).toHaveLength(2);
+    await tap(`/api/auth/tap/${card.tap_token}?do=sent`, "POST");
+    expect(await row(card.id)).toEqual({ status: "yes", reason: "sent" });
+    expect((await reminders()).map((r: any) => r.key)).toEqual([`reminder:${card.id}:t3`]);
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=kit`)).text).toContain("Copy");
+  });
+
+  it("Not bidding: recorded and every unsent reminder cancelled; the first answer wins over a second tap", async () => {
+    const card = await saidYes();
+    await tap(`/api/auth/tap/${card.tap_token}?do=drop`, "POST");
+    expect(await row(card.id)).toEqual({ status: "yes", reason: "not_bidding" });
+    expect(await reminders()).toHaveLength(0);
+    const again = await tap(`/api/auth/tap/${card.tap_token}?do=sent`, "POST");
+    expect(again.text).toContain("Already answered");
+    expect(await row(card.id)).toEqual({ status: "yes", reason: "not_bidding" });
+  });
+
+  it("a forged answer on a bid never said Yes to changes nothing and cancels nothing", async () => {
+    await runGovDigest(env as any, MON_0730, deps(net(), ok));
+    const card = await env.DB.prepare(`SELECT * FROM gov_cards WHERE kind = 'bid'`).first<any>();
+    await env.DB.prepare(`INSERT INTO gov_outbox (id, key, kind, lane, subject, body, send_after, created_at) VALUES ('r1', ?, 'reminder', 'sequoia', 's', '{}', 0, 0)`).bind(`reminder:${card.id}:t1`).run();
+    for (const d of ["sent", "drop"]) await tap(`/api/auth/tap/${card.tap_token}?do=${d}`, "POST");
+    expect(await row(card.id)).toEqual({ status: "open", reason: null });
+    expect(await reminders()).toHaveLength(1);
+  });
+});
+
 describe("the API and the kill rule", () => {
   it("a bidder record with an EIN or the brokerage is refused; a lane address on the brokerage is refused", async () => {
     expect((await apiJson("/api/gov/entities/kers", { method: "PUT", body: { lane: "valerie", name: "Test Co", facts: { note: "EIN 12-3456789" } } })).status).toBe(400);
@@ -216,6 +264,25 @@ describe("Amber kits", () => {
     await runGovDigest(env as any, jan, deps(net(), ok));
     const held = JSON.parse((await env.DB.prepare(`SELECT kit_json FROM gov_cards WHERE id = 'gva_rrh_2027-01'`).first<any>()).kit_json);
     expect(held.refused.join(" ")).toMatch(/too close to last month/);
+  });
+
+  it("Valerie's No: a GET only confirms; the POST records not this month, no kit is written, and next month asks again", async () => {
+    await env.DB.prepare(`INSERT INTO gov_entities (id, lane, name, facts_json, updated_at) VALUES ('kers', 'valerie', 'Kers Test', ?, 0)`).bind(JSON.stringify({ about: "Event rentals.", amber: { eligible: true } })).run();
+    const d = deps(net(), ok);
+    await runGovDigest(env as any, AMBER_DAY, d);
+    const card = await env.DB.prepare(`SELECT * FROM gov_cards WHERE id = 'gva_kers_2026-12'`).first<any>();
+    expect(seen(await outbox("amber-confirm:kers:2026-12"))).toContain(`/tap/${card.tap_token}?do=no`);
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=no`)).text).toContain("Tap to confirm");
+    expect((await env.DB.prepare(`SELECT status FROM gov_cards WHERE id = ?`).bind(card.id).first<any>()).status).toBe("open");
+    await tap(`/api/auth/tap/${card.tap_token}?do=no`, "POST");
+    expect(await env.DB.prepare(`SELECT status, reason, kit_json FROM gov_cards WHERE id = ?`).bind(card.id).first<any>()).toEqual({ status: "no", reason: "not_eligible", kit_json: null });
+    // A Yes after the No changes nothing: the first answer stands.
+    await tap(`/api/auth/tap/${card.tap_token}?do=yes`, "POST");
+    await runGovDigest(env as any, AMBER_DAY + 3_600_000, d);
+    expect(await env.DB.prepare(`SELECT status, kit_json FROM gov_cards WHERE id = ?`).bind(card.id).first<any>()).toEqual({ status: "no", kit_json: null });
+    expect(await outbox("amber-kit:kers:2026-12")).toBeNull();
+    await runGovDigest(env as any, Date.UTC(2027, 0, 15, 14, 0), deps(net(), ok));
+    expect(await outbox("amber-confirm:kers:2027-01")).not.toBeNull();
   });
 
   it("out of free allowance: no kit is written and the next tick retries", async () => {

@@ -12,7 +12,9 @@
  *   3. AMBER, from the 15th: a kit per eligible owner, ready by the 20th; Valerie's waits for her one-tap
  *      "still eligible". Each answer must differ from last month's (tooSimilar).
  *   4. TAPS (`/tap/gv…`, routes/lpTap.ts): Yes builds the paste-only quote kit and sets T-3 / T-1
- *      reminders; No records a reason chip; Ask gets Camille's answer; Stop pauses a lane. A GET never acts.
+ *      reminders; No records a reason chip; Ask gets Camille's answer; Stop pauses a lane. On a reminder,
+ *      Already sent / Not bidding record the answer and cancel the reminder still to come; on Valerie's Amber
+ *      check, No records "not this month" and no kit is written. A GET never acts.
  *
  * Nothing here sends to an agency or a prime, fills a browser, signs, certifies or pays.
  */
@@ -255,7 +257,7 @@ export async function amber(env: Env, now: number, deps: GovDeps) {
       const ins = await db.prepare(`INSERT OR IGNORE INTO gov_cards (id, week, lane, item_id, kind, entity_id, band, view_json, tap_token, status, created_at) VALUES (?,?,?,?,'amber',?,'card',?,?,?,?)`)
         .bind(`gva_${e.id}_${month}`, month, e.lane, `amber:${e.id}:${month}`, e.id, JSON.stringify({ entityName: e.name, month }), token, needsTap ? "open" : "yes", now).run();
       if (ins.meta.changes && needsTap) {
-        await outbox(db, `amber-confirm:${e.id}:${month}`, "amber", e.lane, amberConfirmLayout({ entityName: e.name, month, yesUrl: tap(token, "yes") }), now);
+        await outbox(db, `amber-confirm:${e.id}:${month}`, "amber", e.lane, amberConfirmLayout({ entityName: e.name, month, yesUrl: tap(token, "yes"), noUrl: tap(token, "no") }), now);
       }
     }
   }
@@ -404,6 +406,10 @@ label{display:block;max-width:520px;margin:6px auto;text-align:left}a.b,button{d
 const DONE = () => page("This link has done its job", "Nothing else to do here.");
 const confirmForm = (action: string, verb: string) => page(verb, "One moment.", `<form id="f" method="post" action="?do=${action}"><button type="submit">Tap to confirm</button></form><script>document.getElementById("f").submit();</script>`);
 
+/** A reminder's two answers after a Yes, stored in `reason` (status stays yes, so the kit still opens). Keyed by tap and by stored value. */
+const AFTER_YES: Record<string, string> = { sent: "already sent", drop: "not bidding", not_bidding: "not bidding" };
+const AFTER_YES_STORED: Record<string, string> = { sent: "sent", drop: "not_bidding" };
+
 async function cardBy(db: D1Database, token: string) { return db.prepare(`SELECT * FROM gov_cards WHERE tap_token = ?`).bind(token).first<CardRow>(); }
 
 export async function govTapGet(c: Context<any>, token: string): Promise<Response> {
@@ -421,11 +427,16 @@ export async function govTapGet(c: Context<any>, token: string): Promise<Respons
     if (kit.expiresAt !== null && kit.expiresAt < Date.now()) return c.html(page("This kit has expired", "Its due date has passed."));
     return c.html(kitPage(kit));
   }
+  if (card.kind === "bid" && card.status === "yes" && AFTER_YES[action]) {
+    if (card.reason) return c.html(page("Already answered", `You told Camille: ${AFTER_YES[card.reason] ?? card.reason}.`));
+    return c.html(confirmForm(action, "Saving your answer…"));
+  }
   if (card.status !== "open") {
     if (card.status === "yes") return c.html(page("Already a Yes", "Your kit is ready.", `<a class="b" href="?do=kit">Open the kit</a>`));
     return c.html(page("Already answered", "Nothing else to do here."));
   }
   if (action === "yes") return c.html(confirmForm("yes", card.kind === "amber" ? "Confirming you are still eligible…" : "Building your kit…"));
+  if (action === "no" && card.kind === "amber") return c.html(confirmForm("no", "Saving your answer…"));
   if (card.kind !== "bid") return c.html(DONE());
   if (action === "no") {
     return c.html(page("No to this one", "Why not? Camille uses it to pick better ones.", `<form method="post" action="?do=no">${Object.entries(NO_CHIPS).map(([k, w], i) => `<label><input type="radio" name="reason" value="${k}"${i === 0 ? " checked" : ""}> ${esc(w)}</label>`).join("")}<button type="submit">Save</button></form>`));
@@ -449,8 +460,25 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
     await audit(db, { actor: "owner", lane: "ops", entityType: "gov_outbox", entityId: ob.lane, action: "gov_lane_stopped", detail: { via: "one_tap" } });
     return c.html(page("Stopped", "No more contract digests for this lane. Ask Camille to start them again."));
   }
+  if (card.kind === "bid" && card.status === "yes" && AFTER_YES_STORED[action]) {
+    // First answer wins: a second tap (or the other button) changes nothing and says what was recorded.
+    const set = await db.prepare(`UPDATE gov_cards SET reason = ? WHERE id = ? AND kind = 'bid' AND status = 'yes' AND reason IS NULL`).bind(AFTER_YES_STORED[action], card.id).run();
+    if (!set.meta.changes) return govTapGet(c, token);
+    // Only this card's own reminders that have not gone out yet; one already sent stays as the record.
+    await db.prepare(`DELETE FROM gov_outbox WHERE key IN (?, ?) AND emailed_at IS NULL`).bind(`reminder:${card.id}:t3`, `reminder:${card.id}:t1`).run();
+    await audit(db, { actor: "owner", lane: "ops", entityType: "gov_cards", entityId: card.id, action: "gov_reminder_answered", detail: { answer: AFTER_YES_STORED[action] } });
+    return c.html(page("Saved", action === "sent" ? "Good luck. No more reminders for this one." : "No more reminders for this one."));
+  }
   if (card.status !== "open") return govTapGet(c, token);
   const d = deps ?? depsFor(env);
+
+  if (action === "no" && card.kind === "amber") {
+    // Not this month: no kit is written. The bidder record keeps amber.eligible, so next month's check still asks.
+    const set = await db.prepare(`UPDATE gov_cards SET status = 'no', reason = 'not_eligible', decided_at = ? WHERE id = ? AND status = 'open'`).bind(now, card.id).run();
+    if (!set.meta.changes) return govTapGet(c, token);
+    await audit(db, { actor: "owner", lane: "ops", entityType: "gov_cards", entityId: card.id, action: "gov_amber_declined", detail: { month: card.week } });
+    return c.html(page("Saved", "No Amber kit this month. Camille asks again next month."));
+  }
 
   if (action === "no" && card.kind === "bid") {
     const form = await c.req.parseBody().catch(() => ({} as Record<string, unknown>));
@@ -498,7 +526,7 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
     for (const days of [3, 1]) {
       const at = item.dueAt - days * DAY_MS;
       if (at <= now) continue;
-      await outbox(db, `reminder:${card.id}:t${days}`, "reminder", card.lane as Lane, reminderLayout({ title: item.title, agency: item.agency, days, dueAt: item.dueAt, entityName: entity.name, kitUrl: tap(token, "kit"), noticeUrl: item.url, metro: item.metro }, zoneShift), at);
+      await outbox(db, `reminder:${card.id}:t${days}`, "reminder", card.lane as Lane, reminderLayout({ title: item.title, agency: item.agency, days, dueAt: item.dueAt, entityName: entity.name, kitUrl: tap(token, "kit"), noticeUrl: item.url, sentUrl: tap(token, "sent"), dropUrl: tap(token, "drop"), metro: item.metro }, zoneShift), at);
     }
   }
   await audit(db, { actor: "owner", lane: "ops", entityType: "gov_cards", entityId: card.id, action: "gov_kit_built", detail: { refused: kit.refused.length, wrote: w.ok } });

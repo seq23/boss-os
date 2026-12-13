@@ -366,13 +366,15 @@ export function topReasons(dropped: { reason: DropReason }[], n = 3): { reason: 
  */
 export interface GovButton { label: string; url: string }
 export interface GovLayout {
-  happened: string; decideTitle?: string; maxDecide?: number;
+  /** `happened` is the news alone; `lead` repeats it as the bold line 1 and `leadNotes` says who is writing, unbolded, just under it. */
+  happened: string; lead?: string; leadNotes?: string[]; decideTitle?: string; maxDecide?: number;
   decide: { title: string; body?: string; details?: string[]; buttons: GovButton[] }[];
   sections: { title: string; note?: string; items?: (string | { text: string; links: GovButton[] })[]; link?: GovButton; empty?: null; tone?: "done" | "decide"; textLinks?: boolean }[];
   footer: string; footerLinks?: GovButton[];
 }
-const FROM = "from Camille, Sequoia Taylor's AI bids assistant";
-const HI = "Camille here, Sequoia Taylor's AI bids assistant.";
+/** Who is writing, said once just under the news (round-7 review: one bold block read as a wall). Amber is a grant, not a bid. */
+const ME = (what: "bids" | "grants") => `This is Camille, Sequoia Taylor's AI ${what} assistant.`;
+const opener = (news: string, note: string) => ({ happened: news, lead: news, leadNotes: [note] });
 /** "Riverbend Party Rentals'" / "Test Decor LLC's". */
 const poss = (name: string) => /s$/i.test(name) ? `${name}'` : `${name}'s`;
 /** The Amber Grant's own rules (https://ambergrantsforwomen.com/grant-rules/, read 12 Dec 2026). */
@@ -398,7 +400,7 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
         ? `One bid is worth a Yes this week${cards[0]!.dueAt !== null ? `, due ${dayWords(cards[0]!.dueAt, zoneShift)}` : ""}.`
         : `${cards.length} bids are worth a Yes this week${soon ? `, and ${soon === 1 ? "one is" : `${soon} are`} due within 5 days` : ""}.`
       : "Nothing is worth bidding on this week. Below is what I'm watching and the one step that would change that.";
-  const happened = `${said} This is Camille, Sequoia Taylor's AI bids assistant, with your government bids for the week of ${week}.`;
+  const intro = `This is Camille, Sequoia Taylor's AI bids assistant, with your government bids for the week of ${week}.`;
 
   const decide = cards.map((c) => {
     const thing = c.how.replace(/^a /, "");
@@ -416,7 +418,8 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
       details: [
         ...c.why,
         ...(c.incumbent ? [`Who has this work now: ${c.incumbent}.`] : []),
-        ...(c.price ? [`Past prices: ${c.price}${c.typicalCents && c.valueCents ? (c.typicalCents < c.valueCents ? ` That is below this notice's ${money(c.valueCents)}, so a quote nearer ${money(c.typicalCents)} is in line with what has won before.` : c.typicalCents > c.valueCents ? ` That is above this notice's ${money(c.valueCents)}, so the notice's amount may be on the low side.` : ` That matches this notice's amount.`) : ""}`] : []),
+        // Facts only: a handful of past awards is too few to advise a price on (round-7 review), so the line compares and stops.
+        ...(c.price ? [`Past prices: ${c.price}${c.typicalCents && c.valueCents ? (c.typicalCents < c.valueCents ? ` That is below this notice's ${money(c.valueCents)}.` : c.typicalCents > c.valueCents ? ` That is above this notice's ${money(c.valueCents)}.` : ` That matches this notice's amount.`) : ""}`] : []),
         ...c.steps,
         "Tap Yes and I'll build your copy-paste kit; you send it yourself, from your own email or the agency's portal. Ask Camille opens a page where you type a question about this notice, and my answer shows there.",
       ],
@@ -474,25 +477,26 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
   if (x.health) sections.push({ title: "Health", empty: null, items: [x.health] });
 
   const subject = `Government bids, week of ${week}: ${verdict}`.slice(0, 120);
-  return { subject, verdict, layout: { happened, decideTitle: "Bid this week", maxDecide: LANE_MAX[x.lane], decide, sections, footer: PROVENANCE, footerLinks: [{ label: "Stop this weekly email", url: x.stopLink }] } };
+  return { subject, verdict, layout: { ...opener(said, intro), decideTitle: "Bid this week", maxDecide: LANE_MAX[x.lane], decide, sections, footer: PROVENANCE, footerLinks: [{ label: "Stop this weekly email", url: x.stopLink }] } };
 }
 
 /** The T-3 / T-1 reminder after a Yes: which bid, when it closes (day, time, year), the kit and the notice. */
-export function reminderLayout(r: { title: string; agency: string; days: number; dueAt: number; entityName: string; kitUrl: string; noticeUrl: string; metro?: Metro }, zoneShift: ZoneShift): { subject: string; layout: GovLayout } {
+export function reminderLayout(r: { title: string; agency: string; days: number; dueAt: number; entityName: string; kitUrl: string; noticeUrl: string; sentUrl: string; dropUrl: string; metro?: Metro }, zoneShift: ZoneShift): { subject: string; layout: GovLayout } {
   const when = r.days === 1 ? "tomorrow" : `in ${r.days} days`;
   const w = zoneShift(r.dueAt);
   const at = timeWords(r.dueAt, zoneShift);
   return {
     subject: `Due ${when}: ${r.title}`,
     layout: {
-      happened: `Your quote for “${r.title}” is due ${when}: ${dayWords(r.dueAt, zoneShift)}${w.y ? `, ${w.y}` : ""}${at ? ` at ${at}` : ""}. This is Camille, Sequoia Taylor's AI bids assistant.`,
+      ...opener(`Your quote for “${r.title}” is due ${when}: ${dayWords(r.dueAt, zoneShift)}${w.y ? `, ${w.y}` : ""}${at ? ` at ${at}` : ""}.`, ME("bids")),
       decideTitle: `Bid as ${r.entityName}`, decide: [{
         title: "Copy your answers and send them before the deadline",
         body: `It is for the ${agencyWords(r.agency).replace(/^the /i, "")}${r.metro === "memphis" ? ", with the work in Memphis" : r.metro === "nyc" ? ", with the work in New York City" : r.metro === "remote" ? ", and the work can be done remotely" : ""}. Your kit has every answer ready to copy. You send them from your own email or the agency's portal; the notice names where they go.`,
-        buttons: [{ label: "Open my kit", url: r.kitUrl }, { label: "Read the notice", url: r.noticeUrl }],
+        // Already sent / Not bidding record the answer and cancel any reminder still to come (run.ts govTapPost).
+        buttons: [{ label: "Open my kit", url: r.kitUrl }, { label: "Already sent", url: r.sentUrl }, { label: "Not bidding", url: r.dropUrl }, { label: "Read the notice", url: r.noticeUrl }],
       }],
       sections: [],
-      footer: `${r.days === 1 ? "This is the last reminder." : "One more reminder comes the day before it closes, then no more."} If you skip it, no quote goes in and the job goes to someone else: I never submit anything for you.`,
+      footer: `${r.days === 1 ? "This is the last reminder." : "One more reminder comes the day before it closes, unless you tap Already sent or Not bidding."} I never submit anything for you: if no quote goes in, the job goes to someone else.`,
     },
   };
 }
@@ -503,15 +507,15 @@ const monthName = (month: string) => MONTHS[Number(month.slice(5)) - 1]!;
 const amberDeadline = (month: string) => `11:59 PM Eastern on ${monthName(month)} ${lastDay(month)}`;
 
 /** Valerie's monthly check before her Amber kit is written: is the business still at least half owned by women? */
-export function amberConfirmLayout(a: { entityName: string; month: string; yesUrl: string }): { subject: string; layout: GovLayout } {
+export function amberConfirmLayout(a: { entityName: string; month: string; yesUrl: string; noUrl: string }): { subject: string; layout: GovLayout } {
   return {
     subject: `Amber Grant for ${a.entityName}: still eligible in ${monthName(a.month)}?`,
     layout: {
-      happened: `${HI} One question before I write your ${monthName(a.month)} Amber Grant kit for ${a.entityName}.`,
+      ...opener(`One question before I write your ${monthName(a.month)} Amber Grant kit for ${a.entityName}.`, ME("grants")),
       decideTitle: `Amber Grant · closes ${monthName(a.month)} ${lastDay(a.month)}`, decide: [{
         title: `Is ${a.entityName} still at least half owned by women?`,
-        body: `The Amber Grant is for businesses at least half owned by women, in the US or Canada. If that is still true, tap Yes, confirm on the page that opens, and your copy-paste kit comes by email. This month's grant closes at ${amberDeadline(a.month)}. If it isn't, you don't need to do anything: without a Yes I don't write a kit, and I'll ask again next month.`,
-        buttons: [{ label: "Yes, write my kit", url: a.yesUrl }],
+        body: `The Amber Grant is for businesses at least half owned by women, in the US or Canada. If that is still true, tap Yes, confirm on the page that opens, and your copy-paste kit comes by email. This month's grant closes at ${amberDeadline(a.month)}. If it isn't, tap No: I won't write a kit this month, and I'll ask again next month.`,
+        buttons: [{ label: "Yes, write my kit", url: a.yesUrl }, { label: "No, not this month", url: a.noUrl }],
       }],
       sections: [],
       footer: `Nothing is submitted to the Amber Grant or paid for you: you apply yourself, and the $15 application fee is yours to pay.`,
@@ -526,9 +530,9 @@ export function amberKitLayout(a: { entityName: string; month: string; kitUrl: s
   return {
     subject: held ? `Your Amber Grant kit for ${monthWords(a.month)} is on hold: ${a.entityName}` : `Your Amber Grant kit for ${monthWords(a.month)} is ready: ${a.entityName}`,
     layout: {
-      happened: held
-        ? `An update ${FROM}: your Amber Grant kit for ${a.entityName} is on hold this month because ${a.held.join("; ")}.`
-        : `${HI} Your ${monthName(a.month)} Amber Grant entry for ${a.entityName} is ready.${n ? ` ${n} answer${n === 1 ? " is" : "s are"} written for you, each with a Copy button.` : ""}`,
+      ...(held
+        ? opener(`Your Amber Grant kit for ${a.entityName} is on hold this month because ${a.held.join("; ")}.`, ME("grants"))
+        : opener(`Your ${monthName(a.month)} Amber Grant entry for ${a.entityName} is ready.`, `${ME("grants")}${n ? ` ${n} answer${n === 1 ? " is" : "s are"} written for you, each with a Copy button.` : ""}`)),
       decideTitle: held ? "What is on hold" : "What you do", decide: [{
         title: held ? "See what is on hold and what I need" : `Apply by ${amberDeadline(a.month)}`,
         body: held

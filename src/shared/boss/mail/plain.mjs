@@ -796,7 +796,8 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
     + sectionList.map(sectionHtml).join("")
     + (detailsFirst ? "" : detailHtml)
     + (foot ? `<p style="margin:16px 2px 0;font-size:13px;color:${C.muted}">${linkify(foot)}</p>` : "")
-    + (footLinks.length ? `<p style="margin:4px 2px 0;font-size:13px;color:${C.muted}">${footLinks.map((l) => `<a href="${esc(l.url)}" ${TEXT_LINK}>${esc(l.label)}</a>`).join(" · ")}</p>` : "")
+    // One footer link per line: two joined by " · " wrapped mid-line at 390 px (round-7 review sr_mxlffx9sq24i).
+    + footLinks.map((l, i) => `<p style="margin:${i ? 0 : 4}px 2px 0;font-size:13px;color:${C.muted}"><a href="${esc(l.url)}" ${TEXT_LINK}>${esc(l.label)}</a></p>`).join("")
     + `<p style="margin:12px 2px 0">— ${esc(name)}</p>`
     + (ps ? `<p style="margin:14px 2px 0;font-size:12px;color:${C.muted}">${esc(ps)}</p>` : ""),
   );

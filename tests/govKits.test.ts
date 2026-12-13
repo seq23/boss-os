@@ -8,7 +8,7 @@ import { samItem, nycItem, scrubContacts, toptierName, samSetAside } from "../sr
 import { priceEvidence, wageFloor, tooSimilar, quoteKit, amberKit, amberCloses, kitPage, type GovEntity } from "../src/shared/boss/gov/kits";
 import { govMail } from "../scripts/ops/errand-reminders.mjs";
 import { employeeMail } from "../scripts/ops/notify.mjs";
-import { composeDigest, reminderLayout, amberKitLayout } from "../src/shared/boss/gov/core";
+import { composeDigest, reminderLayout, amberKitLayout, amberConfirmLayout } from "../src/shared/boss/gov/core";
 import type { Item } from "../src/shared/boss/gov/core";
 
 const E: GovEntity = { id: "rrh", lane: "sequoia", name: "Test Holdings", certs: [] };
@@ -150,8 +150,33 @@ describe("the sent email, as rendered", () => {
     expect(h).toContain("Department of Veterans Affairs");
     expect(h.slice(0, yesAt)).toMatch(/week of December 14/);
   });
+  it("every footer link sits on its own line, never joined to the next one", () => {
+    const h = html(digest.subject, digest.layout);
+    const help = h.indexOf("mailto:owner@example.test"), stop = h.indexOf(`${t}?do=stop`);
+    expect(help).toBeGreaterThan(0);
+    expect(h.slice(help, stop)).toContain("</p>");
+  });
+  it("a price comparison from a few past awards states the facts and gives no pricing advice", () => {
+    const priced = (typicalCents: number) => composeDigest({ lane: "valerie", now, cards: [{ ...card, price: "4 past awards.", typicalCents }], watch: [], dropped: [], entities: [], feeds: [], summarySkipped: null, stopLink: `${t}?do=stop` }, shift).layout.decide[0]!.details!.find((x) => x.startsWith("Past prices"))!;
+    for (const cents of [1_420_000, 2_400_000]) expect(priced(cents)).not.toMatch(/\bso\b|quote nearer|in line with|on the low side|should|consider/i);
+  });
+  it("the news is line 1 on its own; who is writing comes just under it, and the Amber emails say grants, not bids", () => {
+    const k = amberKitLayout({ entityName: "Test Rentals", month: "2027-02", kitUrl: `${t}?do=kit`, held: [] });
+    const c = amberConfirmLayout({ entityName: "Test Rentals", month: "2027-02", yesUrl: `${t}?do=yes`, noUrl: `${t}?do=no` });
+    for (const l of [digest.layout, k.layout, c.layout]) {
+      expect(l.lead).toBe(l.happened);
+      expect(l.happened).not.toMatch(/Camille/);
+      expect(l.leadNotes!.join(" ")).toMatch(/Camille/);
+    }
+    for (const l of [k.layout, c.layout]) {
+      expect(l.leadNotes!.join(" ")).toMatch(/grants/);
+      expect(JSON.stringify(l)).not.toMatch(/\bbids?\b/i);
+    }
+    // The eligibility check lets her answer No in one tap, as its own button.
+    expect(anchors(html(c.subject, c.layout)).find((x) => x.url === `${t}?do=no`)?.label).toMatch(/no/i);
+  });
   it("the reminder and the Amber kit each carry their own labelled kit button", () => {
-    const r = reminderLayout({ title: "Event tent rental", agency: "NAVY", days: 1, dueAt: now + DAY, entityName: "Test Rentals", kitUrl: `${t}?do=kit`, noticeUrl: "https://sam.gov/opp/abc/view" }, shift);
+    const r = reminderLayout({ title: "Event tent rental", agency: "NAVY", days: 1, dueAt: now + DAY, entityName: "Test Rentals", kitUrl: `${t}?do=kit`, noticeUrl: "https://sam.gov/opp/abc/view", sentUrl: `${t}?do=sent`, dropUrl: `${t}?do=drop` }, shift);
     expect(r.subject).toMatch(/tomorrow/);
     expect(anchors(html(r.subject, r.layout)).map((x) => x.label)).toEqual(expect.arrayContaining(["Open my kit", "Read the notice"]));
     const k = amberKitLayout({ entityName: "Test Rentals", month: "2027-02", kitUrl: `${t}?do=kit`, held: [] });

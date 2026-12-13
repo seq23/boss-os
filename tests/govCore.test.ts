@@ -87,7 +87,8 @@ describe("the digest always has words", () => {
     const text = read(d);
     expect(d.subject).toMatch(/week of December 14/);
     expect(d.subject).toMatch(/nothing to bid on/);
-    expect(text.split("\n")[0]).toMatch(/This is Camille/);
+    // Line 1 is the news; who is writing is the line right under it (round-7 review: one bold block).
+    expect(text.split("\n").slice(0, 2).join(" ")).toMatch(/^Nothing is worth bidding[\s\S]*This is Camille/);
     expect(text).toMatch(/Skipped 2 notices: 1 needing a SAM registration, 1 outside the areas you serve/);
     expect(text).toMatch(/SAM registration for Test Decor LLC would have let you quote 1 item worth about \$41,000/);
     expect(text).toContain("apexaccelerators.us");
