@@ -466,6 +466,9 @@ export function workflowEntry(file, text) {
   return crons.length || dispatch.length ? { file, crons, gated: gatedCrons(text), dispatch } : null;
 }
 
+/** A wrangler file that runs a Worker of hers: never a test fixture, nor a template handed to someone else to fill in. Pure. */
+export const isDeployedWrangler = (file) => /(^|\/)wrangler\.(toml|jsonc?)$/.test(file) && !/(^|\/)(node_modules|[^/]*fixtures?|templates?)\//.test(file);
+
 /** One repo's scheduled files on its default branch (workflows that are not disabled, wrangler configs). */
 export function repoCronFiles(repo, root, { fetch = true, disabled = new Set() } = {}) {
   const dir = scheduleRepoDir(repo, root);
@@ -478,7 +481,7 @@ export function repoCronFiles(repo, root, { fetch = true, disabled = new Set() }
   const out = [];
   for (const f of files) {
     const wf = /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
-    const wr = /(^|\/)wrangler\.(toml|jsonc?)$/.test(f) && !/node_modules|fixtures?\//.test(f);
+    const wr = isDeployedWrangler(f);
     if (!wf && !wr) continue;
     if (wf && disabled.has(f)) continue;
     const text = git("show", `${ref}:${f}`);

@@ -31,6 +31,7 @@ export function unloadedLabels(m: any, jobs: Record<string, string[]>, launchctl
 export function cronProblems(m: any, repo: string, files: CronFile[], utcOffset?: number): string[];
 export function workflowDispatchTypes(yaml: string): string[];
 export function workflowEntry(file: string, text: string): CronFile | null;
+export function isDeployedWrangler(file: string): boolean;
 export function repoCronFiles(repo: string, root: string, opts?: { fetch?: boolean; disabled?: Set<string> }): CronFile[] | null;
 export function repoCronFilesApi(owner: string, repo: string): CronFile[];
 export function scheduleRepoDir(repo: string, root: string): string | null;

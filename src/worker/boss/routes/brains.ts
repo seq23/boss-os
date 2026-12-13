@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
-import { ok, badRequest } from "../lib/http";
+import { ok, badRequest, conflict } from "../lib/http";
+import { newId } from "../lib/id";
 import { canonicalSection, charSplitSections, replaceSection, parseSections, resolveBrainSlug, SECTIONS, BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
 import { channelChangeProblems } from "../../../shared/boss/growth/channelLock.mjs";
 import { allBrains, currentCohesion, recordMacCohesion, listEntry, oneBrain, revisions, saveBrain, scoreboard } from "../brains/store";
@@ -13,7 +14,9 @@ import { allBrains, currentCohesion, recordMacCohesion, listEntry, oneBrain, rev
  *   GET  /cohesion              this week's Monday check: one line for the whole setup
  *   POST /cohesion/mac          what the Mac's Monday check found (scripts/ops/cohesion-check.mjs)
  *   GET  /:slug                 one brain, whole, with its sections
- *   PUT  /:slug                 { body_md } or { section, text } (+ note) — records a revision
+ *   PUT  /:slug                 { body_md } or { section, text } (+ note) — records a revision. A script that read the
+ *                               brain earlier also sends `expected_body_md`, the text it read: 409 and nothing saved
+ *                               when the brain has changed since, so it can read again and merge.
  *   GET  /:slug/revisions       its history, newest first
  *
  * A retired slug (RETIRED_BRAINS: `industry-guides`) resolves to its successor (`spry`) on every
@@ -67,7 +70,7 @@ export async function saveBrainBody(env: Env, slug: string, currentMd: string, n
 brains.put("/:slug", async (c) => {
   const slug = resolveBrainSlug(c.req.param("slug"));
   if (!BRAIN_SLUGS.includes(slug)) throw badRequest(`There is no brain called ${slug}`);
-  const body = await c.req.json<{ body_md?: unknown; section?: unknown; text?: unknown; note?: unknown }>().catch(() => null);
+  const body = await c.req.json<{ body_md?: unknown; section?: unknown; text?: unknown; note?: unknown; expected_body_md?: unknown }>().catch(() => null);
   if (!body) throw badRequest("Send the brain or one section to save");
   const current = await oneBrain(c.env, slug);
   let next: string;
@@ -84,7 +87,12 @@ brains.put("/:slug", async (c) => {
   } else {
     throw badRequest("Send the brain or one section to save");
   }
-  const revision = await saveBrainBody(c.env, slug, current.body_md, next, note);
+  if (body.expected_body_md !== undefined && typeof body.expected_body_md !== "string") throw badRequest("expected_body_md must be the brain's text as you read it");
+  const expected = typeof body.expected_body_md === "string" ? { body: body.expected_body_md, revision: newId("brv") } : undefined;
+  const revision = await saveBrainBody(c.env, slug, current.body_md, next, note, "Sequoia", expected).catch((err) => {
+    if (expected && err instanceof Error && /changed while/.test(err.message)) throw conflict("The brain changed since you read it; nothing was saved.", "Read it again, make your change on the new text, and save.");
+    throw err;
+  });
   const b = await oneBrain(c.env, slug);
   return ok(c, { ...listEntry(b), body_md: b.body_md, sections: parseSections(b.body_md).sections, revision });
 });

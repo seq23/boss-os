@@ -1,5 +1,5 @@
 {
-  "about": "Two open-source research tools Simone's runs call through her broker (scripts/ops/lib/simone-research.mjs). Each is cloned at the pinned commit into ~/.boss-os/research-tools/<dir> by `npm run research-tools:install`; the code was read before the pin was set, so a new pin needs a new read. Neither is given a model key, a browser cookie or a sign-in: last30days runs keyless with its reasoning model off, and youtube-to-agent only fetches a video's captions (never frames, never Whisper).",
+  "about": "Two open-source research tools Simone's runs call through her broker (scripts/ops/lib/simone-research.mjs). Each is cloned at the pinned commit into ~/.boss-os/research-tools/<dir> by `npm run research-tools:install`; the code was read before the pin was set, so a new pin needs a new read. Neither is given a model key, a browser cookie or a sign-in: last30days runs keyless with its reasoning model off, and youtube-to-agent only fetches a video's captions (never frames, never Whisper). Both run in a macOS sandbox that shuts her home folder, other temporary files, her Keychain and this Mac's own services to them (researchSandbox in simone-research.mjs).",
   "tools": {
     "last30days": {
       "repo": "https://github.com/mvanhorn/last30days-skill",

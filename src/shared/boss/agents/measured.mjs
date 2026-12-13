@@ -9,8 +9,10 @@
  * - What it made is read from that duty's runs (alarms/kendra.ts `runsFor`, every executor). A run that ended
  *   OK with 0 outputs is AMBER, never green; a run whose output is unknown (no OUTPUT line) is amber too.
  * - A seat with no source data is "not read", never 0 and never green (Rule 0).
- * - The scored test set lives in scripts/ops/agent-tests/<agent>.json and is scored on the Mac by the shared
- *   gate (~/bin/pov-gates.mjs `score`); scripts/ops/agent-tests/score.mjs posts each result here.
+ * - The test set (scripts/ops/agent-tests/<agent>.json) is a SELF-TEST OF THE BRIEF GATE, never a score of the agent:
+ *   its cases are briefs typed into the file, and scripts/ops/agent-tests/score.mjs asks ~/bin/pov-gates.mjs whether it
+ *   lets the right ones run. No agent runs, so it cannot move when a seat gets worse. The seat is judged by what it
+ *   made against what it owes (seatVerdict) alone; the self-test is never counted there and never shown green.
  * - The trace of a Mac run comes from its own log: `STEP <name>` and `MADE <id or link>` lines, read by
  *   scripts/ops/duty-ran.mjs with `traceFromLog`.
  */
@@ -18,7 +20,7 @@
 export const DAY_MS = 86_400_000;
 /** How far back each period is measured. */
 export const WINDOW_DAYS = { day: 7, week: 7, month: 31 };
-/** A test score older than this is shown as stale (the scorer runs weekly). */
+/** A self-test older than this is shown as stale (score.mjs is run by hand; no job runs it). */
 export const SCORE_STALE_DAYS = 8;
 /** At most this many step names and output refs are kept per run. */
 export const TRACE_CAP = 20;
@@ -135,14 +137,14 @@ export function seatVerdict({ owes, items, now }) {
   return { color, why, made, owed, items: lines };
 }
 
-/** The test score cell: a missing score is "not read"; an old one is stale; a miss is amber. */
+/** The gate self-test cell: none is "not read"; an old one or a miss is amber; a full pass is quiet, never green, as it says nothing of the seat's own work. */
 export function scoreCell(score, now) {
-  if (!score || !Number.isFinite(Number(score.total)) || Number(score.total) < 1) return { color: "not read", text: "not scored yet" };
+  if (!score || !Number.isFinite(Number(score.total)) || Number(score.total) < 1) return { color: "not read", text: "not run yet" };
   const ok = Number(score.ok), total = Number(score.total);
   const days = Math.floor((now - Number(score.scored_at)) / DAY_MS);
-  const text = `${ok}/${total}`;
+  const text = `${ok}/${total} typed examples judged right; no agent ran`;
   if (!Number.isFinite(days) || days > SCORE_STALE_DAYS) return { color: "amber", text: `${text}, stale (${Number.isFinite(days) ? days : "?"} days old)` };
-  return { color: ok === total ? "green" : "amber", text };
+  return { color: ok === total ? "paused" : "amber", text };
 }
 
 /**

@@ -360,7 +360,6 @@
       "business": "personal",
       "what": "land, the CI sweep, backups, the monthly restore drill, the dangerous-command guard and housekeeping on your Mac.",
       "launchd": [
-        "com.seq.briefing-832-proof",
         "com.seq.drive-backup",
         "com.seq.mac-snapshot",
         "com.seq.restore-drill",

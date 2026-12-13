@@ -3,7 +3,7 @@
  * of every run; a green OK with no output shows amber.")
  *
  * One card per seat, from GET /api/employees/measured (the Team roster's own query, on/off from the business map):
- * the job description (charter and what it owes), what it made against what it owes, its last test score and the
+ * the job description (charter and what it owes), what it made against what it owes, the brief gate's self-test and the
  * trace of its newest run. Colour is never the only signal: every state is written as a word.
  */
 import { useEffect, useState } from "react";
@@ -35,7 +35,7 @@ export function Agents() {
   return (
     <div className="brains" data-testid="agents">
       <p className="brain-hint">
-        This week, per seat: what it made against what it owes, its last scored test and its newest run. A run that said OK
+        This week, per seat: what it made against what it owes, the brief gate's self-test (no agent runs in it) and its newest run. A run that said OK
         and made nothing is amber, never green.{" "}
         {["red", "amber", "green", "not read"].filter((c) => counted[c]).map((c) => `${counted[c]} ${STATE[c]!.word.toLowerCase()}`).join(" · ")}
       </p>
@@ -75,7 +75,7 @@ function SeatCard({ s }: { s: any }) {
         </details>
       ) : null}
       <p className="brain-card-line" data-testid="agent-test">
-        Test set: <span className={ts.cls}>{s.test?.text ?? "not read"}</span>
+        Brief gate self-test: <span className={ts.cls}>{s.test?.text ?? "not read"}</span>
       </p>
       <p className="brain-card-line" data-testid="agent-trace">
         {s.trace

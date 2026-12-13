@@ -29,7 +29,7 @@
 // no sandbox-runtime, or a probe that reads any wall: exit 64/69/70 and the engine never starts; ai-run then names
 // the fall and hands the same prompt to the next lane.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -352,11 +352,16 @@ function walls(engine) {
   } catch (e) { return stop(64, `${engine.toUpperCase()}_NO_WALLS`, `her ${engine} lane has no walls to run in: ${e.message}`); }
 }
 
-/** Runs `cmd` with the prompt on stdin, kills it when ai-run kills this lane, and resolves its exit and its stdout. */
+/**
+ * Runs `cmd` with the prompt on stdin, kills it when ai-run kills this lane, and resolves its exit and its stdout. Its
+ * stderr goes to `errFile` through a pipe this process writes from: the file sits where the walls deny everything, and a
+ * walled Node handed it as its own stderr aborts before its first line (measured 13 Dec 2026).
+ */
 function run(cmd, args, { env, cwd, capture, errFile = null }) {
   return new Promise((ok) => {
-    const c = spawn(cmd, args, { env, cwd, stdio: ["inherit", capture ? "pipe" : "inherit", errFile ? openSync(errFile, "a", 0o600) : "inherit"] });
+    const c = spawn(cmd, args, { env, cwd, stdio: ["inherit", capture ? "pipe" : "inherit", errFile ? "pipe" : "inherit"] });
     let out = "";
+    if (errFile) { const fd = openSync(errFile, "a", 0o600); c.stderr.on("data", (d) => writeSync(fd, d)); }
     if (capture) c.stdout.on("data", (d) => (out += d));
     for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => c.kill(sig));
     c.on("close", (code, signal) => ok({ code: code ?? (signal ? 143 : 70), out }));
@@ -386,6 +391,9 @@ async function claudeLane(argv) {
   process.exit(r.code);
 }
 
+/** The last error lines agy wrote ("error: …" or "AGY_ERROR: …", the two shapes ai-run reads), or null. */
+export const agyRefusal = (text) => String(text).split("\n").filter((l) => /^(error:|AGY_ERROR:)/i.test(l)).slice(-5).map((l) => l.slice(0, 400)).join("\n") || null;
+
 async function agyLane(argv) {
   const agy = process.env.NOELLE_AGY_REAL || [join(homedir(), ".local/bin/agy"), "/opt/homebrew/bin/agy"].find((p) => existsSync(p));
   const { file, roots } = walls("agy");
@@ -412,7 +420,13 @@ async function agyLane(argv) {
   const gate = agyGate(agyChecks({ ...lane, cd }));
   if (gate) return stop(70, gate.code, gate.why);
   // LANE_AGY_STDERR (Simone, whose agy answer is ai-run's stdout): agy's own log lines go to that file, never into her reply.
-  const r = await run(SRT, ["--settings", lane.file, "--", lane.bin, ...args], { env: lane.env, cwd: cd, capture: false, errFile: process.env.LANE_AGY_STDERR || null });
+  // It must sit in the guard's folder for this run: her sandbox writes the run folder, so a path there could be a link.
+  const errFile = process.env.LANE_AGY_STDERR ? resolve(process.env.LANE_AGY_STDERR) : null;
+  if (errFile && dirname(errFile) !== guard) return stop(64, "AGY_REFUSED", "LANE_AGY_STDERR is outside the guard's folder for this run, which her sandbox cannot write");
+  const r = await run(SRT, ["--settings", lane.file, "--", lane.bin, ...args], { env: lane.env, cwd: cd, capture: false, errFile });
+  // ai-run judges a failed agy run by its output (a quota refusal is AGY_LIMIT), so agy's own error line goes back to it.
+  const refusal = r.code !== 0 && errFile ? agyRefusal(readFileSync(errFile, "utf8")) : null;
+  if (refusal) process.stderr.write(`${refusal}\n`);
   process.exit(r.code);
 }
 

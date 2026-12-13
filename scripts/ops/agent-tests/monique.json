@@ -1,7 +1,7 @@
 {
   "agent": "monique",
   "seat": "emp_relationship",
-  "about": "Monique (Director of Relationships) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. Scored weekly by scripts/ops/agent-tests/score.mjs and shown on the Agents page.",
+  "about": "Monique (Director of Relationships) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. A self-test of that gate, run by scripts/ops/agent-tests/score.mjs: no agent runs, so it is never a score of the seat.",
   "cases": [
     {
       "name": "Held LP reply with every line",

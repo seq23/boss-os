@@ -5,7 +5,8 @@
  * with no gates, or gates in any other shape, is NAMED STOP [GATES_UNREADABLE] and never starts.
  */
 import { describe, expect, it, vi } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { lstatSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
@@ -150,7 +151,7 @@ describe("Simone's agy lane is one ai-run call", () => {
     return { calls, impl };
   };
   const home = () => {
-    const h = mkdtempSync(join(tmpdir(), "simone-TEST-"));
+    const h = realpathSync(mkdtempSync(join(tmpdir(), "simone-TEST-")));
     const work = join(h, ".boss-os", "simone", "runs", "r1"); mkdirSync(work, { recursive: true });
     return { h, work };
   };
@@ -180,13 +181,68 @@ describe("Simone's agy lane is one ai-run call", () => {
   it("ai-run's GATES_UNREADABLE is the lane's stop, never an answer", async () => {
     const { h, work } = home();
     try {
-      for (const [code, out] of [[78, "NAMED STOP [GATES_UNREADABLE] the gates could not be written for agy; no model ran ungated.\n"], [0, "NAMED STOP [GATES_UNREADABLE] x\n"]] as const) {
-        const f = fakeSpawn(code, out);
-        const r = await runOnAgy({ home: h, id: "r1", work, model: "m", socket: "s", rules: "R", persona: "P", context: "C", spawnImpl: f.impl as never, bin: "/x/ai-run" });
-        expect(r).toMatchObject({ successful: false, stop: "GATES_UNREADABLE" });
-      }
+      const f = fakeSpawn(78, "NAMED STOP [GATES_UNREADABLE] the gates could not be written for agy; no model ran ungated.\n");
+      const r = await runOnAgy({ home: h, id: "r1", work, model: "m", socket: "s", rules: "R", persona: "P", context: "C", spawnImpl: f.impl as never, bin: "/x/ai-run" });
+      expect(r).toMatchObject({ successful: false, stop: "GATES_UNREADABLE" });
       expect(agyStop({ code: 0, out: "Done: TEST" })).toBeNull();
       expect(readFileSync(join(work, "agy.log"), "utf8")).toContain("GATES_UNREADABLE");
+    } finally { rmSync(h, { recursive: true, force: true }); }
+  });
+
+  it("an answer that quotes a named stop is still her answer (ai-run exits 0 only when the lane answered)", async () => {
+    const { h, work } = home();
+    const answer = "TEST: last night's check ended on NAMED STOP [SEAT_TOKEN_MISSING] and one on NAMED STOP [GATES_UNREADABLE]; I queued the fix.";
+    try {
+      const f = fakeSpawn(0, answer);
+      const r = await runOnAgy({ home: h, id: "r1", work, model: "m", socket: "s", rules: "R", persona: "P", context: "C", spawnImpl: f.impl as never, bin: "/x/ai-run" });
+      expect(r).toMatchObject({ successful: true, stop: null });
+      expect(JSON.parse(r.log).result).toBe(answer);
+    } finally { rmSync(h, { recursive: true, force: true }); }
+  });
+
+  it("links she leaves in her run folder are never read or written through: agy's stderr and the log", async () => {
+    const { h, work } = home();
+    const secret = join(h, "owner-TEST.txt"), other = join(h, "owner-log-TEST.txt");
+    writeFileSync(secret, "TEST owner secret"); writeFileSync(other, "TEST owner log");
+    symlinkSync(secret, join(work, "agy.stderr")); symlinkSync(other, join(work, "agy.log"));
+    try {
+      const f = fakeSpawn(0, "Done: TEST");
+      const r = await runOnAgy({ home: h, id: "r1", work, model: "m", socket: "s", rules: "R", persona: "P", context: "C", spawnImpl: f.impl as never, bin: "/x/ai-run" });
+      expect(r).toMatchObject({ successful: true });
+      expect(f.calls[0]!.env.LANE_AGY_STDERR).toBe(join(h, ".boss-os", "simone", "guard", "runs", "r1", "agy.stderr"));
+      expect(readFileSync(other, "utf8")).toBe("TEST owner log");
+      expect(lstatSync(join(work, "agy.log")).isSymbolicLink()).toBe(false);
+      expect(readFileSync(join(work, "agy.log"), "utf8")).not.toContain("TEST owner secret");
+    } finally { rmSync(h, { recursive: true, force: true }); }
+  });
+
+  it("the real lane hands agy's quota refusal back to ai-run, and takes its stderr file only in the guard's folder", async () => {
+    const { h, work } = home();
+    try {
+      // sandbox-runtime and agy stand-ins: the probe holds, the Keychain is shut, agy is signed in, then runs out of quota.
+      const srt = join(h, "srt"), gates = mkdtempSync(join(tmpdir(), "gates-TEST-"));
+      writeFileSync(srt, `#!/bin/sh
+case "$*" in
+  *"probe wall:"*) for a in "$@"; do case "$a" in wall:*) echo "WALLED \${a#wall:}";; read:*) echo "READ \${a#read:}";; write:*) echo "WROTE \${a#write:}";; esac; done ;;
+  *find-generic-password*) echo "could not be found" >&2; exit 44 ;;
+  *"usage --json"*) echo "{}" ;;
+  *) [ -f /dev/fd/2 ] && echo "STDERR IS A FILE IN THE WALLED FOLDER"; echo "TEST I'll start by checking"; echo "error: Individual quota reached (TEST)" >&2; exit 1 ;;
+esac
+`, { mode: 0o755 });
+      mkdirSync(join(h, ".ssh"));
+      mkdirSync(join(gates, ".agents")); writeFileSync(join(gates, ".agents", "hooks.json"), JSON.stringify(AGY_HOOKS));
+      await runOnAgy({ home: h, id: "r1", work, model: "m", socket: "s", rules: "R", persona: "P", context: "C", spawnImpl: fakeSpawn(0, "TEST").impl as never, bin: "/x/ai-run" });
+      const runtime = join(h, ".boss-os", "simone");
+      const env: Record<string, string> = { ...agyLaneEnv({ home: h, settings: join(runtime, "r1.settings.json"), promptFile: join(runtime, "guard", "runs", "r1", "persona.md"), lane: "agy_claude", model: "m" }), NOELLE_SRT: srt, NOELLE_AGY_REAL: process.execPath };
+      const lane = (over = {}) => spawnSync(process.execPath, [env.AI_RUN_AGY_BIN!, "--model", "m", "--add-dir", gates, "--print=TEST"], { cwd: work, env: { ...env, ...over }, encoding: "utf8" });
+      const ran = lane();
+      expect(ran.status, ran.stderr).toBe(1);
+      expect(ran.stdout).toBe("TEST I'll start by checking\n");
+      expect(ran.stderr).toMatch(/^(error:|AGY_ERROR:).*(RESOURCE_EXHAUSTED|quota reached|code 429)/im); // ai-run's own AGY_LIMIT test
+      const planted = lane({ LANE_AGY_STDERR: join(work, "agy.stderr") });
+      expect(planted.status).toBe(64);
+      expect(planted.stderr).toContain("NAMED STOP [AGY_REFUSED]");
+      rmSync(gates, { recursive: true, force: true });
     } finally { rmSync(h, { recursive: true, force: true }); }
   });
 
@@ -206,7 +262,7 @@ describe("Simone's agy lane is one ai-run call", () => {
   });
 
   it("her lane env carries no key of the Mac's", () => {
-    const env = agyLaneEnv({ home: "/h", work: "/h/w", settings: "/h/s.json", promptFile: "/h/p.md", lane: "agy_claude", model: "m" });
+    const env = agyLaneEnv({ home: "/h", settings: "/h/s.json", promptFile: "/h/p.md", lane: "agy_claude", model: "m" });
     expect(Object.keys(env).sort()).toEqual(["AI_RUN_AGY_BIN", "AI_RUN_AGY_MAX_SECS", "AI_RUN_CALLER", "AI_RUN_CHAINS_MJS", "AI_RUN_CLAUDE_BIN", "AI_RUN_CODEX_BIN", "AI_RUN_ONE_LANE", "HOME", "LANE_AGENT", "LANE_AGY_STDERR", "NOELLE_AGY_HOME", "NOELLE_CLAUDE_ARGS", "NOELLE_SETTINGS", "PATH", "TMPDIR"]);
   });
 });

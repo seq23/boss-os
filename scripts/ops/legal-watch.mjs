@@ -14,6 +14,8 @@
  *      a fix to build, a question for a lawyer, or her decision, and a date.
  *   4. New questions for a lawyer Claude finds are appended to "## Questions for a lawyer / compliance officer".
  *   5. Every "## Legal calendar" line (`- YYYY-MM-DD — what`) inside 45 days becomes a dated Open Loops row.
+ *   The brain is read again right before it is saved, and every change above is made on that fresh text; the save names
+ *   the text it was made from (expected_body_md), so an edit made in between is a 409 and one more read, never lost.
  *
  * Nothing it writes is legal advice; it never signs, files, sends to anyone but her, or pays.
  *
@@ -186,6 +188,19 @@ export function loopBodies({ rows, gaps, steps, due, today }) {
   return bodies;
 }
 
+/** This month's edits made on `md`: counts, questions, rows and Open Loops bodies, all from that one text. Pure. */
+export function watchEdits(md, parsed, today) {
+  const rows = ruleRows(md);
+  const gaps = gapsByArea(rows);
+  const due = calendarDue(md, today);
+  const counted = withCounts(md, countsTable(rows), today) ?? md;
+  const { md: next, added } = parsed ? withQuestions(counted, parsed.questions, today) : { md: counted, added: 0 };
+  return { rows, gaps, due, next, added, bodies: loopBodies({ rows, gaps, steps: parsed?.steps, due, today }) };
+}
+
+/** How many times the save is tried when someone else keeps editing the brain between our read and our save. */
+export const SAVE_TRIES = 3;
+
 /** One run. Returns { code, lines }; never throws for an outside failure. */
 export async function run({ env = process.env, fetchImpl = fetch, now = Date.now(), read = readAnyModel, dryRun = false } = {}) {
   const lines = [];
@@ -193,17 +208,19 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
   if (!env.BOSS_PASSCODE) return { code: 2, lines: ["NAMED STOP [LEGAL_WATCH_READ_NOTHING] BOSS_PASSCODE is not set; run through the vault.", outputLine(0, "rules")] };
   let cookie = "";
   let md = null;
+  const readBrain = async () => {
+    const g = await fetchImpl(`${ORIGIN}/api/boss/brains/${SLUG}`, { headers: { cookie } });
+    return g?.ok ? (await g.json())?.data?.body_md ?? null : null;
+  };
   try {
     const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
     cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
-    const g = u.ok ? await fetchImpl(`${ORIGIN}/api/boss/brains/${SLUG}`, { headers: { cookie } }) : null;
-    md = g?.ok ? (await g.json())?.data?.body_md ?? null : null;
+    md = u.ok ? await readBrain() : null;
   } catch (e) { lines.push(`risk brain: ${String(e?.message ?? e).slice(0, 120)}`); }
   const rows = ruleRows(md);
   if (!md || rows.length === 0) return { code: 2, lines: [...lines, `NAMED STOP [LEGAL_WATCH_READ_NOTHING] the risk brain ${md ? "has no rule rows" : "could not be read"}; nothing was written.`, outputLine(0, "rules")] };
 
   const gaps = gapsByArea(rows);
-  const due = calendarDue(md, today);
   const gapList = gaps.map((g) => `${g.area}: ${g.ids.join(", ")}`).join("\n");
   const answer = await read(
     { instruction: INSTRUCTION, source: `TODAY: ${today}\nOPEN GAPS:\n${gapList || "(none)"}\n\nRISK BRAIN:\n${md}`, kind: KIND, private: true, json: ANSWER_SCHEMA },
@@ -211,25 +228,31 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
   ).catch(() => null);
   const parsed = answer?.status === "ok" ? readAnswer(answer.text, gaps, today) : null;
 
-  let next = withCounts(md, countsTable(rows), today) ?? md;
-  const q = parsed ? withQuestions(next, parsed.questions, today) : { md: next, added: 0 };
-  next = q.md;
-  const bodies = loopBodies({ rows, gaps, steps: parsed?.steps, due, today });
-  const counts = `${outputLine(rows.length, "rules")} (gaps ${gaps.reduce((n, g) => n + g.ids.length, 0)} in ${gaps.length} areas, dates due ${due.length}, questions added ${q.added})`;
+  let edits = watchEdits(md, parsed, today);
+  const countsOf = (e) => `${outputLine(e.rows.length, "rules")} (gaps ${e.gaps.reduce((n, g) => n + g.ids.length, 0)} in ${e.gaps.length} areas, dates due ${e.due.length}, questions added ${e.added})`;
   if (dryRun) {
-    for (const b of bodies) lines.push(`would post ${b.stop}${b.cleared ? " (cleared)" : ` → ${b.next_date}: ${b.next_step}`}`);
-    return { code: parsed ? 0 : 3, lines: [...lines, ...(parsed ? [] : [`NAMED STOP [LEGAL_WATCH_NO_CLAUDE] no Claude answer (${answer?.status ?? "none"})`]), `${counts}, dry run, nothing written`] };
+    for (const b of edits.bodies) lines.push(`would post ${b.stop}${b.cleared ? " (cleared)" : ` → ${b.next_date}: ${b.next_step}`}`);
+    return { code: parsed ? 0 : 3, lines: [...lines, ...(parsed ? [] : [`NAMED STOP [LEGAL_WATCH_NO_CLAUDE] no Claude answer (${answer?.status ?? "none"})`]), `${countsOf(edits)}, dry run, nothing written`] };
   }
 
   let failed = 0;
-  const put = await fetchImpl(`${ORIGIN}/api/boss/brains/${SLUG}`, {
-    method: "PUT", headers: { cookie, "content-type": "application/json" },
-    body: JSON.stringify({ body_md: next, note: `Constance's monthly legal watch ${today} (legal-watch.mjs)` }),
-  }).catch(() => null);
+  let put = null;
+  for (let attempt = 1; attempt <= SAVE_TRIES; attempt++) {
+    // Claude took minutes: someone may have edited the brain since. Every edit goes on the text as it is now.
+    const fresh = await readBrain().catch(() => null);
+    if (!fresh || ruleRows(fresh).length === 0) { put = null; lines.push("risk brain could not be read again before the save, so it was left as it is"); break; }
+    edits = watchEdits(fresh, parsed, today);
+    put = await fetchImpl(`${ORIGIN}/api/boss/brains/${SLUG}`, {
+      method: "PUT", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ body_md: edits.next, expected_body_md: fresh, note: `Constance's monthly legal watch ${today} (legal-watch.mjs)` }),
+    }).catch(() => null);
+    if (put?.status !== 409) break;
+  }
   if (!put?.ok) { failed++; lines.push(`risk brain not saved (${put?.status ?? "no answer"})`); }
+  const counts = countsOf(edits);
   const token = env.BOSS_OPEN_LOOPS_TOKEN;
   const posted = { opened: 0, kept: 0, closed: 0 };
-  for (const b of bodies) {
+  for (const b of edits.bodies) {
     const r = await fetchImpl(`${ORIGIN}/api/open-loops/intake`, {
       method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : { cookie }) },
       body: JSON.stringify(b),
