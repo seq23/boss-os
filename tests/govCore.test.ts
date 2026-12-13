@@ -8,8 +8,11 @@ import {
   hardFilter, scoreItem, judge, composeDigest, claimProblems, brokerageProblems, killRule, whatIsDue, unlockStep,
   DAY_MS, SAT_CENTS, CARD_SCORE, WATCH_SCORE, type Entity, type Item,
 } from "../src/shared/boss/gov/core";
+import { layoutEmail } from "../src/shared/boss/mail/plain.mjs";
 
 const NOW = Date.UTC(2026, 11, 14, 13); // a Monday, 07:00 Central
+/** The digest as the reader sees it (plain-text copy of the laid-out email). */
+const read = (d: ReturnType<typeof composeDigest>) => layoutEmail({ who: "Camille", subject: d.subject, ...d.layout }).text;
 const shift = (ms: number) => { const d = new Date(ms - 6 * 3600_000); return { m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay() }; };
 const entity = (over: Partial<Entity> = {}): Entity => ({
   id: "ent_test", lane: "valerie", name: "Test Decor LLC", naics: ["561920"], pastNaics: ["561920"], metros: ["memphis"], small: true,
@@ -81,24 +84,41 @@ describe("the digest always has words", () => {
   it("0 cards: the verdict line, top reasons, the unlock step, APEX and the feeds not read", () => {
     const d = composeDigest({ ...base, lane: "valerie", cards: [], dropped: [{ reason: "no_sam", entityId: "ent_test", valueCents: 41_000_00 }, { reason: "place", entityId: null, valueCents: null }],
       feeds: [{ source: "sam", read: false, items: 0, stop: "SAM_KEY_MISSING", why: "no SAM key yet" }, { source: "nyc", read: true, items: 4, stop: null, why: null }] }, shift);
-    const first = d.text.split("\n")[0]!;
-    expect(first.length).toBeLessThanOrEqual(80);
-    expect(first).toMatch(/^0 you can bid/);
-    expect(d.text).toContain("Dropped this week: 2");
-    expect(d.text).toMatch(/SAM registration for Test Decor LLC would have let you quote 1 item worth about \$41,000/);
-    expect(d.text).toContain("apexaccelerators.us");
-    expect(d.text).toMatch(/Not read this week: SAM\.gov \(no SAM key yet\)/);
-    expect(d.text).toContain("Stop these emails: https://boss.example/tap/x");
+    const text = read(d);
+    expect(d.subject).toMatch(/week of December 14/);
+    expect(d.subject).toMatch(/nothing to bid on/);
+    expect(text.split("\n")[0]).toMatch(/from Camille/);
+    expect(text).toMatch(/Skipped 2 notices: 1 needing a SAM registration, 1 outside the areas you serve/);
+    expect(text).toMatch(/SAM registration for Test Decor LLC would have let you quote 1 item worth about \$41,000/);
+    expect(text).toContain("apexaccelerators.us");
+    expect(text).toMatch(/Not read this week[\s\S]*couldn't read SAM\.gov this week: no SAM key yet/);
+    expect(text).toMatch(/Stop this weekly email: https:\/\/boss\.example\/tap\/x/);
   });
   it("Valerie gets at most 3 cards", () => {
     const card = (i: number) => ({ itemId: `c${i}`, title: `Job ${i}`, entityName: "Test Decor LLC", agency: "A", score: 80, valueCents: 1000_00, dueAt: NOW + 20 * DAY_MS, how: "email quote", why: [], steps: [], url: "https://x", setAside: null, summary: null, incumbent: null, price: null, taps: { yes: "y", no: "n", ask: "a" } });
     const d = composeDigest({ ...base, lane: "valerie", cards: [1, 2, 3, 4, 5].map(card), dropped: [], feeds: [] }, shift);
-    expect(d.verdict).toMatch(/^3 you can bid/);
-    expect(d.text).not.toContain("Job 4");
+    expect(d.verdict).toMatch(/^3 bids worth a Yes/);
+    expect(d.layout.decide).toHaveLength(3);
+    expect(read(d)).toContain("Job 3");
+    expect(read(d)).not.toContain("Job 4");
   });
   it("names the free-allowance skip instead of a summary", () => {
     const d = composeDigest({ ...base, lane: "sequoia", cards: [], dropped: [], feeds: [], summarySkipped: "free allowance used up" }, shift);
-    expect(d.text).toContain("Plain-words summary skipped: free allowance used up.");
+    expect(read(d)).toMatch(/summaries were left out this week: free allowance used up/);
+  });
+  it("a deadline says its day, time and days left, and flags a federal holiday; the SBA profile step fits the SAM state", () => {
+    const clock = (ms: number) => { const d = new Date(ms - 6 * 3600_000); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay(), h: d.getUTCHours(), min: d.getUTCMinutes() }; };
+    const card = (dueAt: number) => ({ itemId: "c", title: "Tents", entityName: "Test Decor LLC", agency: "A", score: 80, valueCents: null, dueAt, how: "a quote", why: [], steps: [], url: "https://x", setAside: null, summary: null, incumbent: null, price: null, taps: { yes: "https://y/1", no: "https://y/2", ask: "https://y/3" } });
+    const at = (dueAt: number, entities: Entity[]) => read(composeDigest({ ...base, entities, lane: "valerie", cards: [card(dueAt)], dropped: [], feeds: [] }, clock));
+    const registered = entity({ registrations: { sam: { activeThrough: "2099-01-01" } } });
+    const newYear = at(Date.UTC(2027, 0, 1, 20), [registered]);
+    expect(newYear).toMatch(/due Friday, January 1 at 2:00 PM Central, 18 days from now/);
+    expect(newYear).toMatch(/federal holiday/);
+    expect(newYear).toMatch(/You.re registered, so fill in your SBA small-business profile/);
+    const plain = at(Date.UTC(2027, 0, 5, 21), [entity({ registrations: {} })]);
+    expect(plain).toMatch(/22 days from now/);
+    expect(plain).not.toMatch(/federal holiday/);
+    expect(plain).toMatch(/Once SAM registration is done/);
   });
   it("unlock step is null when nothing a registration would fix was dropped", () => {
     expect(unlockStep([{ reason: "place", entityId: "ent_test", valueCents: 1 }], [entity()])).toBeNull();

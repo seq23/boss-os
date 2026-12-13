@@ -4,7 +4,7 @@ export interface Button { label: string; url: string }
 export interface DecideItem { title: string; body?: string; details?: string[]; draft?: { heading?: string; text: string } | null; buttons?: Button[] }
 export interface ProseRun { text: string; bold?: boolean; cite?: Array<{ n: number; url: string | null }> }
 export interface EmailSection {
-  title: string; note?: string | null; boxed?: boolean; tone?: "done" | "decide" | null;
+  title: string; note?: string | null; boxed?: boolean; tone?: "done" | "decide" | null; textLinks?: boolean;
   items?: Array<string | { text?: string; runs?: ProseRun[]; links?: Button[] }>;
   full?: { summary?: string; blocks: Array<{ heading?: string; lines: Array<string | { runs: ProseRun[] }> }> } | null;
   rows?: { columns: Array<{ key: string; label: string }>; data: Array<Record<string, unknown>> } | null;

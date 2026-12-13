@@ -45,7 +45,7 @@ export function priceEvidence(p: PriceRead): { incumbent: { read: boolean; name:
   const newest = [...p.awards].sort((a, b) => (b.endDate ?? "").localeCompare(a.endDate ?? ""))[0]!;
   const med = medianCents(p.awards);
   const where = p.agencyMatched ? "at this agency" : "government-wide";
-  const price = `${p.awards.length} past award${p.awards.length === 1 ? "" : "s"} ${where} in this line of work, middle amount ${money(med)}${p.agencyMatched && newest.recipient ? `; newest to ${newest.recipient} (${money(newest.amountCents)}, ending ${newest.endDate ?? "date not posted"})` : ""}.`;
+  const price = `${p.awards.length} past award${p.awards.length === 1 ? "" : "s"} ${where} for this kind of work; the typical one was ${money(med)}${p.agencyMatched && newest.recipient ? `; newest to ${newest.recipient} (${money(newest.amountCents)}, ending ${newest.endDate ?? "date not posted"})` : ""}.`;
   return { incumbent: { read: true, name: p.agencyMatched ? newest.recipient : null }, price };
 }
 

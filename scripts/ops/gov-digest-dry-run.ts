@@ -8,6 +8,7 @@
  *
  * The sample record is invented (public repo): a Memphis janitorial business and a NYC goods supplier.
  */
+import { layoutEmail } from "../../src/shared/boss/mail/plain.mjs";
 import { readFileSync } from "node:fs";
 import { runGovDigest, depsFor } from "../../src/worker/boss/gov/run";
 
@@ -44,7 +45,7 @@ if (process.argv.includes("--no-write")) deps.write = async () => ({ ok: false, 
 const r = await runGovDigest(env, now, deps);
 console.log(`DRY RUN at ${new Date(now).toISOString()}: ${JSON.stringify({ ran: r.ran, scan: (r as any).scan, sent: (r as any).digest?.sent, waiting: (r as any).digest?.waiting })}`);
 for (const row of db.prepare(`SELECT kind, lane, subject, body FROM gov_outbox ORDER BY lane`).all() as any[]) {
-  console.log(`\n=== WOULD SEND (${row.kind}, lane ${row.lane}) ===\nSubject: ${row.subject}\n\n${row.body}`);
+  console.log(`\n=== WOULD SEND (${row.kind}, lane ${row.lane}) ===\nSubject: ${row.subject}\n\n${layoutEmail({ who: "Camille", subject: row.subject, ...JSON.parse(row.body) }).text}`);
 }
 const items = (db.prepare(`SELECT COUNT(*) AS n FROM gov_items`).get() as any).n;
 console.log(`\nOUTPUT ${items} notices read; 0 emails sent (dry run)`);

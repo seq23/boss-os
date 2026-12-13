@@ -541,6 +541,12 @@ const SEC = (color = C.muted) => `style="margin:18px 0 8px;font-size:12px;font-w
 // A short label stays on one line ("Drop / for / good" stacked in a narrow cell); a long one may wrap but
 // never runs past its card (a 48-character Spirit link pushed the page to 393 px, sr_mwtg1musb3c8).
 const BTN_ONE_LINE_MAX = 28;
+/*
+ * A QUIET LINK (`textLinks` on a section, 13 Dec 2026 review sr_mxlf0w8fv7np: ten outlined buttons of one weight buried the
+ * one real decision). A link that only points somewhere else, or a way out like Stop, reads as underlined text, still with a
+ * ~44 px tall tap area, so the buttons left are the decisions.
+ */
+const TEXT_LINK = `style="display:inline-block;padding:12px 14px 12px 0;font-size:13px;color:${C.link};text-decoration:underline"`;
 const BTN = (primary, label = "") => `style="display:inline-block;max-width:100%;box-sizing:border-box;margin:0 8px 8px 0;padding:11px 14px;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;${String(label).length <= BTN_ONE_LINE_MAX ? "white-space:nowrap;" : ""}border:1px solid ${C.link};${primary ? `background:${C.link};color:#ffffff` : `background:#ffffff;color:${C.link}`}"`;
 
 function cardHtml(c, n, tone = "decide") {
@@ -573,7 +579,7 @@ function cleanSection(sec) {
     data: sec.rows.data.map((r) => ({ ...r, url: okUrl(r.url) ? r.url : null, url_label: cleanText(r.url_label ?? "") || null, url2: okUrl(r.url2) ? r.url2 : null, url2_label: cleanText(r.url2_label ?? "") || null })),
   } : null;
   return {
-    title: cleanText(sec.title), note: sec.note ? cleanText(sec.note) : null, boxed: Boolean(sec.boxed), list: Boolean(sec.list), tone: sec.tone ?? null,
+    title: cleanText(sec.title), note: sec.note ? cleanText(sec.note) : null, boxed: Boolean(sec.boxed), list: Boolean(sec.list), tone: sec.tone ?? null, textLinks: Boolean(sec.textLinks),
     items, rows, full, cards: (sec.cards ?? []).map(cleanCard).filter((c) => c.title),
     link: sec.link && okUrl(sec.link.url) ? { label: cleanText(sec.link.label) || linkLabel(sec.link.url), url: sec.link.url } : null,
     empty: sec.empty === null ? null : (sec.empty ? cleanText(sec.empty) : "Nothing here today."),
@@ -621,10 +627,10 @@ function sectionHtml(sec) {
     any = true;
     // `list`: short items of one kind as bullets with a gap, so they never run together (ship-review sr_mx0wjnmo4ugb).
     if (sec.list && sec.items.every((i) => !i.links.length && !i.runs)) inner += `<ul style="margin:0 0 8px;padding-left:20px">${sec.items.map((i) => `<li style="margin:0 0 8px;line-height:1.45">${linkify(i.text)}</li>`).join("")}</ul>`;
-    else inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
+    else inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${sec.textLinks ? TEXT_LINK : BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
   }
   if (!any && sec.empty) { any = true; inner += `<p ${P}>${esc(sec.empty)}</p>`; }
-  if (sec.link) { any = true; inner += `<p style="margin:4px 0 0"><a href="${esc(sec.link.url)}" ${BTN(false, sec.link.label)}>${esc(sec.link.label)}</a></p>`; }
+  if (sec.link) { any = true; inner += `<p style="margin:4px 0 0"><a href="${esc(sec.link.url)}" ${sec.textLinks ? TEXT_LINK : BTN(false, sec.link.label)}>${esc(sec.link.label)}</a></p>`; }
   if (sec.full) {
     any = true;
     // One prose mark around each block, not each line: the gate reads the same words, the email is lighter.

@@ -26,8 +26,8 @@ export const MEMPHIS_URL = "https://memphistn.gov/rfp-rfq/";
 export const SHELBY_URL = "https://www.shelbycountytn.gov/bids.aspx";
 
 export const NOT_READ_FEEDS: FeedState[] = [
-  { source: "memphis", read: false, items: 0, stop: "NOT_READ", why: `its bids sit behind a human check; look at ${MEMPHIS_URL}` },
-  { source: "shelby", read: false, items: 0, stop: "NOT_READ", why: `its bids page sits behind a human check; look at ${SHELBY_URL}` },
+  { source: "memphis", read: false, items: 0, stop: "NOT_READ", why: "it blocks automated checks", look: MEMPHIS_URL },
+  { source: "shelby", read: false, items: 0, stop: "NOT_READ", why: "it blocks automated checks", look: SHELBY_URL },
 ];
 
 /** Public contact details are cut before notice text is stored, so govWrite's private scrub never trips on them. Pure. */

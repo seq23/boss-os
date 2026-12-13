@@ -7,6 +7,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { apiJson } from "./helpers";
+import { layoutEmail } from "../../src/shared/boss/mail/plain.mjs";
 import { runGovDigest, type GovDeps } from "../../src/worker/boss/gov/run";
 import type { GovWriteInput, GovWriteResult } from "../../src/worker/boss/gov/govWrite";
 
@@ -47,6 +48,8 @@ function deps(n: ReturnType<typeof net>, write: (i: GovWriteInput) => GovWriteRe
 const ok = (): GovWriteResult => ({ ok: true, text: "The agency wants its building cleaned five nights a week.", model: "gemini-test", lane: "gemini_free", costMode: "FREE_ONLY" });
 const wait = (): GovWriteResult => ({ ok: false, stop: "WAITING_FREE_ALLOWANCE", why: "free allowance used up" });
 const outbox = (key: string) => env.DB.prepare(`SELECT * FROM gov_outbox WHERE key = ?`).bind(key).first<any>();
+/** What the reader sees: the stored layout laid out the way the sender lays it out. */
+const seen = (row: any) => layoutEmail({ who: "Camille", subject: row.subject, ...JSON.parse(row.body) }).text;
 
 async function tap(path: string, method = "GET", body?: URLSearchParams) {
   const ctx = createExecutionContext();
@@ -69,15 +72,18 @@ describe("the Monday digest", () => {
     const r = await runGovDigest(env as any, MON_0730, d);
     expect(r.ran).toBe(true);
     const row = await outbox("digest:sequoia:2026-12-14");
-    expect(row.subject).toMatch(/1 you can bid this week/);
-    expect(row.body).toContain("Bid as Redwood Test Holdings: Janitorial services");
-    expect(row.body).toMatch(/Yes, build my kit: https:\/\/boss\.sequoiataylor\.com\/tap\/gv[A-Za-z0-9]{28}\?do=yes/);
-    expect(row.body).toContain("The agency wants its building cleaned");
-    expect(row.body).toMatch(/Price evidence: 1 past award at this agency/);
-    expect(row.body).toMatch(/Not read this week: .*City of Memphis.*Shelby County/);
-    expect(row.body).toMatch(/Health: 2 of 4 feeds read/);
-    expect(row.body).toMatch(/Valerie: 0 cards, not sent: no address on file/);
-    expect(row.body).toMatch(/Stop these emails: https:\/\/boss\.sequoiataylor\.com\/tap\/gv/);
+    expect(row.subject).toMatch(/week of December 14: 1 bid worth a Yes/);
+    const text = seen(row);
+    expect(text).toMatch(/from Camille/);
+    expect(text).toContain("Janitorial services");
+    expect(text).toContain("Bid as Redwood Test Holdings");
+    expect(text).toMatch(/Yes, build my kit: https:\/\/boss\.sequoiataylor\.com\/tap\/gv[A-Za-z0-9]{28}\?do=yes/);
+    expect(text).toContain("The agency wants its building cleaned");
+    expect(text).toMatch(/Past prices: 1 past award at this agency/);
+    expect(text).toMatch(/Not read this week[\s\S]*City of Memphis[\s\S]*Shelby County/);
+    expect(text).toMatch(/2 of 4 sources read/);
+    expect(text).toMatch(/Valerie: 0 bids worth a Yes, not sent: no address on file/);
+    expect(text).toMatch(/Stop this weekly email: https:\/\/boss\.sequoiataylor\.com\/tap\/gv/);
     expect(await outbox("digest:valerie:2026-12-14")).toBeNull();
     expect(d.writes).toHaveLength(1);
     expect((await env.DB.prepare(`SELECT calls FROM gov_feed_calls WHERE source = 'sam'`).first<any>()).calls).toBe(1);
@@ -107,16 +113,16 @@ describe("outages end unsure, never 'nothing found'", () => {
     const d = deps(net(), wait);
     await runGovDigest(env as any, MON_0730, d);
     const row = await outbox("digest:sequoia:2026-12-14");
-    expect(row.body).toContain("Plain-words summary skipped: free allowance used up.");
-    expect(row.body).toContain("Janitorial services");
+    expect(seen(row)).toMatch(/summaries were left out this week: free allowance used up/);
+    expect(seen(row)).toContain("Janitorial services");
     expect(d.writes).toHaveLength(1);
   });
 
   it("SAM.gov down: named as not read with its status, never as zero found", async () => {
     await runGovDigest(env as any, MON_0730, deps(net({ sam: 503 }), ok));
     const row = await outbox("digest:sequoia:2026-12-14");
-    expect(row.body).toMatch(/Not read this week: SAM\.gov \(SAM\.gov answered 503\)/);
-    expect(row.subject).toMatch(/0 you can bid/);
+    expect(seen(row)).toMatch(/Not read this week[\s\S]*SAM\.gov[^\n]*answered 503/);
+    expect(row.subject).toMatch(/nothing to bid on/);
   });
 
   it("no SAM key: SAM_KEY_MISSING, SAM is never called, NYC still runs", async () => {
@@ -125,7 +131,7 @@ describe("outages end unsure, never 'nothing found'", () => {
     await runGovDigest(env as any, MON_0730, deps(n, ok));
     expect(n.urls.some((u) => u.startsWith("https://api.sam.gov/"))).toBe(false);
     expect(n.urls.some((u) => u.startsWith("https://data.cityofnewyork.us/"))).toBe(true);
-    expect((await outbox("digest:sequoia:2026-12-14")).body).toMatch(/SAM\.gov \(no SAM\.gov API key is set yet\)/);
+    expect(seen(await outbox("digest:sequoia:2026-12-14"))).toMatch(/couldn't read SAM\.gov[^\n]*no SAM\.gov API key is set yet/);
   });
 
   it("the daily cap of 10 SAM calls is kept: at the cap no call is made", async () => {
@@ -133,7 +139,7 @@ describe("outages end unsure, never 'nothing found'", () => {
     const n = net();
     await runGovDigest(env as any, MON_0730, deps(n, ok));
     expect(n.urls.some((u) => u.startsWith("https://api.sam.gov/"))).toBe(false);
-    expect((await outbox("digest:sequoia:2026-12-14")).body).toMatch(/10-calls-a-day cap/);
+    expect(seen(await outbox("digest:sequoia:2026-12-14"))).toMatch(/10-calls-a-day cap/);
   });
 });
 
@@ -184,7 +190,7 @@ describe("the API and the kill rule", () => {
     await apiJson("/api/gov/lanes", { method: "PUT", body: { scooter: { to: "scooter@example.test" } } });
     await runGovDigest(env as any, MON_0730, deps(net(), ok));
     expect(await outbox("digest:scooter:2026-12-14")).toBeNull();
-    expect((await outbox("digest:sequoia:2026-12-14")).body).toMatch(/Scooter: 0 cards, paused \(no biddable card in 6 months/);
+    expect(seen(await outbox("digest:sequoia:2026-12-14"))).toMatch(/Scooter: 0 bids worth a Yes, paused \(no biddable card in 6 months/);
   });
 });
 
@@ -203,7 +209,7 @@ describe("Amber kits", () => {
     expect(await outbox("amber-kit:rrh:2026-12")).not.toBeNull();
     const hers = await env.DB.prepare(`SELECT status, kit_json FROM gov_cards WHERE id = 'gva_kers_2026-12'`).first<any>();
     expect(hers).toEqual({ status: "open", kit_json: null });
-    expect((await outbox("amber-confirm:kers:2026-12")).body).toMatch(/\/tap\/gv[A-Za-z0-9]{28}\?do=yes/);
+    expect(seen(await outbox("amber-confirm:kers:2026-12"))).toMatch(/\/tap\/gv[A-Za-z0-9]{28}\?do=yes/);
 
     // Next month the writer repeats December's words twice: the kit is held, never sent with a stale answer.
     const jan = Date.UTC(2027, 0, 15, 14, 0);

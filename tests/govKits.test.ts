@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import { samItem, nycItem, scrubContacts, toptierName, samSetAside } from "../src/worker/boss/gov/feeds";
 import { priceEvidence, wageFloor, tooSimilar, quoteKit, amberKit, amberCloses, kitPage, type GovEntity } from "../src/shared/boss/gov/kits";
 import { govMail } from "../scripts/ops/errand-reminders.mjs";
+import { employeeMail } from "../scripts/ops/notify.mjs";
+import { composeDigest, reminderLayout, amberKitLayout } from "../src/shared/boss/gov/core";
 import type { Item } from "../src/shared/boss/gov/core";
 
 const E: GovEntity = { id: "rrh", lane: "sequoia", name: "Test Holdings", certs: [] };
@@ -46,7 +48,7 @@ describe("pricing in code", () => {
   });
   it("names the incumbent only at the same agency; government-wide gives a price line only", () => {
     const awards = [{ recipient: "A", amountCents: 100_00, endDate: "2025-01-01" }, { recipient: "B", amountCents: 300_00, endDate: "2026-01-01" }, { recipient: "C", amountCents: 200_00, endDate: "2024-01-01" }];
-    expect(priceEvidence({ read: true, agencyMatched: true, awards, why: null })).toMatchObject({ incumbent: { read: true, name: "B" }, price: expect.stringMatching(/middle amount \$200; newest to B/) });
+    expect(priceEvidence({ read: true, agencyMatched: true, awards, why: null })).toMatchObject({ incumbent: { read: true, name: "B" }, price: expect.stringMatching(/typical one was \$200; newest to B/) });
     expect(priceEvidence({ read: true, agencyMatched: false, awards, why: null }).incumbent.name).toBeNull();
   });
   it("the wage floor is the lowest printed rate, blank with a reason when none is printed", () => {
@@ -86,14 +88,65 @@ describe("kits are paste-only and fail closed", () => {
 
 describe("the sender's recipient rule", () => {
   it("her lane is a Note to her own address; other lanes go plain to their own; the brokerage is refused", () => {
-    expect(govMail({ lane: "sequoia", kind: "digest", subject: "s", body: "b", to: null }, "owner@example.test")).toMatchObject({ to: "owner@example.test", owner: { layout: "note" } });
-    expect(govMail({ lane: "valerie", kind: "digest", subject: "s", body: "b", to: "v@example.test" })).toEqual({ to: "v@example.test", subject: "s", text: "b" });
-    expect(govMail({ lane: "valerie", kind: "digest", subject: "s", body: "b", to: null })).toBeNull();
-    expect(govMail({ lane: "scooter", kind: "digest", subject: "s", body: "b", to: "x@spry.vc" })).toBeNull();
+    const body = JSON.stringify({ happened: "h", decide: [], sections: [], footer: "f" });
+    expect(govMail({ lane: "sequoia", kind: "digest", subject: "s", body, to: null }, "owner@example.test")).toMatchObject({ to: "owner@example.test", owner: { layout: "note" } });
+    expect(govMail({ lane: "valerie", kind: "digest", subject: "s", body, to: "v@example.test" })).toMatchObject({ to: "v@example.test", subject: "s", layout: { happened: "h" } });
+    expect(govMail({ lane: "valerie", kind: "digest", subject: "s", body, to: null })).toBeNull();
+    expect(govMail({ lane: "scooter", kind: "digest", subject: "s", body, to: "x@spry.vc" })).toBeNull();
+  });
+  it("a body that is not a layout is never sent half-formed", () => {
+    expect(govMail({ lane: "valerie", kind: "digest", subject: "s", body: "plain words", to: "v@example.test" })).toBeNull();
+    expect(govMail({ lane: "valerie", kind: "digest", subject: "s", body: JSON.stringify({ decide: [] }), to: "v@example.test" })).toBeNull();
   });
   it("no gov file holds a mail transport: email leaves only through the errand-reminders sender", () => {
     for (const f of ["src/worker/boss/gov/run.ts", "src/worker/boss/gov/feeds.ts", "src/shared/boss/gov/kits.ts"]) {
       expect(readFileSync(f, "utf8")).not.toMatch(/resend\.com|postEmployeeMail|sendAsEmployee|gmail\.googleapis/i);
     }
+  });
+});
+
+describe("the sent email, as rendered", () => {
+  const DAY = 86_400_000, now = Date.UTC(2026, 11, 14, 13, 30);
+  const shift = (ms: number) => { const d = new Date(ms - 6 * 3600_000); return { m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay() }; };
+  const sender = { name: "Camille", from: "Camille <camille@example.test>", key: "x" };
+  const t = "https://boss.example/tap/gvTEST";
+  const html = (subject: string, layout: unknown, lane = "valerie") => (employeeMail(sender, govMail({ lane, kind: "digest", subject, body: JSON.stringify(layout), to: "v@example.test" }, "owner@example.test")!) as { html: string }).html;
+  const anchors = (h: string) => [...h.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => ({ url: m[1]!.replace(/&amp;/g, "&"), label: m[2]! }));
+  const card = { itemId: "c1", title: "Event tent rental", entityName: "Test Rentals", agency: "VETERANS AFFAIRS, DEPARTMENT OF", score: 80, valueCents: 1_850_000, dueAt: now + 18 * DAY, how: "a quote", why: ["Only small businesses may bid."], steps: [], url: "https://sam.gov/opp/abc/view", setAside: "SMALL" as const, summary: null, incumbent: null, price: null, taps: { yes: `${t}?do=yes`, no: `${t}?do=no`, ask: `${t}?do=ask` } };
+  const digest = composeDigest({ lane: "valerie", now, cards: [card], watch: [], dropped: [], entities: [], feeds: [], summarySkipped: null, stopLink: `${t}?do=stop` }, shift);
+
+  for (const lane of ["valerie", "sequoia"]) {
+    it(`${lane}: Yes, No, Ask and Stop are four separate buttons, each with its own label and its own tap`, () => {
+      const a = anchors(html(digest.subject, digest.layout, lane));
+      const tap = (d: string) => a.filter((x) => x.url === `${t}?do=${d}`);
+      for (const d of ["yes", "no", "ask", "stop"]) expect(tap(d), d).toHaveLength(1);
+      const labels = ["yes", "no", "ask", "stop"].map((d) => tap(d)[0]!.label);
+      expect(new Set(labels).size).toBe(4);
+      expect(labels[0]).toMatch(/yes/i);
+      expect(labels[1]).toMatch(/no/i);
+      expect(labels[2]).toMatch(/ask/i);
+      expect(labels[3]).toMatch(/stop/i);
+    });
+  }
+  it("the bid card is in the decision box with its money as a sentence; Stop sits apart, below every section", () => {
+    const h = html(digest.subject, digest.layout);
+    const yesAt = h.indexOf(`${t}?do=yes`), stopAt = h.indexOf(`${t}?do=stop`);
+    expect(yesAt).toBeGreaterThan(0);
+    expect(stopAt).toBeGreaterThan(h.indexOf("Getting ready"));
+    // Stop is a quiet underlined link, never a button the same weight as Yes and No.
+    const stopTag = h.slice(h.lastIndexOf("<a ", stopAt), h.indexOf(">", stopAt));
+    expect(stopTag).toMatch(/text-decoration:underline/);
+    expect(stopTag).not.toMatch(/border:1px solid/);
+    expect(h).toMatch(/about \$18,500\./);
+    expect(h).toContain("Department of Veterans Affairs");
+    expect(h.slice(0, yesAt)).toMatch(/week of December 14/);
+  });
+  it("the reminder and the Amber kit each carry their own labelled kit button", () => {
+    const r = reminderLayout({ title: "Event tent rental", agency: "NAVY", days: 1, dueAt: now + DAY, entityName: "Test Rentals", kitUrl: `${t}?do=kit`, noticeUrl: "https://sam.gov/opp/abc/view" }, shift);
+    expect(r.subject).toMatch(/tomorrow/);
+    expect(anchors(html(r.subject, r.layout)).map((x) => x.label)).toEqual(expect.arrayContaining(["Open my kit", "Read the notice"]));
+    const k = amberKitLayout({ entityName: "Test Rentals", month: "2027-02", kitUrl: `${t}?do=kit`, held: [] });
+    expect(k.layout.decide[0]!.title).toMatch(/February 28/);
+    expect(anchors(html(k.subject, k.layout)).find((x) => x.url === `${t}?do=kit`)?.label).toBe("Open my kit");
   });
 });

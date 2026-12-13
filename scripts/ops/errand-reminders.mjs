@@ -97,18 +97,24 @@ export async function hicksUpdateNotice(api, fetchImpl = fetch, senders = sender
 }
 
 /**
- * One gov digest email from Camille (owner, 12 Dec 2026: "camille do all"). Her lane is a Note in the owner
- * layout to her own address; Valerie's and Scooter's lanes go plain to the address set for their lane.
- * A recipient that names the brokerage is refused (panel Decision 14). Pure.
+ * One gov email from Camille (owner, 12 Dec 2026: "camille do all"). `row.body` is the layout as JSON
+ * (src/shared/boss/gov/core.ts GovLayout: the line saying who it is from, the decision with its buttons,
+ * the headed sections), laid out by the shared email layout at send time. Her lane is a Note in the owner
+ * layout to her own address; Valerie's and Scooter's lanes go to the address set for their lane. A
+ * recipient that names the brokerage is refused (panel Decision 14), and so is a body that is not a layout:
+ * nothing half-formed is sent. Pure.
  */
 export function govMail(row, ownerTo = OWNER_TO) {
   const to = row.lane === "sequoia" ? (row.to || ownerTo) : row.to;
   if (!to || /spry\.vc|spry\s+ventures|brokerage/i.test(String(to))) return null;
+  let layout;
+  try { layout = JSON.parse(String(row.body ?? "")); } catch { return null; }
+  if (!layout || typeof layout.happened !== "string" || !layout.happened.trim()) return null;
   if (row.lane === "sequoia") {
     const why = row.kind === "digest" ? "Your Monday contracts and grants digest. Nothing to do unless one is worth a Yes." : row.kind === "amber" ? "Your Amber Grant kit." : "A bid you said Yes to closes soon.";
-    return { to, subject: row.subject, text: row.body, owner: { layout: "note", why } };
+    return { to, subject: row.subject, layout, owner: { layout: "note", why } };
   }
-  return { to, subject: row.subject, text: row.body };
+  return { to, subject: row.subject, layout };
 }
 
 /**
@@ -131,7 +137,7 @@ export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor) {
   let sent = 0;
   for (const row of rows) {
     const mail = govMail(row);
-    if (!mail) { failed.push(`gov ${row.id} (no allowed recipient)`); continue; }
+    if (!mail) { failed.push(`gov ${row.id} (no allowed recipient, or the body is not a layout)`); continue; }
     const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}` });
     if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"})`); continue; }
     await api.post(`/gov/outbox/${row.id}/emailed`);
