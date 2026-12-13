@@ -1194,7 +1194,8 @@
       "trigger": "Composed by the Boss OS hourly tick; sent by GitHub Actions job-errand-reminders.yml (every 10 minutes)",
       "pause": "The Stop link at the bottom of each lane's email",
       "as_her": false,
-      "code": [{"repo": "boss-os", "paths": ["scripts/ops/errand-reminders.mjs", "src/worker/boss/gov/run.ts", "src/shared/boss/gov/core.ts", "src/shared/boss/gov/kits.ts"]}]
+      "code": [{"repo": "boss-os", "paths": ["scripts/ops/errand-reminders.mjs", "src/worker/boss/gov/run.ts", "src/shared/boss/gov/core.ts", "src/shared/boss/gov/kits.ts"]}],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mxlylted61er (claude seat) looked at /private/tmp/claude-501/s/781341175122/scratchpad/r12/digest.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email with 2 planned placeholder(s) excluded", "review": "sr_mxlylted61er"}
     },
     {
       "id": "gov-kit-reminder",
@@ -1225,7 +1226,8 @@
       "trigger": "Built by the Boss OS hourly tick; sent by GitHub Actions job-errand-reminders.yml (every 10 minutes)",
       "pause": "Turn off the Amber flag on the bidder record",
       "as_her": false,
-      "code": [{"repo": "boss-os", "paths": ["scripts/ops/errand-reminders.mjs", "src/worker/boss/gov/run.ts", "src/shared/boss/gov/core.ts", "src/shared/boss/gov/kits.ts"]}]
+      "code": [{"repo": "boss-os", "paths": ["scripts/ops/errand-reminders.mjs", "src/worker/boss/gov/run.ts", "src/shared/boss/gov/core.ts", "src/shared/boss/gov/kits.ts"]}],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mxlypbvcl9nu (claude seat) looked at /private/tmp/claude-501/s/781341175122/scratchpad/r14/amber.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email with 2 planned placeholder(s) excluded", "review": "sr_mxlypbvcl9nu"}
     },
     {
       "id": "wpv-forms-alarm", "business": "west-peek-ventures",

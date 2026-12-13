@@ -381,7 +381,7 @@ const poss = (name: string) => /s$/i.test(name) ? `${name}'` : `${name}'s`;
 const AMBER_RULES = "https://ambergrantsforwomen.com/grant-rules/";
 /** Its own application form (linked from the rules page, read 13 Dec 2026), so the reader can reach the real form without our link. */
 const AMBER_APPLY = "https://ambergrantsforwomen.com/get-an-amber-grant/apply-now/";
-const AMBER_AWARD = "Its rules page says judges choose three $15,000 grants each month, so entering does not guarantee one.";
+const AMBER_AWARD = "The Amber Grant rules say judges choose three $15,000 grants each month, so entering does not guarantee one.";
 const AMBER_NOT_US = "Camille and Sequoia Taylor are not part of the Amber Grant. Nothing is submitted or paid for you.";
 const PROVENANCE = "Every number here comes from the notice, SAM.gov or USAspending. Nothing is signed, certified or submitted for you.";
 
@@ -532,16 +532,16 @@ export function amberKitLayout(a: { entityName: string; month: string; kitUrl: s
   const held = a.held.length > 0;
   const n = a.answers ?? 0;
   return {
-    subject: held ? `Your Amber Grant kit for ${monthWords(a.month)} is on hold: ${a.entityName}` : `Your Amber Grant kit for ${monthWords(a.month)} is ready: ${a.entityName}`,
+    subject: held ? `Your Amber Grant kit for ${monthWords(a.month)} is on hold: ${a.entityName}` : `Amber Grant: apply by ${monthName(a.month)} ${lastDay(a.month)} (answers ready for ${a.entityName})`,
     layout: {
       ...(held
         ? opener(`Your Amber Grant kit for ${a.entityName} is on hold this month because ${a.held.join("; ")}.`, ME("grants"))
-        : opener(`Your ${monthName(a.month)} Amber Grant entry for ${a.entityName} is ready.`, `${ME("grants")}${n ? ` Your ${n} answer${n === 1 ? " is" : "s are"} on your kit page, each with a Copy button.` : ""}`)),
+        : opener(`Your ${n ? `${n} Amber Grant answer${n === 1 ? "" : "s"}` : `${monthName(a.month)} Amber Grant kit`} for ${a.entityName} ${n > 1 ? "are" : "is"} ready to paste.`, `${ME("grants")}${n ? " Each answer is on your kit page with a Copy button." : ""} Nothing is entered yet: you paste, pay and submit on the official form.`)),
       decideTitle: held ? "What is on hold" : "What you do", decide: [{
         title: held ? "See what is on hold and what I need" : `Apply by ${amberDeadline(a.month)}`,
         body: held
           ? "Your kit page shows what stopped it. Once that is fixed, the kit is written again."
-          : `Paste the answers into the official application form, pay the $15 entry fee on that form, and submit. ${AMBER_AWARD} It is open to businesses at least 50% women-owned in the US or Canada, and you told me yours qualifies.`,
+          : `Paste the answers into the official application form, pay the $15 entry fee on that form (the rules say it is non-refundable, whatever the outcome), and submit. ${AMBER_AWARD} It is open to businesses at least 50% women-owned in the US or Canada, and you told me yours qualifies.`,
         buttons: held ? [{ label: "See my kit", url: a.kitUrl }] : [{ label: "Open my kit", url: a.kitUrl }, { label: "Official application form", url: AMBER_APPLY }],
       }],
       sections: [], footer: AMBER_NOT_US, footerLinks: [{ label: "Read the Amber Grant rules", url: AMBER_RULES }, { label: "Stop these Amber Grant emails", url: a.stopUrl }],
