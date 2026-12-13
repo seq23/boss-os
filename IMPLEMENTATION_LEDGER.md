@@ -5706,7 +5706,7 @@ The scoped audit landing step now inspects `in_flight` PRs left by the
 `danielle/site-audit-*` lane. Only registered, policy-allowed repositories with
 non-draft green PRs reach the existing `~/bin/land` door. Client approval and
 owner approval holds remain enforced; merged PRs are recorded for remeasurement.
-`land-orphans` provides the same recovery over saved scoped findings. The queue
+The queue
 runner snapshots every pass before its findings are overwritten, and names PR
 blockers when all returned findings are blocked, preserving the stalled duty's
 exit 0. Other stalls retain their existing named stop.

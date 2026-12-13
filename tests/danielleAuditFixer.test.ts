@@ -19,8 +19,9 @@ import { mkdtempSync, writeFileSync, existsSync, readdirSync, rmSync, readFileSy
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fakeRun } from "./fixtures/settlePrs";
 // @ts-expect-error — plain .mjs with no types; the functions under test are the ones the runner calls.
-import { runVerdict, landAll, matchInFlight, landReason } from "../scripts/ops/site-audit-lib.mjs";
+import { runVerdict, settlePrs, matchInFlight } from "../scripts/ops/site-audit-lib.mjs";
 import { parseRepoCategories, isParkedRepo } from "../src/shared/boss/repos/categories.mjs";
 import { mayAutoFix, NO_AUTO_FIX_REPOS } from "../src/shared/boss/siteAudit/repoPolicy.mjs";
 
@@ -99,10 +100,10 @@ describe("client repo → report only, never a branch or a land", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  it("landAll never runs checks or land for a client repo, and a client_repo row is not red", () => {
+  it("settlePrs never runs checks or land for a client repo, and a client_repo row is not red", () => {
     const calls: string[][] = [];
     const payload = { findings: [{ disposition: "fixed_pr", repo: "sheila-bruce", pr_url: "https://github.com/x/y/pull/1" }] };
-    landAll(payload, { run: (c: string, a: string[]) => { calls.push([c, ...a]); return { status: 0, out: "" }; } });
+    settlePrs(payload, { run: (c: string, a: string[]) => { calls.push([c, ...a]); return { status: 0, out: "" }; } });
     expect(calls).toEqual([]);
     expect((payload.findings[0] as any).land).toBe("refused_policy");
 
@@ -152,12 +153,14 @@ describe("RULE 0: fixable defects surfaced with fixed=0 → RED", () => {
     expect(v.reasons[0]).toMatch(/^FIXABLE_LEFT_UNFIXED: Porchandparty901/);
   });
 
-  it("a landed fix makes it green; an unlanded PR is red; a row with no crawl is red", () => {
-    const landed = { disposition: "fixed_pr", repo: "WPP-llm", project: "Virtualagency-os", headline: "h", pr_url: "u", land: "landed", crawl };
+  it("a merged or waiting fix makes it green; a PR that is not ready is red; a row with no crawl is red", () => {
+    const landed = { disposition: "fixed_pr", repo: "WPP-llm", project: "Virtualagency-os", headline: "h", pr_url: "u", land: "already_merged", crawl };
     expect(runVerdict({ findings: [surfaced, landed] }).red).toBe(false);
+    expect(runVerdict({ findings: [surfaced, { ...landed, land: "waiting_hand_read" }] }).red).toBe(false);
+    expect(runVerdict({ findings: [{ ...landed, land: undefined }] }).red).toBe(true);
     const open = runVerdict({ findings: [{ ...landed, land: "checks_red" }] });
     expect(open.red).toBe(true);
-    expect(open.reasons[0]).toMatch(/^NOT_LANDED/);
+    expect(open.reasons[0]).toMatch(/^NOT_READY/);
     const uncrawled = runVerdict({ findings: [{ ...landed, crawl: undefined }] });
     expect(uncrawled.reasons.join("\n")).toMatch(/^NOT_CRAWLED/m);
   });
@@ -167,25 +170,25 @@ describe("RULE 0: fixable defects surfaced with fixed=0 → RED", () => {
   });
 });
 
-describe("landing: checks to green, then ~/bin/land", () => {
+describe("where a fix stands: checks to green, then land's own read-only --check", () => {
   const row = () => ({ disposition: "fixed_pr", repo: "WPP-llm", pr_url: "https://github.com/seq23/WPP-llm/pull/42", worktree: "/nonexistent" });
 
-  it("watches checks with --watch --fail-fast, then lands that PR number", () => {
-    const calls: string[][] = [];
+  it("watches checks with --watch --fail-fast, then asks land --check about that PR number", () => {
+    const t = fakeRun();
     const p = { findings: [row()] };
-    landAll(p, { landBin: "/bin/land-stub", run: (c: string, a: string[]) => { calls.push([c, ...a]); return { status: 0, out: "landed\n" }; } });
-    expect(calls[0]).toEqual(["timeout", "1800", "gh", "pr", "checks", "https://github.com/seq23/WPP-llm/pull/42", "--watch", "--fail-fast"]);
-    expect(calls[1]).toEqual(["timeout", "3600", "/bin/land-stub", "42"]);
-    expect((p.findings[0] as any).land).toBe("landed");
+    settlePrs(p, { landBin: "/bin/land-stub", parked: () => false, run: t.run });
+    expect(t.calls[0]!.argv).toEqual(["timeout", "1800", "gh", "pr", "checks", "https://github.com/seq23/WPP-llm/pull/42", "--watch", "--fail-fast"]);
+    expect(t.calls.at(-1)!.argv).toEqual(["timeout", "300", "/bin/land-stub", "--check", "42"]);
+    expect((p.findings[0] as any).land).toBe("waiting_hand_read");
   });
 
-  it("a red check is never landed, and the row says so", () => {
-    const calls: string[][] = [];
+  it("a red check is never called ready, and the row says so", () => {
+    const t = fakeRun({ checks: { status: 1, out: "build fail\n" } });
     const p = { findings: [row()] };
-    landAll(p, { run: (c: string, a: string[]) => { calls.push([c, ...a]); return { status: 1, out: "build fail\n" }; } });
-    expect(calls).toHaveLength(1);
+    settlePrs(p, { landBin: "/bin/land-stub", parked: () => false, run: t.run });
+    expect(t.of("/bin/land-stub")).toHaveLength(0);
     expect((p.findings[0] as any).land).toBe("checks_red");
-    expect(runVerdict(p).reasons.join("\n")).toMatch(/NOT_LANDED/);
+    expect(runVerdict(p).reasons.join("\n")).toMatch(/NOT_READY/);
   });
 });
 
@@ -300,51 +303,30 @@ describe("her own crawl supplies the URLs the Ahrefs mail never carries", () => 
  * found no CLOUDFLARE_API_TOKEN under launchd and the run said "land_refused"; boss-os #319 (fixing a
  * sprylabs-hpc-site brief) was landed from the sprylabs-hpc-site checkout and never found.
  */
-describe("landing tells the truth and lands from the PR's own repo", () => {
-  const WRANGLER = "✘ [ERROR] In a non-interactive environment, it's necessary to set a CLOUDFLARE_API_TOKEN environment variable for wrangler to work.\n🪵  Logs were written to \"/x/wrangler.log\"\n";
-  const stub = (state: string, calls: any[] = []) => (c: string, a: string[], cwd: string, env: any) => {
-    calls.push({ argv: [c, ...a], cwd, env });
-    if (a.includes("checks")) return { status: 0, out: "" };
-    if (a[0] === "pr" && a[1] === "view") return { status: 0, out: `${state}\n` };
-    return { status: 1, out: WRANGLER };
-  };
+describe("a fix is read from the PR's own repo", () => {
   const row = () => ({ disposition: "fixed_pr", repo: "sprylabs-hpc-site", project: "checklist:spryexecutiveos.com", headline: "b6", pr_url: "https://github.com/seq23/boss-os/pull/319", worktree: "/nonexistent", crawl: { pages_crawled: 1 } });
 
-  it("a merged PR whose deploy failed is 'merged, deploy failed: <reason>', never NOT_LANDED; an unmerged one stays land_refused", () => {
-    const merged = { findings: [row()] };
-    landAll(merged, { run: stub("MERGED"), parked: () => false, env: {} });
-    expect((merged.findings[0] as any).land).toBe("merged_deploy_failed");
-    expect((merged.findings[0] as any).land_detail).toMatch(/^merged, deploy failed: In a non-interactive environment/);
-    const v = runVerdict(merged).reasons.join("\n");
-    expect(v).toMatch(/^DEPLOY_FAILED: .*merged, deploy failed/m);
-    expect(v).not.toMatch(/NOT_LANDED/);
-    const open = { findings: [row()] };
-    landAll(open, { run: stub("OPEN"), parked: () => false, env: {} });
-    expect((open.findings[0] as any).land).toBe("land_refused");
-    expect(runVerdict(open).reasons.join("\n")).toMatch(/^NOT_LANDED/m);
-    expect(landReason(WRANGLER)).toMatch(/^In a non-interactive environment/);
-  });
-
-  it("lands from the PR's repo with the Cloudflare token in its environment", () => {
-    const calls: any[] = [];
+  it("land --check runs in the PR's repo, with no vault secret in its environment", () => {
+    const t = fakeRun();
     const prev = process.env.CLOUDFLARE_API_TOKEN;
     process.env.CLOUDFLARE_API_TOKEN = "test-token";
-    try { landAll({ findings: [row()] }, { run: stub("MERGED", calls), parked: () => false }); }
+    try { settlePrs({ findings: [row()] }, { run: t.run, parked: () => false, landBin: "/bin/land-stub", vault: new Set(["CLOUDFLARE_API_TOKEN"]) }); }
     finally { if (prev === undefined) delete process.env.CLOUDFLARE_API_TOKEN; else process.env.CLOUDFLARE_API_TOKEN = prev; }
-    const land = calls.find((c) => c.argv.includes("319") && !c.argv.includes("checks"));
+    const land = t.of("/bin/land-stub")[0]!;
     expect(land.cwd).toMatch(/\/boss-os$/);
     expect(land.cwd).not.toMatch(/sprylabs-hpc-site/);
-    expect(land.env.CLOUDFLARE_API_TOKEN).toBe("test-token");
+    expect(land.env.PATH).toBeTruthy();
+    expect(land.env.CLOUDFLARE_API_TOKEN).toBeUndefined();
   });
 
-  it("a parked repo (the brain's Repo categories) is never landed", () => {
+  it("a parked repo (the brain's Repo categories) is never read or called ready", () => {
     const cats = parseRepoCategories("## Repo categories\n**Mine**\n- A: alpha\n**Friends & clients**\n- F: pal\n- Parked indefinitely (her ruling): sleepy-site, other-sleepy\n**The system**\n- boss-os\n");
     expect(isParkedRepo("seq23/sleepy-site", cats)).toBe(true);
     expect(isParkedRepo("pal", cats)).toBe(false);
-    const calls: any[] = [];
+    const t = fakeRun();
     const p = { findings: [{ ...row(), repo: "sleepy-site", pr_url: "https://github.com/seq23/sleepy-site/pull/2" }] };
-    landAll(p, { run: stub("OPEN", calls), parked: (r: string) => isParkedRepo(r, cats), env: {} });
-    expect(calls).toEqual([]);
+    settlePrs(p, { run: t.run, parked: (r: string) => isParkedRepo(r, cats), env: {} });
+    expect(t.calls).toEqual([]);
     expect((p.findings[0] as any).land).toBe("refused_policy");
   });
 });

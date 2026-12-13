@@ -21,8 +21,9 @@ import { spawn } from "node:child_process";
 import { searchEvidenceGap, carriesAddress, queueEvidence, scopeSnapshot, findingItemId } from "../src/shared/boss/siteAudit/evidence.mjs";
 import { repoForDomain, domainOfRow, AUDITED_ELSEWHERE, DOMAIN_REPOS } from "../src/shared/boss/siteAudit/domainRepos.mjs";
 import { auditFindingAlerts } from "../src/shared/boss/siteAudit/todayAlerts.mjs";
+import { fakeRun } from "./fixtures/settlePrs";
 // @ts-expect-error — plain .mjs with no types; the functions under test are the ones the runner calls.
-import { landAll, landLines } from "../scripts/ops/site-audit-lib.mjs";
+import { settlePrs, prLines } from "../scripts/ops/site-audit-lib.mjs";
 import { loadSites } from "../src/shared/boss/searchReadiness/audit.mjs";
 
 const ROOT = join(__dirname, "..");
@@ -78,18 +79,18 @@ describe("no address crosses, but JSON-LD words do", () => {
   });
 });
 
-describe("one land per pull request, one LAND line per pull request", () => {
-  it("five rows on one PR are landed once and printed once", () => {
-    const calls: string[][] = [];
+describe("one read per pull request, one PR line per pull request", () => {
+  it("five rows on one PR are read once and printed once", () => {
+    const t = fakeRun();
     const pr = "https://github.com/seq23/boss-os/pull/151";
     const payload = { findings: [
       ...[1, 2, 3, 4, 5].map((n) => ({ disposition: "fixed_pr", repo: "boss-os", pr_url: pr, headline: `h${n}` })),
       { disposition: "fixed_pr", repo: "boss-os", pr_url: "https://github.com/seq23/boss-os/pull/152", headline: "other" },
     ] };
-    landAll(payload, { run: (c: string, a: string[]) => { calls.push([c, ...a]); return { status: 0, out: "LANDED" }; }, landBin: "/bin/land" });
-    expect(calls.filter((c) => c.includes("/bin/land"))).toHaveLength(2);
-    expect(payload.findings.every((f: any) => f.land === "landed")).toBe(true);
-    expect(landLines(payload)).toEqual([`LAND boss-os ${pr}: landed`, "LAND boss-os https://github.com/seq23/boss-os/pull/152: landed"]);
+    settlePrs(payload, { run: t.run, parked: () => false, landBin: "/test/land" });
+    expect(t.of("/test/land")).toHaveLength(2);
+    expect(payload.findings.every((f: any) => f.land === "waiting_hand_read")).toBe(true);
+    expect(prLines(payload)).toEqual([`PR boss-os ${pr}: waiting for the hand read`, "PR boss-os https://github.com/seq23/boss-os/pull/152: waiting for the hand read"]);
   });
 });
 
@@ -199,8 +200,11 @@ describe("ahrefs-audit-report.mjs delivers a queue pass and refuses a thin mailb
       return dir;
     };
     const before = posts.length;
-    const ok = await run(write([{ ...fix, pr_url: "https://github.com/seq23/boss-os/pull/318" }]), { SR_SCOPE_REPO: "local-guides-generator" });
+    const ok = await run(write([{ ...fix, pr_url: "https://github.com/seq23/boss-os/pull/318", land: "waiting_hand_read", land_detail: "green and complete" }]), { SR_SCOPE_REPO: "local-guides-generator" });
     expect(ok.code).toBe(0);
+    // The report says where the PR stands: finished work is never "NOT ready" (13 Dec 2026).
+    expect(ok.out).toMatch(/pull\/318 — WAITING for the hand read/);
+    expect(ok.out).not.toMatch(/NOT ready/);
     expect(posts.length).toBe(before + 1);
     expect(posts.at(-1).findings[0]).toMatchObject({ repo: "local-guides-generator", mapped_by: "grid_manifest", fix_repo: "boss-os", pr_url: "https://github.com/seq23/boss-os/pull/318" });
     // Negative: a repo that is not the PR's own is never rewritten; it still stops as unmapped.

@@ -36,11 +36,11 @@ STATUS="$STATE_DIR/fix-status.json"
 # (nextFixStatus, audit.mjs), so the Monday email sums real numbers even when it reads mid-run.
 write_status() {
   node -e '
-    const [status, started, fixed, left, prot, noRepo, done] = process.argv.slice(1);
+    const [status, started, fixed, left, prot, noRepo, done, waiting] = process.argv.slice(1);
     import(process.cwd() + "/src/shared/boss/searchReadiness/audit.mjs").then(async (m) => {
       const fs = await import("node:fs");
       let prev = null; try { prev = JSON.parse(fs.readFileSync(status, "utf8")); } catch {}
-      const next = m.nextFixStatus(prev, { started: +started, fixed: +fixed, left: +left, protectedLeft: +prot, noRepo: +noRepo, done: done === "1" });
+      const next = m.nextFixStatus(prev, { started: +started, fixed: +fixed, left: +left, protectedLeft: +prot, noRepo: +noRepo, waiting: +waiting || 0, done: done === "1" });
       fs.writeFileSync(status, JSON.stringify(next, null, 2));
       if (next.line) console.log(next.line);
     });' "$STATUS" "$@"
@@ -236,7 +236,7 @@ main() {
   P="$(plan)" || { say "NAMED STOP [NO_QUEUE] the audit left no fix queue to plan from"; report_stop NO_QUEUE "the audit left no fix queue to plan from."; rm -f "$MARK" "$STATE_DIR/retry-after"; exit 3; }
   START="$(echo "$P" | grep '^QUEUE' | field workable)"; START="${START:-0}"
   say "queue: $(echo "$P" | grep '^QUEUE')"
-  LEFT="$START"; STALLED=0; ROUND=0; REFUSED=0
+  LEFT="$START"; STALLED=0; ROUND=0; REFUSED=0; WAITING=0; WAIT_PRS=""
   for ROUND in $(seq 1 "$MAX_ROUNDS"); do
     # One pass per CHUNK (at most 10 briefs of one repo), so no pass runs out of turns before it lands.
     CHUNKS="$(echo "$P" | awk '/^CHUNK /{print $2" "$3" "$4}')"
@@ -274,20 +274,31 @@ main() {
     audit
     P="$(plan)" || break
     LEFT="$(echo "$P" | grep '^QUEUE' | field workable)"; LEFT="${LEFT:-$BEFORE}"
-    say "after round $ROUND: $LEFT workable left (was $BEFORE)"
+    # A FINISHED FIX STAYS IN THE QUEUE UNTIL ITS PR IS LANDED (the live site still has the defect), so the briefs whose
+    # PR waits for the hand read are counted and named apart from what is left to do (13 Dec 2026).
+    WAIT_LINE="$(node --input-type=module -e '
+      import {readdirSync,readFileSync} from "node:fs";
+      import {isWaiting,waitingPrs} from "./src/shared/boss/searchReadiness/orphanPr.mjs";
+      const dir=process.argv[1];
+      const rows=readdirSync(dir).filter(f=>f.endsWith(".json")).flatMap(f=>JSON.parse(readFileSync(`${dir}/${f}`,"utf8")));
+      console.log(`${Math.min(rows.filter(isWaiting).length,+process.argv[2])}\t${waitingPrs(rows).join(", ")}`);
+    ' "$STATE_DIR/round-rows" "$LEFT")" || say "NOTE [WAITING_UNREAD] could not read which fixes wait for the hand read; the rows are in $STATE_DIR/round-rows"
+    WAITING="$(printf '%s' "$WAIT_LINE" | cut -f1)"; WAITING="${WAITING:-0}"; WAIT_PRS="$(printf '%s' "$WAIT_LINE" | cut -f2-)"
+    say "after round $ROUND: $LEFT workable left (was $BEFORE), $WAITING of them fixed and waiting for the hand read"
     # The run in progress is on the status file too, so a morning read mid-run says the real number.
-    write_status "$START" "$(( START - LEFT ))" "$LEFT" 0 0 0
+    write_status "$START" "$(( START - LEFT ))" "$LEFT" 0 0 0 "$WAITING"
     if [ "$NET_HIT" -gt 0 ]; then
       say "round $ROUND: $NET_HIT pass(es) lost the network or hit a usage limit; that is not \"fixed nothing\", so the next round re-runs them"
       continue
     fi
-    if [ "$LEFT" -ge "$BEFORE" ]; then
+    # Everything left is finished and waiting: another round has nothing to work.
+    if [ "$LEFT" -ge "$BEFORE" ] || { [ "$WAITING" -gt 0 ] && [ "$WAITING" -ge "$LEFT" ]; }; then
       STALLED=1
       # WHY IT FIXED NOTHING, NAMED (7 Nov 2026): "CODE<TAB>SENTENCE" from fixedNothingCause, empty
       # for a genuine stall. Open PRs still blocking -> SR_BLOCKED_BY_OPEN_PRS; every fix merged but the
       # live host not yet republished -> SR_AWAITING_HOST_PUBLISH (her Open Loops note, never a repair);
-      # a fixed PR a named land gate refused -> SR_LAND_GATE_UNMET (17 Nov 2026, NOT_CLICKED_THROUGH;
-      # 25 Nov 2026, land's review gate, which landAll names REVIEW_CLASS_MISSING / REVIEW_PASS_MISSING).
+      # a fixed PR a named gate refused -> SR_LAND_GATE_UNMET (17 and 25 Nov 2026); every fix green and
+      # complete -> SR_WAITING_HAND_READ (13 Dec 2026), which is the round's work done: no stop, no repair.
       CAUSE="$(node --input-type=module -e '
         import {readdirSync,readFileSync} from "node:fs";
         import {fixedNothingCause} from "./src/shared/boss/searchReadiness/orphanPr.mjs";
@@ -299,6 +310,7 @@ main() {
       if [ "$CAUSE_CODE" = SR_BLOCKED_BY_OPEN_PRS ]; then say "round $ROUND blocked by open PRs: $BLOCKERS";
       elif [ "$CAUSE_CODE" = SR_AWAITING_HOST_PUBLISH ]; then say "round $ROUND: $BLOCKERS";
       elif [ "$CAUSE_CODE" = SR_LAND_GATE_UNMET ]; then say "round $ROUND: the fixes are made but a land gate refused them: $BLOCKERS";
+      elif [ "$CAUSE_CODE" = SR_WAITING_HAND_READ ]; then say "round $ROUND: the fixes are finished and wait for the hand read: $BLOCKERS";
       else say "round $ROUND fixed nothing; stopping until tomorrow rather than spinning"; fi
       break
     fi
@@ -307,10 +319,10 @@ main() {
   Q="$(echo "$P" | grep '^QUEUE')"
   PROT="$(echo "$Q" | field protected)"; NOREPO="$(echo "$Q" | field no_repo)"
   FIXED=$(( START - LEFT )); [ "$FIXED" -ge 0 ] || FIXED=0
-  write_status "$START" "$FIXED" "$LEFT" "${PROT:-0}" "${NOREPO:-0}" 1 | tee -a "$LOG"
-  say "SR-QUEUE-COMPLETE: started=$START fixed=$FIXED left=$LEFT protected=${PROT:-0} no_repo=${NOREPO:-0}"
+  write_status "$START" "$FIXED" "$LEFT" "${PROT:-0}" "${NOREPO:-0}" 1 "$WAITING" | tee -a "$LOG"
+  say "SR-QUEUE-COMPLETE: started=$START fixed=$FIXED left=$LEFT waiting=$WAITING protected=${PROT:-0} no_repo=${NOREPO:-0}"
   # The census line duty-run.sh reads (no line = NOTE [NO_OUTPUT_LINE], counted below the floor).
-  echo "OUTPUT $FIXED search fixes live" | tee -a "$LOG"
+  echo "OUTPUT $FIXED search fixes live, $WAITING waiting for the hand read" | tee -a "$LOG"
   # A REFUSED COMMAND IS NEVER A QUIET END (23 Nov 2026). The worker's allow list refused it, the
   # model worked around it, and a stalled or finished queue ended 0 with nobody told. Named, on
   # Danielle's repair desk, non-zero, whatever the queue says: the list is fixed, not waited out.
@@ -325,6 +337,14 @@ main() {
   if [ "$LEFT" -gt 0 ]; then
     if [ "$STALLED" -eq 1 ]; then CODE=SR_QUEUE_STALLED; WHY="round $ROUND fixed nothing"; else CODE=SR_ROUNDS_SPENT; WHY="all $MAX_ROUNDS rounds ran"; fi
     if [ "$STALLED" -eq 1 ] && [ -n "${CAUSE_CODE:-}" ]; then CODE="$CAUSE_CODE"; WHY="$BLOCKERS"; fi
+    # FINISHED WORK IS NOT A STOP (13 Dec 2026): the coordinator hand-reads and lands it (the 06:25 list names every
+    # waiting PR), so nothing goes on Danielle's repair desk and the run ended well.
+    if [ "$CODE" = SR_WAITING_HAND_READ ]; then
+      say "$WAITING of the $LEFT briefs left are fixed; their pull requests wait for the hand read: $WAIT_PRS. Nothing stalled and nothing was refused."
+      rm -f "$MARK" "$STATE_DIR/retry-after"
+      exit 0
+    fi
+    [ "$WAITING" -eq 0 ] || WHY="$WHY; $WAITING of them fixed and waiting for the hand read"
     say "NAMED STOP [$CODE] $LEFT workable briefs left ($WHY; $FIXED fixed of $START). See $LOG."
     report_stop "$CODE" "$LEFT workable briefs left ($WHY; $FIXED fixed of $START)."
     rm -f "$MARK" "$STATE_DIR/retry-after"

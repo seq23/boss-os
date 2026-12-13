@@ -20,17 +20,13 @@
 # Running before the batch lands would grade last week's crawl and open PRs for findings already
 # fixed, which is how an automated fixer teaches its owner to stop reading it.
 #
-# IT LANDS WHAT IT FIXES, THROUGH ~/bin/land AND NOTHING ELSE. This header used to say "IT MERGES
-# NOTHING. She merges." That was wrong about her, and it was changed on her word: owner, 16 Oct 2026,
-# "fix danielle's job so she can actually fix things". Her standing rules already said merge green
-# PRs without asking (14 Sep), merge and deploy are ONE action through ~/bin/land (18 Sep), nothing
-# waits on the owner (25 Sep), and repairs found in passing need no yes. A fixer that opens PRs and
-# leaves them for her is a fixer whose every fix waits on her. So after the pass, every `fixed_pr`
-# row goes through `site-audit-lib.mjs land`: `timeout 1800 gh pr checks <pr> --watch --fail-fast`,
-# then `~/bin/land <pr>`, which refuses rather than guesses (not green, head moved, main red),
-# watches main to a terminal state and deploys. No bare merge, no workflow dispatch, no deploy call
-# lives here — `validate:audit-fixer` fails the build if one appears. Client repos are never
-# branched at all (repoPolicy.mjs).
+# IT LANDS NOTHING; IT LEAVES EVERY FIX READY FOR THE HAND READ (13 Dec 2026). It landed its own fixes through
+# ~/bin/land from 16 Oct until land began to ask for the expert's, buyer's and lawyer's read (11 Dec 2026), which
+# only the person landing a PR can give. After the pass every `fixed_pr` row goes through `site-audit-lib.mjs prs`:
+# `timeout 1800 gh pr checks <pr> --watch --fail-fast`, then land's own read-only `~/bin/land --check <pr>`. Green
+# and complete is `waiting_hand_read`, named in the report and the verdict; anything else is the next pass's work.
+# No merge, workflow dispatch or deploy lives here — `validate:audit-fixer` fails the build if one appears. Client
+# repos are never branched at all (repoPolicy.mjs).
 #
 # WHY THE 15 AND 16 OCT PASSES FIXED NOTHING, AND WHAT CHANGED. projects=24 fixed=0 surfaced=10,
 # then projects=10 fixed=0 surfaced=9 off_limits=1. Every finding was surfaced because (a) the mail
@@ -43,7 +39,7 @@
 #
 # RULE 0: this script may not exit 0 having done nothing. Either it read the audits and reported, or
 # it exits non-zero with a NAMED reason. A quiet week is a report of one row saying so, never silence.
-# And a pass that surfaced fixable defects with fixed=0, or opened a PR that did not land, exits RED
+# And a pass that surfaced fixable defects with fixed=0, or opened a PR that is not ready, exits RED
 # with each reason named (`site-audit-lib.mjs verdict`, exit 12).
 
 set -uo pipefail
@@ -254,10 +250,22 @@ For EACH, before anything else: cut your worktree as usual, then \`git fetch ori
 git reset --hard origin/<its branch>\` inside \$WT, merge origin/main BY HAND (resolve every conflict
 yourself; never a union script), review the diff, keep only correct at-source fixes, finish what is
 half done, run the repo's validators until green, push to THAT branch, \`gh pr ready <pr>\`, and
-record every brief it covers as \`fixed_pr\` with that PR's \`pr_url\` so the runner lands it. On a
+record every brief it covers as \`fixed_pr\` with that PR's \`pr_url\` so the runner reads where it stands. On a
 client_approval site a new post goes to the site's approval queue; fixes land (section client_draft). Never record
 \`in_flight\` against one of these PRs, and never open a second PR for the same briefs. If one is
 genuinely superseded (its fix is already on main), close it with a one-line reason instead.
+
+$PROMPT_TEXT"
+  fi
+  # FINISHED WORK IS NOT REDONE (13 Dec 2026). A green, complete PR waits for the hand read; a push from a later
+  # pass would move its head under the reader.
+  if printf '%s\n' "$OWN_OPEN" | grep -q '^OWN_WAITING '; then
+    say "own PRs waiting for the hand read, left alone: $(printf '%s\n' "$OWN_OPEN" | grep -c '^OWN_WAITING ')"
+    PROMPT_TEXT="## ALREADY FINISHED: THESE PULL REQUESTS WAIT FOR THE HAND READ
+
+Green and complete, from an earlier pass of yours. Do not push to, change, close or duplicate them. Record every
+brief one of them covers as \`in_flight\` with that PR's \`pr_url\`:
+$(printf '%s\n' "$OWN_OPEN" | grep '^OWN_WAITING ' | sed 's/^OWN_WAITING /- /')
 
 $PROMPT_TEXT"
   fi
@@ -434,12 +442,9 @@ ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
 node "$REPO/scripts/ops/site-audit-lib.mjs" finish "$OUT_DIR/findings.json" 2>&1 | tee -a "$RUN_LOG"
 [ "${PIPESTATUS[0]}" -eq 0 ] || say "NAMED STOP [FINISH_FAILED] the runner's crawl step failed; rows without a crawl stay NOT_CRAWLED."
 
-# LAND EVERY FIX. Deterministic, not left to the model: checks to green, then ~/bin/land.
-# Under the vault (7 Nov 2026): a land's post-merge steps run wrangler (p-n-p's D1 check, boss-os's
-# deploy), and under launchd there is no interactive login, so p-n-p #201/#202 and boss-os #318 merged
-# and were then recorded "land_refused" for a missing CLOUDFLARE_API_TOKEN. landAll hands ~/bin/land
-# only the Cloudflare names (envForRepoRun), never the rest of the vault.
-(cd "$REPO" && npm run --silent vault:run -- node "$REPO/scripts/ops/site-audit-lib.mjs" land "$OUT_DIR/findings.json") 2>&1 | tee -a "$RUN_LOG" | grep '^LAND ' || true
+# WHERE EVERY FIX STANDS. Deterministic, not left to the model: checks to green, then land's read-only
+# --check. Nothing is merged here: a green, complete PR waits for the hand read (header).
+node "$REPO/scripts/ops/site-audit-lib.mjs" prs "$OUT_DIR/findings.json" 2>&1 | tee -a "$RUN_LOG" | grep '^PR ' || true
 
 # Report even when the pass's verdict is red. Delivery and repair are separate claims; check both
 # before exiting so a completed pass whose report never arrived cannot quietly succeed.
@@ -452,7 +457,7 @@ else
   say "NAMED STOP [NO_REPO] $REPO — the pass ran; Boss OS was not told."
 fi
 
-# RULE 0, THE VERDICT. Fixable defects left with fixed=0, a PR that did not land, a row with no
+# RULE 0, THE VERDICT. Fixable defects left with fixed=0, a PR that is not ready, a row with no
 # crawl behind it: RED, every reason named.
 node "$REPO/scripts/ops/site-audit-lib.mjs" verdict "$OUT_DIR/findings.json" 2>&1 | tee -a "$RUN_LOG"
 VERDICT_RC=${PIPESTATUS[0]}

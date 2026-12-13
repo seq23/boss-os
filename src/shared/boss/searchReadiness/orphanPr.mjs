@@ -97,9 +97,17 @@ export function blockedStopSentence(rows) {
 }
 
 const PR_URL = /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/;
-const DONE_LANDS = ['already_merged', 'landed'];
 
-/** The land outcomes that are a named gate refusing a finished fix, never a stall. */
+/**
+ * GREEN, COMPLETE, AND WAITING FOR THE HAND READ (13 Dec 2026). The lane lands nothing: land asks for the
+ * expert's, buyer's and lawyer's read, which only the person landing can give. One state for one fact, written
+ * by settlePrs; it is neither a refusal nor a stall wherever rows are counted.
+ */
+export const WAITING = 'waiting_hand_read';
+export const isWaiting = (r) => r?.land === WAITING;
+export const waitingPrs = (rows) => [...new Set(rows.filter(r => isWaiting(r) && r.pr_url).map(r => r.pr_url))];
+
+/** The outcomes that are a named gate refusing a finished fix, never a stall. */
 export const GATE_LANDS = Object.freeze(['land_refused', 'clickthrough_failed', 'held_owner_approval', 'held_client_approval']);
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g;
@@ -107,28 +115,30 @@ const namedStop = (detail) => /NAMED STOP \[([A-Z0-9_]+)\]/.exec(String(detail ?
 
 /**
  * THE STOP ONE ROW RECORDS (rebuilt 25 Nov 2026). Each row carries the stop written where it happened:
- * landAll writes every land outcome (`land`, and a NAMED STOP in `land_detail` for land's gates,
- * including its review gate: REVIEW_CLASS_MISSING / REVIEW_PASS_MISSING), orphanVerdict the reason an
+ * settlePrs writes where every PR stands (`land`, and land's own NAMED STOP in `land_detail` for a description
+ * line it still asks for: REVIEW_CLASS_UNDECLARED, FORMS_UNDECLARED, …), orphanVerdict the reason an
  * open PR is blocked, policy a row it refused before any PR existed. This reads that record; it never
  * guesses from the round's shape. Kinds:
  *  - 'skip'    the lane refused it by policy and there is no PR: nothing to land, so no evidence;
  *  - 'gate'    a finished fix a named land gate refused (`code` names it; a land_refused counts only
  *              when land's refusal was named: a red check or a network blip is not a gate);
  *  - 'open'    an in-flight PR still open and blocked (`line` says by what);
- *  - 'merged'  an in-flight PR already merged or landed (the fix is on main);
- *  - 'landed'  a PR this round fixed and landed;
+ *  - 'waiting' a PR that is green and complete and waits for the hand read;
+ *  - 'merged'  an in-flight PR already merged (the fix is on main);
+ *  - 'landed'  a PR this round fixed and a person already landed;
  *  - 'unexplained' anything else, which keeps the round a genuine stall.
  */
 export function rowStop(r) {
   const hasPr = PR_URL.test(r.pr_url ?? '');
   if (r.disposition === 'in_flight' && !hasPr && r.land === 'blocked' && /^refused_policy/.test(String(r.land_detail ?? ''))) return { kind: 'skip' };
   if (!['fixed_pr', 'in_flight'].includes(r.disposition) || !hasPr) return { kind: 'unexplained' };
+  if (isWaiting(r)) return { kind: 'waiting' };
   if (r.disposition === 'fixed_pr') {
-    if (DONE_LANDS.includes(r.land)) return { kind: 'landed' };
+    if (r.land === 'already_merged') return { kind: 'landed' };
     const code = GATE_LANDS.includes(r.land) ? (namedStop(r.land_detail) || (r.land === 'land_refused' ? '' : r.land)) : '';
     return code ? { kind: 'gate', code } : { kind: 'unexplained' };
   }
-  if (DONE_LANDS.includes(r.land)) return { kind: 'merged' };
+  if (r.land === 'already_merged') return { kind: 'merged' };
   if (r.land === 'blocked') return { kind: 'open', line: `${r.pr_url}: ${r.land_detail ?? 'unverified PR'}` };
   return { kind: 'unexplained' };
 }
@@ -141,6 +151,7 @@ export function rowStop(r) {
  *  - any row unexplained, or no row left -> { code: '', sentence: '' }: a genuine SR_QUEUE_STALLED;
  *  - a gate refused a finished fix (every other row landed, merged or open) -> SR_LAND_GATE_UNMET,
  *    each PR and its gate named (17 Nov detoxdenver NOT_CLICKED_THROUGH; 25 Nov REVIEW_CLASS_MISSING);
+ *  - PRs waiting for the hand read, nothing gated or blocked -> SR_WAITING_HAND_READ: the round's work is done;
  *  - a fixed PR landed and nothing gated -> '' (the land worked; why the brief stayed is not a stop);
  *  - an open PR blocked (the rest merged) -> SR_BLOCKED_BY_OPEN_PRS (9 Nov);
  *  - every PR merged -> SR_AWAITING_HOST_PUBLISH (7 Nov: Lovable had not republished heygetonmylevel).
@@ -151,8 +162,9 @@ export function fixedNothingCause(rows) {
   if (!stops.length || stops.some(x => x.s.kind === 'unexplained')) return none;
   const of = (kind) => stops.filter(x => x.s.kind === kind);
   if (of('gate').length) return { code: 'SR_LAND_GATE_UNMET', sentence: [...new Set(of('gate').map(x => `${x.r.pr_url} refused by ${x.s.code}`))].join('; ') };
+  if (of('open').length && !of('landed').length) return { code: 'SR_BLOCKED_BY_OPEN_PRS', sentence: [...new Set(of('open').map(x => x.s.line))].join('; ') };
+  if (of('waiting').length && !of('open').length) return { code: 'SR_WAITING_HAND_READ', sentence: waitingPrs(rows).join(', ') };
   if (of('landed').length) return none;
-  if (of('open').length) return { code: 'SR_BLOCKED_BY_OPEN_PRS', sentence: [...new Set(of('open').map(x => x.s.line))].join('; ') };
   const prs = [...new Set(stops.map(x => x.r.pr_url))];
   const repos = [...new Set(stops.map(x => String(x.r.repo ?? '').split('/').pop()).filter(Boolean))];
   return {

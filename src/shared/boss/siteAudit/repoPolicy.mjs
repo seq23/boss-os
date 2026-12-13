@@ -90,8 +90,8 @@ export function whyNoAutoFix(repo) {
  * What the fixer is allowed to have done with a finding.
  *
  * `fixed_pr` is the only one that means a repository was changed, and it is the only one the route
- * refuses for a forbidden repo. Since 16 Oct 2026 a `fixed_pr` is LANDED by the runner through
- * `~/bin/land` and carries `land` on the row; one that did not land turns the run red.
+ * refuses for a forbidden repo. The runner writes where its PR stands on the row
+ * as `land`: green and complete is `waiting_hand_read`, a finished fix; one that is not ready turns the run red.
  *
  *   surfaced     a defect HER OWN CRAWL confirmed in a fixable repo and did not fix — RED if fixed=0
  *   off_limits   a repo on the list for a reason other than being a client's (none today)
