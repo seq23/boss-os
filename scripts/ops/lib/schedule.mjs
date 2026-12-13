@@ -325,6 +325,14 @@ export function launchdProblems(m, jobs) {
 /** The labels rows name that this set of jobs does not hold. */
 export const missingLabels = (m, jobs) => [...rowsByLabel(m).keys()].filter((l) => !(l in jobs));
 
+export const PAUSED_LIST = path.join(homedir(), ".config", "paused-jobs.tsv");
+
+/** Read the Mac's paused list, or return null if it cannot be read. */
+export function readPausedList(file = PAUSED_LIST) {
+  try { return parsePausedList(readFileSync(file, "utf8")); }
+  catch { return null; }
+}
+
 /**
  * ~/.config/paused-jobs.tsv (the one paused list, ~/bin/paused-jobs) → Map<label, { until, why }>. Pure.
  * null text (the file could not be read) → null, so the caller says so instead of passing.
@@ -619,12 +627,15 @@ export function outputProblems(m) {
   return out;
 }
 
-/** The duty floors a migration writes: `UPDATE standing_duties SET output_metric = …, output_floor = … WHERE id = '…'`. Pure. */
+/** Apply the migration's full floor declarations and later metric-only renames in order. Pure. */
 export function migrationFloors(sql) {
   const out = new Map();
-  const re = /UPDATE standing_duties SET output_metric = (NULL|'(?:[^']|'')*'), output_floor = (\d+), output_runs = (\d+), output_reason = (NULL|'(?:[^']|'')*'),[^;]*? WHERE id = '([a-z0-9_]+)';/g;
+  const re = /UPDATE standing_duties SET output_metric = (NULL|'(?:[^']|'')*')(?:, output_floor = (\d+), output_runs = (\d+), output_reason = (NULL|'(?:[^']|'')*'),[^;]*?)? WHERE id = '([a-z0-9_]+)';/g;
   const str = (v) => (v === "NULL" ? null : v.slice(1, -1).replace(/''/g, "'"));
-  for (const m of String(sql ?? "").matchAll(re)) out.set(m[5], { metric: str(m[1]), floor: Number(m[2]), runs: Number(m[3]), reason: str(m[4]) });
+  for (const [, metric, floor, runs, reason, id] of String(sql ?? "").matchAll(re)) {
+    const rule = floor === undefined ? out.get(id) : { floor: Number(floor), runs: Number(runs), reason: str(reason) };
+    if (rule) out.set(id, { ...rule, metric: str(metric) });
+  }
   return out;
 }
 

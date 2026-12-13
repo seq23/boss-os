@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DUTY_WINDOW_MS, classify, dutyFailures, lastStop, main, redRows, scrub, sectionLines, stopSentence } from "../scripts/ops/red-jobs.mjs";
+import { DUTY_WINDOW_MS, classify, dutyFailures, lastStop, main as runRedJobs, redRows, scrub, sectionLines, stopSentence } from "../scripts/ops/red-jobs.mjs";
 import { MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
@@ -15,6 +15,7 @@ const LIST = [
   "-\t1\tcom.apple.something",
 ].join("\n");
 const T = 1_764_800_000_000;
+const main: typeof runRedJobs = (options) => runRedJobs({ paused: () => new Map(), ...options });
 const CLEAN = async () => [{ local_job: "risk-watch.mjs", duty_id: "duty_risk_watch", outcome: "ok", finished_at: T, reason: null }];
 const LOGS: Record<string, { path: string; mtime: number; tail: string }[]> = {
   "com.seq.boss-ahrefs-audit": [{ path: "/x/ahrefs.log", mtime: T, tail: "[22:24:12] NAMED STOP [AI_USAGE_EXHAUSTED] every runner is out of usage; it says to try again at 11:27 PM.\nSALVAGE NONE" }],
@@ -183,6 +184,41 @@ describe("red jobs read Boss OS duty failures (4 Dec 2026 redo plan: not just th
     expect(written!.lines.filter((l) => /Ahrefs|ahrefs/.test(l.text))).toHaveLength(1);
     expect(written!.lines.some((l) => l.text.startsWith("Risk watch stopped on its last run"))).toBe(true);
     expect(out.at(-1)).toBe("OUTPUT 5 red jobs (3 broken, 2 stopped by name, 2 idle; 3 from Boss OS duties)");
+  });
+
+  it("logs held jobs and leaves their previous Mac and duty failures out of the census and section", async () => {
+    const out: string[] = [];
+    let section: { lines: { job?: string }[] } | undefined;
+    const held = new Map([
+      ["com.seq.boss-t2r-groups", { until: "manual", why: "owner pause" }],
+      ["com.seq.boss-risk-watch", { until: "2026-12-20", why: "waiting on review" }],
+    ]);
+    const rc = await main({ list: () => LIST, logs: (label) => LOGS[label] ?? [], duties: async () => RUNS,
+      manifest: () => MANIFEST, now: NOW, paused: () => held, log: (line) => out.push(line),
+      write: (_name, data) => { section = data; } });
+
+    expect(rc).toBe(0);
+    expect(out.filter((line) => line.startsWith("HELD "))).toEqual([
+      "HELD com.seq.boss-t2r-groups manual owner pause",
+      "HELD com.seq.boss-risk-watch 2026-12-20 waiting on review",
+    ]);
+    expect(out.find((line) => line.startsWith("OUTPUT "))).toMatch(/^OUTPUT 3 red jobs \(2 broken, 1 stopped by name, 2 idle; 2 from Boss OS duties\)/);
+    expect(section?.lines.map((line) => line.job).filter(Boolean)).toEqual([
+      "com.seq.boss-killed", "duty:duty_ledger_hunt", "com.seq.boss-ahrefs-audit",
+    ]);
+  });
+
+  it("names an unreadable paused list while still completing the sweep", async () => {
+    const out: string[] = [];
+    const writes: string[] = [];
+    const rc = await main({ list: () => LIST, logs: () => [], duties: CLEAN, paused: () => null,
+      log: (line) => out.push(line), write: (name) => writes.push(name) });
+
+    expect(rc).toBe(0);
+    expect(out.some((line) => line.startsWith("NOTE [PAUSED_LIST_UNREAD]"))).toBe(true);
+    expect(out.some((line) => line.startsWith("HELD "))).toBe(false);
+    expect(out.some((line) => /^OUTPUT 4 red jobs\b/.test(line))).toBe(true);
+    expect(writes).toEqual(["red_jobs"]);
   });
 
   it("outage: Boss OS unreachable still writes the Mac's half, says the duties were not read first, and exits 3", async () => {
