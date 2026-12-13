@@ -723,7 +723,7 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   // eleven headings of one bullet each read as a generated report).
   const loneAt = (list, i) => typeof list[i] === "string" && typeof list[i - 1] === "object" && list[i - 1] !== null && (i + 1 >= list.length || typeof list[i + 1] !== "string");
   const detailLines = (list, cutNote) => (list.length || cutNote ? ["", `${boxTitle}:`, ...list.map((d, i) => (typeof d === "string" ? (/^\d+\. /.test(d) ? `  ${d}` : loneAt(list, i) && !(cutNote && i === list.length - 1) ? d : `- ${d}`) : `${d.heading}`)), ...(cutNote ? [`- ${cutNote}`] : [])] : []);
-  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, ...(detailsFirst ? detailLines(list, cutNote) : []), "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...(detailsFirst ? [] : detailLines(list, cutNote)), "", ...(foot ? [foot, ""] : []), ...(footLinks.length ? [...footLinks.map((l) => `${l.label}: ${l.url}`), ""] : []), `— ${name}`, ...(ps ? ["", ps] : [])]
+  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, ...(detailsFirst ? detailLines(list, cutNote) : []), "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...(detailsFirst ? [] : detailLines(list, cutNote)), "", ...(footLinks.length ? [`— ${name}`, ""] : []), ...(foot ? [foot, ""] : []), ...(footLinks.length ? footLinks.map((l) => `${l.label}: ${l.url}`) : [`— ${name}`]), ...(ps ? ["", ps] : [])]
     .join("\n").replace(/\n{3,}/g, "\n\n");
 
   /*
@@ -795,10 +795,13 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
     + (after && after !== first ? `<p style="margin:14px 2px">${linkify(after)}</p>` : "")
     + sectionList.map(sectionHtml).join("")
     + (detailsFirst ? "" : detailHtml)
+    // With footer links (a way out such as Stop) the letter is signed first and the small print comes last
+    // (round-8 review sr_mxlxl8uoy3kq); other emails keep their order.
+    + (footLinks.length ? `<p style="margin:16px 2px 0">— ${esc(name)}</p>` : "")
     + (foot ? `<p style="margin:16px 2px 0;font-size:13px;color:${C.muted}">${linkify(foot)}</p>` : "")
     // One footer link per line: two joined by " · " wrapped mid-line at 390 px (round-7 review sr_mxlffx9sq24i).
     + footLinks.map((l, i) => `<p style="margin:${i ? 0 : 4}px 2px 0;font-size:13px;color:${C.muted}"><a href="${esc(l.url)}" ${TEXT_LINK}>${esc(l.label)}</a></p>`).join("")
-    + `<p style="margin:12px 2px 0">— ${esc(name)}</p>`
+    + (footLinks.length ? "" : `<p style="margin:12px 2px 0">— ${esc(name)}</p>`)
     + (ps ? `<p style="margin:14px 2px 0;font-size:12px;color:${C.muted}">${esc(ps)}</p>` : ""),
   );
 

@@ -146,7 +146,7 @@ describe("the sent email, as rendered", () => {
     expect(stopTag).not.toMatch(/border:1px solid/);
     expect(h).toMatch(/about \$18,500\./);
     const priced = composeDigest({ lane: "valerie", now, cards: [{ ...card, price: "2 past awards.", typicalCents: 1_420_000 }], watch: [], dropped: [], entities: [], feeds: [], summarySkipped: null, stopLink: `${t}?do=stop` }, shift);
-    expect(priced.layout.decide[0]!.details!.join(" ")).toMatch(/below this notice's \$18,500/);
+    expect(priced.layout.decide[0]!.details!.join(" ")).toMatch(/below the \$18,500 on this notice/);
     expect(h).toContain("Department of Veterans Affairs");
     expect(h.slice(0, yesAt)).toMatch(/week of December 14/);
   });
@@ -158,7 +158,10 @@ describe("the sent email, as rendered", () => {
   });
   it("a price comparison from a few past awards states the facts and gives no pricing advice", () => {
     const priced = (typicalCents: number) => composeDigest({ lane: "valerie", now, cards: [{ ...card, price: "4 past awards.", typicalCents }], watch: [], dropped: [], entities: [], feeds: [], summarySkipped: null, stopLink: `${t}?do=stop` }, shift).layout.decide[0]!.details!.find((x) => x.startsWith("Past prices"))!;
-    for (const cents of [1_420_000, 2_400_000]) expect(priced(cents)).not.toMatch(/\bso\b|quote nearer|in line with|on the low side|should|consider/i);
+    for (const cents of [1_420_000, 2_400_000]) {
+      expect(priced(cents)).not.toMatch(/quote (?:near|nearer|around|at)\b|in line with|on the low side|likely to (?:compete|win)|you should/i);
+      expect(priced(cents)).toMatch(/rough guide/); // and it says how little a few awards are worth
+    }
   });
   it("the news is line 1 on its own; who is writing comes just under it, and the Amber emails say grants, not bids", () => {
     const k = amberKitLayout({ entityName: "Test Rentals", month: "2027-02", kitUrl: `${t}?do=kit`, held: [] });

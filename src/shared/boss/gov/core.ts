@@ -414,14 +414,13 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
     const worth = c.valueCents === null ? "The notice posts no dollar amount." : `The notice puts it at about ${money(c.valueCents)}.`;
     return {
       title: `${c.title}, ${agencyWords(c.agency)}`,
-      body: [`Bid as ${c.entityName}. ${worth} ${due}`, c.summary ?? ""].filter(Boolean).join(" "),
+      body: [`Bid as ${c.entityName}. ${worth} ${due}`, c.summary ?? "", "Say Yes and I'll build your copy-paste kit. You send it yourself."].filter(Boolean).join(" "),
       details: [
         ...c.why,
         ...(c.incumbent ? [`Who has this work now: ${c.incumbent}.`] : []),
-        // Facts only: a handful of past awards is too few to advise a price on (round-7 review), so the line compares and stops.
-        ...(c.price ? [`Past prices: ${c.price}${c.typicalCents && c.valueCents ? (c.typicalCents < c.valueCents ? ` That is below this notice's ${money(c.valueCents)}.` : c.typicalCents > c.valueCents ? ` That is above this notice's ${money(c.valueCents)}.` : ` That matches this notice's amount.`) : ""}`] : []),
+        // Facts and what they are worth, never a price to quote: a handful of past awards is too few to advise on (round-7 review).
+        ...(c.price ? [`Past prices: ${c.price}${c.typicalCents && c.valueCents ? `${c.typicalCents < c.valueCents ? ` That is below the ${money(c.valueCents)} on this notice.` : c.typicalCents > c.valueCents ? ` That is above the ${money(c.valueCents)} on this notice.` : ` That matches the amount on this notice.`} So few past awards are a rough guide only; the price is yours to set.` : ""}`] : []),
         ...c.steps,
-        "Tap Yes and I'll build your copy-paste kit; you send it yourself, from your own email or the agency's portal. Ask Camille opens a page where you type a question about this notice, and my answer shows there.",
       ],
       buttons: [
         { label: "Yes, build my kit", url: c.taps.yes },
@@ -514,11 +513,11 @@ export function amberConfirmLayout(a: { entityName: string; month: string; yesUr
       ...opener(`One question before I write your ${monthName(a.month)} Amber Grant kit for ${a.entityName}.`, ME("grants")),
       decideTitle: `Amber Grant · closes ${monthName(a.month)} ${lastDay(a.month)}`, decide: [{
         title: `Is ${a.entityName} still at least half owned by women?`,
-        body: `The Amber Grant is for businesses at least half owned by women, in the US or Canada. If that is still true, tap Yes, confirm on the page that opens, and your copy-paste kit comes by email. This month's grant closes at ${amberDeadline(a.month)}. If it isn't, tap No: I won't write a kit this month, and I'll ask again next month.`,
-        buttons: [{ label: "Yes, write my kit", url: a.yesUrl }, { label: "No, not this month", url: a.noUrl }],
+        body: `The Amber Grant is for businesses at least half owned by women, in the US or Canada. If that is still true, tap Yes, confirm on the page that opens, and your copy-paste kit comes by email. This month's grant closes at ${amberDeadline(a.month)}. If it isn't, tap No and these Amber Grant emails stop.`,
+        buttons: [{ label: "Yes, write my kit", url: a.yesUrl }, { label: "No, not anymore", url: a.noUrl }],
       }],
       sections: [],
-      footer: `Nothing is submitted to the Amber Grant or paid for you: you apply yourself, and the $15 application fee is yours to pay.`,
+      footer: `You get this once a month because Sequoia Taylor set up Amber Grant kits for ${a.entityName}. Nothing is submitted to the Amber Grant or paid for you: you apply yourself, and the $15 application fee is yours to pay.`,
     },
   };
 }

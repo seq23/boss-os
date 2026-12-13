@@ -266,7 +266,7 @@ describe("Amber kits", () => {
     expect(held.refused.join(" ")).toMatch(/too close to last month/);
   });
 
-  it("Valerie's No: a GET only confirms; the POST records not this month, no kit is written, and next month asks again", async () => {
+  it("Valerie's No: a GET only confirms; the POST records not eligible, no kit is written, and the monthly check stops", async () => {
     await env.DB.prepare(`INSERT INTO gov_entities (id, lane, name, facts_json, updated_at) VALUES ('kers', 'valerie', 'Kers Test', ?, 0)`).bind(JSON.stringify({ about: "Event rentals.", amber: { eligible: true } })).run();
     const d = deps(net(), ok);
     await runGovDigest(env as any, AMBER_DAY, d);
@@ -282,7 +282,7 @@ describe("Amber kits", () => {
     expect(await env.DB.prepare(`SELECT status, kit_json FROM gov_cards WHERE id = ?`).bind(card.id).first<any>()).toEqual({ status: "no", kit_json: null });
     expect(await outbox("amber-kit:kers:2026-12")).toBeNull();
     await runGovDigest(env as any, Date.UTC(2027, 0, 15, 14, 0), deps(net(), ok));
-    expect(await outbox("amber-confirm:kers:2027-01")).not.toBeNull();
+    expect(await outbox("amber-confirm:kers:2027-01")).toBeNull();
   });
 
   it("out of free allowance: no kit is written and the next tick retries", async () => {

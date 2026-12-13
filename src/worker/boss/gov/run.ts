@@ -14,7 +14,7 @@
  *   4. TAPS (`/tap/gv…`, routes/lpTap.ts): Yes builds the paste-only quote kit and sets T-3 / T-1
  *      reminders; No records a reason chip; Ask gets Camille's answer; Stop pauses a lane. On a reminder,
  *      Already sent / Not bidding record the answer and cancel the reminder still to come; on Valerie's Amber
- *      check, No records "not this month" and no kit is written. A GET never acts.
+ *      check, No records "not eligible", writes no kit and ends the monthly check. A GET never acts.
  *
  * Nothing here sends to an agency or a prime, fills a browser, signs, certifies or pays.
  */
@@ -473,11 +473,18 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
   const d = deps ?? depsFor(env);
 
   if (action === "no" && card.kind === "amber") {
-    // Not this month: no kit is written. The bidder record keeps amber.eligible, so next month's check still asks.
+    // No longer eligible: no kit is written, and the bidder record's amber.eligible goes false, so the monthly
+    // check stops (round-8 review: a No that is asked again every month has no way out).
     const set = await db.prepare(`UPDATE gov_cards SET status = 'no', reason = 'not_eligible', decided_at = ? WHERE id = ? AND status = 'open'`).bind(now, card.id).run();
     if (!set.meta.changes) return govTapGet(c, token);
+    const row = await db.prepare(`SELECT facts_json FROM gov_entities WHERE id = ?`).bind(card.entity_id).first<{ facts_json: string }>();
+    if (row) {
+      const facts = json<Record<string, any>>(row.facts_json, {});
+      facts.amber = { ...(facts.amber ?? {}), eligible: false };
+      await db.prepare(`UPDATE gov_entities SET facts_json = ?, updated_at = ? WHERE id = ?`).bind(JSON.stringify(facts), now, card.entity_id).run();
+    }
     await audit(db, { actor: "owner", lane: "ops", entityType: "gov_cards", entityId: card.id, action: "gov_amber_declined", detail: { month: card.week } });
-    return c.html(page("Saved", "No Amber kit this month. Camille asks again next month."));
+    return c.html(page("Saved", "No Amber Grant kit, and no more Amber Grant emails. If that changes, tell Sequoia."));
   }
 
   if (action === "no" && card.kind === "bid") {
