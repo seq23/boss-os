@@ -1209,7 +1209,8 @@
       "trigger": "Set by the Yes tap; sent by GitHub Actions job-errand-reminders.yml (every 10 minutes)",
       "pause": "Only sent after a Yes; no Yes, no reminder",
       "as_her": false,
-      "code": [{"repo": "boss-os", "paths": ["scripts/ops/errand-reminders.mjs", "src/worker/boss/gov/run.ts", "src/shared/boss/gov/core.ts", "src/shared/boss/gov/kits.ts"]}]
+      "code": [{"repo": "boss-os", "paths": ["scripts/ops/errand-reminders.mjs", "src/worker/boss/gov/run.ts", "src/shared/boss/gov/core.ts", "src/shared/boss/gov/kits.ts"]}],
+      "ship_ready": {"pass": "Ship-ready: PASS — boss-os ship-review sr_mxlxrzkvpefs (claude seat) looked at /private/tmp/claude-501/s/781341175122/scratchpad/r9/reminder.html as an email as it renders in the inbox on a phone (390 px) and on a laptop (1280 px) (2 captures: phone-390-light.png, laptop-1280-light.png), judged as email with 2 planned placeholder(s) excluded", "review": "sr_mxlxrzkvpefs"}
     },
     {
       "id": "gov-amber-kit",

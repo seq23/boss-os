@@ -383,7 +383,7 @@ const AMBER_RULES = "https://ambergrantsforwomen.com/grant-rules/";
 const AMBER_APPLY = "https://ambergrantsforwomen.com/get-an-amber-grant/apply-now/";
 const AMBER_AWARD = "Its rules page says judges choose three $15,000 grants each month, so entering does not guarantee one.";
 const AMBER_NOT_US = "Camille and Sequoia Taylor are not part of the Amber Grant. Nothing is submitted or paid for you.";
-const PROVENANCE = "Every number here comes from the notice or USAspending. Nothing is signed, certified or submitted for you.";
+const PROVENANCE = "Every number here comes from the notice, SAM.gov or USAspending. Nothing is signed, certified or submitted for you.";
 
 /** One lane's Monday email: who it is from and which week, the verdict, the bids with their taps, then the headed sections. */
 export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subject: string; verdict: string; layout: GovLayout } {
