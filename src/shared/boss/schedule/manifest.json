@@ -8185,7 +8185,9 @@
         ]
       },
       "output": {
+        "metric": "encrypted backups written",
         "floor": 1,
+        "runs": 1,
         "reason": "Every backup run writes one encrypted file and prints OUTPUT 1; a night with no file fails the run, and the morning watch fails if the newest backup is over 26 hours old."
       }
     },
