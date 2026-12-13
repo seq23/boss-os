@@ -288,7 +288,7 @@ const CONTENT_EXCEPTIONS = new Map([
     {
       why: "Reads complete brokerage threads to find new buy and sell interest.",
       invariants: [
-        [(src) => /const MAILBOX = /.test(src) && /sub: MAILBOX/.test(src),
+        [(src) => /sub: brokerageMailbox\(\),/.test(src) && !/sub: (?!brokerageMailbox\(\),)/.test(src),
          "it must impersonate the mailbox named in the JWT"],
         [(src) => /gmail\.readonly/.test(src) && !/gmail\.send|gmail\.compose|gmail\.modify|mail\.google\.com/.test(src),
          "it must hold only the read-only mail scope"],

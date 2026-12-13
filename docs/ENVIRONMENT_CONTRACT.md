@@ -6,7 +6,10 @@ PRESENT / MISSING / UNPROVEN (UNPROVEN = cannot be confirmed without credentials
 
 | Variable | Secret? | Phase first required | Consumed by | Status |
 |---|---|---|---|---|
-| `BOSS_EXTRA_OWNER_SENDERS` | yes (vault / Worker secret) | Boss intake (optional) | `isOwner`, Worker intake via `bossMount`, Mac Node callers via environment | UNPROVEN live — coordinator supplies the value |
+| `BOSS_NOTIFY_TO` | yes (vault, boss-os Worker, GitHub `reviewed-main`) | #815 | her personal Gmail: where her mail goes, who can make an errand | `npm run settings:check` |
+| `BOSS_EXTRA_OWNER_SENDERS` | yes (vault, boss-os Worker) | #815 | the whole list of who may instruct Boss OS, at least three addresses; empty = nobody | `npm run settings:check` |
+| `BROKERAGE_MAILBOX` | yes (vault, boss-os Worker, GitHub `reviewed-main`) | #815 | the one spry.vc mailbox: read-only jobs, letter drafts, calendars | `npm run settings:check` |
+| `BOSS_SIDE_INBOX` | yes (vault, boss-os Worker, mail fan-out Worker) | #815 | the side-accounts inbox: Monique's test sends, the Industry Guides fan-out | `npm run settings:check` |
 | `WP_OS_ENV` | no | P1 | worker runtime (`local`/`preview`/`production`) | PRESENT (wrangler.toml) |
 | `CLOUDFLARE_ACCOUNT_ID` | no | P1 (remote only) | wrangler/deploy | MISSING — CREDENTIAL GATE |
 | `CLOUDFLARE_API_TOKEN` | yes (vault) | P1 (remote only) / `vault:sync:cloudflare` | wrangler, Cloudflare API | MISSING — CREDENTIAL GATE |

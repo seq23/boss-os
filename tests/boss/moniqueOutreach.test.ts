@@ -474,7 +474,7 @@ describe("the tick", () => {
     for (let i = 0; i < 15; i++) await addProspect("time2read", `p${i}@school${i}.example`);
     const g = fakeGmail();
     const r = await runOutreachTick(await tickEnv(), TUESDAY_10AM, g.fetchImpl);
-    const real = g.sends.filter((s) => !s.to.startsWith("cryptoclearr"));
+    const real = g.sends.filter((s) => s.to !== testRecipients()[0]);
     expect(real.length).toBeGreaterThan(0);
     expect(real.length).toBeLessThanOrEqual(10);
     expect(real.every((s) => s.from === "st@time-2-read.com")).toBe(true);
@@ -485,7 +485,7 @@ describe("the tick", () => {
     expect(JSON.parse(await (await env.VAULT.get(history.object_key))!.text()).raw).toBe(real[0]!.raw);
     // Run the rest of the day: the cap holds at 10.
     for (let h = 1; h <= 7; h++) await runOutreachTick(await tickEnv(), TUESDAY_10AM + h * 3_600_000, g.fetchImpl);
-    expect(g.sends.filter((s) => !s.to.startsWith("cryptoclearr")).length).toBe(10);
+    expect(g.sends.filter((s) => s.to !== testRecipients()[0]).length).toBe(10);
   });
 
   it("four emails at most, whatever a catalog holds; emails 3 and 4 only after she approves their words (R-EML-04, 6 Nov 2026)", async () => {
@@ -538,15 +538,15 @@ describe("the tick", () => {
     await addProspect("time2read", "a@school.example");
     const noDkim = fakeGmail({ dns: { "google._domainkey.time-2-read.com": ["v=DKIM1; p="] } });
     const r = await runOutreachTick(await tickEnv(), TUESDAY_10AM, noDkim.fetchImpl);
-    expect(noDkim.sends.filter((s) => !s.to.startsWith("cryptoclearr"))).toHaveLength(0);
+    expect(noDkim.sends.filter((s) => s.to !== testRecipients()[0])).toHaveLength(0);
     expect(r.refused.time2read).toMatch(/time-2-read\.com mail authentication is incomplete: the Google DKIM key/);
     const down = fakeGmail({ dnsFails: true });
     const r2 = await runOutreachTick(await tickEnv(), TUESDAY_10AM, down.fetchImpl);
-    expect(down.sends.filter((s) => !s.to.startsWith("cryptoclearr"))).toHaveLength(0);
+    expect(down.sends.filter((s) => s.to !== testRecipients()[0])).toHaveLength(0);
     expect(r2.refused.time2read).toMatch(/could not be checked/);
     const ok = fakeGmail();
     await runOutreachTick(await tickEnv(), TUESDAY_10AM, ok.fetchImpl);
-    expect(ok.sends.filter((s) => !s.to.startsWith("cryptoclearr")).length).toBe(1);
+    expect(ok.sends.filter((s) => s.to !== testRecipients()[0]).length).toBe(1);
   });
 
   it("the kill switch stops every send", async () => {
@@ -936,7 +936,7 @@ describe("Memphis Senior Care Homes: the seat decides the pitch", () => {
     }) as typeof fetch;
   }
 
-  const realSends = (g: { sends: { to: string; raw: string }[] }) => g.sends.filter((s) => !s.to.startsWith("cryptoclearr"));
+  const realSends = (g: { sends: { to: string; raw: string }[] }) => g.sends.filter((s) => s.to !== testRecipients()[0]);
   const subjectOf = (raw: string) => /^Subject: (.+)$/m.exec(raw)?.[1]?.trim() ?? "";
   const plainOf = (raw: string) => {
     const m = /Content-Type: text\/plain; charset="UTF-8"\r\nContent-Transfer-Encoding: base64\r\n\r\n([\s\S]*?)\r\n--/.exec(raw);

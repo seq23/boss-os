@@ -77,7 +77,7 @@ describe.each([BOSS_INTAKE_MAILBOX, SIMONE_MAILBOX])("extra owners writing to %s
       expect(String(arrival?.why), from).toContain("NAMED STOP [SETTING_MISSING] BOSS_EXTRA_OWNER_SENDERS");
       expect(String(arrival?.why), from).not.toContain("@");
       const row = await env.DB.prepare("SELECT object_key FROM boss_inbound_mail WHERE id = ?").bind(result.mailId).first<{ object_key: string }>();
-      expect(await env.VAULT.get(row!.object_key), from).not.toBeNull();
+      expect(await env.VAULT.head(row!.object_key), from).not.toBeNull();
     }
   });
 
