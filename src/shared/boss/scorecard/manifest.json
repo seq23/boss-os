@@ -2526,6 +2526,14 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "wkys-db-backup": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-search-console-evidence": {
+      "kind": "system",
+      "why": "A read-only measurement for the site; it has no customer result of its own."
+    },
     "wkys-vendor-prices-check": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
