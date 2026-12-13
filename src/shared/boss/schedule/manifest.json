@@ -612,6 +612,7 @@
     "growth-director": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "existing", "evidence": "Noelle source reads"}, "handled": {"count": "existing", "evidence": "Noelle operating report"}},
     "growth-director-watch": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
     "growth-scoreboard": {"owner": "Noelle", "kind": "plumbing"},
+    "gov-digest": {"owner": "Camille", "kind": "plumbing", "call": "runGovDigest"},
     "hicks-quarterly-update": {"owner": "Camille", "kind": "plumbing", "call": "runHicksUpdate"},
     "housekeeping": {"owner": "Kendra", "kind": "plumbing"},
     "howweknow-backfill": {"owner": "Noelle", "kind": "plumbing"},
@@ -7053,6 +7054,37 @@
       "output": {
         "floor": 0,
         "reason": "Acts only when there is something to act on; Kendra sets a floor once it prints an OUTPUT line."
+      }
+    },
+    {
+      "id": "gov-digest",
+      "name": "Contracts and grants digest (Camille)",
+      "what": "Camille scans SAM.gov and NYC City Record each morning from 5:00, sends each lane its Monday digest from 7:00 (free Gemini only, pricing in code), and builds the Amber Grant kits from the 15th, ready by the 20th. The hourly tick decides the times in Central.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "cloudflare",
+      "slots": [
+        "daily 05:00",
+        "mon 07:00"
+      ],
+      "emails": true,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": "wrangler.toml",
+        "crons": [
+          "0 * * * *"
+        ],
+        "ticks": {
+          "wrangler.toml": [
+            "hourly :00"
+          ]
+        }
+      },
+      "output": {
+        "metric": "digests composed",
+        "floor": 1,
+        "runs": 1
       }
     },
     {

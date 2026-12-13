@@ -72,6 +72,7 @@ import { reapSilentRuns } from "./backends/reap";
 import { newId } from "./lib/id";
 import { lpTap } from "./routes/lpTap"; // boss fix L
 import { hicksUpdateRoutes, runHicksUpdate } from "./clients/hicksUpdate";
+import { govRoutes, runGovDigest, logGovFailure } from "./gov/run";
 import { morning } from "./routes/morning";
 import { pnpOutreach } from "./routes/pnpOutreach";
 import { t2rGroups } from "./routes/t2rGroups";
@@ -299,6 +300,8 @@ app.route("/api/decisions", decisions);
 app.route("/api/alarms", alarms);
 // The Hicks quarterly website update: the notice the errand-reminders tick sends her, and its config.
 app.route("/api/clients/hicks-update", hicksUpdateRoutes);
+// Camille's Monday contracts and grants digest: the outbox the errand-reminders tick sends, lanes, bidder records.
+app.route("/api/gov", govRoutes);
 //
 // === end Her jobs ===
 
@@ -468,6 +471,8 @@ export async function runDuties(env: Env, now = Date.now()): Promise<void> {
   await runHicksUpdate(env, now).catch((err) => logEvent(env.DB, {
     level: "warn", scope: "cron", event: "hicks_update_failed", detail: { message: err instanceof Error ? err.message : String(err) },
   }).catch(() => {}));
+  // Camille's contracts and grants digest (scan daily from 05:00, digest Mondays from 07:00 Central, Amber from the 15th).
+  await runGovDigest(env, now).catch((err) => logGovFailure(env, err));
 }
 
 /**

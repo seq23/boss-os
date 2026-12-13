@@ -28,6 +28,7 @@ import { isAncestralToken, markAncestralHourDone, reminderByToken } from "../spi
 import { inviteGate, sendInvite } from "../lp/schedule";
 import { isScorecardToken, scorecardTapGet, scorecardTapPost } from "./scorecard";
 import { isHicksToken, hicksTapGet, hicksTapPost } from "../clients/hicksUpdate";
+import { isGovToken, govTapGet, govTapPost } from "../gov/run";
 import { sendLpNudge, skipLpNudge } from "../lp/nudge";
 import { isInviteToken, inviteTapGet, inviteTapPost } from "../invitations/tap";
 import { DROP_TOKEN_RE, dropByToken, dropTapLabel } from "./morning";
@@ -83,6 +84,7 @@ lpTap.get("/:token", async (c) => {
   if (isInviteToken(c.req.param("token"))) return inviteTapGet(c, c.req.param("token"));
   // The Hicks quarterly update: Approve · Change the words · Skip (clients/hicksUpdate.ts).
   if (isHicksToken(c.req.param("token"))) return hicksTapGet(c, c.req.param("token"));
+  if (isGovToken(c.req.param("token"))) return govTapGet(c, c.req.param("token"));
   // The Scorecard's "Restart it" (owner ruling, 1 Nov 2026). A GET never acts: it posts itself.
   if (isScorecardToken(c.req.param("token"))) return scorecardTapGet(c, c.req.param("token"));
   // Simone's Send / Change / Try again on a draft she wrote for a person (commands/tap.ts).
@@ -145,6 +147,7 @@ lpTap.post("/:token", async (c) => {
   }
   if (isInviteToken(c.req.param("token"))) return inviteTapPost(c, c.req.param("token"));
   if (isHicksToken(c.req.param("token"))) return hicksTapPost(c, c.req.param("token"));
+  if (isGovToken(c.req.param("token"))) return govTapPost(c, c.req.param("token"));
   if (isScorecardToken(c.req.param("token"))) return scorecardTapPost(c, c.req.param("token"));
   if (isCommandToken(c.req.param("token"))) return commandTapPost(c, c.req.param("token"));
   if (isAncestralToken(c.req.param("token"))) {
