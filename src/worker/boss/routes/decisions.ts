@@ -15,6 +15,7 @@
  * Behind the same session as the rest of /api/boss (index.ts; no route here is skipped). Simone's tools and
  * Noelle's notices write through `recordDecision` inside the Worker.
  */
+import { saveRewriteReason } from "../rewriteReasons/store";
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
@@ -138,6 +139,15 @@ decisions.post("/:id/answer", async (c) => {
     ).bind(newId("olp"), loop.title, loop.finish_line, loop.next_step, loop.owner, dayOf(now, undefined, 1), loop.business, now, now, loop.title),
   ]);
   if (!r[0]?.meta.changes) throw conflict("You already answered this one");
+  // 3. Her pull-back feeds the agent's next round (migration 0412): her change or undo, with her words, for the agent
+  // that decided (its employee id when the name is on the roster) and the decision's business.
+  const agent = await c.env.DB.prepare(`SELECT id FROM employees WHERE lower(name) = lower(?) LIMIT 1`).bind(d.by)
+    .first<{ id: string }>().catch(() => null);
+  await saveRewriteReason(c.env.DB, {
+    agent: agent?.id ?? d.by, business: d.business === "all" ? null : d.business, surface: "decided_for_you", itemId: id,
+    kind: a.answer === "undo" ? "undo" : "change",
+    note: `${a.answer === "undo" ? "Undid" : "Changed"} your decision "${d.what}"${a.text ? `: ${a.text}` : ""}`,
+  }, now);
   return ok(c, { decision: await c.env.DB.prepare(`SELECT * FROM decision WHERE id = ?`).bind(id).first(), brain: slug, loop_opened: Boolean(r[1]?.meta.changes) });
 });
 

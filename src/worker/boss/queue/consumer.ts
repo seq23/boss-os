@@ -4,6 +4,7 @@ import { roleFor, CODEX_LIMIT_WAITS, afterCodexLimit, jobClassOf, routeOrder, CO
 import { isPlanSpent } from "../backends/spent";
 import { getBackend } from "../backends/registry";
 import { brainBlockFor } from "../brains/store";
+import { rewriteReasonsBlock } from "../rewriteReasons/store";
 import type { Env, TaskMessage } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
@@ -870,6 +871,13 @@ export async function buildPromptParts(env: Env, task: any, input: Record<string
    * try/catch, for the same reason as the notices. `validate:service-rules` proves this call runs.
    */
   const practices = await practicesBlock(env.DB);
+  /*
+   * HER RECENT CORRECTIONS OF THIS EMPLOYEE'S WORK (overhaul task 23, migration 0412), for the business the task names
+   * (or only the ones naming none). Private lines stay only for her Claude seat, inside a confidential span the router
+   * and dispatch cut again. Not in a try/catch: a run never goes on quietly without what she already corrected.
+   */
+  const business = typeof input.business === "string" && input.business.trim() ? input.business.trim() : null;
+  const reasons = await rewriteReasonsBlock(env.DB, task?.employee_id ?? null, business, opts.backendId === CLAUDE_SEAT);
   const due = input.due && typeof input.due === "object" ? dueLine(input.due as { due_at: string; due_words: string }) : null;
   const deadline = due ? `DEADLINE: this is ${due}. Say in your reply if anything could make it late.\n\n` : "";
   const context = typeof input.simone_handoff === "string" && typeof input.untrusted_context === "string"
@@ -877,7 +885,7 @@ export async function buildPromptParts(env: Env, task: any, input: Record<string
     : "";
 
   return {
-    firmContext: [brain, notices, practices].filter(Boolean).join("\n\n"),
+    firmContext: [brain, notices, practices, reasons].filter(Boolean).join("\n\n"),
     instruction: `${deadline}${await buildInstruction(env, task, input)}${context}`,
   };
 }

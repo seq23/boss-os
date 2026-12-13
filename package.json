@@ -105,6 +105,7 @@
     "browser": "node scripts/ops/browser.mjs",
     "browser:where": "node scripts/ops/browser.mjs where",
     "browser:signin": "node scripts/ops/browser.mjs signin",
+    "research-tools:install": "node scripts/ops/research-tools-install.mjs",
     "browser:read": "node scripts/ops/browser.mjs read",
     "clickthrough": "node scripts/ops/clickthrough.mjs",
     "kdp:browser": "node scripts/ops/kdp-browser.mjs",

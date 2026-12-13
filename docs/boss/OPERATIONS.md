@@ -1299,3 +1299,25 @@ call and are skipped by name; West Peek keys (`WP_*`) are kept out of Boss OS's 
 A paid key reading free, a dead key, a mapped key missing from the vault or an AI key in the vault not on the
 map is ONE notice for her (from Toni). A new AI key goes on the map in the same PR (the test fails otherwise).
 
+## Her rewrite reasons (12 Dec 2026)
+
+Overhaul task 23 ("save her rewrite reasons"): every reason she gives when she corrects an agent's work is kept in one
+store, `owner_rewrite_reasons` (migration 0412), and read into that agent's next prompt for that business, so she never
+corrects the same thing twice. Rules: `src/shared/boss/rewriteReasons/reasons.mjs`; writer and reader:
+`src/worker/boss/rewriteReasons/store.ts`. Pinned by `tests/boss/rewriteReasons.test.ts`.
+
+1. **Written where her words arrive**: Simone's draft Change / Try again with a note (`commands/run.ts` `redraft`), a note
+   on any approval of an agent's task (`approvals/decide.ts`; the buyer-letter send-back goes through it), her Change or
+   Undo on Decided for you, the pull-back (`routes/decisions.ts`), and a duty draft's `changes:` or hold
+   (`duties/mailLane.ts`). The same note on the same item is one row; a reason that cannot be saved is logged
+   `NAMED STOP [REWRITE_REASON_UNSAVED]` and never blocks her decision.
+2. **Read by the next round**: `buildPromptParts` (every employee prompt, cloud and Mac dispatch) for the task's
+   `business` (or reasons naming none), Simone's claim (every business) and Simone's next drafts (`commands/tick`,
+   that draft's brand). The last 90 days, newest 12.
+3. **Private lines fail closed**: a reason is private when it came from an LP, prospect or buyer surface, from the
+   brokerage, the fund, WKYS or Time-2-Read, or when its business is unknown; decided by where it came from, never its
+   words. In a prompt it sits inside a confidential span (cut at `routeCompletion`, `dispatchRunForTask` and
+   `/backends/claim`) and is left out entirely unless the run is for her Claude seat (Simone: her Mac's run only).
+
+Simone's research tools (`research_last30days`, `video_notes`) are in `docs/boss/SIMONE_COS_TOOLS.md`; install or
+re-pin with `npm run research-tools:install` (a new pin needs a new read of the tool's code).

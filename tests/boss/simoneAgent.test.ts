@@ -1389,3 +1389,21 @@ it("refuses Simone's browser on a run from mail that was never verified as the o
   expect(claimed.id).toBe(forged);
   expect(await simoneTool(env, { id: forged, lease: claimed.lease, tool: "browse", task: "{}" })).toEqual({ ok: false, code: "BROWSE_NOT_AUTHORIZED" });
 });
+
+it("lets Simone's research tools run for a run the owner started (task 28, 11 Dec 2026)", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const id = await fileSimoneMessage(env, { ...request, body: "What are people saying about standing desks this month?" });
+  const { lease } = (await claimSimone(env))!;
+  expect(await simoneTool(env, { id, lease, tool: "research_last30days", task: "standing desks" })).toEqual({ ok: true });
+  expect(await simoneTool(env, { id, lease, tool: "video_notes", task: "https://youtu.be/AAAAAAAAAAA" })).toEqual({ ok: true });
+});
+
+it("refuses Simone's research tools on a run from mail that was never verified as the owner's", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const forged = await fileSimoneMessage(env, { source: "boss_inbound_mail", mail_id: "mail_not_verified", subject: "Research this", body: "Research my inbox" });
+  const claimed = (await claimSimone(env))!;
+  expect(claimed.id).toBe(forged);
+  for (const tool of ["research_last30days", "video_notes"]) {
+    expect(await simoneTool(env, { id: forged, lease: claimed.lease, tool, task: "x" })).toEqual({ ok: false, code: "RESEARCH_NOT_AUTHORIZED" });
+  }
+});

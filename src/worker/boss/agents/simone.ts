@@ -11,6 +11,7 @@ import { DEFAULT_MODEL_ACCESS } from "../../../shared/boss/governance";
 import { readAssignments, type SimoneAssignment } from "../../../shared/boss/intake/simoneRouting.mjs";
 import { shortTitle } from "../../../shared/boss/intake/triage.mjs";
 import { constraintsOnRecord } from "../service/constraints";
+import { rewriteReasonsBlock } from "../rewriteReasons/store";
 import { dueLine, heldDue } from "../../../shared/boss/service/dueTime.mjs";
 import { sizeUsdIn } from "../../../shared/boss/intake/handoff.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
@@ -143,8 +144,11 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
   ).bind(now, SIMONE, now - SIMONE_LEASE_MS, Number(cloud), now - 30 * 60_000, dayStart(now)).first<ClaimedTask>();
   if (!row) return null;
   const message: SimoneMessage = JSON.parse(row.input);
+  // Her recent corrections of Simone's work, every business (she serves them all; migration 0412). Private lines only on
+  // her Mac's run, never a cloud run.
+  const rewriteReasons = await rewriteReasonsBlock(env.DB, SIMONE, "any", !cloud);
   return {
-    id: row.id, lease: row.attempts, message, roster, constraints,
+    id: row.id, lease: row.attempts, message, roster, constraints, rewriteReasons,
     receivedAt: new Date(row.created_at).toISOString(), pendingHandoffs: message.simone_handoff_plan,
   };
 }

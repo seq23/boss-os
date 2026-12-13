@@ -358,6 +358,9 @@ const SNAPSHOT_TABLES = [
   "ai_key_checks",
   // 0408 — each seat's scored test sets (agents measured). Re-derivable only by re-running the scorer on her Mac.
   "agent_test_scores",
+  // 0412 — her rewrite reasons: her own words correcting each agent, read by its next prompt. Not re-derivable: a
+  // restore without them would have every agent repeat what she already corrected.
+  "owner_rewrite_reasons",
   // 0208 — work put to her for a verdict, and the verdict. NOT RE-DERIVABLE IN EITHER DIRECTION:
   // nothing can reconstruct which covers were shown or what she said about them, and `resumed_at` is
   // the record that her yes actually restarted the work rather than only being filed. The asset rows
