@@ -546,7 +546,7 @@ const BTN_ONE_LINE_MAX = 28;
  * one real decision). A link that only points somewhere else, or a way out like Stop, reads as underlined text, still with a
  * ~44 px tall tap area, so the buttons left are the decisions.
  */
-const TEXT_LINK = `style="display:inline-block;padding:12px 14px 12px 0;font-size:13px;color:${C.link};text-decoration:underline"`;
+const TEXT_LINK = `style="display:inline-block;padding:12px 0;font-size:13px;color:${C.link};text-decoration:underline"`;
 const BTN = (primary, label = "") => `style="display:inline-block;max-width:100%;box-sizing:border-box;margin:0 8px 8px 0;padding:11px 14px;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;${String(label).length <= BTN_ONE_LINE_MAX ? "white-space:nowrap;" : ""}border:1px solid ${C.link};${primary ? `background:${C.link};color:#ffffff` : `background:#ffffff;color:${C.link}`}"`;
 
 function cardHtml(c, n, tone = "decide") {
@@ -627,7 +627,8 @@ function sectionHtml(sec) {
     any = true;
     // `list`: short items of one kind as bullets with a gap, so they never run together (ship-review sr_mx0wjnmo4ugb).
     if (sec.list && sec.items.every((i) => !i.links.length && !i.runs)) inner += `<ul style="margin:0 0 8px;padding-left:20px">${sec.items.map((i) => `<li style="margin:0 0 8px;line-height:1.45">${linkify(i.text)}</li>`).join("")}</ul>`;
-    else inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${sec.textLinks ? TEXT_LINK : BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
+    else if (sec.textLinks) inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}${i.links.map((l) => ` <a href="${esc(l.url)}" ${TEXT_LINK}>${esc(l.label)}</a>`).join("")}</p>`).join("");
+    else inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
   }
   if (!any && sec.empty) { any = true; inner += `<p ${P}>${esc(sec.empty)}</p>`; }
   if (sec.link) { any = true; inner += `<p style="margin:4px 0 0"><a href="${esc(sec.link.url)}" ${sec.textLinks ? TEXT_LINK : BTN(false, sec.link.label)}>${esc(sec.link.label)}</a></p>`; }
@@ -668,7 +669,7 @@ function page(inner) {
  *             itself (Noelle's post ideas to Scooter, 5 Dec 2026). Off by default: every other email keeps its order.
  *   footer    a small line above the name; `postscript` a small line below it (the 8Raise line).
  */
-export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, postscript = null, moreDecide = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [], detailsTitle = null, detailsFirst = false, decideTitle = null }) {
+export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, footerLinks = [], postscript = null, moreDecide = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [], detailsTitle = null, detailsFirst = false, decideTitle = null }) {
   /*
    * BANNERS (18 Nov 2026): what must be seen before anything else — the "never miss twice" call-out
    * and a job that has STOPPED. In HTML a coloured block at the very top (inline styles, so Gmail
@@ -701,6 +702,8 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
     .filter((d) => (typeof d === "string" ? d && !/^[-*_\s]{3,}$/.test(d) : d.heading));
   let sectionList = (sections ?? []).map(cleanSection).filter((sec) => sec.title);
   const foot = footer ? cleanText(footer) : null;
+  // `footerLinks`: small links in the footer line (Questions, Stop), so a way out never weighs as much as a decision.
+  const footLinks = cleanButtons(footerLinks);
   const ps = postscript ? cleanText(postscript) : null;
   const cap = kind === "morning" ? MORNING_MAX_TEXT_CHARS : MAX_TEXT_CHARS;
 
@@ -718,7 +721,7 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   // eleven headings of one bullet each read as a generated report).
   const loneAt = (list, i) => typeof list[i] === "string" && typeof list[i - 1] === "object" && list[i - 1] !== null && (i + 1 >= list.length || typeof list[i + 1] !== "string");
   const detailLines = (list, cutNote) => (list.length || cutNote ? ["", `${boxTitle}:`, ...list.map((d, i) => (typeof d === "string" ? (/^\d+\. /.test(d) ? `  ${d}` : loneAt(list, i) && !(cutNote && i === list.length - 1) ? d : `- ${d}`) : `${d.heading}`)), ...(cutNote ? [`- ${cutNote}`] : [])] : []);
-  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, ...(detailsFirst ? detailLines(list, cutNote) : []), "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...(detailsFirst ? [] : detailLines(list, cutNote)), "", ...(foot ? [foot, ""] : []), `— ${name}`, ...(ps ? ["", ps] : [])]
+  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, ...(detailsFirst ? detailLines(list, cutNote) : []), "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...(detailsFirst ? [] : detailLines(list, cutNote)), "", ...(foot ? [foot, ""] : []), ...(footLinks.length ? [...footLinks.map((l) => `${l.label}: ${l.url}`), ""] : []), `— ${name}`, ...(ps ? ["", ps] : [])]
     .join("\n").replace(/\n{3,}/g, "\n\n");
 
   /*
@@ -791,6 +794,7 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
     + sectionList.map(sectionHtml).join("")
     + (detailsFirst ? "" : detailHtml)
     + (foot ? `<p style="margin:16px 2px 0;font-size:13px;color:${C.muted}">${linkify(foot)}</p>` : "")
+    + (footLinks.length ? `<p style="margin:4px 2px 0;font-size:13px;color:${C.muted}">${footLinks.map((l) => `<a href="${esc(l.url)}" ${TEXT_LINK}>${esc(l.label)}</a>`).join(" · ")}</p>` : "")
     + `<p style="margin:12px 2px 0">— ${esc(name)}</p>`
     + (ps ? `<p style="margin:14px 2px 0;font-size:12px;color:${C.muted}">${esc(ps)}</p>` : ""),
   );

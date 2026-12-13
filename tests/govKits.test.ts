@@ -94,6 +94,13 @@ describe("the sender's recipient rule", () => {
     expect(govMail({ lane: "valerie", kind: "digest", subject: "s", body, to: null })).toBeNull();
     expect(govMail({ lane: "scooter", kind: "digest", subject: "s", body, to: "x@spry.vc" })).toBeNull();
   });
+  it("Valerie and Scooter get a way to reach Sequoia (her address at send time); her own lane does not, and no reply to Camille is offered", () => {
+    const body = JSON.stringify({ happened: "h", decide: [], sections: [], footer: "f" });
+    const help = (m: any) => (m.layout.footerLinks ?? []).find((x: any) => x.url?.startsWith("mailto:"));
+    expect(help(govMail({ lane: "valerie", kind: "digest", subject: "s", body, to: "v@example.test" }, "owner@example.test"))?.url).toBe("mailto:owner@example.test");
+    expect(help(govMail({ lane: "sequoia", kind: "digest", subject: "s", body, to: null }, "owner@example.test"))).toBeUndefined();
+    expect(help(govMail({ lane: "scooter", kind: "digest", subject: "s", body, to: "s@example.test" }, ""))).toBeUndefined();
+  });
   it("a body that is not a layout is never sent half-formed", () => {
     expect(govMail({ lane: "valerie", kind: "digest", subject: "s", body: "plain words", to: "v@example.test" })).toBeNull();
     expect(govMail({ lane: "valerie", kind: "digest", subject: "s", body: JSON.stringify({ decide: [] }), to: "v@example.test" })).toBeNull();
@@ -108,7 +115,7 @@ describe("the sender's recipient rule", () => {
 describe("the sent email, as rendered", () => {
   const DAY = 86_400_000, now = Date.UTC(2026, 11, 14, 13, 30);
   const shift = (ms: number) => { const d = new Date(ms - 6 * 3600_000); return { m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay() }; };
-  const sender = { name: "Camille", from: "Camille <camille@example.test>", key: "x" };
+  const sender = { name: "Camille", from: "Camille <camille@example.test>", key: "x" } as any;
   const t = "https://boss.example/tap/gvTEST";
   const html = (subject: string, layout: unknown, lane = "valerie") => (employeeMail(sender, govMail({ lane, kind: "digest", subject, body: JSON.stringify(layout), to: "v@example.test" }, "owner@example.test")!) as { html: string }).html;
   const anchors = (h: string) => [...h.matchAll(/<a href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((m) => ({ url: m[1]!.replace(/&amp;/g, "&"), label: m[2]! }));
@@ -138,6 +145,8 @@ describe("the sent email, as rendered", () => {
     expect(stopTag).toMatch(/text-decoration:underline/);
     expect(stopTag).not.toMatch(/border:1px solid/);
     expect(h).toMatch(/about \$18,500\./);
+    const priced = composeDigest({ lane: "valerie", now, cards: [{ ...card, price: "2 past awards.", typicalCents: 1_420_000 }], watch: [], dropped: [], entities: [], feeds: [], summarySkipped: null, stopLink: `${t}?do=stop` }, shift);
+    expect(priced.layout.decide[0]!.details!.join(" ")).toMatch(/below this notice's \$18,500/);
     expect(h).toContain("Department of Veterans Affairs");
     expect(h.slice(0, yesAt)).toMatch(/week of December 14/);
   });

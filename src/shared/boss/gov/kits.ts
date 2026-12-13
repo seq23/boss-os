@@ -39,14 +39,14 @@ export function medianCents(awards: Award[]): number | null {
  * USAspending is said by name, never "no incumbent". Government-wide awards give a price line only:
  * they never name an incumbent. Pure.
  */
-export function priceEvidence(p: PriceRead): { incumbent: { read: boolean; name: string | null }; price: string | null } {
+export function priceEvidence(p: PriceRead): { incumbent: { read: boolean; name: string | null }; price: string | null; typicalCents?: number | null } {
   if (!p.read) return { incumbent: { read: false, name: null }, price: `not read (${p.why ?? "USAspending did not answer"})` };
   if (!p.awards.length) return { incumbent: { read: p.agencyMatched, name: null }, price: p.agencyMatched ? "no past awards at this agency in this line of work" : "no past federal awards found in this line of work" };
   const newest = [...p.awards].sort((a, b) => (b.endDate ?? "").localeCompare(a.endDate ?? ""))[0]!;
   const med = medianCents(p.awards);
   const where = p.agencyMatched ? "at this agency" : "government-wide";
   const price = `${p.awards.length} past award${p.awards.length === 1 ? "" : "s"} ${where} for this kind of work; the typical one was ${money(med)}${p.agencyMatched && newest.recipient ? `; newest to ${newest.recipient} (${money(newest.amountCents)}, ending ${newest.endDate ?? "date not posted"})` : ""}.`;
-  return { incumbent: { read: true, name: p.agencyMatched ? newest.recipient : null }, price };
+  return { incumbent: { read: true, name: p.agencyMatched ? newest.recipient : null }, price, typicalCents: med };
 }
 
 // ─── Wage floor (the wage determination printed in the notice) ───────────────────────────────────

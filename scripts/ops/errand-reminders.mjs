@@ -114,7 +114,10 @@ export function govMail(row, ownerTo = OWNER_TO) {
     const why = row.kind === "digest" ? "Your Monday contracts and grants digest. Nothing to do unless one is worth a Yes." : row.kind === "amber" ? "Your Amber Grant kit." : "A bid you said Yes to closes soon.";
     return { to, subject: row.subject, layout, owner: { layout: "note", why } };
   }
-  return { to, subject: row.subject, layout };
+  // A person to reach (13 Dec 2026 ship-review): Valerie and Scooter get her address from the vault at send time,
+  // never stored in the repo or the database. A reply to Camille would wake an agent turn, so it is never offered.
+  const help = ownerTo ? [{ label: "Questions? Email Sequoia Taylor", url: `mailto:${ownerTo}` }] : [];
+  return { to, subject: row.subject, layout: { ...layout, footerLinks: [...help, ...(layout.footerLinks ?? [])] } };
 }
 
 /**

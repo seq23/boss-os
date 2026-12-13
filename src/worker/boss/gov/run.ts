@@ -53,7 +53,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 export const centralDay = (ms: number) => { const c = wallClock(ms); return `${c.y}-${pad(c.m)}-${pad(c.d)}`; };
 const zoneShift = (ms: number) => wallClock(ms);
 /** Why a sources-sought notice is on the watch list: answering one is how a small business is seen before the bid opens. */
-const SOURCES_SOUGHT = "this asks who could do the work, before any bid. Answering by the due date gets you noticed early and can lead the agency to keep the work for small businesses";
+const SOURCES_SOUGHT = "an early \"who could do this?\" notice, not a bid yet. You can answer it on the notice page by the due date, and answering gets you noticed before the bid opens";
 
 export const govToken = () => {
   const b = crypto.getRandomValues(new Uint8Array(28));
@@ -189,7 +189,7 @@ export async function digest(env: Env, now: number, deps: GovDeps) {
       cards.push({
         itemId: item.id, title: item.title, entityName: e.name, agency: item.agency, score: v.score ?? 0, valueCents: item.valueCents, dueAt: item.dueAt,
         how: item.proposal ? "a written proposal" : "a quote", why: v.why, steps: v.steps, url: item.url, setAside: item.setAside, summary,
-        incumbent: ev?.incumbent.name ?? null, price: ev?.price ?? null, taps: { yes: tap(token, "yes"), no: tap(token, "no"), ask: tap(token, "ask") },
+        incumbent: ev?.incumbent.name ?? null, price: ev?.price ?? null, typicalCents: ev?.typicalCents ?? null, taps: { yes: tap(token, "yes"), no: tap(token, "no"), ask: tap(token, "ask") },
       });
       await db.prepare(`UPDATE gov_cards SET view_json = ? WHERE tap_token = ?`).bind(JSON.stringify(cards[cards.length - 1]), token).run();
     }
@@ -255,7 +255,7 @@ export async function amber(env: Env, now: number, deps: GovDeps) {
       const ins = await db.prepare(`INSERT OR IGNORE INTO gov_cards (id, week, lane, item_id, kind, entity_id, band, view_json, tap_token, status, created_at) VALUES (?,?,?,?,'amber',?,'card',?,?,?,?)`)
         .bind(`gva_${e.id}_${month}`, month, e.lane, `amber:${e.id}:${month}`, e.id, JSON.stringify({ entityName: e.name, month }), token, needsTap ? "open" : "yes", now).run();
       if (ins.meta.changes && needsTap) {
-        await outbox(db, `amber-confirm:${e.id}:${month}`, "amber", e.lane, amberConfirmLayout({ entityName: e.name, month, yesUrl: tap(token, "yes"), lane: e.lane }), now);
+        await outbox(db, `amber-confirm:${e.id}:${month}`, "amber", e.lane, amberConfirmLayout({ entityName: e.name, month, yesUrl: tap(token, "yes") }), now);
       }
     }
   }
@@ -278,7 +278,7 @@ export async function amber(env: Env, now: number, deps: GovDeps) {
     const kit = amberKit({ entity: e, month: card.week, about: about.text, money: use.text, why: about.why ?? use.why });
     kit.refused.push(...about.refused, ...use.refused);
     await db.prepare(`UPDATE gov_cards SET kit_json = ? WHERE id = ? AND kit_json IS NULL`).bind(JSON.stringify(kit), card.id).run();
-    await outbox(db, `amber-kit:${e.id}:${card.week}`, "amber", card.lane as Lane, amberKitLayout({ entityName: e.name, month: card.week, kitUrl: tap(card.tap_token!, "kit"), held: kit.refused, answers: kit.fields.filter((f) => !f.owner).length, lane: card.lane as Lane }), now);
+    await outbox(db, `amber-kit:${e.id}:${card.week}`, "amber", card.lane as Lane, amberKitLayout({ entityName: e.name, month: card.week, kitUrl: tap(card.tap_token!, "kit"), held: kit.refused, answers: kit.fields.filter((f) => !f.owner).length }), now);
     built++;
   }
   return { built };
@@ -498,7 +498,7 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
     for (const days of [3, 1]) {
       const at = item.dueAt - days * DAY_MS;
       if (at <= now) continue;
-      await outbox(db, `reminder:${card.id}:t${days}`, "reminder", card.lane as Lane, reminderLayout({ title: item.title, agency: item.agency, days, dueAt: item.dueAt, entityName: entity.name, kitUrl: tap(token, "kit"), noticeUrl: item.url, lane: card.lane as Lane }, zoneShift), at);
+      await outbox(db, `reminder:${card.id}:t${days}`, "reminder", card.lane as Lane, reminderLayout({ title: item.title, agency: item.agency, days, dueAt: item.dueAt, entityName: entity.name, kitUrl: tap(token, "kit"), noticeUrl: item.url, metro: item.metro }, zoneShift), at);
     }
   }
   await audit(db, { actor: "owner", lane: "ops", entityType: "gov_cards", entityId: card.id, action: "gov_kit_built", detail: { refused: kit.refused.length, wrote: w.ok } });
