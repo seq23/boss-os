@@ -8,6 +8,11 @@ export function parseRun(log: string): any;
 export function entriesFrom(run: any, state: Record<string, any>, now?: number, stash?: any[] | null): any[];
 export function readStash(file: string | null): any[] | null;
 export function post(logFile: string, stateFile: string, o?: { api?: { post: (path: string, body: unknown) => Promise<any> }; stashFile?: string | null }): Promise<number>;
+export function proof(o?: {
+  api?: { get: (path: string) => Promise<unknown> };
+  pausedList?: () => Map<string, { until: string; why: string }> | null;
+  print?: (line: string) => void;
+}): Promise<number>;
 export function sessionTokens(stream: string): string;
 export function claudeOutNotice(stream: string): string | null;
 export function claudeOutLine(notice: string): string;

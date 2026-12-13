@@ -12,10 +12,11 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ENGINES, readSite } from "../src/shared/boss/growth/aiAnswers.mjs";
+import { AI_SITES, ENGINES, aiCard, readSite } from "../src/shared/boss/growth/aiAnswers.mjs";
 import { ANSWER_CHARS, GSC_QUERIES, answersReadFromStash, digestFor, estimatesFromStash, gscQueriesFromStash, stashRows, weekFromStash } from "../scripts/ops/lib/ai-visibility-digest.mjs";
 import { STASH_FAILED, handle } from "../scripts/ops/ai-visibility-hook.mjs";
-import { entriesFrom, parseRun, sessionTokens } from "../scripts/ops/ai-visibility-report.mjs";
+import { entriesFrom, parseRun, proof, sessionTokens } from "../scripts/ops/ai-visibility-report.mjs";
+import { parsePausedList } from "../scripts/ops/lib/schedule.mjs";
 // @ts-expect-error plain .mjs
 import { hookProblems, permissionProblems, scriptProblems } from "../scripts/validate/claude-runs-locked.mjs";
 import { stashFor, stashText } from "./helpers/openseoStash";
@@ -215,6 +216,77 @@ describe("the post step reads the week from the stash, the lanes from the sessio
   it("the stash file round-trips as the hook writes it", () => {
     const rows = stashFor(week());
     expect(stashRows(stashText(rows)).rows).toEqual(rows);
+  });
+});
+
+describe("AI answers outcome proof", () => {
+  const label = "com.seq.boss-ai-visibility";
+  const pause = `${label}\tmanual\twaiting for the cloud move\n`;
+  const stored = {
+    week: "2026-W49", status: "read", run_at: Date.parse("2026-12-04"), recommended: 0, extras: null,
+  };
+  const complete = {
+    ...stored, week: "2026-W50", run_at: Date.parse("2026-12-08"), recommended: 2,
+    extras: JSON.stringify({
+      facts_checked: true, wrong: [], rewrites: [{ prompt_id: "p1" }],
+      capabilities: [{ id: "one" }, { id: "two" }, { id: "three" }],
+    }),
+  };
+  async function check(reads: unknown[], paused: string | null = "") {
+    const lines: string[] = [];
+    const code = await proof({
+      api: { get: async (path: string) => {
+        expect(path).toBe("/growth/page");
+        return { businesses: [{ ai: { host: HOST, ...aiCard(reads, Date.parse("2026-12-10")) } }] };
+      } },
+      pausedList: () => parsePausedList(paused),
+      print: (line: string) => lines.push(line),
+    });
+    return { code, output: lines.join("\n") };
+  }
+  it("renders legacy extras as unread even if the old stored count was zero", async () => {
+    const { code, output } = await check([stored]);
+    expect(code).toBe(9);
+    expect(output).toMatch(/recommended not read.*wrong facts not checked.*buyer-word rewrites not read.*capabilities not read/);
+    expect(output).toContain(`0 of ${Object.keys(AI_SITES).length}`);
+  });
+  it("returns a wait with the actual pause and the card's reason", async () => {
+    const { code, output } = await check([], pause);
+    expect(code).toBe(75);
+    expect(output).toMatch(/no week read yet/);
+    expect(output).toMatch(/NAMED WAIT \[AI_VISIBILITY_PAUSED\].*manual.*waiting for the cloud move/);
+  });
+  it("names the shortfall when the job is unpaused", async () => {
+    const { code, output } = await check([]);
+    expect(code).toBe(9);
+    expect(output).toMatch(/NAMED STOP \[AI_ANSWERS_GEMS_UNREAD\].*0 of \d+.*no pause/);
+  });
+  it("passes a complete newest week, including a measured zero, even when held", async () => {
+    const { code, output } = await check([stored, complete], pause);
+    expect(code).toBe(0);
+    expect(output).toContain(`PROOF ${HOST} 2026-W50 (2026-12-08)`);
+    expect(output).toMatch(/recommended 2.*wrong facts 0.*buyer-word rewrites 1.*capabilities 3/);
+    expect(output).toContain(`1 of ${Object.keys(AI_SITES).length}`);
+  });
+  it("requires all four reads from one site, including capabilities", async () => {
+    const { code, output } = await check([{ ...complete, extras: JSON.stringify({ ...JSON.parse(complete.extras), capabilities: null }) }]);
+    expect(code).toBe(9);
+    expect(output).toMatch(/buyer-word rewrites 1.*capabilities not read/);
+  });
+  it("names unreadable pause status without treating it as unpaused", async () => {
+    const { code, output } = await check([], null);
+    expect(code).toBe(9);
+    expect(output).toMatch(/NAMED STOP \[AI_VISIBILITY_PAUSE_UNREAD\].*paused-jobs\.tsv/);
+  });
+  it("cannot use a recorded pause to explain missing Growth data", async () => {
+    const lines: string[] = [];
+    const code = await proof({
+      api: { get: async () => ({ businesses: [{ ai: null }] }) },
+      pausedList: () => parsePausedList(pause),
+      print: (line: string) => lines.push(line),
+    });
+    expect(code).toBe(9);
+    expect(lines.join("\n")).toMatch(/NAMED STOP \[AI_ANSWERS_CARDS_UNREAD\]/);
   });
 });
 

@@ -60,6 +60,7 @@ Scripts a job may run on the model's request, as `npm run <name> -- <args>` in t
 - `validate:ai-boundary` — `node scripts/validate/no-direct-provider-calls.mjs && node scripts/validate/no-direct-provider-calls.mjs --self-test`
 - `validate:alert-answerable` — `node scripts/validate/every-alert-can-be-answered.mjs && node scripts/validate/every-alert-can-be-answered.mjs --self-test`
 - `duty:run-now` — `node scripts/vault/vault.mjs run -- node scripts/ops/duty-run-now.mjs` (`-- <duty id>`: runs one duty exactly as Team → Duties' button does, then prints its recorded outcome; exit 0 ok, 3 failed with a named reason, 2 failed with no reason)
+- `proof:ai-answers` — reads the stored AI answers weeks from the production Growth page. Exit 0 when a current week carries all four reads, 75 for a recorded pause with no complete week, or 9 for missing reads or an unreadable source. Authentication and transport errors also exit nonzero.
 - `validate:alert-says-what` — `node scripts/validate/an-alert-says-what-happened.mjs && node scripts/validate/an-alert-says-what-happened.mjs --self-test`
 - `validate:api-screens` — `node scripts/validate/api-has-a-screen.mjs && node scripts/validate/api-has-a-screen.mjs --self-test`
 - `validate:approval-promise` — `node scripts/validate/an-approval-starts-a-run-that-exists.mjs && node scripts/validate/an-approval-starts-a-run-that-exists.mjs --self-test`

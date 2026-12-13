@@ -29,6 +29,7 @@
 #
 # RULE 0: this may not exit 0 having done nothing. No sentinel with a real number → NAMED STOP exit 9;
 # no site read → exit 9 from the report; a money proof missing → exit 10.
+# The run date and revision identify stale logs. On 8 and 12 Dec 2026, latest.log still pointed to pre-merge code.
 
 set -uo pipefail
 
@@ -46,7 +47,9 @@ LOCK="$LOG_DIR/.lock.flock"
 RUN_LOG="$LOG_DIR/$(date +%Y-%m-%d-%H%M%S)-$$.log"
 WORK="$LOG_DIR/run-$$"
 
-mkdir -p "$LOG_DIR" "$WORK"
+mkdir -p "$LOG_DIR" "$WORK" || { echo "NAMED STOP [AI_VISIBILITY_LOG_UNWRITABLE] cannot create the run directories" >&2; exit 3; }
+RUN_CODE="$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null)" || RUN_CODE=unread
+printf 'RUN %s code=%s\n' "$(date +%F)" "$RUN_CODE" > "$RUN_LOG" || { echo "NAMED STOP [AI_VISIBILITY_LOG_UNWRITABLE] cannot write the run log" >&2; exit 3; }
 say() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$RUN_LOG"; }
 # A RESULT, NOT THE PROMPT'S TEMPLATE: the prompt names the sentinel with "<number …>", never a digit.
 has_sentinel() { grep -qE 'AI-VISIBILITY-COMPLETE: sites=[0-9]' "$1"; }

@@ -1256,6 +1256,10 @@ Overviews answered while citing the site, and how many named it. Every miss gets
   week's numbers, one line per engine). One Growth measure per site (kind `answers`, channel `ai-answers`, reader
   `d1`): the newest week decides; older than 8 days or not read → "not read". KeepMyProof's d1 reader is allowed
   ("public AI answers, no visitor data"); its links are never tagged. Scorecard row "AI answers".
+- **Outcome proof.** `npm run proof:ai-answers` reads the stored weeks through the Growth page and checks for
+  recommended answers, wrong facts, buyer-word rewrites and capabilities. A recorded pause with no complete
+  current week gives `NAMED WAIT [AI_VISIBILITY_PAUSED]`. This replaces the grep of `latest.log`, which
+  reported failures on 8 and 12 Dec 2026 while the paused job's log still pointed to the pre-merge run.
 - **The lanes** (one per miss; after 2 fix attempts still missed, the next lane: OWN → CLAIM → EARN → CONTEST):
   OWN is served to search-loop (`GET /api/boss/growth/ai-misses?host=`, BOSS_OPEN_LOOPS_TOKEN, contract in
   the search-loop repo); an engine page or null only, a better non-engine page is a Director to-do. CLAIM, EARN and

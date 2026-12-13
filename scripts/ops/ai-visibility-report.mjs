@@ -47,6 +47,7 @@ import { AI_CAPABILITIES, AI_SITES, OVER_PLAN_CREDITS, STOPS, creditsProblem, pa
 import { strengthenedOf, weekFor } from "../../src/shared/boss/searchLoop/week.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
 import { bossApi } from "./lib/duty-kit.mjs";
+import { readPausedList } from "./lib/schedule.mjs";
 import { answersReadFromStash, estimatesFromStash, gscQueriesFromStash, stashRows, weekFromStash } from "./lib/ai-visibility-digest.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 
@@ -316,8 +317,54 @@ export async function post(logFile, stateFile, { api, stashFile = null } = {}) {
   return rc;
 }
 
+/** Read the same stored weeks as the Growth page. A pause explains a missing result only after the read succeeds. */
+export async function proof({ api, pausedList = readPausedList, print = console.log } = {}) {
+  const boss = api ?? await bossApi();
+  const page = await boss.get("/growth/page");
+  const cards = new Map((Array.isArray(page?.businesses) ? page.businesses : [])
+    .map((business) => business?.ai).filter((card) => card && Object.hasOwn(AI_SITES, card.host))
+    .map((card) => [card.host, card]));
+  if (cards.size === 0) {
+    print("NAMED STOP [AI_ANSWERS_CARDS_UNREAD] Growth returned no selling site's AI answers card.");
+    return 9;
+  }
+
+  const hosts = Object.keys(AI_SITES);
+  let complete = 0;
+  for (const host of hosts) {
+    const card = cards.get(host);
+    if (card?.state !== "read") {
+      print(`PROOF ${host}${card?.week ? ` ${card.week}` : ""}: ${card?.why ?? "no AI answers card returned by Growth"}`);
+      continue;
+    }
+    const recommended = card.recommended?.n;
+    const wrong = card.facts_checked === true && Array.isArray(card.wrong) ? card.wrong.length : null;
+    const rewrites = Array.isArray(card.rewrites) ? card.rewrites.length : null;
+    const capabilities = Array.isArray(card.capabilities) ? card.capabilities.length : null;
+    if ([recommended, wrong, rewrites, capabilities].every(Number.isFinite)) complete++;
+    print(`PROOF ${host} ${card.week} (${card.day}): recommended ${recommended ?? "not read"}, wrong facts ${wrong ?? "not checked"}, buyer-word rewrites ${rewrites ?? "not read"}, capabilities ${capabilities ?? "not read"}`);
+  }
+  print(`AI-ANSWERS-PROOF: ${complete} of ${hosts.length} sites carry the four reads`);
+  if (complete > 0) return 0;
+
+  const paused = pausedList();
+  if (paused === null) {
+    print("NAMED STOP [AI_VISIBILITY_PAUSE_UNREAD] ~/.config/paused-jobs.tsv could not be read, so the job's pause status is unknown.");
+    return 9;
+  }
+  const label = "com.seq.boss-ai-visibility";
+  const hold = paused.get(label);
+  if (hold) {
+    print(`NAMED WAIT [AI_VISIBILITY_PAUSED] ${label} is held on the paused list (${hold.until}: ${hold.why || "no reason recorded"}), so no current week shows all four reads.`);
+    return 75;
+  }
+  print(`NAMED STOP [AI_ANSWERS_GEMS_UNREAD] 0 of ${hosts.length} selling sites have all four reads in their newest week and ${label} has no pause recorded.`);
+  return 9;
+}
+
 async function main(argv) {
   const [cmd, a, b] = argv;
+  if (cmd === "proof") return proof();
   if (cmd === "context") {
     const { state, text } = await buildContext({ api: await bossApi() });
     writeFileSync(a, text); writeFileSync(b, JSON.stringify(state));
@@ -335,10 +382,10 @@ async function main(argv) {
     if (out) { console.log(claudeOutLine(out)); return 75; }
     return 0;
   }
-  console.error("usage: ai-visibility-report.mjs context <context.txt> <state.json> | transcript <session.jsonl> | post <run.log> <state.json> <openseo.jsonl>");
+  console.error("usage: ai-visibility-report.mjs context <context.txt> <state.json> | transcript <session.jsonl> | post <run.log> <state.json> <openseo.jsonl> | proof");
   return 2;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  main(process.argv.slice(2)).then((rc) => process.exit(rc), (e) => { console.error(String(e?.message ?? e)); process.exit(/NAMED STOP/.test(String(e?.message)) ? 3 : 1); });
+  main(process.argv.slice(2)).then((rc) => { process.exitCode = rc; }, (e) => { console.error(String(e?.message ?? e)); process.exitCode = /NAMED STOP/.test(String(e?.message)) ? 3 : 1; });
 }
