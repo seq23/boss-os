@@ -214,6 +214,12 @@ export interface Business {
   /** States this business never writes to, each with its reason (PI_NO_OUTREACH_STATES). */
   noOutreachStates?: Readonly<Record<string, string>>;
   /**
+   * The only states its paid offer may go to (an allow-list; R-LEAD-09, health-care counsel,
+   * 12 Dec 2026). A business with one reads only its `directory`, whose rows carry a state: map
+   * listings carry none, so they are never read, and a directory row with no state is refused.
+   */
+  offerStates?: readonly string[];
+  /**
    * A PARTNER SEQUENCE TO NAMED PEOPLE AT ONE COMPANY (owner, 8 Nov 2026), built from her email by
    * outreach/campaign.ts, never from public listings. Placeholders also {first} {angle_line}
    * {onepager_url}. Several people at one company go `staggerDays` apart, each in their own thread;
@@ -565,6 +571,9 @@ export const BUSINESSES: Business[] = [
     offer: "Exclusive lead routing, 2 months free, then $249/month + one month's rent per move-in; or the open round ($800 or one month's rent per family)",
     metros: ["memphis"],
     directory: "https://memphisseniorcarehomes.com/data/facilities.json",
+    // Paid placement offers go to Tennessee communities only. Mississippi and Arkansas communities
+    // stay listed free on the site until Mississippi placement-agency rules are checked.
+    offerStates: ["TN"],
     segments: [{
       key: "senior_living",
       label: "Assisted living and memory care communities",
