@@ -386,6 +386,9 @@ async function claudeLane(argv) {
   process.exit(r.code);
 }
 
+/** The last error lines agy wrote ("error: …" or "AGY_ERROR: …", the two shapes ai-run reads), or null. */
+export const agyRefusal = (text) => String(text).split("\n").filter((l) => /^(error:|AGY_ERROR:)/i.test(l)).slice(-5).map((l) => l.slice(0, 400)).join("\n") || null;
+
 async function agyLane(argv) {
   const agy = process.env.NOELLE_AGY_REAL || [join(homedir(), ".local/bin/agy"), "/opt/homebrew/bin/agy"].find((p) => existsSync(p));
   const { file, roots } = walls("agy");
@@ -412,7 +415,13 @@ async function agyLane(argv) {
   const gate = agyGate(agyChecks({ ...lane, cd }));
   if (gate) return stop(70, gate.code, gate.why);
   // LANE_AGY_STDERR (Simone, whose agy answer is ai-run's stdout): agy's own log lines go to that file, never into her reply.
-  const r = await run(SRT, ["--settings", lane.file, "--", lane.bin, ...args], { env: lane.env, cwd: cd, capture: false, errFile: process.env.LANE_AGY_STDERR || null });
+  // It must sit in the guard's folder for this run: her sandbox writes the run folder, so a path there could be a link.
+  const errFile = process.env.LANE_AGY_STDERR ? resolve(process.env.LANE_AGY_STDERR) : null;
+  if (errFile && dirname(errFile) !== guard) return stop(64, "AGY_REFUSED", "LANE_AGY_STDERR is outside the guard's folder for this run, which her sandbox cannot write");
+  const r = await run(SRT, ["--settings", lane.file, "--", lane.bin, ...args], { env: lane.env, cwd: cd, capture: false, errFile });
+  // ai-run judges a failed agy run by its output (a quota refusal is AGY_LIMIT), so agy's own error line goes back to it.
+  const refusal = r.code !== 0 && errFile ? agyRefusal(readFileSync(errFile, "utf8")) : null;
+  if (refusal) process.stderr.write(`${refusal}\n`);
   process.exit(r.code);
 }
 
