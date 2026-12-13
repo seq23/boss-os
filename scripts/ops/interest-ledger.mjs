@@ -350,7 +350,7 @@ async function backfillSenders() {
       from,
       from_name: (String(h.from).match(/^\s*"?([^"<]{2,60}?)"?\s*</) ?? ["", ""])[1].trim() || null,
       to_rrlist: to.includes(RRLIST),
-      outbound: from === mailbox.toLowerCase(),
+      outbound: from === brokerageMailbox(),
     };
   });
   fs.writeFileSync(SENDERS, JSON.stringify({ updated_at: new Date().toISOString(), senders: have }), "utf8");
