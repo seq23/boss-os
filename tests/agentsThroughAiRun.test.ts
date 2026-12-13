@@ -226,7 +226,7 @@ case "$*" in
   *"probe wall:"*) for a in "$@"; do case "$a" in wall:*) echo "WALLED \${a#wall:}";; read:*) echo "READ \${a#read:}";; write:*) echo "WROTE \${a#write:}";; esac; done ;;
   *find-generic-password*) echo "could not be found" >&2; exit 44 ;;
   *"usage --json"*) echo "{}" ;;
-  *) echo "TEST I'll start by checking"; echo "error: Individual quota reached (TEST)" >&2; exit 1 ;;
+  *) [ -f /dev/fd/2 ] && echo "STDERR IS A FILE IN THE WALLED FOLDER"; echo "TEST I'll start by checking"; echo "error: Individual quota reached (TEST)" >&2; exit 1 ;;
 esac
 `, { mode: 0o755 });
       mkdirSync(join(h, ".ssh"));

@@ -29,7 +29,7 @@
 // no sandbox-runtime, or a probe that reads any wall: exit 64/69/70 and the engine never starts; ai-run then names
 // the fall and hands the same prompt to the next lane.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -352,11 +352,16 @@ function walls(engine) {
   } catch (e) { return stop(64, `${engine.toUpperCase()}_NO_WALLS`, `her ${engine} lane has no walls to run in: ${e.message}`); }
 }
 
-/** Runs `cmd` with the prompt on stdin, kills it when ai-run kills this lane, and resolves its exit and its stdout. */
+/**
+ * Runs `cmd` with the prompt on stdin, kills it when ai-run kills this lane, and resolves its exit and its stdout. Its
+ * stderr goes to `errFile` through a pipe this process writes from: the file sits where the walls deny everything, and a
+ * walled Node handed it as its own stderr aborts before its first line (measured 13 Dec 2026).
+ */
 function run(cmd, args, { env, cwd, capture, errFile = null }) {
   return new Promise((ok) => {
-    const c = spawn(cmd, args, { env, cwd, stdio: ["inherit", capture ? "pipe" : "inherit", errFile ? openSync(errFile, "a", 0o600) : "inherit"] });
+    const c = spawn(cmd, args, { env, cwd, stdio: ["inherit", capture ? "pipe" : "inherit", errFile ? "pipe" : "inherit"] });
     let out = "";
+    if (errFile) { const fd = openSync(errFile, "a", 0o600); c.stderr.on("data", (d) => writeSync(fd, d)); }
     if (capture) c.stdout.on("data", (d) => (out += d));
     for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => c.kill(sig));
     c.on("close", (code, signal) => ok({ code: code ?? (signal ? 143 : 70), out }));
