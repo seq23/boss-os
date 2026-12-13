@@ -6,10 +6,11 @@
  * Social Map's status is held to the Schedule here, in CI (pausedJobProblems). Both pages render the word "Paused".
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cronProblems, launchdPausedProblems, parsePausedList, pausedProblems, readSchedule } from "../scripts/ops/lib/schedule.mjs";
+import { cronProblems, launchdPausedProblems, parsePausedList, pausedProblems, PAUSED_LIST, readPausedList, readSchedule } from "../scripts/ops/lib/schedule.mjs";
 import { pausedJobProblems, readManifest } from "../scripts/ops/lib/social-map.mjs";
 import { itemPaused, summaryLine, SCHEDULE } from "../src/client/boss/pages/Schedule";
 
@@ -78,6 +79,20 @@ describe("the pages say Paused", () => {
 describe("launchd jobs held on the one paused list (11 Dec 2026)", () => {
   const mini = (paused?: string) => ({ rows: [{ id: "x", paused, trigger: { launchd: ["com.seq.x"] }, slots: [] }] });
   const held = parsePausedList("# comment\ncom.seq.x\tmanual\tbrokerage paused 4 Dec\n\nbad line\n")!;
+  it("reads the Mac's paused-list path, distinguishing a missing file from an empty list", () => {
+    expect(PAUSED_LIST).toBe(path.join(homedir(), ".config", "paused-jobs.tsv"));
+    const dir = mkdtempSync(path.join(tmpdir(), "schedule-paused-"));
+    const file = path.join(dir, path.basename(PAUSED_LIST));
+    try {
+      expect(readPausedList(file)).toBeNull();
+      writeFileSync(file, "# no holds\n");
+      expect(readPausedList(file)).toEqual(new Map());
+      writeFileSync(file, "com.seq.x\tmanual\tbrokerage paused 4 Dec\n");
+      expect(readPausedList(file)).toEqual(held);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
   it("reads the list: label, until, why; comments and blank lines skipped", () => {
     expect(held.get("com.seq.x")).toEqual({ until: "manual", why: "brokerage paused 4 Dec" });
     expect(held.size).toBe(1);

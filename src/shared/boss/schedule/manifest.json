@@ -3562,7 +3562,7 @@
         ]
       },
       "output": {
-        "metric": "interests read",
+        "metric": "candidate deal emails read",
         "floor": 1,
         "runs": 2
       },
