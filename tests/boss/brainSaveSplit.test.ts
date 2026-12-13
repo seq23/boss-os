@@ -47,6 +47,30 @@ describe("PUT /api/boss/brains/:slug refuses a save written one character per li
   });
 });
 
+describe("PUT /api/boss/brains/:slug with the text it was made from (expected_body_md)", () => {
+  const stored = async () => (await row<any>(`SELECT body_md FROM brains WHERE slug = 'spry'`))!.body_md as string;
+  const revisions = async () => (await row<any>(`SELECT COUNT(*) AS n FROM brain_revisions WHERE slug = 'spry'`))!.n;
+  beforeEach(async () => {
+    await env.DB.exec("DELETE FROM brain_revisions;");
+    await env.DB.prepare(`UPDATE brains SET body_md = ? WHERE slug = 'spry'`).bind(SEED).run();
+  });
+  it("a brain edited since it was read: 409, the edit stays, no revision", async () => {
+    const edited = appendToSection(SEED, "Settled decisions", "- 2026-12-13 — TEST edit made in between");
+    await env.DB.prepare(`UPDATE brains SET body_md = ? WHERE slug = 'spry'`).bind(edited).run();
+    const r = await apiJson<any>("/api/brains/spry", { method: "PUT", body: { body_md: `${SEED}\nTEST stale save\n`, expected_body_md: SEED } });
+    expect(r.status).toBe(409);
+    expect(await stored()).toBe(edited);
+    expect(await revisions()).toBe(0);
+  });
+  it("an unchanged brain saves with a revision; expected_body_md that is not text is refused", async () => {
+    const next = appendToSection(SEED, "Settled decisions", "- 2026-12-13 — TEST ruling");
+    expect((await apiJson<any>("/api/brains/spry", { method: "PUT", body: { body_md: next, expected_body_md: SEED } })).status).toBe(200);
+    expect(await stored()).toBe(next);
+    expect(await revisions()).toBe(1);
+    expect((await apiJson<any>("/api/brains/spry", { method: "PUT", body: { body_md: next, expected_body_md: 1 } })).status).toBe(400);
+  });
+});
+
 describe("PUT /api/boss/brains/:slug refuses a save that adds a second Settled decisions section", () => {
   // 4 Dec 2026: a replace() with "$1" in its replacement glued "## Settled decisions" mid-line into a price.
   beforeEach(async () => {

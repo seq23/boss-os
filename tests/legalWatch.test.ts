@@ -102,16 +102,24 @@ describe("every open gap becomes a dated Open Loops row", () => {
 });
 
 /** A fake Boss OS: records every write; `brain` null = unreadable, `refuse` = writes fail. */
-function fakeBoss({ brain = BRAIN as string | null, refuse = false } = {}) {
+function fakeBoss({ brain = BRAIN as string | null, refuse = false, editOnPut = [] as string[] } = {}) {
+  const state = { brain, editOnPut: [...editOnPut] };
   const writes: { url: string; body: any }[] = [];
   const fetchImpl = (async (url: string, init?: RequestInit) => {
     const json = (status: number, data: unknown) => new Response(JSON.stringify({ data }), { status, headers: { "set-cookie": "s=1; Path=/" } });
     if (url.endsWith("/auth/unlock")) return json(200, {});
-    if (!init?.method || init.method === "GET") return brain === null ? json(503, null) : json(200, { body_md: brain });
-    writes.push({ url, body: JSON.parse(String(init.body)) });
+    if (!init?.method || init.method === "GET") return state.brain === null ? json(503, null) : json(200, { body_md: state.brain });
+    const body = JSON.parse(String(init.body));
+    if (url.endsWith("/brains/risk") && !refuse) {
+      const late = state.editOnPut.shift(); // someone else saves between this run's last read and its save
+      if (late) state.brain += late;
+      if (body.expected_body_md !== undefined && body.expected_body_md !== state.brain) return json(409, null);
+      state.brain = body.body_md;
+    }
+    writes.push({ url, body });
     return refuse ? json(500, null) : json(200, { action: "opened" });
   }) as unknown as typeof fetch;
-  return { fetchImpl, writes };
+  return { fetchImpl, writes, state };
 }
 const ENV = { BOSS_PASSCODE: "test-only", BOSS_OPEN_LOOPS_TOKEN: "test-only" };
 const claudeSays = (text: string) => async () => ({ status: "ok", text });
@@ -164,6 +172,39 @@ describe("one run, outages end unsure or refused, never a pass", () => {
     expect(put.body.body_md).toContain("| Total | 5 | 2 | 1 | 2 |");
     expect(put.body.body_md).toContain("A brand new question for counsel?");
     expect(r.lines.at(-1)).toMatch(/^OUTPUT 6 rules/);
+  });
+  const question = JSON.stringify({ areas: [], questions_add: ["A brand new question for counsel?"] });
+  it("an edit made while Claude reads survives, and the counts and rows come from the edited brain", async () => {
+    const boss = fakeBoss();
+    const ruling = "\nTEST ruling she saved mid-run.\n";
+    const r = await run({ env: ENV, fetchImpl: boss.fetchImpl, now: TODAY_MS, read: async () => {
+      boss.state.brain = boss.state.brain!.replace(/^(\| R-SEC-02 \|.*\| )[^|]*( \|)$/m, "$1enforced$2") + ruling;
+      return { status: "ok", text: question };
+    } });
+    expect(r.code).toBe(0);
+    expect(boss.state.brain).toContain(ruling.trim());
+    expect(boss.state.brain).toContain("A brand new question for counsel?");
+    expect(boss.state.brain).toContain("| Total | 5 | 3 | 1 | 1 |");
+    // the gap she closed mid-run is closed in Open Loops too, never opened again from the old text
+    expect(boss.writes.find((w) => w.body.stop === "LEGAL_GAP_SEC")!.body).toMatchObject({ cleared: true });
+  });
+  it("an edit saved between the last read and the save is kept: refused once, read again, merged", async () => {
+    const boss = fakeBoss({ editOnPut: ["\nTEST late edit.\n"] });
+    const r = await run({ env: ENV, fetchImpl: boss.fetchImpl, now: TODAY_MS, read: claudeSays(question) });
+    expect(r.code).toBe(0);
+    expect(boss.state.brain).toContain("TEST late edit.");
+    expect(boss.state.brain).toContain("A brand new question for counsel?");
+  });
+  it("a brain that cannot be read again, or keeps changing, is left alone and named, never a pass", async () => {
+    const gone = fakeBoss();
+    const r = await run({ env: ENV, fetchImpl: gone.fetchImpl, now: TODAY_MS, read: async () => { gone.state.brain = null; return { status: "ok", text: question }; } });
+    expect(r.code).toBe(9);
+    expect(gone.writes.filter((w) => w.url.endsWith("/brains/risk"))).toHaveLength(0);
+    const busy = fakeBoss({ editOnPut: ["\na1\n", "\na2\n", "\na3\n", "\na4\n"] });
+    const b = await run({ env: ENV, fetchImpl: busy.fetchImpl, now: TODAY_MS, read: claudeSays(question) });
+    expect(b.code).toBe(9);
+    expect(busy.state.brain).toContain("a3");
+    expect(busy.state.brain).not.toContain("A brand new question for counsel?");
   });
   it("dry run writes nothing", async () => {
     const boss = fakeBoss();
