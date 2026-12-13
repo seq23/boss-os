@@ -812,6 +812,7 @@ export async function routeCompletion(env: Env, rawOpts: RouteRequest): Promise<
       estimatedCostMicros: estimate,
       laneBudget: lane,
       lever,
+      costMode,
     });
 
     if (verdictBackend.refused) {

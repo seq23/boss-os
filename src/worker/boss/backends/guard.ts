@@ -47,6 +47,7 @@ export type RefusalCode =
   | "lane_budget_absent"
   | "lane_budget_exhausted"
   | "lever_free_only"
+  | "cost_mode_free_only"
   | "plan_spent";
 
 export interface Refusal {
@@ -528,6 +529,11 @@ export interface BackendRequest {
   laneBudget?: LaneAllowance;
   /** Omitting it is not a shortcut to OPEN — an absent lever is FREE_ONLY. */
   lever?: SpendLeverState;
+  /**
+   * The task's own cost mode (governance.ts COST_MODES). Only FREE_ONLY changes anything here: under it,
+   * a metered route and her Claude seat are refused (`cost_mode_free_only`), whatever the lever says.
+   */
+  costMode?: string | null;
   now?: number;
   /** Park on this seat even while its plan is spent: the run waits for the reset (a Codex limit, aiRoles.mjs). */
   waitOutSpentPlan?: boolean;
@@ -666,6 +672,24 @@ export function evaluateBackend(env: Env, backend: Backend, taskKind: string | n
 
   const cost = freeTier(backend, req.model);
   const lever = req.lever ?? FREE_ONLY_FALLBACK;
+
+  /*
+   * THE FREE_ONLY COST MODE (rule gov-free-only, 12 Dec 2026: "make sure no paid models are used for it").
+   * `freeTier` calls her Claude seat free (`no_vendor_call`: this system is billed nothing per call), but
+   * it is her own usage, and the rule names it. So under this mode a metered route (Haiku and every
+   * billed API) and her Claude seat are refused whatever the spend lever says; a vendor's named $0 model
+   * and an included allowance that cannot bill pass. Checked before the free-route permit below, so a
+   * "free" seat can never slip through it. Pinned by tests/boss/freeOnlyCostMode.test.ts.
+   */
+  if (req.costMode === "FREE_ONLY" && (cost.kind === "metered" || cost.kind === "no_vendor_call")) {
+    return refuse(
+      backend.id,
+      "cost_mode_free_only",
+      `${backend.display_name}${req.model ? ` (${req.model})` : ""} ${cost.kind === "no_vendor_call" ? "runs on her own Claude seat" : "would charge for this"}, ` +
+        `and this work's cost mode is FREE_ONLY, so it does not run: the work waits for a free route instead.`,
+      { cost_mode: req.costMode, free_tier: cost.kind, backend_class: backend.class },
+    );
+  }
   const permit = (spend: SpendVerdict): Permitted => ({
     refused: false,
     backend_id: backend.id,
