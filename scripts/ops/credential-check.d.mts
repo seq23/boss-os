@@ -6,6 +6,14 @@ export interface CredentialProbe {
 }
 
 export declare function connectorStartFailure(error: { code?: string } | undefined | null): CredentialProbe;
+export declare function connectorVerdict(stdout: string, stderr?: string): CredentialProbe;
+export declare const CONNECTOR_TRIES: number;
+export declare function retryable(v: CredentialProbe, error?: { code?: string } | null): boolean;
+export declare function probeConnector(opts?: {
+  run?: (cmd: string, args: string[], opts: object) => { stdout?: string; stderr?: string; error?: { code?: string } };
+  tries?: number;
+  pause?: () => void;
+}): CredentialProbe;
 export declare function feedState(text: unknown): { state: "live" | "dead"; detail: string };
 /** The read-only grant on her personal Gmail: OK / MISSING / REJECTED / UNKNOWN, never an address. */
 export declare function probePersonalGrant(opts?: { env?: Record<string, string | undefined>; fetchImpl?: typeof fetch }): Promise<CredentialProbe>;

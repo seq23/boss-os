@@ -188,3 +188,51 @@ describe("probeSeat: the seat's account is checked daily", async () => {
     expect(mig).toContain("'cred_claude_seat'");
   });
 });
+
+/*
+ * The Gmail connector probe tries once more when the run did not finish (no sentinel, or a timeout):
+ * 19 of 85 daily runs came back unknown that way (12 Dec 2026). Answers are never retried.
+ */
+describe("probeConnector: one more try when the run did not finish", async () => {
+  const { probeConnector } = await import("../scripts/ops/credential-check.mjs");
+  const line = (word: string) => JSON.stringify({ type: "result", result: `CRED-GMAIL: ${word}` });
+  const runs = (...outs: Array<{ stdout?: string; error?: { code: string } }>) => {
+    let n = 0;
+    const run = () => outs[Math.min(n++, outs.length - 1)]!;
+    return { run, count: () => n };
+  };
+  const pause = () => {};
+
+  it("no sentinel, then live: live on the second try", () => {
+    const r = runs({ stdout: "" }, { stdout: line("live") });
+    const v = probeConnector({ run: r.run, pause });
+    expect(v.state).toBe("live");
+    expect(v.detail).toMatch(/second try/);
+    expect(r.count()).toBe(2);
+  });
+
+  it("a timeout, then dead: dead on the second try", () => {
+    const r = runs({ error: { code: "ETIMEDOUT" } }, { stdout: line("dead") });
+    expect(probeConnector({ run: r.run, pause }).state).toBe("dead");
+    expect(r.count()).toBe(2);
+  });
+
+  it("live or dead on the first run is never retried", () => {
+    for (const word of ["live", "dead"]) {
+      const r = runs({ stdout: line(word) });
+      expect(probeConnector({ run: r.run, pause }).state).toBe(word);
+      expect(r.count()).toBe(1);
+    }
+  });
+
+  it("a missing CLI is an answer, not retried; two unfinished runs stay unknown and say so", () => {
+    const missing = runs({ error: { code: "ENOENT" } });
+    expect(probeConnector({ run: missing.run, pause }).state).toBe("unknown");
+    expect(missing.count()).toBe(1);
+    const twice = runs({ stdout: "" }, { stdout: "" });
+    const v = probeConnector({ run: twice.run, pause });
+    expect(v.state).toBe("unknown");
+    expect(v.detail).toMatch(/Tried 2 times/);
+    expect(twice.count()).toBe(2);
+  });
+});

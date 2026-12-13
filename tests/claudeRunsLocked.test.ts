@@ -15,7 +15,6 @@ import { JOBS, jobProblems, scanProblems, unlockedCalls, sandboxProblems, SANDBO
 import { lockedArgs, refusals, resultText } from "../scripts/ops/lib/claude-lock.mjs";
 // @ts-expect-error plain .mjs
 import { permissionDenials } from "../scripts/ops/lib/permission-denials.mjs";
-// @ts-expect-error plain .mjs
 import { connectorVerdict } from "../scripts/ops/credential-check.mjs";
 // @ts-expect-error plain .mjs
 import { gmailAnswer, REFUSED_ANSWER } from "../scripts/ops/kdp-signin.mjs";
