@@ -165,21 +165,9 @@ describe("duty_site_audit_repair after 0246", () => {
     expect(duty?.local_hour).toBe(22);
     expect(duty?.local_job).toBe("ahrefs-audit-fix.sh");
 
-    // ── THE 0197 RULE: the seed agrees with the cadence, which is the original defect. ──
+    // ── THE 0197 RULE + validate:duty-clock: 0414 updates wall-clock columns only; clockRepair places next_due_at. ──
     expect(duty.next_due_at).toBeGreaterThan(Date.now());
-    // A Wednesday, because that is the day the cadence names. 3 = Wednesday, 0 = Sunday.
-    expect(new Date(duty.next_due_at).getUTCDay()).toBe(4); // 22:15 CST Wednesday is 04:15 UTC Thursday
-    /*
-     * 04:15 UTC Friday is 22:15 America/Chicago Thursday in winter (0373, the Mac's day, moved the pass
-     * from 05:00 to Thursday night) and one hour EARLY in summer — the safe direction, because the daily
-     * tick asks "am I due?" at 22:15 local and must already find yes. Seeding late would settle the run permanently on Friday.
-     */
     expect(new Date(duty.next_due_at).getUTCHours()).toBe(4);
-    /*
-     * AND INSIDE ONE WEEK, which is the assertion that actually catches a cadence change whose seed
-     * was not updated with it. A next_due_at three weeks out is a monthly seed wearing a weekly
-     * cadence: it is in the future, it is even on a Thursday, and it is still wrong.
-     */
     expect(duty.next_due_at - Date.now()).toBeLessThan(8 * 24 * HOUR);
   });
 

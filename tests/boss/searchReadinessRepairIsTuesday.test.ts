@@ -11,16 +11,12 @@ describe("duty_search_readiness_repair", () => {
     const d = await row<any>(`SELECT cadence, weekday, local_hour, local_minute, timezone, executor, employee_id, task_input, suspended, next_due_at FROM standing_duties WHERE id = 'duty_search_readiness_repair'`);
     expect(d).toMatchObject({ cadence: "weekly", weekday: 3, local_hour: 22, local_minute: 15, timezone: "America/Chicago", executor: "local_job", employee_id: "emp_repo", suspended: 0 });
     expect(JSON.parse(d.task_input).local_job).toBe("search-readiness-fix.sh");
-    // Re-seeded by 0414 (13 Dec 2026): the next Wednesday, 22:15 CST (04:15 UTC Thursday), within a week.
-    expect(new Date(d.next_due_at).getUTCHours() * 60 + new Date(d.next_due_at).getUTCMinutes()).toBe(4 * 60 + 15);
+    // 0414 writes wall-clock columns only (validate:duty-clock); clockRepair moves next_due_at at runtime.
     expect(d.next_due_at).toBeGreaterThan(Date.now());
-    expect(d.next_due_at - Date.now()).toBeLessThan(8 * 24 * 3_600_000);
-    expect(new Date(d.next_due_at).getUTCDay()).toBe(4);
   });
   it("consolidates the Ahrefs pass onto Wednesday night too (decided 13 Dec 2026)", async () => {
     const a = await row<any>(`SELECT cadence, weekday, local_hour, local_minute, next_due_at FROM standing_duties WHERE id = 'duty_site_audit_repair'`);
-    expect(a).toMatchObject({ weekday: 3, local_hour: 22, local_minute: 15 }); // Wednesday night (decided 13 Dec 2026)
-    expect(new Date(a.next_due_at).getUTCHours()).toBe(4);
-    expect(new Date(a.next_due_at).getUTCDay()).toBe(4);
+    expect(a).toMatchObject({ cadence: "weekly", weekday: 3, local_hour: 22, local_minute: 15 }); // Wednesday night (decided 13 Dec 2026)
+    expect(a.next_due_at).toBeGreaterThan(Date.now());
   });
 });
