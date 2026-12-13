@@ -16,9 +16,16 @@ const at = (iso: string) => Date.parse(iso);
 const ids = (now: number) => dueJobs(M, now).map((j: any) => j.id).sort();
 
 describe("Boss OS's clock", () => {
-  it("fires the nine boss-os GitHub jobs, and the Schedule says so (rule 0: never zero rows)", () => {
-    expect(clockRows(M).map((r: any) => r.id).sort()).toEqual(["catchups", "errand-reminders", "growth-scoreboard", "landing-times", "preseed-watch", "properties", "t2r-numbers", "waiting-on", "your-day"]);
+  it("fires the nine boss-os GitHub jobs plus the three moved private container jobs, and the Schedule says so (rule 0: never zero rows)", () => {
+    expect(clockRows(M).map((r: any) => r.id).sort()).toEqual([
+      "catchups", "errand-reminders", "grid-watch", "growth-scoreboard", "inbox-tidy",
+      "landing-times", "pnp-photo-ask", "preseed-watch", "properties", "t2r-numbers", "waiting-on", "your-day",
+    ]);
     expect(clockRowProblems(M)).toEqual([]);
+    // Each moved private job fires at its Central slot with its container-<id> event.
+    expect(dueJobs(M, at("2026-12-14T11:30:00Z")).find((j: any) => j.id === "inbox-tidy")).toMatchObject({ event: "container-inbox-tidy", key: "inbox-tidy:2026-12-14:05:30" });
+    expect(dueJobs(M, at("2026-12-14T11:55:00Z")).find((j: any) => j.id === "grid-watch")).toMatchObject({ event: "container-grid-watch", key: "grid-watch:2026-12-14:05:55" });
+    expect(dueJobs(M, at("2026-12-14T17:15:00Z")).find((j: any) => j.id === "pnp-photo-ask")).toMatchObject({ event: "container-pnp-photo-ask", key: "pnp-photo-ask:2026-12-14:11:15" });
     // NEGATIVE: a row with no event, or a cron the clock cannot read, is named.
     const bad = { rows: [{ id: "x", trigger: { clock: "worker", repo: "boss-os", file: "f.yml", crons: ["CRON_TZ=Europe/Paris 0 7 * * *"] } }] };
     expect(clockRowProblems(bad).join()).toMatch(/x: a worker-clocked row needs trigger.event/);

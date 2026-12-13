@@ -220,6 +220,12 @@ id = "1d066abc950c4105973ed0e5a1f6f803"
 [env.production.browser]
 binding = "BROWSER"
 
+# Private Cloudflare Container runner for Boss OS's private Mac jobs (workers/jobs-runner).
+# Land only after `boss-jobs-runner` is deployed from main and its secrets synced (`npm run vault:sync:runner`).
+[[env.production.services]]
+binding = "JOBS_RUNNER"
+service = "boss-jobs-runner"
+
 [env.production.vars]
 # Not "local". Boss OS signs in with its own passcode session; the fund sign-in that read this retired
 # on 22 Nov 2026.

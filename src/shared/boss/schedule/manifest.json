@@ -2819,7 +2819,7 @@
       "what": "What is going on across the sites, and the one thing that needs you.",
       "business": "spry",
       "brand": "Industry Guides",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 05:55"
       ],
@@ -2827,20 +2827,26 @@
       "heavy": false,
       "trigger": {
         "duty": "duty_grid_watch",
-        "launchd": [
-          "com.seq.boss-grid"
-        ]
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-grid-watch",
+        "crons": [
+          "CRON_TZ=America/Chicago 55 5 * * *"
+        ],
+        "command": "bash scripts/ops/duty-run.sh grid-watch.mjs -- npm run --silent grid:post",
+        "secrets": [
+          "CLOUDFLARE_ACCOUNT_ID",
+          "CLOUDFLARE_API_TOKEN",
+          "GITHUB_SEQ23_PAT"
+        ],
+        "timeout": 10,
+        "retired_launchd": "com.seq.boss-grid"
       },
       "output": {
         "metric": "health readings filed",
         "floor": 1,
         "runs": 2
-      },
-      "macWindow": "MORNING",
-      "worstMin": {
-        "minutes": 1.5,
-        "measured": "2026-11-21",
-        "from": "boss-duty logs, 12 Nov"
       }
     },
     {
@@ -4431,7 +4437,7 @@
       "what": "Every morning she keeps what you read and files the rest of your personal inbox under Tidy labels; nothing is deleted, and any day can be undone.",
       "business": "personal",
       "brand": "Boss OS",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 05:30"
       ],
@@ -4439,25 +4445,40 @@
       "heavy": false,
       "trigger": {
         "duty": "duty_inbox_tidy",
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-inbox-tidy",
+        "crons": [
+          "CRON_TZ=America/Chicago 30 5 * * *",
+          "CRON_TZ=America/Chicago 55 5 * * *"
+        ],
         "ticks": {
-          "com.seq.boss-inbox-tidy": [
+          "workers/jobs-runner/src/index.ts": [
             "daily 05:30",
             "daily 05:55"
           ]
         },
-        "launchd": [
-          "com.seq.boss-inbox-tidy"
-        ]
+        "command": "bash scripts/ops/duty-run.sh inbox-tidy.mjs --only-if-due -- npm run --silent inbox-tidy -- --auto",
+        "secrets": [
+          "TONI_GMAIL_CLIENT_ID",
+          "TONI_GMAIL_CLIENT_SECRET",
+          "TONI_GMAIL_REFRESH_TOKEN",
+          "TIDY_GMAIL_REFRESH_TOKEN",
+          "GEMINI_API_KEY",
+          "OPENROUTER_API_KEY",
+          "CF2_ACCOUNT_ID",
+          "CF2_WORKERS_AI_TOKEN"
+        ],
+        "state": [
+          "inbox-tidy"
+        ],
+        "timeout": 20,
+        "retired_launchd": "com.seq.boss-inbox-tidy"
       },
       "output": {
         "floor": 0,
         "reason": "Archives nothing until the LIVE file exists, and nothing on a morning the inbox is already clean."
-      },
-      "macWindow": "MORNING",
-      "worstMin": {
-        "minutes": 15,
-        "measured": "2026-11-29",
-        "from": "the first real paced dry run, 29 Nov: 613 s for 1000 thread reads at 100 a minute, rounded up with margin"
       }
     },
     {
@@ -5012,22 +5033,37 @@
       "what": "Checks both real-job-photo sources before the listings run, and asks her for more at most once a week when nothing new has come in for two weeks (owner ruling, 1 Nov 2026).",
       "business": "porch-and-party",
       "brand": "Porch & Party",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 11:15"
       ],
       "emails": true,
       "heavy": false,
       "trigger": {
-        "launchd": [
-          "com.seq.boss-pnp-photos"
-        ]
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-pnp-photo-ask",
+        "crons": [
+          "CRON_TZ=America/Chicago 15 11 * * *"
+        ],
+        "command": "npm run --silent pnp:photo-ask",
+        "secrets": [
+          "CLOUDFLARE_ACCOUNT_ID",
+          "CLOUDFLARE_API_TOKEN",
+          "BOSS_OS_MAIL_KEY",
+          "BOSS_OS_FALLBACK_MAIL_KEY"
+        ],
+        "state": [
+          "pnp-listings"
+        ],
+        "timeout": 10,
+        "retired_launchd": "com.seq.boss-pnp-photos"
       },
       "output": {
         "floor": 0,
         "reason": "A check: its result is pass or fail, and a fail is already its own red run."
-      },
-      "macWindow": "LIGHT"
+      }
     },
     {
       "id": "morning-catchup",

@@ -2,3 +2,6 @@
 # scripts/ops/install-agent-launchd.sh boots out and archives every label listed here, and never installs it.
 # One runner per job: a label is listed here iff its cloud container row exists in src/shared/boss/schedule/manifest.json.
 # Format: <label><TAB><schedule-id><TAB><reason>
+com.seq.boss-inbox-tidy	inbox-tidy	2026-12-13: moved to private container runner (container-inbox-tidy, daily 05:30/05:55 CT)
+com.seq.boss-grid	grid-watch	2026-12-13: moved to private container runner (container-grid-watch, daily 05:55 CT)
+com.seq.boss-pnp-photos	pnp-photo-ask	2026-12-13: moved to private container runner (container-pnp-photo-ask, daily 11:15 CT)

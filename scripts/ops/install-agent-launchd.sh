@@ -569,31 +569,6 @@ echo "Installed $SELLERS_LABEL — Thursdays 10:05 Central (seller-hunt.mjs, dut
 #
 # READ-ONLY. It opens no branch, no PR and no commit in any grid repository, and it never touches a
 # west-peek repo — the exclusions are named in src/shared/boss/grid.mjs and applied by the run.
-GRID_LABEL="com.seq.boss-grid"
-cat > "$HOME/Library/LaunchAgents/$GRID_LABEL.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>Label</key><string>$GRID_LABEL</string>
-    <key>ProgramArguments</key>
-    <array>
-      <string>/bin/bash</string>
-      <string>-lc</string>
-      <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh grid-watch.mjs -- npm run --silent grid:post</string>
-    </array>
-    <key>StartCalendarInterval</key>
-    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>
-    <key>StandardOutPath</key><string>$LOGS/grid.log</string>
-    <key>StandardErrorPath</key><string>$LOGS/grid.log</string>
-    <key>RunAtLoad</key><false/>
-</dict>
-</plist>
-PLIST
-lint_plist "$HOME/Library/LaunchAgents/$GRID_LABEL.plist"
-lint_plist "$HOME/Library/LaunchAgents/$GRID_LABEL.plist"
-reload_plist "$HOME/Library/LaunchAgents/$GRID_LABEL.plist"
-
 # Archive a job that now runs in the cloud (GitHub Actions or workers/jobs-runner): unload it and move
 # its plist to ~/Archive/launchagents-retired-2026-11-01 (never deleted), so Mac and cloud are never both live.
 cloud_moved() {
@@ -609,6 +584,10 @@ if [ -f "$REPO/launchd/retired.txt" ]; then
     cloud_moved "$retired_label"
   done < "$REPO/launchd/retired.txt"
 fi
+
+GRID_LABEL="com.seq.boss-grid"
+# MOVED TO THE PRIVATE CONTAINER RUNNER (13 Dec 2026): container-grid-watch, daily 05:55 Central (launchd/retired.txt).
+cloud_moved "$GRID_LABEL"
 
 PROPS_LABEL="com.seq.boss-properties"
 PROPS_PLIST="$HOME/Library/LaunchAgents/$PROPS_LABEL.plist"
@@ -912,31 +891,8 @@ cloud_moved "$T2R_NUMBERS_LABEL"
 # days, so a weekly ask tied to it could be missed for weeks; this runs daily, independently, at
 # 06:20 — before Simone's 06:40 morning email — so a due ask is never later than the next morning.
 PNP_PHOTOS_LABEL="com.seq.boss-pnp-photos"
-PNP_PHOTOS_PLIST="$HOME/Library/LaunchAgents/$PNP_PHOTOS_LABEL.plist"
-PNP_PHOTOS_LOGS="$HOME/Library/Logs/boss-pnp-photos"
-mkdir -p "$PNP_PHOTOS_LOGS"
-cat > "$PNP_PHOTOS_PLIST" <<PNPPEOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>$PNP_PHOTOS_LABEL</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/bash</string>
-    <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent pnp:photo-ask</string>
-  </array>
-  <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>11</integer><key>Minute</key><integer>15</integer></dict>
-  <key>RunAtLoad</key><false/>
-  <key>StandardOutPath</key><string>$PNP_PHOTOS_LOGS/launchd.log</string>
-  <key>StandardErrorPath</key><string>$PNP_PHOTOS_LOGS/launchd.err</string>
-</dict></plist>
-PNPPEOF
-lint_plist "$PNP_PHOTOS_PLIST"
-reload_plist "$PNP_PHOTOS_PLIST"
-echo "Installed $PNP_PHOTOS_LABEL — daily 11:15 Central."
+# MOVED TO THE PRIVATE CONTAINER RUNNER (13 Dec 2026): container-pnp-photo-ask, daily 11:15 Central (launchd/retired.txt).
+cloud_moved "$PNP_PHOTOS_LABEL"
 
 # ─── The Scorecard — daily 06:10 Central; Mondays it judges (owner ruling, 1 Nov 2026) ───────────────
 #
@@ -1608,35 +1564,8 @@ echo "Installed $LP_LABEL — daily 05:45, 06:00 and 10:45 Central (lp-daily.mjs
 # read". inbox-tidy.mjs --auto archives only when ~/.boss-os/inbox-tidy/LIVE exists; until then a dry run. 05:55
 # is a due-gated retry (it ends by 06:25, before the Mac-day cutoff at 06:30) for a reboot or failure; it never repeats a success.
 TIDY_LABEL="com.seq.boss-inbox-tidy"
-TIDY_PLIST="$HOME/Library/LaunchAgents/$TIDY_LABEL.plist"
-TIDY_LOGS="$HOME/Library/Logs/inbox-tidy"
-mkdir -p "$TIDY_LOGS" "$HOME/.boss-os/inbox-tidy"
-chmod 700 "$HOME/.boss-os/inbox-tidy"
-cat > "$TIDY_PLIST" <<TIDYEOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>$TIDY_LABEL</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/bash</string>
-    <string>-lc</string>
-    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh inbox-tidy.mjs --only-if-due -- npm run --silent inbox-tidy -- --auto</string>
-  </array>
-  <key>StartCalendarInterval</key>
-  <array>
-    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>30</integer></dict>
-    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>
-  </array>
-  <key>StandardOutPath</key><string>$TIDY_LOGS/launchd.log</string>
-  <key>StandardErrorPath</key><string>$TIDY_LOGS/launchd.err</string>
-  <key>RunAtLoad</key><false/>
-</dict></plist>
-TIDYEOF
-lint_plist "$TIDY_PLIST"
-reload_plist "$TIDY_PLIST"
-echo "Installed $TIDY_LABEL — daily 05:30 and 05:55 Central (inbox-tidy.mjs: dry run until the LIVE file exists)."
+# MOVED TO THE PRIVATE CONTAINER RUNNER (13 Dec 2026): container-inbox-tidy, daily 05:30 and 05:55 Central (launchd/retired.txt).
+cloud_moved "$TIDY_LABEL"
 
 # The business kit's daily loops (4 Dec 2026): one duty per business on src/shared/boss/businesses/roster.mjs,
 # owned by its seat, each through its own duty-run.sh token (business-loop-<key>.mjs), run one after another
@@ -2116,7 +2045,7 @@ held() { [ -x "$PAUSED_JOBS" ] && "$PAUSED_JOBS" held "$1" >/dev/null 2>&1; }
 loaded() { launchctl print "gui/$(id -u)/$1" >/dev/null 2>&1 || held "$1"; }
 
 for _ in $(seq 1 20); do
-  if loaded "$LABEL" && loaded "$NETWORK_LABEL" && loaded "$MAILBOX_LABEL" && loaded "$CRED_LABEL" && loaded "$LP_LABEL" && loaded "$SURFACE_LABEL" && loaded "$GRID_LABEL" && loaded "$BUYERS_LABEL"; then break; fi
+  if loaded "$LABEL" && loaded "$NETWORK_LABEL" && loaded "$MAILBOX_LABEL" && loaded "$CRED_LABEL" && loaded "$LP_LABEL" && loaded "$SURFACE_LABEL" && loaded "$BUYERS_LABEL"; then break; fi
   sleep 1
 done
 
@@ -2180,7 +2109,7 @@ require_loaded "$SHEET_LABEL"
 # way kdp-watch's is, because a `require_loaded` left behind made every run end "NOT INSTALLED".
 require_gone "$POSITIVE_LABEL"
 # ADDED WITH THE JOB, FOR THE THIRD TIME, AND THE TWO NOTES ABOVE ARE WHY.
-require_loaded "$GRID_LABEL"
+require_gone "$GRID_LABEL"
 # AND A FOURTH TIME. The Tuesday buyers job and the daily audit gate were written on 12 and 13
 # September and neither was ever on this list; the grid job was on the list and had never been
 # installed at all, because nobody ran the installer after writing it. Measured on 15 September.
@@ -2213,12 +2142,12 @@ require_loaded "$WHERE_MAP_LABEL"
 require_loaded "$OWNERS_LABEL"
 require_loaded "$AIKEYS_LABEL"
 # WITH THE JOB, 1 November: real job photos first, before the Marketplace listings run.
-require_loaded "$PNP_PHOTOS_LABEL"
+require_gone "$PNP_PHOTOS_LABEL"
 require_loaded "$SCORECARD_LABEL"
 require_loaded "$SCSWEEP_LABEL"
 # WITH THE JOB, 6 November: Kendra's owner-mail watch.
 require_loaded com.seq.boss-owner-mail-watch
-require_loaded "$TIDY_LABEL"
+require_gone "$TIDY_LABEL"
 require_loaded "$LOOPS_LABEL"
 require_loaded com.seq.boss-life-review
 require_loaded com.seq.boss-legal-watch
