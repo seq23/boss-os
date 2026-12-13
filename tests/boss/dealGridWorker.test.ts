@@ -18,13 +18,13 @@ const deal = (o: Record<string, unknown> = {}) => ({
 });
 
 function mail(body: string, subject = "Re: New deals since yesterday") {
-  const raw = `From: seq.taylor@gmail.com\r\nSubject: ${subject}\r\n\r\n${body}`;
+  const raw = `From: owner@example.com\r\nSubject: ${subject}\r\n\r\n${body}`;
   return {
-    from: "seq.taylor@gmail.com",
+    from: "owner@example.com",
     to: "monique@sequoiataylor.com",
     headers: new Headers({
-      from: "Sequoia <seq.taylor@gmail.com>", subject,
-      "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com",
+      from: "Sequoia <owner@example.com>", subject,
+      "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
     }),
     raw: new Response(raw).body!,
     rawSize: raw.length,

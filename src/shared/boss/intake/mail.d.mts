@@ -38,7 +38,6 @@ export interface BossRoute {
 export declare const BOSS_INTAKE_MAILBOX: string;
 export declare const SIMONE_MAILBOX: string;
 export declare const BOSS_INTAKE_DOMAIN: string;
-export declare const BOSS_INTAKE_SENDERS: readonly string[];
 export declare const BOSS_DEFAULT_ROUTE_ROLE: string;
 
 export declare function seatTag(name: string): string;
@@ -52,6 +51,6 @@ export declare function extractAddress(header: string | null | undefined): strin
 export declare function strippedSubject(subject: string): string;
 export declare const TRUSTED_AUTHSERV_ID: "mx.cloudflare.net";
 export declare function authenticationVerdict(authResults: string | null | undefined, fromAddress: string | null | undefined): { passed: boolean; reason: string };
-export declare function isOwner(address: string | null | undefined, extraOwnerSenders?: string): boolean;
+export declare function isOwner(address: string | null | undefined, senders?: string): boolean;
 export const SALUTATION_SEATS: readonly string[];
 export function seatBySalutation(text: string, roster: BossSeat[]): BossSeat | null;

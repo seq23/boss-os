@@ -8,11 +8,12 @@
  * sender are NOT errands. Fixtures only (example.test); no real business or address appears here.
  */
 import { describe, expect, it, vi } from "vitest";
-import { ERRAND_SENDERS, errandIn, errandRefusal, errandText, errandProblems, readErrandReply } from "../src/shared/boss/commands/parse.mjs";
+import { OWNER_GMAIL } from "./helpers/ownerSettings";
+import { errandIn, errandRefusal, errandText, errandProblems, readErrandReply } from "../src/shared/boss/commands/parse.mjs";
 import { errandMail, errandPayloadProblems, postErrandMail, ERRAND_FROM, ERRAND_REPLY_TO } from "../scripts/ops/notify.mjs";
 import { buildErrand, errandPrompt } from "../scripts/ops/simone-commands.mjs";
 
-const HER = ERRAND_SENDERS[0]!;
+const HER = OWNER_GMAIL;
 const ASK = "get me reservations +1 to this place on thursday night after 8pm : reservations@club.example.test The Example Jazz Club";
 
 describe("which emails are errands", () => {

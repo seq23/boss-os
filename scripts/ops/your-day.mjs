@@ -42,6 +42,7 @@
  *   npm run your-day -- --dry-run    # print what would be sent, send nothing
  *   npm run your-day -- --preview <dir>   # write the HTML and text to <dir>, send nothing
  */
+import { addressList, brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { BRIEFING_CAP_MINUTE, morningMinute, morningTime } from "../../src/shared/boss/briefing/morning.mjs";
 export { BRIEFING_CAP } from "../../src/shared/boss/briefing/morning.mjs";
 
@@ -1700,6 +1701,8 @@ export function lawLine(law) {
 }
 
 export async function read(api, now) {
+  // Read first: a missing address setting stops this by name before anything is read or written.
+  const herAddresses = addressList(`${ownerTo()},${process.env.BOSS_HER_ADDRESSES ?? `sequoia@westpeek.ventures,${brokerageMailbox()},st@time-2-read.com`}`);
   const [today, diary, tasks, approvals, rc] = await Promise.all([api.get("/today"), api.get("/diary"), api.get("/tasks"), api.get("/approvals"), api.get("/repo-changes")]);
   // Every job still held, however old: the list above is the newest 100 only, so a held job older
   // than that had no card and no repair (13 Nov 2026).
@@ -1748,7 +1751,6 @@ export async function read(api, now) {
   const { readAllCalendars } = await import("./calendar-sync.mjs");
   const cal = await readAllCalendars({ horizonDays: 2, now }).catch((e) => { console.error(`your-day: her calendars not read (${e.message}); the diary only`); return null; });
   const calendar = cal && cal.read > 0 ? cal.events : null;
-  const herAddresses = [ownerTo(), ...String(process.env.BOSS_HER_ADDRESSES ?? "sequoia@westpeek.ventures,staylor@spry.vc,st@time-2-read.com").split(",")].map((s) => String(s ?? "").trim().toLowerCase()).filter(Boolean);
   // The companies now public, learning from today's briefing first (18 Nov 2026).
   let publicNames = publicList(await api.get("/capital/public").then((d) => d?.companies ?? null).catch((e) => { console.error(`your-day: the public-company list not read (${e.message}); the seed only`); return null; }));
   for (const p of publicFromBriefing(briefingOf(today), publicNames)) {

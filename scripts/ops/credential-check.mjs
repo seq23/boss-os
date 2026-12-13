@@ -32,6 +32,7 @@
  * for the contact extractor: the privacy claim is what the request ASKS FOR.
  */
 
+import { brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { spawnSync } from "node:child_process";
 import { onMac, planToken, seatAuth, seatEnv } from "./lib/seat-env.mjs";
 import { claudeSeat } from "./lib/any-model.mjs";
@@ -39,7 +40,6 @@ import { lockedArgs, refusals, resultText } from "./lib/claude-lock.mjs";
 import { gmailProfile, ownerGmail, personalGrant } from "./lib/toni-mail.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
-const SUBJECT = process.env.BROKERAGE_MAILBOX ?? "staylor@spry.vc";
 /* The West Peek sending address. A different Workspace tenant, so a different grant entirely. */
 const WESTPEEK_SUBJECT = process.env.WESTPEEK_MAILBOX ?? "sequoia@westpeek.ventures";
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
@@ -49,7 +49,7 @@ const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").
 
 /** A signed assertion, exchanged for an access token. Written out for the same reason the contact
  *  extractor writes it out: a dependency here is a supply-chain surface on a credential path. */
-async function accessToken(creds, subject = SUBJECT) {
+async function accessToken(creds, subject = brokerageMailbox()) {
   const { createSign } = await import("node:crypto");
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));

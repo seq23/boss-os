@@ -167,7 +167,7 @@ describe("Simone Phases 1–5 (Worker + D1 integration)", () => {
 
   it("Phase 4: errand confirmation persists confirmation_number & cancellation_policy and formats reminder in Central time", async () => {
     const cmdId = "cmd_booking_p4";
-    const spec = { to: "host@bistro.example.test", ask: "Book a table for 2 on Friday, December 11 at 8:00 pm", owner_email: "seq.taylor@gmail.com" };
+    const spec = { to: "host@bistro.example.test", ask: "Book a table for 2 on Friday, December 11 at 8:00 pm", owner_email: "owner@example.com" };
     const initResult = { request: "a table for 2 at Bistro on Friday, December 11 at 8:00 pm", sent_at: NOW };
     await env.DB.prepare(
       `INSERT INTO boss_commands (id, mail_id, kind, state, spec, result, created_at, updated_at) VALUES (?, NULL, 'errand', 'sent', ?, ?, ?, ?)`,

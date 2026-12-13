@@ -21,7 +21,6 @@ export const ACCESS_CODE_SHAPE: Readonly<{ table: string; columns: readonly stri
 export function normaliseCode(c: string): string;
 export function accessCodeIn(text: string): { op: "create" | "count" | "off"; code: string | null; trial_days?: number; label?: string | null; error?: string } | null;
 export function codeLines(rows: Array<{ code: string; trial_days: number; label?: string | null; active?: boolean; checkouts_started?: number; signups?: number }>): string[];
-export const ERRAND_SENDERS: readonly string[];
 export function errandRefusal(i?: { sender?: string; subject?: string; text?: string }): string | null;
 export function errandIn(i?: { sender?: string; subject?: string; text?: string }): { to: string; ask: string } | null;
 export function freeErrandRecipient(sender: string, quote: string, verifiedRecipient?: string | null): string | null;

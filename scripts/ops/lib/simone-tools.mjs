@@ -6,7 +6,7 @@ import { homedir } from "node:os";
 import { simoneGitHub } from "../simone/github.mjs";
 import { runReadings, sandboxReadRoots } from "../simone/public-draft.mjs";
 import { googleAccess, macContext } from "./scorecard-readers.mjs";
-import { INVITE_INBOXES } from "../../../src/shared/boss/invitations/invitations.mjs";
+import { brokerageMailbox, settingProblem } from "../../../src/shared/boss/settings/ownerAddresses.mjs";
 import { askClaudeJson } from "./duty-kit.mjs";
 import { carriesSecretLine } from "../../../src/shared/boss/service/secretLines.mjs";
 import { createSimoneBrowser } from "./simone-browser.mjs";
@@ -49,17 +49,17 @@ function readPersonalGoogle(tool, query, runConnector) {
     : { ok: false, code: "PERSONAL_GOOGLE_UNAVAILABLE" };
 }
 
-const BROKERAGE = INVITE_INBOXES.find(({ writable }) => !writable).address;
 const GMAIL_API = "https://gmail.googleapis.com";
 
 export async function readBrokerageGoogle(path, recheck, ctx = macContext()) {
   const refused = (code) => ({ ok: false, code });
+  if (settingProblem("BROKERAGE_MAILBOX")) return refused("BROKERAGE_MAILBOX_NOT_SET");
   if (typeof path !== "string" || !path.startsWith("/gmail/v1/users/me/")) return refused("GOOGLE_REQUEST_REQUIRED");
   const url = new URL(path, GMAIL_API);
   if (url.origin !== GMAIL_API || !url.pathname.startsWith("/gmail/v1/users/me/")) return refused("GOOGLE_REQUEST_REQUIRED");
   const boundedFetch = (url, init = {}) => ctx.fetch(url, { ...init, redirect: "manual", signal: AbortSignal.timeout(15_000) });
   try {
-    const token = await googleAccess({ ...ctx, fetch: boundedFetch }, "https://www.googleapis.com/auth/gmail.readonly", BROKERAGE);
+    const token = await googleAccess({ ...ctx, fetch: boundedFetch }, "https://www.googleapis.com/auth/gmail.readonly", brokerageMailbox());
     if (!token) return refused("GOOGLE_SIGN_IN_UNAVAILABLE");
     if (!await recheck()) return refused("GOOGLE_ACCOUNT_OFF");
     const response = await boundedFetch(url, { headers: { Authorization: "Bearer " + token } });

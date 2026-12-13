@@ -11,7 +11,7 @@
  * scripts/validate/a-refusal-carries-its-reason.mjs.
  */
 import type { ServiceAccount } from "../wealth/gmailDraft";
-import { INVITE_INBOXES } from "../../../shared/boss/invitations/invitations.mjs";
+import { inviteInboxes } from "../../../shared/boss/invitations/invitations.mjs";
 import { GMAIL_TRIES, googleRefusal, refusalBody, retryDelayMs } from "../../../shared/boss/mail/googleRefusal.mjs";
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -36,7 +36,7 @@ function pemToDer(pem: string): ArrayBuffer {
 
 /** A gmail.readonly token for ONE named inbox from the list. No write scope exists in this file. */
 export async function readToken(creds: ServiceAccount, inbox: string, fetchImpl: typeof fetch): Promise<string> {
-  if (!INVITE_INBOXES.some((b) => b.address === inbox)) throw new Error(`${inbox} is not an inbox Boss OS reads`);
+  if (!inviteInboxes().some((b) => b.address === inbox)) throw new Error(`${inbox} is not an inbox Boss OS reads`);
   const iat = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(JSON.stringify({ iss: creds.client_email, sub: inbox, scope: READ_SCOPE, aud: TOKEN_ENDPOINT, iat, exp: iat + 3600 }));

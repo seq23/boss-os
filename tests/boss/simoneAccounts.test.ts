@@ -1,7 +1,7 @@
+import { BROKERAGE as BROKERAGE_MAILBOX } from "../helpers/ownerSettings";
 import { env } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
-import { BROKERAGE_MAILBOX } from "../../src/worker/boss/wealth/gmailDraft";
 import { OUTREACH_MAILBOX } from "../../src/worker/boss/outreach/catalog";
 import { claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";

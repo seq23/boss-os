@@ -26,7 +26,8 @@
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
-import { BUSINESSES, MAX_FOLLOW_UPS, TEST_RECIPIENTS, businessByKey, noOutreachStatesOf, outreachStateBlock, type Business } from "./catalog";
+import { SettingStop, settingProblem } from "../../../shared/boss/settings/ownerAddresses.mjs";
+import { BUSINESSES, MAX_FOLLOW_UPS, testRecipients, businessByKey, noOutreachStatesOf, outreachStateBlock, type Business } from "./catalog";
 import {
   BOUNCE_WINDOW_MS, DAY_MS, chicagoParts, dailyCap, inSendWindow, pauseReason, refusal, sendsThisTick, type Sending,
 } from "./brakes";
@@ -376,7 +377,9 @@ export async function sendTest(
   env: Env, mailbox: GmailSession, b: Business, step: 0 | 1, now: number, why: string,
 ): Promise<{ ok: true; id: string } | { ok: false; detail: string }> {
   const db = env.DB;
-  const to = TEST_RECIPIENTS[0];
+  const unset = settingProblem("BOSS_SIDE_INBOX");
+  if (unset) return { ok: false, detail: new SettingStop("BOSS_SIDE_INBOX", unset).message };
+  const to = testRecipients()[0]!;
   const st = await domainState(db, b.key, now);
   const postal = await effectivePostalAddress(db, b.key, st?.postal_address);
   const token = randomToken();

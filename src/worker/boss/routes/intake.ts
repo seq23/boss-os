@@ -10,7 +10,8 @@ import { isLane } from "../../../shared/boss/lanes";
 import { classify, KIND_TO_DEPARTMENT } from "../intake/classify";
 import { INTAKE_KINDS } from "../../../shared/boss/governance";
 import { handleBossInboundMail, consoleMessageId } from "../intake/inboundMail";
-import { BOSS_INTAKE_MAILBOX, BOSS_INTAKE_SENDERS, SIMONE_MAILBOX } from "../../../shared/boss/intake/mail.mjs";
+import { BOSS_INTAKE_MAILBOX, SIMONE_MAILBOX } from "../../../shared/boss/intake/mail.mjs";
+import { ownerGmail } from "../../../shared/boss/settings/ownerAddresses.mjs";
 
 export const intake = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -298,7 +299,7 @@ intake.post("/mail", async (c) => {
     throw badRequest("An empty message has nothing to route", "Send a subject, a body, or both — exactly as you would email them.");
   }
 
-  const from = BOSS_INTAKE_SENDERS[0]!;
+  const from = ownerGmail();
   const raw = `From: ${from}\r\nTo: ${BOSS_INTAKE_MAILBOX}\r\nSubject: ${subject}\r\n\r\n${body}`;
   const result = await handleBossInboundMail({
     console: true,
@@ -414,7 +415,7 @@ intake.post("/questions/:id/answer", async (c) => {
   if (!q.message_id) {
     await c.env.DB.prepare(`UPDATE boss_inbound_mail SET message_id = ? WHERE id = ? AND message_id IS NULL`).bind(inReplyTo, id).run();
   }
-  const from = BOSS_INTAKE_SENDERS[0]!;
+  const from = ownerGmail();
   const subject = /^\s*re\s*:/i.test(q.subject ?? "") ? String(q.subject) : `Re: ${q.subject ?? ""}`.trim();
   const raw = `From: ${from}\r\nTo: ${BOSS_INTAKE_MAILBOX}\r\nSubject: ${subject}\r\nIn-Reply-To: ${inReplyTo}\r\n\r\n${answer}`;
   const result = await handleBossInboundMail({

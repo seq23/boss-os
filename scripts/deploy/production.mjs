@@ -80,6 +80,18 @@ if (!process.env.CLOUDFLARE_ACCOUNT_ID) {
   say(`0/4  CLOUDFLARE_ACCOUNT_ID is set to ${process.env.CLOUDFLARE_ACCOUNT_ID}, which is not Boss OS's usual account.`);
 }
 
+/*
+ * HER ADDRESS SETTINGS FIRST (13 Dec 2026, #815). The code holds none of her addresses, so a Worker deployed before its
+ * secrets would refuse her own mail. Checked by name before migrations, so a stop leaves production exactly as it was.
+ */
+say("0/4  checking her address settings are in place…");
+try {
+  run("node scripts/deploy/owner-settings.mjs --deploy");
+  say("     in place");
+} catch (err) {
+  die(`${[err.stdout, err.stderr].filter(Boolean).join("\n").trim() || err.message}`);
+}
+
 say("1/4  applying migrations…");
 try {
   const out = run("npx wrangler d1 migrations apply WP_OS_DB --env production --remote");

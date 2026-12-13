@@ -4,7 +4,7 @@ export const FIRST_LOOKBACK_DAYS: number;
 export const EXCERPT_CHARS: number;
 export const REASK_DAYS_BEFORE: number;
 export const MAX_PER_MAILBOX: number;
-export const INVITE_INBOXES: readonly { address: string; label: string; writable: boolean }[];
+export function inviteInboxes(): { address: string; label: string; writable: boolean }[];
 export const HER_CALENDAR: string;
 export const PLATFORMS: readonly { name: string; re: RegExp; link: RegExp }[];
 export function mailQuery(afterSec: number): string;

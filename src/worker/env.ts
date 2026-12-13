@@ -68,8 +68,12 @@ export interface Env extends WorkerReadingCredentials {
   // Both are Worker secrets; absent means Boss OS stays locked rather than open.
   BOSS_PASSCODE?: string;
   BOSS_SESSION_SECRET?: string;
-  /** Optional comma-separated owner addresses. Private runtime configuration, never in source. */
+  /** WHO MAY INSTRUCT BOSS OS: the owner's addresses, comma list. Absent = nobody (settings/ownerAddresses.mjs). */
   BOSS_EXTRA_OWNER_SENDERS?: string;
+  /** Her addresses by role, Worker secrets read only through settings/ownerAddresses.mjs. Absent = a NAMED STOP. */
+  BOSS_NOTIFY_TO?: string;
+  BROKERAGE_MAILBOX?: string;
+  BOSS_SIDE_INBOX?: string;
   /** R3 (docs/SERVICE_RULES.md): the Worker secret that encrypts a key she emails. Set from the vault. */
   BOSS_OS_SECRET_HANDOFF_KEY?: string;
   /** The model ledger's machine door (routes/modelLedger.ts): a shared token West Peek Network OS sends as Bearer. Absent → that door refuses. */

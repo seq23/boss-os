@@ -3,6 +3,7 @@ import type { Env } from "../env";
 import { recordDeliverableActivity } from "../today/deliverables";
 import { createDutyFromDraft, DutyCannotRun } from "../duties/create";
 import { editDuty } from "../duties/ownerEdits";
+import { brokerageMailbox } from "../../../shared/boss/settings/ownerAddresses.mjs";
 import { createGmailDraft } from "../wealth/gmailDraft";
 import { OUTREACH_MAILBOX } from "../outreach/catalog";
 
@@ -137,12 +138,12 @@ export const RESUME_HANDLERS: Record<string, ResumeHandler> = {
        * undoes the approval: the letter is on the desk with a "Create the draft" button that tries
        * again.
        */
-      const { createDraftForOutreach, BROKERAGE_MAILBOX } = await import("../wealth/gmailDraft");
+      const { createDraftForOutreach } = await import("../wealth/gmailDraft");
       const gmail = await createDraftForOutreach(env, draft.id);
       return {
         detail:
           gmail.state === "created"
-            ? `Approved. The letter to ${who} is in your Gmail drafts under ${BROKERAGE_MAILBOX} — read it once more there, add the address, and send it yourself. Nothing here has sent it and nothing here can.`
+            ? `Approved. The letter to ${who} is in your Gmail drafts under ${brokerageMailbox()} — read it once more there, add the address, and send it yourself. Nothing here has sent it and nothing here can.`
             : `Approved, and the letter to ${who} is on the desk under Capital. ${gmail.detail}`,
         gmail_draft: {
           state: gmail.state,

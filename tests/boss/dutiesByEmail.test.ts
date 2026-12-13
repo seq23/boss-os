@@ -21,11 +21,11 @@ import { fileDraft } from "../../src/worker/boss/duties/mailLane";
 
 function mail(opts: { from?: string; subject?: string; body?: string; dmarc?: string; messageId?: string; inReplyTo?: string; references?: string }) {
   const body = opts.body ?? "";
-  const from = opts.from ?? "Sequoia <seq.taylor@gmail.com>";
+  const from = opts.from ?? "Sequoia <owner@example.com>";
   const headers = new Headers({
     from,
     subject: opts.subject ?? "",
-    "authentication-results": opts.dmarc ?? "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com",
+    "authentication-results": opts.dmarc ?? "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
     "message-id": opts.messageId ?? `<${Math.random().toString(36).slice(2)}@mail.gmail.com>`,
     ...(opts.inReplyTo ? { "in-reply-to": opts.inReplyTo } : {}),
     ...(opts.references ? { references: opts.references } : {}),
@@ -225,14 +225,14 @@ describe("the mail door", () => {
     expect(input.requested.model).toBe("claude-haiku-4-5-20251001");
     expect(input.delivers).toBe("executive_reports");
     expect(input.provenance.via).toBe("mail");
-    expect(input.provenance.approved_by).toBe("seq.taylor@gmail.com");
+    expect(input.provenance.approved_by).toBe("owner@example.com");
     expect(input.provenance.draft_id).toBe(draft.id);
     expect(duty.next_due_at).toBeGreaterThan(Date.now());
 
     // Through the loop, not around it: the approval is decided by her address and the judgement resumed.
     const apr = await row<any>(`SELECT status, decided_by FROM approvals WHERE id = ?`, draft.approval_id);
     expect(apr.status).toBe("approved");
-    expect(apr.decided_by).toBe("seq.taylor@gmail.com");
+    expect(apr.decided_by).toBe("owner@example.com");
     expect((await row<any>(`SELECT state FROM judgement_calls WHERE approval_id = ?`, draft.approval_id)).state).toBe("approved");
     const after = await row<any>(`SELECT state, duty_id, first_run_at, approval_mail_id FROM duty_drafts WHERE id = ?`, draft.id);
     expect(after.state).toBe("created");
@@ -297,7 +297,7 @@ describe("the mail door", () => {
     expect(draft.state).toBe("created");
     expect(draft.pre_approved_phrase).toBe("your call");
     expect(draft.judgement_id).toBeNull();
-    expect(draft.approved_by).toBe("seq.taylor@gmail.com");
+    expect(draft.approved_by).toBe("owner@example.com");
     expect((await row<any>(`SELECT COUNT(*) AS n FROM judgement_calls WHERE resume_kind = 'duty_created'`)).n).toBe(0);
   });
 

@@ -18,18 +18,18 @@ ARC-Message-Signature: i=1; a=rsa-sha256; s=cf2024-1; d=cloudflare-email.net; c=
 	cDsVOb2VidQBZ/IOqhj1gGv3KHkQPcfx2/rxJh1MAXPKLLrM49zfQF4llq6hgzEWr2vQlkPsgwO
 	K49mrKw==;
 ARC-Authentication-Results: i=1; mx.cloudflare.net;
-	dkim=pass header.d=icloud.com header.s=1a1hai header.b=H0A0bqW1;
-	dmarc=pass header.from=icloud.com policy.dmarc=quarantine;
+	dkim=pass header.d=example.net header.s=1a1hai header.b=H0A0bqW1;
+	dmarc=pass header.from=example.net policy.dmarc=quarantine;
 	spf=pass (mx.cloudflare.net: domain of postmaster@outbound.pv.icloud.com designates 2a01:b747:3003:202::51 as permitted sender) smtp.helo=outbound.pv.icloud.com;
-	spf=pass (mx.cloudflare.net: domain of sequoiataylor@icloud.com designates 2a01:b747:3003:202::51 as permitted sender) smtp.mailfrom=sequoiataylor@icloud.com;
+	spf=pass (mx.cloudflare.net: domain of owner.phone@example.net designates 2a01:b747:3003:202::51 as permitted sender) smtp.mailfrom=owner.phone@example.net;
 	arc=none smtp.remote-ip="2a01:b747:3003:202::51"
-Received-SPF: pass (mx.cloudflare.net: domain of sequoiataylor@icloud.com designates 2a01:b747:3003:202::51 as permitted sender)
-	receiver=mx.cloudflare.net; client-ip=2a01:b747:3003:202::51; envelope-from="sequoiataylor@icloud.com"; helo=outbound.pv.icloud.com;
+Received-SPF: pass (mx.cloudflare.net: domain of owner.phone@example.net designates 2a01:b747:3003:202::51 as permitted sender)
+	receiver=mx.cloudflare.net; client-ip=2a01:b747:3003:202::51; envelope-from="owner.phone@example.net"; helo=outbound.pv.icloud.com;
 Authentication-Results: mx.cloudflare.net;
-	dkim=pass header.d=icloud.com header.s=1a1hai header.b=H0A0bqW1;
-	dmarc=pass header.from=icloud.com policy.dmarc=quarantine;
+	dkim=pass header.d=example.net header.s=1a1hai header.b=H0A0bqW1;
+	dmarc=pass header.from=example.net policy.dmarc=quarantine;
 	spf=pass (mx.cloudflare.net: domain of postmaster@outbound.pv.icloud.com designates 2a01:b747:3003:202::51 as permitted sender) smtp.helo=outbound.pv.icloud.com;
-	spf=pass (mx.cloudflare.net: domain of sequoiataylor@icloud.com designates 2a01:b747:3003:202::51 as permitted sender) smtp.mailfrom=sequoiataylor@icloud.com;
+	spf=pass (mx.cloudflare.net: domain of owner.phone@example.net designates 2a01:b747:3003:202::51 as permitted sender) smtp.mailfrom=owner.phone@example.net;
 	arc=none smtp.remote-ip="2a01:b747:3003:202::51"
 X-CF-SpamH-Score: 0
 Received: from outbound.pv.icloud.com (unknown [127.0.0.2])
@@ -43,7 +43,7 @@ Received: from smtpclient.apple (unknown [17.156.192.29])
 	for <boss@sequoiataylor.com>; Sat, 12 Sep 2026 13:59:11 +0000 (UTC)
 Content-Type: multipart/alternative; boundary=Apple-Mail-02AB15D7-BE61-4A39-A5B0-8E9945F4066C
 Content-Transfer-Encoding: 7bit
-From: Sequoia Taylor <sequoiataylor@icloud.com>
+From: Sequoia Taylor <owner.phone@example.net>
 Mime-Version: 1.0 (1.0)
 Date: Sat, 12 Sep 2026 08:59:00 -0500
 Subject: #simone

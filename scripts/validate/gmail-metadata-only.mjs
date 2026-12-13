@@ -108,8 +108,8 @@ const CONTENT_EXCEPTIONS = new Map([
     why: "Toni's failed-payment and account-restriction notices can only be recognized reliably from their full threads.",
     invariants: [
       [(src) => /const READONLY = "https:\/\/www\.googleapis\.com\/auth\/gmail\.readonly"/.test(src)
-        && /const BROKERAGE = INVITE_INBOXES\.find\(.*!writable && address\.endsWith\("@spry\.vc"\)/.test(src)
-        && /googleToken\(READONLY, BROKERAGE,/.test(src)
+        && /const mailbox = brokerageMailbox\(\);/.test(src)
+        && /googleToken\(READONLY, mailbox,/.test(src)
         && /grant\.scope !== READONLY/.test(src),
       "the business mailbox is pinned and both token paths require Gmail read-only access"],
       [(src) => /endpoint\.origin !== "https:\/\/gmail\.googleapis\.com" \|\| !GMAIL_READ_PATH\.test\(endpoint\.pathname\)/.test(src)
@@ -127,8 +127,8 @@ const CONTENT_EXCEPTIONS = new Map([
   ["lib/simone-tools.mjs", {
     why: "Simone can read the owner’s brokerage inbox on the Mac during the owner’s verified temporary grant.",
     invariants: [
-      [(src) => /const BROKERAGE = INVITE_INBOXES\.find\(\(\{ writable \}\) => !writable\)\.address/.test(src)
-        && /googleAccess\([^\n]+gmail\.readonly", BROKERAGE\)/.test(src),
+      [(src) => /if \(settingProblem\("BROKERAGE_MAILBOX"\)\) return refused/.test(src)
+        && /googleAccess\([^\n]+gmail\.readonly", brokerageMailbox\(\)\)/.test(src),
       "the delegated token is read-only and pinned to the read-only brokerage mailbox"],
       [(src) => /if \(!await recheck\(\)\) return refused\("GOOGLE_ACCOUNT_OFF"\);\s*const response = await boundedFetch/.test(src)
         && /return current\.ok && current\.brokerageRead === path/.test(src),
@@ -288,7 +288,7 @@ const CONTENT_EXCEPTIONS = new Map([
     {
       why: "Reads complete brokerage threads to find new buy and sell interest.",
       invariants: [
-        [(src) => /const MAILBOX = /.test(src) && /sub: MAILBOX/.test(src),
+        [(src) => /sub: brokerageMailbox\(\),/.test(src) && !/sub: (?!brokerageMailbox\(\),)/.test(src),
          "it must impersonate the mailbox named in the JWT"],
         [(src) => /gmail\.readonly/.test(src) && !/gmail\.send|gmail\.compose|gmail\.modify|mail\.google\.com/.test(src),
          "it must hold only the read-only mail scope"],

@@ -769,6 +769,8 @@ npm run capital:match -- --find SpaceX --side buy --size 250000000
 npm run capital:match -- --revive     # only the leads: interests expressed and never filled
 npm run capital:match -- --nudge      # the monthly note: three people, anchored on the company
 npm run capital:match -- --not "someone@example.com"   # never recommend this person again
+npm run settings:check            # are her private address settings in place everywhere? names and shape, never a value
+npm run settings:push             # copies them from the vault to both Workers and GitHub
 npm run credentials:check         # are the logins still working? four real calls, about a cent
 npm run ai-keys:check -- --force  # the quarterly AI keys check now (free read-only calls); --dry-run writes nothing
 npm run kdp:covers                # put the covers in ~/.boss-os/kdp/covers/final/ in your Inbox

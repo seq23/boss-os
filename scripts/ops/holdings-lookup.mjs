@@ -33,7 +33,8 @@
  * typed and a vocabulary of secondary-market terms.
  */
 
-const SUBJECT = process.env.BROKERAGE_MAILBOX ?? "staylor@spry.vc";
+import { brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const LOOKBACK_DAYS = Number(process.env.HOLDINGS_LOOKBACK_DAYS ?? 900);
 const MAX_MESSAGES = Number(process.env.HOLDINGS_MAX_MESSAGES ?? 60);
@@ -47,7 +48,7 @@ async function accessToken(creds) {
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(JSON.stringify({
-    iss: creds.client_email, sub: SUBJECT, scope: SCOPE,
+    iss: creds.client_email, sub: brokerageMailbox(), scope: SCOPE,
     aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600,
   }));
   const signer = createSign("RSA-SHA256");
@@ -114,7 +115,7 @@ async function main() {
   if (!creds) throw new Error("No service account in the environment.");
   const token = await accessToken(creds);
   const auth = { authorization: `Bearer ${token}` };
-  const me = SUBJECT.toLowerCase();
+  const me = brokerageMailbox();
 
   const after = new Date(Date.now() - LOOKBACK_DAYS * 86_400_000).toISOString().slice(0, 10).replace(/-/g, "/");
   // The company name is the search. Gmail does the work; this side only ranks and quotes.
@@ -178,7 +179,7 @@ async function main() {
      * difference between "it is not in your mail" and "the tool did not look properly".
      */
     console.log(`NONE FOUND — "${QUERY}"`);
-    console.log(`Searched the last ${LOOKBACK_DAYS} days of ${SUBJECT}: ${ids.length} message(s) mention it${filtered ? `, ${filtered} of them newsletters` : ""}, none alongside secondary-market terms from a real correspondent.`);
+    console.log(`Searched the last ${LOOKBACK_DAYS} days of ${brokerageMailbox()}: ${ids.length} message(s) mention it${filtered ? `, ${filtered} of them newsletters` : ""}, none alongside secondary-market terms from a real correspondent.`);
     console.log("Nobody in your mail has discussed access to this. Go ask.");
     return;
   }

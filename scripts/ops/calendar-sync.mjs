@@ -26,6 +26,7 @@
  * the same way, and the endpoint refuses an empty batch for the same reason.
  */
 
+import { addressList, brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { parseIcs } from "./ics.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -49,8 +50,7 @@ const HORIZON_DAYS = Number(process.env.CALENDAR_HORIZON_DAYS ?? 28);
  * the feed report the SAME id for the same event, so the second source updates the first rather
  * than duplicating it.
  */
-export const CAL_SUBJECTS = (process.env.CALENDAR_SUBJECTS ?? "sequoia@westpeek.ventures,staylor@spry.vc")
-  .split(",").map((s) => s.trim()).filter(Boolean);
+export const calSubjects = () => addressList(process.env.CALENDAR_SUBJECTS ?? `sequoia@westpeek.ventures,${brokerageMailbox()}`);
 const CAL_SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
 
 const b64url = (buf) => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -149,7 +149,7 @@ export async function readAllCalendars({ horizonDays = HORIZON_DAYS, now = Date.
   if (rawCreds) {
     let creds = null;
     try { creds = JSON.parse(rawCreds); } catch { creds = null; }
-    for (const subject of creds ? CAL_SUBJECTS : []) {
+    for (const subject of creds ? calSubjects() : []) {
       try {
         const found = await readCalendar(creds, subject, horizonDays);
         events.push(...found);

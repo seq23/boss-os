@@ -15,6 +15,7 @@
  */
 
 import { DEFAULT_MAILBOX, BRAND_MAILBOXES } from "../commands/parse.mjs";
+import { brokerageMailbox, isBrokerageAddress } from "../settings/ownerAddresses.mjs";
 import { CENTRAL, dayOf, instantAt, wallClock } from "../schedule/clock.mjs";
 
 export const OWNER_TZ = CENTRAL;
@@ -26,12 +27,17 @@ export const REASK_DAYS_BEFORE = 3;
 export const MAX_PER_MAILBOX = 40;
 
 /** The inboxes Boss OS already reads through the service account, with the words her card uses. */
-export const INVITE_INBOXES = Object.freeze([
+const WRITABLE_INBOXES = Object.freeze([
   Object.freeze({ address: DEFAULT_MAILBOX, label: "your West Peek inbox", writable: true }),
   ...BRAND_MAILBOXES.map((b) => Object.freeze({ address: b.mailbox, label: "your Time-2-Read inbox", writable: true })),
-  // Read only, ever: nothing is sent from it and its calendar is never written (spry-vc-never-sends.mjs).
-  Object.freeze({ address: "staylor@spry.vc", label: "your Spry Ventures inbox", writable: false }),
 ]);
+// Read only, ever: nothing is sent from it and its calendar is never written (spry-vc-never-sends.mjs).
+const brokerageInbox = (address) => ({ address, label: "your Spry Ventures inbox", writable: false });
+/** All of them. The brokerage mailbox is the BROKERAGE_MAILBOX setting; without it this is a NAMED STOP. */
+export const inviteInboxes = () => [...WRITABLE_INBOXES, brokerageInbox(brokerageMailbox())];
+/** The inbox a saved row names, from the address alone. */
+const inboxOf = (address) => WRITABLE_INBOXES.find((b) => b.address === address)
+  ?? (isBrokerageAddress(address) ? brokerageInbox(address) : { address, label: "your inbox", writable: false });
 /** The calendar a Yes lands on when the invitation's own calendar cannot be answered. */
 export const HER_CALENDAR = DEFAULT_MAILBOX;
 /** The note on the copy her Go? card puts on her calendar: how a calendar reader knows the copy is ours. */
@@ -167,7 +173,7 @@ const NOT_A_PERSON_ANSWER = /^(?:accepted|declined|tentative|canceled|cancelled|
  * Why a message is NOT an invitation to her, or null when it could be one. Pure. `self` is her own
  * addresses (each inbox), so her own reply or her own event is never a card.
  */
-export function notInvitation(msg, self = INVITE_INBOXES.map((b) => b.address)) {
+export function notInvitation(msg, self = inviteInboxes().map((b) => b.address)) {
   const from = String(msg.fromAddress ?? "").toLowerCase();
   const subject = String(msg.subject ?? "");
   const mine = new Set(self.map((s) => s.toLowerCase()));
@@ -244,7 +250,7 @@ export function dedupeKey({ uid = null, fromAddress = "", start, title = "" }) {
 export function readInvitation(msg, { now, model = null } = {}) {
   const why = notInvitation(msg);
   if (why) return { invitation: null, why };
-  const inbox = INVITE_INBOXES.find((b) => b.address === msg.inbox) ?? { address: msg.inbox, label: "your inbox", writable: false };
+  const inbox = inboxOf(msg.inbox);
   const base = {
     inbox: inbox.address, fromName: msg.fromName || null, fromAddress: String(msg.fromAddress ?? "").toLowerCase(),
     gmailId: msg.gmailId ?? null, threadId: msg.threadId ?? null, rfcMessageId: msg.rfcMessageId ?? null, subject: msg.subject ?? null,
@@ -376,7 +382,7 @@ export function gmailLink(inv) {
  * outside RSVP page, which only she opens. Pure. `inv` is the D1 row.
  */
 export function cardFor(inv, { origin, ask = "first", today }) {
-  const writable = INVITE_INBOXES.find((b) => b.address === inv.inbox)?.writable === true;
+  const writable = inboxOf(inv.inbox).writable;
   const tap = (d) => `${origin}/tap/${inv.tap_token}?do=${d}`;
   const when = whenWords(inv.starts_at, inv.ends_at, inv.all_day === 1);
   const from = inv.from_name ? `${inv.from_name} (${inv.from_address})` : inv.from_address;

@@ -16,14 +16,14 @@ import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
  */
 
 function mail(o: { subject?: string; body?: string; messageId?: string; inReplyTo?: string; raw?: string }) {
-  const raw = o.raw ?? `From: seq.taylor@gmail.com\r\nSubject: ${o.subject ?? ""}\r\n\r\n${o.body ?? ""}`;
+  const raw = o.raw ?? `From: owner@example.com\r\nSubject: ${o.subject ?? ""}\r\n\r\n${o.body ?? ""}`;
   return {
-    from: "seq.taylor@gmail.com",
+    from: "owner@example.com",
     to: "boss@sequoiataylor.com",
     headers: new Headers({
-      from: "Sequoia <seq.taylor@gmail.com>",
+      from: "Sequoia <owner@example.com>",
       subject: o.subject ?? "",
-      "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com",
+      "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
       ...(o.messageId ? { "message-id": o.messageId } : {}),
       ...(o.inReplyTo ? { "in-reply-to": o.inReplyTo, references: o.inReplyTo } : {}),
     }),
@@ -90,7 +90,7 @@ describe("a. one email is worked once", () => {
 
 describe("b. quoted history is not a new instruction", () => {
   it("her answer to a stopped job carries her own words, never the notice quoted under them", async () => {
-    const id = await insertTask({ status: "failed", input: JSON.stringify({ body: "Make the landing page.", from: "seq.taylor@gmail.com" }) });
+    const id = await insertTask({ status: "failed", input: JSON.stringify({ body: "Make the landing page.", from: "owner@example.com" }) });
     const res = await handleBossInboundMail(mail({ subject: `Re: Stopped: landing page [${id}]`, body: `Use the blue logo.${QUOTED}`, messageId: "<b-1@mail.gmail.com>" }), env as never);
     expect(res.outcome).toBe("BLOCK_ANSWERED");
     const body = JSON.parse((await row<any>(`SELECT input FROM tasks WHERE id = ?`, id))!.input).body as string;
@@ -127,7 +127,7 @@ describe("c. one round, one reply", () => {
   });
 
   it("one email split into several jobs is answered in ONE email, after the last job finishes", async () => {
-    const input = JSON.stringify({ source: "boss_inbound_mail", mail_id: "iml_round_test", from: "seq.taylor@gmail.com", subject: "two things" });
+    const input = JSON.stringify({ source: "boss_inbound_mail", mail_id: "iml_round_test", from: "owner@example.com", subject: "two things" });
     const a = await insertTask({ status: "done", title: "two things (1 of 2)", input });
     const b = await insertTask({ status: "running", title: "two things (2 of 2)", input });
     await afterResult(env as never, await resultTask(a), "Answer to the first ask.", { done: true, fromName: "Simone" });
@@ -143,7 +143,7 @@ describe("c. one round, one reply", () => {
 
 describe("e. an answer is never cut without saying so", () => {
   it("a done answer longer than an email holds says it stops and where the rest is", async () => {
-    const id = await insertTask({ status: "done", input: JSON.stringify({ from: "seq.taylor@gmail.com" }) });
+    const id = await insertTask({ status: "done", input: JSON.stringify({ from: "owner@example.com" }) });
     await afterResult(env as never, await resultTask(id), "x".repeat(25_000), { done: true, fromName: "Camille" });
     const [n] = await notices(id);
     expect(n.body).toContain("longer than one email holds");
@@ -152,7 +152,7 @@ describe("e. an answer is never cut without saying so", () => {
 
 describe("g. a voice note is her words", () => {
   const withAudio = (body: string) => [
-    "From: seq.taylor@gmail.com", "Subject: #camille voice", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="b1"', "",
+    "From: owner@example.com", "Subject: #camille voice", "MIME-Version: 1.0", 'Content-Type: multipart/mixed; boundary="b1"', "",
     "--b1", "Content-Type: text/plain; charset=utf-8", "", body, "",
     "--b1", 'Content-Type: audio/mp4; name="New Recording 4.m4a"', 'Content-Disposition: attachment; filename="New Recording 4.m4a"', "Content-Transfer-Encoding: base64", "",
     btoa("fake audio bytes"), "--b1--", "",

@@ -13,6 +13,7 @@
  * while the two are being reconciled, and every Boss route keeps the path its own tests use.
  */
 import type { Env } from "./env";
+import { useSettings } from "../shared/boss/settings/ownerAddresses.mjs";
 import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra, runModelUsage as runBossModelUsage } from "./boss/index";
 import { OPERATIONS_ENABLED, operatingStopped } from "./boss/lib/operatingStop";
 import type { Env as BossEnv, TaskMessage } from "./boss/env";
@@ -65,6 +66,7 @@ export function toBossEnv(env: Env): BossEnv {
   if (!env.WP_OS_KV) {
     throw new Error("boss_sessions_unbound: KV is not bound, so Boss OS cannot hold a session");
   }
+  useSettings(env); // her addresses (settings/ownerAddresses.mjs): every Boss OS request, email and cron passes here
   return {
     DB: env.WP_OS_DB,
     VAULT: env.WP_OS_DOCUMENTS,

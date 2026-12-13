@@ -49,6 +49,7 @@ export const GUIDES_SIGNER = "S.L. Taylor";
 
 
 import { FOLLOW_UP_AFTER_DAYS, GROUPS_KEY, NEW_GROUPS_PER_WEEKDAY } from "../../../shared/boss/t2rGroups/rules.mjs";
+import { sideInbox } from "../../../shared/boss/settings/ownerAddresses.mjs";
 import * as CADENCE from "../../../shared/boss/outreach/cadence.mjs";
 import { T2R_LOGO } from "./partnerLogos";
 import { STAGGER_DAYS as CAMPAIGN_STAGGER_DAYS } from "../../../shared/boss/outreach/campaign.mjs";
@@ -908,8 +909,8 @@ export const BUSINESSES: Business[] = [
   },
 ];
 
-/** Addresses only the route proofs and the first test sends may reach while a domain is unproven. */
-export const TEST_RECIPIENTS = ["cryptoclearr@gmail.com"] as const;
+/** The one address route proofs and first test sends may reach while a domain is unproven: the BOSS_SIDE_INBOX setting. */
+export const testRecipients = (): string[] => [sideInbox()];
 
 /** The one mailbox the outreach module impersonates. Every sending address is an alias of it. */
 export const OUTREACH_MAILBOX = "st@time-2-read.com";

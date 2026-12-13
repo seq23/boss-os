@@ -1,3 +1,4 @@
+import { OWNER_GMAIL } from "../helpers/ownerSettings";
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { claimSimone, fileSimoneMessage, releaseSimone, replySimone, SIMONE_LEASE_MS } from "../../src/worker/boss/agents/simone";
@@ -1225,10 +1226,9 @@ it("preserves draft, errand and reminder state, invitations, and earlier mail in
 
 it("queues Simone's free reservation once; refuses a forwarded or addressless request and any money in what she sends", async () => {
   const { handleBossInboundMail } = await import("../../src/worker/boss/intake/inboundMail");
-  const { ERRAND_SENDERS } = await import("../../src/shared/boss/commands/parse.mjs");
   const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
   const { errandSent, macWork } = await import("../../src/worker/boss/commands/run");
-  const address = ERRAND_SENDERS[0]!;
+  const address = OWNER_GMAIL;
   const subject = "Saturday at 8 p.m.";
   const phrase = "a table on Saturday, December 5 at 8 p.m. for two";
   const details = (quote: string, more: Record<string, string> = {}) => JSON.stringify({ quote, subject, request: phrase, ...more });
@@ -1277,9 +1277,8 @@ it("queues Simone's free reservation once; refuses a forwarded or addressless re
 
 it("keeps the reservation instruction available when the command write fails", async () => {
   const { handleBossInboundMail } = await import("../../src/worker/boss/intake/inboundMail");
-  const { ERRAND_SENDERS } = await import("../../src/shared/boss/commands/parse.mjs");
   const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
-  const from = ERRAND_SENDERS[0]!;
+  const from = OWNER_GMAIL;
   const words = "Please reserve Saturday at noon with venue@example.test.";
   const raw = `From: ${from}\r\nSubject: Saturday\r\n\r\n${words}`;
   const delivered = await handleBossInboundMail({

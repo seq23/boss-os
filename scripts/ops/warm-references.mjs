@@ -9,14 +9,16 @@
  * Simone's meeting prep runs it once a day for the days since its last scan.
  */
 // The token is lp-positive's contentToken: scope gmail.readonly, the West Peek mailbox named in the JWT.
+import { ownerGmail } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { contentToken, messageWords } from "./lp-positive.mjs";
 import { extractWarmReferences, linkResolves } from "../../src/shared/boss/meetingPrep/prep.mjs";
 
-const HERS = /(@westpeek\.ventures|@spry\.vc|seq\.taylor@gmail\.com|@time-2-read\.com|@rainmakersecurities\.com)$/i;
+const HERS = /(@westpeek\.ventures|@spry\.vc|@time-2-read\.com|@rainmakersecurities\.com)$/i;
 
 /** The people one sent email went to (To and Cc), minus her own addresses. Pure. */
 export function recipientsOf(headers) {
-  return [...new Set(headers.filter((h) => /^(to|cc)$/i.test(h.name)).flatMap((h) => String(h.value).match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? []).map((a) => a.toLowerCase()).filter((a) => !HERS.test(a)))];
+  const hers = ownerGmail();
+  return [...new Set(headers.filter((h) => /^(to|cc)$/i.test(h.name)).flatMap((h) => String(h.value).match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi) ?? []).map((a) => a.toLowerCase()).filter((a) => !HERS.test(a) && a !== hers))];
 }
 
 /** `[{ email, line, url, sent_at, verified }]` from her sent mail since `sinceYmd`. */

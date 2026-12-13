@@ -4,7 +4,7 @@
  * Kept apart from lp-calendar.mjs, which reads free/busy only and feeds the reply drafter.
  * What this reads is matched by code (src/shared/boss/lp/callBooked.mjs) and never sent to a model.
  */
-import { CAL_SUBJECTS, calendarToken, FEEDS } from "./calendar-sync.mjs";
+import { calSubjects, calendarToken, FEEDS } from "./calendar-sync.mjs";
 import { parseIcs } from "./ics.mjs";
 
 /*
@@ -40,7 +40,7 @@ async function json(tok, url, init = {}) {
  * Read-only (calendar.readonly). Throws a plain sentence on failure: the caller writes a NAMED STOP
  * into her email, never a silent old list.
  */
-export async function herEvents(creds, { now = Date.now(), since = Date.parse("2026-07-01T00:00:00Z"), aheadDays = 180, subject = CAL_SUBJECTS[0] } = {}) {
+export async function herEvents(creds, { now = Date.now(), since = Date.parse("2026-07-01T00:00:00Z"), aheadDays = 180, subject = calSubjects()[0] } = {}) {
   const tok = await calendarToken(creds, subject);
   const out = [];
   let page = null;

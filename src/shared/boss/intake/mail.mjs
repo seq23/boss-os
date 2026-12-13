@@ -1,4 +1,5 @@
 import { addressParser } from "postal-mime";
+import { ownerSenders, senderList } from "../settings/ownerAddresses.mjs";
 import { findEntry, reasonOf } from "../businessMap.mjs";
 /**
  * BOSS OS'S OWN INBOX. `boss@sequoiataylor.com`, and nothing to do with West Peek.
@@ -54,13 +55,12 @@ export const SIMONE_MAILBOX = "simone@sequoiataylor.com";
 export const BOSS_INTAKE_DOMAIN = "sequoiataylor.com";
 
 /**
- * Built-in addresses that may give this system instructions. The coordinator may extend them
- * through BOSS_EXTRA_OWNER_SENDERS without putting private addresses in this public repository.
+ * The addresses that may give this system instructions are a private setting, `BOSS_EXTRA_OWNER_SENDERS`
+ * (settings/ownerAddresses.mjs): the whole list, never in this public repository (#815, 13 Dec 2026).
+ * With no list, nobody can instruct Boss OS, and the intake and the five-minute mail alarm say so.
  *
- * THIS IS THE AUTHORISATION. Not the tag, not the mailbox, not the subject line. The same three
- * addresses `boss/routes/packets.ts` already treats as hers, kept as a copy for the same reason the
- * routing table is a copy: an intake that reads its allowlist out of another feature's module
- * inherits that feature's next change.
+ * THIS IS THE AUTHORISATION. Not the tag, not the mailbox, not the subject line. It is
+ * read in one place, so no feature can inherit another feature's list.
  *
  * Her spry.vc mailbox is on it because she reads and forwards from her Rainmaker mailbox and it is
  * genuinely her. Being ALLOWED TO SEND HERE is not the same as this system being allowed to send
@@ -76,13 +76,6 @@ export const BOSS_INTAKE_DOMAIN = "sequoiataylor.com";
  * on 2026-09-12, for her iPhone mail address, while saying in the same breath to KEEP WEST PEEK
  * OFF. So the list grew and this exclusion survived the growth, which is the test of it.
  */
-export const BOSS_INTAKE_SENDERS = [
-  "seq.taylor@gmail.com",
-  "staylor@spry.vc",
-  // Added 2026-09-12 on her instruction, after a `#simone` mail from her iPhone was
-  // REFUSED_SENDER: she sends from Mail on the phone, which uses this address, not Gmail.
-  "sequoiataylor@icloud.com",
-];
 
 /** The seat that takes mail nobody could place. Resolved from D1 by this role, never by name. */
 export const BOSS_DEFAULT_ROUTE_ROLE = "Chief of Staff";
@@ -434,8 +427,7 @@ export function authenticationVerdict(authResults, fromAddress) {
  * Is this address one of hers? Worker callers pass the binding explicitly; Mac callers read the
  * same name from their environment (including vault:run). Never infer authority from the body.
  */
-export function isOwner(address, extraOwnerSenders = typeof process === "undefined" ? "" : process.env.BOSS_EXTRA_OWNER_SENDERS) {
+export function isOwner(address, senders = ownerSenders().join(",")) {
   const a = String(address ?? "").trim().toLowerCase();
-  const extra = String(extraOwnerSenders ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-  return a.length > 0 && (BOSS_INTAKE_SENDERS.includes(a) || extra.includes(a));
+  return a.length > 0 && senderList(senders).includes(a);
 }

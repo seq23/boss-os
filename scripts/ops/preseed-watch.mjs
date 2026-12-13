@@ -13,6 +13,7 @@
  *   npm run preseed:watch                 # run it now
  *   npm run preseed:watch -- --dry-run    # print the lists, store nothing
  */
+import { addressList, brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -22,7 +23,7 @@ import { addMorningLines } from "../../src/shared/boss/mail/morning.mjs";
 import { crossedRow, fundedRow, compareLists, preseedLine } from "../../src/shared/boss/capital/preseed.mjs";
 import { gmailThreadUrl, ORIGIN } from "../../src/shared/boss/lp/plan.mjs";
 
-const MAILBOXES = (process.env.PRESEED_MAILBOXES ?? "sequoia@westpeek.ventures,staylor@spry.vc").split(",").map((s) => s.trim()).filter(Boolean);
+const mailboxes = () => addressList(process.env.PRESEED_MAILBOXES ?? `sequoia@westpeek.ventures,${brokerageMailbox()}`);
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const STATE = path.join(os.homedir(), ".boss-os", "preseed", "state.json");
 const QUERY = '("pre-seed" OR preseed OR "pre seed" OR "seed round" OR "raising our seed" OR "raising a seed") -in:sent -in:chats';
@@ -71,7 +72,7 @@ async function main() {
   const state = (() => { try { return JSON.parse(fs.readFileSync(STATE, "utf8")); } catch { return {}; } })();
   const days = state.last ? 8 : 183; // six months the first time, then each week
   const msgs = [];
-  for (const mb of MAILBOXES) { try { msgs.push(...await mailbox(mb, days)); } catch (e) { console.error(`preseed: ${mb} not read (${e.message})`); } }
+  for (const mb of mailboxes()) { try { msgs.push(...await mailbox(mb, days)); } catch (e) { console.error(`preseed: ${mb} not read (${e.message})`); } }
   const crossed = [];
   for (const m of msgs) { const r = crossedRow(m); if (r && !crossed.some((x) => x.company.toLowerCase() === r.company.toLowerCase())) crossed.push(r); }
   crossed.sort((a, b) => String(b.date).localeCompare(String(a.date)));

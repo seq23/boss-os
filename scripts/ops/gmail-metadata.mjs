@@ -39,7 +39,8 @@
  * enforced properly.
  */
 
-const SUBJECT = process.env.BROKERAGE_MAILBOX ?? "staylor@spry.vc";
+import { SettingStop, brokerageMailbox } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+
 const OUT_DIR = process.env.BOSS_OS_SOURCING_WORKSPACE ?? `${process.env.HOME}/.boss-os/sourcing`;
 const SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
 const LOOKBACK_DAYS = Number(process.env.BROKERAGE_LOOKBACK_DAYS ?? 540);
@@ -69,7 +70,7 @@ async function accessToken(creds) {
   const claims = b64url(JSON.stringify({
     iss: creds.client_email,
     // THE IMPERSONATION, NAMED. Without `sub` the service account acts as itself and sees nothing.
-    sub: SUBJECT,
+    sub: brokerageMailbox(),
     scope: SCOPE,
     aud: "https://oauth2.googleapis.com/token",
     iat: now,
@@ -101,7 +102,7 @@ async function accessToken(creds) {
         `  API controls → Domain-wide delegation → Add new.\n` +
         `  Client ID: ${creds.client_id}\n` +
         `  Scope:     ${SCOPE}\n` +
-        `  Then this reads ${SUBJECT} and nothing else.`,
+        `  Then this reads ${brokerageMailbox()} and nothing else.`,
       );
     }
     throw new Error(`token exchange failed (${res.status}): ${detail.slice(0, 300)}`);
@@ -150,7 +151,7 @@ async function main() {
   } while (pageToken && ids.length < MAX_MESSAGES);
 
   const people = new Map();
-  const me = SUBJECT.toLowerCase();
+  const me = brokerageMailbox();
 
   /*
    * FETCHED IN PARALLEL, because eighteen months is twelve thousand messages and one at a time is
@@ -235,7 +236,7 @@ async function main() {
   const { join } = await import("node:path");
   await mkdir(OUT_DIR, { recursive: true });
   await writeFile(join(OUT_DIR, "CONTACTS.json"), JSON.stringify({
-    mailbox: SUBJECT,
+    mailbox: brokerageMailbox(),
     computed_at: new Date().toISOString(),
     lookback_days: LOOKBACK_DAYS,
     messages_examined: Math.min(ids.length, MAX_MESSAGES),
@@ -250,4 +251,6 @@ async function main() {
 // here must cost the email half, not the whole run. Same reasoning as the sky snapshot.
 main().catch((err) => {
   console.error(`contact metadata failed: ${err?.message ?? err}`);
+  // A missing setting is not a bad night: nothing was read, so the step that follows must not run on old contacts.
+  if (err instanceof SettingStop) process.exitCode = 1;
 });

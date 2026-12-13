@@ -12,11 +12,12 @@ import worker from "../../src/worker/boss/index";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
 import { runInvitations, setInviteModel } from "../../src/worker/boss/invitations/run";
 import { switchSimoneAccount } from "../../src/worker/boss/agents/simoneAccounts";
-import { addDays, centralDay, INVITE_INBOXES } from "../../src/shared/boss/invitations/invitations.mjs";
+import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
+import { addDays, centralDay, inviteInboxes } from "../../src/shared/boss/invitations/invitations.mjs";
 import { HOME_TZ, instantAt } from "../../src/shared/boss/ownerTime.mjs";
 
 // Her own inbox is read from the module, never written in a test (the repo is public).
-const HER = INVITE_INBOXES[0]!.address;
+const HER = DEFAULT_MAILBOX;
 
 const DAY = 86_400_000;
 /** That morning's email went: its record in Boss OS carries the sent mark (POST /morning/<day>/sent). */
@@ -223,11 +224,11 @@ describe("the morning pass", () => {
    * own Off on Simone's accounts page leaves one out, and the section says so without failing the duty.
    */
   it("an inbox she switched Off on Simone's page is not read, and the section names it", async () => {
-    await switchSimoneAccount(env as any, INVITE_INBOXES[0]!.address, false, NOW - 1);
+    await switchSimoneAccount(env as any, inviteInboxes()[0]!.address, false, NOW - 1);
     const g = fakeGoogle(); setCommandFetch(g.f);
     const r = await runInvitations(env as any, NOW, g.f);
-    expect(Object.keys(r.read).sort()).toEqual(INVITE_INBOXES.slice(1).map((b) => b.address).sort());
-    expect(g.calls.some((c) => c.url.includes(encodeURIComponent(INVITE_INBOXES[0]!.address)))).toBe(false);
+    expect(Object.keys(r.read).sort()).toEqual(inviteInboxes().slice(1).map((b) => b.address).sort());
+    expect(g.calls.some((c) => c.url.includes(encodeURIComponent(inviteInboxes()[0]!.address)))).toBe(false);
     expect(r.unread).toEqual([]);
     const s = await section();
     expect(s.lines.join(" ")).toMatch(/did not look for invitations in West Peek calendar, West Peek inbox: you switched them Off on her accounts page/);
@@ -236,7 +237,7 @@ describe("the morning pass", () => {
   it("by default every inbox, the Spry one included, is read: no sick-day email is needed", async () => {
     const g = fakeGoogle(); setCommandFetch(g.f);
     const r = await runInvitations(env as any, NOW, g.f);
-    expect(Object.keys(r.read).sort()).toEqual(INVITE_INBOXES.map((b) => b.address).sort());
+    expect(Object.keys(r.read).sort()).toEqual(inviteInboxes().map((b) => b.address).sort());
     expect((await section()).lines).toEqual([]);
   });
 });

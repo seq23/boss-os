@@ -1,7 +1,8 @@
+import { BROKERAGE as BROKERAGE_MAILBOX } from "../helpers/ownerSettings";
 import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { apiJson } from "./helpers";
-import { createDraftForOutreach, createGmailDraft, draftMime, BROKERAGE_MAILBOX } from "../../src/worker/boss/wealth/gmailDraft";
+import { createDraftForOutreach, createGmailDraft, draftMime } from "../../src/worker/boss/wealth/gmailDraft";
 
 /**
  * THE GREEN BUTTON MAKES A DRAFT. NOTHING ON THIS PATH SENDS.

@@ -6,6 +6,8 @@
  */
 import { execSync } from "node:child_process";
 try {
+  // Its own secret, checked by name before it goes live: the fan-out would otherwise stop reaching the owner's inbox.
+  execSync("node scripts/deploy/owner-settings.mjs --deploy --only mail-fanout", { stdio: "pipe", encoding: "utf8" });
   const out = execSync("npx wrangler deploy -c workers/industry-guides-mail-fanout/wrangler.toml", { stdio: "pipe", encoding: "utf8" });
   const version = out.match(/Current Version ID:\s*([0-9a-f-]+)/)?.[1];
   console.log(`mail fan-out deployed ${version ?? "(version id not reported)"}`);

@@ -36,6 +36,7 @@
 import { sendersFor, employeeMail, postEmployeeMail, FALLBACK_STOP, ownerTo } from "./notify.mjs";
 import { vaultLookup } from "../lib/vault-env.mjs";
 import { isOwner } from "../../src/shared/boss/intake/mail.mjs";
+import { SettingStop, ownerSenders } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { legacyParts } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { researchFullEmail, researchPageIdIn } from "../../src/shared/boss/research/doneEmail.mjs";
@@ -127,7 +128,7 @@ export function stoppedEmail(notice, task = null) {
  */
 // …and an email of hers with no Got it after five minutes, or one two reads could not finish (15 Nov 2026,
 // src/worker/boss/intake/mailAlarm.ts and inboundMail.ts notReadTwice).
-export const ALARM_KINDS = Object.freeze(["duty_not_running", "morning_missing", "mail_no_got_it", "mail_not_read"]);
+export const ALARM_KINDS = Object.freeze(["duty_not_running", "morning_missing", "mail_no_got_it", "mail_not_read", "setting_missing"]);
 export function alarmNoticeEmail(notice) {
   if (!ALARM_KINDS.includes(String(notice?.kind ?? ""))) return null;
   const part = (label) => new RegExp(`^${label}:[ \\t]*(.+)$`, "m").exec(String(notice.body ?? ""))?.[1]?.trim() ?? null;
@@ -138,12 +139,13 @@ export function alarmNoticeEmail(notice) {
     who: notice.from_name,
     layout: "alarm",
     why: broke.split(/(?<=[.!?])\s+/)[0],
-    act: "Nothing to do",
+    act: notice.kind === "setting_missing" ? "Ask Claude to put the setting back" : "Nothing to do",
     subject: String(notice.subject ?? "").replace(/\s*\[?tsk_[a-z0-9]+\]?\s*$/i, ""),
     broke,
     lost: part("What was lost") ?? "Nothing.",
     doing,
     status: notice.kind === "morning_missing" ? "Being fixed. You will get the morning email itself as soon as it works."
+      : notice.kind === "setting_missing" ? "Stopped until the setting is back. You are told once a day while it is missing."
       : /^mail_/.test(String(notice.kind)) ? "Your email is kept. You will hear back on its own thread."
       : "Waiting to run again. You will not hear about this again unless it changes.",
     decide: [],
@@ -313,6 +315,7 @@ export async function sendNotice(notice, { fetchImpl = fetch, to = TO, task = nu
   const simoneReply = notice.kind === "simone_result";
   const input = simoneReply && typeof task?.input === "string" ? JSON.parse(task.input) : task?.input;
   if (simoneReply && (input?.agent !== "simone" || input.source !== "boss_inbound_mail")) return "The original Simone mail task could not be read";
+  if (simoneReply && !ownerSenders().length) return new SettingStop("BOSS_EXTRA_OWNER_SENDERS", "is not set").message;
   if (simoneReply && !isOwner(input.from)) return "The original message did not come from a recognised owner address";
   const thread = simoneReply ? [...(input.reply_chain ?? []), input.message_id] : [];
   const senders = sendersFor(notice.from_name);

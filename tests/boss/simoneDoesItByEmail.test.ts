@@ -23,10 +23,10 @@ import { layoutEmail, plainProblems } from "../../src/shared/boss/mail/plain.mjs
 const NOW = Date.parse("2026-10-25T17:00:00Z"); // a Sunday, noon Central
 
 function mail(o: { from?: string; subject?: string; body?: string; dmarc?: string; messageId?: string; inReplyTo?: string; references?: string; to?: string }) {
-  const from = o.from ?? "Sequoia <seq.taylor@gmail.com>";
+  const from = o.from ?? "Sequoia <owner@example.com>";
   const headers = new Headers({
     from, subject: o.subject ?? "",
-    "authentication-results": o.dmarc ?? "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com",
+    "authentication-results": o.dmarc ?? "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
     "message-id": o.messageId ?? `<${Math.random().toString(36).slice(2)}@mail.gmail.com>`,
     ...(o.inReplyTo ? { "in-reply-to": o.inReplyTo } : {}),
     ...(o.references ? { references: o.references } : {}),

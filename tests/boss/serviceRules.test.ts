@@ -20,14 +20,14 @@ import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 const VALUE = "sk-test-0123456789abcdef-NEVER-STORE-ME";
 
 function mail(opts: { subject?: string; body?: string; raw?: string }) {
-  const raw = opts.raw ?? `From: seq.taylor@gmail.com\r\nSubject: ${opts.subject ?? ""}\r\n\r\n${opts.body ?? ""}`;
+  const raw = opts.raw ?? `From: owner@example.com\r\nSubject: ${opts.subject ?? ""}\r\n\r\n${opts.body ?? ""}`;
   return {
-    from: "seq.taylor@gmail.com",
+    from: "owner@example.com",
     to: "boss@sequoiataylor.com",
     headers: new Headers({
-      from: "Sequoia <seq.taylor@gmail.com>",
+      from: "Sequoia <owner@example.com>",
       subject: opts.subject ?? "",
-      "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com",
+      "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
     }),
     raw: new Response(raw).body!,
     rawSize: new TextEncoder().encode(raw).length,
@@ -80,7 +80,7 @@ describe("R3 — a key by email is stored encrypted and scrubbed from every sink
 
   it("a base64 body is scrubbed too, and the work in it still opens a task", async () => {
     const b64 = btoa(`#simone please book the dentist\nSECRET RUNWARE_API_KEY=${VALUE}\n`);
-    const raw = `From: seq.taylor@gmail.com\r\nSubject: errand\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}\r\n`;
+    const raw = `From: owner@example.com\r\nSubject: errand\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64}\r\n`;
     const res = await handleBossInboundMail(mail({ subject: "errand", raw }), env as never);
     expect(res.taskId).toBeTruthy();
     expect(await sinks()).not.toContain(VALUE);
@@ -88,7 +88,7 @@ describe("R3 — a key by email is stored encrypted and scrubbed from every sink
   });
   it("a value in her encoded subject is scrubbed from the arrival row, the task, the stored mail and its metadata", async () => {
     const encoded = `=?utf-8?B?${btoa(`errand ${VALUE}`)}?=`;
-    const raw = `From: seq.taylor@gmail.com\r\nSubject: ${encoded}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n#simone please book the dentist\r\nSECRET RUNWARE_API_KEY=${VALUE}\r\n`;
+    const raw = `From: owner@example.com\r\nSubject: ${encoded}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n#simone please book the dentist\r\nSECRET RUNWARE_API_KEY=${VALUE}\r\n`;
     const res = await handleBossInboundMail(mail({ subject: encoded, raw }), env as never);
     expect(res.taskId).toBeTruthy();
     const all = await sinks();
@@ -100,8 +100,8 @@ describe("R3 — a key by email is stored encrypted and scrubbed from every sink
 
 describe("R4/R5/R6 — a missing key is a wait, named once, and its arrival resumes the work", () => {
   it("Missing key: in a result → one wait, one notice; the SECRET email requeues the task", async () => {
-    const taskId = await insertTask({ status: "done", title: "Make the cover", input: JSON.stringify({ from: "seq.taylor@gmail.com" }) });
-    const task = { id: taskId, lane: "ops", title: "Make the cover", employee_id: null, input: { from: "seq.taylor@gmail.com" } };
+    const taskId = await insertTask({ status: "done", title: "Make the cover", input: JSON.stringify({ from: "owner@example.com" }) });
+    const task = { id: taskId, lane: "ops", title: "Make the cover", employee_id: null, input: { from: "owner@example.com" } };
     await afterResult(env as never, task, "Did the layout.\nMissing key: RUNWARE_API_KEY", { done: true, fromName: "Boss OS" });
     await afterResult(env as never, task, "Did the layout.\nMissing key: RUNWARE_API_KEY", { done: false, fromName: "Boss OS" });
     const notices = await all<any>(`SELECT * FROM boss_task_notices WHERE task_id = ? AND kind = 'missing_secret'`, taskId);

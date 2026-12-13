@@ -77,7 +77,7 @@ describe("firmwide notices", () => {
     const prompt = await promptFor({
       source: "boss_inbound_mail",
       subject: "#simone the LP letter",
-      from: "seq.taylor@gmail.com",
+      from: "owner@example.com",
       body: "Draft the letter to the LPs about the second close.",
     });
 

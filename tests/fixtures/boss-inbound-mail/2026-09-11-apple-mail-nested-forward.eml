@@ -1,8 +1,8 @@
 Received: from mail.apple-smtp.example (17.58.6.42) by mx.cloudflare.net;
 	Thu, 11 Sep 2026 03:44:19 +0000
-Authentication-Results: mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com
-Received-SPF: pass (mx.cloudflare.net: domain of seq.taylor@gmail.com designates 17.58.6.42 as permitted sender)
-From: Sequoia Taylor <seq.taylor@gmail.com>
+Authentication-Results: mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com
+Received-SPF: pass (mx.cloudflare.net: domain of owner@example.com designates 17.58.6.42 as permitted sender)
+From: Sequoia Taylor <owner@example.com>
 To: boss@sequoiataylor.com
 Subject: Fwd: #monique
 Message-ID: <A1B2C3D4-E5F6-7890-1234-567890ABCDEF@gmail.com>

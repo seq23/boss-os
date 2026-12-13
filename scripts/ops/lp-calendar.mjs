@@ -3,7 +3,7 @@
  *
  * Read by Monique's 06:15 LP run (lp-followups.mjs) before it holds a reply offering times:
  *
- *   busy      free/busy from EVERY Workspace calendar she keeps (`CAL_SUBJECTS`, calendar-sync.mjs:
+ *   busy      free/busy from EVERY Workspace calendar she keeps (`calSubjects`, calendar-sync.mjs:
  *             westpeek.ventures and spry.vc), each through its own delegated token, merged once
  *             (`mergeBusy`) so a meeting on both is one block, never two.
  *   homeZone  the zone her Google Calendar is set to (settings/timezone), the zone she is in when
@@ -14,7 +14,7 @@
  *
  * Free/busy only: no event title, guest or note is read here. No model, no name.
  */
-import { CAL_SUBJECTS, calendarToken } from "./calendar-sync.mjs";
+import { calSubjects, calendarToken } from "./calendar-sync.mjs";
 import { mergeBusy } from "../../src/shared/boss/lp/schedule.mjs";
 
 const CAL = "https://www.googleapis.com/calendar/v3";
@@ -43,7 +43,7 @@ async function busyOf(creds, subject, now, days) {
  * `{ busy, homeZone, read, why }` — busy is null (and why says which) when any calendar failed.
  * The home zone is the first calendar's setting (westpeek.ventures, the LP mailbox's own).
  */
-export async function herBusyAndZone(creds, { now = Date.now(), days = 21, subjects = CAL_SUBJECTS } = {}) {
+export async function herBusyAndZone(creds, { now = Date.now(), days = 21, subjects = calSubjects() } = {}) {
   const lists = [];
   let homeZone = null;
   for (const subject of subjects) {

@@ -66,6 +66,8 @@ jobs:
           BOSS_OS_FALLBACK_MAIL_KEY: ${{ secrets.BOSS_OS_FALLBACK_MAIL_KEY }}
           # Where her mail goes (scripts/ops/notify.mjs ownerTo): never written in this public repo.
           BOSS_NOTIFY_TO: ${{ secrets.BOSS_NOTIFY_TO }}
+          # Her brokerage mailbox (the morning email's calendars, the pre-seed watch): a setting, never in this repo.
+          BROKERAGE_MAILBOX: ${{ secrets.BROKERAGE_MAILBOX }}
           GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
           DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY }}
           # Her calendar feeds (scripts/ops/calendar-sync.mjs FEEDS): the morning's calendar line reads

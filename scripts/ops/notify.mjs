@@ -41,6 +41,7 @@ import { layoutEmail, fromLegacy, plainProblems, simplifyForOwner, refsIn } from
 import { ownerEmail, layoutOf } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { ownerDoor, eventKey } from "../../src/shared/boss/mail/ownerDoor.mjs";
 import { isOwner } from "../../src/shared/boss/intake/mail.mjs";
+import { ownerSenders } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 import { SEAT_ADDRESSES } from "../../src/shared/boss/seats/office.mjs";
 
 const ARGS = process.argv.slice(2);
@@ -581,6 +582,7 @@ export function errandMail({ to, subject, text, cc = [], inReplyTo = null }) {
 /** What is wrong with an errand payload, by name. `[]` means it may go. Pure. */
 export function errandPayloadProblems(p, { owner = ownerTo() } = {}) {
   const out = [];
+  if (!ownerSenders().length) out.push("BOSS_EXTRA_OWNER_SENDERS is not set, so her own addresses cannot be told from a business's");
   // An errand is a letter to a business. Mail to HER has one door, postEmployeeMail, and its minimum.
   if ((p?.to ?? []).some((a) => String(a).toLowerCase() === String(owner).toLowerCase() || isOwner(a))) out.push("addressed to the owner (her mail goes through postEmployeeMail, never as an errand)");
   if (p?.from !== ERRAND_FROM) out.push("not from Simone's own address");

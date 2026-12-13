@@ -110,6 +110,12 @@ BOSS_OS_VERSION = "21.0.0"
 # locked if they are absent rather than opening.
 BOSS_PASSCODE = "local-dev-passcode"
 BOSS_SESSION_SECRET = "local-dev-session-secret-not-a-real-credential"
+# Her address settings, made up for the local profile (settings/ownerAddresses.mjs). Production has the real ones as
+# Worker secrets, put there by `npm run settings:push`; its deploy stops by name when one is absent.
+BOSS_NOTIFY_TO = "owner@example.com"
+BOSS_EXTRA_OWNER_SENDERS = "owner@example.com,brokerage.test@spry.vc,owner.phone@example.net"
+BROKERAGE_MAILBOX = "brokerage.test@spry.vc"
+BOSS_SIDE_INBOX = "side.inbox@example.org"
 
 # ── INBOUND MAIL: boss@sequoiataylor.com (Email Routing) ──
 #

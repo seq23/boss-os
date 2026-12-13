@@ -22,12 +22,12 @@ import { herWords } from "../../src/shared/boss/intake/messageBody.mjs";
  *   · a reply on a job she took over in a session is added to it and answered "being handled".
  */
 
-const AUTH = "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=gmail.com";
+const AUTH = "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com";
 function mail(o: { subject: string; body: string; messageId: string; inReplyTo?: string }) {
-  const raw = `From: seq.taylor@gmail.com\r\nSubject: ${o.subject}\r\n\r\n${o.body}`;
+  const raw = `From: owner@example.com\r\nSubject: ${o.subject}\r\n\r\n${o.body}`;
   return {
-    from: "seq.taylor@gmail.com", to: "boss@sequoiataylor.com",
-    headers: new Headers({ from: "Sequoia <seq.taylor@gmail.com>", subject: o.subject, "authentication-results": AUTH, "message-id": o.messageId, ...(o.inReplyTo ? { "in-reply-to": o.inReplyTo, references: o.inReplyTo } : {}) }),
+    from: "owner@example.com", to: "boss@sequoiataylor.com",
+    headers: new Headers({ from: "Sequoia <owner@example.com>", subject: o.subject, "authentication-results": AUTH, "message-id": o.messageId, ...(o.inReplyTo ? { "in-reply-to": o.inReplyTo, references: o.inReplyTo } : {}) }),
     raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length,
   };
 }
