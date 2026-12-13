@@ -878,8 +878,8 @@
   {
     "id": "either-partner-approves",
     "checkpoint": "always",
-    "rule": "Anything sent to os@joinwestpeek.com can be approved by her OR Scooter, whoever asked for it: one yes from either partner is enough, for plans, previews, going live, brand emails and blocked cards. The one exception is the fund deck: its PDF is still made only when BOTH partners approve. Scooter never waits for her approval on the rest. This replaces 'only the partner who asked can approve'. Outreach to prospective LPs and brokerage people from Boss OS is not os@ work and still waits for her yes.",
-    "words": "going forward scooter should NEVER have to wait for me to approve anything and it can be either me OR him for all things to os@joinwestpeek (13 Dec 2026); fund deck still should need both of us!!!! that doesnt change (13 Dec 2026)",
+    "rule": "Anything sent to os@joinwestpeek.com can be approved by her OR Scooter, whoever asked for it: one yes from either partner is enough, for plans, previews, going live and blocked cards. Two things stay as they were: the fund deck, where its PDF is still made only when BOTH partners approve, and brand emails, where she approves every draft first and any with prices then go to both. Scooter never waits for her approval on the rest. This replaces 'only the partner who asked can approve'. Outreach to prospective LPs and brokerage people from Boss OS is not os@ work and still waits for her yes.",
+    "words": "going forward scooter should NEVER have to wait for me to approve anything and it can be either me OR him for all things to os@joinwestpeek (13 Dec 2026); fund deck still should need both of us!!!! that doesnt change (13 Dec 2026); u dont have to change the brand emails structure ---the way we had it is fine (13 Dec 2026)",
     "enforce": [
       {
         "by": "model"
