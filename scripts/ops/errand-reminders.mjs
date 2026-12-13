@@ -36,8 +36,10 @@ async function main() {
   if (hicks.failed) failed.push(hicks.failed);
   const followups = await simoneFollowupsDue(api);
   failed.push(...followups.failed);
+  const gov = await govOutbox(api);
+  failed.push(...gov.failed);
   if (failed.length) { console.error(`NAMED STOP [REMINDER_NOT_SENT] ${failed.join(", ")}`); process.exit(1); }
-  console.log(`${sent ? `ERRAND-REMINDERS: ${sent} reminder(s) sent.` : "ERRAND-REMINDERS: checked; no booking is 28 hours away."} ${ancestral.line} ${practice.line} ${hicks.line} ${followups.line}`);
+  console.log(`${sent ? `ERRAND-REMINDERS: ${sent} reminder(s) sent.` : "ERRAND-REMINDERS: checked; no booking is 28 hours away."} ${ancestral.line} ${practice.line} ${hicks.line} ${followups.line} ${gov.line}`);
 }
 
 /** The ancestral hour's reminder, in the owner layout (7 Nov 2026): a Note with one tap. Pure. */
@@ -92,6 +94,59 @@ export async function hicksUpdateNotice(api, fetchImpl = fetch, senders = sender
   if (!res.ok) return { line: "Hicks update: approval email NOT sent.", failed: `hicks-update ${r.id} (${res.status ?? res.error ?? "refused"})`, sent: false };
   await api.post(`/clients/hicks-update/${r.id}/emailed?version=${r.version ?? 0}`);
   return { line: "Hicks update: approval email sent to you.", sent: true };
+}
+
+/**
+ * One gov email from Camille (owner, 12 Dec 2026: "camille do all"). `row.body` is the layout as JSON
+ * (src/shared/boss/gov/core.ts GovLayout: the line saying who it is from, the decision with its buttons,
+ * the headed sections), laid out by the shared email layout at send time. Her lane is a Note in the owner
+ * layout to her own address; Valerie's and Scooter's lanes go to the address set for their lane. A
+ * recipient that names the brokerage is refused (panel Decision 14), and so is a body that is not a layout:
+ * nothing half-formed is sent. Pure.
+ */
+export function govMail(row, ownerTo = OWNER_TO) {
+  const to = row.lane === "sequoia" ? (row.to || ownerTo) : row.to;
+  if (!to || /spry\.vc|spry\s+ventures|brokerage/i.test(String(to))) return null;
+  let layout;
+  try { layout = JSON.parse(String(row.body ?? "")); } catch { return null; }
+  if (!layout || typeof layout.happened !== "string" || !layout.happened.trim()) return null;
+  if (row.lane === "sequoia") {
+    const why = row.kind === "digest" ? "Your Monday contracts and grants digest. Nothing to do unless one is worth a Yes." : row.kind === "amber" ? "Your Amber Grant kit." : "A bid you said Yes to closes soon.";
+    return { to, subject: row.subject, layout, owner: { layout: "note", why } };
+  }
+  // A person to reach (13 Dec 2026 ship-review): Valerie and Scooter get her address from the vault at send time,
+  // never stored in the repo or the database. A reply to Camille would wake an agent turn, so it is never offered.
+  const help = ownerTo ? [{ label: "Questions? Email Sequoia Taylor", url: `mailto:${ownerTo}` }] : [];
+  return { to, subject: row.subject, layout: { ...layout, footerLinks: [...help, ...(layout.footerLinks ?? [])] } };
+}
+
+/**
+ * CAMILLE'S CONTRACTS AND GRANTS EMAILS (src/worker/boss/gov/run.ts parks them in gov_outbox): the Monday
+ * digest per lane, the T-3 / T-1 reminders after a Yes, and the Amber kit notices. Each is sent once and
+ * reported emailed. A lane with no address is a named line, never a red tick.
+ */
+export async function govOutbox(api, fetchImpl = fetch, senders = sendersFor) {
+  let r;
+  try { r = await api.get("/gov/outbox/next"); } catch (e) {
+    const why = String(e?.message ?? e);
+    if (/→ 404\b/.test(why)) return { line: "NAMED STOP [GOV_ROUTE_NOT_LIVE] Boss OS does not serve the gov digest yet (deploy pending); the next run retries.", failed: [] };
+    return { line: "Gov digest: NOT checked.", failed: [`gov outbox (${why.slice(0, 120)})`] };
+  }
+  const held = (r?.held ?? []).map((h) => `${h.lane} (${h.why})`);
+  const rows = r?.rows ?? [];
+  if (!rows.length) return { line: `Gov digest: nothing due${held.length ? `; held: ${held.join(", ")}` : ""}.`, failed: [] };
+  const [camille] = senders("Camille");
+  const failed = [];
+  let sent = 0;
+  for (const row of rows) {
+    const mail = govMail(row);
+    if (!mail) { failed.push(`gov ${row.id} (no allowed recipient, or the body is not a layout)`); continue; }
+    const res = await postEmployeeMail(camille, employeeMail(camille, mail), fetchImpl, { idempotencyKey: `gov-${row.id}` });
+    if (!res.ok) { failed.push(`gov ${row.id} (${res.status ?? res.error ?? "refused"})`); continue; }
+    await api.post(`/gov/outbox/${row.id}/emailed`);
+    sent++;
+  }
+  return { line: `Gov digest: ${sent} email(s) sent${held.length ? `; held: ${held.join(", ")}` : ""}.`, failed };
 }
 
 /** Plain-English follow-up or one-off dated reminder email from Simone (Phase 5). Pure. */

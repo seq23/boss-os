@@ -4,7 +4,7 @@ export interface Button { label: string; url: string }
 export interface DecideItem { title: string; body?: string; details?: string[]; draft?: { heading?: string; text: string } | null; buttons?: Button[] }
 export interface ProseRun { text: string; bold?: boolean; cite?: Array<{ n: number; url: string | null }> }
 export interface EmailSection {
-  title: string; note?: string | null; boxed?: boolean; tone?: "done" | "decide" | null;
+  title: string; note?: string | null; boxed?: boolean; tone?: "done" | "decide" | null; textLinks?: boolean;
   items?: Array<string | { text?: string; runs?: ProseRun[]; links?: Button[] }>;
   full?: { summary?: string; blocks: Array<{ heading?: string; lines: Array<string | { runs: ProseRun[] }> }> } | null;
   rows?: { columns: Array<{ key: string; label: string }>; data: Array<Record<string, unknown>> } | null;
@@ -43,7 +43,7 @@ export function refsIn(text: unknown): string[];
 export function linkLabel(url: string): string;
 export function layoutEmail(input: {
   who: string; subject: string; happened: string; decide?: Array<DecideItem | string>; needs?: string[] | string;
-  details?: DetailItem[]; sections?: EmailSection[]; refs?: string[]; footer?: string | null; postscript?: string | null; moreDecide?: string | null; maxDecide?: number; kind?: "plain" | "morning"; lead?: string | null; leadNotes?: string[]; detailsTitle?: string | null; detailsFirst?: boolean; decideTitle?: string | null;
+  details?: DetailItem[]; sections?: EmailSection[]; refs?: string[]; footer?: string | null; footerLinks?: Button[]; postscript?: string | null; moreDecide?: string | null; maxDecide?: number; kind?: "plain" | "morning"; lead?: string | null; leadNotes?: string[]; detailsTitle?: string | null; detailsFirst?: boolean; decideTitle?: string | null;
 }): LaidOutEmail;
 export function layoutProblem(input: {
   who: string; subject: string; happened: string; did: string; status?: string; done?: boolean; decide?: Array<DecideItem | string>; refs?: string[]; happenedLabel?: string; lead?: string | null; lost?: string | null;

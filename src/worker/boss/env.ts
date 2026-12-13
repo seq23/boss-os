@@ -28,6 +28,8 @@ export interface Env extends WorkerReadingCredentials {
   OPENROUTER_API_KEY?: string;
   /** Google Gemini direct, free tier (bk_gemini, 4 Nov 2026). A Worker secret; not set by any migration. */
   GEMINI_API_KEY?: string;
+  /** SAM.gov public API key for the gov digest (vault). Absent = NAMED STOP SAM_KEY_MISSING, other feeds run. */
+  SAM_GOV_API_KEY?: string;
   /** Brave Search, the second meeting-research route (5 Nov 2026). A Worker secret from the vault; 20 searches a day. */
   BRAVE_SEARCH_API_KEY?: string;
   /** Boss OS's own clock (cron/dispatch.ts): fires the boss-os GitHub jobs by repository_dispatch. Absent → NAMED STOP [CLOUD_CLOCK_NO_TOKEN]. */

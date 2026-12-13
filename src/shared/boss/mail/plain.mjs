@@ -541,6 +541,14 @@ const SEC = (color = C.muted) => `style="margin:18px 0 8px;font-size:12px;font-w
 // A short label stays on one line ("Drop / for / good" stacked in a narrow cell); a long one may wrap but
 // never runs past its card (a 48-character Spirit link pushed the page to 393 px, sr_mwtg1musb3c8).
 const BTN_ONE_LINE_MAX = 28;
+/*
+ * A QUIET LINK (`textLinks` on a section, 13 Dec 2026 review sr_mxlf0w8fv7np: ten outlined buttons of one weight buried the
+ * one real decision). A link that only points somewhere else, or a way out like Stop, reads as underlined text, still with a
+ * ~44 px tall tap area, so the buttons left are the decisions.
+ */
+const TEXT_LINK = `style="display:inline-block;padding:12px 0;font-size:13px;color:${C.link};text-decoration:underline"`;
+/** The same quiet link inside a sentence: no padding, so the paragraph keeps its lines (sr_mxlfdolda8e1). */
+const INLINE_LINK = `style="color:${C.link};text-decoration:underline"`;
 const BTN = (primary, label = "") => `style="display:inline-block;max-width:100%;box-sizing:border-box;margin:0 8px 8px 0;padding:11px 14px;border-radius:8px;font-size:14px;font-weight:600;text-decoration:none;${String(label).length <= BTN_ONE_LINE_MAX ? "white-space:nowrap;" : ""}border:1px solid ${C.link};${primary ? `background:${C.link};color:#ffffff` : `background:#ffffff;color:${C.link}`}"`;
 
 function cardHtml(c, n, tone = "decide") {
@@ -573,7 +581,7 @@ function cleanSection(sec) {
     data: sec.rows.data.map((r) => ({ ...r, url: okUrl(r.url) ? r.url : null, url_label: cleanText(r.url_label ?? "") || null, url2: okUrl(r.url2) ? r.url2 : null, url2_label: cleanText(r.url2_label ?? "") || null })),
   } : null;
   return {
-    title: cleanText(sec.title), note: sec.note ? cleanText(sec.note) : null, boxed: Boolean(sec.boxed), list: Boolean(sec.list), tone: sec.tone ?? null,
+    title: cleanText(sec.title), note: sec.note ? cleanText(sec.note) : null, boxed: Boolean(sec.boxed), list: Boolean(sec.list), tone: sec.tone ?? null, textLinks: Boolean(sec.textLinks),
     items, rows, full, cards: (sec.cards ?? []).map(cleanCard).filter((c) => c.title),
     link: sec.link && okUrl(sec.link.url) ? { label: cleanText(sec.link.label) || linkLabel(sec.link.url), url: sec.link.url } : null,
     empty: sec.empty === null ? null : (sec.empty ? cleanText(sec.empty) : "Nothing here today."),
@@ -621,10 +629,11 @@ function sectionHtml(sec) {
     any = true;
     // `list`: short items of one kind as bullets with a gap, so they never run together (ship-review sr_mx0wjnmo4ugb).
     if (sec.list && sec.items.every((i) => !i.links.length && !i.runs)) inner += `<ul style="margin:0 0 8px;padding-left:20px">${sec.items.map((i) => `<li style="margin:0 0 8px;line-height:1.45">${linkify(i.text)}</li>`).join("")}</ul>`;
+    else if (sec.textLinks) inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}${i.links.map((l) => ` <a href="${esc(l.url)}" ${INLINE_LINK}>${esc(l.label)}</a>`).join("")}</p>`).join("");
     else inner += sec.items.map((i) => `<p ${P}>${i.runs ? proseHtml(i.runs) : linkify(i.text)}</p>${i.links.length ? `<p style="margin:0 0 4px">${i.links.map((l) => `<a href="${esc(l.url)}" ${BTN(false, l.label)}>${esc(l.label)}</a>`).join("")}</p>` : ""}`).join("");
   }
   if (!any && sec.empty) { any = true; inner += `<p ${P}>${esc(sec.empty)}</p>`; }
-  if (sec.link) { any = true; inner += `<p style="margin:4px 0 0"><a href="${esc(sec.link.url)}" ${BTN(false, sec.link.label)}>${esc(sec.link.label)}</a></p>`; }
+  if (sec.link) { any = true; inner += `<p style="margin:4px 0 0"><a href="${esc(sec.link.url)}" ${sec.textLinks ? TEXT_LINK : BTN(false, sec.link.label)}>${esc(sec.link.label)}</a></p>`; }
   if (sec.full) {
     any = true;
     // One prose mark around each block, not each line: the gate reads the same words, the email is lighter.
@@ -662,7 +671,7 @@ function page(inner) {
  *             itself (Noelle's post ideas to Scooter, 5 Dec 2026). Off by default: every other email keeps its order.
  *   footer    a small line above the name; `postscript` a small line below it (the 8Raise line).
  */
-export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, postscript = null, moreDecide = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [], detailsTitle = null, detailsFirst = false, decideTitle = null }) {
+export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, footerLinks = [], postscript = null, moreDecide = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [], detailsTitle = null, detailsFirst = false, decideTitle = null }) {
   /*
    * BANNERS (18 Nov 2026): what must be seen before anything else — the "never miss twice" call-out
    * and a job that has STOPPED. In HTML a coloured block at the very top (inline styles, so Gmail
@@ -695,6 +704,8 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
     .filter((d) => (typeof d === "string" ? d && !/^[-*_\s]{3,}$/.test(d) : d.heading));
   let sectionList = (sections ?? []).map(cleanSection).filter((sec) => sec.title);
   const foot = footer ? cleanText(footer) : null;
+  // `footerLinks`: small links in the footer line (Questions, Stop), so a way out never weighs as much as a decision.
+  const footLinks = cleanButtons(footerLinks);
   const ps = postscript ? cleanText(postscript) : null;
   const cap = kind === "morning" ? MORNING_MAX_TEXT_CHARS : MAX_TEXT_CHARS;
 
@@ -712,7 +723,7 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   // eleven headings of one bullet each read as a generated report).
   const loneAt = (list, i) => typeof list[i] === "string" && typeof list[i - 1] === "object" && list[i - 1] !== null && (i + 1 >= list.length || typeof list[i + 1] !== "string");
   const detailLines = (list, cutNote) => (list.length || cutNote ? ["", `${boxTitle}:`, ...list.map((d, i) => (typeof d === "string" ? (/^\d+\. /.test(d) ? `  ${d}` : loneAt(list, i) && !(cutNote && i === list.length - 1) ? d : `- ${d}`) : `${d.heading}`)), ...(cutNote ? [`- ${cutNote}`] : [])] : []);
-  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, ...(detailsFirst ? detailLines(list, cutNote) : []), "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...(detailsFirst ? [] : detailLines(list, cutNote)), "", ...(foot ? [foot, ""] : []), `— ${name}`, ...(ps ? ["", ps] : [])]
+  const buildText = (list, cutNote) => [first, ...notes, ...bannerText, ...(detailsFirst ? detailLines(list, cutNote) : []), "", ...decideLines, ...(after && after !== first ? ["", after] : []), ...sectionLines, ...(detailsFirst ? [] : detailLines(list, cutNote)), "", ...(footLinks.length ? [`— ${name}`, ""] : []), ...(foot ? [foot, ""] : []), ...(footLinks.length ? footLinks.map((l) => `${l.label}: ${l.url}`) : [`— ${name}`]), ...(ps ? ["", ps] : [])]
     .join("\n").replace(/\n{3,}/g, "\n\n");
 
   /*
@@ -784,8 +795,13 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
     + (after && after !== first ? `<p style="margin:14px 2px">${linkify(after)}</p>` : "")
     + sectionList.map(sectionHtml).join("")
     + (detailsFirst ? "" : detailHtml)
+    // With footer links (a way out such as Stop) the letter is signed first and the small print comes last
+    // (round-8 review sr_mxlxl8uoy3kq); other emails keep their order.
+    + (footLinks.length ? `<p style="margin:16px 2px 0">— ${esc(name)}</p>` : "")
     + (foot ? `<p style="margin:16px 2px 0;font-size:13px;color:${C.muted}">${linkify(foot)}</p>` : "")
-    + `<p style="margin:12px 2px 0">— ${esc(name)}</p>`
+    // One footer link per line: two joined by " · " wrapped mid-line at 390 px (round-7 review sr_mxlffx9sq24i).
+    + footLinks.map((l, i) => `<p style="margin:${i ? 0 : 4}px 2px 0;font-size:13px;color:${C.muted}"><a href="${esc(l.url)}" ${TEXT_LINK}>${esc(l.label)}</a></p>`).join("")
+    + (footLinks.length ? "" : `<p style="margin:12px 2px 0">— ${esc(name)}</p>`)
     + (ps ? `<p style="margin:14px 2px 0;font-size:12px;color:${C.muted}">${esc(ps)}</p>` : ""),
   );
 

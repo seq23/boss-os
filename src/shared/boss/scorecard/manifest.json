@@ -3102,6 +3102,10 @@
       "kind": "system",
       "why": "The Scorecard's monthly stray sweep: it finds things running with no row."
     },
+    "gov-digest": {
+      "kind": "helper",
+      "why": "Works for her directly: a Monday list of bids and grant kits she judges; the result that counts (a submitted bid, an award) is hers to make."
+    },
     "hicks-quarterly-update": {
       "kind": "helper",
       "why": "Works for you directly (a list, a prep, a reminder); you judge it, not a customer."
