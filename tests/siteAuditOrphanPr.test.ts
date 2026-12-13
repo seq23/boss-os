@@ -277,6 +277,7 @@ it('NEGATIVE: nothing unread, red, draft, conflicting or closed is ever "waiting
     ['land is not there', { asked: [{ status: 127, out: 'timeout: /test/land: No such file or directory' }] }, 'land_unread', /No such file/],
     ['the PR is unread', { pr: null }, 'land_unread', /did not answer/],
     ['mergeability never computed', { pr: { ...OPEN_PR, mergeable: 'UNKNOWN' } }, 'land_unread', /merges cleanly/],
+    ['no checkout to read it in', { checks: { status: 127, out: 'no checkout at /x to run timeout in' } }, 'land_unread', /no checkout/],
     ['red checks', { checks: { status: 1, out: 'validate\tfail' } }, 'checks_red', /validate/],
     ['a draft', { pr: { ...OPEN_PR, isDraft: true } }, 'land_refused', /draft/],
     ['a conflict', { pr: { ...OPEN_PR, mergeable: 'CONFLICTING' } }, 'land_refused', /conflicts with main/],
@@ -316,4 +317,33 @@ it('the rebuilt reduction: a policy row with no PR is not evidence; an unexplain
   // A fixed PR that landed with nothing gated is not a stop this names.
   expect(cause([{ ...gate, land: 'already_merged' }]).code).toBe('');
   expect(cause([{ ...gate, land: 'already_merged' }, { ...gate, disposition: 'in_flight', land: 'blocked', land_detail: 'draft_left_behind' }]).code).toBe('');
+});
+
+/*
+ * THE REAL COMMAND, REAL PROCESSES (13 Dec 2026). On live PRs the first version called every open one unread: gh prints
+ * a hint on stderr beside its JSON and the runner parsed both. `gh` and land are stubs on disk here; the rest is real.
+ */
+import { spawnSync } from 'node:child_process';
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { GH_HINT } from './fixtures/settlePrs';
+it('site-audit-lib.mjs prs: a green, complete PR is written down and printed as waiting; land is asked only --check', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'prs-'));
+  const bin = (name: string, body: string) => { const p = join(dir, name); writeFileSync(p, `#!/bin/bash\n${body}\n`); chmodSync(p, 0o755); return p; };
+  writeFileSync(join(dir, 'hint'), GH_HINT);
+  bin('gh', `case "$1 $2" in "pr checks") exit 0;; "pr view") cat "${dir}/hint" >&2; echo '${JSON.stringify({ ...OPEN_PR, number: 42 })}';; api*) echo '[]';; *) exit 9;; esac`);
+  const land = bin('land', `echo "$@" >> "${dir}/asked"; [ "$1" = --check ] || { echo "STOPPED: NAMED STOP [READS_MISSING] no --reads"; exit 1; }; echo "land --check: PR #42's description has everything land asks"`);
+  const file = join(dir, 'findings.json');
+  const url = 'https://github.com/seq23/WPP-llm/pull/42';
+  writeFileSync(file, JSON.stringify({ findings: [{ disposition: 'fixed_pr', repo: 'WPP-llm', project: 'p', headline: 'h', pr_url: url, worktree: dir, crawl: { pages_crawled: 1 } }] }));
+  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, AUDIT_LAND_BIN: land, AUDIT_GITHUB_ROOT: dir };
+  const r = spawnSync('node', ['scripts/ops/site-audit-lib.mjs', 'prs', file], { encoding: 'utf8', env });
+  expect(r.stdout, r.stderr).toContain(`PR WPP-llm ${url}: waiting for the hand read`);
+  expect(JSON.parse(readFileSync(file, 'utf8')).findings[0].land).toBe('waiting_hand_read');
+  expect(readFileSync(join(dir, 'asked'), 'utf8')).toBe('--check 42\n');
+  const v = spawnSync('node', ['scripts/ops/site-audit-lib.mjs', 'verdict', file], { encoding: 'utf8', env });
+  expect(v.status).toBe(0);
+  expect(v.stdout).toContain('AUDIT-VERDICT: GREEN fixed=1 fixed_pr=1 waiting_hand_read=1');
+  expect(v.stdout).toContain(`WAITING for the hand read: ${url}`);
 });

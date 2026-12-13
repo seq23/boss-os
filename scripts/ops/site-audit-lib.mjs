@@ -414,7 +414,7 @@ export function settlePrs(payload, { run = defaultRun, landBin = process.env.AUD
       // Validate identity and policy before even looking up the remote PR.
       if (orphanVerdict(f, null, { sites, approvedSites }) === "another_lane") {
         const view = run("gh", ["pr", "view", f.pr_url, "--json", PR_FIELDS], undefined);
-        try { if (view.status === 0) pr = JSON.parse(view.out); } catch { /* fail closed */ }
+        try { if (view.status === 0) pr = JSON.parse(said(view)); } catch { /* fail closed */ }
         if (pr && sites.some((s) => s.repo === repoName(f.repo) && s.client_approval)) pr.client_proof = clientProof(f.pr_url, sites.filter((s) => s.repo === repoName(f.repo)), run);
       }
       const verdict = orphanVerdict(f, pr, { sites, approvedSites });
@@ -488,12 +488,13 @@ function standing({ url, num, cwd, env, run, landBin, rows }) {
   let pr = null;
   for (let i = 0; i < 3; i += 1) {
     const view = run("gh", ["pr", "view", url, "--json", PR_FIELDS], cwd, env);
-    try { pr = view.status === 0 ? JSON.parse(view.out) : null; } catch { pr = null; }
+    try { pr = view.status === 0 ? JSON.parse(said(view)) : null; } catch { pr = null; }
     if (pr?.state !== "OPEN" || pr.mergeable !== "UNKNOWN") break;
     if (i < 2) run("sleep", ["5"], cwd, env);
   }
   const merged = (detail) => ({ land: "already_merged", land_detail: detail, suggested_action: `${url} is merged. Nothing to do.` });
   if (pr?.state === "MERGED") return merged("already merged");
+  if (checks.status === 127) return { land: "land_unread", land_detail: `the checks could not be read: ${lastLine(checks.out)}` };
   if (checks.status !== 0) return { land: "checks_red", land_detail: lastLine(checks.out) };
   if (!pr?.state) return { land: "land_unread", land_detail: "GitHub did not answer for the pull request, so where it stands is unknown" };
   if (pr.state !== "OPEN") return { land: "land_refused", land_detail: `the pull request is ${String(pr.state).toLowerCase()}, not open` };
@@ -542,10 +543,10 @@ const slugOf = (url) => /github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(String(url
 /** The sha on the PR's base branch that already carries it (mergedOnMain), or null. Unread = null. */
 function onMainSha(url, run, cwd, env) {
   const view = run("gh", ["pr", "view", url, "--json", "number,headRefOid,baseRefName"], cwd, env);
-  let pr; try { pr = JSON.parse(view.out); } catch { return null; }
+  let pr; try { pr = JSON.parse(said(view)); } catch { return null; }
   if (view.status !== 0 || !pr?.baseRefName) return null;
   const log = run("gh", ["api", `repos/${slugOf(url)}/commits?sha=${pr.baseRefName}&per_page=50`, "--jq", "[.[] | {sha, subject: (.commit.message | split(\"\\n\")[0])}]"], cwd, env);
-  try { return log.status === 0 ? mergedOnMain(pr, JSON.parse(log.out)) : null; } catch { return null; }
+  try { return log.status === 0 ? mergedOnMain(pr, JSON.parse(said(log))) : null; } catch { return null; }
 }
 
 /**
@@ -556,18 +557,18 @@ function onMainSha(url, run, cwd, env) {
 function clientProof(url, clientSites, run) {
   const num = /\/pull\/(\d+)/.exec(String(url ?? ""))?.[1];
   const list = run("gh", ["api", `repos/${slugOf(url)}/pulls/${num}/files`, "--paginate", "--jq", ".[] | [.status, .filename] | @tsv"], undefined);
-  let files = list.status === 0 ? String(list.out).split("\n").filter(Boolean).map((l) => { const [status, path] = l.split("\t"); return { status, path }; }) : null;
+  let files = list.status === 0 ? String(said(list)).split("\n").filter(Boolean).map((l) => { const [status, path] = l.split("\t"); return { status, path }; }) : null;
   if (files && files.length >= 3000) files = null;
   const contents = {};
   const queue = new Set(clientSites.flatMap((s) => s.client_approval_queue_files ?? []));
   const touched = (files ?? []).filter((f) => queue.has(f.path));
   if (touched.length) {
     const view = run("gh", ["pr", "view", url, "--json", "baseRefName,headRefOid"], undefined);
-    let pr = null; try { if (view.status === 0) pr = JSON.parse(view.out); } catch { /* unread: the hold fails closed */ }
+    let pr = null; try { if (view.status === 0) pr = JSON.parse(said(view)); } catch { /* unread: the hold fails closed */ }
     const read = (path, ref) => {
       if (!ref) return undefined;
       const r = run("gh", ["api", `repos/${slugOf(url)}/contents/${path}?ref=${ref}`, "-H", "Accept: application/vnd.github.raw"], undefined);
-      return r.status === 0 ? r.out : (/HTTP 404|Not Found/i.test(String(r.out)) ? null : undefined);
+      return r.status === 0 ? said(r) : (/HTTP 404|Not Found/i.test(String(r.out)) ? null : undefined);
     };
     for (const f of touched) contents[f.path] = { base: f.status === "added" ? null : read(f.path, pr?.baseRefName), head: read(f.path, pr?.headRefOid) };
   }
@@ -593,7 +594,7 @@ export function ownOpenPrs(repo, prs, opts = {}) {
  * the worker (NEEDS_WORKER) re-arm the Search Readiness run, whose next scoped pass finishes them.
  * Returns { lines, rearm }. `view` is injectable for the test.
  */
-export function staleGridHandoff(tsv, { now = Date.now(), run = defaultRun, view = (url) => { const r = run("gh", ["pr", "view", url, "--json", "state,headRefName,createdAt"], undefined); try { return r.status === 0 ? JSON.parse(r.out) : null; } catch { return null; } }, ...opts } = {}) {
+export function staleGridHandoff(tsv, { now = Date.now(), run = defaultRun, view = (url) => { const r = run("gh", ["pr", "view", url, "--json", "state,headRefName,createdAt"], undefined); try { return r.status === 0 ? JSON.parse(said(r)) : null; } catch { return null; } }, ...opts } = {}) {
   const rows = [];
   for (const line of String(tsv ?? "").split("\n")) {
     const [repo, kind, url] = line.split("\t");
@@ -616,11 +617,18 @@ export function prLines(payload) {
   return [...seen.values()];
 }
 
+/**
+ * What a command SAID (stdout), apart from what it printed beside it. `gh pr view --json` writes a hint to stderr for
+ * every open PR (seen 13 Dec 2026), and `out` holds both, so parsing `out` read each open PR as unreadable.
+ */
+const said = (r) => r.stdout ?? r.out;
+
 function defaultRun(cmd, args, cwd, env) {
+  if (cwd && !existsSync(cwd)) return { status: 127, out: `no checkout at ${cwd} to run ${cmd} in`, stdout: "" };
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...(env ? { env } : {}) });
   const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
   process.stdout.write(out.split("\n").slice(-15).join("\n") + "\n");
-  return { status: r.status ?? 1, out };
+  return { status: r.status ?? 1, out, stdout: r.stdout ?? "" };
 }
 
 const lastLine = (s) => String(s ?? "").trim().split("\n").filter(Boolean).pop()?.slice(0, 300) ?? "";
@@ -653,7 +661,7 @@ if (isMain) {
     const view = spawnSync("gh", ["pr", "list", "-R", repoSlug(rest[0]), "--state", "open", "--limit", "50", "--json", "url,title,headRefName,state"], { encoding: "utf8" });
     if (view.status !== 0) { console.log(`NAMED STOP [OWN_OPEN_UNREAD] could not list ${rest[0]}'s open PRs`); process.exit(13); }
     // stdout is the list the runner reads; what the reads print on the way goes to its log.
-    const quiet = (cmd2, args, cwd, env) => { const r = spawnSync(cmd2, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...(env ? { env } : {}) }); return { status: r.status ?? 1, out: `${r.stdout ?? ""}${r.stderr ?? ""}` }; };
+    const quiet = (cmd2, args, cwd, env) => { const r = spawnSync(cmd2, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...(env ? { env } : {}) }); return { status: r.status ?? 1, out: `${r.stdout ?? ""}${r.stderr ?? ""}`, stdout: r.stdout ?? "" }; };
     for (const p of ownOpenPrs(rest[0], JSON.parse(view.stdout), { run: quiet })) console.log(p.waiting ? `OWN_WAITING ${p.url} branch ${p.branch} — ${p.title}` : `OWN_OPEN ${p.url} branch ${p.branch} (${p.why}) — ${p.title}`);
   } else if (cmd === "stale-grid") {
     if (!existsSync(rest[0])) { console.log(`HANDOFF none: no grid inbox at ${rest[0]}`); process.exit(0); }

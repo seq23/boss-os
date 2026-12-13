@@ -10,7 +10,11 @@ export const checkAsks = (...codes: string[]) => ({ status: 1, out: [
 ].join("\n") });
 export const CHECK_UNREAD = { status: 75, out: "\u001b[31mSTOPPED: could not verify (network) — PR #1 could not be read. Nothing was merged by this step; land again when GitHub answers.\u001b[0m\n  expected: x" };
 
-type Answer = { status: number; out: string };
+/** gh writes this to stderr beside the JSON of every open PR (13 Dec 2026); `out` holds both streams. */
+export const GH_HINT = "hint: if you need to wait for this pull request to be reviewed, merged, or closed before continuing, use this instead of polling:\n";
+const json = (v: unknown): Answer => ({ status: 0, out: `${JSON.stringify(v)}\n${GH_HINT}`, stdout: JSON.stringify(v) });
+
+type Answer = { status: number; out: string; stdout?: string };
 /** A `run` for settlePrs. `asked` is land --check's answers in order (the last one repeats); every call is kept. */
 export function fakeRun({ pr = OPEN_PR, asked = [CHECK_OK], checks = { status: 0, out: "" }, click, commits = [] }: { pr?: any; asked?: Answer[]; checks?: Answer; click?: Answer; commits?: any[] } = {}) {
   const calls: { argv: string[]; cwd?: string; env?: any }[] = [];
@@ -20,8 +24,8 @@ export function fakeRun({ pr = OPEN_PR, asked = [CHECK_OK], checks = { status: 0
     if (args.includes("--check")) return asked[Math.min(n++, asked.length - 1)]!;
     if (args.includes("checks")) return checks;
     if (args.some((a) => a.endsWith("clickthrough.mjs"))) return click ?? { status: 1, out: "not expected" };
-    if (cmd === "gh" && args[1] === "view") return pr === null ? { status: 1, out: "HTTP 502" } : { status: 0, out: JSON.stringify(typeof pr === "function" ? pr(args[2]) : pr) };
-    if (cmd === "gh" && args[0] === "api") return { status: 0, out: JSON.stringify(commits) };
+    if (cmd === "gh" && args[1] === "view") return pr === null ? { status: 1, out: "HTTP 502" } : json(typeof pr === "function" ? pr(args[2]) : pr);
+    if (cmd === "gh" && args[0] === "api") return json(commits);
     return { status: 0, out: "" };
   };
   return { run, calls, of: (x: string) => calls.filter((c) => c.argv.some((a) => a === x || a.endsWith(x))) };
