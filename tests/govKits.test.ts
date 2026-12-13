@@ -164,8 +164,8 @@ describe("the sent email, as rendered", () => {
     }
   });
   it("the news is line 1 on its own; who is writing comes just under it, and the Amber emails say grants, not bids", () => {
-    const k = amberKitLayout({ entityName: "Test Rentals", month: "2027-02", kitUrl: `${t}?do=kit`, held: [] });
-    const c = amberConfirmLayout({ entityName: "Test Rentals", month: "2027-02", yesUrl: `${t}?do=yes`, noUrl: `${t}?do=no` });
+    const k = amberKitLayout({ entityName: "Test Rentals", month: "2027-02", kitUrl: `${t}?do=kit`, stopUrl: `${t}?do=stop`, held: [] });
+    const c = amberConfirmLayout({ entityName: "Test Rentals", month: "2027-02", yesUrl: `${t}?do=yes`, noUrl: `${t}?do=no`, stopUrl: `${t}?do=stop` });
     for (const l of [digest.layout, k.layout, c.layout]) {
       expect(l.lead).toBe(l.happened);
       expect(l.happened).not.toMatch(/Camille/);
@@ -175,6 +175,14 @@ describe("the sent email, as rendered", () => {
       expect(l.leadNotes!.join(" ")).toMatch(/grants/);
       expect(JSON.stringify(l)).not.toMatch(/\bbids?\b/i);
     }
+    // Both monthly Amber emails carry a quiet way out of the series, apart from the eligibility answer; the kit links the real form.
+    for (const l of [k, c]) {
+      const stop = anchors(html(l.subject, l.layout)).filter((x) => x.url === `${t}?do=stop`);
+      expect(stop).toHaveLength(1);
+      expect(stop[0]!.label).toMatch(/stop/i);
+    }
+    expect(anchors(html(k.subject, k.layout)).some((x) => x.url.startsWith("https://ambergrantsforwomen.com/") && /apply/.test(x.url))).toBe(true);
+    expect(k.layout.footer).toMatch(/not part of the Amber Grant/);
     // The eligibility check lets her answer No in one tap, as its own button.
     expect(anchors(html(c.subject, c.layout)).find((x) => x.url === `${t}?do=no`)?.label).toMatch(/no/i);
   });
@@ -182,7 +190,7 @@ describe("the sent email, as rendered", () => {
     const r = reminderLayout({ title: "Event tent rental", agency: "NAVY", days: 1, dueAt: now + DAY, entityName: "Test Rentals", kitUrl: `${t}?do=kit`, noticeUrl: "https://sam.gov/opp/abc/view", sentUrl: `${t}?do=sent`, dropUrl: `${t}?do=drop` }, shift);
     expect(r.subject).toMatch(/tomorrow/);
     expect(anchors(html(r.subject, r.layout)).map((x) => x.label)).toEqual(expect.arrayContaining(["Open my kit", "Read the notice"]));
-    const k = amberKitLayout({ entityName: "Test Rentals", month: "2027-02", kitUrl: `${t}?do=kit`, held: [] });
+    const k = amberKitLayout({ entityName: "Test Rentals", month: "2027-02", kitUrl: `${t}?do=kit`, stopUrl: `${t}?do=stop`, held: [] });
     expect(k.layout.decide[0]!.title).toMatch(/February 28/);
     expect(anchors(html(k.subject, k.layout)).find((x) => x.url === `${t}?do=kit`)?.label).toBe("Open my kit");
   });

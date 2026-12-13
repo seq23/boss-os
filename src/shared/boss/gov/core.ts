@@ -379,7 +379,10 @@ const opener = (news: string, note: string) => ({ happened: news, lead: news, le
 const poss = (name: string) => /s$/i.test(name) ? `${name}'` : `${name}'s`;
 /** The Amber Grant's own rules (https://ambergrantsforwomen.com/grant-rules/, read 12 Dec 2026). */
 const AMBER_RULES = "https://ambergrantsforwomen.com/grant-rules/";
-const AMBER_AWARD = "The Amber Grant's rules page says three $15,000 grants are awarded each month.";
+/** Its own application form (linked from the rules page, read 13 Dec 2026), so the reader can reach the real form without our link. */
+const AMBER_APPLY = "https://ambergrantsforwomen.com/get-an-amber-grant/apply-now/";
+const AMBER_AWARD = "Its rules page says judges choose three $15,000 grants each month, so entering does not guarantee one.";
+const AMBER_NOT_US = "Camille and Sequoia Taylor are not part of the Amber Grant. Nothing is submitted or paid for you.";
 const PROVENANCE = "Every number here comes from the notice or USAspending. Nothing is signed, certified or submitted for you.";
 
 /** One lane's Monday email: who it is from and which week, the verdict, the bids with their taps, then the headed sections. */
@@ -419,7 +422,7 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
         ...c.why,
         ...(c.incumbent ? [`Who has this work now: ${c.incumbent}.`] : []),
         // Facts and what they are worth, never a price to quote: a handful of past awards is too few to advise on (round-7 review).
-        ...(c.price ? [`Past prices: ${c.price}${c.typicalCents && c.valueCents ? `${c.typicalCents < c.valueCents ? ` That is below the ${money(c.valueCents)} on this notice.` : c.typicalCents > c.valueCents ? ` That is above the ${money(c.valueCents)} on this notice.` : ` That matches the amount on this notice.`} So few past awards are a rough guide only; the price is yours to set.` : ""}`] : []),
+        ...(c.price ? [`Past prices: ${c.price}${c.typicalCents && c.valueCents ? `${c.typicalCents < c.valueCents ? ` That is below the ${money(c.valueCents)} on this notice.` : c.typicalCents > c.valueCents ? ` That is above the ${money(c.valueCents)} on this notice.` : ` That matches the amount on this notice.`} Past awards are only a rough guide, so the price is yours to set.` : ""}`] : []),
         ...c.steps,
       ],
       buttons: [
@@ -451,7 +454,7 @@ export function composeDigest(x: LaneDigestInput, zoneShift: ZoneShift): { subje
   }
   const reasons = topReasons(x.dropped);
   sections.push({ title: "Skipped", empty: null, items: [x.dropped.length
-    ? `Skipped ${x.dropped.length} notice${x.dropped.length === 1 ? "" : "s"}: ${reasons.map((r) => `${r.count} ${DROP_WORDS[r.reason]}`).join(", ")}.`
+    ? `I skipped ${x.dropped.length} notice${x.dropped.length === 1 ? "" : "s"}. Why: ${reasons.map((r) => `${DROP_WORDS[r.reason]} (${r.count})`).join(", ")}.`
     : "Nothing was skipped this week."] });
   const ready: (string | { text: string; links: GovButton[] })[] = [];
   const unlock = unlockStep(x.dropped, x.entities);
@@ -506,24 +509,25 @@ const monthName = (month: string) => MONTHS[Number(month.slice(5)) - 1]!;
 const amberDeadline = (month: string) => `11:59 PM Eastern on ${monthName(month)} ${lastDay(month)}`;
 
 /** Valerie's monthly check before her Amber kit is written: is the business still at least half owned by women? */
-export function amberConfirmLayout(a: { entityName: string; month: string; yesUrl: string; noUrl: string }): { subject: string; layout: GovLayout } {
+export function amberConfirmLayout(a: { entityName: string; month: string; yesUrl: string; noUrl: string; stopUrl: string }): { subject: string; layout: GovLayout } {
   return {
     subject: `Amber Grant for ${a.entityName}: still eligible in ${monthName(a.month)}?`,
     layout: {
       ...opener(`One question before I write your ${monthName(a.month)} Amber Grant kit for ${a.entityName}.`, ME("grants")),
       decideTitle: `Amber Grant · closes ${monthName(a.month)} ${lastDay(a.month)}`, decide: [{
         title: `Is ${a.entityName} still at least half owned by women?`,
-        body: `The Amber Grant is for businesses at least half owned by women, in the US or Canada. If that is still true, tap Yes, confirm on the page that opens, and your copy-paste kit comes by email. This month's grant closes at ${amberDeadline(a.month)}. If it isn't, tap No and these Amber Grant emails stop.`,
+        body: `The Amber Grant is for businesses at least half owned by women, in the US or Canada. If that is still true, tap Yes, confirm on the page that opens, and your copy-paste kit comes by email. This month's grant closes at ${amberDeadline(a.month)}. If it isn't, tap No and I won't write kits for it.`,
         buttons: [{ label: "Yes, write my kit", url: a.yesUrl }, { label: "No, not anymore", url: a.noUrl }],
       }],
       sections: [],
-      footer: `You get this once a month because Sequoia Taylor set up Amber Grant kits for ${a.entityName}. Nothing is submitted to the Amber Grant or paid for you: you apply yourself, and the $15 application fee is yours to pay.`,
+      footer: `You get this once a month because Sequoia Taylor set up Amber Grant kits for ${a.entityName}. ${AMBER_NOT_US} You apply yourself, and the $15 fee is paid on the grant's own form.`,
+      footerLinks: [{ label: "Stop these Amber Grant emails", url: a.stopUrl }],
     },
   };
 }
 
 /** The Amber kit is ready (or held, with why): how many answers, the kit button and the month's deadline. */
-export function amberKitLayout(a: { entityName: string; month: string; kitUrl: string; held: string[]; answers?: number }): { subject: string; layout: GovLayout } {
+export function amberKitLayout(a: { entityName: string; month: string; kitUrl: string; stopUrl: string; held: string[]; answers?: number }): { subject: string; layout: GovLayout } {
   const held = a.held.length > 0;
   const n = a.answers ?? 0;
   return {
@@ -531,15 +535,15 @@ export function amberKitLayout(a: { entityName: string; month: string; kitUrl: s
     layout: {
       ...(held
         ? opener(`Your Amber Grant kit for ${a.entityName} is on hold this month because ${a.held.join("; ")}.`, ME("grants"))
-        : opener(`Your ${monthName(a.month)} Amber Grant entry for ${a.entityName} is ready.`, `${ME("grants")}${n ? ` ${n} answer${n === 1 ? " is" : "s are"} written for you, each with a Copy button.` : ""}`)),
+        : opener(`Your ${monthName(a.month)} Amber Grant entry for ${a.entityName} is ready.`, `${ME("grants")}${n ? ` Your ${n} answer${n === 1 ? " is" : "s are"} on your kit page, each with a Copy button.` : ""}`)),
       decideTitle: held ? "What is on hold" : "What you do", decide: [{
         title: held ? "See what is on hold and what I need" : `Apply by ${amberDeadline(a.month)}`,
         body: held
           ? "Your kit page shows what stopped it. Once that is fixed, the kit is written again."
-          : `Paste the answers into the Amber Grant form, pay the $15 entry fee, and submit. ${AMBER_AWARD} It is open to businesses at least half owned by women in the US or Canada, and you told me ${a.entityName} qualifies.`,
-        buttons: [{ label: held ? "See my kit" : "Open my kit", url: a.kitUrl }],
+          : `Paste the answers into the official application form, pay the $15 entry fee on that form, and submit. ${AMBER_AWARD} It is open to businesses at least half owned by women in the US or Canada, and you told me ${a.entityName} qualifies.`,
+        buttons: held ? [{ label: "See my kit", url: a.kitUrl }] : [{ label: "Open my kit", url: a.kitUrl }, { label: "Official application form", url: AMBER_APPLY }],
       }],
-      sections: [], footer: `Nothing is submitted or paid for you. Your kit page shows each answer with a Copy button and where to find the Amber Grant form, with no sign-in.`, footerLinks: [{ label: "Read the Amber Grant rules", url: AMBER_RULES }],
+      sections: [], footer: AMBER_NOT_US, footerLinks: [{ label: "Read the Amber Grant rules", url: AMBER_RULES }, { label: "Stop these Amber Grant emails", url: a.stopUrl }],
     },
   };
 }

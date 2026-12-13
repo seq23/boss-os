@@ -285,6 +285,23 @@ describe("Amber kits", () => {
     expect(await outbox("amber-confirm:kers:2027-01")).toBeNull();
   });
 
+  it("Stop on an Amber email: a GET only confirms; the POST ends the series, even for a month already confirmed", async () => {
+    await env.DB.prepare(`INSERT INTO gov_entities (id, lane, name, facts_json, updated_at) VALUES ('kers', 'valerie', 'Kers Test', ?, 0)`).bind(JSON.stringify({ about: "Event rentals.", amber: { eligible: true } })).run();
+    await runGovDigest(env as any, AMBER_DAY, deps(net(), wait)); // no kit yet: the free allowance is out
+    const card = await env.DB.prepare(`SELECT * FROM gov_cards WHERE id = 'gva_kers_2026-12'`).first<any>();
+    expect(seen(await outbox("amber-confirm:kers:2026-12"))).toContain(`/tap/${card.tap_token}?do=stop`);
+    await tap(`/api/auth/tap/${card.tap_token}?do=yes`, "POST");
+    expect((await tap(`/api/auth/tap/${card.tap_token}?do=stop`)).text).toContain("Tap to confirm");
+    const facts = async () => JSON.parse((await env.DB.prepare(`SELECT facts_json FROM gov_entities WHERE id = 'kers'`).first<any>()).facts_json).amber;
+    expect((await facts()).stopped).toBeUndefined();
+    await tap(`/api/auth/tap/${card.tap_token}?do=stop`, "POST");
+    expect(await facts()).toMatchObject({ eligible: true, stopped: true });
+    await runGovDigest(env as any, AMBER_DAY + 3_600_000, deps(net(), ok));
+    expect(await outbox("amber-kit:kers:2026-12")).toBeNull();
+    await runGovDigest(env as any, Date.UTC(2027, 0, 15, 14, 0), deps(net(), ok));
+    expect(await outbox("amber-confirm:kers:2027-01")).toBeNull();
+  });
+
   it("out of free allowance: no kit is written and the next tick retries", async () => {
     await env.DB.prepare(`UPDATE gov_entities SET facts_json = ? WHERE id = 'rrh'`).bind(JSON.stringify({ ...ENTITY, about: "We make planners.", amber: { eligible: true } })).run();
     await runGovDigest(env as any, AMBER_DAY, deps(net(), wait));

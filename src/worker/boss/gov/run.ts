@@ -251,13 +251,13 @@ export async function amber(env: Env, now: number, deps: GovDeps) {
   const c = wallClock(now);
   const month = `${c.y}-${pad(c.m)}`;
   if (c.d >= 15) {
-    for (const e of (await loadEntities(db)).filter((x) => x.amber?.eligible === true && AMBER_LANES.includes(x.lane))) {
+    for (const e of (await loadEntities(db)).filter((x) => x.amber?.eligible === true && !x.amber?.stopped && AMBER_LANES.includes(x.lane))) {
       const needsTap = e.lane === "valerie" && e.amber?.confirmedMonth !== month;
       const token = govToken();
       const ins = await db.prepare(`INSERT OR IGNORE INTO gov_cards (id, week, lane, item_id, kind, entity_id, band, view_json, tap_token, status, created_at) VALUES (?,?,?,?,'amber',?,'card',?,?,?,?)`)
         .bind(`gva_${e.id}_${month}`, month, e.lane, `amber:${e.id}:${month}`, e.id, JSON.stringify({ entityName: e.name, month }), token, needsTap ? "open" : "yes", now).run();
       if (ins.meta.changes && needsTap) {
-        await outbox(db, `amber-confirm:${e.id}:${month}`, "amber", e.lane, amberConfirmLayout({ entityName: e.name, month, yesUrl: tap(token, "yes"), noUrl: tap(token, "no") }), now);
+        await outbox(db, `amber-confirm:${e.id}:${month}`, "amber", e.lane, amberConfirmLayout({ entityName: e.name, month, yesUrl: tap(token, "yes"), noUrl: tap(token, "no"), stopUrl: tap(token, "stop") }), now);
       }
     }
   }
@@ -267,7 +267,7 @@ export async function amber(env: Env, now: number, deps: GovDeps) {
   let built = 0;
   for (const card of due) {
     const e = entities.find((x) => x.id === card.entity_id);
-    if (!e) continue;
+    if (!e || e.amber?.stopped) continue;
     const last = await db.prepare(`SELECT kit_json FROM gov_cards WHERE kind = 'amber' AND entity_id = ? AND week < ? AND kit_json IS NOT NULL ORDER BY week DESC LIMIT 1`).bind(e.id, card.week).first<{ kit_json: string }>();
     const lastKit = json<Kit | null>(last?.kit_json, null);
     const lastOf = (label: string) => lastKit?.fields.find((f) => f.label === label)?.value ?? null;
@@ -280,7 +280,7 @@ export async function amber(env: Env, now: number, deps: GovDeps) {
     const kit = amberKit({ entity: e, month: card.week, about: about.text, money: use.text, why: about.why ?? use.why });
     kit.refused.push(...about.refused, ...use.refused);
     await db.prepare(`UPDATE gov_cards SET kit_json = ? WHERE id = ? AND kit_json IS NULL`).bind(JSON.stringify(kit), card.id).run();
-    await outbox(db, `amber-kit:${e.id}:${card.week}`, "amber", card.lane as Lane, amberKitLayout({ entityName: e.name, month: card.week, kitUrl: tap(card.tap_token!, "kit"), held: kit.refused, answers: kit.fields.filter((f) => !f.owner).length }), now);
+    await outbox(db, `amber-kit:${e.id}:${card.week}`, "amber", card.lane as Lane, amberKitLayout({ entityName: e.name, month: card.week, kitUrl: tap(card.tap_token!, "kit"), stopUrl: tap(card.tap_token!, "stop"), held: kit.refused, answers: kit.fields.filter((f) => !f.owner).length }), now);
     built++;
   }
   return { built };
@@ -421,6 +421,7 @@ export async function govTapGet(c: Context<any>, token: string): Promise<Respons
     if (ob && action === "stop") return c.html(confirmForm("stop", "Stopping these emails…"));
     return c.html(DONE());
   }
+  if (action === "stop" && card.kind === "amber") return c.html(confirmForm("stop", "Stopping the Amber Grant emails…"));
   if (action === "kit") {
     const kit = json<Kit | null>(card.kit_json, null);
     if (card.status !== "yes" || !kit) return c.html(page("Not ready yet", card.kind === "amber" ? "Camille is writing it; it comes by email within the hour." : "Tap Yes in the email first."));
@@ -459,6 +460,17 @@ export async function govTapPost(c: Context<any>, token: string, deps?: GovDeps)
     await setLane(db, ob.lane, { paused: `stopped by tap on ${centralDay(now)}` });
     await audit(db, { actor: "owner", lane: "ops", entityType: "gov_outbox", entityId: ob.lane, action: "gov_lane_stopped", detail: { via: "one_tap" } });
     return c.html(page("Stopped", "No more contract digests for this lane. Ask Camille to start them again."));
+  }
+  if (action === "stop" && card.kind === "amber") {
+    // Stop works whatever the card's state: the bidder record is marked stopped, so no Amber email or kit follows.
+    const row = await db.prepare(`SELECT facts_json FROM gov_entities WHERE id = ?`).bind(card.entity_id).first<{ facts_json: string }>();
+    if (row) {
+      const facts = json<Record<string, any>>(row.facts_json, {});
+      facts.amber = { ...(facts.amber ?? {}), stopped: true };
+      await db.prepare(`UPDATE gov_entities SET facts_json = ?, updated_at = ? WHERE id = ?`).bind(JSON.stringify(facts), now, card.entity_id).run();
+      await audit(db, { actor: "owner", lane: "ops", entityType: "gov_entities", entityId: card.entity_id ?? "", action: "gov_amber_stopped", detail: { via: "one_tap" } });
+    }
+    return c.html(page("Stopped", "No more Amber Grant emails. If you want them back, tell Sequoia."));
   }
   if (card.kind === "bid" && card.status === "yes" && AFTER_YES_STORED[action]) {
     // First answer wins: a second tap (or the other button) changes nothing and says what was recorded.

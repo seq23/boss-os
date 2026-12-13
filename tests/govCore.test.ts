@@ -89,7 +89,8 @@ describe("the digest always has words", () => {
     expect(d.subject).toMatch(/nothing to bid on/);
     // Line 1 is the news; who is writing is the line right under it (round-7 review: one bold block).
     expect(text.split("\n").slice(0, 2).join(" ")).toMatch(/^Nothing is worth bidding[\s\S]*This is Camille/);
-    expect(text).toMatch(/Skipped 2 notices: 1 needing a SAM registration, 1 outside the areas you serve/);
+    // A full sentence with each reason and its count (round-9 review: "2 not work you do" read as a fragment).
+    expect(text).toMatch(/I skipped 2 notices\. Why: needing a SAM registration \(1\), outside the areas you serve \(1\)\./);
     expect(text).toMatch(/SAM registration for Test Decor LLC would have let you quote 1 item worth about \$41,000/);
     expect(text).toContain("apexaccelerators.us");
     expect(text).toMatch(/Not read this week[\s\S]*couldn't read SAM\.gov this week: no SAM key yet/);

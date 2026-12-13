@@ -18,7 +18,8 @@ export type GovEntity = Entity & {
   about?: string | null;
   website?: string | null;
   /** Amber (Decision 15): the owner's eligibility flag; confirmedMonth is the month she last tapped "true". */
-  amber?: { eligible: boolean; confirmedMonth?: string | null } | null;
+  /** `stopped`: the owner tapped Stop on an Amber email; no more Amber emails or kits, whatever `eligible` says. */
+  amber?: { eligible: boolean; confirmedMonth?: string | null; stopped?: boolean } | null;
 };
 
 // ─── Price evidence (USAspending) ────────────────────────────────────────────────────────────────
