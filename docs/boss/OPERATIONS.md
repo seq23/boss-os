@@ -1314,16 +1314,24 @@ corrects the same thing twice. Rules: `src/shared/boss/rewriteReasons/reasons.mj
 
 1. **Written where her words arrive**: Simone's draft Change / Try again with a note (`commands/run.ts` `redraft`), a note
    on any approval of an agent's task (`approvals/decide.ts`; the buyer-letter send-back goes through it), her Change or
-   Undo on Decided for you, the pull-back (`routes/decisions.ts`), and a duty draft's `changes:` or hold
-   (`duties/mailLane.ts`). The same note on the same item is one row; a reason that cannot be saved is logged
+   Undo on Decided for you, the pull-back (`routes/decisions.ts`), a duty draft's `changes:` or hold
+   (`duties/mailLane.ts`), her `changes:` or a hold with its reason on one of Danielle's repo changes
+   (`repoChange/answer.ts`; the business is the repo's, `repoChange/corrections.mjs`), and her words on a job's email
+   thread when Simone marks them `correction: true` on `steer_thread` (`service/round.ts`; kept for the agent whose job
+   it is, never for a one-off addition or a plain hold). The same note on the same item is one row; a reason that cannot be saved is logged
    `NAMED STOP [REWRITE_REASON_UNSAVED]` and never blocks her decision.
 2. **Read by the next round**: `buildPromptParts` (every employee prompt, cloud and Mac dispatch) for the task's
    `business` (or reasons naming none), Simone's claim (every business) and Simone's next drafts (`commands/tick`,
-   that draft's brand). The last 90 days, newest 12.
+   that draft's brand). Danielle's repo changes build their prompt on the Mac, so the claim (`routes/repoChanges.ts`)
+   carries her corrections and `repo-change.mjs` prints them under "What she corrected before"; a claim is refused while
+   they cannot be read. The last 90 days, newest 12.
 3. **Private lines fail closed**: a reason is private when it came from an LP, prospect or buyer surface, from the
    brokerage, the fund, WKYS or Time-2-Read, or when its business is unknown; decided by where it came from, never its
    words. In a prompt it sits inside a confidential span (cut at `routeCompletion`, `dispatchRunForTask` and
-   `/backends/claim`) and is left out entirely unless the run is for her Claude seat (Simone: her Mac's run only).
+   `/backends/claim`) and is left out entirely unless the run is for her Claude seat (Simone: her Mac's run only). On the Mac, Danielle's
+   build (Codex), a plan handed to Codex, and Simone's lanes after her Claude seat get the prompt with those lines cut.
+4. **Not kept**: her edit of an LP draft in Gmail. Those drafts are fixed templates written in code, so no prompt would
+   read the reason.
 
 Simone's research tools (`research_last30days`, `video_notes`) are in `docs/boss/SIMONE_COS_TOOLS.md`; install or
 re-pin with `npm run research-tools:install` (a new pin needs a new read of the tool's code).

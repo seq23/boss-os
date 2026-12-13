@@ -5,6 +5,8 @@ import { logEvent } from "../lib/log";
 import { tokenIn, readReply, needsPreview, isForced, REPO_CHANGE_SEAT, type ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
 import { logReplyDecision } from "../intake/firstRead";
 import { blockReplyDoor } from "../../../shared/boss/service/waits.mjs";
+import { businessOfRepo, correctionIn } from "../../../shared/boss/repoChange/corrections.mjs";
+import { saveRewriteReason } from "../rewriteReasons/store";
 
 /**
  * THE REPO-CHANGE LANE'S WORKER HALF — the pieces the mail intake and the claim routes share.
@@ -61,9 +63,34 @@ export async function taskEvent(env: Env, taskId: string, event: string, detail:
  * pins that position, because a plan approval that could be recorded from a stranger's mail would
  * make land-on-green a door anyone who knew the token could open.
  */
-export async function answerFromMail(
-  env: Env, input: { seatId: string; subject: string; text: string; mailId: string; now: number; sender: string; replyChain?: string[]; read?: ReplyMode | null },
-): Promise<{ changeId: string; resumed: boolean; note: string } | null> {
+export async function answerFromMail(env: Env, input: ChangeReply): Promise<{ changeId: string; resumed: boolean; note: string } | null> {
+  const answer = await actOnReply(env, input);
+  if (answer) await keepCorrection(env, answer.changeId, input);
+  return answer;
+}
+
+type ChangeReply = { seatId: string; subject: string; text: string; mailId: string; now: number; sender: string; replyChain?: string[]; read?: ReplyMode | null };
+
+/**
+ * HER REASON FEEDS DANIELLE'S NEXT CHANGE (migration 0412): a "changes: …" or a hold that says why, at any phase, is
+ * kept for Danielle and that repo's business, and the claim route reads it into her next prompt. It runs after her
+ * decision has been acted on and can never undo it: a store that is down is logged and the answer stands.
+ */
+async function keepCorrection(env: Env, changeId: string, input: ChangeReply): Promise<void> {
+  const correction = correctionIn(input.text, readReply(input.text, input.read).mode);
+  if (!correction) return;
+  try {
+    const row = await repoChangeById(env, changeId);
+    if (!row) return;
+    await saveRewriteReason(env.DB, {
+      agent: REPO_CHANGE_SEAT, business: businessOfRepo(row.repo), surface: "repo_change", itemId: row.id, ...correction,
+    }, input.now);
+  } catch (error) {
+    console.error(`NAMED STOP [REWRITE_REASON_UNSAVED] repo_change ${changeId}: ${String(error)}`);
+  }
+}
+
+async function actOnReply(env: Env, input: ChangeReply): Promise<{ changeId: string; resumed: boolean; note: string } | null> {
   /*
    * THE TOKEN ROUTES, WHATEVER DESK THE TAG LANDED ON. `[rc_…]` names a change only Danielle's lane
    * can have created, so a reply that kept the token but lost the `#danielle` (a phone client that

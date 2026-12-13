@@ -22,6 +22,7 @@
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { noticeOnce } from "./notices";
+import { saveRewriteReason } from "../rewriteReasons/store";
 import { doneSubject } from "../../../shared/boss/service/doneSubject.mjs";
 
 export interface RoundTask {
@@ -96,9 +97,14 @@ export type SteerOutcome =
 /**
  * Her reply on a job's thread while that round is still open. Null when the round has finished (its
  * answer went): then the email starts a new round, as before.
+ *
+ * `correction`: the model that read her email says these words correct how the work is done (never decided here from
+ * the words). Only then is her reason kept, for the agent whose job it is (migration 0412), because it is applied to
+ * that agent's work for 90 days; "also check the parking" belongs to this job alone. Keeping it can never undo the
+ * hold or the change (saveRewriteReason never throws).
  */
 export async function steerRound(env: Env, m: {
-  chain: string[]; own: string; mailId: string; now: number; owner?: string; decision?: "hold" | "resume" | "amend";
+  chain: string[]; own: string; mailId: string; now: number; owner?: string; decision?: "hold" | "resume" | "amend"; correction?: boolean;
 }): Promise<SteerOutcome | null> {
   const round = await roundForChain(env, m.chain, m.owner);
   if (!round) return null;
@@ -106,6 +112,16 @@ export async function steerRound(env: Env, m: {
   const held = tasks.filter((t) => t.input.held_by_her);
   const open = tasks.filter((t) => OPEN.has(t.status) && !t.input.held_by_her);
   if (!open.length && !held.length) return null;
+  const keepReason = async (ts: RoundTask[], kind: "hold" | "change") => {
+    if (m.correction !== true) return;
+    for (const t of ts) {
+      // One email is one reason per job: a run that is tried again may quote a little more or less of the same words.
+      const itemId = `${t.id}:${m.mailId}`;
+      const kept = await env.DB.prepare(`SELECT id FROM owner_rewrite_reasons WHERE surface = 'email_thread' AND item_id = ? LIMIT 1`)
+        .bind(itemId).first().catch(() => null);
+      if (!kept) await saveRewriteReason(env.DB, { agent: t.employee_id, business: t.input.business, surface: "email_thread", itemId, kind, note: m.own }, m.now);
+    }
+  };
   const titles = (ts: RoundTask[]) => ts.map((t) => `"${t.title}"`).join(", ");
 
   const hold = m.decision ? (m.decision === "hold" ? m.own.slice(0, 200) : null) : holdIn(m.own);
@@ -115,6 +131,7 @@ export async function steerRound(env: Env, m: {
       await event(env, t.id, "held_by_her", { mail_id: m.mailId, words: hold });
     }
     const all = [...open, ...held];
+    await keepReason(all, "hold");
     return { outcome: "HELD", taskId: all[0]!.id, note: `Held: ${titles(all)}. Nothing more runs and nothing is sent until you reply "go".` };
   }
 
@@ -144,7 +161,10 @@ export async function steerRound(env: Env, m: {
   const words = m.own.trim().slice(0, 8000);
   const note = `Added to "${t.title}", which is already in progress. You'll get one answer covering both emails.`;
   const readMails: string[] = Array.isArray(t.input.steered_mail_ids) ? t.input.steered_mail_ids : [];
-  if (readMails.includes(m.mailId)) return { outcome: "STEERED", taskId: t.id, note };
+  if (readMails.includes(m.mailId)) {
+    await keepReason([t], "change");
+    return { outcome: "STEERED", taskId: t.id, note };
+  }
   const body = typeof t.input.body === "string" ? t.input.body : "";
   const input = {
     ...t.input,
@@ -155,6 +175,7 @@ export async function steerRound(env: Env, m: {
   if (t.input.held_by_her) await release(t, input);
   else await writeInput(env, t, input);
   await event(env, t.id, "steered_by_reply", { mail_id: m.mailId, running: t.status === "running" });
+  await keepReason([t], "change");
   return { outcome: "STEERED", taskId: t.id, note };
 }
 

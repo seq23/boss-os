@@ -719,6 +719,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       }
       const result = await steerRound(env, {
         chain: message.reply_chain, owner: message.from, decision, own: quote, mailId: message.mail_id, now,
+        // Simone's own reading: these words correct the work. Anything but a plain true keeps nothing.
+        correction: args?.correction === true,
       });
       if (!result || result.outcome === "JOIN") return { ok: false, code: "THREAD_WORK_NOT_FOUND" } as const;
       return { ok: true, receipt: result.taskId, note: result.note, outcome: result.outcome } as const;

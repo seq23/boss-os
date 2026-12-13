@@ -33,6 +33,13 @@ needs no further reply from her. Her plan approval is her reply to the plan emai
 
 {{PRACTICES}}
 
+## What she corrected before
+
+{{REASONS}}
+
+Apply these to this change. They are for you alone: never quote or paraphrase one in the plan, a commit, a pull
+request, a file or an email (the repositories are public), above all a line between `confidential` marks.
+
 ## Standing rules, every phase
 
 1. **Read the runbook first** (see "Runbook" above). It is the file an AI employee reads at plan
