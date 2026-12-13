@@ -43,7 +43,7 @@ import { heldForOwner } from "../../src/shared/boss/searchReadiness/ownerApprova
 
 import { orphanVerdict, mergedOnMain, NEEDS_WORKER, clientApprovalHold, WAITING, isWaiting, waitingPrs } from "../../src/shared/boss/searchReadiness/orphanPr.mjs";
 import { pathsFrom } from "./clickthrough.mjs";
-import { envForRepoRun } from "../lib/vault-env.mjs";
+import { envForRepoRun, vaultNames } from "../lib/vault-env.mjs";
 import { isParked } from "./lib/repo-categories.mjs";
 
 const SITES = JSON.parse(readFileSync(new URL("../../src/shared/boss/searchReadiness/sites.json", import.meta.url), "utf8")).grid_repos ?? [];
@@ -400,7 +400,7 @@ const CLICKTHROUGH = join(dirname(fileURLToPath(import.meta.url)), "clickthrough
  *   blocked             an in_flight PR in any other state than the first two, with that state in land_detail
  * `run` is injectable for the test.
  */
-export function settlePrs(payload, { run = defaultRun, landBin = process.env.AUDIT_LAND_BIN ?? join(homedir(), "bin/land"), sites = SITES, approvedSites = approvedSitesFromQueue(), parked = isParked, env = { ...envForRepoRun(process.env, []), POST_LAND_FREE_READ: "false" } } = {}) {
+export function settlePrs(payload, { run = defaultRun, landBin = process.env.AUDIT_LAND_BIN ?? join(homedir(), "bin/land"), sites = SITES, approvedSites = approvedSitesFromQueue(), parked = isParked, vault = vaultNames(), env = { ...envForRepoRun(process.env, [], vault), POST_LAND_FREE_READ: "false" } } = {}) {
   /*
    * ONE READ PER PULL REQUEST (26 Oct 2026). A PR that fixes five briefs is five `fixed_pr` rows; the first
    * row's outcome is written onto every row that shares its pr_url.

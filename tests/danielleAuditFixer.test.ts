@@ -310,7 +310,7 @@ describe("a fix is read from the PR's own repo", () => {
     const t = fakeRun();
     const prev = process.env.CLOUDFLARE_API_TOKEN;
     process.env.CLOUDFLARE_API_TOKEN = "test-token";
-    try { settlePrs({ findings: [row()] }, { run: t.run, parked: () => false, landBin: "/bin/land-stub" }); }
+    try { settlePrs({ findings: [row()] }, { run: t.run, parked: () => false, landBin: "/bin/land-stub", vault: new Set(["CLOUDFLARE_API_TOKEN"]) }); }
     finally { if (prev === undefined) delete process.env.CLOUDFLARE_API_TOKEN; else process.env.CLOUDFLARE_API_TOKEN = prev; }
     const land = t.of("/bin/land-stub")[0]!;
     expect(land.cwd).toMatch(/\/boss-os$/);
