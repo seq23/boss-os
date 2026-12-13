@@ -427,6 +427,7 @@ If the job folder is not writable to you, end with the result JSON object as you
   if (opts.log) appendFileSync(opts.log, `\n=== ${opts.phase} on ai-run --role worker ${new Date().toISOString()} cwd=${opts.cwd}\n`);
   const workerEnv = {
     ...process.env,
+    AI_RUN_CODEX_REASONING: process.env.AI_RUN_CODEX_REASONING || "low",
     AI_RUN_AGY_GEMINI_MODEL: process.env.AI_RUN_AGY_GEMINI_MODEL || "gemini-4-carbon-medium",
     AI_RUN_AGY_WEEKLY_FLOOR: process.env.AI_RUN_AGY_WEEKLY_FLOOR || "30",
   };
@@ -487,6 +488,7 @@ export function transcriptLines(line) {
  * never from the exit code.
  */
 export const MAX_CONTINUATIONS = 3;
+export const MAX_BUILD_ATTEMPTS = Number(process.env.REPO_CHANGE_MAX_BUILD_ATTEMPTS) || 2;
 
 function stateBehind({ phase, dir, repo, repoPath, buildPath, branch }) {
   const facts = [];
@@ -936,6 +938,14 @@ async function runPhase(claim) {
       ? `YES — she wrote "${row.pre_approved_phrase}" in the request. Every decision is yours: put what you would have asked under "decided" with your recommended default AS the decision and the reason. "asks" MUST be an empty list; the Worker refuses a pre-approved plan that asks.`
       : "no — ask what policy says to ask.",
   };
+  // Cap repeated initial build attempts per card (her go 13 Dec 2026) so a stuck or limit-cut card never burns 3+ Codex/Antigravity sessions.
+  const priorBuilds = phase === "build" && !unreported && Number(row.rework_count ?? 0) === 0
+    ? readdirSync(dir).filter((f) => f.startsWith("build-") && f.endsWith(".log") && join(dir, f) !== log).length
+    : 0;
+  if (priorBuilds >= MAX_BUILD_ATTEMPTS) {
+    await fail(row, "BUILD_ATTEMPTS_EXCEEDED", `this change already ran ${priorBuilds} build attempts without opening a PR (cap ${MAX_BUILD_ATTEMPTS}, to protect Codex/Antigravity quota). What you can do: read the last log in ${dir}; reply "try again" if you want another run.`, log);
+    return;
+  }
   const prompt = phasePrompt(phase, vars);
   const { rc, timedOut, servedBy, waitForSeat, codexLimit, unavailable } = unreported
     ? (say(`reusing the unreported ${phase}.json from the previous tick; the model is not run again`), { rc: 0, timedOut: false })
