@@ -254,13 +254,15 @@ main() {
     # One worker per repo, in the plan's order (largest first, so the longest repo starts first),
     # at most $PARALLEL at a time. `jobs -rp` and a short sleep, not `wait -n`: /bin/bash on macOS
     # is 3.2, which has no `wait -n`.
+    WPIDS=()
     for R in $(echo "$CHUNKS" | awk '!seen[$1]++{print $1}'); do
       [ -f "$STATE_DIR/retry-after" ] && { say "stopping round $ROUND early: AI usage limit hit"; break; }
       while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$PARALLEL" ]; do sleep 5; done
       [ -f "$STATE_DIR/retry-after" ] && { say "stopping round $ROUND early: AI usage limit hit"; break; }
       repo_worker "$ROUND" "$R" "$(echo "$CHUNKS" | awk -v r="$R" '$1==r')" &
+      WPIDS+=("$!")
     done
-    wait
+    [ "${#WPIDS[@]}" -gt 0 ] && wait "${WPIDS[@]}"
     NET_HIT="$(awk '$2==13' "$RCS" | wc -l | tr -d ' ')"
     # A pass that ends 14 had a command refused by its allow list (ahrefs-audit-fix.sh, 23 Nov 2026).
     REFUSED=$(( REFUSED + $(awk '$2==14' "$RCS" | wc -l | tr -d ' ') ))
