@@ -12,11 +12,12 @@ import worker from "../../src/worker/boss/index";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
 import { runInvitations, setInviteModel } from "../../src/worker/boss/invitations/run";
 import { switchSimoneAccount } from "../../src/worker/boss/agents/simoneAccounts";
+import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
 import { addDays, centralDay, inviteInboxes } from "../../src/shared/boss/invitations/invitations.mjs";
 import { HOME_TZ, instantAt } from "../../src/shared/boss/ownerTime.mjs";
 
 // Her own inbox is read from the module, never written in a test (the repo is public).
-const HER = inviteInboxes()[0]!.address;
+const HER = DEFAULT_MAILBOX;
 
 const DAY = 86_400_000;
 /** That morning's email went: its record in Boss OS carries the sent mark (POST /morning/<day>/sent). */

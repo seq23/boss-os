@@ -108,6 +108,8 @@ export function checkNoSeededNames(files, read, hashes = SEEDED_HASHES) {
 }
 
 async function load() {
+  // Made-up addresses, whatever this machine holds: the grid reads hers from settings (settings/ownerAddresses.mjs).
+  Object.assign(process.env, { BROKERAGE_MAILBOX: "brokerage.test@spry.vc", BOSS_NOTIFY_TO: "owner@example.com" });
   const lib = await import("../ops/interest-grid.mjs");
   const hunt = await import("../ops/filing-hunt.mjs");
   const { buildHuntEmail } = await import("../ops/lib/side-hunt.mjs");
