@@ -20,7 +20,7 @@ import { CHAINS } from "../../../shared/models/chains.mjs";
  * same logic applies to "where may this run".
  */
 
-import { isPlanSpent, untilWords } from "./spent";
+import { holdKind, holdWords, isPlanSpent } from "./spent";
 import type { AiProcessing } from "../policy/airlock";
 import type { Sensitivity } from "../../../shared/boss/governance";
 import type { Backend } from "./registry";
@@ -47,6 +47,7 @@ export type RefusalCode =
   | "lane_budget_absent"
   | "lane_budget_exhausted"
   | "lever_free_only"
+  | "cost_mode_free_only"
   | "plan_spent";
 
 export interface Refusal {
@@ -230,15 +231,6 @@ const FREE_ROUTES: Record<string, { kind: "included_allowance" | "free_model_slu
     // src/shared/models/chains.json `models.gemini_free`, the one list (never a copy here).
     slugs: [...CHAINS.models.gemini_free],
     basis: "Google's free tier bills nothing for these Gemini models (it may train on what it is sent). Any other model, gemini-4-argon and the 3.1 Pro previews included, is metered.",
-  },
-  // Her email's first read on Workers AI (15 Nov 2026, intake/firstRead.ts): the last free rung, after
-  // the free OpenRouter and Gemini rows. 40 reads a day (Central), each about 6k tokens in and 1k out on
-  // Llama 3.3 70B, is well under a quarter of the account's 10,000 free neurons a day; the 41st read is
-  // skipped, NAMED STOP [FIRST_READ_FREE_CAP], never paid. FIRST_READ_DAILY_CAP is pinned to this.
-  svc_workers_ai_first_read: {
-    kind: "free_daily_quota",
-    dailyCap: 40,
-    basis: "Workers AI's included daily allowance, held to 40 first reads a day so the email reads can never spend past it.",
   },
   bk_workers_ai: {
     kind: "included_allowance",
@@ -537,6 +529,11 @@ export interface BackendRequest {
   laneBudget?: LaneAllowance;
   /** Omitting it is not a shortcut to OPEN — an absent lever is FREE_ONLY. */
   lever?: SpendLeverState;
+  /**
+   * The task's own cost mode (governance.ts COST_MODES). Only FREE_ONLY changes anything here: under it,
+   * a metered route and her Claude seat are refused (`cost_mode_free_only`), whatever the lever says.
+   */
+  costMode?: string | null;
   now?: number;
   /** Park on this seat even while its plan is spent: the run waits for the reset (a Codex limit, aiRoles.mjs). */
   waitOutSpentPlan?: boolean;
@@ -580,12 +577,15 @@ export function evaluateBackend(env: Env, backend: Backend, taskKind: string | n
    * spent plan cannot answer anybody, and parking her request on it would only make it wait.
    */
   if (isPlanSpent(backend, now) && !req.waitOutSpentPlan) {
+    const kind = holdKind(backend);
+    const sentence = kind === "device"
+      ? `${backend.display_name} was skipped because ${holdWords(backend, now)}.`
+      : `${backend.display_name} reported that ${holdWords(backend, now)}.`;
     return refuse(
       backend.id,
       "plan_spent",
-      `${backend.display_name} reported that its plan is out of usage, so it was skipped and will be tried again in about ` +
-        `${untilWords(backend.exhausted_until as number, now)}.${backend.exhausted_reason ? ` It said: ${backend.exhausted_reason.slice(0, 160)}` : ""}`,
-      { exhausted_until: backend.exhausted_until, exhausted_reason: backend.exhausted_reason ?? null },
+      sentence,
+      { exhausted_until: backend.exhausted_until, exhausted_reason: backend.exhausted_reason ?? null, exhausted_by: kind },
     );
   }
 
@@ -672,6 +672,24 @@ export function evaluateBackend(env: Env, backend: Backend, taskKind: string | n
 
   const cost = freeTier(backend, req.model);
   const lever = req.lever ?? FREE_ONLY_FALLBACK;
+
+  /*
+   * THE FREE_ONLY COST MODE (rule gov-free-only, 12 Dec 2026: "make sure no paid models are used for it").
+   * `freeTier` calls her Claude seat free (`no_vendor_call`: this system is billed nothing per call), but
+   * it is her own usage, and the rule names it. So under this mode a metered route (Haiku and every
+   * billed API) and her Claude seat are refused whatever the spend lever says; a vendor's named $0 model
+   * and an included allowance that cannot bill pass. Checked before the free-route permit below, so a
+   * "free" seat can never slip through it. Pinned by tests/boss/freeOnlyCostMode.test.ts.
+   */
+  if (req.costMode === "FREE_ONLY" && (cost.kind === "metered" || cost.kind === "no_vendor_call")) {
+    return refuse(
+      backend.id,
+      "cost_mode_free_only",
+      `${backend.display_name}${req.model ? ` (${req.model})` : ""} ${cost.kind === "no_vendor_call" ? "runs on her own Claude seat" : "would charge for this"}, ` +
+        `and this work's cost mode is FREE_ONLY, so it does not run: the work waits for a free route instead.`,
+      { cost_mode: req.costMode, free_tier: cost.kind, backend_class: backend.class },
+    );
+  }
   const permit = (spend: SpendVerdict): Permitted => ({
     refused: false,
     backend_id: backend.id,

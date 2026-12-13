@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { JSONParser } from "@streamparser/json";
 import type { Env, Vars } from "../env";
 import { newId, sha256Hex } from "../lib/id";
 import { audit, auditStatement } from "../lib/audit";
@@ -16,6 +17,9 @@ export const vault = new Hono<{ Bindings: Env; Variables: Vars }>();
  * every table added by a migration belongs here.
  */
 const SNAPSHOT_TABLES = [
+  // Camille's contracts and grants digest (migration 0413): bidder profiles, notices, bid cards, the outbox,
+  // run and feed-call records. Losing them to a rebuild would resend or forget a lane's answers.
+  "gov_entities", "gov_items", "gov_cards", "gov_outbox", "gov_runs", "gov_feed_calls",
   // The employee work queue. On Cloudflare Queues this lived outside the database and outside the
   // snapshot; as a table it is state like any other, and work accepted but not yet run must
   // survive a rebuild rather than be silently dropped by the restore that was meant to save it.
@@ -296,6 +300,7 @@ const SNAPSHOT_TABLES = [
   "ai_answer_obs",
   "ai_answer_reads",
   "ai_misses",
+  "ai_wrong_facts", // 0398: open wrong-fact fixes; a restore that lost them would forget a fix in flight
   // 0378 — Noelle's runs: a restore that lost them would let a slot already done run and post again.
   "noelle_runs",
   // 0379 — Noelle's measurement ledger: a restore that lost it would lose every lever's 30/60-day read.
@@ -305,6 +310,10 @@ const SNAPSHOT_TABLES = [
   // 0387 — Noelle's reply drafts: a restore that lost them would forget which threads already have a draft
   // (one per thread, ever) and what is booked for Sunday's sitting.
   "reply_drafts",
+  // 0401 — Simone's follow-through ledger: open asks and dated one-off reminders for the owner.
+  "simone_asks",
+  // 0402 — Noelle's weekly plan items: owner stop/resume states and redirect notes (8-week retention).
+  "noelle_plan_items",
   // 0202 — the register of owned work. THE MOST IMPORTANT ADDITION TO THIS LIST IN A WHILE: these
   // rows are the commitments she has personally handed people, and a restore that lost them would
   // silently drop every one of them — which is the precise thing the mechanism exists to make
@@ -347,6 +356,14 @@ const SNAPSHOT_TABLES = [
   // part — "this worked as recently as Tuesday" is what separates a password change from a
   // configuration that was never right.
   "credential_probes",
+  // 0405 — the AI keys map's private half: each key's last 4 and what the quarterly check saw. Re-derivable only by
+  // the next quarter's check, so a restore without it would leave the map blank for up to three months.
+  "ai_key_checks",
+  // 0408 — each seat's scored test sets (agents measured). Re-derivable only by re-running the scorer on her Mac.
+  "agent_test_scores",
+  // 0412 — her rewrite reasons: her own words correcting each agent, read by its next prompt. Not re-derivable: a
+  // restore without them would have every agent repeat what she already corrected.
+  "owner_rewrite_reasons",
   // 0208 — work put to her for a verdict, and the verdict. NOT RE-DERIVABLE IN EITHER DIRECTION:
   // nothing can reconstruct which covers were shown or what she said about them, and `resumed_at` is
   // the record that her yes actually restarted the work rather than only being filed. The asset rows
@@ -408,6 +425,9 @@ const SNAPSHOT_VERSION = 2;
  * pieces that could leave the database half-loaded.
  */
 const MAX_RESTORE_STATEMENTS = 20_000;
+
+/** The largest file a restore reads whole into the Worker (128 MB of memory, and the file is parsed). */
+export const MAX_RESTORE_BYTES = 24_000_000;
 
 /**
  * The document vault — and it is empty by design rather than by accident, which it now says.
@@ -1072,12 +1092,20 @@ vault.get("/snapshots/:id/download", async (c) => {
   });
 });
 
-/** Re-reads the object from R2 and re-hashes it. A snapshot nobody verified is a hope. */
+/**
+ * Re-reads the object from R2 and re-hashes it. A snapshot nobody verified is a hope.
+ *
+ * STREAMED, NEVER HELD WHOLE (4 Dec 2026). The nightly copy is written in parts because the
+ * database outgrew one read (#685); this route then read the same ~140 MB file back with
+ * `obj.text()` and `JSON.parse`, which a 128 MB Worker cannot hold. It now hashes and scans the
+ * file as it streams (`scanSnapshotStream`) and checks every table's rows against the counts
+ * recorded when the copy was taken.
+ */
 vault.get("/snapshots/:id/verify", async (c) => {
   const id = c.req.param("id");
   const row = await c.env.DB
-    .prepare(`SELECT id, r2_key, sha256, bytes FROM vault_snapshots WHERE id = ?`)
-    .bind(id).first<{ id: string; r2_key: string | null; sha256: string | null; bytes: number }>();
+    .prepare(`SELECT id, r2_key, sha256, bytes, table_counts FROM vault_snapshots WHERE id = ?`)
+    .bind(id).first<{ id: string; r2_key: string | null; sha256: string | null; bytes: number; table_counts: string | null }>();
   if (!row) throw notFound("No snapshot with that id");
   if (!row.r2_key) throw conflict("That snapshot never finished writing");
 
@@ -1085,20 +1113,126 @@ vault.get("/snapshots/:id/verify", async (c) => {
   if (!obj) {
     return ok(c, { id, ok: false, reason: "The snapshot file is missing from the vault bucket" });
   }
-  const text = await obj.text();
-  const computed = await sha256Hex(text);
-  const parsed = parseSnapshot(text);
+  const scan = await scanSnapshotStream(obj.body);
+  const countProblems = scan.ok ? recordedCountProblems(row.table_counts, scan.tables) : [];
+  const parseOk = scan.ok && countProblems.length === 0;
 
   return ok(c, {
     id,
-    ok: computed === row.sha256 && parsed.ok,
+    ok: scan.sha256 === row.sha256 && parseOk,
     declared_sha256: row.sha256,
-    computed_sha256: computed,
-    sha_match: computed === row.sha256,
-    parse: parsed.ok ? { ok: true, tables: Object.keys(parsed.tables).length, rows: parsed.totalRows } : { ok: false, reason: parsed.reason },
-    bytes: text.length,
+    computed_sha256: scan.sha256,
+    sha_match: scan.sha256 === row.sha256,
+    // `checked: "structure"`: the scan proves the snapshot's shape (balanced, matching brackets, every
+    // table a list of objects, the counts recorded), not every value inside a row (engfix #715).
+    parse: parseOk
+      ? { ok: true, checked: "structure", tables: Object.keys(scan.tables).length, rows: scan.totalRows }
+      : { ok: false, checked: "structure", reason: scan.reason ?? countProblems.slice(0, 3).join("; ") },
+    bytes: scan.bytes,
   });
 });
+
+/** Tables whose rows in the file differ from the counts recorded when the copy was written. */
+function recordedCountProblems(recordedJson: string | null, found: Record<string, number>): string[] {
+  if (!recordedJson) return [];
+  let recorded: Record<string, number>;
+  try { recorded = JSON.parse(recordedJson); } catch { return ["The counts recorded with this snapshot are unreadable"]; }
+  const problems: string[] = [];
+  for (const [t, n] of Object.entries(recorded)) {
+    if (!(t in found)) problems.push(`Table ${t} was recorded but is not in the file`);
+    else if (found[t] !== Number(n)) problems.push(`Table ${t} holds ${found[t]} rows; ${n} were recorded`);
+  }
+  return problems;
+}
+
+export interface SnapshotScan {
+  ok: boolean;
+  reason?: string;
+  sha256: string;
+  bytes: number;
+  ts: number | null;
+  /** Rows per table, in file order. */
+  tables: Record<string, number>;
+  totalRows: number;
+  excludedLocalOnly: string[];
+}
+
+/**
+ * Hashes a snapshot file and reads its shape in one pass, holding one row at a time: the
+ * top-level `ts`, `excluded_local_only`, and each table under `tables` with its row count. The
+ * same answers `parseSnapshot` gives, in bounded memory, for a file of any size.
+ *
+ * The JSON is read by a maintained streaming parser (@streamparser/json, MIT), never by hand
+ * (engfix #715). It hands over each row under `tables.<name>` as it closes; the row is counted
+ * and dropped from its table at once, so the parser never holds more than one row plus the small
+ * top level, which it hands over whole at the end. Anything the parser refuses (unbalanced or
+ * mismatched brackets, an unterminated string, text after the end) is a failed scan with its
+ * reason; so is a table that is not a list or a row that is not an object.
+ */
+export async function scanSnapshotStream(body: ReadableStream<Uint8Array>): Promise<SnapshotScan> {
+  const digest = sha256Stream();
+  const digestWriter = digest.getWriter();
+  const rowCounts = new Map<string, number>();
+  let totalRows = 0;
+  let root: unknown;
+  let bytes = 0;
+  let reason: string | undefined;
+  const fail = (why: string) => { reason ??= why; };
+
+  // `$` is the whole document, handed over once at its end; `$.tables.*.*` is each row.
+  const parser = new JSONParser({ paths: ["$", "$.tables.*.*"], keepStack: true });
+  parser.onValue = ({ value, parent, stack }) => {
+    if (stack.length === 0) { root = value; return; }
+    const table = String(stack[2]?.key);
+    if (!Array.isArray(parent)) { fail(`Table ${table} is not an array of rows`); return; }
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      fail(`Table ${table} holds a row that is not an object`);
+      return;
+    }
+    // Drop the row the parser just added (always the table's last item): one row held at a time.
+    // A table still holding anything after that means rows are piling up: stop, named, before
+    // the Worker runs out of memory on the real ~134 MB copy.
+    parent.length -= 1;
+    if (parent.length !== 0) { fail(`Table ${table}: the reader kept earlier rows in memory, so the read was stopped`); return; }
+    rowCounts.set(table, (rowCounts.get(table) ?? 0) + 1);
+    totalRows++;
+  };
+  parser.onError = (err) => fail(`The file is not valid JSON: ${err.message}`);
+
+  const reader = body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    await digestWriter.write(value);
+    bytes += value.length;
+    if (reason) continue; // keep hashing; the shape is already judged
+    parser.write(value); // after the end the parser allows whitespace and refuses anything else
+  }
+  await digestWriter.close();
+  const sha256 = hex(await digest.digest);
+  if (!reason && !parser.isEnded) parser.end(); // an unfinished document fails here, through onError
+  if (!reason && !parser.isEnded) fail("The file is not valid JSON: it ends early");
+
+  const doc = root as Record<string, unknown> | undefined;
+  if (!reason && (typeof doc !== "object" || doc === null || Array.isArray(doc))) fail("The file is a list or a bare value, so it is not a Boss OS snapshot");
+  const tablesObj = doc?.tables;
+  if (!reason && (typeof tablesObj !== "object" || tablesObj === null || Array.isArray(tablesObj))) {
+    fail("The file has no `tables` object, so it is not a Boss OS snapshot");
+  }
+  const tables: Record<string, number> = {};
+  if (!reason) {
+    // Rows were dropped as they were counted, so each table here is an empty list, in file order.
+    for (const [t, v] of Object.entries(tablesObj as Record<string, unknown>)) {
+      if (!Array.isArray(v)) { fail(`Table ${t} is not an array of rows`); break; }
+      tables[t] = rowCounts.get(t) ?? 0;
+    }
+  }
+  const excluded = Array.isArray(doc?.excluded_local_only) ? doc.excluded_local_only.map(String) : [];
+  const ts = typeof doc?.ts === "number" && Number.isFinite(doc.ts) ? doc.ts : null;
+  return reason
+    ? { ok: false, reason, sha256, bytes, ts: null, tables: {}, totalRows: 0, excludedLocalOnly: [] }
+    : { ok: true, sha256, bytes, ts, tables, totalRows, excludedLocalOnly: excluded };
+}
 
 interface ParsedSnapshot {
   ok: boolean;
@@ -1177,6 +1311,21 @@ vault.post("/restore", async (c) => {
       .prepare(`SELECT r2_key, sha256 FROM vault_snapshots WHERE id = ? AND status = 'complete'`)
       .bind(body.snapshot_id).first<{ r2_key: string; sha256: string | null }>();
     if (!row?.r2_key) throw notFound("No completed snapshot with that id");
+    /*
+     * ASKED BEFORE IT IS READ. A restore runs in one transaction and must hold the whole file to
+     * build it; the nightly copy is now far bigger than a Worker can hold (~140 MB, 4 Dec 2026), and
+     * reading it would kill the Worker mid-request with nothing said. Over the ceiling it is refused
+     * by name. No restore of a copy that size into production exists yet (docs/RECOVERY.md section 4).
+     */
+    const head = await c.env.VAULT.head(row.r2_key);
+    if (!head) throw notFound("The snapshot record exists but its file is missing from the vault bucket");
+    if (head.size > MAX_RESTORE_BYTES) {
+      throw new AppError(
+        413,
+        `This snapshot is ${(head.size / 1e6).toFixed(1)} MB, over the ${MAX_RESTORE_BYTES / 1e6} MB a restore inside Boss OS can hold`,
+        "Nothing was written. There is no restore of a nightly copy this size into production yet: vault-drill.mjs only proves it loads into a scratch database. The fallback is D1 Time Travel (wrangler d1 time-travel), untested (docs/RECOVERY.md, section 6, Not yet proven).",
+      );
+    }
     const obj = await c.env.VAULT.get(row.r2_key);
     if (!obj) throw notFound("The snapshot record exists but its file is missing from the vault bucket");
     text = await obj.text();
@@ -1352,9 +1501,9 @@ vault.post("/drill", async (c) => {
   const obj = await c.env.VAULT.get(snapshot.r2Key);
   if (!obj) throw new AppError(500, "The drill snapshot was written but could not be read back", "Check the R2 binding and bucket name.");
 
-  const text = await obj.text();
-  const computed = await sha256Hex(text);
-  const parsed = parseSnapshot(text);
+  // Streamed: the copy is too big to hold whole in a Worker (see the verify route).
+  const parsed = await scanSnapshotStream(obj.body);
+  const computed = parsed.sha256;
   /*
    * A DELIBERATE EXCLUSION IS NOT A MISSING TABLE.
    *
@@ -1365,8 +1514,10 @@ vault.post("/drill", async (c) => {
    */
   const excluded = new Set<string>((parsed.excludedLocalOnly ?? []) as string[]);
   const missing = SNAPSHOT_TABLES.filter((t) => !excluded.has(t) && !(t in (parsed.tables ?? {})));
+  // Every table holds the rows the writer counted as it wrote them: a part lost or cut short shows here.
+  const miscounted = Object.entries(snapshot.counts).filter(([t, n]) => t in parsed.tables && parsed.tables[t] !== n).map(([t]) => t);
 
-  const passed = computed === snapshot.sha256 && parsed.ok && missing.length === 0;
+  const passed = computed === snapshot.sha256 && parsed.ok && missing.length === 0 && miscounted.length === 0;
   const restoreId = newId("rst");
 
   await c.env.DB
@@ -1377,13 +1528,13 @@ vault.post("/drill", async (c) => {
     .bind(
       restoreId, Date.now(), snapshot.r2Key, snapshot.sha256, computed, parsed.ts ?? null,
       JSON.stringify(snapshot.counts), passed ? "verified" : "failed",
-      passed ? null : `sha_match=${computed === snapshot.sha256} parse_ok=${parsed.ok} missing=${missing.join(",")}`,
+      passed ? null : `sha_match=${computed === snapshot.sha256} parse_ok=${parsed.ok}${parsed.reason ? ` (${parsed.reason})` : ""} missing=${missing.join(",")} miscounted=${miscounted.join(",")}`,
     )
     .run();
 
   await logEvent(c.env.DB, {
     level: passed ? "info" : "error", scope: "vault", event: "restore_drill",
-    durationMs: Date.now() - started, detail: { passed, missing },
+    durationMs: Date.now() - started, detail: { passed, missing, miscounted },
   });
 
   return ok(c, {
@@ -1395,6 +1546,7 @@ vault.post("/drill", async (c) => {
     tables_covered: SNAPSHOT_TABLES.length - missing.length - excluded.size,
     tables_expected: SNAPSHOT_TABLES.length - excluded.size,
     missing_tables: missing,
+    miscounted_tables: miscounted,
     // Named rather than silent: a partial vault that does not say so is a full vault to whoever
     // reads it next.
     excluded_local_only: [...excluded],

@@ -99,13 +99,42 @@ export const PI_NO_OUTREACH_STATES: Readonly<Record<string, string>> = {
   FL: "Florida: not until the annual Florida Bar reporting for paid directories is set up (Rule 4-7.22)",
 };
 
+/**
+ * WE KEEP YOU SPRY: ALL 50 STATES ALLOWED (owner ruling 7 Dec 2026; replaces the 5 Dec CA/NJ/ME
+ * geographic block). One universal rule applies everywhere instead of state bans:
+ *   1. Never impersonate a human with an autonomous bot.
+ *   2. Human/team B2B email (including PumpGTM or AI-drafted emails where replies go to a real
+ *      person) needs only standard CAN-SPAM footer + opt-out.
+ *   3. Autonomous AI-agent outreach/replies include 1 plain disclosure line everywhere.
+ *   4. No cold AI voice calls or cold SMS.
+ */
+export const WKYS_STATE_BLOCKED = "WKYS_STATE_BLOCKED";
+export const WKYS_NO_OUTREACH_STATES: Readonly<Record<string, string>> = {};
+const WKYS_DOMAIN = "wekeepyouspry.com";
+const onWkys = (raw: string | undefined): boolean => {
+  const host = String(raw ?? "").trim().toLowerCase().replace(/^.*@/, "").replace(/^https?:\/\//, "").split(/[/:?#>]/)[0] ?? "";
+  return host === WKYS_DOMAIN || host.endsWith("." + WKYS_DOMAIN);
+};
+/** Is `b` a We Keep You Spry entry, by key, site, sending address or offer link? */
+export function isWkys(b: Pick<Business, "key" | "domain" | "sender" | "offerUrl">): boolean {
+  return b.key === "wkys" || onWkys(b.domain) || onWkys(b.sender) || onWkys(b.offerUrl);
+}
+
+/** Every state `b` may never write to: its own list plus any non-empty brand list. Null when none. */
+export function noOutreachStatesOf(b: Business): Readonly<Record<string, string>> | null {
+  const brand = isWkys(b) && Object.keys(WKYS_NO_OUTREACH_STATES).length > 0 ? WKYS_NO_OUTREACH_STATES : null;
+  if (!brand) return b.noOutreachStates ?? null;
+  return { ...(b.noOutreachStates ?? {}), ...brand };
+}
+
 /** Why `b` may not write to a prospect in `metro` (a key, "key:qN" or label), or null when it may. Unknown metro = refused. */
 export function outreachStateBlock(b: Business, metro: string | null | undefined): string | null {
-  if (!b.noOutreachStates) return null;
+  const barred = noOutreachStatesOf(b);
+  if (!barred) return null;
   const m = METROS.find((x) => x.key === String(metro ?? "").split(":")[0] || x.label === metro);
   if (!m) return `metro "${metro ?? ""}" is not in the catalog, so its state cannot be checked`;
-  const hit = m.states.find((s) => s in b.noOutreachStates!);
-  return hit ? `${m.label} is in ${hit}. ${b.noOutreachStates[hit]}` : null;
+  const hit = m.states.find((s) => s in barred);
+  return hit ? `${m.label} is in ${hit}. ${barred[hit]}` : null;
 }
 
 /** The metros this business's public listings are read in: never one in a state it may not write to. */
@@ -184,6 +213,12 @@ export interface Business {
   directory?: string;
   /** States this business never writes to, each with its reason (PI_NO_OUTREACH_STATES). */
   noOutreachStates?: Readonly<Record<string, string>>;
+  /**
+   * The only states its paid offer may go to (an allow-list; R-LEAD-09, health-care counsel,
+   * 12 Dec 2026). A business with one reads only its `directory`, whose rows carry a state: map
+   * listings carry none, so they are never read, and a directory row with no state is refused.
+   */
+  offerStates?: readonly string[];
   /**
    * A PARTNER SEQUENCE TO NAMED PEOPLE AT ONE COMPANY (owner, 8 Nov 2026), built from her email by
    * outreach/campaign.ts, never from public listings. Placeholders also {first} {angle_line}
@@ -536,6 +571,9 @@ export const BUSINESSES: Business[] = [
     offer: "Exclusive lead routing, 2 months free, then $249/month + one month's rent per move-in; or the open round ($800 or one month's rent per family)",
     metros: ["memphis"],
     directory: "https://memphisseniorcarehomes.com/data/facilities.json",
+    // Paid placement offers go to Tennessee communities only. Mississippi and Arkansas communities
+    // stay listed free on the site until Mississippi placement-agency rules are checked.
+    offerStates: ["TN"],
     segments: [{
       key: "senior_living",
       label: "Assisted living and memory care communities",

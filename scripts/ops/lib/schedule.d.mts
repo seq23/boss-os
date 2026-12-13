@@ -22,6 +22,11 @@ export function scheduleCategoryProblems(m: any, scanned?: string[], cats?: any)
 export function dutyProblems(m: any, duties: any[]): string[];
 export function launchdProblems(m: any, jobs: Record<string, string[]>): string[];
 export function missingLabels(m: any, jobs: Record<string, string[]>): string[];
+export type PausedJobs = Map<string, { until: string; why: string }>;
+export const PAUSED_LIST: string;
+export function readPausedList(file?: string): PausedJobs | null;
+export function parsePausedList(text: string | null): PausedJobs | null;
+export function launchdPausedProblems(m: any, jobs: Record<string, string[]>, held: Map<string, { until: string; why: string }> | null): string[];
 export function unloadedLabels(m: any, jobs: Record<string, string[]>, launchctlList: string | null, disabledText?: string): { label: string; state: "not loaded" | "unknown" }[];
 export function cronProblems(m: any, repo: string, files: CronFile[], utcOffset?: number): string[];
 export function workflowDispatchTypes(yaml: string): string[];

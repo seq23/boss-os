@@ -98,7 +98,9 @@
         "CAL_ICS_WESTPEEK",
         "GMAIL_WESTPEEK_VENTURES_OAUTH_CLIENT_ID",
         "GMAIL_WESTPEEK_VENTURES_OAUTH_CLIENT_SECRET",
-        "GMAIL_WESTPEEK_VENTURES_REFRESH_TOKEN"
+        "GMAIL_WESTPEEK_VENTURES_REFRESH_TOKEN",
+        "GMAIL_INFO_WESTPEEK_CLIENT",
+        "GMAIL_INFO_WESTPEEK_REFRESH_TOKEN"
       ],
       "used_by": "The fund's mail and LP outreach; read on your Mac through the service account.",
       "security": "not known yet",
@@ -787,7 +789,7 @@
         "T2R_GEMINI_API_KEY",
         "WP_GEMINI_API_KEY"
       ],
-      "used_by": "The free model route first in every app (20 grounded requests a day).",
+      "used_by": "Gemini keys, one per app or project, some paid and some free. Which key each business uses, its project, tier and whether it may carry private text: the AI keys map (/?tab=aikeys).",
       "security": "not known yet",
       "login": "se**@gmail.com"
     },

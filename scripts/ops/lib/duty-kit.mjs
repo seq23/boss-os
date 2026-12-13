@@ -225,6 +225,7 @@ export function askClaudeJson(prompt, {
     const full = refusedBefore.length
       ? `Your last attempt called ${[...new Set(refusedBefore)].join(", ")}, which is refused here. Use only the allowed way${toolSearch ? ` (${toolSearch})` : ""}. ${base}`
       : base;
+    // STAYS ON THE MAC LOGIN, NOT THE PLAN TOKEN (9 Dec 2026): a token run loads no claude.ai connectors (seat-env.mjs).
     // Locked to connector-reads-permissions.json (24 Nov 2026): her own settings default to
     // bypassPermissions, so an unlocked run here had every tool. lib/claude-lock.mjs says why.
     const promptArgs = ephemeral ? ["--no-session-persistence"] : [full];

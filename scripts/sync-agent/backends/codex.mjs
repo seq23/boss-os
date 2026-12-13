@@ -48,6 +48,7 @@
  */
 import { childEnv } from "../runner.mjs";
 import { detectUsageLimit } from "../../lib/seat-usage-limit.mjs";
+import { seatFailureReason } from "../../lib/seat-failure-reason.mjs";
 import { parseCodexSearch, researchWasSeen } from "../../lib/codex-search.mjs";
 
 /**
@@ -330,9 +331,20 @@ export async function codexExecutor(
         : deliveredWhole
         ? null
         : outcome.exit_code !== 0 || parsed.parse_error
-          // TRAP 3. The benign "failed to refresh available models" line must never become the
-          // reported error of a run that exited 0 and answered.
-          ? ((!benign && stderr) || parsed.parse_error || `exit ${outcome.exit_code}`)
+          // ONE SEAM FOR BOTH SEATS (5 Dec 2026): every fact composed, the exit code last and never
+          // alone. TRAP 3 holds: the benign "failed to refresh available models" line is never passed
+          // in, so it can never become, or sit inside, a run's reason.
+          ? seatFailureReason({
+              seat: "Codex",
+              exit_code: outcome.exit_code,
+              timed_out: outcome.timed_out,
+              timeout_seconds: timeoutMs / 1000,
+              spawn_error: outcome.spawn_error,
+              stderr: benign ? "" : stderr,
+              parse_error: parsed.parse_error,
+              cli_words: parsed.summary,
+              delivery,
+            })
           : null,
     session_id: null,
   };

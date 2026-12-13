@@ -4,7 +4,7 @@
  * upserted fresh. Returns the problems; an empty list means it was written.
  * `onceADay` keeps a section already written today (the 8Raise footer's rule).
  */
-import { morningSectionProblems, appendToSection } from "../../../shared/boss/mail/morningSections.mjs";
+import { morningSectionProblems, appendToSection, simoneActivityLine } from "../../../shared/boss/mail/morningSections.mjs";
 
 export async function putMorningSection(
   db: D1Database,
@@ -37,4 +37,35 @@ export async function appendMorningLines(
   const size = JSON.stringify(obj).length;
   if (a.maxChars && size > a.maxChars) return { obj, problems: [`the section is ${size} characters; the most kept is ${a.maxChars}`] };
   return { obj, problems: await putMorningSection(db, { section: a.section, job: a.job, day: a.day, obj, now: a.now }) };
+}
+
+/** Read Simone's runs and API spend over the last 24 hours for morning-email visibility (no budget cap). */
+export async function simoneActivitySummary(db: D1Database, now = Date.now()): Promise<{ runs: number; spendCents: number; line: string }> {
+  const since = now - 86_400_000;
+  const runRow = await db.prepare(
+    `SELECT COUNT(*) AS n FROM tasks WHERE employee_id = 'emp_chief' AND created_at >= ?`,
+  ).bind(since).first<{ n: number }>().catch(() => ({ n: 0 }));
+  const spendRow = await db.prepare(
+    `SELECT COALESCE(SUM(cents), 0) AS cents FROM claude_api_ledger WHERE at >= ? AND (LOWER(COALESCE(caller, '')) LIKE '%simone%' OR LOWER(source) LIKE '%simone%')`,
+  ).bind(since).first<{ cents: number }>().catch(() => ({ cents: 0 }));
+  const runs = Number(runRow?.n ?? 0);
+  const spendCents = Number(spendRow?.cents ?? 0);
+  return { runs, spendCents, line: simoneActivityLine({ runs, spendCents }) };
+}
+
+/** Append Simone's daily activity/spend visibility line into the morning email's operations section. */
+export async function recordSimoneActivityMorningLine(
+  db: D1Database,
+  day: string,
+  now = Date.now(),
+): Promise<{ runs: number; spendCents: number; line: string; problems: string[] }> {
+  const summary = await simoneActivitySummary(db, now);
+  const { problems } = await appendMorningLines(db, {
+    section: "operations",
+    job: "simone-activity-daily",
+    day,
+    lines: [summary.line],
+    now,
+  });
+  return { ...summary, problems };
 }

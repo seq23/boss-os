@@ -8,7 +8,7 @@
 import { env } from "cloudflare:test";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkMeaning, readMeaning } from "../../src/worker/boss/intake/meaning";
-import { freeLadder, setFirstReadRungs, type Rung } from "../../src/worker/boss/intake/firstRead";
+import { readLadder, setFirstReadRungs, type Rung } from "../../src/worker/boss/intake/firstRead";
 import { prospectTemplateFromMail, templateMeaningFromRead, templateMeaningOf } from "../../src/worker/boss/lp/templateReply";
 import { proposeTemplate } from "../../src/worker/boss/lp/desk";
 import { readErrandMeaning } from "../../src/worker/boss/commands/run";

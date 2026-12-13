@@ -19,15 +19,16 @@ import { readCalendar, readPostResults, readSearchConsole, readStudio, readLinke
 // @ts-expect-error plain .mjs script, no types
 import { wakeMemory, handoffStop } from "../scripts/ops/lib/noelle-memory.mjs";
 import { slotFor } from "../src/shared/boss/growth/noelle.mjs";
+import { softMax } from "../scripts/lib/soft-limit.mjs";
 
 const RULES = "# Working rules\n\n# 1. The bar\n- Done = a veteran would ship it.\n";
 const PERSONA = "# You are Noelle, Sequoia's Director of Growth\n";
 
-describe("H1: her brains are spry, the five Spry Labs app brains, porch-and-party, time-2-read and risk; never the others (personal and team out, 29 Nov 2026; app brains in, 4 Dec 2026)", () => {
+describe("H1: her brains are spry, the five Spry Labs app brains, porch-and-party, time-2-read, wkys (Growth only) and risk; never the others (personal and team out, 29 Nov 2026; app brains in, 4 Dec 2026; wkys in, 5 Dec 2026)", () => {
   const read = (f: string) => `# ${f}\nopen text <!-- confidential -->LP Zebulon Quarrington<!-- /confidential --> after`;
-  it("the nine are read, with confidential spans cut", () => {
-    expect([...NOELLE_BRAINS].sort()).toEqual(["a-player-mode", "approvalprep", "dream-wedding", "keepmyproof", "peace-be-still", "porch-and-party", "risk", "spry", "time-2-read"]);
-    for (const slug of NOELLE_BRAINS) {
+  it("the ten are read, with confidential spans cut", () => {
+    expect([...NOELLE_BRAINS].sort()).toEqual(["a-player-mode", "approvalprep", "dream-wedding", "keepmyproof", "peace-be-still", "porch-and-party", "risk", "spry", "time-2-read", "wkys"]);
+    for (const slug of NOELLE_BRAINS.filter((s: string) => s !== "wkys")) {
       const t = readBrain(slug, { dir: "/b", read, whole: true });
       expect(t).toContain(`/b/${slug}.md`);
       expect(t).not.toMatch(/Zebulon|Quarrington/);
@@ -40,8 +41,17 @@ describe("H1: her brains are spry, the five Spry Labs app brains, porch-and-part
     expect(() => readBrain("spry", { read: fixture, section: "Growth/Missing" })).toThrow(/BRAIN_SECTION_UNREAD/);
   });
   it("brokerage, the fund, the community and friends are a named stop, whatever the spelling", () => {
-    for (const slug of ["brokerage", "west-peek-ventures", "west-peek", "friends", " Brokerage ", "../brokerage", "industry-guides", "personal", "team", "wkys"]) {
+    for (const slug of ["brokerage", "west-peek-ventures", "west-peek", "friends", " Brokerage ", "../brokerage", "industry-guides", "personal", "team", " WKYS-private", "we-keep-you-spry"]) {
       expect(() => readBrain(slug, { dir: "/b", read })).toThrow(/NAMED STOP \[PRIVATE_BRAIN\]/);
+    }
+  });
+  it("wkys: only its Growth section, never --whole, another section or a heading outside Growth (its own limits line)", () => {
+    const fixture = () => "# WKYS\n## Company\nprivate-company\n## Settled decisions\nprivate-ruling\n## Growth\n### We Keep You Spry\nplaybook-only";
+    expect(readBrain("wkys", { read: fixture })).toBe("Growth\nGrowth/We Keep You Spry");
+    expect(readBrain("wkys", { read: fixture, section: "Growth/We Keep You Spry" })).toBe("playbook-only");
+    expect(readBrain("wkys", { read: fixture, section: "Growth" })).toContain("playbook-only");
+    for (const args of [{ whole: true }, { section: "Settled decisions" }, { section: "Company" }, { section: "Growthx/We Keep You Spry" }]) {
+      expect(() => readBrain(" WKYS ", { read: fixture, ...args }), JSON.stringify(args)).toThrow(/NAMED STOP \[PRIVATE_SECTION\] wkys/);
     }
   });
   it("an unreadable or empty brain is a named stop, never an empty read", () => {
@@ -169,15 +179,16 @@ describe("Noelle's wake and handoff", () => {
     }
     expect(judge({ tool_name: "Edit", tool_input: { file_path: "HANDOFF.md" }, cwd: home }, { h: home })).toBeNull();
   });
-  it("seeds six playbooks with empty research and bet fields, and preserves Noelle’s edits", () => {
+  it("seeds seven playbooks, each from its own brain, with empty research and bet fields, and preserves Noelle’s edits", () => {
     const home = memoryHome();
     const playbooks = [
       ["porch-and-party", "porch-and-party", "Growth"],
-      ["keepmyproof", "spry", "Growth/KeepMyProof"],
-      ["approvalprep", "spry", "Growth/ApprovalPrep"],
-      ["dream-wedding", "spry", "Growth/Dream Wedding"],
-      ["a-player-mode", "spry", "Growth/A Player Mode"],
-      ["peace-be-still", "spry", "Growth/Peace Be Still"],
+      ["keepmyproof", "keepmyproof", "Growth/KeepMyProof"],
+      ["approvalprep", "approvalprep", "Growth/ApprovalPrep"],
+      ["dream-wedding", "dream-wedding", "Growth/Dream Wedding"],
+      ["a-player-mode", "a-player-mode", "Growth/A Player Mode"],
+      ["peace-be-still", "peace-be-still", "Growth/Peace Be Still"],
+      ["we-keep-you-spry", "wkys", "Growth/We Keep You Spry"],
     ];
     const seeds: string[] = [];
     seedPlaybooks(home, (brain: string, { section }: { section: string }) => {
@@ -207,7 +218,10 @@ describe("Noelle's wake and handoff", () => {
       context: { today: "2026-11-28", summaries: [rawDetail], businesses: [{ key: "porch-and-party", label: "Porch & Party", rulings: rawDetail }] },
       reads: {}, calendar: { queues: {}, unread: {}, items: { "porch-and-party": [{ text: rawDetail }] } },
     });
-    expect(Buffer.byteLength(prompt + summary + "Fixture playbook\n")).toBeLessThan(30_000);
+    // The behaviour: raw data is clipped out of the wake, never carried whole (three 210 KB fields in).
+    expect(Buffer.byteLength(summary)).toBeLessThan(Buffer.byteLength(rawDetail));
+    // The wake's total is mostly our own charter and rules: its size is a warning, never a failure.
+    softMax("Noelle fixture wake bytes", Buffer.byteLength(prompt + summary + "Fixture playbook\n"), 30_000);
     expect(summary).not.toContain(rawDetail);
     expect(summary).toContain("today-detail.json");
   });
@@ -248,7 +262,8 @@ describe("her run is locked (#573): a refusal is named, never her run's end, and
     expect(sh).toMatch(/CLAUDE_LOCK="\$\(claude_lock_args "\$SETTINGS"/);
     // her Claude runs from the run folder: under the working directory the sandbox refuses .git/hooks and .git/config,
     // so a cwd of ~/Work/noelle stops every clone (the TEST run of 24 Nov 2026: git init "Operation not permitted")
-    expect(sh).toMatch(/"\$AI_RUN" --role "\$ROLE" --network --cwd "\$WORK" /);
+    // the agents' one order (chains.json kind "agents", her ask 9 Dec 2026): Claude, then agy, then Codex
+    expect(sh).toMatch(/"\$AI_RUN" --role "\$ROLE" --kind agents --network --cwd "\$WORK" /);
     expect(sh).toMatch(/--agents \$KEEP\/agents\.json/);
     expect(sh).toMatch(/--strict-mcp-config/);
     expect(sh).not.toMatch(/--mcp-config\s/);

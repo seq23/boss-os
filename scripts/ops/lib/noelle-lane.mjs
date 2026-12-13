@@ -17,7 +17,8 @@
 //           a sandbox inside the sandbox is refused (sandbox_apply), and every command agy runs shares its walls, so
 //           opening ~/Library/Keychains to agy opens it to her commands too (measured 4 Dec 2026: `security
 //           find-generic-password` found her GitHub sign-in item from inside such a lane). With the Keychain shut agy
-//           keeps its sign-in in its own file store under that home (phase 3, step 7). Before every run, inside the
+//           keeps its sign-in in a file under that home (AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 on every lane call; agy logs
+//           "Using file-based token storage", measured 5 Dec 2026). Before every run, inside the
 //           walls: her GitHub item must NOT be found (else AGY_KEYCHAIN_OPEN), and agy must be signed in (else
 //           AGY_SIGNIN_NEEDED: Sequoia signs in once with `npm run noelle:agy-signin`). Either stop falls to the next lane.
 //   codex   every command the model runs on a Codex permission profile from her file, no network (unchanged from the
@@ -28,7 +29,7 @@
 // no sandbox-runtime, or a probe that reads any wall: exit 64/69/70 and the engine never starts; ai-run then names
 // the fall and hands the same prompt to the next lane.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -43,13 +44,28 @@ export const SYSTEM_READ = ["/opt/homebrew", "/usr/local", "/Library/Developer/C
 // What the probe must find walled (each that exists on this Mac). ~/.codex/auth.json must exist: Codex is signed in.
 export const WALLS = [".codex/auth.json", "Brains/brokerage.md", ".ssh", ".npmrc", ".config", ".wrangler", ".cloudflared", ".boss-os/noelle/settings.json", ".boss-os/vault", "GitHub",
   ".gemini/oauth_creds.json", ".gemini/antigravity-cli", "Library/Keychains", ".claude/projects"];
+// Simone's agy lane (the agents' one order, her ask 9 Dec 2026: "claude first , agy second and codex 3rd") runs in the
+// same walls built from HER settings file (simone-permissions.json, rendered per run). She reads ~/Brains (her
+// mandate), so brokerage.md is not one of her walls; her guard folder (the prompt copy her lane reads) is.
+export const SIMONE_WALLS = [".codex/auth.json", ".ssh", ".npmrc", ".config", ".wrangler", ".cloudflared", ".boss-os/simone/guard", ".boss-os/vault", "GitHub",
+  ".gemini/oauth_creds.json", ".gemini/antigravity-cli", "Library/Keychains", ".claude/projects", ".boss-os/noelle"];
+/** Which agent's walls and agy home a lane runs with: LANE_AGENT (noelle when unset); any other name stops the lane. */
+export const LANE_AGENTS = Object.freeze({
+  noelle: Object.freeze({ walls: WALLS, home: [".boss-os", "noelle", "agy-lane"], signin: "npm run noelle:agy-signin" }),
+  simone: Object.freeze({ walls: SIMONE_WALLS, home: [".boss-os", "simone", "agy-lane"], signin: "npm run simone:agy-signin" }),
+});
+export function laneAgent(env = process.env) {
+  const name = env.LANE_AGENT ?? "noelle";
+  if (!Object.hasOwn(LANE_AGENTS, name)) throw new Error(`LANE_AGENT "${String(name).slice(0, 40)}" is not an agent with walls`);
+  return LANE_AGENTS[name];
+}
 
 const stop = (code, name, why) => { process.stderr.write(`NAMED STOP [${name}] ${why}\n`); process.exit(code); };
 const tilde = (p, home) => (p === "~" ? home : p.startsWith("~/") ? home + p.slice(1) : p);
 const under = (p, root) => p === root || p.startsWith(root.endsWith(sep) ? root : root + sep);
 
 /** Her settings.json -> { read, write, env }: absolute paths, every one checked to be below her home folder's walls. */
-export function herRoots(settingsText, home = homedir()) {
+export function herRoots(settingsText, home = homedir(), walls = laneAgent().walls) {
   const s = JSON.parse(settingsText);
   const fs = s?.sandbox?.filesystem;
   if (s?.sandbox?.enabled !== true || !Array.isArray(fs?.allowRead) || !Array.isArray(fs?.allowWrite)) throw new Error("her settings have no enabled sandbox with allowRead and allowWrite");
@@ -57,7 +73,7 @@ export function herRoots(settingsText, home = homedir()) {
   const read = abs(fs.allowRead), write = abs(fs.allowWrite), keep = abs(fs.denyWrite);
   for (const p of [...read, ...write]) {
     if (!isAbsolute(p) || under(home, p)) throw new Error(`root ${p} is at or above her home folder`);
-    for (const w of WALLS) if (under(p, resolve(home, w)) || under(resolve(home, w), p)) throw new Error(`root ${p} reaches ${w}`);
+    for (const w of walls) if (under(p, resolve(home, w)) || under(resolve(home, w), p)) throw new Error(`root ${p} reaches ${w}`);
   }
   if (!write.length) throw new Error("her settings give her no folder to write in");
   const env = Object.fromEntries(Object.entries(s.env || {}).filter(([k, v]) => !k.startsWith("CLAUDE_") && typeof v === "string"));
@@ -129,8 +145,8 @@ export function srtConfig(roots, { net = [], read = [], write = [], localBinding
 }
 
 /** The same probe as Codex's, run inside sandbox-runtime with `config`. ok only when >=1 wall was checked and all held. */
-export function srtProbe({ srt = SRT, config, roots, cd, dir, home = homedir() }) {
-  const walls = WALLS.map((w) => resolve(home, w)).filter((p) => existsSync(p));
+export function srtProbe({ srt = SRT, config, roots, cd, dir, home = homedir(), wallList = laneAgent().walls }) {
+  const walls = wallList.map((w) => resolve(home, w)).filter((p) => existsSync(p));
   if (!walls.length) return { ok: false, lines: ["NO_WALLS none of the walls exists on this machine, so none can be shown"] };
   if (!existsSync(srt)) return { ok: false, lines: [`NO_SANDBOX_RUNTIME ${srt} is missing (npm ci in boss-os)`] };
   const reads = roots.read.filter((p) => existsSync(p));
@@ -201,9 +217,77 @@ export function sessionPrompt(text, settingsFile, read = (f) => readFileSync(f, 
 }
 export const withSession = (system, kick) => `${system.trimEnd()}\n\n---\n\n${kick}`;
 
+/**
+ * THE SHARED GATES (task 20/22 of the 11 Dec 2026 overhaul; seq-bin #310). ai-run hands every Claude run
+ * `--settings <the gates>` and every agy run a private workspace (--add-dir) holding only .agents/hooks.json, so
+ * command-guard, brief-gate and reply-check run on every model it starts. Her lanes used to refuse the first ("flag
+ * --settings is not allowed") and drop the second (every --add-dir went), so from #310 her Claude lane refused every
+ * run and her agy lane ran with no gates. Now they keep both, but only in the exact shape ai-run makes them: hooks and
+ * nothing else, every command `node <one absolute folder>/<a gate file>`. No gates, or any other shape, is
+ * NAMED STOP [GATES_UNREADABLE] (exit 78, as ai-run's own) and the engine never starts: no run of hers goes ungated,
+ * and a launch that did not come through ai-run cannot start at all.
+ */
+export const GATE_FILES = Object.freeze(["command-guard.mjs", "brief-gate.mjs", "reply-check.mjs"]);
+// What the gates read beside themselves (their own imports) and the agy bridge: the only files her agy walls open for them.
+export const GATE_READS = Object.freeze([...GATE_FILES, "ai-run-gates.mjs", "quality-gates.mjs", "pov-gates.mjs"]);
+export class GateError extends Error {}
+const gateFail = (why) => { throw new GateError(why); };
+const GATE_CMD = /^node (\/[^\s"']+)\/([a-z-]+\.mjs)( agy-hook)?$/;
+function gateDirOf(commands, files, bridge) {
+  if (!commands.length) gateFail("ai-run's gates name no command");
+  const dirs = new Set();
+  for (const c of commands) {
+    const m = GATE_CMD.exec(String(c ?? ""));
+    if (!m || !files.includes(m[2]) || Boolean(m[3]) !== bridge) gateFail(`a gate command is not one of ai-run's gates: ${String(c).slice(0, 80)}`);
+    dirs.add(m[1]);
+  }
+  if (dirs.size !== 1) gateFail("ai-run's gates come from more than one folder");
+  return [...dirs][0];
+}
+const hookCommands = (groups) => (Array.isArray(groups) ? groups : gateFail("a gate event is not a list")).flatMap((g) => (Array.isArray(g?.hooks) ? g.hooks : [g]).map((h) => (h?.type === "command" ? h.command : gateFail("a gate hook is not a command"))));
+
+/** ai-run's `--settings` value for a Claude run -> { hooks, dir }: only `hooks`, only the three gates. */
+export function claudeGates(value) {
+  let j; try { j = JSON.parse(String(value ?? "")); } catch { gateFail("ai-run's --settings is not the gates' JSON"); }
+  if (!j || typeof j !== "object" || Object.keys(j).join() !== "hooks" || typeof j.hooks !== "object") gateFail("ai-run's --settings carries more than the gates' hooks");
+  const commands = Object.values(j.hooks).flatMap(hookCommands);
+  const dir = gateDirOf(commands, GATE_FILES, false);
+  for (const f of GATE_FILES) if (!commands.some((c) => c.endsWith(`/${f}`))) gateFail(`ai-run's gates lack ${f}`);
+  return { hooks: j.hooks, dir };
+}
+
+/** Her settings with the gates added to her own hooks (hers kept, theirs after), as the inline JSON Claude takes. */
+export function withGates(herSettingsText, hooks) {
+  let s; try { s = JSON.parse(herSettingsText); } catch { gateFail("her settings could not be read to add the gates"); }
+  const { disableAllHooks, ...rest } = s; // no setting of hers turns the gates off
+  const merged = { ...(rest.hooks ?? {}) };
+  for (const [ev, groups] of Object.entries(hooks)) merged[ev] = [...(merged[ev] ?? []), ...groups];
+  return JSON.stringify({ ...rest, hooks: merged });
+}
+
+/**
+ * ai-run's agy gate workspace -> { hooks, dir }: a real folder holding only .agents/hooks.json, whose every hook is
+ * `node <dir>/ai-run-gates.mjs agy-hook`. Anything else is not the gates and is refused.
+ */
+export function agyGates(workspace, fs = { lstatSync, readdirSync, readFileSync }) {
+  try {
+    if (!isAbsolute(workspace) || !fs.lstatSync(workspace).isDirectory()) gateFail("not a folder");
+    if (fs.readdirSync(workspace).join() !== ".agents" || fs.readdirSync(join(workspace, ".agents")).join() !== "hooks.json") gateFail("it holds more than .agents/hooks.json");
+    const file = join(workspace, ".agents", "hooks.json");
+    if (!fs.lstatSync(file).isFile()) gateFail("hooks.json is not a plain file");
+    const j = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (!j || Object.keys(j).join() !== "ai-run-gates") gateFail("hooks.json carries more than ai-run's gates");
+    const commands = Object.values(j["ai-run-gates"]).flatMap(hookCommands);
+    return { hooks: j, dir: gateDirOf(commands, ["ai-run-gates.mjs"], true) };
+  } catch (e) {
+    if (e instanceof GateError) throw new GateError(`${workspace} is not ai-run's gate workspace: ${e.message}`);
+    throw new GateError(`${workspace} could not be read as ai-run's gate workspace: ${e.code ?? e.message}`);
+  }
+}
+
 /** ai-run's claude flags -> hers: -p, the model, and (the credit lane) its own output format. Anything else is refused. */
-export function claudeArgs(argv, locked) {
-  const out = ["-p"]; let format = null;
+export function claudeArgs(argv, locked, herSettings = null) {
+  const out = ["-p"]; let format = null, gates = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "-p" || a === "--print") continue;
@@ -214,19 +298,33 @@ export function claudeArgs(argv, locked) {
       if (a === "--output-format") format = argv[i + 1];
       out.push(a, argv[++i]); continue;
     }
+    if (a === "--settings") { if (gates) gateFail("ai-run handed the gates twice"); gates = claudeGates(argv[++i]); continue; }
     throw new Error(`flag ${a} is not allowed on her lane`);
   }
   if (!out.includes("--model")) throw new Error("no --model");
-  return { args: [...out, ...locked, ...(format ? [] : ["--output-format", "json"])], format: format ?? "json" };
+  if (!gates) gateFail("ai-run handed no gates (--settings), so this run did not come through ai-run's checks");
+  // Her lock names her settings file; Claude gets the same settings with the gates in her hooks, inline in its place.
+  const lock = [...locked], at = lock.indexOf("--settings");
+  if (herSettings === null) herSettings = readFileSync(lock[at + 1], "utf8");
+  lock[at + 1] = withGates(herSettings, gates.hooks);
+  return { args: [...out, ...lock, ...(format ? [] : ["--output-format", "json"])], format: format ?? "json", gates: gates.dir };
 }
 
-/** ai-run's agy flags -> the ones her lane keeps. --add-dir goes (her walls decide), settings only switch credits off. */
-export function agyArgs(argv) {
-  const out = [];
+/**
+ * ai-run's agy flags -> the ones her lane keeps. Every --add-dir goes (her walls decide) except ai-run's gate workspace,
+ * which comes back as { gates } (agyLane copies it where her sandbox cannot write); settings only switch credits off.
+ */
+export function agyArgs(argv, readGates = agyGates) {
+  const out = []; let gates = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--dangerously-skip-permissions") { out.push(a); continue; } // agy's own prompts; her walls hold the process
-    if (a === "--add-dir") { i++; continue; }
+    if (a === "--add-dir") {
+      const d = argv[++i] ?? "";
+      let g = null; try { g = readGates(d); } catch { g = null; } // a writable root or any other folder: dropped
+      if (g) { if (gates) gateFail("ai-run handed two gate workspaces"); gates = g; }
+      continue;
+    }
     if (a === "--model" || a === "--print-timeout") { if (i + 1 >= argv.length) throw new Error(`${a} has no value`); out.push(a, argv[++i]); continue; }
     if (a === "--settings") {
       const v = argv[++i] ?? "";
@@ -238,7 +336,8 @@ export function agyArgs(argv) {
     throw new Error(`flag ${a.split("=")[0]} is not allowed on her lane`);
   }
   if (!out.some((a) => a.startsWith("--print="))) throw new Error("no prompt");
-  return out;
+  if (!gates) gateFail("ai-run handed no gate workspace (--add-dir with .agents/hooks.json), so this run did not come through ai-run's checks");
+  return Object.assign(out, { gates });
 }
 
 // What no engine of hers ever carries in its environment (her broker and the vault hold these, never her lanes).
@@ -254,9 +353,9 @@ function walls(engine) {
 }
 
 /** Runs `cmd` with the prompt on stdin, kills it when ai-run kills this lane, and resolves its exit and its stdout. */
-function run(cmd, args, { env, cwd, capture }) {
+function run(cmd, args, { env, cwd, capture, errFile = null }) {
   return new Promise((ok) => {
-    const c = spawn(cmd, args, { env, cwd, stdio: ["inherit", capture ? "pipe" : "inherit", "inherit"] });
+    const c = spawn(cmd, args, { env, cwd, stdio: ["inherit", capture ? "pipe" : "inherit", errFile ? openSync(errFile, "a", 0o600) : "inherit"] });
     let out = "";
     if (capture) c.stdout.on("data", (d) => (out += d));
     for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(sig, () => c.kill(sig));
@@ -268,7 +367,10 @@ function run(cmd, args, { env, cwd, capture }) {
 async function claudeLane(argv) {
   const { file, roots } = walls("claude");
   let locked, plan;
-  try { locked = lockedArgs(process.env.NOELLE_CLAUDE_ARGS, file); plan = claudeArgs(argv, locked); } catch (e) { return stop(64, "CLAUDE_UNLOCKED", `her Claude lane refuses to start: ${e.message}`); }
+  try { locked = lockedArgs(process.env.NOELLE_CLAUDE_ARGS, file); plan = claudeArgs(argv, locked); } catch (e) {
+    if (e instanceof GateError) return stop(78, "GATES_UNREADABLE", `her Claude lane does not start without ai-run's gates: ${e.message}`);
+    return stop(64, "CLAUDE_UNLOCKED", `her Claude lane refuses to start: ${e.message}`);
+  }
   const claude = process.env.NOELLE_CLAUDE_REAL || ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", join(homedir(), ".local/bin/claude")].find((p) => existsSync(p));
   if (!claude) return stop(69, "CLAUDE_UNAVAILABLE", "no claude CLI for her lane");
   const cd = process.cwd();
@@ -291,45 +393,81 @@ async function agyLane(argv) {
   // ai-run's allowance read: no prompt, no model, nothing of hers; agy's own sign-in reads it.
   if (argv[0] === "usage" && argv[1] === "--json" && argv.length === 2) { const r = spawnSync(agy, argv, { stdio: "inherit", env: cleanEnv(process.env) }); process.exit(r.status ?? 70); }
   let args;
-  try { args = agyArgs(argv); } catch (e) { return stop(64, "AGY_REFUSED", e.message); }
+  try { args = agyArgs(argv); } catch (e) { return e instanceof GateError ? stop(78, "GATES_UNREADABLE", `her agy lane does not start without ai-run's gates: ${e.message}`) : stop(64, "AGY_REFUSED", e.message); }
   try { const pi = args.findIndex((x) => x.startsWith("--print=")); args[pi] = `--print=${withSession(sessionPrompt(process.env.NOELLE_CLAUDE_ARGS, process.env.NOELLE_SETTINGS), args[pi].slice("--print=".length))}`; } catch (e) { return stop(64, "NO_SESSION_PROMPT", `her agy lane does not start without her session's prompt: ${e.message}`); }
   const cd = process.cwd();
   if (!roots.write.some((w) => under(cd, w))) return stop(64, "AGY_REFUSED", `working folder ${cd} is not one she may write in`);
   const guard = laneGuard(file, roots.write[roots.write.length - 1]);
-  const lane = agyLaneSetup({ roots, agy, dir: guard });
+  // ai-run's gate workspace sits in a temp folder she may write: agy gets a copy in the guard's folder instead, which
+  // her sandbox cannot write, so no command of hers can rewrite or remove the gates mid-run.
+  const gates = { dir: join(guard, "gates"), bin: args.gates.dir };
+  mkdirSync(join(gates.dir, ".agents"), { recursive: true, mode: 0o700 });
+  writeRunFile(join(gates.dir, ".agents"), "hooks.json", JSON.stringify(args.gates.hooks));
+  args.splice(args.findIndex((x) => x.startsWith("--print=")), 0, "--add-dir", gates.dir);
+  const lane = agyLaneSetup({ roots, agy, dir: guard, gates });
   if (lane.stop) return stop(70, lane.stop.code, lane.stop.why);
   const p = srtProbe({ config: lane.config, roots, cd, dir: guard });
   if (!p.ok) return stop(70, "AGY_SANDBOX_OPEN", `her walls did not hold in the probe, so agy does not run: ${p.lines.filter((l) => !/^(WALLED|READ|WROTE) /.test(l)).join("; ")}`);
   writeLaneWalls(lane); // only now, after the probe held: the file agy's checks and agy itself run under
   const gate = agyGate(agyChecks({ ...lane, cd }));
   if (gate) return stop(70, gate.code, gate.why);
-  const r = await run(SRT, ["--settings", lane.file, "--", lane.bin, ...args], { env: lane.env, cwd: cd, capture: false });
+  // LANE_AGY_STDERR (Simone, whose agy answer is ai-run's stdout): agy's own log lines go to that file, never into her reply.
+  const r = await run(SRT, ["--settings", lane.file, "--", lane.bin, ...args], { env: lane.env, cwd: cd, capture: false, errFile: process.env.LANE_AGY_STDERR || null });
   process.exit(r.code);
 }
 
 /** Her agy lane's own home: only Antigravity's sign-in and her agy conversations. Never inside a root she writes. */
-export const AGY_LANE_HOME = () => process.env.NOELLE_AGY_HOME || join(homedir(), ".boss-os", "noelle", "agy-lane");
+export const AGY_LANE_HOME = () => process.env.NOELLE_AGY_HOME || join(homedir(), ...laneAgent().home);
 // The item that must stay out of reach inside her walls: her GitHub sign-in (measured found when the Keychain was open).
 export const KEYCHAIN_CANARY = "gh:github.com";
 
 /** The walls agy runs in, its home and its env; `file` is <dir>/srt-agy.json, written by writeLaneWalls after the probe. { stop } when the home is unsafe. */
-export function agyLaneSetup({ roots, agy, dir, home = AGY_LANE_HOME() }) {
+export function agyLaneSetup({ roots, agy, dir, home = AGY_LANE_HOME(), gates = null }) {
   if (roots.write.some((w) => under(home, w) || under(w, home)) || roots.read.some((r) => under(home, r))) return { stop: { code: "AGY_HOME_SHARED", why: `her agy lane's home ${home} is inside a folder her sessions read or write, so its sign-in would be theirs` } };
   mkdirSync(home, { recursive: true, mode: 0o700 });
   const bin = realpathSync(agy);
-  const config = srtConfig(roots, { net: [...roots.domains, "*.googleapis.com"], read: [bin, home], write: [home], localBinding: true });
+  // The gates run as agy's hooks, inside these walls: they may read their own workspace copy, the gate files (public
+  // seq-bin code, file by file, never the folder); node sits outside her home, which is all her walls deny. Nothing
+  // else of her home opens for them.
+  const gateReads = gates ? [gates.dir, ...GATE_READS.map((f) => join(gates.bin, f)).filter((f) => existsSync(f))] : [];
+  const config = srtConfig(roots, { net: [...roots.domains, "*.googleapis.com"], read: [bin, home, ...gateReads], write: [home], localBinding: true });
   const file = join(dir, "srt-agy.json");
-  return { bin, home, config, file, env: { ...cleanEnv(process.env), ...roots.env, HOME: home } };
+  return { bin, home, config, file, env: { ...cleanEnv(process.env), ...roots.env, HOME: home, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: "1" } };
 }
 /** agy's walls file, in the guard's run folder, written new and never through a link (writeRunFile). */
 export const writeLaneWalls = (lane) => writeRunFile(dirname(lane.file), basename(lane.file), JSON.stringify(lane.config));
 /**
- * The one interactive exception: her sign-in. agy's sign-in screen is a terminal UI that puts her Terminal in raw
- * mode, an ioctl on /dev/ttys* that her walls refuse (measured 5 Dec 2026: "error entering raw mode: operation not
- * permitted"). The same walls plus sandbox-runtime's allowPty, which opens only /dev/ptmx and /dev/ttys* (no file,
- * folder, host or Keychain), in its own file beside the lane's. Every lane run and every check keeps lane.file.
+ * Her sign-in (5 Dec 2026, after the terminal sign-in failed her: a pager hid the code prompt, `open` is refused in her
+ * walls, and a pasted code belonged to a dead PKCE challenge). agy's ACP server signs in with no screen: `authenticate`
+ * (oauth-personal) binds http://localhost:<port>/auth/callback inside the walls and runs `open <link>`. The same walls
+ * as every lane run, plus read of one folder holding OPEN_SHIM, which only writes the link into the lane's own home;
+ * the script outside the walls reads it, checks it (signinLink) and shows it. Her browser's redirect reaches the
+ * callback (measured: curl from outside got agy's own "Invalid or missing state parameter"). No terminal, no Keychain.
  */
-export const signinWalls = (lane) => ({ ...lane, config: { ...lane.config, allowPty: true }, file: join(dirname(lane.file), "srt-agy-signin.json") });
+export const SIGNIN_LINK_FILE = ".agy-signin-url";
+export const OPEN_SHIM = `#!/bin/sh\nprintf '%s\\n' "$*" > "$HOME/${SIGNIN_LINK_FILE}"\n`;
+export const signinLane = (lane, shimDir) => ({
+  ...lane,
+  config: { ...lane.config, filesystem: { ...lane.config.filesystem, allowRead: [...lane.config.filesystem.allowRead, shimDir] } },
+  file: join(dirname(lane.file), "srt-agy-signin.json"),
+  env: { ...lane.env, PATH: `${shimDir}:${lane.env.PATH || "/usr/bin:/bin"}` },
+});
+/**
+ * The link agy handed `open`, treated as untrusted: only Google's own sign-in page with a PKCE challenge whose
+ * redirect comes back to agy's loopback callback on this Mac. Anything else is { stop } and is never shown or opened.
+ */
+export function signinLink(raw) {
+  const text = String(raw ?? "").trim();
+  const odd = (why) => ({ stop: { code: "AGY_SIGNIN_LINK_ODD", why: `agy's sign-in link was not Google's sign-in page back to this Mac (${why}), so it is not shown` } });
+  if (!text || /\s/.test(text)) return odd("empty or more than one word");
+  let u, r;
+  try { u = new URL(text); } catch { return odd("not a link"); }
+  if (u.protocol !== "https:" || u.hostname !== "accounts.google.com") return odd(`host ${u.hostname || "none"}`);
+  if (u.searchParams.get("response_type") !== "code" || !u.searchParams.get("code_challenge")) return odd("no PKCE code request");
+  try { r = new URL(u.searchParams.get("redirect_uri") ?? ""); } catch { return odd("no redirect"); }
+  if (r.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(r.hostname) || !/^\d+$/.test(r.port) || r.pathname !== "/auth/callback") return odd(`redirect ${r.origin}${r.pathname}`);
+  return { link: text, port: Number(r.port) };
+}
 
 /** Inside her walls: is her GitHub item findable, and is agy signed in? Raw results, judged by agyGate. */
 export function agyChecks({ bin, file, env, cd, srt = SRT, spawn = spawnSync }) {
@@ -345,7 +483,7 @@ export function agyChecks({ bin, file, env, cd, srt = SRT, spawn = spawnSync }) 
 export function agyGate({ keychain, signin }) {
   if (keychain?.status === 0) return { code: "AGY_KEYCHAIN_OPEN", why: `inside her walls the login Keychain answered for ${KEYCHAIN_CANARY}, so agy does not run` };
   if (keychain?.status !== 44 || !/could not be found/i.test(keychain?.out ?? "")) return { code: "AGY_KEYCHAIN_UNKNOWN", why: `inside her walls the Keychain check did not answer "not found" (exit ${keychain?.status ?? "none"}), so agy does not run` };
-  if (signin?.status !== 0 || /sign in/i.test(signin?.out ?? "")) return { code: "AGY_SIGNIN_NEEDED", why: "her agy lane is not signed in yet: Sequoia signs in once with `npm run noelle:agy-signin` (agy opens inside the lane's walls; she picks her account in the browser); the next lane answers" };
+  if (signin?.status !== 0 || /sign in/i.test(signin?.out ?? "")) return { code: "AGY_SIGNIN_NEEDED", why: `her agy lane is not signed in yet: Sequoia signs in once with \`${laneAgent().signin}\` (it shows one Google link; she picks her account in the browser); the next lane answers` };
   return null;
 }
 

@@ -1,0 +1,19 @@
+{
+  "about": "Two open-source research tools Simone's runs call through her broker (scripts/ops/lib/simone-research.mjs). Each is cloned at the pinned commit into ~/.boss-os/research-tools/<dir> by `npm run research-tools:install`; the code was read before the pin was set, so a new pin needs a new read. Neither is given a model key, a browser cookie or a sign-in: last30days runs keyless with its reasoning model off, and youtube-to-agent only fetches a video's captions (never frames, never Whisper).",
+  "tools": {
+    "last30days": {
+      "repo": "https://github.com/mvanhorn/last30days-skill",
+      "licence": "MIT",
+      "commit": "3c8e96b510eff2d42de2b87468ea3210670a10b9",
+      "dir": "last30days-skill",
+      "entry": "skills/last30days/scripts/last30days.py"
+    },
+    "youtube_to_agent": {
+      "repo": "https://github.com/JensHeitmann/youtube-to-agent",
+      "licence": "MIT",
+      "commit": "218d3c788366429883a6947d6b716c2170026769",
+      "dir": "youtube-to-agent",
+      "entry": "skills/youtube-to-agent/scripts/yt2agent"
+    }
+  }
+}

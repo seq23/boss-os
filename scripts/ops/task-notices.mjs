@@ -290,9 +290,8 @@ export function repairTask(task) {
 
 /**
  * A STOP THAT NEVER STARTED IS THE TEAM'S (owner via the coordinator, 7 Nov 2026): no device claimed
- * the run (backends/reap.ts), so nothing ran and there is nothing for her to decide. The drain runs on
- * her Mac, so the Mac is back: it requeues the task and leaves one Updates row. Only a stop after the
- * work ran reaches her email. Pure.
+ * the run (backends/reap.ts), so nothing ran and there is nothing for her to decide; the reaper itself
+ * puts the task back in the queue once (5 Dec 2026). Only a stop after the work ran reaches her email. Pure.
  */
 export function neverStarted(task) {
   return /No device claimed this run/i.test(String(task?.error ?? ""));
@@ -424,15 +423,9 @@ async function main() {
       continue;
     }
     if (ask.body) notice.body = ask.body;
-    if (notice.kind === "stopped" && neverStarted(task)) {
-      const rq = await fetch(`${ORIGIN}/api/boss/tasks/${encodeURIComponent(notice.task_id)}/requeue`, { method: "POST", headers: { cookie } }).catch(() => null);
-      const line = rq?.ok ? "It never started because your Mac was not picking work up. The Mac is back, so it is running again; nothing for you." : "It never started because your Mac was not picking work up. The team is starting it again; nothing for you.";
-      await fetch(`${ORIGIN}/api/boss/task-notices/update`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ key: `requeued-${notice.task_id}`, from_name: ["Simone", "Kendra", "Danielle", "Camille", "Monique"].includes(notice.from_name) ? notice.from_name : "Kendra", subject: `Started again: ${String(notice.subject ?? "").replace(/^Stopped:\s*/i, "").slice(0, 120)}`, body: line }) }).catch(() => null);
-      for (const n of [notice, ...also]) await api(`/${n.id}/sent`, { from: `${ON_PAGE} (never started; ${rq?.ok ? "requeued" : "requeue refused, the team has it"})` });
-      say(`not emailed "${notice.subject}": it never started; ${rq?.ok ? "requeued now the Mac is back" : `requeue refused (${rq?.status ?? "no answer"})`}`);
-      continue;
-    }
-    if (!emailsHer(notice) || (repairTask(task) && !needsHer({ kind: notice.kind, repair: true }))) {
+    // A stop that never started is closed as a page row just below (neverStarted); the requeue itself
+    // is the reaper's (backends/reap.ts, 5 Dec 2026), where the fact lives.
+    if (!emailsHer(notice) || (repairTask(task) && !needsHer({ kind: notice.kind, repair: true })) || (notice.kind === "stopped" && neverStarted(task))) {
       // /pending already leaves these out; a row that slips through (or a repair's, written before
       // needs_her existed) is closed as a page row, not sent.
       for (const n of [notice, ...also]) await api(`/${n.id}/sent`, { from: ON_PAGE });

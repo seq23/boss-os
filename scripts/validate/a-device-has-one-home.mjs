@@ -46,7 +46,7 @@
  *   node scripts/validate/a-device-has-one-home.mjs --self-test
  */
 
-import { readFileSync, existsSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { readFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
@@ -122,47 +122,41 @@ export function check({ cases, message, resolver, agent, installer, defaultId })
 
 async function evaluate() {
   const mod = await import(pathToFileURL(join(ROOT, RESOLVER)).href);
-  const sandbox = join(tmpdir(), `boss-device-${process.pid}`);
+  const sandbox = mkdtempSync(join(tmpdir(), "boss-device-"));
   const file = join(sandbox, ".boss-os", "device.json");
-  mkdirSync(dirname(file), { recursive: true });
-
-  /*
-   * The resolver reads the REAL home directory, so a registered machine is simulated by pointing it
-   * at the file it would have written. `writeDeviceId` is the shipped writer, so the fixture is the
-   * artefact the installer produces rather than a hand-made lookalike.
-   */
-  const realFile = mod.DEVICE_FILE;
-  const registered = existsSync(realFile);
-  const saved = registered ? readFileSync(realFile, "utf8") : null;
-
   try {
-    if (!registered) mod.writeDeviceId(mod.DEFAULT_DEVICE_ID);
+    const unregistered = mod.resolveDeviceId({}, file);
+    mod.writeDeviceId(mod.DEFAULT_DEVICE_ID, file);
 
     const cases = [
       {
         name: "a registered machine with NO environment at all",
-        got: mod.resolveDeviceId({}),
+        got: mod.resolveDeviceId({}, file),
         want: mod.DEFAULT_DEVICE_ID,
         why: "this is the plain `npm run vault:run -- node scripts/sync-agent/agent.mjs` case that died",
       },
       {
         name: "the environment overriding a registered machine",
-        got: mod.resolveDeviceId({ BOSS_OS_DEVICE_ID: "dev_other_box" }),
+        got: mod.resolveDeviceId({ BOSS_OS_DEVICE_ID: "dev_other_box" }, file),
         want: "dev_other_box",
         why: "a second machine or a test must be able to say who it is without touching the file",
       },
       {
         name: "an empty environment variable",
-        got: mod.resolveDeviceId({ BOSS_OS_DEVICE_ID: "   " }),
+        got: mod.resolveDeviceId({ BOSS_OS_DEVICE_ID: "   " }, file),
         want: mod.DEFAULT_DEVICE_ID,
         why: "an exported-but-blank variable is not an answer, and must not beat the registered one",
+      },
+      {
+        name: "an unregistered machine with NO environment",
+        got: unregistered,
+        want: null,
+        why: "an unregistered machine must never borrow her Mac's identity",
       },
     ];
 
     return { cases, message: mod.missingDeviceIdMessage(), defaultId: mod.DEFAULT_DEVICE_ID };
   } finally {
-    if (!registered) rmSync(realFile, { force: true });
-    else if (saved !== null) writeFileSync(realFile, saved);
     rmSync(sandbox, { recursive: true, force: true });
   }
 }
@@ -194,7 +188,7 @@ async function selfTest() {
     },
     {
       name: "an unregistered machine handed a default it did not earn",
-      input: { ...good, cases: [...good.cases, { name: "unregistered", got: defaultId, want: null, why: "inventing an id attributes runs to her Mac from elsewhere" }] },
+      input: { ...good, cases: good.cases.map((c) => c.want === null ? { ...c, got: defaultId } : c) },
       expect: 1,
     },
     {

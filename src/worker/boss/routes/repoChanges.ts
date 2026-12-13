@@ -76,9 +76,14 @@ repoChanges.get("/", async (c) => {
  * say WHY nothing rather than just "nothing".
  */
 repoChanges.get("/claimable", async (c) => {
-  if (await operatingStopped(c.env.DB)) return ok(c, { claimable: [], waiting: [], reason: "Boss OS operations are paused by the owner." });
+  const liveRepairsOnly = c.req.query("scope") === "live-outcome-repairs";
+  const scope = liveRepairsOnly ? "live-outcome-repairs" : "all";
+  if (await operatingStopped(c.env.DB)) return ok(c, { claimable: [], waiting: [], scope, reason: "Boss OS operations are paused by the owner." });
   const rows = await c.env.DB
-    .prepare(`SELECT * FROM repo_changes WHERE phase IN ('plan','build','preview','previewing','landing','land') ORDER BY created_at`)
+    .prepare(`SELECT * FROM repo_changes WHERE phase IN ('plan','build','preview','previewing','landing','land')
+      ${liveRepairsOnly ? `AND origin = 'repair' AND repair_kind = 'red_check' AND task_id IN
+        (SELECT id FROM tasks WHERE json_extract(input, '$.repair_source') = 'live_outcome')` : ""}
+      ORDER BY created_at`)
     .all<RepoChangeRow>();
   const now = Date.now();
   const claimable: unknown[] = [];
@@ -89,7 +94,7 @@ repoChanges.get("/claimable", async (c) => {
     if (phase) claimable.push({ id: r.id, task_id: r.task_id, repo: r.repo, phase, pr_number: r.pr_number, pr_url: r.pr_url });
     else waiting.push({ id: r.id, repo: r.repo, phase: r.phase, pr_number: r.pr_number, pr_url: r.pr_url, why: live ? `claimed by ${r.claimed_by} ${Math.round((now - Number(r.claimed_at)) / 60000)} min ago` : r.phase === "landing" ? "checks not yet recorded green" : r.phase === "previewing" ? "waiting for her second approved after the preview" : r.phase === "build" ? canEnterBuild(r).why : r.phase === "preview" ? canPreview(r).why : r.phase === "land" ? canLand(r).why : describePhase(r) });
   }
-  return ok(c, { claimable, waiting });
+  return ok(c, { claimable, waiting, scope });
 });
 
 repoChanges.get("/:id", async (c) => {

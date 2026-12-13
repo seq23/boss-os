@@ -8,6 +8,11 @@ Last verified against the code and against production: **20 September 2026.**
 
 ---
 
+## 11 December 2026 — Camille's morning briefing recovery
+
+A failed seat run was re-queued onto the same two seats until noon and could never reach the free Google lane, and a day the duty never fired left no task for the reaper, so the morning email went without the briefing. One shared module (`src/shared/boss/briefing/morning.mjs`) now holds the 07:45 Central cap and the one recovery decision; the five-minute Worker tick's reaper entry (`reapSilentRuns` runs `ensureTodaysBriefing` after the reaper, even when the reaper throws; the tick wiring in `src/worker/index.ts`, an owner-only guard file, is unchanged) writes the day's report on the free Google lane whenever nothing else can land it before the cap, materialising the duty first when the day has no task. The seat re-queue and its noon window are deleted. Today, the failed row and Simone's email read the same decision. Guard: `validate:briefing-lands`.
+
+
 ## The one-paragraph version
 
 Boss OS is Sequoia Taylor's private, single-user executive operating system. It runs as one
@@ -517,7 +522,9 @@ hire fails the build until `npm run employee:address -- <name>` has made her rul
 resume**: "try again" on a failed change's thread — token or References — keeps the row with her
 instruction, repo, folder, pre-approval and force phrase; nothing new opens. **The CLI runs on her
 seat**: every vault-run `claude` spawn passes `seatEnv()`, which strips `ANTHROPIC_*` / `CLAUDE_*`
-auth (both of her first jobs died on an API key with no credit).
+auth (both of her first jobs died on an API key with no credit). Since 9 Dec 2026 (her words: "Boss OS on the seq.taylor
+token, which is already in the vault") a seat run passes `planSeatEnv()`: her seq.taylor plan token as the one
+auth name, Mac included; the Mac login only when no token exists, and for connector reads (a token loads none).
 
 **Pre-approval in the request (21 Sep 2026).** `your call` / `you decide` / `no need to ask` /
 `just do it` / `pick everything` / `no options` in HER request: the plan decides everything (a

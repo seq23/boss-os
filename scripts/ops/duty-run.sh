@@ -193,7 +193,7 @@ fi
 # separate claim and it fails separately and loudly, in this log.
 if [ -d "$REPO" ]; then
   cd "$REPO" && LOCAL_JOB="$LOCAL_JOB" OUTCOME="$OUTCOME" REASON="$REASON" EXIT_CODE="$RC" \
-    STARTED_AT="$STARTED_AT" FINISHED_AT="$FINISHED_AT" OUTPUT_COUNT="$OUTPUT_COUNT" OUTPUT_METRIC="$OUTPUT_METRIC" \
+    STARTED_AT="$STARTED_AT" FINISHED_AT="$FINISHED_AT" OUTPUT_COUNT="$OUTPUT_COUNT" OUTPUT_METRIC="$OUTPUT_METRIC" RUN_LOG="$RUN_LOG" \
     npm run --silent vault:run -- node scripts/ops/duty-ran.mjs >> "$RUN_LOG" 2>&1
   RRC=$?
   [ $RRC -eq 0 ] || echo "NAMED STOP [RUN_NOT_RECORDED] rc=$RRC - $LOCAL_JOB ran and D1 was not told. See $RUN_LOG." | tee -a "$RUN_LOG" >&2

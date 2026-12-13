@@ -241,7 +241,7 @@ cover"). Pinned by `tests/lifeReview.test.ts`:
    (her sessions: her plan seats, then the capped Claude API) with `private: true`, which skips every free lane in
    any kind, fail closed. Fixtures are invented; nothing of hers is written to the repo.
 3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
-   typing in a day, Simone sends ONE note that day and the notices drain keeps every notice that asks her for
+   typing in a day, Imani (her `duty_rest_guard`, 0410) sends ONE note that day and the notices drain keeps every notice that asks her for
    something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
 4. **The Monday hours re-measure** (`scripts/ops/hours-measure.mjs`, `duty_hours_measure`, Mondays 05:20): her typed
    messages last week, corrections and where they went (read by the private reader), against the 20-30 Nov
@@ -393,7 +393,7 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    (Boss OS itself, Spirit, gates, coaching, her schedule), `risk` ("don't get sued", 1 Nov 2026,
    migration 0329: numbered rules R-AREA-NN for every site and project she touches, each naming where it
    is enforced or "judgment"; a plain document with no confidential data, so any model may read it; Toni
-   keeps it and reads it first) and `team` (who's who across her AI teams, a plain document). Restructured by the owner on 1 Nov 2026 (migration 0326): the fund and the community
+   reads it first; Constance, General Counsel, keeps it each month with `scripts/ops/legal-watch.mjs`, migration 0406) and `team` (who's who across her AI teams, a plain document). Restructured by the owner on 1 Nov 2026 (migration 0326): the fund and the community
    are separate brains that link to each other and never repeat each other's facts; `industry-guides` is
    RETIRED into `spry` (`RETIRED_BRAINS`): its row and revisions stay as history, GET/PUT on the slug
    resolve to `spry`, and nothing lists, scores or reads it.
@@ -429,7 +429,7 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    injected as `BOSS_PASSCODE` by the caller), hourly at :23 (07:00-10:59 aside: the Mac is off until 10:00 and its boot pulls) from launchd `com.seq.boss-brains-pull`,
    installed by `scripts/ops/install-agent-launchd.sh`.
 8. **The weekly cohesion check** (plan step 10): launchd `com.seq.boss-cohesion`, Sunday 18:45 Central
-   (counts for the week that starts Monday, so Monday's 06:40 email carries it; rebalanced week, 1 Nov 2026), runs `npm run brains:cohesion` (`scripts/brains/cohesion-check.mjs`). It
+   (counts for the week that starts Monday, so Monday's 06:40 email carries it; rebalanced week, 1 Nov 2026), runs `npm run brains:cohesion` (`scripts/ops/cohesion-check.mjs`). It
    moves memory strays (any `*.md` but `MEMORY.md` under `~/.claude/projects/*/memory/`) into
    `~/.claude/memory-archive/<date>/`, never deletes; flags a home `MEMORY.md` grown past an index,
    active repos under `~/GitHub` without a `## Company brain` section (client repos never named,
@@ -516,7 +516,7 @@ Owner, 8 Nov 2026: "a canonical map of what repos and sites have social media pa
    code on its default branch, curls each URL (a login wall is "unverifiable", never dead) and checks
    each live_auto row's job (its feed's newest pin, its workflow's last run, its launchd log); exit 2
    `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read.
-3. **Weekly, inside the Sunday cohesion check** (`scripts/brains/cohesion-check.mjs`, `socialMapFlag`):
+3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`, `socialMapFlag`):
    a gap is one clause in Simone's Monday cohesion line, never an email.
 4. **Public repo.** Business accounts only: handles and public profile URLs, never an email address
    outside `account_email`, never a person's own profile (`privacyProblems`).
@@ -526,7 +526,10 @@ Owner, 8 Nov 2026: "a canonical map of what repos and sites have social media pa
    "<domain> mailbox" for a named mailbox there, "personal — move" (the personal address itself is never
    written), "no account" or "unknown" (`accountEmailProblems`). The rows still "personal — move" are one
    clause in the Monday cohesion line until they move (`personalMoveRows`). The three publications share
-   one WordPress.com account, he**@founderoperatorlibrary.com, by decision.
+   one WordPress.com account, he**@founderoperatorlibrary.com, by decision. **The brokerage address is
+   brokerage-only** (her ruling, 10 Dec 2026: "platform and side accounts use cryptoclearr@gmail.com;
+   staylor@spry.vc is brokerage-only"): a lane of any other business on it, written in full, masked or as
+   "spry.vc mailbox", is refused (`BROKERAGE_ONLY_EMAIL`, `isBrokerageAddress`).
 
 ## The maps: Repos, Domains, Sites, Accounts
 
@@ -540,6 +543,10 @@ counted, never guessed. ONE guard, `tests/infraMaps.test.ts`: every key resolves
 unmasked email address (addresses are written masked, her ruling: `st**@time-2-read.com`). A new repo,
 domain, site, login or vault key goes on its map in the same PR. No weekly drift job (her rule: the
 simplest thing that works); a refresh is a by-hand read of Cloudflare and the vault's key names.
+**AI keys** (her ask, 11 Dec 2026) sits right after Accounts (`/?tab=aikeys`): `ai-keys.json` names every AI
+provider key in the vault with its project, tier, apps and private-text rule; its last 4 characters and the
+quarterly check live only in the private store (`ai_key_checks`, behind the sign-in). Pinned by
+`tests/aiKeysMap.test.ts` and `tests/boss/aiKeys.test.ts`; how it runs: `docs/boss/OPERATIONS.md`.
 
 ## The business map: live, paused, parked or off
 
@@ -600,7 +607,7 @@ central matrix). Pinned by `tests/validatorMatrix.test.ts` and `tests/boss/valid
    up by its file name; nothing in this repo lists the repos. `npm run validators:matrix`
    (`scripts/ops/validator-matrix.mjs`) prints the census; exit 2 `NAMED STOP
    [VALIDATOR_MATRIX_NOTHING_CHECKED]` when there is no review file.
-3. **Weekly, inside the Sunday cohesion check** (`scripts/brains/cohesion-check.mjs`): the matrix is
+3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`): the matrix is
    posted to `POST /api/boss/validators` (setting `validator_matrix`, stamped on arrival) and the page
    (☰ More → Validators, `/?tab=validators`, `src/client/boss/pages/Validators.tsx`) reads it back.
 4. **Flagged, never blocking**: a matrix row its repo does not carry, or a validator a repo carries
@@ -651,6 +658,17 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/b
    link; FAIL, COULDNT-CHECK, no verdict or GitHub not answering leave it open. The page and its mirror show
    by default only her rows and long builds (`long_build`, migration 0391: a store build, release or device
    check), the rest behind one "Agent work" toggle (`herView`). Pinned by `tests/boss/openLoopsProof.test.ts`.
+5. **Four states, weekly** (owner, 5 Dec 2026: "start over … open / parked / not yet proven / needs decision").
+   A row's state is derived, never stored twice (`stateOf`): open (not_finished with a suggested day), parked (parked,
+   growth), unproven (proving), decide (section `decide`, or an open row with no day: nobody could place it). Writers
+   may send `state` instead of `section`; "open" with no day gets today. `due_date` is a hard deadline only when the
+   item has one, `link` one http(s) link (migration 0399). Her one-line edits are `~/bin/loop` (seq-bin); the weekly
+   board is its mirror page. Pinned by `tests/boss/openLoopsWeekly.test.ts`.
+
+6. **What earns a row** (her ask, 11 Dec 2026): her decision, money, her accounts, a wait with its trigger, a long or
+   multi-file build; never a ruling (rules.json) or same-day work. The add path's model read refuses the rest; a row
+   moved back twice or with no real owner is a repair item; `scripts/ops/open-loops-audit.mjs` labels every open row,
+   read-only. `docs/open-loops.md`. Pinned by `tests/boss/openLoopsScope.test.ts`.
 
 ## Decided for you: every consequential decision made for her
 

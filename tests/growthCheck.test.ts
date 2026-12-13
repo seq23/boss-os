@@ -241,7 +241,10 @@ describe("growth:check holds her 5 Dec 2026 channel rulings", () => {
   it("Glory By Us is no growth business: a map and brains without it pass, and no rule names it", () => {
     const r = checkPlaybooks(reader(testBrains()));
     expect(r.verdict).toBe("PASS");
-    expect(JSON.stringify(BUSINESS_MAP)).not.toMatch(/glory/i);
+    // The map names Glory By Us only in friends' growthScope (backlinks only, read by channelInit): never as a business,
+    // unit or alias, so nothing requires it to have a playbook.
+    expect(JSON.stringify({ ...BUSINESS_MAP, businesses: BUSINESS_MAP.businesses.map(({ growthScope: _g, ...b }: { growthScope?: unknown }) => b) })).not.toMatch(/glory/i);
+    expect(Object.keys(BUSINESS_MAP.businesses.find((b: { key: string }) => b.key === "friends").growthScope)).toContain("glory-by-us");
     expect([...APP_KEYS, ...Object.keys(NO_BACKLINKS), ...Object.keys(SEARCH_ONLY_EXEMPT)].join(" ")).not.toMatch(/glory/i);
   });
 });

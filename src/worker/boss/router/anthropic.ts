@@ -1,6 +1,22 @@
-import { claudeApiCents } from "../../../shared/models/chains.mjs";
+import { CLAUDE_API_POOL, claudeApiCents } from "../../../shared/models/chains.mjs";
+import { ledgerMonth } from "../../../shared/models/ledger.mjs";
 import { claudeApiGate, recordClaudeApiSpend } from "./modelLedger.ts";
 import { ProviderCallError, statusIsRetryable, type ProviderAdapter } from "./types";
+
+/** The pool key this Worker's ANTHROPIC_API_KEY is (chains.json claudeApiPool.keys.seq.secret). */
+const WORKER_KEY = "seq";
+
+/**
+ * Anthropic's billing refusal (a 400 invalid_request_error whose message is about the credit balance), read from the
+ * error object the API documents; anything else is an ordinary error. Exported for its test.
+ */
+export function creditOut(status: number, body: string): boolean {
+  if (status !== 400) return false;
+  try {
+    const e = (JSON.parse(body) as { error?: { type?: string; message?: string } })?.error;
+    return e?.type === "invalid_request_error" && /credit balance/i.test(String(e?.message ?? ""));
+  } catch { return false; }
+}
 
 /**
  * Anthropic, called directly.
@@ -46,8 +62,11 @@ export const anthropic: ProviderAdapter = {
     const ledger = ctx.claudeApiLedger;
     if (!ledger) throw new ProviderCallError("NAMED STOP [CLAUDE_API_LEDGER_UNREAD] this call path writes no Claude API ledger, so it never spends on the API", null, false);
     if (claudeApiCents(req.modelSlug, 0, 0) === null) throw new ProviderCallError(`NAMED STOP [CLAUDE_API_UNPRICED] ${req.modelSlug} has no price in chains.json, so its spend could not be counted`, null, false);
-    const gate = await claudeApiGate(ledger.db);
+    // The Worker holds only her own key (ANTHROPIC_API_KEY), so it asks the pool as Boss OS: the West Peek key is
+    // never chosen for it, and a gate that named any other key is refused rather than spent on the wrong ledger.
+    const gate = await claudeApiGate(ledger.db, Date.now(), "boss-os");
     if (!gate.allow) throw new ProviderCallError(gate.line, null, false);
+    if (gate.key !== WORKER_KEY) throw new ProviderCallError(`NAMED STOP [${CLAUDE_API_POOL.unreachable}] the pool chose ${String(gate.key)}, which this Worker does not hold`, null, false);
 
     const system = req.messages.filter((m) => m.role === "system").map((m) => m.content).join("\n\n");
     const messages = req.messages
@@ -76,6 +95,15 @@ export const anthropic: ProviderAdapter = {
 
     if (!res.ok) {
       const detail = await res.text();
+      // Anthropic's own "credit balance is too low" refusal: this key is out of credit for the month. Written to the
+      // ledger (a 0-cent CLAUDE_API_CREDIT_OUT row) so every gate, here and in West Peek OS, moves off it at once.
+      if (creditOut(res.status, detail)) {
+        await recordClaudeApiSpend(ledger.db, [{
+          id: `credit-out:${WORKER_KEY}:${ledgerMonth(Date.now(), WORKER_KEY)}`, at: Date.now(), source: "worker", caller: ledger.caller,
+          model: req.modelSlug, cents: 0, key: WORKER_KEY, stop: CLAUDE_API_POOL.creditStop,
+        }]).catch((e) => console.error(`model ledger: the credit-out row was not written (${String((e as Error)?.message ?? e).slice(0, 120)})`));
+        throw new ProviderCallError(`NAMED STOP [${CLAUDE_API_POOL.creditStop}] Anthropic says the Claude API key has no credit left this month`, res.status, false);
+      }
       throw new ProviderCallError(
         `Anthropic returned ${res.status}: ${detail.slice(0, 300)}`,
         res.status,
@@ -89,7 +117,7 @@ export const anthropic: ProviderAdapter = {
     await recordClaudeApiSpend(ledger.db, [{
       id: typeof json?.id === "string" && /^[\w.:-]{8,120}$/.test(json.id) ? json.id : `worker:${crypto.randomUUID()}`,
       at: Date.now(), source: "worker", caller: ledger.caller, kind: ledger.kind ?? null, model: req.modelSlug,
-      inTokens, outTokens, cents: claudeApiCents(req.modelSlug, inTokens, outTokens) ?? 0,
+      inTokens, outTokens, cents: claudeApiCents(req.modelSlug, inTokens, outTokens) ?? 0, key: WORKER_KEY,
     }]).catch((e) => console.error(`model ledger: the Claude API spend was not written (${String((e as Error)?.message ?? e).slice(0, 120)})`));
     const tool = req.json ? (json?.content ?? []).find((b: any) => b?.type === "tool_use" && b?.input && typeof b.input === "object") : null;
     const text = tool ? JSON.stringify(tool.input) : (json?.content ?? [])

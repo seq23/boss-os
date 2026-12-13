@@ -15,14 +15,25 @@ export function salvageHandoff(directive: string, call: Pick<SimoneCall, 'roster
 export function simoneMemory(home: string): Promise<string>;
 export const SIMONE_TOOLS: readonly string[];
 export function childEnvironment(env: NodeJS.ProcessEnv, home: string, settings: string, promptFile: string): NodeJS.ProcessEnv;
+export function claudeStreamLimit(log: string): boolean;
+export function isCodexUsageLimit(stdout: string, stderr?: string): boolean;
 export function launcherStop(result: {
   code: number | null;
   out?: string;
   err?: string;
+  log?: string;
   timedOut?: boolean;
   unavailable?: string | null;
-  codexLimit?: { resets: string } | null;
+  codexLimit?: { resets: string } | boolean | null;
+  claudeLimit?: boolean;
 }): string | null;
+export function runOnCodex(options: {
+  home: string;
+  work: string;
+  socket: string;
+  prompt: string;
+  execImpl?: (file: string, args: string[], options: Record<string, unknown>) => Promise<{ stdout: string; stderr: string }> & { child?: { stdin?: { on: (e: string, cb: () => void) => void; end: (s: string) => void } } };
+}): Promise<SimoneAttempt>;
 
 interface SimoneAttempt {
   log: string;
@@ -33,7 +44,17 @@ interface SimoneAttempt {
 
 export function runSimone(options: {
   api: (method: string, path: string, body?: unknown) => Promise<{ call?: SimoneCall; replied?: boolean; refused?: boolean; released?: boolean }>;
-  run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
+  run?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
+  lanes?: { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
   hasCredential?: (text: string) => boolean;
 }): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
+
+export function simoneLanes(runFor: (lane: string, modelId: string | null) => (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>, log?: (line: string) => void): { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
+export const AGY_PRINT_TIMEOUT_S: number;
+export function agyStop(o: { code: number | null; out?: string; err?: string; timedOut?: boolean }): string | null;
+export function agyLaneEnv(o: { home: string; work: string; settings: string; promptFile: string; lane: string; model: string }): Record<string, string>;
+export function runOnAgy(o: {
+  home: string; id: string; work: string; lane?: string; model: string | null; socket: string; rules: string; persona: string; context: string;
+  spawnImpl?: unknown; bin?: string;
+}): Promise<SimoneAttempt>;

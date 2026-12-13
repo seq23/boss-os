@@ -1,3 +1,4 @@
+import { saveRewriteReason } from "../rewriteReasons/store";
 import type { Env } from "../env";
 import { logReplyDecision } from "../intake/firstRead";
 import type { ReplyMode } from "../../../shared/boss/repoChange/lane.mjs";
@@ -332,6 +333,11 @@ export async function answerDutyFromMail(env: Env, input: {
         `— ${signer.name}`,
       ].join("\n"),
     };
+  }
+
+  // Her reason on this employee's draft feeds its next drafts (migration 0412).
+  if (reply.mode === "changes" || reply.mode === "held") {
+    await saveRewriteReason(env.DB, { agent: row.employee_id, business: null, surface: "duty_draft", itemId: row.id, kind: reply.mode === "changes" ? "change" : "hold", note: reply.text }, input.now);
   }
 
   if (reply.mode === "changes") {

@@ -18,12 +18,7 @@ import {
   evaluateProjectDiscipline,
 } from "../src/shared/boss/scorecard/businessGoals.mjs";
 import { evaluateSpotCheckSample, pickSpotCheckReader } from "../src/shared/boss/simone/spotCheck.mjs";
-import {
-  WORKSPACE_TOOL_SCOPES,
-  checkBrowserAction,
-  playwrightMcpArgs,
-  resolveGitHubBotToken,
-} from "../scripts/ops/lib/simone-mcp.mjs";
+import { WORKSPACE_TOOL_SCOPES, resolveGitHubBotToken } from "../scripts/ops/lib/simone-mcp.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -87,11 +82,11 @@ describe("Step 3: send_as_simone own-address sending hard stops", () => {
     }
   });
 
-  it("refuses sending in Sequoia's name, money asks, spry.vc, and over daily cap", () => {
+  it("refuses sending in Sequoia's name, spry.vc, and over daily cap; allows ordinary booking wording with card/pay", () => {
     expect(validateSimoneOwnSend({ ...VALID, from: "sequoia@sequoiataylor.com" })).toMatchObject({ ok: false, code: "SENDER_MUST_BE_SIMONE" });
     expect(validateSimoneOwnSend({ ...VALID, body: "Please confirm.\n\nBest,\nSequoia" })).toMatchObject({ ok: false, code: "IN_SEQUOIA_NAME_FORBIDDEN" });
     expect(validateSimoneOwnSend({ ...VALID, body: "Hi, I am Sequoia and I wanted to check in." })).toMatchObject({ ok: false, code: "IN_SEQUOIA_NAME_FORBIDDEN" });
-    expect(validateSimoneOwnSend({ ...VALID, body: "Please send the invoice for $250 deposit." })).toMatchObject({ ok: false, code: "MONEY_ASK_FORBIDDEN" });
+    expect(validateSimoneOwnSend({ ...VALID, body: "Please let us know if a card hold is required or if she can pay on arrival." })).toMatchObject({ ok: true });
     expect(validateSimoneOwnSend({ ...VALID, from: "simone@spry.vc" })).toMatchObject({ ok: false, code: "SPRY_VC_FORBIDDEN" });
     expect(validateSimoneOwnSend({ ...VALID, to: "deals@spry.vc" })).toMatchObject({ ok: false, code: "SPRY_VC_FORBIDDEN" });
     expect(validateSimoneOwnSend(VALID, { sentToday: SIMONE_OWN_SEND_DAILY_CAP })).toMatchObject({ ok: false, code: "SIMONE_DAILY_SEND_CAP" });
@@ -252,18 +247,8 @@ describe("Step 7: Monthly spot-checks by a different model reading real output",
   });
 });
 
-describe("Step 8: Playwright MCP hard stops, Workspace scopes, and seq23-bot helper", () => {
-  it("blocks password typing, blocks payment/legal/account-settings submit, and requires read-back", () => {
-    expect(checkBrowserAction({ action: "type", fieldType: "password" })).toMatchObject({ allowed: false, code: "PASSWORD_TYPING_FORBIDDEN" });
-    expect(checkBrowserAction({ action: "submit", url: "https://shop.example/checkout", readBackConfirmed: true })).toMatchObject({ allowed: false, code: "BLOCKED_SUBMIT_PAGE" });
-    expect(checkBrowserAction({ action: "submit", url: "https://app.example/account-settings", readBackConfirmed: true })).toMatchObject({ allowed: false, code: "BLOCKED_SUBMIT_PAGE" });
-    expect(checkBrowserAction({ action: "submit", url: "https://vendor.example/contact", readBackConfirmed: false })).toMatchObject({ allowed: false, code: "READ_BACK_REQUIRED" });
-    expect(checkBrowserAction({ action: "submit", url: "https://vendor.example/contact", readBackConfirmed: true })).toEqual({ allowed: true });
-  });
-
-  it("builds Playwright MCP args when enabled, keeps Drive MCP off Gmail, and resolves seq23-bot token", () => {
-    expect(playwrightMcpArgs({ enabled: false, userDataDir: "/tmp/simone" })).toEqual([]);
-    expect(playwrightMcpArgs({ enabled: true, userDataDir: "/tmp/simone" }).join(" ")).toContain("@playwright/mcp");
+describe("Step 8: Workspace scopes and seq23-bot helper", () => {
+  it("keeps Drive MCP off Gmail and resolves the seq23-bot token", () => {
     expect(WORKSPACE_TOOL_SCOPES.driveDocsSheets.gmailScopeAllowed).toBe(false);
     expect(resolveGitHubBotToken({})).toMatchObject({ token: null, actor: null });
     expect(resolveGitHubBotToken({ GITHUB_BOT_TOKEN: "ghp_test" })).toMatchObject({ token: "ghp_test", actor: "seq23-bot" });

@@ -4,7 +4,7 @@ import {
   validateEnvelope, executeRun, workOnce, childEnv, defaultRunCommand, matchesGlob, ALLOWED_WEB_TOOLS, invalidDelivers, DELIVERS_REPAIR_SECONDS,
 } from "../../scripts/sync-agent/runner.mjs";
 import {
-  DENIED_TOOLS, buildArgs, parseCliJson, claudeCodeExecutor, describeAuth,
+  DENIED_TOOLS, buildArgs, parseCliJson, claudeCodeExecutor, describeAuth, executorEnv,
 } from "../../scripts/sync-agent/backends/claudeCode.mjs";
 import type { Envelope, ExecutorResult, GitState } from "../../scripts/sync-agent/runner.d.mts";
 
@@ -671,7 +671,19 @@ describe("Stage 2 — the Claude Code adapter", () => {
     });
   });
 
-  it("passes the CLI an environment with no credentials in it", async () => {
+  it("hands the CLI her plan token and nothing else; Chrome runs and no-token runs keep the Mac login", () => {
+    // Her words 9 Dec 2026: "Boss OS on the seq.taylor token, which is already in the vault".
+    const vault = { PATH: "/bin", HOME: "/h", ANTHROPIC_API_KEY: "sk-ant-x", BOSS_PASSCODE: "p", ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "plan" };
+    const env = executorEnv(envelope(), vault) as Record<string, string>;
+    expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBe("plan");
+    expect(Object.keys(env).filter((k) => /KEY|SECRET|PASSCODE|PASSWORD|^ANTHROPIC_/i.test(k))).toEqual([]);
+    expect(executorEnv({ ...envelope(), browser: "chrome" } as any, vault)).toEqual(childEnv(vault));
+    const { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: _t, ...noToken } = vault;
+    expect(executorEnv(envelope(), noToken)).toEqual(childEnv(noToken));
+    expect(describeAuth(env).ok).toBe(true);
+  });
+
+  it("passes the CLI an environment with no credentials in it but her plan token", async () => {
     let passedEnv: Record<string, string> = {};
     await claudeCodeExecutor(
       { envelope: envelope(), prompt: "p", sentinel: "s", forbidden: REQUIRED_FORBIDDEN, cwd: "/repo" },
@@ -683,7 +695,7 @@ describe("Stage 2 — the Claude Code adapter", () => {
       },
     );
     expect(passedEnv.BOSS_OS_RUNNER).toBe("1");
-    for (const k of Object.keys(passedEnv)) expect(k).not.toMatch(/KEY|TOKEN|SECRET|PASSCODE|PASSWORD/i);
+    for (const k of Object.keys(passedEnv).filter((k) => k !== "CLAUDE_CODE_OAUTH_TOKEN")) expect(k).not.toMatch(/KEY|TOKEN|SECRET|PASSCODE|PASSWORD/i);
   });
 
   /**

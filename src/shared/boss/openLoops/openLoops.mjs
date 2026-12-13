@@ -19,10 +19,38 @@
  *   A row closes only on the real outcome ("live, selling, in store"), never on "PR merged".
  */
 
-export const SECTIONS = Object.freeze(["not_finished", "parked", "proving", "growth"]);
+export const SECTIONS = Object.freeze(["not_finished", "parked", "proving", "growth", "decide"]);
 export const GROWTH_LABEL = "Growth, parked until Noelle's plan";
 /** Sections that never carry a date and are never chased. */
-export const UNDATED_SECTIONS = Object.freeze(["parked", "growth"]);
+export const UNDATED_SECTIONS = Object.freeze(["parked", "growth", "decide"]);
+
+/*
+ * THE FOUR STATES (owner, 5 Dec 2026: "across the top open / parked/ not yet proven / needs decision (for
+ * anything we cant place and need to decide how to)"). A row's state is DERIVED from what it stores, never kept
+ * twice, so every older row and every older writer (the intake, land-after's proving rows, post-land-check)
+ * lands in a state with no migration of its rows:
+ *   open       not_finished with a suggested day (`next_date`), shown in that day's Friday-to-Thursday week;
+ *   parked     parked, and growth (parked until Noelle's plan);
+ *   unproven   proving: landed, waiting on its live check;
+ *   decide     the section `decide`, and any not_finished row with no suggested day: it cannot be placed.
+ * Writers may send `state` instead of `section` (STATE_SECTION); the route maps it here, one rule.
+ */
+export const STATES = Object.freeze(["open", "parked", "unproven", "decide"]);
+export const STATE_LABELS = Object.freeze({ open: "Open", parked: "Parked", unproven: "Not yet proven", decide: "Needs decision" });
+export const STATE_SECTION = Object.freeze({ open: "not_finished", parked: "parked", unproven: "proving", decide: "decide" });
+/** The row's state, from its section and suggested day. Pure. */
+export function stateOf(l) {
+  const s = l?.section;
+  if (s === "proving") return "unproven";
+  if (s === "parked" || s === "growth") return "parked";
+  if (s === "not_finished" && isDay(l?.next_date)) return "open";
+  return "decide";
+}
+/** One optional link per row: http(s) only, so a row can never carry a script link. Structure only. */
+export const isLink = (v) => {
+  if (typeof v !== "string" || v.length > 500 || !/^https?:\/\//i.test(v)) return false;
+  try { return Boolean(new URL(v).host); } catch { return false; }
+};
 export const PROVING_LABEL = "Landed, waiting on proof";
 /** The PR a proving row waits on: "owner/repo#123". Structure only. */
 const PROOF_PR_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d{0,6}$/;
@@ -286,6 +314,53 @@ export function reminderEmail(loop, { origin, late, nth, names = {} }) {
   };
 }
 
+/**
+ * WHAT TODAY SAYS ABOUT OPEN LOOPS (her ask 11 Dec 2026: Today said "no open loops" while 244 rows were open).
+ * `open` = open rows still being worked (not finished or needing a decision; parked, growth and proving are not
+ * counted), `yours` = those in her view (her rows and long builds, `inHerView`). Pure.
+ */
+export function todayLoopCounts(loops) {
+  const active = (loops ?? []).filter((l) => l?.status === "open" && (l.section === "not_finished" || l.section === "decide"));
+  return { open: active.length, yours: active.filter(inHerView).length };
+}
+
+/**
+ * TODAY'S OPEN LOOPS LINE: the day's own loops (`total`, the older `open_loops` table), then the Open Loops page
+ * (`page`, `todayLoopCounts`). "Nothing is hanging." only when both are empty. Pure.
+ */
+export function openLoopsSummary(c) {
+  const day = Number(c?.total ?? 0);
+  const open = Number(c?.page?.open ?? 0);
+  const yours = Number(c?.page?.yours ?? 0);
+  if (day === 0 && open === 0) return "Nothing is hanging.";
+  const parts = [];
+  if (day) parts.push(`${day} open today${c.carried_forward ? `, ${c.carried_forward} carried from earlier days` : ""}`);
+  if (open) parts.push(`${open} on Open Loops, ${yours} for you`);
+  return `${parts.join(" · ")}.`;
+}
+
+/**
+ * A ROW THAT KEEPS SLIPPING, OR THAT NOBODY OWNS, IS A REPAIR (her ask 11 Dec 2026, the Open Loops overhaul).
+ * `date_pushes` counts each edit that moved the suggested day or the hard deadline LATER (migration 0407, written by
+ * PUT /api/boss/open-loops/:id through `pushedLater`); at REDATED_REPAIR_AT the row is shown as a repair: split it,
+ * unblock it or close it, never pushed a third time unseen. A row's owner must be a name the page can show:
+ * sequoia, claude, codex or an employee seat that exists. Pure.
+ */
+export const REDATED_REPAIR_AT = 2;
+/** True when an edit moved a day later: both are real days and `after` comes after `before`. Pure. */
+export const pushedLater = (before, after) => isDay(before) && isDay(after) && after > before;
+/** Why an open row is a repair item, in plain words; empty when it is not one. `names` = employee seats by id. Pure. */
+export function repairReasons(loop, names = {}) {
+  if (!loop || loop.status !== "open") return [];
+  const out = [];
+  const pushes = Number(loop.date_pushes ?? 0);
+  if (pushes >= REDATED_REPAIR_AT) out.push(`its date was moved back ${pushes} times`);
+  const o = String(loop.owner ?? "");
+  const named = OWNER_WORDS.includes(o) || (EMP_RE.test(o) && Object.prototype.hasOwnProperty.call(names ?? {}, o));
+  if (!named) out.push(o ? `its owner (${o}) is not a seat that exists` : "it has no owner");
+  return out;
+}
+
 /** What is wrong with a row as sent, by name. `partial` = an update (only the fields sent are checked). Pure. */
 export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   const p = [];
@@ -297,10 +372,14 @@ export function loopProblems(b, { partial = false, slugs = [] } = {}) {
   if (has("next_step") && b.next_step != null && !(typeof b.next_step === "string" && b.next_step.length <= 400)) p.push("next_step is one plain sentence");
   if (need("owner") && !isOwner(b.owner)) p.push('owner is an employee id, "claude", "codex" or "sequoia"');
   if (need("business") && !slugs.includes(b.business)) p.push(`business is a brain: ${slugs.join(", ")}`);
-  if (has("section") && !SECTIONS.includes(b.section)) p.push('section is "not_finished", "parked", "proving" or "growth"');
+  if (has("section") && !SECTIONS.includes(b.section)) p.push('section is "not_finished", "parked", "proving", "growth" or "decide"');
+  if (has("state") && !STATES.includes(b.state)) p.push(`state is one of ${STATES.join(", ")}`);
+  if (has("state") && has("section")) p.push("send state or section, not both");
+  if (has("due_date") && b.due_date != null && b.due_date !== "" && !isDay(b.due_date)) p.push("due_date is a hard deadline, YYYY-MM-DD");
+  if (has("link") && b.link != null && b.link !== "" && !isLink(b.link)) p.push("link is one http(s) address, up to 500 characters");
   // An edit is checked on the merged row instead (routes/openLoops.ts PUT), so moving a row that
   // already names its PR into "proving" needs no second copy of it.
-  if (!partial) { const pp = proofPrProblem(b); if (pp) p.push(pp); }
+  if (!partial) { const pp = proofPrProblem(has("state") && STATE_SECTION[b.state] ? { ...b, section: STATE_SECTION[b.state] } : b); if (pp) p.push(pp); }
   if (has("next_date") && b.next_date != null && b.next_date !== "" && !isDay(b.next_date)) p.push("next_date is YYYY-MM-DD");
   if (has("source") && !SOURCES.includes(b.source)) p.push(`source is one of ${SOURCES.join(", ")}`);
   if (has("long_build") && ![0, 1, true, false].includes(b.long_build)) p.push("long_build is true or false (a store build, release or device check)");

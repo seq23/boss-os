@@ -124,7 +124,7 @@ export async function classifyAtDoor(
     ? { by: "FIRST_READ", reader: first.reader, kind: brief.kind ?? null, risk: brief.risk ?? null, audience: brief.outside ? "external" : "internal", why: null }
     : {
         by: "KEYWORD", reader: null, kind: null, risk: null, audience: null,
-        why: (first.stop ? [first.stop] : []).concat(first.tried).join("; ").slice(0, 600) || (words ? "no free model is set up to read it" : "no words to read"),
+        why: (first.stop ? [first.stop] : []).concat(first.tried).join("; ").slice(0, 600) || (words ? "no Claude lane is set up to read it" : "no words to read"),
       };
   await logEvent(env.DB, {
     level: brief ? "info" : "warn", scope: "intake", event: "task_first_read", lane: "ops", entityId: opts.entityId ?? undefined,

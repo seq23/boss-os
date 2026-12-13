@@ -8,8 +8,6 @@
  *  - `draft_for_her`: files a word-for-word draft for Sequoia's tap (Send / Change / Try again in
  *    Decide, or Gmail Drafts for personal Gmail). NEVER sends without her tap.
  */
-import { ERRAND_MONEY_RE } from "./parse.mjs";
-
 export const SIMONE_OWN_MAILBOX = "simone@sequoiataylor.com";
 export const SIMONE_OWN_SEND_DAILY_CAP = 5;
 export const FORBIDDEN_SIMONE_DOMAINS = Object.freeze(["spry.vc"]);
@@ -64,9 +62,6 @@ export function validateSimoneOwnSend(input, { sentToday = 0, dailyCap = SIMONE_
   }
   if (claimsSequoiaName(subject, body)) {
     return { ok: false, code: "IN_SEQUOIA_NAME_FORBIDDEN", reason: "Simone never writes or signs in Sequoia's name; use draft_for_her instead." };
-  }
-  if (ERRAND_MONEY_RE.test(subject) || ERRAND_MONEY_RE.test(body)) {
-    return { ok: false, code: "MONEY_ASK_FORBIDDEN", reason: "Simone's own-address sender never asks for or commits money." };
   }
   if (sentToday >= dailyCap) {
     return { ok: false, code: "SIMONE_DAILY_SEND_CAP", reason: `Daily send cap (${dailyCap}) reached.` };

@@ -36,6 +36,35 @@ export interface SimoneMessageResult {
 export interface BrainSummary { slug: string; title: string; updated_at: number; updated_by: string | null; missing_count: number; stale: boolean; days_since: number }
 export interface BrainFull extends BrainSummary { body_md: string; sections: { name: string; body: string }[] }
 export interface BrainRevision { id: string; slug: string; body_md: string; changed_at: number; changed_by: string; note: string | null }
+export interface GrowthPlanItem {
+  id: string;
+  week: string;
+  business: string;
+  label: string;
+  is_focus: boolean;
+  kind: "order" | "test" | "strategy";
+  channel: string | null;
+  engine: string | null;
+  what: string;
+  count: number;
+  scheduled_day: string | null;
+  meta: Record<string, unknown>;
+  status: "planned" | "running" | "done" | "stopped" | "refused";
+  status_why: string | null;
+  owner_note: string | null;
+  owner_at: number | null;
+  created_at: number;
+  updated_at: number;
+}
+export interface GrowthPlanResponse {
+  week: string;
+  weeks: string[];
+  control: { state: string; redirect?: string; why?: string };
+  items: GrowthPlanItem[];
+  focusKeys: string[];
+  autopilotKeys: string[];
+  labels: Record<string, string>;
+}
 export interface ScoreRow { slug: string; business: string; metric: string | null; value: string | null; words: string; last_updated: string | null }
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -141,11 +170,18 @@ export const api = {
   answerDecision: (id: string, body: { answer: "keep" | "change" | "undo"; text?: string }) =>
     call<{ decision: import("@shared/boss/decisions/decisions.mjs").Decision; brain?: string; loop_opened?: boolean }>(`/decisions/${encodeURIComponent(id)}/answer`, post("", body)),
   growthPage: () => call<any>("/growth/page"),
+  growthPlan: (week?: string) => call<GrowthPlanResponse>(`/growth/plan${week ? `?week=${encodeURIComponent(week)}` : ""}`),
+  updateGrowthPlanItem: (id: string, body: { status?: "stopped" | "planned"; owner_note?: string | null }) =>
+    call<GrowthPlanItem>(`/growth/plan/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
+  setNoelleControl: (body: { state: "run" | "paused" | "stopped"; redirect?: string }) =>
+    call<{ state: string; redirect?: string }>("/growth/noelle/control/set", post("", body)),
   // Noelle plan phase 4 (4 Dec 2026): the playbook cards, the Bets tab and her note box.
   growthPlaybooks: () => call<{ cards: import("@shared/boss/growth/cards.mjs").GrowthCard[]; lastPlaysEdit: { at: number; business: string; why: string } | null | "unread"; bets: { state: "live" | "unread"; why: string; columns: { key: string; label: string }[]; rows: Record<string, string>[] } }>("/growth/playbooks"),
   growthNote: (business: string, text: string) =>
     call<{ card: { key: string; label: string; brain: string }; day: string; already: boolean; where: string }>("/growth/notes", post("", { business, text })),
   scorecard: () => call<{ state: { at: number; week: string; rows: Record<string, any> } | null; strays: any[]; dailyChecks?: Record<string, { day: string; status: string; note: string }>; workerChecks?: { id: string; name: string; state: string; evidence: string }[] }>("/scorecard"),
+  // The AI keys map's private half (routes/aiKeys.ts): last 4 characters and the newest quarterly check.
+  aiKeys: () => call<{ check_id: string | null; checked_at: number | null; rows: import("@shared/boss/maps/aiKeys.mjs").KeyResult[]; mismatches: { name: string; why: string }[] }>("/ai-keys"),
   validators: () => call<{ matrix: import("@shared/boss/validators/matrix.mjs").Matrix | null; summary: string | null; flagged: string | null }>("/validators"),
   // Brains (31 Oct 2026): one document per business, read first by every employee.
   brains: () => call<{ brains: BrainSummary[] }>("/brains"),
@@ -332,6 +368,7 @@ export const api = {
   employee: (id: string) => call<any>(`/employees/${id}`),
   /** Every seat with every duty — cadence, executor, last run, next run, last outcome. Team → Duties. */
   roster: () => call<any>("/employees/roster"),
+  agentsMeasured: () => call<{ read_at: number; seats: any[] }>("/employees/measured"),
   /**
    * THE DUTY LANE'S SCREEN DOOR. `preview: true` drafts without filing; without it the draft is
    * filed exactly as the mail door files it — a duty_drafts row and a duty_created card in the

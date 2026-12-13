@@ -16,6 +16,7 @@ import {
   failureSplit, splitLine, currentBriefs, auditHost, socialCardPage, clarityInBundles, MAX_BUNDLES,
 } from "../src/shared/boss/searchReadiness/audit.mjs";
 import { parseRepoCategories } from "../src/shared/boss/repos/categories.mjs";
+import { softMax } from "../scripts/lib/soft-limit.mjs";
 import { renderChecklistPage, loadTemplate, standingsSummary, renderStandings } from "../src/shared/boss/searchReadiness/page.mjs";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
 import { MORNING_SECTIONS } from "../src/shared/boss/mail/morning.mjs";
@@ -88,7 +89,7 @@ describe("the manifest holds every item on the page", () => {
         expect(i.check.reason.length, i.id).toBeGreaterThan(40);
       }
     }
-    expect(manual.length).toBeLessThanOrEqual(20);
+    softMax("manual checklist items", manual.length, 22); // 19 today; our own list: a warning, never a failure
   });
 });
 

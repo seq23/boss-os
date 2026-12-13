@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { go, employeeHref, morningHref } from "../nav";
+import { openLoopsSummary } from "@shared/boss/openLoops/openLoops.mjs";
 import { api } from "../api";
 import { buildOperations } from "../operationsSource";
 import { Coaching } from "./Coaching";
@@ -512,9 +513,7 @@ function summarise(block: Block): string {
       return parts.join(" ");
     }
     case "open_loops":
-      return c.total === 0
-        ? "Nothing is hanging."
-        : `${c.total} open${c.carried_forward ? `, ${c.carried_forward} carried from earlier days` : ""}.`;
+      return openLoopsSummary(c);
     case "critical_alerts":
       return c.alerts?.length ? `${c.alerts.length} thing${c.alerts.length === 1 ? "" : "s"} wrong.` : "Nothing is wrong.";
     case "approval_inbox":
@@ -1311,7 +1310,7 @@ function renderDetail(
       );
 
     case "open_loops":
-      return <Loops loops={c.loops ?? []} onChanged={onChanged} onError={onError} />;
+      return <Loops loops={c.loops ?? []} page={c.page} onChanged={onChanged} onError={onError} />;
 
     case "critical_alerts":
       return <Alerts content={c} onChanged={onChanged} onError={onError} />;
@@ -1850,8 +1849,9 @@ function Diary({ content, onChanged, onError }: {
   );
 }
 
-function Loops({ loops, onChanged, onError }: {
+function Loops({ loops, page, onChanged, onError }: {
   loops: any[];
+  page?: { open?: number; yours?: number; url?: string };
   onChanged: () => void | Promise<void>;
   onError: (e: unknown) => void;
 }) {
@@ -1876,8 +1876,13 @@ function Loops({ loops, onChanged, onError }: {
 
   return (
     <>
+      {(page?.open ?? 0) > 0 && (
+        <button className="row mi-row" onClick={() => go(page?.url ?? "/?tab=loops")} data-testid="today-open-loops-page">
+          <span className="row-main"><span className="row-title">{page!.open} on Open Loops, {page!.yours ?? 0} for you ›</span></span>
+        </button>
+      )}
       {loops.length === 0
-        ? <Empty title="Nothing is hanging" hint="Loops raised by meetings, approvals and the Night Gate land here." />
+        ? ((page?.open ?? 0) > 0 ? null : <Empty title="Nothing is hanging" hint="Loops raised by meetings, approvals and the Night Gate land here." />)
         : loops.map((l) => (
             <div className="row" key={l.id}>
               <div className="row-main">

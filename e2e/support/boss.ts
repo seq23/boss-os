@@ -27,7 +27,7 @@ export async function unlock(page: Page) {
  * she does: straight to a bar tab, or More first. A tab that is in neither fails here.
  */
 export const BAR_TABS = ["Today", "Inbox", "Capital", "Spirit"] as const;
-export const MORE_TABS = ["Team", "Brains", "Email Map", "Social Map", "Schedule", "Growth", "Validators", "Vault", "Systems"] as const;
+export const MORE_TABS = ["Team", "Agents", "Brains", "Email Map", "Social Map", "Schedule", "Growth", "Validators", "Vault", "Systems"] as const;
 /** Folded into Systems (5 Dec 2026): reached from its "Also here" line, not tiled in More. */
 export const SYSTEMS_TABS = ["Memory", "Trading"] as const;
 

@@ -70,6 +70,11 @@ export interface ReadDeps {
   /** Google's endpoints; tests pass a fake. */
   fetchImpl?: typeof fetch;
   driveAllowed?: boolean;
+  /**
+   * False at Boss OS's door (9 Dec 2026): no Worker model hears her mail before Claude reads it, so every recording, at any
+   * depth, is named and kept with the original email for Simone, who hears it on her seat (`read_mail_material`).
+   */
+  hearRecordings?: boolean;
 }
 
 interface OneFile { filename: string; mediaType: string; base64?: string; bytes?: Uint8Array; size: number }
@@ -92,7 +97,7 @@ const mb = (n: number) => `${(n / 1024 / 1024).toFixed(1)} MB`;
 export async function readEverything(env: Env, parsed: ParsedMail, words: string, deps: ReadDeps = {}): Promise<FilesRead> {
   const out: FilesRead = { heard: [], read: [], unopened: [], zips: [] };
   const ai = (deps.ai === undefined ? (env.AI as Ai | undefined) : deps.ai) ?? null;
-  const budget = { text: FILES_TEXT_MAX, recordings: MAX_RECORDINGS };
+  const budget = { text: FILES_TEXT_MAX, recordings: MAX_RECORDINGS, noRecordings: deps.hearRecordings === false };
   try {
     const { attachments, unread } = fileAttachments(parsed);
     for (const u of unread) out.unopened.push({ filename: u.replace(/\s*\(.*$/, ""), reason: u.replace(/^[^(]*\(|\)$/g, "") });
@@ -111,11 +116,19 @@ export async function readEverything(env: Env, parsed: ParsedMail, words: string
   return out;
 }
 
-async function readOne(ai: Ai | null, f: OneFile, out: FilesRead, budget: { text: number; recordings: number }, depth: number): Promise<void> {
+/** The recordings attached to an email, by name, heard by nobody (no model is called). Never throws. Pure. */
+export function recordingsIn(parsed: ParsedMail): string[] {
+  try {
+    return fileAttachments(parsed).attachments.filter((a) => kindOf(a) === "audio").map((a) => a.filename);
+  } catch { return []; }
+}
+
+async function readOne(ai: Ai | null, f: OneFile, out: FilesRead, budget: { text: number; recordings: number; noRecordings?: boolean }, depth: number): Promise<void> {
   const kind = kindOf(f);
   const bytesOf = () => f.bytes ?? bytesOfBase64(f.base64 ?? "");
   try {
     if (kind === "audio") {
+      if (budget.noRecordings) return void out.unopened.push({ filename: f.filename, reason: "the recording is kept with the original email", audio: true });
       if (!ai) return void out.unopened.push({ filename: f.filename, reason: "the recording is kept with the original email", audio: true });
       if (f.size > MAX_VOICE_NOTE_BYTES) return void out.unopened.push({ filename: f.filename, reason: `${mb(f.size)} is over the ${mb(MAX_VOICE_NOTE_BYTES)} a recording can be heard at`, audio: true });
       if (budget.recordings <= 0) return void out.unopened.push({ filename: f.filename, reason: `only the first ${MAX_RECORDINGS} recordings of an email are heard`, audio: true });
@@ -266,7 +279,7 @@ async function driveBytes(response: Response): Promise<Uint8Array> {
   return bytes;
 }
 
-async function readDriveLinks(env: Env, ai: Ai | null, ids: string[], out: FilesRead, budget: { text: number; recordings: number }, fetchImpl: typeof fetch): Promise<void> {
+async function readDriveLinks(env: Env, ai: Ai | null, ids: string[], out: FilesRead, budget: { text: number; recordings: number; noRecordings?: boolean }, fetchImpl: typeof fetch): Promise<void> {
   if (!ids.length) return;
   for (const id of ids.slice(MAX_DRIVE_LINKS)) out.unopened.push({ filename: `a Drive link (${id.slice(0, 8)}…)`, reason: `only the first ${MAX_DRIVE_LINKS} Drive links of an email are read` });
   let token: string;

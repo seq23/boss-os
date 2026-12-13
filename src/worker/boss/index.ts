@@ -30,6 +30,7 @@ import { spirit } from "./routes/spirit";
 import { kdp } from "./routes/kdp";
 import { duties } from "./routes/duties";
 import { credentials } from "./routes/credentials";
+import { aiKeys } from "./routes/aiKeys";
 import { judgement } from "./routes/judgement";
 import { lp } from "./routes/lp";
 import { diaryRoutes } from "./routes/diary";
@@ -71,6 +72,7 @@ import { reapSilentRuns } from "./backends/reap";
 import { newId } from "./lib/id";
 import { lpTap } from "./routes/lpTap"; // boss fix L
 import { hicksUpdateRoutes, runHicksUpdate } from "./clients/hicksUpdate";
+import { govRoutes, runGovDigest, logGovFailure } from "./gov/run";
 import { morning } from "./routes/morning";
 import { pnpOutreach } from "./routes/pnpOutreach";
 import { t2rGroups } from "./routes/t2rGroups";
@@ -78,7 +80,7 @@ import { quality } from "./routes/quality";
 import { brains } from "./routes/brains";
 import { validators } from "./routes/validators";
 import { scorecardRoutes } from "./routes/scorecard";
-import { growthRoutes, BACKLINK_ORDERS_PATH, NOELLE_PATHS } from "./routes/growth";
+import { growthRoutes, BACKLINK_ORDERS_PATH, isNoellePath } from "./routes/growth";
 import { aiAnswerRoutes, AI_MISSES_PATH } from "./growth/aiAnswers";
 import { openLoops, INTAKE_PATH as OPEN_LOOPS_INTAKE, runOpenLoopsDaily } from "./routes/openLoops";
 import { decisions, runDecidedDaily } from "./routes/decisions";
@@ -153,7 +155,7 @@ app.use("/api/*", async (c, next) => {
   // The backlink network's read of the Director's backlink orders: the same token, checked in routes/growth.ts.
   if (c.req.path === BACKLINK_ORDERS_PATH && c.req.method === "GET") return next();
   // Noelle's run on her Mac (context, done, notice, ledger, call): the same token, checked in routes/growth.ts.
-  if (NOELLE_PATHS.has(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path)) return next();
+  if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path)) return next();
   // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
   if (ledgerMachineRequest(c.req.path, c.req.header("authorization"))) return next();
   return requireSession(c, next);
@@ -178,6 +180,8 @@ app.route("/api/kdp", kdp);
 // and the duty is resolved from its own task_input.$.local_job, so there is no second list to drift.
 app.route("/api/duties", duties);
 app.route("/api/credentials", credentials);
+// The AI keys map's private half: last 4 characters and the quarterly check (scripts/ops/ai-keys-check.mjs).
+app.route("/api/ai-keys", aiKeys);
 // Work that needs her judgement, with the work itself in the item. Approving is what resumes it.
 app.route("/api/judgement", judgement);
 // One link, every meeting agenda, newest first. A page rather than a client screen — her call:
@@ -296,6 +300,8 @@ app.route("/api/decisions", decisions);
 app.route("/api/alarms", alarms);
 // The Hicks quarterly website update: the notice the errand-reminders tick sends her, and its config.
 app.route("/api/clients/hicks-update", hicksUpdateRoutes);
+// Camille's Monday contracts and grants digest: the outbox the errand-reminders tick sends, lanes, bidder records.
+app.route("/api/gov", govRoutes);
 //
 // === end Her jobs ===
 
@@ -465,6 +471,8 @@ export async function runDuties(env: Env, now = Date.now()): Promise<void> {
   await runHicksUpdate(env, now).catch((err) => logEvent(env.DB, {
     level: "warn", scope: "cron", event: "hicks_update_failed", detail: { message: err instanceof Error ? err.message : String(err) },
   }).catch(() => {}));
+  // Camille's contracts and grants digest (scan daily from 05:00, digest Mondays from 07:00 Central, Amber from the 15th).
+  await runGovDigest(env, now).catch((err) => logGovFailure(env, err));
 }
 
 /**

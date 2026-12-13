@@ -102,25 +102,25 @@ describe("her answer becomes the follow-up, word for word; a card never goes", (
   });
 });
 
-describe("'do you still want to go?' goes 28 true hours before, New York time", () => {
+describe("'do you still want to go?' goes 28 true hours before, Central time", () => {
   const date = errandDateIn("Reservation request: Thursday, October 29, party of 2", Date.parse("2026-10-26T20:00:00Z"));
-  it("the 11:00 pm Thursday Oct 29 booking → Wednesday Oct 28, 7:00 pm ET", () => {
+  it("the 11:00 pm Thursday Oct 29 booking → Wednesday Oct 28, 7:00 pm CT", () => {
     expect(date).toEqual({ y: 2026, m: 10, d: 29 });
     const b = bookingAt(date, { time: "11:00 pm" })!;
-    expect(new Date(b.at).toISOString()).toBe("2026-10-30T03:00:00.000Z");
-    expect(new Date(reminderDueAt(b.at)).toISOString()).toBe("2026-10-28T23:00:00.000Z");
+    expect(new Date(b.at).toISOString()).toBe("2026-10-30T04:00:00.000Z");
+    expect(new Date(reminderDueAt(b.at)).toISOString()).toBe("2026-10-29T00:00:00.000Z");
     expect(bookingWhen(reminderDueAt(b.at))).toBe("Wednesday, October 28 at 7:00 pm");
     expect(REMINDER_LEAD_MS).toBe(28 * 3_600_000);
   });
   it("across the autumn clock change: 28 real hours, not wall-clock hours", () => {
-    const b = bookingAt({ y: 2026, m: 11, d: 1 }, { time: "10:00 am" })!; // EST, 15:00Z
-    expect(new Date(b.at).toISOString()).toBe("2026-11-01T15:00:00.000Z");
-    expect(new Date(reminderDueAt(b.at)).toISOString()).toBe("2026-10-31T11:00:00.000Z"); // 7:00 am EDT
+    const b = bookingAt({ y: 2026, m: 11, d: 1 }, { time: "10:00 am" })!; // CST, 16:00Z
+    expect(new Date(b.at).toISOString()).toBe("2026-11-01T16:00:00.000Z");
+    expect(new Date(reminderDueAt(b.at)).toISOString()).toBe("2026-10-31T12:00:00.000Z"); // 7:00 am CDT
     expect(bookingWhen(reminderDueAt(b.at))).toBe("Saturday, October 31 at 7:00 am");
   });
   it("across the spring clock change", () => {
-    const b = bookingAt({ y: 2027, m: 3, d: 14 }, { time: "8:00 pm" })!; // EDT, 00:00Z next day
-    expect(new Date(b.at).toISOString()).toBe("2027-03-15T00:00:00.000Z");
+    const b = bookingAt({ y: 2027, m: 3, d: 14 }, { time: "8:00 pm" })!; // CDT, 01:00Z next day
+    expect(new Date(b.at).toISOString()).toBe("2027-03-15T01:00:00.000Z");
     expect(bookingWhen(reminderDueAt(b.at))).toBe("Saturday, March 13 at 3:00 pm");
   });
   it("a date already past this year is next year's", () => {

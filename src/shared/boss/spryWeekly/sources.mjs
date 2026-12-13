@@ -49,7 +49,7 @@ export const SPRY_WEEKLY_SOURCES = {
       "label": "Search across the portfolio",
       "repo": "local-guides-citation-velocity",
       "workflow": ".github/workflows/search-outcomes-weekly.yml",
-      "ready_by_ct": "07:03"
+      "ready_by_ct": "mon 19:08"
     },
     {
       "key": "sprylabs-site",

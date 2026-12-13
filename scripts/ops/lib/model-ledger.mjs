@@ -160,8 +160,16 @@ export function macLedger(env = process.env, deps = {}) {
       await sync().catch(() => undefined); // a failed post still lets the gate count what is pending
       const g = await a.get("/model-ledger/claude-api");
       const total = typeof g?.totalCents === "number" ? g.totalCents : null;
-      if (total !== null) save({ gate: { at: now(), month: g.month, totalCents: total, enforced: g.enforced === true } });
-      const d = capDecision({ totalCents: total === null ? null : total + pendingCents(), enforced: g?.enforced === true });
+      const cap = { stopCents: Number.isFinite(g?.stopCents) ? g.stopCents : undefined, warnCents: Number.isFinite(g?.warnCents) ? g.warnCents : undefined };
+      const creditOut = g?.creditOut === true;
+      if (total !== null) save({ gate: { at: now(), month: g.month, totalCents: total, enforced: g.enforced === true, creditOut, ...cap } });
+      // Boss OS's own no (a credit-out key, a pool stop) stands even when the Mac's count would say yes.
+      if (g?.allow === false) {
+        const stop = typeof g?.stop === "string" && g.stop ? g.stop : "CLAUDE_API_REFUSED";
+        note(`gate from=boss-os allow=false stop=${stop} total_cents=${total}`);
+        return { allow: false, warn: total !== null && Number.isFinite(cap.warnCents) && total >= cap.warnCents, key: "seq", stop, line: String(g.line ?? `NAMED STOP [${stop}] Boss OS said no`), totalCents: total, enforced: g?.enforced === true, from: "boss-os" };
+      }
+      const d = capDecision({ totalCents: total === null ? null : total + pendingCents(), enforced: g?.enforced === true, creditOut, ...cap });
       note(`gate from=boss-os allow=${d.allow} total_cents=${total} enforced=${g?.enforced === true}`);
       return { ...d, totalCents: total, enforced: g?.enforced === true, from: "boss-os" };
     } catch (e) {
@@ -172,7 +180,7 @@ export function macLedger(env = process.env, deps = {}) {
         note(`gate from=none allow=false stop=${d.stop}`);
         return { ...d, line: `${d.line} (Boss OS unreachable: ${String(e?.message ?? e).slice(0, 80)}; no total from the last 6 hours)`, totalCents: null, enforced: true, from: "none" };
       }
-      const d = capDecision({ totalCents: c.totalCents + pendingCents(), enforced: c.enforced });
+      const d = capDecision({ totalCents: c.totalCents + pendingCents(), enforced: c.enforced, creditOut: c.creditOut === true, stopCents: Number.isFinite(c.stopCents) ? c.stopCents : undefined, warnCents: Number.isFinite(c.warnCents) ? c.warnCents : undefined });
       note(`gate from=last-known allow=${d.allow} total_cents=${c.totalCents} enforced=${c.enforced}`);
       return { ...d, totalCents: c.totalCents, enforced: c.enforced, from: "last-known" };
     }

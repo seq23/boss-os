@@ -1,6 +1,12 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import { provisionLocalD1, queryLocalD1 } from "./support/provision";
 import { unlock, tab, expectNoSidewaysScroll, PHONE, LAPTOP } from "./support/boss";
+
+const BUSINESS_MAP = JSON.parse(readFileSync(new URL("../src/shared/boss/business-map.json", import.meta.url), "utf8")) as {
+  agents: Array<{ name: string; status: string; trigger?: string }>;
+};
+const NOELLE_MAP = BUSINESS_MAP.agents.find((a) => a.name === "Noelle");
 
 /**
  * YOUR TEAM AND ONE PAGE PER EMPLOYEE — Builder U, approved 23 Oct 2026 (boards 7 + 8).
@@ -41,7 +47,7 @@ for (const vp of [PHONE, LAPTOP]) {
       await expect(page).toHaveURL(/\?tab=team&agent=emp_growth$/);
       await expect(page.getByRole("heading", { level: 1, name: "Noelle", exact: true })).toBeVisible();
       await expect(page.getByTestId("office-status")).toHaveText("Off"); // business-map.json: Noelle is off
-      await expect(page.getByTestId("office-status-why")).toContainText("she switches Noelle on");
+      await expect(page.getByTestId("office-status-why")).toContainText(/until|she switches Noelle on/); // the map says why; its words change with the map
       const how = page.getByTestId("noelle-how-she-works");
       await expect(how).toHaveText("How Noelle works: her week and her tools ›");
       await expect(how).toHaveAttribute("href", "https://claude.ai/artifact/DspvSJ9PqdksQLwrCdW5fq#calendar");
@@ -59,6 +65,31 @@ for (const vp of [PHONE, LAPTOP]) {
       await expect(page.getByTestId("team-card").first()).toBeVisible();
       await page.goBack();
       await expect(page.getByRole("heading", { level: 1, name: "Today", exact: true })).toBeVisible();
+    });
+
+    test("every live office shows her routed address and a measured owes row; a retired seat is merged, never live", async ({ page }, info) => {
+      // 12 Dec 2026 (her words "each needs an office"). Zora: Knowledge Keeper since 0410.
+      await unlock(page);
+      await page.goto("/boss?tab=team&agent=emp_knowledge");
+      await expect(page.getByRole("heading", { level: 1, name: "Zora", exact: true })).toBeVisible();
+      await expect(page.getByTestId("employee-page")).toContainText("Knowledge Keeper");
+      await expect(page.getByTestId("office-email").getByRole("link").first()).toHaveAttribute("href", "mailto:zora@sequoiataylor.com");
+      const owes = page.getByTestId("office-owes");
+      await expect(owes).not.toContainText("reading");
+      // A fresh local D1 has no runs: never green with nothing made, never a bare 0 owed.
+      expect(await owes.getAttribute("data-tone")).not.toBe("green");
+      await expectNoSidewaysScroll(page);
+      await page.screenshot({ path: info.outputPath(`zora-office-${vp.name}.png`), fullPage: false });
+      await page.goto("/boss?tab=team&agent=emp_biz_wkys");
+      const retired = page.getByTestId("office-retired");
+      await expect(retired).toContainText("Noelle");
+      await expect(page.locator("img.avatar")).toHaveCount(0);
+      await expect(page.getByTestId("office-email")).toHaveCount(0);
+      await expect(page.getByText("Her duties (tap one to open)")).toHaveCount(0);
+      await page.getByTestId("office-merged-into").click();
+      await expect(page.getByRole("heading", { level: 1, name: "Noelle", exact: true })).toBeVisible();
+      await expect(page.getByTestId("office-owes")).toContainText(/off/);
+      await expect(page.getByTestId("office-runs")).toContainText("We Keep You Spry");
     });
 
     test("one card per employee from the roster, and every list Monique keeps with its count", async ({ page }) => {

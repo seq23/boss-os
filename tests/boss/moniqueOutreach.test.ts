@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../src/shared/boss/businessMap.mjs", async (orig) => (await import("./t2rLiveMap")).t2rLive(await orig()));
 import worker from "../../src/worker/boss/index";
 import { apiJson, row } from "./helpers";
+import { softMax, softMin } from "../../scripts/lib/soft-limit.mjs";
 import { dailyCap, pauseReason, refusal, DAY_MS } from "../../src/worker/boss/outreach/brakes";
 import { bouncedAddress, type ReplyMeaning } from "../../src/worker/boss/outreach/classify";
 import { composeEmail, footerCompany, UMBRELLA_COMPANY, UMBRELLA_CONTACT } from "../../src/worker/boss/outreach/compose";
@@ -18,7 +19,7 @@ import GMAIL_SOURCE from "../../src/worker/boss/outreach/gmail.ts?raw";
 import DOMAINS_SCRIPT from "../../scripts/outreach/domains.mjs?raw";
 import CLAUDE_MD from "../../CLAUDE.md?raw";
 import OPERATIONS_MD from "../../docs/boss/OPERATIONS.md?raw";
-import { crawlCandidates, pickEmail, parseOverpass, parseDirectory, readDirectories } from "../../src/worker/boss/outreach/lists";
+import { crawlCandidates, pickEmail, parseOverpass, parseDirectory, readDirectories, readNextSlice } from "../../src/worker/boss/outreach/lists";
 import { METROS, NATIONAL_METROS, PI_NO_OUTREACH_STATES, metrosFor, outreachStateBlock } from "../../src/worker/boss/outreach/catalog";
 import { isSeatHolder, normaliseHolderDomain, parseSeat, pitchFor, readSeat, seatEndMonth, SEAT_OPEN } from "../../src/worker/boss/outreach/seat";
 import { runOutreachTick } from "../../src/worker/boss/outreach/engine";
@@ -1205,6 +1206,31 @@ describe("Memphis Senior Care Homes: the licensed directory feeds prospects", ()
     expect(again.prospects + again.candidates).toBe(0);
   });
 
+  it("the paid offer goes to Tennessee communities only: a Mississippi or unstated row gets no email and no website read (R-LEAD-09)", async () => {
+    expect(businessByKey("memphisseniorcarehomes")!.offerStates).toEqual(["TN"]);
+    const mixed = { facilities: [
+      facility({ name: "Oak Court Assisted Living", license_number: "101", website: "https://oakcourt.example", email: "admissions@oakcourt.example" }),
+      facility({ name: "Southaven Gardens", license_number: "MS-9", state: "MS", city: "Southaven", website: "https://southaven.example", email: "admissions@oakcourt.example.ms" }),
+      facility({ name: "Olive Branch Manor", license_number: "MS-10", state: "ms", city: "Olive Branch", website: "https://olivebranch.example", email: "" }),
+      facility({ name: "No State Home", license_number: "106", state: "", website: "https://nostate.example", email: "" }),
+    ] };
+    const r = await readDirectories(env.DB, dirFetch(mixed), TUESDAY_10AM);
+    expect(r.prospects).toBe(1);
+    expect(r.candidates).toBe(0);
+    expect(r.detail.memphisseniorcarehomes).toMatch(/3 outside TN/);
+    const prospects = await env.DB.prepare(`SELECT org_name FROM outreach_prospects WHERE business_key = 'memphisseniorcarehomes' AND source = 'licensed_directory'`).all<any>();
+    expect((prospects.results ?? []).map((p: any) => p.org_name)).toEqual(["Oak Court Assisted Living"]);
+    const cands = await env.DB.prepare(`SELECT org_name FROM outreach_candidates WHERE business_key = 'memphisseniorcarehomes' AND source_url LIKE '%facilities.json%'`).all<any>();
+    expect(cands.results ?? []).toEqual([]);
+  });
+
+  it("a state-limited business never reads map listings, which carry no state", async () => {
+    const asked: string[] = [];
+    const r = await readNextSlice(env.DB, (async (i: RequestInfo | URL) => { asked.push(String(i)); return Response.json({ elements: [] }); }) as typeof fetch, TUESDAY_10AM, ["memphisseniorcarehomes"]);
+    expect(r).toBeNull();
+    expect(asked).toEqual([]);
+  });
+
   it("a failed read is recorded and retried within hours, and the tick reads the directory", async () => {
     const reads: string[] = [];
     const r = await readDirectories(env.DB, dirFetch({}, { status: 503, reads }), TUESDAY_10AM);
@@ -1248,11 +1274,14 @@ describe("the Industry Guides read like a person, signed S.L. Taylor (owner, 16 
           const signature = `S.L. Taylor\nThe Industry Guides\n${b.domain}`;
           expect(m.body, at).toContain(`\n\n${signature}\n\n--\n`);
           const n = wordsBeforeSignature(m.body, signature);
-          expect(n, `${at}: ${n} words`).toBeGreaterThanOrEqual(60);
+          expect(n, `${at}: a body before the signature`).toBeGreaterThan(0);
+          // 60-110 words is our own template's target, not hers or an outside limit: a warning, never a
+          // failure (no-petty-tests). "Stands alone" is held below by what the words say.
           // The one longer step: the senior seat's day 4 carries the owner's approved price line verbatim
           // (16 Oct 2026: term and move-in fee included), which the 110-word template cannot hold.
-          const ceiling = b.seat && pitch === "A" && step === 1 ? 125 : 110;
-          expect(n, `${at}: ${n} words`).toBeLessThanOrEqual(ceiling);
+          const ceiling = b.seat && pitch === "A" && step === 1 ? 125 : 120; // 106 today at most: 10%+ cushion past the 110 target
+          softMin(`${at} words`, n, 60);
+          softMax(`${at} words`, n, ceiling);
           const message = m.body.slice(0, m.body.indexOf(`\n\n${signature}`));
           expect(message, at).not.toMatch(/Reply\s+"yes"/i);
           expect(message, at).not.toMatch(/featured listing/i);

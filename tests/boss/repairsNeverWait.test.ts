@@ -58,6 +58,18 @@ describe("repairs never wait on the owner (25 Oct 2026)", () => {
     expect(planWaitsForOwner(rc)).toBe(false);
   });
 
+  it("the overnight queue only returns confirmed live outcome repairs", async () => {
+    const live = await openTask({ origin: "repair", repair_kind: "red_check", repair_source: "live_outcome" });
+    const ci = await openTask({ origin: "repair", repair_kind: "red_check" });
+    const owner = await openTask({ repair_source: "live_outcome" });
+    const overnight = await apiJson<any>("/api/repo-changes/claimable?scope=live-outcome-repairs");
+    expect(overnight.body.data.scope).toBe("live-outcome-repairs");
+    expect(overnight.body.data.claimable.map((job: any) => job.id)).toEqual([live.id]);
+    expect(overnight.body.data.waiting).toEqual([]);
+    const daytime = await apiJson<any>("/api/repo-changes/claimable");
+    expect(daytime.body.data.claimable.map((job: any) => job.id)).toEqual(expect.arrayContaining([live.id, ci.id, owner.id]));
+  });
+
   it("a REPAIR's plan goes straight to build: no plan email id needed, asks become decisions, BUILD is claimable", async () => {
     const rc = await openTask({ origin: "repair", repair_kind: "held_mail" });
     expect(rc.origin).toBe("repair");

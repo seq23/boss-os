@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 // @ts-expect-error plain .mjs script, no types
 import { checkBranch, checkRepo, pushBranch, openPr, checkLand, cli } from "../scripts/ops/noelle-github.mjs";
 // @ts-expect-error plain .mjs script, no types
-import { CLIENT_FOOTERS, HER_REPOS } from "../scripts/ops/noelle-guard.mjs";
+import { CLIENT_FOOTERS, HER_REPOS, NO_GO_PATHS, OWN_FOOTERS, noGoHits } from "../scripts/ops/noelle-guard.mjs";
 
 const REPO = join(__dirname, "..");
 const SYS_PATH = [dirname(process.execPath), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"].join(":");
@@ -61,7 +61,7 @@ if (a[0] === "pr" && a[1] === "view") {
 process.exit(9);
 `;
 
-function world() {
+function world(repo = "search-loop") {
   const root = mkdtempSync(join(tmpdir(), "noelle-gh-"));
   const home = join(root, "home"), nhome = join(home, "Work/noelle"), runs = join(home, ".boss-os/noelle/runs");
   const ghDir = join(root, "fakegh"), hub = join(root, "hub"), guard = join(root, "guard");
@@ -77,14 +77,14 @@ function world() {
   writeFileSync(join(seed, "README.md"), "hi\n");
   writeFileSync(join(seed, ".github/workflows/ci.yml"), "on: pull_request\n");
   G(seed, "add", "-A"); G(seed, "commit", "--quiet", "-m", "seed");
-  const upstream = join(hub, "seq23/search-loop.git");
+  const upstream = join(hub, `seq23/${repo}.git`);
   G(root, "clone", "--quiet", "--bare", seed, upstream);
   // the machine account's fork, where her branches go
   mkdirSync(join(hub, "noelle-bot"), { recursive: true });
-  const bare = join(hub, "noelle-bot/search-loop.git");
+  const bare = join(hub, `noelle-bot/${repo}.git`);
   G(root, "clone", "--quiet", "--bare", seed, bare);
   // her clone, with a branch of hers
-  const clone = join(nhome, "repos/search-loop");
+  const clone = join(nhome, `repos/${repo}`);
   G(root, "clone", "--quiet", upstream, clone);
   G(clone, "checkout", "--quiet", "-b", "noelle/test-1124");
   writeFileSync(join(clone, "page.md"), "a page\n");
@@ -158,6 +158,30 @@ describe("push-branch", () => {
     expect(G(w.root, "--git-dir", evil, "for-each-ref")).toBe("");
     expect(w.upstreamHas("noelle/test-1124")).toBe(false); // the branch went to the fork, never to seq23
     expect(w.calls().map((c) => c.argv[0])).toEqual(["auth", "api", "api", "api", "api"]); // rules, approve setting, tag ruleset, fork
+  });
+  it("WKYS: a branch that adds, changes, deletes or renames a no-go path is refused and nothing is pushed; a new page goes", () => {
+    const touch: Array<[string, (clone: string) => void]> = [
+      ["functions/api/checkout.js", (c) => { mkdirSync(join(c, "functions/api"), { recursive: true }); writeFileSync(join(c, "functions/api/checkout.js"), "x\n"); }],
+      ["portal.html", (c) => writeFileSync(join(c, "portal.html"), "x\n")],
+      ["Supabase/x.sql", (c) => { mkdirSync(join(c, "Supabase"), { recursive: true }); writeFileSync(join(c, "Supabase/x.sql"), "x\n"); }],
+      ["README.md renamed to terms.html", (c) => G(c, "mv", "README.md", "terms.html")],
+    ];
+    for (const [what, change] of touch) {
+      const w = world("WKYS");
+      change(w.clone);
+      G(w.clone, "add", "-A"); G(w.clone, "commit", "--quiet", "-m", "TEST no-go");
+      const r = run(["push-branch", "WKYS", "noelle/test-1124"], w.opts);
+      expect(r.code, what).toBe(2);
+      expect(r.out, what).toMatch(/NAMED STOP \[FORBIDDEN_PATH\]/);
+      expect(w.remote("noelle/test-1124"), what).toBe("");
+    }
+    const ok = world("WKYS");
+    writeFileSync(join(ok.clone, "questions.html"), "a question page\n");
+    G(ok.clone, "add", "-A"); G(ok.clone, "commit", "--quiet", "-m", "TEST page");
+    expect(run(["push-branch", "WKYS", "noelle/test-1124"], ok.opts).code).toBe(0);
+    expect(noGoHits("search-loop", ["functions/x.js"])).toEqual([]); // the list is WKYS's alone
+    expect(noGoHits("WKYS", ["./functions/x.js", "assets/functions/x.js", "server"])).toEqual(["./functions/x.js", "server"]);
+    expect(NO_GO_PATHS.WKYS.dirs).toEqual(expect.arrayContaining(["functions/", "server/", "supabase/", "migrations/"]));
   });
   it("never forces: history she rewrote after a push is refused and GitHub keeps what it had", () => {
     const w = world();
@@ -324,6 +348,14 @@ describe("open-pr", () => {
     const w = world();
     expect(run(["open-pr", "search-loop", "noelle/test-1124", "TEST", body(w, "TEST body\n")], w.opts).code).toBe(0);
     expect(w.calls().find((c) => c.argv[1] === "create")!.input).toBe("TEST body\n");
+  });
+  it("a WKYS PR carries the broker's own-site footer naming the no-go paths, whatever her body says", () => {
+    const w = world("WKYS");
+    const r = run(["open-pr", "WKYS", "noelle/test-1124", "TEST", body(w, "TEST body\n")], w.opts);
+    expect(r.out).toBe("OUTPUT open-pr https://github.com/seq23/WKYS/pull/77");
+    const sent = w.calls().find((c) => c.argv[1] === "create")!.input as string;
+    expect(sent).toBe(`TEST body\n\n\n---\n${OWN_FOOTERS.WKYS}\n`);
+    expect(OWN_FOOTERS.WKYS).toMatch(/functions\/.*portal\.html.*free model/s);
   });
   it("a PR that reads back as from seq23's own branches, not the fork, is unproven and gets no receipt", () => {
     const w = world();

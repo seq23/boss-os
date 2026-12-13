@@ -11,6 +11,8 @@ import {
 import { readMeaning } from "../intake/meaning";
 import { readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { recipientLines } from "../../../shared/boss/mail/replyNeed.mjs";
+import { rewriteReasonsBlock, saveRewriteReason } from "../rewriteReasons/store";
+import { SIMONE } from "../agents/simoneAuthority";
 import { clashes, createInvite, readInvite, replaceGuest, deleteInvite, sendOne } from "./google";
 
 export const ORIGIN = "https://boss.sequoiataylor.com";
@@ -207,6 +209,8 @@ export async function redraft(env: Env, row: CommandRow, note: string | null, no
   if (!["shown", "drafting", "approved", "held"].includes(row.state)) return "There is no draft on this one to change.";
   const result = j(row.result);
   await save(env, row.id, { state: "drafting", result: { ...result, change_note: note, previous: note ? result.draft_text ?? null : null } }, now);
+  // Her reason, kept for Simone's next drafts too (migration 0412), not only this one.
+  if (note) await saveRewriteReason(env.DB, { agent: SIMONE, business: j(row.spec).brand ?? null, surface: "simone_draft", itemId: row.id, kind: "change", note }, now);
   return note ? `Changing it: "${note}". The new version comes to you word for word, and nothing goes until you tap Send.` : "Writing a fresh version. It comes to you word for word, and nothing goes until you tap Send.";
 }
 
@@ -526,7 +530,9 @@ export async function macWork(env: Env, now = Date.now()) {
   const followUps = await rows(`SELECT * FROM boss_commands WHERE kind = 'errand' AND state = 'follow_up' ORDER BY updated_at LIMIT 10`);
   return {
     lookups: lookups.map((r) => ({ id: r.id, spec: j(r.spec) })),
-    drafts: drafts.map((r) => ({ id: r.id, spec: j(r.spec), change_note: j(r.result).change_note ?? null, previous: j(r.result).previous ?? null })),
+    // Each draft carries her recent corrections of Simone's drafts for that business (the Mac drafts on her Claude seat).
+    drafts: await Promise.all(drafts.map(async (r) => ({ id: r.id, spec: j(r.spec), change_note: j(r.result).change_note ?? null, previous: j(r.result).previous ?? null,
+      rewrite_reasons: await rewriteReasonsBlock(env.DB, SIMONE, j(r.spec).brand ?? null, true) }))),
     bounce_checks: watch.map((r) => ({ id: r.id, mailbox: r.kind === "invite" ? j(r.result).mailbox : j(r.spec).from_mailbox, address: r.kind === "invite" ? j(r.result).guest : j(r.spec).to, since: j(r.result).sent_at ?? r.updated_at })),
     notices: notices.map((r) => ({ id: r.id, notice: j(r.notice) })),
     codes: codes.map((r) => ({ id: r.id, spec: j(r.spec) })),
@@ -797,6 +803,11 @@ export async function errandReplied(env: Env, row: CommandRow, reply: { from: st
   const confirmed = Boolean(booking?.confirmed) && (read.kind === "confirmed" || legacyConfirmation);
   const kind = confirmsPending ? "confirmed" : read.kind;
   const rules = { rules: offer.rules.length ? offer.rules : (result.rules ?? []), cancel_rule: offer.cancel_rule.length ? offer.cancel_rule : (result.cancel_rule ?? []) };
+  const confirmationNumber = offer.confirmation_number ?? result.confirmation_number ?? booking?.confirmation_number ?? null;
+  const cancellationPolicy = offer.cancellation_policy ?? (rules.cancel_rule.length ? rules.cancel_rule.join(" ") : (result.cancellation_policy ?? booking?.cancellation_policy ?? null));
+  if (booking && (confirmationNumber || cancellationPolicy)) {
+    booking = { ...booking, ...(confirmationNumber ? { confirmation_number: confirmationNumber } : {}), ...(cancellationPolicy ? { cancellation_policy: cancellationPolicy } : {}) };
+  }
   const decideOpen = kind === "decide" && !confirmed;
   const token = kind === "decide" || confirmed ? row.tap_token ?? tapToken() : null;
   const notice = errandReplyNotice({
@@ -809,8 +820,9 @@ export async function errandReplied(env: Env, row: CommandRow, reply: { from: st
   // Who her answer goes to, shown to her (owner, 2 Nov 2026): the business, and whoever they copied.
   if (decideOpen && cc.length && Array.isArray((notice as any).details)) (notice as any).details.push("Your answer goes to everyone on their email:", ...recipientLines({ to: [spec.to], cc }));
   return record(read.kind === "card" ? "needs_card" : confirmed ? "booked" : "replied", {
-    ...result, replies, thread, ...rules, booking: confirmed ? booking : (booking ?? null), decide_open: decideOpen,
-    offer: { options: offer.options, needs: offer.needs, rules: offer.rules, cancel_rule: offer.cancel_rule, greet: offer.greet },
+    ...result, replies, thread, ...rules, confirmation_number: confirmationNumber, cancellation_policy: cancellationPolicy,
+    booking: confirmed ? booking : (booking ?? null), decide_open: decideOpen,
+    offer: { options: offer.options, needs: offer.needs, rules: offer.rules, cancel_rule: offer.cancel_rule, confirmation_number: offer.confirmation_number, cancellation_policy: offer.cancellation_policy, greet: offer.greet },
   }, token ?? row.tap_token, notice, "errand_answered", { kind, confirmed, from: reply.from, dmarc: reply.dmarc });
 }
 
@@ -893,15 +905,18 @@ export function reminderNotice(spec: Json, result: Json, token: string): Notice 
   const what = `${b.label ? `The ${b.time} ${b.label}` : `Your booking at ${b.time}`}${partyIn(errandWords(spec, result)) ? `, party of ${partyIn(errandWords(spec, result))}` : ""}`;
   const rules: string[] = result.rules ?? [];
   const cancel: string[] = result.cancel_rule ?? [];
+  const confirmationNumber: string | null = b.confirmation_number ?? result.confirmation_number ?? null;
+  const cancellationPolicy: string | null = b.cancellation_policy ?? result.cancellation_policy ?? (cancel.length ? cancel.join(" ") : null);
   return {
     subject: `Do you still want to go? ${when}`,
     happened: `Your booking is in 28 hours. ${b.confirmed && result.replies?.at(-1)?.kind !== "card" && !result.offer?.needs?.some((n: string) => /card/.test(n)) ? "They have confirmed it." : "They have NOT confirmed it yet: I asked them to, and I'm watching for their answer."}`,
     details: [
       `What: ${what}`,
       `Where: ${String(result.request ?? "").match(/\bat\s+([A-Z][^,]+?)\s+on\b/)?.[1] ?? "the place you asked for"} (${spec.to})`,
-      `When: ${when} (New York time)`,
+      `When: ${when} (${zoneLabel(b.tz ?? ERRAND_TZ)} time)`,
+      ...(confirmationNumber ? [`Confirmation number: ${confirmationNumber}`] : []),
       ...(rules.length ? [`Their rules: ${rules.join(" ")}`] : []),
-      ...(cancel.length ? [`Cancelling: ${cancel.join(" ")}`] : []),
+      ...(cancellationPolicy ? [`Cancelling: ${cancellationPolicy}`] : []),
       `Do you still want to go? Tap one, or reply "yes" or "cancel". If you cancel, Simone tells them in the same thread.`,
     ],
     decide: [{

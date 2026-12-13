@@ -17,6 +17,7 @@ import type { Env } from "../env";
 import { getSetting } from "../lib/settings";
 import { ownerTime, ownerZone, OWNER_TZ_KEY } from "../../../shared/boss/ownerTime.mjs";
 import { SICK_DAY_MAILBOXES } from "./simoneAccounts";
+import { readJsonObject } from "../router/types";
 
 const DAY = 86_400_000;
 export const SICK_DAY_DEFAULT_MS = 3 * DAY;
@@ -37,20 +38,18 @@ const SYSTEM = [
   'time, 23:59 that day); null when she gave no end. "also" is true when the email asks for anything besides the cover.',
 ].join(" ");
 
+// Her email is read on the model plan's first_read chain (Claude first, never a free model; her ruling 9 Dec 2026).
 const routerReader: Reader = async (env, input) => {
-  const { routeCompletion } = await import("../router");
-  try {
-    const r = await routeCompletion(env, {
-      routeId: "rt_ops_default", lane: "ops", intakeKind: "drafting", risk: "low", employeeId: "emp_chief",
-      freeOnly: true,
-      messages: [
-        { role: "system", content: SYSTEM.replace("{MAILBOXES}", input.mailboxes.join(", ")) },
-        { role: "user", content: `Now: ${input.nowText}\n\nHer email:\n${input.words}` },
-      ],
-    } as any);
-    const j = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] ?? "null");
-    return j && typeof j.cover === "boolean" ? j : null;
-  } catch { return null; }
+  const { readLadder } = await import("../intake/firstRead");
+  const walk = await readLadder<NonNullable<SickDayReading>>(env, {
+    prompt: `${SYSTEM.replace("{MAILBOXES}", input.mailboxes.join(", "))}\n\nNow: ${input.nowText}\n\nHer email:\n${input.words}`,
+    json: { name: "inbox_cover", schema: { type: "object", properties: { cover: { type: "boolean" }, mailbox: { type: ["string", "null"] }, until: { type: ["string", "null"] }, also: { type: "boolean" } }, required: ["cover", "mailbox", "until", "also"] } }, caller: "sick_day",
+    read: (t) => {
+      const j = readJsonObject(t) as Record<string, unknown> | null;
+      return j && typeof j.cover === "boolean" ? (j as NonNullable<SickDayReading>) : "not the asked shape";
+    },
+  }).catch(() => null);
+  return walk?.value ?? null;
 };
 let readerImpl: Reader = routerReader;
 /** Tests swap in a fake model; null restores the router. */

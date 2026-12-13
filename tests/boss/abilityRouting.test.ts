@@ -185,6 +185,7 @@ it("moves a checked draft to its proven free model, then returns it to the seat 
   expect(JSON.parse(moves!.body).lines).toEqual([
     expect.stringMatching(/Simone moved .* to .* after 5 of 5 measured outputs passed/),
     expect.stringMatching(/moved to a subscription seat because recent checked results no longer support a free route/),
+    expect.stringMatching(/^Simone yesterday: /),
   ]);
 });
 

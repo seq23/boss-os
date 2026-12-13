@@ -14,7 +14,8 @@ if (broken) console.error("planted: the broken fixture logs an error on load");
 const screens = {
   "": () => `<h1>Fixture app</h1><p>Keep your proof in one place.</p>
     <button data-go="task">Start</button><!-- a copy kept mounted out of sight (as stacked screens are): every tap must hit the one on show --><button style="position:absolute;width:0;height:0;padding:0;border:0;overflow:hidden">See plans</button><button data-go="plans">See plans</button>
-    <button data-go="settings">Settings</button>${broken ? '<button id="help">Help</button>' : '<button data-go="help">Help</button>'}
+    <button data-go="settings">Settings</button><!-- opens an outside page in a new window the way Linking.openURL does on the web; that page answers slowly, as the App Store's subscriptions redirect does -->
+    <button id="manage">Manage subscription</button>${broken ? '<button id="help">Help</button>' : '<button data-go="help">Help</button>'}
     <div role="radiogroup" aria-label="Look"><button role="radio" aria-checked="true">Light look, chosen</button></div><button aria-selected="true">✓ English</button><!-- chosen by its look alone (as RN-web draws accessibilityState): a person sees it change, so it is never DEAD --><button data-look>Large text</button>
     <button data-go="saved">Open the proof you saved last, with its photos, its receipt, its notes and the date it was taken, so you can show it to anyone who asks</button>
     ${broken ? `<!-- planted sweep defects: a dead button whose only change is its :focus colour; a tap that draws, then throws;
@@ -42,6 +43,7 @@ document.addEventListener("click", (e) => {
   if (b.dataset.go === "task") { document.getElementById("app").innerHTML = ""; setTimeout(() => { location.hash = "/task"; }, 600); return; }
   if (b.dataset.go != null) location.hash = "/" + b.dataset.go;
   if (b.hasAttribute("data-look")) b.style.borderColor = b.style.borderColor ? "" : "rgb(0, 90, 200)";
+  if (b.id === "manage") window.open(`http://localhost:${location.port}/slow-outside`, "_blank", "noopener");
   if (b.id === "dm") b.setAttribute("aria-checked", b.getAttribute("aria-checked") === "true" ? "false" : "true");
   if (b.id === "tip") { b.insertAdjacentHTML("afterend", "<p>Tip: keep the receipt.</p>"); throw new Error("planted crash after tap"); }
   if (b.id === "del") fetch("/api/delete", { method: "POST" }).then(() => { document.getElementById("app").innerHTML = "<h1>Deleted</h1><p>All gone.</p>"; }, () => { document.getElementById("app").innerHTML = "<h1>Deleted</h1><p>All gone (test value).</p>"; });

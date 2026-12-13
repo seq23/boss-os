@@ -3,7 +3,7 @@ import type { Env, Vars } from "../env";
 import { AppError, badRequest, notFound, ok } from "../lib/http";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import {
-  AI_SITES, LANES, MAX_FIX_ATTEMPTS, NEXT_LANE, NO_LOOP_NOTE, WEEK_MAX_AGE_DAYS, expectedWeek, missId, pageOnHost, prefixOk, readSite,
+  AI_SITES, LANES, MAX_FIX_ATTEMPTS, NEXT_LANE, NO_LOOP_NOTE, WEEK_MAX_AGE_DAYS, expectedWeek, extrasOf, missId, pageOnHost, prefixOk, readSite,
   type SiteRead,
 } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { loadRoster } from "./run";
@@ -54,23 +54,30 @@ export async function recordAiWeek(env: Env, entries: WeekEntry[], now = Date.no
       out.push({ host: e.host, status: "not_read", week, stop: r.stop, why: r.why });
       continue;
     }
-    const stored = await db.prepare(`SELECT status, run_id FROM ai_answer_reads WHERE site = ? AND week = ?`).bind(e.host, r.week).first<{ status: string; run_id: string | null }>();
-    const same = stored?.status === "read" && stored.run_id === r.run_id;
+    const stored = await db.prepare(`SELECT status, run_id, extras FROM ai_answer_reads WHERE site = ? AND week = ?`).bind(e.host, r.week).first<{ status: string; run_id: string | null; extras: string | null }>();
+    // The same run stored before 0398 (no extras) is read again, so its recommended, facts, capabilities and buyer words land.
+    const same = stored?.status === "read" && stored.run_id === r.run_id && stored.extras !== null;
+    const bit = (v: boolean | null) => (v === null ? null : v ? 1 : 0);
     if (!same) {
-      const stmts = [db.prepare(`INSERT INTO ai_answer_reads (site, week, run_id, run_at, status, stop, loop, prompts, answered, cited, mentioned, engines, read_at)
-          VALUES (?,?,?,?,'read',NULL,?,?,?,?,?,?,?)
+      const stmts = [db.prepare(`INSERT INTO ai_answer_reads (site, week, run_id, run_at, status, stop, loop, prompts, answered, cited, mentioned, recommended, engines, extras, read_at)
+          VALUES (?,?,?,?,'read',NULL,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(site, week) DO UPDATE SET run_id = excluded.run_id, run_at = excluded.run_at, status = 'read', stop = NULL, loop = excluded.loop,
-            prompts = excluded.prompts, answered = excluded.answered, cited = excluded.cited, mentioned = excluded.mentioned, engines = excluded.engines, read_at = excluded.read_at`)
-        .bind(e.host, r.week, r.run_id, r.run_at, site.loop ? 1 : 0, r.prompts, r.answered, r.cited, r.mentioned, JSON.stringify(r.engines), now),
+            prompts = excluded.prompts, answered = excluded.answered, cited = excluded.cited, mentioned = excluded.mentioned, recommended = excluded.recommended,
+            engines = excluded.engines, extras = excluded.extras, read_at = excluded.read_at`)
+        .bind(e.host, r.week, r.run_id, r.run_at, site.loop ? 1 : 0, r.prompts, r.answered, r.cited, r.mentioned, r.recommended, JSON.stringify(r.engines), JSON.stringify(extrasOf(r)), now),
         db.prepare(`DELETE FROM ai_answer_obs WHERE site = ? AND week = ?`).bind(e.host, r.week)];
       for (const o of r.obs) {
-        stmts.push(db.prepare(`INSERT INTO ai_answer_obs (site, week, prompt_id, engine, prompt, obs_id, run_id, status, mentioned, cited, rivals, sources, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-          .bind(e.host, r.week, o.prompt_id, o.engine, o.prompt, o.obs_id, r.run_id, o.status, o.mentioned === null ? null : o.mentioned ? 1 : 0, o.cited === null ? null : o.cited ? 1 : 0, JSON.stringify(o.rivals), JSON.stringify(o.sources), r.run_at));
+        stmts.push(db.prepare(`INSERT INTO ai_answer_obs (site, week, prompt_id, engine, prompt, obs_id, run_id, status, mentioned, cited, recommended, wrong_facts, capability, rivals, sources, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .bind(e.host, r.week, o.prompt_id, o.engine, o.prompt, o.obs_id, r.run_id, o.status, bit(o.mentioned), bit(o.cited), bit(o.recommended),
+            o.wrong_facts === null ? null : JSON.stringify(o.wrong_facts), o.capability, JSON.stringify(o.rivals), JSON.stringify(o.sources), r.run_at));
       }
       await db.batch(stmts);
     }
     const lanes = await updateMisses(env, e, site, r, now);
-    out.push({ host: e.host, status: "read", week: r.week, prompts: r.prompts, cited: r.cited, mentioned: r.mentioned, misses: r.misses.length, unchanged: same, lanes, notes: r.notes });
+    const wrongOpen = await updateWrongFacts(db, e.host, r, now);
+    out.push({ host: e.host, status: "read", week: r.week, prompts: r.prompts, cited: r.cited, mentioned: r.mentioned, recommended: r.recommended, rec_unread: r.rec_unread,
+      facts_checked: r.facts_checked, wrong: r.wrong.length, wrong_open: wrongOpen, rewrites: r.rewrites === null ? null : r.rewrites.length,
+      misses: r.misses.length, unchanged: same, lanes, notes: r.notes });
   }
   return out;
 }
@@ -126,6 +133,37 @@ async function updateMisses(env: Env, e: WeekEntry, site: { loop: boolean }, r: 
   const open = (await db.prepare(`SELECT id, prompt_id FROM ai_misses WHERE site = ? AND fixed_week IS NULL`).bind(e.host).all<{ id: string; prompt_id: string }>()).results ?? [];
   for (const o of open) if (!missed.has(o.id) && cited.has(o.prompt_id)) await db.prepare(`UPDATE ai_misses SET fixed_week = ?, updated_at = ? WHERE id = ?`).bind(r.week, now, o.id).run();
   return moved;
+}
+
+/**
+ * GEM 3: every answer that said something wrong about us is a fix row (lane contest or own), keyed by site, question
+ * and engine, so it is the same row week after week. It is fixed only by EVIDENCE: a later read week in which that
+ * engine's answer no longer named us, or was read and its facts check came back clean. An answer named but not read,
+ * or a site with no facts on file, proves nothing and leaves the row open. Returns the open count for the site.
+ */
+async function updateWrongFacts(db: D1Database, host: string, r: Extract<SiteRead, { status: "read" }>, now: number) {
+  const said = new Set<string>();
+  for (const w of r.wrong) {
+    const id = await missId(host, `${w.prompt}|${w.engine}`);
+    said.add(id);
+    const row = await db.prepare(`SELECT last_week FROM ai_wrong_facts WHERE id = ?`).bind(id).first<{ last_week: string }>();
+    if (row && row.last_week > r.week) continue; // an older week read late never rewrites a newer one
+    await db.prepare(`INSERT INTO ai_wrong_facts (id, site, prompt_id, prompt, engine, claims, lane, source_domain, page_url, why, first_week, last_week, fixed_week, updated_at)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,NULL,?)
+        ON CONFLICT(id) DO UPDATE SET prompt_id = excluded.prompt_id, claims = excluded.claims, lane = excluded.lane, source_domain = excluded.source_domain,
+          page_url = excluded.page_url, why = COALESCE(excluded.why, ai_wrong_facts.why), last_week = excluded.last_week, fixed_week = NULL, updated_at = excluded.updated_at`)
+      .bind(id, host, w.prompt_id, w.prompt, w.engine, JSON.stringify(w.claims), w.lane, w.source_domain, w.page_url, w.why, r.week, r.week, now).run();
+  }
+  const open = (await db.prepare(`SELECT id, prompt, engine, last_week FROM ai_wrong_facts WHERE site = ? AND fixed_week IS NULL`).bind(host).all<{ id: string; prompt: string; engine: string; last_week: string }>()).results ?? [];
+  let still = 0;
+  for (const o of open) {
+    if (said.has(o.id) || o.last_week > r.week) { still++; continue; }
+    const ob = r.obs.find((x) => x.prompt === o.prompt && x.engine === o.engine);
+    const clean = ob && ob.status === "answered" && (ob.mentioned === false || (r.facts_checked && Array.isArray(ob.wrong_facts) && ob.wrong_facts.length === 0));
+    if (clean) await db.prepare(`UPDATE ai_wrong_facts SET fixed_week = ?, updated_at = ? WHERE id = ?`).bind(r.week, now, o.id).run();
+    else still++;
+  }
+  return still;
 }
 
 /** What became of a miss's to-do or card: still open, done (one attempt), her yes, her no, or gone. */

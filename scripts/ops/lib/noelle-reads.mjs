@@ -34,6 +34,7 @@ export const REPOS = Object.freeze({
   "wpp-llm": ["WPP-llm"],
   hicks: ["hicks-consulting-canonical"],
   horse: ["horse-legal-guide-velocity"],
+  "we-keep-you-spry": ["WKYS"],
 });
 
 /** One site's top Search Console query/page pairs, using the existing vault-backed service account. */

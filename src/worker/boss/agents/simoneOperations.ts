@@ -7,6 +7,7 @@ import { dayIdInZone } from "../../../shared/boss/timezone";
 import type { Env } from "../env";
 import { AppError, badRequest } from "../lib/http";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
+import { simoneActivitySummary } from "../mail/morningSection";
 import { workerEvidence } from "./workerEvidence";
 import { startOfDay } from "../../../shared/boss/schedule/clock.mjs";
 
@@ -24,40 +25,12 @@ const reportShape = z.object({
   proposal: text(500).nullable(),
 }).strict();
 type Report = z.infer<typeof reportShape>;
-type Row = Report["rows"][number];
 
 const ATTENTION_STATES = new Set(["missing", "unknown", "no_proof"]);
 const ATTENTION_COVERAGE = new Set(["unlisted", "not_running", "unknown"]);
 /** A row she must look at: not proven fine, or not covered, unless it is paused on purpose. */
 export const needsAttention = (row: { state: string; coverage: string }) => row.coverage !== "paused" &&
   (ATTENTION_STATES.has(row.state) || ATTENTION_COVERAGE.has(row.coverage));
-
-const UNIT_NAMES: Record<Row["kind"], string> = {
-  agent: "agents", duty: "standing duties", launchd: "Mac jobs", workflow: "GitHub workflows",
-  worker_cron: "Worker crons", schedule: "schedules", initiative: "initiatives", sender: "senders",
-  mailbox: "mailboxes", site: "sites",
-};
-/** Rows one unit carries in its own context; the rest of that kind stay readable through `operations`. */
-export const UNIT_ROWS = 60;
-
-/**
- * EACH DUTY ITS OWN UNIT (28 Nov 2026, her "ok go do it all": "each duty and each ask keeps its own
- * result; one failure never discards the others"). One daily task held every miss of a 700-row
- * inventory, so one fatal stop or one spent step cap re-queued all of them together. Now the misses
- * are split by the inventory's own `kind` (structure, never a guess at meaning): one Simone task per
- * kind that has a miss, each with its own steps, its own result and its own retry. Pure.
- */
-export function dailyUnits(report: Pick<Report, "rows">) {
-  const byKind = new Map<Row["kind"], Row[]>();
-  for (const row of report.rows) {
-    if (!needsAttention(row)) continue;
-    byKind.set(row.kind, [...(byKind.get(row.kind) ?? []), row]);
-  }
-  return [...byKind.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([kind, rows]) => ({
-    kind, name: UNIT_NAMES[kind], count: rows.length,
-    rows: rows.slice(0, UNIT_ROWS).map(({ id, name, state, coverage, evidence }) => ({ id, name, state, coverage, evidence })),
-  }));
-}
 
 async function readReport(db: D1Database) {
   const row = await db.prepare("SELECT value, updated_at FROM settings WHERE key = ?").bind(SIMONE_OPERATIONS_SETTING)
@@ -144,8 +117,9 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
   const moves = await env.DB.prepare(`SELECT json_extract(detail, '$.line') AS line FROM task_events
     WHERE event = 'simone_route_changed' AND ts > ? AND ts <= ? ORDER BY ts, id`)
     .bind(previous?.observedAt ?? now - 86_400_000, now).all<{ line: string }>();
+  const activity = await simoneActivitySummary(env.DB, now);
   const note = { section: "operations", at: new Date(now).toISOString(), title: "Simone’s operating check",
-    lines: [...summary, ...moves.results.map(({ line }) => line), ...(report.proposal ? [report.proposal] : [])],
+    lines: [...summary, ...moves.results.map(({ line }) => line), activity.line, ...(report.proposal ? [report.proposal] : [])],
     // A screen, never an /api link: her email holds the whole morning when it carries one (28 Nov 2026).
     link: { label: "See it on Updates", url: `${BOSS_ORIGIN}/?tab=updates` },
   };

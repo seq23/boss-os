@@ -45,7 +45,7 @@ export async function dryReadMessage(env: Env, raw: string, opts: { rung?: strin
   const own = withVoiceNotes(herWords(read.readable ?? ""), files.heard);
   const roster = await activeRoster(env);
   const simone = roster.find((seat) => seat.id === SIMONE);
-  // The first read, dry: the free ladder is walked, but no Workers AI slot is claimed and nothing is logged.
+  // The first read, dry: the first_read chain is walked and nothing is logged.
   const fileNames = [...files.heard.map((h) => h.filename), ...files.read.map((r) => r.filename), ...files.unopened.map((u) => u.filename)];
   const first = own.trim() ? await firstRead(env, { subject, words: own, files: fileNames, dry: true, onlyRung: opts.rung ?? null }) : null;
   const brief = first?.brief ?? null;

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Loading } from "../components/Shell";
 import { BRAINS } from "@shared/boss/brains/brain.mjs";
-import { GROWTH_LABEL, PROVING_LABEL, dayWords, groupLoops, herView, inHerView, isLongBuild, isOverdue, ownerWords, visibleLoops, type Loop } from "@shared/boss/openLoops/openLoops.mjs";
+import { GROWTH_LABEL, PROVING_LABEL, STATE_LABELS, dayWords, groupLoops, herView, inHerView, isLongBuild, isOverdue, ownerWords, visibleLoops, type Loop } from "@shared/boss/openLoops/openLoops.mjs";
 
 /**
  * OPEN LOOPS (owner ruling, 1 Nov 2026: "Open Loops is the one list of everything approved but not
@@ -41,8 +41,11 @@ export function OpenLoops() {
   const { shown, waiting } = visibleLoops(pool);
   const late = shown.filter((l) => isOverdue(l, data.today)).length;
   const parked = pool.filter((l) => l.status === "open" && l.section === "parked");
+  const decide = pool.filter((l) => l.status === "open" && l.section === "decide");
   const proving = pool.filter((l) => l.status === "open" && l.section === "proving");
   const growth = pool.filter((l) => l.status === "open" && l.section === "growth").sort((a, b) => a.business.localeCompare(b.business) || a.title.localeCompare(b.title));
+  // Repairs show in every view, hers included: a row moved back twice, or with no owner that exists.
+  const repairs = data.loops.filter((l) => l.status === "open" && (l.repair?.length ?? 0) > 0);
   const closed = data.loops.filter((l) => l.status === "closed").sort((a, b) => (b.closed_at ?? 0) - (a.closed_at ?? 0));
   return (
     <div className="brains" data-testid="open-loops">
@@ -55,6 +58,14 @@ export function OpenLoops() {
         <button className="done-btn" onClick={() => setAgentWork(!showAgent)} data-testid="open-loops-agent-toggle">{showAgent ? "Hide agent work" : `Agent work (${view.agent.length}) · Show`}</button>
       </p>
       <p className="brain-hint">Everything approved but not finished. A loop closes on the real outcome (live, selling, in store), then it moves to the Scorecard.</p>
+
+      {repairs.length > 0 && (
+        <details className="brain-expander" data-testid="open-loops-repairs">
+          <summary>To repair ({repairs.length}) · Show ▾</summary>
+          <p className="brain-hint">Each was moved back twice or has no owner that exists. Split it, unblock it, give it an owner or close it.</p>
+          <ul className="schedule-list">{repairs.map((l) => <li key={l.id}>{l.title} ({ownerWords(l.owner, data.names)}): {l.repair!.join("; ")}.</li>)}</ul>
+        </details>
+      )}
 
       <h2 className="email-map-business-name">Not finished</h2>
       {waiting > 0 && <p className="brain-hint" data-testid="open-loops-waiting">{waiting} of yours waiting on earlier steps; each shows here once the step before it is done.</p>}
@@ -83,6 +94,14 @@ export function OpenLoops() {
           <p className="brain-hint">Every growth row, in one place. Noelle is paused; nothing here is dated or chased until you plan her purview and turn her on.</p>
           <div className="brain-cards">{growth.map((l) => <Parked key={l.id} loop={l} onChanged={load} />)}</div>
         </details>
+      )}
+
+      {decide.length > 0 && (
+        <>
+          <h2 className="email-map-business-name loops-parked-h">{STATE_LABELS.decide}</h2>
+          <p className="brain-hint">Rows nobody could place yet: decide how, then bring one back with a day.</p>
+          <div className="brain-cards" data-testid="open-loops-decide">{decide.map((l) => <Parked key={l.id} loop={l} onChanged={load} />)}</div>
+        </>
       )}
 
       <h2 className="email-map-business-name loops-parked-h">Parked ideas</h2>
@@ -114,6 +133,7 @@ function Row({ loop, data, onChanged }: { loop: Loop; data: Data; onChanged: () 
     <div className={`brain-card email-map-card${deep ? " loops-focus" : ""}`} id={`loop-${loop.id}`} data-testid={`open-loop-${loop.id}`}>
       <span className="email-map-what">{loop.title}</span>
       {late && <span className="loops-nudge">Did this happen? It was due {dayWords(loop.next_date)}.</span>}
+      {(loop.repair?.length ?? 0) > 0 && <span className="loops-nudge" data-testid="open-loop-repair">To repair: {loop.repair!.join("; ")}.</span>}
       <span className="brain-card-line">Finish line: {loop.finish_line}</span>
       {loop.next_step && <span className="brain-card-line">Next: {loop.next_step}</span>}
       <span className="email-map-runs">{ownerWords(loop.owner, data.names)}{loop.next_date ? ` · ${late ? "was due" : "by"} ${dayWords(loop.next_date)}` : " · no date yet"}</span>
@@ -147,7 +167,7 @@ function Parked({ loop, onChanged }: { loop: Loop; onChanged: () => void }) {
       <span className="brain-card-line">{loop.finish_line}</span>
       {loop.next_step && <span className="brain-card-line">When it comes back: {loop.next_step}</span>}
       <div className="t-actions">
-        <button className="done-btn" onClick={() => api.updateOpenLoop(loop.id, { section: "not_finished" }).then(onChanged).catch((e) => setErr(e?.message ?? "That did not save."))}>↑ Bring back</button>
+        <button className="done-btn" onClick={() => api.updateOpenLoop(loop.id, { state: "open" }).then(onChanged).catch((e) => setErr(e?.message ?? "That did not save."))}>↑ Bring back</button>
       </div>
       {err && <span className="brain-card-line">{err}</span>}
     </div>

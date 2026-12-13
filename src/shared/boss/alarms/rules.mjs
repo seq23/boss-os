@@ -178,7 +178,22 @@ export function staleTaskVerdict(task, usualMs, now) {
   if (task.parked) {
     const w = parkedWait(task, now);
     const base = { waited: w.waited, polling: w.polling, claimable_from: w.claimable_from, after_hold: w.after_hold };
-    if (w.held) return { stale: false, why: "waiting_for_reset", until: w.until, ...base };
+    if (w.held) {
+      /*
+       * A HOLD NOTHING CAN LIFT BY ITSELF MUST NOT BE A SILENT WAIT FOR EVER (5 Dec 2026, migration
+       * 0400). A plan reset (`report`) ends on its own and stays quiet; a seat her Mac cannot work
+       * (`device`, e.g. signed out or locally blocked) past NEVER_CLAIMED_POLLING_MS of her Mac's
+       * polling hours is said out loud, naming the seat and the sign-in as the answer.
+       */
+      if (w.kind === "device" && w.held_polling > NEVER_CLAIMED_POLLING_MS) {
+        return {
+          stale: true, why: "device_hold", until: w.until, kind: "device",
+          waited: w.held_waited, polling: w.held_polling,
+          claimable_from: w.claimable_from, after_hold: w.after_hold,
+        };
+      }
+      return { stale: false, why: "waiting_for_reset", until: w.until, kind: w.kind, ...base };
+    }
     if (w.polling > NEVER_CLAIMED_POLLING_MS) return { stale: true, why: "never_claimed", ...base };
     return { stale: false, why: "waiting_for_seat", ...base };
   }
@@ -200,6 +215,11 @@ const hm = (ms) => {
 /** Kendra's sentence for a stale task, naming the title and the seat. Pure. */
 export function staleTaskText(task, verdict) {
   const title = String(task.title).slice(0, 120);
+  if (verdict.why === "device_hold") {
+    const seat = task.parked_on || "a seat";
+    const detail = task.hold_reason ? ` (${String(task.hold_reason).trim().slice(0, 160)})` : "";
+    return `"${title}" has been held ${hm(verdict.waited)} because her Mac cannot work ${seat}${detail}. Sign ${seat} back in on her Mac so it can pick up this work.`;
+  }
   if (verdict.why === "never_claimed") {
     const seat = task.parked_on || "a seat";
     const since = verdict.after_hold ? " since its seat's usage reset" : "";

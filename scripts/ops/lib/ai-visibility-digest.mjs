@@ -22,6 +22,10 @@
  */
 
 export const TOOL_PREFIX = "mcp__plugin_openseo_openseo__";
+/** An answer is cut to this many characters before the session sees it (long ones carry lists of other apps). */
+export const ANSWER_CHARS = 6000;
+/** At most this many Search Console queries reach the session per site. */
+export const GSC_QUERIES = 100;
 
 const short = (tool) => String(tool ?? "").replace(TOOL_PREFIX, "");
 const host = (d) => String(d ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
@@ -93,10 +97,11 @@ export function digestFor(tool, response) {
       // One line per question: which engines answered, named us, cited us; the rivals named.
       const by = new Map();
       for (const r of d.rows ?? []) {
-        const q = by.get(r.promptId) ?? { promptId: r.promptId, answered: [], noAnswer: [], failed: [], namedUsOn: [], citedUsOn: [], rivals: [] };
+        const q = by.get(r.promptId) ?? { promptId: r.promptId, answered: [], noAnswer: [], failed: [], namedUsOn: [], namedUsObs: {}, citedUsOn: [], rivals: [] };
         const s = statusOf(r);
         q[s === "answered" ? "answered" : s === "no_answer" ? "noAnswer" : "failed"].push(r.engine);
-        if (s === "answered" && ownBrands(r).some((b) => b.mentioned === true)) q.namedUsOn.push(r.engine);
+        // The observation id of each answer that NAMED us: the session reads exactly those answers (gems 2 and 3).
+        if (s === "answered" && ownBrands(r).some((b) => b.mentioned === true)) { q.namedUsOn.push(r.engine); q.namedUsObs[r.engine] = r.id; }
         if (s === "answered" && ownBrands(r).some((b) => b.cited === true)) q.citedUsOn.push(r.engine);
         q.rivals = uniq([...q.rivals, ...rivalsOf(r)]);
         by.set(r.promptId, q);
@@ -110,8 +115,21 @@ export function digestFor(tool, response) {
       for (const r of d.rows ?? []) for (const pid of r.promptIds ?? []) (byPrompt[pid] ??= []).push(host(r.domain));
       return { runId: d.runId, rows: (d.rows ?? []).length, totalCount: d.totalCount, nextCursor: d.nextCursor ?? null, citedByQuestion: byPrompt };
     }
-    case "get_ai_visibility_answer":
-      return { note: "answer text is not passed to this session; it is not needed for a lane" };
+    case "get_ai_visibility_answer": {
+      // Only answers that named us are asked for (step 3): the session reads their meaning (recommended? a wrong
+      // fact?). The text is DATA, cut to ANSWER_CHARS; images, links and the cited pages' titles are dropped.
+      const o = d.observation ?? {};
+      const t = String(d.answerText ?? "");
+      return { observationId: o.id ?? null, promptId: o.promptId ?? null, engine: o.engine ?? null,
+        answer: t.slice(0, ANSWER_CHARS), cut: t.length > ANSWER_CHARS || d.truncated === true,
+        citedDomains: uniq((d.sources ?? []).map((x) => host(x?.domain ?? x?.url)).filter(Boolean)) };
+    }
+    case "get_search_console_performance": {
+      // The site's own Google searches (gem 1: questions in the buyer's words). Queries only, top GSC_QUERIES by clicks.
+      const rows = Array.isArray(d.rows) ? d.rows : [];
+      return { rows: rows.length, hasMore: d.hasMore === true,
+        queries: rows.slice(0, GSC_QUERIES).map((r) => ({ query: String(r?.keys?.[0] ?? ""), impressions: r?.impressions ?? 0, clicks: r?.clicks ?? 0 })).filter((r) => r.query) };
+    }
     default:
       return d;
   }
@@ -237,4 +255,34 @@ export function stashRows(text) {
     try { rows.push(JSON.parse(line)); } catch { bad++; }
   }
   return { rows, bad };
+}
+
+/**
+ * The observation ids whose answer text the session read for this site (a successful get_ai_visibility_answer on
+ * its own project, from the stash). Only these answers' verdicts count: a "recommended" for an answer the session
+ * never opened is a guess, and code drops it (readSite's `answer_read`).
+ */
+export function answersReadFromStash(rows, site) {
+  const calls = read(Array.isArray(rows) ? rows : []);
+  const found = projectFor(calls, site);
+  if (found.stop) return new Set();
+  // The reply must be the answer that was asked for: its own observation id equals the one requested.
+  return new Set(calls.filter((c) => c.tool === "get_ai_visibility_answer" && c.input.projectId === found.project.id && !c.p.error
+    && c.input.observationId && c.p.data.observation?.id === c.input.observationId && typeof c.p.data.answerText === "string")
+    .map((c) => String(c.input.observationId)));
+}
+
+/**
+ * The site's Search Console queries the session was shown (gem 1), lower-cased, or null when no Search Console read
+ * for its project succeeded ("not read", never "no buyer words"). A rewrite may only cite these.
+ */
+export function gscQueriesFromStash(rows, site) {
+  const calls = read(Array.isArray(rows) ? rows : []);
+  const found = projectFor(calls, site);
+  if (found.stop) return null;
+  const ok = calls.filter((c) => c.tool === "get_search_console_performance" && c.input.projectId === found.project.id && !c.p.error);
+  if (!ok.length) return null;
+  const out = new Set();
+  for (const c of ok) for (const r of (Array.isArray(c.p.data.rows) ? c.p.data.rows : []).slice(0, GSC_QUERIES)) { const q = String(r?.keys?.[0] ?? "").replace(/\s+/g, " ").trim().toLowerCase(); if (q) out.add(q); }
+  return out;
 }

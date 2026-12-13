@@ -26,23 +26,23 @@
  * and the email's line says the Mac check did not run this week (the Worker never fakes all clear).
  *
  *   npm run --silent vault:run -- npm run --silent brains:cohesion          # what launchd runs
- *   node scripts/brains/cohesion-check.mjs --dry-run                         # look only: no moves, no post
+ *   node scripts/ops/cohesion-check.mjs --dry-run                         # look only: no moves, no post
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isClientRepo } from "../ops/lib/email-map.mjs";
-import { readRepoCategories } from "../ops/lib/repo-categories.mjs";
-import { readMatrix } from "../ops/validator-matrix.mjs";
+import { isClientRepo } from "./lib/email-map.mjs";
+import { readRepoCategories } from "./lib/repo-categories.mjs";
+import { readMatrix } from "./validator-matrix.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
 import { matrixFlagWords } from "../../src/shared/boss/validators/matrix.mjs";
-import { runSocialMapCheck, socialMapFlagWords } from "../ops/lib/social-map.mjs";
+import { runSocialMapCheck, socialMapFlagWords } from "./lib/social-map.mjs";
 import { hasConfidential } from "../../src/shared/boss/brains/brain.mjs";
-import { readAnyModel } from "../ops/lib/any-model.mjs";
+import { readAnyModel } from "./lib/any-model.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
-import { compare as comparePlaybook, writeSkill as writePlaybook } from "../ops/growth-playbook.mjs";
+import { compare as comparePlaybook, writeSkill as writePlaybook } from "./growth-playbook.mjs";
 
 const BOSS_ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..");
 
@@ -338,6 +338,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       const { matrix, playbook, ...record } = rec;
       const out = await post(record, { matrix });
       console.log(`cohesion: ${out.line}`);
+      // Rule 0 census for Zora's duty_cohesion (0410): what was read against live code; nothing read is a stop.
+      const sources = Number(rec.repos_checked ?? 0) + Number(rec.skills_checked ?? 0) + Number(rec.validators_checked ?? 0);
+      if (sources < 1) { console.log("NAMED STOP [COHESION_READ_NOTHING] no repo, skill or validator was read; the check did not look"); process.exit(2); }
+      console.log(`OUTPUT ${sources} sources read (repos, skills and validators against live code)`);
     })
     .catch((e) => { console.error(e.message); process.exit(e.code ?? 1); });
 }

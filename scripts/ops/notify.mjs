@@ -41,6 +41,7 @@ import { layoutEmail, fromLegacy, plainProblems, simplifyForOwner, refsIn } from
 import { ownerEmail, layoutOf } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { ownerDoor, eventKey } from "../../src/shared/boss/mail/ownerDoor.mjs";
 import { isOwner } from "../../src/shared/boss/intake/mail.mjs";
+import { SEAT_ADDRESSES } from "../../src/shared/boss/seats/office.mjs";
 
 const ARGS = process.argv.slice(2);
 /** Every value of a repeatable flag (`--file a.csv --file b.png`). */
@@ -136,13 +137,13 @@ function industryGuidesFallback({ local, tag }) {
  * on a verified domain — so a typo would send successfully, from an address belonging to nobody, and
  * nothing would ever say so. `Boss OS` itself is the fallback for system mail that no employee owns.
  *
- * Roster as of 2026-09-09, from /api/boss/employees/roster.
+ * The roster is the ONE seat-address map (src/shared/boss/seats/office.mjs SEAT_ADDRESSES, 12 Dec 2026), which
+ * every office page shows as its email line and every-employee-address-receives checks against the routing rules.
  */
 const ROSTER = {
   // Explicit only, for system mail no employee owns. Never a default.
   "boss os": "boss",
-  imani: "imani", danielle: "danielle", simone: "simone", zora: "zora",
-  monique: "monique", camille: "camille", toni: "toni", kendra: "kendra", noelle: "noelle",
+  ...Object.fromEntries(Object.values(SEAT_ADDRESSES).map((local) => [local, local])),
 };
 
 export function sendersFor(who, { fallback = industryGuidesFallback } = {}) {

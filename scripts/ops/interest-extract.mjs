@@ -444,7 +444,7 @@ async function main() {
   }
 
   const result = await extractCandidates({ limit: Number(argOf("limit") ?? 0) });
-  console.log(outputLine(result.checked, "interests read"));
+  console.log(outputLine(result.checked, "candidate deal emails read"));
   await nameHeld(result.held_now, "deal emails");
   const verdict = extractVerdict(result);
   if (verdict.exitCode) {

@@ -45,3 +45,24 @@ describe("p-n-p c5/e9 briefs must measure markup, not formatting or disclosure t
     expect(fixBriefs(loadChecklist(), [{ site, host: site.domain, results }])).toEqual([]);
   });
 });
+
+describe("Search Console freshness follows the approved weekly collector", () => {
+  const weeklySite = loadSites().grid_repos.find((s: any) => s.domain === "heygetonmylevel.com");
+  const now = Date.UTC(2026, 11, 12);
+
+  it.each([
+    ["gsc_truth_fresh", "gsc_truth.json"],
+    ["index_coverage_fresh", "index_coverage.json"],
+  ] as const)("%s allows a weekly cycle and still detects a missed run", (check, file) => {
+    const result = (auditSite: typeof site, ageInDays: number) => CHECKS[check]!({
+      site: auditSite,
+      now,
+      repo: { ok: true, fresh: { [file]: [{ path: `data/${file}`, at: now - ageInDays * 86_400_000 }] } },
+    }).status;
+
+    expect(result(weeklySite, 4)).toBe("pass");
+    expect(result(weeklySite, 7)).toBe("pass");
+    expect(result(weeklySite, 9)).toBe("fail");
+    expect(result(site, 4)).toBe("fail");
+  });
+});

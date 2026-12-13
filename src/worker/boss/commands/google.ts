@@ -22,6 +22,7 @@ import { CENTRAL, dayOf, instantAt } from "../../../shared/boss/schedule/clock.m
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const CALENDAR = "https://www.googleapis.com/calendar/v3/calendars";
+const FREE_BUSY = "https://www.googleapis.com/calendar/v3/freeBusy";
 const GMAIL_SEND = "https://gmail.googleapis.com/gmail/v1/users/me/messages/send";
 const EVENTS_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 
@@ -173,10 +174,102 @@ export async function clashes(env: Env, mailbox: string, start: number, end: num
   return { ok: true, busy: result.events.map(({ title, start, end }) => ({ title, start, end })) };
 }
 
-function personalCalendarBlock(event: CalendarEvent): event is CalendarEvent & { id: string; etag: string } {
+export interface TimeWindow { start: number; end: number }
+
+/** Compute open time windows inside [start, end] given any set of busy intervals. Pure. */
+export function computeFreeWindows(start: number, end: number, busy: TimeWindow[]): TimeWindow[] {
+  if (!(end > start)) return [];
+  const merged: TimeWindow[] = [];
+  const sorted = busy
+    .map((b) => ({ start: Math.max(start, b.start), end: Math.min(end, b.end) }))
+    .filter((b) => b.end > b.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+  for (const interval of sorted) {
+    const prev = merged.at(-1);
+    if (prev && interval.start <= prev.end) prev.end = Math.max(prev.end, interval.end);
+    else merged.push({ ...interval });
+  }
+  const free: TimeWindow[] = [];
+  let cursor = start;
+  for (const interval of merged) {
+    if (interval.start > cursor) free.push({ start: cursor, end: interval.start });
+    cursor = Math.max(cursor, interval.end);
+  }
+  if (cursor < end) free.push({ start: cursor, end });
+  return free;
+}
+
+/** Query Google Calendar freeBusy across Sequoia's mailbox and any guest emails, returning merged busy & free slots. */
+export async function calendarFreeBusy(
+  env: Env,
+  input: { mailbox: string; start: number; end: number; guests?: string[]; timeZone?: string },
+): Promise<
+  | { ok: true; timeZone: string; calendars: Record<string, TimeWindow[]>; busy: TimeWindow[]; free: TimeWindow[]; errors: Record<string, string[]> }
+  | { ok: false; why: string }
+> {
+  const cal = await calendarFor(env, input.mailbox);
+  if (!cal.ok) return cal;
+  const timeZone = input.timeZone || CENTRAL;
+  const items = [...new Set([input.mailbox.toLowerCase(), ...(input.guests ?? []).map((g) => g.trim().toLowerCase()).filter(Boolean)])];
+  const res = await fetchImpl(FREE_BUSY, {
+    method: "POST",
+    headers: { authorization: `Bearer ${cal.token}`, "content-type": "application/json" },
+    body: JSON.stringify({
+      timeMin: new Date(input.start).toISOString(),
+      timeMax: new Date(input.end).toISOString(),
+      timeZone,
+      items: items.map((id) => ({ id })),
+    }),
+  });
+  if (!res.ok) return { ok: false, why: `Google Calendar freeBusy could not be read (${res.status})` };
+  const data = (await res.json().catch(() => null)) as {
+    calendars?: Record<string, { busy?: Array<{ start?: string; end?: string }>; errors?: Array<{ reason?: string; domain?: string }> }>;
+  } | null;
+  if (!data || !data.calendars || typeof data.calendars !== "object") {
+    return { ok: false, why: "Google Calendar did not return freeBusy results" };
+  }
+  const calendars: Record<string, TimeWindow[]> = {};
+  const errors: Record<string, string[]> = {};
+  const allBusy: TimeWindow[] = [];
+  for (const id of items) {
+    const entry = data.calendars[id];
+    const intervals: TimeWindow[] = [];
+    for (const b of entry?.busy ?? []) {
+      const s = Date.parse(b.start ?? "");
+      const e = Date.parse(b.end ?? "");
+      if (Number.isFinite(s) && Number.isFinite(e) && e > s) {
+        intervals.push({ start: s, end: e });
+        allBusy.push({ start: s, end: e });
+      }
+    }
+    calendars[id] = intervals;
+    if (entry?.errors?.length) {
+      errors[id] = entry.errors.map((err) => String(err.reason ?? "unavailable"));
+    }
+  }
+  const mergedBusy: TimeWindow[] = [];
+  for (const b of allBusy.sort((a, b) => a.start - b.start || a.end - b.end)) {
+    const prev = mergedBusy.at(-1);
+    if (prev && b.start <= prev.end) prev.end = Math.max(prev.end, b.end);
+    else mergedBusy.push({ ...b });
+  }
+  return {
+    ok: true,
+    timeZone,
+    calendars,
+    busy: mergedBusy,
+    free: computeFreeWindows(input.start, input.end, mergedBusy),
+    errors,
+  };
+}
+
+function editableCalendarEvent(event: CalendarEvent): event is CalendarEvent & { id: string; etag: string } {
   return Boolean(event.id && event.etag && event.status === "confirmed" && event.eventType === "default" &&
-    event.organizer?.self === true && !event.attendeesOmitted && !event.attendees?.length &&
-    !event.recurrence?.length && !event.recurringEventId);
+    event.organizer?.self === true && !event.recurrence?.length && !event.recurringEventId);
+}
+
+function eventHasGuests(event: CalendarEvent): boolean {
+  return Boolean(event.attendeesOmitted || event.attendees?.some((a) => !a.self));
 }
 
 /** Calendar uses separate date-only and timestamp fields. Read either in the requested representation. */
@@ -206,13 +299,13 @@ async function findCalendarBlock(token: string, input: CalendarBlockTarget) {
   const event = matches[0];
   if (!event) return { ok: false, code: "CALENDAR_BLOCK_NOT_FOUND" } as const;
   const end = blockTime(event.end, input.allDay);
-  if (!personalCalendarBlock(event) || !(end > input.from)) return { ok: false, code: "CALENDAR_BLOCK_NOT_EDITABLE" } as const;
+  if (!editableCalendarEvent(event) || !(end > input.from)) return { ok: false, code: "CALENDAR_BLOCK_NOT_EDITABLE" } as const;
   return { ok: true, event, end } as const;
 }
 
-/** Edit one exact private block, leaving fields outside the requested changes in place. */
+/** Edit one exact event Sequoia owns (solo block or meeting with guests), notifying guests when present. */
 export async function editCalendarBlock(env: Env, input: CalendarBlockTarget & {
-  to: number; newTitle: string; duration?: number; requestKey: string;
+  to: number; newTitle: string; duration?: number; requestKey: string; notifyGuests?: boolean;
 }) {
   const cal = await calendarFor(env, input.mailbox);
   if (!cal.ok) return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
@@ -221,11 +314,12 @@ export async function editCalendarBlock(env: Env, input: CalendarBlockTarget & {
   const receipt = (event: CalendarEvent, expectedId?: string) => {
     const properties = event.extendedProperties?.private;
     const end = blockTime(event.end, input.allDay);
-    if (personalCalendarBlock(event) && (!expectedId || event.id === expectedId) && event.summary === input.newTitle &&
+    if (editableCalendarEvent(event) && (!expectedId || event.id === expectedId) && event.summary === input.newTitle &&
         blockTime(event.start, input.allDay) === input.to && end > input.to &&
         (input.duration === undefined || end - input.to === input.duration) &&
         properties?.[marker] === input.requestKey && properties[endMarker] === String(end)) {
-      return { ok: true, eventId: event.id, title: event.summary, end } as const;
+      const notifiedGuests = eventHasGuests(event) && input.notifyGuests !== false;
+      return { ok: true, eventId: event.id, title: event.summary, end, notifiedGuests } as const;
     }
     return { ok: false, code: "CALENDAR_BLOCK_CHANGED" } as const;
   };
@@ -245,8 +339,10 @@ export async function editCalendarBlock(env: Env, input: CalendarBlockTarget & {
   if (input.title === input.newTitle && input.from === input.to && oldEnd === end) {
     return { ok: false, code: "CALENDAR_BLOCK_UNCHANGED" } as const;
   }
+  const hasGuests = eventHasGuests(event);
+  const sendUpdates = hasGuests && input.notifyGuests !== false ? "all" : "none";
   const eventTime = (instant: number) => input.allDay ? { date: dayOf(instant, "UTC") } : { dateTime: new Date(instant).toISOString() };
-  const res = await fetchImpl(`${EVENTS}/${encodeURIComponent(event.id)}?sendUpdates=none`, {
+  const res = await fetchImpl(`${EVENTS}/${encodeURIComponent(event.id)}?sendUpdates=${sendUpdates}`, {
     method: "PATCH",
     headers: { authorization: `Bearer ${cal.token}`, "content-type": "application/json", "if-match": event.etag },
     body: JSON.stringify({
@@ -262,10 +358,10 @@ export async function editCalendarBlock(env: Env, input: CalendarBlockTarget & {
   return saved ? receipt(saved, event.id) : { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
 }
 
-export type CalendarBlockVersion = { id: string; etag: string };
+export type CalendarBlockVersion = { id: string; etag: string; sendUpdates?: "all" | "none" };
 
 /** Remove only the originally selected version, even if a retry finds a replacement at that time. */
-export async function cancelCalendarBlock(env: Env, input: CalendarBlockTarget, previous: CalendarBlockVersion | null,
+export async function cancelCalendarBlock(env: Env, input: CalendarBlockTarget & { notifyGuests?: boolean }, previous: CalendarBlockVersion | null,
   pin: (version: CalendarBlockVersion) => Promise<CalendarBlockVersion | null>) {
   const cal = await calendarFor(env, input.mailbox);
   if (!cal.ok) return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
@@ -273,13 +369,16 @@ export async function cancelCalendarBlock(env: Env, input: CalendarBlockTarget, 
   if (!target) {
     const found = await findCalendarBlock(cal.token, input);
     if (!found.ok) return found;
-    target = { id: found.event.id, etag: found.event.etag };
+    const hasGuests = eventHasGuests(found.event);
+    const sendUpdates: "all" | "none" = hasGuests && input.notifyGuests !== false ? "all" : "none";
+    target = { id: found.event.id, etag: found.event.etag, sendUpdates };
   }
   const current = await pin(target);
   if (!current) return { ok: false, code: "STALE_SIMONE_RUN" } as const;
   if (!/^"[^"\r\n]+"$/.test(current.etag)) return { ok: false, code: "CALENDAR_BLOCK_NOT_EDITABLE" } as const;
-  const res = await deleteCalendarEvent(cal.token, current.id, current.etag);
-  if (res.status === 204 || res.status === 410) return { ok: true, eventId: current.id } as const;
+  const sendUpdates = current.sendUpdates ?? "none";
+  const res = await deleteCalendarEvent(cal.token, current.id, current.etag, sendUpdates);
+  if (res.status === 204 || res.status === 410) return { ok: true, eventId: current.id, notifiedGuests: sendUpdates === "all" } as const;
   if (res.status === 404 || res.status === 412) return { ok: false, code: "CALENDAR_BLOCK_CHANGED" } as const;
   return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
 }
@@ -352,8 +451,8 @@ export async function deleteInvite(env: Env, input: { mailbox: string; eventId: 
   return res.ok || res.status === 410 ? { ok: true } : { ok: false, why: `Google Calendar refused the delete (${res.status})` };
 }
 
-function deleteCalendarEvent(token: string, eventId: string, etag?: string) {
-  return fetchImpl(`${EVENTS}/${encodeURIComponent(eventId)}?sendUpdates=none`, {
+function deleteCalendarEvent(token: string, eventId: string, etag?: string, sendUpdates: "all" | "none" = "none") {
+  return fetchImpl(`${EVENTS}/${encodeURIComponent(eventId)}?sendUpdates=${sendUpdates}`, {
     method: "DELETE",
     headers: { authorization: `Bearer ${token}`, ...(etag ? { "if-match": etag } : {}) },
   });

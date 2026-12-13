@@ -101,7 +101,7 @@ function useReadingPosition() {
   return { progress, scrollable, atEnd };
 }
 
-export type TabId = "today" | "inbox" | "capital" | "spirit" | "team" | "brains" | "repos" | "domains" | "sites" | "accounts" | "emails" | "social" | "schedule" | "scorecard" | "growth" | "loops" | "decided" | "updates" | "validators" | "memory" | "trading" | "vault" | "systems" | "succession";
+export type TabId = "today" | "inbox" | "capital" | "spirit" | "team" | "agents" | "brains" | "repos" | "domains" | "sites" | "accounts" | "aikeys" | "emails" | "social" | "schedule" | "where" | "scorecard" | "growth" | "loops" | "decided" | "updates" | "validators" | "memory" | "trading" | "vault" | "systems" | "succession";
 
 const ICONS: Record<TabId, ReactNode> = {
   today: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.5 2" />,
@@ -109,14 +109,17 @@ const ICONS: Record<TabId, ReactNode> = {
   capital: <path d="M4 20V10M10 20V5M16 20v-7M22 20V8M3 20h18" />,
   spirit: <path d="M17 3a9 9 0 11-9 15.9A9 9 0 0017 3zM19.5 14l.7 1.6 1.6.7-1.6.7-.7 1.6-.7-1.6-1.6-.7 1.6-.7z" />,
   team: <path d="M8 11a3 3 0 100-6 3 3 0 000 6zM3 20a5 5 0 0110 0M16 12a3 3 0 100-6M15 20a5 5 0 016-4" />,
+  agents: <path d="M8 11a3 3 0 100-6 3 3 0 000 6zM3 20a5 5 0 0110 0M15 14l2 2 4-4" />,
   brains: <path d="M9 4a3 3 0 00-3 3 3 3 0 00-2 5 3 3 0 002 5 3 3 0 006 1V5a3 3 0 00-3-1zM15 4a3 3 0 013 3 3 3 0 012 5 3 3 0 01-2 5 3 3 0 01-6 1" />,
   repos: <path d="M4 4h7l2 2h7v14H4zM4 9h16" />,
   domains: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />,
   sites: <path d="M3 5h18v14H3zM3 9h18M7 7h.01M10 7h.01" />,
   accounts: <path d="M8 11a4 4 0 118 0 4 4 0 01-8 0zM14 14l6 6M17 17l2-2" />,
+  aikeys: <path d="M7 14a4 4 0 100-8 4 4 0 000 8zM10.5 11.5L20 21M16 17l2-2M18 19l2-2M15 3l1 2 2 1-2 1-1 2-1-2-2-1 2-1z" />,
   emails: <path d="M3 6h18v12H3zM3 6l9 7 9-7" />,
   social: <path d="M6 9a3 3 0 100-6 3 3 0 000 6zM18 21a3 3 0 100-6 3 3 0 000 6zM18 9a3 3 0 100-6 3 3 0 000 6zM8.6 7.5l6.8 3.5M8.6 4.5l6.8-1M15.5 16.5L8.6 9" />,
   schedule: <path d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4" />,
+  where: <path d="M12 21s-7-6.5-7-12a7 7 0 0114 0c0 5.5-7 12-7 12zM12 11.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />,
   scorecard: <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />,
   growth: <path d="M3 17l6-6 4 4 8-8M15 7h6v6" />,
   loops: <path d="M4 6h11M4 12h11M4 18h7M18 5l2 2 3-3" />,
@@ -133,7 +136,7 @@ const ICONS: Record<TabId, ReactNode> = {
 /** Canon §15: Today is the default operating screen, and so the first tab. */
 const LABELS: Record<TabId, string> = {
   today: "Today", inbox: "Inbox", capital: "Capital",
-  spirit: "Spirit", team: "Team", brains: "Brains", repos: "Repos", domains: "Domains", sites: "Sites", accounts: "Accounts", emails: "Email Map", social: "Social Map", schedule: "Schedule", scorecard: "Scorecard", growth: "Growth", loops: "Open Loops", decided: "Decided for you", updates: "Updates", validators: "Validators", memory: "Memory", trading: "Trading", vault: "Vault",
+  spirit: "Spirit", team: "Team", agents: "Agents", brains: "Brains", repos: "Repos", domains: "Domains", sites: "Sites", accounts: "Accounts", aikeys: "AI keys", emails: "Email Map", social: "Social Map", schedule: "Schedule", where: "Where things live", scorecard: "Scorecard", growth: "Growth", loops: "Open Loops", decided: "Decided for you", updates: "Updates", validators: "Validators", memory: "Memory", trading: "Trading", vault: "Vault",
   systems: "Systems", succession: "Succession Book",
 };
 
@@ -150,8 +153,8 @@ export const PRIMARY_TABS: readonly TabId[] = ["today", "inbox", "capital", "spi
  * which links to both; their addresses (/?tab=memory, /?tab=trading) still open them.
  */
 export const MORE_GROUPS: readonly { label: string; tabs: readonly TabId[] }[] = [
-  { label: "People & growth", tabs: ["growth", "team", "decided", "updates", "loops"] },
-  { label: "Maps", tabs: ["brains", "repos", "domains", "sites", "accounts", "emails", "social", "schedule"] },
+  { label: "People & growth", tabs: ["growth", "team", "agents", "decided", "updates", "loops"] },
+  { label: "Maps", tabs: ["brains", "repos", "domains", "sites", "accounts", "aikeys", "emails", "social", "schedule", "where"] },
   { label: "Health", tabs: ["scorecard", "validators", "systems", "vault"] },
   { label: "Rarely", tabs: ["succession"] },
 ];

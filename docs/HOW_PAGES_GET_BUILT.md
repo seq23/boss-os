@@ -78,12 +78,12 @@ with impressions). "Engine version" is what the site's daily job runs.
 | theindustryguides.com (Industry Guides) | local-guides-citation-velocity | Search Loop, the daily new-page builder for the guide network; health gate | 13 (fixed); 10/day | Nobody | `data/search-loop/` |
 | The six guide sites: theaccidentguides.com, dentistryguides.com, neuroevalguides.com, hormonesivhair.com, uscisexam.com, memphisseniorcarehomes.com | local-guides-generator | Fill and repair only: a guide only for a topic on the velocity repo's `missing-guides.json` (1,200+ words, 2 sources), at most 5 a week; plus checks and repairs of existing guides and the lead form. New city only by hand (`add_city_request.yml`) | 5 new guides a week | Nobody | `data/search-loop/<site>/` |
 | porchandparty901.com (P&P) | p-n-p | Search Loop; rental inventory pages by hand-run (`inventory-publish.yml`) | 35 | Nobody | `data/search-loop/` |
-| horselegalguide.com (Horse, client) | horse-legal-guide-velocity | Search Loop "hidden" question pages (never in menus); published pages frozen; engine pinned v1.7.4 on purpose | 18; 3/day | Hidden pages and fixes: nobody. A hand-made new post: the owners' approval queue in `/admin/` | `data/search-loop/`, `data/search-loop/pending/`, `approvals.json` |
-| hicksconsulting.org (Hicks, client) | hicks-consulting-canonical | Search Loop; the Resources calendar (`content-publish.yml`, 08:17 CT slots written by the engine's writer); published pages frozen; engine pinned v1.7.0 | 10; 1/day | Main-site pages and their copy: Sequoia. Blog, Resources, question pages, fixes: nobody | `data/search-loop/` |
+| horselegalguide.com (Horse, client) | horse-legal-guide-velocity | Search Loop "hidden" question pages (never in menus); published pages frozen; engine v1.22.0 (5 Dec 2026) | 18; 3/day | Hidden pages and fixes: nobody. A hand-made new post: the owners' approval queue in `/admin/` | `data/search-loop/`, `data/search-loop/pending/`, `approvals.json` |
+| hicksconsulting.org (Hicks, client) | hicks-consulting-canonical | Search Loop; the Resources calendar (`content-publish.yml`, 08:17 CT slots written by the engine's writer); published pages frozen; engine v1.22.0 (5 Dec 2026) | 10; 1/day | Main-site pages and their copy: Sequoia. Blog, Resources, question pages, fixes: nobody | `data/search-loop/` |
 | detoxdenver.org (friend) | dianne-place-recovery-services | Search Loop, slow, health gate; `content_publish.yml` | 19; 3/day | Nobody | `data/search-loop/` |
 | cynthiabrowndds.com (friend) | cynthia-brown-dds-site | Search Loop, dental gate; Thursday `content-publish.yml` | 22 | Nobody | `data/search-loop/` |
 | virtualagency-os.com (WPP-llm, family) | WPP-llm | Search Loop | 28 | Nobody | `data/search-loop/` |
-| guides.time-2-read.com | dailystory | Search Loop, normal | 28 | Nobody | `data/search-loop/` |
+| guides.time-2-read.com | dailystory | Search Loop OFF (partnerships only, 4 Dec); its 23 pages stay live | 0 new | Nobody | `data/search-loop/` |
 | learn.heygetonmylevel.com | heygetonmylevel | Search Loop switched off (`mode: off`; reports only) | - | - | - |
 
 No search work at all: Shirley Brown / WHA, Top Barz, the creator studios (her rulings).
@@ -129,8 +129,8 @@ No search work at all: Shirley Brown / WHA, Top Barz, the creator studios (her r
 | Who | What |
 |---|---|
 | Runs on its own | The daily Search Loop on every site; the weekly find; checks, strengthens, undos and merges; source re-checks; IndexNow pings; the Monday audit and fix queue; the backlink calendar |
-| Noelle decides | Which topics, priority topics and seeds each site pushes; which pages to strengthen first; link requests to the libraries; which rivals get vs pages; Danielle's fix order. She reads the week reports on her Sunday run |
-| Sequoia's yes | Raising a site's cap; Hicks main-site pages and their copy; any money (none is spent: free models and free credits only) |
+| Noelle decides | Which topics, priority topics and seeds each site pushes; which pages to strengthen first; each site's page limit, up or down; A Player Mode's menu pages; link requests to the libraries; which rivals get vs pages; Danielle's fix order. She reads the week reports on her Sunday run |
+| Sequoia's yes | Hicks main-site pages and their copy; any money (none is spent: free models and free credits only) |
 | Owners' yes | Horse: a hand-made new post, through the owners' queue in `/admin/` |
 | Scooter's yes | Anything public for Top Barz (which has no search work) |
 
@@ -140,7 +140,7 @@ No search work at all: Shirley Brown / WHA, Top Barz, the creator studios (her r
 - **1 Nov 2026**: the guide generator is fill and repair only: new guides only for missing topics (5 a week),
   checks and repairs for the rest; daily new pages belong to the Industry Guides site.
 - **2 Nov 2026**: no petty validation: only safety, structure and big misses block a page; style is a note.
-- **3 Nov 2026**: distinct pages only, under a per-site cap that grows with impressions; raising it is her call.
+- **3 Nov 2026**: distinct pages only, under a per-site cap that grows with impressions (who raises it: 5 Dec, below).
 - **3 Nov 2026**: two lanes: go where we can be #1 now, not only from 10 to 1.
 - **3 Nov 2026**: Horse and Hicks published pages are frozen: never edited, merged or undone by the engine.
 - **6 Nov 2026**: no named expert reviewer checked; "last updated" dates are never a failure.
@@ -157,6 +157,13 @@ No search work at all: Shirley Brown / WHA, Top Barz, the creator studios (her r
 - **5 Dec 2026**: v1.22 short answers get one rewrite (45-55 words, no new facts) before the gate; the top
   drop reason was answers a few words short.
 - **5 Dec 2026**: first link up front on the backlink network.
+- **5 Dec 2026**: search page limits and A Player Mode's menu pages are Noelle's call, not Sequoia's (logged in
+  Decided for you; her 5 Dec ruling that Noelle asks her only about money, first emails of a new type and client sites).
+- **4 Dec 2026**: Time-2-Read grows through partnerships only, so its search loop is OFF: `mode: "off"` in
+  `search-loop.config.json` on both seq23/dailystory (guides.time-2-read.com) and seq23/heygetonmylevel. The 23
+  question pages it already published stay live (23 of 23 answered 200 on 5 Dec 2026).
+- **5 Dec 2026**: Hicks and Horse run engine v1.22.0 (their Search Loop workflows on `main`); their published
+  pages stay frozen.
 
 ## For agents: skills and commands
 
@@ -190,11 +197,10 @@ No search work at all: Shirley Brown / WHA, Top Barz, the creator studios (her r
 - **Horse: the live code still links hidden pages from existing pages** (up to 2 "Related questions"
   blocks, `scripts/search_loop/fold_question_pages.js`), against the 25 Nov SNAPSHOT. The fix is open as
   seq23/horse-legal-guide-velocity#104 (opened 5 Dec, one check failing). CONFIRMED in code; fix in flight.
-- **WKYS runs engine v1.20** (pinned to `f52b09c`), so it does not yet get the v1.21 red alert or the v1.22
-  short-answer rewrite. CONFIRMED in its workflow on `main`. Horse (v1.7.4) and Hicks (v1.7.0) are pinned
-  on purpose to keep published pages steady.
-- **guides.time-2-read.com runs the engine in normal mode**, while the 24 Nov ruling says Time-2-Read and
-  heygetonmylevel grow by partnerships only, never search; heygetonmylevel is off, this one is not, and its
-  `/llms.txt` answers 404. SUSPECTED conflict: needs one ruling.
+- **WKYS ran engine v1.20** (pinned to `f52b09c`), without the v1.21 red alert or the v1.22 short-answer
+  rewrite. Resolved the same day: its workflow on `main` now pins `a105b0f`, the v1.22.0 commit. Hicks and
+  Horse moved to v1.22.0 too (above).
+- **guides.time-2-read.com ran the engine in normal mode** against the partnerships-only ruling. Resolved the
+  same day: dailystory's `search-loop.config.json` now says `mode: "off"`, and its 23 pages stay live.
 - **ship-ready search.md said the Monday audit runs 06:00**; it runs 05:40 (launchd plist and schedule
   manifest). Corrected in the skill.

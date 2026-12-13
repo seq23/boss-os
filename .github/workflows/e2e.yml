@@ -64,6 +64,12 @@ jobs:
       - name: Install (reproducible, from package-lock)
         run: npm ci
 
+      # The runner image ships a packages.microsoft.com apt source that started answering 403
+      # (11 Dec 2026, run 48887323889): apt-get update fails and --with-deps stops. Chromium
+      # needs nothing from that source, so drop it before installing.
+      - name: Drop broken third-party apt sources
+        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft*.list /etc/apt/sources.list.d/microsoft*.sources
+
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium
 

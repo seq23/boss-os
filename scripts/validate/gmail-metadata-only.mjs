@@ -448,6 +448,23 @@ const PROSPECT_SENDERS = new Map([
  * its undo), labels created only under Tidy/, reads through Toni's read-only reader with headers and the
  * snippet, never a body, and its token read by no other file in the repository (checked below).
  */
+/**
+ * MAILBOX KEY MAKERS (owner, 11 Dec 2026: "u should be able to send from any one of our accounts"). Makes a
+ * gmail.modify key for one of her mailboxes after her own Allow click; it reads nothing but the mailbox's
+ * address, to prove the key, and sends nothing itself.
+ */
+const KEY_MAKERS = new Map([
+  ["gmail-key.mjs", {
+    why: "Makes a send key for one of her mailboxes after her Allow click; reads only the mailbox address.",
+    invariants: [
+      [(src) => (src.match(/gmail\.googleapis\.com[^"`']*/g) ?? []).every((u) => u === "gmail.googleapis.com/gmail/v1/users/me/profile"), "the only Gmail call is the profile (the mailbox address)"],
+      [(src) => !/messages\/send|\/messages|\/threads|\/drafts/.test(src), "it reads and sends no mail"],
+      [(src) => /prompt: "select_account consent"/.test(src) && /code_challenge_method: "S256"/.test(src) && /q\.get\("state"\) !== state/.test(src), "the key exists only after her consent, with PKCE and a checked state"],
+      [(src) => !src.split("\n").some((l) => /console\.\w+\(/.test(l) && /\btok\.|clientSecret|verifier|q\.get\("code"\)/.test(l)), "no token, code or secret is printed"],
+    ],
+  }],
+]);
+
 const LABEL_FILERS = new Map([
   ["inbox-tidy.mjs", {
     why: "Archives her personal inbox under Tidy/ labels, with a ledger and an undo; never deletes, trashes, sends or marks read.",
@@ -469,8 +486,12 @@ const LABEL_FILERS = new Map([
   }],
 ]);
 
-/** TIDY_GMAIL_REFRESH_TOKEN (gmail.modify) is read only by the clean-out and its grant. */
-const TIDY_TOKEN_READERS = new Set(["scripts/ops/inbox-tidy.mjs", "scripts/ops/gmail-grant-tidy.mjs", "scripts/validate/gmail-metadata-only.mjs"]);
+/**
+ * TIDY_GMAIL_REFRESH_TOKEN (gmail.modify) is read only by the clean-out and its grant.
+ * scripts/vault/cloudflare-mapping.json names it only to hold it OFF the Boss OS Worker (not_synced):
+ * the vault gate refuses to sync while any vault key is unclassified, so the name must appear there.
+ */
+const TIDY_TOKEN_READERS = new Set(["scripts/ops/inbox-tidy.mjs", "scripts/ops/gmail-grant-tidy.mjs", "scripts/validate/gmail-metadata-only.mjs", "scripts/vault/cloudflare-mapping.json"]);
 {
   const walk = (dir, out = []) => {
     for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
@@ -482,12 +503,16 @@ const TIDY_TOKEN_READERS = new Set(["scripts/ops/inbox-tidy.mjs", "scripts/ops/g
   };
   const readers = [...walk("scripts"), ...walk("src")].filter((f) => read(f).includes("TIDY_GMAIL_REFRESH_TOKEN"));
   for (const f of readers) if (!TIDY_TOKEN_READERS.has(f)) bad(`${f}: reads TIDY_GMAIL_REFRESH_TOKEN (gmail.modify). Only the inbox clean-out and its grant may.`);
+  const cfMap = JSON.parse(read("scripts/vault/cloudflare-mapping.json"));
+  if ((cfMap.secret_names ?? []).includes("TIDY_GMAIL_REFRESH_TOKEN") || !cfMap.not_synced?.TIDY_GMAIL_REFRESH_TOKEN) {
+    bad("scripts/vault/cloudflare-mapping.json: TIDY_GMAIL_REFRESH_TOKEN (gmail.modify) must sit in not_synced, never secret_names — the Boss OS Worker never holds it.");
+  }
   if (existsSync(join(ROOT, "scripts/ops/inbox-tidy.mjs")) && !readers.includes("scripts/ops/inbox-tidy.mjs")) bad("scripts/ops/inbox-tidy.mjs no longer names its token — this check is watching an empty room.");
 }
 
 for (const f of callers) {
   const src = read(`scripts/ops/${f}`);
-  const narrow = HEADER_READERS.get(f) ?? DRAFT_WRITERS.get(f) ?? PROSPECT_SENDERS.get(f) ?? LABEL_FILERS.get(f);
+  const narrow = HEADER_READERS.get(f) ?? DRAFT_WRITERS.get(f) ?? PROSPECT_SENDERS.get(f) ?? LABEL_FILERS.get(f) ?? KEY_MAKERS.get(f);
   if (narrow) {
     for (const [holds, why] of narrow.invariants) if (!holds(src)) bad(`${f}: ${why}.\n      Why it was granted: ${narrow.why}`);
     continue;
@@ -647,10 +672,10 @@ if (fail) {
   process.exit(1);
 }
 
-for (const f of [...HEADER_READERS.keys(), ...DRAFT_WRITERS.keys()]) {
+for (const f of [...HEADER_READERS.keys(), ...DRAFT_WRITERS.keys(), ...KEY_MAKERS.keys()]) {
   if (!callers.includes(f)) bad(`${f} is named as a narrow Gmail caller and no longer calls Gmail — remove the entry or restore the file.`);
 }
-const metadataOnly = callers.filter((f) => !CONTENT_EXCEPTIONS.has(f) && !HEADER_READERS.has(f) && !DRAFT_WRITERS.has(f) && !LABEL_FILERS.has(f));
+const metadataOnly = callers.filter((f) => !CONTENT_EXCEPTIONS.has(f) && !HEADER_READERS.has(f) && !DRAFT_WRITERS.has(f) && !LABEL_FILERS.has(f) && !KEY_MAKERS.has(f));
 console.log(
   `GMAIL SCAN PASSED: ${callers.length} Gmail caller(s) in scripts/ops. ` +
   `${metadataOnly.length} request headers only (${metadataOnly.join(", ")}); ` +

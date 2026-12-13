@@ -81,6 +81,19 @@ if [ -z "${NOELLE_NO_CALLS:-}" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" win
     *) say "the call check failed (the schedule carries on): $CLAIM" ;;
   esac
 fi
+# HER LAUNCH DAY (task 47; her words 11 Dec 2026: "then i can just launch her when im ready"). Her one switch is her
+# control on her Boss OS page (noelle_control: stopped while she is off). On the first tick inside her window after it
+# reads `run`, any day, she reads the spry brain's "Noelle launch day: pull this first" list and turns every line into a
+# plan item she brings to Sequoia, with one card to her (noelle-weekly.mjs launch); the mark makes it once. Off, stopped
+# or unreadable: nothing is read and the tick says why. A failed launch read leaves no mark, so the next tick retries.
+LAUNCH_MARK="$HOME/.boss-os/noelle/launch-read.json"
+if [ ! -f "$LAUNCH_MARK" ] && [ "$(node "$REPO/scripts/ops/noelle.mjs" window "$NOW")" = "OPEN" ]; then
+  LCTL="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs control) 2>/dev/null | tail -1)"
+  case "$LCTL" in
+    "CONTROL run"*) (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle-weekly.mjs launch) 2>&1 | tee -a "$LOG_DIR/launch.log" | tail -3 | while read -r l; do say "launch day: $l"; done ;;
+    *) say "launch day waits: her switch reads '${LCTL:-unread}', not run" ;;
+  esac
+fi
 if [ -z "$CALL" ]; then
   case "$DUE" in WAIT*) say "$DUE"; exit 0 ;; esac
   read -r _ SLOT KIND TRY RESUME LAST_TRY <<< "$DUE"
@@ -88,13 +101,6 @@ if [ -z "$CALL" ]; then
 fi
 RUN_LOG="$LOG_DIR/$DAY-${SLOT//:/}-$$.log"
 mkdir -p "$WORK"
-# HER WEEK (her ruling 5 Dec 2026): in weekly mode the Sunday slot is one expert run per focus business
-# (scripts/ops/noelle-weekly.mjs), not the daily sessions; its last line decides, a stop is never exit 0.
-if [ -z "$CALL" ] && [ "$KIND" = "week" ]; then
-  (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle-weekly.mjs week --date "$DAY") 2>&1 | tee -a "$RUN_LOG"; WRC="${PIPESTATUS[0]}"
-  if [ "$WRC" = 0 ]; then node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; else node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped WEEK_STOPPED "$TRY" "$WORK"; fi
-  exit "$WRC"
-fi
 NOELLE_RUN_ID="noelle-${WORK##*/}-$TRY"; NOELLE_TRY="$TRY"; export NOELLE_RUN_ID NOELLE_TRY
 
 # Every end of a started run is recorded: on this Mac (the next tick reads it) and on Boss OS.
@@ -106,6 +112,28 @@ stopped() { # <code> <line> <exit>
   echo "OUTPUT 0 (stopped: $1)"
   exit "$3"
 }
+
+# Simone's control (29 Nov 2026, the approved plan's step 7): run, paused or stopped, and a redirect note she reads
+# first. Checked BEFORE the Sunday weekly planner AND the full agent run so paused/stopped always halts both;
+# unreadable is stopped (fail closed). The broker reads it again per call.
+CONTROL="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs control "$WORK") 2>>"$RUN_LOG" | tail -1)"
+case "$CONTROL" in
+  "CONTROL run"*) ;;
+  "CONTROL paused"*|"CONTROL stopped"*) say "HELD Simone has Noelle ${CONTROL#CONTROL }; no run until she sets it back to run"; [ -n "$CALL" ] && step call-release "$WORK" "NAMED STOP [NOELLE_PAUSED] Simone has paused Noelle" >/dev/null; exit 0 ;;
+  *) stopped NOELLE_CONTROL_UNREAD "NAMED STOP [NOELLE_CONTROL_UNREAD] Simone's control for Noelle could not be read, so she does not run (fail closed)" 6 ;;
+esac
+
+# HER WEEK (5 Dec 2026 + 8 Dec 2026 full-agent restoration): on Sundays, first run the panel-reviewed weekly
+# planner (scripts/ops/noelle-weekly.mjs) to publish the week's plan to Boss OS (/noelle/plan), then fall through
+# into her full Claude Code agent loop below so she executes non-stopped items autonomously under Simone.
+if [ -z "$CALL" ] && [ "$KIND" = "week" ]; then
+  (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle-weekly.mjs week --date "$DAY") 2>&1 | tee -a "$RUN_LOG"; WRC="${PIPESTATUS[0]}"
+  if [ "$WRC" != 0 ]; then
+    node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" stopped WEEK_STOPPED "$TRY" "$WORK"
+    exit "$WRC"
+  fi
+  say "=== weekly plan published; continuing into full Claude Code agent execution ==="
+fi
 
 AI_RUN="${AI_RUN_BIN:-$HOME/bin/ai-run}"
 [ -x "$AI_RUN" ] || stopped AI_RUN_MISSING "NAMED STOP [AI_RUN_MISSING] $AI_RUN is not installed (seq-bin)" 13
@@ -126,15 +154,6 @@ CLAUDE_LOCK="$(claude_lock_args "$SETTINGS" 2>>"$RUN_LOG")" || stopped NO_PERMIS
 # No GitHub credential reaches her run (owner, 24 Nov 2026: "u do it why do u need me for any of this?"): inside her
 # sandbox git and gh are logged out. She pushes and opens PRs only through noelle-tool push-branch / open-pr (the broker).
 unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
-
-# Simone's control (29 Nov 2026, the approved plan's step 7): run, paused or stopped, and a redirect note she reads
-# first. Read before anything of hers starts; unreadable is stopped (fail closed). The broker reads it again per call.
-CONTROL="$( (cd "$REPO" && npm run --silent vault:run -- node scripts/ops/noelle.mjs control "$WORK") 2>>"$RUN_LOG" | tail -1)"
-case "$CONTROL" in
-  "CONTROL run"*) ;;
-  "CONTROL paused"*|"CONTROL stopped"*) say "HELD Simone has Noelle ${CONTROL#CONTROL }; no run until she sets it back to run"; [ -n "$CALL" ] && step call-release "$WORK" "NAMED STOP [NOELLE_PAUSED] Simone has paused Noelle" >/dev/null; exit 0 ;;
-  *) stopped NOELLE_CONTROL_UNREAD "NAMED STOP [NOELLE_CONTROL_UNREAD] Simone's control for Noelle could not be read, so she does not run (fail closed)" 6 ;;
-esac
 
 # Her broker, outside the sandbox, for this run only (the approved plan's step 4): her noelle-tool and land-after are
 # clients inside the sandbox that talk to it over one Unix socket. Started from an empty environment; stopped on exit.
@@ -186,9 +205,9 @@ RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
 # (her charter plus that business's playbook and version). A row whose lanes are all out stops there; combine
 # judges every session and finish judges the day.
 step plan "$WORK" "$MAX_TURNS" || stopped NO_PLAN "NAMED STOP [NO_PLAN] her day could not be planned; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
-# HER MODEL PLAN (draft 3, her yes 4 Dec 2026: "ok yes go with draft 3"): ai-run's brain chain, the plan's
-# high-stakes order: Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini 4 Neon XHigh -> Codex -> the capped
-# Claude API, last. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
+# THE AGENTS' ORDER (her ask 9 Dec 2026: "now they should have claude first , agy second and codex 3rd"): ai-run walks
+# chains.json's `agents` kind, the one order Simone shares: Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini
+# 4 Neon XHigh -> Codex; never a free lane, never the Claude API. Each hand-off is ai-run's own logged named stop. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
 # walls around agy, her Codex profile, each probed before it starts; her commands never see the API key.
 LANES="$REPO/scripts/ops/lib/noelle-lane"
 KICK="Do the session named at the end of your system prompt (THIS SESSION), using the owner notes, handoff, latest note and that session's playbook. Rewrite the handoff when you end."
@@ -204,7 +223,7 @@ for _ in $(seq 1 20); do
   NOELLE_SETTINGS="$SETTINGS" NOELLE_CLAUDE_ARGS="$CLAUDE_LOCK --strict-mcp-config --session-id $SID --max-turns $STURNS --agents $KEEP/agents.json --append-system-prompt-file $KEEP/$SESS/persona-full.md" \
   AI_RUN_CLAUDE_BIN="$LANES/claude.mjs" AI_RUN_AGY_BIN="$LANES/agy.mjs" AI_RUN_CODEX_BIN="$LANES/codex.mjs" \
   TMPDIR="$NTMP" CLAUDE_CODE_TMPDIR="$NHOME" ENABLE_CLAUDEAI_MCP_SERVERS=false AI_RUN_CLAUDE_MODEL="$MODEL" \
-  "$AI_RUN" --role "$ROLE" --network --cwd "$WORK" --out "$KEEP/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1
+  "$AI_RUN" --role "$ROLE" --kind agents --network --cwd "$WORK" --out "$KEEP/$SESS/session.log" -- "$KICK" >> "$RUN_LOG" 2>&1
   RC=$?
   echo "$RC" > "$KEEP/$SESS/rc"
   # Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
@@ -224,6 +243,10 @@ FINISH_MODE=""
 case "$COMBINED" in *LANES_OUT*) FINISH_MODE="lanes-out" ;; esac
 step finish "$WORK" "$SESSION_LOG" "$SLOT" "$KIND" "$FINISH_MODE" "$TRANSCRIPT"; FRC=$?
 ln -sf "$RUN_LOG" "$LOG_DIR/latest.log"
+# EVERY FINISHED RUN, ONE LINE, NEVER OVERWRITTEN (the root fix for #625's Outcome FAIL "saw 0": its check read
+# latest.log, a link the next run of any kind repoints, so a healthy day could read 0). runs.log only ever grows:
+# day, slot, kind, try, finish's exit code and her closing OUTPUT / NAMED STOP line (rc=0 is a run finish judged done).
+printf '%s %s %s try%s rc=%s %s\n' "$DAY" "$SLOT" "$([ -n "$CALL" ] && echo call || echo "$KIND")" "$TRY" "$FRC" "$(grep -h -E '^(OUTPUT|NAMED STOP)' "$RUN_LOG" | tail -1 | tr -d '\n' | cut -c1-300)" >> "$LOG_DIR/runs.log"
 [ -n "$CALL" ] && exit "$FRC"
 case "$FRC" in
   0) node "$REPO/scripts/ops/noelle.mjs" mark "$MARK" "done" "" "$TRY" "$WORK"; exit 0 ;;

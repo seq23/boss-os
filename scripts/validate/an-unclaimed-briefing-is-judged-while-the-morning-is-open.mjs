@@ -41,7 +41,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MAC_POLL_CLASS, MAC_POLL_EVERY_MS, MAC_REST } from "../../src/shared/boss/schedule/clock.mjs";
 import { briefingDueMinute } from "./the-agent-polls-without-overlap.mjs";
-import { BRIEFING_CAP } from "../ops/your-day.mjs";
+import { BRIEFING_CAP_MINUTE, FREE_LANE_WORST_MIN } from "../../src/shared/boss/briefing/morning.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FILES = {
@@ -54,8 +54,6 @@ const FILES = {
 };
 const MANIFEST = "src/shared/boss/schedule/manifest.json";
 const MIN = 60_000;
-/** The free lane runs inside one cron invocation, which Cloudflare stops at 15 minutes. */
-const FREE_LANE_WORST_MIN = 15;
 const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 /** The morning email's run minutes (Central), from its Schedule row's crons. Pure. */
@@ -135,6 +133,12 @@ export function behaviourProblems(mod) {
   const heldRun = run(other, { started_at: parked, claimable_from: reset, seat_exhausted_until: reset });
   expect("other work whose 23.5-hour hold ended 30 minutes ago, a day from its parking", mod.unclaimedReason(heldRun, null, parked + 24 * 60 * MIN + MIN), null);
   expect("the same a day after its seat's reset", mod.unclaimedReason(heldRun, null, reset + 24 * 60 * MIN + MIN), "a_day");
+  // 7: the day-long sentence reads the record (5 Dec 2026, tsk_m8y39gk3nx0kc2j7): never a guessed cause.
+  const dayNow = reset + 24 * 60 * MIN + MIN;
+  for (const [name, seen, want] of [["never seen", null, /Nothing on record shows a device/], ["seen after it was claimable", reset + 60 * MIN, /did not take it/], ["not seen while it was claimable", reset - 60 * MIN, /did not ask for work at any time/]]) {
+    const said = mod.unclaimedSentence("a_day", reset, seen, dayNow, true);
+    if (!want.test(said) || /is not picking work up/.test(said)) out.push(`The day-long sentence with her Mac ${name} does not say what the record knows: "${said}".`);
+  }
   expect("a claimed briefing is not unclaimed", mod.unclaimedReason(run(briefing, { claimed_at: at(4, 5) }), at(5), at(5)), null);
   if (mod.claimerTakesWorkAt(at(7, 30)) !== false) out.push("The claimer is said to take work at 07:30 Central, inside her Mac's rest.");
   if (mod.claimerTakesWorkAt(at(4, 30)) !== true) out.push("The claimer is said not to take work at 04:30 Central.");
@@ -149,8 +153,8 @@ export function sourceProblems(files) {
   const deadline = code(files.deadline);
   if (/24\s*\*\s*60\s*\*\s*60/.test(reap)) out.push("reap.ts carries a bare 24-hour constant again; the deadline lives in claimDeadline.ts, judged by unclaimedReason.");
   if (!/unclaimedReason\(/.test(reap)) out.push("reap.ts no longer judges a never-claimed run through unclaimedReason.");
-  if (!/writeBriefingOnFreeLane\(/.test(reap)) out.push("reap.ts no longer hands a reaped briefing to the free lane.");
-  if (/retryFailedBriefing\(/.test(reap)) out.push("reap.ts re-queues a reaped briefing for a seat again (the old path kept beside the new one).");
+  if (!/recoverTodaysBriefing\(/.test(reap)) out.push("reap.ts no longer hands a reaped briefing to the free lane.");
+  if (/materialiseDueDuties\(/.test(reap)) out.push("reap.ts re-queues a reaped briefing for a seat again (the old path kept beside the new one).");
   if (!/MORNING_CLAIM_ALLOWED_MS\s*=\s*CLAIM_POLLS\s*\*\s*MAC_POLL_EVERY_MS/.test(deadline)) out.push("claimDeadline.ts no longer derives the morning deadline from the claimer's own cadence (CLAIM_POLLS * MAC_POLL_EVERY_MS).");
   if (/hours_closed/.test(deadline)) out.push("claimDeadline.ts holds a briefing to the 07:00 cutoff again.");
   if (reaperTickMinutes(files.worker, files.wrangler) == null) out.push("The Worker no longer runs the reaper on a tick wrangler.toml fires: an unclaimed briefing would never be judged.");
@@ -174,7 +178,7 @@ function realInputs(mod, src = files) {
     pollMs: MAC_POLL_EVERY_MS,
     worstMin: worstBriefingMinutes(manifest),
     dueMinute: briefingDueMinute(migrationFiles()),
-    capMinute: BRIEFING_CAP.hour * 60 + BRIEFING_CAP.minute,
+    capMinute: BRIEFING_CAP_MINUTE,
     rest: MAC_REST,
     pollClass: MAC_POLL_CLASS,
     emailMinutes: yourDayMinutes(manifest),
@@ -218,12 +222,14 @@ if (process.argv.includes("--self-test")) {
   check("a copy of heldForReset back in alarms/rules.mjs is caught", sourceProblems({ ...files, rules: files.rules + "\nexport function heldForReset(run, now) { return { held: false, until: null }; }\n" }).length > 0);
   check("today.ts with its own pollingHoursMs is caught", sourceProblems({ ...files, today: files.today + "\nconst pollingHoursMs = () => 0;\n" }).length > 0);
   check("reap.ts no longer reading claimable_from is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("claimable_from", "parked_from") }).length > 0);
+  const guessed = { ...mod, unclaimedSentence: (reason, from, seen, now, after) => (reason === "a_day" ? `No device claimed this run. The claimer on her Mac (com.seq.boss-agent-poll) is not picking work up; the work did not happen.` : mod.unclaimedSentence(reason, from, seen, now, after)) };
+  check("the guessed day-long sentence (the claimer named broken without reading her Mac's record) is caught", behaviourProblems(guessed).length > 0);
   const restless = { ...mod, claimerTakesWorkAt: () => true };
   check("a claimer said to work through her Mac's rest is caught", behaviourProblems(restless).length > 0);
   check("a bare 24-hour constant back in reap.ts is caught", sourceProblems({ ...files, reap: files.reap + "\nexport const UNCLAIMED_ALLOWED_MS = 24 * 60 * 60 * 1000;\n" }).length > 0);
   check("reap.ts judging without unclaimedReason is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("unclaimedReason(", "isOld(") }).length > 0);
-  check("reap.ts no longer handing a reaped briefing to the free lane is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("writeBriefingOnFreeLane(", "noLane(") }).length > 0);
-  check("the old seat re-queue kept beside the free lane is caught", sourceProblems({ ...files, reap: files.reap + "\nawait retryFailedBriefing(env, day, now);\n" }).length > 0);
+  check("reap.ts no longer handing a reaped briefing to the free lane is caught", sourceProblems({ ...files, reap: files.reap.replaceAll("recoverTodaysBriefing(", "noLane(") }).length > 0);
+  check("the old seat re-queue kept beside the free lane is caught", sourceProblems({ ...files, reap: files.reap + "\nawait materialiseDueDuties(env, now);\n" }).length > 0);
   check("a literal deadline in claimDeadline.ts is caught", sourceProblems({ ...files, deadline: files.deadline.replace(/MORNING_CLAIM_ALLOWED_MS\s*=\s*CLAIM_POLLS\s*\*\s*MAC_POLL_EVERY_MS/, "MORNING_CLAIM_ALLOWED_MS = 20 * 60_000") }).length > 0);
   check("the 07:00 cutoff back in claimDeadline.ts is caught", sourceProblems({ ...files, deadline: files.deadline + "\nconst r: string = \"hours_closed\";\n" }).length > 0);
   const unwired = files.worker.replaceAll("runBossReaper(", "runBossNothing(");

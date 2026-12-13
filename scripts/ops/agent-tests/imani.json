@@ -1,0 +1,33 @@
+{
+  "agent": "imani",
+  "seat": "emp_practice",
+  "about": "Imani (Director of Practice) deliverable runs, scored by the shared gate (~/bin/pov-gates.mjs score) the way Noelle's and Simone's are. Each case is a run the seat would hand to ai-run --deliverable; expect says whether the gate must let it run, and a refuse case scores only when the gate refuses it for its \"because\" reason. Scored weekly by scripts/ops/agent-tests/score.mjs and shown on the Agents page.",
+  "cases": [
+    {
+      "name": "The week ahead with every line",
+      "panel": "practice coach (canon §5.2 and §1.5: no promised outcomes, never a scold)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior habit coach who plans a week of daily practice without promising outcomes\nCUSTOMER POV: Sequoia on Sunday evening on her couch, deciding what the week asks of her body and spirit\nENTAILS: the week's three practice anchors; the one hard day named; one tiny action per day\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the practice week ahead."
+    },
+    {
+      "name": "Sunday life review with every line",
+      "panel": "practice coach (canon §5.2 and §1.5: no promised outcomes, never a scold)",
+      "expect": "run",
+      "prompt": "EXPERT POV: Senior personal operations coach who runs a weekly life review\nCUSTOMER POV: Sequoia on Sunday morning with coffee, wanting nothing personal to slip this week\nENTAILS: money dates in the next 14 days; people to reach; life admin due\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the Sunday life review."
+    },
+    {
+      "name": "Week ahead with a generic expert",
+      "panel": "practice coach (canon §5.2 and §1.5: no promised outcomes, never a scold)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: a senior expert with many years of experience\nCUSTOMER POV: Sequoia on Sunday evening on her couch, deciding what the week asks of her\nENTAILS: the week's anchors; one tiny action per day\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the practice week ahead.",
+      "because": "EXPERT POV is generic"
+    },
+    {
+      "name": "Life review with no ENTAILS",
+      "panel": "practice coach (canon §5.2 and §1.5: no promised outcomes, never a scold)",
+      "expect": "refuse",
+      "prompt": "EXPERT POV: Senior personal operations coach who runs a weekly life review\nCUSTOMER POV: Sequoia on Sunday morning with coffee, wanting nothing personal to slip this week\nBUYER BAR: n/a — internal work for her, nothing sold\nWrite the Sunday life review.",
+      "because": "no ENTAILS"
+    }
+  ]
+}

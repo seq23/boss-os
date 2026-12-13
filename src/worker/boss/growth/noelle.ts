@@ -31,7 +31,7 @@ import { summarize } from "../../../shared/boss/growth/scoreboard.mjs";
 import { rulingsFor } from "../../../shared/boss/growth/roster.mjs";
 import { privateOnlyTerms, leaksIn, termCount } from "../../../shared/boss/growth/privacy.mjs";
 import { playbookBody } from "../../../shared/boss/growth/playbook.mjs";
-import { AI_SITES } from "../../../shared/boss/growth/aiAnswers.mjs";
+import { AI_SITES, aiCard } from "../../../shared/boss/growth/aiAnswers.mjs";
 import { readGrid, season, slotFor, missedRunLine, escalations, noticeLine, scheduleLines, zeroQueued, CHANNEL_NAMES, CHANNEL_OWNERS, LEDGER_STEP } from "../../../shared/boss/growth/noelle.mjs";
 import { appendToSection } from "../../../shared/boss/mail/morningSections.mjs";
 import { BUSINESS_MAP, findEntry } from "../../../shared/boss/businessMap.mjs";
@@ -136,6 +136,12 @@ export async function noelleContext(env: Env, now = Date.now()) {
   const { results: misses } = await db.prepare(`SELECT id, site, prompt, lane, fix_attempts, todo_key, last_missed_week, rivals, cited_sources
     FROM ai_misses WHERE fixed_week IS NULL AND site IN (SELECT value FROM json_each(?))
     ORDER BY site, last_missed_week DESC, first_missed_week LIMIT 120`).bind(JSON.stringify(Object.keys(AI_SITES))).all();
+  // The AI answers week per site as the Growth page shows it (5 Dec 2026 gems): recommended beside named and cited,
+  // per capability, the buyer-word rewrites to apply, and the open wrong-fact fixes. Unread stays "not read".
+  const { results: aiReads } = await db.prepare(`SELECT site, week, status, stop, run_at, prompts, answered, cited, mentioned, recommended, engines, extras
+    FROM ai_answer_reads WHERE read_at >= ? ORDER BY week DESC`).bind(Date.now() - 5 * 7 * 86_400_000).all<any>();
+  const { results: wrongFacts } = await db.prepare(`SELECT site, prompt, engine, claims, lane, source_domain, page_url, why, first_week, last_week
+    FROM ai_wrong_facts WHERE fixed_week IS NULL ORDER BY site, last_week DESC LIMIT 60`).all<any>();
   return {
     today, season: season(today), slot: slotFor(today), monthlyReviewDone: monthly ? month : null,
     playbooks: sessions.playbooks, playbookStops: sessions.stops,
@@ -143,6 +149,8 @@ export async function noelleContext(env: Env, now = Date.now()) {
     businesses, problems, summaries, grid: readGrid(roster, measures), linkedOpen: await linkedOpen(db, roster),
     runs: runs.slice(0, 10).map((r) => ({ day: r.day, kind: r.kind, state: r.state, stops: r.stops, line: r.line })),
     aiMisses: misses.map((miss) => ({ ...miss, rivals: parse<string[]>(miss.rivals, []), cited_sources: parse<string[]>(miss.cited_sources, []) })),
+    aiWeek: Object.keys(AI_SITES).map((host) => ({ host, ...aiCard((aiReads ?? []).filter((r: any) => r.site === host)) })),
+    aiWrongFacts: (wrongFacts ?? []).map((w: any) => ({ ...w, claims: parse<unknown[]>(w.claims, []) })),
     results: await ledgerResults(db, today, Object.fromEntries(roster.map((e: any) => [e.key, e.label]))),
   };
 }

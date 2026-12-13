@@ -1,4 +1,5 @@
 import type { Env } from "../env";
+import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { isDue, nextDueAt, type DutySchedule } from "./cadence";
@@ -77,6 +78,7 @@ export async function materialiseDueDuties(
   env: Env,
   now = Date.now(),
   only?: string,
+  dispatch?: "briefing_free_lane",
 ): Promise<MaterialiseResult> {
   const rows = only
     ? await env.DB.prepare(`SELECT * FROM standing_duties WHERE id = ?`).bind(only).all<DutyRow>()
@@ -241,6 +243,7 @@ export async function materialiseDueDuties(
      * kept in step by whoever noticed next. `admitTask` is the one path both callers use, so a task
      * a duty creates is now indistinguishable from one created by hand.
      */
+    const freeBriefing = dispatch === "briefing_free_lane" && only === "duty_exec_intel";
     let admitted;
     try {
       let input: Record<string, unknown> = duty.task_input ? (JSON.parse(duty.task_input) as Record<string, unknown>) : {};
@@ -299,7 +302,7 @@ export async function materialiseDueDuties(
       const briefing = input.spec_module === "executive_briefing";
       // WHO STARTED IT rides on the task (noticeGate.mjs startedBySystem): a duty's own run is never
       // work she asked for, so its waits and stops are the team's, not her email (13 Nov 2026).
-      input = { ...input, duty_id: duty.id };
+      input = { ...input, duty_id: duty.id, ...(freeBriefing ? { briefing_free_lane: true } : {}) };
       admitted = await admitTask(env, {
         title: duty.task_title,
         lane: duty.lane,
@@ -313,7 +316,7 @@ export async function materialiseDueDuties(
         // The briefing declares its axes; a word-match on its own prompt made the cloud rungs
         // unreachable. See BRIEFING_CLASSIFICATION.
         ...(briefing ? BRIEFING_CLASSIFICATION : {}),
-      });
+      }, freeBriefing ? { id: newId("tsk"), workerOwnsDispatch: true } : undefined);
     } catch (err) {
       skipped.push({ duty: duty.id, reason: `not_admitted: ${err instanceof Error ? err.message : String(err)}` });
       await logEvent(env.DB, {
@@ -344,6 +347,10 @@ export async function materialiseDueDuties(
       detail: { task_id: taskId, next_due_at: advanced, queued: admitted.queued, kind: admitted.classification.intakeKind },
     });
 
+    if (freeBriefing && !admitted.queued) {
+      skipped.push({ duty: duty.id, reason: "intake requires approval" });
+      continue;
+    }
     fired.push({ duty: duty.id, task_id: taskId, next_due_at: advanced });
   }
 

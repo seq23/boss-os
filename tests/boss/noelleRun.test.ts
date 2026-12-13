@@ -299,12 +299,12 @@ describe("outages end in named stops, never a quiet green", () => {
     const out = await noelleWatch(env as any, SUN, NOTHING, withNoelle("off"));
     expect(out.line).toBe("OUTPUT Noelle off on the business map; the morning line says so");
     const text = await growthText();
-    expect(text).toBe("Noelle is off — she switches Noelle on; asked every Friday. No run was expected on 2026-11-29.");
+    expect(text).toMatch(/^Noelle is off — she switches Noelle on herself.*\. No run was expected on 2026-11-29\.$/); // no date: her words 11 Dec 2026
     expect(text).not.toMatch(/did not run|has not run|NOT READ/);
   });
   it("the map as it ships (main) has Noelle off, so tonight's heartbeat writes the off line", async () => {
     await noelleWatch(env as any, NOW, NOTHING);
-    expect(await growthText()).toMatch(/^Noelle is off — .*No run was expected on /);
+    expect(await growthText()).toMatch(/^Noelle is off (until Fri 11 Dec 2026 — her launch day|— ).*No run was expected on /);
   });
   it("outage: the map has no Noelle entry, a status it does not know, or throws → NOELLE_STATE_UNREAD, never 'did not run'", async () => {
     const broken = new Proxy({}, { get() { throw new Error("map unreadable"); } });

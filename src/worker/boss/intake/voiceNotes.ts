@@ -22,7 +22,7 @@ export function withVoiceNotes(written: string, heard: VoiceNotes["heard"]): str
   return [written.trim(), ...heard.map((h) => `Voice note (${h.filename}), her words transcribed:\n${h.text}`)].filter(Boolean).join("\n\n");
 }
 
-/** The named stop for each recording that could not be heard, one line each. Pure. */
+/** Plain-English notice for each recording that could not be heard, one line each. Pure. */
 export function unheardLines(failed: VoiceNotes["failed"]): string[] {
-  return failed.map((f) => `NAMED STOP [${VOICE_NOTE_STOP}] Your voice note ${f.filename} could not be transcribed (${f.reason}), so its words are not in the work. Type what it said in a reply and it goes to the same job.`);
+  return failed.map((f) => `Your voice note (${f.filename}) couldn't be transcribed (${f.reason}), so its words aren't included yet. Reply with what it said and I'll add it to the same request.`);
 }

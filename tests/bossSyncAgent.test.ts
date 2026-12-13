@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openLocal, enqueue, syncOnce, status, backoffMs } from "../scripts/sync-agent/agent.mjs";
+import { openLocal, enqueue, syncOnce, status, backoffMs, runSeatWorkCycle } from "../scripts/sync-agent/agent.mjs";
+import { buildSeatReport, reportSeatProbes } from "../scripts/sync-agent/runner.mjs";
+import { createSeatExhaustion } from "../scripts/sync-agent/seatExhaustion.mjs";
 
 /**
  * Batch 5 — the private-side sync agent.
@@ -131,5 +133,105 @@ describe("Batch 5 — the local sync agent", () => {
     expect(backoffMs(1)).toBe(2000);
     expect(backoffMs(3)).toBe(8000);
     expect(backoffMs(30)).toBe(300_000);
+  });
+});
+
+describe("seat availability reporting from her Mac (5 Dec 2026, migration 0400)", () => {
+  it("a cycle with NO usable seat still reports to /backends/claim with no backend_id, carrying reason, until and bounded fields", async () => {
+    const now = 1_700_000_000_000;
+    const exhaustion = createSeatExhaustion({ now: () => now });
+    const spentUntil = exhaustion.mark("bk_claude_code", 2 * 3600);
+    const posted: Array<{ path: string; body: any }> = [];
+    const fetchImpl = async (url: string, init: any = {}) => {
+      const path = new URL(url).pathname;
+      const body = init.body ? JSON.parse(init.body) : {};
+      posted.push({ path, body });
+      return reply({ run: null, reason: "No usable seat was offered on this machine; seat availability was recorded." });
+    };
+
+    const longDetail = "OPENAI_API_KEY is set. " + "x".repeat(400);
+    const out = await runSeatWorkCycle({
+      origin: "https://boss.test",
+      deviceId: "dev_mac",
+      preflightResults: [
+        { backend_id: "bk_claude_code", ok: true, detail: "ok" },
+        { backend_id: "bk_codex", ok: false, detail: longDetail },
+      ],
+      exhaustion,
+      now,
+      fetchImpl: fetchImpl as any,
+    });
+
+    expect(out.claimed).toBe(false);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]!.path).toBe("/api/boss/backends/claim");
+    expect(posted[0]!.body.device_id).toBe("dev_mac");
+    expect(posted[0]!.body.backend_id).toBeUndefined();
+    expect(posted[0]!.body.seats.usable).toEqual([]);
+    expect(posted[0]!.body.seats.unusable).toHaveLength(2);
+    const claudeEntry = posted[0]!.body.seats.unusable.find((u: any) => u.backend_id === "bk_claude_code");
+    const codexEntry = posted[0]!.body.seats.unusable.find((u: any) => u.backend_id === "bk_codex");
+    expect(claudeEntry).toEqual({ backend_id: "bk_claude_code", why: "local memory holds this seat out of usage", until: spentUntil });
+    expect(codexEntry.why.length).toBe(300);
+    expect(codexEntry.until).toBeUndefined();
+  });
+
+  it("bounds until to at most 7 days ahead and derives fallback_from from the same unusable list on a normal claim", async () => {
+    const now = 1_700_000_000_000;
+    const report = buildSeatReport({
+      preflightResults: [
+        { backend_id: "bk_claude_code", ok: true, detail: "ok" },
+        { backend_id: "bk_codex", ok: true, detail: "ok" },
+      ],
+      exhaustion: { activeUntil: (id) => (id === "bk_codex" ? now + 30 * 86_400_000 : null) },
+      now,
+    });
+    expect(report.usable).toEqual(["bk_claude_code"]);
+    expect(report.unusable).toHaveLength(1);
+    expect(report.unusable[0]!.until).toBe(now + 7 * 86_400_000);
+
+    const posted: any[] = [];
+    const fetchImpl = async (_url: string, init: any = {}) => {
+      posted.push(JSON.parse(init.body));
+      return reply({ run: null });
+    };
+    await runSeatWorkCycle({
+      origin: "https://boss.test",
+      deviceId: "dev_mac",
+      preflightResults: [
+        { backend_id: "bk_claude_code", ok: true, detail: "ok" },
+        { backend_id: "bk_codex", ok: false, detail: "not signed in" },
+      ],
+      now,
+      fetchImpl: fetchImpl as any,
+    });
+    expect(posted).toHaveLength(1);
+    expect(posted[0].backend_id).toBe("bk_claude_code");
+    expect(posted[0].fallback_from).toEqual(["bk_codex"]);
+    expect(posted[0].seats).toEqual({
+      usable: ["bk_claude_code"],
+      unusable: [{ backend_id: "bk_codex", why: "not signed in" }],
+    });
+  });
+
+  it("reportSeatProbes posts live/dead seat probes to /api/boss/credentials/probe with no '@' in detail", async () => {
+    const sent: Array<{ path: string; body: any }> = [];
+    const fetchImpl = async (url: string, init: any = {}) => {
+      sent.push({ path: new URL(url).pathname, body: JSON.parse(init.body) });
+      return reply({ applied: [{ id: "cred_seat_claude_code", state: "live" }, { id: "cred_seat_codex", state: "dead" }] });
+    };
+    const res = await reportSeatProbes(
+      [
+        { backend_id: "bk_claude_code", ok: true, detail: "signed in" },
+        { backend_id: "bk_codex", ok: false, detail: "session expired for user@example.com" },
+      ],
+      { origin: "https://boss.test", fetchImpl: fetchImpl as any },
+    );
+    expect(res.posted).toBe(2);
+    expect(sent[0]!.path).toBe("/api/boss/credentials/probe");
+    expect(sent[0]!.body.probes).toEqual([
+      { id: "cred_seat_claude_code", state: "live", detail: "signed in" },
+      { id: "cred_seat_codex", state: "dead", detail: "session expired for user at example.com" },
+    ]);
   });
 });

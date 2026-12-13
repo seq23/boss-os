@@ -21,7 +21,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { plainProblems, fromLegacy, layoutEmail, layoutProblem, lineProblems, JARGON, cleanSubject, cleanText, refsIn, DECIDE_HEADING, NOTHING_TO_DECIDE, simplifyForOwner, MAX_TEXT_CHARS, KEPT_CAPITALS } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail, namesOnce, postEmployeeMail, mailGate, plainOrSimplified } from "../scripts/ops/notify.mjs";
-import { INBOX } from "../scripts/validate/email-plain.mjs";
+import { INBOX, LIVE_LINES, jargonShapes, COMMAND_CORPUS } from "../scripts/validate/email-plain.mjs";
 
 const ROOT = join(__dirname, "..");
 
@@ -55,6 +55,9 @@ const SAMPLES: Record<string, Array<{ who: string; subject: string; text: string
   ],
   "scripts/ops/noelle-weekly.mjs": [
     { who: "Simone", subject: "TEST — Noelle's week: Example App, 2 orders, 1 test", text: "TEST — Two Spanish search pages and one rival-copy test this week. Reply to push back: your words go into Example App's notes as written and steer my next run.\n\nShips next week (week of 2026-12-07)\n- search page x2: Spanish question pages on lease deposits — from Search Console: 'deposito de renta' 40 impressions\n\nTests\n- Copy Rival A's free checklist hook · win: 40 downloads from 1,000 visits · read on 2026-12-20\n\nWhere the experts disagreed\n- o1: sided with customer over channel:search — buyers search in Spanish" },
+  ],
+  "scripts/ops/pnp-photo-ask.mjs": [
+    { who: "Noelle", subject: "Porch & Party: any new porch or party photos from your camera roll?", text: "Valerie — It has been 34 days since our last real porch or party job photos. Whenever you have a minute, could you upload any recent porch or party pictures from your camera roll straight to P&P Studio?\n\nUpload link: https://pnpstudio.spryexecutiveos.com\n\nQuick reminder: no faces and no house numbers. If you have not had any jobs lately, no worries at all — we will fill in the posting calendar with AI-generated porch and party photos until the next one." },
   ],
   "scripts/ops/rest-guard.mjs": [
     { who: "Simone", subject: "12 hours with Claude today", text: "You've been at it about 12 hours today. Nothing for you to do tonight.\n\nI'm holding anything that needs a decision or a fix from you until morning, so it will be waiting when you wake up. Answers to things you asked for still arrive as usual. If something can't wait, reply here." },
@@ -689,5 +692,32 @@ describe("the Details box can sit above Decide, for one email only (Noelle's pos
     expect(laid.html.indexOf(">The two ideas<")).toBeGreaterThan(-1);
     expect(laid.html.indexOf(">The two ideas<")).toBeLessThan(laid.html.indexOf("Decide (1)"));
     expect(laid.text).not.toMatch(/^Details:/m);
+  });
+});
+
+describe("the cleaner runs to a fixed point, so its output always passes the gate (5 Dec 2026: a notices line lost to \"lane\")", () => {
+  it("every JARGON word inside snake_case comes out plain", () => {
+    for (const j of JARGON) {
+      const w = (j.sample.match(j.ban) ?? [j.sample])[0].trim().replace(/\s+/g, "_");
+      expect(lineProblems(`The run read automation_${w}_today and stopped.`), j.ban.source).toEqual([]);
+    }
+  });
+  it("every generated shape and every line dropped that day passes", () => {
+    for (const { line } of jargonShapes()) expect(lineProblems(line), line).toEqual([]);
+    for (const line of LIVE_LINES) expect(lineProblems(line), line).toEqual([]);
+    expect(cleanText(LIVE_LINES[0])).toContain("(automation job no model calls today)");
+  });
+  it("\"(#737 lands)\" reads \"(the change lands)\" and trips no PR-number problem; \"(#737)\" still goes whole", () => {
+    expect(cleanText("row reaches main (#737 lands): working")).toBe("row reaches main (the change lands): working");
+    expect(lineProblems("row reaches main (#737 lands): working")).toEqual([]);
+    expect(cleanText("Fixed it (#737).")).toBe("Fixed it.");
+  });
+  it("lower-case \"named stop\" is cleaned like the capitals", () => {
+    expect(lineProblems("the named_stop fired")).toEqual([]);
+    expect(cleanText("the named stop fired")).not.toMatch(/named stop/i);
+  });
+  it("cleaning twice changes nothing", () => {
+    const corpus = [...LIVE_LINES, ...COMMAND_CORPUS, ...jargonShapes().map((x) => x.line), ...JARGON.map((j) => j.sample), "PLEASE READ THIS NOTE NOW", "Mac disk: 15 GB free at 14:05 UTC (PR #112)."];
+    for (const x of corpus) expect(cleanText(cleanText(x)), x).toBe(cleanText(x));
   });
 });

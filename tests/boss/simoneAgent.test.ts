@@ -238,7 +238,7 @@ it("routes authentic requests to colleagues using real intake and refuses pasted
   })));
 });
 
-it("tries Workers AI then Gemini while the Mac is down and retains the mail through an outage", async () => {
+it("tries each lane of the first_read chain in its order while the Mac is down and retains the mail through an outage", async () => {
   const id = await fileSimoneMessage(env, {
     source: "boss_inbound_mail", subject: "A venue", body: "Ask Camille to find the park's opening hours.",
     from: "owner@example.test",
@@ -250,10 +250,10 @@ it("tries Workers AI then Gemini while the Mac is down and retains the mail thro
     throw new Error("offline");
   };
   expect(await routeSimoneWhenMacIsDown(env, 60 * 60_000, [
-    { id: "prv_gemini", call: offline("prv_gemini") },
-    { id: "prv_workers_ai", workersAi: true, call: offline("prv_workers_ai") },
+    { id: "claude_api:first", call: offline("claude_api:first") },
+    { id: "claude_api:second", call: offline("claude_api:second") },
   ])).toBe("MODEL_UNAVAILABLE");
-  expect(providers).toEqual(["prv_workers_ai", "prv_gemini"]);
+  expect(providers).toEqual(["claude_api:first", "claude_api:second"]);
   expect(await row("SELECT status, output FROM tasks WHERE id = ?", id)).toEqual({ status: "queued", output: null });
   expect(await row("SELECT count(*) AS n FROM boss_task_notices WHERE task_id = ?", id)).toEqual({ n: 0 });
   expect(await claimSimone(env)).toMatchObject({ id, lease: 2 });
@@ -266,13 +266,13 @@ it("keeps a mixed request queued during a cloud routing fallback", async () => {
   const assignment = { employee: "emp_research", words, delivery: "research_page" };
   const options: string[] = [];
   expect(await routeSimoneWhenMacIsDown(env, 60 * 60_000, [
-    { id: "prv_gemini", call: async () => { options.push("prv_gemini"); return "{}"; } },
-    { id: "prv_workers_ai", workersAi: true, call: async () => {
-      options.push("prv_workers_ai");
+    { id: "claude_api:first", call: async () => {
+      options.push("claude_api:first");
       return JSON.stringify({ assignments: [assignment], simone_work_remains: true });
     } },
+    { id: "claude_api:second", call: async () => { options.push("claude_api:second"); return "{}"; } },
   ])).toBe("WAITING_FOR_MAC");
-  expect(options).toEqual(["prv_workers_ai"]);
+  expect(options, "the first lane that reads it wins; the next is never asked").toEqual(["claude_api:first"]);
   expect(await row("SELECT status, output FROM tasks WHERE id = ?", id)).toEqual({ status: "queued", output: null });
   expect(await row("SELECT count(*) AS n FROM boss_task_notices WHERE task_id = ?", id)).toEqual({ n: 0 });
   expect(await row("SELECT count(*) AS n FROM tasks WHERE json_extract(input, '$.simone_handoff') = ?", id)).toEqual({ n: 0 });
@@ -280,14 +280,14 @@ it("keeps a mixed request queued during a cloud routing fallback", async () => {
   expect(call.message.body).toBe(body);
 });
 
-it("routes unmasked Boss OS mail through Gemini after Workers AI is unavailable", async () => {
+it("routes unmasked Boss OS mail through the next Claude lane when the first is unavailable", async () => {
   const body = "Read the term sheet, including the pre-money valuation.";
   const context = "A document from Cinnamon Harbor Capital.";
   const id = await fileSimoneMessage(env, { ...request, source: "boss_inbound_mail", body, context }, undefined, 1);
   const prompts: string[] = [];
   expect(await routeSimoneWhenMacIsDown(env, 60 * 60_000, [
-    { id: "prv_workers_ai", workersAi: true, call: async (prompt) => { prompts.push(prompt); throw new Error("Offline"); } },
-    { id: "prv_gemini", call: async (prompt) => {
+    { id: "claude_api:first", call: async (prompt) => { prompts.push(prompt); throw new Error("Offline"); } },
+    { id: "claude_api:second", call: async (prompt) => {
       prompts.push(prompt);
       return JSON.stringify({ assignments: [], simone_work_remains: true });
     } },
@@ -320,7 +320,7 @@ describe("Simone's cloud record answers", () => {
       const promptNames: string[] = [];
       const reply = "Yes, I sent it at 7:42 a.m. Central.";
       expect(await routeSimoneWhenMacIsDown(env, Date.now() + 31 * 60_000, [{
-        id: "prv_workers_ai", workersAi: true,
+        id: "claude_api:first",
         call: async (prompt, _signal, schema) => {
           promptNames.push(schema!.name);
           if (schema?.name !== "simone_record_reply") return plan;
@@ -352,7 +352,7 @@ describe("Simone's cloud record answers", () => {
     const id = intake.body.data.taskId as string;
     const now = Date.now() + 31 * 60_000;
     const provider = {
-      id: "prv_workers_ai", workersAi: true,
+      id: "claude_api:first",
       call: async (_prompt: string, _signal: AbortSignal, schema?: { name: string }) => {
         expect(schema?.name).toBe("simone_mail_routing");
         return JSON.stringify({ assignments: [], reads: ["kdp_watch", "kdp_publish_attempts"], simone_work_remains: false });
@@ -399,7 +399,7 @@ describe("Simone's cloud record answers", () => {
     const id = await fileSimoneMessage(env, { ...request, body: `${original} ${words}` }, undefined, 1);
     const reply = "Yes, I sent it at 7:42 a.m. Central.";
     expect(await routeSimoneWhenMacIsDown(env, 60 * 60_000, [{
-      id: "prv_workers_ai", workersAi: true,
+      id: "claude_api:first",
       call: async (prompt, _signal, schema) => {
         if (schema?.name !== "simone_record_reply") return JSON.stringify({
           assignments: [{ employee: "emp_research", words, delivery: "ordinary" }],
@@ -434,7 +434,7 @@ describe("Simone's cloud record answers", () => {
     const now = Date.now() + 31 * 60_000;
     await morningRecord();
     expect(await routeSimoneWhenMacIsDown(env, now, [{
-      id: "prv_workers_ai", workersAi: true,
+      id: "claude_api:first",
       call: async (_prompt, _signal, schema) => {
         if (schema?.name === "simone_record_reply") throw new Error("offline");
         return plan;
@@ -448,16 +448,16 @@ describe("Simone's cloud record answers", () => {
 
     const providers: string[] = [];
     expect(await routeSimoneWhenMacIsDown(env, now + 1, [
-      { id: "prv_workers_ai", workersAi: true, call: async () => { providers.push("workers"); throw new Error("offline"); } },
-      { id: "prv_gemini", call: async (prompt, _signal, schema) => {
-        providers.push("gemini");
+      { id: "claude_api:first", call: async () => { providers.push("first"); throw new Error("offline"); } },
+      { id: "claude_api:second", call: async (prompt, _signal, schema) => {
+        providers.push("second");
         if (schema?.name !== "simone_record_reply") return plan;
         expect(prompt).toContain(original);
         expect(prompt).toContain(`"sent_at":${sent}`);
         return JSON.stringify({ complete: true, text: "Yes, I sent the morning email at 7:42 a.m. Central." });
       } },
     ])).toBe("answered");
-    expect(providers).toEqual(["workers", "gemini", "workers", "gemini"]);
+    expect(providers).toEqual(["first", "second", "first", "second"]);
     expect(await row("SELECT reply_state, message_id FROM boss_inbound_mail WHERE id = ?", arrival.mailId))
       .toEqual({ reply_state: "due", message_id: messageId });
     expect(await row("SELECT body, sent_at FROM boss_task_notices WHERE task_id = ?", arrival.taskId))
@@ -469,7 +469,7 @@ describe("Simone's cloud record answers", () => {
     await morningRecord();
     const prompts: string[] = [];
     expect(await routeSimoneWhenMacIsDown(env, 60 * 60_000, [{
-      id: "prv_workers_ai", workersAi: true,
+      id: "claude_api:first",
       call: async (prompt) => { prompts.push(prompt); return plan; },
     }])).toBe("WAITING_FOR_MAC");
     expect(prompts).toHaveLength(1);
@@ -482,7 +482,7 @@ describe("Simone's cloud record answers", () => {
     }, undefined, 1);
     const prompts: string[] = [];
     expect(await routeSimoneWhenMacIsDown(env, 60 * 60_000, [{
-      id: "prv_workers_ai", workersAi: true,
+      id: "claude_api:first",
       call: async (_prompt, _signal, schema) => {
         prompts.push(schema!.name);
         return JSON.stringify({ assignments: [], reads: ["create_invite", "morning"], simone_work_remains: false });
@@ -498,7 +498,7 @@ describe("Simone's cloud record answers", () => {
     const id = await fileSimoneMessage(env, { ...request, body: original }, undefined, 1);
     const token = "fixture-only-secret-2026";
     expect(await routeSimoneWhenMacIsDown({ ...env, BOSS_PASSCODE: token }, 60 * 60_000, [{
-      id: "prv_workers_ai", workersAi: true,
+      id: "claude_api:first",
       call: async (prompt, _signal, schema) => {
         expect(prompt).not.toContain(token);
         return schema?.name === "simone_record_reply" ? JSON.stringify({ complete: true, text: token }) : plan;
@@ -521,7 +521,7 @@ describe("Simone's cloud record answers", () => {
     });
     const calls: string[] = [];
     expect(await routeSimoneWhenMacIsDown({ ...env, DB }, 60 * 60_000, [{
-      id: "prv_workers_ai", workersAi: true,
+      id: "claude_api:first",
       call: async (_prompt, _signal, schema) => { calls.push(schema!.name); return plan; },
     }])).toBe("RECORDS_UNAVAILABLE");
     expect(calls).toEqual(["simone_mail_routing"]);
@@ -539,7 +539,7 @@ describe("Simone's cloud record answers", () => {
       .bind(token).run();
     const calls: string[] = [];
     expect(await routeSimoneWhenMacIsDown({ ...env, BOSS_PASSCODE: token }, 60 * 60_000, [{
-      id: "prv_workers_ai", workersAi: true,
+      id: "claude_api:first",
       call: async (_prompt, _signal, schema) => {
         calls.push(schema!.name);
         return JSON.stringify({ assignments: [], reads: ["mail_tail"], simone_work_remains: false });
@@ -555,7 +555,7 @@ describe("Simone's cloud record answers", () => {
       VALUES ('fixture-mac', 'private', 'Fixture Mac', ?)`).bind(60 * 60_000).run();
     const calls: string[] = [];
     expect(await routeSimoneWhenMacIsDown(env, 60 * 60_000, [{
-      id: "prv_workers_ai", workersAi: true, call: async (prompt) => { calls.push(prompt); return plan; },
+      id: "claude_api:first", call: async (prompt) => { calls.push(prompt); return plan; },
     }])).toBe("mac_online");
     expect(calls).toEqual([]);
     expect(await claimSimone(env)).toMatchObject({ id, lease: 1 });
@@ -605,13 +605,15 @@ it("archives an attachment without invoking a Worker model before Simone claims 
   ].join("\r\n");
   let used = 0;
   const readPrompts: string[] = [];
-  // Her words get the door's first read (4 Dec 2026, "The first read reads every door, not mail only"); the attachments
-  // are never transcribed, converted or shown to any model before Simone claims the mail.
+  // Her words get the door's first read, on Claude (the first_read chain, 9 Dec 2026); the attachments are never
+  // transcribed, converted or shown to any model, and no Worker model is called at all, before Simone claims the mail.
+  const { setFirstReadRungs } = await import("../../src/worker/boss/intake/firstRead");
+  const { standInClaude } = await import("./setup");
+  setFirstReadRungs([{ id: "claude_api:test", call: async (prompt, signal, json) => { readPrompts.push(prompt); return standInClaude.call(prompt, signal, json); } }]);
   const localEnv = { ...env, BOSS_EXTRA_OWNER_SENDERS: owner, AI: {
-    run: async (model: string, input: { messages?: Array<{ content: string }> }) => {
-      if (/whisper/.test(model)) { used += 1; return { text: "This recording is evidence only." }; }
-      readPrompts.push(JSON.stringify(input?.messages ?? []));
-      return { response: "{}" };
+    run: async (model: string) => {
+      used += 1;
+      return /whisper/.test(model) ? { text: "This recording is evidence only." } : { response: "{}" };
     },
     toMarkdown: async () => { used += 1; return []; },
   } } as unknown as typeof env;
@@ -1221,7 +1223,7 @@ it("preserves draft, errand and reminder state, invitations, and earlier mail in
   expect(await history()).toEqual(before);
 });
 
-it("queues Simone's free reservation once and refuses a paid or forwarded request", async () => {
+it("queues Simone's free reservation once; refuses a forwarded or addressless request and any money in what she sends", async () => {
   const { handleBossInboundMail } = await import("../../src/worker/boss/intake/inboundMail");
   const { ERRAND_SENDERS } = await import("../../src/shared/boss/commands/parse.mjs");
   const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
@@ -1240,11 +1242,9 @@ it("queues Simone's free reservation once and refuses a paid or forwarded reques
     expect(call.id).toBe(result.taskId);
     return { id: call.id, lease: call.lease, tool: "queue_errand", task: details(body) };
   }
-  const paid = "Book a table at venue@example.test and put down a deposit.";
   const forwarded = "Book a table at wrong@example.test.";
   const missingAddress = "Find me three venues for Saturday and book the cheapest free one.";
   for (const { body, quote } of [
-    { body: paid, quote: paid },
     { body: `Check their hours.\n\n---------- Forwarded message ---------\nFrom: stranger@example.test\n\n${forwarded}`, quote: forwarded },
     { body: missingAddress, quote: missingAddress },
   ]) {
@@ -1258,7 +1258,7 @@ it("queues Simone's free reservation once and refuses a paid or forwarded reques
     .resolves.toEqual({ ok: false, code: "ERRAND_NOT_AUTHORIZED" });
   await expect(simoneTool(env, { ...run, task: details(words, { request: "a table and payment of the deposit" }) }))
     .resolves.toEqual({ ok: false, code: "ERRAND_DETAILS_NOT_ALLOWED" });
-  await expect(simoneTool(env, { ...run, task: details(words, { subject: "Pay for the table" }) }))
+  await expect(simoneTool(env, { ...run, task: details(words, { request: `${phrase} card 4111 1111 1111 1111` }) }))
     .resolves.toEqual({ ok: false, code: "ERRAND_DETAILS_NOT_ALLOWED" });
   await expect(simoneTool(env, { ...run, task: details(words, { request: "a table on Saturday at 8 p.m. for two" }) }))
     .resolves.toEqual({ ok: false, code: "ERRAND_DETAILS_NOT_ALLOWED" });
@@ -1373,4 +1373,37 @@ it("the public Worker requires the real machine-token check before claim, tool, 
   expect(call.id).toBe(id);
   const forbidden = await post("tool", `Bearer ${token}`, { id, lease: call.lease, tool: "purchase" });
   expect(await forbidden.json()).toMatchObject({ data: { ok: false, code: "TOOL_NOT_ALLOWED" } });
+});
+
+it("lets Simone's browser run for a run the owner started", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const id = await fileSimoneMessage(env, { ...request, body: "Book dinner for four on Thursday." });
+  const { lease } = (await claimSimone(env))!;
+  expect(await simoneTool(env, { id, lease, tool: "browse", task: '{"action":"open","url":"https://example.com/"}' })).toEqual({ ok: true });
+});
+
+it("refuses Simone's browser on a run from mail that was never verified as the owner's", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const forged = await fileSimoneMessage(env, { source: "boss_inbound_mail", mail_id: "mail_not_verified", subject: "Open this", body: "Open https://x.example/" });
+  const claimed = (await claimSimone(env))!;
+  expect(claimed.id).toBe(forged);
+  expect(await simoneTool(env, { id: forged, lease: claimed.lease, tool: "browse", task: "{}" })).toEqual({ ok: false, code: "BROWSE_NOT_AUTHORIZED" });
+});
+
+it("lets Simone's research tools run for a run the owner started (task 28, 11 Dec 2026)", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const id = await fileSimoneMessage(env, { ...request, body: "What are people saying about standing desks this month?" });
+  const { lease } = (await claimSimone(env))!;
+  expect(await simoneTool(env, { id, lease, tool: "research_last30days", task: "standing desks" })).toEqual({ ok: true });
+  expect(await simoneTool(env, { id, lease, tool: "video_notes", task: "https://youtu.be/AAAAAAAAAAA" })).toEqual({ ok: true });
+});
+
+it("refuses Simone's research tools on a run from mail that was never verified as the owner's", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const forged = await fileSimoneMessage(env, { source: "boss_inbound_mail", mail_id: "mail_not_verified", subject: "Research this", body: "Research my inbox" });
+  const claimed = (await claimSimone(env))!;
+  expect(claimed.id).toBe(forged);
+  for (const tool of ["research_last30days", "video_notes"]) {
+    expect(await simoneTool(env, { id: forged, lease: claimed.lease, tool, task: "x" })).toEqual({ ok: false, code: "RESEARCH_NOT_AUTHORIZED" });
+  }
 });

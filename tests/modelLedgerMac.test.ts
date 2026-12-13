@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { aiRunRows, macLedger } from "../scripts/ops/lib/model-ledger.mjs";
 import { creditGate, isCreditChild, withoutKeyAtCap } from "../scripts/vault/credit-gate.mjs";
-import { aiRunLineLane, capDecision, ledgerMonth, weeklyUsageLine } from "../src/shared/models/ledger.mjs";
+import { CAP_DOLLARS_SETTINGS, aiRunLineLane, capDecision, capFromSetting, ledgerMonth, poolDecision, weeklyUsageLine } from "../src/shared/models/ledger.mjs";
 
 const NOW = Date.parse("2026-12-10T18:00:00Z");
 const LOG = [
@@ -49,6 +49,16 @@ describe("the cap's rules", () => {
     expect(capDecision({ totalCents: null, enforced: false })).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
     expect(capDecision({ totalCents: 15000, enforced: true }).warn).toBe(true);
     expect(capDecision({ totalCents: 14999, enforced: true }).warn).toBe(false);
+  });
+
+  it("her budget is a setting: \"300\" moves the stop to $300 and the warn to $250; a typo falls back to the default, never higher", () => {
+    expect(capFromSetting("300")).toEqual({ stopCents: 30000, warnCents: 25000, capFrom: "setting" });
+    for (const bad of [null, undefined, "", "abc", "0", "-5", "5000"]) expect(capFromSetting(bad).capFrom).toBe("default");
+    const cap = capFromSetting("300");
+    expect(capDecision({ totalCents: 29999, enforced: true, ...cap }).allow).toBe(true);
+    expect(capDecision({ totalCents: 30000, enforced: true, ...cap })).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
+    expect(capDecision({ totalCents: 25000, enforced: true, ...cap }).warn).toBe(true);
+    expect(capDecision({ totalCents: 24999, enforced: true, ...cap }).warn).toBe(false);
   });
 
   it("the month is the credit month: it starts at 00:00 Central on the 27th, through both clock changes and the year's end", () => {
@@ -216,5 +226,131 @@ describe("the vault's credit gate", () => {
     expect(run.indexOf("delete secrets.ANTHROPIC_API_KEY")).toBeGreaterThan(0);
     expect(run.indexOf("delete secrets.ANTHROPIC_API_KEY")).toBeLessThan(spawnAt);
     expect(run.indexOf("delete process.env.ANTHROPIC_API_KEY")).toBeLessThan(spawnAt);
+  });
+});
+
+describe("the two-key pool's rules (her ask 9 Dec 2026: her own $200 key and West Peek's $100 key)", () => {
+  const d = (key: string, totalCents: number | null, creditOut = false) => capDecision({ totalCents, enforced: true, key, creditOut });
+
+  it("each key stops at its own cap: hers at $200, West Peek's at $100; out of credit stops either, switch or no switch", () => {
+    expect(d("westpeek", 9999)).toMatchObject({ allow: true, key: "westpeek" });
+    expect(d("westpeek", 10000)).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP" });
+    expect(d("seq", 10000)).toMatchObject({ allow: true });
+    expect(capDecision({ totalCents: 0, enforced: false, key: "westpeek", creditOut: true })).toMatchObject({ allow: false, stop: "CLAUDE_API_CREDIT_OUT" });
+    expect(() => capDecision({ totalCents: 0, enforced: true, key: "free" })).toThrow(/UNKNOWN_KEY/);
+  });
+
+  it("Boss OS uses her key, and at its stop is refused: the West Peek key is never chosen for it", () => {
+    expect(poolDecision({ scope: "boss-os", decisions: { seq: d("seq", 0), westpeek: d("westpeek", 0) } })).toMatchObject({ allow: true, key: "seq", failover: null });
+    const full = poolDecision({ scope: "boss-os", decisions: { seq: d("seq", 20000), westpeek: d("westpeek", 0) } });
+    expect(full).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP", unreachable: ["westpeek"] });
+    expect(full.line).toMatch(/CLAUDE_API_KEY_UNREACHABLE/);
+  });
+
+  it("West Peek uses its key first, then hers as a named failover (cap, credit-out or unread), and refuses when both are off", () => {
+    expect(poolDecision({ scope: "west-peek", decisions: { westpeek: d("westpeek", 0), seq: d("seq", 0) } })).toMatchObject({ allow: true, key: "westpeek", stop: null });
+    for (const [off, why] of [[d("westpeek", 10000), "CLAUDE_API_CAP"], [d("westpeek", 0, true), "CLAUDE_API_CREDIT_OUT"], [d("westpeek", null), "CLAUDE_API_LEDGER_UNREAD"]] as const) {
+      const p = poolDecision({ scope: "west-peek", decisions: { westpeek: off, seq: d("seq", 0) } });
+      expect(p).toMatchObject({ allow: true, key: "seq", stop: "CLAUDE_API_KEY_FAILOVER", failover: { from: "westpeek", to: "seq", why } });
+      expect(p.line).toMatch(/^NAMED STOP \[CLAUDE_API_KEY_FAILOVER\]/);
+    }
+    expect(poolDecision({ scope: "west-peek", decisions: { westpeek: d("westpeek", 10000), seq: d("seq", 20000) } })).toMatchObject({ allow: false, key: null, stop: "CLAUDE_API_CAP" });
+    // A key with no decision is unread, never allowed; an unknown scope never borrows another's order.
+    expect(poolDecision({ scope: "west-peek", decisions: {} })).toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD" });
+    expect(poolDecision({ scope: "everyone", decisions: { seq: d("seq", 0) } })).toMatchObject({ allow: false, stop: "CLAUDE_API_UNKNOWN_SCOPE" });
+  });
+
+  it("each key has its own month (hers from the 27th, West Peek's from the 9th, in Central) and its own budget setting", () => {
+    expect(ledgerMonth(Date.parse("2026-12-09T05:59:00Z"), "westpeek")).toBe("2026-11");
+    expect(ledgerMonth(Date.parse("2026-12-09T06:00:00Z"), "westpeek")).toBe("2026-12");
+    expect(ledgerMonth(Date.parse("2026-12-09T06:00:00Z"), "seq")).toBe("2026-11");
+    expect(ledgerMonth(Date.parse("2027-01-09T06:00:00Z"), "westpeek")).toBe("2027-01");
+    expect(ledgerMonth(Date.parse("2027-01-09T05:59:00Z"), "westpeek")).toBe("2026-12");
+    expect(CAP_DOLLARS_SETTINGS).toEqual({ claude_api_cap_dollars: "seq", claude_api_cap_dollars_westpeek: "westpeek" });
+    expect(capFromSetting("80", "westpeek")).toEqual({ stopCents: 8000, warnCents: 5500, capFrom: "setting" });
+    // West Peek's budget can never be set past its $100 credit.
+    expect(capFromSetting("150", "westpeek").capFrom).toBe("default");
+  });
+
+  it("the Mac takes Boss OS's no (a key out of credit) even when its own count says yes, online and offline", async () => {
+    const api = { get: vi.fn(async () => ({ month: ledgerMonth(NOW), totalCents: 10, enforced: false, creditOut: true, allow: false, stop: "CLAUDE_API_CREDIT_OUT", line: "NAMED STOP [CLAUDE_API_CREDIT_OUT] out" })), post: vi.fn(async () => ({})) };
+    expect(await macLedger({}, { api, paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CREDIT_OUT" });
+    expect(await macLedger({}, { api: down, paths, now: () => NOW + 60_000 }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CREDIT_OUT", from: "last-known" });
+    // Any other no from Boss OS (a pool stop the Mac's own count cannot see) stands too.
+    const pool = { get: vi.fn(async () => ({ month: ledgerMonth(NOW), totalCents: 10, enforced: true, allow: false, stop: "CLAUDE_API_KEY_UNREACHABLE", line: "NAMED STOP [CLAUDE_API_KEY_UNREACHABLE] x" })), post: vi.fn(async () => ({})) };
+    expect(await macLedger({}, { api: pool, paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_KEY_UNREACHABLE" });
+    // A no that names no stop is still a no.
+    const bare = { get: vi.fn(async () => ({ month: ledgerMonth(NOW), totalCents: 10, enforced: true, allow: false })), post: vi.fn(async () => ({})) };
+    expect(await macLedger({}, { api: bare, paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_REFUSED" });
+    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW, month: ledgerMonth(NOW), totalCents: 10, enforced: false, creditOut: true } }));
+    // And no other vault child gets the key while it is out of credit, switch or no switch.
+    const env = { ANTHROPIC_API_KEY: "sk-test", BOSS_MODEL_LEDGER_DIR: dir };
+    expect((await withoutKeyAtCap(env, NOW)).ANTHROPIC_API_KEY).toBeUndefined();
+  });
+});
+
+// This suite is also run from the immutable published snapshot by model-ledger-proof.mjs.
+describe("configured Mac limits", () => {
+  const configured = (totalCents: number, stopCents = 30000, warnCents = 25000) => ({
+    get: async () => ({ month: ledgerMonth(NOW), totalCents, enforced: true, stopCents, warnCents }),
+    post: async () => ({}),
+  });
+  it("lower stop", async () => {
+    expect(await macLedger({}, { api: configured(10000, 10000, 5000), paths, now: () => NOW }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_CAP", from: "boss-os" });
+  });
+  it("higher stop", async () => {
+    for (const [total, allow] of [[20000, true], [29999, true], [30000, false]] as const) {
+      expect(await macLedger({}, { api: configured(total), paths, now: () => NOW }).gate()).toMatchObject({ allow, from: "boss-os" });
+    }
+  });
+  it("warn boundaries", async () => {
+    for (const [total, warn] of [[24999, false], [25000, true]] as const) {
+      expect(await macLedger({}, { api: configured(total), paths, now: () => NOW }).gate()).toMatchObject({ allow: true, warn });
+    }
+  });
+  it("cached stop and warn", async () => {
+    for (const [total, stop, warn, allow, warned] of [
+      [9999, 10000, 5000, true, true], [10000, 10000, 5000, false, true],
+      [24999, 30000, 25000, true, false], [25000, 30000, 25000, true, true], [30000, 30000, 25000, false, true],
+    ] as const) {
+      await macLedger({}, { api: configured(total, stop, warn), paths, now: () => NOW }).gate();
+      expect(await macLedger({}, { api: down, paths, now: () => NOW + 60000 }).gate())
+        .toMatchObject({ allow, warn: warned, from: "last-known" });
+    }
+  });
+  it("pending costs after failed sync", async () => {
+    const api = { ...configured(9800, 10000, 5000), post: down.post };
+    const ledger = macLedger({}, { api, paths, now: () => NOW });
+    await ledger.spend({ source: "synthetic-proof", cents: 100, at: NOW });
+    writeFileSync(paths.aiRunLog, "2026-12-10T12:00:00-0600\tengine=claude-credit\tcaller=test\texit=0\tcost_usd=1\n");
+    expect(await ledger.gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CAP", from: "boss-os" });
+    expect(await macLedger({}, { api: down, paths, now: () => NOW + 60000 }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_CAP", from: "last-known" });
+    expect(existsSync(paths.queue)).toBe(true);
+  });
+  it("stale cache", async () => {
+    await macLedger({}, { api: configured(10), paths, now: () => NOW }).gate();
+    expect(await macLedger({}, { api: down, paths, now: () => NOW + 6 * 3600000 + 1 }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD", from: "none" });
+  });
+  it("absent cache", async () => {
+    expect(await macLedger({}, { api: down, paths, now: () => NOW }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD", from: "none" });
+  });
+  it("unreadable cache", async () => {
+    writeFileSync(paths.state, "invalid JSON");
+    expect(await macLedger({}, { api: down, paths, now: () => NOW }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD", from: "none" });
+  });
+  it("wrong month cache", async () => {
+    writeFileSync(paths.state, JSON.stringify({ gate: { at: NOW, month: "2025-01", totalCents: 0, enforced: true, stopCents: 30000, warnCents: 25000 } }));
+    expect(await macLedger({}, { api: down, paths, now: () => NOW }).gate())
+      .toMatchObject({ allow: false, stop: "CLAUDE_API_LEDGER_UNREAD", from: "none" });
+  });
+  it("credit out overrides configured allowance", async () => {
+    const api = { ...configured(0), get: async () => ({ ...(await configured(0).get()), creditOut: true }) };
+    expect(await macLedger({}, { api, paths, now: () => NOW }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CREDIT_OUT" });
+    expect(await macLedger({}, { api: down, paths, now: () => NOW + 60000 }).gate()).toMatchObject({ allow: false, stop: "CLAUDE_API_CREDIT_OUT" });
   });
 });

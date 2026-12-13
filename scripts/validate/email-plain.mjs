@@ -15,12 +15,20 @@
  *   3. THE GATE IS WIRED WHERE MAIL LEAVES. `postEmployeeMail` holds before it posts; the Worker's
  *      `plainReply` holds too; the folded senders (Zora, Toni's routine risk, the tail) send nothing;
  *      a stopped notice re-checks its task first.
+ *   4. THE CLEANER'S OUTPUT ALWAYS PASSES THE GATE (5 Dec 2026: "automation_lane" came out as the bare
+ *      word "lane" and a notices line was dropped). Generated from the one JARGON list: every banned
+ *      word in every shape the cleaner itself can make, plus the three real lines dropped that day.
  * Rule 0: zero fixtures examined hard-fails. `--self-test` breaks each check and proves it goes red.
+ *
+ * `--live-sections` (read-only, her Mac, never CI): every line of her real morning section files,
+ * and today's told archives, through the same check the morning email applies. Exit 1 names each line
+ * the email would lose; no section directory is one line and exit 0.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { plainProblems, layoutProblem, layoutEmail, fromLegacy, JARGON, lineProblems, MAX_TEXT_CHARS } from "../../src/shared/boss/mail/plain.mjs";
+import { plainProblems, layoutProblem, layoutEmail, fromLegacy, JARGON, lineProblems, cleanText, MAX_TEXT_CHARS } from "../../src/shared/boss/mail/plain.mjs";
+import { morningDir, readMorningSections } from "../../src/shared/boss/mail/morning.mjs";
 import { buildDay, briefingDecision } from "../ops/your-day.mjs";
 import { stoppedEmail, stillStopped, mergeNotices } from "../ops/task-notices.mjs";
 import { planRisk } from "../ops/risk-watch.mjs";
@@ -62,6 +70,78 @@ export const COMMAND_CORPUS = [
   "See [--self-test] in the docs.",
   "Run --self-test to check it.",
 ];
+
+/**
+ * EVERY JARGON WORD, IN EVERY SHAPE THE CLEANER CAN MAKE (5 Dec 2026). Generated from the one JARGON
+ * list, so a word added there is proven here with no second list to forget: inside snake_case (which
+ * the cleaner turns into bare words late), in parentheses, capitalised, upper-cased and lower-cased.
+ */
+export function jargonShapes(jargon = JARGON) {
+  const out = [];
+  for (const j of jargon) {
+    const w = (j.sample.match(j.ban) ?? [j.sample])[0].trim();
+    out.push(
+      { ban: j.ban.source, line: `The run read automation_${w.replace(/\s+/g, "_")}_today and stopped.` },
+      { ban: j.ban.source, line: `The check saw it (${w}) and went on.` },
+      { ban: j.ban.source, line: `${w.charAt(0).toUpperCase()}${w.slice(1)} was read today.` },
+      { ban: j.ban.source, line: `It read the ${w.toUpperCase()} today.` },
+      { ban: j.ban.source, line: `It read the ${w.toLowerCase()} today.` },
+    );
+  }
+  return out;
+}
+
+/** The three notices lines Simone's morning email dropped on 5 Dec 2026 (the post-land check's own words). */
+export const LIVE_LINES = [
+  "heygetonmylevel #32 (Outcome: none): NOT CHECKED — COULDN'T CHECK — no live outcome was declared: no script or workflow calls the router today (automation_lane no_model_calls_today) and the business is parked",
+  "boss-os #600 PBS main's tap-through goes green after its flow adds route_storage_for: working — The workflow check returned 5 successful runs on main since 2026-11-28, meeting the requirement of >= 1.",
+  "boss-os #738 her YouTube sign-in row reaches main (#737 lands): working — the check output is 1, which satisfies the requirement of at least 1 YouTube platform entry in the sign-ins file.",
+];
+
+/** A line the cleaner leaves failing, or whose second cleaning changes it (not a fixed point). */
+export function cleanerProblems(line, { problems = lineProblems, clean = cleanText } = {}) {
+  const p = problems(line);
+  const once = clean(line);
+  if (clean(once) !== once) p.push(`cleaning twice changes it: "${once}" → "${clean(once)}"`);
+  return p;
+}
+
+/** Every text the morning email checks in one section: its lines, its Decide cards, its row cells. */
+export function sectionTexts(obj) {
+  const texts = [];
+  for (const l of obj?.lines ?? []) texts.push(typeof l === "string" ? l : l?.text);
+  for (const d of obj?.decide ?? []) texts.push(d?.title, d?.body, ...(Array.isArray(d?.details) ? d.details : []));
+  for (const r of obj?.rows ?? []) texts.push(r?.company, r?.side, r?.size, r?.price, r?.from);
+  return texts.filter((t) => typeof t === "string" && t.trim());
+}
+
+/** Her real sections: the fresh live files, plus told archives from the last day (notices is told after it sends). */
+export function liveSections({ dir = morningDir(), now = Date.now() } = {}) {
+  if (!existsSync(dir)) return null;
+  const out = Object.entries(readMorningSections({ dir, now }).sections).map(([name, obj]) => ({ name, obj }));
+  for (const f of readdirSync(dir).filter((x) => /^\.[a-z_]+\.told\.json$/.test(x))) {
+    if (now - statSync(join(dir, f)).mtimeMs > 24 * 3600 * 1000) continue;
+    try { out.push({ name: `${f.slice(1, -10)} (told)`, obj: JSON.parse(readFileSync(join(dir, f), "utf8")) }); } catch { out.push({ name: f, obj: null, unread: true }); }
+  }
+  return out;
+}
+
+function liveMain() {
+  const sections = liveSections();
+  if (!sections) { console.log(`validate:email-plain-live: no morning section directory here (${morningDir()}); nothing to read on this machine.`); return; }
+  const fails = [];
+  let examined = 0;
+  for (const { name, obj, unread } of sections) {
+    if (unread) { fails.push(`${name}: does not parse`); continue; }
+    const texts = sectionTexts(obj);
+    examined += texts.length;
+    console.log(`  ${name}: ${texts.length} line(s)`);
+    for (const t of texts) { const p = lineProblems(t); if (p.length) fails.push(`${name}: ${p.join("; ")} :: ${t.slice(0, 160)}`); }
+  }
+  if (!examined) { console.error(`validate:email-plain-live: Rule 0 — ${sections.length} section(s) and not one line to read.`); process.exit(1); }
+  if (fails.length) { for (const f of fails) console.error(`  ✗ ${f}`); console.error(`validate:email-plain-live: the morning email would lose ${fails.length} of ${examined} line(s).`); process.exit(1); }
+  console.log(`validate:email-plain-live: ${examined} line(s) in ${sections.length} section(s); the morning email would lose none.`);
+}
 
 const NOW = Date.parse("2026-10-23T12:15:00Z");
 const G = "https://mail.google.com/mail/u/0/#all/";
@@ -117,6 +197,9 @@ export function check() {
   for (const j of JARGON) { examined += 1; if (!lineProblems(j.sample).length && !j.ban.test(j.sample)) fails.push(`jargon ${j.ban} cannot catch its own sample "${j.sample}"`); }
   // The cleaner's output always passes the check, over a corpus of hostile wrapped flags (25 Oct 2026).
   for (const line of COMMAND_CORPUS) { examined += 1; const p = lineProblems(line); if (p.length) fails.push(`the cleaner left a command in "${line}": ${p.join("; ")}`); }
+  // 4. The cleaner's output passes the gate in every shape it can make, and cleaning it again changes nothing.
+  for (const { ban, line } of jargonShapes()) { examined += 1; const p = cleanerProblems(line); if (p.length) fails.push(`jargon ${ban}: the cleaner left "${line}" failing: ${p.join("; ")}`); }
+  for (const line of LIVE_LINES) { examined += 1; const p = cleanerProblems(line); if (p.length) fails.push(`a line dropped on 5 Dec 2026 still fails: ${p.join("; ")} :: ${line}`); }
   // A plan email built from a 30,000 character plan passes and fits (25 Oct 2026 held mail: 9,152
   // characters with nothing bounding it).
   {
@@ -172,7 +255,16 @@ export function check() {
   return { fails, examined };
 }
 
+/** The cleaner as it was before 5 Dec 2026: one pass, so a rewrite can re-create what an earlier rule removed. */
+function onePass(x) {
+  // Jargon first, then snake_case into words, in that order, once: exactly the old hole.
+  let s = String(x);
+  for (const j of JARGON) s = s.replace(j.find, j.plain);
+  return s.replace(/\b[A-Za-z][A-Za-z0-9]*(?:_[A-Za-z0-9]+)+\b/g, (m) => m.replace(/_/g, " ").toLowerCase());
+}
+
 function main() {
+  if (process.argv.includes("--live-sections")) return liveMain();
   if (process.argv.includes("--self-test")) {
     // Each check must go red when what it guards is broken.
     let caught = 0;
@@ -187,6 +279,18 @@ function main() {
       () => plainProblems({ subject: "Ok", text: "x\n\nNothing to decide — this is just so you know.\nIts `--self-test` fails." }).some((p) => /command/.test(p)),
       // A plan with nothing bounding it is still over the cap, so the backstop gate catches it.
       () => plainProblems({ subject: "Ok", text: `x\n\nNothing to decide — this is just so you know.\n${"word ".repeat(2000)}` }).some((p) => /longer than/.test(p)),
+      // 5 Dec 2026: a one-pass cleaner (snake_case made into words after the jargon pass) leaves "lane".
+      () => LIVE_LINES.some((l) => cleanerProblems(l, { clean: onePass, problems: (x) => lineProblems(onePass(x)) }).length > 0),
+      // The cleaner's old bare-PR boundary (whitespace only) leaves "(#737 lands)", and the gate refuses it.
+      () => plainProblems({ subject: "Ok", text: `x\n\nNothing to decide — this is just so you know.\n${"main (#737 lands): working".replace(/(^|\s)#\d+\b/g, "$1")}` }).some((p) => /PR number/.test(p)),
+      // A jargon find narrower than its ban (NAMED STOP's old find, without "i") leaves lower-case "named stop".
+      () => {
+        let t = "It read the named stop today.";
+        for (const j of JARGON) t = t.replace(/NAMED STOP/.test(j.ban.source) ? /\bNAMED STOP\b(?:\s*\[[A-Z0-9_]+\])?:?/g : j.find, j.plain);
+        return JARGON.some((j) => new RegExp(j.ban.source, j.ban.flags.replace("g", "")).test(t));
+      },
+      // A cleaner that is not idempotent is named.
+      () => cleanerProblems("plain words", { problems: () => [], clean: (x) => `${x}!` }).length > 0,
     ];
     for (const [i, t] of broken.entries()) { if (t()) caught += 1; else console.error(`self-test ${i + 1}: a broken email passed`); }
     if (caught !== broken.length) process.exit(1);

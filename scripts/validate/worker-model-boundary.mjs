@@ -102,7 +102,7 @@ function shellEdges(code) {
       return '"_"';
     });
     for (const expansion of expansions) edges.push(...shellEdges(expansion));
-    for (const match of line.matchAll(/(?:^\s*|[|;&(]\s*|\b(?:exec|env|xargs)\s+|\btimeout\s+\S+\s+|(?:^|\s)[A-Z_][A-Z_0-9]*=[^\s]+\s+)(?:"|')?(?:(?:[^\s"'$|;&()]+\/)*(claude|codex|ai-run)|\$\{?((?:[A-Z_]+_)?(?:CLAUDE|CODEX|AI_RUN)(?:_BIN)?)\}?)(?:"|')?(?=\s|$|[;&|)])/g)) {
+    for (const match of line.matchAll(/(?:^\s*|[|;&(]\s*|\b(?:exec|env|xargs)\s+|\bseat-env\.mjs\s+run\s+--\s+|\btimeout\s+\S+\s+|(?:^|\s)[A-Z_][A-Z_0-9]*=[^\s]+\s+)(?:"|')?(?:(?:[^\s"'$|;&()]+\/)*(claude|codex|ai-run)|\$\{?((?:[A-Z_]+_)?(?:CLAUDE|CODEX|AI_RUN)(?:_BIN)?)\}?)(?:"|')?(?=\s|$|[;&|)])/g)) {
       edges.push(`command ${match[1] ?? "$" + match[2]}`);
     }
     for (const match of line.matchAll(/(?:curl|wget)\s+[^#\n]*?(https?:\/\/[^\s"']+)/g)) {

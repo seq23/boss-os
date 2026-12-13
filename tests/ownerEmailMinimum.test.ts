@@ -173,6 +173,7 @@ const NOT_A_SENDER: Record<string, string> = {
   "scripts/ops/notify.mjs": "the one transport itself",
   "scripts/ops/lib/duty-kit.mjs": "sendAs passes a caller's laid email through (risk-watch, spry-weekly are cases)",
   "scripts/ops/lib/email-map.mjs": "the Email Map's own pattern list",
+  "scripts/ops/pnp-photo-ask.mjs": "emails Valerie (hello@porchandparty901.com) monthly for P&P photos, not the owner",
   "src/worker/index.ts": "calls plainReply, whose output is the Worker reply case",
 };
 function walk(dir: string): string[] {

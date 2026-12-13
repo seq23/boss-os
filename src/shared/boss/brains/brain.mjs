@@ -632,7 +632,7 @@ export function cohesionLine(brains, now = Date.now()) {
 // ─── The whole-setup check (the Mac half, owner's Company Brains plan step 10) ──────────────────
 
 /**
- * What the Mac's Monday check sends (`scripts/brains/cohesion-check.mjs` → POST /brains/cohesion/mac).
+ * What the Mac's Monday check sends (`scripts/ops/cohesion-check.mjs` → POST /brains/cohesion/mac).
  * Every field is a plain list or number; names only, never contents.
  */
 export const MAC_CHECK_FIELDS = Object.freeze([

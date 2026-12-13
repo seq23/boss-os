@@ -1,4 +1,5 @@
-import { briefingRetryWindowOpen } from "../duties/deliverReport";
+import { readBriefingMorning } from "../duties/briefingMorning";
+import { BRIEFING_CAP_MINUTE, FREE_LANE_WORST_MIN, morningMinute, morningRecovery } from "@shared/boss/briefing/morning.mjs";
 import { editionStamp } from "../duties/briefingSpec";
 import { Hono, type Context } from "hono";
 import type { Env, Vars } from "../env";
@@ -15,7 +16,7 @@ import { recordEngagement } from "../practice/lapse";
 import { WIRING_BY_BACKEND } from "../router/backends";
 // One statement of which tiers a vendor gives away, shared with the router and the guard.
 import { routeIsBilled } from "../backends/guard";
-import { dayIdInZone, wallClock, zonedTime } from "../../../shared/boss/timezone";
+import { dayIdInZone, startOfDayId, wallClock, zonedTime } from "../../../shared/boss/timezone";
 import { MAC_POLL_CLASS, macWindowWords } from "../../../shared/boss/schedule/clock.mjs";
 import { auditFindingAlerts } from "../../../shared/boss/siteAudit/todayAlerts.mjs";
 import { ok, badRequest, notFound, conflict } from "../lib/http";
@@ -50,8 +51,9 @@ import {
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
 import { parkedWait } from "../../../shared/boss/backends/parkedWait.mjs";
+import { PAGE_PATH, todayLoopCounts, type Loop } from "../../../shared/boss/openLoops/openLoops.mjs";
 import { UNCLAIMED_ALLOWED_MS } from "../backends/claimDeadline";
-import { untilWords } from "../backends/spent";
+import { holdWords, untilWords } from "../backends/spent";
 import { roster, type EmployeeDutyRow, type EmployeeRow } from "../today/roster";
 import { adjustToday } from "../today/adjust";
 import { anchorStreak, stalledDeals } from "../today/close";
@@ -132,11 +134,7 @@ export function dayStart(ts: number): number {
   return startOfDayId(dayIdInZone(ts));
 }
 
-/** The instant local midnight opens on a given `YYYY-MM-DD`. */
-export function startOfDayId(id: string): number {
-  const [y, m, d] = id.split("-").map(Number) as [number, number, number];
-  return zonedTime(y, m, d, 0);
-}
+export { startOfDayId };
 
 /**
  * The date string one day after `id`.
@@ -389,27 +387,17 @@ export function briefingRunLine(
   }
 }
 
-/** How long a briefing run takes from its start to the report landing (06:00 to about 07:10, measured). */
-export const BRIEFING_RUN_MS = 75 * 60_000;
+type BriefingMorning = Awaited<ReturnType<typeof readBriefingMorning>>;
 
-/**
- * WHEN A LATE BRIEFING IS EXPECTED, so the morning email can say "arriving by 8:15 am" instead of
- * leaving the section out. From the duty's newest task: one that is running lands a run's length
- * after it started; one waiting for usage lands a run's length after the seat is back. Rounded up to
- * the quarter hour, never in the past. Null when no run is on its way (failed, cancelled, none): the
- * email then says so plainly rather than promising a time. Pure.
- */
-export function briefingArrivingBy(
-  duty: { task_status: string | null; task_created_at: number | null; task_resume_at?: number | null } | null,
-  now: number,
-): number | null {
-  if (!duty?.task_status) return null;
-  const quarter = 15 * 60_000;
-  const up = (t: number) => Math.ceil(Math.max(t, now + quarter) / quarter) * quarter;
-  if (duty.task_status === "running" && duty.task_created_at) return up(duty.task_created_at + BRIEFING_RUN_MS);
-  const resume = Number(duty.task_resume_at);
-  if (duty.task_status === "queued") return up((Number.isFinite(resume) && resume > 0 ? Math.max(resume, now) : now) + BRIEFING_RUN_MS);
-  return null;
+/** An in-flight writer or planned recovery has the morning window to deliver. */
+export function briefingArrivingBy(morning: Pick<BriefingMorning, "decision" | "liveUntil"> | null, now: number): number | null {
+  const minute = morningMinute(now);
+  if (!morning || morning.decision.action === "nothing_lands" || minute >= BRIEFING_CAP_MINUTE) return null;
+  const cap = Math.floor(now / 60_000) * 60_000 + (BRIEFING_CAP_MINUTE - minute) * 60_000;
+  if (morning.liveUntil) return Math.min(cap, morning.liveUntil);
+  return morning.decision.action === "free_lane"
+    ? Math.min(cap, now + (FREE_LANE_WORST_MIN + 5) * 60_000)
+    : morning.decision.action === "seat_retry" ? cap : null;
 }
 
 export function reportStaleness(
@@ -421,6 +409,7 @@ export function reportStaleness(
   showingDay: string | null,
   todayId: string,
   now: number,
+  recoveryWhy?: string,
 ): string {
   const carried = showingDay !== null && showingDay !== todayId
     ? `This is the briefing for ${showingDay}, carried over because today's has not arrived. `
@@ -443,9 +432,10 @@ export function reportStaleness(
     return `${carried}The ${at} report duty has never fired.`;
   }
   if (duty.task_status === "failed") {
-    const retry = briefingRetryWindowOpen(now)
-      ? `Morning retries are limited to three attempts; the next Mac slot is ${nextClaimSlot(now)}.`
-      : `No retry after noon Central; tomorrow's ${at} run is the next attempt.`;
+    const retry = recoveryWhy ?? morningRecovery({
+      taskStatus: "failed", nowMinute: morningMinute(now),
+      dueMinute: (duty.local_hour ?? 0) * 60 + (duty.local_minute ?? 0),
+    }).why;
     return `${carried}The ${at} run failed: ${duty.task_error ?? "no error was recorded"}. ${retry}`;
   }
   if (duty.task_status === "cancelled") {
@@ -564,7 +554,6 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
         local_hour: number | null; local_minute: number | null;
         task_status: string | null; task_error: string | null;
         task_created_at: number | null; task_finished_at: number | null; run_claimed_at: number | null; run_exists: number | null;
-        task_resume_at: number | null;
       }>(B, () => env.DB
       .prepare(
         `SELECT d.id, d.name, d.suspended, d.last_run_at, d.next_due_at, d.last_task_id,
@@ -572,7 +561,6 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
                 t.status AS task_status, t.error AS task_error,
                 t.created_at AS task_created_at, t.finished_at AS task_finished_at,
                 (SELECT r.claimed_at FROM backend_runs r WHERE r.task_id = d.last_task_id ORDER BY r.started_at DESC LIMIT 1) AS run_claimed_at,
-                (SELECT json_extract(e.detail, '$.resume_at') FROM task_events e WHERE e.task_id = d.last_task_id AND e.event = 'named_stop' ORDER BY e.ts DESC LIMIT 1) AS task_resume_at,
                 EXISTS (SELECT 1 FROM backend_runs r WHERE r.task_id = d.last_task_id) AS run_exists
            FROM standing_duties d
            LEFT JOIN tasks t ON t.id = d.last_task_id
@@ -764,6 +752,17 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
   const [theDiary, report, lastReport, reportDuty] = await Promise.all([
     theDiaryP, reportP, lastReportP, reportDutyP,
   ]);
+  const morning = B && day.id === dayIdInZone(now) && (!report || report.status === "failed")
+    ? await readBriefingMorning(env, now).catch((err) => {
+      console.error("briefing recovery state unread", err);
+      return null;
+    }) : null;
+  const arrivingBy = briefingArrivingBy(morning, now);
+  const recoveryWhy = morning?.decision.why;
+  const morningTiming = {
+    arriving_by: arrivingBy,
+    ...(morning ? { recovery_pending: arrivingBy !== null, recovery_why: recoveryWhy } : {}),
+  };
 
   const byStatus = (rows: { status: string; n: number }[] | undefined) =>
     Object.fromEntries((rows ?? []).map((r) => [r.status, r.n]));
@@ -847,14 +846,18 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
      * has ended, the run's `claimable_from` (4 Dec 2026, alarm task:tsk_m8y1jj4kpg6265y7): a run whose
      * seat reset minutes ago is a fresh wait for her Mac, not "nothing picked it up".
      */
-    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null; run_started_at: number | null; claimable_from: number | null }>(A, () => env.DB.prepare(
+    reads.all<{ id: string; name: string; status: string; run_claimed_at: number | null; run_count: number | null; seat_exhausted_until: number | null; seat_exhausted_by: string | null; seat_exhausted_reason: string | null; run_started_at: number | null; claimable_from: number | null }>(A, () => env.DB.prepare(
       `SELECT d.id, d.name, t.status,
               (SELECT COUNT(*) FROM backend_runs r WHERE r.task_id = t.id) AS run_count,
               (SELECT r.claimed_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_claimed_at,
               (SELECT r.started_at FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS run_started_at,
               (SELECT r.claimable_from FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1) AS claimable_from,
               (SELECT b.exhausted_until FROM execution_backends b
-                WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_until
+                WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_until,
+              (SELECT b.exhausted_by FROM execution_backends b
+                WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_by,
+              (SELECT b.exhausted_reason FROM execution_backends b
+                WHERE b.id = (SELECT r.backend_id FROM backend_runs r WHERE r.task_id = t.id ORDER BY r.started_at DESC LIMIT 1)) AS seat_exhausted_reason
          FROM standing_duties d
          JOIN tasks t ON t.id = d.last_task_id
         WHERE d.suspended = 0
@@ -1276,11 +1279,16 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
 
   for (const d of stuckDuties.results ?? []) {
     const parked = d.status === "running" && Number(d.run_count ?? 0) > 0 && d.run_claimed_at == null;
-    const wait = parkedWait({ parked, parked_at: d.run_started_at, claimable_from: d.claimable_from, seat_exhausted_until: d.seat_exhausted_until }, now);
+    const wait = parkedWait({
+      parked, parked_at: d.run_started_at, claimable_from: d.claimable_from,
+      seat_exhausted_until: d.seat_exhausted_until, seat_exhausted_by: d.seat_exhausted_by,
+    }, now);
     if (wait.held && wait.until != null) {
       alerts.push({
-        severity: "medium",
-        text: `"${d.name}" fired, and its run is waiting for a usage limit to reset in about ${untilWords(wait.until, now)}.`,
+        severity: wait.kind === "device" ? "high" : "medium",
+        text: wait.kind === "device"
+          ? `"${d.name}" fired, and its run is waiting because ${holdWords({ exhausted_until: wait.until, exhausted_by: "device", exhausted_reason: d.seat_exhausted_reason }, now)}.`
+          : `"${d.name}" fired, and its run is waiting for a usage limit to reset in about ${untilWords(wait.until, now)}.`,
         source_type: "tasks", source_id: d.id,
       });
       continue;
@@ -1412,6 +1420,14 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
     (openIncidents.results?.length ?? 0) > 0;
 
   const carried = loops.filter((l) => l.carried_from !== null).length;
+  /*
+   * THE OPEN LOOPS PAGE COUNTS HERE TOO (her ask 11 Dec 2026: Today said "Nothing is hanging" while Open Loops held
+   * 244 open rows). `open_loops` above is the older day-loops table; the list she keeps is `owner_open_loops`.
+   * The block is empty only when BOTH are.
+   */
+  const pageCounts = want("open_loops")
+    ? todayLoopCounts((await db.prepare(`SELECT id, owner, long_build, section, status FROM owner_open_loops WHERE status = 'open'`).all<Loop>()).results ?? [])
+    : { open: 0, yours: 0 };
 
   // ── Meetings, canon §15's fourth element and canon §40's unit of work ──
   const meetingsToday = (todaysMeetings.results ?? []).map((m) => ({
@@ -1621,7 +1637,7 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
               /* The standard's verdict on this report (0363): { pass, misses, measured }, or null on an older row. */
               floor: parseJson(shown.floor, null),
               /* Today's is not in: when it is expected, for "arriving by" in the morning email. Null when no run is on its way. */
-              arriving_by: carried ? briefingArrivingBy(reportDuty, now) : null,
+              ...morningTiming,
               corrections: parseJson(shown.corrections, []),
               sources: parseJson(shown.sources, []),
               generated_at: shown.generated_at,
@@ -1643,12 +1659,13 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
               dashboard_from_feed: Boolean(shown.market_data),
               /* True when this is yesterday's briefing standing in for one that has not arrived. */
               carried_over: carried,
-              staleness: carried ? reportStaleness(reportDuty, shown.day_id, day.id, now) : null,
+              staleness: carried ? reportStaleness(reportDuty, shown.day_id, day.id, now, recoveryWhy) : null,
               // Where the latest run is, whether or not a report is on show — the button's other half.
               run_status: briefingRunLine(reportDuty, now),
             }
           : {
-              reason: reportStaleness(reportDuty, null, day.id, now),
+              reason: recoveryWhy ?? reportStaleness(reportDuty, null, day.id, now),
+              ...morningTiming,
               last_report_at: null,
               run_status: briefingRunLine(reportDuty, now),
             },
@@ -1720,8 +1737,9 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
         loops: loops.slice(0, 10),
         total: loops.length,
         carried_forward: carried,
+        page: { ...pageCounts, url: PAGE_PATH },
       },
-      isEmpty: loops.length === 0,
+      isEmpty: loops.length === 0 && pageCounts.open === 0,
     }),
     critical_alerts: () => ({
       content: {

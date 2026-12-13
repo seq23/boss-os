@@ -9,7 +9,7 @@ export interface MorningSection {
   link?: Button | null;
   credits?: { used: number; budget: number; kept: number };
 }
-export { MORNING_SECTIONS, STALE_MS, morningSectionProblems, appendToSection, newerSections } from "./morningSections.mjs";
+export { MORNING_SECTIONS, STALE_MS, morningSectionProblems, appendToSection, newerSections, simoneActivityLine } from "./morningSections.mjs";
 export function morningDir(): string;
 export function freshSections(objs: Array<{ name: string; obj?: unknown; error?: string }>, now?: number, from?: string, judgeAt?: number): { sections: Record<string, MorningSection>; skipped: string[] };
 export function writeMorningSection(section: string, data: Partial<MorningSection>, opts?: { dir?: string; now?: number }): MorningSection;

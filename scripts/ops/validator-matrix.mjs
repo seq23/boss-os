@@ -6,7 +6,7 @@
  *   - each repo's own registry from its `origin/<default>` (package scripts, tracked files, CI step
  *     names), never the working tree, for every git repo under ~/GitHub (worktrees skipped) and
  *     ~/aplayer-mode.
- * The Sunday cohesion check (scripts/brains/cohesion-check.mjs) runs `readMatrix` and posts the result
+ * The Sunday cohesion check (scripts/ops/cohesion-check.mjs) runs `readMatrix` and posts the result
  * to POST /api/boss/validators; Simone's Monday line carries what is flagged. Never blocking.
  *
  *   node scripts/ops/validator-matrix.mjs            # print the census and what is flagged

@@ -6,11 +6,8 @@ import { newId } from "../lib/id";
 import { noticeOnce, noticeBody } from "../service/notices";
 import { taskToken } from "../../../shared/boss/service/waits.mjs";
 import { logEvent } from "../lib/log";
-import { dayIdInZone, wallClock, weekIdInZone, OWNER_TIMEZONE } from "@shared/boss/timezone";
-import { materialiseDueDuties } from "./materialise";
-import { macLastSeen, MAC_SEEN_MS } from "../queue/freeRung";
-import { claimerTakesWorkAt } from "../backends/claimDeadline";
-import { MAC_REST } from "../../../shared/boss/schedule/clock.mjs";
+import { dayIdInZone, weekIdInZone, OWNER_TIMEZONE } from "@shared/boss/timezone";
+import { readBriefingMorning } from "./briefingMorning";
 import { sourcesReachable, type Reach } from "./floors";
 import {
   applyMarketData, assessBriefing, checkedThrough, stripExcludedSections, briefingFloor, BRIEFING_FLOOR,
@@ -435,62 +432,6 @@ export async function deliverPracticeWeek(
   return id;
 }
 
-/** The briefing retry cutoff, in Central time, shared with Today. */
-export function briefingRetryWindowOpen(now: number): boolean {
-  return wallClock(now).h < 12;
-}
-
-/** "tomorrow's 04:00 run", read from the duty's own row; the migration that moves it moves these words. */
-async function tomorrowsRun(env: Env): Promise<string> {
-  const row = await env.DB
-    .prepare(`SELECT local_hour, local_minute FROM standing_duties WHERE id = 'duty_exec_intel'`)
-    .first<{ local_hour: number | null; local_minute: number | null }>()
-    .catch(() => null);
-  if (typeof row?.local_hour !== "number") return "tomorrow morning's run";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `tomorrow's ${pad(row.local_hour)}:${pad(row.local_minute ?? 0)} run`;
-}
-
-/**
- * Re-queue the briefing after a failed delivery, at most three attempts a morning and none after
- * noon Central, and ONLY when something can claim it (2 Dec 2026): her Mac seen polling recently and
- * its claimer inside its hours. A retry nothing can claim re-arms the morning email's wait for a run
- * that cannot move, and tells her a slot that is not coming. `macSeenAt` is passed by a caller that
- * just heard from her Mac (a seat's delivery); otherwise it is read. Returns whether it queued one and
- * the sentence her screen carries either way.
- */
-export async function retryFailedBriefing(
-  env: Env, forDay: string, now: number, opts: { macSeenAt?: number | null } = {},
-): Promise<{ queued: boolean; why: string }> {
-  const wc = wallClock(now);
-  if (!briefingRetryWindowOpen(now)) return { queued: false, why: `No retry: it is past noon Central; ${await tomorrowsRun(env)} is the next attempt.` };
-  const seenAt = opts.macSeenAt !== undefined ? opts.macSeenAt : await macLastSeen(env);
-  if (!claimerTakesWorkAt(now)) {
-    const back = `${String(Math.floor(MAC_REST[1] / 60)).padStart(2, "0")}:${String(MAC_REST[1] % 60).padStart(2, "0")}`;
-    return { queued: false, why: `No retry: your Mac takes no work until ${back} Central, so a retry now would sit unclaimed; ${await tomorrowsRun(env)} is the next attempt.` };
-  }
-  if (seenAt === null || now - seenAt >= MAC_SEEN_MS) {
-    return { queued: false, why: `No retry: your Mac has not checked for work ${seenAt === null ? "at all" : "in the last half hour"}, so nothing would claim it; ${await tomorrowsRun(env)} is the next attempt.` };
-  }
-  const dayStart = now - ((wc.h * 60 + wc.min) * 60_000);
-  const attempts = await env.DB
-    .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE created_at >= ? AND input LIKE '%"delivers":"executive_reports"%'`)
-    .bind(dayStart)
-    .first<{ n: number }>()
-    .catch(() => ({ n: 0 }));
-  if ((attempts?.n ?? 0) >= 3) return { queued: false, why: `No retry: ${attempts?.n} attempts already today; ${await tomorrowsRun(env)} is the next.` };
-  try {
-    const out = await materialiseDueDuties(env, now, "duty_exec_intel");
-    if (out.fired.length > 0) {
-      await logEvent(env.DB, { level: "warn", scope: "duties", event: "executive_report_retry_queued", entityId: "duty_exec_intel", detail: { day_id: forDay, attempt: (attempts?.n ?? 0) + 1, task_id: out.fired[0]!.task_id } }).catch(() => {});
-      return { queued: true, why: "A retry is queued for your Mac's next slot." };
-    }
-    return { queued: false, why: `No retry could be queued: ${out.skipped.map((x) => x.reason).join("; ") || "the duty did not fire"}.` };
-  } catch (err) {
-    return { queued: false, why: `No retry could be queued: ${err instanceof Error ? err.message : String(err)}.` };
-  }
-}
-
 export interface WrittenBy {
   kind: "seat" | "cloud_rung";
   backend_id: string;
@@ -531,6 +472,7 @@ export async function deliverExecutiveReport(
      * (backend and requested model); a cloud rung has no run row and names itself here.
      */
     writtenBy?: WrittenBy | null;
+    failureReason?: string;
     /** How many cited sources answered a plain GET; measured here when absent (tests hand it in). */
     reach?: Reach | null;
     /** Filled with what the floor found, for the caller that decides what the run's route is told. */
@@ -745,26 +687,13 @@ export async function deliverExecutiveReport(
       .map((s) => ({ url: String(s.url ?? ""), status: "cited", fetched_at: String(s.read_at ?? ""), kind: "web" })),
   ];
 
-  /*
-   * ── A FAILED MORNING RETRIES ITSELF, BOUNDED, AND SAYS SO ─────────────────
-   *
-   * Her brief: "the run must never exit silent — a failed run delivers a named notice with the
-   * reason and the retry time." On 9 September the run failed at 12:07Z and that was the day's
-   * report: nothing re-queued it, and the block read "failed" until the next morning. Now a failed
-   * delivery re-materialises the duty once, and the Mac's five-minute poll claims the new task
-   * (none while her Mac rests or is not seen: a retry nothing can claim is a promise nothing keeps). Three attempts a morning, none after noon Central — a retry that costs a
-   * run each time must not turn a broken feed into six runs a day.
-   */
-  // A seat's delivery is her Mac speaking now; a cloud rung's says nothing about her Mac, so it is read.
-  const retry = honest === "failed"
-    ? await retryFailedBriefing(env, forDay, now, args.writtenBy?.kind === "cloud_rung" ? {} : { macSeenAt: now })
-    : { queued: false, why: "" };
-
-  const summary =
-    asText(args.report?.summary) ??
-    (honest === "failed"
-      ? `The research run did not produce a usable report. Nothing here is a finding. ${retry.why}`.trim()
-      : null);
+  // Delivery records the failure. The scheduled recovery owns dispatch, so a long Google
+  // search never runs on the seat's HTTP request or before this result is committed.
+  const recovery = honest === "failed" && !args.failureReason && forDay === dayIdInZone(now)
+    ? (await readBriefingMorning(env, now)).decision.why : null;
+  const summary = honest === "failed"
+    ? ["The research run did not produce a usable report.", args.failureReason ?? asText(args.report?.summary), recovery].filter(Boolean).join(" ")
+    : asText(args.report?.summary);
 
   /*
    * THE HEADLINE — one line, and the whole point of 0205.
@@ -794,7 +723,7 @@ export async function deliverExecutiveReport(
    * retry after a partial morning overwrites it with the better answer instead of failing the whole
    * report path on a constraint the caller cannot see.
    */
-  await env.DB
+  const stored = await env.DB
     .prepare(
       `INSERT INTO executive_reports
          (id, day_id, generated_at, task_id, backend_run_id, status, headline, summary, sections, gaps, sources, corrections, watching, shortfalls,
@@ -818,7 +747,12 @@ export async function deliverExecutiveReport(
          market_data = excluded.market_data,
          consulted = excluded.consulted,
          written_by = excluded.written_by,
-         floor = excluded.floor`,
+         floor = excluded.floor
+       WHERE executive_reports.status = 'failed' OR excluded.status = 'complete'
+          OR (executive_reports.status = 'partial' AND excluded.status = 'partial'
+              AND COALESCE(json_array_length(executive_reports.floor, '$.misses'), 999)
+                  >= COALESCE(json_array_length(excluded.floor, '$.misses'), 999))
+       RETURNING id`,
     )
     .bind(
       id, forDay, now, args.taskId, args.runId, honest, headline, summary,
@@ -835,7 +769,11 @@ export async function deliverExecutiveReport(
       writtenBy ? JSON.stringify(writtenBy) : null,
       honest === "failed" ? null : JSON.stringify(floor),
     )
-    .run();
+    .first<{ id: string }>();
+  if (!stored) {
+    if (args.out) args.out.kept_earlier = true;
+    return standingRow?.id ?? (await env.DB.prepare(`SELECT id FROM executive_reports WHERE day_id = ?`).bind(forDay).first<{ id: string }>())?.id ?? null;
+  }
 
   /*
    * YESTERDAY'S REPORT ARCHIVES ITSELF WHEN TODAY'S ARRIVES.
@@ -874,7 +812,7 @@ export async function deliverExecutiveReport(
     },
   });
 
-  return id;
+  return stored.id;
 }
 
 /**

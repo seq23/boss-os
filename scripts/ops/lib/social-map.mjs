@@ -214,6 +214,15 @@ export const THEIRS = "theirs";
 export const ROLE_LOCAL = /^(hello|support|info|contact|team|admin|social|press|studio)$/;
 /** Addresses are written masked (her ruling, 8 Nov 2026): the first two letters, "**", "@" and the full domain. */
 export const MASKED_LOCAL = /^[a-z0-9._%+-]{1,2}\*\*$/;
+/**
+ * BROKERAGE_ONLY_EMAIL (her ruling, 10 Dec 2026: "platform and side accounts use cryptoclearr@gmail.com;
+ * staylor@spry.vc is brokerage-only"). The broker-dealer supervises that mailbox, so no other business's
+ * account may sit behind it, in any of the ways the map can write it: in full, masked, or as the
+ * "spry.vc mailbox" the named-mailbox rule below would turn it into.
+ */
+export const BROKERAGE_BUSINESS = "brokerage";
+export const BROKERAGE_FORMS = Object.freeze(["staylor@spry.vc", "st**@spry.vc", "spry.vc mailbox"]);
+export const isBrokerageAddress = (v) => BROKERAGE_FORMS.includes(String(v ?? "").trim().toLowerCase());
 export function brandDomains(sites) {
   return new Set((sites?.grid_repos ?? []).map((s) => String(s.domain ?? "").toLowerCase().replace(/^www\./, "")).filter(Boolean));
 }
@@ -225,6 +234,11 @@ export function accountEmailProblems(manifest, sites) {
     const v = r.account_email;
     if (typeof v !== "string" || !v.trim()) { out.push(`${r.id}: account_email is empty (write "unknown" when it is not known)`); continue; }
     if ([PERSONAL_MOVE, THEIRS, "no account", "unknown"].includes(v)) continue;
+    if (isBrokerageAddress(v)) {
+      if (r.business !== BROKERAGE_BUSINESS) out.push(`${r.id}: ${v} is the brokerage address, brokerage-only (her ruling, 10 Dec 2026); the ${r.business ?? "(no business)"} account belongs under its brand's own address`);
+      else if (v.trim().toLowerCase() !== "st**@spry.vc" && v.trim().toLowerCase() !== "spry.vc mailbox") out.push(`${r.id}: ${v} is written in full; write "spry.vc mailbox" (no owner addresses in a public repo)`);
+      continue;
+    }
     const mailbox = /^([a-z0-9.-]+\.[a-z]{2,}) mailbox$/.exec(v);
     if (mailbox) { if (!domains.has(mailbox[1])) out.push(`${r.id}: ${mailbox[1]} is not one of the grid's own domains`); continue; }
     const at = /^([a-z0-9._%+*-]+)@([a-z0-9.-]+\.[a-z]{2,})$/.exec(v);

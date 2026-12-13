@@ -58,7 +58,8 @@ test("Simone replies in both message boxes at 390 px", async ({ page }, info) =>
   await page.getByTestId("tell-sheet").getByTestId("sheet-close").click();
   await tab(page, "Team");
   await page.getByTestId("team-card").filter({ hasText: "Simone" }).click();
-  await expect(page.getByTestId("employee-page").locator(".charter")).toHaveText(
+  // Her charter's first line (a paragraph since 0408, agents measured); what it says, not its last character.
+  await expect(page.getByTestId("employee-page").locator(".charter")).toContainText(
     "Chief of Staff: runs your day and is in charge of everything Boss OS runs",
   );
   const box = page.getByTestId("employee-message-simone");

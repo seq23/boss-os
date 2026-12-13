@@ -98,15 +98,16 @@ describe("her errand by email", () => {
     expect(await errands()).toHaveLength(0);
   });
 
-  it("NEGATIVE: the agent refuses an errand that asks for a deposit and creates no draft", async () => {
-    const quote = `Book me a table for two and pay the deposit: ${BIZ}`;
-    await say({ from: `Sequoia <${HER}>`, body: quote });
+  it("her words are read whole: ordinary booking wording with card/pay is allowed, while a card number is refused", async () => {
+    const quote = `Book me a table for two on Thursday after 8pm and pay the deposit: ${BIZ}`;
+    await say({ from: `Sequoia <${HER}>`, subject: "Dinner", body: quote });
     const call = (await claimSimone(env))!;
     expect(await simoneTool(env, { ...call, tool: "queue_errand", task: JSON.stringify({
-      quote, subject: "Reservation request", request: "a table for two on Thursday",
-    }) })).toEqual({ ok: false, code: "ERRAND_NOT_AUTHORIZED" });
-    expect(await errands()).toHaveLength(0);
-    expect(await env.DB.prepare("SELECT count(*) AS n FROM boss_commands").first()).toEqual({ n: 0 });
+      quote, subject: "Reservation request", request: `${REQUEST} card 4111 1111 1111 1111`,
+    }) })).toEqual({ ok: false, code: "ERRAND_DETAILS_NOT_ALLOWED" });
+    expect((await simoneTool(env, { ...call, tool: "queue_errand", task: JSON.stringify({
+      quote, subject: "Reservation request", request: `${REQUEST}; let us know if a card hold is required`,
+    }) }))).toMatchObject({ ok: true, state: "queued", venue: BIZ });
   });
 
   it("their answer is read for her, never answered: a card request becomes hers, in plain words", async () => {
@@ -166,7 +167,7 @@ describe("her errand by email", () => {
     const work = (await macWork(env)).errands;
     expect(work).toHaveLength(1);
     expect(work[0]?.spec).toMatchObject({ to: BIZ, free_only: true, previous_booking: previous.id,
-      request: "a reservation for 2 people on Saturday, October 31 at 8:00 pm Eastern time" });
+      request: "a reservation for 2 people on Saturday, October 31 at 7:00 pm Central time" });
     const receipt = work[0]!.id;
     expect(await env.DB.prepare(`SELECT count(*) AS n FROM audit_log WHERE entity_id = ? AND action = 'errand_approved_by_her_email'`)
       .bind(receipt).first()).toEqual({ n: 1 });
@@ -372,12 +373,15 @@ describe("classify: the one OUTBOUND carve-out", () => {
     expect(c.matched).not.toContain("outbound");
     expect(c.executionAssignment).toBe("AI_EXECUTE_WITH_NOTICE");
   });
-  it("NEGATIVE: a stranger, a guessed address, or money keeps approval first", () => {
+  it("her own errand is not re-gated on money words: the model reads it, the outgoing text carries the stop", () => {
+    expect(classify({ title: "Dinner", prompt: `Book a table, pay the deposit and send it: ${BIZ}`, sender: HER }).matched).toContain("owner_errand");
+  });
+
+  it("NEGATIVE: a stranger or a guessed address keeps approval first", () => {
     for (const c of [
       classify({ title: "Dinner", prompt, sender: "someone@example.test" }),
       classify({ title: "Dinner", prompt, sender: null }),
       classify({ title: "Dinner", prompt: "Book me a table at the club Thursday and send the request", sender: HER }),
-      classify({ title: "Dinner", prompt: `Book a table, pay the deposit and send it: ${BIZ}`, sender: HER }),
     ]) {
       expect(c.matched).not.toContain("owner_errand");
       expect(c.executionAssignment).not.toBe("AI_EXECUTE_WITH_NOTICE");

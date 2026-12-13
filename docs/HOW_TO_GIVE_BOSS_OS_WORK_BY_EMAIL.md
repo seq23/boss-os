@@ -11,7 +11,7 @@ front door.
 Simone is your Chief of Staff. She runs your day and is in charge of everything Boss OS runs.
 Write to her in your own words. She handles the work or gets it to the colleague who owns it.
 If you want a particular person, write to them directly:
-danielle@, camille@, monique@, zora@, toni@, imani@, kendra@ or noelle@sequoiataylor.com, or put their
+danielle@, camille@, monique@, zora@, toni@, imani@, kendra@, noelle@ or constance@sequoiataylor.com, or put their
 name with a # in front (#danielle). Simone reads both as part of your request.
 Send edits to your deal lists directly to Monique. She confirms the changes on the thread.
 
@@ -74,6 +74,15 @@ She uses the address you give her. If the business asks for a card or a deposit,
 part and tells you what the business requested.
 
 ## What happens after you send
+
+Simone reads your email first, on Claude, before anything is done with it: her read decides who takes
+it and which business it is about, from what you wrote (never from your signature or the address you
+sent from). If her read has any problem, a plain Claude read takes its place. No free model ever reads
+your email. If Claude cannot be reached at all, nothing is done with the email; you get one short note
+and Simone reads it on her own Claude seat.
+An email that carries a voice note goes straight to Simone: she hears it on her own seat and reads it whole
+before anything is done, so a spoken "approved, send it" is never acted on unheard. An email whose only words
+are its subject is read by Claude like any other.
 
 Simone answers in the original thread when she has a result. If a colleague takes part of the work,
 the reply names who has it. A temporary outage keeps the request queued for another attempt.

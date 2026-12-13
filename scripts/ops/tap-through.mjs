@@ -319,6 +319,12 @@ async function openContext(browser, { flow, origin, scheme, video, notes }) {
     // A service worker's request has no frame (frame() throws); service workers are blocked above, so
     // every request the page makes passes through this guard.
     let frame = null; try { frame = req.frame(); } catch { /* no frame */ }
+    // A new window's first navigation has no frame yet, and its "page" event waits for that page's first answer:
+    // an outside page slower than the 3 s wait (the App Store's subscriptions redirect) read as a dead tap and
+    // turned main red (Peace Be Still, 9-10 Dec 2026). It is noted here, at the request, and never fetched.
+    if (req.isNavigationRequest() && !frame && !url.startsWith(origin)) {
+      notes.external.add(url.split("?")[0]); signal.hit ??= `it opens a new window (${url.split("?")[0]})`; return route.abort("blockedbyclient");
+    }
     if (req.isNavigationRequest() && frame && frame === frame.page()?.mainFrame() && !url.startsWith(origin)) {
       notes.external.add(url.split("?")[0]); signal.hit ??= `it opens ${url.split("?")[0]} (not followed: outside the preview)`; return route.abort("blockedbyclient");
     }
@@ -692,6 +698,8 @@ function serve(dir, { spa = false } = {}) {
   const writes = [];
   const srv = createServer((req, res) => {
     if (!["GET", "HEAD"].includes(req.method)) writes.push(`${req.method} ${req.url}`);
+    // an outside site that answers slowly (the fixture's "Manage subscription" opens it on localhost, not the preview's 127.0.0.1)
+    if (req.url === "/slow-outside") return void setTimeout(() => { res.writeHead(200, { "content-type": "text/html" }); res.end("<p>outside</p>"); }, 6000);
     const p = join(dir, decodeURIComponent(new URL(req.url, "http://x").pathname).replace(/\/$/, "/index.html"));
     // spa: every path is the app (as an expo-router web build serves it); else a missing file is a 404.
     const f = p.startsWith(dir) && existsSync(p) && !p.endsWith("/") ? p : spa ? join(dir, "index.html") : null;
@@ -710,7 +718,8 @@ export async function selfTest({ chromium = null, log = console.log, keep = null
   const files = readList(join(FIXTURES, "routes", "files.txt"));
   const routes = { flow: "routes/routes.flow.json", target: app.url, files };
   const cases = [
-    { name: "a working app passes", flow: "good.flow.json", target: srv.url, exit: 0 },
+    // "Manage subscription" opens a slow outside page in a new window: live, never DEAD (main red 9-10 Dec 2026 on "Cancel in two taps")
+    { name: "a working app passes", flow: "good.flow.json", target: srv.url, exit: 0, opens: "Manage subscription" },
     { name: "a write the flow did not mock is blocked, never sent", flow: "good.flow.json", target: srv.url, exit: 0, blocked: "POST" },
     { name: "a dead button and an unbuilt paywall promise fail by name", flow: "broken.flow.json", target: srv.url, exit: 1, codes: ["DEAD_BUTTON", "PROMISE_UNBUILT", "CONSOLE_ERROR", "STEP_UNREACHABLE"],
       // each planted sweep defect by its own control: a dead "Buy now" with a :focus style is DEAD (not "its look
@@ -745,6 +754,7 @@ export async function selfTest({ chromium = null, log = console.log, keep = null
       const sheets = r.report.shots.filter((s) => s.file.startsWith("sweep-sheet-") && existsSync(join(tmp, String(i), s.file)));
       if (c.sheets && sheets.length < c.sheets) bad.push(`${c.name}: ${sheets.length} sweep sheets, expected ${c.sheets}`);
       if (JSON.stringify(r.report).includes("[object Object]")) bad.push(`${c.name}: the report says "[object Object]"`);
+      if (c.opens && !(r.report.sweeps ?? []).some((w) => w.results.some((x) => x.name === c.opens && /^it opens a new window \(http:\/\/localhost:\d+\/slow-outside\)/.test(x.result)))) bad.push(`${c.name}: the sweep did not find "${c.opens}" opens its outside page in a new window`);
       if (c.exit === 0 && !r.report.taps) bad.push(`${c.name}: passed having tapped nothing`);
       if (c.blocked && !r.report.facts.some((f) => f.startsWith("writes blocked") && f.includes(c.blocked))) bad.push(`${c.name}: the delete's POST was not recorded as blocked`);
       if (c.blocked && srv.writes.length) bad.push(`${c.name}: the fixture server received ${srv.writes.join(", ")}`);

@@ -1,4 +1,6 @@
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
+import { getCookie } from "hono/cookie";
+import { readSession } from "../auth";
 import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
 import { claimSimone, fileSimoneDaily, fileSimoneMessage, releaseSimone, replySimone, simoneMessageStatus, finishSimoneHandoff } from "../agents/simone";
@@ -11,11 +13,13 @@ import { connectSimoneGoogle, disconnectSimoneGoogle, simoneAccountGate, simoneA
 import { simoneTool } from "../agents/simoneTools";
 import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
 import { operatingInputs, operatingReport, storeOperatingReport } from "../agents/simoneOperations";
+import { dueFollowups, markFollowupChased } from "../agents/simoneAsks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 
 export const simone = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const SIMONE_MACHINE_PATHS: ReadonlySet<string> = new Set([
   "/api/simone/operations/inputs", "/api/simone/operations/report",
+  "/api/simone/followups/due", "/api/simone/followups/chased",
   "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/release", "/api/simone/reply", "/api/simone/wake",
 ]);
 
@@ -176,4 +180,24 @@ simone.post("/wake", async (c) => {
   if (await operatingStopped(c.env.DB)) return ok(c, { stopped: true });
   const taskIds = await fileSimoneDaily(c.env);
   return ok(c, { taskId: taskIds[0], taskIds });
+});
+
+/** Follow-ups are read by the errand-reminders job, which signs in with a normal session (bossApi),
+ *  and by machine callers with the token: either door, never neither. */
+async function followupsAllowed(c: Context<{ Bindings: Env; Variables: Vars }>): Promise<boolean> {
+  if (await machineTokenOk(c)) return true;
+  return Boolean(await readSession(c.env, getCookie(c, "boss_session")));
+}
+
+simone.post("/followups/due", async (c) => {
+  if (!(await followupsAllowed(c))) throw new AppError(401, "Locked");
+  return ok(c, { followups: await dueFollowups(c.env.DB, Date.now()) });
+});
+
+simone.post("/followups/chased", async (c) => {
+  if (!(await followupsAllowed(c))) throw new AppError(401, "Locked");
+  const b = await c.req.json<{ id?: unknown }>().catch(() => null);
+  if (!b || typeof b.id !== "string" || !b.id.trim()) throw badRequest("A follow-up id is required.");
+  const chased = await markFollowupChased(c.env.DB, b.id.trim(), Date.now());
+  return ok(c, { chased });
 });

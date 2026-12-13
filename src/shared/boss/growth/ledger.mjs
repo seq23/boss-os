@@ -123,7 +123,7 @@ const DAY_MS = 86_400_000;
  *   channels  { posts: { <id>: { <channel>: { buffer_id, queued_at } } } }            ApprovalPrep and Dream Wedding brand social
  *   entries   [{ lane | channel, id | urn, at }] or { posted: [...] }                 KeepMyProof syndication, the LinkedIn posters
  *   a Pinterest profile feed (the RSS text): each <item>'s guid is the pin's id, its pubDate when Pinterest took it
- * A receipt that is a URL (KeepMyProof's Blogger and WordPress posts) is its last path segment.
+ * A receipt that is a URL (KeepMyProof's WordPress.com posts) is its last path segment.
  */
 export function ledgerRowsFrom(doc, { business, channel = null, now = Date.now(), days = 8, since = null }) {
   const from = Math.max(now - days * DAY_MS, since ? Date.parse(since) : 0);

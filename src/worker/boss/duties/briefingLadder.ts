@@ -1,5 +1,5 @@
 import { orderCandidates, vendorFamily } from "@shared/boss/router/candidateOrder.mjs";
-import { isPlanSpent, untilWords } from "../backends/spent";
+import { holdWords, isPlanSpent } from "../backends/spent";
 
 /**
  * THE LADDER THE EXECUTIVE BRIEFING WALKS: HER TWO $0 SEATS, THEN THE FREE RUNGS, THEN PAID.
@@ -74,9 +74,10 @@ export interface BackendRow {
   monthly_ceiling_micros: number | null;
   spent_micros?: number | null;
   window_started_at?: number | null;
-  /** 0274. A seat reported out of usage until this time. */
+  /** 0274/0400. A seat held until this time (plan spent or device unavailable). */
   exhausted_until?: number | null;
   exhausted_reason?: string | null;
+  exhausted_by?: string | null;
 }
 
 export interface ModelRow {
@@ -132,7 +133,7 @@ export function orderBriefingCandidates(
     let why = "runs on her own subscription; this system is billed nothing";
     if (!b) { eligible = false; why = "no execution_backends row"; }
     else if (b.status !== "enabled") { eligible = false; why = `backend is ${b.status}`; }
-    else if (isPlanSpent(b, now)) { eligible = false; why = `plan reported out of usage; tried again in about ${untilWords(b.exhausted_until as number, now)}`; }
+    else if (isPlanSpent(b, now)) { eligible = false; why = holdWords(b, now); }
     else if ((b.monthly_ceiling_micros ?? 0) > 0) {
       const inWindow = (b.window_started_at ?? 0) >= monthStart;
       const spent = inWindow ? (b.spent_micros ?? 0) : 0;
@@ -179,7 +180,7 @@ export function orderBriefingCandidates(
 
 /** The same list, read from D1. */
 export async function resolveBriefingCandidates(db: D1Database, now = Date.now()): Promise<Candidate[]> {
-  const backends = (await db.prepare(`SELECT id, status, class, monthly_ceiling_micros, spent_micros, window_started_at, exhausted_until, exhausted_reason FROM execution_backends`).all<BackendRow>()).results ?? [];
+  const backends = (await db.prepare(`SELECT id, status, class, monthly_ceiling_micros, spent_micros, window_started_at, exhausted_until, exhausted_reason, exhausted_by FROM execution_backends`).all<BackendRow>()).results ?? [];
   const models = (await db.prepare(
     `SELECT m.id, m.provider_id, m.slug, m.display_name, m.capability_tier, m.enabled,
             m.in_micros_1k, m.out_micros_1k, m.ladder_rung, m.data_use, p.enabled AS provider_enabled

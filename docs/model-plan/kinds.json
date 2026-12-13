@@ -1,0 +1,13 @@
+{
+  "$comment": "Words for the Model Plan page's chain table, one entry per kind id in src/shared/models/chains.json. Words only: every order on the page comes from chains.json. An entry for a kind chains.json does not hold fails `npm run validate:model-plan`; a kind with no entry is shown with its chains.json label.",
+  "kinds": {
+    "1": { "title": "1. High stakes: money, customers, anything hard to undo", "examples": "Buyer and seller emails, deal terms, LP letters, customer and brand emails, store copy, legal-adjacent pages, fund decisions" },
+    "2": { "title": "2. Hard but internal", "examples": "Code builds and fixes, plans, reviews, brain writes, ci-sweep, search-fix, Danielle's code changes, Porter's rebuilds", "note": "Reviews always use a different company than the builder. When Codex and Antigravity are both used up: work you asked for goes on Claude right away; routine fixes (search and audit gaps, sweeps) wait for the next Codex reset if it is within a day, so Claude stays free for you, then go on Claude." },
+    "3": { "title": "3. Reading and sorting", "examples": "Inbox tidy, risk watch, Toni's charges, scooter-watch, deal and buyer extraction, Monique's daily read, meeting briefs, Search Console, site checks, scorecards", "note": "\"Unsure\" answers take the step-up. Deal reads, where a missed buyer costs money, take the deal step-up." },
+    "4": { "title": "4. Public writing in bulk", "examples": "Search-loop question pages, pins, social posts, How We Know scripts, Rooms and TLC drafts", "note": "Pieces that fail the quality check are rewritten one step up, not published." },
+    "5": { "title": "5. Your conversations", "examples": "Claude Code sessions, talk" },
+    "first_read": { "title": "First read (9 Dec)", "examples": "Understanding and routing every email and ask: who it is for, which business or site, what to do", "note": "No free models: your ruling 9 Dec, the first read decides where everything goes. Sorting after it may use cheaper models." },
+    "agents": { "title": "Agents' own sessions (9 Dec)", "examples": "Simone and Noelle working with your tools, accounts and brains", "note": "Claude first, Antigravity second, Codex third (your ask 9 Dec). Never a free model, never the capped API." },
+    "wpos_lp": { "title": "Real LP data (West Peek OS)", "examples": "LP names, commitments, fund terms", "note": "Free models see it only with names masked; a failed mask skips them." }
+  }
+}

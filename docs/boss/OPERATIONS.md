@@ -33,6 +33,7 @@ the work; the job is the only thing that can do it.
 | **Kendra** | Systems Manager | — | Tool scouting |
 | **Simone** | Chief of Staff | Execution | Runs your day and is in charge of everything Boss OS runs |
 | **Toni** | Chief Risk Officer | — | The credentials this whole system runs on, and the West Peek reply path |
+| **Constance** | General Counsel | Legal | The monthly legal watch (`duty_legal_watch`, the 1st 11:45 Central): the risk brain re-counted, every open gap and legal date inside 45 days a dated Open Loops row, new questions for a lawyer. Claude routes only; never signs, files or pays; not legal advice |
 | Zora | Archivist | — | No standing duty |
 
 Before 7 September, **Camille owned every duty in the system** and the other eight employees had a
@@ -769,6 +770,7 @@ npm run capital:match -- --revive     # only the leads: interests expressed and 
 npm run capital:match -- --nudge      # the monthly note: three people, anchored on the company
 npm run capital:match -- --not "someone@example.com"   # never recommend this person again
 npm run credentials:check         # are the logins still working? four real calls, about a cent
+npm run ai-keys:check -- --force  # the quarterly AI keys check now (free read-only calls); --dry-run writes nothing
 npm run kdp:covers                # put the covers in ~/.boss-os/kdp/covers/final/ in your Inbox
 npm run kdp:resume                # she approved; start Simone now rather than waiting for Friday
 npm run lp:replies                # Monique's LP digest — the grant landed, so it runs
@@ -994,14 +996,21 @@ The existing Simone Mac poll runs
 owner’s words and separate context from the original mail. A fresh run reads `owner-notes.md`,
 `HANDOFF.md`, the latest daily note, and task sheets under `~/Work/simone`.
 
-**Runs keep their finished work (28 Nov 2026).** The first wake of a Central day files one daily
-task per operating-inventory kind that has a miss, plus one for the rest of her daily work
-(`fileSimoneDaily`); with no inventory yet the day is one whole task. Each has its own steps,
-result and retry, and her own messages are claimed ahead of them. A run that did real work and then
+**One daily pass (5 Dec 2026, her "Stop the leak: Simone checks once a day").** The first wake of a
+Central day (the Mac's 06:00 tick; the next tick if the Mac slept) files ONE daily task
+(`fileSimoneDaily`, keyed by the day); later wakes file nothing, and a pass from an earlier day is
+never claimed. A pass that read the inventory and changed nothing ("OUTPUT: 0 done" with a receipt) is
+recorded, not re-queued. "OUTPUT: 0 done" on any task, and any stop on the daily pass, fails the task
+at `SIMONE_RUN_ATTEMPTS` with one "NOT WORKING: Simone’s run stopped for good" line (a usage limit
+waits instead). The ten-minute poll starts no model run when nothing is queued. Before this, eleven
+per-kind daily tasks re-queued on every "0 done" ran 55 times on 4 Dec. Her own messages are claimed
+ahead of the pass.
+
+**Runs keep their finished work (28 Nov 2026).** A run that did real work and then
 stopped is released with that work (`partial`): it is kept on the task (`simone_done`, one
 `partial` event) and the retry is told it is done. A run that produced nothing is retried once; the
 second empty run fails the task with one "NOT WORKING: Simone’s run produced nothing" line on
-Updates for a daily unit, and in her inbox when she asked for the work. A HANDOFF item that fails the check is dropped with a
+Updates for the daily pass, and in her inbox when she asked for the work. A HANDOFF item that fails the check is dropped with a
 `HANDOFF_DROPPED` line in her reply and the other items kept; a handoff with no permission envelope
 or a 4xx refusal fails that handoff only, and an outage leaves the rest admitted for the retry. In
 the shared Mac reads (`askClaudeJson`), a refused call is told back on the next try, and a read with a
@@ -1259,3 +1268,56 @@ Overviews answered while citing the site, and how many named it. Every miss gets
 - **Rerun by hand:** `bash scripts/ops/ai-visibility.sh` (logs `~/Library/Logs/ai-visibility/`, newest `latest.log`).
   That bare run does not move the duty row: a re-run that must record the outcome (and so let Kendra's floor alarm
   clear) goes through the wrapper, `bash scripts/ops/duty-run.sh ai-visibility.sh -- bash scripts/ops/ai-visibility.sh`.
+
+## Parked runs: waiting vs dead (5 Dec 2026)
+
+One module (`src/shared/boss/backends/parkedWait.mjs`) decides whether a parked run is held, still waiting, or
+past its deadline, and every reader (the five-minute reaper, Kendra's stale-task check and Today) phrases that
+single answer. Each fact has one writer: a run that reports its plan out of usage (`POST /api/boss/backends/report`)
+writes `execution_backends.exhausted_until` with `exhausted_by = 'report'`; her Mac's claimer
+(`scripts/sync-agent/agent.mjs`, via `POST /api/boss/backends/claim` — including on cycles where no seat is usable)
+writes what each local seat can and cannot work (`exhausted_by = 'device'`, bounded to `DEVICE_HOLD_POLLS` of
+`clock.mjs` `MAC_POLL_EVERY_MS` or the local spent timestamp, never shortening or re-labelling a `'report'` hold)
+and posts seat login liveness to `POST /api/boss/credentials/probe`; migration 0396's database triggers stamp
+`backend_runs.claimable_from` whenever `exhausted_until` moves ahead. A `'report'` hold waits quietly for its
+reset; a `'device'` hold that stays active past four of her Mac's polling hours is raised loudly by Kendra naming
+the seat and the sign-in needed to clear it; and a run that goes unclaimed past its window records what the clock
+and `sync_device.last_seen_at` actually show rather than guessing.
+
+## The AI keys map (11 Dec 2026)
+
+Her ask: "it need to be a page nearby where our login accounts for all things sits and u can check 1 per qtr".
+☰ More → AI keys (`/?tab=aikeys`, right after Accounts; deep links `?key=<VAULT_NAME>` and `?repo=<repo>`).
+Each AI provider key in the vault, by name: provider, vendor project, key label, tier, which apps use it and
+whether it may carry private text. Public half: `src/shared/boss/maps/ai-keys.json` (never a value, last
+characters or a project ID; `tests/aiKeysMap.test.ts`). Private half: D1 `ai_key_checks` (migration 0405),
+`GET /api/boss/ai-keys` behind the sign-in, holding each key's last 4 and the newest check.
+The check is `scripts/ops/ai-keys-check.mjs` (launchd `com.seq.boss-ai-keys`, 10:15 Central on the 1st-5th,
+acting only on the first business day of January, April, July and October; log `~/Library/Logs/boss-ai-keys/`).
+It makes one free GET per key, never a generation. Perplexity, Runware and Fish Audio have no free read-only
+call and are skipped by name; West Peek keys (`WP_*`) are kept out of Boss OS's vault run and are skipped by name.
+A paid key reading free, a dead key, a mapped key missing from the vault or an AI key in the vault not on the
+map is ONE notice for her (from Toni). A new AI key goes on the map in the same PR (the test fails otherwise).
+
+## Her rewrite reasons (12 Dec 2026)
+
+Overhaul task 23 ("save her rewrite reasons"): every reason she gives when she corrects an agent's work is kept in one
+store, `owner_rewrite_reasons` (migration 0412), and read into that agent's next prompt for that business, so she never
+corrects the same thing twice. Rules: `src/shared/boss/rewriteReasons/reasons.mjs`; writer and reader:
+`src/worker/boss/rewriteReasons/store.ts`. Pinned by `tests/boss/rewriteReasons.test.ts`.
+
+1. **Written where her words arrive**: Simone's draft Change / Try again with a note (`commands/run.ts` `redraft`), a note
+   on any approval of an agent's task (`approvals/decide.ts`; the buyer-letter send-back goes through it), her Change or
+   Undo on Decided for you, the pull-back (`routes/decisions.ts`), and a duty draft's `changes:` or hold
+   (`duties/mailLane.ts`). The same note on the same item is one row; a reason that cannot be saved is logged
+   `NAMED STOP [REWRITE_REASON_UNSAVED]` and never blocks her decision.
+2. **Read by the next round**: `buildPromptParts` (every employee prompt, cloud and Mac dispatch) for the task's
+   `business` (or reasons naming none), Simone's claim (every business) and Simone's next drafts (`commands/tick`,
+   that draft's brand). The last 90 days, newest 12.
+3. **Private lines fail closed**: a reason is private when it came from an LP, prospect or buyer surface, from the
+   brokerage, the fund, WKYS or Time-2-Read, or when its business is unknown; decided by where it came from, never its
+   words. In a prompt it sits inside a confidential span (cut at `routeCompletion`, `dispatchRunForTask` and
+   `/backends/claim`) and is left out entirely unless the run is for her Claude seat (Simone: her Mac's run only).
+
+Simone's research tools (`research_last30days`, `video_notes`) are in `docs/boss/SIMONE_COS_TOOLS.md`; install or
+re-pin with `npm run research-tools:install` (a new pin needs a new read of the tool's code).

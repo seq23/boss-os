@@ -44,8 +44,12 @@ esac
 . "$REPO/scripts/ops/lib/claude-lock.sh"
 export PATH="$HOME/bin:$PATH"
 CLAUDE_LOCK="$(claude_lock_args "$REPO/scripts/ops/builder-permissions.json")" || { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) NAMED STOP [NO_PERMISSIONS_FILE] no agent started" >> "$REPORT_LOG"; exit 6; }
+# ON THE SEQ.TAYLOR PLAN TOKEN, NOT THE MAC'S SIGN-IN (her words 9 Dec 2026: "Boss OS on the seq.taylor token, which
+# is already in the vault"). vault:run puts the token in the parent; seat-env.mjs run hands claude only that token (no
+# API key), writes "seat: plan token" (or "seat: Mac login" when the vault has none) to this log, and passes the
+# watchdog's SIGTERM on to claude. The resume below puts `timeout` inside the vault run for the same reason.
 # shellcheck disable=SC2086  # CLAUDE_LOCK is four words by design; claude_lock_args refuses a path with a space
-(cd "$REPO" && exec "$CLAUDE" -p "$(cat "$PROMPT_FILE")" --model opus --output-format stream-json --verbose $CLAUDE_LOCK) >> "$TAIL_LOG" 2>&1 &
+(cd "$REPO" && exec node scripts/vault/vault.mjs run -- node scripts/ops/lib/seat-env.mjs run -- "$CLAUDE" -p "$(cat "$PROMPT_FILE")" --model opus --output-format stream-json --verbose $CLAUDE_LOCK) >> "$TAIL_LOG" 2>&1 &
 AGENT=$!
 ( sleep "$CAP_SECONDS"; kill -0 "$AGENT" 2>/dev/null && { pkill -TERM -P "$AGENT" 2>/dev/null; kill "$AGENT"; echo "INCOMPLETE — stopped at the ${CAP_SECONDS}s cap" >> "$REPORT_FILE"; } ) &
 WATCHDOG=$!
@@ -59,7 +63,7 @@ WATCHDOG=$!
 FINISHER=$!
 wait "$AGENT"; RC=$?
 kill "$WATCHDOG" "$FINISHER" 2>/dev/null
-echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) agent rc=$RC log=$TAIL_LOG" >> "$REPORT_LOG"
+echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) agent rc=$RC log=$TAIL_LOG $(grep -m1 -E '^seat: ' "$TAIL_LOG" 2>/dev/null || echo 'seat: unknown (no seat line in the log)')" >> "$REPORT_LOG"
 
 STATE="$(node "$LIB" state "$REPORT_FILE" 2>/dev/null || echo missing)"
 if [ "$STATE" != "complete" ]; then
@@ -69,7 +73,7 @@ if [ "$STATE" != "complete" ]; then
   if [ "$ACTION" = "resume" ] && [ -n "$SESSION_ID" ]; then
     RESUME_CAP="${BOSS_MAIL_TAIL_RESUME_CAP_SECONDS:-600}"
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) resuming $SESSION_ID (${RESUME_CAP}s) to recover its report" >> "$REPORT_LOG"
-    (cd "$REPO" && exec timeout "$RESUME_CAP" "$CLAUDE" -p \
+    (cd "$REPO" && exec node scripts/vault/vault.mjs run -- timeout "$RESUME_CAP" node scripts/ops/lib/seat-env.mjs run -- "$CLAUDE" -p \
       "Finish by writing the plain-text report to $REPORT_FILE exactly as your instructions said (first line her subject(s); second line one plain sentence on where her job ended; then the record; last line FRICTION_FIXED: <n>). If the fix is still in flight, say so there as in flight — never omit it." \
       --resume "$SESSION_ID" --model opus --output-format stream-json --verbose $CLAUDE_LOCK) >> "$TAIL_LOG" 2>&1
     STATE="$(node "$LIB" state "$REPORT_FILE" 2>/dev/null || echo missing)"

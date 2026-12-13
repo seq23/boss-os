@@ -28,6 +28,8 @@ export interface Env extends WorkerReadingCredentials {
   OPENROUTER_API_KEY?: string;
   /** Google Gemini direct, free tier (bk_gemini, 4 Nov 2026). A Worker secret; not set by any migration. */
   GEMINI_API_KEY?: string;
+  /** SAM.gov public API key for the gov digest (vault). Absent = NAMED STOP SAM_KEY_MISSING, other feeds run. */
+  SAM_GOV_API_KEY?: string;
   /** Brave Search, the second meeting-research route (5 Nov 2026). A Worker secret from the vault; 20 searches a day. */
   BRAVE_SEARCH_API_KEY?: string;
   /** Boss OS's own clock (cron/dispatch.ts): fires the boss-os GitHub jobs by repository_dispatch. Absent → NAMED STOP [CLOUD_CLOCK_NO_TOKEN]. */
@@ -50,6 +52,8 @@ export interface Env extends WorkerReadingCredentials {
   BOSS_OS_SECRET_HANDOFF_KEY?: string;
   /** The model ledger's machine door (routes/modelLedger.ts): a shared token West Peek Network OS sends as Bearer. Absent → that door refuses. */
   BOSS_LEDGER_TOKEN?: string;
+  /** West Peek OS's own machine-door token: pins its ledger calls to the west-peek pool scope (10 Dec 2026). */
+  BOSS_LEDGER_TOKEN_WESTPEEK?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_ID?: string;
   BOSS_SIMONE_GOOGLE_CLIENT_SECRET?: string;
   BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT?: string;

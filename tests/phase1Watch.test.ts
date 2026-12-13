@@ -556,19 +556,45 @@ describe("outcome alarms: a live result past its floor is said the same morning,
     expect(written[1].lines[0]).toMatch(/^Demo leads \(Spry Labs\) is back at its floor: 7/);
   });
 
-  it("minimum rows: nothing on track to watch is a named stop that says the scorecard's mix, never a plain zero (4 Dec 2026)", async () => {
+  it("every row is read each morning, not only On track ones; an unread row is named with its reason, never skipped (5 Dec 2026)", async () => {
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((s: string) => { logs.push(s); });
+    const third = { ...row, id: "third-row", initiative: "Third", real: { ...row.real } };
+    const sc3 = { ...sc, rows: [row, other, third] };
+    const mixed = { rows: { "demo-leads": { state: "Too early", record }, "other-row": { state: "No number", note: "lead requests a week has not changed in 3 weeks", record }, "third-row": { state: "Too early", record } } };
+    const read = async (m: any) => (m === third.real ? { error: "NAMED STOP [SOURCE_STALE] keepmyproof's report is older than 9 days." } : { raw: 9 });
+    try {
+      expect(await outcomeAlarms({ sc: sc3, state: mixed, ctx: {}, today: "2026-11-20", dry: true, read, write: () => { throw new Error("must not write"); } })).toBe(0);
+    } finally { spy.mockRestore(); }
+    const out = logs.join("\n");
+    expect(out).toMatch(/^OUTPUT 1 scorecard rows read by the outcome alarms \(of 3; 0 on track; 2 not read\)$/m);
+    expect(out).toContain("[not read] Other (Spry Labs): not read: lead requests a week has not changed in 3 weeks (Monday's check)");
+    expect(out).toContain("[not read] Third (Spry Labs): not read: lead requests a week: keepmyproof's report is older than 9 days.");
+  });
+
+  it("a row newly not read is one email line, said once; read again is said; nothing read is a named stop with the reasons", async () => {
+    const written: any[] = [];
+    const write = (section: string, data: any) => { written.push({ section, ...data }); return data; };
+    const other2 = { ...other, first: { ...other.first } };
+    const sc2 = { ...sc, rows: [row, other2] };
+    const early = { rows: { "demo-leads": { state: "Too early", record }, "other-row": { state: "Too early", record } } };
+    let broken = true;
+    const read = async (m: any) => (broken && m === other2.first ? { error: "NAMED STOP [NO_KEY] no GitHub token on this Mac" } : { raw: 9 });
+    expect(await outcomeAlarms({ sc: sc2, state: early, ctx: {}, today: "2026-11-20", dry: false, read, write })).toBe(0);
+    expect(written).toEqual([{ section: "scorecard", title: "🚨 Scorecard alarm: 1 not read", lines: ["Other (Spry Labs): not read: lead requests a week: no GitHub token on this Mac"] }]);
+    await outcomeAlarms({ sc: sc2, state: early, ctx: {}, today: "2026-11-21", dry: false, read, write });
+    expect(written).toHaveLength(1);
+    broken = false;
+    await outcomeAlarms({ sc: sc2, state: early, ctx: {}, today: "2026-11-22", dry: false, read, write });
+    expect(written[1]).toMatchObject({ title: "🚨 Scorecard alarm: 1 back", lines: ["Other (Spry Labs): read again."] });
     const errs: string[] = [];
     const spy = vi.spyOn(console, "error").mockImplementation((s: string) => { errs.push(s); });
-    const none = { rows: { "demo-leads": { state: "Too early", record }, "other-row": { state: "No number", record } } };
     try {
-      expect(await outcomeAlarms({ sc, state: none, ctx: {}, today: "2026-11-20", dry: false, read: async () => ({ raw: 9 }), write: () => { throw new Error("must not write"); } })).toBe(2);
-      expect(await outcomeAlarms({ sc, state: null, ctx: {}, today: "2026-11-20", dry: true, read: async () => ({ raw: 9 }), write: () => { throw new Error("must not write"); } })).toBe(2);
+      expect(await outcomeAlarms({ sc: sc2, state: early, ctx: {}, today: "2026-11-23", dry: false, read: async () => ({ error: "NAMED STOP [NO_KEY] x" }), write: () => { throw new Error("must not write"); } })).toBe(2);
+      expect(await outcomeAlarms({ sc: sc2, state: null, ctx: {}, today: "2026-11-23", dry: true, read: async () => ({ error: "NAMED STOP [NO_KEY] x" }), write: () => { throw new Error("must not write"); } })).toBe(2);
     } finally { spy.mockRestore(); }
-    expect(errs[0]).toMatch(/^NAMED STOP \[ALARMS_WATCH_NOTHING\] the outcome alarms watch 0 of 2 scorecard rows \(fewer than 1\): 1 Too early, 1 No number\./);
-    expect(errs[1]).toMatch(/no judged rows at all/);
-    // The floor itself: exactly one on-track row is watched and passes.
+    expect(errs[0]).toMatch(/^NAMED STOP \[ALARMS_READ_NOTHING\] the outcome alarms read 0 of 2 scorecard rows \(fewer than 1\).*Demo leads \(Spry Labs\): not read: lead requests a week: x/);
     expect(ALARM_MIN_ROWS).toBe(1);
-    expect(await outcomeAlarms({ sc, state, ctx: {}, today: "2026-11-20", dry: true, read: async () => ({ raw: 9 }), write: () => ({}) })).toBe(0);
   });
 
   it("rows on track but none readable is a named stop, never a quiet green", async () => {

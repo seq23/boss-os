@@ -27,15 +27,14 @@ describe("which emails are errands", () => {
     expect(errandIn({ sender: HER, text: "Book a table and send it to simone@sequoiataylor.com" })).toBeNull();
   });
 
-  it("NEGATIVE: money in her words is not an errand (agents never spend money)", () => {
-    for (const t of ["Book a table and pay the deposit: res@club.example.test", "Reserve a spot, use my card: res@club.example.test", "Book the room for $200: res@club.example.test"]) {
-      expect(errandRefusal({ sender: HER, text: t }), t).toBe("money is involved");
+  it("her words are read whole, never scanned for words: card, pay or West Peek in her email does not refuse it", () => {
+    for (const t of ["Book dinner for 4 Thursday, it's my birthday-card day: res@club.example.test", "Reserve a spot, I'll pay at the door: res@club.example.test", "Reserve a room for the West Peek offsite: events@hotel.example.test"]) {
+      expect(errandRefusal({ sender: HER, text: t }), t).toBeNull();
     }
   });
 
-  it("NEGATIVE: fund, LP or trading work, or a West Peek address, is never an errand", () => {
-    expect(errandIn({ sender: HER, text: "Book a meeting with the LP: lp@fund.example.test" })).toBeNull();
-    expect(errandIn({ sender: HER, text: "Reserve a room for the West Peek offsite: events@hotel.example.test" })).toBeNull();
+  it("allows ordinary booking wording mentioning card/pay; a West Peek address is never an errand", () => {
+    expect(errandProblems({ subject: "Reservation request", request: "a table for 4 on Thursday; please let us know if a card hold is required" })).toEqual([]);
     expect(errandIn({ sender: HER, text: "Book a table: someone@westpeek.ventures" })).toBeNull();
   });
 
@@ -65,9 +64,9 @@ describe("the letter that goes", () => {
     expect(result.text).toContain("the noon slot on Saturday for two. Please confirm only if there’s no charge, deposit, card requirement, or cancellation fee.");
   });
 
-  it("NEGATIVE: a phrase that mentions AI, money, a card number, a link or an address is refused before sending", () => {
+  it("NEGATIVE: a phrase that mentions AI, a card number, a link or an address is refused before sending", () => {
     expect(errandProblems({ subject: "x", request: "a table booked by our AI assistant" })).toContain("it mentions AI");
-    expect(errandProblems({ subject: "x", request: "a table, and we will pay a deposit" })).toContain("it mentions money");
+    expect(errandProblems({ subject: "x", request: "a table, and we can pay on arrival" })).toEqual([]);
     expect(errandProblems({ subject: "x", request: "a table, card 4111 1111 1111 1111" }).join()).toMatch(/long number/);
     expect(errandProblems({ subject: "x", request: "a table, see https://example.test" })).toContain("it carries an address or a link");
     expect(errandProblems({ subject: "", request: "" })).toEqual(expect.arrayContaining(["no subject", "no request"]));

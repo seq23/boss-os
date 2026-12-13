@@ -2,82 +2,88 @@
  * SIMONE'S RUNS KEEP THEIR FINISHED WORK (28 Nov 2026, her "ok go do it all": "each duty and each ask
  * keeps its own result; one failure never discards the others; a limit hit keeps finished work and
  * retries only the rest; a run with nothing gets one automatic retry, then one plain Notices line").
- * Worker half: the daily units, the partial keep, the bounded empty retry and per-handoff failures.
+ * Worker half: the one daily pass, the bounded retries, the partial keep, the bounded empty retry and per-handoff failures.
  */
 import { env } from "cloudflare:test";
 import { expect, it } from "vitest";
-import { dayIdInZone } from "../../src/shared/boss/timezone";
+import { dayIdInZone, zonedTime } from "../../src/shared/boss/timezone";
 import { claimSimone, fileSimoneDaily, fileSimoneMessage, finishSimoneHandoff, releaseSimone, replySimone } from "../../src/worker/boss/agents/simone";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
+import { SIMONE_RUN_ATTEMPTS } from "../../src/shared/boss/simoneBudget.mjs";
 import { all, apiJson, row } from "./helpers";
 
-const KINDS = ["agent", "duty", "launchd", "sender", "workflow"] as const;
-const miss = (kind: string, n: number) => ({ id: `${kind}:${n}`, name: `${kind} ${n}`, aim: "Do its job", evidence: "No proof read today.",
-  kind, state: "missing", coverage: "listed" });
-
-async function seedReport(now: number, rows = KINDS.map((kind, i) => miss(kind, i))) {
-  const report = { day: dayIdInZone(now), issues: [], proposal: null, rows: [
-    ...rows,
-    { ...miss("site", 9), state: "verified" },
-    { ...miss("schedule", 8), coverage: "paused" },
-  ] };
-  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('simone_operations', ?, ?)")
-    .bind(JSON.stringify(report), now).run();
-}
-
 const status = async (id: string) => row<{ status: string; error: string | null }>("SELECT status, error FROM tasks WHERE id = ?", id);
+const dailyCount = async () => (await row<{ n: number }>("SELECT count(*) AS n FROM tasks WHERE json_extract(input, '$.source') = 'simone_daily'"))!.n;
+const DAY = 24 * 60 * 60_000;
 
-it("files one daily task per inventory kind with a miss plus the rest, once a day", async () => {
+/*
+ * ONE DAILY PASS (5 Dec 2026, her "Stop the leak: Simone checks once a day"). 4 Dec: eleven daily
+ * unit tasks, each re-queued on every "OUTPUT: 0 done", ran 55 times; the sender unit alone 22.
+ */
+it("files one daily pass a day, however many wakes and however many misses", async () => {
   const now = Date.now();
-  await seedReport(now);
+  const report = { day: dayIdInZone(now), issues: [], proposal: null, rows: ["agent", "duty", "launchd", "sender", "workflow"].map((kind, n) =>
+    ({ id: `${kind}:${n}`, name: `${kind} ${n}`, aim: "Do its job", evidence: "No proof read today.", kind, state: "missing", coverage: "listed" })) };
+  await env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES ('simone_operations', ?, ?)").bind(JSON.stringify(report), now).run();
   const ids = await fileSimoneDaily(env, now);
-  expect(ids).toHaveLength(KINDS.length + 1);
-  const units = await all<{ unit: string; context: string | null; body: string }>(`SELECT json_extract(input, '$.unit') AS unit,
-    json_extract(input, '$.context') AS context, json_extract(input, '$.body') AS body FROM tasks
-    WHERE json_extract(input, '$.source') = 'simone_daily' ORDER BY unit`);
-  expect(units.map(({ unit }) => unit)).toEqual([...KINDS, "rest"].sort());
-  for (const kind of KINDS) {
-    const unit = units.find((u) => u.unit === kind)!;
-    expect(JSON.parse(unit.context!).map((r: { id: string }) => r.id)).toEqual([`${kind}:${KINDS.indexOf(kind)}`]);
-  }
-  // A verified row and a row paused on purpose are no one's unit.
-  expect(units.some(({ unit }) => unit === "site" || unit === "schedule")).toBe(false);
-  expect(units.find((u) => u.unit === "rest")!.body).toContain("each their own task");
-  // A later wake the same day files nothing new.
-  expect(await fileSimoneDaily(env, now + 600_000)).toEqual([ids[0]]);
-  expect(await row("SELECT count(*) AS n FROM tasks WHERE json_extract(input, '$.source') = 'simone_daily'")).toEqual({ n: KINDS.length + 1 });
-});
-
-it("with no inventory yet, the day is one whole task, as before", async () => {
-  const ids = await fileSimoneDaily(env, Date.now());
   expect(ids).toHaveLength(1);
   expect(await row("SELECT json_extract(input, '$.unit') AS unit FROM tasks WHERE id = ?", ids[0])).toEqual({ unit: "whole" });
+  // Every tick of her Mac's day (06:00-23:50 Central), and the first minute after midnight is a new day.
+  const [y, m, d] = dayIdInZone(now).split("-").map(Number) as [number, number, number];
+  for (let minute = 6 * 60; minute < 24 * 60; minute += 10) expect(await fileSimoneDaily(env, zonedTime(y, m, d, 0) + minute * 60_000)).toEqual(ids);
+  expect(await fileSimoneDaily(env, zonedTime(y, m, d, 0) + DAY + 60_000)).not.toEqual(ids);
+  expect(await dailyCount()).toBe(2);
 });
 
-for (const [label, failing] of [["the first unit", [0]], ["the last unit", [KINDS.length]], ["every unit", [0, 1, 2, 3, 4, 5]]] as const) {
-  it(`a fatal stop on ${label} re-queues that unit alone; the others keep their results`, async () => {
-    const now = Date.now();
-    await seedReport(now);
-    const ids = await fileSimoneDaily(env, now);
-    const claimed: string[] = [];
-    for (let n = 0; n < ids.length; n++) {
-      const call = (await claimSimone(env, now + n))!;
-      claimed.push(call.id);
-      if ((failing as readonly number[]).includes(n)) expect(await releaseSimone(env, call.id, call.lease, "CALENDAR_UNAVAILABLE")).toBe(true);
-      else expect(await replySimone(env, { id: call.id, lease: call.lease, text: `Unit ${n} handled.`, work: ["duties"] })).toBe(true);
+it("a pass that keeps ending \"0 done\" or on any stop runs at most SIMONE_RUN_ATTEMPTS times, then says so on Updates", async () => {
+  for (const code of ["NOTHING_DONE", "CALENDAR_UNAVAILABLE"]) {
+    await env.DB.batch([env.DB.prepare("DELETE FROM tasks"), env.DB.prepare("DELETE FROM boss_task_notices")]);
+    const id = (await fileSimoneDaily(env, Date.now()))[0]!;
+    for (let n = 1; n <= SIMONE_RUN_ATTEMPTS; n++) {
+      const call = (await claimSimone(env))!;
+      expect(call.id).toBe(id);
+      expect(await releaseSimone(env, id, call.lease, code)).toBe(true);
+      expect(await status(id)).toEqual({ status: n < SIMONE_RUN_ATTEMPTS ? "queued" : "failed", error: code });
     }
-    expect(new Set(claimed)).toEqual(new Set(ids));
-    for (const [n, id] of claimed.entries()) {
-      expect(await status(id)).toEqual((failing as readonly number[]).includes(n)
-        ? { status: "queued", error: "CALENDAR_UNAVAILABLE" } : { status: "done", error: null });
-    }
-  });
-}
+    expect(await claimSimone(env)).toBeNull();
+    const told = await all<{ subject: string; needs_her: number }>("SELECT subject, needs_her FROM boss_task_notices WHERE task_id = ?", id);
+    expect(told).toEqual([{ subject: expect.stringMatching(/^NOT WORKING: Simone’s run stopped for good/), needs_her: 0 }]);
+  }
+});
 
-it("claims her own message ahead of the day's units", async () => {
+it("a usage limit on the pass waits for the limit, never spending its attempts", async () => {
+  const id = (await fileSimoneDaily(env, Date.now()))[0]!;
+  for (let n = 0; n < SIMONE_RUN_ATTEMPTS + 2; n++) {
+    const call = (await claimSimone(env))!;
+    expect(await releaseSimone(env, id, call.lease, "CLAUDE_LIMIT")).toBe(true);
+  }
+  expect(await status(id)).toEqual({ status: "queued", error: "CLAUDE_LIMIT" });
+});
+
+it("her own message that keeps ending \"0 done\" stops at the budget with one line to her", async () => {
+  const id = await fileSimoneMessage(env, { source: "boss_page", subject: "Find the venue", body: "Find the venue." });
+  for (let n = 1; n <= SIMONE_RUN_ATTEMPTS; n++) {
+    const call = (await claimSimone(env))!;
+    expect(await releaseSimone(env, id, call.lease, "NOTHING_DONE")).toBe(true);
+  }
+  expect(await status(id)).toEqual({ status: "failed", error: "NOTHING_DONE" });
+  expect(await all("SELECT needs_her FROM boss_task_notices WHERE task_id = ?", id)).toEqual([{ needs_her: 1 }]);
+  expect(await claimSimone(env)).toBeNull();
+});
+
+it("yesterday's pass left queued never runs beside today's", async () => {
   const now = Date.now();
-  await seedReport(now);
+  const [yesterday] = await fileSimoneDaily(env, now - DAY);
+  expect(await claimSimone(env, now)).toBeNull();
+  const [today] = await fileSimoneDaily(env, now);
+  expect(today).not.toBe(yesterday);
+  expect((await claimSimone(env, now))!.id).toBe(today);
+  expect(await status(yesterday!)).toEqual({ status: "queued", error: null });
+});
+
+it("claims her own message ahead of the daily pass", async () => {
+  const now = Date.now();
   await fileSimoneDaily(env, now - 60_000);
   const mine = await fileSimoneMessage(env, { source: "boss_page", subject: "Message to Simone", body: "Move my 3pm." }, undefined, now);
   expect((await claimSimone(env, now + 1))!.id).toBe(mine);
@@ -194,8 +200,8 @@ it("an outage on one handoff still admits the others; the retry admits only the 
   expect(await children()).toEqual([{ employee_id: "emp_knowledge" }, { employee_id: "emp_research" }]);
 });
 
-it("a daily unit that is empty twice is told on Updates only", async () => {
-  const [id] = await fileSimoneDaily(env, Date.now());
+it("a daily pass that is empty twice is told on Updates only", async () => {
+  const id = (await fileSimoneDaily(env, Date.now()))[0]!;
   for (let n = 0; n < 2; n++) {
     const call = (await claimSimone(env))!;
     expect(call.id).toBe(id);

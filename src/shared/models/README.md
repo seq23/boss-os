@@ -10,7 +10,7 @@ West Peek OS read the same file's shape. It is plain JSON with no dependencies, 
 | Key | What it holds |
 |---|---|
 | `cooldownMinutes` | How long a lane that failed is passed over before it is tried again (never "for the whole run"). |
-| `claudeApiCap` | `warnCents` (a Notices line in her morning email), `stopCents` (every `claude_api` lane refuses with the named stop `stop` until the cycle renews). `cycleStartDay`: the day of the month (Central) the plan's $200 API credit renews; the billing page shows the 26th or 27th, so the later one is used and the cap never starts afresh before the credit does. Cents per credit month. |
+| `claudeApiPool` | The two-key Claude API pool (her ask 9 Dec 2026). `keys.<id>`: `secret` (the vault name), `heldBy` (the scopes that hold the key: Boss OS never holds `westpeek`), `warnCents` (a Notices line in her morning email, once a key-month), `stopCents` (that key refuses with `stop` once `claude_api_cap_enforced` is on), `cycleStartDay` (the day of the month, Central, its credit month starts: hers the 27th; West Peek's the 9th, the day its key was made, an assumption until its Console shows the renewal day), `dollarsSetting` / `maxDollars` (her budget as one Boss OS setting, never above `maxDollars`). `order.<scope>`: the keys a scope tries, first → last (`boss-os`: hers then West Peek's; `west-peek`: West Peek's then hers). A key Anthropic says is out of credit is `creditStop` for its month, switch or no switch. Moving off the first key is `failover`, a named stop written to the ledger (0-cent row, once a key/scope/month); a key the scope does not hold is `unreachable`, never called. `westPeekSide`: how West Peek OS joins (its key lives only in its own vault; it posts rows with `key: "westpeek"` and asks `GET /api/boss/model-ledger/claude-api?scope=west-peek`). |
 | `lanes.<id>` | `company`, `where` (`mac` = Antigravity and Codex sign in with a file on her Mac, so they are skipped by name anywhere else; `anywhere`), `pay` (`plan`, `free`, `overage`, `capped`), `how`, and for Antigravity `agyGroup` (the group name `agy usage` prints). |
 | `models` | The concrete model ids. A step names a short model (`opus`, `hydrogen`); `models` resolves it per lane. `gemini_free` lists every free Gemini model: `[0]` is the reading model, and the Worker router and grounded search may ask any of them (the key's answers decide which still work). |
 | `geminiKeyPool` | The vault names of every free Gemini key; the free lane rotates through them on 429. |
@@ -20,15 +20,26 @@ West Peek OS read the same file's shape. It is plain JSON with no dependencies, 
 ## Kinds
 
 1 high stakes, 2 hard internal, 3 reading and sorting (the default when a caller passes none), 4 public writing in
-bulk, 5 her sessions, `wpos_lp` West Peek OS real LP data only. `maskedOnly: true` on a step means a free model may
-see that kind only with names and amounts masked; **only real LP data in West Peek OS is limited** — everything
+bulk, 5 her sessions, `first_read` the first read of every email and ask (who it is for, which business or site, what
+to do: Claude first, no free lanes, the capped API last; her ruling 9 Dec 2026, "first read = Claude first; sorting = cheap"), `agents` the agents' own sessions (Simone, Noelle): Claude seat, then Antigravity Claude, then Antigravity
+Gemini, then Codex; plan lanes only, never free and never the API (her ask 9 Dec 2026, "claude first , agy second and codex 3rd"); a
+run that can read private brain text keeps only `privateLanes` (`agentsChain` in chains.mjs, fail closed), `wpos_lp` West Peek OS
+real LP data only. `maskedOnly: true` on a step means a free model may
+see that kind only with names masked (names only, nothing else; her ruling 9 Dec 2026: "just mask names only"); **only real LP data in West Peek OS is limited** — everything
 else, in every system, uses kinds 1–5 with no masking.
 
 ## Rules a reader keeps
 
 - An unknown kind is refused, never read on another kind's order.
 - Every lane that fails or is skipped logs one line: lane, reason, next lane.
-- Every chain ends in `claude_api`, and every `claude_api` use goes through the cap.
+- **The Claude API is the last resort** (her ruling 11 Dec 2026: "claude api credit should be a last resort when
+  everything is out nothing should run on it"). Every chain except `agents` holds `claude_api`, always as its LAST step
+  (every kind, `stepUp` and `dealStepUp`), and every use goes through the cap. A walker reaches it only after every plan
+  and free lane before it failed. A walker that could not even try an earlier lane (the Worker, a cloud job: the Mac's
+  plan lanes do not run there) stops on NAMED STOP [MAC_LANES_FIRST] instead and the work goes to the Mac or waits;
+  only a Mac that is down (not seen by the Worker) counts as those lanes being out. No code calls the API lane outside
+  a chain walker. `npm run validate:api-last` fails a chain file or a source file that breaks this. WKYS's paid
+  product engine keeps its own API route (her words 11 Dec 2026: "the paid wkys is api and thats fine").
 
 ## The ledger and the cap (`ledger.mjs`, migration 0389)
 
@@ -43,6 +54,9 @@ else, in every system, uses kinds 1–5 with no masking.
   (`PUT /api/boss/system/settings/claude_api_cap_enforced`). Recording and the `warnCents` Notices line run either
   way; a ledger that cannot be read refuses either way. Offline, the Mac trusts the last total for 6 hours, plus
   what it has not posted yet.
+- **Her monthly budget is a setting, not code** (her ask 6 Dec 2026). `PUT /api/boss/system/settings/claude_api_cap_dollars`
+  with whole dollars ("300") moves `stopCents`, and `warnCents` sits $50 below it. Delete the setting (or set nothing) and
+  chains.json's default ($200 / $150) applies. A value outside 1 to 500 is refused when set, and ignored if found.
 - **Workers AI.** Toni's risk watch reads both accounts' neurons daily and posts them; past $10 of overage across
   both accounts in a month the `workers_ai_main` lane stops and one Notices line goes out. No reading in 2 days
   also stops it.

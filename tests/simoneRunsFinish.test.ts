@@ -3,11 +3,12 @@
  * HANDOFF item drops alone, a stop after real work keeps that work, an empty run is released as empty,
  * and a refused call inside a connector read is judged by what the read returned.
  */
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
+import { claudeStreamLimit, isCodexUsageLimit, launcherStop, runOnCodex, runSimone, salvageHandoff, type SimoneCall } from "../scripts/ops/simone.mjs";
 import { askClaudeJson } from "../scripts/ops/lib/duty-kit.mjs";
 import { countsLine, mailCounts, scanToniConnector } from "../scripts/ops/lib/toni-mail.mjs";
 
@@ -49,7 +50,8 @@ describe("a bad HANDOFF line loses one item, never the run", () => {
     const reply = f.calls.find((c) => c.path === "/reply")!.body;
     expect(reply.assignments).toEqual([items[0], items[2]]);
     expect(reply.text).toContain("I checked the hours myself too.");
-    expect(reply.text).toContain("HANDOFF_DROPPED: I didn’t hand on “Words she never wrote.” to Camille");
+    expect(reply.text).toContain("I didn’t hand on “Words she never wrote.” to Camille");
+    expect(reply.text).not.toContain("HANDOFF_DROPPED:");
     expect(reply.work).toEqual(["WebSearch"]);
   });
 
@@ -60,7 +62,8 @@ describe("a bad HANDOFF line loses one item, never the run", () => {
     expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "done" });
     const reply = f.calls.find((c) => c.path === "/reply")!.body;
     expect(reply.assignments).toBeUndefined();
-    expect(reply.text).toMatch(/^I found the hours\.\n\nHANDOFF_UNREADABLE/);
+    expect(reply.text).toMatch(/^I found the hours\.\n\nI couldn’t read my own handoff note/);
+    expect(reply.text).not.toContain("HANDOFF_UNREADABLE:");
   });
 
   it("checks items together: a second copy with a different intent is dropped, the first kept", () => {
@@ -74,10 +77,42 @@ describe("a bad HANDOFF line loses one item, never the run", () => {
   });
 });
 
-it("a daily unit's recorded run names its unit (the outcome check greps this)", async () => {
-  const f = fixture({ body: "Your unit of today’s daily work.", context: "", source: "simone_daily", unit: "duty" });
+it("a daily pass's recorded run names its unit (the outcome check greps this)", async () => {
+  const f = fixture({ body: "Today’s daily work.", context: "", source: "simone_daily", unit: "whole" });
   const run = async () => ({ log: jsonl(result("Resumed one duty.\nOUTPUT: 1 done")), successful: true, receipts: ["resume_recovered_duty"] });
-  expect(await runSimone({ api: f.api, run })).toEqual({ state: "done", id: "tsk_fixture", unit: "duty" });
+  expect(await runSimone({ api: f.api, run })).toEqual({ state: "done", id: "tsk_fixture", unit: "whole" });
+});
+
+describe("the daily pass checks once (5 Dec 2026: \"Stop the leak: Simone checks once a day\")", () => {
+  const daily = { body: "Today’s daily work.", context: "", source: "simone_daily" as const, unit: "whole" };
+  const checkedNothing = async () => ({ log: jsonl(result("Every miss is hers to decide.\nOUTPUT: 0 done")), successful: true, receipts: ["operations"] });
+
+  it("a pass that read the inventory and changed nothing is recorded, never re-queued", async () => {
+    const f = fixture(daily);
+    expect(await runSimone({ api: f.api, run: checkedNothing })).toEqual({ state: "done", id: "tsk_fixture", unit: "whole", unchanged: true });
+    expect(f.calls.map(({ path }) => path)).toEqual(["/claim", "/reply"]);
+    expect(f.calls[1]!.body).toMatchObject({ text: expect.stringContaining("Every miss is hers to decide."), work: ["operations"] });
+  });
+
+  it("a pass that read nothing is not a check: released, never recorded", async () => {
+    const f = fixture(daily);
+    const run = async () => ({ log: jsonl(result("Nothing to report.\nOUTPUT: 0 done")), successful: true, receipts: [] });
+    expect(await runSimone({ api: f.api, run })).toMatchObject({ state: "retry", code: "NOTHING_DONE" });
+    expect(f.calls.map(({ path }) => path)).toEqual(["/claim", "/release"]);
+  });
+
+  it("her own message that changed nothing is still not recorded as done (its retries are bounded by the Worker)", async () => {
+    const f = fixture({ body: "What is on today?", context: "", source: "boss_inbound_mail" });
+    expect(await runSimone({ api: f.api, run: checkedNothing })).toMatchObject({ state: "retry", code: "NOTHING_DONE" });
+    expect(f.calls.map(({ path }) => path)).toEqual(["/claim", "/release"]);
+  });
+
+  it("an idle poll starts no model run", async () => {
+    let runs = 0;
+    const api = async (_m: string, path: string) => (path === "/claim" ? {} : { released: true });
+    expect(await runSimone({ api, run: async () => { runs++; return checkedNothing(); } })).toEqual({ state: "idle" });
+    expect(runs).toBe(0);
+  });
 });
 
 describe("a stop after real work keeps that work; an empty run is released as empty", () => {
@@ -124,15 +159,17 @@ describe("a stop after real work keeps that work; an empty run is released as em
     expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: stop } });
   });
 
-  it("a Claude limit result does not launch Codex or count as empty", async () => {
+  it("a Claude limit hands the same prompt to the next lane (her ask 9 Dec 2026); all lanes out is a wait, never empty", async () => {
     const f = fixture();
     const run = async () => ({
       log: jsonl(result("Usage limit reached")),
       successful: false,
       stop: "CLAUDE_LIMIT",
     });
-    const fallback = async () => ({ log: "", successful: false, stop: "AI_RUN_MISSING" });
+    const prompts: string[] = [];
+    const fallback = async (_c: unknown, prompt: string) => { prompts.push(prompt); return { log: "", successful: false, stop: "AI_RUN_MISSING" }; };
     expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
+    expect(prompts).toHaveLength(1);
     expect(f.calls.at(-1)!.body).toEqual({ id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" });
   });
 
@@ -199,5 +236,96 @@ describe("a refused call inside a connector read is judged by its output", () =>
     const r = askClaudeJson("Judge the draft.", { run, attempts: 2 });
     expect(r.ok).toBe(false);
     expect((r as { why: string }).why).toContain("PERMISSION_DENIED");
+  });
+});
+
+describe("Claude stream-json usage limit, Codex fallback diagnostics, and launchd idle exit", () => {
+  it("classifies Claude stream-json usage_limit_reached as CLAUDE_LIMIT and walks on to the next lane", async () => {
+    const streamLimitLogs = [
+      jsonl({ type: "result", subtype: "usage_limit_reached", is_error: true, result: "usage_limit_reached" }),
+      jsonl({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 1, result: "usage_limit_reached" }),
+      jsonl({ type: "error", error: { type: "usage_limit_reached", message: "Usage limit reached" } }),
+      jsonl({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: "5pm" } }),
+    ];
+    for (const log of streamLimitLogs) {
+      expect(claudeStreamLimit(log)).toBe(true);
+      expect(launcherStop({ code: 1, log })).toBe("CLAUDE_LIMIT");
+      expect(launcherStop({ code: 0, log })).toBe("CLAUDE_LIMIT");
+
+      const f = fixture();
+      let fellBack = false;
+      const run = async () => ({ log, successful: false, stop: "RUN_EXIT_1" });
+      const fallback = async () => { fellBack = true; return { log: "", successful: false, stop: "RUN_EXIT_1" }; };
+      expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
+      expect(fellBack).toBe(true);
+      expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: "CLAUDE_LIMIT" } });
+    }
+  });
+
+  it("classifies Codex usage limits as CODEX_LIMIT and writes Codex stdout/stderr to the run dir log", async () => {
+    for (const sample of [
+      "You've hit your usage limit. Try again later.",
+      "ERROR: usage_limit_reached",
+      "Rate limit exceeded for account",
+      "Your quota resets at 4:00 PM Central",
+    ]) {
+      expect(isCodexUsageLimit(sample, "")).toBe(true);
+    }
+
+    const work = mkdtempSync(join(tmpdir(), "simone-codex-log-"));
+    try {
+      const stdout = JSON.stringify({ type: "error", message: "You've hit your usage limit. Resets at 5pm." });
+      const stderr = "ERROR: usage limit reached";
+      const execImpl = (async (_file: string, args: string[]) => {
+        if (args[0] === "login") return { stdout: "Logged in using ChatGPT", stderr: "" };
+        const err = Object.assign(new Error("codex exited 1"), { code: 1, stdout, stderr });
+        throw err;
+      }) as Parameters<typeof runOnCodex>[0]["execImpl"];
+
+      const outcome = await runOnCodex({ home: work, work, socket: join(work, "tools.sock"), prompt: "check status", execImpl });
+      expect(outcome).toMatchObject({ successful: false, stop: "CODEX_LIMIT" });
+
+      const written = readFileSync(join(work, "codex.log"), "utf8");
+      expect(written).toContain("You've hit your usage limit");
+      expect(written).toContain("ERROR: usage limit reached");
+      expect(written).toContain("stop=CODEX_LIMIT");
+
+      const f = fixture();
+      const run = async () => ({ log: "claude crashed", successful: false, stop: "RUN_EXIT_1" });
+      const fallback = async () => outcome;
+      expect(await runSimone({ api: f.api, run, fallback })).toEqual({ state: "retry", code: "CODEX_LIMIT", id: "tsk_fixture" });
+      expect(f.calls.at(-1)).toEqual({ path: "/release", body: { id: "tsk_fixture", lease: 1, code: "CODEX_LIMIT" } });
+    } finally {
+      rmSync(work, { recursive: true, force: true });
+    }
+  });
+
+  it("treats simone-commands idle exit 7 as clean 0 in the launchd wrapper while propagating real failures", () => {
+    const installer = readFileSync("scripts/ops/install-simone-commands.sh", "utf8");
+    const match = installer.match(/<string>-lc<\/string><string>([^<]+)<\/string>/);
+    expect(match).not.toBeNull();
+    const rawCmd = match![1]!
+      .replaceAll("&amp;", "&")
+      .replaceAll("\\$", "$")
+      .replace(/cd \$REPO && /, "");
+
+    const runWithCodes = (cmdRc: number, agentRc: number) => {
+      const stubbed = rawCmd
+        .replace("npm run --silent vault:run -- node scripts/ops/simone-commands.mjs", `(exit ${cmdRc})`)
+        .replace("npm run --silent vault:run -- node scripts/ops/simone.mjs", `(exit ${agentRc})`);
+      try {
+        execFileSync("/bin/bash", ["-c", stubbed]);
+        return 0;
+      } catch (error: any) {
+        return error.status;
+      }
+    };
+
+    expect(runWithCodes(7, 0)).toBe(0);
+    expect(runWithCodes(0, 0)).toBe(0);
+    expect(runWithCodes(1, 0)).toBe(1);
+    expect(runWithCodes(2, 0)).toBe(2);
+    expect(runWithCodes(7, 1)).toBe(1);
+    expect(runWithCodes(0, 3)).toBe(3);
   });
 });

@@ -216,7 +216,8 @@ describe("a stopped read is never silent", () => {
     expect(res.taskId).toBeNull();
     expect(res.reply).toMatch(/stopped twice before it finished/);
     const arrival = await row<any>(`SELECT why, object_key, attempt FROM boss_inbound_mail WHERE id = ?`, res.mailId);
-    expect(arrival.why).toContain("NAMED STOP [MAIL_READ_KILLED]");
+    expect(arrival.why).toContain("Two reads of this email were stopped before they finished");
+    expect(arrival.why).not.toContain("NAMED STOP [");
     expect(arrival.object_key).toMatch(/^boss-inbound-mail\//);
     expect(arrival.attempt).toBe(3);
     const n = await all<any>(`SELECT kind, needs_her, body FROM boss_task_notices WHERE task_id = ?`, res.mailId);

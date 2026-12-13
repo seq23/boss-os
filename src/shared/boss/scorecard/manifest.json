@@ -324,7 +324,9 @@
       "business": "porch-and-party",
       "owner": "Camille · your morning email",
       "result": "Views and saves per clip, then requests from social",
-      "jobs": [],
+      "jobs": [
+        "creator-studios-pnp-ledger"
+      ],
       "start": null,
       "startWhen": {
         "label": "Instagram and TikTok posting starts",
@@ -480,6 +482,8 @@
         "local-guides-citation-velocity-search-loop",
         "dream-wedding-builder-search-loop",
         "sprylabs-hpc-site-search-measurements"
+      ,
+        "wkys-search-loop"
       ],
       "start": "2026-11-01",
       "first": {
@@ -1945,20 +1949,20 @@
     },
     {
       "id": "keepmyproof-syndication",
-      "initiative": "KeepMyProof guides on Blogger and WordPress.com",
+      "initiative": "KeepMyProof guides on WordPress.com",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
-      "result": "One guide a day on each blog, then Google clicks to keepmyproof.com's guides rising",
+      "result": "One guide a day on the WordPress.com blog (Blogger retired 10 Dec 2026), then Google clicks to keepmyproof.com's guides rising",
       "jobs": [
         "keepmyproof-syndicate"
       ],
       "start": "2026-11-08",
       "first": {
-        "label": "guides posted to Blogger and WordPress.com (28 days)",
+        "label": "guides posted to WordPress.com (28 days)",
         "by": 30,
         "floor": {
           "op": ">=",
-          "value": 40
+          "value": 21
         },
         "reader": "repo-json",
         "params": {
@@ -2506,6 +2510,54 @@
     }
   ],
   "exempt": {
+    "approvalprep-release": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "briefing-832-proof": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "pbs-fill-pace": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "resume-paused": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-db-backup": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-search-console-evidence": {
+      "kind": "system",
+      "why": "A read-only measurement for the site; it has no customer result of its own."
+    },
+    "wkys-vendor-prices-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-writer-live-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "west-peek-os-ci-nightly": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "local-guides-generator-town-page-filter-yearly": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "dailystory-discount-live-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "sprylabs-hpc-site-apm-store-live": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "dream-wedding-builder-email-health": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
@@ -2595,6 +2647,14 @@
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
     "cohesion": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "open-loops-owners": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "where-map": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
@@ -2734,6 +2794,10 @@
       "kind": "helper",
       "why": "Research that feeds search-loop: each site's gaps become seeds in its search-loop config, and the pages they make are measured on the search-loop rows; its own floor (1 question a night) is in the Schedule."
     },
+    "ai-search-week": {
+      "kind": "system",
+      "why": "A measurement: it reports what Search for Agents served and cost per site each week for her keep/stop verdict on 4 Jan 2027; it has no customer result of its own, and its own floor (1 site line) is in the Schedule."
+    },
     "agent-search-guard": {
       "kind": "system",
       "why": "A money guard: it checks AI Search usage and can only switch the trial site off; it has no customer result of its own."
@@ -2801,6 +2865,10 @@
     "p-n-p-workers-pnp-mailer-wrangler-toml": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "pnp-fb-groups": {
+      "kind": "parked",
+      "why": "Porch & Party Facebook group posts run dry (they write the posts and post nothing) until p-n-p config/fb-groups.json says live. It gets a scorecard row (group posts, then requests that say they came from a group) the day it goes live."
     },
     "pnp-marketplace": {
       "kind": "excluded",
@@ -2990,6 +3058,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "legal-watch": {
+      "kind": "helper",
+      "why": "Works for you directly (your legal gaps owned and dated each month); you judge it, not a customer."
+    },
     "life-review": {
       "kind": "helper",
       "why": "Works for you directly (what is due at home this week); you judge it, not a customer."
@@ -3029,6 +3101,10 @@
     "scorecard-sweep": {
       "kind": "system",
       "why": "The Scorecard's monthly stray sweep: it finds things running with no row."
+    },
+    "gov-digest": {
+      "kind": "helper",
+      "why": "Works for her directly: a Monday list of bids and grant kits she judges; the result that counts (a submitted bid, an award) is hers to make."
     },
     "hicks-quarterly-update": {
       "kind": "helper",
@@ -3074,6 +3150,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "ai-keys-check": {
+      "kind": "system",
+      "why": "Checks the AI keys map against the providers once a quarter; it has no customer result of its own."
+    },
     "succession-book": {
       "kind": "system",
       "why": "Keeps the emergency book current for Scooter; it has no customer result of its own."
@@ -3111,6 +3191,14 @@
       "why": "Dormant until LinkedIn grants the page API (her account action); it posts nothing until then. It gets a scorecard row (LinkedIn visits, then sales) the day it first posts."
     },
     "skill-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "claude-scout": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "skills-quarterly": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
@@ -3173,7 +3261,11 @@
         "label": "Peace Be Still",
         "brain": "spry"
       },
-        { "key": "we-keep-you-spry", "label": "We Keep You Spry", "brain": "wkys" },
+      {
+        "key": "we-keep-you-spry",
+        "label": "We Keep You Spry",
+        "brain": "wkys"
+      },
       {
         "key": "how-we-know",
         "label": "How We Know",
@@ -3735,6 +3827,20 @@
         "params": {
           "db": "boss-os",
           "sql": "SELECT (SELECT CASE WHEN status = 'read' AND run_at >= :since_ms THEN cited END FROM ai_answer_reads WHERE site = 'aplayermode.com' ORDER BY week DESC LIMIT 1) AS n",
+          "days": 8
+        }
+      },
+      {
+        "id": "bhpc-ai-answers",
+        "business": "a-player-mode",
+        "kind": "answers",
+        "channel": "ai-answers",
+        "language": "en",
+        "label": "buyer questions where ChatGPT, Gemini or Google AI Overviews cite billionairehighperformancecoach.com",
+        "reader": "d1",
+        "params": {
+          "db": "boss-os",
+          "sql": "SELECT (SELECT CASE WHEN status = 'read' AND run_at >= :since_ms THEN cited END FROM ai_answer_reads WHERE site = 'billionairehighperformancecoach.com' ORDER BY week DESC LIMIT 1) AS n",
           "days": 8
         }
       },

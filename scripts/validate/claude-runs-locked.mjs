@@ -15,7 +15,7 @@
  *     allows a bare Bash or a wildcard, misses a must-deny, sets a defaultMode other than dontAsk,
  *     switches the claude.ai connectors off for a job that reads Gmail, or is named by no script;
  *   - THE AI ANSWERS SESSION CAN ONLY READ (A2, unchanged from the old validate:ai-visibility):
- *     ai-visibility-permissions.json allows exactly the nine read-only OpenSEO tools in READ_TOOLS,
+ *     ai-visibility-permissions.json allows exactly the ten read-only OpenSEO tools in READ_TOOLS,
  *     denies the spending ones, and no repo code calls OpenSEO over HTTP; and ai-visibility.sh reads the
  *     session through its event stream (stream-json to $WORK/session.jsonl, then the transcript step,
  *     before the sentinel check), never its last message alone (24 Nov 2026, two runs read 0 sites).
@@ -33,11 +33,13 @@ const P = "mcp__plugin_openseo_openseo__";
 export const READ_TOOLS = Object.freeze([
   "list_projects", "get_ai_visibility_tracker", "get_ai_visibility_run", "get_ai_visibility_results",
   "get_ai_visibility_sources", "get_ai_visibility_trend", "get_ai_visibility_answer", "estimate_ai_visibility_cost", "whoami",
+  // 5 Dec 2026 (gem 1, buyer words): the site's own Search Console queries. Read-only; OpenSEO: "Uses no credits".
+  "get_search_console_performance",
 ].map((t) => P + t));
 export const MUST_DENY = Object.freeze([
   ...["run_ai_visibility_check", "save_ai_visibility_tracker", "set_ai_visibility_schedule", "research_ai_visibility_prompts",
     "generate_ai_visibility_prompts", "explore_prompt", "complete_ai_research_setup", "update_project_context", "create_project",
-    "run_site_audit", "run_rank_tracker", "research_keywords"].map((t) => P + t),
+    "run_site_audit", "run_rank_tracker", "research_keywords", "set_search_console_site", "submit_indexnow_urls"].map((t) => P + t),
   "Bash", "Write", "Edit", "Read", "WebFetch", "WebSearch", "Agent", "Task", "Skill", "NotebookEdit",
 ]);
 
@@ -47,7 +49,7 @@ export function permissionProblems(settings) {
   if (!Array.isArray(allow) || !allow.length) return ["the permissions file has no allow list (Rule 0: nothing checked is not a pass)"];
   const deny = new Set(settings.permissions.deny ?? []);
   if (new Set(allow).size !== allow.length) out.push("an allow entry is repeated");
-  for (const a of allow) if (!READ_TOOLS.includes(a)) out.push(`allow has ${a}, which is not one of the nine read tools`);
+  for (const a of allow) if (!READ_TOOLS.includes(a)) out.push(`allow has ${a}, which is not one of the ten read tools`);
   for (const t of READ_TOOLS) if (!allow.includes(t)) out.push(`allow is missing ${t}`);
   for (const d of MUST_DENY) if (!deny.has(d)) out.push(`deny is missing ${d}`);
   for (const d of deny) if (allow.includes(d)) out.push(`${d} is both allowed and denied`);
@@ -397,6 +399,27 @@ export function unlockedCalls(file, text) {
   return out;
 }
 
+/**
+ * THE SEAT (her words 9 Dec 2026: "i clearly asked for all model routing to be doen today"; Open Loops bq7rdk). ~/bin/ai-run
+ * runs every Claude seat run on her seq.taylor plan token, which loads no claude.ai connectors. These calls read Gmail
+ * through a connector, so each sets AI_RUN_SEAT=login (the Mac's login); without it the run would have no Gmail.
+ */
+export const CONNECTOR_SEATS = Object.freeze([
+  { file: "scripts/ops/mailbox-sweep.sh", match: '"$AI_RUN" --role "$AI_ROLE" --out "$RUN_LOG"' },
+  { file: "scripts/ops/kdp-surface.sh", match: '"$AI_RUN" --role "$AI_ROLE" --out "$RUN_LOG"' },
+  { file: "scripts/ops/ahrefs-audit-fix.sh", match: '--out "$AHREFS_DIGEST"' },
+]);
+export function seatProblems(files, list = CONNECTOR_SEATS) {
+  const out = [];
+  for (const e of list) {
+    const text = files.find(([f]) => f === e.file)?.[1];
+    const calls = text == null ? [] : codeLines(text, true).filter((l) => l.text.includes(e.match) && /"\$AI_RUN"\s+--role/.test(l.text));
+    if (!calls.length) out.push(`${e.file}: its connector ai-run call (${e.match}) is gone; update CONNECTOR_SEATS`);
+    for (const c of calls) if (!/(^|\s)AI_RUN_SEAT=login\s/.test(c.text)) out.push(`${e.file}:${c.n} reads a claude.ai connector through ai-run without AI_RUN_SEAT=login (the plan token has no connectors)`);
+  }
+  return out;
+}
+
 export function scanProblems(files, exceptions = EXCEPTIONS) {
   const out = [];
   const used = new Set();
@@ -543,6 +566,12 @@ function selfTest() {
   must("a node spawn of claude", scanProblems([["x.mjs", 'spawn("claude", ["-p", prompt, "--model", m])']], []));
   must("ai-run with no args", scanProblems([["x.sh", 'AI_RUN_CLAUDE_MODEL="$M" "$AI_RUN" --role "$R" --out "$L" < p']], []));
   must("ai-run with unlocked args", scanProblems([["x.sh", 'AI_RUN_CLAUDE_ARGS="--max-turns 9" "$AI_RUN" --role "$R" < p']], []));
+  {
+    const real = CONNECTOR_SEATS.map((e) => [e.file, readFileSync(join(ROOT, e.file), "utf8")]);
+    if (seatProblems(real).length) { console.error(`self-test: the real connector calls fail: ${seatProblems(real).join("; ")}`); bad++; }
+    for (const [f, text] of real) must(`AI_RUN_SEAT=login dropped from ${f}`, seatProblems(real.map(([g, t]) => [g, g === f ? text.replaceAll("AI_RUN_SEAT=login ", "") : t])));
+    must("a connector call that is gone", seatProblems(real.filter(([f]) => f !== CONNECTOR_SEATS[0].file)));
+  }
   must("a stale exception", scanProblems([["x.sh", "echo ok"]], [{ file: "x.sh", match: "nothing", why: "t" }]));
   must("a job's file named by no script", namedBy({ name: "kdp-watch", scripts: ["x.sh"] }, [["x.sh", "claude"]]));
   if (bad) process.exit(1);
@@ -561,7 +590,7 @@ function main() {
     if (problems.length) { for (const p of problems) console.error(`✗ ${p}`); process.exit(1); }
     return console.log(`ai-visibility reads only (${READ_TOOLS.length} read tools)`);
   }
-  problems.push(...scanProblems(scriptFiles));
+  problems.push(...scanProblems(scriptFiles), ...seatProblems(scriptFiles));
   for (const job of JOBS) {
     const s = settingsOf(job.name);
     problems.push(...(s ? jobProblems(s, job) : [`scripts/ops/${job.name}-permissions.json is missing or not JSON`]), ...namedBy(job, scriptFiles));

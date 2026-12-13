@@ -184,7 +184,7 @@ const str = (v: unknown, n = 300) => String(v ?? "").slice(0, n);
 const list = (v: unknown) => (Array.isArray(v) ? v.slice(0, MAX_LIST) : []);
 
 /**
- * Keep what the Mac's Sunday-evening check found (scripts/brains/cohesion-check.mjs). The week is stamped
+ * Keep what the Mac's Sunday-evening check found (scripts/ops/cohesion-check.mjs). The week is stamped
  * from the moment it ARRIVED, never from a date the Mac claims, so a stale report cannot pass for
  * this week's.
  */

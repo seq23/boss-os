@@ -42,6 +42,9 @@
  *   npm run your-day -- --dry-run    # print what would be sent, send nothing
  *   npm run your-day -- --preview <dir>   # write the HTML and text to <dir>, send nothing
  */
+import { BRIEFING_CAP_MINUTE, morningMinute, morningTime } from "../../src/shared/boss/briefing/morning.mjs";
+export { BRIEFING_CAP } from "../../src/shared/boss/briefing/morning.mjs";
+
 import { startedBySystem } from "../../src/shared/boss/mail/noticeGate.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { doneForYou, failedDoneLine, jobFamily, jobName, splitRepeats, fixJobsToOpen, answeredUnderneath, withinShowings } from "../../src/shared/boss/mail/morningMemory.mjs";
@@ -60,6 +63,7 @@ import { sectionsNotReported, notReportedLine, pausedSections } from "../../src/
 import { BUSINESS_MAP, mapLinesFor, pausedBy } from "../../src/shared/boss/businessMap.mjs";
 import { templateDecide } from "./lp-prospects.mjs";
 import { systemRow } from "../../src/shared/boss/openLoops/openLoops.mjs";
+import { missingCapabilities } from "../../src/shared/boss/fullAgents.mjs";
 import { yoursThisWeek } from "../../src/shared/boss/waiting/register.mjs";
 import { dedupeEvents, isAttending, others } from "../../src/shared/boss/meetingPrep/prep.mjs";
 import { gratitudeFromBrain, coachPressure } from "../../src/shared/boss/mail/morningReply.mjs";
@@ -578,7 +582,7 @@ export function briefingFull(briefing) {
 
 /** Today's executive report has landed (Camille files it at about 07:10 Central). */
 export function briefingReady(briefing, today) {
-  return Boolean(briefing && briefing.for_day === today && (briefing.headline || briefing.summary || (briefing.sections ?? []).length));
+  return Boolean(briefing && briefing.status !== "failed" && briefing.for_day === today && (briefing.headline || briefing.summary || (briefing.sections ?? []).length));
 }
 
 /**
@@ -589,6 +593,7 @@ export function briefingReady(briefing, today) {
 export function briefingLateLine(briefing, now, tz = null) {
   const by = Number(briefing?.arriving_by);
   if (Number.isFinite(by) && by > now) return `Briefing late, arriving by ${timeOf(by, tz)}. It will be on your Today page.`;
+  if (briefing?.recovery_why) return `Briefing late. ${briefing.recovery_why}`;
   return "Briefing late: no run is on its way right now, so it may not arrive today. The team is fixing it.";
 }
 
@@ -602,9 +607,6 @@ export function briefingBelowLine(briefing) {
   return `Best attempt today, below the usual standard: ${first.replace(/^Below the standard today:\s*/, "").replace(/\.$/, "")}.`;
 }
 
-/** The latest the morning email waits for Camille's briefing: 07:45 Central. */
-export const BRIEFING_CAP = Object.freeze({ hour: 7, minute: 45 });
-
 /**
  * THE TIMING RULE (coordinator finding, 23 Oct 2026: the report lands about 07:10, the email went at
  * 06:40 and could never carry it). From 06:40 the run waits for today's report and sends the moment
@@ -616,9 +618,8 @@ export function briefingDecision(briefing, now, { inProgress = true } = {}) {
   if (briefingReady(briefing, today)) return "send";
   // Nobody is writing it (13 Nov 2026: the report's job had stopped at 06:10, out of usage, and the
   // email waited an hour for a briefing that could not land): send now, as at the cap.
-  if (!inProgress) return "send_late";
-  const p = parts(now);
-  return p.hour * 60 + p.minute >= BRIEFING_CAP.hour * 60 + BRIEFING_CAP.minute ? "send_late" : "wait";
+  if (!(briefing?.recovery_pending ?? inProgress)) return "send_late";
+  return morningMinute(now) >= BRIEFING_CAP_MINUTE ? "send_late" : "wait";
 }
 
 /**
@@ -1006,6 +1007,19 @@ export function brainsSectionFor(data, now = Date.now()) {
   // The email's short line (cohesionEmailLine); the full detail stays on the Brains page.
   const line = data.brainsCheck?.email_line ?? data.brainsCheck?.line ?? "Weekly check of the setup: it did not load this morning; the team is looking.";
   return { title: "Weekly check", tone: "done", items: [{ text: line, links: [{ label: "The Brains page ›", url: BRAINS_URL }] }], empty: null };
+}
+
+/**
+ * FULL AGENTS STILL MISSING SOMETHING (owner, 5 Dec 2026: "how do i sotp this fucking stupidity form happening").
+ * One line per capability a full agent still lacks, with its due day, from `src/shared/boss/full-agents.json`
+ * (the list CI holds: scripts/validate/every-full-agent-has-every-capability.mjs), put on the data by `read`.
+ * Nothing when every one is had.
+ */
+export function fullAgentsSectionFor(data = {}) {
+  const rows = data.fullAgentsMissing ?? [];
+  if (!rows.length) return null;
+  const items = rows.map((r) => ({ text: `${r.agent}: ${r.what}. Due ${dayWords(r.due)}.`, links: [] }));
+  return { title: "Full agents: still missing", items, link: { label: "Open Loops ›", url: `${ORIGIN}/?tab=loops` }, empty: null };
 }
 
 /**
@@ -1402,6 +1416,7 @@ export function buildDay(data, now = Date.now()) {
 
   // 4c. Brains (31 Oct 2026): Mondays one plain line, never red; the 1st of the month the scoreboard.
   const brainsSection = brainsSectionFor(data, now);
+  const fullAgentsSection = fullAgentsSectionFor(data);
   const t2rGroupsSection = t2rGroupsSectionFor(data, now);
   const qualitySection = qualitySectionFor(data, now);
   const scoreSection = scoreboardSectionFor(data, now);
@@ -1485,6 +1500,7 @@ export function buildDay(data, now = Date.now()) {
       ...(scorecardSection ? [scorecardSection] : []),
       ...(operatingSection ? [operatingSection] : []),
       ...(redJobsSection ? [redJobsSection] : []),
+      ...(fullAgentsSection ? [fullAgentsSection] : []),
       ...(scoreSection ? [scoreSection] : []),
       ...(brainsSection ? [brainsSection] : []),
       ...(t2rGroupsSection ? [t2rGroupsSection] : []),
@@ -1750,7 +1766,7 @@ export async function read(api, now) {
   const gratitudeList = gratitudeFromBrain(personal?.body_md ?? "");
   const pressure = coachPressure(personal?.body_md ?? "");
   const gateDone = Boolean(today?.day?.morning_completed_at);
-  return { stallBanners: stalls, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, lapseLine, waiting, carried, morning: reported.sections, notReported: reported.missing };
+  return { fullAgentsMissing: missingCapabilities(), stallBanners: stalls, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, lapseLine, waiting, carried, morning: reported.sections, notReported: reported.missing };
 }
 
 export async function feedOf(range) {
@@ -1815,7 +1831,10 @@ async function main() {
   const toldFile = path.join(SENT_DIR, "told.json");
   let told = { decide: {}, done: [] }; try { told = { ...told, ...JSON.parse(fs.readFileSync(toldFile, "utf8")) }; } catch { /* first run */ }
   const data = { ...(await read(api, Date.now())), told };
-  const decision = briefingDecision(data.briefing, Date.now(), { inProgress: briefingInProgress(data.tasks, Date.now()) });
+  const briefingNow = Date.now();
+  const decision = briefingDecision(data.briefing, briefingNow, {
+    inProgress: briefingInProgress(data.tasks, briefingNow),
+  });
   /*
    * THE WAIT IS THE NEXT TICK, NEVER A SLEEP (13 Nov 2026: the 06:40 run slept an hour inside the
    * runner, holding the 07:50 safety tick behind it). While the briefing is still being written this
@@ -1823,7 +1842,7 @@ async function main() {
    * asks again; duty-run.sh reads NOT_YET as "not a run", so nothing is recorded as sent or failed.
    */
   if (decision === "wait" && !DRY && !PREVIEW && !NOW_WAIT) {
-    console.log(`NAMED WAIT [BRIEFING_NOT_IN] today's briefing is still being written; the next tick sends the morning email (07:45 Central at the latest).`);
+    console.log(`NAMED WAIT [BRIEFING_NOT_IN] today's briefing is still being written; the next tick sends the morning email (${morningTime(BRIEFING_CAP_MINUTE)} at the latest).`);
     process.exit(NOT_YET);
   }
   const now = Date.now();
@@ -1844,7 +1863,7 @@ async function main() {
   }
   if (DRY) { console.log(`--- ${email.subject}\n${email.text}\n${email.problems.length ? `HELD: ${email.problems.join("; ")}` : ""}`); return; }
 
-  if (decision === "send_late") await fixJob(api, "Camille's briefing was late for the morning email", `today's executive report had not landed by 07:45 Central, so Simone's morning email (scripts/ops/your-day.mjs) went without it. Find why the briefing duty ran late and fix it at source.`);
+  if (decision === "send_late") await fixJob(api, "Camille's briefing was late for the morning email", `today's executive report had not landed by ${morningTime(BRIEFING_CAP_MINUTE)}, so Simone's morning email (scripts/ops/your-day.mjs) went without it. Find why the briefing duty ran late and fix it at source.`);
   if (email.dropped.length) await fixJob(api, "A morning-email section wrote a line that is not plain", `Simone's morning email dropped these lines because they failed the plain-email check (src/shared/boss/mail/plain.mjs lineProblems): ${email.dropped.join(" | ")}. Fix the producer that wrote them (~/.boss-os/morning/<section>.json, src/shared/boss/mail/morning.mjs).`);
   // Every task that failed since yesterday is the team's to fix (its done line says so).
   const failMarks = path.join(SENT_DIR, "failed-told.json");

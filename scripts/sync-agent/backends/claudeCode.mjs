@@ -32,7 +32,22 @@
  * without invoking the CLI, calling a model, or spending anything.
  */
 import { detectUsageLimit } from "../../lib/seat-usage-limit.mjs";
+import { seatFailureReason } from "../../lib/seat-failure-reason.mjs";
 import { childEnv } from "../runner.mjs";
+import { planToken } from "../../ops/lib/seat-env.mjs";
+
+/**
+ * THE CHILD'S ENVIRONMENT: the allowlist, plus her seq.taylor plan token when the vault carries it (her words
+ * 9 Dec 2026: "Boss OS on the seq.taylor token"), so the Mac's sign-in no longer decides which plan pays. A Claude
+ * in Chrome run keeps the Mac login: the browser extension pairs with the signed-in claude.ai account, which a
+ * `claude setup-token` token is not (a token run loads no claude.ai connectors, proven on the Mac 9 Dec 2026).
+ */
+export function executorEnv(envelope, source = {}) {
+  const env = childEnv(source);
+  if (envelope?.browser === "chrome") return env;
+  const token = planToken(source);
+  return token ? { ...env, CLAUDE_CODE_OAUTH_TOKEN: token } : env;
+}
 
 /** Tools this backend may never use, spelled the way the CLI spells them. */
 export const DENIED_TOOLS = [
@@ -119,6 +134,10 @@ export function parseCliJson(stdout) {
   return {
     summary: typeof parsed?.result === "string" ? parsed.result : "",
     is_error: parsed?.is_error === true || parsed?.subtype === "error_during_execution",
+    // THE CLI'S OWN NAME FOR WHAT WENT WRONG (5 Dec 2026). "error_during_execution" or
+    // "error_max_turns" was folded into the boolean above and dropped, and a failed briefing recorded
+    // its reason as "exit 1". Kept now, for the failure sentence (scripts/lib/seat-failure-reason.mjs).
+    error_name: typeof parsed?.subtype === "string" && parsed.subtype !== "success" ? parsed.subtype : null,
     // ZERO ON A SUBSCRIPTION SESSION, and that is honest rather than missing: this backend spends
     // through the owner's own plan, so there is no per-run charge to attribute. The field stays so a
     // future keyed backend fills it without a schema change.
@@ -147,7 +166,7 @@ export async function claudeCodeExecutor({ envelope, prompt, cwd }, { spawnImpl,
 
   const child = spawn(binary, args, {
     cwd,
-    env: childEnv(typeof process === "undefined" ? {} : process.env),
+    env: executorEnv(envelope, typeof process === "undefined" ? {} : process.env),
     stdio: ["pipe", "pipe", "pipe"],
   });
 
@@ -320,7 +339,20 @@ export async function claudeCodeExecutor({ envelope, prompt, cwd }, { spawnImpl,
         : deliveredWhole
           ? null
           : parsed.is_error || outcome.exit_code !== 0
-            ? (stderr || parsed.parse_error || `exit ${outcome.exit_code}`)
+            // ONE SEAM FOR BOTH SEATS (5 Dec 2026): every fact composed, the exit code last and never alone.
+            ? seatFailureReason({
+                seat: "Claude Code",
+                exit_code: outcome.exit_code,
+                timed_out: outcome.timed_out,
+                timeout_seconds: timeoutMs / 1000,
+                spawn_error: outcome.spawn_error,
+                stderr,
+                parse_error: parsed.parse_error,
+                error_name: parsed.error_name,
+                num_turns: parsed.num_turns,
+                cli_words: parsed.summary,
+                delivery,
+              })
             : null,
     session_id: parsed.session_id,
   };

@@ -12,6 +12,8 @@
  *   cloudflare     Workers / account subscriptions and their price (needs Billing Read on the token)
  *   cloudflare-usage  this month's Workers requests, D1 rows read/written and D1 storage, projected to
  *                  the month's end, against what the Workers Paid plan includes (GraphQL analytics)
+ *   cloudflare-overage  AI Search ingestion (Search for Agents) and Workers AI overage this month, projected to the
+ *                  month's end against her $10; a Decide card the day it crosses (5 Dec 2026)
  *   github         this month's metered use, what included discounts cover, and what is due (the Mac's
  *                  `gh` sign-in; the billing API needs its `user` scope, which only she can grant)
  *   stripe         every live Stripe key in the vault: a failed payout in 30 days, or payouts switched off
@@ -50,6 +52,7 @@ import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
 import { CLOUDFLARE_OVERAGE_CAP_CENTS, WORKERS_AI_FREE_NEURONS_PER_DAY, workersAiOverageCents } from "../../src/shared/models/ledger.mjs";
 import { macLedger } from "./lib/model-ledger.mjs";
+import { liveDailyRate, projectAiSearchCents, readInstances as readAiSearchInstances, readUsage as readAiSearchUsage, usd as usdCents } from "./lib/ai-search-usage.mjs";
 import { countsLine, mailboxReading, mailCounts, nameToniHeld, readToniMail, reconcileToniReadings } from "./lib/toni-mail.mjs";
 
 const DRY = process.argv.includes("--dry");
@@ -210,8 +213,29 @@ export function workersAiReading(byAccount) {
   const parts = read.map(([a, d]) => `${name(a)} ${big(Object.values(d).reduce((x, n) => x + Number(n || 0), 0))} neurons, $${(cents[a] / 100).toFixed(2)} over`);
   const unread = Object.entries(byAccount ?? {}).filter(([, d]) => !d || typeof d !== "object").map(([a]) => `${name(a)} not read`);
   const money = `$${(total / 100).toFixed(2)}`;
-  if (total >= CLOUDFLARE_OVERAGE_CAP_CENTS) return { key, state: "alert", line: `Workers AI is at ${money} past the free neurons this month, at or past her $${WORKERS_AI_MONTH_LIMIT_USD} limit (${[...parts, ...unread].join("; ")}); the main account's lane is off until the 1st.` };
-  return { key, state: "ok", line: `Workers AI is at ${money} past the free neurons this month, inside her $${WORKERS_AI_MONTH_LIMIT_USD} (${[...parts, ...unread].join("; ")}).` };
+  if (total >= CLOUDFLARE_OVERAGE_CAP_CENTS) return { key, state: "alert", cents: total, line: `Workers AI is at ${money} past the free neurons this month, at or past her $${WORKERS_AI_MONTH_LIMIT_USD} limit (${[...parts, ...unread].join("; ")}); the main account's lane is off until the 1st.` };
+  return { key, state: "ok", cents: total, line: `Workers AI is at ${money} past the free neurons this month, inside her $${WORKERS_AI_MONTH_LIMIT_USD} (${[...parts, ...unread].join("; ")}).` };
+}
+
+/**
+ * THE WHOLE CLOUDFLARE OVERAGE, PROJECTED (5 Dec 2026). Her $10 a month is for all of Cloudflare's per-use charges,
+ * and since 1 Dec AI Search's ingestion is the biggest (Search for Agents re-reading her sites daily: about $11-12
+ * expected for December). AI Search: the month's tokens so far plus, for each day left, what the sites still on
+ * re-read a day (their last 7 days); Workers AI: its overage so far, at the same pace for the rest of the month. At
+ * $10 or more it alerts the day the projection crosses. Pure.
+ * aiSearchTokens, aiSearchRate: number | null (null = not read); workersAiCents: number | null.
+ */
+export function cloudflareOverageReading({ aiSearchTokens, aiSearchRate, aiSearchWhy = null, workersAiCents, daysDone, daysInMonth }) {
+  const key = "cloudflare-overage";
+  if (!Number.isFinite(aiSearchTokens) || !Number.isFinite(aiSearchRate)) return { key, state: "stop", line: `Cloudflare's month cannot be projected: AI Search use was not read (${aiSearchWhy ?? "no answer"}).` };
+  const ai = projectAiSearchCents(aiSearchTokens, aiSearchRate, daysDone, daysInMonth);
+  const wai = Number.isFinite(workersAiCents) ? workersAiCents : null;
+  const waiProjected = wai === null ? 0 : (wai / Math.max(1, daysDone)) * daysInMonth;
+  const projected = ai.projectedCents + waiProjected;
+  const soFar = ai.soFarCents + (wai ?? 0);
+  const parts = `AI Search (Search for Agents re-reading the sites) about ${usdCents(ai.projectedCents)}, Workers AI ${wai === null ? "not read" : `about ${usdCents(waiProjected)}`}; ${usdCents(soFar)} so far after ${daysDone} ${daysDone === 1 ? "day" : "days"}`;
+  if (projected >= CLOUDFLARE_OVERAGE_CAP_CENTS) return { key, state: "alert", line: `Cloudflare is heading for about ${usdCents(projected)} past its plan this month, over your $${WORKERS_AI_MONTH_LIMIT_USD}: ${parts}.` };
+  return { key, state: "ok", line: `Cloudflare is heading for about ${usdCents(projected)} past its plan this month, inside your $${WORKERS_AI_MONTH_LIMIT_USD}: ${parts}.` };
 }
 
 /** One account's neurons per UTC day from Cloudflare's GraphQL analytics, or null with the reason. */
@@ -362,7 +386,8 @@ async function readCloudflareUsage(now) {
     const dbs = await fetch(`https://api.cloudflare.com/client/v4/accounts/${acct}/d1/database?per_page=1000`, { headers: h }).then((r) => r.json());
     if (!Array.isArray(dbs?.result)) return { key: "cloudflare-usage", state: "stop", line: "Cloudflare use: the D1 database list could not be read." };
     const mtd = { requests: total(a.w, "requests"), rowsRead: total(a.d, "rowsRead"), rowsWritten: total(a.d, "rowsWritten"), storageBytes: dbs.result.reduce((n, d) => n + Number(d?.file_size ?? 0), 0) };
-    return [cloudflareUsageReading(mtd, { daysDone: since === p.first ? p.daysDone : 1, daysInMonth: p.daysInMonth }), await readWorkersAi(since, p.yesterday)];
+    const workersAi = await readWorkersAi(since, p.yesterday);
+    return [cloudflareUsageReading(mtd, { daysDone: since === p.first ? p.daysDone : 1, daysInMonth: p.daysInMonth }), workersAi, await readOverage(p, workersAi)];
   } catch (e) {
     return { key: "cloudflare-usage", state: "stop", line: `Cloudflare use: unreachable (${String(e?.message ?? e).slice(0, 100)}).` };
   }
@@ -390,6 +415,18 @@ async function readWorkersAi(since, until) {
   const why = Object.entries(accounts).filter(([, r]) => r.why).map(([a, r]) => `${a}: ${r.why}`);
   const tail = [why.length ? `not read: ${why.join("; ")}` : "", notPosted.length ? `not given to Boss OS: ${notPosted.join(", ")}` : ""].filter(Boolean).join("; ");
   return tail ? { ...reading, line: `${reading.line.replace(/\.$/, "")} (${tail}).` } : reading;
+}
+
+/** AI Search ingestion this month (every instance) with Workers AI → the projected month. On the 1st nothing is complete: no projection. */
+async function readOverage(p, workersAi) {
+  if (p.yesterday < p.first) return { key: "cloudflare-overage", state: "ok", line: "Cloudflare's month is projected from the 2nd, once a day of it is complete." };
+  const acct = process.env.CLOUDFLARE_ACCOUNT_ID, token = process.env.CLOUDFLARE_AI_SEARCH_TOKEN;
+  const weekStart = new Date(Date.parse(`${p.yesterday}T00:00:00Z`) - 6 * DAY).toISOString().slice(0, 10);
+  const inst = await readAiSearchInstances(acct, token);
+  const use = inst.instances ? await readAiSearchUsage(acct, token, weekStart < p.first ? weekStart : p.first, p.yesterday) : { ingest: null, why: inst.why };
+  const aiSearchTokens = use.ingest ? use.ingest.filter((r) => r.date >= p.first).reduce((n, r) => n + r.tokens, 0) : null;
+  const aiSearchRate = use.ingest ? liveDailyRate(inst.instances, use.ingest, p.yesterday) : null;
+  return cloudflareOverageReading({ aiSearchTokens, aiSearchRate, aiSearchWhy: use.why, workersAiCents: workersAi?.state === "stop" ? null : workersAi?.cents ?? null, daysDone: p.daysDone, daysInMonth: p.daysInMonth });
 }
 
 /** Every live Stripe key in the vault, one reading per account (two keys on one account read once). */
@@ -522,7 +559,7 @@ async function readDkim(domain) {
 
 const RISK_LABELS = [
   [/^openrouter$/, () => "OpenRouter spend"], [/^cloudflare$/, () => "Cloudflare bills"], [/^supabase$/, () => "Supabase bills"],
-  [/^github$/, () => "GitHub's bill"], [/^cloudflare-usage$/, () => "Cloudflare use"], [/^stripe:(.+)$/, (m) => `Stripe payouts (${m[1]})`],
+  [/^github$/, () => "GitHub's bill"], [/^cloudflare-usage$/, () => "Cloudflare use"], [/^cloudflare-overage$/, () => "Cloudflare's month"], [/^stripe:(.+)$/, (m) => `Stripe payouts (${m[1]})`],
   [/^billing-problem:([^:]+):/, (m) => `${vendorName(m[1])}'s payment`],
   [/^charges:(.+)$/, (m) => `${MAILBOX_NAMES[m[1]] ?? `the ${m[1]} mailbox`} for charges`],
   [/^renewal:(.+)$/, (m) => `The ${m[1]} renewal`], [/^sender:(.+)$/, (m) => `Outreach from ${m[1]}`], [/^dkim:(.+)$/, (m) => `The ${m[1]} sending setup`],
@@ -577,6 +614,10 @@ export function planRisk(moved, { github = null } = {}) {
     }
     if (key === "cloudflare-usage") {
       out.decide.push({ title: "Cloudflare use is near what the plan includes", body: r.line, buttons: [{ label: "Open Cloudflare billing", url: "https://dash.cloudflare.com/?to=/:account/billing" }], priority: 1 });
+      continue;
+    }
+    if (key === "cloudflare-overage") {
+      out.decide.push({ title: "Cloudflare is heading past your $10 this month", body: `${r.line} Keep it as it is, or pause Search for Agents on a site (a paused site is off agent search).`, buttons: [{ label: "Open AI Search in Cloudflare", url: "https://dash.cloudflare.com/?to=/:account/ai/ai-search" }], priority: 1 });
       continue;
     }
     if (key.startsWith("stripe:")) {

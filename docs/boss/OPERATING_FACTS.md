@@ -81,6 +81,7 @@ they live in the repo, not only in someone's memory. Non-confidential. `STATUS.m
   Zora's comparison reads complete skills and house rules, with unavailable or confidential files marked unchecked.
   The CI model boundary checks imports and calls in the worker-job directories and reads the named
   exceptions from `scripts/validate/worker-model-exceptions.json`.
+- Any of her mailboxes gets a send key in one sign-in (11 Dec 2026): `npm run gmail:key -- <NAME>` writes `GMAIL_<NAME>_REFRESH_TOKEN` (gmail.modify) and `GMAIL_<NAME>_CLIENT`; the coordinator opens the consent link from `~/.boss-os/gmail-key/consent-url.txt` in that mailbox's Chrome profile. Mail is sent through Gmail's API, never Gmail's compose window (add-ons such as DocSend and Calendly block browser clicks there). info@ is `INFO_WESTPEEK`.
 - **Boss OS model access** (owner, 24–26 Nov 2026): ordinary deal and LP wording travels intact to
   eligible models. The router and the intake ladder cut sections marked confidential in brain text.
   The recipient still determines outward approval. The router still applies capability, an explicit

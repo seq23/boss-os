@@ -6,6 +6,8 @@
  *   week [--date YYYY-MM-DD] [--dry-run]  the Sunday run: the focus check (focus.mjs), then every focus business and
  *                                    every autopilot business a trigger stepped in (noelle.sh, weekly mode)
  *   reply --subject <s> --body-file <f> [--date D] --out <dir>   her reply to a card, filed into a draft copy
+ *   launch [--date YYYY-MM-DD] [--dry-run] [--out <dir>]   her first run after she is switched on (task 47): the spry
+ *                                    brain's launch-day list becomes plan items she brings to Sequoia, and one card
  *
  * --dry-run writes nothing live: the scorecard, the draft, every panel pass, the decided plan, the playbook edit (on a
  * copy of the brain) and the card go to --out. --send-test (dry run only) sends the card to her, marked TEST.
@@ -24,6 +26,7 @@ import {
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
+import { launchDayLines, launchPlanItems, launchCard, LAUNCH_MARK } from "../../src/shared/boss/growth/launchDay.mjs";
 import { weeklyFocusCheck, focusConfigProblems, focusLine, readJudge, JUDGE_SCHEMA } from "../../src/shared/boss/growth/focus.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -193,25 +196,10 @@ export async function runWeek(business, deps) {
   const final = finalize({ plan: decided, verdicts, business, roster, approved, today, focus: deps.focus ?? FOCUS.includes(business) });
   stops.push(...final.stops);
   save("final.json", final);
-  // Writes: a dry run writes drafts only.
   const week = weekOf(today);
-  const live = [];
-  if (!dry) {
-    for (const o of final.orders) {
-      if (o.engine === "backlinks") { const r = await deps.post("/backlinks", { business, requests: [{ topic: o.what, draft: o.what, why: o.inputs.join("; ") }] }); live.push(`${o.id}: backlinks ${r?.written ? "written" : r?.duplicate ? "already there" : `not written (${clip(r?.why, 80)})`}`); }
-      else { final.refused.push({ id: o.id, why: `the ${o.engine} engine has no order intake yet (Not built), so it was not sent` }); }
-    }
-    final.orders = final.orders.filter((o) => o.engine === "backlinks");
-    if (Object.keys(final.strategy).length) { const r = await deps.post("/strategy", { business, edit: final.strategy, seed: `${business}:${week}` }); live.push(`strategy: ${r?.changed?.length ? r.changed.join(", ") : "unchanged"}`); }
-  } else if (Object.keys(final.strategy).length && deps.brains) {
-    const reads = deps.brains();
-    const c = cardFor(growthCards(reads), business);
-    if (c && reads[c.brain]?.md) { const e = applyStrategy(reads[c.brain].md, c, final.strategy, today); save(`playbook-edit-${c.brain}.md`, e.md); live.push(`draft playbook edit: ${e.changed.join(", ") || "no change"}`); }
-    else live.push("draft playbook edit: not made (its brain was not read)");
-  }
+  const isFocus = Boolean(deps.focus ?? FOCUS.includes(business));
   const shipped = deps.lastWeek?.(business) ?? [];
-  // The plain-words pass (kind 1): the card and Scooter's email read the rewrite; the writes above used what was decided.
-  // Her playbook's bet rides with the week into the plain pass, so the card shows a gloss; final.json keeps what was decided.
+  // The plain-words pass (kind 1): the card, Scooter's email and Boss OS plan items read the rewrite; final.json keeps what was decided.
   const currentBet = /^\s*-\s*current bet:\s*(.+)$/im.exec(pb?.text ?? "")?.[1]?.trim() ?? null;
   const withBet = currentBet ? { ...final, bet: currentBet } : final;
   const targets = plainTargets(withBet);
@@ -224,6 +212,49 @@ export async function runWeek(business, deps) {
     shown = applyPlain(withBet, targets, p.lines);
     // Still not read: the card says its lines are Noelle's unedited words, and the run is a stop (never a quiet pass).
     if (!p.read) { const stop = `NAMED STOP [PLAIN_NOT_READ] ${business}: the plain-words rewrite did not answer twice, so the card shows Noelle's own words, unedited`; stops.push(stop); shown.stops = [...(shown.stops ?? []), stop]; }
+  }
+  // Writes: a dry run writes drafts only.
+  const live = [];
+  const planItems = buildPlanItems({ week, business, label, isFocus, final: shown });
+  if (!dry) {
+    if (planItems.length && deps.post) {
+      const pr = await deps.post("/plan", { week, items: planItems });
+      live.push(`plan: ${pr?.saved ?? planItems.length} item(s) published${pr?.pruned ? `, ${pr.pruned} old pruned` : ""}`);
+    }
+    const isStoppedErr = (e) => /ITEM_STOPPED|→ 409\b/.test(String(e?.message ?? e));
+    const setState = async (itemId, status, status_why) => {
+      if (!deps.patch) return true;
+      try { await deps.patch(`/plan/${encodeURIComponent(itemId)}/state`, { status, ...(status_why ? { status_why } : {}) }); return true; }
+      catch (e) { if (isStoppedErr(e)) return false; throw e; }
+    };
+    for (const o of final.orders) {
+      const itemId = `plan:${week}:${business}:${o.id}`;
+      if (o.engine === "backlinks") {
+        const okToRun = await setState(itemId, "running");
+        if (!okToRun) { live.push(`${o.id}: skipped (stopped by owner)`); continue; }
+        const r = await deps.post("/backlinks", { business, requests: [{ topic: o.what, draft: o.what, why: o.inputs.join("; ") }] });
+        live.push(`${o.id}: backlinks ${r?.written ? "written" : r?.duplicate ? "already there" : `not written (${clip(r?.why, 80)})`}`);
+        await setState(itemId, r?.written || r?.duplicate ? "done" : "refused", r?.why ? clip(r.why, 200) : undefined);
+      } else {
+        live.push(`${o.id}: queued for Noelle agent (${o.engine})`);
+      }
+    }
+    if (Object.keys(final.strategy).length) {
+      const stratId = `plan:${week}:${business}:strategy`;
+      const okToRun = await setState(stratId, "running");
+      if (!okToRun) {
+        live.push("strategy: skipped (stopped by owner)");
+      } else {
+        const r = await deps.post("/strategy", { business, edit: final.strategy, seed: `${business}:${week}` });
+        live.push(`strategy: ${r?.changed?.length ? r.changed.join(", ") : "unchanged"}`);
+        await setState(stratId, "done");
+      }
+    }
+  } else if (Object.keys(final.strategy).length && deps.brains) {
+    const reads = deps.brains();
+    const c = cardFor(growthCards(reads), business);
+    if (c && reads[c.brain]?.md) { const e = applyStrategy(reads[c.brain].md, c, final.strategy, today); save(`playbook-edit-${c.brain}.md`, e.md); live.push(`draft playbook edit: ${e.changed.join(", ") || "no change"}`); }
+    else live.push("draft playbook edit: not made (its brain was not read)");
   }
   const cardOut = renderCard({ label, business, week, final: shown, scorecard, shipped, verdicts, test: dry, focus: deps.focusLine ?? null, currentBet, draft, channels: (roster ?? []).find((e) => e.key === business) ?? null });
   save("card.txt", cardText(cardOut));
@@ -249,6 +280,63 @@ export const heldLine = (x) => {
   return `${where}: ${sentence(x.what)}`;
 };
 const plusDays = (ymd, k) => { const d = new Date(`${ymd}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
+
+/** Converts a finalized business week into deterministic `noelle_plan_items` rows for POST /noelle/plan. */
+export function buildPlanItems({ week, business, label, isFocus, final }) {
+  const items = [];
+  const orders = Array.isArray(final?.orders) ? final.orders : [];
+  const tests = Array.isArray(final?.tests) ? final.tests : [];
+  const weekEnd = plusDays(week, 6);
+  orders.forEach((o, idx) => {
+    const sched = /^\d{4}-\d{2}-\d{2}$/.test(String(o.scheduled_day ?? "")) ? o.scheduled_day : plusDays(week, idx % 7);
+    items.push({
+      id: `plan:${week}:${business}:${o.id ?? `o${idx + 1}`}`,
+      business,
+      label: label ?? business,
+      is_focus: Boolean(isFocus),
+      kind: "order",
+      channel: o.channel ?? null,
+      engine: o.engine ?? null,
+      what: String(o.what ?? "").trim(),
+      count: Number.isInteger(o.count) && o.count >= 1 ? o.count : 1,
+      scheduled_day: sched,
+      meta: { format: o.format ?? null, inputs: Array.isArray(o.inputs) ? o.inputs : [] },
+    });
+  });
+  tests.forEach((t, idx) => {
+    const readOn = /^\d{4}-\d{2}-\d{2}$/.test(String(t.read_on ?? "")) ? t.read_on : null;
+    const sched = readOn && readOn >= week && readOn <= weekEnd ? readOn : plusDays(week, (orders.length + idx) % 7);
+    items.push({
+      id: `plan:${week}:${business}:${t.id ?? `t${idx + 1}`}`,
+      business,
+      label: label ?? business,
+      is_focus: Boolean(isFocus),
+      kind: "test",
+      channel: t.channel ?? null,
+      engine: null,
+      what: String(t.what ?? "").trim(),
+      count: 1,
+      scheduled_day: sched,
+      meta: { win: t.win ?? null, read_on: readOn, kind: t.kind ?? null, rival_evidence: t.rival_evidence ?? null },
+    });
+  });
+  if (final?.strategy && typeof final.strategy === "object" && Object.keys(final.strategy).length > 0) {
+    items.push({
+      id: `plan:${week}:${business}:strategy`,
+      business,
+      label: label ?? business,
+      is_focus: Boolean(isFocus),
+      kind: "strategy",
+      channel: null,
+      engine: null,
+      what: String(final.strategy.why ?? final.strategy.current_bet ?? "Playbook strategy update").trim(),
+      count: 1,
+      scheduled_day: week,
+      meta: final.strategy,
+    });
+  }
+  return items.filter((x) => x.what);
+}
 /** The next weekly run (WEEK_DAY, a Sunday) after a plan's week starts → { day, said: "Sunday 13 Dec" }, or { day: null } with no week. */
 const nextRun = (week) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(week ?? ""))) return { day: null, said: "next Sunday" };
@@ -423,11 +511,71 @@ async function liveDeps(a, business) {
     skipPass: arg(a, "--skip-pass"),
     send: (!dry || a.includes("--send-test")) ? sendCard : null,
     post: (path, body) => api("POST", path, body),
+    patch: (path, body) => api("PATCH", path, body),
+    recap: async (biz) => {
+      const folded = context?.folded?.[biz]?.line;
+      if (folded) return folded;
+      const summary = (context?.summaries ?? []).find((s) => s?.business === biz || String(s?.line ?? "").toLowerCase().includes(biz));
+      if (summary?.line) return summary.line;
+      return `${biz}: no weekly recap items due`;
+    },
   };
+}
+
+/**
+ * LAUNCH DAY (task 47): once, on her first run after she is switched on. Reads the spry brain (live from Boss OS; the
+ * ~/Brains copy only when Boss OS cannot be read, and says so), turns every launch-day line into a plan item for Sequoia,
+ * publishes them (POST /noelle/plan) and sends her ONE card, then writes the mark so it never runs twice. A dry run
+ * publishes, sends and marks nothing: it writes the items and the card to `out`. Rule 0: no list, no items or a failed
+ * publish is a NAMED STOP and no mark, so the next run tries again.
+ * deps: { spryMd, source, day, dry, post, send, markPath, out }
+ */
+export async function runLaunch(deps) {
+  const { spryMd, day, dry = true, markPath } = deps;
+  if (!dry && markPath && existsSync(markPath)) return { line: `WAIT launch-day list already read (${markPath})`, done: 0 };
+  if (!spryMd) return { stop: "NAMED STOP [LAUNCH_BRAIN_UNREAD] the spry brain could not be read, so the launch-day list was not read" };
+  const r = launchDayLines(spryMd);
+  if (r.error) return { stop: r.error };
+  const week = weekOf(day);
+  const items = launchPlanItems({ lines: r.lines, day, week });
+  const card = launchCard({ items, day, test: dry });
+  const lines = [`launch-day list read from ${deps.source ?? "the spry brain"}: ${items.length} line(s) -> ${items.length} plan item(s) for Sequoia`];
+  if (dry) {
+    if (deps.out) { mkdirSync(deps.out, { recursive: true }); writeFileSync(join(deps.out, "launch-items.json"), JSON.stringify({ week, items }, null, 2)); writeFileSync(join(deps.out, "launch-card.json"), JSON.stringify(card, null, 2)); lines.push(`dry run: items and card written to ${deps.out}; nothing published, sent or marked`); }
+    return { lines, items, card, done: items.length };
+  }
+  let saved;
+  try { saved = await deps.post("/plan", { week, items }); }
+  catch (e) { return { stop: `NAMED STOP [LAUNCH_PLAN_UNSAVED] the launch-day plan items were not published (${clip(e?.message ?? e, 160)}); she tries again next run`, lines }; }
+  lines.push(`plan: ${saved?.saved ?? items.length} item(s) published for week ${week}`);
+  lines.push(`card: ${deps.send ? await deps.send(card) : "no sender"}`);
+  mkdirSync(dirname(markPath), { recursive: true }); writeFileSync(markPath, JSON.stringify({ day, items: items.length, at: Date.now() }));
+  return { lines, items, card, done: items.length };
 }
 
 async function main() {
   const [cmd, ...a] = process.argv.slice(2);
+  if (cmd === "launch") {
+    const dry = a.includes("--dry-run");
+    const day = arg(a, "--date") ?? centralToday();
+    let spryMd = await liveBrainMd("spry"), source = "the spry brain (live, Boss OS)";
+    if (!spryMd) { try { spryMd = readFileSync(join(BRAINS(), "spry.md"), "utf8"); source = "the spry brain (~/Brains copy: Boss OS could not be read)"; } catch { spryMd = null; } }
+    const markPath = join(homedir(), ".boss-os", "noelle", LAUNCH_MARK);
+    const { bossMachine } = dry ? {} : await import("./noelle.mjs");
+    const api = dry ? null : bossMachine();
+    const send = dry ? null : async (c) => {
+      const { sendersFor, employeeMail, postEmployeeMail } = await import("./notify.mjs");
+      const { OWNER_TO } = await import("./lib/duty-kit.mjs");
+      const [noelle] = sendersFor("Noelle");
+      const res = await postEmployeeMail(noelle, employeeMail(noelle, cardMailArgs(c, OWNER_TO)), fetch, { idempotencyKey: `noelle-launch:${day}` });
+      return `${res.status} ${res.ok ? "sent" : "not sent"}`;
+    };
+    const r = await runLaunch({ spryMd, source, day, dry, markPath, out: arg(a, "--out") ?? (dry ? join(homedir(), ".boss-os", "noelle", "launch-dry") : null), post: (p, b) => api("POST", p, b), send });
+    for (const l of r.lines ?? []) console.log(l);
+    if (r.stop) { console.log(r.stop); process.exitCode = 3; return; }
+    console.log(r.line ?? `OUTPUT: ${r.done} done - launch-day plan item(s) ${dry ? "built (dry run)" : "published for Sequoia"}`);
+    return;
+  }
   if (cmd === "run" || cmd === "week") {
     if (cmd === "run" && (!a[0] || a[0].startsWith("--"))) throw new Error("NAMED STOP [USAGE] run <business> [--dry-run] …");
     let plan = [{ key: a[0], focus: FOCUS.includes(a[0]), line: FOCUS.includes(a[0]) ? "one of your focus businesses; this run was started by hand" : "on autopilot; this run was started by hand, not by a trigger" }];
@@ -450,6 +598,25 @@ async function main() {
       if (r.stops?.length) stopped++;
     }
     if (!done) { console.log("NAMED STOP [NO_WEEK] no business's week was decided"); process.exitCode = 3; return; }
+    const line = `OUTPUT: ${done} done - ${done} weekly plan(s) published${stopped ? ` (${stopped} with a stop)` : ""}`;
+    if (cmd === "week" && !a.includes("--dry-run")) {
+      const { bossMachine } = await import("./noelle.mjs");
+      const today = arg(a, "--date") ?? centralToday();
+      try {
+        await bossMachine()("POST", "/done", {
+          id: `noelle-week-${today}`,
+          day: today,
+          slot: "weekly",
+          kind: "weekly",
+          state: "done",
+          stops: [],
+          turns: 0,
+          line,
+        });
+      } catch (e) {
+        console.log(`warning: /noelle/done not recorded (${clip(e?.message ?? e, 160)})`);
+      }
+    }
     console.log(`OUTPUT ${done} week(s) decided${stopped ? `, ${stopped} with a stop` : ""}`);
     if (stopped) process.exitCode = 4;
     return;
@@ -467,7 +634,7 @@ async function main() {
     console.log(`OUTPUT her reply filed as ${c.label}'s newest note (draft copy of the ${c.brain} brain${e.already ? ", already there" : ""})`);
     return;
   }
-  throw new Error("NAMED STOP [USAGE] run <business> | week | reply");
+  throw new Error("NAMED STOP [USAGE] run <business> | week | reply | launch");
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

@@ -1,5 +1,5 @@
 import { CENTRAL, MAC_POLL_CLASS, MAC_POLL_EVERY_MS, formatIn, macLooksAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
-import { parkedWait } from "../../../shared/boss/backends/parkedWait.mjs";
+import { parkedWait, pollingHoursMs } from "../../../shared/boss/backends/parkedWait.mjs";
 
 /**
  * WHEN WORK NOBODY CLAIMED STOPS BEING "WAITING" AND BECOMES "NOT HAPPENING" (2 Dec 2026).
@@ -57,13 +57,18 @@ export interface ParkedRun {
   /** The task's input JSON; `delivers` names what the run's delivery fills. */
   input?: string | null;
   seat_exhausted_until?: number | null;
+  /** Who set the active hold on this seat ('report' | 'device', migration 0400). */
+  seat_exhausted_by?: string | null;
   /** When the run first became claimable, recorded by whoever made it wait (migration 0396). */
   claimable_from?: number | null;
 }
 
 /** The parked-run judgement for one never-claimed run, read from the one shared module. Pure. */
 export function waitOf(run: ParkedRun, now: number) {
-  return parkedWait({ parked: true, started_at: run.started_at, claimable_from: run.claimable_from, seat_exhausted_until: run.seat_exhausted_until }, now);
+  return parkedWait({
+    parked: true, started_at: run.started_at, claimable_from: run.claimable_from,
+    seat_exhausted_until: run.seat_exhausted_until, seat_exhausted_by: run.seat_exhausted_by,
+  }, now);
 }
 
 /** Is this run work the morning email waits on? Malformed input is not. Pure. */
@@ -103,9 +108,13 @@ export function waitedFrom(run: ParkedRun, now: number): number {
   return waitOf(run, now).claimable_from ?? run.started_at;
 }
 
-/** How many of her Mac's polls went by while the run waited. Pure. */
+/**
+ * How many of her Mac's polls went by while the run waited: only the polls inside the claimer's own
+ * hours (`pollingHoursMs`, the one judgement), never wall-clock / five minutes (5 Dec 2026, repair of
+ * tsk_m8y1jj4kpg6265y7: a wait across her Mac's 07:00-10:00 rest counted 36 polls that never happened). Pure.
+ */
 export function claimChances(startedAt: number, now: number): number {
-  return Math.max(0, Math.floor((now - startedAt) / MAC_POLL_EVERY_MS));
+  return Math.max(0, Math.floor(pollingHoursMs(startedAt, now) / MAC_POLL_EVERY_MS));
 }
 
 function waited(ms: number): string {
@@ -115,21 +124,68 @@ function waited(ms: number): string {
   return `${hours} hours`;
 }
 
+export interface UnclaimedHoldInfo {
+  seat?: string | null;
+  kind?: "report" | "device" | null;
+  reason?: string | null;
+}
+
 /** The sentence the failed run and its task carry: facts, not a guess. Pure. */
-export function unclaimedSentence(reason: UnclaimedReason, startedAt: number, macSeenAt: number | null, now: number, afterHold = false): string {
+export function unclaimedSentence(
+  reason: UnclaimedReason,
+  startedAt: number,
+  macSeenAt: number | null,
+  now: number,
+  afterHold = false,
+  requeued = false,
+  hold?: UnclaimedHoldInfo,
+): string {
   const seen = macSeenAt === null
     ? "Her Mac has never been seen polling."
     : `Her Mac was last seen polling at ${formatIn(macSeenAt, { hour: "2-digit", minute: "2-digit", hour12: false, month: "short", day: "numeric" })} Central.`;
-  const since = afterHold ? "since its seat's usage reset" : "since it was parked";
+  const since = afterHold
+    ? (hold?.kind === "device" ? "since its seat became usable on her Mac" : "since its seat's usage reset")
+    : "since it was parked";
   const head = `No device claimed this run in the ${waited(now - startedAt)} ${since} (${claimChances(startedAt, now)} chances to claim it). ${seen}`;
   if (reason === "passed_over") {
-    return `${head} The claimer on her Mac (com.seq.boss-agent-poll) is polling but not taking this work; it is written on the free Google lane instead.`;
+    return `${head} The claimer on her Mac (com.seq.boss-agent-poll) is polling but not taking this work. The morning recovery checks whether the free Google lane still has time.`;
   }
   if (reason === "seat_out") {
-    return `${head} Every seat that writes it is out of usage; it is written on the free Google lane instead.`;
+    const note = hold?.reason ? ` (${hold.reason.trim().slice(0, 160)})` : "";
+    if (hold?.kind === "device") {
+      return `${head} ${hold.seat ?? "Its seat"} cannot be worked by her Mac right now${note}. The morning recovery checks whether the free Google lane still has time.`;
+    }
+    if (hold?.seat) {
+      return `${head} ${hold.seat}'s plan is out of usage${note}. The morning recovery checks whether the free Google lane still has time.`;
+    }
+    return `${head} Every seat that writes it is out of usage${note}. The morning recovery checks whether the free Google lane still has time.`;
   }
   if (reason === "mac_silent") {
-    return `${head} Her Mac did not check for work in that time; it is written on the free Google lane instead.`;
+    return `${head} Her Mac did not check for work in that time. The morning recovery checks whether the free Google lane still has time.`;
   }
-  return `${head} The claimer on her Mac (com.seq.boss-agent-poll) is not picking work up; the work did not happen.`;
+  return `${head} ${dayLongCause(startedAt, macSeenAt)} ${requeued ? "It is queued again for one more go." : "The work did not happen."}`;
+}
+
+/**
+ * THE DAY-LONG SENTENCE SAYS WHAT THE RECORD SUPPORTS, NEVER A GUESS (5 Dec 2026, failed task
+ * tsk_m8y39gk3nx0kc2j7, "Tools worth knowing about"). It used to read "The claimer on her Mac is not
+ * picking work up" without ever reading `macSeenAt`, and the repair it opened went looking at a launchd
+ * job that was doing exactly what it was told. Three states, from the record: her Mac never seen; seen
+ * asking for work after this became claimable (`from`) and not taking it; not seen while it was
+ * claimable. Pure.
+ */
+export function dayLongCause(from: number, macSeenAt: number | null): string {
+  if (macSeenAt === null) return "Nothing on record shows a device ever asking for work, so nothing was there to claim it.";
+  if (macSeenAt >= from) return "Her Mac asked for work while this was claimable and did not take it (com.seq.boss-agent-poll passed it over).";
+  return "Her Mac did not ask for work at any time while this was claimable.";
+}
+
+/** Never reap a run younger than this, whatever it asked for. */
+export const REAP_FLOOR_MS = 60 * 60 * 1000;
+
+/** How long a run may stay silent after its claim before it is a failure. */
+export function silenceAllowedMs(requested: string | null | undefined): number {
+  let asked = 0;
+  try { asked = Number(JSON.parse(requested ?? "{}")?.max_seconds ?? 0); } catch { asked = 0; }
+  return Math.max(REAP_FLOOR_MS, (Number.isFinite(asked) ? asked : 0) * 2 * 1000);
 }

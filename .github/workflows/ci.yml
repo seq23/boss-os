@@ -173,6 +173,25 @@ jobs:
       - name: A stale block is not live inventory
         run: npm run validate:capital-staleness
 
+      # Every owner request and approved decision in the repo's registries must have a tracked row
+      # in src/shared/boss/openLoops/open-loops.json and stay synced in docs/boss/OWNER_REQUESTS_STATUS.md.
+      - name: Every owner request is tracked in open loops and status file
+        run: npm run validate:owner-requests
+
+      - name: Owner requests status and open-loops test
+        run: npx vitest run tests/ownerRequests.test.ts
+
+      # Checks every business's owner, agent role, company name, account record, repo scope, and
+      # project label against the owner's lists, refusing out-of-scope task repos and drifted labels.
+      - name: Owner identity, accounts, project labels, and task scope
+        run: npx vitest run tests/ownerIdentityScope.test.ts
+
+      # A plan to her: every constraint cites a written rule of hers or is a question, every area an
+      # agent owns has a daily-flow and a growth entry, every abbreviation is spelled out, and a
+      # strategy plan has no empty input (lesson of 4-5 Dec 2026, seen 19 times).
+      - name: Plan review refuses unsourced, incomplete or undefined plans
+        run: npx vitest run tests/planReview.test.ts
+
       - name: Build client
         run: npm run build
 

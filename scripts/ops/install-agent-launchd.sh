@@ -685,7 +685,7 @@ echo "Installed $SR_LABEL — Monday 05:40 Central."
 # email it was meant to feed). A Sunday record counts for the week that starts next morning
 # (macCheckWeek), so Monday's email carries this week's line. It moves
 # memory strays to the archive, restarts a stale pull, and posts what it found to Boss OS
-# (scripts/brains/cohesion-check.mjs). Both through the vault for BOSS_PASSCODE.
+# (scripts/ops/cohesion-check.mjs). Both through the vault for BOSS_PASSCODE.
 BRAINS_LOGS="$HOME/Library/Logs/boss-brains"
 mkdir -p "$BRAINS_LOGS"
 BRAINS_PULL_LABEL="com.seq.boss-brains-pull"
@@ -735,8 +735,9 @@ reload_plist "$BRAINS_PULL_PLIST"
 echo "Installed $BRAINS_PULL_LABEL — hourly at :23, except 07:00-10:59 (the Mac is off until 10:00; its RunAtLoad pulls at boot)."
 
 # THE SUCCESSION BOOK (owner ruling 19 Nov 2026): Scooter's emergency book, rebuilt the 1st of
-# every month at 06:20 Central from the brains, HANDOFF and GitHub; stored behind the Boss OS
+# every month at 11:10 Central from the brains, HANDOFF and GitHub; stored behind the Boss OS
 # passcode and copied to her Drive (scripts/ops/succession-book.mjs). No model reads it.
+# Zora's duty_succession_book since 12 Dec 2026 (0410): this one plist, through duty-run.sh, records each run.
 SUCCESSION_LOGS="$HOME/Library/Logs/boss-succession"
 mkdir -p "$SUCCESSION_LOGS"
 SUCCESSION_LABEL="com.seq.boss-succession-book"
@@ -751,7 +752,7 @@ cat > "$SUCCESSION_PLIST" <<SUCCEOF
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent vault:run -- npm run --silent succession:build</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh succession-book.mjs -- npm run --silent vault:run -- npm run --silent succession:build</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict><key>Day</key><integer>1</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>10</integer></dict>
@@ -764,6 +765,101 @@ lint_plist "$SUCCESSION_PLIST"
 reload_plist "$SUCCESSION_PLIST"
 echo "Installed $SUCCESSION_LABEL — the 1st at 11:10 Central."
 
+# ZORA'S WHERE-THINGS-LIVE CHECK (overhaul task 10, 12 Dec 2026; duty_where_map, 0411): every path, runbook and
+# command on src/shared/boss/maps/where.json is looked for on the Mac each Sunday 18:30 Central, and ~/README.md is
+# rewritten as the pointer to the map (scripts/ops/where-map.mjs). Plain code, no model, no vault.
+WHERE_MAP_LABEL="com.seq.boss-where-map"
+WHERE_MAP_PLIST="$HOME/Library/LaunchAgents/$WHERE_MAP_LABEL.plist"
+cat > "$WHERE_MAP_PLIST" <<WHEREEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$WHERE_MAP_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh where-map.mjs -- npm run --silent where:map</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>30</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>$BRAINS_LOGS/where-map.log</string>
+  <key>StandardErrorPath</key><string>$BRAINS_LOGS/where-map.err</string>
+</dict></plist>
+WHEREEOF
+lint_plist "$WHERE_MAP_PLIST"
+reload_plist "$WHERE_MAP_PLIST"
+echo "Installed $WHERE_MAP_LABEL — Sunday 18:30 Central."
+
+# ZORA'S OPEN LOOPS OWNERS (overhaul task 14, 12 Dec 2026; duty_open_loops_owners, 0411): every open row owned by a
+# tool or by a seat that no longer works is given the seat whose job it is, daily 19:47 Central
+# (scripts/ops/open-loops-owners.mjs). Through the vault for BOSS_PASSCODE and the readers' keys.
+OWNERS_LABEL="com.seq.boss-open-loops-owners"
+OWNERS_PLIST="$HOME/Library/LaunchAgents/$OWNERS_LABEL.plist"
+cat > "$OWNERS_PLIST" <<OWNERSEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$OWNERS_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh open-loops-owners.mjs -- npm run --silent vault:run -- npm run --silent open-loops:owners</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict><key>Hour</key><integer>19</integer><key>Minute</key><integer>47</integer></dict>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>$BRAINS_LOGS/open-loops-owners.log</string>
+  <key>StandardErrorPath</key><string>$BRAINS_LOGS/open-loops-owners.err</string>
+</dict></plist>
+OWNERSEOF
+lint_plist "$OWNERS_PLIST"
+reload_plist "$OWNERS_PLIST"
+echo "Installed $OWNERS_LABEL — daily 19:47 Central."
+
+# THE QUARTERLY AI KEYS CHECK (her ask, 11 Dec 2026: "u can check 1 per qtr not weekly"). One free,
+# read-only call per AI key on the AI keys map; last 4 characters and results go to Boss OS's private
+# store (npm run ai-keys:check, POST /api/boss/ai-keys/check). launchd has no month in the
+# Schedule's slots, so it wakes 10:15 Central on the 1st-5th of every month and the script acts only
+# on the first business day of Jan, Apr, Jul and Oct (or a later wake that quarter with no check yet).
+AIKEYS_LOGS="$HOME/Library/Logs/boss-ai-keys"
+mkdir -p "$AIKEYS_LOGS"
+AIKEYS_LABEL="com.seq.boss-ai-keys"
+AIKEYS_PLIST="$HOME/Library/LaunchAgents/$AIKEYS_LABEL.plist"
+cat > "$AIKEYS_PLIST" <<AIKEYSEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$AIKEYS_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; npm run --silent ai-keys:check</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Day</key><integer>1</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Day</key><integer>2</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Day</key><integer>3</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Day</key><integer>4</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Day</key><integer>5</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>15</integer></dict>
+  </array>
+  <key>RunAtLoad</key><false/>
+  <key>StandardOutPath</key><string>$AIKEYS_LOGS/check.log</string>
+  <key>StandardErrorPath</key><string>$AIKEYS_LOGS/check.err</string>
+</dict></plist>
+AIKEYSEOF
+lint_plist "$AIKEYS_PLIST"
+reload_plist "$AIKEYS_PLIST"
+echo "Installed $AIKEYS_LABEL — the 1st-5th at 10:15 Central; checks on a quarter's first business day."
+
+# THE COHESION CHECK: Zora's duty_cohesion since 12 Dec 2026 (0410). This one plist, through duty-run.sh, records each run.
 COHESION_LABEL="com.seq.boss-cohesion"
 COHESION_PLIST="$HOME/Library/LaunchAgents/$COHESION_LABEL.plist"
 cat > "$COHESION_PLIST" <<COHEOF
@@ -776,7 +872,7 @@ cat > "$COHESION_PLIST" <<COHEOF
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent vault:run -- npm run --silent brains:cohesion</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh cohesion-check.mjs -- npm run --silent vault:run -- npm run --silent brains:cohesion</string>
   </array>
   <key>StartCalendarInterval</key>
   <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>18</integer><key>Minute</key><integer>45</integer></dict>
@@ -1618,6 +1714,9 @@ install_l_job com.seq.boss-t2r-groups "duty-run.sh t2r-groups.mjs -- npm run --s
 # to duty_owner_mail_watch (0350).
 install_l_job com.seq.boss-owner-mail-watch "duty-run.sh owner-mail-watch.mjs -- npm run --silent owner-mail:watch" '<dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>25</integer></dict><dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict>' owner-mail-watch
 # IMANI: THE SUNDAY LIFE REVIEW (4 Dec 2026). Sundays 05:30 Central, 05:55 a due-gated retry; reports to
+# duty_legal_watch (0406). Constance's monthly legal watch: the risk brain re-counted, every open gap and every
+# legal date inside 45 days a dated Open Loops row. Claude routes only. The 12:15 tick is a due-gated retry.
+install_l_job com.seq.boss-legal-watch "duty-run.sh legal-watch.mjs --only-if-due -- npm run --silent legal-watch" '<dict><key>Day</key><integer>1</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>45</integer></dict><dict><key>Day</key><integer>1</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>15</integer></dict>' legal-watch
 # duty_life_review (0392). Reads her calendars and personal mail through the private reader only; writes the
 # life_review morning section.
 install_l_job com.seq.boss-life-review "duty-run.sh life-review.mjs --only-if-due -- npm run --silent life-review" '<dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>30</integer></dict><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' life-review
@@ -1625,8 +1724,9 @@ install_l_job com.seq.boss-life-review "duty-run.sh life-review.mjs --only-if-du
 # duty_hours_measure (0392); writes the hours morning section before the 06:40 email.
 install_l_job com.seq.boss-hours-measure "duty-run.sh hours-measure.mjs --only-if-due -- npm run --silent hours:measure" '<dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>20</integer></dict><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' hours-measure
 # THE REST GUARD (4 Dec 2026). Hourly at :50 from 12:50 to 23:50 Central: 12 active hours cannot be reached
-# earlier. No duty (a duty cannot run hourly); rest-guard.mjs exits non-zero on a named stop. Light: it reads
-# today's Claude Code logs and counts hours.
+# earlier. Imani's daily duty_rest_guard since 12 Dec 2026 (0410): every hourly tick goes through duty-run.sh (no
+# --only-if-due: the guard must look every hour), so each run is recorded and the day is measured; rest-guard.mjs
+# exits non-zero on a named stop. Light: it reads today's Claude Code logs and counts hours.
 REST_LABEL="com.seq.boss-rest-guard"
 REST_PLIST="$HOME/Library/LaunchAgents/$REST_LABEL.plist"
 REST_LOGS="$HOME/Library/Logs/rest-guard"
@@ -1641,7 +1741,7 @@ cat > "$REST_PLIST" <<RESTEOF
   <array>
     <string>/bin/bash</string>
     <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent rest-guard</string>
+    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh rest-guard.mjs -- npm run --silent rest-guard</string>
   </array>
   <key>StartCalendarInterval</key>
   <array>
@@ -1916,6 +2016,37 @@ lint_plist "$RISK_PLIST"
 reload_plist "$RISK_PLIST"
 echo "Installed $RISK_LABEL — daily 10:35 Central, reporting to duty_risk_watch (Toni)."
 
+# SEARCH FOR AGENTS: WORTH IT? MONDAY 06:05 (her ask 5 Dec 2026). One Notices line per site with Search for
+# Agents on (searches served, what re-reading cost, ChatGPT that week), before the 06:40 email; read-only on
+# Cloudflare. ANY class: a light read that must land before the morning email.
+AISEARCH_LABEL="com.seq.boss-ai-search-week"
+AISEARCH_PLIST="$HOME/Library/LaunchAgents/$AISEARCH_LABEL.plist"
+
+cat > "$AISEARCH_PLIST" <<AISEARCHEOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$AISEARCH_LABEL</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>-lc</string>
+    <string>cd $REPO &amp;&amp; npm run --silent ai-search:week</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>6</integer><key>Minute</key><integer>5</integer></dict>
+  </array>
+  <key>StandardOutPath</key><string>$LOGS/ai-search-week.log</string>
+  <key>StandardErrorPath</key><string>$LOGS/ai-search-week.err</string>
+  <key>RunAtLoad</key><false/>
+</dict></plist>
+AISEARCHEOF
+lint_plist "$AISEARCH_PLIST"
+reload_plist "$AISEARCH_PLIST"
+echo "Installed $AISEARCH_LABEL — Monday 06:05 Central (ai-search-week.mjs)."
+
 # SIMONE'S "YOUR DAY", EVERY MORNING AT 06:40 (owner-approved 22 Oct 2026; Mondays add "Your week").
 # After the 06:05 briefing claim and before Valerie's 7 AM list, so the Porch & Party box matches what
 # she is about to read. duty-run.sh reports each run to duty_your_day (migration 0291).
@@ -2070,6 +2201,9 @@ require_loaded "$SIMONE_CMD_LABEL"
 require_loaded "$BRAINS_PULL_LABEL"
 require_loaded "$COHESION_LABEL"
 require_loaded "$SUCCESSION_LABEL"
+require_loaded "$WHERE_MAP_LABEL"
+require_loaded "$OWNERS_LABEL"
+require_loaded "$AIKEYS_LABEL"
 # WITH THE JOB, 1 November: real job photos first, before the Marketplace listings run.
 require_loaded "$PNP_PHOTOS_LABEL"
 require_loaded "$SCORECARD_LABEL"
@@ -2079,8 +2213,10 @@ require_loaded com.seq.boss-owner-mail-watch
 require_loaded "$TIDY_LABEL"
 require_loaded "$LOOPS_LABEL"
 require_loaded com.seq.boss-life-review
+require_loaded com.seq.boss-legal-watch
 require_loaded com.seq.boss-hours-measure
 require_loaded "$REST_LABEL"
+require_loaded "$AISEARCH_LABEL"
 
 # THE SYMLINKS ARE VERIFIED TOO. An installer that loaded a job pointing at a prompt that is not
 # there would exit 0 having installed something inert, which is Rule 0's exact prohibition.

@@ -4,6 +4,7 @@ export const MOVE_MIN: number;
 export const MOVE_SHARE: number;
 export const VERDICTS: readonly string[];
 export const FOCUS_CONFIG: any;
+export function autopilotOnly(config?: any): string[];
 export const JUDGE_SCHEMA: any;
 export function focusConfigProblems(map?: any): string[];
 export function focusState(saved: any, config?: any): any;

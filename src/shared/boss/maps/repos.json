@@ -80,7 +80,8 @@
       "label": "Porch & Party",
       "category": "mine",
       "business": "porch-and-party",
-      "what": "porchandparty901.com, its admin, quotes and P&P Studio."
+      "what": "porchandparty901.com, its admin, quotes and P&P Studio.",
+      "launchd": ["com.seq.pnp-fb-groups"]
     },
     {
       "repo": "dailystory",
@@ -166,7 +167,8 @@
       "business": "spry",
       "what": "peacebestillapp.com (coming soon, waitlist) and the Peace Be Still app (from 20 Nov 2026).",
       "launchd": [
-        "com.seq.pbs-library-fill"
+        "com.seq.pbs-library-fill",
+        "com.seq.pbs-fill-pace"
       ]
     },
     {
@@ -358,6 +360,7 @@
       "business": "personal",
       "what": "land, the CI sweep, backups, the monthly restore drill, the dangerous-command guard and housekeeping on your Mac.",
       "launchd": [
+        "com.seq.briefing-832-proof",
         "com.seq.drive-backup",
         "com.seq.mac-snapshot",
         "com.seq.restore-drill",
@@ -373,6 +376,8 @@
         "com.seq.pr-watch",
         "com.seq.agent-search-guard",
         "com.seq.skill-check",
+        "com.seq.claude-scout",
+        "com.seq.skills-quarterly",
         "com.seq.lessons-adopt",
         "com.seq.chatgpt-searches",
         "com.seq.token-report"

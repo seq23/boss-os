@@ -99,6 +99,13 @@
       "blurb": "One persona account set shared by the five apps (A Player Mode, ApprovalPrep, Dream Wedding, KeepMyProof, Peace Be Still) and We Keep You Spry, by her 5 Dec 2026 social account plan (spry and personal brains, Settled decisions: \"the goal is to consolidate\"). Its TikTok is today's Dream Wedding TikTok, renamed; Instagram, Threads and X are planned. The old app accounts keep posting until these exist and Noelle is switched on, then go quiet, never deleted."
     },
     {
+      "key": "we-keep-you-spry",
+      "label": "We Keep You Spry",
+      "group": "divine_9",
+      "blurb": "wekeepyouspry.com, her AI enablement business. LinkedIn goes out from her alias LinkedIn profile through its API key, never by hand (planned below). Its Threads and X are the coder-girl persona's (coder-girl-threads, coder-girl-x: one account each for the apps and We Keep You Spry, her 5 Dec 2026 social account plan), so they are not listed twice.",
+      "grid_business": "We Keep You Spry"
+    },
+    {
       "key": "local-girl-23",
       "label": "@Local_girl_23",
       "group": "other",
@@ -523,6 +530,30 @@
       "no_url_why": "Not created yet; the handle is never written in this public repo."
     },
     {
+      "id": "wkys-linkedin",
+      "business": "we-keep-you-spry",
+      "site": "wekeepyouspry.com",
+      "platform": "LinkedIn (her alias profile)",
+      "handle": null,
+      "url": null,
+      "account_email": "unknown",
+      "status": "planned",
+      "posts": {
+        "by": "none",
+        "what": "Nothing yet: once she is switched on, Noelle banks 2 owner-operator posts a week (scripts/ops/noelle/post-bank.json) and scripts/ops/noelle-linkedin.mjs posts them from the alias profile through its saved LinkedIn API key after the gates, never by hand (rule post-by-api, 11 Dec 2026); not yet on a schedule.",
+        "code": [
+          {
+            "repo": "boss-os",
+            "paths": [
+              "scripts/ops/noelle-linkedin.mjs"
+            ]
+          }
+        ]
+      },
+      "decision": "We Keep You Spry playbook, channels (locked 5 Dec 2026, her override) and her 5 Dec 2026 note: LinkedIn posts for We Keep You Spry go out from her alias LinkedIn profile, not a company page. The profile exists; no We Keep You Spry post has gone out yet.",
+      "no_url_why": "A person's profile, even an alias, is never written in this public repo."
+    },
+    {
       "id": "ap-pinterest",
       "business": "approvalprep",
       "site": "approvalprep.com",
@@ -686,7 +717,7 @@
       "handle": "aplayermode",
       "url": "https://www.pinterest.com/aplayermode/",
       "account_email": "personal — move",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
         "what": "Pinterest auto-publish reads /pinfeed.xml and 4 board feeds built from the pin queue.",
@@ -835,34 +866,14 @@
       "platform": "Blogger",
       "handle": "keepmyproof.blogspot.com",
       "url": "https://keepmyproof.blogspot.com/",
-      "account_email": "time-2-read.com mailbox",
-      "status": "live_auto",
+      "account_email": "no account",
+      "status": "dead",
       "posts": {
-        "by": "job",
-        "what": "The syndication job cross-posts daily.",
-        "code": [
-          {
-            "repo": "keepmyproof",
-            "paths": [
-              ".github/workflows/syndicate.yml",
-              "scripts/syndicate.mjs"
-            ]
-          }
-        ],
-        "check": {
-          "kind": "workflow",
-          "workflow": {
-            "repo": "keepmyproof",
-            "file": "syndicate.yml"
-          },
-          "max_age_days": 2
-        },
-        "jobs": [
-          "keepmyproof-syndicate"
-        ]
+        "by": "none",
+        "what": "Nothing: the blog is removed. The syndication job keeps posting to WordPress.com only (keepmyproof #146)."
       },
-      "decision": "Blogger back on (owner, 8 Nov 2026); distribution plan approved 2 Nov.",
-      "account_email_note": "Moved off her personal Google account to the Time-2-Read outreach mailbox (8 Nov 2026)."
+      "decision": "Retired 10 Dec 2026: the owner Google account was deleted and the blog removed with it; her call was no restore (keepmyproof #146).",
+      "account_email_note": "Was on the Time-2-Read outreach mailbox (8 Nov 2026); that owner Google account was deleted, so no account remains."
     },
     {
       "id": "kmp-wordpress",
@@ -998,7 +1009,7 @@
       "handle": "@whisperalmanac",
       "url": "https://www.youtube.com/@whisperalmanac",
       "account_email": "personal — move",
-      "status": "planned",
+      "status": "paused",
       "posts": {
         "by": "job",
         "what": "The Mac's night batch renders the whispered episodes in her cloned voice, uploads them and schedules Shorts cut from each.",
@@ -1355,31 +1366,12 @@
       "handle": "@founderoperatorlibrary.com",
       "url": "https://bsky.app/profile/did:plc:qwhjyy7jqvlscz526b6fknf4",
       "account_email": "he**@founderoperatorlibrary.com",
-      "status": "live_auto",
+      "status": "live_manual",
       "posts": {
-        "by": "job",
-        "what": "Each publication posts its own new articles (at most 2 a day) from social-autopost.yml.",
-        "code": [
-          {
-            "repo": "authority-backlink-network",
-            "paths": [
-              "scripts/publication_autopost.py"
-            ]
-          }
-        ],
-        "check": {
-          "kind": "workflow",
-          "workflow": {
-            "repo": "authority-backlink-network",
-            "file": "social-autopost.yml"
-          },
-          "max_age_days": 2
-        },
-        "jobs": [
-          "authority-backlink-network-social-autopost"
-        ]
+        "by": "none",
+        "what": "Nothing: posting is off (authority-backlink-network #210). The profile stays up as the publication's sameAs."
       },
-      "decision": "Own Bluesky account per publication, handle = its domain; first posts 8 Nov 2026 (publications PRs #159, #160)."
+      "decision": "Posting off, profile kept as sameAs (growth call 10 Dec 2026, authority-backlink-network #210). Was: own Bluesky account per publication, first posts 8 Nov 2026 (publications PRs #159, #160)."
     },
     {
       "id": "abn-fol-wordpress",
@@ -1424,31 +1416,12 @@
       "handle": "@memphisvendorlibrary.com",
       "url": "https://bsky.app/profile/did:plc:h7kgmjhjxa2wdzp7c4xpowgc",
       "account_email": "he**@memphisvendorlibrary.com",
-      "status": "live_auto",
+      "status": "live_manual",
       "posts": {
-        "by": "job",
-        "what": "Each publication posts its own new articles (at most 2 a day) from social-autopost.yml.",
-        "code": [
-          {
-            "repo": "authority-backlink-network",
-            "paths": [
-              "scripts/publication_autopost.py"
-            ]
-          }
-        ],
-        "check": {
-          "kind": "workflow",
-          "workflow": {
-            "repo": "authority-backlink-network",
-            "file": "social-autopost.yml"
-          },
-          "max_age_days": 2
-        },
-        "jobs": [
-          "authority-backlink-network-social-autopost"
-        ]
+        "by": "none",
+        "what": "Nothing: posting is off (authority-backlink-network #210). The profile stays up as the publication's sameAs."
       },
-      "decision": "Own Bluesky account per publication, handle = its domain; first posts 8 Nov 2026 (publications PRs #159, #160)."
+      "decision": "Posting off, profile kept as sameAs (growth call 10 Dec 2026, authority-backlink-network #210). Was: own Bluesky account per publication, first posts 8 Nov 2026 (publications PRs #159, #160)."
     },
     {
       "id": "abn-mvl-wordpress",
@@ -1493,31 +1466,12 @@
       "handle": "@professionalresourcelibrary.com",
       "url": "https://bsky.app/profile/did:plc:2ltbq4ijnoxdwqofgmjhna7b",
       "account_email": "he**@professionalresourcelibrary.com",
-      "status": "live_auto",
+      "status": "live_manual",
       "posts": {
-        "by": "job",
-        "what": "Each publication posts its own new articles (at most 2 a day) from social-autopost.yml.",
-        "code": [
-          {
-            "repo": "authority-backlink-network",
-            "paths": [
-              "scripts/publication_autopost.py"
-            ]
-          }
-        ],
-        "check": {
-          "kind": "workflow",
-          "workflow": {
-            "repo": "authority-backlink-network",
-            "file": "social-autopost.yml"
-          },
-          "max_age_days": 2
-        },
-        "jobs": [
-          "authority-backlink-network-social-autopost"
-        ]
+        "by": "none",
+        "what": "Nothing: posting is off (authority-backlink-network #210). The profile stays up as the publication's sameAs."
       },
-      "decision": "Own Bluesky account per publication, handle = its domain; first posts 8 Nov 2026 (publications PRs #159, #160)."
+      "decision": "Posting off, profile kept as sameAs (growth call 10 Dec 2026, authority-backlink-network #210). Was: own Bluesky account per publication, first posts 8 Nov 2026 (publications PRs #159, #160)."
     },
     {
       "id": "abn-prl-wordpress",

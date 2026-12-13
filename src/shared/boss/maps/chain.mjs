@@ -23,6 +23,7 @@ export const MAP_ORDER = Object.freeze([
   { tab: "domains", label: "Domains" },
   { tab: "sites", label: "Sites" },
   { tab: "accounts", label: "Accounts" },
+  { tab: "aikeys", label: "AI keys" },
   { tab: "emails", label: "Emails" },
   { tab: "social", label: "Social" },
   { tab: "schedule", label: "Schedule" },

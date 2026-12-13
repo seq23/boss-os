@@ -132,3 +132,9 @@ export function weekIdInZone(ts: number, timeZone = OWNER_TIMEZONE): string {
   const week = Math.ceil(((civil.getTime() - jan1) / 86_400_000 + 1) / 7);
   return `${isoYear}-W${String(week).padStart(2, "0")}`;
 }
+
+/** The instant local midnight opens on a given `YYYY-MM-DD`. */
+export function startOfDayId(id: string): number {
+  const [y, m, d] = id.split("-").map(Number) as [number, number, number];
+  return zonedTime(y, m, d, 0);
+}

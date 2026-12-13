@@ -11,7 +11,7 @@
  * screen gets to decide for itself that a deliberate decline is a failure.
  */
 
-import { spentCooldownSeconds, isPlanSpent } from "../backends/spent";
+import { DEVICE_HOLD_MS, SEAT_SPENT_MAX_COOLDOWN_S, spentCooldownSeconds, isPlanSpent } from "../backends/spent";
 import { selfStarted, usageWait } from "../queue/freeRung";
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
@@ -406,13 +406,123 @@ backends.post("/dispatch", async (c) => {
  * carries a key it does not recognise. Neither trusts the other, which is why a widened envelope
  * has nowhere to land.
  */
+/**
+ * Record what her Mac's claimer just observed about each local seat (5 Dec 2026, migration 0400).
+ *
+ * Bounded: registered `agent_executed` seats only, never a seat actively claimed by another device,
+ * never a revoked device, `why` <= 300 chars, `until` finite and at most 7 days ahead. An active
+ * `'report'` hold is never shortened, lifted or re-labelled; a usable seat lifts only a `'device'`
+ * hold; one log line per state transition rather than per five-minute tick.
+ */
+async function recordDeviceSeats(
+  db: D1Database,
+  deviceId: string,
+  rawSeats: Record<string, unknown>,
+  now: number,
+): Promise<{ held: Array<{ backend_id: string; until: number; why: string }>; lifted: string[]; ignored: string[] }> {
+  const out = { held: [] as Array<{ backend_id: string; until: number; why: string }>, lifted: [] as string[], ignored: [] as string[] };
+  const devRow = await db.prepare(`SELECT revoked_at FROM sync_device WHERE device_id = ?`).bind(deviceId).first<{ revoked_at: number | null }>();
+  if (devRow?.revoked_at != null) return out;
+
+  const rawUnusable = Array.isArray(rawSeats.unusable) ? rawSeats.unusable.slice(0, 20) : [];
+  const rawUsable = Array.isArray(rawSeats.usable) ? rawSeats.usable.slice(0, 20) : [];
+  if (rawUnusable.length === 0 && rawUsable.length === 0) return out;
+
+  const [seatsRes, otherClaims] = await Promise.all([
+    db.prepare(`SELECT id, exhausted_until, exhausted_reason, exhausted_by FROM execution_backends WHERE class = 'agent_executed'`)
+      .all<{ id: string; exhausted_until: number | null; exhausted_reason: string | null; exhausted_by: string | null }>(),
+    db.prepare(`SELECT DISTINCT backend_id FROM backend_runs WHERE status = 'running' AND finished_at IS NULL AND claimed_by IS NOT NULL AND claimed_by <> ?`)
+      .bind(deviceId)
+      .all<{ backend_id: string }>(),
+  ]);
+  const seatMap = new Map((seatsRes.results ?? []).map((r) => [r.id, r]));
+  const otherDeviceSeats = new Set((otherClaims.results ?? []).map((r) => r.backend_id));
+  const maxUntil = now + SEAT_SPENT_MAX_COOLDOWN_S * 1000;
+  const unusableIds = new Set<string>();
+
+  for (const entry of rawUnusable) {
+    const u = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : null;
+    const id = optionalText(u?.backend_id);
+    if (!id || !seatMap.has(id) || otherDeviceSeats.has(id)) {
+      if (id) out.ignored.push(id);
+      continue;
+    }
+    if (unusableIds.has(id)) continue;
+    unusableIds.add(id);
+
+    const why = (optionalText(u?.why) ?? "seat unavailable on her Mac").slice(0, 300);
+    const rawUntil = u?.until !== undefined && u?.until !== null ? Number(u.until) : NaN;
+    const requestedUntil = Number.isFinite(rawUntil) && rawUntil > now
+      ? Math.min(Math.round(rawUntil), maxUntil)
+      : now + DEVICE_HOLD_MS;
+
+    const row = seatMap.get(id)!;
+    const currUntil = typeof row.exhausted_until === "number" && Number.isFinite(row.exhausted_until) ? row.exhausted_until : null;
+    const active = currUntil !== null && currUntil > now;
+    const activeReport = active && row.exhausted_by !== "device";
+
+    if (activeReport) {
+      // Never shorten or re-label a hold a run reported.
+      if (requestedUntil > currUntil!) {
+        await db.prepare(`UPDATE execution_backends SET exhausted_until = ? WHERE id = ?`).bind(requestedUntil, id).run();
+      }
+      continue;
+    }
+
+    const nextUntil = active ? Math.max(currUntil!, requestedUntil) : requestedUntil;
+    const stateChanged = !(active && row.exhausted_by === "device") || (row.exhausted_reason ?? null) !== why;
+    await db
+      .prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ?, exhausted_by = 'device' WHERE id = ?`)
+      .bind(nextUntil, why, id)
+      .run();
+    out.held.push({ backend_id: id, until: nextUntil, why });
+    if (stateChanged) {
+      await logEvent(db, {
+        level: "warn", scope: "backends", event: "seat_device_hold", entityId: id,
+        detail: { device_id: deviceId, backend_id: id, exhausted_until: nextUntil, why },
+      });
+    }
+  }
+
+  const seenUsable = new Set<string>();
+  for (const rawId of rawUsable) {
+    const id = optionalText(rawId);
+    if (!id || seenUsable.has(id) || unusableIds.has(id)) continue;
+    seenUsable.add(id);
+    if (!seatMap.has(id) || otherDeviceSeats.has(id)) {
+      out.ignored.push(id);
+      continue;
+    }
+    const cleared = await db
+      .prepare(`UPDATE execution_backends SET exhausted_until = NULL, exhausted_reason = NULL, exhausted_by = NULL WHERE id = ? AND exhausted_by = 'device'`)
+      .bind(id)
+      .run();
+    if ((cleared.meta.changes ?? 0) > 0) {
+      out.lifted.push(id);
+      await logEvent(db, {
+        level: "info", scope: "backends", event: "seat_device_hold_cleared", entityId: id,
+        detail: { device_id: deviceId, backend_id: id },
+      });
+    }
+  }
+  return out;
+}
+
 backends.post("/claim", async (c) => {
   if (await operatingStopped(c.env.DB)) return ok(c, { run: null, reason: "Boss OS operations are paused by the owner." });
   const b = await c.req.json<any>().catch(() => null);
   const deviceId = optionalText(b?.device_id);
-  const backendId = optionalText(b?.backend_id) ?? "bk_claude_code";
+  const rawBackendId = optionalText(b?.backend_id);
+  const rawSeats = b?.seats && typeof b.seats === "object" && !Array.isArray(b.seats)
+    ? (b.seats as Record<string, unknown>)
+    : null;
+  const hasSeatReport = Boolean(rawSeats && (Array.isArray(rawSeats.usable) || Array.isArray(rawSeats.unusable)));
   if (!deviceId) throw badRequest("A claim needs a device", "Send { device_id, backend_id }.");
   await stampDeviceSeen(c.env.DB, deviceId);
+
+  const seatsRecorded = hasSeatReport
+    ? await recordDeviceSeats(c.env.DB, deviceId, rawSeats!, Date.now())
+    : null;
 
   /*
    * ─── A DEVICE RELEASES THE RUNS IT IS RECORDED AS HOLDING, AT THE START OF ITS OWN CYCLE (3 Nov
@@ -459,6 +569,16 @@ backends.post("/claim", async (c) => {
       });
     }
   }
+
+  // A cycle where nothing on the machine can work: seat holds were recorded and the device stamped seen; nothing is claimed.
+  if (!rawBackendId && hasSeatReport) {
+    return ok(c, {
+      run: null,
+      reason: "No usable seat was offered on this machine; seat availability was recorded.",
+      seats_recorded: seatsRecorded,
+    });
+  }
+  const backendId = rawBackendId ?? "bk_claude_code";
 
   /*
    * ─── A SEAT MAY TAKE WORK PARKED FOR A SEAT ABOVE IT ON THE SAME LADDER ────
@@ -822,7 +942,7 @@ backends.post("/report", async (c) => {
         .bind(Date.now(), `NAMED STOP [CODEX_LIMIT] handed to the $0 free rung${notice ? `: ${notice}` : ""}`, run.id)
         .run();
       if ((closed.meta.changes ?? 0) > 0) {
-        await c.env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`).bind(until, notice, run.backend_id).run();
+        await c.env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ?, exhausted_by = 'report' WHERE id = ?`).bind(until, notice, run.backend_id).run();
         await c.env.DB
           .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'codex_limit_free_rung',?)`)
           .bind(newId("tev"), run.task_id, Date.now(), JSON.stringify({ run_id: run.id, exhausted_until: until }))
@@ -840,7 +960,7 @@ backends.post("/report", async (c) => {
         .bind(run.id)
         .run();
       if ((parked.meta.changes ?? 0) > 0) {
-        await c.env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`).bind(until, notice, run.backend_id).run();
+        await c.env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ?, exhausted_by = 'report' WHERE id = ?`).bind(until, notice, run.backend_id).run();
         if (run.task_id) {
           await c.env.DB
             .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'codex_limit_wait',?)`)
@@ -869,7 +989,7 @@ backends.post("/report", async (c) => {
       if ((released.meta.changes ?? 0) > 0) {
         if (spentEvidence) {
           await c.env.DB
-            .prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`)
+            .prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ?, exhausted_by = 'report' WHERE id = ?`)
             .bind(until, notice, run.backend_id)
             .run();
         }
@@ -912,7 +1032,7 @@ backends.post("/report", async (c) => {
           .bind(at0, `NAMED STOP [USAGE_LIMIT] ${run.backend_id} is out of usage; the task waits for the reset${notice ? `: ${notice}` : ""}`, run.id)
           .run();
         if ((closed.meta.changes ?? 0) > 0) {
-          await c.env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`).bind(until, notice, run.backend_id).run();
+          await c.env.DB.prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ?, exhausted_by = 'report' WHERE id = ?`).bind(until, notice, run.backend_id).run();
           await c.env.DB
             .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'usage_limit_wait',?)`)
             .bind(newId("tev"), run.task_id, at0, JSON.stringify({ run_id: run.id, backend_id: run.backend_id, exhausted_until: until, notice }))
@@ -978,7 +1098,7 @@ backends.post("/report", async (c) => {
   if (spentNotice) {
     const until = now + spentCooldownSeconds(spentNotice.retry_after_seconds) * 1000;
     await c.env.DB
-      .prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ? WHERE id = ?`)
+      .prepare(`UPDATE execution_backends SET exhausted_until = ?, exhausted_reason = ?, exhausted_by = 'report' WHERE id = ?`)
       .bind(until, (optionalText(spentNotice.notice) ?? "").slice(0, 300) || null, run.backend_id)
       .run();
     await logEvent(c.env.DB, {
@@ -987,7 +1107,7 @@ backends.post("/report", async (c) => {
     });
   } else if (status === "succeeded") {
     await c.env.DB
-      .prepare(`UPDATE execution_backends SET exhausted_until = NULL, exhausted_reason = NULL WHERE id = ? AND exhausted_until IS NOT NULL`)
+      .prepare(`UPDATE execution_backends SET exhausted_until = NULL, exhausted_reason = NULL, exhausted_by = NULL WHERE id = ? AND exhausted_until IS NOT NULL`)
       .bind(run.backend_id)
       .run();
   }

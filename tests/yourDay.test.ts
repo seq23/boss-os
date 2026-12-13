@@ -456,6 +456,10 @@ describe("the email never waits for a briefing nobody is writing (13 Nov 2026)",
     expect(briefingInProgress([{ id: "tsk_synother01", status: "running", created_at: at0644, input: "{}" }], at0644), "another job").toBe(false);
   });
   it("not in progress → send now without it; in progress → wait until the cap, as before", () => {
+    const failedRow = { for_day: "2026-11-13", status: "failed", headline: "Research failed", recovery_pending: true };
+    expect(briefingDecision(failedRow, at0644, { inProgress: false })).toBe("wait");
+    expect(briefingDecision({ ...failedRow, recovery_pending: false }, at0644, { inProgress: true })).toBe("send_late");
+    expect(briefingDecision(failedRow, Date.parse("2026-11-13T13:45:00Z"))).toBe("send_late");
     expect(briefingDecision(null, at0644, { inProgress: false })).toBe("send_late");
     expect(briefingDecision(null, at0644, { inProgress: true })).toBe("wait");
     expect(briefingDecision({ ...DATA.briefing, for_day: "2026-11-13" }, at0644, { inProgress: false })).toBe("send");

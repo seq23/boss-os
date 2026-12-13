@@ -52,16 +52,18 @@ export function pollingHoursMs(from, to) {
 }
 
 /**
- * A PARKED RUN HELD FOR A USAGE RESET IS A DECISION IN FORCE, NOT A FAULT (30 Nov 2026, alarm
- * alm_m8n6c6sw9w181gf0): the same test as the claim route's `isPlanSpent` (worker backends/spent.ts),
- * `exhausted_until > now` on the parked run's own seat. Returns `{ held, until }`; `until` is the
- * reset in ms when held, else null. Pure.
+ * A PARKED RUN HELD FOR A USAGE RESET OR DEVICE HOLD (30 Nov 2026, alarm alm_m8n6c6sw9w181gf0;
+ * 5 Dec 2026, migration 0400): the same test as the claim route's `isPlanSpent` (worker
+ * backends/spent.ts), `exhausted_until > now` on the parked run's own seat. Returns
+ * `{ held, until, kind }`; `until` is the hold end in ms when held, else null; `kind` is `'device'`
+ * when her Mac's claimer set the hold, `'report'` when a run reported its plan spent, else null. Pure.
  */
 export function heldForReset(run, now) {
-  if (!run?.parked) return { held: false, until: null };
+  if (!run?.parked) return { held: false, until: null, kind: null };
   const until = Number(run.seat_exhausted_until);
-  if (run.seat_exhausted_until == null || !Number.isFinite(until) || until <= now) return { held: false, until: null };
-  return { held: true, until };
+  if (run.seat_exhausted_until == null || !Number.isFinite(until) || until <= now) return { held: false, until: null, kind: null };
+  const kind = run.seat_exhausted_by === "device" ? "device" : "report";
+  return { held: true, until, kind };
 }
 
 const finitePositive = (v) => {
@@ -83,10 +85,12 @@ export function claimableFrom(run) {
 
 /**
  * THE judgement over a parked run at `now`:
- *   { parked, parked_at, claimable_from, held, until, waited, polling, after_hold }
- *   - `held`/`until`: its seat is out of usage now (`heldForReset`); nothing may claim it.
+ *   { parked, parked_at, claimable_from, held, until, kind, waited, polling, held_waited, held_polling, after_hold }
+ *   - `held`/`until`/`kind`: its seat is held now (`heldForReset`, `'report'` or `'device'`); nothing may claim it.
  *   - `waited`: ms since it became claimable (0 while held or before then).
  *   - `polling`: the part of `waited` inside her Mac's polling hours.
+ *   - `held_waited`/`held_polling`: while held, ms (and polling hours) since parking, so a device hold
+ *     nothing can lift by itself cannot stay silent for ever.
  *   - `after_hold`: a recorded hold moved the clock (claimable_from is later than the parking).
  * Pure.
  */
@@ -98,14 +102,19 @@ export function parkedWait(run, now) {
   const start = from ?? now;
   const waited = hold.held ? 0 : Math.max(0, now - start);
   const polling = hold.held ? 0 : pollingHoursMs(start, now);
+  const heldWaited = hold.held && parkedAt !== null ? Math.max(0, now - parkedAt) : 0;
+  const heldPolling = hold.held && parkedAt !== null ? pollingHoursMs(parkedAt, now) : 0;
   return {
     parked,
     parked_at: parkedAt,
     claimable_from: from,
     held: hold.held,
     until: hold.until,
+    kind: hold.kind,
     waited,
     polling,
+    held_waited: heldWaited,
+    held_polling: heldPolling,
     after_hold: from !== null && parkedAt !== null && from > parkedAt,
   };
 }

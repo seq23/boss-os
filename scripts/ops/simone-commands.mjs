@@ -29,7 +29,7 @@
  */
 import os from "node:os";
 import path from "node:path";
-import { bossApi, askClaudeJson, googleToken, gmailHeaders, OWNER_TO } from "./lib/duty-kit.mjs";
+import { bossApi, askClaudeJson, googleToken, gmailHeaders, OWNER_TO, loadState, saveState } from "./lib/duty-kit.mjs";
 import { sendersFor, employeeMail, postEmployeeMail, flushSentMail, errandMail, postErrandMail } from "./notify.mjs";
 import { addMorningLines } from "../../src/shared/boss/mail/morning.mjs";
 import { finishPrep } from "./meeting-prep.mjs";
@@ -98,7 +98,7 @@ export function lookupPrompt(spec) {
 }
 
 /** The draft prompt. Her voice, her facts, nothing invented. */
-export function draftPrompt(spec, { changeNote = null, previous = null } = {}) {
+export function draftPrompt(spec, { changeNote = null, previous = null, reasons = "" } = {}) {
   const repo = PRODUCT_REPOS.find((p) => p.product === spec.brand);
   const local = repo ? `~/GitHub/${repo.github_repo.split("/")[1]}` : null;
   return [
@@ -107,6 +107,7 @@ export function draftPrompt(spec, { changeNote = null, previous = null } = {}) {
     `The part that is this email: """${spec.purpose}"""`,
     spec.code ? `The code to give them, exactly: ${spec.code}` : "",
     local ? `Facts about ${spec.brand} come ONLY from its own repo on this Mac: read ${local}/README.md and the landing page copy under ${local} (Read/Grep/Glob). Never invent a feature, a price or a claim about a competitor that the repo does not support; if a comparison is not supported, describe what it does instead.` : "",
+    typeof reasons === "string" ? reasons : "",
     changeNote ? `She asked for this change to the previous version: """${changeNote}"""\nPrevious version:\n"""${previous ?? ""}"""` : "",
     'Answer with JSON only, in a ```json block: {"subject":"...","text":"the whole email body as plain text"}.',
   ].filter(Boolean).join("\n\n");
@@ -166,7 +167,7 @@ async function main() {
   }
 
   for (const d of work.drafts ?? []) {
-    const r = askClaudeJson(draftPrompt(d.spec, { changeNote: d.change_note, previous: d.previous }), { model: "sonnet", maxTurns: 20, timeoutMs: 600_000 });
+    const r = askClaudeJson(draftPrompt(d.spec, { changeNote: d.change_note, previous: d.previous, reasons: d.rewrite_reasons }), { model: "sonnet", maxTurns: 20, timeoutMs: 600_000 });
     if (r.ok && r.json?.subject && r.json?.text) { await api.post(`/commands/${d.id}/draft`, { subject: r.json.subject, text: r.json.text }); did++; }
     else { await api.post(`/commands/${d.id}/failed`, { why: r.why ?? "the draft came back without a subject or body" }); failures.push(d.id); }
   }
@@ -242,7 +243,7 @@ async function main() {
 
   // PARTNER CAMPAIGNS (outreach/campaign.ts). Research first (owner, 9 Nov 2026): each person's published
   // address on public pages, one campaign a tick, through the research seats' ladder (t2r-groups.mjs).
-  for (const s of work.campaign_stops ?? []) console.error(s);
+  for (const s of heldOnce(work.campaign_stops ?? [])) console.error(s);
   for (const r of (work.campaign_research ?? []).slice(0, 1)) {
     const { personResearch } = await import("./t2r-groups.mjs");
     const found = await personResearch(r).catch((e) => ({ failed: String(e?.message ?? e).slice(0, 300) }));
@@ -281,6 +282,34 @@ async function main() {
   if (failures.length) console.error(`${failures.length} command(s) failed and went to Danielle as jobs: ${failures.join(", ")}`);
   if (!did && !failures.length) { console.log("NAMED STOP [NOTHING_WAITING] no lookup, draft, errand, prep, bounce or notice was waiting."); process.exit(7); }
   console.log(`simone-commands: ${did} thing(s) done.`);
+}
+
+/**
+ * A HELD COMMAND IS SAID ONCE (5 Dec 2026 audit: the parked Time-2-Read campaign was re-skipped with the same
+ * SKIPPED [PAUSED_BY_OWNER] line on every tick, all day). The server already holds a campaign whose business the
+ * map pauses or parks (campaign.ts macCampaignWork); this keeps the Mac's log honest without repeating it:
+ *   - the first tick a campaign is held prints one note: HELD … until the map says live, not tried again;
+ *   - later ticks print nothing for it while the same hold stands;
+ *   - when it is no longer held (the map says live, or the campaign closed), one RELEASED line.
+ * Every other stop (a guessing pause, a NeverBounce miss) prints every tick, as before. State:
+ * ~/.boss-os/duties/simone-held.json. Pure apart from that file; returns the lines to print.
+ */
+export function heldOnce(stops, { load = () => loadState("simone-held"), save = (st) => saveState("simone-held", st) } = {}) {
+  let prev = {};
+  try { prev = load()?.held ?? {}; } catch { prev = {}; } // unreadable: say each hold again, never stay silent
+  const held = {};
+  const out = [];
+  for (const s of stops) {
+    const m = /^SKIPPED \[PAUSED_BY_OWNER\] ([^:\s]+): (.*)$/.exec(String(s));
+    if (!m) { out.push(s); continue; }
+    held[m[1]] = m[2];
+    if (prev[m[1]] !== m[2]) out.push(`HELD [PAUSED_BY_OWNER] ${m[1]}: ${m[2]} Held until the map says live: no research or address checks for it, and this is not said again until then.`);
+  }
+  for (const id of Object.keys(prev)) if (!(id in held)) out.push(`RELEASED ${id}: no longer held by the business map; it runs again from this tick.`);
+  if (JSON.stringify(prev) !== JSON.stringify(held)) {
+    try { save({ at: new Date().toISOString(), held }); } catch { /* not saved: the next tick says it again */ }
+  }
+  return out;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

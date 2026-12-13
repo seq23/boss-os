@@ -26,7 +26,7 @@
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
-import { BUSINESSES, MAX_FOLLOW_UPS, TEST_RECIPIENTS, businessByKey, outreachStateBlock, type Business } from "./catalog";
+import { BUSINESSES, MAX_FOLLOW_UPS, TEST_RECIPIENTS, businessByKey, noOutreachStatesOf, outreachStateBlock, type Business } from "./catalog";
 import {
   BOUNCE_WINDOW_MS, DAY_MS, chicagoParts, dailyCap, inSendWindow, pauseReason, refusal, sendsThisTick, type Sending,
 } from "./brakes";
@@ -286,7 +286,7 @@ export async function runOutreachTick(env: Env, now = Date.now(), fetchImpl: typ
 export async function dropStateBlocked(db: D1Database, now: number): Promise<number> {
   let dropped = 0;
   for (const b of BUSINESSES) {
-    if (!b.noOutreachStates) continue;
+    if (!noOutreachStatesOf(b)) continue;
     const rows = await db.prepare(
       `SELECT id, metro FROM outreach_prospects WHERE business_key = ? AND state IN ('new','in_sequence')`,
     ).bind(b.key).all<any>();

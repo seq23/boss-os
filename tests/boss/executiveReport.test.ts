@@ -944,54 +944,45 @@ describe("the 19 September live run, delivered", () => {
 });
 
 /**
- * ─── A FAILED MORNING RETRIES ITSELF, AND SAYS SO ────────────────────────
+ * ─── A FAILED MORNING IS RECORDED, AND THE ONE MORNING DECISION SAYS WHAT HAPPENS NEXT ───
+ *
+ * 11 Dec 2026 rebuild: delivery no longer re-queues the seats that just failed (the noon window is
+ * gone). It records the failure with the shared decision's sentence (briefing/morning.mjs); the
+ * five-minute tick's ensureTodaysBriefing does the writing.
  */
-describe("a failed briefing run is retried, bounded, and named", () => {
+describe("a failed briefing run is recorded with the shared morning decision", () => {
+  const others = () => all<any>(`SELECT id FROM tasks WHERE id != ? AND input LIKE '%"delivers":"executive_reports"%'`, TASK);
   beforeEach(async () => {
     await env.DB.prepare(`DELETE FROM executive_reports`).run();
     await env.DB.prepare(`DELETE FROM tasks WHERE input LIKE '%executive_reports%'`).run();
     await seedTask({ delivers: "executive_reports", backend_id: "bk_claude_code" });
   });
 
-  it("queues one retry before noon Central and says when the Mac will pick it up", async () => {
+  it("before the last free-lane start: failed row, the decision's reason in the summary, no seat re-queued by delivery", async () => {
     const at = Date.parse("2026-09-19T11:31:00Z"); // 06:31 Central
     await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null, now: at });
     const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
     expect(stored.status).toBe("failed");
-    expect(stored.summary).toMatch(/A retry is queued for your Mac's next slot/);
-    const queued = await all<any>(`SELECT id, input FROM tasks WHERE id != ? AND input LIKE '%"delivers":"executive_reports"%'`, TASK);
-    expect(queued).toHaveLength(1);
-    expect(JSON.parse(queued[0].input).prompt).toMatch(/EXECUTIVE INTELLIGENCE ENGINE/);
+    expect(stored.summary).toMatch(/did not produce a usable report/);
+    expect(stored.summary.length).toBeGreaterThan("The research run did not produce a usable report.".length);
+    expect(await others()).toHaveLength(0);
   });
 
-  it("does not retry after noon Central, and says tomorrow's run is the next", async () => {
+  it("after the last free-lane start: the summary names the email cutoff and nothing is queued", async () => {
     const at = Date.parse("2026-09-19T18:05:00Z"); // 13:05 Central
     await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null, now: at });
     const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
-    expect(stored.summary).toMatch(/past noon Central/);
-    // The duty's own hour, read from its row (04:00 since migration 0373), never a stale "06:00".
-    expect(stored.summary).toMatch(/tomorrow's 04:00 run is the next attempt/);
-    const queued = await all<any>(`SELECT id FROM tasks WHERE id != ? AND input LIKE '%"delivers":"executive_reports"%'`, TASK);
-    expect(queued).toHaveLength(0);
+    expect(stored.status).toBe("failed");
+    expect(stored.summary).toMatch(/07:45/);
+    expect(stored.summary).not.toMatch(/noon/);
+    expect(await others()).toHaveLength(0);
   });
 
-  it("does not queue a retry nothing can claim: her Mac rests 07:00-10:00 (2 Dec 2026)", async () => {
-    const at = Date.parse("2026-09-19T12:05:00Z"); // 07:05 Central
-    await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null, now: at });
-    const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
-    expect(stored.summary).toMatch(/your Mac takes no work until 10:00 Central/);
-    const queued = await all<any>(`SELECT id FROM tasks WHERE id != ? AND input LIKE '%"delivers":"executive_reports"%'`, TASK);
-    expect(queued).toHaveLength(0);
-  });
-
-  it("stops at three attempts a morning", async () => {
+  it("a writer's own failure reason is recorded in place of a fresh decision", async () => {
     const at = Date.parse("2026-09-19T11:31:00Z");
-    for (let i = 0; i < 3; i++) {
-      await env.DB.prepare(`INSERT INTO tasks (id, lane, title, input, status, created_at) VALUES (?, 'ops', 'Executive Intelligence Report', ?, 'failed', ?)`)
-        .bind(uid("tsk"), JSON.stringify({ delivers: "executive_reports" }), at - 60_000 * (i + 1)).run();
-    }
-    await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null, now: at });
+    await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "failed", report: null, now: at, failureReason: "NAMED STOP [TEST_REASON] the lane was down." });
     const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
-    expect(stored.summary).toMatch(/attempts already today/);
+    expect(stored.summary).toMatch(/TEST_REASON/);
+    expect(await others()).toHaveLength(0);
   });
 });

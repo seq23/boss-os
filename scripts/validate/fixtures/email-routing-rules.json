@@ -1,7 +1,26 @@
 {
-  "recorded_at": "2026-12-04T15:55:17.154Z",
+  "recorded_at": "2026-12-11T19:25:32.652Z",
   "domain": "sequoiataylor.com",
   "rules": [
+    {
+      "id": "50baa3d93a774352b1b23dabd09fe6df",
+      "enabled": true,
+      "matchers": [
+        {
+          "type": "literal",
+          "field": "to",
+          "value": "constance@sequoiataylor.com"
+        }
+      ],
+      "actions": [
+        {
+          "type": "worker",
+          "value": [
+            "boss-os"
+          ]
+        }
+      ]
+    },
     {
       "id": "6189e30030b84cd2a5eb5f7b0332ef2e",
       "enabled": true,

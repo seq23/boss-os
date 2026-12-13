@@ -277,7 +277,7 @@ async function main() {
    * already changed a repository and needs a person. Keeping them apart keeps `once` honest.
    */
   if (cmd === "work-once" || cmd === "work") {
-    const { workOnce, childEnv, SEAT_PREFLIGHT } = await import("./runner.mjs");
+    const { childEnv, SEAT_PREFLIGHT, buildSeatReport, reportSeatAvailability, reportSeatProbes } = await import("./runner.mjs");
     /*
      * PREFLIGHT EVERY SEAT, AND ON THE ENVIRONMENT THE CHILD ACTUALLY GETS.
      *
@@ -295,83 +295,39 @@ async function main() {
      *      alongside, was a seat nothing could ever claim for. "Exists but nothing invokes it",
      *      one layer below where this repository usually catches it.
      *
-     * A SEAT THAT CANNOT AUTHENTICATE IS SKIPPED AND NAMED, NOT FATAL. One dead seat must not stop
-     * the other from doing the day's work — that is the difference between a chain member and a
-     * dependency, and `bk_local_runtime`'s "NO LOCAL HOST, deferred indefinitely" is what it looks
-     * like when it is got wrong. Only a run in which NO seat is usable exits non-zero.
+     * A SEAT THAT CANNOT AUTHENTICATE IS SKIPPED, NAMED, AND REPORTED TO BOSS OS (5 Dec 2026,
+     * migration 0400). One dead seat must not stop the other from doing the day's work; when NO
+     * seat can authenticate, the claimer still reports the seatless state and probes the credential
+     * register before exiting non-zero so the cloud records a device hold instead of guessing.
      */
     const childEnvironment = childEnv(process.env);
     const seats = [];
-    const unusableAtStart = [];
+    const preflightResults = [];
     for (const [backendId, load] of Object.entries(SEAT_PREFLIGHT)) {
       const describeAuth = await load();
       const auth = describeAuth(childEnvironment);
+      preflightResults.push({ backend_id: backendId, ok: Boolean(auth.ok), detail: auth.detail ?? "" });
       if (auth.ok) seats.push(backendId);
-      else { unusableAtStart.push(backendId); console.error(`${backendId}: ${auth.detail}`); }
+      else console.error(`${backendId}: ${auth.detail}`);
     }
+    await reportSeatProbes(preflightResults, { origin, cookie }).catch((e) => console.error(`seat probe post failed: ${e?.message ?? e}`));
     if (seats.length === 0) {
-      // A backend that cannot run says WHICH thing is wrong, rather than failing obscurely.
+      // Report the unusable seats before exiting so the cloud holds parked work instead of failing it.
+      await reportSeatAvailability({ origin, deviceId, seats: buildSeatReport({ preflightResults }), cookie }).catch((e) => console.error(`seatless report failed: ${e?.message ?? e}`));
       console.error("No agent_executed seat can authenticate on this machine. Nothing was claimed.");
       process.exit(1);
     }
     /*
      * A SEAT WHOSE PLAN IS OUT OF USAGE IS SKIPPED UNTIL IT RESETS (29 Sep 2026). Remembered in the
      * local database, so a restart in the middle of a window does not forget. It joins the seats that
-     * failed preflight — the SAME door, `fallback_from` — so the cloud can hand this machine's other
-     * seat the runs parked for the spent one, when the run's ladder names it.
+     * failed preflight — the SAME door, `seats` + `fallback_from` — so the cloud records the hold and
+     * can hand this machine's other seat runs parked for the spent one, when the run's ladder names it.
      */
     const exhaustion = createSeatExhaustion({
       load: () => { try { return JSON.parse(getState(db, "seat_exhausted", "{}")); } catch { return {}; } },
       save: (state) => setState(db, "seat_exhausted", JSON.stringify(state)),
     });
-    const runCycle = async () => {
-      const spentNow = seats.filter((id) => exhaustion.activeUntil(id) !== null);
-      const usableNow = seats.filter((id) => !spentNow.includes(id));
-      const unusable = [...unusableAtStart, ...spentNow];
-      if (usableNow.length === 0) {
-        console.error(`every seat is out of usage until ${new Date(Math.min(...spentNow.map((id) => exhaustion.activeUntil(id)))).toISOString()}; nothing claimed.`);
-        return { claimed: false, error: null, evidence: null };
-      }
-      /*
-       * ONE CYCLE TRIES EVERY SEAT AND STOPS AT THE FIRST CLAIM. Runs are parked per backend, so a
-       * queue holding only Codex work must not look like an empty queue because Claude Code had
-       * nothing.
-       */
-      let out = { claimed: false, error: null, evidence: null };
-      for (const backendId of usableNow) {
-        /*
-         * A USABLE SEAT MAY TAKE WORK PARKED FOR A SEAT THAT CANNOT AUTHENTICATE — when the run's
-         * own ladder lists it as the next rung. That is the whole of "the ladder is working" on the
-         * Mac's side: her Claude seat down, her Codex seat writes the briefing, at $0.
-         */
-        out = await workOnce({ origin, deviceId, cookie, backendId, fallbackFrom: unusable });
-        if (out.claimed || out.error) break;
-      }
-      /*
-       * WHAT THE RUN SAID ABOUT THE SEAT. A spent plan marks the seat that ran it; a run that
-       * succeeded proves its plan has usage again. The seat is the one that CLAIMED (the packet's
-       * backend_id), which after a hand-off is not the seat the run was parked for.
-       */
-      if (out.evidence) {
-        const ranOn = out.evidence.backend_id ?? null;
-        if (ranOn && out.evidence.seat_exhausted) {
-          const until = exhaustion.mark(ranOn, out.evidence.seat_exhausted.retry_after_seconds);
-          console.error(`${ranOn}: plan out of usage (${String(out.evidence.seat_exhausted.notice ?? "").slice(0, 120)}); skipped until ${new Date(until).toISOString()}.`);
-        } else if (ranOn && out.evidence.status === "succeeded") {
-          exhaustion.clear(ranOn);
-        }
-      }
-      if (out.evidence && !out.reported) {
-        /*
-         * THE RUN HAPPENED AND THE CLOUD DID NOT HEAR. Printing the whole packet is the only place
-         * this evidence still exists, so it goes to stdout in full rather than being summarised
-         * into something nobody can act on.
-         */
-        console.error("REPORT FAILED — the evidence for a completed run is below and nowhere else:");
-        console.error(JSON.stringify(out.evidence, null, 2));
-      }
-      return out;
-    };
+    const runCycle = () => runSeatWorkCycle({ origin, deviceId, cookie, preflightResults, exhaustion });
     /*
      * A RELEASED RUN IS CLAIMED AGAIN IN THE SAME CYCLE (25 Oct 2026). When the cloud answers a report
      * with `released` — the seat gave an unusable answer, or its plan ran out — the run is waiting for
@@ -428,6 +384,69 @@ async function main() {
   }
   console.error(`unknown command "${cmd}". One of: status, once, watch, work-once, work`);
   process.exit(1);
+}
+
+/**
+ * One claim cycle over the machine's preflighted seats (5 Dec 2026, migration 0400).
+ *
+ * Sends the bounded seat report (`usable` / `unusable`, with preflight detail and local spent `until`)
+ * with every claim, AND on a cycle where NO seat is usable, with no `backend_id` at all so the cloud
+ * records the device hold instead of inferring a broken claimer from silence. `fallbackFrom` is derived
+ * from the same `unusable` list so there is one vocabulary.
+ */
+export async function runSeatWorkCycle({ origin, deviceId, cookie = "", preflightResults = [], exhaustion = null, now = Date.now(), fetchImpl = fetch }) {
+  const { workOnce, buildSeatReport, reportSeatAvailability } = await import("./runner.mjs");
+  const seatReport = buildSeatReport({ preflightResults, exhaustion, now });
+  const usableNow = seatReport.usable;
+  const unusable = seatReport.unusable.map((u) => u.backend_id);
+  if (usableNow.length === 0) {
+    const earliest = seatReport.unusable.map((u) => u.until).filter((t) => typeof t === "number");
+    const untilText = earliest.length ? ` until ${new Date(Math.min(...earliest)).toISOString()}` : "";
+    console.error(`every seat is unavailable${untilText}; reporting to cloud and claiming nothing.`);
+    await reportSeatAvailability({ origin, deviceId, seats: seatReport, fetchImpl, cookie }).catch((e) =>
+      console.error(`seatless report failed: ${e?.message ?? e}`),
+    );
+    return { claimed: false, error: null, evidence: null, seats_reported: seatReport };
+  }
+  /*
+   * ONE CYCLE TRIES EVERY SEAT AND STOPS AT THE FIRST CLAIM. Runs are parked per backend, so a
+   * queue holding only Codex work must not look like an empty queue because Claude Code had
+   * nothing.
+   */
+  let out = { claimed: false, error: null, evidence: null };
+  for (const backendId of usableNow) {
+    /*
+     * A USABLE SEAT MAY TAKE WORK PARKED FOR A SEAT THAT CANNOT AUTHENTICATE — when the run's
+     * own ladder lists it as the next rung. That is the whole of "the ladder is working" on the
+     * Mac's side: her Claude seat down, her Codex seat writes the briefing, at $0.
+     */
+    out = await workOnce({ origin, deviceId, cookie, backendId, fallbackFrom: unusable, seats: seatReport, fetchImpl });
+    if (out.claimed || out.error) break;
+  }
+  /*
+   * WHAT THE RUN SAID ABOUT THE SEAT. A spent plan marks the seat that ran it; a run that
+   * succeeded proves its plan has usage again. The seat is the one that CLAIMED (the packet's
+   * backend_id), which after a hand-off is not the seat the run was parked for.
+   */
+  if (out.evidence && exhaustion) {
+    const ranOn = out.evidence.backend_id ?? null;
+    if (ranOn && out.evidence.seat_exhausted) {
+      const until = exhaustion.mark(ranOn, out.evidence.seat_exhausted.retry_after_seconds);
+      console.error(`${ranOn}: plan out of usage (${String(out.evidence.seat_exhausted.notice ?? "").slice(0, 120)}); skipped until ${new Date(until).toISOString()}.`);
+    } else if (ranOn && out.evidence.status === "succeeded") {
+      exhaustion.clear(ranOn);
+    }
+  }
+  if (out.evidence && !out.reported) {
+    /*
+     * THE RUN HAPPENED AND THE CLOUD DID NOT HEAR. Printing the whole packet is the only place
+     * this evidence still exists, so it goes to stdout in full rather than being summarised
+     * into something nobody can act on.
+     */
+    console.error("REPORT FAILED — the evidence for a completed run is below and nowhere else:");
+    console.error(JSON.stringify(out.evidence, null, 2));
+  }
+  return out;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) await main();

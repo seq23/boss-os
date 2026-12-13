@@ -2,7 +2,7 @@
  * NOELLE'S REPLIES ON THE WORKER (29 Nov 2026, the owner's approved plan, step 9; rules in shared/boss/growth/replies.mjs).
  *
  *   POST /growth/noelle/replies        (machine token, her broker's reply-draft verb) her drafts: shape-checked, one per
- *                                       thread ever, then read by a free model (CHECK_PROMPT); checked or refused.
+ *                                       thread ever, then read by Claude (CHECK_PROMPT); checked or refused.
  *   GET  /growth/noelle/replies/next   (machine token, her broker's threads-post verb) one checked Threads draft with a
  *                                       post id, within today's cap, for the Mac to post through Meta's API.
  *   POST /growth/noelle/replies/posted (machine token) a Threads reply posted by the API: its permalink, a ledger row.
@@ -14,6 +14,7 @@
  * once, then dropped, each with a reason). Nothing here posts to Reddit or Quora: she presses Post herself.
  */
 import type { Env } from "../env";
+import { readJsonObject } from "../router/types";
 import { newId } from "../lib/id";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import {
@@ -25,26 +26,38 @@ import { BOSS_ORIGIN } from "../../../shared/boss/research/page.mjs";
 
 const DAY_MS = 86_400_000;
 
-// ─── The model seam (tests swap in a fake; production asks the router for a free route) ─────────
+// ─── The model seam (tests swap in a fake; production reads on Claude: the hard_internal chain's API lane) ───
 export type CheckReading = { verdict: "pass" | "fail"; reasons: string[] } | null;
-type Checker = (env: Env, input: { draft: ReplyRow; others: string[] }) => Promise<CheckReading>;
-const routerChecker: Checker = async (env, { draft, others }) => {
-  const { routeCompletion } = await import("../router");
-  try {
-    const r = await routeCompletion(env, {
-      routeId: "rt_ops_default", lane: "ops", intakeKind: "drafting", risk: "low", employeeId: "emp_growth", freeOnly: true,
-      messages: [
-        { role: "system", content: CHECK_PROMPT },
-        { role: "user", content: JSON.stringify({ business: draft.business, platform: draft.platform, account: draft.account, place: draft.place,
-          thread_title: draft.thread_title ?? null, community_rules: draft.rules_note ?? null, reply: draft.draft_text, other_replies_this_week: others.slice(0, 20) }) },
-      ],
-    } as any);
-    const j = JSON.parse(/\{[\s\S]*\}/.exec(r.text)?.[0] ?? "null");
-    return j && (j.verdict === "pass" || j.verdict === "fail") ? { verdict: j.verdict, reasons: Array.isArray(j.reasons) ? j.reasons.map(String).slice(0, 8) : [] } : null;
-  } catch { return null; }
+export type Checker = (env: Env, input: { draft: ReplyRow; others: string[] }) => Promise<CheckReading>;
+export const CHECK_JSON = {
+  name: "reply_check",
+  schema: {
+    type: "object",
+    properties: { verdict: { type: "string", enum: ["pass", "fail"] }, reasons: { type: "array", items: { type: "string" } } },
+    required: ["verdict", "reasons"],
+    additionalProperties: false,
+  } as Record<string, unknown>,
 };
-let checkerImpl: Checker = routerChecker;
-export function setReplyChecker(f: Checker | null): void { checkerImpl = f ?? routerChecker; }
+/*
+ * THE CHECK IS CLAUDE (her ruling 9 Dec 2026, "all model routing"): a draft she will post in her name is a review, so
+ * it walks chains.json `hard_internal` ("reviews") through firstRead.ts `readLadder`: Claude on her key through the
+ * cap's ledger, never a free model. No lane answers: null, and the draft stays "drafted" for the next run.
+ */
+export const claudeReplyChecker: Checker = async (env, { draft, others }) => {
+  const { readLadder } = await import("../intake/firstRead");
+  const out = await readLadder<NonNullable<CheckReading>>(env, {
+    prompt: `${CHECK_PROMPT}\n\n${JSON.stringify({ business: draft.business, platform: draft.platform, account: draft.account, place: draft.place,
+      thread_title: draft.thread_title ?? null, community_rules: draft.rules_note ?? null, reply: draft.draft_text, other_replies_this_week: others.slice(0, 20) })}`,
+    json: CHECK_JSON, caller: "noelle_reply_check", kind: "hard_internal",
+    read: (text) => {
+      const j = readJsonObject(text) as { verdict?: unknown; reasons?: unknown } | null;
+      return j && (j.verdict === "pass" || j.verdict === "fail") ? { verdict: j.verdict, reasons: Array.isArray(j.reasons) ? j.reasons.map(String).slice(0, 8) : [] } : "not a verdict";
+    },
+  });
+  return out.value;
+};
+let checkerImpl: Checker = claudeReplyChecker;
+export function setReplyChecker(f: Checker | null): void { checkerImpl = f ?? claudeReplyChecker; }
 
 const ledger = (env: Env, run: string | null, day: string, business: string, channel: string, item: string, now: number) =>
   env.DB.prepare(`INSERT OR IGNORE INTO noelle_actions (id, run_id, day, kind, business, channel, item, floor_source, created_at) VALUES (?,?,?,?,?,?,?,'not read',?)`)

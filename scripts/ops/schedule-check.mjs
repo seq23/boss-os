@@ -20,7 +20,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   candidateRepos, chicagoOffset, cronProblems, disabledWorkflows, dutyProblems, pausedProblems, installedJobs, launchdProblems,
-  missingLabels, readSchedule, unloadedLabels, repoCronFiles, repoCronFilesApi, scheduleCategoryProblems, scheduleRepoDir, shapeProblems, weekProblems,
+  launchdPausedProblems, readPausedList, readSchedule, unloadedLabels, repoCronFiles, repoCronFilesApi, scheduleCategoryProblems, scheduleRepoDir, shapeProblems, weekProblems,
 } from "./lib/schedule.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -59,7 +59,7 @@ if (!process.argv.includes("--no-duties")) {
 
 // ─── launchd, as installed ───────────────────────────────────────────────────
 const jobs = installedJobs();
-problems.push(...launchdProblems(m, jobs), ...missingLabels(m, jobs).map((l) => `launchd ${l} is on the Schedule and not installed on this Mac`));
+problems.push(...launchdProblems(m, jobs), ...launchdPausedProblems(m, jobs, readPausedList()));
 const lctl = (...a) => { try { return execFileSync("launchctl", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
 for (const u of unloadedLabels(m, jobs, lctl("list"), lctl("print-disabled", `gui/${process.getuid()}`) ?? "")) {
   problems.push(u.state === "unknown"

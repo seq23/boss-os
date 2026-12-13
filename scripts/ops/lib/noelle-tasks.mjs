@@ -43,7 +43,7 @@ export function taskKind(task) {
 export const tasksOfKind = (kind) => Object.keys(TASKS).filter((t) => TASKS[t].kind === kind);
 
 /** Businesses whose every source is private: WKYS (client material; brains/wkys.md, "client data"). */
-export const PRIVATE_BUSINESSES = Object.freeze(["wkys"]);
+export const PRIVATE_BUSINESSES = Object.freeze(["wkys", "we-keep-you-spry"]); // the brain slug and the playbook key
 /** The only businesses a source may be open for: her own (the read grid's REPOS). Any other name, misspelt or
  * padded included, is private: a name she was never given cannot be proven to be hers. */
 export const OPEN_BUSINESSES = Object.freeze(Object.keys(REPOS).filter((b) => !PRIVATE_BUSINESSES.includes(b)));

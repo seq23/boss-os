@@ -34,6 +34,7 @@ export const HER_REPOS = Object.freeze([
   "p-n-p", "approvalprep", "aplayer-mode", "sprylabs-hpc-site", "peace-be-still", "creator-studios",
   "dream-wedding-builder", "keepmyproof", "search-loop",
   "local-guides-generator", "local-guides-citation-velocity", "WPP-llm", "hicks-consulting-canonical", "horse-legal-guide-velocity",
+  "WKYS",
 ]);
 /**
  * Whose each repo is (scripts/ops/noelle/sites.md): the playbook keys whose receipt may open a PR on it. The broker
@@ -44,7 +45,7 @@ export const REPO_BUSINESS = Object.freeze({
   "p-n-p": ["porch-and-party"], approvalprep: ["approvalprep"], "aplayer-mode": ["a-player-mode"], "sprylabs-hpc-site": ["a-player-mode"],
   "peace-be-still": ["peace-be-still"], "creator-studios": ["creator-studios"], "dream-wedding-builder": ["dream-wedding"], keepmyproof: ["keepmyproof"],
   "search-loop": ["*"], "local-guides-generator": ["industry-guides"], "local-guides-citation-velocity": ["industry-guides"], "WPP-llm": ["wpp-llm"],
-  "hicks-consulting-canonical": ["hicks"], "horse-legal-guide-velocity": ["horse"],
+  "hicks-consulting-canonical": ["hicks"], "horse-legal-guide-velocity": ["horse"], WKYS: ["we-keep-you-spry"],
 });
 /**
  * The two client sites (scripts/ops/noelle/sites.md, "Client sites"): the broker appends this fixed footer to every PR
@@ -57,6 +58,30 @@ const YES_LIVES = "Sequoia's yes counts only when this body cites her owner-chec
 export const CLIENT_FOOTERS = Object.freeze({
   "hicks-consulting-canonical": `Client site: Hicks (footer added by Noelle's broker). ${REVIEWER} New main-site pages and changes to main-site copy need Sequoia's own yes (Sequoia, never the Hicks client). ${YES_LIVES} Blog, Resources and Search Loop content and technical fixes need no yes.`,
   "horse-legal-guide-velocity": `Client site: Horse (footer added by Noelle's broker). ${REVIEWER} A new blog post or hand-made new page enters the Horse owners' approval queue (\`data/system/editorial_backlog.json\`) and waits there; it never publishes directly. Search Loop question pages stay hidden: \`related.max_pages_per_new_page\` is 0 and no navigation or existing page links to a new question. Fixes need no yes.`,
+});
+/**
+ * Paths of her own repos that Noelle never changes (scripts/ops/noelle/sites.md, "We Keep You Spry"; read from
+ * seq23/WKYS on 5 Dec 2026): payments, signing, the portal, the Blueprint writer, intake and the legal pages. The broker
+ * refuses to push a branch that touches one (FORBIDDEN_PATH), and appends OWN_FOOTERS so the reviewer checks the rest.
+ */
+export const NO_GO_PATHS = Object.freeze({
+  WKYS: Object.freeze({
+    dirs: Object.freeze(["functions/", "server/", "supabase/", "migrations/", "google-apps-script/", "scheduler/"]),
+    files: Object.freeze(["portal.html", "client.html", "assessment-start.html", "assessment-return.html", "terms.html", "privacy.html", "refund-policy.html",
+      "_headers", "_redirects", "_routes.json", "package.json", "package-lock.json"]),
+  }),
+});
+/** The no-go paths `files` (repo-relative) touch in `repo`, compared case-insensitively. */
+export function noGoHits(repo, files) {
+  const rule = Object.hasOwn(NO_GO_PATHS, repo) ? NO_GO_PATHS[repo] : null;
+  if (!rule) return [];
+  return files.filter((f) => {
+    const p = String(f).replace(/^\.?\//, "").toLowerCase();
+    return rule.dirs.some((d) => p.startsWith(d) || p === d.slice(0, -1)) || rule.files.includes(p);
+  });
+}
+export const OWN_FOOTERS = Object.freeze({
+  WKYS: `We Keep You Spry (footer added by Noelle's broker). ${REVIEWER} Noelle's remit here is new search pages, question pages and search fixes only. The broker refused any push touching ${[...NO_GO_PATHS.WKYS.dirs, ...NO_GO_PATHS.WKYS.files].join(", ")}. FAIL this PR if it changes checkout, payment, Stripe, SignWell, agreement or Blueprint-writer code anywhere else, or visibly changes an existing live page (her 4 Dec 2026 ruling). WKYS client data never goes to a free model.`,
 });
 export const MAX_PRS = 3;
 

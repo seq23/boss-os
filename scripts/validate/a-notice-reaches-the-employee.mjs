@@ -46,6 +46,7 @@ import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { build } from "esbuild";
+import { softMin } from "../lib/soft-limit.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CONSUMER = "src/worker/boss/queue/consumer.ts";
@@ -199,9 +200,11 @@ export function theSeedSaysSomething(notices) {
   const bad = [];
   for (const n of notices) {
     if (!n.title || n.title.trim().length < 10) bad.push(`${n.id}: no usable title.`);
-    if (!n.body || n.body.trim().length < 120) {
+    // Under 40 characters is a slogan ("Be careful."), which fails. Past that, length is our own text:
+    // under 120 is a warning, never a failure (no-petty-tests).
+    if (!n.body || n.body.trim().length < 40) {
       bad.push(`${n.id}: the body is a slogan, not something an employee can act on.`);
-    }
+    } else softMin(`notice ${n.id} body characters`, n.body.trim().length, 120);
     if (!n.author || !n.author.trim()) {
       bad.push(`${n.id}: no author. An anonymous standing instruction is the shape this firm refuses.`);
     }

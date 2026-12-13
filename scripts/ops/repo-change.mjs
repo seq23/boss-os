@@ -50,7 +50,7 @@ import { generateRunbook, readWranglerToml, readWranglerJson, mayRunFromRunbook,
 import { vaultLookup, envForRepoRun } from "../lib/vault-env.mjs";
 import { servicePracticesBlock } from "../../src/shared/boss/service/practices.mjs";
 import { waitDetail, threeParts, missingSecretLine } from "../../src/shared/boss/service/waits.mjs";
-import { seatEnv } from "./lib/seat-env.mjs";
+import { planSeatEnv, seatEnv, seatLine } from "./lib/seat-env.mjs";
 import { lockedArgs, refusals } from "./lib/claude-lock.mjs";
 import { refsIn } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
@@ -297,13 +297,15 @@ function phasePrompt(phase, vars) {
 
 function spawnClaude({ phase, prompt, cwd, log, model, maxTurns, timeoutMin }) {
   return new Promise((resolve) => {
-    appendFileSync(log, `\n=== ${phase} starting ${new Date().toISOString()} model=${model} max-turns=${maxTurns} timeout=${timeoutMin}m cwd=${cwd}\n`);
+    appendFileSync(log, `\n=== ${phase} starting ${new Date().toISOString()} model=${model} max-turns=${maxTurns} timeout=${timeoutMin}m cwd=${cwd} ${seatLine(process.env)}\n`);
     if (DRY) { appendFileSync(log, "DRY RUN — claude not invoked\n"); return resolve({ rc: 0, timedOut: false, code: 0, out: "", err: "", isError: false }); }
     /*
      * ON HER SEAT, NEVER ON AN API KEY. This process runs under `vault:run`, so `process.env` carries
      * ANTHROPIC_API_KEY; handed to the CLI it overrides her login, disables the claude.ai connectors,
      * and bills an account with no credit ("Credit balance is too low", 21 Sep 2026 — both of her
      * first jobs died in 3 s). `seatEnv` strips every ANTHROPIC_* / CLAUDE_* auth override.
+     * ON THE SEQ.TAYLOR PLAN TOKEN, MAC INCLUDED (her words 9 Dec 2026: "Boss OS on the seq.taylor token"):
+     * `planSeatEnv` hands the CLI that one token and nothing else; the Mac login only when no token exists.
      */
     /*
      * THE LOG CARRIES THE TRANSCRIPT. 21 Sep 2026: a build that had committed, pushed and opened
@@ -319,7 +321,7 @@ function spawnClaude({ phase, prompt, cwd, log, model, maxTurns, timeoutMin }) {
      * `land` is found on PATH (the folder LAND lives in), so its allow rule names no home path.
      */
     const child = spawn(CLAUDE, ["-p", prompt, "--model", model, "--max-turns", String(maxTurns), ...lockedArgs("builder"), "--output-format", "stream-json", "--verbose"], {
-      cwd, env: { ...seatEnv(process.env), PATH: `${dirname(LAND)}:${process.env.PATH ?? ""}` }, stdio: ["ignore", "pipe", "pipe"],
+      cwd, env: { ...(planSeatEnv(process.env) ?? seatEnv(process.env)), PATH: `${dirname(LAND)}:${process.env.PATH ?? ""}` }, stdio: ["ignore", "pipe", "pipe"],
     });
     let raw = "";
     let timedOut = false;
@@ -1382,36 +1384,50 @@ async function watchChecks(row, log, waitMinutes) {
 
 // ─── main ─────────────────────────────────────────────────────────────────────
 
+async function tick(queuePath, overnight) {
+  const list = await api(queuePath);
+  if (!list.ok) stop(6, "QUEUE_UNREADABLE", `${list.status} reading ${queuePath}`);
+  if (overnight && list.data.scope !== "live-outcome-repairs") {
+    stop(6, "QUEUE_SCOPE_UNAVAILABLE", "the server has not confirmed the live repair filter");
+  }
+  const { claimable, waiting } = list.data;
+  for (const w of waiting.filter((x) => x.phase === "landing" || x.phase === "previewing")) {
+    const full = await api(`/${w.id}`);
+    if (full.ok && full.data?.pr_number) await watchChecks(full.data, null, 0);
+  }
+  const again = await api(queuePath);
+  const todo = again.ok && (!overnight || again.data.scope === "live-outcome-repairs") ? again.data.claimable : claimable;
+  if (todo.length) say(`${todo.length} claimable: ${todo.map((t) => `${t.id}:${t.phase}`).join(", ")}`);
+  for (const item of todo) {
+    const claim = await api(`/${item.id}/claim`, { device_id: DEVICE });
+    if (!claim.ok) { say(`not claimed ${item.id}: ${claim.error ?? claim.status}`); continue; }
+    await runPhase(claim.data);
+  }
+  return { todo, waiting };
+}
+
 async function main() {
   DEVICE = resolveDeviceId();
   if (!DEVICE) stop(3, "NO_DEVICE_ID", missingDeviceIdMessage());
   if (!existsSync(PROMPT_FILE)) stop(5, "NO_PROMPT_FILE", PROMPT_FILE);
   await unlock();
 
-  const list = await api("/claimable");
-  if (!list.ok) stop(6, "QUEUE_UNREADABLE", `${list.status} reading /repo-changes/claimable`);
-  const { claimable, waiting } = list.data;
-
-  // Landing rows: ask gh, record, and land on green in this tick.
-  for (const w of waiting.filter((x) => x.phase === "landing" || x.phase === "previewing")) {
-    const full = await api(`/${w.id}`);
-    if (!full.ok || !full.data?.pr_number) continue;
-    await watchChecks(full.data, null, 0);
-  }
-
-  const again = await api("/claimable");
-  const todo = again.ok ? again.data.claimable : claimable;
-  if (todo.length === 0) {
+  const overnight = process.argv.includes("--live-outcome-repairs");
+  const queuePath = overnight ? "/claimable?scope=live-outcome-repairs" : "/claimable";
+  let ran = false;
+  while (true) {
+    const { todo, waiting } = await tick(queuePath, overnight);
+    if (todo.length) ran = true;
+    if (overnight && (todo.length || waiting.some((row) => row.phase === "landing"))) {
+      // The wrapper bounds this run to the heavy window. Wait for CI or the
+      // next phase without opening a model or polling unrelated change rows.
+      await new Promise((resolve) => setTimeout(resolve, 60_000));
+      continue;
+    }
+    if (ran) return;
     for (const w of waiting) say(`waiting: ${w.id} (${w.repo ?? "package"}) ${w.phase} — ${w.why}`);
-    console.error("NAMED STOP [NOTHING_CLAIMABLE] no repo change is waiting for this Mac. Email boss@sequoiataylor.com with #danielle, a grid repo and/or a Drive folder, and instructions.");
+    console.error("NAMED STOP [NOTHING_CLAIMABLE] no repo change is waiting for this Mac.");
     process.exit(NOTHING_CLAIMABLE);
-  }
-
-  say(`${todo.length} claimable: ${todo.map((t) => `${t.id}:${t.phase}`).join(", ")}`);
-  for (const item of todo) {
-    const claim = await api(`/${item.id}/claim`, { device_id: DEVICE });
-    if (!claim.ok) { say(`not claimed ${item.id}: ${claim.error ?? claim.status}`); continue; }
-    await runPhase(claim.data);
   }
 }
 

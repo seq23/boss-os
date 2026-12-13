@@ -93,7 +93,7 @@ const P_CLAIM_HELD: P = { id: "p6", text: "rent receipt app on the app store", s
 const P_CONTEST: P = { id: "p7", text: "is keepmyproof legit", sources: ["wrong-facts.com"], lane: { lane: "contest", source_domain: "wrong-facts.com" } };
 
 beforeEach(async () => {
-  await env.DB.exec("DELETE FROM ai_answer_obs; DELETE FROM ai_answer_reads; DELETE FROM ai_misses; DELETE FROM owner_open_loops WHERE source_key LIKE 'growth%'; DELETE FROM approvals WHERE id IN (SELECT approval_id FROM judgement_calls WHERE resume_kind = 'growth_proposal'); DELETE FROM judgement_calls WHERE resume_kind = 'growth_proposal';");
+  await env.DB.exec("DELETE FROM ai_answer_obs; DELETE FROM ai_answer_reads; DELETE FROM ai_misses; DELETE FROM ai_wrong_facts; DELETE FROM owner_open_loops WHERE source_key LIKE 'growth%'; DELETE FROM approvals WHERE id IN (SELECT approval_id FROM judgement_calls WHERE resume_kind = 'growth_proposal'); DELETE FROM judgement_calls WHERE resume_kind = 'growth_proposal';");
   await brain("spry", SPRY); await brain("risk", RISK); await brain("porch-and-party", "## Growth\n");
 });
 
@@ -251,5 +251,69 @@ describe("GET /api/boss/growth/ai-misses and POST ai-week, through the productio
     }), outer);
     expect(res.status).toBe(401);
     expect(await all(`SELECT * FROM ai_answer_reads`)).toEqual([]);
+  });
+});
+
+/**
+ * THE GEMS IN D1 (5 Dec 2026): recommended and the extras are stored beside the counts; a wrong fact is a fix row that
+ * only EVIDENCE closes (the answer read again with a clean facts check); a named answer that was not read, or a week
+ * with no facts on file, leaves it open; a run stored before the gems is read again so they land.
+ */
+describe("the four gems, stored", () => {
+  const FACT = "TEST fact: coming soon to both stores.";
+  /** P_CITED (named and cited on chatgpt): its chatgpt answer read; `wrong` says whether it got a fact wrong. */
+  function gemWeek(o: { wrong: boolean; read?: boolean; facts?: boolean; runId?: string; runAt?: number }) {
+    const e = kmp([P_CITED, P_OWN], { runId: o.runId, runAt: o.runAt });
+    const b: any = e.block;
+    b.observations = b.observations.map((x: any) => ({ ...x, answer_read: x.mentioned && (o.read ?? true) }));
+    b.answers = [{ prompt_id: "p1", engine: "chatgpt", recommended: true, wrong_facts: o.wrong ? [{ claim: "Says it is in the App Store.", fact: FACT }] : [],
+      fix: { lane: "contest", source_domain: null, page_url: null, why: "one plain sentence" } }];
+    b.facts_on_file = o.facts ?? true;
+    b.capabilities = { p1: "move-in-out" };
+    b.rewrites = [{ prompt_id: "p2", rewrite: "cash rent receipt proof", queries: ["cash rent receipt"] }];
+    return e;
+  }
+  const wrongRows = () => all(`SELECT site, engine, lane, claims, first_week, last_week, fixed_week FROM ai_wrong_facts`);
+
+  it("stores recommended, the extras and each answer's verdict; a wrong fact opens one fix row", async () => {
+    const [r] = await recordAiWeek(env, [gemWeek({ wrong: true })], NOW);
+    expect(r).toMatchObject({ status: "read", recommended: 1, rec_unread: 0, facts_checked: true, wrong: 1, wrong_open: 1, rewrites: 1 });
+    const [row] = await all(`SELECT recommended, extras FROM ai_answer_reads WHERE site = ?`, KMP);
+    expect(row.recommended).toBe(1);
+    const x = JSON.parse(row.extras);
+    expect(x.capabilities.find((c: any) => c.id === "move-in-out")).toMatchObject({ prompts: 1, recommended: 1 });
+    expect(x.rewrites).toHaveLength(1);
+    expect(await all(`SELECT engine, recommended, wrong_facts, capability FROM ai_answer_obs WHERE prompt_id = 'p1' ORDER BY engine`)).toEqual([
+      { engine: "chatgpt", recommended: 1, wrong_facts: JSON.stringify([{ claim: "Says it is in the App Store.", fact: FACT }]), capability: "move-in-out" },
+      { engine: "gemini", recommended: 0, wrong_facts: null, capability: "move-in-out" },
+      { engine: "google_ai_overview", recommended: 0, wrong_facts: null, capability: "move-in-out" },
+    ]);
+    expect(await wrongRows()).toMatchObject([{ site: KMP, engine: "chatgpt", lane: "own", fixed_week: null }]);
+  });
+
+  it("a wrong fact is fixed only by a later read of that answer that comes back clean", async () => {
+    await recordAiWeek(env, [gemWeek({ wrong: true })], NOW);
+    const next = RUN_AT + 7 * DAY, later = NOW + 7 * DAY;
+    // Named but not read: proves nothing, the fix stays open.
+    const [unread] = await recordAiWeek(env, [gemWeek({ wrong: false, read: false, runId: "run-2", runAt: next })], later);
+    expect(unread).toMatchObject({ rec_unread: 1, wrong_open: 1 });
+    // No facts on file: nothing checked, still open.
+    const [nofacts] = await recordAiWeek(env, [gemWeek({ wrong: false, facts: false, runId: "run-3", runAt: next })], later + 1);
+    expect(nofacts).toMatchObject({ facts_checked: false, wrong_open: 1 });
+    expect((await wrongRows())[0].fixed_week).toBeNull();
+    // Read again, checked, clean: fixed.
+    const [clean] = await recordAiWeek(env, [gemWeek({ wrong: false, runId: "run-4", runAt: next })], later + 2);
+    expect(clean).toMatchObject({ wrong: 0, wrong_open: 0 });
+    expect((await wrongRows())[0].fixed_week).not.toBeNull();
+  });
+
+  it("the same run stored before the gems (no extras) is read again, so they land; after that it is unchanged", async () => {
+    await recordAiWeek(env, [gemWeek({ wrong: false })], NOW);
+    await env.DB.prepare(`UPDATE ai_answer_reads SET extras = NULL, recommended = NULL`).run();
+    const [again] = await recordAiWeek(env, [gemWeek({ wrong: false })], NOW + 60_000);
+    expect(again).toMatchObject({ unchanged: false, recommended: 1 });
+    expect((await all(`SELECT extras FROM ai_answer_reads`))[0].extras).not.toBeNull();
+    const [third] = await recordAiWeek(env, [gemWeek({ wrong: false })], NOW + 120_000);
+    expect(third).toMatchObject({ unchanged: true });
   });
 });

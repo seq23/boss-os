@@ -25,11 +25,17 @@ Approved plan: `~/Work/tasks/simone-cos-plan.md` (29 Nov 2026).
 6. **Monthly spot-checks (`src/shared/boss/simone/spotCheck.mjs`)**:
    - Reader model must be a different model family than the agent that produced the output; 0 real outputs fails the sample (`NOT WORKING`).
 
-## Free / Open-Source MCP & API Integrations (`scripts/ops/lib/simone-mcp.mjs`)
+## Free / Open-Source Tools & API Integrations
+
+WebFetch stays off in her runs (`simone-permissions.json`): it would open any URL she writes, and an injected email could
+carry her mail out in one. The browser above opens only URLs she did not write. Nothing signs into a site for her: a page
+behind a sign-in is a stop with its link.
 
 | Need | Tool / API | Cost / License | Runtime | Guardrails |
 |---|---|---|---|---|
-| Browser behind sign-ins | `@playwright/mcp` on Simone's `browser.mjs` Chrome profile | Free, Apache-2.0 | Mac (`-c mcp_servers.playwright.*`) | No password typing; read form back before Submit; hard stop on payment, legal, and account-settings pages (`checkBrowserAction`) |
+| Reading and using public web pages | Her own browser: the broker's `browse` tool (`scripts/ops/lib/simone-browser.mjs`), headless Chrome on the separate profile `~/.boss-os/browser/simone-web` through `scripts/ops/browser.mjs` | Free (Playwright, Apache-2.0) | Mac, in every Simone run (Claude and the Codex fallback) | Never Sequoia's Chrome and never signed in. Opens only a link from Sequoia's request, Simone's WebSearch results or a page it opened; never her Mac or home network; no downloads. Hard stops before any click, typing or choice: a password field, a CAPTCHA or bot check, a card or payment field, or agreeing to terms or a fee policy ends the step with a plain line and the page link for Sequoia (`actionStop`) |
+| What people said about a topic in the last 30 days, cited | `research_last30days` (`scripts/ops/lib/simone-research.mjs`): [mvanhorn/last30days-skill](https://github.com/mvanhorn/last30days-skill) at the commit pinned in `scripts/ops/research-tools.json`, installed by `npm run research-tools:install` | Free (MIT); Reddit, Hacker News, GitHub, Polymarket and a keyless web search, no key | Mac, in every Simone run, after the Worker allows open-web work for the run (the browse rule) | Its reasoning model is off and it gets an empty home, a fixed PATH and no key, cookie or sign-in, so nothing of hers reaches a model route. The topic is one line with no link. Every result carries its link, date and engagement; summaries come back fenced as page text. A failure, a timeout or nothing found is a refusal with a code, never an empty answer |
+| One YouTube video's transcript | `video_notes` (`scripts/ops/lib/simone-research.mjs`): [JensHeitmann/youtube-to-agent](https://github.com/JensHeitmann/youtube-to-agent) `fetch --whisper never`, at its pinned commit | Free (MIT); the Mac's yt-dlp | Mac, same rule as above | Captions only: never frames, never Whisper, never a download. One video at a time, and only a link from Sequoia's request, her WebSearch results or a research result, so a mail cannot make her fetch a link it wrote. The transcript comes back fenced, cited as `[S1 m:ss]`. No captions is a refusal, never a guess |
 | Calendar writes | Google Calendar API | Free | Worker | Accepts only on Sequoia's Go? tap |
 | Drive / Docs / Sheets | Drive API (Worker) or Google Workspace MCP | Free, MIT | Worker / Mac | **Strictly no Gmail scope** (`gmailScopeAllowed: false`) so `gmail-metadata-only.mjs` stays intact |
 | Traffic analytics | GA4 Data API (`analytics.readonly`) | Free | Worker | Read-only |
