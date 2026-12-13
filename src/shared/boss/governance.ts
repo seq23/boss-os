@@ -45,6 +45,7 @@ export type ExecutionAssignment = (typeof EXECUTION_ASSIGNMENTS)[number];
 export const COST_MODES = [
   "SHUTDOWN_MANUAL",
   "FREE_ONLY",
+  "PLAN_ONLY",
   "EMERGENCY_LOW_COST",
   "NORMAL",
   "HIGH_PERFORMANCE",
@@ -52,6 +53,8 @@ export const COST_MODES = [
   "DELEGATION_SPRINT",
 ] as const;
 export type CostMode = (typeof COST_MODES)[number];
+/** The modes she can set for the whole system. PLAN_ONLY is only ever stamped on one task by code. */
+export const SETTABLE_COST_MODES = COST_MODES.filter((m) => m !== "PLAN_ONLY");
 
 export type CapabilityTier = "fast" | "general" | "frontier";
 export type PrivacyClass = "local" | "private_cloud" | "cloud";
@@ -127,8 +130,7 @@ export const COST_MODE_POLICY: Record<CostMode, CostModePolicy> = {
    * only because the global spend lever happened to sit at FREE_ONLY. Now the stamp is the guard:
    * the router passes a task's cost mode to `backends/guard.ts`, which refuses under this mode every
    * metered route (Haiku and every billed API) and her Claude seat, whatever the lever says. No paid
-   * fallback hop. The task budget share stays NORMAL's so the envelopes of tasks already stamped
-   * FREE_ONLY (Simone's, edit-by-mail) are unchanged; nothing billed passes the guard anyway.
+   * fallback hop. The Mac dispatch path passes it too (13 Dec 2026), so no path reaches a seat under it.
    * The gov work goes further: its one model call, `gov/govWrite.ts`, reads free Gemini only and
    * waits when that allowance is spent. Pinned by tests/boss/freeOnlyCostMode.test.ts.
    */
@@ -140,6 +142,21 @@ export const COST_MODE_POLICY: Record<CostMode, CostModePolicy> = {
     autonomousSpendAllowed: true,
     taskBudgetShare: 0.15,
     note: "$0 only: never a billed route (Haiku included) and never her Claude seat; out of free allowance means wait.",
+  },
+  /*
+   * HER PLANS, NEVER A BILL (13 Dec 2026). Simone's work, the work she hands a teammate and an edit-by-mail
+   * change run on the Claude and Codex seats on the Mac. They were stamped FREE_ONLY, which says the seat is
+   * refused, so once the dispatch path read the stamp they could not have run at all. This is what that stamp
+   * meant: a billed route is refused whatever the lever says, and her own seats may take it.
+   */
+  PLAN_ONLY: {
+    id: "PLAN_ONLY",
+    label: "Plan only",
+    allowedTiers: ["fast", "general"],
+    maxFallbackHops: 0,
+    autonomousSpendAllowed: true,
+    taskBudgetShare: 0.15,
+    note: "Never a billed route. Her own Claude and Codex plans and free models may run it.",
   },
   EMERGENCY_LOW_COST: {
     id: "EMERGENCY_LOW_COST",

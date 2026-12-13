@@ -20,7 +20,7 @@ function message(to: string, fail: string[] = []) {
 describe("Industry Guides mail fan-out (owner, 13 Oct 2026)", () => {
   it("forwards hello@theindustryguides.com to the owner's inbox AND the outreach mailbox", async () => {
     expect(FANOUT_ADDRESS).toBe("hello@theindustryguides.com");
-    expect([...DESTINATIONS]).toEqual(["cryptoclearr@gmail.com", "st@time-2-read.com"]);
+    expect([...DESTINATIONS]).toEqual([OWNER_INBOX, OUTREACH_MAILBOX]);
     const { m, forwarded, rejected } = message("Hello@TheIndustryGuides.com");
     const r = await fanout(m);
     expect(forwarded.sort()).toEqual([OWNER_INBOX, OUTREACH_MAILBOX].sort());

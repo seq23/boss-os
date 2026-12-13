@@ -610,7 +610,7 @@ after that was fixed. Named now, and `validate:duty-delivery` fails the build on
 
 ## The interest ledger — the market that was already in your mailbox
 
-**Added 9 September 2026.** Both sides of a market have been sitting in `staylor@spry.vc` the whole
+**Added 9 September 2026.** Both sides of a market have been sitting in her spry.vc mailbox the whole
 time: somebody wanted SpaceX in March, somebody is selling it this week, and 104,241 messages sit
 between them. **The monitoring was never the point. The matching is the product** — and you cannot
 match on prose, so the work was turning the mailbox into a ledger with a shape:

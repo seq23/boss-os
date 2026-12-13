@@ -407,7 +407,7 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
       requested,
       waitOutSpentPlan: codexLimitWaits && backendId === OPENAI_SEAT,
       sensitivity: task.sensitivity ?? null,
-      estimatedCostMicros: envelope?.budget_micros ?? 0,
+      estimatedCostMicros: envelope?.budget_micros ?? 0, costMode,
     });
 
     if (dispatched.refused) {
@@ -590,7 +590,7 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
             taskId: task.id, lane: task.lane, backendId: CLAUDE_SEAT, title: task.title,
             ...(await buildPromptParts(env, task, input, { backendId: CLAUDE_SEAT }).then((p) => ({ prompt: p.instruction, firmContext: p.firmContext }))),
             kind: task.intake_kind ?? null, envelopeId: task.envelope_id ?? null, requested: req,
-            sensitivity: task.sensitivity ?? null, estimatedCostMicros: envelope?.budget_micros ?? 0,
+            sensitivity: task.sensitivity ?? null, estimatedCostMicros: envelope?.budget_micros ?? 0, costMode,
           });
           await env.DB
             .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'ladder_step',?)`)
@@ -605,7 +605,7 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
           scheduled: true, taskId: task.id, lane: task.lane, backendId: OPENAI_SEAT, title: task.title,
           ...(await buildPromptParts(env, task, input, { backendId: OPENAI_SEAT }).then((p) => ({ prompt: p.instruction, firmContext: p.firmContext }))),
           kind: task.intake_kind ?? null, envelopeId: task.envelope_id ?? null, requested, waitOutSpentPlan: true,
-          sensitivity: task.sensitivity ?? null, estimatedCostMicros: envelope?.budget_micros ?? 0,
+          sensitivity: task.sensitivity ?? null, estimatedCostMicros: envelope?.budget_micros ?? 0, costMode,
         });
         await env.DB
           .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'codex_limit_wait',?)`)

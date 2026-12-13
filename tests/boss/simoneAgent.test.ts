@@ -231,10 +231,10 @@ it("routes authentic requests to colleagues using real intake and refuses pasted
   ];
   expect(await finishSimoneHandoff(env, { id, lease, assignments })).toEqual({ replied: true, refused: false });
   expect(await finishSimoneHandoff(env, { id, lease, assignments })).toEqual({ replied: false, refused: false });
-  const tasks = (await env.DB.prepare(`SELECT employee_id, json_extract(input, '$.body') AS body, envelope_id FROM tasks
+  const tasks = (await env.DB.prepare(`SELECT employee_id, json_extract(input, '$.body') AS body, envelope_id, cost_mode FROM tasks
     WHERE json_extract(input, '$.simone_handoff') = ? ORDER BY employee_id`).bind(id).all()).results;
   expect(tasks).toEqual(assignments.sort((a, b) => a.employee.localeCompare(b.employee)).map((entry) => ({
-    employee_id: entry.employee, body: entry.words, envelope_id: expect.any(String),
+    employee_id: entry.employee, body: entry.words, envelope_id: expect.any(String), cost_mode: "PLAN_ONLY", // her seats may run it, a billed route may not
   })));
 });
 

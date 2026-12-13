@@ -10,7 +10,7 @@ import { audit } from "../lib/audit";
  *
  *   "it should never send — the green button should be to create the draft."
  *
- * So the primary action on a letter in her Inbox creates a draft in `staylor@spry.vc`, with the
+ * So the primary action on a letter in her Inbox creates a draft in her spry.vc mailbox, with the
  * subject and body filled, and she reads it once more in Gmail and presses Send there, herself.
  *
  * ─── How it reaches her mailbox ────────────────────────────────────────────
@@ -226,7 +226,7 @@ export async function createGmailDraft(
         failure_code: grant ? "grant_missing" : "gmail_refused",
         failure_detail: `drafts.create ${res.status}: ${text.slice(0, 300)}`,
         detail: grant
-          ? `Waiting for the gmail.compose grant: Gmail answered ${res.status} to the draft call for staylor@spry.vc. The letter is approved and on the desk.`
+          ? `Waiting for the gmail.compose grant: Gmail answered ${res.status} to the draft call for ${BROKERAGE_MAILBOX}. The letter is approved and on the desk.`
           : `Gmail refused the draft (HTTP ${res.status}). The letter is approved and on the desk; try again from there.`,
       };
     }

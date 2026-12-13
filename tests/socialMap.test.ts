@@ -160,7 +160,7 @@ describe("the Social Map covers every account and posting job", () => {
 
   it("the brokerage address is brokerage-only: any other business's lane on it is refused, in full, masked or as its mailbox (her ruling, 10 Dec 2026)", () => {
     const base = m.rows.find((r) => r.business !== "brokerage")!;
-    for (const v of ["staylor@spry.vc", "st**@spry.vc", "spry.vc mailbox", " StAylor@Spry.vc "]) {
+    for (const v of ["owner@spry.vc", "st**@spry.vc", "spry.vc mailbox", " owner@spry.vc "]) {
       const p = accountEmailProblems({ ...m, rows: [{ ...base, account_email: v }] }, sites);
       expect(p, v).toHaveLength(1);
       expect(p[0]).toMatch(/brokerage-only/);
@@ -168,7 +168,9 @@ describe("the Social Map covers every account and posting job", () => {
     const broker = (v: string) => accountEmailProblems({ ...m, rows: [{ ...base, business: "brokerage", account_email: v }] }, sites);
     expect(broker("st**@spry.vc")).toEqual([]);
     expect(broker("spry.vc mailbox")).toEqual([]);
-    expect(broker("staylor@spry.vc")[0]).toMatch(/written in full/);
+    expect(broker("owner@spry.vc")[0]).toMatch(/written in full/);
+    // The refusal is printed and logged: it never repeats the address it refused.
+    for (const line of [...broker("owner@spry.vc"), ...accountEmailProblems({ ...m, rows: [{ ...base, account_email: "someone.private@gmail.com" }] }, sites), ...privacyProblems({ rows: [{ id: "x", note: "someone.private@gmail.com" }] } as never)]) expect(line).not.toMatch(/owner@|someone\.private/);
     expect(m.rows.filter((r) => r.business !== "brokerage" && /spry\.vc/i.test(r.account_email ?? ""))).toEqual([]);
   });
 

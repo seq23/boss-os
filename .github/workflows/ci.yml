@@ -146,7 +146,7 @@ jobs:
       - name: One sky, one answer
         run: npm run validate:one-sky
 
-      # She can read staylor@spry.vc and can never send from it. Her mailbox at a FINRA-registered
+      # She can read her spry.vc mailbox and can never send from it. Her mailbox at a FINRA-registered
       # broker-dealer: reading it is a private convenience, writing from it would be an unsupervised
       # communication from a regulated person. Three separate things already make it impossible and
       # none of them was written down, which is a rule with a six-month expiry.

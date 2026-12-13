@@ -62,7 +62,7 @@ export const BOSS_INTAKE_DOMAIN = "sequoiataylor.com";
  * routing table is a copy: an intake that reads its allowlist out of another feature's module
  * inherits that feature's next change.
  *
- * `staylor@spry.vc` is on it because she reads and forwards from her Rainmaker mailbox and it is
+ * Her spry.vc mailbox is on it because she reads and forwards from her Rainmaker mailbox and it is
  * genuinely her. Being ALLOWED TO SEND HERE is not the same as this system being allowed to send
  * FROM there, which it never may — see `validate:no-spry-sender`.
  *
@@ -73,7 +73,7 @@ export const BOSS_INTAKE_DOMAIN = "sequoiataylor.com";
  * Peek is a fund, and putting the fund's address on the list of things that can instruct her
  * personal employees is the exact blend she has now corrected three times. It also costs nothing —
  * she has other personal addresses here, and adding one is a line she can ask for — which she did
- * on 2026-09-12, for `sequoiataylor@icloud.com`, while saying in the same breath to KEEP WEST PEEK
+ * on 2026-09-12, for her iPhone mail address, while saying in the same breath to KEEP WEST PEEK
  * OFF. So the list grew and this exclusion survived the growth, which is the test of it.
  */
 export const BOSS_INTAKE_SENDERS = [
@@ -328,7 +328,7 @@ export function extractAddress(header) {
   if ((raw.match(/@/g) ?? []).length !== 1) return null;
   // THE MAIL STANDARD'S READING, NOT OURS ALONE (27 Nov 2026, four review rounds): postal-mime's RFC 5322
   // parser decides what the address is, and our own simple reading must agree with it. Quotes, comments and
-  // display names a sender types (`"attacker"seq.taylor@gmail.com` reads as attackerseq.taylor@gmail.com)
+  // display names a sender types (`"attacker"her own Gmail` reads as attackerseq.taylor@gmail.com)
   // can never make the line read as her, because any disagreement is refused.
   let parsed;
   try { parsed = addressParser(raw); } catch { return null; }
@@ -359,7 +359,7 @@ export function strippedSubject(subject) {
  * Whether the message actually came from who it claims to.
  *
  * THE AUTHORISATION IS THE SENDER, SO THE SENDER HAS TO BE PROVEN. A `From:` header is a string
- * anybody can type; `seq.taylor@gmail.com` is trivial to forge, and an allowlist checked against a
+ * anybody can type; her own Gmail is trivial to forge, and an allowlist checked against a
  * forgeable header is not a control, it is a comment.
  *
  * Cloudflare Email Routing runs SPF, DKIM and DMARC before delivery and PREPENDS its verdict as
@@ -367,7 +367,7 @@ export function strippedSubject(subject) {
  *   1 · DMARC PASSED (not merely present, not SPF alone: `dmarc=pass` is the one result that binds the
  *       authenticated identity to the `From:` header this system trusts);
  *   2 · DMARC passed FOR THE SENDER'S OWN DOMAIN (`header.from` equals the domain of the address
- *       `isOwner` is asked about). Without this, `"<seq.taylor@gmail.com>" <x@evil.example>` reads as
+ *       `isOwner` is asked about). Without this, `"<owner@gmail.example>" <x@evil.example>` reads as
  *       hers while DMARC passed for evil.example.
  *
  * NOT ANY HEADER THE SENDER COULD ADD (27 Nov 2026 audit, critical). `Authentication-Results` is an

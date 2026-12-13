@@ -6,7 +6,7 @@
  *
  *   "monique can read spry.vc she just cant send from it"
  *
- * `staylor@spry.vc` is her mailbox at Rainmaker Securities, a FINRA-registered broker-dealer. Mail
+ * `owner@spry.vc` is her mailbox at Rainmaker Securities, a FINRA-registered broker-dealer. Mail
  * leaving that address is mail from a registered representative of a broker-dealer to counterparties
  * in a live market. Boss OS reading it is a private convenience; Boss OS WRITING from it would be an
  * unsupervised communication from a regulated person, and no feature is worth that.
@@ -177,7 +177,7 @@ export function violations(files) {
      * someone chasing a problem that does not exist and teaches them to ignore the next one.
      *
      * DOMAIN-WIDE DELEGATION IS THE ONLY MECHANISM BY WHICH THIS REPOSITORY COULD EVER SEND AS
-     * staylor@spry.vc: a service-account JWT carrying a `sub` claim, which is precisely how the
+     * owner@spry.vc: a service-account JWT carrying a `sub` claim, which is precisely how the
      * mailbox is read today. So the test is exactly that mechanism — a file that impersonates a
      * Workspace user must never also ask for a scope that can write.
      */
@@ -322,15 +322,15 @@ if (process.argv.includes("--self-test")) {
     ["an envelope on the domain",
      { "scripts/ops/x.mjs": 'send("Monique · Boss OS <monique@spry.vc>");' }, true],
     ["a reply_to on the domain",
-     { "scripts/ops/x.mjs": 'reply_to: "staylor@spry.vc",' }, true],
+     { "scripts/ops/x.mjs": 'reply_to: "owner@spry.vc",' }, true],
     ["an impersonating script that acquires a send scope",
      { "scripts/ops/x.mjs": 'const creds = JSON.parse(process.env.GSC_SERVICE_ACCOUNT_JSON);\nconst S = "https://www.googleapis.com/auth/gmail.send";' }, true],
     ["a partner OAuth send path that cannot impersonate, which is allowed",
      { "src/worker/effects/partnerOauth.ts": 'export const GMAIL_SEND_SCOPE = "https://www.googleapis.com/auth/gmail.send";' }, false],
     ["reading it, which is allowed",
-     { "scripts/ops/x.mjs": 'const creds = JSON.parse(process.env.GSC_SERVICE_ACCOUNT_JSON);\nconst MAILBOX = "staylor@spry.vc";\nconst SCOPE = "https://www.googleapis.com/auth/gmail.readonly";' }, false],
+     { "scripts/ops/x.mjs": 'const creds = JSON.parse(process.env.GSC_SERVICE_ACCOUNT_JSON);\nconst MAILBOX = "owner@spry.vc";\nconst SCOPE = "https://www.googleapis.com/auth/gmail.readonly";' }, false],
     ["prose about the rule, which is allowed",
-     { "scripts/ops/x.mjs": ' * NEVER SEND FROM spry.vc — she can read staylor@spry.vc and never write from it.\nconst MAILBOX = "staylor@spry.vc";' }, false],
+     { "scripts/ops/x.mjs": ' * NEVER SEND FROM spry.vc — she can read owner@spry.vc and never write from it.\nconst MAILBOX = "owner@spry.vc";' }, false],
     ["the draft module, composing and naming only drafts.create, which is allowed",
      { "src/worker/boss/wealth/gmailDraft.ts": 'const S = "https://www.googleapis.com/auth/gmail.compose";\nconst claims = { iss, sub: mailbox, aud: "https://oauth2.googleapis.com/token" };\nawait fetchImpl("https://gmail.googleapis.com/gmail/v1/users/me/drafts", { method: "POST" });' }, false],
     ["the LP follow-up drafts, compose and drafts only, which is allowed",
@@ -338,7 +338,7 @@ if (process.argv.includes("--self-test")) {
     ["the LP follow-up drafts growing a drafts send",
      { "scripts/ops/lp-followups.mjs": 'const MAILBOX = "sequoia@westpeek.ventures";\nconst S = "https://www.googleapis.com/auth/gmail.compose";\nconst claims = { iss, sub: MAILBOX, aud: "https://oauth2.googleapis.com/token" };\nawait call(t, `${GMAIL}/drafts/send`);' }, true],
     ["the LP follow-up drafts pointed at spry.vc",
-     { "scripts/ops/lp-followups.mjs": 'const MAILBOX = "staylor@spry.vc";\nconst S = "https://www.googleapis.com/auth/gmail.compose";\nconst claims = { iss, sub: MAILBOX, aud: "https://oauth2.googleapis.com/token" };' }, true],
+     { "scripts/ops/lp-followups.mjs": 'const MAILBOX = "owner@spry.vc";\nconst S = "https://www.googleapis.com/auth/gmail.compose";\nconst claims = { iss, sub: MAILBOX, aud: "https://oauth2.googleapis.com/token" };' }, true],
     ["the draft module growing a messages.send call",
      { "src/worker/boss/wealth/gmailDraft.ts": 'const S = "https://www.googleapis.com/auth/gmail.compose";\nconst claims = { iss, sub: mailbox, aud: "https://oauth2.googleapis.com/token" };\nawait fetchImpl("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", { method: "POST" });' }, true],
     ["the draft module growing a drafts.send call",
@@ -352,7 +352,7 @@ if (process.argv.includes("--self-test")) {
     ["the outreach sender impersonating a parameter instead of the pinned mailbox",
      { "src/worker/boss/outreach/gmail.ts": OUT_OK.replace("sub: OUTREACH_MAILBOX", "sub: mailbox"), "src/worker/boss/outreach/catalog.ts": CAT_OK }, true],
     ["the catalog re-pointing the outreach mailbox at spry.vc",
-     { "src/worker/boss/outreach/gmail.ts": OUT_OK, "src/worker/boss/outreach/catalog.ts": 'export const OUTREACH_MAILBOX = "staylor@spry.vc";' }, true],
+     { "src/worker/boss/outreach/gmail.ts": OUT_OK, "src/worker/boss/outreach/catalog.ts": 'export const OUTREACH_MAILBOX = "owner@spry.vc";' }, true],
     ["the outreach sender asking for gmail.send",
      { "src/worker/boss/outreach/gmail.ts": OUT_OK + '\nconst X = "https://www.googleapis.com/auth/gmail.send";', "src/worker/boss/outreach/catalog.ts": CAT_OK }, true],
     ["the outreach sender sending without asserting the sender first",
@@ -372,7 +372,7 @@ if (process.argv.includes("--self-test")) {
     ["the Go? card tap sending outside act()",
      { [COMMAND_SENDER]: CMD_OK, [COMMAND_RUNNER]: RUN_OK, [INVITE_TAP]: "async function early() { await sendOne(env, m); }\n" + TAP_OK }, true],
     ["the Go? card tap naming spry.vc in code",
-     { [COMMAND_SENDER]: CMD_OK, [COMMAND_RUNNER]: RUN_OK, [INVITE_TAP]: TAP_OK + '\nconst FROM = "staylor@spry.vc";' }, true],
+     { [COMMAND_SENDER]: CMD_OK, [COMMAND_RUNNER]: RUN_OK, [INVITE_TAP]: TAP_OK + '\nconst FROM = "owner@spry.vc";' }, true],
     ["a third file calling sendOne",
      { [COMMAND_SENDER]: CMD_OK, [COMMAND_RUNNER]: RUN_OK, "src/worker/boss/x.ts": "await sendOne(env, m);" }, true],
     ["another file calling Simone's sendOne",

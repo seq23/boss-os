@@ -125,7 +125,7 @@ export function JudgementDocket({
             */}
           <div className="row-sub" style={{ marginTop: 8 }}>
             The green button does not send this. It creates the draft in your Gmail
-            (staylor@spry.vc) with the subject and body filled; you read it once more there, add the
+            (your spry.vc mailbox) with the subject and body filled; you read it once more there, add the
             address, and send it yourself.
           </div>
           {judgement.letter.her_note && (

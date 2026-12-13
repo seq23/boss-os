@@ -96,7 +96,7 @@ export async function fileSimoneMessage(env: Env, message: SimoneMessage, key?: 
     env.DB.prepare(
       `INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at, intake_kind,
          execution_assignment, risk, sensitivity, audience, cost_mode)
-       VALUES (?, 'ops', ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, 'FREE_ONLY')
+       VALUES (?, 'ops', ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, 'PLAN_ONLY')
        ON CONFLICT(id) DO NOTHING`,
     ).bind(id, SIMONE, title, JSON.stringify(input), now, c.intakeKind, c.executionAssignment, c.risk, c.sensitivity, c.audience),
     env.DB.prepare(
@@ -348,7 +348,7 @@ export async function handoffSimone(env: Env, request: { id: string; lease: numb
       } else {
         const admitted = await admitTask(env, {
           title: shortTitle(assignment.words, 80) || "Work from Simone", lane: seat.lane, employee_id: seat.id,
-          cost_mode: "FREE_ONLY",
+          cost_mode: "PLAN_ONLY",
           not_before: startAt,
           input: {
             source: message.source === "boss_inbound_mail" ? message.source : "boss_page",

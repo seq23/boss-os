@@ -125,7 +125,7 @@ describe("a dispatch speaks the seat's vocabulary, not the intake door's (3 Nov 
       const taskId = await insertTask({ intake_kind: "repository" });
       const dispatched = await dispatchRunForTask(env as any, {
         taskId, lane: "ops", backendId: "bk_claude_code", title: "A kind nobody has decided",
-        prompt: "x", kind: "repository", envelopeId: null,
+        prompt: "x", kind: "repository", envelopeId: null, costMode: "NORMAL",
       });
       expect(dispatched.refused).toBeTruthy();
       expect(dispatched.refused).toContain('intake kind "repository"');

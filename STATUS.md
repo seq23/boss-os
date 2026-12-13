@@ -227,7 +227,7 @@ and "rewritten by <rung>" on the card. The Capital desk and the Inbox print ONE 
 Worker's first poll or tick runs (`materialiseRewrites`). Live proof:
 `tests/fixtures/rewrite/live-run-2026-09-19.json` (2.6 s, cost 0). The green button's Gmail draft was
 proven end to end the same day: draft `r-1259884589917502769` / message `1a0bad962e5938bf` created
-by the real approve path in staylor@spry.vc, read back under gmail.readonly, deleted, 404 after.
+by the real approve path in her spry.vc mailbox, read back under gmail.readonly, deleted, 404 after.
 
 **2 · The Capital tab tracks nothing of West Peek's raise.** The `west_peek` lane is excluded from
 the return ledger at its one enumeration (`RETURN_LINES`), the contribute door refuses the line, the

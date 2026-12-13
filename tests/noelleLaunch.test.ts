@@ -1,7 +1,7 @@
 // Noelle ready to launch (task 47, her words 11 Dec 2026: "fold noelle overhual into another last task and then i can
 // just launch her when im ready" and "why does she need to sign in to pintereest"). Invented fixtures only.
 import { describe, it, expect } from "vitest";
-import { mkdtempSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 // @ts-expect-error plain JS module
@@ -11,7 +11,7 @@ import { runLaunch } from "../scripts/ops/noelle-weekly.mjs";
 // @ts-expect-error plain JS module
 import { readPinterest, readYouTube, missingKeys, window28 } from "../scripts/ops/lib/growth-numbers.mjs";
 // @ts-expect-error plain JS module
-import { run as postRun, choose, heldWhy, littleText } from "../scripts/ops/noelle-linkedin.mjs";
+import { run as postRun, choose, runGates, checkGates, playbookFrom, littleText } from "../scripts/ops/noelle-linkedin.mjs";
 // @ts-expect-error plain JS module
 import { decide } from "../scripts/ops/noelle-reply-check.mjs";
 // @ts-expect-error plain JS module
@@ -101,39 +101,96 @@ describe("her Pinterest and YouTube numbers by API, never a sign-in, never a mad
   });
 });
 
-describe("the alias LinkedIn poster: gates, her switch, never twice", () => {
-  const good = { id: "TEST-1", business: "we-keep-you-spry", channel: "linkedin", kind: "post", text: "TEST post: an owner who misses five calls a week loses real money; count it.", gates: { panel: "pass", quality: "pass", buyer: "pass", legal: "pass" } };
+describe("the alias LinkedIn poster: real gates, her switch, never twice", () => {
+  const good = { id: "TEST-1", business: "we-keep-you-spry", channel: "linkedin", kind: "post", text: "TEST post: an owner who misses five calls a week loses real money; count it." };
+  const typed = { panel: "pass", quality: "pass", buyer: "pass", legal: "pass" };
+  const map = JSON.parse(readFileSync(new URL("../src/shared/boss/business-map.json", import.meta.url), "utf8"));
+  const md = "## Voice\nplain\n## Settled decisions\ndecided\n## Growth\ntwo a week";
   const created = (urn = "urn:li:share:1") => ({ status: 201, ok: true, headers: { get: () => urn }, json: async () => ({}) });
   const me = { ok: true, status: 200, json: async () => ({ sub: "abc" }) };
-  it("any gate not passed holds the post with the reason", () => {
-    expect(heldWhy({ ...good, gates: { ...good.gates, legal: "hold: claim" } })).toMatch(/legal=hold: claim/);
-    expect(heldWhy({ ...good, gates: {} })).toMatch(/panel=not run/);
-    expect(heldWhy(good)).toBeNull();
+  const PASS = { verdict: "PASS", why: "ok", gates: [] };
+  const base = (over: any = {}) => ({ bank: { posts: [good] }, ledger: { posted: [] }, control: async () => "run", map, brain: async () => md, gates: () => PASS, check: () => null, live: true, env: { LINKEDIN_AUTHORITY_ACCESS_TOKEN: "t" }, fetchImpl: async () => { throw new Error("must not post"); }, ...over }) as any;
+  /** A stand-in for ~/bin/pov-gates.mjs with its real exit codes and files; `body` runs with { cmd, post, recordFile }. */
+  const fakeGates = (body: string) => {
+    const f = join(mkdtempSync(join(tmpdir(), "gates-")), "gates.mjs");
+    writeFileSync(f, `import { readFileSync, writeFileSync } from "node:fs"; const a = process.argv; const at = (k) => a[a.indexOf(k) + 1]; const cmd = a[2]; const post = JSON.parse(readFileSync(at("--file"), "utf8")); const recordFile = cmd === "send-gates" ? at("--out") : at("--record");\n${body}`);
+    return f;
+  };
+  const REAL_SHAPE = 'if (cmd === "send-gates") { writeFileSync(recordFile, JSON.stringify({ verdict: "PASS", why: "ok", hash: post.text, gates: [] })); console.log("SEND GATES: PASS"); } else { const ok = JSON.parse(readFileSync(recordFile, "utf8")).hash === post.text; console.log(ok ? "SEND GATES: PASS — this exact post" : "SEND GATES: HELD — the text, photo or place changed after the gates passed"); process.exit(ok ? 0 : 1); }';
+
+  it("a verdict typed in the bank counts for nothing: the gates run on the exact text and their hold stands", async () => {
+    const seen: any[] = []; let saved: any = null;
+    const r = await postRun(base({ bank: { posts: [{ ...good, gates: typed }] }, gates: (p: any) => { seen.push(p); return { verdict: "HELD", why: "legal: an unprovable claim", gates: [] }; }, saveLedger: (l: any) => { saved = l; } }));
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ text: good.text, business: "We Keep You Spry", expert_card: "growth" });
+    expect(seen[0].playbook).toContain("two a week");
+    expect(seen[0].buyer).toMatch(/owner or ops lead/);
+    expect(r.out).toMatch(/posted 0, held 1/); expect(r.lines.join()).toMatch(/unprovable claim/);
+    // the same words are not read again; changed words are
+    expect(choose({ posts: [good] }, saved).held[0].why).toMatch(/unprovable claim/);
+    expect(choose({ posts: [{ ...good, text: `${good.text} Edited.` }] }, saved).ready).toHaveLength(1);
   });
-  it("her switch off or unread refuses, even with a ready post", async () => {
-    for (const control of [async () => "stopped", async () => { throw new Error("down"); }]) {
-      const r = await postRun({ bank: { posts: [good] }, ledger: { posted: [] }, control, live: true, env: { LINKEDIN_AUTHORITY_ACCESS_TOKEN: "t" }, fetchImpl: async () => { throw new Error("must not post"); } });
-      expect(r.stop).toMatch(/NOELLE_OFF/);
+  it("gates that error, say nothing or cannot read the live brain hold the post and end in a named stop, not remembered", async () => {
+    for (const over of [{ gates: () => null }, { gates: () => { throw new Error("down"); } }, { gates: () => ({ verdict: "UNKNOWN", why: "no answer" }) }, { brain: async () => null }, { brain: async () => { throw new Error("down"); } }, { brain: async () => "## Voice\nonly" }]) {
+      let saved: any = null;
+      const r = await postRun(base({ ...over, saveLedger: (l: any) => { saved = l; } }));
+      expect(r.stop).toMatch(/SEND_GATES_UNKNOWN/); expect(saved).toBeNull();
     }
   });
+  it("the gate command: no record, a missing tool, and a pass with a bad exit are unknown; only a real pass passes", () => {
+    const post = { text: good.text };
+    expect(runGates(post, fakeGates("process.exit(0)")).verdict).toBe("UNKNOWN");
+    expect(runGates(post, "/nonexistent/gates.mjs").verdict).toBe("UNKNOWN");
+    expect(runGates(post, fakeGates('writeFileSync(recordFile, JSON.stringify({ verdict: "PASS" })); process.exit(75)')).verdict).toBe("UNKNOWN");
+    const real = fakeGates(REAL_SHAPE); const rec = runGates(post, real);
+    expect(rec.verdict).toBe("PASS");
+    expect(checkGates(post, rec, real)).toBeNull();
+    expect(checkGates({ text: "edited" }, rec, real)).toMatch(/changed after/);
+    expect(checkGates(post, rec, "/nonexistent/gates.mjs")).not.toBeNull();
+    expect(checkGates(post, rec, fakeGates("process.exit(0)"))).not.toBeNull();
+  });
+  it("words edited in the bank while the gates were reading are held, and so is a withdrawn post", async () => {
+    const real = fakeGates(REAL_SHAPE);
+    const deps = { gates: (p: any) => runGates(p, real), check: (p: any, rec: any) => checkGates(p, rec, real) };
+    const r = await postRun(base({ ...deps, reload: () => ({ posts: [{ ...good, text: `${good.text} Guaranteed.` }] }) }));
+    expect(r.out).toMatch(/posted 0, held 1/); expect(r.lines.join()).toMatch(/changed after the gates passed/);
+    expect((await postRun(base({ ...deps, reload: () => ({ posts: [] }) }))).out).toMatch(/posted 0, held 1/);
+  });
+  it("a business that is not live on the map, or names no buyer, is held without a read", async () => {
+    const gates = () => { throw new Error("must not read"); };
+    for (const business of ["nope", "time-2-read", "spry"]) expect((await postRun(base({ bank: { posts: [{ ...good, business }] }, gates }))).out).toMatch(/posted 0, held 1/);
+  });
+  it("private parts of the brain never reach the gates", () => {
+    expect(playbookFrom("## Voice\na\n## Settled decisions\nb <!-- confidential -->SECRET<!-- /confidential --> c\n## Growth\nd")).not.toMatch(/SECRET/);
+  });
+  it("a held post does not block the next one, and one post goes out a run", async () => {
+    const second = { ...good, id: "TEST-2", text: `${good.text} Second.` }, third = { ...good, id: "TEST-3", text: `${good.text} Third.` };
+    const r = await postRun(base({ bank: { posts: [good, second, third] }, live: false, gates: (p: any) => (p.text === good.text ? { verdict: "HELD", why: "buyer: confusing" } : PASS) }));
+    expect(r.lines.join()).toMatch(/would post TEST-2/); expect(r.out).toBe("OUTPUT: posted 0 (dry run), held 1, waiting 2");
+  });
+  it("her switch off or unread refuses before any gate runs, and turning it off mid-run stops the post", async () => {
+    const gates = () => { throw new Error("must not read"); };
+    for (const control of [async () => "stopped", async () => { throw new Error("down"); }]) expect((await postRun(base({ control, gates }))).stop).toMatch(/NOELLE_OFF/);
+    let n = 0;
+    expect((await postRun(base({ control: async () => (n++ ? "stopped" : "run") }))).stop).toMatch(/NOELLE_OFF/);
+  });
   it("an empty bank is a named stop", async () => {
-    expect((await postRun({ bank: { posts: [] }, ledger: {}, control: async () => "run" })).stop).toMatch(/LINKEDIN_BANK_EMPTY/);
+    expect((await postRun(base({ bank: { posts: [] } }))).stop).toMatch(/LINKEDIN_BANK_EMPTY/);
   });
   it("live: posts as the member once, ledgers it, and the next run skips it", async () => {
     let saved: any = null; const sent: any[] = [];
     const fetchImpl = async (url: string, init: any) => { sent.push([url, init]); return url.includes("userinfo") ? me : created(); };
-    const r = await postRun({ bank: { posts: [good] }, ledger: { posted: [] }, control: async () => "run", live: true, env: { LINKEDIN_AUTHORITY_ACCESS_TOKEN: "t" }, fetchImpl, saveLedger: (l: any) => { saved = l; } });
+    const r = await postRun(base({ fetchImpl, saveLedger: (l: any) => { saved = l; } }));
     expect(r.out).toMatch(/posted 1/);
     expect(JSON.parse(sent[1][1].body).author).toBe("urn:li:person:abc");
     expect(saved.posted[0]).toMatchObject({ id: "TEST-1", urn: "urn:li:share:1" });
-    expect(choose({ posts: [good] }, saved).next).toBeNull();
+    expect(choose({ posts: [good] }, saved)).toEqual({ ready: [], held: [] });
   });
   it("a refused key or post is a named stop and nothing is ledgered", async () => {
-    let saved = false;
-    const r = await postRun({ bank: { posts: [good] }, ledger: { posted: [] }, control: async () => "run", live: true, env: { LINKEDIN_AUTHORITY_ACCESS_TOKEN: "t" }, fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}) }), saveLedger: () => { saved = true; } });
-    expect(r.stop).toMatch(/LINKEDIN_KEY_REFUSED/); expect(saved).toBe(false);
-    const r2 = await postRun({ bank: { posts: [good] }, ledger: { posted: [] }, control: async () => "run", live: true, env: { LINKEDIN_AUTHORITY_ACCESS_TOKEN: "t" }, fetchImpl: async (u: string) => (u.includes("userinfo") ? me : { status: 422, headers: { get: () => null } }), saveLedger: () => { saved = true; } });
-    expect(r2.stop).toMatch(/LINKEDIN_POST_REFUSED/); expect(saved).toBe(false);
+    let saved = false; const saveLedger = () => { saved = true; };
+    expect((await postRun(base({ fetchImpl: async () => ({ ok: false, status: 401, json: async () => ({}) }), saveLedger }))).stop).toMatch(/LINKEDIN_KEY_REFUSED/);
+    expect((await postRun(base({ fetchImpl: async (u: string) => (u.includes("userinfo") ? me : { status: 422, headers: { get: () => null } }), saveLedger }))).stop).toMatch(/LINKEDIN_POST_REFUSED/);
+    expect(saved).toBe(false);
   });
   it("LinkedIn's reserved characters are escaped", () => { expect(littleText("a (b) #c")).toBe("a \\(b\\) \\#c"); });
 });

@@ -11,7 +11,7 @@
  *
  * ─── It authenticates AS ITSELF, and that is not an accident ────────────────
  *
- * `gmail-metadata.mjs` impersonates `staylor@spry.vc` through domain-wide delegation, because a
+ * `gmail-metadata.mjs` impersonates her spry.vc mailbox through domain-wide delegation, because a
  * mailbox belongs to a user. These two spreadsheets are owned by two OTHER accounts — one of them
  * outside her domain entirely — and were shared directly with the service account. Impersonating
  * anyone here would make the call act as that person, who was never given access, and it would fail

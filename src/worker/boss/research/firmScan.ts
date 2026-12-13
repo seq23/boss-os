@@ -25,7 +25,7 @@
  *      `sourcing_candidates` row (origin `firm_scan`) and the model composes the ask in her voice,
  *      checked by `checkLetter` — her name, Spry VC, her LinkedIn, never "broker", no address, no
  *      figure she did not state, one retry — and raised by `raiseLetterFor` as a judgement card.
- *      From there it is the proven chain: the green button makes the Gmail draft in staylor@spry.vc,
+ *      From there it is the proven chain: the green button makes the Gmail draft in her spry.vc mailbox,
  *      a send-back with a note is rewritten (0261), nothing sends.
  *
  * Every step writes its count on `ask_scans`, so the desk says "6 sources read · 4 firms · 4

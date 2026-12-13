@@ -13,7 +13,7 @@ import { SIMONE_OPERATIONS_SETTING } from "../agents/simoneOperations";
 import { OPERATING_STOP } from "../lib/operatingStop";
 import { validZone, HOME_TZ, OWNER_TZ_KEY } from "../../../shared/boss/meetingPrep/prep.mjs";
 import { rollBudgetWindows } from "../router/budget";
-import { COST_MODES, COST_MODE_POLICY, isCostMode } from "../../../shared/boss/governance";
+import { SETTABLE_COST_MODES, COST_MODE_POLICY, isCostMode } from "../../../shared/boss/governance";
 import { pendingApprovals } from "../approvals/pending";
 import { spendLeverState, SPEND_LEVER_POSITIONS } from "../router/spend";
 import {
@@ -390,8 +390,8 @@ system.put("/settings/:key", async (c) => {
   if (poolKeyId && capFromSetting(value, poolKeyId).capFrom !== "setting") {
     throw badRequest(`This Claude API cap is whole dollars from 1 to ${poolKey(poolKeyId).maxDollars}, e.g. "${Math.min(300, poolKey(poolKeyId).maxDollars)}".`);
   }
-  if (key === "cost_mode" && !COST_MODES.includes(String(value) as never)) {
-    throw badRequest("That is not a cost mode", `Use one of: ${COST_MODES.join(", ")}.`);
+  if (key === "cost_mode" && !SETTABLE_COST_MODES.includes(String(value) as never)) {
+    throw badRequest("That is not a cost mode", `Use one of: ${SETTABLE_COST_MODES.join(", ")}.`);
   }
 
   await setSetting(c.env.DB, key, String(value));
@@ -427,7 +427,7 @@ system.put("/owner-timezone", async (c) => {
 });
 
 system.get("/cost-modes", (c) =>
-  ok(c, COST_MODES.map((m) => COST_MODE_POLICY[m])),
+  ok(c, SETTABLE_COST_MODES.map((m) => COST_MODE_POLICY[m])),
 );
 
 /**
@@ -540,7 +540,7 @@ system.get("/costs", async (c) => {
     },
     cost_mode: {
       value: mode,
-      modes: COST_MODES,
+      modes: SETTABLE_COST_MODES,
       governs: "Which model tiers are good enough for the work. A quality decision, not a money one — it never moves the lever and the lever never moves it.",
     },
     plan: {
