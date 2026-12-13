@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 /**
- * SCORE EVERY SEAT'S TEST SET (agents measured, her words 11 Dec 2026: "each agent gets a job description, a scored
- * test set and a trace of every run").
+ * SELF-TEST OF THE BRIEF GATE, ONE SET PER SEAT (agents measured, her words 11 Dec 2026: "each agent gets a job
+ * description, a scored test set and a trace of every run").
+ *
+ * WHAT IT DOES NOT SAY: how good the agent is. No agent and no model runs here; every case is a brief typed into the
+ * file, so the result moves only when the gate or the file does. The Agents page shows it under that name, never green,
+ * and judges the seat by what it really made (src/shared/boss/agents/measured.mjs).
  *
  * Every `<agent>.json` beside this file is one seat's test set, in the format of ~/bin/agent-tests (a `seat` key names
  * its employees row). The shared gate scores it (`score` in ~/bin/pov-gates.mjs, the one module every deliverable run
@@ -11,7 +15,7 @@
  *   node scripts/ops/agent-tests/score.mjs --dry                          score and print, record nothing
  *
  * Rule 0: no test set, or a gate that cannot be loaded, is a NAMED STOP (never "0 scored, fine"); a set that cannot
- * be read is named and the others still go. Prints `OUTPUT <n> seats scored`.
+ * be read is named and the others still go. Prints `OUTPUT <n> gate self-tests run`.
  */
 import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -63,9 +67,9 @@ async function main() {
     const { bossApi } = await import("../lib/duty-kit.mjs");
     const api = await bossApi();
     const r = await api.post("/employees/scores", { scores });
-    console.log(`Recorded ${r.recorded} scored test sets.`);
+    console.log(`Recorded ${r.recorded} gate self-tests.`);
   }
-  console.log(`OUTPUT ${scores.length} seats scored`);
+  console.log(`OUTPUT ${scores.length} gate self-tests run (typed examples; no agent ran)`);
 }
 
 const isMain = (() => { try { return realpathSync(process.argv[1] ?? "") === fileURLToPath(import.meta.url); } catch { return false; } })();

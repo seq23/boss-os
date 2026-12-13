@@ -7,7 +7,7 @@ import { unlock, tab, expectNoSidewaysScroll, PHONE, LAPTOP } from "./support/bo
 /**
  * AGENTS MEASURED, AS SHE SEES IT (her words 11 Dec 2026: "a green OK with no output shows amber"). Real local D1 and
  * the real routes: a run reported OK with 0 outputs makes Toni's card say "Look at", never "On track"; a seat with no
- * score says "not scored yet"; Noelle (off) is "Not measured". Shots go to ~/Work/shots/agents-measured when SHOTS=1.
+ * score says "not run yet"; Noelle (off) is "Not measured". Shots go to ~/Work/shots/agents-measured when SHOTS=1.
  */
 const SHOTS = process.env.SHOTS === "1" ? join(homedir(), "Work", "shots", "agents-measured") : null;
 const SMALL = { name: "small", width: 320, height: 640 } as const;
@@ -28,7 +28,7 @@ for (const vp of [SMALL, PHONE, LAPTOP]) {
       await expect(cards.first()).toBeVisible();
       const toni = cards.filter({ hasText: "Toni" });
       await expect(toni.getByTestId("agent-state")).toHaveText("Look at");
-      await expect(toni.getByTestId("agent-test")).toContainText("not scored yet");
+      await expect(toni.getByTestId("agent-test")).toContainText("not run yet");
       await expect(toni.getByTestId("agent-trace")).toContainText("OK, made nothing");
       await expect(toni.getByTestId("agent-trace")).toContainText("read accounts");
       await expect(cards.filter({ hasText: "Noelle" }).getByTestId("agent-state")).toHaveText("Not measured");

@@ -4,6 +4,7 @@
  * what they owe and their test sets come from the migrations and the files the code reads, never a hand-kept list.
  */
 import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -60,10 +61,23 @@ describe("missing data is 'not read', never 0", () => {
   });
   it("no score is 'not read'; a stale or missed score is amber", () => {
     expect(scoreCell(null, NOW).color).toBe("not read");
-    expect(scoreCell({ ok: 4, total: 4, scored_at: NOW - DAY_MS }, NOW)).toEqual({ color: "green", text: "4/4" });
+    expect(scoreCell({ ok: 4, total: 4, scored_at: NOW - DAY_MS }, NOW)).toMatchObject({ color: "paused" });
     expect(scoreCell({ ok: 3, total: 4, scored_at: NOW - DAY_MS }, NOW).color).toBe("amber");
     expect(scoreCell({ ok: 4, total: 4, scored_at: NOW - 9 * DAY_MS }, NOW).text).toMatch(/stale/);
-    expect(scoreCell({ ok: 4, total: 4, scored_at: NOW - 8 * DAY_MS }, NOW).color).toBe("green");
+    expect(scoreCell({ ok: 4, total: 4, scored_at: NOW - 8 * DAY_MS }, NOW).text).not.toMatch(/stale/);
+  });
+  it("a full pass of the gate's self-test is never the agent's good mark: no green, and it says no agent ran", () => {
+    const cell = scoreCell({ ok: 4, total: 4, scored_at: NOW - DAY_MS }, NOW);
+    expect(cell.color).not.toBe("green");
+    expect(cell.text).toMatch(/no agent ran/);
+  });
+  it("the scorer reports itself as a gate self-test, never as seats scored", () => {
+    const dir = mkdtempSync(join(tmpdir(), "gate-"));
+    writeFileSync(join(dir, "gate.mjs"), `import { readFileSync } from "node:fs";
+export const score = (f) => { const s = JSON.parse(readFileSync(f, "utf8")); return { agent: s.agent, ok: s.cases.length, total: s.cases.length, rows: s.cases.map((c) => ({ name: c.name, ok: true, expect: c.expect, got: c.expect })) }; };`);
+    const r = spawnSync(process.execPath, [join(__dirname, "..", "scripts/ops/agent-tests/score.mjs"), "--dry"], { encoding: "utf8", env: { ...process.env, POV_GATES: join(dir, "gate.mjs") } });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toMatch(/OUTPUT [1-9]\d* gate self-tests run \(.*no agent ran\)/);
   });
   it("a log with no STEP or MADE line has a trace of nulls, never zeros", async () => {
     expect(traceFromLog("ran\nOUTPUT 3 rows\n")).toEqual({ steps: null, outputs: null });

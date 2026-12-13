@@ -3,7 +3,7 @@
  *
  * One read for the Agents page: every seat on the Team roster (the same `employees` query the roster uses,
  * on/off from the business map), what it owes (`employees.owes`), what its duties' runs made this window
- * (alarms/kendra.ts `runsFor`, every executor), its last scored test set (`agent_test_scores`) and the trace
+ * (alarms/kendra.ts `runsFor`, every executor), its last brief-gate self-test (`agent_test_scores`) and the trace
  * of its newest run. Rules are in src/shared/boss/agents/measured.mjs; a read that fails is "not read".
  */
 import type { Env } from "../env";

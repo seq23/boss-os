@@ -303,8 +303,8 @@ employees.get("/duties/drafts", async (c) => {
 });
 
 /**
- * AGENTS MEASURED (her words 11 Dec 2026): each seat's job description, outputs made against owed, last test
- * score and last run's trace. OK with 0 outputs is amber; a seat with no source data is "not read".
+ * AGENTS MEASURED (her words 11 Dec 2026): each seat's job description, outputs made against owed, last
+ * brief-gate self-test and last run's trace. OK with 0 outputs is amber; a seat with no source data is "not read".
  */
 employees.get("/measured", async (c) => {
   const seats = await measuredSeats(c.env);
@@ -312,8 +312,8 @@ employees.get("/measured", async (c) => {
 });
 
 /**
- * A scored test set, posted by scripts/ops/agent-tests/score.mjs after the shared gate (pov-gates.mjs) scored
- * it on the Mac. Every field is checked: an unknown seat, a score above its total or a malformed row is refused.
+ * A seat's brief-gate self-test (typed examples, no agent runs), posted by scripts/ops/agent-tests/score.mjs after
+ * the shared gate (pov-gates.mjs) judged it on the Mac. Every field is checked: an unknown seat, a score above its total or a malformed row is refused.
  */
 employees.post("/scores", async (c) => {
   const b = await c.req.json().catch(() => null);
