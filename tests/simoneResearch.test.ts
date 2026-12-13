@@ -27,7 +27,7 @@ let calls: Call[];
 function fakeRun(answer: { status?: number; stdout?: string; error?: Error; corpus?: unknown; transcript?: string }) {
   return (bin: string, args: string[], options: Record<string, unknown>) => {
     calls.push({ bin, args, env: options.env as Record<string, string> });
-    const out = args[args.indexOf("--out") + 1];
+    const out = args[args.indexOf("--out") + 1] ?? "";
     if (answer.corpus && args.includes("fetch")) {
       mkdirSync(join(out, "sources", "S1-AAAAAAAAAAA"), { recursive: true });
       writeFileSync(join(out, "corpus.json"), JSON.stringify(answer.corpus));
@@ -55,7 +55,7 @@ describe("research_last30days: no model, no key, no cookie (private-data-routes)
       const r = runLast30Days("standing desks", { run: fakeRun({ stdout: FOUND }), root });
       expect(r.ok).toBe(true);
     } finally { delete process.env.FAKE_TEST_API_KEY; }
-    const [{ bin, args, env }] = calls;
+    const { bin, args, env } = calls[0]!;
     expect(bin).toBe("python3");
     expect(args).toEqual(expect.arrayContaining(["-I", "--research-only", "--emit=json", "--no-browser-cookies", "keyless"]));
     expect(env.LAST30DAYS_REASONING_PROVIDER).toBe("none");
@@ -103,7 +103,7 @@ describe("video_notes: one video's captions, never frames", () => {
     expect(r).toMatchObject({ ok: true, receipt: "video_notes", url: "https://www.youtube.com/watch?v=AAAAAAAAAAA" });
     expect(String(r.transcript)).toContain("[0:01] hello");
     expect(String(r.transcript).startsWith(PAGE_TEXT_OPEN)).toBe(true);
-    const { args, env } = calls[0];
+    const { args, env } = calls[0]!;
     expect(args.slice(2, 3)).toEqual(["fetch"]);
     expect(args.join(" ")).toContain("--whisper never");
     expect(args).not.toContain("frames");
