@@ -17,6 +17,9 @@ export const vault = new Hono<{ Bindings: Env; Variables: Vars }>();
  * every table added by a migration belongs here.
  */
 const SNAPSHOT_TABLES = [
+  // Camille's contracts and grants digest (migration 0413): bidder profiles, notices, bid cards, the outbox,
+  // run and feed-call records. Losing them to a rebuild would resend or forget a lane's answers.
+  "gov_entities", "gov_items", "gov_cards", "gov_outbox", "gov_runs", "gov_feed_calls",
   // The employee work queue. On Cloudflare Queues this lived outside the database and outside the
   // snapshot; as a table it is state like any other, and work accepted but not yet run must
   // survive a rebuild rather than be silently dropped by the restore that was meant to save it.
