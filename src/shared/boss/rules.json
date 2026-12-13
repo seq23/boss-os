@@ -884,7 +884,18 @@
     "words": "going forward scooter should NEVER have to wait for me to approve anything and it can be either me OR him for all things to os@joinwestpeek (13 Dec 2026); fund deck still should need both of us!!!! that doesnt change (13 Dec 2026); u dont have to change the brand emails structure ---the way we had it is fine (13 Dec 2026)",
     "enforce": [
       {
+        "by": "code",
+        "where": "~/GitHub/west-peek-os/src/shared/work/partnerOwnership.ts",
+        "marker": "EITHER-PARTNER-APPROVES"
+      },
+      {
         "by": "model"
+      }
+    ],
+    "tests": [
+      {
+        "where": "~/GitHub/west-peek-os/tests/partnerHandOff.test.ts",
+        "marker": "either partner approves, by address or id; nobody else does, and a typed name is nobody"
       }
     ]
   },

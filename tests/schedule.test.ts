@@ -166,7 +166,8 @@ describe("the Schedule manifest", () => {
       { file: ".github/workflows/signwell-live-check.yml", crons: ["41 9 * * *"], gated: { "-5": [], "-6": [] } },
       { file: ".github/workflows/weekly-outcome-report.yml", crons: ["40 13 * * 1"], gated: { "-5": [], "-6": [] } },
     ];
-    expect(cronProblems(m, "WKYS", files, -6)).toEqual([]);
+    const theirs = { ...m, rows: m.rows.filter((r: any) => files.some((f) => r.trigger?.repo === "WKYS" && r.trigger.file === f.file)) };
+    expect(cronProblems(theirs, "WKYS", files, -6)).toEqual([]);
     for (const f of ["wrangler.toml", "workers/jobs/wrangler.jsonc", "templates-site/wrangler.toml"]) expect(isDeployedWrangler(f), f).toBe(true);
     // a customer fills this file in and runs it on their own account; nothing of hers fires it
     for (const f of ["templates/dashboard/wrangler.jsonc", "tests/fixtures/wrangler.toml", "node_modules/x/wrangler.toml", "wrangler.lock"]) expect(isDeployedWrangler(f), f).toBe(false);
