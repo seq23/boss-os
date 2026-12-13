@@ -7,20 +7,16 @@ import { row } from "./helpers";
  * row is the schedule — launchd only ticks daily and asks it (--only-if-due).
  */
 describe("duty_search_readiness_repair", () => {
-  it("is weekly on Tuesday at 22:15 Central, Danielle's, run by the queue driver", async () => {
+  it("is weekly on Wednesday at 22:15 Central (decided 13 Dec 2026), Danielle's, run by the queue driver", async () => {
     const d = await row<any>(`SELECT cadence, weekday, local_hour, local_minute, timezone, executor, employee_id, task_input, suspended, next_due_at FROM standing_duties WHERE id = 'duty_search_readiness_repair'`);
-    expect(d).toMatchObject({ cadence: "weekly", weekday: 2, local_hour: 22, local_minute: 15, timezone: "America/Chicago", executor: "local_job", employee_id: "emp_repo", suspended: 0 });
+    expect(d).toMatchObject({ cadence: "weekly", weekday: 3, local_hour: 22, local_minute: 15, timezone: "America/Chicago", executor: "local_job", employee_id: "emp_repo", suspended: 0 });
     expect(JSON.parse(d.task_input).local_job).toBe("search-readiness-fix.sh");
-    // Re-seeded by 0373 in the same statement as the new time: the next Tuesday, 22:15 CST (04:15 UTC Wednesday), within a week.
-    expect(new Date(d.next_due_at).getUTCHours() * 60 + new Date(d.next_due_at).getUTCMinutes()).toBe(4 * 60 + 15);
+    // 0414 writes wall-clock columns only (validate:duty-clock); clockRepair moves next_due_at at runtime.
     expect(d.next_due_at).toBeGreaterThan(Date.now());
-    expect(d.next_due_at - Date.now()).toBeLessThan(8 * 24 * 3_600_000);
-    expect(new Date(d.next_due_at).getUTCDay()).toBe(3);
   });
-  it("leaves the Thursday Ahrefs pass on Thursday", async () => {
+  it("consolidates the Ahrefs pass onto Wednesday night too (decided 13 Dec 2026)", async () => {
     const a = await row<any>(`SELECT cadence, weekday, local_hour, local_minute, next_due_at FROM standing_duties WHERE id = 'duty_site_audit_repair'`);
-    expect(a).toMatchObject({ weekday: 4, local_hour: 22, local_minute: 15 }); // Thursday night (the Mac's day)
-    expect(new Date(a.next_due_at).getUTCHours()).toBe(4);
-    expect(new Date(a.next_due_at).getUTCDay()).toBe(5);
+    expect(a).toMatchObject({ cadence: "weekly", weekday: 3, local_hour: 22, local_minute: 15 }); // Wednesday night (decided 13 Dec 2026)
+    expect(a.next_due_at).toBeGreaterThan(Date.now());
   });
 });

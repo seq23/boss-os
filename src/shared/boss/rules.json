@@ -1275,6 +1275,23 @@
      "by": "model"
     }
    ]
+  },
+  {
+   "id": "maintenance-cadence",
+   "checkpoint": "always",
+   "rule": "Background maintenance cadence (decided 13 Dec 2026): her direct asks and active builders run immediately every day; Boss OS auto-opened repo-change repairs run Mon & Thu only (max 3 builds/day, max 2 attempts/card, low Codex reasoning, Gemini Carbon with 30% weekly reserve floor); Search Readiness and Ahrefs site-audit auto-fixers run Wednesday night only (serial, 1 round max, stop immediately on usage limit); lessons-adopt runs Saturday 05:00 Central only (max 2 PRs/run). Never run background maintenance bursts across days or raise these caps without her yes.",
+   "words": "execute the 4 cadence cuts and lock all 3 layers and land and let it be known this was decided dec 13 (13 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "file": "scripts/ops/repo-change.mjs"
+    },
+    {
+     "by": "code",
+     "file": "scripts/ops/search-readiness-fix.sh"
+    }
+   ],
+   "history": ["13 Dec 2026: frozen weekly cadence after Antigravity (60% in 21h) and Codex (100% in 38.5h) quota audits."]
   }
  ],
  "homes": {

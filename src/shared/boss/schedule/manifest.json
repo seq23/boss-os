@@ -6,19 +6,19 @@
   },
   "tags": {
     "sv": {
-      "label": "Spry Ventures · brokerage",
+      "label": "Spry Ventures \u00b7 brokerage",
       "color": "#2d4f7c"
     },
     "wf": {
-      "label": "West Peek Ventures · fund",
+      "label": "West Peek Ventures \u00b7 fund",
       "color": "#6a3d8a"
     },
     "wc": {
-      "label": "West Peek · community",
+      "label": "West Peek \u00b7 community",
       "color": "#8a3d5c"
     },
     "sl": {
-      "label": "Spry Labs · side businesses",
+      "label": "Spry Labs \u00b7 side businesses",
       "color": "#2f5d50"
     },
     "t2r": {
@@ -34,7 +34,7 @@
       "color": "#3d6a8a"
     },
     "me": {
-      "label": "You · personal",
+      "label": "You \u00b7 personal",
       "color": "#555555"
     }
   },
@@ -150,15 +150,6 @@
           ]
         },
         {
-          "time": "22:15",
-          "tag": "sl",
-          "text": "Fixes the gaps Monday's search audit found, and leaves each fix ready for the hand read",
-          "emails": false,
-          "refs": [
-            "search-readiness-repair"
-          ]
-        },
-        {
           "time": "7:30",
           "tag": "wf",
           "text": "Pre-seed watch: new pre-seed companies worth knowing",
@@ -210,7 +201,7 @@
           ]
         },
         {
-          "time": "7:00–8:00",
+          "time": "7:00\u20138:00",
           "tag": "sl",
           "text": "Six side businesses each work out their weekly results: A Player Mode, Creator Network, the Spry Labs site, Local Guides, ApprovalPrep, Dream Wedding (Citation Velocity moved to Tuesday)",
           "emails": false,
@@ -224,7 +215,7 @@
           ]
         },
         {
-          "time": "10:00–10:30",
+          "time": "10:00\u201310:30",
           "tag": "sl",
           "text": "Sites fix their own small problems (Dream Wedding, backlink network, P&P, westpeek)",
           "emails": false,
@@ -279,6 +270,24 @@
           "refs": [
             "howweknow-food"
           ]
+        },
+        {
+          "time": "22:15",
+          "tag": "sl",
+          "text": "Fixes the gaps Monday's search audit found, and leaves each fix ready for the hand read",
+          "emails": false,
+          "refs": [
+            "search-readiness-repair"
+          ]
+        },
+        {
+          "time": "22:15",
+          "tag": "sl",
+          "text": "Ahrefs audit: crawls each site, fixes problems at the source",
+          "emails": true,
+          "refs": [
+            "site-audit-repair"
+          ]
         }
       ]
     },
@@ -287,7 +296,7 @@
       "label": "Thursday",
       "items": [
         {
-          "time": "7:00–8:00",
+          "time": "7:00\u20138:00",
           "tag": "sl",
           "text": "Checks which outside sites link to How We Know, Time-2-Read, Dream Wedding and westpeek, one every 20 min",
           "emails": false,
@@ -323,15 +332,6 @@
           "emails": true,
           "refs": [
             "seller-hunt"
-          ]
-        },
-        {
-          "time": "22:15",
-          "tag": "sl",
-          "text": "Ahrefs audit: crawls each site, fixes problems at the source",
-          "emails": true,
-          "refs": [
-            "site-audit-repair"
           ]
         }
       ]
@@ -410,7 +410,7 @@
       "label": "Saturday",
       "items": [
         {
-          "time": "4:00–8:00",
+          "time": "4:00\u20138:00",
           "tag": "sl",
           "text": "Weekly upkeep for the side businesses, 15 min apart: ApprovalPrep's own weekly checks (Search Console results, Pinterest visits, the page refresh queue) and Dream Wedding's Pinterest refill",
           "emails": false,
@@ -563,151 +563,1186 @@
     "west-peek-os": "West Peek OS"
   },
   "workerJobs": {
-    "agent": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Snapshot, sync and queued work sources"}, "handled": {"count": "unavailable", "evidence": "Per-item coverage receipt"}},
-    "agent-poll": {"owner": "Kendra", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Seat-eligible work"}, "handled": {"count": "unavailable", "evidence": "Per-item Mac poll receipts"}},
-    "ai-search-week": {"owner": "Toni", "kind": "plumbing"},
-    "agent-search-guard": {"owner": "Toni", "kind": "plumbing"},
-    "skill-check": {"owner": "Zora", "kind": "plumbing"},
-    "claude-scout": {"owner": "Zora", "kind": "plumbing"},
-    "skills-quarterly": {"owner": "Zora", "kind": "plumbing"},
-    "lessons-adopt": {"owner": "Zora", "kind": "plumbing"},
-    "ai-visibility": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "AI visibility search sources"}, "handled": {"count": "unavailable", "evidence": "Per-query review receipt"}},
-    "archive-audit": {"owner": "Zora", "kind": "plumbing"},
-    "boss-duty-clock": {"owner": "Simone", "kind": "plumbing", "call": "runBossDutyClock", "schedule": "boss-os-mail-alarm"},
-    "boss-duties": {"owner": "Simone", "kind": "plumbing", "call": "runBossDuties"},
-    "boss-nightly": {"owner": "Simone", "kind": "plumbing", "call": "runBossNightly"},
-    "boss-os-mail-alarm": {"owner": "Simone", "kind": "plumbing"},
-    "boss-os-wrangler-toml": {"owner": "Kendra", "kind": "plumbing"},
-    "briefing-recovery": {"owner": "Camille", "kind": "plumbing", "call": "ensureTodaysBriefing", "schedule": "boss-os-mail-alarm"},
-    "boss-reaper": {"owner": "Simone", "kind": "plumbing", "call": "runBossReaper", "schedule": "boss-os-mail-alarm"},
-    "brains-cohesion": {"owner": "Zora", "kind": "plumbing", "call": "runBrainsCohesion"},
-    "brains-pull": {"owner": "Zora", "kind": "plumbing"},
-    "brokerage-sourcing": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
-    "buyer-hunt": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Open sell orders"}, "handled": {"count": "unavailable", "evidence": "Buyer search receipts"}},
-    "capital-chain": {"owner": "Monique", "kind": "plumbing", "label": "com.seq.boss-capital", "schedule": "inbound-supply"},
-    "capital-resume": {"owner": "Monique", "kind": "plumbing"},
-    "catchups": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Contact conversations"}, "handled": {"count": "unavailable", "evidence": "Per-conversation catch-up receipt"}},
-    "chatgpt-searches": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Buyer questions due on the search schedule"}, "handled": {"count": "unavailable", "evidence": "Captured search receipts per question"}},
-    "whats-broken-night": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Stuck PRs and failing default-branch checks"}, "handled": {"count": "unavailable", "evidence": "Night records (prs.tsv) and the sweep verdict"}},
-    "whats-broken-list": {"owner": "Danielle", "kind": "plumbing"},
-    "cloud-clock": {"owner": "Kendra", "kind": "plumbing", "call": "runBossCloudClock", "schedule": "boss-os-mail-alarm"},
-    "open-loops-owners": {"owner": "Zora", "kind": "reads-meaning", "source": {"count": "existing", "evidence": "Open Loops open rows (OUTPUT rows checked)"}, "handled": {"count": "existing", "evidence": "OWNERS line: named, no seat fits, not read"}},
-    "where-map": {"owner": "Zora", "kind": "plumbing"},
-    "cohesion": {"owner": "Zora", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Brain and skill rules"}, "handled": {"count": "unavailable", "evidence": "Per-rule cohesion receipts"}},
-    "credentials": {"owner": "Kendra", "kind": "plumbing"},
-    "ai-keys-check": {"owner": "Toni", "kind": "plumbing"},
-    "crossmatch": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "LP and buyer lists"}, "handled": {"count": "unavailable", "evidence": "Per-contact comparison receipt"}},
-    "deal-grid": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "existing", "evidence": "Brokerage inbox and sent"}, "handled": {"count": "existing", "evidence": "Deals grid coverage check"}},
-    "dev-housekeeping": {"owner": "Kendra", "kind": "plumbing"},
-    "disk-sweep": {"owner": "Kendra", "kind": "plumbing"},
-    "drive-backup": {"owner": "Kendra", "kind": "plumbing"},
-    "eightraise-budget": {"owner": "Monique", "kind": "plumbing"},
-    "eightraise-daily": {"owner": "Monique", "kind": "plumbing", "call": "runBossEightraise"},
-    "model-usage-weekly": {"owner": "Toni", "kind": "plumbing", "call": "runBossModelUsage"},
-    "errand-reminders": {"owner": "Simone", "kind": "plumbing"},
-    "exec-intel": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
-    "filing-research": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Open sell orders"}, "handled": {"count": "unavailable", "evidence": "Company filing search receipts"}},
-    "grid-watch": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Open system items"}, "handled": {"count": "unavailable", "evidence": "Per-item dispatch-or-hold receipt"}},
-    "growth-director": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "existing", "evidence": "Noelle source reads"}, "handled": {"count": "existing", "evidence": "Noelle operating report"}},
-    "growth-director-watch": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
-    "growth-scoreboard": {"owner": "Noelle", "kind": "plumbing"},
-    "gov-digest": {"owner": "Camille", "kind": "plumbing", "call": "runGovDigest"},
-    "hicks-quarterly-update": {"owner": "Camille", "kind": "plumbing", "call": "runHicksUpdate"},
-    "housekeeping": {"owner": "Kendra", "kind": "plumbing"},
-    "howweknow-backfill": {"owner": "Noelle", "kind": "plumbing"},
-    "howweknow-batch": {"owner": "Noelle", "kind": "plumbing"},
-    "howweknow-batch-resume": {"owner": "Noelle", "kind": "plumbing"},
-    "howweknow-food": {"owner": "Noelle", "kind": "plumbing"},
-    "howweknow-food-resume": {"owner": "Noelle", "kind": "plumbing"},
-    "howweknow-nightquit": {"owner": "Noelle", "kind": "plumbing"},
-    "hunt-ondemand": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Requested hunts"}, "handled": {"count": "unavailable", "evidence": "Per-request search receipt"}},
-    "inbound-supply": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Brokerage inbox and sent"}, "handled": {"count": "unavailable", "evidence": "Per-message scan receipt"}},
-    "interest-nudge": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Open brokerage interest"}, "handled": {"count": "unavailable", "evidence": "Per-interest follow-up check receipt"}},
-    "invitations": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Calendar and mail invitation sources"}, "handled": {"count": "unavailable", "evidence": "Per-invitation source coverage receipt"}},
-    "kdp-publish": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Titles approved for publication"}, "handled": {"count": "unavailable", "evidence": "Per-title publication decision receipt"}},
-    "kdp-surface": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "KDP mail"}, "handled": {"count": "unavailable", "evidence": "Per-message KDP receipt"}},
-    "kendra-checks": {"owner": "Kendra", "kind": "plumbing", "call": "runBossKendra"},
-    "landing-times": {"owner": "Danielle", "kind": "plumbing"},
-    "ledger-hunt": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "New brokerage interest rows"}, "handled": {"count": "unavailable", "evidence": "Hunt checkpoint"}},
-    "link-prospects": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
-    "business-loop-wkys": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
-    "business-loop-time-2-read": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
-    "business-loop-industry-guides": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
-    "business-loop-youtube": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
-    "business-loop-kdp": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Grid sites, leads and scorecard readers"}, "handled": {"count": "unavailable", "evidence": "Morning sections businesses and business_status"}},
-    "legal-watch": {"owner": "Constance", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "The risk brain's rule rows"}, "handled": {"count": "unavailable", "evidence": "Counts table, Open Loops rows per area"}},
-    "life-review": {"owner": "Imani", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her calendars and personal mail headers"}, "handled": {"count": "unavailable", "evidence": "Morning section life_review"}},
-    "hours-measure": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Her typed Claude Code messages"}, "handled": {"count": "unavailable", "evidence": "Morning section hours"}},
-    "rest-guard": {"owner": "Imani", "kind": "plumbing"},
-    "inbox-tidy": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Inbox threads"}, "handled": {"count": "unavailable", "evidence": "Per-day archive ledger"}},
-    "lp-daily": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "LP reply threads"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
-    "lp8-drip": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Reply threads eligible for suppression"}, "handled": {"count": "unavailable", "evidence": "Per-reply read receipt"}},
-    "mac-cleanup": {"owner": "Kendra", "kind": "plumbing"},
-    "red-jobs": {"owner": "Kendra", "kind": "plumbing"},
-    "mac-snapshot": {"owner": "Kendra", "kind": "plumbing"},
-    "mail-alarm": {"owner": "Simone", "kind": "plumbing", "call": "runMailAlarm", "schedule": "boss-os-mail-alarm"},
-    "mail-tail": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Job mail"}, "handled": {"count": "unavailable", "evidence": "Per-message dispatch receipt"}},
-    "mailbox-sweep": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Mailbox sweep source"}, "handled": {"count": "unavailable", "evidence": "Per-thread sweep receipt"}},
-    "meeting-prep": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Upcoming calendar appointments"}, "handled": {"count": "unavailable", "evidence": "Per-event business-prep receipt"}},
-    "morning-catchup": {"owner": "Simone", "kind": "plumbing"},
-    "network": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Brokerage contact mail"}, "handled": {"count": "unavailable", "evidence": "Per-message contact receipt"}},
-    "oneshot.hwk-money": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.oneshot.hwk-money", "oneShot": true},
-    "open-loops-daily": {"owner": "Zora", "kind": "plumbing", "call": "runBossOpenLoops"},
-    "decided-daily": {"owner": "Simone", "kind": "plumbing", "call": "runBossDecided"},
-    "outreach-tick": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Incoming outreach replies"}, "handled": {"count": "unavailable", "evidence": "Per-reply classification receipt"}, "call": "runBossOutreach"},
-    "outside-locks": {"owner": "Toni", "kind": "reads-meaning", "freeReader": true, "source": {"count": "mail-listed", "state": "outside-locks", "evidence": "External account notices listed in both mailboxes"}, "handled": {"count": "mail-handled", "state": "outside-locks", "evidence": "Per-message lock classification receipt"}},
-    "owner-mail-watch": {"owner": "Simone", "kind": "plumbing"},
-    "pbs-chat-redteam-once": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-chat-redteam-once", "oneShot": true},
-    "pbs-fill-start-11pm-once": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-fill-start-11pm-once", "oneShot": true},
-    "pbs-fill-start-once": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-fill-start-once", "oneShot": true},
-    "pbs-fill-pace": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-fill-pace"},
-    "pbs-library-fill": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Peace Be Still audio library inputs"}, "handled": {"count": "unavailable", "evidence": "Per-input review receipt"}},
-    "pbs-mfy-soak-once": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.pbs-mfy-soak-once", "oneShot": true},
-    "people-worth-a-call": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Contact conversations"}, "handled": {"count": "unavailable", "evidence": "Per-conversation read receipt"}},
-    "plc-reenable": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.plc-reenable", "oneShot": true},
-    "pnp-corporate-outreach": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "existing", "evidence": "Campaign intake"}, "handled": {"count": "existing", "evidence": "Receiving mailbox verification"}},
-    "pnp-fb-groups": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Facebook groups she is in and their rules"}, "handled": {"count": "unavailable", "evidence": "Every post with its link in ~/.boss-os/pnp-groups/posts.jsonl"}},
-    "pnp-marketplace": {"owner": "Camille", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Marketplace listings"}, "handled": {"count": "unavailable", "evidence": "Per-listing review receipts"}},
-    "pnp-photo-ask": {"owner": "Camille", "kind": "plumbing"},
-    "post-land-check": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Landed pull requests with due outcomes"}, "handled": {"count": "unavailable", "evidence": "Per-outcome proof receipts"}},
-    "pr-watch": {"owner": "Danielle", "kind": "plumbing"},
-    "practice-week": {"owner": "Imani", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
-    "preseed-watch": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Source Workspace mailbox"}, "handled": {"count": "unavailable", "evidence": "Per-message pre-seed receipt"}},
-    "properties": {"owner": "Danielle", "kind": "plumbing"},
-    "property-gsc": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "properties", "reader": "gsc"}, "handled": {"count": "property-read", "reader": "gsc"}},
-    "property-uptime": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "properties", "reader": "uptime"}, "handled": {"count": "property-read", "reader": "uptime"}},
-    "prospect-discovery": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Source prospect records"}, "handled": {"count": "unavailable", "evidence": "Per-prospect read receipt"}},
-    "prospects": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Prospect threads"}, "handled": {"count": "unavailable", "evidence": "Per-thread read receipt"}},
-    "quality-read": {"owner": "Kendra", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
-    "repo-change": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Queued repository changes"}, "handled": {"count": "unavailable", "evidence": "End-to-end triage receipts"}},
-    "restore-drill": {"owner": "Kendra", "kind": "plumbing"},
-    "resume-paused": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.resume-paused"},
-    "review-574": {"owner": "Kendra", "kind": "plumbing", "label": "com.seq.review-574", "oneShot": true},
-    "risk-watch": {"owner": "Toni", "kind": "reads-meaning", "freeReader": true, "source": {"count": "mail-listed", "state": "risk-watch", "evidence": "Billing and payment mail listed in both mailboxes"}, "handled": {"count": "mail-handled", "state": "risk-watch", "evidence": "Per-message billing classification receipt"}},
-    "runtime-sync": {"owner": "Kendra", "kind": "plumbing"},
-    "scooter-sheet": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Tracker replies"}, "handled": {"count": "unavailable", "evidence": "Per-reply outcome receipt"}},
-    "scorecard": {"owner": "Kendra", "kind": "plumbing"},
-    "scorecard-sweep": {"owner": "Kendra", "kind": "plumbing"},
-    "search-readiness-repair": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Search Readiness audit findings"}, "handled": {"count": "unavailable", "evidence": "Per-finding triage receipts"}},
-    "seller-hunt": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Open buy orders"}, "handled": {"count": "unavailable", "evidence": "Seller search receipts"}},
-    "shorts-arm": {"owner": "Noelle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "How We Know Shorts queue"}, "handled": {"count": "unavailable", "evidence": "Per-short review receipt"}},
-    "simone-cloud-fallback": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Simone work queued while the Mac is offline"}, "handled": {"count": "unavailable", "evidence": "Per-message fallback receipt"}, "call": "routeSimoneWhenMacIsDown", "schedule": "boss-os-mail-alarm"},
-    "simone-commands": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Owner commands"}, "handled": {"count": "unavailable", "evidence": "Per-command handling receipt"}},
-    "site-audit-repair": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Ahrefs audit findings"}, "handled": {"count": "unavailable", "evidence": "Per-finding triage receipts"}},
-    "sites-audit": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "sites"}, "handled": {"count": "site-audit"}},
-    "slot-catchup": {"owner": "Simone", "kind": "plumbing"},
-    "spry-weekly": {"owner": "Noelle", "kind": "plumbing"},
-    "sr-resume": {"owner": "Danielle", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Unfinished Search Readiness work"}, "handled": {"count": "unavailable", "evidence": "Per-finding resume receipts"}},
-    "succession-book": {"owner": "Zora", "kind": "plumbing"},
-    "t2r-groups": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Institution source pages"}, "handled": {"count": "unavailable", "evidence": "Per-page read receipt"}},
-    "t2r-numbers": {"owner": "Noelle", "kind": "plumbing"},
-    "task-drain": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Routable tasks"}, "handled": {"count": "unavailable", "evidence": "Per-task terminal routing receipt"}, "call": "drainBossTasks"},
-    "token-report": {"owner": "Danielle", "kind": "plumbing"},
-    "tool-scout": {"owner": "Kendra", "kind": "reads-meaning", "source": {"count": "duty-input"}, "handled": {"count": "duty-handled"}},
-    "tz-watch": {"owner": "Kendra", "kind": "plumbing"},
-    "waiting-on": {"owner": "Zora", "kind": "plumbing"},
-    "your-day": {"owner": "Simone", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "Morning source sections"}, "handled": {"count": "unavailable", "evidence": "Per-section coverage receipt"}},
-    "youtube-comment-watch": {"owner": "Monique", "kind": "reads-meaning", "source": {"count": "unavailable", "evidence": "YouTube comments"}, "handled": {"count": "unavailable", "evidence": "How We Know per-comment read receipt"}}
+    "agent": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Snapshot, sync and queued work sources"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-item coverage receipt"
+      }
+    },
+    "agent-poll": {
+      "owner": "Kendra",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Seat-eligible work"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-item Mac poll receipts"
+      }
+    },
+    "ai-search-week": {
+      "owner": "Toni",
+      "kind": "plumbing"
+    },
+    "agent-search-guard": {
+      "owner": "Toni",
+      "kind": "plumbing"
+    },
+    "skill-check": {
+      "owner": "Zora",
+      "kind": "plumbing"
+    },
+    "claude-scout": {
+      "owner": "Zora",
+      "kind": "plumbing"
+    },
+    "skills-quarterly": {
+      "owner": "Zora",
+      "kind": "plumbing"
+    },
+    "lessons-adopt": {
+      "owner": "Zora",
+      "kind": "plumbing"
+    },
+    "ai-visibility": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "AI visibility search sources"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-query review receipt"
+      }
+    },
+    "archive-audit": {
+      "owner": "Zora",
+      "kind": "plumbing"
+    },
+    "boss-duty-clock": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "runBossDutyClock",
+      "schedule": "boss-os-mail-alarm"
+    },
+    "boss-duties": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "runBossDuties"
+    },
+    "boss-nightly": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "runBossNightly"
+    },
+    "boss-os-mail-alarm": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
+    "boss-os-wrangler-toml": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "briefing-recovery": {
+      "owner": "Camille",
+      "kind": "plumbing",
+      "call": "ensureTodaysBriefing",
+      "schedule": "boss-os-mail-alarm"
+    },
+    "boss-reaper": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "runBossReaper",
+      "schedule": "boss-os-mail-alarm"
+    },
+    "brains-cohesion": {
+      "owner": "Zora",
+      "kind": "plumbing",
+      "call": "runBrainsCohesion"
+    },
+    "brains-pull": {
+      "owner": "Zora",
+      "kind": "plumbing"
+    },
+    "brokerage-sourcing": {
+      "owner": "Camille",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "duty-input"
+      },
+      "handled": {
+        "count": "duty-handled"
+      }
+    },
+    "buyer-hunt": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Open sell orders"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Buyer search receipts"
+      }
+    },
+    "capital-chain": {
+      "owner": "Monique",
+      "kind": "plumbing",
+      "label": "com.seq.boss-capital",
+      "schedule": "inbound-supply"
+    },
+    "capital-resume": {
+      "owner": "Monique",
+      "kind": "plumbing"
+    },
+    "catchups": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Contact conversations"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-conversation catch-up receipt"
+      }
+    },
+    "chatgpt-searches": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Buyer questions due on the search schedule"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Captured search receipts per question"
+      }
+    },
+    "whats-broken-night": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Stuck PRs and failing default-branch checks"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Night records (prs.tsv) and the sweep verdict"
+      }
+    },
+    "whats-broken-list": {
+      "owner": "Danielle",
+      "kind": "plumbing"
+    },
+    "cloud-clock": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "call": "runBossCloudClock",
+      "schedule": "boss-os-mail-alarm"
+    },
+    "open-loops-owners": {
+      "owner": "Zora",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "existing",
+        "evidence": "Open Loops open rows (OUTPUT rows checked)"
+      },
+      "handled": {
+        "count": "existing",
+        "evidence": "OWNERS line: named, no seat fits, not read"
+      }
+    },
+    "where-map": {
+      "owner": "Zora",
+      "kind": "plumbing"
+    },
+    "cohesion": {
+      "owner": "Zora",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Brain and skill rules"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-rule cohesion receipts"
+      }
+    },
+    "credentials": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "ai-keys-check": {
+      "owner": "Toni",
+      "kind": "plumbing"
+    },
+    "crossmatch": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "LP and buyer lists"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-contact comparison receipt"
+      }
+    },
+    "deal-grid": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "existing",
+        "evidence": "Brokerage inbox and sent"
+      },
+      "handled": {
+        "count": "existing",
+        "evidence": "Deals grid coverage check"
+      }
+    },
+    "dev-housekeeping": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "disk-sweep": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "drive-backup": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "eightraise-budget": {
+      "owner": "Monique",
+      "kind": "plumbing"
+    },
+    "eightraise-daily": {
+      "owner": "Monique",
+      "kind": "plumbing",
+      "call": "runBossEightraise"
+    },
+    "model-usage-weekly": {
+      "owner": "Toni",
+      "kind": "plumbing",
+      "call": "runBossModelUsage"
+    },
+    "errand-reminders": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
+    "exec-intel": {
+      "owner": "Camille",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "duty-input"
+      },
+      "handled": {
+        "count": "duty-handled"
+      }
+    },
+    "filing-research": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Open sell orders"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Company filing search receipts"
+      }
+    },
+    "grid-watch": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Open system items"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-item dispatch-or-hold receipt"
+      }
+    },
+    "growth-director": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "existing",
+        "evidence": "Noelle source reads"
+      },
+      "handled": {
+        "count": "existing",
+        "evidence": "Noelle operating report"
+      }
+    },
+    "growth-director-watch": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "duty-input"
+      },
+      "handled": {
+        "count": "duty-handled"
+      }
+    },
+    "growth-scoreboard": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
+    "gov-digest": {
+      "owner": "Camille",
+      "kind": "plumbing",
+      "call": "runGovDigest"
+    },
+    "hicks-quarterly-update": {
+      "owner": "Camille",
+      "kind": "plumbing",
+      "call": "runHicksUpdate"
+    },
+    "housekeeping": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "howweknow-backfill": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
+    "howweknow-batch": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
+    "howweknow-batch-resume": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
+    "howweknow-food": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
+    "howweknow-food-resume": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
+    "howweknow-nightquit": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
+    "hunt-ondemand": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Requested hunts"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-request search receipt"
+      }
+    },
+    "inbound-supply": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Brokerage inbox and sent"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-message scan receipt"
+      }
+    },
+    "interest-nudge": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Open brokerage interest"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-interest follow-up check receipt"
+      }
+    },
+    "invitations": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Calendar and mail invitation sources"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-invitation source coverage receipt"
+      }
+    },
+    "kdp-publish": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Titles approved for publication"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-title publication decision receipt"
+      }
+    },
+    "kdp-surface": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "KDP mail"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-message KDP receipt"
+      }
+    },
+    "kendra-checks": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "call": "runBossKendra"
+    },
+    "landing-times": {
+      "owner": "Danielle",
+      "kind": "plumbing"
+    },
+    "ledger-hunt": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "New brokerage interest rows"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Hunt checkpoint"
+      }
+    },
+    "link-prospects": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "duty-input"
+      },
+      "handled": {
+        "count": "duty-handled"
+      }
+    },
+    "business-loop-wkys": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Grid sites, leads and scorecard readers"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Morning sections businesses and business_status"
+      }
+    },
+    "business-loop-time-2-read": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Grid sites, leads and scorecard readers"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Morning sections businesses and business_status"
+      }
+    },
+    "business-loop-industry-guides": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Grid sites, leads and scorecard readers"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Morning sections businesses and business_status"
+      }
+    },
+    "business-loop-youtube": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Grid sites, leads and scorecard readers"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Morning sections businesses and business_status"
+      }
+    },
+    "business-loop-kdp": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Grid sites, leads and scorecard readers"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Morning sections businesses and business_status"
+      }
+    },
+    "legal-watch": {
+      "owner": "Constance",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "The risk brain's rule rows"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Counts table, Open Loops rows per area"
+      }
+    },
+    "life-review": {
+      "owner": "Imani",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Her calendars and personal mail headers"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Morning section life_review"
+      }
+    },
+    "hours-measure": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Her typed Claude Code messages"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Morning section hours"
+      }
+    },
+    "rest-guard": {
+      "owner": "Imani",
+      "kind": "plumbing"
+    },
+    "inbox-tidy": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Inbox threads"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-day archive ledger"
+      }
+    },
+    "lp-daily": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "LP reply threads"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-reply read receipt"
+      }
+    },
+    "lp8-drip": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Reply threads eligible for suppression"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-reply read receipt"
+      }
+    },
+    "mac-cleanup": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "red-jobs": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "mac-snapshot": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "mail-alarm": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "runMailAlarm",
+      "schedule": "boss-os-mail-alarm"
+    },
+    "mail-tail": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Job mail"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-message dispatch receipt"
+      }
+    },
+    "mailbox-sweep": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Mailbox sweep source"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-thread sweep receipt"
+      }
+    },
+    "meeting-prep": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Upcoming calendar appointments"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-event business-prep receipt"
+      }
+    },
+    "morning-catchup": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
+    "network": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Brokerage contact mail"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-message contact receipt"
+      }
+    },
+    "oneshot.hwk-money": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.oneshot.hwk-money",
+      "oneShot": true
+    },
+    "open-loops-daily": {
+      "owner": "Zora",
+      "kind": "plumbing",
+      "call": "runBossOpenLoops"
+    },
+    "decided-daily": {
+      "owner": "Simone",
+      "kind": "plumbing",
+      "call": "runBossDecided"
+    },
+    "outreach-tick": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Incoming outreach replies"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-reply classification receipt"
+      },
+      "call": "runBossOutreach"
+    },
+    "outside-locks": {
+      "owner": "Toni",
+      "kind": "reads-meaning",
+      "freeReader": true,
+      "source": {
+        "count": "mail-listed",
+        "state": "outside-locks",
+        "evidence": "External account notices listed in both mailboxes"
+      },
+      "handled": {
+        "count": "mail-handled",
+        "state": "outside-locks",
+        "evidence": "Per-message lock classification receipt"
+      }
+    },
+    "owner-mail-watch": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
+    "pbs-chat-redteam-once": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.pbs-chat-redteam-once",
+      "oneShot": true
+    },
+    "pbs-fill-start-11pm-once": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.pbs-fill-start-11pm-once",
+      "oneShot": true
+    },
+    "pbs-fill-start-once": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.pbs-fill-start-once",
+      "oneShot": true
+    },
+    "pbs-fill-pace": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.pbs-fill-pace"
+    },
+    "pbs-library-fill": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Peace Be Still audio library inputs"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-input review receipt"
+      }
+    },
+    "pbs-mfy-soak-once": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.pbs-mfy-soak-once",
+      "oneShot": true
+    },
+    "people-worth-a-call": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Contact conversations"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-conversation read receipt"
+      }
+    },
+    "plc-reenable": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.plc-reenable",
+      "oneShot": true
+    },
+    "pnp-corporate-outreach": {
+      "owner": "Camille",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "existing",
+        "evidence": "Campaign intake"
+      },
+      "handled": {
+        "count": "existing",
+        "evidence": "Receiving mailbox verification"
+      }
+    },
+    "pnp-fb-groups": {
+      "owner": "Camille",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Facebook groups she is in and their rules"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Every post with its link in ~/.boss-os/pnp-groups/posts.jsonl"
+      }
+    },
+    "pnp-marketplace": {
+      "owner": "Camille",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Marketplace listings"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-listing review receipts"
+      }
+    },
+    "pnp-photo-ask": {
+      "owner": "Camille",
+      "kind": "plumbing"
+    },
+    "post-land-check": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Landed pull requests with due outcomes"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-outcome proof receipts"
+      }
+    },
+    "pr-watch": {
+      "owner": "Danielle",
+      "kind": "plumbing"
+    },
+    "practice-week": {
+      "owner": "Imani",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "duty-input"
+      },
+      "handled": {
+        "count": "duty-handled"
+      }
+    },
+    "preseed-watch": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Source Workspace mailbox"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-message pre-seed receipt"
+      }
+    },
+    "properties": {
+      "owner": "Danielle",
+      "kind": "plumbing"
+    },
+    "property-gsc": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "properties",
+        "reader": "gsc"
+      },
+      "handled": {
+        "count": "property-read",
+        "reader": "gsc"
+      }
+    },
+    "property-uptime": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "properties",
+        "reader": "uptime"
+      },
+      "handled": {
+        "count": "property-read",
+        "reader": "uptime"
+      }
+    },
+    "prospect-discovery": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Source prospect records"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-prospect read receipt"
+      }
+    },
+    "prospects": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Prospect threads"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-thread read receipt"
+      }
+    },
+    "quality-read": {
+      "owner": "Kendra",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "duty-input"
+      },
+      "handled": {
+        "count": "duty-handled"
+      }
+    },
+    "repo-change": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Queued repository changes"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "End-to-end triage receipts"
+      }
+    },
+    "restore-drill": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "resume-paused": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.resume-paused"
+    },
+    "review-574": {
+      "owner": "Kendra",
+      "kind": "plumbing",
+      "label": "com.seq.review-574",
+      "oneShot": true
+    },
+    "risk-watch": {
+      "owner": "Toni",
+      "kind": "reads-meaning",
+      "freeReader": true,
+      "source": {
+        "count": "mail-listed",
+        "state": "risk-watch",
+        "evidence": "Billing and payment mail listed in both mailboxes"
+      },
+      "handled": {
+        "count": "mail-handled",
+        "state": "risk-watch",
+        "evidence": "Per-message billing classification receipt"
+      }
+    },
+    "runtime-sync": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "scooter-sheet": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Tracker replies"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-reply outcome receipt"
+      }
+    },
+    "scorecard": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "scorecard-sweep": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "search-readiness-repair": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Search Readiness audit findings"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-finding triage receipts"
+      }
+    },
+    "seller-hunt": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Open buy orders"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Seller search receipts"
+      }
+    },
+    "shorts-arm": {
+      "owner": "Noelle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "How We Know Shorts queue"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-short review receipt"
+      }
+    },
+    "simone-cloud-fallback": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Simone work queued while the Mac is offline"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-message fallback receipt"
+      },
+      "call": "routeSimoneWhenMacIsDown",
+      "schedule": "boss-os-mail-alarm"
+    },
+    "simone-commands": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Owner commands"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-command handling receipt"
+      }
+    },
+    "site-audit-repair": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Ahrefs audit findings"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-finding triage receipts"
+      }
+    },
+    "sites-audit": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "sites"
+      },
+      "handled": {
+        "count": "site-audit"
+      }
+    },
+    "slot-catchup": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
+    "spry-weekly": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
+    "sr-resume": {
+      "owner": "Danielle",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Unfinished Search Readiness work"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-finding resume receipts"
+      }
+    },
+    "succession-book": {
+      "owner": "Zora",
+      "kind": "plumbing"
+    },
+    "t2r-groups": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Institution source pages"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-page read receipt"
+      }
+    },
+    "t2r-numbers": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
+    "task-drain": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Routable tasks"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-task terminal routing receipt"
+      },
+      "call": "drainBossTasks"
+    },
+    "token-report": {
+      "owner": "Danielle",
+      "kind": "plumbing"
+    },
+    "tool-scout": {
+      "owner": "Kendra",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "duty-input"
+      },
+      "handled": {
+        "count": "duty-handled"
+      }
+    },
+    "tz-watch": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "waiting-on": {
+      "owner": "Zora",
+      "kind": "plumbing"
+    },
+    "your-day": {
+      "owner": "Simone",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "Morning source sections"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "Per-section coverage receipt"
+      }
+    },
+    "youtube-comment-watch": {
+      "owner": "Monique",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "unavailable",
+        "evidence": "YouTube comments"
+      },
+      "handled": {
+        "count": "unavailable",
+        "evidence": "How We Know per-comment read receipt"
+      }
+    }
   },
   "rows": [
     {
@@ -1431,7 +2466,7 @@
     {
       "id": "boss-os-mail-alarm",
       "name": "Email acknowledgment check",
-      "what": "Raises an alert if your email goes five minutes without a “Got it” reply. It also starts scheduled jobs when they’re due.",
+      "what": "Raises an alert if your email goes five minutes without a \u201cGot it\u201d reply. It also starts scheduled jobs when they\u2019re due.",
       "business": "personal",
       "brand": "Boss OS",
       "system": "cloudflare",
@@ -1820,7 +2855,7 @@
     },
     {
       "id": "pr-watch",
-      "name": "What's broken — day watch",
+      "name": "What's broken \u2014 day watch",
       "what": "Every 30 minutes in the day (10:00-21:59 CT), whats-broken day finds open pull requests that have sat red or unmerged 30+ minutes: lands the green ones through land-after (never a head the night pass already started in the last 24 h) and names the rest in HANDOFF, with one banner a day per PR (none for a PR the 06:25 list already named).",
       "business": "personal",
       "brand": "Repos",
@@ -2295,7 +3330,7 @@
       "name": "LP and buyer crossmatch",
       "what": "Flags firms that are on both your Fund I LP list and your brokerage buyer list.",
       "business": "west-peek-ventures",
-      "brand": "West Peek Ventures · fund",
+      "brand": "West Peek Ventures \u00b7 fund",
       "system": "mac",
       "slots": [
         "tue 11:35"
@@ -2850,7 +3885,7 @@
     },
     {
       "id": "how-we-know-entity-backlink-watch",
-      "name": "site · entity backlink watch",
+      "name": "site \u00b7 entity backlink watch",
       "what": "Checks who links to the site and that it is named right.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
       "business": "spry",
@@ -3280,7 +4315,7 @@
     },
     {
       "id": "how-we-know-search-console-daily",
-      "name": "search console · daily truth, coverage and sitemap status",
+      "name": "search console \u00b7 daily truth, coverage and sitemap status",
       "what": "Reads Search Console and finds what to improve.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
       "business": "spry",
@@ -3330,7 +4365,7 @@
     },
     {
       "id": "how-we-know-site-post-deploy-check",
-      "name": "site · post-deploy live check",
+      "name": "site \u00b7 post-deploy live check",
       "what": "Checks the live site still works.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
       "business": "spry",
@@ -4076,7 +5111,7 @@
       "name": "Monique reads every reply to your Fund I drip",
       "what": "Every morning she reads the replies to the Fund I drip (it runs in Twin), keeps the running list of positive replies on the Deals page, and holds a reply for each warm LP in your morning email.",
       "business": "west-peek-ventures",
-      "brand": "West Peek Ventures · fund",
+      "brand": "West Peek Ventures \u00b7 fund",
       "system": "mac",
       "slots": [
         "daily 05:45"
@@ -5375,7 +6410,7 @@
       "what": "Four emails to each person on your one private LP list (day 0, 3, 7 and 14, one thread), at most 6 new a weekday, only once you approved the words; a reply, bounce or block anywhere at their firm stops everyone there.",
       "paused": "Monique off until The Table overhaul (her words 11 Dec); held on the Mac's paused list (until her word).",
       "business": "west-peek-ventures",
-      "brand": "West Peek Ventures · fund",
+      "brand": "West Peek Ventures \u00b7 fund",
       "system": "mac",
       "slots": [
         "mon,tue,wed,thu,fri 10:45"
@@ -5520,7 +6555,7 @@
       "brand": "Industry Guides",
       "system": "mac",
       "slots": [
-        "tue 22:15"
+        "wed 22:15"
       ],
       "emails": false,
       "heavy": true,
@@ -5759,7 +6794,7 @@
       "brand": "Industry Guides",
       "system": "mac",
       "slots": [
-        "thu 22:15"
+        "wed 22:15"
       ],
       "emails": true,
       "heavy": true,

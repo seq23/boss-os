@@ -26,7 +26,8 @@
 # RULE 0: it never exits 0 having done nothing it can explain. Every stop is a NAMED STOP line.
 set -u
 REPO="${BOSS_OS_REPO:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}"  # the checkout this script lives in, symlinks followed (launchd: the runtime)
-MAX_ROUNDS="${SR_MAX_ROUNDS:-4}"
+# 1 round/week by default (decided 13 Dec 2026): chips away steadily without draining a full weekly quota in one night.
+MAX_ROUNDS="${SR_MAX_ROUNDS:-1}"
 # Serial by default (her go 13 Dec 2026): avoids parallel Antigravity bursts when Codex is out; set SR_PARALLEL=3 to override.
 PARALLEL="${SR_PARALLEL:-1}"
 LOG_DIR="$HOME/Library/Logs/boss-sr-fix"
