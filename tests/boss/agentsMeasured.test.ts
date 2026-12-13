@@ -59,6 +59,7 @@ describe("the Agents page reads the real runs", () => {
     expect((await toni()).test.color).toBe("not read");
     const good = await apiJson("/api/employees/scores", { method: "POST", body: { scores: [{ employee_id: "emp_risk", agent: "toni", ok: 2, total: 2, rows }] } });
     expect(good.status).toBe(201);
-    expect((await toni()).test).toEqual({ color: "green", text: "2/2" });
+    // The gate's self-test, all passed: shown, but never green, because no agent ran in it.
+    expect((await toni()).test).toMatchObject({ color: "paused", text: expect.stringMatching(/^2\/2 .*no agent ran/) });
   });
 });

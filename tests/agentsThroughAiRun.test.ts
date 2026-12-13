@@ -233,7 +233,7 @@ esac
       mkdirSync(join(gates, ".agents")); writeFileSync(join(gates, ".agents", "hooks.json"), JSON.stringify(AGY_HOOKS));
       await runOnAgy({ home: h, id: "r1", work, model: "m", socket: "s", rules: "R", persona: "P", context: "C", spawnImpl: fakeSpawn(0, "TEST").impl as never, bin: "/x/ai-run" });
       const runtime = join(h, ".boss-os", "simone");
-      const env = { ...agyLaneEnv({ home: h, settings: join(runtime, "r1.settings.json"), promptFile: join(runtime, "guard", "runs", "r1", "persona.md"), lane: "agy_claude", model: "m" }), NOELLE_SRT: srt, NOELLE_AGY_REAL: process.execPath };
+      const env: Record<string, string> = { ...agyLaneEnv({ home: h, settings: join(runtime, "r1.settings.json"), promptFile: join(runtime, "guard", "runs", "r1", "persona.md"), lane: "agy_claude", model: "m" }), NOELLE_SRT: srt, NOELLE_AGY_REAL: process.execPath };
       const lane = (over = {}) => spawnSync(process.execPath, [env.AI_RUN_AGY_BIN!, "--model", "m", "--add-dir", gates, "--print=TEST"], { cwd: work, env: { ...env, ...over }, encoding: "utf8" });
       const ran = lane();
       expect(ran.status, ran.stderr).toBe(1);
