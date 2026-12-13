@@ -513,14 +513,15 @@ export function amberConfirmLayout(a: { entityName: string; month: string; yesUr
   return {
     subject: `Amber Grant for ${a.entityName}: still eligible in ${monthName(a.month)}?`,
     layout: {
-      ...opener(`One question before I write your ${monthName(a.month)} Amber Grant kit for ${a.entityName}.`, ME("grants")),
+      // Who is writing and why, at the top (round-10 review: the relationship only sat in the small print).
+      ...opener(`One question before I write your ${monthName(a.month)} Amber Grant kit for ${a.entityName}.`, `${ME("grants")} Sequoia set up monthly Amber Grant kits for you.`),
       decideTitle: `Amber Grant · closes ${monthName(a.month)} ${lastDay(a.month)}`, decide: [{
-        title: `Is ${a.entityName} still at least half owned by women?`,
-        body: `The Amber Grant is for businesses at least half owned by women, in the US or Canada. If that is still true, tap Yes, confirm on the page that opens, and your copy-paste kit comes by email. This month's grant closes at ${amberDeadline(a.month)}. If it isn't, tap No and I won't write kits for it.`,
+        title: `Is ${a.entityName} still at least 50% women-owned?`,
+        body: `That is the grant's rule, for businesses in the US or Canada. If it still holds, tap Yes and your copy-paste kit comes by email. If not, tap No and I'll stop writing kits for your business. This month's grant closes at ${amberDeadline(a.month)}.`,
         buttons: [{ label: "Yes, write my kit", url: a.yesUrl }, { label: "No, not anymore", url: a.noUrl }],
       }],
       sections: [],
-      footer: `You get this once a month because Sequoia Taylor set up Amber Grant kits for ${a.entityName}. ${AMBER_NOT_US} You apply yourself, and the $15 fee is paid on the grant's own form.`,
+      footer: `Camille and Sequoia are not part of the Amber Grant. Nothing is submitted or paid for you: you apply yourself, and the $15 fee is paid on the grant's own form.`,
       footerLinks: [{ label: "Stop these Amber Grant emails", url: a.stopUrl }],
     },
   };
@@ -540,7 +541,7 @@ export function amberKitLayout(a: { entityName: string; month: string; kitUrl: s
         title: held ? "See what is on hold and what I need" : `Apply by ${amberDeadline(a.month)}`,
         body: held
           ? "Your kit page shows what stopped it. Once that is fixed, the kit is written again."
-          : `Paste the answers into the official application form, pay the $15 entry fee on that form, and submit. ${AMBER_AWARD} It is open to businesses at least half owned by women in the US or Canada, and you told me ${a.entityName} qualifies.`,
+          : `Paste the answers into the official application form, pay the $15 entry fee on that form, and submit. ${AMBER_AWARD} It is open to businesses at least 50% women-owned in the US or Canada, and you told me yours qualifies.`,
         buttons: held ? [{ label: "See my kit", url: a.kitUrl }] : [{ label: "Open my kit", url: a.kitUrl }, { label: "Official application form", url: AMBER_APPLY }],
       }],
       sections: [], footer: AMBER_NOT_US, footerLinks: [{ label: "Read the Amber Grant rules", url: AMBER_RULES }, { label: "Stop these Amber Grant emails", url: a.stopUrl }],
