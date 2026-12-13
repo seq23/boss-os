@@ -36,7 +36,7 @@ page holds the new times; `npm run mac-day:check` proves them on the installed p
 
 | Time | Whose | What | Emails you |
 |---|---|---|---|
-| 6:30 | Spry Labs · side businesses | Fixes the gaps Monday's search audit found, and puts the fixes live |  |
+| 6:30 | Spry Labs · side businesses | Fixes the gaps Monday's search audit found, and leaves each fix ready for the hand read |  |
 | 7:00 | Spry Ventures · brokerage | Buyers for what you're selling: one email, people in your own mail who want it and funds that hold it (two emails merged into one) | ✉ yes |
 | 8:11 | Spry Labs · side businesses | Backlink network: updates its USCIS form-and-fee page |  |
 | 7:15 | West Peek Ventures · fund | Brings Scooter's LP tracker up to date before Wednesday's sync |  |

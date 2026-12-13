@@ -267,21 +267,18 @@ export function velocityCannotBeAutoFixed(files) {
       bad.push(`${RUNNER} does not read the off-limits list from the shared policy — a second copy of the rule is the defect this whole design avoids.`);
     }
     /*
-     * IT LANDS THROUGH ~/bin/land AND NOTHING ELSE. It used to merge nothing, on the reasoning that a
-     * fixer landing its own work removes the place a person looks. The owner reversed that on 16 Oct
-     * 2026 ("fix danielle's job so she can actually fix things"): merge without asking, merge and
-     * deploy as one action, nothing waits on the owner. What stays forbidden is every OTHER door — a
-     * bare merge, a workflow dispatch, a deploy — because ~/bin/land is the one that refuses rather
-     * than guesses and watches main to a terminal state.
+     * IT MERGES, DISPATCHES AND DEPLOYS NOTHING. It landed its own fixes through ~/bin/land from 16 Oct
+     * 2026 until land began to ask for a person's reads (11 Dec 2026). Now it leaves each fix green and
+     * complete, named as waiting for the hand read; every door to main stays forbidden here.
      */
     for (const forbidden of [/\bgh\s+pr\s+merge\b/, /\bgh\s+workflow\s+run\b/, /\bgit\s+push\s+(?:\S+\s+)?(?:origin\s+)?main\b/, /\bwrangler\s+deploy\b/, /npm\s+run\s+deploy/]) {
       if (forbidden.test(files.runner)) {
-        bad.push(`${RUNNER} contains ${forbidden}. A fix lands through ~/bin/land only; it never merges, deploys or dispatches by any other door.`);
+        bad.push(`${RUNNER} contains ${forbidden}. The runner never merges, deploys or dispatches: a green fix waits for the hand read.`);
       }
     }
     const code = files.runner.split("\n").filter((l) => !/^\s*#/.test(l)).join("\n");
-    if (!/site-audit-lib\.mjs"?\s+land\b/.test(code)) {
-      bad.push(`${RUNNER} never runs \`site-audit-lib.mjs land\`, so a green fix waits on her — the rule her 16 Oct instruction reversed.`);
+    if (!/site-audit-lib\.mjs"?\s+prs\b/.test(code)) {
+      bad.push(`${RUNNER} never runs \`site-audit-lib.mjs prs\`, so nobody is told which fixes are ready for the hand read.`);
     }
     if (!/site-audit-lib\.mjs"?\s+verdict\b/.test(code) || !/exit 12/.test(code)) {
       bad.push(`${RUNNER} never turns the verdict into a RED exit, so fixed=0 over fixable defects exits clean — the 15/16 Oct shape.`);
@@ -299,14 +296,15 @@ export function velocityCannotBeAutoFixed(files) {
   }
 
   if (files.lib === null) {
-    bad.push(`${LIB} does not exist, so nothing lands a fix, detects IN_FLIGHT work or turns a fruitless pass red.`);
+    bad.push(`${LIB} does not exist, so nothing reads where a fix stands, detects IN_FLIGHT work or turns a fruitless pass red.`);
   } else {
-    if (!/"gh",\s*\["pr",\s*"checks"/.test(files.lib) && !/"gh",\s*"pr",\s*"checks"/.test(files.lib)) bad.push(`${LIB} does not watch \`gh pr checks\` before landing.`);
+    if (!/"gh",\s*\["pr",\s*"checks"/.test(files.lib) && !/"gh",\s*"pr",\s*"checks"/.test(files.lib)) bad.push(`${LIB} does not watch \`gh pr checks\` before calling a fix ready.`);
     if (!/--watch/.test(files.lib) || !/--fail-fast/.test(files.lib)) bad.push(`${LIB} does not watch checks with --watch --fail-fast.`);
-    if (!/bin\/land/.test(files.lib)) bad.push(`${LIB} does not land through ~/bin/land.`);
-    if (/"pr",\s*"merge"|gh\s+pr\s+merge|wrangler\s+deploy|"workflow",\s*"run"/.test(files.lib)) bad.push(`${LIB} reaches a merge, a deploy or a dispatch by a door other than ~/bin/land.`);
-    if (!/\bmayAutoFix\s*\(/.test(files.lib)) bad.push(`${LIB} never checks the policy before landing.`);
-    for (const reason of ["FIXABLE_LEFT_UNFIXED", "NOT_LANDED", "NOT_CRAWLED"]) {
+    if (!/bin\/land/.test(files.lib) || !/landBin, "--check"/.test(files.lib)) bad.push(`${LIB} does not ask ~/bin/land --check what a fix still lacks.`);
+    if (/landBin, (?!"--check")/.test(files.lib.replace(/\{[^{}]*landBin, [^{}]*\}/g, ""))) bad.push(`${LIB} runs ~/bin/land without --check: land needs a person's reads, so every one is refused (READS_MISSING).`);
+    if (/"pr",\s*"merge"|gh\s+pr\s+merge|wrangler\s+deploy|"workflow",\s*"run"/.test(files.lib)) bad.push(`${LIB} reaches a merge, a deploy or a dispatch.`);
+    if (!/\bmayAutoFix\s*\(/.test(files.lib)) bad.push(`${LIB} never checks the policy before calling a fix ready.`);
+    for (const reason of ["FIXABLE_LEFT_UNFIXED", "NOT_READY", "NOT_CRAWLED"]) {
       if (!files.lib.includes(reason)) bad.push(`${LIB} has no ${reason} reason, so that failure exits clean.`);
     }
   }
@@ -327,8 +325,8 @@ export function velocityCannotBeAutoFixed(files) {
       bad.push(`${REPORTER} never checks the policy, so a forbidden fix would reach the endpoint and fail there with a 400 nobody reads at 06:00 on a Thursday.`);
     }
     const reporterCode = files.reporter.split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
-    if (/NOT merged/.test(reporterCode) || !/f\.land === "landed"/.test(reporterCode)) {
-      bad.push(`${REPORTER} does not report each PR's land result from the row, so it can call a landed fix unmerged — which its first run after 16 Oct did.`);
+    if (/NOT merged/.test(reporterCode) || !/isWaiting\(f\)/.test(reporterCode)) {
+      bad.push(`${REPORTER} does not report where each PR stands from the row, so it can call finished work a failure.`);
     }
     if (!files.reporter.includes("/site-audit-findings")) {
       bad.push(`${REPORTER} posts nowhere. The job would read, decide, fix, write a file, and tell Boss OS nothing.`);
@@ -342,7 +340,7 @@ export function velocityCannotBeAutoFixed(files) {
       if (!files.prompt.includes(must)) bad.push(`${PROMPT} never mentions ${must}, so the run is not told how to do that part of the job.`);
     }
     if (/Merge nothing|She merges/i.test(files.prompt)) {
-      bad.push(`${PROMPT} still tells the run to leave merging to her. Owner, 16 Oct 2026: green fixes land.`);
+      bad.push(`${PROMPT} tells the run the owner merges. Nothing waits on her: the coordinator hand-reads a green fix and lands it.`);
     }
     if (!/REPO_IDENTITY/.test(files.prompt)) {
       bad.push(`${PROMPT} does not tell the run to map projects by REPO_IDENTITY.md, so a repository could be chosen by resemblance.`);
@@ -455,7 +453,7 @@ if (process.argv.includes("--self-test")) {
 
   expect("the shipped duty is reachable", dutyIsReachable(state, files), false);
   expect("the shipped duty has a real, correct seat", assignedToARealSeat(state), false);
-  expect("client repos cannot be auto-fixed and the fixer lands", velocityCannotBeAutoFixed(files), false);
+  expect("client repos cannot be auto-fixed and the fixer reads where each PR stands", velocityCannotBeAutoFixed(files), false);
   expect("the route is mounted and a missed week escalates", reachableAndEscalating(files), false);
 
   // ─── NEGATIVE PROOFS. Break each rule and require the guard to see it. ────
@@ -509,14 +507,17 @@ if (process.argv.includes("--self-test")) {
   expect("a runner back on Sonnet", velocityCannotBeAutoFixed({
     ...files, runner: (files.runner ?? "").replace("claude-opus-5", "claude-sonnet-4-5-20250929"),
   }), true);
-  expect("a runner that stopped landing", velocityCannotBeAutoFixed({
-    ...files, runner: (files.runner ?? "").replace(/site-audit-lib\.mjs" land/g, 'site-audit-lib.mjs" noop'),
+  expect("a runner that stopped reading its PRs", velocityCannotBeAutoFixed({
+    ...files, runner: (files.runner ?? "").replace(/site-audit-lib\.mjs" prs/g, 'site-audit-lib.mjs" noop'),
   }), true);
   expect("a runner that stopped rewriting the prompt's paths", velocityCannotBeAutoFixed({
     ...files, runner: (files.runner ?? "").replace(/sed "s#~\/GitHub\/boss-os#\$REPO#g" /, "cat "),
   }), true);
   expect("a runner whose verdict no longer goes red", velocityCannotBeAutoFixed({
     ...files, runner: (files.runner ?? "").replaceAll("exit 12", "exit 0"),
+  }), true);
+  expect("a lib that runs land with no reads again", velocityCannotBeAutoFixed({
+    ...files, lib: `${files.lib ?? ""}\nrun("timeout", ["3600", landBin, num]);\n`,
   }), true);
   expect("a lib that merges directly", velocityCannotBeAutoFixed({
     ...files, lib: `${files.lib ?? ""}\nrun("gh", ["pr", "merge", "1"]);\n`,
@@ -600,7 +601,7 @@ console.log(
   + `${state.duty.cadence === "weekly" ? `on ${DAYS[state.duty.weekday]} ` : state.duty.cadence === "monthly" ? "on the 1st " : ""}`
   + `at ${String(state.duty.local_hour).padStart(2, "0")}:${String(state.duty.local_minute).padStart(2, "0")} `
   + `${state.duty.timezone}, delivers into ${TABLE} through a mounted route, raises an ALERT rather than a contract line when it does not, `
-  + `crawls each flagged site itself, fixes in a fresh worktree, lands green fixes through ~/bin/land, exits RED when it leaves fixable defects, `
+  + `crawls each flagged site itself, fixes in a fresh worktree, leaves each green fix waiting for the hand read, exits RED when it leaves fixable defects, `
   + `and cannot open a pull request against ${NO_AUTO_FIX_REPOS.join(", ")} — refused in the policy, the worktree helper, the runner, `
   + `the reporter and again server-side. ${state.roster.length} active employees examined.`,
 );

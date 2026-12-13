@@ -241,10 +241,10 @@ describe("site-audit-lib.mjs: a missing findings file is a named stop, never a s
     expect(`${r.stdout}${r.stderr}`).not.toMatch(/ENOENT|at Object\.|node:internal/);
   });
 
-  it("land on a missing file: NAMED STOP [NO_FINDINGS_FILE], exit 9", () => {
+  it("prs on a missing file: NAMED STOP [NO_FINDINGS_FILE], exit 9", () => {
     const home = mkdtempSync(join(tmpdir(), "audit-lib-"));
     const missing = join(home, "nope/findings.json");
-    const r = spawnSync("node", ["scripts/ops/site-audit-lib.mjs", "land", missing], { encoding: "utf8" });
+    const r = spawnSync("node", ["scripts/ops/site-audit-lib.mjs", "prs", missing], { encoding: "utf8" });
     expect(r.status).toBe(9);
     expect(`${r.stdout}${r.stderr}`).toContain(`NAMED STOP [NO_FINDINGS_FILE] ${missing}`);
   });

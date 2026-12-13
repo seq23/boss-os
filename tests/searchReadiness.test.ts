@@ -590,6 +590,11 @@ describe("the fix queue is worked to empty, then weekly on Tuesday (owner, 25 Oc
     const lines = morningLines(checklist, [{ site, results: [{ id: "a5", status: "fail", detail: "y" }] }], { queued: 12, lastRepair: { fixed: 230 } });
     expect(lines).toContain("Danielle fixes these every Tuesday: 230 fixed last week, 12 left.");
     expect(queueRunLine({ started: 242, fixed: 230, left: 12, protectedLeft: 2, noRepo: 13 })).toMatch(/Spry Labs download page/);
+    // 13 Dec 2026: a finished fix waiting for the hand read is neither live nor "still to do".
+    expect(queueRunLine({ started: 12, fixed: 0, left: 12, waiting: 12 })).toBe("Search fixes today: 0 of 12 fixed and live. 12 more fixed and waiting for the hand read before they go live.");
+    expect(queueRunLine({ started: 12, fixed: 0, left: 12, waiting: 5 })).toContain("7 still to do;");
+    const st = nextFixStatus(null, { started: 12, fixed: 0, left: 12, waiting: 5, done: true, at: "2026-12-15T10:00:00Z" });
+    expect(repairLine(st, 12, Date.parse("2026-12-21T10:00:00Z"))).toBe("Danielle fixes these every Tuesday: 0 fixed last week, 12 left. Her last run left 5 more fixed and waiting for the hand read.");
   });
   it("the line sums the week's runs and the run in progress, never a stale file's count (26 Oct 2026: '0 fixed' mid-run while 129 were fixed)", () => {
     const at = (iso: string) => ({ at: iso });

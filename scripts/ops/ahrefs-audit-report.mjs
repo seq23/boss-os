@@ -38,6 +38,7 @@ import { join } from "node:path";
 import { mayAutoFix, whyNoAutoFix, DISPOSITIONS } from "../../src/shared/boss/siteAudit/repoPolicy.mjs";
 import { carriesAddress, searchEvidenceGap, queueEvidence, scopeSnapshot, digestSearched } from "../../src/shared/boss/siteAudit/evidence.mjs";
 import { repoForDomain, domainOfRow } from "../../src/shared/boss/siteAudit/domainRepos.mjs";
+import { isWaiting } from "../../src/shared/boss/searchReadiness/orphanPr.mjs";
 import { fillBlankFields } from "../../src/shared/boss/siteAudit/defaultActions.mjs";
 
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
@@ -244,15 +245,14 @@ async function main() {
   }
 
   /*
-   * SAY WHAT HAPPENED TO EACH PR, FROM THE ROW. This used to print "opened and NOT merged" for every
-   * fix, which stopped being true on 16 Oct 2026 when the runner began landing green fixes through
-   * ~/bin/land — its first real run printed it beside a PR that had just landed. One line per PR.
+   * SAY WHERE EACH PR STANDS, FROM THE ROW. One line per PR. The lane lands nothing (13 Dec 2026): a green,
+   * complete PR waits for the hand read, and that is said as it is, never as a fix that failed to land.
    */
-  const fixes = findings.filter((f) => f.disposition === "fixed_pr");
+  const fixes = findings.filter((f) => f.disposition === "fixed_pr" || isWaiting(f));
   const byPr = new Map();
   for (const f of fixes) if (!byPr.has(f.pr_url)) byPr.set(f.pr_url, f);
   for (const f of byPr.values()) {
-    console.log(`  PR ${f.repo}: ${f.pr_url} — ${f.land === "landed" ? "LANDED (merged, main watched, deployed)" : f.land === "merged_deploy_failed" ? `MERGED, deploy failed (${f.land_detail ?? "no reason recorded"})` : `NOT landed (${f.land ?? "never attempted"})`}`);
+    console.log(`  PR ${f.repo}: ${f.pr_url} — ${isWaiting(f) ? "WAITING for the hand read (green and complete)" : f.land === "already_merged" ? "MERGED" : `NOT ready (${f.land ?? "never read"}${f.land_detail ? `: ${f.land_detail}` : ""})`}`);
   }
   if (findings.length === 1 && findings[0].disposition === "none") {
     console.log("Nothing to fix this week, and that is a report. Danielle's clock advanced and the screen will say the audits were read.");

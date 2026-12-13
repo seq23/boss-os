@@ -15,7 +15,7 @@
  *
  * FAILS CLOSED: no page named → held. One core page among many posts → held.
  *
- * Read by: `fixBriefs` (audit.mjs, the Search Readiness fix queue) and `landAll`
+ * Read by: `fixBriefs` (audit.mjs, the Search Readiness fix queue) and `settlePrs`
  * (scripts/ops/site-audit-lib.mjs, the Ahrefs site-audit duty's land step).
  */
 

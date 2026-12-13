@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 /**
- * THE DETERMINISTIC HALF OF DANIELLE'S AUDIT PASS: in-flight detection, landing, and the verdict.
+ * THE DETERMINISTIC HALF OF DANIELLE'S AUDIT PASS: in-flight detection, where each PR stands, and the verdict.
  *
  * Owner, 16 Oct 2026: "fix danielle's job so she can actually fix things". The model reads the mail,
  * crawls and fixes; everything that must not depend on a model remembering lives here, where it is
  * tested (`tests/danielleAuditFixer.test.ts`) and pinned (`validate:audit-fixer`):
  *
  *   inflight <repo> <term...>   an open PR or branch in that repo already touching this? -> IN_FLIGHT
- *   land <findings.json>        every `fixed_pr`: `gh pr checks --watch --fail-fast`, then `~/bin/land`
- *                               — ONCE PER PULL REQUEST, however many rows it fixed, one LAND line each
+ *   prs <findings.json>         where every `fixed_pr` stands: `gh pr checks --watch --fail-fast`, then land's own
+ *                               read-only `~/bin/land --check` — ONCE PER PULL REQUEST, one PR line each
+ *   own-open <repo>             our own lane's open PRs: OWN_OPEN (unfinished) or OWN_WAITING (finished)
  *   scope <repo> [ids]          the queue briefs a scoped pass was handed: its search evidence
  *   repo-for <domain>           which repository serves a domain, from the one list (domainRepos.mjs)
  *   packet <repo> [ids]         a scoped pass's briefs, repo map and open work, read before the model starts
@@ -16,12 +17,11 @@
  *   tokens <transcript.jsonl>   what a Claude pass cost: SESSION-TOKENS input=<n> output=<n> turns=<n>
  *   verdict <findings.json>     RULE 0: a pass that left fixable defects unfixed exits RED, named
  *
- * WHY LANDING MOVED IN HERE. The first version of this duty said "IT MERGES NOTHING. She merges."
- * That contradicted her standing rules — merge green PRs without asking (14 Sep), merge and deploy
- * are one action through `~/bin/land` (18 Sep), nothing waits on the owner (25 Sep), repairs found
- * in passing need no yes — and left every fix it might have made waiting on her. It still never
- * calls a bare merge or a deploy itself: `~/bin/land` refuses rather than guesses (not green, head
- * moved, main red), watches main to a terminal state and deploys, and that is the only door.
+ * IT LANDS NOTHING (13 Dec 2026). From 16 Oct to 10 Dec 2026 this ran `~/bin/land` on every green fix. Since
+ * 11 Dec land refuses a PR without the expert's, buyer's and lawyer's read (READS_MISSING), which only the
+ * person landing it can give, so all 56 lands tried here that week were refused and finished work was reported
+ * as a failure. A green, complete PR is now `waiting_hand_read`: one state, neither a refusal nor a stall. What
+ * is still refused here is what the next pass can fix: a red check, a description line, a dirty click-through.
  *
  * IN_FLIGHT MEANS WORK OF ITS OWN, NOT A NAME MATCH (30 Oct 2026). `matchInFlight` used to return any
  * remote branch whose NAME contained a brief's term, merged or not — dream-wedding-builder kept 33
@@ -41,7 +41,7 @@ import { scopeSnapshot, scopeBriefs } from "../../src/shared/boss/siteAudit/evid
 import { repoForDomain, domainOfRow } from "../../src/shared/boss/siteAudit/domainRepos.mjs";
 import { heldForOwner } from "../../src/shared/boss/searchReadiness/ownerApproval.mjs";
 
-import { orphanVerdict, mergedOnMain, NEEDS_WORKER, clientApprovalHold } from "../../src/shared/boss/searchReadiness/orphanPr.mjs";
+import { orphanVerdict, mergedOnMain, NEEDS_WORKER, clientApprovalHold, WAITING, isWaiting, waitingPrs } from "../../src/shared/boss/searchReadiness/orphanPr.mjs";
 import { pathsFrom } from "./clickthrough.mjs";
 import { envForRepoRun } from "../lib/vault-env.mjs";
 import { isParked } from "./lib/repo-categories.mjs";
@@ -69,8 +69,8 @@ const NEEDS_CRAWL = new Set(["surfaced", "fixed_pr"]);
  *   FIXABLE_LEFT_UNFIXED  fixed=0 while a confirmed, fixable defect was surfaced — the 15/16 Oct shape
  *   IN_FLIGHT_STALE       skipped as "in flight" on a branch with no commits of its own, or a merged
  *                         or closed PR — dead evidence, not work in progress — the 30 Oct shape
- *   NOT_LANDED            a PR was opened and did not land: work left waiting on her
- *   DEPLOY_FAILED         the PR merged but land's deploy step failed: "merged, deploy failed: <reason>"
+ *   NOT_READY             a PR was opened and is not ready for the hand read: red, refused or unread. A green,
+ *                         complete one (`waiting_hand_read`) or one already merged is never a reason
  *   NOT_CRAWLED           a row claims a defect (or a fix) with no crawl of the live site behind it
  *   NOT_PROBED            an Ahrefs-side crawl failure asserted with no outside probe behind it
  *   OWNER_ASKED           a row's next action is the owner's: Danielle decides, she never parks it
@@ -107,10 +107,8 @@ export function runVerdict(payload) {
         reasons.push(`IN_FLIGHT_STALE: ${who}: skipped on ${f.in_flight?.ref ?? "a pull request"}, which is already ${prState.toLowerCase()} — not work in progress.`);
       }
     }
-    if (f.disposition === "fixed_pr" && f.land === "merged_deploy_failed") {
-      reasons.push(`DEPLOY_FAILED: ${who}: ${f.pr_url} ${f.land_detail ?? "merged, deploy failed"}`);
-    } else if (f.disposition === "fixed_pr" && f.land !== "landed") {
-      reasons.push(`NOT_LANDED: ${who}: ${f.pr_url ?? "no PR"} is ${f.land ?? "not landed"}${f.land_detail ? ` (${f.land_detail})` : ""}`);
+    if (f.disposition === "fixed_pr" && !isWaiting(f) && f.land !== "already_merged") {
+      reasons.push(`NOT_READY: ${who}: ${f.pr_url ?? "no PR"} is ${f.land ?? "not read"}${f.land_detail ? ` (${f.land_detail})` : ""}`);
     }
     if (NEEDS_CRAWL.has(f.disposition) && !(f.crawl && Number(f.crawl.pages_crawled) > 0)) {
       reasons.push(`NOT_CRAWLED: ${who}: no crawl of the live site recorded, so the row rests on the Ahrefs mail alone.`);
@@ -122,7 +120,7 @@ export function runVerdict(payload) {
       reasons.push(`NOT_PROBED: ${who}: called an Ahrefs-side crawl failure without an outside probe saying so.`);
     }
   }
-  return { red: reasons.length > 0, reasons, counts, fixed };
+  return { red: reasons.length > 0, reasons, counts, fixed, waiting: waitingPrs(findings) };
 }
 
 /** owner/name for a repo given as a name, a path or owner/name. */
@@ -367,71 +365,50 @@ export function finishPass(payload, { crawl = defaultCrawl } = {}) {
   return lines;
 }
 
-/**
- * Land every `fixed_pr` row: checks to green (30 min cap), then `~/bin/land` from the repo's
- * worktree. The result is written onto the row (`land`, `land_detail`) so the verdict and Boss OS
- * both see it. `run` is injectable for the test.
- */
 /** The repository a pull request URL belongs to (`seq23/boss-os/pull/318` → "boss-os"), or null. */
 export const prRepoOf = (url) => /github\.com\/[^/]+\/([^/]+)\/pull\/\d+/.exec(String(url ?? ""))?.[1] ?? null;
 
-/*
- * THE REASON A LAND FAILED, NOT ITS LAST LINE (7 Nov 2026). boss-os #318's land_detail was wrangler's
- * "Logs were written to …" line; the error two lines above it was the reason.
+/**
+ * WHAT LAND STILL ASKS OF A GREEN PR, in land's own words: `land --check` (read-only: no merge, comment or edit)
+ * lists every missing description line as `  N. [CODE] why`. Returns { verdict, codes, why }:
+ *   complete  nothing left for a worker. HAND_READ_CODES are the sign-offs only a person gives, so a PR missing
+ *             nothing else is complete too (seq-bin #333, whats-broken reads them the same way)
+ *   refused   lines a worker can fill, or a stop land named itself
+ *   merged    GitHub said merged in between
+ *   unread    GitHub did not answer (exit 75), it ran out of time, or land did not run: never "complete"
  */
-const REASON_LINE = /✘ \[ERROR\]|NAMED STOP|STOPPED|refus|not green|failed|error/i;
-export function landReason(out) {
+export const HAND_READ_CODES = Object.freeze(["REVIEW_PASS_MISSING", "REVIEW_REQUIRED", "STALE_PASS", "LAUNCH_PASS_MISSING"]);
+export function landCheck({ status, out }) {
   // eslint-disable-next-line no-control-regex
   const lines = String(out ?? "").replace(/\u001b\[[0-9;]*m/g, "").split("\n").map((l) => l.trim()).filter(Boolean);
-  const hit = [...lines].reverse().find((l) => REASON_LINE.test(l) && !/^🪵|Logs were written/.test(l));
-  return (hit ?? lines.pop() ?? "").replace(/^✘ \[ERROR\]\s*/, "").slice(0, 300);
+  const codes = lines.map((l) => /^\d+\. \[([A-Z0-9_]+)\]/.exec(l)?.[1]).filter(Boolean);
+  const why = (lines.find((l) => /^STOPPED:/.test(l)) ?? lines.at(-1) ?? "it printed nothing").replace(/^STOPPED:\s*/, "").slice(0, 300);
+  if (status === 0) return lines.some((l) => /^PR #\d+ is already MERGED/.test(l)) ? { verdict: "merged", codes, why } : { verdict: "complete", codes: [], why: "" };
+  if (status !== 1) return { verdict: "unread", codes: [], why };
+  return { verdict: codes.length && codes.every((c) => HAND_READ_CODES.includes(c)) ? "complete" : "refused", codes, why };
 }
 
-/*
- * LAND'S REVIEW GATE, NAMED ON THE ROW (25 Nov 2026). ~/bin/land refused all 42 fixes of that week's
- * run with a plain "STOPPED: PR #N needs a review (its body has no `Review class:` line …)" — no
- * NAMED STOP — so the round read as "fixed nothing" (SR_QUEUE_STALLED). land's own words are read,
- * never a second copy of its rule (the click-through refusal is read the same way, 17 Nov 2026):
- *  - REVIEW_CLASS_MISSING: the body's Review class line is missing or unreasoned; the next pass's own
- *    worker adds it (ahrefs-audit-fix-prompt.md §4);
- *  - REVIEW_PASS_MISSING: any other review refusal (a repo not on live-repos.json, a review-required
- *    label, something new in public): only a fresh reviewer's PASS clears it.
- * A refusal land already named (NAMED STOP [...]) keeps its own name. Returns null when it is not a
- * review refusal (a red check, a network blip), which stays a genuine stall.
- */
-export function reviewGate(out, prUrl = "the PR") {
-  // eslint-disable-next-line no-control-regex
-  const text = String(out ?? "").replace(/\u001b\[[0-9;]*m/g, "");
-  if (/NAMED STOP \[[A-Z0-9_]+\]/.test(text)) return null;
-  if (/needs a review \((its body has no `Review class:` line|its `Review class: none` gives no reason)/.test(text)) {
-    return { code: "REVIEW_CLASS_MISSING", action: `Land refused ${prUrl}: its body has no reasoned \`Review class:\` line. The next Search Readiness pass adds \`Review class: none — <why>\` (or the class it is in) to the body and the runner lands it again.` };
-  }
-  if (/needs a review \(|puts something new in public|(Ship|Launch)-ready:? PASS/.test(text)) {
-    return { code: "REVIEW_PASS_MISSING", action: `Land refused ${prUrl} until a fresh reviewer (never the builder) looks at its real output and signs land's Ship-ready PASS line on the PR; then the runner lands it again.` };
-  }
-  return null;
-}
-
-/*
- * ~/bin/land GETS THE CLOUDFLARE NAMES AND NOTHING ELSE FROM THE VAULT (7 Nov 2026). The land step
- * runs under `vault:run` (ahrefs-audit-fix.sh); a land's post-merge steps run wrangler, which under
- * launchd has no login and refused ("In a non-interactive environment, it's necessary to set a
- * CLOUDFLARE_API_TOKEN"). `envForRepoRun` strips every other vault name.
- */
 const CLICKTHROUGH = join(dirname(fileURLToPath(import.meta.url)), "clickthrough.mjs");
-export const LAND_VAULT_NAMES = Object.freeze(["CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"]);
 
-export function landAll(payload, { run = defaultRun, landBin = process.env.AUDIT_LAND_BIN ?? join(homedir(), "bin/land"), sites = SITES, approvedSites = approvedSitesFromQueue(), parked = isParked, env = envForRepoRun(process.env, LAND_VAULT_NAMES) } = {}) {
+/**
+ * Where every `fixed_pr` (and our own `in_flight`) PR stands, written onto the row (`land`, `land_detail`) so the
+ * verdict, the Search Readiness run and Boss OS all read one answer. Nothing is merged or deployed here. States:
+ *   waiting_hand_read   green, merges cleanly, its description complete: a person reads it and lands it
+ *   already_merged      on main already, whoever merged it
+ *   checks_red | land_refused (land --check names the missing lines) | clickthrough_failed | land_unread (no answer)
+ *   refused_policy | held_owner_approval | held_client_approval   policy
+ *   blocked             an in_flight PR in any other state than the first two, with that state in land_detail
+ * `run` is injectable for the test.
+ */
+export function settlePrs(payload, { run = defaultRun, landBin = process.env.AUDIT_LAND_BIN ?? join(homedir(), "bin/land"), sites = SITES, approvedSites = approvedSitesFromQueue(), parked = isParked, env = { ...envForRepoRun(process.env, []), POST_LAND_FREE_READ: "false" } } = {}) {
   /*
-   * ONE LAND PER PULL REQUEST (26 Oct 2026). A PR that fixes five briefs is five `fixed_pr` rows, and
-   * this used to watch checks and run ~/bin/land once per ROW: five lands of one PR, four of them
-   * "already MERGED … nothing to merge", and five identical LAND lines in the log. The first row's
-   * outcome is now written onto every row that shares its pr_url.
+   * ONE READ PER PULL REQUEST (26 Oct 2026). A PR that fixes five briefs is five `fixed_pr` rows; the first
+   * row's outcome is written onto every row that shares its pr_url.
    */
   const done = new Map();
   const clientHolds = new Map();
   for (const f of payload.findings ?? []) {
-    if (!["fixed_pr", "in_flight"].includes(f.disposition) || f.land === "landed") continue;
+    if (!["fixed_pr", "in_flight"].includes(f.disposition) || f.land === "already_merged") continue;
     if (f.disposition === "in_flight") {
       let pr = null;
       // Validate identity and policy before even looking up the remote PR.
@@ -449,10 +426,10 @@ export function landAll(payload, { run = defaultRun, landBin = process.env.AUDIT
     }
     if (!f.pr_url) continue;
     /*
-     * THE PR LANDS FROM ITS OWN REPOSITORY (7 Nov 2026). A brief fixed in the checker carries the
+     * THE PR IS READ FROM ITS OWN REPOSITORY (7 Nov 2026). A brief fixed in the checker carries the
      * site's repo on the row and a boss-os PR: `land 319` ran in sprylabs-hpc-site ("Could not resolve
      * to a PullRequest with the number of 319"), and a row renamed to boss-os to dodge that was then
-     * refused by Boss OS as unmapped. The row's repo stays the site's; the PR link says where to land.
+     * refused by Boss OS as unmapped. The row's repo stays the site's; the PR link says where to read.
      */
     const prRepo = prRepoOf(f.pr_url) ?? String(f.repo);
     if (!mayAutoFix(f.repo) || !mayAutoFix(prRepo)) { f.land = "refused_policy"; continue; }
@@ -493,66 +470,70 @@ export function landAll(payload, { run = defaultRun, landBin = process.env.AUDIT
     const num = /\/pull\/(\d+)/.exec(f.pr_url)?.[1];
     const repoDir = join(process.env.AUDIT_GITHUB_ROOT ?? join(homedir(), "GitHub"), prRepo);
     const cwd = f.worktree && existsSync(f.worktree) && prRepo === repoName(f.repo) ? f.worktree : repoDir;
-    const checks = run("timeout", ["1800", "gh", "pr", "checks", f.pr_url, "--watch", "--fail-fast"], cwd, env);
-    if (checks.status !== 0) {
-      f.land = "checks_red";
-      f.land_detail = lastLine(checks.out);
-    } else {
-      let landed = run("timeout", ["3600", landBin, num], cwd, env);
-      /*
-       * LAND'S CLICK-THROUGH GATE IS MET BY THIS LANE, NOT LEFT UNREACHABLE (17 Nov 2026). ~/bin/land
-       * refuses a PR that changes an operated screen (detoxdenver.org #18, components/ClarityLoader.tsx)
-       * without a "Clicked through:" line, and nothing here ever wrote one: three rounds redid the same
-       * fix and the run stopped SR_QUEUE_STALLED. The refusal is land's own file test, so this reads it
-       * rather than copying it: the PR's preview is clicked at 390 px (clickthrough.mjs), a clean run
-       * posts the line and lands again; a dirty or unreadable one is `clickthrough_failed` with why.
-       */
-      if (landed.status !== 0 && /NOT_CLICKED_THROUGH/.test(String(landed.out))) {
-        const paths = pathsFrom(payload.findings.filter((x) => x.pr_url === f.pr_url));
-        const ct = run("timeout", ["900", process.execPath, CLICKTHROUGH, f.pr_url, "--paths", paths.join(",")], cwd, env);
-        if (ct.status === 0) landed = run("timeout", ["3600", landBin, num], cwd, env);
-        else landed = { status: ct.status || 1, out: ct.out, clickthrough: true };
-      }
-      f.land = landed.status === 0 ? "landed" : landed.clickthrough ? "clickthrough_failed" : "land_refused";
-      f.land_detail = landReason(landed.out);
-      /*
-       * A MERGED PR IS NEVER "NOT LANDED" (7 Nov 2026: p-n-p #201/#202 and boss-os #318 were merged,
-       * /hotels was live, and the run said land_refused). When land fails, GitHub is asked whether the
-       * merge happened; merged means "merged, deploy failed: <reason>" — the deploy is still owed.
-       */
-      if (f.land === "land_refused") {
-        const st = run("gh", ["pr", "view", f.pr_url, "--json", "state", "-q", ".state"], cwd, env);
-        if (st.status === 0 && /^MERGED$/m.test(String(st.out).trim())) {
-          f.land = "merged_deploy_failed";
-          f.land_detail = `merged, deploy failed: ${f.land_detail}`;
-        } else {
-          /*
-           * ON MAIN BUT STILL OPEN IS ALREADY MERGED (9 Nov 2026): approvalprep #80's land lost the
-           * network mid-merge; c8833d7 "(#80)" was on main, the PR stayed open and was recorded
-           * land_refused for four days. The leftover PR is closed with a one-line comment.
-           */
-          const sha = onMainSha(f.pr_url, run, cwd, env);
-          if (sha) {
-            f.land = "already_merged";
-            f.land_detail = `already on main as ${sha.slice(0, 7)} (land stopped after the merge); the leftover PR is closed`;
-            run("gh", ["pr", "close", f.pr_url, "--comment", `Already on main as ${sha.slice(0, 7)}: land stopped after the merge, so this leftover PR is closed. (Danielle's audit runner)`], cwd, env);
-          } else {
-            const gate = reviewGate(landed.out, f.pr_url);
-            if (gate) { f.land_detail = `NAMED STOP [${gate.code}] ${f.land_detail}`; f.suggested_action = gate.action; }
-          }
-        }
-      }
-      if (f.land === "landed") {
-        f.suggested_action = `Landed ${f.pr_url} through ~/bin/land: checks green, merged, main watched, deployed. Nothing to do.`;
-      }
-    }
-    if (f.disposition === "in_flight" && !["landed", "merged_deploy_failed", "already_merged"].includes(f.land)) {
+    const st = standing({ url: f.pr_url, num, cwd, env, run, landBin, rows: payload.findings });
+    Object.assign(f, st);
+    if (f.disposition === "in_flight" && !isWaiting(f) && f.land !== "already_merged") {
       f.land_detail = `${f.land}: ${f.land_detail}`;
       f.land = "blocked";
     }
-    done.set(f.pr_url, { land: f.land, land_detail: f.land_detail, suggested_action: f.land === "landed" || /NAMED STOP \[REVIEW_(CLASS|PASS)_MISSING\]/.test(f.land_detail) ? f.suggested_action : null });
+    done.set(f.pr_url, { land: f.land, land_detail: f.land_detail, suggested_action: st.suggested_action });
   }
   return payload;
+}
+
+/** One PR's state: { land, land_detail, suggested_action? }. Every read that fails is a state of its own, never "waiting". */
+function standing({ url, num, cwd, env, run, landBin, rows }) {
+  const checks = run("timeout", ["1800", "gh", "pr", "checks", url, "--watch", "--fail-fast"], cwd, env);
+  // GitHub works out "does it merge cleanly" on request: UNKNOWN is asked again, twice, before it is called unread.
+  let pr = null;
+  for (let i = 0; i < 3; i += 1) {
+    const view = run("gh", ["pr", "view", url, "--json", PR_FIELDS], cwd, env);
+    try { pr = view.status === 0 ? JSON.parse(view.out) : null; } catch { pr = null; }
+    if (pr?.state !== "OPEN" || pr.mergeable !== "UNKNOWN") break;
+    if (i < 2) run("sleep", ["5"], cwd, env);
+  }
+  const merged = (detail) => ({ land: "already_merged", land_detail: detail, suggested_action: `${url} is merged. Nothing to do.` });
+  if (pr?.state === "MERGED") return merged("already merged");
+  if (checks.status !== 0) return { land: "checks_red", land_detail: lastLine(checks.out) };
+  if (!pr?.state) return { land: "land_unread", land_detail: "GitHub did not answer for the pull request, so where it stands is unknown" };
+  if (pr.state !== "OPEN") return { land: "land_refused", land_detail: `the pull request is ${String(pr.state).toLowerCase()}, not open` };
+  /*
+   * ON MAIN BUT STILL OPEN IS ALREADY MERGED (9 Nov 2026): approvalprep #80's land lost the network
+   * mid-merge; c8833d7 "(#80)" was on main and the PR stayed open for four days. The leftover PR is
+   * closed with a one-line comment.
+   */
+  const sha = onMainSha(url, run, cwd, env);
+  if (sha) {
+    run("gh", ["pr", "close", url, "--comment", `Already on main as ${sha.slice(0, 7)}: land stopped after the merge, so this leftover PR is closed. (Danielle's audit runner)`], cwd, env);
+    return merged(`already on main as ${sha.slice(0, 7)} (land stopped after the merge); the leftover PR is closed`);
+  }
+  if (pr.isDraft) return { land: "land_refused", land_detail: "the pull request is still a draft" };
+  if (pr.mergeable === "CONFLICTING") return { land: "land_refused", land_detail: "the pull request conflicts with main" };
+  if (pr.mergeable !== "MERGEABLE") return { land: "land_unread", land_detail: "GitHub did not say whether it merges cleanly into main" };
+  const check = () => landCheck(run("timeout", ["300", landBin, "--check", num], cwd, env));
+  let asked = check();
+  /*
+   * LAND'S CLICK-THROUGH GATE IS MET BY THIS LANE, NOT LEFT UNREACHABLE (17 Nov 2026). land asks a PR that
+   * changes an operated screen (detoxdenver.org #18, components/ClarityLoader.tsx) for a "Clicked through:"
+   * line, and nothing here ever wrote one: three rounds redid the same fix. The PR's preview is clicked at
+   * 390 px (clickthrough.mjs), a clean run posts the line and land is asked again; a dirty or unreadable one
+   * is `clickthrough_failed` with why.
+   */
+  if (asked.codes.includes("NOT_CLICKED_THROUGH")) {
+    const ct = run("timeout", ["900", process.execPath, CLICKTHROUGH, url, "--paths", pathsFrom(rows.filter((x) => x.pr_url === url)).join(",")], cwd, env);
+    if (ct.status !== 0) return { land: "clickthrough_failed", land_detail: (String(ct.out ?? "").split("\n").find((l) => /NAMED STOP/.test(l)) ?? lastLine(ct.out)).trim().slice(0, 300) };
+    asked = check();
+  }
+  if (asked.verdict === "merged") return merged("already merged");
+  if (asked.verdict === "unread") return { land: "land_unread", land_detail: `land --check did not answer: ${asked.why}` };
+  if (asked.verdict === "refused") {
+    const fill = asked.codes.filter((c) => !HAND_READ_CODES.includes(c));
+    return { land: "land_refused", land_detail: asked.why, ...(fill.length ? { suggested_action: `${url}'s description lacks ${fill.join(", ")}. The next Search Readiness pass fills each line in truthfully (\`land --check ${num}\` prints them); then it waits for the hand read.` } : {}) };
+  }
+  return {
+    land: WAITING, land_detail: `green and complete${asked.codes.length ? `; the hand read also signs ${asked.codes.join(", ")}` : ""}`,
+    suggested_action: `${url} is green and complete: it waits for the hand read, then it is landed. Nothing left to fix.`,
+  };
 }
 
 const PR_FIELDS = "number,state,isDraft,headRefName,headRefOid,baseRefName,mergeable,statusCheckRollup,files,createdAt,url";
@@ -594,19 +575,21 @@ function clientProof(url, clientSites, run) {
 }
 
 /**
- * OUR OWN OPEN PRs IN A REPO, FOR THE NEXT PASS TO FINISH FIRST (9 Nov 2026). Pure over `gh pr list`
- * JSON: the open `danielle/site-audit-*` PRs, each with why it is not landed yet.
+ * OUR OWN OPEN PRs IN A REPO (9 Nov 2026), each with where it stands: `waiting` ones are finished and only wait for
+ * the hand read, so the next pass leaves them alone (a push would move the head under the reader); the rest, with
+ * `why`, it finishes first. `prs` is `gh pr list` JSON; the standing comes from settlePrs, holds included.
  */
-export function ownOpenPrs(prs) {
-  return (Array.isArray(prs) ? prs : [])
-    .filter((p) => p?.state !== "MERGED" && p?.state !== "CLOSED" && String(p?.headRefName ?? "").startsWith("danielle/site-audit-"))
-    .map((p) => ({ url: p.url, branch: p.headRefName, title: p.title, why: p.isDraft ? "draft_left_behind" : p.mergeable === "CONFLICTING" ? "conflicting" : "open" }));
+export function ownOpenPrs(repo, prs, opts = {}) {
+  const own = (Array.isArray(prs) ? prs : []).filter((p) => p?.state !== "MERGED" && p?.state !== "CLOSED" && String(p?.headRefName ?? "").startsWith("danielle/site-audit-"));
+  const rows = own.map((p) => ({ repo: repoName(repo), disposition: "in_flight", pr_url: p.url }));
+  settlePrs({ findings: rows }, opts);
+  return own.map((p, i) => ({ url: p.url, branch: p.headRefName, title: p.title, waiting: isWaiting(rows[i]), why: rows[i].land === "blocked" ? rows[i].land_detail : rows[i].land })).filter((p) => p.why !== "already_merged");
 }
 
 /**
  * A STALE GRID PR FROM OUR OWN LANE IS AN ACTION, NOT A REPORT LINE (9 Nov 2026). ci-sweep.sh hands
  * the grid inbox here: every `pr_stale` row on a `danielle/site-audit-*` PR open for more than 24h
- * goes through landAll as an orphan (landed if green; already_merged closed) and any that still need
+ * goes through settlePrs as an orphan (waiting for the hand read if green and complete; already_merged closed) and any that still need
  * the worker (NEEDS_WORKER) re-arm the Search Readiness run, whose next scoped pass finishes them.
  * Returns { lines, rearm }. `view` is injectable for the test.
  */
@@ -621,15 +604,15 @@ export function staleGridHandoff(tsv, { now = Date.now(), run = defaultRun, view
     rows.push({ repo: repoName(repo), disposition: "in_flight", pr_url: url });
   }
   if (!rows.length) return { lines: ["HANDOFF none: no own-lane (danielle/site-audit-*) PR in the grid inbox has been open more than 24h"], rearm: false };
-  landAll({ findings: rows }, { run, ...opts });
+  settlePrs({ findings: rows }, { run, ...opts });
   const needs = (r) => r.land === "blocked" && NEEDS_WORKER.some((v) => String(r.land_detail ?? "").startsWith(v));
   return { lines: rows.map((r) => `HANDOFF ${r.pr_url}: ${r.land}${r.land_detail ? ` (${r.land_detail})` : ""}${needs(r) ? " -> the next Search Readiness pass finishes it" : ""}`), rearm: rows.some(needs) };
 }
 
-/** One `LAND <repo> <pr>: <outcome>` line per pull request, never one per row. */
-export function landLines(payload) {
+/** One `PR <repo> <pr>: <where it stands>` line per pull request, never one per row. */
+export function prLines(payload) {
   const seen = new Map();
-  for (const f of payload.findings ?? []) if (["fixed_pr", "in_flight"].includes(f.disposition) && f.pr_url && !seen.has(f.pr_url)) seen.set(f.pr_url, `LAND ${prRepoOf(f.pr_url) ?? f.repo} ${f.pr_url}: ${f.land === "merged_deploy_failed" ? f.land_detail : f.land}`);
+  for (const f of payload.findings ?? []) if (["fixed_pr", "in_flight"].includes(f.disposition) && f.pr_url && !seen.has(f.pr_url)) seen.set(f.pr_url, `PR ${prRepoOf(f.pr_url) ?? f.repo} ${f.pr_url}: ${isWaiting(f) ? "waiting for the hand read" : `${f.land}${f.land_detail ? ` (${f.land_detail})` : ""}`}`);
   return [...seen.values()];
 }
 
@@ -647,7 +630,7 @@ const lastLine = (s) => String(s ?? "").trim().split("\n").filter(Boolean).pop()
 const isMain = process.argv[1] && import.meta.url.endsWith(process.argv[1].split("/").pop());
 if (isMain) {
   const [cmd, ...rest] = process.argv.slice(2);
-  if ((cmd === "verdict" || cmd === "land") && !existsSync(rest[0])) {
+  if ((cmd === "verdict" || cmd === "prs") && !existsSync(rest[0])) {
     // A RUN THAT NEVER WROTE A FINDINGS FILE IS UNFINISHED, NOT A CRASH (28 Oct 2026). A false
     // sentinel match once let an incomplete pass reach here, and `readFileSync` threw an ENOENT with
     // a Node stack — indistinguishable from "ran and fixed nothing" to the shell around it. Named,
@@ -657,29 +640,21 @@ if (isMain) {
   }
   if (cmd === "verdict") {
     const v = runVerdict(JSON.parse(readFileSync(rest[0], "utf8")));
-    console.log(`AUDIT-VERDICT: ${v.red ? "RED" : "GREEN"} fixed=${v.fixed} ${Object.entries(v.counts).map(([k, n]) => `${k}=${n}`).join(" ")}`);
+    console.log(`AUDIT-VERDICT: ${v.red ? "RED" : "GREEN"} fixed=${v.fixed} ${Object.entries(v.counts).map(([k, n]) => `${k}=${n}`).join(" ")}${v.waiting.length ? ` ${WAITING}=${v.waiting.length}` : ""}`);
+    for (const url of v.waiting) console.log(`  WAITING for the hand read: ${url}`);
     for (const r of v.reasons) console.log(`  NAMED STOP [${r.split(":")[0]}] ${r.slice(r.indexOf(":") + 1).trim()}`);
     process.exit(v.red ? 1 : 0);
-  } else if (cmd === "land") {
+  } else if (cmd === "prs") {
     const payload = JSON.parse(readFileSync(rest[0], "utf8"));
-    landAll(payload);
+    settlePrs(payload);
     writeFileSync(rest[0], JSON.stringify(payload, null, 2));
-    for (const l of landLines(payload)) console.log(l);
-  } else if (cmd === "land-orphans") {
-    const root = join(homedir(), ".boss-os/site-audit");
-    for (const dir of readdirSync(root).filter(n => n.startsWith("sr-"))) {
-      const file = join(root, dir, "findings.json");
-      if (!existsSync(file)) continue;
-      const payload = JSON.parse(readFileSync(file, "utf8"));
-      const orphans = { findings: (payload.findings ?? []).filter(f => f.disposition === "in_flight") };
-      landAll(orphans);
-      writeFileSync(file, JSON.stringify(payload, null, 2));
-      for (const line of landLines(orphans)) console.log(line);
-    }
+    for (const l of prLines(payload)) console.log(l);
   } else if (cmd === "own-open") {
-    const view = spawnSync("gh", ["pr", "list", "-R", repoSlug(rest[0]), "--state", "open", "--limit", "50", "--json", "url,title,headRefName,isDraft,mergeable,state"], { encoding: "utf8" });
+    const view = spawnSync("gh", ["pr", "list", "-R", repoSlug(rest[0]), "--state", "open", "--limit", "50", "--json", "url,title,headRefName,state"], { encoding: "utf8" });
     if (view.status !== 0) { console.log(`NAMED STOP [OWN_OPEN_UNREAD] could not list ${rest[0]}'s open PRs`); process.exit(13); }
-    for (const p of ownOpenPrs(JSON.parse(view.stdout))) console.log(`OWN_OPEN ${p.url} branch ${p.branch} (${p.why}) — ${p.title}`);
+    // stdout is the list the runner reads; what the reads print on the way goes to its log.
+    const quiet = (cmd2, args, cwd, env) => { const r = spawnSync(cmd2, args, { cwd, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, ...(env ? { env } : {}) }); return { status: r.status ?? 1, out: `${r.stdout ?? ""}${r.stderr ?? ""}` }; };
+    for (const p of ownOpenPrs(rest[0], JSON.parse(view.stdout), { run: quiet })) console.log(p.waiting ? `OWN_WAITING ${p.url} branch ${p.branch} — ${p.title}` : `OWN_OPEN ${p.url} branch ${p.branch} (${p.why}) — ${p.title}`);
   } else if (cmd === "stale-grid") {
     if (!existsSync(rest[0])) { console.log(`HANDOFF none: no grid inbox at ${rest[0]}`); process.exit(0); }
     const { lines, rearm } = staleGridHandoff(readFileSync(rest[0], "utf8"));
@@ -721,10 +696,10 @@ if (isMain) {
   } else if (cmd === "inflight") {
     const hit = inflight(rest[0], rest.slice(1));
     // Our own lane's open PR is not someone else's work in flight: the pass finishes it (9 Nov 2026).
-    if (hit?.own) console.log(`RESUME_OWN pr ${hit.ref} branch ${hit.branch} — your own unfinished PR: finish it on its branch (FINISH YOUR OWN OPEN PULL REQUESTS); never record in_flight against it`);
+    if (hit?.own) console.log(`RESUME_OWN pr ${hit.ref} branch ${hit.branch} — your own unfinished PR: finish it on its branch (FINISH YOUR OWN OPEN PULL REQUESTS); never record in_flight against it, unless the runner listed it as OWN_WAITING (finished, waiting for the hand read): then leave it alone and record in_flight with its pr_url`);
     else console.log(hit ? `IN_FLIGHT ${hit.kind} ${hit.ref}${hit.title ? ` — ${hit.title}` : ""}` : "CLEAR");
   } else {
-    console.error("usage: site-audit-lib.mjs verdict|land|finish <findings.json> | inflight <repo> <term...> | scope|packet <repo> [ids] | repo-for <domain>");
+    console.error("usage: site-audit-lib.mjs verdict|prs|finish <findings.json> | inflight <repo> <term...> | scope|packet <repo> [ids] | repo-for <domain>");
     process.exit(2);
   }
 }

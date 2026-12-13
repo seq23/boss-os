@@ -43,10 +43,10 @@ export function fixBriefs(checklist: any, siteResults: any[], opts?: { now?: num
 export function morningLines(checklist: any, siteResults: any[], opts?: { previous?: any; history?: any[] | null; now?: number; queued?: number; lastRepair?: { fixed?: number } | null; categories?: any; max?: number; redLines?: { domain: string | null; kind: string; line: string }[]; goldLines?: { domain: string | null; kind: string; line: string }[] }): string[];
 export function summaryLines(siteResults: any[]): string[];
 export function workQueue(briefs: unknown[], opts?: { chunkSize?: number }): { total: number; workable: number; protected: number; no_repo: number; weekly: number; repos: { repo: string; n: number }[]; chunks: { repo: string; ids: string[] }[]; once: { repo: string; ids: string[] }[] };
-export function queueRunLine(args: { started: number; fixed: number; left: number; protectedLeft?: number; noRepo?: number }): string;
+export function queueRunLine(args: { started: number; fixed: number; left: number; protectedLeft?: number; noRepo?: number; waiting?: number }): string;
 export function repairLine(lastRepair: any, left: number, now?: number): string;
 export function repairsThisWeek(status: any, now?: number): number | null;
-export function nextFixStatus(prev: any, run: { started: number; fixed: number; left: number; protectedLeft?: number; noRepo?: number; done?: boolean; at?: string }): any;
+export function nextFixStatus(prev: any, run: { started: number; fixed: number; left: number; protectedLeft?: number; noRepo?: number; waiting?: number; done?: boolean; at?: string }): any;
 export declare function passingItems(siteResults: any[]): Array<{ project: string; item: string }>;
 /** K · Authority and entity (31 Oct 2026): the Spry Labs entity home and the entity helpers. */
 export const SPRY_LABS_ID: string;

@@ -152,7 +152,7 @@
         {
           "time": "22:15",
           "tag": "sl",
-          "text": "Fixes the gaps Monday's search audit found, and puts the fixes live",
+          "text": "Fixes the gaps Monday's search audit found, and leaves each fix ready for the hand read",
           "emails": false,
           "refs": [
             "search-readiness-repair"
@@ -5515,7 +5515,7 @@
     {
       "id": "search-readiness-repair",
       "name": "Search Readiness fix",
-      "what": "Fixes Monday's Search Readiness gaps at source and puts them live.",
+      "what": "Fixes Monday's Search Readiness gaps at source and leaves each fix ready for the hand read.",
       "business": "spry",
       "brand": "Industry Guides",
       "system": "mac",

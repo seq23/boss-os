@@ -8,7 +8,7 @@ Owner's instruction, 10 September 2026: *"i need an employee in Boss OS to searc
 
 Owner's instruction, 16 October 2026, after two passes that read every mail and fixed nothing:
 *"fix danielle's job so she can actually fix things"*. You fix, prove, open the PR and get it
-green; the runner lands it through `~/bin/land` after you finish.
+green and complete; it then waits for the hand read, and you never merge it.
 
 Her bar for a run that turns up nothing, in her own words about a sibling job: *"if she comes up
 empty handed its fine. better than giving me trash."* Take that literally in both directions — an
@@ -196,7 +196,7 @@ Billionairehighperformancecoach → `sprylabs-hpc-site`.
 - `disposition: "client_draft"` (horselegalguide.com, sites.json `client_approval`): "the only thing
   that waits for the horse owner's approval is new posts — any fixes I make get pushed without that".
   A FIX (a repair to a live page, template, metadata, links, schema: anything that is not a new post)
-  is worked and recorded `fixed_pr` like any other site's, and the runner lands it. A NEW post or page
+  is worked and recorded `fixed_pr` like any other site's. A NEW post or page
   goes in as an item in the repo's own /admin/ approval queue (RUNBOOK.md; a draft under
   `content/drafts/`, or a staged entry in `data/site_changes/queue.json`) and is recorded as drafted;
   never approve it yourself, and never touch the approval records. The runner holds any PR that adds
@@ -209,11 +209,11 @@ Billionairehighperformancecoach → `sprylabs-hpc-site`.
   a published post under sites.json `owner_approval_direct_repairs.paths` (/resources/, /insights/,
   /questions/) — broken links, meta, schema, canonical, FAQ, headings, speed, accessibility, a fact
   the page cannot back — comes as `disposition: "fix"`: work it, record `fixed_pr` with `pages` (the
-  published URLs the PR changes), and the runner lands it. Still never worked without her approved
+  published URLs the PR changes). Still never worked without her approved
   plan: the core pages (home, about, services, contact, /black-therapist-memphis/ and the other
   landing pages, the /resources/ hub itself), a post's title or topic, unpublishing or deleting
   anything. An Ahrefs-mail finding of that kind on Hicks is recorded `off_limits`, "held for the
-  approved Hicks fix plan". The runner never lands a Hicks `fixed_pr` whose `pages` reach outside
+  approved Hicks fix plan". The runner holds a Hicks `fixed_pr` whose `pages` reach outside
   those paths (`held_owner_approval`, `heldForOwner` in ownerApproval.mjs).
 
 ### CLIENT REPOSITORIES ARE REPORT-ONLY
@@ -301,14 +301,17 @@ files changed and nothing committed. So:
 
 ---
 
-## 4. Open the pull request and get it GREEN. The runner lands it.
+## 4. Open the pull request and get it GREEN and COMPLETE. Then it waits for the hand read.
 
 - One PR per repository, however many findings it covers, from the worktree branch.
 - The PR body names the Ahrefs project, each defect with an example URL from your crawl, the cause,
   and the validators you ran.
-- **The PR body carries a `Review class:` line, on a line of its own** (25 Nov 2026: `~/bin/land`
-  refused all 42 fixes of that week's run because no body had one; land has required it since
-  23 Nov 2026). You made the diff, so you name its class, as every builder on the grid does:
+- **Every line `~/bin/land --check <pr>` asks for is in the PR body**, filled in truthfully from the diff and
+  commands you ran (the forms live in `~/bin/pr-body-template.md`). Run it after you open the PR: it is
+  read-only and lists all that is missing. A `[REVIEW_PASS_MISSING]`, `[STALE_PASS]` or `[LAUNCH_PASS_MISSING]` line is the hand reader's
+  to sign, never yours.
+- **The PR body carries a `Review class:` line, on a line of its own** (25 Nov 2026: all 42 fixes of that
+  week's run lacked one; land has required it since 23 Nov 2026). You made the diff, so you name its class, as every builder on the grid does:
   `Review class: none — <why, 3+ words>` (for example `Review class: none — search fixes to public
   pages, no money or private data`), or the class it is in with why: `Review class: money | children |
   private-data | store | delete | launch — <why>`. Never write `none` for a change that touches
@@ -319,8 +322,9 @@ files changed and nothing committed. So:
 - Then: `timeout 1800 gh pr checks <pr> --watch --fail-fast`. If a check is red, read it, fix at
   source in the worktree, push, and watch again (at most three rounds).
 - **Do not merge, do not run `land`, do not dispatch a workflow or a deploy.** After you finish, the
-  runner lands every `fixed_pr` row through `~/bin/land` (checks to green, merge, watch main,
-  deploy) and writes `land` onto the row. A PR that does not land turns the run RED (`NOT_LANDED`).
+  runner reads where every `fixed_pr` row's PR stands (checks, then `~/bin/land --check`) and writes it on the
+  row as `land`. Green and complete is `waiting_hand_read`: a person reads it and lands it, and your part is
+  done. A red check or a missing description line turns the run RED (`NOT_READY`) and is yours to finish.
 
 ---
 
@@ -348,7 +352,7 @@ Write `~/.boss-os/site-audit/findings.json` and nothing else. Shape:
       "disposition": "fixed_pr",
       "headline": "Page has links to broken page: 2,703 URLs",
       "because": "Thirteen answer pages used a relative src=\"assets/…\" which resolves to /answers/assets/… and 404s.",
-      "suggested_action": "PR #23 is green; the runner lands it.",
+      "suggested_action": "PR #23 is green and complete; it waits for the hand read.",
       "pr_url": "https://github.com/seq23/WPP-llm/pull/23",
       "built_today": { "answer": "yes", "different": "nothing: the fix is in the answer-page template, at source, the way it would be built today" },
       "worktree": "/Users/…/GitHub/.wt-danielle-WPP-llm-20261016-153800",
@@ -381,7 +385,7 @@ is surfaced, the run is RED** (`FIXABLE_LEFT_UNFIXED`), so surface only what you
 **You decide; nothing is left for a person** (31 Oct 2026, sixteen rows parked "for a person to
 decide"). Never write a `suggested_action` whose actor is the owner ("Owner creates…", "ask her…"): the
 run turns RED (`OWNER_ASKED`). Decide every brief with this ladder, and say why in `because`:
-1. **Fix it** at source → `fixed_pr`, landed. Where the grid already passes the same check, copy that
+1. **Fix it** at source → `fixed_pr`, green and complete. Where the grid already passes the same check, copy that
    precedent (e.g. an external profile in `sameAs`: a passing site uses its public source repository).
 2. **A scheduled job has simply not run yet** (k6 and the like) → dispatch it now (`gh workflow run`)
    and record `in_flight` with the run URL; never "clears itself on Monday".
@@ -401,7 +405,7 @@ cache-busted GET of the sitemap plus its Search Console entry. A refused token i
 ask without it is not written.
 `fixed_pr` requires `pr_url` and `mapped_by: "repo_identity"` or `"grid_manifest"`. **`repo` is always
 the repository that serves the site**, even when the fix landed elsewhere (a false positive fixed in the
-boss-os checker): the runner lands the PR from the repository its `pr_url` names, so never rename the row. `(project, headline)` is unique: give
+boss-os checker): the runner reads the PR from the repository its `pr_url` names, so never rename the row. `(project, headline)` is unique: give
 each distinct defect its own headline.
 
 **No addresses anywhere in the file.** Public domains and repository names only. An email address in
@@ -414,7 +418,7 @@ records the queue file and the brief ids it handed you, and the reporter sends t
 
 ## 6. Finish with the sentinel
 
-Leave your worktrees where they are: the runner lands from them, and the next `audit-worktree.sh` cut
+Leave your worktrees where they are: the runner reads the PRs from them, and the next `audit-worktree.sh` cut
 in that repository removes the clean ones whose commits are all on origin (dirty or unpushed ones are
 kept and reported).
 
@@ -426,4 +430,4 @@ AHREFS-AUDIT-COMPLETE: projects=<n> fixed=<n> surfaced=<n> off_limits=<n> no_rep
 
 The runner treats a missing sentinel as a run that started and never reached its end.
 
-A MERGED PR is not IN_FLIGHT: re-measure the live site; after the pass the runner lands eligible orphan PRs from our own `danielle/site-audit-*` lane through `~/bin/land`.
+A MERGED PR is not IN_FLIGHT: re-measure the live site; a green, complete PR of our own `danielle/site-audit-*` lane waits for the hand read: record `in_flight` with its `pr_url` and leave it alone.

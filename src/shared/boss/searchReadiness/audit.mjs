@@ -1786,7 +1786,9 @@ export function repairLine(lastRepair, left, now = Date.now()) {
    */
   const weekFixed = repairsThisWeek(lastRepair, now);
   const running = lastRepair?.running ? " Danielle is fixing them now." : "";
-  return `Danielle fixes these every Tuesday: ${weekFixed === null ? "no repair run on record yet" : `${weekFixed} fixed last week`}, ${left} left.${running}`;
+  const waited = Number(lastRepair?.waiting) || 0;
+  const waiting = waited ? ` Her last run left ${waited} more fixed and waiting for the hand read.` : "";
+  return `Danielle fixes these every Tuesday: ${weekFixed === null ? "no repair run on record yet" : `${weekFixed} fixed last week`}, ${left} left.${waiting}${running}`;
 }
 
 const WEEK_MS = 7 * 86_400_000;
@@ -1802,18 +1804,20 @@ export function repairsThisWeek(status, now = Date.now()) {
 }
 
 /** The status file after a round (`running`) or at the end of a run (`history` + the run's own line). */
-export function nextFixStatus(prev, { started, fixed, left, protectedLeft = 0, noRepo = 0, done = false, at = new Date().toISOString() }) {
+export function nextFixStatus(prev, { started, fixed, left, protectedLeft = 0, noRepo = 0, waiting = 0, done = false, at = new Date().toISOString() }) {
   const history = (prev?.history ?? []).filter((h) => Date.parse(h.at) > Date.parse(at) - 4 * WEEK_MS);
-  if (!done) return { ...(prev ?? {}), history, running: { at, started, fixed } };
-  const line = queueRunLine({ started, fixed, left, protectedLeft, noRepo });
-  return { at, started, fixed, left, protected: protectedLeft, no_repo: noRepo, line, history: [...history, { at, fixed }], running: null };
+  if (!done) return { ...(prev ?? {}), history, running: { at, started, fixed, waiting } };
+  const line = queueRunLine({ started, fixed, left, protectedLeft, noRepo, waiting });
+  return { at, started, fixed, left, waiting, protected: protectedLeft, no_repo: noRepo, line, history: [...history, { at, fixed }], running: null };
 }
 
 /** The plain-English line for the morning email: what the queue run did today. No ids, no commands. */
-export function queueRunLine({ started, fixed, left, protectedLeft = 0, noRepo = 0 }) {
+export function queueRunLine({ started, fixed, left, protectedLeft = 0, noRepo = 0, waiting = 0 }) {
   const parts = [`Search fixes today: ${fixed} of ${started} fixed and live.`];
-  if (left > 0) parts.push(`${left} still to do; Danielle picks them up on her next run.`);
-  else parts.push("Nothing left that can be fixed automatically.");
+  // A fix whose pull request waits for the hand read is done work, not "still to do" and not live yet.
+  if (waiting > 0) parts.push(`${waiting} more fixed and waiting for the hand read before they go live.`);
+  if (left > waiting) parts.push(`${left - waiting} still to do; Danielle picks them up on her next run.`);
+  else if (left === 0) parts.push("Nothing left that can be fixed automatically.");
   const kept = [];
   if (protectedLeft) kept.push(`${protectedLeft} on the Spry Labs download page, which is only ever changed on its own`);
   if (noRepo) kept.push(`${noRepo} on sites with no code to change`);
