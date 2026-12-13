@@ -11,6 +11,7 @@ const files = {
   reaper: read("src/worker/boss/backends/reap.ts"),
   wrangler: read("wrangler.toml"),
   recovery: read("src/worker/boss/duties/briefingFreeLane.ts"),
+  freeSearch: read("src/worker/boss/research/freeSearch.ts"),
   state: read("src/worker/boss/duties/briefingMorning.ts"),
   deliver: read("src/worker/boss/duties/deliverReport.ts"),
   today: read("src/worker/boss/routes/today.ts"),
@@ -63,6 +64,17 @@ function problems(source, decide = morningRecovery) {
       !/return await writeBriefingOnFreeLane\(/.test(source.recovery)) {
     out.push("Recovery must read the shared decision and can dispatch a free write even without a prior task.");
   }
+  if (!/const outcome = await walkFreeSearchRungs(?:<[^>]+>)?\([\s\S]*?if \(outcome\.state === "out"\)/.test(source.recovery) ||
+      !/for \(const \[i, rung\] of FREE_SEARCH_RUNGS\.entries\(\)\)/.test(source.freeSearch) ||
+      !/return \{ state: "out", capped:/.test(source.freeSearch)) {
+    out.push("The briefing must exhaust the shared free search walk before recording a stop.");
+  }
+  const events = [...source.recovery.matchAll(/\bevent\(\{ phase: "([^"]+)"([^\n]*)/g)];
+  if (!events.some(([, phase, detail]) => phase === "stopped" && /\bcode\b/.test(detail)) ||
+      events.some(([, phase, detail]) => phase !== "stopped" && /\bcode\b/.test(detail)) ||
+      !/const freeStop = lastFree\?\.detail\.phase === "stopped" &&/.test(source.state)) {
+    out.push("Only a terminal free-lane stop may record a stop code or end morning recovery.");
+  }
   if (!/readBriefingMorning\(env, now\)/.test(source.today) ||
       !/readBriefingMorning\(env, now\)/.test(source.deliver) ||
       !/recovery_pending\s*\?\?/.test(source.email) || !/morningMinute\(now\) >= BRIEFING_CAP_MINUTE/.test(source.email)) {
@@ -86,6 +98,10 @@ if (process.argv.includes("--self-test")) {
     () => problems({ ...files, mount: files.mount.replace("return reapSilentRuns(env, now);", "return { examined: 0, reaped: [] };") }).length > 0,
     () => problems({ ...files, wrangler: files.wrangler.replaceAll("*/5 * * * *", "0 * * * *") }).length > 0,
     () => problems({ ...files, recovery: files.recovery.replaceAll('"briefing_free_lane"', '"seat"') }).length > 0,
+    () => problems({ ...files, recovery: files.recovery.replace("await walkFreeSearchRungs<DeliveredReport>(", "await runGroundedResearch(") }).some((failure) => failure.includes("shared free search walk")),
+    () => problems({ ...files, freeSearch: files.freeSearch.replace("FREE_SEARCH_RUNGS.entries()", "FREE_SEARCH_RUNGS.slice(0, 1).entries()") }).some((failure) => failure.includes("shared free search walk")),
+    () => problems({ ...files, recovery: files.recovery.replace('phase: "rung", backend_id', 'phase: "rung", code: "FREE_SEARCH_CAP", backend_id') }).some((failure) => failure.includes("Only a terminal")),
+    () => problems({ ...files, state: files.state.replace('lastFree?.detail.phase === "stopped" &&', 'lastFree?.detail.code &&') }).some((failure) => failure.includes("Only a terminal")),
     () => problems({ ...files, email: files.email.replace("recovery_pending", "ignored") }).length > 0,
     () => problems({ ...files, deliver: files.deliver + "\nconst briefingRetryWindowOpen = () => true;" }).length > 0,
     () => problems(files, (input) => input.nowMinute === FREE_LANE_LAST_START ? { action: "seat_retry" } : morningRecovery(input)).length > 0,

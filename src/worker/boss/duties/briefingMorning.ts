@@ -62,11 +62,11 @@ export async function readBriefingMorning(env: Env, now: number): Promise<{
   const task = todaysTasks[0] ?? null;
   const freeAttemptsToday = free.filter((e) => e.detail.phase === "started").length;
   const lastFree = free[0];
-  const freeRunning = lastFree?.detail.phase === "started";
-  const freeStop = lastFree?.detail.code === "FREE_SEARCH_CAP" ||
-    (lastFree?.detail.phase === "stopped" && freeAttemptsToday >= MAX_FREE_ATTEMPTS)
+  const freeRunning = lastFree?.detail.phase === "started" || lastFree?.detail.phase === "rung";
+  const freeStop = lastFree?.detail.phase === "stopped" &&
+    (lastFree.detail.code === "FREE_SEARCH_CAP" || freeAttemptsToday >= MAX_FREE_ATTEMPTS)
     ? lastFree.detail.why ?? null
-    : lastFree?.detail.phase === "delivered" && lastFree.detail.status !== "failed" ? "The free Google lane delivered today's briefing." : null;
+    : lastFree?.detail.phase === "delivered" && lastFree.detail.status !== "failed" ? "The free search lane delivered today's briefing." : null;
   const recoveryMinute = dueMinute + MORNING_CLAIM_ALLOWED_MS / 60_000;
   const liveSeatUntil = Math.max(0, ...active.map((r) => r.claimed_at === null
     ? r.started_at + MORNING_CLAIM_ALLOWED_MS
