@@ -98,7 +98,7 @@ export function lookupPrompt(spec) {
 }
 
 /** The draft prompt. Her voice, her facts, nothing invented. */
-export function draftPrompt(spec, { changeNote = null, previous = null } = {}) {
+export function draftPrompt(spec, { changeNote = null, previous = null, reasons = "" } = {}) {
   const repo = PRODUCT_REPOS.find((p) => p.product === spec.brand);
   const local = repo ? `~/GitHub/${repo.github_repo.split("/")[1]}` : null;
   return [
@@ -107,6 +107,7 @@ export function draftPrompt(spec, { changeNote = null, previous = null } = {}) {
     `The part that is this email: """${spec.purpose}"""`,
     spec.code ? `The code to give them, exactly: ${spec.code}` : "",
     local ? `Facts about ${spec.brand} come ONLY from its own repo on this Mac: read ${local}/README.md and the landing page copy under ${local} (Read/Grep/Glob). Never invent a feature, a price or a claim about a competitor that the repo does not support; if a comparison is not supported, describe what it does instead.` : "",
+    typeof reasons === "string" ? reasons : "",
     changeNote ? `She asked for this change to the previous version: """${changeNote}"""\nPrevious version:\n"""${previous ?? ""}"""` : "",
     'Answer with JSON only, in a ```json block: {"subject":"...","text":"the whole email body as plain text"}.',
   ].filter(Boolean).join("\n\n");
@@ -166,7 +167,7 @@ async function main() {
   }
 
   for (const d of work.drafts ?? []) {
-    const r = askClaudeJson(draftPrompt(d.spec, { changeNote: d.change_note, previous: d.previous }), { model: "sonnet", maxTurns: 20, timeoutMs: 600_000 });
+    const r = askClaudeJson(draftPrompt(d.spec, { changeNote: d.change_note, previous: d.previous, reasons: d.rewrite_reasons }), { model: "sonnet", maxTurns: 20, timeoutMs: 600_000 });
     if (r.ok && r.json?.subject && r.json?.text) { await api.post(`/commands/${d.id}/draft`, { subject: r.json.subject, text: r.json.text }); did++; }
     else { await api.post(`/commands/${d.id}/failed`, { why: r.why ?? "the draft came back without a subject or body" }); failures.push(d.id); }
   }

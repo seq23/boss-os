@@ -1,3 +1,4 @@
+import { saveRewriteReason } from "../rewriteReasons/store";
 import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
@@ -116,6 +117,21 @@ export async function decideApproval(env: Env, input: DecideInput): Promise<Deci
    */
   if (current.origin_type === "task" && (decision === "approved" || decision === "rejected")) {
     await recordHumanVerdict(env.DB, { taskId: current.origin_id, decision, note: note ?? undefined });
+  }
+
+  /*
+   * HER REASON FEEDS THE AGENT'S NEXT ROUND (migration 0412): a note on an approval of an agent's task is kept for that
+   * agent and the task's business. Like the verdict above, it cannot fail the decision (saveRewriteReason never throws).
+   */
+  if (note && current.origin_type === "task" && current.origin_id) {
+    const origin = await env.DB.prepare(`SELECT employee_id, json_extract(input, '$.business') AS business FROM tasks WHERE id = ?`)
+      .bind(current.origin_id).first<{ employee_id: string | null; business: string | null }>().catch(() => null);
+    if (origin?.employee_id) {
+      await saveRewriteReason(env.DB, {
+        agent: origin.employee_id, business: origin.business, surface: `approval:${current.kind}`, itemId: id,
+        kind: decision === "approved" ? "note" : "hold", note,
+      }, now);
+    }
   }
 
   // Deferring is explicitly not a decision about the payload, so nothing runs.

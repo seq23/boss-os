@@ -11,6 +11,8 @@ import {
 import { readMeaning } from "../intake/meaning";
 import { readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { recipientLines } from "../../../shared/boss/mail/replyNeed.mjs";
+import { rewriteReasonsBlock, saveRewriteReason } from "../rewriteReasons/store";
+import { SIMONE } from "../agents/simoneAuthority";
 import { clashes, createInvite, readInvite, replaceGuest, deleteInvite, sendOne } from "./google";
 
 export const ORIGIN = "https://boss.sequoiataylor.com";
@@ -207,6 +209,8 @@ export async function redraft(env: Env, row: CommandRow, note: string | null, no
   if (!["shown", "drafting", "approved", "held"].includes(row.state)) return "There is no draft on this one to change.";
   const result = j(row.result);
   await save(env, row.id, { state: "drafting", result: { ...result, change_note: note, previous: note ? result.draft_text ?? null : null } }, now);
+  // Her reason, kept for Simone's next drafts too (migration 0412), not only this one.
+  if (note) await saveRewriteReason(env.DB, { agent: SIMONE, business: j(row.spec).brand ?? null, surface: "simone_draft", itemId: row.id, kind: "change", note }, now);
   return note ? `Changing it: "${note}". The new version comes to you word for word, and nothing goes until you tap Send.` : "Writing a fresh version. It comes to you word for word, and nothing goes until you tap Send.";
 }
 
@@ -526,7 +530,9 @@ export async function macWork(env: Env, now = Date.now()) {
   const followUps = await rows(`SELECT * FROM boss_commands WHERE kind = 'errand' AND state = 'follow_up' ORDER BY updated_at LIMIT 10`);
   return {
     lookups: lookups.map((r) => ({ id: r.id, spec: j(r.spec) })),
-    drafts: drafts.map((r) => ({ id: r.id, spec: j(r.spec), change_note: j(r.result).change_note ?? null, previous: j(r.result).previous ?? null })),
+    // Each draft carries her recent corrections of Simone's drafts for that business (the Mac drafts on her Claude seat).
+    drafts: await Promise.all(drafts.map(async (r) => ({ id: r.id, spec: j(r.spec), change_note: j(r.result).change_note ?? null, previous: j(r.result).previous ?? null,
+      rewrite_reasons: await rewriteReasonsBlock(env.DB, SIMONE, j(r.spec).brand ?? null, true) }))),
     bounce_checks: watch.map((r) => ({ id: r.id, mailbox: r.kind === "invite" ? j(r.result).mailbox : j(r.spec).from_mailbox, address: r.kind === "invite" ? j(r.result).guest : j(r.spec).to, since: j(r.result).sent_at ?? r.updated_at })),
     notices: notices.map((r) => ({ id: r.id, notice: j(r.notice) })),
     codes: codes.map((r) => ({ id: r.id, spec: j(r.spec) })),

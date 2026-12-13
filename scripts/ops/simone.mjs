@@ -32,6 +32,7 @@ export function simonePrompt(call) {
     `Delivery address: ${JSON.stringify(call.message.to ?? null)}`,
     ...(call.receivedAt ? [`The message arrived at ${call.receivedAt}.`] : []),
     ...(call.message.thread_jobs?.length ? [untrusted("thread-jobs", JSON.stringify(call.message.thread_jobs))] : []),
+    ...(call.rewriteReasons ? [call.rewriteReasons] : []),
     ...(call.constraints?.length ? [
       "Standing instructions confirmed by the owner. Apply these within the hard restrictions:",
       JSON.stringify(call.constraints),
