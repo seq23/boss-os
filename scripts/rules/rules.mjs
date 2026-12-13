@@ -7,34 +7,83 @@
 //   node scripts/rules/rules.mjs page  <out.html> the bird's-eye page
 //   node scripts/rules/rules.mjs claude <out.md>  the rules part of CLAUDE.md (also the committed public copy,
 //                                                 docs/WORKING_RULES.md, through npm run rules:doc)
-//   node scripts/rules/rules.mjs proof <rule id>  the live check that proves a landed rule, read from main
+//   node scripts/rules/rules.mjs proof <rule id> [phrase…] [--verify] [--post owner/repo#n]
 //   node scripts/rules/rules.mjs --self-test
-// ~/.claude/CLAUDE.md is this machine's copy and is never on GitHub, so it is never a live-check target; the
-// public copy is docs/WORKING_RULES.md, held equal to the registry by tests/rulesRegistry.test.ts (11 Dec 2026:
-// #820's live check read the repo's own CLAUDE.md, a hand-written guide this renderer never writes, and could
-// never pass).
+// ~/.claude/CLAUDE.md is this machine's copy and is never a live-check target.
+// #820 and #837 read the repo's hand-written CLAUDE.md on 11 Dec 2026. #871 added the public rendered copy
+// on 12 Dec. Read markers from that rendering and use the new words when proving a rewording.
 import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { spawnSync } from 'node:child_process';
+import { commentOnPr } from '../lib/pr-comment.mjs';
+import { isProofPr, verdictLine } from '../../src/shared/boss/openLoops/openLoops.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const REGISTRY = join(ROOT, 'src', 'shared', 'boss', 'rules.json');
 export const load = (p = REGISTRY) => JSON.parse(readFileSync(p, 'utf8'));
 export const DOC_PATH = 'docs/WORKING_RULES.md';
 export const RAW_MAIN = 'https://raw.githubusercontent.com/seq23/boss-os/main/';
+const MAIN_COMMIT = 'https://api.github.com/repos/seq23/boss-os/commits/main';
+const PROOF_USAGE = 'proof <rule id> [phrase…] [--verify] [--post owner/repo#n]';
 const write = (out, text) => { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, text); };
 
 // The live check for a landed rule: public, no shell, no sign-in. null when the id is not in the registry.
-export function proofFor(reg, id) {
+function proofPatterns(reg, id, phrases) {
   const r = reg.rules.find((x) => x.id === id);
   if (!r) return null;
-  const first = r.rule.split(/[:.;]/)[0].trim();
+  const marker = `**${id}**`;
+  const lines = claudeRules(reg).split('\n');
+  const ruleLine = lines.find((line) => line.startsWith(`- ${marker}: `));
+  const onCodeLine = lines.some((line) => line.startsWith('- Checked by code at this point (') && line.includes(marker));
+  if (!ruleLine && !onCodeLine) {
+    throw new Error(`NAMED STOP [RULES_NOT_IN_PUBLIC_COPY] ${id} has no marker in ${DOC_PATH}`);
+  }
+  for (const phrase of phrases) {
+    if (!phrase.trim() || /["\r\n\0]/.test(phrase) || !r.rule.includes(phrase) || !ruleLine?.includes(phrase)) {
+      throw new Error(`NAMED STOP [RULES_PHRASE_NOT_IN_RULE] use a nonempty, single-line phrase without double quotes from the rendered text of ${id}`);
+    }
+  }
+  return phrases.length ? phrases : [ruleLine ? `${marker}:` : marker];
+}
+
+export function proofFor(reg, id, phrases = []) {
+  const patterns = proofPatterns(reg, id, phrases);
+  if (!patterns) return null;
+  const subject = phrases.length ? `The working rule ${id} includes ${phrases.map((p) => JSON.stringify(p)).join(' and ')}` : `The working rule ${id} appears`;
   return {
-    outcome: `The working rule ${id} ("${first}") is in the public rendered rules on main.`,
-    check: `curl -fsS ${RAW_MAIN}${DOC_PATH} | grep -Fc "**${id}**:"`,
-    expect: '>=1',
+    outcome: `${subject} in the public rendered rules on main.`,
+    checks: patterns.map((pattern) => ({
+      check: `curl -fsS ${RAW_MAIN}${DOC_PATH} | grep -Fc -- "${pattern.replace(/[\\$`]/g, '\\$&')}"`,
+      expect: '>=1',
+    })),
   };
+}
+
+// Resolve main first, then read the document once at that immutable SHA.
+export async function verifyProof(reg, id, phrases = [], fetchImpl = fetch) {
+  const patterns = proofPatterns(reg, id, phrases);
+  if (!patterns) throw new Error(`NAMED STOP [RULES_NO_SUCH_RULE] ${id} is not in the registry`);
+  const read = async (url) => {
+    const response = await fetchImpl(url, { signal: AbortSignal.timeout(10_000), cache: 'no-store' });
+    if (!response.ok) throw new Error(`HTTP ${response.status} reading ${url}`);
+    return response;
+  };
+  let sha;
+  try {
+    const commit = await (await read(MAIN_COMMIT)).json();
+    if (!/^[a-f0-9]{40}$/.test(commit.sha)) throw new Error('GitHub did not return a valid main SHA');
+    sha = commit.sha;
+    const lines = (await (await read(RAW_MAIN.replace('/main/', `/${sha}/`) + DOC_PATH)).text()).split('\n');
+    const counts = patterns.map((pattern) => lines.filter((line) => line.includes(pattern)).length);
+    const seen = counts.map((count, i) => `${JSON.stringify(patterns[i])} = ${count}`).join(', ');
+    const passed = counts.every((count) => count >= 1);
+    return { code: passed ? 0 : 1, line: verdictLine(passed ? 'PASS' : 'FAIL', `${seen} on main at ${sha}`) };
+  } catch (err) {
+    return { code: 2, line: verdictLine('COULDNT-CHECK', `${err.message} (main SHA ${sha ?? 'unavailable'})`) };
+  }
 }
 
 const resolve = (where) => (where.startsWith('~/') ? join(homedir(), where.slice(2)) : join(ROOT, where));
@@ -132,8 +181,8 @@ function selfTest() {
   const real = load();
   ok(real.rules.length >= 30, 'the real registry holds the rules');
   const pf = proofFor(real, real.rules[0].id);
-  ok(pf && pf.check.includes(DOC_PATH), 'a known rule\'s live check reads the public rendered copy');
-  ok(pf && !/CLAUDE\.md/.test(pf.check), 'a live check never reads a CLAUDE.md');
+  ok(pf && pf.checks[0].check.includes(DOC_PATH), 'a known rule\'s live check reads the public rendered copy');
+  ok(pf && !/CLAUDE\.md/.test(pf.checks[0].check), 'a live check never reads a CLAUDE.md');
   ok(proofFor(real, 'no-such-rule-id') === null, 'an unknown rule id has no check');
   console.log(fail ? `SELF-TEST FAILED (${fail})` : 'SELF-TEST OK'); process.exit(fail ? 1 : 0);
 }
@@ -153,9 +202,43 @@ else if (cmd === 'check' || cmd === 'page') {
   if (cmd === 'check') process.exit(miss.length ? 1 : 0);
 } else if (cmd === 'claude') { write(out, claudeRules(load())); console.log(`claude rules: ${out}`); }
 else if (cmd === 'proof') {
-  const pf = proofFor(load(), out);
-  if (!pf) { console.log(`NAMED STOP [RULES_NO_SUCH_RULE] ${out ?? '(no id)'} is not in src/shared/boss/rules.json`); process.exit(1); }
-  console.log(`Outcome: ${pf.outcome}`);
-  console.log(`Check: ${pf.check} (expect ${pf.expect})`);
-  console.log(`Note: reads ${DOC_PATH} on main, written by npm run rules:doc; never ~/.claude/CLAUDE.md, which is not on GitHub.`);
-} else { console.error('usage: rules.mjs check | page <out.html> | claude <out.md> | proof <rule id> | --self-test'); process.exit(64); }
+  try {
+    const args = process.argv.slice(4);
+    // Keep the explicit --phrase form compatible with literals that begin with a dash.
+    for (let i = 0; i < args.length && args[i] !== '--'; i++) {
+      if (args[i] === '--phrase' && i + 1 < args.length) args.splice(i, 2, `--phrase=${args[i + 1]}`);
+    }
+    const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { verify: { type: 'boolean' }, post: { type: 'string' }, phrase: { type: 'string', multiple: true } },
+    });
+    const { verify, post, phrase = [] } = values;
+    if (post !== undefined && (!verify || !isProofPr(post))) throw new Error('--post requires --verify and an owner/repo#n target');
+    const phrases = [...positionals, ...phrase];
+    const reg = load();
+    const proof = proofFor(reg, out, phrases);
+    if (!proof) throw new Error(`NAMED STOP [RULES_NO_SUCH_RULE] ${out ?? '(no id)'} is not in src/shared/boss/rules.json`);
+    if (verify) {
+      const { code, line } = await verifyProof(reg, out, phrases);
+      console.log(line);
+      process.exitCode = code;
+      if (post) {
+        const auth = spawnSync('gh', ['api', 'user', '--jq', '.login'], { encoding: 'utf8' });
+        const owner = post.split('/')[0];
+        if (auth.status !== 0 || auth.stdout.trim() !== owner) {
+          throw new Error(`NAMED STOP [RULES_VERDICT_NOT_POSTED] GitHub CLI must be authenticated as ${owner}`);
+        }
+        const error = commentOnPr(post, line, undefined, (url) => console.log(url));
+        if (error) throw new Error(`NAMED STOP [RULES_VERDICT_NOT_POSTED] ${error}`);
+      }
+    } else {
+      console.log(`Outcome: ${proof.outcome}`);
+      for (const { check, expect } of proof.checks) console.log(`Check: ${check} (expect ${expect})`);
+      console.log(`Note: reads ${DOC_PATH} on main, written by npm run rules:doc.`);
+    }
+  } catch (err) {
+    console.error(err.message.startsWith('NAMED STOP ') ? err.message : `usage: rules.mjs ${PROOF_USAGE}\n${err.message}`);
+    process.exitCode = err.message.startsWith('NAMED STOP [RULES_VERDICT_NOT_POSTED]') ? 2 : 1;
+  }
+} else { console.error(`usage: rules.mjs check | page <out.html> | claude <out.md> | ${PROOF_USAGE} | --self-test`); process.exit(64); }

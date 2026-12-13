@@ -43,6 +43,7 @@ export const REMIND_MAX: number;
 export function remindersDue<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string): Array<{ loop: T; slot: string; nth: number; late: number }>;
 export function reminderEmail(loop: Partial<Loop>, opts: { origin: string; late: number; nth: number; names?: Record<string, string> }): { subject: string; body: string };
 export interface ProofVerdict { verdict: "PASS" | "FAIL" | "COULDNT-CHECK"; seen: string; url: string; at: number }
+export function verdictLine(verdict: ProofVerdict["verdict"], seen: string): string;
 export function proofVerdict(comments: unknown, pr: string): ProofVerdict | null;
 export function proofCloseReason(pr: string, v: ProofVerdict, day: string): string;
 export function rowsWaitingOn(loops: Loop[] | null | undefined, pr: string): Loop[];

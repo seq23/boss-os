@@ -686,7 +686,7 @@
   {
    "id": "rules-proof-is-public",
    "checkpoint": "live",
-   "rule": "A landed working-rule change is proven by the rendered copy on main (docs/WORKING_RULES.md, written by npm run rules:doc and held equal to the registry by a test), never by a file on a machine: ~/.claude/CLAUDE.md is never on GitHub and the repo's own CLAUDE.md is a hand-written guide. npm run rules:proof -- <rule id> prints the live check to copy.",
+   "rule": "A landed working-rule change is proven by the rendered copy on main (docs/WORKING_RULES.md, written by npm run rules:doc and held equal to the registry by a test), never by a file on a machine: ~/.claude/CLAUDE.md is never on GitHub and the repo's own CLAUDE.md is a hand-written guide. npm run rules:proof -- <rule id> prints the live check to copy. A proof for a change to an existing rule names the new words so the check would have failed before the change landed (npm run rules:proof -- <id> --phrase \"<the new words>\").",
    "enforce": [
     {
      "by": "code",
@@ -698,7 +698,9 @@
     }
    ],
    "history": [
-    "11 Dec 2026: the live check on #820 (store-changes-sent) fetched the repo's own CLAUDE.md, a file the renderer never writes, and could never pass; the rule itself was on her machine's rules file all along."
+    "11 Dec 2026: the live check on #820 (store-changes-sent) fetched the repo's own CLAUDE.md, a file the renderer never writes, and could never pass; the rule itself was on her machine's rules file all along.",
+    "13 Dec 2026: #837's live check also fetched CLAUDE.md. The public copy confirmed the rewording, and the proof generator now checks the rendered marker or the words that changed.",
+    "13 Dec 2026: #862's live check pointed at ~/.claude/CLAUDE.md and fell back to a newest-commit SHA check that decayed after later rules merges while both no-nags rulings remained live on main; rules:proof now supports multi-phrase verification and verdict posting against the commit-pinned public copy."
    ]
   },
   {

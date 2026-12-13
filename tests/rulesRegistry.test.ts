@@ -3,11 +3,12 @@
  * generated from it). Every code link inside this repo must still hold its marker; links into ~/bin are
  * checked on her Mac by `npm run rules:check`.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { proofVerdict } from "../src/shared/boss/openLoops/openLoops.mjs";
 // @ts-expect-error plain .mjs module
-import { check, claudeRules, load, proofFor } from "../scripts/rules/rules.mjs";
+import { check, claudeRules, load, proofFor, verifyProof } from "../scripts/rules/rules.mjs";
 
 describe("the rules registry", () => {
   it("passes its own self-test (a removed marker, a duplicate id, an unknown checkpoint are caught)", () => {
@@ -30,8 +31,77 @@ describe("the rules registry", () => {
   });
   it("a landed rule's live check reads the public copy on main, never a CLAUDE.md, and an unknown id has none", () => {
     const pf = proofFor(load(), "store-changes-sent");
-    expect(pf.check).toContain("docs/WORKING_RULES.md");
-    expect(pf.check).not.toMatch(/CLAUDE\.md/);
+    expect(pf.checks[0].check).toContain("docs/WORKING_RULES.md");
+    expect(pf.checks[0].check).not.toMatch(/CLAUDE\.md/);
     expect(proofFor(load(), "no-such-rule-id")).toBeNull();
+  });
+
+  it("each generated check can find its rule in the public copy", () => {
+    const reg = load();
+    const committed = readFileSync("docs/WORKING_RULES.md", "utf8");
+    for (const { id } of reg.rules) {
+      const pattern = proofFor(reg, id).checks[0].check.match(/grep -Fc -- "(.+)"$/)?.[1];
+      expect(pattern, id).toBeTruthy();
+      expect(Number(execFileSync("grep", ["-Fc", "--", pattern], { input: committed })), id).toBeGreaterThan(0);
+    }
+  });
+
+  it("counts a literal phrase from the selected rule and refuses words from another rule", () => {
+    const reg = {
+      checkpoints: [{ key: "live", label: "Live", gate: "g" }],
+      rules: [
+        { id: "first", checkpoint: "live", rule: "Count --new words?", enforce: [{ by: "model" }] },
+        { id: "second", checkpoint: "live", rule: "Unrelated words.", enforce: [{ by: "model" }] },
+      ],
+    };
+    const phrase = "--new words?";
+    const proof = proofFor(reg, "first", [phrase]);
+    expect(proof.checks[0].check).toContain(`grep -Fc -- "${phrase}"`);
+    expect(() => proofFor(reg, "second", [phrase])).toThrow("RULES_PHRASE_NOT_IN_RULE");
+    expect(() => proofFor(reg, "first", ['"new words"'])).toThrow("RULES_PHRASE_NOT_IN_RULE");
+    expect(() => proofFor({ checkpoints: [], rules: [reg.rules[0]] }, "first")).toThrow("RULES_NOT_IN_PUBLIC_COPY");
+
+    const result = spawnSync("node", ["scripts/rules/rules.mjs", "proof", "pr-body", "--phrase", phrase], { encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("RULES_PHRASE_NOT_IN_RULE");
+  });
+
+  const phrases = ["ill get to it later", "not yet proven for sale"];
+
+  it("generates one check for each changed phrase in no-nags", () => {
+    const { checks } = proofFor(load(), "no-nags", phrases);
+    expect(checks.map(({ expect }: { expect: string }) => expect)).toEqual([">=1", ">=1"]);
+    for (const [index, phrase] of phrases.entries()) {
+      expect(checks[index].check).toContain(phrase);
+      expect(checks[index].check).not.toContain("**no-nags**");
+    }
+  });
+
+  it.each([
+    { published: phrases.join(" "), verdict: "PASS", code: 0 },
+    { published: phrases[0], verdict: "FAIL", code: 1 },
+    { published: null, verdict: "COULDNT-CHECK", code: 2 },
+  ])("reports $verdict using the pinned published copy", async ({ published, verdict, code }) => {
+    const sha = "a".repeat(40);
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(Response.json({ sha }))
+      .mockResolvedValueOnce(new Response(published, { status: published === null ? 503 : 200 }));
+    const result = await verifyProof(load(), "no-nags", phrases, fetchImpl);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl).toHaveBeenNthCalledWith(2, expect.stringContaining(`/${sha}/docs/WORKING_RULES.md`), expect.any(Object));
+    expect(result.code).toBe(code);
+    const parsed = proofVerdict([{
+      body: result.line,
+      user: { login: "seq23" },
+      html_url: "https://github.com/seq23/boss-os/pull/862#issuecomment-1",
+      created_at: "2026-12-13T10:00:00Z",
+    }], "seq23/boss-os#862");
+    expect(parsed?.verdict).toBe(verdict);
+    expect(parsed?.seen).toContain(sha);
+    if (published !== null) {
+      expect(parsed?.seen).toContain(`"${phrases[0]}" = 1`);
+      expect(parsed?.seen).toContain(`"${phrases[1]}" = ${verdict === "PASS" ? 1 : 0}`);
+    }
   });
 });

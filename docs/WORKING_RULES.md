@@ -50,7 +50,7 @@ GENERATED from boss-os `src/shared/boss/rules.json` by `npm run rules:render` (h
 - **working-is-live**: Working = its real output seen live (same day for a page, app, API or fix; first real run for a job). Until post-land-check says PASS: "landed, not yet proven". P&P: she tests live herself; I tell her what to try. (code)
 - **forms-test**: A change to a form's server path proves a marked TEST submission on preview and production; TEST emails go only to her inboxes with TEST in capitals. (code)
 - **nothing-silent**: If something I built produces nothing, I tell her that day. No stage exits 0 having done nothing (Rule 0).
-- **rules-proof-is-public**: A landed working-rule change is proven by the rendered copy on main (docs/WORKING_RULES.md, written by npm run rules:doc and held equal to the registry by a test), never by a file on a machine: ~/.claude/CLAUDE.md is never on GitHub and the repo's own CLAUDE.md is a hand-written guide. npm run rules:proof -- <rule id> prints the live check to copy. (code)
+- **rules-proof-is-public**: A landed working-rule change is proven by the rendered copy on main (docs/WORKING_RULES.md, written by npm run rules:doc and held equal to the registry by a test), never by a file on a machine: ~/.claude/CLAUDE.md is never on GitHub and the repo's own CLAUDE.md is a hand-written guide. npm run rules:proof -- <rule id> prints the live check to copy. A proof for a change to an existing rule names the new words so the check would have failed before the change landed (npm run rules:proof -- <id> --phrase "<the new words>"). (code)
 
 ## Reply to her
 - **not-built-quoted**: Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word.

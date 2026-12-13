@@ -42,6 +42,7 @@
  * 3 a key only she holds · 9 nothing captured or no route could review.
  */
 import { spawnSync } from "node:child_process";
+import { commentOnPr } from "../lib/pr-comment.mjs";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, join, resolve } from "node:path";
@@ -609,14 +610,6 @@ async function bossApi(env, fetchImpl) {
     return j?.data ?? j;
   };
   return { get: (p) => call("GET", p), post: (p, b) => call("POST", p, b) };
-}
-
-/** Findings as one PR comment, so the builder reads them where it works. */
-function commentOnPr(pr, body, run = spawnSync) {
-  const m = /^([\w.-]+\/[\w.-]+)#(\d+)$/.exec(String(pr));
-  if (!m) return `--pr must look like owner/repo#123 (got ${pr})`;
-  const r = run("gh", ["pr", "comment", m[2], "-R", m[1], "--body-file", "-"], { input: body, encoding: "utf8" });
-  return r.status === 0 ? null : `gh pr comment failed: ${String(r.stderr).trim().slice(0, 200)}`;
 }
 
 /**
