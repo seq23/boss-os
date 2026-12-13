@@ -160,15 +160,15 @@ describe("duty_site_audit_repair after 0246", () => {
      * and defaults when it is absent, so an unnamed day is a duty firing whenever the scheduler
      * happens to choose. `validate:audit-fixer` holds the same line from outside the database.
      */
-    expect(duty?.weekday).toBe(4);
-    // 22:15 Central Thursday night since the Mac's day (21 Nov 2026; 0373; 05:00 from 0327); its plist ticks then.
+    expect(duty?.weekday).toBe(3);
+    // 22:15 Central Wednesday night (decided 13 Dec 2026, migration 0414; previously Thursday under 0373).
     expect(duty?.local_hour).toBe(22);
     expect(duty?.local_job).toBe("ahrefs-audit-fix.sh");
 
     // ── THE 0197 RULE: the seed agrees with the cadence, which is the original defect. ──
     expect(duty.next_due_at).toBeGreaterThan(Date.now());
-    // A Thursday, because that is the day the cadence names. 4 = Thursday, 0 = Sunday.
-    expect(new Date(duty.next_due_at).getUTCDay()).toBe(5); // 22:15 CST Thursday is 04:15 UTC Friday
+    // A Wednesday, because that is the day the cadence names. 3 = Wednesday, 0 = Sunday.
+    expect(new Date(duty.next_due_at).getUTCDay()).toBe(4); // 22:15 CST Wednesday is 04:15 UTC Thursday
     /*
      * 04:15 UTC Friday is 22:15 America/Chicago Thursday in winter (0373, the Mac's day, moved the pass
      * from 05:00 to Thursday night) and one hour EARLY in summer — the safe direction, because the daily
