@@ -100,6 +100,7 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
     ownerText: call?.message?.body ?? "", searchLog: options.searchLog ?? null, hasCredential,
   });
   // Her two research tools (simone-research.mjs): video links come from the same places as the browser's.
+  const researchLog = options.researchLog === undefined ? join(homedir(), "Library", "Logs", "simone-research.log") : options.researchLog;
   const research = (options.createResearch ?? createSimoneResearch)({
     ownerText: call?.message?.body ?? "", searchLog: options.searchLog ?? null, hasCredential,
   });
@@ -133,7 +134,12 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
           const host = (() => { try { return new URL(result.url).host; } catch { return "-"; } })();
           if (browseLog) await appendFile(browseLog, `${new Date().toISOString()} ${result.ok ? "ok" : result.stop ?? result.code} ${host}\n`).catch(() => {});
         }
-        if (result.ok && RESEARCH_TOOLS.includes(tool)) result = await research.handle(tool, task);
+        if (result.ok && RESEARCH_TOOLS.includes(tool)) {
+          result = await research.handle(tool, task);
+          // One line per research call: the tool, ok or its stop, and how much came back (never the topic or a link).
+          const size = result.ok ? (result.results?.length ?? result.transcript?.length ?? 0) : 0;
+          if (researchLog) await appendFile(researchLog, `${new Date().toISOString()} ${tool} ${result.ok ? "ok" : result.code} ${size}\n`).catch(() => {});
+        }
         if (result.ok && result.brokerageRead && tool === "gmail") {
           const path = result.brokerageRead;
           result = await readBrokerageGoogle(path, async () => {

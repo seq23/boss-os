@@ -27,6 +27,8 @@ export function listenForSimoneTools(
     searchLog?: string | null;
     /** Where each browse step's outcome and host are appended (default ~/Library/Logs/simone-browse.log; null: none). */
     browseLog?: string | null;
+    /** Where each research call's tool, outcome and size are appended (default ~/Library/Logs/simone-research.log; null: none). */
+    researchLog?: string | null;
     /** Replaces Simone's research tools (tests). */
     createResearch?: (input: { ownerText: string; searchLog: string | null; hasCredential: (text: string) => boolean }) => {
       handle: (tool: string, task: unknown) => Promise<Record<string, unknown>>;

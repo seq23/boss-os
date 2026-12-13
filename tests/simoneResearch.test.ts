@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -139,7 +139,7 @@ describe("the broker runs a research tool only after the Worker allows it", () =
     const handled: string[] = [];
     const broker = await listenForSimoneTools(socket, { id: "task_fixture", lease: 1, message: {} } as never,
       async () => (allow ? { ok: true } : { ok: false, code: "RESEARCH_NOT_AUTHORIZED" }), () => false, undefined, {
-        readRoots: [],
+        readRoots: [], researchLog: join(dir, "research.log"),
         createResearch: () => ({ handle: async (tool) => { handled.push(tool); return readLast30Days(FOUND); } }),
       });
     try {
@@ -149,6 +149,8 @@ describe("the broker runs a research tool only after the Worker allows it", () =
       expect(await callSimoneTool(socket, "research_last30days", "standing desks")).toMatchObject({ ok: true, receipt: "research_last30days" });
       expect(handled).toEqual(["research_last30days"]);
       expect(broker.receipts).toEqual(["research_last30days"]);
+      // The log says which tool ran and how many results came back, never the topic.
+      expect(await readFile(join(dir, "research.log"), "utf8")).toMatch(/^\S+ research_last30days ok 2\n$/);
     } finally { await broker.close(); await rm(dir, { recursive: true, force: true }); }
   });
 });
