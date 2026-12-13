@@ -11,12 +11,14 @@
  * is given a model, a key, a cookie or a sign-in: the child gets an empty HOME, a fixed PATH and nothing else from her
  * environment, last30days's reasoning model is switched off and its web search is keyless, so no text of hers can reach
  * a model route from here (private-data-routes). The topic goes only to public search endpoints, as her WebSearch query
- * already does. Anything that fails, times out or cannot be read is a refusal with a code, never an empty "ok".
+ * already does. Both also run inside a macOS sandbox (researchSandbox): they can open nothing of her home folder, of
+ * other programs' temporary files or of her Keychain, and write only their own scratch folder, so even code that turned
+ * bad has nothing of hers to send. No sandbox on the machine = no run. Anything that fails, times out or cannot be read is a refusal with a code, never an empty "ok".
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir, homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { searchResultUrls, urlsInText } from "./simone-browser.mjs";
 import { fencePageText } from "./page-fence.mjs";
@@ -39,6 +41,33 @@ export function researchEnv(home) {
     LAST30DAYS_REASONING_PROVIDER: "none",
     LAST30DAYS_MEMORY_DIR: home,
   };
+}
+
+export const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+/** The system folders python3 and yt-dlp load themselves from; nothing of hers is kept in them. */
+const SYSTEM_READ = ["/usr", "/bin", "/sbin", "/System", "/opt/homebrew/bin", "/opt/homebrew/Cellar", "/opt/homebrew/opt", "/opt/homebrew/lib", "/opt/homebrew/share", "/opt/homebrew/etc", "/private/etc", "/private/var/db/timezone", "/dev"];
+
+/**
+ * The sandbox-exec profile of one research run: everything denied, then only what reading public pages takes. Reads:
+ * the system folders and the tool's own pinned checkout. Writes: its scratch folder. Network: web
+ * and name-lookup ports out, never this Mac's own services. No Keychain, no other app, no launchd (none of their Mach services is named here). A child it
+ * starts (yt-dlp) is held to the same profile.
+ */
+export function researchSandbox(home, toolDir) {
+  const q = JSON.stringify;
+  const parents = new Set();
+  for (const dir of [...SYSTEM_READ, toolDir, home]) for (let d = dirname(dir); d !== dirname(d); d = dirname(d)) parents.add(d);
+  return [
+    "(version 1)", "(deny default)",
+    "(allow process-exec process-fork sysctl-read)", "(allow signal (target same-sandbox))",
+    `(allow file-read-metadata ${[...parents, "/", "/var", "/etc", "/tmp"].map((d) => `(literal ${q(d)})`).join(" ")})`,
+    `(allow file-read* (literal "/") ${[...SYSTEM_READ, toolDir, home].map((d) => `(subpath ${q(d)})`).join(" ")})`,
+    `(allow file-write* (subpath ${q(home)}) (literal "/dev/null"))`,
+    "(allow system-socket)",
+    '(allow network-outbound (remote ip "*:443") (remote ip "*:80") (remote ip "*:53") (literal "/private/var/run/mDNSResponder"))',
+    '(deny network-outbound (remote ip "localhost:*"))',
+    '(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo") (global-name "com.apple.SystemConfiguration.configd") (global-name "com.apple.SystemConfiguration.DNSConfiguration"))',
+  ].join("\n");
 }
 
 const refused = (code, why) => ({ ok: false, code, why });
@@ -102,19 +131,28 @@ export function readLast30Days(stdout) {
 }
 
 function inScratch(fn) {
-  const home = mkdtempSync(join(tmpdir(), "simone-research-"));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "simone-research-")));
   try { return fn(home); } finally { rmSync(home, { recursive: true, force: true }); }
 }
 
-export function runLast30Days(topic, { run = spawnSync, root = RESEARCH_HOME, hasCredential } = {}) {
+/** One pinned tool, run in its sandbox with its scratch folder as home. Null when this machine has no sandbox to run it in. */
+function runTool(tool, args, home, { run, root, sandbox }) {
+  if (!existsSync(sandbox)) return null;
+  const toolDir = realpathSync(join(root, PINS[tool].dir));
+  return run(sandbox, ["-p", researchSandbox(home, toolDir), "python3", "-I", join(toolDir, PINS[tool].entry), ...args],
+    { env: researchEnv(home), cwd: home, encoding: "utf8", timeout: RUN_MS, maxBuffer: 8 * 1024 * 1024 });
+}
+const NO_SANDBOX = refused("RESEARCH_SANDBOX_UNAVAILABLE", "This machine has no sandbox to run the research tool in, so it did not run.");
+
+export function runLast30Days(topic, { run = spawnSync, root = RESEARCH_HOME, sandbox = SANDBOX_EXEC, hasCredential } = {}) {
   const problem = topicProblem(topic, hasCredential);
   if (problem) return refused(problem, "Send one line of plain words to research, with no link.");
   const entry = entryPath("last30days", root);
   if (!existsSync(entry)) return refused("RESEARCH_TOOL_MISSING", "last30days is not installed on this Mac (npm run research-tools:install).");
   return inScratch((home) => {
-    const r = run("python3", ["-I", entry, topic.trim(), "--research-only", "--emit=json", "--quick",
-      "--no-browser-cookies", "--web-backend", "keyless", "--save-dir", home],
-    { env: researchEnv(home), cwd: home, encoding: "utf8", timeout: RUN_MS, maxBuffer: 8 * 1024 * 1024 });
+    const r = runTool("last30days", [topic.trim(), "--research-only", "--emit=json", "--quick",
+      "--no-browser-cookies", "--web-backend", "keyless", "--save-dir", home], home, { run, root, sandbox });
+    if (!r) return NO_SANDBOX;
     if (r.error || r.status !== 0) return refused("RESEARCH_UNAVAILABLE", "The research tool did not finish; what people said is unknown.");
     return readLast30Days(r.stdout);
   });
@@ -142,16 +180,16 @@ export function readVideoCorpus(dir) {
   };
 }
 
-export function runVideoNotes(url, { run = spawnSync, root = RESEARCH_HOME } = {}) {
+export function runVideoNotes(url, { run = spawnSync, root = RESEARCH_HOME, sandbox = SANDBOX_EXEC } = {}) {
   const id = videoId(url);
   if (!id) return refused("VIDEO_URL_NOT_ONE_VIDEO", "Send the link of one YouTube video.");
   const entry = entryPath("youtube_to_agent", root);
   if (!existsSync(entry)) return refused("RESEARCH_TOOL_MISSING", "youtube-to-agent is not installed on this Mac (npm run research-tools:install).");
   return inScratch((home) => {
     const out = join(home, "corpus");
-    const r = run("python3", ["-I", entry, "fetch", `https://www.youtube.com/watch?v=${id}`, "--out", out,
-      "--whisper", "never", "--max", "1", "--pause", "0"],
-    { env: researchEnv(home), cwd: home, encoding: "utf8", timeout: RUN_MS, maxBuffer: 8 * 1024 * 1024 });
+    const r = runTool("youtube_to_agent", ["fetch", `https://www.youtube.com/watch?v=${id}`, "--out", out,
+      "--whisper", "never", "--max", "1", "--pause", "0"], home, { run, root, sandbox });
+    if (!r) return NO_SANDBOX;
     if (r.error || r.status !== 0) return refused("VIDEO_UNAVAILABLE", "The video tool did not finish; the video's content is unknown.");
     return readVideoCorpus(out);
   });
@@ -162,14 +200,14 @@ export function runVideoNotes(url, { run = spawnSync, root = RESEARCH_HOME } = {
  * WebSearch results) or from a last30days result this run returned, so an injected email cannot make her fetch a
  * link it wrote.
  */
-export function createSimoneResearch({ ownerText = "", searchLog = null, hasCredential = () => false, run = spawnSync, root = RESEARCH_HOME } = {}) {
+export function createSimoneResearch({ ownerText = "", searchLog = null, hasCredential = () => false, run = spawnSync, root = RESEARCH_HOME, sandbox = SANDBOX_EXEC } = {}) {
   const known = new Set();
   const remember = (url) => { const id = videoId(url); if (id) known.add(id); };
   for (const url of urlsInText(ownerText)) remember(url);
   return {
     async handle(tool, task) {
       if (tool === "research_last30days") {
-        const result = runLast30Days(typeof task === "string" ? task : "", { run, root, hasCredential });
+        const result = runLast30Days(typeof task === "string" ? task : "", { run, root, sandbox, hasCredential });
         if (result.ok) for (const row of result.results) remember(row.url);
         return result;
       }
@@ -181,7 +219,7 @@ export function createSimoneResearch({ ownerText = "", searchLog = null, hasCred
         if (id && !known.has(id)) {
           return refused("VIDEO_URL_UNSOURCED", "Use a video link from Sequoia's request, your WebSearch results or a research_last30days result, exactly as given.");
         }
-        return runVideoNotes(task, { run, root });
+        return runVideoNotes(task, { run, root, sandbox });
       }
       return refused("TOOL_FAILED", "Not a research tool.");
     },
