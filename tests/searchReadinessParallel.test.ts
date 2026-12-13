@@ -77,9 +77,9 @@ function concurrency(evs: Ev[]) {
 
 const CHUNKS = ["big 10 sr-1,sr-2", "big 3 sr-3", "b 2 sr-4", "c 1 sr-5", "d 1 sr-6"];
 
-describe("search-readiness-fix.sh runs repos in parallel, one pass per repo at a time", () => {
-  it("default: up to 3 at once, never two passes of one repo, every chunk run once, a repo's chunks in order", () => {
-    const evs = runDriver(null, CHUNKS);
+describe("search-readiness-fix.sh runs repos serially by default and supports SR_PARALLEL=3", () => {
+  it("SR_PARALLEL=3: up to 3 at once, never two passes of one repo, every chunk run once, a repo's chunks in order", () => {
+    const evs = runDriver("3", CHUNKS);
     const starts = evs.filter((e) => e.kind === "start");
     expect(starts.map((e) => `${e.repo} ${e.ids}`).sort()).toEqual(CHUNKS.map((c) => c.split(" ").filter((_, i) => i !== 1).join(" ")).sort());
     const { max, perMax } = concurrency(evs);
@@ -89,8 +89,8 @@ describe("search-readiness-fix.sh runs repos in parallel, one pass per repo at a
     expect(big).toEqual(["sr-1,sr-2", "sr-3"]);
   }, 60000);
 
-  it("NEGATIVE: SR_PARALLEL=1 is strictly one pass at a time (the old shape)", () => {
-    const { max } = concurrency(runDriver("1", CHUNKS));
+  it("default (unset SR_PARALLEL) is strictly one pass at a time (serial)", () => {
+    const { max } = concurrency(runDriver(null, CHUNKS));
     expect(max).toBe(1);
   }, 60000);
 
@@ -109,7 +109,7 @@ describe("search-readiness-fix.sh runs repos in parallel, one pass per repo at a
   it("the body runs as one parsed function, and the fixer scopes its lock and findings per repo", () => {
     const driver = readFileSync("scripts/ops/search-readiness-fix.sh", "utf8");
     expect(driver.trimEnd().endsWith('main "$@"; exit $?')).toBe(true);
-    expect(driver).toMatch(/PARALLEL="\$\{SR_PARALLEL:-3\}"/);
+    expect(driver).toMatch(/PARALLEL="\$\{SR_PARALLEL:-1\}"/);
     expect(driver).toMatch(/SR_SCOPE_REPO="\$rr" SR_SCOPE_BRIEFS="\$ids" bash scripts\/ops\/ahrefs-audit-fix\.sh/);
     const fixer = readFileSync("scripts/ops/ahrefs-audit-fix.sh", "utf8");
     expect(fixer).toContain('LOCK="$LOG_DIR/.lock${SR_SCOPE_REPO:+-sr-$SR_SCOPE_REPO}.flock"');

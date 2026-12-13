@@ -425,7 +425,12 @@ export async function runPhaseModel(opts, deps = {}) {
   const prompt = `${opts.prompt}${opts.phase === "build" ? CODEX_BUILD_NOTE : ""}
 If the job folder is not writable to you, end with the result JSON object as your LAST message instead; the runner saves it.`;
   if (opts.log) appendFileSync(opts.log, `\n=== ${opts.phase} on ai-run --role worker ${new Date().toISOString()} cwd=${opts.cwd}\n`);
-  const r = await (deps.runAs ?? runAs)(key, { prompt, cwd: opts.cwd, network: true, out: lastMessage, addDirs: opts.addDirs ?? [], timeoutMin: opts.timeoutMin, onOut: opts.log ? (d) => appendFileSync(opts.log, d) : undefined });
+  const workerEnv = {
+    ...process.env,
+    AI_RUN_AGY_GEMINI_MODEL: process.env.AI_RUN_AGY_GEMINI_MODEL || "gemini-4-carbon-medium",
+    AI_RUN_AGY_WEEKLY_FLOOR: process.env.AI_RUN_AGY_WEEKLY_FLOOR || "30",
+  };
+  const r = await (deps.runAs ?? runAs)(key, { prompt, cwd: opts.cwd, network: true, out: lastMessage, addDirs: opts.addDirs ?? [], timeoutMin: opts.timeoutMin, env: workerEnv, onOut: opts.log ? (d) => appendFileSync(opts.log, d) : undefined });
   if (opts.outFile && !existsSync(opts.outFile) && !r.codexLimit) {
     const saved = lastJsonObject(lastMessage && existsSync(lastMessage) ? readFileSync(lastMessage, "utf8") : r.out);
     if (saved) writeFileSync(opts.outFile, JSON.stringify(saved, null, 2));

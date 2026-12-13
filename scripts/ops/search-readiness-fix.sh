@@ -27,7 +27,8 @@
 set -u
 REPO="${BOSS_OS_REPO:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}"  # the checkout this script lives in, symlinks followed (launchd: the runtime)
 MAX_ROUNDS="${SR_MAX_ROUNDS:-4}"
-PARALLEL="${SR_PARALLEL:-3}"
+# Serial by default (her go 13 Dec 2026): avoids parallel Antigravity bursts when Codex is out; set SR_PARALLEL=3 to override.
+PARALLEL="${SR_PARALLEL:-1}"
 LOG_DIR="$HOME/Library/Logs/boss-sr-fix"
 STATE_DIR="$HOME/.boss-os/search-readiness"
 STATUS="$STATE_DIR/fix-status.json"
@@ -67,6 +68,7 @@ repo_worker() {
   local round="$1" r="$2" lines="$3" n ids rr rc pass_started chunk=0
   while read -r rr n ids; do
     [ -n "$rr" ] || continue
+    [ -f "$STATE_DIR/retry-after" ] && { say "  $rr skipped: AI usage limit already hit this round"; break; }
     say "round $round: $rr ($n briefs)"
     pass_started="$(node -e 'console.log(Date.now())')"
     SR_SCOPE_REPO="$rr" SR_SCOPE_BRIEFS="$ids" bash scripts/ops/ahrefs-audit-fix.sh >> "$LOG" 2>&1 < /dev/null
@@ -87,6 +89,7 @@ repo_worker() {
     fi
     say "  $rr pass exited rc=$rc"
     echo "$rr $rc" >> "$RCS"
+    [ -f "$STATE_DIR/retry-after" ] && break
   done <<< "$lines"
 }
 
@@ -251,23 +254,22 @@ main() {
     # One worker per repo, in the plan's order (largest first, so the longest repo starts first),
     # at most $PARALLEL at a time. `jobs -rp` and a short sleep, not `wait -n`: /bin/bash on macOS
     # is 3.2, which has no `wait -n`.
+    WPIDS=()
     for R in $(echo "$CHUNKS" | awk '!seen[$1]++{print $1}'); do
+      [ -f "$STATE_DIR/retry-after" ] && { say "stopping round $ROUND early: AI usage limit hit"; break; }
       while [ "$(jobs -rp | wc -l | tr -d ' ')" -ge "$PARALLEL" ]; do sleep 5; done
+      [ -f "$STATE_DIR/retry-after" ] && { say "stopping round $ROUND early: AI usage limit hit"; break; }
       repo_worker "$ROUND" "$R" "$(echo "$CHUNKS" | awk -v r="$R" '$1==r')" &
+      WPIDS+=("$!")
     done
-    wait
+    [ "${#WPIDS[@]}" -gt 0 ] && wait "${WPIDS[@]}"
     NET_HIT="$(awk '$2==13' "$RCS" | wc -l | tr -d ' ')"
     # A pass that ends 14 had a command refused by its allow list (ahrefs-audit-fix.sh, 23 Nov 2026).
     REFUSED=$(( REFUSED + $(awk '$2==14' "$RCS" | wc -l | tr -d ' ') ))
-    RCS_COUNT="$(wc -l < "$RCS" | tr -d ' ')"
-    # A ROUND WHERE EVERY PASS IS WAITING ON A SPENT AI ALLOWANCE DOES NOT BURN THE REMAINING ROUNDS
-    # IN SECONDS (28 Oct 2026, SR_QUEUE_STALLED with 25 of 60 fixed: round 2's passes all exited 13 in
-    # under a minute and the run spun to "fixed nothing" instead of waiting for the reset). The
-    # retry-after file is only ever written by that cause, never by a genuine network blip (which
-    # keeps retrying next round, unchanged below), so its presence is the signal.
-    if [ "$NET_HIT" -gt 0 ] && [ "$NET_HIT" -eq "$RCS_COUNT" ] && [ -f "$STATE_DIR/retry-after" ]; then
+    # Stop immediately on the first AI usage limit (retry-after written) instead of launching more passes or another round.
+    if [ -f "$STATE_DIR/retry-after" ]; then
       RETRY_AT="$(cat "$STATE_DIR/retry-after")"
-      stop_unfinished AI_USAGE_EXHAUSTED "every pass this round is waiting on an AI usage reset (back at $RETRY_AT); the run resumes by itself after that."
+      stop_unfinished AI_USAGE_EXHAUSTED "AI usage limit hit this round (back at $RETRY_AT); stopping immediately and resuming after reset."
     fi
     audit
     P="$(plan)" || break
