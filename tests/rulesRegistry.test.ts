@@ -3,7 +3,7 @@
  * generated from it). Every code link inside this repo must still hold its marker; links into ~/bin are
  * checked on her Mac by `npm run rules:check`.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error plain .mjs module
@@ -33,5 +33,36 @@ describe("the rules registry", () => {
     expect(pf.check).toContain("docs/WORKING_RULES.md");
     expect(pf.check).not.toMatch(/CLAUDE\.md/);
     expect(proofFor(load(), "no-such-rule-id")).toBeNull();
+  });
+
+  it("each generated check can find its rule in the public copy", () => {
+    const reg = load();
+    const committed = readFileSync("docs/WORKING_RULES.md", "utf8");
+    for (const { id } of reg.rules) {
+      const pattern = proofFor(reg, id).check.match(/grep -Fc -- "(.+)"$/)?.[1];
+      expect(pattern, id).toBeTruthy();
+      expect(Number(execFileSync("grep", ["-Fc", "--", pattern], { input: committed })), id).toBeGreaterThan(0);
+    }
+  });
+
+  it("counts a literal phrase from the selected rule and refuses words from another rule", () => {
+    const reg = {
+      checkpoints: [{ key: "live", label: "Live", gate: "g" }],
+      rules: [
+        { id: "first", checkpoint: "live", rule: "Count --new words?", enforce: [{ by: "model" }] },
+        { id: "second", checkpoint: "live", rule: "Unrelated words.", enforce: [{ by: "model" }] },
+      ],
+    };
+    const phrase = "--new words?";
+    const proof = proofFor(reg, "first", phrase);
+    expect(proof.check).toContain(`grep -Fc -- "${phrase}"`);
+    expect(() => proofFor(reg, "second", phrase)).toThrow("RULES_PHRASE_NOT_IN_RULE");
+    expect(() => proofFor(reg, "first", '"new words"')).toThrow("RULES_PHRASE_UNQUOTABLE");
+    expect(() => proofFor({ checkpoints: [], rules: [reg.rules[0]] }, "first")).toThrow("RULES_NOT_IN_PUBLIC_COPY");
+
+    const result = spawnSync("node", ["scripts/rules/rules.mjs", "proof", "pr-body", "--phrase", phrase], { encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe("");
+    expect(result.stderr).toContain("RULES_PHRASE_NOT_IN_RULE");
   });
 });

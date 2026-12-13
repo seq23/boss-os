@@ -7,12 +7,11 @@
 //   node scripts/rules/rules.mjs page  <out.html> the bird's-eye page
 //   node scripts/rules/rules.mjs claude <out.md>  the rules part of CLAUDE.md (also the committed public copy,
 //                                                 docs/WORKING_RULES.md, through npm run rules:doc)
-//   node scripts/rules/rules.mjs proof <rule id>  the live check that proves a landed rule, read from main
+//   node scripts/rules/rules.mjs proof <rule id> [--phrase "<words>"]  the live check for a landed rule
 //   node scripts/rules/rules.mjs --self-test
-// ~/.claude/CLAUDE.md is this machine's copy and is never on GitHub, so it is never a live-check target; the
-// public copy is docs/WORKING_RULES.md, held equal to the registry by tests/rulesRegistry.test.ts (11 Dec 2026:
-// #820's live check read the repo's own CLAUDE.md, a hand-written guide this renderer never writes, and could
-// never pass).
+// ~/.claude/CLAUDE.md is this machine's copy and is never a live-check target.
+// #820 and #837 read the repo's hand-written CLAUDE.md on 11 Dec 2026. #871 added the public rendered copy
+// on 12 Dec. Read markers from that rendering and use the new words when proving a rewording.
 import { readFileSync, writeFileSync, existsSync, statSync, readdirSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -26,13 +25,34 @@ export const RAW_MAIN = 'https://raw.githubusercontent.com/seq23/boss-os/main/';
 const write = (out, text) => { mkdirSync(dirname(out), { recursive: true }); writeFileSync(out, text); };
 
 // The live check for a landed rule: public, no shell, no sign-in. null when the id is not in the registry.
-export function proofFor(reg, id) {
+export function proofFor(reg, id, phrase) {
   const r = reg.rules.find((x) => x.id === id);
   if (!r) return null;
+  const marker = `**${id}**`;
+  const lines = claudeRules(reg).split('\n');
+  const ruleLine = lines.find((line) => line.startsWith(`- ${marker}: `));
+  const onCodeLine = lines.some((line) => line.startsWith('- Checked by code at this point (') && line.includes(marker));
+  if (!ruleLine && !onCodeLine) {
+    throw new Error(`NAMED STOP [RULES_NOT_IN_PUBLIC_COPY] ${id} has no marker in ${DOC_PATH}`);
+  }
+
+  let pattern = ruleLine ? `${marker}:` : marker;
+  if (phrase !== undefined) {
+    if (/["`$\\\r\n]/.test(phrase)) {
+      throw new Error('NAMED STOP [RULES_PHRASE_UNQUOTABLE] use words that fit in a double-quoted grep argument');
+    }
+    if (!phrase.trim() || !ruleLine?.includes(phrase) || !r.rule.includes(phrase)) {
+      throw new Error(`NAMED STOP [RULES_PHRASE_NOT_IN_RULE] the phrase does not occur in the rendered text of ${id}`);
+    }
+    pattern = phrase;
+  }
+
   const first = r.rule.split(/[:.;]/)[0].trim();
   return {
-    outcome: `The working rule ${id} ("${first}") is in the public rendered rules on main.`,
-    check: `curl -fsS ${RAW_MAIN}${DOC_PATH} | grep -Fc "**${id}**:"`,
+    outcome: phrase === undefined
+      ? `The working rule ${id} ("${first}") is in the public rendered rules on main.`
+      : `The working rule ${id} includes "${phrase}" in the public rendered rules on main.`,
+    check: `curl -fsS ${RAW_MAIN}${DOC_PATH} | grep -Fc -- "${pattern}"`,
     expect: '>=1',
   };
 }
@@ -135,6 +155,20 @@ function selfTest() {
   ok(pf && pf.check.includes(DOC_PATH), 'a known rule\'s live check reads the public rendered copy');
   ok(pf && !/CLAUDE\.md/.test(pf.check), 'a live check never reads a CLAUDE.md');
   ok(proofFor(real, 'no-such-rule-id') === null, 'an unknown rule id has no check');
+  const rendered = claudeRules(real);
+  for (const rule of real.rules) {
+    const pattern = proofFor(real, rule.id).check.match(/grep -Fc -- "(.+)"$/)?.[1];
+    ok(pattern && rendered.includes(pattern), `${rule.id}: generated check matches the public copy`);
+  }
+  ok(proofFor(reg, 'b', 'y').check.endsWith('"y"'), 'a phrase check counts the new words');
+  for (const [phrase, stop] of [['x', 'RULES_PHRASE_NOT_IN_RULE'], ['"y"', 'RULES_PHRASE_UNQUOTABLE']]) {
+    let error;
+    try { proofFor(reg, 'b', phrase); } catch (err) { error = err.message; }
+    ok(error?.includes(stop), `a rejected phrase reports ${stop}`);
+  }
+  let missingCopy;
+  try { proofFor({ checkpoints: [], rules: [reg.rules[1]] }, 'b'); } catch (err) { missingCopy = err.message; }
+  ok(missingCopy?.includes('RULES_NOT_IN_PUBLIC_COPY'), 'a rule omitted from the rendered copy reports RULES_NOT_IN_PUBLIC_COPY');
   console.log(fail ? `SELF-TEST FAILED (${fail})` : 'SELF-TEST OK'); process.exit(fail ? 1 : 0);
 }
 
@@ -153,9 +187,22 @@ else if (cmd === 'check' || cmd === 'page') {
   if (cmd === 'check') process.exit(miss.length ? 1 : 0);
 } else if (cmd === 'claude') { write(out, claudeRules(load())); console.log(`claude rules: ${out}`); }
 else if (cmd === 'proof') {
-  const pf = proofFor(load(), out);
+  const [flag, phrase, ...extra] = process.argv.slice(4);
+  if (flag !== undefined && (flag !== '--phrase' || phrase === undefined || extra.length)) {
+    console.error('usage: rules.mjs proof <rule id> [--phrase "<words>"]');
+    process.exit(1);
+  }
+  const reg = load();
+  let pf;
+  try {
+    pf = proofFor(reg, out, phrase);
+  } catch (err) {
+    if (!err.message.startsWith('NAMED STOP ')) throw err;
+    console.error(err.message);
+    process.exit(1);
+  }
   if (!pf) { console.log(`NAMED STOP [RULES_NO_SUCH_RULE] ${out ?? '(no id)'} is not in src/shared/boss/rules.json`); process.exit(1); }
   console.log(`Outcome: ${pf.outcome}`);
   console.log(`Check: ${pf.check} (expect ${pf.expect})`);
   console.log(`Note: reads ${DOC_PATH} on main, written by npm run rules:doc; never ~/.claude/CLAUDE.md, which is not on GitHub.`);
-} else { console.error('usage: rules.mjs check | page <out.html> | claude <out.md> | proof <rule id> | --self-test'); process.exit(64); }
+} else { console.error('usage: rules.mjs check | page <out.html> | claude <out.md> | proof <rule id> [--phrase "<words>"] | --self-test'); process.exit(64); }
