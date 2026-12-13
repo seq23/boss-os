@@ -20,6 +20,7 @@
  * Every readable run writes the section (empty = all clear), so the email can tell a quiet day from a run that
  * never happened (the section is expected daily). A section Boss OS did not keep is NAMED STOP, exit 9.
  * Census: OUTPUT <n> red jobs.
+ * HELD lines in the duty log record the Mac's paused jobs for outcome checks.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, openSync, readSync, closeSync, statSync, readFileSync } from "node:fs";
@@ -27,6 +28,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
+import { readPausedList } from "./lib/schedule.mjs";
 
 /** Stops that mean "nothing was waiting", said by the job itself. Not a fault: counted, not listed. */
 export const IDLE_STOPS = Object.freeze(["NOTHING_CLAIMABLE", "NOTHING_WAITING", "NO_HUNT_QUEUED"]);  // the on-demand buyer hunt polls too (seen 4 Dec 2026)
@@ -153,14 +155,15 @@ export const DUTY_WINDOW_MS = 30 * 3600_000;
  * twice. Rule 0: a reply that is not a list, or an empty one (Boss OS has always held dozens), is unread, never
  * "no duty failed". Pure.
  */
-export function dutyFailures(localJobs, { now = Date.now(), manifest = null, macRed = new Set() } = {}) {
+export function dutyFailures(localJobs, { now = Date.now(), manifest = null, macRed = new Set(), held = new Map() } = {}) {
   if (!Array.isArray(localJobs) || localJobs.length === 0) throw new Error(`Boss OS returned ${Array.isArray(localJobs) ? "no duty runs at all" : "no list of duty runs"}`);
   const rows = manifest?.rows ?? [];
   const out = [];
   for (const j of localJobs) {
     if (j?.outcome !== "failed" || !(Number(j.finished_at) >= now - DUTY_WINDOW_MS)) continue;
     const row = rows.find((r) => r?.trigger?.duty && r.trigger.duty === j.duty_id);
-    if ((row?.trigger?.launchd ?? []).some((l) => macRed.has(l))) continue;
+    const labels = row?.trigger?.launchd ?? [];
+    if (labels.some((l) => macRed.has(l)) || (labels.length > 0 && labels.every((l) => held.has(l)))) continue;
     const name = row?.name ?? j.name ?? String(j.local_job ?? j.duty_id ?? "a duty").replace(/\.(mjs|sh|js)$/, "").replace(/-/g, " ");
     const label = `duty:${j.duty_id ?? j.local_job}`;
     const stop = lastStop(j.reason);
@@ -184,14 +187,18 @@ async function readDutyRuns() {
 }
 const readManifest = () => { try { return JSON.parse(readFileSync(SCHEDULE, "utf8")); } catch { return null; } };
 
-export async function main({ list = () => execFileSync("launchctl", ["list"], { encoding: "utf8" }), logs = logsFor, duties = readDutyRuns, manifest = readManifest, now = Date.now(), write = writeMorningSection, log = console.log, err = console.error } = {}) {
+export async function main({ list = () => execFileSync("launchctl", ["list"], { encoding: "utf8" }), logs = logsFor, duties = readDutyRuns, manifest = readManifest, paused = readPausedList, now = Date.now(), write = writeMorningSection, log = console.log, err = console.error } = {}) {
+  const holds = paused();
+  if (holds === null) log("NOTE [PAUSED_LIST_UNREAD] The Mac's paused-job list could not be read.");
+  const held = holds ?? new Map();
+  for (const [label, { until, why }] of held) log(`HELD ${label} ${until} ${scrub(why)}`.trimEnd());
   let text;
   try { text = list(); } catch (e) { err(`NAMED STOP [LAUNCHCTL_UNREAD] launchctl list could not be read (${String(e?.message ?? e).slice(0, 120)}); nothing was judged`); return 2; }
   if (!/\bcom\.seq\./.test(text)) { err("NAMED STOP [LAUNCHCTL_UNREAD] launchctl list holds no com.seq job at all; that is a broken read, not an all clear"); return 2; }
-  const mac = redRows(text).map((r) => classify({ ...r, logs: logs(r.label) }));
+  const mac = redRows(text).filter((r) => !held.has(r.label)).map((r) => classify({ ...r, logs: logs(r.label) }));
   let duty = [];
   let unread = null;
-  try { duty = dutyFailures(await duties(), { now, manifest: manifest(), macRed: new Set(mac.map((j) => j.label)) }); }
+  try { duty = dutyFailures(await duties(), { now, manifest: manifest(), macRed: new Set(mac.map((j) => j.label)), held }); }
   catch (e) { unread = String(e?.message ?? e).replace(/\s+/g, " ").slice(0, 200); }
   const jobs = [...mac, ...duty];
   const s = sectionLines(jobs);
