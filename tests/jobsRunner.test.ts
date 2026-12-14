@@ -116,7 +116,7 @@ describe("the container runner's job table (runner.mjs)", () => {
     expect((byId["inbox-tidy"] as any).output?.floor).toBe(0);
     expect((byId["grid-watch"] as any).output?.floor).toBe(1);
     expect((byId["pnp-photo-ask"] as any).output?.floor).toBe(0);
-    expect(runnerStateDirs(schedule)).toEqual(["inbox-tidy", "pnp-listings"]);
+    expect(runnerStateDirs(schedule)).toEqual(["inbox-tidy", "pnp-photo-ask"]);
 
     // Every moved job uses container-<id> event and holds no West Peek secret
     for (const r of moved) {
@@ -235,6 +235,26 @@ describe("the runner keeps a job's container alive (workers/jobs-runner/src/inde
     expect(container.start).toHaveBeenCalledTimes(1);
     expect(limits).toEqual([(containerRows(schedule) as any[]).find((x) => x.id === "grid-watch").trigger.timeout * 60_000]);
     expect(error.mock.calls.flat().join(" ")).toMatch(/RUNNER_EXIT.*9/);
+    error.mockRestore();
+  });
+
+  it("an alarm left by the job's last run never kills the new one; its own limit still does", async () => {
+    const { JobRunner } = await import("../workers/jobs-runner/src/index");
+    const held = Object.fromEntries([...(runnerSecretNames(schedule) as Iterable<string>)].map((n: string) => [n, "x"]));
+    const kept = new Map<string, any>();
+    const order: string[] = [];
+    const container = { running: false, start: vi.fn(() => { order.push("start"); container.running = true; }), destroy: vi.fn(), setInactivityTimeout: vi.fn(), monitor: () => new Promise(() => {}) };
+    const storage = { setAlarm: vi.fn((t: number) => { order.push("alarm"); kept.set("alarm", t); }), put: vi.fn((k: string, v: unknown) => { kept.set(k, v); }), get: vi.fn(async (k: string) => kept.get(k)) };
+    const runner = new (JobRunner as any)({ container, storage, waitUntil: () => {} }, { ...held, STATE_BUCKET: "b" });
+    await runner.begin("inbox-tidy", "inbox-tidy:2026-12-14:05:30");
+    expect(order).toEqual(["alarm", "start"]);
+    await runner.alarm();                                  // the old run's alarm, firing as the new run starts
+    expect(container.destroy).not.toHaveBeenCalled();
+    expect(kept.get("alarm")).toBe(kept.get("slot").until);
+    kept.set("slot", { ...kept.get("slot"), until: Date.now() - 1 });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await runner.alarm();
+    expect(container.destroy).toHaveBeenCalledTimes(1);
     error.mockRestore();
   });
 });

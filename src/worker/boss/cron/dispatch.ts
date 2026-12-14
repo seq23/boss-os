@@ -239,7 +239,7 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
  * The runner's report on one slot. Only a slot the clock itself dispatched can be marked, so a forged
  * key changes nothing; the first start stands. Returns whether a row was marked.
  */
-export async function recordSlot(env: Env, r: { key: unknown; phase: unknown; outcome?: unknown }, now = Date.now()): Promise<boolean | string> {
+export async function recordSlot(env: Env, r: { key: unknown; phase: unknown; outcome?: unknown; why?: unknown }, now = Date.now()): Promise<boolean | string> {
   const key = typeof r.key === "string" ? r.key : "";
   if (!SLOT_KEY_RE.test(key)) return "not a slot key";
   if (r.phase === "start") {
@@ -249,13 +249,20 @@ export async function recordSlot(env: Env, r: { key: unknown; phase: unknown; ou
   if (r.phase === "end") {
     const outcome = String(r.outcome ?? "");
     if (!SLOT_OUTCOMES.has(outcome)) return "outcome is not ok, failed or cancelled";
-    const u = await env.DB.prepare(`UPDATE cloud_job_dispatches SET finished_at = ?, outcome = ? WHERE key = ? AND status = 'accepted'`).bind(now, outcome, key).run();
+    const u = await env.DB.prepare(`UPDATE cloud_job_dispatches SET finished_at = ?, outcome = ?, detail = COALESCE(?, detail) WHERE key = ? AND status = 'accepted'`)
+      .bind(now, outcome, outcome !== "ok" && typeof r.why === "string" && r.why.trim() ? r.why.trim().slice(0, 300) : null, key).run();
     return (u.meta.changes ?? 0) > 0;
   }
   return "phase is not start or end";
 }
 
-export interface SlotRow { key: string; job: string; due_at: number; status: string; dispatched_at: number | null; started_at: number | null; finished_at: number | null; outcome: string | null }
+export interface SlotRow { key: string; job: string; due_at: number; status: string; dispatched_at: number | null; started_at: number | null; finished_at: number | null; outcome: string | null; detail?: string | null }
+
+/** The job's own reason for a bad end, without its code word; empty when it gave none. */
+const whyOf = (s: SlotRow): string => {
+  const said = /NAMED STOP/.test(s.detail ?? "") ? (s.detail ?? "").replace(/^.*?NAMED STOP(?: \[[A-Z0-9_]+\])?\s*[:—-]?\s*/, "").trim() : "";
+  return said ? ` (the reason it gave: ${said.replace(/\.$/, "")})` : "";
+};
 
 const hhmm = (ms: number): string =>
   formatIn(ms, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -284,7 +291,7 @@ export function slotVerdict(day: SlotRow[], now: number, name = day[0]?.job ?? "
       : `waited in GitHub's queue and started late, at ${hhmm(first.started_at)}`;
   }
   if (first.finished_at != null && first.outcome !== "ok") {
-    what = `${what ? `${what}, and ` : ""}ended ${first.outcome ?? "without a result"} at ${hhmm(first.finished_at)}`;
+    what = `${what ? `${what}, and ` : ""}ended ${first.outcome ?? "without a result"} at ${hhmm(first.finished_at)}${whyOf(first)}`;
   }
   if (!what) return null;
   const later = day.slice(1).filter((s) => s.due_at <= now).map((s) => {
@@ -329,16 +336,18 @@ export async function slotCheck(env: Env, now = Date.now(), jobs = watchedJobs(s
     const reportsFrom = Math.min(SLOT_REPORTS_FROM, firstReport?.at ?? Infinity);
     const name = jobName(schedule, job);
     const { results } = await env.DB.prepare(
-      `SELECT key, job, due_at, status, dispatched_at, started_at, finished_at, outcome FROM cloud_job_dispatches
+      `SELECT key, job, due_at, status, dispatched_at, started_at, finished_at, outcome, detail FROM cloud_job_dispatches
        WHERE job = ? AND key LIKE ? ORDER BY due_at`,
     ).bind(job, `${job}:${day}:%`).all<SlotRow>();
     const body = slotVerdict(results ?? [], now, name, reportsFrom);
     if (!body) continue;
     const taskId = `slot-${job}-${day}`;
-    const subject = `${name}: the first run today did not go on time`;
+    // Late is late, and a bad end is a bad end: one subject for both told her the wrong thing (14 Dec 2026).
+    const first = (results ?? [])[0];
+    const subject = first?.finished_at != null && first.outcome !== "ok" ? `${name}: today's first run did not finish its work` : `${name}: the first run today did not go on time`;
     const kept = await env.DB.prepare(
-      `UPDATE boss_task_notices SET body = ? WHERE task_id = ? AND kind = ? AND body <> ?`,
-    ).bind(body, taskId, SLOT_NOTICE_KIND, body).run();
+      `UPDATE boss_task_notices SET body = ?, subject = ? WHERE task_id = ? AND kind = ? AND body <> ?`,
+    ).bind(body, subject, taskId, SLOT_NOTICE_KIND, body).run();
     const added = await env.DB.prepare(
       `INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her)
        SELECT ?, ?, 'ops', 'Kendra', ?, ?, ?, ?, 0

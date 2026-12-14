@@ -29,6 +29,9 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
 import { readPausedList } from "./lib/schedule.mjs";
+import { scrub } from "./lib/scrub.mjs";
+
+export { scrub };
 
 /** Stops that mean "nothing was waiting", said by the job itself. Not a fault: counted, not listed. */
 export const IDLE_STOPS = Object.freeze(["NOTHING_CLAIMABLE", "NOTHING_WAITING", "NO_HUNT_QUEUED"]);  // the on-demand buyer hunt polls too (seen 4 Dec 2026)
@@ -59,13 +62,6 @@ export function lastStop(tail) {
   return null;
 }
 
-/** Secrets and addresses never reach her email: long tokens and email addresses are masked. Pure. */
-export function scrub(text) {
-  return String(text ?? "")
-    .replace(/[\w.%+-]+@[\w-]+(?:\.[\w-]+)+/g, "[address]")
-    .replace(/\b(?:sk|pk|rk|ghp|gho|ghs|github_pat|xox[abpr])[-_][A-Za-z0-9_-]{8,}/g, "[secret]")
-    .replace(/\b[A-Za-z0-9_-]{40,}\b/g, "[secret]");
-}
 
 const clip = (s) => (s.length > LINE_MAX ? `${s.slice(0, LINE_MAX - 1)}…` : s);
 const lastLine = (tail) => String(tail ?? "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";

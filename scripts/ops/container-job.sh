@@ -26,7 +26,10 @@ APP="${BOSS_OS_REPO:-/app}"
 export BOSS_OS_REPO="$APP"
 LOG="$(mktemp -t container-job.XXXXXX)"
 
-stop() { echo "container-job ${JOB:-?}: NAMED STOP [$1] $2"; }
+stop() { echo "container-job ${JOB:-?}: NAMED STOP [$1] $2" | tee -a "$LOG"; }
+# The last named reason this run printed, for the slot's own record: a run that ended badly says why (her words,
+# 14 Dec 2026: "stop ... wrong messaging that says failture when its something else").
+why_it_stopped() { grep -E 'NAMED STOP' "$LOG" | tail -1; }
 
 if [ "${BOSS_OS_RUNNER:-}" != "container" ] || [ "${BOSS_OS_CLOUD_RUN:-}" != "1" ]; then
   stop NOT_A_CONTAINER_RUN "container-job.sh runs only inside the jobs runner; on the Mac use duty-run.sh."; exit 2
@@ -54,8 +57,9 @@ PHASE=start node scripts/ops/cloud-slot.mjs
 
 # ── pull R2 state before running (fail closed: never run on empty state) ──
 if [ -n "${STATE_DIRS:-}" ]; then
-  if ! PHASE=pull node scripts/ops/r2-state.mjs; then
-    PHASE=end OUTCOME=failure node scripts/ops/cloud-slot.mjs
+  PHASE=pull node scripts/ops/r2-state.mjs 2>&1 | tee "$LOG"
+  if [ "${PIPESTATUS[0]}" -ne 0 ]; then
+    PHASE=end OUTCOME=failure WHY="$(why_it_stopped)" node scripts/ops/cloud-slot.mjs
     rm -f "$LOG"
     exit 3
   fi
@@ -82,13 +86,14 @@ fi
 
 # ── push R2 state back after running (Rule 0: unsaved state is a failure) ──
 if [ -n "${STATE_DIRS:-}" ]; then
-  if ! PHASE=push node scripts/ops/r2-state.mjs; then
+  PHASE=push node scripts/ops/r2-state.mjs 2>&1 | tee -a "$LOG"
+  if [ "${PIPESTATUS[0]}" -ne 0 ]; then
     stop STATE_NOT_SAVED "$JOB ran (exit $RC) but state ($STATE_DIRS) was not saved to R2."
     RC=4
   fi
 fi
 
-PHASE=end OUTCOME="$([ "$RC" -eq 0 ] && echo success || echo failure)" node scripts/ops/cloud-slot.mjs
+PHASE=end OUTCOME="$([ "$RC" -eq 0 ] && echo success || echo failure)" WHY="$(why_it_stopped)" node scripts/ops/cloud-slot.mjs
 echo "container-job $JOB: exit $RC${OUT:+; $OUT}"
 rm -f "$LOG"
 exit "$RC"

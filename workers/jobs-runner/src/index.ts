@@ -26,15 +26,18 @@ export class JobRunner extends DurableObject<Env> {
     if (container.running) return { status: 409, detail: `NAMED WAIT [RUNNER_BUSY] ${job} is still running its last slot` };
     const spec = runnerSpec(schedule, job, key, this.env as Record<string, unknown>);
     if ("stop" in spec) return { status: 422, detail: spec.stop as string };
+    // The slot and its time limit are set BEFORE the start: the alarm of this job's last run may be due this very second,
+    // and it would destroy the new container (14 Dec 2026, 07:25: the inbox clean-out was killed as it started).
+    const started = Date.now();
+    const until = started + spec.timeoutMin * 60_000;
+    await this.ctx.storage.put("slot", { job, key, started, until });
+    await this.ctx.storage.setAlarm(until);
     container.start({ entrypoint: ["/usr/local/bin/container-job"], env: spec.env, enableInternet: true });
     // Without this Cloudflare stops the container shortly after this object goes idle, which is seconds after it answers
     // (14 Dec 2026: all three first cloud jobs vanished about a minute in, with no end report). At most 6 hours.
     // https://developers.cloudflare.com/durable-objects/api/container/
     await container.setInactivityTimeout(spec.timeoutMin * 60_000);
     this.watch(container, key);
-    // The time limit is the runner's, not the job's: an alarm destroys a container that outlives it.
-    await this.ctx.storage.setAlarm(Date.now() + spec.timeoutMin * 60_000);
-    await this.ctx.storage.put("slot", { job, key, started: Date.now() });
     return { status: 202, detail: `started ${key}` };
   }
 
@@ -46,10 +49,12 @@ export class JobRunner extends DurableObject<Env> {
     ));
   }
 
+  /** The time limit is the runner's, not the job's: it destroys a container that outlives its OWN slot's limit. */
   override async alarm(): Promise<void> {
     const container = this.ctx.container;
     if (container?.running) {
-      const slot = await this.ctx.storage.get<{ key: string }>("slot");
+      const slot = await this.ctx.storage.get<{ key: string; until?: number }>("slot");
+      if (slot?.until && Date.now() < slot.until) { await this.ctx.storage.setAlarm(slot.until); return; }
       console.error(`NAMED STOP [RUNNER_TIMEOUT] ${slot?.key ?? "a slot"} passed its time limit; container destroyed`);
       await container.destroy("time limit");
     }

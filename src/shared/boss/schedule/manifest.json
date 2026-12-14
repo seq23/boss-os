@@ -6086,7 +6086,7 @@
           "BOSS_OS_FALLBACK_MAIL_KEY"
         ],
         "state": [
-          "pnp-listings"
+          "pnp-photo-ask"
         ],
         "timeout": 10,
         "retired_launchd": "com.seq.boss-pnp-photos"
