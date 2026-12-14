@@ -60,7 +60,7 @@ describe("the ordered candidate list, from the rows as migrated", () => {
     const c = await resolveBriefingCandidates(env.DB, NOW);
     expect(c.length, "Rule 0: an empty ladder is a failure").toBeGreaterThan(4);
 
-    expect(c[0]).toMatchObject({ position: 1, kind: "seat", backend_id: "bk_claude_code", model: "claude-sonnet-4-5-20250929", eligible: true });
+    expect(c[0]).toMatchObject({ position: 1, kind: "seat", backend_id: "bk_claude_code", model: "sonnet", eligible: true });
     expect(c[1]).toMatchObject({ position: 2, kind: "seat", backend_id: "bk_codex", model: null, eligible: true });
     expect(c[0]!.cost).toBe("$0 (subscription)");
     expect(c[1]!.cost).toBe("$0 (subscription)");
@@ -95,7 +95,7 @@ describe("the ordered candidate list, from the rows as migrated", () => {
       ],
     }, NOW);
     expect(c.map((x) => x.backend_id + ":" + (x.model ?? "default"))).toEqual([
-      "bk_claude_code:claude-sonnet-4-5-20250929", "bk_codex:default", "bk_openrouter:nvidia/nemotron-3-ultra-550b-a55b:free", "bk_openrouter:openai/gpt-5-mini",
+      "bk_claude_code:sonnet", "bk_codex:default", "bk_openrouter:nvidia/nemotron-3-ultra-550b-a55b:free", "bk_openrouter:openai/gpt-5-mini",
     ]);
     expect(c.filter((x) => x.kind !== "seat").every((x) => !x.eligible)).toBe(true);
     expect(BRIEFING_SEATS.map((s) => s.backend_id)).toEqual(["bk_claude_code", "bk_codex"]);
@@ -109,7 +109,7 @@ describe("the duty row carries the ladder, stamped by the materialiser from the 
     const { input } = await briefingTask();
     expect(input.backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
     expect(input.cloud_fallback).toBe(false);
-    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_claude_code: "claude-sonnet-4-5-20250929" });
+    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_claude_code: "sonnet" });
     expect(input.delivers).toBe("executive_reports");
   });
 });
@@ -153,7 +153,7 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     await handleTask(env as any, { taskId, lane: "ops" });
     const first = await row<any>(`SELECT backend_id, requested FROM backend_runs WHERE task_id = ? AND status = 'running'`, taskId);
     expect(first.backend_id, "the briefing started on Codex's seat").toBe("bk_claude_code");
-    expect(JSON.parse(first.requested).model).toBe("claude-sonnet-4-5-20250929");
+    expect(JSON.parse(first.requested).model).toBe("sonnet");
     expect(JSON.parse(first.requested).backend_ladder, "Codex is no longer the backup").toEqual(["bk_claude_code", "bk_codex"]);
     expect(await all<any>(`SELECT 1 FROM task_events WHERE task_id = ? AND event = 'ladder_step'`, taskId)).toHaveLength(0);
   });
