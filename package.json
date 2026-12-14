@@ -43,7 +43,7 @@
     "rules:check": "node scripts/rules/rules.mjs check",
     "rules:doc": "node scripts/rules/rules.mjs claude docs/WORKING_RULES.md",
     "rules:proof": "node scripts/rules/rules.mjs proof",
-    "rules:render": "npm run rules:doc && node scripts/rules/rules.mjs page ~/.boss-os/rules/index.html && cp ~/.claude/CLAUDE.md ~/.boss-os/rules/CLAUDE.md.before && node scripts/rules/rules.mjs claude ~/.claude/CLAUDE.md",
+    "rules:render": "npm run rules:doc && node scripts/rules/rules.mjs page ~/.boss-os/rules/index.html && cp ~/.claude/CLAUDE.md ~/.boss-os/rules/CLAUDE.md.before && node scripts/rules/rules.mjs local ~/.claude/CLAUDE.md && node scripts/rules/rules.mjs detail ~/.claude/skills/rules-detail/SKILL.md",
     "accounts:check": "node scripts/ops/accounts-plan-check.mjs",
     "succession:build": "node scripts/ops/succession-book.mjs",
     "where:map": "node scripts/ops/where-map.mjs",

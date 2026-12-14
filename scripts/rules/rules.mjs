@@ -7,6 +7,8 @@
 //   node scripts/rules/rules.mjs page  <out.html> the bird's-eye page
 //   node scripts/rules/rules.mjs claude <out.md>  the rules part of CLAUDE.md (also the committed public copy,
 //                                                 docs/WORKING_RULES.md, through npm run rules:doc)
+//   node scripts/rules/rules.mjs local  <out.md>  CLAUDE.md as sessions load it: each rule's `short` line
+//   node scripts/rules/rules.mjs detail <SKILL.md> the full wording of every shortened rule, as a skill
 //   node scripts/rules/rules.mjs proof <rule id> [phrase…] [--verify] [--post owner/repo#n]
 //   node scripts/rules/rules.mjs --self-test
 // ~/.claude/CLAUDE.md is this machine's copy and is never a live-check target.
@@ -149,14 +151,30 @@ export const HEAD = `# Working rules for this machine
 GENERATED from boss-os \`src/shared/boss/rules.json\` by \`npm run rules:render\` (her yes 6 Dec 2026: one list of rules; never edit this file by hand, edit the registry). Facts live in the business map and the brains; why each rule exists is in \`~/.claude/rules-history.md\`; craft lives in the skills. **A rule here is a reminder; a check in code is the rule**: rules marked as checked by code are explained by their gate when it fires, and I never argue past a refusal.
 `;
 
-export function claudeRules(reg) {
-  const lines = [HEAD];
+export const BRIEF_HEAD = `# Working rules
+
+GENERATED from boss-os \`src/shared/boss/rules.json\` (\`npm run rules:render\`); edit the registry, never this file. Facts: business map and brains; craft: skills. A rule here is a reminder, a check in code is the rule: never argue past a gate's refusal. These are short lines: where one leaves room for doubt, read the full rule in the rules-detail skill first.
+`;
+
+export function detailSkill(reg) {
+  const rows = reg.rules.filter((r) => r.short);
+  return [
+    '---', 'name: rules-detail',
+    'description: Full wording and how-to of the working rules that CLAUDE.md lists in short form. Read the entry for a rule before acting on a case its short line does not settle.',
+    '---', '', '# Working rules in full', '',
+    'GENERATED from boss-os `src/shared/boss/rules.json` by `npm run rules:render`; edit the registry, never this file.', '',
+    ...rows.flatMap((r) => [`## ${r.id}`, r.rule, '']),
+  ].join('\n');
+}
+
+export function claudeRules(reg, { brief = false } = {}) {
+  const lines = [brief ? BRIEF_HEAD : HEAD];
   for (const c of reg.checkpoints) {
     const rows = reg.rules.filter((r) => r.checkpoint === c.key);
     if (!rows.length) continue;
     lines.push(`## ${c.label}`);
     const full = (x) => kindOf(x) !== 'code' || x.enforce.some((e) => e.by === 'model');
-    for (const r of rows.filter(full)) lines.push(`- **${r.id}**: ${r.rule}${kindOf(r) === 'code' ? ' (code)' : ''}`);
+    for (const r of rows.filter(full)) lines.push(`- **${r.id}**: ${(brief && r.short) || r.rule}${kindOf(r) === 'code' ? ' (code)' : ''}`);
     const coded = rows.filter((x) => !full(x));
     if (coded.length) lines.push(`- Checked by code at this point (${c.gate}): ${coded.map((r) => `**${r.id}**`).join(', ')}.`);
     lines.push('');
@@ -201,6 +219,8 @@ else if (cmd === 'check' || cmd === 'page') {
   if (!okN) { console.log('NAMED STOP [RULES_NOTHING_CHECKED] no code link could be read'); process.exit(3); }
   if (cmd === 'check') process.exit(miss.length ? 1 : 0);
 } else if (cmd === 'claude') { write(out, claudeRules(load())); console.log(`claude rules: ${out}`); }
+else if (cmd === 'local') { write(out, claudeRules(load(), { brief: true })); console.log(`claude rules (short): ${out}`); }
+else if (cmd === 'detail') { write(out, detailSkill(load())); console.log(`rules detail skill: ${out}`); }
 else if (cmd === 'proof') {
   try {
     const args = process.argv.slice(4);
@@ -241,4 +261,4 @@ else if (cmd === 'proof') {
     console.error(err.message.startsWith('NAMED STOP ') ? err.message : `usage: rules.mjs ${PROOF_USAGE}\n${err.message}`);
     process.exitCode = err.message.startsWith('NAMED STOP [RULES_VERDICT_NOT_POSTED]') ? 2 : 1;
   }
-} else { console.error(`usage: rules.mjs check | page <out.html> | claude <out.md> | ${PROOF_USAGE} | --self-test`); process.exit(64); }
+} else { console.error(`usage: rules.mjs check | page <out.html> | claude <out.md> | local <out.md> | detail <SKILL.md> | ${PROOF_USAGE} | --self-test`); process.exit(64); }
