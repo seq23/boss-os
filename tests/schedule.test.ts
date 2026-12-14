@@ -92,7 +92,7 @@ describe("the Schedule manifest", () => {
     expect(Object.keys(jobs).length).toBeGreaterThan(30);
     // Each per-job installer read here must still contribute its job, or its pin is silently gone.
     for (const f of LAUNCHD_INSTALLERS.slice(1)) expect(Object.keys(installerJobs(readFileSync(path.join(ROOT, f), "utf8"))).length, f).toBeGreaterThan(0);
-    expect(jobs["com.seq.boss-morning-catchup"]).toBeTruthy();
+    expect(jobs["com.seq.boss-slot-catchup"]).toBeTruthy();
     // Every Label stanza and every install_l_job line is read: a job the parser cannot see is one the guard cannot govern.
     const stanzas = (SH.match(/<key>Label<\/key><string>\$[A-Z0-9_]+<\/string>/g) ?? []).length + (SH.match(/^install_l_job \S+ "/gm) ?? []).length;
     expect(Object.keys(jobs).length).toBe(stanzas);

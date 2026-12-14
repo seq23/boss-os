@@ -27,10 +27,12 @@
  * Mac is off 07:00-10:00, so the slots are 06:05 and 06:14 (before the email, with room for a slow run)
  * and 10:10 (the after-the-email run, when the Mac is back).
  *
+ * 13 Dec 2026: no launchd job of its own any more. The one catch-up job (com.seq.boss-slot-catchup,
+ * missed-slots.mjs) starts this between 06:00 and 06:29 and once from 10:00.
+ *
  *   npm run morning:catchup
  */
 import { execFileSync } from "node:child_process";
-import { catchUpSlots } from "./missed-slots.mjs";
 import { bossApi } from "./lib/duty-kit.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 import { readMorningSections, freshSections } from "../../src/shared/boss/mail/morning.mjs";
@@ -124,10 +126,6 @@ async function main() {
   const window = catchUpWindow(now);
   const when = windowWords(window);
   const { long, budgetMs } = catchUpBudget(window);
-
-  // A Mac job (daily or once-a-week) whose slot fell while the Mac was off runs once now (missed-slots.mjs).
-  try { console.log(outputLine(catchUpSlots(now).length, "missed slots started")); }
-  catch (e) { console.error(`NAMED STOP [MISSED_SLOTS_UNREAD] ${e.message}`); }
 
   const api = await bossApi();
   const before = await readSections(api, now);

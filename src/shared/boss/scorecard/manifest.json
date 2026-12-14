@@ -481,8 +481,7 @@
         "local-guides-generator-search-loop",
         "local-guides-citation-velocity-search-loop",
         "dream-wedding-builder-search-loop",
-        "sprylabs-hpc-site-search-measurements"
-      ,
+        "sprylabs-hpc-site-search-measurements",
         "wkys-search-loop"
       ],
       "start": "2026-11-01",
@@ -3101,10 +3100,6 @@
     "slot-catchup": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
-    },
-    "morning-catchup": {
-      "kind": "system",
-      "why": "Keeps the morning email's sections running on time; the sections themselves are judged by other rows, not this catch-up."
     },
     "scorecard-sweep": {
       "kind": "system",
