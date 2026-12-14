@@ -19,7 +19,7 @@ const TEMPLATE = [
   "<!-- GEN:where -->", "<!-- /GEN:where -->",
   "<!-- GEN:runbook -->", "<!-- /GEN:runbook -->",
   "## 1. Every business at a glance", "", "| Business | Status |", "|---|---|", "| **Example Co** | Videos made automatically on the Mac. |", "",
-  "## 3. Layers", "", "The sealed envelope holds:", "", "<!-- GEN:envelope -->", "<!-- /GEN:envelope -->", "",
+  "## 3. Layers", "", "The For Scooter group holds:", "", "<!-- GEN:envelope -->", "<!-- /GEN:envelope -->", "",
   "### First day", "", "3. Sign in to her personal Gmail, then run Claude.", "",
   "5. Paste: \"Stop these Email Map senders: <!-- GEN:day1-stop --><!-- /GEN:day1-stop -->.\"", "",
   "Pending: [Sequoia fills: the attorney's name]. Also [Sequoia confirms] here.",
@@ -156,7 +156,7 @@ describe("the Succession Book generator", () => {
     expect(() => buildBook(input({ template: `${TEMPLATE}\n<!-- confidential -->x\n` }))).toThrow(/NAMED STOP \[UNSAFE_CONTENT\]/);
     expect(safetyProblems("password: hunter2")).toHaveLength(1);
     expect(safetyProblems("passcode = 4821")).toHaveLength(1);
-    expect(safetyProblems("| master password: sealed envelope |")).toEqual([]);
+    expect(safetyProblems("| password: in For Scooter |")).toEqual([]);
     expect(safetyProblems("# Fine book\nNo passwords are written here.")).toEqual([]);
   });
 
@@ -165,7 +165,8 @@ describe("the Succession Book generator", () => {
     const ctx = { emailMap: input().emailMap, social: input().social };
     expect(bookProblems(md, ctx)).toEqual([]);
     const bad = (from: string, to: string) => bookProblems(md.replace(from, to), ctx).join(" ");
-    expect(bad("1. Her Mac login", "1. Her Mac login\n\nThe envelope also holds the Google backup codes.")).toMatch(/envelope holds more/);
+    expect(bad("2. Mac login", "2. Mac login and her bank login")).toMatch(/not the ruled entries/);
+    expect(bad("6. Mac snapshot passphrase", "")).toMatch(/not the ruled entries/);
     expect(bad("10 automatic emails", "11 automatic emails")).toMatch(/says 11, shows 10/);
     expect(bad("Ask Claude: \"Stop the Email Map sender hicks.\"", "Tap Skip this quarter")).toMatch(/cannot follow: "Tap Skip/);
     expect(bad("Ask Claude: \"Stop the Email Map sender deals.\"", "launchctl bootout com.seq.example-deals")).toMatch(/cannot follow/);
@@ -173,9 +174,9 @@ describe("the Succession Book generator", () => {
     expect(bad("| **Example Co** |", "| **Other Co** |")).toMatch(/Other Co is made automatically but has no row/);
     expect(bad("Videos made automatically", "In Apple review; videos made automatically")).toMatch(/Apple status/);
     expect(bad("3. Sign in to her personal Gmail, then run Claude.", "3. Run Claude, then sign in to her personal Gmail.")).toMatch(/starts Claude before/);
-    expect(() => buildBook(input({ template: `${TEMPLATE}\nThe envelope holds a USB stick.\n` }))).toThrow(/NAMED STOP \[BOOK_CONTRADICTS_ITSELF\]/);
-    // Final review, 20 Nov 2026: a closing line placed a copy of the book in the envelope.
-    expect(bad("1. Her Mac login", "1. Her Mac login\n\nThe Boss OS copy and the envelope copy are then the versions to follow.")).toMatch(/envelope holds more/);
+    expect(() => buildBook(input({ template: `${TEMPLATE}\nThe recovery codes are in the KeePassXC file.\n` }))).toThrow(/NAMED STOP \[BOOK_CONTRADICTS_ITSELF\]/);
+    // 13 Dec 2026: the digital envelope replaced the paper one and the second password app.
+    expect(bad("Hand-written words stay.", "Her login is on the paper in the sealed envelope.")).toMatch(/digital envelope replaced/);
   });
 
   it("the Drive Doc carries real tables, nested lists and escaped text", () => {
