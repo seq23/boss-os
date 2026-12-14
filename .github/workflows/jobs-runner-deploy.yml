@@ -4,10 +4,18 @@ name: Deploy the jobs runner (private container)
 # Mac jobs. Deployed only from main, in reviewed-main, with its own token (containers + workers on the
 # Boss OS account), never the main deploy's. The image holds no secret; the runner's secrets are set
 # from the vault by `npm run vault:sync:runner`. Nothing a job prints reaches this log: jobs never run here.
-# Run by hand (workflow_dispatch) until reviewed-main holds BOSS_RUNNER_CLOUDFLARE_API_TOKEN with Containers
-# edit: the main deploy token has no Containers permission (13 Dec 2026 run 49138180401: /containers/me
-# refused), so a push trigger only left main red. The push trigger comes back with that token.
+# It deploys on every push to main that changes what the runner reads. The Schedule is baked into the runner, so
+# a job added to it is refused as RUNNER_UNKNOWN_JOB until the runner ships again: on 14 Dec 2026 inbox-tidy
+# and grid-watch were refused at 05:30 and 05:55 because this ran only by hand.
 on:
+  push:
+    branches: [main]
+    paths:
+      - "workers/jobs-runner/**"
+      - "scripts/ops/container-job.sh"
+      - "src/shared/boss/schedule/runner.mjs"
+      - "src/shared/boss/schedule/manifest.json"
+      - ".github/workflows/jobs-runner-deploy.yml"
   workflow_dispatch:
 
 permissions:
