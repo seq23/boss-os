@@ -30,7 +30,7 @@ async function signedRequest(path: string, init: RequestInit = {}): Promise<Resp
 describe("container R2 state routes (/api/duties/state/:dir)", () => {
   afterEach(async () => {
     await env.VAULT.delete("job-state/dirs/inbox-tidy.tgz");
-    await env.VAULT.delete("job-state/dirs/pnp-listings.tgz");
+    await env.VAULT.delete("job-state/dirs/pnp-photo-ask.tgz");
   });
 
   it("returns 404 STATE_NOT_SEEDED before a declared state directory is seeded", async () => {
@@ -74,7 +74,7 @@ describe("container R2 state routes (/api/duties/state/:dir)", () => {
   });
 
   it("refuses an empty PUT body (STATE_EMPTY) so R2 state is never wiped", async () => {
-    const put = await signedRequest("/api/duties/state/pnp-listings", {
+    const put = await signedRequest("/api/duties/state/pnp-photo-ask", {
       method: "PUT",
       headers: { "content-type": "application/gzip" },
       body: new Uint8Array([]),
