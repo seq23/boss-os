@@ -46,7 +46,7 @@ export class JobRunner extends DurableObject<Env> {
     ));
   }
 
-  async alarm(): Promise<void> {
+  override async alarm(): Promise<void> {
     const container = this.ctx.container;
     if (container?.running) {
       const slot = await this.ctx.storage.get<{ key: string }>("slot");
