@@ -181,6 +181,13 @@ describe("one runner per job: launchd/retired.txt, Schedule container rows, and 
     expect(probs.some((p) => p.includes("retired_launchd"))).toBe(true);
   });
 
+  it("an update of the runner waits for a running job: the grace period outlasts the longest container job", () => {
+    const grace = Number(/^rollout_active_grace_period\s*=\s*(\d+)/m.exec(runnerWrangler)?.[1] ?? 0);
+    const longest = Math.max(...containerRows(schedule).map((r: any) => (r.trigger.timeout ?? 15) * 60));
+    expect(longest).toBeGreaterThan(0);
+    expect(grace).toBeGreaterThan(longest);
+  });
+
   it("fails if any container row exists while the production JOBS_RUNNER binding is absent from wrangler.toml", () => {
     const withoutBinding = rootWrangler.replace(/\[\[env\.production\.services\]\][\s\S]*?service\s*=\s*"boss-jobs-runner"/, "");
     expect(hasJobsRunnerBinding(withoutBinding, "boss-jobs-runner")).toBe(false);
