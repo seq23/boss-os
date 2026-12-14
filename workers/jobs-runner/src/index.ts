@@ -27,10 +27,23 @@ export class JobRunner extends DurableObject<Env> {
     const spec = runnerSpec(schedule, job, key, this.env as Record<string, unknown>);
     if ("stop" in spec) return { status: 422, detail: spec.stop as string };
     container.start({ entrypoint: ["/usr/local/bin/container-job"], env: spec.env, enableInternet: true });
+    // Without this Cloudflare stops the container shortly after this object goes idle, which is seconds after it answers
+    // (14 Dec 2026: all three first cloud jobs vanished about a minute in, with no end report). At most 6 hours.
+    // https://developers.cloudflare.com/durable-objects/api/container/
+    await container.setInactivityTimeout(spec.timeoutMin * 60_000);
+    this.watch(container, key);
     // The time limit is the runner's, not the job's: an alarm destroys a container that outlives it.
     await this.ctx.storage.setAlarm(Date.now() + spec.timeoutMin * 60_000);
     await this.ctx.storage.put("slot", { job, key, started: Date.now() });
     return { status: 202, detail: `started ${key}` };
+  }
+
+  /** Says in the private log how the container ended; holding it also keeps this object awake (up to 15 minutes). */
+  private watch(container: NonNullable<DurableObjectState["container"]>, key: string): void {
+    this.ctx.waitUntil(container.monitor().then(
+      () => console.log(`container ${key}: exit 0`),
+      (err) => console.error(`NAMED STOP [RUNNER_EXIT] ${key}: ${String((err as { exitCode?: number })?.exitCode ?? err).slice(0, 200)}`),
+    ));
   }
 
   async alarm(): Promise<void> {
