@@ -33,8 +33,8 @@ import { installedPlists, plistEvents, slotTimes } from "./lib/schedule.mjs";
 import { MAC_REST, MORNING_DONE, macLooksAt, macWindowWords } from "../../src/shared/boss/schedule/clock.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-// Her jobs, plus West Peek OS's local-jobs claimer (it runs `claude -p` builds on this Mac, so it keeps her day:
-// LIGHT, behind mac-window, installed by west-peek-os `npm run launchd:install:local-jobs`, 22 Nov 2026). The seat
+// Her jobs, plus West Peek OS's local-jobs claimer (behind mac-window so a pause on her word
+// holds it; that guard's all-hours list names it, 14 Dec 2026; installed by west-peek-os `npm run launchd:install:local-jobs`). The seat
 // claimer and the Meet listener are West Peek OS daemons this check does not schedule.
 export const FAMILIES = /^(com\.seq\.|com\.howweknow\.|ventures\.westpeek\.os\.local-jobs$)/;
 // Jobs her rules leave exactly as they are (21 Nov 2026: "dont ... put the pause back"): the daily 06:40 tool

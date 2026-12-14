@@ -676,7 +676,7 @@
   {
    "id": "nothing-silent",
    "checkpoint": "live",
-   "rule": "If something I built produces nothing, I tell her that day. No stage exits 0 having done nothing (Rule 0).",
+   "rule": "If something I built produces nothing, I tell her that day. No stage exits 0 having done nothing (Rule 0). The word failed is only for something that was tested and broke, with the cause in plain words; a check that could not look says not tested, never failed (her words 14 Dec 2026: \"we need to figure out how to stop false alarms\").",
    "enforce": [
     {
      "by": "model"
@@ -1101,7 +1101,7 @@
   {
    "id": "mac-day",
    "checkpoint": "always",
-   "rule": "Heavy work runs on GitHub, not the 8 GB Mac; Mac day (Central): heavy jobs 22:00-07:00, no scheduled job 07:00-10:00.",
+   "rule": "Heavy work runs on GitHub, not the 8 GB Mac; Mac day (Central): heavy jobs 22:00-07:00, no scheduled job 07:00-10:00. West Peek OS keeps no quiet hours: Porter, the chiefs and the tail on Scooter's mail run at any hour the Mac is on (her words 14 Dec 2026: \"west peek OS should not adhere to quiet hours for my mac\").",
    "enforce": [
     {
      "by": "code",
