@@ -12,6 +12,9 @@
  *   · `npm cache clean --force`, `pip3 cache purge`, `brew cleanup -s`.
  *   · `npx` installs in ~/.npm/_npx over 3 days old that no running process uses (14 Dec 2026: `npm cache
  *     clean` never touches them, and they had grown to 5 GB). npx downloads one again when it is asked for.
+ *   · reinstallable packages (PACKAGE_DIR names only) a finished Boss OS job left in ~/.boss-os/repo-change/rc_*
+ *     (her yes 14 Dec 2026): its wt-rc_* worktree is gone, nothing in the folder changed for 24 h and no
+ *     process names it. The job's logs, plans, proofs and screenshots stay.
  *   · how-we-know renders/*.mp4 older than 14 days, ONLY for an episode the repo's own publish record
  *     (research/published.json) lists; the .json sidecars stay.
  *   · old ms-playwright browser versions, keeping the newest of each.
@@ -41,6 +44,7 @@ export const LOW_GB = 20;
 export const TRASH_GB = 2;
 const WORK_AGE = 2 * DAY;
 const NPX_AGE = 3 * DAY;
+const PACKAGE_DIR = /^(?:(?:[a-z]+-)*node_modules|node-dependencies|npm-cache)$/;
 const HEX_DIR = /^[0-9a-f]{12}$/;
 
 /** Never a path inside her own folders. */
@@ -125,6 +129,16 @@ export function pickNpx(dirs, procs, now = Date.now()) {
   if (!Array.isArray(procs)) return [];
   return dirs.filter((d) => /^[0-9a-f]{16}$/.test(d.key) && Number.isFinite(d.touched_at)
     && now - d.touched_at > NPX_AGE && !procs.some((l) => l.includes(`_npx/${d.key}`)));
+}
+
+/**
+ * Which leftover package folders of finished jobs go (pure). Each: { path, job, name, worktree, touched_at },
+ * `worktree` true while the job's own worktree still exists. `procs` null (not read) removes nothing.
+ */
+export function pickJobPackages(dirs, procs, now = Date.now()) {
+  if (!Array.isArray(procs)) return [];
+  return dirs.filter((d) => /^rc_[a-z0-9]+$/.test(d.job) && PACKAGE_DIR.test(d.name) && !d.worktree
+    && Number.isFinite(d.touched_at) && now - d.touched_at > DAY && !procs.some((l) => l.includes(d.job)));
 }
 
 /** The one line for her, only when the disk is still low. */
@@ -282,6 +296,26 @@ export async function main(argv = process.argv) {
     const bytes = sizeOf(d.path);
     if (!DRY) fs.rmSync(d.path, { recursive: true, force: true });
     freed += bytes; log.push(`${DRY ? "would remove" : "removed"} npx install ${d.key} (${(bytes / 1e9).toFixed(2)} GB)`);
+  }
+
+  // After the worktrees above, so a job whose worktree went in this run counts as finished.
+  const jobs = path.join(HOME, ".boss-os", "repo-change");
+  const jobProcs = procsMatching("rc_");
+  if (jobProcs === null) log.push("job processes not read (pgrep failed); no job packages removed");
+  const jobDirs = (fs.existsSync(jobs) ? fs.readdirSync(jobs, { withFileTypes: true }) : [])
+    .filter((j) => j.isDirectory() && j.name.startsWith("rc_"))
+    .flatMap((j) => {
+      const dir = path.join(jobs, j.name);
+      const worktree = fs.existsSync(path.join(jobs, `wt-${j.name}`));
+      const touched_at = newestMtime(dir);
+      // isDirectory() is false for a symlink, so a link to a repo's own node_modules is never followed.
+      return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory())
+        .map((e) => ({ path: path.join(dir, e.name), job: j.name, name: e.name, worktree, touched_at }));
+    });
+  for (const d of pickJobPackages(jobDirs, jobProcs, now)) {
+    const bytes = sizeOf(d.path);
+    if (!DRY) fs.rmSync(d.path, { recursive: true, force: true });
+    freed += bytes; log.push(`${DRY ? "would remove" : "removed"} job packages ${d.job}/${d.name} (${(bytes / 1e9).toFixed(2)} GB)`);
   }
 
   if (!DRY) {
