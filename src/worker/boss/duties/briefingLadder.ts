@@ -51,7 +51,9 @@ export interface BriefingSeat {
  * cannot start.
  */
 export const BRIEFING_SEATS: BriefingSeat[] = [
-  { backend_id: "bk_claude_code", model: "claude-sonnet-4-5-20250929", label: "Claude Code on her Max seat", cost: "plan_equivalent" },
+  // The plan's own name for its current Sonnet, never a dated id: the dated one was retired and every morning run from
+  // 5 Dec 2026 died at the start with "issue with the selected model".
+  { backend_id: "bk_claude_code", model: "sonnet", label: "Claude Code on her Max seat", cost: "plan_equivalent" },
   { backend_id: "bk_codex", model: null, label: "Codex CLI on her ChatGPT Plus seat", cost: "plan_equivalent" },
 ];
 /**

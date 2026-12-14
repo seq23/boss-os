@@ -38,7 +38,7 @@ OUT_DIR="${BOSS_OS_MAILBOX_DIR:-$HOME/.boss-os/mailbox}"
 # possible deal in mind across a year. That is judgement rather than summarisation, and it is the
 # same reason buyer sourcing keeps the better model deliberately — a wrong "these two should talk"
 # costs her a phone call and some credibility.
-MODEL="${MAILBOX_SWEEP_MODEL:-claude-sonnet-4-5-20250929}"
+MODEL="${MAILBOX_SWEEP_MODEL:-sonnet}"
 MAX_TURNS="${MAILBOX_SWEEP_MAX_TURNS:-80}"
 LOG_DIR="$HOME/Library/Logs/mailbox-sweep"
 LOCK="$LOG_DIR/.lock.flock"
