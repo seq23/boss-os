@@ -3064,13 +3064,13 @@
     },
     {
       "id": "lessons-adopt",
-      "name": "Lessons adopted each morning",
+      "name": "Lessons adopted each Saturday",
       "what": "Backfills any missing nightly lessons day, groups the last 7 days of failures and her chat corrections, and opens one worker PR per lesson seen twice or more that adds a code check, each logged to Decided for you; a lesson already in the ledger is never opened twice.",
       "business": "personal",
       "brand": "Repos",
       "system": "mac",
       "slots": [
-        "daily 05:00"
+        "sat 05:00"
       ],
       "emails": false,
       "heavy": true,
@@ -3081,7 +3081,7 @@
       },
       "output": {
         "floor": 0,
-        "reason": "A morning with no lesson seen twice opens no PR by design; the OUTPUT line counts groups examined and PRs opened, and zero groups read is a NAMED STOP."
+        "reason": "A Saturday with no lesson seen twice opens no PR by design; the OUTPUT line counts groups examined and PRs opened, and zero groups read is a NAMED STOP."
       },
       "macWindow": "HEAVY"
     },
@@ -3447,6 +3447,7 @@
       "what": "Reads Search Console and finds what to improve.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
+      "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 13 Dec.",
       "system": "github",
       "slots": [
         "mon 01:40"
@@ -8533,6 +8534,7 @@
       "what": "Reads Search Console and finds what to improve.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
+      "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 13 Dec.",
       "system": "github",
       "slots": [
         "mon 01:55"
@@ -8557,6 +8559,7 @@
       "what": "Measures the week and keeps one self-closing issue for anything that dropped (no email of its own).",
       "business": "time-2-read",
       "brand": "Time-2-Read",
+      "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 13 Dec.",
       "system": "github",
       "slots": [
         "mon 06:40",
