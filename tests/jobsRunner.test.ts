@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -181,6 +181,13 @@ describe("one runner per job: launchd/retired.txt, Schedule container rows, and 
     expect(probs.some((p) => p.includes("retired_launchd"))).toBe(true);
   });
 
+  it("an update of the runner waits for a running job: the grace period outlasts the longest container job", () => {
+    const grace = Number(/^rollout_active_grace_period\s*=\s*(\d+)/m.exec(runnerWrangler)?.[1] ?? 0);
+    const longest = Math.max(...containerRows(schedule).map((r: any) => (r.trigger.timeout ?? 15) * 60));
+    expect(longest).toBeGreaterThan(0);
+    expect(grace).toBeGreaterThan(longest);
+  });
+
   it("fails if any container row exists while the production JOBS_RUNNER binding is absent from wrangler.toml", () => {
     const withoutBinding = rootWrangler.replace(/\[\[env\.production\.services\]\][\s\S]*?service\s*=\s*"boss-jobs-runner"/, "");
     expect(hasJobsRunnerBinding(withoutBinding, "boss-jobs-runner")).toBe(false);
@@ -209,6 +216,26 @@ describe("one runner per job: launchd/retired.txt, Schedule container rows, and 
       JOBS_RUNNER: fakeRunner,
     });
     expect(bossEnv.JOBS_RUNNER).toBe(fakeRunner);
+  });
+});
+
+vi.mock("cloudflare:workers", () => ({ DurableObject: class { constructor(public ctx: unknown, public env: unknown) {} } }));
+describe("the runner keeps a job's container alive (workers/jobs-runner/src/index.ts)", () => {
+  it("holds it for the job's whole time limit and reports how it ended", async () => {
+    const { JobRunner } = await import("../workers/jobs-runner/src/index");
+    const held = Object.fromEntries([...(runnerSecretNames(schedule) as Iterable<string>)].map((n: string) => [n, "x"]));
+    const limits: number[] = [];
+    const waits: Promise<unknown>[] = [];
+    const container = { running: false, start: vi.fn(), setInactivityTimeout: vi.fn(async (ms: number) => { limits.push(ms); }), monitor: vi.fn(() => Promise.reject(Object.assign(new Error("exit"), { exitCode: 9 }))) };
+    const ctx = { container, storage: { setAlarm: vi.fn(), put: vi.fn() }, waitUntil: (p: Promise<unknown>) => { waits.push(p); } };
+    const error: any = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r: any = await new (JobRunner as any)(ctx, { ...held, STATE_BUCKET: "b" }).begin("grid-watch", "grid-watch:2026-12-14:05:55");
+    await Promise.all(waits);
+    expect(r.status).toBe(202);
+    expect(container.start).toHaveBeenCalledTimes(1);
+    expect(limits).toEqual([(containerRows(schedule) as any[]).find((x) => x.id === "grid-watch").trigger.timeout * 60_000]);
+    expect(error.mock.calls.flat().join(" ")).toMatch(/RUNNER_EXIT.*9/);
+    error.mockRestore();
   });
 });
 

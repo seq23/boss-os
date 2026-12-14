@@ -24,6 +24,9 @@ image_build_context = "../.."
 # basic = 1 GiB, 1/4 vCPU. Cost guard: her $10/month Cloudflare overage rule; read usage after week 1.
 instance_type = "basic"
 max_instances = 4
+# An update never cuts off a job that is running (14 Dec 2026: #910's redeploy replaced three containers a minute into
+# their runs; the default is 0). Seconds; longer than the longest job's time limit (tests/jobsRunner.test.ts).
+rollout_active_grace_period = 3600
 
 [[durable_objects.bindings]]
 name = "RUNNER"
