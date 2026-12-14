@@ -66,6 +66,9 @@ describe("Danielle's runner", () => {
       // The log says how many rode along, never what they say.
       expect(out).toMatch(/her corrections in this plan prompt: 2\b/);
       expect(out).not.toContain(PRIVATE);
+      const fixed = readFileSync(path.join(home, "Library", "Logs", "repo-change", "corrections.log"), "utf8");
+      expect(fixed).toMatch(/rc_reasons her corrections in this plan prompt: 2\b/);
+      expect(fixed).not.toContain(PRIVATE);
     } finally {
       server.close();
     }
