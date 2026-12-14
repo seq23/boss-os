@@ -900,6 +900,17 @@
     ]
   },
   {
+    "id": "external-email-approval-preview",
+    "checkpoint": "always",
+    "rule": "Every approval email sent to her or Scooter that would send an external email MUST start its subject line with [ACTION: WILL SEND EXTERNAL EMAIL] and include the exact From, To, Cc, Subject and complete word-for-word verbatim email body to be sent (never a summary or code-only blurb).",
+    "words": "also incl in your plan needs to be some sort of rule or way of doing this that every email that goes external needs to have a warning in the subject line to me for aprpoval and the actual word for wrod text u intend to send (14 Dec 2026)",
+    "enforce": [
+      {
+        "by": "model"
+      }
+    ]
+  },
+  {
    "id": "never-past-captcha",
    "checkpoint": "always",
    "rule": "Never automate past a CAPTCHA; never type a password or verification code; never weaken permissions; no permission-prompt ask rules and no security redo items.",
