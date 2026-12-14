@@ -117,6 +117,9 @@ export async function writeBriefingOnFreeLane(
   let input: Record<string, unknown> = {};
   try { input = JSON.parse(task?.input ?? "{}"); } catch { input = {}; }
   if (!task || input.delivers !== "executive_reports") return { state: "skipped", why: "not a briefing task" };
+  if (await operatingStopped(env.DB)) return { state: "skipped", why: "operations are paused" };
+  const dutyRow = await env.DB.prepare(`SELECT suspended FROM standing_duties WHERE id = ?`).bind(BRIEFING_DUTY).first<{ suspended: number }>();
+  if (dutyRow?.suspended) return { state: "skipped", why: "the Executive Intelligence Report duty is suspended" };
 
   const dayId = dayIdInZone(now);
   const already = await env.DB

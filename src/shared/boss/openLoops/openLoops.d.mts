@@ -33,14 +33,14 @@ export function dayWords(d: string | null | undefined): string;
 export function loopKey(title: unknown): string;
 export function systemRow(loop: Partial<Loop> | null | undefined): boolean;
 export function trulyHers(loop: Partial<Loop> | null | undefined): boolean;
-export function morningSection(loops: Partial<Loop>[], today: string, opts?: { origin?: string; names?: Record<string, string> }): { title: string; lines: Array<{ key: string; text: string; links: Array<{ label: string; url: string }> }>; link: { label: string; url: string } };
-export function repairsDue<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string): T[];
+export function morningSection(loops: Partial<Loop>[], today: string, opts?: { origin?: string; names?: Record<string, string>; map?: unknown }): { title: string; lines: Array<{ key: string; text: string; links: Array<{ label: string; url: string }> }>; link: { label: string; url: string } };
+export function repairsDue<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string, opts?: { map?: unknown }): T[];
 export function loopProblems(b: unknown, opts?: { partial?: boolean; slugs?: readonly string[] }): string[];
 export function sourceKeyOf(repo: unknown, stop: unknown): string | null;
 export function overdueRoute(loop: Partial<Loop> | null | undefined): "her" | "danielle";
 export const REMIND_EVERY_DAYS: number;
 export const REMIND_MAX: number;
-export function remindersDue<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string): Array<{ loop: T; slot: string; nth: number; late: number }>;
+export function remindersDue<T extends Partial<Loop>>(loops: T[] | null | undefined, today: string, opts?: { map?: unknown }): Array<{ loop: T; slot: string; nth: number; late: number }>;
 export function reminderEmail(loop: Partial<Loop>, opts: { origin: string; late: number; nth: number; names?: Record<string, string> }): { subject: string; body: string };
 export interface ProofVerdict { verdict: "PASS" | "FAIL" | "COULDNT-CHECK"; seen: string; url: string; at: number }
 export function verdictLine(verdict: ProofVerdict["verdict"], seen: string): string;

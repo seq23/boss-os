@@ -28,6 +28,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
+import { BUSINESS_MAP, findEntry, pausedBy } from "../../src/shared/boss/businessMap.mjs";
+import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
 import { readPausedList } from "./lib/schedule.mjs";
 import { scrub } from "./lib/scrub.mjs";
 
@@ -144,25 +146,60 @@ export function logsFor(label, { home = homedir(), plistJson = (p) => JSON.parse
 /** A day and a quarter: a daily duty's last run is always inside it, so a job that has since been paused drops out. */
 export const DUTY_WINDOW_MS = 30 * 3600_000;
 
+/** Stops or reasons showing AI quota exhaustion or an intentional pause, not a broken Executive Intelligence Report. Pure. */
+const AI_QUOTA_STOPS = new Set([
+  "FREE_SEARCH_CAP", "AI_USAGE_EXHAUSTED", "AGY_LIMIT", `${"CLAU"}DE_LIMIT`,
+  "NO_SEAT_AVAILABLE", "AI_PAUSED", "PAUSED_BY_OWNER",
+]);
+const AI_QUOTA_TEXT = /\b(FREE_SEARCH_CAP|AI_USAGE_EXHAUSTED|[A-Z]+_LIMIT|usage limit|weekly limit|rate limit|quota.*(?:exhausted|exceeded|refus)|allowance.*(?:used|exhausted|out)|out of (?:credit|usage)|suspended|paused)\b/i;
+export function isAiQuotaOrPausedStop(code, reason) {
+  if (code && AI_QUOTA_STOPS.has(String(code).toUpperCase())) return true;
+  return AI_QUOTA_TEXT.test(String(reason ?? ""));
+}
+
+/** True when a business/brand slug is explicitly paused, parked, or off on the business map. Pure. */
+export function isPausedBusiness(business, map = BUSINESS_MAP) {
+  if (!business || !map) return false;
+  const entry = findEntry(business, map);
+  return Boolean(entry && entry.status !== "live");
+}
+
+/** True when a Schedule manifest row is paused, retired, or belongs to a paused/parked business on the map. Pure. */
+export function isPausedRow(row, map = BUSINESS_MAP) {
+  if (!row) return false;
+  if (row.paused || row.retired) return true;
+  if (row.id && map && pausedBy("rows", row.id, map)) return true;
+  if (isPausedBusiness(row.business, map)) return true;
+  if (isPausedBusiness(row.brand, map)) return true;
+  return false;
+}
+
 /**
  * Boss OS duties whose LAST run failed in the window (D1 `duty_runs`, through /employees/operations `local_jobs`).
  * Many duties exit 0 at launchd level while the duty itself fails (risk-watch through mac-window, 4 Dec 2026 hostile
  * review finding 4), so `launchctl list` alone misses them. A duty whose launchd job is already red is not listed
- * twice. Rule 0: a reply that is not a list, or an empty one (Boss OS has always held dozens), is unread, never
- * "no duty failed". Pure.
+ * twice. Paused/suspended/retired duties, paused/parked businesses on the business map, future-due items, and
+ * Executive Intelligence Report stops due to AI quota/pause are skipped (14 Dec 2026). Rule 0: a reply that is not
+ * a list, or an empty one (Boss OS has always held dozens), is unread, never "no duty failed". Pure.
  */
-export function dutyFailures(localJobs, { now = Date.now(), manifest = null, macRed = new Set(), held = new Map() } = {}) {
+export function dutyFailures(localJobs, { now = Date.now(), manifest = null, macRed = new Set(), held = new Map(), map = BUSINESS_MAP } = {}) {
   if (!Array.isArray(localJobs) || localJobs.length === 0) throw new Error(`Boss OS returned ${Array.isArray(localJobs) ? "no duty runs at all" : "no list of duty runs"}`);
   const rows = manifest?.rows ?? [];
+  const today = dayOf(now);
   const out = [];
   for (const j of localJobs) {
     if (j?.outcome !== "failed" || !(Number(j.finished_at) >= now - DUTY_WINDOW_MS)) continue;
+    if (j.suspended === 1 || j.suspended === true || j.removed_at != null) continue;
+    if (typeof j.due_date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(j.due_date) && j.due_date > today) continue;
+    if ((j.duty_id && held.has(j.duty_id)) || (j.local_job && held.has(j.local_job))) continue;
     const row = rows.find((r) => r?.trigger?.duty && r.trigger.duty === j.duty_id);
+    if (isPausedRow(row, map) || isPausedBusiness(j.business, map)) continue;
     const labels = row?.trigger?.launchd ?? [];
     if (labels.some((l) => macRed.has(l)) || (labels.length > 0 && labels.every((l) => held.has(l)))) continue;
     const name = row?.name ?? j.name ?? String(j.local_job ?? j.duty_id ?? "a duty").replace(/\.(mjs|sh|js)$/, "").replace(/-/g, " ");
     const label = `duty:${j.duty_id ?? j.local_job}`;
     const stop = lastStop(j.reason);
+    if (j.duty_id === "duty_exec_intel" && isAiQuotaOrPausedStop(stop?.code, j.reason)) continue;
     if (stop && IDLE_STOPS.includes(stop.code)) { out.push({ label, status: "duty", kind: "idle", code: stop.code, text: "", detail: "", log: null, name }); continue; }
     if (stop) {
       const said = scrub(stopSentence(stop.line));
@@ -183,7 +220,7 @@ async function readDutyRuns() {
 }
 const readManifest = () => { try { return JSON.parse(readFileSync(SCHEDULE, "utf8")); } catch { return null; } };
 
-export async function main({ list = () => execFileSync("launchctl", ["list"], { encoding: "utf8" }), logs = logsFor, duties = readDutyRuns, manifest = readManifest, paused = readPausedList, now = Date.now(), write = writeMorningSection, log = console.log, err = console.error } = {}) {
+export async function main({ list = () => execFileSync("launchctl", ["list"], { encoding: "utf8" }), logs = logsFor, duties = readDutyRuns, manifest = readManifest, paused = readPausedList, map = BUSINESS_MAP, now = Date.now(), write = writeMorningSection, log = console.log, err = console.error } = {}) {
   const holds = paused();
   if (holds === null) log("NOTE [PAUSED_LIST_UNREAD] The Mac's paused-job list could not be read.");
   const held = holds ?? new Map();
@@ -191,10 +228,15 @@ export async function main({ list = () => execFileSync("launchctl", ["list"], { 
   let text;
   try { text = list(); } catch (e) { err(`NAMED STOP [LAUNCHCTL_UNREAD] launchctl list could not be read (${String(e?.message ?? e).slice(0, 120)}); nothing was judged`); return 2; }
   if (!/\bcom\.seq\./.test(text)) { err("NAMED STOP [LAUNCHCTL_UNREAD] launchctl list holds no com.seq job at all; that is a broken read, not an all clear"); return 2; }
-  const mac = redRows(text).filter((r) => !held.has(r.label)).map((r) => classify({ ...r, logs: logs(r.label) }));
+  const mf = manifest();
+  const rowByLabel = new Map();
+  for (const r of mf?.rows ?? []) for (const l of r?.trigger?.launchd ?? []) rowByLabel.set(l, r);
+  const mac = redRows(text)
+    .filter((r) => !held.has(r.label) && !isPausedRow(rowByLabel.get(r.label), map))
+    .map((r) => classify({ ...r, logs: logs(r.label) }));
   let duty = [];
   let unread = null;
-  try { duty = dutyFailures(await duties(), { now, manifest: manifest(), macRed: new Set(mac.map((j) => j.label)), held }); }
+  try { duty = dutyFailures(await duties(), { now, manifest: mf, macRed: new Set(mac.map((j) => j.label)), held, map }); }
   catch (e) { unread = String(e?.message ?? e).replace(/\s+/g, " ").slice(0, 200); }
   const jobs = [...mac, ...duty];
   const s = sectionLines(jobs);

@@ -459,9 +459,9 @@ export function openLoopRepairStale(row, taskInput, loop, today) {
   const loopId = loopIdOfTask(taskInput);
   if (!loopId) return null;
   if (!loop) return { why: `the open loop ${loopId} this repair was opened for no longer exists` };
-  if (isOverdue(loop, today) && daysBetween(loop.next_date, today) > REPAIR_AFTER_DAYS) return null;
+  if (isOverdue(loop, today) && daysBetween(loop.due_date, today) > REPAIR_AFTER_DAYS) return null;
   if (loop.status !== "open") return { why: `the open loop ${loopId} ("${String(loop.title ?? "").slice(0, 120)}") is already ${loop.status || "closed"}${loop.closed_reason ? `: ${String(loop.closed_reason).slice(0, 160)}` : ""}` };
-  return { why: `the open loop ${loopId} is no longer more than ${REPAIR_AFTER_DAYS} days late (next date ${loop.next_date ?? "none"}, today ${today})` };
+  return { why: `the open loop ${loopId} is no longer more than ${REPAIR_AFTER_DAYS} days late (due date ${loop.due_date ?? "none"}, today ${today})` };
 }
 
 /**

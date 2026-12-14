@@ -72,8 +72,8 @@ describe("Open Loops", () => {
     expect(fresh.status).toBe(201);
     expect(fresh.body.data.loop.id).not.toBe(first.id);
     // Rows that slipped in before the rule (same title, several ids) are still one line in her section.
-    const row = (id: string, over: Record<string, unknown> = {}): any => ({ id, title: "Sign the synthetic store papers", owner: "sequoia", status: "open", section: "not_finished", next_date: "2026-11-05", ...over });
-    const sec = morningSection([row("olp_a"), row("olp_b", { next_date: "2026-11-04" }), row("olp_c"), row("olp_team", { title: "A team row", owner: "claude" }),
+    const row = (id: string, over: Record<string, unknown> = {}): any => ({ id, title: "Sign the synthetic store papers", owner: "sequoia", status: "open", section: "not_finished", next_date: "2026-11-05", due_date: "2026-11-05", ...over });
+    const sec = morningSection([row("olp_a"), row("olp_b", { next_date: "2026-11-04", due_date: "2026-11-04" }), row("olp_c"), row("olp_team", { title: "A team row", owner: "claude" }),
       ...Array.from({ length: 7 }, (_, i) => row(`olp_h${i}`, { title: `Her synthetic row ${i}` }))], "2026-11-10", { origin: "https://boss.test" });
     expect(sec.lines.filter((l: any) => /Sign the synthetic store papers/.test(l.text))).toHaveLength(1);
     expect(sec.lines[0]!.links[0]!.url).toContain("loop=olp_b"); // the oldest date
@@ -90,7 +90,7 @@ describe("Open Loops", () => {
     expect((await create({ title: "The nightly synthetic build failed", owner: "sequoia", next_date: "2026-11-05" })).owner).toBe("claude");
     expect((await create({ title: "Sign the synthetic lease", owner: "sequoia", next_date: "2026-11-05" })).owner).toBe("sequoia");
     // In her section: rows already filed under her name before the rule are still kept out.
-    const row = (id: string, title: string, over: Record<string, unknown> = {}): any => ({ id, title, owner: "sequoia", status: "open", section: "not_finished", next_date: "2026-11-05", ...over });
+    const row = (id: string, title: string, over: Record<string, unknown> = {}): any => ({ id, title, owner: "sequoia", status: "open", section: "not_finished", next_date: "2026-11-05", due_date: "2026-11-05", ...over });
     const system = [
       row("olp_s1", "Codex stopped (Stopped:) on a synthetic queue job: 06-example"),
       row("olp_s2", "Claude's run of the synthetic audit did not finish [RUN_HUNG]"),
@@ -127,13 +127,13 @@ describe("Open Loops", () => {
 
   it("an overdue row Danielle can do is one silent repair; one that needs her is a reminder (on the Updates page) and no job (2 Nov 2026)", async () => {
     // Doable: a team row with a written step and nothing only she holds, four days late.
-    const team = await create({ title: "Fix the sitemap build", next_step: "Fix the sitemap script and run it again.", owner: "claude", next_date: "2026-11-06" });
+    const team = await create({ title: "Fix the sitemap build", next_step: "Fix the sitemap script and run it again.", owner: "claude", next_date: "2026-11-06", due_date: "2026-11-06" });
     // Needs her: a named-stop row about her Play account, one day late (team-owned, still hers).
-    const play = await create({ title: "KeepMyProof on Google Play", next_step: "Finish the Google Play ID check.", owner: "codex", next_date: "2026-11-09" });
+    const play = await create({ title: "KeepMyProof on Google Play", next_step: "Finish the Google Play ID check.", owner: "codex", next_date: "2026-11-09", due_date: "2026-11-09" });
     // Her own row, one day late; and a team row with no step written (fail closed: hers).
-    const mine = await create({ title: "Pay for the accounts", owner: "sequoia", next_date: "2026-11-09" });
-    const blank = await create({ title: "Something unclear", owner: "claude", next_date: "2026-11-09" });
-    await create({ title: "An idea", owner: "sequoia", section: "parked", next_date: "2026-01-01" });
+    const mine = await create({ title: "Pay for the accounts", owner: "sequoia", next_date: "2026-11-09", due_date: "2026-11-09" });
+    const blank = await create({ title: "Something unclear", owner: "claude", next_date: "2026-11-09", due_date: "2026-11-09" });
+    await create({ title: "An idea", owner: "sequoia", section: "parked", next_date: "2026-01-01", due_date: "2026-01-01" });
     await env.DB.prepare(`DELETE FROM boss_task_notices WHERE kind = 'open_loop_reminder'`).run();
 
     const first = await runOpenLoopsDaily(env as any, NOW);
@@ -166,9 +166,9 @@ describe("Open Loops", () => {
    */
   it("the unsaved-edits repair is parked for her Mac as a boss-os repo change; an excluded repo never loses the rest of the pass (17 Nov 2026)", async () => {
     const step = (dir: string) => `1 changed file in ${dir}, the oldest from 2026-11-01. Look at them, then save them to GitHub in a pull request or discard them on purpose. The nightly check never touches them itself.`;
-    const excluded = await create({ title: "Unsaved edits in ~/GitHub/founder-dilution-dashboard (1 file, oldest 2026-11-01)", next_step: step("~/GitHub/founder-dilution-dashboard"), finish_line: "saved to GitHub or discarded on purpose", owner: "claude", next_date: "2026-11-05" });
-    const boss = await create({ title: "Unsaved edits in ~/GitHub/boss-os (1 file, oldest 2026-11-01)", next_step: step("~/GitHub/boss-os"), finish_line: "saved to GitHub or discarded on purpose", owner: "claude", next_date: "2026-11-06" });
-    const mine = await create({ title: "Pay for the accounts", owner: "sequoia", next_date: "2026-11-09" });
+    const excluded = await create({ title: "Unsaved edits in ~/GitHub/founder-dilution-dashboard (1 file, oldest 2026-11-01)", next_step: step("~/GitHub/founder-dilution-dashboard"), finish_line: "saved to GitHub or discarded on purpose", owner: "claude", next_date: "2026-11-05", due_date: "2026-11-05" });
+    const boss = await create({ title: "Unsaved edits in ~/GitHub/boss-os (1 file, oldest 2026-11-01)", next_step: step("~/GitHub/boss-os"), finish_line: "saved to GitHub or discarded on purpose", owner: "claude", next_date: "2026-11-06", due_date: "2026-11-06" });
+    const mine = await create({ title: "Pay for the accounts", owner: "sequoia", next_date: "2026-11-09", due_date: "2026-11-09" });
     await env.DB.prepare(`DELETE FROM boss_task_notices WHERE kind = 'open_loop_reminder'`).run();
 
     const res = await runOpenLoopsDaily(env as any, NOW);

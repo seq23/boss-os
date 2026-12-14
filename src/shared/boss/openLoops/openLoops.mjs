@@ -19,6 +19,14 @@
  *   A row closes only on the real outcome ("live, selling, in store"), never on "PR merged".
  */
 
+import { BUSINESS_MAP, findEntry } from "../businessMap.mjs";
+
+const isPausedBusiness = (slug, map = BUSINESS_MAP) => {
+  if (!slug || !map) return false;
+  const entry = findEntry(slug, map);
+  return Boolean(entry && entry.status !== "live");
+};
+
 export const SECTIONS = Object.freeze(["not_finished", "parked", "proving", "growth", "decide"]);
 export const GROWTH_LABEL = "Growth, parked until Noelle's plan";
 /** Sections that never carry a date and are never chased. */
@@ -135,9 +143,9 @@ export function daysBetween(a, b) {
   return Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 86_400_000);
 }
 
-/** An open, not-finished row whose next date has passed (`today` is the Central day). Pure. */
+/** An open, not-finished row whose hard deadline (`due_date`) has passed (`today` is the Central day). Never `next_date` (14 Dec 2026: `next_date` falsely flagged non-due backlog rows). Pure. */
 export function isOverdue(loop, today) {
-  return loop?.status === "open" && loop.section === "not_finished" && isDay(loop.next_date) && loop.next_date < today;
+  return loop?.status === "open" && loop.section === "not_finished" && isDay(loop.due_date) && loop.due_date < today;
 }
 
 /**
@@ -157,14 +165,14 @@ export function visibleLoops(loops) {
   return { shown: open.filter((l) => !hiddenIds.has(l.id)), waiting: hidden.length };
 }
 
-/** Overdue first (oldest date first), then by date, undated last. Pure. */
+/** Overdue first (oldest due_date first), then by date, undated last. Pure. */
 export function sortLoops(loops, today) {
   return [...(loops ?? [])].sort((a, b) => {
     const oa = isOverdue(a, today) ? 0 : 1;
     const ob = isOverdue(b, today) ? 0 : 1;
     if (oa !== ob) return oa - ob;
-    const da = a.next_date ?? "9999-12-31";
-    const db = b.next_date ?? "9999-12-31";
+    const da = (oa === 0 ? a.due_date : a.next_date) ?? a.due_date ?? "9999-12-31";
+    const db = (ob === 0 ? b.due_date : b.next_date) ?? b.due_date ?? "9999-12-31";
     return da < db ? -1 : da > db ? 1 : String(a.title).localeCompare(String(b.title));
   });
 }
@@ -231,17 +239,17 @@ export const loopKey = (title) => String(title ?? "").replace(/\s+/g, " ").trim(
  * oldest date). No "+N more" and no team count: the page has the rest. Each line carries `key`, so
  * the email can stop repeating it (morningMemory.mjs `withinShowings`).
  */
-export function morningSection(loops, today, { origin, names: _names = {} } = {}) {
+export function morningSection(loops, today, { origin, names: _names = {}, map = BUSINESS_MAP } = {}) {
   const { shown } = visibleLoops(loops);
   const seen = new Set();
-  const mine = sortLoops(shown.filter(trulyHers), today)
+  const mine = sortLoops(shown.filter((l) => trulyHers(l) && !isPausedBusiness(l.business, map)), today)
     .filter((l) => { const k = loopKey(l.title); if (seen.has(k)) return false; seen.add(k); return true; });
   const overdue = mine.filter((l) => isOverdue(l, today));
   const url = `${origin ?? ""}${PAGE_PATH}`;
   const title = `Your open loops: ${mine.length}${overdue.length ? `, ${overdue.length} overdue` : ", none overdue"}`;
   const lines = overdue.slice(0, MAX_HER_LINES).map((l) => ({
     key: loopKey(l.title),
-    text: `${String(l.title).trim()} (due ${dayWords(l.next_date)}). Did this happen?`,
+    text: `${String(l.title).trim()} (due ${dayWords(l.due_date)}). Did this happen?`,
     links: [{ label: "Open ›", url: `${url}&loop=${encodeURIComponent(l.id)}` }],
   }));
   return { title, lines, link: { label: "See every open loop →", url } };
@@ -249,12 +257,12 @@ export function morningSection(loops, today, { origin, names: _names = {} } = {}
 
 /**
  * THE REPAIRS: a row the team owns (an employee, Claude or Codex) more than REPAIR_AFTER_DAYS past its
- * date opens ONE repair task per date (`repair_for` keeps the date it was opened for; moving the date
- * and missing again opens a new one), only for a row Danielle can do (`overdueRoute`). Pure.
+ * hard deadline (`due_date`) opens ONE repair task per deadline (`repair_for` keeps the date it was opened for;
+ * moving the deadline and missing again opens a new one), only for a row Danielle can do (`overdueRoute`). Pure.
  */
-export function repairsDue(loops, today) {
+export function repairsDue(loops, today, { map = BUSINESS_MAP } = {}) {
   return (loops ?? []).filter((l) =>
-    overdueRoute(l) === "danielle" && isOverdue(l, today) && daysBetween(l.next_date, today) > REPAIR_AFTER_DAYS && l.repair_for !== l.next_date);
+    !isPausedBusiness(l.business, map) && overdueRoute(l) === "danielle" && isOverdue(l, today) && daysBetween(l.due_date, today) > REPAIR_AFTER_DAYS && l.repair_for !== l.due_date);
 }
 
 /**
@@ -284,16 +292,16 @@ export function overdueRoute(loop) {
 export const REMIND_EVERY_DAYS = 3;
 export const REMIND_MAX = 3;
 
-/** The reminders due today, each with its one-per-slot key `<next_date>#<n>`. Pure. */
-export function remindersDue(loops, today) {
+/** The reminders due today, each with its one-per-slot key `<due_date>#<n>`. Pure. */
+export function remindersDue(loops, today, { map = BUSINESS_MAP } = {}) {
   const out = [];
   for (const l of loops ?? []) {
-    if (overdueRoute(l) !== "her" || !isOverdue(l, today) || !l.next_date) continue;
-    const late = daysBetween(l.next_date, today);
+    if (isPausedBusiness(l.business, map) || overdueRoute(l) !== "her" || !isOverdue(l, today) || !l.due_date) continue;
+    const late = daysBetween(l.due_date, today);
     if (late < 1) continue;
     const n = Math.floor((late - 1) / REMIND_EVERY_DAYS);
     if (n >= REMIND_MAX || (late - 1) % REMIND_EVERY_DAYS !== 0) continue;
-    out.push({ loop: l, slot: `${l.next_date}#${n + 1}`, nth: n + 1, late });
+    out.push({ loop: l, slot: `${l.due_date}#${n + 1}`, nth: n + 1, late });
   }
   return out;
 }
@@ -310,7 +318,7 @@ export function reminderEmail(loop, { origin, late, nth, names = {} }) {
   return {
     subject: `Reminder: ${String(loop.title).slice(0, 120)}`,
     body: [
-      `What is waiting: ${loop.title}. It was due ${dayWords(loop.next_date)} and is ${late} day${late === 1 ? "" : "s"} late. Finish line: ${loop.finish_line}.`,
+      `What is waiting: ${loop.title}. It was due ${dayWords(loop.due_date ?? loop.next_date)} and is ${late} day${late === 1 ? "" : "s"} late. Finish line: ${loop.finish_line}.`,
       `Why it is yours: ${why}`,
       `What clears it: ${step} Then mark it done or give it a new date on Open Loops: ${url}`,
       "",

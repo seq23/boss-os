@@ -18,9 +18,10 @@
  * the halting shape). Pure apart from the one console line per item set aside.
  */
 
-import { PAGE_PATH } from "../openLoops/openLoops.mjs";
+import { PAGE_PATH, isDay } from "../openLoops/openLoops.mjs";
+import { BUSINESS_MAP, findEntry } from "../businessMap.mjs";
 import SCHEDULE from "../schedule/manifest.json" with { type: "json" };
-import { slotWords, nextRunWords } from "../schedule/clock.mjs";
+import { dayOf, slotWords, nextRunWords } from "../schedule/clock.mjs";
 
 /** The run-level codes every job shares; a job adds its own through `endsRun`. */
 export const ACCOUNT_STOPS = new Set(["SIGNIN", "SIGNIN_NOT_DONE", "NO_PASSCODE", "UNLOCK_REFUSED", "PROFILE_IN_USE"]);
@@ -123,12 +124,18 @@ export function stallFrom({ job, what, noun, waiting, moved = 0, blocker, busine
  * Her action comes from the title (HER_ACTIONS), never only from the stored next_step, which may
  * predate it; the button opens that row on the Open Loops page.
  */
-export function stallBanners(loops, { origin = "", now = Date.now() } = {}) {
+export function stallBanners(loops, { origin = "", now = Date.now(), map = BUSINESS_MAP } = {}) {
   const page = /^https:\/\//.test(origin) ? `${origin}${PAGE_PATH}` : null;
   // A failed read is unknown, never "nothing stalled": an empty top of the email would say all is well.
   if (!Array.isArray(loops)) return [{ tone: "red", title: "Stopped jobs could not be checked this morning", lines: ["The Open Loops list did not load, so a job that stopped would not show here. The Open Loops page lists every one."], ...(page ? { button: { label: "See Open Loops", url: page } } : {}) }];
+  const today = dayOf(now);
+  const pausedBiz = (b) => { if (!b || !map) return false; const e = findEntry(b, map); return Boolean(e && e.status !== "live"); };
   return loops
-    .filter((l) => l?.status === "open" && /#STALLED_[A-Z0-9_]+$/.test(String(l?.source_key ?? "")))
+    .filter((l) => l?.status === "open"
+      && l.section !== "parked" && l.section !== "growth"
+      && !pausedBiz(l.business)
+      && !(isDay(l.due_date) && l.due_date > today)
+      && /#STALLED_[A-Z0-9_]+$/.test(String(l?.source_key ?? "")))
     .map((l) => {
       const title = String(l.title ?? "").replace(/^🔴\s*/u, "");
       const act = herActionFor(title, now);
