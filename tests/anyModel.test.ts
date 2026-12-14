@@ -34,7 +34,7 @@ describe("the chain file is the plan page's order (draft 3)", () => {
   const order = (k: string | number) => chainFor(k).map((s) => (s.model ? `${s.lane}:${s.model}` : s.lane));
   it("holds every kind first → last, word for word with the plan", () => {
     expect(order(1)).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "codex_seat", "claude_api:opus"]);
-    expect(order(2)).toEqual(["codex_seat", "agy_gemini:carbon", "agy_claude:claude_sonnet", "claude_seat:opus", "claude_api:sonnet"]);
+    expect(order(2)).toEqual(["codex_seat", "agy_gemini:carbon", "agy_claude:claude_sonnet", "claude_seat:sonnet", "claude_api:sonnet"]);
     expect(order(3)).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free", "agy_gemini:hydrogen", "claude_seat:haiku", "claude_api:haiku"]);
     expect(order(4)).toEqual(["gemini_free", "openrouter_free", "agy_gemini:carbon", "claude_seat:sonnet", "claude_api:sonnet"]);
     expect(order(5)).toEqual(["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "claude_api:sonnet"]);
@@ -84,7 +84,7 @@ describe("readAnyModel walks the kind's order", () => {
   it("walks kinds 1, 2, 4 and 5 in their own order, and refuses an unknown kind without a call", async () => {
     for (const [kind, want] of [
       [1, ["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "codex_seat", "claude_api:opus"]],
-      [2, ["codex_seat", "agy_gemini:carbon", "agy_claude:claude_sonnet", "claude_seat:opus", "claude_api:sonnet"]],
+      [2, ["codex_seat", "agy_gemini:carbon", "agy_claude:claude_sonnet", "claude_seat:sonnet", "claude_api:sonnet"]],
       ["public_bulk", ["gemini_free", "openrouter_free", "agy_gemini:carbon", "claude_seat:sonnet", "claude_api:sonnet"]],
       [5, ["claude_seat:opus", "agy_claude:claude_opus", "agy_gemini:neon_high", "claude_api:sonnet"]],
     ] as const) {

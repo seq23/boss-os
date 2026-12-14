@@ -63,7 +63,7 @@
         { "lane": "codex_seat" },
         { "lane": "agy_gemini",  "model": "carbon" },
         { "lane": "agy_claude",  "model": "claude_sonnet" },
-        { "lane": "claude_seat", "model": "opus" },
+        { "lane": "claude_seat", "model": "sonnet" },
         { "lane": "claude_api",  "model": "sonnet" }
       ],
       "reviewFromAnotherCompany": true
