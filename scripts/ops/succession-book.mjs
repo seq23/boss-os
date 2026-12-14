@@ -288,20 +288,29 @@ export function safetyProblems(md) {
   if (/\b\d{2}-\d{7}\b/.test(md)) p.push("a number shaped like an EIN");
   if (/<!--\s*confidential/i.test(md)) p.push("a private brain span");
   if (/-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bghp_[A-Za-z0-9]{20,}|\bre_[A-Za-z0-9]{20,}/.test(md)) p.push("something shaped like a key");
-  // A value after "password:" that looks like a secret (has a digit or symbol), not words such as "sealed envelope".
+  // A value after "password:" that looks like a secret (has a digit or symbol), not words such as "in For Scooter".
   if (/\b(password|passcode|passphrase)\s*[:=]\s*[^\s|]*[0-9!@#$%^&*_+=~][^\s|]*/i.test(md)) p.push("a password written out");
   if (Buffer.byteLength(md) > MAX_BYTES) p.push(`over ${MAX_BYTES} bytes`);
   return p;
 }
 
 /**
- * THE SEALED ENVELOPE (owner ruling 20 Nov 2026, personal brain): the paper holds exactly these three,
- * and nothing else is put in the envelope. Recovery codes, the iPhone passcode and the FileVault key live
- * only in KeePassXC, named by entry: one stolen envelope must not open everything.
+ * THE DIGITAL ENVELOPE (owner ruling 13 Dec 2026: "i would make the envelop digital and i dont care if he
+ * sees it all now but i like htat setup"): one shared group in Apple Passwords, "For Scooter", holding
+ * exactly these entries. It replaces the paper envelope and the KeePassXC file (20 Nov 2026). With her phone
+ * or her Mac open, every other login is in her own Passwords app. Names only here, never a value.
  */
-export const ENVELOPE = ["Her Mac login", "The lock on her Passwords app", "The KeePassXC master password"];
+export const ENVELOPE = [
+  "iPhone passcode",
+  "Mac login",
+  "Apple Account",
+  "Google (main), with its backup codes in the notes",
+  "Boss OS passcode",
+  "Mac snapshot passphrase",
+];
 export const envelopeBlock = () => ENVELOPE.map((t, i) => `${i + 1}. ${t}`).join("\n");
-const NOT_IN_ENVELOPE = /\bcop(y|ies)\b|backup codes?|recovery codes?|recovery key|FileVault|iPhone passcode|her passcode|USB|printed|Used codes|letter|LLC papers|copy of this book|snapshot passphrase|vault (master )?key/i;
+/** What the digital envelope replaced: a step that still sends him to one of these is a dead end. */
+const OLD_LAYERS = /KeePass(?:XC|ium)?|sealed envelope|paper (?:in|envelope)|master password/i;
 
 /** Text of one "## n." section (or "### name" subsection) of the book, up to the next heading of its level. */
 function sectionText(md, heading) {
@@ -322,11 +331,9 @@ const cellsOf = (line) => line.trim().replace(/^\||\|$/g, "").split("|").map((c)
  */
 export function bookProblems(md, { emailMap, social }) {
   const p = [];
-  // The envelope: no sentence or table cell puts anything but the three ruled items in it.
-  for (const line of md.split("\n")) {
-    const parts = line.trim().startsWith("|") ? cellsOf(line) : line.split(/(?<=[.;:!?])\s+/);
-    for (const part of parts) if (/envelope/i.test(part) && NOT_IN_ENVELOPE.test(part)) p.push(`the envelope holds more than the three ruled items: "${part.slice(0, 120)}"`);
-  }
+  // The envelope: the list is the ruled entries, and no step leans on the layers it replaced.
+  if (genBody(md, "envelope").trim() !== envelopeBlock()) p.push("the envelope list is not the ruled entries");
+  for (const line of md.split("\n")) { const m = OLD_LAYERS.exec(line); if (m) p.push(`a step still uses "${m[0]}", which the digital envelope replaced: "${line.trim().slice(0, 120)}"`); }
   // The emails: the count said is the rows shown, and every sender is either shown or writes to no one.
   const emails = genBody(md, "emails");
   const said = Number((/^\s*(\d+) automatic emails/.exec(emails) ?? [])[1]);
