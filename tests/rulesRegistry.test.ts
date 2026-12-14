@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { proofVerdict } from "../src/shared/boss/openLoops/openLoops.mjs";
 // @ts-expect-error plain .mjs module
-import { check, claudeRules, load, proofFor, verifyProof } from "../scripts/rules/rules.mjs";
+import { check, claudeRules, detailSkill, load, proofFor, verifyProof } from "../scripts/rules/rules.mjs";
 
 describe("the rules registry", () => {
   it("passes its own self-test (a removed marker, a duplicate id, an unknown checkpoint are caught)", () => {
@@ -34,6 +34,19 @@ describe("the rules registry", () => {
     expect(pf.checks[0].check).toContain("docs/WORKING_RULES.md");
     expect(pf.checks[0].check).not.toMatch(/CLAUDE\.md/);
     expect(proofFor(load(), "no-such-rule-id")).toBeNull();
+  });
+
+  // 14 Dec 2026: sessions load the short lines (context cost); no rule may drop out, and the full
+  // wording of every shortened rule stays readable in the generated skill.
+  it("the short file names every rule, and the detail skill holds each shortened rule in full", () => {
+    const reg = load();
+    const short = claudeRules(reg, { brief: true });
+    const skill = detailSkill(reg);
+    for (const r of reg.rules) {
+      expect(short, r.id).toContain(`**${r.id}**`);
+      if (r.short) expect(skill, r.id).toContain(r.rule);
+    }
+    expect(short.length).toBeLessThan(claudeRules(reg).length);
   });
 
   it("each generated check can find its rule in the public copy", () => {

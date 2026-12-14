@@ -356,7 +356,7 @@ export function retryBlock(end) {
 
 /** Her system prompt: the whole rules file, then her persona, then the call. Fail closed on an unread rules file. */
 export function personaText({ rules, persona, call = null, dir, memory, runId, retry = null }) {
-  if (!String(rules ?? "").trim() || !/#\s*1\.\s*The bar/.test(rules)) throw new Error("NAMED STOP [RULES_UNREAD] the rules file (~/.claude/CLAUDE.md) could not be read; she does not run without it");
+  if (!String(rules ?? "").trim() || !/^#\s*(Working rules|1\.\s*The bar)/m.test(rules)) throw new Error("NAMED STOP [RULES_UNREAD] the rules file (~/.claude/CLAUDE.md) could not be read; she does not run without it");
   if (!String(persona ?? "").trim()) throw new Error("NAMED STOP [PERSONA_UNREAD] scripts/ops/noelle/charter.md could not be read");
   return [
     "# THE RULES FILE (~/.claude/CLAUDE.md; it binds you, as changed by your charter below)", rules, "",
