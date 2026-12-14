@@ -10,6 +10,8 @@
  *     on a remote branch (`git worktree remove`). A worktree anything touched in the last 24 h is
  *     never touched; one with unpushed commits is LISTED, never removed.
  *   · `npm cache clean --force`, `pip3 cache purge`, `brew cleanup -s`.
+ *   · `npx` installs in ~/.npm/_npx over 3 days old that no running process uses (14 Dec 2026: `npm cache
+ *     clean` never touches them, and they had grown to 5 GB). npx downloads one again when it is asked for.
  *   · how-we-know renders/*.mp4 older than 14 days, ONLY for an episode the repo's own publish record
  *     (research/published.json) lists; the .json sidecars stay.
  *   · old ms-playwright browser versions, keeping the newest of each.
@@ -38,6 +40,7 @@ export const NEVER = ["Documents", "Pictures", "Movies", "Desktop"].map((d) => p
 export const LOW_GB = 20;
 export const TRASH_GB = 2;
 const WORK_AGE = 2 * DAY;
+const NPX_AGE = 3 * DAY;
 const HEX_DIR = /^[0-9a-f]{12}$/;
 
 /** Never a path inside her own folders. */
@@ -114,6 +117,16 @@ export function pickPlaywright(dirs) {
   return [...fam.values()].flatMap((l) => l.sort((a, b) => b.v - a.v).slice(1).map((x) => x.d));
 }
 
+/**
+ * Which npx installs go (pure). Each: { path, key, touched_at }. `procs` is the pgrep -fl lines of every
+ * process running out of _npx; null means they were not read, and then nothing goes.
+ */
+export function pickNpx(dirs, procs, now = Date.now()) {
+  if (!Array.isArray(procs)) return [];
+  return dirs.filter((d) => /^[0-9a-f]{16}$/.test(d.key) && Number.isFinite(d.touched_at)
+    && now - d.touched_at > NPX_AGE && !procs.some((l) => l.includes(`_npx/${d.key}`)));
+}
+
 /** The one line for her, only when the disk is still low. */
 export function lowDiskLine(freeGb, cleanedGb, biggest, trashGb) {
   if (freeGb >= LOW_GB) return null;
@@ -163,9 +176,9 @@ function renderWorkDirs(rdir) {
   return out;
 }
 
-/** Command lines of every render process; null when pgrep itself failed (then nothing is removed). */
-function renderProcs() {
-  const r = spawnSync("pgrep", ["-fl", "ffmpeg|batch-session|food-session|food_lane|food_episode|assemble"], { encoding: "utf8" });
+/** Command lines of every process matching `pattern`; null when pgrep itself failed (then nothing is removed). */
+function procsMatching(pattern) {
+  const r = spawnSync("pgrep", ["-fl", pattern], { encoding: "utf8" });
   if (r.status === 1) return [];
   if (r.status !== 0) return null;
   return r.stdout.split("\n").filter(Boolean);
@@ -246,7 +259,7 @@ export async function main(argv = process.argv) {
     freed += bytes; log.push(`${DRY ? "would remove" : "removed"} render ${f.name} (${(bytes / 1e9).toFixed(2)} GB)`);
   }
 
-  const procs = renderProcs();
+  const procs = procsMatching("ffmpeg|batch-session|food-session|food_lane|food_episode|assemble");
   if (procs === null) log.push("render processes not read (pgrep failed); no render working folder removed");
   for (const d of pickRenderWork(renderWorkDirs(rdir), procs, now)) {
     const bytes = sizeOf(d.path);
@@ -259,6 +272,16 @@ export async function main(argv = process.argv) {
     const p = path.join(pw, d); const bytes = sizeOf(p);
     if (!DRY) fs.rmSync(p, { recursive: true, force: true });
     freed += bytes; log.push(`${DRY ? "would remove" : "removed"} Playwright ${d} (${(bytes / 1e9).toFixed(2)} GB)`);
+  }
+
+  const npx = path.join(HOME, ".npm", "_npx");
+  const npxProcs = procsMatching("_npx/");
+  if (npxProcs === null) log.push("npx processes not read (pgrep failed); no npx install removed");
+  const npxDirs = fs.existsSync(npx) ? fs.readdirSync(npx).map((key) => ({ key, path: path.join(npx, key), touched_at: newestMtime(path.join(npx, key)) })) : [];
+  for (const d of pickNpx(npxDirs, npxProcs, now)) {
+    const bytes = sizeOf(d.path);
+    if (!DRY) fs.rmSync(d.path, { recursive: true, force: true });
+    freed += bytes; log.push(`${DRY ? "would remove" : "removed"} npx install ${d.key} (${(bytes / 1e9).toFixed(2)} GB)`);
   }
 
   if (!DRY) {
