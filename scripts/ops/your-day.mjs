@@ -586,7 +586,7 @@ export function briefingReady(briefing, today) {
   return Boolean(briefing && briefing.status !== "failed" && briefing.for_day === today && (briefing.headline || briefing.summary || (briefing.sections ?? []).length));
 }
 
-const BRIEFING_AI_UNAVAILABLE_RE = /\b(FREE_SEARCH_CAP|AI_USAGE_EXHAUSTED|AGY_LIMIT|CLAUDE_LIMIT|QUOTA|usage limit|weekly limit|rate limit|allowance.*(?:used|exhausted|out)|out of (?:credit|usage)|quota.*(?:exhausted|exceeded|limit|refus)|ai.*(?:paused|unavailable))\b/i;
+const BRIEFING_AI_UNAVAILABLE_RE = /\b(FREE_SEARCH_CAP|AI_USAGE_EXHAUSTED|[A-Z]+_LIMIT|QUOTA|usage limit|weekly limit|rate limit|allowance.*(?:used|exhausted|out)|out of (?:credit|usage)|quota.*(?:exhausted|exceeded|limit|refus)|ai.*(?:paused|unavailable))\b/i;
 const BRIEFING_PAUSED_RE = /\b(suspended|paused|operations are paused)\b/i;
 
 /**

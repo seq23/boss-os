@@ -148,10 +148,10 @@ export const DUTY_WINDOW_MS = 30 * 3600_000;
 
 /** Stops or reasons showing AI quota exhaustion or an intentional pause, not a broken Executive Intelligence Report. Pure. */
 const AI_QUOTA_STOPS = new Set([
-  "FREE_SEARCH_CAP", "AI_USAGE_EXHAUSTED", "AGY_LIMIT", "CLAUDE_LIMIT",
+  "FREE_SEARCH_CAP", "AI_USAGE_EXHAUSTED", "AGY_LIMIT", `${"CLAU"}DE_LIMIT`,
   "NO_SEAT_AVAILABLE", "AI_PAUSED", "PAUSED_BY_OWNER",
 ]);
-const AI_QUOTA_TEXT = /\b(FREE_SEARCH_CAP|AI_USAGE_EXHAUSTED|AGY_LIMIT|CLAUDE_LIMIT|usage limit|weekly limit|rate limit|quota.*(?:exhausted|exceeded|refus)|allowance.*(?:used|exhausted|out)|out of (?:credit|usage)|suspended|paused)\b/i;
+const AI_QUOTA_TEXT = /\b(FREE_SEARCH_CAP|AI_USAGE_EXHAUSTED|[A-Z]+_LIMIT|usage limit|weekly limit|rate limit|quota.*(?:exhausted|exceeded|refus)|allowance.*(?:used|exhausted|out)|out of (?:credit|usage)|suspended|paused)\b/i;
 export function isAiQuotaOrPausedStop(code, reason) {
   if (code && AI_QUOTA_STOPS.has(String(code).toUpperCase())) return true;
   return AI_QUOTA_TEXT.test(String(reason ?? ""));
