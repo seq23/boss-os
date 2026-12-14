@@ -27,11 +27,14 @@ import { logEvent } from "../lib/log";
 import { repoChangeById, taskEvent, describePhase, safeList, recordForce, retryRow, type RepoChangeRow } from "../repoChange/answer";
 import {
   claimablePhase, claimIsLive, canLand, canEnterBuild, canPreview, needsPreview, isForced, RUNNABLE_PHASES, PHASE_MODELS, PHASE_MAX_TURNS,
-  CLAIM_LEASE_MS, TASK_KIND, EXECUTOR_SCRIPT, gridRepoNames,
+  CLAIM_LEASE_MS, TASK_KIND, EXECUTOR_SCRIPT, REPO_CHANGE_SEAT, gridRepoNames,
   MAX_REWORKS, isRepair, REPAIR_ANSWER_TEXT, REPAIR_APPROVED_BY, redChecksAction,
 } from "../../../shared/boss/repoChange/lane.mjs";
 import { propertyForRepo } from "../../../shared/boss/grid.mjs";
 import { constraintsOnRecord } from "../service/constraints";
+import { businessOfRepo } from "../../../shared/boss/repoChange/corrections.mjs";
+import { BRAIN, roleFor } from "../../../shared/boss/aiRoles.mjs";
+import { rewriteReasonsBlock } from "../rewriteReasons/store";
 
 export const repoChanges = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -124,6 +127,13 @@ repoChanges.post("/:id/claim", async (c) => {
     const why = row.phase === "build" ? canEnterBuild(row).why : row.phase === "land" ? canLand(row).why : row.phase === "preview" ? canPreview(row).why : describePhase(row);
     throw conflict(`${row.id} cannot run now: ${why}`, "Only plan, an answered build, an unsent preview, and a green (and, if previewed, approved) land may be claimed.");
   }
+  /*
+   * HER RECENT CORRECTIONS OF DANIELLE'S CHANGES (migration 0412), for this repo's business. Read BEFORE the claim is
+   * taken: a store that cannot be read refuses the claim, so no phase runs without them and no lease is spent. Private
+   * lines ride only on a phase her Claude seat runs; the runner cuts them again if that phase falls to Codex.
+   */
+  const rewriteReasons = phase === "preview" ? ""
+    : await rewriteReasonsBlock(c.env.DB, REPO_CHANGE_SEAT, businessOfRepo(row.repo), roleFor(`repo_change.${phase}`) === BRAIN);
   const claimed = await c.env.DB
     .prepare(`UPDATE repo_changes SET claimed_at = ?, claimed_by = ?, claimed_phase = ?, updated_at = ?
       WHERE id = ? AND (claimed_at IS NULL OR claimed_at < ?) AND ${OPERATIONS_ENABLED}`)
@@ -141,6 +151,7 @@ repoChanges.post("/:id/claim", async (c) => {
     // R19: her standing constraints ride on the claim — the Mac script imports nothing from D1 — and
     // `repo-change.mjs` puts them in the same practices block every cloud run carries.
     constraints: await constraintsOnRecord(c.env.DB),
+    rewrite_reasons: rewriteReasons,
   }, 201);
 });
 

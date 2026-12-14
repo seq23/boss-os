@@ -48,6 +48,7 @@ import { GRID_OWNER } from "../../src/shared/boss/grid.mjs";
 import { sendersFor, employeeMail, postEmployeeMail, filesAt, FALLBACK_STOP, ownerTo } from "./notify.mjs";
 import { generateRunbook, readWranglerToml, readWranglerJson, mayRunFromRunbook, runbookSecretNames, secretNamesInSource, vendorPageFor } from "./lib/runbook.mjs";
 import { vaultLookup, envForRepoRun } from "../lib/vault-env.mjs";
+import { stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
 import { servicePracticesBlock } from "../../src/shared/boss/service/practices.mjs";
 import { waitDetail, threeParts, missingSecretLine } from "../../src/shared/boss/service/waits.mjs";
 import { planSeatEnv, seatEnv, seatLine } from "./lib/seat-env.mjs";
@@ -295,7 +296,21 @@ function phasePrompt(phase, vars) {
   return render(`${header}\n## PHASE: ${own}`, vars);
 }
 
-function spawnClaude({ phase, prompt, cwd, log, model, maxTurns, timeoutMin }) {
+/**
+ * THE TWO PROMPTS OF ONE PHASE. `prompt` is what every engine may read: her corrections (REASONS) with the private lines
+ * cut. `claudePrompt` keeps them, and only spawnClaude, her Claude seat, reads that name. A new engine that forgets this
+ * gets the cut one.
+ */
+export function phasePrompts(phase, vars, reasons) {
+  const own = String(reasons ?? "").trim();
+  const none = "(none on record)";
+  return {
+    prompt: phasePrompt(phase, { ...vars, REASONS: stripConfidential(own).trim() || none }),
+    claudePrompt: phasePrompt(phase, { ...vars, REASONS: own || none }),
+  };
+}
+
+function spawnClaude({ phase, prompt, claudePrompt = prompt, cwd, log, model, maxTurns, timeoutMin }) {
   return new Promise((resolve) => {
     appendFileSync(log, `\n=== ${phase} starting ${new Date().toISOString()} model=${model} max-turns=${maxTurns} timeout=${timeoutMin}m cwd=${cwd} ${seatLine(process.env)}\n`);
     if (DRY) { appendFileSync(log, "DRY RUN — claude not invoked\n"); return resolve({ rc: 0, timedOut: false, code: 0, out: "", err: "", isError: false }); }
@@ -320,7 +335,7 @@ function spawnClaude({ phase, prompt, cwd, log, model, maxTurns, timeoutMin }) {
      * every refusal is written to the log as NAMED STOP [PERMISSION_DENIED] with its DENIED lines.
      * `land` is found on PATH (the folder LAND lives in), so its allow rule names no home path.
      */
-    const child = spawn(CLAUDE, ["-p", prompt, "--model", model, "--max-turns", String(maxTurns), ...lockedArgs("builder"), "--output-format", "stream-json", "--verbose"], {
+    const child = spawn(CLAUDE, ["-p", claudePrompt, "--model", model, "--max-turns", String(maxTurns), ...lockedArgs("builder"), "--output-format", "stream-json", "--verbose"], {
       cwd, env: { ...(planSeatEnv(process.env) ?? seatEnv(process.env)), PATH: `${dirname(LAND)}:${process.env.PATH ?? ""}` }, stdio: ["ignore", "pipe", "pipe"],
     });
     let raw = "";
@@ -393,7 +408,7 @@ function spawnCodex({ phase, prompt, cwd, log, timeoutMin, addDirs }) {
 
 /**
  * Run the phase's model: Claude Code, and — ONLY when it reports her plan is out of usage — Codex on
- * her ChatGPT Plus seat, same worktree, same prompt (29 Sep 2026). The phase reads its result from a
+ * her ChatGPT Plus seat, same worktree, same prompt less the private corrections (29 Sep 2026; phasePrompts). The phase reads its result from a
  * FILE the model writes, so which model wrote it does not change how the phase is judged. Any other
  * Claude failure is the phase's failure, unchanged; a hand-over is written to the job log.
  * UNPROVEN against the live CLI until she runs a repo change with Claude Code out of usage.
@@ -992,11 +1007,19 @@ async function runPhase(claim) {
     await fail(row, "BUILD_ATTEMPTS_EXCEEDED", `this change already ran ${priorBuilds} build attempts without opening a PR (cap ${MAX_BUILD_ATTEMPTS}, to protect Codex/Antigravity quota). What you can do: read the last log in ${dir}; reply "try again" if you want another run.`, log);
     return;
   }
-  const prompt = phasePrompt(phase, vars);
+  const prompts = phasePrompts(phase, vars, claim.rewrite_reasons);
+  // How many of her corrections rode along, never what they say: the run's log, and one fixed file a check can read.
+  const carried = `her corrections in this ${phase} prompt: ${typeof claim.rewrite_reasons === "string" ? (claim.rewrite_reasons.match(/^- \d{4}-\d{2}-\d{2} /gm) ?? []).length : "not sent by Boss OS"}`;
+  say(carried);
+  try {
+    const logs = join(homedir(), "Library", "Logs", "repo-change");
+    mkdirSync(logs, { recursive: true });
+    appendFileSync(join(logs, "corrections.log"), `${new Date().toISOString()} ${row.id} ${carried}\n`);
+  } catch (error) { say(`corrections.log not written: ${error.message}`); }
   const { rc, timedOut, servedBy, waitForSeat, codexLimit, unavailable } = unreported
     ? (say(`reusing the unreported ${phase}.json from the previous tick; the model is not run again`), { rc: 0, timedOut: false })
     : await runPhaseModel({
-      phase, prompt, cwd: (phase === "build" ? buildPath : repoPath) ?? dir, log, outFile,
+      phase, ...prompts, cwd: (phase === "build" ? buildPath : repoPath) ?? dir, log, outFile,
       model: claim.model ?? PHASE_MODELS[phase], maxTurns: claim.max_turns ?? PHASE_MAX_TURNS[phase], timeoutMin: PHASE_TIMEOUT_MIN[phase],
       addDirs: [dir],
     });
