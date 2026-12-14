@@ -968,7 +968,7 @@ export async function executionContract(env: Env, weekday: number): Promise<Pill
       means: MEANS,
       action: `Close: ${herRow.title}`,
       why: isOverdue(herRow, today)
-        ? `Your oldest open loop on Open Loops, due ${dayWords(herRow.next_date)}. Finishing beats starting a fourth thing.`
+        ? `Your oldest open loop on Open Loops, due ${dayWords(herRow.due_date ?? herRow.next_date)}. Finishing beats starting a fourth thing.`
         : "Your next open loop on Open Loops. Finishing beats starting a fourth thing.",
     };
   }

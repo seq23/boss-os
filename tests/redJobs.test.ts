@@ -106,12 +106,12 @@ describe("red jobs (Kendra, 4 Dec 2026)", () => {
   it("writes the red_jobs section with a census line; an all-clear day writes an empty section", async () => {
     const out: string[] = [];
     let written: { section: string; data: { title: string; lines: { text: string }[] } } | null = null;
-    expect(await main({ duties: CLEAN, list: () => LIST, logs: (l) => LOGS[l] ?? [], write: (section, data) => { written = { section, data }; }, log: (s) => out.push(s), err: () => {} })).toBe(0);
+    expect(await main({ duties: CLEAN, manifest: () => ({ rows: [] }), list: () => LIST, logs: (l) => LOGS[l] ?? [], write: (section, data) => { written = { section, data }; }, log: (s) => out.push(s), err: () => {} })).toBe(0);
     expect(written!.section).toBe("red_jobs");
     expect(written!.data.lines).toHaveLength(4);
     expect(out.at(-1)).toBe("OUTPUT 3 red jobs (2 broken, 1 stopped by name, 1 idle; 0 from Boss OS duties)");
     expect(written!.data.title).toBe("Kendra: 3 jobs stopped");
-    expect(await main({ duties: CLEAN, list: () => "-\t0\tcom.seq.boss-mac-cleanup", logs: () => [], write: (section, data) => { written = { section, data }; }, log: (s) => out.push(s), err: () => {} })).toBe(0);
+    expect(await main({ duties: CLEAN, manifest: () => ({ rows: [] }), list: () => "-\t0\tcom.seq.boss-mac-cleanup", logs: () => [], write: (section, data) => { written = { section, data }; }, log: (s) => out.push(s), err: () => {} })).toBe(0);
     expect(written!.data.lines).toEqual([]);
     expect(out.at(-1)).toBe("OUTPUT 0 red jobs (0 broken, 0 stopped by name, 0 idle; 0 from Boss OS duties)");
     expect(written!.data.title).toBe("Kendra: every Mac job and Boss OS duty ran clean");
@@ -211,7 +211,7 @@ describe("red jobs read Boss OS duty failures (4 Dec 2026 redo plan: not just th
   it("names an unreadable paused list while still completing the sweep", async () => {
     const out: string[] = [];
     const writes: string[] = [];
-    const rc = await main({ list: () => LIST, logs: () => [], duties: CLEAN, paused: () => null,
+    const rc = await main({ list: () => LIST, logs: () => [], duties: CLEAN, manifest: () => ({ rows: [] }), paused: () => null,
       log: (line) => out.push(line), write: (name) => writes.push(name) });
 
     expect(rc).toBe(0);

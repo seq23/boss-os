@@ -586,12 +586,32 @@ export function briefingReady(briefing, today) {
   return Boolean(briefing && briefing.status !== "failed" && briefing.for_day === today && (briefing.headline || briefing.summary || (briefing.sections ?? []).length));
 }
 
+const BRIEFING_AI_UNAVAILABLE_RE = /\b(FREE_SEARCH_CAP|AI_USAGE_EXHAUSTED|AGY_LIMIT|CLAUDE_LIMIT|QUOTA|usage limit|weekly limit|rate limit|allowance.*(?:used|exhausted|out)|out of (?:credit|usage)|quota.*(?:exhausted|exceeded|limit|refus)|ai.*(?:paused|unavailable))\b/i;
+const BRIEFING_PAUSED_RE = /\b(suspended|paused|operations are paused)\b/i;
+
+/**
+ * Returns "paused" | "quota" | null when the Executive Intelligence Report is intentionally
+ * skipped/unavailable (duty suspended, operations/AI paused, or AI quota exhausted) rather than
+ * genuinely broken (14 Dec 2026: stop false-alarm failure lines). Pure.
+ */
+export function briefingUnavailableReason(briefing) {
+  if (!briefing || typeof briefing !== "object") return null;
+  if (briefing.paused || briefing.suspended || briefing.ai_paused) return "paused";
+  if (briefing.quota_exhausted || briefing.ai_available === false) return "quota";
+  const text = [briefing.recovery_why, briefing.staleness, briefing.summary, briefing.error].filter(Boolean).join(" ");
+  if (BRIEFING_PAUSED_RE.test(text)) return "paused";
+  if (BRIEFING_AI_UNAVAILABLE_RE.test(text)) return "quota";
+  return null;
+}
+
 /**
  * THE BRIEFING IS LATE: ONE LINE THAT SAYS WHEN (owner, 13 Nov 2026). The email went without its
  * briefing section on 3, 9 and 13 Nov. Today's block carries `arriving_by` when a run is on its way
  * (routes/today.ts `briefingArrivingBy`); with none on its way the line says so, never a made-up time.
+ * Returns null when the briefing is intentionally paused or gated on AI quota exhaustion (14 Dec 2026).
  */
 export function briefingLateLine(briefing, now, tz = null) {
+  if (briefingUnavailableReason(briefing)) return null;
   const by = Number(briefing?.arriving_by);
   if (Number.isFinite(by) && by > now) return `Briefing late, arriving by ${timeOf(by, tz)}. It will be on your Today page.`;
   if (briefing?.recovery_why) return `Briefing late. ${briefing.recovery_why}`;
@@ -612,11 +632,14 @@ export function briefingBelowLine(briefing) {
  * THE TIMING RULE (coordinator finding, 23 Oct 2026: the report lands about 07:10, the email went at
  * 06:40 and could never carry it). From 06:40 the run waits for today's report and sends the moment
  * it lands; at 07:45 Central it sends without it, says "Briefing late" in one line, and opens a fix
- * job. `"send" | "wait" | "send_late"`. Pure.
+ * job. When AI quota is exhausted or the duty/AI is paused, returns "send_skipped" so the morning
+ * email goes out without waiting or filing a false-alarm repair (14 Dec 2026).
+ * `"send" | "wait" | "send_late" | "send_skipped"`. Pure.
  */
 export function briefingDecision(briefing, now, { inProgress = true } = {}) {
   const today = dayOf(now);
   if (briefingReady(briefing, today)) return "send";
+  if (briefingUnavailableReason(briefing)) return "send_skipped";
   // Nobody is writing it (13 Nov 2026: the report's job had stopped at 06:10, out of usage, and the
   // email waited an hour for a briefing that could not land): send now, as at the cap.
   if (!(briefing?.recovery_pending ?? inProgress)) return "send_late";
@@ -1173,8 +1196,9 @@ export function buildDay(data, now = Date.now()) {
   // 1. Decide: Boss OS's own, then every producer's (catch-ups have their own section). ALL of them.
   const decideRaw = [...bossDecisions(data)];
   // The business map's decisions (business-map.json through mapLinesFor): The Table's day for the brokerage, and
-  // "switch Noelle on?" on Fridays. Her call each time, so a Decide card; the map's page is the Schedule.
-  for (const l of data.mapLines ?? []) decideRaw.push({ key: `map:${l.key}:${today}`, title: l.text, body: "Your call. Nothing changes until you say.", buttons: [{ label: "See every business", url: `${ORIGIN}/?tab=schedule` }], priority: 1, from: "business_map" });
+  // "switch Noelle on?" on Fridays. Her call each time, so a Decide card; stable key (`map:<key>`) so KET/Walker
+  // never create a new duplicate card every morning (14 Dec 2026).
+  for (const l of data.mapLines ?? []) decideRaw.push({ key: `map:${l.key}`, title: l.text, body: "Your call. Nothing changes until you say.", buttons: [{ label: "See every business", url: `${ORIGIN}/?tab=schedule` }], priority: 1, from: "business_map" });
   /*
    * A PRODUCER'S PROSPECT-TEMPLATE CARD IS CHECKED AGAINST THE LIVE TEMPLATE (26 Oct 2026). Monday's
    * email asked her to approve a template retired the evening before (her "only 3 companies" change
@@ -1194,12 +1218,23 @@ export function buildDay(data, now = Date.now()) {
   const underneath = { pending: new Set((data.approvals ?? []).filter((a) => !intakeHeldDutyRun(a, taskOf(a))).map((a) => a.id)), waiting: new Set((data.tasks ?? []).filter((t) => t.status === "awaiting_approval").map((t) => t.id)) };
   data = { ...data, carried: (data.carried ?? []).filter((d) => !isQuiet(d) && !answeredUnderneath(d.key, underneath)) };
   decideRaw.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
-  // One card per key: the same decision from two producers is one decision.
+  // One card per decision: dedupe by canonical key (collapsing dated `map:<k>:<day>` keys), Open Loops id,
+  // and normalized title so the same decision never repeats across producers or days (14 Dec 2026).
   const cardKeys = new Set();
+  const cardTitles = new Set();
+  const cardLoopIds = new Set();
   for (let i = 0; i < decideRaw.length; i++) {
-    const k = decideRaw[i].key;
-    if (k && cardKeys.has(k)) decideRaw.splice(i--, 1);
-    else if (k) cardKeys.add(k);
+    const d = decideRaw[i];
+    const k = canonicalDecisionKey(d.key);
+    const t = normalizedDecisionTitle(d.title);
+    const lid = loopIdOf(d);
+    if ((k && cardKeys.has(k)) || (lid && cardLoopIds.has(lid)) || (t && cardTitles.has(t))) {
+      decideRaw.splice(i--, 1);
+      continue;
+    }
+    if (k) cardKeys.add(k);
+    if (lid) cardLoopIds.add(lid);
+    if (t) cardTitles.add(t);
   }
   /*
    * EVERY DECIDE CARD SAYS HOW TO ANSWER IT BY REPLY (owner, 25 Oct 2026): its number in this email.
@@ -1228,7 +1263,17 @@ export function buildDay(data, now = Date.now()) {
     const screen = itemUrl(today, id);
     return { ...d, id, screen, buttons: [more(screen)] };
   });
-  stillYours.push(...carriedLines(data.carried ?? [], { shown: new Set([...decide, ...stillYours].map((d) => d.id)), keys: new Set(decideRaw.map((d) => d.key).filter(Boolean)), today }));
+  const shownDecisionTitles = new Set([...decide, ...stillYours].map((d) => normalizedDecisionTitle(d.title)).filter(Boolean));
+  const shownDecisionLoopIds = new Set([...decide, ...stillYours].map(loopIdOf).filter(Boolean));
+  const shownDecisionKeys = new Set(decideRaw.map((d) => canonicalDecisionKey(d.key)).filter(Boolean));
+  stillYours.push(...carriedLines(data.carried ?? [], { shown: new Set([...decide, ...stillYours].map((d) => d.id)), keys: shownDecisionKeys, titles: shownDecisionTitles, loopIds: shownDecisionLoopIds, today }));
+  // Track every decision/carried item shown so Open Loops never repeats an already-shown decision.
+  for (const d of stillYours) {
+    const t = normalizedDecisionTitle(d.title);
+    const lid = loopIdOf(d);
+    if (t) shownDecisionTitles.add(t);
+    if (lid) shownDecisionLoopIds.add(lid);
+  }
   // A row here shows on three mornings, then leaves the email; it stays on Today until she answers it.
   const stillSeen = withinShowings(stillYours.map((d) => ({ ...d, seenKey: d.id })), data.told?.still ?? {});
   stillYours.length = 0;
@@ -1400,9 +1445,21 @@ export function buildDay(data, now = Date.now()) {
   // at most, each on three mornings and then only on its page. No counts, no "+N more", no team line
   // (a copy written before the writer dropped them carries no "Open ›" to a row, and is skipped).
   // A row about the system's own work is never hers, whatever copy carries it (`systemRow`).
-  const olSeen = withinShowings((m.open_loops?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l }))
+  const olSeenLoops = new Set(shownDecisionLoopIds);
+  const olSeenTitles = new Set(shownDecisionTitles);
+  const olFiltered = (m.open_loops?.lines ?? [])
+    .map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l }))
     .filter((l) => (l.links ?? []).some((k) => /[?&]loop=/.test(String(k.url ?? ""))) && !systemRow({ title: l.text }))
-    .map((l) => ({ ...l, seenKey: String(l.key ?? l.text).toLowerCase() })), data.told?.loops ?? {});
+    .filter((l) => {
+      const lid = loopIdOf(l);
+      const t = normalizedDecisionTitle(l.text);
+      if ((lid && olSeenLoops.has(lid)) || (t && olSeenTitles.has(t))) return false;
+      if (lid) olSeenLoops.add(lid);
+      if (t) olSeenTitles.add(t);
+      return true;
+    })
+    .map((l) => ({ ...l, seenKey: String(l.key ?? l.text).toLowerCase() }));
+  const olSeen = withinShowings(olFiltered, data.told?.loops ?? {});
   const olLines = olSeen.shown.map((l) => ({ ...l, id: idFor("loop", l.seenKey) })).filter((l) => !isGone(l.id)).slice(0, MAX_OPEN_LOOP_LINES).map(({ id, text, links }) => ({ text, links: [...(links ?? []), dropLink(id, text)] }));
   const openLoopsSection = olLines.length ? { title: "Your open loops", items: olLines, link: null, empty: null } : null;
 
@@ -1489,8 +1546,14 @@ export function buildDay(data, now = Date.now()) {
       ...(foundGrid.length || foundItems.length ? [{ title: "Monique found", rows: foundGrid.length ? { columns: [{ key: "company", label: "Company" }, { key: "trade", label: "Seller → buyer" }, { key: "fit", label: "Fit" }], data: foundGrid } : null, items: foundShown(foundMax), link: m.monique_found?.link ?? { label: "See every match", url: `${ORIGIN}/?tab=capital&view=matches` }, empty: null }] : []),
       ...(prospects ? [prospects] : []),
       ...(spirit ? [spirit] : []),
-      // A briefing that is not in is said in one line (rule 0: a failed source says so), with its link.
-      { title: "This morning's briefing (Camille)", items: briefTop ?? [briefingLateLine(data.briefing, now, data.ownerTz)], link: { label: "Read the full briefing →", url: BRIEFING_URL } },
+      // A briefing that is not in is said in one line (rule 0: a failed source says so), with its link;
+      // omitted cleanly when paused or gated on AI quota exhaustion (14 Dec 2026).
+      ...(() => {
+        const lateLine = briefTop ? null : briefingLateLine(data.briefing, now, data.ownerTz);
+        return briefTop || lateLine
+          ? [{ title: "This morning's briefing (Camille)", items: briefTop ?? [lateLine], link: { label: "Read the full briefing →", url: BRIEFING_URL } }]
+          : [];
+      })(),
       ...(doneShown.length ? [{ title: "Done for you", tone: "done", items: doneShown, empty: null }] : []),
       ...(gridRepos ? [gridRepos] : []),
       ...(openLoopsSection ? [openLoopsSection] : []),
@@ -1637,16 +1700,63 @@ export function stillPreview(d) {
   return `${endOnce(`${title}${who ? ` (${who})` : ""}`)}${saidLine} ${turn}.`;
 }
 
-export function carriedLines(carried, { shown = new Set(), keys = new Set(), today }) {
-  return (carried ?? [])
-    .filter((c) => c?.id && !shown.has(c.id) && !(c.key && keys.has(c.key)))
-    // A carried row with no title is left out by name, never sent as ": · waiting N days" (14 Nov 2026).
-    .filter((c) => { const ok = Boolean(String(c.title ?? "").trim()); if (!ok) console.error(`your-day: NAMED SKIP [STILL_YOURS_NO_TITLE] the carried row ${c.id} has no title, so it was left out of the email; it stays on Today`); return ok; })
-    .map((c) => ({
+/** Collapse dated business-map keys (`map:ket:2026-12-11` → `map:ket`) so the same map decision never repeats across days. Pure. */
+export function canonicalDecisionKey(key) {
+  const k = String(key ?? "").trim().toLowerCase();
+  if (!k) return null;
+  const m = /^map:([^:]+):\d{4}-\d{2}-\d{2}$/.exec(k);
+  return m ? `map:${m[1]}` : k;
+}
+
+/** Normalize a decision or open-loop title for cross-section deduplication. Pure. */
+export function normalizedDecisionTitle(title) {
+  return String(title ?? "")
+    .replace(/^Still yours to answer:\s*/i, "")
+    .replace(/^Waiting \d+ days?:\s*/i, "")
+    .replace(/\s*·\s*(?:waiting\s+)?\d+\s+days?.*$/i, "")
+    .replace(/\s*\(due [^)]+\)\.\s*Did this happen\?$/i, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+function loopIdOf(item) {
+  if (typeof item?.loop_id === "string" && item.loop_id) return item.loop_id;
+  for (const link of [...(item?.links ?? []), ...(item?.buttons ?? [])]) {
+    const m = /[?&]loop=([^&]+)/.exec(String(link?.url ?? ""));
+    if (m) return decodeURIComponent(m[1]);
+  }
+  const m = /\b(olp_[a-z0-9]+)\b/i.exec(String(item?.key ?? item?.id ?? ""));
+  return m ? m[1] : null;
+}
+
+export function carriedLines(carried, { shown = new Set(), keys = new Set(), titles = new Set(), loopIds = new Set(), today }) {
+  const seenIds = new Set(shown);
+  const seenKeys = new Set([...keys].map(canonicalDecisionKey).filter(Boolean));
+  const seenTitles = new Set([...titles].map(normalizedDecisionTitle).filter(Boolean));
+  const seenLoops = new Set([...loopIds].filter(Boolean));
+  const out = [];
+  for (const c of carried ?? []) {
+    if (!c?.id || seenIds.has(c.id)) continue;
+    if (!String(c.title ?? "").trim()) {
+      console.error(`your-day: NAMED SKIP [STILL_YOURS_NO_TITLE] the carried row ${c.id} has no title, so it was left out of the email; it stays on Today`);
+      continue;
+    }
+    const ck = canonicalDecisionKey(c.key);
+    const ct = normalizedDecisionTitle(c.title);
+    const cl = loopIdOf(c);
+    if ((ck && seenKeys.has(ck)) || (cl && seenLoops.has(cl)) || (ct && seenTitles.has(ct))) continue;
+    seenIds.add(c.id);
+    if (ck) seenKeys.add(ck);
+    if (cl) seenLoops.add(cl);
+    if (ct) seenTitles.add(ct);
+    out.push({
       id: c.id, key: c.key ?? null, title: c.title, body: c.body ?? "", days: c.days ?? 0, screen: `${ORIGIN}/?waiting=${encodeURIComponent(c.id)}`,
       thin: `Still yours to answer: ${c.title} · waiting ${c.days} day${c.days === 1 ? "" : "s"}`,
       buttons: [], first_day: c.first_day ?? today,
-    }));
+    });
+  }
+  return out;
 }
 
 /**

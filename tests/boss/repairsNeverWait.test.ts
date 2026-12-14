@@ -133,7 +133,7 @@ describe("a repair whose reason is gone is never built (23 Nov 2026, olp_m7mdf4h
   const TODAY = "2026-11-23";
   const REPAIR = { origin: "repair", repair_kind: "open_loop_overdue", pr_url: null };
   const INPUT = { origin: "repair", repair_kind: "open_loop_overdue", loop_id: "olp_x" };
-  const loop = (over: Record<string, unknown> = {}) => ({ id: "olp_x", title: "Unsaved edits in ~/bin", status: "open", section: "not_finished", next_date: "2026-11-19", ...over });
+  const loop = (over: Record<string, unknown> = {}) => ({ id: "olp_x", title: "Unsaved edits in ~/bin", status: "open", section: "not_finished", next_date: "2026-11-19", due_date: "2026-11-19", ...over });
 
   it("a closed loop is stale, and the reason names it", () => {
     const v = openLoopRepairStale(REPAIR, INPUT, loop({ status: "closed", closed_reason: "outcome reached" }), TODAY);
@@ -145,7 +145,7 @@ describe("a repair whose reason is gone is never built (23 Nov 2026, olp_m7mdf4h
     expect(openLoopRepairStale(REPAIR, JSON.stringify(INPUT), loop(), TODAY)).toBeNull();
   });
   it("an open loop re-dated to only one day late is stale; a parked one is stale", () => {
-    expect(openLoopRepairStale(REPAIR, INPUT, loop({ next_date: "2026-11-22" }), TODAY)?.why).toMatch(/no longer more than 3 days late/);
+    expect(openLoopRepairStale(REPAIR, INPUT, loop({ next_date: "2026-11-22", due_date: "2026-11-22" }), TODAY)?.why).toMatch(/no longer more than 3 days late/);
     expect(openLoopRepairStale(REPAIR, INPUT, loop({ section: "parked" }), TODAY)).not.toBeNull();
   });
   it("a missing loop is stale; the task input may arrive as the stored JSON string", () => {

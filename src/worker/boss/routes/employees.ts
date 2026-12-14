@@ -181,7 +181,9 @@ employees.get("/operations", async (c) => {
     db.prepare(`SELECT COUNT(*) AS n FROM cron_runs WHERE status = 'failed' AND started_at >= ?`).bind(since),
     db.prepare(`SELECT COUNT(*) AS n FROM owned_deliverables WHERE needs_owner = 1 AND state IN ('open','blocked')`),
     db.prepare(
-      `SELECT r.local_job, r.outcome, r.finished_at, r.reason, r.duty_id, d.name FROM duty_runs r
+      `SELECT r.local_job, r.outcome, r.finished_at, r.reason, r.duty_id, d.name,
+              d.suspended, d.removed_at
+         FROM duty_runs r
          JOIN (SELECT local_job, MAX(finished_at) AS f FROM duty_runs GROUP BY local_job) m
            ON m.local_job = r.local_job AND m.f = r.finished_at
          LEFT JOIN standing_duties d ON d.id = r.duty_id`,

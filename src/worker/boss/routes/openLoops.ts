@@ -377,7 +377,7 @@ export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ r
         employee_id: "emp_repo",
         input: {
           origin: "repair", repair_kind: "open_loop_overdue", loop_id: l.id,
-          prompt: `Open Loops (☰ More → Open Loops in Boss OS): the row "${l.title}" (${l.id}), owned by ${who}, was due ${l.next_date} and is more than three days late. Finish line: ${l.finish_line}. Next step: ${l.next_step ?? "not written"}. Do the next step, or find what stops it and fix that at source. Then update the row through PUT /api/boss/open-loops/${l.id} with a new next step and date, or close it with the real outcome (POST /api/boss/open-loops/${l.id}/close). Never close it on "PR merged".`,
+          prompt: `Open Loops (☰ More → Open Loops in Boss OS): the row "${l.title}" (${l.id}), owned by ${who}, was due ${l.due_date} and is more than three days late. Finish line: ${l.finish_line}. Next step: ${l.next_step ?? "not written"}. Do the next step, or find what stops it and fix that at source. Then update the row through PUT /api/boss/open-loops/${l.id} with a new next step and date, or close it with the real outcome (POST /api/boss/open-loops/${l.id}/close). Never close it on "PR merged".`,
         },
       } as any);
     } catch (e) {
@@ -386,7 +386,7 @@ export async function runOpenLoopsDaily(env: Env, now = Date.now()): Promise<{ r
       continue;
     }
     if (!r.created) { console.error(`open loops: the repair for ${l.id} was not admitted (${r.reason ?? "no reason"})`); continue; }
-    await env.DB.prepare(`UPDATE owner_open_loops SET repair_for = ? WHERE id = ?`).bind(l.next_date, l.id).run();
+    await env.DB.prepare(`UPDATE owner_open_loops SET repair_for = ? WHERE id = ?`).bind(l.due_date, l.id).run();
     opened.push(l.id);
   }
   /*

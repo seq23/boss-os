@@ -132,11 +132,11 @@ function Row({ loop, data, onChanged }: { loop: Loop; data: Data; onChanged: () 
   return (
     <div className={`brain-card email-map-card${deep ? " loops-focus" : ""}`} id={`loop-${loop.id}`} data-testid={`open-loop-${loop.id}`}>
       <span className="email-map-what">{loop.title}</span>
-      {late && <span className="loops-nudge">Did this happen? It was due {dayWords(loop.next_date)}.</span>}
+      {late && <span className="loops-nudge">Did this happen? It was due {dayWords(loop.due_date)}.</span>}
       {(loop.repair?.length ?? 0) > 0 && <span className="loops-nudge" data-testid="open-loop-repair">To repair: {loop.repair!.join("; ")}.</span>}
       <span className="brain-card-line">Finish line: {loop.finish_line}</span>
       {loop.next_step && <span className="brain-card-line">Next: {loop.next_step}</span>}
-      <span className="email-map-runs">{ownerWords(loop.owner, data.names)}{loop.next_date ? ` · ${late ? "was due" : "by"} ${dayWords(loop.next_date)}` : " · no date yet"}</span>
+      <span className="email-map-runs">{ownerWords(loop.owner, data.names)}{late && loop.due_date ? ` · was due ${dayWords(loop.due_date)}` : loop.next_date ? ` · by ${dayWords(loop.next_date)}` : " · no date yet"}</span>
       {mode === "done" ? (
         <div className="loops-confirm">
           <label className="field"><span>What's the real outcome?</span>
