@@ -13,7 +13,10 @@
  *
  *   SLOT_KEY  the dispatch's client_payload.key (empty on a hand-started run: nothing to report)
  *   PHASE     start | end      OUTCOME  the job's status at the end: success | failure | cancelled
+ *   WHY       at a bad end, the named stop the job printed (container runs), so the record says why, not only "failed"
  */
+import { scrub } from "./lib/scrub.mjs";
+
 const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 const BUDGET_MS = 5_000;
 const OUTCOMES = { success: "ok", failure: "failed", cancelled: "cancelled" };
@@ -24,7 +27,9 @@ export function slotReport(env) {
   const phase = env.PHASE;
   if (phase !== "start" && phase !== "end") return { skip: `phase "${phase}" is not start or end` };
   if (phase === "start") return { body: { key, phase } };
-  return { body: { key, phase, outcome: OUTCOMES[env.OUTCOME] ?? "failed" } };
+  const outcome = OUTCOMES[env.OUTCOME] ?? "failed";
+  const why = outcome === "ok" ? "" : scrub(env.WHY ?? "").trim().slice(0, 300);
+  return { body: { key, phase, outcome, ...(why ? { why } : {}) } };
 }
 
 async function main() {

@@ -23,6 +23,8 @@ import { STATE_DIR_RE } from "../../src/shared/boss/schedule/runner.mjs";
 
 const DEFAULT_ORIGIN = "https://boss.sequoiataylor.com";
 const TIMEOUT_MS = 60_000;
+/** One folder's download or upload: a small container needs longer for a big one than for a sign-in. */
+const TRANSFER_MS = 240_000;
 
 /** Parse and validate comma-separated STATE_DIRS. Throws on any invalid dir name. Pure. */
 export function parseStateDirs(raw) {
@@ -76,7 +78,7 @@ export async function pullState({
       const res = await fetchImpl(`${origin}/api/boss/duties/state/${encodeURIComponent(dir)}`, {
         method: "GET",
         headers: { cookie, "x-boss-state-bucket": bucket },
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(TRANSFER_MS),
       });
       if (res.status === 404) {
         throw Object.assign(new Error(`NAMED STOP [STATE_NOT_SEEDED] ~/.boss-os/${dir} has no copy in R2 (${bucket}) yet; not run.`), { code: 3 });
@@ -138,7 +140,7 @@ export async function pushState({
         method: "PUT",
         headers: { cookie, "content-type": "application/gzip", "x-boss-state-bucket": bucket },
         body: buf,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(TRANSFER_MS),
       });
       if (!res.ok) {
         throw Object.assign(new Error(`NAMED STOP [STATE_NOT_SAVED] R2 state put for ${dir} returned HTTP ${res.status}.`), { code: 4 });
@@ -180,8 +182,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   main().then(
     (code) => process.exit(code),
     (err) => {
-      console.error(err?.message ?? String(err));
-      process.exit(Number.isInteger(err?.code) ? err.code : 4);
+      const said = err?.message ?? String(err);
+      const phase = (process.env.PHASE ?? "").trim();
+      // A refusal written above names itself; anything else (a time-out, the network) gets a name here, never a bare "failed".
+      console.error(said.includes("NAMED STOP") ? said : `NAMED STOP [${phase === "push" ? "STATE_NOT_SAVED" : "STATE_PULL_FAILED"}] the saved files could not be ${phase === "push" ? "saved" : "loaded"}: ${said}`);
+      process.exit(err?.name === "TimeoutError" ? (phase === "push" ? 4 : 3) : Number.isInteger(err?.code) ? err.code : 4);
     },
   );
 }

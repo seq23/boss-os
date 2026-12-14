@@ -24,7 +24,7 @@ import { d1Query } from "./lib/scorecard-readers.mjs";
 import { outputLine } from "../../src/shared/boss/alarms/rules.mjs";
 
 const GH = path.join(os.homedir(), "GitHub");
-const STATE = path.join(os.homedir(), ".boss-os", "pnp-listings", "photo-ask.json");
+const STATE = path.join(os.homedir(), ".boss-os", "pnp-photo-ask", "photo-ask.json");  // its own small folder: the cloud run carries it both ways
 const SOURCES = [
   { name: "P&P Studio uploads", cwd: path.join(GH, "creator-studios"), db: "creator-studios-sample1-db",
     sql: STUDIO_PHOTOS_SQL },

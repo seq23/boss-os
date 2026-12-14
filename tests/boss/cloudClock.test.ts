@@ -1,6 +1,6 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it, vi } from "vitest";
-import { runCloudClock, CLOCK_ALARM_KEY, DISPATCH_URL, rateLimited, retryUntil, slotCheck, watchedJobs, SLOT_NOTICE_KIND, SLOT_REPORTS_FROM } from "../../src/worker/boss/cron/dispatch";
+import { runCloudClock, CLOCK_ALARM_KEY, DISPATCH_URL, rateLimited, retryUntil, slotCheck, slotVerdict, watchedJobs, SLOT_NOTICE_KIND, SLOT_REPORTS_FROM } from "../../src/worker/boss/cron/dispatch";
 import { api } from "./helpers";
 import schedule from "../../src/shared/boss/schedule/manifest.json";
 import { slotReport } from "../../scripts/ops/cloud-slot.mjs";
@@ -334,5 +334,15 @@ describe("a slot GitHub accepted but did not run on time", () => {
     expect(slotReport({ SLOT_KEY: "your-day:2026-11-23:06:40", PHASE: "end", OUTCOME: "success" }).body).toEqual({ key: "your-day:2026-11-23:06:40", phase: "end", outcome: "ok" });
     expect(slotReport({ SLOT_KEY: "k", PHASE: "end", OUTCOME: "cancelled" }).body?.outcome).toBe("cancelled");
     expect(slotReport({ SLOT_KEY: "k", PHASE: "end", OUTCOME: "" }).body?.outcome).toBe("failed");
+  });
+
+  it("a bad end carries the reason the job printed, masked; a good end carries none", () => {
+    const bad = slotReport({ SLOT_KEY: "k", PHASE: "end", OUTCOME: "failure", WHY: "NAMED STOP [STATE_PULL_FAILED] could not load files for someone@example.com" }).body;
+    expect(bad?.why).toContain("STATE_PULL_FAILED");
+    expect(bad?.why).not.toContain("someone@example.com");
+    expect(slotReport({ SLOT_KEY: "k", PHASE: "end", OUTCOME: "success", WHY: "NAMED STOP [X] old" }).body).not.toHaveProperty("why");
+    const row = { key: "k", job: "j", due_at: 1_797_254_700_000, status: "accepted", dispatched_at: 1_797_254_700_000, started_at: 1_797_254_701_000, finished_at: 1_797_254_762_000, outcome: "failed" };
+    expect(slotVerdict([{ ...row, detail: "NAMED STOP [STATE_PULL_FAILED] the saved files could not be loaded: timeout" }], row.finished_at, "Photo check")).toContain("the saved files could not be loaded");
+    expect(slotVerdict([{ ...row, detail: "the cloud runner started it (202)" }], row.finished_at, "Photo check")).not.toContain("reason it gave");
   });
 });
