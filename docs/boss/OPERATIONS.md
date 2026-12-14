@@ -113,7 +113,7 @@ com.seq.boss-lp          LP replies → Inbox digest          daily 07:45 (dorma
 
 Reinstall or repair them all with `npm run app:install` and `bash scripts/ops/install-agent-launchd.sh`.
 
-The morning catch-up (`com.seq.boss-morning-catchup`, 06:32 and whenever the Mac comes up, 9 Nov 2026: a Mac off through 05:30–06:40 lost "deals") reinstalls alone with `bash scripts/ops/install-morning-catchup.sh`.
+The one catch-up job (`com.seq.boss-slot-catchup`: every 30 minutes, at 06:05, 06:14 and 10:10, and whenever the Mac comes up; it starts missed Mac jobs and re-runs missing morning email sections) reinstalls alone with `bash scripts/ops/install-morning-catchup.sh`.
 
 ---
 

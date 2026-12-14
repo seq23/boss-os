@@ -1,4 +1,7 @@
 #!/bin/bash
+# ONE CATCH-UP JOB (13 Dec 2026): com.seq.boss-slot-catchup runs missed-slots.mjs, which also starts the
+# morning catch-up when it is due. com.seq.boss-morning-catchup is retired; the history below is its own.
+#
 # THE MORNING CATCH-UP (scripts/ops/morning-catchup.mjs): 06:05 and 06:14 Central, before Simone's 06:40
 # morning email, AND whenever the Mac comes up (RunAtLoad). The Mac's day (her ruling 21 Nov 2026): every
 # morning job is done by 06:30 with twice its worst runtime to spare, and the Mac is off 07:00-10:00, so the
@@ -24,47 +27,15 @@ set -euo pipefail
 REPO="${BOSS_OS_REPO:-${BOSS_OS_RUNTIME:-$HOME/.boss-os/runtime}}"  # launchd runs the runtime checkout, never her working one
 LOGS="$HOME/Library/Logs/boss-agent"
 mkdir -p "$LOGS" "$HOME/Library/LaunchAgents"
-MORNCATCHUP_LABEL="com.seq.boss-morning-catchup"
-MORNCATCHUP_PLIST="$HOME/Library/LaunchAgents/$MORNCATCHUP_LABEL.plist"
-
-cat > "$MORNCATCHUP_PLIST" <<MORNCATCHUPEOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>$MORNCATCHUP_LABEL</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/bash</string>
-    <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent morning:catchup</string>
-  </array>
-  <key>StartCalendarInterval</key>
-  <array>
-    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>5</integer></dict>
-    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>14</integer></dict>
-    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>10</integer></dict>
-  </array>
-  <key>StandardOutPath</key><string>$LOGS/morning-catchup.log</string>
-  <key>StandardErrorPath</key><string>$LOGS/morning-catchup.err</string>
-  <key>RunAtLoad</key><true/>
-</dict></plist>
-MORNCATCHUPEOF
-
 # Central hours, moved to the Mac's zone before launchd reads them (the one mover).
 lint_plist() {
   node "$REPO/scripts/ops/plist-central.mjs" "$1" || { echo "NAMED STOP [PLIST_TZ] could not move $1 to this Mac's zone; not loaded." >&2; exit 1; }
   plutil -lint "$1" >/dev/null || { echo "NAMED STOP [PLIST_MALFORMED] $1 is not a valid property list; not loaded." >&2; exit 1; }
 }
-lint_plist "$MORNCATCHUP_PLIST"
-"${LAUNCHD_RELOAD:-$HOME/bin/launchd-reload}" "$MORNCATCHUP_PLIST" || exit 1   # the one reload (seq-bin): pauses kept, old schedule on failure
-launchctl print "gui/$(id -u)/$MORNCATCHUP_LABEL" >/dev/null 2>&1 || { echo "NOT INSTALLED: $MORNCATCHUP_LABEL"; exit 1; }
-echo "Installed $MORNCATCHUP_LABEL — daily 06:05, 06:14 and 10:10 Central, and whenever the Mac comes up."
 
 # THE SLOT CATCH-UP (scripts/ops/missed-slots.mjs), every 30 minutes and at load (20 Nov 2026). The
 # 01:40 backup missed 16 and 20 Nov: the lid was closed, so the Mac slept through the slot, woke only
-# briefly, and was then restarted; the morning catch-up above runs at its slots and at boot only, never on a
-# wake from sleep. Every 30 minutes, any com.seq.* job whose daily (or weekly) slot today is past with
+# briefly, and was then restarted. Every 30 minutes, any com.seq.* job whose daily (or weekly) slot today is past with
 # no log since is started once; a daily job silent for 36 hours is named in the morning email.
 SLOTS_LABEL="com.seq.boss-slot-catchup"
 SLOTS_PLIST="$HOME/Library/LaunchAgents/$SLOTS_LABEL.plist"
@@ -81,6 +52,12 @@ cat > "$SLOTS_PLIST" <<SLOTSEOF
     <string>cd $REPO &amp;&amp; node scripts/ops/missed-slots.mjs</string>
   </array>
   <key>StartInterval</key><integer>1800</integer>
+  <key>StartCalendarInterval</key>
+  <array>
+    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>14</integer></dict>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>10</integer></dict>
+  </array>
   <key>StandardOutPath</key><string>$LOGS/slot-catchup.log</string>
   <key>StandardErrorPath</key><string>$LOGS/slot-catchup.err</string>
   <key>RunAtLoad</key><true/>
@@ -89,4 +66,4 @@ SLOTSEOF
 lint_plist "$SLOTS_PLIST"   # the same mover: Central, and behind mac-window like every job
 "${LAUNCHD_RELOAD:-$HOME/bin/launchd-reload}" "$SLOTS_PLIST" || exit 1   # the one reload (seq-bin): pauses kept, old schedule on failure
 launchctl print "gui/$(id -u)/$SLOTS_LABEL" >/dev/null 2>&1 || { echo "NOT INSTALLED: $SLOTS_LABEL"; exit 1; }
-echo "Installed $SLOTS_LABEL — every 30 minutes and whenever the Mac comes up."
+echo "Installed $SLOTS_LABEL — every 30 minutes, at 06:05, 06:14 and 10:10 Central, and whenever the Mac comes up."

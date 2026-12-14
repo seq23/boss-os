@@ -1231,10 +1231,6 @@
         "evidence": "Per-event business-prep receipt"
       }
     },
-    "morning-catchup": {
-      "owner": "Simone",
-      "kind": "plumbing"
-    },
     "network": {
       "owner": "Monique",
       "kind": "reads-meaning",
@@ -6100,44 +6096,17 @@
       }
     },
     {
-      "id": "morning-catchup",
-      "name": "Morning catch-up",
-      "what": "06:32, before the 06:40 morning email, and whenever the Mac comes up: whatever the registry (morningSections.mjs) still expects today gets one safe re-run, or a named stop. 06:45, after the email: the same, plus the long ones (the Monday grid repos' search check).",
+      "id": "slot-catchup",
+      "name": "Catch-up",
+      "what": "Every 30 minutes and whenever the Mac comes up: a daily or weekly Mac job whose time passed while the Mac slept or was off gets one run, and a daily job with no run in 36 hours is named in the morning email. At 06:05 and 06:14, before the 06:40 email, and once from 10:00: any morning email section still missing gets one safe re-run, or a named stop.",
       "business": "personal",
       "brand": "Boss OS",
       "system": "mac",
       "slots": [
+        "every 1800s",
         "daily 06:05",
         "daily 06:14",
         "daily 10:10"
-      ],
-      "emails": false,
-      "heavy": false,
-      "trigger": {
-        "launchd": [
-          "com.seq.boss-morning-catchup"
-        ]
-      },
-      "output": {
-        "floor": 0,
-        "reason": "A catch-up: it re-runs a producer only when an expected morning section is missing; most days it re-runs nothing."
-      },
-      "macWindow": "MORNING",
-      "worstMin": {
-        "minutes": 8,
-        "measured": "2026-11-21",
-        "from": "its own before-email budget (8 min, morning-catchup.mjs); log 9 s after start on 21 Nov"
-      }
-    },
-    {
-      "id": "slot-catchup",
-      "name": "Missed-slot catch-up",
-      "what": "Every 30 minutes and whenever the Mac comes up: a daily or weekly Mac job whose time passed while the Mac slept or was off gets one run; a daily job with no run in 36 hours is a named note in the morning email.",
-      "business": "personal",
-      "brand": "Boss OS",
-      "system": "mac",
-      "slots": [
-        "every 1800s"
       ],
       "emails": false,
       "heavy": false,

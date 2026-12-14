@@ -390,7 +390,7 @@ echo "Installed $CAPR_LABEL — resumes an unfinished capital chain within 15 mi
 # reinstalled alone (install-morning-catchup.sh); scripts/ops/morning-catchup.mjs does the work.
 chmod +x "$REPO/scripts/ops/install-morning-catchup.sh"
 BOSS_OS_REPO="$REPO" bash "$REPO/scripts/ops/install-morning-catchup.sh"
-MORNCATCHUP_LABEL="com.seq.boss-morning-catchup"
+CATCHUP_LABEL="com.seq.boss-slot-catchup"   # the one catch-up job (13 Dec 2026)
 
 NUDGE_LABEL="com.seq.boss-capital-nudge"
 NUDGE_PLIST="$HOME/Library/LaunchAgents/$NUDGE_LABEL.plist"
@@ -2100,7 +2100,7 @@ require_loaded "$PUBLISH_LABEL"
 # were installed on 9 September and the "Verified" line named none of them: it loaded them, said
 # nothing about them, and would have kept reporting a clean install if any had failed to load.
 require_loaded "$CAPITAL_LABEL"
-require_loaded "$MORNCATCHUP_LABEL"
+require_loaded "$CATCHUP_LABEL"
 require_loaded "$NUDGE_LABEL"
 # ADDED WITH THE JOB (3 Nov 2026): the capital chain's own resume, same reason as every job above it.
 require_loaded "$CAPR_LABEL"

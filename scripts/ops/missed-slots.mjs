@@ -5,19 +5,25 @@
  *
  * 9 Nov 2026: the Mac booted at 07:36 Central, and launchd never replays a calendar slot missed
  * across a shutdown, so the Monday prospect finder (com.seq.boss-prospect-discovery, 07:00), the
- * people sweep (07:15) and the sites audit (06:00) did not run that week. The morning catch-up runs
- * at boot (RunAtLoad) and at its morning slots (06:05, 06:14 and 10:10 since 21 Nov 2026), and calls this: every com.seq.* LaunchAgent with ONE weekly slot
+ * people sweep (07:15) and the sites audit (06:00) did not run that week. This runs
+ * at boot (RunAtLoad), every 30 minutes, and at 06:05, 06:14 and 10:10: every com.seq.* LaunchAgent with ONE weekly slot
  * whose slot is today, already past, and whose launchd log has not been written since that slot is
  * started once with `launchctl kickstart` (which never restarts a job already running).
+ *
+ * ONE CATCH-UP JOB (13 Dec 2026, her yes: "Merge ... 4 catch-up jobs into 1"): com.seq.boss-morning-catchup
+ * is retired. This job (com.seq.boss-slot-catchup) now also runs the morning-section catch-up
+ * (morning-catchup.mjs) when it is due: on every start from 06:00 to 06:29 Central, before the 06:40 email,
+ * and once a day from 10:00, when the Mac is back (morningRunDue below).
  *
  * Daily jobs (every slot without a weekday) catch up their latest past slot; once-a-week jobs their first.
  * Jobs on several weekdays (the outreach senders) never: a blind late send is worse than a missed day.
  * The log's time is the record that it ran; the read errs to "ran" whenever either log was written after the slot.
  */
-import { execFileSync } from "node:child_process";
-import { readdirSync, statSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { CENTRAL, formatIn, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
 
 /** The jobs whose one weekly slot was today, is past, and left no log line since. Pure; local time (launchd's). */
 export function missedToday(jobs, now = Date.now()) {
@@ -25,7 +31,7 @@ export function missedToday(jobs, now = Date.now()) {
   const out = [];
   for (const j of jobs ?? []) {
     // A morning-section producer (`--morning`) is the section catch-up's (morningSections.mjs), never run twice.
-    if (/oneshot|boss-morning-catchup/.test(j.label) || /--morning\b/.test(j.program ?? "") || !Array.isArray(j.slots) || !j.slots.length) continue;
+    if (/oneshot|boss-slot-catchup/.test(j.label) || /--morning\b/.test(j.program ?? "") || !Array.isArray(j.slots) || !j.slots.length) continue;
     // A slot with no hour runs every hour already; a monthly slot (Day/Month) is not a daily one; a job with
     // no launchd log cannot show that it ran, so it would be started every 30 minutes: all left alone.
     if (j.slots.some((x) => x?.Hour == null || x?.Day != null || x?.Month != null) || j.noLog) continue;
@@ -105,6 +111,38 @@ export function catchUpSlots(now = Date.now()) {
   return started;
 }
 
+/**
+ * Is the morning-section catch-up due now? `min` is minutes after midnight Central; `doneToday` says the
+ * after-email run already finished today. 06:00-06:29: always (a start that finds nothing missing is two
+ * reads), never 06:30-06:39, so a slow producer cannot race the 06:40 email. From 10:00: once a day. Pure.
+ */
+export function morningRunDue(min, doneToday) {
+  if (min >= 6 * 60 && min < 6 * 60 + 30) return true;
+  return min >= 10 * 60 && !doneToday;
+}
+
+/** Runs the morning catch-up when it is due. Exit 6 (ran, a section still missing) counts as done: it has
+ * named its stop and a repair owns it. Any other failure leaves no mark, so the next half hour tries again. */
+export function runMorning({ now = Date.now(), mark = MORNING_MARK, run = runMorningCommand } = {}) {
+  const { h, min } = wallClock(now, CENTRAL);
+  const mins = h * 60 + min;
+  const today = centralDay(now);
+  let done = "";
+  try { done = readFileSync(mark, "utf8").trim(); } catch { /* no mark yet: not done */ }
+  if (!morningRunDue(mins, done === today)) return "not due";
+  const code = run();
+  if (code !== 0 && code !== 6) { console.error(`NAMED STOP [MORNING_CATCHUP_FAILED] exit ${code}; tried again at the next start`); return "failed"; }
+  if (mins >= 10 * 60) { mkdirSync(dirname(mark), { recursive: true }); writeFileSync(mark, `${today}\n`); }
+  return code === 6 ? "still missing" : "ran";
+}
+const MORNING_MARK = join(homedir(), ".boss-os", "morning-catchup.done");
+const centralDay = (now) => formatIn(now, { year: "numeric", month: "2-digit", day: "2-digit" }, CENTRAL);
+function runMorningCommand() {
+  // Through npm: the command signs in through the vault, which this job's own command does not.
+  const r = spawnSync("npm", ["run", "--silent", "morning:catchup"], { stdio: "inherit", timeout: 60 * 60_000 });
+  return r.status ?? 1;
+}
+
 const DAY_MS = 86_400_000;
 /**
  * NEVER SILENT (20 Nov 2026): a DAILY job whose launchd log has not been written for 36 hours. Pure.
@@ -131,6 +169,11 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   } catch (e) {
     console.error(`NAMED STOP [MAC_WINDOW_CATCHUP_FAILED] ${mw} catch-up: ${String(e.message).slice(0, 160)}`);
   }
+  const morning = runMorning();
+  console.log(`morning catch-up: ${morning}`);
+  // A failed or still-missing morning run stays visible to red-jobs, as it was when it was a job of its own.
+  if (morning === "failed") process.exitCode = 1;
+  if (morning === "still missing") process.exitCode = 6;
   if (stale.length) {
     const line = `Mac jobs that have not run for 36+ hours: ${stale.map((s) => s.label.replace(/^com\.seq\./, "")).join(", ")}`;
     console.error(`NAMED NOTE [DAILY_JOB_STALE] ${line}`);

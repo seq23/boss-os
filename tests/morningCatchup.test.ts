@@ -131,12 +131,12 @@ describe("catchUpOutcome — the named stop", () => {
 describe("the catch-up runs when the Mac comes up", () => {
   const OPS = path.join(ROOT, "scripts/ops");
   const writers = readdirSync(OPS).filter((f) => /^install-.*\.sh$/.test(f)).map((f) => ({ f, t: readFileSync(path.join(OPS, f), "utf8") }))
-    .filter(({ t }) => /com\.seq\.boss-morning-catchup/.test(t) && /<plist/.test(t) && /morning:catchup/.test(t));
-  /** The plist heredoc that runs morning:catchup, from `<plist` to `</plist>`. */
-  const stanza = (t: string) => /<plist[^>]*>(?:(?!<\/plist>)[\s\S])*?morning:catchup[\s\S]*?<\/plist>/.exec(t)?.[0] ?? "";
+    .filter(({ t }) => /com\.seq\.boss-slot-catchup/.test(t) && /<plist/.test(t) && /missed-slots\.mjs/.test(t));
+  /** The plist heredoc of the one catch-up job, from `<plist` to `</plist>`. */
+  const stanza = (t: string) => /<plist[^>]*>(?:(?!<\/plist>)[\s\S])*?node scripts\/ops\/missed-slots\.mjs[\s\S]*?<\/plist>/.exec(t)?.[0] ?? "";
   const runsAtLoad = (t: string) => /<key>RunAtLoad<\/key>\s*<true\/>/.test(stanza(t));
 
-  it("every installer that writes com.seq.boss-morning-catchup sets RunAtLoad true", () => {
+  it("every installer that writes com.seq.boss-slot-catchup sets RunAtLoad true", () => {
     expect(writers.length).toBeGreaterThan(0); // Rule 0: a guard that found no installer proves nothing
     for (const { f, t } of writers) expect(runsAtLoad(t), f).toBe(true);
   });
@@ -234,7 +234,7 @@ describe("a long producer is caught up after the email, never before it", () => 
  * before the email AND one after it.
  */
 describe("the catch-up has a slot on each side of the email", () => {
-  const LABEL = "com.seq.boss-morning-catchup";
+  const LABEL = "com.seq.boss-slot-catchup";
   const text = readFileSync(path.join(ROOT, "scripts/ops/install-morning-catchup.sh"), "utf8");
   const minutes = (sh: string) => (installerJobs(sh)[LABEL] ?? []).map((slot: string) => {
     const m = /^daily (\d\d):(\d\d)$/.exec(slot);
