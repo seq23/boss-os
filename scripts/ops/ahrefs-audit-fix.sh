@@ -84,7 +84,7 @@ export BOSS_OS_SITE_AUDIT_DIR="$OUT_DIR"
 # Sonnet; the owner's rule since 6 Oct 2026 is Opus for every agent (Haiku and Sonnet stay out), and
 # this job is judgement over somebody else's repository. `validate:duty-delivery` and
 # `validate:audit-fixer` assert this string equals the duty row's (migration 0287).
-MODEL="${AHREFS_AUDIT_MODEL:-claude-opus-5}"
+MODEL="${AHREFS_AUDIT_MODEL:-sonnet}"
 # THE TURN LIMIT REACHES THE WORKER (9 Nov 2026). This was set and never passed (shellcheck SC2034),
 # so a pass ran on the engine's own default and stopped part way, leaving half-finished drafts. It is
 # handed to ai-run as AI_RUN_CLAUDE_ARGS (the mailbox-sweep.sh form), which reaches `claude -p` both

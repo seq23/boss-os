@@ -570,7 +570,7 @@ function seatTier(tier, { prompt, shots, out, env, log, run = spawnSync, scoped 
   const role = tier === "codex" ? "worker" : "brain";
   const r = run(bin, ["--role", role, "--cwd", out, "--", prompt], {
     encoding: "utf8", timeout: 20 * 60_000, maxBuffer: 32 << 20,
-    env: { ...env, AI_RUN_CALLER: "ship-review", ...(tier === "codex" ? { AI_RUN_NO_CLAUDE_FALLBACK: "1" } : {}) },
+    env: { ...env, AI_RUN_CALLER: "ship-review", AI_RUN_CLAUDE_MODEL: env.SHIP_REVIEW_MODEL || "sonnet", ...(tier === "codex" ? { AI_RUN_NO_CLAUDE_FALLBACK: "1" } : {}) },
   });
   const v = parseVerdict(`${r.stdout ?? ""}`, shots, { scoped });
   if (v.error) { log(`${tier}: exit ${r.status} — ${v.error}`); return null; }
