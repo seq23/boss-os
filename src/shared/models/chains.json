@@ -51,7 +51,7 @@
       "order": [
         { "lane": "claude_seat", "model": "opus" },
         { "lane": "agy_claude",  "model": "claude_opus" },
-        { "lane": "agy_gemini",  "model": "neon_xhigh" },
+        { "lane": "agy_gemini",  "model": "neon_high" },
         { "lane": "codex_seat" },
         { "lane": "claude_api",  "model": "opus" }
       ],
@@ -61,7 +61,7 @@
       "name": "hard_internal", "label": "Hard but internal: builds, fixes, plans, reviews, brain writes",
       "order": [
         { "lane": "codex_seat" },
-        { "lane": "agy_gemini",  "model": "neon_high" },
+        { "lane": "agy_gemini",  "model": "carbon" },
         { "lane": "agy_claude",  "model": "claude_sonnet" },
         { "lane": "claude_seat", "model": "opus" },
         { "lane": "claude_api",  "model": "sonnet" }
@@ -119,7 +119,7 @@
       "order": [
         { "lane": "claude_seat", "model": "opus" },
         { "lane": "agy_claude",  "model": "claude_opus" },
-        { "lane": "agy_gemini",  "model": "neon_xhigh" },
+        { "lane": "agy_gemini",  "model": "neon_high" },
         { "lane": "codex_seat" }
       ]
     },

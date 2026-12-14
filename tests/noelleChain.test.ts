@@ -54,7 +54,7 @@ exec ${CODEX} "$@"`);
   mkdirSync(join(prompt, ".."), { recursive: true });
   writeFileSync(prompt, "TEST charter (noelle chain test)");
   const env = (extra: Record<string, string> = {}) => ({
-    ...process.env, AI_RUN_LOG: join(dir, "ai-run.log"), AI_RUN_CALLER: "test-noelle-chain", AI_RUN_VAULT_REPO: join(dir, "no-vault"), AI_RUN_IGNORE_PAUSE: "1", CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-TEST-noelle-chain",
+    ...process.env, AI_RUN_LOG: join(dir, "ai-run.log"), AI_RUN_CALLER: "test-noelle-chain", AI_RUN_VAULT_REPO: join(dir, "no-vault"), AI_RUN_IGNORE_PAUSE: "1", AI_RUN_CHAINS_MJS: join(REPO, "src/shared/models/chains.mjs"), CLAUDE_CODE_OAUTH_TOKEN: "sk-ant-oat01-TEST-noelle-chain",
     AI_RUN_CLAUDE_BIN: join(LANES, "claude.mjs"), AI_RUN_AGY_BIN: join(LANES, "agy.mjs"), AI_RUN_CODEX_BIN: join(LANES, "codex.mjs"),
     NOELLE_SETTINGS: settings, NOELLE_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --max-turns 5 --append-system-prompt-file ${prompt}`,
     NOELLE_CLAUDE_REAL: claude, NOELLE_AGY_REAL: agy, NOELLE_CODEX_REAL: codex, NOELLE_AGY_HOME: join(dir, "agy-lane"), CODEX_HOME: join(dir, "codex-home"), TMPDIR: join(run, "tmp"), ...extra,
@@ -84,7 +84,7 @@ describe.skipIf(!onHerMac)("on her Mac: the plan's chain, each lane out in turn,
       mock.kill();
       const log = r.log();
       expect(log).toMatch(/stop=CLAUDE_LIMIT_TO_AGY/);
-      expect(log).toMatch(/lane=agy:claude-opus-5-5-high\tnext=agy:gemini-4-neon-xhigh/);
+      expect(log).toMatch(/lane=agy:claude-opus-5-5-high\tnext=agy:gemini-4-neon-high/);
       expect(log).toMatch(/stop=AGY_LIMIT_TO_CODEX/);
       expect(out.status).toBe(0);
       expect(r.read("session.log")).toContain("TEST done");
@@ -95,10 +95,10 @@ describe.skipIf(!onHerMac)("on her Mac: the plan's chain, each lane out in turn,
       expect(claude).toContain("SCRUB=1");
       // Antigravity, both models, and Codex: her secrets walled from inside each lane.
       walledEverywhere(r.read("agy-walls-claude-opus-5-5-high"));
-      walledEverywhere(r.read("agy-walls-gemini-4-neon-xhigh"));
+      walledEverywhere(r.read("agy-walls-gemini-4-neon-high"));
       walledEverywhere(r.read("codex-walls"));
       // agy carries no token, and runs in her lane's own home (only Antigravity's sign-in, no other job's conversations).
-      expect(r.read("agy-env-gemini-4-neon-xhigh")).toBe(`GH= HOME=${join(r.dir, "agy-lane")}\n`);
+      expect(r.read("agy-env-gemini-4-neon-high")).toBe(`GH= HOME=${join(r.dir, "agy-lane")}\n`);
     } finally { r.done(); }
   }, 180_000);
 
@@ -124,13 +124,13 @@ describe.skipIf(!onHerMac)("on her Mac: the plan's chain, each lane out in turn,
       const gateWs = join(r.dir, "agy-gates"); mkdirSync(join(gateWs, ".agents"), { recursive: true });
       writeFileSync(join(gateWs, ".agents", "hooks.json"), spawnSync(process.execPath, [gatesMjs, "agy-hooks"], { encoding: "utf8" }).stdout.trim());
       for (const lane of ["claude", "agy"]) {
-        const args = lane === "claude" ? ["-p", "--model", "opus", "--dangerously-skip-permissions", "--settings", claudeGates] : ["--model", "gemini-4-neon-xhigh", "--dangerously-skip-permissions", "--add-dir", gateWs, "--print=TEST"];
+        const args = lane === "claude" ? ["-p", "--model", "opus", "--dangerously-skip-permissions", "--settings", claudeGates] : ["--model", "gemini-4-neon-high", "--dangerously-skip-permissions", "--add-dir", gateWs, "--print=TEST"];
         const c = spawnSync(process.execPath, [join(LANES, `${lane}.mjs`), ...args], { encoding: "utf8", cwd: r.run, input: "TEST", env: r.env({ NOELLE_SRT: open }) });
         expect(c.status).toBe(70);
         expect(c.stderr).toMatch(new RegExp(`NAMED STOP \\[${lane.toUpperCase()}_SANDBOX_OPEN\\].*OPEN `));
       }
       expect(r.read("claude-called")).toBe("");
-      expect(r.read("agy-walls-gemini-4-neon-xhigh")).toBe("");
+      expect(r.read("agy-walls-gemini-4-neon-high")).toBe("");
     } finally { r.done(); }
   }, 120_000);
 });
