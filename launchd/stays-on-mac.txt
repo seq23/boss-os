@@ -1,0 +1,27 @@
+# Schedule jobs that stay on the Mac by her ruling (15 Dec 2026: "ok keep them on the mac").
+# Never move one to the cloud runner: a cloud container row or a launchd/retired.txt line for an id here fails tests/jobsRunner.test.ts.
+# To move one later, she must rule it first; then delete its line here in the same PR.
+# Format: <schedule-id><TAB><why it stays>
+archive-audit	reads the Mac gallery.json and runs claude -p on her seat
+owner-mail-watch	needs the Mac west-peek-os checkout and its held-mail folder
+scorecard-sweep	reads ~/Library/LaunchAgents
+hours-measure	reads the Claude Code transcripts in ~/.claude
+rest-guard	reads the Claude Code transcripts in ~/.claude
+where-map	reads ~/Library/LaunchAgents and ~/.claude/skills
+ai-keys-check	reads the whole keychain vault
+ai-search-week	reads the ~/Work/tasks logs
+mailbox-sweep	claude -p agents, keychain, Chrome, worktrees, and the contacts code-name map
+mail-tail	claude -p agents, keychain, Chrome, worktrees
+simone-commands	claude -p agents, keychain, Chrome, worktrees
+prospect-discovery	needs ~/Work/8raise-tools and morning/deals.json
+sites-audit	fast-forwards her working checkouts
+meeting-prep	her Claude seat with Gmail and Calendar connectors (MAC_LANES_FIRST)
+life-review	her Claude seat with Gmail and Calendar connectors (MAC_LANES_FIRST)
+legal-watch	her Claude seat with Gmail and Calendar connectors (MAC_LANES_FIRST)
+crossmatch	her Claude seat for the deal read
+open-loops-owners	private rows are read only on the seat lane
+outside-locks	private mail read through the seat-first model
+risk-watch	private mail through the seat-first model, and the Mac gh login's user scope
+scooter-sheet	private mail through the seat-first model
+network	real names and the code-name map never leave the Mac
+people-worth-a-call	real names and the code-name map never leave the Mac

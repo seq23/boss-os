@@ -507,3 +507,22 @@ describe("container-job.sh: Rule 0 and R2 state gating inside the container", ()
     }
   });
 });
+
+describe("launchd/stays-on-mac.txt: jobs she ruled stay on the Mac (15 Dec 2026)", () => {
+  const stays = readFileSync("launchd/stays-on-mac.txt", "utf8")
+    .split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).map((l) => l.split("\t")[0]);
+  const retired = parseRetiredLaunchd(readFileSync("launchd/retired.txt", "utf8")).flatMap((e) => e.jobIds);
+  const manifest = JSON.parse(readFileSync("src/shared/boss/schedule/manifest.json", "utf8"));
+  const ids = new Set(containerRows(manifest).map((r: { id: string }) => r.id));
+
+  it("lists real Schedule jobs", () => {
+    expect(stays.length).toBeGreaterThan(0);
+    const all = new Set(manifest.rows.map((r: { id: string }) => r.id));
+    expect(stays.filter((id) => !all.has(id))).toEqual([]);
+  });
+
+  it("no stays-on-mac job is retired from launchd or has a cloud container row", () => {
+    expect(stays.filter((id) => retired.includes(id))).toEqual([]);
+    expect(stays.filter((id) => ids.has(id))).toEqual([]);
+  });
+});
