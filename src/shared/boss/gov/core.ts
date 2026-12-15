@@ -270,15 +270,17 @@ export const OWNER_ONLY = ["certify", "sign", "password", "bank", "ein", "pay"] 
 
 /**
  * Only public text goes to free Gemini (Decision 17). Private fields are dropped by their flag; any
- * structured private value that slipped into a public field (an EIN, an SSN, a bank routing number, an
- * email address) refuses the call instead of sending it.
+ * structured private value that slipped into a public field (an EIN, an SSN, a bank routing number)
+ * refuses the call instead of sending it. An email address is taken out and the call goes on: a public notice
+ * carries its contracting officer's address, and refusing every such notice left it unsummarised (#884 finding);
+ * the address never reaches the model either way.
  */
+const EMAIL_IN_TEXT = /[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/gi;
 export function publicOnly(fields: { text: string; private?: boolean }[]): { ok: true; text: string } | { ok: false; why: string } {
-  const text = fields.filter((f) => !f.private).map((f) => f.text).join("\n\n").trim();
+  const text = fields.filter((f) => !f.private).map((f) => f.text).join("\n\n").replace(EMAIL_IN_TEXT, "[email removed]").trim();
   const stop: [RegExp, string][] = [
     [/\b\d{2}-\d{7}\b/, "an EIN"], [/\b\d{3}-\d{2}-\d{4}\b/, "a Social Security number"],
     [/\b(?:routing|account)\s*(?:number|no\.?|#)?\s*:?\s*\d{6,}/i, "a bank number"],
-    [/[^\s@<>()]+@[^\s@<>()]+\.[a-z]{2,}/i, "an email address"],
   ];
   for (const [re, what] of stop) if (re.test(text)) return { ok: false, why: `the text holds ${what}, which never goes to a free model` };
   if (!text) return { ok: false, why: "no public text to write from" };
