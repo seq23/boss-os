@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  ARCHIVE_CAP, MODIFY, REAL, TIDY_LABELS, capArchive, refreshModel, decideThread, labelThreads, run, senderStats, tidyModify, tidyToken, undo, writeShape,
+  FORWARD_DAYS,   ARCHIVE_CAP, MODIFY, REAL, TIDY_LABELS, capArchive, refreshModel, decideThread, labelThreads, run, senderStats, tidyModify, tidyToken, undo, writeShape,
 } from "../scripts/ops/inbox-tidy.mjs";
 import { exchangeCode } from "../scripts/ops/gmail-grant.mjs";
 
@@ -13,6 +13,7 @@ import { exchangeCode } from "../scripts/ops/gmail-grant.mjs";
 
 const NOW = Date.UTC(2026, 10, 29, 12);
 const DAY = 86_400_000;
+const HOUR = 3_600_000;
 
 type Msg = { id: string; from: string; list?: string; labels: string[]; age: number; subject?: string };
 function gmail(threads: Record<string, Msg[]>, labels: { id: string; name: string }[] = []) {
@@ -46,8 +47,11 @@ function gmail(threads: Record<string, Msg[]>, labels: { id: string; name: strin
     }
     if (path === "/labels") return json({ labels: state.labels });
     if (path === "/threads") {
-      const inboxOnly = url.searchParams.get("labelIds") === "INBOX";
-      const ids = Object.keys(state.threads).filter((id) => !inboxOnly || state.threads[id]!.some((m) => m.labelIds.includes("INBOX")));
+      const q = url.searchParams.get("q") ?? "";
+      const inboxOnly = url.searchParams.get("labelIds") === "INBOX" || q.includes("in:inbox");
+      const days = Number(/newer_than:(\d+)d/.exec(q)?.[1] ?? Infinity);
+      const ids = Object.keys(state.threads).filter((id) => (!inboxOnly || state.threads[id]!.some((m) => m.labelIds.includes("INBOX")))
+        && state.threads[id]!.some((m) => m.age < days * DAY));
       return json({ threads: ids.map((id) => ({ id, historyId: threadOut(id).historyId })) });
     }
     const t = /^\/threads\/(.+)$/.exec(path);
@@ -192,16 +196,16 @@ describe("caps and the model", () => {
 });
 
 describe("a run, end to end on a mocked Gmail", () => {
-  const junk = (k: string, n = 4) => Array.from({ length: n }, (_, i) => ({ id: `${k}${i}`, from: "deals@shop.com", labels: ["INBOX", "UNREAD"], age: 3 * DAY }));
+  const junk = (k: string, n = 4) => Array.from({ length: n }, (_, i) => ({ id: `${k}${i}`, from: "deals@shop.com", labels: ["INBOX", "UNREAD"], age: 30 * HOUR }));
   const mailbox = () => ({
     // eight junk threads (each one message), two from a friend she reads, one she wrote in
     ...Object.fromEntries(junk("j", 8).map((m, i) => [`tj${i}`, [m]])),
-    tf1: [{ id: "f1", from: "friend@x.com", labels: ["INBOX"], age: 3 * DAY }],
-    tf2: [{ id: "f2", from: "friend@x.com", labels: ["INBOX"], age: 4 * DAY }, { id: "f3", from: "friend@x.com", labels: [], age: 5 * DAY }],
-    tf3: [{ id: "f4", from: "friend@x.com", labels: ["INBOX"], age: 6 * DAY }],
-    tf4: [{ id: "f5", from: "friend@x.com", labels: ["INBOX"], age: 6 * DAY }],
-    tf5: [{ id: "f6", from: "friend@x.com", labels: ["INBOX"], age: 6 * DAY }],
-    tw: [{ id: "w1", from: "club@other.com", labels: ["INBOX", "UNREAD"], age: 3 * DAY }, { id: "w2", from: "me@x.com", labels: ["SENT"], age: 2 * DAY }],
+    tf1: [{ id: "f1", from: "friend@x.com", labels: ["INBOX"], age: 30 * HOUR }],
+    tf2: [{ id: "f2", from: "friend@x.com", labels: ["INBOX"], age: 36 * HOUR }, { id: "f3", from: "friend@x.com", labels: [], age: 40 * HOUR }],
+    tf3: [{ id: "f4", from: "friend@x.com", labels: ["INBOX"], age: 48 * HOUR }],
+    tf4: [{ id: "f5", from: "friend@x.com", labels: ["INBOX"], age: 48 * HOUR }],
+    tf5: [{ id: "f6", from: "friend@x.com", labels: ["INBOX"], age: 48 * HOUR }],
+    tw: [{ id: "w1", from: "club@other.com", labels: ["INBOX", "UNREAD"], age: 30 * HOUR }, { id: "w2", from: "me@x.com", labels: ["SENT"], age: 20 * HOUR }],
   });
   const deps = (g: ReturnType<typeof gmail>, extra: any = {}) => ({
     dir, now: NOW, fetchImpl: g.fetchImpl, model: okModel("Promotions"), readToken: async () => "read", writeToken: async () => "write", say: () => {}, pace: async () => {}, ...extra,
@@ -225,6 +229,21 @@ describe("a run, end to end on a mocked Gmail", () => {
     const f = readdirSync(dir).find((n) => n.startsWith("dry-run-"))!;
     expect(readFileSync(join(dir, f), "utf8")).toMatch(/STOP: a live run would stop by name \(TOO_MANY\)/);
     expect(g.state.posts.filter((p) => p.url === "/messages/batchModify")).toEqual([]);
+  });
+
+  // Her ruling, 15 Dec 2026: "keep going forward with emails no need to clean out old ones".
+  it("forward only: inbox mail older than FORWARD_DAYS is never judged or archived, however junky", async () => {
+    const box: Record<string, Msg[]> = { ...mailbox(), old1: [{ id: "o1", from: "deals@shop.com", labels: ["INBOX", "UNREAD"], age: 10 * DAY }],
+      old2: [{ id: "o2", from: "deals@shop.com", labels: ["INBOX", "UNREAD"], age: 200 * DAY }] };
+    const g = gmail(box);
+    writeFileSync(join(dir, "LIVE"), "");
+    const r = await run({ ...deps(g), mode: "auto" });
+    expect(FORWARD_DAYS).toBe(3);
+    expect(r.archived).toBe(8); // the 8 fresh junk threads, nothing old
+    for (const id of ["old1", "old2"]) expect(g.state.threads[id]![0]!.labelIds).toContain("INBOX");
+    expect(r.archive.map((t: any) => t.id)).not.toEqual(expect.arrayContaining(["old1"]));
+    expect(r.census).toMatch(/new mail \(last 3 days\) 14 threads/);
+    expect(r.census).not.toMatch(/more mornings|still to read/);
   });
 
   it("a dry run changes nothing and writes its examples to a private file only", async () => {
