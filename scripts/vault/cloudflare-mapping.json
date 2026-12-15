@@ -31,7 +31,8 @@
     "GITHUB_SEQ23_PAT",
     "BOSS_CLOCK_GITHUB_APP_ID",
     "BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY",
-    "BOSS_CLOCK_GITHUB_INSTALLATION_ID"
+    "BOSS_CLOCK_GITHUB_INSTALLATION_ID",
+    "SAM_GOV_API_KEY"
   ],
   "optional_secret_names": [
     "BOSS_LEDGER_TOKEN_WESTPEEK",
@@ -392,6 +393,7 @@
     "GITHUB_SEQ23_PAT": "Added 21 Nov 2026 (Kendra's alarm mail:morning-email). GitHub's schedule event stopped being a clock for this account, so the Worker's five-minute cron starts the seven boss-os GitHub jobs itself by repository_dispatch (src/worker/boss/cron/dispatch.ts, one fixed URL on seq23/boss-os). Without it on the Worker every due job is NAMED STOP [CLOUD_CLOCK_NO_TOKEN] and one Kendra alarm.",
     "BOSS_CLOCK_GITHUB_APP_ID": "Added 4 Dec 2026. The boss-os-clock GitHub App (since 15 Dec 2026: every seq23 repo, full write short of nothing she withheld: contents, pull requests, workflows, actions, checks, statuses, secrets and more; installation 188654570) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before.",
     "BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY": "Added 4 Dec 2026. The boss-os-clock GitHub App (since 15 Dec 2026: every seq23 repo, full write short of nothing she withheld: contents, pull requests, workflows, actions, checks, statuses, secrets and more; installation 188654570) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before.",
-    "BOSS_CLOCK_GITHUB_INSTALLATION_ID": "Added 4 Dec 2026. The boss-os-clock GitHub App (since 15 Dec 2026: every seq23 repo, full write short of nothing she withheld: contents, pull requests, workflows, actions, checks, statuses, secrets and more; installation 188654570) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before."
+    "BOSS_CLOCK_GITHUB_INSTALLATION_ID": "Added 4 Dec 2026. The boss-os-clock GitHub App (since 15 Dec 2026: every seq23 repo, full write short of nothing she withheld: contents, pull requests, workflows, actions, checks, statuses, secrets and more; installation 188654570) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before.",
+    "SAM_GOV_API_KEY": "SAM.gov public API key (read-only public opportunities data). Read by the Worker's government scan (src/worker/boss/gov/run.ts). SAM's terms make it expire every 90 days: rotate by 14 Mar 2027."
   }
 }
