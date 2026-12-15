@@ -32,7 +32,7 @@ type ReaderProvider = "gemini" | "workers-ai" | "openrouter";
 const PROVIDER: Record<FreeLane, ReaderProvider> = {
   gemini_free: "gemini", workers_ai_cf2: "workers-ai", workers_ai_main: "workers-ai", openrouter_free: "openrouter",
 };
-const WORKERS = ["monique", "toni", "danielle", "zora", "camille", "kendra", "imani", "noelle"] as const;
+const WORKERS = ["monique", "toni", "danielle", "zora", "camille", "kendra", "imani", "noelle", "simone"] as const;
 type WorkerName = typeof WORKERS[number];
 
 export interface WorkerReadingCredentials {
@@ -109,7 +109,15 @@ function invalid(input: WorkerReading): boolean {
 export function freeLanesFor(kind: unknown): FreeLane[] {
   let steps: readonly { lane: string; maskedOnly?: boolean }[];
   try { steps = chainFor(kind); } catch { return []; }
-  return steps.filter((s) => !s.maskedOnly && (FREE_LANES as readonly string[]).includes(s.lane)).map((s) => s.lane as FreeLane);
+  // Only the free lanes that LEAD the kind (kinds 3 and 4). Where a plan seat comes first (kinds 1, 2, 5, first_read),
+  // the free lanes are a fallback after it (her ask 14 Dec 2026) and only the full walker on the Mac reaches them:
+  // this reader would otherwise skip Claude and put a free model first.
+  const out: FreeLane[] = [];
+  for (const s of steps) {
+    if (s.maskedOnly || !(FREE_LANES as readonly string[]).includes(s.lane)) break;
+    out.push(s.lane as FreeLane);
+  }
+  return out;
 }
 
 /**

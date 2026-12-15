@@ -109,7 +109,7 @@ describe("the brief only quotes her", () => {
   });
 });
 
-describe("the first read is Claude first, and never free (her ruling 9 Dec 2026)", () => {
+describe("the first read is Claude first; free models only after every plan lane (her rulings 9 and 14 Dec 2026)", () => {
   it("each rung in turn; one that does not quote her is passed over", async () => {
     const r = await firstRead(env as never, { subject: "venues", words: "Find three venues in Memphis for forty people." }, [
       { id: "claude-a", call: async () => { throw new Error("529 overloaded"); } },
@@ -155,7 +155,7 @@ describe("the first read is Claude first, and never free (her ruling 9 Dec 2026)
     expect((await firstRead(env as never, { subject: "v", words, onlyRung: "claude-b" }, ladder)).reader).toBe("claude-a");
   });
 
-  it("the real ladder is chains.json first_read on the Worker: Mac lanes skipped by name, the Claude API only when her Mac is down, nothing free", () => {
+  it("the real ladder is chains.json first_read on the Worker: Mac lanes skipped by name, the free lanes then the Claude API only when her Mac is down", () => {
     const e = Object.create(env);
     e.ANTHROPIC_API_KEY = "test"; e.OPENROUTER_API_KEY = "test"; e.GEMINI_API_KEY = "test"; e.AI = { run: async () => ({ response: "" }) };
     const skippedHere = [
@@ -174,12 +174,16 @@ describe("the first read is Claude first, and never free (her ruling 9 Dec 2026)
     }
     // Her Mac down: every plan lane is out, so the API is the last resort.
     const down = planRungs(e as never, "first_read", "first_read", { macDown: true });
-    expect(down.rungs.map((r) => r.id)).toEqual(["claude_api:claude-sonnet-5-5"]);
+    // Her ask 14 Dec 2026: the free lanes read before the capped API.
+    expect(down.rungs.map((r) => r.id.split(":")[0])).toEqual(["workers_ai_cf2", "openrouter_free", "gemini_free", "claude_api"]);
+    expect(down.rungs.at(-1)!.id).toBe("claude_api:claude-sonnet-5-5");
     expect(down.skipped).toEqual(skippedHere);
   });
 
-  it("OUTAGE: no Claude key and every lane out is a named stop, and no free model is ever called", async () => {
+  it("OUTAGE: no Claude key and every lane out (her Mac up) is a named stop, and no model is called", async () => {
     setFirstReadRungs(null); // the real chain, not the suite's stand-in reader
+    // Her Mac is up: seen a minute ago (a clean database has no device, which reads as down and opens the free lanes).
+    await env.DB.prepare(`INSERT OR REPLACE INTO sync_device (device_id, kind, label, last_seen_at) VALUES ('dev_mac_outage', 'private', 'Mac', ?)`).bind(Date.now() - 60_000).run();
     const e = Object.create(env);
     e.ANTHROPIC_API_KEY = undefined; e.GEMINI_API_KEY = "test"; e.OPENROUTER_API_KEY = "test";
     let freeCalls = 0;
@@ -191,7 +195,7 @@ describe("the first read is Claude first, and never free (her ruling 9 Dec 2026)
       expect(r.brief).toBeNull();
       expect(r.stop).toContain("NAMED STOP [FIRST_READ_CHAIN_OUT]");
       expect(r.tried.some((t) => t.startsWith("claude_api:") && /skipped/.test(t))).toBe(true);
-    } finally { globalThis.fetch = realFetch; }
+    } finally { globalThis.fetch = realFetch; await env.DB.prepare(`DELETE FROM sync_device WHERE device_id = 'dev_mac_outage'`).run(); }
     expect(freeCalls, "no model of any kind was called").toBe(0);
   });
 

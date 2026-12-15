@@ -20,3 +20,5 @@ export declare const API_LANE: "claude_api";
 export declare const MAC_LANES_FIRST: "MAC_LANES_FIRST";
 export declare const MAC_LANES_FIRST_WHY: string;
 export declare function apiLastProblems(chains?: unknown): string[];
+export const FREE_FALLBACK: readonly (readonly string[])[];
+export function freeFallbackProblems(chains?: any): string[];

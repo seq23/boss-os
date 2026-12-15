@@ -21,9 +21,11 @@ West Peek OS read the same file's shape. It is plain JSON with no dependencies, 
 
 1 high stakes, 2 hard internal, 3 reading and sorting (the default when a caller passes none), 4 public writing in
 bulk, 5 her sessions, `first_read` the first read of every email and ask (who it is for, which business or site, what
-to do: Claude first, no free lanes, the capped API last; her ruling 9 Dec 2026, "first read = Claude first; sorting = cheap"), `agents` the agents' own sessions (Simone, Noelle): Claude seat, then Antigravity Claude, then Antigravity
-Gemini, then Codex; plan lanes only, never free and never the API (her ask 9 Dec 2026, "claude first , agy second and codex 3rd"); a
-run that can read private brain text keeps only `privateLanes` (`agentsChain` in chains.mjs, fail closed), `wpos_lp` West Peek OS
+to do: Claude first, the capped API last; her ruling 9 Dec 2026, "first read = Claude first; sorting = cheap"), `agents` the agents' own sessions (Simone, Noelle): Claude seat, then Antigravity Claude, then Antigravity
+Gemini, then Codex, then the free text lanes, never the API (her asks 9 and 14 Dec 2026, "claude first , agy second and codex 3rd",
+"free models are fine for all Boss OS work"; `agentsChain` in chains.mjs, fail closed). **Every kind falls back to the free models**
+(Cloudflare, OpenRouter free, Gemini free) before the capped API (her ask 14 Dec 2026; `freeFallbackProblems`, held by
+`validate:model-plan-page`). `wpos_lp` West Peek OS
 real LP data only. `maskedOnly: true` on a step means a free model may
 see that kind only with names masked (names only, nothing else; her ruling 9 Dec 2026: "just mask names only"); **only real LP data in West Peek OS is limited** — everything
 else, in every system, uses kinds 1–5 with no masking.

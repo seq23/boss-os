@@ -53,6 +53,9 @@
         { "lane": "agy_claude",  "model": "claude_opus" },
         { "lane": "agy_gemini",  "model": "neon_high" },
         { "lane": "codex_seat" },
+        { "lane": "workers_ai_cf2" },
+        { "lane": "openrouter_free" },
+        { "lane": "gemini_free" },
         { "lane": "claude_api",  "model": "opus" }
       ],
       "secondOpinion": "a top model from another company checks it before it goes out"
@@ -64,6 +67,9 @@
         { "lane": "agy_gemini",  "model": "carbon" },
         { "lane": "agy_claude",  "model": "claude_sonnet" },
         { "lane": "claude_seat", "model": "sonnet" },
+        { "lane": "workers_ai_cf2" },
+        { "lane": "openrouter_free" },
+        { "lane": "gemini_free" },
         { "lane": "claude_api",  "model": "sonnet" }
       ],
       "reviewFromAnotherCompany": true
@@ -87,6 +93,7 @@
       "order": [
         { "lane": "gemini_free" },
         { "lane": "openrouter_free" },
+        { "lane": "workers_ai_cf2" },
         { "lane": "agy_gemini",  "model": "carbon" },
         { "lane": "claude_seat", "model": "sonnet" },
         { "lane": "claude_api",  "model": "sonnet" }
@@ -98,29 +105,37 @@
         { "lane": "claude_seat", "model": "opus" },
         { "lane": "agy_claude",  "model": "claude_opus" },
         { "lane": "agy_gemini",  "model": "neon_high" },
+        { "lane": "workers_ai_cf2" },
+        { "lane": "openrouter_free" },
+        { "lane": "gemini_free" },
         { "lane": "claude_api",  "model": "sonnet" }
       ]
     },
     "first_read": {
       "name": "first_read", "label": "First read: understanding and routing every email and ask (who it is for, which business/site, what to do)",
-      "why": "Her ruling 9 Dec 2026: \"stupid models shouldnt get the first read when we are sending things....sorting is fine for a cheaper model but not the first read so we can route things to the proper agent\". Claude first, no free lanes. The capped Claude API is the last resort here as in every kind (her ruling 11 Dec 2026: \"claude api credit should be a last resort when everything is out\"): every plan lane is tried first, Claude's then the other companies'.",
+      "why": "Her ruling 9 Dec 2026: \"stupid models shouldnt get the first read when we are sending things....sorting is fine for a cheaper model but not the first read so we can route things to the proper agent\". Claude first; the free lanes (Cloudflare, OpenRouter, Gemini free) come only after every plan seat, before the capped API (her ask 14 Dec 2026: \"im concerned that the model plan doesnt have a plan for every thing to fall back on free open router models\"). The capped Claude API is the last resort here as in every kind (her ruling 11 Dec 2026: \"claude api credit should be a last resort when everything is out\"): every plan lane is tried first, Claude's then the other companies'.",
       "order": [
         { "lane": "claude_seat", "model": "sonnet" },
         { "lane": "agy_claude",  "model": "claude_sonnet" },
         { "lane": "agy_gemini",  "model": "neon_high" },
         { "lane": "codex_seat" },
+        { "lane": "workers_ai_cf2" },
+        { "lane": "openrouter_free" },
+        { "lane": "gemini_free" },
         { "lane": "claude_api",  "model": "sonnet" }
       ]
     },
     "agents": {
       "name": "agents", "label": "The agents' own sessions: Simone and Noelle (tools, her accounts, her brains)",
-      "why": "Her ask 9 Dec 2026: \"now they should have claude first , agy second and codex 3rd\". Plan lanes only: never a free lane, never the capped Claude API. A run with private text (private brain sections, LP or deal text) uses only the privateLanes below; any other lane is skipped with a named event, fail closed.",
-      "privateLanes": ["claude_seat", "agy_claude", "codex_seat"],
+      "why": "Her ask 9 Dec 2026: \"now they should have claude first , agy second and codex 3rd\". Her ruling 14 Dec 2026: \"i want all the models claude agy cdx cloudflare and openrouter to be able to do things from simone\" and \"free models are fine for all Boss OS work\": after the plan lanes come the free text lanes (no tools: they answer from the text they are handed), never the capped Claude API. Nothing in Boss OS is masked or kept off a lane for privacy; real LP data stays inside West Peek OS (wpos_lp).",
       "order": [
         { "lane": "claude_seat", "model": "opus" },
         { "lane": "agy_claude",  "model": "claude_opus" },
         { "lane": "agy_gemini",  "model": "neon_high" },
-        { "lane": "codex_seat" }
+        { "lane": "codex_seat" },
+        { "lane": "workers_ai_cf2" },
+        { "lane": "openrouter_free" },
+        { "lane": "gemini_free" }
       ]
     },
     "wpos_lp": {

@@ -10,15 +10,16 @@
  *     triage). The brief is written onto jobs the rules already chose.
  *   · EVERY LINE IS CHECKED AGAINST HER TEXT. An ask, hold, question or unclear item the model wrote
  *     that is not in her own words is dropped (`parseBrief`), so the brief can only quote her.
- *   · CLAUDE FIRST, NEVER FREE (her ruling 9 Dec 2026, "stupid models shouldnt get the first read"). The ladder is
- *     chains.json kind `first_read` (`readLadder` below); on her mail Simone reads it first, a plain Claude read is her
- *     fallback, and no free or training model is ever asked. Replaces the free-only ladder of 19 Nov 2026.
+ *   · CLAUDE FIRST (her ruling 9 Dec 2026, "stupid models shouldnt get the first read"). The ladder is chains.json kind
+ *     `first_read` (`readLadder` below); on her mail Simone reads it first, a plain Claude read is her fallback, and a
+ *     free model reads only once every Claude and plan lane is out, before the capped API (her ask 14 Dec 2026).
  *   · INSIDE THE WORKER, NO WAIT. One bounded pass in the same run that answers her
  *     (`FIRST_READ_BUDGET_MS` in all), so the Got it can list the brief's asks and questions.
  */
 import type { Env } from "../env";
 import { logEvent } from "../lib/log";
 import { WIRING_BY_PROVIDER, adapterCredential } from "../router/backends";
+import { FREE_LANES, readFreeLane, type FreeLane, type WorkerReadingCredentials } from "../router/freeModel";
 import { API_LANE, MAC_LANES_FIRST_WHY, chainFor } from "../../../shared/models/chains.mjs";
 import { macSeen } from "../queue/freeRung";
 import { BRAIN_SLUGS } from "../../../shared/boss/brains/brain.mjs";
@@ -369,8 +370,8 @@ export async function logReplyDecision(env: Env, input: { mailId: string; what: 
  * skipped by name in one line. The capped Claude API is the chain's last step and the last resort (her ruling 11 Dec
  * 2026): a lane skipped here was not tried, so it is not out, and the Worker calls the API only when her Mac is DOWN
  * (`macDown`: not seen, so its plan lanes cannot answer). With the Mac up the read ends on NAMED STOP [MAC_LANES_FIRST]
- * and the job goes to the Mac, which walks the whole order. The kind holds no free lane, so no free or training model
- * reads her email here. Pure but for the credential read.
+ * and the job goes to the Mac, which walks the whole order. With the Mac down the chain's free lanes (Cloudflare, OpenRouter,
+ * Gemini free) read before the capped API (her ask 14 Dec 2026). Pure but for the credential read.
  */
 export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KIND, opts: { macDown?: boolean } = {}): { rungs: Rung[]; skipped: string[] } {
   const rungs: Rung[] = [];
@@ -379,8 +380,23 @@ export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KI
   for (const step of chainFor(kind)) {
     const label = step.modelId ? `${step.lane}:${step.modelId}` : step.lane;
     if (step.where === "mac") { unreached = true; skipped.push(`${label}: skipped, Mac only`); continue; }
-    if (step.lane !== API_LANE) { unreached = true; skipped.push(`${label}: skipped, a Worker cannot call this lane`); continue; }
+    const free = (FREE_LANES as readonly string[]).includes(step.lane);
+    if (step.lane !== API_LANE && !free) { unreached = true; skipped.push(`${label}: skipped, a Worker cannot call this lane`); continue; }
     if (unreached && opts.macDown !== true) { skipped.push(`${label}: skipped, ${MAC_LANES_FIRST_WHY}`); continue; }
+    if (free) {
+      // Her ask 14 Dec 2026: every kind falls back to the free models before the capped API. With her Mac down its
+      // plan lanes are out, so the free lanes read next; with it up the Mac walks them after its seats.
+      const lane = step.lane as FreeLane;
+      rungs.push({
+        id: label,
+        call: async (prompt, _signal, json = BRIEF_JSON) => {
+          const r = await readFreeLane(lane, { worker: "simone", instruction: "Do what the text below asks, in the shape it asks for.", source: prompt, maxOutputTokens: 1500, json, kind }, env as unknown as WorkerReadingCredentials);
+          if (r.status !== "ok") throw new Error(`${lane}: ${r.status}${"why" in r && r.why ? ` (${r.why})` : ""}`);
+          return r.text;
+        },
+      });
+      continue;
+    }
     const wiring = WIRING_BY_PROVIDER.get("prv_anthropic");
     const cred = wiring ? adapterCredential(env, wiring) : null;
     if (!wiring || !cred?.available || !step.modelId) { skipped.push(`${label}: skipped, ${cred?.detail ?? "no Anthropic wiring"}`); continue; }
@@ -475,7 +491,7 @@ export async function readLadder<T>(
  * with her role, team and brains; any problem with her read (she is off, her brains cannot be read, an error, a timeout,
  * a bad answer) gives the same email a plain Claude first read on the same chain, without her persona, and logs
  * NAMED STOP [CHIEF_READ_FELL_BACK] with the reason (her words 9 Dec 2026: "if there is ever an issue with them then it
- * should have a fallback to just first read claude"). Neither read ever reaches a free model. Never throws.
+ * should have a fallback to just first read claude"). A free model reads only after every Claude and plan lane is out. Never throws.
  */
 export async function firstRead(
   env: Env,

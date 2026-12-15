@@ -14,12 +14,12 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { apiLastProblems } from "../../src/shared/models/chains.mjs";
+import { apiLastProblems, freeFallbackProblems } from "../../src/shared/models/chains.mjs";
 import { ROOT, PATHS, renderPage, pageProblems, kindsTextProblems, readSources, readWposOrigin, chainsOnPage } from "../ops/model-plan-page.mjs";
 
 /** Every problem, given the sources and the committed page. Pure. */
 export function problemsFor({ chains, template, kindsText, wpos }, committed) {
-  const out = [...apiLastProblems(chains).map((p) => `chains.json ${p}`), ...kindsTextProblems(kindsText, chains)];
+  const out = [...apiLastProblems(chains).map((p) => `chains.json ${p}`), ...freeFallbackProblems(chains).map((p) => `chains.json ${p}`), ...kindsTextProblems(kindsText, chains)];
   let fresh = "";
   try { fresh = renderPage({ chains, template, kindsText, wpos }); } catch (e) { out.push(`generation failed: ${e.message}`); }
   if (fresh && fresh !== committed) {

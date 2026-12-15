@@ -187,7 +187,9 @@ it("opens a fresh Codex fallback with its own broker, cached search and isolated
   expect(args).toContain("--ephemeral");
   expect(args).toContain('web_search="cached"');
   expect(args).toContain('default_permissions="simone"');
-  expect(args).toContain('permissions.simone.filesystem.":minimal"="read"');
+  // codex-cli 0.177 refuses a dotted ":minimal" key (the quotes become part of the path, 14 Dec 2026): table form only.
+  expect(args).toContain('permissions.simone.filesystem={":minimal"="read"}');
+  expect(args.some((arg) => arg.includes('filesystem.":minimal"'))).toBe(false);
   expect(args).toContain("permissions.simone.network.enabled=false");
   expect(args).toContain("mcp_servers.simone.required=true");
   expect(args.some((arg) => arg.startsWith("mcp_servers.simone.args=") && arg.includes('"/fixture/tools.sock"'))).toBe(true);

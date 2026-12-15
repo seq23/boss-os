@@ -59,7 +59,7 @@ describe("the worker reading router", () => {
         .resolves.toMatchObject({ status: "ok", provider: "gemini" });
     }
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(Array(6).fill(googleUrl));
-    // A kind with no free lane (kind 1, high stakes) is refused here, never read on kind 3's order.
+    // A kind whose plan seats come first (kind 1, high stakes) is refused here: its free lanes are a fallback after Claude, never first.
     await expect(readWorkerSource({ ...input, kind: 1 }, credentials)).resolves.toEqual({ status: "refused" });
     await expect(readWorkerSource({ ...input, kind: "nonsense" }, credentials)).resolves.toEqual({ status: "refused" });
     expect(fetch).toHaveBeenCalledTimes(6);
