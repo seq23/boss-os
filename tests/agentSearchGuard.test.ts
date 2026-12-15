@@ -164,7 +164,7 @@ describe("agent-search guard (moved to the cloud runner, 15 Dec 2026)", () => {
     expect(writes(again.c.calls)).toEqual([]);
     const next = await run({ usage: "error", instances: inst }, { dir, today: "2026-12-15" });
     expect(next.rc).toBe(1); // COULDNT-CHECK stays a failed slot even though it was switched off
-    expect(next.c.inst[0].paused).toBe(true);
+    expect(next.c.inst[0]?.paused).toBe(true);
     expect(next.c.zone()).toBe("off");
     expect(next.said).toContain("GUARD SWITCHED-OFF");
   });
