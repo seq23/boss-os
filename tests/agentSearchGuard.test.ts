@@ -74,8 +74,13 @@ describe("agent-search guard (moved to the cloud runner, 15 Dec 2026)", () => {
   it("under the limit: exit 0, OUTPUT 1, nothing written to Cloudflare, no notice", async () => {
     const r = await run({ sem: 10, ft: 20, tok: 1000 });
     expect(r.rc).toBe(0);
-    expect(r.said).toMatch(/^OUTPUT 1 usage read:/m);
+    expect(r.said).toMatch(/^OUTPUT 1 usage read/m);
     expect(r.said).toContain("GUARD UNDER");
+    // container-job.sh counts only `OUTPUT <n> <1-80 characters>` (15 Dec 2026: a longer line failed the first cloud run)
+    const census = (said: string) => said.split("\n").filter((l) => /^OUTPUT [0-9]{1,9} .{1,80}$/.test(l));
+    expect(census(r.said)).toHaveLength(1);
+    const unread = await run({ usage: "error" });
+    expect(census(unread.said)).toHaveLength(1);
     expect(writes(r.c.calls)).toEqual([]);
     expect(r.notices).toEqual([]);
   });
