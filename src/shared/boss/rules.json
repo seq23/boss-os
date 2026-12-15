@@ -1046,7 +1046,8 @@
   {
    "id": "best-method",
    "checkpoint": "always",
-   "rule": "Best method today: a model reads meaning; code handles structure and safety stops. Replace, don't add. Cheapest capable model.",
+   "rule": "Best method today: a model reads meaning; code handles structure and safety stops. Partner or owner words are read by the chief of staff's model, never a word list or regex. Replace, don't add. Cheapest capable model.",
+   "words": "\"dont publish anything yet\" should have been read by a chief of staff agent with your intelligence; we got rid of regex i thought (15 Dec 2026)",
    "history": [
     "cheapest-capable-model",
     "simplest-thing-that-works"
