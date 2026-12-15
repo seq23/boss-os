@@ -478,10 +478,15 @@
   {
    "id": "agents-model-order",
    "checkpoint": "spend",
-   "short": "Every full agent (Simone, Noelle, Wren, Walker) runs Claude, then agy, then Codex, then the free lanes (Cloudflare, OpenRouter, Gemini free), never the capped API; failovers are logged.",
-   "rule": "The full agents run Claude first, Antigravity (agy) second, Codex third, then the free text lanes (Workers AI, OpenRouter, Gemini free), which answer from the text alone: one order, the `agents` kind in chains.json (Simone, Noelle) and West Peek OS's chief_session (Wren, Walker), both shown on the model plan page; never the capped Claude API; nothing in Boss OS is skipped or masked for privacy (her ruling 14 Dec 2026); every failover is a logged named event.",
-   "words": "fix the browser shit show and now they should have claude first , agy second and codex 3rd (9 Dec 2026); i want all the models claude agy cdx cloudflare and openrouter to be able to do things from simone / noelle walker wren and any full agent should also get the same treatment (14 Dec 2026)",
+   "short": "Every full agent (Simone, Noelle, Wren, Walker) runs Claude, then agy, then Codex, then the free lanes (Cloudflare, OpenRouter, Gemini free), never the capped API; failovers are logged; no capable lane = stop and wait.",
+   "rule": "The full agents run Claude first, Antigravity (agy) second, Codex third, then the free text lanes (Workers AI, OpenRouter, Gemini free), which answer from the text alone: one order, the `agents` kind in chains.json (Simone, Noelle) and West Peek OS's chief_session (Wren, Walker), both shown on the model plan page; never the capped Claude API; nothing in Boss OS is skipped or masked for privacy (her ruling 14 Dec 2026); every failover is a logged named event; when no lane can do the job it stops under a named stop and waits for a capable model, never a weaker substitute or a made-up result.",
+   "words": "fix the browser shit show and now they should have claude first , agy second and codex 3rd (9 Dec 2026); i want all the models claude agy cdx cloudflare and openrouter to be able to do things from simone / noelle walker wren and any full agent should also get the same treatment (14 Dec 2026); if no model can do the job i guess we have no choice but to stop and wait until a capable model is available (14 Dec 2026)",
    "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/ops/simone.mjs",
+     "marker": "no lane left"
+    },
     {
      "by": "code",
      "where": "src/shared/models/chains.json",
