@@ -45,7 +45,9 @@ export const TIDY_LABELS = Object.freeze(["Solicitations", "Newsletters", "Promo
 export const REAL = "Real";
 export const PARENT = "Tidy";
 export const ARCHIVE_CAP = 300;
-export const SHARE_CAP = 0.6;
+// Sorting by meaning (15 Dec 2026) files most of a pitch- and newsletter-heavy inbox: the first dry run would file
+// 61 of 81 threads (75%). The stop is for broken output (nearly everything filed), not for a busy junk day.
+export const SHARE_CAP = 0.9;
 export const KEEP_OPEN_SHARE = 0.5;
 export const MIN_HISTORY = 3;
 export const WINDOW_DAYS = 180;
@@ -256,11 +258,12 @@ const LABEL_SCHEMA = {
 };
 const INSTRUCTION = `You sort a busy founder's inbox. For each numbered email, say what it IS, one of: ${[REAL, ...TIDY_LABELS].join(", ")}. `
   + `Real: a person writing to her personally or about her work (a client, partner, investor, colleague, friend, family, a reply, a question, an introduction), `
-  + `or anything she must act on (a bill due or a failed payment, a security alert or sign-in code, a legal or tax notice, a deadline). `
+  + `or anything she must act on (a bill due or a failed payment, a security alert or sign-in code, a legal or tax notice, a deadline, an automated alert that a customer, form or request did not get through, `
+  + `a new customer review to answer, a platform or payment provider saying action is required). `
   + `Solicitations: unrequested pitches and cold sales outreach from people or firms she has no relationship with (agencies, SEO, lead lists, app development, `
   + `"quick question", guest posts, partnership or podcast asks, fake follow-ups to a pitch she never answered). `
   + `Newsletters: editorial mail she subscribed to (publications, creators, digests). Promotions: a store's or brand's sales and marketing. `
-  + `Notifications: routine automated account, app and service updates. Receipts & Bills: receipts and statements for payments already made. `
+  + `Notifications: routine automated account, app and service updates that need nothing from her. Receipts & Bills: receipts and statements for payments already made. `
   + `Calendar & Travel: bookings, itineraries and automated calendar mail. "first time" means the sender has rarely or never written to her; `
   + `a first-time PERSON with a genuine, specific, personal reason to write is Real, a templated pitch is a Solicitation. `
   + `If you are not sure whether it is Real, answer "Real". Answer {"items":[{"n":<number>,"label":"<label>"}]} with one item per email.`;
@@ -300,7 +303,7 @@ function loadCache(dir) {
   return { version: 1, threads: {} };
 }
 
-/** The plan: which inbox threads go under which label, capped, with the 60% stop. Pure over the model. */
+/** The plan: which inbox threads go under which label, capped, with the share stop. Pure over the model. */
 export function planRun({ cache, inboxIds, labels, now = Date.now() }) {
   const stats = senderStats(cache.threads, now);
   const kept = {};
@@ -314,11 +317,14 @@ export function planRun({ cache, inboxIds, labels, now = Date.now() }) {
   return { stats, kept, offered };
 }
 
-export function capArchive(offered, labels, inboxCount) {
+/** A dry run never stops here: it writes its list with the stop named, so the stop can be read before going live. */
+export const overShare = (n, inboxCount) => inboxCount > 0 && n / inboxCount > SHARE_CAP;
+
+export function capArchive(offered, labels, inboxCount, { enforce = true } = {}) {
   const archive = offered.filter((t) => TIDY_LABELS.includes(labels.get(t.id)))
     .sort((a, b) => Math.max(...a.messages.map((m) => m.date)) - Math.max(...b.messages.map((m) => m.date)))
     .slice(0, ARCHIVE_CAP);
-  if (inboxCount > 0 && archive.length / inboxCount > SHARE_CAP) {
+  if (enforce && overShare(archive.length, inboxCount)) {
     throw new TidyStop("TOO_MANY", `This run would archive ${archive.length} of ${inboxCount} inbox threads (over ${Math.round(SHARE_CAP * 100)}%), so it archived nothing. Read the dry run before changing the rule.`);
   }
   return archive;
@@ -349,7 +355,7 @@ export async function run({
   const unknown = offered.filter((t) => !labels.has(t.id)).length;
   const real = offered.filter((t) => labels.get(t.id) === REAL);
   if (real.length) kept["a real message"] = real.length;
-  const archive = capArchive(offered, labels, inboxIds.length);
+  const archive = capArchive(offered, labels, inboxIds.length, { enforce: mode === "live" });
   const day = today(now);
   const byLabel = {};
   for (const t of archive) byLabel[labels.get(t.id)] = (byLabel[labels.get(t.id)] ?? 0) + 1;
@@ -386,6 +392,7 @@ export async function run({
     + (behind > 0 ? `; ${behind} threads still to read (${READS_PER_RUN} a run, so about ${Math.ceil(behind / READS_PER_RUN)} more mornings; until a thread is read it is kept)` : "");
   if (mode !== "live") {
     const lines = [census, ""];
+    if (overShare(archive.length, inboxIds.length)) lines.push(`STOP: a live run would stop by name (TOO_MANY): ${archive.length} of ${inboxIds.length} is over ${Math.round(SHARE_CAP * 100)}% of the inbox.`, "");
     for (const name of TIDY_LABELS) {
       const sample = archive.filter((t) => labels.get(t.id) === name).slice(0, 20);
       lines.push(`## ${name} (${byLabel[name] ?? 0})`, ...sample.map((t) => `- ${t.messages.find((m) => !m.sent)?.name ?? ""} — ${t.subject}`), "");

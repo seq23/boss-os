@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -160,9 +160,10 @@ describe("caps and the model", () => {
     expect(capArchive(offered(400), all(400), 10_000)).toHaveLength(ARCHIVE_CAP);
   });
 
-  it("stops at over 60% of the inbox and archives nothing; exactly 60% goes ahead", () => {
-    expect(capArchive(offered(6), all(6), 10)).toHaveLength(6);
-    expect(() => capArchive(offered(7), all(7), 10)).toThrow(/TOO_MANY/);
+  it("stops at over 90% of the inbox and archives nothing; exactly 90% goes ahead; a dry run never stops", () => {
+    expect(capArchive(offered(9), all(9), 10)).toHaveLength(9);
+    expect(() => capArchive(offered(10), all(10), 10)).toThrow(/TOO_MANY/);
+    expect(capArchive(offered(10), all(10), 10, { enforce: false })).toHaveLength(10);
   });
 
   it("files only on a known label or Real: unknown, another label or no answer keeps the thread", async () => {
@@ -206,12 +207,23 @@ describe("a run, end to end on a mocked Gmail", () => {
     dir, now: NOW, fetchImpl: g.fetchImpl, model: okModel("Promotions"), readToken: async () => "read", writeToken: async () => "write", say: () => {}, pace: async () => {}, ...extra,
   });
 
-  it("stops by name, archiving nothing, when the junk is over 60% of the inbox", async () => {
+  it("stops by name, archiving nothing, when the junk is over 90% of the inbox", async () => {
     const box = mailbox();
-    for (const k of ["tf3", "tf4", "tf5"]) delete (box as any)[k];
+    for (const k of ["tf1", "tf2", "tf3", "tf4", "tf5", "tw"]) delete (box as any)[k]; // junk only: 8 of 8
     const g = gmail(box);
     writeFileSync(join(dir, "LIVE"), "");
     await expect(run({ ...deps(g), mode: "live" })).rejects.toThrow(/TOO_MANY/);
+    expect(g.state.posts.filter((p) => p.url === "/messages/batchModify")).toEqual([]);
+  });
+
+  it("a dry run over the share stop still writes its list, naming the stop, and changes nothing", async () => {
+    const box = mailbox();
+    for (const k of ["tf1", "tf2", "tf3", "tf4", "tf5", "tw"]) delete (box as any)[k]; // junk only: 8 of 8
+    const g = gmail(box);
+    const r = await run({ ...deps(g), mode: "dry" });
+    expect(r.archive.length).toBeGreaterThan(0);
+    const f = readdirSync(dir).find((n) => n.startsWith("dry-run-"))!;
+    expect(readFileSync(join(dir, f), "utf8")).toMatch(/STOP: a live run would stop by name \(TOO_MANY\)/);
     expect(g.state.posts.filter((p) => p.url === "/messages/batchModify")).toEqual([]);
   });
 
@@ -220,7 +232,7 @@ describe("a run, end to end on a mocked Gmail", () => {
     const lines: string[] = [];
     const r = await run({ ...deps(g), mode: "dry", say: (l: string) => lines.push(l) });
     expect(g.state.posts).toEqual([]);
-    expect(r.archive).toHaveLength(8); // the 8 junk threads of 14 in the inbox (57%, under the 60% stop)
+    expect(r.archive).toHaveLength(8); // the 8 junk threads of 14 in the inbox (57%, under the 90% stop)
     expect(lines.join("\n")).not.toMatch(/subject j/);
     expect(readFileSync(join(dir, `dry-run-2026-11-29.txt`), "utf8")).toMatch(/## Promotions \(8\)/);
     // Simone amber, 12 Dec 2026: a dry run cleans nothing, so it counts 0 and says why on a named line.
