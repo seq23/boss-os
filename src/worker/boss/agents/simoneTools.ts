@@ -181,7 +181,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     case "github":
     case "browse":
     case "research_last30days":
-    case "video_notes": {
+    case "video_notes":
+    case "helper": {
       // Each acts on the open web, so each needs a run the owner started herself (or her daily wake) that she has not
       // steered to a hold. The Mac does the work after this answer; authorization itself is never a work receipt.
       const message: SimoneMessage = JSON.parse(active.input);
@@ -192,7 +193,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       if (!trusted || !await env.DB.prepare(`SELECT 1 FROM tasks WHERE ${activeRun}
         AND json_extract(input, '$.steer_pending') IS NULL`).bind(...lease).first()) {
         return { ok: false, code: request.tool === "github" ? "GITHUB_NOT_AUTHORIZED"
-          : request.tool === "browse" ? "BROWSE_NOT_AUTHORIZED" : "RESEARCH_NOT_AUTHORIZED" } as const;
+          : request.tool === "browse" ? "BROWSE_NOT_AUTHORIZED"
+          : request.tool === "helper" ? "HELPER_NOT_AUTHORIZED" : "RESEARCH_NOT_AUTHORIZED" } as const;
       }
       // The research tools (scripts/ops/lib/simone-research.mjs) read public discussion and one video's captions.
       if (request.tool !== "github") return { ok: true } as const;

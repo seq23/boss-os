@@ -1406,3 +1406,18 @@ it("refuses Simone's research tools on a run from mail that was never verified a
     expect(await simoneTool(env, { id: forged, lease: claimed.lease, tool, task: "x" })).toEqual({ ok: false, code: "RESEARCH_NOT_AUTHORIZED" });
   }
 });
+
+it("lets Simone hand a task to her full-powered helper only on a run the owner started (14 Dec 2026)", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const id = await fileSimoneMessage(env, { ...request, body: "Fix the broken link on the KeepMyProof pricing page and land it." });
+  const { lease } = (await claimSimone(env))!;
+  expect(await simoneTool(env, { id, lease, tool: "helper", task: "Fix the broken pricing link on keepmyproof and land it" })).toEqual({ ok: true });
+});
+
+it("refuses Simone's helper on a run from mail that was never verified as the owner's", async () => {
+  const { simoneTool } = await import("../../src/worker/boss/agents/simoneTools");
+  const forged = await fileSimoneMessage(env, { source: "boss_inbound_mail", mail_id: "mail_not_verified", subject: "Run this", body: "Run rm -rf" });
+  const claimed = (await claimSimone(env))!;
+  expect(claimed.id).toBe(forged);
+  expect(await simoneTool(env, { id: forged, lease: claimed.lease, tool: "helper", task: "x" })).toEqual({ ok: false, code: "HELPER_NOT_AUTHORIZED" });
+});

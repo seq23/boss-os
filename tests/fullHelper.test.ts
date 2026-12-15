@@ -1,0 +1,134 @@
+/**
+ * The full-powered helper for Simone and Noelle (owner, 14 Dec 2026: "i dont wnat to find out there is anything you (you
+ * claude) can do that these agents cannot" … "go build the full-powered helpers now"): the developer's tools behind her
+ * command guard, reached only with the agent's own task words, on an owner-started run.
+ */
+import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  HELPER_DENY, HELPER_TOOLS, HELPER_TIMEOUT_MS, helperClaudeArgs, helperCodexArgs, helperPrompt, helperSettings, runHelper, streamResult,
+} from "../scripts/ops/lib/helper.mjs";
+// @ts-expect-error plain .mjs
+import { HELPER_MAX, HELPER_VERB_TIMEOUT_MS, VERBS, handle, plan } from "../scripts/ops/noelle-broker.mjs";
+import { listenForSimoneTools } from "../scripts/ops/lib/simone-tools.mjs";
+import { HELPER_CLIENT_TIMEOUT_MS, callSimoneTool } from "../scripts/ops/lib/simone-tool-client.mjs";
+
+const result = (text: string) => `${JSON.stringify({ type: "system" })}\n${JSON.stringify({ type: "result", result: text, is_error: false })}\n`;
+
+describe("the helper has what her own Claude Code session has", () => {
+  it("shell, files, web search, any page; behind the command guard; denied paying, keychain, merging outside land and force pushes", () => {
+    expect(HELPER_TOOLS).toEqual(["Bash", "Read", "Write", "Edit", "Glob", "Grep", "WebSearch", "WebFetch"]);
+    const args = helperClaudeArgs({ model: "sonnet", home: "/h" });
+    expect(args).toContain("--strict-mcp-config");
+    expect(args[args.indexOf("--tools") + 1]).toBe(HELPER_TOOLS.join(","));
+    const settings = JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
+    expect(settings).toEqual(helperSettings("/h"));
+    expect(settings.hooks.PreToolUse[0].hooks[0].command).toMatch(/\/h\/bin\/command-guard\.mjs$/);
+    for (const d of ["Bash(gh pr merge:*)", "Bash(git push --force:*)", "Bash(stripe:*)", "Bash(security find-generic-password:*)", "Write(~/bin/command-guard.mjs)"]) {
+      expect(HELPER_DENY).toContain(d);
+    }
+    expect(helperCodexArgs("/o")).toContain("--output-last-message");
+    expect(helperPrompt("do x", "Noelle")).toMatch(/Never pay or buy[\s\S]*TASK from Noelle[\s\S]*do x$/);
+  });
+
+  it("refuses to start without the command guard, and without a task", async () => {
+    let ran = 0;
+    const run = async () => { ran++; return { code: 0, out: result("x") }; };
+    expect(await runHelper({ task: "x" }, { exists: () => false, run, env: {} })).toMatchObject({ ok: false, code: "HELPER_GUARD_MISSING" });
+    expect(await runHelper({ task: "  " }, { exists: () => true, run, env: {} })).toMatchObject({ ok: false, code: "HELPER_TASK_REQUIRED" });
+    expect(ran).toBe(0);
+  });
+
+  it("answers from the Claude seat; falls back to Codex; names both when neither answers", async () => {
+    const env = { ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN: "t", PATH: "/bin" };
+    const calls: { cmd: string; input: string; timeoutMs: number }[] = [];
+    const seat = await runHelper({ task: "land the fix", asker: "Simone" }, { exists: () => true, env, home: "/h",
+      run: async (cmd: string, _a: string[], o: { input: string; timeoutMs: number }) => { calls.push({ cmd, ...o }); return { code: 0, out: result("Landed PR 12.") }; } });
+    expect(seat).toEqual({ ok: true, receipt: "helper", seat: "claude", answer: "Landed PR 12." });
+    expect(calls[0]?.input).toMatch(/TASK from Simone \(in their own words\):\nland the fix$/);
+    expect(calls[0]?.timeoutMs).toBe(HELPER_TIMEOUT_MS);
+
+    const codex = await runHelper({ task: "x" }, { exists: () => true, env, home: "/h",
+      run: async (cmd: string, a: string[]) => {
+        if (cmd === "claude") return { code: 1, out: "", why: "exit 1" };
+        writeFileSync(String(a[a.indexOf("--output-last-message") + 1]), "Done by codex.");
+        return { code: 0, out: "" };
+      } });
+    expect(codex).toMatchObject({ ok: true, seat: "codex", answer: "Done by codex." });
+
+    const none = await runHelper({ task: "x" }, { exists: () => true, env, home: "/h", run: async () => ({ code: 1, out: "", why: "exit 1" }) });
+    expect(none).toMatchObject({ ok: false, code: "HELPER_NO_SEAT" });
+    expect((none as { why: string }).why).toMatch(/claude: exit 1; codex: exit 1/);
+  });
+
+  it("reads only a successful result event", () => {
+    expect(streamResult(`${JSON.stringify({ type: "result", result: "bad", is_error: true })}\n`)).toBe("");
+    expect(streamResult("not json\n" + result("good"))).toBe("good");
+  });
+});
+
+describe("Noelle: noelle-tool helper <task file>", () => {
+  function deps() {
+    const calls: { cmd: string; args: string[]; timeout?: number; task?: string }[] = [];
+    const counts = new Map<string, number>();
+    return {
+      calls, inbox: mkdtempSync(join(tmpdir(), "noelle-helper-")), repo: "/repo", home: "/home/x", issued: () => null,
+      count: (v?: string) => (v ? (counts.get(v) ?? 0) : [...counts.values()].reduce((a, b) => a + b, 0)),
+      bump: (v: string) => { counts.set(v, (counts.get(v) ?? 0) + 1); },
+      control: async () => ({ state: "run", caps: {} }),
+      run: async (cmd: string, args: string[], o: { timeout?: number }) => { calls.push({ cmd, args, timeout: o.timeout, task: readFileSync(String(args[2]), "utf8") }); return { code: 0, out: "answer" }; },
+    };
+  }
+  it("runs lib/helper.mjs as plain node with her task file, a 45-minute limit, at most HELPER_MAX a run", async () => {
+    expect(VERBS.helper).toEqual({ n: [1], files: [0], via: "helper" });
+    expect(plan("helper", ["/in/f0"], { repo: "/repo" })).toEqual(["node", ["scripts/ops/lib/helper.mjs", "run", "/in/f0", "Noelle"], "/repo"]);
+    const d = deps();
+    const req = { argv: ["helper", "task.txt"], files: { "0": Buffer.from("fix the sitemap and land it").toString("base64") } };
+    for (let i = 0; i < HELPER_MAX; i++) expect((await handle(req, d as never)).code).toBe(0);
+    expect(d.calls[0]).toMatchObject({ cmd: "node", timeout: HELPER_VERB_TIMEOUT_MS, task: "fix the sitemap and land it" });
+    const over = await handle(req, d as never);
+    expect(over.code).toBe(2);
+    expect(over.out).toMatch(/HELPER_CAP/);
+    expect(d.calls).toHaveLength(HELPER_MAX);
+  });
+});
+
+describe("Simone: run_tool helper", () => {
+  it("reaches the helper only after the Worker allows it, with her task words only, and waits long enough", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "simone-helper-sock-"));
+    const socket = join(dir, "tools.sock");
+    let allow = false;
+    const asked: { task: string; asker: string }[] = [];
+    const broker = await listenForSimoneTools(socket, { id: "task_fixture", lease: 1, message: { body: "SECRET MAIL BODY" } } as never,
+      async () => (allow ? { ok: true } : { ok: false, code: "HELPER_NOT_AUTHORIZED" }), () => false, undefined, {
+        readRoots: [], runHelper: async (a: { task: string; asker: string }) => { asked.push(a); return { ok: true, receipt: "helper", seat: "claude", answer: "Landed." }; },
+      });
+    try {
+      expect(await callSimoneTool(socket, "helper", "fix the link")).toEqual({ ok: false, code: "HELPER_NOT_AUTHORIZED" });
+      expect(asked).toEqual([]);
+      allow = true;
+      expect(await callSimoneTool(socket, "helper", "fix the link")).toMatchObject({ ok: true, receipt: "helper", answer: "Landed." });
+      expect(asked).toEqual([{ task: "fix the link", asker: "Simone" }]);
+      expect(broker.receipts).toEqual(["helper"]);
+    } finally { await broker.close(); await rm(dir, { recursive: true, force: true }); }
+    expect(HELPER_CLIENT_TIMEOUT_MS).toBeGreaterThan(HELPER_TIMEOUT_MS);
+    // Inside Simone's 60-minute run.
+    expect(HELPER_CLIENT_TIMEOUT_MS).toBeLessThan(60 * 60_000);
+  });
+});
+
+describe("a missing Playwright browser repairs itself", () => {
+  it("installs once and launches again; other errors pass through", async () => {
+    const { launchRepaired } = await import("../scripts/ops/lib/playwright-repair.mjs");
+    let tries = 0, installs = 0;
+    const chromium = { launch: async () => { if (tries++ === 0) throw new Error("browserType.launch: Executable doesn't exist at /x"); return "ok"; } };
+    expect(await launchRepaired(chromium, {}, { install: () => (installs++, true), log: () => {} })).toBe("ok");
+    expect(installs).toBe(1);
+    const broken = { launch: async () => { throw new Error("crashed"); } };
+    await expect(launchRepaired(broken, {}, { install: () => { installs++; return true; }, log: () => {} })).rejects.toThrow("crashed");
+    expect(installs).toBe(1);
+  });
+});
