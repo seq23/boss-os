@@ -22,7 +22,9 @@ describe("the Gemini key pool", () => {
     expect(GEMINI_KEY_POOL).not.toContain("PBS_GEMINI_API_KEY");
     expect(GEMINI_KEY_POOL).not.toContain("T2R_GEMINI_API_KEY");
     expect(freeLanesFor(3)).toEqual(["gemini_free", "workers_ai_cf2", "workers_ai_main", "openrouter_free"]);
-    expect(freeLanesFor(4)).toEqual(["gemini_free", "openrouter_free"]);
+    expect(freeLanesFor(4)).toEqual(["gemini_free", "openrouter_free", "workers_ai_cf2"]);
+    // A kind whose plan seats come first keeps its free lanes as a fallback the Worker never jumps to (her ask 14 Dec 2026).
+    for (const k of [1, 2, 5, "first_read", "agents"]) expect(freeLanesFor(k), String(k)).toEqual([]);
   });
 
   it("spreads reads over every key, so one key is never hammered (a duplicate value counts once)", async () => {

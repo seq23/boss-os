@@ -10,21 +10,16 @@ import { agyStop, runSimone, simoneLanes } from "../scripts/ops/simone.mjs";
 import { LANE_AGENTS, herRoots, laneAgent } from "../scripts/ops/lib/noelle-lane.mjs";
 
 describe("the agents' order", () => {
-  it("is Claude seat, then agy Claude, then agy Gemini, then Codex; plan lanes only, never free, never the API", () => {
-    expect(chainFor("agents").map((s) => s.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat"]);
-    for (const s of chainFor("agents")) expect(CHAINS.lanes[s.lane].pay, s.lane).toBe("plan");
+  it("is Claude seat, agy Claude, agy Gemini, Codex, then the free lanes (her ruling 14 Dec 2026); never the API", () => {
+    expect(chainFor("agents").map((s) => s.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "workers_ai_cf2", "openrouter_free", "gemini_free"]);
+    for (const s of chainFor("agents")) expect(["plan", "free"], s.lane).toContain(CHAINS.lanes[s.lane].pay);
     expect(agentsChain().skipped).toEqual([]);
+    expect(CHAINS.kinds.agents.privateLanes).toBeUndefined();
   });
 
-  it("private text keeps only Claude, agy-Claude and Codex; agy Gemini is skipped with its reason", () => {
-    const { steps, skipped } = agentsChain({ private: true });
-    expect(steps.map((s) => s.lane)).toEqual(["claude_seat", "agy_claude", "codex_seat"]);
-    expect(skipped).toEqual([{ lane: "agy_gemini", why: expect.stringContaining("PRIVATE_TEXT_LANE") }]);
-  });
-
-  it("fails closed when a step is not a plan lane (a free lane or the API slipped in)", () => {
+  it("fails closed when the capped API or an overage lane slips in", () => {
     const order = CHAINS.kinds.agents.order;
-    order.push({ lane: "gemini_free" });
+    order.push({ lane: "workers_ai_main" });
     try { expect(() => agentsChain()).toThrow(/AGENTS_LANE_NOT_PLAN/); } finally { order.pop(); }
     order.push({ lane: "claude_api", model: "opus" });
     try { expect(() => agentsChain()).toThrow(/AGENTS_LANE_NOT_PLAN/); } finally { order.pop(); }
@@ -47,11 +42,26 @@ describe("Simone walks the order", () => {
     return { api, calls };
   };
 
-  it("her lanes are the private order, each skip a logged named event", () => {
+  it("her lanes are the whole agents order, free lanes last, none skipped", () => {
     const log = vi.fn();
     const lanes = simoneLanes((lane, model) => async () => ({ log: `${lane}:${model}`, successful: false, stop: null }), log);
-    expect(lanes.map((l) => l.lane)).toEqual(["claude_seat", "agy_claude", "codex_seat"]);
-    expect(log).toHaveBeenCalledWith(expect.stringMatching(/NAMED EVENT \[AGENT_LANE_SKIPPED\] agy_gemini/));
+    expect(lanes.map((l) => l.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "workers_ai_cf2", "openrouter_free", "gemini_free"]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("a free lane answers from the text alone, through the shared free reader, as Simone", async () => {
+    const { runOnFreeLane } = await import("../scripts/ops/simone.mjs");
+    const seen: any[] = [];
+    const ok = await runOnFreeLane({ lane: "workers_ai_cf2", rules: "R", persona: "P", context: "ASK", env: {},
+      read: async (lane: string, input: any) => { seen.push([lane, input]); return { status: "ok", text: "Answer. OUTPUT: 1 done" }; } });
+    expect(seen[0][0]).toBe("workers_ai_cf2");
+    expect(seen[0][1]).toMatchObject({ worker: "simone", source: "ASK" });
+    expect(seen[0][1].instruction).toContain("NO TOOLS");
+    expect(ok).toMatchObject({ successful: true, stop: null });
+    const out = await runOnFreeLane({ lane: "openrouter_free", rules: "", persona: "", context: "x", env: {}, read: async () => ({ status: "allowance-exhausted" }) });
+    expect(out.stop).toBe("FREE_LIMIT");
+    const down = await runOnFreeLane({ lane: "gemini_free", rules: "", persona: "", context: "x", env: {}, read: async () => { throw new Error("boom"); } });
+    expect(down.stop).toBe("FREE_UNAVAILABLE");
   });
 
   it("Claude out: the same prompt goes to agy, which answers; Codex never runs; the hand-off is logged", async () => {

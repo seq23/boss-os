@@ -78,24 +78,19 @@ export function claudeApiCents(modelId, inTokens, outTokens) {
 }
 
 /**
- * The agents' own order (Simone, Noelle; her ask 9 Dec 2026: "claude first , agy second and codex 3rd"), from the
- * `agents` kind. Plan lanes only, checked here, fail closed: a step on a lane that is not paid by her plan (free,
- * overage, the capped API) throws NAMED STOP [AGENTS_LANE_NOT_PLAN] and no lane runs. `private: true` (a run that can
- * read private brain text) keeps only the kind's privateLanes; every other step comes back in `skipped` with its why.
+ * The agents' own order (Simone, Noelle; her ask 9 Dec 2026: "claude first , agy second and codex 3rd"; her ruling
+ * 14 Dec 2026: the free lanes after them, "free models are fine for all Boss OS work"), from the `agents` kind. Plan and
+ * free lanes only, checked here, fail closed: a step on the capped API or an overage lane throws NAMED STOP
+ * [AGENTS_LANE_NOT_PLAN] and no lane runs. Nothing is skipped for privacy (`skipped` stays for callers; always empty).
  */
-export function agentsChain({ private: isPrivate = false } = {}) {
-  const kind = CHAINS.kinds.agents;
-  if (!kind) throw new Error("NAMED STOP [AGENTS_ORDER_MISSING] chains.json has no agents kind");
+export function agentsChain() {
+  if (!CHAINS.kinds.agents) throw new Error("NAMED STOP [AGENTS_ORDER_MISSING] chains.json has no agents kind");
   const steps = chainFor("agents");
   for (const s of steps) {
-    if (CHAINS.lanes[s.lane]?.pay !== "plan") throw new Error(`NAMED STOP [AGENTS_LANE_NOT_PLAN] ${s.lane} is not a plan lane; the agents never use a free lane or the API`);
+    const pay = CHAINS.lanes[s.lane]?.pay;
+    if (pay !== "plan" && pay !== "free") throw new Error(`NAMED STOP [AGENTS_LANE_NOT_PLAN] ${s.lane} is not a plan or free lane; the agents never use the capped API or an overage lane`);
   }
-  if (!isPrivate) return { steps, skipped: [] };
-  const allowed = new Set(kind.privateLanes ?? []);
-  return {
-    steps: steps.filter((s) => allowed.has(s.lane)),
-    skipped: steps.filter((s) => !allowed.has(s.lane)).map((s) => ({ lane: s.lane, why: "PRIVATE_TEXT_LANE: private brain text stays on Claude, agy-Claude or Codex" })),
-  };
+  return { steps, skipped: [] };
 }
 
 /**
@@ -117,6 +112,24 @@ export function apiLastProblems(chains = CHAINS) {
     for (const key of ["order", "stepUp", "dealStepUp"]) {
       const steps = kind[key] ?? [];
       steps.forEach((s, i) => { if (s.lane === API_LANE && i !== steps.length - 1) out.push(`kinds.${id}.${key}[${i}]: claude_api is step ${i + 1} of ${steps.length}; it must be last`); });
+    }
+  }
+  return out;
+}
+
+/** Her ask 14 Dec 2026: "im concerned that the model plan doesnt have a plan for every thing to fall back on free open router models".
+ *  Every kind's order holds a free Cloudflare lane, OpenRouter free and Gemini free, each before the Claude API
+ *  (step-ups are re-checks of a first answer and are not held to it). Empty = the file keeps the rule. Pure. */
+export const FREE_FALLBACK = Object.freeze([["workers_ai_cf2", "workers_ai_main"], ["openrouter_free"], ["gemini_free"]]);
+export function freeFallbackProblems(chains = CHAINS) {
+  const out = [];
+  for (const [id, kind] of Object.entries(chains.kinds ?? {})) {
+    const lanes = (kind.order ?? []).map((s) => s.lane);
+    const api = lanes.indexOf(API_LANE);
+    for (const group of FREE_FALLBACK) {
+      const at = lanes.findIndex((l) => group.includes(l));
+      if (at < 0) out.push(`kinds.${id}.order: no ${group.join(" or ")} lane; every kind falls back to the free models`);
+      else if (api >= 0 && at > api) out.push(`kinds.${id}.order: ${lanes[at]} comes after claude_api; the free lanes come before the capped API`);
     }
   }
   return out;

@@ -24,7 +24,7 @@ describe("planOrder", () => {
   });
 
   it("a lane its kind does not use goes after every lane it does; an unknown kind throws", () => {
-    expect(planPosition(1, "gemini_free")).toBe(chainFor(1).length);
+    expect(planPosition(1, "workers_ai_main")).toBe(chainFor(1).length);
     expect(() => planPosition("nope", "gemini_free")).toThrow(/UNKNOWN_KIND/);
   });
 });

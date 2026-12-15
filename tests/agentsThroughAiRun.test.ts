@@ -124,7 +124,7 @@ describe("her agy lane keeps ai-run's gate workspace", () => {
 });
 
 describe("ai-run runs exactly the one lane Simone picked", () => {
-  const agyModel = String(agentsChain({ private: true }).steps.find((s: { lane: string }) => s.lane === "agy_claude")?.modelId);
+  const agyModel = String(agentsChain().steps.find((s: { lane: string }) => s.lane === "agy_claude")?.modelId);
   it("her private agy lane, with the order's own model id; nothing else", () => {
     vi.stubEnv("AI_RUN_ONE_LANE", `agy_claude:${agyModel}`);
     try {

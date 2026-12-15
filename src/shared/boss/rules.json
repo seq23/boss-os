@@ -462,8 +462,8 @@
   {
    "id": "private-data-routes",
    "checkpoint": "spend",
-   "short": "LP, deal, children's and WKYS client text never goes to free or training model routes; routers fail closed. No LP-specific privacy builds until there are real LPs.",
-   "rule": "LP, deal, children's and WKYS client text never goes to free or training model routes; routers fail closed. No LP-specific privacy builds until West Peek has real LPs (her ruling 10 Dec 2026).",
+   "short": "Free models are fine for all Boss OS work, nothing masked; only children's text, WKYS customer text and West Peek OS real LP data stay off free or training routes; routers fail closed.",
+   "rule": "Free models are fine for all Boss OS work and nothing in Boss OS is masked (her ruling 14 Dec 2026: \"nothing in boss os is so private that i need a mask for a free model. free models are fine for all Boss OS work\"). Kept by the counsel panel's legal call: children's text and WKYS paying-customer text never go to free or training model routes, and West Peek OS real LP data (wpos_lp) stays inside West Peek OS; routers fail closed. No LP-specific privacy builds until West Peek has real LPs (her ruling 10 Dec 2026).",
    "enforce": [
     {
      "by": "code",
@@ -478,9 +478,9 @@
   {
    "id": "agents-model-order",
    "checkpoint": "spend",
-   "short": "Simone and Noelle run Claude, then agy, then Codex; plan lanes only; private brain text skips agy Gemini; failovers are logged.",
-   "rule": "The agents (Simone, Noelle) run Claude first, Antigravity (agy) second, Codex third: one order, the `agents` kind in chains.json; plan lanes only, never a free lane or the Claude API; private brain text skips agy Gemini; every failover is a logged named event.",
-   "words": "fix the browser shit show and now they should have claude first , agy second and codex 3rd (9 Dec 2026)",
+   "short": "Every full agent (Simone, Noelle, Wren, Walker) runs Claude, then agy, then Codex, then the free lanes (Cloudflare, OpenRouter, Gemini free), never the capped API; failovers are logged.",
+   "rule": "The full agents run Claude first, Antigravity (agy) second, Codex third, then the free text lanes (Workers AI, OpenRouter, Gemini free), which answer from the text alone: one order, the `agents` kind in chains.json (Simone, Noelle) and West Peek OS's chief_session (Wren, Walker), both shown on the model plan page; never the capped Claude API; nothing in Boss OS is skipped or masked for privacy (her ruling 14 Dec 2026); every failover is a logged named event.",
+   "words": "fix the browser shit show and now they should have claude first , agy second and codex 3rd (9 Dec 2026); i want all the models claude agy cdx cloudflare and openrouter to be able to do things from simone / noelle walker wren and any full agent should also get the same treatment (14 Dec 2026)",
    "enforce": [
     {
      "by": "code",

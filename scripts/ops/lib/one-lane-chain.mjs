@@ -18,7 +18,7 @@ export const ONE_LANES = Object.freeze(["agy_claude", "agy_gemini"]);
 export function oneLane(value = process.env.AI_RUN_ONE_LANE) {
   const m = /^([a-z_]+):([A-Za-z0-9._-]{1,80})$/.exec(String(value ?? ""));
   if (!m || !ONE_LANES.includes(m[1])) return null;
-  const step = agentsChain({ private: true }).steps.find((s) => s.lane === m[1] && s.modelId === m[2]);
+  const step = agentsChain().steps.find((s) => s.lane === m[1] && s.modelId === m[2]);
   return step ? { lane: step.lane, modelId: step.modelId } : null;
 }
 

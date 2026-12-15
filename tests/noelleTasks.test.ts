@@ -39,10 +39,10 @@ describe("the table: each task walks its kind's chain from chains.json", () => {
     expect(para).toMatch(/kind `agents`/); // the agents' one order (her ask 9 Dec 2026)
     expect(para).not.toMatch(/\b(Claude|Antigravity|Gemini|Codex|capped API|OpenRouter|Workers AI)\b/);
   });
-  it("her judgement (kind 1) has no free lane; her main session walks the same order as her brain chain", () => {
+  it("her judgement (kind 1) reaches a free lane only after every plan seat; her main session walks the same order as her brain chain", () => {
     const lanes = chainFor("1").map((s: { lane: string }) => s.lane);
-    expect(lanes.filter((l: string) => FREE.includes(l))).toEqual([]);
-    expect(lanes).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "claude_api"]);
+    expect(lanes.findIndex((l: string) => FREE.includes(l))).toBe(4); // after Claude, Antigravity and Codex (her ask 14 Dec 2026)
+    expect(lanes).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "workers_ai_cf2", "openrouter_free", "gemini_free", "claude_api"]);
     expect(chainFor("2")[0]?.lane).toBe("codex_seat");
     expect(chainFor("3")[0]?.lane).toBe("gemini_free");
     expect(chainFor("4")[0]?.lane).toBe("gemini_free");

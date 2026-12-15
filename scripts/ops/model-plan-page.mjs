@@ -36,7 +36,7 @@ const MARK = { chains: "<!--GENERATED:chains-->", wpos: "<!--GENERATED:wpos-->" 
 
 /** Display words for a lane and its model key. An unknown pair throws: a new lane or model gets its words here first. */
 const LABELS = {
-  claude_seat: { haiku: "Claude Haiku (plan)", sonnet: "Claude Sonnet (plan)", opus: "Claude Opus (plan)" },
+  claude_seat: { "": "Claude (plan)", haiku: "Claude Haiku (plan)", sonnet: "Claude Sonnet (plan)", opus: "Claude Opus (plan)" },
   agy_claude: { claude_opus: "Claude Opus (Antigravity allowance)", claude_sonnet: "Claude Sonnet (Antigravity allowance)" },
   agy_gemini: { neon_xhigh: "Gemini 4 Neon XHigh (Antigravity)", neon_high: "Gemini 4 Neon High (Antigravity)", carbon: "Gemini 4 Carbon (Antigravity)", hydrogen: "Gemini 4 Hydrogen (Antigravity)" },
   codex_seat: { "": "GPT via Codex" },
@@ -108,7 +108,23 @@ export function wposChains(wpos) {
     const on = switchOn(kind.lanes, own, backup);
     if (on && on.length !== own.length && on.at(-1)?.lane === API) out[`wpos.${name}.switchOn`] = on;
   }
+  const chief = chiefChain(mo);
+  if (chief) out["wpos.chief_session"] = chief;
   return out;
+}
+
+/**
+ * Wren's and Walker's own sessions (West Peek OS modelOrder.json chief_session, read by model-roles.mjs#chiefSeats and
+ * partnerSession.ts): the seats, less her backup seats while her switch is off, then the lanes that draft when no seat
+ * answers. Seat and draft names are West Peek OS's worker keys, mapped back to the plan's lane ids. Null when absent.
+ */
+export function chiefChain(mo) {
+  const cs = mo.chief_session;
+  if (!cs || !Array.isArray(cs.seats)) return null;
+  const byWorker = Object.fromEntries(Object.entries(mo.lanes ?? {}).filter(([, l]) => l && typeof l === "object" && l.worker).map(([id, l]) => [l.worker, id]));
+  const off = new Set(mo.backup?.seats ?? []);
+  const lane = (k) => { const id = byWorker[k]; if (!id) throw new Error(`West Peek OS chief_session names "${k}", which no lane in its modelOrder.json serves`); return { lane: id }; };
+  return [...cs.seats.filter((k) => !off.has(k)).map(lane), ...(cs.draftLanes ?? []).map(lane)];
 }
 
 /** seatOrder.ts#lanesFor with the switch on: backup lanes, in backup order, after the last of `after` in the kind's own lanes. */
@@ -161,6 +177,7 @@ function wposSection(wpos, chains, kindsText) {
     if (kind.second_opinion) cell += `<p class="note">Second opinion: another company's top model checks it before it goes out.</p>`;
     rows.push(`<tr><td><b>${esc(wposKindTitle(name, kind, kindsText, chains))}</b></td><td>${cell}</td></tr>`);
   }
+  if (chainsByKey["wpos.chief_session"]) rows.push(`<tr><td><b>Wren's and Walker's own sessions (the chiefs)</b></td><td>${chainHtml("wpos.chief_session", chainsByKey["wpos.chief_session"], chains)}<p class="note">Their seats run with tools; when no seat answers, the free lanes write a draft from the text alone.</p></td></tr>`);
   const names = listWords(backup.lanes.map((l) => LANE_NAMES[l] ?? l));
   const apiBeforeBackups = (backup.after ?? []).includes(API);
   const intro = `<div class="card"><p>Read from West Peek OS's own chain file (seq23/west-peek-os ${esc(WPOS_FILE)}, commit ${esc(wpos.commit.slice(0, 7))}). Shown as it runs today, with your switch for ${esc(names)} off (its default), so every step is West Peek's own. This section only shows West Peek OS's order; it never changes it.</p>`
