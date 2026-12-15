@@ -193,6 +193,26 @@ describe("replays through the real door: Claude reads first, as Simone, before a
     });
   });
 
+  describe("ROUTING: the first read's decision is what routes new mail; no keyword list decides it", () => {
+    const plain = "Can you look into the Memphis venue list for the spring event?";
+    it("on Simone's own seat the route reaches her run as the first read's decision, with the business", async () => {
+      restore = anthropicStub(seen, () => brief([plain], { to: "emp_relationship", business: "brokerage" }));
+      const r = await handleBossInboundMail(mail({ subject: "venues", body: plain, messageId: "<route-5@mail.gmail.com>" }), claudeEnv(seen));
+      expect(r.outcome).toBe("SIMONE_QUEUED");
+      expect(await simoneContext(r.taskId)).toContain("Your first read routed it to emp_relationship, about brokerage.");
+      expect((await firstReadEvent(r.mailId)).route, "the same decision is logged").toEqual({ to: "emp_relationship", business: "brokerage" });
+    });
+
+    it("HOSTILE: her 12 Sept OpenAI-shares words (which the old keyword rule moved to Monique) are NOT moved by keywords on new mail: the read says simone, Simone's seat gets it", async () => {
+      const hers = "please help me find a seller of $1B+ of OpenAI shares. Route this to whomever should handle this.";
+      restore = anthropicStub(seen, () => brief([hers], { to: "simone", business: "brokerage" }));
+      const r = await handleBossInboundMail(mail({ subject: "shares", body: hers, messageId: "<route-6@mail.gmail.com>" }), claudeEnv(seen));
+      expect(r.outcome).toBe("SIMONE_QUEUED");
+      expect(await row<{ employee_id: string }>(`SELECT employee_id FROM tasks WHERE id = ?`, r.taskId)).toEqual({ employee_id: "emp_chief" });
+      expect(await row(`SELECT 1 AS x FROM audit_log WHERE entity_id = ? AND action = 'handed_off'`, r.mailId)).toBeNull();
+    });
+  });
+
   it("OUTAGE on a reply to a job: the job's door never acts on keywords; the email goes to Simone's seat unread", async () => {
     const job = await insertTask({ title: "Draft the porch party flyer", status: "awaiting_approval", employee_id: "emp_chief" });
     restore = anthropicStub(seen, () => 529);
