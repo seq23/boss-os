@@ -101,8 +101,8 @@ describe("src4 app-store: Apple's free public lookup, a failed or empty read is 
 });
 
 describe("src5, src6 one-tap marks: no writer exists, so a NAMED STOP naming it", () => {
-  it("the GBP post and Valerie's texts name the missing mark", () => {
-    expect(R.MARK_WRITER_MISSING["pnp-gbp-post"]).toMatch(/^NAMED STOP \[MARK_WRITER_MISSING\].*"posted" mark/);
+  it("Valerie's texts name the missing mark; the Business Profile post is hers by hand, never watched (15 Dec 2026)", () => {
+    expect(R.MARK_WRITER_MISSING["pnp-gbp-post"]).toBeUndefined();
     expect(R.MARK_WRITER_MISSING["pnp-valerie-texts"]).toMatch(/^NAMED STOP \[MARK_WRITER_MISSING\].*"sent" mark/);
   });
 });
@@ -134,12 +134,12 @@ describe("collectReads wires all six: every outage ends NOT READ, and a live D1 
   });
   it("everything down: link-prospects, app-store, both marks and kdp are named NOT READ; the guide row still says no channel", async () => {
     const { reads } = await R.collectReads(base());
-    for (const id of ["link-prospects", "app-store", "pnp-gbp-post", "pnp-valerie-texts", "kdp"]) expect(isNotRead(reads[id]), id).toBe(true);
+    for (const id of ["link-prospects", "app-store", "pnp-valerie-texts", "kdp"]) expect(isNotRead(reads[id]), id).toBe(true);
     expect(reads["link-prospects"].error).toContain("KEY_MISSING");
     expect(reads["app-store"].error).toContain("APP_STORE_UNREAD");
     expect(reads.kdp.error).toContain("KDP_SIGNIN_NEEDED");
     expect(reads["guide-pinterest-rss"]).toMatchObject({ rows: 0, channel: "none" });
-    for (const id of ["link-prospects", "app-store", "guide-pinterest-rss", "pnp-gbp-post", "pnp-valerie-texts", "kdp"]) expect(reads[id].error ?? "").not.toBe("no reader");
+    for (const id of ["link-prospects", "app-store", "guide-pinterest-rss", "pnp-valerie-texts", "kdp"]) expect(reads[id].error ?? "").not.toBe("no reader");
   });
   it("the link-prospects read goes through the Scorecard's D1 path on db boss-os", async () => {
     const urls: string[] = [];

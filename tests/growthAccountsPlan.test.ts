@@ -108,3 +108,15 @@ describe("Noelle's page shows her accounts", () => {
     expect(src.match(/<HerAccounts \/>/g)?.length).toBe(1);
   });
 });
+
+describe("Google Business Profile is hers by hand (her ruling 15 Dec 2026: \"drop google business profile postings ill do them from her account\")", () => {
+  it("the plan row says no agent posts, and Noelle's weekly watch has no Business Profile item", async () => {
+    const rows = (ACCOUNTS_PLAN as any).active;
+    const gbp = rows.filter((r: any) => (r.channels ?? []).includes("google-business-profile"));
+    expect(gbp.length).toBe(1);
+    expect(gbp[0].posts).toMatch(/never by an agent/);
+    expect(gbp[0].keeps).not.toMatch(/noelle|runs by itself/i);
+    const noelle = readFileSync(new URL("../src/shared/boss/growth/noelle.mjs", import.meta.url), "utf8");
+    expect(noelle).not.toMatch(/Google Business Profile|gbp/i);
+  });
+});

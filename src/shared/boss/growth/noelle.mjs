@@ -117,7 +117,6 @@ export const READ_SOURCES = Object.freeze([
   { id: "wpp-llm-query-intelligence", businesses: ["wpp-llm"], what: "WPP-llm query intelligence" },
   { id: "guide-pinterest-rss", businesses: ["industry-guides"], what: "the guide sites' Pinterest RSS" },
   { id: "guide-leads", businesses: ["industry-guides"], what: "each guide site's lead_source count (G20)" },
-  { id: "pnp-gbp-post", businesses: ["porch-and-party"], what: "the P&P Google Business Profile post" },
   { id: "pnp-valerie-texts", businesses: ["porch-and-party"], what: "Valerie's texts to past requesters" },
   { id: "pnp-photo-ask", businesses: ["porch-and-party"], what: "pnp-photo-ask's result (she never asks herself, G2)" },
   { id: "pnp-season-bookings", businesses: ["porch-and-party"], what: "bookings this season" },
