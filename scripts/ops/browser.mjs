@@ -65,6 +65,7 @@
  */
 
 import { fileURLToPath } from "node:url";
+import { readFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const COMMAND = args[0] && !args[0].startsWith("--") ? args[0] : "doctor";
@@ -132,18 +133,45 @@ export function lateness(due, now = new Date()) {
   return minutes >= 30 ? minutes : null;
 }
 
-export async function openProfile(name, { headed = false, ...options } = {}) {
+/** Profiles that hold an agent's Google sign-in (agentBrowser.json). Google revokes a session the moment a
+ * headless Chrome opens it (15 Dec 2026: Simone signed in at 19:49, the headless check at 19:50 got a forced
+ * sign-in and SID was gone), so these always run as a real, headed Chrome that is minimized at once (macOS pulls
+ * a window placed off-screen back into view; minimized pages still load and screenshot, tested 15 Dec 2026). */
+export function agentProfiles() {
+  const cfg = JSON.parse(readFileSync(new URL("../../src/shared/boss/agentBrowser.json", import.meta.url), "utf8"));
+  return new Set(Object.values(cfg.agents ?? {}).map((a) => a.profile).filter(Boolean));
+}
+export function hiddenWindow(name, { headed = false } = {}, agents = agentProfiles()) {
+  return !headed && agents.has(name);
+}
+export function launchOptions(name, { headed = false, ...options } = {}, agents = agentProfiles()) {
+  return {
+    channel: "chrome",
+    headless: !(headed || hiddenWindow(name, { headed }, agents)),
+    viewport: { width: 1440, height: 900 },
+    ...options,
+  };
+}
+async function minimize(page) {
+  try {
+    const s = await page.context().newCDPSession(page);
+    const { windowId } = await s.send("Browser.getWindowForTarget");
+    await s.send("Browser.setWindowBounds", { windowId, bounds: { windowState: "minimized" } });
+    await s.detach();
+  } catch { /* a page that closed first has no window to hide */ }
+}
+
+export async function openProfile(name, opts = {}) {
   const dir = profilePath(name);
   if (!dir) throw new Error(`"${name}" is not a usable profile name (letters, digits, dash, underscore)`);
   const { mkdir } = await import("node:fs/promises");
   await mkdir(dir, { recursive: true });
   const { chromium } = await import("playwright");
-  const context = await chromium.launchPersistentContext(dir, {
-    channel: "chrome",
-    headless: !headed,
-    viewport: { width: 1440, height: 900 },
-    ...options,
-  });
+  const context = await chromium.launchPersistentContext(dir, launchOptions(name, opts));
+  if (hiddenWindow(name, opts)) {
+    context.on("page", minimize);
+    await Promise.all(context.pages().map(minimize));
+  }
   return { context, dir };
 }
 
