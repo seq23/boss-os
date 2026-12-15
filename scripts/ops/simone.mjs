@@ -121,8 +121,8 @@ export function completedTools(log) {
  */
 export const SIMONE_TOOLS = Object.freeze(["Bash", "WebSearch"]);
 
-export function childEnvironment(env, home, settings, promptFile) {
-  return {
+export function childEnvironment(env, home, settings, promptFile, { credit = false } = {}) {
+  const base = {
     HOME: home,
     USER: env.USER ?? "",
     PATH: "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
@@ -135,6 +135,11 @@ export function childEnvironment(env, home, settings, promptFile) {
     AI_RUN_NO_CLAUDE_FALLBACK: "1",
     AI_RUN_CLAUDE_ARGS: `--permission-mode dontAsk --setting-sources= --settings ${settings} --strict-mcp-config --tools ${SIMONE_TOOLS.join(",")} --max-turns ${SIMONE_RUN_TURNS} --output-format stream-json --verbose --append-system-prompt-file ${promptFile}`,
   };
+  if (!credit) return base;
+  // Her last step (her ruling 14 Dec 2026: "claude agy cdx gemini free cloudflare openrouter claude api"): the same walls
+  // on the capped Claude API, reached only after her walk of every plan and free lane failed. ai-run admits this caller.
+  const { AI_RUN_NO_CREDIT: _noCredit, ...walls } = base;
+  return { ...walls, AI_RUN_CREDIT_NOW: "1", AI_RUN_CALLER: "simone-api" };
 }
 
 const namedStop = (text) => String(text ?? "").match(/^\s*NAMED STOP \[([A-Z0-9_]{1,50})\]/m)?.[1] ?? null;
@@ -350,7 +355,7 @@ export async function simoneMemory(home) {
 }
 
 async function runAgent(call, prompt, api, lane = "claude_seat", model = null) {
-  if (!["claude_seat", "agy_claude", "agy_gemini", "codex_seat", ...FREE_LANES].includes(lane)) return stoppedRun("LANE_UNKNOWN");
+  if (!["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "claude_api", ...FREE_LANES].includes(lane)) return stoppedRun("LANE_UNKNOWN");
   const provider = lane === "codex_seat" ? "codex" : lane.startsWith("agy_") ? "agy" : "claude";
   const home = homedir();
   const simoneHome = join(home, "Work", "simone");
@@ -393,7 +398,7 @@ async function runAgent(call, prompt, api, lane = "claude_seat", model = null) {
     const result = await runAs("chief.simone", {
       prompt: context,
       cwd: work, out: sessionLog, timeoutMin: 60,
-      env: childEnvironment(process.env, home, settings, promptFile),
+      env: childEnvironment(process.env, home, settings, promptFile, { credit: lane === "claude_api" }),
     });
     const log = await readFile(sessionLog, "utf8");
     const stop = launcherStop({ ...result, log });
