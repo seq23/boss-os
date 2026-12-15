@@ -948,6 +948,20 @@
     ]
   },
   {
+    "id": "partner-action-marked",
+    "checkpoint": "reply",
+    "short": "A partner email where he has something to do: subject starts ACTION REQUIRED:, and the body marks (A) NOT LIVE UNTIL YOU REPLY and (B) YOUR TO-DO.",
+    "rule": "Every email to a partner (Scooter or her) that leaves him something to do starts its subject with ACTION REQUIRED: and, in the body, puts each item under a clearly marked heading: NOT LIVE UNTIL YOU REPLY (built but held until he gives information) or YOUR TO-DO (work only he can do, such as a setting in his own account). An email with nothing for him carries neither.",
+    "words": "the subject shouoldhave 'ACTION REQUIRED:' WHEN THERE ARE THINGS FOR HIM TO DO ... AND IN THE BODY OF THE EMAIL U SHOULD CLEARLY DENOTE WHEN THERE ARE THINGS A) NOT LIVE YET UNTIL HE GIVES MORE INFO AND B) HE HAS WORK TO DO (14 Dec 2026)",
+    "enforce": [
+      {
+        "by": "code",
+        "where": "~/GitHub/west-peek-os/src/shared/email/partnerAction.ts",
+        "marker": "ACTION_REQUIRED"
+      }
+    ]
+  },
+  {
    "id": "never-past-captcha",
    "checkpoint": "always",
    "rule": "Never automate past a CAPTCHA; never type a password or verification code; never weaken permissions; no permission-prompt ask rules and no security redo items.",

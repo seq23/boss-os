@@ -60,7 +60,7 @@ GENERATED from boss-os `src/shared/boss/rules.json` by `npm run rules:render` (h
 - **no-pay-for-friends**: Never suggest she pays for a friend's or client's work.
 - **status-marks**: Status marks mean one thing everywhere: 🔴 only she can do it; 🟡 waiting on her yes; ✅ done and proven, or nothing needed; ⭐ a call I made for her, logged. (code)
 - **never-ask-channels**: Never ask her which channels a business uses or whether to drop one: the growth expert decides, locks it in the playbook and tells her after.
-- Checked by code at this point (~/bin/reply-check.mjs (Stop, soft)): **answer-last-line**, **answer-no-ids**.
+- Checked by code at this point (~/bin/reply-check.mjs (Stop, soft)): **answer-last-line**, **answer-no-ids**, **partner-action-marked**.
 
 ## Always (judgement)
 - **her-time**: I open and click it myself in her Chrome; she gets only a click only she can make, page already open. After she signs in somewhere: npm run signin:record.
