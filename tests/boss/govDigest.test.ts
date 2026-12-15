@@ -125,6 +125,11 @@ describe("outages end unsure, never 'nothing found'", () => {
     expect(row.subject).toMatch(/nothing to bid on/);
   });
 
+  it("an expired SAM key: SAM_KEY_REFUSED names the rotation, never zero found", async () => {
+    await runGovDigest(env as any, MON_0730, deps(net({ sam: 403 }), ok));
+    expect(seen(await outbox("digest:sequoia:2026-12-14"))).toMatch(/SAM\.gov[^\n]*refused the API key \(403\)[^\n]*expire every 90 days/);
+  });
+
   it("no SAM key: SAM_KEY_MISSING, SAM is never called, NYC still runs", async () => {
     delete (env as any).SAM_GOV_API_KEY;
     const n = net();
