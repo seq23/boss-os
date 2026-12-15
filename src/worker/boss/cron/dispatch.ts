@@ -233,6 +233,32 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
   return out;
 }
 
+// ─── A container job started by hand ────────────────────────────────────────────
+
+/**
+ * Start one container job NOW, on its own slot row, so its run reports like a scheduled one (her ask 15 Dec 2026: every
+ * moved job gets a real first run read before its Mac copy is switched off, not a day's wait). Only a job that has a
+ * container row in the reviewed Schedule can start; the key is the current Central minute, so a second press in the same
+ * minute is `already`, and a job still running answers 409 from the runner and is refused by name. The row is the clock's
+ * own table: a forged job id changes nothing, and a start the runner did not accept is never recorded as accepted.
+ */
+export async function startByHand(env: Env, job: string, now = Date.now()): Promise<{ ok: boolean; key: string; detail: string }> {
+  const row = (schedule.rows as Array<{ id: string; trigger?: { event?: string } }>).find((r) => r.id === job);
+  const event = row?.trigger?.event ?? "";
+  if (!row || !isContainerEvent(event)) return { ok: false, key: "", detail: `NAMED STOP [NOT_A_CONTAINER_JOB] "${job.slice(0, 60)}" has no container row in the Schedule` };
+  const day = formatIn(now, { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/(\d+)\/(\d+)\/(\d+)/, "$3-$1-$2");
+  const hm = formatIn(now, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const key = `${job}:${day}:${hm}`;
+  const slot: Slot = { id: job, event, due_at: now, key };
+  if (!(await claim(env, slot, now))) return { ok: false, key, detail: "NAMED WAIT [ALREADY_STARTED] this minute's slot for the job is already taken; wait a minute and press again" };
+  const result = await startOnRunner(slot, env.JOBS_RUNNER, now);
+  await env.DB.prepare(
+    `UPDATE cloud_job_dispatches SET status = ?, detail = ?, dispatched_at = ?, retry_until = NULL, retry_after = NULL
+     WHERE key = ? AND status = 'claimed' AND claimed_at = ?`,
+  ).bind(result.status, `by hand: ${result.detail}`.slice(0, 300), result.status === "accepted" ? now : null, key, now).run();
+  return { ok: result.status === "accepted", key, detail: result.detail };
+}
+
 // ─── Did the accepted slot run? ─────────────────────────────────────────────────────────────
 
 /**

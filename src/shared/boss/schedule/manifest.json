@@ -5169,9 +5169,9 @@
         },
         "command": "bash scripts/ops/duty-run.sh business-loop-wkys.mjs --only-if-due -- node scripts/ops/business-loop-wkys.mjs",
         "secrets": [
-          "DAILYSTORY_SUPABASE_URL",
+          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -5223,9 +5223,9 @@
         },
         "command": "bash scripts/ops/duty-run.sh business-loop-time-2-read.mjs --only-if-due -- node scripts/ops/business-loop-time-2-read.mjs",
         "secrets": [
-          "DAILYSTORY_SUPABASE_URL",
+          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -5277,9 +5277,9 @@
         },
         "command": "bash scripts/ops/duty-run.sh business-loop-industry-guides.mjs --only-if-due -- node scripts/ops/business-loop-industry-guides.mjs",
         "secrets": [
-          "DAILYSTORY_SUPABASE_URL",
+          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -5331,9 +5331,9 @@
         },
         "command": "bash scripts/ops/duty-run.sh business-loop-youtube.mjs --only-if-due -- node scripts/ops/business-loop-youtube.mjs",
         "secrets": [
-          "DAILYSTORY_SUPABASE_URL",
+          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -5385,9 +5385,9 @@
         },
         "command": "bash scripts/ops/duty-run.sh business-loop-kdp.mjs --only-if-due -- node scripts/ops/business-loop-kdp.mjs",
         "secrets": [
-          "DAILYSTORY_SUPABASE_URL",
+          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -6229,9 +6229,9 @@
         ],
         "command": "npm run --silent scorecard:monday",
         "secrets": [
-          "DAILYSTORY_SUPABASE_URL",
+          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
