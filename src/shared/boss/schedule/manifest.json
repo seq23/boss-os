@@ -5081,8 +5081,8 @@
     },
     {
       "id": "local-jobs",
-      "name": "West Peek OS Mac jobs",
-      "what": "Runs West Peek OS's jobs that need the Mac (Porter's site builds, partner sessions) at any hour the Mac is on, 07:00-10:00 included: the Mac's quiet hours do not apply to West Peek OS work (her ruling 14 Dec 2026; mac-window's round-the-clock list names it).",
+      "name": "West Peek OS Mac jobs (fallback)",
+      "what": "Runs West Peek OS's Mac-only jobs, and Porter's site builds or partner sessions only after one waited 30 minutes for the GitHub runner (local-jobs-github, 14 Dec 2026), at any hour the Mac is on, 07:00-10:00 included: the Mac's quiet hours do not apply to West Peek OS work (her ruling 14 Dec 2026; mac-window's round-the-clock list names it).",
       "business": "west-peek-ventures",
       "brand": "West Peek OS",
       "system": "mac",
@@ -9336,6 +9336,30 @@
       "output": {
         "floor": 0,
         "reason": "Acts only when there is something to act on; Kendra sets a floor once it prints an OUTPUT line."
+      }
+    },
+    {
+      "id": "local-jobs-github",
+      "name": "West Peek OS jobs on GitHub",
+      "what": "West Peek OS: claims Porter's site builds and partner sessions every five minutes on a GitHub runner, on West Peek's plan token; the Mac is the fallback (14 Dec 2026, \"go github\").",
+      "business": "west-peek-ventures",
+      "brand": "West Peek OS",
+      "system": "github",
+      "slots": [
+        "every 5m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "west-peek-os",
+        "file": ".github/workflows/local-jobs-runner.yml",
+        "crons": [
+          "*/5 * * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Acts only when a job is queued; most runs find none."
       }
     },
     {

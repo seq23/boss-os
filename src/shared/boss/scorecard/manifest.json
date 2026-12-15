@@ -2793,6 +2793,10 @@
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
     },
+    "local-jobs-github": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
     "disk-sweep": {
       "kind": "system",
       "why": "Keeps the system running or checks it; it has no customer result of its own."
