@@ -207,7 +207,7 @@ RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
 step plan "$WORK" "$MAX_TURNS" || stopped NO_PLAN "NAMED STOP [NO_PLAN] her day could not be planned; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
 # THE AGENTS' ORDER (her ask 9 Dec 2026: "now they should have claude first , agy second and codex 3rd"): ai-run walks
 # chains.json's `agents` kind, the one order Simone shares: Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini
-# 4 Neon XHigh -> Codex; never a free lane, never the Claude API. Each hand-off is ai-run's own logged named stop. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
+# 4 Neon XHigh -> Codex; never the Claude API. A free lane cannot act, so it only drafts when all four are out (below). Each hand-off is ai-run's own logged named stop. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
 # walls around agy, her Codex profile, each probed before it starts; her commands never see the API key.
 LANES="$REPO/scripts/ops/lib/noelle-lane"
 KICK="Do the session named at the end of your system prompt (THIS SESSION), using the owner notes, handoff, latest note and that session's playbook. Rewrite the handoff when you end."
@@ -229,7 +229,10 @@ for _ in $(seq 1 20); do
   # Her transcript: finish lists each refused call from it (DENIED lines) for the run's line and the retry.
   claude_transcript "$SID" > "$KEEP/$SESS/transcript.path"
   say "=== session $SESS (first lane Claude $MODEL) exited rc=$RC ==="
-  case "$RC" in 75|76) say "every lane of her model plan is out; the rest of today's sessions wait"; break ;; esac
+  # THE FREE DRAFT (her ask 14 Dec 2026, every job gets a free fallback): the lanes that can act are out, so ONE free
+  # read writes this session's drafts and plan as text beside it, pointed at from her handoff. Nothing is done or sent;
+  # the day still ends ALL_LANES_OUT.
+  case "$RC" in 75|76) say "every lane that can act is out; a free model drafts this session's plan, the rest of today's sessions wait"; step free-draft "$WORK" "$SESS" || say "the free draft was not written"; break ;; esac
 done
 COMBINED="$(local_step combine "$WORK")" || stopped NO_COMBINE "NAMED STOP [NO_COMBINE] her sessions could not be judged together; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
 # RECIPES_CHANGED only when her session really changed plays/recipes.md (the #622 Outcome reads recipes.log, which every

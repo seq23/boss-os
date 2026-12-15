@@ -853,6 +853,14 @@ async function main() {
     if (!r.ok) process.exitCode = r.final ? 6 : 5;
     return;
   }
+  if (cmd === "free-draft" && a && /^[A-Za-z0-9_-]+$/.test(b ?? "") && !c) {
+    const { writeFreeDraft } = await import("./lib/noelle-free-draft.mjs");
+    const { freeRead } = await import("./free-read.mjs");
+    const r = await writeFreeDraft({ sessDir: join(keepDir(a), b), handoffPath: join(HOME_DIR(), "HANDOFF.md"), day: dayOf(Date.now()), read: freeRead });
+    console.log(r.line);
+    process.exitCode = r.code;
+    return;
+  }
   if (cmd === "control") return cmdControl(a);
   if (cmd === "reply-draft" && a && !b) return cmdReplyDraft(a);
   if (cmd === "threads-post" && !a) return cmdThreadsPost();
