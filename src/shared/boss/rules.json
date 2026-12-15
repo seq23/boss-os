@@ -657,7 +657,8 @@
   {
    "id": "public-repos",
    "checkpoint": "merge",
-   "rule": "Every repo is public: no secrets, owner emails, LP names or deal terms.",
+   "rule": "Every repo is public: no secrets, owner emails, LP names or deal terms. Except, by her ruling (14 Dec 2026): her two developer addresses may be in repos.",
+   "words": "i dont fucking care if my emails are in the repo (14 Dec 2026)",
    "enforce": [
     {
      "by": "model"
@@ -735,6 +736,32 @@
    "enforce": [
     {
      "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "stuck-alarm",
+   "checkpoint": "always",
+   "rule": "Anything stuck in West Peek OS emails the developer (her two addresses) once per block, subject starting \"🔴 STUCK — NEEDS YOU:\" with a red banner; a refusal that cannot change on a retry blocks on the first try.",
+   "words": "if something is stuck we should get an email (well me the developer should get an emaiL); it should have a subj line that its glaring and obvious and there should be red (14 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/west-peek-os/src/shared/work/stuckAlarm.ts",
+     "marker": "STUCK_SUBJECT_PREFIX"
+    }
+   ]
+  },
+  {
+   "id": "chief-is-the-tail",
+   "checkpoint": "always",
+   "rule": "The whole OS rings the chief of staff: every blocked card and failed job goes to Wren (Scooter's own work to Walker) as a full turn that routes the fix to Porter or does it, clears the friction and checks daily until done; the partner tail is superfluous.",
+   "words": "the full agent chief of staff should receive the email and route it to porter and watch that it is fixed and act as an internal tail on the job; i want the entire ffucing westpeek OS to ring their doorbell and be on tehri radar and they should be on call for antyhing and everythign and be checking (14 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/west-peek-os/src/worker/services/workSweep.ts",
+     "marker": "export async function ringChiefs"
     }
    ]
   },
