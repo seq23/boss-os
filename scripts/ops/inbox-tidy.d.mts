@@ -25,7 +25,8 @@ export function decideThread(t: any, stats: Map<string, any>, now?: number): { k
 export function refreshModel(access: string, opts: Record<string, unknown>): Promise<{ inboxIds: string[]; reads: number; behind: number }>;
 export function labelThreads(offered: any[], opts?: { read?: (input: any, env?: any) => Promise<any> }): Promise<Map<string, string>>;
 export function planRun(opts: Record<string, unknown>): any;
-export function capArchive(offered: any[], labels: Map<string, string>, inboxCount: number): any[];
+export function capArchive(offered: any[], labels: Map<string, string>, inboxCount: number, opts?: { enforce?: boolean }): any[];
+export function overShare(n: number, inboxCount: number): boolean;
 export function run(opts?: Record<string, any>): Promise<{ mode: string; archive: any[]; archived: number; kept: Record<string, number>; unknown: number; behind: number; census: string }>;
 export function undo(day: string, opts?: Record<string, any>): Promise<{ restored: number; skipped: number }>;
 /** The run's census: `OUTPUT 1 inbox cleaned out` for a live run that left only what she reads, else 0 with a named NOTE. */
