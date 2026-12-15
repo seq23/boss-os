@@ -5082,7 +5082,7 @@
     {
       "id": "local-jobs",
       "name": "West Peek OS Mac jobs",
-      "what": "Runs West Peek OS's jobs that need the Mac (Porter's site builds, partner sessions), 10:00-21:59 only; a job queued at night waits for the first tick after 10:00.",
+      "what": "Runs West Peek OS's jobs that need the Mac (Porter's site builds, partner sessions) at any hour the Mac is on, 07:00-10:00 included: the Mac's quiet hours do not apply to West Peek OS work (her ruling 14 Dec 2026; mac-window's round-the-clock list names it).",
       "business": "west-peek-ventures",
       "brand": "West Peek OS",
       "system": "mac",
