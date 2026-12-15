@@ -2,6 +2,7 @@
  * later by our own headless check). Agent profiles therefore always open headed, placed off-screen; other
  * profiles keep headless unless the caller asks for a window. No automation-hiding flag is ever added. */
 import { describe, expect, it } from "vitest";
+// @ts-ignore: a plain .mjs script with no type file
 import { launchOptions, agentProfiles, hiddenWindow } from "../scripts/ops/browser.mjs";
 
 describe("agent profiles never run headless", () => {
