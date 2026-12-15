@@ -182,7 +182,7 @@
   {
    "id": "her-time",
    "checkpoint": "always",
-   "rule": "I open and click it myself in her Chrome; she gets only a click only she can make, page already open. After she signs in somewhere: npm run signin:record.",
+   "rule": "I open and click it myself in her Chrome; she gets only a click only she can make, page already open. A key, app or permission she grants is asked for once with the full set it will ever need (every repo, every scope the work could use), never piecemeal. After she signs in somewhere: npm run signin:record.",
    "enforce": [
     {
      "by": "model"
