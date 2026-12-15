@@ -4,7 +4,7 @@
  *
  * - SAM.gov Opportunities API v2 (docs read 12 Dec 2026: open.gsa.gov/api/get-opportunities-public-api):
  *   postedFrom/postedTo MM/dd/yyyy, limit up to 1000, ptype o,k,p,r. At most SAM_DAILY_CALLS calls a
- *   day, counted in gov_feed_calls BEFORE each call. No key in the Worker = SAM_KEY_MISSING.
+ *   day, counted in gov_feed_calls BEFORE each call. No key in the Worker = SAM_KEY_MISSING; a refused key (401/403, they expire every 90 days) = SAM_KEY_REFUSED.
  * - NYC City Record Online (Socrata dg92-zbpx, columns read 12 Dec 2026): Procurement solicitations
  *   posted in the last 7 days with a due date ahead.
  * - USAspending spending_by_award (api_contracts v2, read 12 Dec 2026): price evidence per card.
@@ -114,6 +114,8 @@ export async function readSam(now: number, deps: SamDeps, fetchImpl: Fetch = fet
     let body: any;
     try {
       const r = await fetchImpl(`${SAM_SEARCH}?${q}`, { headers: { accept: "application/json" } });
+      // SAM.gov public keys expire every 90 days (its terms): a refused key is a rotation, said so by name.
+      if (r.status === 401 || r.status === 403) return { state: { source: "sam", read: false, items: 0, stop: "SAM_KEY_REFUSED", why: `SAM.gov refused the API key (${r.status}); keys expire every 90 days, so make a new one on the SAM.gov account page and save it to the vault as SAM_GOV_API_KEY` }, items: [] };
       if (!r.ok) return { state: { source: "sam", read: false, items: 0, stop: "SAM_UNREAD", why: `SAM.gov answered ${r.status}` }, items: [] };
       body = await r.json();
     } catch (err) {
