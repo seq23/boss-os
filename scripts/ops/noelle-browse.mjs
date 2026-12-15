@@ -31,6 +31,7 @@ import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { REPOS } from "./lib/noelle-reads.mjs";
 import { fencePageText } from "./lib/page-fence.mjs";
+import { launchRepaired } from "./lib/playwright-repair.mjs";
 
 export const BROWSE_MAX = 60;
 export const SCROLL_MAX = 20;
@@ -153,7 +154,7 @@ export async function browse(args, deps = {}) {
   let browser = null;
   let refused = null; // the first refusal seen while the page loads
   try {
-    browser = await chromium.launch({ headless: true });
+    browser = await launchRepaired(chromium, { headless: true }, deps.installBrowser ? { install: deps.installBrowser } : {});
     const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block", permissions: [], viewport: { width: 1280, height: 900 } });
     let page = null;
     context.on("page", (p) => { if (page && p !== page) p.close().catch(() => {}); });

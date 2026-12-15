@@ -33,6 +33,8 @@ export function listenForSimoneTools(
     createResearch?: (input: { ownerText: string; searchLog: string | null; hasCredential: (text: string) => boolean }) => {
       handle: (tool: string, task: unknown) => Promise<Record<string, unknown>>;
     };
+    /** Replaces the full-powered helper (tests): Simone's own task words in, an answer out. */
+    runHelper?: (input: { task: string; asker: string }) => Promise<Record<string, unknown>>;
     /** Replaces Simone's browser (tests). */
     createBrowser?: (input: { ownerText: string; searchLog: string | null; hasCredential: (text: string) => boolean }) => {
       handle: (task: unknown) => Promise<Record<string, unknown>>;

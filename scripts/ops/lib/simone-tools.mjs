@@ -11,6 +11,7 @@ import { askClaudeJson } from "./duty-kit.mjs";
 import { carriesSecretLine } from "../../../src/shared/boss/service/secretLines.mjs";
 import { createSimoneBrowser } from "./simone-browser.mjs";
 import { RESEARCH_TOOLS, createSimoneResearch } from "./simone-research.mjs";
+import { HELPER_TIMEOUT_MS, runHelper } from "./helper.mjs";
 
 const PERSONAL_READS = {
   read_personal_mail: {
@@ -107,7 +108,8 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
   const server = createServer({ allowHalfOpen: true }, (client) => {
     let input = "";
     client.setEncoding("utf8");
-    client.setTimeout(120_000, () => client.destroy());
+    // The full-powered helper works for up to HELPER_TIMEOUT_MS; every other tool answers inside two minutes.
+    client.setTimeout(HELPER_TIMEOUT_MS + 60_000, () => client.destroy());
     client.on("error", () => client.destroy());
     client.on("data", (chunk) => {
       input += chunk;
@@ -133,6 +135,10 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
           // One line per page step, the host only (never a path, query or page text), so a run's browsing can be read back.
           const host = (() => { try { return new URL(result.url).host; } catch { return "-"; } })();
           if (browseLog) await appendFile(browseLog, `${new Date().toISOString()} ${result.ok ? "ok" : result.stop ?? result.code} ${host}\n`).catch(() => {});
+        }
+        if (result.ok && tool === "helper") {
+          // Only Simone's own task words reach the helper (never the mail or page text she read): helper.mjs.
+          result = await (options.runHelper ?? runHelper)({ task: typeof task === "string" ? task : JSON.stringify(task ?? ""), asker: "Simone" });
         }
         if (result.ok && RESEARCH_TOOLS.includes(tool)) {
           result = await research.handle(tool, task);

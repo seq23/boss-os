@@ -42,6 +42,9 @@ export { PNP_STUDIO_ORIGIN, PNP_STUDIO_HOST, pnpStudioProblem, callPnpStudio };
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 export const MAX_REQUESTS = 300;
 export const WEB_MAX = 30;
+/** The full-powered helper (lib/helper.mjs): at most this many tasks a run, each up to 40 minutes. */
+export const HELPER_MAX = 3;
+export const HELPER_VERB_TIMEOUT_MS = 45 * 60_000;
 export const FILE_MAX = 200_000;
 export const LINE_MAX = 2_000_000; // a request with two 200 KB files in base64 fits
 
@@ -75,6 +78,10 @@ export const VERBS = Object.freeze({
   "pnp-studio": { n: [2, 3], via: "pnp-studio" },
   // Her signed-in accounts (9 Dec 2026): web <account> <steps file>; noelle-web.mjs, her own profile, every hard stop.
   web: { n: [2], files: [1], via: "web" },
+  // The full-powered helper (14 Dec 2026, "go build the full-powered helpers now"): helper <task file>, her own task words
+  // only; lib/helper.mjs runs a guarded seat with a shell, code, gh/land, any page and a Playwright browser. Plain node:
+  // the helper reaches keys only through vault:run itself.
+  helper: { n: [1], files: [0], via: "helper" },
 });
 
 export const USAGE = `usage: noelle-tool ${Object.keys(VERBS).filter((v) => v !== "land-after").join("|")} …  ·  land-after <pr> --task noelle-<job> --repo seq23/<repo>`;
@@ -174,6 +181,7 @@ export function spawnVerb(cmd, args, { cwd, env, timeout = 15 * 60_000 }) {
 /** What a noelle or github verb runs, as [cmd, argv, cwd]: node under the vault, argv only. Pure, so the tests read it. */
 export function plan(verb, args, { repo = REPO } = {}) {
   if (VERBS[verb].via === "browse") return ["node", ["scripts/ops/noelle-browse.mjs", ...args], repo];
+  if (VERBS[verb].via === "helper") return ["node", ["scripts/ops/lib/helper.mjs", "run", ...args, "Noelle"], repo];
   if (VERBS[verb].via === "web") return ["node", ["scripts/ops/noelle-web.mjs", ...args], repo];
   if (VERBS[verb].via === "pnp-studio") return ["npm", ["run", "--silent", "vault:run", "--", "node", "scripts/ops/noelle-pnp-studio.mjs", ...args], repo];
   const file = VERBS[verb].via === "github" ? "scripts/ops/noelle-github.mjs" : "scripts/ops/noelle.mjs";
@@ -201,6 +209,9 @@ export async function handle(raw, deps) {
   }
   if (verb === "web" && deps.count("web") >= WEB_MAX) {
     return { code: 2, out: stopLine("WEB_CAP", `${WEB_MAX} signed-in browser runs is the most in one run; write the rest into your handoff`) };
+  }
+  if (verb === "helper" && deps.count("helper") >= HELPER_MAX) {
+    return { code: 2, out: stopLine("HELPER_CAP", `${HELPER_MAX} helper tasks is the most in one run; write the rest into your handoff`) };
   }
   if (verb === "browse" && deps.count("browse") >= BROWSE_MAX) {
     return { code: 2, out: stopLine("BROWSE_CAP", `${BROWSE_MAX} pages is the most you browse in one run; write the rest into your handoff`) };
@@ -230,7 +241,7 @@ export async function handle(raw, deps) {
     // Where her source sits decides whether a free lane may read it, proven here (outside her sandbox) from the path
     // she named and the bytes she sent; noelle.mjs reads anything but "open" as private (fail closed).
     const lane = spec.lane ? (deps.sourceLane ?? sourceLane)({ business: given[1], path: given[3], content: Buffer.from(req.files["3"], "base64") }) : null;
-    return await deps.run(cmd, argv, { cwd, fileRoots: box, ...(lane ? { sourceLane: lane.lane } : {}), ...(receipt.version ? { playbook: receipt.version } : {}) });
+    return await deps.run(cmd, argv, { cwd, fileRoots: box, ...(spec.via === "helper" ? { timeout: HELPER_VERB_TIMEOUT_MS } : {}), ...(lane ? { sourceLane: lane.lane } : {}), ...(receipt.version ? { playbook: receipt.version } : {}) });
   } finally {
     if (box) rmSync(box, { recursive: true, force: true });
   }
@@ -257,7 +268,7 @@ export function serve(sock, env = process.env) {
   const logFile = env.NOELLE_BROKER_LOG ?? join(homedir(), "Library", "Logs", "noelle", "broker.log");
   const counts = new Map();
   let cached = null;
-  const run = (cmd, args, { cwd, fileRoots, sourceLane: lane, playbook }) => spawnVerb(cmd, args, { cwd, env: cleanEnv(env, { ...(fileRoots ? { NOELLE_FILE_ROOTS: fileRoots } : {}), ...(lane ? { NOELLE_SOURCE_LANE: lane } : {}), ...(playbook ? { NOELLE_PLAYBOOK: playbook } : {}) }) });
+  const run = (cmd, args, { cwd, fileRoots, sourceLane: lane, playbook, timeout }) => spawnVerb(cmd, args, { cwd, ...(timeout ? { timeout } : {}), env: cleanEnv(env, { ...(fileRoots ? { NOELLE_FILE_ROOTS: fileRoots } : {}), ...(lane ? { NOELLE_SOURCE_LANE: lane } : {}), ...(playbook ? { NOELLE_PLAYBOOK: playbook } : {}) }) });
   const guardDir = env.NOELLE_GUARD_DIR ?? join(homedir(), ".boss-os", "noelle", "guard");
   const deps = {
     inbox, repo: REPO, home: env.HOME ?? homedir(), run, issued: () => readIssued(guardDir),

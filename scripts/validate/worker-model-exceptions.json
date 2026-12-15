@@ -13,7 +13,7 @@
     ]
   },
   "scripts/ops/boss-mail-tail-run.sh": {
-    "reason": "Monique tail: owner kept Steps 1\u20134 as built. This tool session carries out owner assignments.",
+    "reason": "Monique tail: owner kept Steps 1–4 as built. This tool session carries out owner assignments.",
     "edges": [
       "command $CLAUDE",
       "command $CLAUDE"
@@ -69,6 +69,13 @@
       "command claude"
     ]
   },
+  "scripts/ops/lib/helper.mjs": {
+    "reason": "The full-powered helper for Simone and Noelle (owner, 14 Dec 2026: \"go build the full-powered helpers now\"): a tool loop with a shell, files, web and a browser, behind ~/bin/command-guard.mjs; a completion on a free reader cannot do the work. Claude seat first, Codex as the backup seat.",
+    "edges": [
+      "command claude",
+      "command codex"
+    ]
+  },
   "scripts/ops/lib/simone-tools.mjs": {
     "reason": "Simone's tools: boss-os #582.",
     "edges": [
@@ -82,7 +89,7 @@
     ]
   },
   "scripts/ops/mailbox-sweep.sh": {
-    "reason": "Monique sweep: owner kept Steps 1\u20134 as built. This existing job gets its data through personal Gmail's seat connector.",
+    "reason": "Monique sweep: owner kept Steps 1–4 as built. This existing job gets its data through personal Gmail's seat connector.",
     "edges": [
       "command $AI_RUN"
     ]
@@ -150,7 +157,7 @@
     ]
   },
   "scripts/ops/t2r-groups.mjs": {
-    "reason": "Monique outreach: owner kept Steps 1\u20134 as built. Its existing research uses web tools.",
+    "reason": "Monique outreach: owner kept Steps 1–4 as built. Its existing research uses web tools.",
     "edges": [
       "import ../sync-agent/runner.mjs",
       "import ../lib/codex-seat.mjs"
