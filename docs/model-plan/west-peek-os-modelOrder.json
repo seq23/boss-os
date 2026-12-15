@@ -1,6 +1,6 @@
 {
   "source": "seq23/west-peek-os src/shared/ai/modelOrder.json",
-  "commit": "3f9ea5253a55361171fb00cec263d1ecfb6996ea",
+  "commit": "a644f7ee013a973565d6e7cb4c14232c4ebf220a",
   "modelOrder": {
     "$comment": "THE ONE CHAIN LIST FOR WEST PEEK OS (owner, 4 Dec 2026, model plan draft 3: \"ok yes go with draft 3\"). Read by src/shared/ai/seatOrder.ts (the Worker's router) and scripts/lib/model-roles.mjs (the Mac's job runner); nothing else holds an order. Work is placed by KIND (what it needs), never by which system it lives in. The one exception is real LP data, decided by src/shared/ai/lpFence.mjs: it takes the LP row. Lane ids, kinds 1-4, the LP row and each lane's model match Boss OS's one chain list, seq23/boss-os src/shared/models/chains.json (merged in #664, checked 4 Dec 2026), with one difference on purpose: the LP row's masked Workers AI lane is workers_ai_main, because this Worker has no binding to Boss OS's second Cloudflare account (workers_ai_cf2). Kind 5 (her own sessions) has no caller here.",
     "shape": "boss-os-chains-v1",
@@ -238,14 +238,35 @@
     },
     "default_kind": "HIGH_STAKES",
     "chief_session": {
-      "$comment": "The chiefs' own session ladder (Wren, Walker), unchanged by draft 3's first build: see docs/AI_GOVERNANCE.md, Not built.",
-      "seats": [
-        "claude_code",
-        "codex"
-      ],
-      "draftLanes": [
-        "workers_ai",
-        "google_free"
+      "$comment": "The chiefs' own session order (Wren, Walker), her ruling 14 Dec 2026: \"claude agy cdx gemini free cloudflare openrouter claude api (the westepeek agents use info@westepek account)\". West Peek's own Claude seat (info@ plan token) first; agy and Codex next, only while her backup switch is on (they are her plans, 10 Dec 2026); then the free lanes, which write a masked text draft in the Worker (partnerSession.ts#draftAfterSeatOutage); then the Claude API on the info@ key, last, only after the free lanes had their turn and under a per-run dollar cap (partner-session.mjs). Read by model-roles.mjs#chiefSeats and partnerSession.ts; nothing else holds this order.",
+      "lanes": [
+        {
+          "lane": "claude_seat"
+        },
+        {
+          "lane": "agy_claude",
+          "model": "claude-opus-5-5-high"
+        },
+        {
+          "lane": "agy_gemini",
+          "model": "gemini-4-neon-high"
+        },
+        {
+          "lane": "codex_seat"
+        },
+        {
+          "lane": "gemini_free"
+        },
+        {
+          "lane": "workers_ai_main"
+        },
+        {
+          "lane": "openrouter_free"
+        },
+        {
+          "lane": "claude_api",
+          "model": "opus"
+        }
       ]
     },
     "seat_invocation": {
