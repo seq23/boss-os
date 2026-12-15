@@ -510,7 +510,7 @@ describe("container-job.sh: Rule 0 and R2 state gating inside the container", ()
 
 describe("launchd/stays-on-mac.txt: jobs she ruled stay on the Mac (15 Dec 2026)", () => {
   const stays = readFileSync("launchd/stays-on-mac.txt", "utf8")
-    .split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).map((l) => l.split("\t")[0]);
+    .split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("#")).map((l) => l.split("\t")[0] ?? "");
   const retired = parseRetiredLaunchd(readFileSync("launchd/retired.txt", "utf8")).flatMap((e) => e.jobIds);
   const manifest = JSON.parse(readFileSync("src/shared/boss/schedule/manifest.json", "utf8"));
   const ids = new Set(containerRows(manifest).map((r: { id: string }) => r.id));
