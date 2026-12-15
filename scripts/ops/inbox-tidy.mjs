@@ -12,10 +12,12 @@
  * THE MATH ("what i read and what i dont"). Over her last 180 days of mail, per sender (the List-Id when the mail
  * has one, else the From address): how many messages, the share she opened (Gmail's UNREAD label gone), and
  * whether she ever wrote in a thread with them. An inbox thread is KEPT when she wrote in it, when it is starred,
- * when it is newer than 24 hours, or when ANY sender in it is one she opens at least half the time, has written to,
- * or has sent her fewer than 3 messages (a sender with no history, a new client say, is never archived on a
- * guess). Everything else is offered to a model, which only picks the label; an answer outside the seven labels,
- * or no answer, KEEPS the thread. Structure decides what goes; meaning decides only where it is filed.
+ * when it is newer than 2 hours, or when ANY sender in it is one she opens at least half the time or has written to.
+ * Everything else is read by a model for what it IS (her ask, 15 Dec 2026: "distinguish junk solicitations from
+ * newsletters from real messages"): a real message (a person writing to her, or anything she must act on) is KEPT,
+ * and so is anything the model is unsure of or does not answer; only a solicitation, newsletter, promotion,
+ * notification, receipt or booking is archived under its Tidy/ label. A first-time sender is no longer kept on
+ * structure alone, because a cold pitch is always a first-time sender: the model must call it real or junk.
  *
  * WHAT THIS FILE CAN WRITE, AND NOTHING ELSE. Its token (TIDY_GMAIL_REFRESH_TOKEN, gmail.modify) could trash, mark
  * read or send: the code confines it. `tidyModify` is the one Gmail write call and accepts exactly two shapes:
@@ -38,14 +40,17 @@ import { readAnyModel } from "./lib/any-model.mjs";
 import { readJsonObject } from "../../src/worker/boss/router/types.ts";
 
 export const MODIFY = "https://www.googleapis.com/auth/gmail.modify";
-export const TIDY_LABELS = Object.freeze(["Receipts & Bills", "Newsletters", "Notifications", "Promotions", "Calendar & Travel", "Business", "Personal"]);
+export const TIDY_LABELS = Object.freeze(["Solicitations", "Newsletters", "Promotions", "Notifications", "Receipts & Bills", "Calendar & Travel"]);
+/** The model's answer for a real message: kept in the inbox, never a label. */
+export const REAL = "Real";
 export const PARENT = "Tidy";
 export const ARCHIVE_CAP = 300;
 export const SHARE_CAP = 0.6;
 export const KEEP_OPEN_SHARE = 0.5;
 export const MIN_HISTORY = 3;
 export const WINDOW_DAYS = 180;
-export const RECENT_MS = 24 * 3600_000;
+/** Mail this fresh is never touched, so nothing vanishes while she reads; the 05:30 run clears the night's junk. */
+export const RECENT_MS = 2 * 3600_000;
 export const READS_PER_RUN = Number(process.env.INBOX_TIDY_READS_PER_RUN ?? 1000);
 /**
  * Gmail's "units per minute per user" quota on this sign-in app stopped a run after 163 thread reads in 21 s
@@ -180,11 +185,11 @@ export function senderStats(threads, now = Date.now()) {
   return stats;
 }
 
-/** Why a sender is kept, or null. */
+/** Why a sender is kept on structure alone, or null (a sender with little history goes to the model as a first-timer). */
 export function keptSender(s) {
-  if (!s || s.n < MIN_HISTORY) return "new sender";
+  if (!s) return null;
   if (s.replied) return "she writes to them";
-  if (s.opened / s.n >= KEEP_OPEN_SHARE) return "she opens them";
+  if (s.n >= MIN_HISTORY && s.opened / s.n >= KEEP_OPEN_SHARE) return "she opens them";
   return null;
 }
 
@@ -195,7 +200,7 @@ export function decideThread(t, stats, now = Date.now()) {
   if (!inbox.length) return { keep: "not in the inbox" };
   if (t.messages.some((m) => m.starred)) return { keep: "starred" };
   if (t.messages.some((m) => m.sent)) return { keep: "she wrote in it" };
-  if (Math.max(...t.messages.map((m) => m.date)) > now - RECENT_MS) return { keep: "newer than 24 hours" };
+  if (Math.max(...t.messages.map((m) => m.date)) > now - RECENT_MS) return { keep: "newer than 2 hours" };
   for (const m of t.messages) {
     const why = keptSender(stats.get(m.from));
     if (why) return { keep: why };
@@ -247,19 +252,32 @@ export async function refreshModel(access, { cache, read = readGmailJson, fetchI
 
 const LABEL_SCHEMA = {
   type: "object", required: ["items"],
-  properties: { items: { type: "array", items: { type: "object", required: ["n", "label"], properties: { n: { type: "integer" }, label: { type: "string", enum: [...TIDY_LABELS, "unknown"] } } } } },
+  properties: { items: { type: "array", items: { type: "object", required: ["n", "label"], properties: { n: { type: "integer" }, label: { type: "string", enum: [REAL, ...TIDY_LABELS, "unknown"] } } } } },
 };
-const INSTRUCTION = `You file email for a busy founder. For each numbered email, pick the ONE label it belongs under: ${TIDY_LABELS.join(", ")}. `
-  + `Receipts & Bills: receipts, invoices, statements, payment notices. Newsletters: editorial mail she subscribed to. Notifications: automated account, app and service alerts. `
-  + `Promotions: sales and marketing. Calendar & Travel: invitations, bookings, itineraries. Business: mail about her companies from businesses. Personal: from a person to her. `
-  + `Answer "unknown" when you are not sure. Answer {"items":[{"n":<number>,"label":"<label>"}]} with one item per email.`;
+const INSTRUCTION = `You sort a busy founder's inbox. For each numbered email, say what it IS, one of: ${[REAL, ...TIDY_LABELS].join(", ")}. `
+  + `Real: a person writing to her personally or about her work (a client, partner, investor, colleague, friend, family, a reply, a question, an introduction), `
+  + `or anything she must act on (a bill due or a failed payment, a security alert or sign-in code, a legal or tax notice, a deadline). `
+  + `Solicitations: unrequested pitches and cold sales outreach from people or firms she has no relationship with (agencies, SEO, lead lists, app development, `
+  + `"quick question", guest posts, partnership or podcast asks, fake follow-ups to a pitch she never answered). `
+  + `Newsletters: editorial mail she subscribed to (publications, creators, digests). Promotions: a store's or brand's sales and marketing. `
+  + `Notifications: routine automated account, app and service updates. Receipts & Bills: receipts and statements for payments already made. `
+  + `Calendar & Travel: bookings, itineraries and automated calendar mail. "first time" means the sender has rarely or never written to her; `
+  + `a first-time PERSON with a genuine, specific, personal reason to write is Real, a templated pitch is a Solicitation. `
+  + `If you are not sure whether it is Real, answer "Real". Answer {"items":[{"n":<number>,"label":"<label>"}]} with one item per email.`;
 
-/** Label each offered thread; anything not answered with one of the seven labels is KEPT (never archived on an unknown). */
+/**
+ * Read each offered thread for what it is: the map holds REAL or one Tidy/ label. Only a Tidy/ label is ever
+ * archived; REAL, "unknown", any other answer or no answer KEEPS the thread.
+ */
 export async function labelThreads(offered, { read = readAnyModel } = {}) {
   const labels = new Map();
   for (let i = 0; i < offered.length; i += MODEL_BATCH) {
     const batch = offered.slice(i, i + MODEL_BATCH);
-    const source = batch.map((t, k) => `${k + 1}. From: ${t.messages.find((m) => !m.sent)?.name || t.messages[0]?.from} | Subject: ${t.subject} | Snippet: ${t.snippet}`).join("\n");
+    const source = batch.map((t, k) => {
+      const from = t.messages.find((m) => !m.sent) ?? t.messages[0];
+      const hints = [from?.from?.startsWith("list:") ? "mailing list" : "", t.firstTime ? "first time" : ""].filter(Boolean).join(", ");
+      return `${k + 1}. From: ${from?.name || from?.from}${hints ? ` (${hints})` : ""} | Subject: ${t.subject} | Snippet: ${t.snippet}`;
+    }).join("\n");
     let answer = null;
     try {
       const r = await read({ worker: "simone", instruction: INSTRUCTION, source, maxOutputTokens: 1200, json: { name: "inbox_labels", schema: LABEL_SCHEMA } }, process.env);
@@ -267,7 +285,7 @@ export async function labelThreads(offered, { read = readAnyModel } = {}) {
     } catch { answer = null; }
     for (const item of Array.isArray(answer?.items) ? answer.items : []) {
       const t = batch[Number(item?.n) - 1];
-      if (t && TIDY_LABELS.includes(item.label) && !labels.has(t.id)) labels.set(t.id, item.label);
+      if (t && (item.label === REAL || TIDY_LABELS.includes(item.label)) && !labels.has(t.id)) labels.set(t.id, item.label);
     }
   }
   return labels;
@@ -291,13 +309,13 @@ export function planRun({ cache, inboxIds, labels, now = Date.now() }) {
     const t = cache.threads[id];
     const d = decideThread(t, stats, now);
     if (d.keep) { kept[d.keep] = (kept[d.keep] ?? 0) + 1; continue; }
-    offered.push({ id, ...t });
+    offered.push({ id, ...t, firstTime: t.messages.some((m) => !m.sent && (stats.get(m.from)?.n ?? 0) < MIN_HISTORY) });
   }
   return { stats, kept, offered };
 }
 
 export function capArchive(offered, labels, inboxCount) {
-  const archive = offered.filter((t) => labels.has(t.id))
+  const archive = offered.filter((t) => TIDY_LABELS.includes(labels.get(t.id)))
     .sort((a, b) => Math.max(...a.messages.map((m) => m.date)) - Math.max(...b.messages.map((m) => m.date)))
     .slice(0, ARCHIVE_CAP);
   if (inboxCount > 0 && archive.length / inboxCount > SHARE_CAP) {
@@ -329,6 +347,8 @@ export async function run({
   const { kept, offered } = planRun({ cache, inboxIds, now });
   const labels = await labelThreads(offered, { read: model });
   const unknown = offered.filter((t) => !labels.has(t.id)).length;
+  const real = offered.filter((t) => labels.get(t.id) === REAL);
+  if (real.length) kept["a real message"] = real.length;
   const archive = capArchive(offered, labels, inboxIds.length);
   const day = today(now);
   const byLabel = {};
@@ -370,6 +390,7 @@ export async function run({
       const sample = archive.filter((t) => labels.get(t.id) === name).slice(0, 20);
       lines.push(`## ${name} (${byLabel[name] ?? 0})`, ...sample.map((t) => `- ${t.messages.find((m) => !m.sent)?.name ?? ""} — ${t.subject}`), "");
     }
+    lines.push(`## Kept as a real message (${real.length})`, ...real.slice(0, 30).map((t) => `- ${t.messages.find((m) => !m.sent)?.name ?? ""} — ${t.subject}`), "");
     writeFileSync(join(dir, `dry-run-${day}.txt`), lines.join("\n"), { mode: 0o600 });
   }
   say(census);

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  ARCHIVE_CAP, MODIFY, TIDY_LABELS, capArchive, refreshModel, decideThread, labelThreads, run, senderStats, tidyModify, tidyToken, undo, writeShape,
+  ARCHIVE_CAP, MODIFY, REAL, TIDY_LABELS, capArchive, refreshModel, decideThread, labelThreads, run, senderStats, tidyModify, tidyToken, undo, writeShape,
 } from "../scripts/ops/inbox-tidy.mjs";
 import { exchangeCode } from "../scripts/ops/gmail-grant.mjs";
 
@@ -113,16 +113,18 @@ describe("the math: what she reads, per sender", () => {
     expect(stats.get("y@b.com")).toMatchObject({ n: 1, replied: true });
   });
 
-  it("keeps starred, her own threads, the last 24 hours, new senders, senders she opens or writes to", () => {
+  it("keeps starred, her own threads, the last 2 hours, senders she opens or writes to; a first-time sender goes to the model", () => {
     const junk = Array.from({ length: 4 }, () => ({ from: "deals@shop.com", unread: true }));
     const stats = senderStats({ j: t(junk), o: t([{ from: "friend@x.com" }, { from: "friend@x.com" }, { from: "friend@x.com", unread: true }]) }, NOW);
     expect(decideThread(t([{ from: "deals@shop.com", starred: true }]), stats, NOW)).toEqual({ keep: "starred" });
     expect(decideThread(t([{ from: "deals@shop.com" }, { from: "me", sent: true }]), stats, NOW)).toEqual({ keep: "she wrote in it" });
-    expect(decideThread(t([{ from: "deals@shop.com", date: NOW - 3600_000 }]), stats, NOW)).toEqual({ keep: "newer than 24 hours" });
-    expect(decideThread(t([{ from: "stranger@new.com" }]), stats, NOW)).toEqual({ keep: "new sender" });
-    // Two unopened messages is still too little history to archive a sender on (a new client, say).
-    const two = senderStats({ a: t([{ from: "client@new.com", unread: true }]), b: t([{ from: "client@new.com", unread: true }]) }, NOW);
-    expect(decideThread(t([{ from: "client@new.com", unread: true }]), two, NOW)).toEqual({ keep: "new sender" });
+    expect(decideThread(t([{ from: "deals@shop.com", date: NOW - 3600_000 }]), stats, NOW)).toEqual({ keep: "newer than 2 hours" });
+    expect(decideThread(t([{ from: "deals@shop.com", date: NOW - 3 * 3600_000 }]), stats, NOW)).toEqual({ offer: true });
+    // A cold pitch is always a first-time sender, so a first-timer is read by the model (which keeps a real person).
+    expect(decideThread(t([{ from: "stranger@new.com" }]), stats, NOW)).toEqual({ offer: true });
+    // One opened message is not "she opens them" yet: too little history to keep on structure alone.
+    const one = senderStats({ a: t([{ from: "client@new.com" }]) }, NOW);
+    expect(decideThread(t([{ from: "client@new.com" }]), one, NOW)).toEqual({ offer: true });
     expect(decideThread(t([{ from: "friend@x.com" }]), stats, NOW)).toEqual({ keep: "she opens them" });
     expect(decideThread(t([{ from: "deals@shop.com" }]), stats, NOW)).toEqual({ offer: true });
     expect(decideThread(undefined, stats, NOW)).toEqual({ keep: "not read yet" });
@@ -163,13 +165,28 @@ describe("caps and the model", () => {
     expect(() => capArchive(offered(7), all(7), 10)).toThrow(/TOO_MANY/);
   });
 
-  it("files only on one of the seven labels: unknown, another label or no answer keeps the thread", async () => {
+  it("files only on a known label or Real: unknown, another label or no answer keeps the thread", async () => {
     const threads = [{ id: "a", subject: "s", snippet: "x", messages: [{ from: "x", name: "X", sent: false }] }, { id: "b", subject: "s", snippet: "x", messages: [{ from: "y", name: "Y", sent: false }] }];
     const mixed = async () => ({ status: "ok", text: '{"items":[{"n":1,"label":"unknown"},{"n":2,"label":"Trash"}]}' });
     expect((await labelThreads(threads, { read: mixed })).size).toBe(0);
     expect((await labelThreads(threads, { read: async () => ({ status: "allowance-exhausted" }) })).size).toBe(0);
     expect((await labelThreads(threads, { read: async () => { throw new Error("down"); } })).size).toBe(0);
     expect((await labelThreads(threads, { read: okModel("Receipts & Bills") })).get("a")).toBe("Receipts & Bills");
+  });
+
+  it("a real message is kept, never archived; only junk, newsletters and the like are filed", async () => {
+    const threads = [
+      { id: "a", subject: "Following up on our call", snippet: "x", firstTime: true, messages: [{ from: "pat@client.com", name: "Pat", sent: false, date: 1 }] },
+      { id: "b", subject: "Grow your traffic 10x", snippet: "x", firstTime: true, messages: [{ from: "seo@agency.com", name: "SEO", sent: false, date: 2 }] },
+      { id: "c", subject: "This week", snippet: "x", messages: [{ from: "list:news.example.com", name: "News", sent: false, date: 3 }] },
+    ];
+    let seen = "";
+    const model = async (input: any) => { seen = input.source; return { status: "ok", text: '{"items":[{"n":1,"label":"Real"},{"n":2,"label":"Solicitations"},{"n":3,"label":"Newsletters"}]}' }; };
+    const labels = await labelThreads(threads, { read: model });
+    expect(seen).toContain("(first time)");
+    expect(seen).toContain("(mailing list)");
+    expect(labels.get("a")).toBe(REAL);
+    expect(capArchive(threads, labels, 10).map((t: any) => t.id)).toEqual(["b", "c"]);
   });
 });
 
