@@ -38,6 +38,9 @@ for v in JOB COMMAND OUTPUT_FLOOR; do
   [ -n "${!v:-}" ] || { stop NO_SPEC "$v is empty; the runner Worker builds it from the Schedule row."; exit 2; }
 done
 
+# gh reads GH_TOKEN; a job that declares GITHUB_SEQ23_PAT among its secrets gets gh signed in with it.
+if [ -z "${GH_TOKEN:-}" ] && [ -n "${GITHUB_SEQ23_PAT:-}" ]; then export GH_TOKEN="$GITHUB_SEQ23_PAT"; fi
+
 cd "$APP" || { stop NO_APP "$APP is missing from the image"; exit 2; }
 
 # The code the Mac runs is main (runtime-sync); so is this. The image holds main as of its build;

@@ -51,7 +51,7 @@ import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { ok, badRequest, notFound, conflict } from "../lib/http";
 import { materialiseDueDuties } from "../duties/materialise";
-import { recordSlot } from "../cron/dispatch";
+import { recordSlot, startByHand } from "../cron/dispatch";
 import schedule from "../../../shared/boss/schedule/manifest.json";
 import { STATE_DIR_RE, runnerStateDirs } from "../../../shared/boss/schedule/runner.mjs";
 import { isDue, nextDueAt, EARLY_RUN_GRACE_MS } from "../duties/cadence";
@@ -129,6 +129,19 @@ duties.post("/slot", async (c) => {
   if (typeof marked === "string") throw badRequest(`Slot report refused: ${marked}`, "A slot report names a slot the clock dispatched, a phase and, at the end, the job's outcome.");
   if (!marked) throw notFound("No accepted clock slot has that key");
   return ok(c, { marked: true });
+});
+
+/**
+ * Start a container job by hand (15 Dec 2026): `{ job }` names a Schedule row that runs in the private cloud runner. The
+ * runner still looks the command and secrets up itself; this only asks the clock's own start path to begin that one job now.
+ */
+duties.post("/cloud-run", async (c) => {
+  const b = await c.req.json<{ job?: unknown }>().catch(() => null);
+  const job = typeof b?.job === "string" ? b.job : "";
+  if (!/^[a-z0-9-]{1,60}$/.test(job)) throw badRequest("Cloud run refused: name one job id", "The body is {\"job\": \"<schedule row id>\"}.");
+  const r = await startByHand(c.env, job);
+  if (!r.ok) throw badRequest(`Cloud run refused: ${r.detail}`, "Nothing was started.");
+  return ok(c, { started: true, key: r.key, detail: r.detail });
 });
 
 /**

@@ -31,8 +31,19 @@ export const OWNER_TO = ownerTo();
 
 // ─── State: what the last run saw ──────────────────────────────────────────────
 
+/**
+ * Where a duty keeps what its last run saw. On the Mac, ~/.boss-os/duties. In the cloud runner each job has
+ * its own ~/.boss-os/duties-<job> (its Schedule row's trigger.state), so two jobs syncing state through R2 at
+ * the same time never overwrite each other's files.
+ */
+export function stateDir(env = process.env) {
+  if (env.BOSS_OS_STATE_DIR) return env.BOSS_OS_STATE_DIR;
+  if (env.BOSS_OS_RUNNER === "container" && /^[a-z0-9-]+$/.test(env.JOB ?? "")) return join(homedir(), ".boss-os", `duties-${env.JOB}`);
+  return join(homedir(), ".boss-os", "duties");
+}
+
 export function statePath(name) {
-  return join(process.env.BOSS_OS_STATE_DIR ?? join(homedir(), ".boss-os", "duties"), `${name}.json`);
+  return join(stateDir(), `${name}.json`);
 }
 
 export function loadState(name) {

@@ -603,32 +603,8 @@ cloud_moved "$PROPS_LABEL"
 # newest of each through `gh`, waits up to 25 minutes for a late one, and sends ONE email from
 # Camille. A report that never came is a plain line in that email and a fix job, never silence.
 SPRYWK_LABEL="com.seq.boss-spry-weekly"
-SPRYWK_PLIST="$HOME/Library/LaunchAgents/$SPRYWK_LABEL.plist"
-
-cat > "$SPRYWK_PLIST" <<SPRYWKEOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>$SPRYWK_LABEL</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/bash</string>
-    <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent spry:weekly</string>
-  </array>
-  <key>StartCalendarInterval</key>
-  <array>
-    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>10</integer><key>Minute</key><integer>25</integer></dict>
-  </array>
-  <key>StandardOutPath</key><string>$LOGS/spry-weekly.log</string>
-  <key>StandardErrorPath</key><string>$LOGS/spry-weekly.err</string>
-  <key>RunAtLoad</key><false/>
-</dict></plist>
-SPRYWKEOF
-lint_plist "$SPRYWK_PLIST"
-reload_plist "$SPRYWK_PLIST"
-echo "Installed $SPRYWK_LABEL — Wednesday 10:25 Central (spry-weekly.mjs: the one Spry Labs weekly email)."
+# MOVED TO THE PRIVATE CONTAINER RUNNER (14 Dec 2026): container-spry-weekly, Wednesday 10:25 Central (launchd/retired.txt).
+cloud_moved "$SPRYWK_LABEL"
 
 # ─── The Search Readiness audit — every checklist item on every grid repo site, weekly ───────────
 #
@@ -901,31 +877,8 @@ cloud_moved "$PNP_PHOTOS_LABEL"
 # email. Other days it only switches back on what she restarted with the one-tap link. On the Mac
 # because every reader's key lives in the vault here. scripts/ops/scorecard-monday.mjs.
 SCORECARD_LABEL="com.seq.boss-scorecard"
-SCORECARD_PLIST="$HOME/Library/LaunchAgents/$SCORECARD_LABEL.plist"
-SCORECARD_LOGS="$HOME/Library/Logs/boss-scorecard"
-mkdir -p "$SCORECARD_LOGS"
-cat > "$SCORECARD_PLIST" <<SCOREEOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>$SCORECARD_LABEL</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/bash</string>
-    <string>-lc</string>
-    <string>cd $REPO &amp;&amp; npm run --silent scorecard:monday</string>
-  </array>
-  <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>50</integer></dict>
-  <key>RunAtLoad</key><false/>
-  <key>StandardOutPath</key><string>$SCORECARD_LOGS/launchd.log</string>
-  <key>StandardErrorPath</key><string>$SCORECARD_LOGS/launchd.err</string>
-</dict></plist>
-SCOREEOF
-lint_plist "$SCORECARD_PLIST"
-reload_plist "$SCORECARD_PLIST"
-echo "Installed $SCORECARD_LABEL — daily 05:50 Central (judges on Mondays)."
+# MOVED TO THE PRIVATE CONTAINER RUNNER (14 Dec 2026): container-scorecard, daily 05:50 Central (launchd/retired.txt).
+cloud_moved "$SCORECARD_LABEL"
 
 # ─── Kendra's stray sweep — the 1st of each month, 09:45 Central (owner ruling, 1 Nov 2026) ─────────
 #
@@ -1572,34 +1525,8 @@ cloud_moved "$TIDY_LABEL"
 # (";" so one business's stop never skips the next). Read-only; writes the morning sections businesses and
 # business_status. 05:45 is a due-gated retry.
 LOOPS_LABEL="com.seq.boss-business-loops"
-LOOPS_PLIST="$HOME/Library/LaunchAgents/$LOOPS_LABEL.plist"
-LOOPS_LOGS="$HOME/Library/Logs/business-loops"
-mkdir -p "$LOOPS_LOGS"
-cat > "$LOOPS_PLIST" <<LOOPSEOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-  <key>Label</key><string>$LOOPS_LABEL</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/bin/bash</string>
-    <string>-lc</string>
-    <string>cd $REPO &amp;&amp; bash $REPO/scripts/ops/duty-run.sh business-loop-wkys.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-wkys.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-time-2-read.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-time-2-read.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-industry-guides.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-industry-guides.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-youtube.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-youtube.mjs ; bash $REPO/scripts/ops/duty-run.sh business-loop-kdp.mjs --only-if-due -- node scripts/vault/vault.mjs run -- node scripts/ops/business-loop-kdp.mjs</string>
-  </array>
-  <key>StartCalendarInterval</key>
-  <array>
-    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>20</integer></dict>
-    <dict><key>Hour</key><integer>5</integer><key>Minute</key><integer>45</integer></dict>
-  </array>
-  <key>StandardOutPath</key><string>$LOOPS_LOGS/launchd.log</string>
-  <key>StandardErrorPath</key><string>$LOOPS_LOGS/launchd.err</string>
-  <key>RunAtLoad</key><false/>
-</dict></plist>
-LOOPSEOF
-lint_plist "$LOOPS_PLIST"
-reload_plist "$LOOPS_PLIST"
-echo "Installed $LOOPS_LABEL — daily 05:20 and 05:45 Central (five business-loop-<key>.mjs duties)."
+# MOVED TO THE PRIVATE CONTAINER RUNNER (14 Dec 2026): container-business-loop-<key>, all five daily 05:20 Central with a due-gated retry 05:45 (launchd/retired.txt).
+cloud_moved "$LOOPS_LABEL"
 
 # boss fix L: prospects (09:30 weekdays-in-window, the brakes decide), discovery (Monday 07:00),
 # catch-ups (06:20), 8Raise balance (06:25). One plist each, all through duty-run.sh.
@@ -2068,7 +1995,6 @@ require_loaded "$POLL_LABEL"
 require_loaded "$NETWORK_LABEL"
 require_gone "$PROPS_LABEL"
 require_gone "$T2R_NUMBERS_LABEL"
-require_loaded "$SPRYWK_LABEL"
 require_loaded "$XMATCH_LABEL"
 require_loaded "$SR_LABEL"
 require_loaded "$SRF_LABEL"
@@ -2088,6 +2014,9 @@ require_loaded "$LOCKS_LABEL"
 checked="$checked !$KDP_LABEL"
 loaded "$KDP_LABEL" && missing="$missing $KDP_LABEL(should-be-retired)"
 require_gone "$ERRAND_LABEL"
+require_gone "$SPRYWK_LABEL"
+require_gone "$SCORECARD_LABEL"
+require_gone "$LOOPS_LABEL"
 require_loaded "$MAILBOX_LABEL"
 require_loaded "$CRED_LABEL"
 require_loaded "$LP_LABEL"
@@ -2143,12 +2072,10 @@ require_loaded "$OWNERS_LABEL"
 require_loaded "$AIKEYS_LABEL"
 # WITH THE JOB, 1 November: real job photos first, before the Marketplace listings run.
 require_gone "$PNP_PHOTOS_LABEL"
-require_loaded "$SCORECARD_LABEL"
 require_loaded "$SCSWEEP_LABEL"
 # WITH THE JOB, 6 November: Kendra's owner-mail watch.
 require_loaded com.seq.boss-owner-mail-watch
 require_gone "$TIDY_LABEL"
-require_loaded "$LOOPS_LABEL"
 require_loaded com.seq.boss-life-review
 require_loaded com.seq.boss-legal-watch
 require_loaded com.seq.boss-hours-measure

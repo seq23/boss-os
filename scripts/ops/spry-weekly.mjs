@@ -133,6 +133,7 @@ async function main() {
   mkdirSync(STATE_DIR, { recursive: true });
   writeFileSync(sentFile, JSON.stringify({ ...sent, [key]: new Date().toISOString() }, null, 2));
   console.log(`sent: ${SPRY_WEEKLY.sources.length} sections, ${mail.looks} to look at, ${mail.missing} missing.`);
+  console.log("OUTPUT 1 weekly emails sent");
 }
 
 /** An edition with not one report in it: every source failed to arrive. Pure. */
