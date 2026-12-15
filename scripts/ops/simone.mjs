@@ -137,7 +137,7 @@ export function childEnvironment(env, home, settings, promptFile) {
 }
 
 const namedStop = (text) => String(text ?? "").match(/^\s*NAMED STOP \[([A-Z0-9_]{1,50})\]/m)?.[1] ?? null;
-const usageLimit = (code) => code === "CLAUDE_LIMIT" || code === "CODEX_LIMIT" || code === "AGY_LIMIT" || code === "FREE_LIMIT";
+const usageLimit = (code) => code === "CLAUDE_LIMIT" || code === "CODEX_LIMIT" || code === "AGY_LIMIT" || code === "FREE_LIMIT" || code === "FREE_NEEDS_SEAT";
 
 export function claudeStreamLimit(log) {
   const text = String(log ?? "");
@@ -292,7 +292,9 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       const [directive, ...lines] = reply.split("\n");
       const salvaged = salvageHandoff(directive.slice(9), call);
       assignments = salvaged.assignments;
-      reply = [lines.join("\n").trim(), ...salvaged.dropped].filter(Boolean).join("\n\n");
+      // One line once: a dropped item already in her reply is never said twice (14 Dec 2026 TEST reply).
+      reply = [...new Set([lines.join("\n").trim(), ...salvaged.dropped].filter(Boolean))]
+        .filter((line, i, all) => i === 0 || !all[0].includes(line)).join("\n\n");
     }
     const restricted = verdict.code === "ACTION_RESTRICTED";
     // THE DAILY PASS ENDS WHEN IT HAS CHECKED (5 Dec 2026, "Stop the leak: Simone checks once a day"). A daily
@@ -482,10 +484,17 @@ export async function runOnAgy({ home, id, work, lane = "agy_claude", model, soc
  * A text-only lane (Cloudflare Workers AI, OpenRouter, Gemini's free tier) through the shared free reader. It has no
  * tools, so it answers what the ask and the material it was handed can answer, and says plainly what it could not do.
  */
-export const FREE_LANE_NOTE = "THIS RUN HAS NO TOOLS: every seat is out, so you are answering from the text below alone. Answer what it can answer. For anything that needs a tool (reading mail, a site, a file, sending), say in one line what you would do and that it waits for a seat. End with the OUTPUT line your mandate asks for.";
+export const NEEDS_SEAT = "NEEDS A SEAT";
+export const FREE_LANE_NOTE = `THIS RUN HAS NO TOOLS: every seat is out, so you are answering from the text below alone. If her ask cannot be answered well without a tool (research, links, reading mail, a site, a file or a calendar, sending, saving), reply with exactly "${NEEDS_SEAT}" and nothing else: the ask waits for a seat that can do it. Never describe tools you would use. Otherwise answer from the text and end with the OUTPUT line your mandate asks for.`;
+/** The free lane's own read that the ask needs tools (14 Dec 2026: a TEST research ask got a reply narrating tools, 0 links). */
+export const needsSeat = (text) => String(text ?? "").trim().toUpperCase().startsWith(NEEDS_SEAT);
 export async function runOnFreeLane({ lane, rules, persona, context, read = readFreeLane, env = process.env }) {
   const r = await read(lane, { worker: "simone", instruction: [persona, rules, FREE_LANE_NOTE].join("\n\n"), source: context, maxOutputTokens: 4000 }, env)
     .catch((e) => ({ status: "unavailable", why: String(e?.message ?? e) }));
+  if (r?.status === "ok" && needsSeat(r.text)) {
+    console.error(`[simone] NAMED EVENT [FREE_NEEDS_SEAT] ${lane}: the ask needs tools; it waits for a seat`);
+    return stoppedRun("FREE_NEEDS_SEAT");
+  }
   if (r?.status === "ok" && String(r.text ?? "").trim()) {
     return { log: JSON.stringify({ type: "result", subtype: "success", result: String(r.text).trim() }), successful: true, receipts: [`free_lane:${lane}`], stop: null };
   }

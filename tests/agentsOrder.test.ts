@@ -90,6 +90,34 @@ describe("Simone walks the order", () => {
     err.mockRestore();
     expect(r).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
   });
+
+  it("a free lane that says the ask needs tools holds it for a seat: no reply narrating tools (14 Dec 2026 TEST research ask)", async () => {
+    const { runOnFreeLane } = await import("../scripts/ops/simone.mjs");
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const held = await runOnFreeLane({ lane: "openrouter_free", rules: "", persona: "", context: "TEST research ask", env: {},
+      read: async () => ({ status: "ok", text: "NEEDS A SEAT" }) });
+    expect(held).toMatchObject({ successful: false, stop: "FREE_NEEDS_SEAT" });
+    const f = fixture();
+    const lanes = [
+      { lane: "claude_seat", run: async () => ({ log: "", successful: false, stop: "CLAUDE_LIMIT" }) },
+      { lane: "openrouter_free", run: async () => held },
+    ];
+    const r = await runSimone({ api: f.api, lanes } as never);
+    err.mockRestore();
+    expect(f.calls.some((c) => c.path === "/reply")).toBe(false);
+    expect(r).toMatchObject({ state: "retry", code: "CLAUDE_LIMIT" });
+    expect(r).not.toHaveProperty("zero");
+  });
+
+  it("a dropped hand-on line already in her reply is said once", async () => {
+    const f = fixture();
+    const dropped = "I didn’t hand on “TEST thing”: it needs your exact words, a colleague on the team, and a valid delivery time.";
+    const text = `HANDOFF: [{"employee":"nobody","words":"TEST thing"}]\nDone the TEST.\n\n${dropped}\nOUTPUT: 1 done`;
+    const lanes = [{ lane: "claude_seat", run: async () => ({ log: JSON.stringify({ type: "result", subtype: "success", result: text }), successful: true, receipts: ["read_personal_mail"] }) }];
+    await runSimone({ api: f.api, lanes } as never);
+    const sent = (f.calls.find((c) => c.path === "/reply")?.body as { text: string })?.text ?? "";
+    expect(sent.split("I didn’t hand on").length - 1).toBeLessThanOrEqual(1);
+  });
 });
 
 describe("Simone's agy lane", () => {
