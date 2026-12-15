@@ -1,5 +1,6 @@
 export const MODIFY: string;
 export const TIDY_LABELS: readonly string[];
+export const REAL: string;
 export const PARENT: string;
 export const ARCHIVE_CAP: number;
 export const SHARE_CAP: number;
