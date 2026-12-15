@@ -119,8 +119,8 @@ describe("the Schedule manifest", () => {
     expect(launchdProblems(m, { ...jobs, "com.seq.boss-people": ["tue 07:15"] }).join()).toMatch(/people-worth-a-call: launchd com.seq.boss-people really fires tue 07:15/);
     expect(launchdProblems(m, { ...jobs, "com.seq.boss-new-thing": ["daily 06:00"] }).join()).toMatch(/no Schedule row names it/);
     const broken = clone();
-    broken.rows.find((r: any) => r.id === "spry-weekly").slots = ["wed 08:30"];
-    expect(launchdProblems(broken, jobs).join()).toMatch(/spry-weekly/);
+    broken.rows.find((r: any) => r.id === "people-worth-a-call").slots = ["wed 08:30"];
+    expect(launchdProblems(broken, jobs).join()).toMatch(/people-worth-a-call/);
   });
 
   describe("the duties every migration builds", () => {

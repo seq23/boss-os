@@ -106,17 +106,24 @@ describe("the container runner's job table (runner.mjs)", () => {
     expect(runnerRowProblems(M(row({}, { state: ["inbox-tidy"] })))).toEqual([]);
   });
 
-  it("the live Schedule's 3 moved daily private rows are all runnable, floored, and West-Peek-free", () => {
+  it("the live Schedule's moved private rows are all runnable, floored, and West-Peek-free", () => {
     expect(runnerRowProblems(schedule)).toEqual([]);
     const moved = containerRows(schedule);
-    expect(moved.map((r) => r.id).sort()).toEqual(["grid-watch", "inbox-tidy", "pnp-photo-ask"]);
+    expect(moved.map((r) => r.id).sort()).toEqual([
+      "business-loop-industry-guides", "business-loop-kdp", "business-loop-time-2-read", "business-loop-wkys", "business-loop-youtube",
+      "grid-watch", "inbox-tidy", "pnp-photo-ask", "scorecard", "spry-weekly",
+    ]);
 
     // Rule 0 floors for each moved job
     const byId = Object.fromEntries(moved.map((r) => [r.id, r]));
     expect((byId["inbox-tidy"] as any).output?.floor).toBe(0);
     expect((byId["grid-watch"] as any).output?.floor).toBe(1);
     expect((byId["pnp-photo-ask"] as any).output?.floor).toBe(0);
-    expect(runnerStateDirs(schedule)).toEqual(["inbox-tidy", "pnp-photo-ask"]);
+    expect((byId["spry-weekly"] as any).output?.floor).toBe(1);
+    expect(runnerStateDirs(schedule).sort()).toEqual([
+      "duties-business-loop-industry-guides", "duties-business-loop-kdp", "duties-business-loop-time-2-read",
+      "duties-business-loop-wkys", "duties-business-loop-youtube", "duties-scorecard", "inbox-tidy", "pnp-photo-ask", "spry-weekly",
+    ]);
 
     // Every moved job uses container-<id> event and holds no West Peek secret
     for (const r of moved) {
@@ -145,9 +152,12 @@ describe("one runner per job: launchd/retired.txt, Schedule container rows, and 
     expect(installed.length).toBeGreaterThan(20);
     const entries = parseRetiredLaunchd(retiredText);
     expect(entries.map((e) => e.label).sort()).toEqual([
+      "com.seq.boss-business-loops",
       "com.seq.boss-grid",
       "com.seq.boss-inbox-tidy",
       "com.seq.boss-pnp-photos",
+      "com.seq.boss-scorecard",
+      "com.seq.boss-spry-weekly",
     ]);
     expect(retiredSyncProblems(schedule, retiredText, installed)).toEqual([]);
     expect(hasJobsRunnerBinding(rootWrangler, "boss-jobs-runner")).toBe(true);

@@ -5145,7 +5145,7 @@
       "what": "A read-only script for Noelle's business reads the signals of We Keep You Spry: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
       "brand": "Boss OS",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 05:20"
       ],
@@ -5153,27 +5153,44 @@
       "heavy": false,
       "trigger": {
         "duty": "duty_business_loop_wkys",
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-business-loop-wkys",
+        "crons": [
+          "CRON_TZ=America/Chicago 20 5 * * *",
+          "CRON_TZ=America/Chicago 45 5 * * *"
+        ],
         "ticks": {
-          "com.seq.boss-business-loops": [
+          "workers/jobs-runner/src/index.ts": [
             "daily 05:20",
             "daily 05:45"
           ]
         },
-        "launchd": [
-          "com.seq.boss-business-loops"
-        ]
+        "command": "bash scripts/ops/duty-run.sh business-loop-wkys.mjs --only-if-due -- node scripts/ops/business-loop-wkys.mjs",
+        "secrets": [
+          "DAILYSTORY_SUPABASE_URL",
+          "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
+          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          "CLOUDFLARE_ACCOUNT_ID",
+          "CLOUDFLARE_API_TOKEN",
+          "GSC_SERVICE_ACCOUNT_JSON",
+          "BOSS_OS_MAIL_KEY",
+          "BOSS_OS_FALLBACK_MAIL_KEY",
+          "BOSS_NOTIFY_TO",
+          "GITHUB_SEQ23_PAT"
+        ],
+        "state": [
+          "duties-business-loop-wkys"
+        ],
+        "timeout": 10,
+        "retired_launchd": "com.seq.boss-business-loops"
       },
       "output": {
         "metric": "readings",
         "floor": 1,
         "runs": 1,
         "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
-      },
-      "macWindow": "MORNING",
-      "worstMin": {
-        "minutes": 4,
-        "measured": "2026-12-04",
-        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
       }
     },
     {
@@ -5182,7 +5199,7 @@
       "what": "A read-only script for Noelle's business reads the signals of Time-2-Read: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "time-2-read",
       "brand": "Boss OS",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 05:20"
       ],
@@ -5190,27 +5207,44 @@
       "heavy": false,
       "trigger": {
         "duty": "duty_business_loop_time_2_read",
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-business-loop-time-2-read",
+        "crons": [
+          "CRON_TZ=America/Chicago 20 5 * * *",
+          "CRON_TZ=America/Chicago 45 5 * * *"
+        ],
         "ticks": {
-          "com.seq.boss-business-loops": [
+          "workers/jobs-runner/src/index.ts": [
             "daily 05:20",
             "daily 05:45"
           ]
         },
-        "launchd": [
-          "com.seq.boss-business-loops"
-        ]
+        "command": "bash scripts/ops/duty-run.sh business-loop-time-2-read.mjs --only-if-due -- node scripts/ops/business-loop-time-2-read.mjs",
+        "secrets": [
+          "DAILYSTORY_SUPABASE_URL",
+          "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
+          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          "CLOUDFLARE_ACCOUNT_ID",
+          "CLOUDFLARE_API_TOKEN",
+          "GSC_SERVICE_ACCOUNT_JSON",
+          "BOSS_OS_MAIL_KEY",
+          "BOSS_OS_FALLBACK_MAIL_KEY",
+          "BOSS_NOTIFY_TO",
+          "GITHUB_SEQ23_PAT"
+        ],
+        "state": [
+          "duties-business-loop-time-2-read"
+        ],
+        "timeout": 10,
+        "retired_launchd": "com.seq.boss-business-loops"
       },
       "output": {
         "metric": "readings",
         "floor": 1,
         "runs": 1,
         "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
-      },
-      "macWindow": "MORNING",
-      "worstMin": {
-        "minutes": 4,
-        "measured": "2026-12-04",
-        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
       }
     },
     {
@@ -5219,7 +5253,7 @@
       "what": "A read-only script for Noelle's business reads the signals of Industry Guides: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
       "brand": "Boss OS",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 05:20"
       ],
@@ -5227,27 +5261,44 @@
       "heavy": false,
       "trigger": {
         "duty": "duty_business_loop_industry_guides",
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-business-loop-industry-guides",
+        "crons": [
+          "CRON_TZ=America/Chicago 20 5 * * *",
+          "CRON_TZ=America/Chicago 45 5 * * *"
+        ],
         "ticks": {
-          "com.seq.boss-business-loops": [
+          "workers/jobs-runner/src/index.ts": [
             "daily 05:20",
             "daily 05:45"
           ]
         },
-        "launchd": [
-          "com.seq.boss-business-loops"
-        ]
+        "command": "bash scripts/ops/duty-run.sh business-loop-industry-guides.mjs --only-if-due -- node scripts/ops/business-loop-industry-guides.mjs",
+        "secrets": [
+          "DAILYSTORY_SUPABASE_URL",
+          "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
+          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          "CLOUDFLARE_ACCOUNT_ID",
+          "CLOUDFLARE_API_TOKEN",
+          "GSC_SERVICE_ACCOUNT_JSON",
+          "BOSS_OS_MAIL_KEY",
+          "BOSS_OS_FALLBACK_MAIL_KEY",
+          "BOSS_NOTIFY_TO",
+          "GITHUB_SEQ23_PAT"
+        ],
+        "state": [
+          "duties-business-loop-industry-guides"
+        ],
+        "timeout": 10,
+        "retired_launchd": "com.seq.boss-business-loops"
       },
       "output": {
         "metric": "readings",
         "floor": 1,
         "runs": 1,
         "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
-      },
-      "macWindow": "MORNING",
-      "worstMin": {
-        "minutes": 4,
-        "measured": "2026-12-04",
-        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
       }
     },
     {
@@ -5256,7 +5307,7 @@
       "what": "A read-only script for Noelle's business reads the signals of YouTube: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
       "brand": "Boss OS",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 05:20"
       ],
@@ -5264,27 +5315,44 @@
       "heavy": false,
       "trigger": {
         "duty": "duty_business_loop_youtube",
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-business-loop-youtube",
+        "crons": [
+          "CRON_TZ=America/Chicago 20 5 * * *",
+          "CRON_TZ=America/Chicago 45 5 * * *"
+        ],
         "ticks": {
-          "com.seq.boss-business-loops": [
+          "workers/jobs-runner/src/index.ts": [
             "daily 05:20",
             "daily 05:45"
           ]
         },
-        "launchd": [
-          "com.seq.boss-business-loops"
-        ]
+        "command": "bash scripts/ops/duty-run.sh business-loop-youtube.mjs --only-if-due -- node scripts/ops/business-loop-youtube.mjs",
+        "secrets": [
+          "DAILYSTORY_SUPABASE_URL",
+          "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
+          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          "CLOUDFLARE_ACCOUNT_ID",
+          "CLOUDFLARE_API_TOKEN",
+          "GSC_SERVICE_ACCOUNT_JSON",
+          "BOSS_OS_MAIL_KEY",
+          "BOSS_OS_FALLBACK_MAIL_KEY",
+          "BOSS_NOTIFY_TO",
+          "GITHUB_SEQ23_PAT"
+        ],
+        "state": [
+          "duties-business-loop-youtube"
+        ],
+        "timeout": 10,
+        "retired_launchd": "com.seq.boss-business-loops"
       },
       "output": {
         "metric": "readings",
         "floor": 1,
         "runs": 1,
         "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
-      },
-      "macWindow": "MORNING",
-      "worstMin": {
-        "minutes": 4,
-        "measured": "2026-12-04",
-        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
       }
     },
     {
@@ -5293,7 +5361,7 @@
       "what": "A read-only script for Noelle's business reads the signals of KDP books: sites up, leads, scorecard numbers; what moved is a line in your morning email.",
       "business": "spry",
       "brand": "Boss OS",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 05:20"
       ],
@@ -5301,27 +5369,44 @@
       "heavy": false,
       "trigger": {
         "duty": "duty_business_loop_kdp",
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-business-loop-kdp",
+        "crons": [
+          "CRON_TZ=America/Chicago 20 5 * * *",
+          "CRON_TZ=America/Chicago 45 5 * * *"
+        ],
         "ticks": {
-          "com.seq.boss-business-loops": [
+          "workers/jobs-runner/src/index.ts": [
             "daily 05:20",
             "daily 05:45"
           ]
         },
-        "launchd": [
-          "com.seq.boss-business-loops"
-        ]
+        "command": "bash scripts/ops/duty-run.sh business-loop-kdp.mjs --only-if-due -- node scripts/ops/business-loop-kdp.mjs",
+        "secrets": [
+          "DAILYSTORY_SUPABASE_URL",
+          "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
+          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          "CLOUDFLARE_ACCOUNT_ID",
+          "CLOUDFLARE_API_TOKEN",
+          "GSC_SERVICE_ACCOUNT_JSON",
+          "BOSS_OS_MAIL_KEY",
+          "BOSS_OS_FALLBACK_MAIL_KEY",
+          "BOSS_NOTIFY_TO",
+          "GITHUB_SEQ23_PAT"
+        ],
+        "state": [
+          "duties-business-loop-kdp"
+        ],
+        "timeout": 10,
+        "retired_launchd": "com.seq.boss-business-loops"
       },
       "output": {
         "metric": "readings",
         "floor": 1,
         "runs": 1,
         "reason": "The business has a site or a scorecard row to read; zero readings is a named stop."
-      },
-      "macWindow": "MORNING",
-      "worstMin": {
-        "minutes": 4,
-        "measured": "2026-12-04",
-        "from": "the first real dry run, 4 Dec: 25 readings across all 5 businesses in under a minute, so one business is well inside it"
       }
     },
     {
@@ -6128,27 +6213,43 @@
       "what": "Reads every initiative's real number and judges it on Mondays: version B once, then pause; no number goes to repairs. Between Mondays it sounds the outcome alarms: a row on track whose number drops past its floor is a line in that morning's email.",
       "business": "personal",
       "brand": "Boss OS",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 05:50"
       ],
       "emails": true,
       "heavy": false,
       "trigger": {
-        "launchd": [
-          "com.seq.boss-scorecard"
-        ]
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-scorecard",
+        "crons": [
+          "CRON_TZ=America/Chicago 50 5 * * *"
+        ],
+        "command": "npm run --silent scorecard:monday",
+        "secrets": [
+          "DAILYSTORY_SUPABASE_URL",
+          "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
+          "T2R_STRIPE_LIVE_RESTRICTED_KEY",
+          "CLOUDFLARE_ACCOUNT_ID",
+          "CLOUDFLARE_API_TOKEN",
+          "GSC_SERVICE_ACCOUNT_JSON",
+          "BOSS_OS_MAIL_KEY",
+          "BOSS_OS_FALLBACK_MAIL_KEY",
+          "BOSS_NOTIFY_TO",
+          "GITHUB_SEQ23_PAT"
+        ],
+        "state": [
+          "duties-scorecard"
+        ],
+        "timeout": 15,
+        "retired_launchd": "com.seq.boss-scorecard"
       },
       "output": {
         "metric": "scorecard rows read by the outcome alarms",
         "floor": 0,
         "reason": "A checking job: every judged row is read each morning (5 Dec 2026), each unread row is named with its reason, and fewer than 1 read is the named stop ALARMS_READ_NOTHING (exit 2). Monday's judging run prints no alarm count."
-      },
-      "macWindow": "MORNING",
-      "worstMin": {
-        "minutes": 5,
-        "measured": "2026-11-21",
-        "from": "log written 4 s after the 06:10 start (21 Nov); Monday judging allowed 5"
       }
     },
     {
@@ -6852,23 +6953,39 @@
       "what": "One email: a short section for each Spry Labs business's week.",
       "business": "spry",
       "brand": "Spry Labs",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "wed 10:25"
       ],
       "emails": true,
       "heavy": false,
       "trigger": {
-        "launchd": [
-          "com.seq.boss-spry-weekly"
-        ]
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-spry-weekly",
+        "crons": [
+          "CRON_TZ=America/Chicago 25 10 * * 3"
+        ],
+        "command": "npm run --silent spry:weekly",
+        "secrets": [
+          "GSC_SERVICE_ACCOUNT_JSON",
+          "BOSS_OS_MAIL_KEY",
+          "BOSS_OS_FALLBACK_MAIL_KEY",
+          "BOSS_NOTIFY_TO",
+          "GITHUB_SEQ23_PAT"
+        ],
+        "state": [
+          "spry-weekly"
+        ],
+        "timeout": 30,
+        "retired_launchd": "com.seq.boss-spry-weekly"
       },
       "output": {
         "metric": "emails sent",
         "floor": 1,
         "runs": 2
-      },
-      "macWindow": "LIGHT"
+      }
     },
     {
       "id": "sprylabs-hpc-site-entity-backlink-watch",

@@ -102,7 +102,9 @@ export function parseRetiredLaunchd(text) {
     const line = raw.trim();
     if (!line || line.startsWith("#")) continue;
     const [label = "", jobId = "", ...rest] = line.split("\t");
-    entries.push({ label: label.trim(), jobId: jobId.trim(), reason: rest.join("\t").trim() });
+    // One Mac plist could run several Schedule rows (com.seq.boss-business-loops ran five): ids comma-separated.
+    const jobIds = jobId.split(",").map((s) => s.trim()).filter(Boolean);
+    entries.push({ label: label.trim(), jobId: jobId.trim(), jobIds, reason: rest.join("\t").trim() });
   }
   return entries;
 }
@@ -124,12 +126,14 @@ export function retiredSyncProblems(manifest, retiredText, installedLabels = [])
     if (!LAUNCHD_LABEL_RE.test(e.label)) out.push(`launchd/retired.txt: "${e.label}" is not a launchd label`);
     if (byLabel.has(e.label)) out.push(`launchd/retired.txt: duplicate label ${e.label}`);
     byLabel.set(e.label, e);
-    if (!e.jobId) { out.push(`launchd/retired.txt: ${e.label} has no Schedule row id`); continue; }
-    if (byJob.has(e.jobId)) out.push(`launchd/retired.txt: duplicate Schedule row id ${e.jobId}`);
-    byJob.set(e.jobId, e);
-    const row = byId.get(e.jobId);
-    if (!row) out.push(`launchd/retired.txt: ${e.label} names "${e.jobId}", which has no container row in the Schedule`);
-    else if (row.trigger.retired_launchd !== e.label) out.push(`launchd/retired.txt: ${e.label} names "${e.jobId}", whose row says retired_launchd "${row.trigger.retired_launchd ?? "(none)"}"`);
+    if (!e.jobIds.length) { out.push(`launchd/retired.txt: ${e.label} has no Schedule row id`); continue; }
+    for (const id of e.jobIds) {
+      if (byJob.has(id)) out.push(`launchd/retired.txt: duplicate Schedule row id ${id}`);
+      byJob.set(id, e);
+      const row = byId.get(id);
+      if (!row) out.push(`launchd/retired.txt: ${e.label} names "${id}", which has no container row in the Schedule`);
+      else if (row.trigger.retired_launchd !== e.label) out.push(`launchd/retired.txt: ${e.label} names "${id}", whose row says retired_launchd "${row.trigger.retired_launchd ?? "(none)"}"`);
+    }
     if (installed.has(e.label)) out.push(`${e.label}: retired in launchd/retired.txt but still installed by install-agent-launchd.sh (two runners)`);
   }
 
@@ -140,7 +144,7 @@ export function retiredSyncProblems(manifest, retiredText, installedLabels = [])
       continue;
     }
     const e = byLabel.get(lbl);
-    if (!e || e.jobId !== r.id) out.push(`${r.id}: container row retires ${lbl}, which is missing from launchd/retired.txt for ${r.id}`);
+    if (!e || !e.jobIds.includes(r.id)) out.push(`${r.id}: container row retires ${lbl}, which is missing from launchd/retired.txt for ${r.id}`);
     if (installed.has(lbl)) out.push(`${r.id}: container row retires ${lbl}, which is still installed by install-agent-launchd.sh (two runners)`);
   }
   return out;

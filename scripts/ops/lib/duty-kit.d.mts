@@ -2,6 +2,7 @@
 export type Reading = { key: string; state: string; line: string; [k: string]: unknown };
 export const ORIGIN: string;
 export const OWNER_TO: string;
+export function stateDir(env?: Record<string, string | undefined>): string;
 export function statePath(name: string): string;
 export function loadState(name: string): Record<string, any>;
 export function saveState(name: string, state: unknown): void;

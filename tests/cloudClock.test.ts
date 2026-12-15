@@ -18,9 +18,15 @@ const ids = (now: number) => dueJobs(M, now).map((j: any) => j.id).sort();
 describe("Boss OS's clock", () => {
   it("fires the nine boss-os GitHub jobs plus the three moved private container jobs, and the Schedule says so (rule 0: never zero rows)", () => {
     expect(clockRows(M).map((r: any) => r.id).sort()).toEqual([
+      "business-loop-industry-guides", "business-loop-kdp", "business-loop-time-2-read", "business-loop-wkys", "business-loop-youtube",
       "catchups", "errand-reminders", "grid-watch", "growth-scoreboard", "inbox-tidy",
-      "landing-times", "pnp-photo-ask", "preseed-watch", "properties", "t2r-numbers", "waiting-on", "your-day",
+      "landing-times", "pnp-photo-ask", "preseed-watch", "properties", "scorecard", "spry-weekly", "t2r-numbers", "waiting-on", "your-day",
     ]);
+    expect(dueJobs(M, at("2026-12-14T11:50:00Z")).find((j: any) => j.id === "scorecard")).toMatchObject({ event: "container-scorecard", key: "scorecard:2026-12-14:05:50" });
+    expect(dueJobs(M, at("2026-12-16T16:25:00Z")).find((j: any) => j.id === "spry-weekly")).toMatchObject({ event: "container-spry-weekly", key: "spry-weekly:2026-12-16:10:25" });
+    expect(dueJobs(M, at("2026-12-15T16:25:00Z")).find((j: any) => j.id === "spry-weekly")).toBeUndefined();
+    expect(dueJobs(M, at("2026-12-14T11:20:00Z")).find((j: any) => j.id === "business-loop-wkys")).toMatchObject({ event: "container-business-loop-wkys", key: "business-loop-wkys:2026-12-14:05:20" });
+    expect(dueJobs(M, at("2026-12-14T11:45:00Z")).find((j: any) => j.id === "business-loop-wkys")).toMatchObject({ key: "business-loop-wkys:2026-12-14:05:45" });
     expect(clockRowProblems(M)).toEqual([]);
     // Each moved private job fires at its Central slot with its container-<id> event.
     expect(dueJobs(M, at("2026-12-14T11:30:00Z")).find((j: any) => j.id === "inbox-tidy")).toMatchObject({ event: "container-inbox-tidy", key: "inbox-tidy:2026-12-14:05:30" });

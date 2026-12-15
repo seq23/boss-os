@@ -48,7 +48,9 @@ describe("the map holds KDP paused, owned by Noelle, in her words", () => {
     for (const e of entries) {
       for (const id of e.jobs.rows ?? []) {
         expect((SCHEDULE as any).rows.some((r: any) => r.id === id), `${id} is a Schedule row`).toBe(true);
-        expect(new RegExp(`duty-run\\.sh ${id}\\.(sh|mjs) `).test(installer), `${id} runs through duty-run.sh`).toBe(true);
+        const row = (SCHEDULE as any).rows.find((r: any) => r.id === id);
+        const runs = new RegExp(`duty-run\\.sh ${id}\\.(sh|mjs) `);
+        expect(runs.test(installer) || runs.test(row?.trigger?.command ?? ""), `${id} runs through duty-run.sh (Mac installer or its cloud row)`).toBe(true);
       }
       for (const id of e.jobs.scorecard ?? []) expect((SCORECARD as any).rows.some((r: any) => r.id === id), `${id} is a Scorecard row`).toBe(true);
     }

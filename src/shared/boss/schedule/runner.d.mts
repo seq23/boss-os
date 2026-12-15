@@ -7,7 +7,7 @@ export declare function containerRows(manifest: unknown): Array<{ id: string; tr
 export declare function runnerSecretNames(manifest: unknown): string[];
 export declare function runnerStateDirs(manifest: unknown): string[];
 export declare function runnerRowProblems(manifest: unknown): string[];
-export declare function parseRetiredLaunchd(text: unknown): Array<{ label: string; jobId: string; reason: string }>;
+export declare function parseRetiredLaunchd(text: unknown): Array<{ label: string; jobId: string; jobIds: string[]; reason: string }>;
 export declare function retiredSyncProblems(manifest: unknown, retiredText: unknown, installedLabels?: Iterable<string>): string[];
 export declare function hasJobsRunnerBinding(rootWranglerToml: unknown, expectedService?: string): boolean;
 export declare function runnerBindingProblems(manifest: unknown, rootWranglerToml: unknown, runnerWranglerToml?: unknown): string[];
