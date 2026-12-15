@@ -10,14 +10,14 @@ import { agyStop, runSimone, simoneLanes } from "../scripts/ops/simone.mjs";
 import { LANE_AGENTS, herRoots, laneAgent } from "../scripts/ops/lib/noelle-lane.mjs";
 
 describe("the agents' order", () => {
-  it("is Claude seat, agy Claude, agy Gemini, Codex, then the free lanes (her ruling 14 Dec 2026); never the API", () => {
-    expect(chainFor("agents").map((s) => s.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "workers_ai_cf2", "openrouter_free", "gemini_free"]);
-    for (const s of chainFor("agents")) expect(["plan", "free"], s.lane).toContain(CHAINS.lanes[s.lane].pay);
+  it("is Claude seat, agy Claude, agy Gemini, Codex, then Gemini free, Cloudflare, OpenRouter, the Claude API last (her ruling 14 Dec 2026: \"claude agy cdx gemini free cloudflare openrouter claude api\")", () => {
+    expect(chainFor("agents").map((s) => s.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "gemini_free", "workers_ai_cf2", "openrouter_free", "claude_api"]);
+    for (const s of chainFor("agents").slice(0, -1)) expect(["plan", "free"], s.lane).toContain(CHAINS.lanes[s.lane].pay);
     expect(agentsChain().skipped).toEqual([]);
     expect(CHAINS.kinds.agents.privateLanes).toBeUndefined();
   });
 
-  it("fails closed when the capped API or an overage lane slips in", () => {
+  it("fails closed when an overage lane slips in or the capped API is anywhere but last", () => {
     const order = CHAINS.kinds.agents.order;
     order.push({ lane: "workers_ai_main" });
     try { expect(() => agentsChain()).toThrow(/AGENTS_LANE_NOT_PLAN/); } finally { order.pop(); }
@@ -42,10 +42,10 @@ describe("Simone walks the order", () => {
     return { api, calls };
   };
 
-  it("her lanes are the whole agents order, free lanes last, none skipped", () => {
+  it("her lanes are the whole agents order, the Claude API last, none skipped", () => {
     const log = vi.fn();
     const lanes = simoneLanes((lane, model) => async () => ({ log: `${lane}:${model}`, successful: false, stop: null }), log);
-    expect(lanes.map((l) => l.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "workers_ai_cf2", "openrouter_free", "gemini_free"]);
+    expect(lanes.map((l) => l.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "gemini_free", "workers_ai_cf2", "openrouter_free", "claude_api"]);
     expect(log).not.toHaveBeenCalled();
   });
 

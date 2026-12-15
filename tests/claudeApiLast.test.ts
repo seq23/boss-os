@@ -8,11 +8,10 @@ import { CHAINS, apiLastProblems, chainFor } from "../src/shared/models/chains.m
  * scripts/validate/claude-api-last.mjs reach it.
  */
 describe("the Claude API is the last resort", () => {
-  it("every kind that holds claude_api holds it last, first_read included; the agents never hold it", () => {
+  it("every kind that holds claude_api holds it last, first_read and the agents included (her ruling 14 Dec 2026)", () => {
     expect(apiLastProblems(CHAINS)).toEqual([]);
     for (const k of Object.keys(CHAINS.kinds)) {
       const lanes = chainFor(k).map((s) => s.lane);
-      if (k === "agents") { expect(lanes).not.toContain("claude_api"); continue; }
       expect(lanes.at(-1), k).toBe("claude_api");
       expect(lanes.filter((l) => l === "claude_api"), k).toHaveLength(1);
     }

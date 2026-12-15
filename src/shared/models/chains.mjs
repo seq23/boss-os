@@ -79,17 +79,19 @@ export function claudeApiCents(modelId, inTokens, outTokens) {
 
 /**
  * The agents' own order (Simone, Noelle; her ask 9 Dec 2026: "claude first , agy second and codex 3rd"; her ruling
- * 14 Dec 2026: the free lanes after them, "free models are fine for all Boss OS work"), from the `agents` kind. Plan and
- * free lanes only, checked here, fail closed: a step on the capped API or an overage lane throws NAMED STOP
- * [AGENTS_LANE_NOT_PLAN] and no lane runs. Nothing is skipped for privacy (`skipped` stays for callers; always empty).
+ * 14 Dec 2026: the free lanes after them, "free models are fine for all Boss OS work"; her ruling 14 Dec 2026: "claude agy
+ * cdx gemini free cloudflare openrouter claude api"), from the `agents` kind. Plan and free lanes, then the capped Claude
+ * API as the one last step, checked here, fail closed: any other paid step throws NAMED STOP [AGENTS_LANE_NOT_PLAN]. Nothing is skipped for privacy (`skipped` stays for callers; always empty).
  */
 export function agentsChain() {
   if (!CHAINS.kinds.agents) throw new Error("NAMED STOP [AGENTS_ORDER_MISSING] chains.json has no agents kind");
   const steps = chainFor("agents");
-  for (const s of steps) {
+  steps.forEach((s, i) => {
     const pay = CHAINS.lanes[s.lane]?.pay;
-    if (pay !== "plan" && pay !== "free") throw new Error(`NAMED STOP [AGENTS_LANE_NOT_PLAN] ${s.lane} is not a plan or free lane; the agents never use the capped API or an overage lane`);
-  }
+    if (pay === "plan" || pay === "free") return;
+    if (s.lane === "claude_api" && i === steps.length - 1) return;
+    throw new Error(`NAMED STOP [AGENTS_LANE_NOT_PLAN] ${s.lane} is not a plan or free lane; the agents reach the capped Claude API only as the last step, never an overage lane`);
+  });
   return { steps, skipped: [] };
 }
 
