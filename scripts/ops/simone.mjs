@@ -482,7 +482,7 @@ export async function runOnAgy({ home, id, work, lane = "agy_claude", model, soc
 
 /**
  * A text-only lane (Cloudflare Workers AI, OpenRouter, Gemini's free tier) through the shared free reader. It has no
- * tools, so it answers what the ask and the material it was handed can answer, and says plainly what it could not do.
+ * tools, so it answers what the ask and the material it was handed can answer; an ask that needs a tool waits for a seat (FREE_NEEDS_SEAT).
  */
 export const NEEDS_SEAT = "NEEDS A SEAT";
 export const FREE_LANE_NOTE = `THIS RUN HAS NO TOOLS: every seat is out, so you are answering from the text below alone. If her ask cannot be answered well without a tool (research, links, reading mail, a site, a file or a calendar, sending, saving), reply with exactly "${NEEDS_SEAT}" and nothing else: the ask waits for a seat that can do it. Never describe tools you would use. Otherwise answer from the text and end with the OUTPUT line your mandate asks for.`;
