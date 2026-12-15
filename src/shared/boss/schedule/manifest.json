@@ -2949,22 +2949,39 @@
       "what": "Reads the account's AI Search usage; switches Search for Agents off on the one trial site at 80% of a free allowance, or after two days unable to read it, with a Notices line.",
       "business": "personal",
       "brand": "Repos",
-      "system": "mac",
+      "system": "boss-os",
       "slots": [
         "daily 10:30"
       ],
       "emails": false,
       "heavy": false,
       "trigger": {
-        "launchd": [
-          "com.seq.agent-search-guard"
-        ]
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-agent-search-guard",
+        "crons": [
+          "CRON_TZ=America/Chicago 30 10 * * *"
+        ],
+        "command": "npm run --silent agent-search:guard",
+        "secrets": [
+          "CLOUDFLARE_AI_SEARCH_TOKEN",
+          "CLOUDFLARE_ACCOUNT_ID",
+          "BOSS_OS_MAIL_KEY",
+          "BOSS_OS_FALLBACK_MAIL_KEY"
+        ],
+        "state": [
+          "agent-search"
+        ],
+        "timeout": 10,
+        "retired_launchd": "com.seq.agent-search-guard"
       },
       "output": {
-        "floor": 0,
-        "reason": "Check-only: a day under the limit changes nothing; the OUTPUT line still says whether the usage was read, and an unread day is COULDNT-CHECK, never under."
-      },
-      "macWindow": "LIGHT"
+        "metric": "usage reads",
+        "floor": 1,
+        "runs": 1,
+        "reason": "The guard prints OUTPUT 1 only when it read the usage; an unread day prints OUTPUT 0 (COULDNT-CHECK) and is a failed slot, never a pass."
+      }
     },
     {
       "id": "ai-search-week",
