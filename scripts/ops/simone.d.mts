@@ -58,3 +58,5 @@ export function runOnAgy(o: {
   home: string; id: string; work: string; lane?: string; model: string | null; socket: string; rules: string; persona: string; context: string;
   spawnImpl?: unknown; bin?: string;
 }): Promise<SimoneAttempt>;
+export const FREE_LANE_NOTE: string;
+export function runOnFreeLane(o: { lane: string; rules: string; persona: string; context: string; read?: (lane: string, req: any, env: any) => Promise<any>; env?: NodeJS.ProcessEnv }): Promise<SimoneAttempt>;
