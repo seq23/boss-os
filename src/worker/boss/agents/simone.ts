@@ -16,6 +16,7 @@ import { dueLine, heldDue } from "../../../shared/boss/service/dueTime.mjs";
 import { sizeUsdIn } from "../../../shared/boss/intake/handoff.mjs";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
 import { OPERATIONS_ENABLED, operatingStopped, STOP_UNREAD_LINE } from "../lib/operatingStop";
+import { voiceHeardLine, unheardLines } from "../intake/voiceNotes";
 import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthority";
 import { dayIdInZone, zonedTime } from "../../../shared/boss/timezone";
 import { noticeOnce } from "../service/notices";
@@ -42,6 +43,10 @@ export interface SimoneMessage {
   to?: string;
   /** No model could check her email for a stop (operatingStop.ts): her reply says so and how to stop. */
   stop_unread?: true;
+  /** How many of her voice notes Simone heard (transcribed) through read_mail_material; her reply says so. */
+  voice_heard?: number;
+  /** Voice notes that could not be transcribed on the last try: her reply names each, as a stop, never silence. */
+  voice_unheard?: Array<{ filename: string; reason: string }>;
   /** A daily pass's unit: always "whole" since 5 Dec 2026 (fileSimoneDaily); the Mac's OUTPUT line names it. */
   unit?: string;
   /** Work earlier attempts of this task finished and recorded before a stop (releaseSimone). Never redone. */
@@ -255,7 +260,13 @@ export async function replySimone(env: Env, result: { id: string; lease: number;
   const refused = result.stop === "ACTION_RESTRICTED";
   const unread = said && await env.DB.prepare(`SELECT 1 FROM tasks WHERE id = ? AND json_extract(input, '$.stop_unread') = 1`)
     .bind(result.id).first();
-  const text = unread && !said.includes(STOP_UNREAD_LINE) ? `${said}\n\n${STOP_UNREAD_LINE}` : said;
+  const voice = said ? await env.DB.prepare(`SELECT json_extract(input, '$.voice_heard') AS heard, json_extract(input, '$.voice_unheard') AS unheard FROM tasks WHERE id = ?`)
+    .bind(result.id).first<{ heard: number | null; unheard: string | null }>() : null;
+  const heardLine = voice?.heard && voice.heard > 0 ? voiceHeardLine(voice.heard) : null;
+  const unheard = voice?.unheard ? (JSON.parse(voice.unheard) as NonNullable<SimoneMessage["voice_unheard"]>) : [];
+  const withStop = unread && !said.includes(STOP_UNREAD_LINE) ? `${said}\n\n${STOP_UNREAD_LINE}` : said;
+  const notes = [...(heardLine && !said.includes(heardLine) ? [heardLine] : []), ...unheardLines(unheard).filter((l) => !said.includes(l))];
+  const text = notes.length ? `${withStop}\n\n${notes.join("\n")}` : withStop;
   if (!text || (!refused && !result.work.length) || !result.work.every((item) => typeof item === "string" && item.trim())) return false;
   if (containsCredential(JSON.stringify(result), env)) return false;
   const db = env.DB;

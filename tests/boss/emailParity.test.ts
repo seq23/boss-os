@@ -8,6 +8,7 @@ import { ProviderFailure } from "../../src/worker/boss/router";
 import { insertTask, row, all } from "./helpers";
 import { claimSimone, finishSimoneHandoff, releaseSimone, replySimone } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
+import { voiceHeardLine } from "../../src/worker/boss/intake/voiceNotes";
 
 /**
  * EMAILING HER SYSTEM FEELS LIKE TYPING TO CLAUDE IN A CHAT (15 Nov 2026): everything she writes is
@@ -186,6 +187,35 @@ describe("g. a voice note is her words", () => {
     expect(await releaseSimone(deaf, unavailable!.id, unavailable!.lease, "VOICE_NOTE_NOT_TRANSCRIBED")).toBe(true);
     expect(await row("SELECT status, error FROM tasks WHERE id = ?", res2.taskId)).toEqual({ status: "queued", error: "VOICE_NOTE_NOT_TRANSCRIBED" });
     expect(await notices(res2.taskId!)).toEqual([]);
+  });
+
+  it("her reply says a voice note was heard, names one that could not be, and says nothing when there was none", async () => {
+    const heard = Object.create(env);
+    heard.AI = { run: async (model: string) => (model === WHISPER_MODEL ? { text: "Find venues in Memphis for forty people." } : { response: "{}" }) };
+    const answer = async (e: any, raw: string, messageId: string, text: string) => {
+      const res = await handleBossInboundMail(mail({ raw, subject: "#camille voice", messageId }), e as never);
+      const call = (await claimSimone(e))!;
+      expect(call.id).toBe(res.taskId);
+      await simoneTool(e, { ...call, tool: "read_mail_material" });
+      expect(await replySimone(e, { ...call, text, work: [res.mailId!] })).toBe(true);
+      return (await notices(res.taskId!)).map((n: any) => n.body).join("\n");
+    };
+    const said = await answer(heard, withAudio("Recording attached."), "<g-3@mail.gmail.com>", "Three venues, and my pick.");
+    expect(said).toContain("Three venues, and my pick.");
+    expect(said).toContain(voiceHeardLine(1));
+    // A reply that already says it is not told twice.
+    const twice = await answer(heard, withAudio("Recording attached."), "<g-4@mail.gmail.com>", `Three venues. ${voiceHeardLine(1)}`);
+    expect(twice.split(voiceHeardLine(1))).toHaveLength(2);
+    // Heard nothing (no model): her reply names the recording that was not heard, and never claims it was.
+    const deaf = Object.create(env);
+    deaf.AI = undefined;
+    const unheard = await answer(deaf, withAudio("Recording attached."), "<g-5@mail.gmail.com>", "I read your note.");
+    expect(unheard).toContain("New Recording 4.m4a");
+    expect(unheard).toContain("couldn't be transcribed");
+    expect(unheard).not.toContain("I heard this from your voice note");
+    // A mail with no recording gets no voice line at all.
+    const plain = await answer(heard, "From: owner@example.com\r\nSubject: #camille plain\r\n\nPlease find venues.", "<g-6@mail.gmail.com>", "Three venues.");
+    expect(plain).not.toMatch(/voice note/i);
   });
 });
 

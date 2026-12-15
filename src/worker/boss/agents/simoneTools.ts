@@ -853,6 +853,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       if (!archive || archive.size > MAX_BODY_BYTES) return { ok: false, code: "MAIL_ARCHIVE_UNAVAILABLE" } as const;
       const driveAllowed = Boolean(await simoneAccountGate(env, DEFAULT_MAILBOX, "drive", now));
       const material = await readEverything(env, await parseMail(await archive.text()), message.body, { driveAllowed });
+      // What was heard from audio is remembered on the task, so her reply says it was heard from a voice note (simone.ts replySimone).
+      const unheard = material.unopened.filter((u) => u.audio).map(({ filename, reason }) => ({ filename, reason }));
+      await env.DB.prepare(`UPDATE tasks SET input = json_set(json_remove(input, '$.voice_unheard'), '$.voice_heard', COALESCE(?, json_extract(input, '$.voice_heard'), 0), '$.voice_unheard', json(?)) WHERE id = ?`)
+        .bind(material.heard.length || null, JSON.stringify(unheard), request.id).run();
       return { ok: true, material, ...(material.read.length || material.heard.length ? { receipt: message.mail_id } : {}) } as const;
     } catch {
       return { ok: false, code: "MAIL_ARCHIVE_UNAVAILABLE" } as const;

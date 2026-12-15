@@ -26,3 +26,11 @@ export function withVoiceNotes(written: string, heard: VoiceNotes["heard"]): str
 export function unheardLines(failed: VoiceNotes["failed"]): string[] {
   return failed.map((f) => `Your voice note (${f.filename}) couldn't be transcribed (${f.reason}), so its words aren't included yet. Reply with what it said and I'll add it to the same request.`);
 }
+
+/**
+ * The line her reply carries when Simone heard a voice note through `read_mail_material` (her follow-up list, 15 Dec 2026):
+ * the words below were transcribed from audio, so she can tell a mis-hearing from a mis-read. Pure.
+ */
+export function voiceHeardLine(count: number): string {
+  return count === 1 ? "I heard this from your voice note." : `I heard this from your ${count} voice notes.`;
+}
