@@ -70,6 +70,7 @@ beforeEach(async () => {
   await env.DB.exec("DELETE FROM tasks");
   await env.DB.exec("DELETE FROM system_events");
   await env.DB.exec("DELETE FROM claude_api_ledger");
+  await env.DB.exec("DELETE FROM settings WHERE key = 'first_read_outage'");
 });
 afterEach(() => { restore?.(); restore = null; });
 
@@ -146,6 +147,50 @@ describe("replays through the real door: Claude reads first, as Simone, before a
     expect(JSON.parse(fell!.detail).code).toBe("CHIEF_READ_FELL_BACK");
     const task = await row<{ input: string }>(`SELECT input FROM tasks WHERE id = ?`, r.taskId);
     expect(JSON.parse(task!.input).context).toContain("nothing was done with it");
+  });
+
+  describe("ONE NOTE PER OUTAGE: every held email queues with Simone, she is told once", () => {
+    const held = (n: number) => mail({ subject: `ask ${n}`, body: `Please look at thing number ${n}.`, messageId: `<outage-${n}@mail.gmail.com>` });
+
+    it("three emails while Claude is down: three queued tasks, ONE note; a read in between ends the outage so the next one is told again", async () => {
+      restore = anthropicStub(seen, () => 529);
+      const a = await handleBossInboundMail(held(1), claudeEnv(seen));
+      const b = await handleBossInboundMail(held(2), claudeEnv(seen));
+      const c = await handleBossInboundMail(held(3), claudeEnv(seen));
+      expect([a, b, c].map((r) => r.outcome), "every email is still filed with Simone").toEqual(["SIMONE_QUEUED", "SIMONE_QUEUED", "SIMONE_QUEUED"]);
+      expect(new Set([a.taskId, b.taskId, c.taskId]).size, "three separate tasks").toBe(3);
+      expect(a.reply).toContain(FIRST_READ_HELD_LINE);
+      expect(b.reply, "no second note").toBeNull();
+      expect(c.reply, "no third note").toBeNull();
+      expect(FIRST_READ_HELD_LINE, "the one note says what happens to the rest").toContain("Anything else you send while this lasts waits with her");
+      restore();
+      restore = anthropicStub(seen, () => brief(["Please look at thing number 4."]));
+      const ok = await handleBossInboundMail(held(4), claudeEnv(seen));
+      expect((await firstReadEvent(ok.mailId)).stop ?? null, "mail 4 really was read").toBeNull();
+      expect(ok.reply, "a read mail carries no outage note").toBeNull();
+      restore();
+      restore = anthropicStub(seen, () => 529);
+      const again = await handleBossInboundMail(held(5), claudeEnv(seen));
+      expect(again.reply, "a second outage is a new note").toContain(FIRST_READ_HELD_LINE);
+    });
+
+    it("a note older than a day is told again, so a long outage is never silent", async () => {
+      restore = anthropicStub(seen, () => 529);
+      await handleBossInboundMail(held(1), claudeEnv(seen));
+      await env.DB.prepare(`UPDATE settings SET updated_at = ? WHERE key = 'first_read_outage'`).bind(Date.now() - 25 * 3_600_000).run();
+      const r = await handleBossInboundMail(held(2), claudeEnv(seen));
+      expect(r.reply).toContain(FIRST_READ_HELD_LINE);
+    });
+
+    it("HOSTILE: if the outage row cannot be written, the note is sent, never swallowed", async () => {
+      restore = anthropicStub(seen, () => 529);
+      const e = claudeEnv(seen);
+      const real = env.DB;
+      e.DB = new Proxy(real, { get: (t, k) => k === "prepare" ? (q: string) => { if (q.includes("first_read_outage") || q.includes("INTO settings (key, value, updated_at) VALUES (?, 'held'")) throw new Error("D1 down"); return t.prepare(q); } : (t as never)[k] });
+      await handleBossInboundMail(held(1), claudeEnv(seen));
+      const r = await handleBossInboundMail(held(2), e);
+      expect(r.reply).toContain(FIRST_READ_HELD_LINE);
+    });
   });
 
   it("OUTAGE on a reply to a job: the job's door never acts on keywords; the email goes to Simone's seat unread", async () => {
