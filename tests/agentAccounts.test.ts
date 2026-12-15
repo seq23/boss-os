@@ -60,6 +60,7 @@ describe("the accounts each agent signs into", () => {
       expect(launched[0]!.bin).toBe(CHROME);
       expect(launched[0]!.args).toContain(`--user-data-dir=${join(home, "simone-web")}`);
       expect(launched[0]!.args).toContain(agentBrowser("simone").accounts[0]!.signIn);
+      expect(decodeURIComponent(launched[0]!.args.find((a) => a.startsWith("data:")) ?? "")).toContain("SIMONE'S WINDOW");
       expect(launched[0]!.args.some((a) => /enable-automation|remote-debugging/.test(a))).toBe(false);
       expect(r.opened).toEqual(["google"]);
       expect(r.rows).toEqual([{ id: "google", state: "signed_out", why: expect.any(String) }]); // never "signed in" without proof

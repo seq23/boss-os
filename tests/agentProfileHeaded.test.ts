@@ -11,7 +11,11 @@ describe("agent profiles never run headless", () => {
     const o = launchOptions("simone-web", {});
     expect(o.headless).toBe(false);
     expect(hiddenWindow("simone-web", {})).toBe(true);
-    expect(JSON.stringify(o)).not.toMatch(/AutomationControlled|ignoreDefaultArgs/);
+    expect(JSON.stringify(o)).not.toMatch(/AutomationControlled/);
+  });
+  it("agent profiles read the real keychain her sign-in window sealed the cookies with", () => {
+    expect(launchOptions("simone-web", {}).ignoreDefaultArgs).toEqual(["--use-mock-keychain", "--password-store=basic"]);
+    expect(launchOptions("kdp", {}).ignoreDefaultArgs).toBeUndefined();
   });
   it("extra options are kept", () => {
     expect(launchOptions("simone-web", { acceptDownloads: false }).acceptDownloads).toBe(false);

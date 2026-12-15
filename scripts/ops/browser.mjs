@@ -144,9 +144,15 @@ export function agentProfiles() {
 export function hiddenWindow(name, { headed = false } = {}, agents = agentProfiles()) {
   return !headed && agents.has(name);
 }
+/** Agent profiles are signed in by her real Chrome (signinWindow), which seals cookies with the Mac keychain.
+ * Playwright starts Chrome with a fake keychain, so it could not open them: the check saw Simone signed out
+ * and the sign-in was lost (15 Dec 2026, proven on a scratch profile: a real-Chrome cookie reads back only
+ * with these two flags left off). Other profiles were signed in under Playwright and keep its defaults. */
+export const REAL_KEYCHAIN = ["--use-mock-keychain", "--password-store=basic"];
 export function launchOptions(name, { headed = false, ...options } = {}, agents = agentProfiles()) {
   return {
     channel: "chrome",
+    ...(agents.has(name) ? { ignoreDefaultArgs: REAL_KEYCHAIN } : {}),
     headless: !(headed || hiddenWindow(name, { headed }, agents)),
     viewport: { width: 1440, height: 900 },
     ...options,
