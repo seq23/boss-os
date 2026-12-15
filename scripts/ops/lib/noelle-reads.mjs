@@ -181,11 +181,10 @@ export async function readAppStore({ fetchImpl, now }) {
   };
 }
 
-/** pnp-gbp-post, pnp-valerie-texts: read from a one-tap "posted" / "sent" mark. No route or table records
- * either mark yet (P&P admin's *_texted_at columns are booking messages, not texts to past requesters), so
+/** pnp-valerie-texts: read from a one-tap "sent" mark. No route or table records
+ * that mark yet (P&P admin's *_texted_at columns are booking messages, not texts to past requesters), so
  * each is a NAMED STOP naming the missing writer, never a guessed store. Counts only once built. */
 export const MARK_WRITER_MISSING = Object.freeze({
-  "pnp-gbp-post": "NAMED STOP [MARK_WRITER_MISSING] not read: no one-tap \"posted\" mark exists for the weekly P&P Google Business Profile post, so no record says it went up",
   "pnp-valerie-texts": "NAMED STOP [MARK_WRITER_MISSING] not read: no one-tap \"sent\" mark exists for Valerie's texts to past requesters, so no record counts them",
 });
 
