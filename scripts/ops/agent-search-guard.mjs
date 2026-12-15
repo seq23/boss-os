@@ -208,7 +208,9 @@ export async function runGuard({
   const u = token && account ? await readUsage({ fetchImpl, token, account, today }) : null;
   if (u) {
     fs.rmSync(failsFile, { force: true });
-    say(`OUTPUT 1 usage read: ${u.sem} semantic, ${u.ft} full-text queries, ${u.tok} ingestion tokens (trailing 31 days to ${today})`);
+    // The census line stays short: container-job.sh reads `OUTPUT <n> <up to 80 characters>`; the numbers go on the next line.
+    say(`OUTPUT 1 usage read (trailing 31 days to ${today})`);
+    say(`usage: ${u.sem} semantic, ${u.ft} full-text queries, ${u.tok} ingestion tokens`);
     if (u.sem >= QUERY_LIMIT || u.ft >= QUERY_LIMIT || u.tok >= TOKEN_LIMIT) {
       return switchOff(`usage ${u.sem} semantic / ${u.ft} full-text queries (limit ${QUERY_LIMIT} of ${FREE_QUERIES} free), ${u.tok} tokens (limit ${TOKEN_LIMIT})`, true);
     }
@@ -219,7 +221,8 @@ export async function runGuard({
   days.add(today);
   fs.writeFileSync(failsFile, [...days].join("\n") + "\n");
   const why = !token ? "vault CLOUDFLARE_AI_SEARCH_TOKEN is missing (NAMED STOP [ACCOUNT])" : !account ? "CLOUDFLARE_ACCOUNT_ID is missing (NAMED STOP [ACCOUNT])" : "the AI Search usage could not be read";
-  say(`OUTPUT 0 usage read: COULDNT-CHECK (${why}; day ${days.size} running)`);
+  say(`OUTPUT 0 usage read: COULDNT-CHECK (day ${days.size} running)`);
+  say(`why: ${why}`);
   if (days.size >= 2) await switchOff(`${why} on ${days.size} days running`, false);
   await note(`agent-search:unread:${today}`, `Search for Agents money guard could not check usage today (${why}). It switches ${TRIAL_ZONE} off if it still cannot tomorrow.`);
   return 1;
