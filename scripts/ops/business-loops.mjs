@@ -99,19 +99,22 @@ export async function main(argv = process.argv.slice(2), deps = {}) {
   const d = { fetch: deps.fetch ?? fetch, readMetric: deps.readMetric ?? readMetric, readLeads: deps.readLeads ?? readLeads, ctx: deps.ctx ?? macContext({ sites: { grid_repos: sites } }), sites, rows };
   const prev = dry ? {} : (deps.loadState ?? loadState)(STATE);
   const all = [], status = [], morning = [];
+  let held_count = 0;
   for (const e of entries) {
     const readings = await readBusiness(e, d);
     all.push(...readings);
     const l = businessLines(e, readings, prev);
     status.push({ key: e.key, text: l.status });
     const held = mapHeld(e.key, deps.map ?? BUSINESS_MAP);
+    if (held) held_count += 1;
     if (held) console.log(`SKIPPED [PAUSED_BY_OWNER] ${e.key}: ${l.stop.length + l.moved.length} line(s) kept out of the morning email; ${held}`);
     else morning.push(...l.stop, ...l.moved);
     console.log(l.status);
   }
   const read = all.filter((r) => r.state !== "stop").length;
   console.log(`OUTPUT ${read} readings (${all.length - read} not read) across ${entries.length} businesses`);
-  const nothing = readNothingStop(all, "BUSINESS_LOOPS_READ_NOTHING");
+  // Every business in this run is paused on the map: reading nothing is expected, not a failure.
+  const nothing = held_count === entries.length ? null : readNothingStop(all, "BUSINESS_LOOPS_READ_NOTHING");
   if (dry) { if (nothing) console.error(nothing); return nothing ? 2 : 0; }
   const push = deps.toMorning ?? toMorning;
   if (!push("business_status", { lines: status })) return 8;

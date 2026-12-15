@@ -139,6 +139,15 @@ describe("the KDP daily loop still reads, and says nothing in the morning email 
     expect(written.businesses).toEqual([]);
   });
 
+  it("paused and nothing readable: SKIPPED, exit 0, never READ_NOTHING; live and nothing readable still stops", async () => {
+    const unread = (map: unknown) => {
+      const { d } = deps(map);
+      return { ...d, fetch: async () => { throw new Error("down"); }, readMetric: async () => ({ raw: null, error: "down" }), readLeads: async () => ({ ok: false, error: "down" }) };
+    };
+    expect(await loops(["--business", "kdp"], unread(BUSINESS_MAP))).toBe(0);
+    expect(await loops(["--business", "kdp"], unread(kdpLive()))).toBe(2);
+  });
+
   it("live again: the same readings reach the morning email", async () => {
     const { d, written } = deps(kdpLive());
     expect(await loops(["--business", "kdp"], d)).toBe(0);
