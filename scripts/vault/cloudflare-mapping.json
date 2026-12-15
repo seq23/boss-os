@@ -31,7 +31,8 @@
     "GITHUB_SEQ23_PAT",
     "BOSS_CLOCK_GITHUB_APP_ID",
     "BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY",
-    "BOSS_CLOCK_GITHUB_INSTALLATION_ID"
+    "BOSS_CLOCK_GITHUB_INSTALLATION_ID",
+    "SAM_GOV_API_KEY"
   ],
   "optional_secret_names": [
     "BOSS_LEDGER_TOKEN_WESTPEEK",
@@ -379,7 +380,18 @@
     "WP_OS_CHIEF_GOOGLE_CLIENT_SECRET": "West Peek OS key, read by west-peek-os (src/worker/services/chiefAccounts.ts); synced by west-peek-os's own vault mapping, never the Boss OS Worker. Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 10 Dec 2026).",
     "WP_OS_CHIEF_WORKSPACE_ENABLED": "West Peek OS key, read by west-peek-os (scripts/chiefs/live-asks.mjs, scripts/claimer/local-job-claimer.mjs); synced by west-peek-os's own vault mapping, never the Boss OS Worker. Not read by the Boss OS Worker (no reference under src/worker or in wrangler.toml, checked 10 Dec 2026).",
     "BOSS_GEMINI_API_KEY": "Boss OS's own Gemini project key (Boss-OS-key, free; 11 Dec 2026), the same key the Worker reads as GEMINI_API_KEY. Kept under its own name for the AI keys map (src/shared/boss/maps/ai-keys.json); not synced a second time.",
-    "PITCHLAB_GEMINI_API_KEY": "Pitch Lab's Gemini key (PitchLab_key, free). The live copy is in West Peek's own secret store; this vault copy is a backup only. Not read by the Boss OS Worker."
+    "PITCHLAB_GEMINI_API_KEY": "Pitch Lab's Gemini key (PitchLab_key, free). The live copy is in West Peek's own secret store; this vault copy is a backup only. Not read by the Boss OS Worker.",
+    "BOSS_CLOCK_GITHUB_APP_INSTALLATION_ID": "A second name for the clock app's installation id. The Worker reads BOSS_CLOCK_GITHUB_INSTALLATION_ID (synced); nothing reads this name.",
+    "BOSS_RUNNER_CLOUDFLARE_API_TOKEN": "Deploys and syncs the cloud jobs runner (scripts/vault/runner-sync.mjs, .github/workflows/jobs-runner-deploy.yml). A Cloudflare token never goes on the Worker it could rewrite.",
+    "DW_STAGING_ADMIN_SESSION_SECRET": "Dream Wedding's staging app (dream-wedding-builder), not Boss OS. No Boss OS Worker route reads it.",
+    "DW_STAGING_DOWNLOAD_SIGNING_SECRET": "Dream Wedding's staging app (dream-wedding-builder), not Boss OS. No Boss OS Worker route reads it.",
+    "GMAIL_INFO_WESTPEEK_CLIENT": "A Gmail API sending key for the info@ West Peek mailbox, minted and used on her Mac by scripts/ops/gmail-key.mjs (her ask 11 Dec 2026: send from any of her accounts). Mac only: no Boss OS Worker route reads it.",
+    "GMAIL_INFO_WESTPEEK_REFRESH_TOKEN": "A Gmail API sending key for the info@ West Peek mailbox, minted and used on her Mac by scripts/ops/gmail-key.mjs (her ask 11 Dec 2026: send from any of her accounts). Mac only: no Boss OS Worker route reads it.",
+    "WKYS_DB_BACKUP_AGE_IDENTITY": "The WKYS repo's nightly database backup (WKYS .github/workflows/db-backup.yml), held there as a repo secret. No Boss OS Worker route reads it.",
+    "WKYS_DB_BACKUP_AGE_RECIPIENT": "The WKYS repo's nightly database backup (WKYS .github/workflows/db-backup.yml), held there as a repo secret. No Boss OS Worker route reads it.",
+    "WKYS_DB_BACKUP_DB_URL": "The WKYS repo's nightly database backup (WKYS .github/workflows/db-backup.yml), held there as a repo secret. No Boss OS Worker route reads it.",
+    "WKYS_DB_BACKUP_R2_ACCESS_KEY_ID": "The WKYS repo's nightly database backup (WKYS .github/workflows/db-backup.yml), held there as a repo secret. No Boss OS Worker route reads it.",
+    "WKYS_DB_BACKUP_R2_SECRET_ACCESS_KEY": "The WKYS repo's nightly database backup (WKYS .github/workflows/db-backup.yml), held there as a repo secret. No Boss OS Worker route reads it."
   },
   "synced_reasons": {
     "BOSS_SIMONE_GOOGLE_CLIENT_ID": "OAuth client for connecting Simone’s Google accounts.",
@@ -392,6 +404,7 @@
     "GITHUB_SEQ23_PAT": "Added 21 Nov 2026 (Kendra's alarm mail:morning-email). GitHub's schedule event stopped being a clock for this account, so the Worker's five-minute cron starts the seven boss-os GitHub jobs itself by repository_dispatch (src/worker/boss/cron/dispatch.ts, one fixed URL on seq23/boss-os). Without it on the Worker every due job is NAMED STOP [CLOUD_CLOCK_NO_TOKEN] and one Kendra alarm.",
     "BOSS_CLOCK_GITHUB_APP_ID": "Added 4 Dec 2026. The boss-os-clock GitHub App (since 15 Dec 2026: every seq23 repo, full write short of nothing she withheld: contents, pull requests, workflows, actions, checks, statuses, secrets and more; installation 188654570) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before.",
     "BOSS_CLOCK_GITHUB_APP_PRIVATE_KEY": "Added 4 Dec 2026. The boss-os-clock GitHub App (since 15 Dec 2026: every seq23 repo, full write short of nothing she withheld: contents, pull requests, workflows, actions, checks, statuses, secrets and more; installation 188654570) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before.",
-    "BOSS_CLOCK_GITHUB_INSTALLATION_ID": "Added 4 Dec 2026. The boss-os-clock GitHub App (since 15 Dec 2026: every seq23 repo, full write short of nothing she withheld: contents, pull requests, workflows, actions, checks, statuses, secrets and more; installation 188654570) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before."
+    "BOSS_CLOCK_GITHUB_INSTALLATION_ID": "Added 4 Dec 2026. The boss-os-clock GitHub App (since 15 Dec 2026: every seq23 repo, full write short of nothing she withheld: contents, pull requests, workflows, actions, checks, statuses, secrets and more; installation 188654570) gives the Worker's clock its own GitHub quota (src/worker/boss/cron/githubApp.ts), so a busy hour of gh calls on her Mac cannot spend the quota the clock needs. Optional: without it the clock uses GITHUB_SEQ23_PAT as before.",
+    "SAM_GOV_API_KEY": "SAM.gov public API key (read-only public opportunities data). Read by the Worker's government scan (src/worker/boss/gov/run.ts). SAM's terms make it expire every 90 days: rotate by 14 Mar 2027."
   }
 }
