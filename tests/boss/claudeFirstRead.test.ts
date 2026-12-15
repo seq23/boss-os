@@ -213,6 +213,71 @@ describe("replays through the real door: Claude reads first, as Simone, before a
     });
   });
 
+  describe("PERSONA + BRAIN: the owner of the business reads it again with that business's whole brain", () => {
+    const ask = "Send Valerie the invoice for the Saturday porch party.";
+    const second = (prompt: string) => prompt.includes("A first pass already decided");
+    const FULL = "MARKER-WHOLE-BRAIN-LINE-ONLY-IN-A-FULL-READ";
+    const SECRET = "MARKER-CONFIDENTIAL-SPAN";
+    const setBrain = (slug: string, body: string) => env.DB.prepare(`INSERT INTO brains (slug, title, body_md, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(slug) DO UPDATE SET body_md = excluded.body_md`).bind(slug, slug, body, Date.now()).run();
+    beforeEach(() => setBrain("porch-and-party", `## Company\nPorch parties.\n\n## Notes\n${FULL}\n<!-- confidential -->${SECRET}<!-- /confidential -->\n`));
+
+    it("a Porch & Party mail is read a second time as Camille (who keeps that brain) with the whole brain, private span cut, on Claude only", async () => {
+      restore = anthropicStub(seen, (prompt) => brief([ask], { to: "emp_research", business: "porch-and-party" }));
+      const r = await handleBossInboundMail(mail({ subject: "invoice", body: ask, messageId: "<persona-1@mail.gmail.com>" }), claudeEnv(seen));
+      claudeOnly(seen);
+      const firstPass = seen.prompts.find((p) => !second(p) && p.includes(simoneRole))!;
+      const pass2 = seen.prompts.find(second)!;
+      expect(firstPass, "pass 1 is Simone's with summaries only").not.toContain(FULL);
+      expect(pass2).toContain("You are Camille, Director of Research.");
+      expect(pass2, "the whole brain, not the summary").toContain(FULL);
+      expect(pass2, "private spans never leave").not.toContain(SECRET);
+      expect(pass2, "the route question is the same one: signature, sender and address never decide").toMatch(/signature, the sender address and the address it was sent to never decide/);
+      expect(pass2).toContain(ask);
+      expect(await firstReadEvent(r.mailId)).toMatchObject({ chief: "simone", persona: { seat: "emp_research", business: "porch-and-party" } });
+      expect(r.outcome).toBe("SIMONE_QUEUED");
+    });
+
+    it("a seat that does not keep that business's brain is not the persona: Simone reads it, with the same whole brain", async () => {
+      await setBrain("brokerage", `## Notes\n${FULL}`);
+      restore = anthropicStub(seen, () => brief([ask], { to: "emp_research", business: "brokerage" }));
+      const r = await handleBossInboundMail(mail({ subject: "invoice", body: ask, messageId: "<persona-2@mail.gmail.com>" }), claudeEnv(seen));
+      const pass2 = seen.prompts.find(second)!;
+      expect(pass2).toContain(simoneRole);
+      expect(pass2).not.toContain("You are Camille");
+      expect(pass2).toContain(FULL);
+      expect((await firstReadEvent(r.mailId)).persona).toEqual({ seat: "simone", business: "brokerage" });
+    });
+
+    it("no business named: one read, no second pass", async () => {
+      restore = anthropicStub(seen, () => brief([ask], { to: "simone", business: "none" }));
+      const r = await handleBossInboundMail(mail({ subject: "invoice", body: ask, messageId: "<persona-3@mail.gmail.com>" }), claudeEnv(seen));
+      expect(seen.prompts.some(second)).toBe(false);
+      expect((await firstReadEvent(r.mailId)).persona).toBeNull();
+    });
+
+    it("OUTAGE of the second pass: the first pass's brief stands, and the fall-back is logged by name", async () => {
+      restore = anthropicStub(seen, (prompt) => (second(prompt) ? 529 : brief([ask], { to: "emp_research", business: "porch-and-party" })));
+      const r = await handleBossInboundMail(mail({ subject: "invoice", body: ask, messageId: "<persona-4@mail.gmail.com>" }), claudeEnv(seen));
+      expect(seen.prompts.some(second)).toBe(true);
+      expect(r.outcome).toBe("SIMONE_QUEUED");
+      expect(r.reply, "the mail was read, so no outage note").toBeNull();
+      const ev = await firstReadEvent(r.mailId);
+      expect(ev).toMatchObject({ persona: null, route: { to: "emp_research", business: "porch-and-party" } });
+      const fell = await row<{ detail: string }>(`SELECT detail FROM system_events WHERE event = 'persona_read_fell_back' AND entity_id = ?`, r.mailId);
+      expect(JSON.parse(fell!.detail).why).toContain("the first pass stands");
+    });
+
+    it("HOSTILE: a brain that cannot be read leaves the first pass standing, never a refused or approved mail", async () => {
+      await env.DB.prepare(`DELETE FROM brains WHERE slug = 'porch-and-party'`).run();
+      restore = anthropicStub(seen, () => brief([ask], { to: "emp_research", business: "porch-and-party" }));
+      const r = await handleBossInboundMail(mail({ subject: "invoice", body: ask, messageId: "<persona-5@mail.gmail.com>" }), claudeEnv(seen));
+      expect(seen.prompts.some(second)).toBe(false);
+      expect((await firstReadEvent(r.mailId)).persona).toBeNull();
+      const fell = await row<{ detail: string }>(`SELECT detail FROM system_events WHERE event = 'persona_read_fell_back' AND entity_id = ?`, r.mailId);
+      expect(JSON.parse(fell!.detail).why).toContain("could not be read");
+    });
+  });
+
   it("OUTAGE on a reply to a job: the job's door never acts on keywords; the email goes to Simone's seat unread", async () => {
     const job = await insertTask({ title: "Draft the porch party flyer", status: "awaiting_approval", employee_id: "emp_chief" });
     restore = anthropicStub(seen, () => 529);
