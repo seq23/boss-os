@@ -25,3 +25,23 @@ risk-watch	private mail through the seat-first model, and the Mac gh login's use
 scooter-sheet	private mail through the seat-first model
 network	real names and the code-name map never leave the Mac
 people-worth-a-call	real names and the code-name map never leave the Mac
+
+# Added 15 Dec 2026 (cloud-move batch 4: the 19 remaining com.seq.* jobs; only agent-search-guard moved).
+chatgpt-searches	runs claude -p and claude --chrome in her signed-in Chrome, and writes ~/Work/tasks logs
+disk-sweep	cleans the Mac's own disk, Chrome clones and git worktrees
+drive-backup	backs up Mac files to Drive with rclone
+mac-snapshot	takes an encrypted snapshot of the Mac and reads its Keychain
+restore-drill	restores the Mac's backups to prove them (Keychain, hdiutil)
+housekeeping	checks the Mac's checkouts for unsaved work and sweeps ~/Work/tasks sheets with land-after
+lessons-adopt	runs claude through ai-run in worktrees and keeps the ~/Work/tasks/lessons ledger
+pnp-fb-groups	uses the signed-in Facebook account, a claude writer, ~/.boss-os/pnp-groups and the p-n-p checkout
+post-land-check	reads ~/Work/tasks/post-land-checks.md, runs claude and needs local checkouts
+pr-watch	runs whats-broken day: reads ~/HANDOFF.md, ~/Work/tasks and local checkouts, runs land --check
+whats-broken-list	reads ~/HANDOFF.md, ~/Work/tasks and local ~/GitHub checkouts, runs land --check
+whats-broken-night	reads the Mac's task sheets and checkouts and has claude agents fix reds
+resume-paused	drives launchctl and ~/Library/LaunchAgents.paused on the Mac
+tz-watch	rewrites the Mac's plists with launchctl, reads the local time zone and checkouts
+scooter-watch	runs claude agents, launchctl and reads the West Peek OS database (a West Peek secret never goes in the cloud)
+scooter-watch-digest	uses the west-peek-os vault runner and the Mac's logs
+skills-quarterly	reads ~/.claude/skills and runs claude -p on her seat
+token-report	reads the ~/.claude/projects transcripts and ~/Work/tasks/measure on the Mac
