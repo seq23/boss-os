@@ -182,6 +182,8 @@ describe("the first read is Claude first; free models only after every plan lane
 
   it("OUTAGE: no Claude key and every lane out (her Mac up) is a named stop, and no model is called", async () => {
     setFirstReadRungs(null); // the real chain, not the suite's stand-in reader
+    // Her Mac is up: seen a minute ago (a clean database has no device, which reads as down and opens the free lanes).
+    await env.DB.prepare(`INSERT OR REPLACE INTO sync_device (device_id, kind, label, last_seen_at) VALUES ('dev_mac_outage', 'private', 'Mac', ?)`).bind(Date.now() - 60_000).run();
     const e = Object.create(env);
     e.ANTHROPIC_API_KEY = undefined; e.GEMINI_API_KEY = "test"; e.OPENROUTER_API_KEY = "test";
     let freeCalls = 0;
@@ -193,7 +195,7 @@ describe("the first read is Claude first; free models only after every plan lane
       expect(r.brief).toBeNull();
       expect(r.stop).toContain("NAMED STOP [FIRST_READ_CHAIN_OUT]");
       expect(r.tried.some((t) => t.startsWith("claude_api:") && /skipped/.test(t))).toBe(true);
-    } finally { globalThis.fetch = realFetch; }
+    } finally { globalThis.fetch = realFetch; await env.DB.prepare(`DELETE FROM sync_device WHERE device_id = 'dev_mac_outage'`).run(); }
     expect(freeCalls, "no model of any kind was called").toBe(0);
   });
 
