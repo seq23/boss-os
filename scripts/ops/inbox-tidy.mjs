@@ -50,7 +50,14 @@ export const ARCHIVE_CAP = 300;
 export const SHARE_CAP = 0.9;
 export const KEEP_OPEN_SHARE = 0.5;
 export const MIN_HISTORY = 3;
-export const WINDOW_DAYS = 180;
+/** Sender history (who she opens, who she writes to): read for judging only, never acted on. */
+export const WINDOW_DAYS = 30;
+/**
+ * Forward only (her ruling, 15 Dec 2026: "keep going forward with emails no need to clean out old ones"): only
+ * inbox mail from the last FORWARD_DAYS is ever judged or archived; the old backlog is never touched. Three days
+ * covers a missed morning or a weekend the Mac was off.
+ */
+export const FORWARD_DAYS = 3;
 /** Mail this fresh is never touched, so nothing vanishes while she reads; the 05:30 run clears the night's junk. */
 export const RECENT_MS = 2 * 3600_000;
 export const READS_PER_RUN = Number(process.env.INBOX_TIDY_READS_PER_RUN ?? 1000);
@@ -227,12 +234,12 @@ async function listThreads(access, params, read, fetchImpl, cap = 100_000) {
 const THREAD_FIELDS = "format=metadata&metadataHeaders=From&metadataHeaders=List-Id&metadataHeaders=Subject";
 
 /**
- * The model, built incrementally: every thread in the window and every inbox thread, re-read only when its
+ * The model, built incrementally: every thread in the window and the inbox's last FORWARD_DAYS, re-read only when its
  * historyId moved, at most READS_PER_RUN reads a run (inbox first). Returns the cache and how many are still unread.
  */
 export async function refreshModel(access, { cache, read = readGmailJson, fetchImpl = fetch, readsPerRun = READS_PER_RUN,
   perMinute = READS_PER_MINUTE, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), clock = Date.now }) {
-  const inbox = await listThreads(access, { labelIds: "INBOX" }, read, fetchImpl);
+  const inbox = await listThreads(access, { q: `in:inbox newer_than:${FORWARD_DAYS}d` }, read, fetchImpl);
   const recent = await listThreads(access, { q: `newer_than:${WINDOW_DAYS}d` }, read, fetchImpl);
   const want = new Map();
   for (const t of [...inbox, ...recent]) if (!want.has(t.id)) want.set(t.id, String(t.historyId ?? ""));
@@ -386,10 +393,9 @@ export async function run({
     writeFileSync(ledgerPath, JSON.stringify(prior, null, 1));
   }
 
-  const census = `INBOX TIDY ${mode === "live" ? "LIVE" : "DRY RUN"} ${day}: inbox ${inboxIds.length} threads; ${mode === "live" ? "archived" : "would archive"} ${mode === "live" ? archived : archive.length} `
+  const census = `INBOX TIDY ${mode === "live" ? "LIVE" : "DRY RUN"} ${day}: new mail (last ${FORWARD_DAYS} days) ${inboxIds.length} threads; ${mode === "live" ? "archived" : "would archive"} ${mode === "live" ? archived : archive.length} `
     + `(${Object.entries(byLabel).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); kept ${Object.values(kept).reduce((a, b) => a + b, 0)} `
-    + `(${Object.entries(kept).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); model unsure, kept ${unknown}; read ${reads} threads this run`
-    + (behind > 0 ? `; ${behind} threads still to read (${READS_PER_RUN} a run, so about ${Math.ceil(behind / READS_PER_RUN)} more mornings; until a thread is read it is kept)` : "");
+    + `(${Object.entries(kept).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); model unsure, kept ${unknown}; read ${reads} threads this run`;
   if (mode !== "live") {
     const lines = [census, ""];
     if (overShare(archive.length, inboxIds.length)) lines.push(`STOP: a live run would stop by name (TOO_MANY): ${archive.length} of ${inboxIds.length} is over ${Math.round(SHARE_CAP * 100)}% of the inbox.`, "");

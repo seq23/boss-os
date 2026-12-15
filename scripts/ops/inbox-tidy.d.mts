@@ -7,6 +7,7 @@ export const SHARE_CAP: number;
 export const KEEP_OPEN_SHARE: number;
 export const MIN_HISTORY: number;
 export const WINDOW_DAYS: number;
+export const FORWARD_DAYS: number;
 export const RECENT_MS: number;
 export const READS_PER_RUN: number;
 export const READS_PER_MINUTE: number;
