@@ -5167,11 +5167,9 @@
             "daily 05:45"
           ]
         },
-        "command": "bash scripts/ops/duty-run.sh business-loop-wkys.mjs --only-if-due -- node scripts/ops/business-loop-wkys.mjs",
+        "command": "bash scripts/ops/duty-run.sh business-loop-wkys.mjs --only-if-due -- npm run --silent business-loop:wkys",
         "secrets": [
-          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -5212,20 +5210,18 @@
         "file": "workers/jobs-runner/src/index.ts",
         "event": "container-business-loop-time-2-read",
         "crons": [
-          "CRON_TZ=America/Chicago 20 5 * * *",
-          "CRON_TZ=America/Chicago 45 5 * * *"
+          "CRON_TZ=America/Chicago 22 5 * * *",
+          "CRON_TZ=America/Chicago 47 5 * * *"
         ],
         "ticks": {
           "workers/jobs-runner/src/index.ts": [
-            "daily 05:20",
-            "daily 05:45"
+            "daily 05:22",
+            "daily 05:47"
           ]
         },
-        "command": "bash scripts/ops/duty-run.sh business-loop-time-2-read.mjs --only-if-due -- node scripts/ops/business-loop-time-2-read.mjs",
+        "command": "bash scripts/ops/duty-run.sh business-loop-time-2-read.mjs --only-if-due -- npm run --silent business-loop:time-2-read",
         "secrets": [
-          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -5266,20 +5262,18 @@
         "file": "workers/jobs-runner/src/index.ts",
         "event": "container-business-loop-industry-guides",
         "crons": [
-          "CRON_TZ=America/Chicago 20 5 * * *",
-          "CRON_TZ=America/Chicago 45 5 * * *"
+          "CRON_TZ=America/Chicago 24 5 * * *",
+          "CRON_TZ=America/Chicago 49 5 * * *"
         ],
         "ticks": {
           "workers/jobs-runner/src/index.ts": [
-            "daily 05:20",
-            "daily 05:45"
+            "daily 05:24",
+            "daily 05:49"
           ]
         },
-        "command": "bash scripts/ops/duty-run.sh business-loop-industry-guides.mjs --only-if-due -- node scripts/ops/business-loop-industry-guides.mjs",
+        "command": "bash scripts/ops/duty-run.sh business-loop-industry-guides.mjs --only-if-due -- npm run --silent business-loop:industry-guides",
         "secrets": [
-          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -5320,20 +5314,18 @@
         "file": "workers/jobs-runner/src/index.ts",
         "event": "container-business-loop-youtube",
         "crons": [
-          "CRON_TZ=America/Chicago 20 5 * * *",
-          "CRON_TZ=America/Chicago 45 5 * * *"
+          "CRON_TZ=America/Chicago 26 5 * * *",
+          "CRON_TZ=America/Chicago 51 5 * * *"
         ],
         "ticks": {
           "workers/jobs-runner/src/index.ts": [
-            "daily 05:20",
-            "daily 05:45"
+            "daily 05:26",
+            "daily 05:51"
           ]
         },
-        "command": "bash scripts/ops/duty-run.sh business-loop-youtube.mjs --only-if-due -- node scripts/ops/business-loop-youtube.mjs",
+        "command": "bash scripts/ops/duty-run.sh business-loop-youtube.mjs --only-if-due -- npm run --silent business-loop:youtube",
         "secrets": [
-          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -5374,20 +5366,18 @@
         "file": "workers/jobs-runner/src/index.ts",
         "event": "container-business-loop-kdp",
         "crons": [
-          "CRON_TZ=America/Chicago 20 5 * * *",
-          "CRON_TZ=America/Chicago 45 5 * * *"
+          "CRON_TZ=America/Chicago 28 5 * * *",
+          "CRON_TZ=America/Chicago 53 5 * * *"
         ],
         "ticks": {
           "workers/jobs-runner/src/index.ts": [
-            "daily 05:20",
-            "daily 05:45"
+            "daily 05:28",
+            "daily 05:53"
           ]
         },
-        "command": "bash scripts/ops/duty-run.sh business-loop-kdp.mjs --only-if-due -- node scripts/ops/business-loop-kdp.mjs",
+        "command": "bash scripts/ops/duty-run.sh business-loop-kdp.mjs --only-if-due -- npm run --silent business-loop:kdp",
         "secrets": [
-          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",
@@ -6229,9 +6219,7 @@
         ],
         "command": "npm run --silent scorecard:monday",
         "secrets": [
-          
           "DAILYSTORY_SUPABASE_SERVICE_ROLE_KEY",
-          
           "CLOUDFLARE_ACCOUNT_ID",
           "CLOUDFLARE_API_TOKEN",
           "GSC_SERVICE_ACCOUNT_JSON",

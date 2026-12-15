@@ -7,4 +7,4 @@ com.seq.boss-grid	grid-watch	2026-12-13: moved to private container runner (cont
 com.seq.boss-pnp-photos	pnp-photo-ask	2026-12-13: moved to private container runner (container-pnp-photo-ask, daily 11:15 CT)
 com.seq.boss-scorecard	scorecard	2026-12-14: moved to private container runner (container-scorecard, daily 05:50 CT)
 com.seq.boss-spry-weekly	spry-weekly	2026-12-14: moved to private container runner (container-spry-weekly, Wed 10:25 CT)
-com.seq.boss-business-loops	business-loop-wkys,business-loop-time-2-read,business-loop-industry-guides,business-loop-youtube,business-loop-kdp	2026-12-14: moved to private container runner (container-business-loop-<key>, daily 05:20-05:32 CT, due-gated retry 05:45-05:57)
+com.seq.boss-business-loops	business-loop-wkys,business-loop-time-2-read,business-loop-industry-guides,business-loop-youtube,business-loop-kdp	2026-12-14: moved to private container runner (container-business-loop-<key>, daily 05:20-05:28 CT every 2 minutes, due-gated retry 05:45-05:53)
