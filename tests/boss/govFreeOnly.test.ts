@@ -37,18 +37,28 @@ describe("govWrite", () => {
     expect(hosts.every((h) => h === "generativelanguage.googleapis.com")).toBe(true);
   });
 
-  it("never sends a private field, and refuses text holding an EIN or an email address", async () => {
+  it("never sends a private field, and refuses text holding an EIN or a bank number", async () => {
     const bodies: string[] = [];
     restore = stubFetch(async (req) => { bodies.push(await req.text()); return ok(); });
     const r = await govWrite(creds, { instruction: "Summarise", fields: [{ text: "Public notice." }, { text: "Revenue 412000", private: true }] });
     expect(r.ok).toBe(true);
     expect(bodies.join(" ")).not.toContain("412000");
-    for (const leak of ["EIN 12-3456789", "write to owner@example.com"]) {
+    for (const leak of ["EIN 12-3456789", "routing number 021000021"]) {
       const x = await govWrite(creds, { instruction: "Summarise", fields: [{ text: `Public notice. ${leak}` }] });
       expect(x.ok).toBe(false);
       if (!x.ok) expect(x.stop).toBe("GOV_WRITE_PRIVATE_REFUSED");
     }
     expect(bodies.length).toBe(1);
+  });
+
+  it("a public notice that carries its contracting officer's address is still summarised, with the address taken out", async () => {
+    const bodies: string[] = [];
+    restore = stubFetch(async (req) => { bodies.push(await req.text()); return ok(); });
+    const r = await govWrite(creds, { instruction: "Summarise", fields: [{ text: "Sources sought for banners. Questions to Jane.Officer@agency.example.gov by Friday." }] });
+    expect(r.ok).toBe(true);
+    expect(bodies.length).toBe(1);
+    expect(bodies[0]).not.toContain("Jane.Officer");
+    expect(bodies[0]).toContain("Sources sought for banners");
   });
 });
 
