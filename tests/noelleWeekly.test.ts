@@ -595,6 +595,16 @@ describe("last30days in Noelle's scout (her yes, 16 Dec 2026)", () => {
     const kept = scorecardText(buildScorecard({ business: "test-app", today: "2026-12-16", market: { last30days: long }, rivals: [] } as never));
     expect(long.items[0].length).toBeLessThanOrEqual(240);
     expect(kept).toContain("(https://www.reddit.com/r/nursing/comments/abc123/the_thread_title_here/)");
+    // A link longer than 160 characters is kept whole too, in the row and on the scorecard (Codex on #977).
+    const longUrl = `https://example.com/research/${"segment/".repeat(22)}final?id=42&ref=fixture`;
+    expect(longUrl.length).toBeGreaterThan(200);
+    const deep = recentTalk({ ok: true, results: [{ source: "hackernews", url: longUrl, published: "2026-12-09", summary: "word ".repeat(80) }] });
+    expect(deep.items[0]).toContain(`(${longUrl})`);
+    const deepKept = scorecardText(buildScorecard({ business: "test-app", today: "2026-12-16", market: { last30days: deep }, rivals: [] } as never));
+    expect(deepKept).toContain(`(${longUrl})`);
+    // A 180-character link with a short summary fits whole, as it did before the cut at 160.
+    const mid = `https://example.com/${"x".repeat(160)}`;
+    expect(recentTalk({ ok: true, results: [{ source: "web", url: mid, summary: "short" }] }).items[0]).toBe(`web: short (${mid})`);
     expect(recentTalk({ ok: false, why: "last30days is not installed on this Mac" })).toEqual({ error: "last30days is not installed on this Mac" });
     expect(recentTalk({ ok: true, results: [] })).toEqual({ error: "nothing was said about it in the last 30 days" });
     const none = await marketRead({ business: "test-app", playbookText: PLAYBOOK, context: {}, seeds: [], fetchImpl, research });

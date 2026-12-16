@@ -46,6 +46,7 @@ export function plainPrompt(targets: { text: string; hint?: string; name?: boole
 export function plainGlossary(final: any): string[];
 export function quotes(text: unknown): string;
 export function clipWhole(text: unknown, max: number): string;
+export function clipRow(item: unknown, max: number): string;
 export function readPlain(text: unknown, targets: { text: string }[]): { lines: string[]; kept: number[]; read: boolean };
 export function applyPlain(final: any, targets: { at: any[] }[], lines: string[]): any;
 export function renderCard(input: any): { subject: string; happened: string; details: any[]; decide: string[]; footer?: string };

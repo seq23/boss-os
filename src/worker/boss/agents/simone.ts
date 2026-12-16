@@ -156,9 +156,12 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
   // Her brains, the operating map among them (owner, 16 Dec 2026: her goal is to keep the whole system together). The
   // queue consumer that hands other employees their brain block never runs her task, so her claim carries it. Private
   // spans only to her Mac's run, where the runner keeps them for the Claude seat alone; a cloud claim gets none.
-  const brains = await brainBlockFor(env, SIMONE, !cloud).catch(() => "");
+  // `brainsPublic` is built with private spans cut BEFORE the summary, for every lane after the Claude seat: cutting
+  // the summarised block afterwards misses a span whose opening mark sat in a section the summary leaves out.
+  const brainsPublic = await brainBlockFor(env, SIMONE, false).catch(() => "");
+  const brains = cloud ? brainsPublic : await brainBlockFor(env, SIMONE, true).catch(() => "");
   return {
-    id: row.id, lease: row.attempts, message, roster, constraints, rewriteReasons, brains,
+    id: row.id, lease: row.attempts, message, roster, constraints, rewriteReasons, brains, brainsPublic,
     receivedAt: new Date(row.created_at).toISOString(), pendingHandoffs: message.simone_handoff_plan,
   };
 }
