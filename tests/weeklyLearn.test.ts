@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 // @ts-ignore plain ESM script
-import { learnLines, sortDuties, run, SECTION, TITLE } from "../scripts/ops/weekly-learn.mjs";
+import { learnLines, sortDuties, run, testSetLine, SCORE_COMMAND, SECTION, TITLE } from "../scripts/ops/weekly-learn.mjs";
 import { MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
 
 const manifest = JSON.parse(readFileSync("src/shared/boss/schedule/manifest.json", "utf8"));
@@ -30,7 +30,7 @@ describe("Simone's weekly learn", () => {
       bets: [{ business: "spry", channel: "LinkedIn", verdict: "keep", lesson: "Founder posts beat brand posts" }],
       trying: [{ name: "Tally" }], adoptedError: "D1 timed out",
     });
-    expect(out).toMatchObject({ read: 3, unread: 1 });
+    expect(out).toMatchObject({ read: 3, unread: 2 });
     expect(out.lines).toEqual([
       "What worked: Simone: Inbox tidy (15 mails filed).",
       "Checks that ran clean and found nothing to do: 1.",
@@ -38,6 +38,7 @@ describe("Simone's weekly learn", () => {
       "Bets judged: spry LinkedIn, keep (Founder posts beat brand posts).",
       "On trial a week or more, keep or drop on the Tools page: Tally.",
       "A week later: not read (D1 timed out).",
+      "Agent test sets: not read (no answer).",
     ]);
   });
 
@@ -56,7 +57,7 @@ describe("Simone's weekly learn", () => {
   });
 
   it("is a named stop when nothing at all could be read, and writes its morning section otherwise", async () => {
-    const none = async () => ({ dutiesError: "x", betsError: "x", tryingError: "x", adoptedError: "x" });
+    const none = async () => ({ dutiesError: "x", betsError: "x", tryingError: "x", adoptedError: "x", scoresError: "x" });
     await expect(run({ reads: none, write: () => {} })).rejects.toThrow("NAMED STOP [WEEKLY_LEARN_NOTHING_READ]");
     const wrote: any[] = [];
     await run({ reads: async () => ({ duties: RUNS, bets: [], trying: [], adopted: [] }), write: (s: string, d: any) => wrote.push([s, d.title]) });
@@ -74,5 +75,29 @@ describe("Simone's weekly learn", () => {
     expect(workflow).not.toMatch(/^\s*schedule:/m);
     expect(MORNING_SECTION_SPECS.find((s: any) => s.name === SECTION)).toMatchObject({ expect: ["Monday"] });
     expect(yourDay).toContain("ownBlock(m.weekly_learn)");
+  });
+
+  it("names each seat whose test set was never scored, is failing or is stale, with the command that re-scores them", () => {
+    const now = Date.UTC(2026, 11, 21, 11);
+    const day = 86_400_000;
+    const seats = [
+      { name: "Kendra", ok: 4, total: 4, scored_at: now - 2 * day },
+      { name: "Toni", ok: 3, total: 4, scored_at: now - 1 * day },
+      { name: "Zora", ok: 4, total: 4, scored_at: now - 12 * day },
+      { name: "Imani", ok: null, total: null, scored_at: null },
+    ];
+    expect(testSetLine(seats, now)).toBe(`Agent test sets to re-score or fix: Toni, 3 of 4 passed; Zora, last scored 12 days ago; Imani, never scored. On the Mac: ${SCORE_COMMAND}`);
+    expect(testSetLine(seats.slice(0, 1), now)).toBe("Agent test sets: the 1 seat passes its brief-gate self-test (oldest score 2 days).");
+    expect(testSetLine(seats.slice(0, 1).concat({ name: "Simone", ok: 5, total: 5, scored_at: now - 6 * day }), now)).toBe("Agent test sets: all 2 seats pass their brief-gate self-test (oldest score 6 days).");
+    expect(testSetLine([], now)).toBeNull();
+    const out = learnLines({ duties: [], bets: [], trying: [], adopted: [], scores: seats.slice(0, 1), now });
+    expect(out).toMatchObject({ read: 5, unread: 0 });
+    expect(out.lines.at(-1)).toMatch(/^Agent test sets: the 1 seat passes/);
+  });
+
+  it("reads only seats that owe work and are not retired, each with its latest score", () => {
+    const src = readFileSync("scripts/ops/weekly-learn.mjs", "utf8");
+    expect(src).toMatch(/WHERE e\.owes IS NOT NULL AND COALESCE\(e\.status, ''\) <> 'retired'/);
+    expect(src).toMatch(/ORDER BY x\.scored_at DESC LIMIT 1/);
   });
 });

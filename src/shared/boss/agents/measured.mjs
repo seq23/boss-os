@@ -20,7 +20,7 @@
 export const DAY_MS = 86_400_000;
 /** How far back each period is measured. */
 export const WINDOW_DAYS = { day: 7, week: 7, month: 31 };
-/** A self-test older than this is shown as stale (score.mjs is run by hand; no job runs it). */
+/** A self-test older than this is shown as stale (score.mjs is run by hand on the Mac; Simone's Monday weekly learn names every stale, failing or missing set). */
 export const SCORE_STALE_DAYS = 8;
 /** At most this many step names and output refs are kept per run. */
 export const TRACE_CAP = 20;
