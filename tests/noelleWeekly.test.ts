@@ -589,6 +589,12 @@ describe("last30days in Noelle's scout (her yes, 16 Dec 2026)", () => {
     const m = await marketRead({ business: "test-app", playbookText: PLAYBOOK, context: {}, seeds: ["proof of hours app", "shift log"], fetchImpl, research });
     expect(asked).toEqual(["proof of hours app"]);
     expect(m.last30days.items[0]).toBe("hackernews 2026-12-10: Night-shift workers want a timesheet they can prove (https://news.ycombinator.com/item?id=1)");
+    // A long summary is cut, never the link: the scorecard's 240-character row still ends with the source (Codex on #973).
+    const long = recentTalk({ ok: true, results: [{ source: "reddit", url: "https://www.reddit.com/r/nursing/comments/abc123/the_thread_title_here/", published: "2026-12-09", summary: "word ".repeat(120) + "\n```page text```" }] });
+    const { scorecardText, buildScorecard } = await import("../src/shared/boss/growth/weekly.mjs");
+    const kept = scorecardText(buildScorecard({ business: "test-app", today: "2026-12-16", market: { last30days: long }, rivals: [] } as never));
+    expect(long.items[0].length).toBeLessThanOrEqual(240);
+    expect(kept).toContain("(https://www.reddit.com/r/nursing/comments/abc123/the_thread_title_here/)");
     expect(recentTalk({ ok: false, why: "last30days is not installed on this Mac" })).toEqual({ error: "last30days is not installed on this Mac" });
     expect(recentTalk({ ok: true, results: [] })).toEqual({ error: "nothing was said about it in the last 30 days" });
     const none = await marketRead({ business: "test-app", playbookText: PLAYBOOK, context: {}, seeds: [], fetchImpl, research });

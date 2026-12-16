@@ -100,9 +100,14 @@ const NOT_BUILT = "no free reader built yet (Not built)";
  * pinned, keyless, sandboxed tool Simone uses (scripts/ops/lib/simone-research.mjs), on the Mac where this run lives.
  * Only a buyer search phrase goes out, never the business's name or her notes. Every row keeps its link and date.
  */
+const TALK_ROW_MAX = 240; // scorecardText keeps this much of each market row
 export function recentTalk(result) {
   if (!result?.ok) return { error: clip(result?.why ?? "the research tool gave no answer", 200) };
-  const items = (result.results ?? []).slice(0, 15).map((r) => clip(`${r.source}${r.published ? ` ${String(r.published).slice(0, 10)}` : ""}: ${r.summary} (${r.url})`, 400));
+  // The scorecard keeps 240 characters of a row (scorecardText), so the summary is cut to fit and the link is kept whole.
+  const items = (result.results ?? []).slice(0, 15).map((r) => {
+    const head = `${clip(r.source, 40)}${r.published ? ` ${String(r.published).slice(0, 10)}` : ""}: `, url = clip(r.url, 160);
+    return `${head}${clip(r.summary, Math.max(40, TALK_ROW_MAX - head.length - url.length - 3))} (${url})`;
+  });
   return items.length ? { items } : { error: "nothing was said about it in the last 30 days" };
 }
 async function defaultResearch(topic) {
