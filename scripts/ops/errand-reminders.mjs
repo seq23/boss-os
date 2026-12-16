@@ -14,6 +14,7 @@ import { bossApi, OWNER_TO } from "./lib/duty-kit.mjs";
 import { sendersFor, employeeMail, postEmployeeMail } from "./notify.mjs";
 import { noticeArgs } from "./simone-commands.mjs";
 import { practiceNudges } from "./practice-nudges.mjs";
+import { macQuietSendKey } from "../../src/shared/boss/backends/macQuiet.mjs";
 
 async function main() {
   const api = await bossApi();
@@ -94,9 +95,13 @@ export async function macQuietReminder(api, fetchImpl = fetch, senders = senders
   }
   if (!r?.due) return { line: `Mac check-in: no email due (${r?.reason ?? "no answer"}).`, sent: false };
   const [kendra] = senders("Kendra");
-  const res = await postEmployeeMail(kendra, employeeMail(kendra, macQuietMail(r.notice)), fetchImpl);
+  // The idempotency key holds across runs (the provider's, 24 h), and the route hands every retry the spell's first
+  // notice word for word, so a run whose sent-mark was lost does not email her twice (Codex review of #951).
+  const res = await postEmployeeMail(kendra, employeeMail(kendra, macQuietMail(r.notice)), fetchImpl, { idempotencyKey: macQuietSendKey(r.spell) });
   if (!res.ok) return { line: "Mac check-in: quiet-Mac email NOT sent.", failed: `mac-quiet ${r.spell} (${res.status ?? res.error ?? "refused"})`, sent: false };
-  await api.post(`/backends/mac-quiet/${r.spell}/sent`);
+  try { await api.post(`/backends/mac-quiet/${r.spell}/sent`); } catch (e) {
+    return { line: "Mac check-in: quiet-Mac email sent to you; its sent-mark was NOT recorded (the next run's retry carries the same key, so it is not a second email).", failed: `mac-quiet ${r.spell} sent-mark (${String(e?.message ?? e).slice(0, 120)})`, sent: true };
+  }
   return { line: "Mac check-in: quiet-Mac email sent to you.", sent: true };
 }
 

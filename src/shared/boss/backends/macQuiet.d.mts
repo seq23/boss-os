@@ -1,6 +1,8 @@
 /** Types for the quiet-Mac email. See macQuiet.mjs. */
 export const MAC_QUIET_POLLING_MS: number;
 export const MAC_QUIET_SETTING: string;
+export const MAC_QUIET_PENDING_SETTING: string;
+export function macQuietSendKey(spell: string): string;
 export interface MacQuietVerdict {
   due: boolean;
   reason?: "no_mac_on_record" | "mac_checked_in" | "already_emailed_this_spell";

@@ -20,6 +20,10 @@ import { pollingHoursMs } from "./parkedWait.mjs";
 export const MAC_QUIET_POLLING_MS = 3 * 3_600_000;
 /** The settings key that records the spell already emailed (its last check-in, in ms). */
 export const MAC_QUIET_SETTING = "mac_quiet_emailed_for";
+/** The first notice of a spell, kept so a retry sends the very same words under the same idempotency key. */
+export const MAC_QUIET_PENDING_SETTING = "mac_quiet_pending_notice";
+/** The sender's idempotency key for a spell: one email per quiet spell even when the sent-mark is lost. */
+export const macQuietSendKey = (spell) => `mac-quiet-${spell}`;
 
 /**
  * Is the quiet-Mac email due? `lastSeenAt` is the Mac's last check-in (ms, null when no Mac is on

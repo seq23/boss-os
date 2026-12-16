@@ -20,7 +20,7 @@ import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { newId } from "../lib/id";
 import { getSetting, setSetting } from "../lib/settings";
-import { MAC_QUIET_SETTING, macQuietVerdict, macQuietNotice } from "../../../shared/boss/backends/macQuiet.mjs";
+import { MAC_QUIET_SETTING, MAC_QUIET_PENDING_SETTING, macQuietVerdict, macQuietNotice } from "../../../shared/boss/backends/macQuiet.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
 import { classifyAtDoor } from "../intake/taskRead";
 import { deliverExecutiveReport, deliverSourcingCandidates, deliverLinkProspects, deliverToolSuggestions, deliverPracticeWeek, deliverResearchPage, deliverQualityReads } from "../duties/deliverReport";
@@ -107,7 +107,14 @@ backends.post("/mac-quiet/notice", async (c) => {
     `SELECT COUNT(*) AS n FROM backend_runs r LEFT JOIN execution_backends b ON b.id = r.backend_id
       WHERE r.status = 'running' AND r.finished_at IS NULL AND r.claimed_at IS NULL AND COALESCE(b.exhausted_until, 0) <= ?`,
   ).bind(now).first<{ n: number }>();
-  return ok(c, { due: true, spell: v.spell, notice: macQuietNotice({ lastSeenAt, now, waiting: Number(w?.n ?? 0) }) });
+  // ONE EMAIL PER SPELL, across runs: the first notice for a spell is kept and every retry gets the same words, so
+  // the sender's idempotency key (mac-quiet-<spell>) makes a retry after a lost /sent a no-op, not a second email.
+  let kept: { spell?: string; notice?: unknown } | null = null;
+  try { kept = JSON.parse((await getSetting(c.env.DB, MAC_QUIET_PENDING_SETTING)) ?? "null"); } catch { kept = null; }
+  if (kept?.spell === v.spell && kept.notice) return ok(c, { due: true, spell: v.spell, notice: kept.notice });
+  const notice = macQuietNotice({ lastSeenAt, now, waiting: Number(w?.n ?? 0) });
+  await setSetting(c.env.DB, MAC_QUIET_PENDING_SETTING, JSON.stringify({ spell: v.spell, notice }));
+  return ok(c, { due: true, spell: v.spell, notice });
 });
 
 backends.post("/mac-quiet/:spell/sent", async (c) => {

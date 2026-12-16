@@ -60,6 +60,18 @@ describe("the quiet-Mac email on the cloud errand tick", () => {
     expect(sent[0].subject).toContain("Your Mac has not checked in");
     expect(api.posts).toEqual(["/backends/mac-quiet/notice", `/backends/mac-quiet/${SEEN}/sent`]);
   });
+  it("a lost sent-mark: the retry carries the same key and the same words, so the provider sends it once", async () => {
+    const reqs: { key: string | null; body: string }[] = [];
+    const send = (async (u: string, init: any) => { if (u === "https://api.resend.com/emails") reqs.push({ key: init.headers?.["Idempotency-Key"] ?? null, body: init.body }); return new Response("{}", { status: 200 }); }) as any;
+    const lost = { posts: [] as string[], post: async (p: string) => { if (p.endsWith("/sent")) throw new Error("POST /sent → 503"); return { due: true, spell: String(SEEN), notice }; } };
+    const first: any = await macQuietReminder(lost, send, senders);
+    expect(first.sent).toBe(true);
+    expect(first.failed).toContain("sent-mark");
+    await macQuietReminder(fakeApi({ due: true, spell: String(SEEN), notice }), send, senders);
+    expect(reqs.length).toBeGreaterThanOrEqual(1);
+    expect(new Set(reqs.map((r) => r.key))).toEqual(new Set([`mac-quiet-${SEEN}`]));
+    expect(new Set(reqs.map((r) => r.body)).size).toBe(1);
+  });
   it("not due: nothing sent, the reason said", async () => {
     let calls = 0;
     const r = await macQuietReminder(fakeApi({ due: false, reason: "mac_checked_in" }), (async () => { calls++; return new Response("{}"); }) as any, senders);
