@@ -95,7 +95,22 @@ export async function readRival(rival, fetchImpl) {
 
 const NOT_BUILT = "no free reader built yet (Not built)";
 /** Every market source: read, or "not read: why". */
-export async function marketRead({ business, playbookText, context, seeds, gsc, fetchImpl }) {
+/**
+ * What people said in the last 30 days (the charter's "last30days in your scout", her yes 16 Dec 2026): the same
+ * pinned, keyless, sandboxed tool Simone uses (scripts/ops/lib/simone-research.mjs), on the Mac where this run lives.
+ * Only a buyer search phrase goes out, never the business's name or her notes. Every row keeps its link and date.
+ */
+export function recentTalk(result) {
+  if (!result?.ok) return { error: clip(result?.why ?? "the research tool gave no answer", 200) };
+  const items = (result.results ?? []).slice(0, 15).map((r) => clip(`${r.source}${r.published ? ` ${String(r.published).slice(0, 10)}` : ""}: ${r.summary} (${r.url})`, 400));
+  return items.length ? { items } : { error: "nothing was said about it in the last 30 days" };
+}
+async function defaultResearch(topic) {
+  const { runLast30Days } = await import("./lib/simone-research.mjs");
+  return runLast30Days(topic);
+}
+
+export async function marketRead({ business, playbookText, context, seeds, gsc, fetchImpl, research = defaultResearch }) {
   const m = Object.fromEntries(MARKET_SOURCES.map(([id]) => [id, { error: NOT_BUILT }]));
   // These refuse automated fetches (5 Dec 2026): read through her Chrome, read-only, or named not read. Never zero.
   for (const id of ["reddit", "trends"]) m[id] = { error: "it refuses automated fetches; the read through her Chrome is Not built" };
@@ -104,6 +119,8 @@ export async function marketRead({ business, playbookText, context, seeds, gsc, 
     try { m.autocomplete = await readAutocomplete(seeds, fetchImpl); } catch (e) { m.autocomplete = { error: clip(e?.message ?? e, 160) }; }
   }
   try { m.gsc = gsc ? await gsc() : { error: "this business has no site on the grid" }; } catch (e) { m.gsc = { error: clip(e?.message ?? e, 160) }; }
+  if (!seeds?.length) m.last30days = { error: "no search phrase to research (the reading lane did not answer)" };
+  else { try { m.last30days = recentTalk(await research(seeds[0])); } catch (e) { m.last30days = { error: clip(e?.message ?? e, 160) }; } }
   const field = (name) => new RegExp(`^- ${name}: (.+)$`, "im").exec(playbookText ?? "")?.[1];
   m.season = field("Season") ? { items: [clip(field("Season"), 300)] } : { error: "the playbook has no season line" };
   const mine = (l) => String(l).toLowerCase().includes(business);
@@ -178,7 +195,7 @@ export async function runWeek(business, deps) {
   const sr = await ask({ kind: 3, priv, instruction: `From this growth playbook, give 3 short phrases a buyer would type into Google, and ${RIVALS_MAX} real rival businesses (name, their site's bare domain, their App Store app name or null). JSON only: {"seeds":[],"rivals":[{"name","site","app"}]}`, source: pb.text });
   let seeds = [], rivals = null;
   try { const j = JSON.parse(String(sr.text ?? "").match(/\{[\s\S]*\}/)?.[0] ?? ""); seeds = (j.seeds ?? []).filter((s) => typeof s === "string").slice(0, 3); rivals = (j.rivals ?? []).filter((r) => r?.name).slice(0, RIVALS_MAX); } catch { rivals = { error: sr.why ?? "the reading lane's answer could not be read" }; }
-  const market = await marketRead({ business, playbookText: pb.text, context, seeds, gsc: deps.gsc, fetchImpl });
+  const market = await marketRead({ business, playbookText: pb.text, context, seeds, gsc: deps.gsc, fetchImpl, ...(deps.research ? { research: deps.research } : {}) });
   const rivalReads = Array.isArray(rivals) ? await Promise.all(rivals.map((r) => readRival(r, fetchImpl))) : rivals;
   const scorecard = buildScorecard({ business, label, today, market, rivals: rivalReads });
   save("scorecard.md", scorecardText(scorecard));

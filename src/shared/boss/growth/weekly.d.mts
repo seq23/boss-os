@@ -38,6 +38,7 @@ export function setupFault(why: unknown): string | null;
 export const FAULT_OWNER: string;
 export const CARD_MAX_CHARS: number;
 export const LINE_MAX: number;
+export function failedLine(names: string[], ours?: boolean[]): string;
 export const PLAIN_MAX: number;
 export const PLAIN_SCHEMA: any;
 export function plainTargets(final: any): { at: any[]; text: string }[];

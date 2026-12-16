@@ -250,6 +250,10 @@ Finish it on its own branch as NEVER LOSE FINISHED WORK says, and record it as `
 
 ## 3. Fix the CAUSE, at source, in a fresh worktree
 
+**Docs first:** before changing code that uses a framework, host or API (the site builder, Cloudflare,
+the search engines' own rules), read its current official docs for the version the repo pins (`curl -sL`
+the docs page or its `llms.txt`, or `--help`), never memory of it, and cite each doc URL in the PR body.
+
 ```
 bash ~/.boss-os/runtime/scripts/ops/audit-worktree.sh <repo>
 ```

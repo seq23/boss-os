@@ -49,6 +49,7 @@ export const WEEK_DAY = 0;
 export const MARKET_SOURCES = Object.freeze([
   ["gsc", "Search Console queries"], ["autocomplete", "Google autocomplete"], ["paa", "People also ask"], ["trends", "Google Trends"],
   ["ai-answers", "What ChatGPT/Perplexity answer"], ["reddit", "Reddit threads"], ["quora", "Quora questions"],
+  ["last30days", "What people said in the last 30 days"],
   ["niche-top-posts", "Top posts in the niche now"], ["pinterest-trends", "Pinterest Trends"], ["season", "Season dates"],
   ["news", "News in the field"], ["gatherers", "Who already gathers these buyers"], ["early-signals", "Our early signals"],
   ["bets", "The bet log"], ["notes", "Sequoia's notes"],
@@ -58,7 +59,8 @@ const READ_WORDS = Object.freeze({
   gsc: ["Search Console search", "Search Console searches"], autocomplete: ["Google autocomplete suggestion", "Google autocomplete suggestions"],
   paa: ["“People also ask” question", "“People also ask” questions"], trends: ["Google Trends line", "Google Trends lines"],
   "ai-answers": ["ChatGPT or Perplexity answer", "ChatGPT or Perplexity answers"], reddit: ["Reddit thread", "Reddit threads"],
-  quora: ["Quora question", "Quora questions"], "niche-top-posts": ["top post in the niche", "top posts in the niche"],
+  quora: ["Quora question", "Quora questions"],
+  last30days: ["thing people said in the last 30 days", "things people said in the last 30 days"], "niche-top-posts": ["top post in the niche", "top posts in the niche"],
   "pinterest-trends": ["Pinterest trend", "Pinterest trends"], season: ["season date", "season dates"], news: ["news story", "news stories"],
   gatherers: ["place that already gathers these buyers", "places that already gather these buyers"],
   "early-signals": ["early signal of ours", "early signals of ours"], bets: ["past bet", "past bets"], notes: ["note from you", "notes from you"],
@@ -559,7 +561,7 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
     read.length ? and(read.map((x) => readCount(x.id, x.n) ?? `${plain(x.label)} (${x.n})`)) : "Nothing could be read",
     // A source that failed says what happens next and what it means for the plan (5 Dec 2026 review sr_mxajcn5tr010):
     // the plan is made only from what was read, and every Sunday run reads every source again.
-    ...(failed.length ? [`Came back empty or failed: ${and(failed.map((x) => SOURCE_NAME[x.id] ?? plain(x.label)))}`] : []),
+    ...(failed.length ? [failedLine(failed.map((x) => SOURCE_NAME[x.id] ?? plain(x.label)), failed.map((x) => Boolean(SOURCE_NAME[x.id])))] : []),
     ...(notBuilt.length ? [`${notBuilt.length} other ${notBuilt.length === 1 ? "source" : "sources"} (${notBuilt.length > 2 ? "such as " : ""}${and(notBuilt.slice(0, 2).map((x) => READ_WORDS[x.id]?.[1] ?? plain(x.label)))}) can't be read yet: no reader is built for ${notBuilt.length === 1 ? "it" : "them"}`] : []),
     ...(failed.length || notBuilt.length ? [`The plan uses only what was read${failed.length ? `, and Noelle tries the ${failed.length === 1 ? "one that failed" : "ones that failed"} again next Sunday` : ""}`] : []),
     ...(scorecard.rivals.length ? [`Rivals checked: ${rivalsRead.length ? and(rivalsRead.map((r) => r.name)) : "none"}${rivalsNot.length ? `; could not read ${and(rivalsNot.map((r) => r.name))}` : ""}`] : []));
@@ -598,6 +600,21 @@ export function renderCard({ label, business, week, final, scorecard, shipped = 
   const footer = `Reply to push back: your words go into ${label}'s notes as you wrote them, and Noelle's next run follows them.`;
   const decide = [...final.needsHer.map((x) => `Your yes (${x.kind || "your call"}): ${sentence(x.ask)}`), ...(final.clicks ?? []).map((c) => `One click: ${c}`)];
   return typeset(fitCard({ subject, happened, details, decide, footer }));
+}
+
+/**
+ * "Came back empty or failed: …" kept under LINE_MAX (a longer line is dropped whole by fitCard, and the reader lost
+ * every name). Our own records (results, bets, notes) are named first; the rest are named while they fit, then counted.
+ */
+export function failedLine(names, ours = []) {
+  const order = [...names.filter((_, i) => ours[i]), ...names.filter((_, i) => !ours[i])];
+  const head = "Came back empty or failed: ";
+  if ((head + and(order)).length <= LINE_MAX) return head + and(names);
+  for (let k = order.length - 1; k >= 1; k -= 1) {
+    const l = `${head}${order.slice(0, k).join(", ")} and ${order.length - k} more`;
+    if (l.length <= LINE_MAX) return l;
+  }
+  return `${head}${order.length} sources`;
 }
 
 /** Which sections give up lines first when a card is over CARD_MAX_CHARS ("Why this week", the plan, the tests and the asks are never trimmed). */

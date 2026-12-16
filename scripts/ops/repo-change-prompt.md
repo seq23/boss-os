@@ -90,7 +90,10 @@ Read the package, the runbook, and the repository. Then write the plan.
    and say why in one line of the plan. If none fits, block with the plain-English reason and the
    exact reply that clears it ("Reply with the GitHub address, github.com/owner/name").
 2. Read `RUNBOOK.md` end to end. Read every file in the package. Read the parts of the repo the
-   change touches.
+   change touches. **Docs first:** for every library, framework, API or cloud service the change
+   touches, read its current official docs for the version in the repo's lockfile or pins (the
+   vendor's docs site, its `llms.txt` with `curl -sL`, or `--help`). Never plan against memory of an
+   API; name each doc URL in the plan.
 3. Write the plan: what changes, file by file; what the runbook requires (validators, build,
    lastmod, screenshots, redirects); how it will be proven; what the live proof will be.
    **Then hold it to the engineering bar.** Read `~/.claude/skills/ship-ready/engineering.md` and
@@ -203,7 +206,10 @@ What you already decided:
    before the push). If so, do not redo the work — verify it against the plan, run the validation,
    push, open the PR, and write the result. If `gh pr view {{BRANCH}}` already shows an open PR,
    report that PR; never open a second one.
-2. Make the change as planned. Follow the runbook's "how to make a change" step by step.
+2. Make the change as planned. Follow the runbook's "how to make a change" step by step. Docs
+   first: before writing code against a library, framework, API or cloud service, read its current
+   official docs for the pinned version (`curl -sL` the docs page or its `llms.txt`, or `--help`),
+   never memory of the API, and cite each doc URL in the PR body.
 3. Run the repo's validation — `npm run validate` or whatever the runbook names. Every guard must
    pass. If a guard is legitimately wrong, strengthen it, never weaken it.
 4. Screenshots: serve the built site locally and capture the changed pages at desktop width and at

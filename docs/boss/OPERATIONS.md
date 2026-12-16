@@ -1175,6 +1175,13 @@ and finding out what people they are targeting and targeting those too". Code: `
 (the readers) and `scripts/ops/noelle-market.mjs` (`npm run vault:run -- npm run noelle:market -- --business
 <slug> [--seeds "a|b"] [--dry]`). Pinned by `tests/noelleMarket.test.ts`.
 
+**What people said in the last 30 days (16 Dec 2026, her yes to "last30days in your scout").** Noelle's Sunday run
+(`marketRead` in `scripts/ops/noelle-weekly.mjs`) reads the first buyer search phrase through the same pinned, keyless,
+sandboxed last30days tool Simone uses (`scripts/ops/lib/simone-research.mjs`, installed by `npm run
+research-tools:install`). Only that phrase goes out, never a business name or her notes. Each row keeps its link and
+date; the card shows it as "What people said in the last 30 days", or "not read: why" (for example, the tool is not
+installed on this Mac). Pinned by `tests/noelleWeekly.test.ts`.
+
 - **Rivals come from the brain**: the `- rival map (<date>): rivals: …` line in `~/Brains/<business>.md`. A reading
   model (kind 3; private for WKYS) splits the names; code keeps only names written in the line and App Store ids
   written beside them. With no model, only rivals written with an App Store id are read, and the read says so.
