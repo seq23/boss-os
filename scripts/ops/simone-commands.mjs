@@ -194,7 +194,16 @@ async function main() {
     }
     if ((await api.get(`/commands/${e.id}`)).state !== "queued") continue;
     const sent = await postErrandMail(errandMail({ to: e.spec.to, subject: built.subject, text: built.text }), fetch, { commandId: e.id, idempotencyKey: sendKey("errand", e.id) });
-    if (sent.duplicate) { console.log(`NOT SENT TWICE ${e.id}: another copy of this job ${sent.duplicate === "busy" ? "is sending" : "already sent"} the errand.`); continue; }
+    if (sent.duplicate === "busy") { console.log(`NOT SENT TWICE ${e.id}: another copy of this job is sending the errand.`); continue; }
+    if (sent.duplicate) {
+      // Another copy sent it. If that copy recorded it, this one is done; if it is still queued, the send was never
+      // recorded (a run that died between Resend and /errand-sent), so say so loudly rather than quietly skip it.
+      if ((await api.get(`/commands/${e.id}`)).state === "queued") {
+        console.error(`NAMED STOP [ERRAND_SENT_UNRECORDED] ${e.id}: Resend already took this errand under its key, but nothing recorded it; it is not sent again here.`);
+        failures.push(e.id);
+      } else console.log(`NOT SENT TWICE ${e.id}: another copy of this job already sent the errand.`);
+      continue;
+    }
     if (sent.ok) { await api.post(`/commands/${e.id}/errand-sent`, { message_id: sent.id, subject: built.subject, text: built.text, request: built.request }); did++; }
     else { await api.post(`/commands/${e.id}/failed`, { why: `the send was refused (${sent.error})` }); failures.push(e.id); }
   }

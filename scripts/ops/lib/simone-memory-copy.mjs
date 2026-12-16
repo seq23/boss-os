@@ -54,7 +54,10 @@ export async function pushMemoryCopy(api, {
   const lines = [];
   for (const group of Object.keys(MEMORY_GROUPS)) {
     const listing = await listGroup(home, group, fs);
-    if (!listing.length) { lines.push(`${group}: nothing on this machine`); continue; }
+    // A group whose folder is missing is unavailable here: nothing is posted. A folder that is there but now empty
+    // still posts its empty copy once, so a removed task sheet is not brought back from an old copy.
+    const rootThere = await fs.stat(join(home, MEMORY_GROUPS[group].root)).then((s) => s.isDirectory(), () => false);
+    if (!listing.length && (!rootThere || stamps[`${group}:${source}`] === undefined)) { lines.push(`${group}: nothing on this machine`); continue; }
     const { take, left_out } = pickFiles(group, listing);
     const files = [];
     for (const path of take) {
