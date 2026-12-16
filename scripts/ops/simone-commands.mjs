@@ -30,7 +30,8 @@
 import os from "node:os";
 import path from "node:path";
 import { bossApi, askClaudeJson, googleToken, gmailHeaders, OWNER_TO, loadState, saveState } from "./lib/duty-kit.mjs";
-import { sendersFor, employeeMail, postEmployeeMail, flushSentMail, errandMail, postErrandMail } from "./notify.mjs";
+import { sendersFor, employeeMail, postEmployeeMail, flushSentMail, errandMail, postErrandMail, responseDuplicate } from "./notify.mjs";
+import { sendKey } from "./lib/send-once.mjs";
 import { addMorningLines } from "../../src/shared/boss/mail/morning.mjs";
 import { finishPrep } from "./meeting-prep.mjs";
 import { neverBounceCheck } from "./lp-prospects.mjs";
@@ -192,7 +193,8 @@ async function main() {
       failures.push(e.id); continue;
     }
     if ((await api.get(`/commands/${e.id}`)).state !== "queued") continue;
-    const sent = await postErrandMail(errandMail({ to: e.spec.to, subject: built.subject, text: built.text }), fetch, { commandId: e.id });
+    const sent = await postErrandMail(errandMail({ to: e.spec.to, subject: built.subject, text: built.text }), fetch, { commandId: e.id, idempotencyKey: sendKey("errand", e.id) });
+    if (sent.duplicate) { console.log(`NOT SENT TWICE ${e.id}: another copy of this job ${sent.duplicate === "busy" ? "is sending" : "already sent"} the errand.`); continue; }
     if (sent.ok) { await api.post(`/commands/${e.id}/errand-sent`, { message_id: sent.id, subject: built.subject, text: built.text, request: built.request }); did++; }
     else { await api.post(`/commands/${e.id}/failed`, { why: `the send was refused (${sent.error})` }); failures.push(e.id); }
   }
@@ -204,7 +206,8 @@ async function main() {
     const problems = followUpProblems(text);
     if (problems.length) { await api.post(`/commands/${f.id}/failed`, { why: `the follow-up was not fit to send (${problems.join("; ")})` }); failures.push(f.id); continue; }
     if ((await api.get(`/commands/${f.id}`)).state !== "follow_up") continue;
-    const sent = await postErrandMail(errandMail({ to: f.to, cc: f.cc ?? [], subject: f.subject, text, inReplyTo: f.in_reply_to }), fetch, { commandId: f.id });
+    const sent = await postErrandMail(errandMail({ to: f.to, cc: f.cc ?? [], subject: f.subject, text, inReplyTo: f.in_reply_to }), fetch, { commandId: f.id, idempotencyKey: sendKey("errand-follow-up", f.id, f.text) });
+    if (sent.duplicate) { console.log(`NOT SENT TWICE ${f.id}: another copy of this job ${sent.duplicate === "busy" ? "is sending" : "already sent"} the follow-up.`); continue; }
     if (sent.ok) { await api.post(`/commands/${f.id}/errand-followed-up`, { message_id: sent.id }); did++; }
     else { console.error(`NAMED STOP [ERRAND_FOLLOW_UP_NOT_SENT] ${f.id}: ${sent.error}`); failures.push(f.id); }
   }
@@ -234,8 +237,10 @@ async function main() {
   const [monique] = sendersFor("Monique");
   const sendCampaignNotices = async (list) => {
     await eachItem(list ?? [], async (n) => {
-      const res = await postEmployeeMail(monique, employeeMail(monique, noticeArgs(n.id, n.notice)));
-      if (res.ok) { await api.post(`/outreach/campaigns/${n.id}/noticed`); did++; }
+      const res = await postEmployeeMail(monique, employeeMail(monique, noticeArgs(n.id, n.notice)), fetch, { idempotencyKey: sendKey("campaign-notice", n.id, n.notice) });
+      const dup = await responseDuplicate(res);
+      if (dup === "busy") { console.log(`NOT SENT TWICE ${n.id}: another copy of this job is sending the campaign notice.`); return; }
+      if (res.ok || dup === "sent_elsewhere") { await api.post(`/outreach/campaigns/${n.id}/noticed`); did++; }
       else console.error(`NAMED STOP [NOTICE_NOT_SENT] ${n.id}: ${res.status}`);
     }, { label: (n) => `the campaign notice ${n.id}` });
   };
@@ -263,7 +268,10 @@ async function main() {
   const [simone] = sendersFor("Simone");
   for (const n of again.notices ?? []) {
     if ((await api.get(`/commands/${n.id}`)).result?.owner_handling) continue;
-    const res = await postEmployeeMail(simone, employeeMail(simone, noticeArgs(n.id, n.notice)));
+    const res = await postEmployeeMail(simone, employeeMail(simone, noticeArgs(n.id, n.notice)), fetch, { idempotencyKey: sendKey("notice", n.id, n.notice) });
+    const dup = await responseDuplicate(res);
+    if (dup === "busy") { console.log(`NOT SENT TWICE ${n.id}: another copy of this job is sending the notice.`); continue; }
+    if (dup === "sent_elsewhere") { await api.post(`/commands/${n.id}/noticed`); did++; continue; }
     if (res.ok) {
       // An errand's answer also goes into her morning email: a line, or a Decide item for a card ask.
       const m = n.notice?.morning;
