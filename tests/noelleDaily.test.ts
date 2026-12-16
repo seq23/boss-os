@@ -104,6 +104,7 @@ describe("her charter matches her rulings (16 Dec 2026)", () => {
     expect(charter).not.toMatch(/No daily run/);
     expect(charter).toMatch(/A daily check every morning, and your plan on Sundays/);
     expect(charter).toMatch(/\| Sunday, your run \|/);
+    expect(charter).toMatch(/Your goal is to be the catch-all for anything growth/);
     expect(charter).toMatch(/\$500 by 30 Jun 2027, \$2,500 by 30 Sep 2027, \$10,000 by 31 Dec 2027/);
     for (const add of ["Trial reels on every Instagram lane", "Nine-platform cuts", "last30days in your scout"]) expect(charter).toContain(add);
   });
