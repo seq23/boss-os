@@ -1684,6 +1684,10 @@
       "owner": "Simone",
       "kind": "plumbing"
     },
+    "run-log": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
     "t2r-numbers": {
       "owner": "Noelle",
       "kind": "plumbing"
@@ -7302,6 +7306,33 @@
         "metric": "parts read",
         "floor": 0,
         "reason": "Each of its four parts is read or says \"not read\" in the block, so a quiet week is still a full block; nothing read at all is a named stop (WEEKLY_LEARN_NOTHING_READ), a red run."
+      }
+    },
+    {
+      "id": "run-log",
+      "name": "Run and cost log (cloud)",
+      "what": "Every morning in the cloud: yesterday's duty runs per agent, the Claude API spend tied to each, and an estimate of the minutes of your time they saved (estimates in src/shared/boss/agents/minutesSaved.json). One short block in the morning email. Reads only; sends nothing.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "github",
+      "slots": [
+        "daily 05:45"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": ".github/workflows/job-run-log.yml",
+        "clock": "worker",
+        "event": "job-run-log",
+        "crons": [
+          "CRON_TZ=America/Chicago 45 5 * * *"
+        ]
+      },
+      "output": {
+        "metric": "parts read",
+        "floor": 0,
+        "reason": "Each of its two parts (runs, spend) is read or says \"not read\" in the block, so a quiet day is still a full block; nothing read at all is a named stop (RUN_LOG_NOTHING_READ), a red run."
       }
     },
     {

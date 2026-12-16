@@ -1845,6 +1845,10 @@
       "why": "Reads last week's duty runs, judged growth bets and tool trials for one Monday morning-email block; posts nothing."
     },
     {
+      "id": "run-log",
+      "why": "Reads yesterday's duty runs and Claude API spend for one morning-email block; posts nothing."
+    },
+    {
       "id": "spry-weekly",
       "why": "Reads each business's week (its Pinterest numbers included) for one email; posts nothing."
     },

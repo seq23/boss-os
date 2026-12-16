@@ -1,0 +1,15 @@
+{
+  "_what": "Estimated minutes of Sequoia's own time a duty saves on a day it ran ok (the run and cost log, operating map build step 5, 16 Dec 2026). These are estimates, said as estimates in the email; change a number here and say why. A duty not listed counts its runs and cost but no minutes, and the email says how many duties have no estimate yet.",
+  "duties": {
+    "duty_your_day": { "minutes": 15, "why": "gathering the day's calendar, mail that needs her and asks into one read" },
+    "duty_meeting_prep": { "minutes": 20, "why": "reading up on the people and the thread before a call" },
+    "duty_inbox_tidy": { "minutes": 20, "why": "clearing and filing a morning's inbox by hand" },
+    "duty_invitations": { "minutes": 10, "why": "reading each invitation and deciding go or no" },
+    "duty_waiting_on": { "minutes": 10, "why": "chasing what others owe her" },
+    "duty_catchups": { "minutes": 5, "why": "remembering who is worth a catch-up and why" },
+    "duty_errand_reminders": { "minutes": 5, "why": "checking upcoming bookings are still wanted" },
+    "duty_exec_intel": { "minutes": 20, "why": "reading the news and market moves that matter to her" },
+    "duty_life_review": { "minutes": 30, "why": "a weekly pass over money, people and life admin" },
+    "duty_legal_watch": { "minutes": 60, "why": "a monthly pass over legal risks, gaps and dates" }
+  }
+}
