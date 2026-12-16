@@ -1,0 +1,33 @@
+name: job · Simone's weekly learn · Mondays 05:25 CT
+
+# Simone's weekly learn in the cloud (the owner's yes to the 16 Dec 2026 operating map, build step 3):
+# last week's duties that worked and the ones that did not, Noelle's bets judged this week, tools on
+# trial a week (keep or drop) and tools adopted a week ago (did it help?), one short block
+# (`weekly_learn`) in Monday's morning email. Reads only; sends nothing; moves no status. Nothing read
+# at all: NAMED STOP [WEEKLY_LEARN_NOTHING_READ], a red run.
+#
+# FIRED BY BOSS OS'S OWN CLOCK, NOT GITHUB'S: the Worker's five-minute cron reads this job's time from
+# its Schedule row (src/shared/boss/schedule/manifest.json, trigger.clock "worker") and sends the
+# repository_dispatch below. No `schedule:` here: one clock, never two.
+on:
+  repository_dispatch:
+    types: [job-weekly-learn]
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "Proof run: reads everything and prints the lines; writes no morning section"
+        type: boolean
+        default: false
+
+concurrency:
+  group: job-weekly-learn
+  cancel-in-progress: false
+
+jobs:
+  run:
+    uses: ./.github/workflows/cloud-job.yml
+    secrets: inherit
+    with:
+      job: weekly-learn
+      timeout: 10
+      command: ${{ inputs.dry && 'node scripts/ops/weekly-learn.mjs --dry' || 'npm run --silent weekly:learn' }}

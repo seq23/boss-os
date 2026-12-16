@@ -1680,6 +1680,10 @@
       "owner": "Noelle",
       "kind": "plumbing"
     },
+    "weekly-learn": {
+      "owner": "Simone",
+      "kind": "plumbing"
+    },
     "t2r-numbers": {
       "owner": "Noelle",
       "kind": "plumbing"
@@ -7271,6 +7275,33 @@
         "metric": "checks read",
         "floor": 0,
         "reason": "While Noelle is off the check skips by name (SKIPPED [NOELLE_OFF]); once she is on, each of its four parts is read or says \"not read\", and nothing read at all is a named stop."
+      }
+    },
+    {
+      "id": "weekly-learn",
+      "name": "Simone's weekly learn (cloud)",
+      "what": "Every Monday in the cloud: last week's duties that worked and the ones that did not, Noelle's growth bets judged this week, tools on trial a week (keep or drop) and tools adopted a week ago (did it help?). One short block in Monday's morning email. Reads only; sends nothing; never moves a tool's status, which is yours to move.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "github",
+      "slots": [
+        "mon 05:25"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": ".github/workflows/job-weekly-learn.yml",
+        "clock": "worker",
+        "event": "job-weekly-learn",
+        "crons": [
+          "CRON_TZ=America/Chicago 25 5 * * 1"
+        ]
+      },
+      "output": {
+        "metric": "parts read",
+        "floor": 0,
+        "reason": "Each of its four parts is read or says \"not read\" in the block, so a quiet week is still a full block; nothing read at all is a named stop (WEEKLY_LEARN_NOTHING_READ), a red run."
       }
     },
     {

@@ -1,0 +1,139 @@
+#!/usr/bin/env node
+/**
+ * SIMONE'S WEEKLY LEARN, IN THE CLOUD (the owner's yes to the 16 Dec 2026 operating map, build step 3: "Simone and Wren
+ * each run a Monday look at what worked, move kept ideas to built, and check a week later whether they helped").
+ *
+ * Every Monday at 05:25 Central (GitHub job `.github/workflows/job-weekly-learn.yml`, Schedule row `weekly-learn`, fired
+ * by the Worker clock), one short block in Monday's morning email:
+ *
+ *   1. What worked: last week's duties that ran and made something (outcome ok with outputs), most outputs first.
+ *   2. What did not: duties that failed, or ran and made nothing, last week.
+ *   3. Bets judged: Noelle's growth bets judged in the last 7 days, with the verdict and the lesson she wrote.
+ *   4. Ideas on trial: tools marked "trying" and unchanged for a week or more: keep (move to adopted) or drop.
+ *   5. A week later: tools whose status moved to "adopted" 7 to 14 days ago (status_changed_at, migration 0418; the
+ *      row's updated_at moves on every re-research): did each one help?
+ *
+ * It reads only. It never moves a tool's status, because that status is the owner's to move (tool_suggestions, 0194:
+ * "Hers to move, always"); the block asks the question and the owner answers it on the Tools page. Whether an adopted
+ * tool saved time is measured once the run and cost log exists (build step 5); until then the line says so plainly.
+ *
+ * Every part is read or says "not read: <why>", never a quiet zero. RULE 0: prints `OUTPUT <n> parts read (<m> not read)`.
+ * Nothing read at all is NAMED STOP [WEEKLY_LEARN_NOTHING_READ].
+ *
+ *   node scripts/ops/weekly-learn.mjs [--dry]
+ */
+import { fileURLToPath } from "node:url";
+
+export const SECTION = "weekly_learn";
+export const TITLE = "🔁 Simone's weekly learn";
+const DAY = 86_400_000;
+const MAX_EACH = 3;
+
+export class Stop extends Error { constructor(code, s, exit = 2) { super(`NAMED STOP [${code}] ${s}`); this.exit = exit; } }
+
+/**
+ * Per duty, last week's runs: `{ worked: [{name, owner, outputs, metric}], missed: [{name, owner, why}] }`. Pure.
+ * A duty "worked" when at least one run was ok and made something; it "missed" when every run failed or made nothing,
+ * except a check-only duty (output floor 0) that ran clean, which is `clean`: nothing found is its right answer.
+ */
+export function sortDuties(rows = []) {
+  const by = new Map();
+  for (const r of rows) {
+    if (!r?.duty_id) continue;
+    const d = by.get(r.duty_id) ?? { name: r.name || r.duty_id, owner: r.owner || null, metric: r.output_metric || null, checkOnly: r.output_floor === 0, ok: 0, failed: 0, outputs: 0, reason: null };
+    if (r.outcome === "ok") { d.ok++; d.outputs += Number(r.output_count) || 0; }
+    else { d.failed++; d.reason = d.reason ?? (r.reason ? String(r.reason).slice(0, 80) : null); }
+    by.set(r.duty_id, d);
+  }
+  const all = [...by.values()];
+  // A check-only duty (output floor 0, migration 0350: finding nothing is normal) that ran without failing is clean.
+  const clean = all.filter((d) => d.checkOnly && d.ok && !d.failed && d.outputs === 0);
+  const worked = all.filter((d) => d.ok && d.outputs > 0).sort((a, b) => b.outputs - a.outputs || a.name.localeCompare(b.name));
+  const missed = all.filter((d) => !(d.ok && d.outputs > 0) && !clean.includes(d)).sort((a, b) => b.failed - a.failed || a.name.localeCompare(b.name))
+    .map((d) => ({ ...d, why: d.failed && !d.ok ? `failed ${d.failed} of ${d.failed} runs${d.reason ? ` (${d.reason})` : ""}` : d.failed ? `failed ${d.failed} of ${d.ok + d.failed} runs, and the ok runs made nothing` : "ran but made nothing" }));
+  return { worked, missed, clean };
+}
+
+const who = (d) => (d.owner ? `${d.owner}: ` : "");
+
+/**
+ * The block's lines from what was read. Each input is an array, or null with its `<part>Error`. Pure.
+ * Returns `{ lines, read, unread }`.
+ */
+export function learnLines({ duties = null, dutiesError = null, bets = null, betsError = null, trying = null, tryingError = null, adopted = null, adoptedError = null } = {}) {
+  const lines = [];
+  let read = 0, unread = 0;
+  if (duties) {
+    read++;
+    const { worked, missed, clean } = sortDuties(duties);
+    if (!worked.length && !missed.length && !clean.length) lines.push("What worked: no duty ran last week.");
+    else {
+      lines.push(worked.length
+        ? `What worked: ${worked.slice(0, MAX_EACH).map((d) => `${who(d)}${d.name} (${d.outputs}${d.metric ? ` ${d.metric}` : " made"})`).join("; ")}${worked.length > MAX_EACH ? `, and ${worked.length - MAX_EACH} more` : ""}.`
+        : "What worked: no duty made anything last week.");
+      if (clean.length) lines.push(`Checks that ran clean and found nothing to do: ${clean.length}.`);
+      if (missed.length) lines.push(`What did not: ${missed.slice(0, MAX_EACH).map((d) => `${who(d)}${d.name}, ${d.why}`).join("; ")}${missed.length > MAX_EACH ? `, and ${missed.length - MAX_EACH} more` : ""}.`);
+    }
+  } else { unread++; lines.push(`What worked: not read (${dutiesError ?? "no answer"}).`); }
+
+  if (bets) {
+    read++;
+    lines.push(bets.length
+      ? `Bets judged: ${bets.slice(0, MAX_EACH).map((b) => `${b.business} ${b.channel}, ${b.verdict}${b.lesson ? ` (${String(b.lesson).slice(0, 90)})` : ""}`).join("; ")}.`
+      : "Bets judged: none this week.");
+  } else { unread++; lines.push(`Bets judged: not read (${betsError ?? "no answer"}).`); }
+
+  if (trying) {
+    read++;
+    if (trying.length) lines.push(`On trial a week or more, keep or drop on the Tools page: ${trying.slice(0, MAX_EACH).map((t) => t.name).join(", ")}${trying.length > MAX_EACH ? `, and ${trying.length - MAX_EACH} more` : ""}.`);
+  } else { unread++; lines.push(`Ideas on trial: not read (${tryingError ?? "no answer"}).`); }
+
+  if (adopted) {
+    read++;
+    if (adopted.length) lines.push(`Adopted a week ago, did it help? ${adopted.slice(0, MAX_EACH).map((t) => t.name).join(", ")}. Time saved is measured once the run and cost log lands.`);
+  } else { unread++; lines.push(`A week later: not read (${adoptedError ?? "no answer"}).`); }
+
+  return { lines, read, unread };
+}
+
+/** Reads the four parts from the production database `boss-os` with the cloud runner's Cloudflare token (as noelle-daily.mjs does). */
+export async function readAll({ env = process.env, now = Date.now(), fetchImpl = fetch } = {}) {
+  const { d1Query, macContext } = await import("./lib/scorecard-readers.mjs");
+  const mctx = { ...macContext({ env, now }), fetch: fetchImpl };
+  const weekAgo = now - 7 * DAY, twoWeeksAgo = now - 14 * DAY;
+  const part = async (sql) => {
+    try { return { rows: await d1Query(mctx, "boss-os", sql) }; } catch (e) { return { error: String(e?.message ?? e).slice(0, 160) }; }
+  };
+  const [d, b, t, a] = await Promise.all([
+    part(`SELECT r.duty_id, r.outcome, r.output_count, r.output_metric, r.reason, s.name, s.output_floor, e.name AS owner
+            FROM duty_runs r JOIN standing_duties s ON s.id = r.duty_id LEFT JOIN employees e ON e.id = s.employee_id
+           WHERE r.finished_at >= ${weekAgo} AND s.removed_at IS NULL`),
+    part(`SELECT business, channel, verdict, lesson FROM growth_bets WHERE judged_at >= ${weekAgo} ORDER BY judged_at DESC LIMIT 10`),
+    part(`SELECT name FROM tool_suggestions WHERE status = 'trying' AND COALESCE(status_changed_at, updated_at) <= ${weekAgo} ORDER BY COALESCE(status_changed_at, updated_at) LIMIT 10`),
+    part(`SELECT name FROM tool_suggestions WHERE status = 'adopted' AND status_changed_at > ${twoWeeksAgo} AND status_changed_at <= ${weekAgo} ORDER BY status_changed_at LIMIT 10`),
+  ]);
+  return {
+    duties: d.rows ?? null, dutiesError: d.error ?? null,
+    bets: b.rows ?? null, betsError: b.error ?? null,
+    trying: t.rows ?? null, tryingError: t.error ?? null,
+    adopted: a.rows ?? null, adoptedError: a.error ?? null,
+  };
+}
+
+export async function run({ env = process.env, now = Date.now(), fetchImpl = fetch, dry = false, reads = readAll, write } = {}) {
+  const got = await reads({ env, now, fetchImpl });
+  const out = learnLines(got);
+  if (!out.read) throw new Stop("WEEKLY_LEARN_NOTHING_READ", `not one of the ${out.unread} parts could be read`);
+  if (!dry) {
+    const writer = write ?? (await import("../../src/shared/boss/mail/morning.mjs")).writeMorningSection;
+    writer(SECTION, { title: TITLE, lines: out.lines }, { now });
+  }
+  return out;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  run({ dry: process.argv.includes("--dry") }).then((r) => {
+    for (const l of r.lines) console.log(l);
+    console.log(`OUTPUT ${r.read} parts read (${r.unread} not read)`);
+  }, (e) => { console.error(String(e?.message ?? e)); process.exit(e?.exit ?? 1); });
+}

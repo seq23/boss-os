@@ -3082,6 +3082,10 @@
       "kind": "helper",
       "why": "Works for you directly (your own hours against the overhaul baseline); it is itself the measure of the overhaul plan."
     },
+    "weekly-learn": {
+      "kind": "helper",
+      "why": "Works for you directly (what worked last week, tools on trial, tools adopted a week ago); you judge it, not a customer."
+    },
     "rest-guard": {
       "kind": "helper",
       "why": "Works for you directly (one note and a hold on a 12-hour day); you judge it, not a customer."

@@ -1841,6 +1841,10 @@
       "why": "Reads Noelle's posting queues, yesterday's missed posts and the LinkedIn bank for one morning-email block; posts nothing."
     },
     {
+      "id": "weekly-learn",
+      "why": "Reads last week's duty runs, judged growth bets and tool trials for one Monday morning-email block; posts nothing."
+    },
+    {
       "id": "spry-weekly",
       "why": "Reads each business's week (its Pinterest numbers included) for one email; posts nothing."
     },
