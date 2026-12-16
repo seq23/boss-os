@@ -263,9 +263,10 @@ export async function runSimone({ api, run, fallback, lanes, hasCredential = () 
       return { state: "retry", code: "HANDOFF_UNAVAILABLE", id: call.id };
     }
     // Private lines of her corrections (a confidential span, migration 0412) stay on her Claude seat: every other lane
-    // is handed the same prompt with them cut.
+    // is handed the same prompt with them cut. Her brains go to those lanes only as the claim's `brainsPublic`, cut
+    // before it was summarised; a claim without it (an older worker) gives them no brains at all (fail closed).
     const claudePrompt = simonePrompt(call);
-    const prompt = simonePrompt({ ...call, rewriteReasons: stripConfidential(call.rewriteReasons), brains: stripConfidential(call.brains) });
+    const prompt = simonePrompt({ ...call, rewriteReasons: stripConfidential(call.rewriteReasons), brains: stripConfidential(call.brainsPublic ?? "") });
     // Each lane in order; a lane that did nothing (its limit, its sign-in, an error) hands the SAME prompt to the
     // next, one logged named event per hand-off. A lane that did any work is the attempt, even when it failed after.
     const tries = [];

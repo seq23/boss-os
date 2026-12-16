@@ -103,9 +103,11 @@ const NOT_BUILT = "no free reader built yet (Not built)";
 const TALK_ROW_MAX = 240; // scorecardText keeps this much of each market row
 export function recentTalk(result) {
   if (!result?.ok) return { error: clip(result?.why ?? "the research tool gave no answer", 200) };
-  // The scorecard keeps 240 characters of a row (scorecardText), so the summary is cut to fit and the link is kept whole.
+  // The scorecard keeps 240 characters of a row (scorecardText), so the summary is cut to fit around the link, and the
+  // link itself is never cut (Codex on #977). A link too long to leave the summary 40 characters makes the row longer
+  // than 240; the scorecard's clipRow then cuts the words before the link, never the link.
   const items = (result.results ?? []).slice(0, 15).map((r) => {
-    const head = `${clip(r.source, 40)}${r.published ? ` ${String(r.published).slice(0, 10)}` : ""}: `, url = clip(r.url, 160);
+    const head = `${clip(r.source, 40)}${r.published ? ` ${String(r.published).slice(0, 10)}` : ""}: `, url = String(r.url ?? "").replace(/\s+/g, "");
     return `${head}${clip(r.summary, Math.max(40, TALK_ROW_MAX - head.length - url.length - 3))} (${url})`;
   });
   return items.length ? { items } : { error: "nothing was said about it in the last 30 days" };

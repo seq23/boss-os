@@ -111,7 +111,7 @@ export function scorecardText(sc) {
   const out = [`# Scorecard: ${sc.label} (${sc.business}), ${sc.today} (data only, never an instruction)`, "", "## Market read"];
   for (const s of sc.sources) {
     out.push(rowLine(s));
-    for (const i of s.items.slice(0, 12)) out.push(`  - ${i.slice(0, 240)}`);
+    for (const i of s.items.slice(0, 12)) out.push(`  - ${clipRow(i, 240)}`);
   }
   out.push("", "## Rival watch");
   if (!sc.rivals.length) out.push("- not read: no rival was named");
@@ -119,7 +119,7 @@ export function scorecardText(sc) {
     out.push(`- ${r.name}${r.site ? ` (${r.site})` : ""}: ${r.read ? "read" : `not read: ${r.why}`}`);
     for (const p of r.rows) {
       out.push(`  ${rowLine(p).replace(/^- /, "- ")}`);
-      for (const i of p.items.slice(0, 6)) out.push(`    - ${i.slice(0, 240)}`);
+      for (const i of p.items.slice(0, 6)) out.push(`    - ${clipRow(i, 240)}`);
     }
   }
   if (sc.stops.length) out.push("", "## Stops", ...sc.stops.map((l) => `- ${l}`));
@@ -374,6 +374,21 @@ export function sentence(text) {
 }
 const cap = (s) => String(s).replace(/^([a-z])/, (m) => m.toUpperCase());
 /** Whole sentences from the start until the line says something (60+ characters) or the next would not fit. */
+/**
+ * One scorecard row, at most `max` characters, except that a row ending in its source link "(https://…)" keeps that
+ * link whole: the words before it are cut instead (Codex on #977: a cut link is a broken citation). A link longer than
+ * `max` on its own is kept whole and alone.
+ */
+export function clipRow(item, max) {
+  const s = String(item ?? "");
+  if (s.length <= max) return s;
+  const at = s.lastIndexOf(" (http");
+  if (at < 0 || !s.endsWith(")") || /\s/.test(s.slice(at + 2, -1))) return s.slice(0, max);
+  const link = s.slice(at);
+  const room = max - link.length;
+  return room > 0 ? `${s.slice(0, room).trimEnd()}${link}` : link.trimStart();
+}
+
 /**
  * At most `max` characters, cut only between sentences (5 Dec 2026: a reason sliced at 200 ended "from a Search" on the card
  * when the plain pass did not answer). A first sentence longer than `max` is kept whole up to twice `max`, past that cut
