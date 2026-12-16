@@ -127,7 +127,7 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // Noelle herself on the map, so while she is off it is neither expected nor shown.
   { name: "growth_daily", label: "Noelle's daily check", expect: DAILY, business: "Noelle", catchUpWhy: "runs in the cloud (GitHub job growth-director-daily, 05:35 Central); not a Mac script to re-run" },
   // Mondays 05:25 Central (cloud runner, weekly-learn: scripts/ops/weekly-learn.mjs; the 16 Dec 2026 operating map,
-  // build step 3): Simone's weekly learn (what worked, what did not, bets judged, tools on trial, tools adopted a week ago).
+  // build step 3): Simone's weekly learn (what worked, what did not, bets judged, tools on trial, tools adopted a week ago, test sets, her corrections).
   { name: "weekly_learn", label: "Simone's weekly learn", expect: Object.freeze(["Monday"]), catchUpWhy: "runs in the cloud (GitHub job weekly-learn, Mondays 05:25 Central); not a Mac script to re-run" },
   // Every morning at 05:45 Central (cloud runner, run-log: scripts/ops/run-log.mjs; the 16 Dec 2026 operating map,
   // build step 5): yesterday's runs, Claude API spend and estimated minutes saved, per agent.
