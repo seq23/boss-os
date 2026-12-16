@@ -1106,6 +1106,31 @@
    ]
   },
   {
+   "id": "os-one-way",
+   "checkpoint": "always",
+   "short": "Never move anything from Boss OS into West Peek OS: West Peek OS is the West Peek business only, Boss OS is hers; shared skills reach each OS only as plain methods from seq-bin's methods/ library.",
+   "rule": "Never move anything from Boss OS into West Peek OS (plan of 15 Dec 2026). West Peek OS holds only the West Peek business; Boss OS is her personal system. A skill both use lives once, as plain method text, in seq-bin's methods/ library, and each OS copies in only the methods it lists (skills/methods.json); nothing flows back out of either OS.",
+   "words": "Never move anything from Boss OS into West Peek OS. West Peek OS = West Peek business only; Boss OS = personal. (15 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "file": "scripts/skills/methods-sync.mjs"
+    }
+   ]
+  },
+  {
+   "id": "copy-off-mac",
+   "checkpoint": "always",
+   "short": "Files off the Mac: keep the original on the Mac and only copy it off; no Mac copy or Mac job is switched off without her yes, and only after a week of passing cloud runs.",
+   "rule": "Moving files or jobs off the Mac copies and never moves: the Mac original stays exactly as it was. No Mac copy or Mac job is switched off until the cloud copy has passed for a full week, and then only on her yes (plan of 15 Dec 2026).",
+   "words": "for files off mac i want u to keeep te orignal copy on mac and just have a copy off mac (15 Dec 2026)",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "client-repos",
    "checkpoint": "always",
    "rule": "Client repos stay out of Boss OS reports and her own networks; client data never feeds her businesses.",
