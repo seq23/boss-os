@@ -5430,15 +5430,31 @@
       "heavy": false,
       "trigger": {
         "duty": "duty_legal_watch",
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-legal-watch",
+        "crons": [
+          "CRON_TZ=America/Chicago 15 11 1 * *"
+        ],
         "ticks": {
+          "workers/jobs-runner/src/index.ts": [
+            "day1 11:15"
+          ],
           "com.seq.boss-legal-watch": [
             "day1 11:45",
             "day1 12:15"
           ]
         },
+        "command": "bash scripts/ops/duty-run.sh legal-watch.mjs --only-if-due --claim cloud -- npm run --silent legal-watch",
+        "secrets": [
+          "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN"
+        ],
+        "timeout": 20,
         "launchd": [
           "com.seq.boss-legal-watch"
-        ]
+        ],
+        "backup_launchd": "com.seq.boss-legal-watch"
       },
       "output": {
         "metric": "rules",
@@ -5462,15 +5478,40 @@
       "heavy": false,
       "trigger": {
         "duty": "duty_life_review",
+        "clock": "worker",
+        "repo": "boss-os",
+        "file": "workers/jobs-runner/src/index.ts",
+        "event": "container-life-review",
+        "crons": [
+          "CRON_TZ=America/Chicago 0 5 * * 0"
+        ],
         "ticks": {
+          "workers/jobs-runner/src/index.ts": [
+            "sun 05:00"
+          ],
           "com.seq.boss-life-review": [
             "sun 05:30",
             "sun 05:55"
           ]
         },
+        "command": "bash scripts/ops/duty-run.sh life-review.mjs --only-if-due --claim cloud -- npm run --silent life-review",
+        "secrets": [
+          "TONI_GMAIL_CLIENT_ID",
+          "TONI_GMAIL_CLIENT_SECRET",
+          "TONI_GMAIL_REFRESH_TOKEN",
+          "GSC_SERVICE_ACCOUNT_JSON",
+          "BROKERAGE_MAILBOX",
+          "CAL_ICS_SEQ_TAYLOR",
+          "CAL_ICS_STAYLOR_SPRY",
+          "CAL_ICS_WESTPEEK",
+          "CAL_ICS_CRYPTOCLEARR",
+          "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN"
+        ],
+        "timeout": 20,
         "launchd": [
           "com.seq.boss-life-review"
-        ]
+        ],
+        "backup_launchd": "com.seq.boss-life-review"
       },
       "output": {
         "metric": "items",

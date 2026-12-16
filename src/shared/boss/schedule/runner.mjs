@@ -22,6 +22,14 @@
  * pulls each tarball before the command and pushes it back after through Boss OS's existing R2 binding
  * (`/api/boss/duties/state/:dir`), with no new account-wide keys.
  *
+ * CLOUD FIRST, MAC AS BACKUP (16 Dec 2026, her decision on Simone's cloud runner: "cloud first, with the Mac job
+ * kept as backup. No Mac job is switched off until it has a week of passing cloud runs and she says yes."). The one
+ * exception to "one runner per job": a container row may keep its Mac plist installed as `trigger.backup_launchd`
+ * (and in `trigger.launchd`, so every Mac check still covers it), but only when BOTH invocations claim each errand
+ * first: the row's command carries `--claim cloud` and the installer's line `--claim mac`, both with
+ * `--only-if-due`. The claim (POST /api/boss/duties/claim, migration 0416) lets exactly one of them run each due
+ * period. Every other row keeps the strict rule: no `trigger.launchd`, and its plist retired in launchd/retired.txt.
+ *
  * Pure: no I/O. Tests: tests/jobsRunner.test.ts.
  */
 
@@ -37,6 +45,42 @@ const SECRET_NAME_RE = /^[A-Z][A-Z0-9_]{1,63}$/;
 const JOB_ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 export const STATE_DIR_RE = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 const LAUNCHD_LABEL_RE = /^com\.seq\.[a-z0-9.-]+$/;
+
+/** The two runners that may share one errand, each claiming it first (duty-run.sh --claim <runner>). */
+export const CLAIM_RUNNERS = Object.freeze(["mac", "cloud"]);
+
+/** Minutes past a claim's start after which another runner may retake it: the job's own time limit plus this. */
+export const CLAIM_MARGIN_MIN = 15;
+
+/**
+ * Every `duty-run.sh <script> [flags] --` invocation in a text, with the flags it carries: `{ token, claim, onlyIfDue }`.
+ * `claim` is the word after `--claim` (null when absent). Flags come after the script name in any order. Pure.
+ */
+export function dutyRunInvocations(text) {
+  const out = [];
+  for (const m of String(text ?? "").matchAll(/duty-run\.sh\s+([A-Za-z0-9_.-]+\.(?:sh|mjs))\b((?:\s+--(?:only-if-due|claim(?:\s+[A-Za-z0-9_-]+)?))*)/g)) {
+    const flags = m[2] ?? "";
+    const claim = /--claim(?:\s+([A-Za-z0-9_-]+))?/.exec(flags);
+    out.push({ token: m[1], claim: claim ? (claim[1] ?? "") : null, onlyIfDue: /--only-if-due/.test(flags) });
+  }
+  return out;
+}
+
+/** The claim a container row's own command makes, or null. Pure. */
+const commandClaim = (command) => dutyRunInvocations(command)[0]?.claim ?? null;
+
+/** Does this container row keep its Mac plist as a claimed backup? Pure. */
+export const hasBackup = (row) => row?.trigger?.backup_launchd !== undefined;
+
+/**
+ * How long a claim on this duty's errand holds before another runner may retake it, in minutes: the longest time
+ * limit of the container row doing the duty (the runner's maximum when there is none) plus CLAIM_MARGIN_MIN. Pure.
+ */
+export function claimTtlMinutes(manifest, dutyId) {
+  const row = containerRows(manifest).find((r) => r.trigger.duty === dutyId);
+  const to = Number.isInteger(row?.trigger?.timeout) ? row.trigger.timeout : RUNNER_MAX_TIMEOUT_MIN;
+  return Math.min(to, RUNNER_MAX_TIMEOUT_MIN) + CLAIM_MARGIN_MIN;
+}
 
 /** Is this row (or slot event) one the container runner starts? Pure. */
 export const isContainerEvent = (event) => typeof event === "string" && event.startsWith(CONTAINER_EVENT_PREFIX);
@@ -88,7 +132,71 @@ export function runnerRowProblems(manifest) {
     const to = t.timeout ?? 15;
     if (!(Number.isInteger(to) && to >= 1 && to <= RUNNER_MAX_TIMEOUT_MIN)) out.push(`${r.id}: trigger.timeout must be 1-${RUNNER_MAX_TIMEOUT_MIN} minutes`);
     if ((r.output?.floor ?? null) === null) out.push(`${r.id}: a container row needs output.floor (Rule 0: what counts as done)`);
-    if (t.launchd?.length) out.push(`${r.id}: a container row must not keep trigger.launchd (one runner per job; retire the plist in launchd/retired.txt)`);
+    if (hasBackup(r)) out.push(...backupRowProblems(r));
+    else if (t.launchd?.length) out.push(`${r.id}: a container row must not keep trigger.launchd (one runner per job; retire the plist in launchd/retired.txt)`);
+  }
+  return out;
+}
+
+/**
+ * The one allowed second runner, held to its whole contract (the row's half; the installer's half is
+ * `backupPairProblems`). Pure.
+ */
+function backupRowProblems(r) {
+  const t = r.trigger;
+  const out = [];
+  const lbl = t.backup_launchd;
+  if (typeof lbl !== "string" || !LAUNCHD_LABEL_RE.test(lbl)) out.push(`${r.id}: trigger.backup_launchd "${lbl}" is not a launchd label`);
+  if (t.retired_launchd !== undefined) out.push(`${r.id}: a row names its Mac plist as retired_launchd or as backup_launchd, never both`);
+  if (!t.duty) out.push(`${r.id}: a row with a backup Mac plist needs trigger.duty (each errand is the duty's due period)`);
+  const launchd = [].concat(t.launchd ?? []);
+  if (launchd.length !== 1 || launchd[0] !== lbl) out.push(`${r.id}: a row with a backup Mac plist keeps exactly that plist in trigger.launchd (so the Mac checks still cover it)`);
+  const inv = dutyRunInvocations(t.command)[0];
+  if (!inv) out.push(`${r.id}: a row with a backup Mac plist runs through duty-run.sh, the only place an errand is claimed`);
+  else {
+    if (inv.claim === null) out.push(`${r.id}: two runners without a claim: the cloud command needs --claim cloud (both runners would run the same errand)`);
+    else if (inv.claim !== "cloud") out.push(`${r.id}: the cloud command claims as "${inv.claim}"; it must claim as cloud (the Mac claims as mac)`);
+    if (!inv.onlyIfDue) out.push(`${r.id}: a claimed cloud command needs --only-if-due (otherwise it runs again after the period is done)`);
+  }
+  return out;
+}
+
+/**
+ * THE INSTALLER'S HALF OF A BACKUP PAIR. For every container row with `trigger.backup_launchd`, the Mac installer
+ * must run the same script exactly once, with `--claim mac` and `--only-if-due`, from that plist; and no `--claim`
+ * may appear on a job that has only one runner. `installerText` is install-agent-launchd.sh (and anything else that
+ * writes plists). Pure.
+ */
+export function backupPairProblems(manifest, installerText) {
+  const out = [];
+  const rows = containerRows(manifest);
+  const mac = dutyRunInvocations(installerText);
+  const pairedTokens = new Set();
+  // install_l_job <label> "duty-run.sh <script> ..." : which script each such plist runs.
+  const labelCmd = new Map([...String(installerText ?? "").matchAll(/^install_l_job (\S+) "([^"]*)"/gm)].map((m) => [m[1], m[2]]));
+  for (const r of rows.filter(hasBackup)) {
+    const token = dutyRunInvocations(r.trigger.command)[0]?.token;
+    if (!token) continue; // backupRowProblems names it
+    pairedTokens.add(token);
+    const lbl = r.trigger.backup_launchd;
+    const mine = mac.filter((i) => i.token === token);
+    if (mine.length === 0) { out.push(`${r.id}: its backup ${lbl} runs nothing: install-agent-launchd.sh has no duty-run.sh ${token} line`); continue; }
+    if (mine.length > 1) out.push(`${r.id}: install-agent-launchd.sh runs ${token} ${mine.length} times; a backup is one plist`);
+    for (const i of mine) {
+      if (i.claim === null) out.push(`${r.id}: two runners without a claim: the Mac's duty-run.sh ${token} line needs --claim mac (both runners would run the same errand)`);
+      else if (i.claim === commandClaim(r.trigger.command)) out.push(`${r.id}: both sides claim as "${i.claim}"; the Mac claims as mac and the cloud as cloud`);
+      else if (i.claim !== "mac") out.push(`${r.id}: the Mac's line claims as "${i.claim}"; it must claim as mac`);
+      if (!i.onlyIfDue) out.push(`${r.id}: the Mac's claimed line needs --only-if-due (otherwise it runs again after the period is done)`);
+    }
+    const cmd = labelCmd.get(lbl);
+    if (cmd !== undefined && !dutyRunInvocations(cmd).some((i) => i.token === token)) out.push(`${r.id}: its backup plist ${lbl} does not run ${token}`);
+  }
+  for (const i of mac) {
+    if (i.claim !== null && !pairedTokens.has(i.token)) out.push(`install-agent-launchd.sh: duty-run.sh ${i.token} claims as "${i.claim}" but has no cloud row naming its plist as backup_launchd (a claim needs two runners)`);
+  }
+  for (const r of rows.filter((x) => !hasBackup(x))) {
+    const c = commandClaim(r.trigger.command);
+    if (c !== null) out.push(`${r.id}: its command claims as "${c}" but the row names no backup_launchd (a claim needs two runners)`);
   }
   return out;
 }
@@ -132,12 +240,20 @@ export function retiredSyncProblems(manifest, retiredText, installedLabels = [])
       byJob.set(id, e);
       const row = byId.get(id);
       if (!row) out.push(`launchd/retired.txt: ${e.label} names "${id}", which has no container row in the Schedule`);
+      else if (hasBackup(row)) out.push(`launchd/retired.txt: ${e.label} names "${id}", whose row keeps its Mac plist as backup_launchd; a backup is installed, never retired`);
       else if (row.trigger.retired_launchd !== e.label) out.push(`launchd/retired.txt: ${e.label} names "${id}", whose row says retired_launchd "${row.trigger.retired_launchd ?? "(none)"}"`);
     }
     if (installed.has(e.label)) out.push(`${e.label}: retired in launchd/retired.txt but still installed by install-agent-launchd.sh (two runners)`);
   }
 
   for (const r of rows) {
+    if (hasBackup(r)) {
+      // CLOUD FIRST, MAC AS BACKUP: the plist stays installed and stays out of retired.txt.
+      const b = r.trigger.backup_launchd;
+      if (byLabel.has(b)) out.push(`${r.id}: its backup ${b} is listed in launchd/retired.txt; a backup is installed, never retired`);
+      if (!installed.has(b)) out.push(`${r.id}: its backup ${b} is not installed by install-agent-launchd.sh (a backup that is not installed is no backup)`);
+      continue;
+    }
     const lbl = r.trigger.retired_launchd;
     if (!lbl || !LAUNCHD_LABEL_RE.test(lbl)) {
       out.push(`${r.id}: container row needs trigger.retired_launchd naming the Mac plist retired in launchd/retired.txt`);

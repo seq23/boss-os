@@ -14,3 +14,9 @@ export declare function runnerBindingProblems(manifest: unknown, rootWranglerTom
 export declare function runnerSpec(
   manifest: unknown, job: unknown, key: unknown, held: Record<string, unknown> | undefined,
 ): { stop: string } | { env: Record<string, string>; timeoutMin: number };
+export declare const CLAIM_RUNNERS: readonly string[];
+export declare const CLAIM_MARGIN_MIN: number;
+export declare function dutyRunInvocations(text: unknown): Array<{ token: string; claim: string | null; onlyIfDue: boolean }>;
+export declare function hasBackup(row: unknown): boolean;
+export declare function claimTtlMinutes(manifest: unknown, dutyId: string): number;
+export declare function backupPairProblems(manifest: unknown, installerText: unknown): string[];
