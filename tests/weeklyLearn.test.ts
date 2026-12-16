@@ -13,11 +13,13 @@ const RUNS = [
   { duty_id: "d1", name: "Inbox tidy", owner: "Simone", outcome: "ok", output_count: 3, output_metric: "mails filed" },
   { duty_id: "d2", name: "Scout", owner: "Zora", outcome: "failed", reason: "token expired" },
   { duty_id: "d3", name: "Hours", owner: "Simone", outcome: "ok", output_count: 0 },
+  { duty_id: "d4", name: "Catch-ups", owner: "Simone", outcome: "ok", output_count: 0, output_floor: 0 },
 ];
 
 describe("Simone's weekly learn", () => {
   it("sorts last week's duties into what worked (most outputs first) and what did not, with the reason", () => {
-    const { worked, missed } = sortDuties(RUNS);
+    const { worked, missed, clean } = sortDuties(RUNS);
+    expect(clean.map((d: any) => d.name)).toEqual(["Catch-ups"]);
     expect(worked.map((d: any) => [d.name, d.outputs])).toEqual([["Inbox tidy", 15]]);
     expect(missed.map((d: any) => [d.name, d.why])).toEqual([["Scout", "failed 1 of 1 runs (token expired)"], ["Hours", "ran but made nothing"]]);
   });
@@ -31,11 +33,20 @@ describe("Simone's weekly learn", () => {
     expect(out).toMatchObject({ read: 3, unread: 1 });
     expect(out.lines).toEqual([
       "What worked: Simone: Inbox tidy (15 mails filed).",
+      "Checks that ran clean and found nothing to do: 1.",
       "What did not: Zora: Scout, failed 1 of 1 runs (token expired); Simone: Hours, ran but made nothing.",
       "Bets judged: spry LinkedIn, keep (Founder posts beat brand posts).",
       "On trial a week or more, keep or drop on the Tools page: Tally.",
       "A week later: not read (D1 timed out).",
     ]);
+  });
+
+  it("dates the adoption follow-up from the status change, never from the row's last refresh", () => {
+    const src = readFileSync("scripts/ops/weekly-learn.mjs", "utf8");
+    expect(src).toMatch(/status = 'adopted' AND status_changed_at > /);
+    const mig = readFileSync("migrations/0418_boss_a_tools_status_change_is_dated.sql", "utf8");
+    expect(mig).toMatch(/AFTER UPDATE OF status ON tool_suggestions/);
+    expect(mig).toMatch(/schema_version/);
   });
 
   it("never claims an adopted tool saved time before the run and cost log exists", () => {

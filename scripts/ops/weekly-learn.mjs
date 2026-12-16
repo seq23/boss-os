@@ -10,7 +10,8 @@
  *   2. What did not: duties that failed, or ran and made nothing, last week.
  *   3. Bets judged: Noelle's growth bets judged in the last 7 days, with the verdict and the lesson she wrote.
  *   4. Ideas on trial: tools marked "trying" and unchanged for a week or more: keep (move to adopted) or drop.
- *   5. A week later: tools marked "adopted" 7 to 14 days ago: did each one help?
+ *   5. A week later: tools whose status moved to "adopted" 7 to 14 days ago (status_changed_at, migration 0418; the
+ *      row's updated_at moves on every re-research): did each one help?
  *
  * It reads only. It never moves a tool's status, because that status is the owner's to move (tool_suggestions, 0194:
  * "Hers to move, always"); the block asks the question and the owner answers it on the Tools page. Whether an adopted
@@ -32,22 +33,25 @@ export class Stop extends Error { constructor(code, s, exit = 2) { super(`NAMED 
 
 /**
  * Per duty, last week's runs: `{ worked: [{name, owner, outputs, metric}], missed: [{name, owner, why}] }`. Pure.
- * A duty "worked" when at least one run was ok and made something; it "missed" when every run failed or made nothing.
+ * A duty "worked" when at least one run was ok and made something; it "missed" when every run failed or made nothing,
+ * except a check-only duty (output floor 0) that ran clean, which is `clean`: nothing found is its right answer.
  */
 export function sortDuties(rows = []) {
   const by = new Map();
   for (const r of rows) {
     if (!r?.duty_id) continue;
-    const d = by.get(r.duty_id) ?? { name: r.name || r.duty_id, owner: r.owner || null, metric: r.output_metric || null, ok: 0, failed: 0, outputs: 0, reason: null };
+    const d = by.get(r.duty_id) ?? { name: r.name || r.duty_id, owner: r.owner || null, metric: r.output_metric || null, checkOnly: r.output_floor === 0, ok: 0, failed: 0, outputs: 0, reason: null };
     if (r.outcome === "ok") { d.ok++; d.outputs += Number(r.output_count) || 0; }
     else { d.failed++; d.reason = d.reason ?? (r.reason ? String(r.reason).slice(0, 80) : null); }
     by.set(r.duty_id, d);
   }
   const all = [...by.values()];
+  // A check-only duty (output floor 0, migration 0350: finding nothing is normal) that ran without failing is clean.
+  const clean = all.filter((d) => d.checkOnly && d.ok && !d.failed && d.outputs === 0);
   const worked = all.filter((d) => d.ok && d.outputs > 0).sort((a, b) => b.outputs - a.outputs || a.name.localeCompare(b.name));
-  const missed = all.filter((d) => !(d.ok && d.outputs > 0)).sort((a, b) => b.failed - a.failed || a.name.localeCompare(b.name))
+  const missed = all.filter((d) => !(d.ok && d.outputs > 0) && !clean.includes(d)).sort((a, b) => b.failed - a.failed || a.name.localeCompare(b.name))
     .map((d) => ({ ...d, why: d.failed && !d.ok ? `failed ${d.failed} of ${d.failed} runs${d.reason ? ` (${d.reason})` : ""}` : d.failed ? `failed ${d.failed} of ${d.ok + d.failed} runs, and the ok runs made nothing` : "ran but made nothing" }));
-  return { worked, missed };
+  return { worked, missed, clean };
 }
 
 const who = (d) => (d.owner ? `${d.owner}: ` : "");
@@ -61,12 +65,13 @@ export function learnLines({ duties = null, dutiesError = null, bets = null, bet
   let read = 0, unread = 0;
   if (duties) {
     read++;
-    const { worked, missed } = sortDuties(duties);
-    if (!worked.length && !missed.length) lines.push("What worked: no duty ran last week.");
+    const { worked, missed, clean } = sortDuties(duties);
+    if (!worked.length && !missed.length && !clean.length) lines.push("What worked: no duty ran last week.");
     else {
       lines.push(worked.length
         ? `What worked: ${worked.slice(0, MAX_EACH).map((d) => `${who(d)}${d.name} (${d.outputs}${d.metric ? ` ${d.metric}` : " made"})`).join("; ")}${worked.length > MAX_EACH ? `, and ${worked.length - MAX_EACH} more` : ""}.`
         : "What worked: no duty made anything last week.");
+      if (clean.length) lines.push(`Checks that ran clean and found nothing to do: ${clean.length}.`);
       if (missed.length) lines.push(`What did not: ${missed.slice(0, MAX_EACH).map((d) => `${who(d)}${d.name}, ${d.why}`).join("; ")}${missed.length > MAX_EACH ? `, and ${missed.length - MAX_EACH} more` : ""}.`);
     }
   } else { unread++; lines.push(`What worked: not read (${dutiesError ?? "no answer"}).`); }
@@ -100,12 +105,12 @@ export async function readAll({ env = process.env, now = Date.now(), fetchImpl =
     try { return { rows: await d1Query(mctx, "boss-os", sql) }; } catch (e) { return { error: String(e?.message ?? e).slice(0, 160) }; }
   };
   const [d, b, t, a] = await Promise.all([
-    part(`SELECT r.duty_id, r.outcome, r.output_count, r.output_metric, r.reason, s.name, e.name AS owner
+    part(`SELECT r.duty_id, r.outcome, r.output_count, r.output_metric, r.reason, s.name, s.output_floor, e.name AS owner
             FROM duty_runs r JOIN standing_duties s ON s.id = r.duty_id LEFT JOIN employees e ON e.id = s.employee_id
            WHERE r.finished_at >= ${weekAgo} AND s.removed_at IS NULL`),
     part(`SELECT business, channel, verdict, lesson FROM growth_bets WHERE judged_at >= ${weekAgo} ORDER BY judged_at DESC LIMIT 10`),
-    part(`SELECT name FROM tool_suggestions WHERE status = 'trying' AND updated_at <= ${weekAgo} ORDER BY updated_at LIMIT 10`),
-    part(`SELECT name FROM tool_suggestions WHERE status = 'adopted' AND updated_at > ${twoWeeksAgo} AND updated_at <= ${weekAgo} ORDER BY updated_at LIMIT 10`),
+    part(`SELECT name FROM tool_suggestions WHERE status = 'trying' AND COALESCE(status_changed_at, updated_at) <= ${weekAgo} ORDER BY COALESCE(status_changed_at, updated_at) LIMIT 10`),
+    part(`SELECT name FROM tool_suggestions WHERE status = 'adopted' AND status_changed_at > ${twoWeeksAgo} AND status_changed_at <= ${weekAgo} ORDER BY status_changed_at LIMIT 10`),
   ]);
   return {
     duties: d.rows ?? null, dutiesError: d.error ?? null,
