@@ -292,6 +292,9 @@ const SNAPSHOT_TABLES = [
   // 0370 — Boss OS's own clock: which slot of which GitHub job was started. A restore that lost it
   // would start every job of the last half hour a second time.
   "cloud_job_dispatches",
+  // 0416 — which runner (the cloud or the Mac backup) took which due period of a duty. A restore that lost it
+  // would let the other runner take a period that is still being worked.
+  "duty_claims",
   // 0372 — the growth scoreboard's daily readings: the Director's evidence.
   "growth_readings",
   "growth_decisions",
