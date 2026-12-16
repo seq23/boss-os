@@ -1,6 +1,6 @@
 {
   "source": "seq23/west-peek-os src/shared/ai/modelOrder.json",
-  "commit": "a644f7ee013a973565d6e7cb4c14232c4ebf220a",
+  "commit": "44adb12ba0c9cd363aa13f6aa04e92cfc315e00e",
   "modelOrder": {
     "$comment": "THE ONE CHAIN LIST FOR WEST PEEK OS (owner, 4 Dec 2026, model plan draft 3: \"ok yes go with draft 3\"). Read by src/shared/ai/seatOrder.ts (the Worker's router) and scripts/lib/model-roles.mjs (the Mac's job runner); nothing else holds an order. Work is placed by KIND (what it needs), never by which system it lives in. The one exception is real LP data, decided by src/shared/ai/lpFence.mjs: it takes the LP row. Lane ids, kinds 1-4, the LP row and each lane's model match Boss OS's one chain list, seq23/boss-os src/shared/models/chains.json (merged in #664, checked 4 Dec 2026), with one difference on purpose: the LP row's masked Workers AI lane is workers_ai_main, because this Worker has no binding to Boss OS's second Cloudflare account (workers_ai_cf2). Kind 5 (her own sessions) has no caller here.",
     "shape": "boss-os-chains-v1",
@@ -221,27 +221,29 @@
       }
     },
     "backup": {
-      "$comment": "HER OWN BACKUP ACCOUNTS (her rulings 10 Dec 2026: agy and Codex taken out of West Peek OS's order, 'but i want agy and codex to be available in a switch to flip manually'). These lanes run on her plans, not West Peek's. Off: no kind uses them, the chiefs' sessions included. On (her switch on the AI controls page): they come only after West Peek's own Claude (the lanes in `after`), in this order. Read by seatOrder.ts#lanesFor and model-roles.mjs#macLanes.",
+      "$comment": "HER OWN BACKUP ACCOUNTS (her rulings 10 Dec 2026: agy and Codex taken out of West Peek OS's order, 'but i want agy and codex to be available in a switch to flip manually'). These lanes run on her plans, not West Peek's. Off: no kind uses them, the chiefs' sessions included. On (her switch on the AI controls page): they come right after West Peek's own Claude plan (the lanes in `after`), Codex first, then agy, and always ahead of the capped Claude API, which stays last (owner's order, 16 Dec 2026: Claude plan first, then Codex and Antigravity, API credit last, never paid credit). Read by seatOrder.ts#lanesFor and model-roles.mjs#macLanes.",
       "lanes": [
+        "codex_seat",
         "agy_claude",
-        "agy_gemini",
-        "codex_seat"
+        "agy_gemini"
       ],
       "seats": [
         "codex"
       ],
       "after": [
-        "claude_seat",
-        "claude_api"
+        "claude_seat"
       ],
       "default": "off"
     },
     "default_kind": "HIGH_STAKES",
     "chief_session": {
-      "$comment": "The chiefs' own session order (Wren, Walker), her ruling 14 Dec 2026: \"claude agy cdx gemini free cloudflare openrouter claude api (the westepeek agents use info@westepek account)\". West Peek's own Claude seat (info@ plan token) first; agy and Codex next, only while her backup switch is on (they are her plans, 10 Dec 2026); then the free lanes, which write a masked text draft in the Worker (partnerSession.ts#draftAfterSeatOutage); then the Claude API on the info@ key, last, only after the free lanes had their turn and under a per-run dollar cap (partner-session.mjs). Read by model-roles.mjs#chiefSeats and partnerSession.ts; nothing else holds this order.",
+      "$comment": "The chiefs' own session order (Wren, Walker), her ruling 14 Dec 2026, reordered by the owner 16 Dec 2026 (Claude plan first, then Codex and Antigravity, API credit last, never paid credit). West Peek's own Claude seat (its plan token) first; Codex, then agy, next, only while her backup switch is on (they are her plans, 10 Dec 2026); then the free lanes, which write a masked text draft in the Worker (partnerSession.ts#draftAfterSeatOutage); then the Claude API on the info@ key, last, only after the free lanes had their turn and under a per-run dollar cap (partner-session.mjs). Read by model-roles.mjs#chiefSeats and partnerSession.ts; nothing else holds this order.",
       "lanes": [
         {
           "lane": "claude_seat"
+        },
+        {
+          "lane": "codex_seat"
         },
         {
           "lane": "agy_claude",
@@ -250,9 +252,6 @@
         {
           "lane": "agy_gemini",
           "model": "gemini-4-neon-high"
-        },
-        {
-          "lane": "codex_seat"
         },
         {
           "lane": "gemini_free"
