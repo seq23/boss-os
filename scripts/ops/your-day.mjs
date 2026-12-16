@@ -1442,6 +1442,8 @@ export function buildDay(data, now = Date.now()) {
   const growthDailySection = ownBlock(m.growth_daily);
   // Simone's weekly learn (16 Dec 2026 operating map, step 3): Mondays, its own short block; left out when empty.
   const weeklyLearnSection = ownBlock(m.weekly_learn);
+  // The run and cost log (16 Dec 2026 operating map, step 5): yesterday's runs, spend and time saved per agent.
+  const runLogSection = ownBlock(m.run_log);
   const growthSection = grLines.length ? { title: m.growth.title ?? "📈 Growth, from Noelle", items: grLines, link: m.growth.link ?? null, empty: null } : null;
 
   // 4b''. Your open loops (owner, 13 Nov 2026): her own overdue rows only (written by the Worker's
@@ -1566,6 +1568,7 @@ export function buildDay(data, now = Date.now()) {
       ...(hoursSection ? [hoursSection] : []),
       ...(growthDailySection ? [growthDailySection] : []),
       ...(weeklyLearnSection ? [weeklyLearnSection] : []),
+      ...(runLogSection ? [runLogSection] : []),
       ...(growthSection ? [growthSection] : []),
       ...(scorecardSection ? [scorecardSection] : []),
       ...(operatingSection ? [operatingSection] : []),

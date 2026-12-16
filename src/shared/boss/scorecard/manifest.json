@@ -3086,6 +3086,10 @@
       "kind": "helper",
       "why": "Works for you directly (what worked last week, tools on trial, tools adopted a week ago); you judge it, not a customer."
     },
+    "run-log": {
+      "kind": "helper",
+      "why": "Works for you directly (yesterday's runs, cost and time saved per agent); you judge it, not a customer."
+    },
     "rest-guard": {
       "kind": "helper",
       "why": "Works for you directly (one note and a hold on a 12-hour day); you judge it, not a customer."

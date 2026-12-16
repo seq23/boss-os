@@ -1,0 +1,32 @@
+name: job · the run and cost log · daily 05:45 CT
+
+# The run and cost log in the cloud (the owner's yes to the 16 Dec 2026 operating map, build step 5):
+# yesterday's duty runs per agent, the Claude API spend tied to each, and an estimate of the minutes of
+# her time they saved, one short block (`run_log`) in the morning email. Reads only; sends nothing.
+# Nothing read at all: NAMED STOP [RUN_LOG_NOTHING_READ], a red run.
+#
+# FIRED BY BOSS OS'S OWN CLOCK, NOT GITHUB'S: the Worker's five-minute cron reads this job's time from
+# its Schedule row (src/shared/boss/schedule/manifest.json, trigger.clock "worker") and sends the
+# repository_dispatch below. No `schedule:` here: one clock, never two.
+on:
+  repository_dispatch:
+    types: [job-run-log]
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "Proof run: reads everything and prints the lines; writes no morning section"
+        type: boolean
+        default: false
+
+concurrency:
+  group: job-run-log
+  cancel-in-progress: false
+
+jobs:
+  run:
+    uses: ./.github/workflows/cloud-job.yml
+    secrets: inherit
+    with:
+      job: run-log
+      timeout: 10
+      command: ${{ inputs.dry && 'node scripts/ops/run-log.mjs --dry' || 'npm run --silent run:log' }}

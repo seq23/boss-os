@@ -165,6 +165,7 @@
     "noelle:market": "node scripts/ops/noelle-market.mjs",
     "noelle:daily": "node scripts/ops/noelle-daily.mjs",
     "weekly:learn": "node scripts/ops/weekly-learn.mjs",
+    "run:log": "node scripts/ops/run-log.mjs",
     "growth:playbook": "node scripts/ops/growth-playbook.mjs",
     "growth:scoreboard": "node scripts/ops/growth-scoreboard.mjs",
     "scorecard:monday": "node scripts/vault/vault.mjs run -- node scripts/ops/scorecard-monday.mjs",
