@@ -238,6 +238,19 @@
    ]
   },
   {
+   "id": "brief-one-try",
+   "checkpoint": "brief",
+   "short": "A refused agent launch names every missing line in one refusal; a missing chat line only warns.",
+   "rule": "The brief gate gathers every stop and names them all in ONE refusal, never one stop per launch attempt; a missing chat-only line (like the reply format) warns and never stops a launch. Her words 16 Dec 2026: \"launching a builder should not take this many triees\".",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/brief-gate.mjs",
+     "marker": "all listed at once"
+    }
+   ]
+  },
+  {
    "id": "brief-scope-review-class",
    "checkpoint": "brief",
    "short": "Builder briefs carry SCOPE and REVIEW CLASS (none|money|private-data|delete|store|launch|outreach) for my hand review.",
