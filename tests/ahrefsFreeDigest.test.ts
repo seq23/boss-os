@@ -42,6 +42,8 @@ describe("buildAhrefsDigest", () => {
       read: async (input: any) => { seen.push(input); return { status: "ok", provider: "workers-ai", text: audit("Spry", "3XX redirect", 2) }; } });
     expect(seen).toHaveLength(1);
     expect(seen[0].worker).toBe("danielle");
+    // A whole mail body: read privately, never on a free lane (rule private-data-routes, her ruling 16 Dec 2026).
+    expect(seen[0].private).toBe(true);
     expect(JSON.parse(seen[0].source).body).toContain("2 URLs affected");
     expect(digestSearched(text)?.messages).toBe(1);
     expect(text).toContain("## Spry — spry.example");

@@ -363,11 +363,23 @@ describe("kind 1: a top model from another company checks the answer before it g
   });
 });
 
-describe("a private Open Loops row reads like a first read (her ruling 14 Dec 2026: nothing in Boss OS is masked)", () => {
-  it("walks every first-read lane, Antigravity Gemini included, the capped API last", async () => {
+describe("a private read never reaches a free lane (rule private-data-routes, her ruling 16 Dec 2026: \"No, keep them off\")", () => {
+  it("PRIVATE_TEXT_READ walks the first-read plan lanes, Antigravity Gemini included, the capped API last, and no free lane", async () => {
     const { PRIVATE_TEXT_READ } = await import("../scripts/ops/lib/any-model.mjs");
+    expect(PRIVATE_TEXT_READ).toEqual({ kind: "first_read", private: true });
     const f = fake({ claude_api: "yes" });
     expect(await readAnyModel({ ...input, ...PRIVATE_TEXT_READ }, {}, undefined, f.deps)).toMatchObject({ status: "ok", provider: "anthropic-api" });
-    expect(f.calls).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "agy_gemini:neon_high", "codex_seat", "workers_ai_cf2", "openrouter_free", "gemini_free", "claude_api:sonnet"]);
+    expect(f.calls).toEqual(["claude_seat:sonnet", "agy_claude:claude_sonnet", "agy_gemini:neon_high", "codex_seat", "claude_api:sonnet"]);
+  });
+
+  it("every kind with private: true skips each free lane by name, even when every free lane would answer", async () => {
+    for (const kind of [1, 2, 3, 4, 5, "first_read", "agents"] as const) {
+      const lines: string[] = [];
+      const f = fake({ gemini_free: "free", workers_ai_cf2: "free", workers_ai_main: "free", openrouter_free: "free" });
+      const r: any = await readAnyModel({ ...input, kind, private: true }, {}, undefined, { ...f.deps, log: (lane: string, why: string) => lines.push(`${lane}: ${why}`) });
+      expect(r.status, String(kind)).not.toBe("ok");
+      expect(f.calls.filter((c: string) => /^(gemini_free|workers_ai_cf2|workers_ai_main|openrouter_free)/.test(c)), String(kind)).toEqual([]);
+      expect(lines.some((l) => l.endsWith("skipped (private text never goes to a free lane)")), String(kind)).toBe(true);
+    }
   });
 });

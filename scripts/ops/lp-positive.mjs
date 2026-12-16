@@ -211,7 +211,8 @@ function decisionOf(text, target) {
 
 export async function readLpReply(target, thread, { mailbox = MAILBOX, knownSender = false, read = (input) => readAnyModel(input, process.env) } = {}) {
   const result = await read({
-    worker: "monique", instruction, source: JSON.stringify({ targetMessageId: target.id, mailbox, knownSender, thread }),
+    // The whole reply thread is full mail text: never a free lane (rule private-data-routes, her ruling 16 Dec 2026).
+    worker: "monique", private: true, instruction, source: JSON.stringify({ targetMessageId: target.id, mailbox, knownSender, thread }),
     maxOutputTokens: 1024,
     json: {
       name: "lp_reply",

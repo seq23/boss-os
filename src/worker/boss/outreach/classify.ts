@@ -48,8 +48,17 @@ function readingOf(text: string, target: ReplyMessage): ReplyMeaning | null {
   return { classification, replyNeed, excerpt: quotedFrom(target.body, excerpt), asksPrice, groupSize };
 }
 
-export async function classifyReply(target: ReplyMessage, thread: ReplyMessage[], credentials: WorkerReadingCredentials): Promise<ReplyResult> {
-  const result = await readWorkerSource({
+/** The reader a reply is read with: `readWorkerSource`'s shape, so the Mac can hand in its private walker instead. */
+export type ReplyReader = (input: Parameters<typeof readWorkerSource>[0], credentials: WorkerReadingCredentials) => ReturnType<typeof readWorkerSource>;
+
+/**
+ * Read one reply in its whole thread. The thread is full mail text, which never goes to a free lane (rule
+ * private-data-routes, her ruling 16 Dec 2026), so a caller on the Mac hands in `read`: any-model's walker with
+ * `private: true` (lp-followups.mjs). OPEN: the Worker's outreach engine still calls this with the default reader, the
+ * free lanes; moving that read to the Mac's plan lanes (the replies wait while it sleeps) is the next change.
+ */
+export async function classifyReply(target: ReplyMessage, thread: ReplyMessage[], credentials: WorkerReadingCredentials, read: ReplyReader = readWorkerSource): Promise<ReplyResult> {
+  const result = await read({
     worker: "monique", instruction: prompt, source: JSON.stringify({ targetMessageId: target.id, thread }),
     maxOutputTokens: 1024,
     json: {

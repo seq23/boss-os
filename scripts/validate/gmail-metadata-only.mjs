@@ -122,6 +122,9 @@ const CONTENT_EXCEPTIONS = new Map([
         && /lpReplyThread\(id, access, toniGmailRead\)/.test(src)
         && /read = readAnyModel/.test(src) && !/writeFileSync|console\.log/.test(src),
       "use the existing paginated Gmail and full-thread readers, use the shared model route and do not log or write raw messages"],
+      // Rule private-data-routes (her ruling 16 Dec 2026): a whole thread never reaches a free lane.
+      [(src) => /worker: "toni", private: true,\s*instruction: `Read the entire email thread/.test(src),
+      "the full-thread read must be private: true, so no free lane reads her mail's full text"],
     ],
   }],
   ["lib/simone-tools.mjs", {
@@ -275,8 +278,9 @@ const CONTENT_EXCEPTIONS = new Map([
         [(src) => (src.match(/[\w.+'-]+@[\w.-]+\.\w+/g) ?? [])
           .every((a) => /@(?:[\w.-]+\.)?(westpeek\.ventures|sequoiataylor\.com|joinwestpeek\.com|spry\.vc)$/i.test(a)),
          "it must carry no email address at a domain outside our own — LP identities are confidential and this repository is public"],
-        [(src) => /\/threads\/\$\{encodeURIComponent\(id\)\}\?format=full/.test(src) && /readAnyModel/.test(src) && /targetMessageId/.test(src),
-         "LP decisions must go through the free reader with their complete thread and target message"],
+        [(src) => /\/threads\/\$\{encodeURIComponent\(id\)\}\?format=full/.test(src) && /readAnyModel/.test(src) && /targetMessageId/.test(src)
+          && /worker: "monique", private: true, instruction, source: JSON\.stringify\(\{ targetMessageId/.test(src),
+         "LP decisions must go through the shared reader with their complete thread and target message, private: true (never a free lane, rule private-data-routes)"],
         [(src) => /scan\.unread/.test(src) && /LP_REPLY_UNREAD/.test(src) && /receipts\[record.id\]/.test(src),
          "unread LP replies must remain pending, with receipts only for completed reads"],
       ],
@@ -292,9 +296,9 @@ const CONTENT_EXCEPTIONS = new Map([
          "it must impersonate the mailbox named in the JWT"],
         [(src) => /gmail\.readonly/.test(src) && !/gmail\.send|gmail\.compose|gmail\.modify|mail\.google\.com/.test(src),
          "it must hold only the read-only mail scope"],
-        [(src) => /readAnyModel\(\{ \.\.\.input, deal: true \}, process\.env\)/.test(src)
+        [(src) => /readAnyModel\(\{ \.\.\.input, deal: true, private: true \}, process\.env\)/.test(src)
           && !/api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.cloudflare\.com|openrouter\.ai|spawn\(/i.test(src),
-         "model access must go through the shared worker reader"],
+         "model access must go through the shared reader, private: true (whole threads never reach a free lane, rule private-data-routes)"],
         [(src) => !/boss\.sequoiataylor\.com|\/api\/boss\//.test(src),
          "candidate threads must not be posted to Boss OS"],
       ],
@@ -402,9 +406,11 @@ const DRAFT_WRITERS = new Map([
       [(src) => /\/drafts`/.test(src), "it must write through the drafts endpoint"],
       [(src) => !/drafts\/send|messages\/send|\/send[`"']|gmail\.send|gmail\.modify|mail\.google\.com/.test(src), "it must never call a send endpoint or hold a send/modify scope — drafts only"],
       [(src) => !/format=full|"format", "full"|format=raw|"format", "raw"|\.snippet/.test(src), "content reads must use the existing LP read-only client"],
-      [(src) => /classifyReply\(target, thread, process\.env\)/.test(src)
+      [(src) => /classifyReply\(target, thread, process\.env, reader\)/.test(src)
+        && /export const privateRead = \(input, env, deps\) => readAnyModel\(\{ \.\.\.input, private: true \}, env, undefined, deps\);/.test(src)
+        && /reader = privateRead/.test(src)
         && !/api\.anthropic\.com|api\.openai\.com|generativelanguage\.googleapis\.com|api\.cloudflare\.com|openrouter\.ai|spawn(Sync)?\(/i.test(src),
-        "reply meaning must use the shared model reader without direct provider or CLI calls"],
+        "reply meaning must use the shared model reader, private: true (never a free lane, rule private-data-routes), without direct provider or CLI calls"],
       [(src) => /export function draftBody/.test(src), "the draft body must be a fixed template in code (draftBody)"],
     ],
   }],

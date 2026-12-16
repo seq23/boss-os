@@ -11,8 +11,11 @@
  *   · EVERY LINE IS CHECKED AGAINST HER TEXT. An ask, hold, question or unclear item the model wrote
  *     that is not in her own words is dropped (`parseBrief`), so the brief can only quote her.
  *   · CLAUDE FIRST (her ruling 9 Dec 2026, "stupid models shouldnt get the first read"). The ladder is chains.json kind
- *     `first_read` (`readLadder` below); on her mail Simone reads it first, a plain Claude read is her fallback, and a
- *     free model reads only once every Claude and plan lane is out, before the capped API (her ask 14 Dec 2026).
+ *     `first_read` (`readLadder` below); on her mail Simone reads it first and a plain Claude read is her fallback.
+ *   · NEVER A FREE MODEL (rule private-data-routes, her ruling 16 Dec 2026: "No, keep them off"). Her mail's full text
+ *     and her chat never go to a free lane: the Worker skips them by name and, with her Mac down, the capped API is the
+ *     last resort. Only a preview read (`preview`: the invitations sorter's subject and first 800 characters,
+ *     Invitations 5; "Yes, previews are fine") may use them.
  *   · INSIDE THE WORKER, NO WAIT. One bounded pass in the same run that answers her
  *     (`FIRST_READ_BUDGET_MS` in all), so the Got it can list the brief's asks and questions.
  */
@@ -375,10 +378,13 @@ export async function logReplyDecision(env: Env, input: { mailId: string; what: 
  * skipped by name in one line. The capped Claude API is the chain's last step and the last resort (her ruling 11 Dec
  * 2026): a lane skipped here was not tried, so it is not out, and the Worker calls the API only when her Mac is DOWN
  * (`macDown`: not seen, so its plan lanes cannot answer). With the Mac up the read ends on NAMED STOP [MAC_LANES_FIRST]
- * and the job goes to the Mac, which walks the whole order. With the Mac down the chain's free lanes (Cloudflare, OpenRouter,
- * Gemini free) read before the capped API (her ask 14 Dec 2026). Pure but for the credential read.
+ * and the job goes to the Mac, which walks the whole order. The chain's free lanes (Cloudflare, OpenRouter, Gemini free)
+ * are skipped by name: what this walks is her own words, her mail's full text or her chat, and that never reaches a free
+ * lane (rule private-data-routes, her ruling 16 Dec 2026). Only a `preview` read (a subject and the first 800 characters,
+ * to sort it: Invitations 5) keeps them, before the capped API when her Mac is down. Pure but for the credential read.
  */
-export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KIND, opts: { macDown?: boolean } = {}): { rungs: Rung[]; skipped: string[] } {
+export const FREE_LANE_OFF = "her words never go to a free lane (rule private-data-routes)";
+export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KIND, opts: { macDown?: boolean; preview?: boolean } = {}): { rungs: Rung[]; skipped: string[] } {
   const rungs: Rung[] = [];
   const skipped: string[] = [];
   let unreached = false;
@@ -386,11 +392,12 @@ export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KI
     const label = step.modelId ? `${step.lane}:${step.modelId}` : step.lane;
     if (step.where === "mac") { unreached = true; skipped.push(`${label}: skipped, Mac only`); continue; }
     const free = (FREE_LANES as readonly string[]).includes(step.lane);
+    if (free && opts.preview !== true) { skipped.push(`${label}: skipped, ${FREE_LANE_OFF}`); continue; }
     if (step.lane !== API_LANE && !free) { unreached = true; skipped.push(`${label}: skipped, a Worker cannot call this lane`); continue; }
     if (unreached && opts.macDown !== true) { skipped.push(`${label}: skipped, ${MAC_LANES_FIRST_WHY}`); continue; }
     if (free) {
-      // Her ask 14 Dec 2026: every kind falls back to the free models before the capped API. With her Mac down its
-      // plan lanes are out, so the free lanes read next; with it up the Mac walks them after its seats.
+      // A preview read only (Invitations 5): with her Mac down its plan lanes are out, so the free lanes sort it before
+      // the capped API; with it up the read ends on MAC_LANES_FIRST above.
       const lane = step.lane as FreeLane;
       rungs.push({
         id: label,
@@ -452,7 +459,11 @@ export interface Ladder<T> { value: T | null; reader: string | null; tried: stri
  */
 export async function readLadder<T>(
   env: Env,
-  input: { prompt: string; json: JsonOutput; read: (text: string) => T | string; budgetMs?: number; dry?: boolean; onlyRung?: string | null; caller?: string; /** The chains.json kind; `first_read` by default. */ kind?: string },
+  input: {
+    prompt: string; json: JsonOutput; read: (text: string) => T | string; budgetMs?: number; dry?: boolean; onlyRung?: string | null; caller?: string; /** The chains.json kind; `first_read` by default. */ kind?: string;
+    /** A sender, subject and short preview read to sort mail (Invitations 5): the free lanes may read it. Never her full text. */
+    preview?: boolean;
+  },
   rungs?: Rung[],
 ): Promise<Ladder<T>> {
   const budget = input.budgetMs ?? FIRST_READ_BUDGET_MS;
@@ -464,7 +475,7 @@ export async function readLadder<T>(
     try {
       // Her Mac not seen = its plan lanes are out, so the API may be the last resort; a read that fails counts as seen.
       const macDown = !(await macSeen(env).catch(() => true));
-      const plan = planRungs(env, input.caller ?? "first_read", input.kind ?? FIRST_READ_KIND, { macDown });
+      const plan = planRungs(env, input.caller ?? "first_read", input.kind ?? FIRST_READ_KIND, { macDown, preview: input.preview === true });
       ladder = plan.rungs;
       out.tried.push(...plan.skipped);
     } catch (err) {
@@ -496,7 +507,7 @@ export async function readLadder<T>(
  * with her role, team and brains; any problem with her read (she is off, her brains cannot be read, an error, a timeout,
  * a bad answer) gives the same email a plain Claude first read on the same chain, without her persona, and logs
  * NAMED STOP [CHIEF_READ_FELL_BACK] with the reason (her words 9 Dec 2026: "if there is ever an issue with them then it
- * should have a fallback to just first read claude"). A free model reads only after every Claude and plan lane is out. Never throws.
+ * should have a fallback to just first read claude"). A free model never reads it (rule private-data-routes). Never throws.
  */
 export async function firstRead(
   env: Env,

@@ -19,6 +19,23 @@ const currentWords = "We'd like to see the deck.";
 let modelFails = false;
 let draftWrites = 0;
 let seenThread: unknown = null;
+let freeCalls = 0;
+const ledger = { call: async () => undefined, gate: async () => ({ allow: false, line: "test" }), spend: async () => undefined };
+/**
+ * The reply is read by lp-followups' own `privateRead` (any-model, `private: true`) with test lanes: her Claude seat
+ * answers, and every free lane would count a call (rule private-data-routes, her ruling 16 Dec 2026).
+ */
+const reader = async (input: any, e: any) => {
+  const { privateRead } = await import("../scripts/ops/lp-followups.mjs");
+  const free = async () => { freeCalls += 1; return { text: "{}" }; };
+  const seat = async (_step: unknown, inp: any) => {
+    seenThread = JSON.parse(inp.source);
+    if (modelFails) return { why: "seat down" };
+    return { text: JSON.stringify({ classification: "interested", replyNeed: "asks", excerpt: currentWords, asksPrice: false, groupSize: null }) };
+  };
+  const lanes = { gemini_free: free, workers_ai_cf2: free, workers_ai_main: free, openrouter_free: free, claude_seat: seat };
+  return privateRead(input, e, { lanes, ledger, log: () => undefined, mac: true, agyUsage: () => null });
+};
 
 beforeAll(() => {
   const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -32,14 +49,7 @@ beforeAll(() => {
     const url = String(input);
     const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
     if (url.startsWith("https://oauth2.googleapis.com/token")) return json({ access_token: "tok" });
-    if (url.includes("generativelanguage.googleapis.com")) {
-      const request = JSON.parse(String(init?.body));
-      seenThread = JSON.parse(request.contents[0].parts[0].text);
-      if (modelFails) return json({}, 503);
-      return json({ candidates: [{ content: { parts: [{ text: JSON.stringify({
-        classification: "interested", replyNeed: "asks", excerpt: currentWords, asksPrice: false, groupSize: null,
-      }) }] } }] });
-    }
+    if (/generativelanguage\.googleapis\.com|openrouter\.ai|api\.cloudflare\.com/.test(url)) { freeCalls += 1; return json({}, 503); }
     if (url.includes("/gmail/v1/users/me/threads/t-new")) {
       const message = (id: string, body: string) => ({ id, internalDate: String(NOW),
         payload: { mimeType: "text/plain", body: { data: Buffer.from(body).toString("base64url") } } });
@@ -87,22 +97,23 @@ describe("followUps over a booked call and an answered reply", () => {
   });
 });
 
-it("uses the full reply thread to decide whether to draft, and holds the thread on model outage", async () => {
+it("uses the full reply thread, read privately (never a free lane), to decide whether to draft, and holds it on model outage", async () => {
   const { followUps } = await import("../scripts/ops/lp-followups.mjs");
   const replies = [{ address: "new@other.example", name: "Casey", bucket: "warm", first_seen: "2026-11-16" }];
   modelFails = true;
-  const held = await followUps(replies, { now: NOW });
+  const held = await followUps(replies, { now: NOW, reader });
   expect(held.rows[0]).toMatchObject({ status: "not_answered", waiting_why: "unavailable" });
   expect(draftWrites).toBe(0);
 
   modelFails = false;
-  const ready = await followUps(replies, { now: NOW });
+  const ready = await followUps(replies, { now: NOW, reader });
   expect(seenThread).toMatchObject({ targetMessageId: "m-new", thread: [
     { id: "m-original", body: "May I send you a deck?" },
     { id: "m-new", body: currentWords + "\n> May I send you a deck?" },
   ] });
   expect(ready.rows[0]).toMatchObject({ status: "drafted", draft_id: "draft-fixture" });
   expect(draftWrites).toBe(1);
+  expect(freeCalls, "no free lane read the thread").toBe(0);
 });
 
 it("drafts for a fully read sender while one with an unread reply stays on the tracker undrafted (review F6)", async () => {
@@ -110,9 +121,9 @@ it("drafts for a fully read sender while one with an unread reply stays on the t
   modelFails = false;
   const before = draftWrites;
   const replies = [{ address: "new@other.example", name: "Casey", bucket: "warm", first_seen: "2026-11-16" }];
-  const waiting = await followUps(replies, { now: NOW, unread: new Set(["new@other.example"]) });
+  const waiting = await followUps(replies, { now: NOW, reader, unread: new Set(["new@other.example"]) });
   expect(waiting.rows).toEqual([expect.objectContaining({ address: "new@other.example", status: "not_answered", waiting_why: "unread" })]);
   expect(draftWrites).toBe(before);
-  const read = await followUps(replies, { now: NOW, unread: new Set(["someone-else@other.example"]) });
+  const read = await followUps(replies, { now: NOW, reader, unread: new Set(["someone-else@other.example"]) });
   expect(read.rows[0]).toMatchObject({ status: "drafted" });
 });

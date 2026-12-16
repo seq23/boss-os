@@ -42,7 +42,7 @@ export const ORIGIN = "https://boss.sequoiataylor.com";
 const PART_BOUND = 200_000;
 const MAX_MODEL_READS = 15;
 
-// ─── The model seam (tests swap in a fake; production reads on the first_read chain: Claude, never a free model) ───
+// ─── The model seam (tests swap in a fake; production reads on the first_read chain, Claude first) ───
 
 export type ModelReading = { invitation: boolean; title?: string | null; date?: string | null; time?: string | null; where?: string | null; asks_answer?: boolean } | null;
 export type Reader = (env: Env, input: { subject: string; excerpt: string; today: string }) => Promise<ModelReading>;
@@ -61,15 +61,16 @@ export const INVITE_PROMPT = 'You decide whether an email personally invites the
 
 /*
  * HER INBOX IS READ BY CLAUDE (her ruling 9 Dec 2026: "stupid models shouldnt get the first read"). This reads the
- * subject and first lines of mail in her own inboxes, so it walks the `first_read` chain (firstRead.ts `readLadder`:
- * Claude on her key through the cap's ledger, confidential spans cut, no free lane). No lane answers: null, and the
- * message is left unread this run, never guessed.
+ * subject and first 800 characters of mail in her own inboxes, so it walks the `first_read` chain (firstRead.ts
+ * `readLadder`: Claude on her key through the cap's ledger, confidential spans cut). It is a preview read to sort the
+ * mail (Invitations 5; her ruling 16 Dec 2026: "Yes, previews are fine"), so with her Mac down a free lane may sort it
+ * before the capped API. No lane answers: null, and the message is left unread this run, never guessed.
  */
 export const claudeInviteReader: Reader = async (env, input) => {
   const { readLadder } = await import("../intake/firstRead");
   const out = await readLadder<NonNullable<ModelReading>>(env, {
     prompt: `${INVITE_PROMPT}\n\nToday is ${input.today}.\nSubject: ${input.subject}\n\n${input.excerpt}`,
-    json: INVITE_JSON, caller: "invitations_read",
+    json: INVITE_JSON, caller: "invitations_read", preview: true,
     read: (text) => {
       const j = readJsonObject(text) as ModelReading;
       return j && typeof j.invitation === "boolean" ? j : "not an invitation reading";
