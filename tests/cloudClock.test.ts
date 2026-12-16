@@ -19,7 +19,7 @@ describe("Boss OS's clock", () => {
   it("fires the nine boss-os GitHub jobs plus the three moved private container jobs, and the Schedule says so (rule 0: never zero rows)", () => {
     expect(clockRows(M).map((r: any) => r.id).sort()).toEqual([
       "agent-search-guard", "business-loop-industry-guides", "business-loop-kdp", "business-loop-time-2-read", "business-loop-wkys", "business-loop-youtube",
-      "catchups", "errand-reminders", "grid-watch", "growth-scoreboard", "inbox-tidy",
+      "catchups", "errand-reminders", "grid-watch", "growth-director-daily", "growth-scoreboard", "inbox-tidy",
       "landing-times", "legal-watch", "life-review", "pnp-photo-ask", "preseed-watch", "properties", "scorecard", "spry-weekly", "t2r-numbers", "waiting-on", "your-day",
     ]);
     expect(dueJobs(M, at("2026-12-14T11:50:00Z")).find((j: any) => j.id === "scorecard")).toMatchObject({ event: "container-scorecard", key: "scorecard:2026-12-14:05:50" });
@@ -32,6 +32,8 @@ describe("Boss OS's clock", () => {
     expect(dueJobs(M, at("2026-12-14T11:30:00Z")).find((j: any) => j.id === "inbox-tidy")).toMatchObject({ event: "container-inbox-tidy", key: "inbox-tidy:2026-12-14:05:30" });
     expect(dueJobs(M, at("2026-12-14T11:55:00Z")).find((j: any) => j.id === "grid-watch")).toMatchObject({ event: "container-grid-watch", key: "grid-watch:2026-12-14:05:55" });
     expect(dueJobs(M, at("2026-12-14T17:15:00Z")).find((j: any) => j.id === "pnp-photo-ask")).toMatchObject({ event: "container-pnp-photo-ask", key: "pnp-photo-ask:2026-12-14:11:15" });
+    // Noelle's daily check (16 Dec 2026): 05:35 Central = 11:35Z in December, with its job-<id> event.
+    expect(dueJobs(M, at("2026-12-17T11:35:00Z")).find((j: any) => j.id === "growth-director-daily")).toMatchObject({ event: "job-growth-director-daily", key: "growth-director-daily:2026-12-17:05:35" });
     // 10:30 Central = 16:30 UTC in December; the guard's daily slot.
     expect(dueJobs(M, at("2026-12-15T16:30:00Z")).find((j: any) => j.id === "agent-search-guard")).toMatchObject({ event: "container-agent-search-guard", key: "agent-search-guard:2026-12-15:10:30" });
     // Cloud first, Mac as backup (16 Dec 2026): the cloud tries before the kept Mac plist's own slot.
