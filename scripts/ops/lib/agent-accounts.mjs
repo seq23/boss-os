@@ -2,7 +2,7 @@
  * EACH AGENT'S SIGNED-IN BROWSER (her ask 9 Dec 2026: "fix the browser shit show"). Simone and Noelle each have their
  * own persistent Chrome profile (browser.mjs openProfile, ~/.boss-os/browser/<profile>/) that she signs into ONCE,
  * in a headed window with one tab per account (`npm run browser:signin -- simone|noelle`). After that their runs use
- * the profile headless. The accounts are src/shared/boss/agentBrowser.json.
+ * the profile in a real, headed Chrome that is minimized at once (browser.mjs agentProfiles: Google revokes a headless one). The accounts are src/shared/boss/agentBrowser.json.
  *
  * Signed in is judged by structure only: the site's own sign-in cookie is in the profile AND the account's page did not
  * land on a sign-in URL. A signed-out account is a named stop that carries its sign-in link. Nobody but her types a
@@ -105,8 +105,14 @@ export const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chr
  * Her one sign-in sitting: her own Google Chrome (no automation at all, so no site sees a robot) on the agent's
  * profile, a tab at each account's sign-in page not already signed in. Every 30 s the profile's cookie names are read;
  * when every opened account has its sign-in cookie the window closes itself, or when she quits it, or at the time
- * limit. Then every account is checked headless. Nothing is typed into any page by this code.
+ * limit. Then every account is checked in the minimized window. Nothing is typed into any page by this code.
  */
+/** A first tab that says whose window this is: her three sign-ins of 15 Dec 2026 went into her own Chrome
+ * because the agent's window looked the same. */
+export function labelTab(agent) {
+  const who = `${agent.toUpperCase()}'S WINDOW`;
+  return `data:text/html,${encodeURIComponent(`<title>${who} - sign in here</title><body style="margin:0;background:#ffd60a;font:700 40px system-ui;display:grid;place-items:center;height:100vh">${who}: sign in on the next tab(s) in THIS window</body>`)}`;
+}
 export async function signinWindow(agent, { openProfile, profileDir, waitMs = 4 * 60 * 60_000, launch = spawn, pollMs = 30_000 }) {
   const { profile, accounts } = agentBrowser(agent);
   const dir = profileDir(profile);
@@ -115,7 +121,7 @@ export async function signinWindow(agent, { openProfile, profileDir, waitMs = 4 
   const todo = accounts.filter((a) => !done.has(a.id));
   if (!todo.length) return { opened: [], rows: before.accounts };
   mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const chrome = launch(CHROME, [`--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--new-window", ...todo.map((a) => a.signIn)], { stdio: "ignore" });
+  const chrome = launch(CHROME, [`--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--new-window", labelTab(agent), ...todo.map((a) => a.signIn)], { stdio: "ignore" });
   let exited = false;
   chrome.on?.("exit", () => { exited = true; });
   console.log(`BROWSER: SIGNIN_OPEN — ${agent}'s Chrome window is open with ${todo.length} tab(s): ${todo.map((a) => a.id).join(", ")}. Sign in on each; the window closes itself when all are signed in (or quit it with Cmd-Q).`);
