@@ -122,10 +122,13 @@ export const MORNING_SECTION_SPECS = Object.freeze([
   // Every 14 days: Noelle's growth report, written when her run ends (recordDone in
   // src/worker/boss/growth/noelle.ts, 23 Nov 2026). Fortnightly, so never "expected" on a given day.
   { name: "growth", label: "Growth", expect: null },
-  // Every morning at 06:05 Central (cloud runner, growth-director-daily: scripts/ops/noelle-daily.mjs; the 16 Dec 2026
+  // Every morning at 05:35 Central (cloud runner, growth-director-daily: scripts/ops/noelle-daily.mjs; the 16 Dec 2026
   // plan, step 1): Noelle's daily check (queues, yesterday's results, wrong facts, next posts banked). Its business is
   // Noelle herself on the map, so while she is off it is neither expected nor shown.
   { name: "growth_daily", label: "Noelle's daily check", expect: DAILY, business: "Noelle", catchUpWhy: "runs in the cloud (GitHub job growth-director-daily, 05:35 Central); not a Mac script to re-run" },
+  // Mondays 05:25 Central (cloud runner, weekly-learn: scripts/ops/weekly-learn.mjs; the 16 Dec 2026 operating map,
+  // build step 3): Simone's weekly learn (what worked, what did not, bets judged, tools on trial, tools adopted a week ago).
+  { name: "weekly_learn", label: "Simone's weekly learn", expect: Object.freeze(["Monday"]), catchUpWhy: "runs in the cloud (GitHub job weekly-learn, Mondays 05:25 Central); not a Mac script to re-run" },
 ].map((s) => Object.freeze(s)));
 export const MORNING_SECTIONS = Object.freeze(MORNING_SECTION_SPECS.map((s) => s.name));
 
