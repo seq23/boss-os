@@ -141,11 +141,11 @@ If you cannot complete the reading, return {"status":"uncertain","rows":[]}.`,
 
 /**
  * Every deal read in this file (extract, review, recheck): THE ONE MODEL ORDER, kind 3 with the deal step-up
- * (lib/any-model.mjs). A spent free lane walks on to the next (Workers AI, OpenRouter free, Hydrogen, her Claude
- * seat, the capped API) instead of ending the run (30 Nov and 4 Dec 2026: free Gemini's pooled keys all 429 after
- * the 03:45 scan, and the pre-plan reader stopped with 0 read). `deps` swaps the lanes in a test only.
+ * (lib/any-model.mjs). Each reads a whole brokerage thread, her mail's full text, so it is `private`: every free lane is
+ * skipped and the plan lanes read, the capped API last (rule private-data-routes, her ruling 16 Dec 2026). A lane that
+ * fails walks on to the next instead of ending the run. `deps` swaps the lanes in a test only.
  */
-export const readDeal = (input, env = process.env, deps = undefined) => readAnyModel({ ...input, deal: true }, env, undefined, deps);
+export const readDeal = (input, env = process.env, deps = undefined) => readAnyModel({ ...input, deal: true, private: true }, env, undefined, deps);
 
 const rowKey = (r) => JSON.stringify([r.source_message, r.side, r.asset.toLowerCase(), r.size_usd ?? r.size_shares ?? null]);
 

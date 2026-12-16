@@ -367,7 +367,8 @@ async function main() {
   if (SENDERS_BACKFILL) { await backfillSenders(); return; }
   const result = await scanBrokerage({
     directory: DIR, mailbox: brokerageMailbox(), api,
-    read: (input) => readAnyModel({ ...input, deal: true }, process.env),
+    // Whole brokerage threads are full mail text: never a free lane (rule private-data-routes, 16 Dec 2026).
+    read: (input) => readAnyModel({ ...input, deal: true, private: true }, process.env),
     since: SINCE, backfill: BACKFILL,
   });
   console.log(`OUTPUT ${result.kept + result.dropped} brokerage messages assessed`);

@@ -6,8 +6,8 @@ type Result = Awaited<ReturnType<typeof readWorkerSource>> | { status: "ok"; pro
 type LaneResult = { text?: string; why?: string; skipped?: boolean; unsure?: boolean; exhausted?: string; refused?: boolean; result?: any; inTokens?: number; outTokens?: number };
 type Env = Record<string, string | undefined>;
 export const AGY_PRINT_TIMEOUT_S: number;
-/** LP, deal and WKYS client text: first_read on the private plan lanes, the capped API last. */
-export const PRIVATE_TEXT_READ: { readonly kind: "first_read"; readonly private: true; readonly onlyLanes: readonly string[] };
+/** A private read: first_read with every free lane skipped, the capped API last (rule private-data-routes). */
+export const PRIVATE_TEXT_READ: { readonly kind: "first_read"; readonly private: true };
 export function usableAnswer(text: unknown, input: Input): boolean;
 export function seatPrompt(input: Input): string;
 export function claudeSeat(prompt: string, o?: { env?: Env; run?: any; model?: string; mac?: boolean }): LaneResult;

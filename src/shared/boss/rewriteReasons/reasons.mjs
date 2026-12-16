@@ -4,8 +4,8 @@
  * corrects an agent's work, written where her words arrive (src/worker/boss/rewriteReasons/store.ts) and read into
  * that agent's next prompt for that business, so she never corrects the same thing twice.
  *
- * Private lines (her ruling, private-data-routes: LP, deal, children's and WKYS client text never reach a free or
- * training model route): a reason is private when it came from a private surface or business, or when the business is
+ * Private lines (rule private-data-routes: her mail, calendar and chat text, children's and WKYS client text never
+ * reach a free or training model route; LP and deal text are kept to the same lane here): a reason is private when it came from a private surface or business, or when the business is
  * unknown (doubt is the strict lane). Decided by where it came from, never by reading its words. In a prompt a private
  * line sits inside a confidential span, so the existing cut at every non-Claude exit (routeCompletion,
  * dispatchRunForTask, /backends/claim) removes it, and it is left out entirely when the caller says the run is not

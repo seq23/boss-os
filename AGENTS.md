@@ -52,8 +52,8 @@ Before using a library, framework, API or cloud service, read its current offici
   gets an email only when she must act, and it stays under Gmail's clip size (Emails to her 6, 8).
 - Agents never spend money: every spend step is refused in code (`NEVER_SPEND_RULE`); an agent
   prepares everything up to the checkout and hands it to her as a decision.
-- Her calendar, mail and chat never reach a free model (`private: true`, Her personal life 2); the one
-  exception is Invitations 5 (subject and first 800 characters).
+- Full mail text, calendar details and chat text never reach a free lane (`private: true`, rule private-data-routes);
+  sender, subject and a short preview may, for sorting (inbox clean-out snippet, Invitations 5).
 - Outreach never sends through, or needs a permission in, westpeek.ventures (Outreach 2);
   heygetonmylevel.com is never an outreach target, and no domain sends live without SPF, DKIM and
   DMARC (Outreach 1, 4).

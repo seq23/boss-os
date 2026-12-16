@@ -68,8 +68,9 @@ export function parseScope(text) {
 }
 
 /**
- * PRIVATE ROWS NEVER GO TO A FREE ROUTE (private-data-routes: LP, deal and WKYS client text): a row filed under
- * these brains is read on the paid Claude route only, by both the add path and the audit.
+ * PRIVATE ROWS NEVER GO TO A FREE ROUTE (LP, deal and WKYS client text, read like her mail under rule
+ * private-data-routes): a row filed under these brains is read on the Mac's plan lanes, the capped API last
+ * (any-model `PRIVATE_TEXT_READ`), by both the add path and the audit.
  */
 export const PRIVATE_LOOP_BUSINESSES = Object.freeze(["brokerage", "west-peek-ventures", "wkys"]);
 export const isPrivateLoop = (b) => PRIVATE_LOOP_BUSINESSES.includes(String(b?.business ?? ""));

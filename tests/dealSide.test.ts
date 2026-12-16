@@ -120,15 +120,19 @@ describe("brokerage interest extraction through the full-thread reader", () => {
     expect(fs.readdirSync(files.folder)).toEqual([]);
   });
 
-  it("a spent free allowance walks on to the next lane of the model order and the interest is read (30 Nov, 4 Dec)", async () => {
+  it("a brokerage thread never reaches a free lane; a spent plan lane walks on to the next and the interest is read (16 Dec 2026)", async () => {
     const files = fixture([[candidate(offer)]]);
     const calls: string[] = [];
     const spent = (lane: string) => async () => { calls.push(lane); return { why: "allowance exhausted", exhausted: lane }; };
     const answer = (lane: string) => async () => { calls.push(lane); return { text: JSON.stringify({ status: "complete", rows: [deal(offer)] }) }; };
     const ledger = { call: async () => undefined, gate: async () => ({ allow: false, line: "test" }), spend: async () => undefined };
-    const deps = { lanes: { gemini_free: spent("gemini_free"), workers_ai_cf2: answer("workers_ai_cf2") }, ledger, log: () => undefined, mac: true, agyUsage: () => null };
+    const lanes = {
+      gemini_free: answer("gemini_free"), workers_ai_cf2: answer("workers_ai_cf2"), workers_ai_main: answer("workers_ai_main"), openrouter_free: answer("openrouter_free"),
+      agy_gemini: spent("agy_gemini"), claude_seat: answer("claude_seat"),
+    };
+    const deps = { lanes, ledger, log: () => undefined, mac: true, agyUsage: () => ({ "Gemini Models": 50 }) };
     const result = await extractCandidates({ directory: files.directory, identity, read: (input) => readDeal(input, {}, deps) });
-    expect(calls).toEqual(["gemini_free", "workers_ai_cf2"]);
+    expect(calls).toEqual(["agy_gemini", "claude_seat"]);
     expect(result).toMatchObject({ status: "complete", checked: 1, added: 1 });
     expect(extractVerdict(result)).toEqual({ exitCode: 0, line: null });
     expect(files.load("ledger.json").interests.map((row: any) => row.source_message)).toEqual(["offer"]);
@@ -143,8 +147,9 @@ describe("brokerage interest extraction through the full-thread reader", () => {
     const lanes = { gemini_free: out, workers_ai_cf2: out, workers_ai_main: out, openrouter_free: out, agy_gemini: down, claude_seat: down, claude_api: down };
     const deps = { lanes, ledger, log: () => undefined, mac: true, agyUsage: () => ({ "Gemini Models": 50 }) };
     const result = await extractCandidates({ directory: files.directory, identity, read: (input) => readDeal(input, {}, deps) });
-    expect(result).toMatchObject({ status: "allowance-exhausted", checked: 0, added: 0 });
-    expect(extractVerdict(result)).toEqual({ exitCode: 9, line: expect.stringContaining("NAMED STOP [FREE_ALLOWANCE_EXHAUSTED] Every model lane failed") });
+    // The free lanes are never asked (rule private-data-routes), so their spent allowance is not the cause: no lane read it.
+    expect(result).toMatchObject({ status: "unavailable", checked: 0, added: 0 });
+    expect(extractVerdict(result)).toEqual({ exitCode: 9, line: expect.stringContaining("NAMED STOP [EXTRACTION_NEVER_RAN]") });
     expect(fs.existsSync(path.join(files.directory, "ledger.json"))).toBe(false);
     expect(fs.readdirSync(files.folder)).toEqual(["0.json"]);
   });

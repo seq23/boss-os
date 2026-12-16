@@ -222,9 +222,15 @@ cover"). Pinned by `tests/lifeReview.test.ts`:
 1. **Imani's Sunday life review** (`scripts/ops/life-review.mjs`, `duty_life_review`, Sundays 05:30 Central): her
    calendars (next 14 days) and personal mail headers (last 8 days, never a body) → the `life_review` section of
    Sunday's email: Money, People, Life admin, plus the US federal tax dates in the next 30 days.
-2. **Private text never reaches a free model.** Her calendar, mail and chat go only through `readAnyModel` kind 5
-   (her sessions: her plan seats, then the capped Claude API) with `private: true`, which skips every free lane in
-   any kind, fail closed. Fixtures are invented; nothing of hers is written to the repo.
+2. **Private text never reaches a free model** (rule private-data-routes; her answers 16 Dec 2026: "No, keep them
+   off" and "Yes, previews are fine"). Her mail's full text, a mail thread, her calendar's event details and her chat
+   go only through `readAnyModel` with `private: true` (here kind 5, her sessions: her plan seats, then the capped
+   Claude API), which skips every free lane in any kind, fail closed. The same flag is on every full-mail read: Toni's
+   threads, LP replies and follow-ups, the brokerage deal reads, the Ahrefs digest, private Open Loops rows
+   (`PRIVATE_TEXT_READ`); the Worker's first read and Simone skip the free lanes by name. A sender, subject and short
+   preview may still go to a free lane to sort mail (the inbox clean-out's 240-character snippet, Invitations 5).
+   Open: the Worker's outreach reply read (`outreach/classify.ts`) still reads whole threads on the free lanes until
+   it moves to the Mac. Fixtures are invented; nothing of hers is written to the repo.
 3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
    typing in a day, Imani (her `duty_rest_guard`, 0410) sends ONE note that day and the notices drain keeps every notice that asks her for
    something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
