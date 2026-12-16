@@ -21,6 +21,7 @@
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { runsSql } from "./lib/run-log-sql.mjs";
 
 export const SECTION = "run_log";
 export const TITLE = "⏱ Runs, cost and time saved yesterday";
@@ -113,9 +114,7 @@ export async function readAll({ env = process.env, now = Date.now(), fetchImpl =
     try { return { rows: await d1Query(mctx, "boss-os", sql) }; } catch (e) { return { error: String(e?.message ?? e).slice(0, 160) }; }
   };
   const [r, s] = await Promise.all([
-    part(`SELECT r.duty_id, r.outcome, json_extract(s.task_input, '$.local_job') AS local_job, e.name AS owner
-            FROM duty_runs r JOIN standing_duties s ON s.id = r.duty_id LEFT JOIN employees e ON e.id = s.employee_id
-           WHERE r.finished_at >= ${since}`),
+    part(runsSql(since)),
     part(`SELECT caller, SUM(cents) AS cents FROM claude_api_ledger WHERE at >= ${since} GROUP BY caller`),
   ]);
   return { runs: r.rows ?? null, runsError: r.error ?? null, spend: s.rows ?? null, spendError: s.error ?? null };
