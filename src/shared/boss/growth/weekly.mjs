@@ -126,13 +126,42 @@ export function scorecardText(sc) {
 
 // ─── The expert panel ────────────────────────────────────────────────────────────────────────────────────────
 
-/** Channel → the card(s) its pass reads: the expert-pov cards and the growth-director channel cards (panel/). */
+/**
+ * ONE COPY OF EACH EXPERT CARD (her handoff, 16 Dec 2026: the panel's 7 expert-pov cards were a second copy).
+ * These seven are read from the shared expert-pov method, copied into `.claude/skills/expert-pov/cards/` by
+ * methods-sync, followed by this repo's own lines for that card ("### From cards/<file>" in
+ * skills/addons/expert-pov.md). panel/ keeps only Noelle's own cards (customer, data, devil, channels, design-*).
+ */
+export const EXPERT_POV_CARDS = Object.freeze(["copy-outreach.md", "growth.md", "legal-ip.md", "pricing.md", "store-aso.md", "video-image.md", "web-seo.md"]);
+export const EXPERT_POV_DIR = ".claude/skills/expert-pov/cards";
+export const EXPERT_POV_ADDON = "skills/addons/expert-pov.md";
+
+/** This repo's own lines for one expert card: the add-on's "### From cards/<file>" part, or "" when it has none. Pure. */
+export function addonPart(addonText, file) {
+  const lines = String(addonText ?? "").split(/\r?\n/);
+  const at = lines.findIndex((l) => l.trim() === `### From cards/${file}`);
+  if (at < 0) return "";
+  const out = [];
+  for (const l of lines.slice(at + 1)) {
+    if (/^#{1,3} /.test(l)) break;
+    out.push(l);
+  }
+  return out.join("\n").trim();
+}
+
+/** The card text a pass reads: the shared card, then this repo's lines for it under a plain heading. Pure. */
+export function expertCardText(shared, own) {
+  const s = String(shared ?? "").trim();
+  return own ? `${s}\n\n## Boss OS specifics for this card\n${own}` : s;
+}
+
+/** Channel → the card(s) its pass reads: the expert-pov cards (shared copy) and the growth-director channel cards (panel/). */
 export const CHANNEL_CARDS = Object.freeze({
   search: ["web-seo.md"], seo: ["web-seo.md"], "search-loop": ["web-seo.md"], pages: ["web-seo.md"],
   "app-store": ["store-aso.md"], aso: ["store-aso.md"], email: ["copy-outreach.md"], outreach: ["copy-outreach.md"],
   reddit: ["copy-outreach.md"], quora: ["copy-outreach.md"], threads: ["copy-outreach.md"], partnerships: ["copy-outreach.md"],
 });
-/** The business's own design card (the design-<slug> skills, copied into panel/). */
+/** The business's own design card (the design-<slug> skills, copied into panel/; Noelle's own, not expert-pov). */
 export const DESIGN_CARDS = Object.freeze({ keepmyproof: "design-keepmyproof.md", "peace-be-still": "design-every-tongue.md", "a-player-mode": "design-a-player-mode.md" });
 
 /** The passes for a draft: the fixed seats, then one channel pass per channel the draft orders on. */
