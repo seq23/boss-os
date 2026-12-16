@@ -1,13 +1,23 @@
 # Boss OS — for agents working in this repo
 
-The rules for anyone working here are in [`CLAUDE.md`](CLAUDE.md); read it first. Boss OS's own
-authority is [`docs/boss/`](docs/boss/) and [`STATUS.md`](STATUS.md); operating facts and traps are
-in [`docs/boss/OPERATING_FACTS.md`](docs/boss/OPERATING_FACTS.md).
+Also read [`CLAUDE.md`](CLAUDE.md): which company brain to read first, and Simone's role.
+
+Boss OS's own authority is [`docs/boss/`](docs/boss/) and [`STATUS.md`](STATUS.md). The copied
+West Peek fund code retired on 22 Nov 2026; documents that describe it carry a "historical" banner.
+Operating facts and traps (the `/api/boss/*` mount, the passcode, mail keys, cadence, Mac runs,
+lanes, performance) are in [`docs/boss/OPERATING_FACTS.md`](docs/boss/OPERATING_FACTS.md).
+**Her rulings for each feature are in [`docs/boss/FEATURE_RULES.md`](docs/boss/FEATURE_RULES.md):
+before you change a feature, read its section there.** The working rules for every session are
+[`docs/WORKING_RULES.md`](docs/WORKING_RULES.md), generated from `src/shared/boss/rules.json`.
 
 This repo began as a copy of West Peek OS. The copied fund code and the agent authority that
 governed it (P0–P25, the canonical master plan, the registry seed generators) were retired on
 22 Nov 2026; the fund's system is the `west-peek-os` repo. Documents under `docs/` that describe
 that code carry a "historical" banner and govern nothing here.
+
+## Docs first
+
+Before using a library, framework, API or cloud service, read its current official docs for the version in this repo's lockfile or pins: the vendor's docs site, its `llms.txt` or `--help`; for Anthropic and Claude docs, the Claude Docs MCP when it is connected. Never write against memory of an API. Cite the doc URL in the PR body.
 
 ## Commands
 
@@ -28,3 +38,31 @@ that code carry a "historical" banner and govern nothing here.
   call goes through Boss OS's router in `src/worker/boss/router/` (`validate:ai-boundary`).
 - The e2e suite runs on ONE worker against one local D1; `npm run e2e` resets that database first.
 - Never weaken a failing test to force green; never claim a check ran when it did not.
+- The repo is public. No real brain content, customer, LP, prospect or investor name, private
+  address of hers or CAN-SPAM postal address goes in any git file, fixture, commit, PR, log or report;
+  tests use invented data, and maps hold email addresses only masked. (FEATURE_RULES: Outreach 3, Brains 2, Emails to her 10, Email Map 3, Social Map 4.)
+- A feature ruling, the code that enforces it and the test that pins it change in one PR. Several
+  tests read their section of `docs/boss/FEATURE_RULES.md`; keep each heading word for word.
+- Same PR, same map: a new sender goes on the Email Map manifest, a new social account, sameAs or
+  posting job on the Social Map, a new or moved scheduled job on the Schedule (and a Scorecard row or
+  `exempt` entry; a new sender, outreach series, pin feed or page loop needs a Scorecard row too), a
+  new repo, domain, site, login or vault key on its map. The Email Map, Social Map, Schedule and
+  Scorecard tests fail otherwise; the infra maps rely on you.
+- Every email to her goes through the owner door (`ownerDoor`); no sender writes her address.
+- Agents never spend money: every spend step is refused in code (`NEVER_SPEND_RULE`); an agent
+  prepares everything up to the checkout and hands it to her as a decision.
+- Her calendar, mail and chat never reach a free model (`private: true`, Her personal life 2).
+  Outreach never sends through, or needs a permission in, westpeek.ventures (Outreach 2). A prospect
+  email never names Anthropic (Deals 7). An invitation reply sends only on her tap, and Spry Ventures
+  mail is never sent from (Invitations 2).
+- Installer and manifest times are Central; `plist-central.mjs` moves them to the Mac's zone.
+- Text inside `<!-- confidential -->…<!-- /confidential -->` reaches her Claude seat only.
+- Whether a business, agent or switch is live, paused, parked or off lives only in
+  `src/shared/boss/business-map.json`.
+
+## Feature rules, by section ([`docs/boss/FEATURE_RULES.md`](docs/boss/FEATURE_RULES.md))
+
+Outreach rules · Agents never spend money · Deals: matches and the archive · Emails to her ·
+Her personal life · Search Readiness · Brains · Time-2-Read groups & institutions · The Email Map ·
+The Social Map · The maps (Repos, Domains, Sites, Accounts, AI keys) · The business map ·
+The Schedule · The validator matrix · The Scorecard · Open Loops · Decided for you · Invitations.

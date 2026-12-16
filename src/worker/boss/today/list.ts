@@ -18,7 +18,7 @@ import { chooseQuestion, coachSignals, type CoachQuestion } from "./coachQuestio
  * loops as rows, the day's other blocks in time order. Every "needs you" number anywhere — the
  * summary line, the Today tab's badge — is `needsYou` from this function, and nothing else.
  *
- * Nothing an employee can fix is ever a row (CLAUDE.md, "Anything an employee can fix is a done
+ * Nothing an employee can fix is ever a row (docs/boss/FEATURE_RULES.md, "Anything an employee can fix is a done
  * line"): alerts, duties and team health live on Systems and Team.
  */
 

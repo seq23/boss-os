@@ -20,7 +20,7 @@ if (existsSync(RD)) for (const f of readdirSync(RD)) if (f.startsWith('CLAUDE.md
 for (const d of readdirSync(join(H, '.claude', 'skills'))) add('skill', join(H, '.claude', 'skills', d, 'SKILL.md'));
 const mem = join(H, '.claude', 'projects', '-Users-sequoiataylor', 'memory');
 for (const f of readdirSync(mem)) if (f.endsWith('.md') && f !== 'MEMORY.md') add('memory', join(mem, f));
-for (const d of readdirSync(join(H, 'GitHub'))) for (const f of ['CLAUDE.md', 'AGENTS.md']) if (!d.startsWith('.') && !d.startsWith('_')) add('repo', join(H, 'GitHub', d, f));
+for (const d of readdirSync(join(H, 'GitHub'))) for (const f of ['CLAUDE.md', 'AGENTS.md', 'docs/boss/FEATURE_RULES.md']) if (!d.startsWith('.') && !d.startsWith('_')) add('repo', join(H, 'GitHub', d, f));
 const RULEY = /\b(never|always|must|only|do not|don't|no \w+ (?:is|are|goes)|every|each)\b/i;
 const HERS = /\b(her (?:words|ruling|yes|ask)|owner,? \d{1,2} \w{3}|\d{1,2} (?:Oct|Nov|Dec) 2026)\b/;
 const STOP = new Set('the a an and or of to in on for is are be it its this that with as at by from never always must only every each not no her she i we you our my your what when then than into any all one per'.split(' '));

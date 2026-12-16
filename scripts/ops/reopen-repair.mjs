@@ -11,7 +11,7 @@
  *
  * Optional `--loop-title "…" --loop-finish "…" --loop-date YYYY-MM-DD [--loop-owner emp_repo]
  * [--loop-business personal]` posts this repair's follow-up as an Open Loops row at runtime (the repo
- * never seeds rows: CLAUDE.md, Open Loops 3). The same open title is one row, so a re-run is safe.
+ * never seeds rows: docs/boss/FEATURE_RULES.md, Open Loops 3). The same open title is one row, so a re-run is safe.
  *
  * NAMED STOPS, EACH ITS OWN EXIT CODE, SO THIS CANNOT EXIT 0 HAVING DONE NOTHING:
  *   4  NO_PASSCODE        — not run through the vault.

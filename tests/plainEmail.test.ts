@@ -370,8 +370,8 @@ describe("the send-time gate makes a jargon email plain, and holds only what it 
   });
 });
 
-describe("the rules in CLAUDE.md", () => {
-  const doc = readFileSync(join(ROOT, "CLAUDE.md"), "utf8");
+describe("the rules in docs/boss/FEATURE_RULES.md", () => {
+  const doc = readFileSync(join(ROOT, "docs/boss/FEATURE_RULES.md"), "utf8");
   const section = doc.slice(doc.indexOf("## Emails to her"));
   it("the section exists and names the code that enforces each rule, and that code exists", () => {
     expect(section.startsWith("## Emails to her")).toBe(true);

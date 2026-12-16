@@ -4,7 +4,7 @@
  * Fails if the manifest loses an item against the page (71 on the pinned page, plus j9), if any grid
  * repo site has no checkable coverage entry, if a site she named drops out of the list, if an
  * automatic item has no check behind it, or if the rendered page and the manifest stop being one
- * definition. Also reads the "Search Readiness" section of CLAUDE.md, so the rule is not only prose.
+ * definition. Also reads the "Search Readiness" section of docs/boss/FEATURE_RULES.md, so the rule is not only prose.
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
