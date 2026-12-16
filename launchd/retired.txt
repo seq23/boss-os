@@ -1,6 +1,8 @@
 # Retired Boss OS Mac launchd jobs moved to the private Cloudflare Container runner (workers/jobs-runner).
 # scripts/ops/install-agent-launchd.sh boots out and archives every label listed here, and never installs it.
 # One runner per job: a label is listed here iff its cloud container row exists in src/shared/boss/schedule/manifest.json.
+# The one exception is a row that keeps its Mac plist as trigger.backup_launchd (cloud first, Mac as backup, both
+# claiming each errand): that plist stays installed and is NEVER listed here.
 # Format: <label><TAB><schedule-id><TAB><reason>
 com.seq.boss-inbox-tidy	inbox-tidy	2026-12-13: moved to private container runner (container-inbox-tidy, daily 05:30/05:55 CT)
 com.seq.boss-grid	grid-watch	2026-12-13: moved to private container runner (container-grid-watch, daily 05:55 CT)

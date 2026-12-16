@@ -29,6 +29,11 @@
  *   2. EVERY duty with `executor = 'local_job'` is named by EXACTLY ONE invocation. Zero means a
  *      duty running blind — the original defect. Two means one run vouching for two pieces of work,
  *      which is worse, because it looks like success.
+ *      THE ONE EXCEPTION (her decision, 16 Dec 2026: "cloud first, with the Mac job kept as backup"):
+ *      exactly two, when the cloud row names the Mac plist as `trigger.backup_launchd` and BOTH
+ *      invocations claim each errand first (`--claim cloud` / `--claim mac`, each with --only-if-due),
+ *      so only one of them ever runs a period. `backupAllowance` decides it; anything short of the
+ *      whole contract keeps the old error and adds the reason.
  *   3. No token resolves to more than one duty, for the same reason.
  *
  * ─── And the rule that makes the record honest ──────────────────────────────
@@ -50,7 +55,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { containerRows } from "../../src/shared/boss/schedule/runner.mjs";
+import { containerRows, hasBackup, dutyRunInvocations, backupPairProblems, runnerRowProblems } from "../../src/shared/boss/schedule/runner.mjs";
 /*
  * PARSED HERE RATHER THAN IMPORTED, AND THAT IS NOT DUPLICATION FOR ITS OWN SAKE.
  * `duties-deliver-somewhere.mjs` runs its whole scan at module scope, so importing its parser would
@@ -134,6 +139,25 @@ export function containerJobCommands(root = ROOT) {
   return containerRows(m).map((r) => String(r?.trigger?.command ?? "")).filter(Boolean);
 }
 
+/**
+ * THE ONE ALLOWED SECOND RUNNER. Given the manifest and the installer's text: the tokens that may be wrapped twice
+ * (one cloud row with backup_launchd + one Mac line, both claiming), and every way a would-be pair falls short.
+ * A token is allowed only when its pair has no problem at all. Pure.
+ */
+export function backupAllowance(manifest, installerText) {
+  const rows = containerRows(manifest).filter(hasBackup);
+  const problems = [
+    ...runnerRowProblems({ rows }).filter((p) => rows.some((r) => p.startsWith(`${r.id}:`))),
+    ...backupPairProblems(manifest, installerText),
+  ];
+  const allowed = new Set();
+  for (const r of rows) {
+    const token = dutyRunInvocations(r.trigger.command)[0]?.token;
+    if (token && !problems.some((p) => p.startsWith(`${r.id}:`) || p.includes(` ${token} `))) allowed.add(token);
+  }
+  return { allowed, problems };
+}
+
 /** Is a duty's declaration an `executor = 'local_job'` one? */
 export function isLocalJob(text) {
   return /'local_job'\s*,\s*'[A-Za-z0-9_.-]+\.(?:sh|mjs)'/.test(text) || /'local_job'/.test(text);
@@ -181,6 +205,9 @@ function scan() {
    */
   const installer = read(INSTALLER) + "\n" + cloudJobWorkflows().map((f) => read(f)).join("\n") + "\n" + containerJobCommands().join("\n");
   const wrapped = wrappedJobs(installer);
+  const manifestPath = "src/shared/boss/schedule/manifest.json";
+  const backup = existsSync(join(ROOT, manifestPath)) ? backupAllowance(JSON.parse(read(manifestPath)), read(INSTALLER)) : { allowed: new Set(), problems: [] };
+  for (const p of backup.problems) problems.push(`cloud first, Mac as backup: ${p}`);
 
   // 1. Every wrapped token resolves to a duty that exists.
   for (const token of wrapped) {
@@ -209,6 +236,8 @@ function scan() {
         `routes it through duty-run.sh. It will run on her Mac and its duty row will read as never ` +
         `having run — the exact null that was misread as "these duties never fired".`,
       );
+    } else if (count === 2 && backup.allowed.has(script)) {
+      // Her one allowed exception: the cloud first, the Mac as backup, both claiming each errand (backupAllowance).
     } else if (count > 1) {
       problems.push(
         `"${script}" is wrapped ${count} times in install-agent-launchd.sh. Two jobs reporting the same ` +
@@ -306,6 +335,24 @@ function selfTest() {
     { name: "the wrapper's own definition is not an invocation", src: `bash scripts/ops/duty-run.sh <local_job> -- <command...>`, want: [] },
     { name: "an unwrapped command yields nothing", src: `<string>cd $REPO && npm run --silent properties</string>`, want: [] },
   ];
+  // THE BACKUP PAIR: allowed only whole; every shortfall is named, and an ordinary second runner is never allowed.
+  const bRow = (cmd, extra = {}) => ({ id: "demo", system: "mac", output: { floor: 0 },
+    trigger: { secrets: [], duty: "duty_demo", clock: "worker", repo: "boss-os", file: "workers/jobs-runner/src/index.ts", event: "container-demo", crons: ["CRON_TZ=America/Chicago 0 5 * * *"], command: cmd, launchd: ["com.seq.boss-demo"], backup_launchd: "com.seq.boss-demo", ...extra } });
+  const cloudOk = "bash scripts/ops/duty-run.sh demo.mjs --only-if-due --claim cloud -- npm run demo";
+  const macOk = `install_l_job com.seq.boss-demo "duty-run.sh demo.mjs --only-if-due --claim mac -- npm run --silent demo" '' demo`;
+  const pair = (cmd, inst, extra) => backupAllowance({ rows: [bRow(cmd, extra)] }, inst);
+  const pairCases = [
+    { name: "a whole backup pair is allowed", got: pair(cloudOk, macOk), allowed: true, says: null },
+    { name: "the cloud side without --claim is refused", got: pair(cloudOk.replace(" --claim cloud", ""), macOk), allowed: false, says: "two runners without a claim" },
+    { name: "the Mac side without --claim is refused", got: pair(cloudOk, macOk.replace(" --claim mac", "")), allowed: false, says: "two runners without a claim" },
+    { name: "both sides claiming as the same runner is refused", got: pair(cloudOk, macOk.replace("--claim mac", "--claim cloud")), allowed: false, says: "both sides claim" },
+    { name: "a backup row that also retires its plist is refused", got: pair(cloudOk, macOk, { retired_launchd: "com.seq.boss-demo" }), allowed: false, says: "never both" },
+    { name: "a row with no backup is never allowed a second runner", got: backupAllowance({ rows: [{ ...bRow(cloudOk.replace(" --claim cloud", "")), trigger: { ...bRow("").trigger, command: cloudOk.replace(" --claim cloud", ""), backup_launchd: undefined } }] }, macOk.replace(" --claim mac", "")), allowed: false, says: null },
+  ];
+  for (const c of pairCases) {
+    const ok = c.got.allowed.has("demo.mjs") === c.allowed && (c.says === null || c.got.problems.some((p) => p.includes(c.says)));
+    if (!ok) { console.error(`  ✗ ${c.name}: allowed=${[...c.got.allowed]}, problems=${JSON.stringify(c.got.problems)}`); failed += 1; }
+  }
   for (const c of cases) {
     const got = (c.fn ?? wrappedJobs)(c.src);
     if (JSON.stringify(got) !== JSON.stringify(c.want)) {
@@ -317,7 +364,7 @@ function selfTest() {
     console.error(`\nSELF-TEST FAILED: ${failed} case(s)`);
     process.exit(1);
   }
-  console.log(`SELF-TEST PASSED: ${cases.length}/${cases.length} cases.`);
+  console.log(`SELF-TEST PASSED: ${cases.length + pairCases.length}/${cases.length + pairCases.length} cases.`);
 }
 
 if (process.argv.includes("--self-test")) {

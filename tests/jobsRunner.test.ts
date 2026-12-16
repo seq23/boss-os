@@ -14,6 +14,12 @@ import {
   runnerSecretNames,
   runnerSpec,
   runnerStateDirs,
+  backupPairProblems,
+  claimTtlMinutes,
+  dutyRunInvocations,
+  hasBackup,
+  CLAIM_MARGIN_MIN,
+  RUNNER_MAX_TIMEOUT_MIN,
 } from "../src/shared/boss/schedule/runner.mjs";
 import { toBossEnv } from "../src/worker/bossMount";
 import { isWestPeekKey } from "../scripts/lib/vault-env.mjs";
@@ -111,7 +117,7 @@ describe("the container runner's job table (runner.mjs)", () => {
     const moved = containerRows(schedule);
     expect(moved.map((r) => r.id).sort()).toEqual([
       "agent-search-guard", "business-loop-industry-guides", "business-loop-kdp", "business-loop-time-2-read", "business-loop-wkys", "business-loop-youtube",
-      "grid-watch", "inbox-tidy", "pnp-photo-ask", "scorecard", "spry-weekly",
+      "grid-watch", "inbox-tidy", "legal-watch", "life-review", "pnp-photo-ask", "scorecard", "spry-weekly",
     ]);
 
     // Rule 0 floors for each moved job
@@ -130,9 +136,18 @@ describe("the container runner's job table (runner.mjs)", () => {
     // Every moved job uses container-<id> event and holds no West Peek secret
     for (const r of moved) {
       expect(r.trigger.event).toBe(`container-${r.id}`);
+      if (hasBackup(r)) {
+        // Cloud first, Mac as backup (16 Dec 2026): the plist is kept, never retired, and both sides claim.
+        expect(r.trigger.launchd).toEqual([r.trigger.backup_launchd]);
+        expect(r.trigger.retired_launchd).toBeUndefined();
+        expect(dutyRunInvocations(r.trigger.command)[0]).toMatchObject({ claim: "cloud", onlyIfDue: true });
+        continue;
+      }
       expect(r.trigger.launchd).toBeUndefined();
       expect(typeof r.trigger.retired_launchd).toBe("string");
     }
+    // Exactly the two jobs her decision names have a backup; every other moved job keeps one runner.
+    expect(moved.filter(hasBackup).map((r) => r.id).sort()).toEqual(["legal-watch", "life-review"]);
     const secrets = runnerSecretNames(schedule);
     expect(secrets).toContain("BOSS_PASSCODE");
     expect(secrets.filter((s) => isWestPeekKey(s))).toEqual([]);
@@ -140,6 +155,85 @@ describe("the container runner's job table (runner.mjs)", () => {
     expect(runnerSecretNames(M())).toEqual(["BOSS_PASSCODE", "DEMO_KEY"]);
     expect(isContainerEvent("container-x")).toBe(true);
     expect(isContainerEvent("job-x")).toBe(false);
+  });
+});
+
+/*
+ * CLOUD FIRST, MAC AS BACKUP (her decision on Simone's cloud runner, 16 Dec 2026: "cloud first, with the Mac job kept
+ * as backup ... a per-errand claim, so the Mac and the cloud never both run the same errand"). The ONE allowance in
+ * the one-runner rule: a container row may keep its plist as trigger.backup_launchd, only when both sides claim.
+ * Every branch below has its failing case, and the old one-runner errors are proved to still fire.
+ */
+describe("the one allowed second runner: a backup plist, both sides claiming", () => {
+  const LBL = "com.seq.boss-demo-job";
+  const cloud = "bash scripts/ops/duty-run.sh demo-job.mjs --only-if-due --claim cloud -- npm run --silent demo";
+  const backup = (trig: Record<string, unknown> = {}) =>
+    row({}, { duty: "duty_demo", command: cloud, launchd: [LBL], backup_launchd: LBL, retired_launchd: undefined, ...trig });
+  const mac = (flags = "--only-if-due --claim mac") => `install_l_job ${LBL} "duty-run.sh demo-job.mjs ${flags} -- npm run --silent demo" '<dict/>' demo\nrequire_loaded ${LBL}\n`;
+
+  it("a whole pair passes both halves", () => {
+    expect(runnerRowProblems(M(backup()))).toEqual([]);
+    expect(backupPairProblems(M(backup()), mac())).toEqual([]);
+    expect(retiredSyncProblems(M(backup()), "", [LBL])).toEqual([]);
+  });
+
+  it("the old one-runner errors still fire for a row with no backup", () => {
+    expect(runnerRowProblems(M(row({}, { launchd: [LBL] })))[0]).toMatch(/must not keep trigger\.launchd/);
+    expect(retiredSyncProblems(M(), "", []).some((p) => p.includes("launchd/retired.txt"))).toBe(true);
+    expect(retiredSyncProblems(M(row({}, { retired_launchd: undefined })), "", []).some((p) => p.includes("retired_launchd"))).toBe(true);
+    expect(retiredSyncProblems(M(), `${LBL}\tdemo-job\tmoved\n`, [LBL]).some((p) => p.includes("still installed"))).toBe(true);
+  });
+
+  it("no --claim on the cloud side, or on the Mac side, is refused by name", () => {
+    expect(runnerRowProblems(M(backup({ command: cloud.replace(" --claim cloud", "") })))).toEqual(
+      [expect.stringMatching(/two runners without a claim: the cloud command needs --claim cloud/)]);
+    expect(backupPairProblems(M(backup()), mac("--only-if-due"))).toEqual(
+      [expect.stringMatching(/two runners without a claim: the Mac's duty-run\.sh demo-job\.mjs line needs --claim mac/)]);
+  });
+
+  it("both sides claiming as the same runner is refused; each side must claim as itself", () => {
+    expect(backupPairProblems(M(backup()), mac("--only-if-due --claim cloud"))).toEqual([expect.stringMatching(/both sides claim as "cloud"/)]);
+    expect(runnerRowProblems(M(backup({ command: cloud.replace("--claim cloud", "--claim mac") })))).toEqual([expect.stringMatching(/claims as "mac"; it must claim as cloud/)]);
+  });
+
+  it("a claimed side without --only-if-due is refused (it would run the next period after the first one's ok)", () => {
+    expect(runnerRowProblems(M(backup({ command: cloud.replace(" --only-if-due", "") })))).toEqual([expect.stringMatching(/needs --only-if-due/)]);
+    expect(backupPairProblems(M(backup()), mac("--claim mac"))).toEqual([expect.stringMatching(/needs --only-if-due/)]);
+  });
+
+  it("a backup plist that is not installed, or that is also in retired.txt, is refused", () => {
+    expect(retiredSyncProblems(M(backup()), "", [])).toEqual([expect.stringMatching(/backup com\.seq\.boss-demo-job is not installed/)]);
+    const both = retiredSyncProblems(M(backup()), `${LBL}\tdemo-job\tmoved\n`, [LBL]);
+    expect(both.some((p) => p.includes("is listed in launchd/retired.txt; a backup is installed, never retired"))).toBe(true);
+    expect(both.some((p) => p.includes("whose row keeps its Mac plist as backup_launchd"))).toBe(true);
+    expect(backupPairProblems(M(backup()), "")).toEqual([expect.stringMatching(/runs nothing: install-agent-launchd\.sh has no duty-run\.sh demo-job\.mjs line/)]);
+  });
+
+  it("a backup row must keep exactly its plist, never also retire it, and name its duty", () => {
+    expect(runnerRowProblems(M(backup({ retired_launchd: LBL }))).some((p) => p.includes("never both"))).toBe(true);
+    expect(runnerRowProblems(M(backup({ launchd: undefined }))).some((p) => p.includes("keeps exactly that plist"))).toBe(true);
+    expect(runnerRowProblems(M(backup({ launchd: [LBL, "com.seq.boss-other"] }))).some((p) => p.includes("keeps exactly that plist"))).toBe(true);
+    expect(runnerRowProblems(M(backup({ duty: undefined }))).some((p) => p.includes("needs trigger.duty"))).toBe(true);
+    expect(runnerRowProblems(M(backup({ backup_launchd: "not-a-label", launchd: ["not-a-label"] }))).some((p) => p.includes("is not a launchd label"))).toBe(true);
+  });
+
+  it("a --claim with no pair is refused on either side (a claim needs two runners)", () => {
+    expect(backupPairProblems(M(), mac())).toEqual([expect.stringMatching(/claims as "mac" but has no cloud row naming its plist/)]);
+    expect(backupPairProblems(M(row({}, { command: cloud })), "")).toEqual([expect.stringMatching(/claims as "cloud" but the row names no backup_launchd/)]);
+  });
+
+  it("the live pair: install-agent-launchd.sh and the manifest agree for legal-watch and life-review", () => {
+    const installer = readFileSync("scripts/ops/install-agent-launchd.sh", "utf8");
+    expect(backupPairProblems(schedule, installer)).toEqual([]);
+    for (const job of ["legal-watch.mjs", "life-review.mjs"]) {
+      expect(dutyRunInvocations(installer).filter((i) => i.token === job)).toEqual([{ token: job, claim: "mac", onlyIfDue: true }]);
+    }
+  });
+
+  it("a claim holds for the job's own time limit plus the margin, never past the runner's maximum", () => {
+    expect(claimTtlMinutes(schedule, "duty_legal_watch")).toBe(20 + CLAIM_MARGIN_MIN);
+    expect(claimTtlMinutes(M(backup({ timeout: undefined })), "duty_demo")).toBe(RUNNER_MAX_TIMEOUT_MIN + CLAIM_MARGIN_MIN);
+    expect(claimTtlMinutes(schedule, "duty_no_such")).toBe(RUNNER_MAX_TIMEOUT_MIN + CLAIM_MARGIN_MIN);
   });
 });
 

@@ -169,6 +169,26 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   `~/.boss-os/reports` (not a repo, deliberately). A dispatch by hand needs
   `delivers: "executive_reports"` or the result is silently dropped. Never widen `allowed_paths` to the
   repo; add a `materials` entry.
+- **Which jobs run where.** Most jobs run in one place only. A job moved to the private cloud runner
+  (`workers/jobs-runner`) has its Mac plist switched off and listed in `launchd/retired.txt`. A job she
+  ruled must stay on the Mac is listed, with the reason, in `launchd/stays-on-mac.txt`. Everything else
+  in `scripts/ops/install-agent-launchd.sh` runs on the Mac.
+- **Cloud first, Mac as backup: the life review and the legal watch** (her decision, 16 Dec 2026:
+  "cloud first, with the Mac job kept as backup. No Mac job is switched off until it has a week of
+  passing cloud runs and she says yes."). The cloud runner tries first: Sundays at 05:00 Central for
+  the life review, and the 1st of the month at 11:15 Central for the legal watch. The Mac plists stay
+  installed and run at their usual times (Sundays 05:30, and the 1st at 11:45). Before running, each
+  side claims the errand from Boss OS (`duty-run.sh --claim cloud` or `--claim mac`;
+  `POST /api/boss/duties/claim`, table `duty_claims`). An errand is the duty plus the period it owes.
+  Only one side gets the claim, so the second side skips by name (`NAMED SKIP [CLAIMED_BY_CLOUD]`).
+  If the cloud run fails or says `NAMED WAIT`, the claim is released, and the Mac's tick runs that
+  period. If a claimant dies, its claim expires after the job's time limit plus 15 minutes. If the
+  claim cannot be checked, the job does not run and the run counts as a failure. The pair is held by
+  `runnerRowProblems` and `backupPairProblems` in `src/shared/boss/schedule/runner.mjs`, and by
+  `validate:launchd-duty-link`. Both sides must claim, as different runners, each with
+  `--only-if-due`, and the backup plist must be installed and must not be in `retired.txt`. The cloud
+  side needs its secrets in the vault and `npm run vault:sync:runner` run on the Mac. The Mac plists
+  must be reinstalled so they carry `--claim mac`.
 - Search readiness: `src/shared/boss/searchReadiness/checklist.json` + `sites.json`; weekly launchd
   `com.seq.boss-sites-audit` (Mondays, `npm run sites:audit`), fix briefs to
   `~/.boss-os/search-readiness/fix-queue.json`.
