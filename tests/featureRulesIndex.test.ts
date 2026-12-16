@@ -12,7 +12,7 @@ const agents = readFileSync(join(ROOT, "AGENTS.md"), "utf8");
 const rules = readFileSync(join(ROOT, "docs/boss/FEATURE_RULES.md"), "utf8");
 
 describe("AGENTS.md indexes every section of FEATURE_RULES.md", () => {
-  const sections = [...rules.matchAll(/^## (.+)$/gm)].map((m) => m[1].split(":")[0].trim());
+  const sections = [...rules.matchAll(/^## (.+)$/gm)].map((m) => (m[1] ?? "").split(":")[0]!.trim());
 
   it("finds the sections", () => {
     expect(sections.length).toBeGreaterThan(10);
