@@ -3,8 +3,8 @@
  * the rival watch, her narrowed asks, the FYI card and her reply. Fixtures are invented; no brain text.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
-import { buildScorecard, sourceRow, finalize, clipWhole, plainPrompt, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, sentence, plainIds, plainTargets, readPlain, applyPlain, CARD_MAX_CHARS, LINE_MAX, NOELLE_MODE, HARD_ASKS, ASK_FIRST_SITES } from "../src/shared/boss/growth/weekly.mjs";
+import { readFileSync, existsSync } from "node:fs";
+import { buildScorecard, sourceRow, finalize, clipWhole, plainPrompt, panelFor, panelMissing, readVerdict, renderCard, cardText, replyNote, sentence, plainIds, plainTargets, readPlain, applyPlain, CARD_MAX_CHARS, LINE_MAX, NOELLE_MODE, HARD_ASKS, ASK_FIRST_SITES, EXPERT_POV_CARDS, EXPERT_POV_DIR, EXPERT_POV_ADDON, addonPart, expertCardText, DESIGN_CARDS } from "../src/shared/boss/growth/weekly.mjs";
 import { addNote, applyStrategy, growthCards } from "../src/shared/boss/growth/cards.mjs";
 import { parseRoster, parseChannels } from "../src/shared/boss/growth/roster.mjs";
 // @ts-expect-error plain .mjs script, no types
@@ -41,6 +41,35 @@ describe("the scorecard: unread is never blank", () => {
   it("RIVALS_NOT_READ when the rival step reads nothing", () => {
     const sc = buildScorecard({ business: "test-app", today: TODAY, market: { autocomplete: { items: ["a"] } }, rivals: [{ name: "R", parts: {} }] });
     expect(sc.stops.join(" ")).toMatch(/RIVALS_NOT_READ/);
+  });
+});
+
+describe("one copy of each expert card", () => {
+  const ADDON = ["## Boss OS add-on", "- a line for every card", "", "### From cards/growth.md", "- own line one", "- own line two", "", "### From cards/pricing.md", "- price line"].join("\n");
+  it("takes only the named card's own lines from the add-on, and nothing for a card it does not name", () => {
+    expect(addonPart(ADDON, "growth.md")).toBe("- own line one\n- own line two");
+    expect(addonPart(ADDON, "pricing.md")).toBe("- price line");
+    expect(addonPart(ADDON, "web-seo.md")).toBe("");
+    expect(addonPart("", "growth.md")).toBe("");
+  });
+  it("puts the shared card first and the repo's own lines after it, under a plain heading", () => {
+    expect(expertCardText("# Growth\n\nshared", "- own")).toBe("# Growth\n\nshared\n\n## Boss OS specifics for this card\n- own");
+    expect(expertCardText("# Growth\n", "")).toBe("# Growth");
+  });
+  it("keeps no second copy: panel/ holds none of the expert cards, and every card a pass reads has one home", () => {
+    for (const f of EXPERT_POV_CARDS) expect(existsSync(`scripts/ops/noelle/panel/${f}`), `${f} is a second copy`).toBe(false);
+    const d = plan({ orders: [good, { ...good, id: "o2", channel: "email" }, { ...good, id: "o3", channel: "app-store" }] });
+    const read = new Set(Object.values(DESIGN_CARDS) as string[]);
+    for (const b of ["test-app", "keepmyproof", "peace-be-still", "a-player-mode"]) for (const p of panelFor(d, b)) for (const c of p.cards) read.add(c);
+    for (const c of read) {
+      const home = EXPERT_POV_CARDS.includes(c) ? `${EXPERT_POV_DIR}/${c}` : `scripts/ops/noelle/panel/${c}`;
+      expect(existsSync(home), `${c} has no home at ${home}`).toBe(true);
+    }
+  });
+  it("the add-on's per-card parts name only cards that exist in the shared method", () => {
+    const names = [...readFileSync(EXPERT_POV_ADDON, "utf8").matchAll(/^### From cards\/(.+)$/gm)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    for (const n of names) expect(existsSync(`${EXPERT_POV_DIR}/${n}`), n).toBe(true);
   });
 });
 

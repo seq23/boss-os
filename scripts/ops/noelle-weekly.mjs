@@ -23,6 +23,7 @@ import {
   FOCUS, MARKET_SOURCES, RIVALS_MAX, PANEL_SCHEMA, PLAN_SCHEMA, buildScorecard, scorecardText, panelFor, panelMissing,
   readVerdict, readPlan, finalize, renderCard, cardText, replyNote, NO_GROWTH_WORK, RECAP_ONLY, scooterAddress, SCOOTER_SUBJECT,
   plainTargets, plainPrompt, readPlain, applyPlain, PLAIN_SCHEMA, dayName, sentence, WEEK_DAY,
+  EXPERT_POV_CARDS, EXPERT_POV_DIR, EXPERT_POV_ADDON, addonPart, expertCardText,
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
@@ -31,6 +32,7 @@ import { weeklyFocusCheck, focusConfigProblems, focusLine, readJudge, JUDGE_SCHE
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PANEL_DIR = join(HERE, "noelle", "panel");
+const REPO_ROOT = join(HERE, "..", "..");
 const BRAINS = () => process.env.NOELLE_BRAINS_DIR ?? join(homedir(), "Brains");
 const clip = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
@@ -114,7 +116,15 @@ export async function marketRead({ business, playbookText, context, seeds, gsc, 
 }
 
 // ─── Prompts ────────────────────────────────────────────────────────────────────────────────────────────────
-const card = (f) => readFileSync(join(PANEL_DIR, f), "utf8");
+// An expert card comes from the one shared copy (EXPERT_POV_CARDS), with this repo's own lines after it; every
+// other card is Noelle's own, in panel/. A missing shared copy is a named stop, never a pass with no card.
+const card = (f) => {
+  if (!EXPERT_POV_CARDS.includes(f)) return readFileSync(join(PANEL_DIR, f), "utf8");
+  const path = join(REPO_ROOT, EXPERT_POV_DIR, f);
+  if (!existsSync(path)) throw new Error(`NAMED STOP [EXPERT_CARD_MISSING] ${EXPERT_POV_DIR}/${f} is not here: the shared expert-pov method has not been copied in (node scripts/skills/methods-sync.mjs --update, on the Mac).`);
+  const addon = existsSync(join(REPO_ROOT, EXPERT_POV_ADDON)) ? readFileSync(join(REPO_ROOT, EXPERT_POV_ADDON), "utf8") : "";
+  return expertCardText(readFileSync(path, "utf8"), addonPart(addon, f));
+};
 const NOELLE = "You are Noelle, Growth Director for a portfolio of small bootstrapped brands: a 20-year veteran Chief Growth Officer. You plan one business's next week from the scorecard below. There is no traction or money yet, so lean on the market read and above all the rival watch: piggyback on what rivals do when it fits, target their audiences and blue-ocean neighbours of them, and never copy their words, art or trademarks or make a false comparison. Work only through approved channels on existing accounts (the playbook's Channels line) and the existing engines (pin-queue, buffer, search-loop, replies, backlinks, studio, email). A new channel or account is your call (set new_account true on its order when the account does not exist yet). Only money, the first email of a new type (a new campaign or kind of audience) and the Hicks, Horse and Shirley Brown / WHA sites are needs_her lines (kind money | new-email-type | client-site), never orders; every other friends business is your call. Never plan anything for Shirley Brown / WHA. Top Barz's public-facing work waits on Scooter's yes (code holds it): write each such idea with every fact it depends on (a date, a time, a price), so he can answer from the email alone. Every order cites the scorecard inputs it came from (e.g. \"14 Reddit threads\"). Give 1-2 small tests: what, what counts as a win, the read date; at least one copies a rival tactic, targets a rival's audience or a blue-ocean neighbour (kind copy-rival | rival-audience | blue-ocean), with the rival evidence named. Sequoia's notes override your own view. Answer with JSON only.";
 export function draftPrompt({ playbookText, scorecard }) {
   return { instruction: `${NOELLE}\nShape: {"summary","orders":[{"id":"o1","channel","format","engine","what","count","inputs":[]}],"tests":[{"id":"t1","what","win","read_on":"YYYY-MM-DD","kind","rival_evidence"}],"strategy":{"learned":[],"current_bet","channels","why"},"needs_her":[{"ask","kind"}]}`, source: `${playbookText}\n\n${scorecardText(scorecard)}` };
