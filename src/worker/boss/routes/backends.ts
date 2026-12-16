@@ -12,14 +12,15 @@
  */
 
 import { DEVICE_HOLD_MS, SEAT_SPENT_MAX_COOLDOWN_S, spentCooldownSeconds, isPlanSpent } from "../backends/spent";
-import { selfStarted, usageWait } from "../queue/freeRung";
+import { selfStarted, usageWait, macLastSeen } from "../queue/freeRung";
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { ok, badRequest, notFound, conflict, AppError } from "../lib/http";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { newId } from "../lib/id";
-import { getSetting } from "../lib/settings";
+import { getSetting, setSetting } from "../lib/settings";
+import { MAC_QUIET_SETTING, MAC_QUIET_PENDING_SETTING, macQuietVerdict, macQuietNotice } from "../../../shared/boss/backends/macQuiet.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
 import { classifyAtDoor } from "../intake/taskRead";
 import { deliverExecutiveReport, deliverSourcingCandidates, deliverLinkProspects, deliverToolSuggestions, deliverPracticeWeek, deliverResearchPage, deliverQualityReads } from "../duties/deliverReport";
@@ -88,6 +89,41 @@ function asHttp(err: unknown): never {
   }
   throw err;
 }
+
+// ─── Her Mac has gone quiet ──────────────────────────────────────────────────
+
+/*
+ * THE QUIET-MAC EMAIL (owner, 16 Dec 2026; the rule is shared/boss/backends/macQuiet.mjs). Asked by the
+ * cloud errand-reminders tick, never by her Mac. `notice` says whether one is due and its words; `sent`
+ * records the spell so it goes once. The count is the runs parked for a machine to claim, leaving out
+ * any whose seat is held for a usage reset (the Mac would not take those either).
+ */
+backends.post("/mac-quiet/notice", async (c) => {
+  const now = Date.now();
+  const [lastSeenAt, mailedFor] = await Promise.all([macLastSeen(c.env), getSetting(c.env.DB, MAC_QUIET_SETTING)]);
+  const v = macQuietVerdict({ lastSeenAt, now, mailedFor });
+  if (!v.due || lastSeenAt === null) return ok(c, { due: false, reason: v.reason ?? "no_mac_on_record" });
+  const w = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM backend_runs r LEFT JOIN execution_backends b ON b.id = r.backend_id
+      WHERE r.status = 'running' AND r.finished_at IS NULL AND r.claimed_at IS NULL AND COALESCE(b.exhausted_until, 0) <= ?`,
+  ).bind(now).first<{ n: number }>();
+  // ONE EMAIL PER SPELL, across runs: the first notice for a spell is kept and every retry gets the same words, so
+  // the sender's idempotency key (mac-quiet-<spell>) makes a retry after a lost /sent a no-op, not a second email.
+  let kept: { spell?: string; notice?: unknown } | null = null;
+  try { kept = JSON.parse((await getSetting(c.env.DB, MAC_QUIET_PENDING_SETTING)) ?? "null"); } catch { kept = null; }
+  if (kept && kept.spell === v.spell && kept.notice) return ok(c, { due: true, spell: v.spell, notice: kept.notice });
+  const notice = macQuietNotice({ lastSeenAt, now, waiting: Number(w?.n ?? 0) });
+  await setSetting(c.env.DB, MAC_QUIET_PENDING_SETTING, JSON.stringify({ spell: v.spell, notice }));
+  return ok(c, { due: true, spell: v.spell, notice });
+});
+
+backends.post("/mac-quiet/:spell/sent", async (c) => {
+  const spell = c.req.param("spell");
+  if (!/^\d{10,16}$/.test(spell)) throw badRequest("A quiet spell is the Mac's last check-in, in milliseconds");
+  await setSetting(c.env.DB, MAC_QUIET_SETTING, spell);
+  await audit(c.env.DB, { actor: "system", lane: "ops", entityType: "sync_device", entityId: spell, action: "mac_quiet_emailed" }).catch(() => {});
+  return ok(c, { recorded: true });
+});
 
 // ─── The registry ────────────────────────────────────────────────────────────
 

@@ -21,7 +21,8 @@ import { planMail, stoppedMail, repairDoneMail } from "../scripts/ops/repo-chang
 import { stoppedEmail, researchDoneEmail, noticeOwner } from "../scripts/ops/task-notices.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 import { noticeArgs } from "../scripts/ops/simone-commands.mjs";
-import { ancestralMail, hicksMail } from "../scripts/ops/errand-reminders.mjs";
+import { ancestralMail, hicksMail, macQuietMail } from "../scripts/ops/errand-reminders.mjs";
+import { macQuietNotice } from "../src/shared/boss/backends/macQuiet.mjs";
 // @ts-expect-error plain .mjs script, no types
 import { cardMailArgs } from "../scripts/ops/noelle-weekly.mjs";
 import { renderCard } from "../src/shared/boss/growth/weekly.mjs";
@@ -108,6 +109,7 @@ function cases(): Case[] {
   // Imani: the ancestral hour and the practice nudges.
   add("scripts/ops/errand-reminders.mjs", "Imani", "ancestral hour (Note)", mail("Imani", ancestralMail(ancestralNotice(ancestralHourState("2026-10-29", 0), `${ORIGIN}/tap/tokCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC?do=done`))));
   add("scripts/ops/rest-guard.mjs", "Simone", "rest guard (Note)", mail("Simone", restNote(12)));
+  add("scripts/ops/errand-reminders.mjs", "Kendra", "Mac gone quiet (C)", mail("Kendra", macQuietMail(macQuietNotice({ lastSeenAt: NOW - 4 * 3_600_000, now: NOW, waiting: 2 }))));
   add("scripts/ops/practice-nudges.mjs", "Imani", "midday push (Note)", employeeMail(as("Imani"), practiceLayout(middayNotice({ n: 4, title: "No Mid-Day Renegotiation", text: "The day is an execution environment." }, ORIGIN))));
 
   // Camille: the Hicks update for approval, the Spry Labs weekly.

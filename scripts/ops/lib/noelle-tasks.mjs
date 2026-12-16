@@ -4,7 +4,7 @@
 // any-model.mjs walk it); nothing here lists a lane. Tested row by row in tests/noelleTasks.test.ts.
 //   kind 1 high_stakes    her judgement: her main session, bets, verdicts, the Monday review, what ships, the step-up
 //                         check on anything drafted free, one-off public pieces under a brand. No free lane.
-//   kind 2 hard_internal  building and fixing (PRs, pages as code, job repairs). Codex first.
+//   kind 2 hard_internal  building and fixing (PRs, pages as code, job repairs). Claude's plan first (15 Dec 2026).
 //   kind 3 reading        reading sources, sorting, summaries of public material. Free first.
 //   kind 4 public_bulk    repeatable bulk under a fixed recipe. Free first, then the kind-1 step-up check.
 // Never free, whatever the kind (private-data-routing): WKYS client material, P&P customer names, anything from a

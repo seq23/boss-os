@@ -43,7 +43,8 @@ describe("the table: each task walks its kind's chain from chains.json", () => {
     const lanes = chainFor("1").map((s: { lane: string }) => s.lane);
     expect(lanes.findIndex((l: string) => FREE.includes(l))).toBe(4); // after Claude, Antigravity and Codex (her ask 14 Dec 2026)
     expect(lanes).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "workers_ai_cf2", "openrouter_free", "gemini_free", "claude_api"]);
-    expect(chainFor("2")[0]?.lane).toBe("codex_seat");
+    expect(chainFor("2")[0]?.lane).toBe("claude_seat"); // builds start on Claude's plan, off the Mac too (her ruling 15 Dec 2026)
+    expect(chainFor("2")[1]?.lane).toBe("codex_seat");
     expect(chainFor("3")[0]?.lane).toBe("gemini_free");
     expect(chainFor("4")[0]?.lane).toBe("gemini_free");
   });
