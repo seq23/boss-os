@@ -1,5 +1,6 @@
-import { readWorkerSource, type WorkerReadingCredentials } from "../router/freeModel.ts";
-import { readJsonObject } from "../router/types.ts";
+import type { WorkerReadingCredentials } from "../router/freeModel.ts";
+import { readJsonObject, type JsonOutput } from "../router/types.ts";
+import { API_LANE, CLAUDE_API_POOL, chainFor } from "../../../shared/models/chains.mjs";
 import { quotedFrom } from "../../../shared/boss/mail/verbatim.mjs";
 interface ReplyMessage {
   id: string;
@@ -48,16 +49,64 @@ function readingOf(text: string, target: ReplyMessage): ReplyMeaning | null {
   return { classification, replyNeed, excerpt: quotedFrom(target.body, excerpt), asksPrice, groupSize };
 }
 
-/** The reader a reply is read with: `readWorkerSource`'s shape, so the Mac can hand in its private walker instead. */
-export type ReplyReader = (input: Parameters<typeof readWorkerSource>[0], credentials: WorkerReadingCredentials) => ReturnType<typeof readWorkerSource>;
+/** One reply read: the instruction, the whole thread with its target, and the shape and check the answer must pass. */
+export interface ReplyReadInput {
+  worker: "monique"; instruction: string; source: string; maxOutputTokens: number; json: JsonOutput; accept: (text: string) => boolean;
+}
+/** What a reader says. Anything but ok keeps the reply unread: the engine holds it and reads it again next tick. */
+export type ReplyReadResult =
+  | { status: "ok"; text: string }
+  | { status: "allowance-exhausted" | "unavailable" | "uncertain" | "refused"; why?: string };
+/** The reader a reply is read with. The Mac hands in any-model's walker with `private: true` (lp-followups.mjs). */
+export type ReplyReader = (input: ReplyReadInput, credentials: WorkerReadingCredentials) => Promise<ReplyReadResult>;
+
+/** The reply read's kind (chains.json 3, reading and sorting) and its model: that kind's capped Claude API step. */
+export const REPLY_KIND = "3";
+export const REPLY_MODEL: string | null = chainFor(REPLY_KIND).find((step) => step.lane === API_LANE)?.modelId ?? null;
+/** The caller on its claude_api_ledger rows. */
+export const REPLY_CALLER = "outreach_reply";
+/** One call's deadline: well past a Haiku read of a thread, short enough that a hung call never holds the hourly tick. */
+const REPLY_DEADLINE_MS = 60_000;
+/** The adapter's refusals that mean the API's money is out (the cap, a key out of credit, the next key not held here). */
+const MONEY_OUT = [CLAUDE_API_POOL.stop, CLAUDE_API_POOL.creditStop, CLAUDE_API_POOL.unreachable].map((stop) => `NAMED STOP [${stop}]`);
+
+/**
+ * OUTREACH REPLIES ARE READ ON THE CAPPED CLAUDE API, NEVER A FREE LANE (her answer 16 Dec 2026, asked "How should
+ * outreach replies be sorted in the cloud?": "ok keep this to paid models then sinc its important"). The one named
+ * exception to her 11 Dec 2026 ruling that the API is the last resort (rule claude-api-cap): the Worker reads each reply
+ * thread on kind 3's capped API model at once, without waiting for her Mac, through `cappedClaudeApi`, so every call is a
+ * claude_api_ledger row (caller outreach_reply) counted against the cap. Fails closed, never a guess and never a free
+ * lane: the cap or the credit reached is `allowance-exhausted` (the rest of the tick's replies wait without a call), no key
+ * or a failed or timed-out call is `unavailable`, and an answer that breaks the shape is `uncertain`; each leaves the
+ * reply unread, and the next tick reads it again.
+ */
+export const readOnClaudeApi: ReplyReader = async (input, credentials) => {
+  const db = credentials.DB;
+  if (!db) return { status: "unavailable", why: "no D1 binding, so no Claude API ledger: the API is never called without one" };
+  if (!REPLY_MODEL) return { status: "unavailable", why: `chains.json kind ${REPLY_KIND} has no claude_api step` };
+  try {
+    // Loaded here, not at the top: the Mac imports this file under plain Node for `classifyReply` with its own reader,
+    // and the Worker's adapter registry is not a Node module graph.
+    const { cappedClaudeApi } = await import("../router/claudeApi.ts");
+    const api = cappedClaudeApi(credentials, { db, caller: REPLY_CALLER, kind: REPLY_KIND });
+    if (!api.ready) return { status: "unavailable", why: api.detail };
+    const text = await api.call({
+      model: REPLY_MODEL, system: input.instruction, prompt: input.source, json: input.json,
+      maxOutputTokens: input.maxOutputTokens, signal: AbortSignal.timeout(REPLY_DEADLINE_MS),
+    });
+    return input.accept(text) ? { status: "ok", text } : { status: "uncertain" };
+  } catch (err) {
+    const why = (err instanceof Error ? err.message : String(err)).slice(0, 240);
+    return MONEY_OUT.some((stop) => why.includes(stop)) ? { status: "allowance-exhausted", why } : { status: "unavailable", why };
+  }
+};
 
 /**
  * Read one reply in its whole thread. The thread is full mail text, which never goes to a free lane (rule
- * private-data-routes, her ruling 16 Dec 2026), so a caller on the Mac hands in `read`: any-model's walker with
- * `private: true` (lp-followups.mjs). OPEN: the Worker's outreach engine still calls this with the default reader, the
- * free lanes; moving that read to the Mac's plan lanes (the replies wait while it sleeps) is the next change.
+ * private-data-routes, her ruling 16 Dec 2026). The Worker's outreach engine reads it on the capped Claude API
+ * (`readOnClaudeApi`, the default); a caller on the Mac hands in `read`: any-model's walker with `private: true`.
  */
-export async function classifyReply(target: ReplyMessage, thread: ReplyMessage[], credentials: WorkerReadingCredentials, read: ReplyReader = readWorkerSource): Promise<ReplyResult> {
+export async function classifyReply(target: ReplyMessage, thread: ReplyMessage[], credentials: WorkerReadingCredentials, read: ReplyReader = readOnClaudeApi): Promise<ReplyResult> {
   const result = await read({
     worker: "monique", instruction: prompt, source: JSON.stringify({ targetMessageId: target.id, thread }),
     maxOutputTokens: 1024,

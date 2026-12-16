@@ -34,6 +34,15 @@ Two rules govern it. Both are enforced in code and pinned by `tests/boss/monique
    `p=reject`). `mailAuthRefusal` (`src/worker/boss/outreach/mailauth.ts`) reads the sender domain's
    TXT records over DNS-over-HTTPS before every live send; a gap or a failed lookup refuses it. Test
    sends to the test inbox still go, so a fixed domain can be proven first.
+5. **A reply is read on the capped Claude API, never a free lane, and never guessed** (her answer 16 Dec 2026, asked
+   "How should outreach replies be sorted in the cloud?": "ok keep this to paid models then sinc its important"). The
+   hourly tick reads each reply in its whole thread at once with `readOnClaudeApi` (`outreach/classify.ts`): chains.json
+   kind 3's `claude_api` model through `cappedClaudeApi` (`router/claudeApi.ts`), so every read is a `claude_api_ledger`
+   row (caller `outreach_reply`) counted against the cap. It is the one named exception to the API being the last
+   resort (rule claude-api-cap; `scripts/validate/claude-api-last.mjs`, `worker-model-exceptions.json`). The cap or the
+   credit reached holds that reply and every later one in the tick unread with no call (`allowance-exhausted`); no key,
+   a failed call or an answer that breaks the shape holds that reply alone (`unavailable`). A held reply's address gets
+   nothing until the next tick reads it, so an unsubscribe is honoured on the first tick that reads it.
 
 ## Agents never spend money
 
@@ -229,8 +238,8 @@ cover"). Pinned by `tests/lifeReview.test.ts`:
    threads, LP replies and follow-ups, the brokerage deal reads, the Ahrefs digest, private Open Loops rows
    (`PRIVATE_TEXT_READ`); the Worker's first read and Simone skip the free lanes by name. A sender, subject and short
    preview may still go to a free lane to sort mail (the inbox clean-out's 240-character snippet, Invitations 5).
-   Open: the Worker's outreach reply read (`outreach/classify.ts`) still reads whole threads on the free lanes until
-   it moves to the Mac. Fixtures are invented; nothing of hers is written to the repo.
+   The Worker's outreach reply read (`outreach/classify.ts`) reads whole threads on the capped Claude API only, never
+   a free lane (Outreach 5). Fixtures are invented; nothing of hers is written to the repo.
 3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
    typing in a day, Imani (her `duty_rest_guard`, 0410) sends ONE note that day and the notices drain keeps every notice that asks her for
    something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.

@@ -13,7 +13,7 @@ const jobDirs = [
 ];
 const boundaryFile = new URL("./worker-model-exceptions.json", import.meta.url);
 const modelSdk = /^(?:ai|openai|ollama|@anthropic-ai\/sdk|@google\/(?:genai|generative-ai)|@google-cloud\/vertexai|@openrouter\/sdk|@ai-sdk\/[^/]+|@aws-sdk\/client-bedrock-runtime)(?:\/|$)/;
-const routerImport = /(?:^|\/)router(?:\/(?:index|route|backends|anthropic|openai|gemini|workersAi|fireworks|openrouter)(?:\.[cm]?[jt]s)?)?$/;
+const routerImport = /(?:^|\/)router(?:\/(?:index|route|backends|claudeApi|anthropic|openai|gemini|workersAi|fireworks|openrouter)(?:\.[cm]?[jt]s)?)?$/;
 const modelEndpoint = /(?:https?:\/\/|^)(?:api\.(?:openai\.com|anthropic\.com|perplexity\.ai|fireworks\.ai)|generativelanguage\.googleapis\.com|openrouter\.ai)(?:[/:]|$)|\/ai\/run(?:\/|$)/i;
 const providerRequest = (url) => modelEndpoint.test(url) && !/\/api\/v1\/credits(?:[?#]|$)/.test(url);
 const cli = /(?:^|\/)(?:claude|codex|agy|ai-run)(?:\.exe)?$/;
@@ -132,6 +132,7 @@ if (process.argv.includes("--self-test")) {
     [".ts", 'import Service from "@google/genai"'],
     [".mjs", 'await import("../router/gemini.ts")'],
     [".ts", 'import { WIRING_BY_PROVIDER } from "../router/backends"'],
+    [".ts", 'const { cappedClaudeApi } = await import("../router/claudeApi.ts")'],
     [".mjs", 'spawn("claude", ["--print", instruction])'],
     [".mjs", 'spawnSync("agy", ["-p=" + prompt, "--mode", "plan"])'],
     [".mjs", 'const seat = process.env.SEAT ?? "claude"; spawn(seat, ["--print", instruction])'],

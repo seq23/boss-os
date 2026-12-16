@@ -6,7 +6,10 @@ import worker from "../../src/worker/boss/index";
 import { apiJson, row } from "./helpers";
 import { softMax, softMin } from "../../scripts/lib/soft-limit.mjs";
 import { dailyCap, pauseReason, refusal, DAY_MS } from "../../src/worker/boss/outreach/brakes";
-import { bouncedAddress, type ReplyMeaning } from "../../src/worker/boss/outreach/classify";
+import { REPLY_MODEL, bouncedAddress, type ReplyMeaning } from "../../src/worker/boss/outreach/classify";
+import { API_LANE, chainFor } from "../../src/shared/models/chains.mjs";
+import { claudeApiState, recordClaudeApiSpend } from "../../src/worker/boss/router/modelLedger";
+import { setSetting } from "../../src/worker/boss/lib/settings";
 import { composeEmail, footerCompany, UMBRELLA_COMPANY, UMBRELLA_CONTACT } from "../../src/worker/boss/outreach/compose";
 import { isSuppressed, suppress, isBusinessEmail } from "../../src/worker/boss/outreach/suppression";
 import {
@@ -111,15 +114,24 @@ function fakeGmail(opts: { sendAs?: string[]; inbound?: Inbound[]; dns?: Record<
   return { fetchImpl, sends };
 }
 
-function modelReplies(replies: Record<string, Partial<ReplyMeaning>> | null) {
+/**
+ * The capped Claude API, answering each reply read with the meaning given for its target (null: Anthropic overloaded).
+ * Every model call is recorded in `hosts`; an outreach reply is read on Anthropic only (her answer 16 Dec 2026).
+ */
+function modelReplies(replies: Record<string, Partial<ReplyMeaning>> | null, hosts: string[] = []) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
-    expect(String(url)).toContain("generativelanguage.googleapis.com");
-    if (!replies) return new Response("unavailable", { status: 503 });
+    hosts.push(new URL(String(url)).host);
+    expect(String(url), "an outreach reply is read on the capped Claude API, never a free lane").toBe("https://api.anthropic.com/v1/messages");
+    if (!replies) return new Response(JSON.stringify({ type: "error", error: { type: "overloaded_error", message: "Overloaded" } }), { status: 529 });
     const request = JSON.parse(String(init?.body));
-    const source = JSON.parse(request.contents[0].parts[0].text);
+    const source = JSON.parse(request.messages[0].content);
     const target = source.thread.find((message: { id: string }) => message.id === source.targetMessageId);
     const meaning = { excerpt: target.body, groupSize: null, asksPrice: false, ...replies[target.id] };
-    return Response.json({ candidates: [{ content: { parts: [{ text: JSON.stringify(meaning) }] } }] });
+    return Response.json({
+      id: `msg_outreach_${crypto.randomUUID()}`, type: "message", role: "assistant", model: request.model,
+      content: [{ type: "tool_use", id: "toolu_outreach", name: request.tool_choice.name, input: meaning }],
+      usage: { input_tokens: 900, output_tokens: 80 },
+    });
   });
 }
 afterEach(() => vi.restoreAllMocks());
@@ -160,7 +172,8 @@ async function readyWithAddress(key: string) {
 }
 
 async function tickEnv() {
-  return { ...env, GEMINI_API_KEY: "fixture", GSC_SERVICE_ACCOUNT_JSON: await fakeServiceAccount() } as any;
+  // Gemini is keyed too, so a reply read that reached a free lane would be caught (it never may: classify.ts).
+  return { ...env, GEMINI_API_KEY: "fixture", ANTHROPIC_API_KEY: "sk-test-not-real", GSC_SERVICE_ACCOUNT_JSON: await fakeServiceAccount() } as any;
 }
 
 describe("the brakes, as pure functions", () => {
@@ -693,7 +706,7 @@ describe("the tick", () => {
     expect(g.sends).toHaveLength(0);
   });
 
-  it("an unread reply holds only its own address, visibly, and is read again once the model recovers (review F3)", async () => {
+  it("an unread reply holds only its own address, visibly, and is read again once the Claude API recovers (review F3)", async () => {
     await readyWithAddress("time2read");
     await addProspect("time2read", "hold@school.example", { state: "in_sequence", step: 1, thread_id: "th-hold", next_due_at: TUESDAY_10AM });
     await addProspect("time2read", "other@school2.example", { state: "in_sequence", step: 1, thread_id: "th-other", next_due_at: TUESDAY_10AM });
@@ -713,6 +726,7 @@ describe("the tick", () => {
     const alerts = (await outreachStopAlerts(env as any)).filter((a) => a.source_id === "replies_held");
     expect(alerts).toHaveLength(1);
     expect(alerts[0]!.text).toMatch(/1 reply could not be read .*Nothing is sent to those 1 address/);
+    expect(alerts[0]!.text).toMatch(/\(the Claude API could not read them\)/);
     expect(alerts[0]!.text).not.toMatch(/@/);
     failed.mockRestore();
     modelReplies({ "hold-reply": { classification: "unsubscribe", replyNeed: "nothing_asked" } });
@@ -721,6 +735,86 @@ describe("the tick", () => {
     expect(await isSuppressed(env.DB, "hold@school.example")).toBe(true);
     expect(mail.sends.filter(({ to }) => to === "hold@school.example")).toHaveLength(0);
     expect((await outreachStopAlerts(env as any)).filter((a) => a.source_id === "replies_held")).toHaveLength(0);
+  });
+
+  it("a reply is read on the capped Claude API at once, never a free lane, and each read is a ledger row (her answer 16 Dec 2026)", async () => {
+    await env.DB.exec("DELETE FROM claude_api_ledger");
+    await readyWithAddress("time2read");
+    await addProspect("time2read", "api@school.example", { state: "in_sequence", step: 1, thread_id: "th-api", next_due_at: TUESDAY_10AM });
+    const hosts: string[] = [];
+    const model = modelReplies({ "api-reply": { classification: "not_now", replyNeed: "nothing_asked", excerpt: "Not this term, thank you." } }, hosts);
+    const mail = fakeGmail({ inbound: [{ id: "api-reply", threadId: "th-api", from: "api@school.example", subject: "Re: x", body: "Not this term, thank you." }] });
+    // Every free lane is keyed and Workers AI is bound, so a read that reached one would be counted here.
+    let workersAi = 0;
+    const freeKeyed = { ...(await tickEnv()), OPENROUTER_API_KEY: "fixture", AI: { run: async () => { workersAi += 1; return { response: "{}" }; } } };
+    const r = await runOutreachTick(freeKeyed, TUESDAY_10AM, mail.fetchImpl);
+    expect(r.held).toBeUndefined();
+    expect(await row<any>(`SELECT classification, excerpt FROM outreach_replies WHERE gmail_message_id = 'api-reply'`)).toEqual({ classification: "not_now", excerpt: "Not this term, thank you." });
+    expect(hosts, "Anthropic is the only model host").toEqual(["api.anthropic.com"]);
+    expect(workersAi, "no Workers AI call").toBe(0);
+    // The model is kind 3's capped API step in chains.json, the one the repo already names for reading and sorting.
+    expect(REPLY_MODEL).toBe(chainFor("3").find((s) => s.lane === API_LANE)?.modelId);
+    expect(JSON.parse(String(model.mock.calls[0]?.[1]?.body)).model).toBe(REPLY_MODEL);
+    const ledger = await row<any>(`SELECT source, caller, kind, model, cents FROM claude_api_ledger WHERE caller = 'outreach_reply'`);
+    expect(ledger).toMatchObject({ source: "worker", caller: "outreach_reply", kind: "3", model: REPLY_MODEL });
+    expect(ledger.cents, "the read is counted against the cap").toBeGreaterThan(0);
+  });
+
+  it("with no API key the reply stays unread and held, and no request leaves", async () => {
+    await readyWithAddress("time2read");
+    await addProspect("time2read", "nokey@school.example", { state: "in_sequence", step: 1, thread_id: "th-nokey", next_due_at: TUESDAY_10AM });
+    const hosts: string[] = [];
+    modelReplies({ "nokey-reply": { classification: "unsubscribe", replyNeed: "nothing_asked" } }, hosts);
+    const mail = fakeGmail({ inbound: [{ id: "nokey-reply", threadId: "th-nokey", from: "nokey@school.example", subject: "Re: x", body: "Please take us off this list." }] });
+    const r = await runOutreachTick({ ...(await tickEnv()), ANTHROPIC_API_KEY: undefined }, TUESDAY_10AM, mail.fetchImpl);
+    expect(hosts).toEqual([]);
+    expect(r.held).toEqual({ replies: 1, addresses: 1, why: "unavailable" });
+    expect(await row(`SELECT 1 FROM outreach_replies WHERE gmail_message_id = 'nokey-reply'`)).toBeNull();
+    expect(mail.sends.filter(({ to }) => to === "nokey@school.example")).toHaveLength(0);
+  });
+
+  it("at the Claude API's cap every reply stays unread and held with no request, and the unsubscribe is honoured on the next tick that reads it", async () => {
+    await env.DB.exec("DELETE FROM claude_api_ledger");
+    await setSetting(env.DB, "claude_api_cap_enforced", "true");
+    try {
+      // Her key's month at its stop (the cap as the ledger reads it), as rows of at most $100 each (MAX_ROW_CENTS).
+      const { stopCents: stop } = await claudeApiState(env.DB);
+      await recordClaudeApiSpend(env.DB, Array.from({ length: Math.ceil(stop / 10_000) }, (_, i) => ({
+        id: `seed:outreach-cap:${i}`, at: Date.now(), source: "ai-run", cents: Math.min(10_000, stop - i * 10_000),
+      })));
+      await readyWithAddress("time2read");
+      await addProspect("time2read", "capped@school.example", { state: "in_sequence", step: 1, thread_id: "th-capped", next_due_at: TUESDAY_10AM });
+      await addProspect("time2read", "second@school2.example", { state: "in_sequence", step: 1, thread_id: "th-second", next_due_at: TUESDAY_10AM });
+      const hosts: string[] = [];
+      modelReplies({
+        "capped-reply": { classification: "unsubscribe", replyNeed: "nothing_asked" },
+        "second-reply": { classification: "not_now", replyNeed: "nothing_asked" },
+      }, hosts);
+      const mail = fakeGmail({ inbound: [
+        { id: "capped-reply", threadId: "th-capped", from: "capped@school.example", subject: "Re: x", body: "Please take us off this list." },
+        { id: "second-reply", threadId: "th-second", from: "second@school2.example", subject: "Re: x", body: "Not this term." },
+      ] });
+      const capped = await runOutreachTick(await tickEnv(), TUESDAY_10AM, mail.fetchImpl);
+      expect(hosts, "no request leaves at the cap, and the second reply waits without a call").toEqual([]);
+      expect(capped.held).toEqual({ replies: 2, addresses: 2, why: "allowance-exhausted" });
+      expect(await row(`SELECT 1 FROM outreach_replies WHERE gmail_message_id IN ('capped-reply', 'second-reply')`)).toBeNull();
+      expect(mail.sends.filter(({ to }) => to === "capped@school.example" || to === "second@school2.example")).toHaveLength(0);
+      expect(await isSuppressed(env.DB, "capped@school.example")).toBe(false);
+      const { outreachStopAlerts } = await import("../../src/worker/boss/today/outreachStops");
+      const alert = (await outreachStopAlerts(env as any)).find((a) => a.source_id === "replies_held");
+      expect(alert?.text).toMatch(/2 replies could not be read \(the Claude API's monthly cap is reached\)/);
+      // The cap lifts (a new credit month, or she raises it): the next tick reads both and honours the unsubscribe.
+      await setSetting(env.DB, "claude_api_cap_enforced", "false");
+      const next = await runOutreachTick(await tickEnv(), TUESDAY_10AM + 3_600_000, mail.fetchImpl);
+      expect(next.held).toBeUndefined();
+      expect(hosts).toEqual(["api.anthropic.com", "api.anthropic.com"]);
+      expect(await isSuppressed(env.DB, "capped@school.example")).toBe(true);
+      expect(mail.sends.filter(({ to }) => to === "capped@school.example")).toHaveLength(0);
+      expect((await row<any>(`SELECT COUNT(*) AS n FROM claude_api_ledger WHERE caller = 'outreach_reply'`)).n).toBe(2);
+    } finally {
+      await env.DB.exec("DELETE FROM claude_api_ledger");
+      await env.DB.prepare(`DELETE FROM settings WHERE key = 'claude_api_cap_enforced'`).run();
+    }
   });
 
   it("a hard-wrapped CRLF reply is read when the model quotes it across the wrap (review F2)", async () => {
