@@ -18,11 +18,11 @@ for (const vp of [PHONE, LAPTOP]) {
     test.beforeEach(async ({ page }) => { clean(); await page.setViewportSize({ width: vp.width, height: vp.height }); });
     test.afterAll(() => { clean(); });
 
-    test("sixteen cards with their gaps; fill a gap, save, history, back", async ({ page }) => {
+    test("seventeen cards with their gaps; fill a gap, save, history, back", async ({ page }) => {
       await unlock(page);
       await tab(page, "Brains");
-      await expect(page.getByText(/^16 brains · /)).toBeVisible({ timeout: 15_000 });
-      await expect(page.locator(".brain-card")).toHaveCount(16);
+      await expect(page.getByText(/^17 brains · /)).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator(".brain-card")).toHaveCount(17);
       // Restructure (1 Nov 2026): the community has its own card; the retired Industry Guides has none.
       await expect(page.getByTestId("brain-west-peek")).toContainText("West Peek — the community");
       await expect(page.getByTestId("brain-wkys")).toContainText("We Keep You Spry (WKYS)");
@@ -30,6 +30,8 @@ for (const vp of [PHONE, LAPTOP]) {
       // The five Spry Labs app brains (4 Dec 2026) each have their own card.
       await expect(page.getByTestId("brain-a-player-mode")).toContainText("A Player Mode — a Spry Labs app");
       await expect(page.getByTestId("brain-peace-be-still")).toContainText("Peace Be Still — a Spry Labs app");
+      // The operating map (16 Dec 2026) is a plain document with its own card.
+      await expect(page.getByTestId("brain-operating-map")).toContainText("Operating map — how your whole system runs");
       const card = page.getByTestId("brain-friends");
       await expect(card).toContainText("gaps to fill");
       await expect(card).toContainText("Tap to open ›");
@@ -55,7 +57,7 @@ for (const vp of [PHONE, LAPTOP]) {
       expect(rev.n).toBe(1);
 
       await page.getByRole("button", { name: "← Back to all brains" }).first().click();
-      await expect(page.locator(".brain-card")).toHaveCount(16);
+      await expect(page.locator(".brain-card")).toHaveCount(17);
     });
 
     test("the scoreboard says 'not tracked yet' and never invents a number", async ({ page }) => {
