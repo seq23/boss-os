@@ -137,6 +137,7 @@ import { commandFromMail, openErrandFor, errandReplied } from "../commands/run";
 import { nudgeFromWords, nudgeAddressesIn } from "../lp/nudge";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
+import { claimOutageNote, clearOutage } from "./outage";
 /** Central "HH:MM" for Noelle's call hours (H3c). */
 const callClock = (ts: number) => { const w = wallClock(ts); return `${String(w.h).padStart(2, "0")}:${String(w.min).padStart(2, "0")}`; };
 
@@ -400,7 +401,7 @@ export function consoleMessageId(mailId: string): string {
 }
 
 /** Her one plain note when no lane of the first_read chain could read her email in the Worker. */
-export const FIRST_READ_HELD_LINE = "Claude could not read this email just now, so nothing has been done with it yet. Simone has it and will read it on her own Claude seat, then reply.";
+export const FIRST_READ_HELD_LINE = "Claude could not read this email just now, so nothing has been done with it yet. Simone has it and will read it on her own Claude seat, then reply. Anything else you send while this lasts waits with her the same way, with no further note from me.";
 /** Her one plain note when Claude read her email and found nothing in it to act on: a read, never called an outage. */
 export const FIRST_READ_EMPTY_LINE = "Claude read this email and found nothing in it to act on, so nothing has been done with it yet. Simone has it and will reply.";
 type Said = { stopUnread?: boolean };
@@ -828,6 +829,8 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
     roster, now, mailId, oversize, isReply, chief: roster,
   });
   const firstOut = await reading.read();
+  if (firstOut?.brief) await clearOutage(env.DB);
+
   /*
    * HER VOICE NOTES GO TO SIMONE (#806 review, finding 2). A recording's words can only be heard by Whisper, a Worker
    * model, and no Worker model hears her mail before Claude reads it ("archives an attachment without invoking a Worker
@@ -964,7 +967,9 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
     }, identity, now, { objectKey, brief: firstOut?.brief ?? null });
     if (!taskId) return { mailId, outcome: "DUPLICATE", employeeId: null, taskId: null, reply: null, messageId };
     // The one plain note when no Claude lane could read it here (FIRST_READ_CHAIN_OUT); Simone's own reply follows.
-    return { mailId, outcome: "SIMONE_QUEUED", employeeId: SIMONE, taskId, reply: recordings.length ? null : readNothing ? FIRST_READ_EMPTY_LINE : unread ? FIRST_READ_HELD_LINE : null, messageId, signer: "Simone" };
+    // One note per outage, not per email (outage.ts): later held emails queue with Simone and say nothing.
+    const heldNote = !recordings.length && !readNothing && unread && await claimOutageNote(env.DB, now);
+    return { mailId, outcome: "SIMONE_QUEUED", employeeId: SIMONE, taskId, reply: recordings.length ? null : readNothing ? FIRST_READ_EMPTY_LINE : heldNote ? FIRST_READ_HELD_LINE : null, messageId, signer: "Simone" };
   }
 
   const files: FilesRead = parsed ? await readEverything(env, parsed, read?.readable ?? "", { hearRecordings: false }) : EMPTY_FILES;

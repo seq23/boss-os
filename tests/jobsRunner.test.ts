@@ -110,7 +110,7 @@ describe("the container runner's job table (runner.mjs)", () => {
     expect(runnerRowProblems(schedule)).toEqual([]);
     const moved = containerRows(schedule);
     expect(moved.map((r) => r.id).sort()).toEqual([
-      "business-loop-industry-guides", "business-loop-kdp", "business-loop-time-2-read", "business-loop-wkys", "business-loop-youtube",
+      "agent-search-guard", "business-loop-industry-guides", "business-loop-kdp", "business-loop-time-2-read", "business-loop-wkys", "business-loop-youtube",
       "grid-watch", "inbox-tidy", "pnp-photo-ask", "scorecard", "spry-weekly",
     ]);
 
@@ -119,9 +119,11 @@ describe("the container runner's job table (runner.mjs)", () => {
     expect((byId["inbox-tidy"] as any).output?.floor).toBe(0);
     expect((byId["grid-watch"] as any).output?.floor).toBe(1);
     expect((byId["pnp-photo-ask"] as any).output?.floor).toBe(0);
+    // an unread guard day prints OUTPUT 0 and must be a failed slot, never a pass
+    expect((byId["agent-search-guard"] as any).output?.floor).toBe(1);
     expect((byId["spry-weekly"] as any).output?.floor).toBe(1);
     expect(runnerStateDirs(schedule).sort()).toEqual([
-      "duties-business-loop-industry-guides", "duties-business-loop-kdp", "duties-business-loop-time-2-read",
+      "agent-search", "duties-business-loop-industry-guides", "duties-business-loop-kdp", "duties-business-loop-time-2-read",
       "duties-business-loop-wkys", "duties-business-loop-youtube", "duties-scorecard", "inbox-tidy", "pnp-photo-ask", "spry-weekly",
     ]);
 
@@ -152,6 +154,7 @@ describe("one runner per job: launchd/retired.txt, Schedule container rows, and 
     expect(installed.length).toBeGreaterThan(20);
     const entries = parseRetiredLaunchd(retiredText);
     expect(entries.map((e) => e.label).sort()).toEqual([
+      "com.seq.agent-search-guard",
       "com.seq.boss-business-loops",
       "com.seq.boss-grid",
       "com.seq.boss-inbox-tidy",
@@ -524,5 +527,45 @@ describe("launchd/stays-on-mac.txt: jobs she ruled stay on the Mac (15 Dec 2026)
   it("no stays-on-mac job is retired from launchd or has a cloud container row", () => {
     expect(stays.filter((id) => retired.includes(id))).toEqual([]);
     expect(stays.filter((id) => ids.has(id))).toEqual([]);
+  });
+});
+
+describe("cloud-move batch 4 (15 Dec 2026): none of the 19 remaining Mac jobs is unaccounted", () => {
+  // The 19 com.seq.* jobs she listed: each is moved (a container row AND its retired.txt line) or stays on the Mac (with a reason).
+  const NINETEEN = [
+    "agent-search-guard", "chatgpt-searches", "disk-sweep", "drive-backup", "housekeeping", "lessons-adopt", "mac-snapshot",
+    "pnp-fb-groups", "post-land-check", "pr-watch", "restore-drill", "resume-paused", "scooter-watch-digest", "scooter-watch",
+    "skills-quarterly", "token-report", "tz-watch", "whats-broken-list", "whats-broken-night",
+  ];
+  const staysLines = readFileSync("launchd/stays-on-mac.txt", "utf8")
+    .split("\n").filter((l) => l.trim() && !l.startsWith("#")).map((l) => l.split("\t"));
+  const stays = new Map(staysLines.map(([id, why]) => [id, why ?? ""]));
+  const retired = parseRetiredLaunchd(readFileSync("launchd/retired.txt", "utf8")).flatMap((e) => e.jobIds);
+  const manifest = JSON.parse(readFileSync("src/shared/boss/schedule/manifest.json", "utf8"));
+  const moved = new Set(containerRows(manifest).map((r: { id: string }) => r.id));
+  const where = (id: string) => [moved.has(id) && retired.includes(id) ? "moved" : "", stays.has(id) ? "stays" : ""].filter(Boolean);
+
+  it("each of the 19 is moved (container row + retired line) or stays (with a reason), never both, never neither", () => {
+    const bad = NINETEEN.filter((id) => where(id).length !== 1);
+    expect(bad).toEqual([]);
+    // a container row without its retired line, or a retired line without its row, is half a move
+    for (const id of NINETEEN) expect(moved.has(id)).toBe(retired.includes(id));
+  });
+
+  it("every stays line gives a real reason", () => {
+    const thin = NINETEEN.filter((id) => stays.has(id) && (stays.get(id) ?? "").trim().length < 15);
+    expect(thin).toEqual([]);
+  });
+
+  it("only agent-search-guard moved in this batch; the other 18 stay on the Mac", () => {
+    expect(NINETEEN.filter((id) => where(id)[0] === "moved")).toEqual(["agent-search-guard"]);
+    expect(NINETEEN.filter((id) => where(id)[0] === "stays")).toHaveLength(18);
+  });
+
+  it("the guard's retired launchd label is the plist the row replaces", () => {
+    const row = manifest.rows.find((r: { id: string }) => r.id === "agent-search-guard");
+    expect(row.trigger.retired_launchd).toBe("com.seq.agent-search-guard");
+    expect(row.trigger.command).toBe("npm run --silent agent-search:guard");
+    expect(JSON.parse(readFileSync("package.json", "utf8")).scripts["agent-search:guard"]).toContain("scripts/ops/agent-search-guard.mjs");
   });
 });
