@@ -23,7 +23,7 @@ import { cardFor, growthCards, PLAYBOOK_FIELDS, setOwnField } from "./cards.mjs"
 /** The brains she may write: her read list (NOELLE_BRAINS, scripts/ops/noelle.mjs) without risk. */
 export const NOELLE_WRITE_BRAINS = Object.freeze(["spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "porch-and-party", "time-2-read", "wkys"]);
 /** Never hers, whatever a list says: the life rulings, the risk rules, the roster and the fund. */
-export const NEVER_WRITE_BRAINS = Object.freeze(["personal", "risk", "team", "west-peek-ventures"]);
+export const NEVER_WRITE_BRAINS = Object.freeze(["personal", "risk", "team", "operating-map", "west-peek-ventures"]);
 /** A brain she may write only one section of (wkys: its playbook is the only part of it that is growth work). */
 export const WRITE_SECTION_ONLY = Object.freeze({ wkys: "Growth" });
 /** The sections, as she names them, and what each is. */
