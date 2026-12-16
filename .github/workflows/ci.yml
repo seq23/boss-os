@@ -235,18 +235,30 @@ jobs:
 
       - name: ffmpeg
         run: |
-          command -v ffprobe >/dev/null && exit 0
+          if command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null; then
+            echo "ffmpeg and ffprobe are already available"
+            exit 0
+          fi
           debs="$HOME/.cache/ffmpeg-debs"; mkdir -p "$debs/partial"
-          apt_opts="-o Acquire::Retries=2 -o Acquire::http::Timeout=20 -o DPkg::Lock::Timeout=45 -o Dir::Cache::archives=$debs"
+          # ffmpeg comes from Ubuntu. An unrelated runner feed returning 403 must not break this install.
+          apt_opts=(
+            -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources
+            -o Dir::Etc::sourceparts=-
+            -o Acquire::Retries=2 -o Acquire::http::Timeout=20
+            -o DPkg::Lock::Timeout=45 -o "Dir::Cache::archives=$debs"
+          )
           deadline=$((SECONDS + 200)); left() { echo $((deadline - SECONDS)); }
           updated=0
           for attempt in 1 2 3; do
             [ "$(left)" -gt 5 ] || break
             if [ "$updated" = 0 ]; then
-              if sudo timeout "$(left)" apt-get $apt_opts update -q; then updated=1; else echo "apt update attempt $attempt did not finish"; continue; fi
+              if sudo timeout "$(left)" apt-get "${apt_opts[@]}" update -q; then updated=1; else echo "apt update attempt $attempt did not finish"; continue; fi
             fi
-            if sudo timeout "$(left)" apt-get $apt_opts install -y -q --no-install-recommends ffmpeg; then
-              sudo chown -R "$USER" "$debs"; exit 0
+            if sudo timeout "$(left)" apt-get "${apt_opts[@]}" install -y -q --no-install-recommends ffmpeg; then
+              sudo chown -R "$USER" "$debs"
+              ffmpeg -version
+              ffprobe -version
+              exit 0
             fi
             echo "ffmpeg install attempt $attempt did not finish; the next one resumes what it downloaded"
           done
