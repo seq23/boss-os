@@ -111,7 +111,7 @@ backends.post("/mac-quiet/notice", async (c) => {
   // the sender's idempotency key (mac-quiet-<spell>) makes a retry after a lost /sent a no-op, not a second email.
   let kept: { spell?: string; notice?: unknown } | null = null;
   try { kept = JSON.parse((await getSetting(c.env.DB, MAC_QUIET_PENDING_SETTING)) ?? "null"); } catch { kept = null; }
-  if (kept?.spell === v.spell && kept.notice) return ok(c, { due: true, spell: v.spell, notice: kept.notice });
+  if (kept && kept.spell === v.spell && kept.notice) return ok(c, { due: true, spell: v.spell, notice: kept.notice });
   const notice = macQuietNotice({ lastSeenAt, now, waiting: Number(w?.n ?? 0) });
   await setSetting(c.env.DB, MAC_QUIET_PENDING_SETTING, JSON.stringify({ spell: v.spell, notice }));
   return ok(c, { due: true, spell: v.spell, notice });
