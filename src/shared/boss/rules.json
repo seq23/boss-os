@@ -382,9 +382,9 @@
   {
    "id": "claude-api-cap",
    "checkpoint": "spend",
-   "short": "The Claude API is the last lane, after every plan and free lane fails; capped (claude_api_cap_dollars, default $200), never auto-reload.",
-   "rule": "The Claude API is the last resort, reached only when every plan and free lane in the chain has failed: it is the last step of every kind and step-up in chains.json, no code calls it directly or places it before another lane, and a Worker or cloud job that could not try the Mac's plan lanes never reaches it (the work goes to the Mac or waits; only a Mac that is down counts as out). Capped by the setting claude_api_cap_dollars (default $200, warn $50 below), never auto-reload. WKYS's paid product engine keeps its own API route.",
-   "words": "claude api fallback is last resort but cap it (4 Dec 2026); why are these caps so hard to change (6 Dec 2026); claude api credit should be a last resort when everything is out nothing should run on it -----fix that now; the paid wkys is api and thats fine (11 Dec 2026)",
+   "short": "The Claude API is the last lane, after every plan and free lane fails; capped (claude_api_cap_dollars, default $200), never auto-reload. One named exception: the Worker's outreach reply read goes to the capped API at once (her answer 16 Dec 2026).",
+   "rule": "The Claude API is the last resort, reached only when every plan and free lane in the chain has failed: it is the last step of every kind and step-up in chains.json, no code calls it directly or places it before another lane, and a Worker or cloud job that could not try the Mac's plan lanes never reaches it (the work goes to the Mac or waits; only a Mac that is down counts as out). Capped by the setting claude_api_cap_dollars (default $200, warn $50 below), never auto-reload. WKYS's paid product engine keeps its own API route. One named exception, outreach reply reads only: asked \"How should outreach replies be sorted in the cloud?\" (capped Claude API, free models on a preview only, or wait for the Mac) she answered \"ok keep this to paid models then sinc its important\" (16 Dec 2026), so the Worker reads each outreach reply thread on the capped Claude API at once (chains.json kind 3's claude_api model, through cappedClaudeApi), never a free lane and with no Mac wait; every call is a ledger row counted against the cap, and the cap reached, no key or a bad answer holds the reply unread for the next tick. It is named in scripts/validate/claude-api-last.mjs and scripts/validate/worker-model-exceptions.json; nothing else is loosened.",
+   "words": "claude api fallback is last resort but cap it (4 Dec 2026); why are these caps so hard to change (6 Dec 2026); claude api credit should be a last resort when everything is out nothing should run on it -----fix that now; the paid wkys is api and thats fine (11 Dec 2026); ok keep this to paid models then sinc its important (16 Dec 2026, outreach reply reads)",
    "enforce": [
     {
      "by": "code",
@@ -395,6 +395,11 @@
      "by": "code",
      "where": "scripts/validate/claude-api-last.mjs",
      "marker": "export function callerProblems"
+    },
+    {
+     "by": "code",
+     "where": "src/worker/boss/outreach/classify.ts",
+     "marker": "export const readOnClaudeApi"
     }
    ],
    "tests": [
@@ -405,7 +410,14 @@
     {
      "where": "tests/claudeApiLast.test.ts",
      "marker": "the Claude API is the last resort"
+    },
+    {
+     "where": "tests/boss/moniqueOutreach.test.ts",
+     "marker": "a reply is read on the capped Claude API at once, never a free lane"
     }
+   ],
+   "history": [
+    "16 Dec 2026: the outreach reply read, the last full-mail reader left on the free lanes after #983, moved to the capped Claude API on her answer \"ok keep this to paid models then sinc its important\"; the one named exception to the 11 Dec ruling."
    ]
   },
   {
@@ -476,7 +488,7 @@
    "id": "private-data-routes",
    "checkpoint": "spend",
    "short": "Free models may sort her mail by sender, subject and a short preview (her words 16 Dec 2026: \"Yes, previews are fine\") but never read her mail's full text, a thread, her calendar's details or her chat (\"No, keep them off\"), and children's text, WKYS customer text and West Peek OS real LP data stay off free or training routes too, with every router failing closed.",
-   "rule": "Her mail, calendar and chat never reach a free model (FREE_LANES: gemini_free, workers_ai_cf2, workers_ai_main, openrouter_free). Asked \"Should free models be allowed to read your calendar, mail and chat in Boss OS?\" she answered \"No, keep them off\"; asked \"Should free models still sort mail by sender, subject and a short preview?\" she answered \"Yes, previews are fine\" (16 Dec 2026). So a free lane may read a mail's sender, subject and a short preview (Gmail's snippet, about 240 characters; the invitations sorter's subject and first 800 characters) to sort it; a whole message body, a mail thread, calendar event details and chat text go only to the plan lanes, the capped Claude API last: the caller sets `private: true` and any-model skips every free lane (the Worker's first read skips them by name). Everything else in Boss OS may still use the free models, unmasked: this narrowed her ruling of 14 Dec 2026 (\"nothing in boss os is so private that i need a mask for a free model. free models are fine for all Boss OS work\"). Kept by the counsel panel's legal call: children's text and WKYS paying-customer text never go to free or training model routes, and West Peek OS real LP data (wpos_lp) stays inside West Peek OS; routers fail closed. No LP-specific privacy builds until West Peek has real LPs (her ruling 10 Dec 2026).",
+   "rule": "Her mail, calendar and chat never reach a free model (FREE_LANES: gemini_free, workers_ai_cf2, workers_ai_main, openrouter_free). Asked \"Should free models be allowed to read your calendar, mail and chat in Boss OS?\" she answered \"No, keep them off\"; asked \"Should free models still sort mail by sender, subject and a short preview?\" she answered \"Yes, previews are fine\" (16 Dec 2026). So a free lane may read a mail's sender, subject and a short preview (Gmail's snippet, about 240 characters; the invitations sorter's subject and first 800 characters) to sort it; a whole message body, a mail thread, calendar event details and chat text go only to the plan lanes, the capped Claude API last: the caller sets `private: true` and any-model skips every free lane (the Worker's first read skips them by name). The Worker's outreach reply read (Monique's outreach, whole reply threads) goes to the capped Claude API only, never a free lane and with no wait for the Mac: asked \"How should outreach replies be sorted in the cloud?\" she answered \"ok keep this to paid models then sinc its important\" (16 Dec 2026; rule claude-api-cap names it as the one exception to the API being last). Everything else in Boss OS may still use the free models, unmasked: this narrowed her ruling of 14 Dec 2026 (\"nothing in boss os is so private that i need a mask for a free model. free models are fine for all Boss OS work\"). Kept by the counsel panel's legal call: children's text and WKYS paying-customer text never go to free or training model routes, and West Peek OS real LP data (wpos_lp) stays inside West Peek OS; routers fail closed. No LP-specific privacy builds until West Peek has real LPs (her ruling 10 Dec 2026).",
    "enforce": [
     {
      "by": "code",
@@ -487,6 +499,11 @@
      "by": "code",
      "where": "src/worker/boss/intake/firstRead.ts",
      "marker": "if (free && opts.preview !== true)"
+    },
+    {
+     "by": "code",
+     "where": "src/worker/boss/outreach/classify.ts",
+     "marker": "read: ReplyReader = readOnClaudeApi"
     },
     {
      "by": "code",

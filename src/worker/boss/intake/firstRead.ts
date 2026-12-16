@@ -21,7 +21,7 @@
  */
 import type { Env } from "../env";
 import { logEvent } from "../lib/log";
-import { WIRING_BY_PROVIDER, adapterCredential } from "../router/backends";
+import { cappedClaudeApi } from "../router/claudeApi";
 import { FREE_LANES, readFreeLane, type FreeLane, type WorkerReadingCredentials } from "../router/freeModel";
 import { API_LANE, MAC_LANES_FIRST_WHY, chainFor } from "../../../shared/models/chains.mjs";
 import { macSeen } from "../queue/freeRung";
@@ -409,16 +409,12 @@ export function planRungs(env: Env, caller: string, kind: string = FIRST_READ_KI
       });
       continue;
     }
-    const wiring = WIRING_BY_PROVIDER.get("prv_anthropic");
-    const cred = wiring ? adapterCredential(env, wiring) : null;
-    if (!wiring || !cred?.available || !step.modelId) { skipped.push(`${label}: skipped, ${cred?.detail ?? "no Anthropic wiring"}`); continue; }
+    const api = cappedClaudeApi(env, { db: env.DB, caller, kind });
+    if (!api.ready || !step.modelId) { skipped.push(`${label}: skipped, ${api.detail}`); continue; }
     const model = step.modelId;
     rungs.push({
       id: label,
-      call: async (prompt, signal, json = BRIEF_JSON) => (await wiring.adapter.complete(
-        { modelSlug: model, messages: [{ role: "user", content: prompt }], maxOutputTokens: 1500, temperature: 0, json, signal } as never,
-        { baseUrl: wiring.baseUrl, apiKey: cred.apiKey, claudeApiLedger: { db: env.DB, source: "worker", caller, kind } },
-      )).text,
+      call: async (prompt, signal, json = BRIEF_JSON) => api.call({ model, prompt, json, maxOutputTokens: 1500, signal }),
     });
   }
   return { rungs, skipped };

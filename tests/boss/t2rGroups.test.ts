@@ -264,13 +264,19 @@ describe("replies: real ones to her, a price question with a suggested price, Mo
     await runOutreachTick(tickEnv(), TUESDAY_10AM, g.fetchImpl);
     const p = await row<any>(`SELECT thread_id FROM outreach_prospects WHERE business_key = ? AND email = ?`, G, group(1).email);
     const replyGmail = fakeGmail([{ id: "rp1", threadId: p.thread_id, from: `Co-op <${group(1).email}>`, subject: "Re: x", body: "We have about 30 families. How much would it be after the trial?" }]);
-    const model = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ candidates: [{
-      content: { parts: [{ text: JSON.stringify({ classification: "interested", replyNeed: "asks",
-        groupSize: 30, asksPrice: true, excerpt: "We have about 30 families. How much would it be after the trial?" }) }] },
-    }] }));
+    // The reply is read on the capped Claude API (her answer 16 Dec 2026), never a free lane.
+    const hosts: string[] = [];
+    const model = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      hosts.push(new URL(String(url)).host);
+      return Response.json({ id: `msg_t2r_groups_${crypto.randomUUID()}`, usage: { input_tokens: 900, output_tokens: 80 }, content: [{
+        type: "tool_use", id: "toolu_t2r", name: "outreach_reply", input: { classification: "interested", replyNeed: "asks",
+          groupSize: 30, asksPrice: true, excerpt: "We have about 30 families. How much would it be after the trial?" },
+      }] });
+    });
     try {
-      await runOutreachTick({ ...tickEnv(), GEMINI_API_KEY: "fixture" }, TUESDAY_10AM + HOUR, replyGmail.fetchImpl);
+      await runOutreachTick({ ...tickEnv(), GEMINI_API_KEY: "fixture", ANTHROPIC_API_KEY: "sk-test-not-real" }, TUESDAY_10AM + HOUR, replyGmail.fetchImpl);
     } finally { model.mockRestore(); }
+    expect([...new Set(hosts)]).toEqual(["api.anthropic.com"]);
     expect(replyGmail.sends).toHaveLength(0);
     const r = await row<any>(`SELECT approval_id FROM outreach_replies WHERE gmail_message_id = 'rp1'`);
     const a = await row<any>(`SELECT title, summary FROM approvals WHERE id = ?`, r.approval_id);

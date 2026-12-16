@@ -168,5 +168,11 @@
     "edges": [
       "call defaultExecutor"
     ]
+  },
+  "src/worker/boss/outreach/classify.ts": {
+    "reason": "Monique's outreach reply read, her named exception (16 Dec 2026, asked \"How should outreach replies be sorted in the cloud?\": \"ok keep this to paid models then sinc its important\"): readOnClaudeApi reads each reply thread on the capped Claude API (chains.json kind 3's claude_api step) through router/claudeApi.ts cappedClaudeApi, every call a claude_api_ledger row counted against the cap; never a free lane (rule private-data-routes), and the cap, a missing key or a bad answer holds the reply unread for the next tick.",
+    "edges": [
+      "import ../router/claudeApi.ts"
+    ]
   }
 }

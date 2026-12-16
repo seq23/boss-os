@@ -1,0 +1,40 @@
+import { WIRING_BY_PROVIDER, adapterCredential } from "./backends";
+import type { JsonOutput } from "./types";
+
+/**
+ * One call: the model id (from chains.json), the prompt, the shape asked for and the caller's deadline. `system` holds the
+ * caller's own instruction apart from text someone else wrote (the adapter sends it as Anthropic's top-level system).
+ */
+export interface ClaudeApiCall { model: string; prompt: string; system?: string; json?: JsonOutput; maxOutputTokens: number; signal?: AbortSignal }
+
+export type CappedClaudeApi =
+  | { ready: true; detail: string; call: (input: ClaudeApiCall) => Promise<string> }
+  | { ready: false; detail: string };
+
+/**
+ * THE WORKER'S ONE WAY TO THE CAPPED CLAUDE API (model plan draft 3; the cap, her words 4 Dec 2026: "claude api fallback
+ * is last resort but cap it"). Every call hands the Anthropic adapter the ledger (`claudeApiLedger`: source worker, the
+ * caller, the chains.json kind), so each answer is written to claude_api_ledger and counted against the cap, and the
+ * adapter refuses before any request at the cap (NAMED STOP [CLAUDE_API_CAP]), on a key out of credit
+ * ([CLAUDE_API_CREDIT_OUT]) or a key this Worker does not hold ([CLAUDE_API_KEY_UNREACHABLE]). Not ready (no wiring, no
+ * ANTHROPIC_API_KEY) is said by name in `detail`, never answered from something else. Only the walkers named in
+ * scripts/validate/claude-api-last.mjs take it: the first read's ladder (intake/firstRead.ts planRungs) and the outreach
+ * reply read (outreach/classify.ts, her named exception of 16 Dec 2026). Pure but for the credential read.
+ */
+export function cappedClaudeApi(env: unknown, ledger: { db: D1Database; caller: string; kind: string }): CappedClaudeApi {
+  const wiring = WIRING_BY_PROVIDER.get("prv_anthropic");
+  if (!wiring) return { ready: false, detail: "no Anthropic wiring" };
+  const cred = adapterCredential(env, wiring);
+  if (!cred.available) return { ready: false, detail: cred.detail };
+  return {
+    ready: true,
+    detail: cred.detail,
+    call: async ({ model, prompt, system, json, maxOutputTokens, signal }) => (await wiring.adapter.complete(
+      {
+        modelSlug: model, messages: [...(system ? [{ role: "system", content: system }] : []), { role: "user", content: prompt }],
+        maxOutputTokens, temperature: 0, json, signal,
+      } as never,
+      { baseUrl: wiring.baseUrl, apiKey: cred.apiKey, claudeApiLedger: { db: ledger.db, source: "worker", caller: ledger.caller, kind: ledger.kind } },
+    )).text,
+  };
+}

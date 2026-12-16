@@ -662,7 +662,7 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
   for (const c of [...unique.values()].reverse()) {
     if (alreadyRead.has(c.id)) continue;
     let prospect = byThread.get(c.threadId) ?? null;
-    // Once the free allowance is spent, the rest of this tick's replies wait unread without a call.
+    // Once the Claude API's cap (or its credit) is reached, the rest of this tick's replies wait unread without a call.
     if (prospect && held.why === "allowance-exhausted") { holdReply(held, prospect, "allowance-exhausted"); continue; }
     const thread = prospect ? await mailbox.readThread(c.threadId) : [await mailbox.read(c.id)];
     const msg = thread.find((message) => message.id === c.id);
@@ -675,6 +675,7 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
     if (!failedRecipient) {
       // Orphan messages in the delivery-notice search must carry a DSN field to affect outreach.
       if (!prospect) continue;
+      // Read on the capped Claude API, never a free lane (her answer 16 Dec 2026; classify.ts readOnClaudeApi).
       const result = await classifyReply(msg, thread, env);
       // Unread, unrecorded and retried next tick; only this address (and its partner campaign) waits.
       if (result.status !== "ok") { holdReply(held, prospect, result.status); continue; }
@@ -757,7 +758,7 @@ async function recordHold(db: D1Database, held: ReplyHold, now: number) {
 
 /** The Today line for a hold: how many replies and addresses wait, and why. Pure. */
 export function holdText(value: { replies: number; addresses: number; why: string }): string {
-  const cause = value.why === "allowance-exhausted" ? "the free model allowance is spent for today" : "the free model could not read them";
+  const cause = value.why === "allowance-exhausted" ? "the Claude API's monthly cap is reached" : "the Claude API could not read them";
   return `Monique's outreach: ${value.replies} ${value.replies === 1 ? "reply" : "replies"} could not be read (${cause}). ` +
     `Nothing is sent to those ${value.addresses} ${value.addresses === 1 ? "address" : "addresses"} until each is read; every other send goes on. ` +
     "They are read again on every outreach run.";
