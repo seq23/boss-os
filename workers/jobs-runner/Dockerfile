@@ -8,6 +8,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends git ca-certific
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
   && apt-get update && apt-get install -y --no-install-recommends gh \
   && rm -rf /var/lib/apt/lists/*
+# The Claude command-line tool, from Anthropic's own installer (https://code.claude.com/docs/en/setup), for the
+# claude_seat lane: jobs whose models are Claude routes only (legal watch, life review) reach her plan through it.
+# No sign-in is baked in: a run that lists ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN gets it from the runner at start.
+RUN curl -fsSL https://claude.ai/install.sh | bash && /root/.local/bin/claude --version
+ENV PATH="/root/.local/bin:${PATH}"
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 BOSS_OS_REPO=/app
 RUN git clone --depth 1 https://github.com/seq23/boss-os.git /app
 WORKDIR /app
