@@ -20,6 +20,7 @@ import { voiceHeardLine, unheardLines } from "../intake/voiceNotes";
 import { SIMONE, SIMONE_RUN_ATTEMPTS, SIMONE_TOOL_STEPS } from "./simoneAuthority";
 import { dayIdInZone, zonedTime } from "../../../shared/boss/timezone";
 import { noticeOnce } from "../service/notices";
+import { brainBlockFor } from "../brains/store";
 export { SIMONE } from "./simoneAuthority";
 
 export const SIMONE_LEASE_MS = 3 * 60 * 60_000;
@@ -152,8 +153,12 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
   // Her recent corrections of Simone's work, every business (she serves them all; migration 0412). Private lines only on
   // her Mac's run, never a cloud run.
   const rewriteReasons = await rewriteReasonsBlock(env.DB, SIMONE, "any", !cloud);
+  // Her brains, the operating map among them (owner, 16 Dec 2026: her goal is to keep the whole system together). The
+  // queue consumer that hands other employees their brain block never runs her task, so her claim carries it. Private
+  // spans only to her Mac's run, where the runner keeps them for the Claude seat alone; a cloud claim gets none.
+  const brains = await brainBlockFor(env, SIMONE, !cloud).catch(() => "");
   return {
-    id: row.id, lease: row.attempts, message, roster, constraints, rewriteReasons,
+    id: row.id, lease: row.attempts, message, roster, constraints, rewriteReasons, brains,
     receivedAt: new Date(row.created_at).toISOString(), pendingHandoffs: message.simone_handoff_plan,
   };
 }
