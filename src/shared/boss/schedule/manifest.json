@@ -7574,6 +7574,26 @@
       }
     },
     {
+      "id": "wpos-fund-first-close-readiness",
+      "name": "Fund I: first-close readiness, weekly (Preston)",
+      "what": "Every Tuesday Preston reads the fund records and opens the week's first-close card on his desk. Nothing is sent outside the firm. Runs in West Peek OS, by its own agent; Boss OS only lists it here so the calendar shows everything.",
+      "business": "west-peek-ventures",
+      "brand": "West Peek OS",
+      "system": "west-peek-os",
+      "slots": [
+        "tue 08:00"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "wpos": "fund_first_close_readiness"
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Acts only when there is something to act on; Kendra sets a floor once it prints an OUTPUT line."
+      }
+    },
+    {
       "id": "wpos-meet-ingest",
       "name": "Reading Meet calls that ended",
       "what": "A West Peek OS job.",
@@ -7933,6 +7953,26 @@
       "heavy": false,
       "trigger": {
         "wpos": "weekly_mp_review"
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Acts only when there is something to act on; Kendra sets a floor once it prints an OUTPUT line."
+      }
+    },
+    {
+      "id": "wpos-wren-weekly-learn",
+      "name": "Weekly learn: what worked and what did not (Wren)",
+      "what": "Every Monday Wren reads the last seven days and writes at most six lines for her Monday email to Sequoia. It reads only and decides nothing. Runs in West Peek OS, by its own agent; Boss OS only lists it here so the calendar shows everything.",
+      "business": "west-peek-ventures",
+      "brand": "West Peek OS",
+      "system": "west-peek-os",
+      "slots": [
+        "mon 08:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "wpos": "wren_weekly_learn"
       },
       "output": {
         "floor": 0,
