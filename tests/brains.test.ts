@@ -22,16 +22,16 @@ describe("the rules in CLAUDE.md are the rules in code", () => {
     expect(section).toContain("<!-- confidential -->…<!-- /confidential -->");
     expect(B.CONFIDENTIAL_OPEN).toBe("<!-- confidential -->");
     expect(B.CONFIDENTIAL_CLOSE).toBe("<!-- /confidential -->");
-    expect(B.BRAINS).toHaveLength(16);
+    expect(B.BRAINS).toHaveLength(17);
     expect(B.BRAIN_SLUGS).not.toContain("west-peek-events");
     expect(B.BRAIN_SLUGS).not.toContain("westpeek-live");
   });
 });
 
 describe("the restructure (owner, 1 Nov 2026)", () => {
-  it("has exactly sixteen slugs: thirteen brains (five Spry Labs apps, 4 Dec 2026), the risk rules and the team doc, in scoreboard order", () => {
+  it("has exactly seventeen slugs: thirteen brains (five Spry Labs apps, 4 Dec 2026), the risk rules, the team doc and the operating map, in scoreboard order", () => {
     expect([...B.BRAIN_SLUGS]).toEqual([
-      "brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends", "personal", "risk", "team",
+      "brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends", "personal", "risk", "team", "operating-map",
     ]);
     expect([...B.BUSINESS_SLUGS]).toEqual(["brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends"]);
     expect(B.BRAIN_SLUGS).not.toContain("industry-guides");
@@ -98,6 +98,29 @@ describe("private spans", () => {
   });
 });
 
+describe("the operating map (owner, 16 Dec 2026)", () => {
+  it("is a plain document, not a business, seeded with one placeholder line and read by Simone", () => {
+    expect(B.PLAIN_DOCS).toContain("operating-map");
+    expect(B.BUSINESS_SLUGS).not.toContain("operating-map");
+    expect(B.seedFor("operating-map", "Operating map — how your whole system runs")).toBe(
+      `# Operating map — how your whole system runs\n\n${B.OPERATING_MAP_PLACEHOLDER_LINE}\n`);
+    expect(B.brainsFor("emp_chief").slugs).toContain("operating-map");
+    expect(B.brainSlugFor("operating map")).toBe("operating-map");
+  });
+  it("in Simone's summarised read, says [MISSING] while it is the placeholder and shows the map once written", () => {
+    const title = "Operating map — how your whole system runs";
+    const seed = { slug: "operating-map", title, body_md: B.seedFor("operating-map", title) };
+    const empty = B.brainBlock([seed], { summarised: true });
+    expect(empty).toContain(`### ${title}\n[MISSING]`);
+    expect(empty).not.toContain("Paste the operating map");
+    expect(empty).not.toContain("Company:");
+    const written = B.brainBlock([{ ...seed, body_md: `# ${title}\n\nSimone runs the daily check. <!-- confidential -->LP list<!-- /confidential -->` }], { summarised: true });
+    expect(written).toContain("Simone runs the daily check.");
+    expect(written).not.toContain("LP list");
+    expect(written).not.toContain("Company:");
+  });
+});
+
 describe("who reads which brain", () => {
   it("maps the roster: Camille P&P, Monique the brokerage, the fund, the community and the two businesses whose outreach she runs, Simone everything plus personal, Toni nothing", () => {
     expect(B.brainsFor("emp_research").slugs).toEqual(["porch-and-party"]);
@@ -111,7 +134,7 @@ describe("who reads which brain", () => {
     expect(B.brainsFor("emp_relationship").summarised).toBe(false);
     const simone = B.brainsFor("emp_chief");
     expect(simone.summarised).toBe(true);
-    expect(simone.slugs).toEqual([...B.BUSINESS_SLUGS, "personal"]);
+    expect(simone.slugs).toEqual([...B.BUSINESS_SLUGS, "personal", "operating-map"]);
     expect(B.brainsFor("emp_repo").slugs).not.toContain("personal");
     expect(B.brainsFor("emp_risk").slugs).toEqual(["risk"]);
     expect(B.BUSINESS_SLUGS).not.toContain("risk");

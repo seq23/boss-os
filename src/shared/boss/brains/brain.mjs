@@ -44,6 +44,10 @@ export const BRAINS = Object.freeze([
   // A plain document, not a business (coordinator, 31 Oct 2026): the roster of West Peek OS and Boss
   // OS employees. No sections, no skeleton; every employee reads a short excerpt to route work.
   { slug: "team", title: "Who's who — your AI teams" },
+  // A plain document, not a business (owner, 16 Dec 2026: one operating map for Boss OS and West Peek
+  // OS). She pastes the map here on the Brains page; the repo is public, so git holds only the
+  // placeholder. Simone reads it whole with her summaries, so she keeps the whole system together.
+  { slug: "operating-map", title: "Operating map — how your whole system runs" },
 ]);
 /**
  * Retired brains and the brain that took them over (owner, 1 Nov 2026). The old row and its revisions
@@ -64,15 +68,17 @@ export const BRAIN_SLUGS = Object.freeze(BRAINS.map((b) => b.slug));
 /** The Spry Labs apps with their own brain; each still reads `spry` for what every app shares. Each slug is also the app's Growth roster key. */
 export const SPRY_APP_BRAINS = Object.freeze(["a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still"]);
 /** Brains that are businesses. The scoreboard and "all" (every business) read only these. */
-export const NOT_A_BUSINESS = Object.freeze(["personal", "risk", "team"]);
+export const NOT_A_BUSINESS = Object.freeze(["personal", "risk", "team", "operating-map"]);
 /** Brains that are one plain document rather than the eight sections. */
-export const PLAIN_DOCS = Object.freeze(["risk", "team"]);
+export const PLAIN_DOCS = Object.freeze(["risk", "team", "operating-map"]);
 export const TEAM_SLUG = "team";
 export const TEAM_PLACEHOLDER_LINE = "Write the roster here in Boss OS: each West Peek OS and Boss OS employee, what they own, and who to send what to.";
 export const RISK_SLUG = "risk";
 export const RISK_PLACEHOLDER_LINE = "Write the risk rules here in Boss OS: one numbered rule per line (R-AREA-NN), why, where it applies, and where it is enforced or \"judgment\". No confidential data.";
+export const OPERATING_MAP_SLUG = "operating-map";
+export const OPERATING_MAP_PLACEHOLDER_LINE = "Paste the operating map here in Boss OS: every agent, job, business and growth lane, where each lives, and the links to her important pages. Private details stay here, never in the repo.";
 /** The one placeholder line each plain document is seeded with. */
-export const PLAIN_PLACEHOLDERS = Object.freeze({ team: TEAM_PLACEHOLDER_LINE, risk: RISK_PLACEHOLDER_LINE });
+export const PLAIN_PLACEHOLDERS = Object.freeze({ team: TEAM_PLACEHOLDER_LINE, risk: RISK_PLACEHOLDER_LINE, [OPERATING_MAP_SLUG]: OPERATING_MAP_PLACEHOLDER_LINE });
 export const BUSINESS_SLUGS = Object.freeze(BRAIN_SLUGS.filter((s) => !NOT_A_BUSINESS.includes(s)));
 
 /** The sections, in order. Every brain has all eight. */
@@ -387,12 +393,15 @@ export const EMPLOYEE_BRAINS = Object.freeze({
 export function brainsFor(employeeId) {
   const v = EMPLOYEE_BRAINS[String(employeeId ?? "")];
   if (v === "all") return { slugs: [...BUSINESS_SLUGS], summarised: true };
-  if (v === "all+personal") return { slugs: [...BUSINESS_SLUGS, "personal"], summarised: true };
+  // Simone also reads the operating map (owner, 16 Dec 2026: her goal is to keep the whole system together).
+  if (v === "all+personal") return { slugs: [...BUSINESS_SLUGS, "personal", OPERATING_MAP_SLUG], summarised: true };
   return { slugs: Array.isArray(v) ? [...v] : [], summarised: false };
 }
 
 const PER_BRAIN_CHARS = 8000;
 const SUMMARY_SECTION_CHARS = 500;
+/** A plain document in a summarised read has no sections: its opening is read instead, this long. */
+const SUMMARY_PLAIN_CHARS = 3000;
 const cap = (s, n) => (s.length > n ? `${s.slice(0, n)}\n(… cut for length; the full brain is in Boss OS)` : s);
 
 /**
@@ -413,7 +422,11 @@ export function brainBlock(brains, { summarised = false, keepConfidential = fals
   ];
   for (const b of brains) {
     const md = clean(String(b.body_md ?? ""));
-    if (summarised) {
+    if (summarised && PLAIN_DOCS.includes(b.slug)) {
+      const text = md.replace(/^#\s+.*\n?/, "").trim();
+      // Still only its placeholder: nobody has written it yet, so it is missing, never a rule to follow.
+      parts.push(`### ${b.title}`, text === PLAIN_PLACEHOLDERS[b.slug] ? MISSING : cap(text, SUMMARY_PLAIN_CHARS), "");
+    } else if (summarised) {
       parts.push(`### ${b.title}`);
       for (const s of ["Company", "Priorities", "Settled decisions"]) {
         parts.push(`${s}: ${cap((sectionBody(md, s) ?? MISSING).replace(/\n+/g, " "), SUMMARY_SECTION_CHARS)}`);
@@ -465,6 +478,7 @@ const BRAIN_ALIASES = [
   [/^(friends|friends'? ?businesses)$/, "friends"],
   [/^(personal|boss ?os)$/, "personal"],
   [/^(who'?s ?who)$/, "team"],
+  [/^(operating ?map|ops ?map)$/, "operating-map"],
 ];
 export function brainSlugFor(words) {
   const n = String(words ?? "").toLowerCase().replace(/[’']/g, "'").replace(/[^a-z0-9&.' -]/g, " ").replace(/\s+/g, " ").trim();

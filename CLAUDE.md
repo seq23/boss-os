@@ -388,7 +388,7 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
 Owner, 31 Oct 2026 ("time to work"). One definition, `src/shared/boss/brains/brain.mjs`; stored in D1
 (`brains`, `brain_revisions`, migration 0323); pinned by `tests/brains.test.ts` (which reads this
 section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
-1. **Sixteen brains.** Thirteen businesses, in scoreboard order (`brokerage` — Spry Ventures (spry.vc), the
+1. **Seventeen brains.** Thirteen businesses, in scoreboard order (`brokerage` — Spry Ventures (spry.vc), the
    brokerage (status, lead and priority: the business map, below) — `west-peek-ventures` — the fund ONLY — `west-peek` — the community: Rooms,
    TLC, westpeek.live, the join site — `porch-and-party`, `time-2-read` — a Spry Labs company — `spry` —
    Spry Labs, the umbrella for every side business, holding the Industry Guides and what every app shares —
@@ -398,11 +398,11 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    (Boss OS itself, Spirit, gates, coaching, her schedule), `risk` ("don't get sued", 1 Nov 2026,
    migration 0329: numbered rules R-AREA-NN for every site and project she touches, each naming where it
    is enforced or "judgment"; a plain document with no confidential data, so any model may read it; Toni
-   reads it first; Constance, General Counsel, keeps it each month with `scripts/ops/legal-watch.mjs`, migration 0406) and `team` (who's who across her AI teams, a plain document). Restructured by the owner on 1 Nov 2026 (migration 0326): the fund and the community
+   reads it first; Constance, General Counsel, keeps it each month with `scripts/ops/legal-watch.mjs`, migration 0406), `team` (who's who across her AI teams, a plain document) and `operating-map` (16 Dec 2026, migration 0419: how her whole system runs, a plain document she pastes on the Brains page; Simone reads its opening with her summaries). Restructured by the owner on 1 Nov 2026 (migration 0326): the fund and the community
    are separate brains that link to each other and never repeat each other's facts; `industry-guides` is
    RETIRED into `spry` (`RETIRED_BRAINS`): its row and revisions stay as history, GET/PUT on the slug
    resolve to `spry`, and nothing lists, scores or reads it.
-   Every brain but `risk` and `team` has the eight sections in order: Company, Numbers, Priorities, People, Voice,
+   Every brain but `risk`, `team` and `operating-map` has the eight sections in order: Company, Numbers, Priorities, People, Voice,
    Settled decisions, Open questions, Who does what. ONE `## Settled decisions` section, newest first; rulings a later ruling replaced in full move to
    `## History (superseded)` with the newer one named. **Size and shape** (`brainShape`, 4 Dec 2026): target 8,000
    words, named on the Monday brains line past 10,000 (`shapeBit`); a PUT that adds a second Settled decisions
@@ -422,13 +422,12 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    another seat). An unclosed mark cuts everything after it.
 4. **Every employee reads first** (`buildPromptParts`): the brain(s) of the business(es) they serve
    (`EMPLOYEE_BRAINS`; Camille P&P, Monique the brokerage, the fund, the community (her TLC/Rooms-related
-   work), time-2-read and Spry Labs — she runs their outreach; Simone, Danielle and Zora read every business summarised, Simone also
-   `personal`) and a short who's-who from `team`.
+   work), time-2-read and Spry Labs — she runs their outreach; Simone, Danielle and Zora read every business summarised, Simone also `personal` and `operating-map`) and a short who's-who from `team`.
 5. **Edits** on the Brains screen (one section at a time, history kept) or by email to Simone
    ("P&P brain: add settled decision …", "time-2-read priorities: 1 … 2 …", "spry brain: set Sales to
    3"); every change is a revision, an email one noted "by email".
 6. **The scoreboard never invents a number**: "not tracked yet" when a Value is `[MISSING]`;
-   `personal`, `risk` and `team` are not on it. On the 1st, Simone's morning email carries one grid; on Mondays
+   `personal`, `risk`, `team` and `operating-map` are not on it. On the 1st, Simone's morning email carries one grid; on Mondays
    one plain line from the weekly check (rule 8, never red).
 7. **Her local copy** is `npm run brains:pull` → `~/Brains/<slug>.md` (private spans kept; passcode
    injected as `BOSS_PASSCODE` by the caller), hourly at :23 (07:00-10:59 aside: the Mac is off until 10:00 and its boot pulls) from launchd `com.seq.boss-brains-pull`,
