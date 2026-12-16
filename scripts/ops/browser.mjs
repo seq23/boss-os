@@ -150,6 +150,9 @@ export function hiddenWindow(name, { headed = false } = {}, agents = agentProfil
  * with these two flags left off). Other profiles were signed in under Playwright and keep its defaults. */
 export const REAL_KEYCHAIN = ["--use-mock-keychain", "--password-store=basic"];
 export function launchOptions(name, { headed = false, ...options } = {}, agents = agentProfiles()) {
+  // Which Playwright defaults are dropped is decided here and nowhere else: a caller's own list could drop
+  // --enable-automation (hiding that a robot drives the window) or, as `true`, every default at once.
+  if ("ignoreDefaultArgs" in options) throw new Error("NAMED STOP [DEFAULT_ARGS_FIXED] launchOptions alone decides which Playwright defaults are dropped (the real keychain for agent profiles); a caller never passes ignoreDefaultArgs");
   return {
     channel: "chrome",
     ...(agents.has(name) ? { ignoreDefaultArgs: REAL_KEYCHAIN } : {}),

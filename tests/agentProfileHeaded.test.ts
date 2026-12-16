@@ -17,6 +17,15 @@ describe("agent profiles never run headless", () => {
     expect(launchOptions("simone-web", {}).ignoreDefaultArgs).toEqual(["--use-mock-keychain", "--password-store=basic"]);
     expect(launchOptions("kdp", {}).ignoreDefaultArgs).toBeUndefined();
   });
+  it("no automation-hiding flag is ever dropped, and no caller can drop one", () => {
+    for (const name of ["simone-web", "noelle-web", "kdp"]) {
+      for (const headed of [false, true]) {
+        expect(launchOptions(name, { headed }).ignoreDefaultArgs ?? []).not.toContain("--enable-automation");
+      }
+    }
+    expect(() => launchOptions("simone-web", { ignoreDefaultArgs: ["--enable-automation"] })).toThrow(/DEFAULT_ARGS_FIXED/);
+    expect(() => launchOptions("kdp", { ignoreDefaultArgs: true })).toThrow(/DEFAULT_ARGS_FIXED/);
+  });
   it("extra options are kept", () => {
     expect(launchOptions("simone-web", { acceptDownloads: false }).acceptDownloads).toBe(false);
   });
