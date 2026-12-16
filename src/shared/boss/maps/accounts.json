@@ -755,7 +755,7 @@
       "vault_keys": [
         "OPENAI_API_KEY"
       ],
-      "used_by": "Codex is the default worker on your ChatGPT plan; the paid API is off (4 Nov 2026).",
+      "used_by": "Codex on your ChatGPT plan is a fallback after Claude for builds and fixes, never the default (16 Dec 2026); the paid API is off (4 Nov 2026).",
       "security": "not known yet",
       "login": "not known yet"
     },

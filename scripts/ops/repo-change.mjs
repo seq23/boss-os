@@ -12,8 +12,8 @@
  *   3. Claim ONE phase at a time (one live run per task, enforced by the Worker), pull the Drive
  *      package if there is one, read the target repo's RUNBOOK.md (BLOCK if there is none), compose
  *      the phase prompt from `repo-change-prompt.md`, and run a FRESH model on the engine the phase's
- *      role names in src/shared/boss/aiRoles.mjs (`runPhaseModel`; owner, 3 Nov 2026): build on Codex
- *      through `ai-run --role worker`, plan and land on `claude -p` with the phase's model and turn
+ *      role names in src/shared/boss/aiRoles.mjs (`runPhaseModel`; owner, 3 Nov 2026): build through
+ *      `ai-run --role worker` (Claude's plan seat first, 16 Dec 2026), plan and land on `claude -p` with the phase's model and turn
  *      cap, all under a hard wall-clock cap. Fresh context per phase.
  *   4. Read the JSON the phase wrote, email her (the plan and its asks; the DONE proof; a named
  *      stop), and report to the Worker with the email's id — the Worker refuses a report that
@@ -427,8 +427,9 @@ export function lastJsonObject(text) {
 /**
  * ONE PHASE, ON THE ENGINE ITS ROLE NAMES (owner, 3 Nov 2026). The role is read from
  * src/shared/boss/aiRoles.mjs (`repo_change.<phase>`), never decided here:
- *   worker (build)        → `ai-run --role worker` (Codex on her ChatGPT plan). A Codex limit comes back
- *                           as `codexLimit` and the phase WAITS for the reset; Claude is never called.
+ *   worker (build)        → `ai-run --role worker`: chains.json kind 2, Claude's plan seat first and Codex
+ *                           only later (her ruling 16 Dec 2026). A run that ends on a Codex limit comes back
+ *                           as `codexLimit` and the phase WAITS for the reset.
  *   brain (plan, land)    → Claude Code with the phase's named model and turn cap (`runClaude`).
  * `deps` is injected by the test (tests/aiRolesRunner.test.ts).
  */

@@ -429,6 +429,26 @@
    ]
   },
   {
+   "id": "coding-jobs-start-on-claude",
+   "checkpoint": "spend",
+   "short": "Coding jobs (builds, fixes, PR work) start on Claude's plan seat; Codex is only a later fallback, never the default.",
+   "rule": "Every coding job (a build, a fix, a repair or other PR work) starts on Claude's plan seat: kind 2 in chains.json puts claude_seat first, and no runner, script or setting starts a coding job on Codex or skips Claude to reach it. Codex stays only as a later fallback after Claude, and the capped Claude API stays last.",
+   "words": "claude can be before codex for builds (15 Dec 2026); make sure my code isnt set to make any coding jobs default to codex —idont want that anymore (16 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "src/shared/models/chains.json",
+     "marker": "no caller may start a coding job on Codex"
+    }
+   ],
+   "tests": [
+    {
+     "where": "tests/codingJobsStartOnClaude.test.ts",
+     "marker": "coding jobs start on Claude"
+    }
+   ]
+  },
+  {
    "id": "westpeek-on-westpeek-usage",
    "checkpoint": "spend",
    "short": "West Peek OS, Productions and Top Barz run on the West Peek account's token and key, never silently on hers.",

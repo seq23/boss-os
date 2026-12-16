@@ -121,11 +121,12 @@ case $LOCK_RC in
   *) say "NAMED STOP [LOCK_FAILED] cannot lock $LOCK"; exit 3 ;;
 esac
 
-# THE ENGINE IS ~/bin/ai-run IN THE ROLE src/shared/boss/aiRoles.mjs NAMES (owner, 3 Nov 2026: Codex
-# is the worker, Claude the brain). Missing → a named stop the next run retries (exit 13).
+# THE ENGINE IS ~/bin/ai-run IN THE ROLE src/shared/boss/aiRoles.mjs NAMES (owner, 3 Nov 2026; the worker
+# role starts on Claude since 15-16 Dec 2026). Missing → a named stop the next run retries (exit 13).
 AI_RUN="${AI_RUN_BIN:-$HOME/bin/ai-run}"
-# A ROUTINE CALLER (model plan draft 3, part A): scheduled, so a Codex limit waits for its reset instead of taking
-# her plan's other seats. search-readiness-fix.sh runs through this script too. A by-hand run may set 0.
+# A ROUTINE CALLER (model plan draft 3, part A): scheduled. Its wait for a Codex reset applies only when a plan
+# puts Codex before Claude, which kind 2 no longer does (16 Dec 2026). search-readiness-fix.sh runs through this
+# script too. A by-hand run may set 0.
 export AI_RUN_ROUTINE="${AI_RUN_ROUTINE:-1}"
 [ -x "$AI_RUN" ] || { say "NAMED STOP [AI_RUN_MISSING] $AI_RUN is not installed (seq-bin); the next run retries."; exit 13; }
 [ -f "$PROMPT_FILE" ] || { say "NAMED STOP [NO_PROMPT_FILE] $PROMPT_FILE"; exit 5; }
@@ -140,15 +141,14 @@ gh_ready; GH_RC=$?
 [ "$GH_RC" -eq 0 ] || exit "$GH_RC"
 
 # WHICH ENGINE DOES WHAT (owner, 3 Nov 2026), read from src/shared/boss/aiRoles.mjs — no choice here:
-#   site_audit.repair      the pass itself (crawl, edit, validate, PRs)            → worker (Codex)
+#   site_audit.repair      the pass itself (crawl, edit, validate, PRs)            → worker (kind 2: Claude first)
 #   site_audit.mail_digest reading the week's Ahrefs mail (claude.ai Gmail connector,
 #                          which Codex cannot reach), read-only, writing a digest  → brain (Claude)
 #                          ONLY while personal Gmail has no read-only grant: with one, the free reader
 #                          writes the digest (scripts/ops/ahrefs-digest.mjs) and this role is not used.
-# THE REPAIR WALKS HER MODEL PLAN'S WORKER CHAIN (her yes 4 Dec 2026, draft 3; the chain and its order live in
-# ~/bin/ai-run): Codex → Antigravity Gemini → Antigravity Claude → Claude on her plan. It is routine work
-# (AI_RUN_ROUTINE=1): with Codex back within a day and both Antigravity lanes spent, it waits for Codex rather
-# than use Claude. The capped Claude API credit is NOT used here (AI_RUN_NO_CREDIT=1). When every lane is out,
+# THE REPAIR WALKS HER MODEL PLAN'S WORKER CHAIN (chains.json kind 2, read by ~/bin/ai-run): Claude on her plan
+# first (her rulings 15 and 16 Dec 2026: no coding job goes to Codex by default), then Codex, then Antigravity.
+# The capped Claude API credit is NOT used here (AI_RUN_NO_CREDIT=1). When every lane is out,
 # ai-run ends on one named stop and this pass exits 13 (retried), never 0: see THE CHAIN'S LAST WORD below.
 # The mail digest stays on Claude alone (AI_RUN_NO_CREDIT=1 keeps a brain run Claude-only): only Claude reaches
 # the claude.ai Gmail connector, and a lane without it could only write an empty digest.

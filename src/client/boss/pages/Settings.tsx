@@ -805,15 +805,15 @@ function NoticeComposer({ onPosted }: { onPosted: () => void }) {
  * briefing is OpenAI first either way. The switch is read in one place (duties/seatOrder.ts).
  */
 function OpenAiFirst(_props: { onError: (e: unknown) => void }) {
-  // Superseded by her call of 3 Nov 2026 (src/shared/boss/aiRoles.mjs): Codex does the work, Claude
-  // plans and reviews, so there is no order left to switch.
+  // Superseded by her rulings of 15 and 16 Dec 2026 (src/shared/models/chains.json kind 2): coding jobs
+  // start on Claude; Codex is only a later fallback. There is no order left to switch.
   return (
     <>
       <p className="eyebrow">Which AI does the work</p>
       <div className="row" data-testid="openai-first">
         <div className="row-main">
-          <div className="row-title">Codex does the work; Claude plans and reviews</div>
-          <div className="row-sub">Your call, 3 November. When Codex is out of usage the work waits for it to reset; it never moves to Claude.</div>
+          <div className="row-title">Claude does builds and fixes first</div>
+          <div className="row-sub">Your call, 16 December: no coding job goes to Codex by default. Codex is used only as a later fallback when Claude's plan is out.</div>
         </div>
       </div>
     </>

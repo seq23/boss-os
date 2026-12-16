@@ -2,11 +2,13 @@
  * WHICH ENGINE DOES WHICH WORK — THE ONE MAP (owner, 3 Nov 2026: "after today we need to default
  * OpenAI and Claude just be the brains").
  *
- * From 4 Nov 2026 OpenAI Codex (the `codex` CLI on her ChatGPT plan; never the paid OpenAI API) does
- * the hands-on work of every Boss OS employee. Claude plans, decides, reviews and writes company
- * brains, and nothing else. Every runner that launches a model reads its role from HERE:
+ * CODING JOBS START ON CLAUDE (her rulings 15 Dec 2026, "claude can be before codex for builds", and
+ * 16 Dec 2026, "make sure my code isnt set to make any coding jobs default to codex —idont want that
+ * anymore"). The 3 Nov 2026 split (Codex the worker, Claude only the brain) is history: a role now only
+ * says which ai-run chain a job walks. Every runner that launches a model reads its role from HERE:
  *
- *   worker → `ai-run --role worker` (codex exec)      brain → `ai-run --role brain` (claude -p)
+ *   worker → `ai-run --role worker` (chains.json kind 2: Claude's plan seat first, Codex only later)
+ *   brain  → `ai-run --role brain`  (chains.json kind 1)
  *
  * A CODEX LIMIT NO LONGER WAITS (owner, 6 Nov 2026, replacing the 3 Nov rule): the work walks on to the
  * free tiers and the Claude seat (`afterCodexLimit` below). In the agent queue a Codex-limited job
@@ -47,7 +49,7 @@ export const AI_ROLES = Object.freeze({
   "mailbox_sweep": { role: BRAIN, why: "Reads her mailbox through the Gmail connector on the Claude seat, where the connector is available." },
 
   // ── The agent queue (com.seq.boss-agent*): duties parked for her Mac's seats ──────────────────
-  "agent_queue.default": { role: WORKER, why: "An employee's duty run is hands-on work: Codex's seat goes first on every ladder that has it." },
+  "agent_queue.default": { role: WORKER, why: "An employee's duty run is hands-on work. Its seat order is the job class's row of ROUTE_TABLE below: repairs and repo changes are HARD (Claude's seat first)." },
   "agent_queue.chrome_job": { role: BRAIN, why: "Runs in her Chrome through Claude in Chrome; Codex has no browser (1 Nov 2026)." },
 
   // ── The weekly AI answers read (duty_ai_visibility → scripts/ops/ai-visibility.sh) ─────────────

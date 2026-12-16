@@ -32,6 +32,9 @@ else, in every system, uses kinds 1–5 with no masking.
 
 ## Rules a reader keeps
 
+- **Coding jobs start on Claude** (her rulings 15 and 16 Dec 2026: "make sure my code isnt set to make any coding jobs
+  default to codex"). Kind 2 (builds, fixes, PR work) puts `claude_seat` first; Codex is only a later fallback, and no
+  caller may start a coding job on Codex (`tests/codingJobsStartOnClaude.test.ts`).
 - An unknown kind is refused, never read on another kind's order.
 - Every lane that fails or is skipped logs one line: lane, reason, next lane.
 - **The Claude API is the last resort** (her ruling 11 Dec 2026: "claude api credit should be a last resort when

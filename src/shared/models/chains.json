@@ -62,7 +62,7 @@
     },
     "2": {
       "name": "hard_internal", "label": "Hard but internal: builds, fixes, plans, reviews, brain writes",
-      "why": "Her ruling 15 Dec 2026: \"claude can be before codex for builds\". Claude's plan seat runs anywhere (off the Mac with its OAuth token), so a build no longer waits for her Mac to start; Codex and Antigravity, which sign in only on her Mac, follow it. The capped Claude API stays last, and a review still comes from another company than the builder.",
+      "why": "Her ruling 15 Dec 2026: \"claude can be before codex for builds\", made firm 16 Dec 2026: \"make sure my code isnt set to make any coding jobs default to codex —idont want that anymore\": Claude's plan seat stays first, and no caller may start a coding job on Codex. Claude's plan seat runs anywhere (off the Mac with its OAuth token), so a build no longer waits for her Mac to start; Codex and Antigravity, which sign in only on her Mac, follow it. The capped Claude API stays last, and a review still comes from another company than the builder.",
       "order": [
         { "lane": "claude_seat", "model": "sonnet" },
         { "lane": "codex_seat" },

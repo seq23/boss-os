@@ -1336,7 +1336,7 @@ corrects the same thing twice. Rules: `src/shared/boss/rewriteReasons/reasons.mj
    brokerage, the fund, WKYS or Time-2-Read, or when its business is unknown; decided by where it came from, never its
    words. In a prompt it sits inside a confidential span (cut at `routeCompletion`, `dispatchRunForTask` and
    `/backends/claim`) and is left out entirely unless the run is for her Claude seat (Simone: her Mac's run only). On the Mac, Danielle's
-   build (Codex), a plan handed to Codex, and Simone's lanes after her Claude seat get the prompt with those lines cut.
+   build (ai-run's worker chain, which may end on Codex), a plan handed to Codex, and Simone's lanes after her Claude seat get the prompt with those lines cut.
 4. **Not kept**: her edit of an LP draft in Gmail. Those drafts are fixed templates written in code, so no prompt would
    read the reason.
 
