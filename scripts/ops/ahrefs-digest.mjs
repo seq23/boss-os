@@ -5,7 +5,8 @@
  * Ahrefs sends its Site Audit mail to her personal Gmail only: a read-only probe of every business mailbox the
  * service account reads (westpeek.ventures, time-2-read.com, spry.vc) found no Ahrefs mail in 60 days, and no
  * Ahrefs API key exists. So this reads personal Gmail through the same direct read-only grant Toni uses
- * (`TONI_GMAIL_*`, toni-mail.mjs `personalToken`), and each message is read by `readAnyModel` (every lane, scripts/ops/lib/any-model.mjs) as Danielle.
+ * (`TONI_GMAIL_*`, toni-mail.mjs `personalToken`), and each message is read by `readAnyModel` (scripts/ops/lib/any-model.mjs) as
+ * Danielle, `private`: a whole mail body never reaches a free lane (rule private-data-routes, her ruling 16 Dec 2026).
  * Code lists the mail, counts it and writes the digest; the model only reads what one email says.
  *
  *   npm run --silent vault:run -- node scripts/ops/ahrefs-digest.mjs --out <path>
@@ -118,8 +119,9 @@ export async function buildAhrefsDigest({
       messages += 1;
       const subject = String(message.headers?.subject ?? "").replace(/[\r\n]+/g, " ").slice(0, 160);
       const date = dayOf(message.internalDate);
+      // A whole message body from her personal Gmail: never a free lane (rule private-data-routes, 16 Dec 2026).
       const result = await read({
-        worker: "danielle", instruction: INSTRUCTION, maxOutputTokens: 2048, json: SCHEMA,
+        worker: "danielle", private: true, instruction: INSTRUCTION, maxOutputTokens: 2048, json: SCHEMA,
         source: JSON.stringify({ from: message.headers?.from ?? "", subject, date, body: message.body }),
         accept: (text) => parseAhrefsEmail(text) !== null,
       }, env);

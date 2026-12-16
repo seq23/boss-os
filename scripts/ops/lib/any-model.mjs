@@ -25,8 +25,10 @@
  * lane agreed; a lane that disagrees turns the read "uncertain" (it never goes out); when no other-company lane
  * gives a verdict (off the Mac, all down, an unreadable reply) the answer comes back `checked: "unchecked"`.
  *
- * `private: true` (WKYS customer text) skips every free lane in any kind, fail closed; everything else may use them
- * (her ruling 14 Dec 2026: "free models are fine for all Boss OS work").
+ * `private: true` skips every free lane in any kind, fail closed: her mail's full text, a mail thread, her calendar's
+ * event details and her chat text (her ruling 16 Dec 2026: "No, keep them off"), and WKYS customer text. A sender,
+ * subject and short preview may still go to a free lane to sort it ("Yes, previews are fine"), as may everything else
+ * (rule private-data-routes, which narrowed her 14 Dec 2026 "free models are fine for all Boss OS work").
  * `onlyLanes: [...]` keeps the walk to those lanes.
  * The capped API is the last step of every kind, and a run that could not try a Mac lane (off the Mac) never reaches it:
  * NAMED STOP [MAC_LANES_FIRST] (her ruling 11 Dec 2026, chains.mjs).
@@ -50,10 +52,10 @@ const LANE_TIMEOUT_MS = 180_000;
 /** agy's own print limit; the spawn is killed 15 s after it, so agy can never hang a run. */
 export const AGY_PRINT_TIMEOUT_S = 150;
 /**
- * A private Open Loops row: read like a first read (Claude first, the capped API last). Nothing in Boss OS is kept off a
- * lane for privacy (her ruling 14 Dec 2026: "nothing in boss os is so private that i need a mask for a free model").
+ * A private read (a private Open Loops row): the first_read order (Claude first, the capped API last) with every free
+ * lane skipped (rule private-data-routes; her ruling 16 Dec 2026 keeps her mail, calendar and chat off free models).
  */
-export const PRIVATE_TEXT_READ = Object.freeze({ kind: "first_read" });
+export const PRIVATE_TEXT_READ = Object.freeze({ kind: "first_read", private: true });
 
 /** An argv-borne prompt past this is skipped by name (macOS ARG_MAX is 1 MB). */
 const AGY_MAX_PROMPT = 400_000;
@@ -288,10 +290,11 @@ export async function readAnyModel(input, credentials = process.env, recordRead,
     const key = `${step.lane}:${step.modelId ?? ""}`;
     const skip = (reason) => { log(step.lane, `skipped (${reason})`, next); return null; };
     if (inp.webSearch && step.lane !== "gemini_free") return null;
-    // WKYS CUSTOMER TEXT NEVER REACHES A FREE LANE (Noelle's private flag: a source a paying customer wrote). Kept by the
-    // legal call of 14 Dec 2026 when her ruling opened every other Boss OS read to the free lanes: customers' text
-    // is not hers to send to a lane that may train on it.
-    if (inp.private && FREE_LANES.includes(step.lane)) return skip("private customer text never goes to a free lane");
+    // PRIVATE TEXT NEVER REACHES A FREE LANE (rule private-data-routes). Her mail's full text, a thread, her calendar's
+    // event details and her chat text (her ruling 16 Dec 2026: "No, keep them off"), and WKYS customer text (the legal
+    // call of 14 Dec 2026): a free lane may train on what it reads. A sender, subject and short preview sent to sort
+    // mail is not private ("Yes, previews are fine"). The caller sets the flag; this skip is the one enforcement.
+    if (inp.private && FREE_LANES.includes(step.lane)) return skip("private text never goes to a free lane");
     if (inp.onlyLanes && !inp.onlyLanes.includes(step.lane)) return skip("not a lane this read may use");
     if (MAC_ONLY.has(step.lane) && !ctx.mac) { unreached = true; return skip("off the Mac"); }
     if (step.lane === API_LANE && unreached) { apiHeld = true; return skip(MAC_LANES_FIRST_WHY); }

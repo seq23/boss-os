@@ -5,6 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { CHAINS, agentsChain, chainFor } from "../src/shared/models/chains.mjs";
+import { FREE_LANES } from "../src/worker/boss/router/freeModel";
 import { agyStop, runSimone, simoneLanes } from "../scripts/ops/simone.mjs";
 // @ts-expect-error plain .mjs
 import { LANE_AGENTS, herRoots, laneAgent } from "../scripts/ops/lib/noelle-lane.mjs";
@@ -42,10 +43,11 @@ describe("Simone walks the order", () => {
     return { api, calls };
   };
 
-  it("her lanes are the whole agents order, the Claude API last, none skipped", () => {
+  it("her lanes are the agents order's plan lanes, the Claude API last, and never a free lane (her words: rule private-data-routes)", () => {
     const log = vi.fn();
     const lanes = simoneLanes((lane, model) => async () => ({ log: `${lane}:${model}`, successful: false, stop: null }), log);
-    expect(lanes.map((l) => l.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "gemini_free", "workers_ai_cf2", "openrouter_free", "claude_api"]);
+    expect(lanes.map((l) => l.lane)).toEqual(["claude_seat", "agy_claude", "agy_gemini", "codex_seat", "claude_api"]);
+    expect(lanes.map((l) => l.lane).filter((l) => (FREE_LANES as readonly string[]).includes(l))).toEqual([]);
     expect(log).not.toHaveBeenCalled();
   });
 

@@ -33,7 +33,7 @@
  * file, and `validate:gmail` (DRAFT_WRITERS) fails the build if one appears. Sending happens only
  * when she taps "Send as is" (src/worker/boss/routes/lpTap.ts), which sends this very draft.
  *
- * The worker model reads the complete reply thread and decides whether it needs an answer.
+ * A model reads the complete reply thread, privately (never a free lane), and decides whether it needs an answer.
  * Draft text still comes from fixed templates and the console prints counts only.
  */
 import crypto from "node:crypto";
@@ -49,6 +49,7 @@ import { herBusyAndZone } from "./lp-calendar.mjs";
 import { CENTRAL, instantAt } from "../../src/shared/boss/schedule/clock.mjs";
 import { replyAllRecipients } from "../../src/shared/boss/mail/replyNeed.mjs";
 import { classifyReply } from "../../src/worker/boss/outreach/classify.ts";
+import { readAnyModel } from "./lib/any-model.mjs";
 import { lpReplyThread } from "./lp-positive.mjs";
 import { encodeSubject, replySubject, repairMojibake } from "../../src/shared/boss/mail/subject.mjs";
 
@@ -118,14 +119,20 @@ export function draftBody({ name, bucket, slots }) {
 
 export const hashOf = (s) => crypto.createHash("sha256").update(String(s)).digest("hex").slice(0, 16);
 
+/**
+ * The reply's whole thread is full mail text: it is read on her plan lanes, the capped API last, never a free lane
+ * (rule private-data-routes, her ruling 16 Dec 2026).
+ */
+export const privateRead = (input, env, deps) => readAnyModel({ ...input, private: true }, env, undefined, deps);
+
 /** Use the full thread and the selected inbox message to decide whether to show a draft. */
-async function lpReplyDecision(th, token) {
+async function lpReplyDecision(th, token, reader = privateRead) {
   if (!th?.threadId || !th.id) return { status: "unavailable" };
   try {
     const thread = await lpReplyThread(th.threadId, token);
     const target = thread.find(({ id }) => id === th.id);
     if (!target) return { status: "unavailable" };
-    const result = await classifyReply(target, thread, process.env);
+    const result = await classifyReply(target, thread, process.env, reader);
     if (result.status !== "ok") return result;
     const { meaning } = result;
     const kind = ["auto_reply", "unsubscribe", "complaint"].includes(meaning.classification) ? meaning.classification : meaning.replyNeed;
@@ -306,7 +313,7 @@ async function againDraft(draftTok, state, p, th, now, plan) {
  * `where` is Boss OS's "where I am until" (`away_city`, `away_until`); `offered` maps an address to
  * the times her last reply offered (D1's `offered_slots`), for a Mac whose state file is fresh.
  */
-export async function followUps(people, { now = Date.now(), skipped = new Set(), where = null, offered = {}, calls = new Map(), unread = new Set() } = {}) {
+export async function followUps(people, { now = Date.now(), skipped = new Set(), where = null, offered = {}, calls = new Map(), unread = new Set(), reader = privateRead } = {}) {
   const creds = JSON.parse(process.env.GSC_SERVICE_ACCOUNT_JSON ?? "null");
   if (!creds) throw new Error("NAMED STOP [NO_SERVICE_ACCOUNT] GSC_SERVICE_ACCOUNT_JSON is not in the vault run");
   const read = await token(creds, READ_SCOPE);
@@ -326,7 +333,7 @@ export async function followUps(people, { now = Date.now(), skipped = new Set(),
   const counts = { sent: 0, replied_again: 0, scheduled: 0, skipped: 0, drafted: 0, not_answered: 0, made: 0, refreshed: 0, kept: 0 };
   let allowanceExhausted = false;
   async function decide(th) {
-    const result = allowanceExhausted ? { status: "allowance-exhausted" } : await lpReplyDecision(th, read);
+    const result = allowanceExhausted ? { status: "allowance-exhausted" } : await lpReplyDecision(th, read, reader);
     if (result.status === "allowance-exhausted") allowanceExhausted = true;
     if (result.status !== "ok") counts.unread = (counts.unread ?? 0) + 1;
     return result;

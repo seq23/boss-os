@@ -475,9 +475,19 @@
   {
    "id": "private-data-routes",
    "checkpoint": "spend",
-   "short": "Free models are fine for all Boss OS work, nothing masked; only children's text, WKYS customer text and West Peek OS real LP data stay off free or training routes; routers fail closed.",
-   "rule": "Free models are fine for all Boss OS work and nothing in Boss OS is masked (her ruling 14 Dec 2026: \"nothing in boss os is so private that i need a mask for a free model. free models are fine for all Boss OS work\"). Kept by the counsel panel's legal call: children's text and WKYS paying-customer text never go to free or training model routes, and West Peek OS real LP data (wpos_lp) stays inside West Peek OS; routers fail closed. No LP-specific privacy builds until West Peek has real LPs (her ruling 10 Dec 2026).",
+   "short": "Free models may sort her mail by sender, subject and a short preview (her words 16 Dec 2026: \"Yes, previews are fine\") but never read her mail's full text, a thread, her calendar's details or her chat (\"No, keep them off\"), and children's text, WKYS customer text and West Peek OS real LP data stay off free or training routes too, with every router failing closed.",
+   "rule": "Her mail, calendar and chat never reach a free model (FREE_LANES: gemini_free, workers_ai_cf2, workers_ai_main, openrouter_free). Asked \"Should free models be allowed to read your calendar, mail and chat in Boss OS?\" she answered \"No, keep them off\"; asked \"Should free models still sort mail by sender, subject and a short preview?\" she answered \"Yes, previews are fine\" (16 Dec 2026). So a free lane may read a mail's sender, subject and a short preview (Gmail's snippet, about 240 characters; the invitations sorter's subject and first 800 characters) to sort it; a whole message body, a mail thread, calendar event details and chat text go only to the plan lanes, the capped Claude API last: the caller sets `private: true` and any-model skips every free lane (the Worker's first read skips them by name). Everything else in Boss OS may still use the free models, unmasked: this narrowed her ruling of 14 Dec 2026 (\"nothing in boss os is so private that i need a mask for a free model. free models are fine for all Boss OS work\"). Kept by the counsel panel's legal call: children's text and WKYS paying-customer text never go to free or training model routes, and West Peek OS real LP data (wpos_lp) stays inside West Peek OS; routers fail closed. No LP-specific privacy builds until West Peek has real LPs (her ruling 10 Dec 2026).",
    "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/ops/lib/any-model.mjs",
+     "marker": "if (inp.private && FREE_LANES.includes(step.lane))"
+    },
+    {
+     "by": "code",
+     "where": "src/worker/boss/intake/firstRead.ts",
+     "marker": "if (free && opts.preview !== true)"
+    },
     {
      "by": "code",
      "where": "src/shared/models/chains.json",
@@ -491,8 +501,8 @@
   {
    "id": "agents-model-order",
    "checkpoint": "spend",
-   "short": "Every full agent (Simone, Noelle, Wren, Walker) runs Claude, then agy, then Codex, then the free lanes (Cloudflare, OpenRouter, Gemini free), never the capped API; failovers are logged; no capable lane = stop and wait.",
-   "rule": "The full agents run Claude first, Antigravity (agy) second, Codex third, then the free text lanes (Workers AI, OpenRouter, Gemini free), which answer from the text alone: one order, the `agents` kind in chains.json (Simone, Noelle) and West Peek OS's chief_session (Wren, Walker), both shown on the model plan page; never the capped Claude API; nothing in Boss OS is skipped or masked for privacy (her ruling 14 Dec 2026); every failover is a logged named event; when no lane can do the job it stops under a named stop and waits for a capable model, never a weaker substitute or a made-up result.",
+   "short": "Every full agent (Simone, Noelle, Wren, Walker) runs Claude, then agy, then Codex, then the free lanes (Cloudflare, OpenRouter, Gemini free; never Simone, whose input is her own mail and chat), never the capped API; failovers are logged; no capable lane = stop and wait.",
+   "rule": "The full agents run Claude first, Antigravity (agy) second, Codex third, then the free text lanes (Workers AI, OpenRouter, Gemini free), which answer from the text alone: one order, the `agents` kind in chains.json (Simone, Noelle) and West Peek OS's chief_session (Wren, Walker), both shown on the model plan page; never the capped Claude API; Simone skips the free lanes because she is handed her own mail and chat words, which never reach a free model (private-data-routes, her ruling 16 Dec 2026: \"No, keep them off\"), and nothing else is skipped or masked for privacy; every failover is a logged named event; when no lane can do the job it stops under a named stop and waits for a capable model, never a weaker substitute or a made-up result.",
    "words": "fix the browser shit show and now they should have claude first , agy second and codex 3rd (9 Dec 2026); i want all the models claude agy cdx cloudflare and openrouter to be able to do things from simone / noelle walker wren and any full agent should also get the same treatment (14 Dec 2026); if no model can do the job i guess we have no choice but to stop and wait until a capable model is available (14 Dec 2026)",
    "enforce": [
     {
