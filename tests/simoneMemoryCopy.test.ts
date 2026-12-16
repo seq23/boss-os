@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,6 +67,25 @@ describe("Simone's memory copy (16 Dec 2026: the original stays on the Mac, a co
     expect(puts).toEqual([]);
     expect(again.every((l: string) => /unchanged/.test(l))).toBe(true);
     expect(snapshot(home)).toEqual(before);
+  });
+
+  it("posts an empty copy once a copied folder empties, and nothing for a folder that is not there", async () => {
+    const home = mkdtempSync(join(tmpdir(), "simone-empty-"));
+    mkdirSync(join(home, "Work/tasks"), { recursive: true });
+    writeFileSync(join(home, "Work/tasks/pr-watch.md"), "Watch the PRs.\n");
+    const puts: any[] = [];
+    const api = async (_m: string, _p: string, body: any) => { puts.push(body); return {}; };
+    const stampFile = join(home, ".boss-os/stamp.json");
+    await pushMemoryCopy(api, { home, stampFile });
+    expect(puts.map((b) => b.group)).toEqual(["tasks"]);
+    rmSync(join(home, "Work/tasks/pr-watch.md"));
+    puts.length = 0;
+    await pushMemoryCopy(api, { home, stampFile });
+    expect(puts).toEqual([{ group: "tasks", source: "mac", files: [], left_out: [] }]);
+    puts.length = 0;
+    rmSync(join(home, "Work/tasks"), { recursive: true });
+    await pushMemoryCopy(api, { home, stampFile });
+    expect(puts).toEqual([]);
   });
 
   it("writes a run's copy only into its own folder, never over a file that is there, never outside it", async () => {

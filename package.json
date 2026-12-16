@@ -123,6 +123,7 @@
     "gmail:grant": "node scripts/vault/vault.mjs run -- node scripts/ops/gmail-grant.mjs",
     "gmail:key": "node scripts/vault/vault.mjs run -- node scripts/ops/gmail-key.mjs",
     "gmail:grant-tidy": "node scripts/vault/vault.mjs run -- node scripts/ops/gmail-grant-tidy.mjs",
+    "drive:grant": "node scripts/vault/vault.mjs run -- node scripts/ops/drive-grant.mjs",
     "inbox-tidy": "node scripts/vault/vault.mjs run -- node scripts/ops/inbox-tidy.mjs",
     "business-loops": "node scripts/vault/vault.mjs run -- node scripts/ops/business-loops.mjs",
     "business-loop:wkys": "node scripts/ops/business-loop-wkys.mjs",
