@@ -18,7 +18,7 @@ GENERATED from boss-os `src/shared/boss/rules.json` by `npm run rules:render` (h
 - **lawyer-pov**: The coordinator's hand review of a PR carries a LAWYER POV beside the expert and customer reads — always acting as her own personal counsel on a final legal pass to minimize her liability caps, financial exposure, and litigation/court risk. Constance, General Counsel, owns the legal read: it uses her counsel-panel card (expert-pov legal-counsel-panel), personal counsel last.
 - **brand-first**: Brand before any surface: no page, app screen, listing or account without an approved Brand note; none: the brand skill first.
 - **small-jobs-myself**: Small mechanical changes (a map flag, a config line, a few-line fix, a brain or Open Loops edit) I do myself in a worktree and land on green; agents only for multi-file work.
-- Checked by code at this point (~/bin/brief-gate.mjs (PreToolUse Agent)): **brief-her-words**, **brief-expert-pov**, **brief-customer-pov**, **brief-entails**, **brief-scope-review-class**, **builder-agent-only**.
+- Checked by code at this point (~/bin/brief-gate.mjs (PreToolUse Agent)): **brief-her-words**, **brief-expert-pov**, **brief-customer-pov**, **brief-entails**, **brief-one-try**, **brief-scope-review-class**, **builder-agent-only**.
 
 ## Before money is spent
 - **agents-never-pay**: Agents never spend money or enter a card: prepare to checkout; she or Scooter pays. Stripe stays TEST except the WKYS live switch.
