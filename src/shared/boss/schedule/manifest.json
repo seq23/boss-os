@@ -3781,7 +3781,7 @@
     {
       "id": "errand-reminders",
       "name": "Errand reminders",
-      "what": "Asks if you still want to go, 28 hours before a booking.",
+      "what": "Asks if you still want to go, 28 hours before a booking, and tells you once when your Mac has not checked in for three hours.",
       "business": "personal",
       "brand": "Boss OS",
       "system": "github",
@@ -3807,7 +3807,7 @@
       },
       "output": {
         "floor": 0,
-        "reason": "Sends only when a booking is 28 hours away."
+        "reason": "Sends only when a booking is 28 hours away or your Mac has gone quiet."
       }
     },
     {

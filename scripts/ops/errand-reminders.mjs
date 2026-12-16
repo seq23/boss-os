@@ -38,8 +38,11 @@ async function main() {
   failed.push(...followups.failed);
   const gov = await govOutbox(api);
   failed.push(...gov.failed);
+  // Her Mac gone quiet (16 Dec 2026): said from the cloud, because the Mac's own drain is what stopped.
+  const quiet = await macQuietReminder(api);
+  if (quiet.failed) failed.push(quiet.failed);
   if (failed.length) { console.error(`NAMED STOP [REMINDER_NOT_SENT] ${failed.join(", ")}`); process.exit(1); }
-  console.log(`${sent ? `ERRAND-REMINDERS: ${sent} reminder(s) sent.` : "ERRAND-REMINDERS: checked; no booking is 28 hours away."} ${ancestral.line} ${practice.line} ${hicks.line} ${followups.line} ${gov.line}`);
+  console.log(`${sent ? `ERRAND-REMINDERS: ${sent} reminder(s) sent.` : "ERRAND-REMINDERS: checked; no booking is 28 hours away."} ${ancestral.line} ${practice.line} ${hicks.line} ${followups.line} ${gov.line} ${quiet.line}`);
 }
 
 /** The ancestral hour's reminder, in the owner layout (7 Nov 2026): a Note with one tap. Pure. */
@@ -67,6 +70,34 @@ export async function ancestralReminder(api, fetchImpl = fetch, senders = sender
   if (!res.ok) return { line: "Ancestral hour: reminder NOT sent.", failed: `ancestral-hour ${r.day} (${res.status ?? res.error ?? "refused"})`, sent: false };
   await api.post(`/spirit/ancestral-hour/reminder/${r.day}/sent`);
   return { line: `Ancestral hour: reminder sent for ${r.day}.`, sent: true };
+}
+
+/** The quiet-Mac email in the owner layout: an alarm (C) from Kendra, Systems, with the one thing to do. Pure. */
+export function macQuietMail(notice) {
+  return {
+    to: OWNER_TO, subject: notice.subject, layout: { happened: notice.broke, details: [], decide: notice.decide ?? [] },
+    owner: { layout: "alarm", why: notice.why, act: notice.act, broke: notice.broke, lost: notice.lost, doing: notice.doing, happenedLabel: "What broke:" },
+  };
+}
+
+/**
+ * HER MAC HAS GONE QUIET (owner, 16 Dec 2026). Boss OS decides (src/shared/boss/backends/macQuiet.mjs: three of
+ * the Mac's polling hours with no check-in, once per quiet spell) and this sends it from Kendra to her only,
+ * then reports the spell sent. A route the Worker does not serve yet is a named line the next run retries.
+ */
+export async function macQuietReminder(api, fetchImpl = fetch, senders = sendersFor) {
+  let r;
+  try { r = await api.post("/backends/mac-quiet/notice"); } catch (e) {
+    const why = String(e?.message ?? e);
+    if (/→ 404\b/.test(why)) return { line: "NAMED STOP [MAC_QUIET_ROUTE_NOT_LIVE] Boss OS does not serve the quiet-Mac check yet (deploy pending); the next run retries.", sent: false };
+    return { line: "Mac check-in: NOT checked.", failed: `mac-quiet notice (${why.slice(0, 120)})`, sent: false };
+  }
+  if (!r?.due) return { line: `Mac check-in: no email due (${r?.reason ?? "no answer"}).`, sent: false };
+  const [kendra] = senders("Kendra");
+  const res = await postEmployeeMail(kendra, employeeMail(kendra, macQuietMail(r.notice)), fetchImpl);
+  if (!res.ok) return { line: "Mac check-in: quiet-Mac email NOT sent.", failed: `mac-quiet ${r.spell} (${res.status ?? res.error ?? "refused"})`, sent: false };
+  await api.post(`/backends/mac-quiet/${r.spell}/sent`);
+  return { line: "Mac check-in: quiet-Mac email sent to you.", sent: true };
 }
 
 /**
