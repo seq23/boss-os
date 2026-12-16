@@ -1,7 +1,7 @@
 /**
  * AGENTS NEVER SPEND MONEY (owner, 22 Oct 2026).
  *
- * Reads the rule where it is written (CLAUDE.md, docs/SERVICE_RULES.md) and proves the code that
+ * Reads the rule where it is written (docs/boss/FEATURE_RULES.md, docs/SERVICE_RULES.md) and proves the code that
  * enforces it: the executor record refuses a spend step for every seat, no seat holds `owner_spend`,
  * and the sentence is in the one block every employee run carries. A specification no code reads is
  * a wish; this is the code that reads it.

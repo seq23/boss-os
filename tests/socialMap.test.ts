@@ -4,7 +4,7 @@
  *
  * src/shared/boss/socialMap/manifest.json is what ☰ More → Social Map renders. This holds it to what
  * CI can see: this repo's own posting files, the Schedule's posting jobs, the sites.json groups, the
- * page's import and CLAUDE.md's section. `npm run social-map:check` does the rest on her Mac (every
+ * page's import and FEATURE_RULES.md's section. `npm run social-map:check` does the rest on her Mac (every
  * site's entity.json sameAs, every repo's posting code, every URL, every live_auto job's last run).
  * Every rule is proven negatively: break the input, watch it fail.
  */
@@ -174,12 +174,12 @@ describe("the Social Map covers every account and posting job", () => {
     expect(m.rows.filter((r) => r.business !== "brokerage" && /spry\.vc/i.test(r.account_email ?? ""))).toEqual([]);
   });
 
-  it("the page renders the one manifest, sits in ☰ More, and CLAUDE.md's section names every piece", () => {
+  it("the page renders the one manifest, sits in ☰ More, and FEATURE_RULES.md's section names every piece", () => {
     const page = readFileSync(path.join(ROOT, "src/client/boss/pages/SocialMap.tsx"), "utf8");
     expect(page).toMatch(/import manifest from "@shared\/boss\/socialMap\/manifest\.json"/);
     const shell = readFileSync(path.join(ROOT, "src/client/boss/components/Shell.tsx"), "utf8");
     expect(shell).toMatch(/label: "Maps", tabs: \[[^\n]*"emails", "social", "schedule"/);
-    const doc = readFileSync(path.join(ROOT, "CLAUDE.md"), "utf8");
+    const doc = readFileSync(path.join(ROOT, "docs/boss/FEATURE_RULES.md"), "utf8");
     const sec = /^## The Social Map[^\n]*\n([\s\S]*?)(?=^## )/m.exec(doc)?.[1] ?? "";
     expect(sec.length).toBeGreaterThan(200);
     for (const piece of ["src/shared/boss/socialMap/manifest.json", "src/client/boss/pages/SocialMap.tsx", "/?tab=social", "tests/socialMap.test.ts",

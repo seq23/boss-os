@@ -4,7 +4,7 @@
  *
  * The rules, pure, shared by the Worker (src/worker/boss/outreach/groups.ts, the send path) and the
  * Mac job (scripts/ops/t2r-groups.mjs, research, NeverBounce and the codes). Pinned by
- * tests/t2rGroups.test.ts and tests/boss/t2rGroups.test.ts, which read the CLAUDE.md section.
+ * tests/t2rGroups.test.ts and tests/boss/t2rGroups.test.ts, which read the docs/boss/FEATURE_RULES.md section.
  *
  *   · Tiers are DATA (`t2r_group_tiers`, migration 0324). Tier 3 — schools and districts — is off
  *     until the setting flips, because Phase 8 (teacher dashboard, rosters, privacy agreements,

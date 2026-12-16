@@ -1,6 +1,6 @@
 /**
  * BRAINS — the shared definition, the morning email's two pieces, and the local copy. Pinned against
- * the "Brains" section of CLAUDE.md, which this file reads. Synthetic data only.
+ * the "Brains" section of docs/boss/FEATURE_RULES.md, which this file reads. Synthetic data only.
  */
 import { describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -10,10 +10,10 @@ import * as B from "../src/shared/boss/brains/brain.mjs";
 import { brainsSectionFor, scoreboardSectionFor, buildDay } from "../scripts/ops/your-day.mjs";
 import { pull, header } from "../scripts/brains/pull.mjs";
 
-const claude = readFileSync(join(__dirname, "..", "CLAUDE.md"), "utf8");
+const claude = readFileSync(join(__dirname, "..", "docs/boss/FEATURE_RULES.md"), "utf8");
 const section = claude.slice(claude.indexOf("## Brains: one document per business, read first")).replace(/\s+/g, " ");
 
-describe("the rules in CLAUDE.md are the rules in code", () => {
+describe("the rules in FEATURE_RULES.md are the rules in code", () => {
   it("names every brain slug and every section, in order", () => {
     expect(section.length).toBeGreaterThan(200);
     for (const slug of B.BRAIN_SLUGS) expect(section).toContain(`\`${slug}\``);

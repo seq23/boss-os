@@ -1,6 +1,6 @@
 /**
  * TIME-2-READ GROUPS & INSTITUTIONS (owner, 31 Oct 2026): the pure rules, the Mac job and the
- * Monday line, read against the "Time-2-Read groups" section of CLAUDE.md. Synthetic data only.
+ * Monday line, read against the "Time-2-Read groups" section of docs/boss/FEATURE_RULES.md. Synthetic data only.
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,13 +17,13 @@ import { t2rGroupsSectionFor } from "../scripts/ops/your-day.mjs";
 import { BUSINESSES, businessByKey } from "../src/worker/boss/outreach/catalog";
 
 const root = join(__dirname, "..");
-const claude = readFileSync(join(root, "CLAUDE.md"), "utf8");
+const claude = readFileSync(join(root, "docs/boss/FEATURE_RULES.md"), "utf8");
 const section = claude.slice(claude.indexOf("## Time-2-Read groups & institutions"));
 const MONDAY = Date.parse("2026-11-02T13:00:00Z");
 const TUESDAY = Date.parse("2026-11-03T14:00:00Z");
 const SATURDAY = Date.parse("2026-11-07T14:00:00Z");
 
-describe("the rules in CLAUDE.md are the rules in code", () => {
+describe("the rules in FEATURE_RULES.md are the rules in code", () => {
   it("names every rule's home, and the numbers match", () => {
     expect(section).toContain("## Time-2-Read groups & institutions");
     for (const name of ["rules.mjs", "groups.ts", "t2r-groups.mjs", "duty_t2r_groups", "t2r_group_tiers", "groupSendGate",

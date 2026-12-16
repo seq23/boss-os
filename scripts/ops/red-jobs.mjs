@@ -83,7 +83,7 @@ const nameOf = (label) => {
 
 /**
  * The sentence the job wrote for a person after its NAMED STOP code, without the code, a clock stamp or a file
- * path (her email carries no code words: CLAUDE.md "Emails to her" rule 2). Empty when the job wrote none. Pure.
+ * path (her email carries no code words: docs/boss/FEATURE_RULES.md "Emails to her" rule 2). Empty when the job wrote none. Pure.
  */
 export function stopSentence(line) {
   return String(line ?? "")

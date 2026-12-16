@@ -52,7 +52,7 @@ export const CAPABILITIES = Object.freeze(["owner_account_web", "owner_chrome", 
  * capability `owner_spend` exists so the rule has a name, and it is held by NO seat in
  * SEAT_EXECUTORS: `checkAssignment` refuses it for everyone, and `validate:work-reaches-executor`
  * fails the build if any seat is ever given it. The same sentence reaches every employee run as R32
- * in `src/shared/boss/service/practices.mjs` (docs/SERVICE_RULES.md), and the root CLAUDE.md
+ * in `src/shared/boss/service/practices.mjs` (docs/SERVICE_RULES.md), and docs/boss/FEATURE_RULES.md
  * carries it; `tests/agentsNeverSpend.test.ts` reads all three.
  */
 export const NEVER_SPEND_RULE =

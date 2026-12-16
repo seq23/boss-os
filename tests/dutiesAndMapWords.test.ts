@@ -271,7 +271,7 @@ describe("the Email Map's words", () => {
     const morning = EMAIL_MAP.rows.find((r) => r.id === "simone-your-day")!;
     expect(morning.what).toMatch(/three headlines/);
     expect(morning.what).not.toMatch(/five/);
-    expect(readFileSync("CLAUDE.md", "utf8")).toMatch(/three one-line headlines/);
+    expect(readFileSync("docs/boss/FEATURE_RULES.md", "utf8")).toMatch(/three one-line headlines/);
   });
 
   it("a switched-off email says it sends nothing, never 'From No one · to No one'", () => {

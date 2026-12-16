@@ -7,7 +7,7 @@
  * (`npm run capital:grid`) and pushed to `capital_deal_rows` with each order's people and addresses.
  * So the answer is a read: every buy (or sell) order on that company in the last twelve months,
  * nobody on her do-not-suggest list, her own orders left out, one line per person (a broker who
- * re-sends the same order every week is counted once, CLAUDE.md "Deals" rule 5), newest first.
+ * re-sends the same order every week is counted once, docs/boss/FEATURE_RULES.md "Deals" rule 5), newest first.
  */
 
 const ASK_RE = /\b(?:find|get|list|show|pull|give\s+me|send\s+me|who\s+are|need)\b[^.\n?!]{0,40}?\b(buyers?|sellers?)\s+(?:of|for|in|on)\s+([A-Za-z0-9][A-Za-z0-9 .&'’-]{1,40}?)(?=\s*(?:[.?!,;:\n]|$)|\s+(?:and|in|from|give|shares?|stock|please|for\s+me)\b)/i;

@@ -1,0 +1,698 @@
+# Boss OS feature rules
+
+Moved word for word from the repo's CLAUDE.md on 16 Dec 2026, headings unchanged (her ask that day: each repo file keeps only commands, traps and pointers; feature specs move into docs). Each section is one feature's owner rulings and names the code and the test that pins it; several tests read their section from this file. Change a ruling here and in its code and test in the same PR.
+
+## Outreach rules
+
+Monique's outreach sends automatically for the side businesses (owner, 9 Oct 2026: "u do it all").
+Two rules govern it. Both are enforced in code and pinned by `tests/boss/moniqueOutreach.test.ts`
+("outreach rules (owner, 9 Oct 2026)"), which also reads this section.
+
+1. **heygetonmylevel.com is NEVER an outreach target** (owner, 9 Oct 2026: "skip this for outreach").
+   It is a free bonus for Time2Read subscribers, not a product sold on its own. It has no entry in
+   `src/worker/boss/outreach/catalog.ts`, no referral code, no sender and no domain setup in
+   `npm run outreach:domains`. `NEVER_OUTREACH_DOMAINS` lists it and `assertSenderAllowed` refuses
+   it at send time. Its grid, health and heartbeat monitoring are untouched: this rule is outreach only.
+2. **Outreach never sends through, or needs a permission in, West Peek's Google Workspace
+   (westpeek.ventures)** (owner, 9 Oct 2026). The side businesses are Spry's. The outreach sender
+   impersonates only `OUTREACH_MAILBOX` (st@time-2-read.com); `assertOutreachMailboxAllowed` refuses
+   any `sub` on westpeek.ventures before a token is minted, `assertSenderAllowed` refuses any From
+   on it, and `scripts/outreach/domains.mjs` refuses to run as a westpeek.ventures admin or mailbox,
+   for a westpeek.ventures domain, or against a Workspace whose domain list includes it
+   (`assertOutreachSetupTarget`, exit 4).
+3. **The CAN-SPAM postal address is private runtime data.** It is set per business on Team →
+   Outreach (`outreach_domain_state.postal_address`, through the API or D1) and never written into a
+   git file, fixture, commit, PR, log or report: the repo is public. Tests use a fake address, and a
+   test in `moniqueOutreach.test.ts` scans the repo for the real one. Emails show it in the footer:
+   one short line in plain text, 10px muted grey beside the unsubscribe link in HTML.
+   A business with no address of its own inherits the one every other business shares, read from
+   their rows at send time (`effectivePostalAddress`, engine.ts); a route-ready business refused in
+   the sending window for a missing precondition is a NAMED STOP on Today (`outreachStopAlerts`),
+   never a quiet skip (16 Oct 2026, Memphis Senior Care Homes sent nothing for two days).
+4. **No live send from a domain without SPF, Google DKIM and DMARC** (9 Oct 2026: Gmail blocked
+   aplayermode.com and approvalprep.com test sends, `550 5.7.26` DMARC — empty DKIM key under
+   `p=reject`). `mailAuthRefusal` (`src/worker/boss/outreach/mailauth.ts`) reads the sender domain's
+   TXT records over DNS-over-HTTPS before every live send; a gap or a failed lookup refuses it. Test
+   sends to the test inbox still go, so a fixed domain can be proven first.
+
+## Agents never spend money
+
+Owner, 22 Oct 2026: **"AGENTS NEVER SPEND MONEY."** No Boss OS employee, on any lane, cloud rung or Mac
+seat, executes a purchase, checkout, payment, subscription, plan upgrade, top-up or renewal. Each one
+prepares everything up to the checkout (the link, the exact price, what it buys and why) and hands it to
+her as a decision; she pays. Enforced in code, three places, and pinned by
+`tests/agentsNeverSpend.test.ts`, which reads this section:
+1. `src/shared/boss/duties/executors.mjs` — `NEVER_SPEND_RULE`, `spendStepIn`, and the `owner_spend`
+   capability that no seat in `SEAT_EXECUTORS` holds; `checkAssignment` refuses a spend step for every
+   seat. `validate:work-reaches-executor` fails the build if a seat is ever given `owner_spend`.
+2. `src/shared/boss/service/practices.mjs` — R32 in `SERVICE_PRACTICES`, so the sentence is in front of
+   every employee run (cloud rungs, Mac seats, Danielle's repo lane through `{{PRACTICES}}`).
+3. `docs/SERVICE_RULES.md` — R32 [ALL-KINDS], read by `validate:service-rules`.
+
+## Deals: matches and the archive
+
+Owner, 24 Oct 2026. In code in `src/shared/boss/deals/match.mjs` (size, price, age) and
+`scripts/ops/interest-grid.mjs` (`otherSides`, `allMatches`, `moniqueFound`), pinned by
+`tests/morningFullContext.test.ts` and `tests/dealGrid.test.ts`:
+1. **A buy and a sell on the same company match** when sizes fit (partial fills say "fills $15M of
+   their $100M"; small orders stack) and prices are within 15% (`DEFAULT_TOLERANCE`; the Matches
+   screen offers 5–30%). **A missing price never hides a match**: it ranks below, "worth asking".
+   Never two Rainmaker sides, never anyone on her do-not-suggest list (`pairAllowed`). RR-list
+   repliers count as Rainmaker through `rainmaker_addresses`, read into `activeLists`; the local
+   `capital:rainmaker-repliers` importer uses the existing RR address or an explicit query override.
+2. **Age counts.** Fresher first; an order over 30 days is "may be stale — check it's still live";
+   over 90 days it leaves the email, grid and Matches (a view, never a deletion).
+3. **The grid is 90 days; the Archive is 90 days to twelve months.** A view by the source email's date, never
+   a deletion; only the main grid is matched; a new email about an archived order is a fresh row.
+4. **Her own deals read "Yours: buyer" / "Yours: seller"** everywhere.
+5. **A match is one buyer and one seller on one company, counted once** (24 Oct 2026: "1,305 in all;
+   1,359 within the 15% limit" contradicted itself — one broker re-sending an order every week was
+   counted every time). `allMatches` collapses order pairs to party pairs (`pairKeyOf`, `orders`), and
+   every number quoted comes from `matchCounts`.
+6. **Monique found is ONE grid, never hundreds, never Decide** (owner, 25 Oct 2026, mock-up v2):
+   company (+N more) | seller → buyer with sizes and prices | fit in plain words (size, price, age: "size fits, prices close, fresh") | "Open ›" to
+   the trade's card on the Matches screen, which holds the seller's ready email and Dismiss. At most
+   `MAX_EMAIL_MATCHES` (5) rows, one per company, live and within tolerance; a ⭐ match sorts first and
+   earns the star only when both prices are known and within 10%, the seller fills at least 25% of the
+   buyer or $10M, and both orders are under 14 days (`STAR`, `matchFit`). A row stays until she
+   dismisses it or one side goes stale. **No match goes to Decide**: Decide is her own moves (LP
+   replies, approvals). Then one way to the Matches screen; no "Still looking" line and no totals line
+   (13 Nov 2026). **Only a real match reaches the email** (owner, 18 Nov 2026, `realMatch`): a named buyer
+   and seller, sizes that fit, both prices known and close; the rest stay on the Matches screen. Other
+   matches on a company are said in words, never "(+N more)". "Outside your email" is up to three firms
+   whose filings show a position, each with one known contact, or nothing (`likelyHolderLines`).
+   "New deals since yesterday" is a grid too: company | side | size @ price | from | Open ›, one row
+   per company and side (`mergeDealRows`). Pinned by `tests/matchGridAndStar.test.ts`,
+   `tests/morningSizeAndMatches.test.ts` and `tests/simoneReview18Nov.test.ts`.
+6b. **A public company is not a live deal** (owner, 18 Nov 2026): one list (`src/shared/boss/deals/
+   publicCompanies.mjs`, seeded Anthropic and SpaceX; setting `public_companies`; GET/POST
+   `/api/capital/public`). It grows from her reply "X is public" and from Camille's briefing (IPO
+   priced, first trade, direct listing). No new deal, match, "outside your email" line or LP/prospect
+   question names it; existing rows close as "now public", never deleted.
+6a. **Dismiss is one table** (`capital_dismissed`, `src/worker/boss/capital/dismiss.ts`): the card's
+   button, the one-tap link and her reply "dismiss <code>" all write it; the Matches screen, Today
+   (the kept morning) and her Mac's morning run all read it. A dismissed pair comes back only on a new
+   order (a new size or price). “Dismiss all older than 30 days” confirms its count in-page first
+   and writes the same table. Pinned by `tests/boss/dismissMatch.test.ts` and `tests/boss/fridayJobs.test.ts`.
+7. **Outward words call her buyers "LPs"** (owner, 24 Oct 2026): match notes, prospect emails, LP
+   replies and deal drafts never say "buyer"; a prospect email never names Anthropic (it alludes:
+   `NEVER_NAMED`, `src/shared/boss/lp/plan.mjs`). Pinned by `tests/outboundWords.test.ts`.
+
+## Emails to her
+
+Owner, 23 Oct 2026 (inbox review: nine Boss OS emails in two days, none useful). Enforced in code and
+pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads this section, and by
+`npm run validate:email-plain`:
+1. **One morning email.** Simone's (`scripts/ops/your-day.mjs`): Decide → New deals since yesterday (one
+   row per company and side) + Monique found (the matches only) (+ Prospect emails, replies only, opened by a totals line) → ✨ Spirit (at most five lines, coaching first:
+   the never-miss-twice line, a sky line only when it points at a decision, today's if-then filled in,
+   giving as a count, the Ancestors hour only in the month's last two weeks; then one link, "See the
+   full sky, body and practice in Boss OS →" — rebuilt 18 Nov 2026). Above Decide: the morning gate
+   (1–3 things in bed, then reply "gate done") with a real gratitude line, and on a second missed gate
+   day the never-miss-twice call-out (`neverMissTwice`) → Camille's briefing (three one-line headlines and "Read the full briefing →" to its screen — the whole briefing is never
+   in the email; it waits for the report, 07:45 Central at the latest) → Done for you (≤3, nothing after them)
+   → Your open loops (her own overdue rows, five at most) → Decided for you (the count since the last
+   email and the newest five; on an empty day one line, "Nothing decided for you yesterday", her ask of
+   28 Nov 2026 and the one exception to the rule below) → 📈 Growth, from Noelle (her report, and on
+   Mondays Sunday's "This week's schedule" and results against floors; left out when empty) → Catch up with → Porch & Party: To do for
+   Valerie (only when her list holds something) → sign-off. **Paused with the brokerage (her ruling 4 Dec 2026):**
+   New deals, Monique found and the 8Raise line are not shown, expected or caught up (their `business` in
+   `MORNING_SECTION_SPECS` is paused on the business map, below; their 12 duties paused through the duty switch, `POST /api/duties/:id/pause`). **A block with nothing in it is left out** (owner, 13 Nov 2026): no "nothing here" lines. Every other producer writes a section file (`src/shared/boss/mail/morning.mjs`) instead of
+   an email. Another email only when it cannot wait: a decision due today, money at risk, a deal moving now.
+   **Every decision is in Decide, all of them** (24 Oct 2026: "6 decisions" showed 3 and Today showed
+   none): the count is the number shown, each item says who (with their full address), what they
+   said, the history, the words that go out in her name word for word ("Send as is" never sends what
+   was not shown), and links to its own screen. The run posts the whole morning to Boss OS before it
+   sends (`/api/boss/morning`, `src/worker/boss/routes/morning.ts`); Today lists the same decisions
+   and every link opens that item (`/?morning=<day>&item=<id>`). Anything an employee can fix is a done
+   line, never a decision — a task that failed is ONE fix job per job family and a done line the next
+   morning (`failedTaskLines`, `fixJobsToOpen`). **Told once** (owner, 26 Oct 2026,
+   `src/shared/boss/mail/morningMemory.mjs`, pinned by `tests/morningMemory.test.ts`): Done for you
+   shows an item once, never twice in one email, one short whole sentence each, at most three (the
+   full What happened / What we did / Status stays on Today); a Decide item she has already seen is
+   one thin line on later days ("Still yours to answer: name · N days · Open ›"), not counted as a
+   fresh decision in the subject, shown on three mornings and then only on Today (`withinShowings`,
+   13 Nov 2026; an open-loop row the same); a card whose approval she already answered is not carried
+   (`answeredUnderneath`). **No card prints a model's own words** (`plainSummary`; the Worker writes one
+   plain line). **Work Boss OS started itself never parks waiting on her** (13 Nov 2026): a duty's run
+   or a repair is accepted where it lands or ends under a named stop (`runNeedsHerDecision`,
+   queue/consumer.ts); only a guard that fired or a run that says the decision is hers raises a card. Pinned by
+   `tests/morningFullContext.test.ts` ("Rule 0: everything awaiting her is in Decide").
+2. **Decide first, one-tap buttons, plain words.** `layoutEmail` / `layoutProblem`
+   (`src/shared/boss/mail/plain.mjs`). Never Gmail ids, commands, /api paths, PR numbers, UTC times,
+   #tags, jargon, link dumps or "I could not read".
+3. **Problem emails:** What happened → What we did → Status, sent after the fix is running; a stopped
+   task is re-checked first; chores (vault, tokens, DNS, unreadable sources) are fix jobs, never her mail.
+4. **Where it stands (combined boss fix, 23 Oct 2026):** One morning email from Simone; Mac emails pass
+   the plain-email gate before sending. LP replies run daily through the delegation with one-tap send;
+   the Tuesday reminder and the connector digest are retired. Deals grid live; 90-day lookback;
+   Rainmaker and do-not-suggest lists edited by reply. Every morning section goes through
+   `writeMorningSection`; a one-tap button is a page (`/tap/<token>`), never an /api link.
+5. **The gate makes a failing email plain before it ever holds it** (owner, 25 Oct 2026: every email
+   clear, never silently held): `plainOrSimplified` in `postEmployeeMail` (`scripts/ops/notify.mjs`)
+   reads `mailGate`, then runs `simplifyForOwner` (`src/shared/boss/mail/plain.mjs`), which moves every line carrying a code
+   word, file name, flag, id, markdown or command into an attached "details" file, keeps labelled
+   lines' labels, and rebuilds the HTML from the plain text. Only what still fails is held and handed
+   to Danielle as a repair; `plainReply` guards the Worker's replies. No code words reach her: file
+   names, flags, validators, build and commit words and markdown are in the gate's own checks.
+   Every sender's real builder output is pinned by `tests/everySenderPlain.test.ts`.
+6. **Never risk Gmail's clip** (owner, 24 Oct 2026: Gmail hides an email over ~102KB behind "View entire
+   message"). The HTML must fit `EMAIL_HTML_BUDGET` (80KB, bytes): styles live on the wrapper, not on
+   every paragraph; long lists stop on their screen (`MAX_DEAL_ROWS`, `MAX_FOUND_LINES`); past the budget
+   `CUT_ORDER` cuts Monique's lines to three, then the deal rows to five. **Decisions are never cut.** Pinned by
+   `tests/morningSizeAndMatches.test.ts` (a heavy-day fixture that fails over 80KB).
+7. **The practice emails** (owner, 31 Oct 2026: "when i go on long streaks of not opening the boss os app
+   and not doing coaching and not hitting my gates u should email me … I need tough love sometimes").
+   From Imani, Director of Practice, to her only, through `scripts/ops/practice-nudges.mjs` on the
+   errand-reminders tick; Boss OS decides and claims each one (`src/worker/boss/practice/lapse.ts`,
+   `practice_nudges`, one per kind per day). **The lapse ladder is no longer an email of its own**
+   (owner, 13 Nov 2026): a rung day is ONE line in Simone's morning email (`lapseMorningLine`, read
+   through GET /practice/lapse-line). The lapse ladder: day 2 firm, day 4 tough love, day 7 and
+   every 3 days after a hard truth, from 10:00 Central, reset the moment she opens the app, talks to the
+   coach or closes a gate. Each states the streak, quotes one of HER laws or contract commitments
+   (`LAWS`, `COMMITMENTS` in `today/faculty.ts`), gives one A-player line from `practice/lines.ts`
+   (never body, weight or food; never cruel; no hustle clichés) and ONE tiny action with a link. The
+   midday push carries the day's law while the Midday gate is open. Only THAT she engaged is stored
+   (`practice_engagement`), never what she said: coaching stays LOCAL_ONLY. Pinned by
+   `tests/boss/practiceLapse.test.ts`.
+
+8. **Email only when she must act** (owner, 7 Nov 2026: "either consolidate the emails or make those
+   notifications on some page inside boss os only"). One gate: every Simone/Kendra notice carries
+   `needs_her` (`boss_task_notices`, migration 0353), set where it is written by `needsHer`
+   (`src/shared/boss/mail/noticeGate.mjs`) from its kind and who asked — never its words. The drain
+   (`scripts/ops/task-notices.mjs` `sendNotice`) emails only `needs_her = 1`: a stop, a could-not-do,
+   a missing key, an empty Drive folder, or anything about work she asked for (research, a prep, a
+   reply to her email), however she asked. Open-loop reminders, notices about repairs and duties Boss
+   OS started by itself, and the Mac disk line are rows on
+   ☰ More → Updates (`/?tab=updates`); the morning email no longer counts them (13 Nov 2026). Pinned by `tests/noticeGate.test.ts`.
+9. **One minimum on every email to her; layouts when they fit, never a gate** (owner, 7 Nov 2026,
+   personal brain, Settled decisions). `ownerEmail` (`src/shared/boss/mail/ownerLayout.mjs`) is the one
+   layout every sender to her uses (Mac senders pass `owner` to `employeeMail`; the Worker's reply uses
+   it in `plainReply`): (1) the subject says what it is, with a REF code (`BOS-XXXXXX`, `refCode`) where
+   a reply matters; (2) line 1 says why she is getting it and whether she must do anything ("Nothing to
+   do." counts); (3) a reply reaches the job (Reply-To the employee, the job token in `X-Boss-Ref`, the
+   REF found by `refsForCode` when the thread is lost, `boss_mail_refs.ref_code`, migration 0355).
+   Layouts: approve (A: vN, REF, the thing inline, what changed), delivered (D: what she asked for),
+   digest (B: the morning email), alarm (C: what broke, what was lost, what is being done, the one
+   thing to do), note (the catch-all). An unknown layout is a Note, never refused. The layout rides in
+   `X-Boss-Layout` onto `boss_sent_mail.layout`, and ☰ More → Updates shows ONE line counting the
+   week's Notes (`notesLine`), so she sees when a new layout is due. Scooter is copied on none. Pinned
+   by `tests/ownerEmailMinimum.test.ts`, which builds every sender's real output, fails on a sending
+   file with no case and on zero senders, and proves itself on a broken subject, line 1 and reply path.
+10. **The minimum is enforced at the send: repair, not block** (owner-approved plan, Wave 4, 13 Nov 2026).
+   Every email to her passes `ownerDoor` (`src/shared/boss/mail/ownerDoor.mjs`) on what would be sent:
+   the Mac in `postEmployeeMail` (`throughTheDoor`, `scripts/ops/notify.mjs`), the Worker in
+   `throughOwnerDoor` (`src/worker/boss/mail/ownerDoor.ts`). A sender that states no layout is no
+   longer skipped: it is filed as a Note and line 1 is written. Repaired mechanically: a missing line 1,
+   plain-text part, subject, REF or Reply-To, "Nothing to do" above a Decide list, "needs you" on an
+   email that needs nothing, ids, paths and UTC stamps (`simplifyForOwner`), a copy to someone else, and
+   a second email about the same event in one run. What cannot be repaired is held for the team
+   (`NAMED STOP [OWNER_MAIL_HELD]`, a fix job), never dropped and never a question to her; an email that
+   truly needs her today (`trulyNeedsHer`: she must act, and it is not about the system's own work) is
+   never held: it goes with the best repair and the team gets the fix job. No sender writes her address in this
+   repo: `ownerTo` reads `BOSS_NOTIFY_TO` (the vault; the `reviewed-main` environment key on a cloud run). No file holds any of
+   her private addresses: four settings, one reader (`src/shared/boss/settings/ownerAddresses.mjs`), a missing one is a NAMED STOP. The weekly count
+   is `scripts/ops/owner-mail-count.mjs`. Pinned by `tests/ownerDoor.test.ts`, which fails on any file
+   that holds a mail transport and does not send through the door.
+
+## Her personal life: the life review, the rest guard, the hours re-measure
+
+Overhaul plan week 4 (4 Dec 2026; her words: "personal life is whatever u think an ai system can help track and
+cover"). Pinned by `tests/lifeReview.test.ts`:
+1. **Imani's Sunday life review** (`scripts/ops/life-review.mjs`, `duty_life_review`, Sundays 05:30 Central): her
+   calendars (next 14 days) and personal mail headers (last 8 days, never a body) → the `life_review` section of
+   Sunday's email: Money, People, Life admin, plus the US federal tax dates in the next 30 days.
+2. **Private text never reaches a free model.** Her calendar, mail and chat go only through `readAnyModel` kind 5
+   (her sessions: her plan seats, then the capped Claude API) with `private: true`, which skips every free lane in
+   any kind, fail closed. Fixtures are invented; nothing of hers is written to the repo.
+3. **The rest guard** (`scripts/ops/rest-guard.mjs`, hourly 12:50-23:50 Central): at 12+ distinct hours of her
+   typing in a day, Imani (her `duty_rest_guard`, 0410) sends ONE note that day and the notices drain keeps every notice that asks her for
+   something (`asksHer`) until the next day; answers to work she asked for still go. Nothing is blocked.
+4. **The Monday hours re-measure** (`scripts/ops/hours-measure.mjs`, `duty_hours_measure`, Mondays 05:20): her typed
+   messages last week, corrections and where they went (read by the private reader), against the 20-30 Nov
+   baseline, in Monday's `hours` section.
+
+## Search Readiness: the checklist enforces itself on the grid repos
+
+Owner, 25 Oct 2026. Her pinned Search Readiness Checklist is data, run every week on every grid repo
+site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
+1. **One definition.** `src/shared/boss/searchReadiness/checklist.json` holds every item (the page's
+   70, 71 less a6, plus j9, hyperlocal coverage) as an automatic check or a manual item with its reason.
+   `npm run sites:page -- --out <path>` renders the pinned page from it; edit the JSON, never the page.
+   The page also carries "Where every site stands", one row per site counted from the newest
+   `results-<day>.json` (`--results <file>` to pick one). Four lessons of 26 Oct 2026 are automatic
+   items, each pinned by a check test: b10 every title names its own site, never a sibling's; e9
+   Clarity loads only where a visitor fills a form or buys; h6 a cached build is keyed on every
+   tracked file except the workflows; j10 junk lead domains are blocked through the site setting
+   `BLOCKED_LEAD_DOMAINS`, never written into public code.
+2. **The grid repos** are `src/shared/boss/searchReadiness/sites.json`: category (side business,
+   client, own business), kind, and a coverage entry for every site. Hyperlocal sites list the towns
+   inside their radius, the neighborhoods, the local anchors and the service × town pages; the
+   generator's guide sites read their own city list. heygetonmylevel.com is IN since 1 Nov 2026
+   (reverses the 25 Oct exclusion; its pages lead to Time-2-Read's free week); nothing West Peek,
+   nothing of Shirley Brown's senior housing work.
+3. **Weekly, Monday 05:40** (`com.seq.boss-sites-audit`, `npm run sites:audit -- --morning`; by hand
+   `npm run sites:audit`). Spends nothing: plain GETs, Search Console read-only, free PageSpeed, `gh` reads.
+   Results go into the Monday morning email as "The grid repos" section, told once.
+4. **Every failure is a fix brief** in `~/.boss-os/search-readiness/fix-queue.json`
+   (`npm run sites:fix-queue`), which Danielle's repair run reads (prompt section 1b) and fixes like an
+   Ahrefs finding. Client sites on the grid are fixed too, except a report-only client repo
+   (repoPolicy `NO_AUTO_FIX`), whose briefs are recorded as `client_repo`. The Spry Labs download page is PROTECTED: fixed
+   only on its own, single-page, Gumroad buy link checked before and after, never cosmetic or bulk.
+5. **The run measures with main's definition, never a stale checkout's** (26 Oct 2026). The audit
+   runs from her own checkout, which nothing updates: it sat at #147 while main held the corrected
+   `aplayermode.com` → `sprylabs-hpc-site` mapping, so the run measured the apex against the Expo app
+   repo and wrote five fix briefs for files that were there all along. The runner reads
+   `checklist.json` and `sites.json` from `origin/<default>` every run (`definitionChoice`, pinned by
+   `tests/searchReadiness.test.ts`), says so when the checkout has drifted, and writes the definition
+   it used onto the results and the fix queue. A stale definition does not fail; it invents work.
+   `npm run sites:audit` also fast-forwards that checkout first (`scripts/ops/self-update-checkout.sh`),
+   because the code is loaded before any definition can be read: default branch only, clean tree only,
+   strict fast-forward only, every refusal exits 0 so the audit still runs. Never a reset, rebase,
+   stash, commit or branch switch in her checkout.
+6. **Authority and entity, phase K (31 Oct 2026, the authority audit).** k1 an `entity.json` holds the
+   site (or the `entity_file` sites.json names), k2 no `sameAs` on the site's own hosts, k3 at least one
+   external profile resolves (a login-walled platform alone is unverifiable, never a pass), k4 the
+   `entity_parent` in sites.json holds (`spry-labs`: parentOrganization reaches
+   billionairehighperformancecoach.com/spry-labs, directly or through a grid parent; `client` and `own`:
+   never Spry Labs, so the friends' businesses and Porch & Party never carry it; the three authority-network
+   publications are `own` too, because the owner withdrew their parent-company claim on 11 Oct 2026 and
+   `authority-backlink-network` fails its own build if it reappears, so a side business may hold `own` when
+   `entity_parent_why` on its row says why), k6 the weekly
+   entity-backlink-watch is green and under eight days old. a1-a6 were taken, hence K. **k5 (a named
+   reviewer on medical, legal or financial pages) was removed on 6 Nov 2026** ("I'm never getting a real
+   reviewer so take that off and do not check for that"), and so was **a6 (lastmod from content, not the
+   build date)** ("just refresh it often and keep moving but not a failure"): neither is checked, and
+   nothing blocks a reviewer-less page or a frequent date refresh. Pinned by `tests/searchReadiness.test.ts`.
+7. **The search growth loop on every selling site (owner, 1 Nov 2026; spec in the spry brain's
+   Settled decisions).** A site with a `search_loop` entry in sites.json (its wave: 1 Industry Guides,
+   ApprovalPrep, Dream Wedding, the Spry HPC sites, KeepMyProof (6 Nov 2026), Peace Be Still (18 Nov 2026); 2 Time-2-Read, heygetonmylevel; 3 Porch & Party and
+   the client sites) is held to the loop's stages, each automatic and reaching only those sites
+   (`flag:search_loop`): f2 new pages publish straight away under a quality gate (rewritten from
+   "frozen until the query has a number"), f7 low-competition searches found weekly at $0, f8 new pages
+   under a per-site cap that grows only with Google impressions, a same-intent search strengthening the
+   existing page instead (engine v1.3.0, 3 Nov 2026), f9 every page ends in the site's one
+   action, f10 the 2/4/8-week checks strengthen, undo or merge, f11 AI-referral visits and AI-bot reads
+   measured, f12 the site runs the shared `seq23/search-loop` engine (a `search-loop.config.json` naming
+   the site and its `one_action`, and a workflow that `uses:` the engine). The running stages read the
+   site's newest `search-loop-week` artifact (`src/shared/boss/searchLoop/week.mjs`, fetched by
+   `scripts/ops/lib/search-loop-week.mjs`); a site with none fails each by name, an unread one is not
+   checked. The Wednesday Spry Labs email carries one "Search loop" line per Spry Labs site of hers.
+   **Repo categories decide where a site shows** (`siteSection`; the one list is the personal brain's
+   "## Repo categories", read on the Mac from ~/Brains/personal.md by `scripts/ops/lib/repo-categories.mjs`;
+   owner, 1 Nov 2026): her sites in "Where every site stands" and her email; Friends & clients in a
+   separate "Friends' sites" section, in her email only when one needs her (a named stop). A report-only
+   client repo's briefs are `client_repo`, never worked. Client data never feeds her own networks.
+8. **Outcomes, not only presence (owner, 2 Nov 2026).** virtualagency-os.com lost ~99% of its Google
+   impressions on 25-26 Aug 2026 while the audit scored it 53 checks, 0 failing. Every Monday the audit
+   also (a) compares each site's last 28 days of Search Console impressions and clicks with the 28
+   before (`search-outcomes.mjs`): red on a fall of more than half (prior window at least 50
+   impressions / 10 clicks) or, for a site of 200+ sitemap pages, under one impression per ten pages;
+   an unreadable source is "not read: <reason>", never 0; (b) samples five live content pages a week
+   per site against b3, b4, b5, c4, c6, d1-d4 and a template-filler test (`page-quality-sample.mjs`),
+   notes only, one red line when most of the sample fails; (c) queues pages 90+ days old with zero
+   impressions in 90 days as fold-into-hub briefs (`consolidation-queue.mjs`, f4), never a deletion.
+   Red lines head "The grid repos" section and the checklist page; their briefs are `disposition:
+   "weekly"`, worked once in the repair run's first round (`--plan` ONCE lines), never counted as
+   workable. Pinned by `tests/searchOutcomes.test.ts` (the real WPP-llm August rows must go red).
+   **Slipping (owner, 3 Nov 2026):** impressions 25%+ below the 28 days before on two weekly audits in
+   a row (same 50-impression floor; last week from the dated `results-<day>.json` 5-10 days back, or
+   recomputed from the same daily rows) is GOLD, never red; 50% stays red. Either one carries a
+   read-only diagnosis (`drop-diagnosis.mjs`, read by the runner's `readDiagnosis`): losing pages and
+   searches, pages Google stopped showing, URL Inspection on the top five losers, sitemap count against
+   last week, commits in the site's repo, the quality sample and fold queue; ≤6 lines, most likely
+   first, CONFIRMED or SUSPECTED, unread sources "not read". In latest.json (`gold_lines`, each site's
+   `diagnosis`), the site's row on the checklist page and its Monday line. Owner, 9 Nov 2026: on Horse
+   (`client_approval`, disposition `client_draft`) fixes land like any site's; only a NEW post or page
+   waits for the Horse owners' approval queue (`clientApprovalHold` in orphanPr.mjs). Hicks (`owner_approval` in sites.json) changes
+   only with her yes, except repairs to already-published Resources posts (/resources/, /insights/,
+   /questions/: `owner_approval_direct_repairs`, `heldForOwner` in ownerApproval.mjs, pinned by
+   `tests/hicksResourceRepairs.test.ts`), which are fixed and landed directly (owner, 3 Nov 2026).
+   Every other brief there is `owner_approval`, never worked, and a red or gold drop
+   raises ONE approval a week (`approvalCard`, POST /api/boss/approvals, shown in Decide) with the
+   diagnosis and the proposed plan; an approved plan in the last 14 days releases the next run's
+   briefs. A friend's or client's numbers stay in its own row and never reach her own lines.
+9. **Leads, not only visits (owner, 3 Nov 2026).** WPP-llm had Google clicks for months and zero
+   inquiries, unseen. Each of HER OWN sites (category side_business / own_business) names in sites.json
+   a `lead_source` where its one action is already counted (D1 count, Airtable lead table, Stripe or
+   Gumroad sales through the Scorecard's readers, Time-2-Read signups, or Cloudflare Web Analytics views
+   of the action's path), or `none` with what would track it (`site-leads.mjs`, read by
+   `scripts/ops/lib/site-leads-read.mjs`, counts only). Every Monday: "leads: N (was M)" for the last
+   28 days against the 28 before, "not tracked yet — …" or "not read: <reason>", never 0; red when
+   Google sent 10+ clicks and the action counted zero ("people come, nobody acts"; fewer clicks with
+   zero leads is plain, "too few visits to judge"). In latest.json, the
+   site's row on the checklist page and the Monday email. **Client sites are never read or reported.**
+   Pinned by `tests/siteLeads.test.ts`.
+10. **The weekly split (owner, 6 Nov 2026).** The Monday line and `latest.json` (`failure_split`) split
+   the failures four ways, counted from this run only (`failureSplit`, `splitLine` in audit.mjs): on
+   **new sites** (first audited within 14 days, or new to sites.json), **slipped back** (passed on the
+   site's last run that judged it), from **new checklist items** (`added` within 14 days; every item
+   carries `added`), and **still open**. No older run's "all clear" is ever repeated. The fix queue
+   holds only items checklist.json still holds; a queue written before a removal is filtered again on
+   every read (`currentBriefs`). A site whose home page redirects to another site is audited on its
+   own host (`auditHost`), and its social card (b6) is read from a page of that host, never the
+   other site's home page (`socialCardPage`, 7 Nov 2026).
+11. **What it covers (owner, 7 Nov 2026, personal brain "Names and groups"; 10 Nov 2026).** Friends'
+   sites + all of the Divine 9 (her paid businesses, owner 28 Nov 2026: 5 apps, Time-2-Read with heygetonmylevel free, Industry Guides, the YouTube channels as one, We Keep You Spry; key `divine_9`) + the support systems; there is no selling group (Porch & Party is a
+   friends & clients site, 10 Nov 2026). This set IS "the grid": `src/shared/boss/grid.mjs` derives
+   from sites.json (plus Whisper Almanac's channel in `_groups.gaps`), held by
+   `validate:grid-is-one-list`. Every sites.json row names its `group` (divine_9, friends,
+   support) and its `business` from `_groups`; reports name the business first, so an Industry Guides
+   vertical (dentistryguides.com) never reads as a business of its own. heygetonmylevel is in. A row
+   with `sunsetting` (spryexecutiveos.com, lapses with its domain) is audited and labelled
+   "sunsetting", and its briefs are recorded, never worked. Whisper Almanac is a named gap until its
+   site exists. Pinned by `tests/searchReadinessGroups.test.ts`.
+
+## Brains: one document per business, read first
+
+Owner, 31 Oct 2026 ("time to work"). One definition, `src/shared/boss/brains/brain.mjs`; stored in D1
+(`brains`, `brain_revisions`, migration 0323); pinned by `tests/brains.test.ts` (which reads this
+section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
+1. **Seventeen brains.** Thirteen businesses, in scoreboard order (`brokerage` — Spry Ventures (spry.vc), the
+   brokerage (status, lead and priority: the business map, below) — `west-peek-ventures` — the fund ONLY — `west-peek` — the community: Rooms,
+   TLC, westpeek.live, the join site — `porch-and-party`, `time-2-read` — a Spry Labs company — `spry` —
+   Spry Labs, the umbrella for every side business, holding the Industry Guides and what every app shares —
+   `a-player-mode`, `dream-wedding`, `keepmyproof`, `approvalprep`, `peace-be-still` — one brain per Spry Labs app
+   (4 Dec 2026, migration 0393): its voice, own rulings and defense record line, split word for word out of `spry`;
+   app work reads its brain AND `spry` — `wkys` — We Keep You Spry (WKYS), her private AI enablement business (27 Nov 2026, migration 0382), holding the commercial plan, backlog and security notes kept out of the public seq23/WKYS repo — `friends`), `personal`
+   (Boss OS itself, Spirit, gates, coaching, her schedule), `risk` ("don't get sued", 1 Nov 2026,
+   migration 0329: numbered rules R-AREA-NN for every site and project she touches, each naming where it
+   is enforced or "judgment"; a plain document with no confidential data, so any model may read it; Toni
+   reads it first; Constance, General Counsel, keeps it each month with `scripts/ops/legal-watch.mjs`, migration 0406), `team` (who's who across her AI teams, a plain document) and `operating-map` (16 Dec 2026, migration 0419: how her whole system runs, a plain document she pastes on the Brains page; Simone reads its opening with her summaries). Restructured by the owner on 1 Nov 2026 (migration 0326): the fund and the community
+   are separate brains that link to each other and never repeat each other's facts; `industry-guides` is
+   RETIRED into `spry` (`RETIRED_BRAINS`): its row and revisions stay as history, GET/PUT on the slug
+   resolve to `spry`, and nothing lists, scores or reads it.
+   Every brain but `risk`, `team` and `operating-map` has the eight sections in order: Company, Numbers, Priorities, People, Voice,
+   Settled decisions, Open questions, Who does what. ONE `## Settled decisions` section, newest first; rulings a later ruling replaced in full move to
+   `## History (superseded)` with the newer one named. **Size and shape** (`brainShape`, 4 Dec 2026): target 8,000
+   words, named on the Monday brains line past 10,000 (`shapeBit`); a PUT that adds a second Settled decisions
+   heading is refused. Gaps are written `[MISSING]`; Settled decisions
+   lines read `- YYYY-MM-DD — decision — why`; Numbers is `| Metric | Definition | Source | Value | Last updated |`.
+   An optional ninth section, **Growth** (21 Nov 2026), holds Noelle's playbooks (the 10 fields, 4 Dec 2026) in
+   the brain the business map names for each business (`playbook` in `business-map.json`): one `### ` entry per
+   business, read by code (`src/shared/boss/growth/roster.mjs`); a channel or format not listed there is not
+   approved. `npm run growth:check` holds the playbooks to the map and the Social Map (on test copies in CI,
+   on the real brains after each hourly brains pull).
+2. **The repo is public: seeds are skeletons only.** No real brain content in any git file, fixture,
+   commit or PR. `validate:brains` fails the build if a seed is anything but `seedFor(slug, title)`.
+3. **Private spans** (LP names, fund terms, deal terms, investor names) are wrapped
+   `<!-- confidential -->…<!-- /confidential -->`. They reach her Claude seat (`bk_claude_code`) only.
+   Cut, fail closed, at all three exits: `routeCompletion` (every cloud route, before a request exists),
+   `dispatchRunForTask` (the row a non-Claude seat claims) and `/backends/claim` (a run handed down to
+   another seat). An unclosed mark cuts everything after it.
+4. **Every employee reads first** (`buildPromptParts`): the brain(s) of the business(es) they serve
+   (`EMPLOYEE_BRAINS`; Camille P&P, Monique the brokerage, the fund, the community (her TLC/Rooms-related
+   work), time-2-read and Spry Labs — she runs their outreach; Simone, Danielle and Zora read every business summarised, Simone also `personal` and `operating-map`) and a short who's-who from `team`.
+5. **Edits** on the Brains screen (one section at a time, history kept) or by email to Simone
+   ("P&P brain: add settled decision …", "time-2-read priorities: 1 … 2 …", "spry brain: set Sales to
+   3"); every change is a revision, an email one noted "by email".
+6. **The scoreboard never invents a number**: "not tracked yet" when a Value is `[MISSING]`;
+   `personal`, `risk`, `team` and `operating-map` are not on it. On the 1st, Simone's morning email carries one grid; on Mondays
+   one plain line from the weekly check (rule 8, never red).
+7. **Her local copy** is `npm run brains:pull` → `~/Brains/<slug>.md` (private spans kept; passcode
+   injected as `BOSS_PASSCODE` by the caller), hourly at :23 (07:00-10:59 aside: the Mac is off until 10:00 and its boot pulls) from launchd `com.seq.boss-brains-pull`,
+   installed by `scripts/ops/install-agent-launchd.sh`.
+8. **The weekly cohesion check** (plan step 10): launchd `com.seq.boss-cohesion`, Sunday 18:45 Central
+   (counts for the week that starts Monday, so Monday's 06:40 email carries it; rebalanced week, 1 Nov 2026), runs `npm run brains:cohesion` (`scripts/ops/cohesion-check.mjs`). It
+   moves memory strays (any `*.md` but `MEMORY.md` under `~/.claude/projects/*/memory/`) into
+   `~/.claude/memory-archive/<date>/`, never deletes; flags a home `MEMORY.md` grown past an index,
+   active repos under `~/GitHub` without a `## Company brain` section (client repos never named,
+   `isClientRepo`), skills whose full text the free reader finds contradicts `~/.claude/CLAUDE.md`; restarts a `~/Brains` copy older than 2 hours. It posts to
+   `POST /api/boss/brains/cohesion/mac`; `GET /cohesion` folds it with the stale brains into ONE line
+   (`cohesionCheckLine`): "Cohesion: all clear", or what it fixed and what it could not. **Rule 0:** no
+   Mac record this week reads "the Mac's weekly check did not run this week", never "all clear".
+   Pinned by `tests/cohesionCheck.test.ts`.
+9. **Time-2-Read's money numbers, weekly** (owner, 1 Nov 2026): GitHub Actions `job-t2r-numbers.yml` (off the Mac 1 Nov 2026),
+   Wednesday 07:30 Central (before the Wednesday Spry Labs email), runs `npm run brains:t2r-numbers`
+   (`scripts/brains/t2r-numbers.mjs`). Paying subscribers, MRR (at the brain's List price) and free
+   signups come from the dailystory Supabase tables; trial starts and trial → paid need a LIVE
+   Time-2-Read Stripe key (`T2R_STRIPE_LIVE_RESTRICTED_KEY`; the test key is never used). Her own and
+   test accounts are excluded by `~/.boss-os/t2r-test-accounts.txt` (never in the repo; carried to the cloud run as private R2 state).
+   Only Value and Last updated change; only aggregates reach Boss OS; a source it cannot read is
+   "not read: <reason>" in the cell. Pinned by `tests/t2rNumbers.test.ts`.
+
+## Time-2-Read groups & institutions: Monique's duty
+
+Owner, 31 Oct 2026 ("Monique should do inst sales and i want to find like home school pods and
+institutions too"). Rules in `src/shared/boss/t2rGroups/rules.mjs`; the Worker half is
+`src/worker/boss/outreach/groups.ts` (desk `/api/boss/t2r-groups`), the Mac job
+`scripts/ops/t2r-groups.mjs` (`duty_t2r_groups`, weekdays 10:55 Central). Pinned by
+`tests/t2rGroups.test.ts` (which reads this section) and `tests/boss/t2rGroups.test.ts`:
+1. **Tiers are data** (`t2r_group_tiers`, migration 0324): 1 homeschool pods, co-ops, microschools;
+   2 libraries, after-school programs, literacy nonprofits, tutoring centers; 3 schools and districts,
+   **off until Phase 8** (teacher dashboard, rosters, privacy agreements, reading-gain proof). An off
+   tier is refused at import, never queued, and refused again at send time (`groupSendGate`).
+2. **Public sources only.** Every group keeps the `source_url` its address was published on, and the
+   Mac job reads that page before importing; a published role or group mailbox only, never a guess.
+3. **NeverBounce "valid" before the first email**; anything else is skipped for good. A bounced
+   address is never written to again.
+4. **Each group its own 15-day code** (`groupCodeFor`, e.g. MAPLEG15K7Q) through the existing
+   governed path to time-2-read's code table (`runCode`, simone-commands.mjs); no group is emailed
+   until its code is live. Each code's use is read back from the signups view, per group.
+5. **Sent by the outreach engine** as business `time2read_groups` from st@time-2-read.com: at most
+   `NEW_GROUPS_PER_WEEKDAY` (10) new groups a weekday, **up to three follow-ups** (day 3, 7, 14 from the first send, four emails at most; the catalog holds two steps, a third or fourth only in words she approved; `cadence.mjs`),
+   automatic like all Monique outreach. The words carry no price, no call ask, no "no screens" or
+   anti-AI framing, no medical claim and no other language (`outboundProblems`, checked on every build).
+6. **Replies:** interest or a question is a card for her; "not now", an unsubscribe, an auto-reply
+   or a bounce is filed. A question about price or paying is always a card, with a suggested price
+   (`suggestedPrice`). **Monique never quotes**: approved words go to her drafts.
+7. **What she reads:** Mondays one line in Simone's email, "Time-2-Read groups: N emailed, N replied,
+   N codes in use" (`weeklyLine`); the time-2-read scoreboard's "Institutional pipeline" and "Outreach
+   replies" are written by the hourly tick (`feedScoreboard`), a revision only when a number moved.
+
+## The Email Map: every automated email, every business
+
+Owner, 31 Oct 2026: "one Email Map page inside Boss OS, all businesses". Pinned by
+`tests/outboundEmailMap.test.ts` ("the Email Map page's manifest covers every sender"):
+1. **One list.** `src/shared/boss/emailMap/manifest.json` holds every automated email anything of hers
+   sends, grouped by business (Brokerage, West Peek (fund and community), Porch & Party, Time-2-Read,
+   Spry Labs, Personal, Creator studios, Friends' sites): what it is, sender, owner, from, to, when,
+   where it runs, trigger, how to pause, code paths per repo and launchd labels. The page
+   (☰ More → Email Map, `/?tab=emails`, `src/client/boss/pages/EmailMap.tsx`) renders it and nothing else.
+2. **A new sender goes on it in the same PR.** The test fails on any file in this repo that sends (a
+   transport, or a call to `sendAsEmployee`, `postEmployeeMail`, `sendAs`, `sendOne`, `createInvite`,
+   an outreach send…: `SENDING_PATTERNS` in `scripts/ops/lib/email-map.mjs`) with no row citing it, and
+   on a cited path that is gone. `npm run email-map:check` reads the other repos on their default branch
+   and the Mac's launchd jobs the same way (exit 2 when nothing could be checked): every repo checkout
+   of hers in ~/GitHub (parked ones aside) and ~/bin, not only the repos a row already cites (8 Nov 2026).
+3. **Public repo.** Business sending addresses only (`BUSINESS_DOMAINS`); she is "You"; never a
+   customer, LP, prospect or investor name.
+4. `docs/OUTBOUND_EMAIL_MAP.md` stays the detailed audit of the Boss OS and side-business paths that
+   Team → Duties reads; every Id there is a manifest row with the same owner. An owners-file entry's
+   `duty` names the standing duty that is that path's job, and Team → Duties shows the two as one row
+   in the Email Map's words (`pairDutiesWithPaths`, `tests/dutiesAndMapWords.test.ts`, 28 Nov 2026).
+
+## The Social Map: every social account, every business
+
+Owner, 8 Nov 2026: "a canonical map of what repos and sites have social media pages". Pinned by
+`tests/socialMap.test.ts` ("the Social Map covers every account and posting job"), which reads this section:
+1. **One list.** `src/shared/boss/socialMap/manifest.json` holds every social and profile account of
+   every business and friends' site, grouped by business (groups from sites.json `_groups`; friends'
+   sites in their own section): site, platform, handle, public URL, status (live_auto, live_manual,
+   planned, paused, dead, never), what posts to it (a job with its code and Schedule ids, by hand, or
+   nothing) and the decision behind it. The page (☰ More → Social Map, `/?tab=social`,
+   `src/client/boss/pages/SocialMap.tsx`) renders it and nothing else. Brains keep the rulings; their
+   handle lists point here.
+2. **A new account, sameAs or posting job goes on it in the same PR.** The test fails on any file in
+   this repo that posts (a platform write endpoint or a Pinterest feed file: `POSTING_PATTERNS` in
+   `scripts/ops/lib/social-map.mjs`) or any posting Schedule job (`POSTING_JOB_RE`) with no row citing
+   it. `npm run social-map:check` reads every grid site's entity.json sameAs and every repo's posting
+   code on its default branch, curls each URL (a login wall is "unverifiable", never dead) and checks
+   each live_auto row's job (its feed's newest pin, its workflow's last run, its launchd log); exit 2
+   `NAMED STOP [SOCIAL_MAP_NOTHING_CHECKED]` when no repo could be read.
+3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`, `socialMapFlag`):
+   a gap is one clause in Simone's Monday cohesion line, never an email.
+4. **Public repo.** Business accounts only: handles and public profile URLs, never an email address
+   outside `account_email`, never a person's own profile (`privacyProblems`).
+5. **Every account sits under its own brand's address** (her ruling, 8 Nov 2026): never her personal
+   Gmail. Each row's `account_email` is a role address on one of the grid's own domains, written masked (her
+   ruling, 8 Nov 2026: the first two letters, `**`, `@` and the full domain, he**@porchandparty901.com),
+   "<domain> mailbox" for a named mailbox there, "personal — move" (the personal address itself is never
+   written), "no account" or "unknown" (`accountEmailProblems`). The rows still "personal — move" are one
+   clause in the Monday cohesion line until they move (`personalMoveRows`). The three publications share
+   one WordPress.com account, he**@founderoperatorlibrary.com, by decision. **The brokerage address is
+   brokerage-only** (her ruling, 10 Dec 2026: "platform and side accounts use [the side-accounts Gmail];
+   [her spry.vc mailbox] is brokerage-only"): a lane of any other business on it, written in full, masked or as
+   "spry.vc mailbox", is refused (`BROKERAGE_ONLY_EMAIL`, `isBrokerageAddress`).
+
+## The maps: Repos, Domains, Sites, Accounts
+
+Owner, 8 Nov 2026 ("do all the maps we maybe missing"; read in this order: Repos → Domains → Sites →
+Accounts → Emails → Social → Schedule). One manifest each in `src/shared/boss/maps/` (`repos.json`,
+`domains.json`, `sites.json`, `accounts.json`), rendered by `src/client/boss/pages/Maps.tsx`
+(☰ More → Repos, Domains, Sites, Accounts; deep links `/?tab=sites&repo=<repo>` and the like). They
+join the older maps on three keys, `repo`, `business` (a brain slug) and `domain`, in
+`src/shared/boss/maps/chain.mjs`; a row of the older maps whose repo cannot be derived is "not linked",
+counted, never guessed. ONE guard, `tests/infraMaps.test.ts`: every key resolves, and no map holds an
+unmasked email address (addresses are written masked, her ruling: `st**@time-2-read.com`). A new repo,
+domain, site, login or vault key goes on its map in the same PR. No weekly drift job (her rule: the
+simplest thing that works); a refresh is a by-hand read of Cloudflare and the vault's key names.
+**AI keys** (her ask, 11 Dec 2026) sits right after Accounts (`/?tab=aikeys`): `ai-keys.json` names every AI
+provider key in the vault with its project, tier, apps and private-text rule; its last 4 characters and the
+quarterly check live only in the private store (`ai_key_checks`, behind the sign-in). Pinned by
+`tests/aiKeysMap.test.ts` and `tests/boss/aiKeys.test.ts`; how it runs: `docs/boss/OPERATIONS.md`.
+
+## The business map: live, paused, parked or off
+
+Her yes to the redo plan, 4 Dec 2026, item 7. `src/shared/boss/business-map.json` is the ONE place that says
+whether a business, unit, agent or system switch runs, until when or what, its lead and her words. Read through
+`src/shared/boss/businessMap.mjs` by the morning email (`pausedSections`, and a Decide card on a pause's day or an
+off agent's `askEvery` weekday), the growth dashboard (`growth/scoreboard.mjs`, `routes/growth.ts`) and the
+Schedule page; none keeps a status of its own, and a key the map lacks is not live. A ruling writes the map and its
+brain in one change; `npm run map:check` (also printed after every brains pull) says DRIFT when a brain's dated
+ruling newer than `asOf` names something on the map or a quoted ruling is gone, and UNREAD (exit 3, never PASS) when
+a brain cannot be read. Pinned by `tests/businessMap.test.ts`.
+**A pause silences what the entry's `jobs` lists** (her ruling 5 Dec 2026, KDP paused and handed to Noelle): `rows`
+(Schedule rows; `duty-run.sh` asks `scripts/ops/map-gate.mjs` first and skips with `SKIPPED [PAUSED_BY_OWNER]`, exit 0,
+before anything opens), `scorecard` (not judged or emailed) and `decide` (approval kinds kept out of Decide, still in
+the Inbox); a roster business that is not live keeps its read-only daily loop but sends no morning line. Setting the
+entry back to `live` resumes all of it. Pinned by `tests/kdpPaused.test.ts`.
+
+## The Schedule: every scheduled job, every system
+
+Owner approved the rebalanced week, 1 Nov 2026 ("record it somewhere the brain and the system doesn't
+forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
+1. **One list.** `src/shared/boss/schedule/manifest.json`: the approved week (one line per job, her
+   words, "emails you"), "Every day", "Not shown", and every scheduled job (`rows`) with its slots in
+   Central and its real trigger (a duty, launchd labels, a repo file and its crons, or a West Peek OS
+   job). The page (☰ More → Schedule, `/?tab=schedule`, `src/client/boss/pages/Schedule.tsx`) renders
+   it and nothing else. The approved plan as approved is `docs/boss/WEEKLY_SCHEDULE.md`.
+2. **A new or moved job goes on it in the same PR.** The test fails when an installer launchd job or a
+   migration-built duty has no row or runs at another time; `npm run schedule:check` (on her Mac)
+   does the same against the live duties, the installed plists (each Hour moved back from the Mac's
+   zone, so an unpinned plist shows up an hour early) and the crons on every non-client repo's default
+   branch. A line of the week whose jobs are still moving in another repo is `pending` and printed as
+   WAITING, never passed silently.
+3. **Every Mac time is Central.** The installer writes Central hours and `lint_plist` moves them to the
+   Mac's zone (`scripts/ops/plist-central.mjs`); ~/bin and how-we-know install through the same file.
+   **The Mac's day** (her ruling 21 Nov 2026, every day): heavy work 22:00-06:55, the Mac OFF 07:00-10:00,
+   everything else from 10:00, and every morning job done by 06:30 with twice its worst measured runtime
+   to spare. Each mac row names its class (`macWindow`: HEAVY, MORNING, LIGHT, ANY; a MORNING row its
+   `worstMin`); `plist-central.mjs` puts seq-bin's `mac-window run <class> <label>` in front of every job
+   (a job woken outside its window waits and runs once when it opens), every installer reloads through
+   seq-bin's `launchd-reload` (a paused job keeps its pause), and `npm run mac-day:check` proves the plists.
+4. **Client repos never appear** (`scheduleClientProblems`, the Email Map's exclusion).
+5. **The Spry Labs weekly** (Wednesdays 10:25 Central, `com.seq.boss-spry-weekly`,
+   `scripts/ops/spry-weekly.mjs`): each side business's repo computes its week on Wednesday morning,
+   sends no email, and uploads a `spry-weekly-summary` artifact (`src/shared/boss/spryWeekly/sources.mjs`);
+   Camille sends ONE email, a short section per business. A report that did not arrive is a plain line
+   and a fix job, never silence (rule 0).
+
+## The validator matrix: every validator × repo
+
+Owner, 1 Nov 2026 ("New repos start lean": every validator is listed in its repo's registry AND in the
+central matrix). Pinned by `tests/validatorMatrix.test.ts` and `tests/boss/validators.test.ts`:
+1. **One module.** `src/shared/boss/validators/matrix.mjs`: the key a validator's name compares by,
+   the review-file reader, a repo's registry (`registryFrom`: package scripts, validator files, CI
+   step names, from `origin/<default>`), `buildMatrix` and the Monday words (`matrixFlagWords`).
+2. **Sources stay on her Mac.** Every `~/.boss-os/reviews/validators-<repo>.json` (written by each
+   repo's clean-up agent: name, protects, why, kind safety · behaviour · central-seo, runs) is picked
+   up by its file name; nothing in this repo lists the repos. `npm run validators:matrix`
+   (`scripts/ops/validator-matrix.mjs`) prints the census; exit 2 `NAMED STOP
+   [VALIDATOR_MATRIX_NOTHING_CHECKED]` when there is no review file.
+3. **Weekly, inside the Sunday cohesion check** (`scripts/ops/cohesion-check.mjs`): the matrix is
+   posted to `POST /api/boss/validators` (setting `validator_matrix`, stamped on arrival) and the page
+   (☰ More → Validators, `/?tab=validators`, `src/client/boss/pages/Validators.tsx`) reads it back.
+4. **Flagged, never blocking**: a matrix row its repo does not carry, or a validator a repo carries
+   that the matrix lacks, is one clause in Simone's Monday cohesion line. Duplicates across repos are
+   shown on the page as candidates for one shared check.
+
+## The Scorecard: nothing runs unmeasured
+
+Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/scorecard.test.ts`:
+1. **One list.** `src/shared/boss/scorecard/manifest.json`: one row per initiative (result that counts,
+   a reader per floor, day-30 and day-60 floors, version B, owner). Every Schedule job is in exactly one
+   row's `jobs` or in `exempt` with a kind and a reason; a new job, sender, outreach series, pin feed or
+   page loop with neither fails the build. Rules: `src/shared/boss/scorecard/scorecard.mjs`.
+2. **The Monday run** (`npm run scorecard:monday`, launchd `com.seq.boss-scorecard` daily 05:50 Central,
+   judging on Mondays; `-- --dry` judges and records nothing) reads each source
+   (`scripts/ops/lib/scorecard-readers.mjs`, counts only), applies the five states, pauses through each
+   job's own switch (never a deletion), records to `/api/boss/scorecard` and writes the "📊 Scorecard"
+   section of Simone's morning email. Zero rows or every row unreadable is a NAMED STOP.
+3. **Money is not judged before 1 Jul 2027** (owner, 4 Dec 2026: "do not judge money until after 1H of 2027").
+   A floor that reads money (`judgesMoney`: Stripe, RevenueCat, paid Gumroad, KDP sales and KU pages) is read and
+   shown, but before `MONEY_JUDGED_FROM` it never starts version B, a pause or an alarm: the row is judged on its
+   activity floor, or is "Too early" when every floor is money. Pinned by `tests/moneyNotJudged.test.ts`.
+4. **The page** is ☰ More → Scorecard (`/?tab=scorecard`). **Kendra's sweep** (`npm run scorecard:sweep`,
+   the 1st, 10:50) gives anything running with no row a default row.
+
+## Open Loops: everything approved but not finished
+
+Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/boss/openLoops.test.ts`:
+1. **One list in D1** (`owner_open_loops`, migration 0331; `open_loops` is the older Today day-loops
+   table; a POST with an open row's title keeps that row, so the same title is one row), rules in `src/shared/boss/openLoops/openLoops.mjs`, API `/api/boss/open-loops`, page
+   ☰ More → Open Loops (`/?tab=loops`). Not finished (finish line, next step, owner, date) and Parked
+   ideas (no dates, no chasing). Her rows waiting on an open `blocked_by` step are hidden and counted.
+2. **Chased by the Worker's hourly tick** (`runOpenLoopsDaily`, once a day from 05:00 Central): the
+   "open_loops" section of Simone's morning email (registered in `MORNING_SECTION_SPECS`, so a missing
+   copy is flagged). An overdue row splits (owner, 2 Nov 2026: "if Danielle can do it she should but
+   if not stop and remind me"; `overdueRoute`): one Danielle can do is one silent repair once 3 days
+   late (one per date); one that needs her (her row, her account, a key, money, legal, her decision,
+   or nothing written) opens no job and writes ONE plain reminder on day 1, then every 3 days, at
+   most 3 per date — a row on the Updates page, never an email (owner, 7 Nov 2026); her overdue rows
+   are the morning email's "Your open loops": hers only, the same title once, five at most, each on
+   three mornings (13 Nov 2026).
+3. **Repos' named stops report in** through `POST /api/boss/open-loops/intake` with the machine token
+   `BOSS_OPEN_LOOPS_TOKEN` (vault): upsert by `repo#STOP`, closed "outcome reached" when cleared.
+   How to adopt: `docs/open-loops.md`. Seed rows are posted at runtime, never written in the repo.
+4. **A row closes itself when its proof passes; her view is hers** (owner, 4 Dec 2026, the 30-day plan).
+   The daily run (`closeProvenLoops`) reads each open row's `proof_pr` (any section) and closes it on the PR's
+   newest `Outcome check (live): PASS` comment by the repo owner's account, the reason carrying the verdict's
+   link; FAIL, COULDNT-CHECK, no verdict or GitHub not answering leave it open. The page and its mirror show
+   by default only her rows and long builds (`long_build`, migration 0391: a store build, release or device
+   check), the rest behind one "Agent work" toggle (`herView`). Pinned by `tests/boss/openLoopsProof.test.ts`.
+5. **Four states, weekly** (owner, 5 Dec 2026: "start over … open / parked / not yet proven / needs decision").
+   A row's state is derived, never stored twice (`stateOf`): open (not_finished with a suggested day), parked (parked,
+   growth), unproven (proving), decide (section `decide`, or an open row with no day: nobody could place it). Writers
+   may send `state` instead of `section`; "open" with no day gets today. `due_date` is a hard deadline only when the
+   item has one, `link` one http(s) link (migration 0399). Her one-line edits are `~/bin/loop` (seq-bin); the weekly
+   board is its mirror page. Pinned by `tests/boss/openLoopsWeekly.test.ts`.
+
+6. **What earns a row** (her ask, 11 Dec 2026): her decision, money, her accounts, a wait with its trigger, a long or
+   multi-file build; never a ruling (rules.json) or same-day work. The add path's model read refuses the rest; a row
+   moved back twice or with no real owner is a repair item; `scripts/ops/open-loops-audit.mjs` labels every open row,
+   read-only. `docs/open-loops.md`. Pinned by `tests/boss/openLoopsScope.test.ts`.
+
+## Decided for you: every consequential decision made for her
+
+Owner, 28 Nov 2026 ("an central place to look for all decisions you made for me (that are consequential
+in any way)"; her yes "yes and yes"). What counts: [`docs/boss/DECIDED_FOR_YOU.md`](docs/boss/DECIDED_FOR_YOU.md).
+Pinned by `tests/boss/decidedForYou.test.ts`:
+1. **One list in D1** (`decision`, migration 0386; `decisions` is the older investor-wealth table), rules in
+   `src/shared/boss/decisions/decisions.mjs`, API `/api/boss/decisions` (behind the session), page
+   ☰ More → Decided for you (`/?tab=decided`). A row is never deleted; the same `source_ref` twice is one row.
+2. **Written by** `npm run decided -- --by … --what … --why … --undo … --kind …` (vault-run, exits non-zero
+   with a NAMED STOP when refused), Simone's consequential tools (`simoneDecision`, at `/api/simone/tool`)
+   and Noelle's published notices (`noelleDecision`, at `/api/growth/noelle/notice`). West Peek Ventures
+   decisions are refused (`FUND_DECISION_REFUSED`): fund text stays in West Peek OS, where it is masked.
+3. **Her answer**: Keep records it; Change or Undo first writes a dated Settled-decisions line into that
+   business's brain (the brains' own save path, `saveBrainBody`), then sets the status and opens ONE
+   Open Loops row for Claude to do it. A brain that cannot be written leaves the decision unanswered.
+4. **The morning email's "Decided for you"** (section `decided`, expected daily, written by the hourly
+   tick's `runDecidedDaily` from 05:00 Central): a store that cannot be read says "couldn't read decisions".
+
+## Invitations: Simone's Go? card
+
+Owner-approved plan, 8 Nov 2026. Rules in `src/shared/boss/invitations/invitations.mjs`; the duty is
+`duty_invitations` (migration 0359), a Worker job on the hourly tick at 06:00 Central
+(`src/worker/boss/invitations/run.ts`); her taps are `src/worker/boss/invitations/tap.ts`. Pinned by
+`tests/boss/invitations.test.ts` and `scripts/validate/spry-vc-never-sends.mjs`:
+1. **One card per invitation** in the "invitations" morning section (so in Simone's email and on Today,
+   never an email of its own): title, when in Central, from, where, how it came in; Yes, go · No · Not
+   sure. Deduped by calendar UID, or sender + day + title. Not invitations: newsletters, list webinars,
+   ticket receipts, anything already answered.
+2. **Her tap is the only OK to send.** The duty reads read-only (gmail.readonly, every inbox Boss OS
+   reads, Spry Ventures included, plus her Workspace calendars) and never sends; a GET never acts; the
+   POST claims the row (`claimTap`) before `act` can send. Spry Ventures mail is never sent from and its
+   calendar never written: a Yes there puts it on her calendar and she answers in Gmail.
+3. **An outside RSVP page is never fetched**: it is a button for her.
+4. **Asked at most twice**: first morning, once more 3 days before, dropped on the event day. Not sure
+   comes back exactly once (3 days before, or the day after under 3 days away). **An ask counts only when its
+   morning email went** (13 Nov 2026, `uncountUnsentAsks`): a card on a morning email that was never sent is
+   asked again the next morning.
+5. **A free model reads an eligible email's subject and first 800 characters only**, Spry Ventures mail
+   included (nothing in Boss OS is masked, her ruling 24 Nov 2026). A model outage uses the prose rules.
+   No message body is stored. A place she switched Off on Simone's accounts page is not read, and the
+   section says so; the sick-day switch never stops this duty.
+6. **Rule 0**: `OUTPUT n invitations`; an inbox it cannot read is NAMED STOP [INVITES_MAILBOX_UNREAD]:
+   a line in her email, the duty marked failed, one fix job a day.

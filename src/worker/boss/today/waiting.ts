@@ -24,7 +24,7 @@ import { answeredUnderneath } from "../../../shared/boss/mail/morningMemory.mjs"
  * WHAT NEVER CARRIES: what is already handled underneath. A reply already sent, skipped or
  * scheduled (`lp_reply_drafts.status`); an errand she took over herself (`boss_commands` done); a
  * prospect template no longer waiting; and buyer/seller match cards, which belong to the deal grid
- * (CLAUDE.md "No match goes to Decide").
+ * (docs/boss/FEATURE_RULES.md "No match goes to Decide").
  *
  * NAMES STAY HERE. This module feeds her own screen; the coach is told counts only
  * (`today/coachQuestion.ts`), never these titles.
@@ -72,7 +72,7 @@ export const isWealthItem = (d: { title?: string; body?: string; from?: string; 
   d.from === "lp" || /^lp(-again)?:/.test(String(d.key ?? "")) ||
   /\bLPs?\b|investor|fundrais|capital call|commit(ment)? to (the|our) fund/i.test(`${d.title ?? ""} ${d.body ?? ""}`);
 
-/** A buyer/seller match card: the grid's, never Decide's (CLAUDE.md, Deals rule 6). */
+/** A buyer/seller match card: the grid's, never Decide's (docs/boss/FEATURE_RULES.md, Deals rule 6). */
 export const isMatchCard = (d: { title?: string; from?: string; key?: string | null }) =>
   d.from === "monique_found" || /^match:/.test(String(d.key ?? "")) || /\ba buyer and a seller\b/i.test(String(d.title ?? ""));
 

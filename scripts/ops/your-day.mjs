@@ -1278,7 +1278,7 @@ export function buildDay(data, now = Date.now()) {
   const stillSeen = withinShowings(stillYours.map((d) => ({ ...d, seenKey: d.id })), data.told?.still ?? {});
   stillYours.length = 0;
   stillYours.push(...stillSeen.shown);
-  // A held reply rides its line: "✓ Send as is" only with the words shown word for word (CLAUDE.md:
+  // A held reply rides its line: "✓ Send as is" only with the words shown word for word (docs/boss/FEATURE_RULES.md:
   // "Send as is" never sends what was not shown), then "✎ Change it" on Today.
   for (const d of stillYours) {
     const c = (data.carried ?? []).find((x) => x.id === d.id);
