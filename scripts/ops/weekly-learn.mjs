@@ -17,6 +17,10 @@
  *      names each seat whose latest score is missing, older than SCORE_STALE_DAYS or not all passing, with the command
  *      that re-scores them. It is a self-test of the brief gate, never a grade of the seat: the seat itself is judged by
  *      what it made (parts 1 and 2, and the Agents page).
+ *   7. Your corrections: how many times she corrected each agent last week (owner_rewrite_reasons, migration 0412),
+ *      and each agent and kind that came twice or more, so a correction she keeps making becomes a rule, a check or a
+ *      test instead of a third correction. Counts only: a note's words never go in the email, because some are private
+ *      (reasons.mjs PRIVATE_BUSINESSES) and every note already reaches that agent's own prompt.
  *
  * It reads only. It never moves a tool's status, because that status is the owner's to move (tool_suggestions, 0194:
  * "Hers to move, always"); the block asks the question and the owner answers it on the Tools page. Whether an adopted
@@ -84,10 +88,37 @@ export function testSetLine(seats = [], now = Date.now()) {
 }
 
 /**
+ * Part 7 from last week's corrections, one row per agent and kind: `{ agent, kind, n }`. Returns the one line. Pure.
+ * Counts only, never a note's words.
+ */
+export function correctionsLine(rows = []) {
+  const byAgent = new Map();
+  const repeats = [];
+  let total = 0;
+  for (const r of rows) {
+    const n = Number(r?.n) || 0;
+    if (!n) continue;
+    const agent = r.agent || "an agent";
+    total += n;
+    byAgent.set(agent, (byAgent.get(agent) ?? 0) + n);
+    if (n >= 2) repeats.push({ agent, kind: r.kind || "note", n });
+  }
+  if (!total) return "Your corrections last week: none.";
+  const agents = [...byAgent].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const shown = agents.slice(0, MAX_EACH).map(([a, n]) => `${a} ${n}`).join(", ") + (agents.length > MAX_EACH ? `, and ${agents.length - MAX_EACH} more` : "");
+  let line = `Your corrections last week: ${total} (${shown}).`;
+  if (repeats.length) {
+    repeats.sort((a, b) => b.n - a.n || a.agent.localeCompare(b.agent) || a.kind.localeCompare(b.kind));
+    line += ` Same kind twice or more: ${repeats.slice(0, MAX_EACH).map((r) => `${r.agent} ${r.kind} (${r.n})`).join("; ")}${repeats.length > MAX_EACH ? `, and ${repeats.length - MAX_EACH} more` : ""}; make each a rule, a check or a test so it is not corrected again.`;
+  }
+  return line;
+}
+
+/**
  * The block's lines from what was read. Each input is an array, or null with its `<part>Error`. Pure.
  * Returns `{ lines, read, unread }`.
  */
-export function learnLines({ duties = null, dutiesError = null, bets = null, betsError = null, trying = null, tryingError = null, adopted = null, adoptedError = null, scores = null, scoresError = null, now = Date.now() } = {}) {
+export function learnLines({ duties = null, dutiesError = null, bets = null, betsError = null, trying = null, tryingError = null, adopted = null, adoptedError = null, scores = null, scoresError = null, corrections = null, correctionsError = null, now = Date.now() } = {}) {
   const lines = [];
   let read = 0, unread = 0;
   if (duties) {
@@ -126,10 +157,13 @@ export function learnLines({ duties = null, dutiesError = null, bets = null, bet
     if (line) lines.push(line);
   } else { unread++; lines.push(`Agent test sets: not read (${scoresError ?? "no answer"}).`); }
 
+  if (corrections) { read++; lines.push(correctionsLine(corrections)); }
+  else { unread++; lines.push(`Your corrections: not read (${correctionsError ?? "no answer"}).`); }
+
   return { lines, read, unread };
 }
 
-/** Reads the five parts from the production database `boss-os` with the cloud runner's Cloudflare token (as noelle-daily.mjs does). */
+/** Reads the six parts from the production database `boss-os` with the cloud runner's Cloudflare token (as noelle-daily.mjs does). */
 export async function readAll({ env = process.env, now = Date.now(), fetchImpl = fetch } = {}) {
   const { d1Query, macContext } = await import("./lib/scorecard-readers.mjs");
   const mctx = { ...macContext({ env, now }), fetch: fetchImpl };
@@ -137,7 +171,7 @@ export async function readAll({ env = process.env, now = Date.now(), fetchImpl =
   const part = async (sql) => {
     try { return { rows: await d1Query(mctx, "boss-os", sql) }; } catch (e) { return { error: String(e?.message ?? e).slice(0, 160) }; }
   };
-  const [d, b, t, a, sc] = await Promise.all([
+  const [d, b, t, a, sc, c] = await Promise.all([
     part(`SELECT r.duty_id, r.outcome, r.output_count, r.output_metric, r.reason, s.name, s.output_floor, e.name AS owner
             FROM duty_runs r JOIN standing_duties s ON s.id = r.duty_id LEFT JOIN employees e ON e.id = s.employee_id
            WHERE r.finished_at >= ${weekAgo} AND s.removed_at IS NULL`),
@@ -147,6 +181,9 @@ export async function readAll({ env = process.env, now = Date.now(), fetchImpl =
     part(`SELECT e.id, e.name, s.ok, s.total, s.scored_at FROM employees e
             LEFT JOIN agent_test_scores s ON s.id = (SELECT x.id FROM agent_test_scores x WHERE x.employee_id = e.id ORDER BY x.scored_at DESC LIMIT 1)
            WHERE e.owes IS NOT NULL AND COALESCE(e.status, '') <> 'retired' ORDER BY e.name`),
+    part(`SELECT COALESCE(e.name, r.agent) AS agent, r.kind, COUNT(*) AS n FROM owner_rewrite_reasons r
+            LEFT JOIN employees e ON e.id = r.agent
+           WHERE r.created_at >= ${weekAgo} GROUP BY COALESCE(e.name, r.agent), r.kind`),
   ]);
   return {
     duties: d.rows ?? null, dutiesError: d.error ?? null,
@@ -154,6 +191,7 @@ export async function readAll({ env = process.env, now = Date.now(), fetchImpl =
     trying: t.rows ?? null, tryingError: t.error ?? null,
     adopted: a.rows ?? null, adoptedError: a.error ?? null,
     scores: sc.rows ?? null, scoresError: sc.error ?? null,
+    corrections: c.rows ?? null, correctionsError: c.error ?? null,
   };
 }
 

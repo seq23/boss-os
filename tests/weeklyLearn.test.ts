@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 // @ts-ignore plain ESM script
-import { learnLines, sortDuties, run, testSetLine, SCORE_COMMAND, SECTION, TITLE } from "../scripts/ops/weekly-learn.mjs";
+import { learnLines, sortDuties, run, testSetLine, correctionsLine, SCORE_COMMAND, SECTION, TITLE } from "../scripts/ops/weekly-learn.mjs";
 import { MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
 
 const manifest = JSON.parse(readFileSync("src/shared/boss/schedule/manifest.json", "utf8"));
@@ -30,7 +30,7 @@ describe("Simone's weekly learn", () => {
       bets: [{ business: "spry", channel: "LinkedIn", verdict: "keep", lesson: "Founder posts beat brand posts" }],
       trying: [{ name: "Tally" }], adoptedError: "D1 timed out",
     });
-    expect(out).toMatchObject({ read: 3, unread: 2 });
+    expect(out).toMatchObject({ read: 3, unread: 3 });
     expect(out.lines).toEqual([
       "What worked: Simone: Inbox tidy (15 mails filed).",
       "Checks that ran clean and found nothing to do: 1.",
@@ -39,6 +39,7 @@ describe("Simone's weekly learn", () => {
       "On trial a week or more, keep or drop on the Tools page: Tally.",
       "A week later: not read (D1 timed out).",
       "Agent test sets: not read (no answer).",
+      "Your corrections: not read (no answer).",
     ]);
   });
 
@@ -57,7 +58,7 @@ describe("Simone's weekly learn", () => {
   });
 
   it("is a named stop when nothing at all could be read, and writes its morning section otherwise", async () => {
-    const none = async () => ({ dutiesError: "x", betsError: "x", tryingError: "x", adoptedError: "x", scoresError: "x" });
+    const none = async () => ({ dutiesError: "x", betsError: "x", tryingError: "x", adoptedError: "x", scoresError: "x", correctionsError: "x" });
     await expect(run({ reads: none, write: () => {} })).rejects.toThrow("NAMED STOP [WEEKLY_LEARN_NOTHING_READ]");
     const wrote: any[] = [];
     await run({ reads: async () => ({ duties: RUNS, bets: [], trying: [], adopted: [] }), write: (s: string, d: any) => wrote.push([s, d.title]) });
@@ -90,14 +91,37 @@ describe("Simone's weekly learn", () => {
     expect(testSetLine(seats.slice(0, 1), now)).toBe("Agent test sets: the 1 seat passes its brief-gate self-test (oldest score 2 days).");
     expect(testSetLine(seats.slice(0, 1).concat({ name: "Simone", ok: 5, total: 5, scored_at: now - 6 * day }), now)).toBe("Agent test sets: all 2 seats pass their brief-gate self-test (oldest score 6 days).");
     expect(testSetLine([], now)).toBeNull();
-    const out = learnLines({ duties: [], bets: [], trying: [], adopted: [], scores: seats.slice(0, 1), now });
-    expect(out).toMatchObject({ read: 5, unread: 0 });
-    expect(out.lines.at(-1)).toMatch(/^Agent test sets: the 1 seat passes/);
+    const out = learnLines({ duties: [], bets: [], trying: [], adopted: [], scores: seats.slice(0, 1), corrections: [], now });
+    expect(out).toMatchObject({ read: 6, unread: 0 });
+    expect(out.lines.at(-2)).toMatch(/^Agent test sets: the 1 seat passes/);
   });
 
   it("reads only seats that owe work and are not retired, each with its latest score", () => {
     const src = readFileSync("scripts/ops/weekly-learn.mjs", "utf8");
     expect(src).toMatch(/WHERE e\.owes IS NOT NULL AND COALESCE\(e\.status, ''\) <> 'retired'/);
     expect(src).toMatch(/ORDER BY x\.scored_at DESC LIMIT 1/);
+  });
+
+  it("counts her corrections per agent and names each kind that came twice or more, never a note's words", () => {
+    expect(correctionsLine([])).toBe("Your corrections last week: none.");
+    const rows = [
+      { agent: "Noelle", kind: "change", n: 3 },
+      { agent: "Noelle", kind: "hold", n: 1 },
+      { agent: "Simone", kind: "skip", n: 2 },
+      { agent: "Wren", kind: "note", n: 1 },
+    ];
+    expect(correctionsLine(rows)).toBe("Your corrections last week: 7 (Noelle 4, Simone 2, Wren 1). Same kind twice or more: Noelle change (3); Simone skip (2); make each a rule, a check or a test so it is not corrected again.");
+    expect(correctionsLine([{ agent: "Wren", kind: "note", n: 1 }])).toBe("Your corrections last week: 1 (Wren 1).");
+    const out = learnLines({ duties: [], bets: [], trying: [], adopted: [], scores: [], corrections: rows });
+    expect(out.lines.at(-1)).toMatch(/^Your corrections last week: 7/);
+    expect(learnLines({ correctionsError: "D1 timed out" }).lines.at(-1)).toBe("Your corrections: not read (D1 timed out).");
+  });
+
+  it("reads last week's corrections as counts only, never the note column", () => {
+    const src = readFileSync("scripts/ops/weekly-learn.mjs", "utf8");
+    const q = src.match(/SELECT COALESCE\(e\.name, r\.agent\) AS agent[\s\S]*?GROUP BY[^`]*`/)?.[0] ?? "";
+    expect(q).toMatch(/FROM owner_rewrite_reasons r/);
+    expect(q).toMatch(/r\.created_at >= \$\{weekAgo\}/);
+    expect(q).not.toMatch(/note/);
   });
 });
