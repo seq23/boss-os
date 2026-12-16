@@ -3,6 +3,8 @@
 # To move one later, she must rule it first; then delete its line here in the same PR.
 # 16 Dec 2026: life-review and legal-watch left this list by her ruling ("cloud first, with the Mac job kept as
 # backup"): their plists stay installed as backup_launchd, and both runners claim each errand first.
+# 16 Dec 2026, her ruling: "Whatever runs on the Mac today stays on the Mac." No Mac job moves or is switched off;
+# the count of what runs where is in docs/boss/OPERATING_FACTS.md ("How many jobs run on the Mac").
 # Format: <schedule-id><TAB><why it stays>
 archive-audit	reads the Mac gallery.json and runs claude -p on her seat
 owner-mail-watch	needs the Mac west-peek-os checkout and its held-mail folder

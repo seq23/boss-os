@@ -173,6 +173,30 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   (`workers/jobs-runner`) has its Mac plist switched off and listed in `launchd/retired.txt`. A job she
   ruled must stay on the Mac is listed, with the reason, in `launchd/stays-on-mac.txt`. Everything else
   in `scripts/ops/install-agent-launchd.sh` runs on the Mac.
+- **Mac jobs stay on the Mac (her ruling, 16 Dec 2026: "Whatever runs on the Mac today stays on the Mac").**
+  No job that runs on the Mac today is moved to the cloud or switched off. New work may start in the cloud, but it
+  is added beside the Mac jobs, never in place of one. A move needs her ruling first, then the `copy-off-mac` working rule: the cloud copy passes for a full week,
+  and only on her yes is the Mac job switched off.
+- **How many jobs run on the Mac (counted 16 Dec 2026).** The plan said "about 30"; the stays-on-mac work said 41.
+  Counted from `src/shared/boss/schedule/manifest.json`:
+  - 91 Schedule rows run on the Mac (`system: "mac"`), each with its own launchd label.
+  - 28 of them are paused (the row carries `paused`, with the reason; Noelle's `growth-director` is one), so
+    **63 Mac jobs run**.
+  - 41 of the 63 are ruled to stay: the 39 ids in `launchd/stays-on-mac.txt` (ruled 15 Dec 2026), plus
+    `life-review` and `legal-watch`, which left that list on 16 Dec but keep their Mac plist as the backup to the
+    cloud run. That is the "41 configured".
+  - The other 22 are on neither list. Most are the Mac's own plumbing (the agent loop, brains pull, runtime
+    sync, slot catch-up, seat claimer); a few are business jobs never put to her for a move. Under the 16 Dec
+    ruling they keep running on the Mac: `agent`, `agent-poll`, `brains-pull`, `runtime-sync`,
+    `slot-catchup`, `seat-claimer`, `local-jobs`, `red-jobs`, `mac-cleanup`, `credentials`, `skill-check`,
+    `claude-scout`, `cohesion`, `repo-change`, `hunt-ondemand`, `meet-listener`, `sr-resume`,
+    `search-readiness-repair`, `succession-book`, `lp-daily`, `pnp-marketplace` and `pbs-fill-pace`.
+  - "About 30" matches no count in the repo today: it is not the running jobs (63), the ruled-to-stay jobs (41)
+    or the list file (39). Use the numbers above.
+  - Already moved: `launchd/retired.txt` retires 7 Mac labels covering 11 Schedule ids (all to the private
+    container runner, 13–15 Dec 2026).
+  - To recount: a Mac row is paused when it has a `paused` field; compare the running ids with the
+    `stays-on-mac.txt` ids and the rows whose trigger has `backup_launchd`.
 - **Cloud first, Mac as backup: the life review and the legal watch** (her decision, 16 Dec 2026:
   "cloud first, with the Mac job kept as backup. No Mac job is switched off until it has a week of
   passing cloud runs and she says yes."). The cloud runner tries first: Sundays at 05:00 Central for
