@@ -40,15 +40,38 @@ describe("Noelle's daily check (16 Dec 2026 plan, step 1)", () => {
       .rejects.toThrow(/NAMED STOP \[NOELLE_DAILY_NOTHING_READ\]/);
     const written: any[] = [];
     const r = await run({ map: MAP_ON, write: (s: string, d: any) => written.push([s, d]), reads: async () => ({ today: "2026-12-16", context: { runs: [], aiWrongFacts: [] }, calendarError: "y", bank: { count: 0 } }) });
-    expect(r.read).toBe(3);
+    // No run yet and no calendar: yesterday's publishing is unknown, so only wrong facts and the bank count as read.
+    expect(r.read).toBe(2);
     expect(written[0][0]).toBe(SECTION);
     expect(written[0][1].lines.length).toBe(4);
   });
 
   it("reads the real post bank and computes yesterday in Central days", () => {
-    expect(bankedPosts().error).toBeUndefined();
+    expect(bankedPosts(undefined, () => ({ posted: [] })).error).toBeUndefined();
     expect(bankedPosts(() => "{").error).toMatch(/could not be read/);
     expect(yesterdayOf("2027-01-01")).toBe("2026-12-31");
+  });
+
+  it("a banked post the poster's ledger says went out is not counted; with no ledger the count is not read", () => {
+    const bank = () => JSON.stringify({ posts: [{ id: "a" }, { id: "b" }, { id: "c", posted: true }] });
+    expect(bankedPosts(bank, () => ({ posted: [{ id: "a" }] }))).toEqual({ count: 1 });
+    // NEGATIVE: the ledger lives on the Mac; in the cloud it is absent, so the bank is not read, never "3 waiting".
+    expect(bankedPosts(bank, () => null).error).toMatch(/on the Mac/);
+    expect(bankedPosts(bank, () => ({})).error).toMatch(/no posted list/);
+  });
+
+  it("publishing is only 'every post published' when the Studio channels were read", () => {
+    const base = { today: "2026-12-16", context: { runs: [{ day: "2026-12-13", state: "done" }], aiWrongFacts: [] }, bank: { count: 1 } };
+    const ok = dailyLines({ ...base, calendar: { queues: { "porch-and-party:instagram": 4 }, unread: {}, missed: [] } });
+    expect(ok.lines.join("\n")).toMatch(/Yesterday \(2026-12-15\): every scheduled post published; last run 2026-12-13 done/);
+    // NEGATIVE: the calendar failed, so publishing is not read even though her run was.
+    const noCal = dailyLines({ ...base, calendarError: "Buffer refused" });
+    expect(noCal.lines.join("\n")).toMatch(/Yesterday \(2026-12-15\): publishing not read: Buffer refused; last run 2026-12-13 done/);
+    expect(noCal.lines.join("\n")).not.toMatch(/every scheduled post published/);
+    // NEGATIVE: a Studio channel unread (its missed list is then empty, not zero).
+    const studio = dailyLines({ ...base, calendar: { queues: {}, unread: { "porch-and-party:instagram": "studio db unread" }, missed: [] } });
+    expect(studio.lines.join("\n")).toMatch(/publishing not read: studio db unread/);
+    expect(studio.lines.join("\n")).not.toMatch(/every scheduled post published/);
   });
 
   it("runs in the cloud on the Worker clock, never on the Mac, reads only, and its section is hidden while she is off", () => {

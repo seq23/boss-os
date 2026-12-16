@@ -20,7 +20,9 @@
  *
  *   node scripts/ops/noelle-daily.mjs [--dry]
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUSINESS_MAP, statusOf } from "../../src/shared/boss/businessMap.mjs";
 
@@ -39,15 +41,32 @@ export function yesterdayOf(day) {
 /** Is Noelle switched on in the one business map? Pure. */
 export const noelleLive = (map = BUSINESS_MAP) => statusOf("Noelle", map) === "live";
 
-/** The banked LinkedIn posts still waiting: `{ count }` or `{ error }`. Pure apart from the reader. */
-export function bankedPosts(read = () => readFileSync(BANK, "utf8")) {
+/**
+ * The banked LinkedIn posts still waiting: `{ count }` or `{ error }`. The poster (noelle-linkedin.mjs) never marks the bank;
+ * what it posted is in its ledger (`posted[].id`, ~/.boss-os/noelle/linkedin-ledger.json). With no readable ledger the
+ * count is unknown, so it is "not read", never the whole bank. Pure apart from the two readers.
+ */
+export function bankedPosts(read = () => readFileSync(BANK, "utf8"), readLedger = defaultLedger) {
+  let posts;
   try {
     const j = JSON.parse(read());
     if (!Array.isArray(j?.posts)) return { error: "the post bank has no posts list" };
-    return { count: j.posts.filter((p) => !p?.posted_at && !p?.posted).length };
+    posts = j.posts;
   } catch (e) {
     return { error: `the post bank could not be read (${String(e?.message ?? e).slice(0, 80)})` };
   }
+  let ledger;
+  try { ledger = readLedger(); } catch (e) { return { error: `the LinkedIn posting ledger could not be read (${String(e?.message ?? e).slice(0, 80)})` }; }
+  if (!ledger) return { error: "the LinkedIn posting ledger is on the Mac, not here, so what already posted is unknown" };
+  if (!Array.isArray(ledger.posted)) return { error: "the LinkedIn posting ledger has no posted list" };
+  const done = new Set(ledger.posted.map((x) => x?.id).filter(Boolean));
+  return { count: posts.filter((p) => !p?.posted_at && !p?.posted && !(p?.id && done.has(p.id))).length };
+}
+
+/** The poster's ledger where this run can see it, else null. */
+function defaultLedger() {
+  const f = join(homedir(), ".boss-os", "noelle", "linkedin-ledger.json");
+  return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
 }
 
 /**
@@ -68,17 +87,22 @@ export function dailyLines({ context = null, contextError = null, calendar = nul
       ? `Queues: ${low.length} of ${total} under ${lowBelow} posts ahead: ${low.slice(0, 6).map(([k, n]) => `${k} (${n})`).join(", ")}${low.length > 6 ? ", and more" : ""}${notRead ? `; ${notRead} not read` : ""}.`
       : `Queues: all ${total} read have ${lowBelow} or more posts ahead${notRead ? `; ${notRead} not read` : ""}.`);
   } else { unread++; lines.push(`Queues: not read: ${calendarError ?? "no queue answered"}.`); }
-  // 2. Yesterday's results.
+  // 2. Yesterday's results. Publishing is known only from the calendar's Studio read: with the calendar unread, or any
+  // Porch & Party Studio channel unread, it is "not read", never "every post published" (no evidence is not zero).
   const yday = yesterdayOf(today);
-  if (calendar || context) {
+  const studioUnread = calendar ? Object.entries(calendar.unread ?? {}).find(([k]) => k.startsWith("porch-and-party:")) : null;
+  const pubKnown = Boolean(calendar) && !studioUnread;
+  const lastRun = (context?.runs ?? [])[0];
+  if (pubKnown || lastRun) {
     read++;
-    const missed = (calendar?.missed ?? []).filter((m) => !yday || !m.day || m.day <= today);
-    const lastRun = (context?.runs ?? [])[0];
     const bits = [];
-    bits.push(missed.length ? `${missed.length} post${missed.length === 1 ? "" : "s"} did not publish` : "every scheduled post published");
+    if (pubKnown) {
+      const missed = (calendar.missed ?? []).filter((m) => !yday || !m.day || m.day <= today);
+      bits.push(missed.length ? `${missed.length} post${missed.length === 1 ? "" : "s"} did not publish` : "every scheduled post published");
+    } else bits.push(`publishing not read: ${studioUnread ? studioUnread[1] : calendarError ?? "no queue answered"}`);
     if (lastRun) bits.push(`last run ${lastRun.day} ${lastRun.state}`);
     lines.push(`Yesterday (${yday ?? "unknown"}): ${bits.join("; ")}.`);
-  } else { unread++; lines.push(`Yesterday's results: not read: ${contextError ?? "Boss OS did not answer"}.`); }
+  } else { unread++; lines.push(`Yesterday's results: not read: ${calendar ? (studioUnread?.[1] ?? "no run yet") : contextError ?? calendarError ?? "Boss OS did not answer"}.`); }
   // 3. Wrong facts.
   if (context && Array.isArray(context.aiWrongFacts)) {
     read++;
