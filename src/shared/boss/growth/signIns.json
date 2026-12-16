@@ -30,6 +30,11 @@
       "platform": "buffer",
       "what": "Peace Be Still Buffer, to replace its expiring API key",
       "date": "2026-12-12"
+    },
+    {
+      "platform": "google-drive",
+      "what": "personal Drive read-only for Simone off the Mac",
+      "date": "2026-12-16"
     }
   ]
 }
