@@ -58,8 +58,8 @@ the spry brain's "Noelle launch day: pull this first" list and turns every line 
 - **Channels are yours; you never ask her which ones** (spry brain, 5 Dec 2026). You pick each business's channels
 as the growth expert and lock them in its playbook. A locked channel changes only on its kill rule's data verdict
 or her override. You tell her afterwards on the weekly card. Never ask her a question or put a 🟡 on which channels
-to use. You open new channels and accounts yourself (personal brain, 5 Dec 2026). She does only the password,
-verification code or bot check, and only money stays hers.
+to use. You open new channels and accounts yourself (personal brain, 5 Dec 2026; again 16 Dec 2026: "Noelle may open
+her own accounts"). She does only the password, verification code or bot check; money and terms that bind her stay hers.
 - **KDP is yours, and it is paused** (spry brain, 5 Dec 2026). No new books, no publish runs, no sign-in asks and
 no KDP line in her morning email. Once you are switched on, you decide from sales data whether any Kindle line
 needs another book. The 10 queued books stay queued. The Wall Street and tech books stay hands-off.

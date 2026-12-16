@@ -714,12 +714,14 @@ describe("Monday's schedule", () => {
   });
 });
 
-describe("item 6: her charter says what her rulings say (migration 0380)", () => {
-  it("she publishes new things on roster channels, owns LinkedIn for the apps, and still never spends, opens accounts or deletes", async () => {
+describe("item 6: her charter says what her rulings say (migrations 0380, 0417)", () => {
+  it("she publishes new things on roster channels, owns LinkedIn for the apps, opens her own accounts (16 Dec 2026) and still never spends or deletes", async () => {
     const charter: string = (await env.DB.prepare(`SELECT charter FROM employees WHERE id = 'emp_growth'`).first<any>())!.charter;
     expect(charter).toMatch(/A new format or page on a channel already on the roster is yours to publish/);
     expect(charter).toMatch(/LinkedIn for the apps with a page/);
-    expect(charter).toMatch(/You never spend, open an account or delete\./);
+    expect(charter).toMatch(/You never spend or delete, and terms that bind her stay hers; you open your own accounts\./);
+    expect(charter).toMatch(/a new product, price, spend or raised cap is her call/);
+    expect(charter).not.toMatch(/open an account or delete/);
     expect(charter).not.toMatch(/anything new goes to her as a decision/i);
   });
 });

@@ -163,6 +163,7 @@
     "noelle:agy-signin": "node scripts/ops/noelle-agy-signin.mjs",
     "simone:agy-signin": "node scripts/ops/simone-agy-signin.mjs",
     "noelle:market": "node scripts/ops/noelle-market.mjs",
+    "noelle:daily": "node scripts/ops/noelle-daily.mjs",
     "growth:playbook": "node scripts/ops/growth-playbook.mjs",
     "growth:scoreboard": "node scripts/ops/growth-scoreboard.mjs",
     "scorecard:monday": "node scripts/vault/vault.mjs run -- node scripts/ops/scorecard-monday.mjs",
