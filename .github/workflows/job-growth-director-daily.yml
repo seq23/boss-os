@@ -1,0 +1,33 @@
+name: job · Noelle's daily check · daily 05:35 CT
+
+# Noelle's daily check in the cloud (her charter, "Your calendar and your tools"; the owner's yes to the
+# 16 Dec 2026 plan): her posting queues, yesterday's results, the open wrong facts in AI answers and the
+# next posts banked, one short block (`growth_daily`) in the morning email. Reads only; sends nothing.
+# While the business map holds Noelle off it prints SKIPPED [NOELLE_OFF] and exits 0. Nothing read at
+# all: NAMED STOP [NOELLE_DAILY_NOTHING_READ], a red run. Her Sunday run stays on the Mac, untouched.
+#
+# FIRED BY BOSS OS'S OWN CLOCK, NOT GITHUB'S: the Worker's five-minute cron reads this job's time from
+# its Schedule row (src/shared/boss/schedule/manifest.json, trigger.clock "worker") and sends the
+# repository_dispatch below. No `schedule:` here: one clock, never two.
+on:
+  repository_dispatch:
+    types: [job-growth-director-daily]
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: "Proof run: reads everything and prints the lines; writes no morning section"
+        type: boolean
+        default: false
+
+concurrency:
+  group: job-growth-director-daily
+  cancel-in-progress: false
+
+jobs:
+  run:
+    uses: ./.github/workflows/cloud-job.yml
+    secrets: inherit
+    with:
+      job: growth-director-daily
+      timeout: 10
+      command: ${{ inputs.dry && 'node scripts/ops/noelle-daily.mjs --dry' || 'npm run --silent noelle:daily' }}

@@ -89,8 +89,9 @@ describe("the readers take the map's word, with nothing hard-coded beside it", (
   });
 
   it("morning email: the brokerage sections go while the map holds it paused and come back the day it says live", () => {
-    expect([...pausedSections()].sort()).toEqual(["deals", "eightraise", "monique_found"]);
-    expect(pausedSections(MORNING_SECTION_SPECS, withStatus("brokerage", "live")).size).toBe(0);
+    // growth_daily is Noelle's daily check (16 Dec 2026): paused while the map holds Noelle off.
+    expect([...pausedSections()].sort()).toEqual(["deals", "eightraise", "growth_daily", "monique_found"]);
+    expect([...pausedSections(MORNING_SECTION_SPECS, withStatus("brokerage", "live"))]).toEqual(["growth_daily"]);
     expect(pausedSections(MORNING_SECTION_SPECS, withStatus("porch-and-party", "paused")).has("deals")).toBe(true);
   });
 

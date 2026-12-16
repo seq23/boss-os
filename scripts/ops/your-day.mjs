@@ -1438,6 +1438,8 @@ export function buildDay(data, now = Date.now()) {
   };
   const lifeSection = ownBlock(m.life_review);
   const hoursSection = ownBlock(m.hours);
+  // Noelle's daily check (16 Dec 2026 plan, step 1): its own short block; left out when empty or while she is off.
+  const growthDailySection = ownBlock(m.growth_daily);
   const growthSection = grLines.length ? { title: m.growth.title ?? "📈 Growth, from Noelle", items: grLines, link: m.growth.link ?? null, empty: null } : null;
 
   // 4b''. Your open loops (owner, 13 Nov 2026): her own overdue rows only (written by the Worker's
@@ -1560,6 +1562,7 @@ export function buildDay(data, now = Date.now()) {
       ...(decidedSection ? [decidedSection] : []),
       ...(lifeSection ? [lifeSection] : []),
       ...(hoursSection ? [hoursSection] : []),
+      ...(growthDailySection ? [growthDailySection] : []),
       ...(growthSection ? [growthSection] : []),
       ...(scorecardSection ? [scorecardSection] : []),
       ...(operatingSection ? [operatingSection] : []),

@@ -1676,6 +1676,10 @@
         "evidence": "Per-page read receipt"
       }
     },
+    "growth-director-daily": {
+      "owner": "Noelle",
+      "kind": "plumbing"
+    },
     "t2r-numbers": {
       "owner": "Noelle",
       "kind": "plumbing"
@@ -7216,7 +7220,7 @@
     {
       "id": "growth-director",
       "name": "Noelle: Director of Growth (Claude Code)",
-      "what": "Noelle, the Director of Growth, on your Mac. No daily run: every day the existing jobs publish her queues. Sundays at one slot between 10:00 and 20:58 (never on the hour) her weekly expert run, one per focus business and per autopilot business a trigger stepped in: she reads the numbers and rivals, plans with her expert panel, changes strategy, makes and queues next week's pieces and sets 1-2 tests; her card for each reaches you through Simone for Monday morning. Every 4 weeks she judges the focus businesses; on the 1st, a deeper market read. Your email to boss@ naming her, or your message on her Boss OS page, is answered within 30 minutes from 10:00 to 22:59 (outside that: \"Noelle is on it at 10:00 Central\"). Never spends, opens an account or uses a paid API (her guard).",
+      "what": "Noelle, the Director of Growth, on your Mac. Her daily check runs in the cloud (the row below, growth-director-daily); every day the existing jobs publish her queues. Sundays at one slot between 10:00 and 20:58 (never on the hour) her weekly expert run, one per focus business and per autopilot business a trigger stepped in: she reads the numbers and rivals, plans with her expert panel, changes strategy, makes and queues next week's pieces and sets 1-2 tests; her card for each reaches you through Simone for Monday morning. Every 4 weeks she judges the focus businesses; on the 1st, a deeper market read. Your email to boss@ naming her, or your message on her Boss OS page, is answered within 30 minutes from 10:00 to 22:59 (outside that: \"Noelle is on it at 10:00 Central\"). Never spends, accepts terms for you or uses a paid API (her guard); she opens her own accounts (your ruling, 16 Dec 2026).",
       "paused": "Noelle's 30-minute check off while she is off (4 Dec); held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "Spry Labs",
@@ -7241,6 +7245,33 @@
         "reason": "Her run is counted by the heartbeat row below (noelle_runs); a slot with nothing to act on still writes its decisions."
       },
       "macWindow": "ANY"
+    },
+    {
+      "id": "growth-director-daily",
+      "name": "Noelle's daily check (cloud)",
+      "what": "Every morning in the cloud: Noelle's posting queues (any under three posts ahead, and any channel not read), yesterday's results (posts that did not publish, her newest run), the open wrong facts in AI answers, and the LinkedIn posts banked next. One short block in your morning email. While Noelle is off on the business map it does nothing and says so. Reads only; sends nothing.",
+      "business": "spry",
+      "brand": "Spry Labs",
+      "system": "github",
+      "slots": [
+        "daily 05:35"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": ".github/workflows/job-growth-director-daily.yml",
+        "clock": "worker",
+        "event": "job-growth-director-daily",
+        "crons": [
+          "CRON_TZ=America/Chicago 35 5 * * *"
+        ]
+      },
+      "output": {
+        "metric": "checks read",
+        "floor": 0,
+        "reason": "While Noelle is off the check skips by name (SKIPPED [NOELLE_OFF]); once she is on, each of its four parts is read or says \"not read\", and nothing read at all is a named stop."
+      }
     },
     {
       "id": "growth-director-watch",
