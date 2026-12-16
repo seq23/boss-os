@@ -575,3 +575,39 @@ describe("Noelle's first card, the 5 Dec 2026 ship-review fixes (sr_mxajcn5tr010
     expect(t).not.toMatch(/Divine 9/);
   });
 });
+
+describe("last30days in Noelle's scout (her yes, 16 Dec 2026)", () => {
+  it("reads what people said in the last 30 days for the first buyer phrase only, every row with its link and date", async () => {
+    // @ts-expect-error plain .mjs script, no types
+    const { marketRead, recentTalk } = await import("../scripts/ops/noelle-weekly.mjs");
+    const asked: string[] = [];
+    const research = async (topic: string) => {
+      asked.push(topic);
+      return { ok: true, results: [{ source: "hackernews", url: "https://news.ycombinator.com/item?id=1", published: "2026-12-10T08:00:00Z", summary: "Night-shift workers want a timesheet they can prove" }] };
+    };
+    const fetchImpl = async () => new Response("[\"q\",[]]");
+    const m = await marketRead({ business: "test-app", playbookText: PLAYBOOK, context: {}, seeds: ["proof of hours app", "shift log"], fetchImpl, research });
+    expect(asked).toEqual(["proof of hours app"]);
+    expect(m.last30days.items[0]).toBe("hackernews 2026-12-10: Night-shift workers want a timesheet they can prove (https://news.ycombinator.com/item?id=1)");
+    expect(recentTalk({ ok: false, why: "last30days is not installed on this Mac" })).toEqual({ error: "last30days is not installed on this Mac" });
+    expect(recentTalk({ ok: true, results: [] })).toEqual({ error: "nothing was said about it in the last 30 days" });
+    const none = await marketRead({ business: "test-app", playbookText: PLAYBOOK, context: {}, seeds: [], fetchImpl, research });
+    expect(none.last30days.error).toMatch(/no search phrase/);
+  });
+
+  it("a long list of failed sources is named while it fits, our own records first, never dropped whole", async () => {
+    const { failedLine, LINE_MAX: max } = await import("../src/shared/boss/growth/weekly.mjs");
+    const names = Array.from({ length: 14 }, (_, i) => `a source with a long plain name number ${i}`);
+    const l = failedLine([...names, "our results so far"], [...names.map(() => false), true]);
+    expect(l.length).toBeLessThanOrEqual(max);
+    expect(l).toMatch(/^Came back empty or failed: our results so far, .* and \d+ more$/);
+    expect(failedLine(["a", "b"], [false, false])).toBe("Came back empty or failed: a and b");
+  });
+
+  it("shows on the scorecard as its own source, named in plain words", () => {
+    const sc = buildScorecard({ business: "test-app", label: "Test App", today: TODAY, market: { last30days: { items: ["a", "b"] } }, rivals: [] });
+    const row = sc.sources.find((s: any) => s.id === "last30days" || /last 30 days/.test(s.label));
+    expect(row).toBeTruthy();
+    expect(row.read).toBe(true);
+  });
+});
