@@ -254,3 +254,14 @@ describe("Step 8: Workspace scopes and seq23-bot helper", () => {
     expect(resolveGitHubBotToken({ GITHUB_BOT_TOKEN: "ghp_test" })).toMatchObject({ token: "ghp_test", actor: "seq23-bot" });
   });
 });
+
+describe("Simone's own goals (16 Dec 2026 plan)", () => {
+  const persona = readFileSync(path.join(ROOT, "scripts/ops/simone/persona.md"), "utf8");
+  it("names her dated goals and her weekly learn, and claims no new power", () => {
+    expect(persona).toMatch(/answered with proof within one working day/);
+    expect(persona).toMatch(/inbox clean-out goes live by 31 Dec 2026, once she has read its dry run/);
+    expect(persona).toMatch(/from 1 Feb 2027 she gets a monthly grid/);
+    expect(persona).toMatch(/I own the Boss OS weekly learn/);
+    expect(persona).toMatch(/not a setting I can write yet/);
+  });
+});
