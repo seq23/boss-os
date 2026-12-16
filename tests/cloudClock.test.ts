@@ -20,7 +20,7 @@ describe("Boss OS's clock", () => {
     expect(clockRows(M).map((r: any) => r.id).sort()).toEqual([
       "agent-search-guard", "business-loop-industry-guides", "business-loop-kdp", "business-loop-time-2-read", "business-loop-wkys", "business-loop-youtube",
       "catchups", "errand-reminders", "grid-watch", "growth-scoreboard", "inbox-tidy",
-      "landing-times", "pnp-photo-ask", "preseed-watch", "properties", "scorecard", "spry-weekly", "t2r-numbers", "waiting-on", "your-day",
+      "landing-times", "legal-watch", "life-review", "pnp-photo-ask", "preseed-watch", "properties", "scorecard", "spry-weekly", "t2r-numbers", "waiting-on", "your-day",
     ]);
     expect(dueJobs(M, at("2026-12-14T11:50:00Z")).find((j: any) => j.id === "scorecard")).toMatchObject({ event: "container-scorecard", key: "scorecard:2026-12-14:05:50" });
     expect(dueJobs(M, at("2026-12-16T16:25:00Z")).find((j: any) => j.id === "spry-weekly")).toMatchObject({ event: "container-spry-weekly", key: "spry-weekly:2026-12-16:10:25" });
@@ -34,6 +34,10 @@ describe("Boss OS's clock", () => {
     expect(dueJobs(M, at("2026-12-14T17:15:00Z")).find((j: any) => j.id === "pnp-photo-ask")).toMatchObject({ event: "container-pnp-photo-ask", key: "pnp-photo-ask:2026-12-14:11:15" });
     // 10:30 Central = 16:30 UTC in December; the guard's daily slot.
     expect(dueJobs(M, at("2026-12-15T16:30:00Z")).find((j: any) => j.id === "agent-search-guard")).toMatchObject({ event: "container-agent-search-guard", key: "agent-search-guard:2026-12-15:10:30" });
+    // Cloud first, Mac as backup (16 Dec 2026): the cloud tries before the kept Mac plist's own slot.
+    expect(dueJobs(M, at("2026-12-20T11:00:00Z")).find((j: any) => j.id === "life-review")).toMatchObject({ event: "container-life-review", key: "life-review:2026-12-20:05:00" });
+    expect(dueJobs(M, at("2027-01-01T17:15:00Z")).find((j: any) => j.id === "legal-watch")).toMatchObject({ event: "container-legal-watch", key: "legal-watch:2027-01-01:11:15" });
+    expect(dueJobs(M, at("2026-12-21T11:00:00Z")).find((j: any) => j.id === "life-review")).toBeUndefined();
     // NEGATIVE: a row with no event, or a cron the clock cannot read, is named.
     const bad = { rows: [{ id: "x", trigger: { clock: "worker", repo: "boss-os", file: "f.yml", crons: ["CRON_TZ=Europe/Paris 0 7 * * *"] } }] };
     expect(clockRowProblems(bad).join()).toMatch(/x: a worker-clocked row needs trigger.event/);

@@ -1577,13 +1577,18 @@ install_l_job com.seq.boss-t2r-groups "duty-run.sh t2r-groups.mjs -- npm run --s
 # Reads West Peek OS and Boss OS failed owner-bound sends, raises a Kendra alarm on 2 in a row. Reports
 # to duty_owner_mail_watch (0350).
 install_l_job com.seq.boss-owner-mail-watch "duty-run.sh owner-mail-watch.mjs -- npm run --silent owner-mail:watch" '<dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>25</integer></dict><dict><key>Hour</key><integer>15</integer><key>Minute</key><integer>50</integer></dict>' owner-mail-watch
+# CONSTANCE: THE MONTHLY LEGAL WATCH. The 1st at 11:45 Central, 12:15 a due-gated retry; reports to duty_legal_watch
+# (0406): the risk brain re-counted, every open gap and every legal date inside 45 days a dated Open Loops row.
+# Claude routes only. CLOUD FIRST, THIS PLIST THE BACKUP (her decision, 16 Dec 2026): the private cloud runner
+# tries at 11:15 (container-legal-watch); this plist runs only a period the cloud did not finish, because both
+# sides claim each errand first (--claim, POST /api/boss/duties/claim). It stays installed until a week of passing
+# cloud runs and her yes.
+install_l_job com.seq.boss-legal-watch "duty-run.sh legal-watch.mjs --only-if-due --claim mac -- npm run --silent legal-watch" '<dict><key>Day</key><integer>1</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>45</integer></dict><dict><key>Day</key><integer>1</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>15</integer></dict>' legal-watch
 # IMANI: THE SUNDAY LIFE REVIEW (4 Dec 2026). Sundays 05:30 Central, 05:55 a due-gated retry; reports to
-# duty_legal_watch (0406). Constance's monthly legal watch: the risk brain re-counted, every open gap and every
-# legal date inside 45 days a dated Open Loops row. Claude routes only. The 12:15 tick is a due-gated retry.
-install_l_job com.seq.boss-legal-watch "duty-run.sh legal-watch.mjs --only-if-due -- npm run --silent legal-watch" '<dict><key>Day</key><integer>1</integer><key>Hour</key><integer>11</integer><key>Minute</key><integer>45</integer></dict><dict><key>Day</key><integer>1</integer><key>Hour</key><integer>12</integer><key>Minute</key><integer>15</integer></dict>' legal-watch
 # duty_life_review (0392). Reads her calendars and personal mail through the private reader only; writes the
-# life_review morning section.
-install_l_job com.seq.boss-life-review "duty-run.sh life-review.mjs --only-if-due -- npm run --silent life-review" '<dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>30</integer></dict><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' life-review
+# life_review morning section. CLOUD FIRST, THIS PLIST THE BACKUP, as the legal watch above: the cloud tries at
+# 05:00 (container-life-review), and --claim mac keeps the two from running the same Sunday.
+install_l_job com.seq.boss-life-review "duty-run.sh life-review.mjs --only-if-due --claim mac -- npm run --silent life-review" '<dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>30</integer></dict><dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' life-review
 # SIMONE: THE MONDAY HOURS RE-MEASURE (4 Dec 2026). Mondays 05:20 Central, 05:55 a due-gated retry (done by 06:30 with twice its worst); reports to
 # duty_hours_measure (0392); writes the hours morning section before the 06:40 email.
 install_l_job com.seq.boss-hours-measure "duty-run.sh hours-measure.mjs --only-if-due -- npm run --silent hours:measure" '<dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>20</integer></dict><dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>5</integer><key>Minute</key><integer>55</integer></dict>' hours-measure

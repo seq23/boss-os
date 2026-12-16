@@ -40,7 +40,7 @@
 # RULE 0: this may not exit 0 having done nothing. If the job cannot even be started, that is a
 # failure and it is reported as one.
 #
-#   bash scripts/ops/duty-run.sh <local_job> -- <command...>
+#   bash scripts/ops/duty-run.sh <local_job> [--only-if-due] [--claim <mac|cloud>] -- <command...>
 
 set -uo pipefail
 
@@ -74,11 +74,34 @@ shift
 # AN UNREACHABLE BOSS OS IS A FAILURE, NEVER A SKIP. duty-due.mjs exits 10 for "not due" and
 # something else for "could not tell"; conflating the two would let an outage retire the job in
 # silence, which is the defect class this wrapper exists to close.
+#
+# ─── --claim <mac|cloud>: one errand, one runner (her decision, 16 Dec 2026) ─
+#
+# "Cloud first, with the Mac job kept as backup ... a per-errand claim, so the Mac and the cloud never both run
+# the same errand." A duty whose Schedule row runs in the cloud AND keeps its Mac plist as backup_launchd runs
+# with --claim on both sides (validate:launchd-duty-link and runner.mjs backupPairProblems insist on it). After the
+# brief says it is due, duty-claim.mjs takes this due period for this runner (POST /api/boss/duties/claim):
+#   - the other runner holds it, or did it → NAMED SKIP [CLAIMED_BY_<RUNNER>], exit 0, nothing recorded;
+#   - the claim cannot be asked            → NAMED STOP [CLAIM_UNKNOWN], not run, exit non-zero;
+#   - claimed                              → run; duty-ran.mjs carries the key so the report settles it
+#                                            (ok ends the period, failed gives it back for the other runner);
+#   - the job says NAMED WAIT              → the claim is given back (the period is still open).
 ONLY_IF_DUE=0
-if [ "${1:-}" = "--only-if-due" ]; then
-  ONLY_IF_DUE=1
-  shift
-fi
+CLAIM_RUNNER=""
+CLAIM_KEY=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --only-if-due) ONLY_IF_DUE=1; shift ;;
+    --claim)
+      CLAIM_RUNNER="${2:-}"
+      if [ "$CLAIM_RUNNER" != "mac" ] && [ "$CLAIM_RUNNER" != "cloud" ]; then
+        echo "NAMED STOP [BAD_CLAIM_RUNNER] duty-run.sh $LOCAL_JOB --claim needs mac or cloud, got \"$CLAIM_RUNNER\". Not run." >&2
+        exit 2
+      fi
+      shift 2 ;;
+    *) break ;;
+  esac
+done
 
 if [ "${1:-}" = "--" ]; then shift; fi
 if [ $# -eq 0 ]; then
@@ -131,6 +154,26 @@ else
     exit "$DRC"
   fi
   tail -1 "$RUN_LOG"
+  if [ -n "$CLAIM_RUNNER" ]; then
+    CLAIM_OUT="$LOG_DIR/$LOCAL_JOB-claim-$$.key"
+    rm -f "$CLAIM_OUT"
+    ( cd "$REPO" && LOCAL_JOB="$LOCAL_JOB" CLAIM_RUNNER="$CLAIM_RUNNER" CLAIM_OUT="$CLAIM_OUT" \
+      npm run --silent vault:run -- node scripts/ops/duty-claim.mjs >> "$RUN_LOG" 2>&1 )
+    CRC=$?
+    if [ "$CRC" -eq 10 ]; then
+      # The other runner has this period: a named skip, counted as one, nothing recorded.
+      tail -1 "$RUN_LOG"
+      exit 0
+    fi
+    if [ "$CRC" -ne 0 ] || [ ! -s "$CLAIM_OUT" ]; then
+      [ "$CRC" -ne 0 ] || CRC=6
+      echo "NAMED STOP [CLAIM_UNKNOWN] rc=$CRC — could not claim $LOCAL_JOB for $CLAIM_RUNNER. Not run, so the two runners cannot both do it. See $RUN_LOG." | tee -a "$RUN_LOG" >&2
+      exit "$CRC"
+    fi
+    CLAIM_KEY="$(cat "$CLAIM_OUT")"
+    rm -f "$CLAIM_OUT"
+    tail -1 "$RUN_LOG"
+  fi
   # --only-if-due always ran its job from the repo (the old due check cd'd there); keep that.
   [ "$ONLY_IF_DUE" -eq 1 ] && cd "$REPO"
 fi
@@ -150,6 +193,12 @@ FINISHED_AT=$(( $(date +%s) * 1000 ))
 # named line is required; a 75 without one is an ordinary failure below.
 if [ "$RC" -eq 75 ] && grep -q '^NAMED WAIT \[[A-Z_]*\]' "$RUN_LOG"; then
   grep '^NAMED WAIT \[[A-Z_]*\]' "$RUN_LOG" | tail -1
+  # A claimed period that is still open goes back, so the other runner's tick can take it.
+  if [ -n "${CLAIM_KEY:-}" ]; then
+    ( cd "$REPO" && LOCAL_JOB="$LOCAL_JOB" CLAIM_RUNNER="$CLAIM_RUNNER" CLAIM_KEY="$CLAIM_KEY" CLAIM_ACTION=release \
+      npm run --silent vault:run -- node scripts/ops/duty-claim.mjs >> "$RUN_LOG" 2>&1 ) \
+      || echo "NAMED STOP [CLAIM_NOT_RELEASED] $LOCAL_JOB waited and its claim was not given back; it frees itself when it expires. See $RUN_LOG." | tee -a "$RUN_LOG" >&2
+  fi
   exit 0
 fi
 
@@ -194,7 +243,7 @@ fi
 if [ -d "$REPO" ]; then
   cd "$REPO" && LOCAL_JOB="$LOCAL_JOB" OUTCOME="$OUTCOME" REASON="$REASON" EXIT_CODE="$RC" \
     STARTED_AT="$STARTED_AT" FINISHED_AT="$FINISHED_AT" OUTPUT_COUNT="$OUTPUT_COUNT" OUTPUT_METRIC="$OUTPUT_METRIC" RUN_LOG="$RUN_LOG" \
-    npm run --silent vault:run -- node scripts/ops/duty-ran.mjs >> "$RUN_LOG" 2>&1
+    CLAIM_KEY="${CLAIM_KEY:-}" CLAIM_RUNNER="$CLAIM_RUNNER" npm run --silent vault:run -- node scripts/ops/duty-ran.mjs >> "$RUN_LOG" 2>&1
   RRC=$?
   [ $RRC -eq 0 ] || echo "NAMED STOP [RUN_NOT_RECORDED] rc=$RRC - $LOCAL_JOB ran and D1 was not told. See $RUN_LOG." | tee -a "$RUN_LOG" >&2
 else

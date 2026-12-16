@@ -56,6 +56,7 @@ import schedule from "../../../shared/boss/schedule/manifest.json";
 import { STATE_DIR_RE, runnerStateDirs } from "../../../shared/boss/schedule/runner.mjs";
 import { isDue, nextDueAt, EARLY_RUN_GRACE_MS } from "../duties/cadence";
 import { effectiveNextDue } from "../duties/clock";
+import { claimErrand, settleErrand, isClaimRunner } from "../duties/claim";
 export { EARLY_RUN_GRACE_MS };
 import {
   dutyBrief, editDuty, employeeDuties, loadDuty, pauseDuty, removeDuty, teamCards, allDuties, undoDuty, type EditInput,
@@ -185,6 +186,37 @@ duties.put("/state/:dir", async (c) => {
   return ok(c, saved);
 });
 
+/**
+ * ONE ERRAND, ONE RUNNER (migration 0416, duties/claim.ts). A duty with two runners (the cloud first, her Mac kept
+ * as backup) asks here before it runs, through `duty-run.sh --claim <mac|cloud>`, behind the same session as /ran.
+ *
+ *   { local_job, runner }                         → claim this due period: { claimed: true, key } or a named refusal
+ *   { local_job, runner, action: "release", key }  → the run said NAMED WAIT: give the period back
+ *
+ * A refusal is a 200 with `claimed: false` and who holds it, never an error: being second is a normal answer, and
+ * the wrapper turns it into `NAMED SKIP [CLAIMED_BY_<RUNNER>]`. A run that finishes settles its claim through /ran.
+ */
+duties.post("/claim", async (c) => {
+  const b = await c.req.json<any>().catch(() => null);
+  const localJob = text(b?.local_job, 120);
+  const runner = String(b?.runner ?? "").trim();
+  if (!localJob) throw badRequest("Say which script wants to run", "A claim names the duty's local job.");
+  if (!isClaimRunner(runner)) throw badRequest(`"${runner}" is not a runner`, "One of: mac, cloud.");
+  if (b?.action === "release") {
+    const key = text(b?.key, 200);
+    if (!key) throw badRequest("Say which claim to release", "Send the key the claim returned.");
+    const released = await settleErrand(c.env, key, runner, "wait");
+    return ok(c, { released, key, runner });
+  }
+  if (b?.action !== undefined && b?.action !== "claim") throw badRequest(`"${String(b.action)}" is not a claim action`, "One of: claim, release.");
+  const result = await claimErrand(c.env, localJob, runner);
+  await logEvent(c.env.DB, {
+    level: "info", scope: "duties", event: result.claimed ? "errand_claimed" : "errand_claim_refused", entityId: result.duty_id,
+    detail: result.claimed ? { key: result.key, runner } : { key: result.key, runner, held_by: result.held_by, state: result.state },
+  }).catch(() => {});
+  return ok(c, result);
+});
+
 duties.post("/ran", async (c) => {
   const b = await c.req.json<any>().catch(() => null);
   const localJob = text(b?.local_job, 120);
@@ -303,7 +335,23 @@ duties.post("/ran", async (c) => {
     action: outcome === "ok" ? "local_run_ok" : "local_run_failed", detail: { local_job: localJob, run_id: runId },
   });
 
-  return ok(c, { run_id: runId, duty_id: duty.id, outcome, output_count: outputCount, last_run_at: outcome === "ok" ? now : duty.last_run_at }, 201);
+  /*
+   * THE CLAIM THIS RUN HELD (0416), if it ran under one: ok ends the errand, a failure gives it back so the other
+   * runner may take it. Only a key for THIS duty is honoured: the key names its duty, and the duty was resolved
+   * above from the script, never from the caller.
+   */
+  const claimKeyIn = text(b?.claim_key, 200);
+  const claimRunner = String(b?.runner ?? "").trim();
+  let claim: { key: string; settled: boolean } | null = null;
+  if (claimKeyIn) {
+    if (!claimKeyIn.startsWith(`${duty.id}@`) || !isClaimRunner(claimRunner)) {
+      await logEvent(c.env.DB, { level: "warn", scope: "duties", event: "claim_key_refused", entityId: duty.id, detail: { local_job: localJob, claim_key: claimKeyIn, runner: claimRunner } }).catch(() => {});
+    } else {
+      claim = { key: claimKeyIn, settled: await settleErrand(c.env, claimKeyIn, claimRunner, outcome === "ok" ? "ok" : "failed", now) };
+    }
+  }
+
+  return ok(c, { run_id: runId, duty_id: duty.id, outcome, output_count: outputCount, last_run_at: outcome === "ok" ? now : duty.last_run_at, claim }, 201);
 });
 
 /**

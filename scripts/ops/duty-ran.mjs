@@ -88,6 +88,9 @@ async function main() {
       output_metric: env("OUTPUT_METRIC"),
       // THE RUN'S TRACE (agents measured, 0408): its `STEP <name>` and `MADE <id or link>` lines. No such line = null.
       ...(await runTrace(env("RUN_LOG"))),
+      // THE CLAIM THIS RUN HELD (duty-run.sh --claim, 0416): the report settles it. ok ends the period; failed gives
+      // it back so the other runner may take it. Absent when the duty has one runner.
+      ...(env("CLAIM_KEY") ? { claim_key: env("CLAIM_KEY"), runner: env("CLAIM_RUNNER") } : {}),
     }),
   });
 
@@ -102,6 +105,7 @@ async function main() {
       ? `Recorded against ${data.duty_id}: ran, and its clock moved (output: ${data.output_count ?? "unknown"}).`
       : `Recorded against ${data.duty_id}: FAILED. last_run_at was deliberately left where it was — the duty is still due.`,
   );
+  if (data.claim) console.log(`Claim ${data.claim.key}: ${data.claim.settled ? (outcome === "ok" ? "done for this period" : "given back for the other runner") : "no longer held by this runner (it expired), left as it is"}.`);
 }
 
 /** Run as a script (also through a symlinked checkout, where argv[1] is the link and import.meta.url the real file). */
