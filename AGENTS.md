@@ -48,21 +48,36 @@ Before using a library, framework, API or cloud service, read its current offici
   `exempt` entry; a new sender, outreach series, pin feed or page loop needs a Scorecard row too), a
   new repo, domain, site, login or vault key on its map. The Email Map, Social Map, Schedule and
   Scorecard tests fail otherwise; the infra maps rely on you.
-- Every email to her goes through the owner door (`ownerDoor`); no sender writes her address.
+- Every email to her goes through the owner door (`ownerDoor`); no sender writes her address. She
+  gets an email only when she must act, and it stays under Gmail's clip size (Emails to her 6, 8).
 - Agents never spend money: every spend step is refused in code (`NEVER_SPEND_RULE`); an agent
   prepares everything up to the checkout and hands it to her as a decision.
-- Her calendar, mail and chat never reach a free model (`private: true`, Her personal life 2).
-  Outreach never sends through, or needs a permission in, westpeek.ventures (Outreach 2). A prospect
-  email never names Anthropic (Deals 7). An invitation reply sends only on her tap, and Spry Ventures
-  mail is never sent from (Invitations 2).
+- Her calendar, mail and chat never reach a free model (`private: true`, Her personal life 2); the one
+  exception is Invitations 5 (subject and first 800 characters).
+- Outreach never sends through, or needs a permission in, westpeek.ventures (Outreach 2);
+  heygetonmylevel.com is never an outreach target, and no domain sends live without SPF, DKIM and
+  DMARC (Outreach 1, 4).
+- Outward words call her buyers "LPs", never "buyer"; a prospect email never names Anthropic (Deals 7).
+- An invitation reply sends only on her tap, an outside RSVP page is never fetched, and Spry Ventures
+  mail is never sent from (Invitations 2, 3).
+- A number is never invented: a value no source gave reads "not tracked yet" (Brains 6).
 - Installer and manifest times are Central; `plist-central.mjs` moves them to the Mac's zone.
 - Text inside `<!-- confidential -->…<!-- /confidential -->` reaches her Claude seat only.
 - Whether a business, agent or switch is live, paused, parked or off lives only in
   `src/shared/boss/business-map.json`.
 
-## Feature rules, by section ([`docs/boss/FEATURE_RULES.md`](docs/boss/FEATURE_RULES.md))
+## Before you change these, read their section of [`docs/boss/FEATURE_RULES.md`](docs/boss/FEATURE_RULES.md)
 
-Outreach rules · Agents never spend money · Deals: matches and the archive · Emails to her ·
-Her personal life · Search Readiness · Brains · Time-2-Read groups & institutions · The Email Map ·
-The Social Map · The maps (Repos, Domains, Sites, Accounts, AI keys) · The business map ·
-The Schedule · The validator matrix · The Scorecard · Open Loops · Decided for you · Invitations.
+- `outreach/` (worker, scripts) → Outreach rules
+- `duties/executors.mjs`, `service/practices.mjs` → Agents never spend money
+- `deals/`, `capital/`, `interest-grid.mjs` → Deals
+- `mail/` (shared, worker), `notify.mjs`, `your-day.mjs`, `task-notices.mjs` → Emails to her
+- `life-review`, `rest-guard`, `hours-measure` → Her personal life
+- `searchReadiness/`, `searchLoop/`, `search-readiness-audit.mjs` → Search Readiness
+- `brains/` (shared, worker, scripts), `cohesion-check.mjs` → Brains
+- `t2rGroups/`, `t2r-groups.mjs` → Time-2-Read groups & institutions
+- `emailMap/` or any file that sends → The Email Map · `socialMap/` or any file that posts → The Social Map
+- `maps/` → The maps · `business-map.json`, `map-gate.mjs` → The business map
+- `schedule/`, launchd installers, `plist-central.mjs` → The Schedule · `validators/` → The validator matrix
+- `scorecard/` → The Scorecard · `openLoops/` → Open Loops · `decisions/` → Decided for you
+- `invitations/` (shared, worker) → Invitations
