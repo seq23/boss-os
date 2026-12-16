@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { MEMORY_COPY_PREFIX } from "../../../shared/boss/simone/memoryCopy.mjs";
 import { CAP_DOLLARS_SETTINGS, capFromSetting } from "../../../shared/models/ledger.mjs";
 import { poolKey } from "../../../shared/models/chains.mjs";
 import type { Env, Vars } from "../env";
@@ -366,8 +367,9 @@ system.get("/usage", async (c) => {
 
 
 system.get("/settings", async (c) => {
-  const rows = await c.env.DB.prepare(`SELECT * FROM settings WHERE key != ? AND substr(key, 1, ?) != ? ORDER BY key`)
-    .bind(SIMONE_OPERATIONS_SETTING, GOOGLE_ACCOUNT_PREFIX.length, GOOGLE_ACCOUNT_PREFIX).all();
+  // Her memory copy (memory_copy:*) is hers, large, and read through /api/simone/memory-copy: never listed here.
+  const rows = await c.env.DB.prepare(`SELECT * FROM settings WHERE key != ? AND substr(key, 1, ?) != ? AND substr(key, 1, ?) != ? ORDER BY key`)
+    .bind(SIMONE_OPERATIONS_SETTING, GOOGLE_ACCOUNT_PREFIX.length, GOOGLE_ACCOUNT_PREFIX, MEMORY_COPY_PREFIX.length, MEMORY_COPY_PREFIX).all();
   return ok(c, rows.results ?? []);
 });
 
@@ -376,6 +378,7 @@ system.put("/settings/:key", async (c) => {
   if (key === SIMONE_OPERATIONS_SETTING) throw badRequest("The operating inventory is written by Simone’s check.");
   if (key.startsWith(GOOGLE_ACCOUNT_PREFIX)) throw badRequest("Use Simone’s Accounts page to manage access.");
   if (key === OPERATING_STOP) throw badRequest("Use the owner’s stop switch to pause or resume operations.");
+  if (key.startsWith(MEMORY_COPY_PREFIX)) throw badRequest("Simone’s memory copy is written by her Mac, never from settings.");
   const { value, via } = await c.req.json<{ value: string; via?: string }>();
 
   // Live trading is not a settings toggle. It lives behind the authority

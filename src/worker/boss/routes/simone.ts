@@ -15,12 +15,15 @@ import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
 import { operatingInputs, operatingReport, storeOperatingReport } from "../agents/simoneOperations";
 import { dueFollowups, markFollowupChased } from "../agents/simoneAsks";
 import { containsCredential } from "../../../shared/boss/service/secretLines.mjs";
+import { getSettings, setSetting } from "../lib/settings";
+import { MEMORY_GROUPS, MEMORY_SOURCES, copyProblems, mergedCopy, settingKey } from "../../../shared/boss/simone/memoryCopy.mjs";
 
 export const simone = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const SIMONE_MACHINE_PATHS: ReadonlySet<string> = new Set([
   "/api/simone/operations/inputs", "/api/simone/operations/report",
   "/api/simone/followups/due", "/api/simone/followups/chased",
   "/api/simone/tool", "/api/simone/handoff", "/api/simone/claim", "/api/simone/release", "/api/simone/reply", "/api/simone/wake",
+  "/api/simone/memory-copy",
 ]);
 
 export function readSimoneText(body: { text?: unknown } | null) {
@@ -174,6 +177,44 @@ simone.post("/operations/report",
   bodyLimit({ maxSize: 850_000, onError: () => { throw new AppError(413, "The operating report is too large."); } }),
   async (c) => ok(c, await storeOperatingReport(c.env, await c.req.json<unknown>().catch(() => null))),
 );
+
+/**
+ * HER MEMORY, COPIED OFF THE MAC (16 Dec 2026, the owner: "keep the original copy on mac and just have a copy off
+ * mac"). The Mac PUTs a read-only copy of a group of her files (src/shared/boss/simone/memoryCopy.mjs); a run off
+ * the Mac GETs the newest of the Mac's copy and its own, file by file. Machine token only. A copy that holds a
+ * credential is refused whole and named, never stored: a key belongs in the vault, never in her notes.
+ */
+simone.put("/memory-copy",
+  async (c, next) => {
+    if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+    await next();
+  },
+  bodyLimit({ maxSize: 950_000, onError: () => { throw new AppError(413, "This copy of her files is too large."); } }),
+  async (c) => {
+    const body = await c.req.json<{ group?: string; source?: string; files?: { path: string; text: string; modified?: string }[]; left_out?: string[] }>().catch(() => null);
+    const problems = copyProblems(body);
+    if (problems.length) throw badRequest(`This copy can't be kept: ${problems.slice(0, 3).join("; ")}.`);
+    const b = body!;
+    const withSecret = b.files!.filter((f) => containsCredential(f.text, c.env)).map((f) => f.path);
+    if (withSecret.length) throw badRequest(`This copy can't be kept: ${withSecret.slice(0, 5).join(", ")} holds what looks like a key or password.`);
+    const at = Date.now();
+    await setSetting(c.env.DB, settingKey(b.group!, b.source!), JSON.stringify({ group: b.group, source: b.source, at, files: b.files, left_out: b.left_out ?? [] }));
+    return ok(c, { kept: b.files!.length, at });
+  },
+);
+
+simone.get("/memory-copy", async (c) => {
+  if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");
+  c.header("Cache-Control", "no-store");
+  const group = c.req.query("group") ?? "";
+  if (!Object.hasOwn(MEMORY_GROUPS, group)) throw badRequest(`Name one group: ${Object.keys(MEMORY_GROUPS).join(", ")}.`);
+  const keys = MEMORY_SOURCES.map((s) => settingKey(group, s));
+  const rows = await getSettings(c.env.DB, keys);
+  const read = (k: string) => { try { return rows[k] ? JSON.parse(rows[k]) : null; } catch { return null; } };
+  const mac = read(settingKey(group, "mac"));
+  const cloud = read(settingKey(group, "cloud"));
+  return ok(c, { group, mac_at: mac?.at ?? null, cloud_at: cloud?.at ?? null, files: mergedCopy(mac, cloud), left_out: mac?.left_out ?? [] });
+});
 
 simone.post("/wake", async (c) => {
   if (!(await machineTokenOk(c))) throw new AppError(401, "Locked");

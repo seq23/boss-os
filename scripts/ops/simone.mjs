@@ -10,6 +10,7 @@ import { bossMachine, endVerdict, sessionLimit, untrusted } from "./noelle.mjs";
 import { detectUsageLimit } from "../lib/seat-usage-limit.mjs";
 import { aiRunBin, runAs } from "./lib/ai-run.mjs";
 import { runOperationsCheck } from "./lib/simone-operations.mjs";
+import { pushMemoryCopy } from "./lib/simone-memory-copy.mjs";
 import { syncAgentReplies } from "./lib/agent-replies.mjs";
 import { localConfig, senderClient } from "./pnp-corporate-outreach.mjs";
 import { listenForSimoneTools } from "./lib/simone-tools.mjs";
@@ -597,6 +598,14 @@ export async function runOnCodex({ home, work, socket, prompt, execImpl = runFil
 async function main() {
   const api = bossMachine(fetch, process.env, "/simone");
   let checkFailed = false;
+  // Her memory, copied off the Mac (16 Dec 2026, the owner: keep the original on the Mac, a copy off it). Read-only on
+  // her files; a failed copy is named and the tick goes on, since her run still has the originals here.
+  try {
+    for (const line of await pushMemoryCopy(api, { hasCredential: (text) => containsCredential(text, process.env) })) console.log(`OUTPUT memory copy ${line}`);
+  } catch (e) {
+    console.error(`NAMED STOP [MEMORY_COPY_FAILED] Simone's memory couldn't be copied off the Mac: ${String(e?.message ?? e).slice(0, 200)}`);
+    checkFailed = true;
+  }
   // Every real reply to an agent's email reaches her Decide list and morning email (28 Nov 2026).
   try {
     const replies = await syncAgentReplies({ client: senderClient(localConfig()) });

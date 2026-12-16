@@ -1,0 +1,101 @@
+/**
+ * SIMONE'S MEMORY, COPIED OFF THE MAC: the Mac's half and a cloud run's half.
+ *
+ * The owner, 16 Dec 2026: "for files off mac i want u to keep the original copy on mac and just have a copy off mac".
+ * So the Mac only READS her files and posts a copy to Boss OS (PUT /api/boss/simone/memory-copy). Nothing here writes,
+ * moves or deletes a file under ~/Work, ~/.claude or ~/HANDOFF.md: `pushMemoryCopy` opens them read-only, and
+ * `pullMemoryCopy` writes only into the folder it is given and never over a file that is already there.
+ *
+ * The groups and their rules live in src/shared/boss/simone/memoryCopy.mjs; tests/simoneMemoryCopy.test.ts holds both.
+ */
+import { createHash } from "node:crypto";
+import { mkdir, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { dirname, join, relative, resolve, sep } from "node:path";
+import { MEMORY_GROUPS, pickFiles } from "../../../src/shared/boss/simone/memoryCopy.mjs";
+
+/** What exists of one group under `home`: `{ path, size }`, relative to the group's root. Missing folders are empty. */
+export async function listGroup(home, group, fs = { readdir, stat }) {
+  const g = MEMORY_GROUPS[group];
+  const root = join(home, g.root);
+  const out = [];
+  for (const name of g.files) {
+    const s = await fs.stat(join(root, name)).catch(() => null);
+    if (s?.isFile()) out.push({ path: name, size: s.size });
+  }
+  for (const dir of g.dirs) {
+    const names = await fs.readdir(join(root, dir)).catch(() => []);
+    for (const name of names) {
+      if (!name.endsWith(".md")) continue;
+      const path = dir === "." ? name : `${dir}/${name}`;
+      if (out.some((f) => f.path === path)) continue;
+      const s = await fs.stat(join(root, path)).catch(() => null);
+      if (s?.isFile()) out.push({ path, size: s.size });
+    }
+  }
+  return out;
+}
+
+const digest = (files) => createHash("sha256").update(JSON.stringify(files)).digest("hex");
+
+/**
+ * The Mac's half: read every group, and post the ones that changed since the last copy. Read-only on her files; the
+ * only file it writes is its own stamp (default ~/.boss-os/simone-memory-copy.json). A file that holds what looks
+ * like a key is left out of the copy by name, never sent. Returns one line per group.
+ */
+export async function pushMemoryCopy(api, {
+  home = homedir(),
+  source = "mac",
+  stampFile = join(home, ".boss-os", "simone-memory-copy.json"),
+  hasCredential = () => false,
+  fs = { readdir, stat, readFile, writeFile, mkdir },
+} = {}) {
+  const stamps = JSON.parse(await fs.readFile(stampFile, "utf8").catch(() => "{}") || "{}");
+  const lines = [];
+  for (const group of Object.keys(MEMORY_GROUPS)) {
+    const listing = await listGroup(home, group, fs);
+    if (!listing.length) { lines.push(`${group}: nothing on this machine`); continue; }
+    const { take, left_out } = pickFiles(group, listing);
+    const files = [];
+    for (const path of take) {
+      const full = join(home, MEMORY_GROUPS[group].root, path);
+      const text = await fs.readFile(full, "utf8").catch(() => null);
+      if (text === null) { left_out.push(`${path} (couldn't be read)`); continue; }
+      if (hasCredential(text)) { left_out.push(`${path} (holds what looks like a key; kept on the Mac only)`); continue; }
+      const s = await fs.stat(full).catch(() => null);
+      files.push({ path, text, ...(s?.mtime ? { modified: new Date(s.mtime).toISOString() } : {}) });
+    }
+    const hash = digest({ files, left_out });
+    if (stamps[`${group}:${source}`] === hash) { lines.push(`${group}: unchanged (${files.length} files)`); continue; }
+    await api("PUT", "/memory-copy", { group, source, files, left_out });
+    stamps[`${group}:${source}`] = hash;
+    lines.push(`${group}: copied ${files.length} files${left_out.length ? `, ${left_out.length} left on the Mac only` : ""}`);
+  }
+  await fs.mkdir(dirname(stampFile), { recursive: true });
+  await fs.writeFile(stampFile, JSON.stringify(stamps, null, 2));
+  return lines;
+}
+
+/**
+ * A cloud run's half: write the copy into `dest` (a fresh home for the run, never the Mac's), group by group. Never
+ * writes over a file that is already there and never outside `dest`. Returns the count written per group.
+ */
+export async function pullMemoryCopy(api, { dest, fs = { mkdir, writeFile, stat } } = {}) {
+  if (!dest) throw new Error("NAMED STOP [NO_DESTINATION] a copy is written only into a folder made for the run");
+  const out = {};
+  for (const group of Object.keys(MEMORY_GROUPS)) {
+    const copy = await api("GET", `/memory-copy?group=${group}`);
+    const root = resolve(dest, MEMORY_GROUPS[group].root);
+    let written = 0;
+    for (const f of copy?.files ?? []) {
+      const full = resolve(root, f.path);
+      if (relative(resolve(dest), full).startsWith("..") || !full.startsWith(root + sep)) continue;
+      if (await fs.stat(full).then(() => true, () => false)) continue;
+      await fs.mkdir(dirname(full), { recursive: true });
+      await fs.writeFile(full, f.text, { flag: "wx" });
+      written += 1;
+    }
+    out[group] = written;
+  }
+  return out;
+}

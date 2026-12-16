@@ -594,14 +594,36 @@ export function errandPayloadProblems(p, { owner = ownerTo() } = {}) {
   return out;
 }
 /** The one POST of an errand to Resend. `{ ok, id }` or `{ ok: false, error }`; a payload that fails its check is never sent. */
-export async function postErrandMail(payload, fetchImpl = fetch, { key = process.env.BOSS_OS_MAIL_KEY, commandId = null } = {}) {
+/**
+ * ONCE, WHEREVER IT RUNS (16 Dec 2026, Simone off the Mac): a send that carries an Idempotency-Key and comes back 409
+ * was not sent by this run. Resend keeps a key 24 hours (resend.com/docs/dashboard/emails/idempotency-keys): the
+ * same key with a different body is `invalid_idempotent_request`, meaning another copy of the job already sent this
+ * item; `concurrent_idempotent_requests` means another copy is sending it right now. Either way this run sends
+ * nothing more for it. Returns "sent_elsewhere", "busy" or null.
+ */
+export function resendDuplicate(status, body) {
+  if (status !== 409) return null;
+  const name = String(body?.name ?? "");
+  if (name === "invalid_idempotent_request") return "sent_elsewhere";
+  if (name === "concurrent_idempotent_requests") return "busy";
+  return null;
+}
+export async function responseDuplicate(res) {
+  if (res?.status !== 409) return null;
+  const body = typeof res.clone === "function" ? await res.clone().json().catch(() => ({})) : {};
+  return resendDuplicate(res.status, body);
+}
+
+export async function postErrandMail(payload, fetchImpl = fetch, { key = process.env.BOSS_OS_MAIL_KEY, commandId = null, idempotencyKey = null } = {}) {
   const problems = errandPayloadProblems(payload);
   if (problems.length) return { ok: false, error: `refused before sending: ${problems.join("; ")}` };
   if (!key) return { ok: false, error: "no BOSS_OS_MAIL_KEY in the environment (run through the vault)" };
-  const res = await fetchImpl(RESEND, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}` }, body: JSON.stringify(payload) });
+  const res = await fetchImpl(RESEND, { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${key}`, ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}) }, body: JSON.stringify(payload) });
   const body = await res.json().catch(() => ({}));
   if (res.ok && body?.id) await archiveSentMail(payload, body.id, fetchImpl, { commandId, key, trackErrandThread: Boolean(commandId) });
-  return res.ok && body?.id ? { ok: true, id: body.id } : { ok: false, error: `${res.status} ${String(body?.message ?? "").slice(0, 200)}` };
+  if (res.ok && body?.id) return { ok: true, id: body.id };
+  const duplicate = idempotencyKey ? resendDuplicate(res.status, body) : null;
+  return { ok: false, ...(duplicate ? { duplicate } : {}), error: `${res.status} ${String(body?.message ?? "").slice(0, 200)}` };
 }
 
 /** "OpenAI (4) and Blue Origin": each name once, with how many times it came up (owner, 22 Oct 2026). */
