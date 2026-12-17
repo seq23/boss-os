@@ -1015,6 +1015,11 @@ describe("the owner's private postal address never enters the repo (owner, 9 Oct
     for (const m of text.matchAll(/\d{5,}/g)) for (let k = 0; k + 5 <= m[0].length; k++) out.add(m[0].slice(k, k + 5));
     return out;
   }
+  it("the scan finds an invented street name and ZIP by their hashes alone", async () => {
+    const invented = new Set([await sha256("Maple Grove"), await sha256("54321")]);
+    const found = await Promise.all([...candidates("Ship to 9 Maple Grove Ln, Town, ST 54321-0001 (ref 9954321)")].map(sha256));
+    expect(new Set(found.filter((h) => invented.has(h))).size).toBe(2);
+  });
   it("no file carries the street name or the ZIP", async () => {
     const files = Object.keys(sources);
     expect(files.length, "the scan reached the repo").toBeGreaterThan(200);
