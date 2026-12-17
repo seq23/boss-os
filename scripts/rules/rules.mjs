@@ -39,16 +39,15 @@ function proofPatterns(reg, id, phrases) {
   const marker = `**${id}**`;
   const lines = claudeRules(reg).split('\n');
   const ruleLine = lines.find((line) => line.startsWith(`- ${marker}: `));
-  const onCodeLine = lines.some((line) => line.startsWith('- Checked by code at this point (') && line.includes(marker));
-  if (!ruleLine && !onCodeLine) {
+  if (!ruleLine) {
     throw new Error(`NAMED STOP [RULES_NOT_IN_PUBLIC_COPY] ${id} has no marker in ${DOC_PATH}`);
   }
   for (const phrase of phrases) {
-    if (!phrase.trim() || /["\r\n\0]/.test(phrase) || !r.rule.includes(phrase) || !ruleLine?.includes(phrase)) {
+    if (!phrase.trim() || /["\r\n\0]/.test(phrase) || !r.rule.includes(phrase) || !ruleLine.includes(phrase)) {
       throw new Error(`NAMED STOP [RULES_PHRASE_NOT_IN_RULE] use a nonempty, single-line phrase without double quotes from the rendered text of ${id}`);
     }
   }
-  return phrases.length ? phrases : [ruleLine ? `${marker}:` : marker];
+  return phrases.length ? phrases : [`${marker}:`];
 }
 
 export function proofFor(reg, id, phrases = []) {
@@ -114,14 +113,23 @@ export function check(reg, { readFn = readAll, existsFn = existsSync } = {}) {
   return out;
 }
 
-const kindOf = (r) => (r.enforce.some((e) => e.by === 'code') ? 'code' : r.enforce.some((e) => e.by === 'model') ? 'model' : 'none');
+// A code link marked `warns` is real code that only warns (land --owner turns most PR-body stops into warnings), so it
+// never makes a rule "checked by code" (17 Dec 2026: four merge rules were shown as checked while they only warned).
+const hardCode = (r) => r.enforce.some((e) => e.by === 'code' && !e.warns);
+const softCode = (r) => r.enforce.some((e) => e.by === 'code' && e.warns);
+const kindOf = (r) => (hardCode(r) ? 'code' : softCode(r) ? 'warn' : r.enforce.some((e) => e.by === 'model') ? 'model' : 'none');
+// The tag a rendered rule carries: (code) only when code alone holds the whole rule.
+export function tagOf(r) {
+  if (hardCode(r)) return r.enforce.some((e) => e.by === 'model') || softCode(r) ? ' (code in part)' : ' (code)';
+  return softCode(r) ? ' (code warns only)' : '';
+}
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export function page(reg, results = [], when = new Date().toISOString().slice(0, 10), harvest = null) {
   const byId = (id) => results.filter((x) => x.id === id);
-  const counts = { code: 0, model: 0, none: 0 };
+  const counts = { code: 0, warn: 0, model: 0, none: 0 };
   reg.rules.forEach((r) => counts[kindOf(r)]++);
-  const badge = { code: '✅ code', model: '🧠 a model judges', none: '⚠️ nothing yet' };
+  const badge = { code: '✅ code', warn: '🟡 code warns only', model: '🧠 a model judges', none: '⚠️ nothing yet' };
   const sections = reg.checkpoints.map((c) => {
     const rows = reg.rules.filter((r) => r.checkpoint === c.key);
     if (!rows.length) return '';
@@ -135,7 +143,7 @@ export function page(reg, results = [], when = new Date().toISOString().slice(0,
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Working rules: bird's-eye view</title>
 <style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;margin:0;padding:24px;color:#1d1d1f;background:#fafaf8;max-width:1100px}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 2px}.gate{color:#666;margin:0 0 8px;font-size:13px}table{border-collapse:collapse;width:100%;background:#fff}th,td{border-bottom:1px solid #e6e6e2;padding:8px;text-align:left;vertical-align:top}th{font-size:12px;color:#666;font-weight:600}td.w{font-size:12px;color:#555;word-break:break-word}code{font-size:11px;background:#f1f1ee;padding:1px 4px;border-radius:3px}.sum{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0}.sum div{background:#fff;border:1px solid #e6e6e2;border-radius:8px;padding:10px 14px}.sum b{font-size:20px;display:block}@media(max-width:640px){body{padding:12px}td.w{display:none}th:nth-child(3){display:none}}</style></head><body>
 <h1>Working rules: bird's-eye view</h1><p>One list (boss-os <code>src/shared/boss/rules.json</code>). CLAUDE.md is generated from it. Checked ${esc(when)}.</p>
-<div class="sum"><div><b>${reg.rules.length}</b>rules</div><div><b>${counts.code}</b>checked by code</div><div><b>${counts.model}</b>judged by a model</div><div><b>${counts.none}</b>not enforced</div><div><b>${results.filter((x) => x.state === 'missing').length}</b>broken links to code</div></div>
+<div class="sum"><div><b>${reg.rules.length}</b>rules</div><div><b>${counts.code}</b>checked by code</div><div><b>${counts.warn}</b>code that only warns</div><div><b>${counts.model}</b>judged by a model</div><div><b>${counts.none}</b>not enforced</div><div><b>${results.filter((x) => x.state === 'missing').length}</b>broken links to code</div></div>
 ${sections}${homesHtml(reg, harvest)}</body></html>`;
 }
 
@@ -173,10 +181,10 @@ export function claudeRules(reg, { brief = false } = {}) {
     const rows = reg.rules.filter((r) => r.checkpoint === c.key);
     if (!rows.length) continue;
     lines.push(`## ${c.label}`);
-    const full = (x) => kindOf(x) !== 'code' || x.enforce.some((e) => e.by === 'model');
-    for (const r of rows.filter(full)) lines.push(`- **${r.id}**: ${(brief && r.short) || r.rule}${kindOf(r) === 'code' ? ' (code)' : ''}`);
-    const coded = rows.filter((x) => !full(x));
-    if (coded.length) lines.push(`- Checked by code at this point (${c.gate}): ${coded.map((r) => `**${r.id}**`).join(', ')}.`);
+    // Every rule is written out, code-only ones included (17 Dec 2026: 15 code-only rules were a bare name here and
+    // in no file a session loads, "Never move anything from Boss OS into West Peek OS" among them).
+    if (!brief && rows.some((x) => kindOf(x) === 'code')) lines.push(`Gate here: ${c.gate}.`, '');
+    for (const r of rows) lines.push(`- **${r.id}**: ${(brief && r.short) || r.rule}${tagOf(r)}`);
     lines.push('');
   }
   return lines.join('\n');
@@ -194,7 +202,9 @@ function selfTest() {
   ok(check({ ...reg, rules: [...reg.rules, { ...reg.rules[1] }] }, fsOk).some((x) => x.why === 'duplicate id'), 'a duplicate id is caught');
   ok(check({ ...reg, rules: [{ id: 'c', checkpoint: 'nope', rule: 'z', enforce: [{ by: 'none' }] }] }, fsOk).some((x) => /unknown checkpoint/.test(x.why || '')), 'an unknown checkpoint is caught');
   ok(check({ ...reg, rules: [{ id: 'd', checkpoint: 'brief', rule: 'z', enforce: [] }] }, fsOk).some((x) => /no enforce/.test(x.why || '')), 'a rule with no enforce entry is caught');
-  ok(/Checked by code[^\n]*\*\*a\*\*/.test(claudeRules(reg)) && /\*\*b\*\*: y/.test(claudeRules(reg)), 'CLAUDE.md names code rules in one line and writes judged rules in full');
+  ok(/\*\*a\*\*: x \(code\)/.test(claudeRules(reg)) && /\*\*b\*\*: y$/m.test(claudeRules(reg)), 'CLAUDE.md writes every rule in full, code rules tagged (code)');
+  const warnOnly = { ...reg, rules: [{ id: 'w', checkpoint: 'brief', rule: 'v', enforce: [{ by: 'code', where: 'f.mjs', marker: 'MARK', warns: 'land --owner' }] }] };
+  ok(/\*\*w\*\*: v \(code warns only\)/.test(claudeRules(warnOnly)) && page(warnOnly).includes('code warns only'), 'a code link that only warns is never shown as checked by code');
   ok(page(reg, check(reg, fsOk)).includes('✅ found'), 'the page shows a found marker');
   const real = load();
   ok(real.rules.length >= 30, 'the real registry holds the rules');
