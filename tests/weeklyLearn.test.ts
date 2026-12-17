@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 // @ts-ignore plain ESM script
-import { learnLines, sortDuties, run, testSetLine, correctionsLine, SCORE_COMMAND, SECTION, TITLE } from "../scripts/ops/weekly-learn.mjs";
+import { learnLines, sortDuties, run, testSetLine, correctionsLine, scorecardLines, SCORE_COMMAND, SECTION, TITLE } from "../scripts/ops/weekly-learn.mjs";
 import { MORNING_SECTION_SPECS } from "../src/shared/boss/mail/morningSections.mjs";
 
 const manifest = JSON.parse(readFileSync("src/shared/boss/schedule/manifest.json", "utf8"));
@@ -30,7 +30,7 @@ describe("Simone's weekly learn", () => {
       bets: [{ business: "spry", channel: "LinkedIn", verdict: "keep", lesson: "Founder posts beat brand posts" }],
       trying: [{ name: "Tally" }], adoptedError: "D1 timed out",
     });
-    expect(out).toMatchObject({ read: 3, unread: 3 });
+    expect(out).toMatchObject({ read: 3, unread: 4 });
     expect(out.lines).toEqual([
       "What worked: Simone: Inbox tidy (15 mails filed).",
       "Checks that ran clean and found nothing to do: 1.",
@@ -40,6 +40,7 @@ describe("Simone's weekly learn", () => {
       "A week later: not read (D1 timed out).",
       "Agent test sets: not read (no answer).",
       "Your corrections: not read (no answer).",
+      "Scorecard lessons: not read (no answer).",
     ]);
   });
 
@@ -91,9 +92,9 @@ describe("Simone's weekly learn", () => {
     expect(testSetLine(seats.slice(0, 1), now)).toBe("Agent test sets: the 1 seat passes its brief-gate self-test (oldest score 2 days).");
     expect(testSetLine(seats.slice(0, 1).concat({ name: "Simone", ok: 5, total: 5, scored_at: now - 6 * day }), now)).toBe("Agent test sets: all 2 seats pass their brief-gate self-test (oldest score 6 days).");
     expect(testSetLine([], now)).toBeNull();
-    const out = learnLines({ duties: [], bets: [], trying: [], adopted: [], scores: seats.slice(0, 1), corrections: [], now });
-    expect(out).toMatchObject({ read: 6, unread: 0 });
-    expect(out.lines.at(-2)).toMatch(/^Agent test sets: the 1 seat passes/);
+    const out = learnLines({ duties: [], bets: [], trying: [], adopted: [], scores: seats.slice(0, 1), corrections: [], scorecard: { rows: {} }, now });
+    expect(out).toMatchObject({ read: 7, unread: 0 });
+    expect(out.lines.at(-3)).toMatch(/^Agent test sets: the 1 seat passes/);
   });
 
   it("reads only seats that owe work and are not retired, each with its latest score", () => {
@@ -113,8 +114,8 @@ describe("Simone's weekly learn", () => {
     expect(correctionsLine(rows)).toBe("Your corrections last week: 7 (Noelle 4, Simone 2, Wren 1). Same kind twice or more: Noelle change (3); Simone skip (2); make each a rule, a check or a test so it is not corrected again.");
     expect(correctionsLine([{ agent: "Wren", kind: "note", n: 1 }])).toBe("Your corrections last week: 1 (Wren 1).");
     const out = learnLines({ duties: [], bets: [], trying: [], adopted: [], scores: [], corrections: rows });
-    expect(out.lines.at(-1)).toMatch(/^Your corrections last week: 7/);
-    expect(learnLines({ correctionsError: "D1 timed out" }).lines.at(-1)).toBe("Your corrections: not read (D1 timed out).");
+    expect(out.lines.at(-2)).toMatch(/^Your corrections last week: 7/);
+    expect(learnLines({ correctionsError: "D1 timed out" }).lines.at(-2)).toBe("Your corrections: not read (D1 timed out).");
   });
 
   it("reads last week's corrections as counts only, never the note column", () => {
@@ -123,5 +124,24 @@ describe("Simone's weekly learn", () => {
     expect(q).toMatch(/FROM owner_rewrite_reasons r/);
     expect(q).toMatch(/r\.created_at >= \$\{weekAgo\}/);
     expect(q).not.toMatch(/note/);
+  });
+
+  it("names each version B the Scorecard judged this week, and the pause review's record once it has 10 decisions (16 Dec 2026 panel)", () => {
+    const now = Date.parse("2026-12-17T12:00:00Z");
+    const rows = {
+      a: { record: { lessons: [{ on: "2026-12-14", channel: "email-outreach", channelLabel: "Email outreach", worked: false, attributable: false }, { on: "2026-11-02", channel: "search", worked: true }], decisions: [], history: [] } },
+      b: { record: { lessons: [{ on: "2026-12-14", channel: "search", channelLabel: "Search", worked: true }], decisions: [], history: [] } },
+    };
+    expect(scorecardLines({ rows }, now)).toEqual(["Scorecard lessons: Email outreach, version B did not lift it (more than one change, so the cause is not known); Search, version B worked."]);
+    expect(scorecardLines({ rows: {} }, now)).toEqual(["Scorecard lessons: no version B was judged this week."]);
+    const decisions = Array.from({ length: 10 }, (_, i) => ({ on: "2026-09-01", recommended: "pause", chose: i < 4 ? "pause" : "keep", checkOn: "2026-10-31" }));
+    const lines = scorecardLines({ rows: { c: { record: { lessons: [], decisions, history: [{ week: "2026-11-02", state: "On track" }] } } } }, now);
+    expect(lines[1]).toMatch(/^The pause review: 10 decisions; you agreed with it 4 times; it suggested pausing 10 times; of 6 you kept running and could check 60 days on, it was right 0 times\. It may be time to change or cut it\.$/);
+    expect(learnLines({ scorecardError: "D1 timed out" }).lines.at(-1)).toBe("Scorecard lessons: not read (D1 timed out).");
+  });
+
+  it("reads the Scorecard's stored state for the lessons, and only that setting", () => {
+    const src = readFileSync("scripts/ops/weekly-learn.mjs", "utf8");
+    expect(src).toMatch(/SELECT value FROM settings WHERE key = 'scorecard_state'/);
   });
 });

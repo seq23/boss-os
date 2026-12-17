@@ -6,7 +6,13 @@
  * Reads every scorecard row's real number through its reader (scripts/ops/lib/scorecard-readers.mjs),
  * judges it (src/shared/boss/scorecard/scorecard.mjs `judge`), acts, records, and writes one section
  * into Simone's Monday morning email:
- *   - a first miss tries version B (recorded; no owning repo exposes an automatic switch yet);
+ *   - a first miss ASKS for version B (expert panel, 16 Dec 2026): a build task names the row's owner seat and
+ *     the B; a B that changes a price, a free limit, a paid service or who is contacted is hers and gets no
+ *     task. B's clock starts only when B is confirmed live (versionB.liveOn in the pull request that ships it,
+ *     or `--b-live`); not live after 14 days is a repair. A miss after B with too few readings runs longer;
+ *   - before her email, each proposed pause gets ONE checked review (src/shared/boss/scorecard/review.mjs):
+ *     code writes the facts, the model (kind 2 of the model plan) writes the skeptic's case first, the cause
+ *     and a recommendation as the channel's fixed experts, and every number it writes must be in the facts;
  *   - a second miss PROPOSES a pause and switches nothing off (owner, 16 Dec 2026: "we def need some
  *     intelligence and POVs by experts behind any changes that could turn something off"). Her email
  *     carries "Pause it or keep it"; only her "Pause it" tap lets the next daily run switch the owning
@@ -25,6 +31,8 @@
  *   npm run scorecard:monday                 the real run (Mondays judge; other days restarts only)
  *   npm run scorecard:monday -- --dry        read and judge now, print the states; no email, no switch, no record
  *   npm run scorecard:monday -- --alarms --dry   run the between-Mondays alarm check now; print, write nothing
+ *   npm run scorecard:monday -- --b-live <row> "<what changed>" [--her-yes "<where and when she said yes>"]
+ *                                            confirm a version B made outside a repo is live; its clock starts today
  *
  * RULE 0: zero rows, or every row unreadable, is a NAMED STOP (exit 2) — never a quiet green. The alarms too:
  * they read every judged row daily, name each unread row's reason, and fewer than ALARM_MIN_ROWS rows read is
@@ -35,10 +43,11 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUSINESS_MAP, pausedBy } from "../../src/shared/boss/businessMap.mjs";
-import { STATES, addDays, alarmReading, alarmTargets, centralDay, emailSection, judge, judgeReason, mondayOnOrBefore, pauseTargets, plainStop, shapeProblems } from "../../src/shared/boss/scorecard/scorecard.mjs";
+import { STATES, B_LATE_DAYS, addDays, alarmReading, alarmTargets, centralDay, emailSection, judge, judgeReason, mondayOnOrBefore, pauseTargets, plainStop, shapeProblems } from "../../src/shared/boss/scorecard/scorecard.mjs";
 import { macContext, readMetric } from "./lib/scorecard-readers.mjs";
 import { ORIGIN, bossApi, fixJob, loadState, movedReadings, saveState, stateMap } from "./lib/duty-kit.mjs";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
+import { REVIEW_SCHEMA, checkReview, reviewFacts, reviewInstruction } from "../../src/shared/boss/scorecard/review.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const readJson = (p) => JSON.parse(readFileSync(join(ROOT, p), "utf8"));
@@ -152,6 +161,102 @@ export function judgedRows(rows, map = BUSINESS_MAP, log = console.log) {
   });
 }
 
+/** The seat answerable for a row's version B: its agent while that seat is live, else Simone (emp_chief). Pure. */
+export function bOwner(row, liveSeats) {
+  return row.agent && liveSeats?.has(row.agent) ? row.agent : "emp_chief";
+}
+
+/**
+ * The build task for a version B: the repository seat builds it (as every repair is built), the row's owner
+ * seat is named on it. A B that is hers gets no task: it waits on her yes. Pure.
+ */
+export function versionBTask(row, owner, bDays = 30) {
+  const email = row.channel === "email-outreach" || row.channel === "lp-outreach";
+  const prompt = [
+    `seq23/boss-os — Scorecard row ${row.id} (${row.initiative}) missed its floor, so its version B is due: ${row.versionB.text}`,
+    `The row's owner seat is ${owner}; make version B live where the work actually runs.`,
+    email ? "Run it as a split by recipient, half on the current version and half on version B, with one change only, so the cause can be named; if a split cannot be done, say why in the pull request." : null,
+    row.versionB.bundled ? "This version B makes more than one change: make one change if you can, and say which." : null,
+    `When it is live, confirm it in the pull request that ships it: set "liveOn": "<the day it went live>" on this row's versionB in src/shared/boss/scorecard/manifest.json. A change made outside a repo is confirmed on her Mac with npm run scorecard:monday -- --b-live ${row.id} "<what changed>". Its ${bDays} days start that day; nothing is judged against it before.`,
+    "Never change a price, a free limit, a paid service or who is contacted: those are hers.",
+  ].filter(Boolean).join(" ");
+  return { title: `Scorecard: make version B live for ${row.initiative}`.slice(0, 160), lane: "ops", employee_id: "emp_repo", input: { origin: "repair", repair_kind: "scorecard_version_b", owner_seat: owner, scorecard_row: row.id, prompt } };
+}
+
+/** The model call for a review (kind 2 of the model plan, a plan seat first). Injected in tests. */
+export async function askReview({ instruction, source }, env = process.env) {
+  const { readAnyModel } = await import("./lib/any-model.mjs");
+  const r = await readAnyModel({ worker: "simone", kind: "2", instruction, source, maxOutputTokens: 1500, json: { schema: REVIEW_SCHEMA } }, env);
+  return r?.status === "ok" && typeof r.text === "string" ? { text: r.text } : { text: null, why: `${r?.status ?? "no result"}${r?.why ? `: ${r.why}` : ""}` };
+}
+
+/**
+ * One checked review for each pause proposed and not yet reviewed (a review already stored for this proposal is
+ * kept). Two tries; an answer that fails the check is never used. Each result's record carries its review so her
+ * email line shows it. Returns log lines. Never throws.
+ */
+export async function reviewProposals(api, results, rows, { today, channels, bDays = 30, ask = askReview, fix = fixJob } = {}) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const lessons = results.flatMap((r) => (r.record?.lessons ?? []).map((l) => ({ ...l, rowId: r.id })));
+  const out = [];
+  for (const r of results) {
+    const rec = r.record ?? {};
+    if (r.state !== "Pause proposed" || rec.pauseApprovedOn) continue;
+    if (rec.review && rec.review.forProposal === rec.pauseProposedOn) continue;
+    const row = byId.get(r.id);
+    const facts = reviewFacts({ row, rec, today, channels, lessons, bDays });
+    let review = null; const why = [];
+    for (let i = 0; i < 2 && !review; i++) {
+      try {
+        const a = await ask({ instruction: reviewInstruction(row, channels), source: `FACTS:\n${JSON.stringify(facts, null, 1)}` });
+        if (!a?.text) { why.push(a?.why ?? "no answer"); continue; }
+        const c = checkReview(a.text, facts);
+        if (c.ok) review = c.review; else why.push(c.problems.join("; "));
+      } catch (e) { why.push(String(e?.message ?? e).slice(0, 160)); }
+    }
+    try {
+      if (review) {
+        await api.post("/scorecard/review", { id: r.id, review });
+        rec.review = { ...review, forProposal: rec.pauseProposedOn, on: today };
+        out.push(`reviewed ${r.id}: suggests ${review.recommendation}`);
+      } else {
+        await api.post("/scorecard/review", { id: r.id, failed: "the review did not pass its check" });
+        const e = await fix(api, { title: `Scorecard: the pause review for ${row.initiative} did not finish`, prompt: `the Monday run could not get a checked review for scorecard row ${r.id} (scripts/ops/scorecard-monday.mjs reviewProposals, src/shared/boss/scorecard/review.mjs): ${why.join(" | ").slice(0, 400)}. Fix it so next Monday's review passes.` });
+        out.push(`NAMED STOP [REVIEW_NOT_DONE] ${r.id}: ${why.join(" | ").slice(0, 200)}${e ? `; repair not opened: ${e}` : ""}`);
+      }
+    } catch (e) { out.push(`NAMED STOP [REVIEW_NOT_RECORDED] ${r.id}: ${String(e?.message ?? e).slice(0, 160)}`); }
+  }
+  return out;
+}
+
+/** Version B tasks for this week's first misses, and a repair for each B not live after 14 days. Never throws. */
+export async function versionBWork(api, results, rows, { liveSeats, bDays = 30, fix = fixJob } = {}) {
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const out = [];
+  for (const r of results) {
+    const row = byId.get(r.id);
+    for (const a of r.actions ?? []) {
+      try {
+        if (a.kind === "makeVersionB" && !row.versionB.hers) {
+          await api.post("/tasks", versionBTask(row, bOwner(row, liveSeats), bDays));
+          out.push(`version B asked for ${r.id}`);
+        } else if (a.kind === "makeVersionB") out.push(`version B for ${r.id} is hers: no task`);
+        if (a.kind === "bLate") {
+          const e = await fix(api, { title: `Scorecard: version B for ${row.initiative} is not live after ${B_LATE_DAYS} days`, prompt: `scorecard row ${r.id} asked for version B on ${r.record?.bAskedOn} and nothing confirmed it live. Make it live and confirm it (versionB.liveOn in the manifest, or scorecard:monday --b-live), or say why it cannot be made. Version B: ${row.versionB.text}` });
+          out.push(e ? `NAMED STOP [REPAIR_NOT_OPENED] ${e}` : `version B late for ${r.id}: repair opened`);
+        }
+      } catch (e) { out.push(`NAMED STOP [VERSION_B_TASK_NOT_OPENED] ${r.id}: ${String(e?.message ?? e).slice(0, 160)}`); }
+    }
+  }
+  return out;
+}
+
+/** The live seats' ids (GET /employees); an empty set when unread, so every row falls back to Simone. */
+export async function liveSeatsOf(api) {
+  try { return new Set((await api.get("/employees")).filter((e) => String(e.status ?? "active") === "active" && !["retired", "merged"].includes(String(e.lifecycle ?? "active"))).map((e) => e.id)); }
+  catch (e) { console.log(`seats not read (${String(e?.message ?? e).slice(0, 80)}): version B tasks name Simone`); return new Set(); }
+}
+
 /**
  * THE BETWEEN-MONDAYS OUTCOME ALARMS read EVERY judged row each morning (5 Dec 2026 audit: they watched 0 of 48
  * rows, because only rows judged "On track" were read and none was). Each row ends in one of three ways, never
@@ -216,11 +321,22 @@ export async function outcomeAlarms({ sc, state, ctx, today, dry, read = readMet
 
 export async function main(argv = process.argv.slice(2)) {
   const dry = argv.includes("--dry");
+  if (argv.includes("--b-live")) {
+    const i = argv.indexOf("--b-live");
+    const [id, how] = [argv[i + 1], argv[i + 2]];
+    const yes = argv.includes("--her-yes") ? argv[argv.indexOf("--her-yes") + 1] : null;
+    if (!id || !how) throw Object.assign(new Error(`Say the row and what changed: --b-live <row> "<what changed>"`), { code: 1 });
+    const api = await bossApi();
+    await api.post("/scorecard/b-live", { id, how, ...(yes ? { approvedBy: "owner", approval: yes } : {}) });
+    console.log(`version B for ${id} is live from today; it is judged after its window.`);
+    return 0;
+  }
   const now = Date.now();
   const today = centralDay(now);
   const whole = readJson("src/shared/boss/scorecard/manifest.json");
   const schedule = readJson("src/shared/boss/schedule/manifest.json");
   const sites = readJson("src/shared/boss/searchReadiness/sites.json");
+  const channels = readJson("src/shared/boss/scorecard/channels.json").channels;
   const shape = shapeProblems(whole);
   if (shape.length) throw Object.assign(new Error(`NAMED STOP [SCORECARD_SHAPE] ${shape.slice(0, 3).join("; ")}`), { code: 1 });
   // The shape is checked on the whole list; what is judged, alarmed and emailed leaves out what the map pauses.
@@ -248,7 +364,7 @@ export async function main(argv = process.argv.slice(2)) {
   for (const row of sc.rows) {
     const record = state?.rows?.[row.id]?.record ?? null;
     const reading = await readRow(row, record, ctx);
-    results.push(judge({ row, record, reading, today, defaults: sc.defaults }));
+    results.push(judge({ row, record, reading, today, defaults: sc.defaults, channels }));
   }
   const stop = runStop(results);
 
@@ -268,6 +384,10 @@ export async function main(argv = process.argv.slice(2)) {
   const proposed = results.filter((r) => r.actions.some((a) => a.kind === "proposePause")).map((r) => r.id);
   const posted = await api.post("/scorecard/run", { week: today, results: results.map(({ id, state, note, next, actions, record }) => ({ id, state, note, next, actions, record })) });
   const tokens = posted?.tokens ?? {};
+  const bDays = sc.defaults?.versionBDays ?? 30;
+  const work = await versionBWork(api, results, sc.rows, { liveSeats: await liveSeatsOf(api), bDays });
+  work.push(...await reviewProposals(api, results, sc.rows, { today, channels, bDays }));
+  for (const w of work) (w.startsWith("NAMED STOP") ? console.error : console.log)(w);
 
   const broken = results.filter((r) => r.state === "No number");
   if (broken.length) {
@@ -281,7 +401,7 @@ export async function main(argv = process.argv.slice(2)) {
   catch (e) { console.error(`NAMED STOP [MORNING_SECTION_REFUSED] ${e?.message ?? e}`); return 9; }
 
   const n = (s) => results.filter((r) => r.state === s).length;
-  console.log(`scorecard ${today}: ${results.length} rows — ${n("On track")} on track, ${n("Too early")} too early, ${n("Trying version B")} trying B, ${n("Pause proposed")} waiting on her pause decision, ${n("Paused")} paused, ${n("No number")} no number; ${proposed.length ? `pause proposed today for ${proposed.join(", ")}` : "no new pause proposals"}${restarts.length ? `; ${restarts.join("; ")}` : ""}. Next check ${addDays(mondayOnOrBefore(today), 7)}.`);
+  console.log(`scorecard ${today}: ${results.length} rows — ${n("On track")} on track, ${n("Too early")} too early, ${n("Making version B")} making B, ${n("Trying version B")} trying B, ${n("Pause proposed")} waiting on her pause decision, ${n("Paused")} paused, ${n("No number")} no number; ${proposed.length ? `pause proposed today for ${proposed.join(", ")}` : "no new pause proposals"}${restarts.length ? `; ${restarts.join("; ")}` : ""}. Next check ${addDays(mondayOnOrBefore(today), 7)}.`);
   if (stop) { console.error(stop); return 2; }
   return 0;
 }

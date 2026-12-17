@@ -176,3 +176,66 @@ describe("her tap wins over the Mac's run", () => {
     expect(r.status).toBe(400);
   });
 });
+
+// The learning part (16 Dec 2026 expert panel): version B's clock starts only when B is confirmed live, and each
+// proposed pause carries one checked review, which her tap page shows and her choice is logged against.
+const setRows = (rows: Record<string, { state: string; record: Record<string, unknown> }>) =>
+  setSetting(env.DB as any, "scorecard_state", JSON.stringify({ at: 1, week: today, rows: Object.fromEntries(Object.entries(rows).map(([id, r]) => [id, { note: "", next: null, ...r, record: { start: "2026-10-01", v: 2, history: [], ...r.record } }])) }));
+const REVIEW = { recommendation: "keep", skeptic: "Four groups is too few to call.", cause: "The new letter went out in December.", keepCost: "Keeping it costs one send a week.", pauseLoss: "Pausing loses 4 groups a month." };
+
+describe("version B is live only when confirmed", () => {
+  it("a version B that is not hers starts its clock the day it is confirmed", async () => {
+    await setRows({ "spry-pinterest": { state: "Making version B", record: { bAskedOn: addDays(today, -3), missed: "first" } } });
+    const r = await apiJson("/api/scorecard/b-live", { method: "POST", body: { id: "spry-pinterest", how: "Switched the pins to the new square format." } });
+    expect(r.status).toBe(200);
+    const s = await state();
+    expect(s.rows["spry-pinterest"]).toMatchObject({ state: "Trying version B", next: addDays(today, 30) });
+    expect(s.rows["spry-pinterest"].record).toMatchObject({ bLiveOn: today, bOn: today });
+  });
+
+  it("a version B that changes who is contacted is confirmed only with her yes", async () => {
+    await setRows({ [ID]: { state: "Making version B", record: { bAskedOn: addDays(today, -3), missed: "first" } } });
+    expect((await apiJson("/api/scorecard/b-live", { method: "POST", body: { id: ID, how: "Added the district list to the sends." } })).status).toBe(400);
+    expect((await state()).rows[ID].record.bOn ?? null).toBeNull();
+    const ok = await apiJson("/api/scorecard/b-live", { method: "POST", body: { id: ID, how: "Added the district list to the sends.", approvedBy: "owner", approval: "her reply on 16 Dec" } });
+    expect(ok.status).toBe(200);
+    expect((await state()).rows[ID].record.bOn).toBe(today);
+  });
+
+  it("a row that is not making a version B, or a confirmation that says nothing, is refused", async () => {
+    await setRows({ "spry-pinterest": { state: "On track", record: {} } });
+    expect((await apiJson("/api/scorecard/b-live", { method: "POST", body: { id: "spry-pinterest", how: "Switched the pins to the new square format." } })).status).toBe(400);
+    await setRows({ "spry-pinterest": { state: "Making version B", record: { bAskedOn: today } } });
+    expect((await apiJson("/api/scorecard/b-live", { method: "POST", body: { id: "spry-pinterest", how: "done" } })).status).toBe(400);
+  });
+});
+
+describe("the checked review of a proposed pause", () => {
+  it("is stored against this proposal, shown on her page, and her choice is logged against it", async () => {
+    await setRows({ [ID]: { state: "Pause proposed", record: { bOn: "2026-11-01", missed: "first", pauseProposedOn: today, decisionToken: DECIDE, decisionTokenOn: today } } });
+    expect((await apiJson("/api/scorecard/review", { method: "POST", body: { id: ID, review: REVIEW } })).status).toBe(200);
+    expect((await state()).rows[ID].record.review).toMatchObject({ recommendation: "keep", forProposal: today });
+    const g = await tap(DECIDE);
+    expect(g.text).toContain("The review suggests keeping it running.");
+    expect(g.text).toContain("The skeptic&#39;s case: Four groups is too few to call.");
+    await tap(`${DECIDE}?do=pause`, "POST");
+    expect((await state()).rows[ID].record.decisions).toEqual([{ on: today, recommended: "keep", chose: "pause", checkOn: addDays(today, 60) }]);
+  });
+
+  it("a review that is not the checked shape, or carries a link or an address, is refused", async () => {
+    await setRows({ [ID]: { state: "Pause proposed", record: { pauseProposedOn: today } } });
+    for (const bad of [{ ...REVIEW, recommendation: "delete" }, { ...REVIEW, cause: "" }, { ...REVIEW, cause: "See https://example.com" }, { ...REVIEW, skeptic: "Write to a@b.co" }]) {
+      expect((await apiJson("/api/scorecard/review", { method: "POST", body: { id: ID, review: bad } })).status).toBe(400);
+    }
+    expect((await state()).rows[ID].record.review ?? null).toBeNull();
+  });
+
+  it("a review that did not finish is recorded, and her page says so plainly", async () => {
+    await setRows({ [ID]: { state: "Pause proposed", record: { pauseProposedOn: today, decisionToken: DECIDE, decisionTokenOn: today, review: { ...REVIEW, forProposal: "2026-09-01" } } } });
+    expect((await apiJson("/api/scorecard/review", { method: "POST", body: { id: ID, failed: "the review did not pass its check" } })).status).toBe(200);
+    expect((await state()).rows[ID].record.reviewFailedOn).toBe(today);
+    const g = await tap(DECIDE);
+    expect(g.text).toContain("The expert review did not finish this week");
+    expect(g.text).not.toContain("The review suggests"); // an older proposal's review is never shown
+  });
+});

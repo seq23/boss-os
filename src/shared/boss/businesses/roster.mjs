@@ -55,6 +55,7 @@ export const ROSTER = Object.freeze([
       initiative: "We Keep You Spry assessment requests",
       result: "Assessment and engagement requests through the site form",
       business: "spry",
+      channel: "site-conversion",
       first: { label: "requests through the site form (28 days)", by: 30, floor: { op: ">=", value: 1 }, reader: "site-leads", params: { host: "wekeepyouspry.com", paths: ["/thanks"] } },
       real: { label: "requests through the site form (28 days)", by: 60, floor: { op: ">=", value: 3 }, reader: "site-leads", params: { host: "wekeepyouspry.com", paths: ["/thanks"] } },
       versionB: { text: "The landing-page blitz re-aimed at the niche that brought the most requests." },
@@ -111,6 +112,8 @@ export function scorecardRowFor(entry, start = "2026-12-04") {
   return {
     id: r.id, initiative: r.initiative, business: r.business ?? entry.brain,
     owner: `${entry.owner.name} · the daily business loop`,
+    // The seat answerable for its version B, and the channel whose expert checklist judges it (scorecard/channels.json).
+    agent: entry.owner.seat, channel: r.channel ?? "site-conversion",
     result: r.result, jobs: [], start, kit: entry.key,
     first: r.first, real: r.real, versionB: r.versionB,
   };

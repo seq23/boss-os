@@ -45,7 +45,7 @@ it('Dream Wedding reads production conversion, waits for launch, and cannot judg
     const day30 = judge({ row, record: null, reading: { ...measured, first: { raw: 2 } }, today: '2026-12-31' });
     expect(day30.state).toBe('Too early');
     expect(day30.note).toMatch(/Money is not judged/);
-    expect(judge({ row, record: null, reading: { ...measured, first: { raw: 2 }, real: { raw: 2 } }, today: '2027-07-05' }).state).toBe('Trying version B');
+    expect(judge({ row, record: null, reading: { ...measured, first: { raw: 2 }, real: { raw: 2 } }, today: '2027-07-05' }).state).toBe('Making version B');
     // Once launched, no reach is an unknown measurement, not a failed 0% conversion.
     db.exec('DELETE FROM app_plan_reach');
     const missing = await read();

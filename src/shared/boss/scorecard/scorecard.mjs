@@ -7,23 +7,40 @@
  * a first floor (day 30) and a real floor (day 60; slow channels say longer), a version B written at
  * build time and an owner. Pure: no I/O here.
  *
- * THE SIX STATES (judge):
+ * THE EIGHT STATES (judge):
  *   On track          the floor being judged is met
  *   Too early         before the row's first check date (each row's clock starts at its own start date)
- *   Trying version B  first miss: version B is applied (or recorded where no switch exists), clock restarts
+ *   Making version B  first miss: version B is asked of the row's agent (a task), or of her when it changes a
+ *                     price, a free limit, a paid service or who is contacted. Its clock has NOT started: it
+ *                     starts the day the agent confirms B is live (POST /api/boss/scorecard/b-live), so a B
+ *                     that never shipped is never judged, and never leads to a pause (expert panel, 16 Dec
+ *                     2026, must-fix 1). Not live after 14 days: a repair task, counted in the section.
+ *   Trying version B  version B is live; judged again after versionBDays. A miss with too few readings, or
+ *                     a count whose floor is inside the range chance alone could give, runs longer to a
+ *                     dated check instead (the channel's minWeeks; capped at twice B's window)
  *   Pause proposed    version B missed too: nothing is switched off. The owner decides with one tap,
  *                     "Pause it" or "Keep running" (owner, 16 Dec 2026: "we def need some intelligence
  *                     and POVs by experts behind any changes that could turn something off")
  *   Paused            she tapped "Pause it" and the Mac switched the owning job's own pause switches off
  *                     and read them back: never a deletion; one-tap restart
+ *   Recorded          a record-only row (West Peek OS runs it; her separation ruling): its number is kept
+ *                     and shown, but Boss OS asks no version B, proposes no pause and writes no lesson
  *   No number         a source could not be read, or a reading has not moved for 3 weeks: broken, never fine
+ *
+ * LESSONS: when version B resolves (it worked, or it missed and a pause is proposed) the run writes one
+ * lesson on the record, in numbers only, marked "cause not attributable" when B bundled more than one
+ * change. Weekly learn reads them with Noelle's growth bets; the Scorecard page shows them.
  *
  * THE BUILD CHECK (coverageProblems): every job in the Schedule manifest is in exactly one row's `jobs`
  * or in `exempt` with a kind and a reason. A new job with neither fails tests/scorecard.test.ts.
  */
 import { dayOf } from "../schedule/clock.mjs";
 
-export const STATES = Object.freeze(["On track", "Too early", "Trying version B", "Pause proposed", "Paused", "No number"]);
+export const STATES = Object.freeze(["On track", "Too early", "Making version B", "Trying version B", "Pause proposed", "Paused", "Recorded", "No number"]);
+/** Days a version B may stay unmade before it is a repair. */
+export const B_LATE_DAYS = 14;
+/** What a version B can change that only she decides (manifest versionB.hers). */
+export const HERS_WORDS = Object.freeze({ price: "a price, a free limit or a paid service", contacts: "who is contacted" });
 /** Reader ids a row may name. scripts/ops/lib/scorecard-readers.mjs implements exactly these (pinned by the test). */
 export const READER_IDS = Object.freeze(["site-leads", "d1", "gsc", "gumroad", "stripe", "airtable", "repo-json", "lp-outcomes", "t2r", "kdp-units", "revenuecat", "sum"]);
 export const EXEMPT_KINDS = Object.freeze(["system", "helper", "excluded", "parked"]);
@@ -126,6 +143,28 @@ export function shapeProblems(sc) {
 }
 
 /**
+ * WHO MAKES VERSION B (expert panel, 16 Dec 2026, must-fix 8 and 9): every row names one channel from the
+ * channel checklist and the seat (`agent`, an employees id) that makes its version B; a record-only row (West
+ * Peek OS runs it) names none. `versionB.hers` marks a B that changes a price, a free limit, a paid service or
+ * who is contacted: that B goes to her, never straight to an agent. `channels` = channels.json's channels,
+ * `seats` = the live seats' ids. Pure.
+ */
+export function routingProblems(sc, channels, seats) {
+  const out = [];
+  const known = new Set(seats ?? []);
+  for (const r of sc?.rows ?? []) {
+    if (!channels?.[r.channel]) out.push(`${r.id}: channel "${r.channel}" is not in the channel checklist`);
+    if (r.recordOnly) { if (r.agent != null) out.push(`${r.id}: a record-only row has no agent`); }
+    else if (!known.has(r.agent)) out.push(`${r.id}: agent "${r.agent}" is not a live seat`);
+    if (r.versionB?.liveOn != null && !/^\d{4}-\d\d-\d\d$/.test(String(r.versionB.liveOn))) out.push(`${r.id}: versionB.liveOn is not a date`);
+    if (r.recordOnly && r.versionB?.liveOn != null) out.push(`${r.id}: a record-only row makes no version B here`);
+    if (r.versionB?.hers && r.versionB?.liveOn != null && !(typeof r.versionB.herYes === "string" && r.versionB.herYes.trim().length >= 8)) out.push(`${r.id}: this version B is hers, so liveOn needs herYes (where and when she said yes)`);
+    if (r.versionB?.hers != null && !HERS_WORDS[r.versionB.hers]) out.push(`${r.id}: versionB.hers "${r.versionB.hers}" is not one of ${Object.keys(HERS_WORDS).join(", ")}`);
+  }
+  return out;
+}
+
+/**
  * THE BUILD CHECK: every Schedule job is in exactly one row's jobs or exempt with a reason; nothing
  * stale. `schedule` is src/shared/boss/schedule/manifest.json. Zero schedule rows is a problem.
  */
@@ -189,7 +228,7 @@ export function noNumberWords(result) {
 }
 
 export function emptyRecord() {
-  return { start: null, bOn: null, missed: null, pauseProposedOn: null, pauseApprovedOn: null, pausedOn: null, keptOn: null, decisionToken: null, decisionTokenOn: null, restartToken: null, restartTokenOn: null, restartedOn: null, history: [] };
+  return { v: 2, start: null, bAskedOn: null, bLiveOn: null, bLateOn: null, waitUntil: null, bOn: null, missed: null, pauseProposedOn: null, pauseApprovedOn: null, pausedOn: null, keptOn: null, decisionToken: null, decisionTokenOn: null, restartToken: null, restartTokenOn: null, restartedOn: null, review: null, decisions: [], lessons: [], history: [] };
 }
 
 /** A metric's judged value: the reading, or its change over `delta` days from the recorded history. */
@@ -313,10 +352,67 @@ export function alarmReading({ row, key, record }, read, today, businessLabel = 
     : { key: k, state: "alert", line: `${row.initiative} (${businessLabel}) dropped below its floor: ${valueWords(m, mv.value)} ${m.label} (floor ${floorWords(m)}). It was on track at the last Monday check; if it is still down next Monday, version B starts.` };
 }
 
-export function judge({ row, record, reading, today, defaults = {} }) {
+/** A channel's checklist entry (src/shared/boss/scorecard/channels.json), or a safe default. */
+export function channelOf(row, channels) {
+  const c = channels?.[row?.channel];
+  return c ?? { label: row?.channel ?? "other", minWeeks: 4, experts: [], checks: [] };
+}
+
+/**
+ * The top of the range a count of `k` events could have reached by chance alone (Poisson, about 90% one-sided;
+ * a normal approximation that runs a little high, so it errs toward waiting). Pure.
+ */
+export const countRangeTop = (k) => Math.round((k + 1.2816 * Math.sqrt(k + 1) + 1) * 10) / 10;
+
+/**
+ * Is a miss after version B clear enough to propose a pause? Not when B has fewer weekly readings since it went
+ * live than its channel's minWeeks, or when the floor is a plain count inside the range chance alone could give.
+ * Waiting is dated: four weeks at most each time, and never past the later of the real floor's date and twice
+ * B's window from the day it went live; past that cap the miss stands and the review states the doubt. Pure.
+ */
+export function evidence(row, key, value, rec, today, bDays = 30, channels = null) {
+  const minWeeks = channelOf(row, channels).minWeeks ?? 4;
+  const weeks = (rec.history ?? []).filter((h) => h.week > rec.bOn && h.week < today).length + 1;
+  const m = row[key];
+  const count = m.floor.op === ">=" && !m.unit && !m.delta && Number.isInteger(value) && value >= 0;
+  const top = count ? countRangeTop(value) : null;
+  const cap = [floorDate(row.real.by, rec.start), addDays(rec.bOn, 2 * bDays)].filter(Boolean).sort().at(-1);
+  const why = weeks < minWeeks
+    ? `Only ${weeks} weekly reading${weeks === 1 ? "" : "s"} since it went live; this channel needs ${minWeeks} before a miss counts.`
+    : count && top >= m.floor.value
+      ? `A count of ${value} could have been as high as ${top} by chance alone, which reaches the floor, so this is too close to call.`
+      : null;
+  if (!why || today >= cap) return { wait: false, weeks, minWeeks, top, cap, doubt: why };
+  const until = [addDays(today, 28), cap].sort()[0];
+  return { wait: true, until, why, weeks, minWeeks, top, cap };
+}
+
+/**
+ * One lesson on the record when version B resolves: numbers only, never a name or an address, and marked
+ * "cause not attributable" when B bundled more than one change. The record keeps its last five. Mutates `rec`.
+ */
+export function addLesson(rec, row, key, value, today, worked, channels = null) {
+  const m = row[key];
+  const days = rec.bOn ? daysBetween(rec.bOn, today) : null;
+  const text = worked
+    ? `Version B (${row.versionB.text.slice(0, 140)}) brought ${m.label} to ${valueWords(m, value)} (floor ${floorWords(m)}) after ${days} days live.`
+    : `Version B (${row.versionB.text.slice(0, 140)}) did not lift ${m.label}: ${valueWords(m, value)} after ${days} days live (floor ${floorWords(m)}).`;
+  const lesson = { on: today, channel: row.channel ?? null, channelLabel: channelOf(row, channels).label, worked, attributable: !row.versionB.bundled, text: row.versionB.bundled ? `${text} Cause not attributable: version B made more than one change.` : text };
+  rec.lessons = [...(rec.lessons ?? []).filter((l) => l.on !== today), lesson].slice(-5);
+  return lesson;
+}
+
+export function judge({ row, record, reading, today, defaults = {}, channels = null }) {
   const bDays = defaults.versionBDays ?? 30;
   const stuckWeeks = defaults.stuckWeeks ?? 3;
   const rec = { ...emptyRecord(), ...(record ?? {}), history: [...(record?.history ?? [])] };
+  // A record from before 17 Dec 2026 started version B's clock the day B was asked, though no B was ever
+  // made (every row's switch is "record"). Its B is asked again, not judged, and a pause proposed on it is
+  // withdrawn; a pause she already approved or that already happened stays as it is.
+  if ((record?.v ?? 1) < 2) {
+    if (rec.bOn && !rec.pauseApprovedOn && !rec.pausedOn) Object.assign(rec, { bAskedOn: rec.bOn, bOn: null, pauseProposedOn: null });
+    rec.v = 2;
+  }
   if (!rec.start) {
     if (row.startWhen) {
       const s = reading.started;
@@ -346,8 +442,15 @@ export function judge({ row, record, reading, today, defaults = {} }) {
       ? `You said pause it on ${shortDate(rec.pauseApprovedOn)}, but the pause did not finish: ${rec.pauseError} Sent to repairs; it is still running.`
       : `You said pause it on ${shortDate(rec.pauseApprovedOn)}; it is switched off on the next morning run. Nothing deleted.`;
   } else {
-    // Version B started on a money floor (before the ruling): the B clock is dropped, nothing else changes.
-    if (rec.bOn && moneyHeld(row, rec.missed ?? "first", today)) { rec.bOn = null; rec.missed = null; rec.pauseProposedOn = null; }
+    // Version B asked or started on a money floor (before the ruling): the B clock is dropped, nothing else changes.
+    if ((rec.bOn || rec.bAskedOn) && moneyHeld(row, rec.missed ?? "first", today)) Object.assign(rec, { bOn: null, bAskedOn: null, bLateOn: null, waitUntil: null, missed: null, pauseProposedOn: null });
+    // B confirmed live: by the pull request that shipped it (versionB.liveOn in the manifest), or by Boss OS's own
+    // field (POST /scorecard/b-live, for a change made outside a repo). Its clock starts that day.
+    if (rec.bAskedOn && !rec.bOn) {
+      const shipped = row.versionB?.hers && !row.versionB?.herYes ? null : row.versionB?.liveOn;
+      const live = [rec.bLiveOn, shipped].filter((d) => typeof d === "string" && d >= rec.bAskedOn && d <= today).sort()[0];
+      if (live) rec.bOn = live;
+    }
     const broken = ["first", "real"].filter((k) => vals[k].error || vals[k].stuck);
     if (broken.length) {
       state = "No number";
@@ -357,30 +460,59 @@ export function judge({ row, record, reading, today, defaults = {} }) {
       if (!key && held) { state = "Too early"; next = MONEY_JUDGED_FROM; note = `Money is not judged until ${shortDate(MONEY_JUDGED_FROM)}; read this week: ${["first", "real"].map((k) => `${valueWords(row[k], vals[k].value)} ${row[k].label}`).join("; ")}.`; }
       else if (!key) { state = "Too early"; next = firstBy; note = `First judged ${shortDate(firstBy)}.`; }
 
-      else if (rec.bOn && today < due) { state = "Trying version B"; next = due; note = `Version B since ${shortDate(rec.bOn)}; judged again ${shortDate(due)}.`; }
+      else if (rec.bOn && today < due) { state = "Trying version B"; next = due; note = `Version B live since ${shortDate(rec.bOn)}; judged again ${shortDate(due)}.`; }
+      else if (rec.bOn && rec.waitUntil && today < rec.waitUntil) { state = "Trying version B"; next = rec.waitUntil; note = `Version B live since ${shortDate(rec.bOn)}; too soon to tell, so it runs until ${shortDate(rec.waitUntil)}.`; }
       else {
         const v = vals[key].value;
         const ok = meets(row[key], key, v, rec.history, today);
+        const vs = `${valueWords(row[key], v)} ${row[key].label} (floor ${floorWords(row[key])})`;
         if (ok === null) {
           state = "No number";
           note = `${row[key].label}: ${vals[key].note ?? "nothing to measure in the window"}`;
+        } else if (row.recordOnly) {
+          // Her separation ruling: West Peek OS runs it; Boss OS keeps the number and acts on nothing.
+          state = "Recorded"; next = mondayOnOrAfter(addDays(today, 1));
+          note = `${ok ? "At its floor" : "Below its floor"}: ${vs}. West Peek OS runs this, so Boss OS only records it.`;
         } else if (ok) {
           state = "On track"; next = mondayOnOrAfter(addDays(today, 1));
-          if (rec.bOn) { note = `Version B worked (${valueWords(row[key], v)} ${row[key].label}).`; rec.missed = null; rec.bOn = null; rec.keptB = today; }
+          if (rec.bOn) {
+            note = `Version B worked (${valueWords(row[key], v)} ${row[key].label}).`;
+            addLesson(rec, row, key, v, today, true, channels);
+          } else if (rec.bAskedOn) note = `Back at its floor (${valueWords(row[key], v)} ${row[key].label}) before version B was live, so version B is no longer needed.`;
+          Object.assign(rec, { missed: null, bOn: null, bAskedOn: null, bLateOn: null, waitUntil: null });
           // Back at its floor while she was deciding: the proposal is withdrawn, nothing was switched off.
           if (rec.pauseProposedOn) { note = `Back at its floor (${valueWords(row[key], v)} ${row[key].label}), so the pause is no longer proposed.`; rec.pauseProposedOn = null; }
         } else if (rec.pauseProposedOn) {
           state = "Pause proposed";
-          note = `${valueWords(row[key], v)} ${row[key].label} (floor ${floorWords(row[key])}). Pausing was proposed on ${shortDate(rec.pauseProposedOn)}; it keeps running until you choose.`;
+          note = `${vs}. Pausing was proposed on ${shortDate(rec.pauseProposedOn)}; it keeps running until you choose.`;
+        } else if (rec.bAskedOn && !rec.bOn) {
+          // Version B is asked but not live: nothing is judged against a B that never ran.
+          state = "Making version B"; next = mondayOnOrAfter(addDays(today, 1));
+          const late = daysBetween(rec.bAskedOn, today) >= B_LATE_DAYS;
+          if (late && !rec.bLateOn) { rec.bLateOn = today; actions.push({ kind: "bLate" }); }
+          note = row.versionB.hers
+            ? `${vs}. Version B would change ${HERS_WORDS[row.versionB.hers]}, so it waits on your yes; it was put to you on ${shortDate(rec.bAskedOn)}.`
+            : `${vs}. Version B was asked of its owner on ${shortDate(rec.bAskedOn)}${late ? ` and is not live after ${B_LATE_DAYS} days, so it went to repairs` : ""}; its ${bDays} days start the day it is live.`;
         } else if (!rec.bOn) {
-          state = "Trying version B"; rec.bOn = today; rec.missed = key; next = addDays(today, bDays);
-          note = `${valueWords(row[key], v)} ${row[key].label} (floor ${floorWords(row[key])}). Switched to version B today: ${row.versionB.text} Judged again ${shortDate(next)}.`;
-          actions.push({ kind: "versionB", text: row.versionB.text, switch: row.versionB.switch ?? "record" });
+          state = "Making version B"; rec.bAskedOn = today; rec.missed = key; rec.bLateOn = null; next = mondayOnOrAfter(addDays(today, 1));
+          note = row.versionB.hers
+            ? `${vs}. Version B would change ${HERS_WORDS[row.versionB.hers]}, so it waits on your yes: ${row.versionB.text}`
+            : `${vs}. Version B asked of its owner today: ${row.versionB.text} Its ${bDays} days start the day it is live.`;
+          actions.push({ kind: "makeVersionB", text: row.versionB.text, hers: row.versionB.hers ?? null, bundled: Boolean(row.versionB.bundled), channel: row.channel ?? null });
         } else {
-          // Never switched off here: the pause waits on her tap (owner, 16 Dec 2026).
-          state = "Pause proposed"; rec.pauseProposedOn = today;
-          note = `${valueWords(row[key], v)} ${row[key].label} (floor ${floorWords(row[key])}), after version B. Pausing is proposed; it keeps running until you choose.`;
-          actions.push({ kind: "proposePause" });
+          // Version B ran and missed. Too few readings, or a count whose floor chance alone could reach,
+          // runs longer to a date (never longer than twice B's window); otherwise a pause is proposed.
+          const ev = evidence(row, key, v, rec, today, bDays, channels);
+          if (ev.wait) {
+            state = "Trying version B"; rec.waitUntil = ev.until; next = ev.until;
+            note = `${vs}, with version B live since ${shortDate(rec.bOn)}. ${ev.why} It runs until ${shortDate(ev.until)}.`;
+          } else {
+            // Never switched off here: the pause waits on her tap (owner, 16 Dec 2026).
+            state = "Pause proposed"; rec.pauseProposedOn = today; rec.waitUntil = null;
+            addLesson(rec, row, key, v, today, false, channels);
+            note = `${vs}, after version B. Pausing is proposed; it keeps running until you choose.`;
+            actions.push({ kind: "proposePause" });
+          }
         }
       }
     }
@@ -391,6 +523,17 @@ export function judge({ row, record, reading, today, defaults = {} }) {
 }
 
 // ─── The Monday email section (owner-email: one section in Simone's morning email) ───────────────
+
+/**
+ * Her one line for a pause decision (expert panel: one line, the recommendation, what keeping costs and what
+ * pausing loses; no essay). Without a finished review it says so, and she can still decide. Pure.
+ */
+export function decisionWords(r) {
+  const rv = r.record?.review;
+  if (!rv || rv.forProposal !== r.record?.pauseProposedOn) return `${r.note} The expert review did not finish this week (sent to repairs); you can still decide.`;
+  const rec = rv.recommendation === "pause" ? "The review suggests pausing it" : "The review suggests keeping it";
+  return `${rec}. Keeping it: ${rv.keepCost} Pausing: ${rv.pauseLoss}`;
+}
 
 /** Rows that need a look this week: a switch made today, a pause waiting on her or paused this past week, or no number. */
 export function needsLook(results, today) {
@@ -409,11 +552,16 @@ export function emailSection(results, rows, { today, links }) {
   const onTrack = results.filter((r) => r.state === "On track").length;
   const early = results.filter((r) => r.state === "Too early").length;
   const trying = results.filter((r) => r.state === "Trying version B" && !look.includes(r)).length;
+  const makingRows = results.filter((r) => r.state === "Making version B" && !look.includes(r));
+  const making = makingRows.length;
+  const late = makingRows.filter((r) => r.record?.bLateOn).length;
+  const recorded = results.filter((r) => r.state === "Recorded").length;
   const paused = results.filter((r) => r.state === "Paused" && !look.includes(r)).length;
   const counts = [`${onTrack} on track`];
   if (look.length) counts.push(`${look.length} need${look.length === 1 ? "s" : ""} a look`);
   const title = `📊 Scorecard: ${counts.join(", ")}`;
-  const rest = [early ? `${early} too early to judge` : null, trying ? `${trying} trying version B` : null, paused ? `${paused} paused` : null].filter(Boolean);
+  const makingWords = `making version B${late ? ` (${late} late, with repairs)` : ""}`;
+  const rest = [early ? `${early} too early to judge` : null, making ? `${making} ${makingWords}` : null, trying ? `${trying} trying version B` : null, paused ? `${paused} paused` : null, recorded ? `${recorded} recorded only` : null].filter(Boolean);
   if (!look.length) return { title, lines: [`Nothing needs a look this week${rest.length ? ` (${rest.join(", ")})` : ""}. Full list on the Scorecard page.`] };
   // Rows with no number are the team's repair, not her move (23 Nov 2026 live read: eight "No number
   // · … Sent to repairs." rows filled a phone screen): up to two are said one by one, more are ONE line.
@@ -423,8 +571,9 @@ export function emailSection(results, rows, { today, links }) {
     const row = byId.get(r.id);
     const l = links(row);
     if (r.state === "Paused") return { text: `Paused · ${row.initiative}: ${r.note}`, links: [...(l.restart ? [{ label: "Restart it", url: l.restart }] : []), { label: "Open", url: l.open }] };
-    if (r.state === "Pause proposed") return { text: `${r.record?.pauseApprovedOn ? "Pausing" : "Your call"} · ${row.initiative}: ${r.note}`, links: [...(l.decide ? [{ label: "Pause it or keep it", url: l.decide }] : []), ...(l.restart ? [{ label: "Restart it", url: l.restart }] : []), { label: "Open", url: l.open }] };
+    if (r.state === "Pause proposed") return { text: `${r.record?.pauseApprovedOn ? "Pausing" : "Your call"} · ${row.initiative}: ${r.record?.pauseApprovedOn ? r.note : decisionWords(r)}`, links: [...(l.decide ? [{ label: "Pause it or keep it", url: l.decide }] : []), ...(l.restart ? [{ label: "Restart it", url: l.restart }] : []), { label: "Open", url: l.open }] };
     if (r.state === "No number") return { text: `No number · ${row.initiative}: ${noNumberWords(r)}. Sent to repairs.`, links: [{ label: "Open", url: l.open }] };
+    if (r.state === "Making version B") return { text: `${row.versionB?.hers ? "Your call" : "Making version B"} · ${row.initiative}: ${r.note}`, links: [{ label: "Open on Scorecard", url: l.open }] };
     return { text: `Trying version B · ${row.initiative}: ${r.note}`, links: [{ label: "Open on Scorecard", url: l.open }] };
   });
   if (blind.length > 2) {
@@ -433,7 +582,7 @@ export function emailSection(results, rows, { today, links }) {
   }
   // The rest, counted as they are: never "on track or too early" when none is on track, and said
   // the way a person would ("The other 36 are too early to judge."), not as a label and a list.
-  const groups = [[onTrack, "on track"], [early, "too early to judge"], [trying, "trying version B"], [paused, "paused"]].filter(([n]) => n > 0);
+  const groups = [[onTrack, "on track"], [early, "too early to judge"], [making, makingWords], [trying, "trying version B"], [paused, "paused"], [recorded, "recorded only"]].filter(([n]) => n > 0);
   const total = groups.reduce((a, [n]) => a + n, 0);
   const are = ([n, w]) => `${n} ${n === 1 ? "is" : "are"} ${w}`;
   if (groups.length === 1) lines.push(`${total === 1 ? "The other row is" : `The other ${total} are`} ${groups[0][1]}. The full list is on the Scorecard page.`);

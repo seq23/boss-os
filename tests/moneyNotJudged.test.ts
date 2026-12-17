@@ -80,7 +80,7 @@ describe("money is read but never judged before 1 Jul 2027", () => {
   it("from 1 Jul 2027 a missed money floor is judged again (the boundary)", () => {
     const row = rows.find((r) => r.id === "industry-guides-leads")!;
     const res = judge({ row, record: null, reading: reading(row), today: MONEY_JUDGED_FROM, defaults: manifest.defaults });
-    expect(res.state).toBe("Trying version B");
+    expect(res.state).toBe("Making version B");
     const dayBefore = judge({ row, record: null, reading: reading(row), today: addDays(MONEY_JUDGED_FROM, -1), defaults: manifest.defaults });
     expect(dayBefore.state).toBe("On track");
   });

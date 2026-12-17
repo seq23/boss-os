@@ -23,6 +23,8 @@ import { operatingReport } from "../agents/simoneOperations";
  *   POST /strays   Kendra's monthly sweep: things running with no row get a default row here
  *   POST /restarted  the Mac switched a restarted row's workflows back on
  *   POST /paused     the Mac carried out a pause she approved: what turned off, what did not
+ *   POST /b-live     the row's agent confirms version B is live: version B's clock starts that day
+ *   POST /review     the Mac's checked review of a proposed pause (or that it failed): shown on her tap page
  *
  * NOTHING IS SWITCHED OFF WITHOUT HER TAP (owner, 16 Dec 2026: "we def need some intelligence and POVs
  * by experts behind any changes that could turn something off"). A second miss is "Pause proposed";
@@ -82,7 +84,9 @@ function freshToken(rec: Rec, field: "decisionToken" | "restartToken", today: st
   return rec[field];
 }
 
-const OWNED = ["decisionToken", "decisionTokenOn", "restartToken", "restartTokenOn", "pauseApprovedOn", "pausedOn", "pausedTargets", "pauseError", "tapAt"];
+const OWNED = ["decisionToken", "decisionTokenOn", "restartToken", "restartTokenOn", "pauseApprovedOn", "pausedOn", "pausedTargets", "pauseError", "tapAt", "bLiveOn", "bLiveHow", "review", "reviewFailedOn", "decisions"];
+const DEFS = new Map((scorecard as any).rows.map((r: any) => [r.id, r]));
+const clean = (v: unknown, n: number) => String(v ?? "").replace(/@/g, " at ").replace(/\s+/g, " ").trim().slice(0, n);
 /** A row can be restarted when it is paused, or when a pause she approved turned some switches off and then failed. */
 const restartable = (state: string, rec: Rec) => state === "Paused" || Boolean(rec.pauseApprovedOn && rec.pauseError && rec.pausedTargets?.length);
 
@@ -221,16 +225,68 @@ scorecardRoutes.post("/paused", async (c) => {
   return ok(c, { id: body!.id, row });
 });
 
+/**
+ * VERSION B IS LIVE (expert panel, 16 Dec 2026, must-fix 1: "The B clock starts only when B is shipped and
+ * confirmed"). The row's agent, or Simone for a B that is hers, confirms it here with what was changed. A B that
+ * changes a price, a free limit, a paid service or who is contacted (`versionB.hers`) is confirmed only with
+ * `approvedBy: "owner"` and where she said yes (`approval`): the agent's task says to ask her first.
+ */
+scorecardRoutes.post("/b-live", async (c) => {
+  const body = await c.req.json<{ id?: string; how?: string; approvedBy?: string; approval?: string }>().catch(() => null);
+  const st = await loadState(c.env.DB);
+  const row = body?.id ? st?.rows?.[body.id] : null;
+  const def: any = body?.id ? DEFS.get(body.id) : null;
+  if (!st || !row || !def) throw badRequest("No such scorecard row");
+  const rec = row.record;
+  if (row.state !== "Making version B" || !rec.bAskedOn) throw badRequest("That row is not making a version B", "Only a version B the Scorecard asked for is confirmed here.");
+  const how = clean(body!.how, 300);
+  if (how.length < 8) throw badRequest("Say what was changed", "Send { id, how } with what version B changed, in a sentence.");
+  if (def.versionB?.hers && !(body!.approvedBy === "owner" && clean(body!.approval, 200).length >= 4)) throw badRequest("This version B is hers to approve", "It changes a price, a free limit, a paid service or who is contacted: confirm it only with approvedBy \"owner\" and where she said yes.");
+  const today = centralDay();
+  const bDays = (scorecard as any).defaults?.versionBDays ?? 30;
+  Object.assign(rec, { bLiveOn: today, bLiveHow: how, bOn: today });
+  row.state = "Trying version B";
+  row.next = addDays(today, bDays);
+  row.note = `Version B live since ${today}: ${how} Judged again ${row.next}.`;
+  await setSetting(c.env.DB, STATE_KEY, JSON.stringify(st));
+  await audit(c.env.DB, { actor: "agent", lane: "ops", entityType: "scorecard", entityId: body!.id!, action: "scorecard_version_b_live", detail: { hers: def.versionB?.hers ?? null, approval: def.versionB?.hers ? clean(body!.approval, 200) : null } });
+  return ok(c, { id: body!.id, row });
+});
+
+/** The checked review of a proposed pause (review.mjs checks it on the Mac), or that it failed this week. */
+scorecardRoutes.post("/review", async (c) => {
+  const body = await c.req.json<{ id?: string; review?: any; failed?: string }>().catch(() => null);
+  const st = await loadState(c.env.DB);
+  const row = body?.id ? st?.rows?.[body.id] : null;
+  if (!st || !row) throw badRequest("No such scorecard row");
+  const rec = row.record;
+  if (row.state !== "Pause proposed" || rec.pauseApprovedOn) throw badRequest("That row has no pause waiting on her");
+  const today = centralDay();
+  if (body!.failed) {
+    rec.reviewFailedOn = today;
+  } else {
+    const r = body!.review ?? {};
+    const fields = ["skeptic", "cause", "keepCost", "pauseLoss"];
+    if (!["pause", "keep"].includes(r.recommendation) || fields.some((f) => typeof r[f] !== "string" || !r[f].trim() || r[f].length > 400) || /@|https?:/i.test(JSON.stringify(r))) throw badRequest("That is not a checked review");
+    rec.review = { ...Object.fromEntries(fields.map((f) => [f, clean(r[f], 400)])), recommendation: r.recommendation, forProposal: rec.pauseProposedOn ?? null, on: today };
+    rec.reviewFailedOn = null;
+  }
+  await setSetting(c.env.DB, STATE_KEY, JSON.stringify(st));
+  await audit(c.env.DB, { actor: "mac", lane: "ops", entityType: "scorecard", entityId: body!.id!, action: body!.failed ? "scorecard_review_failed" : "scorecard_review_recorded", detail: { recommendation: rec.review?.recommendation ?? null } });
+  return ok(c, { id: body!.id });
+});
+
 // ─── The one-tap links: Pause it / Keep running, and Restart it ────────────────────────────────
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 /** A tap page. Buttons only: no script presses anything, so opening the link never acts. */
-function page(title: string, line: string, buttons: Array<{ action: string; label: string; quiet?: boolean }> = []) {
+function page(title: string, line: string | string[], buttons: Array<{ action: string; label: string; quiet?: boolean }> = []) {
+  const paras = (Array.isArray(line) ? line : [line]).filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join("");
   const auto = buttons.map((b) => `<form method="post" action="${esc(b.action)}"><button type="submit"${b.quiet ? ' class="quiet"' : ""}>${esc(b.label)}</button></form>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>
 body{font:17px/1.5 -apple-system,system-ui,sans-serif;background:#faf8f5;color:#222;margin:0;padding:48px 20px;text-align:center}
-h1{font-size:22px;margin:0 0 8px}p{margin:0 0 24px;color:#555}form{margin:0 0 12px}button{font:inherit;padding:14px 28px;border-radius:10px;border:0;background:#1f4d3a;color:#fff;min-width:200px}button.quiet{background:#e9e4dc;color:#222}
-</style></head><body><h1>${esc(title)}</h1><p>${esc(line)}</p>${auto}</body></html>`;
+h1{font-size:22px;margin:0 0 8px}p{margin:0 auto 18px;color:#555;max-width:560px}form{margin:0 0 12px}button{font:inherit;padding:14px 28px;border-radius:10px;border:0;background:#1f4d3a;color:#fff;min-width:200px}button.quiet{background:#e9e4dc;color:#222}
+</style></head><body><h1>${esc(title)}</h1>${paras}${auto}</body></html>`;
 }
 
 async function byToken(db: D1Database, t: string) {
@@ -259,7 +315,12 @@ export async function scorecardTapGet(c: Context<{ Bindings: Env; Variables: Var
   if ("expired" in f) return c.html(EXPIRED());
   const name = f.def?.initiative ?? "this";
   if (f.kind === "decide") {
-    return c.html(page(`Pause ${name}?`, `${f.row.note} Pausing turns off its own switches; nothing is deleted, and you get a one-tap restart. Keep running gives it another ${(scorecard as any).defaults?.versionBDays ?? 30} days.`,
+    const rv = f.row.record.review;
+    const fresh = rv && rv.forProposal === f.row.record.pauseProposedOn;
+    const review = fresh
+      ? [`The review suggests ${rv.recommendation === "pause" ? "pausing it" : "keeping it running"}.`, `Keeping it: ${rv.keepCost}`, `Pausing: ${rv.pauseLoss}`, `The skeptic's case: ${rv.skeptic}`, `Likely cause: ${rv.cause}`]
+      : ["The expert review did not finish this week; you can still decide."];
+    return c.html(page(`Pause ${name}?`, [f.row.note, ...review, `Pausing turns off its own switches; nothing is deleted, and you get a one-tap restart. Keep running gives it another ${(scorecard as any).defaults?.versionBDays ?? 30} days.`],
       [{ action: "?do=pause", label: "Pause it" }, { action: "?do=keep", label: "Keep running", quiet: true }]));
   }
   return c.html(page(`Restart ${name}?`, "It runs again and is judged from its first floor.", [{ action: "?do=restart", label: "Restart it" }]));
@@ -279,11 +340,16 @@ export async function scorecardTapPost(c: Context<{ Bindings: Env; Variables: Va
   const rec = f.row.record;
   const name = f.def?.initiative ?? "It";
   const bDays = (scorecard as any).defaults?.versionBDays ?? 30;
+  // Her choice, the review's recommendation and a check 60 days on (review.mjs reviewerScore).
+  if (f.kind === "decide" && (action === "pause" || action === "keep")) {
+    const rv = rec.review && rec.review.forProposal === rec.pauseProposedOn ? rec.review.recommendation : null;
+    rec.decisions = [...(rec.decisions ?? []), { on: today, recommended: rv, chose: action, checkOn: addDays(today, 60) }].slice(-10);
+  }
   if (f.kind === "decide" && action === "pause") {
     Object.assign(rec, { pauseApprovedOn: today, pauseError: null, decisionToken: null, decisionTokenOn: null, tapAt: Date.now() });
     f.row.note = `You said pause it on ${today}; it is switched off on the next morning run. Nothing deleted.`;
   } else if (f.kind === "decide" && action === "keep") {
-    Object.assign(rec, { pauseProposedOn: null, keptOn: today, bOn: today, decisionToken: null, decisionTokenOn: null, tapAt: Date.now() });
+    Object.assign(rec, { pauseProposedOn: null, waitUntil: null, keptOn: today, bOn: today, decisionToken: null, decisionTokenOn: null, tapAt: Date.now() });
     f.row.state = "Trying version B";
     f.row.next = addDays(today, bDays);
     f.row.note = `You kept it running on ${today}; judged again ${f.row.next}.`;
@@ -297,7 +363,7 @@ export async function scorecardTapPost(c: Context<{ Bindings: Env; Variables: Va
       // Only the Scorecard's own hold (0420): a complaint, bounce or Toni pause is never lifted here.
       if (x.kind === "outreach") await c.env.DB.prepare(`UPDATE outreach_domain_state SET scorecard_paused_at = NULL, scorecard_pause_reason = NULL, updated_at = ? WHERE business_key = ?`).bind(Date.now(), x.key).run();
     }
-    Object.assign(rec, { start: today, bOn: null, missed: null, pauseProposedOn: null, pauseApprovedOn: null, pauseError: null, pausedOn: null, pausedTargets: null, restartToken: null, restartTokenOn: null, restartedOn: today, tapAt: Date.now(), pendingEnable: ours.filter((x: any) => x.kind === "workflow") });
+    Object.assign(rec, { start: today, bOn: null, bAskedOn: null, bLateOn: null, waitUntil: null, missed: null, pauseProposedOn: null, pauseApprovedOn: null, pauseError: null, pausedOn: null, pausedTargets: null, restartToken: null, restartTokenOn: null, restartedOn: today, tapAt: Date.now(), pendingEnable: ours.filter((x: any) => x.kind === "workflow") });
     f.row.state = "Too early";
     f.row.note = `Restarted ${today}; judged again from its first floor.`;
   } else {
