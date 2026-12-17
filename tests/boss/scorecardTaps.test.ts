@@ -80,13 +80,25 @@ describe("her decision link", () => {
 describe("the pause is recorded only once every switch held", () => {
   it("a failed switch leaves the row proposed, with the reason, and no restart link", async () => {
     await put({ pauseProposedOn: today, pauseApprovedOn: today });
-    const r = await apiJson<any>("/api/scorecard/paused", { method: "POST", body: { id: ID, done: [{ kind: "outreach", key: "time2read", ours: true }], failed: ["Time-2-Read groups: duty refused"] } });
+    // Nothing turned off, so there is nothing to restart.
+    const r = await apiJson<any>("/api/scorecard/paused", { method: "POST", body: { id: ID, done: [], failed: ["Time-2-Read groups: duty refused"] } });
     expect(r.status).toBe(200);
     const s = await state();
     expect(s.rows[ID].state).toBe("Pause proposed");
     expect(s.rows[ID].record.pausedOn ?? null).toBeNull();
     expect(s.rows[ID].record.pauseError).toMatch(/duty refused/);
     expect(s.rows[ID].record.restartToken ?? null).toBeNull();
+  });
+
+  it("a part-done pause can be undone: the switches that did turn off get a restart link", async () => {
+    await put({ pauseProposedOn: today, pauseApprovedOn: today });
+    await apiJson("/api/outreach/business/time2read", { method: "PUT", body: { pause: true, pause_reason: "Scorecard: missed after version B; paused at the owner's word.", hold: "scorecard" } });
+    await apiJson<any>("/api/scorecard/paused", { method: "POST", body: { id: ID, done: [{ kind: "outreach", key: "time2read", ours: true }], failed: ["Time-2-Read groups: duty refused"] } });
+    const token = (await state()).rows[ID].record.restartToken;
+    expect(token).toMatch(/^sc[a-f0-9]{36}$/);
+    expect((await tap(`${token}?do=restart`, "POST")).text).toContain("Restarted");
+    expect((await outreach("time2read")).scorecard_paused_at).toBeNull();
+    expect((await state()).rows[ID].record.pauseApprovedOn).toBeNull(); // the daily run stops retrying
   });
 
   it("every switch held: Paused, with a restart link", async () => {
@@ -131,6 +143,14 @@ describe("the Scorecard's outreach pause is its own hold", () => {
     const s = await state();
     expect(s.rows[ID].state).toBe("Too early");
     expect(s.rows[ID].record.restartToken).toBeNull();
+  });
+
+  it("Lift the pause on a business only the Scorecard holds is refused with where to restart it", async () => {
+    await apiJson("/api/outreach/business/time2read", { method: "PUT", body: { pause: true, pause_reason: "Scorecard: missed after version B; paused at the owner's word.", hold: "scorecard" } });
+    const r = await apiJson<any>("/api/outreach/business/time2read", { method: "PUT", body: { resume: true } });
+    expect(r.status).toBe(400);
+    expect(JSON.stringify(r.body)).toMatch(/Scorecard page/);
+    expect((await outreach("time2read")).scorecard_paused_at).toBeTruthy();
   });
 
   it("a hold that is not the Scorecard's is refused by name", async () => {

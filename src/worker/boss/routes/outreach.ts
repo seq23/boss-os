@@ -78,6 +78,8 @@ outreach.get("/", async (c) => {
       postal_address_inherited: !st.postal_address && Boolean(shared),
       stop: st.stop_reason ? { text: outreachStopText(b, st.stop_reason), since: st.stop_at ?? null } : null,
       paused: Boolean(st.paused_at || st.scorecard_paused_at), pause_reason: st.pause_reason ?? st.scorecard_pause_reason ?? null,
+      // Which hold: "Lift the pause" lifts only paused_at; the Scorecard's hold is restarted from the Scorecard.
+      paused_here: Boolean(st.paused_at), scorecard_hold: Boolean(st.scorecard_paused_at),
       daily_cap: dailyCap(st.ramp_started_at ?? null, now),
       sent_today: mine.filter((x) => chicagoParts(x.sent_at).day === today).length,
       health_14d: {
@@ -168,6 +170,8 @@ outreach.put("/business/:key", async (c) => {
   if (body.resume === true && scorecardHold) {
     await c.env.DB.prepare(`UPDATE outreach_domain_state SET scorecard_paused_at = NULL, scorecard_pause_reason = NULL, updated_at = ? WHERE business_key = ?`).bind(now, b.key).run();
   } else if (body.resume === true) {
+    const cur = await c.env.DB.prepare(`SELECT paused_at, scorecard_paused_at FROM outreach_domain_state WHERE business_key = ?`).bind(b.key).first<any>();
+    if (!cur?.paused_at && cur?.scorecard_paused_at) throw badRequest("The Scorecard holds this business, at your word.", "Restart it from the Scorecard page; that lifts the Scorecard's hold.");
     await c.env.DB.prepare(`UPDATE outreach_domain_state SET paused_at = NULL, pause_reason = NULL, updated_at = ? WHERE business_key = ?`).bind(now, b.key).run();
   }
   await audit(c.env.DB, { actor: body.by === "toni" ? "emp_risk" : "owner", lane: "ops", entityType: "outreach_domain_state", entityId: b.key, action: "changed", detail: { postal_address_set: typeof body.postal_address === "string", resume: body.resume === true, pause: body.pause === true, pause_reason: body.pause === true ? body.pause_reason ?? null : undefined, hold: scorecardHold ? "scorecard" : undefined, seat_holder_domain: holder } });

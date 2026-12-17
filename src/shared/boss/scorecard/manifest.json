@@ -216,6 +216,7 @@
       },
       "real": {
         "label": "sponsors signed in the last 60 days (one per event)",
+        "money": true,
         "by": 60,
         "floor": {
           "op": ">=",

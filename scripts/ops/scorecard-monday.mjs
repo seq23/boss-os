@@ -110,7 +110,9 @@ export async function applyApprovedPauses(api, state, rows, schedule, dry, { pau
     }
     if (!targets.length) failed.push("it lists no switch to turn off");
     if (failed.length) console.error(`NAMED STOP [PAUSE_FAILED] ${id}: ${failed.join(" | ")}`);
-    const r = await api.post("/scorecard/paused", { id, done, failed });
+    let r = null;
+    try { r = await api.post("/scorecard/paused", { id, done, failed }); }
+    catch (e) { console.error(`NAMED STOP [PAUSE_NOT_RECORDED] ${id}: ${String(e?.message ?? e).slice(0, 160)}; tried again tomorrow.`); continue; }
     if (failed.length && !rec.pauseError) {
       const why = await fix(api, { title: `Scorecard: the pause she approved on ${row.initiative} did not finish`, prompt: `she tapped "Pause it" on scorecard row ${id}; these switches did not turn off or read back: ${failed.join(" | ")}. Fix the switch; the daily run tries again.` });
       if (why) console.error(`NAMED STOP [REPAIR_NOT_OPENED] ${why}`);

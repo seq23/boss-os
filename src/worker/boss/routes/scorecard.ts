@@ -82,6 +82,10 @@ function freshToken(rec: Rec, field: "decisionToken" | "restartToken", today: st
   return rec[field];
 }
 
+const OWNED = ["decisionToken", "decisionTokenOn", "restartToken", "restartTokenOn", "pauseApprovedOn", "pausedOn", "pausedTargets", "pauseError", "tapAt"];
+/** A row can be restarted when it is paused, or when a pause she approved turned some switches off and then failed. */
+const restartable = (state: string, rec: Rec) => state === "Paused" || Boolean(rec.pauseApprovedOn && rec.pauseError && rec.pausedTargets?.length);
+
 /**
  * One row of the Mac's run, merged with what Boss OS already holds. Her tap wins: when the stored
  * record carries a tap the Mac's copy does not (`tapAt` newer), the stored row stays as it is and only
@@ -95,11 +99,12 @@ export function mergeRow(prev: { state: string; note: string; next: string | nul
     return { row: { ...prev!, record: { ...mine, history } }, kept: true };
   }
   const record: Rec = { ...r.record };
-  // Links are Boss OS's: the Mac's copy never sets or carries one.
-  for (const f of ["decisionToken", "decisionTokenOn", "restartToken", "restartTokenOn"]) record[f] = mine[f] ?? null;
+  // Links, her approval and what was switched off are Boss OS's: the Mac's copy never sets them.
+  for (const f of OWNED) record[f] = mine[f] ?? null;
+  if (r.state === "Paused" && !record.pausedOn) return { row: prev ?? { state: "Too early", note: "", next: null, record }, kept: true };
   if (r.state === "Pause proposed" && !record.pauseApprovedOn) freshToken(record, "decisionToken", today);
   else { record.decisionToken = null; record.decisionTokenOn = null; }
-  if (r.state === "Paused") freshToken(record, "restartToken", today);
+  if (restartable(r.state, record)) freshToken(record, "restartToken", today);
   else { record.restartToken = null; record.restartTokenOn = null; }
   return { row: { state: r.state, note: String(r.note ?? "").slice(0, 600), next: r.next ?? null, record }, kept: false };
 }
@@ -143,7 +148,7 @@ scorecardRoutes.post("/run", async (c) => {
     if (m.kept) kept.push(r.id);
     const rec = m.row.record;
     if (rec.decisionToken && m.row.state === "Pause proposed") tokens[r.id] = { decide: rec.decisionToken };
-    if (rec.restartToken && m.row.state === "Paused") tokens[r.id] = { restart: rec.restartToken };
+    if (rec.restartToken && restartable(m.row.state, rec)) tokens[r.id] = { ...tokens[r.id], restart: rec.restartToken };
   }
   const rec: ScorecardState = { at: Date.now(), week: body.week, rows };
   const text = JSON.stringify(rec);
@@ -202,6 +207,8 @@ scorecardRoutes.post("/paused", async (c) => {
     rec.pauseError = failed.join("; ").slice(0, 300);
     row.state = "Pause proposed";
     row.note = `You said pause it on ${rec.pauseApprovedOn}, but the pause did not finish: ${rec.pauseError}. Sent to repairs; it is still running where it could not be stopped.`;
+    // Some switches are already off: she can turn them back on with a restart while repairs work.
+    if (rec.pausedTargets.length) freshToken(rec, "restartToken", today);
   } else {
     rec.pauseError = null;
     rec.pausedOn = today;
@@ -237,7 +244,7 @@ async function byToken(db: D1Database, t: string) {
     // A link left from an older record (no date) or older than 14 days has expired.
     if (ageDays(on, today) > TOKEN_DAYS) return { expired: true as const };
     if (kind === "decide" && (row.state !== "Pause proposed" || rec.pauseApprovedOn)) return null;
-    if (kind === "restart" && row.state !== "Paused") return null;
+    if (kind === "restart" && !restartable(row.state, rec)) return null;
     return { st, id, row, kind, def: (scorecard as any).rows.find((r: any) => r.id === id) };
   }
   return null;
@@ -281,9 +288,12 @@ export async function scorecardTapPost(c: Context<{ Bindings: Env; Variables: Va
     f.row.next = addDays(today, bDays);
     f.row.note = `You kept it running on ${today}; judged again ${f.row.next}.`;
   } else if (f.kind === "restart" && action === "restart") {
-    const ours = Array.isArray(rec.pausedTargets) ? rec.pausedTargets.filter((x: any) => x.ours !== false) : pauseTargets(f.def, schedule as any);
+    const legacy = !Array.isArray(rec.pausedTargets);
+    const ours = legacy ? pauseTargets(f.def, schedule as any) : rec.pausedTargets.filter((x: any) => x.ours !== false);
     for (const x of ours) {
       if (x.kind === "duty") await pauseDuty(c.env, x.duty, false).catch(() => null);
+      // A row paused before 0420 wrote the shared slot with a "Scorecard:" reason: lift only that one.
+      if (x.kind === "outreach" && legacy) await c.env.DB.prepare(`UPDATE outreach_domain_state SET paused_at = NULL, pause_reason = NULL, updated_at = ? WHERE business_key = ? AND pause_reason LIKE 'Scorecard:%'`).bind(Date.now(), x.key).run();
       // Only the Scorecard's own hold (0420): a complaint, bounce or Toni pause is never lifted here.
       if (x.kind === "outreach") await c.env.DB.prepare(`UPDATE outreach_domain_state SET scorecard_paused_at = NULL, scorecard_pause_reason = NULL, updated_at = ? WHERE business_key = ?`).bind(Date.now(), x.key).run();
     }

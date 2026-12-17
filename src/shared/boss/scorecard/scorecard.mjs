@@ -392,9 +392,10 @@ export function judge({ row, record, reading, today, defaults = {} }) {
 
 // ─── The Monday email section (owner-email: one section in Simone's morning email) ───────────────
 
-/** Rows that need a look this week: a switch made today, a pause waiting on her, or no number. */
+/** Rows that need a look this week: a switch made today, a pause waiting on her or paused this past week, or no number. */
 export function needsLook(results, today) {
-  return results.filter((r) => r.state === "No number" || r.state === "Pause proposed" || (r.actions?.length && r.record?.history?.at(-1)?.week === today));
+  const newlyPaused = (r) => r.state === "Paused" && r.record?.pausedOn && addDays(r.record.pausedOn, 7) > today;
+  return results.filter((r) => r.state === "No number" || r.state === "Pause proposed" || newlyPaused(r) || (r.actions?.length && r.record?.history?.at(-1)?.week === today));
 }
 
 /**
@@ -422,7 +423,7 @@ export function emailSection(results, rows, { today, links }) {
     const row = byId.get(r.id);
     const l = links(row);
     if (r.state === "Paused") return { text: `Paused · ${row.initiative}: ${r.note}`, links: [...(l.restart ? [{ label: "Restart it", url: l.restart }] : []), { label: "Open", url: l.open }] };
-    if (r.state === "Pause proposed") return { text: `${r.record?.pauseApprovedOn ? "Pausing" : "Your call"} · ${row.initiative}: ${r.note}`, links: [...(l.decide ? [{ label: "Pause it or keep it", url: l.decide }] : []), { label: "Open", url: l.open }] };
+    if (r.state === "Pause proposed") return { text: `${r.record?.pauseApprovedOn ? "Pausing" : "Your call"} · ${row.initiative}: ${r.note}`, links: [...(l.decide ? [{ label: "Pause it or keep it", url: l.decide }] : []), ...(l.restart ? [{ label: "Restart it", url: l.restart }] : []), { label: "Open", url: l.open }] };
     if (r.state === "No number") return { text: `No number · ${row.initiative}: ${noNumberWords(r)}. Sent to repairs.`, links: [{ label: "Open", url: l.open }] };
     return { text: `Trying version B · ${row.initiative}: ${r.note}`, links: [{ label: "Open on Scorecard", url: l.open }] };
   });

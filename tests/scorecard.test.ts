@@ -333,8 +333,13 @@ describe("the Monday run", () => {
     expect(nextWeek.row.record.decisionToken).not.toBe(fresh.row.record.decisionToken); // a week old: fresh link
     const sameWeek = mergeRow(fresh.row, { ...mac, record: { ...fresh.row.record } }, "2027-01-06");
     expect(sameWeek.row.record.decisionToken).toBe(fresh.row.record.decisionToken);
-    const approved = mergeRow(undefined, { ...mac, record: { pauseApprovedOn: "2027-01-05", history: [] } }, "2027-01-06");
+    const prevApproved = { state: "Pause proposed", note: "", next: null, record: { pauseApprovedOn: "2027-01-05", tapAt: 100, history: [] } };
+    const approved = mergeRow(prevApproved, { ...mac, record: { tapAt: 100, history: [] } }, "2027-01-06");
     expect(approved.row.record.decisionToken).toBeNull(); // approved: no second decision link
+    expect(approved.row.record.pauseApprovedOn).toBe("2027-01-05"); // Boss OS's, kept
+    const forged = mergeRow(undefined, { ...mac, record: { pauseApprovedOn: "2027-01-05", pausedOn: "2027-01-05", history: [] } }, "2027-01-06");
+    expect(forged.row.record.pauseApprovedOn).toBeNull(); // the Mac can never approve a pause itself
+    expect(forged.row.record.pausedOn).toBeNull();
   });
 
   it("the Worker refuses a run that names an unknown row, carries an address, or records nothing", () => {
@@ -364,10 +369,13 @@ describe("the Monday email section", () => {
     const text = JSON.stringify(s.lines);
     expect(text).toContain("Your call · Test feed");
     expect(text).toContain("Pause it or keep it");
-    expect(text).not.toContain("Restart it");
     expect(text).toContain("Sent to repairs");
     expect(text).not.toContain("Fine one");
     expect(s.lines.map((l: any) => (typeof l === "string" ? l : l.text)).join(" ")).not.toMatch(/NAMED STOP|X_KEY|\[/);
+    const newlyPaused = { id: "t", state: "Paused", note: "Paused on Dec 29 at your word; nothing deleted.", actions: [], record: { pausedOn: "2026-12-29", history: [] } };
+    const pausedMail = JSON.stringify(emailSection([newlyPaused], [ROW], { today: "2027-01-04", links }).lines);
+    expect(pausedMail).toContain("Restart it"); // the week it was paused, her email carries the restart link
+    expect(JSON.stringify(emailSection([{ ...newlyPaused, record: { pausedOn: "2026-12-01", history: [] } }], [ROW], { today: "2027-01-04", links }).lines)).not.toContain("Restart it");
     const switched = emailSection([miss], [ROW], { today: "2026-12-01", links });
     expect(JSON.stringify(switched.lines)).toMatch(/Trying version B · Test feed: 4 visits a week \(floor 10\)/);
   });

@@ -72,6 +72,7 @@ export function OutreachDesk() {
               {" "}waiting {b.prospects.new ?? 0}, in sequence {b.prospects.in_sequence ?? 0}, replied {b.prospects.replied ?? 0}
             </div>
             {b.paused && <div className="row-sub">{b.pause_reason}</div>}
+            {b.scorecard_hold && <div className="row-sub">Held by the Scorecard at your word. Restart it from the Scorecard page.</div>}
             {b.route_state !== "ready" && b.route_detail && <div className="row-sub">{b.route_detail}</div>}
             {!b.postal_address_set && (
               <label className="field">
@@ -83,7 +84,7 @@ export function OutreachDesk() {
               {!b.postal_address_set && (
                 <button className="btn" disabled={busy || (address[b.key] ?? "").trim().length < 10} onClick={() => act(() => api.moniqueOutreachBusiness(b.key, { postal_address: address[b.key] ?? "" }), `Postal address set for ${b.brand}.`)}>Save address</button>
               )}
-              {b.paused && (
+              {(b.paused_here ?? b.paused) && (
                 <button className="btn" disabled={busy} onClick={() => act(() => api.moniqueOutreachBusiness(b.key, { resume: true }), `${b.brand} resumed.`)}>Lift the pause</button>
               )}
               {b.route_state === "ready" && (
