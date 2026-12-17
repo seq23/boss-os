@@ -1,10 +1,11 @@
 /**
  * THE SCORECARD (owner ruling, 1 Nov 2026: "nothing runs unmeasured").
  *
- * Behaviour, each proven negatively: a job with no scorecard row fails the build; the five states move
- * the way the ruling says (version B once, then pause); a broken or stuck number is "No number", never
- * fine; a pause goes through each job's own switch and never deletes; the Monday run cannot pass on
- * nothing; the email lists only what needs a look.
+ * Behaviour, each proven negatively: a job with no scorecard row fails the build; the six states move
+ * the way the ruling says (version B once, then a pause PROPOSED, never switched off without her tap:
+ * owner, 16 Dec 2026); a broken or stuck number is "No number", never fine; a pause goes through each
+ * job's own switch, is read back and never deletes; the Monday run cannot pass on nothing; the email
+ * lists only what needs a look.
  */
 import { generateKeyPairSync } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -15,8 +16,8 @@ import {
   READER_IDS, STATES, addDays, coverageProblems, emailSection, findStrays, judge, judgeReason, mondayOnOrBefore, pauseTargets, shapeProblems,
 } from "../src/shared/boss/scorecard/scorecard.mjs";
 import { READERS, d1Sql, spryLabsDomains } from "../scripts/ops/lib/scorecard-readers.mjs";
-import { pauseOne, runStop } from "../scripts/ops/scorecard-monday.mjs";
-import { runProblems } from "../src/worker/boss/routes/scorecard";
+import { applyApprovedPauses, pauseOne, runStop } from "../scripts/ops/scorecard-monday.mjs";
+import { mergeRow, runProblems } from "../src/worker/boss/routes/scorecard";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -100,7 +101,7 @@ describe("the five states", () => {
     expect(judge({ row: ROW, record: null, reading: R(12, 0), today: "2026-12-01" }).state).toBe("On track");
   });
 
-  it("a first miss tries version B once and restarts the clock; a second miss pauses; nothing in between acts", () => {
+  it("a first miss tries version B once and restarts the clock; a second miss only PROPOSES a pause; nothing in between acts", () => {
     const miss = judge({ row: ROW, record: null, reading: R(4, 0), today: "2026-12-01" });
     expect(miss.state).toBe("Trying version B");
     expect(miss.actions.map((a) => a.kind)).toEqual(["versionB"]);
@@ -109,11 +110,41 @@ describe("the five states", () => {
     expect(during.state).toBe("Trying version B");
     expect(during.actions).toEqual([]);
     const again = judge({ row: ROW, record: during.record, reading: R(6, 0), today: "2026-12-31" });
-    expect(again.state).toBe("Paused");
-    expect(again.actions.map((a) => a.kind)).toEqual(["pause"]);
-    const later = judge({ row: ROW, record: again.record, reading: R(50, 50), today: "2027-01-07" });
-    expect(later.state).toBe("Paused"); // stays paused until she restarts it; never a third try
-    expect(later.actions).toEqual([]);
+    expect(again.state).toBe("Pause proposed");
+    expect(again.actions.map((a) => a.kind)).toEqual(["proposePause"]); // never "pause": nothing is switched off
+    expect(again.record.pausedOn).toBeNull();
+    const waiting = judge({ row: ROW, record: again.record, reading: R(7, 0), today: "2027-01-07" });
+    expect(waiting.state).toBe("Pause proposed"); // still hers to decide; proposed once, not again
+    expect(waiting.actions).toEqual([]);
+    const recovered = judge({ row: ROW, record: again.record, reading: R(50, 0), today: "2027-01-07" });
+    expect(recovered.state).toBe("On track"); // back at its floor: the proposal is withdrawn
+    expect(recovered.record.pauseProposedOn).toBeNull();
+  });
+
+  it("no judgement ever returns a pause action, on any row of the real list, whatever the numbers", () => {
+    for (const row of SC.rows) {
+      let rec: any = null;
+      for (const [i, today] of ["2026-12-01", "2027-01-05", "2027-02-09", "2027-03-16", "2027-08-02", "2027-09-06"].entries()) {
+        const j = judge({ row, record: rec, reading: { first: { raw: 0 }, real: { raw: 0 }, started: { raw: "2026-11-01" } }, today, defaults: SC.defaults });
+        expect(j.actions.map((a: any) => a.kind)).not.toContain("pause");
+        expect(j.state).not.toBe("Paused");
+        rec = j.record;
+        void i;
+      }
+    }
+  });
+
+  it("she approved the pause: it waits for the Mac; Paused only once recorded, and it stays paused", () => {
+    const base = { ...judge({ row: ROW, record: null, reading: R(4, 0), today: "2026-12-01" }).record, bOn: "2026-12-01", missed: "first", pauseProposedOn: "2026-12-31" };
+    const approved = judge({ row: ROW, record: { ...base, pauseApprovedOn: "2027-01-02" }, reading: R(4, 0), today: "2027-01-04" });
+    expect(approved.state).toBe("Pause proposed");
+    expect(approved.note).toMatch(/You said pause it/);
+    expect(approved.actions).toEqual([]);
+    const failed = judge({ row: ROW, record: { ...base, pauseApprovedOn: "2027-01-02", pauseError: "w.yml reads back as active." }, reading: R(4, 0), today: "2027-01-04" });
+    expect(failed.note).toMatch(/did not finish/);
+    const paused = judge({ row: ROW, record: { ...base, pauseApprovedOn: "2027-01-02", pausedOn: "2027-01-03" }, reading: R(50, 50), today: "2027-01-11" });
+    expect(paused.state).toBe("Paused"); // stays paused until she restarts it; never a third try
+    expect(paused.actions).toEqual([]);
   });
 
   it("version B that works puts the row back on track", () => {
@@ -202,20 +233,57 @@ describe("pause never deletes", () => {
     expect(t2r.map((t) => t.kind).sort()).toEqual(["duty", "outreach", "outreach"]);
   });
 
-  it("the pause calls only pause or disable, never a delete or a removal", async () => {
+  it("the pause calls only pause or disable, reads each back, and never deletes or removes", async () => {
     const calls: string[] = [];
-    const api = { post: async (p: string, b: any) => { calls.push(`POST ${p} ${JSON.stringify(b)}`); }, put: async (p: string, b: any) => { calls.push(`PUT ${p} ${JSON.stringify(b)}`); } };
-    const run = (args: string[]) => { calls.push(`gh ${args.join(" ")}`); return ""; };
-    await pauseOne(api, { kind: "duty", duty: "duty_x" }, "why", run);
-    await pauseOne(api, { kind: "outreach", key: "time2read" }, "why it paused", run);
-    await pauseOne(api, { kind: "workflow", repo: "r", file: "w.yml" }, "why", run);
-    expect(await pauseOne(api, { kind: "record", name: "A job" }, "why", run)).toMatch(/by hand/);
+    let wf = "active";
+    const api = {
+      post: async (p: string, b: any) => { calls.push(`POST ${p} ${JSON.stringify(b)}`); return { duty_id: "duty_x", paused: true, version: 3 }; },
+      put: async (p: string, b: any) => { calls.push(`PUT ${p} ${JSON.stringify(b)}`); return { business_key: "time2read", scorecard_paused_at: 1, paused_at: null }; },
+    };
+    const run = (args: string[]) => { calls.push(`gh ${args.join(" ")}`); if (args[0] === "workflow") wf = "disabled_manually"; return JSON.stringify({ state: wf }); };
+    expect(await pauseOne(api, { kind: "duty", duty: "duty_x" }, "why", run)).toEqual({ line: "paused duty duty_x", ours: true });
+    expect(await pauseOne(api, { kind: "outreach", key: "time2read" }, "why it paused", run)).toEqual({ line: "held outreach time2read", ours: true });
+    expect(await pauseOne(api, { kind: "workflow", repo: "r", file: "w.yml" }, "why", run)).toEqual({ line: "disabled r w.yml", ours: true });
+    await expect(pauseOne(api, { kind: "record", name: "A job" }, "why", run)).rejects.toThrow(/by hand/);
     expect(calls).toEqual([
       'POST /duties/duty_x/pause {"paused":true}',
-      'PUT /outreach/business/time2read {"pause":true,"pause_reason":"why it paused","by":"toni"}',
+      // The Scorecard's own hold: never the slot the complaint brake and Toni use.
+      'PUT /outreach/business/time2read {"pause":true,"pause_reason":"why it paused","hold":"scorecard","by":"owner"}',
+      "gh api repos/seq23/r/actions/workflows/w.yml",
       "gh workflow disable w.yml -R seq23/r",
+      "gh api repos/seq23/r/actions/workflows/w.yml",
     ]);
     expect(calls.join(" ")).not.toMatch(/delete|remove/i);
+  });
+
+  it("a switch that does not read back as off is a failure, and one already off is not the Scorecard's", async () => {
+    const api = { post: async () => ({ paused: false }), put: async () => ({ paused_at: 1, scorecard_paused_at: null }) };
+    await expect(pauseOne(api, { kind: "duty", duty: "d" }, "why", () => "")).rejects.toThrow(/did not read back/);
+    await expect(pauseOne(api, { kind: "outreach", key: "k" }, "why", () => "")).rejects.toThrow(/did not read back/);
+    await expect(pauseOne(api, { kind: "workflow", repo: "r", file: "w.yml" }, "why", () => JSON.stringify({ state: "active" }))).rejects.toThrow(/reads back as active/);
+    const already = { post: async () => ({ paused: true, version: null }), put: async () => ({}) };
+    expect((await pauseOne(already, { kind: "duty", duty: "d" }, "why", () => "")).ours).toBe(false);
+    expect((await pauseOne(already, { kind: "workflow", repo: "r", file: "w.yml" }, "why", () => JSON.stringify({ state: "disabled_manually" }))).ours).toBe(false);
+  });
+
+  it("only a pause she approved is carried out; a failed switch is reported, never recorded as Paused", async () => {
+    const row = SC.rows.find((r: any) => r.id === "t2r-institutional");
+    const posts: any[] = []; const fixes: string[] = [];
+    const api = { post: async (p: string, b: any) => { posts.push([p, b]); return { row: { state: b.failed.length ? "Pause proposed" : "Paused", record: {} } }; } };
+    const state: any = { rows: {
+      "t2r-institutional": { state: "Pause proposed", record: { pauseProposedOn: "2026-12-28", pauseApprovedOn: "2026-12-29" } },
+      [SC.rows[0].id]: { state: "Pause proposed", record: { pauseProposedOn: "2026-12-28" } }, // proposed, not approved: untouched
+    } };
+    let n = 0;
+    const pause = async (_api: any, t: any) => { n++; if (t.kind === "duty") throw new Error("duty refused"); return { line: `ok ${t.kind}`, ours: true }; };
+    await applyApprovedPauses(api, state, SC.rows, SCHEDULE, false, { pause, fix: async (_a: any, j: any) => { fixes.push(j.title); return null; } });
+    expect(n).toBe(pauseTargets(row, SCHEDULE).length);
+    expect(posts).toHaveLength(1);
+    expect(posts[0][0]).toBe("/scorecard/paused");
+    expect(posts[0][1].id).toBe("t2r-institutional");
+    expect(posts[0][1].failed.join(" ")).toMatch(/duty refused/);
+    expect(fixes).toHaveLength(1);
+    expect(state.rows["t2r-institutional"].state).toBe("Pause proposed");
   });
 });
 
@@ -241,6 +309,39 @@ describe("the Monday run", () => {
     expect(d).not.toContain("horselegalguide.com");
   });
 
+  it("the Worker refuses a run that claims Paused without a recorded pause, or carries a pause action", () => {
+    const id = SC.rows[0].id;
+    expect(runProblems({ week: "2026-11-02", results: [{ id, state: "Paused", record: { history: [] } }] }).join(" ")).toMatch(/no recorded pause/);
+    expect(runProblems({ week: "2026-11-02", results: [{ id, state: "Trying version B", actions: [{ kind: "pause" }], record: { history: [] } }] }).join(" ")).toMatch(/waits on her tap/);
+    expect(runProblems({ week: "2026-11-02", results: [{ id, state: "Pause proposed", actions: [{ kind: "proposePause" }], record: { history: [] } }] })).toEqual([]);
+  });
+
+  it("her tap wins over the Mac's run, and only Boss OS mints a tap link", () => {
+    const line = (week: string) => ({ week, state: "Pause proposed", first: 1, real: 0, note: "" });
+    const prev = { state: "Trying version B", note: "You kept it running", next: "2027-02-01", record: { tapAt: 200, keptOn: "2027-01-02", bOn: "2027-01-02", history: [line("2026-12-28")] } };
+    const mac = { id: "x", state: "Pause proposed", note: "proposed", record: { tapAt: 100, pauseProposedOn: "2026-12-28", history: [line("2026-12-28"), line("2027-01-04")], decisionToken: "scforged" } };
+    const kept = mergeRow(prev, mac, "2027-01-04");
+    expect(kept.kept).toBe(true);
+    expect(kept.row.state).toBe("Trying version B");
+    expect(kept.row.record.keptOn).toBe("2027-01-02");
+    expect(kept.row.record.history.map((h: any) => h.week)).toEqual(["2026-12-28", "2027-01-04"]);
+    const fresh = mergeRow(undefined, { ...mac, record: { ...mac.record, tapAt: undefined } }, "2027-01-04");
+    expect(fresh.kept).toBe(false);
+    expect(fresh.row.record.decisionToken).toMatch(/^sc[a-f0-9]{36}$/); // minted here, never the Mac's
+    expect(fresh.row.record.decisionTokenOn).toBe("2027-01-04");
+    const nextWeek = mergeRow(fresh.row, { ...mac, record: { ...fresh.row.record } }, "2027-01-11");
+    expect(nextWeek.row.record.decisionToken).not.toBe(fresh.row.record.decisionToken); // a week old: fresh link
+    const sameWeek = mergeRow(fresh.row, { ...mac, record: { ...fresh.row.record } }, "2027-01-06");
+    expect(sameWeek.row.record.decisionToken).toBe(fresh.row.record.decisionToken);
+    const prevApproved = { state: "Pause proposed", note: "", next: null, record: { pauseApprovedOn: "2027-01-05", tapAt: 100, history: [] } };
+    const approved = mergeRow(prevApproved, { ...mac, record: { tapAt: 100, history: [] } }, "2027-01-06");
+    expect(approved.row.record.decisionToken).toBeNull(); // approved: no second decision link
+    expect(approved.row.record.pauseApprovedOn).toBe("2027-01-05"); // Boss OS's, kept
+    const forged = mergeRow(undefined, { ...mac, record: { pauseApprovedOn: "2027-01-05", pausedOn: "2027-01-05", history: [] } }, "2027-01-06");
+    expect(forged.row.record.pauseApprovedOn).toBeNull(); // the Mac can never approve a pause itself
+    expect(forged.row.record.pausedOn).toBeNull();
+  });
+
   it("the Worker refuses a run that names an unknown row, carries an address, or records nothing", () => {
     expect(runProblems({ week: "2026-11-02", results: [] }).join(" ")).toMatch(/no results/);
     expect(runProblems({ week: "2026-11-02", results: [{ id: "nope", state: "On track", record: {} }] }).join(" ")).toMatch(/unknown row/);
@@ -250,7 +351,7 @@ describe("the Monday run", () => {
 });
 
 describe("the Monday email section", () => {
-  const links = (row: any) => ({ open: `https://boss.example/?tab=scorecard&row=${row.id}`, restart: row.id === "t" ? "https://boss.example/tap/sc123" : null });
+  const links = (row: any) => ({ open: `https://boss.example/?tab=scorecard&row=${row.id}`, restart: row.id === "t" ? "https://boss.example/tap/sc123" : null, decide: row.id === "t" ? "https://boss.example/tap/sc456" : null });
   it("a quiet week is one line", () => {
     const res = [judge({ row: ROW, record: null, reading: R(1, 1), today: "2026-11-02" })];
     const s = emailSection(res, [ROW], { today: "2026-11-02", links });
@@ -258,7 +359,7 @@ describe("the Monday email section", () => {
     expect(s.lines).toHaveLength(1);
   });
 
-  it("lists switches, pauses and rows with no number — each with its one-tap link — and nothing on track", () => {
+  it("lists switches, proposed pauses and rows with no number — each with its one-tap link — and nothing on track", () => {
     const miss = judge({ row: ROW, record: null, reading: R(4, 0), today: "2026-12-01" });
     const paused = judge({ row: ROW, record: { ...miss.record, bOn: "2026-10-31", missed: "first" }, reading: R(4, 0), today: "2026-12-01" });
     const none = judge({ row: { ...ROW, id: "u", initiative: "Other" }, record: null, reading: R(null, 0, "NAMED STOP [KEY_MISSING] X_KEY missing"), today: "2026-12-01" });
@@ -266,10 +367,15 @@ describe("the Monday email section", () => {
     const s = emailSection([paused, none, fine], [ROW, { ...ROW, id: "u", initiative: "Other" }, { ...ROW, id: "v", initiative: "Fine one" }], { today: "2026-12-01", links });
     expect(s.title).toBe("📊 Scorecard: 1 on track, 2 need a look");
     const text = JSON.stringify(s.lines);
-    expect(text).toContain("Restart it");
+    expect(text).toContain("Your call · Test feed");
+    expect(text).toContain("Pause it or keep it");
     expect(text).toContain("Sent to repairs");
     expect(text).not.toContain("Fine one");
     expect(s.lines.map((l: any) => (typeof l === "string" ? l : l.text)).join(" ")).not.toMatch(/NAMED STOP|X_KEY|\[/);
+    const newlyPaused = { id: "t", state: "Paused", note: "Paused on Dec 29 at your word; nothing deleted.", actions: [], record: { pausedOn: "2026-12-29", history: [] } };
+    const pausedMail = JSON.stringify(emailSection([newlyPaused], [ROW], { today: "2027-01-04", links }).lines);
+    expect(pausedMail).toContain("Restart it"); // the week it was paused, her email carries the restart link
+    expect(JSON.stringify(emailSection([{ ...newlyPaused, record: { pausedOn: "2026-12-01", history: [] } }], [ROW], { today: "2027-01-04", links }).lines)).not.toContain("Restart it");
     const switched = emailSection([miss], [ROW], { today: "2026-12-01", links });
     expect(JSON.stringify(switched.lines)).toMatch(/Trying version B · Test feed: 4 visits a week \(floor 10\)/);
   });

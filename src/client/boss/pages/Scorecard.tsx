@@ -15,12 +15,12 @@ import { floorDate, floorWords, groupByBusiness, shortDate, trend, valueWords } 
  * check date and, folded, what was tried. Friends' sites sit at the bottom: they keep their own rows.
  * Not read yet is said, never shown as all clear.
  */
-type Rec = { start?: string | null; bOn?: string | null; pausedOn?: string | null; restartToken?: string | null; history?: Array<{ week: string; state: string; first: number | null; real: number | null; note: string }> };
+type Rec = { start?: string | null; bOn?: string | null; pausedOn?: string | null; restartToken?: string | null; decisionToken?: string | null; pauseApprovedOn?: string | null; history?: Array<{ week: string; state: string; first: number | null; real: number | null; note: string }> };
 type RowState = { state: string; note: string; next: string | null; record: Rec };
 type Stray = { key: string; name: string; where: string; found: string; note: string };
 const SC = manifest as any;
-const NEEDS = new Set(["Trying version B", "Paused", "No number"]);
-const TONE: Record<string, string> = { "On track": "scorecard-ok", "Too early": "scorecard-early", "Trying version B": "scorecard-gold", Paused: "scorecard-gold", "No number": "scorecard-red" };
+const NEEDS = new Set(["Trying version B", "Pause proposed", "Paused", "No number"]);
+const TONE: Record<string, string> = { "On track": "scorecard-ok", "Too early": "scorecard-early", "Trying version B": "scorecard-gold", "Pause proposed": "scorecard-red", Paused: "scorecard-gold", "No number": "scorecard-red" };
 type DailyCheck = { day: string; status: string; note: string };
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -104,6 +104,7 @@ function Card({ row, st, daily }: { row: any; st?: RowState; daily?: DailyCheck 
       {st?.note ? <span className="brain-card-line">{st.note}</span> : null}
       {st?.next ? <span className="email-map-runs">Next check {shortDate(st.next)}</span> : null}
       {state === "Paused" && st?.record?.restartToken ? <a className="brain-card-open" href={`/tap/${st.record.restartToken}`}>Restart it ›</a> : null}
+      {state === "Pause proposed" && st?.record?.decisionToken && !st.record.pauseApprovedOn ? <a className="brain-card-open" href={`/tap/${st.record.decisionToken}`}>Pause it or keep it ›</a> : null}
       <details className="brain-expander" open={deep}>
         <summary>Show what counts and what was tried ▾</summary>
         <dl className="email-map-dl">

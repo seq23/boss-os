@@ -10,7 +10,7 @@ import { judge, judgesMoney, alarmTargets, MONEY_JUDGED_FROM, addDays } from "..
 
 type Row = (typeof manifest.rows)[number] & Record<string, any>;
 const rows = manifest.rows as Row[];
-const RED = ["Trying version B", "Paused"];
+const RED = ["Trying version B", "Pause proposed", "Paused"];
 // A reading far past any activity floor, and money at zero.
 const reading = (row: Row) => {
   const r: Record<string, { raw: number }> = {};
@@ -31,6 +31,20 @@ describe("money is read but never judged before 1 Jul 2027", () => {
       expect(judgesMoney(row.real), id).toBe(true);
       expect(judgesMoney(row.first), id).toBe(false);
     }
+  });
+
+  it("floors that count money through a generic reader say so, and are held too (independent review, 16 Dec 2026)", () => {
+    const flagged: Record<string, Array<"first" | "real">> = {
+      "growth-director": ["real"], "dw-full-plan-card": ["first", "real"], "ap-credit-starter": ["real"], "keepmyproof-app": ["first", "real"],
+      "ap-threads": ["real"], "t2r-parent-signups": ["real"], "ap-phone-app": ["first", "real"], "dw-phone-app": ["first", "real"],
+    };
+    for (const [id, keys] of Object.entries(flagged)) {
+      const row = rows.find((r) => r.id === id)!;
+      expect(row, id).toBeTruthy();
+      for (const k of keys) expect(judgesMoney(row[k]), `${id} ${k}`).toBe(true);
+    }
+    expect(judgesMoney({ reader: "d1", label: "paid orders", money: true } as any)).toBe(true);
+    expect(judgesMoney({ reader: "d1", label: "paid orders" } as any)).toBe(false); // the reader alone cannot tell: the flag does
   });
 
   it("no row of the manifest turns red on money on any Monday before 1 Jul 2027", () => {

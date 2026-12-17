@@ -71,7 +71,8 @@ export const SIMONE_RECORD_READS = {
       AND t.status IN ('failed','running','queued') ORDER BY t.created_at DESC LIMIT 30`,
   scorecard: (db: D1Database) => getSetting(db, "scorecard_state").then((raw) => {
     if (!raw) return [{ status: "not_read", note: "No scorecard run recorded yet." }];
-    try { return [JSON.parse(raw)]; } catch { return [{ status: "not_read", note: "Scorecard state unreadable." }]; }
+    // Her tap links stay out of Simone's read: a link is her decision, never something an agent holds.
+    try { return [JSON.parse(raw, (k, v) => (/^(decision|restart)Token$/.test(k) ? undefined : v))]; } catch { return [{ status: "not_read", note: "Scorecard state unreadable." }]; }
   }),
 } as const;
 
