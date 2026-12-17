@@ -998,12 +998,31 @@ describe("the owner's private postal address never enters the repo (owner, 9 Oct
     ["../../**/*.{ts,tsx,mjs,js,cjs,json,md,sql,toml,yml,yaml,html,css,txt,sh}", "!../../node_modules/**", "!../../dist/**", "!../../.claude/**", "!../../test-results/**", "!../../.wrangler/**", "!../../backups/**"],
     { query: "?raw", import: "default", eager: true },
   ) as Record<string, string>;
-  it("no file carries the street name or the ZIP", () => {
+  // The two needles are kept only as SHA-256 hashes (17 Dec 2026): the test that guards the address
+  // must not carry it either. The scan hashes every capitalised two-word pair (the street name) and
+  // every five-digit window of a digit run (the ZIP) in each file, and fails on any match.
+  const NEEDLE_SHA256 = new Set([
+    "fba62d601ffb22c03c9ebcc9979bf5f70417dfd0ada96b8d8a4f2c453526ad55",
+    "8cf9214e80fa37836479cda7a6348e387ed3df73cf54a0c8469dfd04390f3baa",
+  ]);
+  const sha256 = async (s: string): Promise<string> =>
+    [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))]
+      .map((b) => b.toString(16).padStart(2, "0")).join("");
+  /** Candidate tokens of one file: overlapping capitalised word pairs, and every 5-digit window. */
+  function candidates(text: string): Set<string> {
+    const out = new Set<string>();
+    for (const m of text.matchAll(/(?=\b([A-Z][a-z]+ [A-Z][a-z]+)\b)/g)) out.add(m[1]!);
+    for (const m of text.matchAll(/\d{5,}/g)) for (let k = 0; k + 5 <= m[0].length; k++) out.add(m[0].slice(k, k + 5));
+    return out;
+  }
+  it("no file carries the street name or the ZIP", async () => {
     const files = Object.keys(sources);
     expect(files.length, "the scan reached the repo").toBeGreaterThan(200);
-    const needles = [["Fox", "Hunt"].join(" "), ["381", "15"].join("")];
-    const hits = files.filter((f) => needles.some((n) => sources[f]!.includes(n)));
-    expect(hits, "RULE (owner, 9 Oct 2026): the outreach postal address is private runtime data, never a git file.").toEqual([]);
+    const filesByToken = new Map<string, string[]>();
+    for (const f of files) for (const t of candidates(sources[f]!)) (filesByToken.get(t) ?? filesByToken.set(t, []).get(t)!).push(f);
+    const hits = new Set<string>();
+    for (const [t, fs] of filesByToken) if (NEEDLE_SHA256.has(await sha256(t))) fs.forEach((f) => hits.add(f));
+    expect([...hits], "RULE (owner, 9 Oct 2026): the outreach postal address is private runtime data, never a git file.").toEqual([]);
   });
 });
 
