@@ -41,12 +41,16 @@ it('Dream Wedding reads production conversion, waits for launch, and cannot judg
     expect(row.first.floor.value).toBe(3);
     expect(row.real.by).toBe(60);
     expect(row.real.floor.value).toBe(6);
+    // Paid unlocks are money: held until 1 Jul 2027 (owner, 4 Dec 2026), then judged against the floors.
     const day30 = judge({ row, record: null, reading: { ...measured, first: { raw: 2 } }, today: '2026-12-31' });
-    expect(day30.state).toBe('Trying version B');
+    expect(day30.state).toBe('Too early');
+    expect(day30.note).toMatch(/Money is not judged/);
+    expect(judge({ row, record: null, reading: { ...measured, first: { raw: 2 }, real: { raw: 2 } }, today: '2027-07-05' }).state).toBe('Trying version B');
     // Once launched, no reach is an unknown measurement, not a failed 0% conversion.
     db.exec('DELETE FROM app_plan_reach');
     const missing = await read();
     expect(missing.first.raw).toBeNull();
-    expect(judge({ row, record: day30.record, reading: missing, today: '2027-02-01' }).state).toBe('No number');
+    expect(judge({ row, record: day30.record, reading: missing, today: '2027-02-01' }).state).toBe('Too early'); // money held
+    expect(judge({ row, record: day30.record, reading: missing, today: '2027-07-05' }).state).toBe('No number');
   } finally { db.close(); }
 });

@@ -1139,6 +1139,7 @@
       },
       "first": {
         "label": "paid Plus buyers in the last 30 days",
+        "money": true,
         "by": 30,
         "floor": {
           "op": ">=",
@@ -1159,6 +1160,7 @@
       },
       "real": {
         "label": "free to paid in the last 60 days",
+        "money": true,
         "unit": "%",
         "by": 60,
         "floor": {
@@ -1435,6 +1437,7 @@
       },
       "real": {
         "label": "new paying parents a week",
+        "money": true,
         "by": 60,
         "floor": {
           "op": ">=",
@@ -1475,6 +1478,7 @@
       },
       "real": {
         "label": "paid ApprovalPrep kits this month",
+        "money": true,
         "by": 60,
         "floor": {
           "op": ">=",
@@ -1584,6 +1588,7 @@
       "start": "2026-11-07",
       "first": {
         "label": "paid PDF or bundle orders this month",
+        "money": true,
         "by": 30,
         "floor": {
           "op": ">=",
@@ -1598,6 +1603,7 @@
       },
       "real": {
         "label": "paid PDF or bundle orders this month",
+        "money": true,
         "by": 60,
         "floor": {
           "op": ">=",
@@ -1695,6 +1701,7 @@
       },
       "first": {
         "label": "Credit Letter Kit purchases in the last 30 days (lead-in: at least 100 installs)",
+        "money": true,
         "by": 30,
         "floor": {
           "op": ">=",
@@ -1715,6 +1722,7 @@
       },
       "real": {
         "label": "Credit Letter Kit purchases in the last 60 days (lead-in: at least 300 installs)",
+        "money": true,
         "by": 60,
         "floor": {
           "op": ">=",
@@ -1826,6 +1834,7 @@
       },
       "real": {
         "label": "kit sales from Threads visitors (28 days); also aim for 300 followers, read by hand in Threads",
+        "money": true,
         "by": 60,
         "floor": {
           "op": ">=",
@@ -2214,6 +2223,7 @@
       },
       "first": {
         "label": "confirmed full-plan event unlocks per 100 production plan installations (rolling 30 days)",
+        "money": true,
         "unit": "%",
         "by": 30,
         "floor": {
@@ -2229,6 +2239,7 @@
       },
       "real": {
         "label": "confirmed full-plan event unlocks per 100 production plan installations (rolling 30 days)",
+        "money": true,
         "unit": "%",
         "by": 60,
         "floor": {
@@ -2324,6 +2335,7 @@
       },
       "real": {
         "label": "money in across the growth businesses, last 28 days",
+        "money": true,
         "unit": "$",
         "by": 60,
         "floor": {

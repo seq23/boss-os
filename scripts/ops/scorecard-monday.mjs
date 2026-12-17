@@ -7,9 +7,12 @@
  * judges it (src/shared/boss/scorecard/scorecard.mjs `judge`), acts, records, and writes one section
  * into Simone's Monday morning email:
  *   - a first miss tries version B (recorded; no owning repo exposes an automatic switch yet);
- *   - a second miss pauses through the owning job's own switch — a Boss OS duty's pause, Monique's
- *     outreach pause, or disabling a GitHub workflow — never a deletion; the email carries a one-tap
- *     restart;
+ *   - a second miss PROPOSES a pause and switches nothing off (owner, 16 Dec 2026: "we def need some
+ *     intelligence and POVs by experts behind any changes that could turn something off"). Her email
+ *     carries "Pause it or keep it"; only her "Pause it" tap lets the next daily run switch the owning
+ *     job's own switches off — a Boss OS duty's pause, the Scorecard's own outreach hold, or disabling a
+ *     GitHub workflow — read each back, and record Paused only when every one held. Never a deletion;
+ *     the email then carries a one-tap restart;
  *   - no number (unreadable, or stuck 3 weeks) opens ONE repair job for the team (fix-first).
  *
  * Runs on her Mac, daily 06:10 Central (launchd com.seq.boss-scorecard, through the vault, because
@@ -32,7 +35,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BUSINESS_MAP, pausedBy } from "../../src/shared/boss/businessMap.mjs";
-import { addDays, alarmReading, alarmTargets, centralDay, emailSection, judge, judgeReason, mondayOnOrBefore, pauseTargets, plainStop, shapeProblems } from "../../src/shared/boss/scorecard/scorecard.mjs";
+import { STATES, addDays, alarmReading, alarmTargets, centralDay, emailSection, judge, judgeReason, mondayOnOrBefore, pauseTargets, plainStop, shapeProblems } from "../../src/shared/boss/scorecard/scorecard.mjs";
 import { macContext, readMetric } from "./lib/scorecard-readers.mjs";
 import { ORIGIN, bossApi, fixJob, loadState, movedReadings, saveState, stateMap } from "./lib/duty-kit.mjs";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
@@ -57,12 +60,64 @@ export function runStop(results) {
 
 const gh = (args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
-/** Pause one switch. Returns a short line for the log. Never deletes. */
+/**
+ * Pause one switch and READ IT BACK. Returns { line, ours }: `ours` is false when the switch was
+ * already off before the Scorecard touched it (someone else's pause), so a restart leaves it alone.
+ * Throws when the switch cannot be turned off or does not read back as off. Never deletes.
+ */
 export async function pauseOne(api, t, why, run = gh) {
-  if (t.kind === "duty") { await api.post(`/duties/${t.duty}/pause`, { paused: true }); return `paused duty ${t.duty}`; }
-  if (t.kind === "outreach") { await api.put(`/outreach/business/${t.key}`, { pause: true, pause_reason: why, by: "toni" }); return `paused outreach ${t.key}`; }
-  if (t.kind === "workflow") { run(["workflow", "disable", t.file, "-R", `seq23/${t.repo}`]); return `disabled ${t.repo} ${t.file}`; }
-  return `to pause by hand: ${t.name}`;
+  if (t.kind === "duty") {
+    const r = await api.post(`/duties/${t.duty}/pause`, { paused: true });
+    if (r?.paused !== true) throw new Error(`duty ${t.duty} did not read back as paused`);
+    return { line: `paused duty ${t.duty}`, ours: r.version !== null && r.version !== undefined };
+  }
+  if (t.kind === "outreach") {
+    // The Scorecard's own hold (0420): never the slot the complaint and bounce brakes and Toni use.
+    const r = await api.put(`/outreach/business/${t.key}`, { pause: true, pause_reason: why, hold: "scorecard", by: "owner" });
+    if (!r?.scorecard_paused_at) throw new Error(`outreach ${t.key} did not read back as held`);
+    return { line: `held outreach ${t.key}`, ours: true };
+  }
+  if (t.kind === "workflow") {
+    const path = `repos/seq23/${t.repo}/actions/workflows/${t.file}`;
+    const before = JSON.parse(run(["api", path])).state;
+    if (before !== "disabled_manually") run(["workflow", "disable", t.file, "-R", `seq23/${t.repo}`]);
+    const after = JSON.parse(run(["api", path])).state;
+    if (after !== "disabled_manually") throw new Error(`${t.repo} ${t.file} reads back as ${after}`);
+    return { line: `disabled ${t.repo} ${t.file}`, ours: before !== "disabled_manually" };
+  }
+  throw new Error(`${t.name ?? "a switch"} has no switch the Scorecard can turn off; it is paused by hand`);
+}
+
+/**
+ * HER "PAUSE IT" TAP, CARRIED OUT (owner, 16 Dec 2026). Every day, each row she approved a pause on and
+ * that is not yet paused has every switch turned off and read back. Boss OS records Paused only when
+ * every switch held; otherwise the row says what failed, keeps running where it could not be stopped,
+ * and one repair job opens the first time. Returns log lines; updates `state` in place.
+ */
+export async function applyApprovedPauses(api, state, rows, schedule, dry, { pause = pauseOne, fix = fixJob } = {}) {
+  const out = [];
+  for (const [id, entry] of Object.entries(state?.rows ?? {})) {
+    const rec = entry.record ?? {};
+    if (!rec.pauseApprovedOn || rec.pausedOn) continue;
+    const row = rows.find((r) => r.id === id);
+    if (!row) continue;
+    const targets = pauseTargets(row, schedule);
+    if (dry) { out.push(`would pause ${id} (${targets.length} switch(es)), as she approved on ${rec.pauseApprovedOn}`); continue; }
+    const done = []; const failed = [];
+    for (const t of targets) {
+      try { const r = await pause(api, t, `Scorecard: ${row.initiative} missed its floor after version B; paused at the owner's word on ${rec.pauseApprovedOn}.`); done.push({ ...t, ours: r.ours }); out.push(r.line); }
+      catch (e) { failed.push(`${t.name ?? t.duty ?? t.key ?? t.file}: ${String(e?.message ?? e).replace(/@/g, " at ").slice(0, 160)}`); }
+    }
+    if (!targets.length) failed.push("it lists no switch to turn off");
+    if (failed.length) console.error(`NAMED STOP [PAUSE_FAILED] ${id}: ${failed.join(" | ")}`);
+    const r = await api.post("/scorecard/paused", { id, done, failed });
+    if (failed.length && !rec.pauseError) {
+      const why = await fix(api, { title: `Scorecard: the pause she approved on ${row.initiative} did not finish`, prompt: `she tapped "Pause it" on scorecard row ${id}; these switches did not turn off or read back: ${failed.join(" | ")}. Fix the switch; the daily run tries again.` });
+      if (why) console.error(`NAMED STOP [REPAIR_NOT_OPENED] ${why}`);
+    }
+    if (r?.row) state.rows[id] = r.row;
+  }
+  return out;
 }
 
 async function applyRestarts(api, state, dry) {
@@ -178,6 +233,7 @@ export async function main(argv = process.argv.slice(2)) {
     state = null;
   }
   const restarts = await applyRestarts(api, state, dry);
+  restarts.push(...await applyApprovedPauses(api, state, whole.rows, schedule, dry));
   const reason = judgeReason(today, state?.week);
   if ((!dry && !reason) || argv.includes("--alarms")) {
     console.log(`scorecard: not Monday, nothing judged; ${restarts.length ? restarts.join("; ") : "no restarts waiting"}.`);
@@ -200,21 +256,14 @@ export async function main(argv = process.argv.slice(2)) {
       console.log(`${r.state.padEnd(17)} ${r.id.padEnd(26)} first=${v("first")} real=${v("real")}${r.next ? ` next=${r.next}` : ""}${r.actions.length ? ` WOULD: ${r.actions.map((a) => a.kind).join(",")}` : ""}${r.state === "No number" ? ` WHY: ${r.note}` : ""}`);
     }
     const n = (s) => results.filter((r) => r.state === s).length;
-    console.log(`dry run ${today}: ${results.length} rows — ${["On track", "Too early", "Trying version B", "Paused", "No number"].map((s) => `${n(s)} ${s.toLowerCase()}`).join(", ")}; nothing recorded, no email, no switch.`);
+    console.log(`dry run ${today}: ${results.length} rows — ${STATES.map((s) => `${n(s)} ${s.toLowerCase()}`).join(", ")}; nothing recorded, no email, no switch.`);
     if (stop) { console.error(stop); return 2; }
     return 0;
   }
 
-  // Act: version B is recorded with the run; a pause goes through each job's own switch.
-  const acted = [];
-  for (const r of results) for (const a of r.actions) {
-    if (a.kind !== "pause") continue;
-    const row = sc.rows.find((x) => x.id === r.id);
-    for (const t of pauseTargets(row, schedule)) {
-      try { acted.push(await pauseOne(api, t, `Scorecard: ${row.initiative} missed its floor after version B (owner ruling, 1 Nov 2026).`)); }
-      catch (e) { console.error(`NAMED STOP [PAUSE_FAILED] ${row.id}: ${String(e?.message ?? e).slice(0, 160)}`); }
-    }
-  }
+  // Version B is recorded with the run. Nothing is switched off here: a pause is only proposed, and
+  // only her tap lets applyApprovedPauses act (owner, 16 Dec 2026).
+  const proposed = results.filter((r) => r.actions.some((a) => a.kind === "proposePause")).map((r) => r.id);
   const posted = await api.post("/scorecard/run", { week: today, results: results.map(({ id, state, note, next, actions, record }) => ({ id, state, note, next, actions, record })) });
   const tokens = posted?.tokens ?? {};
 
@@ -224,12 +273,13 @@ export async function main(argv = process.argv.slice(2)) {
     if (why) console.error(`NAMED STOP [REPAIR_NOT_OPENED] ${why}`);
   }
 
-  const section = emailSection(results, sc.rows, { today, links: (row) => ({ open: `${ORIGIN}/?tab=scorecard&row=${row.id}`, restart: tokens[row.id] ? `${ORIGIN}/tap/${tokens[row.id]}` : null }) });
+  const tap = (t) => (t ? `${ORIGIN}/tap/${t}` : null);
+  const section = emailSection(results, sc.rows, { today, links: (row) => ({ open: `${ORIGIN}/?tab=scorecard&row=${row.id}`, restart: tap(tokens[row.id]?.restart), decide: tap(tokens[row.id]?.decide) }) });
   try { writeMorningSection("scorecard", { title: section.title, lines: section.lines }); }
   catch (e) { console.error(`NAMED STOP [MORNING_SECTION_REFUSED] ${e?.message ?? e}`); return 9; }
 
   const n = (s) => results.filter((r) => r.state === s).length;
-  console.log(`scorecard ${today}: ${results.length} rows — ${n("On track")} on track, ${n("Too early")} too early, ${n("Trying version B")} trying B, ${n("Paused")} paused, ${n("No number")} no number; ${acted.length ? acted.join("; ") : "no switches"}${restarts.length ? `; ${restarts.join("; ")}` : ""}. Next check ${addDays(mondayOnOrBefore(today), 7)}.`);
+  console.log(`scorecard ${today}: ${results.length} rows — ${n("On track")} on track, ${n("Too early")} too early, ${n("Trying version B")} trying B, ${n("Pause proposed")} waiting on her pause decision, ${n("Paused")} paused, ${n("No number")} no number; ${proposed.length ? `pause proposed today for ${proposed.join(", ")}` : "no new pause proposals"}${restarts.length ? `; ${restarts.join("; ")}` : ""}. Next check ${addDays(mondayOnOrBefore(today), 7)}.`);
   if (stop) { console.error(stop); return 2; }
   return 0;
 }

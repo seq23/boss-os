@@ -522,7 +522,8 @@ async function sendForBusiness(
     hasPostalAddress: Boolean(postal.address),
     // The business map first (Time-2-Read parked, 5 Dec 2026): a key a not-live entry lists under jobs.outreach
     // sends nothing, first emails and follow-ups alike, until the entry is live again. A held send, never a stop.
-    pausedReason: pausedBy("outreach", b.key)?.line ?? (st.paused_at ? st.pause_reason : null),
+    // The Scorecard's pause is its own hold (0420): sending waits while either is set.
+    pausedReason: pausedBy("outreach", b.key)?.line ?? (st.paused_at ? st.pause_reason : null) ?? (st.scorecard_paused_at ? st.scorecard_pause_reason ?? "Paused by the Scorecard, with the owner's approval." : null),
   };
   // DNS is read only once every other brake would let a live send through; a gap refuses it.
   const hold = refusal({ ...gateBase, mailAuthMissing: null, isTestRecipient: false });

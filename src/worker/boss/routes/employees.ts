@@ -170,7 +170,7 @@ employees.get("/operations", async (c) => {
     ).bind(since),
     db.prepare(`SELECT status, sent_at FROM outreach_sends ORDER BY sent_at DESC LIMIT 1`),
     db.prepare(`SELECT key, value FROM outreach_settings WHERE key IN ('kill_switch','sending')`),
-    db.prepare(`SELECT COUNT(*) AS n FROM outreach_domain_state WHERE paused_at IS NOT NULL`),
+    db.prepare(`SELECT COUNT(*) AS n FROM outreach_domain_state WHERE paused_at IS NOT NULL OR scorecard_paused_at IS NOT NULL`),
     db.prepare(
       `SELECT SUM(CASE WHEN sent_at >= ? THEN 1 ELSE 0 END) AS sent,
               SUM(CASE WHEN sent_at IS NULL AND error IS NOT NULL AND created_at >= ? THEN 1 ELSE 0 END) AS failed

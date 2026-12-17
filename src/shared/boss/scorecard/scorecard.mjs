@@ -7,11 +7,15 @@
  * a first floor (day 30) and a real floor (day 60; slow channels say longer), a version B written at
  * build time and an owner. Pure: no I/O here.
  *
- * THE FIVE STATES (judge):
+ * THE SIX STATES (judge):
  *   On track          the floor being judged is met
  *   Too early         before the row's first check date (each row's clock starts at its own start date)
  *   Trying version B  first miss: version B is applied (or recorded where no switch exists), clock restarts
- *   Paused            version B missed too: the owning job's own pause switch, never a deletion; one-tap restart
+ *   Pause proposed    version B missed too: nothing is switched off. The owner decides with one tap,
+ *                     "Pause it" or "Keep running" (owner, 16 Dec 2026: "we def need some intelligence
+ *                     and POVs by experts behind any changes that could turn something off")
+ *   Paused            she tapped "Pause it" and the Mac switched the owning job's own pause switches off
+ *                     and read them back: never a deletion; one-tap restart
  *   No number         a source could not be read, or a reading has not moved for 3 weeks: broken, never fine
  *
  * THE BUILD CHECK (coverageProblems): every job in the Schedule manifest is in exactly one row's `jobs`
@@ -19,7 +23,7 @@
  */
 import { dayOf } from "../schedule/clock.mjs";
 
-export const STATES = Object.freeze(["On track", "Too early", "Trying version B", "Paused", "No number"]);
+export const STATES = Object.freeze(["On track", "Too early", "Trying version B", "Pause proposed", "Paused", "No number"]);
 /** Reader ids a row may name. scripts/ops/lib/scorecard-readers.mjs implements exactly these (pinned by the test). */
 export const READER_IDS = Object.freeze(["site-leads", "d1", "gsc", "gumroad", "stripe", "airtable", "repo-json", "lp-outcomes", "t2r", "kdp-units", "revenuecat", "sum"]);
 export const EXEMPT_KINDS = Object.freeze(["system", "helper", "excluded", "parked"]);
@@ -185,7 +189,7 @@ export function noNumberWords(result) {
 }
 
 export function emptyRecord() {
-  return { start: null, bOn: null, missed: null, pausedOn: null, restartToken: null, restartedOn: null, history: [] };
+  return { start: null, bOn: null, missed: null, pauseProposedOn: null, pauseApprovedOn: null, pausedOn: null, keptOn: null, decisionToken: null, decisionTokenOn: null, restartToken: null, restartTokenOn: null, restartedOn: null, history: [] };
 }
 
 /** A metric's judged value: the reading, or its change over `delta` days from the recorded history. */
@@ -242,9 +246,14 @@ export function valueWords(metric, v) {
  */
 export const MONEY_JUDGED_FROM = "2027-07-01";
 const MONEY_READERS = Object.freeze(["stripe", "revenuecat"]);
-/** Does this floor read money? A sum reads money when any part does. Pure. */
+/**
+ * Does this floor read money? A sum reads money when any part does. A floor whose reader is generic
+ * (d1, repo-json) says so itself with `money: true` in the manifest: the reader alone cannot tell a
+ * paid-orders count from a signups count (independent review, 16 Dec 2026). Pure.
+ */
 export function judgesMoney(stage) {
   if (!stage || typeof stage !== "object") return false;
+  if (stage.money === true) return true;
   const p = stage.params ?? {};
   if (stage.reader === "sum") return (p.of ?? []).some((part) => judgesMoney(part));
   if (MONEY_READERS.includes(stage.reader)) return true;
@@ -330,9 +339,15 @@ export function judge({ row, record, reading, today, defaults = {} }) {
     else { state = "Too early"; note = `Too early until ${row.startWhen?.label ?? "it starts"}.`; }
   } else if (rec.pausedOn) {
     state = "Paused"; note = `Paused on ${shortDate(rec.pausedOn)}; nothing deleted.`;
+  } else if (rec.pauseApprovedOn) {
+    // She tapped "Pause it": the Mac's next morning run switches it off and reads it back.
+    state = "Pause proposed";
+    note = rec.pauseError
+      ? `You said pause it on ${shortDate(rec.pauseApprovedOn)}, but the pause did not finish: ${rec.pauseError} Sent to repairs; it is still running.`
+      : `You said pause it on ${shortDate(rec.pauseApprovedOn)}; it is switched off on the next morning run. Nothing deleted.`;
   } else {
     // Version B started on a money floor (before the ruling): the B clock is dropped, nothing else changes.
-    if (rec.bOn && moneyHeld(row, rec.missed ?? "first", today)) { rec.bOn = null; rec.missed = null; }
+    if (rec.bOn && moneyHeld(row, rec.missed ?? "first", today)) { rec.bOn = null; rec.missed = null; rec.pauseProposedOn = null; }
     const broken = ["first", "real"].filter((k) => vals[k].error || vals[k].stuck);
     if (broken.length) {
       state = "No number";
@@ -352,14 +367,20 @@ export function judge({ row, record, reading, today, defaults = {} }) {
         } else if (ok) {
           state = "On track"; next = mondayOnOrAfter(addDays(today, 1));
           if (rec.bOn) { note = `Version B worked (${valueWords(row[key], v)} ${row[key].label}).`; rec.missed = null; rec.bOn = null; rec.keptB = today; }
+          // Back at its floor while she was deciding: the proposal is withdrawn, nothing was switched off.
+          if (rec.pauseProposedOn) { note = `Back at its floor (${valueWords(row[key], v)} ${row[key].label}), so the pause is no longer proposed.`; rec.pauseProposedOn = null; }
+        } else if (rec.pauseProposedOn) {
+          state = "Pause proposed";
+          note = `${valueWords(row[key], v)} ${row[key].label} (floor ${floorWords(row[key])}). Pausing was proposed on ${shortDate(rec.pauseProposedOn)}; it keeps running until you choose.`;
         } else if (!rec.bOn) {
           state = "Trying version B"; rec.bOn = today; rec.missed = key; next = addDays(today, bDays);
           note = `${valueWords(row[key], v)} ${row[key].label} (floor ${floorWords(row[key])}). Switched to version B today: ${row.versionB.text} Judged again ${shortDate(next)}.`;
           actions.push({ kind: "versionB", text: row.versionB.text, switch: row.versionB.switch ?? "record" });
         } else {
-          state = "Paused"; rec.pausedOn = today;
-          note = `${valueWords(row[key], v)} ${row[key].label} (floor ${floorWords(row[key])}), after version B. Paused, nothing deleted.`;
-          actions.push({ kind: "pause" });
+          // Never switched off here: the pause waits on her tap (owner, 16 Dec 2026).
+          state = "Pause proposed"; rec.pauseProposedOn = today;
+          note = `${valueWords(row[key], v)} ${row[key].label} (floor ${floorWords(row[key])}), after version B. Pausing is proposed; it keeps running until you choose.`;
+          actions.push({ kind: "proposePause" });
         }
       }
     }
@@ -371,9 +392,9 @@ export function judge({ row, record, reading, today, defaults = {} }) {
 
 // ─── The Monday email section (owner-email: one section in Simone's morning email) ───────────────
 
-/** Rows that need a look this week: a switch or a pause made today, or no number. */
+/** Rows that need a look this week: a switch made today, a pause waiting on her, or no number. */
 export function needsLook(results, today) {
-  return results.filter((r) => r.state === "No number" || (r.actions?.length && r.record?.history?.at(-1)?.week === today));
+  return results.filter((r) => r.state === "No number" || r.state === "Pause proposed" || (r.actions?.length && r.record?.history?.at(-1)?.week === today));
 }
 
 /**
@@ -401,6 +422,7 @@ export function emailSection(results, rows, { today, links }) {
     const row = byId.get(r.id);
     const l = links(row);
     if (r.state === "Paused") return { text: `Paused · ${row.initiative}: ${r.note}`, links: [...(l.restart ? [{ label: "Restart it", url: l.restart }] : []), { label: "Open", url: l.open }] };
+    if (r.state === "Pause proposed") return { text: `${r.record?.pauseApprovedOn ? "Pausing" : "Your call"} · ${row.initiative}: ${r.note}`, links: [...(l.decide ? [{ label: "Pause it or keep it", url: l.decide }] : []), { label: "Open", url: l.open }] };
     if (r.state === "No number") return { text: `No number · ${row.initiative}: ${noNumberWords(r)}. Sent to repairs.`, links: [{ label: "Open", url: l.open }] };
     return { text: `Trying version B · ${row.initiative}: ${r.note}`, links: [{ label: "Open on Scorecard", url: l.open }] };
   });
