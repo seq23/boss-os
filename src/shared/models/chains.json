@@ -73,6 +73,7 @@
         { "lane": "gemini_free" },
         { "lane": "claude_api",  "model": "sonnet" }
       ],
+      "overnightFirst": "codex_seat",
       "reviewFromAnotherCompany": true
     },
     "3": {
