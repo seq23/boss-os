@@ -54,10 +54,14 @@ function resolve(steps) {
 }
 
 /** A kind's order, first → last, each step with its resolved `modelId`; throws on an unknown kind. */
-export function chainFor(kind) {
+export function chainFor(kind, { overnight = false } = {}) {
   const id = normalizeKind(kind);
   if (!id) throw new Error(`UNKNOWN_KIND: ${String(kind)} is not a kind in src/shared/models/chains.json`);
-  return resolve(CHAINS.kinds[id].order);
+  const { order, overnightFirst } = CHAINS.kinds[id];
+  if (!overnight) return resolve(order);
+  const first = order.find((step) => step.lane === overnightFirst);
+  if (!first || CHAINS.lanes[first.lane]?.pay !== "plan") throw new Error("OVERNIGHT_ORDER_MISSING");
+  return resolve([first, ...order.filter((step) => step !== first)]);
 }
 
 /** The step-up a kind takes once on an unsure answer (deal reads take the longer `dealStepUp`). */
