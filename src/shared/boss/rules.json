@@ -46,8 +46,8 @@
   {
    "id": "expert-first",
    "checkpoint": "ask",
-   "short": "A new page, feature, screen or paid deliverable first gets an independent PANEL REVIEW: agent's file (domain expert, hostile buyers and industry veterans, competitors, UX, her, legal with personal counsel last), checked against the live system, never reopening a settled ruling; it returns decisions; her yes only for money, legal, launch; the brief names it PANEL:. Small fixes and repairs skip it.",
-   "rule": "Before building any new page, feature, product, app screen or paid deliverable, an independent panel agent (never the designer or the coordinator; brief starting PANEL REVIEW:) writes a panel file judging it from every constituent: the domain expert, a hostile review from every buyer type on the business map for that offer and, for a sold product, from a veteran of every target industry it sells into (the industry list lives on the map), a competitor benchmark with real links, a product designer/UX, the operator (her, e.g. the founder reviewing in her cockpit), and legal/privacy with personal counsel last; it is first checked against the live system (the existing code, the brain's Settled decisions and the live pages it read, listed in the file) and never proposes changing a settled ruling. The panel hands back decisions, not options. The experts decide design; she is told the verdict and gives her yes only for money, legal and launch. The builder brief names the file with PANEL: <path> and the brief gate reads it. Small mechanical fixes she asks for directly, and repairs to what exists, still launch the same turn.",
+   "short": "A new page, feature, screen or paid deliverable first gets an independent PANEL REVIEW: agent's file (domain expert, hostile buyers and industry veterans, competitors, UX, her, legal with personal counsel last), checked against the live system, never reopening a settled ruling; it returns decisions; her yes only for money, legal, launch (legal: the counsel panel recommends a decision first, then it waits for her yes); the brief names it PANEL:. Small fixes and repairs skip it.",
+   "rule": "Before building any new page, feature, product, app screen or paid deliverable, an independent panel agent (never the designer or the coordinator; brief starting PANEL REVIEW:) writes a panel file judging it from every constituent: the domain expert, a hostile review from every buyer type on the business map for that offer and, for a sold product, from a veteran of every target industry it sells into (the industry list lives on the map), a competitor benchmark with real links, a product designer/UX, the operator (her, e.g. the founder reviewing in her cockpit), and legal/privacy with personal counsel last; it is first checked against the live system (the existing code, the brain's Settled decisions and the live pages it read, listed in the file) and never proposes changing a settled ruling. The panel hands back decisions, not options. The experts decide design; she is told the verdict and gives her yes only for money, legal and launch. On legal, the counsel panel makes the recommended decision first and it then waits for her yes (ask-first; her words 17 Dec 2026: \"legal waits for my yes AFTER the counsel panel makes the recommended decision\"). The builder brief names the file with PANEL: <path> and the brief gate reads it. Small mechanical fixes she asks for directly, and repairs to what exists, still launch the same turn.",
    "words": "why cant u just make sure when i ask for things u r smart enough to know what that entials (4-5 Dec 2026); so was i suppose to get 5 lines before u did that? / and entails and pov? (6 Dec 2026); make sure before any new build like that u get into the req POVs and make the plan to me (7 Dec 2026); i really dont want to give my opiion i want an expert POV for all constitutents to tell me (11 Dec 2026); ur supposed to have an expert POV aobut blue print design from someone from each buyer industry and buyer type....like hostile reviews from each of these 11 + how ever many industries we are going after (11 Dec 2026)",
    "enforce": [
     {
@@ -72,14 +72,15 @@
    "history": [
     "6 Dec 2026: the 5-lines heads-up (old CLAUDE.md §3, 24-28 Nov) was dropped when the registry was built; restored here after I launched the WKYS privacy builder with the expert, entails and POV only inside the brief.",
     "7 Dec 2026: tightened after the first /scenarios build shipped thin flat cards without dedicated landing pages or competitor-grade case study anatomy; new pages, features, and redesigns now require getting into all required POVs and presenting the plan to her for approval before launching a build.",
-    "11 Dec 2026: the WKYS Blueprint intake shipped with only self-graded one-line POVs; her words: \"i really dont want to give my opiion i want an expert POV for all constitutents to tell me\" and \"ok yes build it\". Now an independent panel file is required before any new build (brief gate PANEL_MISSING / PANEL_INCOMPLETE), the experts decide design, and a pre-build panel runs past the PR-reviewer ban. Same night: the panel must list what it checked in the live system, after the intake panel proposed a 24-month retention the live system already set at 90 days."
+    "11 Dec 2026: the WKYS Blueprint intake shipped with only self-graded one-line POVs; her words: \"i really dont want to give my opiion i want an expert POV for all constitutents to tell me\" and \"ok yes build it\". Now an independent panel file is required before any new build (brief gate PANEL_MISSING / PANEL_INCOMPLETE), the experts decide design, and a pre-build panel runs past the PR-reviewer ban. Same night: the panel must list what it checked in the live system, after the intake panel proposed a 24-month retention the live system already set at 90 days.",
+    "17 Dec 2026: legal no longer goes ahead on the counsel panel alone: the panel recommends, then it waits for her yes (her ruling on the clash with ask-first)."
    ]
   },
   {
    "id": "asks-become-checks",
    "checkpoint": "ask",
-   "short": "Her ruling (make sure, always, should, never, from now on) becomes that turn a registry rule, a code check or both; a brain line alone is not done.",
-   "rule": "A ruling she gives (make sure, always, should, never, from now on) becomes, that turn, a rule in this registry, a check in code, or both; an Open Loops row only when the check is a multi-file build. A brain line alone is not done (her words 11 Dec 2026: \"why the fuck is this an open loops row\").",
+   "short": "Her ruling (make sure, always, should, never, from now on) becomes that turn a registry rule, a code check or both; a brain line alone is not done. Asks not to drop: the asks-to-remember list (not built).",
+   "rule": "A ruling she gives (make sure, always, should, never, from now on) becomes, that turn, a rule in this registry, a check in code, or both; an Open Loops row only when the check is a multi-file build. A brain line alone is not done (her words 11 Dec 2026: \"why the fuck is this an open loops row\"). An ask of hers that must not be dropped but is not a rule, a check or a build yet belongs on the \"asks to remember\" list (asks-to-remember), which is not built.",
    "words": "make sure ... should already ... always (5 Dec 2026)",
    "enforce": [
     {
@@ -96,10 +97,25 @@
    ]
   },
   {
+   "id": "asks-to-remember",
+   "checkpoint": "ask",
+   "short": "Her asks not to drop go on an \"asks to remember\" list on Open Loops, apart from its rows. Not built yet.",
+   "rule": "Her asks that must not be dropped go on an \"asks to remember\" list on Open Loops, kept apart from its rows, so nothing she asked for is lost and she need not hold it in her head (her words 17 Dec 2026: \"I feel like we need a new list on open loops for things not to drop (your asks to remember list ) or something like that otherwise its stressful\"). Not built yet: no such list exists in code or on the Open Loops page, and the ask hook still pushes Open Loops rows, which asks-become-checks says to avoid. Until it is built this line is a wish, not a check.",
+   "words": "I feel like we need a new list on open loops for things not to drop (your asks to remember list ) or something like that otherwise its stressful (17 Dec 2026)",
+   "enforce": [
+    {
+     "by": "none"
+    }
+   ]
+  },
+  {
    "id": "discussion-mode",
    "checkpoint": "ask",
-   "rule": "After \"let's discuss\", a diagnosis or research, nothing is built until she says go.",
+   "rule": "After \"let's discuss\", a diagnosis or research, nothing new is built until she says go. What it finds broken is the exception: it is fixed without asking and listed in one roundup of what was fixed (fix-without-asking, her ruling 17 Dec 2026). Today the brief gate's AFTER_TALK check matches words first and may still stop such a fix brief; that is a gap (best-method), not the rule.",
    "words": "lets discuss",
+   "history": [
+    "17 Dec 2026: broken findings after a diagnosis are fixed without asking (her choice A); only new building waits for her go."
+   ],
    "enforce": [
     {
      "by": "code",
@@ -119,8 +135,11 @@
   {
    "id": "ask-first",
    "checkpoint": "ask",
-   "short": "Ask first only for money, her accounts or sign-ins, signing in her name, publishing that can't be quietly undone, or a new agent, seat, persona or business. Legal questions: the counsel panel decides (personal counsel last), told after as \"⭐ Legal call: …\". Standing yes, saved to vault and repo secret at once: bucket-scoped R2 keys; Cloudflare tokens/bindings for the Mac-jobs cloud move (never user-wide or all-accounts). Everything else reversible and free: decide, do, tell.",
-   "rule": "Ask first only for money, her accounts or sign-ins, signing a contract or licence in her name, publishing what cannot be quietly undone, and a new agent, seat, persona name or business. Legal wording, disclaimers, notices and whether something creates a duty or exposure for her are decided by the counsel panel (expert-pov legal-counsel-panel, personal counsel last) and told to her after on a ⭐ line (\"⭐ Legal call: <what was decided, by which counsel POV>\") so she can spot it and it never gets lost (her words 11 Dec 2026: \"it should give me a star so i can recognizze it and it doesnt get lost\"), never asked of her (her words 11 Dec 2026: \"these are questiosn for the POV lawyers and whether or not we will incur any burden and what we can say to absolve ourselves and cover our ass!!!\"). Standing yes: a key scoped to one of her own storage buckets (a Cloudflare R2 bucket-scoped token, created in her signed-in dashboard, saved to the vault and the repo secret at once, never account-wide) is made without asking, any time a job needs one (her words 12 Dec 2026: \"u have my permission for doing this anytime\"). Standing yes: any Cloudflare API token, secret or binding the Mac-jobs cloud move needs (Containers, Workers, R2 on her one account, never a user-wide or all-accounts key), created in her signed-in dashboard and saved to the vault and the repo secret at once, is made without asking (her words 13 Dec 2026: \"yes of course u have blanket approval for all this to get this going\"). Everything else reversible and free: decide, do it, tell her after.",
+   "short": "Ask first only for money, her accounts or sign-ins, signing in her name, publishing that can't be quietly undone (public posts and outreach: only the first of each kind, auto-send-after-gates), or a new agent, seat, persona or business. Legal: the counsel panel (personal counsel last) makes the recommended decision, shown as \"⭐ Legal call: …\", then it waits for her yes. Standing yes, saved to vault and repo secret at once: bucket-scoped R2 keys; Cloudflare tokens/bindings for the Mac-jobs cloud move (never user-wide or all-accounts). Everything else reversible and free: decide, do, tell.",
+   "rule": "Ask first only for money, her accounts or sign-ins, signing a contract or licence in her name, publishing what cannot be quietly undone (for public posts and outreach, only the first of each kind: auto-send-after-gates), and a new agent, seat, persona name or business. Legal wording, disclaimers, notices and whether something creates a duty or exposure for her are worked first by the counsel panel (expert-pov legal-counsel-panel, personal counsel last), which makes the recommended decision; it then waits for her yes (her words 17 Dec 2026: \"legal waits for my yes AFTER the counsel panel makes the recommended decision\"). The recommendation reaches her as a 🟡 YOUR YES item that starts \"⭐ Legal call: <the recommended decision, by which counsel POV>\", so she can spot it and it never gets lost (her words 11 Dec 2026: \"it should give me a star so i can recognizze it and it doesnt get lost\"). She is never handed the open legal question itself: the panel answers it and she says yes or no to its answer (her words 11 Dec 2026: \"these are questiosn for the POV lawyers and whether or not we will incur any burden and what we can say to absolve ourselves and cover our ass!!!\"). A Legal gate pass on a later post or email of a kind she already approved (auto-send-after-gates) is not a new legal decision; a new legal question it raises is, and waits. Standing yes: a key scoped to one of her own storage buckets (a Cloudflare R2 bucket-scoped token, created in her signed-in dashboard, saved to the vault and the repo secret at once, never account-wide) is made without asking, any time a job needs one (her words 12 Dec 2026: \"u have my permission for doing this anytime\"). Standing yes: any Cloudflare API token, secret or binding the Mac-jobs cloud move needs (Containers, Workers, R2 on her one account, never a user-wide or all-accounts key), created in her signed-in dashboard and saved to the vault and the repo secret at once, is made without asking (her words 13 Dec 2026: \"yes of course u have blanket approval for all this to get this going\"). Everything else reversible and free: decide, do it, tell her after.",
+   "history": [
+    "17 Dec 2026: her rulings on two clashes: legal waits for her yes after the counsel panel's recommended decision (was: decided by the panel, told after); public posts and outreach ask her only for the first of each kind."
+   ],
    "enforce": [
     {
      "by": "code",
@@ -940,8 +959,11 @@
   {
    "id": "auto-send-after-gates",
    "checkpoint": "reply",
-   "short": "Posts, content and outreach go out without her approval once gates pass in order (expert, quality, buyer, legal; a fail holds it); she gets an email with links to read, pull back and comment. Only emails to prospective LPs and brokerage people wait for her yes.",
-   "rule": "Do it for me, system-wide: posts, clips, growth and sales content and outreach for every business go out without her approval, but only after multiple gates pass in order (domain expert panel, quality, buyer, legal; a failed gate holds the item with its reason, never sends it). She gets an email of what went out, each item with a link to read it, pull it back, and leave a note (never do again / change) that feeds the next round. Only emails to prospective LPs and brokerage people wait for her yes before sending. (her words 11 Dec 2026: \"if everything has gone thru its pov panel of experts and proper POV then post for me\"; \"i should get an meail with what has been sent out with a link for me to easily review somthing and easily pull something bck and give notes\"; \"the only things id want to see are emails to prospective LPs, and broekrage people bfore it goes out\")",
+   "short": "Public posts and outreach: the first of each kind waits for her yes; after that it goes without her, but only once the gates pass in order (expert panel, quality, buyer, legal; a fail holds it); she gets an email with links to read, pull back and comment. LP and brokerage emails still wait for her yes every time; anything going out for West Peek needs her or Scooter's yes (either-partner-approves).",
+   "rule": "Public posts and outreach, system-wide (her words 17 Dec 2026: \"public posts and outreach —the first of its kind check with me ….and after that no longer needs me but must go thru panel of experts incl Legal\"): the first post, clip, piece of growth or sales content or outreach of each kind waits for her yes before it goes. After that, items of that kind go out without her approval, but only after multiple gates pass in order (domain expert panel, quality, buyer, legal; a failed gate holds the item with its reason, never sends it). What makes a new kind is not defined or recorded in code yet: a model judges it, and when unsure treats the item as a new kind. She gets an email of what went out, each item with a link to read it, pull it back, and leave a note (never do again / change) that feeds the next round. Emails to prospective LPs and brokerage people still wait for her yes every time. Anything going out for West Peek needs her or Scooter's approval every time (either-partner-approves), so the no-approval path here is Boss OS only. (her words 11 Dec 2026: \"if everything has gone thru its pov panel of experts and proper POV then post for me\"; \"i should get an meail with what has been sent out with a link for me to easily review somthing and easily pull something bck and give notes\"; \"the only things id want to see are emails to prospective LPs, and broekrage people bfore it goes out\")",
+   "history": [
+    "17 Dec 2026: the first of each kind now waits for her yes (her ruling on the clash with ask-first); West Peek sends moved to either-partner-approves. Open: whether the 17 Dec words replace \"LP and brokerage emails wait every time\" (kept, the stricter reading)."
+   ],
    "enforce": [
     {
      "by": "model"
@@ -972,8 +994,8 @@
   {
    "id": "outreach",
    "checkpoint": "always",
-   "short": "NeverBounce first, never guess an address, first email + max 3 follow-ups, no money first, no call ask (except brokerage, LP). All 50 states with CAN-SPAM footer + opt-out; autonomous agent email adds one disclosure line; no bot posing as human; no cold AI voice or SMS. LP/brokerage sends need her yes.",
-   "rule": "Outreach: NeverBounce first, never a guessed address, first email plus up to 3 follow-ups, no money in a first email, no call ask (except brokerage and LP). All 50 states allowed (no CA/NJ/ME ban): never impersonate a human with an autonomous bot; human/team B2B email (including PumpGTM) needs only CAN-SPAM footer + opt-out; autonomous AI agent outreach/replies include 1 plain disclosure line everywhere; no cold AI voice or cold SMS. Emails to prospective LPs and brokerage people are sent only after her yes; all other outreach goes out on its own after the gates in auto-send-after-gates.",
+   "short": "NeverBounce first, never guess an address, first email + max 3 follow-ups, no money first, no call ask (except brokerage, LP). All 50 states with CAN-SPAM footer + opt-out; autonomous agent email adds one disclosure line; no bot posing as human; no cold AI voice or SMS. LP/brokerage sends need her yes; other outreach follows auto-send-after-gates (first of each kind: her yes); West Peek needs her or Scooter.",
+   "rule": "Outreach: NeverBounce first, never a guessed address, first email plus up to 3 follow-ups, no money in a first email, no call ask (except brokerage and LP). All 50 states allowed (no CA/NJ/ME ban): never impersonate a human with an autonomous bot; human/team B2B email (including PumpGTM) needs only CAN-SPAM footer + opt-out; autonomous AI agent outreach/replies include 1 plain disclosure line everywhere; no cold AI voice or cold SMS. Emails to prospective LPs and brokerage people are sent only after her yes; all other outreach follows auto-send-after-gates (the first of each kind waits for her yes, later ones go after the gates), and anything going out for West Peek needs her or Scooter's approval (either-partner-approves).",
    "enforce": [
     {
      "by": "model"
@@ -1020,9 +1042,12 @@
   {
     "id": "either-partner-approves",
     "checkpoint": "always",
-    "short": "Either partner can approve anything sent to os@joinwestpeek.com. Except: fund deck PDF needs both; brand emails need her first (priced ones then both); Boss OS outreach to LPs/brokerage still needs her yes.",
-    "rule": "Anything sent to os@joinwestpeek.com can be approved by her OR Scooter, whoever asked for it: one yes from either partner is enough, for plans, previews, going live and blocked cards. Two things stay as they were: the fund deck, where its PDF is still made only when BOTH partners approve, and brand emails, where she approves every draft first and any with prices then go to both. Scooter never waits for her approval on the rest. This replaces 'only the partner who asked can approve'. Outreach to prospective LPs and brokerage people from Boss OS is not os@ work and still waits for her yes.",
+    "short": "West Peek (17 Dec 2026): the fund deck needs BOTH her and Scooter; anything going out for West Peek needs her OR Scooter's approval. Either partner approves anything sent to os@joinwestpeek.com; brand emails keep their structure (her first, priced ones then both). Boss OS is looser (auto-send-after-gates); its LP/brokerage emails still need her yes.",
+    "rule": "West Peek (her words 17 Dec 2026: \"westpeek fund deck (both have to approve) ; anything going out for west peek —needs either mine or scooter's approval (new rule. boss os i dont care as much, but for west peek os scooter wants me or him to look at anything going out)\"): the West Peek fund deck needs BOTH partners to approve, and its PDF is made only when both have; anything going out for West Peek needs the approval of her OR Scooter before it goes, because Scooter wants one of them to look at anything going out. One yes from either partner is enough, whoever asked: for plans, previews, going live, blocked cards and anything sent to os@joinwestpeek.com; Scooter never waits for her approval on these (this replaced \"only the partner who asked can approve\", 13 Dec 2026). Brand emails keep the structure she kept on 13 Dec 2026: she approves every draft first and any with prices then go to both. Boss OS is looser: its own posts and outreach follow auto-send-after-gates, and its emails to prospective LPs and brokerage people still wait for her yes. Today's code: partnerOwnership.ts lets either partner approve an os@ card; West Peek OS's TLC hands-off mode (off until she switches it on) would let sponsor emails and replies go on a policy's decision without either partner, which this rule does not allow; that clash is open.",
     "words": "going forward scooter should NEVER have to wait for me to approve anything and it can be either me OR him for all things to os@joinwestpeek (13 Dec 2026); fund deck still should need both of us!!!! that doesnt change (13 Dec 2026); u dont have to change the brand emails structure ---the way we had it is fine (13 Dec 2026)",
+    "history": [
+     "17 Dec 2026: new rule from her: anything going out for West Peek needs her or Scooter's approval; the fund deck still needs both; Boss OS is looser."
+    ],
     "enforce": [
       {
         "by": "code",
@@ -1125,11 +1150,12 @@
   {
    "id": "best-method",
    "checkpoint": "always",
-   "rule": "Best method today: a model reads meaning; code handles structure and safety stops. Partner or owner words are read by the chief of staff's model, never a word list or regex. Replace, don't add. Cheapest capable model.",
-   "words": "\"dont publish anything yet\" should have been read by a chief of staff agent with your intelligence; we got rid of regex i thought (15 Dec 2026)",
+   "rule": "Best method today: contextual AI reading comes first: a model reads meaning in context, and word lists and regex are only a fallback for when no model can answer (her words 17 Dec 2026: \"regex code word lists —ist htat what you mean? it causes a lot of problems, it can be a fallback but first priority is to use intelligent contextual ai\"). Partner or owner words are read first by the chief of staff's model, never by a word list or regex while a model can answer. Code still handles structure and hard safety stops. Replace, don't add. Cheapest capable model. Today some gates still act on word matches first (the ask hook's keyword flags, the brief gate's AFTER_TALK stop): gaps to move behind a model, not the rule.",
+   "words": "\"dont publish anything yet\" should have been read by a chief of staff agent with your intelligence; we got rid of regex i thought (15 Dec 2026); regex code word lists —ist htat what you mean? it causes a lot of problems, it can be a fallback but first priority is to use intelligent contextual ai (17 Dec 2026)",
    "history": [
     "cheapest-capable-model",
-    "simplest-thing-that-works"
+    "simplest-thing-that-works",
+    "17 Dec 2026: her ruling: contextual AI first, word lists and regex only as a fallback."
    ],
    "enforce": [
     {
@@ -1152,13 +1178,15 @@
   {
    "id": "fix-without-asking",
    "checkpoint": "always",
-   "rule": "Anything found broken is fixed without asking, permanently (never documented as a known issue), then told to her; open items are decided, never handed back.",
+   "short": "Anything found broken, a diagnosis's findings included, is fixed without asking, permanently, then she gets one roundup summary of what was fixed. The exception to discussion-mode; money, her accounts and sign-ins still follow ask-first.",
+   "rule": "Anything found broken, what a diagnosis finds included, is fixed without asking, permanently (never documented as a known issue), and she then gets one roundup summary of what was fixed (her words 17 Dec 2026: \"diagnosis finds broken - A fix it without asking and give me a roundup summary of what was fixed\"); open items are decided, never handed back. This is the exception to discussion-mode: a fix to something broken never waits for her go; anything new still does. A fix that needs money, her accounts or sign-ins still follows ask-first.",
    "history": [
     "fix-anything-broken-without-asking",
     "fix-bugs-permanently-never-document-them",
     "fix-first-then-tell-her",
     "decide-and-fix-never-hand-back-open-items",
-    "nothing-waits-on-the-owner"
+    "nothing-waits-on-the-owner",
+    "17 Dec 2026: her ruling (choice A) on the clash with discussion-mode: a diagnosis's broken findings are fixed without asking, then one roundup."
    ],
    "enforce": [
     {
@@ -1187,9 +1215,9 @@
   {
    "id": "os-one-way",
    "checkpoint": "always",
-   "short": "Never move anything from Boss OS into West Peek OS: West Peek OS is the West Peek business only, Boss OS is hers; shared skills reach each OS only as plain methods from seq-bin's methods/ library.",
-   "rule": "Never move anything from Boss OS into West Peek OS (plan of 15 Dec 2026). West Peek OS holds only the West Peek business; Boss OS is her personal system. A skill both use lives once, as plain method text, in seq-bin's methods/ library, and each OS copies in only the methods it lists (skills/methods.json); nothing flows back out of either OS.",
-   "words": "Never move anything from Boss OS into West Peek OS. West Peek OS = West Peek business only; Boss OS = personal. (15 Dec 2026)",
+   "short": "Boss OS jobs, code and agents never move into West Peek OS. LP search runs in Boss OS. Once an LP signs on, that LP and their records belong to West Peek, and Boss OS stops working on them. Shared skills reach each OS only as plain methods from seq-bin's methods/ library.",
+   "rule": "Boss OS jobs, code and agents never move into West Peek OS. LP search runs in Boss OS. Once an LP signs on, that LP and their records belong to West Peek, and Boss OS stops working on them. (Her confirmed wording, 17 Dec 2026.) West Peek OS holds only the West Peek business; Boss OS is her personal system. A skill both use lives once, as plain method text, in seq-bin's methods/ library, and each OS copies in only the methods it lists (skills/methods.json); nothing flows back out of either OS. Today's code: methods-sync holds the one-way copy of skills; nothing hands a signed LP to West Peek or stops Boss OS's LP jobs at a commitment (Boss OS records committed_at only to keep a committed LP's name on private models), so the signed-LP part is judged, not enforced.",
+   "words": "LP search stays in boss os - once LPs sign on they go to westpeek (17 Dec 2026); confirmed wording: \"Boss OS jobs, code and agents never move into West Peek OS. LP search runs in Boss OS. Once an LP signs on, that LP and their records belong to West Peek, and Boss OS stops working on them.\" (17 Dec 2026). Before: Never move anything from Boss OS into West Peek OS. West Peek OS = West Peek business only; Boss OS = personal. (15 Dec 2026)",
    "enforce": [
     {
      "by": "code",
@@ -1201,7 +1229,8 @@
     }
    ],
    "history": [
-    "17 Dec 2026: the code link gained a where and a marker so rules:check reads it; methods-sync holds only the one-way copy of skills, the rest is judged."
+    "17 Dec 2026: the code link gained a where and a marker so rules:check reads it; methods-sync holds only the one-way copy of skills, the rest is judged.",
+    "17 Dec 2026: reworded to her confirmed text; replaces \"Never move anything from Boss OS into West Peek OS\"."
    ]
   },
   {
@@ -1448,8 +1477,8 @@
   {
    "id": "post-by-api",
    "checkpoint": "always",
-   "short": "Social posts go out on their own: by API where a key exists, else an agent in her Chrome. Only Reddit is hers to post; never leave her another draft.",
-   "rule": "Social posts go out on their own: by API where a key exists (LinkedIn posts as the alias profile through the saved key), otherwise by an agent in her Chrome. Reddit is the only channel she posts by hand; a draft is never left for her to post anywhere else (her words 11 Dec 2026: \"i thought we had dev acct for linekdin? i thought reddit was the only thing i had todo manually\").",
+   "short": "Social posts are posted by the system, never left for her: by API where a key exists, else an agent in her Chrome, once auto-send-after-gates lets them go (first of each kind: her yes). Only Reddit is hers to post.",
+   "rule": "Social posts are posted by the system, never left for her: by API where a key exists (LinkedIn posts as the alias profile through the saved key), otherwise by an agent in her Chrome, once auto-send-after-gates lets them go (the first of each kind waits for her yes; later ones pass the expert panel, Legal included; West Peek posts need her or Scooter's yes). Reddit is the only channel she posts by hand; a draft is never left for her to post anywhere else (her words 11 Dec 2026: \"i thought we had dev acct for linekdin? i thought reddit was the only thing i had todo manually\").",
    "enforce": [
     {
      "by": "model"

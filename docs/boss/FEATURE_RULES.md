@@ -716,17 +716,25 @@ Owner-approved plan, 8 Nov 2026. Rules in `src/shared/boss/invitations/invitatio
    never an email of its own): title, when in Central, from, where, how it came in; Yes, go · No · Not
    sure. Deduped by calendar UID, or sender + day + title. Not invitations: newsletters, list webinars,
    ticket receipts, anything already answered.
-2. **Her tap is the only OK to send.** The duty reads read-only (gmail.readonly, every inbox Boss OS
-   reads, Spry Ventures included, plus her Workspace calendars) and never sends; a GET never acts; the
+2. **Her tap is the only OK to send.** The duty reads read-only (gmail.readonly: the Time-2-Read and
+   Spry Ventures inboxes, plus her Workspace calendars) and never sends; a GET never acts; the
    POST claims the row (`claimTap`) before `act` can send. Spry Ventures mail is never sent from and its
    calendar never written: a Yes there puts it on her calendar and she answers in Gmail.
+   **Which inboxes (her rulings 17 Dec 2026: "spry ventures - A ; westpeek ventures - B").** The Spry
+   Ventures inbox is read (A). The West Peek Ventures inbox's MAIL is left alone unless her own direct,
+   time-limited OK is running (B): the record her authenticated sick-day email writes (72 hours by
+   default, seven days at most, off by itself; `mailOkRunning` in `src/worker/boss/agents/simoneAccounts.ts`,
+   the `mailWaitsForOk` mark in `invitations.mjs`). Without one it is skipped, not counted as unread, and
+   no daily line says so (it is her standing choice). Her West Peek calendar is not an inbox and stays on.
+   Wren taking over the West Peek Ventures inbox is a goal, not built.
 3. **An outside RSVP page is never fetched**: it is a button for her.
 4. **Asked at most twice**: first morning, once more 3 days before, dropped on the event day. Not sure
    comes back exactly once (3 days before, or the day after under 3 days away). **An ask counts only when its
    morning email went** (13 Nov 2026, `uncountUnsentAsks`): a card on a morning email that was never sent is
    asked again the next morning.
 5. **Claude reads an eligible email's subject and first 800 characters only** (the `first_read` chain,
-   `src/worker/boss/invitations/run.ts` `claudeInviteReader`), Spry Ventures mail included. It is a preview
+   `src/worker/boss/invitations/run.ts` `claudeInviteReader`), Spry Ventures mail included (and West Peek
+   Ventures mail only while her OK runs). It is a preview
    read, so with her Mac down a free lane may sort it before the capped Claude API (rule private-data-routes,
    her words 16 Dec 2026: "Yes, previews are fine"); a whole message body never reaches a free lane. A model
    outage uses the prose rules.

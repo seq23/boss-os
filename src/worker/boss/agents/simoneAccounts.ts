@@ -66,9 +66,21 @@ export async function simoneAccountGate(env: Env, address: string | null, use: S
 }
 
 /**
+ * HER DIRECT, TIME-LIMITED OK FOR THIS INBOX'S MAIL (her ruling 17 Dec 2026, choice B for the West Peek
+ * Ventures inbox: Simone leaves it alone unless she gives one). The OK is the same record her authenticated
+ * sick-day email writes (enableSickDay: 72 hours by default, seven days at most, off by itself): true only
+ * while it runs. Nothing else, a peer, a page or a forwarded line included, can record it.
+ */
+export async function mailOkRunning(env: Env, address: string, now = Date.now()) {
+  const until = await setting<number>(env.DB, SICK_DAY + address);
+  return Number.isSafeInteger(until) && until! > now;
+}
+
+/**
  * The owner's own On/Off for this account on Simone's page, without the sick-day rule. Only for the
  * header-only invitations duty, which read every one of these inboxes before the switch existed
  * (migration 0359, live on main): turning it Off there stops that read too; nothing else turns it off.
+ * Since 17 Dec 2026 the duty also asks `mailOkRunning` before it reads West Peek Ventures mail (her choice B).
  */
 export async function simoneAccountSwitchedOn(env: Env, address: string) {
   const stored = await setting<GoogleAccount>(env.DB, await accountKey(address));

@@ -26,18 +26,23 @@ export const EXCERPT_CHARS = 800;
 export const REASK_DAYS_BEFORE = 3;
 export const MAX_PER_MAILBOX = 40;
 
-/** The inboxes Boss OS already reads through the service account, with the words her card uses. */
+/**
+ * The inboxes Boss OS already reads through the service account, with the words her card uses.
+ * `mailWaitsForOk`: its MAIL is read only while her own direct, time-limited OK runs (her ruling 17 Dec 2026,
+ * choice B: "westpeek ventures - B"; the OK is her authenticated sick-day email, 72 hours by default, seven
+ * days at most, off by itself). Its calendar stays on. The Spry Ventures inbox is read (choice A).
+ */
 const WRITABLE_INBOXES = Object.freeze([
-  Object.freeze({ address: DEFAULT_MAILBOX, label: "your West Peek inbox", writable: true }),
-  ...BRAND_MAILBOXES.map((b) => Object.freeze({ address: b.mailbox, label: "your Time-2-Read inbox", writable: true })),
+  Object.freeze({ address: DEFAULT_MAILBOX, label: "your West Peek inbox", writable: true, mailWaitsForOk: true }),
+  ...BRAND_MAILBOXES.map((b) => Object.freeze({ address: b.mailbox, label: "your Time-2-Read inbox", writable: true, mailWaitsForOk: false })),
 ]);
 // Read only, ever: nothing is sent from it and its calendar is never written (spry-vc-never-sends.mjs).
-const brokerageInbox = (address) => ({ address, label: "your Spry Ventures inbox", writable: false });
+const brokerageInbox = (address) => ({ address, label: "your Spry Ventures inbox", writable: false, mailWaitsForOk: false });
 /** All of them. The brokerage mailbox is the BROKERAGE_MAILBOX setting; without it this is a NAMED STOP. */
 export const inviteInboxes = () => [...WRITABLE_INBOXES, brokerageInbox(brokerageMailbox())];
 /** The inbox a saved row names, from the address alone. */
 const inboxOf = (address) => WRITABLE_INBOXES.find((b) => b.address === address)
-  ?? (isBrokerageAddress(address) ? brokerageInbox(address) : { address, label: "your inbox", writable: false });
+  ?? (isBrokerageAddress(address) ? brokerageInbox(address) : { address, label: "your inbox", writable: false, mailWaitsForOk: false });
 /** The calendar a Yes lands on when the invitation's own calendar cannot be answered. */
 export const HER_CALENDAR = DEFAULT_MAILBOX;
 /** The note on the copy her Go? card puts on her calendar: how a calendar reader knows the copy is ours. */
