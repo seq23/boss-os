@@ -3,10 +3,12 @@
  * runs here, on the Worker's existing hourly tick, when its clock says it is 06:00 in America/Chicago
  * (materialise.ts → `worker_job: "invitations"`). One pass:
  *
- *   1. READ, read-only. New mail since the last run in every inbox Boss OS already reads through the
- *      service account (West Peek, Time-2-Read, and Spry Ventures — read-only, never written), narrowed
- *      by a Gmail search, plus the invites still "awaiting reply" on her Workspace calendars; a place the
- *      owner switched Off on Simone's accounts page is left out and the section says so. Headers,
+ *   1. READ, read-only. New mail since the last run in the inboxes Boss OS already reads through the
+ *      service account (Time-2-Read, and Spry Ventures — read-only, never written; her choice A, 17 Dec 2026),
+ *      narrowed by a Gmail search, plus the invites still "awaiting reply" on her Workspace calendars; a place
+ *      the owner switched Off on Simone's accounts page is left out and the section says so. West Peek
+ *      Ventures MAIL is left alone unless her own direct, time-limited OK runs (her choice B, 17 Dec 2026;
+ *      `mailOkRunning`); its calendar stays on. No daily line says so: it is her own standing choice. Headers,
  *      the .ics part and the first 800 characters only; nothing of the body is stored.
  *   2. SORT. Claude (the first_read chain) reads eligible subjects and the first 800 characters, Spry Ventures mail
  *      included (nothing in Boss OS is masked, her ruling 24 Nov 2026). When no model answers the rules decide.
@@ -20,7 +22,7 @@
  * RULE 0: `OUTPUT n invitations` every run; an inbox it cannot read is NAMED STOP
  * [INVITES_MAILBOX_UNREAD] — a plain line in her email, the duty marked failed, one fix job a day.
  */
-import { simoneAccountSwitchedOn } from "../agents/simoneAccounts";
+import { mailOkRunning, simoneAccountSwitchedOn } from "../agents/simoneAccounts";
 import { putMorningSection } from "../mail/morningSection";
 import { readJsonObject } from "../router/types";
 import type { Env } from "../env";
@@ -189,7 +191,7 @@ export async function uncountUnsentAsks(env: Env, today: string): Promise<number
   return taken;
 }
 
-export interface InvitationsRun { written: number; found: number; shown: number; read: Record<string, number>; unread: string[]; skipped: Record<string, number>; output: string }
+export interface InvitationsRun { written: number; found: number; shown: number; read: Record<string, number>; unread: string[]; skipped: Record<string, number>; leftAlone: string[]; output: string }
 
 export async function runInvitations(env: Env, now = Date.now(), fetchImpl: typeof fetch = fetch): Promise<InvitationsRun> {
   if (!MORNING_SECTIONS.includes(SECTION)) throw new Error("NAMED STOP [INVITES_SECTION_UNREGISTERED] the invitations section is not in MORNING_SECTION_SPECS");
@@ -208,6 +210,8 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
     off.add(what);
     return false;
   };
+  // An inbox whose mail waits for her direct, time-limited OK and has none running: not read, not a failure.
+  const leftAlone: string[] = [];
   let found = 0;
   let modelReads = 0;
 
@@ -230,6 +234,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   // 1b. Every inbox, new mail since the last run.
   for (const box of inboxes) {
     if (!await switchedOn(box, box.label.replace(/^your /, ""))) continue;
+    if (box.mailWaitsForOk && !await mailOkRunning(env, box.address, now)) { leftAlone.push(box.address); continue; }
     const key = `invitations_read_through:${box.address}`;
     const since = Number(await getSetting(env.DB, key)) || now - FIRST_LOOKBACK_DAYS * 86_400_000;
     try {
@@ -319,7 +324,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   if (problems.length) throw new Error(`NAMED STOP [INVITES_SECTION_REFUSED] ${problems.join("; ")}`);
 
   const output = outputLine(decide.length);
-  console.log(`invitations: ${output} (new ${found}; read ${JSON.stringify(read)}; skipped ${JSON.stringify(skipped)})`);
+  console.log(`invitations: ${output} (new ${found}; read ${JSON.stringify(read)}; skipped ${JSON.stringify(skipped)}; left alone without her OK ${leftAlone.length})`);
   if (unread.length) {
     // One fix job a day, never one per inbox; the duty is then marked failed with the stop's name.
     const flag = `invitations_fix_job:${today}`;
@@ -333,5 +338,5 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
     await logEvent(env.DB, { level: "error", scope: "duties", event: "invitations_mailbox_unread", detail: { unread } }).catch(() => {});
     throw new Error(`NAMED STOP [INVITES_MAILBOX_UNREAD] ${unread.join("; ")} — ${output}`);
   }
-  return { written: decide.length, found, shown: decide.length, read, unread, skipped, output };
+  return { written: decide.length, found, shown: decide.length, read, unread, skipped, leftAlone, output };
 }

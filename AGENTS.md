@@ -2,8 +2,10 @@
 
 Also read [`CLAUDE.md`](CLAUDE.md): which company brain to read first, and Simone's role.
 
-Boss OS's own authority is [`docs/boss/`](docs/boss/) and [`STATUS.md`](STATUS.md). The copied
-West Peek fund code retired on 22 Nov 2026; documents that describe it carry a "historical" banner.
+Boss OS's own authority is the working rules ([`docs/WORKING_RULES.md`](docs/WORKING_RULES.md)), her
+feature rulings ([`docs/boss/FEATURE_RULES.md`](docs/boss/FEATURE_RULES.md)) and the operating facts below.
+Most other files in [`docs/boss/`](docs/boss/) are older plans: history, not rules, whether or not they carry
+a "historical" banner. [`STATUS.md`](STATUS.md) was last checked against the code on 20 Sep 2026.
 Operating facts and traps (the `/api/boss/*` mount, the passcode, mail keys, cadence, Mac runs,
 lanes, performance) are in [`docs/boss/OPERATING_FACTS.md`](docs/boss/OPERATING_FACTS.md).
 **Her rulings for each feature are in [`docs/boss/FEATURE_RULES.md`](docs/boss/FEATURE_RULES.md):
@@ -24,10 +26,17 @@ Before using a library, framework, API or cloud service, read its current offici
 - `npm run typecheck`
 - Root tests: `npx vitest run tests/<file>.test.ts`. Boss OS tests:
   `npx vitest run -c vitest.boss.config.ts tests/boss/<file>.test.ts`.
-- `npm run validate:scans` — the static validators; each has a `--self-test`
-  ([`scripts/validate/README.md`](scripts/validate/README.md)).
-- `npm run practice` — the practice run on a branch, before the PR.
-- Deploy only through `land <pr>` (`npm run deploy:production`), never a bare `wrangler deploy`.
+- `npm run validate:scans` — the static validators; most have a `--self-test`, a few (such as
+  `reachable.mjs`) have none ([`scripts/validate/README.md`](scripts/validate/README.md)).
+- `npm run practice -- <mail id>` — her Mac only (it runs through the vault): this branch's mail reading on
+  real mail, writing nothing. For a change to how her mail is read; not a step before every PR.
+- Deploy on her Mac only through `land <pr>` (`npm run deploy:production`), never a bare `wrangler deploy`.
+  From a cloud session, dispatch the deploy workflow with the commit and a reason:
+  `gh workflow run deploy.yml -R seq23/boss-os -f sha=<commit> -f reason="<land's small-change verdict>"`
+  (an empty reason needs a green e2e run on that commit); `scripts/deploy/production-gate.mjs` decides.
+- Every PR body carries the five lines the five-lines check reads (Asked for, Expert POV, Customer POV,
+  Entails, Review class): start from [`.github/pull_request_template.md`](.github/pull_request_template.md)
+  (rule pr-body).
 
 ## Rules that bite
 
@@ -53,7 +62,8 @@ Before using a library, framework, API or cloud service, read its current offici
 - Agents never spend money: every spend step is refused in code (`NEVER_SPEND_RULE`); an agent
   prepares everything up to the checkout and hands it to her as a decision.
 - Full mail text, calendar details and chat text never reach a free lane (`private: true`, rule private-data-routes);
-  sender, subject and a short preview may, for sorting (inbox clean-out snippet, Invitations 5).
+  sender, subject and a short preview may, for sorting (inbox clean-out snippet, Invitations 5). LP search and
+  brokerage mail stay on paid models only (her words 17 Dec 2026).
 - Outreach never sends through, or needs a permission in, westpeek.ventures (Outreach 2);
   heygetonmylevel.com is never an outreach target, and no domain sends live without SPF, DKIM and
   DMARC (Outreach 1, 4).
@@ -81,3 +91,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `schedule/`, launchd installers, `plist-central.mjs` → The Schedule · `validators/` → The validator matrix
 - `scorecard/` → The Scorecard · `openLoops/` → Open Loops · `decisions/` → Decided for you
 - `invitations/` (shared, worker) → Invitations
+- `lp/` (shared, worker) → Deals · `settings/ownerAddresses.mjs` → Emails to her · `growth/roster.mjs` → Brains
+- `spryWeekly/`, `repos/categories.mjs` → The Schedule
+- `router/`, `src/shared/models/`, `intake/firstRead.ts` → Invitations 5, and rules private-data-routes and
+  first-read-on-claude in [`docs/WORKING_RULES.md`](docs/WORKING_RULES.md)

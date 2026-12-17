@@ -2,8 +2,8 @@
 name: outreach-voice
 description: Any outbound email for the owner's businesses — prospects, LPs, sellers, brands, offices, partners. Use when drafting, templating or reviewing outreach or follow-ups.
 ---
-<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/outreach-voice at 347a9a511668). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Outreach voice
-Rules: follow `~/.claude/CLAUDE.md` (Credentials and confidential data: NeverBounce + Outreach defaults) and the business brain's Voice + Settled decisions (`~/Brains/<slug>.md`); this skill is only the how-to.
+<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/outreach-voice at 1c1a137d3210). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Outreach voice
+Rules: follow the repo's `AGENTS.md` and the OS's own rules file (credentials and confidential data, NeverBounce and outreach defaults) and the business brain's Voice + Settled decisions (`~/Brains/<slug>.md`); this skill is only the how-to.
 - Where each voice lives: the brain of the business the email is for, as the OS's add-on below maps it.
 - Draft order: read that brain's Voice and Settled decisions → draft → check every line against them → NeverBounce the address → show her the exact words before any first send.
 - Close on a soft, human line; signature per the brain's sign-off ruling.
@@ -18,10 +18,12 @@ The working rules (her rulings) live in ONE place: the OS's own rules file, name
 
 ## Boss OS add-on
 
-- This is Boss OS: her personal system. Work here serves her own life and her side businesses, never West Peek
-  business. West Peek work happens in West Peek OS, and nothing from here is copied into it.
+- This is Boss OS: her personal system. Work here serves her own life and her side businesses. West Peek's own
+  business runs in West Peek OS, and nothing from here is copied into it. The Fund I LP jobs (the LP drip and
+  the LP follow-ups) stay in Boss OS by her ruling (15 Dec 2026); they are not moved to West Peek OS.
 - Facts come from `~/Brains/personal.md` and `~/Brains/team.md`, plus the brain of whichever business the work
-  serves. A new fact or ruling is saved in Boss OS's Brains screen, never in this repo and never in a shared method.
+  serves. `~/Brains` is on her Mac only, and no copy is in this repo (it is public): a cloud session says which
+  brain it could not read and works from this repo's docs, never from memory. A new fact or ruling is saved in Boss OS's Brains screen, never in this repo and never in a shared method.
 - Keys live only in the vault. Never write one into a file, a skill or a log.
 - This repo is public. What goes into a commit is visible to anyone.
 

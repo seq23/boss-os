@@ -2,11 +2,16 @@
  * WHICH ENGINE DOES WHICH WORK — THE ONE MAP (owner, 3 Nov 2026: "after today we need to default
  * OpenAI and Claude just be the brains").
  *
- * From 4 Nov 2026 OpenAI Codex (the `codex` CLI on her ChatGPT plan; never the paid OpenAI API) does
- * the hands-on work of every Boss OS employee. Claude plans, decides, reviews and writes company
- * brains, and nothing else. Every runner that launches a model reads its role from HERE:
+ * The role names the kind of work; the order of models comes from the model plan, never from here.
+ * A worker is hands-on work, a brain plans, decides, reviews and writes company brains. Every runner
+ * that launches a model reads its role from HERE:
  *
- *   worker → `ai-run --role worker` (codex exec)      brain → `ai-run --role brain` (claude -p)
+ *   worker → `ai-run --role worker` (chains.json kind 2)   brain → `ai-run --role brain` (kind 1)
+ *
+ * Both kinds start on Claude's plan seat (chains.json); Codex (the `codex` CLI on her ChatGPT plan,
+ * never the paid OpenAI API) comes after it. Codex is not the default for builds (her words 17 Dec
+ * 2026: "i dont want codex to be the hard rule default. i will delegate to codex at my leisure").
+ * The 4 Nov 2026 split (Codex the worker, Claude the brains) is history.
  *
  * A CODEX LIMIT NO LONGER WAITS (owner, 6 Nov 2026, replacing the 3 Nov rule): the work walks on to the
  * free tiers and the Claude seat (`afterCodexLimit` below). In the agent queue a Codex-limited job

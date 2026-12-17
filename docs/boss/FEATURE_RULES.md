@@ -5,8 +5,8 @@ Moved word for word from the repo's CLAUDE.md on 16 Dec 2026, headings unchanged
 ## Outreach rules
 
 Monique's outreach sends automatically for the side businesses (owner, 9 Oct 2026: "u do it all").
-Two rules govern it. Both are enforced in code and pinned by `tests/boss/moniqueOutreach.test.ts`
-("outreach rules (owner, 9 Oct 2026)"), which also reads this section.
+Five rules govern it. Each is enforced in code and pinned by tests in `tests/boss/moniqueOutreach.test.ts`
+(its "outreach rules (owner, 9 Oct 2026)" block among them); no test reads this section's text.
 
 1. **heygetonmylevel.com is NEVER an outreach target** (owner, 9 Oct 2026: "skip this for outreach").
    It is a free bonus for Time2Read subscribers, not a product sold on its own. It has no entry in
@@ -110,7 +110,7 @@ Owner, 24 Oct 2026. In code in `src/shared/boss/deals/match.mjs` (size, price, a
 ## Emails to her
 
 Owner, 23 Oct 2026 (inbox review: nine Boss OS emails in two days, none useful). Enforced in code and
-pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads this section, and by
+pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md"), which reads this section, and by
 `npm run validate:email-plain`:
 1. **One morning email.** Simone's (`scripts/ops/your-day.mjs`): Decide → New deals since yesterday (one
    row per company and side) + Monique found (the matches only) (+ Prospect emails, replies only, opened by a totals line) → ✨ Spirit (at most five lines, coaching first:
@@ -154,7 +154,8 @@ pinned by `tests/plainEmail.test.ts` ("the rules in CLAUDE.md"), which reads thi
    task is re-checked first; chores (vault, tokens, DNS, unreadable sources) are fix jobs, never her mail.
 4. **Where it stands (combined boss fix, 23 Oct 2026):** One morning email from Simone; Mac emails pass
    the plain-email gate before sending. LP replies run daily through the delegation with one-tap send;
-   the Tuesday reminder and the connector digest are retired. Deals grid live; 90-day lookback;
+   the Tuesday reminder and the connector digest are retired. Deals grid built; its Schedule row
+   (`deal-grid`) is a brokerage job, so it is paused while the brokerage is (business map); 90-day lookback;
    Rainmaker and do-not-suggest lists edited by reply. Every morning section goes through
    `writeMorningSection`; a one-tap button is a page (`/tap/<token>`), never an /api link.
 5. **The gate makes a failing email plain before it ever holds it** (owner, 25 Oct 2026: every email
@@ -374,8 +375,9 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    `validate:grid-is-one-list`. Every sites.json row names its `group` (divine_9, friends,
    support) and its `business` from `_groups`; reports name the business first, so an Industry Guides
    vertical (dentistryguides.com) never reads as a business of its own. heygetonmylevel is in. A row
-   with `sunsetting` (spryexecutiveos.com, lapses with its domain) is audited and labelled
-   "sunsetting", and its briefs are recorded, never worked. Whisper Almanac is a named gap until its
+   with `sunsetting` is audited and labelled "sunsetting", and its briefs are recorded, never worked
+   (no row carries it today: spryexecutiveos.com, the first, was dropped from Search Readiness entirely
+   on 7 Nov 2026 and sits under `dropped` in sites.json). Whisper Almanac is a named gap until its
    site exists. Pinned by `tests/searchReadinessGroups.test.ts`.
 
 ## Brains: one document per business, read first
@@ -586,8 +588,11 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    `worstMin`); `plist-central.mjs` puts seq-bin's `mac-window run <class> <label>` in front of every job
    (a job woken outside its window waits and runs once when it opens), every installer reloads through
    seq-bin's `launchd-reload` (a paused job keeps its pause), and `npm run mac-day:check` proves the plists.
-4. **Client repos never appear** (`scheduleClientProblems`, the Email Map's exclusion).
-5. **The Spry Labs weekly** (Wednesdays 10:25 Central, `com.seq.boss-spry-weekly`,
+4. **Every repo a row names sits in one of her repo categories** (`parseRepoCategories`,
+   `src/shared/boss/repos/categories.mjs`; pinned by `tests/schedule.test.ts`): friends' and clients'
+   repos are shown apart, never as hers (the Email Map groups them under Friends' sites).
+5. **The Spry Labs weekly** (Wednesdays 10:25 Central, on the private container runner, event
+   `container-spry-weekly`; launchd `com.seq.boss-spry-weekly` retired 14 Dec 2026,
    `scripts/ops/spry-weekly.mjs`): each side business's repo computes its week on Wednesday morning,
    sends no email, and uploads a `spry-weekly-summary` artifact (`src/shared/boss/spryWeekly/sources.mjs`);
    Camille sends ONE email, a short section per business. A report that did not arrive is a plain line
@@ -619,7 +624,8 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/s
    a reader per floor, day-30 and day-60 floors, version B, owner). Every Schedule job is in exactly one
    row's `jobs` or in `exempt` with a kind and a reason; a new job, sender, outreach series, pin feed or
    page loop with neither fails the build. Rules: `src/shared/boss/scorecard/scorecard.mjs`.
-2. **The Monday run** (`npm run scorecard:monday`, launchd `com.seq.boss-scorecard` daily 05:50 Central,
+2. **The Monday run** (`npm run scorecard:monday`, daily 05:50 Central on the private container runner,
+   event `container-scorecard`; launchd `com.seq.boss-scorecard` retired 14 Dec 2026;
    judging on Mondays; `-- --dry` judges and records nothing) reads each source
    (`scripts/ops/lib/scorecard-readers.mjs`, counts only), applies the states in `STATES`, records to
    `/api/boss/scorecard` and writes the "📊 Scorecard" section of Simone's morning email. Zero rows or
@@ -710,17 +716,28 @@ Owner-approved plan, 8 Nov 2026. Rules in `src/shared/boss/invitations/invitatio
    never an email of its own): title, when in Central, from, where, how it came in; Yes, go · No · Not
    sure. Deduped by calendar UID, or sender + day + title. Not invitations: newsletters, list webinars,
    ticket receipts, anything already answered.
-2. **Her tap is the only OK to send.** The duty reads read-only (gmail.readonly, every inbox Boss OS
-   reads, Spry Ventures included, plus her Workspace calendars) and never sends; a GET never acts; the
+2. **Her tap is the only OK to send.** The duty reads read-only (gmail.readonly: the Time-2-Read and
+   Spry Ventures inboxes, plus her Workspace calendars) and never sends; a GET never acts; the
    POST claims the row (`claimTap`) before `act` can send. Spry Ventures mail is never sent from and its
    calendar never written: a Yes there puts it on her calendar and she answers in Gmail.
+   **Which inboxes (her rulings 17 Dec 2026: "spry ventures - A ; westpeek ventures - B").** The Spry
+   Ventures inbox is read (A). The West Peek Ventures inbox's MAIL is left alone unless her own direct,
+   time-limited OK is running (B): the record her authenticated sick-day email writes (72 hours by
+   default, seven days at most, off by itself; `mailOkRunning` in `src/worker/boss/agents/simoneAccounts.ts`,
+   the `mailWaitsForOk` mark in `invitations.mjs`). Without one it is skipped, not counted as unread, and
+   no daily line says so (it is her standing choice). Her West Peek calendar is not an inbox and stays on.
+   Wren taking over the West Peek Ventures inbox is a goal, not built.
 3. **An outside RSVP page is never fetched**: it is a button for her.
 4. **Asked at most twice**: first morning, once more 3 days before, dropped on the event day. Not sure
    comes back exactly once (3 days before, or the day after under 3 days away). **An ask counts only when its
    morning email went** (13 Nov 2026, `uncountUnsentAsks`): a card on a morning email that was never sent is
    asked again the next morning.
-5. **A free model reads an eligible email's subject and first 800 characters only**, Spry Ventures mail
-   included (nothing in Boss OS is masked, her ruling 24 Nov 2026). A model outage uses the prose rules.
+5. **Claude reads an eligible email's subject and first 800 characters only** (the `first_read` chain,
+   `src/worker/boss/invitations/run.ts` `claudeInviteReader`), Spry Ventures mail included (and West Peek
+   Ventures mail only while her OK runs). It is a preview
+   read, so with her Mac down a free lane may sort it before the capped Claude API (rule private-data-routes,
+   her words 16 Dec 2026: "Yes, previews are fine"); a whole message body never reaches a free lane. A model
+   outage uses the prose rules.
    No message body is stored. A place she switched Off on Simone's accounts page is not read, and the
    section says so; the sick-day switch never stops this duty.
 6. **Rule 0**: `OUTPUT n invitations`; an inbox it cannot read is NAMED STOP [INVITES_MAILBOX_UNREAD]:

@@ -4,14 +4,14 @@ These are the Boss OS specifics for this method and its section files, in their 
 
 ### From SKILL.md
 
-- Rules: `~/.claude/CLAUDE.md` → "The bar" and her ruling in `~/Brains/personal.md` → Settled decisions, 19 Nov 2026 "VETERAN QUALITY BAR, HANDS-OFF". This skill is the how-to.
+- Rules: this repo's `AGENTS.md` and `docs/WORKING_RULES.md`, and her ruling in the `personal` brain → Settled decisions, 19 Nov 2026 "VETERAN QUALITY BAR, HANDS-OFF" (`~/Brains/personal.md` on her Mac). This skill is the how-to.
 
 - 1. **The builder never grades its own work.** (Exception, her ruling 5 Dec 2026: "its too much to have a reviewer look at each post. she uses her POV and quality bar and POV as a laywer on top too": the growth agent's posts, reels, carousels, pins and emails are checked by the growth agent herself against §6, with no reviewer per post. Code, pages and apps still get the fresh reviewer.) A fresh reviewer (a new agent or a model call with no stake, given only the output, the brand note and this checklist) does the review. The route is the coordinator's choice (CLAUDE.md: no standing rule ties a job to a model); Claude for the first of any kind (first video in a lane, first page template, first app screen set, first post on a channel).
 - 8. **An agent she talks to (the growth agent, the chief of staff, the fund-side chief of staff, the partner's chief of staff, any new one) passes "does it feel like talking to Claude" before it lands** (her catch 24 Nov 2026: the growth agent was built as a locked form-filler with a fixed list of moves; she cannot build, so the drama carousels approved 22 Nov had no way to exist; her point: the growth agent should feel like talking to Claude itself, and a persona is only a name, a face and a single aim). Two checks, both judged by a fresh reviewer against HER words, never the brief's:
 - **Before it lands:** it takes one of her REAL pending asks from idea to done alone (for the growth agent: a drama carousel built, reviewed and posted), reached the way she reaches it (boss@/os@ email or its Boss OS / the fund's OS page), and its reply reads like Claude, not a template. A reviewer PASS on ledger rows, exit codes or tests alone is not a PASS here.
 - Print size and bleed right (KDP covers); pins 2:3.
 - Her ask 5 Dec 2026: "maybe the quality bar can compare competitors stuff thats out there for quality?" The bar for content is the best work rivals are posting now, not a checklist. Whoever makes the piece (the growth agent for her own posts) runs this before it goes out; §4B and §4C still apply.
-- The working rules (her rulings) live in ONE place: boss-os `src/shared/boss/rules.json`, shown on the Working rules page. This skill holds only its own craft. The text that used to be copied here is archived in `~/.claude/skills-archive/2026-12-06/`.
+- In Boss OS, "the OS's own rules list" is `src/shared/boss/rules.json`, shown on the Working rules page and rendered to `docs/WORKING_RULES.md`.
 
 ### From app-review.md
 
@@ -23,7 +23,7 @@ These are the Boss OS specifics for this method and its section files, in their 
 
 - description: the owner's design standard for every screen, page, dashboard, admin console, operator tool, mock-up and owner email, in every project (built on Boss OS Today v4, approved 31 Oct 2026). Load whenever she says "make it calm", and before designing, mocking up, restyling or reviewing any UI anyone will operate — especially a non-technical person on a phone.
 - Her standard, drawn from Boss OS Today v4 (`src/client/boss/pages/Today.tsx`, `components/TodayList.tsx`,
-  `components/Shell.tsx`, `styles.css` ~L1707-1863) and the party-rental /admin console.
+  `components/Shell.tsx`, `styles.css`: its type scale and Today rules) and the party-rental /admin console.
 - **One count, computed once, read everywhere** (summary, tab badge, email). Boss: `src/worker/boss/today/list.ts`.
 - **Every recommendation carries "Why: …" in one line**; a row that cannot say why comes off (`scripts/validate/a-recommendation-says-why.mjs`; "id rather the capital tab just not list buyers like this").
 - **Four ordered levels; a heading is never quieter than what it introduces**: 1 = 21px/600 (the block's own answer) · 2 = 18px/600 (section) · 3 = 16px/600 (sub-heading) · 4 = 15px/400 (body). Her words: "headings should be bold and have diff visual weight than the normal text". Guard: `one-scale-for-the-morning.mjs`.
@@ -33,14 +33,16 @@ These are the Boss OS specifics for this method and its section files, in their 
 - **The one thing she does from anywhere is a floating pill above the nav** ("✎ Tell the chief of staff"), never a box pushing the list down.
 - **Pickers and filters are pull-downs**, not bubble rows. **Deep links for every detail** (`/?tab=brains&brain=<slug>`).
 - **Nothing scrolls sideways**: labels `min-width: 8rem`, values wrap under them, `overflow-wrap: anywhere` on user text. Guard: `e2e/boss-phone-layout.spec.ts`.
-- **On app screens dark mode is optional, unless the project already has it** (then every new screen keeps it). Boss OS: see the `personal` brain.
+- **On app screens dark mode is optional, unless the project already has it** (then every new screen keeps it). Boss OS has it: `src/client/boss/styles.css` sets `color-scheme: light dark` and a dark palette under `@media (prefers-color-scheme: dark)` (`:root:not([data-theme="light"])`), so every new Boss OS screen keeps dark mode.
 
 ### From design-references/tokens-and-wording.md
 
 - # Tokens and wording (from the approved Boss OS Today v4 mock, 31 Oct 2026)
-- Live Boss OS (light only, `src/client/boss/styles.css :root`): `--ground #fdf8f4` · `--card #fffcfa` ·
-  `--line #ecdcd6` · `--ink #3d2f33` · `--muted #907e84` · `--gold #c8a45c` · `--gold-deep #a8842f` ·
-  `--rose #b4626f` · `--reject #c05a5a` · `--ok #6f9d78`.
+- Live Boss OS, light (`src/client/boss/styles.css :root`, with the 5 Dec 2026 contrast fixes): `--ground #fdf8f4` ·
+  `--card #fffcfa` · `--line #ecdcd6` · `--ink #3d2f33` · `--muted #76646a` · `--gold #c8a45c` · `--gold-deep #86681f` ·
+  `--rose #9e4b59` · `--reject #a94444` · `--ok #3f7349`. Dark (same file, `prefers-color-scheme: dark`): `--ground #17120f` ·
+  `--card #211a17` · `--line #3d322d` · `--ink #f3ebe4` · `--muted #b9a9a2` · `--gold #d9b56b` · `--gold-deep #e6c47f` ·
+  `--rose #e9a5b0` · `--reject #f2978e` · `--ok #93c99d`. Read the file for the rest; it wins over this list.
 
 ### From engineering.md
 
@@ -61,15 +63,12 @@ These are the Boss OS specifics for this method and its section files, in their 
 ### From owner-email.md
 
 - description: How to build any email sent to the owner or to an operator by a job, agent or app (morning emails, weekly roundups, problem/repair reports, decision cards, operator to-do lists). Use when writing, changing or reviewing a sender, its template, subject, layout, size, plain-text part or dedupe — in boss-os, west-peek-os, p-n-p or any repo. Not for outreach to outsiders (that is outreach-voice).
-- Origin, her words (22 Oct 2026): "U need to fix the massive problem of all the emails from the boss OS
-  agents being confusing hard to read hard to understand. Lots of jargon not formatted well." Nine emails
-  in two days: raw Gmail ids, shell commands, /api paths, PR numbers, UTC times, "Needs a look" next to
-  "Nothing needed", one bounce line three times, a "Stopped" email three hours after the fix.
+- In the origin quote above, the [OS] is Boss OS (her words: "the emails from the boss OS agents").
 - The one layout and gate: boss-os `src/shared/boss/mail/plain.mjs`. The morning email:
   `scripts/ops/your-day.mjs` + `src/shared/boss/mail/morning.mjs`. Operator example: p-n-p
   `functions/_lib/todo-email.mjs`. Approving by reply: load `reply-to-approve`.
 - **Write a section into the existing rhythm email; never start a new email.** WHY: "ONE morning email from the chief of staff (06:40)". Mondays add "This week" to the same email.
-- **Budget 80,000 bytes of HTML** (`EMAIL_HTML_BUDGET`, pinned by `tests/yourDaySize.test.ts`). WHY: Gmail clips at ~102 KB and hides the bottom half ("never risk the size limit", 24 Oct).
+- **Budget 80,000 bytes of HTML** (`EMAIL_HTML_BUDGET`, pinned by `tests/morningSizeAndMatches.test.ts`). WHY: Gmail clips at ~102 KB and hides the bottom half ("never risk the size limit", 24 Oct).
 - **Comparable things are one grid** (Company | From → To | Fit | Open ›), best first, capped, "(+N more)". A ⭐ only when every star test in `scripts/ops/interest-grid.mjs STAR` holds.
 - **One jargon list (`JARGON` in plain.mjs, each entry `ban`, `plain`, `sample`) and one gate for every sender, Mac or Worker.** Refused: Gmail ids/hex, commands, `/api/` links, PR numbers, `#tags`, UTC times, "I could not read", 3+ bare links.
 - **Job codes ride in the `X-Boss-Ref` header**, recorded against the Message-ID her reply quotes; never in visible text.

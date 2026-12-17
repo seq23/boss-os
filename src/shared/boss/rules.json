@@ -1,5 +1,5 @@
 {
- "about": "THE ONE LIST OF WORKING RULES (her yes 6 Dec 2026: one registry; CLAUDE.md and the bird's-eye page are generated from it, never hand-copied). Facts live in business-map.json and the brains; how each check works lives in its code. Each rule names its checkpoint and what enforces it: code (file + marker, held true by npm run rules:check), model (a reader judges it) or none (a wish until it gets a check). Edit here, then npm run rules:render.",
+ "about": "THE ONE LIST OF WORKING RULES (her yes 6 Dec 2026: one registry; CLAUDE.md and the bird's-eye page are generated from it, never hand-copied). Facts live in business-map.json and the brains; how each check works lives in its code. Each rule names its checkpoint and what enforces it: code (file + marker, held true by npm run rules:check; a link marked `warns` is code that only warns, never shown as checked by code), model (a reader judges it) or none (a wish until it gets a check). Edit here, then npm run rules:render.",
  "checkpoints": [
   {
    "key": "ask",
@@ -46,8 +46,8 @@
   {
    "id": "expert-first",
    "checkpoint": "ask",
-   "short": "A new page, feature, screen or paid deliverable first gets an independent PANEL REVIEW: agent's file (domain expert, hostile buyers and industry veterans, competitors, UX, her, legal with personal counsel last), checked against the live system, never reopening a settled ruling; it returns decisions; her yes only for money, legal, launch; the brief names it PANEL:. Small fixes and repairs skip it.",
-   "rule": "Before building any new page, feature, product, app screen or paid deliverable, an independent panel agent (never the designer or the coordinator; brief starting PANEL REVIEW:) writes a panel file judging it from every constituent: the domain expert, a hostile review from every buyer type on the business map for that offer and, for a sold product, from a veteran of every target industry it sells into (the industry list lives on the map), a competitor benchmark with real links, a product designer/UX, the operator (her, e.g. the founder reviewing in her cockpit), and legal/privacy with personal counsel last; it is first checked against the live system (the existing code, the brain's Settled decisions and the live pages it read, listed in the file) and never proposes changing a settled ruling. The panel hands back decisions, not options. The experts decide design; she is told the verdict and gives her yes only for money, legal and launch. The builder brief names the file with PANEL: <path> and the brief gate reads it. Small mechanical fixes she asks for directly, and repairs to what exists, still launch the same turn.",
+   "short": "A new page, feature, screen or paid deliverable first gets an independent PANEL REVIEW: agent's file (domain expert, hostile buyers and industry veterans, competitors, UX, her, legal with personal counsel last), checked against the live system, never reopening a settled ruling; it returns decisions; her yes only for money, legal, launch (legal: the counsel panel recommends a decision first, then it waits for her yes); the brief names it PANEL:. Small fixes and repairs skip it.",
+   "rule": "Before building any new page, feature, product, app screen or paid deliverable, an independent panel agent (never the designer or the coordinator; brief starting PANEL REVIEW:) writes a panel file judging it from every constituent: the domain expert, a hostile review from every buyer type on the business map for that offer and, for a sold product, from a veteran of every target industry it sells into (the industry list lives on the map), a competitor benchmark with real links, a product designer/UX, the operator (her, e.g. the founder reviewing in her cockpit), and legal/privacy with personal counsel last; it is first checked against the live system (the existing code, the brain's Settled decisions and the live pages it read, listed in the file) and never proposes changing a settled ruling. The panel hands back decisions, not options. The experts decide design; she is told the verdict and gives her yes only for money, legal and launch. On legal, the counsel panel makes the recommended decision first and it then waits for her yes (ask-first; her words 17 Dec 2026: \"legal waits for my yes AFTER the counsel panel makes the recommended decision\"). The builder brief names the file with PANEL: <path> and the brief gate reads it. Small mechanical fixes she asks for directly, and repairs to what exists, still launch the same turn.",
    "words": "why cant u just make sure when i ask for things u r smart enough to know what that entials (4-5 Dec 2026); so was i suppose to get 5 lines before u did that? / and entails and pov? (6 Dec 2026); make sure before any new build like that u get into the req POVs and make the plan to me (7 Dec 2026); i really dont want to give my opiion i want an expert POV for all constitutents to tell me (11 Dec 2026); ur supposed to have an expert POV aobut blue print design from someone from each buyer industry and buyer type....like hostile reviews from each of these 11 + how ever many industries we are going after (11 Dec 2026)",
    "enforce": [
     {
@@ -72,14 +72,15 @@
    "history": [
     "6 Dec 2026: the 5-lines heads-up (old CLAUDE.md §3, 24-28 Nov) was dropped when the registry was built; restored here after I launched the WKYS privacy builder with the expert, entails and POV only inside the brief.",
     "7 Dec 2026: tightened after the first /scenarios build shipped thin flat cards without dedicated landing pages or competitor-grade case study anatomy; new pages, features, and redesigns now require getting into all required POVs and presenting the plan to her for approval before launching a build.",
-    "11 Dec 2026: the WKYS Blueprint intake shipped with only self-graded one-line POVs; her words: \"i really dont want to give my opiion i want an expert POV for all constitutents to tell me\" and \"ok yes build it\". Now an independent panel file is required before any new build (brief gate PANEL_MISSING / PANEL_INCOMPLETE), the experts decide design, and a pre-build panel runs past the PR-reviewer ban. Same night: the panel must list what it checked in the live system, after the intake panel proposed a 24-month retention the live system already set at 90 days."
+    "11 Dec 2026: the WKYS Blueprint intake shipped with only self-graded one-line POVs; her words: \"i really dont want to give my opiion i want an expert POV for all constitutents to tell me\" and \"ok yes build it\". Now an independent panel file is required before any new build (brief gate PANEL_MISSING / PANEL_INCOMPLETE), the experts decide design, and a pre-build panel runs past the PR-reviewer ban. Same night: the panel must list what it checked in the live system, after the intake panel proposed a 24-month retention the live system already set at 90 days.",
+    "17 Dec 2026: legal no longer goes ahead on the counsel panel alone: the panel recommends, then it waits for her yes (her ruling on the clash with ask-first)."
    ]
   },
   {
    "id": "asks-become-checks",
    "checkpoint": "ask",
-   "short": "Her ruling (make sure, always, should, never, from now on) becomes that turn a registry rule, a code check or both; a brain line alone is not done.",
-   "rule": "A ruling she gives (make sure, always, should, never, from now on) becomes, that turn, a rule in this registry, a check in code, or both; an Open Loops row only when the check is a multi-file build. A brain line alone is not done (her words 11 Dec 2026: \"why the fuck is this an open loops row\").",
+   "short": "Her ruling (make sure, always, should, never, from now on) becomes that turn a registry rule, a code check or both; a brain line alone is not done. Asks not to drop: the asks-to-remember list (not built).",
+   "rule": "A ruling she gives (make sure, always, should, never, from now on) becomes, that turn, a rule in this registry, a check in code, or both; an Open Loops row only when the check is a multi-file build. A brain line alone is not done (her words 11 Dec 2026: \"why the fuck is this an open loops row\"). An ask of hers that must not be dropped but is not a rule, a check or a build yet belongs on the \"asks to remember\" list (asks-to-remember), which is not built.",
    "words": "make sure ... should already ... always (5 Dec 2026)",
    "enforce": [
     {
@@ -96,10 +97,25 @@
    ]
   },
   {
+   "id": "asks-to-remember",
+   "checkpoint": "ask",
+   "short": "Her asks not to drop go on an \"asks to remember\" list on Open Loops, apart from its rows. Not built yet.",
+   "rule": "Her asks that must not be dropped go on an \"asks to remember\" list on Open Loops, kept apart from its rows, so nothing she asked for is lost and she need not hold it in her head (her words 17 Dec 2026: \"I feel like we need a new list on open loops for things not to drop (your asks to remember list ) or something like that otherwise its stressful\"). Not built yet: no such list exists in code or on the Open Loops page, and the ask hook still pushes Open Loops rows, which asks-become-checks says to avoid. Until it is built this line is a wish, not a check.",
+   "words": "I feel like we need a new list on open loops for things not to drop (your asks to remember list ) or something like that otherwise its stressful (17 Dec 2026)",
+   "enforce": [
+    {
+     "by": "none"
+    }
+   ]
+  },
+  {
    "id": "discussion-mode",
    "checkpoint": "ask",
-   "rule": "After \"let's discuss\", a diagnosis or research, nothing is built until she says go.",
+   "rule": "After \"let's discuss\", a diagnosis or research, nothing new is built until she says go. What it finds broken is the exception: it is fixed without asking and listed in one roundup of what was fixed (fix-without-asking, her ruling 17 Dec 2026). Today the brief gate's AFTER_TALK check matches words first and may still stop such a fix brief; that is a gap (best-method), not the rule.",
    "words": "lets discuss",
+   "history": [
+    "17 Dec 2026: broken findings after a diagnosis are fixed without asking (her choice A); only new building waits for her go."
+   ],
    "enforce": [
     {
      "by": "code",
@@ -119,8 +135,11 @@
   {
    "id": "ask-first",
    "checkpoint": "ask",
-   "short": "Ask first only for money, her accounts or sign-ins, signing in her name, publishing that can't be quietly undone, or a new agent, seat, persona or business. Legal questions: the counsel panel decides (personal counsel last), told after as \"⭐ Legal call: …\". Standing yes, saved to vault and repo secret at once: bucket-scoped R2 keys; Cloudflare tokens/bindings for the Mac-jobs cloud move (never user-wide or all-accounts). Everything else reversible and free: decide, do, tell.",
-   "rule": "Ask first only for money, her accounts or sign-ins, signing a contract or licence in her name, publishing what cannot be quietly undone, and a new agent, seat, persona name or business. Legal wording, disclaimers, notices and whether something creates a duty or exposure for her are decided by the counsel panel (expert-pov legal-counsel-panel, personal counsel last) and told to her after on a ⭐ line (\"⭐ Legal call: <what was decided, by which counsel POV>\") so she can spot it and it never gets lost (her words 11 Dec 2026: \"it should give me a star so i can recognizze it and it doesnt get lost\"), never asked of her (her words 11 Dec 2026: \"these are questiosn for the POV lawyers and whether or not we will incur any burden and what we can say to absolve ourselves and cover our ass!!!\"). Standing yes: a key scoped to one of her own storage buckets (a Cloudflare R2 bucket-scoped token, created in her signed-in dashboard, saved to the vault and the repo secret at once, never account-wide) is made without asking, any time a job needs one (her words 12 Dec 2026: \"u have my permission for doing this anytime\"). Standing yes: any Cloudflare API token, secret or binding the Mac-jobs cloud move needs (Containers, Workers, R2 on her one account, never a user-wide or all-accounts key), created in her signed-in dashboard and saved to the vault and the repo secret at once, is made without asking (her words 13 Dec 2026: \"yes of course u have blanket approval for all this to get this going\"). Everything else reversible and free: decide, do it, tell her after.",
+   "short": "Ask first only for money, her accounts or sign-ins, signing in her name, publishing that can't be quietly undone (public posts and outreach: only the first of each kind, auto-send-after-gates), or a new agent, seat, persona or business. Legal: the counsel panel (personal counsel last) makes the recommended decision, shown as \"⭐ Legal call: …\", then it waits for her yes. Standing yes, saved to vault and repo secret at once: bucket-scoped R2 keys; Cloudflare tokens/bindings for the Mac-jobs cloud move (never user-wide or all-accounts). Everything else reversible and free: decide, do, tell.",
+   "rule": "Ask first only for money, her accounts or sign-ins, signing a contract or licence in her name, publishing what cannot be quietly undone (for public posts and outreach, only the first of each kind: auto-send-after-gates), and a new agent, seat, persona name or business. Legal wording, disclaimers, notices and whether something creates a duty or exposure for her are worked first by the counsel panel (expert-pov legal-counsel-panel, personal counsel last), which makes the recommended decision; it then waits for her yes (her words 17 Dec 2026: \"legal waits for my yes AFTER the counsel panel makes the recommended decision\"). The recommendation reaches her as a 🟡 YOUR YES item that starts \"⭐ Legal call: <the recommended decision, by which counsel POV>\", so she can spot it and it never gets lost (her words 11 Dec 2026: \"it should give me a star so i can recognizze it and it doesnt get lost\"). She is never handed the open legal question itself: the panel answers it and she says yes or no to its answer (her words 11 Dec 2026: \"these are questiosn for the POV lawyers and whether or not we will incur any burden and what we can say to absolve ourselves and cover our ass!!!\"). A Legal gate pass on a later post or email of a kind she already approved (auto-send-after-gates) is not a new legal decision; a new legal question it raises is, and waits. Standing yes: a key scoped to one of her own storage buckets (a Cloudflare R2 bucket-scoped token, created in her signed-in dashboard, saved to the vault and the repo secret at once, never account-wide) is made without asking, any time a job needs one (her words 12 Dec 2026: \"u have my permission for doing this anytime\"). Standing yes: any Cloudflare API token, secret or binding the Mac-jobs cloud move needs (Containers, Workers, R2 on her one account, never a user-wide or all-accounts key), created in her signed-in dashboard and saved to the vault and the repo secret at once, is made without asking (her words 13 Dec 2026: \"yes of course u have blanket approval for all this to get this going\"). Everything else reversible and free: decide, do it, tell her after.",
+   "history": [
+    "17 Dec 2026: her rulings on two clashes: legal waits for her yes after the counsel panel's recommended decision (was: decided by the panel, told after); public posts and outreach ask her only for the first of each kind."
+   ],
    "enforce": [
     {
      "by": "code",
@@ -254,7 +273,7 @@
    "id": "brief-scope-review-class",
    "checkpoint": "brief",
    "short": "Builder briefs carry SCOPE and REVIEW CLASS (none|money|private-data|delete|store|launch|outreach) for my hand review.",
-   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach; the class tells the coordinator's hand review what to check, never a reviewer agent.",
+   "rule": "Every builder brief carries SCOPE and REVIEW CLASS: none|money|private-data|delete|store|launch|outreach; the class tells the coordinator's hand review what to check until 1 Jan 2027, and from 2 Jan 2027 the reviewer agent too (hand-review; her words 17 Dec 2026: \"i want reviewer agents back after jan 1\").",
    "enforce": [
     {
      "by": "code",
@@ -300,13 +319,17 @@
   {
    "id": "builder-agent-only",
    "checkpoint": "brief",
-   "rule": "Build and fix agents are builder; chores are helper; no reviewer agents are launched (hand-review). Agent types without the 200K cap are refused.",
+   "short": "Build and fix agents are builder, chores helper; no reviewer agents until 1 Jan 2027, back from 2 Jan 2027 (her words 17 Dec 2026); agent types without the 200K cap are refused.",
+   "rule": "Build and fix agents are builder; chores are helper; until 1 Jan 2027 no reviewer agents are launched (hand-review), and from 2 Jan 2027 reviewer agents run again (her words 17 Dec 2026: \"i want reviewer agents back after jan 1\"). Agent types without the 200K cap are refused.",
    "enforce": [
     {
      "by": "code",
      "where": "~/bin/brief-gate.mjs",
      "marker": "AGENT_TYPE_REFUSED"
     }
+   ],
+   "history": [
+    "17 Dec 2026: dated, on her words. brief-gate on seq-bin main still refuses reviewer agents with no end date; its REVIEWERS_FROM date (2 Jan 2027) is on seq-bin's rules-fixes-2026-12-17 branch, not landed yet."
    ]
   },
   {
@@ -315,13 +338,11 @@
    "rule": "Build in its own worktree (git worktree add ~/GitHub/.wt-<job> -b <branch> origin/main); never branch inside ~/bin; never name a branch noelle/...",
    "enforce": [
     {
-     "by": "code",
-     "where": "~/bin/command-guard.mjs",
-     "marker": "worktree"
-    },
-    {
      "by": "model"
     }
+   ],
+   "history": [
+    "17 Dec 2026: the command-guard.mjs link was dropped: command-guard only protects agent worktrees from rm; nothing checks where a build branches. Judged, not checked."
    ]
   },
   {
@@ -333,7 +354,13 @@
      "by": "code",
      "where": "~/bin/command-guard.mjs",
      "marker": "checkout --"
+    },
+    {
+     "by": "model"
     }
+   ],
+   "history": [
+    "17 Dec 2026: command-guard refuses `git checkout -- .` (with reset --hard, clean -f and restore .) only in her own checkout with unsaved work; a one-file checkout and a bare git stash are judged, not checked."
    ]
   },
   {
@@ -355,18 +382,14 @@
    "rule": "One vault (cd ~/GitHub/boss-os && npm run -s vault:{status,set,run}); never a secret on a command line or echoed back; a key she hands over is probed read-only and saved at once.",
    "enforce": [
     {
-     "by": "code",
-     "where": "~/bin/command-guard.mjs",
-     "marker": "vault"
-    },
-    {
      "by": "model"
     }
    ],
    "history": [
     "vault-mechanism-existed",
     "dead-keys-in-the-vault",
-    "agents-never-enumerate-keychain"
+    "agents-never-enumerate-keychain",
+    "17 Dec 2026: the command-guard.mjs link was dropped: command-guard holds no vault or secret check (the word appeared only in a test fixture). Judged, not checked, until a check is built."
    ]
   },
   {
@@ -423,8 +446,8 @@
   {
    "id": "one-model-order",
    "checkpoint": "spend",
-   "short": "All repos follow boss-os src/shared/models/chains.json; none types its own order or model id.",
-   "rule": "Every repo's model calls follow the one model order, boss-os src/shared/models/chains.json (lanes, models, fallbacks, the capped Claude API pool); no repo types its own order or model id. Boss OS holds it by its AI-boundary scan; every other repo by search-loop's model-call-check in its own checks.",
+   "short": "Boss OS and other repos follow boss-os chains.json; West Peek OS keeps its own order file by design; no repo types an order or model id elsewhere.",
+   "rule": "Boss OS's model calls follow the one model order, boss-os src/shared/models/chains.json (lanes, models, fallbacks, the capped Claude API pool), held by its AI-boundary scan; the other repos on the shared search-loop engine follow it through search-loop's model-call-check in their own checks. West Peek OS is the exception by design: it keeps its own order file (src/shared/ai/modelOrder.json) and never follows a Boss OS file, because the two systems stay separate. No repo types an order or a model id outside its own order file.",
    "words": "make sure the model fallback plan is turned on sytem wide (9 Dec 2026)",
    "enforce": [
     {
@@ -438,6 +461,9 @@
      "marker": "model-call-check",
      "optional": true
     }
+   ],
+   "history": [
+    "17 Dec 2026: reworded so it no longer reads as making West Peek OS follow a Boss OS file; West Peek OS keeps its own modelOrder.json by design."
    ]
   },
   {
@@ -487,8 +513,9 @@
   {
    "id": "private-data-routes",
    "checkpoint": "spend",
-   "short": "Free models may sort her mail by sender, subject and a short preview (her words 16 Dec 2026: \"Yes, previews are fine\") but never read her mail's full text, a thread, her calendar's details or her chat (\"No, keep them off\"), and children's text, WKYS customer text and West Peek OS real LP data stay off free or training routes too, with every router failing closed.",
-   "rule": "Her mail, calendar and chat never reach a free model (FREE_LANES: gemini_free, workers_ai_cf2, workers_ai_main, openrouter_free). Asked \"Should free models be allowed to read your calendar, mail and chat in Boss OS?\" she answered \"No, keep them off\"; asked \"Should free models still sort mail by sender, subject and a short preview?\" she answered \"Yes, previews are fine\" (16 Dec 2026). So a free lane may read a mail's sender, subject and a short preview (Gmail's snippet, about 240 characters; the invitations sorter's subject and first 800 characters) to sort it; a whole message body, a mail thread, calendar event details and chat text go only to the plan lanes, the capped Claude API last: the caller sets `private: true` and any-model skips every free lane (the Worker's first read skips them by name). The Worker's outreach reply read (Monique's outreach, whole reply threads) goes to the capped Claude API only, never a free lane and with no wait for the Mac: asked \"How should outreach replies be sorted in the cloud?\" she answered \"ok keep this to paid models then sinc its important\" (16 Dec 2026; rule claude-api-cap names it as the one exception to the API being last). Everything else in Boss OS may still use the free models, unmasked: this narrowed her ruling of 14 Dec 2026 (\"nothing in boss os is so private that i need a mask for a free model. free models are fine for all Boss OS work\"). Kept by the counsel panel's legal call: children's text and WKYS paying-customer text never go to free or training model routes, and West Peek OS real LP data (wpos_lp) stays inside West Peek OS; routers fail closed. No LP-specific privacy builds until West Peek has real LPs (her ruling 10 Dec 2026).",
+   "short": "Free models may sort her mail by sender, subject and a short preview (her words 16 Dec 2026: \"Yes, previews are fine\") but never read her mail's full text, a thread, her calendar's details or her chat (\"No, keep them off\"); LP search and brokerage mail stay on paid models only (her words 17 Dec 2026); children's text, WKYS customer text and West Peek OS real LP data stay off free or training routes too, with every router failing closed.",
+   "rule": "Her mail, calendar and chat never reach a free model (FREE_LANES: gemini_free, workers_ai_cf2, workers_ai_main, openrouter_free). Asked \"Should free models be allowed to read your calendar, mail and chat in Boss OS?\" she answered \"No, keep them off\"; asked \"Should free models still sort mail by sender, subject and a short preview?\" she answered \"Yes, previews are fine\" (16 Dec 2026). So a free lane may read a mail's sender, subject and a short preview (Gmail's snippet, about 240 characters; the invitations sorter's subject and first 800 characters) to sort it; a whole message body, a mail thread, calendar event details and chat text go only to the plan lanes, the capped Claude API last: the caller sets `private: true` and any-model skips every free lane (the Worker's first read skips them by name). The Worker's outreach reply read (Monique's outreach, whole reply threads) goes to the capped Claude API only, never a free lane and with no wait for the Mac: asked \"How should outreach replies be sorted in the cloud?\" she answered \"ok keep this to paid models then sinc its important\" (16 Dec 2026; rule claude-api-cap names it as the one exception to the API being last). LP search and brokerage mail stay on paid models only (her words 17 Dec 2026: \"i go back and forth on this i really dont care but for LP search and brokerage i do care and want private\"): their whole threads are read with `private: true` (lp-followups, lp-positive, interest-extract, interest-ledger), so no free lane sees them; the inbox clean-out (inbox-tidy) still sends every thread's sender, subject and snippet to the Boss OS chain without telling LP or brokerage mail apart. Other mail follows the live routing: this rule and the order file, chains.json. Other Boss OS work may still use the free models, unmasked: this narrowed her ruling of 14 Dec 2026 (\"nothing in boss os is so private that i need a mask for a free model. free models are fine for all Boss OS work\"). Kept by the counsel panel's legal call: children's text and WKYS paying-customer text never go to free or training model routes, and West Peek OS real LP data (wpos_lp) stays inside West Peek OS; routers fail closed. No LP-specific privacy builds until West Peek has real LPs (her ruling 10 Dec 2026).",
+   "words": "Yes, previews are fine; No, keep them off (16 Dec 2026); i go back and forth on this i really dont care but for LP search and brokerage i do care and want private (17 Dec 2026)",
    "enforce": [
     {
      "by": "code",
@@ -518,8 +545,8 @@
   {
    "id": "agents-model-order",
    "checkpoint": "spend",
-   "short": "Every full agent (Simone, Noelle, Wren, Walker) runs Claude, then agy, then Codex, then the free lanes (Cloudflare, OpenRouter, Gemini free; never Simone, whose input is her own mail and chat), never the capped API; failovers are logged; no capable lane = stop and wait.",
-   "rule": "The full agents run Claude first, Antigravity (agy) second, Codex third, then the free text lanes (Workers AI, OpenRouter, Gemini free), which answer from the text alone: one order, the `agents` kind in chains.json (Simone, Noelle) and West Peek OS's chief_session (Wren, Walker), both shown on the model plan page; never the capped Claude API; Simone skips the free lanes because she is handed her own mail and chat words, which never reach a free model (private-data-routes, her ruling 16 Dec 2026: \"No, keep them off\"), and nothing else is skipped or masked for privacy; every failover is a logged named event; when no lane can do the job it stops under a named stop and waits for a capable model, never a weaker substitute or a made-up result.",
+   "short": "Full agents follow their own order file, never retyped: Simone and Noelle chains.json `agents`, Wren and Walker West Peek OS's chief_session; Claude first, capped API last; Simone skips free lanes; failovers logged; no capable lane = stop and wait.",
+   "rule": "The full agents follow one order each, read from its own file and never retyped here: Simone and Noelle the `agents` kind in boss-os src/shared/models/chains.json, Wren and Walker West Peek OS's chief_session (West Peek OS's own order file, src/shared/ai/modelOrder.json); both are shown on the model plan page, both start on Claude, and both end on the capped Claude API as the one last step (chains.mjs refuses any other paid step in the agents kind with AGENTS_LANE_NOT_PLAN). Simone skips the free lanes because she is handed her own mail and chat words, which never reach a free model (private-data-routes, her ruling 16 Dec 2026: \"No, keep them off\"); every failover is a logged named event; when no lane can do the job it stops under a named stop and waits for a capable model, never a weaker substitute or a made-up result.",
    "words": "fix the browser shit show and now they should have claude first , agy second and codex 3rd (9 Dec 2026); i want all the models claude agy cdx cloudflare and openrouter to be able to do things from simone / noelle walker wren and any full agent should also get the same treatment (14 Dec 2026); if no model can do the job i guess we have no choice but to stop and wait until a capable model is available (14 Dec 2026)",
    "enforce": [
     {
@@ -537,6 +564,9 @@
      "where": "src/shared/models/chains.mjs",
      "marker": "AGENTS_LANE_NOT_PLAN"
     }
+   ],
+   "history": [
+    "17 Dec 2026: the rule said \"never the capped Claude API\" and typed the order out; chains.json `agents` ends on the capped Claude API and West Peek OS's chief_session runs Claude, Codex, Antigravity, so the rule now points at both files instead of retyping either."
    ]
   },
   {
@@ -554,8 +584,8 @@
   {
    "id": "first-read-on-claude",
    "checkpoint": "spend",
-   "short": "Every inbound email or ask is first read by the first_read lane (Claude first, never free); nothing acts before it.",
-   "rule": "The first read of every email and ask (who it is for, which business or site, what to do) runs on the model plan's first_read kind: Claude first, never a free lane; nothing acts on an email before that read. Sorting after the read may use a cheaper model. Built in boss-os#804, boss-os#806 and west-peek-os#689.",
+   "short": "Every inbound email or ask is first read on the first_read kind (Claude first; a free lane only sorts a preview, never full text); nothing acts before it.",
+   "rule": "The first read of every email and ask (who it is for, which business or site, what to do) runs on the model plan's first_read kind: Claude first, every plan seat before any free lane, the capped Claude API last; a free lane may read only a preview (sender, subject and a short preview, rule private-data-routes), never a mail's full text, a thread, calendar details or chat; nothing acts on an email before that read. Sorting after the read may use a cheaper model. Built in boss-os#804, boss-os#806 and west-peek-os#689.",
    "words": "stupid models shouldnt get the first read when we are sending things....sorting is fine for a cheaper model but not the first read so we can route things to the proper agent etc.... (9 Dec 2026)",
    "enforce": [
     {
@@ -573,6 +603,9 @@
      "where": "~/GitHub/west-peek-os/src/shared/ai/modelOrder.json",
      "marker": "\"FIRST_READ\": { \"kind\": \"first_read\""
     }
+   ],
+   "history": [
+    "17 Dec 2026: \"never a free lane\" reworded: chains.json first_read has the free lanes after every plan seat, and firstRead.ts lets them read a preview only (her ruling 16 Dec 2026, \"Yes, previews are fine\")."
    ]
   },
   {
@@ -589,28 +622,40 @@
   {
    "id": "pr-body",
    "checkpoint": "merge",
-   "rule": "Every PR body carries ## Self-review (command -> output), ## Mutation proof, Outcome:, Forms:, Review class, Buyer read, ## Not built.",
+   "short": "Every PR body carries the lines .github/pull_request_template.md gives, the five lines included (Asked for, Expert POV, Customer POV, Entails, Review class); land --owner turns all but Forms: into warnings.",
+   "rule": "Every PR body carries ## Self-review (command -> output), ## Mutation proof, Outcome:, Forms:, Review class, Buyer read, ## Not built, and the five lines the five-lines check reads on every PR in every repo (Asked for, Expert POV, Customer POV, Entails, Review class), in the forms .github/pull_request_template.md gives (copied from seq-bin pr-body-template.md). Under land --owner every description line but Forms: only warns; the five-lines check is a separate pull-request check and is not required on main.",
    "enforce": [
     {
      "by": "code",
      "where": "~/bin/land",
-     "marker": "MUTATION_PROOF_MISSING"
+     "marker": "MUTATION_PROOF_MISSING",
+     "warns": "always a warning (LAND_WARN_CODES)"
     },
     {
      "by": "code",
      "where": "~/bin/land",
-     "marker": "NOT_BUILT_UNDECLARED"
+     "marker": "NOT_BUILT_UNDECLARED",
+     "warns": "always a warning (LAND_WARN_CODES)"
     },
     {
      "by": "code",
      "where": "~/bin/land",
-     "marker": "OUTCOME_UNDECLARED"
+     "marker": "OUTCOME_UNDECLARED",
+     "warns": "a warning under land --owner"
     },
     {
      "by": "code",
      "where": "~/bin/land",
      "marker": "FORMS_UNDECLARED"
+    },
+    {
+     "by": "code",
+     "where": ".github/workflows/five-lines.yml",
+     "marker": "seq23/seq-bin/.github/workflows/five-lines.yml"
     }
+   ],
+   "history": [
+    "17 Dec 2026: the five lines added (five-lines.yml, live 17 Dec); each land code that only warns is marked so."
    ]
   },
   {
@@ -621,8 +666,12 @@
     {
      "by": "code",
      "where": "~/bin/quality-gates.mjs",
-     "marker": "ASKED_FOR_NOT_HER_WORDS"
+     "marker": "ASKED_FOR_NOT_HER_WORDS",
+     "warns": "a warning under land --owner"
     }
+   ],
+   "history": [
+    "17 Dec 2026: marked as a warning, not a stop: land --owner, which every PR now lands with (hand-review), turns this code into a warning."
    ]
   },
   {
@@ -633,8 +682,12 @@
     {
      "by": "code",
      "where": "~/bin/quality-gates.mjs",
-     "marker": "BUYER_READ_MISSING"
+     "marker": "BUYER_READ_MISSING",
+     "warns": "a warning under land --owner"
     }
+   ],
+   "history": [
+    "17 Dec 2026: marked as a warning, not a stop: land --owner, which every PR now lands with (hand-review), turns this code into a warning."
    ]
   },
   {
@@ -665,8 +718,12 @@
     {
      "by": "code",
      "where": "~/bin/land",
-     "marker": "LAUNCH_PASS_MISSING"
+     "marker": "LAUNCH_PASS_MISSING",
+     "warns": "a warning under land --owner"
     }
+   ],
+   "history": [
+    "17 Dec 2026: marked as a warning, not a stop: land --owner, which every PR now lands with (hand-review), turns this code into a warning."
    ]
   },
   {
@@ -902,8 +959,11 @@
   {
    "id": "auto-send-after-gates",
    "checkpoint": "reply",
-   "short": "Posts, content and outreach go out without her approval once gates pass in order (expert, quality, buyer, legal; a fail holds it); she gets an email with links to read, pull back and comment. Only emails to prospective LPs and brokerage people wait for her yes.",
-   "rule": "Do it for me, system-wide: posts, clips, growth and sales content and outreach for every business go out without her approval, but only after multiple gates pass in order (domain expert panel, quality, buyer, legal; a failed gate holds the item with its reason, never sends it). She gets an email of what went out, each item with a link to read it, pull it back, and leave a note (never do again / change) that feeds the next round. Only emails to prospective LPs and brokerage people wait for her yes before sending. (her words 11 Dec 2026: \"if everything has gone thru its pov panel of experts and proper POV then post for me\"; \"i should get an meail with what has been sent out with a link for me to easily review somthing and easily pull something bck and give notes\"; \"the only things id want to see are emails to prospective LPs, and broekrage people bfore it goes out\")",
+   "short": "Public posts and outreach: the first of each kind waits for her yes; after that it goes without her, but only once the gates pass in order (expert panel, quality, buyer, legal; a fail holds it); she gets an email with links to read, pull back and comment. LP and brokerage emails still wait for her yes every time; anything going out for West Peek needs her or Scooter's yes (either-partner-approves).",
+   "rule": "Public posts and outreach, system-wide (her words 17 Dec 2026: \"public posts and outreach —the first of its kind check with me ….and after that no longer needs me but must go thru panel of experts incl Legal\"): the first post, clip, piece of growth or sales content or outreach of each kind waits for her yes before it goes. After that, items of that kind go out without her approval, but only after multiple gates pass in order (domain expert panel, quality, buyer, legal; a failed gate holds the item with its reason, never sends it). A kind is the format of the piece (for example a Pixar-style animated short, a carousel post, a cold email) together with the business or client it is for (her example 17 Dec 2026: Noelle's first Pixar-style animated shorts marketing PBS are the first of their kind, and another type of short or post is a new kind). The same format for a new business or client is a new kind; the same format on another channel is not. A model labels each item's format and business, the system keeps a record of each approved kind (that record is not built in code yet), and when the model is unsure the item counts as a new kind. She gets an email of what went out, each item with a link to read it, pull it back, and leave a note (never do again / change) that feeds the next round. Emails to prospective LPs and brokerage people still wait for her yes every time; for Fund I LP emails only her yes counts, and Scooter's yes does not send them (her words 17 Dec 2026: \"Only me\"). Anything else going out for West Peek needs her or Scooter's approval every time (either-partner-approves), so the no-approval path here is Boss OS only; TLC sponsor emails and replies need her yes, and TLC money asks and sponsor yeses go to both her and Scooter (her words 16 Dec 2026: \"the TLC sponsor emails should come to ME and money asks / yeses come to both of us me and scooter\"). (her words 11 Dec 2026: \"if everything has gone thru its pov panel of experts and proper POV then post for me\"; \"i should get an meail with what has been sent out with a link for me to easily review somthing and easily pull something bck and give notes\"; \"the only things id want to see are emails to prospective LPs, and broekrage people bfore it goes out\")",
+   "history": [
+    "17 Dec 2026: the first of each kind now waits for her yes (her ruling on the clash with ask-first); West Peek sends moved to either-partner-approves. Open: whether the 17 Dec words replace \"LP and brokerage emails wait every time\" (kept, the stricter reading)."
+   ],
    "enforce": [
     {
      "by": "model"
@@ -934,8 +994,8 @@
   {
    "id": "outreach",
    "checkpoint": "always",
-   "short": "NeverBounce first, never guess an address, first email + max 3 follow-ups, no money first, no call ask (except brokerage, LP). All 50 states with CAN-SPAM footer + opt-out; autonomous agent email adds one disclosure line; no bot posing as human; no cold AI voice or SMS. LP/brokerage sends need her yes.",
-   "rule": "Outreach: NeverBounce first, never a guessed address, first email plus up to 3 follow-ups, no money in a first email, no call ask (except brokerage and LP). All 50 states allowed (no CA/NJ/ME ban): never impersonate a human with an autonomous bot; human/team B2B email (including PumpGTM) needs only CAN-SPAM footer + opt-out; autonomous AI agent outreach/replies include 1 plain disclosure line everywhere; no cold AI voice or cold SMS. Emails to prospective LPs and brokerage people are sent only after her yes; all other outreach goes out on its own after the gates in auto-send-after-gates.",
+   "short": "NeverBounce first, never guess an address, first email + max 3 follow-ups, no money first, no call ask (except brokerage, LP). All 50 states with CAN-SPAM footer + opt-out; autonomous agent email adds one disclosure line; no bot posing as human; no cold AI voice or SMS. LP/brokerage sends need her yes; other outreach follows auto-send-after-gates (first of each kind: her yes); West Peek needs her or Scooter.",
+   "rule": "Outreach: NeverBounce first, never a guessed address, first email plus up to 3 follow-ups, no money in a first email, no call ask (except brokerage and LP). All 50 states allowed (no CA/NJ/ME ban): never impersonate a human with an autonomous bot; human/team B2B email (including PumpGTM) needs only CAN-SPAM footer + opt-out; autonomous AI agent outreach/replies include 1 plain disclosure line everywhere; no cold AI voice or cold SMS. Emails to prospective LPs and brokerage people are sent only after her yes; all other outreach follows auto-send-after-gates (the first of each kind waits for her yes, later ones go after the gates), and anything going out for West Peek needs her or Scooter's approval (either-partner-approves).",
    "enforce": [
     {
      "by": "model"
@@ -982,9 +1042,12 @@
   {
     "id": "either-partner-approves",
     "checkpoint": "always",
-    "short": "Either partner can approve anything sent to os@joinwestpeek.com. Except: fund deck PDF needs both; brand emails need her first (priced ones then both); Boss OS outreach to LPs/brokerage still needs her yes.",
-    "rule": "Anything sent to os@joinwestpeek.com can be approved by her OR Scooter, whoever asked for it: one yes from either partner is enough, for plans, previews, going live and blocked cards. Two things stay as they were: the fund deck, where its PDF is still made only when BOTH partners approve, and brand emails, where she approves every draft first and any with prices then go to both. Scooter never waits for her approval on the rest. This replaces 'only the partner who asked can approve'. Outreach to prospective LPs and brokerage people from Boss OS is not os@ work and still waits for her yes.",
+    "short": "West Peek (17 Dec 2026): the fund deck needs BOTH her and Scooter; anything going out for West Peek needs her OR Scooter's approval. Either partner approves anything sent to os@joinwestpeek.com; brand emails keep their structure (her first, priced ones then both). Boss OS is looser (auto-send-after-gates); its LP/brokerage emails still need her yes.",
+    "rule": "West Peek (her words 17 Dec 2026: \"westpeek fund deck (both have to approve) ; anything going out for west peek —needs either mine or scooter's approval (new rule. boss os i dont care as much, but for west peek os scooter wants me or him to look at anything going out)\"): the West Peek fund deck needs BOTH partners to approve, and its PDF is made only when both have; anything going out for West Peek needs the approval of her OR Scooter before it goes, because Scooter wants one of them to look at anything going out. One yes from either partner is enough, whoever asked: for plans, previews, going live, blocked cards and anything sent to os@joinwestpeek.com; Scooter never waits for her approval on these (this replaced \"only the partner who asked can approve\", 13 Dec 2026). Brand emails keep the structure she kept on 13 Dec 2026: she approves every draft first and any with prices then go to both. Boss OS is looser: its own posts and outreach follow auto-send-after-gates, and its emails to prospective LPs and brokerage people still wait for her yes. Today's code: partnerOwnership.ts lets either partner approve an os@ card; West Peek OS's TLC hands-off mode (off until she switches it on) would let sponsor emails and replies go on a policy's decision without either partner, which this rule does not allow; that clash is open.",
     "words": "going forward scooter should NEVER have to wait for me to approve anything and it can be either me OR him for all things to os@joinwestpeek (13 Dec 2026); fund deck still should need both of us!!!! that doesnt change (13 Dec 2026); u dont have to change the brand emails structure ---the way we had it is fine (13 Dec 2026)",
+    "history": [
+     "17 Dec 2026: new rule from her: anything going out for West Peek needs her or Scooter's approval; the fund deck still needs both; Boss OS is looser."
+    ],
     "enforce": [
       {
         "by": "code",
@@ -1068,10 +1131,7 @@
   {
    "id": "waiting-is-a-script",
    "checkpoint": "always",
-   "rule": "Waiting is a script's job; the coordinator never polls. Heavy work on GitHub, or the Mac 22:00-07:00 Central.",
-   "history": [
-    "passive-wait-ends-the-agent"
-   ],
+   "rule": "Waiting is a script's job; the coordinator never polls. Heavy work on GitHub, or the Mac 22:00-06:30 Central.",
    "enforce": [
     {
      "by": "code",
@@ -1081,16 +1141,21 @@
     {
      "by": "model"
     }
+   ],
+   "history": [
+    "passive-wait-ends-the-agent",
+    "17 Dec 2026: heavy hours set to 22:00-06:30, as ~/bin/mac-window's HEAVY class has them."
    ]
   },
   {
    "id": "best-method",
    "checkpoint": "always",
-   "rule": "Best method today: a model reads meaning; code handles structure and safety stops. Partner or owner words are read by the chief of staff's model, never a word list or regex. Replace, don't add. Cheapest capable model.",
-   "words": "\"dont publish anything yet\" should have been read by a chief of staff agent with your intelligence; we got rid of regex i thought (15 Dec 2026)",
+   "rule": "Best method today: contextual AI reading comes first: a model reads meaning in context, and word lists and regex are only a fallback for when no model can answer (her words 17 Dec 2026: \"regex code word lists —ist htat what you mean? it causes a lot of problems, it can be a fallback but first priority is to use intelligent contextual ai\"). Partner or owner words are read first by the chief of staff's model, never by a word list or regex while a model can answer. Code still handles structure and hard safety stops. Replace, don't add. Cheapest capable model. Today some gates still act on word matches first (the ask hook's keyword flags, the brief gate's AFTER_TALK stop): gaps to move behind a model, not the rule.",
+   "words": "\"dont publish anything yet\" should have been read by a chief of staff agent with your intelligence; we got rid of regex i thought (15 Dec 2026); regex code word lists —ist htat what you mean? it causes a lot of problems, it can be a fallback but first priority is to use intelligent contextual ai (17 Dec 2026)",
    "history": [
     "cheapest-capable-model",
-    "simplest-thing-that-works"
+    "simplest-thing-that-works",
+    "17 Dec 2026: her ruling: contextual AI first, word lists and regex only as a fallback."
    ],
    "enforce": [
     {
@@ -1113,13 +1178,15 @@
   {
    "id": "fix-without-asking",
    "checkpoint": "always",
-   "rule": "Anything found broken is fixed without asking, permanently (never documented as a known issue), then told to her; open items are decided, never handed back.",
+   "short": "Anything found broken, a diagnosis's findings included, is fixed without asking, permanently, then she gets one roundup summary of what was fixed. The exception to discussion-mode; money, her accounts and sign-ins still follow ask-first.",
+   "rule": "Anything found broken, what a diagnosis finds included, is fixed without asking, permanently (never documented as a known issue), and she then gets one roundup summary of what was fixed (her words 17 Dec 2026: \"diagnosis finds broken - A fix it without asking and give me a roundup summary of what was fixed\"); open items are decided, never handed back. This is the exception to discussion-mode: a fix to something broken never waits for her go; anything new still does. A fix that needs money, her accounts or sign-ins still follows ask-first.",
    "history": [
     "fix-anything-broken-without-asking",
     "fix-bugs-permanently-never-document-them",
     "fix-first-then-tell-her",
     "decide-and-fix-never-hand-back-open-items",
-    "nothing-waits-on-the-owner"
+    "nothing-waits-on-the-owner",
+    "17 Dec 2026: her ruling (choice A) on the clash with discussion-mode: a diagnosis's broken findings are fixed without asking, then one roundup."
    ],
    "enforce": [
     {
@@ -1148,14 +1215,22 @@
   {
    "id": "os-one-way",
    "checkpoint": "always",
-   "short": "Never move anything from Boss OS into West Peek OS: West Peek OS is the West Peek business only, Boss OS is hers; shared skills reach each OS only as plain methods from seq-bin's methods/ library.",
-   "rule": "Never move anything from Boss OS into West Peek OS (plan of 15 Dec 2026). West Peek OS holds only the West Peek business; Boss OS is her personal system. A skill both use lives once, as plain method text, in seq-bin's methods/ library, and each OS copies in only the methods it lists (skills/methods.json); nothing flows back out of either OS.",
-   "words": "Never move anything from Boss OS into West Peek OS. West Peek OS = West Peek business only; Boss OS = personal. (15 Dec 2026)",
+   "short": "Boss OS jobs, code and agents never move into West Peek OS. LP search runs in Boss OS. Once an LP signs on, that LP and their records belong to West Peek, and Boss OS stops working on them. Shared skills reach each OS only as plain methods from seq-bin's methods/ library.",
+   "rule": "Boss OS jobs, code and agents never move into West Peek OS. LP search runs in Boss OS. Once an LP signs on, that LP and their records belong to West Peek, and Boss OS stops working on them. (Her confirmed wording, 17 Dec 2026.) West Peek OS holds only the West Peek business; Boss OS is her personal system. A skill both use lives once, as plain method text, in seq-bin's methods/ library, and each OS copies in only the methods it lists (skills/methods.json); nothing flows back out of either OS. Today's code: methods-sync holds the one-way copy of skills; nothing hands a signed LP to West Peek or stops Boss OS's LP jobs at a commitment (Boss OS records committed_at only to keep a committed LP's name on private models), so the signed-LP part is judged, not enforced.",
+   "words": "LP search stays in boss os - once LPs sign on they go to westpeek (17 Dec 2026); confirmed wording: \"Boss OS jobs, code and agents never move into West Peek OS. LP search runs in Boss OS. Once an LP signs on, that LP and their records belong to West Peek, and Boss OS stops working on them.\" (17 Dec 2026). Before: Never move anything from Boss OS into West Peek OS. West Peek OS = West Peek business only; Boss OS = personal. (15 Dec 2026)",
    "enforce": [
     {
      "by": "code",
-     "file": "scripts/skills/methods-sync.mjs"
+     "where": "scripts/skills/methods-sync.mjs",
+     "marker": "ONE WAY ONLY"
+    },
+    {
+     "by": "model"
     }
+   ],
+   "history": [
+    "17 Dec 2026: the code link gained a where and a marker so rules:check reads it; methods-sync holds only the one-way copy of skills, the rest is judged.",
+    "17 Dec 2026: reworded to her confirmed text; replaces \"Never move anything from Boss OS into West Peek OS\"."
    ]
   },
   {
@@ -1252,8 +1327,25 @@
   {
    "id": "monthly-review",
    "checkpoint": "always",
-   "rule": "A monthly review on the 1st proposes keep, tighten, merge, move or cut for each rule, for her yes; a new rule replaces an old one.",
+   "rule": "A monthly review on the 1st proposes keep, tighten, merge, move or retire for each rule (retire-never-kill), for her yes; a new rule replaces an old one.",
    "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "retire-never-kill",
+   "checkpoint": "always",
+   "short": "Retire, never kill: a job, agent, page, feature or rule that stops is retired (paused or switched off, its code, data and history kept, able to come back), never deleted.",
+   "rule": "Retire, never kill. A job, agent, business, page, feature or rule that stops is retired: paused or switched off where its switch lives (the business map, the Schedule, the Scorecard's pause), with its code, data and history kept so it can come back; it is never deleted or killed. A Scorecard row is paused, never deleted, and only on her tap. Migrations keep their data (validate:migrations-keep-data).",
+   "words": "retire, never kill (16 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/validate/migrations-keep-their-data.mjs",
+     "marker": "A MIGRATION KEEPS ITS DATA"
+    },
     {
      "by": "model"
     }
@@ -1262,8 +1354,8 @@
   {
    "id": "mac-day",
    "checkpoint": "always",
-   "short": "Heavy jobs run on GitHub or the Mac 22:00-07:00 Central; nothing scheduled 07:00-10:00. West Peek OS has no quiet hours.",
-   "rule": "Heavy work runs on GitHub, not the 8 GB Mac; Mac day (Central): heavy jobs 22:00-07:00, no scheduled job 07:00-10:00. West Peek OS keeps no quiet hours: Porter, the chiefs and the tail on Scooter's mail run at any hour the Mac is on (her words 14 Dec 2026: \"west peek OS should not adhere to quiet hours for my mac\").",
+   "short": "Heavy jobs run on GitHub or the Mac 22:00-06:30 Central; nothing scheduled 07:00-10:00. West Peek OS has no quiet hours.",
+   "rule": "Heavy work runs on GitHub, not the 8 GB Mac; Mac day (Central): heavy jobs 22:00-06:30, no scheduled job 07:00-10:00. West Peek OS keeps no quiet hours: Porter, the chiefs and the tail on Scooter's mail run at any hour the Mac is on (her words 14 Dec 2026: \"west peek OS should not adhere to quiet hours for my mac\").",
    "enforce": [
     {
      "by": "code",
@@ -1271,6 +1363,9 @@
      "marker": "HEAVY",
      "optional": true
     }
+   ],
+   "history": [
+    "17 Dec 2026: heavy hours set to 22:00-06:30, as ~/bin/mac-window's HEAVY class has them."
    ]
   },
   {
@@ -1352,12 +1447,12 @@
    "checkpoint": "merge",
    "short": "Until 1 Jan 2027 no reviewer agents: I hand-read every PR diff and land it (land <pr> --owner=…), sensitive classes and protected paths included.",
    "rule": "Until 1 Jan 2027 no separate reviewer agents run; from 2 Jan 2027 a fresh reviewer agent reads each PR again, with the coordinator's hand review kept for heavy days (her words 12 Dec 2026: \"lets go back to a separate review after jan 1\"). Until then the coordinator reads every PR's diff by hand and lands it with land <pr> --owner=\"<her words>\", money, private-data, delete, store, launch, outreach and protected (.github/, noelle/) PRs included. The review class says what that hand read checks.",
+   "words": "all of the things here need to land on my bypass orders - no separate reviewers needed going forward, just hand review them yourself and land fast (10 Dec 2026); i want reviewer agents back after jan 1 (17 Dec 2026)",
    "enforce": [
     {
      "by": "model"
     }
-   ],
-   "words": "all of the things here need to land on my bypass orders - no separate reviewers needed going forward, just hand review them yourself and land fast (10 Dec 2026)"
+   ]
   },
   {
    "id": "no-code-for-small-rules",
@@ -1382,8 +1477,8 @@
   {
    "id": "post-by-api",
    "checkpoint": "always",
-   "short": "Social posts go out on their own: by API where a key exists, else an agent in her Chrome. Only Reddit is hers to post; never leave her another draft.",
-   "rule": "Social posts go out on their own: by API where a key exists (LinkedIn posts as the alias profile through the saved key), otherwise by an agent in her Chrome. Reddit is the only channel she posts by hand; a draft is never left for her to post anywhere else (her words 11 Dec 2026: \"i thought we had dev acct for linekdin? i thought reddit was the only thing i had todo manually\").",
+   "short": "Social posts are posted by the system, never left for her: by API where a key exists, else an agent in her Chrome, once auto-send-after-gates lets them go (first of each kind: her yes). Only Reddit is hers to post.",
+   "rule": "Social posts are posted by the system, never left for her: by API where a key exists (LinkedIn posts as the alias profile through the saved key), otherwise by an agent in her Chrome, once auto-send-after-gates lets them go (the first of each kind waits for her yes; later ones pass the expert panel, Legal included; West Peek posts need her or Scooter's yes). Reddit is the only channel she posts by hand; a draft is never left for her to post anywhere else (her words 11 Dec 2026: \"i thought we had dev acct for linekdin? i thought reddit was the only thing i had todo manually\").",
    "enforce": [
     {
      "by": "model"
@@ -1457,14 +1552,22 @@
    "enforce": [
     {
      "by": "code",
-     "file": "scripts/ops/repo-change.mjs"
+     "where": "scripts/ops/repo-change.mjs",
+     "marker": "REPAIR_CADENCE_WAIT"
     },
     {
      "by": "code",
-     "file": "scripts/ops/search-readiness-fix.sh"
+     "where": "scripts/ops/search-readiness-fix.sh",
+     "marker": "MAX_ROUNDS=\"${SR_MAX_ROUNDS:-1}\""
+    },
+    {
+     "by": "model"
     }
    ],
-   "history": ["13 Dec 2026: frozen weekly cadence after Antigravity (60% in 21h) and Codex (100% in 38.5h) quota audits."]
+   "history": [
+    "13 Dec 2026: frozen weekly cadence after Antigravity (60% in 21h) and Codex (100% in 38.5h) quota audits.",
+    "17 Dec 2026: the code links gained a where and a marker so rules:check reads them; the Ahrefs, lessons-adopt and Carbon parts are judged."
+   ]
   }
  ],
  "homes": {

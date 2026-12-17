@@ -21,8 +21,8 @@
  *     the email then carries a one-tap restart;
  *   - no number (unreadable, or stuck 3 weeks) opens ONE repair job for the team (fix-first).
  *
- * Runs on her Mac, daily 06:10 Central (launchd com.seq.boss-scorecard, through the vault, because
- * every key lives there). Mondays it judges (or the first later day when that Monday was missed:
+ * Runs daily at 05:50 Central on the private container runner (workers/jobs-runner, event
+ * container-scorecard, its keys passed as runner secrets; launchd com.seq.boss-scorecard retired 14 Dec 2026). Mondays it judges (or the first later day when that Monday was missed:
  * judgeReason); other days it switches back on the workflows of a row she restarted with the one-tap
  * link, and sounds the OUTCOME ALARMS (owner, 19 Nov 2026; every row from 5 Dec 2026): every judged row is
  * read again; an "On track" row now past its floor, or a row newly not read, is a line in that morning's

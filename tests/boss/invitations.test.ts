@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
 import { runInvitations, setInviteModel } from "../../src/worker/boss/invitations/run";
-import { switchSimoneAccount } from "../../src/worker/boss/agents/simoneAccounts";
+import { enableSickDay, switchSimoneAccount } from "../../src/worker/boss/agents/simoneAccounts";
 import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
 import { addDays, centralDay, inviteInboxes } from "../../src/shared/boss/invitations/invitations.mjs";
 import { HOME_TZ, instantAt } from "../../src/shared/boss/ownerTime.mjs";
@@ -108,6 +108,10 @@ beforeEach(async () => {
   (env as any).GSC_SERVICE_ACCOUNT_JSON = JSON.stringify({ client_email: "bot@example.iam.gserviceaccount.com", private_key: await pem() });
   setInviteModel(async () => ({ invitation: true, title: "Dinner at Dana's", date: "2026-11-21", time: "19:00", where: "Dana's house", asks_answer: true }));
   Date.now = () => NOW;
+  // West Peek Ventures mail is read only while her direct, time-limited OK runs (her choice B, 17 Dec 2026).
+  // The cases below read it, so each starts with her OK running; the choice-B tests take it away.
+  await env.DB.prepare("DELETE FROM settings WHERE key = ?").bind("simone_google:until:" + HER).run();
+  await enableSickDay(env as any, { address: HER, until: NOW + 3 * DAY }, NOW);
 });
 // The Google key is cleared after each test: the Boss suites share one runtime, and a key left on `env`
 // changed buyerOutreach's "no Google key" case when the shards were re-cut (27 Nov 2026).
@@ -234,11 +238,63 @@ describe("the morning pass", () => {
     expect(s.lines.join(" ")).toMatch(/did not look for invitations in West Peek calendar, West Peek inbox: you switched them Off on her accounts page/);
   });
 
-  it("by default every inbox, the Spry one included, is read: no sick-day email is needed", async () => {
+  it("with her OK running, every inbox, the Spry one included, is read", async () => {
     const g = fakeGoogle(); setCommandFetch(g.f);
     const r = await runInvitations(env as any, NOW, g.f);
     expect(Object.keys(r.read).sort()).toEqual(inviteInboxes().map((b) => b.address).sort());
+    expect(r.leftAlone).toEqual([]);
     expect((await section()).lines).toEqual([]);
+  });
+});
+
+/*
+ * Her rulings of 17 Dec 2026: "spry ventures - A" (the Spry Ventures inbox is read for invitations) and
+ * "westpeek ventures - B" (Simone leaves the West Peek Ventures inbox alone unless she gives a direct,
+ * time-limited OK). Her calendar is not an inbox and stays on.
+ */
+describe("choice A and B (17 Dec 2026): Spry Ventures is read; West Peek Ventures mail waits for her OK", () => {
+  const spry = () => inviteInboxes().find((b) => b.label === "your Spry Ventures inbox")!.address;
+  // Gmail is read as users/me under a token signed for one inbox, so the inbox is the token's `sub`.
+  const mailCallsFor = (calls: { url: string; body: string }[], address: string) => calls.filter((c) => {
+    if (!c.url.includes("oauth2.googleapis.com/token")) return false;
+    const part = new URLSearchParams(c.body).get("assertion")?.split(".")[1];
+    if (!part) return false;
+    const b64std = part.replace(/-/g, "+").replace(/_/g, "/");
+    const claims = JSON.parse(atob(b64std + "===".slice((b64std.length + 3) % 4)));
+    return claims.sub === address && /gmail\.readonly/.test(String(claims.scope));
+  });
+  const calendarLists = (calls: { method: string; url: string }[]) =>
+    calls.filter((c) => c.method === "GET" && c.url.includes("/calendar/v3/") && !c.url.includes("iCalUID"));
+
+  it("with no OK, West Peek Ventures mail is never listed or read, its calendar still is, and nothing fails", async () => {
+    await env.DB.prepare("DELETE FROM settings WHERE key = ?").bind("simone_google:until:" + HER).run();
+    const g = fakeGoogle(); setCommandFetch(g.f);
+    const r = await runInvitations(env as any, NOW, g.f);
+    expect(r.leftAlone).toEqual([HER]);
+    expect(r.read[HER]).toBeUndefined();
+    expect(mailCallsFor(g.calls, HER)).toEqual([]);
+    expect(calendarLists(g.calls)).toHaveLength(inviteInboxes().filter((b) => b.writable).length);
+    expect(r.read[spry()]).toBeGreaterThan(0);
+    expect(r.unread).toEqual([]);
+    expect((await section()).lines).toEqual([]);
+  });
+
+  it("an OK that has run out is no OK", async () => {
+    await env.DB.prepare("DELETE FROM settings WHERE key = ?").bind("simone_google:until:" + HER).run();
+    await enableSickDay(env as any, { address: HER, until: NOW - 1 }, NOW - 3 * DAY);
+    const g = fakeGoogle(); setCommandFetch(g.f);
+    const r = await runInvitations(env as any, NOW, g.f);
+    expect(r.leftAlone).toEqual([HER]);
+    expect(mailCallsFor(g.calls, HER)).toEqual([]);
+  });
+
+  it("while her OK runs, West Peek Ventures mail is read", async () => {
+    const g = fakeGoogle(); setCommandFetch(g.f);
+    const r = await runInvitations(env as any, NOW, g.f);
+    expect(r.leftAlone).toEqual([]);
+    expect(r.read[HER]).toBeGreaterThan(0);
+    expect(mailCallsFor(g.calls, HER).length).toBeGreaterThan(0);
+    expect(r.read[spry()]).toBeGreaterThan(0);
   });
 });
 
