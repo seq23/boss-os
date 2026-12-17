@@ -38,6 +38,7 @@
 import { fileURLToPath } from "node:url";
 import { SCORE_STALE_DAYS } from "../../src/shared/boss/agents/measured.mjs";
 import { reviewerScore } from "../../src/shared/boss/scorecard/review.mjs";
+import { addDays as addDay, centralDay } from "../../src/shared/boss/scorecard/scorecard.mjs";
 
 export const SECTION = "weekly_learn";
 export const TITLE = "🔁 Simone's weekly learn";
@@ -176,8 +177,8 @@ export function learnLines({ duties = null, dutiesError = null, bets = null, bet
  * the pause review's record once it has 10 decisions. Pure.
  */
 export function scorecardLines(state, now = Date.now()) {
-  const today = new Date(now).toISOString().slice(0, 10);
-  const since = new Date(now - 7 * DAY).toISOString().slice(0, 10);
+  const today = centralDay(now);
+  const since = addDay(today, -7);
   const lessons = Object.values(state?.rows ?? {}).flatMap((r) => r?.record?.lessons ?? []).filter((l) => l?.on && l.on >= since);
   const lines = [lessons.length
     ? `Scorecard lessons: ${lessons.slice(0, MAX_EACH).map((l) => `${l.channelLabel ?? l.channel}, version B ${l.worked ? "worked" : "did not lift it"}${l.attributable === false ? " (more than one change, so the cause is not known)" : ""}`).join("; ")}${lessons.length > MAX_EACH ? `, and ${lessons.length - MAX_EACH} more` : ""}.`

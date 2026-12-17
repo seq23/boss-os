@@ -241,7 +241,7 @@ export async function versionBWork(api, results, rows, { liveSeats, bDays = 30, 
           await api.post("/tasks", versionBTask(row, bOwner(row, liveSeats), bDays));
           out.push(`version B asked for ${r.id}`);
         } else if (a.kind === "makeVersionB") out.push(`version B for ${r.id} is hers: no task`);
-        if (a.kind === "bLate") {
+        if (a.kind === "bLate" && !row.versionB.hers) {
           const e = await fix(api, { title: `Scorecard: version B for ${row.initiative} is not live after ${B_LATE_DAYS} days`, prompt: `scorecard row ${r.id} asked for version B on ${r.record?.bAskedOn} and nothing confirmed it live. Make it live and confirm it (versionB.liveOn in the manifest, or scorecard:monday --b-live), or say why it cannot be made. Version B: ${row.versionB.text}` });
           out.push(e ? `NAMED STOP [REPAIR_NOT_OPENED] ${e}` : `version B late for ${r.id}: repair opened`);
         }

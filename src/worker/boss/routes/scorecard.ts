@@ -239,6 +239,7 @@ scorecardRoutes.post("/b-live", async (c) => {
   if (!st || !row || !def) throw badRequest("No such scorecard row");
   const rec = row.record;
   if (row.state !== "Making version B" || !rec.bAskedOn) throw badRequest("That row is not making a version B", "Only a version B the Scorecard asked for is confirmed here.");
+  if (rec.bLiveOn && rec.bLiveOn >= rec.bAskedOn) throw badRequest("Version B is already confirmed live", `It went live on ${rec.bLiveOn}; its clock started that day and is not restarted.`);
   const how = clean(body!.how, 300);
   if (how.length < 8) throw badRequest("Say what was changed", "Send { id, how } with what version B changed, in a sentence.");
   if (def.versionB?.hers && !(body!.approvedBy === "owner" && clean(body!.approval, 200).length >= 4)) throw badRequest("This version B is hers to approve", "It changes a price, a free limit, a paid service or who is contacted: confirm it only with approvedBy \"owner\" and where she said yes.");

@@ -99,7 +99,8 @@ describe("the version B task", () => {
     const hers = { ...ROW, id: "h", versionB: { text: "Write to the district list too.", hers: "contacts" } };
     const herMiss = judge({ row: hers, record: null, reading: { first: { raw: 4 }, real: { raw: 0 } }, today: "2026-12-01", channels: CHANNELS });
     const late = { id: "t", record: { bAskedOn: "2026-12-01" }, actions: [{ kind: "bLate" }] };
-    const out = await versionBWork(api, [mine, herMiss, late], [ROW, hers], { liveSeats: new Set(["emp_relationship"]), fix });
+    const herLate = { id: "h", record: { bAskedOn: "2026-12-01" }, actions: [{ kind: "bLate" }] };
+    const out = await versionBWork(api, [mine, herMiss, late, herLate], [ROW, hers], { liveSeats: new Set(["emp_relationship"]), fix });
     expect(posts.map(([p, b]) => [p, b.input.scorecard_row])).toEqual([["/tasks", "t"]]);
     expect(fixes).toHaveLength(1);
     expect(fixes[0].title).toMatch(/not live after 14 days/);
@@ -135,6 +136,15 @@ describe("the checked review", () => {
     expect(checkReview(JSON.stringify({ ...GOOD, skeptic: "" }), facts).ok).toBe(false);
     expect(checkReview(JSON.stringify({ ...GOOD, recommendation: "delete" }), facts).ok).toBe(false);
     expect(checkReview("not json", facts).ok).toBe(false);
+    // A day count or a month number is never allowed just because a date in the facts has those digits.
+    expect(checkReview(JSON.stringify({ ...GOOD, keepCost: "It costs 14 hours a week." }), facts)).toMatchObject({ ok: false, problems: ["numbers not in the facts: 14"] });
+    expect(checkReview(JSON.stringify({ ...GOOD, cause: "It changed on 2026-11-14." }), facts)).toMatchObject({ ok: false, problems: ["dates not in the facts: 2026-11-14"] });
+  });
+
+  it("a date copied whole from the facts passes and reaches her in plain words", () => {
+    const r = checkReview(JSON.stringify({ ...GOOD, cause: "Version B went live on 2026-10-01." }), facts);
+    expect(r.ok).toBe(true);
+    expect((r as any).review.cause).not.toMatch(/2026-10-01/);
   });
 
   it("the Monday run stores a checked review, and after two failed tries records the failure and opens a repair", async () => {
@@ -184,6 +194,7 @@ describe("the review is scored", () => {
     expect(reviewerScore({ a: row(kept, recovered) }, "2026-12-01")).toMatchObject({ checkable: 10, right: 10, agreed: 10, ready: true });
     expect(reviewerScore({ a: row(kept, [{ week: "2026-11-02", state: "Pause proposed" }]) }, "2026-12-01").right).toBe(0);
     expect(reviewerScore({ a: row(kept, recovered) }, "2026-10-30").checkable).toBe(0); // not yet 60 days on
+    expect(reviewerScore({ a: row(kept, []) }, "2026-12-01").checkable).toBe(0); // no reading since: not yet known
   });
 
   it("a decision with no review behind it is not counted", () => {

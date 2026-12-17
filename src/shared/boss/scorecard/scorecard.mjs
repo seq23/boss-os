@@ -410,7 +410,8 @@ export function judge({ row, record, reading, today, defaults = {}, channels = n
   // made (every row's switch is "record"). Its B is asked again, not judged, and a pause proposed on it is
   // withdrawn; a pause she already approved or that already happened stays as it is.
   if ((record?.v ?? 1) < 2) {
-    if (rec.bOn && !rec.pauseApprovedOn && !rec.pausedOn) Object.assign(rec, { bAskedOn: rec.bOn, bOn: null, pauseProposedOn: null });
+    // Nobody was ever asked, so the ask starts now: the next miss asks the row's owner (or her) for version B.
+    if (rec.bOn && !rec.pauseApprovedOn && !rec.pausedOn) Object.assign(rec, { bAskedOn: null, bOn: null, bLateOn: null, pauseProposedOn: null });
     rec.v = 2;
   }
   if (!rec.start) {
@@ -489,7 +490,8 @@ export function judge({ row, record, reading, today, defaults = {}, channels = n
           // Version B is asked but not live: nothing is judged against a B that never ran.
           state = "Making version B"; next = mondayOnOrAfter(addDays(today, 1));
           const late = daysBetween(rec.bAskedOn, today) >= B_LATE_DAYS;
-          if (late && !rec.bLateOn) { rec.bLateOn = today; actions.push({ kind: "bLate" }); }
+          // Her version B is never sent to repairs: it waits on her yes, and her email names it every week.
+          if (late && !rec.bLateOn && !row.versionB.hers) { rec.bLateOn = today; actions.push({ kind: "bLate" }); }
           note = row.versionB.hers
             ? `${vs}. Version B would change ${HERS_WORDS[row.versionB.hers]}, so it waits on your yes; it was put to you on ${shortDate(rec.bAskedOn)}.`
             : `${vs}. Version B was asked of its owner on ${shortDate(rec.bAskedOn)}${late ? ` and is not live after ${B_LATE_DAYS} days, so it went to repairs` : ""}; its ${bDays} days start the day it is live.`;
@@ -548,7 +550,8 @@ export function needsLook(results, today) {
  */
 export function emailSection(results, rows, { today, links }) {
   const byId = new Map(rows.map((r) => [r.id, r]));
-  const look = needsLook(results, today);
+  // Her own version B waits on her yes, so it is named every week until she answers, not only the week it was asked.
+  const look = [...needsLook(results, today), ...results.filter((r) => r.state === "Making version B" && byId.get(r.id)?.versionB?.hers && !needsLook([r], today).length)];
   const onTrack = results.filter((r) => r.state === "On track").length;
   const early = results.filter((r) => r.state === "Too early").length;
   const trying = results.filter((r) => r.state === "Trying version B" && !look.includes(r)).length;

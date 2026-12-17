@@ -17,7 +17,7 @@
  * decisions weekly learn reports how often she agreed and how often the review proved right.
  * Pure: no I/O here. The Mac runs the model (scripts/ops/scorecard-monday.mjs, kind 2 of the model plan).
  */
-import { addDays, channelOf, countRangeTop, daysBetween, floorDate, floorWords, valueWords } from "./scorecard.mjs";
+import { addDays, channelOf, countRangeTop, daysBetween, floorDate, floorWords, shortDate, valueWords } from "./scorecard.mjs";
 
 export const REVIEW_SCHEMA = Object.freeze({
   type: "object",
@@ -81,13 +81,16 @@ export function reviewInstruction(row, channels = null) {
     "Write the skeptic's case first: the strongest reason this miss is not what it looks like (measurement, too little time, a cause outside the work).",
     `Then answer each check in your head and give the most likely cause: ${(ch.checks ?? []).join(" ")}`,
     "Then recommend pause or keep, and say in one plain sentence each what keeping it costs her and what pausing it loses.",
-    "Use ONLY numbers and dates that appear in FACTS. Write no other number. Never name a person, a company, an address or a link.",
+    "Use ONLY numbers and dates that appear in FACTS. Write each date exactly as FACTS has it (2026-12-01), never as a month name. Write no other number. Never name a person, a company, an address or a link.",
     `Keep each field under ${MAX_CHARS} characters, in plain words, with no dashes. Answer as JSON only.`,
   ].join("\n");
 }
 
 /** Every number written in a text, as written ("12", "3.5", "2026"); a date's parts count as numbers too. */
-export const numbersIn = (text) => (String(text ?? "").match(/\d+(?:\.\d+)?/g) ?? []).map((n) => String(Number(n)));
+// A date is one token, copied whole from the facts; its parts never make a day count or a month number allowed.
+const DATE = /\d{4}-\d\d-\d\d/g;
+export const datesIn = (text) => String(text ?? "").match(DATE) ?? [];
+export const numbersIn = (text) => (String(text ?? "").replace(DATE, " ").match(/\d+(?:\.\d+)?/g) ?? []).map((n) => String(Number(n)));
 
 /**
  * Check a model answer against its facts: the shape, the recommendation, no address or link, and every number
@@ -108,8 +111,13 @@ export function checkReview(text, facts) {
   const allowed = new Set(numbersIn(JSON.stringify(facts)));
   const invented = [...new Set(numbersIn(words).filter((n) => !allowed.has(n)))];
   if (invented.length) problems.push(`numbers not in the facts: ${invented.slice(0, 5).join(", ")}`);
+  const dates = new Set(datesIn(JSON.stringify(facts)));
+  const badDates = [...new Set(datesIn(words).filter((d) => !dates.has(d)))];
+  if (badDates.length) problems.push(`dates not in the facts: ${badDates.slice(0, 5).join(", ")}`);
   if (problems.length) return { ok: false, problems };
-  return { ok: true, review: Object.fromEntries([...FIELDS, "recommendation"].map((f) => [f, String(j[f]).trim()])) };
+  // Checked dates are shown to her in plain words.
+  const plain = (t) => String(t).trim().replace(DATE, (d) => shortDate(d));
+  return { ok: true, review: Object.fromEntries([...FIELDS.map((f) => [f, plain(j[f])]), ["recommendation", j.recommendation]]) };
 }
 
 /**
@@ -123,7 +131,8 @@ export function reviewerScore(rows, today, min = 10) {
   const withReview = all.filter((d) => d.recommended === "pause" || d.recommended === "keep");
   const agreed = withReview.filter((d) => d.recommended === d.chose).length;
   const saidPause = withReview.filter((d) => d.recommended === "pause").length;
-  const checkable = withReview.filter((d) => d.chose === "keep" && d.checkOn && d.checkOn <= today);
+  // Checked only once a reading exists on or after the check date: no reading yet is not a miss.
+  const checkable = withReview.filter((d) => d.chose === "keep" && d.checkOn && d.checkOn <= today && d.history.some((h) => h.week >= d.checkOn));
   const right = checkable.filter((d) => {
     const at = d.history.find((h) => h.week >= d.checkOn);
     const recovered = at?.state === "On track";

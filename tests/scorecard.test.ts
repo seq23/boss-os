@@ -160,11 +160,24 @@ describe("the states", () => {
     expect(capped.record.lessons.at(-1).text).toBeTruthy();
   });
 
-  it("a record written before version B needed confirming is read the new way: asked, not live", () => {
-    const old = { start: "2026-11-01", bOn: "2026-12-01", missed: "first", history: [] };
+  it("a record written before version B needed confirming asks for version B now, however old its start", () => {
+    const old = { start: "2026-11-01", bOn: "2026-11-02", missed: "first", pauseProposedOn: "2026-12-02", history: [] };
     const j = judge({ row: ROW, record: old, reading: R(5, 0), today: "2026-12-08" });
     expect(j.state).toBe("Making version B");
-    expect(j.record).toMatchObject({ v: 2, bAskedOn: "2026-12-01", bOn: null });
+    expect(j.actions.map((a: any) => a.kind)).toEqual(["makeVersionB"]); // asked, never sent straight to repairs
+    expect(j.record).toMatchObject({ v: 2, bAskedOn: "2026-12-08", bOn: null, pauseProposedOn: null });
+    const approved = judge({ row: ROW, record: { ...old, pauseApprovedOn: "2026-12-03" }, reading: R(5, 0), today: "2026-12-08" });
+    expect(approved.state).toBe("Pause proposed"); // her approval stands
+  });
+
+  it("her own version B is never sent to repairs, and her email names it every week until she answers", () => {
+    const hers = { ...ROW, versionB: { ...ROW.versionB, hers: "contacts" } };
+    const asked = judge({ row: hers, record: null, reading: R(4, 0), today: "2026-12-01" });
+    const later = judge({ row: hers, record: asked.record, reading: R(4, 0), today: "2026-12-22" });
+    expect(later.actions).toEqual([]);
+    expect(later.record.bLateOn).toBeNull();
+    const links = () => ({ open: "https://boss.example/?tab=scorecard" });
+    expect(JSON.stringify(emailSection([later], [hers], { today: "2026-12-22", links }).lines)).toMatch(/Your call · Test feed/);
   });
 
   it("a row West Peek OS runs is only recorded: never a version B, never a pause", () => {

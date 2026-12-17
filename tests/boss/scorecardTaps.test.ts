@@ -191,6 +191,8 @@ describe("version B is live only when confirmed", () => {
     const s = await state();
     expect(s.rows["spry-pinterest"]).toMatchObject({ state: "Trying version B", next: addDays(today, 30) });
     expect(s.rows["spry-pinterest"].record).toMatchObject({ bLiveOn: today, bOn: today });
+    await setRows({ "spry-pinterest": { state: "Making version B", record: { ...s.rows["spry-pinterest"].record, bOn: null } } }); // a Mac run that read before
+    expect((await apiJson("/api/scorecard/b-live", { method: "POST", body: { id: "spry-pinterest", how: "Switched the pins again, later." } })).status).toBe(400); // the clock is never restarted
   });
 
   it("a version B that changes who is contacted is confirmed only with her yes", async () => {
