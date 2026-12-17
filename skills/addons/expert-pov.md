@@ -12,7 +12,6 @@ These are the Boss OS specifics for this method's cards: the lines that named Bo
 - The bar: $0 budget while pre-revenue.
 - Red flag example: A Player Mode on Pinterest (5 Dec 2026).
 - 5 Dec 2026: A Player Mode (founders, executive coaching) was listed with Pinterest as a growth channel because a Pinterest job already ran for it. Her words: "why the fuck would u promote a player mode on pinterest only?"
-- 4 Dec 2026: a $397/month plan suggested to a pre-revenue startup.
 
 ### From cards/legal-ip.md
 9. Fund I is never offered publicly; no issuer named (SEC).

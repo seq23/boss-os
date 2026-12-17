@@ -9,4 +9,4 @@ These are the Boss OS specifics for this method: where the map, the vault and th
 - **AI answer misses (v1.14.0, 22 Nov 2026, README "AI answer misses"):** each run reads Boss OS `GET /api/boss/growth/ai-misses?host=<bare host>` with `BOSS_OPEN_LOOPS_TOKEN` (already in the caller's `secrets:`; passed to the run step only).
 - One action per miss id per Boss OS week (`ai-misses.json`).
 - Week report `ai_misses` block; run line `ai_misses=could_not_tell` = token not passed, Boss OS down or the read was `not_read` (never "no misses").
-- Free model lane 3, as written before: | 3 | Workers AI `@cf/google/gemma-4-26b-a4b-it` (thinking off) | engine's own 600 neurons/day; stops if the account passes 9,000 of its free 10,000 (studios hold 8,500); **fails closed** if usage can't be read |
+- In Boss OS, the "some sites" that hold Workers AI lane 3 at 8,500 neurons are the studios.
