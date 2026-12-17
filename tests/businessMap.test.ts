@@ -61,9 +61,9 @@ describe("the map covers everything that reads it", () => {
     expect(pausedBy("scorecard", "fund-lp-drip")).toBeNull();
   });
 
-  it("holds her 4 Dec rulings: brokerage paused to The Table (11 Dec), KET parked, Noelle off with no date (she launches her when she is ready, 11 Dec), security off", () => {
-    expect(findEntry("brokerage")).toMatchObject({ status: "paused", until: "2026-12-11" });
-    expect(findEntry("brokerage")!.trigger).toMatch(/The Table/);
+  it("holds her rulings: brokerage paused until after the first Friday in January (16 Dec), KET parked, Noelle off with no date (she launches her when she is ready, 11 Dec), security off", () => {
+    expect(findEntry("brokerage")).toMatchObject({ status: "paused", until: "2027-01-04" });
+    expect(findEntry("brokerage")!.trigger).toMatch(/after the first fri in Jan/); // her words 16 Dec 2026
     expect(findEntry("8Raise")!.key).toBe("brokerage");
     expect(findEntry("ket")).toMatchObject({ status: "parked", until: "2026-12-11" });
     expect(findEntry("noelle")).toMatchObject({ status: "off", until: null }); // her words 11 Dec 2026: "then i can just launch her when im ready"
@@ -97,15 +97,17 @@ describe("the readers take the map's word, with nothing hard-coded beside it", (
 
   it("morning email: The Table puts the map's question in Decide on its day, no other day does, and Noelle never nags (no date)", () => {
     const table = mapLinesFor("2026-12-11").map((l) => l.key);
-    expect(table).toEqual(expect.arrayContaining(["brokerage", "ket"])); // 11 Dec 2026 is a Friday
+    expect(table).toEqual(expect.arrayContaining(["ket"])); // 11 Dec 2026 is a Friday
+    expect(table).not.toContain("brokerage"); // her 16 Dec ruling moved brokerage to after the first Friday in January
     expect(table).not.toContain("noelle");
     expect(mapLinesFor("2026-12-10")).toEqual([]);
     expect(mapLinesFor("2026-12-04").map((l) => l.key)).toEqual([]); // her 5 Dec ruling: no Friday ask; Noelle launches 11 Dec
-    expect(mapLinesFor("2026-12-14").map((l) => l.key)).toEqual(expect.arrayContaining(["brokerage", "ket"]));
-    expect(mapLinesFor("2026-12-14").find((l) => l.key === "brokerage")!.text).toMatch(/since Fri 11 Dec 2026/);
+    expect(mapLinesFor("2026-12-14").map((l) => l.key)).toEqual(expect.arrayContaining(["ket"]));
+    expect(mapLinesFor("2027-01-04").map((l) => l.key)).toEqual(expect.arrayContaining(["brokerage"]));
+    expect(mapLinesFor("2027-01-05").find((l) => l.key === "brokerage")!.text).toMatch(/since Mon 4 Jan 2027/);
     const base = { tasks: [], approvals: [], repoChanges: [], morning: {}, waiting: [], carried: [], settings: [] };
-    const day = buildDay({ ...base, mapLines: mapLinesFor("2026-12-11") }, Date.parse("2026-12-11T12:00:00Z"));
-    expect(JSON.stringify(day)).toContain("is the day to decide: The Table");
+    const day = buildDay({ ...base, mapLines: mapLinesFor("2027-01-04") }, Date.parse("2027-01-04T12:00:00Z"));
+    expect(JSON.stringify(day)).toContain("is the day to decide: she restarts it");
     const quiet = buildDay({ ...base, mapLines: mapLinesFor("2026-12-10") }, Date.parse("2026-12-10T12:00:00Z"));
     expect(JSON.stringify(quiet)).not.toContain("is the day to decide");
   });
@@ -119,7 +121,7 @@ describe("the readers take the map's word, with nothing hard-coded beside it", (
   });
 
   it("Schedule page: each job names its business's map status; the not-live list holds every paused thing", () => {
-    expect(businessWords("brokerage")).toMatch(/^Brokerage · paused until Fri 11 Dec 2026 — The Table/);
+    expect(businessWords("brokerage")).toMatch(/^Brokerage · paused until Mon 4 Jan 2027 — she restarts it/);
     expect(businessWords("personal")).toBe("Personal & Boss OS");
     expect(businessWords("nobody")).toMatch(/not on the business map/);
     const lines = notLiveLines().join("\n");
