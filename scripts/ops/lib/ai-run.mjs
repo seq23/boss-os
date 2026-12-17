@@ -4,7 +4,8 @@
  *
  * `runAs(key, …)` reads the job's role from `src/shared/boss/aiRoles.mjs` and runs
  *   ~/bin/ai-run --role worker|brain [--cwd DIR] [--network] [--out FILE] -- "<prompt>"
- * (worker → codex exec on her ChatGPT plan; brain → claude -p). Nothing here picks an engine itself.
+ * (worker → chains.json kind 2, brain → kind 1; both start on Claude's plan seat, Codex after it). Nothing
+ * here picks an engine itself.
  *
  * A CODEX LIMIT IS A NOTE THAT WAITS, NEVER A CLAUDE FALLBACK. ai-run exits 75 with
  * `NAMED STOP [CODEX_LIMIT] resets <time>`; the result carries `codexLimit: { resets }` and the caller

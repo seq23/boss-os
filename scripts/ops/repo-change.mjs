@@ -427,8 +427,9 @@ export function lastJsonObject(text) {
 /**
  * ONE PHASE, ON THE ENGINE ITS ROLE NAMES (owner, 3 Nov 2026). The role is read from
  * src/shared/boss/aiRoles.mjs (`repo_change.<phase>`), never decided here:
- *   worker (build)        → `ai-run --role worker` (Codex on her ChatGPT plan). A Codex limit comes back
- *                           as `codexLimit` and the phase WAITS for the reset; Claude is never called.
+ *   worker (build)        → `ai-run --role worker`: chains.json kind 2, Claude's plan seat first, then
+ *                           Codex on her ChatGPT plan and the rest of that order. A run that ends on a
+ *                           Codex limit comes back as `codexLimit` and the phase WAITS for the reset.
  *   brain (plan, land)    → Claude Code with the phase's named model and turn cap (`runClaude`).
  * `deps` is injected by the test (tests/aiRolesRunner.test.ts).
  */
