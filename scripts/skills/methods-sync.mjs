@@ -14,6 +14,8 @@
  *   skills/addons/_all.md      this repo's add-on, put under every method it copies (its facts and its boundary)
  *   skills/addons/<name>.md    an extra add-on for one method (optional)
  *   .claude/skills/<name>/     the output: the method's files, its SKILL.md carrying the add-on at the end
+ *   .github/pull_request_template.md   a byte copy of the library's pr-body-template.md (the five PR lines and
+ *                              every line land asks for), recorded in methods.json "template" (17 Dec 2026)
  *
  *   node scripts/skills/methods-sync.mjs --update [--ref <sha>]   copy from seq-bin main (or <sha>); rewrites the
  *        output and methods.json. METHODS_SOURCE=<a seq-bin checkout> (on the Mac: ~/bin) reads that instead of
@@ -38,6 +40,9 @@ const LIBRARY = "seq23/seq-bin";
 const LIB_PATH = "methods";
 const MARK_TOP = "<!-- methods-sync: copied from the shared methods library";
 const MARK_ADDON = "<!-- methods-sync: this repo's add-on starts here (skills/addons/). Everything above is the shared method. -->";
+// The PR template: one file at the library's root, copied byte for byte (no add-on), checked like a method file.
+const TEMPLATE_FROM = "pr-body-template.md";
+const TEMPLATE_TO = ".github/pull_request_template.md";
 
 const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
@@ -143,6 +148,11 @@ export function check(root) {
   for (const name of fs.existsSync(out) ? fs.readdirSync(out) : []) {
     if (!config.copied[name] && isGenerated(path.join(out, name))) problems.push(`${name}: a copied method nobody listed in skills/methods.json`);
   }
+  if (config.template) {
+    const p = path.join(root, config.template.to);
+    if (!fs.existsSync(p)) problems.push(`${config.template.to}: missing (run --update)`);
+    else if (sha(fs.readFileSync(p, "utf8")) !== config.template.sha256) problems.push(`${config.template.to}: differs from the library's ${config.template.from} (edited by hand? change it in seq-bin)`);
+  }
   const copied = Object.keys(config.copied).length;
   if (copied === 0) return { stop: "NAMED STOP [NO_METHODS] no method copied: 0 checked is never a pass", waiting };
   return { problems, copied, waiting };
@@ -166,6 +176,7 @@ function fetchLibrary(ref) {
     const res = git(...s);
     if (res.status !== 0) { fs.rmSync(tmp, { recursive: true, force: true }); throw new Error(`git ${s[0]} failed: ${res.stderr.trim()}`); }
   }
+  git("checkout", "-q", "FETCH_HEAD", "--", TEMPLATE_FROM); // optional: a library without the template copies none
   const head = git("rev-parse", "FETCH_HEAD").stdout.trim();
   return { dir: tmp, ref: head, cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }) };
 }
@@ -204,7 +215,15 @@ export function update(root, { ref } = {}) {
     for (const name of fs.existsSync(out) ? fs.readdirSync(out) : []) {
       if (!copied[name] && isGenerated(path.join(out, name))) { fs.rmSync(path.join(out, name), { recursive: true, force: true }); removed.push(name); }
     }
-    const next = { ...config, ref: lib.ref, copied };
+    let template = config.template;
+    const tplSrc = path.join(lib.dir, TEMPLATE_FROM);
+    if (fs.existsSync(tplSrc)) {
+      const text = fs.readFileSync(tplSrc, "utf8");
+      fs.mkdirSync(path.dirname(path.join(root, TEMPLATE_TO)), { recursive: true });
+      fs.writeFileSync(path.join(root, TEMPLATE_TO), text);
+      template = { from: TEMPLATE_FROM, to: TEMPLATE_TO, ref: lib.ref, sha256: sha(text) };
+    }
+    const next = { ...config, ref: lib.ref, copied, ...(template ? { template } : {}) };
     fs.writeFileSync(paths(root).config, `${JSON.stringify(next, null, 2)}\n`);
     return { ref: lib.ref, copied: Object.keys(copied), waiting, removed };
   } finally {
@@ -262,6 +281,17 @@ function selfTest() {
   ok(codes().some((x) => x.includes("stray: a copied method nobody listed")), "a copied method nobody listed is caught");
   fs.rmSync(path.join(repo, ".claude", "skills", "stray"), { recursive: true });
   ok(codes().length === 0, "back to the library's bytes, --check passes again");
+  const tpl = path.join(repo, ".github", "pull_request_template.md");
+  ok(!fs.existsSync(tpl) && !JSON.parse(fs.readFileSync(path.join(repo, "skills", "methods.json"), "utf8")).template, "a library without a PR template copies none and checks none");
+  mk(path.join(lib, "pr-body-template.md"), "Asked for, Expert POV, Customer POV, Entails, Review class.\n");
+  update(repo);
+  ok(fs.readFileSync(tpl, "utf8") === "Asked for, Expert POV, Customer POV, Entails, Review class.\n" && codes().length === 0, "--update copies the PR template byte for byte and --check passes it");
+  fs.writeFileSync(tpl, "Asked for only.\n");
+  ok(codes().some((x) => x.includes("pull_request_template.md: differs")), "a hand edit to the PR template is caught");
+  fs.rmSync(tpl);
+  ok(codes().some((x) => x.includes("pull_request_template.md: missing")), "a deleted PR template is caught");
+  update(repo);
+  ok(codes().length === 0, "--update puts the PR template back");
 
   cfg(["later"]);
   fs.writeFileSync(path.join(repo, "skills", "methods.json"), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(lib, "..", "repo", "skills", "methods.json"), "utf8")), copied: { tidy: { "SKILL.md": "x" } } }));

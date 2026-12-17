@@ -77,5 +77,11 @@
     "outreach-voice": {
       "SKILL.md": "e757749c2f098f41437ffb58749c07e65650304fa7a6718bf187f3ee1683d71c"
     }
+  },
+  "template": {
+    "from": "pr-body-template.md",
+    "to": ".github/pull_request_template.md",
+    "ref": "431add6d57eb05b730588797fbce61fd2a6f0c6c",
+    "sha256": "1141dfec293f295652b37027ceb66ed0e84ec50697da3de2269aaecccf79c277"
   }
 }
