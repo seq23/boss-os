@@ -2,10 +2,10 @@
 name: rule-zero-shapes
 description: Code shapes that make a script, scheduled job, validator, report line or LLM batch run unable to pass while doing nothing — named stops and exit codes, --self-test validators, completion sentinels, week-stamped records, "not read" cells and minimum row counts. Use when writing or fixing any job, validator, check, comparison or report in any repo.
 ---
-<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/rule-zero-shapes at 347a9a511668). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. -->
+<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/rule-zero-shapes at 1c1a137d3210). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. -->
 # Rule 0 shapes
 
-Rules: follow `~/.claude/CLAUDE.md` (Proving: Rule 0 · Deciding: a stop the next run retries is a note); this skill is only the how-to.
+Rules: follow the repo's `AGENTS.md` and the OS's own rules file (proving: Rule 0; a stop the next run retries is a note); this skill is only the how-to.
 Spread on origin/main: each OS's add-on gives its repos' counts of `NAMED STOP|Rule 0` hits.
 
 ## 1. Named stops and exit codes
@@ -94,10 +94,12 @@ diff -u "$A" "$B"
 
 ## Boss OS add-on
 
-- This is Boss OS: her personal system. Work here serves her own life and her side businesses, never West Peek
-  business. West Peek work happens in West Peek OS, and nothing from here is copied into it.
+- This is Boss OS: her personal system. Work here serves her own life and her side businesses. West Peek's own
+  business runs in West Peek OS, and nothing from here is copied into it. The Fund I LP jobs (the LP drip and
+  the LP follow-ups) stay in Boss OS by her ruling (15 Dec 2026); they are not moved to West Peek OS.
 - Facts come from `~/Brains/personal.md` and `~/Brains/team.md`, plus the brain of whichever business the work
-  serves. A new fact or ruling is saved in Boss OS's Brains screen, never in this repo and never in a shared method.
+  serves. `~/Brains` is on her Mac only, and no copy is in this repo (it is public): a cloud session says which
+  brain it could not read and works from this repo's docs, never from memory. A new fact or ruling is saved in Boss OS's Brains screen, never in this repo and never in a shared method.
 - Keys live only in the vault. Never write one into a file, a skill or a log.
 - This repo is public. What goes into a commit is visible to anyone.
 
@@ -109,6 +111,6 @@ These are the Boss OS specifics for this method: the example files in Boss OS an
 - Spread on origin/main: boss-os ~930 `NAMED STOP|Rule 0` hits, how-we-know ~370, the site repos ~255, p-n-p ~215, west-peek-os ~190.
 - **Python**: how-we-know `auth/youtube_auth.py named_stop()`.
 - Example: boss-os `scripts/validate/brains.mjs:134-159`.
-- Example: boss-os `scripts/ops/mailbox-sweep.sh:85-115`, `scripts/ops/mailbox-sweep-prompt.md:146`.
-- Example: boss-os `brain.mjs cohesionCheckLine` (~529), `src/worker/boss/brains/store.ts` `currentCohesion` / `macCohesionThisWeek` (~191-210), `scripts/brains/cohesion-check.mjs` (zero repos or skills examined → `unchecked`).
+- Example: boss-os `scripts/ops/mailbox-sweep.sh` (its `NAMED STOP` lines: ALREADY_RUNNING, LOCK_FAILED, AI_RUN_MISSING, NO_AI_ROLE, NO_PROMPT_FILE), `scripts/ops/mailbox-sweep-prompt.md`.
+- Example: boss-os `src/shared/boss/brains/brain.mjs` `cohesionCheckLine`, `src/worker/boss/brains/store.ts` `currentCohesion` / `macCohesionThisWeek`, `scripts/ops/cohesion-check.mjs` (a part it could not read → `unchecked`, never clean).
 - WHY: dailystory #137 — a CI DB reapply diff used `rg` (absent on runners) and compared two empty outputs from #130 until found; fix = `grep` + "refuses fewer than 10 rows" + a guard pinning both.

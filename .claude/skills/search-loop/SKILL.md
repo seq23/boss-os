@@ -2,8 +2,8 @@
 name: search-loop
 description: The shared search growth engine (seq23/search-loop) that finds easy searches and publishes question pages on every selling site. Use when a site adopts, changes, throttles or debugs the engine — search-loop.config.json, the Search Loop caller workflow, question pages (/questions/), free model lanes, NO_FREE_MODEL / RUN_HUNG / SECRET_MISSING stops, SEARCH_LOOP_MODE, the search-loop-week report.
 ---
-<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/search-loop at 347a9a511668). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Search loop (how-to)
-Rules: follow `~/.claude/CLAUDE.md` and the site's brain. The spec (pace, waves, which sites need approval, health/dental gate, where client sites report) is the umbrella brain → Settled decisions → "Search growth loop on every selling site". Which category a repo is in: the owner's own brain → "Repo categories" (named in the OS's add-on). This skill is only the how-to.
+<!-- methods-sync: copied from the shared methods library (seq23/seq-bin methods/search-loop at 1c1a137d3210). Do not edit here: change the method in seq-bin, or this repo's add-on in skills/addons/. --># Search loop (how-to)
+Rules: follow the repo's `AGENTS.md` and the OS's own rules file and the site's brain. The spec (pace, waves, which sites need approval, health/dental gate, where client sites report) is the umbrella brain → Settled decisions → "Search growth loop on every selling site". Which category a repo is in: the owner's own brain → "Repo categories" (named in the OS's add-on). This skill is only the how-to.
 Related skills: `ship-ready` (search.md) (the checklist the engine's gate enforces; Monday audit). The gate blocks only safety, structure and floors missed by >25%; over-limit and style misses are `gate_notes` on the page (README "Problems vs notes"), `growth-director` (channels and reporting).
 
 - **The whole map** (every site, what makes its pages, caps, who approves, the rules, what to read when it breaks): the OS's own pages map, named in its add-on.
@@ -96,10 +96,12 @@ Related skills: `ship-ready` (search.md) (the checklist the engine's gate enforc
 
 ## Boss OS add-on
 
-- This is Boss OS: her personal system. Work here serves her own life and her side businesses, never West Peek
-  business. West Peek work happens in West Peek OS, and nothing from here is copied into it.
+- This is Boss OS: her personal system. Work here serves her own life and her side businesses. West Peek's own
+  business runs in West Peek OS, and nothing from here is copied into it. The Fund I LP jobs (the LP drip and
+  the LP follow-ups) stay in Boss OS by her ruling (15 Dec 2026); they are not moved to West Peek OS.
 - Facts come from `~/Brains/personal.md` and `~/Brains/team.md`, plus the brain of whichever business the work
-  serves. A new fact or ruling is saved in Boss OS's Brains screen, never in this repo and never in a shared method.
+  serves. `~/Brains` is on her Mac only, and no copy is in this repo (it is public): a cloud session says which
+  brain it could not read and works from this repo's docs, never from memory. A new fact or ruling is saved in Boss OS's Brains screen, never in this repo and never in a shared method.
 - Keys live only in the vault. Never write one into a file, a skill or a log.
 - This repo is public. What goes into a commit is visible to anyone.
 
@@ -114,4 +116,4 @@ These are the Boss OS specifics for this method: where the map, the vault and th
 - **AI answer misses (v1.14.0, 22 Nov 2026, README "AI answer misses"):** each run reads Boss OS `GET /api/boss/growth/ai-misses?host=<bare host>` with `BOSS_OPEN_LOOPS_TOKEN` (already in the caller's `secrets:`; passed to the run step only).
 - One action per miss id per Boss OS week (`ai-misses.json`).
 - Week report `ai_misses` block; run line `ai_misses=could_not_tell` = token not passed, Boss OS down or the read was `not_read` (never "no misses").
-- Free model lane 3, as written before: | 3 | Workers AI `@cf/google/gemma-4-26b-a4b-it` (thinking off) | engine's own 600 neurons/day; stops if the account passes 9,000 of its free 10,000 (studios hold 8,500); **fails closed** if usage can't be read |
+- In Boss OS, the "some sites" that hold Workers AI lane 3 at 8,500 neurons are the studios.
