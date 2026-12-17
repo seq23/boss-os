@@ -101,6 +101,16 @@ describe("the pause is recorded only once every switch held", () => {
     expect((await state()).rows[ID].record.pauseApprovedOn).toBeNull(); // the daily run stops retrying
   });
 
+  it("a retry keeps the same workflow file in another repo as its own switch", async () => {
+    await put({ pauseProposedOn: today, pauseApprovedOn: today });
+    const wf = (repo: string, ours = true) => ({ kind: "workflow", repo, file: "search-loop.yml", ours });
+    await apiJson<any>("/api/scorecard/paused", { method: "POST", body: { id: ID, done: [wf("site-a")], failed: ["site-b search-loop.yml: refused"] } });
+    await apiJson<any>("/api/scorecard/paused", { method: "POST", body: { id: ID, done: [wf("site-a", false), wf("site-b")], failed: [] } });
+    const targets = (await state()).rows[ID].record.pausedTargets;
+    expect(targets.map((t: any) => t.repo)).toEqual(["site-a", "site-b"]);
+    expect(targets[0].ours).toBe(true); // the first record of a switch stands
+  });
+
   it("every switch held: Paused, with a restart link", async () => {
     await put({ pauseProposedOn: today, pauseApprovedOn: today });
     await apiJson<any>("/api/scorecard/paused", { method: "POST", body: { id: ID, done: [{ kind: "outreach", key: "time2read", ours: true }], failed: [] } });

@@ -621,15 +621,29 @@ Owner ruling, 1 Nov 2026 (personal brain, Settled decisions). Pinned by `tests/s
    page loop with neither fails the build. Rules: `src/shared/boss/scorecard/scorecard.mjs`.
 2. **The Monday run** (`npm run scorecard:monday`, launchd `com.seq.boss-scorecard` daily 05:50 Central,
    judging on Mondays; `-- --dry` judges and records nothing) reads each source
-   (`scripts/ops/lib/scorecard-readers.mjs`, counts only), applies the five states, pauses through each
-   job's own switch (never a deletion), records to `/api/boss/scorecard` and writes the "📊 Scorecard"
-   section of Simone's morning email. Zero rows or every row unreadable is a NAMED STOP.
+   (`scripts/ops/lib/scorecard-readers.mjs`, counts only), applies the states in `STATES`, records to
+   `/api/boss/scorecard` and writes the "📊 Scorecard" section of Simone's morning email. Zero rows or
+   every row unreadable is a NAMED STOP.
 3. **Money is not judged before 1 Jul 2027** (owner, 4 Dec 2026: "do not judge money until after 1H of 2027").
    A floor that reads money (`judgesMoney`: Stripe, RevenueCat, paid Gumroad, KDP sales and KU pages) is read and
    shown, but before `MONEY_JUDGED_FROM` it never starts version B, a pause or an alarm: the row is judged on its
    activity floor, or is "Too early" when every floor is money. Pinned by `tests/moneyNotJudged.test.ts`.
 4. **The page** is ☰ More → Scorecard (`/?tab=scorecard`). **Kendra's sweep** (`npm run scorecard:sweep`,
    the 1st, 10:50) gives anything running with no row a default row.
+5. **Nothing turns off without her** (owner, 16 Dec 2026: "we def need some intelligence and POVs by experts
+   behind any changes that could turn something off"; "im not comfortable killing anything"). The Scorecard
+   never pauses on its own: a miss after version B is "Pause proposed" and waits for her tap (Pause it or
+   Keep running). Only a pause she approved is carried out, through each job's own switch (never a deletion),
+   read back, and recorded Paused only when every switch held; each switch is its kind, repo and name, and
+   every Paused row has a one-step restart link. Pinned by `tests/scorecard.test.ts` and
+   `tests/boss/scorecardTaps.test.ts`.
+6. **Version B is made, not assumed** (owner, 16 Dec 2026). A miss asks the row's `agent` seat for version B
+   ("Making version B"; the repository seat builds it as a `scorecard_version_b` repair). Its days count only
+   from the day it is confirmed live (`versionB.liveOn` in the manifest, or `--b-live` on her Mac). A row whose
+   version B touches prices, free limits, paid services or who gets contacted (`versionB.hers`) is never built
+   by an agent: it waits for her, and `liveOn` on it needs her yes. Each proposed pause carries one expert
+   review from the row's channel (`channels.json`), checked against the facts before she sees it. Pinned by
+   `tests/scorecardLearning.test.ts`.
 
 ## Open Loops: everything approved but not finished
 

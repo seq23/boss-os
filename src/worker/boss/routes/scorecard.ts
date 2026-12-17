@@ -205,8 +205,11 @@ scorecardRoutes.post("/paused", async (c) => {
   const failed = Array.isArray(body!.failed) ? body!.failed.map((f) => String(f).replace(/@/g, " at ").slice(0, 200)) : [];
   if (JSON.stringify(done).includes("@")) throw badRequest("A switch carries an address");
   const today = centralDay();
-  const seen = new Set((rec.pausedTargets ?? []).map((t: any) => JSON.stringify([t.kind, t.duty ?? t.key ?? t.file])));
-  rec.pausedTargets = [...(rec.pausedTargets ?? []), ...done.filter((t) => !seen.has(JSON.stringify([t.kind, t.duty ?? t.key ?? t.file])))];
+  // One switch is its kind, its repo (one workflow file can live in several repos) and its name. A retry
+  // keeps each switch's first record, so its `ours` stays what the first pause found.
+  const switchId = (t: any) => JSON.stringify([t.kind, t.repo ?? null, t.duty ?? t.key ?? t.file]);
+  const seen = new Set((rec.pausedTargets ?? []).map(switchId));
+  rec.pausedTargets = [...(rec.pausedTargets ?? []), ...done.filter((t) => !seen.has(switchId(t)))];
   if (failed.length) {
     rec.pauseError = failed.join("; ").slice(0, 300);
     row.state = "Pause proposed";
