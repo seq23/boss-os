@@ -1,0 +1,96 @@
+{
+  "_note": "THE CHANNEL CHECKLIST (expert panel, 16 Dec 2026, her ask: \"we def need some intelligence and POVs by experts behind any changes that could turn something off\"; panel record operating-map/scorecard-plan-panel.md). Each scorecard row names one channel. The review before a pause is written by these fixed expert roles against these fixed failure checks, never by experts the model invents per review. minWeeks is how many weekly readings version B needs, after the day it went live, before a miss counts: below it the only answer is \"run longer, until a date\".",
+  "channels": {
+    "email-outreach": {
+      "label": "Outreach email",
+      "minWeeks": 4,
+      "experts": ["Cold email deliverability lead", "Outreach compliance reviewer"],
+      "checks": [
+        "Did the mail land in inboxes, or did bounces, spam placement or a sending pause hide the result?",
+        "Was version B one change (subject, opener, offer or list), run as a split by recipient, so the cause can be named?",
+        "Did the subject or opener drift toward something misleading (CAN-SPAM), and does every mail keep the postal address and opt-out?",
+        "Would the next step change who is contacted? That is hers to decide."
+      ]
+    },
+    "lp-outreach": {
+      "label": "Fund investor email",
+      "minWeeks": 6,
+      "experts": ["Fund investor relations lead", "Securities counsel (506(b))"],
+      "checks": [
+        "Is every recipient someone with a pre-existing, substantive relationship (506(b) bars general solicitation)?",
+        "Is a slow reply rate simply the normal pace of investor decisions?",
+        "Would the next step widen the audience? That is hers, and counsel should clear it first."
+      ]
+    },
+    "search": {
+      "label": "Search pages",
+      "minWeeks": 8,
+      "experts": ["Technical SEO lead", "Search content strategist"],
+      "checks": [
+        "Are the pages indexed, and how long since they were first shown in search?",
+        "Is the miss in impressions (not found) or in clicks (found but not chosen)?",
+        "Did a Google update or a site change in the window move every page, not just these?"
+      ]
+    },
+    "social": {
+      "label": "Social posts",
+      "minWeeks": 4,
+      "experts": ["Organic social growth lead", "Platform policy reviewer"],
+      "checks": [
+        "Did posts go out on the planned days, or did a posting failure make the miss?",
+        "Was version B one format change, so the cause can be named?",
+        "Do the posts stay inside the platform's automation and spam limits?"
+      ]
+    },
+    "video": {
+      "label": "YouTube",
+      "minWeeks": 6,
+      "experts": ["YouTube growth strategist", "Audience retention analyst"],
+      "checks": [
+        "Is the miss in impressions, click-through or watch time?",
+        "Did uploads go out on schedule?",
+        "Was version B titles and thumbnails only, so the cause can be named?"
+      ]
+    },
+    "books": {
+      "label": "Kindle books",
+      "minWeeks": 6,
+      "experts": ["Self-publishing marketing lead", "Amazon metadata reviewer"],
+      "checks": [
+        "Did the free runs and the new metadata actually go live on Amazon?",
+        "Is the line's ranking moving even where units are low?",
+        "Does the change keep to KDP's metadata rules?"
+      ]
+    },
+    "site-conversion": {
+      "label": "Site pages and sign-ups",
+      "minWeeks": 4,
+      "experts": ["Conversion rate lead", "Analytics measurement reviewer"],
+      "checks": [
+        "Did enough people reach the page for the count to mean anything?",
+        "Is the counting itself right (the event fires, nothing double-counted, bots left out)?",
+        "Would the next step change a price, a free limit or what is paid? That is hers."
+      ]
+    },
+    "app": {
+      "label": "Phone apps",
+      "minWeeks": 6,
+      "experts": ["Mobile app growth lead", "App Store policy and pricing reviewer"],
+      "checks": [
+        "Is the miss in store views, installs or the step inside the app?",
+        "Does the paywall and its disclosure meet App Store and Play rules?",
+        "Would the next step change a price, a free limit or hurt existing users? That is hers."
+      ]
+    },
+    "internal": {
+      "label": "Boss OS's own work",
+      "minWeeks": 4,
+      "experts": ["Operations reliability lead", "Chief of staff (her time and inbox)"],
+      "checks": [
+        "Is the miss the work itself, or the measuring of it?",
+        "Does the job still save her time, or has its output gone unread?",
+        "Would pausing leave a promise to her or to someone else unkept?"
+      ]
+    }
+  }
+}

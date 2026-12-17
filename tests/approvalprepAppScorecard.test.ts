@@ -31,7 +31,7 @@ it('ApprovalPrep phone app: waits for launch, never judges a missing count as ze
   const held = judge({ row, record: null, reading: missed, today: '2027-02-24' });
   expect(held.state).toBe('Too early');
   expect(held.note).toMatch(/Money is not judged/);
-  expect(judge({ row, record: null, reading: missed, today: '2027-07-05' }).state).toBe('Trying version B');
+  expect(judge({ row, record: null, reading: missed, today: '2027-07-05' }).state).toBe('Making version B');
   expect(judge({ row, record: null, reading: await read({ ...live, kitPurchases60: 10 }), today: '2027-07-05' }).state).toBe('On track');
   expect([row.first.by, row.first.floor.value, row.real.by, row.real.floor.value]).toEqual([30, 3, 60, 10]);
   // A stale count is not a number.

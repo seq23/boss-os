@@ -88,8 +88,10 @@ const ROW = {
   versionB: { text: "A new pin format." },
 };
 const R = (first: number | null, real: number | null, err?: string) => ({ first: err ? { raw: null, error: err } : { raw: first }, real: { raw: real } });
+// A row whose version B went live on 1 Oct and has had four weekly readings since: a miss on 1 Dec is a clear one.
+const AFTER_B = (record: any) => ({ start: "2026-11-01", ...record, v: 2, bAskedOn: "2026-10-01", bOn: "2026-10-01", missed: "first", history: ["2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"].map((week) => ({ week, state: "Trying version B", first: 3, real: 0, note: "" })) });
 
-describe("the five states", () => {
+describe("the states", () => {
   it("Too early before the first check date, judged from the row's own start", () => {
     const j = judge({ row: ROW, record: null, reading: R(0, 0), today: "2026-11-16" });
     expect(j.state).toBe("Too early");
@@ -101,24 +103,87 @@ describe("the five states", () => {
     expect(judge({ row: ROW, record: null, reading: R(12, 0), today: "2026-12-01" }).state).toBe("On track");
   });
 
-  it("a first miss tries version B once and restarts the clock; a second miss only PROPOSES a pause; nothing in between acts", () => {
+  it("a first miss ASKS for version B; its clock starts only when it is live; a second miss only PROPOSES a pause (16 Dec 2026 panel)", () => {
     const miss = judge({ row: ROW, record: null, reading: R(4, 0), today: "2026-12-01" });
-    expect(miss.state).toBe("Trying version B");
-    expect(miss.actions.map((a) => a.kind)).toEqual(["versionB"]);
-    expect(miss.next).toBe(addDays("2026-12-01", 30));
-    const during = judge({ row: ROW, record: miss.record, reading: R(5, 0), today: "2026-12-15" });
-    expect(during.state).toBe("Trying version B");
-    expect(during.actions).toEqual([]);
-    const again = judge({ row: ROW, record: during.record, reading: R(6, 0), today: "2026-12-31" });
-    expect(again.state).toBe("Pause proposed");
-    expect(again.actions.map((a) => a.kind)).toEqual(["proposePause"]); // never "pause": nothing is switched off
-    expect(again.record.pausedOn).toBeNull();
-    const waiting = judge({ row: ROW, record: again.record, reading: R(7, 0), today: "2027-01-07" });
+    expect(miss.state).toBe("Making version B");
+    expect(miss.actions).toEqual([{ kind: "makeVersionB", text: "A new pin format.", hers: null, bundled: false, channel: null }]);
+    expect(miss.record).toMatchObject({ bAskedOn: "2026-12-01", bOn: null });
+    const notLive = judge({ row: ROW, record: miss.record, reading: R(5, 0), today: "2026-12-08" });
+    expect(notLive.state).toBe("Making version B"); // nothing is judged against a B that never ran
+    expect(notLive.actions).toEqual([]);
+    const late = judge({ row: ROW, record: notLive.record, reading: R(5, 0), today: "2026-12-15" });
+    expect(late.actions).toEqual([{ kind: "bLate" }]); // 14 days and not live: a repair, once
+    expect(late.note).toMatch(/not live after 14 days/);
+    expect(judge({ row: ROW, record: late.record, reading: R(5, 0), today: "2026-12-22" }).actions).toEqual([]);
+    const live = judge({ row: ROW, record: { ...late.record, bLiveOn: "2026-12-16" }, reading: R(5, 0), today: "2026-12-22" });
+    expect(live.state).toBe("Trying version B");
+    expect(live.record.bOn).toBe("2026-12-16");
+    expect(live.next).toBe(addDays("2026-12-16", 30));
+    const proposed = judge({ row: ROW, record: AFTER_B(miss.record), reading: R(4, 0), today: "2026-12-01" });
+    expect(proposed.state).toBe("Pause proposed");
+    expect(proposed.actions.map((a) => a.kind)).toEqual(["proposePause"]); // never "pause": nothing is switched off
+    expect(proposed.record.pausedOn).toBeNull();
+    expect(proposed.record.lessons.at(-1)).toMatchObject({ on: "2026-12-01", worked: false });
+    const waiting = judge({ row: ROW, record: proposed.record, reading: R(7, 0), today: "2026-12-07" });
     expect(waiting.state).toBe("Pause proposed"); // still hers to decide; proposed once, not again
     expect(waiting.actions).toEqual([]);
-    const recovered = judge({ row: ROW, record: again.record, reading: R(50, 0), today: "2027-01-07" });
+    const recovered = judge({ row: ROW, record: proposed.record, reading: R(50, 0), today: "2026-12-07" });
     expect(recovered.state).toBe("On track"); // back at its floor: the proposal is withdrawn
     expect(recovered.record.pauseProposedOn).toBeNull();
+  });
+
+  it("a version B is live from the pull request that ships it, but one that is hers only with her yes", () => {
+    const miss = judge({ row: ROW, record: null, reading: R(4, 0), today: "2026-12-01" });
+    const shipped = { ...ROW, versionB: { ...ROW.versionB, liveOn: "2026-12-03" } };
+    expect(judge({ row: shipped, record: miss.record, reading: R(5, 0), today: "2026-12-08" }).record.bOn).toBe("2026-12-03");
+    const early = { ...ROW, versionB: { ...ROW.versionB, liveOn: "2026-11-20" } }; // older than the ask: not this B
+    expect(judge({ row: early, record: miss.record, reading: R(5, 0), today: "2026-12-08" }).state).toBe("Making version B");
+    const hers = { ...ROW, versionB: { ...ROW.versionB, hers: "price", liveOn: "2026-12-03" } };
+    const askedHers = judge({ row: hers, record: null, reading: R(4, 0), today: "2026-12-01" });
+    expect(askedHers.note).toMatch(/waits on your yes/);
+    expect(askedHers.actions[0]).toMatchObject({ kind: "makeVersionB", hers: "price" });
+    expect(judge({ row: hers, record: askedHers.record, reading: R(5, 0), today: "2026-12-08" }).state).toBe("Making version B");
+    const yes = { ...ROW, versionB: { ...hers.versionB, herYes: "her reply in the Scorecard thread, 2 Dec" } };
+    expect(judge({ row: yes, record: askedHers.record, reading: R(5, 0), today: "2026-12-08" }).record.bOn).toBe("2026-12-03");
+  });
+
+  it("a miss after version B with too few readings, or a count chance could lift to the floor, runs longer, never past twice B's window", () => {
+    const thin = judge({ row: ROW, record: { ...AFTER_B({}), history: [] }, reading: R(4, 0), today: "2026-12-01" });
+    expect(thin.state).toBe("Trying version B");
+    expect(thin.note).toMatch(/Only 1 weekly reading since it went live; this channel needs 4/);
+    expect(thin.record.waitUntil).toBe("2026-12-29");
+    const close = judge({ row: ROW, record: AFTER_B({}), reading: R(7, 0), today: "2026-12-01" }); // 7 could be 11.6 by chance
+    expect(close.state).toBe("Trying version B");
+    expect(close.note).toMatch(/could have been as high as 11\.6 by chance alone/);
+    const capped = judge({ row: ROW, record: AFTER_B({}), reading: R(7, 0), today: "2026-12-31" }); // the cap: day 60 of B
+    expect(capped.state).toBe("Pause proposed");
+    expect(capped.record.lessons.at(-1).text).toBeTruthy();
+  });
+
+  it("a record written before version B needed confirming asks for version B now, however old its start", () => {
+    const old = { start: "2026-11-01", bOn: "2026-11-02", missed: "first", pauseProposedOn: "2026-12-02", history: [] };
+    const j = judge({ row: ROW, record: old, reading: R(5, 0), today: "2026-12-08" });
+    expect(j.state).toBe("Making version B");
+    expect(j.actions.map((a: any) => a.kind)).toEqual(["makeVersionB"]); // asked, never sent straight to repairs
+    expect(j.record).toMatchObject({ v: 2, bAskedOn: "2026-12-08", bOn: null, pauseProposedOn: null });
+    const approved = judge({ row: ROW, record: { ...old, pauseApprovedOn: "2026-12-03" }, reading: R(5, 0), today: "2026-12-08" });
+    expect(approved.state).toBe("Pause proposed"); // her approval stands
+  });
+
+  it("her own version B is never sent to repairs, and her email names it every week until she answers", () => {
+    const hers = { ...ROW, versionB: { ...ROW.versionB, hers: "contacts" } };
+    const asked = judge({ row: hers, record: null, reading: R(4, 0), today: "2026-12-01" });
+    const later = judge({ row: hers, record: asked.record, reading: R(4, 0), today: "2026-12-22" });
+    expect(later.actions).toEqual([]);
+    expect(later.record.bLateOn).toBeNull();
+    const links = () => ({ open: "https://boss.example/?tab=scorecard" });
+    expect(JSON.stringify(emailSection([later], [hers], { today: "2026-12-22", links }).lines)).toMatch(/Your call · Test feed/);
+  });
+
+  it("a row West Peek OS runs is only recorded: never a version B, never a pause", () => {
+    const j = judge({ row: { ...ROW, recordOnly: true, agent: null }, record: null, reading: R(0, 0), today: "2026-12-31" });
+    expect(j.state).toBe("Recorded");
+    expect(j.actions).toEqual([]);
   });
 
   it("no judgement ever returns a pause action, on any row of the real list, whatever the numbers", () => {
@@ -149,13 +214,14 @@ describe("the five states", () => {
 
   it("version B that works puts the row back on track", () => {
     const miss = judge({ row: ROW, record: null, reading: R(4, 0), today: "2026-12-01" });
-    const ok = judge({ row: ROW, record: miss.record, reading: R(15, 0), today: "2026-12-31" });
+    const ok = judge({ row: ROW, record: { ...miss.record, bLiveOn: "2026-12-01" }, reading: R(15, 0), today: "2026-12-31" });
     expect(ok.state).toBe("On track");
     expect(ok.record.bOn).toBeNull();
+    expect(ok.record.lessons.at(-1)).toMatchObject({ on: "2026-12-31", worked: true });
   });
 
   it("from day 60 the real floor is the one judged", () => {
-    expect(judge({ row: ROW, record: null, reading: R(99, 0), today: "2026-12-31" }).state).toBe("Trying version B");
+    expect(judge({ row: ROW, record: null, reading: R(99, 0), today: "2026-12-31" }).state).toBe("Making version B");
     expect(judge({ row: ROW, record: null, reading: R(0, 3), today: "2026-12-31" }).state).toBe("On track");
   });
 
@@ -174,7 +240,7 @@ describe("the five states", () => {
     expect(judge({ row: ROW, record: rec, reading: R(8, 2), today: "2026-11-23" }).state).toBe("Too early");
     let zero: any = null;
     for (const day of ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]) zero = judge({ row: ROW, record: zero, reading: R(0, 0), today: day }).record;
-    expect(judge({ row: ROW, record: zero, reading: R(0, 0), today: "2026-12-01" }).state).toBe("Trying version B");
+    expect(judge({ row: ROW, record: zero, reading: R(0, 0), today: "2026-12-01" }).state).toBe("Making version B");
   });
 
   it("a row with a start condition is Too early until it starts, then its clock runs from that day", () => {
@@ -361,7 +427,7 @@ describe("the Monday email section", () => {
 
   it("lists switches, proposed pauses and rows with no number — each with its one-tap link — and nothing on track", () => {
     const miss = judge({ row: ROW, record: null, reading: R(4, 0), today: "2026-12-01" });
-    const paused = judge({ row: ROW, record: { ...miss.record, bOn: "2026-10-31", missed: "first" }, reading: R(4, 0), today: "2026-12-01" });
+    const paused = judge({ row: ROW, record: AFTER_B(miss.record), reading: R(4, 0), today: "2026-12-01" });
     const none = judge({ row: { ...ROW, id: "u", initiative: "Other" }, record: null, reading: R(null, 0, "NAMED STOP [KEY_MISSING] X_KEY missing"), today: "2026-12-01" });
     const fine = judge({ row: { ...ROW, id: "v", initiative: "Fine one" }, record: null, reading: R(20, 0), today: "2026-12-01" });
     const s = emailSection([paused, none, fine], [ROW, { ...ROW, id: "u", initiative: "Other" }, { ...ROW, id: "v", initiative: "Fine one" }], { today: "2026-12-01", links });
@@ -377,7 +443,15 @@ describe("the Monday email section", () => {
     expect(pausedMail).toContain("Restart it"); // the week it was paused, her email carries the restart link
     expect(JSON.stringify(emailSection([{ ...newlyPaused, record: { pausedOn: "2026-12-01", history: [] } }], [ROW], { today: "2027-01-04", links }).lines)).not.toContain("Restart it");
     const switched = emailSection([miss], [ROW], { today: "2026-12-01", links });
-    expect(JSON.stringify(switched.lines)).toMatch(/Trying version B · Test feed: 4 visits a week \(floor 10\)/);
+    expect(JSON.stringify(switched.lines)).toMatch(/Making version B · Test feed: 4 visits a week \(floor 10\)/);
+    expect(JSON.stringify(s.lines)).toMatch(/expert review did not finish this week/); // no review yet: said so, never silent
+    const reviewed = { ...paused, record: { ...paused.record, review: { recommendation: "keep", skeptic: "s", cause: "c", keepCost: "Keeping it costs nothing.", pauseLoss: "Pausing loses 4 visits a week.", forProposal: paused.record.pauseProposedOn } } };
+    const withReview = JSON.stringify(emailSection([reviewed], [ROW], { today: "2026-12-01", links }).lines);
+    expect(withReview).toMatch(/The review suggests keeping it\. Keeping it: Keeping it costs nothing\. Pausing: Pausing loses 4 visits a week\./);
+    const stale = { ...reviewed, record: { ...reviewed.record, review: { ...reviewed.record.review, forProposal: "2026-09-01" } } };
+    expect(JSON.stringify(emailSection([stale], [ROW], { today: "2026-12-01", links }).lines)).not.toMatch(/The review suggests/); // an old proposal's review is never shown
+    const hers = { ...ROW, versionB: { ...ROW.versionB, hers: "contacts" } };
+    expect(JSON.stringify(emailSection([judge({ row: hers, record: null, reading: R(4, 0), today: "2026-12-01" })], [hers], { today: "2026-12-01", links }).lines)).toMatch(/Your call · Test feed/);
   });
 
   it("many rows with no number are one line, and the rest is counted as it is (23 Nov 2026 live read)", () => {
@@ -395,7 +469,7 @@ describe("the Monday email section", () => {
 
   it("the closing line counts the other rows as they are, and the counts add up to the rows (23 Nov 2026)", () => {
     const miss = judge({ row: ROW, record: null, reading: R(4, 0), today: "2026-12-01" });
-    const paused = judge({ row: ROW, record: { ...miss.record, bOn: "2026-10-31", missed: "first" }, reading: R(4, 0), today: "2026-12-01" });
+    const paused = judge({ row: ROW, record: AFTER_B(miss.record), reading: R(4, 0), today: "2026-12-01" });
     const mk = (id: string, reading: any, today: string) => ({ row: { ...ROW, id, initiative: `Row ${id}` }, res: judge({ row: { ...ROW, id, initiative: `Row ${id}` }, record: null, reading, today }) });
     const fine = ["f1", "f2"].map((id) => mk(id, R(20, 0), "2026-12-01"));
     const young = ["y1", "y2", "y3"].map((id) => mk(id, R(1, 1), "2026-11-02"));
@@ -415,7 +489,7 @@ describe("the Monday email section", () => {
     const now = Date.parse("2026-12-01T12:30:00Z");
     const day = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: { scorecard: { section: "scorecard", at: new Date(now).toISOString(), title: s.title, lines: s.lines } } }, now);
     expect(day.text).toContain("📊 Scorecard: 0 on track, 1 needs a look");
-    expect(day.text).toContain("Trying version B · Test feed");
+    expect(day.text).toContain("Making version B · Test feed");
   });
 });
 

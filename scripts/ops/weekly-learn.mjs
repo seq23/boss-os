@@ -21,6 +21,10 @@
  *      and each agent and kind that came twice or more, so a correction she keeps making becomes a rule, a check or a
  *      test instead of a third correction. Counts only: a note's words never go in the email, because some are private
  *      (reasons.mjs PRIVATE_BUSINESSES) and every note already reaches that agent's own prompt.
+ *   8. Scorecard lessons (the 16 Dec 2026 expert panel): each version B the Scorecard judged in the last 7 days, worked
+ *      or not, with its channel (setting `scorecard_state`, written by scorecard.mjs addLesson), and, once there are 10
+ *      pause decisions, how the pause review has done (review.mjs reviewerScore): how often she agreed with it and, for
+ *      the rows she kept running, whether it was right 60 days on. A review she keeps overruling is a review to change.
  *
  * It reads only. It never moves a tool's status, because that status is the owner's to move (tool_suggestions, 0194:
  * "Hers to move, always"); the block asks the question and the owner answers it on the Tools page. Whether an adopted
@@ -33,6 +37,8 @@
  */
 import { fileURLToPath } from "node:url";
 import { SCORE_STALE_DAYS } from "../../src/shared/boss/agents/measured.mjs";
+import { reviewerScore } from "../../src/shared/boss/scorecard/review.mjs";
+import { addDays as addDay, centralDay } from "../../src/shared/boss/scorecard/scorecard.mjs";
 
 export const SECTION = "weekly_learn";
 export const TITLE = "🔁 Simone's weekly learn";
@@ -118,7 +124,7 @@ export function correctionsLine(rows = []) {
  * The block's lines from what was read. Each input is an array, or null with its `<part>Error`. Pure.
  * Returns `{ lines, read, unread }`.
  */
-export function learnLines({ duties = null, dutiesError = null, bets = null, betsError = null, trying = null, tryingError = null, adopted = null, adoptedError = null, scores = null, scoresError = null, corrections = null, correctionsError = null, now = Date.now() } = {}) {
+export function learnLines({ duties = null, dutiesError = null, bets = null, betsError = null, trying = null, tryingError = null, adopted = null, adoptedError = null, scores = null, scoresError = null, corrections = null, correctionsError = null, scorecard = null, scorecardError = null, now = Date.now() } = {}) {
   const lines = [];
   let read = 0, unread = 0;
   if (duties) {
@@ -160,10 +166,29 @@ export function learnLines({ duties = null, dutiesError = null, bets = null, bet
   if (corrections) { read++; lines.push(correctionsLine(corrections)); }
   else { unread++; lines.push(`Your corrections: not read (${correctionsError ?? "no answer"}).`); }
 
+  if (scorecard) { read++; lines.push(...scorecardLines(scorecard, now)); }
+  else { unread++; lines.push(`Scorecard lessons: not read (${scorecardError ?? "no answer"}).`); }
+
   return { lines, read, unread };
 }
 
-/** Reads the six parts from the production database `boss-os` with the cloud runner's Cloudflare token (as noelle-daily.mjs does). */
+/**
+ * Part 8 from the Scorecard's stored state (`{ rows: { id: { record } } }`): the lessons written in the last 7 days, and
+ * the pause review's record once it has 10 decisions. Pure.
+ */
+export function scorecardLines(state, now = Date.now()) {
+  const today = centralDay(now);
+  const since = addDay(today, -7);
+  const lessons = Object.values(state?.rows ?? {}).flatMap((r) => r?.record?.lessons ?? []).filter((l) => l?.on && l.on >= since);
+  const lines = [lessons.length
+    ? `Scorecard lessons: ${lessons.slice(0, MAX_EACH).map((l) => `${l.channelLabel ?? l.channel}, version B ${l.worked ? "worked" : "did not lift it"}${l.attributable === false ? " (more than one change, so the cause is not known)" : ""}`).join("; ")}${lessons.length > MAX_EACH ? `, and ${lessons.length - MAX_EACH} more` : ""}.`
+    : "Scorecard lessons: no version B was judged this week."];
+  const score = reviewerScore(state?.rows ?? {}, today);
+  if (score.line) lines.push(score.line);
+  return lines;
+}
+
+/** Reads the seven parts from the production database `boss-os` with the cloud runner's Cloudflare token (as noelle-daily.mjs does). */
 export async function readAll({ env = process.env, now = Date.now(), fetchImpl = fetch } = {}) {
   const { d1Query, macContext } = await import("./lib/scorecard-readers.mjs");
   const mctx = { ...macContext({ env, now }), fetch: fetchImpl };
@@ -171,7 +196,7 @@ export async function readAll({ env = process.env, now = Date.now(), fetchImpl =
   const part = async (sql) => {
     try { return { rows: await d1Query(mctx, "boss-os", sql) }; } catch (e) { return { error: String(e?.message ?? e).slice(0, 160) }; }
   };
-  const [d, b, t, a, sc, c] = await Promise.all([
+  const [d, b, t, a, sc, c, card] = await Promise.all([
     part(`SELECT r.duty_id, r.outcome, r.output_count, r.output_metric, r.reason, s.name, s.output_floor, e.name AS owner
             FROM duty_runs r JOIN standing_duties s ON s.id = r.duty_id LEFT JOIN employees e ON e.id = s.employee_id
            WHERE r.finished_at >= ${weekAgo} AND s.removed_at IS NULL`),
@@ -184,7 +209,13 @@ export async function readAll({ env = process.env, now = Date.now(), fetchImpl =
     part(`SELECT COALESCE(e.name, r.agent) AS agent, r.kind, COUNT(*) AS n FROM owner_rewrite_reasons r
             LEFT JOIN employees e ON e.id = r.agent
            WHERE r.created_at >= ${weekAgo} GROUP BY COALESCE(e.name, r.agent), r.kind`),
+    part(`SELECT value FROM settings WHERE key = 'scorecard_state'`),
   ]);
+  let scorecard = null, scorecardError = card.error ?? null;
+  if (card.rows) {
+    try { scorecard = card.rows[0]?.value ? JSON.parse(card.rows[0].value) : { rows: {} }; }
+    catch (e) { scorecardError = `the stored Scorecard is not JSON (${String(e?.message ?? e).slice(0, 80)})`; }
+  }
   return {
     duties: d.rows ?? null, dutiesError: d.error ?? null,
     bets: b.rows ?? null, betsError: b.error ?? null,
@@ -192,6 +223,7 @@ export async function readAll({ env = process.env, now = Date.now(), fetchImpl =
     adopted: a.rows ?? null, adoptedError: a.error ?? null,
     scores: sc.rows ?? null, scoresError: sc.error ?? null,
     corrections: c.rows ?? null, correctionsError: c.error ?? null,
+    scorecard, scorecardError,
   };
 }
 

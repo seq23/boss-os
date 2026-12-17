@@ -48,6 +48,8 @@
       "initiative": "Prospect emails",
       "business": "brokerage",
       "owner": "Monique · your morning email",
+      "agent": "emp_relationship",
+      "channel": "email-outreach",
       "result": "Replies from the people we write to, then live conversations",
       "jobs": [
         "prospects",
@@ -84,6 +86,7 @@
         }
       },
       "versionB": {
+        "bundled": true,
         "text": "A new opener and subject line set."
       }
     },
@@ -92,6 +95,8 @@
       "initiative": "Monique's deal matches",
       "business": "brokerage",
       "owner": "Monique · your morning email",
+      "agent": "emp_relationship",
+      "channel": "internal",
       "result": "Matches you act on, then deals in talks",
       "jobs": [
         "inbound-supply",
@@ -137,6 +142,7 @@
         }
       },
       "versionB": {
+        "hers": "contacts",
         "text": "A wider size and price band."
       },
       "pause": []
@@ -146,6 +152,8 @@
       "initiative": "Fund I LP drip (Twin)",
       "business": "west-peek-ventures",
       "owner": "Monique · your morning email",
+      "agent": "emp_relationship",
+      "channel": "lp-outreach",
       "result": "Replies, then calls booked",
       "jobs": [
         "lp-daily",
@@ -181,6 +189,8 @@
         }
       },
       "versionB": {
+        "hers": "contacts",
+        "bundled": true,
         "text": "A new first email and a new audience slice."
       }
     },
@@ -189,6 +199,9 @@
       "initiative": "TLC brand outreach (Wynn)",
       "business": "west-peek",
       "owner": "Wynn · Monday roundup",
+      "agent": null,
+      "recordOnly": true,
+      "channel": "email-outreach",
       "result": "Brand replies, then signed sponsors",
       "jobs": [
         "wpos-tlc-brand-batch",
@@ -239,6 +252,8 @@
       "initiative": "Camille's Christmas office outreach",
       "business": "porch-and-party",
       "owner": "Camille · your morning email",
+      "agent": "emp_research",
+      "channel": "email-outreach",
       "result": "Replies, then bookings",
       "jobs": [
         "pnp-corporate-outreach"
@@ -271,6 +286,8 @@
         }
       },
       "versionB": {
+        "hers": "contacts",
+        "bundled": true,
         "text": "A lobby-only offer to a new office list."
       }
     },
@@ -279,6 +296,8 @@
       "initiative": "Porch & Party search pages (new)",
       "business": "porch-and-party",
       "owner": "Camille · your morning email",
+      "agent": "emp_research",
+      "channel": "search",
       "result": "Google impressions, then requests from those pages",
       "jobs": [
         "p-n-p-authority-daily",
@@ -324,6 +343,8 @@
       "initiative": "P&P Studio clips",
       "business": "porch-and-party",
       "owner": "Camille · your morning email",
+      "agent": "emp_research",
+      "channel": "social",
       "result": "Views and saves per clip, then requests from social",
       "jobs": [
         "creator-studios-pnp-ledger"
@@ -373,6 +394,8 @@
       "initiative": "Pinterest × 3 (ApprovalPrep, Wedding, A Player Mode)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "social",
       "result": "Pin visits, then signups and sales from them",
       "jobs": [
         "approvalprep-pinterest-metrics",
@@ -456,6 +479,8 @@
       "initiative": "Search pages on each Spry Labs site",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "search",
       "result": "Impressions, then clicks, then the site's one action",
       "jobs": [
         "approvalprep-search-loop",
@@ -531,6 +556,8 @@
       "initiative": "Free sample + email series (BHPC, Wedding, ApprovalPrep)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "email-outreach",
       "result": "Sample downloads and signups, then paid sales",
       "jobs": [
         "approvalprep-notification-dispatch",
@@ -611,6 +638,7 @@
         }
       },
       "versionB": {
+        "bundled": true,
         "text": "A new sample page and a new first email."
       },
       "pause": []
@@ -620,6 +648,8 @@
       "initiative": "KDP books",
       "business": "spry",
       "owner": "Simone · monthly KDP check",
+      "agent": "emp_chief",
+      "channel": "books",
       "result": "Units sold",
       "jobs": [
         "kdp-publish",
@@ -661,6 +691,8 @@
       "initiative": "Kindle batch 1: KeepMyProof",
       "business": "spry",
       "owner": "Simone · Monday KDP run",
+      "agent": "emp_chief",
+      "channel": "books",
       "result": "Free downloads, then KU pages or sales",
       "jobs": [],
       "start": "2026-11-09",
@@ -701,6 +733,8 @@
       "initiative": "Kindle batch 1: A Player Mode",
       "business": "spry",
       "owner": "Simone · Monday KDP run",
+      "agent": "emp_chief",
+      "channel": "books",
       "result": "Free downloads, then KU pages or sales",
       "jobs": [],
       "start": "2026-11-09",
@@ -741,6 +775,8 @@
       "initiative": "Kindle batch 1: Time-2-Read",
       "business": "time-2-read",
       "owner": "Simone · Monday KDP run",
+      "agent": "emp_chief",
+      "channel": "books",
       "result": "Free downloads, then KU pages or sales",
       "jobs": [],
       "start": "2026-11-09",
@@ -781,6 +817,8 @@
       "initiative": "Kindle batch 1: Dream Wedding",
       "business": "spry",
       "owner": "Simone · Monday KDP run",
+      "agent": "emp_chief",
+      "channel": "books",
       "result": "Free downloads, then KU pages or sales",
       "jobs": [],
       "start": "2026-11-09",
@@ -821,6 +859,8 @@
       "initiative": "Kindle batch 1: Industry Guides (uscisexam)",
       "business": "spry",
       "owner": "Simone · Monday KDP run",
+      "agent": "emp_chief",
+      "channel": "books",
       "result": "Free downloads, then KU pages or sales",
       "jobs": [],
       "start": "2026-11-09",
@@ -861,6 +901,8 @@
       "initiative": "Industry guides lead pages",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "site-conversion",
       "result": "Leads, then paid placements",
       "jobs": [
         "local-guides-generator-senior-tick"
@@ -904,6 +946,8 @@
       "initiative": "Authority backlink network",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "search",
       "result": "Links to your sites, then visits through them",
       "jobs": [
         "authority-backlink-network-authority-post-publish-distributi",
@@ -964,6 +1008,8 @@
       "initiative": "How We Know (YouTube)",
       "business": "spry",
       "owner": "Spry Labs · Sunday digest",
+      "agent": "emp_chief",
+      "channel": "video",
       "result": "Views, then subscribers",
       "jobs": [
         "how-we-know-loop-daily-runway",
@@ -1049,6 +1095,8 @@
       "initiative": "Whisper Almanac (YouTube, sleep)",
       "business": "spry",
       "owner": "Spry Labs · Sunday digest",
+      "agent": "emp_chief",
+      "channel": "video",
       "result": "Subscribers per 1,000 views (watch hours come easily on 2-3 hour videos; subscribers are the real gate)",
       "jobs": [
         "how-we-know-loop-whisper-author",
@@ -1121,6 +1169,8 @@
       "initiative": "KeepMyProof app",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "app",
       "result": "Installs, then paid Plus buyers (free to paid)",
       "jobs": [],
       "start": null,
@@ -1182,6 +1232,7 @@
         }
       },
       "versionB": {
+        "hers": "price",
         "text": "Free limit of 15 items instead of 25 (spec test, if under 2% with 500+ installs); if limit complaints top 5% of reviews, raise it to 50 instead."
       },
       "pause": []
@@ -1191,6 +1242,8 @@
       "initiative": "KeepMyProof search pages",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "search",
       "result": "Search clicks to keepmyproof.com per week",
       "jobs": [
         "keepmyproof-search-loop",
@@ -1242,6 +1295,8 @@
       "initiative": "Peace Be Still app (peacebestillapp.com)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "site-conversion",
       "result": "Waitlist sign-ups before launch, then installs and paid members after launch",
       "jobs": [
         "pbs-library-fill",
@@ -1284,6 +1339,7 @@
         }
       },
       "versionB": {
+        "hers": "price",
         "text": "Day 30 miss: the coming-soon page leads with the free Psalm Nights sleep session (a sample to play now) instead of the app pitch, and every Whisper Almanac Psalm Nights description links the waitlist. Day 60 miss: launch to the store with whoever is on the list rather than wait. After launch this row's floors move to installs and paid members (free to paid, like KeepMyProof)."
       },
       "pause": []
@@ -1293,6 +1349,8 @@
       "initiative": "Peace Be Still on Threads, Instagram and Facebook (@peacebestillapp, via its own Buffer)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "social",
       "result": "Visits to peacebestillapp.com tagged utm_source=threads or utm_source=instagram, then store-page visits from them",
       "jobs": [
         "peace-be-still-threads-posts",
@@ -1363,6 +1421,8 @@
       "initiative": "Time-2-Read institutional sales (Monique)",
       "business": "time-2-read",
       "owner": "Monique · your morning email",
+      "agent": "emp_relationship",
+      "channel": "email-outreach",
       "result": "Replies, then demos, then a paid pilot",
       "jobs": [
         "t2r-groups"
@@ -1398,6 +1458,7 @@
         }
       },
       "versionB": {
+        "hers": "contacts",
         "text": "A new segment: homeschool pods first, then districts."
       },
       "pause": [
@@ -1415,6 +1476,8 @@
       "initiative": "Time-2-Read parent sign-ups",
       "business": "time-2-read",
       "owner": "Monique · Wednesday Time-2-Read numbers",
+      "agent": "emp_relationship",
+      "channel": "site-conversion",
       "result": "Paid subscriptions",
       "jobs": [
         "dailystory-lifecycle-emails",
@@ -1451,6 +1514,7 @@
         }
       },
       "versionB": {
+        "hers": "price",
         "text": "A new free-trial path."
       },
       "pause": []
@@ -1460,6 +1524,8 @@
       "initiative": "ApprovalPrep free credit starter by email (her yes 7 Nov 2026, look 1A)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "email-outreach",
       "result": "Credit starter signups, then paid kits",
       "jobs": [],
       "start": "2026-11-07",
@@ -1493,6 +1559,7 @@
         }
       },
       "versionB": {
+        "bundled": true,
         "text": "Swap the starter for the 2-page Letter of Explanation sample on credit pages, and lead the box with the free-dispute fact."
       },
       "pause": []
@@ -1502,6 +1569,8 @@
       "initiative": "ApprovalPrep three reasons row on the home page (her yes 7 Nov 2026, look 2)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "site-conversion",
       "result": "Clicks from the row into the three pages, then kit checkouts started",
       "jobs": [],
       "start": "2026-11-07",
@@ -1543,6 +1612,8 @@
       "initiative": "Dream Wedding planner line + free planner button on the 3 tool sites (her yes 7 Nov 2026, look 3)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "site-conversion",
       "result": "Free planner signups that came from a tool site's button",
       "jobs": [],
       "start": "2026-11-07",
@@ -1584,6 +1655,8 @@
       "initiative": "Dream Wedding full-plan card under the free plan (her yes 7 Nov 2026, look 4)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "site-conversion",
       "result": "Paid Wedding Checklist PDF and bundle orders",
       "jobs": [],
       "start": "2026-11-07",
@@ -1627,6 +1700,8 @@
       "initiative": "Dream Wedding brand social (Instagram + TikTok via Buffer)",
       "business": "spry",
       "owner": "Danielle · your morning email",
+      "agent": "emp_repo",
+      "channel": "social",
       "result": "Posts published, then visits from instagram and tiktok to weddingplannerfree.com",
       "jobs": [
         "dream-wedding-builder-brand-social-posts",
@@ -1683,6 +1758,8 @@
       "initiative": "ApprovalPrep phone app",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "app",
       "result": "Credit Letter Kit purchases in the app (store-confirmed), with installs as the lead-in",
       "jobs": [],
       "start": null,
@@ -1752,6 +1829,8 @@
       "initiative": "ApprovalPrep brand social (TikTok via Buffer)",
       "business": "spry",
       "owner": "Danielle · your morning email",
+      "agent": "emp_repo",
+      "channel": "social",
       "result": "Posts published, then visits from tiktok to approvalprep.com",
       "jobs": [
         "approvalprep-brand-social-posts",
@@ -1808,6 +1887,8 @@
       "initiative": "ApprovalPrep on Threads (@approvalprep, one post a day via Buffer)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "social",
       "result": "Visits on the Threads link (utm_source=threads), then kit sales from them",
       "jobs": [
         "approvalprep-threads-posts"
@@ -1864,6 +1945,8 @@
       "initiative": "BHPC search blitz + redesign (billionairehighperformancecoach.com)",
       "business": "spry",
       "owner": "Danielle · your morning email",
+      "agent": "emp_repo",
+      "channel": "search",
       "result": "Google showings on the big problem searches, then clicks to the BHPC pages",
       "jobs": [],
       "start": "2026-11-08",
@@ -1908,6 +1991,8 @@
       "initiative": "The three publications' daily posts (Bluesky + WordPress.com)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "social",
       "result": "Posts that go out every day, then Google clicks to the three libraries rising",
       "jobs": [
         "authority-backlink-network-social-autopost"
@@ -1961,6 +2046,8 @@
       "initiative": "KeepMyProof guides on WordPress.com",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "search",
       "result": "One guide a day on the WordPress.com blog (Blogger retired 10 Dec 2026), then Google clicks to keepmyproof.com's guides rising",
       "jobs": [
         "keepmyproof-syndicate"
@@ -2012,6 +2099,8 @@
       "initiative": "virtualagency-os.com Hopin and community answer pages",
       "business": "friends",
       "owner": "Claude · Open Loops day-30 and day-60 checks",
+      "agent": "emp_repo",
+      "channel": "search",
       "result": "Google impressions, then clicks, on the Hopin page and the three community pages",
       "jobs": [],
       "start": "2026-11-07",
@@ -2069,6 +2158,8 @@
       "initiative": "Porch & Party hotel room setups pages (hub + 10 pages, her yes 8 Nov 2026)",
       "business": "porch-and-party",
       "owner": "Claude · Open Loops day-30 and day-60 checks",
+      "agent": "emp_repo",
+      "channel": "search",
       "result": "Google impressions and clicks on the 11 hotel pages, then hotel-setup requests",
       "jobs": [],
       "start": "2026-11-08",
@@ -2125,6 +2216,8 @@
       "initiative": "Simone's Go? card for every invitation (her yes 8 Nov 2026)",
       "business": "personal",
       "owner": "Simone · your morning email and Today",
+      "agent": "emp_chief",
+      "channel": "internal",
       "result": "Invitations answered (Yes, go or No) before the event",
       "jobs": [
         "invitations"
@@ -2169,6 +2262,8 @@
       "initiative": "Simone as Chief of Staff (asks closed within a day, NOT WORKING count)",
       "business": "personal",
       "owner": "Simone · your morning email and Scorecard",
+      "agent": "emp_chief",
+      "channel": "internal",
       "result": "Sequoia's asks closed within 24 hours and monthly catch-all supervision catching misses",
       "jobs": [],
       "start": "2026-12-03",
@@ -2211,6 +2306,8 @@
       "initiative": "Dream Wedding phone app",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "app",
       "result": "Confirmed full-plan event unlocks per 100 installations reaching the plan screen",
       "jobs": [],
       "start": null,
@@ -2255,6 +2352,7 @@
         }
       },
       "versionB": {
+        "hers": "price",
         "text": "After a day-30 miss, set remindersNeedFullPlan=false: reminders free, payments + packet paid. Keep per-event purchases and store prices unchanged. At about 20 real ratings, change full plan and dw_new_event prices in the stores only."
       },
       "pause": []
@@ -2264,6 +2362,8 @@
       "initiative": "Dream Wedding free journey: idea or don't-know first, then a dated plan (her yes 13 Nov 2026)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
+      "agent": "emp_chief",
+      "channel": "site-conversion",
       "result": "Brides who start at step 1 and reach a dated plan (also watched: step-1 starts and the share who finish)",
       "jobs": [],
       "start": null,
@@ -2313,6 +2413,8 @@
       "initiative": "Growth Director",
       "business": "spry",
       "owner": "Noelle (Claude Code with her persona on your Mac, daily and when you call her) · the Growth page, Notices, and the 📈 Growth lines in your morning email",
+      "agent": "emp_growth",
+      "channel": "internal",
       "result": "More paid work and sales for the growth businesses, Porch & Party's Christmas requests first",
       "jobs": [
         "growth-director",
@@ -2358,6 +2460,8 @@
       "initiative": "Decided for you: every consequential decision made for her, in one place (her yes 28 Nov 2026)",
       "business": "personal",
       "owner": "Simone · ☰ More → Decided for you and the morning email's Decided for you section",
+      "agent": "emp_chief",
+      "channel": "internal",
       "result": "Every consequential decision the team makes for her is on one page she can keep, change or undo",
       "jobs": [],
       "start": "2026-11-28",
@@ -2398,6 +2502,8 @@
       "initiative": "Landing speed: PR to live, measured weekly (her yes 22 Nov 2026)",
       "business": "personal",
       "owner": "Boss OS · the Sunday Landing speed section of your morning email",
+      "agent": "emp_repo",
+      "channel": "internal",
       "result": "Changes she asks for go live the same day: merged PRs live within a day of opening",
       "jobs": [
         "landing-times"
@@ -2433,6 +2539,7 @@
         }
       },
       "versionB": {
+        "hers": "price",
         "text": "Under 80% live within a day by day 60: land holds 2 hosted runners for landing only, and every review starts within 30 minutes of the PR opening, with the Sunday section naming each PR that missed."
       }
     },
@@ -2441,6 +2548,8 @@
       "initiative": "AI answers: ChatGPT, Gemini and Google AI Overviews cite her six selling sites (her ask 22 Nov 2026, weekly)",
       "business": "spry",
       "owner": "Boss OS · Growth Director (the AI answers card on Growth, read every Tuesday)",
+      "agent": "emp_repo",
+      "channel": "search",
       "result": "Buyers who ask an AI before choosing are pointed to her sites: buyer questions where an AI answer cites one of the six sites",
       "jobs": [
         "ai-visibility"
@@ -2483,6 +2592,8 @@
       "initiative": "We Keep You Spry assessment requests",
       "business": "spry",
       "owner": "Noelle · the daily business loop",
+      "agent": "emp_growth",
+      "channel": "site-conversion",
       "result": "Assessment and engagement requests through the site form",
       "jobs": [],
       "start": "2026-12-04",

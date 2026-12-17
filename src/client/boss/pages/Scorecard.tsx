@@ -15,12 +15,14 @@ import { floorDate, floorWords, groupByBusiness, shortDate, trend, valueWords } 
  * check date and, folded, what was tried. Friends' sites sit at the bottom: they keep their own rows.
  * Not read yet is said, never shown as all clear.
  */
-type Rec = { start?: string | null; bOn?: string | null; pausedOn?: string | null; restartToken?: string | null; decisionToken?: string | null; pauseApprovedOn?: string | null; history?: Array<{ week: string; state: string; first: number | null; real: number | null; note: string }> };
+type Lesson = { on: string; channelLabel?: string; channel?: string; worked: boolean; attributable?: boolean; text?: string };
+type Review = { recommendation: "pause" | "keep"; skeptic: string; cause: string; keepCost: string; pauseLoss: string; forProposal?: string | null };
+type Rec = { start?: string | null; bOn?: string | null; bAskedOn?: string | null; waitUntil?: string | null; pauseProposedOn?: string | null; review?: Review | null; lessons?: Lesson[]; pausedOn?: string | null; restartToken?: string | null; decisionToken?: string | null; pauseApprovedOn?: string | null; history?: Array<{ week: string; state: string; first: number | null; real: number | null; note: string }> };
 type RowState = { state: string; note: string; next: string | null; record: Rec };
 type Stray = { key: string; name: string; where: string; found: string; note: string };
 const SC = manifest as any;
-const NEEDS = new Set(["Trying version B", "Pause proposed", "Paused", "No number"]);
-const TONE: Record<string, string> = { "On track": "scorecard-ok", "Too early": "scorecard-early", "Trying version B": "scorecard-gold", "Pause proposed": "scorecard-red", Paused: "scorecard-gold", "No number": "scorecard-red" };
+const NEEDS = new Set(["Making version B", "Trying version B", "Pause proposed", "Paused", "No number"]);
+const TONE: Record<string, string> = { "On track": "scorecard-ok", "Too early": "scorecard-early", Recorded: "scorecard-early", "Making version B": "scorecard-gold", "Trying version B": "scorecard-gold", "Pause proposed": "scorecard-red", Paused: "scorecard-gold", "No number": "scorecard-red" };
 type DailyCheck = { day: string; status: string; note: string };
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -111,7 +113,15 @@ function Card({ row, st, daily }: { row: any; st?: RowState; daily?: DailyCheck 
           <dt>Result that counts</dt><dd>{row.result}</dd>
           <dt>First floor</dt><dd>{floorWords(row.first)} {row.first.label}{start ? `, by ${shortDate(floorDate(row.first.by, start))}` : ""}</dd>
           <dt>Real floor</dt><dd>{floorWords(row.real)} {row.real.label}{start ? `, by ${shortDate(floorDate(row.real.by, start))}` : ""}</dd>
-          <dt>Version B</dt><dd>{row.versionB.text}{st?.record?.bOn ? ` Tried since ${shortDate(st.record.bOn)}.` : ""}</dd>
+          <dt>Version B</dt><dd>{row.versionB.text}{st?.record?.bOn ? ` Live since ${shortDate(st.record.bOn)}.` : st?.record?.bAskedOn ? ` Asked for on ${shortDate(st.record.bAskedOn)}, not live yet.` : ""}{st?.record?.waitUntil ? ` Too few readings to judge it; it runs until ${shortDate(st.record.waitUntil)}.` : ""}{row.versionB.hers && state === "Making version B" ? " This one is yours to make, because it changes " + (row.versionB.hers === "price" ? "a price, a free limit or a paid service." : "who is contacted.") : ""}</dd>
+          {state === "Pause proposed" && st?.record?.review && st.record.review.forProposal === st.record.pauseProposedOn && <><dt>Expert review</dt><dd>
+            <span className="brain-card-line">It suggests {st.record.review.recommendation === "pause" ? "pausing it" : "keeping it"}.</span>
+            <span className="brain-card-line">Keeping it: {st.record.review.keepCost}</span>
+            <span className="brain-card-line">Pausing it: {st.record.review.pauseLoss}</span>
+            <span className="brain-card-line">The skeptic: {st.record.review.skeptic}</span>
+            <span className="brain-card-line">Likely cause: {st.record.review.cause}</span>
+          </dd></>}
+          {(st?.record?.lessons ?? []).length > 0 && <><dt>Lessons</dt><dd>{[...(st!.record.lessons ?? [])].reverse().map((l) => <span key={l.on} className="brain-card-line">{shortDate(l.on)}: version B {l.worked ? "worked" : "did not lift it"}{l.attributable === false ? " (more than one change, so the cause is not known)" : ""}</span>)}</dd></>}
           <dt>Owner</dt><dd>{row.owner}</dd>
           {(st?.record?.history ?? []).length > 0 && <><dt>History</dt><dd>{[...(st!.record.history ?? [])].reverse().slice(0, 8).map((h) => <span key={h.week} className="brain-card-line">{shortDate(h.week)}: {h.state}{h.note ? ` — ${h.note}` : ""}</span>)}</dd></>}
         </dl>
