@@ -185,12 +185,12 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   `node scripts/ops/job-counts.mjs`, and `tests/jobCounts.test.ts` fails when this page drifts from it).** The plan said "about 30"; the stays-on-mac work said 41.
   Counted from `src/shared/boss/schedule/manifest.json`:
   - 91 Schedule rows run on the Mac (`system: "mac"`), each with its own launchd label.
-  - 28 of them are paused (the row carries `paused`, with the reason; Noelle's `growth-director` is one), so
-    **63 Mac jobs run**.
-  - 41 of the 63 are ruled to stay: the 39 ids in `launchd/stays-on-mac.txt` (ruled 15 Dec 2026), plus
-    `life-review` and `legal-watch`, which left that list on 16 Dec but keep their Mac plist as the backup to the
-    cloud run. That is the "41 configured".
-  - The other 22 are on neither list. Most are the Mac's own plumbing (the agent loop, brains pull, runtime
+  - 39 of them are paused (the row carries `paused`, with the reason; Noelle's `growth-director` is one, and
+    the held duties of 18 Dec 2026 are others), so **52 Mac jobs run**.
+  - 33 of the 52 are ruled to stay: the running rows among the 39 ids in `launchd/stays-on-mac.txt` (ruled
+    15 Dec 2026), plus `life-review` and `legal-watch`, which left that list on 16 Dec but keep their Mac plist
+    as the backup to the cloud run. (It was 41 before the 18 Dec holds paused some listed rows.)
+  - The other 19 are on neither list. Most are the Mac's own plumbing (the agent loop, brains pull, runtime
     sync, slot catch-up, seat claimer); a few are business jobs never put to her for a move. Under the 16 Dec
     ruling they keep running on the Mac: `agent`, `agent-poll`, `brains-pull`, `runtime-sync`,
     `slot-catchup`, `seat-claimer`, `local-jobs`, `red-jobs`, `mac-cleanup`, `credentials`, `skill-check`,

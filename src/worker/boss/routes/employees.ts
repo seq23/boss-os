@@ -11,6 +11,7 @@ import { ok, badRequest, notFound, conflict } from "../lib/http";
 import { dayIdInZone, wallClock, zonedTime } from "../../../shared/boss/timezone";
 import { overlappingCharters, type RosterMember } from "@shared/boss/rosterOverlap";
 import { centralClockOf, isOverdue, shownNextRun } from "../duties/cadence";
+import { heldReasonOf } from "../duties/held";
 import { measuredSeats } from "../agents/measured";
 
 export const employees = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -114,9 +115,11 @@ employees.get("/roster", async (c) => {
        * NEVER HAVING RUN IS A DIFFERENT FACT FROM RUNNING BADLY, and both are different from being
        * switched off with a reason. All three used to render the same way: as a row.
        */
-      state: d.suspended === 1 ? "suspended" : d.last_run_at ? "running" : "never fired",
+      state: d.suspended === 1 ? "suspended" : heldReasonOf(d.id) ? "held" : d.last_run_at ? "running" : "never fired",
+      // Why the Schedule holds it (held.ts): a held duty is paused on purpose, never OVERDUE.
+      held_reason: heldReasonOf(d.id),
       // A missing clock is not "overdue" (null < n is true in JavaScript, so a duty with no clock read OVERDUE).
-      overdue: isOverdue(d, now),
+      overdue: !heldReasonOf(d.id) && isOverdue(d, now),
       // What the screen prints as the next run: never a past date (cadence.ts `shownNextRun`).
       ...shownNextFields(d, now),
     });

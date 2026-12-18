@@ -1,4 +1,5 @@
 import { nextDueAt, EARLY_RUN_GRACE_MS, type DutySchedule } from "./cadence";
+import { heldReasonOf } from "./held";
 import { heldDutyIds } from "../../../shared/boss/schedule/heldDuties.mjs";
 
 const HELD = heldDutyIds();
@@ -138,6 +139,10 @@ export function dutyStaleness(duty: DutyStalenessRow, now = Date.now(), heldByMa
   // The business map holds this duty's row paused or parked: duty-run.sh skips it by name, so it cannot be late.
   const held = heldByMap.get(duty.id);
   if (held) return { stale: false, missed: 0, missed_since: null, next_expected: null, reason: `Held by the business map (${held.line})` };
+
+  // A row the Schedule holds on purpose is paused, not late (held.ts): no alert, no red dot.
+  const heldOnPurpose = heldReasonOf(duty.id);
+  if (heldOnPurpose) return { stale: false, missed: 0, missed_since: null, next_expected: null, reason: `Held on purpose: ${heldOnPurpose}` };
 
   const schedule = scheduleOf(duty);
   if (!schedule) {
