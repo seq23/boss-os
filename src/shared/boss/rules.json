@@ -1305,8 +1305,8 @@
   {
    "id": "open-loops-scope",
    "checkpoint": "always",
-   "short": "Open Loops holds only her decisions, money, her accounts, waits (parked, trigger named) and long builds; what I can do now I do now; a row whose build is done closes that turn, its dated check goes on the task sheet.",
-   "rule": "Open Loops holds only her decisions, money, her-only accounts, waits on someone else (parked with a trigger) and long fixes or builds. Parked means waiting on someone else, with the trigger named; work I can do now is never parked: I do it that turn (her ruling 10 Dec 2026). A row whose build is done is closed that turn, even when a dated proof or check is still to come: the check goes on the job's task sheet (~/Work/tasks/<job>.md) with its date, never keeps the row open (her ruling 15 Dec 2026).",
+   "short": "Open Loops holds only her decisions, money, her accounts, waits (parked, trigger named) and long builds; what I can do now I do now; a row whose build is done closes that turn, its dated check goes on the task sheet; work inside her session goals lives on that session's task sheet, never on Open Loops.",
+   "rule": "Open Loops holds only her decisions, money, her-only accounts, waits on someone else (parked with a trigger) and long fixes or builds. Parked means waiting on someone else, with the trigger named; work I can do now is never parked: I do it that turn (her ruling 10 Dec 2026). A row whose build is done is closed that turn, even when a dated proof or check is still to come: the check goes on the job's task sheet (~/Work/tasks/<job>.md) with its date, never keeps the row open (her ruling 15 Dec 2026). Work that falls inside the goals she set for a session or weekend is closed off Open Loops and tracked on that session's task sheet (~/Work/tasks/<session>.md) with the goals (her words 18 Dec 2026: \"i dont want these things lingering on open loops at all\").",
    "enforce": [
     {
      "by": "model"
