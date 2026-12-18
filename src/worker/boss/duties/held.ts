@@ -1,4 +1,4 @@
-import schedule from "../../../shared/boss/schedule/manifest.json";
+import schedule from "../../../shared/boss/schedule/manifest.json" with { type: "json" };
 
 /**
  * A DUTY WHOSE SCHEDULE ROW IS HELD IS PAUSED, NOT LATE (hostile review 18 Dec 2026).
