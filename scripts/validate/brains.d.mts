@@ -1,0 +1,1 @@
+export function checkTopics(topics?: Record<string, readonly string[]>, slugs?: readonly string[], brainsFor?: (employee: string) => { slugs: readonly string[] }, map?: Record<string, unknown>): string[];

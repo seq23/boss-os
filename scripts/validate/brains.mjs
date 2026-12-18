@@ -72,10 +72,32 @@ export function checkReaders(map, employeeIds, slugs = B.BRAIN_SLUGS) {
   const read = new Set([B.TEAM_SLUG]);
   for (const [emp, v] of Object.entries(map)) {
     if (!employeeIds.has(emp)) problems.push(`${emp} reads brains but is not an employee`);
-    const list = v === "all" ? [...B.BUSINESS_SLUGS] : v === "all+personal" ? [...slugs] : v;
+    // A reader of a parent reads its topic brains too (brainsFor, brain.mjs TOPIC_BRAINS), so a child is "read" through its parent.
+    const list = B.withTopicBrains(v === "all" ? [...B.BUSINESS_SLUGS] : v === "all+personal" ? [...slugs] : v);
     for (const s of list) { if (!slugs.includes(s)) problems.push(`${emp} reads "${s}", which is not a brain`); read.add(s); }
   }
   for (const s of slugs) if (!read.has(s)) problems.push(`nobody reads the "${s}" brain`);
+  return problems;
+}
+
+/**
+ * Topic brains (18 Dec 2026): every child is a live brain of a live parent, and the REAL reader (`brainsFor`) hands an
+ * employee the children of every parent it reads, so a ruling moved into a child never goes invisible.
+ */
+export function checkTopics(topics = B.TOPIC_BRAINS, slugs = B.BRAIN_SLUGS, brainsFor = B.brainsFor, map = B.EMPLOYEE_BRAINS) {
+  const problems = [];
+  for (const [parent, kids] of Object.entries(topics)) {
+    if (!slugs.includes(parent)) problems.push(`topic parent "${parent}" is not a brain`);
+    if (!kids.length) problems.push(`topic parent "${parent}" has no children`);
+    for (const k of kids) {
+      if (!slugs.includes(k)) problems.push(`topic brain "${k}" is not a brain`);
+      if (topics[k]) problems.push(`topic brain "${k}" has children of its own: one level only`);
+    }
+  }
+  for (const emp of Object.keys(map)) {
+    const got = brainsFor(emp).slugs;
+    for (const s of got) for (const k of topics[s] ?? []) if (!got.includes(k)) problems.push(`${emp} reads "${s}" but not its topic brain "${k}"`);
+  }
   return problems;
 }
 
@@ -126,6 +148,7 @@ function runReal() {
   return [
     ...checkSeeds(seededBrains(sql), B.BRAINS, retitles(sql)),
     ...checkReaders(B.EMPLOYEE_BRAINS, employeeIds()),
+    ...checkTopics(),
     ...checkStrip(B.stripConfidential),
     ...checkExits(realFiles()),
   ];
@@ -144,6 +167,8 @@ function selfTest() {
     ["a retired brain pointing nowhere", checkSeeds(seeds, B.BRAINS, titles, { "industry-guides": "nowhere" })],
     ["an employee who does not exist", checkReaders({ ...B.EMPLOYEE_BRAINS, emp_nobody: ["spry"] }, employeeIds())],
     ["a brain nobody reads", checkReaders({ emp_research: ["porch-and-party"] }, employeeIds())],
+    ["a reader that drops a parent's topic brains", checkTopics(B.TOPIC_BRAINS, B.BRAIN_SLUGS, (e) => ({ slugs: B.brainsFor(e).slugs.filter((x) => !B.TOPIC_CHILDREN.includes(x)) }))],
+    ["a topic brain of a parent that is not a brain", checkTopics({ nowhere: ["spry-growth"] })],
     ["a cut that only removes the marks", checkStrip((t) => String(t).replace(/<!--\s*\/?\s*confidential\s*-->/gi, ""))],
     ["a router that forgot the cut", checkExits({ ...files, router: files.router.replace(/stripConfidential\(m\.content\)/g, "m.content") })],
     ["a claim that forgot the cut", checkExits({ ...files, claim: files.claim.replace(/deepStrip\(requested\)/g, "requested") })],
