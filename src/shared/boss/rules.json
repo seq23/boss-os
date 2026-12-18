@@ -826,6 +826,21 @@
    ]
   },
   {
+   "id": "new-pages-indexed",
+   "checkpoint": "live",
+   "rule": "Every new public page or product page is submitted for indexing the day it ships: in the sitemap, Google Search Console told (sitemap resubmit, request indexing for each new URL) and Bing told (IndexNow or Bing Webmaster); a page set to noindex or missing from the sitemap is fixed that day (her words 18 Dec 2026: \"u need to do indexing on bing and gsc for all the new stuff\").",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/dream-wedding-builder/scripts/distribution/submit_indexnow.mjs",
+     "marker": "api.indexnow.org"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "nothing-silent",
    "checkpoint": "live",
    "short": "Anything I built that produces nothing: tell her that day. \"Failed\" only for tested and broke, with the cause; couldn't look = not tested.",
