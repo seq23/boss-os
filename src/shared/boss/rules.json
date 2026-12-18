@@ -865,8 +865,8 @@
   {
    "id": "open-loops-sync",
    "checkpoint": "always",
-   "short": "Open Loops lives in one place, Boss OS's Open Loops tab (live); a row saves at once with `loop add`; no mirror page, no model at the door, no republish step.",
-   "rule": "Open Loops has one home: the Open Loops tab in Boss OS (https://boss.sequoiataylor.com/?tab=loops), always live. A row is saved at once (`loop add|move|done`); there is no model read at the door, no waiting queue, no mirror page and no republish step. What belongs on the list is the open-loops-scope rule; the weekly audit (scripts/ops/open-loops-audit.mjs) labels anything that slipped in. Replaces the 11 Dec door read and the artifact mirror (her words 18 Dec 2026: \"fix open loops and make it less involved. and less complicated\").",
+   "short": "Open Loops lives in one place, Boss OS's Open Loops tab (live); a row saves at once with `loop add`; no model at the door; the claude.ai page is a snapshot only when she asks (`loop snapshot`, then put it on the artifact).",
+   "rule": "Open Loops has one home: the Open Loops tab in Boss OS (https://boss.sequoiataylor.com/?tab=loops), always live. A row is saved at once (`loop add|move|done`); there is no model read at the door, no waiting queue and no automatic mirror. When she asks for a snapshot: `loop snapshot` writes today's list as one page, and the session puts it on the Open Loops artifact (https://claude.ai/artifact/QhkCPRzzuNm9Kd1ystTuDd); the page says when it was taken (her pick 18 Dec 2026: \"go with snapshot when I ask\"). What belongs on the list is the open-loops-scope rule; the weekly audit (scripts/ops/open-loops-audit.mjs) labels anything that slipped in. Replaces the 11 Dec door read and the artifact mirror (her words 18 Dec 2026: \"fix open loops and make it less involved. and less complicated\").",
    "enforce": [
     {
      "by": "model"

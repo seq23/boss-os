@@ -18,7 +18,7 @@ A row is ONLY: her decision; money; her own accounts or sign-ins; a wait on some
 The definition is `LOOP_SCOPE` in `src/shared/boss/openLoops/scope.mjs`. A new row saves at once as open
 (`POST /api/boss/open-loops`, or `loop add` from ~/bin): no model read at the door and no waiting queue (her words
 18 Dec 2026: "make it less involved. and less complicated"). The one live view is the Open Loops tab in Boss OS
-(https://boss.sequoiataylor.com/?tab=loops); the claude.ai mirror page was retired the same day. Every open row has an owner that exists
+(https://boss.sequoiataylor.com/?tab=loops); the claude.ai page is a snapshot taken only when she asks (`loop snapshot`, then the session puts the file on the Open Loops artifact). Every open row has an owner that exists
 (sequoia, claude, codex or an employee seat); a row whose date or deadline was moved later twice
 (`date_pushes`, migration 0407), or whose owner is no seat, is listed under **To repair** on the page.
 `scripts/ops/open-loops-audit.mjs` labels every open row KEEP / DONE / RULING / DO-NOW / DUPLICATE-OF and writes a
