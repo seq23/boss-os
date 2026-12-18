@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rename
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { topicBrainsOf, topicParentOf } from "../../src/shared/boss/brains/brain.mjs";
 
 const ORIGIN = process.env.BOSS_ORIGIN ?? "https://boss.sequoiataylor.com";
 
@@ -29,8 +30,20 @@ export function header(at = new Date()) {
   return `Source: Boss OS · pulled ${at.toISOString()} · edit in Boss OS, not here`;
 }
 
+/**
+ * The line that ties a topic brain to its parent (brain.mjs TOPIC_BRAINS, 18 Dec 2026): each child is its own file, and the
+ * parent's file names its children in its first lines so a reader of the parent opens them too. "" for any other brain.
+ */
+export function topicLine(slug) {
+  const kids = topicBrainsOf(slug);
+  if (kids.length) return `Topic brains (rulings moved out of this brain; they bind as if they were still here, read them with it): ${kids.map((k) => `${k}.md`).join(", ")}`;
+  const parent = topicParentOf(slug);
+  return parent ? `Topic brain of ${parent}.md (what moved out of it; it binds as if it were still there, read both together)` : "";
+}
+
 export function fileFor(brain, at = new Date()) {
-  return `${header(at)}\n\n${String(brain.body_md ?? "").replace(/\s+$/, "")}\n`;
+  const line = topicLine(String(brain.slug ?? ""));
+  return `${header(at)}\n${line ? `${line}\n` : ""}\n${String(brain.body_md ?? "").replace(/\s+$/, "")}\n`;
 }
 
 const SLUG = /^[a-z0-9-]{1,60}$/;
@@ -54,7 +67,7 @@ export async function pull({ out = join(homedir(), "Brains"), passcode = process
     const full = await get(`/brains/${encodeURIComponent(b.slug)}`);
     const path = join(out, `${b.slug}.md`);
     // Written beside, then renamed: a reader never sees half a file.
-    writeFileSync(`${path}.tmp`, fileFor(full, now));
+    writeFileSync(`${path}.tmp`, fileFor({ ...full, slug: b.slug }, now));
     renameSync(`${path}.tmp`, path);
     written.push(path);
   }

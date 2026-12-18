@@ -652,7 +652,8 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
   ).all<any>();
   const byThread = new Map((threads.results ?? []).map((p) => [p.thread_id, p]));
   const processed = await db.prepare(`SELECT gmail_message_id FROM outreach_replies`).all<{ gmail_message_id: string }>();
-  const alreadyRead = new Set((processed.results ?? []).map(({ gmail_message_id }) => gmail_message_id));
+  const unclear = await db.prepare(`SELECT gmail_message_id FROM outreach_unclear_replies`).all<{ gmail_message_id: string }>();
+  const alreadyRead = new Set([...(processed.results ?? []), ...(unclear.results ?? [])].map(({ gmail_message_id }) => gmail_message_id));
   const candidates = [
     ...(await mailbox.list("in:anywhere -in:drafts -in:chats -in:sent -from:me", 500)).filter((m) => byThread.has(m.threadId)),
     ...(await mailbox.list("from:(mailer-daemon OR postmaster) -in:drafts", 500)),
@@ -678,6 +679,8 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
       if (!prospect) continue;
       // Read on the capped Claude API, never a free lane (her answer 16 Dec 2026; classify.ts readOnClaudeApi).
       const result = await classifyReply(msg, thread, env);
+      // The model could not tell: record it, stop the sequence, tell her once, never read it again.
+      if (result.status === "uncertain") { await recordUnclear(env, prospect, from, c.id, now); handled += 1; continue; }
       // Unread, unrecorded and retried next tick; only this address (and its partner campaign) waits.
       if (result.status !== "ok") { holdReply(held, prospect, result.status); continue; }
       meaning = result.meaning;
@@ -720,6 +723,28 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
     handled += 1;
   }
   return { handled, held };
+}
+
+/**
+ * A REPLY THE MODEL CALLS UNCERTAIN IS RECORDED, TOLD TO HER ONCE AND NEVER READ AGAIN (hostile review 18 Dec 2026).
+ * It was left unrecorded and read again every hourly tick on the capped API for ever. Now the message id is kept
+ * (outreach_unclear_replies, migration 0424), the sequence stops like for any human reply (nothing more is sent to
+ * them), and ONE notice says who wrote and where to read it. The notice is inserted only when the row is new, so
+ * a second tick can never tell her twice.
+ */
+async function recordUnclear(env: Env, p: any, from: string, messageId: string, now: number) {
+  const db = env.DB;
+  const added = await db.prepare(
+    `INSERT INTO outreach_unclear_replies (gmail_message_id, prospect_id, business_key, noted_at) VALUES (?,?,?,?) ON CONFLICT(gmail_message_id) DO NOTHING`,
+  ).bind(messageId, p.id, p.business_key, now).run();
+  if (!(added.meta.changes ?? 0)) return;
+  await act(env, "uncertain", p, from, now);
+  const brand = businessByKey(p.business_key)?.brand ?? p.business_key;
+  await db.prepare(
+    `INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her) VALUES (?,?,'ops','Kendra','could_not_do',?,?,?,1)`,
+  ).bind(newId("tnt"), `outreach-unclear-${messageId}`, `${brand}: a reply Monique could not read`,
+    `${p.org_name ?? from} (${from}) wrote back to ${brand} outreach and the model could not tell what they meant, so it was not guessed. ` +
+    "Nothing more is sent to that address. Open the reply in the outreach mailbox and decide. This is the only notice about it.", now).run();
 }
 
 /**

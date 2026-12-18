@@ -25,6 +25,7 @@ import { repairMojibake } from "../../../src/shared/boss/mail/subject.mjs";
 import { sendersFor, employeeMail, postEmployeeMail, ownerTo } from "../notify.mjs";
 import { addMorningLines } from "../../../src/shared/boss/mail/morning.mjs";
 import { lockedArgs, refusals } from "./claude-lock.mjs";
+import { CHAINS } from "../../../src/shared/models/chains.mjs";
 
 export const ORIGIN = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
 export const OWNER_TO = ownerTo();
@@ -216,7 +217,7 @@ export function fromDomain(from) {
  * Ephemeral reads pass the request on stdin and disable CLI session persistence.
  */
 export function askClaudeJson(prompt, {
-  model = "claude-haiku-4-5-20251001", maxTurns = 12, timeoutMs = 300_000, requireTool = null, toolSearch = null,
+  model = CHAINS.models.claude_seat.haiku, maxTurns = 12, timeoutMs = 300_000, requireTool = null, toolSearch = null,
   toolSearchFallback = null, attempts = 1, evidence = null, evidenceDir = join(homedir(), ".boss-os", "seat-runs"),
   ephemeral = false, env = process.env, run = spawnSync,
 } = {}) {

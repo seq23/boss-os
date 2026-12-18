@@ -128,11 +128,11 @@
     {
       "id": "map:unit:ket",
       "kind": "approved-decision",
-      "item": "KET (micro-drama app) (parked until 2026-12-11)",
+      "item": "KET (micro-drama app) (parked until 2027-02-01)",
       "source": "src/shared/boss/business-map.json",
       "state": "parked",
-      "date": "2026-12-04",
-      "until": "2026-12-11",
+      "date": "2026-12-18",
+      "until": "2027-02-01",
       "owner": "sequoia",
       "note": "Parked until The Table, Fri 11 Dec 2026"
     },

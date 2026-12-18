@@ -22,16 +22,16 @@ describe("the rules in FEATURE_RULES.md are the rules in code", () => {
     expect(section).toContain("<!-- confidential -->…<!-- /confidential -->");
     expect(B.CONFIDENTIAL_OPEN).toBe("<!-- confidential -->");
     expect(B.CONFIDENTIAL_CLOSE).toBe("<!-- /confidential -->");
-    expect(B.BRAINS).toHaveLength(17);
+    expect(B.BRAINS).toHaveLength(24);
     expect(B.BRAIN_SLUGS).not.toContain("west-peek-events");
     expect(B.BRAIN_SLUGS).not.toContain("westpeek-live");
   });
 });
 
 describe("the restructure (owner, 1 Nov 2026)", () => {
-  it("has exactly seventeen slugs: thirteen brains (five Spry Labs apps, 4 Dec 2026), the risk rules, the team doc and the operating map, in scoreboard order", () => {
+  it("has exactly twenty-four slugs: thirteen brains (five Spry Labs apps, 4 Dec 2026), the risk rules, the team doc, the operating map, three dated archives and four topic brains (18 Dec 2026), in scoreboard order", () => {
     expect([...B.BRAIN_SLUGS]).toEqual([
-      "brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends", "personal", "risk", "team", "operating-map",
+      "brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends", "personal", "risk", "team", "operating-map", "spry-archive", "wkys-archive", "personal-archive", "spry-growth", "spry-products", "wkys-growth", "boss-system",
     ]);
     expect([...B.BUSINESS_SLUGS]).toEqual(["brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends"]);
     expect(B.BRAIN_SLUGS).not.toContain("industry-guides");
@@ -127,14 +127,14 @@ describe("who reads which brain", () => {
     // Owner, 31 Oct 2026: Monique runs time-2-read's group and institution sales and the Industry
     // Guides' outreach. Restructure 1 Nov 2026: the Industry Guides live in Spry Labs (`spry`), and
     // her TLC/Rooms-related work reads the community brain (`west-peek`).
-    expect(B.brainsFor("emp_relationship").slugs).toEqual(["brokerage", "west-peek-ventures", "west-peek", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still"]);
+    expect(B.brainsFor("emp_relationship").slugs).toEqual(["brokerage", "west-peek-ventures", "west-peek", "time-2-read", "spry", "spry-growth", "spry-products", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still"]);
     // Nobody reads a retired brain; every live brain is read by someone.
     for (const emp of Object.keys(B.EMPLOYEE_BRAINS)) expect(B.brainsFor(emp).slugs).not.toContain("industry-guides");
     for (const s of B.BUSINESS_SLUGS) expect(Object.keys(B.EMPLOYEE_BRAINS).some((e) => B.brainsFor(e).slugs.includes(s))).toBe(true);
     expect(B.brainsFor("emp_relationship").summarised).toBe(false);
     const simone = B.brainsFor("emp_chief");
     expect(simone.summarised).toBe(true);
-    expect(simone.slugs).toEqual([...B.BUSINESS_SLUGS, "personal", "operating-map"]);
+    expect(simone.slugs).toEqual(B.withTopicBrains([...B.BUSINESS_SLUGS, "personal", "operating-map"]));
     expect(B.brainsFor("emp_repo").slugs).not.toContain("personal");
     expect(B.brainsFor("emp_risk").slugs).toEqual(["risk"]);
     expect(B.BUSINESS_SLUGS).not.toContain("risk");
@@ -293,5 +293,116 @@ describe("the local copy", () => {
     await expect(pull({ out: mkdtempSync(join(tmpdir(), "brains-")), passcode: "" })).rejects.toThrow(/NO_PASSCODE/);
     const { impl } = fakeBossOS([]);
     await expect(pull({ out: mkdtempSync(join(tmpdir(), "brains-")), passcode: "test-passcode", fetchImpl: impl as any, origin: "https://boss.test" })).rejects.toThrow(/NO_BRAINS/);
+  });
+});
+
+describe("dated archives (18 Dec 2026)", () => {
+  it("are plain documents, not businesses, never written by Noelle, and not counted for size or age", async () => {
+    const { NEVER_WRITE_BRAINS } = await import("../src/shared/boss/growth/noelleBrainWrite.mjs");
+    for (const s of B.ARCHIVE_BRAINS) {
+      expect(B.PLAIN_DOCS).toContain(s);
+      expect(B.BUSINESS_SLUGS).not.toContain(s);
+      expect(NEVER_WRITE_BRAINS).toContain(s);
+    }
+    const long = "word ".repeat(B.BRAIN_WORDS_MAX + 10);
+    const old = Date.parse("2026-01-01");
+    expect(B.shapeBit([{ slug: "wkys-archive", title: "x", body_md: long }])).toBeNull();
+    expect(B.shapeBit([{ slug: "wkys", title: "x", body_md: long }])).not.toBeNull();
+    expect(B.staleBit([{ slug: "spry-archive", title: "x", updated_at: old }], Date.parse("2026-12-18"))).toBeNull();
+    expect(B.staleBit([{ slug: "spry", title: "x", updated_at: old }], Date.parse("2026-12-18"))).not.toBeNull();
+  });
+});
+
+describe("topic brains (18 Dec 2026)", () => {
+  const CHILDREN = ["spry-growth", "spry-products", "wkys-growth", "boss-system"];
+  const title = (s: string) => B.BRAINS.find((b) => b.slug === s)!.title;
+
+  it("the parent→children map is spry→growth+products, wkys→growth, personal→boss-system, one level, every slug a real brain", () => {
+    expect(B.TOPIC_BRAINS).toEqual({ spry: ["spry-growth", "spry-products"], wkys: ["wkys-growth"], personal: ["boss-system"] });
+    expect(B.withTopicBrains(["spry"])).toEqual(["spry", "spry-growth", "spry-products"]);
+    expect(B.withTopicBrains(["friends"])).toEqual(["friends"]);
+    expect(B.topicParentOf("boss-system")).toBe("personal");
+    for (const c of CHILDREN) expect(B.BRAIN_SLUGS).toContain(c);
+    for (const c of CHILDREN) expect(B.TOPIC_BRAINS[c as never]).toBeUndefined();
+    expect(B.resolveBrainSlug("boss-system")).toBe("boss-system");
+  });
+
+  it("brainsFor hands every reader of a parent its children, right after the parent", () => {
+    expect(B.brainsFor("emp_relationship").slugs.slice(4, 7)).toEqual(["spry", "spry-growth", "spry-products"]);
+    const simone = B.brainsFor("emp_chief").slugs;
+    for (const c of CHILDREN) expect(simone).toContain(c);
+    expect(simone.indexOf("boss-system")).toBe(simone.indexOf("personal") + 1);
+  });
+
+  it("a child is a real brain with the eight sections, counted for size and age on its own, never a business", () => {
+    for (const c of CHILDREN) {
+      expect(B.BUSINESS_SLUGS).not.toContain(c);
+      expect(B.PLAIN_DOCS).not.toContain(c);
+      expect(B.missingCount(B.seedFor(c, title(c)))).toBeGreaterThanOrEqual(B.SECTIONS.length);
+    }
+    const long = "word ".repeat(B.BRAIN_WORDS_MAX + 10);
+    expect(B.shapeBit([{ slug: "spry-growth", title: "x", body_md: long }])).not.toBeNull();
+    expect(B.staleBit([{ slug: "boss-system", title: "x", updated_at: Date.parse("2026-01-01") }], Date.parse("2026-12-18"))).not.toBeNull();
+  });
+
+  it("mergeTopicMd puts a child's ruling and Growth entry under the parent's own headings; [MISSING] never carries over", () => {
+    const parent = B.replaceSection(B.skeleton("Spry"), "Settled decisions", "- 2026-01-01 — parent ruling — why");
+    const child = B.replaceSection(B.replaceSection(B.skeleton("Spry growth"), "Settled decisions", "- 2026-12-18 — child ruling — why"), "Growth", "### TEST Entry\n- key: test");
+    const merged = B.mergeTopicMd(parent, [child]);
+    expect(B.sectionBody(merged, "Settled decisions")).toContain("parent ruling");
+    expect(B.sectionBody(merged, "Settled decisions")).toContain("child ruling");
+    expect(B.sectionBody(merged, "Growth")).toContain("### TEST Entry");
+    expect(B.sectionBody(merged, "Company")).not.toContain("child");
+    expect(B.sectionBody(B.mergeTopicMd(parent, [B.skeleton("Empty child")]), "Settled decisions")).toBe(B.sectionBody(parent, "Settled decisions"));
+  });
+
+  it("readWithTopics fails closed: an unread child makes the whole read unread, never a parent without its rulings", () => {
+    const docs: Record<string, string | undefined> = { spry: B.skeleton("Spry"), "spry-growth": B.skeleton("G"), "spry-products": B.skeleton("P") };
+    const read = (s: string) => { if (docs[s] === undefined) throw new Error("gone"); return docs[s]!; };
+    expect(B.readWithTopics("spry", read)).toEqual(expect.any(String));
+    docs["spry-products"] = undefined;
+    expect(B.readWithTopics("spry", read)).toBeNull();
+    expect(B.readWithTopics("friends", () => "plain")).toBe("plain");
+  });
+
+  it("the local copy writes a child as its own file and names the children in the parent's first lines, the parent in the child's", async () => {
+    const { fileFor, topicLine } = await import("../scripts/brains/pull.mjs");
+    expect(topicLine("spry")).toContain("spry-growth.md");
+    expect(topicLine("spry")).toContain("spry-products.md");
+    expect(topicLine("spry-growth")).toContain("spry.md");
+    expect(topicLine("friends")).toBe("");
+    const lines = fileFor({ slug: "wkys", body_md: "# WKYS" }, new Date("2026-12-18T10:00:00Z")).split("\n");
+    expect(lines[0]).toMatch(/^Source: Boss OS/);
+    expect(lines.slice(1, 3).join(" ")).toContain("wkys-growth.md");
+    expect(fileFor({ slug: "friends", body_md: "# F" }).split("\n")[1]).toBe("");
+  });
+
+  it("the local copy pull writes all four children as files", async () => {
+    const out = mkdtempSync(join(tmpdir(), "brains-"));
+    const brains = ["spry", ...CHILDREN].map((slug) => ({ slug, title: slug, body_md: `# ${slug}\n` }));
+    const impl = async (url: string) => {
+      if (url.endsWith("/auth/unlock")) return new Response("{}", { headers: { "set-cookie": "s=1; Path=/" } });
+      if (url.endsWith("/api/boss/brains")) return Response.json({ ok: true, data: { brains: brains.map(({ slug, title }) => ({ slug, title })) } });
+      return Response.json({ ok: true, data: brains.find((b) => b.slug === decodeURIComponent(url.split("/").pop()!)) });
+    };
+    await pull({ out, passcode: "test-passcode", fetchImpl: impl as any, origin: "https://boss.test" });
+    expect(readdirSync(out).sort()).toEqual(["boss-system.md", "spry-growth.md", "spry-products.md", "spry.md", "wkys-growth.md"]);
+    expect(readFileSync(join(out, "spry.md"), "utf8").split("\n").slice(0, 3).join(" ")).toContain("spry-growth.md");
+  });
+
+  it("Noelle writes a topic brain like its parent: spry's children freely, wkys-growth its Growth section only, boss-system never", async () => {
+    const W = await import("../src/shared/boss/growth/noelleBrainWrite.mjs");
+    expect(W.NOELLE_WRITE_BRAINS).toEqual(expect.arrayContaining(["spry-growth", "spry-products", "wkys-growth"]));
+    expect(W.NOELLE_WRITE_BRAINS).not.toContain("boss-system");
+    expect(W.NEVER_WRITE_BRAINS).toContain("boss-system");
+    expect(W.WRITE_SECTION_ONLY["wkys-growth"]).toBe("Growth");
+    expect(W.WRITE_SECTION_ONLY.wkys).toBe("Growth");
+    expect(W.WRITE_SECTION_ONLY["spry-growth"]).toBeUndefined();
+  });
+
+  it("validate:brains refuses a reader that drops a parent's children, and a child nobody reads", async () => {
+    const V = await import("../scripts/validate/brains.mjs");
+    expect(V.checkTopics()).toEqual([]);
+    expect(V.checkTopics(B.TOPIC_BRAINS, B.BRAIN_SLUGS, (e: string) => ({ slugs: B.brainsFor(e).slugs.filter((x: string) => !B.TOPIC_CHILDREN.includes(x)) })).length).toBeGreaterThan(0);
   });
 });

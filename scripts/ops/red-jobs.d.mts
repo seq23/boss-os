@@ -18,4 +18,6 @@ export function isPausedBusiness(business: string | null | undefined, map?: unkn
 export function isPausedRow(row: any, map?: unknown): boolean;
 export type DutyRun = { local_job?: string; duty_id?: string | null; name?: string | null; outcome: string; finished_at: number; reason?: string | null; suspended?: number | boolean | null; removed_at?: number | null; due_date?: string | null; business?: string | null };
 export function dutyFailures(localJobs: unknown, opts?: { now?: number; manifest?: any; macRed?: Set<string>; held?: PausedJobs; map?: unknown }): RedJob[];
-export function main(deps?: { list?: () => string; logs?: (label: string) => RedLog[]; duties?: () => Promise<unknown> | unknown; manifest?: () => any; paused?: () => PausedJobs | null; map?: unknown; now?: number; write?: (section: string, data: any) => void; log?: (s: string) => void; err?: (s: string) => void }): Promise<number>;
+export const BRIEF_STREAK_RED: number;
+export function briefStreak(days: unknown, opts?: { now?: number }): RedJob[] | null;
+export function main(deps?: { list?: () => string; logs?: (label: string) => RedLog[]; duties?: () => Promise<unknown> | unknown; briefs?: () => Promise<unknown> | unknown; manifest?: () => any; paused?: () => PausedJobs | null; map?: unknown; now?: number; write?: (section: string, data: any) => void; log?: (s: string) => void; err?: (s: string) => void }): Promise<number>;

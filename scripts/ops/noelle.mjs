@@ -39,7 +39,7 @@ import { dayOf, wallClock } from "../../src/shared/boss/schedule/clock.mjs";
 import { permissionDenials } from "./lib/permission-denials.mjs";
 export { callWindow };
 import { LEDGER_KINDS } from "../../src/shared/boss/growth/ledger.mjs";
-import { parseSections, sectionBody, stripConfidential } from "../../src/shared/boss/brains/brain.mjs";
+import { parseSections, readWithTopics, sectionBody, stripConfidential, topicBrainsOf } from "../../src/shared/boss/brains/brain.mjs";
 import { checkBrainWrite, WRITE_MAX } from "../../src/shared/boss/growth/noelleBrainWrite.mjs";
 import { ORIGIN } from "./lib/duty-kit.mjs";
 import { clip, wakeMemory, handoffStop, monthlyReview } from "./lib/noelle-memory.mjs";
@@ -96,9 +96,9 @@ export function bossMachine(fetchImpl = fetch, env = process.env, prefix = "/gro
 // wkys (5 Dec 2026): We Keep You Spry is a focus business, so its playbook is hers; the brain's own "limits" line says
 // the playbook "is the only part of this brain Noelle reads" (its rulings, agreements and security notes are not
 // growth work), so SECTION_ONLY holds her to its `## Growth` section in code.
-export const NOELLE_BRAINS = Object.freeze(["spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "porch-and-party", "time-2-read", "wkys", "risk"]);
+export const NOELLE_BRAINS = Object.freeze(["spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "porch-and-party", "time-2-read", "wkys"].flatMap((s) => [s, ...topicBrainsOf(s)]).concat("risk"));
 /** Brains she may read only one top section of: no `--whole`, no other section, the heading list only under it. */
-export const SECTION_ONLY = Object.freeze({ wkys: "Growth" });
+export const SECTION_ONLY = Object.freeze(Object.fromEntries(["wkys", ...topicBrainsOf("wkys")].map((s) => [s, "Growth"])));
 export function readBrain(slug, { section = "", whole = false, dir = join(homedir(), "Brains"), read = readFileSync } = {}) {
   const s = String(slug ?? "").trim().toLowerCase();
   if (!NOELLE_BRAINS.includes(s)) throw new Error(`NAMED STOP [PRIVATE_BRAIN] "${s}" is outside Noelle’s brain list`);
@@ -106,8 +106,10 @@ export function readBrain(slug, { section = "", whole = false, dir = join(homedi
   if (only && (whole || (section && section.split("/")[0] !== only))) {
     throw new Error(`NAMED STOP [PRIVATE_SECTION] ${s}: only its "${only}" section is yours (ask for "${only}" or "${only}/<entry>")`);
   }
-  let text;
-  try { text = read(join(dir, `${s}.md`), "utf8"); } catch (e) { throw new Error(`NAMED STOP [BRAIN_UNREAD] ${s}: ${String(e?.code ?? e?.message ?? e)}`); }
+  // The brain AND its topic brains (brain.mjs TOPIC_BRAINS); one that cannot be read is an unread brain, never a brain without its rulings.
+  let cause = null;
+  const text = readWithTopics(s, (x) => { try { return read(join(dir, `${x}.md`), "utf8"); } catch (e) { cause ??= `${x}: ${String(e?.code ?? e?.message ?? e)}`; throw e; } });
+  if (text == null) throw new Error(`NAMED STOP [BRAIN_UNREAD] ${cause ?? `${s} (or a topic brain of it) could not be read`}`);
   if (!String(text).trim()) throw new Error(`NAMED STOP [BRAIN_UNREAD] ${s} is empty`);
   const clean = stripConfidential(text);
   if (whole) return clean;

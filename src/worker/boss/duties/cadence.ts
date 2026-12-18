@@ -14,6 +14,9 @@
  */
 
 import { instantAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
+import { heldDutyIds } from "../../../shared/boss/schedule/heldDuties.mjs";
+
+const HELD_BY_MAP = heldDutyIds();
 
 const DAY_MS = 86_400_000;
 
@@ -252,6 +255,8 @@ export function centralClockOf(schedule: DutySchedule, now: number, central = "A
 }
 
 /** OVERDUE on Team → Duties: switched on, a real clock (not a missing one or a seed's 0), more than a day behind. */
-export function isOverdue(d: { suspended?: number | boolean | null; next_due_at?: number | null }, now: number): boolean {
+export function isOverdue(d: { id?: string; suspended?: number | boolean | null; next_due_at?: number | null }, now: number, held: Map<string, unknown> = HELD_BY_MAP): boolean {
+  // A duty whose row the business map holds paused or parked skips by name and never completes: paused, not overdue.
+  if (d.id && held.has(d.id)) return false;
   return d.suspended !== 1 && d.suspended !== true && typeof d.next_due_at === "number" && d.next_due_at > 0 && d.next_due_at < now - 86_400_000;
 }
