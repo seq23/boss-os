@@ -22,16 +22,16 @@ describe("the rules in FEATURE_RULES.md are the rules in code", () => {
     expect(section).toContain("<!-- confidential -->…<!-- /confidential -->");
     expect(B.CONFIDENTIAL_OPEN).toBe("<!-- confidential -->");
     expect(B.CONFIDENTIAL_CLOSE).toBe("<!-- /confidential -->");
-    expect(B.BRAINS).toHaveLength(17);
+    expect(B.BRAINS).toHaveLength(20);
     expect(B.BRAIN_SLUGS).not.toContain("west-peek-events");
     expect(B.BRAIN_SLUGS).not.toContain("westpeek-live");
   });
 });
 
 describe("the restructure (owner, 1 Nov 2026)", () => {
-  it("has exactly seventeen slugs: thirteen brains (five Spry Labs apps, 4 Dec 2026), the risk rules, the team doc and the operating map, in scoreboard order", () => {
+  it("has exactly twenty slugs: thirteen brains (five Spry Labs apps, 4 Dec 2026), the risk rules, the team doc, the operating map and three dated archives (18 Dec 2026), in scoreboard order", () => {
     expect([...B.BRAIN_SLUGS]).toEqual([
-      "brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends", "personal", "risk", "team", "operating-map",
+      "brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends", "personal", "risk", "team", "operating-map", "spry-archive", "wkys-archive", "personal-archive",
     ]);
     expect([...B.BUSINESS_SLUGS]).toEqual(["brokerage", "west-peek-ventures", "west-peek", "porch-and-party", "time-2-read", "spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "wkys", "friends"]);
     expect(B.BRAIN_SLUGS).not.toContain("industry-guides");
@@ -293,5 +293,22 @@ describe("the local copy", () => {
     await expect(pull({ out: mkdtempSync(join(tmpdir(), "brains-")), passcode: "" })).rejects.toThrow(/NO_PASSCODE/);
     const { impl } = fakeBossOS([]);
     await expect(pull({ out: mkdtempSync(join(tmpdir(), "brains-")), passcode: "test-passcode", fetchImpl: impl as any, origin: "https://boss.test" })).rejects.toThrow(/NO_BRAINS/);
+  });
+});
+
+describe("dated archives (18 Dec 2026)", () => {
+  it("are plain documents, not businesses, never written by Noelle, and not counted for size or age", async () => {
+    const { NEVER_WRITE_BRAINS } = await import("../src/shared/boss/growth/noelleBrainWrite.mjs");
+    for (const s of B.ARCHIVE_BRAINS) {
+      expect(B.PLAIN_DOCS).toContain(s);
+      expect(B.BUSINESS_SLUGS).not.toContain(s);
+      expect(NEVER_WRITE_BRAINS).toContain(s);
+    }
+    const long = "word ".repeat(B.BRAIN_WORDS_MAX + 10);
+    const old = Date.parse("2026-01-01");
+    expect(B.shapeBit([{ slug: "wkys-archive", title: "x", body_md: long }])).toBeNull();
+    expect(B.shapeBit([{ slug: "wkys", title: "x", body_md: long }])).not.toBeNull();
+    expect(B.staleBit([{ slug: "spry-archive", title: "x", updated_at: old }], Date.parse("2026-12-18"))).toBeNull();
+    expect(B.staleBit([{ slug: "spry", title: "x", updated_at: old }], Date.parse("2026-12-18"))).not.toBeNull();
   });
 });
