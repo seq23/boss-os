@@ -13,7 +13,7 @@ import { decideBuiltin, decideNamed, makeRow, permissionNames, rowProblem } from
 // @ts-expect-error plain .mjs
 import { runHook } from "../scripts/ops/agent-action-hook.mjs";
 // @ts-expect-error plain .mjs
-import { SPOOL_LIMIT_BYTES, appendRow, flushSpool, spoolDir } from "../scripts/ops/lib/agent-actions.mjs";
+import { SPOOL_LIMIT_BYTES, appendRow, backlogBytes, flushSpool, spoolDir } from "../scripts/ops/lib/agent-actions.mjs";
 
 const read = (f: string) => readFileSync(join(__dirname, "..", f), "utf8");
 const perms = (agent: string) => JSON.parse(read(`scripts/ops/${agent}-permissions.json`));
@@ -209,6 +209,18 @@ describe("the spool's flush", () => {
     expect(r).toMatchObject({ sent: 0, kept: 1 });
     expect(r.error).toContain("ACTION_FLUSH_FAILED");
     expect(readdirSync(spoolDir("simone", env)).length).toBe(1);
+    expect(await flushSpool("simone", async () => ({}), env)).toMatchObject({ sent: 1, kept: 0, error: null });
+  });
+  it("sets aside a batch the Worker refuses as malformed, so it never blocks the backlog, and still sends the next", async () => {
+    const env = { BOSS_AGENT_ACTIONS_DIR: mkdtempSync(join(tmpdir(), "aa-rej-")) };
+    appendRow("simone", makeRow({ agent: "simone", run_id: "r1", call_id: "c-bad", phase: "decision", tool: "Bash", kind: "exec", decision: "allowed", outcome: "unknown" }), env);
+    const r = await flushSpool("simone", async () => { throw new Error('NAMED STOP [BOSS_REFUSED] POST /ingest → 400 "BAD_ROW: time is out of range"'); }, env);
+    expect(r).toMatchObject({ sent: 0, kept: 0 });
+    expect(r.error).toMatch(/ACTION_BATCH_REJECTED/);
+    const files = readdirSync(spoolDir("simone", env));
+    expect(files.some((f) => f.startsWith("rejected-batch-"))).toBe(true);
+    expect(backlogBytes("simone", env)).toBe(0);
+    appendRow("simone", makeRow({ agent: "simone", run_id: "r1", call_id: "c-good", phase: "decision", tool: "Bash", kind: "exec", decision: "allowed", outcome: "unknown" }), env);
     expect(await flushSpool("simone", async () => ({}), env)).toMatchObject({ sent: 1, kept: 0, error: null });
   });
   it("names a line it cannot read and still sends the rest", async () => {

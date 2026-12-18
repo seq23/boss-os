@@ -59,8 +59,17 @@ export async function flushSpool(agent, api, env = process.env) {
       rmSync(path);
       sent += good.length;
     } catch (e) {
+      const msg = String(e?.message ?? e);
+      // The Worker refused the batch's shape (400 BAD_ROW / BAD_ROWS): resending it can never succeed, and kept as a batch it
+      // would grow the backlog until every outward tool is refused. It moves aside as rejected-*.jsonl (kept, named, not
+      // counted in the backlog) so the rows after it still go. A network or 5xx failure keeps the batch for the next flush.
+      if (/→ 400 /.test(msg) && /BAD_ROWS?\b/.test(msg)) {
+        renameSync(path, join(dir, `rejected-${f}`));
+        error = `NAMED STOP [ACTION_BATCH_REJECTED] ${good.length} row(s) in ${f} were refused by the Worker and set aside as rejected-${f}: ${msg.slice(0, 200)}`;
+        continue;
+      }
       kept += good.length;
-      error = `NAMED STOP [ACTION_FLUSH_FAILED] ${String(e?.message ?? e).slice(0, 200)}`;
+      error = `NAMED STOP [ACTION_FLUSH_FAILED] ${msg.slice(0, 200)}`;
     }
   }
   return { sent, kept, error };
