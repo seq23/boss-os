@@ -23,9 +23,23 @@
  *     work dir), ONLY when its newest file is over 48 h old, the episode's renders/<ep>-final.mp4
  *     exists (stitch is the lane's last stage, so nothing resumes from it after that), and no running
  *     ffmpeg / batch-session / food-session / assemble process names its path or episode.
- * Never ~/.Trash: that is hers. Over 2 GB in the Trash or under 20 GB free → one macOS notification
- * ("Mac space"), at most once a day. Every run logs a census line: free disk, swap, Trash.
- * Never anything in ~/Documents, ~/Pictures, ~/Movies or ~/Desktop, and never a repo's tracked file.
+ *   · ONE CHECKOUT PER REPO (her order 18 Dec 2026, after a stale second WKYS clone in ~/Documents/GitHub/WKYS
+ *     confused another app; rule one-checkout-per-repo). A git checkout anywhere under ~ (5 levels deep) whose
+ *     origin is github.com/seq23/*, outside every known home (~/GitHub and its worktrees, ~/bin, ~/.boss-os,
+ *     ~/.claude, ~/.codex, ~/Library, ~/.Trash), untouched 7+ days, named by no running process, with nothing
+ *     uncommitted (untracked node_modules aside), nothing on any local branch or HEAD missing from a remote
+ *     and no stash, is MOVED to ~/.Trash/stray-checkouts-<date>/<unique name>. Never rm, never deleted.
+ *     One with unique work is LISTED on the run's report, never moved.
+ *   · abandoned Boss OS job worktrees ~/.boss-os/repo-change/wt-rc_* untouched 14+ days and named by no running
+ *     process: `git diff HEAD`, untracked files (not node_modules) and a bundle of HEAD --not --remotes are saved
+ *     to ~/Archive/<date>/stray-checkouts/<name>/ first; only when that is whole is the folder moved to the Trash
+ *     and `git worktree prune` run in its main repo.
+ * Never ~/.Trash's contents: that is hers (these two moves only add a stray-checkouts-<date> folder to it). Over
+ * 2 GB in the Trash or under 20 GB free → one macOS notification ("Mac space"), at most once a day. Every run
+ * logs a census line: free disk, swap, Trash.
+ * Never anything in ~/Documents, ~/Pictures, ~/Movies or ~/Desktop, and never a repo's tracked file. The ONE
+ * exception is a seq23 clone found by the stray-checkout rule above (e.g. ~/Documents/GitHub/WKYS): moved to the
+ * Trash when clean and fully pushed, never deleted. ~/Pictures, ~/Movies and ~/Desktop are never scanned.
  * Under 20 GB free on /System/Volumes/Data after the clean: one line to Simone's email.
  *
  *   npm run mac:cleanup              # clean, log, and email if the disk is still low
@@ -141,6 +155,68 @@ export function pickJobPackages(dirs, procs, now = Date.now()) {
     && Number.isFinite(d.touched_at) && now - d.touched_at > DAY && !procs.some((l) => l.includes(d.job)));
 }
 
+// ─── One checkout per repo (18 Dec 2026) ─────────────────────────────────────
+
+const STRAY_AGE = 7 * DAY;
+const ABANDONED_AGE = 14 * DAY;
+const STRAY_DEPTH = 5;
+/** github.com/seq23/<repo> over https, ssh:// or scp-style; any other owner, host or extra path is not hers. */
+const SEQ23_ORIGIN = /^(?:https?:\/\/(?:[^@/\s]+@)?github\.com\/|ssh:\/\/git@github\.com\/|git@github\.com:)seq23\/[^/\s]+?(?:\.git)?\/?$/i;
+export const isSeq23Origin = (url) => SEQ23_ORIGIN.test(String(url ?? "").trim());
+
+/** Live systems and the one real home of every repo: a stray scan never looks in, and never moves, any of these. */
+export const knownHomes = (home = HOME) => ["GitHub", "bin", ".boss-os", ".claude", ".codex", "Library", ".Trash"].map((d) => path.join(home, d));
+const STRAY_NEVER = ["Pictures", "Movies", "Desktop"];
+const inside = (p, root) => { const a = path.resolve(p); const r = path.resolve(root); return a === r || a.startsWith(`${r}${path.sep}`); };
+
+/**
+ * Which stray seq23 clones go to the Trash (pure). Each: { path, origin, touched_at, dirty, unpushed, stash }
+ * where `dirty` is true/false/null (null = not read), `unpushed` the count of commits on HEAD or any local branch
+ * that no remote has, `stash` the stash count (NaN = not read). `procs` is every running process's command line and
+ * working folder; null means they were not read, and then nothing moves. `move`: clean, fully pushed, no stash.
+ * `list`: a stray holding (or possibly holding) unique work, with `why`; never moved. Anything else is skipped:
+ * not seq23's, a known home, recent, or in use.
+ */
+export function pickStrays(cands, procs, now = Date.now(), home = HOME) {
+  const move = [];
+  const list = [];
+  if (!Array.isArray(procs)) return { move, list };
+  const homes = knownHomes(home);
+  for (const c of cands) {
+    const p = path.resolve(c.path);
+    if (p === path.resolve(home) || homes.some((h) => inside(p, h)) || STRAY_NEVER.some((d) => inside(p, path.join(home, d)))) continue;
+    if (!isSeq23Origin(c.origin)) continue;
+    if (Number.isFinite(c.touched_at) && now - c.touched_at < STRAY_AGE) continue;
+    if (procs.some((l) => l.includes(p))) continue;
+    const why = !Number.isFinite(c.touched_at) ? "age not read"
+      : c.dirty === true ? "uncommitted changes"
+      : c.dirty !== false ? "changes not read"
+      : !Number.isFinite(c.unpushed) ? "unpushed commits not read"
+      : c.unpushed > 0 ? `${c.unpushed} commits no remote has`
+      : !Number.isFinite(c.stash) ? "stash not read"
+      : c.stash > 0 ? `${c.stash} stashed changes`
+      : "";
+    if (why) list.push({ ...c, why }); else move.push(c);
+  }
+  return { move, list };
+}
+
+/**
+ * Which abandoned Boss OS job worktrees are archived then moved to the Trash (pure). Each: { path, touched_at }.
+ * Only ~/.boss-os/repo-change/wt-rc_<id>, untouched 14+ days, no running process naming its path or job id;
+ * `procs` null (not read) moves nothing.
+ */
+export function pickAbandonedWorktrees(dirs, procs, now = Date.now(), home = HOME) {
+  if (!Array.isArray(procs)) return [];
+  const root = path.join(home, ".boss-os", "repo-change");
+  return dirs.filter((d) => {
+    const name = path.basename(d.path);
+    if (path.dirname(path.resolve(d.path)) !== root || !/^wt-rc_[a-z0-9]+$/.test(name)) return false;
+    if (!Number.isFinite(d.touched_at) || now - d.touched_at < ABANDONED_AGE) return false;
+    return !procs.some((l) => l.includes(path.resolve(d.path)) || l.includes(name.slice(3)));
+  });
+}
+
 /** The one line for her, only when the disk is still low. */
 export function lowDiskLine(freeGb, cleanedGb, biggest, trashGb) {
   if (freeGb >= LOW_GB) return null;
@@ -157,11 +233,12 @@ const sizeOf = (p) => { try { return Number(execFileSync("du", ["-sk", p], { enc
 const freeGb = () => { try { const l = execFileSync("df", ["-k", "/System/Volumes/Data"], { encoding: "utf8" }).trim().split("\n").pop().split(/\s+/); return Number(l[3]) / 1024 / 1024; } catch { return NaN; } };
 
 /** Newest mtime anywhere under p (the dir itself included, so an empty dir has its own age). */
-function newestUnder(p) {
+function newestUnder(p, skip = null) {
   let newest = 0;
   const stack = [p];
   while (stack.length) {
     const d = stack.pop();
+    if (skip && d !== p && skip.has(path.basename(d))) continue;
     let st; try { st = fs.lstatSync(d); } catch { continue; }
     newest = Math.max(newest, st.mtimeMs);
     if (st.isDirectory()) { try { for (const e of fs.readdirSync(d)) stack.push(path.join(d, e)); } catch { /* gone */ } }
@@ -240,6 +317,175 @@ function worktrees() {
   return out;
 }
 
+// ─── Reading and moving strays ───────────────────────────────────────────────
+
+/** Every running process's command line, plus each one's working folder (lsof); null when either cannot be read. */
+function allProcs() {
+  const ps = spawnSync("ps", ["-axo", "command="], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (ps.status !== 0) return null;
+  const cwd = spawnSync("lsof", ["-a", "-d", "cwd", "-Fn"], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+  if (cwd.error || !cwd.stdout) return null;
+  return [...ps.stdout.split("\n").filter(Boolean), ...cwd.stdout.split("\n").filter((l) => l.startsWith("n/")).map((l) => l.slice(1))];
+}
+
+/** The git folders of a checkout (a `.git` directory, or the gitdir a worktree's `.git` file names). */
+function gitDirsOf(dir) {
+  const g = path.join(dir, ".git");
+  try {
+    if (fs.statSync(g).isDirectory()) return [g];
+    const gd = fs.readFileSync(g, "utf8").match(/gitdir: (.*)/)?.[1]?.trim();
+    return gd ? [path.resolve(dir, gd)] : [];
+  } catch { return []; }
+}
+
+/** When anything last touched a checkout: its files (not node_modules or .git), and its index, HEAD and logs. */
+function touchedDeep(dir) {
+  let newest = newestUnder(dir, new Set(["node_modules", ".git"]));
+  for (const gd of gitDirsOf(dir)) {
+    for (const n of ["index", "HEAD", "logs/HEAD", "FETCH_HEAD", "ORIG_HEAD"]) { try { newest = Math.max(newest, fs.statSync(path.join(gd, n)).mtimeMs); } catch { /* none */ } }
+  }
+  return newest || NaN;
+}
+
+// GIT_OPTIONAL_LOCKS=0: `git status` must not refresh .git/index, which would make every checkout look touched today.
+const gitOut = (cwd, args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", maxBuffer: 512 * 1024 * 1024, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
+const NO_NODE_MODULES = [":(exclude)node_modules", ":(exclude,glob)**/node_modules/**"];
+
+/** Every git checkout (a `.git` folder) under home, up to 5 levels deep, outside the known homes and hidden folders. */
+export function findCheckouts(home = HOME, maxDepth = STRAY_DEPTH) {
+  const found = [];
+  const homes = knownHomes(home);
+  const skipTop = new Set(["Applications", "Pictures", "Movies", "Desktop", "Music"]);
+  const skipDeep = new Set(["node_modules", "__pycache__", "venv"]);
+  const visit = (dir, depth) => {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    if (depth >= 1 && entries.some((e) => e.name === ".git" && e.isDirectory())) { found.push(dir); return; }
+    if (depth >= maxDepth) return;
+    for (const e of entries) {
+      // isDirectory() is false for a symlink: a link is never followed.
+      if (!e.isDirectory() || e.name.startsWith(".") || skipDeep.has(e.name) || (depth === 0 && skipTop.has(e.name))) continue;
+      const child = path.join(dir, e.name);
+      if (!homes.some((h) => inside(child, h))) visit(child, depth + 1);
+    }
+  };
+  visit(home, 0);
+  return found;
+}
+
+/** What pickStrays needs for one checkout; every field a read could not get stays null/NaN, never "clean". */
+export function readStray(dir) {
+  const touched_at = touchedDeep(dir); // before any git call, so reading never changes the answer
+  const origin = gitOut(dir, ["remote", "get-url", "origin"]);
+  const status = gitOut(dir, ["status", "--porcelain", "--untracked-files=all", "--", ".", ...NO_NODE_MODULES]);
+  const unpushed = gitOut(dir, ["rev-list", "--count", "HEAD", "--branches", "--not", "--remotes"]);
+  const stash = gitOut(dir, ["stash", "list"]);
+  return {
+    path: dir,
+    origin: origin.status === 0 ? origin.stdout.trim() : "",
+    touched_at,
+    dirty: status.status === 0 ? status.stdout.trim() !== "" : null,
+    unpushed: unpushed.status === 0 ? Number(unpushed.stdout.trim()) : NaN,
+    stash: stash.status === 0 ? stash.stdout.split("\n").filter(Boolean).length : NaN,
+  };
+}
+
+/**
+ * Move a folder into trashRoot under a name no other folder there has (`WKYS`, then `WKYS-2`…). A rename on the
+ * same volume only: never copy-then-delete, never rm. When macOS refuses the rename (privacy: EPERM/EACCES) the
+ * Finder is asked to put it in the Trash, if `finder` is given. Throws, leaving the folder where it was.
+ */
+export function moveToTrash(src, trashRoot, name, { rename = fs.renameSync, finder = null } = {}) {
+  if (!fs.existsSync(src)) throw new Error("already gone");
+  fs.mkdirSync(trashRoot, { recursive: true });
+  let dest = path.join(trashRoot, name);
+  for (let i = 2; fs.existsSync(dest); i++) dest = path.join(trashRoot, `${name}-${i}`);
+  try {
+    rename(src, dest);
+    return { dest, via: "rename" };
+  } catch (e) {
+    if (finder && (e?.code === "EPERM" || e?.code === "EACCES")) { finder(src); if (fs.existsSync(src)) throw new Error("the Finder did not move it"); return { dest: "~/.Trash", via: "Finder" }; }
+    throw new Error(e?.code === "EXDEV" ? "on another disk, not moved" : String(e?.message ?? e).slice(0, 100));
+  }
+}
+
+/** The Finder's own "move to Trash" (what the Delete key does); refuses a path that cannot be quoted safely. */
+function finderTrash(p) {
+  if (/[\u0000-\u001f"\\]/.test(p)) throw new Error("path has a character the Finder call cannot quote");
+  const r = spawnSync("osascript", ["-e", `tell application "Finder" to delete POSIX file ${JSON.stringify(p)}`], { encoding: "utf8", timeout: 60_000 });
+  if (r.status !== 0) throw new Error(`the Finder refused (${String(r.stderr).trim().slice(0, 80)})`);
+}
+
+/**
+ * Save a job worktree's unique work to dest: diff.patch (`git diff HEAD --binary`), untracked/ (every untracked
+ * file but node_modules), HEAD.bundle (HEAD --not --remotes, only when there is something) and README.txt.
+ * Throws on any failed step, so the caller never moves a worktree whose archive is not whole.
+ */
+export function archiveWorktree(wt, dest, today) {
+  const must = (r, what) => { if (r.status !== 0) throw new Error(`${what} failed: ${String(r.stderr).trim().slice(0, 100)}`); return r; };
+  fs.mkdirSync(dest, { recursive: true });
+  fs.writeFileSync(path.join(dest, "diff.patch"), must(gitOut(wt, ["diff", "HEAD", "--binary"]), "git diff").stdout);
+  const files = must(gitOut(wt, ["ls-files", "--others", "--exclude-standard", "-z", "--", ".", ...NO_NODE_MODULES]), "git ls-files").stdout.split("\0").filter(Boolean);
+  for (const f of files) {
+    const from = path.join(wt, f);
+    const to = path.join(dest, "untracked", f);
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.cpSync(from, to, { recursive: true, verbatimSymlinks: true });
+    const [a, b] = [fs.lstatSync(from), fs.lstatSync(to)];
+    if (a.isFile() && (!b.isFile() || a.size !== b.size)) throw new Error(`copy of ${f} is short`);
+  }
+  const ahead = Number(must(gitOut(wt, ["rev-list", "--count", "HEAD", "--not", "--remotes"]), "git rev-list").stdout.trim());
+  if (!Number.isFinite(ahead)) throw new Error("unpushed count not read");
+  if (ahead > 0) {
+    const bundle = path.join(dest, "HEAD.bundle");
+    must(gitOut(wt, ["bundle", "create", bundle, "HEAD", "--not", "--remotes"]), "git bundle");
+    must(gitOut(wt, ["bundle", "verify", bundle]), "git bundle verify");
+  }
+  const head = gitOut(wt, ["rev-parse", "HEAD"]).stdout.trim();
+  fs.writeFileSync(path.join(dest, "README.txt"), `Archived ${today} by mac-cleanup before the worktree was moved to the Trash.\nWas: ${wt}\nHEAD: ${head}\n${files.length} untracked files, ${ahead} commits no remote had.\nRestore: git apply diff.patch; git fetch HEAD.bundle; copy untracked/ back.\n`);
+  return { untracked: files.length, ahead };
+}
+
+/** Move every stray seq23 clone under home that pickStrays allows; list the ones with unique work. Lines go to `log`. */
+export function cleanStrays({ home, procs, now, dry, log, finder = finderTrash }) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const trashDir = path.join(home, ".Trash", `stray-checkouts-${day}`);
+  const { move, list } = pickStrays(Array.isArray(procs) ? findCheckouts(home).map(readStray) : [], procs, now, home);
+  for (const c of move) {
+    const size = `${(sizeOf(c.path) / 1e9).toFixed(2)} GB, freed when the Trash is emptied`;
+    if (dry) { log.push(`would move stray checkout ${c.path} to the Trash (${size})`); continue; }
+    try {
+      const r = moveToTrash(c.path, trashDir, path.relative(home, c.path).split(path.sep).join("__"), { finder });
+      log.push(`moved stray checkout ${c.path} to the Trash as ${r.via === "rename" ? path.relative(path.join(home, ".Trash"), r.dest) : "(by the Finder)"} (${size})`);
+    } catch (e) { log.push(`kept stray checkout ${c.path}: ${e.message}`); }
+  }
+  for (const c of list) log.push(`left alone (stray seq23 checkout, ${c.why}): ${c.path}`);
+}
+
+/** Archive, then move to the Trash, every abandoned ~/.boss-os/repo-change/wt-rc_* worktree; prune its main repo. */
+export function cleanAbandoned({ home, procs, now, dry, log, finder = finderTrash }) {
+  const day = new Date(now).toISOString().slice(0, 10);
+  const trashDir = path.join(home, ".Trash", `stray-checkouts-${day}`);
+  const root = path.join(home, ".boss-os", "repo-change");
+  const dirs = !Array.isArray(procs) || !fs.existsSync(root) ? [] : fs.readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && /^wt-rc_[a-z0-9]+$/.test(e.name))
+    .map((e) => ({ path: path.join(root, e.name), touched_at: touchedDeep(path.join(root, e.name)) }));
+  for (const d of pickAbandonedWorktrees(dirs, procs, now, home)) {
+    const name = path.basename(d.path);
+    const archive = path.join(home, "Archive", day, "stray-checkouts", name);
+    if (dry) { log.push(`would archive to ${archive} and move abandoned job worktree ${d.path} to the Trash`); continue; }
+    try {
+      const common = gitOut(d.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+      if (common.status !== 0) throw new Error("its main repo was not read");
+      const mainRepo = path.dirname(common.stdout.trim());
+      const a = archiveWorktree(d.path, archive, day);
+      moveToTrash(d.path, trashDir, name, { finder });
+      const pruned = gitOut(mainRepo, ["worktree", "prune"]);
+      log.push(`moved abandoned job worktree ${d.path} to the Trash after archiving it to ${archive} (${a.untracked} untracked files, ${a.ahead} unpushed commits)${pruned.status === 0 ? "" : "; worktree prune failed"}`);
+    } catch (e) { log.push(`kept abandoned job worktree ${d.path}: ${e.message}`); }
+  }
+}
+
 function sh(cmd, args) {
   const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 900_000 });
   return r.status === 0 ? "ok" : `failed (${String(r.stderr || r.error?.message || r.status).trim().slice(0, 120)})`;
@@ -298,6 +544,12 @@ export async function main(argv = process.argv) {
     freed += bytes; log.push(`${DRY ? "would remove" : "removed"} npx install ${d.key} (${(bytes / 1e9).toFixed(2)} GB)`);
   }
 
+  // One checkout per repo (18 Dec 2026). Processes read once; unread means nothing here moves.
+  const procsAll = allProcs();
+  if (procsAll === null) log.push("processes not read (ps or lsof failed); no stray checkout or abandoned worktree moved");
+  cleanStrays({ home: HOME, procs: procsAll, now, dry: DRY, log });
+  cleanAbandoned({ home: HOME, procs: procsAll, now, dry: DRY, log });
+
   // After the worktrees above, so a job whose worktree went in this run counts as finished.
   const jobs = path.join(HOME, ".boss-os", "repo-change");
   const jobProcs = procsMatching("rc_");
@@ -345,7 +597,7 @@ export async function main(argv = process.argv) {
   fs.writeFileSync(path.join(logDir, `${new Date(now).toISOString().slice(0, 10)}.log`), `${log.join("\n")}\n`);
   for (const l of log) console.log(l);
 
-  const removed = log.filter((l) => /^(removed|would remove) /.test(l)).length;
+  const removed = log.filter((l) => /^(removed|would remove|moved|would move|would archive) /.test(l)).length;
   // Sized only when the disk is low: the line below is null otherwise, and du over ~/GitHub is slow.
   const big = after >= LOW_GB ? [] : ["Library/Caches", "GitHub", "Library/Developer", "Downloads"].map((d) => ({ d, b: sizeOf(path.join(HOME, d)) })).sort((a, b) => b.b - a.b).slice(0, 3).map((x) => `${x.d.split("/").pop()} ${Math.round(x.b / 1e9)} GB`);
   const line = lowDiskLine(after, cleaned, big, trashGb);
