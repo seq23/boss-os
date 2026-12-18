@@ -21,7 +21,7 @@
  * or to open an account, is refused by name: CHANNEL_ASK; a second sign-in ask for a platform she already signed
  * into is SIGNIN_ASKED_TWICE. These are safety stops on our own outgoing words, never a read of what she meant.
  */
-import { sectionBody, stripConfidential } from "../brains/brain.mjs";
+import { mergeTopicMd, sectionBody, stripConfidential, topicBrainsOf, topicParentOf } from "../brains/brain.mjs";
 import { growthHomes, parseRoster } from "./roster.mjs";
 import SIGN_INS from "./signIns.json" with { type: "json" };
 
@@ -141,6 +141,20 @@ export function channelChangeProblems(slug, beforeMd, afterMd, map) {
   // An entry whose locked channels vanish with the entry is a drop too.
   for (const [k, e] of before) if (lockState(e).locked && !after.has(k)) out.push(`${e.label}: the save removes a locked playbook entry`);
   return out;
+}
+
+/**
+ * The same check for a brain in a topic family (TOPIC_BRAINS, 18 Dec 2026): a save of the parent or of one child is judged
+ * on the parent read with its children, the way every reader sees it. So moving a locked entry from wkys's Growth into
+ * wkys-growth is no drop, and a child's save can never drop a locked entry unseen. `docs` holds every family member's
+ * current text by slug; a member missing from it reads as empty, so its entries count as gone (fails closed).
+ */
+export function familyChangeProblems(slug, nextMd, docs, map) {
+  const parent = topicParentOf(slug) ?? slug;
+  const kids = topicBrainsOf(parent);
+  if (!kids.length) return channelChangeProblems(slug, docs[slug] ?? "", nextMd, map);
+  const merged = (d) => mergeTopicMd(d[parent] ?? "", kids.map((k) => d[k] ?? ""));
+  return channelChangeProblems(parent, merged(docs), merged({ ...docs, [slug]: nextMd }), map);
 }
 
 /** The weekly card's statement (never a question): what is locked, and what changed since `since` and why. */
