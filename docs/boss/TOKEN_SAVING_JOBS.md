@@ -39,6 +39,19 @@ Commit synthetic fixtures and aggregate measurements only. Keep credentials, sec
 
 Check PR status before reuse. Promise check was brought into the repository from an ad-hoc audit script. Its new command requires explicit invocation.
 
+## Overnight Codex usage (17 Dec 2026)
+
+Her words: "it shouldnt use so much usage to do these  sweeps and PR reviews and etc....something is off." The Dec 15–17 logs showed the CI sweep making 216 model calls before it failed, post-land engineering reviews running in 13 batches, night repair starting 33 sessions, and one repair spending about 8.9M tokens trying to commit from a sandbox that could not write Git's index. Models were rediscovering failures and fetching PR evidence the wrapper already had.
+
+| Job | Implementation | Review |
+|---|---|---|
+| Overnight model route | Boss OS `src/shared/models/chains.json` kind 2 `overnightFirst: codex_seat`, read by `chainFor(2, { overnight: true })`. Opt-in; ordinary kind 2 stays Claude first. | [#991](https://github.com/seq23/boss-os/pull/991) |
+| CI sweep | seq-bin `ci-sweep.sh` appends only the lanes its GitHub probe flagged; `ci-sweep-prompt.md` no longer asks the model to scan notifications or re-list the fleet. Runs `ai-run --overnight-build`. | [seq-bin #376](https://github.com/seq23/seq-bin/pull/376) |
+| Post-land engineering check | seq-bin `post-land-check` writes each PR's description and bounded diff to an evidence file once; a verdict comment carrying the same merge SHA is reused with no model call. | [seq-bin #376](https://github.com/seq23/seq-bin/pull/376) |
+| Night repair | seq-bin `night-repair` runs `ai-run --overnight-build`, skips a live failure already handed to Boss OS, and commits the worker's listed files itself. | [seq-bin #376](https://github.com/seq23/seq-bin/pull/376) |
+
+Production proof is pending. The first comparison is the 17 Dec 22:00 CT run's logs against the Dec 15–17 baseline (her task sheet `overnight-codex-usage.md`, review-pending), and the two PRs' Outcome checks are due 18 Dec 2026. Boss OS's own overnight live-outcome repairs (`repo-change.mjs --live-outcome-repairs`) still run ordinary kind 2, Claude first.
+
 ## Regression cases
 
 - Estimate provenance. The Dec 2 run hit an estimate check despite reading five sites. #654 derives estimates from saved replies. Missing estimates for tracked sites still stop the job. Sites without trackers remain explicitly unpriced.

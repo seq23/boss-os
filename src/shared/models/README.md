@@ -15,7 +15,7 @@ West Peek OS read the same file's shape. It is plain JSON with no dependencies, 
 | `models` | The concrete model ids. A step names a short model (`opus`, `hydrogen`); `models` resolves it per lane. `gemini_free` lists every free Gemini model: `[0]` is the reading model, and the Worker router and grounded search may ask any of them (the key's answers decide which still work). |
 | `geminiKeyPool` | The vault names of every free Gemini key; the free lane rotates through them on 429. |
 | `claudeApiPriceMicrosPerToken` | Price per token in millionths of a dollar, for the cap ledger's cents. `longPromptOver` with `longIn`/`longOut`: the price past that many prompt tokens (Haiku). A model with no price is refused before any call. |
-| `kinds.<id>` | `name`, `label`, `order` (first → last; each step `{ lane, model?, maskedOnly? }`), and for kind 3 `stepUp` / `dealStepUp` (asked once when an answer is unsure). |
+| `kinds.<id>` | `name`, `label`, `order` (first → last; each step `{ lane, model?, maskedOnly? }`), for kind 3 `stepUp` / `dealStepUp` (asked once when an answer is unsure), and for kind 2 `overnightFirst` (the plan lane an overnight build or repair starts on; see below). |
 
 ## Kinds
 
@@ -31,6 +31,14 @@ her answers 16 Dec 2026: "No, keep them off", "Yes, previews are fine": a sender
 real LP data only. `maskedOnly: true` on a step means a free model may
 see that kind only with names masked (names only, nothing else; her ruling 9 Dec 2026: "just mask names only"); **only real LP data in West Peek OS is limited** — everything
 else, in every system, uses kinds 1–5 with no masking.
+
+**The overnight build and repair route** (her words 17 Dec 2026: "i would prefer codx be first for these kind of overnight
+builds and repairs"; [#991](https://github.com/seq23/boss-os/pull/991)). Kind 2 holds `overnightFirst: "codex_seat"`.
+`chainFor(2, { overnight: true })` moves that one step to the front and keeps every other step, the capped API last
+included, in kind 2's own order: Codex, then Claude's plan, then Antigravity, then the free lanes, then the API. It is
+opt-in: only ai-run's `--overnight-build` asks for it (seq-bin `ci-sweep.sh` and `night-repair`, both worker kind 2),
+and every other kind 2 caller still starts on Claude's plan. An `overnightFirst` that is missing from the order or is
+not a `pay: "plan"` lane throws `OVERNIGHT_ORDER_MISSING`; ai-run refuses `--overnight-build` on any other kind.
 
 ## Rules a reader keeps
 
