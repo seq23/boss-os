@@ -811,6 +811,21 @@
    ]
   },
   {
+   "id": "checkout-live",
+   "checkpoint": "live",
+   "rule": "Every site that sells proves after each deploy that every product on sale can open a live checkout (a checkout health route its post-deploy live check reads); a site that cannot sell is fixed that day (her words 18 Dec 2026: \"make sure all my other apps stripe configs are working on the websites\").",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/dream-wedding-builder/scripts/validate/live-check.mjs",
+     "marker": "CHECKOUT_NOT_CONFIGURED"
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "nothing-silent",
    "checkpoint": "live",
    "short": "Anything I built that produces nothing: tell her that day. \"Failed\" only for tested and broke, with the cause; couldn't look = not tested.",
