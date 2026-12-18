@@ -131,14 +131,14 @@
       "name": "agents", "label": "The agents' own sessions: Simone and Noelle (tools, her accounts, her brains)",
       "why": "Her ask 9 Dec 2026: \"now they should have claude first , agy second and codex 3rd\". Her ruling 14 Dec 2026: \"i want all the models claude agy cdx cloudflare and openrouter to be able to do things from simone\" and \"free models are fine for all Boss OS work\": after the plan lanes come the free text lanes (no tools: they answer from the text they are handed). Her ruling 14 Dec 2026, the model plan is the source of truth: \"claude agy cdx gemini free cloudflare openrouter claude api\": the capped Claude API is the one last step, after every plan and free lane failed. Nothing in Boss OS is masked or kept off a lane for privacy; real LP data stays inside West Peek OS (wpos_lp).",
       "order": [
-        { "lane": "claude_seat", "model": "opus" },
-        { "lane": "agy_claude",  "model": "claude_opus" },
+        { "lane": "claude_seat", "model": "sonnet" },
+        { "lane": "agy_claude",  "model": "claude_sonnet" },
         { "lane": "agy_gemini",  "model": "neon_high" },
         { "lane": "codex_seat" },
         { "lane": "gemini_free" },
         { "lane": "workers_ai_cf2" },
         { "lane": "openrouter_free" },
-        { "lane": "claude_api",  "model": "opus" }
+        { "lane": "claude_api",  "model": "sonnet" }
       ]
     },
     "wpos_lp": {

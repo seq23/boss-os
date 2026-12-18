@@ -48,6 +48,7 @@ export function runSimone(options: {
   fallback?: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>;
   lanes?: { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
   hasCredential?: (text: string) => boolean;
+  limits?: { stopOf(lane: string): string | null; mark(lane: string, stop?: string): void; clear(lane: string): void } | null;
 }): Promise<{ state: 'idle' } | { state: 'done' | 'refused'; id: string; unit?: string } | { state: 'retry'; id: string; code: string; zero?: true; kept?: number }>;
 
 export function simoneLanes(runFor: (lane: string, modelId: string | null) => (call: SimoneCall, prompt: string) => Promise<SimoneAttempt>, log?: (line: string) => void): { lane: string; run: (call: SimoneCall, prompt: string) => Promise<SimoneAttempt> }[];
@@ -58,5 +59,5 @@ export function runOnAgy(o: {
   home: string; id: string; work: string; lane?: string; model: string | null; socket: string; rules: string; persona: string; context: string;
   spawnImpl?: unknown; bin?: string;
 }): Promise<SimoneAttempt>;
-export const FREE_LANE_NOTE: string;
-export function runOnFreeLane(o: { lane: string; rules: string; persona: string; context: string; read?: (lane: string, req: any, env: any) => Promise<any>; env?: NodeJS.ProcessEnv }): Promise<SimoneAttempt>;
+export const LANE_LIMIT_MS: number;
+export function laneLimits(file: string, now?: () => number): { stopOf(lane: string): string | null; mark(lane: string, stop?: string): void; clear(lane: string): void };
