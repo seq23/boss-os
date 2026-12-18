@@ -213,14 +213,41 @@ export function dutyFailures(localJobs, { now = Date.now(), manifest = null, mac
   return out;
 }
 
-async function readDutyRuns() {
-  const { bossApi } = await import("./lib/duty-kit.mjs");
-  const api = await bossApi();
-  return (await api.get("/employees/operations"))?.local_jobs;
+/**
+ * THE MORNING BRIEF BELOW STANDARD, DAY AFTER DAY (hostile review 18 Dec 2026). A brief that lands `partial` or
+ * `failed` because no plan seat could take it is skipped by dutyFailures (a quota stop is not a broken duty), and the
+ * free-lane path writes no duty_runs row, so seven bad mornings in a row reached nothing on this list. This reads the
+ * last days' report rows instead: two or more mornings in a row that are not `complete` is one stopped line, whatever
+ * the cause. A reply that is not a list is unread (null), never "fine". Pure.
+ */
+export const BRIEF_STREAK_RED = 2;
+const prevDay = (day) => new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+export function briefStreak(days, { now = Date.now() } = {}) {
+  if (!Array.isArray(days)) return null;
+  const byDay = new Map(days.filter((d) => typeof d?.day_id === "string").map((d) => [d.day_id, d]));
+  const today = dayOf(now);
+  let day = byDay.has(today) ? today : prevDay(today);
+  const bad = [];
+  while (byDay.has(day) && byDay.get(day).status !== "complete") { bad.push(byDay.get(day)); day = prevDay(day); }
+  if (bad.length < BRIEF_STREAK_RED) return [];
+  const by = bad[0].written_by_label ? ` The latest was written by ${scrub(String(bad[0].written_by_label)).slice(0, 120)}.` : "";
+  return [{
+    label: "duty:duty_exec_intel:quality", status: "duty", kind: "stopped", code: "BRIEF_BELOW_STANDARD",
+    name: "Executive Intelligence Report", log: null, detail: bad.map((d) => `${d.day_id} ${d.status}`).join(", "),
+    text: clip(`The morning brief has been below standard ${bad.length} mornings in a row (${bad.map((d) => d.status).join(", ")}).${by} Kendra checks why no plan seat took it.`),
+  }];
 }
+
+let operations = null;
+async function readOperations() {
+  if (!operations) operations = (async () => { const { bossApi } = await import("./lib/duty-kit.mjs"); return (await bossApi()).get("/employees/operations"); })();
+  return operations;
+}
+async function readDutyRuns() { return (await readOperations())?.local_jobs; }
+async function readBriefDays() { return (await readOperations())?.brief_days; }
 const readManifest = () => { try { return JSON.parse(readFileSync(SCHEDULE, "utf8")); } catch { return null; } };
 
-export async function main({ list = () => execFileSync("launchctl", ["list"], { encoding: "utf8" }), logs = logsFor, duties = readDutyRuns, manifest = readManifest, paused = readPausedList, map = BUSINESS_MAP, now = Date.now(), write = writeMorningSection, log = console.log, err = console.error } = {}) {
+export async function main({ list = () => execFileSync("launchctl", ["list"], { encoding: "utf8" }), logs = logsFor, duties = readDutyRuns, briefs = readBriefDays, manifest = readManifest, paused = readPausedList, map = BUSINESS_MAP, now = Date.now(), write = writeMorningSection, log = console.log, err = console.error } = {}) {
   const holds = paused();
   if (holds === null) log("NOTE [PAUSED_LIST_UNREAD] The Mac's paused-job list could not be read.");
   const held = holds ?? new Map();
@@ -238,7 +265,10 @@ export async function main({ list = () => execFileSync("launchctl", ["list"], { 
   let unread = null;
   try { duty = dutyFailures(await duties(), { now, manifest: mf, macRed: new Set(mac.map((j) => j.label)), held, map }); }
   catch (e) { unread = String(e?.message ?? e).replace(/\s+/g, " ").slice(0, 200); }
-  const jobs = [...mac, ...duty];
+  let brief = [];
+  try { brief = briefStreak(await briefs(), { now }) ?? []; } catch { brief = []; }
+  if (brief.length && (held.has("duty_exec_intel") || held.has("duty:duty_exec_intel"))) brief = [];
+  const jobs = [...mac, ...duty, ...brief];
   const s = sectionLines(jobs);
   // Unsure is said first, never folded into an all clear: the Mac's half was read, Boss OS's half was not.
   if (unread) s.lines.unshift({ text: "Boss OS could not be asked which of its duties failed, so this list may be missing some; Kendra checks it by hand.", links: [] });

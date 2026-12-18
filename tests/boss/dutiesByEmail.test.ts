@@ -18,6 +18,7 @@ import { claimSimone, finishSimoneHandoff } from "../../src/worker/boss/agents/s
 import { dutyRequestIn, readDutyReply, pickSlot, overridesFrom, dutyProblems, INSTALLED_LOCAL_JOBS, draftTokenIn } from "../../src/shared/boss/duties/lane.mjs";
 import { DELIVERABLE_KEYS } from "../../src/worker/boss/duties/author";
 import { fileDraft } from "../../src/worker/boss/duties/mailLane";
+import { CHAINS } from "../../src/shared/models/chains.mjs";
 
 function mail(opts: { from?: string; subject?: string; body?: string; dmarc?: string; messageId?: string; inReplyTo?: string; references?: string }) {
   const body = opts.body ?? "";
@@ -222,7 +223,7 @@ describe("the mail door", () => {
     expect(duty.cadence).toBe("weekly");
     expect(duty.weekday).toBe(5);
     const input = JSON.parse(duty.task_input);
-    expect(input.requested.model).toBe("claude-haiku-4-5-20251001");
+    expect(input.requested.model).toBe(CHAINS.models.claude_seat.haiku);
     expect(input.delivers).toBe("executive_reports");
     expect(input.provenance.via).toBe("mail");
     expect(input.provenance.approved_by).toBe("owner@example.com");

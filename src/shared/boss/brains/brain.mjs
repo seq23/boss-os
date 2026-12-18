@@ -48,6 +48,13 @@ export const BRAINS = Object.freeze([
   // OS). She pastes the map here on the Brains page; the repo is public, so git holds only the
   // placeholder. Simone reads it whole with her summaries, so she keeps the whole system together.
   { slug: "operating-map", title: "Operating map — how your whole system runs" },
+  // Dated archives (hostile review 18 Dec 2026: spry, wkys and personal had grown past what an agent can read
+  // first). Each is a plain document holding, word for word, sections moved out of its brain on a named date:
+  // history, superseded plans, reference copies. Settled decisions never move here: a ruling that binds stays in
+  // its brain. Not a business, not read by default; an agent opens one when its brain's pointer line sends it.
+  { slug: "spry-archive", title: "Spry Labs — dated archive" },
+  { slug: "wkys-archive", title: "We Keep You Spry (WKYS) — dated archive" },
+  { slug: "personal-archive", title: "Personal — dated archive" },
 ]);
 /**
  * Retired brains and the brain that took them over (owner, 1 Nov 2026). The old row and its revisions
@@ -68,9 +75,10 @@ export const BRAIN_SLUGS = Object.freeze(BRAINS.map((b) => b.slug));
 /** The Spry Labs apps with their own brain; each still reads `spry` for what every app shares. Each slug is also the app's Growth roster key. */
 export const SPRY_APP_BRAINS = Object.freeze(["a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still"]);
 /** Brains that are businesses. The scoreboard and "all" (every business) read only these. */
-export const NOT_A_BUSINESS = Object.freeze(["personal", "risk", "team", "operating-map"]);
+export const ARCHIVE_BRAINS = Object.freeze(["spry-archive", "wkys-archive", "personal-archive"]);
+export const NOT_A_BUSINESS = Object.freeze(["personal", "risk", "team", "operating-map", ...ARCHIVE_BRAINS]);
 /** Brains that are one plain document rather than the eight sections. */
-export const PLAIN_DOCS = Object.freeze(["risk", "team", "operating-map"]);
+export const PLAIN_DOCS = Object.freeze(["risk", "team", "operating-map", ...ARCHIVE_BRAINS]);
 export const TEAM_SLUG = "team";
 export const TEAM_PLACEHOLDER_LINE = "Write the roster here in Boss OS: each West Peek OS and Boss OS employee, what they own, and who to send what to.";
 export const RISK_SLUG = "risk";
@@ -78,7 +86,8 @@ export const RISK_PLACEHOLDER_LINE = "Write the risk rules here in Boss OS: one 
 export const OPERATING_MAP_SLUG = "operating-map";
 export const OPERATING_MAP_PLACEHOLDER_LINE = "Paste the operating map here in Boss OS: every agent, job, business and growth lane, where each lives, and the links to her important pages. Private details stay here, never in the repo.";
 /** The one placeholder line each plain document is seeded with. */
-export const PLAIN_PLACEHOLDERS = Object.freeze({ team: TEAM_PLACEHOLDER_LINE, risk: RISK_PLACEHOLDER_LINE, [OPERATING_MAP_SLUG]: OPERATING_MAP_PLACEHOLDER_LINE });
+export const ARCHIVE_PLACEHOLDER_LINE = "Sections moved here word for word from the brain named in the title, each under a heading that says the date it moved. Nothing here binds: a ruling stays in its brain.";
+export const PLAIN_PLACEHOLDERS = Object.freeze({ team: TEAM_PLACEHOLDER_LINE, risk: RISK_PLACEHOLDER_LINE, [OPERATING_MAP_SLUG]: OPERATING_MAP_PLACEHOLDER_LINE, ...Object.fromEntries(ARCHIVE_BRAINS.map((s) => [s, ARCHIVE_PLACEHOLDER_LINE])) });
 export const BUSINESS_SLUGS = Object.freeze(BRAIN_SLUGS.filter((s) => !NOT_A_BUSINESS.includes(s)));
 
 /** The sections, in order. Every brain has all eight. */
@@ -608,7 +617,8 @@ export function brainShape(md) {
 }
 /** The Monday line's size-and-shape phrase, or null when every brain is in shape. */
 export function shapeBit(brains) {
-  const big = brains.map((b) => ({ b, s: brainShape(b.body_md) })).filter((x) => x.s.tooBig).sort((a, b) => b.s.words - a.s.words);
+  // An archive is meant to be long and never edited: it is not counted for size or age (18 Dec 2026).
+  const big = brains.filter((b) => !ARCHIVE_BRAINS.includes(b.slug)).map((b) => ({ b, s: brainShape(b.body_md) })).filter((x) => x.s.tooBig).sort((a, b) => b.s.words - a.s.words);
   const two = brains.filter((b) => brainShape(b.body_md).twoSettled);
   const bits = [];
   if (big.length) bits.push(`${big.map((x) => `${shortName(x.b)} ${x.s.words.toLocaleString("en-US")} words`).join(", ")} (over ${BRAIN_WORDS_MAX.toLocaleString("en-US")}: split ${big.length === 1 ? "it" : "them"})`);
@@ -619,7 +629,7 @@ export const shortName = (b) => SHORT[b.slug] ?? b.title;
 
 /** The stale-brain phrase both lines share, or null: "P&P brain not updated in 94 days". */
 export function staleBit(brains, now = Date.now()) {
-  const stale = brains.filter((b) => isStale(b.updated_at, now)).sort((a, b) => a.updated_at - b.updated_at);
+  const stale = brains.filter((b) => !ARCHIVE_BRAINS.includes(b.slug) && isStale(b.updated_at, now)).sort((a, b) => a.updated_at - b.updated_at);
   if (stale.length === 1) return `${shortName(stale[0])} brain not updated in ${daysSince(stale[0].updated_at, now)} days`;
   if (stale.length > 1) return `${stale.length} brains not updated in 90+ days (oldest: ${shortName(stale[0])}, ${daysSince(stale[0].updated_at, now)} days)`;
   return null;

@@ -75,11 +75,12 @@ function selfTest() {
   // Words for a kind chains.json does not hold.
   expect("kinds.json naming an unknown kind", problemsFor({ ...src, kindsText: { kinds: { ...src.kindsText.kinds, ghost: { title: "x" } } } }, good), /names kind "ghost"/);
 
-  // West Peek OS with the API before a plan lane that stays with the switch off.
+  // West Peek OS with its API key ahead of its own Claude seat (18 Dec 2026: the key follows the seat).
   if (src.wpos) {
     const w = structuredClone(src.wpos);
     const fr = w.modelOrder.kinds.HIGH_STAKES.lanes;
-    fr.unshift(fr.pop());
+    const i = fr.findIndex((x) => x.lane === "claude_api");
+    fr.unshift(...fr.splice(i, 1));
     expect("West Peek OS with the API first", pageProblems(renderPage({ ...src, wpos: w }), src.chains, w), /wpos\.HIGH_STAKES: claude_api is step 1/);
   }
 
@@ -100,7 +101,7 @@ function main() {
   const drift = src.wpos ? wposDrift(src) : {};
   if (drift.problem) problems.push(drift.problem);
   if (problems.length) { console.error(`model-plan page FAILED:\n- ${problems.join("\n- ")}`); process.exit(1); }
-  console.log(`model-plan page: OK (${chainsOnPage(committed).length} orders match chains.json and the West Peek OS snapshot; the Claude API last in each)`);
+  console.log(`model-plan page: OK (${chainsOnPage(committed).length} orders match chains.json and the West Peek OS snapshot; Boss OS's Claude API last in each, West Peek's after its seat)`);
   if (drift.unknown) console.log(drift.unknown);
   if (drift.ok) console.log(drift.ok);
 }

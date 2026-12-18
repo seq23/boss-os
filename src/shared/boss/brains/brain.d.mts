@@ -19,6 +19,8 @@ export const PLAIN_DOCS: readonly string[];
 export const RISK_SLUG: string;
 export const RISK_PLACEHOLDER_LINE: string;
 export const OPERATING_MAP_SLUG: string;
+export const ARCHIVE_BRAINS: readonly string[];
+export const ARCHIVE_PLACEHOLDER_LINE: string;
 export const OPERATING_MAP_PLACEHOLDER_LINE: string;
 export const PLAIN_PLACEHOLDERS: Readonly<Record<string, string>>;
 export const TEAM_SLUG: string;
