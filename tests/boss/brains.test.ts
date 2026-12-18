@@ -36,12 +36,12 @@ function mail(subject: string, body: string) {
 beforeEach(resetBrains);
 
 describe("the brains API", () => {
-  it("lists all seventeen, each with its gaps and a stale flag", async () => {
+  it("lists all twenty, each with its gaps and a stale flag", async () => {
     const r = await apiJson<any>("/api/brains");
     expect(r.status).toBe(200);
     const list = r.body.data.brains;
     expect(list.map((b: any) => b.slug)).toEqual(BRAINS.map((b) => b.slug));
-    expect(list).toHaveLength(17);
+    expect(list).toHaveLength(20);
     expect(list.slice(0, 3).map((b: any) => b.slug)).toEqual(["brokerage", "west-peek-ventures", "west-peek"]);
     const pnp = list.find((b: any) => b.slug === "porch-and-party");
     expect(pnp).toMatchObject({ title: "Porch & Party 901", missing_count: 8, stale: false });
@@ -321,7 +321,7 @@ describe("the Monday check rides the hourly tick", () => {
   it("runs once on a Monday, skips other days, and says why", async () => {
     expect(await runBrainsCohesion(env as any, TUESDAY)).toEqual({ ran: false, reason: "not_monday" });
     const first = await runBrainsCohesion(env as any, MONDAY);
-    expect(first).toMatchObject({ ran: true, week: "2026-11-02", brains: 17 });
+    expect(first).toMatchObject({ ran: true, week: "2026-11-02", brains: 20 });
     expect(await runBrainsCohesion(env as any, MONDAY + 3_600_000)).toEqual({ ran: false, reason: "done_this_week" });
   });
 
