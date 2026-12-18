@@ -1,4 +1,5 @@
 import { nextDueAt, EARLY_RUN_GRACE_MS, type DutySchedule } from "./cadence";
+import { heldReasonOf } from "./held";
 
 /**
  * A DUTY IS LATE AGAINST ITS OWN SCHEDULE, NEVER AGAINST A CALENDAR IT DOES NOT KEEP.
@@ -132,6 +133,10 @@ export function dutyStaleness(duty: DutyStalenessRow, now = Date.now()): DutySta
   if (duty.suspended) {
     return { stale: false, missed: 0, missed_since: null, next_expected: null, reason: "Suspended on purpose." };
   }
+
+  // A row the Schedule holds on purpose is paused, not late (held.ts): no alert, no red dot.
+  const held = heldReasonOf(duty.id);
+  if (held) return { stale: false, missed: 0, missed_since: null, next_expected: null, reason: `Held on purpose: ${held}` };
 
   const schedule = scheduleOf(duty);
   if (!schedule) {
