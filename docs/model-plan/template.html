@@ -36,7 +36,7 @@ ul{margin:6px 0 0;padding-left:20px}li{margin:3px 0}
 <li><b>Use the plans you already pay for before anything else.</b> Claude, ChatGPT (Codex) and Google AI Pro (Antigravity, which also carries its own Claude allowance) are prepaid; an allowance left unused at reset is money lost. Free models take the bulk work where they are just as good.</li>
 <li><b>High-stakes work gets a second opinion from a different company's top model</b> (Claude writes, Gemini 4 Neon checks, or the reverse). That covers you better than any one model alone.</li>
 <li><b>Cheap first, step up only when needed.</b> Routine reads start on a small or free model; if it says "unsure" or fails a check, the next model up reads it. Most items never need the big ones.</li>
-<li><b>Chains reach the Claude API last, on two capped keys</b> (9 Dec): your own $200 a month and West Peek's $100 a month. Each business uses its own key first; every use is written to the ledger, never auto-reload.</li>
+<li><b>Boss OS chains reach the Claude API last, on two capped keys</b> (9 Dec): your own $200 a month and West Peek's $100 a month. West Peek OS uses its own key right after its Claude seat, while it has credit (18 Dec). Each business uses its own key first; every use is written to the ledger, never auto-reload.</li>
 </ul></div>
 
 <h2>How your agents work with this, day to day</h2>
@@ -63,7 +63,7 @@ ul{margin:6px 0 0;padding-left:20px}li{margin:3px 0}
 </tbody></table></div>
 
 <h2>West Peek OS: a normal weekday</h2>
-<div class="card flag"><p><b>From 10 Dec (your ruling):</b> West Peek OS uses the same kinds of work, but every Claude step runs on <b>West Peek's own Claude account</b>, never yours. <b>Antigravity and Codex are off</b> for every West Peek OS job, the chiefs included, unless you turn on the switch in West Peek OS settings. <b>From 16 Dec:</b> with the switch on, each job runs Claude plan, then Codex, then Antigravity, with the Claude API last (West Peek OS PR #773). Every email's first read is Claude (kind: first read). Built in West Peek OS PR #689. Its exact order, read from West Peek OS's own chain file, is in the read-only section under the Boss OS chains below.</p></div>
+<div class="card flag"><p><b>From 10 Dec (your ruling):</b> West Peek OS uses the same kinds of work, but every Claude step runs on <b>West Peek's own Claude account</b>, never yours. <b>From 18 Dec (your ruling):</b> West Peek's Claude seat first, then West Peek's Claude API key only while it has credit, then your Codex and Antigravity, which stay on until you turn the switch off; a partner's or chief's text never goes to Gemini free or OpenRouter free (West Peek OS PR #787). Every email's first read is Claude (kind: first read). Built in West Peek OS PR #689. Its exact order, read from West Peek OS's own chain file, is in the read-only section under the Boss OS chains below.</p></div>
 <div class="scroll"><table><thead><tr><th>When</th><th>Agent</th><th>What happens</th><th>Kind → first model</th><th>Runs on</th></tr></thead><tbody>
 <tr><td>Every minute</td><td>Porter</td><td>Files partner mail onto work cards</td><td>3 → free models; anything naming a real LP → the LP row (Claude first, free only masked)</td><td>West Peek OS Worker</td></tr>
 <tr><td>On request</td><td>Porter</td><td>Builds website jobs on any repo you or Scooter name</td><td>2 → Codex, then Gemini 4 Neon</td><td>Mac</td></tr>
