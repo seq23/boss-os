@@ -24,18 +24,21 @@ import { softMax } from "../scripts/lib/soft-limit.mjs";
 const RULES = "# Working rules\n\n# 1. The bar\n- Done = a veteran would ship it.\n";
 const PERSONA = "# You are Noelle, Sequoia's Director of Growth\n";
 
+/** One file holds `md`; every other brain file (a topic brain of it) is a bare skeleton. */
+const parentOnly = (slug: string, md: string) => (f: string) => (f.endsWith(`/${slug}.md`) ? md : "# topic\n");
+
 describe("H1: her brains are spry, the five Spry Labs app brains, porch-and-party, time-2-read, wkys (Growth only) and risk; never the others (personal and team out, 29 Nov 2026; app brains in, 4 Dec 2026; wkys in, 5 Dec 2026)", () => {
   const read = (f: string) => `# ${f}\nopen text <!-- confidential -->LP Zebulon Quarrington<!-- /confidential --> after`;
-  it("the ten are read, with confidential spans cut", () => {
-    expect([...NOELLE_BRAINS].sort()).toEqual(["a-player-mode", "approvalprep", "dream-wedding", "keepmyproof", "peace-be-still", "porch-and-party", "risk", "spry", "time-2-read", "wkys"]);
-    for (const slug of NOELLE_BRAINS.filter((s: string) => s !== "wkys")) {
+  it("the thirteen (ten brains and three topic brains) are read, with confidential spans cut", () => {
+    expect([...NOELLE_BRAINS].sort()).toEqual(["a-player-mode", "approvalprep", "dream-wedding", "keepmyproof", "peace-be-still", "porch-and-party", "risk", "spry", "spry-growth", "spry-products", "time-2-read", "wkys", "wkys-growth"]);
+    for (const slug of NOELLE_BRAINS.filter((s: string) => !s.startsWith("wkys"))) {
       const t = readBrain(slug, { dir: "/b", read, whole: true });
       expect(t).toContain(`/b/${slug}.md`);
       expect(t).not.toMatch(/Zebulon|Quarrington/);
     }
   });
   it("lists headings without body text and reads only the selected nested section", () => {
-    const fixture = () => "# Brain\n## Growth\n### First\nfirst-business-only\n### Second\nsecond-business-only\n## Voice\nother section";
+    const fixture = parentOnly("spry", "# Brain\n## Growth\n### First\nfirst-business-only\n### Second\nsecond-business-only\n## Voice\nother section");
     expect(readBrain("spry", { read: fixture })).toBe("Growth\nGrowth/First\nGrowth/Second\nVoice");
     expect(readBrain("spry", { read: fixture, section: "Growth/Second" })).toBe("second-business-only");
     expect(() => readBrain("spry", { read: fixture, section: "Growth/Missing" })).toThrow(/BRAIN_SECTION_UNREAD/);
@@ -46,13 +49,22 @@ describe("H1: her brains are spry, the five Spry Labs app brains, porch-and-part
     }
   });
   it("wkys: only its Growth section, never --whole, another section or a heading outside Growth (its own limits line)", () => {
-    const fixture = () => "# WKYS\n## Company\nprivate-company\n## Settled decisions\nprivate-ruling\n## Growth\n### We Keep You Spry\nplaybook-only";
+    const fixture = parentOnly("wkys", "# WKYS\n## Company\nprivate-company\n## Settled decisions\nprivate-ruling\n## Growth\n### We Keep You Spry\nplaybook-only");
     expect(readBrain("wkys", { read: fixture })).toBe("Growth\nGrowth/We Keep You Spry");
     expect(readBrain("wkys", { read: fixture, section: "Growth/We Keep You Spry" })).toBe("playbook-only");
     expect(readBrain("wkys", { read: fixture, section: "Growth" })).toContain("playbook-only");
     for (const args of [{ whole: true }, { section: "Settled decisions" }, { section: "Company" }, { section: "Growthx/We Keep You Spry" }]) {
       expect(() => readBrain(" WKYS ", { read: fixture, ...args }), JSON.stringify(args)).toThrow(/NAMED STOP \[PRIVATE_SECTION\] wkys/);
     }
+  });
+  it("a topic brain's Growth entry and ruling read as part of the parent; an unread topic brain is a named stop", () => {
+    const files: Record<string, string> = { spry: "# Spry\n## Growth\n### First\nfirst-only", "spry-growth": "# G\n## Growth\n### Moved\nmoved-entry\n## Settled decisions\n- 2026-12-18 — moved ruling — why", "spry-products": "# P\n" };
+    const read = (f: string) => { const k = f.split("/").pop()!.replace(/\.md$/, ""); if (!(k in files)) throw Object.assign(new Error("x"), { code: "ENOENT" }); return files[k]; };
+    expect(readBrain("spry", { read })).toBe("Settled decisions\nGrowth\nGrowth/First\nGrowth/Moved");
+    expect(readBrain("spry", { read, section: "Growth/Moved" })).toBe("moved-entry");
+    expect(readBrain("spry", { read, section: "Settled decisions" })).toContain("moved ruling");
+    delete files["spry-products"];
+    expect(() => readBrain("spry", { read })).toThrow(/BRAIN_UNREAD\] spry/);
   });
   it("an unreadable or empty brain is a named stop, never an empty read", () => {
     expect(() => readBrain("spry", { dir: "/b", read: () => { throw Object.assign(new Error("x"), { code: "ENOENT" }); } })).toThrow(/BRAIN_UNREAD\] spry: ENOENT/);

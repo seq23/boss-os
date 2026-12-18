@@ -28,6 +28,9 @@ export function labelThreads(offered: any[], opts?: { read?: (input: any, env?: 
 export function planRun(opts: Record<string, unknown>): any;
 export function capArchive(offered: any[], labels: Map<string, string>, inboxCount: number, opts?: { enforce?: boolean }): any[];
 export function overShare(n: number, inboxCount: number): boolean;
+export function readLiveSwitch(): Promise<boolean>;
+export function postReport(body: { day: string; mode: string; text: string }): Promise<string | null>;
+export function freshCheck<T extends { id: string }>(candidates: T[], deps: { access: string; read: (url: string, access: string, o?: any) => Promise<any>; fetchImpl: typeof fetch }): Promise<{ safe: T[]; heldBack: number }>;
 export function run(opts?: Record<string, any>): Promise<{ mode: string; archive: any[]; archived: number; kept: Record<string, number>; unknown: number; behind: number; census: string }>;
 export function undo(day: string, opts?: Record<string, any>): Promise<{ restored: number; skipped: number }>;
 /** The run's census: `OUTPUT 1 inbox cleaned out` for a live run that left only what she reads, else 0 with a named NOTE. */

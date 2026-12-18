@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  FORWARD_DAYS,   ARCHIVE_CAP, MODIFY, REAL, TIDY_LABELS, capArchive, refreshModel, decideThread, labelThreads, run, senderStats, tidyModify, tidyToken, undo, writeShape,
+  FORWARD_DAYS,   ARCHIVE_CAP, MODIFY, REAL, TIDY_LABELS, capArchive, refreshModel, decideThread, labelThreads, freshCheck, run, senderStats, tidyModify, tidyToken, undo, writeShape,
 } from "../scripts/ops/inbox-tidy.mjs";
 import { exchangeCode } from "../scripts/ops/gmail-grant.mjs";
 
@@ -65,7 +65,8 @@ const tidyIds = new Set(["L2"]);
 const okModel = (label: string) => async (input: any) => ({ status: "ok", text: JSON.stringify({ items: input.source.split("\n").map((_: string, i: number) => ({ n: i + 1, label })) }) });
 
 let dir = "";
-beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "inbox-tidy-")); });
+let liveOn = false; // the Boss OS setting inbox_tidy_live, as the run reads it
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "inbox-tidy-")); liveOn = false; });
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 describe("the one write call can only archive or undo under a Tidy/ label", () => {
@@ -208,14 +209,14 @@ describe("a run, end to end on a mocked Gmail", () => {
     tw: [{ id: "w1", from: "club@other.com", labels: ["INBOX", "UNREAD"], age: 30 * HOUR }, { id: "w2", from: "me@x.com", labels: ["SENT"], age: 20 * HOUR }],
   });
   const deps = (g: ReturnType<typeof gmail>, extra: any = {}) => ({
-    dir, now: NOW, fetchImpl: g.fetchImpl, model: okModel("Promotions"), readToken: async () => "read", writeToken: async () => "write", say: () => {}, pace: async () => {}, ...extra,
+    dir, now: NOW, fetchImpl: g.fetchImpl, model: okModel("Promotions"), readToken: async () => "read", writeToken: async () => "write", say: () => {}, pace: async () => {}, isLive: async () => liveOn, saveReport: async () => null, ...extra,
   });
 
   it("stops by name, archiving nothing, when the junk is over 90% of the inbox", async () => {
     const box = mailbox();
     for (const k of ["tf1", "tf2", "tf3", "tf4", "tf5", "tw"]) delete (box as any)[k]; // junk only: 8 of 8
     const g = gmail(box);
-    writeFileSync(join(dir, "LIVE"), "");
+    liveOn = true;
     await expect(run({ ...deps(g), mode: "live" })).rejects.toThrow(/TOO_MANY/);
     expect(g.state.posts.filter((p) => p.url === "/messages/batchModify")).toEqual([]);
   });
@@ -236,7 +237,7 @@ describe("a run, end to end on a mocked Gmail", () => {
     const box: Record<string, Msg[]> = { ...mailbox(), old1: [{ id: "o1", from: "deals@shop.com", labels: ["INBOX", "UNREAD"], age: 10 * DAY }],
       old2: [{ id: "o2", from: "deals@shop.com", labels: ["INBOX", "UNREAD"], age: 200 * DAY }] };
     const g = gmail(box);
-    writeFileSync(join(dir, "LIVE"), "");
+    liveOn = true;
     const r = await run({ ...deps(g), mode: "auto" });
     expect(FORWARD_DAYS).toBe(3);
     expect(r.archived).toBe(8); // the 8 fresh junk threads, nothing old
@@ -255,13 +256,13 @@ describe("a run, end to end on a mocked Gmail", () => {
     expect(lines.join("\n")).not.toMatch(/subject j/);
     expect(readFileSync(join(dir, `dry-run-2026-11-29.txt`), "utf8")).toMatch(/## Promotions \(8\)/);
     // Simone amber, 12 Dec 2026: a dry run cleans nothing, so it counts 0 and says why on a named line.
-    expect(lines).toContain("NOTE [DRY_RUN] Live mode is off (~/.boss-os/inbox-tidy/LIVE is not there), so nothing was archived; a live run would have archived 8.");
+    expect(lines).toContain("NOTE [DRY_RUN] Live mode is off (the Boss OS setting inbox_tidy_live is not \"true\"), so nothing was archived; a live run would have archived 8.");
     expect(lines.at(-1)).toMatch(/^OUTPUT 0 inbox cleaned out \(dry run/);
   });
 
   it("a live run that leaves only what she reads counts the inbox cleaned out once", async () => {
     const g = gmail(mailbox());
-    writeFileSync(join(dir, "LIVE"), "");
+    liveOn = true;
     const lines: string[] = [];
     await run({ ...deps(g), mode: "auto", say: (l: string) => lines.push(l) });
     expect(lines.at(-1)).toBe("OUTPUT 1 inbox cleaned out (8 archived, 6 kept)");
@@ -272,7 +273,7 @@ describe("a run, end to end on a mocked Gmail", () => {
     const box = mailbox();
     for (const k of Object.keys(box)) if (k.startsWith("tj")) delete (box as any)[k];
     const g = gmail(box);
-    writeFileSync(join(dir, "LIVE"), "");
+    liveOn = true;
     const lines: string[] = [];
     await run({ ...deps(g), mode: "auto", say: (l: string) => lines.push(l) });
     expect(g.state.posts.filter((p) => p.url === "/messages/batchModify")).toEqual([]);
@@ -282,7 +283,7 @@ describe("a run, end to end on a mocked Gmail", () => {
 
   it("a live run whose archive Gmail did not apply counts 0, never a clean inbox", async () => {
     const g = gmail(mailbox());
-    writeFileSync(join(dir, "LIVE"), "");
+    liveOn = true;
     // Gmail answers 204 to the archive and changes nothing (an outage that looks like success).
     const ignored = (async (u: any, init: any = {}) => (String(u).includes("batchModify") ? new Response(null, { status: 204 }) : g.fetchImpl(u, init))) as typeof fetch;
     const lines: string[] = [];
@@ -292,17 +293,80 @@ describe("a run, end to end on a mocked Gmail", () => {
     expect(lines.at(-1)).toBe("OUTPUT 0 inbox cleaned out (0 archived, 8 not applied)");
   });
 
-  it("live mode is refused without the LIVE file, and with no label grant nothing is read or written", async () => {
+  it("the switch is the Boss OS setting: off or unreadable runs dry and archives nothing; auto goes live only on a clear true", async () => {
+    const g = gmail(mailbox());
+    const off = await run({ ...deps(g), mode: "auto" });
+    expect(off.mode).toBe("dry");
+    const lines: string[] = [];
+    const broken = await run({ ...deps(g, { isLive: async () => { throw new Error("Boss OS down"); }, say: (l: string) => lines.push(l) }), mode: "auto" });
+    expect(broken.mode).toBe("dry");
+    expect(lines.join("\n")).toMatch(/NOTE \[SWITCH_UNREADABLE\]/);
+    const notTrue = await run({ ...deps(g, { isLive: async () => "true" }), mode: "auto" }); // only the boolean true counts
+    expect(notTrue.mode).toBe("dry");
+    await expect(run({ ...deps(g, { isLive: async () => { throw new Error("down"); } }), mode: "live" })).rejects.toThrow(/TIDY_NOT_LIVE/);
+    expect(g.state.posts).toEqual([]);
+    liveOn = true;
+    expect((await run({ ...deps(g), mode: "auto" })).mode).toBe("live");
+  });
+
+  it("a thread she starred or Gmail marked important since the cached read is never archived, live or dry", async () => {
+    const box = mailbox();
+    const g = gmail(box);
+    // tj1 is important before the run (the cache sees it); tj2 is starred only AFTER the cache read, at the last look.
+    g.state.threads.tj1![0]!.labelIds.push("IMPORTANT");
+    const seen: Record<string, number> = {};
+    const marking = (async (u: any, init: any) => {
+      const m = /threads\/(tj2)\?format=minimal/.exec(String(u));
+      if (m && (seen[m[1]!] = (seen[m[1]!] ?? 0) + 1) === 1) g.state.threads.tj2![0]!.labelIds.push("STARRED");
+      return g.fetchImpl(u, init);
+    }) as typeof fetch;
+    liveOn = true;
+    const r = await run({ ...deps(g, { fetchImpl: marking }), mode: "auto" });
+    expect(r.archive.map((t: any) => t.id)).not.toEqual(expect.arrayContaining(["tj1"]));
+    expect(r.archive.map((t: any) => t.id)).not.toContain("tj2");
+    expect(g.state.threads.tj1![0]!.labelIds).toContain("INBOX");
+    expect(g.state.threads.tj2![0]!.labelIds).toContain("INBOX");
+    expect(seen.tj2).toBeGreaterThanOrEqual(1); // the first minimal read of tj2 is the last look
+    expect(r.archived).toBe(6);
+  });
+
+  it("freshCheck holds back a thread that cannot be re-read and one marked starred or important", async () => {
+    const reads: Record<string, any> = {
+      a: { messages: [{ labelIds: ["INBOX"] }] }, b: { messages: [{ labelIds: ["INBOX", "STARRED"] }] }, c: { messages: [{ labelIds: ["IMPORTANT"] }] }, e: { messages: [] },
+    };
+    const read = async (url: string) => { const id = /threads\/(\w+)/.exec(url)![1]!; if (id === "d") throw new Error("boom"); return reads[id]; };
+    const r = await freshCheck(["a", "b", "c", "d", "e"].map((id) => ({ id })), { access: "x", read, fetchImpl: fetch });
+    expect(r.safe.map((t: any) => t.id)).toEqual(["a"]);
+    expect(r.heldBack).toBe(4);
+  });
+
+  it("every run saves its list for her: the archived threads, and a failed save is a note, never a failed run", async () => {
+    const g = gmail(mailbox());
+    liveOn = true;
+    const saved: any[] = [];
+    const lines: string[] = [];
+    await run({ ...deps(g, { saveReport: async (b: any) => { saved.push(b); return null; }, say: (l: string) => lines.push(l) }), mode: "auto" });
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ day: "2026-11-29", mode: "live" });
+    expect(saved[0].text).toMatch(/## Promotions \(8\) archived under Tidy\/Promotions/);
+    expect(lines.join("\n")).not.toMatch(/subject j|deals@shop/);
+    const lines2: string[] = [];
+    const r2 = await run({ ...deps(gmail(mailbox()), { saveReport: async () => "Boss OS said 500", say: (l: string) => lines2.push(l) }), mode: "dry" });
+    expect(r2.mode).toBe("dry");
+    expect(lines2.join("\n")).toMatch(/NOTE \[REPORT_NOT_SAVED\]/);
+  });
+
+  it("live mode is refused while the switch is off, and with no label grant nothing is read or written", async () => {
     const g = gmail(mailbox());
     await expect(run({ ...deps(g), mode: "live" })).rejects.toThrow(/TIDY_NOT_LIVE/);
-    writeFileSync(join(dir, "LIVE"), "");
+    liveOn = true;
     await expect(run({ ...deps(g), mode: "live", writeToken: () => tidyToken({ env: {} }) })).rejects.toThrow(/NO_LABEL_GRANT/);
     expect(g.state.posts).toEqual([]);
   });
 
   it("a read failure archives nothing and says so by name", async () => {
     const g = gmail(mailbox());
-    writeFileSync(join(dir, "LIVE"), "");
+    liveOn = true;
     const broken = (async (u: any, init: any) => (String(u).includes("/threads/") ? new Response("{}", { status: 500 }) : g.fetchImpl(u, init))) as typeof fetch;
     await expect(run({ ...deps(g), mode: "live", fetchImpl: broken })).rejects.toThrow(/GMAIL_READ_FAILED/);
     expect(g.state.posts).toEqual([]);
@@ -310,7 +374,7 @@ describe("a run, end to end on a mocked Gmail", () => {
 
   it("live: archives the offered threads under Tidy/, keeps the rest, writes the ledger from a re-read, and undo puts them back", async () => {
     const g = gmail(mailbox());
-    writeFileSync(join(dir, "LIVE"), "");
+    liveOn = true;
     const r = await run({ ...deps(g), mode: "auto" });
     expect(r.mode).toBe("live");
     expect(r.archived).toBe(8);

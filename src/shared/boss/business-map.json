@@ -53,7 +53,7 @@
       "ruling": { "brain": "porch-and-party", "date": "2026-12-04", "words": "PNP IS A FAMILY AND FRIEND BUSINESS THAT I HELP" }
     },
     {
-      "key": "time-2-read", "label": "Time-2-Read (with heygetonmylevel)", "brain": "time-2-read", "playbook": true, "aliases": ["Time-2-Read", "Time2Read", "heygetonmylevel"],
+      "key": "time-2-read", "label": "Time-2-Read (with heygetonmylevel)", "brain": "time-2-read", "playbook": true, "aliases": ["Time-2-Read", "Time2Read", "heygetonmylevel"], "repos": ["seq23/heygetonmylevel"],
       "offers": [{"name": "Time2Read Premium", "price": "$12.99/month or $99/year", "buyer": "a parent who wants stories their child will actually read", "compareTo": null, "repos": ["seq23/dailystory"], "source": "time-2-read brain, docs/PRICING.md", "buyerRead": {"verdict": "never", "date": null, "readers": 0, "source": null}, "note": "buyer reads use paid models only: children's text never goes to a free or training route"}],
       "status": "parked", "until": null, "trigger": "she unparks it",
       "lead": "Monique", "jobs": { "schedule": "time-2-read", "rows": ["business-loop-time-2-read", "t2r-groups"], "scorecard": ["t2r-institutional", "t2r-parent-signups"], "outreach": ["time2read", "time2read_groups", "time2read_partners"] },

@@ -1,5 +1,6 @@
 import type { Env } from "../env";
 import { dutyProblems, hourIn, pickSlot, scriptIn, usesFixedFreeReader, weekdayIn } from "../../../shared/boss/duties/lane.mjs";
+import { CHAINS } from "../../../shared/models/chains.mjs";
 
 /**
  * SHE DESCRIBES A DUTY IN HER OWN WORDS; THIS DRAFTS THE PROPER VERSION.
@@ -167,7 +168,7 @@ export async function draftDuty(
    * some credibility.
    */
   const judgement = NEEDS_JUDGEMENT.test(text);
-  const model = overrides.model ?? (judgement ? "sonnet" : "claude-haiku-4-5-20251001");
+  const model = overrides.model ?? (judgement ? CHAINS.models.claude_seat.sonnet : CHAINS.models.claude_seat.haiku);
   const modelReason = judgement
     ? "This asks for a judgement rather than a summary, so it gets the better model deliberately — the same reason buyer sourcing keeps it. A wrong call here costs more than the difference in price."
     : "Reading and classifying does not need the expensive model. Named explicitly, because a duty that names none silently runs the dearest one available — that is what made a single briefing cost $3.88.";

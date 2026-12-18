@@ -34,6 +34,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BUSINESS_MAP } from "../../src/shared/boss/businessMap.mjs";
+import { readWithTopics } from "../../src/shared/boss/brains/brain.mjs";
 import { growthHomes, growthSection, parseRoster, FOCUS } from "../../src/shared/boss/growth/roster.mjs";
 import { entryLockProblems, lockState } from "../../src/shared/boss/growth/channelLock.mjs";
 import SOCIAL_MAP from "../../src/shared/boss/socialMap/manifest.json" with { type: "json" };
@@ -200,7 +201,8 @@ export const PLAYS_WANTED = Object.freeze([...FOCUS, "a-player-mode"]);
 
 /** Reads <dir>/<slug>.md; null when it is not there. */
 export const brainReader = (dir) => (slug) => {
-  try { return readFileSync(join(dir, `${slug}.md`), "utf8"); } catch { return null; }
+  // The brain AND its topic brains (brain.mjs TOPIC_BRAINS), or null when any is unread.
+  try { return readWithTopics(slug, (x) => readFileSync(join(dir, `${x}.md`), "utf8")); } catch { return null; }
 };
 
 async function main() {

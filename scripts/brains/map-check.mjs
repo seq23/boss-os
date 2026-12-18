@@ -27,6 +27,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BUSINESS_MAP, mapEntries } from "../../src/shared/boss/businessMap.mjs";
+import { readWithTopics } from "../../src/shared/boss/brains/brain.mjs";
 
 const norm = (s) => String(s ?? "").toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -99,7 +100,8 @@ function centralToday(now = new Date()) {
 
 /** Reads <dir>/<slug>.md; null when it is not there. */
 export const brainReader = (dir) => (slug) => {
-  try { return readFileSync(join(dir, `${slug}.md`), "utf8"); } catch { return null; }
+  // The brain AND its topic brains (brain.mjs TOPIC_BRAINS), or null when any is unread.
+  try { return readWithTopics(slug, (x) => readFileSync(join(dir, `${x}.md`), "utf8")); } catch { return null; }
 };
 
 async function main() {
