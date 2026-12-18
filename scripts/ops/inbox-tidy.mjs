@@ -5,8 +5,8 @@
  * her yes to the label permission the same day).
  *
  *   npm run inbox-tidy                 dry run (the default): reads, decides, writes the report, changes nothing
- *   npm run inbox-tidy -- --live       archives, only when ~/.boss-os/inbox-tidy/LIVE exists
- *   npm run inbox-tidy -- --auto       the daily duty: --live when LIVE exists, else a dry run
+ *   npm run inbox-tidy -- --live       archives, only when the Boss OS setting inbox_tidy_live is "true"
+ *   npm run inbox-tidy -- --auto       the daily duty: --live when that setting is "true", else a dry run (also when it cannot be read)
  *   npm run inbox-tidy -- --undo <YYYY-MM-DD>   puts that day's archived threads back in the inbox
  *
  * THE MATH ("what i read and what i dont"). Over her last 180 days of mail, per sender (the List-Id when the mail
@@ -33,6 +33,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { bossApi } from "./lib/duty-kit.mjs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { personalToken, readGmailJson } from "./lib/toni-mail.mjs";
@@ -337,13 +338,53 @@ export function capArchive(offered, labels, inboxCount, { enforce = true } = {})
   return archive;
 }
 
+/** The switch: Boss OS setting inbox_tidy_live. Throws when it cannot be read; the caller then runs dry. */
+export async function readLiveSwitch() {
+  const api = await bossApi();
+  const r = await api.get("/duties/inbox-tidy/config");
+  return r?.live === true;
+}
+
+/** Saves the run's report where she can read it (GET /api/boss/duties/inbox-tidy/report?format=text). Best effort: returns a reason, or null when saved. */
+export async function postReport(body) {
+  try { await (await bossApi()).post("/duties/inbox-tidy/report", body); return null; } catch (e) { return String(e?.message ?? e).slice(0, 120); }
+}
+
+/**
+ * Just before anything is written (and in a dry run, so its list is honest): re-read each candidate thread's labels
+ * and hold back what she starred or Gmail marks important since the cached read. A thread that cannot be re-read is
+ * held back too. Returns { safe, heldBack }.
+ */
+export async function freshCheck(candidates, { access, read, fetchImpl }) {
+  const safe = [];
+  let heldBack = 0;
+  for (const t of candidates) {
+    let ok = false;
+    try {
+      const th = await read(`${API}/threads/${encodeURIComponent(t.id)}?format=minimal`, access, { fetch: fetchImpl });
+      const now = (th.messages ?? []).flatMap((m) => m.labelIds ?? []);
+      ok = (th.messages ?? []).length > 0 && !now.includes("STARRED") && !now.includes("IMPORTANT");
+    } catch { ok = false; }
+    if (ok) safe.push(t); else heldBack += 1;
+  }
+  return { safe, heldBack };
+}
+
 export async function run({
   mode = "dry", env = process.env, now = Date.now(), dir = DIR, fetchImpl = fetch, read = readGmailJson, model = readAnyModel,
   readToken = () => personalToken({ env, fetchImpl }), writeToken = () => tidyToken({ env, fetchImpl }), say = (l) => console.log(l), pace = null,
+  isLive = readLiveSwitch, saveReport = postReport,
 } = {}) {
   mkdirSync(dir, { recursive: true });
-  if (mode === "auto") mode = existsSync(join(dir, "LIVE")) ? "live" : "dry";
-  if (mode === "live" && !existsSync(join(dir, "LIVE"))) throw new TidyStop("TIDY_NOT_LIVE", `Live mode is off until ${join("~/.boss-os/inbox-tidy", "LIVE")} exists (made after a dry run is read). Nothing was changed.`);
+  // THE SWITCH is the Boss OS setting inbox_tidy_live, read through the API (a file never reached the cloud container).
+  // Anything but a clear "true" (off, unreadable, Boss OS down) is a dry run: unknown is never live.
+  let live = false;
+  let switchNote = null;
+  if (mode === "auto" || mode === "live") {
+    try { live = (await isLive()) === true; } catch (e) { switchNote = `NOTE [SWITCH_UNREADABLE] The inbox clean-out switch could not be read (${String(e?.message ?? e).slice(0, 100)}), so this is a dry run and nothing was changed.`; }
+  }
+  if (mode === "auto") mode = live ? "live" : "dry";
+  if (mode === "live" && !live) throw new TidyStop("TIDY_NOT_LIVE", `Live mode is off: the Boss OS setting inbox_tidy_live is not "true"${switchNote ? " (and could not be read)" : ""}. Nothing was changed.`);
   const write = mode === "live" ? await writeToken() : null;
   let access;
   try { access = await readToken(); } catch (e) {
@@ -362,7 +403,10 @@ export async function run({
   const unknown = offered.filter((t) => !labels.has(t.id)).length;
   const real = offered.filter((t) => labels.get(t.id) === REAL);
   if (real.length) kept["a real message"] = real.length;
-  const archive = capArchive(offered, labels, inboxIds.length, { enforce: mode === "live" });
+  const candidates = capArchive(offered, labels, inboxIds.length, { enforce: mode === "live" });
+  // The cached copy can be hours old: look at each thread's labels NOW and keep anything she starred or Gmail marks
+  // important. A thread that cannot be read again is kept (unknown is never archived).
+  const { safe: archive, heldBack } = await freshCheck(candidates, { access, read, fetchImpl });
   const day = today(now);
   const byLabel = {};
   for (const t of archive) byLabel[labels.get(t.id)] = (byLabel[labels.get(t.id)] ?? 0) + 1;
@@ -395,20 +439,25 @@ export async function run({
 
   const census = `INBOX TIDY ${mode === "live" ? "LIVE" : "DRY RUN"} ${day}: new mail (last ${FORWARD_DAYS} days) ${inboxIds.length} threads; ${mode === "live" ? "archived" : "would archive"} ${mode === "live" ? archived : archive.length} `
     + `(${Object.entries(byLabel).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); kept ${Object.values(kept).reduce((a, b) => a + b, 0)} `
-    + `(${Object.entries(kept).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); model unsure, kept ${unknown}; read ${reads} threads this run`;
-  if (mode !== "live") {
-    const lines = [census, ""];
-    if (overShare(archive.length, inboxIds.length)) lines.push(`STOP: a live run would stop by name (TOO_MANY): ${archive.length} of ${inboxIds.length} is over ${Math.round(SHARE_CAP * 100)}% of the inbox.`, "");
-    for (const name of TIDY_LABELS) {
-      const sample = archive.filter((t) => labels.get(t.id) === name).slice(0, 20);
-      lines.push(`## ${name} (${byLabel[name] ?? 0})`, ...sample.map((t) => `- ${t.messages.find((m) => !m.sent)?.name ?? ""} — ${t.subject}`), "");
-    }
-    lines.push(`## Kept as a real message (${real.length})`, ...real.slice(0, 30).map((t) => `- ${t.messages.find((m) => !m.sent)?.name ?? ""} — ${t.subject}`), "");
-    writeFileSync(join(dir, `dry-run-${day}.txt`), lines.join("\n"), { mode: 0o600 });
+    + `(${Object.entries(kept).map(([k, v]) => `${k} ${v}`).join(", ") || "none"}); held back at the last look (starred, important or unreadable) ${heldBack}; model unsure, kept ${unknown}; read ${reads} threads this run`;
+  const who = (t) => `${t.messages.find((m) => !m.sent)?.name ?? ""} — ${t.subject}`;
+  const lines = [census, ""];
+  if (overShare(archive.length, inboxIds.length)) lines.push(`STOP: a live run would stop by name (TOO_MANY): ${archive.length} of ${inboxIds.length} is over ${Math.round(SHARE_CAP * 100)}% of the inbox.`, "");
+  for (const name of TIDY_LABELS) {
+    const group = archive.filter((t) => labels.get(t.id) === name);
+    lines.push(`## ${name} (${group.length}) ${mode === "live" ? "archived under Tidy/" + name : "would be archived"}`, ...group.slice(0, 60).map((t) => `- ${who(t)}`), "");
   }
+  lines.push(`## Kept as a real message (${real.length})`, ...real.slice(0, 30).map((t) => `- ${who(t)}`), "");
+  lines.push(mode === "live" ? "To undo: each archived thread is in Gmail under its Tidy/ label; move it back to the inbox from there." : "Nothing was changed.");
+  let reportNote = null;
+  if (mode !== "live") writeFileSync(join(dir, `dry-run-${day}.txt`), lines.join("\n"), { mode: 0o600 });
+  const why = await saveReport({ day, mode, text: lines.join("\n") });
+  if (why) reportNote = `NOTE [REPORT_NOT_SAVED] The report could not be saved to Boss OS (${why}); the run itself is unaffected.`;
   say(census);
-  if (mode !== "live") say(`Examples per label: ~/.boss-os/inbox-tidy/dry-run-${day}.txt`);
-  else say(`Undo: npm run inbox-tidy -- --undo ${day}`);
+  if (switchNote) say(switchNote);
+  if (reportNote) say(reportNote);
+  say(why ? "Report: not saved." : "Report: boss.sequoiataylor.com/api/boss/duties/inbox-tidy/report?format=text");
+  if (mode === "live") say(`Undo: npm run inbox-tidy -- --undo ${day}`);
   if (!inboxIds.length) say("Inbox already clean: 0 to archive.");
   const out = outputLines({ mode, planned: archive.length, archived, unapplied, kept: Object.values(kept).reduce((a, b) => a + b, 0) });
   for (const l of out) say(l);
@@ -419,14 +468,14 @@ export async function run({
  * The run's census in the shape duty-run.sh and the Agents page read (12 Dec 2026, Simone amber: 7 OK runs that
  * "made 0"). What this duty owes is "the inbox cleaned out", once a day (migration 0408), so the count is that:
  * 1 when a live run left the inbox holding only what she reads (every planned archive applied, or none needed),
- * else 0 with a named NOTE saying why. A dry run never counts: until ~/.boss-os/inbox-tidy/LIVE exists the
+ * else 0 with a named NOTE saying why. A dry run never counts: until the inbox_tidy_live setting is "true" the
  * duty has cleaned nothing, and the Agents page must keep saying so (amber), with the reason on the line.
  * The OUTPUT line is last, so it is the one duty-run.sh keeps.
  */
 export function outputLines({ mode, planned, archived, unapplied = 0, kept }) {
   if (mode !== "live") {
     return [
-      `NOTE [DRY_RUN] Live mode is off (~/.boss-os/inbox-tidy/LIVE is not there), so nothing was archived; a live run would have archived ${planned}.`,
+      `NOTE [DRY_RUN] Live mode is off (the Boss OS setting inbox_tidy_live is not "true"), so nothing was archived; a live run would have archived ${planned}.`,
       `OUTPUT 0 inbox cleaned out (dry run, LIVE off; would archive ${planned})`,
     ];
   }

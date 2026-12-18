@@ -487,7 +487,7 @@ const LABEL_FILERS = new Map([
       [(src) => /const THREAD_FIELDS = "format=metadata&metadataHeaders=From&metadataHeaders=List-Id&metadataHeaders=Subject"/.test(src)
         && !/format=full|"format", "full"|format=raw|"format", "raw"/.test(src) && /import \{ personalToken, readGmailJson \} from "\.\/lib\/toni-mail\.mjs"/.test(src),
        "reads go through Toni's read-only reader, From, List-Id and Subject plus the snippet, never a body"],
-      [(src) => /if \(mode === "live" && !existsSync\(join\(dir, "LIVE"\)\)\) throw/.test(src), "live mode needs the LIVE file"],
+      [(src) => /if \(mode === "live" && !live\) throw new TidyStop\("TIDY_NOT_LIVE"/.test(src) && /live = \(await isLive\(\)\) === true/.test(src), "live mode needs the Boss OS inbox_tidy_live setting to be exactly true (an unreadable setting is a dry run)"],
     ],
   }],
 ]);
