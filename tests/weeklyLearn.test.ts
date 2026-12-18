@@ -54,7 +54,7 @@ describe("Simone's weekly learn", () => {
 
   it("never claims an adopted tool saved time before the run and cost log exists", () => {
     const out = learnLines({ duties: [], bets: [], trying: [], adopted: [{ name: "Granola" }] });
-    expect(out.lines).toContain("Adopted a week ago, did it help? Granola. Time saved is measured once the run and cost log lands.");
+    expect(out.lines).toContain("Adopted a week ago, did it help? Granola. Whether it saved time is yours to say: the run log counts duty runs, not time saved.");
     expect(out.lines[0]).toBe("What worked: no duty ran last week.");
   });
 

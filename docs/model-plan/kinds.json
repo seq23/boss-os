@@ -7,7 +7,7 @@
     "4": { "title": "4. Public writing in bulk", "examples": "Search-loop question pages, pins, social posts, How We Know scripts, Rooms and TLC drafts", "note": "Pieces that fail the quality check are rewritten one step up, not published." },
     "5": { "title": "5. Your conversations", "examples": "Claude Code sessions, talk" },
     "first_read": { "title": "First read (9 Dec)", "examples": "Understanding and routing every email and ask: who it is for, which business or site, what to do", "note": "No free models: your ruling 9 Dec, the first read decides where everything goes. Sorting after it may use cheaper models." },
-    "agents": { "title": "Agents' own sessions (9 Dec; free lanes 14 Dec)", "examples": "Simone and Noelle working with your tools, accounts and brains", "note": "Claude first, Antigravity second, Codex third (your ask 9 Dec), then the free lanes, which answer from the text alone with no tools (your ruling 14 Dec: free models are fine for all Boss OS work). Never the capped API." },
+    "agents": { "title": "Agents' own sessions (9 Dec; free lanes 14 Dec)", "examples": "Simone and Noelle working with your tools, accounts and brains", "note": "Claude first (Sonnet; Opus is kept for kind 1), Antigravity second, Codex third (your ask 9 Dec), then the free lanes, which answer from the text alone with no tools (your ruling 14 Dec: free models are fine for all Boss OS work), the capped API last. Simone leaves the free lanes out because she reads your mail (your ruling 16 Dec)." },
     "wpos_lp": { "title": "Real LP data (West Peek OS)", "examples": "LP names, commitments, fund terms", "note": "Free models see it only with names masked; a failed mask skips them." }
   }
 }

@@ -37,7 +37,10 @@ main() {
 REPO="${BOSS_OS_REPO:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)}"
 NHOME="${NOELLE_HOME:-$HOME/Work/noelle}"
 GUARD="$REPO/scripts/ops/noelle-guard.mjs"
-MODEL="${NOELLE_MODEL:-claude-opus-5}"
+# The model is chains.json's `agents` kind (Sonnet first, hostile review 18 Dec 2026), read from it here and never typed;
+# NOELLE_MODEL is a one-off override for a test run.
+MODEL="${NOELLE_MODEL:-$(node --input-type=module -e 'const { chainFor } = await import(process.argv[1]); console.log(chainFor("agents")[0].modelId)' "$REPO/src/shared/models/chains.mjs" 2>/dev/null)}"
+[ -n "$MODEL" ] || { echo "NAMED STOP [AGENTS_MODEL_UNREADABLE] chains.json's agents kind gave no first model; Noelle does not run" >&2; exit 1; }
 MAX_TURNS="${NOELLE_MAX_TURNS:-200}"
 LOG_DIR="$HOME/Library/Logs/noelle"
 RUNS="$HOME/.boss-os/noelle/runs"
@@ -206,8 +209,8 @@ RECIPES_BEFORE="$(recipes_hash "$NHOME/plays/recipes.md")"
 # judges every session and finish judges the day.
 step plan "$WORK" "$MAX_TURNS" || stopped NO_PLAN "NAMED STOP [NO_PLAN] her day could not be planned; $(grep -h 'NAMED STOP' "$RUN_LOG" | tail -1)" 13
 # THE AGENTS' ORDER (her ask 9 Dec 2026: "now they should have claude first , agy second and codex 3rd"): ai-run walks
-# chains.json's `agents` kind, the one order Simone shares: Claude Opus -> Antigravity Claude Opus -> Antigravity Gemini
-# 4 Neon XHigh -> Codex; never the Claude API. A free lane cannot act, so it only drafts when all four are out (below). Each hand-off is ai-run's own logged named stop. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
+# chains.json's `agents` kind, the one order Simone shares: Claude Sonnet -> Antigravity Claude Sonnet -> Antigravity Gemini
+# 4 Neon -> Codex, then the free lanes, the capped Claude API last. A free lane cannot act, so it only drafts when the four seats are out (below). Each hand-off is ai-run's own logged named stop. Each engine is her walled lane (lib/noelle-lane.mjs): her locked flags and Claude's sandbox, her
 # walls around agy, her Codex profile, each probed before it starts; her commands never see the API key.
 LANES="$REPO/scripts/ops/lib/noelle-lane"
 KICK="Do the session named at the end of your system prompt (THIS SESSION), using the owner notes, handoff, latest note and that session's playbook. Rewrite the handoff when you end."
