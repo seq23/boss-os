@@ -16,6 +16,7 @@ import { claimSimone, finishSimoneHandoff } from "../../src/worker/boss/agents/s
 import { handleTask } from "../../src/worker/boss/queue/consumer";
 import { admitTask } from "../../src/worker/boss/tasks/admit";
 import { repoNamedIn, canEnterBuild, canLand, claimablePhase, parseRepoChange, tokenIn, changeToken, readReply, needsPreview, isForced, APPROVED_DEFAULTS_TEXT, systemRepoChange } from "../../src/shared/boss/repoChange/lane.mjs";
+import { CHAINS } from "../../src/shared/models/chains.mjs";
 
 const FOLDER = "https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOpQrStUv";
 
@@ -178,7 +179,7 @@ describe("the phases, and the two facts every landing rests on", () => {
     const first = await claim(id);
     expect(first.status).toBe(201);
     expect(first.body.data.phase).toBe("plan");
-    expect(first.body.data.model).toBe("claude-opus-5");
+    expect(first.body.data.model).toBe(CHAINS.models.claude_seat.opus);
     const second = await claim(id);
     expect(second.status).toBe(409);
 
@@ -227,7 +228,7 @@ describe("the phases, and the two facts every landing rests on", () => {
     const build = await claim(id);
     expect(build.status).toBe(201);
     expect(build.body.data.phase).toBe("build");
-    expect(build.body.data.model).toBe("claude-sonnet-5");
+    expect(build.body.data.model).toBe(CHAINS.models.claude_seat.sonnet);
   });
 
   it("ONE WORD IS THE APPROVAL: a reply of exactly \"approved\" advances the task with every default", async () => {
@@ -329,7 +330,7 @@ describe("the phases, and the two facts every landing rests on", () => {
 
     const land = await claim(id);
     expect(land.status).toBe(201);
-    expect(land.body.data.model).toBe("claude-haiku-4-5");
+    expect(land.body.data.model).toBe(CHAINS.models.claude_seat.haiku);
     const noProof = await apiJson(`/api/repo-changes/${id}/land`, { method: "POST", body: { device_id: DEVICE, merge_sha: "abc1234" } });
     expect(noProof.status).toBe(400);
     const landed = await apiJson(`/api/repo-changes/${id}/land`, { method: "POST", body: { device_id: DEVICE, merge_sha: "abc1234def", live_proof: { "https://virtualagency-os.com/": 200 }, done_message_id: "re_done_4" } });
