@@ -7,8 +7,7 @@ import { dutyStaleness, type DutyStalenessRow } from "../../src/worker/boss/duti
 
 /**
  * Hostile review 18 Dec 2026: a duty whose Schedule row is held (switched off on purpose) read OVERDUE on
- * Team and fired the stale-duty alert, while a real problem (the brief partial eight days running) was
- * invisible. The manifest `paused` sentence is the record of the hold.
+ * Team and fired the stale-duty alert, for work nobody meant to run. The manifest `paused` sentence is the record of the hold.
  */
 const outer = {
   WP_OS_DB: env.DB, WP_OS_DOCUMENTS: env.VAULT, WP_OS_KV: env.SESSIONS, WP_OS_ENV: "local",
