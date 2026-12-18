@@ -125,6 +125,24 @@ export function toBossEnv(env: Env): BossEnv {
     CF2_ACCOUNT_ID: env.CF2_ACCOUNT_ID,
     CF2_WORKERS_AI_TOKEN: env.CF2_WORKERS_AI_TOKEN,
     BRAVE_SEARCH_API_KEY: env.BRAVE_SEARCH_API_KEY,
+    /*
+     * The gov digest's SAM.gov key was a Worker secret that never crossed this seam, so every scan
+     * read "SAM_KEY_MISSING" with the key set (18 Dec 2026). BOSS_DOMAIN ("private" snapshots every
+     * table) was the same gap. tests/bossEnvCarriesBackendKeys.test.ts reads src/worker/boss/env.ts
+     * and fails when any key it declares does not cross.
+     */
+    SAM_GOV_API_KEY: env.SAM_GOV_API_KEY,
+    BOSS_DOMAIN: env.BOSS_DOMAIN,
+    // The per-business free Gemini keys the Worker reader's pool names (freeModel.ts WorkerReadingCredentials).
+    APM_GEMINI_API_KEY: env.APM_GEMINI_API_KEY,
+    AP_GEMINI_API_KEY: env.AP_GEMINI_API_KEY,
+    DW_GEMINI_API_KEY: env.DW_GEMINI_API_KEY,
+    KMP_GEMINI_API_KEY: env.KMP_GEMINI_API_KEY,
+    PBS_GEMINI_API_KEY: env.PBS_GEMINI_API_KEY,
+    PBS_FREE_GEMINI_API_KEY: env.PBS_FREE_GEMINI_API_KEY,
+    T2R_GEMINI_API_KEY: env.T2R_GEMINI_API_KEY,
+    WP_GEMINI_API_KEY: env.WP_GEMINI_API_KEY,
+    CLOUDFLARE_ACCOUNT_ID: env.CLOUDFLARE_ACCOUNT_ID,
     // Boss OS's own clock (21 Nov 2026): GitHub's schedule event stopped being a clock.
     GITHUB_SEQ23_PAT: env.GITHUB_SEQ23_PAT,
     JOBS_RUNNER: env.JOBS_RUNNER,

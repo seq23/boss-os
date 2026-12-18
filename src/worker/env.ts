@@ -20,6 +20,10 @@ export interface Env extends WorkerReadingCredentials {
   OPENROUTER_API_KEY?: string;
   GEMINI_API_KEY?: string;
   BRAVE_SEARCH_API_KEY?: string;
+  /** SAM.gov public API key for the gov digest. Passed through by bossMount.toBossEnv; absent = NAMED STOP SAM_KEY_MISSING. */
+  SAM_GOV_API_KEY?: string;
+  /** "cloud" (default) or "private": a cloud runtime never snapshots LOCAL_ONLY tables. Passed through by bossMount.toBossEnv. */
+  BOSS_DOMAIN?: string;
   /** Boss OS's own clock (boss/cron/dispatch.ts): repository_dispatch on seq23/boss-os. Optional: absent is a named stop, never a Worker that will not start. */
   GITHUB_SEQ23_PAT?: string;
   /** Service binding to boss-jobs-runner (workers/jobs-runner), the private container runner. Passed through by bossMount.toBossEnv. */
