@@ -1,7 +1,7 @@
 import type { readWorkerSource } from "../../../src/worker/boss/router/freeModel.ts";
 import type { Reading } from "./duty-kit.mjs";
 
-export type MailRule = { days: number; kinds: readonly string[]; instruction: string; triage?: string; connectorQuery?: string };
+export type MailRule = { days: number; kinds: readonly string[]; instruction: string; triage?: string; connectorQuery?: string; preview?: boolean };
 type Message = { id: string; internalDate: number; headers: Record<string, string>; body: string };
 type Notice = { id: string; at: number; kind: string; from_domain?: string; from?: string; subject?: string; date?: string; vendor?: string; detail?: string };
 type Checkpoint = { through?: number; pendingSince?: number; remaining?: number; receipts?: Record<string, Notice>; uncertain?: Record<string, number>; held?: Record<string, { at?: number; link: string; runs: number }> };
@@ -9,7 +9,7 @@ type Held = { id: string; link: string };
 type Scan = { notices: Notice[]; checkpoint: Checkpoint; count: number; handled: number; why: string | null; capped?: boolean; slowed?: boolean; remaining?: number; held: Held[]; via?: "connector"; refused?: number };
 export function personalToken(opts?: { env?: NodeJS.ProcessEnv; fetchImpl?: typeof fetch }): Promise<string>;
 export function classifyToniThread(thread: Message[], targets: Iterable<string>, rule: MailRule, read?: typeof readWorkerSource): Promise<Notice[]>;
-export type HeaderRow = { id: string; from: string; subject: string; at: number };
+export type HeaderRow = { id: string; from: string; subject: string; at: number; snippet?: string };
 /** The free reader's seam, as tests supply it (method syntax: a narrower reader such as readWorkerSource fits). */
 type Reader = { read?(input: { worker: string; instruction: string; source: string; [key: string]: unknown }, credentials?: unknown): Promise<unknown> };
 export const TRIAGE_BATCH: number;
@@ -17,6 +17,8 @@ export const FULL_READS_PER_RUN: number;
 export const MESSAGE_CHARS: number;
 export const THREAD_CHARS: number;
 export function boundThread<T extends { id: string; body?: string }>(thread: T[], targets?: Iterable<string>): T[];
+export const PREVIEW_CHARS: number;
+export function classifyToniPreviews(rows: HeaderRow[], rule: MailRule, read?: Reader["read"]): Promise<unknown[]>;
 export function triageToniMessages(opts: { headers: HeaderRow[]; rule: MailRule } & Reader): Promise<Map<string, boolean>>;
 export function scanToniMailbox(opts: { token: () => Promise<string>; rule: MailRule; previous?: Checkpoint; now?: number; list?: (token: string, query: string) => Promise<[string, Set<string>][]>;
   load?: (id: string, token: string) => Promise<Message[]>; headers?: (ids: string[], token: string) => Promise<HeaderRow[]>; mailbox?: string; fullReads?: number; headerReads?: number } & Reader): Promise<Scan>;
