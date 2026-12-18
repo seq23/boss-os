@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { provisionLocalD1, queryLocalD1 } from "./support/provision";
 import { unlock, tab, expectNoSidewaysScroll, PHONE, LAPTOP } from "./support/boss";
+import { BRAIN_SLUGS } from "../src/shared/boss/brains/brain.mjs";
 
 /**
  * BRAINS, AS SHE USES THEM (owner, 31 Oct 2026). Phone first: the summary, one card per brain with
@@ -19,8 +20,10 @@ for (const vp of [PHONE, LAPTOP]) {
     test.afterAll(() => { clean(); });
 
     test("a card per brain with its gaps; fill a gap, save, history, back", async ({ page }) => {
-      // The count comes from the brains table, never typed here: archive and topic brains (18 Dec 2026) add cards.
-      const total = queryLocalD1<{ n: number }>(`SELECT COUNT(*) AS n FROM brains`)[0]!.n;
+      // The count comes from the live brains in the table (a retired row stays but is never listed), never typed here:
+      // archive and topic brains (18 Dec 2026) add cards.
+      const live = BRAIN_SLUGS.map((s) => `'${s}'`).join(",");
+      const total = queryLocalD1<{ n: number }>(`SELECT COUNT(*) AS n FROM brains WHERE slug IN (${live})`)[0]!.n;
       expect(total).toBeGreaterThanOrEqual(17);
       await unlock(page);
       await tab(page, "Brains");
