@@ -941,10 +941,9 @@ export function JobRow({ duty: d, path: row, seat, onOpenOutreach }: { duty?: an
       <div className="row-main">
         <div className="row-title">
           {title}
-          {d?.suspended ? <span className="pill">switched off</span> : d?.held_reason ? <span className="pill" title={d.held_reason}>paused on purpose</span> : d?.overdue ? <span className="pill pill-forbid">overdue</span> : null}
+          {d?.suspended ? <span className="pill">switched off</span> : d?.overdue ? <span className="pill pill-forbid">overdue</span> : null}
           {d?.model_warning && <span className="pill state-live">Model needs setup</span>}
         </div>
-        {d?.held_reason && !d?.suspended && <div className="row-sub" data-testid="duty-held-reason">{d.held_reason}</div>}
         {d?.model_warning && (
           <div className="row-sub" data-testid="duty-model-warning">
             {d.model_warning} To fix it, email boss@sequoiataylor.com: “Change {seat}’s {d.name} duty: use Sonnet” (or Haiku).
