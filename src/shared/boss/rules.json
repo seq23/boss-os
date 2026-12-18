@@ -1381,6 +1381,19 @@
    ]
   },
   {
+   "id": "one-checkout-per-repo",
+   "checkpoint": "always",
+   "short": "One checkout per repo: ~/GitHub/<repo> and its worktrees; stray copies go to the Trash, unique work archived first.",
+   "rule": "One checkout per repo: ~/GitHub/<repo> and its worktrees; stray copies go to the Trash, unique work archived first (her words 18 Dec 2026: \"make sure u trash any other repos like this\", after a stale second WKYS clone in ~/Documents/GitHub/WKYS confused another app). Boss OS's daily mac-cleanup moves a clean, fully pushed seq23 clone found anywhere else under her home to the Trash (never deletes), lists one holding unique work, and archives an abandoned job worktree (its diff, untracked files and unpushed commits) before moving it to the Trash.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/ops/mac-cleanup.mjs",
+     "marker": "pickStrays"
+    }
+   ]
+  },
+  {
    "id": "mac-day",
    "checkpoint": "always",
    "short": "Heavy jobs run on GitHub or the Mac 22:00-06:30 Central; nothing scheduled 07:00-10:00. West Peek OS has no quiet hours.",
