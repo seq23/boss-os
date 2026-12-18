@@ -180,7 +180,7 @@ function selfTest() {
     ["a shard denominator that skips files", { ci: ci.replace("--shard=${{ matrix.shard }}/4", "--shard=${{ matrix.shard }}/5"), e2e }, 1],
     ["a one-shard matrix", { ci: ci.replace("shard: [1, 2, 3, 4]", "shard: [1]"), e2e }, 1],
     ["the unit shard gone parallel inside", { ci: ci.replace("node scripts/ops/vitest-pool.mjs node --shard", "npx vitest run --shard"), e2e }, 1],
-    ["a gate job whose ceiling is the old 30", { ci: ci.replace(/^    timeout-minutes: 8\n/m, "    timeout-minutes: 30\n"), e2e }, 1],
+    ["a gate job whose ceiling is the old 30", { ci: ci.replace(/^    timeout-minutes: \d+\n/m, "    timeout-minutes: 30\n"), e2e }, 1],
     ["e2e.yml back on push", { ci, e2e: e2e.replace("\non:\n", "\non:\n  push:\n    branches: [main]\n") }, 1],
     ["e2e.yml back on pull_request", { ci, e2e: e2e.replace("\non:\n", "\non:\n  pull_request:\n") }, 1],
     ["e2e.yml with a schedule trigger (the retired weekly cron of 26 Sep)", { ci, e2e: scheduled(`- cron: "${FORMER_WEEKLY_CRON}"`) }, 1],
