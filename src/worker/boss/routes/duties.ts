@@ -50,6 +50,7 @@ import { newId } from "../lib/id";
 import { audit } from "../lib/audit";
 import { logEvent } from "../lib/log";
 import { ok, badRequest, notFound, conflict } from "../lib/http";
+import { getSetting, setSetting } from "../lib/settings";
 import { materialiseDueDuties } from "../duties/materialise";
 import { recordSlot, startByHand } from "../cron/dispatch";
 import schedule from "../../../shared/boss/schedule/manifest.json";
@@ -184,6 +185,43 @@ duties.get("/state/:dir", async (c) => readContainerState(c.env, c.req.param("di
 duties.put("/state/:dir", async (c) => {
   const saved = await writeContainerState(c.env, c.req.param("dir"), await c.req.arrayBuffer());
   return ok(c, saved);
+});
+
+/**
+ * INBOX CLEAN-OUT SWITCH AND REPORT (18 Dec 2026). The old LIVE switch was a file under ~/.boss-os/inbox-tidy that the
+ * cloud container never saw, so the job ran dry for six days. The switch is now the settings row `inbox_tidy_live`
+ * ("true" = archive; anything else, or no row, or an unreadable row = a dry run). The run posts what it did, with the
+ * threads it archived or would archive, so she can read it here (GET /api/boss/duties/inbox-tidy/report?format=text).
+ */
+export const INBOX_TIDY_LIVE = "inbox_tidy_live";
+export const INBOX_TIDY_REPORT = "inbox_tidy_report";
+const REPORT_MAX = 90_000;
+
+duties.get("/inbox-tidy/config", async (c) => ok(c, { live: (await getSetting(c.env.DB, INBOX_TIDY_LIVE)) === "true" }));
+
+duties.post("/inbox-tidy/config", async (c) => {
+  const b = await c.req.json<{ live?: unknown }>().catch(() => null);
+  if (typeof b?.live !== "boolean") throw badRequest("Inbox clean-out switch refused: send {\"live\": true} or {\"live\": false}", "Nothing was changed.");
+  await setSetting(c.env.DB, INBOX_TIDY_LIVE, b.live ? "true" : "false");
+  return ok(c, { live: b.live });
+});
+
+duties.post("/inbox-tidy/report", async (c) => {
+  const b = await c.req.json<{ day?: unknown; mode?: unknown; text?: unknown }>().catch(() => null);
+  if (typeof b?.text !== "string" || !b.text.trim() || (b.mode !== "live" && b.mode !== "dry") || typeof b.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.day)) {
+    throw badRequest("Inbox clean-out report refused: it needs a day, a mode (live or dry) and its text", "Nothing was saved.");
+  }
+  await setSetting(c.env.DB, INBOX_TIDY_REPORT, JSON.stringify({ day: b.day, mode: b.mode, at: Date.now(), text: b.text.slice(0, REPORT_MAX) }));
+  return ok(c, { saved: true });
+});
+
+duties.get("/inbox-tidy/report", async (c) => {
+  let r: { day?: string; mode?: string; at?: number; text?: string } | null = null;
+  try { r = JSON.parse((await getSetting(c.env.DB, INBOX_TIDY_REPORT)) ?? "null"); } catch { r = null; }
+  if (c.req.query("format") === "text") {
+    return new Response(r?.text ? `INBOX CLEAN-OUT, ${r.mode === "live" ? "LIVE" : "DRY RUN"} of ${r.day}\n\n${r.text}` : "No inbox clean-out report has been saved yet.", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+  }
+  return ok(c, { report: r });
 });
 
 /**
