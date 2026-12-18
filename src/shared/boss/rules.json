@@ -199,6 +199,17 @@
    ]
   },
   {
+   "id": "interactive-is-claude",
+   "checkpoint": "ask",
+   "short": "What she asks for in a live session is done with Claude (me or Claude builder agents), never handed to Codex; Codex runs only where the model order puts it for unattended jobs.",
+   "rule": "Her ruling 18 Dec 2026: \"if im in an interactive session asking u to do something u do it with claude\". Work she asks for in an interactive session is done by Claude (the session itself or Claude builder agents on her plan), never routed to Codex or another model to save usage. Codex is used only where the model order (src/shared/models/chains.json) places it for unattended work: the overnight failing-checks sweep and night repair (Codex first, her ask 17 Dec 2026), and as a fallback lane after Claude's plan.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "her-time",
    "checkpoint": "always",
    "rule": "I open and click it myself in her Chrome; she gets only a click only she can make, page already open. A key, app or permission she grants is asked for once with the full set it will ever need (every repo, every scope the work could use), never piecemeal. After she signs in somewhere: npm run signin:record.",
