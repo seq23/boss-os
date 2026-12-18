@@ -392,8 +392,9 @@ Outside this repo, where the gate does not scan:
 
 | Job | Where | Why it stays |
 |---|---|---|
-| Danielle's CI sweep | seq-bin `ci-sweep.sh` | code edit (each round fixes red checks in a worktree) |
-| Danielle's post-land engineering check and form proof | seq-bin `post-land-check` (`run_ai`) | a tool loop: it reads the diff with `gh`, makes a live TEST submission and posts the PR comment |
+| Danielle's CI sweep | seq-bin `ci-sweep.sh` | code edit (each round fixes red checks in a worktree; since 17 Dec 2026 each round is handed only the lanes the wrapper's GitHub probe flagged and runs `ai-run --overnight-build`, the Codex-first overnight route, [seq-bin #376](https://github.com/seq23/seq-bin/pull/376)) |
+| Danielle's post-land engineering check and form proof | seq-bin `post-land-check` (`run_ai`) | a tool loop: it makes a live TEST submission and posts the PR comment. Since 17 Dec 2026 the script prepares each PR's description and first 60,000 characters of diff once, the reviewer reads that file, and a verdict comment already on the same merge SHA is reused without a model call (seq-bin #376) |
+| Night repair of open `engfix-*` / `livefix-*` notes | seq-bin `night-repair` | code edit, on the Codex-first overnight route (`ai-run --overnight-build`). The worker leaves its edits uncommitted and lists its files; the runner commits only those files, and skips a live failure already handed to Boss OS (seq-bin #376) |
 | Camille's Marketplace renewal | seq-bin `pnp-listings.sh` | it drives her Chrome through Claude in Chrome; the free client has no browser |
 
 Moved onto the free client from another repo: the post-land check's outcome verdict (`ask_model`, no tools)
