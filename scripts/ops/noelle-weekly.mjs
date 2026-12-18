@@ -26,6 +26,7 @@ import {
   EXPERT_POV_CARDS, EXPERT_POV_DIR, EXPERT_POV_ADDON, addonPart, expertCardText,
 } from "../../src/shared/boss/growth/weekly.mjs";
 import { growthHomes, growthSection, parseRoster, parseChannels } from "../../src/shared/boss/growth/roster.mjs";
+import { mergeTopicMd, readWithTopics, topicBrainsOf } from "../../src/shared/boss/brains/brain.mjs";
 import { growthCards, cardFor, addNote, applyStrategy } from "../../src/shared/boss/growth/cards.mjs";
 import { launchDayLines, launchPlanItems, launchCard, LAUNCH_MARK } from "../../src/shared/boss/growth/launchDay.mjs";
 import { weeklyFocusCheck, focusConfigProblems, focusLine, readJudge, JUDGE_SCHEMA } from "../../src/shared/boss/growth/focus.mjs";
@@ -174,7 +175,7 @@ export const weekOf = (today) => { const d = new Date(`${today}T12:00:00Z`); d.s
 /** The Growth roster from her local brains (mayAct's input); a brain that cannot be read gives no entries. */
 export function rosterFromBrains(dir = BRAINS()) {
   const out = [];
-  for (const slug of growthHomes().keys()) { try { const body = growthSection(slug, readFileSync(join(dir, `${slug}.md`), "utf8")); if (body) out.push(...parseRoster(body, slug)); } catch { /* not read: mayAct then refuses its orders */ } }
+  for (const slug of growthHomes().keys()) { try { const body = growthSection(slug, readWithTopics(slug, (x) => readFileSync(join(dir, `${x}.md`), "utf8")) ?? (() => { throw new Error("not read"); })()); if (body) out.push(...parseRoster(body, slug)); } catch { /* not read: mayAct then refuses its orders */ } }
   return out;
 }
 
@@ -488,7 +489,7 @@ async function focusCheckLive(a, api, today, dry) {
 function arg(a, name) { const i = a.indexOf(name); return i >= 0 ? a[i + 1] : undefined; }
 function centralToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date()); }
 function brainsReader() {
-  return () => Object.fromEntries([...growthHomes().keys()].map((slug) => { try { return [slug, { md: readFileSync(join(BRAINS(), `${slug}.md`), "utf8") }]; } catch { return [slug, { error: "not in ~/Brains" }]; } }));
+  return () => Object.fromEntries([...growthHomes().keys()].map((slug) => { try { return [slug, { md: readWithTopics(slug, (x) => readFileSync(join(BRAINS(), `${x}.md`), "utf8")) ?? (() => { throw new Error("not read"); })() }]; } catch { return [slug, { error: "not in ~/Brains" }]; } }));
 }
 
 /** One brain read live from Boss OS (her ~/Brains copy is pulled hourly and may be stale) → its text, or null. */
@@ -499,9 +500,17 @@ export async function liveBrainMd(slug, env = process.env, fetchImpl = fetch) {
     const u = await fetchImpl(`${O}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
     const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
     if (!u.ok || !cookie) return null;
-    const r = await fetchImpl(`${O}/api/boss/brains/${slug}`, { headers: { cookie } });
-    const md = r.ok ? (await r.json())?.data?.body_md : null;
-    return typeof md === "string" && md.trim() ? md : null;
+    const one = async (s) => {
+      const r = await fetchImpl(`${O}/api/boss/brains/${s}`, { headers: { cookie } });
+      const md = r.ok ? (await r.json())?.data?.body_md : null;
+      return typeof md === "string" && md.trim() ? md : null;
+    };
+    // The brain AND its topic brains (brain.mjs TOPIC_BRAINS): any one unread makes the whole read null, never a brain without its rulings.
+    const md = await one(slug);
+    const kids = topicBrainsOf(slug);
+    if (md == null || !kids.length) return md;
+    const mds = await Promise.all(kids.map(one));
+    return mds.some((m) => m == null) ? null : mergeTopicMd(md, mds);
   } catch { return null; }
 }
 
@@ -593,7 +602,7 @@ async function main() {
     const dry = a.includes("--dry-run");
     const day = arg(a, "--date") ?? centralToday();
     let spryMd = await liveBrainMd("spry"), source = "the spry brain (live, Boss OS)";
-    if (!spryMd) { try { spryMd = readFileSync(join(BRAINS(), "spry.md"), "utf8"); source = "the spry brain (~/Brains copy: Boss OS could not be read)"; } catch { spryMd = null; } }
+    if (!spryMd) { try { spryMd = readWithTopics("spry", (x) => readFileSync(join(BRAINS(), `${x}.md`), "utf8")); source = "the spry brain (~/Brains copy: Boss OS could not be read)"; } catch { spryMd = null; } }
     const markPath = join(homedir(), ".boss-os", "noelle", LAUNCH_MARK);
     const { bossMachine } = dry ? {} : await import("./noelle.mjs");
     const api = dry ? null : bossMachine();

@@ -385,7 +385,7 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
 Owner, 31 Oct 2026 ("time to work"). One definition, `src/shared/boss/brains/brain.mjs`; stored in D1
 (`brains`, `brain_revisions`, migration 0323); pinned by `tests/brains.test.ts` (which reads this
 section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
-1. **Twenty brains.** Thirteen businesses, in scoreboard order (`brokerage` — Spry Ventures (spry.vc), the
+1. **Twenty-four brains.** Thirteen businesses, in scoreboard order (`brokerage` — Spry Ventures (spry.vc), the
    brokerage (status, lead and priority: the business map, below) — `west-peek-ventures` — the fund ONLY — `west-peek` — the community: Rooms,
    TLC, westpeek.live, the join site — `porch-and-party`, `time-2-read` — a Spry Labs company — `spry` —
    Spry Labs, the umbrella for every side business, holding the Industry Guides and what every app shares —
@@ -395,7 +395,7 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    (Boss OS itself, Spirit, gates, coaching, her schedule), `risk` ("don't get sued", 1 Nov 2026,
    migration 0329: numbered rules R-AREA-NN for every site and project she touches, each naming where it
    is enforced or "judgment"; a plain document with no confidential data, so any model may read it; Toni
-   reads it first; Constance, General Counsel, keeps it each month with `scripts/ops/legal-watch.mjs`, migration 0406), `team` (who's who across her AI teams, a plain document) and `operating-map` (16 Dec 2026, migration 0419: how her whole system runs, a plain document she pastes on the Brains page; Simone reads its opening with her summaries), and three dated archives, `spry-archive`, `wkys-archive` and `personal-archive` (18 Dec 2026, migration 0423: plain documents holding sections moved word for word out of a brain that had grown past what an agent reads first, each under a heading with the date it moved; Settled decisions never move there, and no agent reads one by default). Restructured by the owner on 1 Nov 2026 (migration 0326): the fund and the community
+   reads it first; Constance, General Counsel, keeps it each month with `scripts/ops/legal-watch.mjs`, migration 0406), `team` (who's who across her AI teams, a plain document) and `operating-map` (16 Dec 2026, migration 0419: how her whole system runs, a plain document she pastes on the Brains page; Simone reads its opening with her summaries), and three dated archives, `spry-archive`, `wkys-archive` and `personal-archive` (18 Dec 2026, migration 0423: plain documents holding sections moved word for word out of a brain that had grown past what an agent reads first, each under a heading with the date it moved; Settled decisions never move there, and no agent reads one by default), and four topic brains, `spry-growth`, `spry-products`, `wkys-growth` and `boss-system` (18 Dec 2026, migration 0425, seeded bare): real brains with the eight sections that hold what moved out of an oversized parent (`TOPIC_BRAINS`: `spry` → `spry-growth`, `spry-products`; `wkys` → `wkys-growth`; `personal` → `boss-system`). A topic brain is NOT a business (no scoreboard row, no gap count) and not an archive: it is counted for size and age on its own, it binds exactly like its parent, and every reader that loads the parent loads its topic brains too (`withTopicBrains`, `mergeTopicMd`, `readWithTopics`); a topic brain that cannot be read fails the read closed, never a quiet half-read. Restructured by the owner on 1 Nov 2026 (migration 0326): the fund and the community
    are separate brains that link to each other and never repeat each other's facts; `industry-guides` is
    RETIRED into `spry` (`RETIRED_BRAINS`): its row and revisions stay as history, GET/PUT on the slug
    resolve to `spry`, and nothing lists, scores or reads it.
@@ -417,7 +417,7 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
    Cut, fail closed, at all three exits: `routeCompletion` (every cloud route, before a request exists),
    `dispatchRunForTask` (the row a non-Claude seat claims) and `/backends/claim` (a run handed down to
    another seat). An unclosed mark cuts everything after it.
-4. **Every employee reads first** (`buildPromptParts`): the brain(s) of the business(es) they serve
+4. **Every employee reads first** (`buildPromptParts`): the brain(s) of the business(es) they serve, each with its topic brains
    (`EMPLOYEE_BRAINS`; Camille P&P, Monique the brokerage, the fund, the community (her TLC/Rooms-related
    work), time-2-read and Spry Labs — she runs their outreach; Simone, Danielle and Zora read every business summarised, Simone also `personal` and `operating-map`) and a short who's-who from `team`.
 5. **Edits** on the Brains screen (one section at a time, history kept) or by email to Simone
@@ -426,7 +426,7 @@ section), `tests/boss/brains.test.ts` and `npm run validate:brains`:
 6. **The scoreboard never invents a number**: "not tracked yet" when a Value is `[MISSING]`;
    `personal`, `risk`, `team` and `operating-map` are not on it. On the 1st, Simone's morning email carries one grid; on Mondays
    one plain line from the weekly check (rule 8, never red).
-7. **Her local copy** is `npm run brains:pull` → `~/Brains/<slug>.md` (private spans kept; passcode
+7. **Her local copy** is `npm run brains:pull` → `~/Brains/<slug>.md`, a topic brain as its own file, with a line near the top of the parent naming its topic brains and of the topic brain naming its parent (private spans kept; passcode
    injected as `BOSS_PASSCODE` by the caller), hourly at :23 (07:00-10:59 aside: the Mac is off until 10:00 and its boot pulls) from launchd `com.seq.boss-brains-pull`,
    installed by `scripts/ops/install-agent-launchd.sh`.
 8. **The weekly cohesion check** (plan step 10): launchd `com.seq.boss-cohesion`, Sunday 18:45 Central

@@ -227,7 +227,7 @@ export function check() {
   // Owner, 24 Oct 2026: the 8Raise line only when something is wrong (3 of 75 used is not).
   if (/8Raise/.test(morning.text)) fails.push("the morning email carries the 8Raise line when nothing is wrong with the credits");
   if (/more on your Today page/.test(morning.text)) fails.push("the morning email hides decisions behind \"more on your Today page\"");
-  if (!risk.urgent || risk.decide.length !== 1 || risk.fixes.length !== 2 || risk.lines.length !== 1) fails.push(`planRisk did not route money/renewal/receipt/unreadable as ruled: ${JSON.stringify({ urgent: Boolean(risk.urgent), d: risk.decide.length, f: risk.fixes.length, l: risk.lines.length })}`);
+  if (!risk.urgent || risk.decide.length !== 1 || risk.fixes.length !== 2 || risk.lines.length !== 2 || !risk.lines.some((l) => String(typeof l === "string" ? l : l.text).startsWith("Couldn't check "))) fails.push(`planRisk did not route money/renewal/receipt/unreadable as ruled: ${JSON.stringify({ urgent: Boolean(risk.urgent), d: risk.decide.length, f: risk.fixes.length, l: risk.lines.length })}`);
   if (archive.fixes.length !== 1 || archive.lines.length !== 1) fails.push("planArchive did not turn a stop into a fix job and the rest into one line");
   if (briefingDecision(null, Date.parse("2026-10-23T11:40:00Z")) !== "wait" || briefingDecision(null, Date.parse("2026-10-23T12:45:00Z")) !== "send_late") fails.push("the briefing wait is not 06:40 → 07:45 Central");
   if (stillStopped({ status: "running" }) || !stillStopped({ status: "failed" })) fails.push("stillStopped does not kill a false alarm");

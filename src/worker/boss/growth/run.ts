@@ -13,11 +13,26 @@
  * deletes anything.
  */
 import type { Env } from "../env";
+import { mergeTopicMd, topicBrainsOf } from "../../../shared/boss/brains/brain.mjs";
 import { GROWTH_BRAINS, growthSection, parseRoster, rosterProblems, BRAIN_NAMES, type RosterEntry } from "../../../shared/boss/growth/roster.mjs";
 
 export const DIRECTOR = "emp_growth";
+const oneMd = async (db: D1Database, slug: string): Promise<string | null> =>
+  (await db.prepare(`SELECT body_md FROM brains WHERE slug = ?`).bind(slug).first<{ body_md: string }>())?.body_md ?? null;
+
+/**
+ * A brain as the Director reads it: the brain AND its topic brains (brain.mjs TOPIC_BRAINS), each child's written
+ * sections added to the parent's, so a Growth entry or ruling moved into a child reads as if it never moved. A child that
+ * cannot be read throws (a parent that quietly lacks its rulings would read as "no rulings").
+ */
 export async function brainMd(db: D1Database, slug: string): Promise<string | null> {
-  return (await db.prepare(`SELECT body_md FROM brains WHERE slug = ?`).bind(slug).first<{ body_md: string }>())?.body_md ?? null;
+  const md = await oneMd(db, slug);
+  const kids = topicBrainsOf(slug);
+  if (md === null || !kids.length) return md;
+  const mds = await Promise.all(kids.map((k) => oneMd(db, k)));
+  const gone = kids.filter((_, i) => mds[i] === null);
+  if (gone.length) throw new Error(`the ${gone.join(", ")} topic brain could not be read`);
+  return mergeTopicMd(md, mds as string[]);
 }
 
 /** The roster from the growth brains only; a broken section is a named problem, never a quiet skip. */
