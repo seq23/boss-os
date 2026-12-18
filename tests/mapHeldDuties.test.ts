@@ -23,6 +23,11 @@ describe("map-held duties", () => {
     expect(heldDutyIds().get("duty_business_loop_time_2_read")).toMatchObject({ rowId: "business-loop-time-2-read" });
   });
 
+  it("the paused YouTube collective holds its loop (the duty never ran after 5 Dec and showed overdue)", () => {
+    expect(heldDutyIds().get("duty_business_loop_youtube")).toMatchObject({ rowId: "business-loop-youtube" });
+    expect(heldDutyIds(SCHEDULE, live("youtube-channels")).has("duty_business_loop_youtube")).toBe(false);
+  });
+
   it("live again: nothing of KDP or Time-2-Read is held", () => {
     const m = live("kdp");
     expect(heldRowIds(SCHEDULE, m).has("business-loop-kdp")).toBe(false);
