@@ -90,6 +90,12 @@ describe("the hook", () => {
     expect((await runHook("noelle", "run1", JSON.stringify({ hook_event_name: "Stop" }), { env: { BOSS_AGENT_ACTIONS_DIR: dir() } })).code).toBe(2);
     expect((await runHook("noelle", "run1", pre("Bash"), { env: { BOSS_AGENT_ACTIONS_DIR: dir() }, permissions: "oops" as any })).code).toBe(2);
   });
+  it("refuses a call when the check itself throws", async () => {
+    const env = { BOSS_AGENT_ACTIONS_DIR: dir() };
+    const r = await runHook("noelle", "run1", pre("Read", "toolu_t"), { env, guardOf: async () => { throw new Error("boom"); } });
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("check failed");
+  });
   it("logs a refused call as refused, and blocks it with its reason", async () => {
     const env = { BOSS_AGENT_ACTIONS_DIR: dir() };
     const r = await runHook("simone", "run1", pre("Agent", "toolu_9"), { env });
@@ -184,6 +190,14 @@ describe("the spool's flush", () => {
     expect(r).toMatchObject({ sent: 2, kept: 0, error: null });
     expect(sent).toEqual([["POST", "/ingest", 2]]);
     expect(readdirSync(spoolDir("simone", env))).toEqual([]);
+  });
+  it("sends at most 200 rows in one post, so the Worker's 500 cap is never hit", async () => {
+    const env = { BOSS_AGENT_ACTIONS_DIR: dir() };
+    for (let i = 0; i < 450; i++) appendRow("simone", row(`c${i}`), env);
+    const sizes: number[] = [];
+    const r = await flushSpool("simone", async (_m: string, _p: string, body: any) => { sizes.push(body.rows.length); return {}; }, env);
+    expect(sizes).toEqual([200, 200, 50]);
+    expect(r.sent).toBe(450);
   });
   it("keeps every row when the send fails, names it, and sends them next time", async () => {
     const env = { BOSS_AGENT_ACTIONS_DIR: dir() };
