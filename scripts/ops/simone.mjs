@@ -26,7 +26,7 @@ import { agentsChain } from "../../src/shared/models/chains.mjs";
 import { FREE_LANES } from "../../src/worker/boss/router/freeModel.ts";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
-const REPO_ROOT = join(HERE, "..", ".."); // fills __REPO__ in simone-permissions.json (the action-log hook)
+const REPO_ROOT = join(HERE, "..", ".."); // fills __REPO__ in simone-permissions.json, which runs scripts/ops/agent-action-hook.mjs before and after every tool call
 
 export function simonePrompt(call) {
   return [
