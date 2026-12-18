@@ -1,9 +1,7 @@
 import { env } from "cloudflare:test";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { setScopeReader } from "../../src/worker/boss/openLoops/scopeRead";
+import { beforeEach, describe, expect, it } from "vitest";
 
 // These suites test what happens to a row once it is a loop; what earns a row is tests/boss/openLoopsScope.test.ts.
-beforeAll(() => setScopeReader(async () => ({ status: "ok", kind: "loop", reason: "", reader: "test" })));
 import { apiJson, row } from "./helpers";
 import { STATES, STATE_SECTION, stateOf, isLink, loopProblems } from "../../src/shared/boss/openLoops/openLoops.mjs";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
