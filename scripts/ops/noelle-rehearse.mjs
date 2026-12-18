@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readWithTopics } from "../../src/shared/boss/brains/brain.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
@@ -83,7 +84,7 @@ async function main() {
   const map = JSON.parse(readFileSync(join(REPO, "src", "shared", "boss", "business-map.json"), "utf8"));
   const { liveBrainMd } = await import("./noelle-weekly.mjs");
   let spryMd = await liveBrainMd("spry"), sprySource = "the spry brain (live, Boss OS)";
-  if (!spryMd) { try { spryMd = readFileSync(join(homedir(), "Brains", "spry.md"), "utf8"); sprySource = "the spry brain (~/Brains copy: Boss OS could not be read)"; } catch { spryMd = null; } }
+  if (!spryMd) { try { spryMd = readWithTopics("spry", (x) => readFileSync(join(homedir(), "Brains", `${x}.md`), "utf8")); sprySource = "the spry brain (~/Brains copy: Boss OS could not be read)"; } catch { spryMd = null; } }
   const { bossMachine } = await import("./noelle.mjs");
   const { readGrowthNumbers } = await import("./lib/growth-numbers.mjs");
   const r = await rehearse({
