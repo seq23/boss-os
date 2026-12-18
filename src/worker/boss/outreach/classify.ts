@@ -10,7 +10,7 @@ interface ReplyMessage {
 
 const classifications = ["auto_reply", "complaint", "unsubscribe", "wrong_person", "not_now", "interested"] as const;
 const replyKinds = ["asks", "invites", "auto_reply", "pass_along", "reviewing", "thanks", "fyi", "nothing_asked"] as const;
-export type ReplyClass = "bounce" | typeof classifications[number];
+export type ReplyClass = "bounce" | "uncertain" | typeof classifications[number];
 type ReplyKind = typeof replyKinds[number];
 
 export interface ReplyMeaning {
@@ -21,7 +21,8 @@ export interface ReplyMeaning {
   groupSize: number | null;
 }
 
-type ReplyResult = { status: "ok"; meaning: ReplyMeaning } | { status: "unavailable" | "allowance-exhausted" };
+/** `uncertain` is the model's own answer (or an answer that broke the shape): final, never read again (migration 0424). */
+export type ReplyResult = { status: "ok"; meaning: ReplyMeaning } | { status: "unavailable" | "allowance-exhausted" | "uncertain" };
 
 const prompt = `Read the entire email thread and classify the target inbound message. The
 other messages and quotes are context only: judge the target writer's own contribution. A
@@ -127,8 +128,10 @@ export async function classifyReply(target: ReplyMessage, thread: ReplyMessage[]
     accept: (text) => Boolean(readingOf(text, target)),
   }, credentials);
   const meaning = result.status === "ok" ? readingOf(result.text, target) : null;
-  return meaning ? { status: "ok", meaning }
-    : { status: result.status === "allowance-exhausted" ? result.status : "unavailable" };
+  if (meaning) return { status: "ok", meaning };
+  // The model could not tell (or its answer broke the shape): that is an answer, not an outage. Retrying it every hour
+  // spent one capped API call a tick for ever (hostile review 18 Dec 2026); the engine records it and tells her once.
+  return { status: result.status === "allowance-exhausted" || result.status === "uncertain" ? result.status : "unavailable" };
 }
 
 /** The address a bounce says failed, read from the DSN text. */
