@@ -31,6 +31,7 @@ import { appToken } from "./githubApp";
 import { centralDay } from "../../../shared/boss/alarms/rules.mjs";
 import { isContainerEvent } from "../../../shared/boss/schedule/runner.mjs";
 import { startOnRunner } from "./jobsRunner";
+import { heldRowIds } from "../../../shared/boss/schedule/heldDuties.mjs";
 
 /** One repository on one fixed host: never read from a request. */
 export const DISPATCH_URL = "https://api.github.com/repos/seq23/boss-os/dispatches";
@@ -81,6 +82,8 @@ export interface CloudClockResult {
   dispatched: string[];
   already: string[];
   waiting: string[];
+  /** Slots of rows the business map holds paused or parked: no container is started for them. */
+  held: string[];
   failed: Array<{ key: string; status: string; detail: string }>;
   stop: string | null;
   output: string;
@@ -134,7 +137,7 @@ async function dispatch(j: Slot, token: string | undefined, now: number, fetchIm
 }
 
 export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch = fetch): Promise<CloudClockResult> {
-  const out: CloudClockResult = { due: 0, dispatched: [], already: [], waiting: [], failed: [], stop: null, output: "" };
+  const out: CloudClockResult = { due: 0, dispatched: [], already: [], waiting: [], held: [], failed: [], stop: null, output: "" };
   if (clockRows(schedule).length === 0) {
     // Rule 0: a clock with nothing to fire is a clock that silently fires nothing.
     out.stop = "NAMED STOP [CLOUD_CLOCK_NO_JOBS] the Schedule has no row with trigger.clock \"worker\"";
@@ -147,7 +150,14 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
     `SELECT key, job AS id, event, due_at, detail, retry_until, retry_after FROM cloud_job_dispatches
      WHERE retry_after IS NOT NULL ORDER BY due_at`,
   ).all<PendingSlot>();
-  const due = new Map<string, Slot>(dueJobs(schedule, now).map((j) => [j.key, j]));
+  // A row the business map holds paused or parked would only skip itself inside the container (map-gate.mjs), so no
+  // container is started for its new slots, and that is not a failure. A retry already pending still runs and skips.
+  const held = heldRowIds();
+  const due = new Map<string, Slot>();
+  for (const j of dueJobs(schedule, now)) {
+    if (held.has(j.id)) out.held.push(j.key);
+    else due.set(j.key, j);
+  }
   for (const j of pending) due.set(j.key, j);
   const byKey = new Map(pending.map((j) => [j.key, j]));
   out.due = due.size;
@@ -228,8 +238,8 @@ export async function runCloudClock(env: Env, now = Date.now(), fetchImpl: Fetch
     await clearAlarm(env, CLOCK_ALARM_KEY, "the next start on GitHub was accepted", now).catch(() => false);
   }
   await slotCheck(env, now).catch((err) => console.error("cloud clock: the slot check could not run", err));
-  out.output = `OUTPUT ${out.dispatched.length} cloud_dispatches (due ${out.due}, already started ${out.already.length}, failed ${out.failed.length}, waiting ${out.waiting.length})${out.stop ? ` ${out.stop}` : ""}`;
-  if (out.due) console.log(out.output);
+  out.output = `OUTPUT ${out.dispatched.length} cloud_dispatches (due ${out.due}, already started ${out.already.length}, failed ${out.failed.length}, waiting ${out.waiting.length}, held by the business map ${out.held.length})${out.stop ? ` ${out.stop}` : ""}`;
+  if (out.due || out.held.length) console.log(out.output);
   return out;
 }
 

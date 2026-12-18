@@ -1,4 +1,7 @@
 import { nextDueAt, EARLY_RUN_GRACE_MS, type DutySchedule } from "./cadence";
+import { heldDutyIds } from "../../../shared/boss/schedule/heldDuties.mjs";
+
+const HELD = heldDutyIds();
 
 /**
  * A DUTY IS LATE AGAINST ITS OWN SCHEDULE, NEVER AGAINST A CALENDAR IT DOES NOT KEEP.
@@ -128,10 +131,13 @@ function referenceFor(duty: DutyStalenessRow, now: number): number {
  * enabled, and for the same reason: an alert that fires because a deliberate choice is in force is
  * noise wearing an alarm's clothes.
  */
-export function dutyStaleness(duty: DutyStalenessRow, now = Date.now()): DutyStaleness {
+export function dutyStaleness(duty: DutyStalenessRow, now = Date.now(), heldByMap: Map<string, { line: string }> = HELD): DutyStaleness {
   if (duty.suspended) {
     return { stale: false, missed: 0, missed_since: null, next_expected: null, reason: "Suspended on purpose." };
   }
+  // The business map holds this duty's row paused or parked: duty-run.sh skips it by name, so it cannot be late.
+  const held = heldByMap.get(duty.id);
+  if (held) return { stale: false, missed: 0, missed_since: null, next_expected: null, reason: `Held by the business map (${held.line})` };
 
   const schedule = scheduleOf(duty);
   if (!schedule) {

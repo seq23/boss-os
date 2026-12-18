@@ -85,7 +85,7 @@
         { "key": "ket", "label": "KET (micro-drama app)", "playbook": true, "aliases": ["KET"], "status": "parked", "until": "2026-12-11", "trigger": "The Table, Fri 11 Dec 2026: off its park or stays parked, her call", "lead": "Noelle",
           "ruling": { "brain": "spry", "date": "2026-12-04", "words": "we are parking KET until next fri" } },
         { "key": "kdp", "label": "KDP books", "playbook": true, "aliases": ["KDP"], "status": "paused", "until": null, "trigger": "Noelle switch-on: she decides from sales data whether any line needs another book", "lead": "Noelle",
-          "jobs": { "rows": ["kdp-publish"], "decide": ["kdp_new_title"], "scorecard": ["spry-kdp", "kdp-batch1-keepmyproof", "kdp-batch1-aplayermode", "kdp-batch1-time2read", "kdp-batch1-wedding", "kdp-batch1-uscisexam"] },
+          "jobs": { "rows": ["kdp-publish", "business-loop-kdp"], "decide": ["kdp_new_title"], "scorecard": ["spry-kdp", "kdp-batch1-keepmyproof", "kdp-batch1-aplayermode", "kdp-batch1-time2read", "kdp-batch1-wedding", "kdp-batch1-uscisexam"] },
           "ruling": { "brain": "spry", "date": "2026-12-05", "words": "im so sick of getting a note in my morning email about KDP ----we need to put KDP on puase and let whoever is over it take it over ? is it noelle? do we need any more fucking books? seems like we have enough" } }
       ]
     },
