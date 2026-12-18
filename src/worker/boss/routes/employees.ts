@@ -161,7 +161,7 @@ employees.get("/operations", async (c) => {
   const d = wallClock(now);
   const since = zonedTime(d.y, d.m, d.d, 0);
   const db = c.env.DB;
-  const [sends, lastSend, settings, paused, notices, lastNotice, dutyFails, cronFails, stops, jobs, failedList] = await db.batch<any>([
+  const [sends, lastSend, settings, paused, notices, lastNotice, dutyFails, cronFails, stops, jobs, failedList, briefDays] = await db.batch<any>([
     db.prepare(
       `SELECT SUM(CASE WHEN status = 'sent' AND is_test = 0 THEN 1 ELSE 0 END) AS sent,
               SUM(CASE WHEN status <> 'sent' THEN 1 ELSE 0 END) AS failed,
@@ -198,6 +198,11 @@ employees.get("/operations", async (c) => {
          FROM cron_runs WHERE status = 'failed' AND started_at >= ?
         ORDER BY at DESC LIMIT 20`,
     ).bind(since, since),
+    // The last mornings' briefs, so Kendra's red-jobs list sees a run of below-standard briefs (hostile review 18 Dec 2026).
+    db.prepare(
+      `SELECT day_id, status, CASE WHEN json_valid(written_by) THEN json_extract(written_by, '$.label') END AS written_by_label
+         FROM executive_reports WHERE archived_at IS NULL ORDER BY day_id DESC LIMIT 5`,
+    ),
   ]);
   const one = (r: any) => (r?.results ?? [])[0] ?? {};
   const flags = Object.fromEntries((settings?.results ?? []).map((s: any) => [s.key, s.value]));
@@ -224,6 +229,7 @@ employees.get("/operations", async (c) => {
     named_stops: Number(one(stops).n ?? 0),
     // duty_id and name let Kendra's red-jobs list (scripts/ops/red-jobs.mjs) name a failed duty and skip one launchd already shows.
     local_jobs: (jobs?.results ?? []).map((j: any) => ({ local_job: j.local_job, outcome: j.outcome, finished_at: j.finished_at, reason: j.reason ?? null, duty_id: j.duty_id ?? null, name: j.name ?? null })),
+    brief_days: (briefDays?.results ?? []).map((b: any) => ({ day_id: b.day_id, status: b.status, written_by_label: b.written_by_label ?? null })),
     failed_today: (failedList?.results ?? []).map((f: any) => ({ kind: f.kind, name: f.name, reason: f.reason ?? null, at: f.at, duty_id: f.duty_id ?? null, employee_id: f.employee_id ?? null })),
   });
 });

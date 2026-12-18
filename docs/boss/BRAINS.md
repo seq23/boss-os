@@ -4,7 +4,7 @@ One markdown document per business — the single source of truth every Boss OS 
 Owner, 31 Oct 2026. The rules are in code (`src/shared/boss/brains/brain.mjs`) and pinned by the tests
 named in CLAUDE.md "Brains"; this page says how to use and operate it.
 
-## The seventeen brains
+## The brains (twenty-four)
 
 | Slug | Title | Shape |
 |---|---|---|
@@ -25,6 +25,13 @@ named in CLAUDE.md "Brains"; this page says how to use and operate it.
 | `risk` | Risk — don't get sued (rules R-AREA-NN, each enforced or judgment; no confidential data; Toni keeps it; migration 0329) | one plain document, not on the scoreboard |
 | `team` | Who's who — your AI teams | one plain document, not on the scoreboard |
 | `operating-map` | Operating map — how your whole system runs (16 Dec 2026, migration 0419): she pastes the map on the Brains page; Simone reads its opening with her summaries; the repo holds only the placeholder | one plain document, not on the scoreboard |
+| `spry-growth` | Spry Labs — growth (topic brain of `spry`, 18 Dec 2026, migration 0425) | eight sections; binds as if still inside `spry` |
+| `spry-products` | Spry Labs — product lines without their own brain (topic brain of `spry`) | eight sections; binds as if still inside `spry` |
+| `wkys-growth` | WKYS — growth (topic brain of `wkys`) | eight sections; private-data class of `wkys` |
+| `boss-system` | Boss OS — the system's own rulings (topic brain of `personal`) | eight sections; never written by Noelle |
+
+
+**Topic brains (18 Dec 2026).** `TOPIC_BRAINS` in `src/shared/boss/brains/brain.mjs` names, for each oversized parent, the brains its text moves into. A reader that loads the parent loads its topic brains (`withTopicBrains`; section-reading code uses `mergeTopicMd`/`readWithTopics`); if one cannot be read the whole read fails, never a half-read. A topic brain is not a business (no scoreboard row) but counts for size and age on its own. `npm run brains:pull` writes it as its own file and names the parent (and the parent its children) in the first lines. `npm run validate:brains` checks every reader hands the children along.
 
 The scoreboard lists the brokerage first, then the fund, then the community, then the rest.
 

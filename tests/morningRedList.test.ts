@@ -224,3 +224,30 @@ describe("morning email red list rebuild (olp_m9t9hcj9vjb8tgea, 14 Dec 2026)", (
     });
   });
 });
+
+describe("the morning brief below standard, mornings in a row (hostile review 18 Dec 2026)", async () => {
+  const { briefStreak } = await import("../scripts/ops/red-jobs.mjs");
+  const NOON = Date.parse("2026-12-18T15:00:00Z");
+  it("two or more non-complete mornings ending today or yesterday make one stopped line", () => {
+    const out = briefStreak([
+      { day_id: "2026-12-18", status: "partial", written_by_label: "OpenRouter free models" },
+      { day_id: "2026-12-17", status: "partial" },
+      { day_id: "2026-12-16", status: "complete" },
+    ], { now: NOON });
+    expect(out).toHaveLength(1);
+    expect(out![0]!.code).toBe("BRIEF_BELOW_STANDARD");
+    expect(out![0]!.text).toContain("2 mornings in a row");
+    expect(out![0]!.text).toContain("OpenRouter free models");
+  });
+  it("one bad morning, a complete today, or a gap in days is not a streak", () => {
+    expect(briefStreak([{ day_id: "2026-12-18", status: "partial" }, { day_id: "2026-12-17", status: "complete" }], { now: NOON })).toEqual([]);
+    expect(briefStreak([{ day_id: "2026-12-18", status: "complete" }, { day_id: "2026-12-17", status: "failed" }, { day_id: "2026-12-16", status: "failed" }], { now: NOON })).toEqual([]);
+    expect(briefStreak([{ day_id: "2026-12-18", status: "failed" }, { day_id: "2026-12-16", status: "failed" }], { now: NOON })).toEqual([]);
+  });
+  it("before today's row exists, the streak counts back from yesterday", () => {
+    expect(briefStreak([{ day_id: "2026-12-17", status: "failed" }, { day_id: "2026-12-16", status: "partial" }], { now: NOON })).toHaveLength(1);
+  });
+  it("a reply that is not a list is unread, never fine", () => {
+    expect(briefStreak(undefined, { now: NOON })).toBeNull();
+  });
+});

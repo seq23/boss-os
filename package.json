@@ -59,7 +59,7 @@
     "validate:model-plan": "node scripts/validate/model-plan-page.mjs && node scripts/validate/model-plan-page.mjs --self-test",
     "docs:model-plan": "node scripts/ops/model-plan-page.mjs",
     "validate:api-last": "node scripts/validate/claude-api-last.mjs && node scripts/validate/claude-api-last.mjs --self-test",
-    "validate:ai-boundary": "node scripts/validate/claude-api-last.mjs && node scripts/validate/claude-api-last.mjs --self-test && node scripts/validate/no-direct-provider-calls.mjs && node scripts/validate/no-direct-provider-calls.mjs --self-test && node scripts/validate/worker-model-boundary.mjs && node scripts/validate/worker-model-boundary.mjs --self-test",
+    "validate:ai-boundary": "node scripts/validate/claude-api-last.mjs && node scripts/validate/claude-api-last.mjs --self-test && node scripts/validate/no-direct-provider-calls.mjs && node scripts/validate/no-direct-provider-calls.mjs --self-test && node scripts/validate/worker-model-boundary.mjs && node scripts/validate/worker-model-boundary.mjs --self-test && node scripts/validate/no-typed-model-ids.mjs && node scripts/validate/no-typed-model-ids.mjs --self-test",
     "validate:api-screens": "node scripts/validate/api-has-a-screen.mjs && node scripts/validate/api-has-a-screen.mjs --self-test",
     "validate:authority": "node scripts/validate/no-unauthorized-effects.mjs && node scripts/validate/no-unauthorized-effects.mjs --self-test",
     "validate:classification": "node scripts/validate/data-classification.mjs",

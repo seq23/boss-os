@@ -56,8 +56,9 @@ describe("Toni's routine risk folds into the morning email; only money at risk i
     expect(plan.decide.map((d) => d.title)).toEqual(["Renew example.com?"]);
     expect(plan.decide[0]!.buttons[0]!.url).toMatch(/^https:\/\/lookup\.icann\.org\//);
     expect(plan.lines).toEqual([
-      { text: 'New receipt from example.com: "Your receipt".', links: [{ label: "Open the email", url: expect.stringMatching(/^https:\/\/mail\.google\.com\/mail\/u\/0\/#search\//) }] },
       "Outreach from other is back to normal.",
+      { text: 'New receipt from example.com: "Your receipt".', links: [{ label: "Open the email", url: expect.stringMatching(/^https:\/\/mail\.google\.com\/mail\/u\/0\/#search\//) }] },
+      "Couldn't check Cloudflare bills today; the team has it and will look again tomorrow.",
     ]);
     const laid = layoutProblem({ who: "Toni", ...plan.urgent! });
     expect(laid.problems).toEqual([]);

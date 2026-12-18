@@ -478,6 +478,9 @@ async function readRenewals(domains, now) {
 
 export const BILLING_MAIL = {
   days: 14,
+  // 18 Dec 2026 (her ruling: the billing check "should use free lanes"): each message is classified from sender,
+  // subject and Gmail's short preview on a free lane, never its full text (toni-mail.mjs classifyToniPreviews).
+  preview: true,
   kinds: ["receipt", "payment_failed", "renewal", "personal", "other"],
   // Her personal Gmail, while it is read through the connector (no read-only grant yet), is searched with the
   // same query it used before #584; the model then reads what each one is.
@@ -579,6 +582,8 @@ export function urgentEmail(urgent) {
  */
 export function planRisk(moved, { github = null } = {}) {
   const out = { urgent: null, decide: [], lines: [], fixes: [] };
+  const receipts = [];
+  const cantCheck = [];
   for (const r of moved) {
     const key = r.key;
     if (r.state === "stop" && r.needsHer) {
@@ -587,6 +592,7 @@ export function planRisk(moved, { github = null } = {}) {
       continue;
     }
     if (r.state === "stop") {
+      cantCheck.push(labelOf(key));
       out.fixes.push({ title: `Toni cannot check ${labelOf(key)}`, prompt: `Toni's daily risk watch (scripts/ops/risk-watch.mjs) could not read ${key}: ${r.line} Fix the read (a token, a permission, a key in the vault) so the check runs again. This is a team chore, never her email.` });
       continue;
     }
@@ -647,7 +653,7 @@ export function planRisk(moved, { github = null } = {}) {
     if (key.startsWith("charge:")) {
       const subj = /"([^"]+)"/.exec(r.line)?.[1] ?? "";
       const from = /:\s*([a-z0-9.-]+\.[a-z]{2,})\s*—/i.exec(r.line)?.[1] ?? "a company";
-      out.lines.push({ text: `New receipt from ${from}${subj ? `: "${subj}"` : ""}.`, links: subj ? [{ label: "Open the email", url: gmailSearchLink(subj) }] : [] });
+      receipts.push({ from, subj });
       continue;
     }
     if (key.startsWith("dkim:")) {
@@ -662,6 +668,17 @@ export function planRisk(moved, { github = null } = {}) {
     }
     out.lines.push(r.line);
   }
+  // New receipts are one line however many came in (a day of five receipts is not five lines).
+  if (receipts.length === 1) {
+    const { from, subj } = receipts[0];
+    out.lines.push({ text: `New receipt from ${from}${subj ? `: "${subj}"` : ""}.`, links: subj ? [{ label: "Open the email", url: gmailSearchLink(subj) }] : [] });
+  } else if (receipts.length > 1) {
+    const froms = [...new Set(receipts.map((x) => x.from))];
+    out.lines.push({ text: `${receipts.length} new receipts, from ${froms.slice(0, 4).join(", ")}${froms.length > 4 ? ` and ${froms.length - 4} more` : ""}.`, links: receipts.filter((x) => x.subj).slice(0, 3).map((x) => ({ label: `Open the ${x.from} email`, url: gmailSearchLink(x.subj) })) });
+  }
+  // An unreadable source is said once, when it first goes unreadable (a reading only moves when it changes), as
+  // "couldn't check", never as a failed run: the team already has the fix job above.
+  if (cantCheck.length) out.lines.push(`Couldn't check ${[...new Set(cantCheck)].join(", ")} today; the team has it and will look again tomorrow.`);
   return out;
 }
 
@@ -701,7 +718,7 @@ async function main() {
   for (const box of mail) {
     const key = `charges:${box.id}`;
     const rows = noticeReadings(box.notices, box.label, key, now, prev.mail?.[box.id]?.through);
-    rows[rows.length - 1] = mailboxReading(key, box, "through the full-thread reader");
+    rows[rows.length - 1] = mailboxReading(key, box, "from sender, subject and a short preview");
     for (const r of rows) if (/^(charge|billing-problem):/.test(r.key)) owners[r.key] = box.id;
     readings.push(...rows);
   }
@@ -733,7 +750,7 @@ async function main() {
   // moved was a stop (a fix job, no lines, no cards), and the "!unreadBoxes.size" clause #584 added to the
   // all-clear skipped the post: her email said the check never reported in while 53 of 58 readings were fine.
   // An empty copy claims nothing (the email renders lines and Decide cards only); it proves the run reported in.
-  // An unread mailbox stays the team's chore (the fix job above) and the BILLING_MAIL_UNREAD stop below.
+  // An unread mailbox stays the team's chore (the fix job above) and the COULDNT_CHECK note below.
   if (!toMorning("risk", { lines: plan.lines, decide: plan.decide })) { console.error("state not saved so the next run says it again."); process.exit(8); }
   if (plan.urgent) {
     const laid = urgentEmail(plan.urgent);
@@ -743,9 +760,9 @@ async function main() {
   saveState("risk-watch", { at: new Date(now).toISOString(), states, owners: keepOwners(states, prev.owners, owners), mail: Object.fromEntries(mail.map((box) => [box.id, box.checkpoint])), counts, openrouter_usage: or.usage ?? prev.openrouter_usage ?? null });
   console.log(countsLine("risk-watch", counts, now));
   if (mail.some((box) => box.why)) {
-    console.error("NAMED STOP [BILLING_MAIL_UNREAD] At least one source will be retried");
-    process.exitCode = 3;
-    return;
+    // Said once in her email as "couldn't check" (planRisk); the checkpoint is kept so the next run retries.
+    // Not a failed run: the other readings were read and posted (her ruling 18 Dec 2026).
+    console.log(`NOTE [COULDNT_CHECK] ${mail.filter((box) => box.why).map((box) => box.label).join(", ")} could not be read; it is retried on the next run.`);
   }
   console.log(`RISK-WATCH-COMPLETE: ${moved.length} moved`);
 }
