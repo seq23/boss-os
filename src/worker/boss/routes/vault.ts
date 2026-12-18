@@ -411,6 +411,8 @@ const SNAPSHOT_TABLES = [
   // that forgot an unsubscribe would write to someone who asked us to stop.
   "outreach_settings", "outreach_domain_state", "outreach_slices", "outreach_candidates",
   "outreach_prospects", "outreach_suppression", "outreach_sends", "outreach_replies", "outreach_bounce_fixes", // boss fix E (0292)
+  // 0423 — replies the model called uncertain: told once, so a rebuild must not forget them and tell her again.
+  "outreach_unclear_replies",
   "referral_partners", "referral_conversions", "referral_payouts",
   // Camille's office Christmas outreach (0318): which companies were written to, and when, must
   // survive a restore, or a rebuilt database would write to them a second time.
