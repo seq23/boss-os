@@ -69,7 +69,8 @@ export async function guardedSimoneTool<T extends { ok: boolean }>(
     logged = false;
     console.error(`ACTION_LOG_DOWN decision ${req.tool}: ${(e as Error).message}`);
   }
-  if (refused) return { ok: false, code: verdict.reason ?? "TOOL_UNKNOWN", ...(logged ? {} : { unlogged: true }) };
+  // The caller keeps the code it always got for a tool that is not Simone's (TOOL_NOT_ALLOWED); the log keeps the finer reason.
+  if (refused) return { ok: false, code: verdict.reason === "TOOL_UNKNOWN" ? "TOOL_NOT_ALLOWED" : verdict.reason ?? "TOOL_NOT_ALLOWED", ...(logged ? {} : { unlogged: true }) };
   // Fail closed: only a read goes on without its log line. Everything else does not run.
   if (!logged && verdict.kind !== "read" && verdict.kind !== "local") return { ok: false, code: "ACTION_LOG_DOWN" };
 

@@ -68,7 +68,7 @@ describe("a call outside the registry", () => {
     let ran = false;
     const out = await guardedSimoneTool(env, { id: run(), tool }, async () => { ran = true; return { ok: true as const }; });
     expect(ran).toBe(false);
-    expect(out).toMatchObject({ ok: false, code: "TOOL_UNKNOWN" });
+    expect(out).toMatchObject({ ok: false, code: "TOOL_NOT_ALLOWED" });
     const got = await rows();
     expect(got).toHaveLength(1);
     expect(got[0]).toMatchObject({ decision: "refused", reason: "TOOL_UNKNOWN", outcome: "refused", kind: "unknown" });
@@ -98,7 +98,7 @@ describe("the logger down", () => {
 
   it("still names a refusal it could not write", async () => {
     const out = await guardedSimoneTool(loggerDown(), { id: run(), tool: "nope" }, async () => ({ ok: true as const }));
-    expect(out).toMatchObject({ ok: false, code: "TOOL_UNKNOWN", unlogged: true });
+    expect(out).toMatchObject({ ok: false, code: "TOOL_NOT_ALLOWED", unlogged: true });
   });
 });
 
@@ -109,7 +109,7 @@ describe("the real /api/simone/tool route", () => {
     const body = { id: run(), lease: 1, tool: "a_tool_nobody_wrote" };
     expect((await apiJson("/api/simone/tool", { method: "POST", body })).status).toBe(401);
     const res = await apiJson<any>("/api/simone/tool", { method: "POST", body, headers: { authorization: `Bearer ${token}` } });
-    expect(res.body.data).toMatchObject({ ok: false, code: "TOOL_UNKNOWN" });
+    expect(res.body.data).toMatchObject({ ok: false, code: "TOOL_NOT_ALLOWED" });
     expect(await rows()).toEqual([expect.objectContaining({ run_id: body.id, decision: "refused", reason: "TOOL_UNKNOWN" })]);
   });
 });
