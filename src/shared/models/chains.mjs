@@ -85,7 +85,7 @@ export function claudeApiCents(modelId, inTokens, outTokens) {
  * The agents' own order (Simone, Noelle; her ask 9 Dec 2026: "claude first , agy second and codex 3rd"; her ruling
  * 14 Dec 2026: the free lanes after them, "free models are fine for all Boss OS work"; her ruling 14 Dec 2026: "claude agy
  * cdx gemini free cloudflare openrouter claude api"), from the `agents` kind. Plan and free lanes, then the capped Claude
- * API as the one last step, checked here, fail closed: any other paid step throws NAMED STOP [AGENTS_LANE_NOT_PLAN]. Nothing is skipped for privacy (`skipped` stays for callers; always empty).
+ * API as the one last step, checked here, fail closed: any other paid step throws NAMED STOP [AGENTS_LANE_NOT_PLAN]. Sonnet first and Opus only for kind 1 (her ask 18 Dec 2026: the model plan as efficient as it can be). `skipped` stays for callers and is always empty: Simone's own run drops the free text lanes (simoneLanes, her ruling 16 Dec 2026: "No, keep them off") because she is handed her mail and chat words; Noelle's free draft reads no private text.
  */
 export function agentsChain() {
   if (!CHAINS.kinds.agents) throw new Error("NAMED STOP [AGENTS_ORDER_MISSING] chains.json has no agents kind");

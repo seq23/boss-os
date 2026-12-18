@@ -457,6 +457,11 @@
     },
     {
      "by": "code",
+     "where": "scripts/validate/no-typed-model-ids.mjs",
+     "marker": "no-typed-model-ids"
+    },
+    {
+     "by": "code",
      "where": "~/GitHub/search-loop/bin/model-call-check.mjs",
      "marker": "model-call-check",
      "optional": true
@@ -1372,6 +1377,19 @@
     },
     {
      "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "one-checkout-per-repo",
+   "checkpoint": "always",
+   "short": "One checkout per repo: ~/GitHub/<repo> and its worktrees; stray copies go to the Trash, unique work archived first.",
+   "rule": "One checkout per repo: ~/GitHub/<repo> and its worktrees; stray copies go to the Trash, unique work archived first (her words 18 Dec 2026: \"make sure u trash any other repos like this\", after a stale second WKYS clone in ~/Documents/GitHub/WKYS confused another app). Boss OS's daily mac-cleanup moves a clean, fully pushed seq23 clone found anywhere else under her home to the Trash (never deletes), lists one holding unique work, and archives an abandoned job worktree (its diff, untracked files and unpushed commits) before moving it to the Trash.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/ops/mac-cleanup.mjs",
+     "marker": "pickStrays"
     }
    ]
   },

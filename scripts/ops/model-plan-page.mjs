@@ -96,17 +96,24 @@ export function expectedChains(chains, wpos) {
   return out;
 }
 
-/** West Peek OS's kinds as they run with her backup switch off (its default) and, when the API stays last, on. */
+/**
+ * West Peek OS's kinds as they run today and with her switch flipped. Her ruling of 18 Dec 2026 made the switch for her
+ * Codex and agy ON until she flips it (`backup.default` "on_until_flipped"): then `wpos.<KIND>` is the switch-on order and
+ * `wpos.<KIND>.switchOff` the order once she turns it off. A file still saying "off" keeps the older shape (off shown,
+ * `.switchOn` beside it).
+ */
+export const wposDefaultOn = (mo) => (mo.backup?.default ?? "off") !== "off";
 export function wposChains(wpos) {
   const mo = wpos.modelOrder;
   const backup = mo.backup ?? { lanes: [], after: [] };
+  const defaultOn = wposDefaultOn(mo);
   const out = {};
   for (const [name, kind] of Object.entries(mo.kinds ?? {})) {
     if (name.startsWith("$") || !Array.isArray(kind.lanes)) continue;
     const own = kind.lanes.filter((s) => !backup.lanes.includes(s.lane));
-    out[`wpos.${name}`] = own;
-    const on = switchOn(kind.lanes, own, backup);
-    if (on && on.length !== own.length && on.at(-1)?.lane === API) out[`wpos.${name}.switchOn`] = on;
+    const on = switchOn(kind.lanes, own, backup) ?? own;
+    out[`wpos.${name}`] = defaultOn ? on : own;
+    if (on.length !== own.length) out[`wpos.${name}.${defaultOn ? "switchOff" : "switchOn"}`] = defaultOn ? own : on;
   }
   const chief = chiefChain(mo);
   if (chief) out["wpos.chief_session"] = chief;
@@ -120,6 +127,11 @@ export function wposChains(wpos) {
  */
 export function chiefChain(mo) {
   const cs = mo.chief_session;
+  // Since 18 Dec 2026 the file holds the chiefs' order as plain lanes (seat, API, Codex, agy, Workers AI).
+  if (cs && Array.isArray(cs.lanes)) {
+    const off = new Set(mo.backup?.lanes ?? []);
+    return wposDefaultOn(mo) ? cs.lanes.map((l) => ({ ...l })) : cs.lanes.filter((l) => !off.has(l.lane)).map((l) => ({ ...l }));
+  }
   if (!cs || !Array.isArray(cs.seats)) return null;
   const byWorker = Object.fromEntries(Object.entries(mo.lanes ?? {}).filter(([, l]) => l && typeof l === "object" && l.worker).map(([id, l]) => [l.worker, id]));
   const off = new Set(mo.backup?.seats ?? []);
@@ -167,22 +179,22 @@ function wposKindTitle(name, kind, kindsText, chains) {
 function wposSection(wpos, chains, kindsText) {
   const mo = wpos.modelOrder;
   const backup = mo.backup ?? { lanes: [], after: [] };
-  if ((backup.default ?? "off") !== "off") throw new Error(`West Peek OS backup.default is "${backup.default}"; this page shows the switch-off order as today's and must be rethought`);
+  const defaultOn = wposDefaultOn(mo);
   const chainsByKey = wposChains(wpos);
   const rows = [];
   for (const [name, kind] of Object.entries(mo.kinds ?? {})) {
     if (name.startsWith("$") || !Array.isArray(kind.lanes)) continue;
     let cell = chainHtml(`wpos.${name}`, chainsByKey[`wpos.${name}`], chains);
     if (chainsByKey[`wpos.${name}.switchOn`]) cell += chainHtml(`wpos.${name}.switchOn`, chainsByKey[`wpos.${name}.switchOn`], chains, "Switch on");
+    if (chainsByKey[`wpos.${name}.switchOff`]) cell += chainHtml(`wpos.${name}.switchOff`, chainsByKey[`wpos.${name}.switchOff`], chains, "If you turn your switch off");
     if (kind.second_opinion) cell += `<p class="note">Second opinion: another company's top model checks it before it goes out.</p>`;
     rows.push(`<tr><td><b>${esc(wposKindTitle(name, kind, kindsText, chains))}</b></td><td>${cell}</td></tr>`);
   }
   if (chainsByKey["wpos.chief_session"]) rows.push(`<tr><td><b>Wren's and Walker's own sessions (the chiefs)</b></td><td>${chainHtml("wpos.chief_session", chainsByKey["wpos.chief_session"], chains)}<p class="note">Their seats run with tools; when no seat answers, the free lanes write a draft from the text alone.</p></td></tr>`);
   const names = listWords(backup.lanes.map((l) => LANE_NAMES[l] ?? l));
-  const apiBeforeBackups = (backup.after ?? []).includes(API);
-  const intro = `<div class="card"><p>Read from West Peek OS's own chain file (seq23/west-peek-os ${esc(WPOS_FILE)}, commit ${esc(wpos.commit.slice(0, 7))}). Shown as it runs today, with your switch for ${esc(names)} off (its default), so every step is West Peek's own. This section only shows West Peek OS's order; it never changes it.</p>`
-    + (apiBeforeBackups ? `<p class="note">Not shown: the order with your switch on. West Peek OS adds ${esc(names)} after its Claude API key, which puts the API before them; that breaks the API-last rule and is reported for a fix in West Peek OS.</p>` : "")
-    + `</div>`;
+  const intro = defaultOn
+    ? `<div class="card"><p>Read from West Peek OS's own chain file (seq23/west-peek-os ${esc(WPOS_FILE)}, commit ${esc(wpos.commit.slice(0, 7))}). Shown as it runs today: West Peek's own Claude seat first, then West Peek's Claude API key only while it has credit, then your ${esc(names)}, which stay on until you turn your switch off (your ruling, 18 Dec 2026). Your own Claude login is never used. This section only shows West Peek OS's order; it never changes it.</p></div>`
+    : `<div class="card"><p>Read from West Peek OS's own chain file (seq23/west-peek-os ${esc(WPOS_FILE)}, commit ${esc(wpos.commit.slice(0, 7))}). Shown as it runs today, with your switch for ${esc(names)} off (its default), so every step is West Peek's own. This section only shows West Peek OS's order; it never changes it.</p></div>`;
   return `${intro}\n<div class="scroll"><table><thead><tr><th>Kind of work</th><th>Order (first → last)</th></tr></thead><tbody>\n${rows.join("\n")}\n</tbody></table></div>`;
 }
 
@@ -212,7 +224,12 @@ export function pageProblems(html, chains, wpos) {
   for (const { key, lanes } of seen) {
     seenKeys.add(key);
     const api = lanes.indexOf(API);
-    if (api !== -1 && api !== lanes.length - 1) out.push(`page ${key}: claude_api is step ${api + 1} of ${lanes.length}; it must be last`);
+    // Boss OS: the capped API is last everywhere. West Peek OS (her ruling 18 Dec 2026: "api plan can come before free but
+    // only the api credits given by claude"): West Peek's own API key follows its Claude seat, never ahead of it.
+    if (key.startsWith("wpos.")) {
+      const seat = lanes.indexOf("claude_seat");
+      if (api !== -1 && (seat === -1 || api < seat)) out.push(`page ${key}: claude_api is step ${api + 1} of ${lanes.length}; West Peek's Claude seat must come before it`);
+    } else if (api !== -1 && api !== lanes.length - 1) out.push(`page ${key}: claude_api is step ${api + 1} of ${lanes.length}; it must be last`);
     if (!(key in want)) { out.push(`page names an order its sources do not hold: ${key}`); continue; }
     const w = want[key].map((s) => s.lane);
     if (w.join(">") !== lanes.join(">")) out.push(`page ${key} shows ${lanes.join(" → ")}; the source says ${w.join(" → ")}`);

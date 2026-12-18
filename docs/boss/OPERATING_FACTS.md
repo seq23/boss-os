@@ -177,7 +177,12 @@ re-read implementation uses the extraction checkpoint and appends interests. The
   No job that runs on the Mac today is moved to the cloud or switched off. New work may start in the cloud, but it
   is added beside the Mac jobs, never in place of one. A move needs her ruling first, then the `copy-off-mac` working rule: the cloud copy passes for a full week,
   and only on her yes is the Mac job switched off.
-- **How many jobs run on the Mac (counted 16 Dec 2026).** The plan said "about 30"; the stays-on-mac work said 41.
+- **Her 18 Dec 2026 ruling on the jobs already in the cloud (one copy, no Mac twin):** "no do not turn this back on
+  fuck the rule just figure it out so that all of it works without all that 2 copies bullshit". The 11 Schedule ids in
+  `launchd/retired.txt` stay on the cloud runner alone; their Mac plists stay off. The 16 Dec ruling above still holds for
+  every job not yet moved.
+- **How many jobs run on the Mac (counted 16 Dec 2026; the numbers below are read from code by
+  `node scripts/ops/job-counts.mjs`, and `tests/jobCounts.test.ts` fails when this page drifts from it).** The plan said "about 30"; the stays-on-mac work said 41.
   Counted from `src/shared/boss/schedule/manifest.json`:
   - 91 Schedule rows run on the Mac (`system: "mac"`), each with its own launchd label.
   - 28 of them are paused (the row carries `paused`, with the reason; Noelle's `growth-director` is one), so

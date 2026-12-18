@@ -104,7 +104,8 @@ const MATERIALISE = "src/worker/boss/duties/materialise.ts";
  * "run Claude" and files a stop with Open Loops owner "claude"; no model reads the book (19 Nov 2026 ruling).
  */
 // where-map.mjs says "claude" only in the ~/.claude/skills path it counts; it reads no model (0411).
-const NO_MODEL_LOCAL_JOBS = new Set(["succession-book.mjs", "where-map.mjs"]);
+// mac-cleanup.mjs says "claude" only as the ~/.claude folder it must never move; it reads no model.
+const NO_MODEL_LOCAL_JOBS = new Set(["succession-book.mjs", "where-map.mjs", "mac-cleanup.mjs"]);
 const FIXED_FREE_LOCAL_READERS = new Map([
   ["cohesion-check.mjs", /\breadAnyModel\b/], // Zora's duty_cohesion: skills read by the free reader (0410)
   ["open-loops-owners.mjs", /\breadAnyModel\b/], // Zora's duty_open_loops_owners: rows read on the any-model ladder, private rows on private lanes (0411)

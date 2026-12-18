@@ -28,7 +28,7 @@
  *
  * It reads only. It never moves a tool's status, because that status is the owner's to move (tool_suggestions, 0194:
  * "Hers to move, always"); the block asks the question and the owner answers it on the Tools page. Whether an adopted
- * tool saved time is measured once the run and cost log exists (build step 5); until then the line says so plainly.
+ * tool saved time is the owner's to say: the run and cost log (run-log.mjs) counts duty runs, not a tool's time saved, so the line says so plainly.
  *
  * Every part is read or says "not read: <why>", never a quiet zero. RULE 0: prints `OUTPUT <n> parts read (<m> not read)`.
  * Nothing read at all is NAMED STOP [WEEKLY_LEARN_NOTHING_READ].
@@ -154,7 +154,7 @@ export function learnLines({ duties = null, dutiesError = null, bets = null, bet
 
   if (adopted) {
     read++;
-    if (adopted.length) lines.push(`Adopted a week ago, did it help? ${adopted.slice(0, MAX_EACH).map((t) => t.name).join(", ")}. Time saved is measured once the run and cost log lands.`);
+    if (adopted.length) lines.push(`Adopted a week ago, did it help? ${adopted.slice(0, MAX_EACH).map((t) => t.name).join(", ")}. Whether it saved time is yours to say: the run log counts duty runs, not time saved.`);
   } else { unread++; lines.push(`A week later: not read (${adoptedError ?? "no answer"}).`); }
 
   if (scores) {

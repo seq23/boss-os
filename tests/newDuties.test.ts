@@ -20,6 +20,9 @@ import { citedBossFiles, dateIn, handoffTodayDate, kindOf, NOT_OURS_RE, readGall
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 
+/** The full-thread reader, still used by other mail jobs; the billing rule itself now reads previews on a free lane (18 Dec 2026). */
+const THREAD_RULE = { ...BILLING_MAIL, preview: false };
+
 const read = (rel: string) => readFileSync(join(__dirname, "..", rel), "utf8");
 const MIG = read("migrations/0288_boss_creator_studios_research_pages_and_new_duties.sql");
 const INSTALLER = read("scripts/ops/install-agent-launchd.sh");
@@ -115,7 +118,7 @@ describe("Toni's judgements", () => {
     const old = { id: "m-old", internalDate: now - 5 * 86_400_000, headers: { from: "x@vendor.example", subject: "Re: account" }, body: "?" };
     const fresh = { id: "m-new", internalDate: now - 3_600_000, headers: { from: "billing@host.example", subject: "Payment failed" }, body: "We could not charge your card." };
     const threads: Record<string, typeof old> = { "t-old": old, "t-new": fresh };
-    const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now, previous, mailbox: "owner@spry.vc",
+    const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: THREAD_RULE, now, previous, mailbox: "owner@spry.vc",
       // Gmail lists newest first.
       list: async () => [["t-new", new Set(["m-new"])], ["t-old", new Set(["m-old"])]], load: async (id: string) => [threads[id]!],
       headers: headersFrom([fresh, old]),
@@ -144,7 +147,7 @@ describe("Toni's judgements", () => {
   it("a reader answer in the wrong shape counts as uncertain and is held by run 3, never a stall (#584 recheck R2)", async () => {
     const now = Date.parse("2026-11-27T18:00:00Z");
     const msg = { id: "m9", internalDate: now - 86_400_000, headers: { from: "x@y.example", subject: "Notice" }, body: "?" };
-    const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: BILLING_MAIL, now, previous, mailbox: "owner@spry.vc",
+    const run = (previous = {}) => scanToniMailbox({ token: async () => "fixture", rule: THREAD_RULE, now, previous, mailbox: "owner@spry.vc",
       list: async () => [["t9", new Set(["m9"])]], load: async () => [msg], headers: headersFrom([msg]),
       read: openAll(async () => ({ status: "uncertain", provider: "workers-ai", text: "", inTokens: 1, outTokens: 1 })) });
     const r1 = await run(); const r2 = await run(r1.checkpoint); const r3 = await run(r2.checkpoint);

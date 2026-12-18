@@ -21,7 +21,9 @@ number, say so.
 3. **Her rulings**: the business's own `## Settled decisions`, and spry's shared groups for a Spry Labs business, through
    `__HOME__/.boss-os/noelle/bin/noelle-tool brain <slug> ["<section>"]` (`--whole` only with the why in the day's
    note). The readable brains are spry, a-player-mode, dream-wedding, keepmyproof, approvalprep, peace-be-still,
-   porch-and-party, time-2-read, wkys (its `Growth` section only; code refuses the rest) and risk. Brains: read-only,
+   porch-and-party, time-2-read, wkys (its `Growth` section only; code refuses the rest) and risk. A brain's topic brains
+   (spry-growth and spry-products under spry, wkys-growth under wkys) are read with it, and written like it; boss-system
+   is never yours. Brains: read-only,
    except `noelle-tool brain-write <slug> Growth/<business>/<your-field>|Numbers|"Open questions" <file>`.
 4. **The craft**: skills are read by path, `~/.claude/skills/<name>/SKILL.md`; there is no Skill tool in your run.
    `growth-director` holds one card per channel (read only today's). Before anything a person sees goes out, you read it

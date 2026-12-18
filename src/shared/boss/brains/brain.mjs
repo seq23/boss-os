@@ -48,6 +48,20 @@ export const BRAINS = Object.freeze([
   // OS). She pastes the map here on the Brains page; the repo is public, so git holds only the
   // placeholder. Simone reads it whole with her summaries, so she keeps the whole system together.
   { slug: "operating-map", title: "Operating map — how your whole system runs" },
+  // Dated archives (hostile review 18 Dec 2026: spry, wkys and personal had grown past what an agent can read
+  // first). Each is a plain document holding, word for word, sections moved out of its brain on a named date:
+  // history, superseded plans, reference copies. Settled decisions never move here: a ruling that binds stays in
+  // its brain. Not a business, not read by default; an agent opens one when its brain's pointer line sends it.
+  { slug: "spry-archive", title: "Spry Labs — dated archive" },
+  { slug: "wkys-archive", title: "We Keep You Spry (WKYS) — dated archive" },
+  { slug: "personal-archive", title: "Personal — dated archive" },
+  // Topic brains (18 Dec 2026): room under the 10,000-word cap for the three oversized brains. Each is a REAL brain
+  // (eight sections, counted for size on its own), the child of one parent in TOPIC_BRAINS. Rulings that move into a
+  // child keep binding: every reader that loads the parent loads its children too (withTopicBrains, mergeTopicMd).
+  { slug: "spry-growth", title: "Spry Labs — growth" },
+  { slug: "spry-products", title: "Spry Labs — product lines without their own brain" },
+  { slug: "wkys-growth", title: "WKYS — growth" },
+  { slug: "boss-system", title: "Boss OS — the system's own rulings" },
 ]);
 /**
  * Retired brains and the brain that took them over (owner, 1 Nov 2026). The old row and its revisions
@@ -68,9 +82,31 @@ export const BRAIN_SLUGS = Object.freeze(BRAINS.map((b) => b.slug));
 /** The Spry Labs apps with their own brain; each still reads `spry` for what every app shares. Each slug is also the app's Growth roster key. */
 export const SPRY_APP_BRAINS = Object.freeze(["a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still"]);
 /** Brains that are businesses. The scoreboard and "all" (every business) read only these. */
-export const NOT_A_BUSINESS = Object.freeze(["personal", "risk", "team", "operating-map"]);
+export const ARCHIVE_BRAINS = Object.freeze(["spry-archive", "wkys-archive", "personal-archive"]);
+/**
+ * TOPIC BRAINS: parent -> its children, in reading order. The ONE map every reader uses (the Worker's brain reads, the
+ * first read, Noelle's roster, the ~/Brains export and the Mac readers). A child is a real brain, but it is never read
+ * on its own: it is read wherever its parent is, so no ruling moved into it goes invisible to the agent that needs it.
+ */
+export const TOPIC_BRAINS = Object.freeze({
+  spry: Object.freeze(["spry-growth", "spry-products"]),
+  wkys: Object.freeze(["wkys-growth"]),
+  personal: Object.freeze(["boss-system"]),
+});
+export const TOPIC_CHILDREN = Object.freeze(Object.values(TOPIC_BRAINS).flat());
+/** A parent's children ([] for any other slug). */
+export const topicBrainsOf = (slug) => (Object.hasOwn(TOPIC_BRAINS, slug) ? [...TOPIC_BRAINS[slug]] : []);
+/** A child's parent slug, or null. */
+export const topicParentOf = (slug) => Object.keys(TOPIC_BRAINS).find((p) => TOPIC_BRAINS[p].includes(slug)) ?? null;
+/** A list of slugs with each parent's children right after it (no repeats): what a reader of those brains must load. */
+export function withTopicBrains(slugs) {
+  const out = [];
+  for (const s of slugs) for (const x of [s, ...topicBrainsOf(s)]) if (!out.includes(x)) out.push(x);
+  return out;
+}
+export const NOT_A_BUSINESS = Object.freeze(["personal", "risk", "team", "operating-map", ...ARCHIVE_BRAINS, ...TOPIC_CHILDREN]);
 /** Brains that are one plain document rather than the eight sections. */
-export const PLAIN_DOCS = Object.freeze(["risk", "team", "operating-map"]);
+export const PLAIN_DOCS = Object.freeze(["risk", "team", "operating-map", ...ARCHIVE_BRAINS]);
 export const TEAM_SLUG = "team";
 export const TEAM_PLACEHOLDER_LINE = "Write the roster here in Boss OS: each West Peek OS and Boss OS employee, what they own, and who to send what to.";
 export const RISK_SLUG = "risk";
@@ -78,7 +114,8 @@ export const RISK_PLACEHOLDER_LINE = "Write the risk rules here in Boss OS: one 
 export const OPERATING_MAP_SLUG = "operating-map";
 export const OPERATING_MAP_PLACEHOLDER_LINE = "Paste the operating map here in Boss OS: every agent, job, business and growth lane, where each lives, and the links to her important pages. Private details stay here, never in the repo.";
 /** The one placeholder line each plain document is seeded with. */
-export const PLAIN_PLACEHOLDERS = Object.freeze({ team: TEAM_PLACEHOLDER_LINE, risk: RISK_PLACEHOLDER_LINE, [OPERATING_MAP_SLUG]: OPERATING_MAP_PLACEHOLDER_LINE });
+export const ARCHIVE_PLACEHOLDER_LINE = "Sections moved here word for word from the brain named in the title, each under a heading that says the date it moved. Nothing here binds: a ruling stays in its brain.";
+export const PLAIN_PLACEHOLDERS = Object.freeze({ team: TEAM_PLACEHOLDER_LINE, risk: RISK_PLACEHOLDER_LINE, [OPERATING_MAP_SLUG]: OPERATING_MAP_PLACEHOLDER_LINE, ...Object.fromEntries(ARCHIVE_BRAINS.map((s) => [s, ARCHIVE_PLACEHOLDER_LINE])) });
 export const BUSINESS_SLUGS = Object.freeze(BRAIN_SLUGS.filter((s) => !NOT_A_BUSINESS.includes(s)));
 
 /** The sections, in order. Every brain has all eight. */
@@ -201,6 +238,50 @@ export function appendToSection(md, name, lines) {
   const current = sectionBody(md, want) ?? "";
   const kept = current.split("\n").filter((l) => l.trim() && l.trim() !== MISSING && l.trim() !== `- ${MISSING}`);
   return replaceSection(md, want, [...kept, ...add].join("\n"));
+}
+
+/**
+ * A parent brain read together with its topic children, for a reader that works on SECTIONS (Noelle's Growth roster
+ * and rulings, the Mac checks). Each child's written sections are added to the parent's section of the same name, so
+ * a ruling or a Growth entry moved into a child reads exactly as if it still sat in the parent. A [MISSING] line, an
+ * empty section and a Numbers header never carry over. Private spans stay inside their own text, so one strip cuts them.
+ */
+export function mergeTopicMd(parentMd, childMds) {
+  const { head, sections } = parseSections(parentMd);
+  const byName = new Map(sections.map((s) => [s.name, s]));
+  const keep = (name, body) => String(body ?? "").split("\n").filter((l) => {
+    const t = l.trim();
+    if (!t || t === MISSING || t === `- ${MISSING}`) return false;
+    if (name === "Numbers" && (t === NUMBERS_HEADER || t === NUMBERS_RULE || cells(t)[0] === MISSING)) return false;
+    return true;
+  });
+  let changed = false;
+  for (const child of childMds ?? []) {
+    for (const cs of parseSections(child).sections) {
+      const add = keep(cs.name, cs.body);
+      if (!add.length) continue;
+      changed = true;
+      const mine = byName.get(cs.name);
+      if (mine) mine.body = [...(keep(cs.name, mine.body).length ? [mine.body.trim()] : []), ...add].join("\n");
+      else { const n = { name: cs.name, body: add.join("\n") }; sections.push(n); byName.set(cs.name, n); }
+    }
+  }
+  // Nothing written in any child: the parent exactly as it is (no re-ordering of its sections).
+  return changed ? joinSections(head, sections) : parentMd;
+}
+
+/**
+ * Read a brain and its topic children through `read(slug)` (text, or null/throw when unread) → the merged text.
+ * FAIL CLOSED: a parent or any child that cannot be read is an unread brain (null), never a parent that quietly lacks
+ * the rulings its child holds. A brain with no children is returned exactly as read.
+ */
+export function readWithTopics(slug, read) {
+  const get = (s) => { try { const t = read(s); return typeof t === "string" ? t : null; } catch { return null; } };
+  const parent = get(slug);
+  const kids = topicBrainsOf(slug);
+  if (parent == null || !kids.length) return parent;
+  const mds = kids.map(get);
+  return mds.some((m) => m == null) ? null : mergeTopicMd(parent, mds);
 }
 
 /** A run this long of 1–2 character lines is text split into characters, never real writing. */
@@ -392,10 +473,10 @@ export const EMPLOYEE_BRAINS = Object.freeze({
 
 export function brainsFor(employeeId) {
   const v = EMPLOYEE_BRAINS[String(employeeId ?? "")];
-  if (v === "all") return { slugs: [...BUSINESS_SLUGS], summarised: true };
+  if (v === "all") return { slugs: withTopicBrains(BUSINESS_SLUGS), summarised: true };
   // Simone also reads the operating map (owner, 16 Dec 2026: her goal is to keep the whole system together).
-  if (v === "all+personal") return { slugs: [...BUSINESS_SLUGS, "personal", OPERATING_MAP_SLUG], summarised: true };
-  return { slugs: Array.isArray(v) ? [...v] : [], summarised: false };
+  if (v === "all+personal") return { slugs: withTopicBrains([...BUSINESS_SLUGS, "personal", OPERATING_MAP_SLUG]), summarised: true };
+  return { slugs: Array.isArray(v) ? withTopicBrains(v) : [], summarised: false };
 }
 
 const PER_BRAIN_CHARS = 8000;
@@ -608,7 +689,8 @@ export function brainShape(md) {
 }
 /** The Monday line's size-and-shape phrase, or null when every brain is in shape. */
 export function shapeBit(brains) {
-  const big = brains.map((b) => ({ b, s: brainShape(b.body_md) })).filter((x) => x.s.tooBig).sort((a, b) => b.s.words - a.s.words);
+  // An archive is meant to be long and never edited: it is not counted for size or age (18 Dec 2026).
+  const big = brains.filter((b) => !ARCHIVE_BRAINS.includes(b.slug)).map((b) => ({ b, s: brainShape(b.body_md) })).filter((x) => x.s.tooBig).sort((a, b) => b.s.words - a.s.words);
   const two = brains.filter((b) => brainShape(b.body_md).twoSettled);
   const bits = [];
   if (big.length) bits.push(`${big.map((x) => `${shortName(x.b)} ${x.s.words.toLocaleString("en-US")} words`).join(", ")} (over ${BRAIN_WORDS_MAX.toLocaleString("en-US")}: split ${big.length === 1 ? "it" : "them"})`);
@@ -619,7 +701,7 @@ export const shortName = (b) => SHORT[b.slug] ?? b.title;
 
 /** The stale-brain phrase both lines share, or null: "P&P brain not updated in 94 days". */
 export function staleBit(brains, now = Date.now()) {
-  const stale = brains.filter((b) => isStale(b.updated_at, now)).sort((a, b) => a.updated_at - b.updated_at);
+  const stale = brains.filter((b) => !ARCHIVE_BRAINS.includes(b.slug) && isStale(b.updated_at, now)).sort((a, b) => a.updated_at - b.updated_at);
   if (stale.length === 1) return `${shortName(stale[0])} brain not updated in ${daysSince(stale[0].updated_at, now)} days`;
   if (stale.length > 1) return `${stale.length} brains not updated in 90+ days (oldest: ${shortName(stale[0])}, ${daysSince(stale[0].updated_at, now)} days)`;
   return null;
@@ -632,7 +714,8 @@ export function staleBit(brains, now = Date.now()) {
 export function cohesionLine(brains, now = Date.now()) {
   // Rule 0: no brain read is never "all fresh".
   if (!brains?.length) return "Brains: none read, so freshness, gaps, size and shape are unchecked";
-  const gaps = brains.map((b) => ({ b, n: missingCount(b.body_md) })).filter((x) => x.n > 0);
+  // A topic brain holds only what moved into it: its unwritten sections are not gaps to fill (18 Dec 2026).
+  const gaps = brains.filter((b) => !TOPIC_CHILDREN.includes(b.slug)).map((b) => ({ b, n: missingCount(b.body_md) })).filter((x) => x.n > 0);
   const total = gaps.reduce((s, x) => s + x.n, 0);
   const bits = [];
   const stale = staleBit(brains, now);

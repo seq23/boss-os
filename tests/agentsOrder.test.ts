@@ -3,10 +3,12 @@
  * chains.json kind "agents", read by Noelle (ai-run --kind agents) and Simone (simone.mjs simoneLanes).
  */
 import { describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { CHAINS, agentsChain, chainFor } from "../src/shared/models/chains.mjs";
 import { FREE_LANES } from "../src/worker/boss/router/freeModel";
-import { agyStop, runSimone, simoneLanes } from "../scripts/ops/simone.mjs";
+import { LANE_LIMIT_MS, agyStop, laneLimits, runSimone, simoneLanes } from "../scripts/ops/simone.mjs";
 // @ts-expect-error plain .mjs
 import { LANE_AGENTS, herRoots, laneAgent } from "../scripts/ops/lib/noelle-lane.mjs";
 
@@ -24,6 +26,39 @@ describe("the agents' order", () => {
     try { expect(() => agentsChain()).toThrow(/AGENTS_LANE_NOT_PLAN/); } finally { order.pop(); }
     order.push({ lane: "claude_api", model: "opus" });
     try { expect(() => agentsChain()).toThrow(/AGENTS_LANE_NOT_PLAN/); } finally { order.pop(); }
+  });
+
+  it("starts on Claude's Sonnet, never Opus (hostile review 18 Dec 2026: Opus is kind 1's); the capped API last is Sonnet too", () => {
+    const steps = chainFor("agents");
+    expect(steps[0]).toMatchObject({ lane: "claude_seat", modelId: "sonnet" });
+    expect(steps.find((s) => s.lane === "agy_claude")?.modelId).toBe("claude-sonnet-5-5-high");
+    expect(steps.at(-1)).toMatchObject({ lane: "claude_api", modelId: "claude-sonnet-5-5" });
+    expect(JSON.stringify(steps)).not.toMatch(/opus/i);
+    expect(chainFor(1)[0]).toMatchObject({ lane: "claude_seat", modelId: "opus" });
+  });
+
+  it("noelle.sh reads her model from the chain and types none; an unreadable chain stops her", () => {
+    const sh = readFileSync("scripts/ops/noelle.sh", "utf8");
+    expect(sh).not.toMatch(/claude-opus-5/);
+    expect(sh).toMatch(/chainFor\("agents"\)\[0\]\.modelId/);
+    expect(sh).toMatch(/\[ -n "\$MODEL" \] \|\| \{ echo "NAMED STOP \[AGENTS_MODEL_UNREADABLE\]/);
+  });
+
+  it("an overnight build or repair starts on Codex and keeps every other step, the capped API last (#991)", () => {
+    const day = chainFor(2).map((s) => s.lane);
+    const night = chainFor(2, { overnight: true }).map((s) => s.lane);
+    expect(night[0]).toBe("codex_seat");
+    expect(night.at(-1)).toBe("claude_api");
+    expect([...night].sort()).toEqual([...day].sort());
+    expect(day[0]).not.toBe("codex_seat");
+    const order = CHAINS.kinds[2 as never] ?? Object.values(CHAINS.kinds).find((k: any) => k.overnightFirst);
+    const saved = (order as any).overnightFirst;
+    try {
+      (order as any).overnightFirst = "claude_api";
+      expect(() => chainFor(2, { overnight: true })).toThrow(/OVERNIGHT_ORDER_MISSING/);
+      (order as any).overnightFirst = "no_such_lane";
+      expect(() => chainFor(2, { overnight: true })).toThrow(/OVERNIGHT_ORDER_MISSING/);
+    } finally { (order as any).overnightFirst = saved; }
   });
 
   it("Noelle walks the same kind through ai-run", () => {
@@ -51,21 +86,6 @@ describe("Simone walks the order", () => {
     expect(log).not.toHaveBeenCalled();
   });
 
-  it("a free lane answers from the text alone, through the shared free reader, as Simone", async () => {
-    const { runOnFreeLane } = await import("../scripts/ops/simone.mjs");
-    const seen: any[] = [];
-    const ok = await runOnFreeLane({ lane: "workers_ai_cf2", rules: "R", persona: "P", context: "ASK", env: {},
-      read: async (lane: string, input: any) => { seen.push([lane, input]); return { status: "ok", text: "Answer. OUTPUT: 1 done" }; } });
-    expect(seen[0][0]).toBe("workers_ai_cf2");
-    expect(seen[0][1]).toMatchObject({ worker: "simone", source: "ASK" });
-    expect(seen[0][1].instruction).toContain("NO TOOLS");
-    expect(ok).toMatchObject({ successful: true, stop: null });
-    const out = await runOnFreeLane({ lane: "openrouter_free", rules: "", persona: "", context: "x", env: {}, read: async () => ({ status: "allowance-exhausted" }) });
-    expect(out.stop).toBe("FREE_LIMIT");
-    const down = await runOnFreeLane({ lane: "gemini_free", rules: "", persona: "", context: "x", env: {}, read: async () => { throw new Error("boom"); } });
-    expect(down.stop).toBe("FREE_UNAVAILABLE");
-  });
-
   it("Claude out: the same prompt goes to agy, which answers; Codex never runs; the hand-off is logged", async () => {
     const f = fixture();
     const seen: string[] = [];
@@ -91,24 +111,6 @@ describe("Simone walks the order", () => {
     const r = await runSimone({ api: f.api, lanes } as never);
     err.mockRestore();
     expect(r).toEqual({ state: "retry", code: "CLAUDE_LIMIT", id: "tsk_fixture" });
-  });
-
-  it("a free lane that says the ask needs tools holds it for a seat: no reply narrating tools (14 Dec 2026 TEST research ask)", async () => {
-    const { runOnFreeLane } = await import("../scripts/ops/simone.mjs");
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const held = await runOnFreeLane({ lane: "openrouter_free", rules: "", persona: "", context: "TEST research ask", env: {},
-      read: async () => ({ status: "ok", text: "NEEDS A SEAT" }) });
-    expect(held).toMatchObject({ successful: false, stop: "FREE_NEEDS_SEAT" });
-    const f = fixture();
-    const lanes = [
-      { lane: "claude_seat", run: async () => ({ log: "", successful: false, stop: "CLAUDE_LIMIT" }) },
-      { lane: "openrouter_free", run: async () => held },
-    ];
-    const r = await runSimone({ api: f.api, lanes } as never);
-    err.mockRestore();
-    expect(f.calls.some((c) => c.path === "/reply")).toBe(false);
-    expect(r).toMatchObject({ state: "retry", code: "CLAUDE_LIMIT" });
-    expect(r).not.toHaveProperty("zero");
   });
 
   it("a dropped hand-on line already in her reply is said once", async () => {
@@ -142,5 +144,66 @@ describe("Simone's agy lane", () => {
     // her guard copy of the prompt is a wall: a settings file that let her read it is refused
     const opened = settings.replace('"~/Brains"', '"~/.boss-os/simone/guard"');
     expect(() => herRoots(opened, "/Users/x", LANE_AGENTS.simone.walls)).toThrow(/reaches \.boss-os\/simone\/guard/);
+  });
+});
+
+describe("Simone does not relaunch a lane recorded at its limit", () => {
+  const api = async (_m: string, path: string) => path === "/claim" ? { call: { id: "tsk_l", lease: 1, roster: [], message: { body: "TEST", context: "" } } } : path === "/reply" ? { replied: true } : { released: true };
+  const mk = () => {
+    const file = join(mkdtempSync(join(tmpdir(), "lanelim-")), "lane-limits.json");
+    let t = 1_000_000;
+    return { file, limits: laneLimits(file, () => t), tick: (ms: number) => { t += ms; } };
+  };
+  const walk = (ran: string[], limited: string[]) => ["claude_seat", "agy_claude", "codex_seat"].map((lane) => ({
+    lane, run: async () => { ran.push(lane); return limited.includes(lane) ? { log: "", successful: false, stop: lane === "claude_seat" ? "CLAUDE_LIMIT" : "AGY_LIMIT" } : { log: JSON.stringify({ type: "result", subtype: "success", result: "Done. OUTPUT: 1 done" }), successful: true, receipts: ["x"] }; },
+  }));
+
+  it("the second try skips the lanes the first found out, and still reaches the one that answers", async () => {
+    const m = mk();
+    const first: string[] = []; const second: string[] = [];
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await runSimone({ api, lanes: walk(first, ["claude_seat", "agy_claude"]), limits: m.limits } as never);
+    await runSimone({ api, lanes: walk(second, ["claude_seat", "agy_claude"]), limits: m.limits } as never);
+    expect(first).toEqual(["claude_seat", "agy_claude", "codex_seat"]);
+    expect(second).toEqual(["codex_seat"]);
+  });
+
+  it("a recorded limit ends after two hours, a lane that answers is cleared, and the last lane is always tried", async () => {
+    const m = mk();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    m.limits.mark("claude_seat", "CLAUDE_LIMIT");
+    expect(m.limits.stopOf("claude_seat")).toBe("CLAUDE_LIMIT");
+    m.tick(LANE_LIMIT_MS + 1);
+    expect(m.limits.stopOf("claude_seat")).toBeNull();
+    m.limits.mark("codex_seat", "CODEX_LIMIT");
+    const ran: string[] = [];
+    const only = [{ lane: "codex_seat", run: async () => { ran.push("codex_seat"); return { log: "", successful: false, stop: "CODEX_LIMIT" }; } }];
+    await runSimone({ api, lanes: only, limits: m.limits } as never);
+    expect(ran).toEqual(["codex_seat"]);
+    m.limits.mark("agy_claude", "AGY_LIMIT");
+    m.limits.clear("agy_claude");
+    expect(m.limits.stopOf("agy_claude")).toBeNull();
+  });
+
+  it("an unreadable or garbage file remembers nothing: every lane runs", async () => {
+    const m = mk();
+    writeFileSync(m.file, "{not json");
+    expect(m.limits.stopOf("claude_seat")).toBeNull();
+    const ran: string[] = [];
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await runSimone({ api, lanes: walk(ran, ["claude_seat"]), limits: m.limits } as never);
+    expect(ran).toEqual(["claude_seat", "agy_claude"]);
+  });
+
+  it("a wait stays a wait: all lanes recorded out gives the usage-limit retry, never an empty run", async () => {
+    const m = mk();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    m.limits.mark("claude_seat", "CLAUDE_LIMIT");
+    const ran: string[] = [];
+    const lanes = [{ lane: "claude_seat", run: async () => { ran.push("claude_seat"); return { log: "", successful: false, stop: "CLAUDE_LIMIT" }; } },
+      { lane: "codex_seat", run: async () => { ran.push("codex_seat"); return { log: "", successful: false, stop: "CODEX_LIMIT" }; } }];
+    const r = await runSimone({ api, lanes, limits: m.limits } as never);
+    expect(ran).toEqual(["codex_seat"]);
+    expect(r).toMatchObject({ state: "retry", code: "CLAUDE_LIMIT" });
   });
 });

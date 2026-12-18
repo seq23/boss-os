@@ -139,7 +139,7 @@ afterEach(() => vi.restoreAllMocks());
 const T2R = businessByKey("time2read")!;
 
 async function reset() {
-  for (const t of ["outreach_prospects", "outreach_suppression", "outreach_sends", "outreach_replies", "outreach_domain_state",
+  for (const t of ["outreach_prospects", "outreach_suppression", "outreach_sends", "outreach_replies", "outreach_unclear_replies", "outreach_domain_state",
     "outreach_candidates", "outreach_slices", "referral_partners", "referral_conversions", "referral_payouts"]) {
     await env.DB.prepare(`DELETE FROM ${t}`).run();
   }
@@ -735,6 +735,29 @@ describe("the tick", () => {
     expect(await isSuppressed(env.DB, "hold@school.example")).toBe(true);
     expect(mail.sends.filter(({ to }) => to === "hold@school.example")).toHaveLength(0);
     expect((await outreachStopAlerts(env as any)).filter((a) => a.source_id === "replies_held")).toHaveLength(0);
+  });
+
+  it("a reply the model calls uncertain is recorded, told to her once and never read again on the capped API (hostile review 18 Dec 2026)", async () => {
+    await readyWithAddress("time2read");
+    await addProspect("time2read", "unsure@school.example", { state: "in_sequence", step: 1, thread_id: "th-unsure", next_due_at: TUESDAY_10AM });
+    const mail = fakeGmail({ inbound: [
+      { id: "unsure-reply", threadId: "th-unsure", from: "unsure@school.example", subject: "Re: x", body: "Hmm, maybe, ask my colleague." },
+    ] });
+    const hosts: string[] = [];
+    modelReplies({ "unsure-reply": { classification: "uncertain" as any, replyNeed: "nothing_asked" } }, hosts);
+    const first = await runOutreachTick(await tickEnv(), TUESDAY_10AM, mail.fetchImpl);
+    expect(hosts, "one read, one call").toHaveLength(1);
+    expect(first.held, "an answer is not an outage: nothing is held").toBeUndefined();
+    expect(await row(`SELECT gmail_message_id FROM outreach_unclear_replies`)).toEqual({ gmail_message_id: "unsure-reply" });
+    expect(await row(`SELECT state FROM outreach_prospects WHERE email = 'unsure@school.example'`)).toEqual({ state: "replied" });
+    const notices = () => env.DB.prepare(`SELECT kind, needs_her, body FROM boss_task_notices WHERE task_id = 'outreach-unclear-unsure-reply'`).all<any>();
+    expect((await notices()).results).toHaveLength(1);
+    expect((await notices()).results[0]).toMatchObject({ kind: "could_not_do", needs_her: 1 });
+    // The next hourly ticks: no new call, no second notice, nothing sent to them.
+    for (let h = 1; h <= 3; h++) await runOutreachTick(await tickEnv(), TUESDAY_10AM + h * 3_600_000, mail.fetchImpl);
+    expect(hosts, "never read again").toHaveLength(1);
+    expect((await notices()).results).toHaveLength(1);
+    expect(mail.sends.filter(({ to }) => to === "unsure@school.example")).toHaveLength(0);
   });
 
   it("a reply is read on the capped Claude API at once, never a free lane, and each read is a ledger row (her answer 16 Dec 2026)", async () => {

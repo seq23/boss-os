@@ -39,6 +39,7 @@ import { fileURLToPath } from "node:url";
 import { openProfile } from "./browser.mjs";
 import { seatEnv } from "./lib/seat-env.mjs";
 import { lockedArgs, refusals, resultText } from "./lib/claude-lock.mjs";
+import { CHAINS } from "../../src/shared/models/chains.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT_DIR = process.env.BOSS_OS_KDP_DIR ?? `${process.env.HOME}/.boss-os/kdp`;
@@ -46,7 +47,7 @@ const OUT = join(OUT_DIR, "signin.json");
 const BOOKSHELF = "https://kdp.amazon.com/en_US/bookshelf";
 const TIMEOUT_MS = Number(process.env.KDP_BROWSER_TIMEOUT_MS ?? 60_000);
 const OTP_WINDOW_MS = Number(process.env.KDP_OTP_WINDOW_MS ?? 180_000);
-const OTP_MODEL = process.env.KDP_OTP_MODEL ?? "claude-haiku-4-5-20251001";
+const OTP_MODEL = process.env.KDP_OTP_MODEL ?? CHAINS.models.claude_seat.haiku;
 const args = process.argv.slice(2);
 const flag = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 1] : null; };
 const REF = flag("ref") ?? "A1EYXUFGFV7CN6";

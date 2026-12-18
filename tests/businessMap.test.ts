@@ -65,7 +65,7 @@ describe("the map covers everything that reads it", () => {
     expect(findEntry("brokerage")).toMatchObject({ status: "paused", until: "2027-01-04" });
     expect(findEntry("brokerage")!.trigger).toMatch(/after the first fri in Jan/); // her words 16 Dec 2026
     expect(findEntry("8Raise")!.key).toBe("brokerage");
-    expect(findEntry("ket")).toMatchObject({ status: "parked", until: "2026-12-11" });
+    expect(findEntry("ket")).toMatchObject({ status: "parked", until: "2027-02-01" });
     expect(findEntry("noelle")).toMatchObject({ status: "off", until: null }); // her words 11 Dec 2026: "then i can just launch her when im ready"
     expect(findEntry("security-redo")).toMatchObject({ status: "off" });
     expect(findEntry("how-we-know")!.status).toBe("paused");
@@ -97,12 +97,13 @@ describe("the readers take the map's word, with nothing hard-coded beside it", (
 
   it("morning email: The Table puts the map's question in Decide on its day, no other day does, and Noelle never nags (no date)", () => {
     const table = mapLinesFor("2026-12-11").map((l) => l.key);
-    expect(table).toEqual(expect.arrayContaining(["ket"])); // 11 Dec 2026 is a Friday
+    expect(table).not.toContain("ket"); // her 18 Dec ruling: parked until Feb
+    expect(mapLinesFor("2027-02-01").map((l) => l.key)).toEqual(expect.arrayContaining(["ket"]));
     expect(table).not.toContain("brokerage"); // her 16 Dec ruling moved brokerage to after the first Friday in January
     expect(table).not.toContain("noelle");
     expect(mapLinesFor("2026-12-10")).toEqual([]);
     expect(mapLinesFor("2026-12-04").map((l) => l.key)).toEqual([]); // her 5 Dec ruling: no Friday ask; Noelle launches 11 Dec
-    expect(mapLinesFor("2026-12-14").map((l) => l.key)).toEqual(expect.arrayContaining(["ket"]));
+    expect(mapLinesFor("2027-02-02").map((l) => l.key)).toEqual(expect.arrayContaining(["ket"]));
     expect(mapLinesFor("2027-01-04").map((l) => l.key)).toEqual(expect.arrayContaining(["brokerage"]));
     expect(mapLinesFor("2027-01-05").find((l) => l.key === "brokerage")!.text).toMatch(/since Mon 4 Jan 2027/);
     const base = { tasks: [], approvals: [], repoChanges: [], morning: {}, waiting: [], carried: [], settings: [] };
@@ -157,12 +158,12 @@ describe("map-check: the map against the brains", () => {
   it("DRIFT when the brain line a quote stands on was amended later: a newer ruling replaced it (5 Dec growth pause)", () => {
     const b = brains();
     const e = mapEntries().find((x: any) => x.key === "ket") as any;
-    b.spry = b.spry!.replace(`"${e.ruling.words}"`, `"${e.ruling.words}" (LIFTED 2026-12-06: she unparked it)`);
-    const r = checkMap(BUSINESS_MAP, reader(b), { today: "2026-12-07" });
+    b.spry = b.spry!.replace(`"${e.ruling.words}"`, `"${e.ruling.words}" (LIFTED 2026-12-20: she unparked it)`);
+    const r = checkMap(BUSINESS_MAP, reader(b), { today: "2026-12-21" });
     expect(r.verdict).toBe("DRIFT");
-    expect(r.lines.join("\n")).toMatch(/KET \(micro-drama app\): the ruling the map quotes \(spry, 2026-12-04\) was replaced on 2026-12-06/);
+    expect(r.lines.join("\n")).toMatch(/KET \(micro-drama app\): the ruling the map quotes \(spry, 2026-12-18\) was replaced on 2026-12-20/);
     // A day still ahead in the line (a deadline) is not an amendment, and neither is the ruling's own day.
-    expect(checkMap(BUSINESS_MAP, reader(b), { today: "2026-12-05" })).toMatchObject({ verdict: "PASS" });
+    expect(checkMap(BUSINESS_MAP, reader(b), { today: "2026-12-19" })).toMatchObject({ verdict: "PASS" });
   });
 
   it("DRIFT when a quoted ruling is gone from its brain", () => {
