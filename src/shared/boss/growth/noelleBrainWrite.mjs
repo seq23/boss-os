@@ -16,16 +16,18 @@
  * or field that holds a confidential span (a replace could drop it); never more than WRITE_MAX characters. After the
  * edit, every other section, the head and every confidential span must be byte-identical, or nothing is saved.
  */
-import { confidentialSpans, hasConfidential, parseSections, setNumber, MISSING } from "../brains/brain.mjs";
+import { confidentialSpans, hasConfidential, parseSections, setNumber, topicBrainsOf, MISSING } from "../brains/brain.mjs";
 import { BUSINESS_MAP } from "../businessMap.mjs";
 import { cardFor, growthCards, PLAYBOOK_FIELDS, setOwnField } from "./cards.mjs";
 
 /** The brains she may write: her read list (NOELLE_BRAINS, scripts/ops/noelle.mjs) without risk. */
-export const NOELLE_WRITE_BRAINS = Object.freeze(["spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "porch-and-party", "time-2-read", "wkys"]);
+const WRITE_PARENTS = ["spry", "a-player-mode", "dream-wedding", "keepmyproof", "approvalprep", "peace-be-still", "porch-and-party", "time-2-read", "wkys"];
+/** A topic brain (brain.mjs TOPIC_BRAINS) is written like its parent: hers when the parent is, never hers when it is not (18 Dec 2026). */
+export const NOELLE_WRITE_BRAINS = Object.freeze(WRITE_PARENTS.flatMap((s) => [s, ...topicBrainsOf(s)]));
 /** Never hers, whatever a list says: the life rulings, the risk rules, the roster and the fund. */
-export const NEVER_WRITE_BRAINS = Object.freeze(["personal", "risk", "team", "operating-map", "spry-archive", "wkys-archive", "personal-archive", "west-peek-ventures"]);
+export const NEVER_WRITE_BRAINS = Object.freeze(["personal", ...topicBrainsOf("personal"), "risk", "team", "operating-map", "spry-archive", "wkys-archive", "personal-archive", "west-peek-ventures"]);
 /** A brain she may write only one section of (wkys: its playbook is the only part of it that is growth work). */
-export const WRITE_SECTION_ONLY = Object.freeze({ wkys: "Growth" });
+export const WRITE_SECTION_ONLY = Object.freeze(Object.fromEntries(["wkys", ...topicBrainsOf("wkys")].map((s) => [s, "Growth"])));
 /** The sections, as she names them, and what each is. */
 export const WRITE_SECTIONS = Object.freeze({ growth: "Growth", numbers: "Numbers", "open questions": "Open questions" });
 /** Fields of a Growth entry that are never hers to set: the 10 playbook fields, the entry's key and its plays. */

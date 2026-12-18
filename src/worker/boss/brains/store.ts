@@ -5,7 +5,7 @@ import { getSetting, setSetting } from "../lib/settings";
 import { badRequest, notFound } from "../lib/http";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import {
-  BRAIN_SLUGS, applyEdit, brainShape, historySlugsFor, resolveBrainSlug, brainBlock, brainsFor, cohesionCheckLine, cohesionEmailLine, cohesionLine, type MacCheck, daysSince, isStale, missingCount,
+  BRAIN_SLUGS, TOPIC_CHILDREN, applyEdit, brainShape, historySlugsFor, resolveBrainSlug, brainBlock, brainsFor, cohesionCheckLine, cohesionEmailLine, cohesionLine, type MacCheck, daysSince, isStale, missingCount,
   parseBrainEdits, scoreboardRows, shortName, whosWhoBlock, TEAM_SLUG, type BrainEdit, type BrainRow,
 } from "../../../shared/boss/brains/brain.mjs";
 
@@ -113,7 +113,11 @@ export async function brainBlockFor(env: Env, employeeId: string | null | undefi
   const rows = (results ?? []).filter((r) => r && typeof r.body_md === "string");
   const team = rows.find((r) => r.slug === TEAM_SLUG) ?? null;
   const mine = rows.filter((r) => slugs.includes(r.slug)).sort((a, b) => slugs.indexOf(a.slug) - slugs.indexOf(b.slug));
-  return [brainBlock(mine, { summarised, keepConfidential }), whosWhoBlock(team, { keepConfidential })].filter(Boolean).join("\n\n");
+  // A topic brain (brain.mjs TOPIC_BRAINS) that cannot be read is said, never left out quietly: rulings moved into it would
+  // otherwise vanish from this reader (fail closed, 18 Dec 2026).
+  const unread = slugs.filter((s) => (TOPIC_CHILDREN as readonly string[]).includes(s) && !mine.some((r) => r.slug === s));
+  const notRead = unread.length ? `NOT READ: the ${unread.join(", ")} brain${unread.length > 1 ? "s" : ""} could not be read, so rulings kept there are missing from this page. Do not assume they are absent.` : "";
+  return [brainBlock(mine, { summarised, keepConfidential }), notRead, whosWhoBlock(team, { keepConfidential })].filter(Boolean).join("\n\n");
 }
 
 // ─── Edits by email ──────────────────────────────────────────────────────────

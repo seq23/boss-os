@@ -67,5 +67,5 @@ most surprising behaviour in the codebase traces back to one of them.
 
 **A note on citations.** Code comments reference the canonical plan by section — `§28.6`, `§12A.2`,
 `canon §24.2`. Those are load-bearing. When a rule looks arbitrary, the citation is how you find out
-why it exists before removing it. The plan lives one directory up as
-`WEST_PEEK_OS_v3_2_14_CANONICAL_MASTER_PLAN.md`.
+why it exists before removing it. The plan's one home is West Peek OS:
+`seq23/west-peek-os` `docs/plans/WEST_PEEK_OS_v3_2_14_CANONICAL_MASTER_PLAN.md` (Boss OS's copy was retired 18 Dec 2026).

@@ -101,7 +101,7 @@ describe("every live business Noelle leads is in every list she reads", () => {
 
 describe("WKYS: her playbook only, and never a free lane", () => {
   it("the wkys brain is held to its Growth section, and WKYS material is private under both names", () => {
-    expect(SECTION_ONLY).toEqual({ wkys: "Growth" });
+    expect(SECTION_ONLY).toEqual({ wkys: "Growth", "wkys-growth": "Growth" });
     expect(PRIVATE_BUSINESSES).toEqual(expect.arrayContaining(["wkys", "we-keep-you-spry"]));
     expect(OPEN_BUSINESSES).not.toContain("we-keep-you-spry");
     expect(read("scripts/ops/noelle/sites.md")).toMatch(/WKYS client data never goes to a free model/);
