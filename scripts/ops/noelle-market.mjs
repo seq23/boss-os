@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync, mkdirSync, appendFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { readWithTopics } from "../../src/shared/boss/brains/brain.mjs";
 import { readBusiness, fileStore } from "./lib/noelle-market.mjs";
 import { AI_SITES } from "../../src/shared/boss/growth/aiAnswers.mjs";
 
@@ -37,7 +38,7 @@ async function main(a = process.argv.slice(2)) {
   if (!business || !/^[a-z0-9-]+$/.test(business)) { console.error("usage: noelle-market.mjs --business <slug> [--seeds \"a|b\"] [--dry]"); process.exit(64); }
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   let brainText = "";
-  try { brainText = readFileSync(join(homedir(), "Brains", `${business}.md`), "utf8"); } catch { /* the reader names it not read */ }
+  try { brainText = readWithTopics(business, (x) => readFileSync(join(homedir(), "Brains", `${x}.md`), "utf8")) ?? ""; } catch { /* the reader names it not read */ }
   let aiMisses = null;
   try { const { bossMachine } = await import("./noelle.mjs"); aiMisses = (await bossMachine()("GET", "/context"))?.aiMisses ?? null; } catch (e) { console.error(`AI-answer misses not read: ${String(e?.message ?? e).slice(0, 160)}`); }
   const { readAnyModel } = await import("./lib/any-model.mjs");

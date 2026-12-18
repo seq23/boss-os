@@ -8,7 +8,7 @@
  * standing rules, and a model outage locks nothing. Every brain and playbook here is an invented TEST copy.
  */
 import { describe, expect, it } from "vitest";
-import { channelAsk, channelChangeProblems, entryLockProblems, lockOf, lockState, lockStatement, sectionChannelAsks } from "../src/shared/boss/growth/channelLock.mjs";
+import { channelAsk, channelChangeProblems, entryLockProblems, familyChangeProblems, lockOf, lockState, lockStatement, sectionChannelAsks } from "../src/shared/boss/growth/channelLock.mjs";
 import { againstNow, initProblems, lockedLine, mapGrowthScope, ruledChannels, standingRule, liveChannels, plainCell } from "../src/shared/boss/growth/channelInit.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.mjs";
@@ -108,6 +108,25 @@ describe("the lock: a locked channel changes only on data or her override", () =
     expect(channelChangeProblems("keepmyproof", brain(playbook()), brain(playbook({ channels: lockedChannels().replace("[pin]", "[pin, idea-pin]") })))).toEqual([]);
     // A brain with no playbook is never read for locks.
     expect(channelChangeProblems("risk", "x", "y")).toEqual([]);
+  });
+
+  it("a topic family is judged as one: moving a locked entry into a child is no drop; a child's save cannot drop it unseen", () => {
+    const pb = playbook().replace("### KeepMyProof", "### We Keep You Spry").replace("- key: keepmyproof", "- key: wkys");
+    const moved = "## Growth\n\nMoved 18 Dec 2026, word for word, to the `wkys-growth` brain (same heading), which now holds it, rulings included: read and edit it there.";
+    const parentBefore = brain(pb);
+    const parentAfter = parentBefore.replace(`## Growth\n\n${pb}`, moved);
+    const child = `# TEST child\n\n## Growth\n\n${pb}\n`;
+    const emptyChild = "# TEST child\n\n## Settled decisions\n[MISSING]\n";
+    // The copy is in the child first, then the parent's cut is saved: nothing dropped.
+    expect(familyChangeProblems("wkys", parentAfter, { wkys: parentBefore, "wkys-growth": child })).toEqual([]);
+    // The same cut with no copy in the child is a drop (the old single-brain check, unchanged).
+    expect(familyChangeProblems("wkys", parentAfter, { wkys: parentBefore, "wkys-growth": emptyChild }).join(" ")).toMatch(/removes a locked playbook entry/);
+    // Once moved, the child's own save may not drop the entry.
+    expect(familyChangeProblems("wkys-growth", emptyChild, { wkys: parentAfter, "wkys-growth": child }).join(" ")).toMatch(/removes a locked playbook entry/);
+    // An unreadable member counts as empty, so the check fails closed.
+    expect(familyChangeProblems("wkys", parentAfter, { wkys: parentBefore }).join(" ")).toMatch(/removes a locked playbook entry/);
+    // A brain with no family keeps the single-brain check.
+    expect(familyChangeProblems("keepmyproof", brain(playbook({ channels: lockedChannels().split(" · ")[0]! })), { keepmyproof: brain(playbook()) }).join(" ")).toMatch(/drop pinterest/);
   });
 
   it("the weekly statement says what is locked and what changed and why, never a question", () => {

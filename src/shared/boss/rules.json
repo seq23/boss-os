@@ -457,6 +457,11 @@
     },
     {
      "by": "code",
+     "where": "scripts/validate/no-typed-model-ids.mjs",
+     "marker": "no-typed-model-ids"
+    },
+    {
+     "by": "code",
      "where": "~/GitHub/search-loop/bin/model-call-check.mjs",
      "marker": "model-call-check",
      "optional": true
@@ -859,6 +864,30 @@
      "by": "code",
      "where": "~/GitHub/west-peek-os/src/worker/services/workSweep.ts",
      "marker": "export async function ringChiefs"
+    }
+   ]
+  },
+  {
+   "id": "system-pages",
+   "checkpoint": "always",
+   "short": "System pages are artifact pages Claude can edit, never Claude Docs; every important one is on the System hub (the first page of the group), pinned, and shared between seq.taylor and info@westpeek.ventures; the hub's link is in the operating-map and personal brains.",
+   "rule": "Every page the system keeps current (Operating map, Fixes log, Open Loops snapshot, Model plan, Saved Links Review, agent pages such as Noelle) is an artifact page, never a Claude Doc, so any session can read and change it (her words 18 Dec 2026: \"all artifacts need your edit capabilities\"). Pages that restate a source are built from it by ~/Work/system-pages/build.py (the Operating map from the operating-map brain, the Fixes log from merged PRs), never hand-edited. The System hub (https://claude.ai/artifact/QZ9RjX84GPAJspykQ4o8xr) is the first page of the group: every important page is on it, grouped, and pinned; a new important page joins its HUB list that turn. Each is shared between seq.taylor and info@westpeek.ventures (her words 18 Dec 2026: \"they should be shared beteween seq.taylor ad info@westpeek and a note or link to the first one or main one in the group needs to be documented where appropriated\"); sharing is set on claude.ai, as this server cannot change who sees a page. The hub's link lives in the operating-map and personal brains and the memory index.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "briefs",
+   "checkpoint": "always",
+   "short": "Boss OS's brief comes every morning without her asking: a plan model (Claude, then Codex) writes it, and a free model only takes a stab when no plan seat can; two below-standard mornings in a row go on Kendra's red list. West Peek OS's brief is on demand only: a partner presses it in the UX or asks the chief of staff; it never runs on a schedule.",
+   "rule": "Her rulings of 18 Dec 2026. Boss OS: \"boss os brief needs to be daily wihotut me asking and i thinik the better modesl need to write it but i would like a free model to take a stab at it if needed\". The Executive Intelligence Report runs daily at 06:00 Central on a plan seat (Claude Code on her plan, then Codex); the free search lane runs only when no seat could take it, and its result is labelled as the free stab. The morning reserve in ~/bin/ai-run keeps room on her Claude plan for it. Two or more mornings in a row that are not complete are one stopped line on Kendra's red list (scripts/ops/red-jobs.mjs, BRIEF_BELOW_STANDARD), whatever the cause. West Peek OS: \"the west peek OS brief needs to remain on demand ----unless we ask for it in the UX or ask our chief of staff for it\". Its scheduled briefing stays archived (west-peek-os migration 0043 seed PAUSED, held by scripts/validate/an-archived-lane-stays-archived.mjs); a brief is made only when a partner asks, in the UX or through Wren or Walker. Benchmark for both: her ChatGPT daily executive intelligence report and her weekly secondaries briefing.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/ops/red-jobs.mjs",
+     "marker": "BRIEF_BELOW_STANDARD"
     }
    ]
   },
@@ -1348,6 +1377,19 @@
     },
     {
      "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "one-checkout-per-repo",
+   "checkpoint": "always",
+   "short": "One checkout per repo: ~/GitHub/<repo> and its worktrees; stray copies go to the Trash, unique work archived first.",
+   "rule": "One checkout per repo: ~/GitHub/<repo> and its worktrees; stray copies go to the Trash, unique work archived first (her words 18 Dec 2026: \"make sure u trash any other repos like this\", after a stale second WKYS clone in ~/Documents/GitHub/WKYS confused another app). Boss OS's daily mac-cleanup moves a clean, fully pushed seq23 clone found anywhere else under her home to the Trash (never deletes), lists one holding unique work, and archives an abandoned job worktree (its diff, untracked files and unpushed commits) before moving it to the Trash.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/ops/mac-cleanup.mjs",
+     "marker": "pickStrays"
     }
    ]
   },
