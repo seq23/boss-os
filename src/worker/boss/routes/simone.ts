@@ -11,6 +11,7 @@ import { simoneDecision, simoneWhy } from "../../../shared/boss/decisions/decisi
 import { readJsonObject } from "../router/types";
 import { connectSimoneGoogle, disconnectSimoneGoogle, simoneAccountGate, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../agents/simoneAccounts";
 import { simoneTool } from "../agents/simoneTools";
+import { guardedSimoneTool } from "../agents/actionLog";
 import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
 import { operatingInputs, operatingReport, storeOperatingReport } from "../agents/simoneOperations";
 import { dueFollowups, markFollowupChased } from "../agents/simoneAsks";
@@ -123,7 +124,8 @@ simone.post("/tool", async (c) => {
   if (!b || typeof b.id !== "string" || !Number.isSafeInteger(b.lease) || typeof b.tool !== "string" || b.tool.length > 60) {
     throw badRequest("A Simone task, lease and tool are required.");
   }
-  const result = await simoneTool(c.env, b);
+  // The action log (goal 1.5): checked before, written after with the router's cost; a write that cannot be logged does not run.
+  const result = await guardedSimoneTool(c.env, b, () => simoneTool(c.env, b));
   if (containsCredential(JSON.stringify(result), c.env)) return ok(c, { ok: false, code: "SECRET_OUTPUT" });
   await simoneDecided(c.env, b, result);
   if (result.ok && await operatingStopped(c.env.DB)) return ok(c, { ok: false, code: "OWNER_STOPPED_OPERATIONS" });

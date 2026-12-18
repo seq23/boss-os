@@ -59,6 +59,7 @@ import { mailRefs } from "./intake/mailRefs";
 import { mail } from "./mail/history";
 import { commands } from "./commands/routes";
 import { simone, SIMONE_MACHINE_PATHS } from "./routes/simone";
+import { agentActions, AGENT_ACTIONS_MACHINE_PATHS } from "./routes/agentActions";
 import { service } from "./routes/service";
 import { commentWatch, COMMENT_WATCH_PATH } from "./routes/commentWatch";
 import { gridHealth } from "./routes/gridHealth";
@@ -155,7 +156,7 @@ app.use("/api/*", async (c, next) => {
   // The backlink network's read of the Director's backlink orders: the same token, checked in routes/growth.ts.
   if (c.req.path === BACKLINK_ORDERS_PATH && c.req.method === "GET") return next();
   // Noelle's run on her Mac (context, done, notice, ledger, call): the same token, checked in routes/growth.ts.
-  if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path)) return next();
+  if (isNoellePath(c.req.path) || SIMONE_MACHINE_PATHS.has(c.req.path) || AGENT_ACTIONS_MACHINE_PATHS.has(c.req.path)) return next();
   // West Peek Network OS's Claude gate and spend: its token is checked against BOSS_LEDGER_TOKEN in routes/modelLedger.ts.
   if (ledgerMachineRequest(c.req.path, c.req.header("authorization"))) return next();
   return requireSession(c, next);
@@ -168,6 +169,7 @@ app.route("/api/employees", employees);
 app.route("/api/tasks", tasks);
 app.route("/api/intake", intake);
 app.route("/api/simone", simone);
+app.route("/api/agent-actions", agentActions);
 app.route("/api/models", models);
 app.route("/api/model-ledger", modelLedger);
 app.route("/api/memory", memory);

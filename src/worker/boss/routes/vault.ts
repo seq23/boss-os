@@ -9,6 +9,9 @@ import { CHURN_TABLES, SNAPSHOT_KEEP, SNAPSHOT_MIN_BYTES } from "../cron/cadence
 
 export const vault = new Hono<{ Bindings: Env; Variables: Vars }>();
 
+/** Tables whose rows can never be deleted or replaced (a trigger refuses it): a restore only adds the rows they lack. */
+export const APPEND_ONLY_TABLES: ReadonlySet<string> = new Set(["agent_actions"]);
+
 /**
  * Snapshot coverage.
  *
@@ -308,6 +311,8 @@ const SNAPSHOT_TABLES = [
   "noelle_runs",
   // 0379 — Noelle's measurement ledger: a restore that lost it would lose every lever's 30/60-day read.
   "noelle_actions",
+  // 0426 — the action log of Simone and Noelle: what each tool call was, whether it was refused, and what it cost.
+  "agent_actions",
   // 0395 — Noelle's bet log: a restore that lost it would lose every bet's verdict and lesson.
   "growth_bets",
   // 0387 — Noelle's reply drafts: a restore that lost them would forget which threads already have a draft
@@ -1406,14 +1411,16 @@ vault.post("/restore", async (c) => {
   if (mode === "replace") {
     for (const table of [...SNAPSHOT_TABLES].reverse()) {
       if (!(table in parsed.tables)) continue;
+      // An append-only table refuses DELETE (its trigger), so a replace never wipes it: its rows come back by INSERT OR IGNORE.
+      if (APPEND_ONLY_TABLES.has(table)) continue;
       statements.push(c.env.DB.prepare(`DELETE FROM ${table}`));
     }
   }
 
-  const verb = mode === "replace" ? "INSERT OR REPLACE" : "INSERT OR IGNORE";
   for (const table of SNAPSHOT_TABLES) {
     const rows = parsed.tables[table];
     if (!Array.isArray(rows) || !rows.length) continue;
+    const verb = mode === "replace" && !APPEND_ONLY_TABLES.has(table) ? "INSERT OR REPLACE" : "INSERT OR IGNORE";
 
     const known = await tableColumns(c.env.DB, table);
     let written = 0;

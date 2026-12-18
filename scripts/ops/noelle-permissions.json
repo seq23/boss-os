@@ -236,6 +236,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node __REPO__/scripts/ops/agent-action-hook.mjs noelle __RUN__ || exit 2",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
@@ -255,6 +265,30 @@
           {
             "type": "command",
             "command": "node __REPO__/scripts/ops/noelle-guard.mjs --precompact",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node __REPO__/scripts/ops/agent-action-hook.mjs noelle __RUN__ || exit 2",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node __REPO__/scripts/ops/agent-action-hook.mjs noelle __RUN__ || exit 2",
             "timeout": 10
           }
         ]

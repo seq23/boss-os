@@ -1,0 +1,21 @@
+export type ActionRow = {
+  agent: string; run_id: string; call_id: string; phase: string; tool: string; kind: string; target: string | null; decision: string;
+  reason: string | null; outcome: string; cost_micros: number | null; cost_source: string; at: number; day: string; source?: string;
+};
+export type Verdict = { decision: "allowed" | "refused"; reason: string | null; kind: string; tool: string; target: string | null };
+export const AGENTS: string[];
+export const KINDS: string[];
+export const PHASES: string[];
+export const DECISIONS: string[];
+export const OUTCOMES: string[];
+export const COST_SOURCES: string[];
+export const OUTWARD: Set<string>;
+export const SIMONE_NAMED: string[];
+export function kindOf(agent: string, tool: string, opts?: { named?: boolean }): string;
+export function permissionNames(settings: unknown): { allow: string[]; deny: string[] };
+export function idOrNull(v: unknown): string | null;
+export function decideBuiltin(agent: string, event: unknown, opts?: { rules?: { deny: string[] }; guard?: { stop?: string } | null }): Verdict;
+export function decideNamed(agent: string, tool: unknown): Verdict;
+export function outcomeOf(event: unknown): string;
+export function rowProblem(r: unknown, now?: number): string | null;
+export function makeRow(v: Record<string, any>, at?: number): ActionRow;
