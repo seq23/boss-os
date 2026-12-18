@@ -15,14 +15,10 @@ PASS and returns it to Not finished marked NOT WORKING on FAIL) and **Parked ide
 A row is ONLY: her decision; money; her own accounts or sign-ins; a wait on someone else with the trigger named
 (who or what, and what ends the wait); a long fix or multi-file build. NOT a row: a ruling (it goes in
 `src/shared/boss/rules.json`), work that can be done the same day (just do it), a duplicate, anything already done.
-The definition is `LOOP_SCOPE` in `src/shared/boss/openLoops/scope.mjs`. `POST /api/boss/open-loops` has a model
-read each new row's meaning against it (`src/worker/boss/openLoops/scopeRead.ts`) and refuses a ruling or a
-same-day task (422, the hint names where it goes). The Worker reads on the free lanes only and never calls the
-Claude API (her ruling 11 Dec 2026: the API is the last resort). No free answer, or a brokerage, west-peek-ventures
-or wkys row (never sent to a free lane): the row is saved as `pending_read` (202), counted nowhere, and the Mac's
-five-minute poll reads it (`scripts/ops/open-loops-pending.mjs`: private rows on the Claude seat, Antigravity Claude
-and Codex, plain rows on kind 3, the API last in both) and posts the verdict to `POST /:id/scope`: a loop opens, a
-ruling or same-day task is closed with the refusal's words. `GET /pending-reads` lists what waits. Every open row has an owner that exists
+The definition is `LOOP_SCOPE` in `src/shared/boss/openLoops/scope.mjs`. A new row saves at once as open
+(`POST /api/boss/open-loops`, or `loop add` from ~/bin): no model read at the door and no waiting queue (her words
+18 Dec 2026: "make it less involved. and less complicated"). The one live view is the Open Loops tab in Boss OS
+(https://boss.sequoiataylor.com/?tab=loops); the claude.ai mirror page was retired the same day. Every open row has an owner that exists
 (sequoia, claude, codex or an employee seat); a row whose date or deadline was moved later twice
 (`date_pushes`, migration 0407), or whose owner is no seat, is listed under **To repair** on the page.
 `scripts/ops/open-loops-audit.mjs` labels every open row KEEP / DONE / RULING / DO-NOW / DUPLICATE-OF and writes a

@@ -1,9 +1,7 @@
 import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:test";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { setScopeReader } from "../../src/worker/boss/openLoops/scopeRead";
+import { beforeEach, describe, expect, it } from "vitest";
 
 // These suites test what happens to a row once it is a loop; what earns a row is tests/boss/openLoopsScope.test.ts.
-beforeAll(() => setScopeReader(async () => ({ status: "ok", kind: "loop", reason: "", reader: "test" })));
 import worker from "../../src/worker/boss/index";
 import { apiJson } from "./helpers";
 import { runOpenLoopsDaily } from "../../src/worker/boss/routes/openLoops";
@@ -54,6 +52,12 @@ describe("Open Loops", () => {
     rows = (await list()).loops;
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ status: "closed", closed_reason: "outcome reached" });
+  });
+
+  it("a new row saves at once as open: no model read at the door, no waiting queue (her words 18 Dec 2026)", async () => {
+    const r = await apiJson("/api/open-loops", { method: "POST", body: { business: "spry", finish_line: "Pinned", owner: "claude", title: "Set and pin the synthetic session goals", next_date: "2026-11-12" } });
+    expect(r.status).toBe(201);
+    expect(r.body.data.loop.status).toBe("open");
   });
 
   it("the same title is one row: a second post keeps the open row; her section lists it once, hers only (13 Nov 2026)", async () => {

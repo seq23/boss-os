@@ -865,14 +865,9 @@
   {
    "id": "open-loops-sync",
    "checkpoint": "always",
-   "short": "After any Open Loops change: rebuild the mirror (vault), publish the artifact, mark --published; any login does it.",
-   "rule": "After every Open Loops change: rebuild the mirror (vault), publish it to the Open Loops artifact, mark --published. Any session on any login publishes it; never wait for a particular login (her words 11 Dec 2026: \"u can fucking publish any open loop u want\").",
+   "short": "Open Loops lives in one place, Boss OS's Open Loops tab (live); a row saves at once with `loop add`; no mirror page, no model at the door, no republish step.",
+   "rule": "Open Loops has one home: the Open Loops tab in Boss OS (https://boss.sequoiataylor.com/?tab=loops), always live. A row is saved at once (`loop add|move|done`); there is no model read at the door, no waiting queue, no mirror page and no republish step. What belongs on the list is the open-loops-scope rule; the weekly audit (scripts/ops/open-loops-audit.mjs) labels anything that slipped in. Replaces the 11 Dec door read and the artifact mirror (her words 18 Dec 2026: \"fix open loops and make it less involved. and less complicated\").",
    "enforce": [
-    {
-     "by": "code",
-     "where": "~/bin/open-loops-mirror-hook.sh",
-     "marker": "open-loops"
-    },
     {
      "by": "model"
     }

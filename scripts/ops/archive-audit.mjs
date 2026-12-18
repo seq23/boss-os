@@ -55,7 +55,7 @@ const DAY = 86_400_000;
 export const STALE_DAYS = 14;
 const REPO = process.env.BOSS_OS_REPO ?? join(homedir(), "GitHub", "boss-os");
 const HANDOFF = process.env.BOSS_HANDOFF ?? join(homedir(), "HANDOFF.md");
-export const OPEN_LOOPS_URL = "https://claude.ai/artifact/QhkCPRzzuNm9Kd1ystTuDd";
+export const OPEN_LOOPS_URL = "https://boss.sequoiataylor.com/?tab=loops";
 
 /** Pages that belong to the fund are not Boss OS's to file (boss-os never lists West Peek paths). */
 export const NOT_OURS_RE = /\b(west ?peek|porter|scooter|\blp\b|lps|investor|fund strategy|deals section|secondar(y|ies)|allocator|mega-check|contract digest)\b/i;
