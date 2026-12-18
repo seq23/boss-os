@@ -728,7 +728,7 @@ export async function processReplies(env: Env, mailbox: GmailSession, now: numbe
 /**
  * A REPLY THE MODEL CALLS UNCERTAIN IS RECORDED, TOLD TO HER ONCE AND NEVER READ AGAIN (hostile review 18 Dec 2026).
  * It was left unrecorded and read again every hourly tick on the capped API for ever. Now the message id is kept
- * (outreach_unclear_replies, migration 0423), the sequence stops like for any human reply (nothing more is sent to
+ * (outreach_unclear_replies, migration 0424), the sequence stops like for any human reply (nothing more is sent to
  * them), and ONE notice says who wrote and where to read it. The notice is inserted only when the row is new, so
  * a second tick can never tell her twice.
  */

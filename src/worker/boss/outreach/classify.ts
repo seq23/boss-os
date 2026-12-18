@@ -21,7 +21,7 @@ export interface ReplyMeaning {
   groupSize: number | null;
 }
 
-/** `uncertain` is the model's own answer (or an answer that broke the shape): final, never read again (migration 0423). */
+/** `uncertain` is the model's own answer (or an answer that broke the shape): final, never read again (migration 0424). */
 export type ReplyResult = { status: "ok"; meaning: ReplyMeaning } | { status: "unavailable" | "allowance-exhausted" | "uncertain" };
 
 const prompt = `Read the entire email thread and classify the target inbound message. The

@@ -1,4 +1,4 @@
--- 0423 · A REPLY THE MODEL CALLS "UNCERTAIN" IS RECORDED AND TOLD ONCE, NEVER RE-READ EVERY HOUR (18 Dec 2026).
+-- 0424 · A REPLY THE MODEL CALLS "UNCERTAIN" IS RECORDED AND TOLD ONCE, NEVER RE-READ EVERY HOUR (18 Dec 2026).
 --
 -- Hostile review of 18 Dec 2026: when the capped Claude API answers "uncertain" for an outreach reply, the engine
 -- treated it as "unavailable", left the reply unrecorded and read it again every hourly tick, one capped API call a
@@ -17,4 +17,4 @@ INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VA
    'Which outreach reply the model could not classify, so it is read once and told to her once. A message id, a prospect id and a time; no mail text.')
 ON CONFLICT(entity) DO NOTHING;
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0423_boss_unclear_outreach_replies');
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0424_boss_unclear_outreach_replies');
