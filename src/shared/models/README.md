@@ -39,6 +39,10 @@ included, in kind 2's own order: Codex, then Claude's plan, then Antigravity, th
 opt-in: only ai-run's `--overnight-build` asks for it (seq-bin `ci-sweep.sh` and `night-repair`, both worker kind 2),
 and every other kind 2 caller still starts on Claude's plan. An `overnightFirst` that is missing from the order or is
 not a `pay: "plan"` lane throws `OVERNIGHT_ORDER_MISSING`; ai-run refuses `--overnight-build` on any other kind.
+Both overnight callers also pass `--routine`, and ai-run's routine wait sits just before the Claude lane: when
+Codex is out on usage and says it is back within 24 hours (or gives no time, once), the run ends `NAMED STOP
+[WAIT_FOR_CODEX_RESET]` and Claude and Antigravity are not tried. So tonight a Codex usage limit means the sweep and
+the repair wait for the next night; they move on to Claude's plan only when Codex is out for longer than a day.
 
 ## Rules a reader keeps
 

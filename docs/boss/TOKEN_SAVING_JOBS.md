@@ -52,6 +52,8 @@ Her words: "it shouldnt use so much usage to do these  sweeps and PR reviews and
 
 Production proof is pending. The first comparison is the 17 Dec 22:00 CT run's logs against the Dec 15–17 baseline (her task sheet `overnight-codex-usage.md`, review-pending), and the two PRs' Outcome checks are due 18 Dec 2026. Boss OS's own overnight live-outcome repairs (`repo-change.mjs --live-outcome-repairs`) still run ordinary kind 2, Claude first.
 
+One effect of the new order that the logs should show: the sweep and night repair also pass `--routine`, and ai-run's routine wait runs just before the Claude lane. With Codex now ahead of Claude, a Codex usage limit that resets within 24 hours (or gives no reset time, once) ends the run `NAMED STOP [WAIT_FOR_CODEX_RESET]` without trying Claude or Antigravity. Before #991 that wait could not fire for kind 2, because Claude came first.
+
 ## Regression cases
 
 - Estimate provenance. The Dec 2 run hit an estimate check despite reading five sites. #654 derives estimates from saved replies. Missing estimates for tracked sites still stop the job. Sites without trackers remain explicitly unpriced.
