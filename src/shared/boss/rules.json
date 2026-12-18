@@ -874,6 +874,19 @@
    ]
   },
   {
+   "id": "briefs",
+   "checkpoint": "always",
+   "short": "Boss OS's brief comes every morning without her asking: a plan model (Claude, then Codex) writes it, and a free model only takes a stab when no plan seat can; two below-standard mornings in a row go on Kendra's red list. West Peek OS's brief is on demand only: a partner presses it in the UX or asks the chief of staff; it never runs on a schedule.",
+   "rule": "Her rulings of 18 Dec 2026. Boss OS: \"boss os brief needs to be daily wihotut me asking and i thinik the better modesl need to write it but i would like a free model to take a stab at it if needed\". The Executive Intelligence Report runs daily at 06:00 Central on a plan seat (Claude Code on her plan, then Codex); the free search lane runs only when no seat could take it, and its result is labelled as the free stab. The morning reserve in ~/bin/ai-run keeps room on her Claude plan for it. Two or more mornings in a row that are not complete are one stopped line on Kendra's red list (scripts/ops/red-jobs.mjs, BRIEF_BELOW_STANDARD), whatever the cause. West Peek OS: \"the west peek OS brief needs to remain on demand ----unless we ask for it in the UX or ask our chief of staff for it\". Its scheduled briefing stays archived (west-peek-os migration 0043 seed PAUSED, held by scripts/validate/an-archived-lane-stays-archived.mjs); a brief is made only when a partner asks, in the UX or through Wren or Walker. Benchmark for both: her ChatGPT daily executive intelligence report and her weekly secondaries briefing.",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "scripts/ops/red-jobs.mjs",
+     "marker": "BRIEF_BELOW_STANDARD"
+    }
+   ]
+  },
+  {
    "id": "open-loops-sync",
    "checkpoint": "always",
    "short": "Open Loops lives in one place, Boss OS's Open Loops tab (live); a row saves at once with `loop add`; no model at the door; the claude.ai page is a snapshot only when she asks (`loop snapshot`, then put it on the artifact).",
