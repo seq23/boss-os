@@ -718,7 +718,7 @@ async function main() {
   for (const box of mail) {
     const key = `charges:${box.id}`;
     const rows = noticeReadings(box.notices, box.label, key, now, prev.mail?.[box.id]?.through);
-    rows[rows.length - 1] = mailboxReading(key, box, "through the full-thread reader");
+    rows[rows.length - 1] = mailboxReading(key, box, "from sender, subject and a short preview");
     for (const r of rows) if (/^(charge|billing-problem):/.test(r.key)) owners[r.key] = box.id;
     readings.push(...rows);
   }

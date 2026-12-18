@@ -682,6 +682,11 @@ describe("the risk section reports in every run, whatever the run found (repair,
     expect((one.lines[0] as any).text).toMatch(/^New receipt from vendor1\.com/);
   });
 
+  it("the mailbox line tells the truth about what was read: previews, never threads", () => {
+    expect(SOURCE).toContain('"from sender, subject and a short preview"');
+    expect(SOURCE).not.toMatch(/through the full-thread reader/);
+  });
+
   it("an unread mailbox is a note and exit 0, never a failed run", () => {
     expect(SOURCE).toContain("NOTE [COULDNT_CHECK]");
     expect(SOURCE).not.toContain("NAMED STOP [BILLING_MAIL_UNREAD]");
