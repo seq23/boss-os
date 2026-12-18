@@ -30,7 +30,10 @@ const brokenEnv = () => { const d = dir(); writeFileSync(join(d, "file"), "x"); 
 describe("the registry covers every tool Simone can call, and nothing else", () => {
   it("matches the literals in simoneTools.ts in both directions", () => {
     const src = read("src/worker/boss/agents/simoneTools.ts");
-    const lit = new Set<string>([...src.matchAll(/request\.tool === "(\w+)"/g), ...src.matchAll(/\bcase "(\w+)":/g)].map((m) => m[1] as string));
+    // The record reads are a table, not a literal: its keys are the first block of the file (the boss test compares the real object).
+    const table = src.slice(src.indexOf("export const SIMONE_RECORD_READS = {"), src.indexOf("} as const;", src.indexOf("export const SIMONE_RECORD_READS = {")));
+    const lit = new Set<string>([
+      ...[...src.matchAll(/request\.tool === "(\w+)"/g), ...src.matchAll(/\bcase "(\w+)":/g), ...table.matchAll(/^  ([a-z_0-9]+):/gm)].map((m) => m[1] as string)]);
     const reg = Object.keys(REGISTRY.named.simone);
     expect(lit.size).toBeGreaterThan(40);
     expect(reg.filter((t) => !lit.has(t))).toEqual([]);

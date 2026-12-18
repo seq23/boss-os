@@ -6,6 +6,8 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import REGISTRY from "../../src/shared/boss/agents/agentTools.json";
+import { SIMONE_RECORD_READS } from "../../src/worker/boss/agents/simoneTools";
+import { decideNamed } from "../../src/shared/boss/agents/actionCheck.mjs";
 import { guardedSimoneTool } from "../../src/worker/boss/agents/actionLog";
 import { makeRow } from "../../src/shared/boss/agents/actionCheck.mjs";
 import { takeSnapshot } from "../../src/worker/boss/routes/vault";
@@ -229,5 +231,13 @@ describe("a vault replace", () => {
     expect(status).toBe(201);
     expect(body.data.status).toBe("applied");
     expect((await rows()).length).toBe(before);
+  });
+});
+
+describe("the registry lists the record reads the real tool table serves", () => {
+  it("every key of SIMONE_RECORD_READS is an allowed Simone read, so no real tool is refused as unknown", () => {
+    const keys = Object.keys(SIMONE_RECORD_READS);
+    expect(keys.length).toBeGreaterThan(5);
+    for (const k of keys) expect(decideNamed("simone", k), k).toMatchObject({ decision: "allowed", kind: "read" });
   });
 });
