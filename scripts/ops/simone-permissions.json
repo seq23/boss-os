@@ -62,5 +62,43 @@
         "__SOCKET__"
       ]
     }
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node __REPO__/scripts/ops/agent-action-hook.mjs simone __RUN__ || exit 2",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node __REPO__/scripts/ops/agent-action-hook.mjs simone __RUN__ || exit 2",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node __REPO__/scripts/ops/agent-action-hook.mjs simone __RUN__ || exit 2",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }

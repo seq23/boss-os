@@ -833,8 +833,17 @@ async function cmdStop(line, slot, kind) {
   console.log(`OUTPUT stop recorded (${res.run}): ${line}`);
 }
 
+/** `flush-actions` (goal 1.5): send the action-log rows her hooks spooled on this Mac; a failed send is a named stop, the rows stay. */
+async function cmdFlushActions() {
+  const { flushAndReport, timedFetch } = await import("./lib/agent-actions.mjs");
+  const r = await flushAndReport("noelle", bossMachine(timedFetch, process.env, "/agent-actions"));
+  console.log(r.line);
+  if (r.error) throw new Error(r.error);
+}
+
 async function main() {
   const [cmd, a, b, c, d, e] = process.argv.slice(2);
+  if (cmd === "flush-actions") return cmdFlushActions();
   if (cmd === "due") return cmdDue(a, b, c);
   if (cmd === "mark") return cmdMark(a, b, c, d, e);
   if (cmd === "window") { console.log(callWindow(a) ? "OPEN" : "CLOSED"); return; }

@@ -26,6 +26,7 @@ import { agentsChain } from "../../src/shared/models/chains.mjs";
 import { FREE_LANES } from "../../src/worker/boss/router/freeModel.ts";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
+const REPO_ROOT = join(HERE, "..", ".."); // fills __REPO__ in simone-permissions.json, which runs scripts/ops/agent-action-hook.mjs before and after every tool call
 
 export function simonePrompt(call) {
   return [
@@ -417,7 +418,7 @@ async function runAgent(call, prompt, api, lane = "claude_seat", model = null) {
     }
     // This file configures the runner. Simone’s Chief of Staff mandate is in persona.md.
     const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
-    const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket);
+    const resolved = template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket).replaceAll("__REPO__", REPO_ROOT);
     if (!JSON.parse(resolved).sandbox?.failIfUnavailable) throw new Error("NAMED STOP [SANDBOX_UNAVAILABLE] Simone requires an available sandbox");
     await writeFile(settings, resolved, { mode: 0o600 });
     await writeFile(promptFile, `${rules}\n\n${persona}`, { mode: 0o600 });
@@ -489,7 +490,7 @@ export async function runOnAgy({ home, id, work, lane = "agy_claude", model, soc
   await mkdir(guard, { recursive: true, mode: 0o700 });
   const settings = join(runtime, `${id}.settings.json`);
   const template = await readFile(join(HERE, "simone-permissions.json"), "utf8");
-  await writeFile(settings, template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket), { mode: 0o600 });
+  await writeFile(settings, template.replaceAll("__RUN__", id).replaceAll("__SOCKET__", socket).replaceAll("__REPO__", REPO_ROOT), { mode: 0o600 });
   const promptFile = join(guard, "persona.md");
   await writeFile(promptFile, `${rules}\n\n${persona}`, { mode: 0o600 });
   await copyFile(join(HERE, "lib", "simone-tool-client.mjs"), join(work, "simone-tool.mjs"));
@@ -603,6 +604,20 @@ export async function runOnCodex({ home, work, socket, prompt, execImpl = runFil
 async function main() {
   const api = bossMachine(fetch, process.env, "/simone");
   let checkFailed = false;
+  // The action log (goal 1.5): her hooks spool each tool call on this Mac; every tick sends what is waiting, before and
+  // after her run. A failed send is named, the rows stay on disk, and it never hides what her run did.
+  const flushActions = async () => {
+    try {
+      const { flushAndReport, timedFetch } = await import("./lib/agent-actions.mjs");
+      const r = await flushAndReport("simone", bossMachine(timedFetch, process.env, "/agent-actions"));
+      console.log(r.line);
+      if (r.error) { console.error(r.error); process.exitCode = 1; }
+    } catch (e) {
+      console.error(`NAMED STOP [ACTION_FLUSH_FAILED] Simone's action-log rows could not be sent: ${String(e?.message ?? e).slice(0, 200)}`);
+      process.exitCode = 1;
+    }
+  };
+  await flushActions();
   // Her memory, copied off the Mac (16 Dec 2026, the owner: keep the original on the Mac, a copy off it). Read-only on
   // her files; a failed copy is named and the tick goes on, since her run still has the originals here.
   try {
@@ -628,6 +643,7 @@ async function main() {
   if (checkFailed) process.exitCode = 1;
   const lanes = simoneLanes((lane, model) => (call, prompt) => runAgent(call, prompt, api, lane, model));
   const result = await runSimone({ api, lanes, limits: laneLimits(join(homedir(), "Work", "simone", "lane-limits.json")), hasCredential: (text) => containsCredential(text, process.env) });
+  await flushActions();
   if (result.state === "done") console.log(`OUTPUT: 1 Simone run recorded${result.unit ? ` (daily unit ${result.unit}${result.unchanged ? ": checked, nothing to change" : ""})` : ""}`);
   else if (result.state === "refused") { console.error("NAMED STOP [ACTION_RESTRICTED] Simone recorded her refusal"); process.exitCode = 1; }
   else if (result.state === "idle") console.log("WAIT no Simone message is ready");
