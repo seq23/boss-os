@@ -863,6 +863,17 @@
    ]
   },
   {
+   "id": "system-pages",
+   "checkpoint": "always",
+   "short": "System pages are artifact pages Claude can edit, never Claude Docs; every important one is on the System hub (the first page of the group), pinned, and shared between seq.taylor and info@westpeek.ventures; the hub's link is in the operating-map and personal brains.",
+   "rule": "Every page the system keeps current (Operating map, Fixes log, Open Loops snapshot, Model plan, Saved Links Review, agent pages such as Noelle) is an artifact page, never a Claude Doc, so any session can read and change it (her words 18 Dec 2026: \"all artifacts need your edit capabilities\"). Pages that restate a source are built from it by ~/Work/system-pages/build.py (the Operating map from the operating-map brain, the Fixes log from merged PRs), never hand-edited. The System hub (https://claude.ai/artifact/QZ9RjX84GPAJspykQ4o8xr) is the first page of the group: every important page is on it, grouped, and pinned; a new important page joins its HUB list that turn. Each is shared between seq.taylor and info@westpeek.ventures (her words 18 Dec 2026: \"they should be shared beteween seq.taylor ad info@westpeek and a note or link to the first one or main one in the group needs to be documented where appropriated\"); sharing is set on claude.ai, as this server cannot change who sees a page. The hub's link lives in the operating-map and personal brains and the memory index.",
+   "enforce": [
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "open-loops-sync",
    "checkpoint": "always",
    "short": "Open Loops lives in one place, Boss OS's Open Loops tab (live); a row saves at once with `loop add`; no model at the door; the claude.ai page is a snapshot only when she asks (`loop snapshot`, then put it on the artifact).",
