@@ -267,8 +267,8 @@ export const CLOUD_BACKENDS: CloudBackendWiring[] = [
     note: "Direct, for coaching only. Nothing here is free, so it never runs while the spend lever is at FREE_ONLY — and coaching is her asking directly, which the budget never blocks.",
     models: [
       {
-        id: "mdl_anthropic_frontier", slug: "claude-sonnet-4-5-20250929",
-        displayName: "Claude Sonnet 4.5 (Anthropic)", capabilityTier: "frontier",
+        id: "mdl_anthropic_frontier", slug: CHAINS.models.claude_api.sonnet,
+        displayName: "Claude Sonnet (Anthropic)", capabilityTier: "frontier",
         inMicros1k: 3000, outMicros1k: 15000, contextTokens: 200000,
       },
     ],

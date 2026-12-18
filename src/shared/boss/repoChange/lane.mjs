@@ -34,6 +34,7 @@ import { PRODUCT_REPOS } from "../commands/parse.mjs";
 /** The task-kind token. The Mac lane and `validate:duty-delivery` cross-check it against the script. */
 import { sentencesOf, vetoOf } from "../text/wholeSentence.mjs";
 import { isOverdue, daysBetween, REPAIR_AFTER_DAYS } from "../openLoops/openLoops.mjs";
+import { CHAINS } from "../../models/chains.mjs";
 
 export const TASK_KIND = "repo_change";
 /** The executor on her Mac, named once. `install-agent-launchd.sh` must name it too. */
@@ -71,9 +72,9 @@ export const RUNNABLE_PHASES = ["plan", "build", "preview", "land"];
  * the posture ($2.50/day) is untouched; the caps below bound her Max plan's capacity instead.
  */
 export const PHASE_MODELS = {
-  plan: "claude-opus-5",
-  build: "claude-sonnet-5",
-  land: "claude-haiku-4-5",
+  plan: CHAINS.models.claude_seat.opus,
+  build: CHAINS.models.claude_seat.sonnet,
+  land: CHAINS.models.claude_seat.haiku,
 };
 /* build 150 → 220 (21 Sep 2026): the hashtags backfill across every video finished its commit
  * and ran out of turns before the push and the PR. */
