@@ -1024,9 +1024,9 @@
   {
    "id": "not-built-quoted",
    "checkpoint": "reply",
-   "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word. Every Not built line gets a home: an open issue or PR it names, or her own words cutting it; land opens a not-built issue for any line with neither, and the repair sweep builds open not-built issues as PRs for the hand read (being built in seq-bin, 19 Dec 2026). Before a review marks an item as already being fixed, it checks what that job actually builds.",
+   "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word. Before a review marks an item as already being fixed, it checks what that job actually builds.",
    "history": [
-    "19 Dec 2026: her words \"idk how the fuck u missed that in the e2e journeys review\" and \"why would u flag this and not fucking build it when its crucial to the business\"; a business-only rule was refused (\"this is a stupid rle and only applies to this business. i need u to find a more root deterministic fix\") and the review check kept (\"this is good keep this\"): the Heavenly Hello journey review marked \"the public picker doesn't read the table\" as known and in flight, but the design-library PR never built customer picking or printing; it landed with that in Not built and nobody built it."
+    "19 Dec 2026: the Heavenly Hello journey review marked the design picker \"known, in flight\" but the design-library job never built customer picking. Her words on the scope check: \"Before a review marks an item as \"already being fixed,\" it has to check what that job actually builds. ---this is good keep this\". She refused a build-every-Not-built rule and a ticket-per-line fix: \"sometime the \"not built\" items make sense for u leaving them out\"."
    ],
    "enforce": [
     {
