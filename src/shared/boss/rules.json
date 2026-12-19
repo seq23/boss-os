@@ -77,6 +77,26 @@
    ]
   },
   {
+   "id": "legal-floor-growth-copy",
+   "checkpoint": "ask",
+   "short": "Selling work: legal sets the floor (what must appear, how small, what is barred), the growth marketer writes the copy to win inside it; her reference example is the spec (her words 19 Dec 2026: \"we have to be crafty and play in bounds\").",
+   "rule": "For anything that sells (a sold product, a promo or rival-term page, an ad, a listing), the panel has a growth-marketer seat as well as legal. Legal returns a floor only: what must appear, its minimum size and placement, and what is barred; it never writes the headline or the layout. The growth marketer writes the copy to win the click and the switch inside that floor, with one quantified reason to click, the hook in the H1 and what her reference example does that we copy. When legal and growth disagree on copy, growth wins inside the legal floor. Her reference example (a screenshot, an ad, a link she sent) is the spec and is never swapped for a more cautious layout.",
+   "words": "so we need to diagnose what went wrong here the first time u had the legal pov but not the others....as a business owner marketer ---we are using this hack to sell our stuff and we have to be crafty and play in bounds----we need to figure out how to make sure u r calibrated to intelligently pick up on these things nad uance (19 Dec 2026); make it small and obscure ....just check the box for legality (19 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/pov-gates.mjs",
+     "marker": "GROWTH_PART"
+    },
+    {
+     "by": "model"
+    }
+   ],
+   "history": [
+    "legal-floor-growth-copy (19 Dec 2026): the \"<rival> promo code\" page panel had no seat for the business goal; legal's caution set the layout and \"We don't have one\" became the H1. Code part: the brief gate's PANEL check (pov-gates.mjs) refuses a sold product's panel with no Growth marketer section (seq-bin #390); the rest (legal returns a floor, growth wins inside it, her example is the spec) is the panel template and a model read."
+   ]
+  },
+  {
    "id": "asks-become-checks",
    "checkpoint": "ask",
    "short": "Her ruling (make sure, always, should, never, from now on) becomes that turn a registry rule, a code check or both; a brain line alone is not done. Asks not to drop: the asks-to-remember list (not built).",
