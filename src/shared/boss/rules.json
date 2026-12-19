@@ -246,7 +246,7 @@
   {
    "id": "brief-customer-pov",
    "checkpoint": "brief",
-   "rule": "Every brief names a real customer in a real moment: CUSTOMER POV (generic words refused).",
+   "rule": "Every brief names a real customer in a real moment: CUSTOMER POV (generic words refused). An audit or hostile review of a live site walks that customer's whole journey, step by step from arrival to what they receive, and reports where they hesitate, get stuck or leave (her words 19 Dec 2026: \"claude agent should be using POV of a customer journey\").",
    "enforce": [
     {
      "by": "code",
