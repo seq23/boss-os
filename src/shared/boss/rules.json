@@ -510,6 +510,33 @@
    ]
   },
   {
+   "id": "friends-quota-last",
+   "checkpoint": "spend",
+   "short": "Friends' and client sites get the free AI quota last: tier friend in search-loop (no Gemini lane, Workers AI stop 6,000, run after her own sites); her own sites first (her words 19 Dec 2026).",
+   "rule": "Her own selling sites always get first use of the shared free AI quota in the search-loop engine; friends' and clients' sites only use what is left. A friend or client site (the grid's Friends & clients group, and any other friends entry) sets \"tier\": \"friend\" in its search-loop.config.json; a missing tier is her own. A friend site has no Gemini lane (each site runs in its own repo's run and cannot see her own sites' queues, so the lane is kept for hers), its Workers AI stops at 6,000 account neurons of the day (hers 9,000) and spends at most 1,500 neurons in one run, it starts 40 to 79 minutes after the day's own sites, and with no mode set it runs slow. An unreadable tier or usage figure fails closed for a friend site, never taking from hers. Never a paid lane in the engine: more sites means less per site, and the fix is capacity or slow, never paid. The weekly report names each site's tier. A new friends or client site sets tier friend when it adopts the engine.",
+   "words": "i think my friends' sites should get less priorith of my free ai quota (19 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/search-loop/src/tier.mjs",
+     "marker": "export const TIER_RULES"
+    }
+   ],
+   "tests": [
+    {
+     "where": "~/GitHub/search-loop/test/tier.test.mjs",
+     "marker": "friend stops at 6,000 neurons"
+    },
+    {
+     "where": "~/GitHub/search-loop/test/tier.test.mjs",
+     "marker": "friend tier is refused the Gemini lane"
+    }
+   ],
+   "history": [
+    "19 Dec 2026: added on her words \"i think my friends' sites should get less priorith of my free ai quota\"; engine v1.25.0 carries the tier, each friends and client site sets tier friend in its own config."
+   ]
+  },
+  {
    "id": "read-before-paying",
    "checkpoint": "spend",
    "rule": "After a paid test batch, read every output and failure and fix every finding in one commit before paying again; never one problem per paid round.",
