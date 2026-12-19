@@ -1060,7 +1060,10 @@
   {
    "id": "not-built-quoted",
    "checkpoint": "reply",
-   "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word.",
+   "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word. Before a review marks an item as already being fixed, it checks what that job actually builds.",
+   "history": [
+    "19 Dec 2026: the Heavenly Hello journey review marked the design picker \"known, in flight\" but the design-library job never built customer picking. Her words on the scope check: \"Before a review marks an item as \"already being fixed,\" it has to check what that job actually builds. ---this is good keep this\". She refused a build-every-Not-built rule and a ticket-per-line fix: \"sometime the \"not built\" items make sense for u leaving them out\"."
+   ],
    "enforce": [
     {
      "by": "model"
