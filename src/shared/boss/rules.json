@@ -889,6 +889,26 @@
    ]
   },
   {
+   "id": "customer-journeys",
+   "checkpoint": "live",
+   "rule": "Every selling site keeps a journeys.json of its must-have customer journeys (arrive, tap, choose, reach the last step before pay; never pressing it), walked in a real browser on every PR by seq-bin journeys.yml with the dead-end crawl (a card that is not a link, a page with no way forward, a filter with nothing to choose); a PR changing customer code names its journey on a Journeys: line. A new site or a client rush starts from seq-bin templates/new-site (intake interview, rush runbook, phase2 list, autopsy).",
+   "short": "Every selling site has a journeys.json walked in a real browser on every PR (seq-bin journeys.yml + dead-end crawl; never presses pay); new or rush sites start from seq-bin templates/new-site (her yes 19 Dec 2026).",
+   "words": "approved yes execute all 3 above (19 Dec 2026, after the card-designs miss: 100 designs shipped that were not links)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/land",
+     "marker": "JOURNEYS_UNDECLARED",
+     "warns": "always a warning (LAND_WARN_CODES)"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/journeys-lib/journeys.mjs",
+     "marker": "DEAD_END_FOUND"
+    }
+   ]
+  },
+  {
    "id": "new-pages-indexed",
    "checkpoint": "live",
    "rule": "Every new public page or product page is submitted for indexing the day it ships: in the sitemap, Google Search Console told (sitemap resubmit, request indexing for each new URL) and Bing told (IndexNow or Bing Webmaster); a page set to noindex or missing from the sitemap is fixed that day (her words 18 Dec 2026: \"u need to do indexing on bing and gsc for all the new stuff\").",
