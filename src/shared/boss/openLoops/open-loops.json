@@ -187,8 +187,8 @@
       "item": "Simone: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once)",
       "source": "src/shared/boss/full-agents.json",
       "state": "open",
-      "date": "2026-12-18",
-      "until": "2026-12-18",
+      "date": "2026-12-26",
+      "until": "2026-12-26",
       "loop": "aj3ffz",
       "owner": "claude",
       "note": "Missing capability tracked in Open Loops aj3ffz"
