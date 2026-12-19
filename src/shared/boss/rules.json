@@ -654,8 +654,8 @@
   {
    "id": "credits-economy",
    "checkpoint": "always",
-   "short": "Context is cost: hand off ~400K, script repeated work, fewest words and calls.",
-   "rule": "Context is the cost: hand off at ~400K (her words 18 Dec 2026: \"can we move up the handoff ctx % to like 40%\"; was 200K), script first for repeated jobs, read only exceptions; be economical until credits renew. Minimal words and the fewest tool calls when credits are low.",
+   "short": "Context is cost: hand off ~250K; research and lookup agents run as helper (Sonnet), Opus only for judgement; script repeated work, fewest words and calls.",
+   "rule": "Context is the cost: hand off at ~250K (her yes 19 Dec 2026 to the usage autopsy plan: re-reading long sessions was 67% of a day's usage with sessions at 300-380K; was 400K from 18 Dec, 200K before); research, lookup and drafting agents run as helper (Sonnet), the claude agent on Opus only when the work needs the top model's judgement (the autopsy: $128 of Opus agents on a day); script first for repeated jobs, read only exceptions; be economical until credits renew. Minimal words and the fewest tool calls when credits are low.",
    "enforce": [
     {
      "by": "model"
@@ -1498,12 +1498,17 @@
   {
    "id": "handoff",
    "checkpoint": "always",
-   "rule": "At ~400K context (40% of the 1M window; was 200K until 18 Dec 2026), at compaction or at session end, write ~/HANDOFF.md (Today only) so the next session starts where this one stopped.",
+   "rule": "At ~250K context (her yes 19 Dec 2026, usage autopsy; was 400K on 18 Dec, 200K before), or once a session runs 24 hours, at compaction or at session end, write ~/HANDOFF.md (Today only) so the next session starts where this one stopped.",
    "enforce": [
     {
      "by": "code",
      "where": "~/bin/handoff-on-compact.sh",
      "marker": "HANDOFF"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/ask-hook.mjs",
+     "marker": "SIZE"
     },
     {
      "by": "model"
