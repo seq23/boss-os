@@ -1024,7 +1024,10 @@
   {
    "id": "not-built-quoted",
    "checkpoint": "reply",
-   "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word.",
+   "rule": "Nothing cut is hidden: anything not built is in ## Not built and my report quotes it word for word. A Not built line that leaves a customer unable to finish a journey (find, choose, order, receive) is not a report line: it is built in the same arc. A review that marks an item \"known, in flight\" checks that PR's real scope first.",
+   "history": [
+    "19 Dec 2026: her words \"idk how the fuck u missed that in the e2e journeys review\" and \"why would u flag this and not fucking build it when its crucial to the business\": the Heavenly Hello journey review marked \"the public picker doesn't read the table\" as known and in flight, but the design-library PR never built customer picking or printing; it landed with that in Not built and nobody built it."
+   ],
    "enforce": [
     {
      "by": "model"
