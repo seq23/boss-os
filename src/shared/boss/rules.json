@@ -554,6 +554,42 @@
    ]
   },
   {
+   "id": "blueprint-never-held",
+   "checkpoint": "spend",
+   "short": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: 3 repair tries, then a founder flag and it ships; only the red list (privacy or security, data-damaging instruction, a tool that does not exist, a risky legal or safety claim, wrong venture, money actually wrong) waits for her override; several priced tools are fine and a price within 25% is never a finding. (code)",
+   "rule": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: each problem gets 3 repair tries, then becomes a flag in her founder review and the Blueprint still ships. Only the red list waits for her override: privacy or security, an instruction that damages the buyer's data, a tool that does not exist, a risky legal or safety claim, the wrong venture, money that is actually wrong. Several priced tools are no issue; a price within 25% of its source is never a finding.",
+   "words": "her rulings 19 Dec 2026: \"i dont want my entire blueprint held up by things like this\"; \"it needs 3 tries to be repaird\"; \"we can have multiple priced tools and if the pricing is a little off its not a big deal\"; \"25% is fine\"",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/GitHub/WKYS/scripts/refusal-class-test.mjs",
+     "marker": "Refusal levels",
+     "optional": true
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
+   "id": "sim-before-paid-run",
+   "checkpoint": "spend",
+   "short": "No WKYS test run on her Claude plan or the API until an all-11-buyer simulation (recorded replies, no plan lane, no API) passed on the exact code being run. (code)",
+   "rule": "No WKYS test run that uses her Claude plan or the API until an all-11-buyer simulation (recorded replies, no plan lane, no API) has passed on the exact code being run.",
+   "words": "her ruling 19 Dec 2026: \"dont do anothr test run that uses my claude usage OR api until u do an all 11 buyer POV simulation\"",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/Work/wkys/paid-run.mjs",
+     "marker": "SIM11_FIRST",
+     "optional": true
+    },
+    {
+     "by": "model"
+    }
+   ]
+  },
+  {
    "id": "private-data-routes",
    "checkpoint": "spend",
    "short": "Free models may sort her mail by sender, subject and a short preview (her words 16 Dec 2026: \"Yes, previews are fine\") but never read her mail's full text, a thread, her calendar's details or her chat (\"No, keep them off\"); LP search and brokerage mail stay on paid models only (her words 17 Dec 2026); children's text, WKYS customer text and West Peek OS real LP data stay off free or training routes too, with every router failing closed.",
