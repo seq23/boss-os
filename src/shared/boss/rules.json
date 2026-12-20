@@ -576,14 +576,20 @@
   {
    "id": "blueprint-never-held",
    "checkpoint": "spend",
-   "short": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: 3 repair tries, then a founder flag and it ships; only the red list (privacy or security, data-damaging instruction, a tool that does not exist, a risky legal or safety claim, wrong venture, money actually wrong) waits for her override; several priced tools are fine and a price within 25% is never a finding. (code)",
-   "rule": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: each problem gets 3 repair tries, then becomes a flag in her founder review and the Blueprint still ships. Only the red list waits for her override: privacy or security, an instruction that damages the buyer's data, a tool that does not exist, a risky legal or safety claim, the wrong venture, money that is actually wrong. Several priced tools are no issue; a price within 25% of its source is never a finding.",
-   "words": "her rulings 19 Dec 2026: \"i dont want my entire blueprint held up by things like this\"; \"it needs 3 tries to be repaird\"; \"we can have multiple priced tools and if the pricing is a little off its not a big deal\"; \"25% is fine\"",
+   "short": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: 3 repair tries, then a founder flag and it ships; only the red list (privacy or security, data-damaging instruction, a tool that does not exist, a risky legal or safety claim, wrong venture, money actually wrong) waits for her override; several priced tools are fine and a price within 25% is never a finding; only a try that spends AI money counts toward a draft's tries. (code)",
+   "rule": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: each problem gets 3 repair tries, then becomes a flag in her founder review and the Blueprint still ships. Only the red list waits for her override: privacy or security, an instruction that damages the buyer's data, a tool that does not exist, a risky legal or safety claim, the wrong venture, money that is actually wrong. Several priced tools are no issue; a price within 25% of its source is never a finding. Only a draft try that spends AI money counts toward its 3 tries: a try that fails before any paid call (a budget block, a lost lease with nothing reserved) is a free try, up to 6.",
+   "words": "her rulings 19 Dec 2026: \"i dont want my entire blueprint held up by things like this\"; \"it needs 3 tries to be repaird\"; \"we can have multiple priced tools and if the pricing is a little off its not a big deal\"; \"25% is fine\"; \"yes count on tries that spend ai money\"",
    "enforce": [
     {
      "by": "code",
      "where": "~/GitHub/WKYS/scripts/refusal-class-test.mjs",
      "marker": "Refusal levels",
+     "optional": true
+    },
+    {
+     "by": "code",
+     "where": "~/GitHub/WKYS/scripts/blueprint-paid-tries-test.mjs",
+     "marker": "blueprint-paid-tries-test: PASS",
      "optional": true
     },
     {
