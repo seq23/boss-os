@@ -576,9 +576,9 @@
   {
    "id": "blueprint-never-held",
    "checkpoint": "spend",
-   "short": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: 3 repair tries, then a founder flag and it ships; only the red list (privacy or security, data-damaging instruction, a tool that does not exist, a risky legal or safety claim, wrong venture, money actually wrong) waits for her override; several priced tools are fine and a price within 25% is never a finding; only a try that spends AI money counts toward a draft's tries. (code)",
-   "rule": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: each problem gets 3 repair tries, then becomes a flag in her founder review and the Blueprint still ships. Only the red list waits for her override: privacy or security, an instruction that damages the buyer's data, a tool that does not exist, a risky legal or safety claim, the wrong venture, money that is actually wrong. Several priced tools are no issue; a price within 25% of its source is never a finding. Only a draft try that spends AI money counts toward its 3 tries: a try that fails before any paid call (a budget block, a lost lease with nothing reserved) is a free try, up to 6.",
-   "words": "her rulings 19 Dec 2026: \"i dont want my entire blueprint held up by things like this\"; \"it needs 3 tries to be repaird\"; \"we can have multiple priced tools and if the pricing is a little off its not a big deal\"; \"25% is fine\"; \"yes count on tries that spend ai money\"",
+   "short": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: 3 repair tries, then a founder flag and it ships; only the red list (privacy or security, data-damaging instruction, a tool that does not exist, a risky legal or safety claim, wrong venture, money actually wrong) waits for her override; several priced tools are fine and a price within 25% is never a finding; only a try that spends AI money counts toward a draft's tries; cost never blocks a Blueprint: budgets sit at the database maximum and spend past $250 or a margin under 50% only alerts her. (code)",
+   "rule": "A finished WKYS Blueprint is never held by a problem repairs cannot fix: each problem gets 3 repair tries, then becomes a flag in her founder review and the Blueprint still ships. Only the red list waits for her override: privacy or security, an instruction that damages the buyer's data, a tool that does not exist, a risky legal or safety claim, the wrong venture, money that is actually wrong. Several priced tools are no issue; a price within 25% of its source is never a finding. Only a draft try that spends AI money counts toward its 3 tries: a try that fails before any paid call (a budget block, a lost lease with nothing reserved) is a free try, up to 6. Cost never blocks a Blueprint: every AI budget and the per-Blueprint ceiling sit at the database maximum ($1,000, well over the ~$393 worst case), and real spend past $250 on one Blueprint, or a margin under 50%, only emails her.",
+   "words": "her rulings 19 Dec 2026: \"i dont want my entire blueprint held up by things like this\"; \"it needs 3 tries to be repaird\"; \"we can have multiple priced tools and if the pricing is a little off its not a big deal\"; \"25% is fine\"; \"yes count on tries that spend ai money\"; 20 Dec 2026: \"i dont want cost to block a blueprint (i feel like id be okay with a blueprint costing up to $250 but i would like to not cap it....i guess if my margins become less than 50% its worrying\"",
    "enforce": [
     {
      "by": "code",
@@ -590,6 +590,12 @@
      "by": "code",
      "where": "~/GitHub/WKYS/scripts/blueprint-paid-tries-test.mjs",
      "marker": "blueprint-paid-tries-test: PASS",
+     "optional": true
+    },
+    {
+     "by": "code",
+     "where": "~/GitHub/WKYS/scripts/blueprint-switch-on-test.mjs",
+     "marker": "is the database maximum",
      "optional": true
     },
     {
