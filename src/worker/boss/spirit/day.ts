@@ -18,8 +18,8 @@ import { newId } from "../lib/id";
 import { batchReads, type BatchReads } from "../lib/batchReads";
 import { monthIdInZone } from "../../../shared/boss/timezone";
 import {
-  ADVISORY_NOTE, CANON_WINDOW_TYPES, buildAlmanac, currentLunation, moonPhase, moonPosition,
-  type AlmanacEvent, type CurrentLunation,
+  ADVISORY_NOTE, CANON_WINDOW_TYPES, buildAlmanac, currentLunation, upcomingLunations, moonPhase, moonPosition,
+  type AlmanacEvent, type CurrentLunation, type LunationMoment,
 } from "./astro";
 
 const DAY_MS = 86_400_000;
@@ -323,6 +323,8 @@ export interface SpiritSignal {
    * and an empty "what cycle am I in" is indistinguishable from the bug it exists to fix.
    */
   current_lunation: CurrentLunation;
+  /** The next six new and full moons, eclipses flagged, so she can prepare. */
+  upcoming_lunations: LunationMoment[];
   astro: {
     day: string;
     phase: string;
@@ -534,6 +536,7 @@ export async function spiritSignal(db: D1Database, id: string, now = Date.now())
      * almanac table is the wrong source for this particular question.
      */
     current_lunation: currentLunation(now),
+    upcoming_lunations: upcomingLunations(now),
     astro: {
       day: astro.id,
       phase: astro.phase,
