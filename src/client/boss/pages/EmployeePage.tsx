@@ -117,7 +117,7 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
           ) : <p className="row-sub" data-testid="office-owes" data-tone={owes.tone}><span className={TONE[owes.tone]}>{owes.text}</span></p>}
           <p className="row-sub" data-testid="office-today">
             Today: {ranToday ? `${ranToday} of ${data.duties.length} ${data.duties.length === 1 ? "duty" : "duties"} ran` : "nothing ran yet"}
-            {next ? ` · next: ${next.name}, ${when(next.next_due_at)}` : ""}
+            {next ? ` · ${Number(next.next_due_at) < Date.now() ? "was due" : "next"}: ${next.name}, ${when(next.next_due_at)}` : ""}
           </p>
         </div>
       </div>

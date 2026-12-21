@@ -12,6 +12,7 @@ import manifest from "../../../shared/boss/scorecard/manifest.json";
 import { summarize } from "../../../shared/boss/growth/scoreboard.mjs";
 import { heldDutyIds } from "../../../shared/boss/schedule/heldDuties.mjs";
 import { BUSINESS_MAP } from "../../../shared/boss/businessMap.mjs";
+import { plainFault, plainVerdict, withoutCodes } from "../../../shared/boss/world/plainWords.mjs";
 import { buildWorld, DAY, ageWords, type Read } from "../../../shared/boss/world/world.mjs";
 
 const HELD = heldDutyIds();
@@ -33,7 +34,8 @@ export async function readWorld(env: Env, now = Date.now()) {
 
   const todayR = await read(async () => {
     const l = await buildTodayList(env, now);
-    return { at: now, data: { needs_you: l.needs_you, items: l.rows.filter((r) => r.needs_you).map((r) => ({ title: r.title, href: r.open?.href ?? null })) } };
+    return { at: now, data: { needs_you: l.needs_you, // Every item the count counts: today's rows, then what is carried over, newest first.
+      items: [...l.rows.filter((r) => r.needs_you).map((r) => ({ title: r.title, href: r.open?.href ?? null })), ...[...l.waiting].sort((a, b) => a.days - b.days).map((x) => ({ title: x.title, href: x.href }))] } };
   });
 
   const runs = await read(async () => {
@@ -133,17 +135,17 @@ export async function readOffice(env: Env, id: string, now = Date.now()) {
   const results = [
     ...(t ?? []).filter((x: any) => x.status === "done" || x.status === "failed").map((x: any) => ({ what: x.title, outcome: x.status === "done" ? "ok" : "failed", at: x.finished_at ?? x.created_at })),
     ...(runs.ok ? runs.data : []).map((x: any) => ({ what: x.name, outcome: x.outcome, at: x.at, reason: x.reason ?? null })),
-  ].filter((x) => Number.isFinite(Number(x.at))).sort((a, b) => Number(b.at) - Number(a.at)).slice(0, 3).map((x) => ({ ...x, age: ageWords(now - Number(x.at)) }));
+  ].filter((x) => Number.isFinite(Number(x.at))).sort((a, b) => Number(b.at) - Number(a.at)).slice(0, 3).map((x) => ({ ...x, what: withoutCodes(x.what), age: ageWords(now - Number(x.at)) }));
 
   const blocked = [
     ...(t ?? []).filter((x: any) => x.status === "awaiting_approval").map((x: any) => ({ what: x.title, why: "Waiting for your approval", unblocks: "you" })),
-    ...(duties.ok ? duties.data : []).filter((d: any) => d.last_outcome === "failed" && !HELD.has(d.id)).map((d: any) => ({ what: d.name, why: d.last_failure_reason ? `Last run failed: ${String(d.last_failure_reason).slice(0, 160)}` : "Last run failed, no reason recorded", unblocks: seat?.status === "off" ? "you" : (seat?.name ?? "the owner") })),
+    ...(duties.ok ? duties.data : []).filter((d: any) => d.last_outcome === "failed" && !HELD.has(d.id)).map((d: any) => ({ what: d.name, why: plainFault(d.last_failure_reason), unblocks: seat?.status === "off" ? "you" : (seat?.name ?? "the owner") })),
   ].slice(0, 6);
 
-  const doing = t ? (t as any[]).filter((x) => x.status === "running").map((x) => ({ what: x.title, since: ageWords(now - Number(x.started_at ?? x.created_at)) })).slice(0, 3) : null;
+  const doing = t ? (t as any[]).filter((x) => x.status === "running").map((x) => ({ what: withoutCodes(x.title), since: ageWords(now - Number(x.started_at ?? x.created_at)) })).slice(0, 3) : null;
   return {
     id, generated_at: now, found: !!seat, seats_read: seats.ok,
-    health: seat ? { color: seat.verdict?.color ?? "not read", why: seat.verdict?.why ?? "", source: "Team seats", read_at: now, age: "just now" } : { color: "not read", why: seats.ok ? "this seat is not on the roster" : `not read (${seats.reason})`, source: "Team seats", read_at: null, age: null },
+    health: seat ? { color: seat.verdict?.color ?? "not read", why: plainVerdict(seat.verdict?.why), source: "Team seats", read_at: now, age: "just now" } : { color: "not read", why: seats.ok ? "this seat is not on the roster" : `not read (${seats.reason})`, source: "Team seats", read_at: null, age: null },
     doing_now: doing === null ? { state: "not read", reason: tasks.ok ? "" : tasks.reason, items: [] } : { state: "read", items: doing },
     last_results: t === null && !runs.ok ? { state: "not read", reason: !tasks.ok ? tasks.reason : "", items: [] } : { state: "read", items: results },
     blocked: !tasks.ok && !duties.ok ? { state: "not read", reason: !tasks.ok ? tasks.reason : "", items: [] } : { state: "read", items: blocked },

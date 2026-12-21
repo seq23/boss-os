@@ -88,6 +88,19 @@ interface Raw { id: string; key: string | null; title: string; body: string; fro
 const shiftDay = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) - n * 86_400_000).toISOString().slice(0, 10);
 const earlier = (a: string, b: string | null | undefined) => (b && b < a ? b : a);
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** A "Go?" card (key invite:…) whose meeting day has passed: there is nothing left to answer (21 Dec 2026). */
+export function pastInvite(r: { key: string | null; body: string; first: string }, today: string): boolean {
+  if (!(r.key ?? "").startsWith("invite:")) return false;
+  const m = /\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/.exec(r.body);
+  if (!m) return false;
+  const on = (year: number) => `${year}-${String(MONTHS.indexOf(m[2]!) + 1).padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
+  // The card says no year: it is the first such day on or after the week the card was first shown.
+  const year = Number(r.first.slice(0, 4));
+  const day = on(year) >= shiftDay(r.first, 7) ? on(year) : on(year + 1);
+  return day < today;
+}
+
 /** The day a copy's own "Waiting N days" (title, or the "· N days" of a still-yours line) says the wait began. */
 export function carriedStart(day: string, ...texts: unknown[]): string | null {
   let best: string | null = null;
@@ -164,7 +177,7 @@ export async function waitingOnYou(env: Env, today: string, opts: { includeSnooz
   const items: WaitingItem[] = [];
   const perLp = new Map<string, WaitingItem>();
   for (const r of foldMornings(mornings).values()) {
-    if (r.answered || dismissed.has(r.id) || answeredUnderneath(r.key, underneath) || mapDecisionSettled(r.key, today)) continue;
+    if (r.answered || dismissed.has(r.id) || answeredUnderneath(r.key, underneath) || mapDecisionSettled(r.key, today) || pastInvite(r, today)) continue;
     if (quietAddresses.some((a) => `${r.title} ${r.body} ${r.key ?? ""}`.toLowerCase().includes(a)) || lpOf(r)?.quiet) continue;
     if (!opts.includeSnoozed && snoozed.has(r.id)) continue;
     if (isMatchCard(r)) continue;

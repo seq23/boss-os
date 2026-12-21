@@ -117,7 +117,8 @@ her on so i should seee that visually … and what automated things are moving r
    Sources: Today's list (`today/list.ts`); job runs (`duty_runs`, `standing_duties`); seats (`agents/measured.ts`); site checks (`property_health_readings`); growth (`growth` readings); her last visit (`practice_engagement`, kind `app_open`).
 4. **Paused or parked is quiet, never a fault.** It comes from the business map, and so does Off. World never offers to switch a seat on; that stays hers, on the office page.
 5. **Each office opens with its strip:** how it is doing, doing now, last results, stuck and who fixes it. West Peek OS seats are named, with no health claim.
-6. **Read only.** `GET /api/world` and `GET /api/world/office/:id` write nothing. Pinned by `tests/bossWorld.test.ts`, `tests/boss/world.test.ts` and `e2e/boss-world.spec.ts`.
+6. **Her words, not ours.** No stop codes, file paths, commit ids or "she": `world/plainWords.mjs` turns a job's own reason into a sentence. Everything the waiting count counts can be listed (today's rows, then what is carried over, newest first), and a "Go?" card whose day has passed stops waiting. Pinned by `tests/worldPlainWords.test.ts`.
+7. **Read only.** `GET /api/world` and `GET /api/world/office/:id` write nothing. Pinned by `tests/bossWorld.test.ts`, `tests/boss/world.test.ts` and `e2e/boss-world.spec.ts`.
 
 ## Emails to her
 
