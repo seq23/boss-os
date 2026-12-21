@@ -24,7 +24,7 @@ import { test, expect, type Page } from "@playwright/test";
 const PASSCODE = "local-dev-passcode";
 
 async function unlock(page: Page) {
-  await page.goto("/boss");
+  await page.goto("/boss?tab=today");
   const field = page.getByLabel("Passcode");
   await expect(field).toBeVisible();
   await field.fill(PASSCODE);
@@ -35,7 +35,7 @@ async function unlock(page: Page) {
 
 test.describe("Boss OS surface", () => {
   test("the lock screen refuses a wrong passcode and keeps the app closed", async ({ page }) => {
-    await page.goto("/boss");
+    await page.goto("/boss?tab=today");
     const field = page.getByLabel("Passcode");
     await expect(field).toBeVisible();
     await field.fill("not-the-passcode");
@@ -56,8 +56,8 @@ test.describe("Boss OS surface", () => {
      * spelled out rather than derived from LABELS on purpose: a test that reads the same constant
      * the nav reads would still pass if every tab vanished.
      */
-    // Five in the bar (four tabs and "☰ More"); the other five sit in More (31 Oct 2026).
-    await expect(page.getByRole("navigation", { name: "Sections" }).locator(":scope > button")).toHaveCount(5);
+    // Six in the bar: World first (21 Dec 2026), Today, Inbox, Capital, Spirit and "☰ More".
+    await expect(page.getByRole("navigation", { name: "Sections" }).locator(":scope > button")).toHaveCount(6);
     const tabs = ["Today", "Inbox", "Capital", "Spirit", "Team", "Memory", "Trading", "Vault", "Systems"];
     for (const label of tabs) {
       await tab(page, label);

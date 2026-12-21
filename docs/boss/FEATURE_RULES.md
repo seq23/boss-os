@@ -107,6 +107,18 @@ Owner, 24 Oct 2026. In code in `src/shared/boss/deals/match.mjs` (size, price, a
    replies and deal drafts never say "buyer"; a prospect email never names Anthropic (it alludes:
    `NEVER_NAMED`, `src/shared/boss/lp/plan.mjs`). Pinned by `tests/outboundWords.test.ts`.
 
+## World: her first screen, and each office's strip
+Owner, 21 Dec 2026: "i need an overview of my world when i log in to boss os … noelle is still not moving b/c i havent really turned
+her on so i should seee that visually … and what automated things are moving regardless … and i can pick any employee and go into their office".
+
+1. **"/" opens World.** Today is `?tab=today`; every link in her email to a place on Today still opens Today. World replaces no page: it reads them and links to them.
+2. **Order:** since you were last here → waiting on you → not moving, and why (an Off seat first: what waits because of it, what runs anyway) → moving on its own → offices → businesses.
+3. **Every number names its source and its age.** A source that did not read is "not read" with the reason, never 0 and never green; older than twice its interval is "stale".
+   Sources: Today's list (`today/list.ts`); job runs (`duty_runs`, `standing_duties`); seats (`agents/measured.ts`); site checks (`property_health_readings`); growth (`growth` readings); her last visit (`practice_engagement`, kind `app_open`).
+4. **Paused or parked is quiet, never a fault.** It comes from the business map, and so does Off. World never offers to switch a seat on; that stays hers, on the office page.
+5. **Each office opens with its strip:** how it is doing, doing now, last results, stuck and who fixes it. West Peek OS seats are named, with no health claim.
+6. **Read only.** `GET /api/world` and `GET /api/world/office/:id` write nothing. Pinned by `tests/bossWorld.test.ts`, `tests/boss/world.test.ts` and `e2e/boss-world.spec.ts`.
+
 ## Emails to her
 
 Owner, 23 Oct 2026 (inbox review: nine Boss OS emails in two days, none useful). Enforced in code and
