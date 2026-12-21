@@ -2,7 +2,7 @@
  * HER TAP ON A "GO?" CARD: Yes, go · No · Not sure (owner-approved plan, 8 Nov 2026).
  *
  * HER TAP IS THE OK TO SEND, AND THE ONLY ONE. A GET never acts (mail scanners fetch every link): it
- * renders a page that POSTs itself, with a button for a phone without script. The POST claims the row
+ * renders one button (lib/pressForm.ts) and only her press posts it. The POST claims the row
  * atomically (`claimTap`: open or unsure → her answer) BEFORE anything is sent, so a second tap, a
  * replayed link or a scanner changes nothing. Only after the claim:
  *   Yes  · calendar invite → accepted on that calendar (Google tells the organizer); not on a calendar
@@ -14,6 +14,7 @@
  *          decline, or the "can't make it" the card showed. Never from Spry Ventures.
  *   Not sure → held; asked again 3 days before (or the day after, under 3 days away), exactly once.
  */
+import { pressForm, type Press } from "../lib/pressForm";
 import type { Context } from "hono";
 import type { Env } from "../env";
 import { audit } from "../lib/audit";
@@ -25,8 +26,8 @@ export const isInviteToken = (t: string) => /^iv[A-Za-z0-9]{30}$/.test(t);
 
 const esc = (s: string) => String(s).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 function page(title: string, line: string, opts: { form?: { action: string; label: string }; link?: { label: string; url: string } } = {}) {
-  const auto = opts.form
-    ? `<form id="f" method="post" action="${esc(opts.form.action)}"><button type="submit">${esc(opts.form.label)}</button></form><script>document.getElementById("f").submit();</script>`
+  const button = opts.form
+    ? pressForm(opts.form.action, opts.form.label)
     : "";
   const link = opts.link ? `<p><a class="b" href="${esc(opts.link.url)}" rel="noopener">${esc(opts.link.label)}</a></p>` : "";
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -34,10 +35,14 @@ function page(title: string, line: string, opts: { form?: { action: string; labe
 body{font:17px/1.5 -apple-system,system-ui,sans-serif;background:#faf8f5;color:#222;margin:0;padding:48px 20px;text-align:center}
 h1{font-size:22px;margin:0 0 8px}p{margin:0 0 24px;color:#555}
 button,.b{font:inherit;display:inline-block;padding:14px 28px;border-radius:10px;border:0;background:#1f4d3a;color:#fff;text-decoration:none;min-height:44px}
-</style></head><body><h1>${esc(title)}</h1><p>${esc(line)}</p>${auto}${link}</body></html>`;
+</style></head><body><h1>${esc(title)}</h1><p>${esc(line)}</p>${button}${link}</body></html>`;
 }
 
-const ANSWERS: Record<string, string> = { yes: "Saying yes…", no: "Saying no…", unsure: "Holding it for later…" };
+const ANSWERS: Record<string, Press> = {
+  yes: { title: "Say yes?", line: "Your yes goes the way the card showed, and it lands on your calendar.", label: "Yes, go" },
+  no: { title: "Say no?", line: "The card goes away. A no is sent only if the card showed one.", label: "No" },
+  unsure: { title: "Not sure yet?", line: "Nothing is sent. Simone asks you once more before it.", label: "Ask me later" },
+};
 const byToken = (db: D1Database, t: string) => db.prepare(`SELECT * FROM owner_invitations WHERE tap_token = ?`).bind(t).first<any>();
 
 export async function inviteTapGet(c: Context<any>, token: string): Promise<Response> {
@@ -45,7 +50,7 @@ export async function inviteTapGet(c: Context<any>, token: string): Promise<Resp
   const d = c.req.query("do") ?? "";
   if (!row || !ANSWERS[d]) return c.html(page("This link has done its job", "Nothing else to do here."));
   if (!["open", "unsure"].includes(row.status)) return c.html(page("Already answered", `You already answered "${row.title}". Nothing else to do here.`));
-  return c.html(page(ANSWERS[d]!, "One moment.", { form: { action: `?do=${d}`, label: "Tap to confirm" } }));
+  return c.html(page(ANSWERS[d]!.title, `${row.title}. ${ANSWERS[d]!.line}`, { form: { action: d, label: ANSWERS[d]!.label } }));
 }
 
 /** Her tap, claimed once: open/unsure → her answer. Returns the row as it was, or null if already answered. */

@@ -55,6 +55,14 @@ export async function dropByToken(env: Env, token: string, now = Date.now()): Pr
   await dropItems(env, [{ id: t.item_id, label: t.label }], "tap", now);
   return { label: t.label ?? "That item" };
 }
+/** Undo on the dropped page: brings the item back if this link's own tap was what dropped it. */
+export async function undropByToken(env: Env, token: string): Promise<{ label: string } | null> {
+  if (!DROP_TOKEN_RE.test(token)) return null;
+  const t = await env.DB.prepare(`SELECT item_id, label FROM morning_drop_taps WHERE token = ?`).bind(token).first<{ item_id: string; label: string | null }>();
+  if (!t) return null;
+  const r = await env.DB.prepare(`DELETE FROM decide_dismissed WHERE item_id = ? AND via = 'tap'`).bind(t.item_id).run();
+  return (r.meta?.changes ?? 0) > 0 ? { label: t.label ?? "That item" } : null;
+}
 export async function dropTapLabel(env: Env, token: string): Promise<string | null> {
   if (!DROP_TOKEN_RE.test(token)) return null;
   const t = await env.DB.prepare(`SELECT label FROM morning_drop_taps WHERE token = ?`).bind(token).first<{ label: string | null }>();

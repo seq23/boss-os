@@ -15,6 +15,7 @@
  * NOTHING IN THIS FILE SENDS EMAIL TO THE CLIENT. There is no transport here; the only path to the
  * client is her own Gmail, opened by her Approve. Pinned by tests/hicksUpdate.test.ts.
  */
+import { pressForm, type Press } from "../lib/pressForm";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Env, Vars } from "../env";
@@ -238,9 +239,13 @@ export async function hicksTapGet(c: Context<any>, token: string): Promise<Respo
     return c.html(page("Change the words", "Edit it the way you want it to go. Nothing is sent; the new version comes back to you for approval.",
       `<form method="post" action="?do=change"><input name="subject" value="${esc(row.subject ?? "")}"><br><br><textarea name="body">${esc(row.body ?? "")}</textarea><br><button type="submit">Save my version</button></form>`));
   }
-  const verbs: Record<string, string> = { approve: "Approving and opening Gmail…", skip: "Skipping this quarter…" };
-  if (!verbs[action]) return c.html(DONE());
-  return c.html(page(verbs[action]!, "One moment.", `<form id="f" method="post" action="?do=${action}"><button type="submit">Tap to confirm</button></form><script>document.getElementById("f").submit();</script>`));
+  const verbs: Record<string, Press> = {
+    approve: { title: "Approve this update?", line: "It opens in Gmail, ready for you to press Send.", label: "Approve it" },
+    skip: { title: "Skip this quarter?", line: "Nothing goes to Hicks Consulting.", label: "Skip it" },
+  };
+  const press = verbs[action];
+  if (!press) return c.html(DONE());
+  return c.html(page(press.title, press.line, pressForm(action, press.label)));
 }
 
 export async function hicksTapPost(c: Context<any>, token: string): Promise<Response> {

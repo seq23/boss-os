@@ -8,8 +8,8 @@
  * link is its own authority: a 144-bit random token stored on the one row it acts on (the same shape
  * as the unsubscribe link). An unknown token gets the same calm page and does nothing.
  *
- * A GET NEVER ACTS. Mail scanners fetch links. The GET renders a page that POSTs itself (one tap
- * for her; a scanner that does not run script changes nothing), with a button for no-script phones.
+ * A GET NEVER ACTS, and neither does the page it returns: it says what will happen and shows one button
+ * (lib/pressForm.ts). Mail scanners open links and some run script, so only her press posts it.
  *
  * SENDING IS ONLY HERE, AND ONLY ON HER TAP. The draft already sits in the LP's own thread in the
  * mailbox the LP wrote to; "Send as is" sends that draft (gmail.compose covers drafts.send — the
@@ -18,6 +18,7 @@
 import { Hono } from "hono";
 import type { Env, Vars } from "../env";
 import { audit } from "../lib/audit";
+import { pressForm, type Press } from "../lib/pressForm";
 import { mintComposeToken, serviceAccountFrom } from "../wealth/gmailDraft";
 import { approveTemplate, prospectPlan, redraftTemplate, followUpsReleased } from "../lp/desk";
 import { redraftReply } from "../lp/templateReply";
@@ -31,7 +32,7 @@ import { isHicksToken, hicksTapGet, hicksTapPost } from "../clients/hicksUpdate"
 import { isGovToken, govTapGet, govTapPost } from "../gov/run";
 import { sendLpNudge, skipLpNudge } from "../lp/nudge";
 import { isInviteToken, inviteTapGet, inviteTapPost } from "../invitations/tap";
-import { DROP_TOKEN_RE, dropByToken, dropTapLabel } from "./morning";
+import { DROP_TOKEN_RE, dropByToken, dropTapLabel, undropByToken } from "./morning";
 
 export const lpTap = new Hono<{ Bindings: Env; Variables: Vars }>();
 
@@ -41,16 +42,13 @@ const DECK = "https://boss.sequoiataylor.com/";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
 function page(title: string, line: string, form?: { action: string; label: string }) {
-  const auto = form
-    ? `<form id="f" method="post" action="${esc(form.action)}"><button type="submit">${esc(form.label)}</button></form>
-       <script>document.getElementById("f").submit();</script>`
-    : "";
+  const button = form ? pressForm(form.action, form.label) : "";
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><style>
 body{font:17px/1.5 -apple-system,system-ui,sans-serif;background:#faf8f5;color:#222;margin:0;padding:48px 20px;text-align:center}
 h1{font-size:22px;margin:0 0 8px}p{margin:0 0 24px;color:#555}
 button{font:inherit;padding:14px 28px;border-radius:10px;border:0;background:#1f4d3a;color:#fff}
-</style></head><body><h1>${esc(title)}</h1><p>${esc(line)}</p>${auto}</body></html>`;
+</style></head><body><h1>${esc(title)}</h1><p>${esc(line)}</p>${button}</body></html>`;
 }
 
 type Found =
@@ -72,28 +70,36 @@ async function find(db: D1Database, token: string): Promise<Found | null> {
   return null;
 }
 
-const VERBS: Record<string, string> = { send: "Sending your reply…", skip: "Skipping…", approve: "Approving…", dismiss: "Dismissing…", retry: "Writing a different draft…", nudge: "Sending the nudge…", nonudge: "No nudge…" };
+const VERBS: Record<string, Press> = {
+  send: { title: "Send this reply?", line: "It goes exactly as your email showed it.", label: "Send it" },
+  skip: { title: "Skip this one?", line: "No reply goes.", label: "Skip it" },
+  approve: { title: "Approve this email?", line: "It goes out on the usual schedule.", label: "Approve it" },
+  dismiss: { title: "Dismiss this match?", line: "It comes back only if one side sends a new order.", label: "Dismiss it" },
+  retry: { title: "Want a different draft?", line: "Nothing is sent. The new draft replaces the one waiting.", label: "Write a different draft" },
+  nudge: { title: "Send the nudge?", line: "One gentle follow-up goes in the same thread.", label: "Send the nudge" },
+  nonudge: { title: "No nudge?", line: "Nothing goes to them.", label: "No nudge" },
+};
 
 lpTap.get("/:token", async (c) => {
-  // DROP FOR GOOD (18 Nov 2026): the page says what it drops and posts itself; a scanner changes nothing.
+  // DROP FOR GOOD (18 Nov 2026): the page says what it drops; only her press drops it.
   if (DROP_TOKEN_RE.test(c.req.param("token"))) {
     const label = await dropTapLabel(c.env, c.req.param("token"));
-    return c.html(label ? page("Drop for good?", `${label}: it leaves your morning email and Today for good, unless they write to you again.`, { action: "?do=drop", label: "Drop for good" }) : page("That link has expired", "Nothing was changed."));
+    return c.html(label ? page("Drop for good?", `${label}: it leaves your morning email and Today for good, unless they write to you again.`, { action: "drop", label: "Drop for good" }) : page("That link has expired", "Nothing was changed."));
   }
   // Simone's Go? card on an invitation: Yes, go · No · Not sure (invitations/tap.ts). A GET never acts.
   if (isInviteToken(c.req.param("token"))) return inviteTapGet(c, c.req.param("token"));
   // The Hicks quarterly update: Approve · Change the words · Skip (clients/hicksUpdate.ts).
   if (isHicksToken(c.req.param("token"))) return hicksTapGet(c, c.req.param("token"));
   if (isGovToken(c.req.param("token"))) return govTapGet(c, c.req.param("token"));
-  // The Scorecard's "Restart it" (owner ruling, 1 Nov 2026). A GET never acts: it posts itself.
+  // The Scorecard's "Restart it" (owner ruling, 1 Nov 2026). A GET never acts.
   if (isScorecardToken(c.req.param("token"))) return scorecardTapGet(c, c.req.param("token"));
   // Simone's Send / Change / Try again on a draft she wrote for a person (commands/tap.ts).
   if (isCommandToken(c.req.param("token"))) return commandTapGet(c, c.req.param("token"));
-  // The ancestral-hour reminder's "Done ✓" (owner, 31 Oct 2026). A GET never acts: it posts itself.
+  // The ancestral-hour reminder's "Done ✓" (owner, 31 Oct 2026). A GET never acts.
   if (isAncestralToken(c.req.param("token"))) {
     const known = await reminderByToken(c.env.DB, c.req.param("token"));
     if (!known || c.req.query("do") !== "done") return c.html(page("This link has done its job", "Nothing else to do here."), 200);
-    return c.html(page("Marking your ancestral hour done…", "One moment.", { action: "?do=done", label: "Tap to confirm" }));
+    return c.html(page("Ancestral hour done?", "It is recorded for this month and the reminders stop.", { action: "done", label: "Mark it done" }));
   }
   const action = c.req.query("do") ?? "";
   const f = await find(c.env.DB, c.req.param("token"));
@@ -101,8 +107,9 @@ lpTap.get("/:token", async (c) => {
   if (f.kind === "template" && action === "edit") {
     return c.redirect(DECK, 302);
   }
-  if (!VERBS[action]) return c.html(page("This link has done its job", "Nothing else to do here."), 200);
-  return c.html(page(VERBS[action]!, "One moment.", { action: `?do=${action}`, label: "Tap to confirm" }));
+  const press = VERBS[action];
+  if (!press) return c.html(page("This link has done its job", "Nothing else to do here."), 200);
+  return c.html(page(press.title, press.line, { action, label: press.label }));
 });
 
 /** Send a held Gmail draft from the mailbox it sits in. */
@@ -142,8 +149,12 @@ export function lpReplyClosed(row: { status: string; draft_body?: string | null 
 
 lpTap.post("/:token", async (c) => {
   if (DROP_TOKEN_RE.test(c.req.param("token"))) {
+    if (c.req.query("do") === "undo") {
+      const back = await undropByToken(c.env, c.req.param("token"));
+      return c.html(back ? page("It's back", `${back.label}: it shows again from the next morning email.`) : page("Nothing to undo", "Nothing was changed."));
+    }
     const done = await dropByToken(c.env, c.req.param("token"));
-    return c.html(done ? page("Dropped for good", `${done.label}: gone from your morning email and Today. It comes back only if they write to you again.`) : page("That link has expired", "Nothing was changed."));
+    return c.html(done ? page("Dropped for good", `${done.label}: gone from your morning email and Today. It comes back only if they write to you again.`, { action: "undo", label: "Undo" }) : page("That link has expired", "Nothing was changed."));
   }
   if (isInviteToken(c.req.param("token"))) return inviteTapPost(c, c.req.param("token"));
   if (isHicksToken(c.req.param("token"))) return hicksTapPost(c, c.req.param("token"));

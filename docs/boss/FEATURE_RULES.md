@@ -158,6 +158,8 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    (`deal-grid`) is a brokerage job, so it is paused while the brokerage is (business map); 90-day lookback;
    Rainmaker and do-not-suggest lists edited by reply. Every morning section goes through
    `writeMorningSection`; a one-tap button is a page (`/tap/<token>`), never an /api link.
+   That page says what will happen and shows one button; it never posts itself, because mail scanners open
+   links and run scripts (`lib/pressForm.ts`, 21 Dec 2026). A dropped item can be undone there, no sign-in.
 5. **The gate makes a failing email plain before it ever holds it** (owner, 25 Oct 2026: every email
    clear, never silently held): `plainOrSimplified` in `postEmployeeMail` (`scripts/ops/notify.mjs`)
    reads `mailGate`, then runs `simplifyForOwner` (`src/shared/boss/mail/plain.mjs`), which moves every line carrying a code
