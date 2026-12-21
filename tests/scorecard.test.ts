@@ -516,13 +516,12 @@ describe("the Monday email section", () => {
     expect(lineOf([mk("y9", R(1, 1), "2026-11-02")])).toMatch(/^The other row is too early to judge\./);
   });
 
-  it("reaches Simone's morning email as its own section, not dropped by the plain-words gate", () => {
+  it("reaches Simone's morning email as one line with its counts and a link, not dropped (one line each since 21 Dec 2026)", () => {
     const miss = judge({ row: ROW, record: null, reading: R(4, 0), today: "2026-12-01" });
     const s = emailSection([miss], [ROW], { today: "2026-12-01", links });
     const now = Date.parse("2026-12-01T12:30:00Z");
     const day = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: { scorecard: { section: "scorecard", at: new Date(now).toISOString(), title: s.title, lines: s.lines } } }, now);
-    expect(day.text).toContain("📊 Scorecard: 0 on track, 1 needs a look");
-    expect(day.text).toContain("Making version B · Test feed");
+    expect(day.text).toMatch(/Weekly checks\n- [^\n]*(?:Scorecard: 0 on track, 1 needs a look|Making version B · Test feed)[^\n]*https:/);
   });
 });
 

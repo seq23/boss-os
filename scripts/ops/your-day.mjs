@@ -1561,6 +1561,12 @@ export function buildDay(data, now = Date.now()) {
   const forYou = briefingForYou(data.briefing);
   const sitesRed = gridLines.filter((l) => /^Red:/.test(l.text)).length;
   // One line for a missed gate in this email (her ruling 21 Dec 2026); the firm words are the separate tough-love email.
+  const checkLines = [[scorecardSection, "scorecard"], [brainsSection, "brains"], [scoreSection, "brains"], [t2rGroupsSection, "growth"], [qualitySection, "systems"], [weeklyLearnSection, "systems"], [runLogSection, "systems"]]
+    .filter(([s]) => s && ((s.items ?? []).length || s.rows)).map(([s, tab]) => {
+      const only = (s.items ?? []).length === 1 ? s.items[0] : null;
+      const text = String((typeof only === "string" ? only : only?.text) ?? s.title);
+      return { text, links: [s.link ?? { label: "Open ›", url: `${ORIGIN}/?tab=${tab}` }] };
+    });
   const missedLine = coach.banner ? `${coach.banner.title} Close the gate first, then ${action ?? "check the day"}.` : coach.line;
   const ancestral = ancestralLine(data.spirit);
   const morningRest = [ancestral, forYou ? `For you today: ${forYou}` : null, calls.length ? `On your calendar: ${calls.join("; ")}.` : null, gate].filter(Boolean);
@@ -1590,6 +1596,8 @@ export function buildDay(data, now = Date.now()) {
       ...(prospects ? [prospects] : []),
       ...(doneShown.length ? [{ title: "Moving without you", tone: "done", items: doneShown, empty: null }] : []),
       { title: "Systems", items: [...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...(fullAgentsSection ? [{ text: fullAgentsLine(data.fullAgentsMissing) }] : []), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : []), ...(sitesRed ? [{ text: `Your sites: ${sitesRed} need${sitesRed === 1 ? "s" : ""} a look this week.`, links: gridRepos?.link ? [gridRepos.link] : [] }] : [])], empty: null },
+      // Her weekly and monthly reports, one line each and never dropped: the whole of each is on its own screen.
+      ...(checkLines.length ? [{ title: "Weekly checks", items: checkLines, empty: null }] : []),
       ...(monday && weeklyLines.length ? [{ title: "Your week", items: weeklyLines, empty: null }] : []),
       ...(openLoopsSection ? [openLoopsSection] : []),
       ...(decidedOneLine ? [decidedOneLine] : []),
