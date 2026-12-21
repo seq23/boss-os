@@ -4,6 +4,7 @@ import { audit, auditOfPrevious } from "../lib/audit";
 import { getSetting, setSetting } from "../lib/settings";
 import { badRequest, notFound } from "../lib/http";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
+import schedule from "../../../shared/boss/schedule/manifest.json";
 import {
   BRAIN_SLUGS, TOPIC_CHILDREN, applyEdit, brainShape, historySlugsFor, resolveBrainSlug, brainBlock, brainsFor, cohesionCheckLine, cohesionEmailLine, cohesionLine, type MacCheck, daysSince, isStale, missingCount,
   parseBrainEdits, scoreboardRows, shortName, whosWhoBlock, TEAM_SLUG, type BrainEdit, type BrainRow,
@@ -182,6 +183,8 @@ export async function runBrainsCohesion(env: Env, now = Date.now()) {
 
 // ─── The Mac half: memory, repo pointers, skills, the local copy ─────────────
 
+/** The Mac's weekly check is held on purpose while its Schedule row says so. */
+const MAC_CHECK_PAUSED = Boolean((schedule.rows as { id: string; paused?: string }[]).find((r) => r.id === "cohesion")?.paused);
 export const MAC_COHESION_KEY = "brains_cohesion_mac";
 const MAX_LIST = 200;
 const str = (v: unknown, n = 300) => String(v ?? "").slice(0, n);
@@ -247,5 +250,5 @@ export async function currentCohesion(env: Env, now = Date.now()) {
   try { if (prev) { const r = JSON.parse(prev); if (r.week === weekOf(now)) rec = r; } } catch { /* recompute */ }
   if (!rec) rec = await computeCohesion(env, now);
   const [brains, mac] = await Promise.all([allBrains(env), macCohesionThisWeek(env, now)]);
-  return { ...rec, brains_line: rec.line, line: cohesionCheckLine(brains, mac, now), email_line: cohesionEmailLine(brains, mac, now), mac };
+  return { ...rec, brains_line: rec.line, line: cohesionCheckLine(brains, mac, now), email_line: cohesionEmailLine(brains, mac, now, { macPaused: MAC_CHECK_PAUSED }), mac };
 }

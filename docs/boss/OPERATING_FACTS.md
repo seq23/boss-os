@@ -270,6 +270,13 @@ An installed trigger and a delivered result have separate readings. An unreadabl
 Scorecard numbers belong to their initiatives, and an individual item without a receiving-end reader
 says “no proof yet.”
 
+**What is a warning and what is not (21 Dec 2026).** Her Monday email carried 148 warnings and most were not faults.
+A row the business map or the Schedule holds on purpose is “paused”, and so is a result whose every job is paused.
+Boss OS's own `TEST` reply is not an office waiting. A cloud-runner job is judged by its dispatch ledger. Every
+repo's Worker crons are read live. A site is judged by what a visitor reaches: its own redirect, sign-in or health
+check counts as up, a 404, 410 or 5xx does not. A job no ledger covers is “no proof yet”; that total is mentioned on
+Mondays or when it grows. A job stopped by a used-up AI plan is “waiting”, never “stopped” (`scripts/ops/red-jobs.mjs`).
+
 **Arrival, across every agent (28 Nov 2026).** Three Porch & Party office replies were marked
 "forwarded" to her Gmail and never found there, and the old receipt (a brand Workspace mailbox search
 gated on `PNP_OUTREACH_PROOF_MAILBOX`, never set) read "couldn't check" every day. Now "sent" and

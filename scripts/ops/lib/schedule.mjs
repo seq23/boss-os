@@ -487,7 +487,9 @@ export function repoCronFiles(repo, root, { fetch = true, disabled = new Set() }
     const text = git("show", `${ref}:${f}`);
     if (wf) { const e = workflowEntry(f, text); if (e) out.push(e); continue; }
     const crons = wranglerCrons(text);
-    if (crons.length) out.push({ file: f, crons: [...new Set(crons)], gated: { "-5": [], "-6": [] } });
+    // Every Worker the file deploys (its environments too), so the live crons can be asked for. Bindings are upper case.
+    const workers = [...new Set([...text.matchAll(/^[ \t]*["']?name["']?[ \t]*[=:][ \t]*["']([a-z0-9-]+)["']/gm)].map((m) => m[1]))];
+    if (crons.length) out.push({ file: f, crons: [...new Set(crons)], gated: { "-5": [], "-6": [] }, ...(workers.length ? { workers } : {}) });
   }
   return out;
 }

@@ -154,6 +154,10 @@ describe("the living maps ride in the Sunday check (8 Nov 2026)", () => {
     expect(email).toMatch(/3 things for the team to tidy/);
     expect(email).toMatch(/moved 2 stray memory notes/);
     expect(cohesionEmailLine([], null, NOW)).toMatch(/did not run/);
+    // Held on purpose: the brains half speaks alone, and an unread brain list is still never "all fresh".
+    const fresh = [{ slug: "spry", title: "Spry", body_md: "", updated_at: NOW }];
+    expect(cohesionEmailLine(fresh, null, NOW, { macPaused: true })).toBe("Weekly check of the brains: all fresh.");
+    expect(cohesionEmailLine([], null, NOW, { macPaused: true })).toMatch(/did not run/);
   });
 });
 

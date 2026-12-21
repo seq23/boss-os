@@ -18,7 +18,7 @@ const T = 1_764_800_000_000;
 const main: typeof runRedJobs = (options) => runRedJobs({ paused: () => new Map(), ...options });
 const CLEAN = async () => [{ local_job: "risk-watch.mjs", duty_id: "duty_risk_watch", outcome: "ok", finished_at: T, reason: null }];
 const LOGS: Record<string, { path: string; mtime: number; tail: string }[]> = {
-  "com.seq.boss-ahrefs-audit": [{ path: "/x/ahrefs.log", mtime: T, tail: "[22:24:12] NAMED STOP [AI_USAGE_EXHAUSTED] every runner is out of usage; it says to try again at 11:27 PM.\nSALVAGE NONE" }],
+  "com.seq.boss-ahrefs-audit": [{ path: "/x/ahrefs.log", mtime: T, tail: "[22:24:12] NAMED STOP [AUDIT_UNREAD] the audit page did not load; it tries again at 11:27 PM.\nSALVAGE NONE" }],
   "com.seq.boss-repo-change": [{ path: "/x/repo.log", mtime: T, tail: "=== NAMED STOP [NOTHING_CLAIMABLE] no repo change is waiting for this Mac. ===" }],
   "com.seq.boss-t2r-groups": [{ path: "/x/t2r.log", mtime: T, tail: "t2r-groups stopped: Both research seats were unavailable.\nNOTE [NO_OUTPUT_LINE] printed no OUTPUT line" }],
 };
@@ -45,8 +45,8 @@ describe("red jobs (Kendra, 4 Dec 2026)", () => {
     const hunt = classify({ label: "com.seq.boss-hunt-ondemand", status: 7, logs: [{ path: "/x/h.log", mtime: T, tail: "NAMED STOP [NO_HUNT_QUEUED] no open task carries a hunt request." }] }, "Buyer hunt on request");
     expect(hunt.kind).toBe("idle");
     const stopped = classify({ label: "com.seq.boss-ahrefs-audit", status: 13, logs: LOGS["com.seq.boss-ahrefs-audit"]! }, "Ahrefs audit fix");
-    expect(stopped).toMatchObject({ kind: "stopped", code: "AI_USAGE_EXHAUSTED" });
-    expect(stopped.text).toBe("Ahrefs audit fix stopped on its last run: every runner is out of usage; it says to try again at 11:27 PM.");
+    expect(stopped).toMatchObject({ kind: "stopped", code: "AUDIT_UNREAD" });
+    expect(stopped.text).toBe("Ahrefs audit fix stopped on its last run: the audit page did not load; it tries again at 11:27 PM.");
     const broken = classify({ label: "com.seq.boss-t2r-groups", status: 1, logs: LOGS["com.seq.boss-t2r-groups"]! }, "Time-2-Read groups");
     expect(broken.kind).toBe("broken");
     expect(broken.text).toMatch(/failed on its last run without saying why/);
@@ -138,7 +138,7 @@ describe("red jobs read Boss OS duty failures (4 Dec 2026 redo plan: not just th
   // The real 4 Dec 2026 /employees/operations local_jobs shape (latest run per local job).
   const RUNS = [
     { local_job: "risk-watch.mjs", duty_id: "duty_risk_watch", name: "Toni: risk watch", outcome: "failed", finished_at: T, reason: "NAMED STOP [BILLING_MAIL_UNREAD] At least one source will be retried" },
-    { local_job: "ahrefs-audit-fix.sh", duty_id: "duty_site_audit_repair", outcome: "failed", finished_at: T, reason: "NAMED STOP [AI_USAGE_EXHAUSTED] every runner is out of usage" },
+    { local_job: "ahrefs-audit-fix.sh", duty_id: "duty_site_audit_repair", outcome: "failed", finished_at: T, reason: "NAMED STOP [AUDIT_UNREAD] the audit page did not load" },
     { local_job: "ledger-hunt.mjs", duty_id: "duty_ledger_hunt", name: null, outcome: "failed", finished_at: T, reason: "at completeHunt (file:///Users/x/.boss-os/runtime/scripts/ops/ledger-hunt.mjs:12)" },
     { local_job: "repo-change.sh", duty_id: "duty_repo_change", outcome: "failed", finished_at: T, reason: "NAMED STOP [NOTHING_CLAIMABLE] nothing waiting" },
     { local_job: "old.mjs", duty_id: "duty_old", outcome: "failed", finished_at: NOW - DUTY_WINDOW_MS - 1, reason: "NAMED STOP [X_Y] long ago" },
@@ -235,5 +235,28 @@ describe("red jobs read Boss OS duty failures (4 Dec 2026 redo plan: not just th
       write: (_s, d) => { written = d; }, log: () => {}, err: () => {} });
     expect(rc2).toBe(3);
     expect(written!.title).not.toMatch(/ran clean/);
+  });
+});
+
+describe("21 Dec 2026: what her email called stopped and was not", () => {
+  const job = (tail: string) => classify({ label: "com.seq.x", status: 2, logs: [{ path: "/l", mtime: T, tail }] }, "A job");
+  it("a stop quoted in a report bullet is not the job's own", () => {
+    expect(lastStop("- **The repairs stopped early**: NAMED STOP [WAIT_FOR_CODEX_RESET] old night\nOUTPUT 3 lines")).toBeNull();
+    expect(lastStop("- **x**: NAMED STOP [OLD] y\nNAMED STOP [LIST_PARTIAL] the rest go tonight")?.code).toBe("LIST_PARTIAL");
+  });
+  it("out of plan room is one waiting line, never stopped; a real stop is still listed", () => {
+    const limit = job("OUTPUT 0 questions checked — COULDNT-CHECK: her Claude plan's usage limit was reached; 10 sites wait\nCHATGPT-SEARCHES-INCOMPLETE: COULDNT-CHECK");
+    expect(limit.kind).toBe("waiting");
+    const real = job("NAMED STOP [ADOPT_INCOMPLETE] two checks were not opened");
+    expect(real.kind).toBe("stopped");
+    expect(job("NAMED STOP [NO_PROGRESS_LIMIT] three tries changed nothing").kind).toBe("stopped");
+    expect(job("NAMED STOP [CLAUDE_LIMIT] back at 3 PM").kind).toBe("waiting");
+    expect(job("something died").kind).toBe("broken");
+    const s = sectionLines([limit, real]);
+    expect(s.stopped).toBe(1);
+    expect(s.lines.map((l: { text: string }) => l.text).join("\n")).toMatch(/Waiting for AI plan room, not broken.*A job/);
+  });
+  it("Search for Agents switched off everywhere is not a fault", () => {
+    expect(job("NAMED STOP [NO_LIVE_SITES] Search for Agents is on for no site (0 instances, all paused)").kind).toBe("idle");
   });
 });

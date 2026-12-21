@@ -5861,6 +5861,7 @@
       "id": "mercedes-creator-dashboard-wrangler-jsonc",
       "name": "mercedes-creator-dashboard",
       "what": "Old studio repo: its crons are still written here, but the studio now runs from creator-studios and this one is not deployed.",
+      "paused": "Replaced by creator-studios, which deploys the live studio and sets its schedule.",
       "business": "spry",
       "brand": "Creator studios",
       "system": "cloudflare",
@@ -6767,6 +6768,7 @@
       "id": "sheila-creator-dashboard-wrangler-jsonc",
       "name": "sheila-creator-dashboard",
       "what": "Old studio repo: its crons are still written here, but the studio now runs from creator-studios and this one is not deployed.",
+      "paused": "Replaced by creator-studios, which deploys the live studio and sets its schedule.",
       "business": "spry",
       "brand": "Creator studios",
       "system": "cloudflare",
@@ -8989,12 +8991,13 @@
     {
       "id": "dream-wedding-builder-brand-social-posts",
       "name": "Brand social posts",
-      "what": "Mondays: draws the week's Instagram and TikTok posts (2 carousels + 1 planner video) and queues them in the brands Buffer. Switched off until turned on in data/brand-social/plan.json.",
+      "what": "Mondays, with a Wednesday second look: draws the week's Instagram and TikTok posts (2 carousels + 1 planner video) and queues them in the brands Buffer. Switched off until turned on in data/brand-social/plan.json.",
       "business": "spry",
       "brand": "Dream Wedding",
       "system": "github",
       "slots": [
-        "mon 07:30"
+        "mon 07:30",
+        "wed 07:30"
       ],
       "emails": false,
       "heavy": false,
@@ -9002,7 +9005,8 @@
         "repo": "dream-wedding-builder",
         "file": ".github/workflows/brand-social-posts.yml",
         "crons": [
-          "CRON_TZ=America/Chicago 30 7 * * 1"
+          "CRON_TZ=America/Chicago 30 7 * * 1",
+          "CRON_TZ=America/Chicago 30 7 * * 3"
         ]
       },
       "output": {
@@ -9037,12 +9041,13 @@
     {
       "id": "approvalprep-brand-social-posts",
       "name": "Brand social posts",
-      "what": "Mondays: draws the week's Instagram posts (2 carousels + 1 Letter Studio video) and queues them in the brands Buffer. Switched off until turned on in data/brand-social/plan.json.",
+      "what": "Mondays, with a Wednesday second look: draws the week's Instagram posts (2 carousels + 1 Letter Studio video) and queues them in the brands Buffer. Switched off until turned on in data/brand-social/plan.json.",
       "business": "spry",
       "brand": "ApprovalPrep",
       "system": "github",
       "slots": [
-        "mon 07:45"
+        "mon 07:45",
+        "wed 07:45"
       ],
       "emails": false,
       "heavy": false,
@@ -9050,7 +9055,8 @@
         "repo": "approvalprep",
         "file": ".github/workflows/brand-social-posts.yml",
         "crons": [
-          "CRON_TZ=America/Chicago 45 7 * * 1"
+          "CRON_TZ=America/Chicago 45 7 * * 1",
+          "CRON_TZ=America/Chicago 45 7 * * 3"
         ]
       },
       "output": {

@@ -84,11 +84,11 @@ describe("the where-things-live map", () => {
   it("the run: drift is a named stop with each place listed, a clean Mac is DONE, and the README is written either way", () => {
     const logs: string[] = [], writes: string[] = [];
     const m = fullMac();
-    m.paths.delete(`${HOME}/aplayer-mode`);
+    m.paths.delete(`${HOME}/GitHub/aplayer-mode`);
     const code = run({ argv: [], home: HOME, look: m.look, write: (p: string) => writes.push(p), log: (l: string) => logs.push(l) });
     expect(code).toBe(2);
     expect(logs.join("\n")).toMatch(/^OUTPUT \d+ places checked$/m);
-    expect(logs.join("\n")).toMatch(/^DRIFT home code: ~\/aplayer-mode is not on this Mac$/m);
+    expect(logs.join("\n")).toMatch(/^DRIFT home code: ~\/GitHub\/aplayer-mode is not on this Mac$/m);
     expect(logs.join("\n")).toMatch(/NAMED STOP \[WHERE_MAP_DRIFT\] 1 of/);
     expect(writes).toEqual([`${HOME}/README.md.tmp`]);
     const ok: string[] = [];

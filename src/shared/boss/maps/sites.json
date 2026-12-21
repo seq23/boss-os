@@ -303,8 +303,8 @@
       "repo": "heygetonmylevel",
       "host": "lovable",
       "project": "Lovable project",
-      "deploy": "Ships when someone presses Publish in Lovable",
-      "status": "live"
+      "deploy": "Parked with Time-2-Read. The address stopped answering when the domain lapsed at its registrar on 11 Dec 2026",
+      "status": "parked"
     },
     {
       "id": "heygetonmylevel-learn",
@@ -316,7 +316,7 @@
       "host": "cloudflare-pages",
       "project": "heygetonmylevel-learn",
       "deploy": "Cloudflare Pages: ships itself on every push to main (land merges)",
-      "status": "live"
+      "status": "parked"
     },
     {
       "id": "howweknowdeep",
@@ -399,8 +399,8 @@
       "repo": "keepmyproof",
       "host": "blogger",
       "project": "keepmyproof.blogspot.com",
-      "deploy": "Copies posted by the KeepMyProof syndicate workflow (Blogger API)",
-      "status": "live"
+      "deploy": "Retired 10 Dec 2026: Google removed the blog with its account; the copies go to WordPress",
+      "status": "parked"
     },
     {
       "id": "professionalresourcelibrary",
@@ -707,8 +707,8 @@
     {
       "id": "topbarz-voting",
       "name": "Top Barz voting",
-      "url": "https://voting.topbarz.xyz",
-      "domain": "topbarz.xyz",
+      "url": "https://voting.topbarz.com",
+      "domain": "topbarz.com",
       "business": "friends",
       "repo": "topbarz-voting",
       "host": "cloudflare-pages",

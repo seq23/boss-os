@@ -61,7 +61,7 @@ import { clockWords, lineProblems, proseRuns, proseText, cleanText, quotedSenten
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { readMorningSections, clearToldSections } from "../../src/shared/boss/mail/morning.mjs";
 import { sectionsNotReported, notReportedLine, pausedSections } from "../../src/shared/boss/mail/morningSections.mjs";
-import { BUSINESS_MAP, mapLinesFor, pausedBy } from "../../src/shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, mapDecisionSettled, mapLinesFor, pausedBy } from "../../src/shared/boss/businessMap.mjs";
 import { templateDecide } from "./lp-prospects.mjs";
 import { systemRow } from "../../src/shared/boss/openLoops/openLoops.mjs";
 import { missingCapabilities } from "../../src/shared/boss/fullAgents.mjs";
@@ -1216,7 +1216,7 @@ export function buildDay(data, now = Date.now()) {
   // An approval intake raised on a duty's run is the team's (`intakeHeldDutyRun`): not pending on her.
   const taskOf = (a) => [...(data.tasks ?? []), ...(data.approvalTasks ?? [])].find((t) => t.id === approvalTaskId(a)) ?? null;
   const underneath = { pending: new Set((data.approvals ?? []).filter((a) => !intakeHeldDutyRun(a, taskOf(a))).map((a) => a.id)), waiting: new Set((data.tasks ?? []).filter((t) => t.status === "awaiting_approval").map((t) => t.id)) };
-  data = { ...data, carried: (data.carried ?? []).filter((d) => !isQuiet(d) && !answeredUnderneath(d.key, underneath)) };
+  data = { ...data, carried: (data.carried ?? []).filter((d) => !isQuiet(d) && !answeredUnderneath(d.key, underneath) && !mapDecisionSettled(d.key, today, data.map ?? BUSINESS_MAP)) };
   decideRaw.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
   // One card per decision: dedupe by canonical key (collapsing dated `map:<k>:<day>` keys), Open Loops id,
   // and normalized title so the same decision never repeats across producers or days (14 Dec 2026).

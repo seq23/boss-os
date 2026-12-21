@@ -8,7 +8,7 @@
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { BUSINESS_MAP, findEntry, mapEntries, mapLinesFor, pausedBy, pausedReason, reasonOf } from "../src/shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, findEntry, mapDecisionSettled, mapEntries, mapLinesFor, pausedBy, pausedReason, reasonOf } from "../src/shared/boss/businessMap.mjs";
 import { MORNING_SECTION_SPECS, pausedSections } from "../src/shared/boss/mail/morningSections.mjs";
 import { summarize } from "../src/shared/boss/growth/scoreboard.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
@@ -180,5 +180,20 @@ describe("map-check: the map against the brains", () => {
     expect(checkMap(BUSINESS_MAP, () => { throw new Error("disk gone"); })).toMatchObject({ verdict: "UNREAD", read: 0 });
     expect(checkMap(BUSINESS_MAP, () => "")).toMatchObject({ verdict: "UNREAD" });
     expect(checkMap({ asOf: "2026-12-04", businesses: [], agents: [] }, () => "x")).toMatchObject({ verdict: "UNREAD" });
+  });
+});
+
+describe("a map decision she has answered leaves the email (21 Dec 2026: KET, parked to 1 Feb on 18 Dec, still read 'today is the day')", () => {
+  it("settled when the map moved its day on or runs it; open on and after its day", () => {
+    const m = clone();
+    const ket = mapEntries(m).find((e: any) => e.key === "ket") as any;
+    const set = (over: any) => { for (const b of m.businesses) for (const u of b.units ?? []) if (u.key === "ket") Object.assign(u, over); };
+    expect(ket).toBeTruthy();
+    set({ status: "parked", until: "2027-02-01" });
+    expect(mapDecisionSettled("map:ket:2026-12-11", "2026-12-21", m)).toBe(true);
+    expect(mapDecisionSettled("map:ket", "2027-02-01", m)).toBe(false);
+    set({ status: "live", until: null });
+    expect(mapDecisionSettled("map:ket", "2026-12-21", m)).toBe(true);
+    expect(mapDecisionSettled("lp-again:1", "2026-12-21", m)).toBe(false);
   });
 });
