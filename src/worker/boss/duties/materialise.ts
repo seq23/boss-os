@@ -6,6 +6,7 @@ import { isDue, nextDueAt, type DutySchedule } from "./cadence";
 import { effectiveNextDue } from "./clock";
 import { admitTask } from "../tasks/admit";
 import { BRIEFING_PROMPT_VERSION, composeBriefingPrompt, ctDayLabel } from "./briefingSpec";
+import { readTodaysDraft } from "./briefingDraft";
 import { BRIEFING_CLASSIFICATION, BRIEFING_LADDER_IDS, BRIEFING_CLOUD_FALLBACK, modelBySeat } from "./briefingLadder";
 import { runWorkerReader } from "../health/readers";
 import { deliveryRules } from "./floors";
@@ -264,7 +265,7 @@ export async function materialiseDueDuties(
         const requested = typeof input.requested === "object" && input.requested ? { ...(input.requested as Record<string, unknown>) } : {};
         input = {
           ...input,
-          prompt: composeBriefingPrompt({ dayLabel: ctDayLabel(now), hasMarketData: true }),
+          prompt: composeBriefingPrompt({ dayLabel: ctDayLabel(now), hasMarketData: true, priorDraft: await readTodaysDraft(env, now) }),
           prompt_version: BRIEFING_PROMPT_VERSION,
           /*
            * THE LADDER IS STAMPED FROM THE MODULE TOO. Her two $0 seats in the order she named them,
