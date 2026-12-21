@@ -238,7 +238,8 @@
         "seq-bin"
       ],
       "vault_keys": [
-        "GITHUB_SEQ23_PAT"
+        "GITHUB_SEQ23_PAT",
+        "BACKLINK_REPO_READ_KEY"
       ],
       "used_by": "Every repo (all public), every workflow and land.",
       "security": "not known yet"
@@ -373,6 +374,7 @@
       "vault_keys": [
         "STRIPE_INDUSTRY_GUIDES_LIVE_PUBLISHABLE",
         "STRIPE_INDUSTRY_GUIDES_LIVE_SECRET",
+        "STRIPE_INDUSTRY_GUIDES_READONLY",
         "STRIPE_INDUSTRY_GUIDES_TEST_PUBLISHABLE",
         "STRIPE_INDUSTRY_GUIDES_WEBHOOK_SECRET"
       ],

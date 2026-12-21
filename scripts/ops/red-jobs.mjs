@@ -9,6 +9,7 @@
  * The kind comes from what the job itself printed, never guessed from its words:
  *  - broken  : no NAMED STOP in its log tail. It died without saying why. Listed first.
  *  - stopped : it ended on a NAMED STOP (a usage limit, a quota, a sign-in). Listed with the code.
+ *  - waiting : the AI plans were out of room. Named in one line, never called broken; it runs again on its next slot.
  *  - idle    : a queue poller's "nothing was waiting" stop (IDLE_STOPS). Counted in one line, not listed:
  *              repo-change ends NOTHING_CLAIMABLE (exit 7) every 20 minutes by design.
  *
@@ -36,7 +37,8 @@ import { scrub } from "./lib/scrub.mjs";
 export { scrub };
 
 /** Stops that mean "nothing was waiting", said by the job itself. Not a fault: counted, not listed. */
-export const IDLE_STOPS = Object.freeze(["NOTHING_CLAIMABLE", "NOTHING_WAITING", "NO_HUNT_QUEUED"]);  // the on-demand buyer hunt polls too (seen 4 Dec 2026)
+export const IDLE_STOPS = Object.freeze(["NOTHING_CLAIMABLE", "NOTHING_WAITING", "NO_HUNT_QUEUED",  // the on-demand buyer hunt polls too (seen 4 Dec 2026)
+  "NO_LIVE_SITES"]);  // Search for Agents is off for every site: the money guard's doing (11 Dec 2026), not a job that broke
 export const MAX_LISTED = 15;
 const TAIL_BYTES = 16 * 1024;
 const LINE_MAX = 220;
@@ -58,6 +60,8 @@ export function redRows(text) {
 export function lastStop(tail) {
   const lines = String(tail ?? "").split("\n");
   for (let i = lines.length - 1; i >= 0; i--) {
+    // A report bullet quotes someone else's stop (the 06:25 list quoted a two-day-old one, 21 Dec 2026); it is not this job's.
+    if (/^\s*- \*\*/.test(lines[i])) continue;
     const m = lines[i].match(/NAMED STOP(?: \[([A-Z0-9_]{2,60})\]|: ([A-Z0-9_]{2,60}))/);
     if (m) return { code: m[1] ?? m[2], line: lines[i].trim() };
   }
@@ -103,6 +107,10 @@ export function classify({ label, status, logs }, name = nameOf(label)) {
   const stop = fresh.map((l) => lastStop(l.tail)).find(Boolean) ?? null;
   const log = logs[0]?.path ? logs[0].path.replace(homedir(), "~") : null;
   if (stop && IDLE_STOPS.includes(stop.code)) return { label, status, kind: "idle", code: stop.code, text: "", detail: "", log, name };
+  // Out of plan room is a wait, not a break ("failed" is only for tested and broke): the job runs again on its next slot.
+  const ending = String(logs[0]?.tail ?? "").trim().split("\n").slice(-6).filter((l) => /COULDNT-CHECK|(?:CLAUDE|CODEX|AGY)_LIMIT\b/.test(l)).join(" ");
+  if (outOfPlanRoom(stop?.code, stop?.line ?? ending))
+    return { label, status, kind: "waiting", code: stop?.code ?? null, text: "", detail: clip(scrub(stop?.line ?? ending)), log, name };
   if (stop) {
     const said = scrub(stopSentence(stop.line));
     return { label, status, kind: "stopped", code: stop.code, name, log, detail: clip(scrub(stop.line)),
@@ -112,14 +120,20 @@ export function classify({ label, status, logs }, name = nameOf(label)) {
     text: `${name} failed on its last run without saying why; Kendra reads its log.` };
 }
 
+/** A stop that says the AI plans had no room, by its code or its own words. A pause or a suspended account is neither. Pure. */
+const PLAN_ROOM = /\b(?:usage limit|out of usage|plan 7-day use|(?:CLAUDE|CODEX|AGY)_LIMIT\b|WAIT_FOR_CODEX_RESET|AI_USAGE_EXHAUSTED|NO_SEAT_AVAILABLE)/i;
+export const outOfPlanRoom = (code, line) => PLAN_ROOM.test(`${code ?? ""} ${line ?? ""}`);
+
 /** The section's lines: broken first, then stopped, then one line counting the idle pollers. Pure. */
 export function sectionLines(jobs) {
   const broken = jobs.filter((j) => j.kind === "broken");
   const stopped = jobs.filter((j) => j.kind === "stopped");
   const idle = jobs.filter((j) => j.kind === "idle");
+  const waiting = jobs.filter((j) => j.kind === "waiting");
   const listed = [...broken, ...stopped];
   const lines = listed.slice(0, MAX_LISTED).map((j) => ({ text: j.text, links: [], job: j.label, code: j.code, exit: j.status, detail: j.detail, log: j.log }));
   if (listed.length > MAX_LISTED) lines.push({ text: `${listed.length - MAX_LISTED} more stopped jobs are on the Schedule page.`, links: [] });
+  if (waiting.length) lines.push({ text: `Waiting for AI plan room, not broken; each runs again on its next slot: ${waiting.map((j) => j.name).join(", ")}.`, links: [] });
   if (idle.length) lines.push({ text: `${idle.map((j) => j.name).join(", ")}: nothing was waiting, which is not a fault.`, links: [] });
   return { lines, broken: broken.length, stopped: stopped.length, idle: idle.length };
 }

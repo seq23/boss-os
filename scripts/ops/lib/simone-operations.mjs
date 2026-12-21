@@ -13,7 +13,9 @@ import { realReplies, replyKey } from "../../../src/shared/boss/mail/agentReplie
 import { PERSONAL_GRANT_REJECTED, personalGrant, personalHasMessage } from "./toni-mail.mjs";
 import { resendRecord } from "../notify.mjs";
 import { localConfig, senderClient } from "../pnp-corporate-outreach.mjs";
-import { readMailCounts, readSiteAudit, workerChecks } from "./worker-checks.mjs";
+import { dueOn, readMailCounts, readSiteAudit, workerChecks } from "./worker-checks.mjs";
+import { isPausedRow } from "../red-jobs.mjs";
+import { isContainerEvent } from "../../../src/shared/boss/schedule/runner.mjs";
 import { dayOf } from "../../../src/shared/boss/schedule/clock.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
@@ -84,6 +86,9 @@ export function rowAddresses(row) {
   return [...String(row?.from ?? "").matchAll(/\b([a-z0-9._-]+@sequoiataylor\.com)\b/gi)].map((m) => m[1].toLowerCase());
 }
 
+/** A reply Boss OS sent itself to prove the path: marked TEST and from its own domain. Both, so an office that writes "test" still counts. */
+export const ownTest = (r) => /^\s*(?:re:\s*)?TEST\b/.test(String(r?.subject ?? "")) && /@sequoiataylor\.com$/i.test(String(r?.email ?? ""));
+
 /**
  * Every receipt the check needs, read once: `{ forSender(row), replies }`. `arrivals` is the
  * Worker's arrivalInputs; `feed` the stored replies (null when they could not be read).
@@ -106,7 +111,8 @@ export async function readArrivals({ arrivals, feed, mailbox = null, resend = nu
   let replies;
   if (!feed || !Array.isArray(feed.replies)) replies = unknown("Couldn't read the stored office replies, so none is proven to have reached you.");
   else {
-    const real = realReplies(feed.replies);
+    // Boss OS's own marked test of this path is not an office waiting on her (21 Dec 2026: the 28 Nov test read as a lost reply).
+    const real = realReplies(feed.replies).filter((r) => !ownTest(r));
     replies = real.length
       ? arrivalVerdict(replyArrivals(real, mornings, (r) => replyKey("pnp", r), now), "office replies in your morning email")
       : result("nothing_due", "No office has replied to the outreach.");
@@ -130,6 +136,17 @@ function coverage(schedule, files, deployed) {
     }
   }
   return { defined, expected };
+}
+
+/**
+ * A cloud-runner job has no cron in any wrangler file: the Schedule is its trigger and the dispatch ledger is the
+ * evidence it fired. Started yesterday, or not due yesterday = listed; due with no start = not running.
+ */
+export function containerCoverage(row, evidence) {
+  if (isPausedRow(row)) return "paused";
+  if (!evidence?.workflows) return "unknown";
+  if (evidence.workflows[row.id]?.source > 0) return "listed";
+  return dueOn(row.slots, evidence.day) === true ? "not_running" : "listed";
 }
 
 async function proof(read, reason) {
@@ -166,12 +183,21 @@ export async function checkOperations({ schedule, scorecard, senders, sites, inp
     if (!LAUNCHD.test(label)) continue;
     const row = scheduleByLabel.get(label);
     const observed = launchd.loaded?.has(label);
-    const find = !row ? "unlisted" : launchd.disabled?.has(label) ? "paused"
+    // Held on purpose (the Schedule row says why): not running is what she asked for (21 Dec 2026: 90 of 148 warnings).
+    const find = !row ? "unlisted" : launchd.disabled?.has(label) || (isPausedRow(row) && !observed) ? "paused"
       : observed === undefined ? "unknown" : observed ? "listed" : "not_running";
     add("launchd", label, label, row?.what ?? "Find the schedule owner and intended result.", find,
       row?.id === CAMPAIGN ? await campaign : noProof());
   }
   const fileRepos = new Map(files.map((entry) => [entry.repo, entry]));
+  // The same live Worker can be named by two repos (the studios moved to creator-studios). Its cron is listed once,
+  // by the repo whose file sets it; the older repo's copy is neither unlisted nor missing.
+  const setBy = new Map();
+  for (const { repo, files: entries } of files) for (const f of entries) for (const name of f.workers ?? []) for (const cron of f.crons) {
+    const key = `${name} ${cron}`;
+    setBy.set(key, (setBy.get(key) ?? new Set()).add(repo));
+  }
+  const setElsewhere = (repo, file, cron) => (file?.workers ?? []).some((name) => [...(setBy.get(`${name} ${cron}`) ?? [])].some((r) => r !== repo));
   for (const id of new Set([...defined.keys(), ...expected.keys()])) {
     const planned = expected.get(id);
     const row = planned?.row;
@@ -180,19 +206,24 @@ export async function checkOperations({ schedule, scorecard, senders, sites, inp
     const cron = declared?.cron ?? planned.cron;
     const observation = fileRepos.get(repo);
     const actual = observation?.files.find((entry) => entry.file === file);
+    if (!row && !actual?.crons.includes(cron) && setElsewhere(repo, actual, cron)) continue;
     const dispatch = row?.trigger.clock === "worker";
     const kind = WORKFLOW.test(file) ? "workflow" : "worker_cron";
     const registered = deployed.get(`${repo}:${file}`);
     const codeHasTrigger = dispatch ? actual?.dispatch?.includes(row.trigger.event) : actual?.crons.includes(cron);
     const active = kind === "workflow" ? observation?.active?.has(file) : registered?.has(cron);
-    const find = !row ? "unlisted" : !observation ? "unknown" : !codeHasTrigger || active === false ? "not_running"
+    let find = !row ? "unlisted" : !observation ? "unknown" : !codeHasTrigger || active === false ? "not_running"
       : active === undefined ? "unknown" : "listed";
+    // A workflow switched off on GitHub runs nothing, listed or not.
+    if (!row && active === false) find = "paused";
+    if (dispatch && isContainerEvent(row.trigger.event)) find = containerCoverage(row, inputs.workerEvidence);
+    if (row && isPausedRow(row) && active !== true) find = "paused";
     add(kind, id, row?.name ?? `${repo}/${file}`, row?.what ?? "Find the schedule owner and intended result.", find);
   }
   for (const row of schedule.rows) {
     const initiative = initiatives.get(row.id);
     const duty = row.trigger?.duty;
-    const find = duty && !dutyMap.has(duty) ? "not_running" : strays.has(`schedule:${row.id}`) ? "unlisted" : "listed";
+    const find = isPausedRow(row) ? "paused" : duty && !dutyMap.has(duty) ? "not_running" : strays.has(`schedule:${row.id}`) ? "unlisted" : "listed";
     add("schedule", row.id, row.name, initiative?.result ?? row.what, find, row.id === CAMPAIGN ? await campaign : noProof());
   }
   rows.push(...workerChecks(schedule, inputs, launchd));
@@ -203,10 +234,14 @@ export async function checkOperations({ schedule, scorecard, senders, sites, inp
     m.id === CAMPAIGN ? await campaign : noProof());
 
   // Each scorecard metric belongs to the initiative. A healthy total can hide a dead contributor.
+  const rowsById = new Map(schedule.rows.map((r) => [r.id, r]));
   const taskReads = [
     ...scorecard.rows.map((r) => async () => {
-      const aim = await proof(() => readScore(r), `Couldn't check ${r.real.label}.`);
-      add("initiative", r.id, r.initiative, r.result, "listed", aim);
+      // Every job behind this number is held on purpose, so a short number is the pause, not a fault.
+      const held = r.jobs.length > 0 && r.jobs.every((id) => isPausedRow(rowsById.get(id)));
+      const aim = held ? result("nothing_due", "Every job behind this result is paused.")
+        : await proof(() => readScore(r), `Couldn't check ${r.real.label}.`);
+      add("initiative", r.id, r.initiative, r.result, held ? "paused" : "listed", aim);
     }),
     ...sites.rows.map((s) => async () => {
       const aim = s.status === "parked" ? noProof()
@@ -227,7 +262,7 @@ export async function checkOperations({ schedule, scorecard, senders, sites, inp
     if (row.coverage === "unlisted") issues.push(`NOT WORKING: ${row.name} — present in code or launchd, missing from the expected list.`);
     if (row.coverage === "not_running") issues.push(`NOT WORKING: ${row.name} — listed, but the configured trigger or active duty is missing.`);
     const issueKey = row.id.startsWith("worker-check:") ? row.id : row.evidence;
-    if (!["missing", "unknown"].includes(row.state) || reported.has(issueKey)) continue;
+    if (row.coverage === "paused" || !["missing", "unknown"].includes(row.state) || reported.has(issueKey)) continue;
     reported.add(issueKey);
     issues.push(`${row.state === "missing" ? "NOT WORKING" : "COULDN'T CHECK"}: ${row.name} — ${row.evidence}`);
   }
@@ -334,20 +369,36 @@ async function workerSchedules(worker, { env, fetch }) {
   } catch { return null; }
 }
 
-async function readSite(site, fetch) {
-  const target = new URL(site.url);
-  const response = await fetch(target, { redirect: "manual" });
-  try {
-    if (site.status === "redirect" && [301, 302, 307, 308].includes(response.status) && response.headers.get("location")) {
-      return result("verified", `${target.hostname} returns its public redirect.`);
-    }
-    if (response.status >= 500) return missing(`${target.hostname} returned HTTP ${response.status} to a visitor.`);
-    if (response.status === 404 || response.status === 410) return missing(`${target.hostname} returned HTTP ${response.status} to a visitor.`);
-    if (site.status !== "redirect" && response.ok && response.headers.get("content-type")?.includes("text/html")) {
-      return result("verified", `${target.hostname} served its public HTML page.`);
-    }
-    return unknown(`${target.hostname} returned HTTP ${response.status}; the published page wasn't verified.`);
-  } finally { await response.body?.cancel(); }
+const siteOf = (host) => host.split(".").slice(-2).join(".");
+
+/**
+ * What a visitor gets at this address. A redirect inside the site's own domain is followed to its page; a sign-in
+ * page or a health answer is that address working (21 Dec 2026: ten healthy sites read "couldn't check").
+ */
+export async function readSite(site, fetch) {
+  let target = new URL(site.url);
+  const home = siteOf(target.hostname);
+  for (let hop = 0; hop < 4; hop++) {
+    const response = await fetch(target, { redirect: "manual" });
+    try {
+      const { status } = response;
+      const type = response.headers.get("content-type") ?? "";
+      const location = [301, 302, 303, 307, 308].includes(status) ? response.headers.get("location") : null;
+      if (location) {
+        if (site.status === "redirect") return result("verified", `${target.hostname} returns its public redirect.`);
+        const next = new URL(location, target);
+        if (next.hostname.endsWith(".cloudflareaccess.com")) return result("verified", `${target.hostname} answered with its sign-in page.`);
+        if (siteOf(next.hostname) === home) { target = next; continue; }
+        return unknown(`${target.hostname} sends visitors to ${next.hostname}; the published page wasn't verified.`);
+      }
+      if (status >= 500 || status === 404 || status === 410) return missing(`${target.hostname} returned HTTP ${status} to a visitor.`);
+      if (status === 401) return result("verified", `${target.hostname} answered and asked for a sign-in.`);
+      if (site.status !== "redirect" && response.ok && type.includes("text/html")) return result("verified", `${target.hostname} served its public HTML page.`);
+      if (response.ok && type.includes("json") && /health/.test(target.pathname)) return result("verified", `${target.hostname} answered its health check.`);
+      return unknown(`${target.hostname} returned HTTP ${status}; the published page wasn't verified.`);
+    } finally { await response.body?.cancel(); }
+  }
+  return unknown(`${target.hostname} kept redirecting; the published page wasn't verified.`);
 }
 
 export async function runOperationsCheck(api, { env = process.env, fetchImpl = fetch } = {}) {
@@ -379,6 +430,12 @@ export async function runOperationsCheck(api, { env = process.env, fetchImpl = f
       try {
         const files = repo === "boss-os" ? code.files : scheduleRepoDir(repo, ROOT) && repoCronFiles(repo, ROOT, { fetch: false });
         if (files) scans.push({ repo, files, active: files.some((file) => WORKFLOW.test(file.file)) ? await activeWorkflows(repo, command) : null });
+        // Every repo's Workers, not only Boss OS's: 23 crons read "live scheduler state was unavailable" each day.
+        if (repo !== "boss-os") for (const file of files ?? []) {
+          const live = (await Promise.all((file.workers ?? []).map((name) => workerSchedules(name, ctx)))).filter(Boolean);
+          // One name that did not answer (a development name never deployed) is not evidence; none answering is unread.
+          if (live.length) deployed.set(`${repo}:${file.file}`, new Set(live.flatMap((crons) => [...crons])));
+        }
       } catch { /* No observation for this repo; its expected entries show unknown. */ }
     }
   }));

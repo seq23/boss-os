@@ -74,17 +74,10 @@ function approvedUnchanged(c) {
   try { return typeof c?.head === 'string' && approved(c.head) === (c.base === null ? approved('{"changes":[]}') : approved(c.base)); } catch { return false; }
 }
 
-/**
- * IS THIS OPEN PR ALREADY ON MAIN? (9 Nov 2026, approvalprep #80: land lost the network mid-merge,
- * c8833d7 "… (#80)" was on main, the row said land_refused and the PR stayed open.) `commits` are
- * main's newest commits as { sha, subject }. Returns the sha that carries it — the head itself, or a
- * squash commit whose subject ends "(#<number>)" — or null.
- */
+/** A commit on the base branch proves the PR head is present only when their SHAs match. */
 export function mergedOnMain(pr, commits) {
-  const num = Number(pr?.number);
-  if (!Array.isArray(commits) || !Number.isInteger(num) || num <= 0) return null;
-  const hit = commits.find(c => (pr.headRefOid && c?.sha === pr.headRefOid) || new RegExp(`\\(#${num}\\)\\s*$`).test(String(c?.subject ?? '')));
-  return hit?.sha ?? null;
+  if (!pr?.headRefOid || !Array.isArray(commits)) return null;
+  return commits.find(c => c?.sha === pr.headRefOid)?.sha ?? null;
 }
 
 export function blockerLines(rows) {

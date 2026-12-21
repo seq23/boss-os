@@ -32,11 +32,13 @@ describe("mailCounts", () => {
   });
 });
 
+// The counting is under test, not whether she has the job paused this week (outside-locks is held since 14 Dec 2026).
+const running = { ...manifest, rows: manifest.rows.map((r) => ({ ...r, paused: undefined })) };
 function check(states: Record<string, unknown> | null, day = "2026-11-26") {
   const dir = mkdtempSync(join(tmpdir(), "toni-counts-"));
   for (const [name, state] of Object.entries(states ?? {})) writeFileSync(join(dir, `${name}.json`), JSON.stringify(state));
   return readMailCounts(day, manifest, { BOSS_OS_STATE_DIR: dir }).then((mailCounts) => {
-    const rows = workerChecks(manifest as any, { duties: [], workerEvidence: { day, mailCounts } }, { disabled: new Set(), activity: {} });
+    const rows = workerChecks(running as any, { duties: [], workerEvidence: { day, mailCounts } }, { disabled: new Set(), activity: {} });
     return { risk: rows.find((r) => r.id === "worker-check:risk-watch")!, locks: rows.find((r) => r.id === "worker-check:outside-locks")! };
   });
 }
@@ -70,5 +72,16 @@ describe("the daily check reads Toni's counts", () => {
   it("the weekly lock check reads its own file on its Friday", async () => {
     const { locks } = await check({ "outside-locks": { counts: { "2026-11-27": { source: 3, handled: 3, unread: [] } } } }, "2026-11-27");
     expect(locks).toMatchObject({ state: "verified", evidence: "2026-11-27: handled 3 of 3 source items." });
+  });
+});
+
+describe("a log's date proves only the day it names (21 Dec 2026)", () => {
+  const plumbing = { rows: [{ id: "sync", name: "Sync", what: "x", slots: ["daily 05:00"], trigger: { launchd: ["com.seq.sync"] } }],
+    workerJobs: { sync: { owner: "Kendra", kind: "plumbing" } } };
+  const read = (wrote: string[]) => (workerChecks(plumbing as any, { duties: [], workerEvidence: { day: "2026-12-20", runs: {}, workflows: {}, worker: {} } } as any,
+    { disabled: new Set(), activity: { "com.seq.sync": new Set(wrote) } } as any) as any[]).find((r) => r.id === "worker-check:sync");
+  it("written that day is a run; written only since is no proof, never verified", () => {
+    expect(read(["2026-12-20"])).toMatchObject({ state: "verified" });
+    expect(read(["2026-12-21"])).toMatchObject({ state: "no_proof" });
   });
 });

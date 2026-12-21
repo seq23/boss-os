@@ -391,7 +391,7 @@
     },
     {
       "id": "spry-pinterest",
-      "initiative": "Pinterest × 3 (ApprovalPrep, Wedding, A Player Mode)",
+      "initiative": "Pinterest × 2 (ApprovalPrep, Wedding)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
       "agent": "emp_chief",
@@ -425,12 +425,6 @@
             {
               "repo": "dream-wedding-builder",
               "path": "reports/pinterest/metrics.json",
-              "field": "total",
-              "at": "generated_at"
-            },
-            {
-              "repo": "sprylabs-hpc-site",
-              "path": "reports/pinterest/aplayermode_metrics.json",
               "field": "total",
               "at": "generated_at"
             }
@@ -932,7 +926,7 @@
         },
         "reader": "stripe",
         "params": {
-          "key": "STRIPE_INDUSTRY_GUIDES_LIVE_SECRET",
+          "key": "STRIPE_INDUSTRY_GUIDES_READONLY",
           "days": 30
         }
       },
@@ -971,6 +965,7 @@
           "files": [
             {
               "repo": "authority-backlink-network",
+              "deployKey": "BACKLINK_REPO_READ_KEY",
               "path": "data/backlink-self-heal-latest.json",
               "field": "rows_considered"
             }
@@ -2011,6 +2006,7 @@
           "files": [
             {
               "repo": "authority-backlink-network",
+              "deployKey": "BACKLINK_REPO_READ_KEY",
               "path": "data/publication-social-ledger.json",
               "countSince": "at"
             }

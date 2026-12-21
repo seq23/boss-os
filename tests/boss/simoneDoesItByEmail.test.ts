@@ -874,7 +874,9 @@ describe("2. existing lookup and draft records still respect the owner's Send ga
     expect(sends()).toHaveLength(0);
     const token = shown.tap_token as string;
     const get = await api(`/api/auth/tap/${token}?do=send`);
-    expect(await get.text()).toContain("Tap to confirm");
+    const pressPage = await get.text();
+    expect(pressPage).toContain('method="post"');
+    expect(pressPage).not.toContain("<script");
     expect(sends()).toHaveLength(0);
 
     // Her Send before the code exists: held, not sent.

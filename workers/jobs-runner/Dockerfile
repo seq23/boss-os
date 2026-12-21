@@ -3,7 +3,7 @@
 FROM node:24-slim
 # gh (GitHub's CLI, from its official apt repository) for the jobs that read or switch workflows and artifacts;
 # container-job.sh signs it in from the job's own GITHUB_SEQ23_PAT, never a baked-in token.
-RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates bash curl \
+RUN apt-get update && apt-get install -y --no-install-recommends git openssh-client ca-certificates bash curl \
   && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg -o /usr/share/keyrings/githubcli-archive-keyring.gpg \
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" > /etc/apt/sources.list.d/github-cli.list \
   && apt-get update && apt-get install -y --no-install-recommends gh \

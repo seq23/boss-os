@@ -17,7 +17,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { OWNER_SETTINGS, OWNER_SETTING_NAMES, addressList, ownerSenders, settingProblem } from "../../src/shared/boss/settings/ownerAddresses.mjs";
+import { OWNER_SETTINGS, OWNER_SETTING_NAMES, addressList, ownerSenderMembershipProblem, settingProblem } from "../../src/shared/boss/settings/ownerAddresses.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const REPO = "seq23/boss-os";
@@ -64,8 +64,8 @@ export function checkSettings({ places, read, env = process.env }) {
     if (place === "vault") {
       // Both must be on the list of who may instruct Boss OS, or her own mail is refused.
       for (const name of ["BOSS_NOTIFY_TO", "BROKERAGE_MAILBOX"]) {
-        if (settingProblem(name, env) || ownerSenders(env).includes(addressList(env[name])[0])) continue;
-        const problem = "is not one of the addresses in BOSS_EXTRA_OWNER_SENDERS, so mail from it would be refused";
+        const problem = ownerSenderMembershipProblem(name, env);
+        if (!problem) continue;
         missing.push({ place, name, problem, fix });
         lines.push(`WRONG     ${name} ${problem}`);
       }

@@ -10,11 +10,11 @@
  * vault holds (LINKEDIN_AUTHORITY_ACCESS_TOKEN, renewed every ~60 days by authority-backlink-network's
  * scripts/linkedin_auth.py). What a post passes, in this same run, before it goes out (rule auto-send-after-gates):
  *   1. her switch reads `run` (noelle_control on Boss OS); unread is refused (fail closed);
- *   2. the post is not in the ledger (~/.boss-os/noelle/linkedin-ledger.json), so nothing posts twice, and these same
- *      words were not already held by a gate (an edited post is read afresh);
+ *   2. the post is not marked posted in the ledger (~/.boss-os/noelle/linkedin-ledger.json), so nothing posts twice;
  *   3. the four send gates every business shares (~/bin/pov-gates.mjs send-gates: expert, quality, buyer, legal) are RUN
  *      on its exact text, judged by the business's live brain. A verdict typed in the bank counts for nothing. A hold,
- *      an error, silence or an unreadable playbook all hold it with the reason;
+ *      an error, silence or an unreadable playbook all hold it with the reason. A prior gate hold is reused only
+ *      when the current gate inputs match;
  *   4. just before the post: the bank and her switch are read again, and the gates' record must still fit the text.
  * Without --live it is a dry run: the gates really run, and it says what it would post and posts nothing. Rule 0: the
  * last line is `OUTPUT: posted N, held M, waiting W` or a NAMED STOP (exit 3); an empty bank is NAMED STOP
@@ -40,15 +40,14 @@ export const LEDGER = join(homedir(), ".boss-os", "noelle", "linkedin-ledger.jso
 // LinkedIn's "little text" reserves these characters in commentary; unescaped, a post is cut or refused.
 export const littleText = (s) => String(s).replace(/[\\|{}@[\]()<>#*_~]/g, (c) => `\\${c}`);
 
-export const textKey = (p) => createHash("sha256").update(JSON.stringify([p.business ?? "", p.text ?? ""])).digest("hex");
+const holdKey = (post) => createHash("sha256").update(JSON.stringify(post)).digest("hex");
 
 /** Why a banked post cannot even be read by the gates, or null. Its own "gates" words are never looked at. */
-export function heldWhy(p, ledger) {
+function heldWhy(p) {
   if (!p || typeof p.id !== "string" || !p.id) return "no id";
   if (p.channel !== "linkedin") return `channel is ${p.channel ?? "missing"}, not linkedin`;
   if (typeof p.text !== "string" || p.text.trim().length < 40) return "no post text";
-  const h = (ledger?.held ?? []).find((x) => x.key === textKey(p));
-  return h ? `${h.why} (read ${h.day}; change the words and it is read again)` : null;
+  return null;
 }
 
 /** The plan: { ready: posts the gates may read, in bank order, held: [{id, why}] }, without what the ledger posted. */
@@ -56,7 +55,7 @@ export function choose(bank, ledger) {
   const posted = new Set((ledger?.posted ?? []).map((x) => x.id));
   const ready = [], held = [];
   for (const p of (bank?.posts ?? []).filter((x) => !posted.has(x?.id))) {
-    const why = heldWhy(p, ledger);
+    const why = heldWhy(p);
     if (why) held.push({ id: p?.id ?? "?", why }); else ready.push(p);
   }
   return { ready, held };
@@ -139,11 +138,14 @@ export async function run({ bank, ledger, control, map, brain, gates = runGates,
     const playbook = playbookFrom(await Promise.resolve(brain(row.brain)).catch(() => null));
     if (!playbook) { unknown += 1; hold(p, `the live ${row.brain} brain could not be read, so nothing can judge it`); continue; }
     const post = { ...made.post, playbook };
+    const key = holdKey(post);
+    const cached = book.held.find((h) => h.key === key);
+    if (cached) { hold(p, `${cached.why} (read ${cached.day})`); continue; }
     let rec; try { rec = await gates(post); } catch (e) { rec = { verdict: "UNKNOWN", why: `the gates failed (${String(e?.message ?? e).slice(0, 120)})` }; }
     if (rec?.verdict === "PASS") { next = { p, post, rec }; continue; }
     hold(p, String(rec?.why || "the gates gave no reason"));
     // Only a gate that read it and said no is remembered; a gate that never answered is asked again next run.
-    if (rec?.verdict === "HELD") { book.held = [...book.held, { id: p.id, key: textKey(p), why: String(rec.why).slice(0, 400), day: new Date(now).toISOString().slice(0, 10) }]; saveLedger(book); }
+    if (rec?.verdict === "HELD") { book.held = [...book.held, { id: p.id, key, why: String(rec.why).slice(0, 400), day: new Date(now).toISOString().slice(0, 10) }]; saveLedger(book); }
     else unknown += 1;
   }
   const waiting = () => ready.length - read;

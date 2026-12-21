@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { checkOperations, readArrivals, receiptFor, rowAddresses } from "../scripts/ops/lib/simone-operations.mjs";
+import { checkOperations, containerCoverage, ownTest, readArrivals, readSite, receiptFor, rowAddresses } from "../scripts/ops/lib/simone-operations.mjs";
 import { buildDay } from "../scripts/ops/your-day.mjs";
 
 const day = "2026-11-23";
@@ -122,4 +122,48 @@ it("gives Simone a daily registry verdict for a handled source, zero output, and
     issues: expect.arrayContaining(["NOT WORKING: Camille · Daily source — 2026-11-22: handled 0 of 2 source items."]),
   });
   expect((await read(null)).row).toMatchObject({ state: "unknown", evidence: expect.stringContaining("couldn't check") });
+});
+
+it("a job held on purpose is paused, not NOT WORKING; the same job unpaused still is (21 Dec 2026)", async () => {
+  const args = fixture();
+  const label = "com.seq.office-outreach";
+  const held = { ...args.schedule, rows: args.schedule.rows.map((r) => (r.id === existing.id ? { ...r, paused: "her word" } : r)) };
+  const line = new RegExp(`NOT WORKING: ${label}`);
+  expect((await checkOperations(args)).issues.join("\n")).toMatch(line);
+  const report = await checkOperations({ ...args, schedule: held });
+  expect(report.rows.find((r: { id: string }) => r.id === label)).toMatchObject({ coverage: "paused" });
+  expect(report.issues.join("\n")).not.toMatch(line);
+  // A held row that is running anyway is still seen running.
+  const running = { ...args.launchd, loaded: new Set([...args.launchd.loaded, label]) };
+  expect((await checkOperations({ ...args, schedule: held, launchd: running })).rows.find((r: { id: string }) => r.id === label)).toMatchObject({ coverage: "listed" });
+});
+
+it("a cloud-runner job is judged by the dispatch ledger", () => {
+  const row = { id: "grid-watch", slots: ["daily 05:55"], trigger: { event: "container-grid-watch" } };
+  const day = "2026-11-22";
+  expect(containerCoverage(row, { day, workflows: { "grid-watch": { source: 1, handled: 1 } } })).toBe("listed");
+  expect(containerCoverage(row, { day, workflows: {} })).toBe("not_running");
+  expect(containerCoverage(row, { day, workflows: null })).toBe("unknown");
+  expect(containerCoverage({ ...row, slots: ["mon 05:55"] }, { day, workflows: {} })).toBe("listed");
+});
+
+it("only Boss OS's own marked test reply is left out of the arrival check", () => {
+  expect(ownTest({ subject: "TEST: Re: Christmas decor", email: "test-reply@sequoiataylor.com" })).toBe(true);
+  expect(ownTest({ subject: "TEST: Re: Christmas decor", email: "office@example.test" })).toBe(false);
+  expect(ownTest({ subject: "Re: a testing lab's lobby", email: "me@sequoiataylor.com" })).toBe(false);
+});
+
+it("a site is judged by what a visitor reaches: its own redirect, sign-in and health check work; a dead page does not", async () => {
+  const web = (pages: Record<string, [number, Record<string, string>]>) => async (url: URL) => {
+    const [status, headers] = pages[String(url)] ?? [404, {}];
+    return new Response(null, { status, headers });
+  };
+  const html = { "content-type": "text/html" };
+  const site = (url: string) => ({ url, status: "live" });
+  expect(await readSite(site("https://a.test/"), web({ "https://a.test/": [301, { location: "https://www.a.test/" }], "https://www.a.test/": [200, html] }))).toMatchObject({ state: "verified" });
+  expect(await readSite(site("https://a.test/"), web({ "https://a.test/": [301, { location: "/gone" }] }))).toMatchObject({ state: "missing" });
+  expect(await readSite(site("https://a.test/"), web({ "https://a.test/": [302, { location: "https://parking.example/" }] }))).toMatchObject({ state: "unknown" });
+  expect(await readSite(site("https://a.test/"), web({ "https://a.test/": [401, {}] }))).toMatchObject({ state: "verified" });
+  expect(await readSite(site("https://a.test/v1/health"), web({ "https://a.test/v1/health": [200, { "content-type": "application/json" }] }))).toMatchObject({ state: "verified" });
+  expect(await readSite(site("https://a.test/"), web({ "https://a.test/": [500, html] }))).toMatchObject({ state: "missing" });
 });

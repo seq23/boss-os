@@ -163,6 +163,7 @@ describe("one run, outages end unsure or refused, never a pass", () => {
     const r = await run({ env: ENV, fetchImpl: boss.fetchImpl, now: TODAY_MS, read: claudeSays(JSON.stringify({ areas: [], questions_add: [] })) });
     expect(r.code).toBe(9);
     expect(r.lines.join("\n")).toContain("LEGAL_WATCH_NOT_RECORDED");
+    expect(boss.writes.some((w) => w.url.endsWith("/intake"))).toBe(false);
   });
   it("a good month saves the re-counted brain and every row, and says how many rules it read", async () => {
     const boss = fakeBoss();
@@ -195,16 +196,20 @@ describe("one run, outages end unsure or refused, never a pass", () => {
     expect(boss.state.brain).toContain("TEST late edit.");
     expect(boss.state.brain).toContain("A brand new question for counsel?");
   });
-  it("a brain that cannot be read again, or keeps changing, is left alone and named, never a pass", async () => {
+  it("a brain that cannot be read again leaves Open Loops alone", async () => {
     const gone = fakeBoss();
     const r = await run({ env: ENV, fetchImpl: gone.fetchImpl, now: TODAY_MS, read: async () => { gone.state.brain = null; return { status: "ok", text: question }; } });
     expect(r.code).toBe(9);
     expect(gone.writes.filter((w) => w.url.endsWith("/brains/risk"))).toHaveLength(0);
+    expect(gone.writes.some((w) => w.url.endsWith("/intake"))).toBe(false);
+  });
+  it("exhausted save conflicts leave Open Loops alone", async () => {
     const busy = fakeBoss({ editOnPut: ["\na1\n", "\na2\n", "\na3\n", "\na4\n"] });
     const b = await run({ env: ENV, fetchImpl: busy.fetchImpl, now: TODAY_MS, read: claudeSays(question) });
     expect(b.code).toBe(9);
     expect(busy.state.brain).toContain("a3");
     expect(busy.state.brain).not.toContain("A brand new question for counsel?");
+    expect(busy.writes.some((w) => w.url.endsWith("/intake"))).toBe(false);
   });
   it("dry run writes nothing", async () => {
     const boss = fakeBoss();

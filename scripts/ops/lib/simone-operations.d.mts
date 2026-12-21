@@ -33,3 +33,6 @@ export function readArrivals(o: { arrivals: { sent: SentRow[]; mornings: { day: 
   feed: { replies: unknown[] } | null; mailbox?: ((id: string) => Promise<unknown>) | null; resend?: ((row: Partial<SentRow>) => Promise<unknown>) | null; now?: number }): Promise<{ forSender: (row: { runs?: string; from?: string }) => Evidence; replies: Evidence }>;
 export function personalSearch(env: Record<string, string | undefined>, fetchImpl?: typeof fetch): Promise<((id: string) => Promise<boolean>) | null>;
 export function resendEvent(row: Partial<SentRow>, env?: Record<string, string | undefined>, fetchImpl?: typeof fetch): Promise<string | null>;
+export function ownTest(reply: { subject?: string | null; email?: string | null }): boolean;
+export function containerCoverage(row: { id: string; slots?: string[]; trigger?: { event?: string } }, evidence: { day: string; workflows: Record<string, unknown> | null }): string;
+export function readSite(row: { url: string; status: string }, fetchImpl?: (url: URL, init?: RequestInit) => Promise<Response>): Promise<Evidence>;

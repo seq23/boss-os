@@ -44,7 +44,7 @@ import { dateTimeFormat, OWNER_TIMEZONE } from "@shared/boss/timezone";
  */
 
 /** Bumped on every material change to the prompt or schema. Recorded on each report row. */
-export const BRIEFING_PROMPT_VERSION = "2026-09-30.1";
+export const BRIEFING_PROMPT_VERSION = "2026-12-21.1";
 
 /** The file's edition framing, which the Worker renders from the evidence rather than the prose. */
 export const EDITION_LABEL = "Morning Edition • Central Time";
@@ -485,8 +485,13 @@ WRITING RULES:
   - The answer first, the evidence after. Lead with what it MEANS for her.
   - Direct, high-signal, numerically precise, sophisticated but readable, decisive about relevance,
     skeptical about facts, comfortable saying "not verified."
-  - Bullets are one to three sentences; a headline's why_it_matters may run two to four short
+  - Bullets are one to three sentences; a headline's why_it_matters runs two to four short
     paragraphs. Depth over brevity where the depth is evidence; never padding.
+  - THE STANDARD THE FINISHED REPORT IS MEASURED AGAINST. Check your draft against it before you file, and go back
+    to the sources for whatever falls short: all ${BRIEFING_FLOOR.sections} sections filled; ${BRIEFING_FLOOR.headlines} headlines; at least ${BRIEFING_FLOOR.sources} sources you opened;
+    why_it_matters averaging at least ${BRIEFING_FLOOR.why_chars.toLocaleString("en-US")} characters a headline (who gains, who is exposed, what the market
+    has priced, what would prove it wrong, each from a source); at most ${BRIEFING_FLOOR.max_gaps} gaps. A gap is for something you tried
+    to verify and could not: say so there, and never fill the space with an unsourced claim.
   - BOLD IS FOR TWO THINGS ONLY, written **like this**: the one-sentence claim that opens each
     one-minute-summary item, and the defining figure that opens a headline's data block. Nowhere else.
   - A summary item is: the bold claim, then two or three sentences carrying the key numbers and why

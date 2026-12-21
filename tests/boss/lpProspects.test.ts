@@ -282,7 +282,9 @@ describe("routes and the one-tap links", () => {
     const t = await proposeTemplate(env.DB, null, NAMES);
     expect(t.ok).toBe(true);
     const tok = (t as any).template.tap_token;
-    expect((await tap(`/api/auth/tap/${tok}?do=approve`)).text).toContain("Approving");
+    const asks = (await tap(`/api/auth/tap/${tok}?do=approve`)).text;
+    expect(asks).toContain("Approve it");
+    expect(asks).not.toContain("<script");
     expect((await prospectPlan(env.DB, WED_10AM)).sends).toEqual([]); // the GET did not approve
     expect((await tap(`/api/auth/tap/${tok}?do=approve`, "POST")).text).toContain("Approved");
     // Approved, but no address has her NeverBounce verdict yet: nothing goes, and it says so.

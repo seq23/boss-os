@@ -9,8 +9,8 @@
  * this file pins would still be caught if this file were skipped.
  */
 import { env } from "cloudflare:test";
-import { beforeEach, describe, expect, it } from "vitest";
-import { apiJson, row } from "./helpers";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { apiJson, insertTask, row } from "./helpers";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { claimSimone, finishSimoneHandoff } from "../../src/worker/boss/agents/simone";
 import { handleTask } from "../../src/worker/boss/queue/consumer";
@@ -969,5 +969,64 @@ describe("a high-risk system repair that names no repository is Boss OS's own re
     });
     expect(low.classification.risk).toBe("low");
     expect(await row<any>(`SELECT id FROM repo_changes WHERE task_id = ?`, low.task_id)).toBeFalsy();
+  });
+});
+
+describe("automatic repair build starts", () => {
+  async function buildClaim() {
+    const task = await insertTask();
+    const id = `rc_${task}`;
+    const now = Date.now();
+    await env.DB.prepare(`INSERT INTO repo_changes
+      (id, task_id, instruction, origin, phase, plan_text, answered_at, answers_text, created_at, updated_at)
+      VALUES (?, ?, 'Fix the fixture', 'repair', 'build', 'A plan', ?, 'Approved', ?, ?)`)
+      .bind(id, task, now, now, now).run();
+    const lease = await claim(id);
+    expect(lease.status).toBe(201);
+    const start = (claimedAt = lease.body.data.claimed_at) => apiJson(`/api/repo-changes/${id}/build-start`, {
+      method: "POST",
+      body: { device_id: DEVICE, claimed_at: claimedAt, bypass: true, max_builds: 99 },
+    });
+    const release = () => apiJson(`/api/repo-changes/${id}/release`, { method: "POST", body: { device_id: DEVICE } });
+    return { id, start, release };
+  }
+
+  it("uses Central days and counts retries and simultaneous starts against the same daily cap", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-14T05:59:00Z"));
+    try {
+      const first = await buildClaim();
+      expect((await first.start()).status).toBe(409); // Still Sunday in Chicago.
+      clock.mockReturnValue(Date.parse("2026-12-14T06:00:00Z"));
+      expect((await first.start(0)).status).toBe(409);
+      expect((await first.start()).status).toBe(201);
+      expect((await first.start()).status).toBe(409); // Same claim cannot start twice.
+      expect((await first.release()).status).toBe(200);
+      clock.mockReturnValue(Date.parse("2026-12-14T06:01:00Z"));
+      const retry = await claim(first.id);
+      expect(retry.status).toBe(201);
+      expect((await first.start(retry.body.data.claimed_at)).status).toBe(201);
+      const second = await buildClaim();
+      const third = await buildClaim();
+      const simultaneous = await Promise.all([second.start(), third.start()]);
+      expect(simultaneous.map((response) => response.status).sort()).toEqual([201, 409]);
+
+      clock.mockReturnValue(Date.parse("2026-12-17T06:00:00Z"));
+      expect((await (await buildClaim()).start()).status).toBe(201); // Thursday has its own quota.
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it("cannot approve a build start when its reservation cannot be written", async () => {
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-14T18:00:00Z"));
+    try {
+      const repair = await buildClaim();
+      await env.DB.prepare(`CREATE TRIGGER test_repair_quota_failure BEFORE INSERT ON task_events
+        WHEN NEW.event = 'repo_change_repair_build_reserved'
+        BEGIN SELECT RAISE(ABORT, 'test quota write failure'); END`).run();
+      expect((await repair.start()).status).toBe(500);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });

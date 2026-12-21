@@ -96,6 +96,13 @@ export function ownerDoorShut(senders, env = source()) {
 /** The brokerage mailbox is known by its domain, so it stays refused elsewhere even while the setting is missing. */
 export const isBrokerageAddress = (address) => /@(?:[a-z0-9-]+\.)*spry\.vc$/i.test(String(address ?? "").trim());
 
+/** A configured mailbox that must also appear on the owner sender list. */
+export function ownerSenderMembershipProblem(name, env = source()) {
+  if (name !== "BOSS_NOTIFY_TO" && name !== "BROKERAGE_MAILBOX") return null;
+  if (settingProblem(name, env) || ownerSenders(env).includes(addressList(env[name])[0])) return null;
+  return "is not one of the addresses in BOSS_EXTRA_OWNER_SENDERS, so mail from it would be refused";
+}
+
 /** Every setting with what is wrong with it (null = right). Names and words only. */
 export function settingsReport(env = source(), names = OWNER_SETTING_NAMES) {
   return names.map((name) => ({ name, problem: settingProblem(name, env) }));

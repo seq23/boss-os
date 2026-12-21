@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   READER_IDS, STATES, addDays, coverageProblems, emailSection, findStrays, judge, judgeReason, mondayOnOrBefore, pauseTargets, shapeProblems,
+  isStuck,
 } from "../src/shared/boss/scorecard/scorecard.mjs";
 import { READERS, d1Sql, spryLabsDomains } from "../scripts/ops/lib/scorecard-readers.mjs";
 import { applyApprovedPauses, pauseOne, runStop } from "../scripts/ops/scorecard-monday.mjs";
@@ -243,6 +244,15 @@ describe("the states", () => {
     expect(judge({ row: ROW, record: zero, reading: R(0, 0), today: "2026-12-01" }).state).toBe("Making version B");
   });
 
+  it("an unmoved handful counted live is judged; the same handful from a saved report, a rate or a running total is not trusted", () => {
+    const flat = [1, 2, 3].map(() => ({ realRaw: 1 }));
+    expect(isStuck({ reader: "d1" }, "real", 1, flat)).toBe(false);
+    expect(isStuck({ reader: "repo-json" }, "real", 1, flat)).toBe(true);
+    expect(isStuck({ reader: "d1", unit: "%" }, "real", 1, flat)).toBe(true);
+    expect(isStuck({ reader: "d1", delta: 56 }, "real", 1, flat)).toBe(true);
+    expect(isStuck({ reader: "d1" }, "real", 13, flat.map(() => ({ realRaw: 13 })))).toBe(true);
+  });
+
   it("a row with a start condition is Too early until it starts, then its clock runs from that day", () => {
     const row = { ...ROW, start: null, startWhen: { label: "posting starts", reader: "d1" } };
     expect(judge({ row, record: null, reading: { ...R(0, 0), started: { raw: null } }, today: "2026-11-02" }).note).toMatch(/until posting starts/);
@@ -277,6 +287,29 @@ describe("the states", () => {
     const ctx: any = { now, fetch, env: { GSC_SERVICE_ACCOUNT_JSON: JSON.stringify({ client_email: "probe@x.iam", private_key: privateKey }) } };
     expect(await READERS.gsc!({ sites: ["x.com"], metric: "clicks", days: 28, pages: ["/a/", "/b/"] }, ctx)).toEqual({ raw: 8, note: undefined });
     expect(bodies.map((b) => b.dimensionFilterGroups[0].filters[0].expression)).toEqual(["/a/", "/b/"]);
+  });
+
+  it("opens a private repo with its own read-only key only after the usual sign-in fails, and says which key is missing", async () => {
+    const params = { files: [{ repo: "r", path: "p", field: "n", deployKey: "R_READ_KEY" }] };
+    const refused = () => { throw new Error("404"); };
+    const seen: unknown[] = [];
+    const readByDeployKey = (a: unknown) => { seen.push(a); return '{"n": 4}'; };
+    await expect(READERS["repo-json"]!(params, { gh: refused, env: { R_READ_KEY: "k" }, readByDeployKey, now: Date.now() })).resolves.toMatchObject({ raw: 4 });
+    expect(seen).toEqual([{ repo: "r", path: "p", key: "k" }]);
+    await READERS["repo-json"]!(params, { gh: () => '{"n": 9}', env: { R_READ_KEY: "k" }, readByDeployKey, now: Date.now() });
+    expect(seen).toHaveLength(1);
+    await expect(READERS["repo-json"]!(params, { gh: refused, env: {}, readByDeployKey, now: Date.now() })).rejects.toThrow(/REPORT_MISSING.*R_READ_KEY/);
+  });
+
+  it("gives the cloud Scorecard every key its rows name, and never the full-power Stripe key", () => {
+    const sc = JSON.stringify(JSON.parse(readFileSync("src/shared/boss/scorecard/manifest.json", "utf8")).rows);
+    const schedule = readFileSync("src/shared/boss/schedule/manifest.json", "utf8");
+    const job = (function find(o: any): any { if (!o || typeof o !== "object") return null; if (o.id === "scorecard" && o.trigger) return o; for (const v of Object.values(o)) { const r = find(v); if (r) return r; } return null; })(JSON.parse(schedule));
+    const named = [...new Set([...sc.matchAll(/"(?:key|deployKey)":"([A-Z][A-Z0-9_]+)"/g)].map((m) => m[1]!))];
+    if (sc.includes('"reader":"gumroad"')) named.push("GUMROAD_ACCESS_TOKEN");
+    expect(named.length).toBeGreaterThan(2);
+    expect(named.filter((k) => !job.trigger.secrets.includes(k))).toEqual([]);
+    expect(job.trigger.secrets.filter((k: string) => /STRIPE/.test(k))).toEqual(["STRIPE_INDUSTRY_GUIDES_READONLY"]);
   });
 
   it("a delta metric needs history before it can be judged, then judges the change", () => {

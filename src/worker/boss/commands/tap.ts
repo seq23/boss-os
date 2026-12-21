@@ -9,6 +9,7 @@
  * An ERRAND's taps (26 Oct 2026): "Yes, keep it" changes nothing; "Cancel it" has Simone cancel
  * with the business in their thread; "Answer Simone" takes her answer to their options in words.
  */
+import { pressForm, type Press } from "../lib/pressForm";
 import type { Context } from "hono";
 import type { Env } from "../env";
 import { approveAndSend, redraft, getCommand, errandTap } from "./run";
@@ -53,10 +54,13 @@ export async function commandTapGet(c: Context<any>, token: string): Promise<Res
     return c.html(page("What should change?", "Say it the way you'd say it to Simone. Nothing is sent; the new version comes back to you first.",
       `<form method="post" action="?do=change"><textarea name="note" required></textarea><br><button type="submit">Change it</button></form>`));
   }
-  const verbs: Record<string, string> = { send: "Sending your email…", retry: "Writing a fresh version…" };
-  if (!verbs[action]) return c.html(page("This link has done its job", "Nothing else to do here."));
-  return c.html(page(verbs[action]!, "One moment.",
-    `<form id="f" method="post" action="?do=${action}"><button type="submit">Tap to confirm</button></form><script>document.getElementById("f").submit();</script>`));
+  const verbs: Record<string, Press> = {
+    send: { title: "Send this email?", line: "It goes exactly as Simone showed it to you.", label: "Send it" },
+    retry: { title: "Want a fresh version?", line: "Nothing is sent. The new version comes back to you first.", label: "Write a fresh version" },
+  };
+  const press = verbs[action];
+  if (!press) return c.html(page("This link has done its job", "Nothing else to do here."));
+  return c.html(page(press.title, press.line, pressForm(action, press.label)));
 }
 
 export async function commandTapPost(c: Context<any>, token: string): Promise<Response> {
