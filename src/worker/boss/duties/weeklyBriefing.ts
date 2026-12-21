@@ -139,7 +139,7 @@ A. Two sections, placed FIRST in \`sections\`, in this order:
   - Write "Sequoia Capital" for the venture firm, never bare "Sequoia": the reader's own first name is Sequoia.
   - No fee, commission, return, price target or projection, hers or anyone's. Never recommend a personal securities trade.
   - so_what: one sentence. sources: the 1-based indexes of the \`sources\` the bullets cite.
-B. A top-level string \`email_block\`: the Monday email's block, under ${EMAIL_BLOCK_MAX_WORDS} words in total, plain text, no table, no link and no list marks. Line one is the headline. Then up to three short lines, the strongest first-line of "What this means for us" among them. Nothing that is not already in the issue above.
+B. A top-level string \`email_block\`: the Monday email's block, under ${EMAIL_BLOCK_MAX_WORDS} words in total, plain text, no table, no link and no list marks. Line one is one complete sentence stating the week's single most important development (who did what, with the number that makes it matter), never a lead-in such as "X, one of our block names" and never a label. Then up to three short lines, the strongest first-line of "What this means for us" among them. Nothing that is not already in the issue above.
 
 Change nothing else in delivers.json. Keep it one valid JSON object, read it back and confirm it parses. If a claim cannot be supported from the files, leave it out and add it to \`gaps\` as { wanted, why }.
 Reply with one line.`;

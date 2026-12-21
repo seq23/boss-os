@@ -707,7 +707,16 @@ export function BriefingRest({ brief }: { brief: any }) {
   return <>{sections.filter((_: any, i: number) => i !== (at >= 0 ? at : 0)).map((sec: any, i: number) => renderSection(sec, i, brief?.insight))}</>;
 }
 
-export function renderSection(sec: any, i: number, insight?: any) {
+/**
+ * `fields` is the Weekly page's optional list of item fields to show as labelled lines (a calendar item's date, an
+ * opportunity's two sides, its risk and next step). The daily Today page passes none and draws exactly what it did.
+ * With it, an item's summary is not said twice: when it is the headline (less its [n] marks), the headline is shown
+ * once and carries the marks.
+ */
+export type ItemField = { key: string; label: string };
+const withoutMarks = (t: string) => t.replace(/\[\d+\]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
+
+export function renderSection(sec: any, i: number, insight?: any, fields?: ItemField[]) {
   return (
     <div key={i} style={{ marginBottom: 12 }}>
       {/*
@@ -737,8 +746,21 @@ export function renderSection(sec: any, i: number, insight?: any) {
         <div>
           {sec.items.map((it: any, j: number) => (
             <div key={j} style={{ marginBottom: 8 }}>
-              <p className="today-3">{typeof it === "string" ? it : it.headline ?? it.title ?? `Item ${j + 1}`}</p>
-              {typeof it === "object" && it.summary && <div className="today-4">{bold(String(it.summary))}</div>}
+              {(() => {
+                const head = typeof it === "string" ? it : it.headline ?? it.title ?? `Item ${j + 1}`;
+                const sum = typeof it === "object" && it.summary ? String(it.summary) : "";
+                const same = !!fields && !!sum && withoutMarks(sum) === withoutMarks(String(head));
+                const marks = same ? (sum.match(/\[\d+\]/g) ?? []).filter((m) => !String(head).includes(m)).join("") : "";
+                return (
+                  <>
+                    <p className="today-3">{head}{marks ? <> {cited(marks, j)}</> : null}</p>
+                    {sum && !same && <div className="today-4">{bold(sum)}</div>}
+                    {fields && typeof it === "object" && fields.filter((f) => it[f.key] != null && String(it[f.key]).trim()).map((f) => (
+                      <p key={f.key} className="today-4 brief-field"><strong>{f.label}</strong> — {bold(String(it[f.key]))}</p>
+                    ))}
+                  </>
+                );
+              })()}
               {/*
                 * THE DATA BLOCK. The file's headlines each carry the numbers that make them a story
                 * — "First-half revenue $140.6 million, +1,252% [2]" — set apart from the prose so

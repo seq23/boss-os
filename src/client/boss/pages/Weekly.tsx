@@ -10,10 +10,23 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
-import { renderSection } from "./Today";
+import { renderSection as drawSection, type ItemField } from "./Today";
 
 const DUTY_ID = "duty_exec_weekly";
 const FOOTER = "Internal research, not an offer or a recommendation. Do not forward.";
+/** The item fields the weekly's parts carry beyond headline and summary, in the order a reader needs them. Said in plain words. */
+export const WEEKLY_ITEM_FIELDS: ItemField[] = [
+  { key: "date", label: "Date" },
+  { key: "open_date", label: "Opens" },
+  { key: "close_date", label: "Closes" },
+  { key: "seller_angle", label: "Seller's side" },
+  { key: "buyer_angle", label: "Buyer's side" },
+  { key: "execution_risk", label: "Risk" },
+  { key: "action", label: "Next step" },
+  { key: "what_would_make_it_matter", label: "What would make it matter" },
+  { key: "watch_next", label: "Watch next" },
+];
+export const renderSection = (sec: any, i: number) => drawSection(sec, i, undefined, WEEKLY_ITEM_FIELDS);
 const TOP_KEYS = ["since_last_issue", "what_this_means_for_you"];
 
 type Issue = {
