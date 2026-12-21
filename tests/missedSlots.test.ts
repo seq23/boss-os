@@ -1,6 +1,8 @@
-import { mkdtempSync, readFileSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — plain .mjs ops script, no types
 import { missedToday, morningRunDue, runMorning, staleDaily } from "../scripts/ops/missed-slots.mjs";
@@ -78,6 +80,30 @@ describe("monthly jobs and jobs with no log are never caught up or called stale"
 describe("the morning catch-up inside the one catch-up job", () => {
   const ct = (hhmm: string) => Date.parse(`2026-12-14T${hhmm}:00-06:00`);
   const fresh = () => path.join(mkdtempSync(path.join(tmpdir(), "catchup-")), "done");
+
+  it("runs morning recovery on a 06:29 wake before pending work carries it past the cutoff", () => {
+    const home = mkdtempSync(path.join(tmpdir(), "catchup-wake-"));
+    try {
+      mkdirSync(path.join(home, "Library", "LaunchAgents"), { recursive: true });
+      const pending = path.join(home, "mac-window");
+      writeFileSync(pending, "#!/bin/sh\ntouch pending-finished\necho 'pending work finished'\n", { mode: 0o700 });
+      writeFileSync(path.join(home, "npm"), "#!/bin/sh\necho 'morning worker started'\n", { mode: 0o700 });
+      const clock = `import { existsSync } from "node:fs";
+        Date.now = () => existsSync("pending-finished") ? ${ct("06:31")} : ${ct("06:29")};`;
+      const script = fileURLToPath(new URL("../scripts/ops/missed-slots.mjs", import.meta.url));
+      const output = execFileSync(process.execPath, ["--import", `data:text/javascript,${encodeURIComponent(clock)}`, script], {
+        cwd: home,
+        env: { ...process.env, HOME: home, MAC_WINDOW_BIN: pending, PATH: `${home}:${process.env.PATH}` },
+        encoding: "utf8",
+      });
+      const lines = output.trim().split("\n");
+      expect(lines).toContain("pending work finished");
+      expect(lines).toContain("morning worker started");
+      expect(lines.indexOf("morning worker started")).toBeLessThan(lines.indexOf("pending work finished"));
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
 
   it("is due before the email and from 10:00, never just before the email or while the Mac rests", () => {
     for (const m of [360, 365, 374, 389]) expect(morningRunDue(m, false), String(m)).toBe(true);
