@@ -112,9 +112,12 @@ export function carriedStart(day: string, ...texts: unknown[]): string | null {
 }
 
 /** Pure: fold the kept mornings (oldest first) into one record per item id. */
-export function foldMornings(mornings: { day: string; decide: any[]; still: any[] }[]): Map<string, Raw> {
+export function foldMornings(mornings: { day: string; decide: any[]; still: any[]; settled?: any[] }[]): Map<string, Raw> {
   const out = new Map<string, Raw>();
   for (const m of [...mornings].sort((a, b) => a.day.localeCompare(b.day))) {
+    // Settled that morning: every earlier copy is over. If it goes wrong again, a later morning's card starts afresh.
+    const over = new Set((m.settled ?? []).map((t) => cleanTitle(String(t))));
+    if (over.size) for (const [id, r] of out) if (over.has(r.title)) out.delete(id);
     for (const d of m.decide ?? []) {
       if (!d?.id || !d?.title) continue;
       const r = out.get(d.id);
@@ -141,7 +144,7 @@ export async function waitingOnYou(env: Env, today: string, opts: { includeSnooz
   const db = env.DB;
   const since = new Date(Date.parse(`${today}T12:00:00Z`) - CARRY_DAYS * 86_400_000).toISOString().slice(0, 10);
   const [mornR, disR, snzR, lpR, errR, tplR, quietR, aprR, tskR] = await db.batch([
-    db.prepare(`SELECT day, json_extract(payload, '$.decide') AS decide, json_extract(payload, '$.still_yours') AS still FROM morning_digests WHERE day >= ? ORDER BY day ASC`).bind(since),
+    db.prepare(`SELECT day, json_extract(payload, '$.decide') AS decide, json_extract(payload, '$.still_yours') AS still, json_extract(payload, '$.settled') AS settled FROM morning_digests WHERE day >= ? ORDER BY day ASC`).bind(since),
     db.prepare(`SELECT item_id FROM decide_dismissed`),
     db.prepare(`SELECT item_key FROM today_ticks WHERE day_id = ? AND item_key LIKE 'notnow:%'`).bind(today),
     db.prepare(`SELECT EXISTS(SELECT 1 FROM quiet_people q WHERE q.address = lower(trim(lp_reply_drafts.address))) AS quiet, id, address, name, status, decision, draft_id, draft_message_id, draft_body, tap_token, thread_id, reply_from, first_seen, last_reply_at FROM lp_reply_drafts`),
@@ -157,8 +160,8 @@ export async function waitingOnYou(env: Env, today: string, opts: { includeSnooz
     pending: new Set(((aprR?.results ?? []) as { id: string }[]).map((r) => r.id)),
     waiting: new Set(((tskR?.results ?? []) as { id: string }[]).map((r) => r.id)),
   };
-  const mornings = ((mornR?.results ?? []) as { day: string; decide: string | null; still: string | null }[])
-    .map((r) => ({ day: r.day, decide: json<any[]>(r.decide, []), still: json<any[]>(r.still, []) }));
+  const mornings = ((mornR?.results ?? []) as { day: string; decide: string | null; still: string | null; settled: string | null }[])
+    .map((r) => ({ day: r.day, decide: json<any[]>(r.decide, []), still: json<any[]>(r.still, []), settled: json<any[]>(r.settled, []) }));
   const latest = mornings.length ? mornings[mornings.length - 1]!.day : null;
   const dismissed = new Set(((disR?.results ?? []) as { item_id: string }[]).map((r) => r.item_id));
   const snoozed = new Set(((snzR?.results ?? []) as { item_key: string }[]).map((r) => r.item_key.slice("notnow:".length)));

@@ -499,6 +499,9 @@ const MAILBOX_NAMES = { spry: "the spry.vc mailbox", personal: "her personal Gma
  * it has expired is hers to decide, named once per domain, looked for over the whole 14 days, never a receipt. Pure.
  */
 export const isLapsed = (m) => m?.kind === "renewal" && /\b(?:has |have )?(?:expired|lapsed)\b/i.test(`${m.subject ?? ""} ${m.detail ?? ""}`) && !/\bexpires\b/i.test(String(m.detail ?? ""));
+/** levels.time-2-read.com is part of time-2-read.com: it has no renewal of its own, and the registry answers 404 for it. */
+export const isSubdomain = (d) => String(d).split(".").length > 2;
+
 /** Addresses she moved an app off and let go (`moved_to` in the domains map): never raised, never asked about (her words 21 Dec 2026). */
 export const LET_GO = new Set(JSON.parse(fs.readFileSync(new URL("../../src/shared/boss/maps/domains.json", import.meta.url), "utf8")).rows.filter((d) => d.moved_to).map((d) => d.domain));
 export const isLetGo = (domain) => { const d = String(domain ?? "").toLowerCase(); return [...LET_GO].some((x) => d === x || d.endsWith(`.${x}`)); };
@@ -759,7 +762,7 @@ async function main() {
   for (const d of [...new Set([...senderDomains, "theindustryguides.com"])]) readings.push(await readDkim(d));
 
   const domains = [...new Set([...GRID.flatMap((p) => p.domains ?? []), ...senderDomains])].sort();
-  readings.push(...(await readRenewals(domains.filter((d) => !isLetGo(d)), now)));
+  readings.push(...(await readRenewals(domains.filter((d) => !isLetGo(d) && !isSubdomain(d)), now)));
   const mail = await readToniMail(BILLING_MAIL, prev.mail, now);
   const owners = {};
   for (const box of mail) {

@@ -42,5 +42,6 @@ export function isLapsed(m: any): boolean;
 export function lapsedReadings(notices: any[]): any[];
 export function settledTitles(states?: Record<string, string>): string[];
 export const LET_GO: Set<string>;
+export function isSubdomain(d: string): boolean;
 export function isLetGo(domain: unknown): boolean;
 export function aboutLetGo(m: any): boolean;

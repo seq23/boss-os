@@ -1639,6 +1639,8 @@ export function buildDay(data, now = Date.now()) {
     // `key` rides here too: a thin line is still a reminder about that person (lp/reminders.ts counts it).
     // The whole preview rides along, so its screen shows what the email said (18 Nov 2026: "Open ›" opened nothing).
     still_yours: stillYours.map((d) => ({ id: d.id, key: d.key ?? null, title: d.title, line: d.thin, body: stillPreview(d), screen: d.screen })),
+    // What its own check says is fine again, so Today and World drop it too (today/waiting.ts).
+    settled: [...settled],
     drops,
     catchups: catchCards.map(({ id, title, body, details, draft, buttons, screen }) => ({ id, title, body: body ?? "", details: details ?? [], draft: draft ?? null, buttons, screen })),
     briefing: raw ? { for_day: data.briefing.for_day, top: raw.map((l) => proseText(proseRuns(l)).replace(/⁣/g, "")) } : null,
