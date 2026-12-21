@@ -48,7 +48,7 @@ describe("p-n-p c5/e9 briefs must measure markup, not formatting or disclosure t
 
 describe("Search Console freshness follows the approved weekly collector", () => {
   const weeklyDomains = [
-    "heygetonmylevel.com",
+    "levels.time-2-read.com",
     "weddingplannerfree.com",
     "weddingbudgetspreadsheet.com",
     "weddingseatingchartmaker.com",

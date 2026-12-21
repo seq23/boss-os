@@ -43,6 +43,7 @@
  *   npm run risk:watch -- --dry     # read and print; no pause, no email, state not saved
  */
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import { GRID } from "../../src/shared/boss/grid.mjs";
 import {
   bossApi, loadState, readNothingStop, saveState, sendAs, toMorning, fixJob,
@@ -498,9 +499,14 @@ const MAILBOX_NAMES = { spry: "the spry.vc mailbox", personal: "her personal Gma
  * it has expired is hers to decide, named once per domain, looked for over the whole 14 days, never a receipt. Pure.
  */
 export const isLapsed = (m) => m?.kind === "renewal" && /\b(?:has |have )?(?:expired|lapsed)\b/i.test(`${m.subject ?? ""} ${m.detail ?? ""}`) && !/\bexpires\b/i.test(String(m.detail ?? ""));
+/** Addresses she moved an app off and let go (`moved_to` in the domains map): never raised, never asked about (her words 21 Dec 2026). */
+export const LET_GO = new Set(JSON.parse(fs.readFileSync(new URL("../../src/shared/boss/maps/domains.json", import.meta.url), "utf8")).rows.filter((d) => d.moved_to).map((d) => d.domain));
+export const isLetGo = (domain) => { const d = String(domain ?? "").toLowerCase(); return [...LET_GO].some((x) => d === x || d.endsWith(`.${x}`)); };
+/** A notice about an address she let go, from any registrar. */
+export const aboutLetGo = (m) => [...LET_GO].some((x) => `${m?.subject ?? ""} ${m?.detail ?? ""}`.toLowerCase().includes(x));
 export function lapsedReadings(notices) {
   const by = new Map();
-  for (const m of (notices ?? []).filter(isLapsed)) {
+  for (const m of (notices ?? []).filter((m) => isLapsed(m) && !aboutLetGo(m))) {
     const thing = /\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/i.exec(String(m.detail ?? ""))?.[1]?.toLowerCase() ?? null;
     const id = thing ?? String(m.from_domain ?? "unknown").toLowerCase();
     const prev = by.get(id);
@@ -605,6 +611,7 @@ export function urgentEmail(urgent) {
 export function settledTitles(states = {}) {
   const ok = (k) => states?.[k] === "ok";
   return [
+    ...[...LET_GO].flatMap((d) => [`Renew ${d}?`, `${d} has expired`]),
     ...(ok("cloudflare-overage") ? ["Cloudflare is heading past your $10 this month"] : []),
     ...(ok("cloudflare-usage") ? ["Cloudflare use is near what the plan includes"] : []),
     ...(ok("github") ? ["GitHub will charge for this month's use"] : []),
@@ -752,7 +759,7 @@ async function main() {
   for (const d of [...new Set([...senderDomains, "theindustryguides.com"])]) readings.push(await readDkim(d));
 
   const domains = [...new Set([...GRID.flatMap((p) => p.domains ?? []), ...senderDomains])].sort();
-  readings.push(...(await readRenewals(domains, now)));
+  readings.push(...(await readRenewals(domains.filter((d) => !isLetGo(d)), now)));
   const mail = await readToniMail(BILLING_MAIL, prev.mail, now);
   const owners = {};
   for (const box of mail) {

@@ -44,7 +44,7 @@ const REQUIRED_DOMAINS = [
   "howweknowdeep.com", "porchandparty901.com", "virtualagency-os.com", "horselegalguide.com", "hicksconsulting.org",
   "billionairehighperformancecoach.com",
   // 1 Nov 2026: heygetonmylevel is IN search work; the two wave-3 client sites are audited (never shown).
-  "heygetonmylevel.com", "detoxdenver.org", "cynthiabrowndds.com",
+  "levels.time-2-read.com", "detoxdenver.org", "cynthiabrowndds.com",
   // 6 Nov 2026: KeepMyProof (a Spry Labs app, live since 1 Nov; SEO/AEO/GEO first priority) runs the loop.
   "keepmyproof.com",
 ];
@@ -97,11 +97,11 @@ describe("every grid repo site has a coverage manifest", () => {
   it("lists every site she named, none excluded, never anything West Peek", () => {
     const domains = sites.grid_repos.map((s: any) => s.domain);
     for (const d of REQUIRED_DOMAINS) expect(domains, `${d} is missing from sites.json`).toContain(d);
-    // heygetonmylevel.com is IN search work since 1 Nov 2026 (reverses the 25 Oct exclusion): audited
+    // levels.time-2-read.com is IN search work since 1 Nov 2026 (reverses the 25 Oct exclusion): audited
     // against its own repo, on the growth loop's wave 2, and named as excluded nowhere.
-    const hey = sites.grid_repos.find((s: any) => s.domain === "heygetonmylevel.com");
+    const hey = sites.grid_repos.find((s: any) => s.domain === "levels.time-2-read.com");
     expect(hey).toMatchObject({ repo: "heygetonmylevel", category: "side_business", entity_parent: "spry-labs", search_loop: { wave: 2 } });
-    expect(sites.excluded.map((e: any) => e.domain)).not.toContain("heygetonmylevel.com");
+    expect(sites.excluded.map((e: any) => e.domain)).not.toContain("levels.time-2-read.com");
     for (const d of domains) expect(d).not.toMatch(/westpeek|joinwestpeek/i);
     expect(new Set(domains).size).toBe(domains.length);
   });
@@ -811,8 +811,8 @@ describe("known limits and one page counted once (25 Oct 2026)", () => {
     expect(workQueue(briefs)).toMatchObject({ total: 6, workable: 4 });
   });
 
-  it("heygetonmylevel.com's a9 is a dated known limit, like time-2-read.com's on the same Lovable host (7 Nov 2026)", () => {
-    const site = sites.grid_repos.find((s: any) => s.domain === "heygetonmylevel.com");
+  it("levels.time-2-read.com's a9 is a dated known limit, like time-2-read.com's on the same Lovable host (7 Nov 2026)", () => {
+    const site = sites.grid_repos.find((s: any) => s.domain === "levels.time-2-read.com");
     const a9 = site.known_limits.find((k: any) => k.item === "a9");
     expect(a9.review_after).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const results = [{ id: "a9", status: "fail", detail: "200 on a made-up path" }];
@@ -1291,7 +1291,7 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     const loop = sites.grid_repos.filter((s: any) => s.search_loop).map((s: any) => s.domain).sort();
     expect(loop).toEqual([
       "aplayermode.com", "approvalprep.com", "billionairehighperformancecoach.com", "cynthiabrowndds.com", "dentistryguides.com", "detoxdenver.org",
-      "heygetonmylevel.com", "hicksconsulting.org", "hormonesivhair.com", "horselegalguide.com", "keepmyproof.com", "memphisseniorcarehomes.com", "neuroevalguides.com", "peacebestillapp.com",
+      "hicksconsulting.org", "hormonesivhair.com", "horselegalguide.com", "keepmyproof.com", "levels.time-2-read.com", "memphisseniorcarehomes.com", "neuroevalguides.com", "peacebestillapp.com",
       "porchandparty901.com", "theaccidentguides.com", "theindustryguides.com", "time-2-read.com", "uscisexam.com",
       "virtualagency-os.com", "weddingbudgetspreadsheet.com", "weddingplannerfree.com", "weddingseatingchartmaker.com", "weddingtimelinetemplate.com", "wekeepyouspry.com",
     ]);

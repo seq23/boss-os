@@ -922,7 +922,7 @@ export const FORBIDDEN_SENDER_DOMAINS = ["westpeek.ventures", "spry.vc", "sequoi
  * Never an outreach business, sender or domain (owner, 9 Oct 2026: heygetonmylevel.com is a free
  * bonus for Time2Read subscribers, not a product sold on its own: "skip this for outreach").
  */
-export const NEVER_OUTREACH_DOMAINS = ["heygetonmylevel.com"] as const;
+export const NEVER_OUTREACH_DOMAINS = ["heygetonmylevel.com", "levels.time-2-read.com"] as const;
 
 /** West Peek's Google Workspace. Outreach never impersonates, sends from or administers it. */
 export const WEST_PEEK_WORKSPACE_DOMAINS = ["westpeek.ventures"] as const;

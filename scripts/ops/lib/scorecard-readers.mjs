@@ -86,7 +86,7 @@ export async function googleAccess(ctx, scope, sub = null) {
 
 /** The Spry Labs sites, from the one list (src/shared/boss/searchReadiness/sites.json), never retyped here. */
 export function spryLabsDomains(sitesJson) {
-  return (sitesJson.grid_repos ?? []).filter((s) => s.entity_parent === "spry-labs" && s.category !== "client" && !/^(time-2-read|heygetonmylevel)\.com$/.test(s.domain)).map((s) => s.domain);
+  return (sitesJson.grid_repos ?? []).filter((s) => s.entity_parent === "spry-labs" && s.category !== "client" && !/^(?:levels\.)?time-2-read\.com$/.test(s.domain)).map((s) => s.domain);
 }
 
 async function gsc(params, ctx) {

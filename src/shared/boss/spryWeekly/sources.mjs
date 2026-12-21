@@ -10,7 +10,8 @@ export const SPRY_WEEKLY_SOURCES = {
   "schema": "spry-weekly-summary-v1",
   "owner": "seq23",
   "parked_hosts": [
-    "heygetonmylevel.com"
+    "heygetonmylevel.com",
+    "levels.time-2-read.com"
   ],
   /*
    * THE SEARCH LOOP LINE (owner, 1 Nov 2026: the search growth loop on every selling site). One plain

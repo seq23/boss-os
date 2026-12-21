@@ -427,8 +427,9 @@
       "mail_words": "No mail.",
       "site": "heygetonmylevel",
       "tier": "keep",
-      "tier_why": "Serves heygetonmylevel.",
-      "note": "DNS at Squarespace (Google Domains servers); it points at Lovable.",
+      "tier_why": "Left behind: she moved the app to levels.time-2-read.com and let this address go (her words 21 Dec 2026).",
+      "moved_to": "levels.time-2-read.com",
+      "note": "Expired 11 Dec 2026 on purpose. Never ask her to renew it.",
       "expires": "2026-12-11"
     },
     {
