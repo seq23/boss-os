@@ -18,6 +18,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BUSINESS_MAP } from "../../src/shared/boss/businessMap.mjs";
+import { readWithTopics, withTopicBrains } from "../../src/shared/boss/brains/brain.mjs";
 import { growthHomes, growthSection, parseRoster, rulingsFor } from "../../src/shared/boss/growth/roster.mjs";
 import { ACCOUNTS_PLAN } from "../../src/shared/boss/growth/accountsPlan.mjs";
 import { lockState } from "../../src/shared/boss/growth/channelLock.mjs";
@@ -30,11 +31,17 @@ const RULINGS_MAX = 12000;
 /** The entry for `key` in the brains `read(slug)` returns → { entry, home, md }. */
 export function findPlaybook(key, read, map = BUSINESS_MAP) {
   for (const [slug] of growthHomes(map)) {
-    const md = read(slug);
-    if (md == null) throw stop(3, "BRAIN_UNREAD", `could not read the ${slug} brain`);
-    const body = growthSection(slug, md);
-    const entry = body ? parseRoster(body, slug, map).find((e) => e.key === key) : null;
-    if (entry) return { entry, home: slug, md };
+    const matches = [];
+    for (const home of withTopicBrains([slug])) {
+      const md = read(home);
+      if (md == null) throw stop(3, "BRAIN_UNREAD", `could not read the ${home} brain`);
+      const body = growthSection(slug, md);
+      for (const entry of parseRoster(body, slug, map)) {
+        if (entry.key === key) matches.push({ entry, home, md });
+      }
+    }
+    if (matches.length > 1) throw stop(2, "DUPLICATE_PLAYBOOK", `more than one playbook entry has "- key: ${key}" in the ${slug} brain and its topics`);
+    if (matches.length === 1) return matches[0];
   }
   throw stop(2, "NOT_ON_ROSTER", `no playbook entry has "- key: ${key}"`);
 }
@@ -120,7 +127,7 @@ async function api(passcode) {
   if (!u.ok) throw stop(3, "BRAIN_UNREAD", `Boss OS refused the passcode (${u.status})`);
   const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
   const cache = new Map();
-  for (const [slug] of growthHomes()) {
+  for (const slug of withTopicBrains([...growthHomes().keys()])) {
     const g = await fetch(`${ORIGIN}/api/boss/brains/${slug}`, { headers: { cookie } });
     cache.set(slug, g.ok ? (await g.json()).data.body_md : null);
   }
@@ -139,7 +146,8 @@ async function main() {
   const { entry, home, md } = findPlaybook(key, conn.read);
   if (lockState(entry).locked && !args.includes("--again")) { console.log(`channels-init: ALREADY_LOCKED ${entry.label}: its channels are locked; they change only on data or her override (--again re-picks)`); return; }
   const { readAnyModel } = await import("./lib/any-model.mjs");
-  const pick = await pickChannels({ entry, md, read: conn.read, ask: (input) => readAnyModel(input, process.env) });
+  const read = (slug) => readWithTopics(slug, conn.read);
+  const pick = await pickChannels({ entry, md: read(entry.home), read, ask: (input) => readAnyModel(input, process.env) });
   const day = new Date().toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
   const line = lockedLine(pick, day, entry);
   const d = againstNow(entry, pick);
