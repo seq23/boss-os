@@ -2,7 +2,6 @@ import { BROKERAGE as BROKERAGE_MAILBOX } from "../helpers/ownerSettings";
 import { env } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
-import { OUTREACH_MAILBOX } from "../../src/worker/boss/outreach/catalog";
 import { claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
 import { connectSimoneGoogle, disconnectSimoneGoogle, enableSickDay, simoneAccountGate, simoneAccounts, startSimoneGoogle } from "../../src/worker/boss/agents/simoneAccounts";
@@ -102,10 +101,10 @@ it("binds OAuth consent to one owner session and gates every Google service befo
 });
 
 it("refuses legacy Google calls after an owner switches them off and refuses the generic settings back door", async () => {
-  await apiJson("/api/simone/accounts/switch", { method: "POST", body: { address: OUTREACH_MAILBOX, enabled: false } });
-  await fileSimoneMessage(env, { source: "boss_page", subject: "Fixture", body: "Find a date in my mail." });
+  await apiJson("/api/simone/accounts/switch", { method: "POST", body: { address: DEFAULT_MAILBOX, enabled: false } });
+  await fileSimoneMessage(env, { source: "boss_page", subject: "Fixture", body: "Find a date in my files." });
   const call = (await claimSimone(env))!;
-  expect(await simoneTool(env, { ...call, tool: "search_workspace_mail", task: "subject:review" }))
+  expect(await simoneTool(env, { ...call, tool: "search_workspace_drive", task: JSON.stringify({ title: "review" }) }))
     .toEqual({ ok: false, code: "GOOGLE_ACCOUNT_OFF" });
   expect(await apiJson("/api/system/settings/simone_google:until:fixture", { method: "PUT", body: { value: "9999999999999" } }))
     .toMatchObject({ status: 400 });
@@ -219,7 +218,8 @@ it("by default her West Peek calendar and Drive are on, and only its mail waits 
   }
   await expect(simoneAccountGate(env, DEFAULT_MAILBOX, "mail")).resolves.toBeNull();
   await expect(simoneAccountGate(env, BROKERAGE_MAILBOX, "mail")).resolves.toBeNull();
-  await expect(simoneAccountGate(env, OUTREACH_MAILBOX, "mail")).resolves.toEqual({ source: "delegation" });
+  // The deleted Time-2-Read mailbox is no longer a Workspace mailbox she can switch on (her words 21 Dec 2026).
+  await expect(simoneAccountGate(env, "st@time-2-read.com", "mail")).resolves.toBeNull();
   const rows = await simoneAccounts(env);
   expect(rows.find(({ address }) => address === DEFAULT_MAILBOX)).toMatchObject({ enabled: true, restricted: "mail", until: null });
   expect(rows.find(({ address }) => address === BROKERAGE_MAILBOX)).toMatchObject({ enabled: false, restricted: "all" });

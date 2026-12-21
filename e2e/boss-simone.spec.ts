@@ -64,7 +64,7 @@ test("Simone replies in both message boxes at 390 px", async ({ page }, info) =>
   );
   const box = page.getByTestId("employee-message-simone");
   await sendAndRead(box, "/api/boss/simone/message", "simone-page-390.png");
-  const account = page.getByRole("switch", { name: /time-2-read/ });
+  const account = page.getByRole("switch", { name: /westpeek/ });
   await expect(account).toHaveAttribute("aria-checked", "true");
   await account.click();
   await expect(account).toHaveAttribute("aria-checked", "false");

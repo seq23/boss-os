@@ -11,8 +11,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { setCommandFetch } from "../../src/worker/boss/commands/google";
 import { runInvitations, setInviteModel } from "../../src/worker/boss/invitations/run";
-import { enableSickDay, switchSimoneAccount } from "../../src/worker/boss/agents/simoneAccounts";
-import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
+import { connectSimoneGoogle, enableSickDay, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../../src/worker/boss/agents/simoneAccounts";
+import { BRAND_MAILBOXES, DEFAULT_MAILBOX, WORKSPACE_MAILBOXES } from "../../src/shared/boss/commands/parse.mjs";
+import { stubFetch } from "./helpers";
 import { addDays, centralDay, inviteInboxes } from "../../src/shared/boss/invitations/invitations.mjs";
 import { HOME_TZ, instantAt } from "../../src/shared/boss/ownerTime.mjs";
 
@@ -60,13 +61,29 @@ const MESSAGES: Record<string, any> = {
 };
 
 /** A fake Google. Every request is recorded, method and URL, with its body. */
-function fakeGoogle(opts: { failGmail?: boolean; gmailFail?: () => Response | null; failMessage?: string } = {}) {
-  const calls: { method: string; url: string; body: string }[] = [];
+function fakeGoogle(opts: { failGmail?: boolean; gmailFail?: () => Response | null; failMessage?: string; refresh?: (refreshToken: string) => Response | null } = {}) {
+  const calls: { method: string; url: string; body: string; auth: string }[] = [];
   const f = (async (input: any, init?: any) => {
     const url = String(input?.url ?? input);
     const method = String(init?.method ?? "GET").toUpperCase();
-    calls.push({ method, url, body: typeof init?.body === "string" ? init.body : "" });
-    if (url.includes("oauth2.googleapis.com/token")) return Response.json({ access_token: "t" });
+    const auth = new Headers(init?.headers).get("authorization") ?? "";
+    calls.push({ method, url, body: typeof init?.body === "string" ? init.body : String(init?.body ?? ""), auth });
+    if (url.includes("oauth2.googleapis.com/token")) {
+      const form = new URLSearchParams(String(init?.body ?? ""));
+      // An account she connected herself: its refresh token buys an access token of its own.
+      if (form.get("grant_type") === "refresh_token") {
+        return opts.refresh?.(form.get("refresh_token")!) ?? Response.json({ access_token: `oauth-access-${form.get("refresh_token")}` });
+      }
+      return Response.json({ access_token: "t" });
+    }
+    if (auth.startsWith("Bearer oauth-access-") && url.includes("gmail.googleapis.com")) {
+      const who = auth.slice("Bearer oauth-access-".length);
+      if (/\/messages\?/.test(url)) return Response.json({ messages: [{ id: `p-${who}` }] });
+      if (url.endsWith(`/messages/p-${who}`) || url.includes(`/messages/p-${who}?`)) {
+        return Response.json(msg(`p-${who}`, { From: `Casey ${who} <casey.${who}@example.com>`, Subject: "Come to my birthday", "Message-ID": `<p-${who}@example.com>` }, [text("Would you come to my birthday on November 21 at 7pm?")]));
+      }
+      return new Response("unexpected", { status: 599 });
+    }
     if (url.includes("/calendar/v3/") && method === "GET" && url.includes("iCalUID")) {
       return Response.json({ items: [{ id: "ev1", attendees: [{ email: HER, self: true, responseStatus: "needsAction" }] }] });
     }
@@ -193,7 +210,7 @@ describe("the morning pass", () => {
     const g = fakeGoogle({ failGmail: true }); setCommandFetch(g.f);
     await expect(runInvitations(env as any, NOW, g.f)).rejects.toThrow(/NAMED STOP \[INVITES_MAILBOX_UNREAD\].*OUTPUT \d+ invitations/);
     const s = await section();
-    expect(s.lines.join(" ")).toMatch(/could not read 3 places for invitations/);
+    expect(s.lines.join(" ")).toMatch(/could not read 2 places for invitations/);
   });
 
   /*
@@ -397,5 +414,143 @@ describe("an ask counts only when its morning email went (13 Nov 2026: the 10 No
     const tue = NOW + DAY; Date.now = () => tue;
     await runInvitations(env as any, tue, g.f);
     expect((await shownTitles()).some((t: string) => /Founders/.test(t))).toBe(false);
+  });
+});
+
+/*
+ * HER CONNECTED GOOGLE ACCOUNTS (her yes 21 Dec 2026: "its more important for her to have cryptoclearr@ and
+ * seq.taylor@ along with the ones she already has"; "st@time-2-read is gone i took it away"). Invented
+ * addresses only; the real ones are never written in this public repo.
+ */
+describe("her connected Google accounts (21 Dec 2026)", () => {
+  const ONE = "invented.one@gmail.com";
+  const TWO = "invented.two@gmail.com";
+  const DELETED = "st@time-2-read.com";
+  const subs = (calls: { url: string; body: string }[]) => calls.filter((c) => c.url.includes("oauth2.googleapis.com/token"))
+    .map((c) => new URLSearchParams(c.body).get("assertion")?.split(".")[1]).filter(Boolean)
+    .map((part) => { const b = part!.replace(/-/g, "+").replace(/_/g, "/"); return JSON.parse(atob(b + "===".slice((b.length + 3) % 4))).sub as string; });
+  const refreshes = (calls: { url: string; body: string }[], who?: string) => calls.filter((c) => c.url.includes("oauth2.googleapis.com/token") &&
+    c.body.includes("grant_type=refresh_token") && (!who || c.body.includes(`refresh_token=${who}`)));
+  const oauthCalls = (calls: { auth: string; method: string; url: string }[]) => calls.filter((c) => c.auth.startsWith("Bearer oauth-access-"));
+  const configured = () => Object.assign(env as any, {
+    BOSS_SIMONE_GOOGLE_CLIENT_ID: "fixture-client", BOSS_SIMONE_GOOGLE_CLIENT_SECRET: "fixture-secret", BOSS_OS_SECRET_HANDOFF_KEY: btoa("0123456789abcdef0123456789abcdef"),
+  });
+  /** The real connect flow, as the page runs it; Google answers like a consumer account that allowed all three reads. */
+  async function connect(address: string, refresh: string, emailVerified = true) {
+    configured();
+    const url = new URL(await startSimoneGoogle(env as any, `session-${refresh}`));
+    const restore = stubFetch(async (req) => {
+      const u = new URL(req.url);
+      if (u.pathname === "/token") return Response.json({ access_token: "a", refresh_token: refresh, scope: url.searchParams.get("scope") });
+      if (u.pathname === "/v1/userinfo") return Response.json({ email_verified: emailVerified, email: address });
+      return new Response("unexpected", { status: 599 });
+    });
+    try { await connectSimoneGoogle(env as any, `session-${refresh}`, url.searchParams.get("state")!, "code"); } finally { restore(); }
+    return url;
+  }
+  afterEach(async () => {
+    await env.DB.prepare(`DELETE FROM settings WHERE key LIKE 'simone_google:account:%' AND json_valid(value) AND json_type(value, '$.tokenRef') = 'text'`).run();
+    delete (env as any).BOSS_SIMONE_GOOGLE_CLIENT_ID; delete (env as any).BOSS_SIMONE_GOOGLE_CLIENT_SECRET; delete (env as any).BOSS_OS_SECRET_HANDOFF_KEY;
+  });
+  const fixJobs = async () => (await env.DB.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE title LIKE 'Invitations: an inbox could not be read%'`).first<any>())!.n;
+
+  it("the deleted mailbox is in no list, and a plain morning never signs in to it", async () => {
+    expect(BRAND_MAILBOXES).toEqual([]);
+    expect(WORKSPACE_MAILBOXES).toEqual([DEFAULT_MAILBOX]);
+    expect(inviteInboxes().map((b) => b.address)).not.toContain(DELETED);
+    const g = fakeGoogle(); setCommandFetch(g.f);
+    const r = await runInvitations(env as any, NOW, g.f);
+    expect(r.unread).toEqual([]);
+    expect([...new Set(subs(g.calls))].sort()).toEqual(inviteInboxes().map((b) => b.address).sort());
+    expect(g.calls.some((c) => /time-2-read/i.test(decodeURIComponent(c.url)) || /time-2-read/i.test(c.body))).toBe(false);
+  });
+
+  it("the connect flow takes a consumer Gmail account with the three read-only scopes and nothing wider", async () => {
+    const url = await connect(ONE, "one");
+    const scopes = url.searchParams.get("scope")!.split(" ").filter((x) => x.startsWith("https://"));
+    expect(scopes.sort()).toEqual(["calendar.readonly", "drive.readonly", "gmail.readonly"].map((x) => `https://www.googleapis.com/auth/${x}`).sort());
+    expect(url.searchParams.get("access_type")).toBe("offline");
+    expect((await simoneAccounts(env as any)).find((a) => a.address === ONE)).toMatchObject({ enabled: true, canDisconnect: true });
+    // Google not vouching for the address is refused, never guessed.
+    await expect(connect(TWO, "two", false)).rejects.toThrow(/did not confirm the account address/);
+  });
+
+  it("every connected account is read, labelled your personal Gmail, read-only, and a Yes on its card sends nothing", async () => {
+    await connect(ONE, "one"); await connect(TWO, "two");
+    const g = fakeGoogle(); setCommandFetch(g.f);
+    const r = await runInvitations(env as any, NOW, g.f);
+    expect(r.unread).toEqual([]);
+    expect(r.read[ONE]).toBe(1); expect(r.read[TWO]).toBe(1);
+    expect(r.output).toBe("OUTPUT 5 invitations");
+    // Read-only by construction: only GETs on Gmail went out under their tokens, never a calendar, never a send.
+    const used = oauthCalls(g.calls);
+    expect(used.length).toBeGreaterThan(0);
+    expect(used.filter((c) => !(c.method === "GET" && c.url.includes("gmail.googleapis.com") && !/\/(send|drafts|modify|trash)/.test(decodeURIComponent(c.url)))).map((c) => `${c.method} ${c.url}`)).toEqual([]);
+    const rows = (await env.DB.prepare(`SELECT * FROM owner_invitations WHERE inbox IN (?, ?)`).bind(ONE, TWO).all<any>()).results ?? [];
+    expect(rows).toHaveLength(2);
+    const section_ = await section();
+    const card = section_.decide.find((d: any) => d.details.some((x: string) => /Casey one/.test(x)));
+    expect(card.details.join(" ")).toMatch(/How it came in: an email to your personal Gmail/);
+    expect(card.details.join(" ")).not.toMatch(/Spry Ventures/);
+    // Her Yes: it lands on her own West Peek calendar and nothing is mailed from the personal Gmail.
+    const mine = rows.find((x) => x.inbox === ONE)!;
+    const t = await tap(`/api/auth/tap/${mine.tap_token}?do=yes`, "POST");
+    expect(t.text).toMatch(/Answer them yourself in Gmail; Simone never sends from this inbox/);
+    expect(g.calls.filter((c) => /messages\/send|drafts\/send/.test(c.url))).toEqual([]);
+    expect(oauthCalls(g.calls).every((c) => c.method === "GET")).toBe(true);
+    expect(card.buttons.length).toBeGreaterThan(0);
+  });
+
+  it("an account she switched Off is not read, and the section says so", async () => {
+    await connect(ONE, "one"); await connect(TWO, "two");
+    await switchSimoneAccount(env as any, TWO, false, NOW - 1);
+    const g = fakeGoogle(); setCommandFetch(g.f);
+    const r = await runInvitations(env as any, NOW, g.f);
+    expect(r.read[ONE]).toBe(1);
+    expect(r.read[TWO]).toBeUndefined();
+    expect(refreshes(g.calls, "two")).toEqual([]);
+    expect((await section()).lines.join(" ")).toMatch(/did not look for invitations in personal Gmail in\*\*@gmail\.com: you switched it Off/);
+  });
+
+  it("an account Google refuses for good is one named stop and one fix job, then skipped with a plain line, never retried each morning", async () => {
+    await connect(ONE, "one"); await connect(TWO, "two");
+    const refuse = (token: string) => (token === "one" ? Response.json({ error: "invalid_grant" }, { status: 400 }) : null);
+    const g = fakeGoogle({ refresh: refuse }); setCommandFetch(g.f);
+    await expect(runInvitations(env as any, NOW, g.f)).rejects.toThrow(/NAMED STOP \[INVITES_MAILBOX_UNREAD\] personal Gmail in\*\*@gmail\.com \(Google refused the saved sign-in \(invalid_grant\)\)/);
+    expect(await fixJobs()).toBe(1);
+    // The healthy account and the service-account inboxes were still read that morning.
+    expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM owner_invitations WHERE inbox = ?`).bind(TWO).first<any>())!.n).toBe(1);
+    // Next morning: no sign-in attempt for it, the duty is not failed, her line says what to do.
+    const g2 = fakeGoogle({ refresh: refuse }); setCommandFetch(g2.f);
+    const r2 = await runInvitations(env as any, NOW + DAY, g2.f);
+    expect(refreshes(g2.calls, "one")).toEqual([]);
+    expect(r2.unread).toEqual([]);
+    expect((await section()).lines.join(" ")).toMatch(/did not look for invitations in personal Gmail in\*\*@gmail\.com: Google refused its saved sign-in, so connect it again/);
+    expect(await fixJobs()).toBe(1);
+  });
+
+  it("a Google outage or a missing OAuth client is unread, never 'read, nothing found', and is retried next morning", async () => {
+    await connect(ONE, "one");
+    const down = fakeGoogle({ refresh: () => new Response("{}", { status: 503 }) }); setCommandFetch(down.f);
+    await expect(runInvitations(env as any, NOW, down.f)).rejects.toThrow(/INVITES_MAILBOX_UNREAD.*Google's sign-in answered 503/);
+    const back = fakeGoogle(); setCommandFetch(back.f);
+    const r = await runInvitations(env as any, NOW + DAY, back.f);
+    expect(r.read[ONE]).toBe(1);
+    delete (env as any).BOSS_SIMONE_GOOGLE_CLIENT_ID;
+    const noClient = fakeGoogle(); setCommandFetch(noClient.f);
+    await expect(runInvitations(env as any, NOW + 2 * DAY, noClient.f)).rejects.toThrow(/INVITES_MAILBOX_UNREAD.*OAuth client is not set/);
+    configured();
+    const again = fakeGoogle(); setCommandFetch(again.f);
+    await expect(runInvitations(env as any, NOW + 3 * DAY, again.f)).resolves.toMatchObject({ unread: [] });
+    expect(refreshes(again.calls, "one").length).toBe(1);
+  });
+
+  it("a connected address already on the service-account list keeps its own path", async () => {
+    await connect(ONE, "one");
+    await env.DB.prepare(`UPDATE settings SET value = json_set(value, '$.address', ?) WHERE key LIKE 'simone_google:account:%' AND json_valid(value) AND json_extract(value, '$.address') = ?`).bind(DEFAULT_MAILBOX, ONE).run();
+    const g = fakeGoogle(); setCommandFetch(g.f);
+    const r = await runInvitations(env as any, NOW, g.f);
+    expect(refreshes(g.calls)).toEqual([]);
+    expect(Object.keys(r.read)).not.toContain(ONE);
   });
 });
