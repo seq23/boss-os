@@ -185,6 +185,25 @@ export function Spirit() {
       )}
 
       {/*
+        * THE MOONS AHEAD (her words 21 Dec 2026: "not just the current moon cycle but i need to
+        * prepare for upcoming moon cycles"). The next six new and full moons, about three months,
+        * computed on the Worker (`upcomingLunations`), eclipses named and marked in pink.
+        */}
+      {Array.isArray(signal.upcoming_lunations) && signal.upcoming_lunations.length > 0 && (
+        <div className="panel" data-testid="upcoming-lunations">
+          <div className="row-title">Coming up: the next three months of moons</div>
+          {signal.upcoming_lunations.map((m: any) => (
+            <div key={m.at} className={m.eclipse ? "lunation-ahead eclipse" : "lunation-ahead"}>
+              <div style={{ fontWeight: 600 }}>{m.label}</div>
+              <div className="row-sub">
+                {at(m.at).local} · {deg(m.degrees_in_sign)} {m.sign} · {when(m.at)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/*
         * THIS MORNING COMES FIRST, and everything about the sky comes after it.
         *
         * The page used to open on moon phase and illumination — true, computed, and not a thing to

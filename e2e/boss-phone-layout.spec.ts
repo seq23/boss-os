@@ -136,4 +136,28 @@ test.describe("every tab fits a phone (390px)", () => {
       expect(await phoneDefects(page), `${name} at ${PHONE.width}px`).toEqual([]);
     });
   }
+
+  /*
+   * ☰ MORE, OPEN (her words 21 Dec 2026: "the more tab is not designed right things overlap"). The
+   * drawer is a flex column with a max height, so its children could shrink: the faces row was
+   * squeezed to 68px while its content needed 141px, and the faces were drawn over the first group.
+   */
+  test("☰ More: no part of the open drawer is squeezed or drawn over the next", async ({ page }) => {
+    await page.setViewportSize({ width: PHONE.width, height: PHONE.height });
+    await unlock(page);
+    await page.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "☰ More", exact: true }).click();
+    const panel = page.getByTestId("more-panel");
+    await expect(panel).toBeVisible();
+    const defects = await panel.evaluate((el) => {
+      const out: string[] = [];
+      const kids = [...el.children] as HTMLElement[];
+      kids.forEach((k, i) => {
+        if (k.scrollHeight > k.clientHeight + 1) out.push(`child ${i} (${k.className}) squeezed: ${k.clientHeight}px for ${k.scrollHeight}px`);
+        const next = kids[i + 1];
+        if (next && k.getBoundingClientRect().bottom > next.getBoundingClientRect().top + 1) out.push(`child ${i} (${k.className}) runs into child ${i + 1}`);
+      });
+      return out;
+    });
+    expect(defects).toEqual([]);
+  });
 });

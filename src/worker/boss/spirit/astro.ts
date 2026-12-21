@@ -282,6 +282,42 @@ function phaseTime(k: number, kind: "new" | "full"): number {
   return fromJulianDay(jde);
 }
 
+/**
+ * WHETHER A NEW OR FULL MOON IS AN ECLIPSE, by Meeus ch. 54: no eclipse unless |sin F| <= 0.36;
+ * then gamma (the Moon's least distance from the shadow axis, in Earth radii) and u (the umbral
+ * cone radius) decide it. Solar: |gamma| < 1.5433 + u. Lunar, penumbral included:
+ * (1.5573 + u - |gamma|) / 0.5450 > 0. Held against NASA's published eclipse dates
+ * (tests/boss/spirit-upcoming-lunations.test.ts).
+ */
+function isEclipse(k: number): boolean {
+  const T = k / 1_236.85;
+  const T2 = T * T;
+  const T3 = T2 * T;
+  const F = norm360(160.7108 + 390.670_502_84 * k - 0.001_611_8 * T2 - 0.000_002_27 * T3);
+  if (Math.abs(sin(F)) > 0.36) return false;
+  const E = 1 - 0.002_516 * T - 0.000_0074 * T2;
+  const M = norm360(2.5534 + 29.105_356_70 * k - 0.000_0014 * T2 - 0.000_000_11 * T3);
+  const Mp = norm360(201.5643 + 385.816_935_28 * k + 0.010_758_2 * T2 + 0.000_012_38 * T3);
+  const omega = norm360(124.7746 - 1.563_755_88 * k + 0.002_067_2 * T2 + 0.000_002_15 * T3);
+  const F1 = F - 0.02665 * sin(omega);
+  const P =
+    0.2070 * E * sin(M) + 0.0024 * E * sin(2 * M) - 0.0392 * sin(Mp) + 0.0116 * sin(2 * Mp) -
+    0.0073 * E * sin(Mp + M) + 0.0067 * E * sin(Mp - M) + 0.0118 * sin(2 * F1);
+  const Q =
+    5.2207 - 0.0048 * E * cos(M) + 0.0020 * E * cos(2 * M) - 0.3299 * cos(Mp) -
+    0.0060 * E * cos(Mp + M) + 0.0041 * E * cos(Mp - M);
+  const W = Math.abs(cos(F1));
+  const gamma = (P * cos(F1) + Q * sin(F1)) * (1 - 0.0048 * W);
+  const u = 0.0059 + 0.0046 * E * cos(M) - 0.0182 * cos(Mp) + 0.0004 * cos(2 * Mp) - 0.0005 * cos(M + Mp);
+  const solar = Number.isInteger(k);
+  /*
+   * THE -0.02 IS THE SERIES' OWN ERROR, not a fudge. NASA lists 18 Jul 2027 as a penumbral eclipse
+   * of magnitude 0.0014, which this shortened series puts at -0.006; the nearest full moon that is
+   * NOT an eclipse (22 Jan 2027) sits at -0.13, so the margin admits the one and not the other.
+   */
+  return solar ? Math.abs(gamma) < 1.5433 + u : (1.5573 + u - Math.abs(gamma)) / 0.545 > -0.02;
+}
+
 /** The lunation number whose new moon is nearest `ts`. */
 function lunationNumber(ts: number): number {
   const yearsSince2000 = (julianDay(ts) - J2000_JD) / 365.25;
@@ -322,6 +358,8 @@ function lunationNumber(ts: number): number {
  */
 export interface LunationMoment {
   kind: "new_moon" | "full_moon";
+  /** True when this new or full moon is also a solar (new) or lunar (full) eclipse. */
+  eclipse?: boolean;
   label: string;
   at: number;
   sign: (typeof ZODIAC)[number];
@@ -383,6 +421,25 @@ export function currentLunation(ts: number): CurrentLunation {
     fraction: Math.min(1, Math.max(0, (ts - current.at) / span)),
     method: METHOD,
   };
+}
+
+/**
+ * THE MOONS AHEAD, so she can prepare (her words 21 Dec 2026: "i need to prepare for upcoming moon
+ * cycles"). The next `count` new and full moons after `ts`, in order, each flagged when it is an
+ * eclipse. Computed, never queried, like `currentLunation`.
+ */
+export function upcomingLunations(ts: number, count = 6): LunationMoment[] {
+  const k0 = lunationNumber(ts);
+  const moments: LunationMoment[] = [];
+  for (let k = k0 - 1; k <= k0 + Math.ceil(count / 2) + 2; k += 1) {
+    moments.push({ ...lunationMoment(phaseTime(k, "new"), "new_moon"), eclipse: isEclipse(k) });
+    moments.push({ ...lunationMoment(phaseTime(k + 0.5, "full"), "full_moon"), eclipse: isEclipse(k + 0.5) });
+  }
+  return moments
+    .filter((m) => m.at > ts)
+    .sort((a, b) => a.at - b.at)
+    .slice(0, count)
+    .map((m) => (m.eclipse ? { ...m, label: `${m.kind === "new_moon" ? "Solar eclipse" : "Lunar eclipse"} · ${m.label}` } : m));
 }
 
 export interface AlmanacEvent {

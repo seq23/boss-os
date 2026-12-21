@@ -6,8 +6,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#fdf8f4",
-  "theme_color": "#fdf8f4",
+  "background_color": "#fdf6f7",
+  "theme_color": "#fdf6f7",
   "icons": [
     {
       "src": "/boss-os-mark.svg?v=4",

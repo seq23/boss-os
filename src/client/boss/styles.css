@@ -24,24 +24,24 @@
 
 :root {
   /* Ground and surfaces — warm cream, never grey. */
-  --ground: #fdf8f4;
-  --card: #fffcfa;
-  --card-2: #f9eee9;
-  --line: #ecdcd6;
+  --ground: #fdf6f7;
+  --card: #fffafb;
+  --card-2: #fcebef;
+  --line: #f2d5dd;
 
-  /* Ink — a warm plum-brown. Pure black on cream reads as a printing error. */
-  --ink: #3d2f33;
-  --muted: #76646a; /* was #907e84: 3.6:1 on cream, under AA (5 Dec 2026) */
+  /* Ink — a deep plum, not brown (her words 21 Dec 2026: "more light pink accents not just a ton of brown"). */
+  --ink: #4a2a38;
+  --muted: #7a5a66; /* was #76646a, rosier (21 Dec 2026); 5.2:1 or more on every surface */
 
-  /* Blush and gold. */
-  --blush: #f4dade;
-  --blush-deep: #d99aa6;
-  --rose: #9e4b59; /* was #b4626f */
-  --gold: #c8a45c;
-  --gold-deep: #86681f; /* was #a8842f: 3.3:1, gold-deep is link text */
+  /* Blush and pink. The --gold names are kept so no rule had to move; they now hold light pink. */
+  --blush: #f9dbe3;
+  --blush-deep: #e59ab0;
+  --rose: #a3415e; /* was #9e4b59 */
+  --gold: #e8a0b4; /* light pink accent; was gold #c8a45c (21 Dec 2026) */
+  --gold-deep: #b03a62; /* link text, 5:1 or more; was brown-gold #86681f */
 
   /* Lanes. Gold is operations, plum is trading — the rail's whole job. */
-  --lane-ops: #c8a45c;
+  --lane-ops: #e8a0b4;
   --lane-trading: #8a5c7a;
 
   /* State. Kept distinguishable without shouting. */
@@ -55,7 +55,7 @@
 
   /* The one lift in the interface. Declared here because colour lives only in this block — the
    * rule that made the redesign a token swap rather than a rewrite, and that caught this shadow. */
-  --lift: 0 8px 24px rgba(61, 47, 51, 0.06);
+  --lift: 0 8px 24px rgba(176, 58, 98, 0.08);
 
   --rail: 4px;
   --tab-h: 64px;
@@ -123,18 +123,18 @@
 :root { color-scheme: light dark; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --ground: #17120f;
-    --card: #211a17;
-    --card-2: #2b221e;
-    --line: #3d322d;
-    --ink: #f3ebe4;
-    --muted: #b9a9a2;
-    --blush: #3b2529;
-    --blush-deep: #94606a;
-    --rose: #e9a5b0;
-    --gold: #d9b56b;
-    --gold-deep: #e6c47f;
-    --lane-ops: #d9b56b;
+    --ground: #1a1216;
+    --card: #24171d;
+    --card-2: #2e1d25;
+    --line: #4a2f3a;
+    --ink: #f7eef1;
+    --muted: #c4aab4;
+    --blush: #4a2633;
+    --blush-deep: #b06a80;
+    --rose: #f5b8c8;
+    --gold: #f0a8bb;
+    --gold-deep: #f5b8c8;
+    --lane-ops: #f0a8bb;
     --lane-trading: #c597b6;
     --reject: #f2978e;
     --ok: #93c99d;
@@ -1869,10 +1869,16 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
   }
   .tabs .more-panel { left: 0; right: 0; transform: none; width: auto; }
 }
+/* NOTHING IN THE DRAWER MAY SHRINK (her words 21 Dec 2026: "the more tab is not designed right things
+   overlap"). The drawer is a flex column with a max height, so every child had flex-shrink 1: the faces
+   row was squeezed to its 68px min-height while it needed 141px, and the second row of faces was drawn
+   on top of the first group's label and tiles. The drawer scrolls instead. */
+.more-panel > * { flex-shrink: 0; }
 .more-group { margin: 0; }
 .more-group-label { margin: 0 0 6px; font-family: var(--mono); font-size: 12px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .more-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 6px; }
-.more-faces { display: flex; flex-wrap: wrap; gap: 4px 2px; min-height: 68px; }
+.more-faces { display: flex; flex-wrap: nowrap; gap: 4px 2px; min-height: 68px; overflow-x: auto; scrollbar-width: none; }
+.more-face { flex-shrink: 0; }
 .more-faces-note { margin: 0; font-size: 13px; color: var(--muted); }
 .more-face {
   all: unset; box-sizing: border-box; cursor: pointer; width: 64px; min-height: 64px; padding: 2px 0;
@@ -2240,3 +2246,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .office-strip dt { font-weight: 700; font-size: 14px; }
 .office-strip dd { margin: 2px 0 0; overflow-wrap: anywhere; font-size: 15px; line-height: 1.45; }
 .office-strip ul { margin: 0; padding-left: 18px; }
+
+/* Spirit: the moons ahead. An eclipse is marked with the pink rail. */
+.lunation-ahead { padding: 10px 0 10px 12px; border-left: var(--rail) solid var(--line); margin-top: 8px; }
+.lunation-ahead.eclipse { border-left-color: var(--blush-deep); background: var(--blush); border-radius: 0 8px 8px 0; }
