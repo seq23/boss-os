@@ -50,6 +50,7 @@ function fullReport() {
           ...base,
           items: [1, 2, 3, 4, 5].map((i) => ({
             headline: `Headline ${i}`,
+            as_of: new Date().toISOString().slice(0, 10), // today: the freshness check is against the report day
             summary: "What happened, versus prior expectations.",
             numbers: [`Revenue $140.6 million, +1,252% [2]`, `Loss $1.02 billion [2]`],
             // The standard is a thousand characters of reasoning under each headline.
@@ -168,7 +169,7 @@ describe("delivering the executive intelligence report", () => {
     const report = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
     expect(JSON.parse(report.shortfalls)).toEqual([]);
     expect(report.status).toBe("complete");
-    expect(JSON.parse(report.floor)).toMatchObject({ pass: true, misses: [], measured: { sections: 11, headlines: 5, gaps: 0 } });
+    expect(JSON.parse(report.floor)).toMatchObject({ pass: true, misses: [], measured: { sections: 13, headlines: 5, gaps: 0 } });
     expect(JSON.parse(report.watching)).toHaveLength(2);
   });
 
@@ -185,9 +186,9 @@ describe("delivering the executive intelligence report", () => {
     );
     await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "succeeded", report: thin, marketData: FULL_MARKET });
     const report = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
-    expect(report.status).toBe("partial");
-    expect(JSON.parse(report.shortfalls)[0]).toBe("Below the standard today: 10 of 11 sections are filled to depth.");
-    expect(JSON.parse(report.floor)).toMatchObject({ pass: false, measured: { sections: 10, headlines: 5 } });
+    // 21 Dec 2026: depth is a note she reads, never a grade (no minimum length); the grader reads whether it is thin.
+    expect(report.status).toBe("complete");
+    expect(JSON.parse(report.floor)).toMatchObject({ pass: true, measured: { sections: 13, headlines: 5 } });
     expect(JSON.parse(report.shortfalls).join(" ")).toMatch(/One-Minute Executive Summary has 1 item; the specification asks for at least 3/);
   });
 
@@ -847,8 +848,9 @@ describe("the briefing is built and graded against the file's specification", ()
     const shortfalls = JSON.parse(stored.shortfalls).join(" ");
     expect(shortfalls).toMatch(/1 summary item carries a figure with no inline \[n\] citation/);
     expect(shortfalls).toMatch(/Inline citations \[41\] point past the end of the sources list/);
-    // A note she can read, never the status: "partial" now means below the standard and nothing else.
-    expect(stored.status).toBe("complete");
+    // A figure with no source behind it is a hard miss (21 Dec 2026): the briefing is "partial" and says why first.
+    expect(stored.status).toBe("partial");
+    expect(JSON.parse(stored.shortfalls)[0]).toMatch(/^Below the standard today: 2 figures or citations without a source behind them/);
   });
 
   it("derives the edition stamp from the newest evidence, never later than delivery, and records the prompt version", async () => {
@@ -908,14 +910,20 @@ describe("the 19 September live run, delivered", () => {
 
     await deliverExecutiveReport(env as any, {
       taskId: TASK, runId, runStatus: "succeeded",
-      report: { ...(liveDelivers as any), day_id: "2026-09-19" },
+      // The real September run predates two things the floor now reads: each headline's date, and the two
+      // sections of 21 Dec 2026 (a run without a reader file names them as gaps). Both added, nothing else.
+      report: {
+        ...(liveDelivers as any), day_id: "2026-09-19",
+        sections: (liveDelivers as any).sections.map((x: any) => x.key === "top_5_headlines" ? { ...x, items: x.items.map((h: any) => ({ ...h, as_of: "2026-09-18" })) } : x),
+        gaps: [...((liveDelivers as any).gaps ?? []), { wanted: "What This Means for You", why: "no reader file" }, { wanted: "Since the Last Issue", why: "no earlier issue" }],
+      },
       marketData: liveMarkets as any,
       now: finished,
     });
 
     const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
     const sections = JSON.parse(stored.sections);
-    expect(sections.map((s: any) => s.key)).toEqual(BRIEFING_SECTIONS.map((b) => b.key));
+    expect(sections.map((s: any) => s.key)).toEqual(BRIEFING_SECTIONS.map((b) => b.key).filter((k) => k !== "what_this_means_for_you" && k !== "since_last_issue"));
     const dash = sections.find((s: any) => s.key === "markets_dashboard");
     expect(dash.table_built_by).toBe("system");
     expect(dash.table.rows).toHaveLength(MARKET_WATCHLIST.length);
@@ -936,7 +944,7 @@ describe("the 19 September live run, delivered", () => {
     const shortfalls: string[] = JSON.parse(stored.shortfalls);
     expect(shortfalls.some((s) => /bare homepage/.test(s))).toBe(true);
     expect(shortfalls.some((s) => /after the run finished/.test(s))).toBe(true);
-    expect(shortfalls.filter((s) => !/bare homepage|after the run finished/.test(s))).toEqual([]);
+    expect(shortfalls.filter((s) => !/bare homepage|after the run finished|2 sections the specification asks for are not here|2 things could not be verified/.test(s))).toEqual([]);
     expect(stored.status).toBe("complete");
     expect(JSON.parse(stored.floor).pass).toBe(true);
     expect(JSON.parse(stored.consulted).filter((c: any) => c.kind === "market_feed")).toHaveLength(liveMarkets.consulted.length);

@@ -646,7 +646,10 @@ export async function deliverExecutiveReport(
    * first. The smaller notes stay on the row and never move the status.
    */
   // On the sections she is SHOWN: one withheld for printing a figure with no source is not there.
-  const floor = briefingFloor({ sections: sourcing.kept, sources: reportSources, gaps }, { reach, previousHeadlines });
+  const floor = briefingFloor({ sections: sourcing.kept, sources: reportSources, gaps }, {
+    reach, previousHeadlines, dayId: forDay,
+    unsupported: assessment.summary_items_uncited + assessment.headline_numbers_uncited + assessment.unresolved_citations.length,
+  });
   const honest: "complete" | "partial" | "failed" =
     standing.status === "failed" ? "failed" : floor.pass ? "complete" : "partial";
   const shortfalls = [
