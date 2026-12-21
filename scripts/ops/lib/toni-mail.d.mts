@@ -1,7 +1,7 @@
 import type { readWorkerSource } from "../../../src/worker/boss/router/freeModel.ts";
 import type { Reading } from "./duty-kit.mjs";
 
-export type MailRule = { days: number; kinds: readonly string[]; instruction: string; triage?: string; connectorQuery?: string; preview?: boolean };
+export type MailRule = { days: number; kinds: readonly string[]; instruction: string; triage?: string; connectorQuery?: string; preview?: boolean; freeLanes?: boolean };
 type Message = { id: string; internalDate: number; headers: Record<string, string>; body: string };
 type Notice = { id: string; at: number; kind: string; from_domain?: string; from?: string; subject?: string; date?: string; vendor?: string; detail?: string };
 type Checkpoint = { through?: number; pendingSince?: number; remaining?: number; receipts?: Record<string, Notice>; uncertain?: Record<string, number>; held?: Record<string, { at?: number; link: string; runs: number }> };
