@@ -151,7 +151,7 @@ export const MARKET_WATCHLIST: WatchlistEntry[] = [
   { symbol: "BZ=F", label: "Brent crude", kind: "futures", session_note: "front-month futures settle" },
   { symbol: "CL=F", label: "WTI crude", kind: "futures", session_note: "front-month futures settle" },
   { symbol: "GC=F", label: "Gold", kind: "futures", session_note: "front-month futures settle" },
-  { symbol: "BTC-USD", label: "Bitcoin", kind: "crypto", session_note: "spot, 24h" },
+  { symbol: "BTC-USD", label: "Bitcoin", kind: "crypto", session_note: "spot, against the last daily close (UTC)" },
   { symbol: "SPCX", label: "SpaceX (SPCX)", kind: "equity", session_note: "regular-session close" },
 ];
 
