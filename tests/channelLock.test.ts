@@ -33,17 +33,18 @@ describe("channel initialization with topic brains", () => {
   const topic = brain(playbook());
 
   it("updates the topic document that holds the playbook using the parent's roster context", () => {
-    const docs = { spry: parent, "spry-growth": topic, "spry-products": brain("") };
-    const found = findPlaybook("keepmyproof", (slug: keyof typeof docs) => docs[slug], map);
+    const docs: Record<string, string | undefined> = { spry: parent, "spry-growth": topic, "spry-products": brain("") };
+    const found = findPlaybook("keepmyproof", (slug) => docs[slug] ?? null, map);
     expect(found.home).toBe("spry-growth");
     expect(found.entry.home).toBe("spry");
+    expect(found.entry.brain).toBe("spry");
     expect(found.md).toBe(topic);
     expect(withLockedChannels(found.md, found.entry, "TEST replacement")).toContain("- channels: TEST replacement");
   });
 
   it("refuses a duplicated entry or an unread topic before returning a write target", () => {
-    const docs = { spry: topic, "spry-growth": topic, "spry-products": brain("") };
-    expect(() => findPlaybook("keepmyproof", (slug: keyof typeof docs) => docs[slug], map)).toThrow("DUPLICATE_PLAYBOOK");
+    const docs: Record<string, string | undefined> = { spry: topic, "spry-growth": topic, "spry-products": brain("") };
+    expect(() => findPlaybook("keepmyproof", (slug) => docs[slug] ?? null, map)).toThrow("DUPLICATE_PLAYBOOK");
     expect(() => findPlaybook("keepmyproof", (slug: string) => slug === "spry" ? topic : null, map)).toThrow("BRAIN_UNREAD");
   });
 });
