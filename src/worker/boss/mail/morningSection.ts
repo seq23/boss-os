@@ -26,12 +26,12 @@ export async function putMorningSection(
  */
 export async function appendMorningLines(
   db: D1Database,
-  a: { section: string; job: string; day: string; lines?: any[]; decide?: any[]; now: number; maxChars?: number },
+  a: { section: string; job: string; day: string; lines?: any[]; decide?: any[]; settled?: string[] | null; now: number; maxChars?: number },
 ): Promise<{ obj: any; problems: string[] }> {
   const prev = await db.prepare(`SELECT body, status FROM morning_sections WHERE section = ?`).bind(a.section).first<{ body: string; status: string }>();
   let prevObj: any = null;
   if (prev && prev.status !== "told") { try { prevObj = JSON.parse(prev.body); } catch { prevObj = null; } }
-  const obj = appendToSection(prevObj, a.section, { lines: a.lines ?? [], decide: a.decide ?? [] }, a.now);
+  const obj = appendToSection(prevObj, a.section, { lines: a.lines ?? [], decide: a.decide ?? [], settled: a.settled ?? null }, a.now);
   const problems = morningSectionProblems(obj);
   if (problems.length) return { obj, problems };
   const size = JSON.stringify(obj).length;

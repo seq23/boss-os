@@ -52,12 +52,12 @@ describe("the full-agent list", () => {
 });
 
 describe("the morning email", () => {
-  it("shows one line per missing capability with its due day", () => {
+  it("names every missing capability with its due day, and the email says how many in one Systems line (21 Dec 2026)", () => {
     const section = fullAgentsSectionFor({ fullAgentsMissing: missingCapabilities() });
     expect(section?.items).toHaveLength(missingCapabilities().length);
     expect(section?.items[0]?.text).toBe("Simone: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once). Due Saturday, December 26.");
     const e = buildDay({ fullAgentsMissing: missingCapabilities() }, NOW);
-    expect(e.text).toMatch(/Full agents: still missing[\s\S]*Simone: a signed-in browser[^\n]*Due Saturday, December 26\./);
+    expect(e.text).toMatch(new RegExp(`Systems[\\s\\S]*${missingCapabilities().length} things? Simone and Noelle still cannot do, the first due Saturday, December 26\\.`));
   });
 
   it("the morning run's read puts the live list on the data", () => {

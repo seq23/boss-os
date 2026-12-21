@@ -976,7 +976,7 @@ describe("outreach rules (owner, 9 Oct 2026)", () => {
     // A bonus line INSIDE the Time2Read offer (owner, 8 Nov 2026) is not a target, sender or domain:
     // only the partner page's probe-gated `bonus:` line may name it; every other line stays as strict.
     const mentions = CATALOG_SOURCE.split("\n").filter((l) => /heygetonmylevel/i.test(l) && !/^\s*(\*|\/\/|\/\*)/.test(l) && !/^\s*bonus: \{ probe: "hgoml_level_check", text: "Included with Time2Read Premium: HeyGetOnMyLevel,/.test(l));
-    expect(mentions, HGO).toEqual(['export const NEVER_OUTREACH_DOMAINS = ["heygetonmylevel.com"] as const;']);
+    expect(mentions, HGO).toEqual(['export const NEVER_OUTREACH_DOMAINS = ["heygetonmylevel.com", "levels.time-2-read.com"] as const;']);
     // Put it back and the send-time guard and the setup guard both refuse it.
     const smuggled = { ...BUSINESSES[0]!, key: "heygetonmylevel", domain: "heygetonmylevel.com", sender: "hello@heygetonmylevel.com" };
     expect(() => assertSenderAllowed(smuggled), HGO).toThrow(/never an outreach business/);

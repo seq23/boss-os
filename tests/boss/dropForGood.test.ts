@@ -6,6 +6,7 @@ import { createExecutionContext, env, waitOnExecutionContext } from "cloudflare:
 import { beforeEach, describe, expect, it } from "vitest";
 import worker from "../../src/worker/boss/index";
 import { apiJson } from "./helpers";
+import { dropByToken, undropByToken } from "../../src/worker/boss/routes/morning";
 import { morningReplyFromMail } from "../../src/worker/boss/intake/morningReply";
 
 const DAY = "2026-11-18";
@@ -31,6 +32,18 @@ beforeEach(async () => {
 });
 
 describe("the one-tap Drop for good", () => {
+  it("one link drops a group (\"9 payments did not go through\"), and its Undo brings every one back (21 Dec 2026)", async () => {
+    const G = `drop_${"G".repeat(24)}`;
+    const drops = [{ token: G, item_id: "decide-aaaaaaaa01,decide-cccccccc03", label: "2 payments did not go through" }, { token: `drop_${"B".repeat(24)}`, item_id: "decide-aaaaaaaa01,'; DROP", label: "bad" }];
+    const r = await apiJson<any>("/api/morning", { method: "POST", body: { day: DAY, payload: { decide: [], still_yours: [], drops } } });
+    expect(r.body.data.drops).toBe(1);
+    await tap(`/api/auth/tap/${G}`);
+    expect(await dropped()).toEqual([]);
+    await dropByToken(env as any, G);
+    expect(await dropped()).toEqual(["decide-aaaaaaaa01", "decide-cccccccc03"]);
+    await undropByToken(env as any, G);
+    expect(await dropped()).toEqual([]);
+  });
   it("the GET page changes nothing; the POST drops it; the kept morning no longer shows it", async () => {
     const page = await tap(`/api/auth/tap/${TOKEN}`);
     expect(page.text).toContain("Answer Dana Field");

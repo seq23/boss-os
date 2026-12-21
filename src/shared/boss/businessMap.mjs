@@ -62,6 +62,8 @@ export function statusOf(key, map = MAP) {
   return findEntry(key, map)?.status ?? "unknown";
 }
 
+const elsewhere = (e) => Boolean(e.system) && e.system !== "boss-os";
+
 /**
  * The lines the morning email carries from the map on `today` (YYYY-MM-DD, Central):
  *   - an entry that is not live and whose `until` day has come: today is her call;
@@ -72,7 +74,9 @@ export function mapLinesFor(today, map = MAP) {
   const weekday = DAYS[new Date(`${today}T12:00:00Z`).getUTCDay()];
   const out = [];
   for (const e of mapEntries(map)) {
-    if (e.status === "live") continue;
+    // An agent another system runs is shown on the map and decided there, never in Boss OS's email (21 Dec 2026: Wren and
+    // Walker were asked about ten days running while both were working).
+    if (e.status === "live" || elsewhere(e)) continue;
     if (e.until && e.until <= today) {
       out.push({ key: e.key, text: `${e.label} is ${e.status}; ${e.until === today ? "today" : `since ${dayWords(e.until)}`} is the day to decide: ${e.trigger ?? "restart it or keep it " + e.status}.` });
     } else if (e.askEvery && e.askEvery === weekday) {
@@ -91,7 +95,7 @@ export function mapDecisionSettled(key, today, map = MAP) {
   const k = /^map:([^:]+)(?::\d{4}-\d{2}-\d{2})?$/.exec(String(key ?? ""))?.[1];
   if (!k) return false;
   const e = findEntry(k, map);
-  if (!e || e.status === "live") return true;
+  if (!e || e.status === "live" || elsewhere(e)) return true;
   return e.until ? e.until > today : !e.askEvery;
 }
 

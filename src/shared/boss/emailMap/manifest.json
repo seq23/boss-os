@@ -972,14 +972,14 @@
     },
     {
       "id": "practice-lapse", "business": "personal",
-      "what": "When you drift, one line in Simone's morning email with the streak and one of your own laws (day 2, day 4, day 7, then every 3 days); not an email of its own",
-      "name": "Practice lapse line",
+      "what": "Tough love when you miss your morning gate: the count, your own target, what waits on you, and one small action",
+      "name": "Missed-gate tough love",
       "sender": "Imani", "owner": "Imani",
-      "from": "Inside Simone’s morning email", "to": "You",
-      "when": "In the morning email, on the days the lapse ladder reaches",
-      "runs": "folded", "trigger": "Your day reads the practice lapse line",
-      "pause": "Open the app, talk to the coach or close a gate",
-      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/your-day.mjs", "src/worker/boss/practice/lapse.ts", "src/worker/boss/routes/practice.ts"] }]
+      "from": "Imani <imani@sequoiataylor.com>", "to": "You",
+      "when": "From 10 AM Central on the first missed morning gate, then days 2, 4, 7 and every 3 days",
+      "runs": "github", "trigger": "GitHub Actions job-errand-reminders.yml (practice-nudges)",
+      "pause": "Close the morning gate, or reply \"gate done\"",
+      "code": [{ "repo": "boss-os", "paths": ["scripts/ops/practice-nudges.mjs", "src/worker/boss/practice/lapse.ts", "src/worker/boss/routes/practice.ts"] }]
     },
     {
       "id": "practice-midday", "business": "personal",

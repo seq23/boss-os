@@ -222,7 +222,7 @@ export function morningSectionProblems(obj) {
 
 /** Lines/decide appended to a section "today": a copy older than APPEND_FRESH_MS starts fresh. Pure. */
 export const APPEND_FRESH_MS = 20 * 3_600_000;
-export function appendToSection(prev, section, { lines = [], decide = [] } = {}, now = Date.now()) {
+export function appendToSection(prev, section, { lines = [], decide = [], settled = null } = {}, now = Date.now()) {
   const fresh = prev && Date.parse(prev.at) && now - Date.parse(prev.at) < APPEND_FRESH_MS;
   const base = fresh ? prev : { decide: [], rows: [], lines: [] };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -230,7 +230,7 @@ export function appendToSection(prev, section, { lines = [], decide = [] } = {},
   for (const l of lines) if (!mergedLines.some((x) => same(x, l))) mergedLines.push(l);
   const mergedDecide = [...(base.decide ?? [])];
   for (const d of decide) if (!mergedDecide.some((x) => x.title === d.title)) mergedDecide.push(d);
-  return { decide: [], rows: [], ...base, section, at: new Date(now).toISOString(), lines: mergedLines, decide: mergedDecide };
+  return { decide: [], rows: [], ...base, section, at: new Date(now).toISOString(), lines: mergedLines, decide: mergedDecide, ...(Array.isArray(settled) ? { settled: settled.map(String).slice(0, 200) } : {}) };
 }
 
 /**

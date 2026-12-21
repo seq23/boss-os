@@ -240,7 +240,7 @@ describe("her drip-campaign email becomes a campaign, end to end", () => {
 describe("the HeyGetOnMyLevel line shows only while its level check really works", () => {
   const hgoml = (status: number) => (req: Request) => {
     if (req.url.includes("raw.githubusercontent.com")) return new Response(features ?? "", { status: features ? 200 : 404 });
-    if (req.url === "https://heygetonmylevel.com/") return new Response('<script type="module" src="/assets/index-Test123.js"></script>');
+    if (req.url === "https://levels.time-2-read.com/") return new Response('<script type="module" src="/assets/index-Test123.js"></script>');
     if (req.url.endsWith("/assets/index-Test123.js")) return new Response('const u="https://abcdefgh.supabase.co",k="eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYW5vbiJ9.c2lnbmF0dXJlc2lnbmF0dXJl";');
     if (req.url === "https://abcdefgh.supabase.co/functions/v1/generate-reading") return status === 200
       ? Response.json({ title: "The Kite", text: "Mia ran to the hill with her red kite. The wind pulled it up and up until it was a small dot in the sky, and she laughed as the string tugged at her hands." })

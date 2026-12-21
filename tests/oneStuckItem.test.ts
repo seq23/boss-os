@@ -77,7 +77,7 @@ describe("the stall alert", () => {
     expect(kdpStallOf({ ...base, weekly: true })).toEqual({});
     expect(kdpStallOf({ ...base, approved: 0 })).toEqual({ clear: true });
   });
-  it("an open stall row is a red line at the very top of the morning email, until it closes", () => {
+  it("a stall the team can clear is named on the Systems line; one only she can clear is a red block above everything (21 Dec 2026)", () => {
     const rows = [
       { status: "open", source_key: "seq23/boss-os#STALLED_KDP_NEW_TITLE", title: stall.subject, next_step: stall.next_step },
       { status: "closed", source_key: "seq23/boss-os#STALLED_OTHER", title: "🔴 STOPPED: Old", next_step: "x" },
@@ -88,10 +88,14 @@ describe("the stall alert", () => {
     const e = buildDay({ stallBanners: banners, diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: {}, prospects: { replies: [], sent: [], next: [], totals: {}, stops: [] } } as any, Date.parse("2026-11-18T12:00:00Z"));
     const at = e.text.toLowerCase().indexOf("stopped: kindle publishing — 10 books stuck behind 1 blocked book");
     expect(at).toBeGreaterThan(-1);
-    // Only line 1 (why she gets it) and the in-bed gate come before it: above every section.
-    const before = e.text.slice(0, at).split("\n").filter((l: string) => l.trim() && !/^🔴/u.test(l.trim()));
-    expect(before.length).toBeLessThanOrEqual(2);
-    expect(before[0]).toMatch(/^Good morning\./);
+    expect(at).toBeGreaterThan(e.text.indexOf("Systems\n"));
+    // Hers: the block stands above every section, with her action in it.
+    const hers = [{ tone: "red", hers: true, title: "STOPPED: Kindle publishing", lines: ["Sign in to KDP on your Mac."] }];
+    const h = buildDay({ stallBanners: hers, diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: {}, prospects: { replies: [], sent: [], next: [], totals: {}, stops: [] } } as any, Date.UTC(2026, 10, 23, 12, 40));
+    const top = h.text.toLowerCase().indexOf("stopped: kindle publishing");
+    expect(top).toBeGreaterThan(-1);
+    expect(top).toBeLessThan(h.text.indexOf("Systems\n"));
+    expect(h.text).toContain("Sign in to KDP on your Mac.");
     expect(e.html).toContain("10 books stuck behind 1 blocked book");
   });
   it("the banner carries her action and a working link even when the stored row predates them (23 Nov 2026)", () => {

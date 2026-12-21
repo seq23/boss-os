@@ -22,7 +22,7 @@ describe("Search Readiness groups (7 Nov 2026)", () => {
     expect(rows.find((r) => r.domain === "wekeepyouspry.com")).toMatchObject({ group: "divine_9", business: "We Keep You Spry", entity_parent: "spry-labs" });
     expect(rows.find((r) => r.domain === "peacebestillapp.com")).toMatchObject({ group: "divine_9", business: "Peace Be Still", entity_parent: "spry-labs" });
     expect(groups.divine_9).not.toContain("heygetonmylevel");
-    expect(rows.filter((r) => r.business === "Time-2-Read").map((r) => r.domain).sort()).toEqual(["heygetonmylevel.com", "time-2-read.com"]);
+    expect(rows.filter((r) => r.business === "Time-2-Read").map((r) => r.domain).sort()).toEqual(["levels.time-2-read.com", "time-2-read.com"]);
     // Owner, 10 Nov 2026: the groups are exactly these three; there is no "selling" group, and
     // Porch & Party is a friends & clients site.
     expect(Object.keys(groups).filter((k) => !k.startsWith("_") && k !== "gaps").sort()).toEqual([...GROUPS].sort());
@@ -39,7 +39,7 @@ describe("Search Readiness groups (7 Nov 2026)", () => {
     for (const d of ["uscisexam.com", "dentistryguides.com", "hormonesivhair.com", "neuroevalguides.com", "theaccidentguides.com", "memphisseniorcarehomes.com"]) {
       expect(rows.find((r) => r.domain === d)?.business, d).toBe("Industry Guides");
     }
-    expect(rows.find((r) => r.domain === "heygetonmylevel.com")?.group).toBe("divine_9");
+    expect(rows.find((r) => r.domain === "levels.time-2-read.com")?.group).toBe("divine_9");
     // The explicit exclusions (3 Nov no-search sites, topbarz-voting, the parked repos) never reach the grid.
     const excluded = ((sites as any).excluded as any[]).map((x) => x.repo);
     expect(excluded).toEqual(expect.arrayContaining(["901johnsons-site", "topbarz-voting", "charm-nest", "courtscope"]));

@@ -61,12 +61,13 @@ function heavyDay() {
 describe("the morning email stays under Gmail's clip (owner, 24 Oct 2026: never risk the size limit)", () => {
   const e = buildDay(heavyDay(), NOW);
   const bytes = Buffer.byteLength(e.html, "utf8");
-  it(`a heavy day renders under ${EMAIL_HTML_BUDGET} bytes, every decision still in full`, () => {
+  it(`a heavy day renders under ${EMAIL_HTML_BUDGET} bytes, three decisions in full and every other one named with its number`, () => {
     expect(bytes, `${bytes} bytes`).toBeLessThanOrEqual(80_000);
     expect(EMAIL_HTML_BUDGET).toBeLessThanOrEqual(80_000);
     expect(e.text).toContain("Decide (14)");
     for (let i = 0; i < 14; i++) expect(e.html).toContain(`Reply to Person ${i} at Example Firm ${i}`);
-    expect((e.html.match(/The reply, word for word/g) ?? []).length).toBe(14);
+    expect((e.html.match(/The reply, word for word/g) ?? []).length).toBe(3);
+    expect(e.digest.decide).toHaveLength(14);
     expect(e.problems).toEqual([]);
   });
   it("the full briefing is never in the email: three headlines and one link to its screen", () => {
