@@ -9,6 +9,7 @@
  * "stale, read <age> ago". Paused, parked and off-in-another-system things are quiet gray, never faults.
  */
 import { BUSINESS_MAP, reasonOf } from "../businessMap.mjs";
+import { plainFault, plainVerdict, toHer } from "./plainWords.mjs";
 
 export const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
@@ -76,7 +77,7 @@ function tiles(map, growth) {
   const g = okData(growth);
   return (map.businesses ?? []).map((b) => {
     const base = { key: b.key, label: b.label, status: b.status, lead: b.lead ?? null };
-    if (b.status !== "live") return { ...base, quiet: true, line: reasonOf(b) || `${b.status}`, read: null };
+    if (b.status !== "live") return { ...base, quiet: true, line: toHer(reasonOf(b)) || `${b.status}`, read: null };
     if (!g) return { ...base, quiet: false, line: `Readings: not read (${growth?.reason ?? "no read"})`, read: null };
     const mine = g.businesses.filter((x) => x.brain === b.key);
     if (!mine.length) return { ...base, quiet: false, line: "No growth readings are set up for it.", read: null };
@@ -118,17 +119,17 @@ export function buildWorld({ now, today, runs, seats, growth, health, last_here,
   if (r) for (const f of r.failed_duties ?? []) {
     const owner = nameOf(f.employee_id);
     const ownerOff = (seatRows ?? []).find((s) => s.id === f.employee_id)?.status === "off";
-    stopped.push({ kind: "failed", who: owner ?? "unowned", title: f.name, why: f.reason ? `Last run failed: ${f.reason}` : "Last run failed, no reason recorded", unblocks: ownerOff || !owner ? "you" : owner, at: f.at ?? null, age: f.at ? ageWords(now - f.at) : null, source: src.runs });
+    stopped.push({ kind: "failed", who: owner ?? "unowned", title: f.name, why: plainFault(f.reason), unblocks: ownerOff || !owner ? "you" : owner, at: f.at ?? null, age: f.at ? ageWords(now - f.at) : null, source: src.runs });
   }
   for (const s of seatRows ?? []) {
     if (!s.here || s.status !== "live") continue;
     const c = s.verdict?.color;
-    if (c === "red" || c === "amber") stopped.push({ kind: c, who: s.name, title: `${s.name}: ${c === "red" ? "behind on what it owes" : "slower than owed"}`, why: String(s.verdict.why ?? "").slice(0, 200), unblocks: s.name, source: src.seats });
+    if (c === "red" || c === "amber") stopped.push({ kind: c, who: s.name, title: `${s.name}: ${c === "red" ? "behind" : "slower than due"}`, why: plainVerdict(s.verdict.why).slice(0, 200), unblocks: s.name, source: src.seats });
   }
   if (h && h.blocked > 0) stopped.push({ kind: "blocked", who: "Site checks", title: `${h.blocked} ${h.blocked === 1 ? "site check is" : "site checks are"} blocked`, why: "Blocked on the newest read of each check", unblocks: "the owner of that site", source: src.health });
 
   const quiet = [];
-  for (const b of map.businesses ?? []) if (b.status !== "live") quiet.push({ kind: "business", label: b.label, status: b.status, why: reasonOf(b) || b.status });
+  for (const b of map.businesses ?? []) if (b.status !== "live") quiet.push({ kind: "business", label: b.label, status: b.status, why: toHer(reasonOf(b)) || b.status });
   for (const s of seatRows ?? []) {
     if (!s.here && s.status !== "live") quiet.push({ kind: "seat", label: s.name, status: s.status, why: `Runs in ${s.system === "west-peek-os" ? "West Peek OS" : s.system ?? "another system"}, not run here` });
   }
@@ -145,7 +146,7 @@ export function buildWorld({ now, today, runs, seats, growth, health, last_here,
     quiet,
     offs,
     tiles: tiles(map, growth),
-    seats: (seatRows ?? []).map((s) => ({ id: s.id, name: s.name, role: s.role, status: s.status, here: s.here, color: s.verdict?.color ?? "not read", why: s.verdict?.why ?? "" })),
+    seats: (seatRows ?? []).map((s) => ({ id: s.id, name: s.name, role: s.role, status: s.status, here: s.here, color: s.verdict?.color ?? "not read", why: plainVerdict(s.verdict?.why) })),
     sources,
   };
 }

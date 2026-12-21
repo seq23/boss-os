@@ -19,6 +19,7 @@ export const sourceWords = (s: Src) =>
 /** The seat colour in words, so colour is never the only signal. */
 export const HEALTH: Record<string, { word: string; cls: string }> = {
   green: { word: "On track", cls: "state-good" }, amber: { word: "Slower than owed", cls: "state-live" }, red: { word: "Behind", cls: "state-bad" },
+  paused: { word: "Nothing due", cls: "state-quiet" },
 };
 export const healthOf = (seat: { status?: string; here?: boolean; color?: string }) =>
   seat.here === false ? { word: "In West Peek OS", cls: "state-quiet" }
@@ -53,8 +54,9 @@ export function World({ onTab }: { onTab: (t: TabId) => void }) {
         <h2 id="world-waiting-h" className="world-h">Waiting on you <span className="world-n">{waiting.count ?? "not read"}</span></h2>
         {waiting.count === 0 && <p className="row-sub">Nothing needs you right now.</p>}
         <ul className="world-list">
-          {waiting.items.slice(0, SHOWN).map((i: any, n: number) => <li key={n}>{i.title}</li>)}
+          {waiting.items.slice(0, SHOWN).map((i: any, n: number) => <li key={n}>{i.href ? <button className="link-btn" onClick={() => go(i.href)}>{i.title} ›</button> : i.title}</li>)}
         </ul>
+        {waiting.count > SHOWN && waiting.items.length > SHOWN && <p className="row-sub">And {waiting.count - SHOWN} more on Today.</p>}
         {waiting.count !== 0 && <button className="btn btn-primary" onClick={() => onTab("today")}>Open Today ›</button>}
         <p className="world-src">{sourceWords(waiting.source)}</p>
       </section>

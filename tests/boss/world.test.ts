@@ -71,6 +71,8 @@ describe("GET /api/world", () => {
     const list = await apiJson("/api/practice/list");
     const w = await world();
     expect(w.waiting.count).toBe(list.body.data.needs_you);
+    const carried = list.body.data.waiting.map((x: any) => x.title);
+    if (w.waiting.items.length < 8) for (const t of carried) expect(w.waiting.items.map((i: any) => i.title)).toContain(t);
   });
 
   it("since you were last here: first visit says so; an earlier visit says how long and what ran since", async () => {
