@@ -132,21 +132,21 @@ it('cause 3: on a client_approval site a fix PR is ready; a new post, an approva
   }
 });
 
-it('cause 4: an open PR already on main is already_merged and the leftover PR is closed', () => {
-  const commits = [{ sha: 'c8833d7aaaa', subject: 'fix: repair malformed mortgage underwriting citation at source (#80)' }, { sha: 'b0', subject: 'other (#79)' }];
-  expect(mergedOnMain({ number: 80, headRefOid: 'zzz' }, commits)).toBe('c8833d7aaaa');
-  expect(mergedOnMain({ number: 8, headRefOid: 'zzz' }, commits)).toBeNull();
-  expect(mergedOnMain({ number: 81, headRefOid: 'b0' }, commits)).toBe('b0');
-  expect(mergedOnMain({ number: 80 }, [])).toBeNull();
-  const attempt = (onMain: boolean) => {
-    const t = fakeRun({ pr: { ...green, number: 80, headRefOid: 'a74f' }, commits: onMain ? commits : commits.slice(1) });
+it('reports an exact head on the base branch without acting on an open PR', () => {
+  const sameNumber = { sha: 'unrelated', subject: 'An unrelated fix (#80)' };
+  const exactHead = { sha: 'a74f', subject: 'The actual head' };
+  const attempt = (commits: typeof sameNumber[]) => {
+    const t = fakeRun({ pr: { ...green, number: 80, headRefOid: 'a74f' }, commits });
     const payload: any = { findings: [{ ...row, disposition: 'fixed_pr', pr_url: 'https://github.com/seq23/approvalprep/pull/80' }] };
     settlePrs(payload, { sites, parked: () => false, landBin: '/test/land', run: t.run });
-    return { land: payload.findings[0].land, closed: t.of('close').length, asked: t.of('/test/land').length };
+    return { land: payload.findings[0].land, closed: t.of('close').length, comments: t.of('--comment').length, asked: t.of('/test/land').length };
   };
-  expect(attempt(true)).toEqual({ land: 'already_merged', closed: 1, asked: 0 });
-  // NEGATIVE: not on main waits for the hand read, and nothing is closed.
-  expect(attempt(false)).toEqual({ land: 'waiting_hand_read', closed: 0, asked: 1 });
+  expect(attempt([sameNumber])).toEqual({ land: 'waiting_hand_read', closed: 0, comments: 0, asked: 1 });
+  expect(attempt([exactHead])).toEqual({ land: 'already_merged', closed: 0, comments: 0, asked: 0 });
+  expect(attempt([])).toEqual({ land: 'waiting_hand_read', closed: 0, comments: 0, asked: 1 });
+  expect(mergedOnMain({ headRefOid: 'a74f' }, [sameNumber, exactHead])).toBe('a74f');
+  expect(mergedOnMain({ number: 80, headRefOid: 'a74f' }, [sameNumber])).toBeNull();
+  expect(mergedOnMain({ headRefOid: 'a74f' }, [])).toBeNull();
 });
 
 it('cause 5: a stale grid PR of our lane open >24h is acted on; fresh, foreign and closed ones are not', () => {
