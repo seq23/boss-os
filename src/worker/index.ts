@@ -4,7 +4,7 @@ import { handleBossInboundMail, isBossMailbox } from "./boss/intake/inboundMail"
 import { runMailAlarm, MAIL_ALARM_CRON } from "./boss/intake/mailAlarm";
 import { runCloudClock as runBossCloudClock } from "./boss/cron/dispatch";
 import { BOSS_INTAKE_MAILBOX } from "../shared/boss/intake/mail.mjs";
-import { settingsReport } from "../shared/boss/settings/ownerAddresses.mjs";
+import { ownerSenderMembershipProblem, settingsReport } from "../shared/boss/settings/ownerAddresses.mjs";
 import { decodeHeader } from "../shared/mail/parseMail.mjs";
 import { replyWithHistory } from "./boss/mail/history";
 import { plainReply } from "./boss/intake/mailRefs";
@@ -71,13 +71,14 @@ async function handleHealth(env: Env): Promise<Response> {
   }
 
   const settings = settingsReport(env);
+  const stopped = settings.filter(({ name, problem }) => problem || ownerSenderMembershipProblem(name, env)).map(({ name }) => name);
   return json({
     ok: d1.reachable,
     env: env.WP_OS_ENV,
     d1,
     maps,
     // Her address settings by NAME: how many are right, and which are not. Never a value (settings/ownerAddresses.mjs).
-    settings: { ready: settings.filter((s) => !s.problem).length, needed: settings.length, stopped: settings.filter((s) => s.problem).map((s) => s.name) },
+    settings: { ready: settings.length - stopped.length, needed: settings.length, stopped },
     bindings: {
       WP_OS_DB: typeof env.WP_OS_DB !== "undefined",
       WP_OS_DOCUMENTS: typeof env.WP_OS_DOCUMENTS !== "undefined",
