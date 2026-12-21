@@ -16,6 +16,8 @@ export const WEEKLY_PROMPT_VERSION = "2026-12-21.1";
 /** Issues 001 to 003 came from another product; the first one Boss OS writes is 004. */
 export const FIRST_ISSUE_NO = 4;
 export const EMAIL_BLOCK_MAX_WORDS = 120;
+/** Margin rule: a measured check has ~25% room. 121 to this many words is kept with a note; only above it is the block dropped. */
+export const EMAIL_BLOCK_DROP_WORDS = 150;
 export const WEEKLY_FOOTER = "Internal research, not an offer or a recommendation. Do not forward.";
 
 export interface WeeklySection { key: string; heading: string; brief: string }
@@ -181,18 +183,21 @@ export interface WeeklyAssessment {
   /** The email block, or null when it could not be used (the email then says why in one line). */
   emailBlock: string | null;
   emailWhy: string | null;
+  /** Kept, but worth saying: the block ran over the asked-for length, inside the margin. */
+  emailNote: string | null;
 }
 
 export const wordCount = (s: string) => (s.trim().match(/\S+/g) ?? []).length;
 
-/** The email block is usable only if it is a string under the word cap, with no table and no link. A bad block is dropped, never trimmed. */
-export function checkEmailBlock(raw: unknown): { block: string | null; why: string | null } {
-  if (typeof raw !== "string" || !raw.trim()) return { block: null, why: "the issue did not carry an email block" };
+/** The email block is usable if it is a string of at most EMAIL_BLOCK_DROP_WORDS words (over EMAIL_BLOCK_MAX_WORDS it is kept with a note), with no table and no link. A bad block is dropped, never trimmed. */
+export function checkEmailBlock(raw: unknown): { block: string | null; why: string | null; note: string | null } {
+  if (typeof raw !== "string" || !raw.trim()) return { block: null, why: "the issue did not carry an email block", note: null };
   const block = raw.replace(/\r/g, "").trim();
-  if (wordCount(block) > EMAIL_BLOCK_MAX_WORDS) return { block: null, why: `the email block ran over ${EMAIL_BLOCK_MAX_WORDS} words` };
-  if (/^\s*\|.*\|\s*$/m.test(block) || /^\s*[-|:\s]{3,}$/m.test(block)) return { block: null, why: "the email block was a table" };
-  if (/https?:\/\/|www\./i.test(block)) return { block: null, why: "the email block carried a link (the email's own button is the only link)" };
-  return { block, why: null };
+  const words = wordCount(block);
+  if (words > EMAIL_BLOCK_DROP_WORDS) return { block: null, why: `the email block ran over ${EMAIL_BLOCK_DROP_WORDS} words`, note: null };
+  if (/^\s*\|.*\|\s*$/m.test(block) || /^\s*[-|:\s]{3,}$/m.test(block)) return { block: null, why: "the email block was a table", note: null };
+  if (/https?:\/\/|www\./i.test(block)) return { block: null, why: "the email block carried a link (the email's own button is the only link)", note: null };
+  return { block, why: null, note: words > EMAIL_BLOCK_MAX_WORDS ? `the email block ran ${words} words, over the ${EMAIL_BLOCK_MAX_WORDS} asked for, and was kept whole` : null };
 }
 
 export function assessWeekly(report: { sections?: unknown; sources?: unknown; email_block?: unknown; headline?: unknown }): WeeklyAssessment {
@@ -210,7 +215,7 @@ export function assessWeekly(report: { sections?: unknown; sources?: unknown; em
     if (hit) faults.push(`The part "${String(sec.heading ?? sec.key)}" mentions ${hit.name}, which this reader never sees.`);
   }
   const email = checkEmailBlock(report.email_block);
-  return { faults, emailBlock: email.block, emailWhy: email.why };
+  return { faults, emailBlock: email.block, emailWhy: email.why, emailNote: email.note };
 }
 
 /** The grade, read with this issue's own question count. */

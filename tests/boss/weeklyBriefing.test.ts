@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { deliverWeeklyBriefing, WEEKLY_PAGE_URL } from "../../src/worker/boss/duties/deliverWeekly";
 import {
-  FIRST_ISSUE_NO, WEEKLY_FOOTER, WEEKLY_QUESTION_COUNT, WEEKLY_SECTIONS, checkEmailBlock, composeWeeklyPersonalPrompt, composeWeeklyPrompt, mondayOnOrBefore, weeklyWindow,
+  FIRST_ISSUE_NO, WEEKLY_FOOTER, WEEKLY_QUESTION_COUNT, WEEKLY_SECTIONS, checkEmailBlock, wordCount, composeWeeklyPersonalPrompt, composeWeeklyPrompt, mondayOnOrBefore, weeklyWindow,
 } from "../../src/worker/boss/duties/weeklyBriefing";
 import { weeklyIssueNo } from "../../src/worker/boss/duties/materialise";
 import { briefingAttemptsToday } from "../../src/worker/boss/duties/briefingDraft";
@@ -118,9 +118,21 @@ describe("the prompt never guesses the number", () => {
 
 describe("the email block", () => {
   it("passes a short plain block", () => expect(checkEmailBlock(EMAIL).block).toBe(EMAIL));
-  it("drops a block over 120 words, a table, a link, and an empty one, never trimming it", () => {
-    expect(checkEmailBlock(Array(121).fill("word").join(" ")).block).toBeNull();
-    expect(checkEmailBlock(Array(120).fill("word").join(" ")).block).not.toBeNull();
+  it("keeps a block of 121 to 150 words whole, with a note; drops one over 150 (margin rule)", () => {
+    const exact = checkEmailBlock(Array(120).fill("word").join(" "));
+    expect(exact.block).not.toBeNull();
+    expect(exact.note).toBeNull();
+    for (const n of [121, 150]) {
+      const r = checkEmailBlock(Array(n).fill("word").join(" "));
+      expect(wordCount(r.block ?? ""), `${n} words`).toBe(n);
+      expect(r.why).toBeNull();
+      expect(r.note).toMatch(new RegExp(`${n} words`));
+    }
+    const over = checkEmailBlock(Array(151).fill("word").join(" "));
+    expect(over.block).toBeNull();
+    expect(over.why).toMatch(/over 150 words/);
+  });
+  it("still drops a table, a link, and an empty block, even a short one, never trimming it", () => {
     expect(checkEmailBlock("| a | b |\n|---|---|\n| 1 | 2 |").why).toMatch(/table/);
     expect(checkEmailBlock("Examplecorp moved.\n| Company | Price |\n| Examplecorp | 12 |").why).toMatch(/table/);
     expect(checkEmailBlock("Read https://example.com/x now").why).toMatch(/link/);
@@ -215,6 +227,15 @@ describe("filing the issue", () => {
     const ok = fullSections().map((s) => (s.key === "tenders" ? { ...s, so_what: "These are informal staff views, not Commission rules [1]." } : s));
     await deliver(report({ sections: ok }));
     expect((await row<any>(`SELECT status FROM weekly_briefings`)).status).toBe("complete");
+  });
+  it("a 130-word email block is kept whole in the morning block, and the page's shortfalls carry a note", async () => {
+    const block = Array(130).fill("word").join(" ");
+    await deliver(report({ email_block: block }));
+    const r = await row<any>(`SELECT email_block, shortfalls FROM weekly_briefings`);
+    expect(r.email_block).toBe(block);
+    expect(JSON.parse(r.shortfalls).join(" ")).toMatch(/130 words, over the 120 asked for/);
+    const body = JSON.parse((await row<any>(`SELECT body FROM morning_sections WHERE section = 'weekly'`)).body);
+    expect(body.lines.join(" ")).toContain(block);
   });
   it("an over-long email block is dropped: the morning block says to open the page, with no half summary", async () => {
     await deliver(report({ email_block: Array(200).fill("word").join(" ") }));

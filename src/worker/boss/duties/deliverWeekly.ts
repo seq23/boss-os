@@ -123,6 +123,7 @@ export async function deliverWeeklyBriefing(
     ...(honest !== "failed" && personalGaps.length ? [`Written without: ${personalGaps.map((g) => g.wanted).join(", ")}.`] : []),
     ...(honest !== "failed" && couldNot ? [couldNot, ...notVerifiedLines(grade)] : []),
     ...(honest !== "failed" && assessed.emailWhy ? [`The Monday email block was left out: ${assessed.emailWhy}.`] : []),
+    ...(honest !== "failed" && assessed.emailNote ? [`Note: ${assessed.emailNote}.`] : []),
     ...excluded.removed.map((r) => `A part carried ${r.rule} content and was removed.`),
   ];
   if (args.out) { args.out.floor = floor; args.out.status = honest; }
