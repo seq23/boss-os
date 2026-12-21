@@ -9,7 +9,7 @@ export const MORNING_EMAIL_HOUR: number;
 export const MORNING_EMAIL_MINUTE: number;
 export function morningEmailSlot(now?: number): number;
 export const REPORT_IN_MS: number;
-export function sectionsNotReported(sections: Record<string, MorningSection> | null | undefined, opts: { weekday: string; now?: number; judgeAt?: number }): { sections: Record<string, MorningSection>; missing: Array<{ name: string; label: string }> };
+export function sectionsNotReported(sections: Record<string, MorningSection> | null | undefined, opts: { weekday: string; paused?: Set<string>; now?: number; judgeAt?: number }): { sections: Record<string, MorningSection>; missing: Array<{ name: string; label: string }> };
 export function notReportedLine(missing: Array<{ name: string; label: string }> | null | undefined): string | null;
 export interface CatchUpPlan { commands: string[]; cannotCatchUp: Array<{ name: string; label: string; why: string }> }
 export function catchUpPlan(missing: Array<{ name: string; label: string }> | null | undefined, opts?: { long?: boolean }): CatchUpPlan;

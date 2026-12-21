@@ -83,6 +83,19 @@ export function mapLinesFor(today, map = MAP) {
 }
 
 /**
+ * Is the card `map:<key>` (or the older `map:<key>:<day>`) already settled? Her answer to one is an edit to this map,
+ * so the map says: running again, parked to a later day, or paused with no day and no weekday to ask on. On 21 Dec
+ * 2026 her email said KET was hers to decide "today", three days after she parked it until 1 Feb. False for any other key. Pure.
+ */
+export function mapDecisionSettled(key, today, map = MAP) {
+  const k = /^map:([^:]+)(?::\d{4}-\d{2}-\d{2})?$/.exec(String(key ?? ""))?.[1];
+  if (!k) return false;
+  const e = findEntry(k, map);
+  if (!e || e.status === "live") return true;
+  return e.until ? e.until > today : !e.askEvery;
+}
+
+/**
  * WHAT A PAUSE SILENCES (her ruling 5 Dec 2026, KDP paused and handed to Noelle). An entry that is not live
  * names, under `jobs`, the things it stops: `rows` (Schedule manifest row ids, which duty-run.sh skips through
  * scripts/ops/map-gate.mjs), `scorecard` (Scorecard rows the Monday run neither judges nor emails), `decide`

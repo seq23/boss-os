@@ -146,11 +146,12 @@ export const REPORT_IN_MS = 24 * 3_600_000;
  * On 21 Nov 2026 the late safety tick flagged Friday’s prospects copy even though it was ready
  * for the scheduled email. Judge against 06:40 Central so a delayed tick gives the same answer.
  */
-export function sectionsNotReported(sections, { weekday, now = Date.now(), judgeAt = morningEmailSlot(now) }) {
+export function sectionsNotReported(sections, { weekday, now = Date.now(), judgeAt = morningEmailSlot(now), paused = pausedSections() }) {
   const kept = { ...(sections ?? {}) };
   const missing = [];
   for (const s of MORNING_SECTION_SPECS) {
-    if (!s.expect?.includes(weekday)) continue;
+    // Its business is paused, parked or off: its job is not meant to run, so nothing is missing (Noelle's check, 21 Dec 2026).
+    if (!s.expect?.includes(weekday) || paused.has(s.name)) continue;
     const at = Date.parse(kept[s.name]?.at ?? "");
     if (Number.isFinite(at) && judgeAt - at <= REPORT_IN_MS) continue;
     delete kept[s.name];

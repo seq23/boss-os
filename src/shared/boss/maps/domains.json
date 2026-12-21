@@ -1068,6 +1068,20 @@
       "expires": "2028-07-23"
     },
     {
+      "domain": "topbarz.com",
+      "business": "friends",
+      "repo": "topbarz-voting",
+      "registrar": "GoDaddy",
+      "dns": "main",
+      "mail": "routing",
+      "mail_words": "Cloudflare Email Routing.",
+      "site": "topbarz-voting",
+      "tier": "her-call",
+      "tier_why": "A friend's or client's domain: you bill them.",
+      "note": "Registered 18 Dec 2026. voting.topbarz.com is the voting site's main address (Cloudflare Pages).",
+      "expires": "2028-12-18"
+    },
+    {
       "domain": "topbarz.xyz",
       "business": "friends",
       "repo": "topbarz-voting",
@@ -1078,7 +1092,7 @@
       "site": "topbarz-voting",
       "tier": "her-call",
       "tier_why": "A friend's or client's domain: auto-renew off, and you bill them.",
-      "note": "Scooter's domain; DNS at Squarespace. Only voting.topbarz.xyz is ours (Cloudflare Pages).",
+      "note": "Scooter's domain. Only voting.topbarz.xyz is ours: it redirects to voting.topbarz.com for the printed booth QR codes. Passed its 13 Dec 2026 expiry; on 21 Dec 2026 its DNS was GoDaddy's own servers and the voting address and the mail records did not resolve. Scooter renews it.",
       "expires": "2026-12-13",
       "auto_renew": false,
       "renew_read": "8 Nov 2026, by hand"

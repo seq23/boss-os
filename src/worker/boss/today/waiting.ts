@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { daysBetween } from "../practice/lapse";
 import { answeredUnderneath } from "../../../shared/boss/mail/morningMemory.mjs";
+import { mapDecisionSettled } from "../../../shared/boss/businessMap.mjs";
 
 /**
  * STILL WAITING ON YOU — EVERY UNANSWERED DECIDE ITEM, ACROSS MORNINGS (owner, Today v4, 31 Oct 2026).
@@ -163,7 +164,7 @@ export async function waitingOnYou(env: Env, today: string, opts: { includeSnooz
   const items: WaitingItem[] = [];
   const perLp = new Map<string, WaitingItem>();
   for (const r of foldMornings(mornings).values()) {
-    if (r.answered || dismissed.has(r.id) || answeredUnderneath(r.key, underneath)) continue;
+    if (r.answered || dismissed.has(r.id) || answeredUnderneath(r.key, underneath) || mapDecisionSettled(r.key, today)) continue;
     if (quietAddresses.some((a) => `${r.title} ${r.body} ${r.key ?? ""}`.toLowerCase().includes(a)) || lpOf(r)?.quiet) continue;
     if (!opts.includeSnoozed && snoozed.has(r.id)) continue;
     if (isMatchCard(r)) continue;

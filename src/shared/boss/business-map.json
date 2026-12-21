@@ -49,6 +49,11 @@
     {
       "key": "porch-and-party", "label": "Porch & Party (family and friends business she helps)", "brain": "porch-and-party", "playbook": true, "aliases": ["Porch & Party", "P&P"],
       "status": "live", "lead": "Noelle", "jobs": { "schedule": "porch-and-party" },
+      "units": [
+        { "key": "pnp-office-outreach", "label": "Porch & Party office outreach", "playbook": false, "aliases": ["P&P office outreach"], "status": "paused", "until": null, "trigger": "Noelle decides when it restarts, for next fall", "lead": "Noelle",
+          "jobs": { "rows": ["pnp-corporate-outreach"], "scorecard": ["pnp-christmas-outreach"] },
+          "ruling": { "brain": "porch-and-party", "date": "2026-12-11", "words": "christmas is too close so outreach should cease until time to find customers for next fall" } }
+      ],
       "note": "Full daily work on autopilot; not one of the Divine 9.",
       "ruling": { "brain": "porch-and-party", "date": "2026-12-04", "words": "PNP IS A FAMILY AND FRIEND BUSINESS THAT I HELP" }
     },

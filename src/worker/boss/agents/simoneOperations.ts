@@ -108,12 +108,15 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
   if (new TextEncoder().encode(value).length > 850_000 || containsCredential(value, env)) throw badRequest("The operating report was refused.");
   const actionable = report.issues.filter((line) => line.startsWith("NOT WORKING:") || line.startsWith("COULDN'T CHECK:"));
   const notices = actionable.filter((line) => line.startsWith("NOT WORKING:"));
+  const previous = await readReport(env.DB);
+  // "No proof yet" is a standing total, so it is news when it grows and on Monday with the proposal, not every morning.
+  const unproven = (rows: { state: string; coverage: string }[]) => rows.filter((row) => row.coverage !== "paused" && row.state === "no_proof").length;
+  const proofIsNews = Boolean(report.proposal) || !previous || unproven(report.rows) > unproven(previous.rows);
   const summary = [
     ...(notices.length ? notices.slice(0, 3) : actionable.slice(0, 1)),
     ...(actionable.length > 3 ? [`The inventory has ${actionable.length} warnings in all.`] : []),
-    ...report.issues.filter((line) => line.endsWith("no proof yet.")).slice(0, 1),
+    ...(proofIsNews ? report.issues.filter((line) => line.endsWith("no proof yet.")).slice(0, 1) : []),
   ];
-  const previous = await readReport(env.DB);
   const moves = await env.DB.prepare(`SELECT json_extract(detail, '$.line') AS line FROM task_events
     WHERE event = 'simone_route_changed' AND ts > ? AND ts <= ? ORDER BY ts, id`)
     .bind(previous?.observedAt ?? now - 86_400_000, now).all<{ line: string }>();

@@ -802,7 +802,12 @@ export function cohesionCheckLine(brains, mac, now = Date.now()) {
  * so the email says how many things and where the list is; the Brains page keeps every detail
  * (`cohesionCheckLine`). A Mac check that did not run is still said plainly (Rule 0).
  */
-export function cohesionEmailLine(brains, mac, now = Date.now()) {
+export function cohesionEmailLine(brains, mac, now = Date.now(), { macPaused = false } = {}) {
+  // The Mac half is paused on the Schedule (14 Dec 2026, her go): not run is what she asked for. The brains half still speaks.
+  if (!mac && macPaused && brains?.length) {
+    const stale = staleBit(brains, now);
+    return `Weekly check of the brains: ${stale ? `${stale}. The team is updating them.` : "all fresh."}`;
+  }
   const { fixed, problems, ran } = cohesionParts(brains, mac, now);
   if (!ran) return `Weekly check of the setup: ${problems[0]}. The team is looking.`;
   const did = fixed.length ? `${fixed.join(" and ")}. ` : "";

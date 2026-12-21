@@ -2,11 +2,15 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { CENTRAL, dayOf, instantAt, wallClock } from "../../../src/shared/boss/schedule/clock.mjs";
+import { isContainerEvent } from "../../../src/shared/boss/schedule/runner.mjs";
+import { statusOf } from "../../../src/shared/boss/businessMap.mjs";
+import { isPausedRow } from "../red-jobs.mjs";
 import { slotTimes } from "./schedule.mjs";
 
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 
-function dueOn(slots, day) {
+/** Was a row with these slots due on `day` (Central)? null = it has no slots to judge by. */
+export function dueOn(slots, day) {
   if (!slots?.length) return null;
   const [y, m, d] = day.split("-").map(Number);
   const { dow } = wallClock(instantAt(CENTRAL, y, m, d, 12));
@@ -86,6 +90,8 @@ function check(job, schedule, id, evidence, launchd) {
   const receipt = evidence.workflows?.[schedule?.id] ?? evidence.runs?.[trigger.duty] ?? evidence.worker?.[id];
   const due = dueOn(schedule?.slots, day);
   const onDay = (label) => launchd.activity?.[label]?.has(day);
+  // A log keeps only its last write. One written since says nothing about `day`: never proof that day's run happened.
+  const wroteSince = (label) => [...(launchd.activity?.[label] ?? [])].some((wrote) => wrote > day);
   if (job.kind === "plumbing") {
     if (receipt?.source > 0) return receipt.handled > 0
       ? { state: "verified", evidence: `${day}: a successful run was recorded.` }
@@ -97,9 +103,24 @@ function check(job, schedule, id, evidence, launchd) {
     if (due && (trigger.clock === "worker" && evidence.workflows || trigger.duty && evidence.runs || receipt)) {
       return { state: "missing", evidence: `${day}: a run was due, but its run ledger has no receipt.` };
     }
+    if ((job.label ? [job.label] : trigger.launchd ?? []).some(wroteSince)) return { state: "no_proof", evidence: `${day}: its log was written again since, so it can't show that day's run.` };
+    // The ledgers were read and none of them covers this job: a standing gap, counted as "no proof yet", never a new
+    // warning each morning. A ledger that could NOT be read is still "couldn't check".
+    if (evidence.runs && evidence.workflows && evidence.worker) return { state: "no_proof", evidence: `${day}: nothing records its runs yet.` };
     return { state: "unknown", evidence: `${day}: couldn't check for a dated run receipt.` };
   }
 
+  // Nobody has wired a count for this job, so its items can't be judged on any day. That is a standing gap, not
+  // today's fault: say what its run record shows and keep it in the "no proof yet" total (21 Dec 2026: 40 such
+  // jobs were a "couldn't check" warning every morning). A run that failed is still said.
+  if (job.source?.count === "unavailable" || job.handled?.count === "unavailable") {
+    if (receipt?.source > 0 && !receipt.handled) return { state: "missing", evidence: `${day}: runs were recorded, but none finished successfully.` };
+    if (receipt?.handled > 0 || (trigger.launchd ?? []).some(onDay)) return { state: "no_proof", evidence: `${day}: it ran; what it handled isn't counted yet.` };
+    if (due === false) return { state: "nothing_due", evidence: `${day}: no run was scheduled.` };
+    if (due && evidence.workflows && isContainerEvent(trigger.event)) return { state: "missing", evidence: `${day}: a cloud run was due and none was started.` };
+    if (!evidence.runs || !evidence.workflows) return { state: "unknown", evidence: `${day}: couldn't read the run ledgers.` };
+    return { state: "no_proof", evidence: `${day}: nothing records its runs or what it handled yet.` };
+  }
   const source = readCount(job.source, trigger.duty, evidence);
   const handled = readCount(job.handled, trigger.duty, evidence);
   if (due === false && !receipt?.source && !handled) return { state: "nothing_due", evidence: `${day}: no run was scheduled.` };
@@ -112,6 +133,8 @@ function check(job, schedule, id, evidence, launchd) {
   }
   if (handled < source) return { state: "missing", evidence: `${day}: handled ${handled} of ${source} source items.` };
   // A mail count of zero is a reading (the mailboxes were listed and held nothing); a duty input of zero is not.
+  // Its owner is switched off on the business map (Noelle), so no task being filed is what "off" means.
+  if (source === 0 && statusOf(job.owner) === "off") return { state: "nothing_due", evidence: `${day}: ${job.owner} is switched off, so nothing was due.` };
   if (source === 0 && due && job.source.count !== "mail-listed") return { state: "unknown", evidence: `${day}: couldn't check coverage; a duty was due, but no input task was filed.` };
   return source === 0
     ? { state: "nothing_due", evidence: `${day}: the source had no items to handle.` }
@@ -127,7 +150,7 @@ export function workerChecks(schedule, inputs, launchd) {
     const row = schedules.get(job.schedule ?? id);
     const trigger = row?.trigger ?? {};
     const label = job.label ?? trigger.launchd?.[0];
-    const paused = duties.get(trigger.duty)?.paused || (label && launchd.disabled?.has(label));
+    const paused = isPausedRow(row) || duties.get(trigger.duty)?.paused || (label && launchd.disabled?.has(label));
     return [{
       kind: "schedule",
       id: `worker-check:${id}`,

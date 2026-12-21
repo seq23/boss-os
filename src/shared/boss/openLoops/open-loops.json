@@ -146,6 +146,15 @@
       "note": "Paused until Noelle switch-on decides from sales data"
     },
     {
+      "id": "map:unit:pnp-office-outreach",
+      "kind": "approved-decision",
+      "item": "Porch & Party office outreach (paused)",
+      "source": "src/shared/boss/business-map.json",
+      "state": "parked",
+      "date": "2026-12-11",
+      "note": "Paused until Noelle restarts it for next fall"
+    },
+    {
       "id": "map:business:friends",
       "kind": "approved-decision",
       "item": "Friends-and-family businesses she helps (Hicks, Horse, WHA, DetoxDenver, WPP-llm, the creator studios) (live)",

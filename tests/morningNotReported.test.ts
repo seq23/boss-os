@@ -13,6 +13,14 @@ const fresh = (section: string, hoursAgo = 2) => ({ section, at: new Date(NOW - 
 const everyExpected = () => Object.fromEntries(MORNING_SECTION_SPECS.filter((s) => s.expect?.includes("Tuesday")).map((s) => [s.name, fresh(s.name)]));
 
 describe("morning sections that did not report in", () => {
+  it("a section whose business is off is not missing (Noelle's daily check, 21 Dec 2026); the same one switched on is", () => {
+    const sections: Record<string, any> = everyExpected();
+    delete sections.growth_daily;
+    const names = (paused: Set<string>) => sectionsNotReported(sections, { weekday: "Tuesday", now: NOW, paused }).missing.map((m) => m.name);
+    expect(names(new Set(["growth_daily"]))).toEqual([]);
+    expect(names(new Set())).toEqual(["growth_daily"]);
+  });
+
   it("every expected section present (an empty all clear counts) → no line, no repair", () => {
     const r = sectionsNotReported(everyExpected(), { weekday: "Tuesday", now: NOW });
     expect(Object.keys(everyExpected()).length).toBeGreaterThan(3);
