@@ -460,6 +460,7 @@ export function cleanStrays({ home, procs, now, dry, log, finder = finderTrash }
     } catch (e) { log.push(`kept stray checkout ${c.path}: ${e.message}`); }
   }
   for (const c of list) log.push(`left alone (stray seq23 checkout, ${c.why}): ${c.path}`);
+  if (Array.isArray(procs)) log.push(`stray checkout scan: ${move.length} eligible, ${list.length} listed`);
 }
 
 /** Archive, then move to the Trash, every abandoned ~/.boss-os/repo-change/wt-rc_* worktree; prune its main repo. */
@@ -470,7 +471,8 @@ export function cleanAbandoned({ home, procs, now, dry, log, finder = finderTras
   const dirs = !Array.isArray(procs) || !fs.existsSync(root) ? [] : fs.readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory() && /^wt-rc_[a-z0-9]+$/.test(e.name))
     .map((e) => ({ path: path.join(root, e.name), touched_at: touchedDeep(path.join(root, e.name)) }));
-  for (const d of pickAbandonedWorktrees(dirs, procs, now, home)) {
+  const eligible = pickAbandonedWorktrees(dirs, procs, now, home);
+  for (const d of eligible) {
     const name = path.basename(d.path);
     const archive = path.join(home, "Archive", day, "stray-checkouts", name);
     if (dry) { log.push(`would archive to ${archive} and move abandoned job worktree ${d.path} to the Trash`); continue; }
@@ -484,6 +486,7 @@ export function cleanAbandoned({ home, procs, now, dry, log, finder = finderTras
       log.push(`moved abandoned job worktree ${d.path} to the Trash after archiving it to ${archive} (${a.untracked} untracked files, ${a.ahead} unpushed commits)${pruned.status === 0 ? "" : "; worktree prune failed"}`);
     } catch (e) { log.push(`kept abandoned job worktree ${d.path}: ${e.message}`); }
   }
+  if (Array.isArray(procs)) log.push(`abandoned worktree scan: ${eligible.length} eligible`);
 }
 
 function sh(cmd, args) {
