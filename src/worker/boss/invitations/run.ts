@@ -33,9 +33,10 @@ import { admitTask } from "../tasks/admit";
 import { serviceAccountFrom } from "../wealth/gmailDraft";
 import { gmailRead, readToken, GoogleReadRefused } from "../lib/googleRead";
 import { awaitingReply, selfAnswer, mailboxAllowed } from "../commands/google";
+import { simoneConnectedAccounts, simoneConnectedReadToken, markSimoneAccountRefused, ConnectedReadRefused } from "../agents/simoneAccounts";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
 import {
-  inviteInboxes, SECTION, FIRST_LOOKBACK_DAYS, EXCERPT_CHARS, MAX_PER_MAILBOX, mailQuery, parseIcs, readInvitation,
+  inviteInboxes, connectedInbox, SECTION, FIRST_LOOKBACK_DAYS, EXCERPT_CHARS, MAX_PER_MAILBOX, mailQuery, parseIcs, readInvitation,
   dedupeKey, askPlan, cardFor, centralDay, outputLine, yesWords, noWords, platformOf, notInvitation,
 } from "../../../shared/boss/invitations/invitations.mjs";
 
@@ -204,7 +205,18 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   const skip = (why: string) => { skipped[why] = (skipped[why] ?? 0) + 1; };
   // A place the owner switched Off on Simone's accounts page: not read, and said so in the section.
   const off = new Set<string>();
-  const inboxes = inviteInboxes();
+  // Every Google account she connected to Simone by OAuth is read too (read-only, never writable). A Workspace
+  // address already on the service-account list keeps that path; an account Google refused for good is not retried.
+  const fixed = inviteInboxes();
+  const connected = (await simoneConnectedAccounts(env)).filter((c) => !fixed.some((b) => b.address === c.address));
+  const connectedRef = new Map(connected.map((c) => [c.address, c] as const));
+  const inboxes = [...fixed, ...connected.map((c) => connectedInbox(c.address))];
+  const refusedBefore: string[] = [];
+  // Two connected Gmail accounts share one label, so her line names each by its masked address (first two letters, **).
+  const placeOf = (box: { address: string; label: string; oauth?: boolean }) => {
+    const base = box.label.replace(/^your /, "");
+    return box.oauth ? `${base} ${box.address.replace(/^(.{1,2})[^@]*@/, "$1**@")}` : base;
+  };
   const switchedOn = async (box: (typeof inboxes)[number], what: string) => {
     if (await simoneAccountSwitchedOn(env, box.address)) return true;
     off.add(what);
@@ -233,13 +245,20 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
 
   // 1b. Every inbox, new mail since the last run.
   for (const box of inboxes) {
-    if (!await switchedOn(box, box.label.replace(/^your /, ""))) continue;
+    if (!await switchedOn(box, placeOf(box))) continue;
+    const conn = connectedRef.get(box.address);
+    if (conn?.refusedAt) { refusedBefore.push(box.address); continue; } // Google refused it for good on an earlier morning
     if (box.mailWaitsForOk && !await mailOkRunning(env, box.address, now)) { leftAlone.push(box.address); continue; }
     const key = `invitations_read_through:${box.address}`;
     const since = Number(await getSetting(env.DB, key)) || now - FIRST_LOOKBACK_DAYS * 86_400_000;
     try {
-      if (!creds) throw new Error("the Google key is not on the Worker");
-      const token = await readToken(creds, box.address, fetchImpl);
+      let token: string;
+      if (conn) {
+        token = await simoneConnectedReadToken(env, box.address, conn.tokenRef, fetchImpl);
+      } else {
+        if (!creds) throw new Error("the Google key is not on the Worker");
+        token = await readToken(creds, box.address, fetchImpl);
+      }
       const guard = async () => {
         if (!await simoneAccountSwitchedOn(env, box.address)) throw new Error("switched off on Simone’s accounts page during the read");
       };
@@ -284,8 +303,13 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
       await setSetting(env.DB, key, String(now));
     } catch (err) {
       // Google's own reason rides in the parenthesis (the repair job reads it); her line gets plain words.
-      unread.push(`${box.label.replace(/^your /, "")} (${err instanceof Error ? err.message : String(err)})`);
+      unread.push(`${placeOf(box)} (${err instanceof Error ? err.message : String(err)})`);
       if (err instanceof GoogleReadRefused) plainWhy.add(err.plain);
+      if (err instanceof ConnectedReadRefused && err.permanent && conn) {
+        // Deleted account or revoked grant: this morning is the one named stop and the one fix job; after it the
+        // account is skipped with a plain line until she connects it again (Disconnect, then Connect).
+        await markSimoneAccountRefused(env, box.address, conn.tokenRef, now).catch((e) => console.error("invitations: could not remember the refusal", e));
+      }
     }
   }
 
@@ -316,6 +340,9 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   const lines = unread.length
     ? [`⚠ Simone could not read ${unread.length === 1 ? "one place" : `${unread.length} places`} for invitations this morning (${unread.map((u) => u.replace(/\s*\(.*\)$/, "")).join(", ")}), so an invitation there may be missing${plainWhy.size ? ` (${[...plainWhy].join("; ")})` : ""}. The team is fixing it.`]
     : [];
+  if (refusedBefore.length) {
+    lines.push(`Simone did not look for invitations in ${refusedBefore.map((a) => placeOf(inboxes.find((b) => b.address === a)!)).join(", ")}: Google refused its saved sign-in, so connect it again on her accounts page.`);
+  }
   if (off.size) {
     lines.push(`Simone did not look for invitations in ${[...off].join(", ")}: you switched ${off.size === 1 ? "it" : "them"} Off on her accounts page.`);
   }

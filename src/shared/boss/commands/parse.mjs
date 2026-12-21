@@ -26,9 +26,12 @@ export function zoneLabel(tz) {
  * spry.vc is never here: it is read-only by rule (validate:spry-vc-never-sends).
  */
 export const DEFAULT_MAILBOX = "sequoia@westpeek.ventures";
-export const BRAND_MAILBOXES = Object.freeze([
-  Object.freeze({ re: /\btime[- ]?2[- ]?read\b|\btime to read\b|\bdailystory\b/i, mailbox: "st@time-2-read.com", brand: "time-2-read" }),
-]);
+/**
+ * No brand has a Workspace mailbox now. st@time-2-read.com was deleted by the owner (21 Dec 2026: "st@time-2-read
+ * is gone i took it away"): signing in to it is refused by Google (400) every morning. Never list a mailbox
+ * here that is not live; her personal Gmail accounts are read through Simone's OAuth connections instead.
+ */
+export const BRAND_MAILBOXES = Object.freeze([]);
 export const WORKSPACE_MAILBOXES = Object.freeze([DEFAULT_MAILBOX, ...BRAND_MAILBOXES.map((b) => b.mailbox)]);
 /** Her products whose code lives in a repo not named after them. Danielle's lane reads the GitHub address. */
 export const PRODUCT_REPOS = Object.freeze([

@@ -34,15 +34,24 @@ export const MAX_PER_MAILBOX = 40;
  */
 const WRITABLE_INBOXES = Object.freeze([
   Object.freeze({ address: DEFAULT_MAILBOX, label: "your West Peek inbox", writable: true, mailWaitsForOk: true }),
-  ...BRAND_MAILBOXES.map((b) => Object.freeze({ address: b.mailbox, label: "your Time-2-Read inbox", writable: true, mailWaitsForOk: false })),
+  ...BRAND_MAILBOXES.map((b) => Object.freeze({ address: b.mailbox, label: `your ${b.brand} inbox`, writable: true, mailWaitsForOk: false })),
 ]);
 // Read only, ever: nothing is sent from it and its calendar is never written (spry-vc-never-sends.mjs).
 const brokerageInbox = (address) => ({ address, label: "your Spry Ventures inbox", writable: false, mailWaitsForOk: false });
-/** All of them. The brokerage mailbox is the BROKERAGE_MAILBOX setting; without it this is a NAMED STOP. */
+/** All the inboxes read through the service account. The brokerage mailbox is the BROKERAGE_MAILBOX setting; without it this is a NAMED STOP. */
 export const inviteInboxes = () => [...WRITABLE_INBOXES, brokerageInbox(brokerageMailbox())];
+const PERSONAL_GMAIL_RE = /@(?:gmail|googlemail)\.com$/i;
+/**
+ * A Google account she connected to Simone herself by OAuth (her yes 21 Dec 2026: "its more important for her
+ * to have cryptoclearr@ and seq.taylor@ along with the ones she already has"). Its mail is read with its own
+ * read-only token; it is NEVER writable (no calendar answer, nothing sent) and never waits for a sick-day OK.
+ */
+export const connectedInbox = (address) => Object.freeze({
+  address, label: PERSONAL_GMAIL_RE.test(address) ? "your personal Gmail" : "your inbox", writable: false, mailWaitsForOk: false, oauth: true,
+});
 /** The inbox a saved row names, from the address alone. */
 const inboxOf = (address) => WRITABLE_INBOXES.find((b) => b.address === address)
-  ?? (isBrokerageAddress(address) ? brokerageInbox(address) : { address, label: "your inbox", writable: false, mailWaitsForOk: false });
+  ?? (isBrokerageAddress(address) ? brokerageInbox(address) : connectedInbox(address));
 /** The calendar a Yes lands on when the invitation's own calendar cannot be answered. */
 export const HER_CALENDAR = DEFAULT_MAILBOX;
 /** The note on the copy her Go? card puts on her calendar: how a calendar reader knows the copy is ours. */
@@ -393,10 +402,10 @@ export function cardFor(inv, { origin, ask = "first", today }) {
   const from = inv.from_name ? `${inv.from_name} (${inv.from_address})` : inv.from_address;
   const unsureDay = unsureAskDay(inv.starts_at, today);
   const yes = inv.kind === "calendar"
-    ? (writable ? "Yes, go: Simone accepts the invite and it stays on your calendar." : "Yes, go: Simone puts it on your calendar; answer the invite yourself in Gmail (Spry Ventures mail is never sent from here).")
+    ? (writable ? "Yes, go: Simone accepts the invite and it stays on your calendar." : "Yes, go: Simone puts it on your calendar; answer the invite yourself in Gmail (Simone never sends from this inbox).")
     : inv.kind === "platform"
       ? `Yes, go: Simone puts it on your calendar; tap "Open the RSVP page" to say yes on ${inv.platform ?? "their site"} yourself.`
-      : (writable ? "Yes, go: Simone sends your yes below and puts it on your calendar." : "Yes, go: Simone puts it on your calendar; write back yourself in Gmail (Spry Ventures mail is never sent from here).");
+      : (writable ? "Yes, go: Simone sends your yes below and puts it on your calendar." : "Yes, go: Simone puts it on your calendar; write back yourself in Gmail (Simone never sends from this inbox).");
   const no = inv.kind === "calendar"
     ? (writable ? "No: Simone declines the invite and the card goes away." : "No: the card goes away; nothing is sent.")
     : inv.kind === "personal" && inv.asks_answer === 1 && writable

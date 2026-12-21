@@ -41,7 +41,7 @@ function canonicalAddress(value: unknown) {
     ? value.toLowerCase() : null;
 }
 
-type GoogleAccount = { address: string; enabled: boolean; tokenRef?: string; disconnecting?: boolean };
+type GoogleAccount = { address: string; enabled: boolean; tokenRef?: string; disconnecting?: boolean; refusedAt?: number };
 const accountKey = async (address: string) => ACCOUNT + await sha256Hex(address);
 const vaultKey = (id: string) => `simone/google/${id}`;
 const delegated = (address: string) => WORKSPACE_MAILBOXES.includes(address) || (isBrokerageAddress(address) && address === brokerageMailbox());
@@ -228,6 +228,57 @@ async function oauthAccess(env: Env, address: string, ref: string) {
   const response = await form(TOKEN, { ...config, grant_type: "refresh_token", refresh_token: token });
   const access = response.ok ? (await response.json<GoogleToken>()).access_token : null;
   return access ? { access, refresh: token } : null;
+}
+
+/** Google (or our own vault) refused the sign-in of a connected account. `permanent`: waiting will not help. */
+export class ConnectedReadRefused extends Error {
+  permanent: boolean;
+  constructor(permanent: boolean, says: string) { super(says); this.permanent = permanent; }
+}
+
+/**
+ * Every Google account the owner connected to Simone by OAuth (not the Workspace delegation): the invitations
+ * duty reads each one's mail, read-only. `enabled` is her On/Off on Simone's accounts page; `refusedAt` is the
+ * day Google last refused it for good (deleted account, revoked grant), so it is not tried again every morning.
+ */
+export async function simoneConnectedAccounts(env: Env) {
+  const { results } = await env.DB.prepare("SELECT value FROM settings WHERE key >= ? AND key < ?")
+    .bind(ACCOUNT, ACCOUNT + "~").all<{ value: string }>();
+  const out: { address: string; tokenRef: string; enabled: boolean; refusedAt: number | null }[] = [];
+  for (const { value } of results ?? []) {
+    let entry: GoogleAccount;
+    try { entry = JSON.parse(value) as GoogleAccount; } catch { continue; }
+    const address = canonicalAddress(entry.address);
+    if (!address || typeof entry.tokenRef !== "string" || !entry.tokenRef || entry.disconnecting) continue;
+    if (isBrokerageAddress(address)) continue; // the brokerage inbox is read on the Mac, never here
+    out.push({ address, tokenRef: entry.tokenRef, enabled: entry.enabled === true, refusedAt: Number.isSafeInteger(entry.refusedAt) ? entry.refusedAt! : null });
+  }
+  return out.sort((a, b) => a.address.localeCompare(b.address));
+}
+
+/** A gmail.readonly access token for one connected account, from its saved refresh token. Never throws a token. */
+export async function simoneConnectedReadToken(env: Env, address: string, tokenRef: string, fetchImpl: typeof fetch = googleFetch) {
+  const config = await googleConfig(env).catch(() => { throw new ConnectedReadRefused(false, "Google's OAuth client is not set on the Worker"); });
+  let refresh: string | null;
+  try { refresh = await refreshToken(env, address, tokenRef); } catch { throw new ConnectedReadRefused(false, "the Google token vault is unavailable"); }
+  if (!refresh) throw new ConnectedReadRefused(true, "the saved Google sign-in is gone");
+  let res: Response;
+  try {
+    res = await fetchImpl(TOKEN, { method: "POST", body: new URLSearchParams({ ...config, grant_type: "refresh_token", refresh_token: refresh }), redirect: "manual", signal: AbortSignal.timeout(15_000) });
+  } catch { throw new ConnectedReadRefused(false, "Google's sign-in did not answer"); }
+  const body = await res.json<GoogleToken>().catch(() => null);
+  // 400 invalid_grant / invalid_client / unauthorized_client: the account was deleted or the grant revoked.
+  if (res.status === 400 && body?.error && /^(invalid_grant|invalid_client|unauthorized_client)$/.test(body.error)) {
+    throw new ConnectedReadRefused(true, `Google refused the saved sign-in (${body.error})`);
+  }
+  if (!res.ok || !body?.access_token) throw new ConnectedReadRefused(false, `Google's sign-in answered ${res.status}`);
+  return body.access_token;
+}
+
+/** Remember that Google refused this account for good, so the duty stops trying it each morning. */
+export async function markSimoneAccountRefused(env: Env, address: string, tokenRef: string, now: number) {
+  await env.DB.prepare(`UPDATE settings SET value = json_set(value, '$.refusedAt', ?), updated_at = ?
+    WHERE key = ? AND json_extract(value, '$.tokenRef') = ?`).bind(now, now, await accountKey(address), tokenRef).run();
 }
 
 export async function disconnectSimoneGoogle(env: Env, value: unknown, now = Date.now()) {

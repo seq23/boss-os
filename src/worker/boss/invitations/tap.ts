@@ -91,7 +91,7 @@ async function act(env: Env, row: any, answer: "yes" | "no"): Promise<{ line: st
       const s = await reply(row.reply_text);
       return { line: s.ok ? `Your yes is sent. ${placed}` : `Your yes was not sent (${s.why}). ${placed}`, ...(s.ok ? {} : { link: { label: "Write back in Gmail ›", url: gmailLink(row) } }) };
     }
-    return { line: `${placed} Answer them yourself in Gmail; Spry Ventures mail is never sent from here.`, link: { label: "Answer in Gmail ›", url: gmailLink(row) } };
+    return { line: `${placed} Answer them yourself in Gmail; Simone never sends from this inbox.`, link: { label: "Answer in Gmail ›", url: gmailLink(row) } };
   }
   // No.
   if (!writable) return { line: "The card is gone. Nothing was sent." };

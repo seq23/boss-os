@@ -17,7 +17,7 @@ import { setCommandFetch } from "../../src/worker/boss/commands/google";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
-import { DEFAULT_MAILBOX, WORKSPACE_MAILBOXES } from "../../src/shared/boss/commands/parse.mjs";
+import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
 import { layoutEmail, plainProblems } from "../../src/shared/boss/mail/plain.mjs";
 
 const NOW = Date.parse("2026-10-25T17:00:00Z"); // a Sunday, noon Central
@@ -829,7 +829,7 @@ describe("2. existing lookup and draft records still respect the owner's Send ga
     const first = { messageId: "<old-lookup@example.test>" };
     await savedCommand("cmd_lookup", "lookup", "queued", { name: "Rowan", drive: true, hints: ["Smith family reunion"] });
     await savedCommand("cmd_code", "access_code", "queued", { op: "create", code: "TESTCODE15", trial_days: 15 });
-    await savedCommand("cmd_email", "email", "waiting", { recipient_name: "Rowan", from_mailbox: WORKSPACE_MAILBOXES[1] }, "cmd_lookup,cmd_code");
+    await savedCommand("cmd_email", "email", "waiting", { recipient_name: "Rowan", from_mailbox: DEFAULT_MAILBOX }, "cmd_lookup,cmd_code");
     const [lookup] = await commandsOfKind("lookup");
     const [code] = await commandsOfKind("access_code");
     const [email] = await commandsOfKind("email");
@@ -868,7 +868,7 @@ describe("2. existing lookup and draft records still respect the owner's Send ga
     expect(card.draft.text).toBe("Hi Rowan,\n\nHere is your code: TESTCODE15.\n\nSequoia");
     expect(card.buttons.map((b: any) => b.label)).toEqual(["Send", "Change", "Try again"]);
     expect(card.buttons[0].url).toMatch(/^https:\/\/boss\.sequoiataylor\.com\/tap\/cmd[A-Za-z0-9]+\?do=send$/);
-    expect(card.body).toContain("From st@time-2-read.com");
+    expect(card.body).toContain(`From ${DEFAULT_MAILBOX}`);
 
     // NEGATIVE: nothing has been sent to anyone, and a GET of the Send link does not send.
     expect(sends()).toHaveLength(0);
@@ -891,7 +891,7 @@ describe("2. existing lookup and draft records still respect the owner's Send ga
     const raw = JSON.parse(sends()[0]!.body!).raw as string;
     const decoded = atob(raw.replace(/-/g, "+").replace(/_/g, "/"));
     expect(decoded).toContain("To: rowan.b@example.com");
-    expect(decoded).toContain("From: Sequoia Taylor <st@time-2-read.com>");
+    expect(decoded).toMatch(new RegExp(`From: .*<${DEFAULT_MAILBOX}>`));
     expect(decodeURIComponent(escape(atob(decoded.split("\r\n\r\n")[1]!)))).toBe("Hi Rowan,\n\nHere is your code: TESTCODE15.\n\nSequoia");
     expect((await command(email.id)).state).toBe("sent");
     const codeNotice = JSON.parse((await command(code.id)).notice);
