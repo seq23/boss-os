@@ -9,6 +9,7 @@
     "duty_catchups": { "minutes": 5, "why": "remembering who is worth a catch-up and why" },
     "duty_errand_reminders": { "minutes": 5, "why": "checking upcoming bookings are still wanted" },
     "duty_exec_intel": { "minutes": 20, "why": "reading the news and market moves that matter to her" },
+    "duty_exec_weekly": { "minutes": 60, "why": "a week of private-market secondaries news read, checked and tied to her own file" },
     "duty_life_review": { "minutes": 30, "why": "a weekly pass over money, people and life admin" },
     "duty_legal_watch": { "minutes": 60, "why": "a monthly pass over legal risks, gaps and dates" }
   }

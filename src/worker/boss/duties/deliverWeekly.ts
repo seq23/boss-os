@@ -2,12 +2,13 @@ import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { logEvent } from "../lib/log";
 import { dayIdInZone } from "@shared/boss/timezone";
+import { putMorningSection } from "../mail/morningSection";
 import { sourcesReachable, type Reach } from "./floors";
 import { couldNotVerify, notVerifiedLines } from "./briefingGrade";
 import { inlineCitations, sectionText, stripExcludedSections, type FloorVerdict } from "./briefingSpec";
 import { writtenByFromRun, type WrittenBy } from "./deliverReport";
 import {
-  FIRST_ISSUE_NO, WEEKLY_PERSONAL_KEYS, WEEKLY_SECTIONS, assessWeekly, mondayOnOrBefore, weeklyGrade, weeklyWindow,
+  FIRST_ISSUE_NO, WEEKLY_FOOTER, WEEKLY_PERSONAL_KEYS, WEEKLY_SECTIONS, assessWeekly, mondayOnOrBefore, weeklyGrade, weeklyWindow,
 } from "./weeklyBriefing";
 
 /**
@@ -162,5 +163,39 @@ export async function deliverWeeklyBriefing(
     await logEvent(env.DB, { level: "error", scope: "duties", event: "weekly_briefing_store_failed", entityId: args.taskId, detail: { error: err instanceof Error ? err.message : String(err) } }).catch(() => {});
     return null;
   });
+  // The Monday email's block (morning section "weekly"): written only for the row this run stored, never for a failed one.
+  // A section that cannot be written is logged and the issue stays: the page is the issue, the email is its pointer.
+  if (row?.id && honest !== "failed") {
+    await writeWeeklyMorning(env.DB, {
+      issueNo: Number((await env.DB.prepare(`SELECT issue_no FROM weekly_briefings WHERE id = ?`).bind(row.id).first<{ issue_no: number }>().catch(() => null))?.issue_no ?? 0),
+      status: honest, emailBlock: assessed.emailBlock, emailWhy: assessed.emailWhy, now,
+    }).catch((err) => logEvent(env.DB, { level: "error", scope: "duties", event: "weekly_briefing_morning_failed", entityId: args.taskId, detail: { error: err instanceof Error ? err.message : String(err) } }).catch(() => undefined));
+  }
   return row?.id ?? standing?.id ?? null;
+}
+
+export const WEEKLY_PAGE_URL = "https://boss.sequoiataylor.com/?view=weekly";
+
+/**
+ * The morning section "weekly": the block under 120 words, the footer, and ONE button to the page. A block that did not pass its
+ * checks is replaced by one sentence saying so; the email never carries a table or any other link (her ruling on the Monday block).
+ * Throws when the section is refused, so the caller logs it.
+ */
+export async function writeWeeklyMorning(
+  db: D1Database,
+  a: { issueNo: number; status: "complete" | "partial"; emailBlock: string | null; emailWhy: string | null; now: number },
+): Promise<void> {
+  const body = a.emailBlock
+    ? a.emailBlock.split(/\n+/).map((l) => l.trim()).filter(Boolean)
+    : [`Weekly briefing ${String(a.issueNo).padStart(3, "0")} is written, but its short summary did not pass the checks${a.emailWhy ? ` (${a.emailWhy})` : ""}. Open the page.`];
+  const lines = [
+    ...(a.status === "partial" ? ["Partial issue: the page says what is missing or unchecked."] : []),
+    ...body,
+    WEEKLY_FOOTER,
+  ];
+  const problems = await putMorningSection(db, {
+    section: "weekly", job: "duty_exec_weekly", day: dayIdInZone(a.now), now: a.now,
+    obj: { section: "weekly", at: new Date(a.now).toISOString(), title: `Weekly briefing ${String(a.issueNo).padStart(3, "0")}`, lines, link: { label: "Read the weekly briefing →", url: WEEKLY_PAGE_URL } },
+  });
+  if (problems.length) throw new Error(`the weekly morning section was refused: ${problems.join("; ")}`);
 }

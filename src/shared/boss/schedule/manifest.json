@@ -850,6 +850,16 @@
         "count": "duty-handled"
       }
     },
+    "exec-weekly": {
+      "owner": "Camille",
+      "kind": "reads-meaning",
+      "source": {
+        "count": "duty-input"
+      },
+      "handled": {
+        "count": "duty-handled"
+      }
+    },
     "filing-research": {
       "owner": "Monique",
       "kind": "reads-meaning",
@@ -3850,6 +3860,33 @@
         "metric": "reports delivered",
         "floor": 1,
         "runs": 2
+      }
+    },
+    {
+      "id": "exec-weekly",
+      "name": "Weekly Secondaries Briefing",
+      "what": "Monday's weekly briefing: what moved last week in private-company secondaries, what it means for you, what to verify, prepare, watch or decide. The Monday email carries a short block and one button to the page.",
+      "business": "personal",
+      "brand": "Boss OS",
+      "system": "boss-os",
+      "slots": [
+        "mon 02:30"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "duty": "duty_exec_weekly"
+      },
+      "worstMin": {
+        "minutes": 60,
+        "measured": "2026-12-21",
+        "from": "estimate before the first run: the daily's three steps plus up to three repairs, with a longer research step for twelve parts (the duty's own limit is 50 minutes)"
+      },
+      "output": {
+        "metric": "issues delivered",
+        "floor": 1,
+        "runs": 1,
+        "reason": "One issue every Monday; a failed run is a named stop and the page says so, never an empty issue."
       }
     },
     {

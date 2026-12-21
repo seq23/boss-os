@@ -58,13 +58,13 @@ const nice = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("e
 
 // ─── Step 1: the research ────────────────────────────────────────────────────
 
-export function composeWeeklyPrompt(ctx: { forDay: string; issueNo: number }): string {
+export function composeWeeklyPrompt(ctx: { forDay: string; issueNo: number | null }): string {
   const w = weeklyWindow(ctx.forDay);
   const tiers = SOURCE_TIERS.map((t) => `${t.tier}. ${t.purpose}\n` + t.sources.map((s) => `  - ${s.name} — ${s.url}`).join("\n")).join("\n\n");
   const parts = WEEKLY_SECTIONS.map((s) => `  ${s.key.padEnd(18)} ${s.heading} — ${s.brief}`).join("\n\n");
   return `# WEEKLY SECONDARIES BRIEFING — Production Prompt ${WEEKLY_PROMPT_VERSION}
 
-This is issue ${String(ctx.issueNo).padStart(3, "0")} for ${nice(ctx.forDay)}, America/Chicago. It covers ${nice(w.start)} through ${nice(w.end)}. She reads it on her phone at 6:40 on Monday morning, before the week starts.
+This is ${ctx.issueNo === null ? "the issue (its number was not read; print none)" : `issue ${String(ctx.issueNo).padStart(3, "0")}`} for ${nice(ctx.forDay)}, America/Chicago. It covers ${nice(w.start)} through ${nice(w.end)}. She reads it on her phone at 6:40 on Monday morning, before the week starts.
 You are a veteran research editor of the private-company secondaries market writing one issue for one principal. You research from the topic, the week and the source list below alone: you have no file about her and must not ask for one.
 THE TOPIC: what moved in the week in private-company secondaries and the private-markets plumbing around them: ${PRIVATE_MARKETS_QUERIES.join("; ")}. Weight it toward late-stage venture-backed companies and the tender offers, secondary trades, financings and transfer rules that set what their shares can trade for.
 

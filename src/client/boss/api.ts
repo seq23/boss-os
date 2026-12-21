@@ -152,6 +152,9 @@ export const api = {
    * prompt was rewritten and nothing on screen called it, so the only way to re-run a briefing was to wait for 06:00. The answer says
    * whether it was queued and, when it was not, why in a person's words (`note`).
    */
+  /** The weekly briefing (routes/weeklyBriefing.ts): the newest issue, or the one filed under a Monday. */
+  weeklyBriefing: (day?: string) =>
+    call<{ issue: any | null; issues: { for_day: string; issue_no: number; status: string }[]; duty: { suspended: number; last_run_at: number | null; next_due_at: number | null; task_status: string | null; task_error: string | null } | null }>(`/weekly-briefing${day ? `?day=${encodeURIComponent(day)}` : ""}`),
   runDutyNow: (id: string) =>
     call<{ fired: boolean; duty: string; reason?: string; note?: string; task_id?: string }>(`/duties/${id}/run-now`, post("")),
   unlock: (passcode: string) => call<{ unlocked: boolean }>("/auth/unlock", post("", { passcode })),

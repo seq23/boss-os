@@ -108,7 +108,7 @@ export function doneLines(done: { id: string; text: string }[]): { id: string | 
 
 export function Today({ onOpenOperations: _ops, onOpenRecentWork: _recent, focus = null, onNeedsYou, gateFocus = null }: {
   onOpenOperations?: () => void; onOpenRecentWork?: () => void;
-  focus?: "briefing" | "morning" | "tell" | "coach" | "gate" | null;
+  focus?: "briefing" | "weekly" | "morning" | "tell" | "coach" | "gate" | null;
   onNeedsYou?: (n: number) => void;
   gateFocus?: Gate | null;
 } = {}) {
@@ -707,7 +707,7 @@ export function BriefingRest({ brief }: { brief: any }) {
   return <>{sections.filter((_: any, i: number) => i !== (at >= 0 ? at : 0)).map((sec: any, i: number) => renderSection(sec, i, brief?.insight))}</>;
 }
 
-function renderSection(sec: any, i: number, insight?: any) {
+export function renderSection(sec: any, i: number, insight?: any) {
   return (
     <div key={i} style={{ marginBottom: 12 }}>
       {/*

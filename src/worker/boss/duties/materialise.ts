@@ -29,14 +29,14 @@ import { isIntakeKind } from "../../../shared/boss/governance";
  * inside a maintenance run that has no envelope of its own.
  */
 
-/** The number of the issue for `forDay`: its own row's when a retry, else one past the newest stored (004 is the first Boss OS wrote). A failed read is the next number, never a restart at 004. */
-export async function weeklyIssueNo(env: Env, forDay: string): Promise<number> {
+/** The number of the issue for `forDay`: its own row's when a retry, else one past the newest stored (004 is the first Boss OS wrote). A failed read is null, and the prompt then prints no number (the stored number always comes from the SQL at delivery), never a guessed 004. */
+export async function weeklyIssueNo(env: Env, forDay: string): Promise<number | null> {
   try {
     const own = await env.DB.prepare(`SELECT issue_no FROM weekly_briefings WHERE for_day = ?`).bind(forDay).first<{ issue_no: number }>();
     if (own) return Number(own.issue_no);
     const top = await env.DB.prepare(`SELECT MAX(issue_no) AS n FROM weekly_briefings`).first<{ n: number | null }>();
     return Math.max(Number(top?.n ?? FIRST_ISSUE_NO - 1), FIRST_ISSUE_NO - 1) + 1;
-  } catch { return FIRST_ISSUE_NO; }
+  } catch { return null; }
 }
 
 export interface DutyRow {

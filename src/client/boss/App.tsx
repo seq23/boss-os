@@ -4,6 +4,7 @@ import { Shell, type TabId } from "./components/Shell";
 import { ScreenBoundary } from "./components/ScreenBoundary";
 import { Lock } from "./pages/Lock";
 import { Today, BriefingPage } from "./pages/Today";
+import { WeeklyPage } from "./pages/Weekly";
 import { TellSimone } from "./components/TellSimone";
 import { Sheet } from "./components/TodayList";
 import { CommandPage } from "./pages/CommandPage";
@@ -245,13 +246,13 @@ export default function App() {
   const lane = tab === "trading" ? "trading" : "ops";
   const onAgentPage = tab === "team" && !!agentName && !route && !settingsOpen;
   const title = route ? (route.kind === "morning" ? "This morning" : route.kind === "task" ? "The work" : route.kind === "command" ? "Your request" : route.kind === "mail" ? "Your email" : "Open work")
-    : settingsOpen ? "Settings" : onAgentPage ? agentName! : tab === "today" && focus === "briefing" ? "Briefing" : openApproval && tab === "inbox" ? "Docket" : TITLES[tab];
+    : settingsOpen ? "Settings" : onAgentPage ? agentName! : tab === "today" && focus === "briefing" ? "Briefing" : tab === "today" && focus === "weekly" ? "Weekly briefing" : openApproval && tab === "inbox" ? "Docket" : TITLES[tab];
 
   return (
     <Shell
       tab={tab}
       onTab={(t) => { closeRoute(); goTab(t); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); }}
-      onBack={onAgentPage ? undefined : route || tab !== "today" || settingsOpen || focus === "briefing" ? () => { closeRoute(); if (focus) { window.history.pushState({}, "", "/"); setFocus(null); setGateFocus(null); } setTab("today"); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); } : undefined}
+      onBack={onAgentPage ? undefined : route || tab !== "today" || settingsOpen || focus === "briefing" || focus === "weekly" ? () => { closeRoute(); if (focus) { window.history.pushState({}, "", "/"); setFocus(null); setGateFocus(null); } setTab("today"); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); } : undefined}
       title={title}
       moreTop={(close) => <TeamFaces onOpen={(id) => { close(); setSettingsOpen(false); go(agentHref(id)); }} />}
       lane={lane}
@@ -290,6 +291,8 @@ export default function App() {
             }} />
       ) : tab === "today" && focus === "briefing" ? (
         <BriefingPage />
+      ) : tab === "today" && focus === "weekly" ? (
+        <WeeklyPage />
       ) : tab === "today" ? (
         <Today
           focus={focus}
