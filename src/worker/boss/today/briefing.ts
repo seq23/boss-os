@@ -45,7 +45,7 @@ export interface BriefingSection {
 }
 
 /**
- * §5's eleven sections, in §5's order.
+ * §5's sections (thirteen since 21 Dec 2026: the two sections about HER, after the headlines), in §5's order.
  *
  * `scripts/validate/every-spec-section-is-rendered-or-named.mjs` parses the headings out of
  * `docs/boss/EXECUTIVE_INTELLIGENCE.md` and fails if this list and that document disagree — so the
@@ -54,6 +54,8 @@ export interface BriefingSection {
 export const BRIEFING_SECTIONS: BriefingSection[] = [
   { key: "one_minute_summary", title: "One-Minute Executive Summary" },
   { key: "top_5_headlines", title: "Top 5 Headlines" },
+  { key: "what_this_means_for_you", title: "What This Means for You" },
+  { key: "since_last_issue", title: "Since the Last Issue" },
   { key: "markets_dashboard", title: "Markets & Macro Dashboard" },
   { key: "spacex_watch", title: "SpaceX Watch" },
   { key: "ai_technology", title: "AI & Technology" },
@@ -131,6 +133,8 @@ export interface MissingSection {
    * returns nothing is a footgun that will be stepped on again, and the cost of both is one line.
    */
   reason: string;
+  /** True when the run itself named this section in its gaps. An absence nobody explained is false. */
+  named: boolean;
 }
 
 /**
@@ -158,7 +162,7 @@ export function missingSections(sections: unknown[], gaps: unknown[]): MissingSe
   return BRIEFING_SECTIONS.filter((s) => !present.has(s.key)).map((s) => {
     const named = gapText.find((t) => normalise(t).includes(normalise(s.title)) || normalise(t).includes(s.key.replace(/_/g, " ")));
     const why = named ? named.trim() : "The research run did not file this section and did not say why.";
-    return { key: s.key, title: s.title, why, reason: why };
+    return { key: s.key, title: s.title, why, reason: why, named: Boolean(named) };
   });
 }
 
@@ -569,6 +573,7 @@ export function withheldForSourcing(
        */
       why: reasonGiven,
       reason: reasonGiven,
+      named: false,
     });
   }
   return { kept, withheld, pre_rule: false };

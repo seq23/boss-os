@@ -1,4 +1,4 @@
-import { BRIEFING_SECTIONS, hasFigure, sectionKeyOf, usableSources } from "../today/briefing";
+import { BRIEFING_SECTIONS, hasFigure, missingSections, sectionHasContent, sectionKeyOf, usableSources } from "../today/briefing";
 import { dateTimeFormat, OWNER_TIMEZONE } from "@shared/boss/timezone";
 
 /**
@@ -516,11 +516,13 @@ WRITING RULES:
     skeptical about facts, comfortable saying "not verified."
   - Bullets are one to three sentences; a headline's why_it_matters runs two to four short
     paragraphs. Depth over brevity where the depth is evidence; never padding.
-  - THE STANDARD THE FINISHED REPORT IS MEASURED AGAINST. Check your draft against it before you file, and go back
-    to the sources for whatever falls short: all ${BRIEFING_FLOOR.sections} sections filled; ${BRIEFING_FLOOR.headlines} headlines; at least ${BRIEFING_FLOOR.sources} sources you opened;
-    why_it_matters averaging at least ${BRIEFING_FLOOR.why_chars.toLocaleString("en-US")} characters a headline (who gains, who is exposed, what the market
-    has priced, what would prove it wrong, each from a source); at most ${BRIEFING_FLOOR.max_gaps} gaps. A gap is for something you tried
-    to verify and could not: say so there, and never fill the space with an unsourced claim.
+  - THE STANDARD THE FINISHED REPORT IS MEASURED AGAINST. A separate grader reads it after you and fails it for:
+    no headline at all; a headline with no claim, no date or no reasoning; a required section neither filed nor
+    named in gaps; a figure with no source; yesterday's headline shown as today's. Then it asks twelve questions
+    of meaning (what changed, who gains, who is exposed, what to watch, where you are guessing, whether anything
+    here is old). Length is never the test: say what the reader needs, then stop. A quiet day is a short briefing.
+    A gap is for something you tried to verify and could not: say so there, and never fill the space with an
+    unsourced claim. Aim for about ${BRIEFING_FLOOR.sources} sources you opened when the day has that much news; fewer is shown, never padded.
   - BOLD IS FOR TWO THINGS ONLY, written **like this**: the one-sentence claim that opens each
     one-minute-summary item, and the defining figure that opens a headline's data block. Nowhere else.
   - A summary item is: the bold claim, then two or three sentences carrying the key numbers and why
@@ -645,22 +647,28 @@ export interface BriefingAssessment {
 }
 
 /*
- * ─── THE FLOOR: IS THIS BRIEFING AT THE STANDARD? (owner, 13 Nov 2026) ───────────────────────────
+ * ─── THE FLOOR: WHAT MAKES A BRIEFING NOT A BRIEFING (owner, 13 Nov 2026; rebuilt 21 Dec 2026) ───
  *
- * "figure out how ot make sure my briefs get wrriten to the impeccable standard we have had". Every
- * day since 19 Sep read "partial", so the word carried no signal, and the briefs Codex wrote from 25
- * Oct to 1 Nov, at half the depth, read the same as the best ones. The floor is measured from the
- * standard run (22 Oct 2026: 11 sections, 5 headlines, 27 sources, 1,736 characters of reasoning
- * under each headline, no unverified gap) and set a step below it, so a good day passes and a
- * half-depth day cannot. tests/fixtures/briefing holds both, and the-briefing-is-on-par grades them
- * with this function.
+ * The 13 Nov floor counted length and gaps: 1,000 characters of reasoning under each headline and
+ * at most three things that could not be verified. Her own sample's headlines run 640 to 950
+ * characters, so the sample failed it; honest gaps cost a day its grade; and four blank retries in
+ * a row chased length and came back thinner (19 to 21 Dec 2026, independent panel). A length is
+ * not a quality, and a minimum length buys padding.
  *
- * `reach` is how many cited sources answered a plain GET when the delivery checked them (floors.ts
- * `sourcesReachable`); absent or blind (nothing answered at all, so the check itself could not see)
- * it is not graded and says so. `previousHeadlines` are the last report's, so a headline carried
- * over word for word is caught.
+ * The floor now fails a briefing for the reasons a reader would, and only those, each readable by
+ * code without judging meaning:
+ *   · zero headlines (the news is the product);
+ *   · a headline missing its claim, its date, what happened or its reasoning;
+ *   · a required section that is neither in the report nor named in its gaps;
+ *   · a figure with no source, or a citation that points at nothing;
+ *   · yesterday shown as today: a headline carried over word for word or dated outside the window.
+ * Whether a headline's reasoning names the mechanism, who gains, who is exposed and what to watch is a
+ * question of MEANING: the separate grader reads it (briefingGrade.ts), never a word list.
+ *
+ * Length, source count, how many sources opened and how many gaps are MEASURED and shown, never
+ * graded: gaps never lower a grade. `sources` and `reachable` stay as targets for the reach check.
  */
-export const BRIEFING_FLOOR = Object.freeze({ sections: 11, headlines: 5, sources: 20, why_chars: 1000, max_gaps: 3, reachable: 15 });
+export const BRIEFING_FLOOR = Object.freeze({ sources: 20, reachable: 15, stale_days: 3 });
 
 export interface FloorVerdict {
   pass: boolean;
@@ -668,6 +676,10 @@ export interface FloorVerdict {
   misses: string[];
   /** What was counted, so a pass is visible work and a miss is checkable. */
   measured: Record<string, number | string>;
+  /** Things worth knowing that never fail a briefing (thin sourcing, sources that did not open). */
+  notes?: string[];
+  /** The separate grader's reading, when one ran (briefingGrade.ts). */
+  grade?: unknown;
 }
 
 /** How many items a section carries, the way its shape counts them. */
@@ -681,45 +693,64 @@ function sectionItemCount(sec: Record<string, unknown>, key: string): number {
 }
 
 const sameHeadline = (v: unknown) => String(v ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const filled = (v: unknown) => typeof v === "string" && v.trim().length > 0;
 
 export function briefingFloor(report: { sections?: unknown; sources?: unknown; gaps?: unknown }, opts: {
   reach?: { reachable: number; answered: number; checked: number } | null;
   previousHeadlines?: unknown[];
+  /** Figures printed with no source, plus citations that point at nothing (assessBriefing counts them). */
+  unsupported?: number;
+  /** The day the report is for, YYYY-MM-DD in her zone: turns on the freshness check. */
+  dayId?: string;
 } = {}): FloorVerdict {
   const F = BRIEFING_FLOOR;
   const sections = (Array.isArray(report.sections) ? report.sections : []).filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object");
-  // A section counts when it is filled to the depth its shape asks for; a one-line stub is not a section.
-  const toDepth = new Set<string>();
-  for (const sec of sections) {
-    const key = sectionKeyOf(sec);
-    const shape = SECTION_SHAPES.find((sh) => sh.key === key);
-    if (key && shape && sectionItemCount(sec, key) >= shape.min_items) toDepth.add(key);
-  }
-  const present = toDepth.size;
+  const gaps = Array.isArray(report.gaps) ? report.gaps : [];
   const top = sections.find((x) => sectionKeyOf(x) === "top_5_headlines");
   const heads = (Array.isArray(top?.items) ? (top!.items as unknown[]) : []).filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object");
   const why = heads.length ? Math.round(heads.reduce((n, h) => n + (typeof h.why_it_matters === "string" ? h.why_it_matters.length : 0), 0) / heads.length) : 0;
   const sources = usableSources({ sources: report.sources }).length;
-  const gaps = Array.isArray(report.gaps) ? report.gaps.length : 0;
   const before = new Set((opts.previousHeadlines ?? []).map(sameHeadline).filter(Boolean));
   const repeated = heads.filter((h) => before.has(sameHeadline(h.headline))).length;
 
   const misses: string[] = [];
-  if (present < F.sections) misses.push(`${present} of ${F.sections} sections are filled to depth`);
-  if (heads.length < F.headlines) misses.push(`${heads.length} of ${F.headlines} headlines`);
-  if (sources < F.sources) misses.push(`${sources} sources (the standard is ${F.sources})`);
-  if (heads.length > 0 && why < F.why_chars) misses.push(`the reasoning under each headline is thinner than usual (about ${why} characters; the standard is ${F.why_chars.toLocaleString("en-US")})`);
-  if (gaps > F.max_gaps) misses.push(`${gaps} things could not be verified (the standard allows ${F.max_gaps})`);
+  if (heads.length === 0) misses.push("no headline at all: the day's news is missing");
+  heads.forEach((h, i) => {
+    const lacking = [
+      ["a claim", filled(h.headline)], ["what happened", filled(h.summary)], ["why it matters", filled(h.why_it_matters)],
+      ["the date of the development", typeof h.as_of === "string" && /^\d{4}-\d{2}-\d{2}$/.test(h.as_of)],
+    ].filter(([, ok]) => !ok).map(([what]) => what);
+    if (lacking.length) misses.push(`headline ${i + 1} lacks ${lacking.join(", ")}`);
+  });
+  // A section neither filed nor explained is a hole; one the run named in its gaps is an honest gap.
+  const holes = missingSections(sections, gaps).filter((m) => !m.named).map((m) => m.title);
+  if (holes.length) misses.push(`${holes.length === 1 ? "a section is" : `${holes.length} sections are`} neither in the report nor named as a gap: ${holes.join(", ")}`);
+  if ((opts.unsupported ?? 0) > 0) misses.push(`${opts.unsupported} figure${opts.unsupported === 1 ? "" : "s"} or citation${opts.unsupported === 1 ? "" : "s"} without a source behind ${opts.unsupported === 1 ? "it" : "them"}`);
   if (repeated > 0) misses.push(`${repeated} headline${repeated === 1 ? " repeats" : "s repeat"} the last briefing word for word`);
+  let stale = 0;
+  if (opts.dayId) {
+    for (const h of heads) {
+      if (typeof h.as_of === "string" && /^\d{4}-\d{2}-\d{2}$/.test(h.as_of)) {
+        const age = (Date.parse(`${opts.dayId}T12:00:00Z`) - Date.parse(`${h.as_of}T12:00:00Z`)) / 86_400_000;
+        if (age > F.stale_days) stale++;
+      }
+    }
+    if (stale > 0) misses.push(`${stale} headline${stale === 1 ? " is" : "s are"} dated more than ${F.stale_days} days before the report: yesterday's paper shown as today's`);
+  }
+
+  const notes: string[] = [];
+  if (heads.length > 0 && sources < F.sources) notes.push(`${sources} sources opened (the target is ${F.sources})`);
+  if (gaps.length > 0) notes.push(`${gaps.length} thing${gaps.length === 1 ? "" : "s"} could not be verified, named in the report`);
   const reach = opts.reach ?? null;
   const blind = !reach || reach.answered === 0;
-  if (reach && !blind && reach.reachable < Math.min(F.reachable, reach.checked)) misses.push(`only ${reach.reachable} of ${reach.checked} sources opened when they were checked (the standard is ${F.reachable})`);
+  if (reach && !blind && reach.reachable < Math.min(F.reachable, reach.checked)) notes.push(`only ${reach.reachable} of ${reach.checked} sources opened when checked`);
 
   return {
     pass: misses.length === 0,
     misses,
+    notes,
     measured: {
-      sections: present, headlines: heads.length, sources, why_chars: why, gaps, repeated,
+      sections: sections.filter((s) => sectionHasContent(s)).length, headlines: heads.length, sources, why_chars: why, gaps: gaps.length, repeated, stale,
       sources_reachable: blind ? "not read: no source answered the check at all" : reach!.reachable,
     },
   };
@@ -877,7 +908,10 @@ export function assessBriefing(report: {
     homepage_sources: homepages,
     excluded_hits: excluded,
     empty: sections.length === 0,
-    floor: briefingFloor(report, { reach: opts.reach, previousHeadlines: opts.previousHeadlines }),
+    floor: briefingFloor(report, {
+      reach: opts.reach, previousHeadlines: opts.previousHeadlines, dayId: opts.dayId,
+      unsupported: summaryUncited + headlineUncited + unresolved.size,
+    }),
   };
 }
 

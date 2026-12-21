@@ -1,0 +1,140 @@
+{
+ "_about": "Structure only of the stored 2026-12-20 briefing (text stripped): which sections it had, how many items, how many sources and gaps. The floor must FAIL it: it carried no headline at all.",
+ "day_id": "2026-12-20",
+ "status": "partial",
+ "sections": [
+  {
+   "key": "one_minute_summary",
+   "heading": "One-Minute Executive Summary",
+   "bullets": [
+    "(stripped)",
+    "(stripped)",
+    "(stripped)"
+   ]
+  },
+  {
+   "key": "markets_dashboard",
+   "heading": "Markets & Macro Dashboard",
+   "bullets": [
+    "(stripped)",
+    "(stripped)",
+    "(stripped)",
+    "(stripped)",
+    "(stripped)",
+    "(stripped)"
+   ]
+  },
+  {
+   "key": "spacex_watch",
+   "heading": "SpaceX Watch",
+   "bullets": [
+    "(stripped)"
+   ],
+   "items": [
+    {
+     "headline": "(stripped)"
+    },
+    {
+     "headline": "(stripped)"
+    },
+    {
+     "headline": "(stripped)"
+    },
+    {
+     "headline": "(stripped)"
+    },
+    {
+     "headline": "(stripped)"
+    }
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "name": "source 0",
+   "url": "https://example.com/0"
+  },
+  {
+   "name": "source 1",
+   "url": "https://example.com/1"
+  },
+  {
+   "name": "source 2",
+   "url": "https://example.com/2"
+  },
+  {
+   "name": "source 3",
+   "url": "https://example.com/3"
+  },
+  {
+   "name": "source 4",
+   "url": "https://example.com/4"
+  },
+  {
+   "name": "source 5",
+   "url": "https://example.com/5"
+  },
+  {
+   "name": "source 6",
+   "url": "https://example.com/6"
+  },
+  {
+   "name": "source 7",
+   "url": "https://example.com/7"
+  },
+  {
+   "name": "source 8",
+   "url": "https://example.com/8"
+  },
+  {
+   "name": "source 9",
+   "url": "https://example.com/9"
+  }
+ ],
+ "gaps": [
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  },
+  {
+   "wanted": "(stripped)",
+   "why": "(stripped)"
+  }
+ ]
+}

@@ -9,6 +9,9 @@ import { briefingArrivingBy } from "../../src/worker/boss/routes/today";
 import { all, api, row, stubFetch, uid } from "./helpers";
 import STANDARD from "../fixtures/briefing/standard-2026-10-22.delivers.json";
 import BELOW from "../fixtures/briefing/below-2026-10-27.delivers.json";
+import SAMPLE from "../fixtures/briefing/sample-headlines-2026-11-06.json";
+import THIN19 from "../fixtures/briefing/thin-2026-12-19.delivers.json";
+import THIN20 from "../fixtures/briefing/thin-2026-12-20.delivers.json";
 import TOOLS from "../fixtures/floors/tools-2026-10-15.json";
 import SOURCING from "../fixtures/floors/sourcing-2026-10-21.json";
 import RESEARCH from "../fixtures/floors/research-2026-11-06.json";
@@ -57,43 +60,80 @@ const report = async (runId: string, taskId: string, seat: string, extra: Record
   return ((await res.json()) as any).data;
 };
 
-describe("the briefing floor, on the real days", () => {
-  it("passes the standard (22 Oct 2026) and says what it counted", () => {
-    const v = briefingFloor(STANDARD);
-    expect(v).toMatchObject({ pass: true, misses: [], measured: { sections: 11, headlines: 5, gaps: 0 } });
+/*
+ * The 22 Oct standard predates the two sections added 21 Dec 2026 (What This Means for You, Since the
+ * Last Issue). Naming them as gaps is what a run without a reader file does, so this is that day, today.
+ */
+const NAMED_NEW = [{ wanted: "What This Means for You", why: "no reader file on this seat" }, { wanted: "Since the Last Issue", why: "no earlier issue to compare" }];
+const today = (mut: (f: any) => void = () => {}) => {
+  const f = JSON.parse(JSON.stringify(STANDARD)); f.gaps = [...f.gaps, ...NAMED_NEW]; mut(f); return f;
+};
+const top = (f: any) => f.sections.find((x: any) => x.key === "top_5_headlines");
+
+describe("the briefing floor, on the real days (content checks, 21 Dec 2026)", () => {
+  it("passes the standard (22 Oct 2026) and says what it counted; length and gaps are measured, never graded", () => {
+    const v = briefingFloor(today(), { dayId: "2026-10-22" });
+    expect(v).toMatchObject({ pass: true, misses: [], measured: { sections: 11, headlines: 5 } });
     expect(Number(v.measured.sources)).toBeGreaterThanOrEqual(20);
-    expect(Number(v.measured.why_chars)).toBeGreaterThanOrEqual(1000);
   });
 
-  it("FAILS a real half-depth briefing (27 Oct 2026) that had every section, five headlines and 22 sources", () => {
-    const v = briefingFloor(BELOW);
+  it("without those two sections filed or named, the same day fails: a hole is a miss", () => {
+    const v = briefingFloor(STANDARD, { dayId: "2026-10-22" });
     expect(v.pass).toBe(false);
-    expect(v.measured).toMatchObject({ sections: 11, headlines: 5 });
-    expect(v.misses.join(" | ")).toMatch(/reasoning under each headline is thinner than usual \(about \d+ characters/);
-    expect(v.misses.join(" | ")).toMatch(/6 things could not be verified/);
+    expect(v.misses.join(" | ")).toMatch(/2 sections are neither in the report nor named as a gap: What This Means for You, Since the Last Issue/);
   });
 
-  it("catches each shortfall on its own, a headline carried over word for word, and sources that do not open", () => {
-    const cut = (mut: (f: any) => void) => { const f = JSON.parse(JSON.stringify(STANDARD)); mut(f); return briefingFloor(f); };
-    const top = (f: any) => f.sections.find((x: any) => x.key === "top_5_headlines");
-    expect(cut((f) => { top(f).items.pop(); }).misses).toEqual(["4 of 5 headlines"]);
-    expect(cut((f) => { f.sources = f.sources.slice(0, 19); }).misses).toEqual(["19 sources (the standard is 20)"]);
-    expect(cut((f) => { f.sections = f.sections.filter((x: any) => x.key !== "key_events"); }).misses).toEqual(["10 of 11 sections are filled to depth"]);
-    expect(cut((f) => { f.gaps = [1, 2, 3, 4].map((i) => ({ wanted: `thing ${i}` })); }).misses).toEqual(["4 things could not be verified (the standard allows 3)"]);
-    expect(cut((f) => { f.gaps = [1, 2, 3].map((i) => ({ wanted: `thing ${i}` })); }).pass, "three honest gaps are within the standard").toBe(true);
-    // A local file path is not a source: it never counts toward the twenty.
-    expect(cut((f) => { f.sources = f.sources.map((x: any, i: number) => (i < 10 ? { ...x, url: `/Users/someone/notes-${i}.md` } : x)); }).pass).toBe(false);
+  it("PASSES the owner's sample headlines (6 Nov 2026, 640 to 950 characters each) that the 1,000-character floor failed", () => {
+    const f = today((x) => { top(x).items = (SAMPLE as any).headlines; });
+    const v = briefingFloor(f, { dayId: "2026-11-06" });
+    expect(v.misses).toEqual([]);
+    expect(Number(v.measured.why_chars), "the sample really is under the old floor").toBeLessThan(1000);
+  });
+
+  it("FAILS the stored 20 and 19 Dec 2026 issues: no headline at all, and sections neither filed nor named", () => {
+    for (const [fx, day] of [[THIN20, "2026-12-20"], [THIN19, "2026-12-19"]] as const) {
+      const v = briefingFloor(fx as any, { dayId: day });
+      expect(v.pass, day).toBe(false);
+      expect(v.misses.join(" | "), day).toMatch(/no headline at all/);
+      expect(v.misses.join(" | "), day).toMatch(/neither in the report nor named as a gap/);
+    }
+  });
+
+  it("does not fail a day for few sources, a thin source count, reasoning length or many named gaps: those are notes", () => {
+    const v = briefingFloor(today((f) => { f.sources = f.sources.slice(0, 6); f.gaps = [...f.gaps, ...[1, 2, 3, 4, 5].map((i) => ({ wanted: `thing ${i}` }))]; top(f).items.forEach((h: any) => { h.why_it_matters = "Short."; }); }), { dayId: "2026-10-22" });
+    expect(v.pass).toBe(true);
+    expect(v.notes?.join(" | ")).toMatch(/6 sources opened/);
+    expect(v.notes?.join(" | ")).toMatch(/7 things could not be verified/);
+  });
+
+  it("catches each real fault on its own", () => {
+    const cut = (mut: (f: any) => void, opts: any = {}) => briefingFloor(today(mut), { dayId: "2026-10-22", ...opts });
+    expect(cut((f) => { top(f).items = []; }).misses.join("|")).toMatch(/no headline at all/);
+    expect(cut((f) => { delete top(f).items[1].why_it_matters; }).misses).toEqual(["headline 2 lacks why it matters"]);
+    expect(cut((f) => { top(f).items[0].as_of = "last week"; }).misses).toEqual(["headline 1 lacks the date of the development"]);
+    expect(cut((f) => { top(f).items[0].headline = " "; top(f).items[0].summary = ""; }).misses).toEqual(["headline 1 lacks a claim, what happened"]);
+    expect(cut((f) => { f.sections = f.sections.filter((x: any) => x.key !== "key_events"); }).misses.join("|")).toMatch(/a section is neither in the report nor named as a gap: Key Events Today/);
+    expect(cut((f) => { f.sections = f.sections.filter((x: any) => x.key !== "key_events"); f.gaps.push({ wanted: "Key Events Today", why: "the calendar page did not open" }); }).pass, "a section named as a gap is honest").toBe(true);
+    expect(cut(() => {}, { unsupported: 2 }).misses).toEqual(["2 figures or citations without a source behind them"]);
+    expect(cut(() => {}, { unsupported: 1 }).misses).toEqual(["1 figure or citation without a source behind it"]);
+    expect(cut((f) => { top(f).items[0].as_of = "2026-10-17"; }).misses.join("|")).toMatch(/1 headline is dated more than 3 days before the report/);
+    expect(cut((f) => { top(f).items[0].as_of = "2026-10-19"; }).pass, "three days old is still inside the window").toBe(true);
 
     const yesterday = top(STANDARD as any).items.map((h: any) => h.headline);
-    expect(briefingFloor(STANDARD, { previousHeadlines: yesterday }).misses).toEqual(["5 headlines repeat the last briefing word for word"]);
-    expect(briefingFloor(STANDARD, { previousHeadlines: ["Something else entirely"] }).pass).toBe(true);
+    expect(briefingFloor(today(), { previousHeadlines: yesterday }).misses).toEqual(["5 headlines repeat the last briefing word for word"]);
+    expect(briefingFloor(today(), { previousHeadlines: ["Something else entirely"] }).pass).toBe(true);
+  });
 
-    expect(briefingFloor(STANDARD, { reach: { reachable: 9, answered: 27, checked: 27 } }).misses[0]).toMatch(/only 9 of 27 sources opened/);
-    expect(briefingFloor(STANDARD, { reach: { reachable: 22, answered: 27, checked: 27 } }).pass).toBe(true);
-    // The check that could not see says so; it is never read as "every source is dead", nor as a count.
-    const blind = briefingFloor(STANDARD, { reach: { reachable: 0, answered: 0, checked: 27 } });
+  it("a source count and sources that do not open are shown, and a check that could not see says so", () => {
+    expect(briefingFloor(today(), { reach: { reachable: 9, answered: 27, checked: 27 } }).notes?.join("|")).toMatch(/only 9 of 27 sources opened/);
+    expect(briefingFloor(today(), { reach: { reachable: 22, answered: 27, checked: 27 } }).notes?.join("|") ?? "").not.toMatch(/opened when checked/);
+    const blind = briefingFloor(today(), { reach: { reachable: 0, answered: 0, checked: 27 } });
     expect(blind.pass).toBe(true);
     expect(blind.measured.sources_reachable).toMatch(/^not read:/);
+  });
+
+  it("BELOW (27 Oct 2026, thin reasoning and six gaps) no longer fails: the grader reads its meaning, the floor never counted it", () => {
+    expect(briefingFloor(BELOW as any, { dayId: "2026-10-27" }).misses.join("|")).not.toMatch(/reasoning|could not be verified/);
   });
 });
 
@@ -280,14 +320,14 @@ describe("a missed floor at the door (/api/backends/report)", () => {
     expect(await all<any>(`SELECT 1 FROM tool_suggestions WHERE run_id = ?`, runId)).toHaveLength(2);
   });
 
-  it("the briefing: a half-depth day is delivered as the best attempt under a named stop; the standard is 'complete'; the better one stands", async () => {
-    // The half-depth day, from the only seat on its ladder: the run FAILS, the briefing is still hers to read.
+  it("the briefing: a day with no headline is delivered as the best attempt under a named stop; the standard is 'complete'; the better one stands", async () => {
+    // The day with no headline, from the only seat on its ladder: the run FAILS, the briefing is still hers to read.
     const t1 = await task({ delivers: "executive_reports" });
     const r1 = await run(t1, "bk_codex", ["bk_claude_code", "bk_codex"], "hard");
-    await report(r1, t1, "bk_codex", { delivers: { ...BELOW, day_id: "2026-10-22" } });
+    await report(r1, t1, "bk_codex", { delivers: { ...THIN20, day_id: "2026-10-22" } });
     const below = await row<any>(`SELECT status, shortfalls, floor, backend_run_id FROM executive_reports WHERE day_id = '2026-10-22'`);
     expect(below.status).toBe("partial");
-    expect(JSON.parse(below.shortfalls)[0]).toMatch(/^Below the standard today: the reasoning under each headline is thinner than usual \(about \d+ characters.*6 things could not be verified/);
+    expect(JSON.parse(below.shortfalls)[0]).toMatch(/^Below the standard today: no headline at all: the day's news is missing; \d+ sections are neither in the report nor named as a gap/);
     expect(JSON.parse(below.floor).pass).toBe(false);
     const failedRun = await row<any>(`SELECT status, error FROM backend_runs WHERE id = ?`, r1);
     expect(failedRun.status).toBe("failed");
@@ -299,7 +339,7 @@ describe("a missed floor at the door (/api/backends/report)", () => {
     // The standard arrives for the same day: it replaces the best attempt, and it is "complete".
     const t2 = await task({ delivers: "executive_reports" });
     const r2 = await run(t2, "bk_claude_code", ["bk_claude_code", "bk_codex"], "hard");
-    await report(r2, t2, "bk_claude_code", { delivers: STANDARD });
+    await report(r2, t2, "bk_claude_code", { delivers: today() });
     const good = await row<any>(`SELECT status, shortfalls, floor, backend_run_id FROM executive_reports WHERE day_id = '2026-10-22'`);
     expect(good).toMatchObject({ status: "complete", backend_run_id: r2 });
     expect(JSON.parse(good.shortfalls).join(" ")).not.toMatch(/Below the standard/);
@@ -307,7 +347,7 @@ describe("a missed floor at the door (/api/backends/report)", () => {
 
     // A later half-depth attempt, or a failed run, never overwrites it.
     const out: any = {};
-    await deliverExecutiveReport(env as any, { taskId: t1, runId: r1, runStatus: "succeeded", report: { ...BELOW, day_id: "2026-10-22" } as any, out });
+    await deliverExecutiveReport(env as any, { taskId: t1, runId: r1, runStatus: "succeeded", report: { ...THIN20, day_id: "2026-10-22" } as any, out });
     expect(out.kept_earlier).toBe(true);
     await deliverExecutiveReport(env as any, { taskId: t1, runId: r1, runStatus: "failed", report: null });
     expect(await row<any>(`SELECT status, backend_run_id FROM executive_reports WHERE day_id = '2026-10-22'`)).toMatchObject({ status: "complete", backend_run_id: r2 });
@@ -372,7 +412,7 @@ describe("a row-delivering duty's task carries the delivery rules", () => {
  */
 describe("golden replay: the best example of each deliverable still passes, and its measures are kept", () => {
   const GOLDEN: [string, Record<string, unknown>, string][] = [
-    ["executive_reports", STANDARD as Record<string, unknown>, "sources"],
+    ["executive_reports", today() as Record<string, unknown>, "sources"],
     ["tool_suggestions", TOOLS as Record<string, unknown>, "new_rows"],
     ["sourcing_candidates", SOURCING as Record<string, unknown>, "new_rows"],
     ["research_page", RESEARCH as Record<string, unknown>, "sources"],
