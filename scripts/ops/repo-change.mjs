@@ -505,40 +505,13 @@ export function transcriptLines(line) {
  */
 export const MAX_CONTINUATIONS = 3;
 export const MAX_BUILD_ATTEMPTS = Number(process.env.REPO_CHANGE_MAX_BUILD_ATTEMPTS) || 2;
-// Auto-opened repair cadence (decided 13 Dec 2026): Mon (1) & Thu (4) Central only, max 3 repair builds/day.
-// Her direct asks (!isRepair) are never gated by this and run immediately every day.
-export const REPAIR_BUILD_DAYS = [1, 4];
-export const MAX_REPAIR_BUILDS_PER_DAY = Number(process.env.REPO_CHANGE_MAX_REPAIR_BUILDS_PER_DAY) || 3;
-
-export function centralWeekdayAndDate(now = new Date()) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
-  const get = (t) => parts.find((p) => p.type === t)?.value ?? "";
-  const wdMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  return { weekday: wdMap[get("weekday")] ?? 0, day: `${get("year")}-${get("month")}-${get("day")}` };
-}
-
-export function repairCadenceBlock(now = new Date(), root = WORK_ROOT) {
-  if (process.env.REPO_CHANGE_BYPASS_REPAIR_CADENCE === "1") return null;
-  const { weekday, day } = centralWeekdayAndDate(now);
-  if (!REPAIR_BUILD_DAYS.includes(weekday)) {
-    return `NAMED STOP [REPAIR_CADENCE_WAIT] auto-opened repair builds run Mon & Thu Central only (decided 13 Dec 2026; today is ${day}); waiting for the next Mon/Thu window.`;
-  }
-  const ledger = join(root, `.repair-builds-${day}.json`);
-  const list = Array.isArray(readJson(ledger)) ? readJson(ledger) : [];
-  if (list.length >= MAX_REPAIR_BUILDS_PER_DAY) {
-    return `NAMED STOP [REPAIR_CADENCE_WAIT] daily cap of ${MAX_REPAIR_BUILDS_PER_DAY} auto-opened repair builds reached for ${day} (decided 13 Dec 2026); remaining repairs wait for the next Mon/Thu window.`;
-  }
-  return null;
-}
-
-function recordRepairBuild(changeId, now = new Date(), root = WORK_ROOT) {
-  const { day } = centralWeekdayAndDate(now);
-  const ledger = join(root, `.repair-builds-${day}.json`);
-  const list = Array.isArray(readJson(ledger)) ? readJson(ledger) : [];
-  if (!list.includes(changeId)) {
-    list.push(changeId);
-    try { writeFileSync(ledger, JSON.stringify(list)); } catch {}
-  }
+// Deferred ticks may have build logs too. Only a model dispatch is an attempt.
+export function priorBuildAttempts(dir, currentLog, repair) {
+  return readdirSync(dir).filter((name) => {
+    const path = join(dir, name);
+    return name.startsWith("build-") && name.endsWith(".log") && path !== currentLog
+      && (!repair || /^=== build on ai-run --role worker /m.test(readFileSync(path, "utf8")));
+  }).length;
 }
 
 function stateBehind({ phase, dir, repo, repoPath, buildPath, branch }) {
@@ -989,23 +962,14 @@ async function runPhase(claim) {
       ? `YES — she wrote "${row.pre_approved_phrase}" in the request. Every decision is yours: put what you would have asked under "decided" with your recommended default AS the decision and the reason. "asks" MUST be an empty list; the Worker refuses a pre-approved plan that asks.`
       : "no — ask what policy says to ask.",
   };
-  // Auto-opened repair cadence gate (decided 13 Dec 2026): Mon & Thu only, max 3 repair builds/day. Her direct asks run immediately.
-  if (phase === "build" && isRepair(row) && !unreported) {
-    const cadenceWait = repairCadenceBlock();
-    if (cadenceWait) {
-      appendFileSync(log, `${cadenceWait}\n`);
-      await release(row, cadenceWait, log);
-      say(cadenceWait);
-      return;
-    }
-    recordRepairBuild(row.id);
-  }
-  // Cap repeated initial build attempts per card (her go 13 Dec 2026) so a stuck or limit-cut card never burns 3+ Codex/Antigravity sessions.
+  const repairBuild = phase === "build" && isRepair(row) && !unreported;
+  // Cap repeated initial builds; deferred ticks do not spend an attempt.
   const priorBuilds = phase === "build" && !unreported && Number(row.rework_count ?? 0) === 0
-    ? readdirSync(dir).filter((f) => f.startsWith("build-") && f.endsWith(".log") && join(dir, f) !== log).length
+    ? priorBuildAttempts(dir, log, repairBuild)
     : 0;
-  if (priorBuilds >= MAX_BUILD_ATTEMPTS) {
-    await fail(row, "BUILD_ATTEMPTS_EXCEEDED", `this change already ran ${priorBuilds} build attempts without opening a PR (cap ${MAX_BUILD_ATTEMPTS}, to protect Codex/Antigravity quota). What you can do: read the last log in ${dir}; reply "try again" if you want another run.`, log);
+  const attemptLimit = repairBuild ? 2 : MAX_BUILD_ATTEMPTS;
+  if (priorBuilds >= attemptLimit) {
+    await fail(row, "BUILD_ATTEMPTS_EXCEEDED", `this change already ran ${priorBuilds} build attempts without opening a PR (cap ${attemptLimit}, to protect Codex/Antigravity quota). What you can do: read the last log in ${dir}; reply "try again" if you want another run.`, log);
     return;
   }
   const prompts = phasePrompts(phase, vars, claim.rewrite_reasons);
@@ -1017,6 +981,19 @@ async function runPhase(claim) {
     mkdirSync(logs, { recursive: true });
     appendFileSync(join(logs, "corrections.log"), `${new Date().toISOString()} ${row.id} ${carried}\n`);
   } catch (error) { say(`corrections.log not written: ${error.message}`); }
+  if (repairBuild) {
+    const slot = await api(`/${row.id}/build-start`, { device_id: DEVICE, claimed_at: row.claimed_at }).catch(() => null);
+    if (slot?.status !== 201 || typeof slot.data?.day !== "string") {
+      const wait = slot?.status === 409
+        ? `NAMED STOP [REPAIR_CADENCE_WAIT] ${slot.error ?? "Repair build slot unavailable."}`
+        : "NAMED STOP [REPAIR_QUOTA_UNAVAILABLE] No repair build slot could be confirmed.";
+      appendFileSync(log, `${wait}\n`);
+      say(wait);
+      await release(row, wait, log);
+      return;
+    }
+    say(`REPAIR_BUILD_RESERVED ${slot.data.day}`);
+  }
   const { rc, timedOut, servedBy, waitForSeat, codexLimit, unavailable } = unreported
     ? (say(`reusing the unreported ${phase}.json from the previous tick; the model is not run again`), { rc: 0, timedOut: false })
     : await runPhaseModel({
