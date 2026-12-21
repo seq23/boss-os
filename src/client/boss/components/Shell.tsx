@@ -101,9 +101,10 @@ function useReadingPosition() {
   return { progress, scrollable, atEnd };
 }
 
-export type TabId = "today" | "inbox" | "capital" | "spirit" | "team" | "agents" | "brains" | "repos" | "domains" | "sites" | "accounts" | "aikeys" | "emails" | "social" | "schedule" | "where" | "scorecard" | "growth" | "loops" | "decided" | "updates" | "validators" | "memory" | "trading" | "vault" | "systems" | "succession";
+export type TabId = "world" | "today" | "inbox" | "capital" | "spirit" | "team" | "agents" | "brains" | "repos" | "domains" | "sites" | "accounts" | "aikeys" | "emails" | "social" | "schedule" | "where" | "scorecard" | "growth" | "loops" | "decided" | "updates" | "validators" | "memory" | "trading" | "vault" | "systems" | "succession";
 
 const ICONS: Record<TabId, ReactNode> = {
+  world: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />,
   today: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.5 2" />,
   inbox: <path d="M3 13h5l1.5 3h5L16 13h5M3 13l3-8h12l3 8v6H3z" />,
   capital: <path d="M4 20V10M10 20V5M16 20v-7M22 20V8M3 20h18" />,
@@ -145,7 +146,7 @@ const LABELS: Record<TabId, string> = {
  * ~250 of the phone's 844px. Today, Inbox, Capital and Spirit stay one tap away; Team, Brains, Email Map (31 Oct 2026), Social Map (8 Nov 2026), Repos, Domains, Sites and Accounts (8 Nov 2026, read in that order), Schedule (1 Nov 2026), Validators (1 Nov 2026), Memory,
  * Trading, Vault, Systems and Settings are in "☰ More", two taps away (grouped 5 Dec 2026, below).
  */
-export const PRIMARY_TABS: readonly TabId[] = ["today", "inbox", "capital", "spirit"];
+export const PRIMARY_TABS: readonly TabId[] = ["world", "today", "inbox", "capital", "spirit"];
 /*
  * ☰ MORE IN FOUR GROUPS (her yes to the layout, 5 Dec 2026; hostile review item 11). It opens on the
  * team's faces (each opens that teammate's page), then Growth and Team first, so Growth and any
@@ -164,7 +165,7 @@ export const MORE_TABS: readonly TabId[] = [...MORE_GROUPS.flatMap((g) => g.tabs
 
 export function Shell({
   tab, onTab, title, lane, pending, onSettings, settingsOpen, offline, waiting, onBack, children,
-  needsYou = 0, onTellSimone, sheet = null, backLabel = "← Back to Today", moreTop,
+  needsYou = 0, onTellSimone, sheet = null, backLabel = "← Back to World", moreTop,
 }: {
   /** The one Back's words: "← Back to Today", or "← Back to Your team" on a teammate's page. */
   backLabel?: string;
