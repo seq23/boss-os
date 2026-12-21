@@ -391,7 +391,7 @@
     },
     {
       "id": "spry-pinterest",
-      "initiative": "Pinterest × 3 (ApprovalPrep, Wedding, A Player Mode)",
+      "initiative": "Pinterest × 2 (ApprovalPrep, Wedding)",
       "business": "spry",
       "owner": "Spry Labs · Wednesday Spry Labs email",
       "agent": "emp_chief",
@@ -425,12 +425,6 @@
             {
               "repo": "dream-wedding-builder",
               "path": "reports/pinterest/metrics.json",
-              "field": "total",
-              "at": "generated_at"
-            },
-            {
-              "repo": "sprylabs-hpc-site",
-              "path": "reports/pinterest/aplayermode_metrics.json",
               "field": "total",
               "at": "generated_at"
             }

@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   READER_IDS, STATES, addDays, coverageProblems, emailSection, findStrays, judge, judgeReason, mondayOnOrBefore, pauseTargets, shapeProblems,
+  isStuck,
 } from "../src/shared/boss/scorecard/scorecard.mjs";
 import { READERS, d1Sql, spryLabsDomains } from "../scripts/ops/lib/scorecard-readers.mjs";
 import { applyApprovedPauses, pauseOne, runStop } from "../scripts/ops/scorecard-monday.mjs";
@@ -241,6 +242,15 @@ describe("the states", () => {
     let zero: any = null;
     for (const day of ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]) zero = judge({ row: ROW, record: zero, reading: R(0, 0), today: day }).record;
     expect(judge({ row: ROW, record: zero, reading: R(0, 0), today: "2026-12-01" }).state).toBe("Making version B");
+  });
+
+  it("an unmoved handful counted live is judged; the same handful from a saved report, a rate or a running total is not trusted", () => {
+    const flat = [1, 2, 3].map(() => ({ realRaw: 1 }));
+    expect(isStuck({ reader: "d1" }, "real", 1, flat)).toBe(false);
+    expect(isStuck({ reader: "repo-json" }, "real", 1, flat)).toBe(true);
+    expect(isStuck({ reader: "d1", unit: "%" }, "real", 1, flat)).toBe(true);
+    expect(isStuck({ reader: "d1", delta: 56 }, "real", 1, flat)).toBe(true);
+    expect(isStuck({ reader: "d1" }, "real", 13, flat.map(() => ({ realRaw: 13 })))).toBe(true);
   });
 
   it("a row with a start condition is Too early until it starts, then its clock runs from that day", () => {
