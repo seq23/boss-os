@@ -371,6 +371,9 @@ export const api = {
   employee: (id: string) => call<any>(`/employees/${id}`),
   /** Every seat with every duty — cadence, executor, last run, next run, last outcome. Team → Duties. */
   roster: () => call<any>("/employees/roster"),
+  /** The World page and one office's health strip (21 Dec 2026). Read only. */
+  world: () => call<any>("/world"),
+  worldOffice: (id: string) => call<any>(`/world/office/${encodeURIComponent(id)}`),
   agentsMeasured: () => call<{ read_at: number; seats: any[] }>("/employees/measured"),
   /**
    * THE DUTY LANE'S SCREEN DOOR. `preview: true` drafts without filing; without it the draft is

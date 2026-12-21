@@ -19,7 +19,7 @@ import { test, expect, type Page } from "@playwright/test";
 const PASSCODE = "local-dev-passcode";
 
 async function unlock(page: Page) {
-  await page.goto("/boss");
+  await page.goto("/boss?tab=today");
   const field = page.getByLabel("Passcode");
   await expect(field).toBeVisible();
   await field.fill(PASSCODE);

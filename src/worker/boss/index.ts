@@ -3,6 +3,7 @@ import { runModelUsageWeekly } from "./router/modelLedger";
 import { Hono } from "hono";
 import type { Env, TaskMessage, Vars } from "./env";
 import { waitingOn } from "./routes/waitingOn";
+import { world } from "./routes/world";
 import { requireSession, readSession, signIn, signOut, setSessionCookie } from "./auth";
 import { errorBody, ok } from "./lib/http";
 import { logEvent } from "./lib/log";
@@ -199,6 +200,7 @@ app.route("/api/quality", quality);
 // The diary: what she has coming up, what she typed, and a link where a packet exists.
 app.route("/api/diary", diaryRoutes);
 app.route("/api/waiting-on", waitingOn);
+app.route("/api/world", world);
 // The register of owned work. The escalating half of it lands on Today; this is the list itself.
 app.route("/api/deliverables", deliverables);
 app.route("/api/succession", succession);

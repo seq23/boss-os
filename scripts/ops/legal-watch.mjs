@@ -235,7 +235,6 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
     return { code: parsed ? 0 : 3, lines: [...lines, ...(parsed ? [] : [`NAMED STOP [LEGAL_WATCH_NO_CLAUDE] no Claude answer (${answer?.status ?? "none"})`]), `${countsOf(edits)}, dry run, nothing written`] };
   }
 
-  let failed = 0;
   let put = null;
   for (let attempt = 1; attempt <= SAVE_TRIES; attempt++) {
     // Claude took minutes: someone may have edited the brain since. Every edit goes on the text as it is now.
@@ -248,8 +247,12 @@ export async function run({ env = process.env, fetchImpl = fetch, now = Date.now
     }).catch(() => null);
     if (put?.status !== 409) break;
   }
-  if (!put?.ok) { failed++; lines.push(`risk brain not saved (${put?.status ?? "no answer"})`); }
   const counts = countsOf(edits);
+  if (!put?.ok) {
+    lines.push(`risk brain not saved (${put?.status ?? "no answer"})`);
+    return { code: 9, lines: [...lines, "NAMED STOP [LEGAL_WATCH_NOT_RECORDED] 1 write(s) refused", counts] };
+  }
+  let failed = 0;
   const token = env.BOSS_OPEN_LOOPS_TOKEN;
   const posted = { opened: 0, kept: 0, closed: 0 };
   for (const b of edits.bodies) {

@@ -4,8 +4,7 @@
  * src/shared/boss/validators/matrix.mjs; this file only reads:
  *   - every ~/.boss-os/reviews/validators-<repo>.json (a new file is picked up by its name),
  *   - each repo's own registry from its `origin/<default>` (package scripts, tracked files, CI step
- *     names), never the working tree, for every git repo under ~/GitHub (worktrees skipped) and
- *     ~/aplayer-mode.
+ *     names), never the working tree, for every git repo under ~/GitHub (worktrees skipped).
  * The Sunday cohesion check (scripts/ops/cohesion-check.mjs) runs `readMatrix` and posts the result
  * to POST /api/boss/validators; Simone's Monday line carries what is flagged. Never blocking.
  *
@@ -36,8 +35,6 @@ export function reposOnMac(home = homedir(), cats = readRepoCategories()) {
     if (/^[._]/.test(d) || !isDir(dir) || !isDir(join(dir, ".git")) || parked.has(d.toLowerCase())) continue;
     out.set(d, dir);
   }
-  const apm = join(home, "aplayer-mode");
-  if (isDir(join(apm, ".git"))) out.set("aplayer-mode", apm);
   return out;
 }
 

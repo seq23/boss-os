@@ -5,6 +5,7 @@ import { ScreenBoundary } from "./components/ScreenBoundary";
 import { Lock } from "./pages/Lock";
 import { Today, BriefingPage } from "./pages/Today";
 import { WeeklyPage } from "./pages/Weekly";
+import { World } from "./pages/World";
 import { TellSimone } from "./components/TellSimone";
 import { Sheet } from "./components/TodayList";
 import { CommandPage } from "./pages/CommandPage";
@@ -55,15 +56,16 @@ import { TeamFaces } from "./components/TeamFaces";
  * the local identity map are all untouched: what was scrapped is the tab, not the record.
  */
 const TITLES: Record<TabId, string> = {
-  today: "Today", inbox: "Inbox", capital: "Capital",
+  world: "Your world", today: "Today", inbox: "Inbox", capital: "Capital",
   spirit: "Spirit", team: "Team", agents: "Agents", brains: "Brains", repos: "Repos", domains: "Domains", sites: "Sites", accounts: "Accounts", aikeys: "AI keys", emails: "Email Map", social: "Social Map", schedule: "Schedule", where: "Where things live", scorecard: "Scorecard", growth: "Growth", loops: "Open Loops", decided: "Decided for you", updates: "Updates", validators: "Validators", memory: "Memory", trading: "Trading", vault: "Vault",
   systems: "Systems", succession: "Succession Book",
 };
 
 export default function App() {
   const [unlocked, setUnlocked] = useState<boolean | null>(null);
-  // Canon §15: Today is the default operating screen.
-  const [tab, setTab] = useState<TabId>("today");
+  // THE WORLD IS THE FIRST SCREEN (her words 21 Dec 2026: "i need an overview of my world when i log in to boss os").
+  // "/" opens it. A link to a place on Today (?view=briefing, a gate, a coach talk) still opens Today.
+  const [tab, setTab] = useState<TabId>(() => (readFocus() && readFocus() !== "tell" ? "today" : "world"));
   // boss fix D — a link in her morning email ("See the full grid") opens the Deals page directly.
   useEffect(() => { if (new URLSearchParams(window.location.search).get("tab") === "capital") setTab("capital"); }, []); // boss fix D
   // Combined boss fix — Danielle's "Stopped work on …" email opens the change on Systems → Properties.
@@ -98,7 +100,7 @@ export default function App() {
       // In-app links carry a tab too (Today's "Open Spirit ›", a lead's "Open ›", an approval row).
       const q = new URLSearchParams(window.location.search);
       const t = q.get("tab");
-      if (!f && !t && !readRoute()) { setTab("today"); setSettingsOpen(false); setOpenApproval(null); }
+      if (!f && !t && !readRoute()) { setTab("world"); setSettingsOpen(false); setOpenApproval(null); }
       if (!f && t && t in TITLES) { setTab(t as TabId); setSettingsOpen(false); setOpenApproval(t === "inbox" ? q.get("approval") : null); if (t === "team") setTeamStart(q.get("team") === "duties" ? "duties" : "team"); }
     };
     window.addEventListener("popstate", onPop);
@@ -107,7 +109,7 @@ export default function App() {
   // A tab has an address (5 Dec 2026, the nav review: Back and a reload land where she was): a tab change pushes it.
   const goTab = (t: TabId) => {
     // Relative to the page's own path ("/" live, "/boss" in the local build), so a reload stays in Boss OS.
-    const href = `${window.location.pathname}${t === "today" ? "" : `?tab=${t}`}`;
+    const href = `${window.location.pathname}${t === "world" ? "" : `?tab=${t}`}`;
     if (`${window.location.pathname}${window.location.search}` !== href) window.history.pushState({}, "", href);
     setTab(t);
   };
@@ -252,7 +254,7 @@ export default function App() {
     <Shell
       tab={tab}
       onTab={(t) => { closeRoute(); goTab(t); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); }}
-      onBack={onAgentPage ? undefined : route || tab !== "today" || settingsOpen || focus === "briefing" || focus === "weekly" ? () => { closeRoute(); if (focus) { window.history.pushState({}, "", "/"); setFocus(null); setGateFocus(null); } setTab("today"); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); } : undefined}
+      onBack={onAgentPage ? undefined : route || tab !== "world" || settingsOpen || focus === "briefing" || focus === "weekly" ? () => { closeRoute(); if (focus) { window.history.pushState({}, "", "/"); setFocus(null); setGateFocus(null); } goTab("world"); setTeamStart("team"); setCapitalStart(undefined); setSettingsOpen(false); setOpenApproval(null); } : undefined}
       title={title}
       moreTop={(close) => <TeamFaces onOpen={(id) => { close(); setSettingsOpen(false); go(agentHref(id)); }} />}
       lane={lane}
@@ -289,6 +291,8 @@ export default function App() {
               setUnlocked(false);
               setSettingsOpen(false);
             }} />
+      ) : tab === "world" ? (
+        <World onTab={goTab} />
       ) : tab === "today" && focus === "briefing" ? (
         <BriefingPage />
       ) : tab === "today" && focus === "weekly" ? (
