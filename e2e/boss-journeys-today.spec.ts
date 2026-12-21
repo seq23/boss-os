@@ -305,10 +305,10 @@ for (const vp of [PHONE, LAPTOP]) {
       if (vp.name === "phone") await expectNoSidewaysScroll(page);
     });
 
-    test("five tabs and ☰ More: the team's faces, then four groups with Growth and Team first, and Settings", async ({ page }) => {
+    test("six buttons, World first and ☰ More last: the team's faces, then four groups with Growth and Team first, and Settings", async ({ page }) => {
       await unlock(page);
       const nav = page.getByRole("navigation", { name: "Sections" });
-      await expect(nav.locator(":scope > button")).toHaveCount(5);
+      await expect(nav.locator(":scope > button")).toHaveCount(6); // World joined the bar (21 Dec 2026)
       await nav.getByRole("button", { name: "☰ More", exact: true }).click();
       const more = page.getByTestId("more-panel");
       await expect(more.getByTestId("more-faces").getByRole("listitem")).not.toHaveCount(0);

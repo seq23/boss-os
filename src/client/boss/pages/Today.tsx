@@ -1788,7 +1788,7 @@ function Diary({ content, onChanged, onError }: {
                 {r.prep_id ? <> · <a href={`/?command=${encodeURIComponent(r.prep_id)}`} data-testid="your-prep" onClick={(e) => {
                   // In the app, and Back returns to this row: the address remembers which meeting was open.
                   e.preventDefault();
-                  window.history.replaceState({}, "", `/?up=${encodeURIComponent(r.id)}`);
+                  window.history.replaceState({}, "", `/?tab=today&up=${encodeURIComponent(r.id)}`);
                   go(`/?command=${encodeURIComponent(r.prep_id)}`);
                 }}>Your prep ›</a></> : null}
               </div>
