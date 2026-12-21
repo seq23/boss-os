@@ -18,7 +18,7 @@ const PASSCODE = "local-dev-passcode";
 const INSTRUCTION = "find me a list of firms that reported participation in the Anthropic IPO, and draft an email to ask if I can send investors to them";
 
 async function unlock(page: Page) {
-  await page.goto("/boss");
+  await page.goto("/boss?tab=today");
   const field = page.getByLabel("Passcode");
   await expect(field).toBeVisible();
   await field.fill(PASSCODE);

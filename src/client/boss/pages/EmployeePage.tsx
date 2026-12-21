@@ -14,6 +14,7 @@ import { TellSimone } from "../components/TellSimone";
  * After any action the page stays on the same duty, open, and says what happened under it.
  */
 import { useEffect, useState } from "react";
+import { OfficeStrip } from "./World";
 import { HerAccounts } from "../components/HerAccounts";
 import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
@@ -131,6 +132,7 @@ export function EmployeePage({ id, onBack, onLoaded }: { id: string; onBack: () 
           Runs the business loops for {runs.map((b) => b.status === "live" ? b.name : `${b.name} (${b.status})`).join(", ")}.
         </p>
       )}
+      <OfficeStrip id={e.id} />
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
       {e.id === "emp_growth" && <>
         <button className="btn btn-primary btn-wide" data-testid="noelle-open-growth" onClick={() => go(growthHref)}>Open Growth: every playbook, bet and this week ›</button>

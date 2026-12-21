@@ -101,9 +101,10 @@ function useReadingPosition() {
   return { progress, scrollable, atEnd };
 }
 
-export type TabId = "today" | "inbox" | "capital" | "spirit" | "team" | "agents" | "brains" | "repos" | "domains" | "sites" | "accounts" | "aikeys" | "emails" | "social" | "schedule" | "where" | "scorecard" | "growth" | "loops" | "decided" | "updates" | "validators" | "memory" | "trading" | "vault" | "systems" | "succession";
+export type TabId = "world" | "today" | "inbox" | "capital" | "spirit" | "team" | "agents" | "brains" | "repos" | "domains" | "sites" | "accounts" | "aikeys" | "emails" | "social" | "schedule" | "where" | "scorecard" | "growth" | "loops" | "decided" | "updates" | "validators" | "memory" | "trading" | "vault" | "systems" | "succession";
 
 const ICONS: Record<TabId, ReactNode> = {
+  world: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />,
   today: <path d="M12 3a9 9 0 100 18 9 9 0 000-18zM12 7v5l3.5 2" />,
   inbox: <path d="M3 13h5l1.5 3h5L16 13h5M3 13l3-8h12l3 8v6H3z" />,
   capital: <path d="M4 20V10M10 20V5M16 20v-7M22 20V8M3 20h18" />,
@@ -133,19 +134,19 @@ const ICONS: Record<TabId, ReactNode> = {
   systems: <path d="M12 15a3 3 0 100-6 3 3 0 000 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" />,
 };
 
-/** Canon §15: Today is the default operating screen, and so the first tab. */
+/** World is the first screen, and so the first tab (her words 21 Dec 2026); Today is the second. */
 const LABELS: Record<TabId, string> = {
-  today: "Today", inbox: "Inbox", capital: "Capital",
+  world: "World", today: "Today", inbox: "Inbox", capital: "Capital",
   spirit: "Spirit", team: "Team", agents: "Agents", brains: "Brains", repos: "Repos", domains: "Domains", sites: "Sites", accounts: "Accounts", aikeys: "AI keys", emails: "Email Map", social: "Social Map", schedule: "Schedule", where: "Where things live", scorecard: "Scorecard", growth: "Growth", loops: "Open Loops", decided: "Decided for you", updates: "Updates", validators: "Validators", memory: "Memory", trading: "Trading", vault: "Vault",
   systems: "Systems", succession: "Succession Book",
 };
 
 /*
  * FIVE TABS AND "☰ MORE" (owner approved the new Today, 31 Oct 2026). Nine tabs in two rows took
- * ~250 of the phone's 844px. Today, Inbox, Capital and Spirit stay one tap away; Team, Brains, Email Map (31 Oct 2026), Social Map (8 Nov 2026), Repos, Domains, Sites and Accounts (8 Nov 2026, read in that order), Schedule (1 Nov 2026), Validators (1 Nov 2026), Memory,
+ * ~250 of the phone's 844px. World (21 Dec 2026), Today, Inbox, Capital and Spirit stay one tap away; Team, Brains, Email Map (31 Oct 2026), Social Map (8 Nov 2026), Repos, Domains, Sites and Accounts (8 Nov 2026, read in that order), Schedule (1 Nov 2026), Validators (1 Nov 2026), Memory,
  * Trading, Vault, Systems and Settings are in "☰ More", two taps away (grouped 5 Dec 2026, below).
  */
-export const PRIMARY_TABS: readonly TabId[] = ["today", "inbox", "capital", "spirit"];
+export const PRIMARY_TABS: readonly TabId[] = ["world", "today", "inbox", "capital", "spirit"];
 /*
  * ☰ MORE IN FOUR GROUPS (her yes to the layout, 5 Dec 2026; hostile review item 11). It opens on the
  * team's faces (each opens that teammate's page), then Growth and Team first, so Growth and any
@@ -164,9 +165,9 @@ export const MORE_TABS: readonly TabId[] = [...MORE_GROUPS.flatMap((g) => g.tabs
 
 export function Shell({
   tab, onTab, title, lane, pending, onSettings, settingsOpen, offline, waiting, onBack, children,
-  needsYou = 0, onTellSimone, sheet = null, backLabel = "← Back to Today", moreTop,
+  needsYou = 0, onTellSimone, sheet = null, backLabel = "← Back to World", moreTop,
 }: {
-  /** The one Back's words: "← Back to Today", or "← Back to Your team" on a teammate's page. */
+  /** The one Back's words: "← Back to World", or "← Back to Your team" on a teammate's page. */
   backLabel?: string;
   /** Drawn at the top of ☰ More (the team's faces); `close` shuts the panel. */
   moreTop?: (close: () => void) => ReactNode;
@@ -187,7 +188,7 @@ export function Shell({
   offline?: boolean;
   /** Captures written offline and not yet sent. */
   waiting?: number;
-  /** Make it calm (Builder U): "← Back to Today" on every screen that is not Today. */
+  /** Make it calm (Builder U): "← Back to World" on every screen that is not World. */
   onBack?: () => void;
   children: ReactNode;
 }) {
