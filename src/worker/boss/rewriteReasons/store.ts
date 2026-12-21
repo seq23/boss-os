@@ -19,7 +19,8 @@ export type RewriteReason = {
 
 /**
  * Saves one reason. Her decision itself never waits on this: a reason that cannot be saved is logged loudly and
- * reported as false, never thrown into the path that acts on her answer. The same note on the same item is one row.
+ * reported as false, never thrown into the path that acts on her answer. Thread items identify a job and email,
+ * so concurrent retries keep the first reason even if they quote different text. Other surfaces dedupe by note.
  */
 export async function saveRewriteReason(db: D1Database, reason: RewriteReason, now = Date.now()): Promise<boolean> {
   const note = cleanNote(reason.note);
@@ -27,7 +28,11 @@ export async function saveRewriteReason(db: D1Database, reason: RewriteReason, n
   const business = typeof reason.business === "string" && reason.business.trim() ? reason.business.trim() : null;
   try {
     await db.prepare(`INSERT INTO owner_rewrite_reasons
-        (id, agent, business, surface, item_id, kind, note, private, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        (id, agent, business, surface, item_id, kind, note, private, created_at)
+        SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+        WHERE ?4 <> 'email_thread' OR NOT EXISTS (
+          SELECT 1 FROM owner_rewrite_reasons WHERE surface = 'email_thread' AND item_id = ?5
+        )
         ON CONFLICT (surface, item_id, note) DO NOTHING`)
       .bind(`rr_${crypto.randomUUID()}`, reason.agent, business, reason.surface, reason.itemId, reason.kind, note,
         reasonIsPrivate({ business, surface: reason.surface }) ? 1 : 0, now)
