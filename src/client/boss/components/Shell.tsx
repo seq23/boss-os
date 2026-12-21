@@ -134,16 +134,16 @@ const ICONS: Record<TabId, ReactNode> = {
   systems: <path d="M12 15a3 3 0 100-6 3 3 0 000 6zM12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" />,
 };
 
-/** Canon §15: Today is the default operating screen, and so the first tab. */
+/** World is the first screen, and so the first tab (her words 21 Dec 2026); Today is the second. */
 const LABELS: Record<TabId, string> = {
-  today: "Today", inbox: "Inbox", capital: "Capital",
+  world: "World", today: "Today", inbox: "Inbox", capital: "Capital",
   spirit: "Spirit", team: "Team", agents: "Agents", brains: "Brains", repos: "Repos", domains: "Domains", sites: "Sites", accounts: "Accounts", aikeys: "AI keys", emails: "Email Map", social: "Social Map", schedule: "Schedule", where: "Where things live", scorecard: "Scorecard", growth: "Growth", loops: "Open Loops", decided: "Decided for you", updates: "Updates", validators: "Validators", memory: "Memory", trading: "Trading", vault: "Vault",
   systems: "Systems", succession: "Succession Book",
 };
 
 /*
  * FIVE TABS AND "☰ MORE" (owner approved the new Today, 31 Oct 2026). Nine tabs in two rows took
- * ~250 of the phone's 844px. Today, Inbox, Capital and Spirit stay one tap away; Team, Brains, Email Map (31 Oct 2026), Social Map (8 Nov 2026), Repos, Domains, Sites and Accounts (8 Nov 2026, read in that order), Schedule (1 Nov 2026), Validators (1 Nov 2026), Memory,
+ * ~250 of the phone's 844px. World (21 Dec 2026), Today, Inbox, Capital and Spirit stay one tap away; Team, Brains, Email Map (31 Oct 2026), Social Map (8 Nov 2026), Repos, Domains, Sites and Accounts (8 Nov 2026, read in that order), Schedule (1 Nov 2026), Validators (1 Nov 2026), Memory,
  * Trading, Vault, Systems and Settings are in "☰ More", two taps away (grouped 5 Dec 2026, below).
  */
 export const PRIMARY_TABS: readonly TabId[] = ["world", "today", "inbox", "capital", "spirit"];
@@ -167,7 +167,7 @@ export function Shell({
   tab, onTab, title, lane, pending, onSettings, settingsOpen, offline, waiting, onBack, children,
   needsYou = 0, onTellSimone, sheet = null, backLabel = "← Back to World", moreTop,
 }: {
-  /** The one Back's words: "← Back to Today", or "← Back to Your team" on a teammate's page. */
+  /** The one Back's words: "← Back to World", or "← Back to Your team" on a teammate's page. */
   backLabel?: string;
   /** Drawn at the top of ☰ More (the team's faces); `close` shuts the panel. */
   moreTop?: (close: () => void) => ReactNode;
@@ -188,7 +188,7 @@ export function Shell({
   offline?: boolean;
   /** Captures written offline and not yet sent. */
   waiting?: number;
-  /** Make it calm (Builder U): "← Back to Today" on every screen that is not Today. */
+  /** Make it calm (Builder U): "← Back to World" on every screen that is not World. */
   onBack?: () => void;
   children: ReactNode;
 }) {

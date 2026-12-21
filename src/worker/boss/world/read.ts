@@ -51,19 +51,19 @@ export async function readWorld(env: Env, now = Date.now()) {
     ]);
     const by: Record<string, { ok: number; failed: number }> = {};
     let ok = 0, bad = 0, newest = 0;
-    for (const r of (recent.results ?? []) as any[]) {
+    for (const r of (recent?.results ?? []) as any[]) {
       if (HELD.has(r.duty)) continue;
       const e = (by[r.emp] ??= { ok: 0, failed: 0 });
       if (r.outcome === "ok") { e.ok += r.n; ok += r.n; } else { e.failed += r.n; bad += r.n; }
       newest = Math.max(newest, Number(r.newest ?? 0));
     }
     let sOk = 0, sBad = 0;
-    for (const r of (sinceRuns.results ?? []) as any[]) {
+    for (const r of (sinceRuns?.results ?? []) as any[]) {
       if (HELD.has(r.duty)) continue;
       if (r.outcome === "ok") sOk += r.n; else sBad += r.n;
     }
     // A duty the business map holds is paused, not failing; its last red run is not a fault.
-    const failedDuties = ((failed.results ?? []) as any[]).filter((d) => !HELD.has(d.id)).slice(0, 12)
+    const failedDuties = ((failed?.results ?? []) as any[]).filter((d) => !HELD.has(d.id)).slice(0, 12)
       .map((d) => ({ duty: d.id, name: d.name, employee_id: d.employee_id ?? null, reason: d.last_failure_reason ? String(d.last_failure_reason).slice(0, 160) : null, at: d.last_outcome_at ?? null }));
     // The source is as old as its newest run; with no run at all it is as old as nothing could be said, so "not read".
     if (!newest) {
