@@ -86,6 +86,7 @@ import { growthRoutes, BACKLINK_ORDERS_PATH, isNoellePath } from "./routes/growt
 import { aiAnswerRoutes, AI_MISSES_PATH } from "./growth/aiAnswers";
 import { openLoops, INTAKE_PATH as OPEN_LOOPS_INTAKE, runOpenLoopsDaily } from "./routes/openLoops";
 import { decisions, runDecidedDaily } from "./routes/decisions";
+import { weeklyBriefing } from "./routes/weeklyBriefing";
 import { alarms } from "./routes/alarms";
 import { runBrainsCohesion } from "./brains/store";
 
@@ -300,6 +301,8 @@ app.route("/api/growth", aiAnswerRoutes);
 app.route("/api/open-loops", openLoops);
 // Decided for you (28 Nov 2026): every consequential decision made for her, with Keep / Change / Undo (routes/decisions.ts).
 app.route("/api/decisions", decisions);
+// The weekly briefing, read (21 Dec 2026): routes/weeklyBriefing.ts.
+app.route("/api/weekly-briefing", weeklyBriefing);
 // Kendra's alarms (5 Nov 2026): output floors, stuck tasks, owner emails that fail (routes/alarms.ts).
 app.route("/api/alarms", alarms);
 // The Hicks quarterly website update: the notice the errand-reminders tick sends her, and its config.

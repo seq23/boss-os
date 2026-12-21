@@ -65,6 +65,7 @@ export interface DecisionVerdict {
 /** Delivery keys `routes/backends.ts` has a handler for. A key with no handler is not a delivery. */
 export const DELIVERY_KINDS = [
   "executive_reports",
+  "weekly_briefings",
   "sourcing_candidates",
   "link_prospects",
   "tool_suggestions",

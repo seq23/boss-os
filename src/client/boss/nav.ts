@@ -37,7 +37,7 @@ export function readRoute(search = typeof window === "undefined" ? "" : window.l
   return null;
 }
 
-export type Focus = "briefing" | "morning" | "tell" | "coach" | "gate";
+export type Focus = "briefing" | "weekly" | "morning" | "tell" | "coach" | "gate";
 
 /**
  * `?view=coach` opens a coach talk (the tough-love emails' "5-minute coach talk ›"), `?view=gate&gate=
@@ -45,7 +45,7 @@ export type Focus = "briefing" | "morning" | "tell" | "coach" | "gate";
  */
 export function readFocus(search = typeof window === "undefined" ? "" : window.location.search): Focus | null {
   const v = new URLSearchParams(search).get("view");
-  return v === "briefing" || v === "morning" || v === "tell" || v === "coach" || v === "gate" ? v : null;
+  return v === "briefing" || v === "weekly" || v === "morning" || v === "tell" || v === "coach" || v === "gate" ? v : null;
 }
 
 export function readGateFocus(search = typeof window === "undefined" ? "" : window.location.search): "morning" | "midday" | "night" | null {

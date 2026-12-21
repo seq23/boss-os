@@ -76,7 +76,10 @@ describe("0275 — the four other seat duties walk Claude Code, then Codex", () 
     const read = JSON.parse((await row<any>(`SELECT task_input FROM standing_duties WHERE id = 'duty_quality_read'`)).task_input);
     expect(read.backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
     expect(read.cloud_fallback).toBeUndefined();
-    const SEATED = ["duty_exec_intel", "duty_quality_read", ...FOUR];
+    // The weekly briefing (0427) is a seat duty born with the same ladder: Claude's seat, then Codex's.
+    const weekly = JSON.parse((await row<any>(`SELECT task_input FROM standing_duties WHERE id = 'duty_exec_weekly'`)).task_input);
+    expect(weekly.backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
+    const SEATED = ["duty_exec_intel", "duty_quality_read", "duty_exec_weekly", ...FOUR];
     const others = await all<any>(`SELECT id, task_input FROM standing_duties WHERE id NOT IN (${SEATED.map(() => "?").join(",")})`, ...SEATED);
     expect(others.length).toBeGreaterThan(10);
     for (const d of others) expect(JSON.parse(d.task_input ?? "{}").backend_ladder, d.id).toBeUndefined();

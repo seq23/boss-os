@@ -110,6 +110,17 @@ describe("the loop: write, grade, repair at most three times, ship the best", ()
     }
   });
 
+  it("a step that was killed (exit -1) leaves a stale delivers.json that is never read as its answer, and the cause is named", async () => {
+    const w = world({ grades: [answers([])] });
+    const killed = async (prompt: string) => (prompt === "PERSONAL" || prompt === "GRADER"
+      ? { delivers: { sections: [], v: "STALE" }, commands: [{ cmd: "claude", exit_code: -1 }] }
+      : w.run(prompt));
+    const out = await runBriefingSteps({ steps: STEPS, draft, run: killed, io: w.io, now: BEFORE });
+    expect((out.delivers as any).v).not.toBe("STALE");
+    expect(out.risks.join(" ")).toMatch(/Step 2 .* exited with code -1/);
+    expect(out.risks.join(" ")).toMatch(/grader's call exited with code -1/);
+    expect(normaliseGrade(out.delivers.grade)!.graded).toBe(false);
+  });
   it("removes the reader file even when a step throws, and the grader's call is told nothing the writer noted", async () => {
     const w = world({ grades: [] });
     const boom = async (p: string) => { if (p === "GRADER") throw new Error("seat down"); return w.run(p); };

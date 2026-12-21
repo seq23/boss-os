@@ -776,3 +776,16 @@ Her words 21 Dec 2026: "make sure our full agents are delivering this quality of
 3. An issue with no headlines is "Incomplete today" and is never shown as the briefing. A free-model issue is labelled thin.
 4. A dashboard change is recomputed from the quote's own prior close; a live quote is labelled live, not a close; a change that does not reconcile is left blank with its reason.
 5. Brokerage is paused: the briefing prepares, checks or waits, and never gives trade advice, fees or projections.
+
+## The weekly briefing: Monday's issue on private-company secondaries
+
+Her words: "i need simone to deliver me these things with this same quality ... using what they know about us…pulling out how the news applies to us and all the things."
+
+1. One duty, `duty_exec_weekly`, Mondays 02:30 Central, files one issue per Monday in `weekly_briefings` (never in the daily's `executive_reports`, whose readers take the newest row). The first scheduled issue is Monday 28 Dec 2026, numbered 004; issues 001 to 003 came from another product. A retry rewrites the same Monday and keeps its number.
+2. It reuses the daily's engine (`buildBriefingSteps`, the runner, the grader): step 1 researches the world without her private file, step 2 writes "Last issue" and "What this means for us" from the reader file, a separate grader answers 12 questions, up to 3 repairs. No second engine.
+3. The reader file carries the deal grid (company, side, size, price, age; never who it came from, never a rainmaker). A grid older than 7 days says mail reading may be paused; a failed read says it failed and is never read as an empty grid. Web research never receives the grid or a brain.
+4. The issue has ten numbered parts, "Last issue" first and "For you" second on the page. A part with nothing verified is named under "What could not be verified", never filled. The public crossover collapses to one line when empty.
+5. Daily rules apply: a percentage is the arithmetic of the two prices printed beside it; an event keeps its own page's date; no deadline is borrowed or invented; a doubted claim leaves every section; a figure is used only for what its source measures.
+6. Brokerage is paused since 4 Dec 2026: every action reads verify, prepare, watch, wait or decide. No contact, call, email, pitch, send, reach out or seller qualifying. No fee, commission, return or projection, no price target. No astrology.
+7. The Monday email block (morning section `weekly`) is asked at under 120 words, has no table and one button to the page; 121 to 150 words is kept whole with a note on the page (margin rule), and a block over 150 words, with a table or with a link, is replaced by one sentence saying so. The footer reads: "Internal research, not an offer or a recommendation. Do not forward." The words "available", "allocation" and "you can get" never appear.
+8. A run that delivers nothing is `failed` and the page says so; an issue that is ungraded, missing a part or below the floor is `partial` and says what is wrong at the top. A worse retry never replaces a better issue already filed.

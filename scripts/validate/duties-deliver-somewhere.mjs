@@ -95,6 +95,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (p) => readFileSync(join(ROOT, p), "utf8");
 
 const DELIVER = "src/worker/boss/duties/deliverReport.ts";
+/** A handler may live in its own file beside the code only it uses (the weekly briefing, 21 Dec 2026). */
+const DELIVER_MORE = ["src/worker/boss/duties/deliverWeekly.ts"];
 const CALLER = "src/worker/boss/routes/backends.ts";
 const INSTALLER = "scripts/ops/install-agent-launchd.sh";
 const READERS = "src/worker/boss/health/readers.ts";
@@ -317,7 +319,7 @@ function scan() {
   }
 
   const tables = createdTables(allSql);
-  const deliverSrc = read(DELIVER);
+  const deliverSrc = [DELIVER, ...DELIVER_MORE].map((f) => read(f)).join("\n");
   const callerSrc = read(CALLER);
   // A local job is installed on her Mac (the installer), runs on GitHub Actions (a job-*.yml, 1 Nov 2026),
   // or runs in the private container runner (manifest.json container-* rows).
