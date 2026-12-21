@@ -550,14 +550,12 @@ describe("Stage 2 — the Claude Code adapter", () => {
       expect(buildArgs(envelope()).join(" ")).not.toContain("--allowedTools");
     });
 
-    it("keeps her personal rules and hooks out of the run, and never uses --bare (it loses the plan sign-in)", () => {
-      const args = buildArgs(envelope());
-      const i = args.indexOf("--setting-sources");
-      expect(i).toBeGreaterThan(-1);
-      expect(args[i + 1]).toBe("project,local"); // no "user": ~/.claude CLAUDE.md and hooks stay out
-      expect(args).not.toContain("--bare");
-      // her own Chrome job keeps what it has always had
-      expect(buildArgs(withKeys({ browser: "chrome" }))).not.toContain("--setting-sources");
+    it("never switches off the machine's own command guard (21 Dec 2026)", () => {
+      // --setting-sources without "user", or --bare, drops the PreToolUse hook that stops destructive commands.
+      for (const e of [envelope(), withKeys({ browser: "chrome" })]) {
+        expect(buildArgs(e)).not.toContain("--setting-sources");
+        expect(buildArgs(e)).not.toContain("--bare");
+      }
     });
 
     it("never lets a web grant reach into the deny list", () => {

@@ -112,17 +112,6 @@ export function buildArgs(envelope, { model } = {}) {
   if (envelope?.browser === "chrome") { args.push("--chrome"); web.push("mcp__claude-in-chrome__*"); }
   if (web.length) args.push("--allowedTools", ...web);
 
-  /*
-   * HER PERSONAL RULES AND HOOKS STAY OUT OF AN UNATTENDED RUN (21 Dec 2026). The user source is
-   * ~/.claude: her working-rules CLAUDE.md, and hooks that fire on prompt, tool use and stop. Neither is
-   * written for a run with nobody at it (a hook can block, and her rules tell the model to ask her).
-   * `--setting-sources project,local` leaves the user source out and KEEPS THE PLAN SIGN-IN, which
-   * `--bare` would lose (it never reads OAuth or the keychain). Proved on the real CLI the same day:
-   * with the user source the model saw her rules; without it, none, and the run still answered signed in.
-   * The Chrome job is the exception: it is her own browser session and keeps what it has always had.
-   */
-  if (envelope?.browser !== "chrome") args.push("--setting-sources", "project,local");
-
   if (model ?? envelope?.model) args.push("--model", String(model ?? envelope.model));
   return args;
 }
