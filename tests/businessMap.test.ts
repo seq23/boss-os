@@ -101,6 +101,10 @@ describe("the readers take the map's word, with nothing hard-coded beside it", (
     expect(mapLinesFor("2027-02-01").map((l) => l.key)).toEqual(expect.arrayContaining(["ket"]));
     expect(table).not.toContain("brokerage"); // her 16 Dec ruling moved brokerage to after the first Friday in January
     expect(table).not.toContain("noelle");
+    // An agent another system runs is decided there: never a card in Boss OS's email.
+    const elsewhere = { businesses: [], switches: [], agents: [{ name: "Example", role: "r", status: "off", until: "2026-12-11", system: "another-os" }] };
+    expect(mapLinesFor("2026-12-21", elsewhere)).toEqual([]);
+    expect(mapDecisionSettled("map:example", "2026-12-21", elsewhere)).toBe(true);
     expect(mapLinesFor("2026-12-10")).toEqual([]);
     expect(mapLinesFor("2026-12-04").map((l) => l.key)).toEqual([]); // her 5 Dec ruling: no Friday ask; Noelle launches 11 Dec
     expect(mapLinesFor("2027-02-02").map((l) => l.key)).toEqual(expect.arrayContaining(["ket"]));

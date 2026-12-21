@@ -1,32 +1,29 @@
 import type { Env } from "../env";
 import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
+import { DIVINE_9_GOALS, DIVINE_9_GOAL_DEADLINE, DIVINE_9_GOAL_MONTHLY_USD } from "../../../shared/boss/scorecard/businessGoals.mjs";
 import { LAWS, COMMITMENTS, coachingFocus } from "../today/faculty";
 import { LINES, type LapseTier } from "./lines";
 
 /**
- * TOUGH-LOVE CONSISTENCY EMAILS (owner, 31 Oct 2026):
+ * THE TOUGH-LOVE EMAIL (owner, 31 Oct 2026, and 21 Dec 2026: "when i miss the morning gates and stuff i feel like that
+ * neds to be in the morning email in ablock like it is but also it warrants a separte email motivating me with tough love").
+ * The later words win over 13 Nov's "no separate nag email", for missed morning gates only.
  *
- *   "when i go on long streaks of not opening the boss os app and not doing coaching and not hitting
- *    my gates u should email me … And remind me in some clever way that being a A player requires
- *    discipline. I need tough love sometimes and reminders to be consistent."
+ * THE LADDER counts mornings since the last MORNING GATE she closed; opening the app or a coach talk does not stop it.
+ *   day 1       the first missed morning: a reset
+ *   day 2       firm      ·  day 4  tough love  ·  day 7 and every 3 days (7, 10, 13 …) a hard truth
+ * Mid-morning Central, once a day at most, never at night, and never once today's gate is closed. The same count is the
+ * block in Simone's morning email (GET /practice/lapse-line), so the two can never disagree.
  *
- * THE LADDER. A streak is the number of Central days since the last day she engaged at all — opened
- * the app, talked to the coach, or closed a gate. Nothing counts as engaging but those three.
- *   day 2       firm nudge
- *   day 4       tough love
- *   day 7+      a hard truth, and again every 3 days (7, 10, 13 …)
- * Any other day says nothing. The ladder resets the moment she engages: the streak is computed from
- * the newest engagement every time, so one app open puts it back to zero.
- *
- * NO EMAIL OF ITS OWN (owner, 13 Nov 2026: "no separate nag email; if it matters it is one line in
- * the morning email"). A rung day is ONE line in Simone's morning email (`lapseMorningLine`, read by
- * scripts/ops/your-day.mjs through GET /practice/lapse-line); `dueNudges` never offers a lapse email.
- *
- * NOTHING SAID IS STORED. `practice_engagement` holds a day, a kind and two times. Coaching is
- * LOCAL_ONLY (migration 0177); this file reads only that a talk happened. Pinned by
- * `tests/boss/practiceLapse.test.ts`.
+ * NOTHING SAID IS STORED. `practice_engagement` holds a day, a kind and two times. Coaching is LOCAL_ONLY (migration 0177).
+ * Pinned by `tests/boss/practiceLapse.test.ts`.
  */
 
+/**
+ * Where the count starts when no morning gate has been closed since: the last day she was in Boss OS before this email
+ * existed, so it carries on the number her morning email was already showing instead of reaching back months.
+ */
+export const GATE_COUNT_FROM = "2026-12-12";
 export const LAPSE_FROM_HOUR = 10; // mid-morning, Central
 export const LAPSE_UNTIL_HOUR = 21; // a Mac that slept through 10:00 still sends the same day, never at night
 export const MIDDAY_FROM_HOUR = 12;
@@ -34,6 +31,7 @@ export const MIDDAY_UNTIL_HOUR = 15;
 export const HARD_REPEAT_DAYS = 3;
 
 export function lapseTier(streakDays: number): LapseTier | null {
+  if (streakDays === 1) return "first";
   if (streakDays === 2) return "firm";
   if (streakDays === 4) return "tough";
   if (streakDays >= 7 && (streakDays - 7) % HARD_REPEAT_DAYS === 0) return "hard";
@@ -63,13 +61,12 @@ const QUOTE_POOL: Record<LapseTier, { label: string; text: string }[]> = (() => 
     return { label: `Your contract, ${c.title}`, text: c.text[0]!.toUpperCase() + c.text.slice(1) };
   };
   return {
+    first: [law(2), commit("Self-command"), law(1), commit("Consistency")],
     firm: [law(1), commit("Consistency"), law(2), commit("Self-command")],
     tough: [law(10), commit("Discipline"), law(3), commit("Follow-through")],
     hard: [commit("A-player behavior"), law(5), law(6), law(1)],
   };
 })();
-
-const STREAK_WORDS = "no gates, no coaching, app not opened";
 
 export interface PracticeNotice {
   subject: string;
@@ -78,32 +75,39 @@ export interface PracticeNotice {
   decide: { title: string; body: string; buttons: { label: string; url: string }[] }[];
 }
 
+/** What is waiting on her, from the morning email as kept today. Null = not read, and then nothing is claimed. */
+export interface Waiting { decide: number; owed: number }
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const dayWords = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+/** Her own target, from the one goals file: never typed here. */
+export const goalLine = () => `Your target: $${DIVINE_9_GOAL_MONTHLY_USD.toLocaleString("en-US")} a month from each of ${DIVINE_9_GOALS.filter((g) => g.group === "divine_9").length} businesses by ${dayWords(DIVINE_9_GOAL_DEADLINE)}. That date does not move when a morning is skipped.`;
+
 /** The email for one rung of the ladder. Pure: the test reads it directly. */
-export function lapseNotice(tier: LapseTier, streakDays: number, day: string, origin: string): PracticeNotice {
+export function lapseNotice(tier: LapseTier, streakDays: number, day: string, origin: string, waiting: Waiting | null = null): PracticeNotice {
   const i = dayIndex(day);
   const quotes = QUOTE_POOL[tier];
   const quote = quotes[i % quotes.length]!;
   const lines = LINES[tier];
   const line = lines[i % lines.length]!;
-  // ONE tiny action. The coach on the tough rung (a talk is the fastest honest restart), the Morning
-  // gate otherwise; the hard rung alternates between them so a week of silence gets both doors.
-  const coach = tier === "tough" || (tier === "hard" && ((streakDays - 7) / HARD_REPEAT_DAYS) % 2 === 1);
-  const action = coach
-    ? { title: "One tiny thing: a 5-minute coach talk", body: "Five minutes, one question at a time. Nothing you say is saved.", label: "5-minute coach talk ›", url: `${origin}/?view=coach` }
-    : { title: "One tiny thing: open today's Morning gate", body: "Tick one line. That is the whole ask.", label: "Open today's Morning gate ›", url: `${origin}/?view=gate&gate=morning` };
-  const subject = tier === "firm"
-    ? `${streakDays} days off the system. Five minutes puts you back.`
-    : tier === "tough"
-      ? `${streakDays} days. Some tough love.`
-      : `${streakDays} days. A hard truth.`;
+  const subject = {
+    first: "You missed this morning's gate. It is still open.",
+    firm: "Two mornings in a row. Today is the reset.",
+    tough: `${streakDays} mornings. Some tough love.`,
+    hard: `${streakDays} mornings without the gate. Plain truth, then a fresh start.`,
+  }[tier];
+  const owed = waiting && waiting.decide + waiting.owed > 0
+    ? `Waiting on you and nobody else: ${[waiting.decide ? count(waiting.decide, "decision", "decisions") : "", waiting.owed ? count(waiting.owed, "reply", "replies") : ""].filter(Boolean).join(" and ")}, in this morning's email.`
+    : null;
   return {
     subject,
-    happened: `${streakDays} days: ${STREAK_WORDS}.`,
-    details: [
-      `In your own words (${quote.label}): "${quote.text}"`,
-      line,
-    ],
-    decide: [{ title: action.title, body: action.body, buttons: [{ label: action.label, url: action.url }] }],
+    happened: tier === "first" ? "This morning's gate is still open." : `${streakDays} mornings without closing the morning gate.`,
+    details: [line, goalLine(), ...(owed ? [owed] : []), `You wrote this (${quote.label}): "${quote.text}"`],
+    decide: [{
+      title: tier === "hard" ? "Today is day one again" : "One small thing, now",
+      body: "Three slow breaths, then close the gate. No login needed: reply \"gate done\" to this email and it is ticked. I stop the moment it is.",
+      buttons: [{ label: tier === "hard" ? "Start day one ›" : "Open the morning gate ›", url: `${origin}/?view=gate&gate=morning` }],
+    }],
   };
 }
 
@@ -137,6 +141,22 @@ export async function lastEngagedDay(env: Env): Promise<{ day: string | null; tr
   return { day: days.length ? days[days.length - 1]! : null, tracking: (e.n ?? 0) > 0 };
 }
 
+/** The day her count runs from: the last morning gate she closed, never earlier than GATE_COUNT_FROM. */
+export async function lastMorningGate(env: Env): Promise<string> {
+  const r = await env.DB.prepare(`SELECT MAX(id) AS d FROM days WHERE morning_completed_at IS NOT NULL`).first<{ d: string | null }>();
+  return r?.d && r.d > GATE_COUNT_FROM ? r.d : GATE_COUNT_FROM;
+}
+
+/** Whole mornings missed before today: today's own gate is not missed until the morning is over. */
+export const missedMornings = (lastGate: string, today: string) => Math.max(0, daysBetween(lastGate, today) - 1);
+
+/** How many cards and replies this morning's email left with her. Null when there is no kept morning for today. */
+async function waitingToday(env: Env, today: string): Promise<Waiting | null> {
+  const row = await env.DB.prepare(`SELECT json_array_length(payload, '$.decide') AS d, json_array_length(payload, '$.still_yours') AS s FROM morning_digests WHERE day = ?`)
+    .bind(today).first<{ d: number | null; s: number | null }>().catch(() => null);
+  return row ? { decide: row.d ?? 0, owed: row.s ?? 0 } : null;
+}
+
 export async function recordEngagement(env: Env, kind: "app_open" | "coach_morning" | "coach_evening", now = Date.now()): Promise<void> {
   await env.DB
     .prepare(
@@ -163,28 +183,16 @@ async function claim(env: Env, day: string, kind: string, tier: string | null, s
 
 export interface LapseVerdict { due: boolean; reason: string; tier?: LapseTier; streak_days?: number }
 
-/** Pure: whether the ladder sends today, given the clock and the last engaged day. */
-export function lapseVerdict(now: number, last: { day: string | null; tracking: boolean }): LapseVerdict {
+/** Pure: whether the ladder sends today, given the clock and the last morning gate she closed. */
+export function lapseVerdict(now: number, lastGate: string): LapseVerdict {
   const today = dayIdInZone(now);
   const hour = wallClock(now).h;
-  if (!last.tracking || !last.day) return { due: false, reason: "tracking starts the first time she opens the app" };
-  const streak = daysBetween(last.day, today);
-  if (streak <= 0) return { due: false, reason: "she engaged today", streak_days: 0 };
+  const streak = daysBetween(lastGate, today);
+  if (streak <= 0) return { due: false, reason: "today's morning gate is closed", streak_days: 0 };
   const tier = lapseTier(streak);
   if (!tier) return { due: false, reason: `day ${streak} is not a rung of the ladder`, streak_days: streak };
   if (hour < LAPSE_FROM_HOUR || hour >= LAPSE_UNTIL_HOUR) return { due: false, reason: `outside ${LAPSE_FROM_HOUR}:00–${LAPSE_UNTIL_HOUR}:00 Central`, tier, streak_days: streak };
   return { due: true, reason: `day ${streak}: ${tier}`, tier, streak_days: streak };
-}
-
-/** The ONE line a rung day adds to the morning email: the streak and her own words. Null on any other day. Pure. */
-export function lapseMorningLine(now: number, last: { day: string | null; tracking: boolean }): string | null {
-  if (!last.tracking || !last.day) return null;
-  const today = dayIdInZone(now);
-  const streak = daysBetween(last.day, today);
-  const tier = streak > 0 ? lapseTier(streak) : null;
-  if (!tier) return null;
-  const n = lapseNotice(tier, streak, today, "");
-  return `${n.happened} ${n.details[0]}`;
 }
 
 export async function dueNudges(env: Env, origin: string, now = Date.now(), extra: (env: Env, now: number) => Promise<DueNudge[]> = async () => []): Promise<{ due: DueNudge[]; lines: string[] }> {
@@ -192,13 +200,14 @@ export async function dueNudges(env: Env, origin: string, now = Date.now(), extr
   const due: DueNudge[] = [];
   const lines: string[] = [];
 
-  const last = await lastEngagedDay(env);
-  const v = lapseVerdict(now, last);
-  let lapsing = false;
+  const v = lapseVerdict(now, await lastMorningGate(env));
+  // A rung day belongs to the tough-love email: the midday push stays quiet, sent already or not.
+  const lapsing = Boolean(v.tier);
   if (v.due && v.tier && v.streak_days) {
-    lapsing = true;
-    lines.push(`lapse: day ${v.streak_days} (${v.tier}) is one line in the morning email, never an email of its own`);
+    if (await claim(env, today, "lapse", v.tier, v.streak_days, now)) due.push({ day: today, kind: "lapse", tier: v.tier, streak_days: v.streak_days, notice: lapseNotice(v.tier, v.streak_days, today, origin, await waitingToday(env, today)) });
+    else lines.push("lapse: already sent today");
   } else lines.push(`lapse: ${v.reason}`);
+  const last = await lastEngagedDay(env);
 
   // THE MIDDAY PUSH: only on a day she is in the system (a lapse email already speaks for the day),
   // only while the Midday gate is open, once.

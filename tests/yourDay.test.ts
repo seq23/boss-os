@@ -75,7 +75,7 @@ describe("the one morning email", () => {
     // Owner, 24 Oct 2026: the 8Raise footer only when something is wrong (3 of 75 used is fine).
     expect(e.text).not.toMatch(/8Raise/);
   });
-  it("Decide: three cards in the email, the count is the whole count, a linked 'and N more', the digest keeps all four, each opens its own screen", () => {
+  it("Decide: three cards in the email, the count is the whole count, the rest named by number with a link, the digest keeps all four, each opens its own screen", () => {
     const decide = e.text.slice(e.text.indexOf("Decide (4)"), e.text.indexOf("New deals"));
     // 18 Nov 2026: two links per decision (Send as is, Change it on its own screen), then Drop for good.
     expect(decide).toMatch(/^Decide \(4\)\n1\. Reply to an LP who wants a call\nReplied Tuesday; not sent yet\.\n- Reply "1: …" to this email to answer this one\.\n- Send as is: https:\/\/mail\.google\.com\/mail\/u\/0\/#all\/d1\n- Change it: /);
@@ -83,8 +83,9 @@ describe("the one morning email", () => {
     for (const n of [1, 2, 3]) expect(decide).toContain(`Reply "${n}: …" to this email to answer this one.`);
     expect(decide).toContain("3. Start Danielle's plan for creator-studios?");
     // 21 Dec 2026: at most 3 cards; the fourth is a link, and the digest Boss OS keeps holds all four.
-    expect(decide).not.toContain("4. Monique is waiting");
-    expect(decide).toContain("And 1 more on your Today page. https://boss.sequoiataylor.com/?tab=today");
+    expect(decide).toContain("Also yours, by number: 4. Monique is waiting");
+    expect(decide).not.toContain('Reply "4: …"');
+    expect(decide).toContain("Open them on Today: https://boss.sequoiataylor.com/?tab=today");
     expect(e.html).toMatch(/<a href="https:\/\/boss\.sequoiataylor\.com\/\?tab=today"[^>]*>[^<]*<\/a>/);
     expect(decide).not.toContain("past partner");
     const numbered = decide.split("\n").filter((l) => /^\d+\. /.test(l));
@@ -688,5 +689,32 @@ describe("Decided for you in her morning email (owner, 28 Nov 2026)", () => {
     const down = await day([row(1)], { failed: true });
     expect(down.text).toMatch(/couldn't read decisions/i);
     expect(down.text).not.toMatch(/Nothing decided|synthetic job/);
+  });
+});
+
+describe("her real morning, read line by line (21 Dec 2026)", () => {
+  const carried = (n: number, title: string, key: string | null = null) => ({ id: `decide-syn${n}`, key, title, days: 16, first_day: "2026-10-07" });
+  const quiet = { diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: {} } as any;
+  it("a failed card payment and an invitation are never someone waiting on her: one line each, and only people count as replies", () => {
+    const e = buildDay({ ...quiet, carried: [carried(1, "Dana Example at Example Co answered Camille's email", "reply:pnp:1"), carried(2, "Example TV could not take a payment"), carried(3, "Example Cloud Inc. could not take a payment"), carried(4, "Go? A synthetic call", "invite:inv_syn:first")] }, NOW);
+    expect(e.text.split("\n")[0]).toContain("1 reply still waiting on you and 1 other thing to answer.");
+    expect(e.subject).toBe("Friday: 1 reply waiting on you");
+    expect(e.text).toContain("2 payments did not go through: Example TV, Example Cloud.");
+    expect(e.text).toContain("1 invitation to say yes or no to.");
+    expect(e.text).not.toMatch(/payment[^\n]*they've waited/);
+    expect(e.text.match(/Drop for good/g)).toHaveLength(1);
+    expect(e.digest.still_yours).toHaveLength(4);
+  });
+  it("a marked TEST is never hers to answer", () => {
+    const morning = { lp: { section: "lp", at: new Date(NOW).toISOString(), decide: [{ key: "reply:pnp:t", title: "Boss OS TEST at Example answered an email", buttons: [] }] } };
+    const e = buildDay({ ...quiet, morning, carried: [carried(9, "TEST reply from a fixture", "reply:pnp:9")] }, NOW);
+    expect(e.digest.decide).toEqual([]);
+    expect(e.text).not.toContain("TEST");
+  });
+  it("what the team checked is said in words, never as a command's output", () => {
+    const notices = { section: "notices", at: new Date(NOW).toISOString(), lines: [{ key: "outcome:seq23/repo-a#12:working", text: "repo-a #12 the sign-up form saves its answer: working — the output shows a count of 1 for the grep command.", links: [] }] };
+    const e = buildDay({ ...quiet, morning: { notices } }, NOW);
+    expect(e.text).toContain("The sign-up form saves its answer: checked, working.");
+    expect(e.text).not.toMatch(/grep|count of 1/);
   });
 });

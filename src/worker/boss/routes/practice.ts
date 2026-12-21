@@ -4,7 +4,7 @@ import { audit } from "../lib/audit";
 import { ok, badRequest } from "../lib/http";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import { buildTodayList, cleanGateItems, GATE_NAMES, MAX_CUSTOM_CHECKS, type GateName } from "../today/list";
-import { dueNudges, lapseMorningLine, lastEngagedDay, markNudgeSent, recordEngagement, daysBetween, type DueNudge } from "../practice/lapse";
+import { dueNudges, lastMorningGate, markNudgeSent, missedMornings, recordEngagement, type DueNudge } from "../practice/lapse";
 import { ancestralUrgent } from "../practice/ancestralUrgent";
 import { waitingOnYou } from "../today/waiting";
 import { foodToday, cityNeedsPlaces, generateLocalPlaces, HOME_CITY_KEY, AWAY_CITY_KEY, AWAY_UNTIL_KEY } from "../today/food";
@@ -182,12 +182,10 @@ practice.post("/custom-gates", async (c) => {
 /** Due checks beyond the ladder and the midday push: the ancestral hour's last-day 6pm warning. */
 const EXTRA_NUDGES: ((env: Env, now: number, origin: string) => Promise<DueNudge[]>)[] = [ancestralUrgent];
 
-/** The morning email's one line on a rung day of the lapse ladder (never its own email). */
-// The streak rides with the line (18 Nov 2026): the morning email builds "never miss twice" from it.
+/** Mornings missed so far, for the block in the morning email: the same count the tough-love email uses (21 Dec 2026). */
 practice.get("/lapse-line", async (c) => {
-  const last = await lastEngagedDay(c.env);
-  const missed = last.tracking && last.day ? Math.max(0, daysBetween(last.day, dayIdInZone(Date.now())) - 1) : null;
-  return ok(c, { line: lapseMorningLine(Date.now(), last), missed, last_day: last.day });
+  const last = await lastMorningGate(c.env);
+  return ok(c, { missed: missedMornings(last, dayIdInZone(Date.now())), last_day: last });
 });
 
 practice.post("/nudges/due", async (c) => {

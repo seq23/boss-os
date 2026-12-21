@@ -2,7 +2,7 @@
  * THE TOUGH-LOVE LINE BANK (owner, 31 Oct 2026: "remind me in some clever way that being a A player
  * requires discipline. I need tough love sometimes and reminders to be consistent").
  *
- * Three tiers, one per rung of the lapse ladder (`lapse.ts`): firm at day 2, tough at day 4, a hard
+ * Three tiers, one per rung of the lapse ladder (`lapse.ts`): a reset on the first missed morning, firm at day 2, tough at day 4, a hard
  * truth from day 7. Each email carries ONE of these, chosen by the day, so the same line does not
  * come back two emails running.
  *
@@ -16,14 +16,22 @@
  * `BANNED_WORDS` is the list the test reads; add to it, never take away.
  */
 
-export type LapseTier = "firm" | "tough" | "hard";
+export type LapseTier = "first" | "firm" | "tough" | "hard";
 
 export const LINES: Readonly<Record<LapseTier, readonly string[]>> = Object.freeze({
+  first: Object.freeze([
+    "One missed morning is an accident. Two is a choice. This is the easy one to fix.",
+    "The gate takes three minutes. Starting over next week takes a lot longer.",
+    "Never miss twice starts now, while it is still only once.",
+    "Nobody is going to make you do this. That is exactly why it counts.",
+    "The day has already started asking for things. Go first.",
+    "Late still counts. Skipped does not.",
+  ]),
   firm: Object.freeze([
     "A-players are not the ones who never drift. They are the ones who notice by day two.",
     "Discipline is a decision you already made. Today is only the receipt.",
     "The plan did not change. Only your attendance did.",
-    "Two quiet days is a pattern starting. One open app ends it.",
+    "Two quiet days is a pattern starting. One closed gate ends it.",
     "Momentum is cheap to keep and expensive to restart. Pay the cheap price today.",
     "You do not need motivation. You need the next five minutes.",
     "The version of you who built this system was counting on you to use it.",

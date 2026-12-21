@@ -161,7 +161,7 @@ describe("morning email red list rebuild (olp_m9t9hcj9vjb8tgea, 14 Dec 2026)", (
       // As the map stood that week: both still open on it (KET was parked to 1 Feb on 18 Dec).
       const map = JSON.parse(JSON.stringify(BUSINESS_MAP));
       const entries = [...map.businesses.flatMap((b: any) => [b, ...(b.units ?? [])]), ...map.agents];
-      for (const e of entries) if (e.key === "ket" || e.name === "Walker") Object.assign(e, { status: e.name ? "off" : "parked", until: "2026-12-11" });
+      for (const e of entries) if (e.key === "ket" || e.name === "Walker") Object.assign(e, { status: e.name ? "off" : "parked", until: "2026-12-11", system: undefined }); // as if Boss OS ran both
       const email = buildDay(baseMorning({ mapLines: mapLinesFor(TODAY, map), map, carried }), NOW);
       const ketMatches = [...email.digest.decide, ...email.digest.still_yours].filter((d: any) => /\bKET\b/i.test(d.title));
       const walkerMatches = [...email.digest.decide, ...email.digest.still_yours].filter((d: any) => /\bWalker\b/i.test(d.title));

@@ -21,29 +21,32 @@ export const MAX_FAULT_LINES = 3;
  * Line 1's second sentence. `owed` is the replies still hers to send ("Still yours to answer").
  * `missed` is whole days without a gate (null when the streak could not be read: said, never "on track").
  */
-export function verdictLine({ decide = 0, owed = 0, faults = 0, missed = null } = {}) {
+export function verdictLine({ decide = 0, owed = 0, other = 0, faults = 0, missed = null } = {}) {
   const parts = [];
   if (decide > 0) parts.push(`${plural(decide, "decision")} for you`);
   if (owed > 0) parts.push(`${plural(owed, "reply", "replies")} still waiting on you`);
+  if (other > 0) parts.push(`${plural(other, "other thing")} to answer`);
   if (Number.isInteger(missed) && missed > 0) parts.push(missed === 1 ? "yesterday's gate missed" : `${missed} days without the morning gate`);
-  if (faults > 0) parts.push(`${plural(faults, "thing")} stopped`);
-  if (!parts.length) return NOTHING_TO_DO;
+  // What stopped is the team's to fix: it is named on the system line, and opens the email only when nothing is hers.
+  if (!parts.length) return faults > 0 ? `Nothing for you to do; ${plural(faults, "thing")} stopped and the team ${faults === 1 ? "has it" : "has them"}.` : NOTHING_TO_DO;
   const body = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
   return `${body.charAt(0).toUpperCase()}${body.slice(1)}.`;
 }
 
 /** A fault in plain words: no link, no pull request, no repo path, one short line. */
 export function plainFault(text) {
-  return String(text ?? "")
+  const t = String(text ?? "")
     .replace(/https?:\/\/\S+/g, "")
     .replace(/\b[\w.-]+\/[\w.-]+#\d+\b/g, "")
     .replace(/\(?\s*(?:PR|pull request)\s*#?\d+\s*\)?/gi, "")
     .replace(/\(?#\d+\)?/g, "")
     .replace(/^(NOT WORKING|COULDN'T CHECK|NOT CHECKED)\s*[:—-]\s*/i, "")
+    .replace(/\bcom\.seq\.(?:boss-)?([\w-]+)/g, (_, n) => `the ${n.replace(/-/g, " ")} job`)
+    .replace(/listed, but the configured trigger or active duty is missing/i, "on the list, but nothing starts it")
     .replace(/\s{2,}/g, " ")
     .replace(/\s+([.,;:])/g, "$1")
-    .trim()
-    .slice(0, 160);
+    .trim();
+  return t.length > 320 ? `${t.slice(0, 317).replace(/\s+\S*$/, "")}…` : t;
 }
 
 /** A check that could not run: its structural key says so (never read off its words). */
@@ -58,7 +61,7 @@ export function systemBlock({ faults = [], unchecked = 0, systemsUrl = null } = 
   const shown = plain.slice(0, MAX_FAULT_LINES);
   const more = plain.length - shown.length;
   let line;
-  if (plain.length) line = `${plural(plain.length, "thing")} stopped${unchecked ? `, and ${plural(unchecked, "check")} could not run` : ""}.`;
+  if (plain.length) line = `${plural(plain.length, "thing")} stopped, and the team has ${plain.length === 1 ? "it" : "them"}${unchecked ? `; ${plural(unchecked, "check")} could not run` : ""}.`;
   else if (unchecked) line = `Nothing has stopped, but ${plural(unchecked, "check")} could not run.`;
   else line = "All clear.";
   return { line, faults: shown, more: more > 0 ? { text: `and ${more} more`, url: systemsUrl } : null, count: plain.length };
@@ -85,3 +88,39 @@ export function briefingForYou(briefing) {
 /** Items that come back every morning until she acts: the only ones that carry "Drop for good". */
 export const DROP_KINDS = Object.freeze(["decide", "still", "catchup"]);
 export const dropsHere = (kind) => DROP_KINDS.includes(kind);
+
+/** A line that says a job is waiting or had nothing to do is not a fault (the older copies carry no `quiet` mark). */
+export const isFault = (line) => !(typeof line === "object" && line?.quiet) && !/not broken|not a fault|\(target \d/i.test(typeof line === "string" ? line : String(line?.text ?? ""));
+
+/** "repo #12 the thing: working — a count of 1…" said as a person would: the thing, and that it works. */
+export function plainOutcome(text) {
+  const t = String(text ?? "");
+  if (!/: working\b/.test(t)) return t;
+  const what = t.split(/: working\b/)[0].replace(/^[\w.-]+(?: #\d+)? /, "").trim();
+  return `${what.charAt(0).toUpperCase()}${what.slice(1)}: checked, working.`;
+}
+
+/** The most waiting lines the email shows one by one; the rest are one count and a link. */
+export const MAX_STILL_LINES = 5;
+const isPayment = (d) => /could not take a payment$/i.test(String(d.title ?? "").trim());
+const isInvite = (d) => /^invite:/.test(String(d.key ?? ""));
+const isReply = (d) => /^(?:reply|lp|lp-again|lpnudge):/.test(String(d.key ?? ""));
+
+/**
+ * WHAT IS STILL HERS, SORTED BY WHAT IT IS (21 Dec 2026: a card that failed to pay YouTube TV read "Your turn: they've
+ * waited 16 days"). People first, then other asks, five lines at most; invitations and failed payments are one line each.
+ */
+export function stillGroups(rows) {
+  const payments = rows.filter(isPayment);
+  const invites = rows.filter((d) => !isPayment(d) && isInvite(d));
+  const replies = rows.filter((d) => !isPayment(d) && isReply(d));
+  const others = rows.filter((d) => !isPayment(d) && !isInvite(d) && !isReply(d));
+  const each = [...replies, ...others];
+  const names = [...new Set(payments.map((d) => String(d.title).replace(/\s+could not take a payment$/i, "").replace(/,? (?:Inc\.?|PBC|LLC)$/i, "").trim()))];
+  return {
+    shown: each.slice(0, MAX_STILL_LINES), more: Math.max(0, each.length - MAX_STILL_LINES),
+    replies: replies.length, other: others.length + invites.length, isReply,
+    invites: invites.length ? `${plural(invites.length, "invitation")} to say yes or no to.` : null,
+    payments: names.length ? `${plural(names.length, "payment")} did not go through: ${names.slice(0, 4).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}.` : null,
+  };
+}

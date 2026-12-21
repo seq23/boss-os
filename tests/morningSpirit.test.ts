@@ -45,16 +45,13 @@ describe("the Spirit section, as she approved it", () => {
     const s = spiritSection(DAY, { practice: { technique: "Implementation Intentions (if-then planning)", how_to_try_it: "Pick one existing habit loop. Write it as a concrete if-then: 'If I finish my morning coffee, then I do 5 minutes of breathwork.'" } }, NOW, null, { action: "answer decision 1" })!;
     expect(s.items.map((i: any) => i.runs[0].text)).toContain("Your if-then for today: if I finish my morning coffee, then I answer decision 1.");
   });
-  it("sits after Monique found and before the briefing; the sky in full, Body, Manifestations and the advisory are one link away", () => {
+  it("is on its own screen, not in the email (21 Dec 2026): the morning carries the ancestral hour only", () => {
     const e = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: {}, spirit: DAY, practiceWeek: WEEK }, NOW);
-    const t = e.text.replace(/⁣/g, "");
-    expect(t.indexOf("✨ Spirit")).toBeGreaterThan(-1);
-    expect(t.indexOf("✨ Spirit")).toBeLessThan(t.indexOf("This morning's briefing"));
-    for (const gone of ["Today's sky in full", "Venus square your Mercury", "Body", "Drink water first", "Manifestations", "never a cause and never a permission", "Source:", "doi.example", "Show more ▾"]) {
-      expect(t, gone).not.toContain(gone);
+    for (const gone of ["✨ Spirit", "Today's sky in full", "Venus square your Mercury", "Drink water first", "Manifestations", "Source:", "Giving:"]) {
+      expect(e.text, gone).not.toContain(gone);
       expect(e.html, gone).not.toContain(gone);
     }
-    expect(t).toContain("See the full sky, body and practice in Boss OS →: https://boss.sequoiataylor.com/?tab=spirit");
+    expect(e.digest.drops.filter((d: any) => String(d.item_id).startsWith("spirit-"))).toEqual([]);
     expect(e.problems).toEqual([]);
   });
 });
@@ -68,12 +65,10 @@ describe("the ancestral hour above the fold (owner, 31 Oct 2026)", () => {
     const t = e.text.replace(/\u2063/g, "");
     const line = "🕯 Ancestral hour: 3 days left this month.";
     expect(t.indexOf(line)).toBeGreaterThan(-1);
-    expect(t.indexOf(line)).toBeLessThan(t.indexOf("✨ Spirit"));
     expect(t.split("\n").slice(0, 2).join(" ")).toContain(line);
     expect(e.html).toContain("Ancestral hour: 3 days left this month");
     expect(e.problems).toEqual([]);
     // The month line counts with the same rule.
-    expect(t).toContain("🕯 Ancestors hour: not yet, 3 days left this month");
   });
   it("done, or outside the window: no line", () => {
     expect(ancestralLine({ ancestral_hour: ancestralHourState("2026-10-31", 60) })).toBeNull();
@@ -93,22 +88,4 @@ describe("a failed task is the team's to fix, told as done", () => {
   });
 });
 
-describe("every spirit line has its one-tap Drop for good (item 19, 18 Nov 2026)", () => {
-  it("a dropped kind of line stays gone the next day", () => {
-    const base: any = { diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: {}, spirit: DAY, practiceWeek: WEEK, mintToken: () => `drop_${"b".repeat(24)}` };
-    const first = buildDay(base, NOW);
-    const t = first.text.replace(/⁣/g, "");
-    const block = t.slice(t.indexOf("✨ Spirit"), t.indexOf("See the full sky"));
-    const lines = block.split("\n").filter((l: string) => l.startsWith("- "));
-    expect(lines.length).toBeGreaterThan(0);
-    for (const l of lines) expect(l).toMatch(/Drop for good: https:\/\/boss\.sequoiataylor\.com\/tap\/drop_/);
-    const drop: any = first.digest.drops.find((d: any) => d.item_id.startsWith("spirit-"));
-    expect(drop).toBeTruthy();
-    const next = buildDay({ ...base, dropped: [{ item_id: drop.item_id, dropped_at: NOW - 1000 }] }, NOW + 86_400_000);
-    const t2 = String(next.text).replace(/⁣/g, "");
-    const kind = (String(drop.label).split(/[:\d]/)[0] ?? "").trim();
-    expect(t2.split("\n").filter((l: string) => l.startsWith(`- ${kind}`))).toEqual([]);
-    expect(t.split("\n").filter((l: string) => l.startsWith(`- ${kind}`))).toHaveLength(1);
-  });
-});
 

@@ -179,7 +179,8 @@ describe("Rule 0: everything awaiting her is in Decide, and only there once", ()
     for (const t of awaiting) expect(e.text, t).toContain(t);
     expect(e.subject).toBe(`Saturday: ${awaiting.length} decisions`);
     // The comment is named: the channel, the video, who wrote it, their words, the proposal.
-    expect(e.text).toContain('1. On the video "Video A", @viewer wrote: "Wrong date in this one.". Monique suggests: answer it in public as the channel, with: "Thanks, fixed.".');
+    // Past three it is one of the numbered names here; the whole of it is on its screen, from the kept morning.
+    expect(JSON.stringify(e.digest.decide)).toContain('On the video \\"Video A\\", @viewer wrote: \\"Wrong date in this one.\\". Monique suggests: answer it in public as the channel, with: \\"Thanks, fixed.\\".');
     expect(e.problems).toEqual([]);
   });
   it("an answered comment digest waits for nothing; one Monique left alone is a done line", () => {
@@ -211,7 +212,8 @@ describe("Camille's briefing, whole and readable", () => {
     expect(runs.map((r: any) => r.text).join("")).not.toMatch(/\*/);
     const e = buildDay({ ...EMPTY, briefing }, NOW);
     const text = e.text.replace(/⁣/g, "");
-    expect(text).toContain("- WTI settled at $103 [1]. Crude crossed the 2025 high on shipping routes [2].");
+    // The headlines are on its page too (21 Dec 2026): the email carries the link.
+    expect(text).not.toContain("WTI settled");
     // Owner, 24 Oct 2026 ("never risk the size limit"): the full briefing is never in the email.
     for (const body of [text, e.html]) {
       expect(body).not.toContain("AI & Technology");
@@ -221,7 +223,6 @@ describe("Camille's briefing, whole and readable", () => {
     expect(e.html).not.toContain("<details");
     expect(text).toContain("Read the full briefing →: https://boss.sequoiataylor.com/?view=briefing");
     expect(e.html).toContain('<a href="https://boss.sequoiataylor.com/?view=briefing"');
-    expect(e.html).toContain('<sup><a href="https://news.example/a">2</a></sup>');
     expect(e.problems).toEqual([]);
     expect(briefingFull(briefing).map((b: any) => b.heading)).toEqual(["AI & Technology", "Corrections to earlier briefings", "Sources"]);
   });

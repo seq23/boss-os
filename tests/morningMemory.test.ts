@@ -20,7 +20,7 @@ const base = (now: number, told?: any) => ({
 // Only the "Done for you" section itself: from its heading to the blank line that ends it. (Reading on to
 // "Porch & Party" counted Monday's other sections, e.g. the Brains line, as done lines.)
 const doneLines = (text: string) => {
-  const at = text.indexOf("Done for you");
+  const at = text.indexOf("Moving without you");
   expect(at).toBeGreaterThanOrEqual(0);
   const rest = text.slice(at);
   const end = rest.indexOf("\n\n");
@@ -73,18 +73,19 @@ describe("every 'Still yours to answer' row names the thing waiting (14 Nov 2026
 
 describe("Done for you: once, never doubled, compact", () => {
   const day1 = buildDay(base(MON), MON);
-  it("three failures of one job are ONE short whole-sentence line; three lines at most and nothing after them", () => {
+  it("three failures of one job are ONE short whole-sentence line, under Systems and never under what is moving", () => {
+    const systems = day1.text.slice(day1.text.indexOf("\nSystems\n"));
+    expect(systems.match(/Executive Intelligence Report/g)).toHaveLength(1);
+    expect(systems).toContain(`- Camille's "Executive Intelligence Report" job stopped; Danielle is fixing it.`);
     const lines = doneLines(day1.text);
-    expect(lines.filter((l) => /Executive Intelligence Report/.test(l))).toHaveLength(1);
-    expect(lines[0]).toMatch(/^- Camille's "Executive Intelligence Report" job stopped; Danielle is fixing it\. — See it/);
+    expect(lines.join(" ")).not.toMatch(/stopped/);
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.length).toBeLessThanOrEqual(3);
-    for (const l of lines) expect(l).not.toMatch(/\+\d+ more/);
-    for (const l of lines) expect(l).not.toMatch(/What happened|What we did|Status:|believed only wi\b/);
+    for (const l of lines) expect(l).not.toMatch(/\+\d+ more|What happened|What we did|Status:|believed only wi\b/);
   });
   it("never repeats on a later morning", () => {
     const day2 = buildDay(base(TUE, day1.memory), TUE);
-    expect(day2.text).not.toMatch(/Executive Intelligence Report" job stopped/);
+    expect(day2.text).not.toContain(doneLines(day1.text)[0]!);
   });
   it("a line is cut at a sentence, never mid-word", () => {
     expect(firstSentence("What happened: Camille's report stopped. It was believed only wi")).toBe("Camille's report stopped.");

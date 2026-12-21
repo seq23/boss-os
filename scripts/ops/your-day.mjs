@@ -57,12 +57,12 @@ import { createHash, randomBytes } from "node:crypto";
 import { isClientOutreach, theirWords } from "../../src/shared/boss/lp/plan.mjs";
 import { publicList, isPublicCompany, publicFromHeadline } from "../../src/shared/boss/deals/publicCompanies.mjs";
 import { ownerTime } from "../../src/shared/boss/ownerTime.mjs";
-import { verdictLine, systemBlock, briefingForYou, isUnchecked, plainFault } from "../../src/shared/boss/mail/morningVerdict.mjs";
+import { verdictLine, systemBlock, briefingForYou, isUnchecked, isFault, plainOutcome, stillGroups } from "../../src/shared/boss/mail/morningVerdict.mjs";
 import { clockWords, lineProblems, proseRuns, proseText, cleanText, quotedSentence, NOTHING_TO_DO, toYou } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { readMorningSections, clearToldSections } from "../../src/shared/boss/mail/morning.mjs";
 import { sectionsNotReported, notReportedLine, pausedSections } from "../../src/shared/boss/mail/morningSections.mjs";
-import { BUSINESS_MAP, mapDecisionSettled, mapLinesFor, pausedBy } from "../../src/shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, mapDecisionSettled, mapLinesFor, pausedBy, statusOf } from "../../src/shared/boss/businessMap.mjs";
 import { templateDecide } from "./lp-prospects.mjs";
 import { systemRow } from "../../src/shared/boss/openLoops/openLoops.mjs";
 import { missingCapabilities } from "../../src/shared/boss/fullAgents.mjs";
@@ -669,7 +669,7 @@ export function teamStopsLine(tasks) {
   const list = (tasks ?? []).filter(Boolean);
   if (!list.length) return null;
   // "Paid AI calls on OpenRouter — switch them back to free": the job is what comes before the dash.
-  const nameOf = (t) => jobName(t).name.split(/\s+—\s+/)[0].replace(/[.:]/g, ",");
+  const nameOf = (t) => { const n = jobName(t).name.split(/\s+—\s+/)[0].replace(/[.:]/g, ","); return n.length > 52 ? n.slice(0, 52).replace(/[\s,(]+\S*$/, "") : n; };
   const names = [...new Set(list.map(nameOf))];
   const shown = names.slice(0, 4).join("; ");
   /*
@@ -1213,13 +1213,15 @@ export function buildDay(data, now = Date.now()) {
   const staleTemplate = (d) => livePending !== null && String(d.key ?? "").startsWith("prospect-template:") && String(d.key).slice("prospect-template:".length) !== livePending;
   for (const [name, sec] of Object.entries(m)) if (name !== "catchups") for (const d of sec.decide ?? []) if (!staleTemplate(d)) decideRaw.push({ priority: 0, from: name, ...d });
   decideRaw.push(...prospectDecisions(data.prospects ?? null, new Set(decideRaw.map((d) => d.key).filter(Boolean)), now));
-  for (let i = decideRaw.length - 1; i >= 0; i--) if (isQuiet(decideRaw[i])) decideRaw.splice(i, 1);
+  // A marked TEST proves a path; it is never hers to answer (21 Dec 2026: one was decision 1).
+  const isTest = (d) => /\bTEST\b/.test(String(d.title ?? ""));
+  for (let i = decideRaw.length - 1; i >= 0; i--) if (isQuiet(decideRaw[i]) || isTest(decideRaw[i])) decideRaw.splice(i, 1);
   // A carried card whose approval she already answered, or whose job no longer waits, is not hers
   // any more (morningMemory.mjs `answeredUnderneath`; Today applies the same rule).
   // An approval intake raised on a duty's run is the team's (`intakeHeldDutyRun`): not pending on her.
   const taskOf = (a) => [...(data.tasks ?? []), ...(data.approvalTasks ?? [])].find((t) => t.id === approvalTaskId(a)) ?? null;
   const underneath = { pending: new Set((data.approvals ?? []).filter((a) => !intakeHeldDutyRun(a, taskOf(a))).map((a) => a.id)), waiting: new Set((data.tasks ?? []).filter((t) => t.status === "awaiting_approval").map((t) => t.id)) };
-  data = { ...data, carried: (data.carried ?? []).filter((d) => !isQuiet(d) && !answeredUnderneath(d.key, underneath) && !mapDecisionSettled(d.key, today, data.map ?? BUSINESS_MAP)) };
+  data = { ...data, carried: (data.carried ?? []).filter((d) => !isQuiet(d) && !isTest(d) && !answeredUnderneath(d.key, underneath) && !mapDecisionSettled(d.key, today, data.map ?? BUSINESS_MAP)) };
   decideRaw.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
   // One card per decision: dedupe by canonical key (collapsing dated `map:<k>:<day>` keys), Open Loops id,
   // and normalized title so the same decision never repeats across producers or days (14 Dec 2026).
@@ -1292,7 +1294,8 @@ export function buildDay(data, now = Date.now()) {
   const stillOne = onePerPerson(stillYours.filter((d) => !isGone(d.id, d.fresh_at) && !isQuiet(d)));
   stillYours.length = 0;
   stillYours.push(...stillOne);
-  for (const d of stillYours) d.drop = dropLink(d.id, d.title);
+  const still = stillGroups(stillYours);
+  for (const d of still.shown) d.drop = dropLink(d.id, d.title);
 
   // 2. Deals: each opens its own screen there; the source email is one more tap from it.
   // A public company is not a live deal (owner, 18 Nov 2026): never in new deals or matches.
@@ -1358,10 +1361,12 @@ export function buildDay(data, now = Date.now()) {
    * repairs and the duties' own runs live on Systems; only a job she asked for gets its own line.
    */
   const teamStopped = [];
+  const failedAsks = new Map();
   for (const f of failedTaskLines(data.tasks, now)) {
     const t = (data.tasks ?? []).find((x) => x.id === f.id) ?? {};
     if (isTeamJob(t)) { teamStopped.push(t); continue; }
-    doneRaw.push({ key: `failed:${jobFamily(t.title).toLowerCase()}`, text: failedDoneLine(t), full: f.text, links: [] });
+    // A job she asked for that stopped is not "moving": it is named first on the system line (21 Dec 2026).
+    failedAsks.set(jobFamily(t.title).toLowerCase(), failedDoneLine(t));
   }
   const selfWaiting = selfStartedWaiting(data);
   if (selfWaiting.length) {
@@ -1374,14 +1379,15 @@ export function buildDay(data, now = Date.now()) {
     doneRaw.push({ key: `self-waiting:${today}`, text: `${what}, and Danielle is getting ${one ? "it" : "them"} moving again.`, links: [] });
   }
   const stopsLine = teamStopsLine(teamStopped);
-  if (stopsLine) doneRaw.push({ key: `team-stops:${today}`, text: stopsLine, links: [{ label: "Open ›", url: `${ORIGIN}/?tab=systems` }] });
   const prospects = prospectSection(data.prospects ?? null, now, data.prospectRows ?? []);
   // Today's one action: the first decision, else the oldest "still yours" (18 Nov 2026: the if-then is filled in).
   // Title-free (21 Dec 2026: "answer decision 1 (Reply from ...)" put a card title where a verb belongs).
-  const action = decide.length ? "answer decision 1" : stillYours.length ? "answer the reply that has waited longest" : null;
-  const oldestWait = Math.max(0, ...stillYours.filter((d) => TURN_RANK(d) !== 0).map((d) => cardTopic(d.title).days ?? Number(/(\d+) days?/.exec(String(d.thin ?? ""))?.[1] ?? d.days ?? 0)));
-  const coach = neverMissTwice(data.missedDays, { waiting: decide.length, owed: stillYours.length, oldestWait, action, pressure: data.pressure });
-  const grat = gratitudeLine({ wins: winsFrom({ lpRows: data.lpRows ?? [], prospects: data.prospects ?? null, deals: deals.length, now }), herList: data.gratitudeList ?? [], fallback: data.spirit?.practice?.gratitude?.sentence ?? null, history: data.told?.gratitude ?? [], today });
+  const action = decide.length ? "answer decision 1" : still.replies ? "answer the reply that has waited longest" : still.shown.length ? "answer the first thing still waiting on you" : null;
+  const oldestWait = Math.max(0, ...stillYours.filter((d) => still.isReply(d) && TURN_RANK(d) !== 0).map((d) => cardTopic(d.title).days ?? Number(/(\d+) days?/.exec(String(d.thin ?? ""))?.[1] ?? d.days ?? 0)));
+  const coach = neverMissTwice(data.missedDays, { waiting: decide.length, owed: still.replies, oldestWait, action, pressure: data.pressure });
+  // A paused business is not what this morning is about (the brokerage, paused 4 Dec 2026, was the gratitude line on 21 Dec).
+  const current = (t) => statusOf("brokerage", data.map ?? BUSINESS_MAP) === "live" || !/\bbrokerage\b/i.test(String(t));
+  const grat = gratitudeLine({ wins: winsFrom({ lpRows: data.lpRows ?? [], prospects: data.prospects ?? null, deals: deals.length, now }), herList: (data.gratitudeList ?? []).filter(current), fallback: [data.spirit?.practice?.gratitude?.sentence].find((t) => t && current(t)) ?? null, history: data.told?.gratitude ?? [], today });
   const gate = gateLine({ gratitude: grat?.sentence ?? null, action, done: Boolean(data.gateDone) });
   // The prospects producer's count line is in "Prospect emails" when that loaded; not said twice.
   for (const name of DONE_SOURCES.filter((n) => !(data.prospects && n === "prospects"))) {
@@ -1390,11 +1396,13 @@ export function buildDay(data, now = Date.now()) {
       doneRaw.push(typeof l === "string" ? { text: l, links: [] } : { links: [], ...l });
     }
   }
-  doneRaw.sort((a, b) => outcomeRank(a) - outcomeRank(b));
+  // What happened with people comes before what was checked in the system (21 Dec 2026).
+  const doneRank = (l) => (outcomeRank(l) === 2 ? 9 : outcomeRank(l));
+  doneRaw.sort((a, b) => doneRank(a) - doneRank(b));
   const doneOnce = doneForYou(doneRaw, { told: new Set(data.told?.done ?? []), max: MAX_DONE });
   const done = doneOnce.all.map((l) => { const id = idFor("done", l.text); return { ...l, id, screen: itemUrl(today, id) }; }).filter((l) => !isGone(l.id));
   // A line that carries its own links inline (`runs`: the filed meeting preps, each with its "Open ›") keeps them.
-  const doneShown = done.slice(0, MAX_DONE).map((l) => (Array.isArray(l.runs) && l.runs.some((r) => r.url) ? { runs: l.runs, links: [] } : { text: l.text, links: [{ label: "See it", url: l.screen }] }));
+  const doneShown = done.slice(0, MAX_DONE).map((l) => (Array.isArray(l.runs) && l.runs.some((r) => r.url) ? { runs: l.runs, links: [] } : { text: plainOutcome(l.text), links: [{ label: "See it", url: l.screen }] }));
   // Three lines and nothing after them (owner, 13 Nov 2026): no "+N more" and no count of the Updates
   // page. Everything done is on Today, and the updates are on their page.
 
@@ -1416,7 +1424,8 @@ export function buildDay(data, now = Date.now()) {
   const redJobsSection = redLines.length ? { title: m.red_jobs.title ?? "Kendra: Mac jobs that stopped", items: redLines, empty: null } : null;
   // Noelle's growth section (24 Nov 2026): her report, Sunday's "This week's schedule" and the results against floors
   // were written to it but never read here, so Monday's promised schedule could not reach her.
-  const grLines = (m.growth?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l }));
+  // While Noelle is off there is no growth news: that she is off, and what waits on it, is on World (21 Dec 2026).
+  const grLines = (m.growth?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l })).filter((l) => !/^Noelle is off\b/.test(l.text));
   // Imani's Sunday life review and Monday's hours re-measure (4 Dec 2026): each its own short block, never pooled
   // into "Done for you"; left out when empty.
   const ownBlock = (sec) => {
@@ -1497,6 +1506,7 @@ export function buildDay(data, now = Date.now()) {
 
   const subjBits = [];
   if (decide.length) subjBits.push(plural(decide.length, "decision"));
+  if (still.replies) subjBits.push(`${still.replies} ${still.replies === 1 ? "reply" : "replies"} waiting on you`);
   if (deals.length) subjBits.push(plural(deals.length, "new deal"));
   if (val?.length) subjBits.push("Valerie's list");
   const subject = `${p.weekday}: ${subjBits.length ? subjBits.join(", ") : "nothing to decide"}`;
@@ -1524,19 +1534,23 @@ export function buildDay(data, now = Date.now()) {
   const faultTexts = [
     ...(data.stallBanners ?? []).filter((b) => !b.unchecked).map((b) => b.title),
     ...outcomeNow.filter(isNotWorking).map((l) => l.text),
-    ...opLines.filter((l) => /^NOT WORKING:/.test(l)),
-    ...redLines.map((l) => l.text),
+    ...failedAsks.values(),
+    ...redLines.filter(isFault).map((l) => l.text),
+    ...(stopsLine ? [stopsLine] : []),
+    ...opLines.filter((l) => /^NOT WORKING:/.test(l) && isFault(l)),
   ];
   const uncheckedCount = (data.stallBanners ?? []).filter((b) => b.unchecked).length + outcomeNow.filter(isUnchecked).length + opLines.filter((l) => /^COULDN'T CHECK:/.test(l)).length + (data.missedDays === null ? 1 : 0);
   const weeklyLines = (m.weekly?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l })).filter((l) => String(l.text ?? "").trim());
   const decidedOneLine = decidedSection ? { title: "Decided for you", items: [{ text: decidedSection.list ? `${String(decidedSection.title).replace(/[.\s]+$/, "")}.` : String(decidedSection.items[0]?.text ?? ""), links: decidedSection.link ? [decidedSection.link] : [] }], empty: null } : null;
   const briefTopReady = briefingReady(data.briefing, today);
   const sysBlock = systemBlock({ faults: faultTexts, unchecked: uncheckedCount, systemsUrl: `${ORIGIN}/?tab=systems` });
-  const verdict = verdictLine({ decide: decide.length, owed: stillYours.length, faults: sysBlock.count, missed: data.missedDays });
+  const verdict = verdictLine({ decide: decide.length, owed: still.replies, other: still.other, faults: sysBlock.count, missed: data.missedDays });
   const forYou = briefingForYou(data.briefing);
+  const sitesRed = gridLines.filter((l) => /^Red:/.test(l.text)).length;
   // One line for a missed gate in this email (her ruling 21 Dec 2026); the firm words are the separate tough-love email.
   const missedLine = coach.banner ? `${coach.banner.title} Close the gate first, then ${action ?? "check the day"}.` : coach.line;
-  const morningRest = [forYou ? `For you today: ${forYou}` : null, calls.length ? `On your calendar: ${calls.join("; ")}.` : null, gate].filter(Boolean);
+  const ancestral = ancestralLine(data.spirit);
+  const morningRest = [ancestral, forYou ? `For you today: ${forYou}` : null, calls.length ? `On your calendar: ${calls.join("; ")}.` : null, gate].filter(Boolean);
   const lay = ({ foundMax = MAX_FOUND_LINES, dealMax = MAX_DEAL_ROWS } = {}) => ownerEmail({
     who: "Simone",
     layout: "digest",
@@ -1544,6 +1558,8 @@ export function buildDay(data, now = Date.now()) {
     act: verdict,
     kind: "morning",
     maxDecide: MORNING_MAX_DECIDE,
+    // Past three, each is still named with its number, so none is hidden and a reply still answers it (her ruling 24 Oct 2026).
+    ...(decide.length > MORNING_MAX_DECIDE ? { moreDecide: `Also yours, by number: ${decide.slice(MORNING_MAX_DECIDE).map((d, i) => `${i + 1 + MORNING_MAX_DECIDE}. ${oneLine(d.title)}`).join(" · ")} · Open them on Today:` } : {}),
     moreDecideUrl: `${ORIGIN}/?tab=today`,
     subject,
     lineTail: morningRest,
@@ -1551,18 +1567,17 @@ export function buildDay(data, now = Date.now()) {
     banners: missedLine ? [{ tone: "coach", title: missedLine, lines: [] }] : [],
     decide,
     sections: [
-      ...(stillYours.length ? [{ title: "Still yours to answer", items: stillYours.map((d) => ({
-        text: `${stillPreview(d)}${d.reply_text ? ` Your reply, word for word: “${oneLine(d.reply_text)}”` : ""}`,
+      ...(stillYours.length ? [{ title: "Still yours to answer", items: [...still.shown.map((d) => ({
+        text: `${still.isReply(d) ? stillPreview(d) : `${endOnce(cardTopic(d.title).topic.trim())} Waiting ${d.days ?? 0} day${d.days === 1 ? "" : "s"}.`}${d.reply_text ? ` Your reply, word for word: “${oneLine(d.reply_text)}”` : ""}`,
         links: [...(d.send_url ? [{ label: "✓ Send as is", url: d.send_url }, { label: "✎ Change it", url: d.change_url }] : [{ label: "Open ›", url: d.screen }]), d.drop],
-      })), empty: null }] : []),
+      })), ...[still.more ? `And ${still.more} more.` : null, still.invites, still.payments].filter(Boolean).map((text) => ({ text, links: [{ label: "See them ›", url: `${ORIGIN}/?tab=today` }] }))], empty: null }] : []),
       // A block with nothing in it is left out, never "nothing here" (owner, 13 Nov 2026).
       ...(deals.length ? [{ title: `New deals since yesterday (${deals.length})`, note: deals.length > dealMax ? `The ${dealMax} newest are here; all ${deals.length} are on the Deals screen.` : null, rows: { columns: [{ key: "company", label: "Company" }, { key: "side", label: "Side" }, { key: "size", label: "Size @ price" }, { key: "from", label: "From" }], data: dealRowsAll.slice(0, dealMax) }, link: m.deals?.link ?? null, empty: null }] : []),
       ...(foundGrid.length || foundItems.length ? [{ title: "Monique found", rows: foundGrid.length ? { columns: [{ key: "company", label: "Company" }, { key: "trade", label: "Seller → buyer" }, { key: "fit", label: "Fit" }], data: foundGrid } : null, items: foundShown(foundMax), link: m.monique_found?.link ?? { label: "See every match", url: `${ORIGIN}/?tab=capital&view=matches` }, empty: null }] : []),
       ...(prospects ? [prospects] : []),
       ...(doneShown.length ? [{ title: "Moving without you", tone: "done", items: doneShown, empty: null }] : []),
-      { title: "Systems", items: [...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : [])], empty: null },
+      { title: "Systems", items: [...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : []), ...(sitesRed ? [{ text: `Your sites: ${sitesRed} need${sitesRed === 1 ? "s" : ""} a look this week.`, links: gridRepos?.link ? [gridRepos.link] : [] }] : [])], empty: null },
       ...(monday && weeklyLines.length ? [{ title: "Your week", items: weeklyLines, empty: null }] : []),
-      ...(gridRepos ? [gridRepos] : []),
       ...(openLoopsSection ? [openLoopsSection] : []),
       ...(decidedOneLine ? [decidedOneLine] : []),
       ...(lifeSection ? [lifeSection] : []),
@@ -1828,7 +1843,6 @@ export async function read(api, now) {
   const spirit = await api.get("/spirit/day").catch((e) => { console.error(`your-day: spirit day not read (${e.message})`); return null; });
   const practiceWeek = await api.get("/spirit/practice-week").catch(() => null);
   const lapse = await api.get("/practice/lapse-line").catch((e) => { console.error(`your-day: the practice streak not read (${e.message})`); return null; });
-  const lapseLine = lapse?.line ?? null;
   // A stalled job (src/shared/boss/duties/stall.mjs): a red line at the very top until its Open Loops row clears.
   const stalls = await api.get("/open-loops").then((d) => stallBanners(d?.loops, { origin: ORIGIN })).catch((e) => { console.error(`your-day: stalled jobs not read (${e.message})`); return stallBanners(null, { origin: ORIGIN }); });
   const missedDays = Number.isInteger(lapse?.missed) ? lapse.missed : null;
@@ -1879,7 +1893,7 @@ export async function read(api, now) {
   const gratitudeList = gratitudeFromBrain(personal?.body_md ?? "");
   const pressure = coachPressure(personal?.body_md ?? "");
   const gateDone = Boolean(today?.day?.morning_completed_at);
-  return { fullAgentsMissing: missingCapabilities(), stallBanners: stalls, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, lapseLine, waiting, carried, morning: reported.sections, notReported: reported.missing };
+  return { fullAgentsMissing: missingCapabilities(), stallBanners: stalls, pressure, gratitudeList, gateDone, missedDays, publicNames, lpRows, prospectRows, dropped, calendar, herAddresses, approvalTasks, ownerTz, quietPeople, brainsCheck, t2rGroups, quality, scoreboard, diary: diary?.rows ?? null, tasks: withDue, approvals, repoChanges: rc?.items ?? [], briefing: briefingOf(today), law: lawOf(today), bounceFixes, commentWatch, prospects, spirit, practiceWeek, waiting, carried, morning: reported.sections, notReported: reported.missing };
 }
 
 export async function feedOf(range) {

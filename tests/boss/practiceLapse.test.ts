@@ -4,7 +4,7 @@ import SENDER from "../../scripts/ops/practice-nudges.mjs?raw";
 import { beforeEach, describe, expect, it } from "vitest";
 import { apiJson, all, insertApproval } from "./helpers";
 import {
-  lapseTier, lapseVerdict, lapseNotice, lapseMorningLine, lastEngagedDay, middayNotice, dueNudges, markNudgeSent, recordEngagement, daysBetween,
+  lapseTier, lapseVerdict, lapseNotice, lastMorningGate, missedMornings, GATE_COUNT_FROM, goalLine, middayNotice, dueNudges, markNudgeSent, recordEngagement, daysBetween,
 } from "../../src/worker/boss/practice/lapse";
 import { LINES, BANNED_WORDS } from "../../src/worker/boss/practice/lines";
 import { LAWS, COMMITMENTS } from "../../src/worker/boss/today/faculty";
@@ -47,57 +47,61 @@ const engagedOn = (day: string, kind = "app_open") =>
 describe("the lapse ladder", () => {
   beforeEach(clean);
 
-  it("climbs on day 2 (firm), day 4 (tough), day 7 and every 3 days after (hard), and nowhere else", () => {
+  const gateClosedOn = (day: string, gate = "morning") =>
+    env.DB.prepare(`INSERT INTO days (id, date_ts, created_at, ${gate}_completed_at) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET ${gate}_completed_at = excluded.${gate}_completed_at`)
+      .bind(day, Date.parse(`${day}T12:00:00Z`), 1, 2).run();
+  const lapses = async (at: number) => (await dueNudges(env as any, ORIGIN, at)).due.filter((d) => d.kind === "lapse");
+
+  it("climbs on the first missed morning, day 2, day 4, day 7 and every 3 days after, and nowhere else", () => {
     const got = Array.from({ length: 17 }, (_, i) => [i, lapseTier(i)] as const).filter(([, t]) => t);
-    expect(got).toEqual([[2, "firm"], [4, "tough"], [7, "hard"], [10, "hard"], [13, "hard"], [16, "hard"]]);
+    expect(got).toEqual([[1, "first"], [2, "firm"], [4, "tough"], [7, "hard"], [10, "hard"], [13, "hard"], [16, "hard"]]);
     expect(daysBetween("2026-10-30", "2026-11-01")).toBe(2);
   });
 
-  it("waits for mid-morning, Central", () => {
-    const last = { day: minus(2), tracking: true };
-    expect(lapseVerdict(AT_0830, last).due).toBe(false);
-    expect(lapseVerdict(AT_1030, last)).toMatchObject({ due: true, tier: "firm", streak_days: 2 });
+  it("waits for mid-morning, Central, and never goes at night", () => {
+    expect(lapseVerdict(AT_0830, minus(1)).due).toBe(false);
+    expect(lapseVerdict(AT_1030, minus(1))).toMatchObject({ due: true, tier: "first", streak_days: 1 });
+    expect(lapseVerdict(AT_1030 + 12 * 3_600_000, minus(1)).due).toBe(false);
   });
 
-  it("sends nothing before she has ever opened the app: tracking starts there", () => {
-    expect(lapseVerdict(AT_1030, { day: minus(9), tracking: false }).due).toBe(false);
+  it("is its own email, once a day: a claimed send that failed is tried again, a sent one never is", async () => {
+    const at = Date.parse("2027-03-10T16:30:00Z"); // 10:30 Central, after the count began
+    await gateClosedOn("2027-03-09");
+    const first = await lapses(at);
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ tier: "first", streak_days: 1, day: "2027-03-10" });
+    expect(await lapses(at + 600_000)).toHaveLength(1);
+    await markNudgeSent(env as any, "2027-03-10", "lapse");
+    expect(await lapses(at + 1_200_000)).toEqual([]);
+    // And once today's gate is closed, nothing is due however early in the morning it was asked.
+    await env.DB.prepare(`DELETE FROM practice_nudges`).run();
+    await gateClosedOn("2027-03-10");
+    expect(await lapses(at + 1_800_000)).toEqual([]);
+    await env.DB.prepare(`DELETE FROM days WHERE id >= '2027-01-01'`).run();
   });
 
-  it("is never an email of its own: a rung day is one line in the morning email", async () => {
-    await engagedOn(minus(4));
-    // No hour of a rung day offers a lapse email, and nothing is claimed for one.
-    for (const at of [AT_0830, AT_1030, AT_1030 + 6 * 3_600_000]) {
-      expect((await dueNudges(env as any, ORIGIN, at)).due.filter((d) => d.kind === "lapse")).toEqual([]);
-    }
-    expect(await all(`SELECT * FROM practice_nudges WHERE kind = 'lapse'`)).toEqual([]);
-    // The morning email gets exactly one line: the streak, and her own words.
-    const line = lapseMorningLine(AT_0830, await lastEngagedDay(env as any));
-    expect(line).toMatch(/^4 days\b/);
-    expect(line!.split("\n")).toHaveLength(1);
-    const quoted = [...LAWS.map((l) => l.text), ...COMMITMENTS.map((c) => c.text.slice(1))];
-    expect(quoted.some((q) => line!.includes(q))).toBe(true);
-    // The route the morning email reads says the same.
+  it("only a closed MORNING gate stops it: not an app open, a coach talk or another gate", async () => {
+    await gateClosedOn(minus(2));
+    const base = await lastMorningGate(env as any);
+    await recordEngagement(env as any, "app_open", AT_1030 - 3_600_000);
+    await recordEngagement(env as any, "coach_morning", AT_1030 - 3_600_000);
+    await gateClosedOn(minus(1), "night");
+    expect(await lastMorningGate(env as any)).toBe(base);
+    const later = "2099-01-05";
+    await gateClosedOn(later);
+    expect(await lastMorningGate(env as any)).toBe(later);
+    expect(lapseVerdict(Date.parse(`${later}T16:30:00Z`), later)).toMatchObject({ due: false, streak_days: 0 });
+    await env.DB.prepare(`DELETE FROM days WHERE id = ?`).bind(later).run();
+  });
+
+  it("with no gate closed for months it counts from the day the email began, and the morning email's block says the same number", async () => {
+    await gateClosedOn("2026-09-01");
+    expect(await lastMorningGate(env as any)).toBe(GATE_COUNT_FROM);
+    expect(missedMornings(GATE_COUNT_FROM, "2026-12-21")).toBe(8);
+    expect(missedMornings("2026-12-21", "2026-12-21")).toBe(0);
     const r = await apiJson("/api/practice/lapse-line");
     expect(r.status).toBe(200);
-    expect(JSON.stringify(r.body)).toContain('"line"');
-    // A day that is not a rung says nothing.
-    expect(lapseMorningLine(AT_0830, { day: minus(3), tracking: true })).toBeNull();
-    expect(lapseMorningLine(AT_0830, { day: minus(9), tracking: false })).toBeNull();
-  });
-
-  it("resets the moment she engages: an app open, a coach talk or a closed gate", async () => {
-    await engagedOn(minus(7));
-    expect(lapseMorningLine(AT_1030, await lastEngagedDay(env as any))).toMatch(/^7 days\b/);
-    await recordEngagement(env as any, "coach_morning", AT_1030 - 3_600_000);
-    expect(lapseMorningLine(AT_1030, await lastEngagedDay(env as any))).toBeNull();
-    expect((await dueNudges(env as any, ORIGIN, AT_1030)).lines.join(" ")).toMatch(/engaged today/);
-
-    // A gate closed yesterday is engagement too: the streak is 1, which is not a rung.
-    await clean();
-    await engagedOn(minus(9));
-    await env.DB.prepare(`INSERT INTO days (id, date_ts, created_at, night_completed_at) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET night_completed_at = excluded.night_completed_at`)
-      .bind(minus(1), AT_1030 - 86_400_000, 1, AT_1030 - 80_000_000).run();
-    expect(lapseMorningLine(AT_1030, await lastEngagedDay(env as any))).toBeNull();
+    expect(r.body.data.missed).toBe(missedMornings(GATE_COUNT_FROM, dayIdInZone(Date.now())));
   });
 
   it("stores THAT she talked to the coach, never what she said", async () => {
@@ -130,7 +134,7 @@ describe("the line bank and the email", () => {
 
   it("holds at least 20 lines, at least 6 a tier, none repeated", () => {
     expect(every.length).toBeGreaterThanOrEqual(20);
-    for (const t of ["firm", "tough", "hard"] as const) expect(LINES[t].length).toBeGreaterThanOrEqual(6);
+    for (const t of ["first", "firm", "tough", "hard"] as const) expect(LINES[t].length).toBeGreaterThanOrEqual(6);
     expect(new Set(every).size).toBe(every.length);
   });
 
@@ -144,17 +148,24 @@ describe("the line bank and the email", () => {
     const contract = String(CONTRACT);
     for (const c of COMMITMENTS) expect(contract).toContain(`**${c.title}** = ${c.text}`);
     const theirs = [...LAWS.map((l) => l.text), ...COMMITMENTS.map((c) => c.text[0]!.toUpperCase() + c.text.slice(1))];
-    for (const tier of ["firm", "tough", "hard"] as const) {
-      for (const [streak, day] of [[tier === "firm" ? 2 : tier === "tough" ? 4 : 7, "2026-11-03"], [tier === "hard" ? 10 : tier === "firm" ? 2 : 4, "2026-11-04"]] as const) {
-        const n = lapseNotice(tier, streak, day, ORIGIN);
-        expect(n.happened).toBe(`${streak} days: no gates, no coaching, app not opened.`);
-        const quoted = /"(.+)"$/.exec(n.details[0]!)?.[1];
+    for (const [tier, streak] of [["first", 1], ["firm", 2], ["tough", 4], ["hard", 7], ["hard", 10]] as const) {
+      for (const day of ["2026-11-03", "2026-11-04"]) {
+        const n = lapseNotice(tier, streak, day, ORIGIN, { decide: 3, owed: 1 });
+        const all = [n.subject, n.happened, ...n.details, n.decide[0]!.title, n.decide[0]!.body].join(" ");
+        const quoted = /"(.+)"$/.exec(n.details[n.details.length - 1]!)?.[1];
         expect(theirs, `${tier}: the quote is hers`).toContain(quoted);
-        expect(LINES[tier]).toContain(n.details[1]);
+        expect(LINES[tier]).toContain(n.details[0]);
+        expect(all).toContain(goalLine());
+        expect(all).toContain("3 decisions and 1 reply");
+        if (streak > 1) expect(n.happened).toContain(String(streak));
+        // One thing to do, and it works from the email with no login.
         expect(n.decide).toHaveLength(1);
         expect(n.decide[0]!.buttons).toHaveLength(1);
-        expect(n.decide[0]!.buttons[0]!.url.startsWith(`${ORIGIN}/?view=`)).toBe(true);
-        expect(banned([n.subject, n.happened, ...n.details, n.decide[0]!.title, n.decide[0]!.body].join(" "))).toEqual([]);
+        expect(n.decide[0]!.buttons[0]!.url).toBe(`${ORIGIN}/?view=gate&gate=morning`);
+        expect(n.decide[0]!.body).toContain('reply "gate done"');
+        expect(banned(all)).toEqual([]);
+        // What is waiting is said only when it was read.
+        expect(lapseNotice(tier, streak, day, ORIGIN).details.join(" ")).not.toMatch(/Waiting on you/);
       }
     }
     expect(middayNotice(LAWS[3]!, ORIGIN).decide[0]!.buttons[0]!.url).toBe(`${ORIGIN}/?view=gate&gate=midday`);
