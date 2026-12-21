@@ -13,7 +13,7 @@ import { againstNow, initProblems, lockedLine, mapGrowthScope, ruledChannels, st
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.mjs";
 import { mayAct, parseRoster } from "../src/shared/boss/growth/roster.mjs";
-import { pickChannels, withLockedChannels, withOverride } from "../scripts/ops/channels-init.mjs";
+import { findPlaybook, pickChannels, withLockedChannels, withOverride } from "../scripts/ops/channels-init.mjs";
 
 const NOTE = "TEST her words: drop pinterest for this app now please";
 const KILL = "under 20 saves a week by week 8 TEST";
@@ -26,6 +26,27 @@ const playbook = ({ channels = lockedChannels(), learned = "none yet", notes = "
 ].join("\n");
 const brain = (pb: string) => `# TEST\n\n## Company\n\nTEST\n\n## Growth\n\n${pb}\n\n## Settled decisions\n\n- 2026-12-01 — TEST\n`;
 const entryOf = (pb: string) => parseRoster(pb, "keepmyproof")[0]!;
+
+describe("channel initialization with topic brains", () => {
+  const map = { businesses: [{ key: "spry", label: "Spry", brain: "spry", playbook: true, status: "live" }] };
+  const parent = brain("");
+  const topic = brain(playbook());
+
+  it("updates the topic document that holds the playbook using the parent's roster context", () => {
+    const docs = { spry: parent, "spry-growth": topic, "spry-products": brain("") };
+    const found = findPlaybook("keepmyproof", (slug: keyof typeof docs) => docs[slug], map);
+    expect(found.home).toBe("spry-growth");
+    expect(found.entry.home).toBe("spry");
+    expect(found.md).toBe(topic);
+    expect(withLockedChannels(found.md, found.entry, "TEST replacement")).toContain("- channels: TEST replacement");
+  });
+
+  it("refuses a duplicated entry or an unread topic before returning a write target", () => {
+    const docs = { spry: topic, "spry-growth": topic, "spry-products": brain("") };
+    expect(() => findPlaybook("keepmyproof", (slug: keyof typeof docs) => docs[slug], map)).toThrow("DUPLICATE_PLAYBOOK");
+    expect(() => findPlaybook("keepmyproof", (slug: string) => slug === "spry" ? topic : null, map)).toThrow("BRAIN_UNREAD");
+  });
+});
 const morning = (decide: { title: string; body?: string }[]) => ({
   section: "growth", at: new Date().toISOString(), rows: [], lines: [],
   decide: decide.map((d) => ({ ...d, buttons: [{ label: "Open", url: "https://boss.sequoiataylor.com/tap/TEST" }] })),
