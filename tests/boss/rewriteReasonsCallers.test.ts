@@ -196,6 +196,22 @@ describe("a job steered on its email thread", () => {
     expect(await kept()).toMatchObject([{ agent: "emp_research", kind: "hold", note: "Stop, you quoted last year's prices." }]);
   });
 
+  it("concurrent replays quoting different words keep one reason per job and email", async () => {
+    const j = await job();
+    const steer = (own: string, mailId: string) => steerRound(env as never, {
+      chain: [j.messageId], owner: "owner@example.com", decision: "hold", correction: true, own, mailId, now: Date.now(),
+    });
+    const outcomes = await Promise.all([
+      steer("Stop, the price is from last year.", "iml_replay"),
+      steer("The price is from last year.", "iml_replay"),
+    ]);
+    for (const outcome of outcomes) expect(outcome).toMatchObject({ outcome: "HELD" });
+    expect((await kept()).map(({ item_id }) => item_id)).toEqual([`${j.id}:iml_replay`]);
+
+    await steer("Stop, check the source date.", "iml_other");
+    expect((await kept()).map(({ item_id }) => item_id).sort()).toEqual([`${j.id}:iml_other`, `${j.id}:iml_replay`]);
+  });
+
   it("quoted words are refused and keep nothing", async () => {
     const j = await job();
     const { run } = await steer(j.messageId, "amend", "Also check the parking.");

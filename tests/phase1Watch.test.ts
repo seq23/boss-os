@@ -354,10 +354,14 @@ describe("billing watch: a failed payment surfaces as one plain Decide item", ()
     expect(list).toHaveBeenCalledWith("fixture", expect.stringMatching(/^after:\d+ before:\d+ -in:drafts -in:chats -in:sent$/));
     expect(list.mock.calls[0]![1]).not.toMatch(/subject:/);
     expect(read).toHaveBeenCalledWith(expect.objectContaining({ worker: "toni", private: true, source: JSON.stringify({ targets: ["m1"], thread }) }), expect.anything());
-    // The triage read is sender domain, date and subject only: a preview, so it may sort on a free lane (16 Dec 2026).
+    // The triage read is sender domain, date and subject only: a preview, so it may sort on a free lane (16 Dec 2026),
+    // but only in her personal Gmail: brokerage mail stays on paid models (17 Dec 2026), so an unnamed mailbox is private.
     const triage = read.mock.calls.map(([input]) => input as { private?: boolean; source: string }).filter((input) => !input.source.includes("\"thread\""));
     expect(triage.length).toBeGreaterThan(0);
-    expect(triage.every((input) => input.private === undefined)).toBe(true);
+    expect(triage.every((input) => input.private === true)).toBe(true);
+    read.mockClear();
+    await scanToniMailbox({ token: async () => "fixture", rule: { ...THREAD_RULE, freeLanes: true }, now: NOW, list, load: async () => thread, read, headers: headersFrom(thread) });
+    expect(read.mock.calls.map(([input]) => (input as { private?: boolean }).private)).toEqual([false, true]); // the thread itself is always private
     expect(out).toMatchObject({ why: null, count: 1, handled: 1, checkpoint: { through: NOW } });
     expect(planRisk(noticeReadings(out.notices, "fixture Gmail", "charges:fixture", NOW)).decide[0]?.title).toBe("Vendor could not take a payment");
   });

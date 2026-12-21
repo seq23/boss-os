@@ -72,16 +72,28 @@ describe("the Worker", () => {
     expect(() => brokerageMailbox()).toThrow("BROKERAGE_MAILBOX is not set");
   });
 
+  const db = { prepare: () => ({ first: async () => ({ migration: "0001_x" }) }) };
+  const health = async (settings: object) => {
+    const res = await worker.fetch(new Request("https://boss.example/api/health"), { ...bindings, WP_OS_DB: db, ...settings } as never, { waitUntil() {} } as never);
+    const text = await res.text();
+    expect(text).not.toContain("@");
+    return JSON.parse(text).settings;
+  };
+
   it("/api/health says how many are right and names the rest, with no address in the answer", async () => {
-    const db = { prepare: () => ({ first: async () => ({ migration: "0001_x" }) }) };
-    const health = async (settings: object) => {
-      const res = await worker.fetch(new Request("https://boss.example/api/health"), { ...bindings, WP_OS_DB: db, ...settings } as never, { waitUntil() {} } as never);
-      const text = await res.text();
-      expect(text).not.toContain("@");
-      return JSON.parse(text).settings;
-    };
     expect(await health(OWNER_TEST_SETTINGS)).toEqual({ ready: 4, needed: 4, stopped: [] });
     expect(await health({ ...OWNER_TEST_SETTINGS, BROKERAGE_MAILBOX: "x@example.com", BOSS_SIDE_INBOX: "" })).toEqual({ ready: 2, needed: 4, stopped: ["BROKERAGE_MAILBOX", "BOSS_SIDE_INBOX"] });
+  });
+
+  it.each([
+    [OWNER_GMAIL, "BROKERAGE_MAILBOX"],
+    [BROKERAGE, "BOSS_NOTIFY_TO"],
+  ])("/api/health marks a required mailbox missing from a well-formed sender list", async (included, missing) => {
+    const settings = {
+      ...OWNER_TEST_SETTINGS,
+      BOSS_EXTRA_OWNER_SENDERS: [included, OWNER_PHONE, "alternate@example.test"].join(","),
+    };
+    expect(await health(settings)).toEqual({ ready: 3, needed: 4, stopped: [missing] });
   });
 
   it("no errand is hers while BOSS_NOTIFY_TO is missing", () => {

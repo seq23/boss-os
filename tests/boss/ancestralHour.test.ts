@@ -128,7 +128,9 @@ describe("in D1: the claim, the one tap and Today's Done ✓", () => {
       await waitOnExecutionContext(ctx);
       return res.text();
     };
-    expect(await call("GET")).toContain("Marking your ancestral hour done");
+    const asks = await call("GET");
+    expect(asks).toContain("Mark it done");
+    expect(asks).not.toContain("<script");
     expect((await env.DB.prepare(`SELECT COUNT(*) AS n FROM ancestor_entries`).first<{ n: number }>())!.n).toBe(0);
     expect(await call("POST")).toContain("No more reminders this month");
     expect(await call("POST")).toContain("No more reminders this month");

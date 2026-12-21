@@ -498,16 +498,12 @@ function standing({ url, num, cwd, env, run, landBin, rows }) {
   if (checks.status !== 0) return { land: "checks_red", land_detail: lastLine(checks.out) };
   if (!pr?.state) return { land: "land_unread", land_detail: "GitHub did not answer for the pull request, so where it stands is unknown" };
   if (pr.state !== "OPEN") return { land: "land_refused", land_detail: `the pull request is ${String(pr.state).toLowerCase()}, not open` };
-  /*
-   * ON MAIN BUT STILL OPEN IS ALREADY MERGED (9 Nov 2026): approvalprep #80's land lost the network
-   * mid-merge; c8833d7 "(#80)" was on main and the PR stayed open for four days. The leftover PR is
-   * closed with a one-line comment.
-   */
-  const sha = onMainSha(url, run, cwd, env);
-  if (sha) {
-    run("gh", ["pr", "close", url, "--comment", `Already on main as ${sha.slice(0, 7)}: land stopped after the merge, so this leftover PR is closed. (Danielle's audit runner)`], cwd, env);
-    return merged(`already on main as ${sha.slice(0, 7)} (land stopped after the merge); the leftover PR is closed`);
-  }
+  const sha = onMainSha(url, pr, run, cwd, env);
+  if (sha) return {
+    land: "already_merged",
+    land_detail: `the PR head is already on ${pr.baseRefName} as ${sha.slice(0, 7)}; GitHub still shows the PR as open`,
+    suggested_action: `Review ${url} before closing it. Its head is already on ${pr.baseRefName}.`,
+  };
   if (pr.isDraft) return { land: "land_refused", land_detail: "the pull request is still a draft" };
   if (pr.mergeable === "CONFLICTING") return { land: "land_refused", land_detail: "the pull request conflicts with main" };
   if (pr.mergeable !== "MERGEABLE") return { land: "land_unread", land_detail: "GitHub did not say whether it merges cleanly into main" };
@@ -540,12 +536,10 @@ function standing({ url, num, cwd, env, run, landBin, rows }) {
 const PR_FIELDS = "number,state,isDraft,headRefName,headRefOid,baseRefName,mergeable,statusCheckRollup,files,createdAt,url";
 const slugOf = (url) => /github\.com\/([^/]+\/[^/]+)\/pull\/\d+/.exec(String(url ?? ""))?.[1] ?? null;
 
-/** The sha on the PR's base branch that already carries it (mergedOnMain), or null. Unread = null. */
-function onMainSha(url, run, cwd, env) {
-  const view = run("gh", ["pr", "view", url, "--json", "number,headRefOid,baseRefName"], cwd, env);
-  let pr; try { pr = JSON.parse(said(view)); } catch { return null; }
-  if (view.status !== 0 || !pr?.baseRefName) return null;
-  const log = run("gh", ["api", `repos/${slugOf(url)}/commits?sha=${pr.baseRefName}&per_page=50`, "--jq", "[.[] | {sha, subject: (.commit.message | split(\"\\n\")[0])}]"], cwd, env);
+/** Confirm that the PR's exact head is among the latest commits on its base branch. */
+function onMainSha(url, pr, run, cwd, env) {
+  if (!pr.headRefOid || !pr.baseRefName) return null;
+  const log = run("gh", ["api", `repos/${slugOf(url)}/commits?sha=${encodeURIComponent(pr.baseRefName)}&per_page=50`, "--jq", "[.[] | {sha}]"], cwd, env);
   try { return log.status === 0 ? mergedOnMain(pr, JSON.parse(said(log))) : null; } catch { return null; }
 }
 
