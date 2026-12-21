@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { plainFault, plainVerdict, toHer, withoutCodes } from "../src/shared/boss/world/plainWords.mjs";
 import { itemVerdict } from "../src/shared/boss/agents/measured.mjs";
 import { BUSINESS_MAP, reasonOf } from "../src/shared/boss/businessMap.mjs";
-import { pastInvite } from "../src/worker/boss/today/waiting";
+import { foldMornings, pastInvite } from "../src/worker/boss/today/waiting";
 
 /** World in her words. The inputs are what her live page showed on 21 Dec 2026. */
 const MACHINE = /NAMED STOP|\[[A-Z_]{4,}\]|\w+\/\w+\/|[0-9a-f]{12,}|\bshe\b/;
@@ -36,5 +36,17 @@ describe("what World says", () => {
     expect(pastInvite(go("Mon 4 Jan, 3 pm Central", "2026-12-19"), "2026-12-21")).toBe(false);
     expect(pastInvite(go("Mon 4 Jan, 3 pm Central", "2026-12-19"), "2027-01-05")).toBe(true);
     expect(pastInvite({ key: "domain:x", body: "Thu 3 Dec", first: "2026-12-02" }, "2026-12-21")).toBe(false);
+  });
+});
+
+describe("a money alert that is fine again", () => {
+  const card = { id: "decide-cf", key: "risk:cf", title: "Cloudflare is heading past your $10 this month", body: "b" };
+  it("leaves Today and World the morning its own check says so, and can come back", () => {
+    const old = { day: "2026-12-07", decide: [card], still: [] };
+    const other = { ...card, id: "decide-x", title: "Renew example.com?" };
+    const fine = { day: "2026-12-22", decide: [], still: [], settled: [card.title] };
+    expect([...foldMornings([{ ...old, decide: [card, other] }, fine]).keys()]).toEqual(["decide-x"]);
+    const again = foldMornings([old, fine, { day: "2026-12-24", decide: [card], still: [] }]).get("decide-cf");
+    expect(again?.first).toBe("2026-12-24");
   });
 });
