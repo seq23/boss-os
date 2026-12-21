@@ -5,6 +5,7 @@ import {
   FIRST_ISSUE_NO, WEEKLY_FOOTER, WEEKLY_QUESTION_COUNT, WEEKLY_SECTIONS, checkEmailBlock, composeWeeklyPersonalPrompt, composeWeeklyPrompt, mondayOnOrBefore, weeklyWindow,
 } from "../../src/worker/boss/duties/weeklyBriefing";
 import { weeklyIssueNo } from "../../src/worker/boss/duties/materialise";
+import { briefingAttemptsToday } from "../../src/worker/boss/duties/briefingDraft";
 import { all, row } from "./helpers";
 
 /**
@@ -251,5 +252,19 @@ describe("keep the better", () => {
     await deliver(null as any);
     await seedTask(); await deliver(report());
     expect(await row<any>(`SELECT status, issue_no FROM weekly_briefings`)).toMatchObject({ status: "complete", issue_no: 4 });
+  });
+});
+
+describe("the attempt count steps a retry down per kind of briefing", () => {
+  it("counts today's weekly tasks apart from today's daily ones", async () => {
+    await env.DB.prepare(`DELETE FROM tasks WHERE id LIKE 'tsk_att_%'`).run();
+    const ins = (id: string, delivers: string) => env.DB.prepare(`INSERT INTO tasks (id, lane, title, input, status, created_at) VALUES (?, 'ops', 'Briefing', ?, 'done', ?)`)
+      .bind(id, JSON.stringify({ delivers }), MON1).run();
+    const w0 = await briefingAttemptsToday(env as any, MON1 + 60_000, "weekly_briefings");
+    const d0 = await briefingAttemptsToday(env as any, MON1 + 60_000, "executive_reports");
+    await ins("tsk_att_w1", "weekly_briefings"); await ins("tsk_att_w2", "weekly_briefings"); await ins("tsk_att_d1", "executive_reports");
+    expect(await briefingAttemptsToday(env as any, MON1 + 60_000, "weekly_briefings")).toBe(w0 + 2);
+    expect(await briefingAttemptsToday(env as any, MON1 + 60_000, "executive_reports")).toBe(d0 + 1);
+    await env.DB.prepare(`DELETE FROM tasks WHERE id LIKE 'tsk_att_%'`).run();
   });
 });
