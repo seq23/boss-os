@@ -24,8 +24,14 @@ import { BRIEFING_DUTY, FREE_LANE_EVENT, FREE_LANE_RESUME_AFTER_MS, readBriefing
  * email says why. It never ends "done" with nothing delivered.
  */
 
-/** The dashboard table is built by the system from market data, never typed by a model, so it is not asked. */
-export const FREE_LANE_SECTIONS = SECTION_SHAPES.filter((s) => s.key !== "markets_dashboard");
+/**
+ * The dashboard table is built by the system from market data, never typed by a model, so it is not asked.
+ * The two sections written from her private reader file are never asked of a free model (private-data-routes):
+ * an issue from this lane names them as gaps instead.
+ */
+export const FREE_LANE_SECTIONS = SECTION_SHAPES.filter(
+  (s) => s.key !== "markets_dashboard" && s.key !== "what_this_means_for_you" && s.key !== "since_last_issue",
+);
 
 const FREE_LANE_WRITERS: Record<"google" | "brave", Omit<WrittenBy, "model">> = {
   google: {

@@ -38,6 +38,9 @@ const SOURCES = [
  * A report to the file's depth: five cited summary items, five headlines with data blocks, six-line
  * sections, a grounded insight. What "complete" means after 19 September 2026.
  */
+/** What the separate grader returns when every one of its twelve questions is met (invented). */
+const PASSING_GRADE = { answers: Array.from({ length: 12 }, (_, i) => ({ q: i + 1, ok: true, fault: "" })), tries: 0 };
+
 function fullReport() {
   const bullet = (i: number) => `Something moved in the world [${(i % SOURCES.length) + 1}].`;
   const sections = BRIEFING_SECTIONS.map((b) => {
@@ -85,7 +88,7 @@ function fullReport() {
         return { ...base, bullets: [bullet(0), bullet(1)] };
     }
   });
-  return { status: "complete", headline: "One thing changed today.", summary: "All of it.", sections, sources: SOURCES, gaps: [] as unknown[], watching: [] as unknown[] };
+  return { status: "complete", headline: "One thing changed today.", summary: "All of it.", sections, sources: SOURCES, gaps: [] as unknown[], watching: [] as unknown[], grade: PASSING_GRADE };
 }
 
 /** MARKETS.json as the snapshot writes it, two quotes answered and one the feed refused. */
@@ -254,7 +257,10 @@ describe("delivering the executive intelligence report", () => {
     });
     const report = await row<any>(`SELECT status, gaps FROM executive_reports WHERE task_id = ?`, TASK);
     expect(report.status).toBe("partial");
-    expect(JSON.parse(report.gaps)).toHaveLength(1);
+    const gaps = JSON.parse(report.gaps);
+    expect(gaps[0]).toMatchObject({ wanted: "LP flows" });
+    // The two sections written from her private file are named as unwritten, never silently absent.
+    expect(gaps.map((g: any) => g.wanted)).toEqual(expect.arrayContaining(["What This Means for You", "Since the Last Issue"]));
   });
 
   it("still writes a row when the run failed, so the block can say when the last good one was", async () => {
@@ -915,6 +921,7 @@ describe("the 19 September live run, delivered", () => {
       report: {
         ...(liveDelivers as any), day_id: "2026-09-19",
         sections: (liveDelivers as any).sections.map((x: any) => x.key === "top_5_headlines" ? { ...x, items: x.items.map((h: any) => ({ ...h, as_of: "2026-09-18" })) } : x),
+        grade: PASSING_GRADE,
         gaps: [...((liveDelivers as any).gaps ?? []), { wanted: "What This Means for You", why: "no reader file" }, { wanted: "Since the Last Issue", why: "no earlier issue" }],
       },
       marketData: liveMarkets as any,

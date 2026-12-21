@@ -65,8 +65,10 @@ const report = async (runId: string, taskId: string, seat: string, extra: Record
  * Last Issue). Naming them as gaps is what a run without a reader file does, so this is that day, today.
  */
 const NAMED_NEW = [{ wanted: "What This Means for You", why: "no reader file on this seat" }, { wanted: "Since the Last Issue", why: "no earlier issue to compare" }];
+/** What the separate grader returns when all twelve questions are met (invented). */
+const PASSING_GRADE = { answers: Array.from({ length: 12 }, (_, i) => ({ q: i + 1, ok: true, fault: "" })), tries: 0 };
 const today = (mut: (f: any) => void = () => {}) => {
-  const f = JSON.parse(JSON.stringify(STANDARD)); f.gaps = [...f.gaps, ...NAMED_NEW]; mut(f); return f;
+  const f = JSON.parse(JSON.stringify(STANDARD)); f.gaps = [...f.gaps, ...NAMED_NEW]; f.grade = PASSING_GRADE; mut(f); return f;
 };
 const top = (f: any) => f.sections.find((x: any) => x.key === "top_5_headlines");
 

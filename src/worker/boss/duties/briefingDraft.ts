@@ -1,6 +1,7 @@
 import type { Env } from "../env";
 import { dayIdInZone, startOfDayId } from "@shared/boss/timezone";
 import type { PriorDraft } from "./briefingSpec";
+import { sectionKeyOf } from "../today/briefing";
 
 /**
  * Today's best earlier draft, for a retry to repair (scope item 2, 21 Dec 2026).
@@ -22,7 +23,8 @@ export async function readTodaysDraft(env: Env, now: number): Promise<PriorDraft
     if (!row || row.status !== "partial" || row.generated_at < startOfDayId(dayId)) return null;
     const list = (v: string | null): unknown[] => { try { const p = JSON.parse(v ?? "[]"); return Array.isArray(p) ? p : []; } catch { return []; } };
     const misses = (() => { try { const f = JSON.parse(row.floor ?? "null"); return Array.isArray(f?.misses) ? f.misses.filter((m: unknown) => typeof m === "string") as string[] : []; } catch { return []; } })();
-    const sections = list(row.sections);
+    // The two sections written from her private file never travel back into a prompt: a retry may land on any seat.
+    const sections = list(row.sections).filter((x) => { const k = sectionKeyOf(x as Record<string, unknown>); return k !== "what_this_means_for_you" && k !== "since_last_issue"; });
     if (!sections.length || !misses.length) return null;
     return { misses, sections, sources: list(row.sources), gaps: list(row.gaps) };
   } catch {

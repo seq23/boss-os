@@ -34,6 +34,8 @@
  * whole of the policy above is testable with no process ever spawned.
  */
 
+import { runBriefingSteps, stepsRefusal, workspaceIo } from "./briefingSteps.mjs";
+
 /* ─── The forbidden list ─────────────────────────────────────────────────────
  *
  * Identical to the `forbidden_actions` column of every row in migration 0173, and deliberately so:
@@ -114,6 +116,12 @@ const KNOWN_KEYS = new Set([
    * envelope key the runner does not know is refused, so a capability cannot arrive by accident.
    */
   "materials", "web_tools",
+  /*
+   * `briefing_steps` (21 Dec 2026): the daily briefing's private reader file and the prompts for the "for you"
+   * writing, the separate grader and the repair (briefingSteps.mjs). Admitted on Claude's and Codex's seats only,
+   * never with a web tool, and checked by `stepsRefusal`; any other seat or shape is refused.
+   */
+  "briefing_steps",
   /*
    * `browser` (1 Nov 2026): "chrome" only, on Claude's seat only — a Chrome job runs in her own Chrome
    * through Claude in Chrome (src/shared/boss/intake/chromeJob.mjs), the executor her Marketplace
@@ -229,6 +237,9 @@ export function validateEnvelope(envelope, backend = {}) {
   if (unknown.length > 0) {
     return refuse(REFUSAL.ESCALATION_REQUESTED, `unrecognised envelope keys: ${unknown.join(", ")}`);
   }
+
+  const stepsWhy = stepsRefusal(envelope);
+  if (stepsWhy) return refuse(REFUSAL.ESCALATION_REQUESTED, stepsWhy);
 
   // AN APPROVAL IS A RECEIPT, NOT A BOOLEAN. `approved: true` with no receipt is what a forged or
   // half-built envelope looks like, so both are required and neither alone is enough.
@@ -524,6 +535,28 @@ export async function executeRun(envelope, deps = {}) {
         remaining_risks: [...others, `delivers.json could not be read: ${unread}; one repair pass did not fix it.`],
       };
     }
+  }
+
+  /*
+   * ── STEPS 2 AND 3 OF THE DAILY BRIEFING (21 Dec 2026) ──
+   * Only when the envelope carries `briefing_steps` (the Worker sends it on Claude's and Codex's seats alone) and step 1
+   * left a readable draft. The reader file is on disk for these calls only and every call has no web tool.
+   */
+  if (envelope.briefing_steps && isPlainObject(result.delivers) && !result.seat_exhausted && result.search_refused !== true) {
+    const stepped = await runBriefingSteps({
+      steps: envelope.briefing_steps,
+      draft: result.delivers,
+      io: workspaceIo(envelope.repo_path),
+      run: (stepPrompt, seconds) => runner({
+        envelope: { ...envelope, briefing_steps: undefined, web_tools: [], max_seconds: seconds },
+        prompt: stepPrompt, sentinel, forbidden, cwd: envelope.repo_path,
+      }),
+    });
+    result = {
+      ...result, delivers: stepped.delivers,
+      commands: [...(result.commands ?? []), ...stepped.commands],
+      remaining_risks: [...(result.remaining_risks ?? []), ...stepped.risks],
+    };
   }
 
   const commands = (result.commands ?? []).map((c) => ({
@@ -1083,3 +1116,5 @@ export async function defaultGitProbe(cwd) {
     return empty;
   }
 }
+
+function isPlainObject(v) { return Boolean(v) && typeof v === "object" && !Array.isArray(v); }

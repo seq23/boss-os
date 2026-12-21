@@ -275,7 +275,7 @@ export async function materialiseDueDuties(
           backend_id: BRIEFING_LADDER_IDS[0],
           backend_ladder: BRIEFING_LADDER_IDS,
           cloud_fallback: BRIEFING_CLOUD_FALLBACK,
-          requested: { ...requested, model_by_backend: modelBySeat(await briefingAttemptsToday(env, now)) },
+          requested: { ...requested, briefing_steps: true, model_by_backend: modelBySeat(await briefingAttemptsToday(env, now)) },
         };
       }
       /*

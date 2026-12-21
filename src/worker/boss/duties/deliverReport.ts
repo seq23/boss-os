@@ -9,6 +9,7 @@ import { logEvent } from "../lib/log";
 import { dayIdInZone, weekIdInZone, OWNER_TIMEZONE } from "@shared/boss/timezone";
 import { readBriefingMorning } from "./briefingMorning";
 import { sourcesReachable, type Reach } from "./floors";
+import { normaliseGrade, couldNotVerify } from "./briefingGrade";
 import {
   applyMarketData, assessBriefing, checkedThrough, stripExcludedSections, briefingFloor, BRIEFING_FLOOR,
   type FloorVerdict, type MarketData,
@@ -441,6 +442,16 @@ export interface WrittenBy {
   refused_seats?: string[];
 }
 
+/** The system's own gap lines for the two sections that need her private file, when they are not in the issue. */
+export function unwrittenPersonalGaps(kept: unknown[], reported: unknown[]): { wanted: string; why: string }[] {
+  return missingSections(kept, reported)
+    .filter((m) => !m.named && (m.key === "what_this_means_for_you" || m.key === "since_last_issue"))
+    .map((m) => ({
+      wanted: m.title,
+      why: "This section is written in a separate step from a private file that only the Claude seat and Codex read; it was not written for this issue.",
+    }));
+}
+
 /** Which seat wrote a run, from its row. Null when the run is not on record. */
 export async function writtenByFromRun(env: Env, runId: string): Promise<WrittenBy | null> {
   const run = await env.DB
@@ -537,7 +548,7 @@ export async function deliverExecutiveReport(
     // be a claim the runner never made. Partial is the honest floor.
     : "partial";
 
-  const gaps = asArray(args.report?.gaps);
+  const reportedGaps = asArray(args.report?.gaps);
   const watching = asArray(args.report?.watching);
   const filedSections = asArray(args.report?.sections);
 
@@ -558,6 +569,16 @@ export async function deliverExecutiveReport(
   );
   const sections = applied.sections;
   const reportSources = applied.sources;
+
+  /*
+   * ── THE TWO SECTIONS WRITTEN FROM HER PRIVATE FILE ARE NAMED WHEN THEY ARE NOT THERE (21 Dec 2026) ──
+   * Step 1 never writes them and never names them as gaps; step 2 writes them on the Claude seat or Codex only. A run
+   * that never had step 2 (a free model, the cloud rung, a seat that failed) therefore says so here, by name, so the
+   * page never shows a briefing with a silent hole where "What This Means for You" belongs.
+   */
+  const gaps = [...reportedGaps, ...unwrittenPersonalGaps(withheldForSourcing(sections, { sources: reportSources }).kept, reportedGaps)];
+  const grade = normaliseGrade((args.report as Record<string, unknown> | null | undefined)?.grade);
+  const couldNot = couldNotVerify(grade);
 
   /*
    * ── GRADED AGAINST THE FILE'S SHAPE ─────────────────────────────────────
@@ -650,10 +671,13 @@ export async function deliverExecutiveReport(
     reach, previousHeadlines, dayId: forDay,
     unsupported: assessment.summary_items_uncited + assessment.headline_numbers_uncited + assessment.unresolved_citations.length,
   });
+  // Complete needs the floor AND a second reader's grade with nothing failed: an ungraded issue is never "complete".
   const honest: "complete" | "partial" | "failed" =
-    standing.status === "failed" ? "failed" : floor.pass ? "complete" : "partial";
+    standing.status === "failed" ? "failed" : floor.pass && !couldNot ? "complete" : "partial";
+  floor.grade = grade;
   const shortfalls = [
-    ...(honest === "partial" ? [`Below the standard today: ${floor.misses.join("; ")}.`] : []),
+    ...(honest === "partial" && !floor.pass ? [`Below the standard today: ${floor.misses.join("; ")}.`] : []),
+    ...(honest !== "failed" && couldNot ? [couldNot] : []),
     ...standing.shortfalls, ...extraShortfalls,
   ];
   if (args.out) { args.out.floor = floor; args.out.status = honest; }

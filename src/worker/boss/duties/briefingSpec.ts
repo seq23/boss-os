@@ -44,7 +44,7 @@ import { dateTimeFormat, OWNER_TIMEZONE } from "@shared/boss/timezone";
  */
 
 /** Bumped on every material change to the prompt or schema. Recorded on each report row. */
-export const BRIEFING_PROMPT_VERSION = "2026-12-21.1";
+export const BRIEFING_PROMPT_VERSION = "2026-12-21.2";
 
 /** The file's edition framing, which the Worker renders from the evidence rather than the prose. */
 export const EDITION_LABEL = "Morning Edition • Central Time";
@@ -229,7 +229,7 @@ export interface SectionShape {
 const HEADING = new Map(BRIEFING_SECTIONS.map((s) => [s.key, s.title]));
 
 /**
- * The eleven sections of §5, each with the depth the file has.
+ * The thirteen sections of §5, each with the depth the file has.
  *
  * ORDER AND KEYS ARE §5's — `BRIEFING_SECTIONS` is the registry every screen and validator already
  * reads, and renaming would fork it. The DEPTH is the file's: five summary items with numbers, five
@@ -246,6 +246,16 @@ export const SECTION_SHAPES: SectionShape[] = [
     key: "top_5_headlines", heading: HEADING.get("top_5_headlines")!,
     brief: "Exactly five unless fewer are genuinely material. Each item: headline (the claim, not the topic); summary (what happened, versus prior expectations); numbers (a data block of 2–6 lines, each a labelled figure with [n]; the FIRST line is the single figure that defines the story, written as a bold callout); why_it_matters (two to four short paragraphs: second-order effects, who benefits, who is exposed, what the market may be missing, what to monitor next; where the story splits the market, set the two competing readings side by side as Narrative A and Narrative B and say what each implies for rates, duration assets and private-market marks); importance X/10 on the file's weights, never inflated.",
     min_items: 3, max_items: 5, numbers_and_citations_required: true,
+  },
+  {
+    key: "what_this_means_for_you", heading: HEADING.get("what_this_means_for_you")!,
+    brief: "WRITTEN IN A SEPARATE STEP (step 2, briefingGrade.ts), from a private file you do not have. Do NOT write this section and do NOT name it as a gap: the system files it, or says it is missing.",
+    min_items: 1, max_items: 6, numbers_and_citations_required: false,
+  },
+  {
+    key: "since_last_issue", heading: HEADING.get("since_last_issue")!,
+    brief: "WRITTEN IN A SEPARATE STEP (step 2, briefingGrade.ts), from the last issue. Do NOT write this section and do NOT name it as a gap: the system files it, or says it is missing.",
+    min_items: 1, max_items: 6, numbers_and_citations_required: false,
   },
   {
     key: "markets_dashboard", heading: HEADING.get("markets_dashboard")!,
@@ -576,7 +586,7 @@ kill at the leash leaves a real partial report rather than nothing. The system d
   headline    ONE line, twelve words at most, no figures. The single thing that changed today.
   summary     Two or three short sentences: what the morning means for her, not what happened.
   sections    [{ key, heading, so_what, bullets, items, insight, sources }] in the order above.
-                key       one of the eleven keys above.
+                key       one of the keys above (not what_this_means_for_you or since_last_issue: step 2 writes those).
                 heading   the section name above.
                 so_what   one sentence: what she should do or watch because of this section.
                 bullets   strings, one to three sentences each, with inline [n] citations. Up to the
@@ -602,7 +612,8 @@ kill at the leash leaves a real partial report rather than nothing. The system d
               make a report partial. A future event goes here and never in gaps.
   corrections [{ was, now, why }] — where today's verified reading contradicts a previous report.
 
-Write nothing about her agenda, her coach, her schedule or what to do next; the report ends with its last section.`,
+This is an unattended writing run: house rules about replies, status marks and asking her do not apply to the document.
+You are step 1 of 2: you research from the topic, the window and the source list alone. You have no file about her. Sections what_this_means_for_you and since_last_issue are written in a separate step after you; leave them out and never list them as gaps. Write nothing about her agenda, her coach or her schedule. The report ends with its last section.`,
   ].join("\n");
 }
 
