@@ -109,21 +109,19 @@ describe("your-day: outcome verdicts lead Done for you", () => {
   });
   // Review of #567 (24 Nov 2026): a failure is never in the green "Done for you" box. It is a red banner at the
   // top of the email, beside stopped jobs, and says NOT WORKING.
-  it("in the real email: a NOT WORKING verdict is a red banner above Decide, never a Done for you line", () => {
+  it("in the real email: a NOT WORKING verdict is a fault under Systems, never a line that reads as done (21 Dec 2026)", () => {
     const d = day([
       line("Monique sent 4 follow-ups."), line("Danielle fixed the sitemap."),
       line("seq-bin #168 verdicts posted: working — saw 2 verdict comments", "outcome:seq23/seq-bin#168:working"),
       line(TEXT, KEY),
     ]);
     const text = doneText(d);
-    const at = text.indexOf("NOT WORKING");
-    expect(at).toBeGreaterThan(-1);
-    expect(at).toBeLessThan(text.indexOf("Done for you"));
-    expect(text.slice(at, at + 400)).toMatch(/Noelle acts on her decisions/);
-    const done = text.slice(text.indexOf("Done for you"));
+    const systems = text.slice(text.indexOf("Systems\n"));
+    expect(systems).toMatch(/1 thing stopped, and the team has it/);
+    expect(systems).toMatch(/Noelle acts on her decisions/);
+    const done = text.slice(text.indexOf("Moving without you"), text.indexOf("Systems\n"));
+    expect(done).toMatch(/verdicts posted: checked, working/i);
     expect(done).not.toMatch(/Noelle acts on her decisions/i);
-    expect(done.split("\n")[1]).toMatch(/^- seq-bin verdicts posted: working — saw 2 verdict comments — See it: /);
-    expect(String(d.html)).toMatch(/NOT WORKING/);
   });
   it("outcomeBanners: one red banner per morning, every failure listed; nothing else makes one", () => {
     expect(outcomeBanners([line("a"), line("w", "outcome:seq23/a#1:working")])).toEqual([]);
@@ -140,14 +138,14 @@ describe("your-day: outcome verdicts lead Done for you", () => {
     expect(outcomeBanners([bad, pending])).toEqual([]);
     expect(outcomeBanners([bad, pending, good, other])[0]!.lines).toEqual([other.text]);
     expect(outcomeBanners([good, bad])[0]!.lines).toEqual([TEXT]);
-    expect(doneText(day([bad, pending, good]))).toContain("decisions: working");
+    expect(doneText(day([bad, pending, good]))).toMatch(/decisions: checked, working/i);
     expect(doneText(day([bad, pending, good]))).not.toContain("not checked");
   });
   it("a working verdict already told is not told again; a NOT CHECKED one carries its day, so it shows each morning", () => {
     const w = line("seq-bin #168 verdicts posted: working — saw 2", "outcome:seq23/seq-bin#168:working");
-    expect(doneText(day([w]))).toContain("seq-bin verdicts posted: working — saw 2");
-    expect(doneText(day([w], ["outcome:seq23/seq-bin#168:working"]))).not.toContain("seq-bin verdicts posted");
+    expect(doneText(day([w]))).toMatch(/verdicts posted: checked, working/i);
+    expect(doneText(day([w], ["outcome:seq23/seq-bin#168:working"]))).not.toMatch(/verdicts posted/i);
     const c1 = line("seq-bin #168 verdicts posted: NOT CHECKED — the check timed out", "outcome:seq23/seq-bin#168:not-checked:2026-11-25");
-    expect(doneText(day([c1], ["outcome:seq23/seq-bin#168:not-checked:2026-11-24"]))).toContain("seq-bin verdicts posted: NOT CHECKED — the check timed out");
+    expect(doneText(day([c1], ["outcome:seq23/seq-bin#168:not-checked:2026-11-24"]))).toContain("Nothing has stopped, but 1 check could not run.");
   });
 });

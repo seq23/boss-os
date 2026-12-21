@@ -466,7 +466,8 @@ export function valerieItems(feed, now = Date.now()) {
     const c = byCustomer.get(who);
     return [who, ...c.booking, ...c.money].filter(Boolean).join(" · ");
   });
-  return [...lines, ...loose];
+  // The feed's own page has a "They paid" button; this email does not, so it never tells her to tap one.
+  return [...lines, ...loose].map((l) => l.replace(/\s*tap ['‘’"“”]they paid['‘’"“”][^.]*\.?/i, "").trim());
 }
 
 /** How many headlines of Camille's briefing the email carries; the rest is one link away. */
@@ -1049,6 +1050,12 @@ export function fullAgentsSectionFor(data = {}) {
   return { title: "Full agents: still missing", items, link: { label: "Open Loops ›", url: `${ORIGIN}/?tab=loops` }, empty: null };
 }
 
+/** The same list as one Systems line: how many, and the first due day. The full list is on Open Loops. */
+export function fullAgentsLine(rows) {
+  const first = [...rows].map((r) => String(r.due)).sort()[0];
+  return `${plural(rows.length, "thing")} Simone and Noelle still cannot do, the first due ${dayWords(first)}.`;
+}
+
 /**
  * MONDAYS: ONE PLAIN LINE ABOUT TIME-2-READ GROUPS (owner, 31 Oct 2026): "Time-2-Read groups: N
  * emailed, N replied, N codes in use", from Monique's groups duty (the Worker's own counts). A count
@@ -1272,6 +1279,9 @@ export function buildDay(data, now = Date.now()) {
   const shownDecisionLoopIds = new Set([...decide, ...stillYours].map(loopIdOf).filter(Boolean));
   const shownDecisionKeys = new Set(decideRaw.map((d) => canonicalDecisionKey(d.key)).filter(Boolean));
   stillYours.push(...carriedLines(data.carried ?? [], { shown: new Set([...decide, ...stillYours].map((d) => d.id)), keys: shownDecisionKeys, titles: shownDecisionTitles, loopIds: shownDecisionLoopIds, today }));
+  // What its own check says is fine again is no longer hers (risk-watch.mjs `settledTitles`).
+  const settled = new Set((m.risk?.settled ?? []).map(String));
+  if (settled.size) stillYours.splice(0, stillYours.length, ...stillYours.filter((d) => !settled.has(String(d.title ?? "").trim())));
   // Track every decision/carried item shown so Open Loops never repeats an already-shown decision.
   for (const d of stillYours) {
     const t = normalizedDecisionTitle(d.title);
@@ -1296,6 +1306,8 @@ export function buildDay(data, now = Date.now()) {
   stillYours.push(...stillOne);
   const still = stillGroups(stillYours);
   for (const d of still.shown) d.drop = dropLink(d.id, d.title);
+  // One press clears them all, with no sign-in (her words 21 Dec 2026: "cumbersome to have to log in").
+  const paymentsDrop = still.paymentRows.length ? { ...dropLink(still.paymentRows.map((d) => d.id).join(","), still.payments), label: still.paymentCount === 1 ? "Drop for good" : `Drop all ${still.paymentCount}` } : null;
 
   // 2. Deals: each opens its own screen there; the source email is one more tap from it.
   // A public company is not a live deal (owner, 18 Nov 2026): never in new deals or matches.
@@ -1508,7 +1520,7 @@ export function buildDay(data, now = Date.now()) {
   if (decide.length) subjBits.push(plural(decide.length, "decision"));
   if (still.replies) subjBits.push(`${still.replies} ${still.replies === 1 ? "reply" : "replies"} waiting on you`);
   if (deals.length) subjBits.push(plural(deals.length, "new deal"));
-  if (val?.length) subjBits.push("Valerie's list");
+  if (still.paymentRows.length) subjBits.push(`${plural(still.paymentCount, "payment")} to fix`);
   const subject = `${p.weekday}: ${subjBits.length ? subjBits.join(", ") : "nothing to decide"}`;
 
   /*
@@ -1532,7 +1544,8 @@ export function buildDay(data, now = Date.now()) {
   const outcomeNow = latestOutcomeLines(m.notices?.lines ?? []);
   const lateBriefing = raw ? null : briefingLateLine(data.briefing, now, data.ownerTz);
   const faultTexts = [
-    ...(data.stallBanners ?? []).filter((b) => !b.unchecked).map((b) => b.title),
+    // A stop only she can clear is a red block above everything (below); one the team can clear is a Systems line.
+    ...(data.stallBanners ?? []).filter((b) => !b.unchecked && !b.hers).map((b) => b.title),
     ...outcomeNow.filter(isNotWorking).map((l) => l.text),
     ...failedAsks.values(),
     ...redLines.filter(isFault).map((l) => l.text),
@@ -1544,7 +1557,7 @@ export function buildDay(data, now = Date.now()) {
   const decidedOneLine = decidedSection ? { title: "Decided for you", items: [{ text: decidedSection.list ? `${String(decidedSection.title).replace(/[.\s]+$/, "")}.` : String(decidedSection.items[0]?.text ?? ""), links: decidedSection.link ? [decidedSection.link] : [] }], empty: null } : null;
   const briefTopReady = briefingReady(data.briefing, today);
   const sysBlock = systemBlock({ faults: faultTexts, unchecked: uncheckedCount, systemsUrl: `${ORIGIN}/?tab=systems` });
-  const verdict = verdictLine({ decide: decide.length, owed: still.replies, other: still.other, faults: sysBlock.count, missed: data.missedDays });
+  const verdict = verdictLine({ decide: decide.length, owed: still.replies, other: still.other, payments: still.paymentCount, faults: sysBlock.count, missed: data.missedDays });
   const forYou = briefingForYou(data.briefing);
   const sitesRed = gridLines.filter((l) => /^Red:/.test(l.text)).length;
   // One line for a missed gate in this email (her ruling 21 Dec 2026); the firm words are the separate tough-love email.
@@ -1564,19 +1577,19 @@ export function buildDay(data, now = Date.now()) {
     subject,
     lineTail: morningRest,
     // Never miss twice (above Decide), then any job that has STOPPED (red), 18 Nov 2026.
-    banners: missedLine ? [{ tone: "coach", title: missedLine, lines: [] }] : [],
+    banners: [...(missedLine ? [{ tone: "coach", title: missedLine, lines: [] }] : []), ...(data.stallBanners ?? []).filter((b) => b.hers)],
     decide,
     sections: [
       ...(stillYours.length ? [{ title: "Still yours to answer", items: [...still.shown.map((d) => ({
-        text: `${still.isReply(d) ? stillPreview(d) : `${endOnce(cardTopic(d.title).topic.trim())} Waiting ${d.days ?? 0} day${d.days === 1 ? "" : "s"}.`}${d.reply_text ? ` Your reply, word for word: “${oneLine(d.reply_text)}”` : ""}`,
-        links: [...(d.send_url ? [{ label: "✓ Send as is", url: d.send_url }, { label: "✎ Change it", url: d.change_url }] : [{ label: "Open ›", url: d.screen }]), d.drop],
-      })), ...[still.more ? `And ${still.more} more.` : null, still.invites, still.payments].filter(Boolean).map((text) => ({ text, links: [{ label: "See them ›", url: `${ORIGIN}/?tab=today` }] }))], empty: null }] : []),
+        text: `${still.isReply(d) ? stillPreview(d) : /^approval:/.test(String(d.key ?? "")) ? approvalAsk(d, data.approvals) : `${endOnce(cardTopic(d.title).topic.trim())} Waiting ${d.days ?? 0} day${d.days === 1 ? "" : "s"}.`}${d.reply_text ? ` Your reply, word for word: “${oneLine(d.reply_text)}”` : ""}`,
+        links: [...(d.send_url ? [{ label: "✓ Send as is", url: d.send_url }, { label: "✎ Change it", url: d.change_url }] : [{ label: still.isReply(d) ? "Read and answer ›" : "Read and decide ›", url: d.screen }]), d.drop],
+      })), ...[[still.more ? `And ${still.more} more.` : null, "See them ›"], [still.invites, "See the invitations ›"], [still.payments, "See the payments ›", paymentsDrop]].filter(([text]) => text).map(([text, label, drop]) => ({ text, links: [{ label, url: `${ORIGIN}/?tab=today` }, ...(drop ? [drop] : [])] }))], empty: null }] : []),
       // A block with nothing in it is left out, never "nothing here" (owner, 13 Nov 2026).
       ...(deals.length ? [{ title: `New deals since yesterday (${deals.length})`, note: deals.length > dealMax ? `The ${dealMax} newest are here; all ${deals.length} are on the Deals screen.` : null, rows: { columns: [{ key: "company", label: "Company" }, { key: "side", label: "Side" }, { key: "size", label: "Size @ price" }, { key: "from", label: "From" }], data: dealRowsAll.slice(0, dealMax) }, link: m.deals?.link ?? null, empty: null }] : []),
       ...(foundGrid.length || foundItems.length ? [{ title: "Monique found", rows: foundGrid.length ? { columns: [{ key: "company", label: "Company" }, { key: "trade", label: "Seller → buyer" }, { key: "fit", label: "Fit" }], data: foundGrid } : null, items: foundShown(foundMax), link: m.monique_found?.link ?? { label: "See every match", url: `${ORIGIN}/?tab=capital&view=matches` }, empty: null }] : []),
       ...(prospects ? [prospects] : []),
       ...(doneShown.length ? [{ title: "Moving without you", tone: "done", items: doneShown, empty: null }] : []),
-      { title: "Systems", items: [...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : []), ...(sitesRed ? [{ text: `Your sites: ${sitesRed} need${sitesRed === 1 ? "s" : ""} a look this week.`, links: gridRepos?.link ? [gridRepos.link] : [] }] : [])], empty: null },
+      { title: "Systems", items: [...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...(fullAgentsSection ? [{ text: fullAgentsLine(data.fullAgentsMissing) }] : []), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : []), ...(sitesRed ? [{ text: `Your sites: ${sitesRed} need${sitesRed === 1 ? "s" : ""} a look this week.`, links: gridRepos?.link ? [gridRepos.link] : [] }] : [])], empty: null },
       ...(monday && weeklyLines.length ? [{ title: "Your week", items: weeklyLines, empty: null }] : []),
       ...(openLoopsSection ? [openLoopsSection] : []),
       ...(decidedOneLine ? [decidedOneLine] : []),
@@ -1703,6 +1716,14 @@ export function cardTopic(title) {
 /** A sentence ends once: "…Ahmed?" is never followed by a full stop. */
 const endOnce = (t) => (/[.?!…”"]$/.test(t) ? t : `${t}.`);
 
+/** An approval still waiting says what a yes does, from its own summary's first line; with none, it says it is a yes or no. */
+export function approvalAsk(d, approvals = []) {
+  const a = (approvals ?? []).find((x) => `approval:${x?.id}` === String(d.key));
+  const what = String(a?.summary ?? "").split(/\n/)[0].split(/[:.]/)[0].trim();
+  const days = d.days ?? 0;
+  return `Yes or no: ${cardTopic(d.title).topic.trim().replace(/[.?!]+$/, "")}${what && what.length < 90 ? ` (${what})` : ""}. Waiting ${days} day${days === 1 ? "" : "s"}.`;
+}
+
 export function stillPreview(d) {
   const { topic, days: lifted } = cardTopic(String(d.title ?? d.thin ?? "").replace(/\s*·.*$/, ""));
   const title = topic.trim();
@@ -1710,10 +1731,11 @@ export function stillPreview(d) {
   const who = /^Who:\s*([^.]+)/.exec(String(d.body ?? ""))?.[1]?.trim() ?? null;
   const said = (d.details ?? []).map((x) => /^What they wrote:\s*(.+)$/.exec(String(x))?.[1]).find(Boolean) ?? null;
   const theirs = TURN_RANK(d) === 0;
+  const unsure = /^Check first:/.test(title) ? " We could not confirm who sent it, so check before you answer." : "";
   const n = `${days} day${days === 1 ? "" : "s"}`;
   const turn = theirs ? `Their turn: you've waited ${n}` : `Your turn: they've waited ${n}`;
   const saidLine = said ? ` Last said: ${endOnce(said.length > 140 ? `${said.slice(0, 137).replace(/\s+\S*$/, "")}…”` : said)}` : "";
-  return `${endOnce(`${title}${who ? ` (${who})` : ""}`)}${saidLine} ${turn}.`;
+  return `${endOnce(`${title}${who ? ` (${who})` : ""}`)}${saidLine} ${turn}.${unsure}`;
 }
 
 /** Collapse dated business-map keys (`map:ket:2026-12-11` → `map:ket`) so the same map decision never repeats across days. Pure. */

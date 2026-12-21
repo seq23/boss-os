@@ -171,6 +171,15 @@ describe("the line bank and the email", () => {
     expect(middayNotice(LAWS[3]!, ORIGIN).decide[0]!.buttons[0]!.url).toBe(`${ORIGIN}/?view=gate&gate=midday`);
   });
 
+  it("counts what waits by the morning email's own rule: a failed payment or an invitation is never called a reply (21 Dec 2026)", async () => {
+    const at = Date.parse("2026-12-22T16:05:00Z"); // 10:05 CT, a day-10 morning
+    const row = (id: string, title: string, key: string | null = null) => ({ id, title, key });
+    const payload = { decide: [], still_yours: [row("decide-a1", "Dana Example answered Camille's email", "reply:pnp:1"), row("decide-a2", "Example TV could not take a payment"), row("decide-a3", "Go? call", "invite:i1:first"), row("decide-a4", "Renew example.com?")] };
+    await env.DB.prepare(`INSERT OR REPLACE INTO morning_digests (day, payload, sent_at, created_at, updated_at) VALUES ('2026-12-22', ?, NULL, ?, ?)`).bind(JSON.stringify(payload), at, at).run();
+    const n = (await dueNudges(env as any, ORIGIN, at)).due.find((d) => d.kind === "lapse")!;
+    expect(n.notice.details.join(" ")).toContain("Waiting on you and nobody else: 1 reply and 3 other things, in this morning's email.");
+  });
+
   it("goes to her only: the Mac sender addresses OWNER_TO and nothing else", () => {
     const src = String(SENDER);
     expect(src).toMatch(/to: OWNER_TO/);

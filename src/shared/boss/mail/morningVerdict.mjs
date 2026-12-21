@@ -21,11 +21,12 @@ export const MAX_FAULT_LINES = 3;
  * Line 1's second sentence. `owed` is the replies still hers to send ("Still yours to answer").
  * `missed` is whole days without a gate (null when the streak could not be read: said, never "on track").
  */
-export function verdictLine({ decide = 0, owed = 0, other = 0, faults = 0, missed = null } = {}) {
+export function verdictLine({ decide = 0, owed = 0, other = 0, payments = 0, faults = 0, missed = null } = {}) {
   const parts = [];
   if (decide > 0) parts.push(`${plural(decide, "decision")} for you`);
   if (owed > 0) parts.push(`${plural(owed, "reply", "replies")} still waiting on you`);
   if (other > 0) parts.push(`${plural(other, "other thing")} to answer`);
+  if (payments > 0) parts.push(`${plural(payments, "payment")} that did not go through`);
   if (Number.isInteger(missed) && missed > 0) parts.push(missed === 1 ? "yesterday's gate missed" : `${missed} days without the morning gate`);
   // What stopped is the team's to fix: it is named on the system line, and opens the email only when nothing is hers.
   if (!parts.length) return faults > 0 ? `Nothing for you to do; ${plural(faults, "thing")} stopped and the team ${faults === 1 ? "has it" : "has them"}.` : NOTHING_TO_DO;
@@ -101,26 +102,30 @@ export function plainOutcome(text) {
 }
 
 /** The most waiting lines the email shows one by one; the rest are one count and a link. */
-export const MAX_STILL_LINES = 5;
+export const MAX_STILL_LINES = 7;
 const isPayment = (d) => /could not take a payment$/i.test(String(d.title ?? "").trim());
 const isInvite = (d) => /^invite:/.test(String(d.key ?? ""));
+/** A domain that expired or is about to: it is lost by waiting, so it is named before any other ask. */
+const isLapsing = (d) => /^Renew \S+\.\S+\?$|\bhas expired$/i.test(String(d.title ?? "").trim());
 const isReply = (d) => /^(?:reply|lp|lp-again|lpnudge):/.test(String(d.key ?? ""));
 
 /**
  * WHAT IS STILL HERS, SORTED BY WHAT IT IS (21 Dec 2026: a card that failed to pay YouTube TV read "Your turn: they've
- * waited 16 days"). People first, then other asks, five lines at most; invitations and failed payments are one line each.
+ * waited 16 days"). People first, then what lapses (a domain), then other asks, seven lines at most; invitations and failed payments are one line each.
  */
 export function stillGroups(rows) {
   const payments = rows.filter(isPayment);
   const invites = rows.filter((d) => !isPayment(d) && isInvite(d));
   const replies = rows.filter((d) => !isPayment(d) && isReply(d));
-  const others = rows.filter((d) => !isPayment(d) && !isInvite(d) && !isReply(d));
+  const asks = rows.filter((d) => !isPayment(d) && !isInvite(d) && !isReply(d));
+  const others = [...asks.filter(isLapsing), ...asks.filter((d) => !isLapsing(d))];
+  const oldest = Math.max(0, ...payments.map((d) => Number(d.days ?? /(\d+) days?/.exec(String(d.thin ?? d.line ?? ""))?.[1] ?? 0)));
   const each = [...replies, ...others];
   const names = [...new Set(payments.map((d) => String(d.title).replace(/\s+could not take a payment$/i, "").replace(/,? (?:Inc\.?|PBC|LLC)$/i, "").trim()))];
   return {
     shown: each.slice(0, MAX_STILL_LINES), more: Math.max(0, each.length - MAX_STILL_LINES),
-    replies: replies.length, other: others.length + invites.length, isReply,
+    paymentRows: payments, paymentCount: names.length, replies: replies.length, other: others.length + invites.length, isReply,
     invites: invites.length ? `${plural(invites.length, "invitation")} to say yes or no to.` : null,
-    payments: names.length ? `${plural(names.length, "payment")} did not go through: ${names.slice(0, 4).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}.` : null,
+    payments: names.length ? `${plural(names.length, "payment")} did not go through${oldest > 1 ? `, the oldest ${oldest} days ago` : ""}: ${names.slice(0, 4).join(", ")}${names.length > 4 ? ` and ${names.length - 4} more` : ""}.` : null,
   };
 }

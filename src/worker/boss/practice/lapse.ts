@@ -3,6 +3,7 @@ import { dayIdInZone, wallClock } from "../../../shared/boss/timezone";
 import { DIVINE_9_GOALS, DIVINE_9_GOAL_DEADLINE, DIVINE_9_GOAL_MONTHLY_USD } from "../../../shared/boss/scorecard/businessGoals.mjs";
 import { LAWS, COMMITMENTS, coachingFocus } from "../today/faculty";
 import { LINES, type LapseTier } from "./lines";
+import { stillGroups } from "../../../shared/boss/mail/morningVerdict.mjs";
 
 /**
  * THE TOUGH-LOVE EMAIL (owner, 31 Oct 2026, and 21 Dec 2026: "when i miss the morning gates and stuff i feel like that
@@ -64,7 +65,7 @@ const QUOTE_POOL: Record<LapseTier, { label: string; text: string }[]> = (() => 
     first: [law(2), commit("Self-command"), law(1), commit("Consistency")],
     firm: [law(1), commit("Consistency"), law(2), commit("Self-command")],
     tough: [law(10), commit("Discipline"), law(3), commit("Follow-through")],
-    hard: [commit("A-player behavior"), law(5), law(6), law(1)],
+    hard: [commit("A-player behavior"), law(6), law(1)],
   };
 })();
 
@@ -78,7 +79,7 @@ export interface PracticeNotice {
 }
 
 /** What is waiting on her, from the morning email as kept today. Null = not read, and then nothing is claimed. */
-export interface Waiting { decide: number; owed: number }
+export interface Waiting { decide: number; owed: number; other?: number }
 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const dayWords = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
@@ -98,12 +99,12 @@ export function lapseNotice(tier: LapseTier, streakDays: number, day: string, or
     tough: `${streakDays} mornings. Some tough love.`,
     hard: `${streakDays} mornings without the gate. Plain truth, then a fresh start.`,
   }[tier];
-  const owed = waiting && waiting.decide + waiting.owed > 0
-    ? `Waiting on you and nobody else: ${[waiting.decide ? count(waiting.decide, "decision", "decisions") : "", waiting.owed ? count(waiting.owed, "reply", "replies") : ""].filter(Boolean).join(" and ")}, in this morning's email.`
+  const owed = waiting && waiting.decide + waiting.owed + (waiting.other ?? 0) > 0
+    ? `Waiting on you and nobody else: ${[waiting.decide ? count(waiting.decide, "decision", "decisions") : "", waiting.owed ? count(waiting.owed, "reply", "replies") : "", waiting.other ? count(waiting.other, "other thing", "other things") : ""].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1")}, in this morning's email.`
     : null;
   return {
     subject,
-    happened: tier === "first" ? "This morning's gate is still open." : `${streakDays} mornings without closing the morning gate.`,
+    happened: tier === "first" ? "This morning's gate is still open." : `${streakDays} mornings without closing the morning gate, counting today.`,
     letter: true,
     details: [line, goalLine(), ...(owed ? [owed] : []), `You wrote this (${quote.label}): "${quote.text}"`],
     decide: [{
@@ -155,9 +156,14 @@ export const missedMornings = (lastGate: string, today: string) => Math.max(0, d
 
 /** How many cards and replies this morning's email left with her. Null when there is no kept morning for today. */
 async function waitingToday(env: Env, today: string): Promise<Waiting | null> {
-  const row = await env.DB.prepare(`SELECT json_array_length(payload, '$.decide') AS d, json_array_length(payload, '$.still_yours') AS s FROM morning_digests WHERE day = ?`)
-    .bind(today).first<{ d: number | null; s: number | null }>().catch(() => null);
-  return row ? { decide: row.d ?? 0, owed: row.s ?? 0 } : null;
+  const row = await env.DB.prepare(`SELECT json_array_length(payload, '$.decide') AS d, json_extract(payload, '$.still_yours') AS s FROM morning_digests WHERE day = ?`)
+    .bind(today).first<{ d: number | null; s: string | null }>().catch(() => null);
+  if (!row) return null;
+  // Sorted by the morning email's own rule, so a failed payment or an invitation is never called a reply (21 Dec 2026).
+  let rows: unknown[] = [];
+  try { rows = JSON.parse(row.s ?? "[]") as unknown[]; } catch { return null; }
+  const g = stillGroups(Array.isArray(rows) ? rows : []);
+  return { decide: row.d ?? 0, owed: g.replies, other: g.other + g.paymentCount };
 }
 
 export async function recordEngagement(env: Env, kind: "app_open" | "coach_morning" | "coach_evening", now = Date.now()): Promise<void> {

@@ -88,18 +88,18 @@ export function writeMorningSection(section, data, { dir = morningDir(), now = D
  * The store appends server-side, so a cloud writer (which never sees the Mac file) and a Mac writer
  * add to the same section.
  */
-export function addMorningLines(section, { lines = [], decide = [] } = {}, { dir = morningDir(), now = Date.now() } = {}) {
+export function addMorningLines(section, { lines = [], decide = [], settled = null } = {}, { dir = morningDir(), now = Date.now() } = {}) {
   const file = join(dir, `${section}.json`);
   let prev = null;
   try { prev = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null; } catch { prev = null; }
-  const obj = appendToSection(prev, section, { lines, decide }, now);
+  const obj = appendToSection(prev, section, { lines, decide, settled }, now);
   const problems = morningSectionProblems(obj);
   if (problems.length) throw new Error(`morning section "${section}" refused: ${problems.join("; ")}`);
   mkdirSync(dir, { recursive: true });
   const tmp = join(dir, `.${section}.json.tmp`);
   writeFileSync(tmp, JSON.stringify(obj, null, 2));
   renameSync(tmp, file);
-  if (storeOn(dir)) pushToStore({ mode: "append", section, body: { lines, decide } });
+  if (storeOn(dir)) pushToStore({ mode: "append", section, body: { lines, decide, ...(settled ? { settled } : {}) } });
   return obj;
 }
 

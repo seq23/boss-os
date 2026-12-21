@@ -48,10 +48,10 @@ export const LINES: Readonly<Record<LapseTier, readonly string[]>> = Object.free
     "Comfort is negotiating with you right now. It does not get a vote.",
   ]),
   hard: Object.freeze([
-    "A week. At this point the drift is the plan.",
+    "More than a slip now. At this point the drift is the plan.",
     "Billion-scale outcomes are built from days exactly like the ones you skipped.",
-    "The gap between who you say you are and what the week shows is now a week wide.",
-    "Discipline is the bridge between the goal and the money. The bridge has been closed all week.",
+    "The gap between who you say you are and what the week shows is wider than it was yesterday.",
+    "Discipline is the bridge between the goal and the money. The bridge has been closed for days.",
     "No one is coming to restart this for you. That was always the deal.",
     "A-player is not a title you hold. It is a thing you do daily, and the daily part stopped.",
     "Every day you are not in the room, somebody else's discipline is compounding.",

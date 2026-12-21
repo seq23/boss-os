@@ -39,7 +39,7 @@ describe("a Decide item she has already seen is one thin line", () => {
     expect(day2.text).not.toContain("They asked for a call next week.");
     // 18 Nov 2026: the carried line is a preview: whose turn, which way the days run, and its links.
     const line = day2.text.split("\n").find((l) => l.startsWith("- Answer Ken Example"))!;
-    expect(line).toMatch(/Your turn: they've waited 12 days\..*Open ›: https:\/\//);
+    expect(line).toMatch(/Your turn: they've waited 12 days\..*Read and answer ›: https:\/\//);
     const thin = thinDecideLine(lpDecide, "2026-10-26", TUE)!;
     expect(thin).toMatch(/^Still yours to answer: .+ · \d+ days?$/); // one line: who, and how long
     softMax("thin Decide line characters", thin.length, 120); // our own words: a warning, never a failure

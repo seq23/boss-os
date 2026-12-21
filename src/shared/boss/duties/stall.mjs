@@ -144,6 +144,6 @@ export function stallBanners(loops, { origin = "", now = Date.now(), map = BUSIN
       const lead = actionOf(title)?.lead;
       const said = (lead && stored.includes(lead) ? stored.slice(0, stored.indexOf(lead)) : stored).trim();
       const url = page ? `${page}${l.id ? `&loop=${encodeURIComponent(l.id)}` : ""}` : null;
-      return { tone: "red", title, lines: [said, act].filter(Boolean), ...(url ? { button: { label: "See it on Open Loops", url } } : {}) };
+      return { tone: "red", title, lines: [said, act].filter(Boolean), ...(act ? { hers: true } : {}), ...(url ? { button: { label: "See it on Open Loops", url } } : {}) };
     });
 }

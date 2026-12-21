@@ -7,7 +7,7 @@ import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs } from "../scripts/ops/your-day.mjs";
+import { approvalAsk, brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs } from "../scripts/ops/your-day.mjs";
 import { plainProblems } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail } from "../scripts/ops/notify.mjs";
 import { writeMorningSection, addMorningLines, readMorningSections, clearToldSections, morningSectionProblems, MORNING_SECTIONS } from "../src/shared/boss/mail/morning.mjs";
@@ -67,7 +67,7 @@ describe("the one morning email", () => {
     const idx = heads.map((h) => e.text.indexOf(h));
     expect(idx.every((n) => n >= 0), JSON.stringify(idx)).toBe(true);
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);
-    expect(e.subject).toBe("Friday: 4 decisions, 2 new deals, Valerie's list");
+    expect(e.subject).toBe("Friday: 4 decisions, 2 new deals");
     // Rebuilt 21 Dec 2026: line 1 is the verdict, built from the same counts as the blocks; the calendar follows.
     expect(e.text.split("\n").slice(0, 2)).toEqual(["Good morning. Here is your Friday, October 23. 4 decisions for you.", "On your calendar: 10 am CT Call with Example Partners with A. Person."]);
     // The briefing headlines are not in the email any more: one link to the whole briefing.
@@ -697,13 +697,28 @@ describe("her real morning, read line by line (21 Dec 2026)", () => {
   const quiet = { diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: {} } as any;
   it("a failed card payment and an invitation are never someone waiting on her: one line each, and only people count as replies", () => {
     const e = buildDay({ ...quiet, carried: [carried(1, "Dana Example at Example Co answered Camille's email", "reply:pnp:1"), carried(2, "Example TV could not take a payment"), carried(3, "Example Cloud Inc. could not take a payment"), carried(4, "Go? A synthetic call", "invite:inv_syn:first")] }, NOW);
-    expect(e.text.split("\n")[0]).toContain("1 reply still waiting on you and 1 other thing to answer.");
-    expect(e.subject).toBe("Friday: 1 reply waiting on you");
-    expect(e.text).toContain("2 payments did not go through: Example TV, Example Cloud.");
+    expect(e.text.split("\n")[0]).toContain("1 reply still waiting on you, 1 other thing to answer and 2 payments that did not go through.");
+    expect(e.subject).toBe("Friday: 1 reply waiting on you, 2 payments to fix");
+    expect(e.text).toMatch(/2 payments did not go through(?:, the oldest \d+ days ago)?: Example TV, Example Cloud\./);
+    // One press clears both, with no sign-in: one link that names both items.
+    expect(e.text).toContain("Drop all 2: ");
+    expect(e.digest.drops.filter((d: any) => String(d.item_id).split(",").length === 2)).toHaveLength(1);
     expect(e.text).toContain("1 invitation to say yes or no to.");
     expect(e.text).not.toMatch(/payment[^\n]*they've waited/);
     expect(e.text.match(/Drop for good/g)).toHaveLength(1);
     expect(e.digest.still_yours).toHaveLength(4);
+  });
+  it("what its own check says is fine again leaves; a lapsing domain is named before other asks; an approval says it is a yes or no", () => {
+    const rows = [carried(1, "The Example Log", "approval:apr_1"), carried(2, "Cloudflare is heading past your $10 this month"), carried(3, "Renew example.com?"), carried(4, "example.org has expired"), carried(5, "Pick the cover")];
+    const morning = { risk: { section: "risk", at: new Date(NOW).toISOString(), decide: [], lines: [], settled: ["Cloudflare is heading past your $10 this month"] } };
+    const e = buildDay({ ...quiet, morning, carried: rows.slice(1), approvals: [] }, NOW);
+    expect(e.text).not.toContain("heading past");
+    expect(approvalAsk({ key: "approval:apr_1", title: "The Example Log", days: 3 }, [{ id: "apr_1", summary: "A Kindle book, drafted: \"The Example Log\"." }])).toBe("Yes or no: The Example Log (A Kindle book, drafted). Waiting 3 days.");
+    expect(approvalAsk({ key: "approval:apr_2", title: "The Example Log", days: 1 }, [])).toBe("Yes or no: The Example Log. Waiting 1 day.");
+    expect(e.text.indexOf("Renew example.com?")).toBeLessThan(e.text.indexOf("Pick the cover"));
+    expect(e.text.indexOf("example.org has expired")).toBeLessThan(e.text.indexOf("Pick the cover"));
+    // The control: with nothing settled, it is still hers.
+    expect(buildDay({ ...quiet, carried: rows, approvals: [] }, NOW).text).toContain("heading past");
   });
   it("a marked TEST is never hers to answer", () => {
     const morning = { lp: { section: "lp", at: new Date(NOW).toISOString(), decide: [{ key: "reply:pnp:t", title: "Boss OS TEST at Example answered an email", buttons: [] }] } };

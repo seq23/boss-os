@@ -38,3 +38,6 @@ export function planRisk(moved: Array<{ key: string; state: string; line: string
 };
 export function unreadKeys(states?: Record<string, string>, owners?: Record<string, string>, unreadBoxes?: Set<string>): string[];
 export function keepOwners(states?: Record<string, string>, previous?: Record<string, string>, now?: Record<string, string>): Record<string, string>;
+export function isLapsed(m: any): boolean;
+export function lapsedReadings(notices: any[]): any[];
+export function settledTitles(states?: Record<string, string>): string[];
