@@ -254,10 +254,15 @@ export function meets(metric, key, value, history, today) {
 /**
  * A reading that has not moved for `weeks` weekly readings in a row means the measuring broke.
  * A rolling-window count sitting at 0 is "nothing happened" — the floor judges that, so it is not
- * "stuck"; a snapshot or a non-zero count that never moves is.
+ * "stuck". Nor is a count of a handful: one sponsor signed in 60 days is one sponsor three weeks later too (21 Dec
+ * 2026: three such rows read "no number" and were hidden from judging). The floor judges both. A larger number, or a
+ * running total (`delta`), that never moves is.
  */
+const HANDFUL = 3;
 export function isStuck(metric, key, raw, history, weeks = 3) {
   if (raw == null || (!metric.delta && raw === 0)) return false;
+  // Counted live each time, so an unmoved handful is a true count. A saved report (repo-json) can freeze, so it is not.
+  if (!metric.delta && !metric.unit && metric.reader !== "repo-json" && Number.isInteger(raw) && raw > 0 && raw <= HANDFUL) return false;
   const last = (history ?? []).slice(-weeks);
   return last.length >= weeks && last.every((h) => h[`${key}Raw`] === raw);
 }
