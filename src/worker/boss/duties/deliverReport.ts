@@ -655,6 +655,9 @@ export async function deliverExecutiveReport(
     ...(applied.dashboard_built && applied.unavailable > 0
       ? [`${applied.unavailable} dashboard figure${applied.unavailable === 1 ? " was" : "s were"} not available from the feed and read${applied.unavailable === 1 ? "s" : ""} so.`]
       : []),
+    ...(applied.dashboard_built && applied.unreconciled.length > 0
+      ? [`Dashboard change left blank because it did not reconcile with its own prior close: ${applied.unreconciled.join("; ")}.`]
+      : []),
     ...(!applied.dashboard_built && status !== "failed" ? ["No live market snapshot reached this run; the dashboard is the run's own, cited figures."] : []),
     ...assessment.problems.filter((p) => !/is not in the report\.$/.test(p)),
   ];

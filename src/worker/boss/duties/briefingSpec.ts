@@ -181,6 +181,8 @@ export interface MarketQuote {
   error?: string;
   /** Closes for the last five sessions, oldest first, when the feed gave them. */
   closes?: number[];
+  /** The feed's own word for the session when it was opened: REGULAR, PRE, POST, CLOSED. Absent when it gave none. */
+  market_state?: string;
 }
 
 export interface MarketData {
@@ -986,6 +988,47 @@ const fmt = (n: number, kind: WatchlistEntry["kind"]): string => {
 };
 const pct = (n: number): string => `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}%`;
 
+/** A quote taken while its market was open is a live quote, never a close or a settle. The feed's own word first. */
+export function isLiveQuote(q: MarketQuote, entry: WatchlistEntry): boolean {
+  if (entry.kind === "yield" || entry.kind === "crypto") return false;
+  if (typeof q.market_state === "string" && q.market_state) return q.market_state.toUpperCase() === "REGULAR";
+  const asOf = q.as_of ? Date.parse(q.as_of) : NaN;
+  const fetched = Date.parse(q.fetched_at);
+  return Number.isFinite(asOf) && Number.isFinite(fetched) && fetched - asOf >= 0 && fetched - asOf <= 20 * 60_000;
+}
+
+/**
+ * The change column, recomputed from the quote's own value and its own prior close, never taken on trust
+ * (21 Dec 2026: a feed's printed change and its prior close can come from different days). A figure that does not
+ * reconcile is blank, with the reason, never a number that looks right. Yields move in basis points.
+ *   - no prior close: blank.
+ *   - the series' second-last close, when the last bar is this quote, must be the same prior close (within 0.1%).
+ *   - the feed's printed change, when it gave one, must match the recomputed one (0.05 points; 1 bp for a yield).
+ */
+export function reconciledChange(q: MarketQuote, entry: WatchlistEntry): { text: string; reason: string | null } {
+  const value = q.value;
+  const prior = q.previous_close;
+  if (value === null || !Number.isFinite(value)) return { text: "—", reason: null };
+  if (prior === null || !Number.isFinite(prior) || prior <= 0) return { text: "—", reason: "no prior close from the feed" };
+  const closes = Array.isArray(q.closes) ? q.closes.filter((c) => Number.isFinite(c)) : [];
+  if (closes.length >= 2 && Math.abs(closes[closes.length - 1]! - value) <= Math.abs(value) * 0.001) {
+    const seriesPrior = closes[closes.length - 2]!;
+    if (Math.abs(seriesPrior - prior) > Math.abs(prior) * 0.001) return { text: "—", reason: "its prior close and its own series disagree" };
+  }
+  if (entry.kind === "yield") {
+    const bp = Math.round((value - prior) * 100);
+    if (q.change_pct !== null && Number.isFinite(q.change_pct) && Math.abs(Math.round(q.change_pct * 100) - bp) > 1) {
+      return { text: "—", reason: "the printed change does not match its prior close" };
+    }
+    return { text: `${bp >= 0 ? "+" : "−"}${Math.abs(bp)} bp`, reason: null };
+  }
+  const pctChange = ((value - prior) / prior) * 100;
+  if (q.change_pct !== null && Number.isFinite(q.change_pct) && Math.abs(q.change_pct - pctChange) > 0.05) {
+    return { text: "—", reason: "the printed change does not match its prior close" };
+  }
+  return { text: pct(pctChange), reason: null };
+}
+
 /**
  * The Markets & Capital Dashboard, from MARKETS.json.
  *
@@ -1002,11 +1045,14 @@ export function dashboardFromMarketData(market: MarketData, now: number): {
   sources: { name: string; url: string; read_at: string }[];
   unavailable: number;
   session_label: string;
+  /** Rows whose change was blanked because it did not reconcile with the quote's own prior close. */
+  unreconciled: string[];
 } {
   const rows: string[][] = [];
   const sources: { name: string; url: string; read_at: string }[] = [];
   const seen = new Set<string>();
   let unavailable = 0;
+  const reconcileMisses: string[] = [];
 
   const asOfDates = market.quotes.map((q) => (q.as_of ? Date.parse(q.as_of) : NaN)).filter((t) => Number.isFinite(t));
   const newest = asOfDates.length ? Math.max(...asOfDates) : NaN;
@@ -1022,11 +1068,16 @@ export function dashboardFromMarketData(market: MarketData, now: number): {
       continue;
     }
     const asOf = q.as_of ? dateTimeFormat("en-US", { timeZone: OWNER_TIMEZONE, month: "short", day: "numeric" }).format(new Date(Date.parse(q.as_of))) : "";
+    const live = isLiveQuote(q, entry);
+    const change = reconciledChange(q, entry);
+    if (change.reason) reconcileMisses.push(`${entry.label}: ${change.reason}`);
     rows.push([
       entry.label,
       fmt(q.value, entry.kind),
-      q.change_pct === null ? "—" : pct(q.change_pct),
-      `${entry.session_note}${asOf ? `, ${asOf}` : ""}`,
+      change.text,
+      live
+        ? `live quote at ${ctClock(Date.parse(q.as_of ?? q.fetched_at))} CT, not a close`
+        : `${entry.session_note}${asOf ? `, ${asOf}` : ""}`,
     ]);
     if (!seen.has(q.source_url)) {
       seen.add(q.source_url);
@@ -1039,6 +1090,7 @@ export function dashboardFromMarketData(market: MarketData, now: number): {
     sources,
     unavailable,
     session_label: sessionLabel,
+    unreconciled: reconcileMisses,
   };
 }
 
@@ -1105,9 +1157,9 @@ export function applyMarketData(
   sources: unknown[],
   market: MarketData | null | undefined,
   now: number,
-): { sections: Record<string, unknown>[]; sources: unknown[]; unavailable: number; dashboard_built: boolean } {
+): { sections: Record<string, unknown>[]; sources: unknown[]; unavailable: number; unreconciled: string[]; dashboard_built: boolean } {
   if (!market || !Array.isArray(market.quotes) || market.quotes.length === 0) {
-    return { sections, sources, unavailable: 0, dashboard_built: false };
+    return { sections, sources, unavailable: 0, unreconciled: [], dashboard_built: false };
   }
   const built = dashboardFromMarketData(market, now);
   const nextSources = [...sources];
@@ -1145,7 +1197,7 @@ export function applyMarketData(
     sec.spacex_public = status.public;
   }
 
-  return { sections: out, sources: nextSources, unavailable: built.unavailable, dashboard_built: true };
+  return { sections: out, sources: nextSources, unavailable: built.unavailable, unreconciled: built.unreconciled, dashboard_built: true };
 }
 
 /** Which of the dashboard's source entries is SPCX's, in the order `dashboardFromMarketData` emits them. */

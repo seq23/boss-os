@@ -107,7 +107,7 @@ const MARKET = {
 const FULL_MARKET = {
   fetched_at: "2026-09-19T11:05:30Z",
   quotes: MARKET_WATCHLIST.map((w, i) => ({
-    symbol: w.symbol, label: w.label, kind: w.kind, value: 100 + i, change_pct: 0.1 * i, previous_close: 99 + i,
+    symbol: w.symbol, label: w.label, kind: w.kind, value: 100 + i, change_pct: w.kind === "yield" ? 1 : Number((100 / (99 + i)).toFixed(3)), previous_close: 99 + i,
     as_of: "2026-09-18T21:00:00Z", session_note: w.session_note,
     source_url: `https://feed.example/${encodeURIComponent(w.symbol)}`, fetched_at: "2026-09-19T11:05:30Z",
   })),
@@ -951,7 +951,13 @@ describe("the 19 September live run, delivered", () => {
     const shortfalls: string[] = JSON.parse(stored.shortfalls);
     expect(shortfalls.some((s) => /bare homepage/.test(s))).toBe(true);
     expect(shortfalls.some((s) => /after the run finished/.test(s))).toBe(true);
-    expect(shortfalls.filter((s) => !/bare homepage|after the run finished|2 sections the specification asks for are not here|2 things could not be verified/.test(s))).toEqual([]);
+    expect(shortfalls.filter((s) => !/bare homepage|after the run finished|2 sections the specification asks for are not here|2 things could not be verified|^Dashboard change left blank/.test(s))).toEqual([]);
+    // The real capture's Brent and WTI printed changes (-0.64%, -1.18%) were not their own prior close's (-5.3%, -5.7%):
+    // the table blanks exactly those two, and says so.
+    expect(shortfalls.find((s) => /^Dashboard change left blank/.test(s))).toMatch(/Brent crude.*WTI crude/);
+    const rows = JSON.parse(stored.sections).find((x: any) => x.key === "markets_dashboard").table.rows;
+    expect(rows.find((r: string[]) => r[0] === "Brent crude")[2]).toBe("—");
+    expect(rows.find((r: string[]) => r[0] === "S&P 500")[2]).not.toBe("—");
     expect(stored.status).toBe("complete");
     expect(JSON.parse(stored.floor).pass).toBe(true);
     expect(JSON.parse(stored.consulted).filter((c: any) => c.kind === "market_feed")).toHaveLength(liveMarkets.consulted.length);

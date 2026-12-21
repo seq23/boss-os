@@ -85,11 +85,13 @@ export function quoteFromYahoo(entry, url, body, fetchedAt) {
   const closes = Array.isArray(result?.indicators?.quote?.[0]?.close)
     ? result.indicators.quote[0].close.filter((c) => typeof c === "number")
     : [];
-  // The prior session's close is the second-last close when the last one is today's; Yahoo also
-  // names it on the meta on most symbols. Prefer the meta, fall back to the series.
-  const prev = typeof meta.previousClose === "number"
-    ? meta.previousClose
-    : closes.length >= 2 ? closes[closes.length - 2] : null;
+  // The prior session's close is the series' second-last close when its last bar is this quote (open or closed
+  // market alike). Yahoo's meta.previousClose can be the close from before the five-day range began, so it is only
+  // the fallback; the Worker recomputes the change from this figure and blanks a row that does not reconcile.
+  const lastIsQuote = closes.length >= 2 && Math.abs(closes[closes.length - 1] - meta.regularMarketPrice) <= Math.abs(meta.regularMarketPrice) * 0.001;
+  const prev = lastIsQuote
+    ? closes[closes.length - 2]
+    : typeof meta.previousClose === "number" ? meta.previousClose : null;
   const change = typeof meta.regularMarketChangePercent === "number"
     ? meta.regularMarketChangePercent
     : prev ? ((meta.regularMarketPrice - prev) / prev) * 100 : null;
@@ -100,6 +102,7 @@ export function quoteFromYahoo(entry, url, body, fetchedAt) {
     previous_close: prev,
     as_of: typeof meta.regularMarketTime === "number" ? new Date(meta.regularMarketTime * 1000).toISOString() : null,
     closes,
+    market_state: typeof meta.marketState === "string" ? meta.marketState : undefined,
   };
 }
 
