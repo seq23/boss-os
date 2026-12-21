@@ -16,7 +16,9 @@ const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "u
 describe("one address per teammate's page (item 4, main's shape)", () => {
   it("is /?tab=team&agent=<id>, and ☰ More's faces push it", () => {
     expect(agentHref("emp_growth")).toBe("?tab=team&agent=emp_growth");
-    expect(tabHref("today")).toBe("/");
+    // World is the first screen (her words 21 Dec 2026), so it is "/" and Today carries its tab.
+    expect(tabHref("world")).toBe("/");
+    expect(tabHref("today")).toBe("?tab=today");
     expect(tabHref("growth")).toBe("?tab=growth");
     expect(read("src/client/boss/App.tsx")).toMatch(/<TeamFaces onOpen=\{\(id\) => \{ close\(\); setSettingsOpen\(false\); go\(agentHref\(id\)\); \}\} \/>/);
   });
@@ -112,7 +114,7 @@ describe("Team cards are picture cards (item 7)", () => {
 });
 
 describe("☰ More (item 11 and the recommendation)", () => {
-  const all: TabId[] = ["today", "inbox", "capital", "spirit", "team", "agents", "brains", "repos", "domains", "sites", "accounts", "aikeys", "emails", "social", "schedule", "where", "scorecard", "growth", "loops", "decided", "updates", "validators", "memory", "trading", "vault", "systems", "succession"];
+  const all: TabId[] = ["world", "today", "inbox", "capital", "spirit", "team", "agents", "brains", "repos", "domains", "sites", "accounts", "aikeys", "emails", "social", "schedule", "where", "scorecard", "growth", "loops", "decided", "updates", "validators", "memory", "trading", "vault", "systems", "succession"];
   it("four groups, Growth then Team first, Memory and Trading in Systems, every tab reachable once", () => {
     expect(MORE_GROUPS.map((g) => g.label)).toEqual(["People & growth", "Maps", "Health", "Rarely"]);
     expect(MORE_GROUPS[0]!.tabs.slice(0, 2)).toEqual(["growth", "team"]);

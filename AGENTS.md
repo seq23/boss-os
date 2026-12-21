@@ -90,6 +90,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `maps/` → The maps · `business-map.json`, `map-gate.mjs` → The business map
 - `schedule/`, launchd installers, `plist-central.mjs` → The Schedule · `validators/` → The validator matrix
 - `scorecard/` → The Scorecard · `openLoops/` → Open Loops · `decisions/` → Decided for you
+- `world/` (shared, worker), `pages/World.tsx` → World
 - `invitations/` (shared, worker) → Invitations
 - `lp/` (shared, worker) → Deals · `settings/ownerAddresses.mjs` → Emails to her · `growth/roster.mjs` → Brains
 - `spryWeekly/`, `repos/categories.mjs` → The Schedule
