@@ -912,7 +912,7 @@ export function winsFrom({ lpRows = [], prospects = null, deals = 0, now = Date.
  */
 export function gateLine({ gratitude = null, action = null, done = false }) {
   if (done) return null;
-  const steps = [gratitude ? `say aloud: “${gratitude.replace(/^“|”$/g, "")}”` : "say one thing you are grateful for, aloud", "three slow breaths", `name today's one action: ${action ?? "the first decision below"}`];
+  const steps = [gratitude ? `say aloud: “${gratitude.replace(/^“|”$/g, "")}”` : "say one thing you are grateful for, aloud", "three slow breaths", `name today's one action: ${action ?? "the one thing that matters most today"}`];
   return `Before you get up: ${steps.map((s, i) => `${i + 1}. ${s}`).join(" ")}. Then reply "gate done" and your morning gate is ticked.`;
 }
 
@@ -1339,13 +1339,8 @@ export function buildDay(data, now = Date.now()) {
   const foundItems = found.filter((f) => !f.counts && !/^Still looking:/.test(f.text)).map((f) => ({ text: f.text, links: [{ label: "See it", url: f.screen }] }));
   const foundShown = (max) => foundItems.slice(0, max);
 
-  // 3. Briefing: three one-line headlines, and "Read the full briefing →" to its screen. The whole briefing is never
-  // in the email (owner, 24 Oct 2026: "never risk the size limit"); `briefingFull` is its screen's shape.
+  // 3. Briefing: its one "for you" line opens the email and its link closes it; the headlines are on its page (21 Dec 2026).
   const raw = briefingRaw(data.briefing, today);
-  const src = briefingSourceUrl(data.briefing);
-  const below = raw ? briefingBelowLine(data.briefing) : null;
-  // Every headline has its one-tap "Drop for good" (item 19, 18 Nov 2026); a dropped one never comes back.
-  const briefTop = raw ? [...(below ? [below] : []), ...raw.map((l) => ({ l, id: idFor("brief", headline(l)) })).filter(({ id }) => !isGone(id)).map(({ l, id }) => ({ runs: proseRuns(headline(l), src), links: [dropLink(id, headline(l))] }))] : null;
 
   /*
    * 4. Done for you (owner, 26 Oct 2026: "no need to repeat ever and do not use a lot of space"): each
@@ -1525,13 +1520,12 @@ export function buildDay(data, now = Date.now()) {
   // not run is counted on the Systems line and is never "all clear". Structural keys and prefixes decide, not meaning.
   const opLines = (m.operations?.lines ?? []).map((l) => String(typeof l === "string" ? l : l?.text ?? ""));
   const outcomeNow = latestOutcomeLines(m.notices?.lines ?? []);
-  const lateBriefing = briefTop ? null : briefingLateLine(data.briefing, now, data.ownerTz);
+  const lateBriefing = raw ? null : briefingLateLine(data.briefing, now, data.ownerTz);
   const faultTexts = [
     ...(data.stallBanners ?? []).filter((b) => !b.unchecked).map((b) => b.title),
     ...outcomeNow.filter(isNotWorking).map((l) => l.text),
     ...opLines.filter((l) => /^NOT WORKING:/.test(l)),
     ...redLines.map((l) => l.text),
-    ...(lateBriefing ? [lateBriefing] : []),
   ];
   const uncheckedCount = (data.stallBanners ?? []).filter((b) => b.unchecked).length + outcomeNow.filter(isUnchecked).length + opLines.filter((l) => /^COULDN'T CHECK:/.test(l)).length + (data.missedDays === null ? 1 : 0);
   const weeklyLines = (m.weekly?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l })).filter((l) => String(l.text ?? "").trim());
@@ -1566,7 +1560,7 @@ export function buildDay(data, now = Date.now()) {
       ...(foundGrid.length || foundItems.length ? [{ title: "Monique found", rows: foundGrid.length ? { columns: [{ key: "company", label: "Company" }, { key: "trade", label: "Seller → buyer" }, { key: "fit", label: "Fit" }], data: foundGrid } : null, items: foundShown(foundMax), link: m.monique_found?.link ?? { label: "See every match", url: `${ORIGIN}/?tab=capital&view=matches` }, empty: null }] : []),
       ...(prospects ? [prospects] : []),
       ...(doneShown.length ? [{ title: "Moving without you", tone: "done", items: doneShown, empty: null }] : []),
-      { title: "Systems", items: [{ text: sysBlock.line }, ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : [])], empty: null },
+      { title: "Systems", items: [...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : [])], empty: null },
       ...(monday && weeklyLines.length ? [{ title: "Your week", items: weeklyLines, empty: null }] : []),
       ...(gridRepos ? [gridRepos] : []),
       ...(openLoopsSection ? [openLoopsSection] : []),
@@ -1584,7 +1578,7 @@ export function buildDay(data, now = Date.now()) {
       // (main), never a line here; Valerie still gets her own copy at 7 am.
       ...(val?.length ? [{ title: "Porch & Party: To do for Valerie", note: `From the Porch & Party site at ${timeOf(now, data.ownerTz)}. Valerie gets her own copy at 7 am CT.`, boxed: true, items: val, empty: null }] : []),
     ],
-    footerLinks: [{ label: "Open your day ›", url: ORIGIN }, ...(briefTopReady ? [{ label: "Read the full briefing →", url: BRIEFING_URL }] : [])],
+    footerLinks: [{ label: "Open your day ›", url: ORIGIN }, ...(briefTopReady ? [{ label: "Read the full briefing →", url: BRIEFING_URL }] : data.briefing ? [{ label: "Read the last briefing →", url: BRIEFING_URL }] : [])],
     footer: 'Reply to change anything, for example "move the intro to Monday".',
     postscript: ps,
     refs: [`yd_${today.replace(/-/g, "")}`],
