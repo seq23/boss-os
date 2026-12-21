@@ -102,7 +102,8 @@ describe("a route that fails the same kind of job twice in a row stops getting i
     await handleTask(env as any, { taskId: after, lane: "ops" });
     const runs = await runsOn(after);
     expect(runs.map((r) => r.backend_id)).toEqual(["bk_claude_code"]);
-    expect(JSON.parse(runs[0].requested).backend_ladder).toEqual(["bk_claude_code"]);
+    // Demoted means last, never gone: Codex stays the backup when Claude runs out (21 Dec 2026).
+    expect(JSON.parse(runs[0].requested).backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
     const step = await row<any>(`SELECT detail FROM task_events WHERE task_id = ? AND event = 'ladder_step'`, after);
     expect(step!.detail).toMatch(/ROUTE_DEMOTED/);
 

@@ -148,6 +148,26 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     expect(calls, "the walk went to the cloud while Codex's seat was available").toBe(0);
   });
 
+  // 21 Dec 2026, measured: two thin Codex drafts on 12 Dec demoted Codex for a week; the ladder became Claude alone,
+  // Claude ran out of usage on 14 Dec and the briefing waited four days with Codex idle beside it.
+  it("Codex demoted by two failed hard runs and Claude out: the briefing is still parked for Codex, never left waiting on Claude alone", async () => {
+    for (const ago of [3, 2]) {
+      await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?, NULL, 'bk_codex', ?, ?, ?, 'failed')`)
+        .bind(uid("brn"), JSON.stringify({ job_class: "hard" }), NOW - ago * 3600_000 - 1000, NOW - ago * 3600_000).run();
+    }
+    await seatCapped("bk_claude_code");
+    const { taskId } = await briefingTask();
+    restore = stubFetch(() => completionResponse("should not be called"));
+    await handleTask(env as any, { taskId, lane: "ops" });
+
+    const parked = await all<any>(`SELECT backend_id, requested FROM backend_runs WHERE task_id = ? AND status = 'running'`, taskId);
+    expect(parked.map((r) => r.backend_id), "Codex was not tried").toEqual(["bk_codex"]);
+    expect(JSON.parse(parked[0]!.requested).backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
+    const stops = await all<any>(`SELECT 1 FROM task_events WHERE task_id = ? AND event IN ('named_stop','usage_limit_wait')`, taskId);
+    expect(stops, "the briefing waited instead of walking to Codex").toHaveLength(0);
+    await env.DB.prepare(`DELETE FROM backend_runs WHERE task_id IS NULL AND backend_id = 'bk_codex'`).run();
+  });
+
   it("both seats free: the briefing's FIRST route is Claude's seat, on Claude's model, with no privacy refusal (owner, 13 Nov 2026)", async () => {
     const { taskId } = await briefingTask();
     await handleTask(env as any, { taskId, lane: "ops" });
