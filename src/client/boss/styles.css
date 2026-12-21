@@ -702,7 +702,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   left: var(--rail); right: 0; bottom: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr)); /* World first, 21 Dec 2026: six in one row, at 320 px too */
   /*
    * Translucent, so content visibly passes BENEATH the nav rather than terminating at it. Paired
    * with the scrim above, the page reads as continuing under the bar - which is what it does -
@@ -839,6 +839,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   text-transform: uppercase;
   color: var(--muted);
 }
+@media (max-width: 430px) { .tab { letter-spacing: 0.02em; padding-left: 1px; padding-right: 1px; } }
 .tab[aria-current="page"] { color: var(--lane); }
 .tab svg { width: 19px; height: 19px; }
 .tab-badge {
@@ -2218,8 +2219,9 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .world-line { margin: 6px 0; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
 .world-src { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .world .link-btn { min-height: 44px; }
-.world-off { display: flex; gap: 12px; padding: 12px; margin-bottom: 12px; background: var(--card-2); border-left: 4px solid var(--reject); }
-.world-off > div { min-width: 0; }
+.world-off { padding: 12px; margin-bottom: 12px; background: var(--card-2); border-left: 4px solid var(--reject); }
+.world-off-head { display: flex; gap: 12px; align-items: center; }
+.world-off-head p { margin: 0; min-width: 0; }
 .world-off img { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; flex: none; filter: grayscale(1); }
 .world-who { list-style: none; margin: 8px 0; padding: 0; }
 .world-who li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
@@ -2229,7 +2231,8 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .world-office[data-status="off"] img { filter: grayscale(1); }
 .world-office-name { font-weight: 700; font-size: 15px; }
 .world-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
-.world-tile { margin: 0; }
+.world-tile { margin: 0; padding: 10px 14px; }
+.world-tile p { margin: 2px 0; }
 .world-quiet { margin: 12px 0; color: var(--muted); }
 .world-quiet summary { cursor: pointer; padding: 10px 0; }
 .office-strip { margin: 8px 0 0; }

@@ -27,6 +27,8 @@ export const healthOf = (seat: { status?: string; here?: boolean; color?: string
     : HEALTH[seat.color ?? ""] ?? { word: "Not read", cls: "state-quiet" };
 
 const SHOWN = 4;
+/** A business by its name: the map's bracketed note is for the map. */
+const short = (label: string) => String(label).replace(/\s*\(.*\)\s*$/, "");
 
 export function World({ onTab }: { onTab: (t: TabId) => void }) {
   const [w, setW] = useState<any>(null);
@@ -61,11 +63,13 @@ export function World({ onTab }: { onTab: (t: TabId) => void }) {
         <h2 id="world-stopped-h" className="world-h">Not moving, and why</h2>
         {w.offs.map((o: any) => (
           <div className="world-off" key={o.id} data-testid="world-off">
-            <img src={`/employees-boss/${o.name.toLowerCase()}.jpg`} alt="" onError={(ev) => { ev.currentTarget.style.visibility = "hidden"; }} />
-            <div>
+            <div className="world-off-head">
+              <img src={`/employees-boss/${o.name.toLowerCase()}.jpg`} alt="" onError={(ev) => { ev.currentTarget.style.visibility = "hidden"; }} />
               <p className="row-title"><span className="state-bad">Off</span> · {o.name}, {o.role}</p>
-              <p className="row-sub">{o.trigger ? `Waiting for you: ${o.trigger}` : "Waiting for you to switch it on."}</p>
-              {o.waits.length > 0 && <p className="world-line"><strong>Waits because of it:</strong> {o.waits.map((b: any) => b.label).join(", ")}{o.duties ? ` (${o.duties} ${o.duties === 1 ? "duty" : "duties"})` : ""}</p>}
+            </div>
+            <div>
+              <p className="world-line">Waiting for you to switch {o.name} on, the day you pick.</p>
+              {o.waits.length > 0 && <p className="world-line"><strong>Waits because of it:</strong> {o.waits.map((b: any) => short(b.label)).join(", ")}{o.duties ? ` (${o.duties} ${o.duties === 1 ? "duty" : "duties"})` : ""}</p>}
               <p className="world-line"><strong>Runs anyway:</strong> {o.runs_anyway ? `${o.runs_anyway.ok} job runs finished in the last 24 hours${o.runs_anyway.who.length ? `, by ${o.runs_anyway.who.join(", ")}` : ""}` : "not read"}</p>
               <button className="btn btn-small" onClick={() => go(agentHref(o.id))}>Open {o.name}&apos;s office ›</button>
             </div>
@@ -110,7 +114,7 @@ export function World({ onTab }: { onTab: (t: TabId) => void }) {
             );
           })}
         </div>
-        {away.length > 0 && <p className="row-sub">{away.map((s: any) => s.name).join(" and ")} {away.length === 1 ? "works" : "work"} in West Peek OS, not here.</p>}
+        {away.length > 0 && <p className="row-sub">{away.map((s: any) => s.name).join(", ").replace(/, ([^,]*)$/, " and $1")} {away.length === 1 ? "works" : "work"} in West Peek OS, not here.</p>}
       </section>
 
       <section data-testid="world-businesses" aria-labelledby="world-businesses-h">
@@ -118,7 +122,7 @@ export function World({ onTab }: { onTab: (t: TabId) => void }) {
         <div className="world-tiles">
           {live.map((t: any) => (
             <div className="panel world-tile" key={t.key}>
-              <p className="row-title">{t.label}</p>
+              <p className="row-title">{short(t.label)}</p>
               <p className="row-sub"><span className="state-good">Live</span>{t.lead ? ` · ${t.lead} leads it` : ""}</p>
               <p className="world-line">{t.line}</p>
             </div>

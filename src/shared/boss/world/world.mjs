@@ -114,7 +114,7 @@ export function buildWorld({ now, today, runs, seats, growth, health, last_here,
 
   const stopped = [];
   const offs = offSeats(seatRows, map, r, okData(owned), now);
-  for (const o of offs) stopped.push({ kind: "off", who: o.name, title: `${o.name} is off`, why: o.trigger ? `Waiting for you: ${o.trigger}` : "Waiting for you to switch it on", unblocks: "you", source: src.seats });
+  for (const o of offs) stopped.push({ kind: "off", who: o.name, title: `${o.name} is off`, why: `Waiting for you to switch ${o.name} on`, unblocks: "you", source: src.seats });
   if (r) for (const f of r.failed_duties ?? []) {
     const owner = nameOf(f.employee_id);
     const ownerOff = (seatRows ?? []).find((s) => s.id === f.employee_id)?.status === "off";

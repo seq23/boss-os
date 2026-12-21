@@ -147,6 +147,6 @@ export async function readOffice(env: Env, id: string, now = Date.now()) {
     doing_now: doing === null ? { state: "not read", reason: tasks.ok ? "" : tasks.reason, items: [] } : { state: "read", items: doing },
     last_results: t === null && !runs.ok ? { state: "not read", reason: !tasks.ok ? tasks.reason : "", items: [] } : { state: "read", items: results },
     blocked: !tasks.ok && !duties.ok ? { state: "not read", reason: !tasks.ok ? tasks.reason : "", items: [] } : { state: "read", items: blocked },
-    can_change: seat?.status === "off" ? [`Switch ${seat.name} on: ${(BUSINESS_MAP as any).agents?.find((a: any) => String(a.name).toLowerCase() === String(seat.name).toLowerCase())?.trigger ?? "on the business map"}`] : [],
+    can_change: seat?.status === "off" ? [`Switch ${seat.name} on, the day you pick.`] : [],
   };
 }
