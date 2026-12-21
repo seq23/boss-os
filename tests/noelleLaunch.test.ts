@@ -11,7 +11,7 @@ import { runLaunch } from "../scripts/ops/noelle-weekly.mjs";
 // @ts-expect-error plain JS module
 import { readPinterest, readYouTube, missingKeys, window28 } from "../scripts/ops/lib/growth-numbers.mjs";
 // @ts-expect-error plain JS module
-import { run as postRun, choose, runGates, checkGates, playbookFrom, littleText } from "../scripts/ops/noelle-linkedin.mjs";
+import { run as postRun, choose, mapRow, runGates, checkGates, playbookFrom, littleText } from "../scripts/ops/noelle-linkedin.mjs";
 // @ts-expect-error plain JS module
 import { decide } from "../scripts/ops/noelle-reply-check.mjs";
 // @ts-expect-error plain JS module
@@ -126,9 +126,39 @@ describe("the alias LinkedIn poster: real gates, her switch, never twice", () =>
     expect(seen[0].playbook).toContain("two a week");
     expect(seen[0].buyer).toMatch(/owner or ops lead/);
     expect(r.out).toMatch(/posted 0, held 1/); expect(r.lines.join()).toMatch(/unprovable claim/);
-    // the same words are not read again; changed words are
-    expect(choose({ posts: [good] }, saved).held[0].why).toMatch(/unprovable claim/);
-    expect(choose({ posts: [{ ...good, text: `${good.text} Edited.` }] }, saved).ready).toHaveLength(1);
+    const gates = () => { seen.push("read"); return PASS; };
+    const cached = await postRun(base({ ledger: saved, gates, live: false }));
+    expect(cached.lines.join()).toMatch(/unprovable claim/);
+    expect(seen).toHaveLength(1);
+    const edited = await postRun(base({ bank: { posts: [{ ...good, text: `${good.text} Edited.` }] }, ledger: saved, gates, live: false }));
+    expect(edited.out).toMatch(/dry run/);
+    expect(seen).toHaveLength(2);
+  });
+  it("rechecks a cached hold when the live playbook or buyer changes", async () => {
+    let ledger: any;
+    let reads = 0;
+    const gates = () => {
+      reads += 1;
+      return { verdict: "HELD", why: "the current rules hold this post" };
+    };
+    const first = await postRun(base({ gates, saveLedger: (value: any) => { ledger = value; } }));
+    expect(first.out).toBe("OUTPUT: posted 0, held 1, waiting 0");
+    expect((await postRun(base({ ledger, gates }))).out).toBe(first.out);
+    expect(reads).toBe(1);
+
+    await postRun(base({ ledger, gates, brain: async () => md.replace("two a week", "one a week") }));
+    expect(reads).toBe(2);
+
+    const changedMap = structuredClone(map);
+    const row = mapRow(changedMap, good.business);
+    row.offers[0].buyer = "a different buyer";
+    await postRun(base({ ledger, gates, map: changedMap }));
+    expect(reads).toBe(3);
+
+    row.status = "paused";
+    const paused = await postRun(base({ ledger, gates, map: changedMap }));
+    expect(paused.lines.join()).toContain("is paused on the business map");
+    expect(reads).toBe(3);
   });
   it("gates that error, say nothing or cannot read the live brain hold the post and end in a named stop, not remembered", async () => {
     for (const over of [{ gates: () => null }, { gates: () => { throw new Error("down"); } }, { gates: () => ({ verdict: "UNKNOWN", why: "no answer" }) }, { brain: async () => null }, { brain: async () => { throw new Error("down"); } }, { brain: async () => "## Voice\nonly" }]) {
