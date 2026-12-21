@@ -7,6 +7,8 @@ import { effectiveNextDue } from "./clock";
 import { admitTask } from "../tasks/admit";
 import { BRIEFING_PROMPT_VERSION, composeBriefingPrompt, ctDayLabel } from "./briefingSpec";
 import { briefingAttemptsToday, readTodaysDraft } from "./briefingDraft";
+import { composeWeeklyPrompt, mondayOnOrBefore, WEEKLY_PROMPT_VERSION, FIRST_ISSUE_NO } from "./weeklyBriefing";
+import { dayIdInZone } from "@shared/boss/timezone";
 import { BRIEFING_CLASSIFICATION, BRIEFING_LADDER_IDS, BRIEFING_CLOUD_FALLBACK, modelBySeat } from "./briefingLadder";
 import { runWorkerReader } from "../health/readers";
 import { deliveryRules } from "./floors";
@@ -26,6 +28,16 @@ import { isIntakeKind } from "../../../shared/boss/governance";
  * one row. Whatever the work costs is charged where the work happens, under the spend lever, not
  * inside a maintenance run that has no envelope of its own.
  */
+
+/** The number of the issue for `forDay`: its own row's when a retry, else one past the newest stored (004 is the first Boss OS wrote). A failed read is the next number, never a restart at 004. */
+export async function weeklyIssueNo(env: Env, forDay: string): Promise<number> {
+  try {
+    const own = await env.DB.prepare(`SELECT issue_no FROM weekly_briefings WHERE for_day = ?`).bind(forDay).first<{ issue_no: number }>();
+    if (own) return Number(own.issue_no);
+    const top = await env.DB.prepare(`SELECT MAX(issue_no) AS n FROM weekly_briefings`).first<{ n: number | null }>();
+    return Math.max(Number(top?.n ?? FIRST_ISSUE_NO - 1), FIRST_ISSUE_NO - 1) + 1;
+  } catch { return FIRST_ISSUE_NO; }
+}
 
 export interface DutyRow {
   id: string;
@@ -279,6 +291,24 @@ export async function materialiseDueDuties(
         };
       }
       /*
+       * THE WEEKLY IS COMPOSED THE SAME WAY (21 Dec 2026): same ladder, same three steps, its own words from weeklyBriefing.ts.
+       * `briefing_steps: "weekly"` makes the claim build the weekly's reader file, last issue and twelve questions. The issue
+       * number is the next one after the newest stored (the first Boss OS wrote is 004); a retry of the same Monday reuses it.
+       */
+      if (input.spec_module === "executive_briefing_weekly") {
+        const requested = typeof input.requested === "object" && input.requested ? { ...(input.requested as Record<string, unknown>) } : {};
+        const forDay = mondayOnOrBefore(dayIdInZone(now));
+        input = {
+          ...input,
+          prompt: composeWeeklyPrompt({ forDay, issueNo: await weeklyIssueNo(env, forDay) }),
+          prompt_version: WEEKLY_PROMPT_VERSION,
+          backend_id: BRIEFING_LADDER_IDS[0],
+          backend_ladder: BRIEFING_LADDER_IDS,
+          cloud_fallback: BRIEFING_CLOUD_FALLBACK,
+          requested: { ...requested, briefing_steps: "weekly", model_by_backend: modelBySeat(await briefingAttemptsToday(env, now, "weekly_briefings")) },
+        };
+      }
+      /*
        * HER INSTRUCTIONS WIN (Builder U, 23 Oct 2026). An edit saved on the employee page replaces the
        * repository's prompt for this run; with none, the repo prompt above stands. The version is
        * stamped so a run can be traced to the words it was given.
@@ -300,7 +330,7 @@ export async function materialiseDueDuties(
       // The run is told how its delivery is checked (floors.ts), whichever prompt it carries.
       const rules = deliveryRules(input.delivers);
       if (rules && typeof input.prompt === "string" && input.prompt.trim()) input = { ...input, prompt: `${input.prompt}\n\n${rules}` };
-      const briefing = input.spec_module === "executive_briefing";
+      const briefing = input.spec_module === "executive_briefing" || input.spec_module === "executive_briefing_weekly";
       // WHO STARTED IT rides on the task (noticeGate.mjs startedBySystem): a duty's own run is never
       // work she asked for, so its waits and stops are the team's, not her email (13 Nov 2026).
       input = { ...input, duty_id: duty.id, ...(freeBriefing ? { briefing_free_lane: true } : {}) };

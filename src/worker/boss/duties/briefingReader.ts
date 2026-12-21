@@ -7,6 +7,11 @@ import {
   GRADE_QUESTION_COUNT, composeGraderPrompt, composePersonalPrompt, composeRepairPrompt,
 } from "./briefingGrade";
 import { sectionKeyOf } from "../today/briefing";
+import { dealGrid } from "../capital/grid";
+import { ageDays, ageWords, STALE_DAYS } from "@shared/boss/deals/match.mjs";
+import {
+  composeWeeklyPersonalPrompt, WEEKLY_QUESTIONS, WEEKLY_QUESTION_COUNT, FIRST_ISSUE_NO, mondayOnOrBefore,
+} from "./weeklyBriefing";
 
 /**
  * THE READER FILE AND THE LAST ISSUE FOR STEP 2 (21 Dec 2026, panel must-fix 1, 3 and 4).
@@ -68,6 +73,51 @@ export function businessMapLines(): string {
     .join("\n");
 }
 
+/** A grid whose newest row is older than this is said to be old: mail reading may be paused. */
+export const GRID_OLD_DAYS = 7;
+
+/**
+ * THE DEAL GRID, READ-ONLY, FOR THE WEEKLY'S READER FILE (her 21 Dec 2026 words allow positions, sizes and counterparties
+ * in the "for you" part). Company, side, size and price as written, and each order's age with a stale flag. The sender
+ * (from_text) and the rainmaker are LEFT OUT: the weekly never needs who sent an order. A failed read says so; it never
+ * reads as an empty grid. Goes to the Claude seat and Codex only, in memory, like the rest of the reader file.
+ */
+export async function gridBlock(env: Env, now: number): Promise<string> {
+  let g: Awaited<ReturnType<typeof dealGrid>>;
+  try { g = await dealGrid(env, now); } catch { return "## Deal grid\nThe deal grid could not be read this run. Say so in one line; never treat it as empty.\n"; }
+  const lines = ["## Deal grid (read-only; orders are shown with their age; nothing here is to be contacted about)"];
+  if (!g.updated_at) lines.push("The grid holds no rows and no update time: mail reading may be paused. Say so in one line.");
+  else {
+    const old = Math.floor((now - g.updated_at) / 86_400_000);
+    lines.push(old > GRID_OLD_DAYS ? `The grid was last updated ${old} days ago: mail reading may be paused. Treat no order as live.` : `The grid was last updated ${old === 0 ? "today" : `${old} day(s) ago`}.`);
+  }
+  for (const r of g.rows) {
+    const d = ageDays(r.received_on, now);
+    const stale = d !== null && d > STALE_DAYS ? " MAY BE STALE: check it is still live" : "";
+    lines.push(`- ${text(r.company, 80)} | ${text(r.side, 10)} | ${text(r.size_text, 40) || "size not stated"} | ${text(r.price_text, 60) || "price not stated"} | received ${ageWords(r.received_on, now)}${stale}`);
+  }
+  if (g.rows.length === 0 && g.updated_at) lines.push("No open orders on the grid.");
+  return `${lines.join("\n")}\n`;
+}
+
+/** The last WEEKLY issue as plain notes (its ranked priorities, what it was watching, what it could not verify). Never its "for you" parts. */
+export async function lastWeeklyNotes(env: Env, forDay: string): Promise<string> {
+  let row: { for_day: string; issue_no: number; sections: string | null; gaps: string | null; summary: string | null } | null = null;
+  try {
+    row = await env.DB.prepare(`SELECT for_day, issue_no, sections, gaps, summary FROM weekly_briefings WHERE for_day < ? AND status != 'failed' ORDER BY for_day DESC LIMIT 1`).bind(forDay).first();
+  } catch { row = null; }
+  if (!row) return `There is no earlier issue written by Boss OS: this is issue ${String(FIRST_ISSUE_NO).padStart(3, "0")}, the first it wrote (001 to 003 came from another product). Say so in one bullet.\n`;
+  const lines = [`THE LAST ISSUE: number ${String(row.issue_no).padStart(3, "0")}, for ${row.for_day}.`, `- Its summary: ${text(row.summary, 400)}`];
+  for (const sec of list(row.sections) as Record<string, unknown>[]) {
+    const key = String(sec?.key ?? "");
+    if (key === "executive_summary" || key === "calendar" || key === "tenders") {
+      for (const h of list(sec?.items) as Record<string, unknown>[]) lines.push(`- ${key} (${text(h?.as_of, 10) || "undated"}): ${text(h?.headline, 200)} ${text(h?.summary, 240)} Watch next: ${text(h?.watch_next, 160)}`);
+    }
+  }
+  for (const g of list(row.gaps) as Record<string, unknown>[]) lines.push(`- It could not verify: ${text(g?.wanted, 160)}`);
+  return `${lines.join("\n")}\n`;
+}
+
 export interface BriefingSteps {
   reader_md: string; last_issue_md: string;
   personal_prompt: string; grader_prompt: string; repair_prompt: string;
@@ -79,13 +129,13 @@ export interface BriefingSteps {
  * reader file that could not be read or is empty (fail closed: no file means no for-you writing,
  * never a guess), and for a run that is not the daily briefing.
  */
-export async function buildBriefingSteps(env: Env, backendId: string, now: number): Promise<BriefingSteps | null> {
+export async function buildBriefingSteps(env: Env, backendId: string, now: number, kind: "daily" | "weekly" = "daily"): Promise<BriefingSteps | null> {
   if (!READER_SEATS.includes(backendId)) return null;
   let brains = "";
   try { brains = await brainBlockFor(env, "emp_chief", backendId === CLAUDE_SEAT); } catch { return null; }
   // Fail closed: a block that says a brain could not be read (a missing brain always says so), or is empty, is not a reader file.
   if (!brains.trim() || /^NOT READ:/m.test(brains)) return null;
-  const forDay = dayIdInZone(now);
+  const forDay = kind === "weekly" ? mondayOnOrBefore(dayIdInZone(now)) : dayIdInZone(now);
   const readerMd = [
     `# READER FILE for the issue of ${forDay}. Private: never put any of it into a search, a link, a URL or an outside form.`,
     "",
@@ -93,14 +143,16 @@ export async function buildBriefingSteps(env: Env, backendId: string, now: numbe
     businessMapLines(),
     "",
     brains,
+    ...(kind === "weekly" ? ["", await gridBlock(env, now)] : []),
   ].join("\n");
+  const weekly = kind === "weekly";
   return {
     reader_md: readerMd,
-    last_issue_md: await lastIssueNotes(env, forDay),
-    personal_prompt: composePersonalPrompt(),
-    grader_prompt: composeGraderPrompt(),
+    last_issue_md: weekly ? await lastWeeklyNotes(env, forDay) : await lastIssueNotes(env, forDay),
+    personal_prompt: weekly ? composeWeeklyPersonalPrompt() : composePersonalPrompt(),
+    grader_prompt: composeGraderPrompt(weekly ? WEEKLY_QUESTIONS : undefined),
     repair_prompt: composeRepairPrompt(),
-    question_count: GRADE_QUESTION_COUNT,
+    question_count: weekly ? WEEKLY_QUESTION_COUNT : GRADE_QUESTION_COUNT,
     repair_until: new Date(shipByFor(now)).toISOString(),
   };
 }

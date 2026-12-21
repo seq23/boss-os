@@ -126,7 +126,7 @@ const SNAPSHOT_TABLES = [
   // Recurring work and what it produced. A restore that brought the reports back without the duty
   // that generates them would leave a system that has yesterday's intelligence and no way to get
   // tomorrow's - and one that restored the duty without its next_due_at would fire it immediately.
-  "standing_duties", "executive_reports",
+  "standing_duties", "executive_reports", "weekly_briefings",
   // 0204 — what Monique found in the mailbox. Irreplaceable in a way almost nothing else here is:
   // a finding is the product of reading months of mail on her Mac, and a restore that lost them
   // would need another full sweep to get them back. The `status` column is the valuable half —

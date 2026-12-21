@@ -23,6 +23,7 @@ import { getSetting, setSetting } from "../lib/settings";
 import { MAC_QUIET_SETTING, MAC_QUIET_PENDING_SETTING, macQuietVerdict, macQuietNotice } from "../../../shared/boss/backends/macQuiet.mjs";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
 import { classifyAtDoor } from "../intake/taskRead";
+import { deliverWeeklyBriefing } from "../duties/deliverWeekly";
 import { deliverExecutiveReport, deliverSourcingCandidates, deliverLinkProspects, deliverToolSuggestions, deliverPracticeWeek, deliverResearchPage, deliverQualityReads } from "../duties/deliverReport";
 import { buildEnvelope } from "../intake/envelope";
 import { runNeedsHerDecision } from "../backends/needsDecision";
@@ -787,8 +788,8 @@ backends.post("/claim", async (c) => {
      * (briefingReader.ts returns null for every other seat), carried in memory in this envelope and never stored on the
      * task row. The flag that asks for it holds no private text.
      */
-    if (requested.briefing_steps === true) {
-      const steps = await buildBriefingSteps(c.env, backendId, Date.now());
+    if (requested.briefing_steps === true || requested.briefing_steps === "weekly") {
+      const steps = await buildBriefingSteps(c.env, backendId, Date.now(), requested.briefing_steps === "weekly" ? "weekly" : "daily");
       if (steps) envelope.briefing_steps = steps;
     }
     // A Chrome job (1 Nov 2026): passed through like web_tools; the runner admits it on Claude's seat only.
@@ -927,6 +928,17 @@ backends.post("/report", async (c) => {
           checked = out.floor ?? null;
           // A grade that is missing or has faults only changes the header (partial, "Could not verify:"); it never re-parks the day.
           if (out.floor && (!out.floor.pass || out.status === "failed")) floorMiss = { stop: floorStop("the briefing", out.floor), verdict: out.floor, bestAttemptFiled: out.status === "partial" };
+        }
+      } else if (kind === "weekly_briefings") {
+        if (!delivered) {
+          floorMiss = { stop: `NAMED STOP [FLOOR_MISSED] the weekly briefing delivered nothing: no readable delivers.json reached Boss OS${unread ? ` (${unread})` : ""}`, verdict: { pass: false, misses: ["nothing was delivered"], measured: {} }, bestAttemptFiled: false };
+        } else {
+          const out: { floor?: FloorVerdict; status?: "complete" | "partial" | "failed" } = {};
+          await deliverWeeklyBriefing(c.env, { taskId: run.task_id, runId, report: delivered as any, runStatus: "succeeded", now: Date.now(), out });
+          reportFiled = true;
+          checked = out.floor ?? null;
+          // Same rule as the daily: a grade with faults only changes the header; a structural miss moves the run up the ladder.
+          if (out.floor && (!out.floor.pass || out.status === "failed")) floorMiss = { stop: floorStop("the weekly briefing", out.floor), verdict: out.floor, bestAttemptFiled: out.status === "partial" };
         }
       } else if (kind && ROW_FLOOR_KINDS.includes(kind)) {
         const verdict = await rowsFloor(c.env, kind, delivered, { why: unread });

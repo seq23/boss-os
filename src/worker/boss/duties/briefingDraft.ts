@@ -33,11 +33,11 @@ export async function readTodaysDraft(env: Env, now: number): Promise<PriorDraft
 }
 
 /** How many briefing tasks today already exist, so the retry steps down a model. A failed read counts as a retry (the weaker model), never as a first run. */
-export async function briefingAttemptsToday(env: Env, now: number): Promise<number> {
+export async function briefingAttemptsToday(env: Env, now: number, delivers: "executive_reports" | "weekly_briefings" = "executive_reports"): Promise<number> {
   try {
     const r = await env.DB
-      .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE created_at >= ? AND input LIKE '%"delivers":"executive_reports"%'`)
-      .bind(startOfDayId(dayIdInZone(now))).first<{ n: number }>();
+      .prepare(`SELECT COUNT(*) AS n FROM tasks WHERE created_at >= ? AND input LIKE ?`)
+      .bind(startOfDayId(dayIdInZone(now)), `%"delivers":"${delivers}"%`).first<{ n: number }>();
     return Number(r?.n ?? 1);
   } catch {
     return 1;
