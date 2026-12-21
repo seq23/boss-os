@@ -110,11 +110,12 @@ export async function deliverWeeklyBriefing(
   };
   const honest: "complete" | "partial" | "failed" =
     runStatus === "failed" || sections.length === 0 ? "failed"
-    : floor.pass && !couldNot && absent.length === 0 && runStatus === "complete" ? "complete" : "partial";
+    : floor.pass && !couldNot && absent.length === 0 && personalGaps.length === 0 && runStatus === "complete" ? "complete" : "partial";
 
   const shortfalls = [
     ...(honest === "partial" && !floor.pass ? [`Below the standard this week: ${floor.misses.join("; ")}.`] : []),
     ...(honest !== "failed" && absent.length ? [`Parts missing from the issue: ${absent.join(", ")}.`] : []),
+    ...(honest !== "failed" && personalGaps.length ? [`Written without: ${personalGaps.map((g) => g.wanted).join(", ")}.`] : []),
     ...(honest !== "failed" && couldNot ? [couldNot, ...notVerifiedLines(grade)] : []),
     ...(honest !== "failed" && assessed.emailWhy ? [`The Monday email block was left out: ${assessed.emailWhy}.`] : []),
     ...excluded.removed.map((r) => `A part carried ${r.rule} content and was removed.`),
