@@ -926,7 +926,7 @@
         },
         "reader": "stripe",
         "params": {
-          "key": "STRIPE_INDUSTRY_GUIDES_LIVE_SECRET",
+          "key": "STRIPE_INDUSTRY_GUIDES_READONLY",
           "days": 30
         }
       },

@@ -301,15 +301,15 @@ describe("the states", () => {
     await expect(READERS["repo-json"]!(params, { gh: refused, env: {}, readByDeployKey, now: Date.now() })).rejects.toThrow(/REPORT_MISSING.*R_READ_KEY/);
   });
 
-  it("gives the cloud Scorecard every key its rows name, or the row is a known gap", () => {
+  it("gives the cloud Scorecard every key its rows name, and never the full-power Stripe key", () => {
     const sc = JSON.stringify(JSON.parse(readFileSync("src/shared/boss/scorecard/manifest.json", "utf8")).rows);
     const schedule = readFileSync("src/shared/boss/schedule/manifest.json", "utf8");
     const job = (function find(o: any): any { if (!o || typeof o !== "object") return null; if (o.id === "scorecard" && o.trigger) return o; for (const v of Object.values(o)) { const r = find(v); if (r) return r; } return null; })(JSON.parse(schedule));
     const named = [...new Set([...sc.matchAll(/"(?:key|deployKey)":"([A-Z][A-Z0-9_]+)"/g)].map((m) => m[1]!))];
     if (sc.includes('"reader":"gumroad"')) named.push("GUMROAD_ACCESS_TOKEN");
     expect(named.length).toBeGreaterThan(2);
-    // The full-power Stripe key never crosses to the cloud: that row waits for a read-only one.
-    expect(named.filter((k) => !job.trigger.secrets.includes(k))).toEqual(["STRIPE_INDUSTRY_GUIDES_LIVE_SECRET"]);
+    expect(named.filter((k) => !job.trigger.secrets.includes(k))).toEqual([]);
+    expect(job.trigger.secrets.filter((k: string) => /STRIPE/.test(k))).toEqual(["STRIPE_INDUSTRY_GUIDES_READONLY"]);
   });
 
   it("a delta metric needs history before it can be judged, then judges the change", () => {

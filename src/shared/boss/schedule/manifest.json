@@ -6307,7 +6307,8 @@
           "GITHUB_SEQ23_PAT",
           "GUMROAD_ACCESS_TOKEN",
           "AIRTABLE_LKG_LEADS_TOKEN",
-          "BACKLINK_REPO_READ_KEY"
+          "BACKLINK_REPO_READ_KEY",
+          "STRIPE_INDUSTRY_GUIDES_READONLY"
         ],
         "state": [
           "duties-scorecard"
