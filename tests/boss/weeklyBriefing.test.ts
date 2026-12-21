@@ -90,6 +90,7 @@ describe("the email block", () => {
     expect(checkEmailBlock(Array(121).fill("word").join(" ")).block).toBeNull();
     expect(checkEmailBlock(Array(120).fill("word").join(" ")).block).not.toBeNull();
     expect(checkEmailBlock("| a | b |\n|---|---|\n| 1 | 2 |").why).toMatch(/table/);
+    expect(checkEmailBlock("Examplecorp moved.\n| Company | Price |\n| Examplecorp | 12 |").why).toMatch(/table/);
     expect(checkEmailBlock("Read https://example.com/x now").why).toMatch(/link/);
     expect(checkEmailBlock("   ").block).toBeNull();
     expect(checkEmailBlock(undefined).block).toBeNull();
@@ -195,6 +196,15 @@ describe("keep the better", () => {
     expect(second).toBe(first);
     const r = await row<any>(`SELECT status, headline FROM weekly_briefings`);
     expect(r).toMatchObject({ status: "complete", headline: "Examplecorp tender priced; two financings closed." });
+  });
+  it("when the look at the standing issue itself fails, the write still never replaces a complete issue with a worse one", async () => {
+    await deliver(report());
+    await seedTask();
+    const blind = { ...env, DB: new Proxy(env.DB, { get: (t: any, k) => k === "prepare"
+      ? (sql: string) => (/SELECT id, status, floor, issue_no FROM weekly_briefings/.test(sql) ? { bind: () => ({ first: async () => { throw new Error("D1 did not answer"); } }) } : t.prepare(sql))
+      : typeof t[k] === "function" ? t[k].bind(t) : t[k] }) };
+    await deliverWeeklyBriefing(blind as any, { taskId: TASK, runId: "run_none", report: report({ grade: undefined, headline: "A worse second try." }) as any, runStatus: "succeeded", now: MON1, reach: REACH });
+    expect(await row<any>(`SELECT status, headline FROM weekly_briefings`)).toMatchObject({ status: "complete", headline: "Examplecorp tender priced; two financings closed." });
   });
   it("a failed retry never replaces anything", async () => {
     await deliver(report({ grade: undefined }));
