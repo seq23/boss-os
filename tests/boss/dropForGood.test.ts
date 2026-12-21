@@ -34,11 +34,26 @@ describe("the one-tap Drop for good", () => {
   it("the GET page changes nothing; the POST drops it; the kept morning no longer shows it", async () => {
     const page = await tap(`/api/auth/tap/${TOKEN}`);
     expect(page.text).toContain("Answer Dana Field");
+    expect(page.text).toContain('method="post"');
+    expect(page.text).not.toContain("<script");
     expect(await dropped()).toEqual([]);
     await tap(`/api/auth/tap/${TOKEN}`, "POST");
     expect(await dropped()).toEqual(["decide-aaaaaaaa01"]);
     const kept = (await apiJson<any>(`/api/morning/${DAY}`)).body.data.payload;
     expect(kept.decide.map((d: any) => d.id)).toEqual(["decide-bbbbbbbb02"]);
+  });
+  it("Undo on the dropped page brings it back, with no sign-in", async () => {
+    const done = await tap(`/api/auth/tap/${TOKEN}?do=drop`, "POST");
+    expect(done.text).toContain("?do=undo");
+    await tap(`/api/auth/tap/${TOKEN}?do=undo`, "POST");
+    expect(await dropped()).toEqual([]);
+  });
+  it("Undo never brings back something she dropped another way", async () => {
+    await morningReplyFromMail(env as any, { text: "drop 1", refs: ["yd_20261118"], mailId: "m9" });
+    const before = await dropped();
+    expect(before).toHaveLength(1);
+    await tap(`/api/auth/tap/${TOKEN}?do=undo`, "POST");
+    expect(await dropped()).toEqual(before);
   });
   it("an unknown token changes nothing", async () => {
     await tap(`/api/auth/tap/drop_${"Z".repeat(24)}`, "POST");

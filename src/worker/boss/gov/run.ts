@@ -18,6 +18,7 @@
  *
  * Nothing here sends to an agency or a prime, fills a browser, signs, certifies or pays.
  */
+import { pressForm, type Press } from "../lib/pressForm";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Env, Vars } from "../env";
@@ -404,7 +405,7 @@ label{display:block;max-width:520px;margin:6px auto;text-align:left}a.b,button{d
 </style></head><body><h1>${esc(title)}</h1><p>${esc(line)}</p>${extra}</body></html>`;
 }
 const DONE = () => page("This link has done its job", "Nothing else to do here.");
-const confirmForm = (action: string, verb: string) => page(verb, "One moment.", `<form id="f" method="post" action="?do=${action}"><button type="submit">Tap to confirm</button></form><script>document.getElementById("f").submit();</script>`);
+const confirmForm = (action: string, p: Press) => page(p.title, p.line, pressForm(action, p.label));
 
 /** A reminder's two answers after a Yes, stored in `reason` (status stays yes, so the kit still opens). Keyed by tap and by stored value. */
 const AFTER_YES: Record<string, string> = { sent: "already sent", drop: "not bidding", not_bidding: "not bidding" };
@@ -418,10 +419,10 @@ export async function govTapGet(c: Context<any>, token: string): Promise<Respons
   const card = await cardBy(db, token);
   if (!card) {
     const ob = await db.prepare(`SELECT lane FROM gov_outbox WHERE stop_token = ?`).bind(token).first<{ lane: Lane }>();
-    if (ob && action === "stop") return c.html(confirmForm("stop", "Stopping these emails…"));
+    if (ob && action === "stop") return c.html(confirmForm("stop", { title: "Stop these emails?", line: "Camille stops sending this kind.", label: "Stop them" }));
     return c.html(DONE());
   }
-  if (action === "stop" && card.kind === "amber") return c.html(confirmForm("stop", "Stopping the Amber Grant emails…"));
+  if (action === "stop" && card.kind === "amber") return c.html(confirmForm("stop", { title: "Stop the Amber Grant emails?", line: "No more reminders about it.", label: "Stop them" }));
   if (action === "kit") {
     const kit = json<Kit | null>(card.kit_json, null);
     if (card.status !== "yes" || !kit) return c.html(page("Not ready yet", card.kind === "amber" ? "Camille is writing it; it comes by email within the hour." : "Tap Yes in the email first."));
@@ -430,14 +431,16 @@ export async function govTapGet(c: Context<any>, token: string): Promise<Respons
   }
   if (card.kind === "bid" && card.status === "yes" && AFTER_YES[action]) {
     if (card.reason) return c.html(page("Already answered", `You told Camille: ${AFTER_YES[card.reason] ?? card.reason}.`));
-    return c.html(confirmForm(action, "Saving your answer…"));
+    return c.html(confirmForm(action, { title: `Tell Camille: ${AFTER_YES[action]}?`, line: "She stops reminding you about this one.", label: "Yes, tell her" }));
   }
   if (card.status !== "open") {
     if (card.status === "yes") return c.html(page("Already a Yes", "Your kit is ready.", `<a class="b" href="?do=kit">Open the kit</a>`));
     return c.html(page("Already answered", "Nothing else to do here."));
   }
-  if (action === "yes") return c.html(confirmForm("yes", card.kind === "amber" ? "Confirming you are still eligible…" : "Building your kit…"));
-  if (action === "no" && card.kind === "amber") return c.html(confirmForm("no", "Saving your answer…"));
+  if (action === "yes") return c.html(confirmForm("yes", card.kind === "amber"
+    ? { title: "Still eligible?", line: "Camille writes the application for you to check.", label: "Yes, still eligible" }
+    : { title: "Yes to this one?", line: "Camille builds your kit. Nothing is submitted.", label: "Yes, build my kit" }));
+  if (action === "no" && card.kind === "amber") return c.html(confirmForm("no", { title: "Not eligible any more?", line: "Camille stops writing the monthly application.", label: "No, not eligible" }));
   if (card.kind !== "bid") return c.html(DONE());
   if (action === "no") {
     return c.html(page("No to this one", "Why not? Camille uses it to pick better ones.", `<form method="post" action="?do=no">${Object.entries(NO_CHIPS).map(([k, w], i) => `<label><input type="radio" name="reason" value="${k}"${i === 0 ? " checked" : ""}> ${esc(w)}</label>`).join("")}<button type="submit">Save</button></form>`));
