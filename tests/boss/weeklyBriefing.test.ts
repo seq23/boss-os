@@ -2,7 +2,7 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { deliverWeeklyBriefing, WEEKLY_PAGE_URL } from "../../src/worker/boss/duties/deliverWeekly";
 import {
-  FIRST_ISSUE_NO, WEEKLY_FOOTER, WEEKLY_QUESTION_COUNT, WEEKLY_SECTIONS, checkEmailBlock, composeWeeklyPrompt, mondayOnOrBefore, weeklyWindow,
+  FIRST_ISSUE_NO, WEEKLY_FOOTER, WEEKLY_QUESTION_COUNT, WEEKLY_SECTIONS, checkEmailBlock, composeWeeklyPersonalPrompt, composeWeeklyPrompt, mondayOnOrBefore, weeklyWindow,
 } from "../../src/worker/boss/duties/weeklyBriefing";
 import { weeklyIssueNo } from "../../src/worker/boss/duties/materialise";
 import { all, row } from "./helpers";
@@ -63,6 +63,37 @@ describe("her Central week", () => {
     expect(mondayOnOrBefore("2026-12-22")).toBe("2026-12-21");
     expect(mondayOnOrBefore("2026-12-27")).toBe("2026-12-21");
     expect(mondayOnOrBefore("2026-12-28")).toBe("2026-12-28");
+  });
+});
+
+describe("a calendar row's as_of", () => {
+  it("after the Monday the issue is filed under files the issue partial; a past or equal day does not", async () => {
+    const cal = (as_of: string) => section("calendar", { items: [{ headline: "Examplecorp tender closes", date: "2027-01-05", as_of, summary: "Closes 5 January [1].", why_it_matters: "A date to hold [2]." }] });
+    const withCal = (as_of: string) => fullSections().map((s: any) => (s.key === "calendar" ? cal(as_of) : s));
+    await deliver(report({ sections: withCal("2027-01-05") }));
+    const bad = await row<any>(`SELECT status, shortfalls FROM weekly_briefings`);
+    expect(bad.status).toBe("partial");
+    expect(bad.shortfalls).toMatch(/future event date as the source's date/);
+    await env.DB.prepare(`DELETE FROM weekly_briefings`).run(); await seedTask();
+    await deliver(report({ sections: withCal("2026-12-18") }));
+    expect((await row<any>(`SELECT status FROM weekly_briefings`)).status).toBe("complete");
+  });
+});
+
+describe("what the writers are told about names and dates (her editor, 21 Dec 2026)", () => {
+  it("both writers say Sequoia Capital, never the bare name that is also the reader's own", () => {
+    expect(composeWeeklyPrompt({ forDay: "2026-12-21", issueNo: 4 })).toContain('Write "Sequoia Capital" for the venture firm, never bare "Sequoia"');
+    expect(composeWeeklyPersonalPrompt()).toContain('Write "Sequoia Capital" for the venture firm, never bare "Sequoia"');
+  });
+  it("a calendar row keeps the event's day in date and the source's day in as_of", () => {
+    const cal = WEEKLY_SECTIONS.find((x) => x.key === "calendar")!.brief;
+    expect(cal).toMatch(/date = the day the event happens/);
+    expect(cal).toMatch(/as_of = the day the source reported it, never the future event date/);
+  });
+  it("the pause line is the so_what and never the first bullet, and no task waits for a restart", () => {
+    const p = composeWeeklyPersonalPrompt();
+    expect(p).toMatch(/is this section's so_what, never a bullet/);
+    expect(p).toMatch(/Never defer a task to a restart date/);
   });
 });
 
@@ -170,7 +201,7 @@ describe("filing the issue", () => {
     await deliver(report({ sections: bad }), MON1, { out });
     expect(out.floor.misses.join(" ")).toMatch(/no date/);
   });
-  for (const [what, text] of [["a fee", "The platform charges a management fee on the deal [1]."], ["a projection", "The analyst gives a price target of a doubling [1]."], ["an offer", "Allocation is available to you this week [1]."]] as const) {
+  for (const [what, text] of [["a fee", "The platform charges a management fee on the deal [1]."], ["a sales commission", "The broker takes a commission on the deal [1]."], ["a projection", "The analyst gives a price target of a doubling [1]."], ["an offer", "Allocation is available to you this week [1]."]] as const) {
     it(`${what} anywhere in a part files the issue partial and names the part`, async () => {
       const bad = fullSections().map((s) => (s.key === "tenders" ? { ...s, so_what: text } : s));
       await deliver(report({ sections: bad }));
@@ -179,6 +210,11 @@ describe("filing the issue", () => {
       expect(r.floor).toMatch(/never sees/);
     });
   }
+  it("the SEC's capital-C Commission is not a sales commission: a tender-offer note that says so stays complete", async () => {
+    const ok = fullSections().map((s) => (s.key === "tenders" ? { ...s, so_what: "These are informal staff views, not Commission rules [1]." } : s));
+    await deliver(report({ sections: ok }));
+    expect((await row<any>(`SELECT status FROM weekly_briefings`)).status).toBe("complete");
+  });
   it("an over-long email block is dropped: the morning block says to open the page, with no half summary", async () => {
     await deliver(report({ email_block: Array(200).fill("word").join(" ") }));
     expect((await row<any>(`SELECT email_block FROM weekly_briefings`)).email_block).toBeNull();

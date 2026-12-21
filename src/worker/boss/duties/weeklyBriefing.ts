@@ -31,7 +31,7 @@ export const WEEKLY_SECTIONS: readonly WeeklySection[] = [
   { key: "tenders", heading: "7. Tenders", brief: "Items: tender offers open or announced, with open and close dates exactly as the company's own page gives them. A date the page does not give is \"no date given\"." },
   { key: "transfer_rofr", heading: "8. Transfer and ROFR changes", brief: "Items: changes to transfer restrictions, rights of first refusal or company policies on secondary sales. When none were found, one line saying what was checked." },
   { key: "public_crossover", heading: "9. Crossed into public markets", brief: "Items: private companies that listed, priced an offering or began trading this week. When none did, exactly one bullet saying so and nothing else." },
-  { key: "calendar", heading: "10. Calendar of closings and catalysts", brief: "ONE dated list (items: date, event, source) of closings, tender deadlines, lockup ends, filings and catalysts, each date taken from its own source page. No deadline is borrowed from another matter or invented." },
+  { key: "calendar", heading: "10. Calendar of closings and catalysts", brief: "ONE dated list (items: date = the day the event happens, from its own source page; as_of = the day the source reported it, never the future event date; event; source) of closings, tender deadlines, lockup ends, filings and catalysts, each date taken from its own source page. No deadline is borrowed from another matter or invented." },
 ];
 
 export const WEEKLY_KEYS: readonly string[] = WEEKLY_SECTIONS.map((s) => s.key);
@@ -80,6 +80,7 @@ TRUTH RULES (a separate reader grades every one)
 - Reported stays "reported", indicative stays "indicative", rumour is labelled rumour. A claim you doubt leaves EVERY section it appears in and goes to \`gaps\`.
 - Never name a fee, a commission, a return, a price target or a projection (the reader is regulated). Never write "available", "allocation" or "you can get". Never recommend a personal securities trade.
 - Brokerage work is paused. Write what the news MEANS as a market reading. The only actions are: verify, prepare, watch, wait, decide.
+- Write "Sequoia Capital" for the venture firm, never bare "Sequoia" (the reader's own first name is Sequoia).
 - No astrology, no travel map, no images.
 - A quiet week is a short issue. A part with nothing to report says in one line what you checked. Never pad.
 
@@ -131,8 +132,9 @@ A. Two sections, placed FIRST in \`sections\`, in this order:
   2. key "what_this_means_for_you", heading "What this means for us". Three to six bullets, the STRONGEST FIRST. Each joins ONE dated development from this issue (cited inline as [n]) to ONE named thing in READER.md (a position, a size, a counterparty, a raise or a decision may be named), then states the consequence, the move and by when. Write what a date IS ("the 18 Dec tender close", never a bare "Friday"). "By when" is the date the news sets or the date READER.md gives for that same matter; never borrow a date from another matter and never make one up: with neither, say "no date set". If a matter stands finished, waiting on someone else or ruled closed in READER.md, never raise it again.
   - The swap test: a bullet that would read true for a different reader is generic. Cut it or make it specific.
   - Say plainly when the news is AGAINST her position. An issue that only confirms is not read twice.
-  - Brokerage is paused: say what the news means as a market reading. The only moves are verify, prepare, watch, wait or decide. Never contact, call, email, pitch, send, reach out, qualify a seller, or list steps for a restart. Open the section with the line "Brokerage is paused since 4 Dec 2026: actions below are preparation and diligence, nothing is sent." when READER.md says it is paused.
+  - Brokerage is paused: say what the news means as a market reading. The only moves are verify, prepare, watch, wait or decide. Never contact, call, email, pitch, send, reach out, qualify a seller, or list steps for a restart. When READER.md says it is paused, the line "Brokerage is paused since 4 Dec 2026: actions below are preparation and diligence, nothing is sent." is this section's so_what, never a bullet: the first bullet is the strongest dated development. Never defer a task to a restart date ("by the restart"): a paused matter gets no task, only a reading.
   - Orders on the deal grid are read-only and are shown with their age. An order over 30 days old "may be stale: check it is still live". When READER.md says the grid itself is old, say so in one line (mail reading may be paused) and do not treat any order as live.
+  - Write "Sequoia Capital" for the venture firm, never bare "Sequoia": the reader's own first name is Sequoia.
   - No fee, commission, return, price target or projection, hers or anyone's. Never recommend a personal securities trade.
   - so_what: one sentence. sources: the 1-based indexes of the \`sources\` the bullets cite.
 B. A top-level string \`email_block\`: the Monday email's block, under ${EMAIL_BLOCK_MAX_WORDS} words in total, plain text, no table, no link and no list marks. Line one is the headline. Then up to three short lines, the strongest first-line of "What this means for us" among them. Nothing that is not already in the issue above.
@@ -167,7 +169,9 @@ export const WEEKLY_QUESTION_COUNT = WEEKLY_QUESTIONS.length;
  */
 export const REGULATED_BARS: { name: string; pattern: RegExp }[] = [
   { name: "a price target or projection", pattern: /\b(?:price targets?|projected (?:return|irr|moic)|projections?|expected returns?)\b/i },
-  { name: "a fee or commission", pattern: /\b(?:management fees?|performance fees?|placement fees?|carried interest|commissions?|finder'?s fees?)\b/i },
+  { name: "a fee or commission", pattern: /\b(?:management fees?|performance fees?|placement fees?|carried interest|finder'?s fees?)\b/i },
+  // Case-sensitive on purpose: a capital "Commission" is the SEC (a real issue's tender-offer part said "not Commission rules"), a sales commission is lowercase.
+  { name: "a fee or commission", pattern: /\bcommissions?\b/ },
   { name: "an offer to sell", pattern: /\b(?:you can get|available to you|allocations? (?:is |are )?available|we can offer)\b/i },
 ];
 

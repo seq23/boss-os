@@ -69,6 +69,9 @@ export async function runBriefingSteps({ steps, draft, run, io, now = () => Date
   const risks = [];
   const commands = [];
   const take = (r) => { for (const c of r?.commands ?? []) commands.push(c); };
+  // A call that was killed or never started leaves exit_code -1 (or another non-zero) behind. Whatever delivers.json is on the
+  // disk then is the step before's file, never this step's answer: it is not read as one, and the cause is named (21 Dec 2026).
+  const exitOf = (r) => (r?.commands ?? []).map((c) => c?.exit_code).find((c) => typeof c === "number" && c !== 0);
   let best = isDraft(draft) ? draft : null;
   if (!best) return { delivers: draft ?? null, commands, risks: ["The briefing's step 2 did not run: step 1 left no readable draft."], grade: null };
   const repairUntil = Date.parse(steps.repair_until ?? "") || 0;
@@ -80,7 +83,9 @@ export async function runBriefingSteps({ steps, draft, run, io, now = () => Date
     try {
       const r = await run(steps.personal_prompt, PERSONAL_SECONDS);
       take(r);
-      if (isDraft(r?.delivers)) best = r.delivers;
+      const bad = exitOf(r);
+      if (bad !== undefined) risks.push(`Step 2 (the for-you writing) exited with code ${bad}, so it wrote nothing; the step 1 draft stands.`);
+      else if (isDraft(r?.delivers)) best = r.delivers;
       else risks.push("Step 2 (the for-you writing) did not leave a readable delivers.json; the step 1 draft stands.");
     } catch (err) {
       risks.push(`Step 2 (the for-you writing) failed: ${String(err?.message ?? err).slice(0, 160)}`);
@@ -88,7 +93,12 @@ export async function runBriefingSteps({ steps, draft, run, io, now = () => Date
 
     const gradeOnce = async () => {
       await io.remove("GRADE.json");
-      try { take(await run(steps.grader_prompt, GRADE_SECONDS)); } catch { return null; }
+      try {
+        const r = await run(steps.grader_prompt, GRADE_SECONDS);
+        take(r);
+        const bad = exitOf(r);
+        if (bad !== undefined) { risks.push(`The grader's call exited with code ${bad}, so nothing was graded.`); return null; }
+      } catch { return null; }
       let text = null;
       try { text = await io.read("GRADE.json"); } catch { text = null; }
       return text ? readAnswers(text, steps.question_count) : null;
@@ -104,7 +114,7 @@ export async function runBriefingSteps({ steps, draft, run, io, now = () => Date
       tries += 1;
       const faults = failures(bestAnswers).map((a) => `- Question ${a.q}: ${a.fault || "not met"}`).join("\n");
       let fixed = null;
-      try { const r = await run(`${steps.repair_prompt}\n${faults}`, REPAIR_SECONDS); take(r); fixed = isDraft(r?.delivers) ? r.delivers : null; } catch { fixed = null; }
+      try { const r = await run(`${steps.repair_prompt}\n${faults}`, REPAIR_SECONDS); take(r); fixed = exitOf(r) === undefined && isDraft(r?.delivers) ? r.delivers : null; } catch { fixed = null; }
       if (!fixed) { risks.push(`Repair ${tries} did not leave a readable delivers.json; the best earlier draft stands.`); break; }
       const next = await gradeOnce();
       if (score(next) < score(bestAnswers)) { bestDelivers = fixed; bestAnswers = next; }

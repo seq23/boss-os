@@ -34,7 +34,7 @@ export interface WeeklyDelivery {
 const heading = (key: string) => WEEKLY_SECTIONS.find((s) => s.key === key)?.heading.replace(/^\d+\.\s*/, "") ?? key;
 
 /** Misses a person can read, from the issue's own structure. Empty when the structure is sound. */
-export function weeklyMisses(sections: Record<string, unknown>[], sources: unknown[], faults: string[]): string[] {
+export function weeklyMisses(sections: Record<string, unknown>[], sources: unknown[], faults: string[], forDay?: string): string[] {
   const misses: string[] = [];
   const byKey = new Map(sections.map((s) => [String(s.key ?? ""), s]));
   const summary = byKey.get("executive_summary");
@@ -45,6 +45,11 @@ export function weeklyMisses(sections: Record<string, unknown>[], sources: unkno
   const cited = sections.flatMap((s) => inlineCitations(sectionText(s)));
   const dangling = [...new Set(cited.filter((n) => n > sources.length))];
   if (dangling.length) misses.push(`${dangling.length} citation${dangling.length === 1 ? "" : "s"} point${dangling.length === 1 ? "s" : ""} at a source the issue does not list`);
+  // A calendar row's as_of is the day its SOURCE reported it, so it cannot be after the Monday the issue is filed under (her editor, 21 Dec 2026).
+  if (forDay) {
+    const future = asArray(byKey.get("calendar")?.items).filter(obj).filter((i) => typeof i.as_of === "string" && /^\d{4}-\d{2}-\d{2}$/.test(i.as_of) && i.as_of > forDay).length;
+    if (future > 0) misses.push(`${future} calendar row${future === 1 ? " uses" : "s use"} a future event date as the source's date`);
+  }
   return [...misses, ...faults];
 }
 
@@ -91,7 +96,7 @@ export async function deliverWeeklyBriefing(
   const assessed = assessWeekly({ sections, sources, email_block: args.report?.email_block, headline: args.report?.headline });
   // The parts the run neither filed nor named: only the numbered parts count here (the two personal ones are named just above).
   const absent = WEEKLY_SECTIONS.filter((s) => !have.has(s.key)).map((s) => s.heading.replace(/^\d+\.\s*/, ""));
-  const misses = runStatus === "failed" ? [] : weeklyMisses(sections, sources, assessed.faults);
+  const misses = runStatus === "failed" ? [] : weeklyMisses(sections, sources, assessed.faults, forDay);
 
   const reach = args.reach !== undefined ? args.reach
     : runStatus !== "failed" && sources.length > 0
