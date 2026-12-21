@@ -112,7 +112,15 @@ Owner, 24 Oct 2026. In code in `src/shared/boss/deals/match.mjs` (size, price, a
 Owner, 23 Oct 2026 (inbox review: nine Boss OS emails in two days, none useful). Enforced in code and
 pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md"), which reads this section, and by
 `npm run validate:email-plain`:
-1. **One morning email.** Simone's (`scripts/ops/your-day.mjs`): Decide → New deals since yesterday (one
+1. **One morning email.** Simone's (`scripts/ops/your-day.mjs`). **Rebuilt 21 Dec 2026** (her words: "they suck and there are
+   too many "drop for good" buttons where they dont belong"; where this differs from the older order below, this wins): one
+   opening sentence built from the same counts as the blocks → the missed-gate block → Decide (three cards, every other one
+   named by number) → Still yours to answer (people first, five lines; invitations and failed payments are one line each and
+   never "they've waited") → Moving without you (three, in words, never a command's output) → Systems (one line and up to three
+   faults; a check that could not run is never "Done") → Decided for you (one line) → her weekly home and hours blocks →
+   her own list → Valerie's list. "Drop for good" is only on what comes back until she acts: decisions, waiting items and
+   catch-ups. Spirit, briefing headlines and growth while Noelle is off are on their screens; the ancestral hour stays. A
+   marked TEST and an agent another system runs are never hers to answer. The older order: Decide → New deals since yesterday (one
    row per company and side) + Monique found (the matches only) (+ Prospect emails, replies only, opened by a totals line) → ✨ Spirit (at most five lines, coaching first:
    the never-miss-twice line, a sky line only when it points at a decision, today's if-then filled in,
    giving as a count, the Ancestors hour only in the month's last two weeks; then one link, "See the
