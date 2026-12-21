@@ -37,9 +37,11 @@
         "TONI_GMAIL_CLIENT_ID",
         "TONI_GMAIL_CLIENT_SECRET",
         "TONI_GMAIL_REFRESH_TOKEN",
-        "PERSONAL_DRIVE_REFRESH_TOKEN"
+        "PERSONAL_DRIVE_REFRESH_TOKEN",
+        "BOSS_SIMONE_GOOGLE_CLIENT_ID",
+        "BOSS_SIMONE_GOOGLE_CLIENT_SECRET"
       ],
-      "used_by": "The team's emails to you land here; the nightly Mac backup goes to its Drive; its calendar feeds Simone; Simone lists its Drive files off the Mac (names only, npm run drive:grant).",
+      "used_by": "The team's emails to you land here; the nightly Mac backup goes to its Drive; its calendar feeds Simone; Simone lists its Drive files off the Mac (names only, npm run drive:grant). Its Google Cloud project boss-os-simone holds the OAuth client Simone's connect page uses to read the personal Gmail accounts she connects (read-only).",
       "security": "A password change revokes the app password and Gmail sign-ins at once (personal brain).",
       "login": "se**@gmail.com"
     },
