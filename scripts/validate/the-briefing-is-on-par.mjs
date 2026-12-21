@@ -146,7 +146,7 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
     // Owner, 13 Nov 2026: the briefing is hard work, so Claude's seat first and Codex's as the backup
     // (it was OpenAI first from 24 Oct; the briefs Codex wrote ran at half depth). The daily brief is
     // the one check that may name its model (her ruling, 13 Nov 2026).
-    if (!(rungs[0]?.backend_id === "bk_claude_code" && rungs[0]?.kind === "seat" && rungs[0]?.model === "sonnet")) problems.push(`Rung 1 is ${rungs[0]?.backend_id}/${rungs[0]?.model}, not bk_claude_code on sonnet (the plan name, never a dated id).`);
+    if (!(rungs[0]?.backend_id === "bk_claude_code" && rungs[0]?.kind === "seat" && rungs[0]?.model === "opus")) problems.push(`Rung 1 is ${rungs[0]?.backend_id}/${rungs[0]?.model}, not bk_claude_code on opus (the plan alias, never a dated id).`);
     if (!(rungs[1]?.backend_id === "bk_codex" && rungs[1]?.kind === "seat" && rungs[1]?.model === null)) problems.push(`Rung 2 is ${rungs[1]?.backend_id}/${rungs[1]?.model}, not bk_codex on its own default.`);
     if (!rungs.slice(0, 2).every((r) => r.cost === "$0 (subscription)")) problems.push("A seat is not priced as a subscription seat.");
     const below = rungs.slice(2);

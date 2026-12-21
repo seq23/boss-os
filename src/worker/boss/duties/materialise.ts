@@ -6,7 +6,7 @@ import { isDue, nextDueAt, type DutySchedule } from "./cadence";
 import { effectiveNextDue } from "./clock";
 import { admitTask } from "../tasks/admit";
 import { BRIEFING_PROMPT_VERSION, composeBriefingPrompt, ctDayLabel } from "./briefingSpec";
-import { readTodaysDraft } from "./briefingDraft";
+import { briefingAttemptsToday, readTodaysDraft } from "./briefingDraft";
 import { BRIEFING_CLASSIFICATION, BRIEFING_LADDER_IDS, BRIEFING_CLOUD_FALLBACK, modelBySeat } from "./briefingLadder";
 import { runWorkerReader } from "../health/readers";
 import { deliveryRules } from "./floors";
@@ -275,7 +275,7 @@ export async function materialiseDueDuties(
           backend_id: BRIEFING_LADDER_IDS[0],
           backend_ladder: BRIEFING_LADDER_IDS,
           cloud_fallback: BRIEFING_CLOUD_FALLBACK,
-          requested: { ...requested, model_by_backend: modelBySeat() },
+          requested: { ...requested, model_by_backend: modelBySeat(await briefingAttemptsToday(env, now)) },
         };
       }
       /*
