@@ -72,6 +72,8 @@ export interface PracticeNotice {
   subject: string;
   happened: string;
   details: string[];
+  /** Read as a letter: the lines first, then the one thing to do. */
+  letter?: boolean;
   decide: { title: string; body: string; buttons: { label: string; url: string }[] }[];
 }
 
@@ -102,6 +104,7 @@ export function lapseNotice(tier: LapseTier, streakDays: number, day: string, or
   return {
     subject,
     happened: tier === "first" ? "This morning's gate is still open." : `${streakDays} mornings without closing the morning gate.`,
+    letter: true,
     details: [line, goalLine(), ...(owed ? [owed] : []), `You wrote this (${quote.label}): "${quote.text}"`],
     decide: [{
       title: tier === "hard" ? "Today is day one again" : "One small thing, now",

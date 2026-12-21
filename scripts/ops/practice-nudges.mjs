@@ -20,6 +20,8 @@ import { sendersFor, employeeMail, postEmployeeMail } from "./notify.mjs";
 export function practiceLayout(notice) {
   // The owner layout (7 Nov 2026): a nudge is a Note; its one tiny action is what line 1 asks of her.
   const decide = notice.decide ?? [];
+  // The missed-gate email is a short letter: her coach's lines first, in order, then the one thing to do (21 Dec 2026).
+  if (notice.letter) return { to: OWNER_TO, subject: notice.subject, layout: { happened: notice.happened, decide }, owner: { layout: "note", why: notice.happened, act: "Three minutes puts it right.", lineTail: notice.details ?? [], decideTitle: "Do just this" } };
   return { to: OWNER_TO, subject: notice.subject, layout: { happened: notice.happened, details: notice.details ?? [], decide }, owner: { layout: "note", why: notice.happened, act: decide.length ? "One small thing to do, below." : null } };
 }
 
