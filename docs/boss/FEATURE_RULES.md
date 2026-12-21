@@ -742,3 +742,13 @@ Owner-approved plan, 8 Nov 2026. Rules in `src/shared/boss/invitations/invitatio
    section says so; the sick-day switch never stops this duty.
 6. **Rule 0**: `OUTPUT n invitations`; an inbox it cannot read is NAMED STOP [INVITES_MAILBOX_UNREAD]:
    a line in her email, the duty marked failed, one fix job a day.
+
+## The daily briefing: written for her, graded before it ships
+
+Her words 21 Dec 2026: "make sure our full agents are delivering this quality of stuff and using what they know about us".
+
+1. The daily is written in steps. Step 1 researches the world without her private reader file. Step 2 writes "What this means for you" and "Since the last issue" with the reader file, on Claude then Codex only, never a free model and never the web-research step. The reader file is built at claim time in memory, is never stored, and fails closed: if her brains cannot be read, those two sections are not written and the issue says so in its header.
+2. A separate grader answers 12 questions about the draft. The best draft is repaired, at most 3 times, until 06:40 Central; what is still wrong ships in the header as "Could not verify:". A grade that never came back is "not graded", never a pass.
+3. An issue with no headlines is "Incomplete today" and is never shown as the briefing. A free-model issue is labelled thin.
+4. A dashboard change is recomputed from the quote's own prior close; a live quote is labelled live, not a close; a change that does not reconcile is left blank with its reason.
+5. Brokerage is paused: the briefing prepares, checks or waits, and never gives trade advice, fees or projections.

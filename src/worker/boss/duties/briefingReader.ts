@@ -83,8 +83,8 @@ export async function buildBriefingSteps(env: Env, backendId: string, now: numbe
   if (!READER_SEATS.includes(backendId)) return null;
   let brains = "";
   try { brains = await brainBlockFor(env, "emp_chief", backendId === CLAUDE_SEAT); } catch { return null; }
-  // Fail closed: a block that says a brain could not be read, or holds no brain at all, is not a reader file.
-  if (!brains.trim() || /^NOT READ:/m.test(brains) || !/THE BUSINESS(ES)? YOU SERVE/.test(brains)) return null;
+  // Fail closed: a block that says a brain could not be read (a missing brain always says so), or is empty, is not a reader file.
+  if (!brains.trim() || /^NOT READ:/m.test(brains)) return null;
   const forDay = dayIdInZone(now);
   const readerMd = [
     `# READER FILE for the issue of ${forDay}. Private: never put any of it into a search, a link, a URL or an outside form.`,

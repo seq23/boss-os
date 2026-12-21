@@ -354,6 +354,23 @@ describe("a missed floor at the door (/api/backends/report)", () => {
     await deliverExecutiveReport(env as any, { taskId: t1, runId: r1, runStatus: "failed", report: null });
     expect(await row<any>(`SELECT status, backend_run_id FROM executive_reports WHERE day_id = '2026-10-22'`)).toMatchObject({ status: "complete", backend_run_id: r2 });
   });
+
+  it("the briefing: a grader fault, or no grade at all, files the issue as partial with Could not verify, and the day is never handed up or re-parked", async () => {
+    const asFault = today((f: any) => { f.grade = { answers: PASSING_GRADE.answers.map((a: any) => (a.q === 5 ? { ...a, ok: false, fault: "TESTFAULT the first headline has no date" } : a)), tries: 3 }; });
+    const ungraded = today((f: any) => { delete f.grade; });
+    for (const [label, delivers] of [["a failed question", asFault], ["no grade", ungraded]] as const) {
+      await env.DB.prepare(`DELETE FROM executive_reports`).run();
+      const t = await task({ delivers: "executive_reports" });
+      const r = await run(t, "bk_claude_code", ["bk_claude_code", "bk_codex"], "hard");
+      await report(r, t, "bk_claude_code", { delivers });
+      const got = await row<any>(`SELECT status, shortfalls FROM executive_reports WHERE day_id = '2026-10-22'`);
+      expect(got.status, label).toBe("partial");
+      expect(JSON.parse(got.shortfalls).join(" "), label).toMatch(/Could not verify:/);
+      expect(JSON.parse(got.shortfalls).join(" "), label).not.toMatch(/Below the standard/);
+      expect((await row<any>(`SELECT status FROM backend_runs WHERE id = ?`, r)).status, label).toBe("succeeded");
+      expect(await all<any>(`SELECT 1 FROM task_events WHERE task_id = ? AND event = 'delivered_below_floor'`, t), label).toEqual([]);
+    }
+  });
 });
 
 describe("the briefing arrival time follows the morning decision", () => {

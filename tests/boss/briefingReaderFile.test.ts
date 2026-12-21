@@ -55,6 +55,19 @@ describe("who may be handed the reader file", () => {
     expect(await buildBriefingSteps(env as any, "bk_claude_code", NOW)).toBeNull();
   });
 
+  it("is refused when one topic brain is unreadable: the block says NOT READ, so there is no file", async () => {
+    await env.DB.prepare(`DELETE FROM brains WHERE slug = 'boss-system'`).run();
+    expect(await buildBriefingSteps(env as any, "bk_claude_code", NOW)).toBeNull();
+    expect(await buildBriefingSteps(env as any, "bk_codex", NOW)).toBeNull();
+  });
+
+  it("is refused when only the who's-who is readable: no business brain, so no file", async () => {
+    const keep = (await env.DB.prepare(`SELECT slug FROM brains WHERE slug = 'team'`).first()) as { slug: string } | null;
+    expect(keep?.slug, "the seed holds a team brain").toBe("team");
+    await env.DB.prepare(`DELETE FROM brains WHERE slug != 'team'`).run();
+    expect(await buildBriefingSteps(env as any, "bk_claude_code", NOW)).toBeNull();
+  });
+
   it("carries no private text in the three prompts, and repairs stop at 06:40 Central", async () => {
     const s = await buildBriefingSteps(env as any, "bk_claude_code", NOW);
     for (const p of [s!.personal_prompt, s!.grader_prompt, s!.repair_prompt]) {
