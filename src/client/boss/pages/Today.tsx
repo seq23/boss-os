@@ -225,7 +225,11 @@ export function Today({ onOpenOperations: _ops, onOpenRecentWork: _recent, focus
       {brief && (brief.headline || brief.summary) && (
         <section className="t-card" data-testid="briefing-excerpt" id="briefing" aria-label="Briefing">
           <h2 className="t-section-h">Briefing</h2>
-          <p className="t-headline">{brief.headline ?? brief.summary}</p>
+          {brief.standing?.incomplete
+            ? <p className="t-headline" data-testid="briefing-incomplete">Incomplete today: this issue has no headlines, so it is not the briefing.</p>
+            : <p className="t-headline">{brief.headline ?? brief.summary}</p>}
+          {brief.standing?.could_not_verify && <div className="t-row-sub" data-testid="briefing-could-not-verify">{brief.standing.could_not_verify}</div>}
+          {brief.standing?.thin_label && <div className="t-row-sub" data-testid="briefing-thin">{brief.standing.thin_label}</div>}
           {summary && (
             <div data-testid="briefing-summary">
               <div className="t-k">1-minute summary</div>
@@ -1025,9 +1029,16 @@ function renderDetail(
             * report where nothing was — the status was being believed from the run rather than
             * derived, and four forward-looking notes had downgraded a complete morning.
             */}
-          {c.status === "partial" && (c.shortfalls ?? []).length > 0 && (
+          {c.standing?.incomplete && (
+            <div className="row-sub" style={{ marginBottom: 10, fontWeight: 600 }} data-testid="briefing-incomplete-detail">
+              Incomplete today: this issue has no headlines. What follows is whatever was filed, not the briefing.
+            </div>
+          )}
+          {c.standing?.could_not_verify && <div className="row-sub" style={{ marginBottom: 10, fontWeight: 600 }}>{c.standing.could_not_verify}</div>}
+          {c.standing?.thin_label && <div className="row-sub" style={{ marginBottom: 10 }}>{c.standing.thin_label}</div>}
+          {c.status === "partial" && (c.shortfalls ?? []).filter((x: string) => !/^Could not verify:/.test(x)).length > 0 && (
             <div className="row-sub" style={{ marginBottom: 10 }}>
-              Partial because: {(c.shortfalls ?? []).join(" ")}
+              Partial because: {(c.shortfalls ?? []).filter((x: string) => !/^Could not verify:/.test(x)).join(" ")}
             </div>
           )}
 

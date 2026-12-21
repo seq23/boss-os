@@ -648,3 +648,30 @@ export function reportStanding(args: {
 
   return { status: shortfalls.length === 0 ? "complete" : "partial", shortfalls, watching: args.watching };
 }
+
+/**
+ * HOW TO PRESENT AN ISSUE (21 Dec 2026, panel items 5 and 7). Never zero headlines passed off as the briefing, and a thin issue from
+ * a free model is labelled as thin, with what it cannot contain. Judged from the filed sections and who wrote them, never from words.
+ *   - `incomplete`: the issue has no headline at all, so the page shows "Incomplete today" and not a briefing.
+ *   - `could_not_verify`: the grader's faults, from the shortfalls, shown at the top of the issue.
+ *   - `thin_label`: set when a free model wrote it (no reader file, so no "for you" and no "since the last issue").
+ */
+export function issueStanding(
+  sections: unknown[],
+  shortfalls: unknown[],
+  writtenBy: { kind?: unknown } | null | undefined,
+): { incomplete: boolean; headline_count: number; could_not_verify: string | null; thin_label: string | null } {
+  const top = (Array.isArray(sections) ? sections : []).find((s) => sectionKeyOf(s as Record<string, unknown>) === "top_5_headlines") as { items?: unknown } | undefined;
+  const items = Array.isArray(top?.items) ? top!.items : [];
+  const headlineCount = items.filter((i) => i && typeof i === "object" && typeof (i as { headline?: unknown }).headline === "string" && (i as { headline: string }).headline.trim()).length;
+  const couldNot = (Array.isArray(shortfalls) ? shortfalls : []).find((s): s is string => typeof s === "string" && s.startsWith("Could not verify:")) ?? null;
+  const free = Boolean(writtenBy) && writtenBy!.kind !== "seat";
+  return {
+    incomplete: headlineCount === 0,
+    headline_count: headlineCount,
+    could_not_verify: couldNot,
+    thin_label: free
+      ? "Thin issue: a free model wrote this because no paid seat could. It has no reader file, so no \u201CWhat this means for you\u201D and no \u201CSince the last issue\u201D. Read it as headlines only."
+      : null,
+  };
+}
