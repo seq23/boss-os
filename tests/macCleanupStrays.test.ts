@@ -166,7 +166,7 @@ describe("cleanStrays on a temp home with real git checkouts", () => {
     const recent = join(home, "a/recent"); repo(recent); age(recent, 2);
     const other = join(home, "a/other"); repo(other, "https://github.com/someone/else.git"); age(other, 20);
     const busy = join(home, "a/busy"); repo(busy); age(busy, 20);
-    expect(run(home, [`node ${busy}/x.js`])).toEqual([]);
+    expect(run(home, [`node ${busy}/x.js`])).toEqual(["stray checkout scan: 0 eligible, 0 listed"]);
     expect(run(home, null)).toEqual([]);
     for (const d of [recent, other, busy]) expect(existsSync(join(d, "a.txt"))).toBe(true);
   });
@@ -214,7 +214,10 @@ describe("cleanAbandoned: archive first, then the Trash, then prune", () => {
     const home = newHome(); const { main, wt } = job(home);
     const log: string[] = []; cleanAbandoned({ home, procs: [], now: NOW, dry: false, log, finder: null });
     const arch = join(home, "Archive/2026-12-18/stray-checkouts/wt-rc_ab12");
-    expect(log.join("\n")).toMatch(/^moved abandoned job worktree .* after archiving it to .* \(1 untracked files, 1 unpushed commits\)$/);
+    expect(log).toEqual([
+      expect.stringMatching(/^moved abandoned job worktree .* after archiving it to .* \(1 untracked files, 1 unpushed commits\)$/),
+      "abandoned worktree scan: 1 eligible",
+    ]);
     expect(readFileSync(join(arch, "diff.patch"), "utf8")).toMatch(/\+edited/);
     expect(readFileSync(join(arch, "untracked/mine.txt"), "utf8")).toBe("untracked work\n");
     expect(existsSync(join(arch, "untracked/node_modules"))).toBe(false);
@@ -236,11 +239,11 @@ describe("cleanAbandoned: archive first, then the Trash, then prune", () => {
     const home = newHome(); const { wt } = job(home, false);
     const log: string[] = [];
     cleanAbandoned({ home, procs: [], now: NOW, dry: false, log, finder: null });
-    expect(log).toEqual([]);
+    expect(log).toEqual(["abandoned worktree scan: 0 eligible"]);
     age(wt, 20);
     cleanAbandoned({ home, procs: [`claude ${wt}`], now: NOW, dry: false, log, finder: null });
     cleanAbandoned({ home, procs: null, now: NOW, dry: false, log, finder: null });
-    expect(log).toEqual([]);
+    expect(log).toEqual(["abandoned worktree scan: 0 eligible", "abandoned worktree scan: 0 eligible"]);
     expect(existsSync(join(wt, "mine.txt"))).toBe(true);
   });
   it("a failed archive keeps the worktree where it was (nothing moved, nothing pruned)", () => {
@@ -254,12 +257,36 @@ describe("cleanAbandoned: archive first, then the Trash, then prune", () => {
   });
 });
 
+describe("checkout scan reporting", () => {
+  it("reports both scans when there is no work and omits completion when processes are unread", () => {
+    const home = newHome();
+    const log: string[] = [];
+    const options = { home, now: NOW, dry: true, log };
+    cleanStrays({ ...options, procs: null });
+    cleanAbandoned({ ...options, procs: null });
+    expect(log).toEqual([]);
+
+    cleanStrays({ ...options, procs: [] });
+    cleanAbandoned({ ...options, procs: [] });
+    expect(log).toEqual([
+      "stray checkout scan: 0 eligible, 0 listed",
+      "abandoned worktree scan: 0 eligible",
+    ]);
+  });
+});
+
 describe("the real script's --dry-run on a temp home", () => {
   it("prints what it would do and moves nothing", () => {
     const home = newHome(); const d = join(home, "Documents/GitHub/WKYS"); repo(d); age(d, 20); mkdirSync(join(home, "GitHub"));
     const r = spawnSync(process.execPath, ["scripts/ops/mac-cleanup.mjs", "--dry-run"], { encoding: "utf8", env: { ...process.env, HOME: home, BOSS_PASSCODE: "" }, timeout: 120_000 });
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toMatch(/would move stray checkout .*Documents\/GitHub\/WKYS to the Trash/);
+    const checkoutReport = r.stdout.split("\n").filter((line) => /^(stray checkout scan:|abandoned worktree scan:|census:)/.test(line));
+    expect(checkoutReport).toEqual([
+      "stray checkout scan: 1 eligible, 0 listed",
+      "abandoned worktree scan: 0 eligible",
+      expect.stringMatching(/^census:/),
+    ]);
     expect(r.stdout).toMatch(/^OUTPUT 1 items removed/m);
     expect(existsSync(join(d, "a.txt"))).toBe(true);
     expect(existsSync(join(home, ".Trash"))).toBe(false);
