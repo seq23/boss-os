@@ -35,6 +35,8 @@ export const morning = new Hono<{ Bindings: Env; Variables: Vars }>();
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const DROP_TOKEN_RE = /^drop_[A-Za-z0-9_-]{20,40}$/;
 const ITEM_RE = /^[a-z]+-[a-z0-9]{6,32}$/;
+/** One link may drop a group ("9 payments did not go through"): its ids, comma-joined, forty at most (21 Dec 2026). */
+const GROUP_RE = /^[a-z]+-[a-z0-9]{6,32}(?:,[a-z]+-[a-z0-9]{6,32}){0,39}$/;
 
 /**
  * DROP FOR GOOD (owner, 18 Nov 2026). One store: `decide_dismissed`, which Today's waiting list
@@ -52,7 +54,7 @@ export async function dropByToken(env: Env, token: string, now = Date.now()): Pr
   if (!DROP_TOKEN_RE.test(token)) return null;
   const t = await env.DB.prepare(`SELECT item_id, label FROM morning_drop_taps WHERE token = ?`).bind(token).first<{ item_id: string; label: string | null }>();
   if (!t) return null;
-  await dropItems(env, [{ id: t.item_id, label: t.label }], "tap", now);
+  await dropItems(env, t.item_id.split(",").map((id) => ({ id, label: t.label })), "tap", now);
   return { label: t.label ?? "That item" };
 }
 /** Undo on the dropped page: brings the item back if this link's own tap was what dropped it. */
@@ -60,7 +62,8 @@ export async function undropByToken(env: Env, token: string): Promise<{ label: s
   if (!DROP_TOKEN_RE.test(token)) return null;
   const t = await env.DB.prepare(`SELECT item_id, label FROM morning_drop_taps WHERE token = ?`).bind(token).first<{ item_id: string; label: string | null }>();
   if (!t) return null;
-  const r = await env.DB.prepare(`DELETE FROM decide_dismissed WHERE item_id = ? AND via = 'tap'`).bind(t.item_id).run();
+  const ids = t.item_id.split(",");
+  const r = await env.DB.prepare(`DELETE FROM decide_dismissed WHERE item_id IN (${ids.map(() => "?").join(",")}) AND via = 'tap'`).bind(...ids).run();
   return (r.meta?.changes ?? 0) > 0 ? { label: t.label ?? "That item" } : null;
 }
 export async function dropTapLabel(env: Env, token: string): Promise<string | null> {
@@ -115,7 +118,7 @@ morning.post("/sections", async (c) => {
   const section = b.section as string;
   if (b.mode === "append") {
     const { obj, problems } = await appendMorningLines(c.env.DB, {
-      section, job: b.job as string, day: dayIdInZone(now), lines: b.body.lines ?? [], decide: b.body.decide ?? [], now, maxChars: MAX_PAYLOAD,
+      section, job: b.job as string, day: dayIdInZone(now), lines: b.body.lines ?? [], decide: b.body.decide ?? [], settled: Array.isArray(b.body.settled) ? b.body.settled : null, now, maxChars: MAX_PAYLOAD,
     });
     if (problems.length) throw badRequest(`morning section "${section}" refused: ${problems.join("; ")}`);
     return ok(c, { section, lines: (obj.lines ?? []).length, decide: (obj.decide ?? []).length }, 201);
@@ -162,7 +165,7 @@ morning.post("/", async (c) => {
     .bind(b.day, json, now, now)
     .run();
   // Every "Drop for good" link in this morning's email (18 Nov 2026): one token per item, kept so the tap works.
-  const drops = (Array.isArray((p as any).drops) ? (p as any).drops : []).filter((d: any) => DROP_TOKEN_RE.test(String(d?.token ?? "")) && ITEM_RE.test(String(d?.item_id ?? "")));
+  const drops = (Array.isArray((p as any).drops) ? (p as any).drops : []).filter((d: any) => DROP_TOKEN_RE.test(String(d?.token ?? "")) && GROUP_RE.test(String(d?.item_id ?? "")));
   const stmts = drops.map((d: any) => c.env.DB.prepare(`INSERT OR IGNORE INTO morning_drop_taps (token, day, item_id, label, created_at) VALUES (?,?,?,?,?)`).bind(d.token, b.day, d.item_id, String(d.label ?? "").slice(0, 160), now));
   for (let i = 0; i < stmts.length; i += 100) await c.env.DB.batch(stmts.slice(i, i + 100));
   return ok(c, { day: b.day, decide: (p.decide as unknown[]).length, drops: drops.length }, 201);

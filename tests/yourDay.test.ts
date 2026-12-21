@@ -7,7 +7,8 @@ import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs } from "../scripts/ops/your-day.mjs";
+import { approvalAsk, brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs } from "../scripts/ops/your-day.mjs";
+import { briefingForYou } from "../src/shared/boss/mail/morningVerdict.mjs";
 import { plainProblems } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail } from "../scripts/ops/notify.mjs";
 import { writeMorningSection, addMorningLines, readMorningSections, clearToldSections, morningSectionProblems, MORNING_SECTIONS } from "../src/shared/boss/mail/morning.mjs";
@@ -60,79 +61,84 @@ describe("the one morning email", () => {
     expect(buildDay({ ...DATA, morning: broke }, NOW).text).toMatch(/New deals[\s\S]*Monique found[\s\S]*8Raise/);   // the same data, resumed, shows all three
   });
 
-  it("passes the gate and is in her order: Decide, deals, Monique found, briefing, done, catch-ups, Valerie, sign-off; no 8Raise line when nothing is wrong", () => {
+  it("passes the gate and is in her order: Decide, deals, Monique found, done, systems, catch-ups, Valerie, sign-off; no 8Raise line when nothing is wrong", () => {
     expect(e.problems).toEqual([]);
     expect(plainProblems({ ...e, kind: "morning" })).toEqual([]);
-    const heads = ["Decide (4)", "New deals since yesterday (2)", "Monique found", "This morning's briefing (Camille)", "Done for you", "Catch up with", "Porch & Party: To do for Valerie", "— Simone"];
+    const heads = ["Decide (4)", "New deals since yesterday (2)", "Monique found", "Moving without you", "Systems", "Catch up with", "Porch & Party: To do for Valerie", "— Simone"];
     const idx = heads.map((h) => e.text.indexOf(h));
     expect(idx.every((n) => n >= 0), JSON.stringify(idx)).toBe(true);
     expect([...idx].sort((a, b) => a - b)).toEqual(idx);
-    expect(e.subject).toBe("Friday: 4 decisions, 2 new deals, Valerie's list");
-    // Owner layout (7 Nov 2026): line 1 says whether she must act, then her calendar, above the fold.
-    expect(e.text.split("\n").slice(0, 2)).toEqual(["Good morning. Here is your Friday, October 23. 4 things to decide, below.", "On your calendar: 10 am CT Call with Example Partners with A. Person."]);
+    expect(e.subject).toBe("Friday: 4 decisions, 2 new deals");
+    // Rebuilt 21 Dec 2026: line 1 is the verdict, built from the same counts as the blocks; the calendar follows.
+    expect(e.text.split("\n").slice(0, 2)).toEqual(["Good morning. Here is your Friday, October 23. 4 decisions for you.", "On your calendar: 10 am CT Call with Example Partners with A. Person."]);
+    // The briefing headlines are not in the email any more: one link to the whole briefing.
+    expect(e.text).not.toMatch(/This morning's briefing|Rates held/);
     // Owner, 24 Oct 2026: the 8Raise footer only when something is wrong (3 of 75 used is fine).
     expect(e.text).not.toMatch(/8Raise/);
   });
-  it("Decide: EVERY decision is shown, the count is the number shown, nothing points at Today, each opens its own screen", () => {
+  it("Decide: three cards in the email, the count is the whole count, the rest named by number with a link, the digest keeps all four, each opens its own screen", () => {
     const decide = e.text.slice(e.text.indexOf("Decide (4)"), e.text.indexOf("New deals"));
     // 18 Nov 2026: two links per decision (Send as is, Change it on its own screen), then Drop for good.
-    expect(decide).toMatch(/^Decide \(4\)\n1\. Reply to an LP who wants a call\nReplied Tuesday; not sent yet\.\n- Reply "1: …" to this email to answer this one\.\n- Send as is: https:\/\/mail\.google\.com\/mail\/u\/0\/#all\/d1\n- Change it: https:\/\/boss\.sequoiataylor\.com\/\?morning=2026-10-23&item=decide-[0-9a-f]{10}\n- Drop for good: https:\/\/boss\.sequoiataylor\.com\/tap\/drop_[A-Za-z0-9_-]+\n/);
+    expect(decide).toMatch(/^Decide \(4\)\n1\. Reply to an LP who wants a call\nReplied Tuesday; not sent yet\.\n- Reply "1: …" to this email to answer this one\.\n- Send as is: https:\/\/mail\.google\.com\/mail\/u\/0\/#all\/d1\n- Change it: /);
     expect(decide).toContain("2. Renew the example.com domain");
-    // Every card says how to answer it by reply, by its own number (25 Oct 2026).
-    for (const n of [1, 2, 3, 4]) expect(decide).toContain(`Reply "${n}: …" to this email to answer this one.`);
+    for (const n of [1, 2, 3]) expect(decide).toContain(`Reply "${n}: …" to this email to answer this one.`);
     expect(decide).toContain("3. Start Danielle's plan for creator-studios?");
-    expect(decide).toContain("4. Monique is waiting for your word: 2 comments on the channel need your word");
-    expect(decide).not.toMatch(/more on your Today page|5\./);
+    // 21 Dec 2026: at most 3 cards; the fourth is a link, and the digest Boss OS keeps holds all four.
+    expect(decide).toContain("Also yours, by number: 4. Monique is waiting");
+    expect(decide).not.toContain('Reply "4: …"');
+    expect(decide).toContain("Open them on Today: https://boss.sequoiataylor.com/?tab=today");
+    expect(e.html).toMatch(/<a href="https:\/\/boss\.sequoiataylor\.com\/\?tab=today"[^>]*>[^<]*<\/a>/);
     expect(decide).not.toContain("past partner");
     const numbered = decide.split("\n").filter((l) => /^\d+\. /.test(l));
-    expect(numbered).toHaveLength(4);
-    // Every decision carries a link to its own screen, and the digest Boss OS keeps holds the same four.
+    expect(numbered).toHaveLength(3);
     const screens = [...decide.matchAll(/(?:Change it|Open ›): (https:\/\/boss\.sequoiataylor\.com\/\?morning\S+)/g)].map((m) => m[1]);
-    expect(screens).toHaveLength(4);
+    expect(screens).toHaveLength(3);
     expect(screens.every((u) => /^https:\/\/boss\.sequoiataylor\.com\/\?morning=2026-10-23&item=decide-[0-9a-f]{10}$/.test(u!))).toBe(true);
-    expect(e.digest.decide.map((d: any) => d.screen)).toEqual(screens);
-    expect(e.digest.decide.map((d: any) => d.title)).toEqual(numbered.map((l) => l.replace(/^\d+\. /, "")));
-    // Each kept card carries its key, so her "N: …" reply reaches the card it numbers (27 Oct 2026:
-    // without it no numbered answer could ever resolve, src/worker/boss/lp/decideReply.ts).
+    expect(e.digest.decide).toHaveLength(4);
+    expect(e.digest.decide.slice(0, 3).map((d: any) => d.screen)).toEqual(screens);
+    expect(e.digest.decide.slice(0, 3).map((d: any) => d.title)).toEqual(numbered.map((l) => l.replace(/^\d+\. /, "")));
+    // Each kept card carries its key, so her "N: …" reply reaches the card it numbers (27 Oct 2026).
     expect(e.digest.decide.map((d: any) => d.key)).toContain("approval:apr_x1");
     expect(e.digest.decide.some((d: any) => String(d.key).startsWith("rc:"))).toBe(true);
-    // An Inbox approval opens that approval, never the home page.
     expect(decide).toContain("Answer it in your Inbox: https://boss.sequoiataylor.com/?tab=inbox&approval=apr_x1");
     expect(decide).not.toMatch(/: https:\/\/boss\.sequoiataylor\.com\/\n/);
     expect(e.html).toMatch(/<a href="https:\/\/mail\.google\.com\/mail\/u\/0\/#all\/d1" style="display:inline-block[^"]*">Send as is<\/a>/);
   });
-  it("deals are grid rows, each opening its own deal screen; the person and firm say who it came from", () => {
-    expect(e.text).toMatch(/- Company A · Buy · \$1B · Broker One — Open ›: https:\/\/boss\.sequoiataylor\.com\/\?morning=2026-10-23&item=deal-[0-9a-f]{10} — Drop for good: https:\/\/boss\.sequoiataylor\.com\/tap\/drop_[A-Za-z0-9_-]+\n/);
-    expect(e.text).toMatch(/- Company B · Sell · \$300M @ \$138 · Broker Two \(Firm X\) — Open ›: /);
+  it("deals are grid rows, each opening its own deal screen, with NO Drop for good (21 Dec 2026: only items that come back until she acts)", () => {
+    expect(e.text).toMatch(/- Company A · Buy · \$1B · Broker One — Open ›: https:\/\/boss\.sequoiataylor\.com\/\?morning=2026-10-23&item=deal-[0-9a-f]{10}\n/);
+    expect(e.text).toMatch(/- Company B · Sell · \$300M @ \$138 · Broker Two \(Firm X\) — Open ›: [^\n]*\n/);
+    const grid = e.text.slice(e.text.indexOf("New deals since"), e.text.indexOf("Moving without you"));
+    expect(grid).not.toContain("Drop for good");
     expect(e.text).not.toMatch(/· Rainmaker — /);
     expect(e.digest.deals.map((d: any) => [d.company, d.email_url])).toEqual([["Company A", `${G}a1`], ["Company B", `${G}b2`]]);
     expect(e.text).toContain(`See the full grid: ${BOSS}`);
     expect(e.html).toMatch(/<table role="presentation"/);
   });
-  it("Camille's briefing: three one-line headlines, then one link to the whole briefing on its screen", () => {
-    const brief = e.text.slice(e.text.indexOf("This morning's briefing"), e.text.indexOf("Read the full briefing")).split("\n").filter((l) => l.startsWith("- "));
-    // Each headline ends with its own Drop for good (item 19, 18 Nov 2026).
-    const DROP = / — Drop for good: https:\/\/boss\.sequoiataylor\.com\/tap\/drop_[\w-]{24}$/;
-    for (const l of brief) expect(l).toMatch(DROP);
-    expect(brief.map((l) => l.replace(/\u2063/g, "").replace(DROP, ""))).toEqual(["- Rates held.", "- A large AI secondary priced up.", "- Two IPO filings."]);
-    expect(e.text.replace(/\u2063/g, "")).not.toContain("A launch slipped.");
-    expect(e.text).toContain("Read the full briefing →: https://boss.sequoiataylor.com/?view=briefing");
-    // The rest of the report is on its screen, never in the email (owner, 24 Oct 2026: "never risk the size limit").
-    expect(e.text.replace(/\u2063/g, "")).not.toContain("Not this one.");
-    expect(e.html).not.toContain("Not this one.");
-    expect(e.html).not.toMatch(/<details|Show the full briefing/);
-    expect(e.html).toMatch(/<a href="https:\/\/boss\.sequoiataylor\.com\/\?view=briefing"[^>]*>Read the full briefing →<\/a>/);
+  it("Drop for good appears only on Decide cards, still-yours and catch-up items, never on deals, Monique found, Moving without you or open loops", () => {
+    const dropsIn = (from: string, to: string) => (e.text.slice(e.text.indexOf(from), e.text.indexOf(to)).match(/Drop for good/g) ?? []).length;
+    expect(dropsIn("Decide (4)", "New deals")).toBe(3);
+    expect(dropsIn("Catch up with", "Porch & Party")).toBe(1);
+    expect(dropsIn("New deals since", "Catch up with")).toBe(0);
+    expect(e.text.match(/Drop for good/g)).toHaveLength(4);
   });
-  it("Done for you: the bounce agent's one line first, three lines and nothing after them, each opening its screen", () => {
-    const done = e.text.slice(e.text.indexOf("Done for you"), e.text.indexOf("Catch up with")).split("\n").filter((l) => l.startsWith("- "));
-    expect(done[0]).toMatch(/^- Replaced 4 outreach addresses that bounced with working ones from each company's own site; outreach restarted \(The Industry Guides\)\. — See it: https:\/\/boss\.sequoiataylor\.com\/\?morning=2026-10-23&item=done-[0-9a-f]{10} — Drop for good: https:\/\/boss\.sequoiataylor\.com\/tap\/drop_[A-Za-z0-9_-]+$/);
-    // Owner, 13 Nov 2026: three lines; no "+N more" and no count of the Updates page. The rest is on Today.
+  it("the briefing is one link: no headlines and no briefing section in the email, the full briefing is on its screen", () => {
+    expect(e.text).not.toMatch(/This morning's briefing|Rates held|IPO filings/);
+    expect(e.text).toContain("Read the full briefing →: https://boss.sequoiataylor.com/?view=briefing");
+    expect(e.html).toMatch(/<a href="https:\/\/boss\.sequoiataylor\.com\/\?view=briefing"[^>]*>Read the full briefing →<\/a>/);
+    expect(e.html).not.toMatch(/<details|Show the full briefing/);
+  });
+  it("Moving without you: the bounce agent's one line first, three lines and nothing after them, each opening its screen, no Drop for good", () => {
+    const done = e.text.slice(e.text.indexOf("Moving without you"), e.text.indexOf("Systems")).split("\n").filter((l) => l.startsWith("- "));
+    expect(done[0]).toMatch(/^- Replaced 4 outreach addresses that bounced with working ones from each company's own site; outreach restarted \(The Industry Guides\)\. — See it: https:\/\/boss\.sequoiataylor\.com\/\?morning=2026-10-23&item=done-[0-9a-f]{10}$/);
     expect(done.length).toBe(3);
+    expect(done.join("\n")).not.toContain("Drop for good");
     expect(e.text).not.toMatch(/\+\d+ more on Today/);
     const counted = buildDay({ ...DATA, updates: { line: "7 updates, 13 reminders on your Updates page, all just so you know." } } as any, NOW);
     expect(counted.text).not.toContain("Updates page");
     expect(e.digest.done).toHaveLength(5);
   });
+
+
   it("Valerie's box: one calm line per customer from the site's own list, boxed (25 Oct 2026)", () => {
     expect(e.text).toContain("- Riley M. · 9:00 AM party setup\n");
     expect(e.text).toContain("- Jordan P. · waiting for deposit, $180 due ($130 + $50 refundable deposit)\n");
@@ -157,21 +163,23 @@ describe("a late or below-standard briefing is said in the email, never left out
     const by = Date.parse("2026-10-23T13:15:00Z");
     const late = buildDay({ ...base, briefing: { ...DATA.briefing, for_day: "2026-10-22", arriving_by: by } }, NOW);
     expect(late.problems).toEqual([]);
-    expect(late.text).toContain("This morning's briefing (Camille)");
     expect(late.text).toMatch(/Briefing late, arriving by 8:15 am\b.*It will be on your Today page\./);
-    expect(late.text).toContain("Read the full briefing");
+    expect(late.text).toContain("Read the last briefing");
+    // A late briefing is said, and is not a thing that stopped.
+    expect(late.text.split("\n")[0]).not.toMatch(/stopped/);
     expect(briefingLateLine({ arriving_by: by }, NOW)).toMatch(/arriving by 8:15 am/);
     // A time already past is not promised again.
     expect(briefingLateLine({ arriving_by: NOW - 60_000 }, NOW)).toMatch(/no run is on its way/);
     expect(briefingLateLine(null, NOW)).toMatch(/no run is on its way/);
   });
 
-  it("a best attempt below the standard leads the section with what fell short, in plain words", () => {
+  it("a best attempt below the standard is said on the briefing itself, never as a banner in the email (panel, 21 Dec 2026)", () => {
     const partial = { ...DATA.briefing, status: "partial", shortfalls: ["Below the standard today: 3 of 5 headlines; 14 sources (the standard is 20).", "1 source is a bare homepage."] };
     expect(briefingBelowLine(partial)).toBe("Best attempt today, below the usual standard: 3 of 5 headlines; 14 sources (the standard is 20).");
     const mail = buildDay({ ...base, briefing: partial }, NOW);
     expect(mail.problems).toEqual([]);
-    expect(mail.text).toContain("Best attempt today, below the usual standard: 3 of 5 headlines; 14 sources (the standard is 20).");
+    expect(mail.text).not.toMatch(/Best attempt/);
+    expect(mail.text).toContain("Read the full briefing");
     // At the standard, or partial for an older reason, nothing is added.
     expect(briefingBelowLine({ ...DATA.briefing, status: "complete", shortfalls: ["1 source is a bare homepage."] })).toBeNull();
     expect(briefingBelowLine({ ...DATA.briefing, status: "partial", shortfalls: ["5 things could not be verified."] })).toBeNull();
@@ -186,11 +194,11 @@ describe("an empty or broken morning still reads plainly", () => {
     expect(empty.subject).toBe("Friday: nothing to decide");
     expect(empty.text.split("\n")[0]).toBe("Good morning. Here is your Friday, October 23. Nothing to do.");
     expect(empty.text).not.toMatch(/^Decide \(\d+\)$/m);
-    expect(empty.text).not.toMatch(/New deals|Monique found|Done for you|Catch up with|8Raise/);
+    expect(empty.text).not.toMatch(/New deals|Monique found|Moving without you|Catch up with|8Raise/);
     // No run is on its way: the line says so and never invents a time (13 Nov 2026).
     expect(empty.text).toContain("Briefing late: no run is on its way right now, so it may not arrive today. The team is fixing it.");
     // Owner, 13 Nov 2026: no "nothing here" lines. Valerie's block shows only when her list holds something.
-    expect(empty.text).not.toMatch(/Valerie|No new deals|All clear|did not load|No deadlines/);
+    expect(empty.text).not.toMatch(/Valerie|No new deals|did not load|No deadlines/);
     const quiet = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: { deals: { section: "deals", at: stamp, rows: [] }, monique_found: { section: "monique_found", at: stamp, lines: [], grid: [] }, open_loops: { section: "open_loops", at: stamp, title: "Your open loops: 3, none overdue", lines: [] } }, prospects: { replies: [], sent: [], next: [], totals: {}, stops: [] } } as any, Date.parse("2026-10-26T12:00:00Z"));
     expect(quiet.text).not.toMatch(/Valerie|New deals|Monique found|Prospect emails|Done for you|open loops|This week|Codex/i);
     // The seat-order footer is gone, whatever the setting says.
@@ -514,7 +522,7 @@ describe("work Boss OS started itself is never a Decide card (owner, 2 Nov and 1
     const e = buildDay(data, NOW);
     expect(e.problems).toEqual([]);
     expect(e.text).not.toContain("waiting for your word: A synthetic sweep");
-    expect(e.text).toMatch(/Done for you[\s\S]*A synthetic sweep[\s\S]*Danielle/);
+    expect(e.text).toMatch(/Moving without you[\s\S]*A synthetic sweep[\s\S]*Danielle/);
     const repairs = selfWaitingRepairs(selfStartedWaiting(data), data.tasks);
     expect(repairs).toHaveLength(1);
     // None while a repair for it is still open.
@@ -633,22 +641,16 @@ describe("the 23 Nov 2026 live read of the Monday morning email", () => {
   });
 });
 
-describe("every briefing headline has its one-tap Drop for good (item 19, 18 Nov 2026)", () => {
-  it("a dropped headline never comes back; the others stay", () => {
-    const base: any = { ...DATA, mintToken: () => `drop_${"c".repeat(24)}` };
-    const t = buildDay(base, NOW).text;
-    const block = t.slice(t.indexOf("This morning's briefing"), t.indexOf("Read the full briefing"));
-    const heads = block.split("\n").filter((l: string) => l.startsWith("- "));
-    expect(heads.length).toBeGreaterThan(1);
-    for (const l of heads) expect(l).toMatch(/Drop for good: https:\/\/boss\.sequoiataylor\.com\/tap\/drop_/);
-    const first = buildDay(base, NOW).digest.drops.find((d: any) => d.item_id.startsWith("brief-"));
-    const again = buildDay({ ...base, dropped: [{ item_id: first.item_id, dropped_at: NOW - 1000 }] }, NOW).text;
-    const block2 = again.slice(again.indexOf("This morning's briefing"), again.indexOf("Read the full briefing"));
-    expect(block2).not.toContain(first.label);
-    expect(block2.split("\n").filter((l: string) => l.startsWith("- "))).toHaveLength(heads.length - 1);
+describe("Drop for good only on what comes back until she acts (her words 21 Dec 2026: \"too many drop for good buttons where they dont belong\")", () => {
+  it("each drop link belongs to a decision, a waiting reply or a catch-up, never a briefing, done, deal, Spirit or system line", () => {
+    const e = buildDay(DATA as any, NOW);
+    expect(e.digest.drops.length).toBeGreaterThan(0);
+    const back = new Set([...e.digest.decide, ...e.digest.still_yours, ...e.digest.catchups].map((d: any) => d.id));
+    for (const d of e.digest.drops) expect(back.has(d.item_id), d.item_id).toBe(true);
+    // Every one shown is a minted one, so nothing in the text carries a button that does nothing.
+    expect((e.text.match(/Drop for good/g) ?? []).length).toBeLessThanOrEqual(e.digest.drops.length);
   });
 });
-
 
 describe("Noelle's growth section reaches the morning email (24 Nov 2026)", () => {
   it("Sunday's 'This week's schedule' and the results against floors show on Monday; an empty section is left out", () => {
@@ -673,23 +675,67 @@ describe("Decided for you in her morning email (owner, 28 Nov 2026)", () => {
     return buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: { decided: { section: "decided", at: new Date(NOW).toISOString(), decide: [], rows: [], ...sec } } } as any, NOW);
   };
   const row = (n: number) => ({ id: `dcn_syn${n}`, at: NOW - n * 60_000, by: "Simone", what: `Paused the synthetic job ${n}`, kind: "business-rule" });
-  it("the count, the newest five and the page; plain, in her words", async () => {
+  it("the count and the page, on one line", async () => {
     const e = await day([1, 2, 3, 4, 5, 6, 7].map(row));
     expect(e.problems).toEqual([]);
     expect(e.text).toMatch(/Decided for you since yesterday \(7\)/i);
-    expect(e.text).toContain("Already done; nothing is needed unless you disagree.");
-    expect(e.text).toContain("- Paused the synthetic job 1. (Simone)");
+    // One line and the page (21 Dec 2026): the list itself is on the page.
     expect(e.text).toContain("See all 7: keep, change or undo them →");
-    expect(e.html).toMatch(/<ul[^>]*><li[^>]*>Paused the synthetic job 1\. \(Simone\)<\/li>/);
-    expect(e.text).toContain("Paused the synthetic job 5");
-    expect(e.text).not.toContain("Paused the synthetic job 6");
+    expect(e.text).not.toContain("Paused the synthetic job");
     expect(e.text).toContain("/?tab=decided");
   });
   it("an empty day is one line, never left out; an unread store says so, never \"nothing\"", async () => {
     const empty = await day([]);
     expect(empty.text).toContain("Nothing decided for you yesterday.");
     const down = await day([row(1)], { failed: true });
-    expect(down.text).toContain("couldn't read decisions");
+    expect(down.text).toMatch(/couldn't read decisions/i);
     expect(down.text).not.toMatch(/Nothing decided|synthetic job/);
+  });
+});
+
+describe("her real morning, read line by line (21 Dec 2026)", () => {
+  const carried = (n: number, title: string, key: string | null = null) => ({ id: `decide-syn${n}`, key, title, days: 16, first_day: "2026-10-07" });
+  const quiet = { diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] }, morning: {} } as any;
+  it("a failed card payment and an invitation are never someone waiting on her: one line each, and only people count as replies", () => {
+    const e = buildDay({ ...quiet, carried: [carried(1, "Dana Example at Example Co answered Camille's email", "reply:pnp:1"), carried(2, "Example TV could not take a payment"), carried(3, "Example Cloud Inc. could not take a payment"), carried(4, "Go? A synthetic call", "invite:inv_syn:first")] }, NOW);
+    expect(e.text.split("\n")[0]).toContain("1 reply still waiting on you, 1 other thing to answer and 2 payments that did not go through.");
+    expect(e.subject).toBe("Friday: 1 reply waiting on you, 2 payments to fix");
+    expect(e.text).toMatch(/2 payments did not go through(?:, the oldest \d+ days ago)?: Example TV, Example Cloud\./);
+    // One press clears both, with no sign-in: one link that names both items.
+    expect(e.text).toContain("Drop all 2: ");
+    expect(e.digest.drops.filter((d: any) => String(d.item_id).split(",").length === 2)).toHaveLength(1);
+    expect(e.text).toContain("1 invitation to say yes or no to.");
+    expect(e.text).not.toMatch(/payment[^\n]*they've waited/);
+    expect(e.text.match(/Drop for good/g)).toHaveLength(1);
+    expect(e.digest.still_yours).toHaveLength(4);
+  });
+  it("what its own check says is fine again leaves; a lapsing domain is named before other asks; an approval says it is a yes or no", () => {
+    const rows = [carried(1, "The Example Log", "approval:apr_1"), carried(2, "Cloudflare is heading past your $10 this month"), carried(3, "Renew example.com?"), carried(4, "example.org has expired"), carried(5, "Pick the cover")];
+    const morning = { risk: { section: "risk", at: new Date(NOW).toISOString(), decide: [], lines: [], settled: ["Cloudflare is heading past your $10 this month"] } };
+    const e = buildDay({ ...quiet, morning, carried: rows.slice(1), approvals: [] }, NOW);
+    expect(e.text).not.toContain("heading past");
+    expect(approvalAsk({ key: "approval:apr_1", title: "The Example Log", days: 3 }, [{ id: "apr_1", summary: "A Kindle book, drafted: \"The Example Log\"." }])).toBe("Yes or no: The Example Log (A Kindle book, drafted). Waiting 3 days.");
+    expect(approvalAsk({ key: "approval:apr_2", title: "The Example Log", days: 1 }, [])).toBe("Yes or no: The Example Log. Waiting 1 day.");
+    expect(e.text.indexOf("Renew example.com?")).toBeLessThan(e.text.indexOf("Pick the cover"));
+    expect(e.text.indexOf("example.org has expired")).toBeLessThan(e.text.indexOf("Pick the cover"));
+    // The control: with nothing settled, it is still hers.
+    expect(buildDay({ ...quiet, carried: rows, approvals: [] }, NOW).text).toContain("heading past");
+  });
+  it("the briefing's strongest for-you line is read from its own field, whole sentences, without marks (#1049's `for_you_lead`)", () => {
+    expect(briefingForYou({ for_you_lead: "**The rule landed 18 Dec [3].** Check the example page by 4 Jan [4]." })).toBe("The rule landed 18 Dec. Check the example page by 4 Jan.");
+    expect(briefingForYou({ for_you_lead: `One full sentence. ${"word ".repeat(80)}end.` })).toBe("One full sentence.");
+    expect(briefingForYou({ for_you_lead: null, sections: [] })).toBeNull();
+  });
+  it("a marked TEST is never hers to answer", () => {
+    const morning = { lp: { section: "lp", at: new Date(NOW).toISOString(), decide: [{ key: "reply:pnp:t", title: "Boss OS TEST at Example answered an email", buttons: [] }] } };
+    const e = buildDay({ ...quiet, morning, carried: [carried(9, "TEST reply from a fixture", "reply:pnp:9")] }, NOW);
+    expect(e.digest.decide).toEqual([]);
+    expect(e.text).not.toContain("TEST");
+  });
+  it("what the team checked is said in words, never as a command's output", () => {
+    const notices = { section: "notices", at: new Date(NOW).toISOString(), lines: [{ key: "outcome:seq23/repo-a#12:working", text: "repo-a #12 the sign-up form saves its answer: working — the output shows a count of 1 for the grep command.", links: [] }] };
+    const e = buildDay({ ...quiet, morning: { notices } }, NOW);
+    expect(e.text).toContain("The sign-up form saves its answer: checked, working.");
+    expect(e.text).not.toMatch(/grep|count of 1/);
   });
 });

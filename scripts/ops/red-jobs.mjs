@@ -133,8 +133,8 @@ export function sectionLines(jobs) {
   const listed = [...broken, ...stopped];
   const lines = listed.slice(0, MAX_LISTED).map((j) => ({ text: j.text, links: [], job: j.label, code: j.code, exit: j.status, detail: j.detail, log: j.log }));
   if (listed.length > MAX_LISTED) lines.push({ text: `${listed.length - MAX_LISTED} more stopped jobs are on the Schedule page.`, links: [] });
-  if (waiting.length) lines.push({ text: `Waiting for AI plan room, not broken; each runs again on its next slot: ${waiting.map((j) => j.name).join(", ")}.`, links: [] });
-  if (idle.length) lines.push({ text: `${idle.map((j) => j.name).join(", ")}: nothing was waiting, which is not a fault.`, links: [] });
+  if (waiting.length) lines.push({ text: `Waiting for AI plan room, not broken; each runs again on its next slot: ${waiting.map((j) => j.name).join(", ")}.`, links: [], quiet: true });
+  if (idle.length) lines.push({ text: `${idle.map((j) => j.name).join(", ")}: nothing was waiting, which is not a fault.`, links: [], quiet: true });
   return { lines, broken: broken.length, stopped: stopped.length, idle: idle.length };
 }
 

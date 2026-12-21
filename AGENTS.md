@@ -92,6 +92,7 @@ Before using a library, framework, API or cloud service, read its current offici
 - `scorecard/` → The Scorecard · `openLoops/` → Open Loops · `decisions/` → Decided for you
 - `world/` (shared, worker), `pages/World.tsx` → World
 - `invitations/` (shared, worker) → Invitations
+- `duties/briefing*.ts`, `today/briefing.ts`, `sync-agent/briefingSteps.mjs` → The daily briefing
 - `lp/` (shared, worker) → Deals · `settings/ownerAddresses.mjs` → Emails to her · `growth/roster.mjs` → Brains
 - `spryWeekly/`, `repos/categories.mjs` → The Schedule
 - `router/`, `src/shared/models/`, `intake/firstRead.ts` → Invitations 5, and rules private-data-routes and

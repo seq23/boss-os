@@ -75,6 +75,7 @@ export function headline(line: unknown): string;
 export function calendarItems(a: { events?: any[] | null; diary?: any[]; today: string; her?: string[]; tz?: string | null }): { at: number; text: string }[];
 export function cardButtons(buttons: any[] | null | undefined, screen: string): { label: string; url: string }[];
 export function onePerPerson<T>(rows: T[]): T[];
+export function approvalAsk(d: any, approvals?: any[]): string;
 export function stillPreview(d: any): string;
 export function publicFromBriefing(briefing: any, list?: any[]): { company: string; evidence: string }[];
 export function neverMissTwice(missed: unknown, o?: { waiting?: number; owed?: number; oldestWait?: number; action?: string | null; deadline?: string; pressure?: string }): { line: string | null; banner: { tone: string; title: string; lines: string[] } | null };

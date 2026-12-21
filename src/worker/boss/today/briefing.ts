@@ -45,7 +45,7 @@ export interface BriefingSection {
 }
 
 /**
- * §5's eleven sections, in §5's order.
+ * §5's sections (thirteen since 21 Dec 2026: the two sections about HER, after the headlines), in §5's order.
  *
  * `scripts/validate/every-spec-section-is-rendered-or-named.mjs` parses the headings out of
  * `docs/boss/EXECUTIVE_INTELLIGENCE.md` and fails if this list and that document disagree — so the
@@ -54,6 +54,8 @@ export interface BriefingSection {
 export const BRIEFING_SECTIONS: BriefingSection[] = [
   { key: "one_minute_summary", title: "One-Minute Executive Summary" },
   { key: "top_5_headlines", title: "Top 5 Headlines" },
+  { key: "what_this_means_for_you", title: "What This Means for You" },
+  { key: "since_last_issue", title: "Since the Last Issue" },
   { key: "markets_dashboard", title: "Markets & Macro Dashboard" },
   { key: "spacex_watch", title: "SpaceX Watch" },
   { key: "ai_technology", title: "AI & Technology" },
@@ -108,6 +110,24 @@ export function orderSections(sections: unknown[]): Record<string, unknown>[] {
     .map((x) => x.s);
 }
 
+/**
+ * THE ONE STRONGEST "FOR YOU" LINE, under one stable name (`for_you_lead` on the executive_briefing
+ * block). The writer is told to put its strongest line first, so the lead is the first bullet of
+ * "What This Means for You". A morning email, a notification or any other reader takes this field and
+ * never digs through `sections`. Null when the section is absent or empty: never a placeholder.
+ */
+export function forYouLead(sections: unknown[]): string | null {
+  const sec = (Array.isArray(sections) ? sections : []).find(
+    (s) => s && typeof s === "object" && sectionKeyOf(s as Record<string, unknown>) === "what_this_means_for_you",
+  ) as Record<string, unknown> | undefined;
+  const bullets = Array.isArray(sec?.bullets) ? (sec!.bullets as unknown[]) : [];
+  for (const b of bullets) {
+    const text = typeof b === "string" ? b : b && typeof b === "object" && typeof (b as Record<string, unknown>).text === "string" ? String((b as Record<string, unknown>).text) : "";
+    if (text.trim()) return text.trim();
+  }
+  return null;
+}
+
 /** Is there anything in this block worth calling content? */
 export function sectionHasContent(sec: Record<string, unknown>): boolean {
   const nonEmpty = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim() !== "" : Boolean(v));
@@ -131,6 +151,8 @@ export interface MissingSection {
    * returns nothing is a footgun that will be stepped on again, and the cost of both is one line.
    */
   reason: string;
+  /** True when the run itself named this section in its gaps. An absence nobody explained is false. */
+  named: boolean;
 }
 
 /**
@@ -158,7 +180,7 @@ export function missingSections(sections: unknown[], gaps: unknown[]): MissingSe
   return BRIEFING_SECTIONS.filter((s) => !present.has(s.key)).map((s) => {
     const named = gapText.find((t) => normalise(t).includes(normalise(s.title)) || normalise(t).includes(s.key.replace(/_/g, " ")));
     const why = named ? named.trim() : "The research run did not file this section and did not say why.";
-    return { key: s.key, title: s.title, why, reason: why };
+    return { key: s.key, title: s.title, why, reason: why, named: Boolean(named) };
   });
 }
 
@@ -569,6 +591,7 @@ export function withheldForSourcing(
        */
       why: reasonGiven,
       reason: reasonGiven,
+      named: false,
     });
   }
   return { kept, withheld, pre_rule: false };
@@ -642,4 +665,31 @@ export function reportStanding(args: {
   }
 
   return { status: shortfalls.length === 0 ? "complete" : "partial", shortfalls, watching: args.watching };
+}
+
+/**
+ * HOW TO PRESENT AN ISSUE (21 Dec 2026, panel items 5 and 7). Never zero headlines passed off as the briefing, and a thin issue from
+ * a free model is labelled as thin, with what it cannot contain. Judged from the filed sections and who wrote them, never from words.
+ *   - `incomplete`: the issue has no headline at all, so the page shows "Incomplete today" and not a briefing.
+ *   - `could_not_verify`: the grader's faults, from the shortfalls, shown at the top of the issue.
+ *   - `thin_label`: set when a free model wrote it (no reader file, so no "for you" and no "since the last issue").
+ */
+export function issueStanding(
+  sections: unknown[],
+  shortfalls: unknown[],
+  writtenBy: { kind?: unknown } | null | undefined,
+): { incomplete: boolean; headline_count: number; could_not_verify: string | null; thin_label: string | null } {
+  const top = (Array.isArray(sections) ? sections : []).find((s) => sectionKeyOf(s as Record<string, unknown>) === "top_5_headlines") as { items?: unknown } | undefined;
+  const items = Array.isArray(top?.items) ? top!.items : [];
+  const headlineCount = items.filter((i) => i && typeof i === "object" && typeof (i as { headline?: unknown }).headline === "string" && (i as { headline: string }).headline.trim()).length;
+  const couldNot = (Array.isArray(shortfalls) ? shortfalls : []).find((s): s is string => typeof s === "string" && s.startsWith("Could not verify:")) ?? null;
+  const free = Boolean(writtenBy) && writtenBy!.kind !== "seat";
+  return {
+    incomplete: headlineCount === 0,
+    headline_count: headlineCount,
+    could_not_verify: couldNot,
+    thin_label: free
+      ? "Thin issue: a free model wrote this because no paid seat could. It has no reader file, so no \u201CWhat this means for you\u201D and no \u201CSince the last issue\u201D. Read it as headlines only."
+      : null,
+  };
 }

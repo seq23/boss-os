@@ -38,6 +38,9 @@ const SOURCES = [
  * A report to the file's depth: five cited summary items, five headlines with data blocks, six-line
  * sections, a grounded insight. What "complete" means after 19 September 2026.
  */
+/** What the separate grader returns when every one of its twelve questions is met (invented). */
+const PASSING_GRADE = { answers: Array.from({ length: 12 }, (_, i) => ({ q: i + 1, ok: true, fault: "" })), tries: 0 };
+
 function fullReport() {
   const bullet = (i: number) => `Something moved in the world [${(i % SOURCES.length) + 1}].`;
   const sections = BRIEFING_SECTIONS.map((b) => {
@@ -50,6 +53,7 @@ function fullReport() {
           ...base,
           items: [1, 2, 3, 4, 5].map((i) => ({
             headline: `Headline ${i}`,
+            as_of: new Date().toISOString().slice(0, 10), // today: the freshness check is against the report day
             summary: "What happened, versus prior expectations.",
             numbers: [`Revenue $140.6 million, +1,252% [2]`, `Loss $1.02 billion [2]`],
             // The standard is a thousand characters of reasoning under each headline.
@@ -84,7 +88,7 @@ function fullReport() {
         return { ...base, bullets: [bullet(0), bullet(1)] };
     }
   });
-  return { status: "complete", headline: "One thing changed today.", summary: "All of it.", sections, sources: SOURCES, gaps: [] as unknown[], watching: [] as unknown[] };
+  return { status: "complete", headline: "One thing changed today.", summary: "All of it.", sections, sources: SOURCES, gaps: [] as unknown[], watching: [] as unknown[], grade: PASSING_GRADE };
 }
 
 /** MARKETS.json as the snapshot writes it, two quotes answered and one the feed refused. */
@@ -103,7 +107,7 @@ const MARKET = {
 const FULL_MARKET = {
   fetched_at: "2026-09-19T11:05:30Z",
   quotes: MARKET_WATCHLIST.map((w, i) => ({
-    symbol: w.symbol, label: w.label, kind: w.kind, value: 100 + i, change_pct: 0.1 * i, previous_close: 99 + i,
+    symbol: w.symbol, label: w.label, kind: w.kind, value: 100 + i, change_pct: w.kind === "yield" ? 1 : Number((100 / (99 + i)).toFixed(3)), previous_close: 99 + i,
     as_of: "2026-09-18T21:00:00Z", session_note: w.session_note,
     source_url: `https://feed.example/${encodeURIComponent(w.symbol)}`, fetched_at: "2026-09-19T11:05:30Z",
   })),
@@ -168,7 +172,7 @@ describe("delivering the executive intelligence report", () => {
     const report = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
     expect(JSON.parse(report.shortfalls)).toEqual([]);
     expect(report.status).toBe("complete");
-    expect(JSON.parse(report.floor)).toMatchObject({ pass: true, misses: [], measured: { sections: 11, headlines: 5, gaps: 0 } });
+    expect(JSON.parse(report.floor)).toMatchObject({ pass: true, misses: [], measured: { sections: 13, headlines: 5, gaps: 0 } });
     expect(JSON.parse(report.watching)).toHaveLength(2);
   });
 
@@ -185,9 +189,9 @@ describe("delivering the executive intelligence report", () => {
     );
     await deliverExecutiveReport(env as any, { taskId: TASK, runId: uid("brn"), runStatus: "succeeded", report: thin, marketData: FULL_MARKET });
     const report = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
-    expect(report.status).toBe("partial");
-    expect(JSON.parse(report.shortfalls)[0]).toBe("Below the standard today: 10 of 11 sections are filled to depth.");
-    expect(JSON.parse(report.floor)).toMatchObject({ pass: false, measured: { sections: 10, headlines: 5 } });
+    // 21 Dec 2026: depth is a note she reads, never a grade (no minimum length); the grader reads whether it is thin.
+    expect(report.status).toBe("complete");
+    expect(JSON.parse(report.floor)).toMatchObject({ pass: true, measured: { sections: 13, headlines: 5 } });
     expect(JSON.parse(report.shortfalls).join(" ")).toMatch(/One-Minute Executive Summary has 1 item; the specification asks for at least 3/);
   });
 
@@ -253,7 +257,10 @@ describe("delivering the executive intelligence report", () => {
     });
     const report = await row<any>(`SELECT status, gaps FROM executive_reports WHERE task_id = ?`, TASK);
     expect(report.status).toBe("partial");
-    expect(JSON.parse(report.gaps)).toHaveLength(1);
+    const gaps = JSON.parse(report.gaps);
+    expect(gaps[0]).toMatchObject({ wanted: "LP flows" });
+    // The two sections written from her private file are named as unwritten, never silently absent.
+    expect(gaps.map((g: any) => g.wanted)).toEqual(expect.arrayContaining(["What This Means for You", "Since the Last Issue"]));
   });
 
   it("still writes a row when the run failed, so the block can say when the last good one was", async () => {
@@ -847,8 +854,9 @@ describe("the briefing is built and graded against the file's specification", ()
     const shortfalls = JSON.parse(stored.shortfalls).join(" ");
     expect(shortfalls).toMatch(/1 summary item carries a figure with no inline \[n\] citation/);
     expect(shortfalls).toMatch(/Inline citations \[41\] point past the end of the sources list/);
-    // A note she can read, never the status: "partial" now means below the standard and nothing else.
-    expect(stored.status).toBe("complete");
+    // A figure with no source behind it is a hard miss (21 Dec 2026): the briefing is "partial" and says why first.
+    expect(stored.status).toBe("partial");
+    expect(JSON.parse(stored.shortfalls)[0]).toMatch(/^Below the standard today: 2 figures or citations without a source behind them/);
   });
 
   it("derives the edition stamp from the newest evidence, never later than delivery, and records the prompt version", async () => {
@@ -908,14 +916,21 @@ describe("the 19 September live run, delivered", () => {
 
     await deliverExecutiveReport(env as any, {
       taskId: TASK, runId, runStatus: "succeeded",
-      report: { ...(liveDelivers as any), day_id: "2026-09-19" },
+      // The real September run predates two things the floor now reads: each headline's date, and the two
+      // sections of 21 Dec 2026 (a run without a reader file names them as gaps). Both added, nothing else.
+      report: {
+        ...(liveDelivers as any), day_id: "2026-09-19",
+        sections: (liveDelivers as any).sections.map((x: any) => x.key === "top_5_headlines" ? { ...x, items: x.items.map((h: any) => ({ ...h, as_of: "2026-09-18" })) } : x),
+        grade: PASSING_GRADE,
+        gaps: [...((liveDelivers as any).gaps ?? []), { wanted: "What This Means for You", why: "no reader file" }, { wanted: "Since the Last Issue", why: "no earlier issue" }],
+      },
       marketData: liveMarkets as any,
       now: finished,
     });
 
     const stored = await row<any>(`SELECT * FROM executive_reports WHERE task_id = ?`, TASK);
     const sections = JSON.parse(stored.sections);
-    expect(sections.map((s: any) => s.key)).toEqual(BRIEFING_SECTIONS.map((b) => b.key));
+    expect(sections.map((s: any) => s.key)).toEqual(BRIEFING_SECTIONS.map((b) => b.key).filter((k) => k !== "what_this_means_for_you" && k !== "since_last_issue"));
     const dash = sections.find((s: any) => s.key === "markets_dashboard");
     expect(dash.table_built_by).toBe("system");
     expect(dash.table.rows).toHaveLength(MARKET_WATCHLIST.length);
@@ -936,7 +951,13 @@ describe("the 19 September live run, delivered", () => {
     const shortfalls: string[] = JSON.parse(stored.shortfalls);
     expect(shortfalls.some((s) => /bare homepage/.test(s))).toBe(true);
     expect(shortfalls.some((s) => /after the run finished/.test(s))).toBe(true);
-    expect(shortfalls.filter((s) => !/bare homepage|after the run finished/.test(s))).toEqual([]);
+    expect(shortfalls.filter((s) => !/bare homepage|after the run finished|2 sections the specification asks for are not here|2 things could not be verified|^Dashboard change left blank/.test(s))).toEqual([]);
+    // The real capture's Brent and WTI printed changes (-0.64%, -1.18%) were not their own prior close's (-5.3%, -5.7%):
+    // the table blanks exactly those two, and says so.
+    expect(shortfalls.find((s) => /^Dashboard change left blank/.test(s))).toMatch(/Brent crude.*WTI crude/);
+    const rows = JSON.parse(stored.sections).find((x: any) => x.key === "markets_dashboard").table.rows;
+    expect(rows.find((r: string[]) => r[0] === "Brent crude")[2]).toBe("—");
+    expect(rows.find((r: string[]) => r[0] === "S&P 500")[2]).not.toBe("—");
     expect(stored.status).toBe("complete");
     expect(JSON.parse(stored.floor).pass).toBe(true);
     expect(JSON.parse(stored.consulted).filter((c: any) => c.kind === "market_feed")).toHaveLength(liveMarkets.consulted.length);

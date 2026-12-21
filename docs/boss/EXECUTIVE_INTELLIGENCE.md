@@ -392,6 +392,25 @@ Do not inflate every score to 10.
 
 ---
 
+# What This Means for You
+
+Added 21 Dec 2026 (method: executive-briefing). Three to six lines, written after the research from a private reader
+file. Each joins ONE dated development from this issue to ONE named thing she runs, owns, is raising, sells or must
+decide, then states the consequence and the move with a date. Swap test: if the line is still true for a different
+reader, it is generic: cut it. At least two businesses on a normal day. Say when the news is AGAINST her position.
+When nothing touches a decision, one line says so. Paused or parked work gets verify / prepare / watch / wait only.
+No personal securities trade, no fee, return or projection. One term explained in plain words. When no reader file
+reached the writer (a free model, or none), the section is absent, named as a gap, and the page says so.
+
+---
+
+# Since the Last Issue
+
+What resolved, what moved, what is still open, and what the last COMPLETE issue got wrong or overstated, dated.
+The first issue of a kind says it is the first. Never present the last issue's news as new.
+
+---
+
 # Markets & Macro Dashboard
 
 **AMENDED 14 September 2026. The second amendment to this specification, recorded rather than

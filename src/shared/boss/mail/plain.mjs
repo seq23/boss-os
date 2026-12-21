@@ -671,7 +671,7 @@ function page(inner) {
  *             itself (Noelle's post ideas to Scooter, 5 Dec 2026). Off by default: every other email keeps its order.
  *   footer    a small line above the name; `postscript` a small line below it (the 8Raise line).
  */
-export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, footerLinks = [], postscript = null, moreDecide = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [], detailsTitle = null, detailsFirst = false, decideTitle = null }) {
+export function layoutEmail({ who, subject, happened, decide = [], needs = [], details = [], sections = [], refs = [], footer = null, footerLinks = [], postscript = null, moreDecide = null, moreDecideUrl = null, maxDecide = MAX_DECIDE, kind = "plain", lead = null, leadNotes = [], banners = [], detailsTitle = null, detailsFirst = false, decideTitle = null }) {
   /*
    * BANNERS (18 Nov 2026): what must be seen before anything else — the "never miss twice" call-out
    * and a job that has STOPPED. In HTML a coloured block at the very top (inline styles, so Gmail
@@ -715,7 +715,7 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
   const decideHead = askTitle || `${DECIDE_HEADING} (${allDecide.length})`;
   const numberOf = (i) => (askTitle && allDecide.length === 1 ? 0 : i + 1);
   const decideLines = shown.length
-    ? [decideHead, ...shown.flatMap((c, i) => [...cardText(c, numberOf(i)), ""]), ...(moreLine ? [moreLine] : [])]
+    ? [decideHead, ...shown.flatMap((c, i) => [...cardText(c, numberOf(i)), ""]), ...(moreLine ? [moreDecideUrl && webUrl(moreDecideUrl) ? `${moreLine} ${moreDecideUrl}` : moreLine] : [])]
     : leadLine ? [] : [NOTHING_TO_DECIDE];
   let sectionLines = sectionList.flatMap(sectionText);
   const boxTitle = cleanText(detailsTitle ?? "") || "Details";
@@ -790,7 +790,7 @@ export function layoutEmail({ who, subject, happened, decide = [], needs = [], d
     bannerHtml + `<div style="background:#ffffff;border-radius:10px;padding:12px 14px;border:1px solid ${C.line}"><p style="margin:0;font-size:16px;line-height:1.45;font-weight:600">${linkify(first)}</p>${notes.map((x) => `<p style="margin:8px 0 0">${linkify(x)}</p>`).join("")}</div>`
     + (detailsFirst ? detailHtml : "")
     + (shown.length
-      ? `<p ${SEC(C.decideInk)}>${esc(decideHead)}</p>${shown.map((c, i) => cardHtml(c, numberOf(i))).join("")}${moreLine ? `<p style="margin:0 0 8px;font-size:13px;color:${C.muted}">${esc(moreLine)}</p>` : ""}`
+      ? `<p ${SEC(C.decideInk)}>${esc(decideHead)}</p>${shown.map((c, i) => cardHtml(c, numberOf(i))).join("")}${moreLine ? `<p style="margin:0 0 8px;font-size:13px;color:${C.muted}">${moreDecideUrl && webUrl(moreDecideUrl) ? `<a href="${esc(moreDecideUrl)}" ${INLINE_LINK}>${esc(moreLine)}</a>` : esc(moreLine)}</p>` : ""}`
       : leadLine ? "" : `<p style="margin:14px 2px;font-size:14px;color:${C.muted}">${NOTHING_TO_DECIDE}</p>`)
     + (after && after !== first ? `<p style="margin:14px 2px">${linkify(after)}</p>` : "")
     + sectionList.map(sectionHtml).join("")

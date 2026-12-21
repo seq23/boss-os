@@ -219,7 +219,7 @@ export function check() {
   // Her order; a section paused by her ruling (the brokerage grids, 4 Dec 2026) must be ABSENT instead.
   const paused = pausedSections();
   const PAUSABLE = { "New deals since yesterday": "deals", "Monique found": "monique_found" };
-  const order = ["Decide (", "New deals since yesterday", "Monique found", "This morning's briefing (Camille)", "Done for you", "Porch & Party: To do for Valerie", "— Simone"]
+  const order = ["Decide (", "New deals since yesterday", "Monique found", "Moving without you", "Systems", "Porch & Party: To do for Valerie", "— Simone"]
     .filter((h) => !paused.has(PAUSABLE[h]));
   for (const [h, name] of Object.entries(PAUSABLE)) if (paused.has(name) && morning.text.includes(h)) fails.push(`the morning email shows "${h}", paused by her ruling`);
   const idx = order.map((h) => morning.text.indexOf(h));

@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { provisionLocalD1 } from "./support/provision";
-import { unlock, PHONE, expectNoSidewaysScroll } from "./support/boss";
+import { unlock, tab, PHONE, expectNoSidewaysScroll } from "./support/boss";
 
 /**
  * A PREP PAST THE DAY'S EMAIL CAP OPENS FROM ITS MEETING (owner, 13 Nov 2026). It is made and filed,
@@ -31,6 +31,7 @@ test("Today's meeting opens its filed prep, whole, and Back returns to that meet
 
   await page.setViewportSize(PHONE);
   await unlock(page);
+  await tab(page, "Today"); // the app opens on World (21 Dec 2026)
   const coming = page.getByTestId("coming-up");
   await coming.locator("summary").click();
   const row = coming.locator(".row", { hasText: TITLE });

@@ -68,6 +68,15 @@ const leadOf = (bullet: string) => {
   const m = /\*\*(.+?)\*\*/.exec(bullet);
   return (m ? m[1]! : bullet.split(/(?<=[.!?])\s/)[0]!).replace(/\[\d+\]/g, "").trim();
 };
+/**
+ * The sentence after the claim, which is where the figure is: the phone summary once showed five claims and not one
+ * number while the packet held them all (expert read, 21 Dec 2026). "" when the bullet is only its claim.
+ */
+export const figureOf = (bullet: string) => {
+  const rest = bullet.replace(/^[\s\S]*?\*\*.+?\*\*/, "").trim();
+  const after = rest !== bullet.trim() ? rest : bullet.split(/(?<=[.!?])\s/).slice(1).join(" ");
+  return (after.split(/(?<=[.!?])\s+(?=[A-Z“"$])/)[0] ?? "").replace(/\s*\[\d+\]/g, "").trim();
+};
 
 /**
  * COMING UP, ONE MEETING ONCE. Her Wednesday showed "Scooter Sync 8:00" from the calendar and "West
@@ -225,12 +234,16 @@ export function Today({ onOpenOperations: _ops, onOpenRecentWork: _recent, focus
       {brief && (brief.headline || brief.summary) && (
         <section className="t-card" data-testid="briefing-excerpt" id="briefing" aria-label="Briefing">
           <h2 className="t-section-h">Briefing</h2>
-          <p className="t-headline">{brief.headline ?? brief.summary}</p>
+          {brief.standing?.incomplete
+            ? <p className="t-headline" data-testid="briefing-incomplete">Incomplete today: this issue has no headlines, so it is not the briefing.</p>
+            : <p className="t-headline">{brief.headline ?? brief.summary}</p>}
+          {brief.standing?.could_not_verify && <div className="t-row-sub" data-testid="briefing-could-not-verify">{brief.standing.could_not_verify}</div>}
+          {brief.standing?.thin_label && <div className="t-row-sub" data-testid="briefing-thin">{brief.standing.thin_label}</div>}
           {summary && (
             <div data-testid="briefing-summary">
               <div className="t-k">1-minute summary</div>
               {summary.so_what && <div className="t-row-sub">{summary.so_what}</div>}
-              {Array.isArray(summary.bullets) && <ul>{summary.bullets.map((b: string, i: number) => <li key={i}>{leadOf(b)}</li>)}</ul>}
+              {Array.isArray(summary.bullets) && <ul>{summary.bullets.map((b: string, i: number) => <li key={i}><strong>{leadOf(b)}</strong> {figureOf(b)}</li>)}</ul>}
               {!summary.bullets && summary.body && <div className="today-4">{summary.body}</div>}
             </div>
           )}
@@ -239,7 +252,7 @@ export function Today({ onOpenOperations: _ops, onOpenRecentWork: _recent, focus
               {fullBrief ? "Show less ▴" : "Show full briefing ▾"}
             </button>
           )}
-          {fullBrief && <div data-testid="briefing-full">{rest.map((sec: any, i: number) => renderSection(sec, i))}</div>}
+          {fullBrief && <div data-testid="briefing-full"><BriefingRest brief={brief} /></div>}
         </section>
       )}
       {brief?.reason && !brief.headline && (
@@ -683,6 +696,17 @@ function cited(text: string, keyBase: number) {
  * every report written before it carries. A format change that made historical days render empty
  * would look exactly like a regression on the screen it was meant to fix.
  */
+/**
+ * Every section after the one-minute summary, in order. The grounded insight is handed in WITH the sections: the
+ * excerpt once called renderSection without it, so Investor Insight showed only its "So what" and the full text was
+ * blank on the phone while the packet held it (21 Dec 2026). Exported so a test can render the real thing.
+ */
+export function BriefingRest({ brief }: { brief: any }) {
+  const sections: any[] = brief?.sections ?? [];
+  const at = sections.findIndex((x: any) => x?.key === "one_minute_summary" || /one[- ]minute|1[- ]minute/i.test(String(x?.heading ?? "")));
+  return <>{sections.filter((_: any, i: number) => i !== (at >= 0 ? at : 0)).map((sec: any, i: number) => renderSection(sec, i, brief?.insight))}</>;
+}
+
 function renderSection(sec: any, i: number, insight?: any) {
   return (
     <div key={i} style={{ marginBottom: 12 }}>
@@ -1025,9 +1049,16 @@ function renderDetail(
             * report where nothing was — the status was being believed from the run rather than
             * derived, and four forward-looking notes had downgraded a complete morning.
             */}
-          {c.status === "partial" && (c.shortfalls ?? []).length > 0 && (
+          {c.standing?.incomplete && (
+            <div className="row-sub" style={{ marginBottom: 10, fontWeight: 600 }} data-testid="briefing-incomplete-detail">
+              Incomplete today: this issue has no headlines. What follows is whatever was filed, not the briefing.
+            </div>
+          )}
+          {c.standing?.could_not_verify && <div className="row-sub" style={{ marginBottom: 10, fontWeight: 600 }}>{c.standing.could_not_verify}</div>}
+          {c.standing?.thin_label && <div className="row-sub" style={{ marginBottom: 10 }}>{c.standing.thin_label}</div>}
+          {c.status === "partial" && (c.shortfalls ?? []).filter((x: string) => !/^Could not verify:/.test(x)).length > 0 && (
             <div className="row-sub" style={{ marginBottom: 10 }}>
-              Partial because: {(c.shortfalls ?? []).join(" ")}
+              Partial because: {(c.shortfalls ?? []).filter((x: string) => !/^Could not verify:/.test(x)).join(" ")}
             </div>
           )}
 
@@ -1788,7 +1819,7 @@ function Diary({ content, onChanged, onError }: {
                 {r.prep_id ? <> · <a href={`/?command=${encodeURIComponent(r.prep_id)}`} data-testid="your-prep" onClick={(e) => {
                   // In the app, and Back returns to this row: the address remembers which meeting was open.
                   e.preventDefault();
-                  window.history.replaceState({}, "", `/?up=${encodeURIComponent(r.id)}`);
+                  window.history.replaceState({}, "", `/?tab=today&up=${encodeURIComponent(r.id)}`);
                   go(`/?command=${encodeURIComponent(r.prep_id)}`);
                 }}>Your prep ›</a></> : null}
               </div>

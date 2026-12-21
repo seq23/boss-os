@@ -117,14 +117,15 @@ describe("red jobs (Kendra, 4 Dec 2026)", () => {
     expect(written!.data.title).toBe("Kendra: every Mac job and Boss OS duty ran clean");
   });
 
-  it("the section is expected daily and her morning email shows it as its own block", () => {
+  it("the section is expected daily and her morning email names what stopped on its one system line, never what is only waiting", () => {
     const spec = MORNING_SECTION_SPECS.find((s: { name: string }) => s.name === "red_jobs");
     expect(spec).toMatchObject({ catchUp: "red:jobs" });
     expect(spec!.expect).toHaveLength(7);
-    const lines = [{ text: "Ahrefs audit fix stopped on its last run: every runner is out of usage.", links: [] }];
+    const lines = [{ text: "Ahrefs audit fix stopped on its last run: every runner is out of usage.", links: [] }, { text: "Waiting for AI plan room, not broken; each runs again on its next slot: Weekly scout.", links: [], quiet: true }];
     const note = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] },
       morning: { red_jobs: { section: "red_jobs", at: "2026-12-05T12:25:00Z", title: "Kendra: 1 Mac job stopped", lines } } }, Date.parse("2026-12-05T12:40:00Z"));
-    expect(note.text).toContain("Kendra: 1 Mac job stopped");
+    expect(note.text).toContain("1 thing stopped, and the team has it.");
+    expect(note.text).not.toContain("Weekly scout");
     expect(note.text).toContain(lines[0]!.text);
   });
 });

@@ -5,7 +5,7 @@
  *
  * Boss OS decides what is due and claims it, so nothing goes twice (`POST /practice/nudges/due`,
  * src/worker/boss/practice/lapse.ts):
- *   - (the lapse ladder is no longer an email: a rung day is one line in the morning email, 13 Nov 2026);
+ *   - the tough-love email: mid-morning on the first missed morning gate, then days 2, 4, 7 and every 3 (21 Dec 2026);
  *   - the midday push: today's law and the Midday gate, once, while the gate is open;
  *   - the ancestral hour's last-day warning, at 6pm Central, when the month's hour is not done.
  * This sends each from Imani, Director of Practice, to the owner ONLY (`OWNER_TO`), then says it went.
@@ -20,6 +20,8 @@ import { sendersFor, employeeMail, postEmployeeMail } from "./notify.mjs";
 export function practiceLayout(notice) {
   // The owner layout (7 Nov 2026): a nudge is a Note; its one tiny action is what line 1 asks of her.
   const decide = notice.decide ?? [];
+  // The missed-gate email is a short letter: her coach's lines first, in order, then the one thing to do (21 Dec 2026).
+  if (notice.letter) return { to: OWNER_TO, subject: notice.subject, layout: { happened: notice.happened, decide }, owner: { layout: "note", why: notice.happened, act: "Three minutes puts it right.", lineTail: notice.details ?? [], decideTitle: "Do just this" } };
   return { to: OWNER_TO, subject: notice.subject, layout: { happened: notice.happened, details: notice.details ?? [], decide }, owner: { layout: "note", why: notice.happened, act: decide.length ? "One small thing to do, below." : null } };
 }
 

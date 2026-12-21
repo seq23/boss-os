@@ -133,6 +133,9 @@ export function newestPrompt() {
   return currentBriefingPrompt();
 }
 
+/** The AI & Technology row, found by its key: sections were added above it on 21 Dec 2026, so its index moved. */
+const techRow = (rows) => rows.find((r) => r.key === "ai_technology");
+
 /** A report holding two of the eleven sections, plus a gap the run named for a third. */
 export function fixtureReport(registryRows) {
   return {
@@ -146,8 +149,8 @@ export function fixtureReport(registryRows) {
         bullets: ["Hyperscaler capex guidance rose and the long end sold off with it."],
       },
       {
-        key: registryRows[4]?.key,
-        heading: registryRows[4]?.title,
+        key: techRow(registryRows)?.key,
+        heading: techRow(registryRows)?.title,
         so_what: "Infrastructure, not models, is where the money is going.",
         bullets: ["Data-center power scarcity is now the binding constraint on deployment."],
       },
@@ -312,7 +315,7 @@ async function selfTest() {
    */
   const withoutTech = { ...report, sections: [report.sections[0]] };
   const namedAfterDeletion = mod.missingSections(withoutTech.sections, withoutTech.gaps);
-  const techTitle = registryRows[4]?.title;
+  const techTitle = techRow(registryRows)?.title;
   if (!namedAfterDeletion.some((m) => m.title === techTitle)) {
     console.error(`  FAIL  deleting "${techTitle}" from the report did not name it as missing.`);
     process.exit(1);

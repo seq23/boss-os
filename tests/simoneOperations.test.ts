@@ -63,8 +63,8 @@ it("checks runtime and code coverage, reports a reply that never reached a morni
   expect(JSON.stringify(report)).not.toContain("Can you quote");
   const note = buildDay({ diary: [], tasks: [], approvals: [], repoChanges: [], briefing: null, feed: { items: [] },
     morning: { operations: { lines: [...misses, report.proposal] } } }, NOW);
-  expect(note.text).toContain("Simone’s operating check");
-  expect(note.text).toContain(misses[0]);
+  expect(note.text).toContain("Systems\n");
+  expect(note.text).toContain(misses[0]!.replace(/^NOT WORKING:\s*/, "").slice(0, 60));
 });
 
 it("a reply carried on a morning email that arrived is proven; one before any morning is still due", async () => {

@@ -119,16 +119,28 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
    * both calls every good day "partial" again.
    */
   const standard = standards?.standard ?? null;
-  const below = standards?.below ?? null;
+  const thin = standards?.thin ?? [];
+  const sample = standards?.sample ?? null;
+  const naming = (f) => ({ ...f, gaps: [...(f.gaps ?? []), { wanted: "What This Means for You", why: "no reader file" }, { wanted: "Since the Last Issue", why: "no earlier issue" }] });
   if (!standard) problems.push(`No standard briefing in ${FIXTURES}/ (standard-YYYY-MM-DD.delivers.json).`);
   else {
-    const v = spec.briefingFloor(standard);
+    // The 22 Oct standard predates the two 21 Dec sections; a run without a reader file names them as gaps.
+    const v = spec.briefingFloor(naming(standard), { dayId: standard.day_id });
     if (!v.pass) problems.push(`The standard briefing (${standard.day_id}) fails the floor: ${v.misses.join("; ")}.`);
   }
-  if (!below) problems.push(`No below-standard briefing in ${FIXTURES}/ (below-YYYY-MM-DD.delivers.json): the floor is not proven against a day it must catch.`);
-  else {
-    const v = spec.briefingFloor(below);
-    if (v.pass) problems.push(`The half-depth briefing (${below.day_id}) PASSES the floor: it would have been delivered as the standard.`);
+  if (!sample) problems.push(`No sample headlines in ${FIXTURES}/ (sample-headlines-YYYY-MM-DD.json): the floor is not proven to accept the owner's own bar.`);
+  else if (standard) {
+    const f = naming(JSON.parse(JSON.stringify(standard)));
+    const topSec = f.sections.find((x) => x.key === "top_5_headlines");
+    if (topSec) topSec.items = sample.headlines;
+    else problems.push("The standard briefing has no top_5_headlines section to hold the sample.");
+    const v = spec.briefingFloor(f, { dayId: sample.day_id });
+    if (!v.pass) problems.push(`The owner's sample headlines (${sample.day_id}) FAIL the floor: ${v.misses.join("; ")}. A floor that fails the bar she holds is a floor on length.`);
+  }
+  if (thin.length < 2) problems.push(`Fewer than two thin briefings in ${FIXTURES}/ (thin-YYYY-MM-DD.delivers.json): the floor is not proven against days it must catch.`);
+  for (const t of thin) {
+    const v = spec.briefingFloor(naming(t), { dayId: t.day_id });
+    if (v.pass) problems.push(`The thin briefing (${t.day_id}, no headline at all) PASSES the floor: it would have been delivered as the briefing.`);
   }
   if (!/briefingFloor\(/.test(files.deliver) || !/floorMiss/.test(files.route)) problems.push("The delivery does not grade the briefing against the floor (deliverReport.ts briefingFloor, routes/backends.ts floorMiss).");
 
@@ -146,7 +158,7 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
     // Owner, 13 Nov 2026: the briefing is hard work, so Claude's seat first and Codex's as the backup
     // (it was OpenAI first from 24 Oct; the briefs Codex wrote ran at half depth). The daily brief is
     // the one check that may name its model (her ruling, 13 Nov 2026).
-    if (!(rungs[0]?.backend_id === "bk_claude_code" && rungs[0]?.kind === "seat" && rungs[0]?.model === "sonnet")) problems.push(`Rung 1 is ${rungs[0]?.backend_id}/${rungs[0]?.model}, not bk_claude_code on sonnet (the plan name, never a dated id).`);
+    if (!(rungs[0]?.backend_id === "bk_claude_code" && rungs[0]?.kind === "seat" && rungs[0]?.model === "opus")) problems.push(`Rung 1 is ${rungs[0]?.backend_id}/${rungs[0]?.model}, not bk_claude_code on opus (the plan alias, never a dated id).`);
     if (!(rungs[1]?.backend_id === "bk_codex" && rungs[1]?.kind === "seat" && rungs[1]?.model === null)) problems.push(`Rung 2 is ${rungs[1]?.backend_id}/${rungs[1]?.model}, not bk_codex on its own default.`);
     if (!rungs.slice(0, 2).every((r) => r.cost === "$0 (subscription)")) problems.push("A seat is not priced as a subscription seat.");
     const below = rungs.slice(2);
@@ -216,7 +228,9 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
    * them is to prove the grader still catches both — see the self-test — and to fail if the fixture
    * ever grows a third kind. The fixture is the run's output and is not edited to look clean.
    */
-  const tolerated = /bare homepage|after the run finished/;
+  // The frozen 19 Sep 2026 run is older than the two sections written in the separate for-you step (21 Dec 2026): the
+  // fixture is not edited, and every other section missing from it still fails.
+  const tolerated = /bare homepage|after the run finished|^(What This Means for You|Since the Last Issue) is not in the report/;
   for (const p of graded.problems) if (!tolerated.test(p)) problems.push(`Graded: ${p}`);
   if (!graded.problems.some((p) => /after the run finished/.test(p)) && applied.sources.some((s) => Date.parse(s?.read_at) > deliveredAt)) {
     problems.push("The report carries a read time after the run finished and the grader did not name it.");
@@ -337,7 +351,16 @@ async function load() {
     const f = existsSync(dir) ? readdirSync(dir).filter((n) => new RegExp(`^${prefix}-\\d{4}-\\d{2}-\\d{2}\\.delivers\\.json$`).test(n)).sort().pop() : null;
     return f ? JSON.parse(readFileSync(join(dir, f), "utf8")) : null;
   };
-  return { spec, files, fixture, prompt: await currentBriefingPrompt(), deliveredAt, ladder: await briefingLadder(), standards: { standard: named("standard"), below: named("below") } };
+  const namedDay = (prefix, day) => {
+    const f = join(ROOT, FIXTURES, `${prefix}-${day}.delivers.json`);
+    return existsSync(f) ? JSON.parse(readFileSync(f, "utf8")) : null;
+  };
+  const sampleFixture = () => {
+    const dir = join(ROOT, FIXTURES);
+    const f = existsSync(dir) ? readdirSync(dir).filter((n) => /^sample-headlines-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().pop() : null;
+    return f ? JSON.parse(readFileSync(join(dir, f), "utf8")) : null;
+  };
+  return { spec, files, fixture, prompt: await currentBriefingPrompt(), deliveredAt, ladder: await briefingLadder(), standards: { standard: named("standard"), sample: sampleFixture(), thin: ["2026-12-19", "2026-12-20"].map((d) => namedDay("thin", d)).filter(Boolean) } };
 }
 
 async function selfTest() {
@@ -371,14 +394,16 @@ async function selfTest() {
     { name: "a five-minute drain on the tick's stale clock is caught", input: { ...good, files: { ...good.files, tick: good.files.tick.replace("drainBossTasks(env, new Date())", "drainBossTasks(env, now)") } }, expect: 1 },
     { name: "an hourly tick that materialises duties again is caught", input: { ...good, files: { ...good.files, tick: good.files.tick.replace("runBossDuties(toBossEnvForCron(env), now.getTime())", "runBossDutyClock(toBossEnvForCron(env), now.getTime())") } }, expect: 1 },
     { name: "a delivery that lost the shared recovery decision on failure is caught", input: { ...good, files: { ...good.files, deliver: good.files.deliver.replace(/readBriefingMorning\(/g, "noRecovery(") } }, expect: 1 },
-    { name: "the standard cut to three headlines fails the floor", input: { ...good, standards: { ...good.standards, standard: (() => { const f = clone(good.standards.standard); const t = f.sections.find((x) => x.key === "top_5_headlines"); t.items = t.items.slice(0, 3); return f; })() } }, expect: 1 },
-    { name: "the standard cut to fifteen sources fails the floor", input: { ...good, standards: { ...good.standards, standard: { ...good.standards.standard, sources: good.standards.standard.sources.slice(0, 15) } } }, expect: 1 },
-    { name: "the standard with its reasoning cut to a sentence fails the floor", input: { ...good, standards: { ...good.standards, standard: (() => { const f = clone(good.standards.standard); for (const h of f.sections.find((x) => x.key === "top_5_headlines").items) h.why_it_matters = String(h.why_it_matters).slice(0, 400); return f; })() } }, expect: 1 },
-    { name: "the standard with five unverified gaps fails the floor", input: { ...good, standards: { ...good.standards, standard: { ...good.standards.standard, gaps: [1, 2, 3, 4, 5].map((i) => ({ wanted: `thing ${i}`, why: "not found" })) } } }, expect: 1 },
-    { name: "the standard missing a section fails the floor", input: { ...good, standards: { ...good.standards, standard: { ...good.standards.standard, sections: good.standards.standard.sections.filter((x) => x.key !== "private_markets") } } }, expect: 1 },
-    { name: "a half-depth briefing passed off as the standard is caught", input: { ...good, standards: { ...good.standards, standard: good.standards.below } }, expect: 1 },
-    { name: "a floor with nothing it must fail is caught", input: { ...good, standards: { ...good.standards, below: good.standards.standard } }, expect: 1 },
-    { name: "no standard on file is a failure, not a pass", input: { ...good, standards: { standard: null, below: good.standards.below } }, expect: 1 },
+    { name: "the standard with no headline at all fails the floor", input: { ...good, standards: { ...good.standards, standard: (() => { const f = clone(good.standards.standard); f.sections.find((x) => x.key === "top_5_headlines").items = []; return f; })() } }, expect: 1 },
+    { name: "the standard with a headline missing its date fails the floor", input: { ...good, standards: { ...good.standards, standard: (() => { const f = clone(good.standards.standard); delete f.sections.find((x) => x.key === "top_5_headlines").items[0].as_of; return f; })() } }, expect: 1 },
+    { name: "the standard with a headline from six weeks ago fails the floor", input: { ...good, standards: { ...good.standards, standard: (() => { const f = clone(good.standards.standard); f.sections.find((x) => x.key === "top_5_headlines").items[0].as_of = "2026-09-01"; return f; })() } }, expect: 1 },
+    { name: "the standard missing a section nobody named fails the floor", input: { ...good, standards: { ...good.standards, standard: { ...good.standards.standard, sections: good.standards.standard.sections.filter((x) => x.key !== "private_markets") } } }, expect: 1 },
+    { name: "the standard with sparse sources and many named gaps still passes (notes, never grades)", input: { ...good, standards: { ...good.standards, standard: { ...good.standards.standard, sources: good.standards.standard.sources.slice(0, 6), gaps: [1, 2, 3, 4, 5].map((i) => ({ wanted: `thing ${i}`, why: "not found" })) } } }, expect: 0 },
+    { name: "a thin briefing passed off as the standard is caught", input: { ...good, standards: { ...good.standards, standard: good.standards.thin[0] } }, expect: 1 },
+    { name: "a floor with nothing it must fail is caught", input: { ...good, standards: { ...good.standards, thin: [good.standards.standard, good.standards.standard] } }, expect: 1 },
+    { name: "the owner's sample headlines failing the floor is caught", input: { ...good, standards: { ...good.standards, sample: { ...good.standards.sample, headlines: [{ headline: "x" }] } } }, expect: 1 },
+    { name: "no sample headlines on file is a failure, not a pass", input: { ...good, standards: { ...good.standards, sample: null } }, expect: 1 },
+    { name: "no standard on file is a failure, not a pass", input: { ...good, standards: { ...good.standards, standard: null } }, expect: 1 },
     { name: "a report route that stopped grading the delivery is caught", input: { ...good, files: { ...good.files, route: good.files.route.replace(/floorMiss/g, "nothing") } }, expect: 1 },
     { name: "a ladder whose first rung is Codex, not Claude's seat, is caught", input: { ...good, ladder: { ...good.ladder, candidates: [good.ladder.candidates[1], good.ladder.candidates[0], ...good.ladder.candidates.slice(2)] } }, expect: 1 },
     { name: "a duty row that lost a seat is caught", input: { ...good, ladder: { ...good.ladder, duty: { ...good.ladder.duty, backend_ladder: ["bk_codex"] } } }, expect: 1 },
@@ -420,6 +445,6 @@ if (process.argv.includes("--self-test")) {
     `the-briefing-is-on-par: the live fixture (${input.fixture.day}) carries ${n} sections and ${src} article-level sources; ` +
     `every summary figure and headline number is cited inline, every [n] resolves, the dashboard is built from ` +
     `${input.fixture.markets.quotes.length} feed quotes, nothing astrological, and the prompt, runner, launchd, migration and screen are wired; the ladder reads bk_claude_code → bk_codex, and no cloud rung is reachable. ` +
-    `The floor passes the standard (${input.standards.standard.day_id}) and fails the half-depth day (${input.standards.below.day_id}). OK.`,
+    `The floor passes the standard (${input.standards.standard.day_id}) and accepts the owner's sample and fails the thin days (${input.standards.thin.map((t) => t.day_id).join(", ")}). OK.`,
   );
 }

@@ -550,6 +550,14 @@ describe("Stage 2 — the Claude Code adapter", () => {
       expect(buildArgs(envelope()).join(" ")).not.toContain("--allowedTools");
     });
 
+    it("never switches off the machine's own command guard (21 Dec 2026)", () => {
+      // --setting-sources without "user", or --bare, drops the PreToolUse hook that stops destructive commands.
+      for (const e of [envelope(), withKeys({ browser: "chrome" })]) {
+        expect(buildArgs(e)).not.toContain("--setting-sources");
+        expect(buildArgs(e)).not.toContain("--bare");
+      }
+    });
+
     it("never lets a web grant reach into the deny list", () => {
       const args = buildArgs(withKeys({ web_tools: ALLOWED_WEB_TOOLS }));
       for (const t of DENIED_TOOLS) expect(args).toContain(t);

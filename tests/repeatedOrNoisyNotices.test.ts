@@ -11,7 +11,7 @@ const render = (lines: string[]) => buildDay({
 }, NOW);
 
 function emittedLines(text: string) {
-  const section = text.split("Done for you\n")[1]?.split("\n\n")[0] ?? "";
+  const section = text.split("Moving without you\n")[1]?.split("\n\n")[0] ?? "";
   return section.split("\n").filter((line) => line.startsWith("- "));
 }
 

@@ -82,7 +82,7 @@
       "key": "heygetonmylevel",
       "label": "heygetonmylevel (Time-2-Read)",
       "group": "divine_9",
-      "blurb": "heygetonmylevel.com, Time-2-Read's second app (owner, 10 Nov 2026). No social accounts.",
+      "blurb": "levels.time-2-read.com (HeyGetOnMyLevel), Time-2-Read's second app (owner, 10 Nov 2026). No social accounts.",
       "grid_business": "Time-2-Read"
     },
     {
@@ -1129,7 +1129,7 @@
     {
       "id": "hgoml-github",
       "business": "heygetonmylevel",
-      "site": "heygetonmylevel.com",
+      "site": "levels.time-2-read.com",
       "platform": "GitHub (code repo)",
       "handle": "seq23/heygetonmylevel",
       "url": "https://github.com/seq23/heygetonmylevel",

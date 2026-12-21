@@ -732,7 +732,7 @@ export async function researchFound(env: Env, orgId: string, found: Array<{ name
  */
 export async function hgomlLevelCheckLive(fetchImpl: typeof fetch = fetch): Promise<boolean> {
   try {
-    const site = "https://heygetonmylevel.com";
+    const site = "https://levels.time-2-read.com";
     const home = await (await fetchImpl(`${site}/`, { signal: AbortSignal.timeout(8000) })).text();
     const bundle = /src="(\/assets\/index-[^"]+\.js)"/.exec(home)?.[1];
     if (!bundle) return false;

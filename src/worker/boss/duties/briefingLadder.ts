@@ -1,4 +1,5 @@
 import { orderCandidates, vendorFamily } from "@shared/boss/router/candidateOrder.mjs";
+import { CHAINS } from "../../../shared/models/chains.mjs";
 import { holdWords, isPlanSpent } from "../backends/spent";
 
 /**
@@ -51,9 +52,9 @@ export interface BriefingSeat {
  * cannot start.
  */
 export const BRIEFING_SEATS: BriefingSeat[] = [
-  // The plan's own name for its current Sonnet, never a dated id: the dated one was retired and every morning run from
-  // 5 Dec 2026 died at the start with "issue with the selected model".
-  { backend_id: "bk_claude_code", model: "sonnet", label: "Claude Code on her Max seat", cost: "plan_equivalent" },
+  // The plan's own alias, never a dated id (the dated one was retired and every morning run from 5 Dec 2026 died at the
+  // start with "issue with the selected model"). The first attempt of the day is the strongest model; see claudeModelForAttempt.
+  { backend_id: "bk_claude_code", model: CHAINS.models.claude_seat.opus, label: "Claude Code on her Max seat", cost: "plan_equivalent" },
   { backend_id: "bk_codex", model: null, label: "Codex CLI on her ChatGPT Plus seat", cost: "plan_equivalent" },
 ];
 /**
@@ -64,9 +65,19 @@ export const BRIEFING_CLOUD_FALLBACK = false;
 
 export const BRIEFING_LADDER_IDS = BRIEFING_SEATS.map((s) => s.backend_id);
 
+/**
+ * The Claude seat's model for this attempt of the day (21 Dec 2026): the first attempt runs the
+ * strongest plan alias, and a retry (the first one missed the floor, or Opus was refused or out of
+ * room) runs the next one down on the same seat, then Codex is the seat after it. The names come
+ * from chains.json, so no id is typed here.
+ */
+export function claudeModelForAttempt(attemptsToday: number): string {
+  return attemptsToday <= 0 ? CHAINS.models.claude_seat.opus : CHAINS.models.claude_seat.sonnet;
+}
+
 /** `requested.model_by_backend`, so `/claim` hands each seat its own model. */
-export function modelBySeat(): Record<string, string | null> {
-  return Object.fromEntries(BRIEFING_SEATS.map((s) => [s.backend_id, s.model]));
+export function modelBySeat(attemptsToday = 0): Record<string, string | null> {
+  return Object.fromEntries(BRIEFING_SEATS.map((s) => [s.backend_id, s.backend_id === "bk_claude_code" ? claudeModelForAttempt(attemptsToday) : s.model]));
 }
 
 export interface BackendRow {

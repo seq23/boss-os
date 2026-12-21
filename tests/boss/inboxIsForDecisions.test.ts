@@ -570,7 +570,9 @@ describe("the briefing is written for her eyes", () => {
     const { body } = await apiJson(`/api/today?date=${today}`);
     const block = (body.data.blocks as any[]).find((b) => b.key === "executive_briefing");
     expect(block.content.headline).toBe("One thing changed.");
-    expect(block.content.gaps).toHaveLength(1);
+    /* The writer's own gap is shown, and so are the sections this one-section issue left out (the sample's 13). */
+    expect(block.content.gaps).toContainEqual({ wanted: "a figure", why: "the page 403'd" });
+    expect(block.content.gaps.length).toBeGreaterThan(1);
     expect(block.content.sources).toHaveLength(1);
   });
 });

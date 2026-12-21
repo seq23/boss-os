@@ -124,7 +124,15 @@ her on so i should seee that visually … and what automated things are moving r
 Owner, 23 Oct 2026 (inbox review: nine Boss OS emails in two days, none useful). Enforced in code and
 pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md"), which reads this section, and by
 `npm run validate:email-plain`:
-1. **One morning email.** Simone's (`scripts/ops/your-day.mjs`): Decide → New deals since yesterday (one
+1. **One morning email.** Simone's (`scripts/ops/your-day.mjs`). **Rebuilt 21 Dec 2026** (her words: "they suck and there are
+   too many "drop for good" buttons where they dont belong"; where this differs from the older order below, this wins): one
+   opening sentence built from the same counts as the blocks → the missed-gate block → Decide (three cards, every other one
+   named by number) → Still yours to answer (people first, five lines; invitations and failed payments are one line each and
+   never "they've waited") → Moving without you (three, in words, never a command's output) → Systems (one line and up to three
+   faults; a check that could not run is never "Done") → Decided for you (one line) → her weekly home and hours blocks →
+   her own list → Valerie's list. "Drop for good" is only on what comes back until she acts: decisions, waiting items and
+   catch-ups. Spirit, briefing headlines and growth while Noelle is off are on their screens; the ancestral hour stays. A
+   marked TEST and an agent another system runs are never hers to answer. The older order: Decide → New deals since yesterday (one
    row per company and side) + Monique found (the matches only) (+ Prospect emails, replies only, opened by a totals line) → ✨ Spirit (at most five lines, coaching first:
    the never-miss-twice line, a sky line only when it points at a decision, today's if-then filled in,
    giving as a count, the Ancestors hour only in the month's last two weeks; then one link, "See the
@@ -189,13 +197,14 @@ pinned by `tests/plainEmail.test.ts` ("the rules in docs/boss/FEATURE_RULES.md")
    and not doing coaching and not hitting my gates u should email me … I need tough love sometimes").
    From Imani, Director of Practice, to her only, through `scripts/ops/practice-nudges.mjs` on the
    errand-reminders tick; Boss OS decides and claims each one (`src/worker/boss/practice/lapse.ts`,
-   `practice_nudges`, one per kind per day). **The lapse ladder is no longer an email of its own**
-   (owner, 13 Nov 2026): a rung day is ONE line in Simone's morning email (`lapseMorningLine`, read
-   through GET /practice/lapse-line). The lapse ladder: day 2 firm, day 4 tough love, day 7 and
-   every 3 days after a hard truth, from 10:00 Central, reset the moment she opens the app, talks to the
-   coach or closes a gate. Each states the streak, quotes one of HER laws or contract commitments
+   `practice_nudges`, one per kind per day). **A missed morning gate gets an email of its own**
+   (owner, 21 Dec 2026: "when i miss the morning gates and stuff i feel like that neds to be in the morning email in ablock
+   like it is but also it warrants a separte email motivating me with tough love"; this replaces 13 Nov's one line). It goes
+   from 10:00 Central on the first missed morning, then days 2, 4, 7 and every 3 days, counted from the last MORNING gate she
+   closed: only closing it stops the email, not opening the app or a coach talk. The block in Simone's morning email shows
+   the same count (GET /practice/lapse-line). Each states the count, her own target and what waits on her, quotes one of HER laws or contract commitments
    (`LAWS`, `COMMITMENTS` in `today/faculty.ts`), gives one A-player line from `practice/lines.ts`
-   (never body, weight or food; never cruel; no hustle clichés) and ONE tiny action with a link. The
+   (never body, weight or food; never cruel; no hustle clichés) and ONE tiny action: the gate's link, or reply "gate done" with no login. The
    midday push carries the day's law while the Midday gate is open. Only THAT she engaged is stored
    (`practice_engagement`), never what she said: coaching stays LOCAL_ONLY. Pinned by
    `tests/boss/practiceLapse.test.ts`.
@@ -756,3 +765,13 @@ Owner-approved plan, 8 Nov 2026. Rules in `src/shared/boss/invitations/invitatio
    section says so; the sick-day switch never stops this duty.
 6. **Rule 0**: `OUTPUT n invitations`; an inbox it cannot read is NAMED STOP [INVITES_MAILBOX_UNREAD]:
    a line in her email, the duty marked failed, one fix job a day.
+
+## The daily briefing: written for her, graded before it ships
+
+Her words 21 Dec 2026: "make sure our full agents are delivering this quality of stuff and using what they know about us".
+
+1. The daily is written in steps. Step 1 researches the world without her private reader file. Step 2 writes "What this means for you" and "Since the last issue" with the reader file, on Claude then Codex only, never a free model and never the web-research step. The reader file is built at claim time in memory, is never stored, and fails closed: if her brains cannot be read, those two sections are not written and the issue says so in its header.
+2. A separate grader answers 12 questions about the draft. The best draft is repaired, at most 3 times, until 06:40 Central; what is still wrong ships in the header as "Could not verify:". A grade that never came back is "not graded", never a pass.
+3. An issue with no headlines is "Incomplete today" and is never shown as the briefing. A free-model issue is labelled thin.
+4. A dashboard change is recomputed from the quote's own prior close; a live quote is labelled live, not a close; a change that does not reconcile is left blank with its reason.
+5. Brokerage is paused: the briefing prepares, checks or waits, and never gives trade advice, fees or projections.
