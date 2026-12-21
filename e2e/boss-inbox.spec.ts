@@ -28,7 +28,7 @@ const PASSCODE = "local-dev-passcode";
 const PREFIX = "src_e2e_inbox_";
 
 async function unlock(page: Page) {
-  await page.goto("/boss");
+  await page.goto("/boss?tab=today");
   const field = page.getByLabel("Passcode");
   await expect(field).toBeVisible();
   await field.fill(PASSCODE);

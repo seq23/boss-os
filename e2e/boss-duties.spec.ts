@@ -23,7 +23,7 @@ const PHRASE = "every friday, write me a short report on what changed in the pri
 const LOCAL_PHRASE = "every friday, read my inbox and tell me which LPs went quiet";
 
 async function unlock(page: Page) {
-  await page.goto("/boss");
+  await page.goto("/boss?tab=today");
   const field = page.getByLabel("Passcode");
   await expect(field).toBeVisible();
   await field.fill(PASSCODE);
