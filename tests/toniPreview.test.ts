@@ -1,7 +1,6 @@
 /**
- * THE BILLING CHECK READS PREVIEWS ON A FREE LANE (18 Dec 2026, her ruling: "it should use free lanes").
- * Risk watch failed 15 to 17 Dec with NO_MODEL because its thread read could only run on the Claude seat.
- * Now each candidate is classified from sender, subject, date and Gmail's short preview, never a thread.
+ * The billing check classifies candidates from sender, subject, date and Gmail's short preview.
+ * The direct Gmail scans can include LP and brokerage mail, so both model reads stay private.
  */
 import { describe, expect, it, vi } from "vitest";
 import { classifyToniPreviews, PREVIEW_CHARS, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
@@ -28,13 +27,28 @@ const scan = (read: unknown, previous = {}) => scanToniMailbox({ token: async ()
 describe("the billing rule is a preview rule", () => {
   it("is switched on in the risk watch's rule", () => { expect(BILLING_MAIL.preview).toBe(true); });
 
-  it("the free lane gets sender, subject, date and a short preview only: never private, never a thread", async () => {
+  it("keeps both billing triage and previews off free lanes when a candidate could be brokerage mail", async () => {
+    const read = reader((ids) => ok(ids.map((id) => ({ id, kind: "other", vendor: "", detail: "" }))));
+    const session = await scanToniMailbox({
+      token: async () => "fixture", rule: BILLING_MAIL, now: NOW, list, load: noThread, read,
+      headers: async (ids) => (await headers(ids)).map((row) => ({
+        ...row, subject: "Payment terms for a secondary sale", snippet: "Here is the bid from the fund.",
+      })),
+    });
+    expect(session.why).toBeNull();
+    expect(read.mock.calls.map(([input]) => input)).toEqual([
+      expect.objectContaining({ private: true, json: expect.objectContaining({ name: "toni_triage" }) }),
+      expect.objectContaining({ private: true, json: expect.objectContaining({ name: "toni_preview_notices" }) }),
+    ]);
+  });
+
+  it("the private lane gets sender, subject, date and a short preview only, without opening a thread", async () => {
     rowsOf[0]!.snippet = "S".repeat(900); // a long snippet is cut to the preview cap
     const read = reader((ids) => ok(ids.map((id) => ({ id, kind: id === "m1" ? "payment_failed" : "personal", vendor: id === "m1" ? "Stripe" : "", detail: id === "m1" ? "card declined" : "" }))));
     const out = await scan(read);
     rowsOf[0]!.snippet = "We could not charge your card ending 4242. We will retry on Dec 20.";
     const previewCall = read.mock.calls.map((c) => c[0] as { private?: boolean; source: string; json?: { name: string } }).find((i) => i.json?.name === "toni_preview_notices")!;
-    expect(previewCall.private).not.toBe(true);
+    expect(previewCall.private).toBe(true);
     const sent = JSON.parse(previewCall.source).messages;
     expect(Object.keys(sent[0]).sort()).toEqual(["date", "from", "id", "preview", "subject"]);
     expect(sent[0].preview.length).toBe(PREVIEW_CHARS);
@@ -44,7 +58,7 @@ describe("the billing rule is a preview rule", () => {
     expect(out.notices.find((n) => n.id === "m2")).toMatchObject({ kind: "personal" });
   });
 
-  it("an outage of every free lane is a named 'couldn't read' for the mailbox, never a clean all-clear", async () => {
+  it("an outage is a named 'couldn't read' for the mailbox, never a clean all-clear", async () => {
     const read = reader(() => ({ status: "unavailable", provider: "workers-ai", why: "workers-ai 503" }));
     const out = await scan(read);
     expect(out.why).toMatch(/free reader could not read these previews \(unavailable: workers-ai 503\)/);

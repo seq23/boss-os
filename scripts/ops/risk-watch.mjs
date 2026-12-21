@@ -478,8 +478,8 @@ async function readRenewals(domains, now) {
 
 export const BILLING_MAIL = {
   days: 14,
-  // 18 Dec 2026 (her ruling: the billing check "should use free lanes"): each message is classified from sender,
-  // subject and Gmail's short preview on a free lane, never its full text (toni-mail.mjs classifyToniPreviews).
+  // Direct Gmail scans use subject and a short preview on private lanes because the mailbox window
+  // can include LP or brokerage mail. The Claude connector uses the narrower billing search below.
   preview: true,
   kinds: ["receipt", "payment_failed", "renewal", "personal", "other"],
   // Her personal Gmail, while it is read through the connector (no read-only grant yet), is searched with the
@@ -764,7 +764,7 @@ async function main() {
     // Not a failed run: the other readings were read and posted (her ruling 18 Dec 2026).
     console.log(`NOTE [COULDNT_CHECK] ${mail.filter((box) => box.why).map((box) => box.label).join(", ")} could not be read; it is retried on the next run.`);
   }
-  console.log(`RISK-WATCH-COMPLETE: ${moved.length} moved`);
+  console.log(`RISK-WATCH-COMPLETE: ${moved.length} moved; private billing mail routing; ${unreadBoxes.size} mailboxes unread`);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

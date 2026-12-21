@@ -125,13 +125,15 @@ const CONTENT_EXCEPTIONS = new Map([
       // Rule private-data-routes (her ruling 16 Dec 2026): a whole thread never reaches a free lane.
       [(src) => /worker: "toni", private: true,\s*instruction: `Read the entire email thread/.test(src),
       "the full-thread read must be private: true, so no free lane reads her mail's full text"],
-      // 18 Dec 2026: the billing check reads sender, subject and a capped preview on a free lane, never a thread.
+      // The direct billing scan includes mixed mail. Protect both stages and preserve the preview cap.
       [(src) => {
         const fn = /export async function classifyToniPreviews[\s\S]*?\n\}\n/.exec(src)?.[0] ?? "";
-        return /preview: String\(row\.snippet \?\? ""\)\.slice\(0, PREVIEW_CHARS\)/.test(fn) && /worker: "toni",\s*instruction: `Each line is one email's sender, date, subject and Gmail's short preview/.test(fn)
-          && !/private:\s*true/.test(fn) && !/lpReplyThread|thread|format=full|format=raw/i.test(fn.replace(/no thread/gi, ""));
+        return /preview: String\(row\.snippet \?\? ""\)\.slice\(0, PREVIEW_CHARS\)/.test(fn)
+          && /worker: "toni", private: true,\s*instruction: `Each line is one email's sender, date, subject and Gmail's short preview/.test(fn)
+          && !/lpReplyThread|thread|format=full|format=raw/i.test(fn.replace(/no thread/gi, ""))
+          && /worker: "toni", \.\.\.\(rule\.preview \? \{ private: true \} : \{\}\),\s*instruction: `Each line is one email's sender domain/.test(src);
       },
-      "the free-lane preview read sends sender, date, subject and a capped preview only: never private-marked text and never a thread"],
+      "billing metadata triage and capped previews must use private lanes, and the preview reader must never read a thread"],
     ],
   }],
   ["lib/simone-tools.mjs", {
