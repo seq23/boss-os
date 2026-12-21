@@ -49,6 +49,7 @@ import {
 } from "../backends/guard";
 import { eligibleFor } from "../backends/registry";
 import { deepStrip } from "../backends/dispatch";
+import { buildBriefingSteps } from "../duties/briefingReader";
 import { CLAUDE_SEAT, OPENAI_SEAT, SEAT_OF_TIER } from "../duties/seatOrder";
 import { ROUTE_TIERS } from "../../../shared/boss/aiRoles.mjs";
 import { ROW_FLOOR_KINDS, floorStop, researchPageFloor, rowsFloor } from "../duties/floors";
@@ -781,6 +782,15 @@ backends.post("/claim", async (c) => {
      */
     if (Array.isArray(requested.materials) && requested.materials.length) envelope.materials = requested.materials;
     if (Array.isArray(requested.web_tools) && requested.web_tools.length) envelope.web_tools = requested.web_tools;
+    /*
+     * THE DAILY BRIEFING'S PRIVATE STEPS (21 Dec 2026). Built here, at claim time, for the Claude seat and Codex only
+     * (briefingReader.ts returns null for every other seat), carried in memory in this envelope and never stored on the
+     * task row. The flag that asks for it holds no private text.
+     */
+    if (requested.briefing_steps === true) {
+      const steps = await buildBriefingSteps(c.env, backendId, Date.now());
+      if (steps) envelope.briefing_steps = steps;
+    }
     // A Chrome job (1 Nov 2026): passed through like web_tools; the runner admits it on Claude's seat only.
     if (typeof requested.browser === "string" && requested.browser) envelope.browser = requested.browser;
 
@@ -915,7 +925,8 @@ backends.post("/report", async (c) => {
           });
           reportFiled = true;
           checked = out.floor ?? null;
-          if (out.floor && out.status !== "complete") floorMiss = { stop: floorStop("the briefing", out.floor), verdict: out.floor, bestAttemptFiled: out.status === "partial" };
+          // A grade that is missing or has faults only changes the header (partial, "Could not verify:"); it never re-parks the day.
+          if (out.floor && (!out.floor.pass || out.status === "failed")) floorMiss = { stop: floorStop("the briefing", out.floor), verdict: out.floor, bestAttemptFiled: out.status === "partial" };
         }
       } else if (kind && ROW_FLOOR_KINDS.includes(kind)) {
         const verdict = await rowsFloor(c.env, kind, delivered, { why: unread });

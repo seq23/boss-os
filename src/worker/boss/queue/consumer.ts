@@ -294,8 +294,15 @@ export async function handleTask(env: Env, msg: TaskMessage): Promise<void> {
   if (codexDemoted && !ladder.includes(OPENAI_SEAT) && ladder.length > 0 && !chromeOnly) {
     await env.DB
       .prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'ladder_step',?)`)
-      .bind(newId("tev"), task.id, Date.now(), JSON.stringify({ backend_id: OPENAI_SEAT, refused: `NAMED STOP [ROUTE_DEMOTED] ${OPENAI_SEAT} failed its last two ${jobClass} jobs, so this kind moves up a rung; it is tried again after a week or one good run`, next: ladder[0] }))
+      .bind(newId("tev"), task.id, Date.now(), JSON.stringify({ backend_id: OPENAI_SEAT, refused: `NAMED STOP [ROUTE_DEMOTED] ${OPENAI_SEAT} failed its last two ${jobClass} jobs, so this kind moves up a rung and Codex stays the last backup; it goes first again after a week or one good run`, next: ladder[0] }))
       .run();
+    /*
+     * A DEMOTED SEAT IS LAST, NEVER GONE (21 Dec 2026). Dropping it was why Codex was never tried for
+     * the daily briefing from 12 to 19 Dec: two thin Codex drafts demoted it, so the ladder was Claude
+     * alone, Claude ran out of usage on 14 Dec, and the briefing waited four days with a seat idle beside
+     * it. A seat can only earn its place back by running, which a seat off the ladder never does.
+     */
+    if (baseLadder.includes(OPENAI_SEAT)) ladder = [...ladder, OPENAI_SEAT];
   }
   // A duty can require a local runner. A Chrome job requires its browser-enabled seat.
   const seatsOnly = input.cloud_fallback === false;

@@ -45,8 +45,8 @@ import { TERMINAL_CHECKS } from "../today/deliverables";
 import { buildBodyContract, buildBodyContractWithState, selectSomatic, logSomatic, markSomaticDone } from "../today/body";
 import { buildPillars, wealthContract } from "../today/pillars";
 import {
-  BRIEFING_SECTIONS, orderSections, missingSections, groundInsight,
-  withheldForSourcing, reportStanding,
+  BRIEFING_SECTIONS, orderSections, missingSections, groundInsight, forYouLead,
+  withheldForSourcing, reportStanding, issueStanding,
 } from "../today/briefing";
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
 import { herAlarms } from "../alarms/kendra";
@@ -1607,6 +1607,8 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
                 const allMissing = [...missing.filter((m) => !sourcing.withheld.some((w) => w.key === m.key)), ...sourcing.withheld];
                 return {
                   sections: sourcing.kept,
+                  /* The one strongest "for you" line, under one stable name for the email; from what is SHOWN, so a withheld section never leads. */
+                  for_you_lead: forYouLead(sourcing.kept),
                   spec_sections: BRIEFING_SECTIONS,
                   missing_sections: allMissing,
                   withheld_for_sourcing: sourcing.withheld,
@@ -1655,6 +1657,8 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
                * both — and the block says which, so a rung's morning is never read as her seat's.
                */
               written_by: parseJson(shown.written_by, null),
+              /* Incomplete today / thin issue / could not verify, from the filed sections and who wrote them. */
+              standing: issueStanding(filedSections, parseJson(shown.shortfalls, []), parseJson<{ kind?: unknown } | null>(shown.written_by, null)),
               /* True when the dashboard was built from the live snapshot rather than typed by the run. */
               dashboard_from_feed: Boolean(shown.market_data),
               /* True when this is yesterday's briefing standing in for one that has not arrived. */

@@ -85,14 +85,17 @@ export function quoteFromYahoo(entry, url, body, fetchedAt) {
   const closes = Array.isArray(result?.indicators?.quote?.[0]?.close)
     ? result.indicators.quote[0].close.filter((c) => typeof c === "number")
     : [];
-  // The prior session's close is the second-last close when the last one is today's; Yahoo also
-  // names it on the meta on most symbols. Prefer the meta, fall back to the series.
-  const prev = typeof meta.previousClose === "number"
-    ? meta.previousClose
-    : closes.length >= 2 ? closes[closes.length - 2] : null;
-  const change = typeof meta.regularMarketChangePercent === "number"
-    ? meta.regularMarketChangePercent
-    : prev ? ((meta.regularMarketPrice - prev) / prev) * 100 : null;
+  // The prior session's close is the series' second-last close when its last bar is this quote (open or closed
+  // market alike). Yahoo's meta.previousClose can be the close from before the five-day range began, so it is only
+  // the fallback; the Worker recomputes the change from this figure and blanks a row that does not reconcile.
+  const lastIsQuote = closes.length >= 2 && Math.abs(closes[closes.length - 1] - meta.regularMarketPrice) <= Math.abs(meta.regularMarketPrice) * 0.001;
+  const prev = lastIsQuote
+    ? closes[closes.length - 2]
+    : typeof meta.previousClose === "number" ? meta.previousClose : null;
+  // The change is always the arithmetic of the two prices this row prints. Yahoo's own percentage is a 24-hour move on a
+  // coin and once read "-4.4%" beside prices 3.5% apart (21 Dec 2026); it is used only when there is no earlier close.
+  const change = prev ? ((meta.regularMarketPrice - prev) / prev) * 100
+    : typeof meta.regularMarketChangePercent === "number" ? meta.regularMarketChangePercent : null;
   return {
     ...base,
     value: meta.regularMarketPrice,
@@ -100,6 +103,7 @@ export function quoteFromYahoo(entry, url, body, fetchedAt) {
     previous_close: prev,
     as_of: typeof meta.regularMarketTime === "number" ? new Date(meta.regularMarketTime * 1000).toISOString() : null,
     closes,
+    market_state: typeof meta.marketState === "string" ? meta.marketState : undefined,
   };
 }
 

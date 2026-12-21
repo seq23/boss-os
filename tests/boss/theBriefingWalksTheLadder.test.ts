@@ -55,12 +55,12 @@ async function briefingTask(): Promise<{ taskId: string; input: Record<string, a
 }
 
 describe("the ordered candidate list, from the rows as migrated", () => {
-  it("reads bk_claude_code (Sonnet 4.5) → bk_codex, and NOTHING below the seats is reachable (owner, 13 Nov 2026: the briefing is hard work)", async () => {
+  it("reads bk_claude_code (Opus, by its plan alias) → bk_codex, and NOTHING below the seats is reachable (owner, 13 Nov 2026: the briefing is hard work)", async () => {
     await seatsReset();
     const c = await resolveBriefingCandidates(env.DB, NOW);
     expect(c.length, "Rule 0: an empty ladder is a failure").toBeGreaterThan(4);
 
-    expect(c[0]).toMatchObject({ position: 1, kind: "seat", backend_id: "bk_claude_code", model: "sonnet", eligible: true });
+    expect(c[0]).toMatchObject({ position: 1, kind: "seat", backend_id: "bk_claude_code", model: "opus", eligible: true });
     expect(c[1]).toMatchObject({ position: 2, kind: "seat", backend_id: "bk_codex", model: null, eligible: true });
     expect(c[0]!.cost).toBe("$0 (subscription)");
     expect(c[1]!.cost).toBe("$0 (subscription)");
@@ -95,7 +95,7 @@ describe("the ordered candidate list, from the rows as migrated", () => {
       ],
     }, NOW);
     expect(c.map((x) => x.backend_id + ":" + (x.model ?? "default"))).toEqual([
-      "bk_claude_code:sonnet", "bk_codex:default", "bk_openrouter:nvidia/nemotron-3-ultra-550b-a55b:free", "bk_openrouter:openai/gpt-5-mini",
+      "bk_claude_code:opus", "bk_codex:default", "bk_openrouter:nvidia/nemotron-3-ultra-550b-a55b:free", "bk_openrouter:openai/gpt-5-mini",
     ]);
     expect(c.filter((x) => x.kind !== "seat").every((x) => !x.eligible)).toBe(true);
     expect(BRIEFING_SEATS.map((s) => s.backend_id)).toEqual(["bk_claude_code", "bk_codex"]);
@@ -105,11 +105,23 @@ describe("the ordered candidate list, from the rows as migrated", () => {
 describe("the duty row carries the ladder, stamped by the materialiser from the module", () => {
   beforeEach(seatsReset);
 
+  it("the first attempt of the day runs the strongest plan alias, a retry steps down to the next, Codex stays after both", async () => {
+    const first = await briefingTask();
+    expect(first.input.requested.model_by_backend.bk_claude_code).toBe("opus");
+    // The first task now exists today: the next firing is the retry.
+    const out = await materialiseDueDuties(env as any, NOW, "duty_exec_intel");
+    const retry = await row<any>(`SELECT input FROM tasks WHERE id = ?`, out.fired[0]!.task_id!);
+    const input = JSON.parse(retry.input);
+    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_claude_code: "sonnet" });
+    expect(input.backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
+    expect(JSON.stringify(input.requested)).not.toMatch(/claude-(opus|sonnet)-\d/);
+  });
+
   it("fires with backend_ladder, cloud_fallback and a model per seat", async () => {
     const { input } = await briefingTask();
     expect(input.backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
     expect(input.cloud_fallback).toBe(false);
-    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_claude_code: "sonnet" });
+    expect(input.requested.model_by_backend).toEqual({ bk_codex: null, bk_claude_code: "opus" });
     expect(input.delivers).toBe("executive_reports");
   });
 });
@@ -148,12 +160,33 @@ describe("scenario (a): the briefing starts on Claude's seat; Claude capped or u
     expect(calls, "the walk went to the cloud while Codex's seat was available").toBe(0);
   });
 
+  // 21 Dec 2026, measured: two thin Codex drafts on 12 Dec demoted Codex for a week; the ladder became Claude alone,
+  // Claude ran out of usage on 14 Dec and the briefing waited four days with Codex idle beside it.
+  it("Codex demoted by two failed hard runs and Claude out: the briefing is still parked for Codex, never left waiting on Claude alone", async () => {
+    for (const ago of [3, 2]) {
+      await env.DB.prepare(`INSERT INTO backend_runs (id, task_id, backend_id, requested, started_at, finished_at, status) VALUES (?, NULL, 'bk_codex', ?, ?, ?, 'failed')`)
+        .bind(uid("brn"), JSON.stringify({ job_class: "hard" }), NOW - ago * 3600_000 - 1000, NOW - ago * 3600_000).run();
+    }
+    await seatCapped("bk_claude_code");
+    const { taskId } = await briefingTask();
+    restore = stubFetch(() => completionResponse("should not be called"));
+    await handleTask(env as any, { taskId, lane: "ops" });
+
+    const parked = await all<any>(`SELECT backend_id, requested FROM backend_runs WHERE task_id = ? AND status = 'running'`, taskId);
+    expect(parked.map((r) => r.backend_id), "Codex was not tried").toEqual(["bk_codex"]);
+    expect(JSON.parse(parked[0]!.requested).backend_ladder).toEqual(["bk_claude_code", "bk_codex"]);
+    const stops = await all<any>(`SELECT 1 FROM task_events WHERE task_id = ? AND event IN ('named_stop','usage_limit_wait')`, taskId);
+    expect(stops, "the briefing waited instead of walking to Codex").toHaveLength(0);
+    await env.DB.prepare(`DELETE FROM backend_runs WHERE task_id IS NULL AND backend_id = 'bk_codex'`).run();
+  });
+
   it("both seats free: the briefing's FIRST route is Claude's seat, on Claude's model, with no privacy refusal (owner, 13 Nov 2026)", async () => {
     const { taskId } = await briefingTask();
     await handleTask(env as any, { taskId, lane: "ops" });
     const first = await row<any>(`SELECT backend_id, requested FROM backend_runs WHERE task_id = ? AND status = 'running'`, taskId);
     expect(first.backend_id, "the briefing started on Codex's seat").toBe("bk_claude_code");
-    expect(JSON.parse(first.requested).model).toBe("sonnet");
+    expect(JSON.parse(first.requested).model).toBe("opus");
+    expect(JSON.parse(first.requested).max_seconds, "the duty row's own 1500s leash (migration 0257) survives, not the CLI default 900s").toBe(1500);
     expect(JSON.parse(first.requested).backend_ladder, "Codex is no longer the backup").toEqual(["bk_claude_code", "bk_codex"]);
     expect(await all<any>(`SELECT 1 FROM task_events WHERE task_id = ? AND event = 'ladder_step'`, taskId)).toHaveLength(0);
   });
