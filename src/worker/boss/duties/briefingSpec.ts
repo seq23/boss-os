@@ -1099,9 +1099,16 @@ export function spacexStatus(market: MarketData | null | undefined): { public: b
   const q = market?.quotes.find((x) => x.symbol === "SPCX");
   if (!q) return { public: null, line: "SpaceX's listing status was not checked by the market snapshot this morning." };
   if (q.value === null) return { public: false, line: "The market feed returned no SPCX quote; no verified public SpaceX price exists in this report." };
+  // The label comes from the quote's own time and session, the same call the dashboard row makes (21 Dec 2026: this
+  // line printed a 10:58 AM live quote as "regular-session close" two sections above a table that said live).
+  const entry = MARKET_WATCHLIST.find((x) => x.symbol === "SPCX")!;
+  const stamp = Date.parse(q.as_of ?? q.fetched_at);
+  const session = isLiveQuote(q, entry)
+    ? `live quote${Number.isFinite(stamp) ? ` at ${ctClock(stamp)} CT` : ""}, not a close`
+    : entry.session_note;
   return {
     public: true,
-    line: `SPCX ${fmt(q.value, "equity")}${q.change_pct === null ? "" : ` (${pct(q.change_pct)})`}${q.previous_close ? `, prior close ${fmt(q.previous_close, "equity")}` : ""} — ${q.session_note}.`,
+    line: `SPCX ${fmt(q.value, "equity")}${q.change_pct === null ? "" : ` (${pct(q.change_pct)})`}${q.previous_close ? `, prior close ${fmt(q.previous_close, "equity")}` : ""} — ${session}.`,
   };
 }
 

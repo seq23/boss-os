@@ -243,7 +243,7 @@ export function Today({ onOpenOperations: _ops, onOpenRecentWork: _recent, focus
               {fullBrief ? "Show less ▴" : "Show full briefing ▾"}
             </button>
           )}
-          {fullBrief && <div data-testid="briefing-full">{rest.map((sec: any, i: number) => renderSection(sec, i))}</div>}
+          {fullBrief && <div data-testid="briefing-full"><BriefingRest brief={brief} /></div>}
         </section>
       )}
       {brief?.reason && !brief.headline && (
@@ -687,6 +687,17 @@ function cited(text: string, keyBase: number) {
  * every report written before it carries. A format change that made historical days render empty
  * would look exactly like a regression on the screen it was meant to fix.
  */
+/**
+ * Every section after the one-minute summary, in order. The grounded insight is handed in WITH the sections: the
+ * excerpt once called renderSection without it, so Investor Insight showed only its "So what" and the full text was
+ * blank on the phone while the packet held it (21 Dec 2026). Exported so a test can render the real thing.
+ */
+export function BriefingRest({ brief }: { brief: any }) {
+  const sections: any[] = brief?.sections ?? [];
+  const at = sections.findIndex((x: any) => x?.key === "one_minute_summary" || /one[- ]minute|1[- ]minute/i.test(String(x?.heading ?? "")));
+  return <>{sections.filter((_: any, i: number) => i !== (at >= 0 ? at : 0)).map((sec: any, i: number) => renderSection(sec, i, brief?.insight))}</>;
+}
+
 function renderSection(sec: any, i: number, insight?: any) {
   return (
     <div key={i} style={{ marginBottom: 12 }}>

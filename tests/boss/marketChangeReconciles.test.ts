@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dashboardFromMarketData, reconciledChange, isLiveQuote, MARKET_WATCHLIST, type MarketQuote } from "@worker/boss/duties/briefingSpec";
+import { dashboardFromMarketData, spacexStatus, reconciledChange, isLiveQuote, MARKET_WATCHLIST, type MarketQuote } from "@worker/boss/duties/briefingSpec";
 
 /**
  * ITEM 6 (21 Dec 2026): the dashboard's change column is recomputed from each quote's own prior close, a live quote
@@ -55,5 +55,18 @@ describe("a live quote is labelled live", () => {
     const dow = built.table.rows.find((r) => r[0] === "Dow Jones Industrial")!;
     expect(dow[2]).toBe("—");
     expect(built.unreconciled.join(" ")).toMatch(/Dow Jones Industrial: the printed change does not match/);
+  });
+});
+
+describe("the SpaceX line carries the same label as its table row (21 Dec 2026: a live 10:58 quote was printed as a close)", () => {
+  const spcx = MARKET_WATCHLIST.find((w) => w.symbol === "SPCX")!;
+  const md = (over: Partial<MarketQuote>) => ({ quotes: [q({ value: 151.95, previous_close: 154, change_pct: -1.33, ...over }, spcx)] }) as never;
+  it("says live, with its own time, when the market was open", () => {
+    const line = spacexStatus(md({ market_state: "REGULAR", as_of: "2026-12-21T16:58:00Z", fetched_at: "2026-12-21T16:58:30Z" })).line;
+    expect(line).toMatch(/live quote at .* CT, not a close/);
+    expect(line).not.toMatch(/regular-session close/);
+  });
+  it("says close only when the quote is a close", () => {
+    expect(spacexStatus(md({ market_state: "CLOSED" })).line).toMatch(/regular-session close/);
   });
 });

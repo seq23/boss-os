@@ -3,7 +3,7 @@ import {
   runBriefingSteps, stepsRefusal, readAnswers, STEP_KEYS, MAX_REPAIRS,
 } from "../../scripts/sync-agent/briefingSteps.mjs";
 import { executeRun, validateEnvelope, REQUIRED_FORBIDDEN, REFUSAL } from "../../scripts/sync-agent/runner.mjs";
-import { GRADE_QUESTION_COUNT, normaliseGrade, couldNotVerify, composePersonalPrompt, composeGraderPrompt, composeRepairPrompt } from "../../src/worker/boss/duties/briefingGrade";
+import { GRADE_QUESTION_COUNT, GRADER_QUESTIONS, fitSentence, notVerifiedLines, normaliseGrade, couldNotVerify, composePersonalPrompt, composeGraderPrompt, composeRepairPrompt } from "../../src/worker/boss/duties/briefingGrade";
 
 /**
  * STEPS 2 AND 3 OF THE DAILY BRIEFING (21 Dec 2026): the "for you" writing, a separate grader and up to three
@@ -211,5 +211,23 @@ describe("what the Worker does with a stored grade", () => {
     expect(couldNotVerify(normaliseGrade(JSON.parse(`{"answers":${JSON.stringify(JSON.parse(answers([])).answers)},"tries":9}`)))).toBeNull();
     const failed = couldNotVerify(normaliseGrade(JSON.parse(answers([4]))));
     expect(failed).toMatch(/^Could not verify: .*fault 4/);
+  });
+
+  it("never prints the grader's question to her: one plain sentence, the rest behind a count (21 Dec 2026)", () => {
+    const long = "In Markets, the SpaceX line prints a live quote as a close, so the reader would trade on a wrong label; label it live with its time and rerun. ".repeat(4);
+    const raw = { tries: 3, answers: Array.from({ length: 12 }, (_, i) => ({ q: i + 1, ok: ![3, 8, 12].includes(i + 1), fault: [3, 8, 12].includes(i + 1) ? (i === 2 ? long : `Plain fault ${i + 1}.`) : "" })) };
+    const line = couldNotVerify(normaliseGrade(raw))!;
+    for (const q of GRADER_QUESTIONS) expect(line).not.toContain(q.text.slice(0, 30));
+    expect(line).toMatch(/^Could not verify: In Markets, the SpaceX line prints a live quote as a close/);
+    expect(line).toMatch(/2 more things were not verified\.$/);
+    expect(line.length).toBeLessThan(330);
+    expect(line).not.toMatch(/…$|\|/);
+    expect(notVerifiedLines(normaliseGrade(raw))).toHaveLength(3);
+    expect(notVerifiedLines(null)).toEqual([]);
+  });
+  it("fitSentence ends on a sentence or a word, never in the middle of one", () => {
+    expect(fitSentence("One short sentence. Another that runs on and on and on.", 30)).toBe("One short sentence.");
+    expect(fitSentence("word ".repeat(40), 22)).toMatch(/word…$/);
+    expect(fitSentence("fits", 30)).toBe("fits");
   });
 });

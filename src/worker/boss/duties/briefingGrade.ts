@@ -83,7 +83,7 @@ ${qs}
 
 Write GRADE.json in your working directory, one JSON object and nothing else:
   { "answers": [ { "q": 1, "ok": true, "fault": "" }, ... one entry for each of the ${GRADE_QUESTION_COUNT} questions ] }
-For every "ok": false, "fault" is ONE sentence naming the section and the line that fails and what would fix it. Never quote anything from READER.md in a fault: say "the reader's file" instead.
+For every "ok": false, "fault" is ONE plain sentence of at most 35 words that she will read as it stands: it names the section and the claim in ordinary words (never the question's own wording, never "the issue fails question 3") and says what would fix it. Never quote anything from READER.md in a fault: say "the reader's file" instead.
 Do not edit delivers.json. Read GRADE.json back to confirm it parses, then reply with one line.`;
 }
 
@@ -115,6 +115,16 @@ export interface BriefingGrade {
 
 const clean = (s: unknown, n: number): string => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 
+/** A sentence that fits in n characters without being cut mid-word: the last full sentence, else the last word and "…". */
+export function fitSentence(text: string, n: number): string {
+  const t = clean(text, 100_000);
+  if (t.length <= n) return t;
+  const head = t.slice(0, n);
+  const stop = Math.max(head.lastIndexOf(". "), head.lastIndexOf("? "), head.lastIndexOf("! "));
+  if (stop >= n * 0.5) return head.slice(0, stop + 1);
+  return `${head.slice(0, Math.max(head.lastIndexOf(" "), 1)).replace(/[\s,;:—-]+$/, "")}…`;
+}
+
 /**
  * `raw` is what the runner stored under `delivers.grade`: { answers: [{ q, ok, fault }], tries }.
  * Anything that is not twelve distinct, well-formed answers is NOT a pass: it is `graded: false`.
@@ -130,7 +140,7 @@ export function normaliseGrade(raw: unknown): BriefingGrade | null {
     const o = a as Record<string, unknown>;
     const q = Number(o.q);
     if (!Number.isInteger(q) || q < 1 || q > GRADE_QUESTION_COUNT || seen.has(q) || typeof o.ok !== "boolean") continue;
-    seen.set(q, { ok: o.ok, fault: clean(o.fault, 300) });
+    seen.set(q, { ok: o.ok, fault: fitSentence(String(o.fault ?? ""), 320) });
   }
   if (seen.size !== GRADE_QUESTION_COUNT) {
     return { graded: false, failed: [], tries, note: clean(r.note, 200) || "The grader did not return an answer to every question." };
@@ -150,7 +160,18 @@ export function couldNotVerify(grade: BriefingGrade | null): string | null {
   if (!grade) return "Could not verify: this issue was not graded by a second reader.";
   if (!grade.graded) return `Could not verify: ${grade.note ?? "the second reader did not grade this issue"}.`.replace(/\.\.$/, ".");
   if (!grade.failed.length) return null;
-  const q = (n: number) => GRADER_QUESTIONS.find((x) => x.n === n)?.text ?? "";
-  const lines = grade.failed.map((f) => `${q(f.q).replace(/\?$/, "")}: ${f.fault}`.slice(0, 260));
-  return `Could not verify: ${lines.join(" | ")}`;
+  /*
+   * ONE PLAIN SENTENCE, NEVER THE GRADER'S QUESTION (21 Dec 2026: the page opened on "Could not verify: Does every
+   * figure have a date, a kind ..." cut off mid-question). The grader's own fault already names the section and the
+   * claim; the rest sit behind a count, and each is kept whole as its own line in `notVerifiedLines`.
+   */
+  const [first, ...more] = grade.failed;
+  const lead = fitSentence(first!.fault, 260).replace(/[.…]*$/, (m) => (m === "…" ? "…" : "."));
+  return `Could not verify: ${lead}${more.length ? ` ${more.length === 1 ? "1 more thing was" : `${more.length} more things were`} not verified.` : ""}`;
+}
+
+/** Every failed question's own fault, whole, one line each: what sits behind "n more things were not verified". */
+export function notVerifiedLines(grade: BriefingGrade | null): string[] {
+  if (!grade || !grade.graded) return [];
+  return grade.failed.map((f) => `Not verified: ${f.fault}`);
 }

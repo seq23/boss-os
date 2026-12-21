@@ -9,7 +9,7 @@ import { logEvent } from "../lib/log";
 import { dayIdInZone, weekIdInZone, OWNER_TIMEZONE } from "@shared/boss/timezone";
 import { readBriefingMorning } from "./briefingMorning";
 import { sourcesReachable, type Reach } from "./floors";
-import { normaliseGrade, couldNotVerify } from "./briefingGrade";
+import { normaliseGrade, couldNotVerify, notVerifiedLines } from "./briefingGrade";
 import {
   applyMarketData, assessBriefing, checkedThrough, stripExcludedSections, briefingFloor, BRIEFING_FLOOR,
   type FloorVerdict, type MarketData,
@@ -680,7 +680,7 @@ export async function deliverExecutiveReport(
   floor.grade = grade;
   const shortfalls = [
     ...(honest === "partial" && !floor.pass ? [`Below the standard today: ${floor.misses.join("; ")}.`] : []),
-    ...(honest !== "failed" && couldNot ? [couldNot] : []),
+    ...(honest !== "failed" && couldNot ? [couldNot, ...notVerifiedLines(grade)] : []),
     ...standing.shortfalls, ...extraShortfalls,
   ];
   if (args.out) { args.out.floor = floor; args.out.status = honest; }
