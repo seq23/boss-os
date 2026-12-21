@@ -756,7 +756,7 @@ export function renderSection(sec: any, i: number, insight?: any, fields?: ItemF
                     <p className="today-3">{head}{marks ? <> {cited(marks, j)}</> : null}</p>
                     {sum && !same && <div className="today-4">{bold(sum)}</div>}
                     {fields && typeof it === "object" && fields.filter((f) => it[f.key] != null && String(it[f.key]).trim()).map((f) => (
-                      <p key={f.key} className="today-4 brief-field"><strong>{f.label}</strong> — {bold(String(it[f.key]))}</p>
+                      <p key={f.key} className="today-4"><strong>{f.label}</strong> — {bold(String(it[f.key]))}</p>
                     ))}
                   </>
                 );
