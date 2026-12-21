@@ -1307,7 +1307,7 @@ export function buildDay(data, now = Date.now()) {
   const still = stillGroups(stillYours);
   for (const d of still.shown) d.drop = dropLink(d.id, d.title);
   // One press clears them all, with no sign-in (her words 21 Dec 2026: "cumbersome to have to log in").
-  const paymentsDrop = still.paymentRows.length ? { ...dropLink(still.paymentRows.map((d) => d.id).join(","), still.payments), label: still.paymentCount === 1 ? "Drop for good" : `Drop all ${still.paymentCount}` } : null;
+  const paymentsDrop = still.paymentRows.length ? { ...dropLink(still.paymentRows.slice(0, 40).map((d) => d.id).join(","), still.payments), label: still.paymentCount === 1 ? "Drop for good" : (still.paymentRows.length > 40 ? "Drop the first 40" : `Drop all ${still.paymentCount}`) } : null;
 
   // 2. Deals: each opens its own screen there; the source email is one more tap from it.
   // A public company is not a live deal (owner, 18 Nov 2026): never in new deals or matches.
