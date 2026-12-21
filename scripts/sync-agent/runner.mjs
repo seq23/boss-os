@@ -543,20 +543,25 @@ export async function executeRun(envelope, deps = {}) {
    * left a readable draft. The reader file is on disk for these calls only and every call has no web tool.
    */
   if (envelope.briefing_steps && isPlainObject(result.delivers) && !result.seat_exhausted && result.search_refused !== true) {
-    const stepped = await runBriefingSteps({
-      steps: envelope.briefing_steps,
-      draft: result.delivers,
-      io: workspaceIo(envelope.repo_path),
-      run: (stepPrompt, seconds) => runner({
-        envelope: { ...envelope, briefing_steps: undefined, web_tools: [], max_seconds: seconds },
-        prompt: stepPrompt, sentinel, forbidden, cwd: envelope.repo_path,
-      }),
-    });
-    result = {
-      ...result, delivers: stepped.delivers,
-      commands: [...(result.commands ?? []), ...stepped.commands],
-      remaining_risks: [...(result.remaining_risks ?? []), ...stepped.risks],
-    };
+    try {
+      const stepped = await runBriefingSteps({
+        steps: envelope.briefing_steps,
+        draft: result.delivers,
+        io: deps.briefingIo ?? workspaceIo(envelope.repo_path),
+        run: (stepPrompt, seconds) => runner({
+          envelope: { ...envelope, briefing_steps: undefined, web_tools: [], max_seconds: seconds },
+          prompt: stepPrompt, sentinel, forbidden, cwd: envelope.repo_path,
+        }),
+      });
+      result = {
+        ...result, delivers: stepped.delivers,
+        commands: [...(result.commands ?? []), ...stepped.commands],
+        remaining_risks: [...(result.remaining_risks ?? []), ...stepped.risks],
+      };
+    } catch (err) {
+      // The step 1 draft stands, with no grade: the Worker then calls the issue unchecked, never complete.
+      result = { ...result, remaining_risks: [...(result.remaining_risks ?? []), `The briefing's steps 2 and 3 could not run: ${String(err?.message ?? err).slice(0, 160)}`] };
+    }
   }
 
   const commands = (result.commands ?? []).map((c) => ({

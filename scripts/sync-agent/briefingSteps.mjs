@@ -29,7 +29,7 @@ export const STEP_KEYS = ["reader_md", "last_issue_md", "personal_prompt", "grad
 export function stepsRefusal(envelope) {
   const steps = envelope?.briefing_steps;
   if (steps === undefined) return null;
-  if (!BRIEFING_SEATS.includes(envelope?.backend_id ?? "bk_claude_code")) {
+  if (!BRIEFING_SEATS.includes(envelope?.backend_id)) {
     return `briefing_steps (a private file) is only for ${BRIEFING_SEATS.join(" and ")}, never ${envelope?.backend_id}`;
   }
   if (!steps || typeof steps !== "object" || Array.isArray(steps)) return "briefing_steps is not an object";
