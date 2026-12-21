@@ -110,6 +110,24 @@ export function orderSections(sections: unknown[]): Record<string, unknown>[] {
     .map((x) => x.s);
 }
 
+/**
+ * THE ONE STRONGEST "FOR YOU" LINE, under one stable name (`for_you_lead` on the executive_briefing
+ * block). The writer is told to put its strongest line first, so the lead is the first bullet of
+ * "What This Means for You". A morning email, a notification or any other reader takes this field and
+ * never digs through `sections`. Null when the section is absent or empty: never a placeholder.
+ */
+export function forYouLead(sections: unknown[]): string | null {
+  const sec = (Array.isArray(sections) ? sections : []).find(
+    (s) => s && typeof s === "object" && sectionKeyOf(s as Record<string, unknown>) === "what_this_means_for_you",
+  ) as Record<string, unknown> | undefined;
+  const bullets = Array.isArray(sec?.bullets) ? (sec!.bullets as unknown[]) : [];
+  for (const b of bullets) {
+    const text = typeof b === "string" ? b : b && typeof b === "object" && typeof (b as Record<string, unknown>).text === "string" ? String((b as Record<string, unknown>).text) : "";
+    if (text.trim()) return text.trim();
+  }
+  return null;
+}
+
 /** Is there anything in this block worth calling content? */
 export function sectionHasContent(sec: Record<string, unknown>): boolean {
   const nonEmpty = (v: unknown) => (Array.isArray(v) ? v.length > 0 : typeof v === "string" ? v.trim() !== "" : Boolean(v));

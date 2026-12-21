@@ -44,7 +44,7 @@ import { dateTimeFormat, OWNER_TIMEZONE } from "@shared/boss/timezone";
  */
 
 /** Bumped on every material change to the prompt or schema. Recorded on each report row. */
-export const BRIEFING_PROMPT_VERSION = "2026-12-21.2";
+export const BRIEFING_PROMPT_VERSION = "2026-12-21.3";
 
 /** The file's edition framing, which the Worker renders from the evidence rather than the prose. */
 export const EDITION_LABEL = "Morning Edition • Central Time";
@@ -545,6 +545,11 @@ WRITING RULES:
   - Say what changed, then the figure. Do not open a bullet with a bare number.
   - Never file a section that is a title, a date line, a cutoff note or a description of this report.
   - No fluff, no motivational language, no clickbait, no fake certainty, no unsupported claims.
+  - EACH STORY IS TOLD IN FULL ONCE. A development gets its full account (what, why, who gains, who is
+    exposed, what next) in the one place it belongs, usually its headline. Any later section that touches it
+    refers to it in a few words ("the chip-export vote above") and adds only what that section alone knows.
+    The same facts in the summary, the headline, a sector section and the watch list is a fault. About 2,000
+    words is the aim; a quiet day is shorter. Length warns and never blocks, but repetition fails the issue.
 
 THE INVESTOR INSIGHT is teaching, not commentary: ONE synthesized idea (never a restated headline),
 how it was reached (which of today's facts were joined and what made them connect), the transferable
@@ -573,6 +578,19 @@ valuations distinguished; primary vs secondary transactions distinguished; dupli
 actually the most consequential; every importance score defensible; private-markets section is
 synthesis not summary; insight genuinely non-obvious; every major factual statement source-supported;
 nothing stated with more certainty than the evidence allows.
+
+PEOPLE, DURATIONS, LIVE QUOTES AND ADVICE (each is checked by a separate grader):
+  - A PERSON'S TITLE IS A FACT THAT EXPIRES. Before you print anyone's current job ("CEO", "chair",
+    "minister"), open a source from THIS run that states it today, and prefer the company's or agency's
+    own release. A person who has left, resigned or been replaced is "former" or is named by the new role.
+    If you cannot confirm the title today, name the person without a title or leave the detail out.
+  - A DURATION OR AN ELAPSED TIME ("finished after 16 days", "three weeks in") states its START, its END and
+    what the clock counts (announcement, first rollout, completion). Two clocks are never mixed. Where a
+    source gives its own advice on timing (such as waiting a full week after a rollout ends before judging
+    it), any move you suggest follows it, and a suggestion that would break it is not made.
+  - A LIVE QUOTE IS NEVER CALLED A CLOSE. A figure read during the session is "live at HH:MM CT"; only a
+    figure the exchange has finished is a close. When you give both, label both.
+  - A TERM THAT MOST READERS WOULD HAVE TO LOOK UP is explained once, in a short clause, or left out.
 
 ACCURACY > COMPLETENESS. SIGNAL > VOLUME. ANALYSIS > SUMMARY. EVIDENCE > CONFIDENCE.
 

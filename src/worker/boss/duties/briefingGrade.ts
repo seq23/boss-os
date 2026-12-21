@@ -19,16 +19,16 @@
 export const GRADER_QUESTIONS: ReadonlyArray<{ n: number; text: string }> = [
   { n: 1, text: "Could the reader act on the first screen alone (the headline, the summary and the first section)?" },
   { n: 2, text: "Is there at least one real headline, and does every headline carry a mechanism (why it happens), who gains, who is exposed and what to watch next?" },
-  { n: 3, text: "Does every figure have a date, a kind (close, live quote, estimate, indicative) and an opened source?" },
+  { n: 3, text: "Does every figure have a date, a kind (close, live quote, estimate, indicative) and an opened source? Is a live quote never called a close? Is every named person's current title, and every duration (with its start, its end and what the clock counts), taken from a source opened in this run, and does any suggested move follow its own source's timing advice?" },
   { n: 4, text: "Would each line of \"What this means for you\" be false for a different reader? A line that would read true for anyone is a fault." },
   { n: 5, text: "Is there one idea in the issue the reader has probably not heard, with what would prove it wrong?" },
   { n: 6, text: "Does the issue follow up on the last issue: what resolved, what moved, what is still open, what the last issue got wrong?" },
   { n: 7, text: "Does it say plainly what could not be verified?" },
-  { n: 8, text: "Is it free of filler, of the same point or story told twice in different sections, and of advice nobody could carry out?" },
+  { n: 8, text: "Is it free of filler, of the same point or story told twice in different sections, and of advice nobody could carry out? Is each story told in full in one place, with later sections pointing back in a few words, and is every term a busy reader would have to look up explained or left out?" },
   { n: 9, text: "Do the headline and summary lines, which announce the issue, stay under 120 words together and carry no table?" },
   { n: 10, text: "Is it free of any gap worked out between two different kinds of price (a live quote against a close, an estimate against a trade)?" },
-  { n: 11, text: "Is it free of everything the reader's file bars or pauses, and of fees, returns, price targets and projections for a regulated reader? Does it never recommend a personal securities trade?" },
-  { n: 12, text: "Does each line of \"What this means for you\" join ONE dated event from this issue to ONE named thing the reader runs, owns, is raising, is selling or must decide, and state the consequence and the move?" },
+  { n: 11, text: "Is it free of everything the reader's file bars or pauses, and of fees, returns, price targets and projections for a regulated reader? Does it never recommend a personal securities trade? For work the reader's file calls paused, does it only say what the news means as a market reading, with no buyer advice, criteria or bidding steps and no task that waits for a restart?" },
+  { n: 12, text: "Does each line of \"What this means for you\" join ONE dated event from this issue to ONE named thing the reader runs, owns, is raising, is selling or must decide, and state the consequence, the move and by when? Is each date spelled out as what happened on it, and is the first line the strongest?" },
 ];
 
 export const GRADE_QUESTION_COUNT = GRADER_QUESTIONS.length;
@@ -50,17 +50,17 @@ Your working directory holds three files:
 Write two sections into delivers.json's \`sections\` array, immediately AFTER the section with key top_5_headlines and in this order:
 
 1. key "what_this_means_for_you", heading "What This Means for You".
-   - Three to six bullets. Each bullet joins ONE dated development from today's issue (cite it inline as [n], n being its number in \`sources\`) to ONE named thing in READER.md, then states the consequence and the move.
+   - Three to six bullets, the STRONGEST FIRST (the first line is also sent on its own, so it must stand alone). Each bullet joins ONE dated development from today's issue (cite it inline as [n], n being its number in \`sources\`) to ONE named thing in READER.md, then states the consequence, the move and by when. Write what a date IS ("the 18 Dec rollout end", never a bare "Friday" or "the deadline"), and never write a title or a duration you did not see in delivers.json's sources.
    - The swap test: if the bullet would read true for a different reader, it is generic. Cut it or make it specific.
    - Spread them: at least two of her businesses on a normal day, and not only finance.
    - Say plainly when the news is AGAINST her position or plans. An issue that only confirms is not read twice.
    - If nothing today touches anything she runs, write one bullet that says so and what you checked. Never force a link.
    - Teach one thing: when a term or mechanism matters to the decision, explain it in one plain sentence.
-   - Work that READER.md says is paused or parked: use only verbs the pause allows (verify, prepare, watch, wait, decide). Never tell her to contact anyone for paused work.
+   - Work that READER.md says is paused or parked: say only what the news MEANS for it, as a reading of the market. No advice to a buyer or seller, no criteria, no bidding or pricing steps, no list of things to do "until the restart", and never tell her to contact anyone for it.
    - Never recommend a personal securities trade. No fees, commissions, returns, price targets or projections, hers or anyone's. Write "what this would mean for", never "favour names" or "is the opportunity". Reported stays "reported" and indicative stays "indicative".
    - so_what: one sentence. sources: the 1-based indexes of the \`sources\` the bullets cite, so any figure is backed.
 2. key "since_last_issue", heading "Since the Last Issue".
-   - Read LAST_ISSUE.md and today's issue. Bullets for: what resolved, what moved (with the new figure and its date), what is still open, and what the last issue got wrong or overstated. If LAST_ISSUE.md says there is none, one bullet says this is the first issue.
+   - Read LAST_ISSUE.md and today's issue. Bullets for: what resolved, what moved (with the new figure and its date), what is still open, and what the last issue got wrong or overstated. Call something "still open" only after checking today's \`sources\` and sections for its answer; if they answer it, it resolved, and say so with the source. If LAST_ISSUE.md says there is none, one bullet says this is the first issue.
    - Never repeat today's headlines here; point to them. so_what: one sentence. sources: as above for any figure.
 
 Change nothing else in delivers.json. Keep it one valid JSON object, then read it back and confirm it parses. If a claim cannot be supported from the files, leave it out and add it to \`gaps\` as { wanted, why }.

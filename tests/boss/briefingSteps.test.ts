@@ -3,6 +3,7 @@ import {
   runBriefingSteps, stepsRefusal, readAnswers, STEP_KEYS, MAX_REPAIRS,
 } from "../../scripts/sync-agent/briefingSteps.mjs";
 import { executeRun, validateEnvelope, REQUIRED_FORBIDDEN, REFUSAL } from "../../scripts/sync-agent/runner.mjs";
+import { composeBriefingPrompt } from "../../src/worker/boss/duties/briefingSpec";
 import { GRADE_QUESTION_COUNT, GRADER_QUESTIONS, fitSentence, notVerifiedLines, normaliseGrade, couldNotVerify, composePersonalPrompt, composeGraderPrompt, composeRepairPrompt } from "../../src/worker/boss/duties/briefingGrade";
 
 /**
@@ -229,5 +230,30 @@ describe("what the Worker does with a stored grade", () => {
     expect(fitSentence("One short sentence. Another that runs on and on and on.", 30)).toBe("One short sentence.");
     expect(fitSentence("word ".repeat(40), 22)).toMatch(/word…$/);
     expect(fitSentence("fits", 30)).toBe("fits");
+  });
+
+  it("the writer is told to check a title, state a duration's clock, never call a live quote a close, and tell each story once", () => {
+    const p = composeBriefingPrompt({ dayLabel: "Monday, December 21, 2026", hasMarketData: true, priorDraft: null });
+    expect(p).toMatch(/title is a fact that expires/i);
+    expect(p).toMatch(/START, its END and\s+what the clock counts/);
+    expect(p).toMatch(/live quote is never called a close/i);
+    expect(p).toMatch(/told in full once/i);
+  });
+  it("the for-you writer puts the strongest line first, dates it, says by when, and treats paused work as a market reading only", () => {
+    const p = composePersonalPrompt();
+    expect(p).toMatch(/STRONGEST FIRST/);
+    expect(p).toMatch(/by when/);
+    expect(p).toMatch(/what the news MEANS for it, as a reading of the market/);
+    expect(p).toMatch(/until the restart/);
+    expect(p).toMatch(/only after checking today's/);
+  });
+  it("the grader asks, in the questions themselves, about titles, durations, repeats and paused work", () => {
+    const all = GRADER_QUESTIONS.map((q) => q.text).join("\n");
+    expect(GRADER_QUESTIONS).toHaveLength(12);
+    expect(all).toMatch(/current title/);
+    expect(all).toMatch(/start, its end and what the clock counts/);
+    expect(all).toMatch(/told in full in one place/);
+    expect(all).toMatch(/no task that waits for a restart/);
+    expect(all).toMatch(/by when/);
   });
 });

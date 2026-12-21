@@ -45,7 +45,7 @@ import { TERMINAL_CHECKS } from "../today/deliverables";
 import { buildBodyContract, buildBodyContractWithState, selectSomatic, logSomatic, markSomaticDone } from "../today/body";
 import { buildPillars, wealthContract } from "../today/pillars";
 import {
-  BRIEFING_SECTIONS, orderSections, missingSections, groundInsight,
+  BRIEFING_SECTIONS, orderSections, missingSections, groundInsight, forYouLead,
   withheldForSourcing, reportStanding, issueStanding,
 } from "../today/briefing";
 import { dutyStaleness, staleDutyAlertText } from "../duties/staleness";
@@ -1607,6 +1607,8 @@ export async function assembleDayFlow(env: Env, day: DayRow, only?: readonly Blo
                 const allMissing = [...missing.filter((m) => !sourcing.withheld.some((w) => w.key === m.key)), ...sourcing.withheld];
                 return {
                   sections: sourcing.kept,
+                  /* The one strongest "for you" line, under one stable name for the email; from what is SHOWN, so a withheld section never leads. */
+                  for_you_lead: forYouLead(sourcing.kept),
                   spec_sections: BRIEFING_SECTIONS,
                   missing_sections: allMissing,
                   withheld_for_sourcing: sourcing.withheld,
