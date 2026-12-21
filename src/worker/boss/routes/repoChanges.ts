@@ -34,6 +34,7 @@ import { propertyForRepo } from "../../../shared/boss/grid.mjs";
 import { constraintsOnRecord } from "../service/constraints";
 import { businessOfRepo } from "../../../shared/boss/repoChange/corrections.mjs";
 import { BRAIN, roleFor } from "../../../shared/boss/aiRoles.mjs";
+import { CENTRAL, dayOf, instantAt, wallClock } from "../../../shared/boss/schedule/clock.mjs";
 import { rewriteReasonsBlock } from "../rewriteReasons/store";
 
 export const repoChanges = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -153,6 +154,36 @@ repoChanges.post("/:id/claim", async (c) => {
     constraints: await constraintsOnRecord(c.env.DB),
     rewrite_reasons: rewriteReasons,
   }, 201);
+});
+
+/** The runner reserves a slot after preflight, immediately before dispatching a fresh repair build. */
+repoChanges.post("/:id/build-start", async (c) => {
+  const b = await c.req.json<any>().catch(() => null);
+  const row = await mustBeClaimed(c.env, c.req.param("id"), b, "build");
+  const now = Date.now();
+  if (row.claimed_at !== b.claimed_at || !claimIsLive(row, now) || !canEnterBuild(row).ok || !isRepair(row)) {
+    throw conflict("A current repair build claim is required.");
+  }
+  const { y, m, d, dow } = wallClock(now);
+  const day = dayOf(now);
+  if (dow !== 1 && dow !== 4) throw conflict(`Auto-opened repair builds run Monday and Thursday Central only (today is ${day}).`);
+
+  // Use the existing task history. The cap check and write must be one statement across all claims.
+  const event = "repo_change_repair_build_reserved";
+  const reservation = await c.env.DB.prepare(`
+    INSERT INTO task_events (id, task_id, ts, event, detail)
+    SELECT ?1, task_id, ?2, ?3, ?4 FROM repo_changes
+    WHERE id = ?5 AND origin = 'repair' AND phase = 'build'
+      AND claimed_at = ?6 AND claimed_by = ?7 AND claimed_phase = 'build'
+      AND ${OPERATIONS_ENABLED}
+      AND (SELECT COUNT(*) FROM task_events WHERE event = ?3 AND ts >= ?8 AND ts < ?9) < 3
+    ON CONFLICT(id) DO NOTHING
+  `).bind(
+    `repair-build:${row.id}:${row.claimed_at}`, now, event, JSON.stringify({ repo_change_id: row.id, day }),
+    row.id, row.claimed_at, row.claimed_by, instantAt(CENTRAL, y, m, d), instantAt(CENTRAL, y, m, d + 1),
+  ).run();
+  if (!reservation.meta.changes) throw conflict(`Repair build slot unavailable for ${day} (daily cap of three, or claim no longer available).`);
+  return ok(c, { day }, 201);
 });
 
 /** A run that stopped without a result gives the claim back and says why. */
