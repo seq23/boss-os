@@ -41,7 +41,7 @@ describe("World model: sources never invent a number", () => {
     expect(w.moving.ok).toBeNull();
     expect(w.moving.failed).toBeNull();
     expect(w.moving.source).toMatchObject({ state: "not read", reason: "D1 timed out" });
-    expect(w.stopped.unread).toContain("Job runs, last 24 hours");
+    expect(w.stopped.unread).toContain("Job runs reported, last 24 hours");
     expect(w.stopped.items.some((i: any) => i.kind === "failed")).toBe(false);
   });
   it("the waiting count is null when Today could not be read", () => {

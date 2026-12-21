@@ -89,7 +89,7 @@ function tiles(map, growth) {
 export function buildWorld({ now, today, runs, seats, growth, health, last_here, owned }, map = BUSINESS_MAP) {
   const sources = [
     sourceOf("today", "Today list", today, now),
-    sourceOf("runs", "Job runs, last 24 hours", runs, now),
+    sourceOf("runs", "Job runs reported, last 24 hours", runs, now),
     sourceOf("seats", "Team seats", seats, now),
     sourceOf("health", "Site checks", health, now),
     sourceOf("growth", "Growth readings", growth, now),
