@@ -228,7 +228,9 @@ export async function check({ spec, fixture, prompt, files, deliveredAt, ladder,
    * them is to prove the grader still catches both — see the self-test — and to fail if the fixture
    * ever grows a third kind. The fixture is the run's output and is not edited to look clean.
    */
-  const tolerated = /bare homepage|after the run finished/;
+  // The frozen 19 Sep 2026 run is older than the two sections written in the separate for-you step (21 Dec 2026): the
+  // fixture is not edited, and every other section missing from it still fails.
+  const tolerated = /bare homepage|after the run finished|^(What This Means for You|Since the Last Issue) is not in the report/;
   for (const p of graded.problems) if (!tolerated.test(p)) problems.push(`Graded: ${p}`);
   if (!graded.problems.some((p) => /after the run finished/.test(p)) && applied.sources.some((s) => Date.parse(s?.read_at) > deliveredAt)) {
     problems.push("The report carries a read time after the run finished and the grader did not name it.");
