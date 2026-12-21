@@ -127,7 +127,7 @@ export function stallFrom({ job, what, noun, waiting, moved = 0, blocker, busine
 export function stallBanners(loops, { origin = "", now = Date.now(), map = BUSINESS_MAP } = {}) {
   const page = /^https:\/\//.test(origin) ? `${origin}${PAGE_PATH}` : null;
   // A failed read is unknown, never "nothing stalled": an empty top of the email would say all is well.
-  if (!Array.isArray(loops)) return [{ tone: "red", title: "Stopped jobs could not be checked this morning", lines: ["The Open Loops list did not load, so a job that stopped would not show here. The Open Loops page lists every one."], ...(page ? { button: { label: "See Open Loops", url: page } } : {}) }];
+  if (!Array.isArray(loops)) return [{ tone: "red", unchecked: true, title: "Stopped jobs could not be checked this morning", lines: ["The Open Loops list did not load, so a job that stopped would not show here. The Open Loops page lists every one."], ...(page ? { button: { label: "See Open Loops", url: page } } : {}) }];
   const today = dayOf(now);
   const pausedBiz = (b) => { if (!b || !map) return false; const e = findEntry(b, map); return Boolean(e && e.status !== "live"); };
   return loops

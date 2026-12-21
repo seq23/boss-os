@@ -57,6 +57,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { isClientOutreach, theirWords } from "../../src/shared/boss/lp/plan.mjs";
 import { publicList, isPublicCompany, publicFromHeadline } from "../../src/shared/boss/deals/publicCompanies.mjs";
 import { ownerTime } from "../../src/shared/boss/ownerTime.mjs";
+import { verdictLine, systemBlock, briefingForYou, isUnchecked, plainFault } from "../../src/shared/boss/mail/morningVerdict.mjs";
 import { clockWords, lineProblems, proseRuns, proseText, cleanText, quotedSentence, NOTHING_TO_DO, toYou } from "../../src/shared/boss/mail/plain.mjs";
 import { ownerEmail } from "../../src/shared/boss/mail/ownerLayout.mjs";
 import { readMorningSections, clearToldSections } from "../../src/shared/boss/mail/morning.mjs";
@@ -961,6 +962,8 @@ export function failedTaskLines(tasks, now = Date.now()) {
 
 const DONE_SOURCES = ["pnp_outreach", "bounces", "lp", "prospects", "tail", "notices", "risk", "archive", "businesses"];
 const MAX_DONE = 3;
+/** Decide cards the email shows (panel 21 Dec 2026): the rest is "And N more", linked; every card stays in the digest and answerable by number. */
+export const MORNING_MAX_DECIDE = 3;
 /**
  * Live outcome verdicts lead Done for you (her order 24 Nov 2026, "u said nothing yesterday"): seq-bin's
  * post-land-check writes them to "notices" keyed `outcome:<repo>#<pr>:<verdict>` (scripts/ops/outcome-notice.mjs).
@@ -1300,10 +1303,10 @@ export function buildDay(data, now = Date.now()) {
     return { ...r, id, screen: itemUrl(today, id) };
   });
   const dealRowsAll = deals.map((r) => {
-    const drop = dropLink(r.id, `${r.company} (${r.side ?? "deal"})`);
+    // No "Drop for good" here (21 Dec 2026): a new deal is told once and does not come back.
     return {
       company: r.company, side: r.side ?? "—", size: [r.size, r.price && r.price !== "—" ? `@ ${r.price}` : ""].filter(Boolean).join(" ") || "—",
-      from: r.from ?? "—", url: r.screen, url_label: "Open ›", url2: drop.url, url2_label: drop.label,
+      from: r.from ?? "—", url: r.screen, url_label: "Open ›",
     };
   });
   /*
@@ -1321,8 +1324,7 @@ export function buildDay(data, now = Date.now()) {
   const foundGrid = (m.monique_found?.grid ?? []).filter((r, i) => realRow(r) && passes(`monique_found grid ${i + 1}`, r.company, r.trade, r.fit)).map((r) => {
     const id = itemId("match", r.key ?? r.match_pair ?? r.company);
     if (isGone(id)) return null;
-    const drop = dropLink(id, `${String(r.company).replace(/^⭐\s*/, "")} match`);
-    return { id, company: String(r.company).replace(/\s*\(\+(\d+) more\)$/, (_, n) => ` (and ${n} other matches on it in Boss OS)`), trade: r.trade, fit: r.fit, url: r.url, url_label: "Open ›", url2: drop.url, url2_label: drop.label, match_pair: r.match_pair, match_sig: r.match_sig };
+    return { id, company: String(r.company).replace(/\s*\(\+(\d+) more\)$/, (_, n) => ` (and ${n} other matches on it in Boss OS)`), trade: r.trade, fit: r.fit, url: r.url, url_label: "Open ›", match_pair: r.match_pair, match_sig: r.match_sig };
   }).filter(Boolean);
   // The old "Outside your email: public filings and press…" line is never shown (owner, 18 Nov 2026);
   // the producer now writes firms with one contact each, or nothing.
@@ -1334,7 +1336,7 @@ export function buildDay(data, now = Date.now()) {
 
   // The matches stay; the totals line and "Still looking" are gone (owner, 13 Nov 2026). A copy
   // written before the producer stopped sending them is read the same way.
-  const foundItems = found.filter((f) => !f.counts && !/^Still looking:/.test(f.text)).map((f) => ({ text: f.text, links: [{ label: "See it", url: f.screen }, dropLink(f.id, f.text.slice(0, 80))] }));
+  const foundItems = found.filter((f) => !f.counts && !/^Still looking:/.test(f.text)).map((f) => ({ text: f.text, links: [{ label: "See it", url: f.screen }] }));
   const foundShown = (max) => foundItems.slice(0, max);
 
   // 3. Briefing: three one-line headlines, and "Read the full briefing →" to its screen. The whole briefing is never
@@ -1380,26 +1382,16 @@ export function buildDay(data, now = Date.now()) {
   if (stopsLine) doneRaw.push({ key: `team-stops:${today}`, text: stopsLine, links: [{ label: "Open ›", url: `${ORIGIN}/?tab=systems` }] });
   const prospects = prospectSection(data.prospects ?? null, now, data.prospectRows ?? []);
   // Today's one action: the first decision, else the oldest "still yours" (18 Nov 2026: the if-then is filled in).
-  const firstTitle = (d) => cardTopic(d?.title).topic.split(":")[0].trim().replace(/[.?!]+$/, "");
-  const action = decide.length ? `answer decision 1 (${firstTitle(decide[0])})` : stillYours.length ? `answer ${firstTitle(stillYours[0])}` : null;
+  // Title-free (21 Dec 2026: "answer decision 1 (Reply from ...)" put a card title where a verb belongs).
+  const action = decide.length ? "answer decision 1" : stillYours.length ? "answer the reply that has waited longest" : null;
   const oldestWait = Math.max(0, ...stillYours.filter((d) => TURN_RANK(d) !== 0).map((d) => cardTopic(d.title).days ?? Number(/(\d+) days?/.exec(String(d.thin ?? ""))?.[1] ?? d.days ?? 0)));
   const coach = neverMissTwice(data.missedDays, { waiting: decide.length, owed: stillYours.length, oldestWait, action, pressure: data.pressure });
   const grat = gratitudeLine({ wins: winsFrom({ lpRows: data.lpRows ?? [], prospects: data.prospects ?? null, deals: deals.length, now }), herList: data.gratitudeList ?? [], fallback: data.spirit?.practice?.gratitude?.sentence ?? null, history: data.told?.gratitude ?? [], today });
   const gate = gateLine({ gratitude: grat?.sentence ?? null, action, done: Boolean(data.gateDone) });
-  const spiritRaw = spiritSection(data.spirit ?? null, data.practiceWeek ?? null, now, data.lapseLine ?? null, { coach: coach.line, action });
-  /*
-   * A spirit line's numbers change every day ("Giving: 2 this month"), so its Drop for good drops the KIND
-   * of line (item 19, 18 Nov 2026: "permanently dismissed, never returns"), keyed by its words before the
-   * first number or colon.
-   */
-  const spiritKind = (t) => String(t).split(/[:\d]/)[0].trim().slice(0, 60);
-  const spiritItems = (spiritRaw?.items ?? []).map((i) => { const text = (i.runs ?? []).map((r) => r.text).join(""); return { ...i, id: idFor("spirit", spiritKind(text)), text }; }).filter((i) => !isGone(i.id)).map(({ id, text, ...i }) => ({ ...i, links: [...(i.links ?? []), dropLink(id, text)] }));
-  const spirit = spiritRaw && spiritItems.length ? { ...spiritRaw, items: spiritItems } : null;
-  const ancestral = ancestralLine(data.spirit ?? null);
   // The prospects producer's count line is in "Prospect emails" when that loaded; not said twice.
   for (const name of DONE_SOURCES.filter((n) => !(data.prospects && n === "prospects"))) {
     const lines = m[name]?.lines ?? [];
-    for (const l of (name === "notices" ? latestOutcomeLines(lines) : lines).filter((x) => !isNotWorking(x))) {
+    for (const l of (name === "notices" ? latestOutcomeLines(lines) : lines).filter((x) => !isNotWorking(x) && !isUnchecked(x))) {
       doneRaw.push(typeof l === "string" ? { text: l, links: [] } : { links: [], ...l });
     }
   }
@@ -1407,7 +1399,7 @@ export function buildDay(data, now = Date.now()) {
   const doneOnce = doneForYou(doneRaw, { told: new Set(data.told?.done ?? []), max: MAX_DONE });
   const done = doneOnce.all.map((l) => { const id = idFor("done", l.text); return { ...l, id, screen: itemUrl(today, id) }; }).filter((l) => !isGone(l.id));
   // A line that carries its own links inline (`runs`: the filed meeting preps, each with its "Open ›") keeps them.
-  const doneShown = done.slice(0, MAX_DONE).map((l) => (Array.isArray(l.runs) && l.runs.some((r) => r.url) ? { runs: l.runs, links: [dropLink(l.id, l.text)] } : { text: l.text, links: [{ label: "See it", url: l.screen }, dropLink(l.id, l.text)] }));
+  const doneShown = done.slice(0, MAX_DONE).map((l) => (Array.isArray(l.runs) && l.runs.some((r) => r.url) ? { runs: l.runs, links: [] } : { text: l.text, links: [{ label: "See it", url: l.screen }] }));
   // Three lines and nothing after them (owner, 13 Nov 2026): no "+N more" and no count of the Updates
   // page. Everything done is on Today, and the updates are on their page.
 
@@ -1466,7 +1458,7 @@ export function buildDay(data, now = Date.now()) {
     })
     .map((l) => ({ ...l, seenKey: String(l.key ?? l.text).toLowerCase() }));
   const olSeen = withinShowings(olFiltered, data.told?.loops ?? {});
-  const olLines = olSeen.shown.map((l) => ({ ...l, id: idFor("loop", l.seenKey) })).filter((l) => !isGone(l.id)).slice(0, MAX_OPEN_LOOP_LINES).map(({ id, text, links }) => ({ text, links: [...(links ?? []), dropLink(id, text)] }));
+  const olLines = olSeen.shown.map((l) => ({ ...l, id: idFor("loop", l.seenKey) })).filter((l) => !isGone(l.id)).slice(0, MAX_OPEN_LOOP_LINES).map(({ text, links }) => ({ text, links: links ?? [] }));
   const openLoopsSection = olLines.length ? { title: "Your open loops", items: olLines, link: null, empty: null } : null;
 
   // 4b'''. Decided for you (owner, 28 Nov 2026: "an central place to look for all decisions you made for
@@ -1529,18 +1521,40 @@ export function buildDay(data, now = Date.now()) {
   // Each its own line under line 1. A section that did not report in is the team's: it goes to the
   // Updates page (`teamNotes`, posted by the run), never her email (7 Nov 2026).
   // Her calendar stays right under line 1 (7 Nov 2026); the in-bed gate follows it (18 Nov 2026).
-  const morningRest = [lawLine(data.law), ancestral, calls.length ? `On your calendar: ${calls.join("; ")}.` : null, gate].filter(Boolean);
+  // FAULTS AND CHECKS THAT COULD NOT RUN (21 Dec 2026): real faults are plain words, never "Done"; a check that could
+  // not run is counted on the Systems line and is never "all clear". Structural keys and prefixes decide, not meaning.
+  const opLines = (m.operations?.lines ?? []).map((l) => String(typeof l === "string" ? l : l?.text ?? ""));
+  const outcomeNow = latestOutcomeLines(m.notices?.lines ?? []);
+  const lateBriefing = briefTop ? null : briefingLateLine(data.briefing, now, data.ownerTz);
+  const faultTexts = [
+    ...(data.stallBanners ?? []).filter((b) => !b.unchecked).map((b) => b.title),
+    ...outcomeNow.filter(isNotWorking).map((l) => l.text),
+    ...opLines.filter((l) => /^NOT WORKING:/.test(l)),
+    ...redLines.map((l) => l.text),
+    ...(lateBriefing ? [lateBriefing] : []),
+  ];
+  const uncheckedCount = (data.stallBanners ?? []).filter((b) => b.unchecked).length + outcomeNow.filter(isUnchecked).length + opLines.filter((l) => /^COULDN'T CHECK:/.test(l)).length + (data.missedDays === null ? 1 : 0);
+  const weeklyLines = (m.weekly?.lines ?? []).map((l) => (typeof l === "string" ? { text: l, links: [] } : { links: [], ...l })).filter((l) => String(l.text ?? "").trim());
+  const decidedOneLine = decidedSection ? { title: "Decided for you", items: [{ text: decidedSection.list ? `${String(decidedSection.title).replace(/[.\s]+$/, "")}.` : String(decidedSection.items[0]?.text ?? ""), links: decidedSection.link ? [decidedSection.link] : [] }], empty: null } : null;
+  const briefTopReady = briefingReady(data.briefing, today);
+  const sysBlock = systemBlock({ faults: faultTexts, unchecked: uncheckedCount, systemsUrl: `${ORIGIN}/?tab=systems` });
+  const verdict = verdictLine({ decide: decide.length, owed: stillYours.length, faults: sysBlock.count, missed: data.missedDays });
+  const forYou = briefingForYou(data.briefing);
+  // One line for a missed gate in this email (her ruling 21 Dec 2026); the firm words are the separate tough-love email.
+  const missedLine = coach.banner ? `${coach.banner.title} Close the gate first, then ${action ?? "check the day"}.` : coach.line;
+  const morningRest = [forYou ? `For you today: ${forYou}` : null, calls.length ? `On your calendar: ${calls.join("; ")}.` : null, gate].filter(Boolean);
   const lay = ({ foundMax = MAX_FOUND_LINES, dealMax = MAX_DEAL_ROWS } = {}) => ownerEmail({
     who: "Simone",
     layout: "digest",
     why: `Good morning. Here is your ${dayWords(today)}`,
-    act: decide.length ? `${decide.length === 1 ? "One thing" : `${decide.length} things`} to decide, below.` : NOTHING_TO_DO,
+    act: verdict,
     kind: "morning",
-    maxDecide: Infinity,
+    maxDecide: MORNING_MAX_DECIDE,
+    moreDecideUrl: `${ORIGIN}/?tab=today`,
     subject,
     lineTail: morningRest,
     // Never miss twice (above Decide), then any job that has STOPPED (red), 18 Nov 2026.
-    banners: [...(data.stallBanners ?? []), ...outcomeBanners(m.notices?.lines), ...(coach.banner ? [coach.banner] : [])],
+    banners: missedLine ? [{ tone: "coach", title: missedLine, lines: [] }] : [],
     decide,
     sections: [
       ...(stillYours.length ? [{ title: "Still yours to answer", items: stillYours.map((d) => ({
@@ -1551,33 +1565,16 @@ export function buildDay(data, now = Date.now()) {
       ...(deals.length ? [{ title: `New deals since yesterday (${deals.length})`, note: deals.length > dealMax ? `The ${dealMax} newest are here; all ${deals.length} are on the Deals screen.` : null, rows: { columns: [{ key: "company", label: "Company" }, { key: "side", label: "Side" }, { key: "size", label: "Size @ price" }, { key: "from", label: "From" }], data: dealRowsAll.slice(0, dealMax) }, link: m.deals?.link ?? null, empty: null }] : []),
       ...(foundGrid.length || foundItems.length ? [{ title: "Monique found", rows: foundGrid.length ? { columns: [{ key: "company", label: "Company" }, { key: "trade", label: "Seller → buyer" }, { key: "fit", label: "Fit" }], data: foundGrid } : null, items: foundShown(foundMax), link: m.monique_found?.link ?? { label: "See every match", url: `${ORIGIN}/?tab=capital&view=matches` }, empty: null }] : []),
       ...(prospects ? [prospects] : []),
-      ...(spirit ? [spirit] : []),
-      // A briefing that is not in is said in one line (rule 0: a failed source says so), with its link;
-      // omitted cleanly when paused or gated on AI quota exhaustion (14 Dec 2026).
-      ...(() => {
-        const lateLine = briefTop ? null : briefingLateLine(data.briefing, now, data.ownerTz);
-        return briefTop || lateLine
-          ? [{ title: "This morning's briefing (Camille)", items: briefTop ?? [lateLine], link: { label: "Read the full briefing →", url: BRIEFING_URL } }]
-          : [];
-      })(),
-      ...(doneShown.length ? [{ title: "Done for you", tone: "done", items: doneShown, empty: null }] : []),
+      ...(doneShown.length ? [{ title: "Moving without you", tone: "done", items: doneShown, empty: null }] : []),
+      { title: "Systems", items: [{ text: sysBlock.line }, ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : [])], empty: null },
+      ...(monday && weeklyLines.length ? [{ title: "Your week", items: weeklyLines, empty: null }] : []),
       ...(gridRepos ? [gridRepos] : []),
       ...(openLoopsSection ? [openLoopsSection] : []),
-      ...(decidedSection ? [decidedSection] : []),
+      ...(decidedOneLine ? [decidedOneLine] : []),
       ...(lifeSection ? [lifeSection] : []),
       ...(hoursSection ? [hoursSection] : []),
       ...(growthDailySection ? [growthDailySection] : []),
-      ...(weeklyLearnSection ? [weeklyLearnSection] : []),
-      ...(runLogSection ? [runLogSection] : []),
       ...(growthSection ? [growthSection] : []),
-      ...(scorecardSection ? [scorecardSection] : []),
-      ...(operatingSection ? [operatingSection] : []),
-      ...(redJobsSection ? [redJobsSection] : []),
-      ...(fullAgentsSection ? [fullAgentsSection] : []),
-      ...(scoreSection ? [scoreSection] : []),
-      ...(brainsSection ? [brainsSection] : []),
-      ...(t2rGroupsSection ? [t2rGroupsSection] : []),
-      ...(qualitySection ? [qualitySection] : []),
       { title: "Catch up with", cards: catchCards, items: catchLines, empty: null },
       // Her own to-dos (owner, 26 Oct 2026): told once, then Mondays or two days before a date. Reply
       // "add to my list: …" or "done: …" to change it.
@@ -1587,6 +1584,7 @@ export function buildDay(data, now = Date.now()) {
       // (main), never a line here; Valerie still gets her own copy at 7 am.
       ...(val?.length ? [{ title: "Porch & Party: To do for Valerie", note: `From the Porch & Party site at ${timeOf(now, data.ownerTz)}. Valerie gets her own copy at 7 am CT.`, boxed: true, items: val, empty: null }] : []),
     ],
+    footerLinks: [{ label: "Open your day ›", url: ORIGIN }, ...(briefTopReady ? [{ label: "Read the full briefing →", url: BRIEFING_URL }] : [])],
     footer: 'Reply to change anything, for example "move the intro to Monday".',
     postscript: ps,
     refs: [`yd_${today.replace(/-/g, "")}`],
