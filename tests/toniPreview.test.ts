@@ -1,6 +1,7 @@
 /**
  * The billing check classifies candidates from sender, subject, date and Gmail's short preview.
- * The direct Gmail scans can include LP and brokerage mail, so both model reads stay private.
+ * The direct Gmail scans can include LP and brokerage mail, so both model reads stay private
+ * unless the mailbox is her personal Gmail, which she allowed on free lanes (18 Dec 2026).
  */
 import { describe, expect, it, vi } from "vitest";
 import { classifyToniPreviews, PREVIEW_CHARS, scanToniMailbox } from "../scripts/ops/lib/toni-mail.mjs";
@@ -40,6 +41,12 @@ describe("the billing rule is a preview rule", () => {
       expect.objectContaining({ private: true, json: expect.objectContaining({ name: "toni_triage" }) }),
       expect.objectContaining({ private: true, json: expect.objectContaining({ name: "toni_preview_notices" }) }),
     ]);
+  });
+
+  it("sorts her personal Gmail on free lanes, as she ruled on 18 Dec 2026", async () => {
+    const read = reader((ids) => ok(ids.map((id) => ({ id, kind: "other", vendor: "", detail: "" }))));
+    await scanToniMailbox({ token: async () => "fixture", rule: { ...BILLING_MAIL, freeLanes: true }, now: NOW, list, load: noThread, headers, read: read as never });
+    expect(read.mock.calls.map(([input]) => (input as { private?: boolean }).private)).toEqual([false, false]);
   });
 
   it("the private lane gets sender, subject, date and a short preview only, without opening a thread", async () => {
