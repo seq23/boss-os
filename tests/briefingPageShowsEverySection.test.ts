@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { BriefingRest } from "../src/client/boss/pages/Today";
+import { BriefingRest, figureOf } from "../src/client/boss/pages/Today";
 import { BRIEFING_SECTIONS } from "../src/worker/boss/today/briefing";
 
 const sections = BRIEFING_SECTIONS.filter((s) => s.key !== "one_minute_summary").map((s) => {
@@ -43,5 +43,13 @@ describe("the page shows every section of the packet", () => {
   it("a withheld insight shows its reason instead of a blank", () => {
     const out = renderToStaticMarkup(createElement(BriefingRest, { brief: { sections: all, insight: { grounded: false, insight: null, withheld_because: "WHY-WITHHELD" } } }));
     expect(out).toContain("WHY-WITHHELD");
+  });
+});
+
+describe("the phone summary carries the figure, not only the claim (expert read, 21 Dec 2026)", () => {
+  it("takes the sentence after the bold claim, without its citation marks", () => {
+    expect(figureOf("**The claim is priced in.** Shares were $144.67 live at 12:22 CT, down 6.7% [17]. The next thing happened [14].")).toBe("Shares were $144.67 live at 12:22 CT, down 6.7%.");
+    expect(figureOf("**A claim alone.**")).toBe("");
+    expect(figureOf("First sentence. Second at 5.02% [9]. Third.")).toBe("Second at 5.02%.");
   });
 });

@@ -19,7 +19,7 @@
 export const GRADER_QUESTIONS: ReadonlyArray<{ n: number; text: string }> = [
   { n: 1, text: "Could the reader act on the first screen alone (the headline, the summary and the first section)?" },
   { n: 2, text: "Is there at least one real headline, and does every headline carry a mechanism (why it happens), who gains, who is exposed and what to watch next?" },
-  { n: 3, text: "Does every figure have a date, a kind (close, live quote, estimate, indicative) and an opened source? Is a live quote never called a close? Is every named person's current title, and every duration (with its start, its end and what the clock counts), taken from a source opened in this run, and does any suggested move follow its own source's timing advice?" },
+  { n: 3, text: "Does every figure have a date, a kind (close, live quote, estimate, indicative) and an opened source? Is a live quote never called a close? Is every named person's current title, and every duration (with its start, its end and what the clock counts), taken from a source opened in this run, and does any suggested move follow its own source's timing advice? Is every event given the date its own page gives it (never \"today\" for an older one), and is every percentage the arithmetic of the two prices beside it?" },
   { n: 4, text: "Would each line of \"What this means for you\" be false for a different reader? A line that would read true for anyone is a fault." },
   { n: 5, text: "Is there one idea in the issue the reader has probably not heard, with what would prove it wrong?" },
   { n: 6, text: "Does the issue follow up on the last issue: what resolved, what moved, what is still open, what the last issue got wrong?" },
@@ -28,7 +28,7 @@ export const GRADER_QUESTIONS: ReadonlyArray<{ n: number; text: string }> = [
   { n: 9, text: "Do the headline and summary lines, which announce the issue, stay under 120 words together and carry no table?" },
   { n: 10, text: "Is it free of any gap worked out between two different kinds of price (a live quote against a close, an estimate against a trade)?" },
   { n: 11, text: "Is it free of everything the reader's file bars or pauses, and of fees, returns, price targets and projections for a regulated reader? Does it never recommend a personal securities trade? For work the reader's file calls paused, does it only say what the news means as a market reading, with no buyer advice, criteria or bidding steps and no task that waits for a restart?" },
-  { n: 12, text: "Does each line of \"What this means for you\" join ONE dated event from this issue to ONE named thing the reader runs, owns, is raising, is selling or must decide, and state the consequence, the move and by when? Is each date spelled out as what happened on it, and is the first line the strongest?" },
+  { n: 12, text: "Does each line of \"What this means for you\" join ONE dated event from this issue to ONE named thing the reader runs, owns, is raising, is selling or must decide, and state the consequence, the move and by when? Is each date spelled out as what happened on it, and is the first line the strongest? Does each \"by when\" come from the news or from the reader's file for that same matter (never a date borrowed from another business), and is no move something the reader's file shows as finished, waiting on someone else, or ruled not to be raised again?" },
 ];
 
 export const GRADE_QUESTION_COUNT = GRADER_QUESTIONS.length;
@@ -51,6 +51,7 @@ Write two sections into delivers.json's \`sections\` array, immediately AFTER th
 
 1. key "what_this_means_for_you", heading "What This Means for You".
    - Three to six bullets, the STRONGEST FIRST (the first line is also sent on its own, so it must stand alone). Each bullet joins ONE dated development from today's issue (cite it inline as [n], n being its number in \`sources\`) to ONE named thing in READER.md, then states the consequence, the move and by when. Write what a date IS ("the 18 Dec rollout end", never a bare "Friday" or "the deadline"), and never write a title or a duration you did not see in delivers.json's sources.
+   - "By when" is the date the news sets, or the date READER.md gives for that same matter. Never borrow a date from another business and never make one up: with neither, say "no date set". Before you name a move, look in READER.md for how that matter stands: nothing that is finished, waiting on someone else, or that she ruled should not be raised again.
    - The swap test: if the bullet would read true for a different reader, it is generic. Cut it or make it specific.
    - Spread them: at least two of her businesses on a normal day, and not only finance.
    - Say plainly when the news is AGAINST her position or plans. An issue that only confirms is not read twice.
@@ -95,7 +96,7 @@ This is an unattended writing run: house rules about replies, status marks and a
 
 delivers.json is today's issue. A separate reader graded it and found the faults listed after this text. READER.md and LAST_ISSUE.md are in your working directory; use only facts that are in them or already in delivers.json.
 Repair THIS draft: change only what each fault names, keep everything that is not at fault, and keep the section order and keys. Do not browse the web.
-If a fault cannot be fixed from the files, cut the claim and add it to \`gaps\` as { wanted, why }. Never make up a source, a date or a figure to clear a fault.
+If a fault cannot be fixed from the files, cut the claim and add it to \`gaps\` as { wanted, why }. Never make up a source, a date or a figure to clear a fault. A sum that is wrong is corrected everywhere it appears, from the two figures in the file; a claim that cannot be corrected is cut everywhere it appears. Never leave a figure in place with a note that it is wrong.
 Keep delivers.json one valid JSON object, read it back to confirm it parses, then reply with one line.
 
 FAULTS TO REPAIR:`;

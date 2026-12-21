@@ -92,9 +92,10 @@ export function quoteFromYahoo(entry, url, body, fetchedAt) {
   const prev = lastIsQuote
     ? closes[closes.length - 2]
     : typeof meta.previousClose === "number" ? meta.previousClose : null;
-  const change = typeof meta.regularMarketChangePercent === "number"
-    ? meta.regularMarketChangePercent
-    : prev ? ((meta.regularMarketPrice - prev) / prev) * 100 : null;
+  // The change is always the arithmetic of the two prices this row prints. Yahoo's own percentage is a 24-hour move on a
+  // coin and once read "-4.4%" beside prices 3.5% apart (21 Dec 2026); it is used only when there is no earlier close.
+  const change = prev ? ((meta.regularMarketPrice - prev) / prev) * 100
+    : typeof meta.regularMarketChangePercent === "number" ? meta.regularMarketChangePercent : null;
   return {
     ...base,
     value: meta.regularMarketPrice,

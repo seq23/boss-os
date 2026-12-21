@@ -68,6 +68,15 @@ const leadOf = (bullet: string) => {
   const m = /\*\*(.+?)\*\*/.exec(bullet);
   return (m ? m[1]! : bullet.split(/(?<=[.!?])\s/)[0]!).replace(/\[\d+\]/g, "").trim();
 };
+/**
+ * The sentence after the claim, which is where the figure is: the phone summary once showed five claims and not one
+ * number while the packet held them all (expert read, 21 Dec 2026). "" when the bullet is only its claim.
+ */
+export const figureOf = (bullet: string) => {
+  const rest = bullet.replace(/^[\s\S]*?\*\*.+?\*\*/, "").trim();
+  const after = rest !== bullet.trim() ? rest : bullet.split(/(?<=[.!?])\s/).slice(1).join(" ");
+  return (after.split(/(?<=[.!?])\s+(?=[A-Z“"$])/)[0] ?? "").replace(/\s*\[\d+\]/g, "").trim();
+};
 
 /**
  * COMING UP, ONE MEETING ONCE. Her Wednesday showed "Scooter Sync 8:00" from the calendar and "West
@@ -234,7 +243,7 @@ export function Today({ onOpenOperations: _ops, onOpenRecentWork: _recent, focus
             <div data-testid="briefing-summary">
               <div className="t-k">1-minute summary</div>
               {summary.so_what && <div className="t-row-sub">{summary.so_what}</div>}
-              {Array.isArray(summary.bullets) && <ul>{summary.bullets.map((b: string, i: number) => <li key={i}>{leadOf(b)}</li>)}</ul>}
+              {Array.isArray(summary.bullets) && <ul>{summary.bullets.map((b: string, i: number) => <li key={i}><strong>{leadOf(b)}</strong> {figureOf(b)}</li>)}</ul>}
               {!summary.bullets && summary.body && <div className="today-4">{summary.body}</div>}
             </div>
           )}

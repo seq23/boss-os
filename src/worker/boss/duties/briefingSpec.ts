@@ -44,7 +44,7 @@ import { dateTimeFormat, OWNER_TIMEZONE } from "@shared/boss/timezone";
  */
 
 /** Bumped on every material change to the prompt or schema. Recorded on each report row. */
-export const BRIEFING_PROMPT_VERSION = "2026-12-21.3";
+export const BRIEFING_PROMPT_VERSION = "2026-12-21.4";
 
 /** The file's edition framing, which the Worker renders from the evidence rather than the prose. */
 export const EDITION_LABEL = "Morning Edition • Central Time";
@@ -539,6 +539,9 @@ WRITING RULES:
     one-minute-summary item, and the defining figure that opens a headline's data block. Nowhere else.
   - A summary item is: the bold claim, then two or three sentences carrying the key numbers and why
     the day moves because of it, each figure cited [n].
+  - An event is dated from its own page. "On Monday" in a story published on the 16th is the 14th. Never write
+    "today" or "this morning" unless the page itself puts the event on today's date.
+  - A percentage printed beside two prices is the arithmetic of those two prices. Work it out again before you write it.
   - A headline's why_it_matters opens by naming the lens in a few words ("Two competing narratives",
     "Ecosystem concentration", "Geopolitical premium versus physical supply") and then argues it.
     Short paragraphs, white space, one idea each. Lists of three to six parallel nouns are fine.
