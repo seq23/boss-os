@@ -39,7 +39,7 @@ for (const vp of [PHONE, LAPTOP]) {
     });
     test.afterAll(() => { provisionLocalD1(cleanSql()); });
 
-    test("a teammate's page has an address: two taps from Today, titled with her name, reload and Back both work", async ({ page }) => {
+    test("a teammate's page has an address: two taps from the front page, titled with her name, reload and Back both work", async ({ page }) => {
       await unlock(page);
       const nav = page.getByRole("navigation", { name: "Sections" });
       await nav.getByRole("button", { name: "☰ More", exact: true }).click();
@@ -56,7 +56,7 @@ for (const vp of [PHONE, LAPTOP]) {
       await page.reload();
       await expect(page.getByRole("heading", { level: 1, name: "Noelle", exact: true })).toBeVisible();
       await page.goBack();
-      await expect(page.getByRole("heading", { level: 1, name: "Today", exact: true })).toBeVisible();
+      await expect(page.getByTestId("world")).toBeVisible(); // the app opens on World (21 Dec 2026)
       await tab(page, "Team");
       await expect(page).toHaveURL(/\?tab=team$/);
       await page.getByTestId("team-card").filter({ hasText: "Noelle" }).click();
@@ -64,7 +64,7 @@ for (const vp of [PHONE, LAPTOP]) {
       await page.goBack();
       await expect(page.getByTestId("team-card").first()).toBeVisible();
       await page.goBack();
-      await expect(page.getByRole("heading", { level: 1, name: "Today", exact: true })).toBeVisible();
+      await expect(page.getByTestId("world")).toBeVisible(); // the app opens on World (21 Dec 2026)
     });
 
     test("every live office shows her routed address and a measured owes row; a retired seat is merged, never live", async ({ page }, info) => {

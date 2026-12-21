@@ -22,11 +22,11 @@ export async function unlock(page: Page) {
 }
 
 /**
- * FIVE TABS AND "☰ MORE" (owner approved the new Today, 31 Oct 2026). Today, Inbox, Capital and
+ * FIVE TABS AND "☰ MORE" (31 Oct 2026; World joined 21 Dec 2026 and is where the app opens). World, Today, Inbox, Capital and
  * Spirit are in the bar; Team, Brains, Memory, Trading, Vault and Systems sit in "☰ More". This walks the way
  * she does: straight to a bar tab, or More first. A tab that is in neither fails here.
  */
-export const BAR_TABS = ["Today", "Inbox", "Capital", "Spirit"] as const;
+export const BAR_TABS = ["World", "Today", "Inbox", "Capital", "Spirit"] as const;
 export const MORE_TABS = ["Team", "Agents", "Brains", "Email Map", "Social Map", "Schedule", "Growth", "Validators", "Vault", "Systems"] as const;
 /** Folded into Systems (5 Dec 2026): reached from its "Also here" line, not tiled in More. */
 export const SYSTEMS_TABS = ["Memory", "Trading"] as const;
