@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { approvalAsk, brainsSectionFor, neverMissTwice, qualitySectionFor, buildDay, replyContext, briefingLateLine, briefingBelowLine, briefingDecision, briefingLines, bounceLine, BRIEFING_CAP, briefingInProgress, bossDecisions, selfStartedWaiting, selfWaitingRepairs } from "../scripts/ops/your-day.mjs";
+import { briefingForYou } from "../src/shared/boss/mail/morningVerdict.mjs";
 import { plainProblems } from "../src/shared/boss/mail/plain.mjs";
 import { sendersFor, employeeMail } from "../scripts/ops/notify.mjs";
 import { writeMorningSection, addMorningLines, readMorningSections, clearToldSections, morningSectionProblems, MORNING_SECTIONS } from "../src/shared/boss/mail/morning.mjs";
@@ -719,6 +720,11 @@ describe("her real morning, read line by line (21 Dec 2026)", () => {
     expect(e.text.indexOf("example.org has expired")).toBeLessThan(e.text.indexOf("Pick the cover"));
     // The control: with nothing settled, it is still hers.
     expect(buildDay({ ...quiet, carried: rows, approvals: [] }, NOW).text).toContain("heading past");
+  });
+  it("the briefing's strongest for-you line is read from its own field, whole sentences, without marks (#1049's `for_you_lead`)", () => {
+    expect(briefingForYou({ for_you_lead: "**The rule landed 18 Dec [3].** Check the example page by 4 Jan [4]." })).toBe("The rule landed 18 Dec. Check the example page by 4 Jan.");
+    expect(briefingForYou({ for_you_lead: `One full sentence. ${"word ".repeat(80)}end.` })).toBe("One full sentence.");
+    expect(briefingForYou({ for_you_lead: null, sections: [] })).toBeNull();
   });
   it("a marked TEST is never hers to answer", () => {
     const morning = { lp: { section: "lp", at: new Date(NOW).toISOString(), decide: [{ key: "reply:pnp:t", title: "Boss OS TEST at Example answered an email", buttons: [] }] } };

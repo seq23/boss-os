@@ -80,10 +80,15 @@ export function briefingForYou(briefing) {
     if (v && typeof v === "object") return first(v.text ?? v.summary ?? v.body ?? v.bullets ?? v.items ?? "");
     return "";
   };
-  const direct = first(briefing.for_you ?? briefing.what_this_means_for_you);
+  const direct = first(briefing.for_you_lead ?? briefing.for_you ?? briefing.what_this_means_for_you);
   const sec = (briefing.sections ?? []).find((s) => s?.key === "what_this_means_for_you");
   const line = direct || (sec ? first(sec.so_what ?? sec.body ?? sec.bullets ?? sec.items ?? sec) : "");
-  return line ? line.slice(0, 240) : null;
+  const plain = line.replace(/\*\*/g, "").replace(/\s*\[\d+\]/g, "").trim();
+  if (plain.length <= 320) return plain || null;
+  // Whole sentences only: a line that stops mid-word reads as broken.
+  let out = "";
+  for (const s of plain.split(/(?<=[.!?])\s+/)) { if (`${out} ${s}`.trim().length > 320) break; out = `${out} ${s}`.trim(); }
+  return out || `${plain.slice(0, 317).replace(/\s+\S*$/, "")}…`;
 }
 
 /** Items that come back every morning until she acts: the only ones that carry "Drop for good". */
