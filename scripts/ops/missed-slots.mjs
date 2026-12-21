@@ -156,8 +156,15 @@ export function staleDaily(jobs, now = Date.now(), maxMs = 36 * 3_600_000) {
     .map((j) => ({ label: j.label, days: j.lastRunMs ? Math.floor((now - j.lastRunMs) / DAY_MS) : null }));
 }
 
-// Run directly (com.seq.boss-slot-catchup, every 30 minutes): start missed slots, name stale daily jobs.
+// Run directly (com.seq.boss-slot-catchup, every 30 minutes).
 if (import.meta.url === `file://${process.argv[1]}`) {
+  // A late wake can leave less time before 06:30 than the other catch-up work takes.
+  const morning = runMorning();
+  console.log(`morning catch-up: ${morning}`);
+  // A failed or still-missing morning run stays visible to red-jobs, as it was when it was a job of its own.
+  if (morning === "failed") process.exitCode = 1;
+  if (morning === "still missing") process.exitCode = 6;
+
   const started = catchUpSlots();
   const stale = staleDaily(readJobs());
   console.log(`OUTPUT ${started.length} missed slots started`);
@@ -169,11 +176,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   } catch (e) {
     console.error(`NAMED STOP [MAC_WINDOW_CATCHUP_FAILED] ${mw} catch-up: ${String(e.message).slice(0, 160)}`);
   }
-  const morning = runMorning();
-  console.log(`morning catch-up: ${morning}`);
-  // A failed or still-missing morning run stays visible to red-jobs, as it was when it was a job of its own.
-  if (morning === "failed") process.exitCode = 1;
-  if (morning === "still missing") process.exitCode = 6;
   if (stale.length) {
     const line = `Mac jobs that have not run for 36+ hours: ${stale.map((s) => s.label.replace(/^com\.seq\./, "")).join(", ")}`;
     console.error(`NAMED NOTE [DAILY_JOB_STALE] ${line}`);
