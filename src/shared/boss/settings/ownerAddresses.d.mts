@@ -16,4 +16,5 @@ export function ownerSenders(env?: Settings): string[];
 export function senderList(raw: unknown): string[];
 export function ownerDoorShut(senders: unknown, env?: Settings): string | null;
 export function isBrokerageAddress(address: unknown): boolean;
+export function ownerSenderMembershipProblem(name: string, env?: Settings): string | null;
 export function settingsReport(env?: Settings, names?: readonly string[]): { name: string; problem: string | null }[];
