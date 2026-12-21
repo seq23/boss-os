@@ -225,6 +225,8 @@ describe("what the Worker does with a stored grade", () => {
     expect(line).not.toMatch(/…$|\|/);
     expect(notVerifiedLines(normaliseGrade(raw))).toHaveLength(3);
     expect(notVerifiedLines(null)).toEqual([]);
+    const short = { tries: 3, answers: Array.from({ length: 12 }, (_, i) => ({ q: i + 1, ok: ![3, 8].includes(i + 1), fault: [3, 8].includes(i + 1) ? `Plain fault ${i + 1}.` : "" })) };
+    expect(notVerifiedLines(normaliseGrade(short))).toEqual(["Not verified: Plain fault 8."]);
   });
   it("fitSentence ends on a sentence or a word, never in the middle of one", () => {
     expect(fitSentence("One short sentence. Another that runs on and on and on.", 30)).toBe("One short sentence.");

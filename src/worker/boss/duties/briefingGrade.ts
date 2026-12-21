@@ -170,8 +170,11 @@ export function couldNotVerify(grade: BriefingGrade | null): string | null {
   return `Could not verify: ${lead}${more.length ? ` ${more.length === 1 ? "1 more thing was" : `${more.length} more things were`} not verified.` : ""}`;
 }
 
-/** Every failed question's own fault, whole, one line each: what sits behind "n more things were not verified". */
+/** Every failed question's own fault, whole, one line each (not the first when the header already carries it): what sits behind "n more things were not verified". */
 export function notVerifiedLines(grade: BriefingGrade | null): string[] {
   if (!grade || !grade.graded) return [];
-  return grade.failed.map((f) => `Not verified: ${f.fault}`);
+  /* The first fault is already said whole in the "Could not verify" header when it fits there: never twice. */
+  return grade.failed
+    .filter((f, i) => !(i === 0 && fitSentence(f.fault, 260) === f.fault))
+    .map((f) => `Not verified: ${f.fault}`);
 }
