@@ -31,6 +31,10 @@ describe("the where-things-live map", () => {
     expect((where as any).runbook.length).toBeGreaterThan(5);
   });
 
+  it("lists GitHub as the code home", () => {
+    expect(where.homes.find((home) => home.id === "code")?.paths).toEqual(["~/GitHub"]);
+  });
+
   it("names every npm script it tells you to run, and they exist in boss-os", () => {
     const pkg = JSON.parse(readFileSync(join(__dirname, "..", "package.json"), "utf8"));
     const named = (where as any).runbook.flatMap((s: any) => codeSpans(s.do).flatMap((span: string) => needsOf(span).npmScripts));
@@ -84,11 +88,11 @@ describe("the where-things-live map", () => {
   it("the run: drift is a named stop with each place listed, a clean Mac is DONE, and the README is written either way", () => {
     const logs: string[] = [], writes: string[] = [];
     const m = fullMac();
-    m.paths.delete(`${HOME}/aplayer-mode`);
+    m.paths.delete(`${HOME}/Archive`);
     const code = run({ argv: [], home: HOME, look: m.look, write: (p: string) => writes.push(p), log: (l: string) => logs.push(l) });
     expect(code).toBe(2);
     expect(logs.join("\n")).toMatch(/^OUTPUT \d+ places checked$/m);
-    expect(logs.join("\n")).toMatch(/^DRIFT home code: ~\/aplayer-mode is not on this Mac$/m);
+    expect(logs.join("\n")).toMatch(/^DRIFT home archive: ~\/Archive is not on this Mac$/m);
     expect(logs.join("\n")).toMatch(/NAMED STOP \[WHERE_MAP_DRIFT\] 1 of/);
     expect(writes).toEqual([`${HOME}/README.md.tmp`]);
     const ok: string[] = [];
