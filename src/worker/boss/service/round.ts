@@ -115,11 +115,8 @@ export async function steerRound(env: Env, m: {
   const keepReason = async (ts: RoundTask[], kind: "hold" | "change") => {
     if (m.correction !== true) return;
     for (const t of ts) {
-      // One email is one reason per job: a run that is tried again may quote a little more or less of the same words.
       const itemId = `${t.id}:${m.mailId}`;
-      const kept = await env.DB.prepare(`SELECT id FROM owner_rewrite_reasons WHERE surface = 'email_thread' AND item_id = ? LIMIT 1`)
-        .bind(itemId).first().catch(() => null);
-      if (!kept) await saveRewriteReason(env.DB, { agent: t.employee_id, business: t.input.business, surface: "email_thread", itemId, kind, note: m.own }, m.now);
+      await saveRewriteReason(env.DB, { agent: t.employee_id, business: t.input.business, surface: "email_thread", itemId, kind, note: m.own }, m.now);
     }
   };
   const titles = (ts: RoundTask[]) => ts.map((t) => `"${t.title}"`).join(", ");
