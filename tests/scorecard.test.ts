@@ -279,6 +279,29 @@ describe("the states", () => {
     expect(bodies.map((b) => b.dimensionFilterGroups[0].filters[0].expression)).toEqual(["/a/", "/b/"]);
   });
 
+  it("opens a private repo with its own read-only key only after the usual sign-in fails, and says which key is missing", async () => {
+    const params = { files: [{ repo: "r", path: "p", field: "n", deployKey: "R_READ_KEY" }] };
+    const refused = () => { throw new Error("404"); };
+    const seen: unknown[] = [];
+    const readByDeployKey = (a: unknown) => { seen.push(a); return '{"n": 4}'; };
+    await expect(READERS["repo-json"]!(params, { gh: refused, env: { R_READ_KEY: "k" }, readByDeployKey, now: Date.now() })).resolves.toMatchObject({ raw: 4 });
+    expect(seen).toEqual([{ repo: "r", path: "p", key: "k" }]);
+    await READERS["repo-json"]!(params, { gh: () => '{"n": 9}', env: { R_READ_KEY: "k" }, readByDeployKey, now: Date.now() });
+    expect(seen).toHaveLength(1);
+    await expect(READERS["repo-json"]!(params, { gh: refused, env: {}, readByDeployKey, now: Date.now() })).rejects.toThrow(/REPORT_MISSING.*R_READ_KEY/);
+  });
+
+  it("gives the cloud Scorecard every key its rows name, or the row is a known gap", () => {
+    const sc = JSON.stringify(JSON.parse(readFileSync("src/shared/boss/scorecard/manifest.json", "utf8")).rows);
+    const schedule = readFileSync("src/shared/boss/schedule/manifest.json", "utf8");
+    const job = (function find(o: any): any { if (!o || typeof o !== "object") return null; if (o.id === "scorecard" && o.trigger) return o; for (const v of Object.values(o)) { const r = find(v); if (r) return r; } return null; })(JSON.parse(schedule));
+    const named = [...new Set([...sc.matchAll(/"(?:key|deployKey)":"([A-Z][A-Z0-9_]+)"/g)].map((m) => m[1]!))];
+    if (sc.includes('"reader":"gumroad"')) named.push("GUMROAD_ACCESS_TOKEN");
+    expect(named.length).toBeGreaterThan(2);
+    // The full-power Stripe key never crosses to the cloud: that row waits for a read-only one.
+    expect(named.filter((k) => !job.trigger.secrets.includes(k))).toEqual(["STRIPE_INDUSTRY_GUIDES_LIVE_SECRET"]);
+  });
+
   it("a delta metric needs history before it can be judged, then judges the change", () => {
     const row = { ...ROW, first: { ...ROW.first, delta: 28 } };
     expect(judge({ row, record: null, reading: R(1000, 3), today: "2026-12-01" }).state).toBe("No number");

@@ -971,6 +971,7 @@
           "files": [
             {
               "repo": "authority-backlink-network",
+              "deployKey": "BACKLINK_REPO_READ_KEY",
               "path": "data/backlink-self-heal-latest.json",
               "field": "rows_considered"
             }
@@ -2011,6 +2012,7 @@
           "files": [
             {
               "repo": "authority-backlink-network",
+              "deployKey": "BACKLINK_REPO_READ_KEY",
               "path": "data/publication-social-ledger.json",
               "countSince": "at"
             }

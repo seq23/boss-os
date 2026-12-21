@@ -238,7 +238,8 @@
         "seq-bin"
       ],
       "vault_keys": [
-        "GITHUB_SEQ23_PAT"
+        "GITHUB_SEQ23_PAT",
+        "BACKLINK_REPO_READ_KEY"
       ],
       "used_by": "Every repo (all public), every workflow and land.",
       "security": "not known yet"

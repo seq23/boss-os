@@ -14,8 +14,8 @@
  */
 import { createSign } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY_MS } from "../../../src/shared/boss/scorecard/scorecard.mjs";
 import { readSupabase, parseExcludeList, isExcludedUser, EXCLUDE_FILE, DEFAULT_TRIAL_DAYS } from "../../brains/t2r-numbers.mjs";
@@ -241,7 +241,14 @@ async function repoJson(params, ctx) {
   for (const f of params.files) {
     let text;
     try { text = ctx.gh(["api", `repos/seq23/${f.repo}/contents/${f.path}`, "-H", "Accept: application/vnd.github.raw"]); }
-    catch { throw new NamedStop("REPORT_MISSING", `${f.repo} has no ${f.path} on its default branch.`); }
+    catch {
+      // A private repo the signed-in token cannot open answers "not found". Its own read-only key opens
+      // that one repo and nothing else (her yes, 21 Dec 2026); without the key the row still says so.
+      const deployKey = f.deployKey ? ctx.env?.[f.deployKey] : null;
+      if (!deployKey || !ctx.readByDeployKey) throw new NamedStop("REPORT_MISSING", `${f.repo} has no ${f.path} on its default branch${f.deployKey ? `, or this run holds no ${f.deployKey} to open it` : ""}.`);
+      try { text = ctx.readByDeployKey({ repo: f.repo, path: f.path, key: deployKey }); }
+      catch { throw new NamedStop("REPORT_MISSING", `${f.repo}'s ${f.path} could not be read with ${f.deployKey}.`); }
+    }
     let j; try { j = JSON.parse(text); } catch { throw new NamedStop("REPORT_UNREADABLE", `${f.repo}'s report is not JSON.`); }
     if (f.countSince) {
       // A ledger (an array of posts, each with a date at `countSince`): how many fall in the last
@@ -366,10 +373,26 @@ export const READERS = Object.freeze({
   "site-leads": siteLeads, d1, gsc, gumroad, stripe, airtable, "repo-json": repoJson, "lp-outcomes": lpOutcomes, t2r, "kdp-units": kdpUnits, revenuecat, sum,
 });
 
+// GitHub's own published host key (https://api.github.com/meta, read 21 Dec 2026): pinned, never trusted on first use.
+const GITHUB_HOST_KEY = "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+/** One file from a private repo through its read-only deploy key (base64). The key's file is removed either way. */
+export function readByDeployKey({ repo, path, key }) {
+  const dir = mkdtempSync(join(tmpdir(), "scorecard-repo-"));
+  try {
+    writeFileSync(join(dir, "key"), Buffer.from(key, "base64"), { mode: 0o600 });
+    writeFileSync(join(dir, "hosts"), `${GITHUB_HOST_KEY}\n`);
+    const env = { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_SSH_COMMAND: `ssh -F /dev/null -i "${join(dir, "key")}" -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=20 -o UserKnownHostsFile="${join(dir, "hosts")}" -o StrictHostKeyChecking=yes` };
+    const git = (args) => execFileSync("git", args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 8 << 20, timeout: 120_000 });
+    git(["clone", "-q", "--depth", "1", "--filter=blob:none", "--no-checkout", `git@github.com:seq23/${repo}.git`, join(dir, "r")]);
+    return git(["-C", join(dir, "r"), "show", `HEAD:${path}`]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+}
+
 /** The default context on her Mac. */
 export function macContext({ env = process.env, now = Date.now(), sites } = {}) {
   return {
-    env, now, sites, home: homedir(), fetch: globalThis.fetch,
+    env, now, sites, home: homedir(), fetch: globalThis.fetch, readByDeployKey,
     gh: (args) => execFileSync("gh", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 8 << 20 }),
   };
 }

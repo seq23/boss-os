@@ -6304,7 +6304,10 @@
           "BOSS_OS_MAIL_KEY",
           "BOSS_OS_FALLBACK_MAIL_KEY",
           "BOSS_NOTIFY_TO",
-          "GITHUB_SEQ23_PAT"
+          "GITHUB_SEQ23_PAT",
+          "GUMROAD_ACCESS_TOKEN",
+          "AIRTABLE_LKG_LEADS_TOKEN",
+          "BACKLINK_REPO_READ_KEY"
         ],
         "state": [
           "duties-scorecard"
