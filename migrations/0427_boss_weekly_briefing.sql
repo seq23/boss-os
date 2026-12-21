@@ -64,10 +64,6 @@ INSERT OR IGNORE INTO standing_duties
    'An issue for the Monday is on her screen by 06:40 Central, every figure carries a source and a date, what could not be verified is named, and a second reader has graded it.');
 
 -- The output floor every duty names (validate:output-floors): an issue is delivered each week, or the run ends with a named stop.
-UPDATE standing_duties
-   SET output_metric = 'issues delivered', output_floor = 1, output_runs = 1,
-       output_reason = 'A Monday with no issue stored ends with the named stop FLOOR_MISSED and the run moves up the ladder; it is never a quiet green.',
-       output_since = unixepoch() * 1000 - 60000
- WHERE id = 'duty_exec_weekly';
+UPDATE standing_duties SET output_metric = 'issues delivered', output_floor = 1, output_runs = 1, output_reason = 'One issue every Monday; a failed run is a named stop and the page says so, never an empty issue.', output_since = unixepoch() * 1000 - 60000 WHERE id = 'duty_exec_weekly';
 
 INSERT OR IGNORE INTO schema_version (migration) VALUES ('0427_boss_weekly_briefing');
