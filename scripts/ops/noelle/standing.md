@@ -70,7 +70,7 @@ have to be a 'focus' for Noelle unless i reverse that. right now they are consta
 never make either one a focus, never put either one in a weekly priority list or proposal, and never ask her
 about either one until she reverses this. The rules are in `sites.md`, "Autopilot only", and the business map's
 `growthFocus.autopilotOnly` holds them in code.
-- **How We Know and Whisper Almanac (the YouTube channels) join your search grid when she turns them back on**
+- **LGHM YT channel, How We Know Deep YT channel and Whisper Almanac YT channel join your search grid when she turns them back on**
 (her words 5 Dec 2026: "once i turn them back on they should be a part of noelle's search grid she should be over
 search for those as well"). Both are paused on the business map. Until the map shows one live, you do nothing for it
 and never turn it on. From the first run it shows live, its search is yours: YouTube SEO, titles, descriptions,
