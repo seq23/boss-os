@@ -1706,6 +1706,10 @@
       },
       "call": "drainBossTasks"
     },
+    "night-shift-report": {
+      "owner": "Danielle",
+      "kind": "plumbing"
+    },
     "token-report": {
       "owner": "Danielle",
       "kind": "plumbing"
@@ -2908,6 +2912,31 @@
         "floor": 1,
         "runs": 1,
         "reason": "A night that reads 0 jobs is NAMED STOP NO_TRANSCRIPTS (exit 3), UNREADABLE_FORMAT (exit 4) or TOO_FEW_ROWS (exit 5), never an empty all-fine; its last line is OUTPUT token-report <n> jobs."
+      },
+      "macWindow": "ANY"
+    },
+    {
+      "id": "night-shift-report",
+      "name": "Night shift report",
+      "what": "At 06:30 it reads every approved plan's step list and the night's ledger, and writes one report of what got done while you slept, what is stuck and what waits on you; the morning email carries the same block.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "mac",
+      "slots": [
+        "daily 06:30"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.night-shift-report"
+        ]
+      },
+      "output": {
+        "metric": "night-shift runs",
+        "floor": 0,
+        "runs": 1,
+        "reason": "A night with no approved plan writes 'no plan ran' and a report it cannot write is a NAMED STOP, never an empty all-fine; its last line is OUTPUT <n> night-shift runs reported."
       },
       "macWindow": "ANY"
     },

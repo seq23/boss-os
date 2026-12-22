@@ -3090,6 +3090,10 @@
       "kind": "system",
       "why": "Measures or reports; the rows it feeds are judged instead."
     },
+    "night-shift-report": {
+      "kind": "system",
+      "why": "Measures or reports; the rows it feeds are judged instead."
+    },
     "token-report": {
       "kind": "system",
       "why": "Measures or reports; the rows it feeds are judged instead."
