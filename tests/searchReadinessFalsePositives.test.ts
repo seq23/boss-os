@@ -47,13 +47,8 @@ describe("p-n-p c5/e9 briefs must measure markup, not formatting or disclosure t
 });
 
 describe("Search Console freshness follows the approved weekly collector", () => {
-  const weeklyDomains = [
-    "levels.time-2-read.com",
-    "weddingplannerfree.com",
-    "weddingbudgetspreadsheet.com",
-    "weddingseatingchartmaker.com",
-    "weddingtimelinetemplate.com",
-  ];
+  // Every collector is weekly (owner rule, 23 Nov 2026), so the default covers them all.
+  const weeklyDomains = ["keepmyproof.com", "approvalprep.com", "weddingplannerfree.com", "peacebestillapp.com"];
   const now = Date.UTC(2026, 11, 12);
 
   it.each([
@@ -73,6 +68,7 @@ describe("Search Console freshness follows the approved weekly collector", () =>
       expect(result(weeklySite, 7), `${domain} at 7d`).toBe("pass");
       expect(result(weeklySite, 9), `${domain} at 9d`).toBe("fail");
     }
-    expect(result(site, 4)).toBe("fail");
+    // A site can still ask for a tighter window.
+    expect(result({ ...site, gsc_freshness_days: 3 } as typeof site, 4)).toBe("fail");
   });
 });

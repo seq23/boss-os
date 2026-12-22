@@ -895,17 +895,17 @@
   {
    "id": "e4",
    "phase": "E",
-   "title": "Daily collection of Search Console query and page data (rolling 28 days) committed to the repo, with a query history so targets don't vanish when they leave the window",
-   "title_html": "Daily collection of Search Console query and page data (rolling 28 days) committed to the repo, with a query history so targets don't vanish when they leave the window",
+   "title": "Weekly collection of Search Console query and page data (rolling 28 days) committed to the repo, with a query history so targets don't vanish when they leave the window",
+   "title_html": "Weekly collection of Search Console query and page data (rolling 28 days) committed to the repo, with a query history so targets don't vanish when they leave the window",
    "burned": false,
    "why_html": "A query that drops out of 28 days is not gone; a validator that forgets it reddens the build.",
-   "how_html": "<code>gsc_truth.json</code> fresh daily, totals equal to the export, timestamp real (not 1970).",
+   "how_html": "<code>gsc_truth.json</code> fresh weekly, totals equal to the export, timestamp real (not 1970).",
    "added": "2026-10-11",
    "check": {
     "mode": "auto",
     "type": "gsc_truth_fresh",
     "source": "repo",
-    "how": "The repo's default branch has a gsc_truth.json committed within the site's freshness window (3 days by default).",
+    "how": "The repo's default branch has a gsc_truth.json committed within the site's freshness window (8 days by default).",
     "applies_to": [
      "guide",
      "hyperlocal",
@@ -917,8 +917,8 @@
   {
    "id": "e5",
    "phase": "E",
-   "title": "Daily URL Inspection coverage: indexed / crawled-not-indexed / discovered / unknown per page, rotating 150 URLs a day, 8 in parallel",
-   "title_html": "Daily URL Inspection coverage: indexed / crawled-not-indexed / discovered / unknown per page, rotating 150 URLs a day, 8 in parallel",
+   "title": "Weekly URL Inspection coverage: indexed / crawled-not-indexed / discovered / unknown per page, rotating 150 URLs a run, 8 in parallel",
+   "title_html": "Weekly URL Inspection coverage: indexed / crawled-not-indexed / discovered / unknown per page, rotating 150 URLs a run, 8 in parallel",
    "burned": false,
    "why_html": "The only way to know whether Google is declining your pages (quality) or not finding them (discovery). The answer decides what to do next.",
    "how_html": "<code>index_coverage.json</code> fresh, counts sum to the sitemap; quota is 2,000 inspections a day across all properties.",
@@ -927,7 +927,7 @@
     "mode": "auto",
     "type": "index_coverage_fresh",
     "source": "repo",
-    "how": "The repo's default branch has an index_coverage.json committed within the site's freshness window (3 days by default).",
+    "how": "The repo's default branch has an index_coverage.json committed within the site's freshness window (8 days by default).",
     "applies_to": [
      "guide",
      "hyperlocal",

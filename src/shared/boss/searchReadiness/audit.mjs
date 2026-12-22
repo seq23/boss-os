@@ -1466,7 +1466,8 @@ function repoFresh(ctx, names) {
   if (!hits.length) return fail(`no ${name} in the repo`);
   const newest = Math.max(...hits.map((h) => h.at));
   const days = (ctx.now - newest) / 86_400_000;
-  const maxAgeDays = ctx.site.gsc_freshness_days ?? 3;
+  // Collectors run weekly (owner rule, 23 Nov 2026), so 8 days is one missed run; a site may set its own.
+  const maxAgeDays = ctx.site.gsc_freshness_days ?? 8;
   return days <= maxAgeDays
     ? pass(`${name} committed ${days.toFixed(1)} days ago`)
     : fail(`${name} last committed ${days.toFixed(1)} days ago (limit ${maxAgeDays} days)`);
