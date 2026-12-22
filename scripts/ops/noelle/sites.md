@@ -19,7 +19,7 @@ right now they are constant autopilot. low priority". Until Sequoia reverses it:
 - Code holds this: `growthFocus.autopilotOnly` in the business map. The focus check refuses either one in a
   focus slot or the queue, and drops either one from a saved rotation.
 
-## Paused until Sequoia turns them back on: How We Know and Whisper Almanac
+## Paused until Sequoia turns them back on: LGHM YT channel, How We Know Deep YT channel and Whisper Almanac YT channel
 
 Her ruling, 5 Dec 2026: "the YT channesls (how we know and whisper almanac) once i turn them back on they
 should be a part of noelle's search grid she should be over search for those as well". Both YouTube channels

@@ -109,15 +109,15 @@ describe("WKYS: her playbook only, and never a free lane", () => {
 });
 
 describe("paused today, accepted as paused: the YouTube channels", () => {
-  it("the collective and both channels are paused on the map, and her remit names them as paused until Sequoia turns them on", () => {
+  it("the group and all three channels are paused on the map, and her remit names them as paused until Sequoia turns them on", () => {
     const all = entries();
     const yt = all.find((e) => e.key === "youtube-channels")!;
     expect(yt.status).toBe("paused");
-    expect(yt.channels).toEqual(["how-we-know", "whisper-almanac"]);
+    expect(yt.channels).toEqual(["how-we-know", "whisper-almanac", "lghm"]);
     for (const k of yt.channels!) expect(all.find((e) => e.key === k)?.status, k).toBe("paused");
     expect(live.map((e) => e.key)).not.toContain("youtube-channels");
-    expect(read("scripts/ops/noelle/sites.md")).toMatch(/Paused until Sequoia turns them back on: How We Know and Whisper Almanac/);
-    expect(read("scripts/ops/noelle/standing.md")).toMatch(/How We Know and Whisper Almanac \(the YouTube channels\) join your search grid when she turns them back on/);
+    expect(read("scripts/ops/noelle/sites.md")).toMatch(/Paused until Sequoia turns them back on: LGHM YT channel, How We Know Deep YT channel and Whisper Almanac YT channel/);
+    expect(read("scripts/ops/noelle/standing.md")).toMatch(/LGHM YT channel, How We Know Deep YT channel and Whisper Almanac YT channel join your search grid when she turns them back on/);
   });
 });
 
