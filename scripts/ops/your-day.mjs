@@ -1452,6 +1452,8 @@ export function buildDay(data, now = Date.now()) {
   const weeklyLearnSection = ownBlock(m.weekly_learn);
   // The run and cost log (16 Dec 2026 operating map, step 5): yesterday's runs, spend and time saved per agent.
   const runLogSection = ownBlock(m.run_log);
+  // What the overnight plan shift finished while she slept (22 Dec 2026, seq-bin night-shift report, 06:30): its own short block, left out when no shift ran.
+  const nightShiftSection = ownBlock(m.night_shift);
   // The weekly briefing's block (21 Dec 2026): Mondays, its lines (under 120 words, no table) and its ONE button; left out when not written.
   const weeklyBriefingSection = (() => {
     const b = ownBlock(m.weekly);
@@ -1600,6 +1602,7 @@ export function buildDay(data, now = Date.now()) {
       ...(foundGrid.length || foundItems.length ? [{ title: "Monique found", rows: foundGrid.length ? { columns: [{ key: "company", label: "Company" }, { key: "trade", label: "Seller → buyer" }, { key: "fit", label: "Fit" }], data: foundGrid } : null, items: foundShown(foundMax), link: m.monique_found?.link ?? { label: "See every match", url: `${ORIGIN}/?tab=capital&view=matches` }, empty: null }] : []),
       ...(prospects ? [prospects] : []),
       ...(doneShown.length ? [{ title: "Moving without you", tone: "done", items: doneShown, empty: null }] : []),
+      ...(nightShiftSection ? [nightShiftSection] : []),
       { title: "Systems", items: [...(lateBriefing && !sysBlock.count && !uncheckedCount ? [] : [{ text: sysBlock.line }]), ...(fullAgentsSection ? [{ text: fullAgentsLine(data.fullAgentsMissing) }] : []), ...sysBlock.faults.map((text) => ({ text })), ...(sysBlock.more ? [{ text: sysBlock.more.text, links: sysBlock.more.url ? [{ label: "Open ›", url: sysBlock.more.url }] : [] }] : []), ...(lateBriefing ? [{ text: lateBriefing }] : []), ...(sitesRed ? [{ text: `Your sites: ${sitesRed} need${sitesRed === 1 ? "s" : ""} a look this week.`, links: gridRepos?.link ? [gridRepos.link] : [] }] : [])], empty: null },
       // Her weekly and monthly reports, one line each and never dropped: the whole of each is on its own screen.
       ...(checkLines.length ? [{ title: "Weekly checks", items: checkLines, empty: null }] : []),
