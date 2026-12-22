@@ -82,6 +82,7 @@ export const ROSTER = Object.freeze([
   },
   {
     key: "youtube",
+    map: "youtube-channels",
     name: "YouTube (How We Know, Whisper Almanac)",
     brain: "spry",
     owner: GROWTH_OWNER,

@@ -82,5 +82,5 @@ function toneOf(color, made) {
 export function businessesRunBy(seatId, kit = BUSINESS_KIT, find = findEntry) {
   return kit
     .filter((b) => b?.owner?.seat === seatId)
-    .map((b) => ({ name: String(b.name).replace(/\s*\(.*\)\s*$/, ""), status: find(b.key)?.status ?? find(b.name)?.status ?? "not on the map" }));
+    .map((b) => ({ name: String(b.name).replace(/\s*\(.*\)\s*$/, ""), status: find(b.map ?? b.key)?.status ?? find(b.name)?.status ?? "not on the map" }));
 }
