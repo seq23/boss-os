@@ -379,7 +379,8 @@
         "com.seq.skills-quarterly",
         "com.seq.lessons-adopt",
         "com.seq.chatgpt-searches",
-        "com.seq.token-report"
+        "com.seq.token-report",
+        "com.seq.night-shift-report"
       ]
     }
   ]
