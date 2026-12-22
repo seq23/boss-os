@@ -377,6 +377,8 @@ it("a personal account Google refused and she disconnected and connected again i
   restore = stubFetch(async (req) => new URL(req.url).pathname === "/revoke" ? Response.json({ error: "invalid_token" }, { status: 400 }) : new Response("unexpected", { status: 599 }));
   try { await disconnectSimoneGoogle(scoped, personal); } finally { restore(); }
   expect((await simoneAccounts(scoped)).find((a) => a.address === personal)).toMatchObject({ canDisconnect: false, refusedAt: null });
+  // A stale refusal left on a row with no saved sign-in (an older build) must not survive a fresh connect either.
+  await env.DB.prepare(`UPDATE settings SET value = json_set(value, '$.refusedAt', 1767000000000) WHERE key = ?`).bind(key).run();
   const again = new URL(await startSimoneGoogle(scoped, "p2"));
   restore = googleAnswers({ email: personal }, again.searchParams.get("scope")!);
   try { await connectSimoneGoogle(scoped, "p2", again.searchParams.get("state")!, "code"); } finally { restore(); }
