@@ -1752,8 +1752,8 @@
   {
    "id": "maintenance-cadence",
    "checkpoint": "always",
-   "short": "Her asks run any day. Auto repo repairs Mon/Thu (max 3 builds/day, 2 tries/card, low Codex, Carbon with 30% weekly floor); SEO/Ahrefs auto-fix Wed night, serial, 1 round; lessons-adopt Sat 05:00, max 2 PRs. Never raise without her yes.",
-   "rule": "Background maintenance cadence (decided 13 Dec 2026): her direct asks and active builders run immediately every day; Boss OS auto-opened repo-change repairs run Mon & Thu only (max 3 builds/day, max 2 attempts/card, low Codex reasoning, Gemini Carbon with 30% weekly reserve floor); Search Readiness and Ahrefs site-audit auto-fixers run Wednesday night only (serial, 1 round max, stop immediately on usage limit); lessons-adopt runs Saturday 05:00 Central only (max 2 PRs/run). Never run background maintenance bursts across days or raise these caps without her yes.",
+   "short": "Her asks run any day. Auto repo repairs Mon/Thu (max 3 builds/day, 2 tries/card, low Codex, Carbon with 30% weekly floor); Search Readiness auto-fix Wed night, Ahrefs auto-fix the 1st of each month at night (her ask 21 Dec 2026), serial, 1 round; lessons-adopt Sat 05:00, max 2 PRs. Never raise without her yes.",
+   "rule": "Background maintenance cadence (decided 13 Dec 2026): her direct asks and active builders run immediately every day; Boss OS auto-opened repo-change repairs run Mon & Thu only (max 3 builds/day, max 2 attempts/card, low Codex reasoning, Gemini Carbon with 30% weekly reserve floor); the Search Readiness auto-fixer runs Wednesday night only and the Ahrefs site-audit auto-fixer the night of the 1st of each month only (her words 21 Dec 2026: \"the automated job should start agin and maybe at a reduced cadence so it doesnt take up so much ai usage\") (serial, 1 round max, stop immediately on usage limit); lessons-adopt runs Saturday 05:00 Central only (max 2 PRs/run). Never run background maintenance bursts across days or raise these caps without her yes.",
    "words": "execute the 4 cadence cuts and lock all 3 layers and land and let it be known this was decided dec 13 (13 Dec 2026)",
    "enforce": [
     {

@@ -61,11 +61,10 @@ page holds the new times; `npm run mac-day:check` proves them on the installed p
 
 ## Thursday
 
-6 weekly jobs · 3 emails to you
+5 weekly jobs · 2 emails to you
 
 | Time | Whose | What | Emails you |
 |---|---|---|---|
-| 5:00 | Spry Labs · side businesses | Ahrefs audit: crawls each site, fixes problems at the source | ✉ yes |
 | 7:00–8:00 | Spry Labs · side businesses | Checks which outside sites link to How We Know, Time-2-Read, Dream Wedding and westpeek, one every 20 min |  |
 | 7:00 | Spry Ventures · brokerage | Sellers for what your LPs want to buy: one email, the mirror of Tuesday for your buy orders | ✉ yes |
 | 7:30 | Spry Labs · side businesses | Backlink prospecting: finds new places to earn links |  |
@@ -132,3 +131,7 @@ page holds the new times; `npm run mac-day:check` proves them on the installed p
 - **The monthly positive-replies email stays retired** (her ruling, 23 Oct 2026): the running list of positive Fund I replies is kept every morning by Monique's LP read and shows on the Deals page.
 - **How We Know's Tuesday/Thursday night:** the app-quitting job runs at 10:55pm, three minutes *before* the food session starts at 10:58pm, which is the point of it (it frees memory for the voice model). The food session runs until about 5am, so the quit stays before it.
 - **Mac times:** her Mac is on Eastern; every Mac job is now written in Central and moved to the Mac's zone when it is installed, so each fires at the Central time shown here.
+
+## Monthly
+
+- **The 1st, 22:15:** Ahrefs audit fix: reads the latest Ahrefs audit, fixes problems at the source and leaves each fix ready for the hand read. ✉ yes. Monthly since 21 Dec 2026 (her ask: a reduced cadence so it uses less AI); it was weekly before and paused from 4 Dec.

@@ -279,15 +279,6 @@
           "refs": [
             "search-readiness-repair"
           ]
-        },
-        {
-          "time": "22:15",
-          "tag": "sl",
-          "text": "Ahrefs audit: crawls each site, fixes problems at the source",
-          "emails": true,
-          "refs": [
-            "site-audit-repair"
-          ]
         }
       ]
     },
@@ -6971,12 +6962,11 @@
       "id": "site-audit-repair",
       "name": "Ahrefs audit fix",
       "what": "Crawls the Ahrefs audits, fixes what they found and lands it.",
-      "paused": "Fails nightly for lack of AI room; back after the cloud move (her yes 4 Dec); held on the Mac's paused list (until her word).",
       "business": "spry",
       "brand": "Industry Guides",
       "system": "mac",
       "slots": [
-        "wed 22:15"
+        "day1 22:15"
       ],
       "emails": true,
       "heavy": true,
