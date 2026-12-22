@@ -998,6 +998,23 @@
    ]
   },
   {
+   "id": "night-shift",
+   "checkpoint": "always",
+   "rule": "Once she approves a plan, it is finished whether she is awake or not. Every plan step lives in the job's task sheet as `- [todo|doing|done|parked] <id> | waits: none|her|outside:<what> | text | proof: …`; a step that needs her carries `waits: her` with the page or click, so the rest never waits on it. Night mode is 22:00-06:30 in the Mac's own time zone, or 30 minutes with no reply after a turn ending 🔴 NEEDS YOU: the Stop hook (`night-shift hook`, in every Claude config dir via `night-shift install --all`) starts `~/bin/night-shift`, which runs a fresh plan-seat session per independent step, re-reads the sheet after each, and stops when all steps are done or parked, a step fails twice, or at its cap (12 runs, 06:30). It never pays, sends, posts, touches her accounts or deletes live data. By day a turn that ends 🔴 NEEDS YOU with open independent steps is blocked once; the report ~/Work/night-shift/<date>.md and a Night shift section in the morning email come at 06:30. Not covered: cloud sessions, a Mac asleep or off, an account not logged in on this Mac.",
+   "words": "build 1-5 now - launch abuilder just get it all done (22 Dec 2026); WE HAD THIS ENTIRE PLAN PUT TOGETHER YESTERDAY AFTERNOON AND U JUST LET THIS PLAN GO UNFINISHED FOR HOURS. I FELL ASLEEP AND U SHOUOLDH AVE FINISHED THE FUCKING PLAN REGARDLESS (22 Dec 2026); this should work for any claude account im working in or anything (22 Dec 2026)",
+   "enforce": [
+    {
+     "by": "code",
+     "where": "~/bin/night-shift",
+     "marker": "NAMED STOP"
+    },
+    {
+     "by": "code",
+     "where": "~/bin/tests/test-night-shift.sh"
+    }
+   ]
+  },
+  {
    "id": "stuck-alarm",
    "checkpoint": "always",
    "rule": "Anything stuck in West Peek OS emails the developer (her two addresses) once per block, subject starting \"🔴 STUCK — NEEDS YOU:\" with a red banner; a refusal that cannot change on a retry blocks on the first try.",
