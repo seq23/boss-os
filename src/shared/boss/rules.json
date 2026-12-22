@@ -905,6 +905,21 @@
     }
    ]
   },
+ {
+  "id": "sample-studios-open",
+  "checkpoint": "live",
+  "short": "A sample or demo studio is open to anyone with the link, no login, so a buyer can look and decide to pay; it holds only pretend data, sends nothing, reads no keys, resets nightly and says so on every screen. Real studios keep the email code.",
+  "rule": "A sample or demo studio (registry demo: true) is open to anyone with the link: no login, no code, so a prospective buyer can look around and decide to pay. It is safe only because nothing real is in it or leaves it: pretend data only, every send off (email, posts, Buffer, paid AI), no keys read (a key found makes it refuse to load), Setup paste and uploads off, reset to its seed nightly, and a banner on every screen saying it is a sample with pretend data and how to get your own. Every real client studio keeps the email one-time code; the login-never-open check allows open only when every demo condition holds.",
+  "words": "a sample studio needs to be fucking open so anyone with a link can see it! and decide if they want to pay us! (21 Dec 2026)",
+  "enforce": [
+   {
+    "by": "model"
+   }
+  ],
+  "history": [
+   "21 Dec 2026: I deleted the old sample studio for being open (it showed the login code on screen) and called that a hole; she corrected it: a sample is a shop window and must be open. The 302 demo studio (demo.my302studio.com) is built open, safe by demo mode; the code check is the login-never-open demo exception in seq23/302-studios (panel ~/Work/tasks/302-team-admin-panel.md, build items 7-8)."
+  ]
+ },
   {
    "id": "checkout-live",
    "checkpoint": "live",
