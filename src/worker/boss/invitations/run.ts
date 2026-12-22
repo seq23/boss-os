@@ -5,7 +5,8 @@
  *
  *   1. READ, read-only. New mail since the last run in the inboxes Boss OS already reads through the
  *      service account (Time-2-Read, and Spry Ventures — read-only, never written; her choice A, 17 Dec 2026),
- *      narrowed by a Gmail search, plus the invites still "awaiting reply" on her Workspace calendars; a place
+ *      narrowed by a Gmail search, plus the invites still "awaiting reply" on her Workspace calendars and, read-only with its own token, the primary
+ *      calendar of every Google account she connected (Google Calendar events.list, GET only, next 60 days); a place
  *      the owner switched Off on Simone's accounts page is left out and the section says so. West Peek
  *      Ventures MAIL is left alone unless her own direct, time-limited OK runs (her choice B, 17 Dec 2026;
  *      `mailOkRunning`); its calendar stays on. No daily line says so: it is her own standing choice. Headers,
@@ -32,7 +33,7 @@ import { logEvent } from "../lib/log";
 import { admitTask } from "../tasks/admit";
 import { serviceAccountFrom } from "../wealth/gmailDraft";
 import { gmailRead, readToken, GoogleReadRefused } from "../lib/googleRead";
-import { awaitingReply, selfAnswer, mailboxAllowed } from "../commands/google";
+import { awaitingReply, connectedAwaitingReply, selfAnswer, mailboxAllowed } from "../commands/google";
 import { simoneConnectedAccounts, simoneConnectedReadToken, markSimoneAccountRefused, ConnectedReadRefused } from "../agents/simoneAccounts";
 import { MORNING_SECTIONS } from "../../../shared/boss/mail/morningSections.mjs";
 import {
@@ -227,6 +228,27 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
   let found = 0;
   let modelReads = 0;
 
+  // One token fetch per connected account per run, shared by its calendar read and its mail read, and one failure
+  // report per account: a token Google refuses is said once, never once for the calendar and again for the mail.
+  const tokens = new Map<string, Promise<string>>();
+  const tokenFor = (address: string, tokenRef: string) => {
+    let t = tokens.get(address);
+    if (!t) { t = simoneConnectedReadToken(env, address, tokenRef, fetchImpl); tokens.set(address, t); }
+    return t;
+  };
+  const failedConnected = new Set<string>();
+  const failMail = async (box: (typeof inboxes)[number], err: unknown) => {
+    // Google's own reason rides in the parenthesis (the repair job reads it); her line gets plain words.
+    unread.push(`${placeOf(box)} (${err instanceof Error ? err.message : String(err)})`);
+    if (err instanceof GoogleReadRefused) plainWhy.add(err.plain);
+    const conn = connectedRef.get(box.address);
+    if (err instanceof ConnectedReadRefused && err.permanent && conn) {
+      // Deleted account or revoked grant: this morning is the one named stop and the one fix job; after it the
+      // account is skipped with a plain line until she connects it again (Disconnect, then Connect).
+      await markSimoneAccountRefused(env, box.address, conn.tokenRef, now).catch((e) => console.error("invitations: could not remember the refusal", e));
+    }
+  };
+
   // 1a. Her calendars: invites still waiting for her answer.
   for (const box of inboxes.filter((b) => b.writable)) {
     if (!creds) break;
@@ -243,18 +265,49 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
     }
   }
 
+  // 1a (connected). A connected Gmail account's own primary calendar, read-only with its own token (Google Calendar
+  // events.list, GET only): the same cards, never an answer written back. A calendar Google will not hand over is
+  // unread, never "nothing waiting"; a refused token is reported once, for the account, and its mail is skipped too.
+  for (const box of inboxes.filter((b) => b.oauth)) {
+    const conn = connectedRef.get(box.address);
+    if (!conn) continue;
+    if (!await switchedOn(box, placeOf(box))) continue;
+    if (conn.refusedAt) continue; // said once, in 1b
+    let token: string;
+    try {
+      token = await tokenFor(box.address, conn.tokenRef);
+    } catch (err) {
+      failedConnected.add(box.address);
+      await failMail(box, err);
+      continue;
+    }
+    const r = await connectedAwaitingReply(token, now, now + 60 * 86_400_000, fetchImpl);
+    if (!r.ok) { unread.push(`${placeOf(box)} calendar (${r.why})`); continue; }
+    // She may have switched it Off while Google was answering: then nothing from it is kept.
+    if (!await simoneAccountSwitchedOn(env, box.address)) continue;
+    for (const e of r.events) {
+      const inv = {
+        kind: "calendar", source: "calendar", inbox: box.address, how: `on your calendar, waiting for your answer`,
+        uid: e.uid, eventId: e.id, title: e.title, start: e.start, end: e.end, allDay: e.allDay, where: e.where,
+        fromName: e.organizer?.name ?? null, fromAddress: e.organizer?.email ?? null, asksAnswer: true,
+      };
+      if (await upsert(env, inv, now)) found++;
+    }
+  }
+
   // 1b. Every inbox, new mail since the last run.
   for (const box of inboxes) {
     if (!await switchedOn(box, placeOf(box))) continue;
     const conn = connectedRef.get(box.address);
     if (conn?.refusedAt) { refusedBefore.push(box.address); continue; } // Google refused it for good on an earlier morning
+    if (failedConnected.has(box.address)) continue; // its token failed in the calendar read this run: already reported
     if (box.mailWaitsForOk && !await mailOkRunning(env, box.address, now)) { leftAlone.push(box.address); continue; }
     const key = `invitations_read_through:${box.address}`;
     const since = Number(await getSetting(env.DB, key)) || now - FIRST_LOOKBACK_DAYS * 86_400_000;
     try {
       let token: string;
       if (conn) {
-        token = await simoneConnectedReadToken(env, box.address, conn.tokenRef, fetchImpl);
+        token = await tokenFor(box.address, conn.tokenRef);
       } else {
         if (!creds) throw new Error("the Google key is not on the Worker");
         token = await readToken(creds, box.address, fetchImpl);
@@ -302,14 +355,7 @@ export async function runInvitations(env: Env, now = Date.now(), fetchImpl: type
       // The window was listed and read, so the read-through moves on: one bad message can never freeze it for ever.
       await setSetting(env.DB, key, String(now));
     } catch (err) {
-      // Google's own reason rides in the parenthesis (the repair job reads it); her line gets plain words.
-      unread.push(`${placeOf(box)} (${err instanceof Error ? err.message : String(err)})`);
-      if (err instanceof GoogleReadRefused) plainWhy.add(err.plain);
-      if (err instanceof ConnectedReadRefused && err.permanent && conn) {
-        // Deleted account or revoked grant: this morning is the one named stop and the one fix job; after it the
-        // account is skipped with a plain line until she connects it again (Disconnect, then Connect).
-        await markSimoneAccountRefused(env, box.address, conn.tokenRef, now).catch((e) => console.error("invitations: could not remember the refusal", e));
-      }
+      await failMail(box, err);
     }
   }
 

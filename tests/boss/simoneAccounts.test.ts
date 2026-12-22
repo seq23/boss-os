@@ -4,10 +4,14 @@ import { expect, it } from "vitest";
 import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
 import { claimSimone, fileSimoneMessage } from "../../src/worker/boss/agents/simone";
 import { simoneTool } from "../../src/worker/boss/agents/simoneTools";
-import { connectSimoneGoogle, disconnectSimoneGoogle, enableSickDay, simoneAccountGate, simoneAccounts, startSimoneGoogle } from "../../src/worker/boss/agents/simoneAccounts";
+import { CONNECT_REASONS, ConnectRefused, FLOW_WINDOW, connectSimoneGoogle, disconnectSimoneGoogle, enableSickDay, simoneAccountGate, simoneAccounts, startSimoneGoogle } from "../../src/worker/boss/agents/simoneAccounts";
 import { handleBossInboundMail } from "../../src/worker/boss/intake/inboundMail";
 import { readSickDayAsk, setSickDayReader, type SickDayReading } from "../../src/worker/boss/agents/simoneSickDay";
 import { apiJson, stubFetch } from "./helpers";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import worker from "../../src/worker/boss/index";
+import { sessionFingerprint } from "../../src/worker/boss/auth";
+import { CONNECT_FALLBACK, CONNECT_SENTENCES, centralDate, connectSentence, refusedLineFor, refusedSentence } from "../../src/client/boss/simoneAccountsText";
 
 const account = "fixture-owner@example.test";
 const google = () => ({
@@ -252,4 +256,133 @@ it("delegates an enabled brokerage Gmail read to the Mac without a Worker provid
   } finally {
     restore();
   }
+});
+
+// ── Why a connect failed, and the refused state on the page (21 Dec 2026) ─────────────────────────────────────
+
+/** Google answers like a consumer account; `scope` and `email_verified` can be bent to make each refusal. */
+function googleAnswers(over: { token?: Response; verified?: boolean; email?: string; scope?: (asked: string) => string } = {}, asked = "") {
+  return stubFetch(async (req) => {
+    const u = new URL(req.url);
+    if (u.pathname === "/token") return over.token ?? Response.json({ access_token: "a", refresh_token: "r-" + Math.random(), scope: over.scope ? over.scope(asked) : asked });
+    if (u.pathname === "/v1/userinfo") return Response.json({ email_verified: over.verified ?? true, email: over.email ?? "invented.reason@gmail.com" });
+    return new Response("unexpected", { status: 599 });
+  });
+}
+async function reasonOf(over: Parameters<typeof googleAnswers>[0], tweak: { state?: string; at?: number; scoped?: ReturnType<typeof google> } = {}) {
+  const scoped = google();
+  const session = "reason-session-" + Math.random();
+  const t0 = 1_800_000_000_000;
+  const url = new URL(await startSimoneGoogle(scoped, session, t0));
+  const restore = googleAnswers(over, url.searchParams.get("scope")!);
+  try {
+    await connectSimoneGoogle(tweak.scoped ?? scoped, session, tweak.state ?? url.searchParams.get("state")!, "code", tweak.at ?? t0 + 1000);
+    return "connected";
+  } catch (err) {
+    return err instanceof ConnectRefused ? err.reason : `NOT A ConnectRefused: ${String(err)}`;
+  } finally { restore(); }
+}
+
+it("every way a connect can fail carries one reason code, and the list of codes is exactly the ones proven here", async () => {
+  const seen: Record<string, string> = {
+    expired: await reasonOf({}, { state: crypto.randomUUID() }),
+    google: await reasonOf({ token: Response.json({ error: "invalid_grant" }, { status: 400 }) }),
+    address: await reasonOf({ verified: false }),
+    brokerage: await reasonOf({ email: BROKERAGE_MAILBOX }),
+    scopes: await reasonOf({ scope: (asked) => asked.split(" ").filter((x) => !x.includes("calendar") ).join(" ") }),
+    vault: await reasonOf({}, { scoped: { ...google(), BOSS_SIMONE_GOOGLE_CLIENT_SECRET: undefined } as any }),
+  };
+  // Connected twice without a Disconnect: the second is refused as "already".
+  const first = await reasonOf({ email: "invented.twice@gmail.com" });
+  expect(first).toBe("connected");
+  seen.already = await reasonOf({ email: "invented.twice@gmail.com" });
+  for (const [reason, got] of Object.entries(seen)) expect(got, reason).toBe(reason);
+  expect(Object.keys(seen).sort()).toEqual([...CONNECT_REASONS].sort());
+});
+
+it("the connect window is 30 minutes: a sign-in finished at 29 minutes is taken, at 31 it is expired, and it stays single-use", async () => {
+  expect(FLOW_WINDOW).toBe(30 * 60_000);
+  const scoped = google();
+  const t0 = 1_800_000_000_000;
+  const open = async (session: string) => new URL(await startSimoneGoogle(scoped, session, t0));
+  const late = await open("late-session");
+  const early = await open("early-session");
+  const restore = googleAnswers({ email: "invented.window@gmail.com" }, early.searchParams.get("scope")!);
+  try {
+    await expect(connectSimoneGoogle(scoped, "late-session", late.searchParams.get("state")!, "code", t0 + 31 * 60_000)).rejects.toMatchObject({ reason: "expired" });
+    await connectSimoneGoogle(scoped, "early-session", early.searchParams.get("state")!, "code", t0 + 29 * 60_000);
+    await expect(connectSimoneGoogle(scoped, "early-session", early.searchParams.get("state")!, "code", t0 + 29 * 60_000)).rejects.toMatchObject({ reason: "expired" });
+  } finally { restore(); }
+  await disconnectSimoneGoogle(scoped, "invented.window@gmail.com").catch(() => {});
+});
+
+it("the real callback route sends the reason code and nothing of Google's words back to the page", async () => {
+  Object.assign(env as any, { BOSS_SIMONE_GOOGLE_CLIENT_ID: "fixture-google-client", BOSS_SIMONE_GOOGLE_CLIENT_SECRET: "fixture-google-secret", BOSS_OS_SECRET_HANDOFF_KEY: btoa("0123456789abcdef0123456789abcdef") });
+  const token = "ses_callbackfixture";
+  await env.SESSIONS.put(`session:${token}`, JSON.stringify({ id: token, issuedAt: Date.now(), fp: await sessionFingerprint(env as any) }));
+  const callback = async (query: string) => {
+    const ctx = createExecutionContext();
+    const res = await worker.fetch(new Request(`https://boss.test/api/simone/accounts/callback?${query}`, { headers: { cookie: `boss_session=${token}` }, redirect: "manual" }), env as any, ctx);
+    await waitOnExecutionContext(ctx);
+    return { status: res.status, to: res.headers.get("location") };
+  };
+  try {
+    const url = new URL(await startSimoneGoogle(env as any, token));
+    const restore = googleAnswers({ scope: (asked) => asked.split(" ").filter((x) => !x.includes("drive")).join(" "), email: "invented.route@gmail.com" }, url.searchParams.get("scope")!);
+    try {
+      expect(await callback(`state=${url.searchParams.get("state")}&code=abc`)).toEqual({ status: 302, to: "/?employee=emp_chief&google=error&reason=scopes" });
+    } finally { restore(); }
+    expect(await callback(`state=${crypto.randomUUID()}&code=abc`)).toEqual({ status: 302, to: "/?employee=emp_chief&google=error&reason=expired" });
+    expect(await callback("error=access_denied%3Cscript%3E&state=x")).toEqual({ status: 302, to: "/?employee=emp_chief&google=error&reason=google" });
+    const ok = new URL(await startSimoneGoogle(env as any, token));
+    const restoreOk = googleAnswers({ email: "invented.route@gmail.com" }, ok.searchParams.get("scope")!);
+    try {
+      expect(await callback(`state=${ok.searchParams.get("state")}&code=abc`)).toEqual({ status: 302, to: "/?employee=emp_chief&google=connected" });
+    } finally { restoreOk(); }
+    await disconnectSimoneGoogle(env as any, "invented.route@gmail.com").catch(() => {});
+  } finally {
+    delete (env as any).BOSS_SIMONE_GOOGLE_CLIENT_ID; delete (env as any).BOSS_SIMONE_GOOGLE_CLIENT_SECRET; delete (env as any).BOSS_OS_SECRET_HANDOFF_KEY;
+  }
+});
+
+it("the page has one plain sentence for every reason, an unknown code gets the general line, and the refused account says so on her Central clock", () => {
+  for (const reason of CONNECT_REASONS) {
+    expect(CONNECT_SENTENCES[reason], reason).toMatch(/^[A-Z].{20,}[.]$/);
+    expect(connectSentence(reason)).toBe(CONNECT_SENTENCES[reason]);
+  }
+  expect(Object.keys(CONNECT_SENTENCES).sort()).toEqual([...CONNECT_REASONS].sort());
+  expect(CONNECT_SENTENCES.scopes).toContain("Tick all three boxes — mail, calendar and Drive — when Google asks");
+  for (const odd of [null, "", "nope", "toString", "__proto__", "<script>"]) expect(connectSentence(odd)).toBe(CONNECT_FALLBACK);
+  // 21:30 on 21 Dec in Chicago is already 22 Dec in UTC: the page must say the 21st.
+  const refusedAt = Date.parse("2026-12-22T03:30:00Z");
+  expect(centralDate(refusedAt)).toBe("Dec 21, 2026");
+  expect(refusedSentence(refusedAt)).toBe("Google refused Simone’s saved sign-in on Dec 21, 2026 — Disconnect, then Connect it again.");
+});
+
+it("the accounts page shows the refused sentence only for an account that was refused and is not being disconnected", () => {
+  const at = Date.parse("2026-12-22T03:30:00Z");
+  expect(refusedLineFor({ refusedAt: at, disconnecting: false })).toBe(refusedSentence(at));
+  expect(refusedLineFor({ refusedAt: null, disconnecting: false })).toBeNull();
+  expect(refusedLineFor({ refusedAt: at, disconnecting: true })).toBeNull();
+});
+
+it("a personal account Google refused and she disconnected and connected again is on, and no longer refused", async () => {
+  const personal = "invented.personal@gmail.com";
+  const scoped = { ...google(), BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT: personal } as any;
+  const first = new URL(await startSimoneGoogle(scoped, "p1"));
+  let restore = googleAnswers({ email: personal }, first.searchParams.get("scope")!);
+  try { await connectSimoneGoogle(scoped, "p1", first.searchParams.get("state")!, "code"); } finally { restore(); }
+  const key = (await env.DB.prepare(`SELECT key FROM settings WHERE key LIKE 'simone_google:account:%' AND json_extract(value, '$.address') = ?`).bind(personal).first<{ key: string }>())!.key;
+  await env.DB.prepare(`UPDATE settings SET value = json_set(value, '$.refusedAt', 1767000000000, '$.enabled', json('false')) WHERE key = ?`).bind(key).run();
+  expect((await simoneAccounts(scoped)).find((a) => a.address === personal)).toMatchObject({ refusedAt: 1767000000000, enabled: false });
+  restore = stubFetch(async (req) => new URL(req.url).pathname === "/revoke" ? Response.json({ error: "invalid_token" }, { status: 400 }) : new Response("unexpected", { status: 599 }));
+  try { await disconnectSimoneGoogle(scoped, personal); } finally { restore(); }
+  expect((await simoneAccounts(scoped)).find((a) => a.address === personal)).toMatchObject({ canDisconnect: false, refusedAt: null });
+  // A stale refusal left on a row with no saved sign-in (an older build) must not survive a fresh connect either.
+  await env.DB.prepare(`UPDATE settings SET value = json_set(value, '$.refusedAt', 1767000000000) WHERE key = ?`).bind(key).run();
+  const again = new URL(await startSimoneGoogle(scoped, "p2"));
+  restore = googleAnswers({ email: personal }, again.searchParams.get("scope")!);
+  try { await connectSimoneGoogle(scoped, "p2", again.searchParams.get("state")!, "code"); } finally { restore(); }
+  expect((await simoneAccounts(scoped)).find((a) => a.address === personal)).toMatchObject({ refusedAt: null, enabled: true, canDisconnect: true });
+  await disconnectSimoneGoogle(scoped, personal).catch(() => {});
 });

@@ -757,12 +757,22 @@ Owner-approved plan, 8 Nov 2026. Rules in `src/shared/boss/invitations/invitatio
    seq.taylor@ along with the ones she already has"): every `simone_google:account:*` setting that has a saved
    sign-in (`simoneConnectedAccounts`) and is switched on is read with its own read-only token
    (`simoneConnectedReadToken`, GET only). Each is labelled "your personal Gmail", is never writable (a Yes puts the
-   event on her calendar and sends nothing) and has no calendar read. An account switched Off is not read and the
+   event on her calendar and sends nothing). **Its own primary calendar is read too** (her yes 21 Dec 2026: "Connected
+   accounts have no calendar read, only mail"): the next 60 days, Google Calendar `events.list`, GET only, with the same
+   token (one token fetch per account per run, shared by mail and calendar); only invites whose answer from her is
+   still `needsAction` become cards, deduped with the mail path by calendar UID. Such a card says to answer in Google
+   Calendar herself; Simone never answers, accepts or declines in a connected calendar. A calendar Google will not hand
+   over (or one with more than six pages of events) is unread with Google's reason code only, never "nothing waiting".
+   An account switched Off is not read and the
    section says so. If Google refuses the saved sign-in for good (a deleted account, a revoked grant), that morning is
    the one named stop and the one fix job; the account is then marked refused and later mornings skip it with a
-   plain line ("connect it again on her accounts page") instead of failing the duty or retrying daily. An outage or an
+   plain line ("connect it again on her accounts page") instead of failing the duty or retrying daily. **Her accounts
+   page says so too**: "Google refused Simone's saved sign-in on <date, Central> — Disconnect, then Connect it again";
+   Disconnect then Connect clears the refusal and switches the account on. An outage or an
    unset OAuth client is not marked: it is unread and tried again the next morning. The connect flow takes a
-   consumer gmail.com address (Google must confirm it) with only the three read-only scopes. The OAuth client itself
+   consumer gmail.com address (Google must confirm it) with only the three read-only scopes. The sign-in has **30 minutes** to finish (was 10; the state stays single-use and
+   tied to her session), and a failed connect comes back as `?google=error&reason=<code>` (expired, scopes, address,
+   brokerage, vault, already, google), one plain sentence each on the page, never Google's own words. The OAuth client itself
    (`BOSS_SIMONE_GOOGLE_CLIENT_ID` and `_SECRET`) is set on the Worker by the coordinator.
 3. **An outside RSVP page is never fetched**: it is a button for her.
 4. **Asked at most twice**: first morning, once more 3 days before, dropped on the event day. Not sure

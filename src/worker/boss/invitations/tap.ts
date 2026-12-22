@@ -19,7 +19,7 @@ import type { Context } from "hono";
 import type { Env } from "../env";
 import { audit } from "../lib/audit";
 import { answerInvite, putOnCalendar, sendOne, mailboxAllowed, type CalendarBlockPeriod } from "../commands/google";
-import { HER_CALENDAR, GO_CARD_NOTE, centralDay, unsureAskDay, dayWords, gmailLink } from "../../../shared/boss/invitations/invitations.mjs";
+import { HER_CALENDAR, GO_CARD_NOTE, centralDay, unsureAskDay, dayWords, gmailLink, calendarLink, onOwnCalendar } from "../../../shared/boss/invitations/invitations.mjs";
 import { dayOf } from "../../../shared/boss/schedule/clock.mjs";
 
 export const isInviteToken = (t: string) => /^iv[A-Za-z0-9]{30}$/.test(t);
@@ -91,6 +91,7 @@ async function act(env: Env, row: any, answer: "yes" | "no"): Promise<{ line: st
       const s = await reply(row.reply_text);
       return { line: s.ok ? `Your yes is sent. ${placed}` : `Your yes was not sent (${s.why}). ${placed}`, ...(s.ok ? {} : { link: { label: "Write back in Gmail ›", url: gmailLink(row) } }) };
     }
+    if (onOwnCalendar(row, writable)) return { line: `${placed} Answer the invite yourself in Google Calendar; Simone only reads this calendar and never answers for you.`, link: { label: "Answer in Google Calendar ›", url: calendarLink(row) } };
     return { line: `${placed} Answer them yourself in Gmail; Simone never sends from this inbox.`, link: { label: "Answer in Gmail ›", url: gmailLink(row) } };
   }
   // No.

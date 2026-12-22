@@ -26,6 +26,8 @@ export interface SimoneGoogleAccount {
   until: number | null;
   canDisconnect: boolean;
   disconnecting: boolean;
+  /** When Google refused the saved sign-in for good (ms); null when it has not. */
+  refusedAt: number | null;
 }
 
 export interface SimoneMessageResult {
