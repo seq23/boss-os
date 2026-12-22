@@ -145,30 +145,27 @@ describe("a scheduled job asks whether it is due", () => {
  * check and fail this one.
  */
 describe("duty_site_audit_repair after 0246", () => {
-  it("is weekly on Thursday, names its weekday, and is seeded in agreement with that cadence", async () => {
+  it("is monthly (the 1st, 22:15 Central; her ask 21 Dec 2026, migration 0428) and its Mac tick is daily", async () => {
     const duty = await env.DB
       .prepare(
-        `SELECT cadence, weekday, local_hour, next_due_at,
+        `SELECT cadence, weekday, local_hour, mac_tick, next_due_at,
                 json_extract(task_input, '$.local_job') AS local_job
            FROM standing_duties WHERE id = 'duty_site_audit_repair'`,
       )
       .first<any>();
 
-    expect(duty?.cadence).toBe("weekly");
-    /*
-     * 4 rather than NULL, and asserted as a VALUE. `nextDueAt` honours weekday for a weekly cadence
-     * and defaults when it is absent, so an unnamed day is a duty firing whenever the scheduler
-     * happens to choose. `validate:audit-fixer` holds the same line from outside the database.
-     */
-    expect(duty?.weekday).toBe(3);
-    // 22:15 Central Wednesday night (decided 13 Dec 2026, migration 0414; previously Thursday under 0373).
+    expect(duty?.cadence).toBe("monthly");
+    // A monthly cadence carries no weekday; the launchd entry fires nightly and duty-due asks this row.
+    expect(duty?.weekday).toBeNull();
+    expect(duty?.mac_tick).toBe("daily");
+    // 22:15 Central (weekly Wednesday from 13 Dec 2026, migration 0414; monthly from 21 Dec 2026, 0428).
     expect(duty?.local_hour).toBe(22);
     expect(duty?.local_job).toBe("ahrefs-audit-fix.sh");
 
     // ── THE 0197 RULE + validate:duty-clock: 0414 updates wall-clock columns only; clockRepair places next_due_at. ──
     expect(duty.next_due_at).toBeGreaterThan(Date.now());
     expect(new Date(duty.next_due_at).getUTCHours()).toBe(4);
-    expect(duty.next_due_at - Date.now()).toBeLessThan(8 * 24 * HOUR);
+    expect(duty.next_due_at - Date.now()).toBeLessThan(32 * 24 * HOUR);
   });
 
   /**

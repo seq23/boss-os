@@ -14,9 +14,9 @@ describe("duty_search_readiness_repair", () => {
     // 0414 writes wall-clock columns only (validate:duty-clock); clockRepair moves next_due_at at runtime.
     expect(d.next_due_at).toBeGreaterThan(Date.now());
   });
-  it("consolidates the Ahrefs pass onto Wednesday night too (decided 13 Dec 2026)", async () => {
+  it("runs the Ahrefs pass once a month, the night of the 1st (her ask 21 Dec 2026: a reduced cadence)", async () => {
     const a = await row<any>(`SELECT cadence, weekday, local_hour, local_minute, next_due_at FROM standing_duties WHERE id = 'duty_site_audit_repair'`);
-    expect(a).toMatchObject({ cadence: "weekly", weekday: 3, local_hour: 22, local_minute: 15 }); // Wednesday night (decided 13 Dec 2026)
+    expect(a).toMatchObject({ cadence: "monthly", weekday: null, local_hour: 22, local_minute: 15 });
     expect(a.next_due_at).toBeGreaterThan(Date.now());
   });
 });
