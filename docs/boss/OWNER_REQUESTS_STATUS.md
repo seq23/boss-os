@@ -5,8 +5,8 @@ Generated from `src/shared/boss/openLoops/open-loops.json` and the repo's four o
 (`business-map.json`, `full-agents.json`, `accountsPlan.json`, `accountsSetup.json`).
 Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run validate:owner-requests`.
 
-- **Total tracked items:** 34 (34 from repo registries)
-- **By state:** open: 11 · parked: 12 · unproven: 0 · decide: 0 · applied: 11
+- **Total tracked items:** 35 (35 from repo registries)
+- **By state:** open: 11 · parked: 13 · unproven: 0 · decide: 0 · applied: 11
 
 | ID | Item | Kind | State | Date | Review / Due | Loop | Owner | Source |
 |---|---|---|---|---|---|---|---|---|
@@ -21,6 +21,7 @@ Regenerate with `npm run owner-requests:generate`. Verified in CI by `npm run va
 | `accounts-setup:step-9` | Accounts setup #9 (Every kept account): First week queued in each Buffer or engine; verified by Sunday buffer-check | owner-request | **open** | 2026-12-08 | 2026-12-08 | — | claude | `src/shared/boss/growth/accountsSetup.json` |
 | `accounts-setup:step-10` | Accounts setup #10 (The coder-girl persona): Weekly brand-social posting engine rotated across the 5 apps; sample week to her first | owner-request | **open** | 2026-12-09 | 2026-12-09 | — | claude | `src/shared/boss/growth/accountsSetup.json` |
 | `full-agents:simone:signed_in_browser` | Simone: a signed-in browser that clicks, fills and posts on her accounts (a profile she signed into once) | owner-request | **open** | 2026-12-26 | 2026-12-26 | aj3ffz | claude | `src/shared/boss/full-agents.json` |
+| `map:unit:lghm` | LGHM YT channel (paused) | approved-decision | **parked** | 2026-11-30 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:business:brokerage` | Spry Ventures (brokerage) (paused until 2027-01-04) | approved-decision | **parked** | 2026-12-04 | 2027-01-04 | — | sequoia | `src/shared/boss/business-map.json` |
 | `map:switch:security-redo` | Security redo items (vault clean-out, per-job key limits, token clicks for her) (off) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |
 | `map:unit:how-we-know` | How We Know (paused) | approved-decision | **parked** | 2026-12-04 | — | — | — | `src/shared/boss/business-map.json` |

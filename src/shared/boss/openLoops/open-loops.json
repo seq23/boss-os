@@ -117,6 +117,15 @@
       "note": "Paused until further notice"
     },
     {
+      "id": "map:unit:lghm",
+      "kind": "approved-decision",
+      "item": "LGHM YT channel (paused)",
+      "source": "src/shared/boss/business-map.json",
+      "state": "parked",
+      "date": "2026-11-30",
+      "note": "Paused until Noelle brings the YouTube overhaul plan (LGHM restarts first)"
+    },
+    {
       "id": "map:unit:youtube-channels",
       "kind": "approved-decision",
       "item": "YouTube channels (the collective under the cryptoclearr account) (paused)",
