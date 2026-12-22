@@ -9,7 +9,7 @@ import { machineTokenOk, sha256 } from "./openLoops";
 import { recordAgentDecision } from "./decisions";
 import { simoneDecision, simoneWhy } from "../../../shared/boss/decisions/decisions.mjs";
 import { readJsonObject } from "../router/types";
-import { connectSimoneGoogle, disconnectSimoneGoogle, simoneAccountGate, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../agents/simoneAccounts";
+import { CONNECT_REASONS, ConnectRefused, connectSimoneGoogle, disconnectSimoneGoogle, simoneAccountGate, simoneAccounts, startSimoneGoogle, switchSimoneAccount } from "../agents/simoneAccounts";
 import { simoneTool } from "../agents/simoneTools";
 import { guardedSimoneTool } from "../agents/actionLog";
 import { operatingStopped, setOperatingStop } from "../lib/operatingStop";
@@ -48,10 +48,15 @@ simone.get("/accounts/callback", async (c) => {
   c.header("Referrer-Policy", "no-referrer");
   const employee = "/?employee=emp_chief&google=";
   try {
+    // Google sends ?error=access_denied (and no code) when she cancels or refuses: that is a "google" reason, and
+    // Google's own words are never copied onto the page.
+    if (c.req.query("error")) throw new ConnectRefused(400, "Google did not finish the sign-in.", "google");
     await connectSimoneGoogle(c.env, c.get("session").id, c.req.query("state") ?? "", c.req.query("code") ?? "");
     return c.redirect(employee + "connected");
-  } catch {
-    return c.redirect(employee + "error");
+  } catch (err) {
+    // One short code from a fixed list (never a message), so the page can say in one plain sentence what to fix.
+    const reason = err instanceof ConnectRefused && (CONNECT_REASONS as readonly string[]).includes(err.reason) ? err.reason : "google";
+    return c.redirect(`${employee}error&reason=${reason}`);
   }
 });
 

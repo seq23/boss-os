@@ -34,6 +34,8 @@ export function noWords(inv: { fromName?: string | null }): string;
 export function unsureAskDay(start: number, today: string): string;
 export function askPlan(inv: any, today: string, now?: number | null): { show: boolean; drop: boolean; ask: "first" | "again" | "unsure" | null };
 export function gmailLink(inv: any): string;
+export function calendarLink(inv: any): string;
+export function onOwnCalendar(inv: any, writable: boolean): boolean;
 export function cardFor(inv: any, opts: { origin: string; ask?: string; today: string }): any;
 export function outputLine(n: number): string;
 

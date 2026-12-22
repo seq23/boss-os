@@ -501,17 +501,12 @@ export async function sendOne(env: Env, input: { from: string; to: string; subje
  * duty uses. Same Workspace list, same delegation; spry.vc is never on the list, so never written.
  */
 
-/** Events on a Workspace calendar still waiting for her answer (self attendee, needsAction). */
-export async function awaitingReply(env: Env, mailbox: string, from: number, to: number):
-  Promise<{ ok: true; events: Array<{ id: string; uid: string | null; title: string; start: number; end: number | null; allDay: boolean; where: string | null; organizer: { name: string | null; email: string } | null }> } | { ok: false; why: string }> {
-  const cal = await calendarFor(env, mailbox);
-  if (!cal.ok) return cal;
-  const q = new URLSearchParams({ timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "100" });
-  const res = await fetchImpl(`${CALENDAR}/primary/events?${q}`, { headers: { authorization: `Bearer ${cal.token}` } });
-  if (!res.ok) return { ok: false, why: `the calendar could not be read (${res.status})` };
-  const j = (await res.json().catch(() => ({}))) as { items?: Array<any> };
-  const events = [];
-  for (const e of j.items ?? []) {
+type AwaitingEvent = { id: string; uid: string | null; title: string; start: number; end: number | null; allDay: boolean; where: string | null; organizer: { name: string | null; email: string } | null };
+
+/** The events in one events.list page that are still waiting for her answer (self attendee, needsAction). Pure. */
+function awaitingFrom(items: Array<any>): AwaitingEvent[] {
+  const events: AwaitingEvent[] = [];
+  for (const e of items) {
     if (e.status === "cancelled") continue;
     const me = (e.attendees ?? []).find((a: any) => a.self);
     if (!me || me.responseStatus !== "needsAction" || me.organizer) continue;
@@ -527,7 +522,51 @@ export async function awaitingReply(env: Env, mailbox: string, from: number, to:
       organizer: e.organizer?.email ? { name: e.organizer.displayName ?? null, email: String(e.organizer.email).toLowerCase() } : null,
     });
   }
-  return { ok: true, events };
+  return events;
+}
+
+/** Events on a Workspace calendar still waiting for her answer (self attendee, needsAction). */
+export async function awaitingReply(env: Env, mailbox: string, from: number, to: number):
+  Promise<{ ok: true; events: AwaitingEvent[] } | { ok: false; why: string }> {
+  const cal = await calendarFor(env, mailbox);
+  if (!cal.ok) return cal;
+  const q = new URLSearchParams({ timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "100" });
+  const res = await fetchImpl(`${CALENDAR}/primary/events?${q}`, { headers: { authorization: `Bearer ${cal.token}` } });
+  if (!res.ok) return { ok: false, why: `the calendar could not be read (${res.status})` };
+  const j = (await res.json().catch(() => ({}))) as { items?: Array<any> };
+  return { ok: true, events: awaitingFrom(j.items ?? []) };
+}
+
+/** Pages read per calendar: past this the read is refused rather than silently short (a missed invite is the worst answer). */
+const CONNECTED_CALENDAR_PAGES = 6;
+
+/**
+ * A connected personal Google calendar (her own OAuth sign-in, calendar.readonly), READ ONLY: one GET per page of
+ * `events.list` on the primary calendar, nothing else. Google cannot filter on her answer, so every page of the
+ * window is read and `awaitingFrom` keeps only the needsAction ones. A page that fails, or a window with more than
+ * six pages, is `ok: false` (unread), never "nothing waiting". The token comes from the caller; it is never logged.
+ */
+export async function connectedAwaitingReply(token: string, from: number, to: number, f: typeof fetch):
+  Promise<{ ok: true; events: AwaitingEvent[] } | { ok: false; why: string }> {
+  const events: AwaitingEvent[] = [];
+  let pageToken = "";
+  for (let page = 0; page < CONNECTED_CALENDAR_PAGES; page++) {
+    const q = new URLSearchParams({ timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: "true", orderBy: "startTime", maxResults: "250", ...(pageToken ? { pageToken } : {}) });
+    let res: Response;
+    try { res = await f(`${CALENDAR}/primary/events?${q}`, { method: "GET", headers: { authorization: `Bearer ${token}` }, redirect: "manual", signal: AbortSignal.timeout(15_000) }); }
+    catch { return { ok: false, why: "the calendar did not answer" }; }
+    if (!res.ok) {
+      // Google's reason code only (accessNotConfigured, insufficientPermissions, rateLimitExceeded), never its message.
+      const reason = ((await res.json().catch(() => null)) as { error?: { errors?: Array<{ reason?: unknown }> } } | null)?.error?.errors?.[0]?.reason;
+      return { ok: false, why: `the calendar could not be read (${res.status}${typeof reason === "string" && /^\w{1,40}$/.test(reason) ? " " + reason : ""})` };
+    }
+    const j = await res.json().catch(() => null) as { items?: Array<any>; nextPageToken?: string } | null;
+    if (!j || !Array.isArray(j.items)) return { ok: false, why: "the calendar answered with something Simone could not read" };
+    events.push(...awaitingFrom(j.items));
+    if (!j.nextPageToken) return { ok: true, events };
+    pageToken = j.nextPageToken;
+  }
+  return { ok: false, why: "the calendar has more events in the next 60 days than Simone reads in one morning" };
 }
 
 /** Has she already answered the event with this UID on that calendar? status null = not on it. */

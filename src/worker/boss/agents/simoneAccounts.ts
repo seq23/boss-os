@@ -1,4 +1,5 @@
 import { DEFAULT_MAILBOX, WORKSPACE_MAILBOXES } from "../../../shared/boss/commands/parse.mjs";
+import { CONNECT_REASONS, type ConnectReason } from "../../../shared/boss/simone/connectReasons.mjs";
 import { brokerageMailbox, isBrokerageAddress } from "../../../shared/boss/settings/ownerAddresses.mjs";
 import { BOSS_ORIGIN } from "../../../shared/boss/research/page.mjs";
 import type { Env } from "../env";
@@ -15,6 +16,8 @@ const FLOW = GOOGLE_ACCOUNT_PREFIX + "flow:";
 const TOKEN = "https://oauth2.googleapis.com/token";
 const REVOKE = "https://oauth2.googleapis.com/revoke";
 const DAY = 86_400_000;
+/** Google's own sign-in (password, passkey, 2-step) can take a while: 30 minutes (was 10; 21 Dec 2026, her first connect came back "error"). */
+export const FLOW_WINDOW = 30 * 60_000;
 const REDIRECT = BOSS_ORIGIN + "/api/boss/simone/accounts/callback";
 /*
  * THE SICK-DAY SWITCH (her rulings 25 Nov 2026): Simone reads and sends MAIL in these two inboxes only
@@ -99,7 +102,7 @@ export async function simoneAccounts(env: Env, now = Date.now()) {
     const entry = JSON.parse(value) as GoogleAccount;
     known.set(entry.address, entry);
   }
-  return Promise.all([...known.values()].map(async ({ address, enabled, tokenRef, disconnecting }) => {
+  return Promise.all([...known.values()].map(async ({ address, enabled, tokenRef, disconnecting, refusedAt }) => {
     const restricted = restrictedMail(address);
     const whole = isBrokerageAddress(address);
     const until = restricted ? await setting<number>(env.DB, SICK_DAY + address) : null;
@@ -109,6 +112,8 @@ export async function simoneAccounts(env: Env, now = Date.now()) {
       // "mail": only its inbox waits for her sick-day email; "all": the whole account does.
       restricted: restricted ? (whole ? "all" : "mail") as "all" | "mail" : null,
       disconnecting: disconnecting === true, canDisconnect: Boolean(tokenRef),
+      // The day Google refused the saved sign-in for good: the page says so and how to fix it. Gone once it is disconnected or connected again.
+      refusedAt: tokenRef && disconnecting !== true && Number.isSafeInteger(refusedAt) ? refusedAt! : null,
     };
   }));
 }
@@ -151,6 +156,13 @@ async function googleConfig(env: Env) {
   return { client_id: env.BOSS_SIMONE_GOOGLE_CLIENT_ID, client_secret: env.BOSS_SIMONE_GOOGLE_CLIENT_SECRET };
 }
 
+/** Why a connect did not finish: one short code the page turns into one plain sentence (never Google's own words). */
+export { CONNECT_REASONS };
+export type { ConnectReason };
+export class ConnectRefused extends AppError {
+  constructor(status: number, message: string, public reason: ConnectReason) { super(status, message); }
+}
+
 export async function startSimoneGoogle(env: Env, session: string, now = Date.now()) {
   const { client_id } = await googleConfig(env);
   const state = crypto.randomUUID();
@@ -159,7 +171,7 @@ export async function startSimoneGoogle(env: Env, session: string, now = Date.no
   const challenge = btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
   const key = FLOW + await sha256Hex(session + ":" + state);
   await env.DB.batch([
-    env.DB.prepare("DELETE FROM settings WHERE key >= ? AND key < ? AND updated_at < ?").bind(FLOW, FLOW + "~", now - 600_000),
+    env.DB.prepare("DELETE FROM settings WHERE key >= ? AND key < ? AND updated_at < ?").bind(FLOW, FLOW + "~", now - FLOW_WINDOW),
     env.DB.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)").bind(key, JSON.stringify({ verifier }), now),
   ]);
   const params = new URLSearchParams({ client_id, redirect_uri: REDIRECT, response_type: "code", scope: SCOPES.join(" "),
@@ -177,37 +189,42 @@ async function form(url: string, fields: Record<string, string>) {
 }
 
 export async function connectSimoneGoogle(env: Env, session: string, state: string, code: string, now = Date.now()) {
-  if (!/^[\da-f-]{36}$/.test(state) || !code || code.length > 2048) throw new AppError(400, "Google connection expired. Try again.");
-  const config = await googleConfig(env);
+  if (!/^[\da-f-]{36}$/.test(state) || !code || code.length > 2048) throw new ConnectRefused(400, "Google connection expired. Try again.", "expired");
+  const config = await googleConfig(env).catch((err) => { throw new ConnectRefused(503, err instanceof Error ? err.message : "Google account connection is not set up.", "vault"); });
   const key = FLOW + await sha256Hex(session + ":" + state);
-  const pending = await env.DB.prepare("DELETE FROM settings WHERE key = ? AND updated_at >= ? RETURNING value")
-    .bind(key, now - 600_000).first<{ value: string }>();
-  if (!pending) throw new AppError(400, "Google connection expired. Try again.");
+  // Single-use and session-bound: the row is taken whatever happens next; only its age decides "expired".
+  const pending = await env.DB.prepare("DELETE FROM settings WHERE key = ? RETURNING value, updated_at")
+    .bind(key).first<{ value: string; updated_at: number }>();
+  if (!pending || pending.updated_at < now - FLOW_WINDOW) {
+    console.log(`simone google connect: ${pending ? "the sign-in took longer than 30 minutes" : "no sign-in was started for this session and state"}`);
+    throw new ConnectRefused(400, "Google connection expired. Try again.", "expired");
+  }
   const { verifier } = JSON.parse(pending.value) as { verifier: string };
   const exchanged = await form(TOKEN, { ...config, grant_type: "authorization_code", redirect_uri: REDIRECT, code, code_verifier: verifier });
   const token = exchanged.ok ? await exchanged.json<GoogleToken>() : null;
-  if (!token?.access_token || !token.refresh_token) throw new AppError(502, "Google did not finish connecting this account.");
+  if (!token?.access_token || !token.refresh_token) throw new ConnectRefused(502, "Google did not finish connecting this account.", "google");
   const identity = await googleFetch("https://openidconnect.googleapis.com/v1/userinfo", {
     headers: { Authorization: "Bearer " + token.access_token },
   });
   const profile = identity.ok ? await identity.json<{ email?: string; email_verified?: boolean }>() : null;
   const address = profile?.email_verified === true ? canonicalAddress(profile.email) : null;
-  if (!address) throw new AppError(502, "Google did not confirm the account address.");
-  if (isBrokerageAddress(address)) throw new AppError(403, "The brokerage inbox uses Mac delegation.");
+  if (!address) throw new ConnectRefused(502, "Google did not confirm the account address.", "address");
+  if (isBrokerageAddress(address)) throw new ConnectRefused(403, "The brokerage inbox uses Mac delegation.", "brokerage");
   const granted = new Set(token.scope?.split(" "));
-  if (!SCOPES.slice(2).every((scope) => granted.has(scope))) throw new AppError(409, "Allow all three Google services (mail, calendar and Drive) to finish connecting.");
+  if (!SCOPES.slice(2).every((scope) => granted.has(scope))) throw new ConnectRefused(409, "Allow all three Google services (mail, calendar and Drive) to finish connecting.", "scopes");
   const acct = await accountKey(address);
   const id = crypto.randomUUID();
   const encrypted = await encryptSecret(env, JSON.stringify({ address, token: token.refresh_token }));
-  if (!encrypted) throw new AppError(503, "The Google token vault is unavailable.");
+  if (!encrypted) throw new ConnectRefused(503, "The Google token vault is unavailable.", "vault");
   await env.VAULT.put(vaultKey(id), JSON.stringify(encrypted));
+  // A fresh connect is her own act: it switches the account on and clears Google's old refusal ("refusedAt").
   const inserted = await env.DB.prepare(`INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
-    ON CONFLICT(key) DO UPDATE SET value = json_set(settings.value, '$.tokenRef', ?, '$.disconnecting', json('false')),
+    ON CONFLICT(key) DO UPDATE SET value = json_remove(json_set(settings.value, '$.tokenRef', ?, '$.disconnecting', json('false'), '$.enabled', json('true')), '$.refusedAt'),
       updated_at = excluded.updated_at WHERE json_extract(settings.value, '$.tokenRef') IS NULL`)
     .bind(acct, JSON.stringify({ address, enabled: true, tokenRef: id }), now, id).run();
   if (!inserted.meta.changes) {
     await env.VAULT.delete(vaultKey(id));
-    throw new AppError(409, "This Google account already has an OAuth connection.");
+    throw new ConnectRefused(409, "This Google account already has an OAuth connection.", "already");
   }
 }
 
@@ -299,7 +316,7 @@ export async function disconnectSimoneGoogle(env: Env, value: unknown, now = Dat
     await env.VAULT.delete(vaultKey(tokenRef));
   }
   if (delegated(address) || address === canonicalAddress(env.BOSS_SIMONE_PERSONAL_GOOGLE_ACCOUNT)) {
-    await env.DB.prepare(`UPDATE settings SET value = json_remove(value, '$.tokenRef', '$.disconnecting')
+    await env.DB.prepare(`UPDATE settings SET value = json_remove(value, '$.tokenRef', '$.disconnecting', '$.refusedAt')
       WHERE key = ? AND json_extract(value, '$.tokenRef') = ?`).bind(key, tokenRef).run();
   } else {
     await env.DB.prepare(`DELETE FROM settings WHERE key = ? AND json_extract(value, '$.tokenRef') = ?`).bind(key, tokenRef).run();

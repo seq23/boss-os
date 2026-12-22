@@ -390,6 +390,14 @@ export function gmailLink(inv) {
   return `https://mail.google.com/mail/u/?authuser=${encodeURIComponent(inv.inbox)}#search/${encodeURIComponent(q)}`;
 }
 
+/** Google Calendar for the account that holds the invite, so "Answer in Google Calendar" opens that calendar. */
+export function calendarLink(inv) {
+  return `https://calendar.google.com/calendar/u/0/r?authuser=${encodeURIComponent(inv.inbox)}`;
+}
+
+/** A calendar invite read from a connected account's own calendar (not from its mail): answered in Google Calendar. */
+export const onOwnCalendar = (inv, writable) => inv.kind === "calendar" && inv.source === "calendar" && !writable;
+
 /**
  * The "Go?" card: a decide item for the morning section (src/shared/boss/mail/morningSections.mjs),
  * shown in Simone's email and on Today. Every button is a one-tap page (/tap/<token>), except the
@@ -402,7 +410,9 @@ export function cardFor(inv, { origin, ask = "first", today }) {
   const from = inv.from_name ? `${inv.from_name} (${inv.from_address})` : inv.from_address;
   const unsureDay = unsureAskDay(inv.starts_at, today);
   const yes = inv.kind === "calendar"
-    ? (writable ? "Yes, go: Simone accepts the invite and it stays on your calendar." : "Yes, go: Simone puts it on your calendar; answer the invite yourself in Gmail (Simone never sends from this inbox).")
+    ? (writable ? "Yes, go: Simone accepts the invite and it stays on your calendar."
+      : onOwnCalendar(inv, writable) ? "Yes, go: Simone puts it on your calendar; answer the invite yourself in Google Calendar (Simone only reads this calendar and never answers for you)."
+      : "Yes, go: Simone puts it on your calendar; answer the invite yourself in Gmail (Simone never sends from this inbox).")
     : inv.kind === "platform"
       ? `Yes, go: Simone puts it on your calendar; tap "Open the RSVP page" to say yes on ${inv.platform ?? "their site"} yourself.`
       : (writable ? "Yes, go: Simone sends your yes below and puts it on your calendar." : "Yes, go: Simone puts it on your calendar; write back yourself in Gmail (Simone never sends from this inbox).");
@@ -428,7 +438,8 @@ export function cardFor(inv, { origin, ask = "first", today }) {
     { label: "Not sure", url: tap("unsure") },
   ];
   if (inv.kind === "platform" && inv.rsvp_url) buttons.push({ label: "Open the RSVP page ›", url: inv.rsvp_url });
-  if (!writable && inv.kind !== "platform") buttons.push({ label: "Answer in Gmail ›", url: gmailLink(inv) });
+  if (onOwnCalendar(inv, writable)) buttons.push({ label: "Answer in Google Calendar ›", url: calendarLink(inv) });
+  else if (!writable && inv.kind !== "platform") buttons.push({ label: "Answer in Gmail ›", url: gmailLink(inv) });
   const lead = ask === "again" ? "Asking once more. " : ask === "unsure" ? "You said not sure; here it is again. " : "";
   return {
     key: `invite:${inv.id}:${ask}`,

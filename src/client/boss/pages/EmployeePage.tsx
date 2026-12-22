@@ -20,6 +20,7 @@ import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
 import { AllPlays, growthHref } from "../components/Plays";
+import { connectSentence, refusedSentence } from "../simoneAccountsText";
 import { go, tellSimoneHref, commandHref, taskHref, agentHref } from "../nav";
 import { agentStatus, charterLine, recentWork, NOELLE_HOW_SHE_WORKS_URL } from "../lib/team";
 import { seatAddresses, isRetiredSeat, owesLine, businessesRunBy } from "@shared/boss/seats/office.mjs";
@@ -196,8 +197,9 @@ function SimoneAccounts() {
     const location = new URL(window.location.href);
     const result = location.searchParams.get("google");
     if (result) {
-      setNotice(result === "connected" ? "Google account connected." : "Couldn’t connect this account. Try again.");
+      setNotice(result === "connected" ? "Google account connected." : connectSentence(location.searchParams.get("reason")));
       location.searchParams.delete("google");
+      location.searchParams.delete("reason");
       window.history.replaceState(window.history.state, "", location);
     }
     api.simoneAccounts().then(({ accounts }) => setAccounts(accounts)).catch(setError);
@@ -240,6 +242,11 @@ function SimoneAccounts() {
           <div className="row-main">
             <div className="row-title" style={{ overflowWrap: "anywhere" }}>{account.address}</div>
             {account.disconnecting && <div className="row-sub">Google revocation pending</div>}
+            {account.refusedAt !== null && !account.disconnecting && (
+              <div className="row-sub" role="alert" data-testid="simone-account-refused" style={{ color: "var(--reject)" }}>
+                {refusedSentence(account.refusedAt)}
+              </div>
+            )}
             {!account.disconnecting && account.restricted === "mail" && (
               <div className="row-sub">
                 {account.until ? `Calendar and Drive on. Mail on until ${when(account.until)}`
