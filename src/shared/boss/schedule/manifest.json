@@ -809,6 +809,10 @@
       "owner": "Kendra",
       "kind": "plumbing"
     },
+    "disk-sweep-low": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
     "drive-backup": {
       "owner": "Kendra",
       "kind": "plumbing"
@@ -2956,6 +2960,29 @@
         "reason": "Housekeeping: a disk with nothing leaked needs nothing removed; the OUTPUT line still reports free space."
       },
       "macWindow": "LIGHT"
+    },
+    {
+      "id": "disk-sweep-low",
+      "name": "Mac low-space guard",
+      "what": "Every 30 minutes reads free space once; under 15 GB it runs the same full disk sweep as disk-sweep (leaked clones, fixtures, merged worktrees, one alert a day), otherwise it does nothing. Runs at night too, when the heavy jobs fill the disk.",
+      "business": "personal",
+      "brand": "Mac",
+      "system": "mac",
+      "slots": [
+        "every 1800s"
+      ],
+      "emails": true,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "com.seq.disk-sweep-low"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A guard: with 15 GB or more free it does nothing and prints one OUTPUT line; below that it sweeps and the line reports what was freed."
+      },
+      "macWindow": "ANY"
     },
     {
       "id": "agent-search-guard",

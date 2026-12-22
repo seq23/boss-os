@@ -1034,10 +1034,10 @@
       "name": "Mac disk space",
       "sender": "Simone (for Kendra)", "owner": "Kendra",
       "from": "Simone <simone@sequoiataylor.com>", "to": "You",
-      "when": "Daily at 11:05 AM Central (cleanup) and 11:25 AM Central (disk sweep)",
-      "runs": "mac", "trigger": "Mac jobs com.seq.disk-sweep and com.seq.boss-mac-cleanup",
-      "pause": "launchctl bootout gui/501/com.seq.disk-sweep; launchctl bootout gui/501/com.seq.boss-mac-cleanup",
-      "launchd": ["com.seq.boss-mac-cleanup", "com.seq.disk-sweep"],
+      "when": "Daily at 11:05 AM Central (cleanup) and 11:25 AM Central (disk sweep); also within 30 minutes of free space falling under 15 GB (low-space guard)",
+      "runs": "mac", "trigger": "Mac jobs com.seq.disk-sweep, com.seq.disk-sweep-low and com.seq.boss-mac-cleanup",
+      "pause": "launchctl bootout gui/501/com.seq.disk-sweep; launchctl bootout gui/501/com.seq.disk-sweep-low; launchctl bootout gui/501/com.seq.boss-mac-cleanup",
+      "launchd": ["com.seq.boss-mac-cleanup", "com.seq.disk-sweep", "com.seq.disk-sweep-low"],
       "code": [{ "repo": "boss-os", "paths": ["scripts/ops/mac-cleanup.mjs"] }, { "repo": "~/bin", "paths": ["disk-sweep.sh"] }]
     },
     {

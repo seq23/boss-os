@@ -365,6 +365,7 @@
         "com.seq.restore-drill",
         "com.seq.housekeeping",
         "com.seq.disk-sweep",
+        "com.seq.disk-sweep-low",
         "com.seq.whats-broken-night",
         "com.seq.post-land-check",
         "com.seq.whats-broken-list",
