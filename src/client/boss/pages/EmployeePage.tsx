@@ -20,7 +20,7 @@ import { api, type SimoneGoogleAccount } from "../api";
 import { Empty, Loading } from "../components/Shell";
 import { ErrorNotice } from "../components/Notice";
 import { AllPlays, growthHref } from "../components/Plays";
-import { connectSentence, refusedSentence } from "../simoneAccountsText";
+import { connectSentence, refusedLineFor } from "../simoneAccountsText";
 import { go, tellSimoneHref, commandHref, taskHref, agentHref } from "../nav";
 import { agentStatus, charterLine, recentWork, NOELLE_HOW_SHE_WORKS_URL } from "../lib/team";
 import { seatAddresses, isRetiredSeat, owesLine, businessesRunBy } from "@shared/boss/seats/office.mjs";
@@ -242,9 +242,9 @@ function SimoneAccounts() {
           <div className="row-main">
             <div className="row-title" style={{ overflowWrap: "anywhere" }}>{account.address}</div>
             {account.disconnecting && <div className="row-sub">Google revocation pending</div>}
-            {account.refusedAt !== null && !account.disconnecting && (
+            {refusedLineFor(account) && (
               <div className="row-sub" role="alert" data-testid="simone-account-refused" style={{ color: "var(--reject)" }}>
-                {refusedSentence(account.refusedAt)}
+                {refusedLineFor(account)}
               </div>
             )}
             {!account.disconnecting && account.restricted === "mail" && (

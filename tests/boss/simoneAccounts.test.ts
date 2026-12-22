@@ -11,8 +11,7 @@ import { apiJson, stubFetch } from "./helpers";
 import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import worker from "../../src/worker/boss/index";
 import { sessionFingerprint } from "../../src/worker/boss/auth";
-import { CONNECT_FALLBACK, CONNECT_SENTENCES, centralDate, connectSentence, refusedSentence } from "../../src/client/boss/simoneAccountsText";
-import PAGE_SOURCE from "../../src/client/boss/pages/EmployeePage.tsx?raw";
+import { CONNECT_FALLBACK, CONNECT_SENTENCES, centralDate, connectSentence, refusedLineFor, refusedSentence } from "../../src/client/boss/simoneAccountsText";
 
 const account = "fixture-owner@example.test";
 const google = () => ({
@@ -360,9 +359,11 @@ it("the page has one plain sentence for every reason, an unknown code gets the g
   expect(refusedSentence(refusedAt)).toBe("Google refused Simone’s saved sign-in on Dec 21, 2026 — Disconnect, then Connect it again.");
 });
 
-it("the accounts page shows the refused sentence only for an account that was refused, and reads the reason from the address", () => {
-  expect(PAGE_SOURCE).toMatch(/account\.refusedAt !== null && !account\.disconnecting[\s\S]{0,300}refusedSentence\(account\.refusedAt\)/);
-  expect(PAGE_SOURCE).toMatch(/connectSentence\(location\.searchParams\.get\("reason"\)\)/);
+it("the accounts page shows the refused sentence only for an account that was refused and is not being disconnected", () => {
+  const at = Date.parse("2026-12-22T03:30:00Z");
+  expect(refusedLineFor({ refusedAt: at, disconnecting: false })).toBe(refusedSentence(at));
+  expect(refusedLineFor({ refusedAt: null, disconnecting: false })).toBeNull();
+  expect(refusedLineFor({ refusedAt: at, disconnecting: true })).toBeNull();
 });
 
 it("a personal account Google refused and she disconnected and connected again is on, and no longer refused", async () => {

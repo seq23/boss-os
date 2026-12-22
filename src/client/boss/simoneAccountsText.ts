@@ -25,3 +25,7 @@ export const centralDate = (ms: number) =>
 
 export const refusedSentence = (refusedAt: number) =>
   `Google refused Simone’s saved sign-in on ${centralDate(refusedAt)} — Disconnect, then Connect it again.`;
+
+/** The line under an account that Google refused, or null: never for an account that was not refused or is being disconnected. */
+export const refusedLineFor = (account: { refusedAt: number | null; disconnecting: boolean }): string | null =>
+  account.refusedAt !== null && !account.disconnecting ? refusedSentence(account.refusedAt) : null;
