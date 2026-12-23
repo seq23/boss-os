@@ -144,17 +144,17 @@ describe("what her Mac reports", () => {
 describe("review 1088: what a job's own file and name say", () => {
   const job = (trigger: any) => ({ id: "k", name: "K", kind: "social", business: "keepmyproof", system: "github", slots: [], trigger, note: "" });
   const fresh = (v: any) => ({ v, at: NOW });
-  const reads = (extra: Record<string, any>) => new Map(Object.entries({ "reader:github": fresh({ ok: true }), "wf:app/post.yml": fresh({ state: "active" }), ...extra }));
+  const reads = (extra: Record<string, any>) => new Map(Object.entries({ "reader:github": fresh({ ok: true }), "gh:app/.github/workflows/post.yml": fresh({ state: "active" }), ...extra }));
   const one = (row: any, extra: Record<string, any>) =>
     viewFor({ manifest: { rows: [row] }, reads: reads(extra), duties: new Map(), friends: new Set(), map: { entries: [] } as any, held: () => false, now: NOW }).items[0] as any;
-  const timed = job({ repo: "app", file: "post.yml", crons: ["0 5 * * *"] });
+  const timed = job({ repo: "app", file: ".github/workflows/post.yml", crons: ["0 5 * * *"] });
 
   it("a job whose timer was taken out of its file is off, with no next run", () => {
-    const item = one(timed, { "timed:app/post.yml": fresh({ timed: false }) });
+    const item = one(timed, { "timed:app/.github/workflows/post.yml": fresh({ timed: false }) });
     expect(item.state).toBe("off");
     expect(item.when).toBe("");
     expect(item.reasons.map((r: any) => r.why)).toContain("Its timer was taken out of its file.");
-    expect(one(timed, { "timed:app/post.yml": fresh({ timed: true }) }).state).toBe("on");
+    expect(one(timed, { "timed:app/.github/workflows/post.yml": fresh({ timed: true }) }).state).toBe("on");
     // A file not opened yet is not a timer seen.
     expect(one(timed, {}).state).toBe("unknown");
   });
