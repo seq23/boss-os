@@ -279,16 +279,16 @@
     {
       "repo": "charm-nest",
       "label": "The Charm Nest",
-      "category": "parked",
+      "category": "mine",
       "business": "personal",
-      "what": "Parked: thecharmnest.com."
+      "what": "thecharmnest.com. Un-parked 23 Dec 2026 for one security fix only; parked again once it lands."
     },
     {
       "repo": "courtscope",
       "label": "CourtScope",
-      "category": "parked",
+      "category": "mine",
       "business": "personal",
-      "what": "Parked: courtscope.org."
+      "what": "courtscope.org. Un-parked 23 Dec 2026 for one security fix only; parked again once it lands."
     },
     {
       "repo": "hey-scooter-taylor",
