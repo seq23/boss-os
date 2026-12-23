@@ -1,0 +1,474 @@
+{
+  "readAt": "2026-12-23",
+  "repos": {
+    "302-studios": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "GOLDEN_OPENROUTER_API_KEY",
+        "PLATFORM_OPENROUTER_API_KEY"
+      ],
+      "aiBinding": {
+        "file": "wrangler.jsonc",
+        "accountPrefix": null
+      }
+    },
+    "aplayer-mode": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "OPENROUTER_API_KEY"
+      ]
+    },
+    "approvalprep": {
+      "secrets": [
+        "CF_RELEASE_ACCOUNT_ID",
+        "CF_RELEASE_API_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_ZONE_ID",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_ANALYTICS_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": true
+      }
+    },
+    "authority-backlink-network": {
+      "secrets": [
+        "CLOUDFLARE_PUBLICATIONS_ACCOUNT_ID",
+        "CLOUDFLARE_PUBLICATIONS_API_TOKEN",
+        "OPENROUTER_API_KEY"
+      ]
+    },
+    "creator-network": {
+      "secrets": [
+        "OPENROUTER_API_KEY"
+      ]
+    },
+    "creator-studios": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "GOLDEN_OPENROUTER_API_KEY"
+      ],
+      "aiBinding": {
+        "file": "wrangler.jsonc",
+        "accountPrefix": "8d147e"
+      }
+    },
+    "cynthia-brown-dds-site": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "GEMINI_API_KEY",
+        "OPENROUTER_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": false
+      }
+    },
+    "dailystory": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_WORKERS_AI_TOKEN",
+        "GEMINI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ANALYTICS_TOKEN"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": false,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": false
+      }
+    },
+    "dianne-place-recovery-services": {
+      "secrets": [
+        "CF2_ACCOUNT_ID",
+        "CF2_WORKERS_AI_TOKEN",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_USAGE_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "friend",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": true,
+        "mainWorkersAi": true
+      }
+    },
+    "dream-wedding-builder": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_USAGE_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": true
+      }
+    },
+    "heygetonmylevel": {
+      "secrets": [
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_USAGE_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": true
+      }
+    },
+    "hicks-consulting-canonical": {
+      "secrets": [
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_USAGE_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": true
+      }
+    },
+    "horse-legal-guide-velocity": {
+      "secrets": [
+        "CF2_ACCOUNT_ID",
+        "CF2_WORKERS_AI_TOKEN",
+        "CLOUDFLARE_API_TOKEN",
+        "GEMINI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_ANALYTICS_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "friend",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": true,
+        "mainWorkersAi": true
+      }
+    },
+    "how-we-know": {
+      "secrets": [
+        "CLOUDFLARE_API_TOKEN",
+        "GEMINI_API_KEY",
+        "OPENROUTER_API_KEY"
+      ]
+    },
+    "justbeingmercedes": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN"
+      ]
+    },
+    "keepmyproof": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_ANALYTICS_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": true
+      }
+    },
+    "local-guides-citation-velocity": {
+      "secrets": [
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_ANALYTICS_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": true
+      }
+    },
+    "local-guides-generator": {
+      "secrets": [
+        "CF2_ACCOUNT_ID",
+        "CF2_WORKERS_AI_TOKEN",
+        "CLOUDFLARE_EDGE_CACHE_TOKEN",
+        "GEMINI_API_KEY",
+        "OPENROUTER_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": false,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": false
+      }
+    },
+    "mercedes-creator-dashboard": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "OPENROUTER_API_KEY"
+      ]
+    },
+    "p-n-p": {
+      "secrets": [
+        "CF2_ACCOUNT_ID",
+        "CF2_WORKERS_AI_TOKEN",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_USAGE_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "aiBinding": {
+        "file": "wrangler.toml",
+        "accountPrefix": null
+      },
+      "searchLoop": {
+        "tier": "friend",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": true,
+        "mainWorkersAi": true
+      }
+    },
+    "peace-be-still": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_USAGE_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": true
+      }
+    },
+    "search-loop": {
+      "secrets": [
+        "CF2_ACCOUNT_ID",
+        "CF2_WORKERS_AI_TOKEN",
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "CLOUDFLARE_WORKERS_AI_TOKEN",
+        "GEMINI_API_KEY",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ]
+    },
+    "sprylabs-hpc-site": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "OPENROUTER_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": false,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": false
+      }
+    },
+    "taylor-made-milestones": {
+      "secrets": [
+        "CF2_ACCOUNT_ID",
+        "CF2_WORKERS_AI_TOKEN",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_USAGE_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN"
+      ],
+      "searchLoop": {
+        "tier": "friend",
+        "gemini": false,
+        "openrouter": true,
+        "cf2": true,
+        "mainWorkersAi": true
+      }
+    },
+    "west-peek-os": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN"
+      ],
+      "aiBinding": {
+        "file": "wrangler.toml",
+        "accountPrefix": null
+      }
+    },
+    "westpeek-live": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN"
+      ],
+      "aiBinding": {
+        "file": "wrangler.jsonc",
+        "accountPrefix": null
+      }
+    },
+    "WKYS": {
+      "secrets": [
+        "CLOUDFLARE_ACCOUNT_ID",
+        "CLOUDFLARE_API_TOKEN",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_USAGE_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "own",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": false,
+        "mainWorkersAi": true
+      }
+    },
+    "WPP-llm": {
+      "secrets": [
+        "CF2_ACCOUNT_ID",
+        "CF2_WORKERS_AI_TOKEN",
+        "OPENROUTER_API_KEY",
+        "SEARCH_LOOP_CF_ACCOUNT_ID",
+        "SEARCH_LOOP_CF_USAGE_TOKEN",
+        "SEARCH_LOOP_CF_WORKERS_AI_TOKEN",
+        "SEARCH_LOOP_GEMINI_API_KEY"
+      ],
+      "searchLoop": {
+        "tier": "friend",
+        "gemini": true,
+        "openrouter": true,
+        "cf2": true,
+        "mainWorkersAi": true
+      }
+    }
+  },
+  "notOnThisMac": [],
+  "evidence": [
+    {
+      "repo": "search-loop",
+      "file": "src/llm.mjs",
+      "contains": "ENGINE_KIND = '4'",
+      "ok": true
+    },
+    {
+      "repo": "search-loop",
+      "file": "src/free-reader.mjs",
+      "contains": "bills past 10,000 neurons a day",
+      "ok": true
+    },
+    {
+      "repo": "WKYS",
+      "file": "functions/api/concierge.js",
+      "contains": "env.AI.run(model",
+      "ok": true
+    },
+    {
+      "repo": "WKYS",
+      "file": "functions/api/concierge.js",
+      "contains": "@cf/meta/llama-3.1-8b-instruct-fp8-fast",
+      "ok": true
+    },
+    {
+      "repo": "WKYS",
+      "file": "functions/api/concierge.js",
+      "contains": "max_tokens:220",
+      "ok": true
+    }
+  ],
+  "tierRules": {
+    "own": {
+      "gemini": true,
+      "workersCeiling": 9000,
+      "workersRunShare": null
+    },
+    "friend": {
+      "gemini": false,
+      "workersCeiling": 6000,
+      "workersRunShare": 1500
+    }
+  },
+  "workersMain": {
+    "accountCeiling": 9000
+  },
+  "engineKind": "4",
+  "macJobs": [
+    {
+      "label": "com.seq.boss-ahrefs-audit",
+      "script": "scripts/ops/ahrefs-audit-fix.sh"
+    },
+    {
+      "label": "com.seq.boss-ai-visibility",
+      "script": "scripts/ops/ai-visibility.sh"
+    },
+    {
+      "label": "com.seq.boss-mail-tail",
+      "script": "scripts/ops/boss-mail-tail.sh"
+    },
+    {
+      "label": "com.seq.boss-mailbox",
+      "script": "scripts/ops/mailbox-sweep.sh"
+    },
+    {
+      "label": "com.seq.boss-repo-change",
+      "script": "scripts/ops/repo-change.sh"
+    },
+    {
+      "label": "com.seq.boss-simone-commands",
+      "script": "scripts/ops/simone.mjs"
+    }
+  ]
+}

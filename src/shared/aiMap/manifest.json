@@ -1,0 +1,525 @@
+{
+  "_note": "The AI and accounts map's one hand-kept list: which AI account each lane runs on, what each account allows, and which named process leans on it. Everything else on the map is READ from code (chains.json, the West Peek OS order snapshot, wrangler [ai] bindings, workflow secret names, search-loop's tier table, launchd plists) by scripts/ops/ai-map.mjs, never typed here. Asked for 22 Dec 2026: \"we need a definitive document that writes down all of this stuff ....what processes use what. etc..\". Public repo: account ids appear as their first 6 characters only, secrets by name only. A new lane, account, AI secret name, [ai] binding or model-calling file goes here in the same PR (npm run ai-map:check fails until it does).",
+  "providerDocs": {
+    "cloudflare": "https://developers.cloudflare.com/workers-ai/platform/pricing/",
+    "openrouter": "https://openrouter.ai/docs/api-reference/limits",
+    "gemini": "https://aistudio.google.com/docs/rate-limits"
+  },
+  "cloudflareFree": {
+    "neuronsPerDay": 10000,
+    "resets": "00:00 UTC",
+    "overagePer1000Neurons": "$0.011",
+    "readAt": "2026-12-23"
+  },
+  "accounts": [
+    {
+      "id": "cf_main",
+      "name": "Owner Account (main)",
+      "company": "Cloudflare",
+      "idPrefix": "8d147e",
+      "lanes": [
+        "workers_ai_main"
+      ],
+      "limit": "On Workers Paid since 16 Sep 2026. 10,000 neurons a day free (resets 00:00 UTC), then billed at $0.011 per 1,000 neurons. Her cap on overage: $10 a month is fine, over that she is told that day.",
+      "atLimit": "Nothing stops it by itself: Workers Paid keeps answering and bills the overage. Only search-loop's own reader stops early (own sites at 9,000 neurons, friend sites at 6,000). Alex has no neuron ceiling of its own, only a per-visitor rate limit.",
+      "pays": "She does (card on the account), after the 10,000 free neurons.",
+      "live": {
+        "accountEnv": "CLOUDFLARE_ACCOUNT_ID",
+        "tokenEnv": "CLOUDFLARE_ANALYTICS_READ_TOKEN",
+        "freeNeurons": true
+      }
+    },
+    {
+      "id": "cf2",
+      "name": "second Cloudflare account (CF2)",
+      "company": "Cloudflare",
+      "idPrefix": "493985",
+      "lanes": [
+        "workers_ai_cf2"
+      ],
+      "limit": "10,000 neurons a day free (resets 00:00 UTC). No Workers Paid plan on it.",
+      "atLimit": "Cloudflare refuses further calls until 00:00 UTC (the reader sees a 429 or 'daily free allocation' and moves to the next lane). It never bills.",
+      "pays": "Nobody: free plan, it stops instead of billing.",
+      "live": {
+        "accountEnv": "CF2_ACCOUNT_ID",
+        "tokenEnv": "CF2_WORKERS_AI_TOKEN",
+        "freeNeurons": true
+      }
+    },
+    {
+      "id": "gemini",
+      "name": "Google AI Studio free keys",
+      "company": "Google",
+      "lanes": [
+        "gemini_free"
+      ],
+      "limit": "Google counts requests per minute, tokens per minute and requests per day PER PROJECT, not per key (daily quota resets midnight Pacific). The pool holds several keys; keys from one project share one quota. Which project each key belongs to is not recorded in code.",
+      "atLimit": "A 429 cools that key for the plan's cooldown, the reader tries the next key, then the next lane.",
+      "pays": "Nobody: free tier.",
+      "live": null
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter free models",
+      "company": "OpenRouter",
+      "lanes": [
+        "openrouter_free"
+      ],
+      "limit": "Models ending :free, max_price 0, 20 requests a minute; per day 50 until $10 of credit has ever been bought, 1,000 a day after that.",
+      "atLimit": "A 429 moves to the next lane. Any answer that reports a cost, or comes from a model off the plan, is refused (PaidCostError), so it can never bill.",
+      "pays": "Nobody (credit already bought is not spent by :free models).",
+      "live": {
+        "openrouterKey": true
+      }
+    },
+    {
+      "id": "claude_seat",
+      "name": "Claude plan seat (her login, and the West Peek seat for West Peek OS)",
+      "company": "Anthropic",
+      "lanes": [
+        "claude_seat"
+      ],
+      "limit": "The plan's own usage limits; no number is in code.",
+      "atLimit": "The lane is skipped (named stop) and the next lane in the kind's order runs.",
+      "pays": "Her plan (West Peek OS: the West Peek plan).",
+      "live": null
+    },
+    {
+      "id": "claude_api",
+      "name": "Claude API (capped, last lane)",
+      "company": "Anthropic",
+      "lanes": [
+        "claude_api"
+      ],
+      "limit": "Two keys with their own caps, shown from chains.json below. The last lane of every kind, reached only after every plan and free lane failed.",
+      "atLimit": "CLAUDE_API_CAP at the key's stop, then the other key if the scope may use it, else CLAUDE_API_KEY_UNREACHABLE: refused, never a call past the cap.",
+      "pays": "Her API credit ($200 a month) and West Peek's ($100 a month).",
+      "live": null
+    },
+    {
+      "id": "codex",
+      "name": "Codex (her ChatGPT seat)",
+      "company": "OpenAI",
+      "lanes": [
+        "codex_seat"
+      ],
+      "limit": "The ChatGPT plan's own limits; no number is in code. Mac only.",
+      "atLimit": "Skipped, next lane runs.",
+      "pays": "Her ChatGPT plan.",
+      "live": null
+    },
+    {
+      "id": "antigravity",
+      "name": "Antigravity allowance (agy)",
+      "company": "Google",
+      "lanes": [
+        "agy_claude",
+        "agy_gemini"
+      ],
+      "limit": "Two allowance groups: 'Claude and GPT models' and 'Gemini Models'; no number is in code. Mac only.",
+      "atLimit": "Skipped, next lane runs.",
+      "pays": "Her Antigravity plan.",
+      "live": null
+    }
+  ],
+  "secrets": {
+    "CLOUDFLARE_ACCOUNT_ID": "cf_main",
+    "CLOUDFLARE_API_TOKEN": "cf_main",
+    "CLOUDFLARE_EDGE_CACHE_TOKEN": "cf_main",
+    "CLOUDFLARE_WORKERS_AI_TOKEN": "cf_main",
+    "BOSS_JOBS_CLOUDFLARE_API_TOKEN": "cf_main",
+    "BOSS_RUNNER_CLOUDFLARE_API_TOKEN": "cf_main",
+    "SEARCH_LOOP_CF_ACCOUNT_ID": "cf_main",
+    "SEARCH_LOOP_CF_WORKERS_AI_TOKEN": "cf_main",
+    "SEARCH_LOOP_CF_USAGE_TOKEN": "cf_main",
+    "SEARCH_LOOP_CF_ANALYTICS_TOKEN": "cf_main",
+    "CLOUDFLARE_ANALYTICS_READ_TOKEN": "cf_main",
+    "CLOUDFLARE_ZONE_ID": "cf_main",
+    "CF2_ACCOUNT_ID": "cf2",
+    "CF2_WORKERS_AI_TOKEN": "cf2",
+    "GEMINI_API_KEY": "gemini",
+    "SEARCH_LOOP_GEMINI_API_KEY": "gemini",
+    "OPENROUTER_API_KEY": "openrouter",
+    "GOLDEN_OPENROUTER_API_KEY": "openrouter",
+    "PLATFORM_OPENROUTER_API_KEY": "openrouter",
+    "ANTHROPIC_API_KEY": "claude_api",
+    "WP_ANTHROPIC_API_KEY": "claude_api",
+    "CLAUDE_CODE_OAUTH_TOKEN": "claude_seat",
+    "ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN": "claude_seat",
+    "CF_RELEASE_ACCOUNT_ID": "unrecorded",
+    "CF_RELEASE_API_TOKEN": "unrecorded",
+    "CLOUDFLARE_PUBLICATIONS_ACCOUNT_ID": "unrecorded",
+    "CLOUDFLARE_PUBLICATIONS_API_TOKEN": "unrecorded"
+  },
+  "secretNamePattern": "GEMINI|OPENROUTER|ANTHROPIC|CLAUDE|OPENAI|CODEX|CLOUDFLARE|CF2|(^|_)CF_|WORKERS_AI",
+  "processes": [
+    {
+      "id": "search-loop",
+      "name": "Search Loop (question pages on every selling site)",
+      "repo": "search-loop",
+      "plain": "Finds easy searches and writes a page for each, one run per site in that site's own GitHub Actions. Reads kind 4 of chains.json.",
+      "uses": {
+        "chainsKind": "4"
+      },
+      "limit": "Per run the reader stops a lane when it answers 429 or out of allowance. Own sites may use Gemini; friend sites never do. Tier ceilings for the main account are read from search-loop src/tier.mjs, below.",
+      "atLimit": "Every lane out = NO_FREE_MODEL: the search stays queued and no page is written (never a paid fallback).",
+      "code": [
+        {
+          "repo": "search-loop",
+          "paths": [
+            "src/llm.mjs",
+            "src/free-reader.mjs",
+            "src/tier.mjs"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "repo": "search-loop",
+          "file": "src/llm.mjs",
+          "contains": "ENGINE_KIND = '4'"
+        },
+        {
+          "repo": "search-loop",
+          "file": "src/free-reader.mjs",
+          "contains": "bills past 10,000 neurons a day"
+        }
+      ]
+    },
+    {
+      "id": "alex",
+      "name": "Alex (WKYS website advisor, /api/concierge)",
+      "repo": "WKYS",
+      "plain": "The chat advisor on the We Keep You Spry site. One Workers AI call per visitor question, on the account the WKYS Pages project is deployed to.",
+      "uses": {
+        "direct": [
+          {
+            "lane": "workers_ai_main",
+            "account": "cf_main",
+            "model": "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+          }
+        ]
+      },
+      "limit": "At most 3 questions of 500 characters, 220 output tokens, one per-visitor rate limit (CONCIERGE_RATE). No neuron ceiling in code.",
+      "atLimit": "It shares the main account's 10,000 free neurons a day with everything else on that account; past that Cloudflare bills the overage. In code it answers 503 (the page shows its fixed fallback text) only when its free-only switches are not set or its answer fails its own check.",
+      "code": [
+        {
+          "repo": "WKYS",
+          "paths": [
+            "functions/api/concierge.js"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "repo": "WKYS",
+          "file": "functions/api/concierge.js",
+          "contains": "env.AI.run(model"
+        },
+        {
+          "repo": "WKYS",
+          "file": "functions/api/concierge.js",
+          "contains": "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+        },
+        {
+          "repo": "WKYS",
+          "file": "functions/api/concierge.js",
+          "contains": "max_tokens:220"
+        }
+      ]
+    },
+    {
+      "id": "ask-pearl",
+      "name": "Ask Pearl and receipts (Porch & Party admin)",
+      "repo": "p-n-p",
+      "plain": "Turns a typed admin question into a look-up and reads receipts. Workers AI only, by her ruling: no other lane sees a customer's name.",
+      "uses": {
+        "chainsKind": "private_free"
+      },
+      "limit": "The two Workers AI accounts' daily neurons.",
+      "atLimit": "Refused: no fallback to any other company (kind private_free).",
+      "code": [
+        {
+          "repo": "p-n-p",
+          "paths": [
+            "wrangler.toml"
+          ]
+        },
+        {
+          "repo": "boss-os",
+          "paths": [
+            "src/shared/models/chains.json"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "repo": "boss-os",
+          "file": "src/shared/models/chains.json",
+          "contains": "\"private_free\""
+        }
+      ]
+    },
+    {
+      "id": "boss-os-worker",
+      "name": "Boss OS Worker: first read, duties, outreach reads, router",
+      "repo": "boss-os",
+      "plain": "Everything Boss OS itself asks a model while it runs in the cloud: reading each email first, writing duty emails, classifying replies, the router. Kind comes from the job (see the kinds table).",
+      "uses": {
+        "chainsKinds": [
+          "first_read",
+          "1",
+          "2",
+          "3",
+          "4"
+        ]
+      },
+      "limit": "Each lane's own limit; the Claude API lane is capped by claudeApiPool.",
+      "atLimit": "Moves down the kind's order; the Claude API is last; no capable lane = stop and wait.",
+      "code": [
+        {
+          "repo": "boss-os",
+          "paths": [
+            "src/shared/boss/router/planOrder.mjs",
+            "src/worker/boss/router/index.ts",
+            "src/worker/boss/router/backends.ts",
+            "src/worker/boss/router/freeModel.ts",
+            "src/worker/boss/router/openrouter.ts",
+            "src/worker/boss/router/gemini.ts",
+            "src/worker/boss/router/anthropic.ts",
+            "src/worker/boss/router/workersAi.ts",
+            "src/worker/boss/router/modelLedger.ts",
+            "src/worker/boss/router/types.ts",
+            "src/worker/boss/router/deadlines.ts",
+            "src/worker/boss/intake/firstRead.ts",
+            "src/worker/boss/intake/readFiles.ts",
+            "src/worker/boss/duties/author.ts",
+            "src/worker/boss/duties/briefingLadder.ts",
+            "src/worker/boss/outreach/classify.ts",
+            "src/worker/boss/gov/govWrite.ts",
+            "src/worker/boss/approvals/resume.ts",
+            "src/worker/boss/backends/guard.ts",
+            "src/worker/boss/routes/kdp.ts",
+            "src/worker/boss/routes/modelLedger.ts",
+            "src/worker/boss/routes/system.ts",
+            "src/worker/bossMount.ts",
+            "src/worker/ai/providers/workersAiWhisper.ts",
+            "src/shared/models/chains.mjs",
+            "src/shared/boss/repoChange/lane.mjs",
+            "src/shared/boss/duties/repoPrompts.generated.mjs",
+            "src/shared/boss/intake/chromeJob.mjs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "direct-scripts",
+      "name": "Boss OS scripts that call Gemini or OpenRouter directly",
+      "repo": "boss-os",
+      "plain": "Two scripts skip the router and call the free Gemini or OpenRouter endpoint with a pooled key: the KDP draft writer and the ship review. They take from the same free daily allowance as Search Loop's first two lanes.",
+      "uses": {
+        "direct": [
+          {
+            "lane": "gemini_free",
+            "account": "gemini",
+            "model": "gemini (OpenAI-compatible endpoint)"
+          },
+          {
+            "lane": "openrouter_free",
+            "account": "openrouter",
+            "model": "openrouter free models"
+          }
+        ]
+      },
+      "limit": "Gemini: the project's free requests per minute and per day. OpenRouter: 20 requests a minute, and 50 a day (1,000 a day once $10 of credit has ever been bought).",
+      "atLimit": "The call fails with a 429 and the script reports it; nothing falls back to a paid lane.",
+      "code": [
+        {
+          "repo": "boss-os",
+          "paths": [
+            "scripts/ops/kdp-kmp-draft.mjs",
+            "scripts/ops/ship-review.mjs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mac-jobs",
+      "name": "Her Mac jobs and agents (launchd, Simone, Noelle, builders)",
+      "repo": "boss-os",
+      "plain": "Scripts on her Mac that start a Claude, Codex or Antigravity session, or read the plan. The installed jobs that run them are listed under 'Mac jobs' below, read from launchd.",
+      "uses": {
+        "chainsKinds": [
+          "2",
+          "agents",
+          "first_read",
+          "5"
+        ]
+      },
+      "limit": "The seats' own plan limits.",
+      "atLimit": "Skipped by name; the next lane runs; claude_api last and capped.",
+      "code": [
+        {
+          "repo": "boss-os",
+          "paths": [
+            "scripts/lib/codex-search.mjs",
+            "scripts/lib/codex-seat.mjs",
+            "scripts/lib/vault-env.mjs",
+            "scripts/ops/ahrefs-audit-fix.sh",
+            "scripts/ops/ai-visibility.sh",
+            "scripts/ops/archive-audit.mjs",
+            "scripts/ops/boss-mail-tail-run.sh",
+            "scripts/ops/boss-mail-tail.sh",
+            "scripts/ops/free-read.mjs",
+            "scripts/ops/gallery-export.mjs",
+            "scripts/ops/install-agent-launchd.sh",
+            "scripts/ops/kdp-browser.mjs",
+            "scripts/ops/kdp-publish.sh",
+            "scripts/ops/kdp-retitle.mjs",
+            "scripts/ops/kdp-signin.mjs",
+            "scripts/ops/kdp-surface.sh",
+            "scripts/ops/kdp-watch.sh",
+            "scripts/ops/lib/any-model.mjs",
+            "scripts/ops/lib/claude-lock.mjs",
+            "scripts/ops/lib/claude-lock.sh",
+            "scripts/ops/lib/duty-kit.mjs",
+            "scripts/ops/lib/noelle-session-limit.mjs",
+            "scripts/ops/lib/noelle-tasks.mjs",
+            "scripts/ops/lib/one-lane-chain.mjs",
+            "scripts/ops/lib/permission-denials.mjs",
+            "scripts/ops/lib/seat-env.mjs",
+            "scripts/ops/lib/toni-mail.mjs",
+            "scripts/ops/mailbox-sweep.sh",
+            "scripts/ops/model-plan-page.mjs",
+            "scripts/ops/noelle-proof0.sh",
+            "scripts/ops/noelle.sh",
+            "scripts/ops/repo-change.mjs",
+            "scripts/ops/repo-change.sh",
+            "scripts/ops/salvage-pass-worktrees.mjs",
+            "scripts/ops/simone.mjs",
+            "scripts/ops/sr-fix-permissions-probe.mjs",
+            "scripts/sync-agent/backends/codex.mjs"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "west-peek-os",
+      "name": "West Peek OS (jobs, chiefs Wren and Walker, Porter)",
+      "repo": "west-peek-os",
+      "plain": "West Peek's own system keeps its own order file (snapshotted in docs/model-plan). It runs on the West Peek Claude seat first, then its API credit, then free lanes.",
+      "uses": {
+        "wposKinds": "all",
+        "chainsKinds": [
+          "wpos_lp"
+        ]
+      },
+      "limit": "West Peek's API key is capped at $100 a month; the Workers AI binding on its Worker shares its account's 10,000 neurons.",
+      "atLimit": "Moves down its own order; no capable lane = stop and wait.",
+      "code": [
+        {
+          "repo": "west-peek-os",
+          "paths": [
+            "wrangler.toml",
+            "src/shared/ai/modelOrder.json"
+          ]
+        },
+        {
+          "repo": "boss-os",
+          "paths": [
+            "docs/model-plan/west-peek-os-modelOrder.json"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "workers-ai-bindings",
+      "name": "Other sites with a Workers AI binding",
+      "repo": "various",
+      "plain": "Each of these sites calls Workers AI directly on its own account through an [ai] binding; they count against the account's daily neurons exactly like Alex does. The list below is read from each repo's wrangler file.",
+      "uses": {
+        "direct": []
+      },
+      "limit": "The account's 10,000 neurons a day; a monthly cap in code on westpeek.live's networking intent.",
+      "atLimit": "Past the free allowance Cloudflare bills the overage on the main account.",
+      "code": [
+        {
+          "repo": "boss-os",
+          "paths": [
+            "wrangler.toml"
+          ]
+        },
+        {
+          "repo": "p-n-p",
+          "paths": [
+            "wrangler.toml"
+          ]
+        },
+        {
+          "repo": "west-peek-os",
+          "paths": [
+            "wrangler.toml"
+          ]
+        },
+        {
+          "repo": "westpeek-live",
+          "paths": [
+            "wrangler.jsonc"
+          ]
+        },
+        {
+          "repo": "creator-studios",
+          "paths": [
+            "wrangler.jsonc"
+          ]
+        },
+        {
+          "repo": "302-studios",
+          "paths": [
+            "wrangler.jsonc"
+          ]
+        }
+      ]
+    }
+  ],
+  "siblingRepos": [
+    "search-loop",
+    "WKYS",
+    "p-n-p",
+    "west-peek-os",
+    "westpeek-live",
+    "creator-studios",
+    "302-studios",
+    "approvalprep",
+    "cynthia-brown-dds-site",
+    "dailystory",
+    "dianne-place-recovery-services",
+    "dream-wedding-builder",
+    "heygetonmylevel",
+    "hicks-consulting-canonical",
+    "horse-legal-guide-velocity",
+    "keepmyproof",
+    "local-guides-citation-velocity",
+    "local-guides-generator",
+    "peace-be-still",
+    "sprylabs-hpc-site",
+    "taylor-made-milestones",
+    "WPP-llm",
+    "aplayer-mode",
+    "authority-backlink-network",
+    "creator-network",
+    "justbeingmercedes",
+    "mercedes-creator-dashboard",
+    "how-we-know"
+  ],
+  "checksOnly": [
+    {
+      "path": "scripts/ops/ai-keys-check.mjs",
+      "why": "asks each provider whether a key still works (models list); runs no model"
+    },
+    {
+      "path": "scripts/ops/risk-watch.mjs",
+      "why": "reads the OpenRouter credit balance; runs no model"
+    }
+  ]
+}

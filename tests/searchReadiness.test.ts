@@ -726,7 +726,7 @@ describe("known limits and one page counted once (25 Oct 2026)", () => {
     // The exemption is a ruling with a reason, never a flag someone reached for to clear an item:
     // every exempt site is named here AND has to say why, in a sentence long enough to be one.
     const exempt = sites.grid_repos.filter((s: any) => s.clarity === false);
-    expect(exempt.map((s: any) => s.domain).sort()).toEqual(["cynthiabrowndds.com", "howweknowdeep.com", "time-2-read.com", "whisperalmanac.com"]);
+    expect(exempt.map((s: any) => s.domain).sort()).toEqual(["cynthiabrowndds.com", "dentistryguides.com", "hormonesivhair.com", "howweknowdeep.com", "memphisseniorcarehomes.com", "neuroevalguides.com", "theaccidentguides.com", "time-2-read.com", "uscisexam.com", "whisperalmanac.com"]);
     for (const s of exempt) {
       expect(typeof s.clarity_why).toBe("string");
       expect(s.clarity_why.length).toBeGreaterThan(40);

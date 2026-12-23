@@ -101,6 +101,8 @@
   },
   {
    "domain": "uscisexam.com",
+   "clarity": false,
+   "clarity_why": "analytics switched off on the six guide sites on 22 Dec 2026 (local-guides-generator data/clarity_projects.json, enabled false)",
    "repo": "local-guides-generator",
    "category": "side_business",
    "group": "divine_9",
@@ -140,6 +142,8 @@
   },
   {
    "domain": "dentistryguides.com",
+   "clarity": false,
+   "clarity_why": "analytics switched off on the six guide sites on 22 Dec 2026 (local-guides-generator data/clarity_projects.json, enabled false)",
    "known_limits": [
     {
      "item": "a3",
@@ -191,6 +195,8 @@
   },
   {
    "domain": "theaccidentguides.com",
+   "clarity": false,
+   "clarity_why": "analytics switched off on the six guide sites on 22 Dec 2026 (local-guides-generator data/clarity_projects.json, enabled false)",
    "repo": "local-guides-generator",
    "category": "side_business",
    "group": "divine_9",
@@ -230,6 +236,8 @@
   },
   {
    "domain": "neuroevalguides.com",
+   "clarity": false,
+   "clarity_why": "analytics switched off on the six guide sites on 22 Dec 2026 (local-guides-generator data/clarity_projects.json, enabled false)",
    "repo": "local-guides-generator",
    "category": "side_business",
    "group": "divine_9",
@@ -269,6 +277,8 @@
   },
   {
    "domain": "hormonesivhair.com",
+   "clarity": false,
+   "clarity_why": "analytics switched off on the six guide sites on 22 Dec 2026 (local-guides-generator data/clarity_projects.json, enabled false)",
    "repo": "local-guides-generator",
    "category": "side_business",
    "group": "divine_9",
@@ -308,6 +318,8 @@
   },
   {
    "domain": "memphisseniorcarehomes.com",
+   "clarity": false,
+   "clarity_why": "analytics switched off on the six guide sites on 22 Dec 2026 (local-guides-generator data/clarity_projects.json, enabled false)",
    "repo": "local-guides-generator",
    "category": "side_business",
    "group": "divine_9",
