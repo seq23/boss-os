@@ -18,6 +18,16 @@ export const HISTORY_DAYS = 119;
 
 export const emptyState = () => ({ version: 1, lastDay: null, sites: {}, seen: {}, unread: {}, surge: {}, leaving: {}, outageSaid: null });
 
+/** The days a warning about fast-rising views would have been given, for the replay. */
+export function surgeDays(byDate, from, to, t = THRESHOLDS) {
+  const out = [];
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    const rise = risingFast(byDate, addDays(day, -t.lagDays), t);
+    if (rise && (!out.length || daysBetween(out.at(-1).day, day) >= SURGE_QUIET_DAYS)) out.push({ day, ...rise });
+  }
+  return out;
+}
+
 /** What the reader answered, with "had views, now none" and "no longer listed" turned into not read. */
 export function readable(state, series) {
   const out = {};

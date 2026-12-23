@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "../src/shared/boss/searchWatch/rules.mjs";
-import { advance, emptyState } from "../src/shared/boss/searchWatch/run.mjs";
+import { advance, emptyState, surgeDays } from "../src/shared/boss/searchWatch/run.mjs";
 
 /** `[days, views a day]` runs from 1 Jan; a zero day has no row, as Google answers. Invented. */
 const series = (...runs: [number, number][]) => {
@@ -94,5 +94,13 @@ describe("one day of the watch", () => {
     const one = advance(running(40), s, at(41), { pages });
     expect(kinds(one)).toEqual([["pages_leaving", "x", false]]);
     expect(advance(one.state, s, at(42), { pages }).events).toEqual([]);
+  });
+});
+
+describe("the replay's quiet warnings", () => {
+  it("gives one in four weeks, not one a day", () => {
+    const x = series([30, 20], [100, 600]);
+    expect(surgeDays(x, at(30), at(50)).map((r) => r.day)).toEqual([at(32)]);
+    expect(surgeDays(series([200, 100]), at(50), at(190))).toEqual([]);
   });
 });

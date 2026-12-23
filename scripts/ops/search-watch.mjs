@@ -15,7 +15,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { addDays, listedPages, replay, risingFast, THRESHOLDS } from "../../src/shared/boss/searchWatch/rules.mjs";
-import { advance } from "../../src/shared/boss/searchWatch/run.mjs";
+import { advance, surgeDays } from "../../src/shared/boss/searchWatch/run.mjs";
 import { publicName, siteInfo } from "../../src/shared/boss/searchWatch/sites.mjs";
 import { dailyViews, gscToken, listSitemaps, listSites, pacificDay, pagesWithViews, siteName, submitSitemap } from "../../src/shared/boss/searchWatch/gsc.mjs";
 import { classify } from "../../src/shared/boss/searchWatch/cause.mjs";
@@ -71,11 +71,19 @@ if (args.includes("--replay")) {
       ? `${e.day} data problem or shared outage (${e.red} of ${e.of} sites red)`
       : `${e.day} ${e.say ? "SAID " : "noted"} ${e.type} ${e.rule} ${publicName(e.site)} ${Math.round(e.from)} -> ${Math.round(e.to ?? 0)}${e.pause ? " [pause]" : ""}`);
   }
+  // Quiet warnings, judged against the pages each site lists today: Google keeps no history of that.
+  let warned = 0;
+  for (const [site, url] of Object.entries(urls)) {
+    const rises = surgeDays(series[site], addDays(today, -days), today);
+    if (!rises.length || !(listedPages(await listSitemaps(auth.token, url)) >= THRESHOLDS.surge.minListed)) continue;
+    for (const r of rises) console.log(`${r.day} rising fast ${publicName(site)} ${Math.round(r.from)} -> ${Math.round(r.to)} (pages as listed today)`);
+    if (siteInfo(site).tell) warned += rises.length;
+  }
   const said = events.filter((e) => e.say);
   const hers = said.filter((e) => e.type === "outage" || siteInfo(e.site).tell);
   const unread = Object.values(series).filter((s) => !s).length;
   console.log(`OUTPUT ${list.sites.length - unread} properties replayed, ${unread} not read; ${days} days to ${today}`);
-  console.log(`said ${said.length} (${said.filter((e) => e.type !== "recovered").length} falls, ${said.filter((e) => e.type === "recovered").length} recoveries); recorded only ${events.length - said.length}; to her (client and dropped sites left out) ${hers.length} messages; thresholds ${JSON.stringify(THRESHOLDS.red)}`);
+  console.log(`said ${said.length} (${said.filter((e) => e.type !== "recovered").length} falls, ${said.filter((e) => e.type === "recovered").length} recoveries); recorded only ${events.length - said.length}; to her (client and dropped sites left out) ${hers.length} messages and ${warned} quiet warnings; thresholds ${JSON.stringify(THRESHOLDS.red)}`);
   process.exit(0);
 }
 
