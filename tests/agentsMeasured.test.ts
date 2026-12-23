@@ -12,7 +12,7 @@ import {
   DAY_MS, cleanTrace, itemVerdict, owedIn, parseOwes, scoreCell, seatList, seatVerdict, tallyRuns, traceFromLog,
 } from "../src/shared/boss/agents/measured.mjs";
 import { testSets, toScore } from "../scripts/ops/agent-tests/score.mjs";
-import { runTrace } from "../scripts/ops/duty-ran.mjs";
+import { runTrace, runWork } from "../scripts/ops/duty-ran.mjs";
 import MAP from "../src/shared/boss/business-map.json";
 
 const NOW = Date.UTC(2026, 11, 11, 18, 0);
@@ -123,6 +123,12 @@ describe("the trace", () => {
     const f = join(dir, "run.log");
     writeFileSync(f, "STEP fetch\nMADE row:1\n");
     expect(await runTrace(f)).toEqual({ steps: { count: 1, names: ["fetch"] }, outputs: { count: 1, refs: ["row:1"] } });
+  });
+  it("duty-ran reads the work owed from the run's own log, and nothing when there is no log to read", async () => {
+    const f = join(mkdtempSync(join(tmpdir(), "work-")), "run.log");
+    writeFileSync(f, "OWED 49 repairs\n");
+    expect(await runWork(f)).toEqual({ owed_count: 49, wait_until: null, wait_for: null });
+    expect(await runWork("/no/such/log")).toEqual({});
   });
 });
 

@@ -317,6 +317,11 @@ duties.post("/ran", async (c) => {
     ? null
     : Number.isInteger(Number(b.output_count)) && Number(b.output_count) >= 0 ? Number(b.output_count) : null;
   const outputMetric = outputCount === null ? null : text(b?.output_metric, 80);
+  // THE WORK OWED (0433): a value that is not a whole number is not read, never 0.
+  const count = (v: unknown) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : null);
+  const owedCount = b?.owed_count === -1 ? -1 : count(b?.owed_count); // -1 = tried to count and could not
+  const waitUntil = count(b?.wait_until);
+  const waitFor = waitUntil === null ? null : text(b?.wait_for, 120);
   // THE RUN'S TRACE (0408, agents measured): `STEP` and `MADE` lines from its log, cleaned; malformed is null, never trusted.
   const steps = cleanTrace(b?.steps, "names");
   const outputs = cleanTrace(b?.outputs, "refs");
@@ -331,11 +336,11 @@ duties.post("/ran", async (c) => {
   const runId = newId("dr");
   await c.env.DB
     .prepare(
-      `INSERT INTO duty_runs (id, duty_id, local_job, started_at, finished_at, outcome, exit_code, reason, source, created_at, output_count, output_metric, steps, outputs)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `INSERT INTO duty_runs (id, duty_id, local_job, started_at, finished_at, outcome, exit_code, reason, source, created_at, output_count, output_metric, steps, outputs, owed_count, wait_until, wait_for)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     )
     .bind(runId, duty.id, localJob, startedAt, now, outcome, exitCode, reason, source, now, outputCount, outputMetric,
-      steps ? JSON.stringify(steps) : null, outputs ? JSON.stringify(outputs) : null)
+      steps ? JSON.stringify(steps) : null, outputs ? JSON.stringify(outputs) : null, owedCount, waitUntil, waitFor)
     .run();
 
   if (outcome === "ok") {

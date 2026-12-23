@@ -184,6 +184,8 @@ it("moves a checked draft to its proven free model, then returns it to the seat 
     aim: "Verify delivery", evidence: "Verified fixture", coverage: "listed", state: "verified" }], issues: [], proposal: null }, now);
   const moves = await row<{ body: string }>("SELECT body FROM morning_sections WHERE section = 'operations'");
   expect(JSON.parse(moves!.body).lines).toEqual([
+    // The first report Simone stores says how many jobs report the work they owed (agents/supervision.ts).
+    expect.stringMatching(/^Work owed and done: \d+ of \d+ jobs report it; /),
     expect.stringMatching(/Simone moved .* to .* after 5 of 5 measured outputs passed/),
     expect.stringMatching(/moved to a subscription seat because recent checked results no longer support a free route/),
     expect.stringMatching(/^Simone yesterday: /),

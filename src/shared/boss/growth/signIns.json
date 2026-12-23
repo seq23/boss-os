@@ -45,6 +45,11 @@
       "platform": "claude",
       "what": "renewed the Claude plan token the checkers use (claude setup-token), saved to the vault",
       "date": "2026-12-23"
+    },
+    {
+      "platform": "stripe",
+      "what": "302 Studios Stripe dashboard (admin invite accepted; sandbox key made)",
+      "date": "2026-12-23"
     }
   ]
 }
