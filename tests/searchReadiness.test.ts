@@ -15,7 +15,7 @@ import {
   siteSection, loopConfigFor, oneActionOf, actionMatches, searchLanes,
   failureSplit, splitLine, currentBriefs, auditHost, socialCardPage, clarityInBundles, MAX_BUNDLES,
 } from "../src/shared/boss/searchReadiness/audit.mjs";
-import { parseRepoCategories } from "../src/shared/boss/repos/categories.mjs";
+import { categoriesFromMap } from "../src/shared/boss/repos/categories.mjs";
 import { softMax } from "../scripts/lib/soft-limit.mjs";
 import { renderChecklistPage, loadTemplate, standingsSummary, renderStandings } from "../src/shared/boss/searchReadiness/page.mjs";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
@@ -1312,7 +1312,7 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
   });
 
   it("repo categories (personal brain) decide: friends' sites show apart, and reach her email only when they need her", () => {
-    const CATS = parseRepoCategories("## Repo categories\n**Mine**\n- Biz: approvalprep, local-guides-generator\n**Friends & clients**\n- Friends: pal-site-repo (Pal)\n**The system**\n- boss-os\n");
+    const CATS = categoriesFromMap({ rows: [{ repo: "approvalprep", category: "mine" }, { repo: "local-guides-generator", category: "mine" }, { repo: "pal-site-repo", category: "friends" }, { repo: "boss-os", category: "system" }] });
     const mineSite = { domain: "approvalprep.com", repo: "approvalprep", category: "side_business" };
     const friend = { domain: "pal.example", repo: "pal-site-repo", category: "client" };
     const unlisted = { domain: "new.example", repo: "brand-new-repo", category: "side_business" };
@@ -1335,7 +1335,7 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     expect(morningLines(checklist, stop, { categories: CATS }).join(" ")).toMatch(/pal\.example \(the client's written yes\)/);
     expect(morningLines(checklist, results, { categories: CATS })[0]).toContain("all 2 grid repo sites");
     // Categories that cannot be read hide nothing: every site shows as hers, and the page says why.
-    const bad = parseRepoCategories("");
+    const bad = categoriesFromMap(null);
     expect(renderStandings({ sites: results }, checklist, { categories: bad })).toMatch(/could not be read/);
     expect(standingsSummary({ sites: results }, { categories: bad }).sites).toBe(3);
     // A report-only repo's briefs are recorded, never worked (the fixer's permission, unchanged).

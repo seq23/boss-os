@@ -10,7 +10,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { outcomeVerdict, outcomeWindows, redLines, slipLines, weeklyBriefs, pickLastWeekDay, approvalCard, OUTCOME } from "../src/shared/boss/searchReadiness/search-outcomes.mjs";
 import { diagnoseDrop } from "../src/shared/boss/searchReadiness/drop-diagnosis.mjs";
-import { parseRepoCategories } from "../src/shared/boss/repos/categories.mjs";
+import { categoriesFromMap } from "../src/shared/boss/repos/categories.mjs";
 import { renderStandings } from "../src/shared/boss/searchReadiness/page.mjs";
 import { qualitySample, pickSample, similarity } from "../src/shared/boss/searchReadiness/page-quality-sample.mjs";
 import { consolidationQueue, nextFirstSeen } from "../src/shared/boss/searchReadiness/consolidation-queue.mjs";
@@ -291,7 +291,7 @@ describe("where the warning and the diagnosis go", () => {
   const rows = [...steady(w.previous.start, 28, 30, 3), ...steady(w.current.start, 28, 21, 3)];
   const gold = outcomeVerdict({ read: { ok: true, rows }, now, lastWeek: { current: { impressions: 600 }, previous: { impressions: 840 } } });
   const diagnosis = { status: "diagnosed", lines: [{ confidence: "CONFIRMED", text: "The sitemap lists 10 pages, down from 40 a week ago" }], text: ["CONFIRMED: The sitemap lists 10 pages, down from 40 a week ago."] };
-  const categories = parseRepoCategories("## Repo categories\n**Mine**\n- Biz: uscisexam\n**Friends & clients**\n- Friends: horse-legal-guide-velocity, hicks-consulting-canonical\n**The system**\n- boss-os\n");
+  const categories = categoriesFromMap({ rows: [{ repo: "uscisexam", category: "mine" }, { repo: "horse-legal-guide-velocity", category: "friends" }, { repo: "hicks-consulting-canonical", category: "friends" }, { repo: "boss-os", category: "system" }] });
 
   it("her own site: a plain Slipping line with the most likely cause, after the red lines", () => {
     const res = [{ site: siteOf("uscisexam.com"), results: [], outcome: gold, diagnosis }];
