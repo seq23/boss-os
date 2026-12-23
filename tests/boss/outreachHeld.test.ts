@@ -6,7 +6,7 @@ import { screenHold } from "../../src/worker/boss/outreach/brakes";
 // the database pauses. Proven on the real route and the real map.
 describe("the Outreach screen says what is held and by which switch", () => {
   it("shows a business the business map holds as paused, naming the map", async () => {
-    const { body } = await apiJson("/api/boss/outreach");
+    const { body } = await apiJson("/api/outreach");
     const t2r = (body.data ?? body).businesses.find((b: any) => b.key === "time2read");
     expect(t2r.paused).toBe(true);
     expect(t2r.pause_reason).toContain("Held by the business map:");
