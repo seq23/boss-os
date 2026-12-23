@@ -22,6 +22,7 @@ const reportShape = z.object({
     coverage: z.enum(["listed", "unlisted", "not_running", "paused", "unknown"]),
     state: z.enum(["verified", "nothing_due", "missing", "unknown", "no_proof"]),
     work: z.object({ owed: z.number().int().nonnegative(), done: z.number().int().nonnegative() }).strict().optional(),
+    ran: z.boolean().optional(),
   }).strict()).min(1).max(2000),
   issues: z.array(text(600)).max(2000),
   proposal: text(500).nullable(),

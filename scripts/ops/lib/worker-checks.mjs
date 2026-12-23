@@ -115,7 +115,7 @@ function check(job, schedule, id, evidence, launchd) {
   // jobs were a "couldn't check" warning every morning). A run that failed is still said.
   if (job.source?.count === "unavailable" || job.handled?.count === "unavailable") {
     if (receipt?.source > 0 && !receipt.handled) return { state: "missing", evidence: `${day}: runs were recorded, but none finished successfully.` };
-    if (receipt?.handled > 0 || (trigger.launchd ?? []).some(onDay)) return { state: "no_proof", evidence: `${day}: it ran; what it handled isn't counted yet.` };
+    if (receipt?.handled > 0 || (trigger.launchd ?? []).some(onDay)) return { state: "no_proof", ran: true, evidence: `${day}: it ran; what it handled isn't counted yet.` };
     if (due === false) return { state: "nothing_due", evidence: `${day}: no run was scheduled.` };
     if (due && evidence.workflows && isContainerEvent(trigger.event)) return { state: "missing", evidence: `${day}: a cloud run was due and none was started.` };
     if (!evidence.runs || !evidence.workflows) return { state: "unknown", evidence: `${day}: couldn't read the run ledgers.` };

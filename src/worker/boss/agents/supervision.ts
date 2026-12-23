@@ -13,13 +13,14 @@ import { clearAlarm, raiseAlarm } from "../alarms/kendra";
 import type { Env } from "../env";
 import { operatingStopped } from "../lib/operatingStop";
 import { dayIdInZone } from "../../../shared/boss/timezone";
+import { newId } from "../lib/id";
 
 type Row = { id: string; name: string; system?: string; business?: string; brand?: string; slots?: string[]; paused?: unknown; retired?: unknown; trigger?: { duty?: string; repo?: string } };
-export type CheckRow = { id: string; coverage: string; state: string; evidence: string; work?: { owed: number; done: number } };
+export type CheckRow = { id: string; coverage: string; state: string; evidence: string; ran?: boolean; work?: { owed: number; done: number } };
 interface DutyRow {
   id: string; name: string; suspended: number; removed_at: number | null; created_at: number | string | null; reports: number;
   finished_at: number | null; outcome: string | null; reason: string | null; output_count: number | null;
-  owed_count: number | null; wait_until: number | null; wait_for: string | null;
+  owed_count: number | null; wait_until: number | null; wait_for: string | null; down_since: number | null;
 }
 
 export const OWED_PREFIX = "output:owed:";
@@ -27,7 +28,9 @@ export const SIMONE_ALARM_KEY = "output:simone-daily-check";
 
 const DUTIES = `SELECT d.id, d.name, d.suspended, d.removed_at, d.created_at,
     EXISTS(SELECT 1 FROM duty_runs x WHERE x.duty_id = d.id AND x.owed_count IS NOT NULL) AS reports,
-    r.finished_at, r.outcome, r.reason, r.output_count, r.owed_count, r.wait_until, r.wait_for
+    r.finished_at, r.outcome, r.reason, r.output_count, r.owed_count, r.wait_until, r.wait_for,
+    (SELECT MIN(y.finished_at) FROM duty_runs y WHERE y.duty_id = d.id AND y.finished_at >
+      COALESCE((SELECT MAX(z.finished_at) FROM duty_runs z WHERE z.duty_id = d.id AND z.outcome = 'ok'), 0)) AS down_since
   FROM standing_duties d LEFT JOIN duty_runs r ON r.id =
     (SELECT id FROM duty_runs WHERE duty_id = d.id ORDER BY finished_at DESC, id DESC LIMIT 1)`;
 
@@ -52,7 +55,12 @@ function fromCheck(check: CheckRow | undefined, now: number): Outcome | null {
 /** Every supervised job with its outcome. Pure over what was read. */
 export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number): Item[] {
   const byDuty = new Map(duties.map((d) => [d.id, d]));
-  const jobs = (schedule as unknown as { workerJobs?: Record<string, { schedule?: string }> }).workerJobs ?? {};
+  type WorkerJob = { schedule?: string; kind?: string; source?: { count?: string }; handled?: { count?: string } };
+  const jobs = (schedule as unknown as { workerJobs?: Record<string, WorkerJob> }).workerJobs ?? {};
+  // Worker jobs whose items are counted each day: they report their work even on a day with nothing to read.
+  const counted_ = new Set(Object.entries(jobs).filter(([, job]) => job.kind !== "plumbing"
+    && !["unavailable", "existing"].includes(job.source?.count ?? "") && job.handled?.count !== "unavailable")
+    .map(([id, job]) => job.schedule ?? id));
   const byRow = new Map(checks.filter((c) => c.id.startsWith("worker-check:")).map((c) => {
     const job = c.id.slice("worker-check:".length);
     return [jobs[job]?.schedule ?? job, c] as const;
@@ -65,21 +73,23 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number): I
     const duty = row.trigger?.duty ? byDuty.get(row.trigger.duty) : undefined;
     const run: WorkRun | null = duty?.finished_at ? {
       at: duty.finished_at, outcome: duty.outcome ?? "failed", reason: duty.reason, done: duty.output_count,
-      owed: duty.owed_count, waitUntil: duty.wait_until, waitFor: duty.wait_for,
+      owed: duty.owed_count, waitUntil: duty.wait_until, waitFor: duty.wait_for, downSince: duty.down_since,
     } : null;
     const off = isPausedRow(row) || Boolean(duty && (duty.suspended || duty.removed_at));
     const created = duty?.created_at;
     const since = typeof created === "number" ? created : created ? Date.parse(created) || null : null;
     let outcome = outcomeOf({ off, run, reports: Boolean(duty?.reports), quiet: maxQuietMs(row.slots), since, now });
-    const counted = off ? null : fromCheck(byRow.get(row.id), now);
+    const check = byRow.get(row.id);
+    const counted = off ? null : fromCheck(check, now);
     if (counted && RANK[counted.state] > RANK[outcome.state]) outcome = counted;
     const other = row.trigger?.repo && row.trigger.repo !== "boss-os";
-    return { id: row.id, name: row.name, duty: row.trigger?.duty, group: other ? "repos" as const : "jobs" as const, ...outcome };
+    const okAt = check?.state === "verified" || check?.ran ? now : run?.outcome === "ok" ? run.at : null;
+    return { id: row.id, name: row.name, duty: row.trigger?.duty, group: other ? "repos" as const : "jobs" as const,
+      reports: Boolean(duty?.reports) || counted_.has(row.id), okAt, ...outcome };
   });
 }
 
 const alarmKey = (cause: string) => `${OWED_PREFIX}${cause.replace(/[^A-Za-z0-9_.#:@ -]/g, "-")}`.slice(0, 200);
-const PROVEN = new Set(["done", "nothing_owed", "off", "waiting"]);
 
 /**
  * `lines` is the whole list (Updates); `note` is what the morning email says: a problem the day it reaches her, a count
@@ -88,7 +98,27 @@ const PROVEN = new Set(["done", "nothing_owed", "off", "waiting"]);
  */
 export interface Supervision { lines: string[]; note: string[]; coverage: string; items: Item[]; replaces: string[] }
 
-/** Work the list: open or keep one alarm per cause, escalate after a working day, close only what is proven. */
+/**
+ * May this job leave the line it was on? Proven, switched off or holding a restart time: yes. A job that has never
+ * reported work owed cannot prove it, so a good run since it was listed lets it go (never called fixed).
+ */
+const leaves = (j: Item, listed: number) => j.state === "done" || j.state === "nothing_owed" || j.state === "off"
+  || (j.state === "waiting" && j.code !== "PLAN_ROOM")
+  || (j.state === "unproven" && !j.reports && (j.okAt ?? 0) > listed);
+
+/** The line is closed: the repair it queued and nobody started is no longer work, so it is not left beside a new one. */
+async function cancelRepair(env: Env, key: string, now: number): Promise<void> {
+  const task = await env.DB.prepare(`SELECT task_id FROM system_alarms WHERE alarm_key = ?`).bind(key).first<{ task_id: string | null }>();
+  if (!task?.task_id) return;
+  const gone = await env.DB.prepare(`UPDATE tasks SET status = 'cancelled', finished_at = ?, error = ? WHERE id = ? AND status = 'queued'`)
+    .bind(now, "Cancelled: its line on Simone's list closed before the repair started.", task.task_id).run();
+  if (gone.meta.changes) {
+    await env.DB.prepare(`INSERT INTO task_events (id, task_id, ts, event, detail) VALUES (?,?,?,'cancelled',?)`)
+      .bind(newId("tev"), task.task_id, now, JSON.stringify({ reason: "supervision line closed", alarm_key: key })).run();
+  }
+}
+
+/** Work the list: open or keep one alarm per cause, escalate after a working day, close only what may leave. */
 export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now()): Promise<Supervision> {
   const { results: duties } = await env.DB.prepare(DUTIES).all<DutyRow>();
   const items = judgeJobs(duties, checks, now);
@@ -117,27 +147,35 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
   for (const key of new Set([...causes.keys(), ...before.keys()])) {
     const now_ = causes.get(key);
     const was = before.get(key);
-    // A job that was on this line and now says nothing stays on it: going quiet is not being fixed.
-    const quiet = idsOn(was?.subject_id).filter((id) => byId.get(id)!.state === "unproven");
-    const members = [...new Set([...(now_?.jobs ?? []), ...quiet])];
+    // A job that was on this line and may not leave it stays: going quiet is not being fixed.
+    const held = idsOn(was?.subject_id).filter((id) => !PROBLEM.has(byId.get(id)!.state) && !leaves(byId.get(id)!, known.get(id)!.first));
+    const members = [...new Set([...(now_?.jobs ?? []), ...held])];
     if (!members.length) {
-      await clearAlarm(env, key, "No job is left on it: proven, off, waiting with a restart time, or listed under another cause.", now);
-      const done = idsOn(was?.subject_id).map((id) => byId.get(id)!).filter((j) => j.state === "done" || j.state === "nothing_owed");
+      const left = idsOn(was?.subject_id).map((id) => byId.get(id)!);
+      const done = left.filter((j) => j.state === "done" || j.state === "nothing_owed");
+      const again = left.filter((j) => j.state === "unproven");
+      await clearAlarm(env, key, again.length ? "It ran again; work owed not counted."
+        : "No job is left on it: proven, off, waiting with a restart time, or listed under another cause.", now);
+      await cancelRepair(env, key, now);
       if (was?.hers && done.length) fixed.push(`FIXED: ${namesOf(done)}.`);
+      if (was?.hers && again.length) fixed.push(`RAN AGAIN, work owed not counted: ${namesOf(again)}.`);
       continue;
     }
     const first = Math.min(was?.first_at ?? now, ...members.map((id) => known.get(id)?.first ?? now));
     const hers = pastOneWorkingDay(first, now);
-    const more = quiet.length ? ` ${quiet.length} more on this line ${quiet.length === 1 ? "is" : "are"} not proven fixed.` : "";
+    const more = held.length ? ` ${held.length} more on this line ${held.length === 1 ? "is" : "are"} not proven fixed.` : "";
     const text = now_ ? `${now_.text}${more}` : unprovenLine(members.map((id) => byId.get(id)!));
-    const repair = !members.every((id) => taken.has(byId.get(id)!.duty ?? ""));
+    // No repair for a wait: there is nothing in the code to change while the plans are out of room.
+    const repair = key !== alarmKey("jobs:PLAN_ROOM") && key !== alarmKey("repos:PLAN_ROOM")
+      && !members.every((id) => taken.has(byId.get(id)!.duty ?? ""));
     await raiseAlarm(env, { key, kind: "output_floor", text, hers, repair, first_at: first, subject_id: members.join(","), owner: now_?.owner }, now);
     lines.push({ text, hers, told: Boolean(was?.hers) || members.every((id) => known.get(id)?.told) });
   }
   const news = lines.filter((l) => l.hers && !l.told).map((l) => l.text);
   const stillOpen = lines.filter((l) => l.hers && l.told).length + Math.max(0, news.length - 3);
   const live = items.filter((i) => i.state !== "off");
-  const covered = live.filter((i) => i.state !== "unproven").length;
+  const reporting = live.filter((i) => i.reports && i.state !== "unproven").length;
+  const unproven = live.filter((i) => i.state === "unproven").length;
   const notFine = live.filter((i) => PROBLEM.has(i.state)).length;
   const filed = new Set([...causes.values()].flatMap((c) => c.jobs));
   const jobs = (schedule as unknown as { workerJobs?: Record<string, { schedule?: string }> }).workerJobs ?? {};
@@ -150,7 +188,7 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     replaces,
     lines: lines.sort((a, b) => Number(b.hers) - Number(a.hers)).map((l) => l.text),
     note: [...news.slice(0, 3), ...(stillOpen ? [`${stillOpen} more open ${stillOpen === 1 ? "problem is" : "problems are"} on Today, with who has each.`] : []), ...fixed],
-    coverage: `Work owed and done: ${covered} of ${live.length} jobs report it; ${live.length - covered} are unproven and ${notFine} are not working.`,
+    coverage: `Work owed and done: ${reporting} of ${live.length} jobs report it; ${unproven} are unproven and ${notFine} are not working.`,
   };
 }
 

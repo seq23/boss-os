@@ -2,10 +2,11 @@ export type OwedState = "off" | "nothing_owed" | "done" | "waiting" | "stopped" 
 export type Group = "jobs" | "repos";
 export interface WorkRun {
   at: number; outcome: string; reason: string | null; done: number | null; owed: number | null;
-  waitUntil: number | null; waitFor: string | null;
+  waitUntil: number | null; waitFor: string | null; downSince?: number | null;
 }
-export interface Outcome { state: OwedState; code?: string; proof: string }
-export interface Item extends Outcome { id: string; name: string; group: Group; duty?: string }
+export interface Outcome { state: OwedState; code?: string; proof: string; since?: number }
+export interface Item extends Outcome { id: string; name: string; group: Group; duty?: string; reports?: boolean; okAt?: number | null }
+export declare function outOfPlanRoom(code: unknown, line: unknown): boolean;
 export declare function namesOf(jobs: { name: string }[]): string;
 export declare function unprovenLine(jobs: Item[]): string;
 export declare const OWNER: Readonly<{ jobs: "emp_continuity"; repos: "emp_repo" }>;

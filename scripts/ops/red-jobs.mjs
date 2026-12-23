@@ -31,14 +31,14 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
 import { BUSINESS_MAP, isPausedBusiness, isPausedRow } from "../../src/shared/boss/businessMap.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
-import { IDLE_STOPS } from "../../src/shared/boss/supervision/owed.mjs";
+import { IDLE_STOPS, outOfPlanRoom } from "../../src/shared/boss/supervision/owed.mjs";
 import { readPausedList } from "./lib/schedule.mjs";
 import { scrub } from "./lib/scrub.mjs";
 
 export { scrub };
 
 /** Stops that mean "nothing was waiting", said by the job itself. Not a fault: counted, not listed. */
-export { IDLE_STOPS };
+export { IDLE_STOPS, outOfPlanRoom };
 export const MAX_LISTED = 15;
 const TAIL_BYTES = 16 * 1024;
 const LINE_MAX = 220;
@@ -120,9 +120,6 @@ export function classify({ label, status, logs }, name = nameOf(label)) {
     text: `${name} failed on its last run without saying why; Kendra reads its log.` };
 }
 
-/** A stop that says the AI plans had no room, by its code or its own words. A pause or a suspended account is neither. Pure. */
-const PLAN_ROOM = /\b(?:usage limit|out of usage|plan 7-day use|(?:CLAUDE|CODEX|AGY)_LIMIT\b|WAIT_FOR_CODEX_RESET|AI_USAGE_EXHAUSTED|NO_SEAT_AVAILABLE)/i;
-export const outOfPlanRoom = (code, line) => PLAN_ROOM.test(`${code ?? ""} ${line ?? ""}`);
 
 /** The section's lines: broken first, then stopped, then one line counting the idle pollers. Pure. */
 export function sectionLines(jobs) {

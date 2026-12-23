@@ -889,9 +889,10 @@ Approved 22 Dec 2026 as part of the security fixes. Code: `src/shared/boss/simon
 Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.
 
 1. Exit 0 and an output floor of 0 never count as fine. A run says what was owed (`OWED <n> <metric>`, or `OWED unknown <metric>` when the count could not be read) and what it did (`OUTPUT <n> <metric>`). Work held for later prints `WAITING until <ISO time> for <what restarts it>`; past that time it is stopped.
-2. A job that does not report owed and done is unproven, and is counted on her list until it does.
-3. Each thing not working is one line with one owner: Kendra for jobs, Danielle for sites and repos. It is not sent again while it stays open, and it closes only when a later run proves the work. A job that stopped and then runs without saying what was owed reads NOT PROVEN FIXED.
-4. After one working day it is on her Today screen as NOT WORKING, with what, the proof and who has it.
-5. A job she paused, retired or switched off is never nagged about.
-6. Kendra's tick goes red when Simone's daily run has stored no report by 11:00 Central. It does not depend on Simone.
+2. A job that does not report owed and done is unproven, and is counted on her list until it does. A job the Worker counts itself reports.
+3. Each thing not working is one line with one owner: Kendra for jobs, Danielle for sites and repos. It is not sent again while it stays open. A job that reports its work leaves only when a later run proves it; one that stopped and then runs without saying what was owed reads COULDN'T CHECK or NOT PROVEN FIXED. A job that has never reported work owed cannot prove it: a good run since it was listed closes its line as ran again, work owed not counted, never as fixed, and it stays counted as unproven. A line that closes cancels the repair it queued if nobody had started it.
+4. Out of AI plan room is a wait, not a fault, as on Kendra's What's broken, and asks for no repair. Once the job has had no good run for longer than its slots allow, the line reads STILL WAITING, with the date of the first miss.
+5. From the next working day's check (Central dates) a line is on her Today screen, with what, the proof and who has it.
+6. A job she paused, retired or switched off is never nagged about.
+7. Kendra's tick goes red when Simone's daily run has stored no report by 11:00 Central. It does not depend on Simone.
 

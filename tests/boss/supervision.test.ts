@@ -11,6 +11,8 @@ import { storeOperatingReport } from "../../src/worker/boss/agents/simoneOperati
 import { clearAlarm, ORPHAN_FLOOR_ALARMS, raiseAlarm } from "../../src/worker/boss/alarms/kendra";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
 import { apiJson, row } from "./helpers";
+import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
+import { sha256Hex } from "../../src/worker/boss/lib/id";
 
 type Listed = { id: string; name: string; system?: string; business?: string; brand?: string; trigger?: { duty?: string; repo?: string }; paused?: unknown; retired?: unknown };
 const rows = schedule.rows as unknown as Listed[];
@@ -19,7 +21,8 @@ const rows = schedule.rows as unknown as Listed[];
 async function aDuty() {
   const { results } = await env.DB.prepare("SELECT id FROM standing_duties WHERE suspended = 0 AND removed_at IS NULL").all<{ id: string }>();
   const ids = new Set(results.map((r) => r.id));
-  const found = judged([]).find((item) => item.state !== "off" && item.group === "jobs"
+  // Not a job the Worker counts itself: this one reports work owed only when a run of it does.
+  const found = judged([]).find((item) => item.state !== "off" && item.group === "jobs" && !item.reports
     && ids.has(rows.find((r) => r.id === item.id)?.trigger?.duty ?? ""));
   if (!found) throw new Error("no live duty row to test with");
   return { id: rows.find((r) => r.id === found.id)!.trigger!.duty!, row: found.id };
@@ -118,7 +121,7 @@ describe("the outcome rule", () => {
 
   it("a duty the Schedule does not list is judged, and one that says nothing is unproven, not fine", async () => {
     const unlisted = { id: "duty_fixture_unlisted", name: "Fixture unlisted job", suspended: 0, removed_at: null, created_at: null,
-      reports: 0, finished_at: Date.now(), outcome: "ok", reason: null, output_count: 0, owed_count: null, wait_until: null, wait_for: null };
+      reports: 0, finished_at: Date.now(), outcome: "ok", reason: null, output_count: 0, owed_count: null, wait_until: null, wait_for: null, down_since: null };
     expect(judged([unlisted]).find((i) => i.id === unlisted.id)).toMatchObject({ state: "unproven", name: "Fixture unlisted job" });
     expect(judged([{ ...unlisted, reports: 1, owed_count: 3, output_count: 1 }]).find((i) => i.id === unlisted.id))
       .toMatchObject({ state: "stopped", code: "WORK_LEFT" });
@@ -166,6 +169,12 @@ describe("the outcome rule", () => {
     expect(pastOneWorkingDay(friday, friday + 3 * 24 * 3_600_000)).toBe(true);
   });
 
+  it("one working day is the next working day's check, not two", () => {
+    const found = Date.UTC(2027, 0, 5, 12, 5); // Tuesday 06:05 Central
+    expect(pastOneWorkingDay(found, Date.UTC(2027, 0, 6, 5, 0))).toBe(false); // Tuesday 23:00 Central
+    expect(pastOneWorkingDay(found, Date.UTC(2027, 0, 6, 12, 3))).toBe(true); // Wednesday's check, two minutes short of 24 hours
+  });
+
   it("goes red without Simone when her daily run stored nothing today", async () => {
     const now = Date.now();
     const today = dayIdInZone(now);
@@ -196,29 +205,116 @@ describe("the outcome rule", () => {
     await ran(duty.id, "OWED 49 repairs");
     await lastRunAt(t0);
     await superviseJobs(env, [], t0);
+    const taskStatus = (id: string) => row<{ status: string }>("SELECT status FROM tasks WHERE id = ?", id);
+    const firstRepair = (await open())[0]!.task_id!;
     await ran(duty.id, "", stop);
     await lastRunAt(t0 + 20 * hour);
     const moved = await superviseJobs(env, [], t0 + 25 * hour);
     expect(moved.lines).toHaveLength(1);
     expect(moved.note).toEqual(moved.lines); // a working day old, counted from the first line
     expect(await open()).toMatchObject([{ hers: 1, subject_id: duty.row, task_id: expect.any(String) }]);
+    // One fault, one repair: the old line's repair had not started, so it is not left beside the new one.
+    expect(await taskStatus(firstRepair)).toEqual({ status: "cancelled" });
+    expect(await row("SELECT event FROM task_events WHERE task_id = ? AND event = 'cancelled'", firstRepair)).toEqual({ event: "cancelled" });
+    const started = (await open())[0]!.task_id!;
+    await env.DB.prepare("UPDATE tasks SET status = 'running' WHERE id = ?").bind(started).run();
 
     await ran(duty.id, "OWED 49 repairs");
     await lastRunAt(t0 + 26 * hour);
     const back = await superviseJobs(env, [], t0 + 26 * hour);
     expect(back.note).toEqual(["1 more open problem is on Today, with who has each."]);
     expect(await open()).toMatchObject([{ hers: 1, subject_id: duty.row }]);
+    expect(await taskStatus(started)).toEqual({ status: "running" });
   });
 
-  it("a stopped job that then runs saying nothing about the work stays open as not proven", async () => {
+  it("a job that has never reported work owed leaves after a later good run, and is never called fixed", async () => {
+    const duty = await aDuty();
+    const monday = Date.UTC(2027, 0, 4, 14);
+    const hour = 3_600_000;
+    await ran(duty.id, "", stop);
+    await lastRunAt(monday);
+    await superviseJobs(env, [], monday);
+    await superviseJobs(env, [], monday + 25 * hour);
+    const task = (await open())[0]!.task_id!;
+    expect(await open()).toMatchObject([{ hers: 1, subject_id: duty.row }]);
+
+    await ran(duty.id, "");
+    await lastRunAt(monday + 26 * hour);
+    const again = await superviseJobs(env, [], monday + 26 * hour);
+    expect(again.note).toEqual([expect.stringMatching(/^RAN AGAIN, work owed not counted: .+\.$/)]);
+    expect(await open()).toEqual([]);
+    expect(await row("SELECT status FROM tasks WHERE id = ?", task)).toEqual({ status: "cancelled" });
+    // Still not proven: it is back in the count, not called done.
+    expect(again.items.find((i) => i.id === duty.row)).toMatchObject({ state: "unproven" });
+  });
+
+  it("a good run from before a job was listed does not release it", async () => {
+    const duty = await aDuty();
+    await ran(duty.id, "");
+    await lastRunAt(Date.now() - 60_000);
+    await raiseAlarm(env, { key: `output:owed:jobs:${duty.row}`, kind: "output_floor", text: "NOT WORKING: fixture.", subject_id: duty.row });
+    await superviseJobs(env, []);
+    expect(await open()).toMatchObject([{ subject_id: duty.row, text: expect.stringMatching(/^NOT PROVEN FIXED: /) }]);
+  });
+
+  it("a job the Worker counts stays not proven until a count proves it", async () => {
+    const [job, spec] = Object.entries((schedule as unknown as { workerJobs: Record<string, { schedule?: string }> }).workerJobs)
+      .find(([name, s]) => judged([]).some((i) => i.id === (s.schedule ?? name) && i.state !== "off" && i.reports))!;
+    const check = { id: `worker-check:${job}`, coverage: "listed", state: "missing", evidence: "2027-01-04: handled 1 of 5 source items.", work: { owed: 5, done: 1 } };
+    await superviseJobs(env, [check]);
+    await superviseJobs(env, [{ id: check.id, coverage: "listed", state: "no_proof", ran: true, evidence: "it ran" }]);
+    expect(await open()).toMatchObject([{ subject_id: spec.schedule ?? job,
+      text: expect.stringMatching(/^NOT PROVEN FIXED: .+\. It stopped before, and nothing since says how much work was owed\. Kendra has it\.$/) }]);
+  });
+
+  it("a job with no count that ran again, read through the report route, leaves the list", async () => {
+    const jobs = (schedule as unknown as { workerJobs: Record<string, { schedule?: string; source?: { count?: string }; handled?: { count?: string } }> }).workerJobs;
+    const [job, spec] = Object.entries(jobs).find(([name, s]) => (s.source?.count === "unavailable" || s.handled?.count === "unavailable")
+      && judged([]).some((i) => i.id === (s.schedule ?? name) && i.state !== "off" && !i.reports))!;
+    const token = "olt_" + "b".repeat(64);
+    await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, ?)")
+      .bind(TOKEN_KEY, await sha256Hex(token), Date.now()).run();
+    await env.DB.prepare("DELETE FROM settings WHERE key = 'simone_operations'").run();
+    const report = (over: Record<string, unknown>) => apiJson("/api/simone/operations/report", { method: "POST",
+      headers: { authorization: `Bearer ${token}` }, body: { day: dayIdInZone(Date.now()), issues: [], proposal: null,
+        rows: [{ id: `worker-check:${job}`, name: "Fixture", kind: "schedule", aim: "a", coverage: "listed", evidence: "e", ...over }] } });
+    expect((await report({ state: "missing" })).status).toBe(200);
+    const listed = await open();
+    expect(listed).toMatchObject([{ subject_id: spec.schedule ?? job }]);
+    // Nothing said it ran: it stays.
+    await report({ state: "no_proof" });
+    expect(await open()).toHaveLength(1);
+    expect((await report({ state: "no_proof", ran: true, evidence: "it ran" })).status).toBe(200);
+    expect(await open()).toEqual([]);
+  });
+
+  it("out of AI plan room is a wait with no repair, until the job has had no good run for longer than its slots allow", async () => {
+    const duty = await aDuty();
+    const quiet = maxQuietMs((rows.find((r) => r.id === duty.row) as { slots?: string[] }).slots) ?? 36 * 3_600_000;
+    const t0 = Date.UTC(2027, 0, 4, 14);
+    const hour = 3_600_000;
+    const full = { outcome: "failed", reason: "NAMED STOP [AI_USAGE_EXHAUSTED] invented" };
+    await ran(duty.id, "", full);
+    await lastRunAt(t0);
+    const early = await superviseJobs(env, [], t0 + hour);
+    expect(early.items.find((i) => i.id === duty.row)).toMatchObject({ state: "waiting", code: "PLAN_ROOM" });
+    expect(await alarms()).toEqual([]);
+
+    await ran(duty.id, "", full);
+    await lastRunAt(t0 + quiet);
+    const late = await superviseJobs(env, [], t0 + quiet + hour);
+    expect(late.lines).toEqual([expect.stringMatching(/^STILL WAITING: .+\. It is waiting for AI plan room; no good run since Jan 4\. Kendra has it\.$/)]);
+    expect(await open()).toMatchObject([{ task_id: null }]);
+  });
+
+  it("a stopped job that then waits for plan room stays on its line", async () => {
     const duty = await aDuty();
     await ran(duty.id, "", stop);
     await lastRunAt(Date.now() - 60_000);
     await superviseJobs(env, []);
-    await ran(duty.id, "");
+    await ran(duty.id, "", { outcome: "failed", reason: "NAMED STOP [AI_USAGE_EXHAUSTED] invented" });
     await superviseJobs(env, []);
-    expect(await open()).toMatchObject([{ subject_id: duty.row,
-      text: expect.stringMatching(/^NOT PROVEN FIXED: .+\. It stopped before, and nothing since says how much work was owed\. Kendra has it\.$/) }]);
+    expect(await open()).toMatchObject([{ subject_id: duty.row, text: expect.stringMatching(/^NOT PROVEN FIXED: /) }]);
   });
 
   it("a job she switches off after it reached her is not reported as fixed", async () => {

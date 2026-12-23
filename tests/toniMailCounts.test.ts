@@ -85,4 +85,12 @@ describe("a log's date proves only the day it names (21 Dec 2026)", () => {
     expect(read(["2026-12-20"])).toMatchObject({ state: "verified" });
     expect(read(["2026-12-21"])).toMatchObject({ state: "no_proof" });
   });
+
+  it("a job with no count says when it did run, so Simone can tell that from no record at all", () => {
+    const uncounted = { rows: plumbing.rows, workerJobs: { sync: { owner: "Kendra", kind: "reads-meaning", source: { count: "unavailable" }, handled: { count: "unavailable" } } } };
+    const at = (wrote: string[]) => (workerChecks(uncounted as any, { duties: [], workerEvidence: { day: "2026-12-20", runs: {}, workflows: {}, worker: {} } } as any,
+      { disabled: new Set(), activity: { "com.seq.sync": new Set(wrote) } } as any) as any[])[0];
+    expect(at(["2026-12-20"])).toMatchObject({ state: "no_proof", ran: true });
+    expect(at([]).ran).toBeUndefined();
+  });
 });

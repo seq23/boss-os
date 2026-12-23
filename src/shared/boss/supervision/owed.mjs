@@ -6,12 +6,16 @@
  * `OWED <n> <metric>`, and, when work is held for later, `WAITING until <ISO time> for <what restarts it>`.
  * Exit 0 and an output floor of 0 say nothing about either, so neither counts as fine.
  */
+import { CENTRAL, dayOf } from "../schedule/clock.mjs";
 
 /** Named stops that say the queue was read and empty. red-jobs reads the same list. */
 export const IDLE_STOPS = Object.freeze(["NOTHING_CLAIMABLE", "NOTHING_WAITING", "NO_HUNT_QUEUED",  // the on-demand buyer hunt polls too (seen 4 Dec 2026)
   "NO_LIVE_SITES"]);  // Search for Agents is off for every site: the money guard's doing (11 Dec 2026), not a job that broke
 /** `owed_count` of a run that tried to count the work owed and could not. Never stored as 0. */
 export const OWED_UNREAD = -1;
+/** A stop that says the AI plans had no room, by its code or its own words. A pause or a suspended account is neither. Pure. */
+const PLAN_ROOM = /\b(?:usage limit|out of usage|plan 7-day use|(?:CLAUDE|CODEX|AGY)_LIMIT\b|WAIT_FOR_CODEX_RESET|AI_USAGE_EXHAUSTED|NO_SEAT_AVAILABLE)/i;
+export const outOfPlanRoom = (code, line) => PLAN_ROOM.test(`${code ?? ""} ${line ?? ""}`);
 export const OWNER = Object.freeze({ jobs: "emp_continuity", repos: "emp_repo" });
 export const OWNER_NAME = Object.freeze({ emp_continuity: "Kendra", emp_repo: "Danielle" });
 
@@ -51,6 +55,7 @@ export function maxQuietMs(slots) {
 }
 
 const stop = (code, proof) => ({ state: "stopped", code, proof });
+const shortDay = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: CENTRAL });
 
 /**
  * One job's outcome. `run` is its latest recorded run (or null), `reports` says whether this job has ever been seen
@@ -67,6 +72,12 @@ export function outcomeOf({ off, run, reports, quiet, since, now }) {
   const named = /NAMED (?:STOP|WAIT) \[([A-Z0-9_]{1,50})\]/.exec(run.reason ?? "")?.[1];
   if (named === "PAUSED_BY_OWNER") return { state: "off", proof: "Off by your choice." };
   if (named && IDLE_STOPS.includes(named)) return { state: "nothing_owed", proof: `It found nothing waiting (${named}).` };
+  // Out of AI plan room is a wait, as on Kendra's What's broken, until the job has missed its next slot.
+  if (run.outcome !== "ok" && outOfPlanRoom(named, run.reason)) {
+    const from = run.downSince ?? run.at;
+    const proof = `It is waiting for AI plan room; no good run since ${shortDay(from)}.`;
+    return { ...(now - from > (quiet ?? 36 * HOUR) ? stop("PLAN_ROOM", proof) : { state: "waiting", code: "PLAN_ROOM", proof }), since: from };
+  }
   if (run.outcome !== "ok") {
     return stop(named ?? "FAILED", named ? `The last run stopped: ${named}.` : "The last run failed.");
   }
@@ -119,14 +130,18 @@ export function causeLines(items) {
   }
   return [...causes].map(([cause, jobs]) => {
     const owner = OWNER[jobs[0].group];
-    const label = jobs[0].state === "unread" ? "COULDN'T CHECK" : "NOT WORKING";
-    return { cause, owner, jobs: jobs.map((j) => j.id), text: `${label}: ${namesOf(jobs)}. ${jobs[0].proof} ${OWNER_NAME[owner]} has it.` };
+    const waited = jobs[0].code === "PLAN_ROOM";
+    const label = jobs[0].state === "unread" ? "COULDN'T CHECK" : waited ? "STILL WAITING" : "NOT WORKING";
+    const proof = waited && jobs.length > 1
+      ? `They are waiting for AI plan room; the longest has had no good run since ${shortDay(Math.min(...jobs.map((j) => j.since)))}.`
+      : jobs[0].proof;
+    return { cause, owner, jobs: jobs.map((j) => j.id), text: `${label}: ${namesOf(jobs)}. ${proof} ${OWNER_NAME[owner]} has it.` };
   });
 }
 
-/** A weekend does not count against one working day. Central dates are close enough: the check runs in her morning. */
+/** True from the next working day's check (Central dates): found Tuesday, hers Wednesday; found Friday, hers Monday. */
 export function pastOneWorkingDay(first, now) {
-  let due = first + 24 * HOUR;
-  while ([0, 6].includes(new Date(due - 6 * HOUR).getUTCDay())) due += 24 * HOUR;
-  return now >= due;
+  let days = 1;
+  while ([0, 6].includes(new Date(`${dayOf(first, CENTRAL, days)}T12:00:00Z`).getUTCDay())) days += 1;
+  return dayOf(now) >= dayOf(first, CENTRAL, days);
 }
