@@ -815,7 +815,7 @@ Her words: "i need simone to deliver me these things with this same quality ... 
 
 ## Simone by voice: Siri, Speak and Read aloud
 
-Her words, 22 Dec 2026: "why dont we add this: Talk to Simone by voice" and "the part where i can talk to her via my siri?". Code: `src/worker/boss/agents/simoneVoice.ts`, `src/worker/boss/routes/simoneVoice.ts`, `src/client/boss/lib/voice.ts`, `scripts/shortcut/boss-simone.mjs`. Tests: `tests/boss/simoneVoice.test.ts`, `tests/simoneVoiceRunner.test.ts`, `tests/voiceSpeech.test.ts`, `e2e/boss-voice.spec.ts`.
+Her words, 22 Dec 2026: "why dont we add this: Talk to Simone by voice" and "the part where i can talk to her via my siri?". Code: `src/worker/boss/agents/simoneVoice.ts`, `src/worker/boss/agents/simone.ts` (the insert and the first read at claim), `src/worker/boss/routes/simoneVoice.ts`, `src/client/boss/lib/voice.ts`, `scripts/shortcut/boss-simone.mjs`. Tests: `tests/boss/simoneVoice.test.ts`, `tests/simoneVoiceRunner.test.ts`, `tests/voiceSpeech.test.ts`, `e2e/boss-voice.spec.ts`.
 
 1. One door, `POST /api/boss/simone/voice`, one write-only key. The key is made in Settings, shown once, stored hashed and turned off with one button. It reads nothing and every other route refuses it.
 2. "Saved. I heard: …" is said only after the row is read back. A retry of the same ask is one ask. At most 20 an hour and 2,000 characters.

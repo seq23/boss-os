@@ -8,8 +8,9 @@ import { bodyLimit } from "hono/body-limit";
 import type { Env, Vars } from "../env";
 import { ok } from "../lib/http";
 import {
-  VOICE_MAX_CHARS, fileVoiceAsk, makeVoiceKey, recentVoiceAsks, turnOffVoiceKey, voiceKeyOk, voiceKeyStatus, voiceReceipt,
+  VOICE_MAX_CHARS, makeVoiceKey, recentVoiceAsks, turnOffVoiceKey, voiceKeyOk, voiceKeyStatus, voiceReceipt,
 } from "../agents/simoneVoice";
+import { fileVoiceAsk } from "../agents/simone";
 
 export const simoneVoice = new Hono<{ Bindings: Env; Variables: Vars }>();
 export const SIMONE_VOICE_PATH = "/api/simone/voice";

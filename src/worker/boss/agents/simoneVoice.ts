@@ -9,7 +9,7 @@ import { getSetting, setSetting } from "../lib/settings";
 import { operatingStopped } from "../lib/operatingStop";
 import { OWNER_TIMEZONE, wallClock } from "../../../shared/boss/timezone";
 import schedule from "../../../shared/boss/schedule/manifest.json";
-import { SIMONE, SIMONE_DECLARED, type SimoneMessage } from "./simone";
+import { SIMONE, VOICE_HOURLY_CAP, VOICE_ROWS, words } from "./simone";
 
 const KEY_HASH = "simone_voice_key_sha256";
 const KEY_MADE = "simone_voice_key_made_at";
@@ -17,9 +17,6 @@ const KEY_MADE = "simone_voice_key_made_at";
 const BEARER = /^Bearer\s+(bsv_[a-f0-9]{64})$/;
 
 export const VOICE_MAX_CHARS = 2000;
-export const VOICE_HOURLY_CAP = 20;
-/** The same words again inside this window are the same ask: a retry, not a second one. */
-export const VOICE_REPEAT_MS = 10 * 60_000;
 
 /** A new key retires the old one. Returned once; only its hash is kept. */
 export async function makeVoiceKey(db: D1Database, now = Date.now()) {
@@ -43,48 +40,6 @@ export async function voiceKeyOk(db: D1Database, authorization: string | undefin
   if (!given) return false;
   const want = await getSetting(db, KEY_HASH);
   return Boolean(want) && want === (await sha256Hex(given));
-}
-
-const VOICE_ROWS = `employee_id = ? AND CASE WHEN json_valid(input) THEN json_extract(input, '$.source') END = 'voice'`;
-const words = (text: string) => text.split(/\s+/).filter(Boolean);
-
-export type VoiceFiled = "saved" | "already" | "conflict" | "capped" | "unsaved";
-
-/** Files one spoken ask. `saved` and `already` are answered only for a row read back with these words in it. */
-export async function fileVoiceAsk(env: Env, ask: { body: string; id?: string }, now = Date.now()): Promise<VoiceFiled> {
-  const db = env.DB;
-  const hashed = async (key: string) => `tsk_${(await sha256Hex(`simone:${key}`)).slice(0, 32)}`;
-  const id = ask.id
-    ? await hashed(`voice-id:${ask.id}`)
-    : await hashed(`voice:${await sha256Hex(ask.body)}:${Math.floor(now / VOICE_REPEAT_MS)}`);
-  const stored = () => db.prepare(`SELECT json_extract(input, '$.body') AS body FROM tasks WHERE id = ? AND ${VOICE_ROWS}`)
-    .bind(id, SIMONE).first<{ body: string }>();
-  const before = ask.id ? await stored() : await db.prepare(`SELECT json_extract(input, '$.body') AS body FROM tasks
-    WHERE ${VOICE_ROWS} AND created_at > ? AND json_extract(input, '$.body') = ? LIMIT 1`)
-    .bind(SIMONE, now - VOICE_REPEAT_MS, ask.body).first<{ body: string }>();
-  if (before) return before.body === ask.body ? "already" : "conflict";
-
-  const message: SimoneMessage & { agent: "simone" } = {
-    source: "voice", agent: "simone", body: ask.body, subject: `By voice: ${words(ask.body).slice(0, 8).join(" ")}`.slice(0, 180),
-  };
-  const c = SIMONE_DECLARED;
-  // The count and the insert are one statement, so parallel posts with a stolen key cannot pass the cap together.
-  await db.batch([
-    db.prepare(`INSERT INTO tasks (id, lane, employee_id, title, input, status, created_at, intake_kind,
-        execution_assignment, risk, sensitivity, audience, cost_mode)
-      SELECT ?, 'ops', ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, 'PLAN_ONLY'
-      WHERE (SELECT COUNT(*) FROM tasks WHERE ${VOICE_ROWS} AND created_at > ?) < ?
-      ON CONFLICT(id) DO NOTHING`)
-      .bind(id, SIMONE, message.subject, JSON.stringify(message), now, c.intakeKind, c.executionAssignment, c.risk,
-        c.sensitivity, c.audience, SIMONE, now - 3_600_000, VOICE_HOURLY_CAP),
-    db.prepare(`INSERT INTO task_events (id, task_id, ts, event) SELECT ?, id, ?, 'intake' FROM tasks WHERE id = ?
-      ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_intake`, now, id),
-  ]);
-  const row = await stored();
-  if (row) return row.body === ask.body ? "saved" : "conflict";
-  const hour = await db.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE ${VOICE_ROWS} AND created_at > ?`)
-    .bind(SIMONE, now - 3_600_000).first<{ n: number }>();
-  return (hour?.n ?? 0) >= VOICE_HOURLY_CAP ? "capped" : "unsaved";
 }
 
 /** Read aloud on a locked phone or a car speaker: no links, no emoji, the first twelve words. Numbers and names stay. */
