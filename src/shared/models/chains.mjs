@@ -127,10 +127,18 @@ export function apiLastProblems(chains = CHAINS) {
  *  Every kind's order holds a free Cloudflare lane, OpenRouter free and Gemini free, each before the Claude API
  *  (step-ups are re-checks of a first answer and are not held to it). Empty = the file keeps the rule. Pure. */
 export const FREE_FALLBACK = Object.freeze([["workers_ai_cf2", "workers_ai_main"], ["openrouter_free"], ["gemini_free"]]);
+/** Kinds whose text may carry customer details: Workers AI only (it does not train on it), so the rule above does not
+ *  apply and any other lane is a problem. */
+export const PRIVATE_KINDS = Object.freeze(["private_free"]);
 export function freeFallbackProblems(chains = CHAINS) {
   const out = [];
   for (const [id, kind] of Object.entries(chains.kinds ?? {})) {
     const lanes = (kind.order ?? []).map((s) => s.lane);
+    if (PRIVATE_KINDS.includes(id)) {
+      if (!lanes.length) out.push(`kinds.${id}.order: empty`);
+      for (const step of [...(kind.order ?? []), ...(kind.stepUp ?? []), ...(kind.dealStepUp ?? [])]) if (!FREE_FALLBACK[0].includes(step.lane)) out.push(`kinds.${id}: ${step.lane} may not see customer details; Workers AI only`);
+      continue;
+    }
     const api = lanes.indexOf(API_LANE);
     for (const group of FREE_FALLBACK) {
       const at = lanes.findIndex((l) => group.includes(l));

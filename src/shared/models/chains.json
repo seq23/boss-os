@@ -113,6 +113,14 @@
         { "lane": "claude_api",  "model": "sonnet" }
       ]
     },
+    "private_free": {
+      "name": "private_free", "label": "Ask Pearl on Porch & Party: turning a typed question into a look-up (customer details may be typed)",
+      "why": "Her words 22 Dec 2026: \"i do think we go ahead and build pearl with a free llm option from cloudflare gemini or openrouter\". Cloudflare Workers AI only, the second account first: Cloudflare says it does not train on this content. OpenRouter free, Gemini free, every plan seat and the Claude API are left out on purpose, so a typed customer name never reaches a route that may train on it. With both lanes out the app says it cannot read typed questions and its buttons still work.",
+      "order": [
+        { "lane": "workers_ai_cf2", "model": "@cf/google/gemma-4-26b-a4b-it", "neuronsPerM": { "in": 9091, "out": 27273 } },
+        { "lane": "workers_ai_main", "model": "@cf/google/gemma-4-26b-a4b-it", "neuronsPerM": { "in": 9091, "out": 27273 } }
+      ]
+    },
     "first_read": {
       "name": "first_read", "label": "First read: understanding and routing every email and ask (who it is for, which business/site, what to do)",
       "why": "Her ruling 9 Dec 2026: \"stupid models shouldnt get the first read when we are sending things....sorting is fine for a cheaper model but not the first read so we can route things to the proper agent\". Claude first; the free lanes (Cloudflare, OpenRouter, Gemini free) come only after every plan seat, before the capped API (her ask 14 Dec 2026: \"im concerned that the model plan doesnt have a plan for every thing to fall back on free open router models\"). The capped Claude API is the last resort here as in every kind (her ruling 11 Dec 2026: \"claude api credit should be a last resort when everything is out\"): every plan lane is tried first, Claude's then the other companies'.",
