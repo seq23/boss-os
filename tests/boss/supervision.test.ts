@@ -71,11 +71,14 @@ describe("the outcome rule", () => {
     const third = await superviseJobs(env, [], monday + 26 * 3_600_000);
     expect(third.note).toEqual(["1 more open problem is on Today, with who has each."]); // never the same line again
 
-    // A later run that does not say what was owed is not proof: it stays open.
+    // A later run that does not say what was owed is not proof. This job has said it before, so it is now
+    // "could not check": it moves to that line, stays hers, and is not called fixed.
+    const open = async () => (await alarms()).filter((a) => a.status === "open");
     await ran(duty.id, "OUTPUT 0 repairs");
     await moveLastRun(monday + 27 * hour);
-    await superviseJobs(env, [], monday + 27 * hour);
-    expect(await alarms()).toMatchObject([{ status: "open" }]);
+    const silent = await superviseJobs(env, [], monday + 27 * hour);
+    expect(silent.note.join(" ")).not.toContain("FIXED");
+    expect(await open()).toMatchObject([{ alarm_key: "output:owed:jobs:UNREAD", subject_id: duty.row, hers: 1, text: expect.stringMatching(/^COULDN'T CHECK: /) }]);
 
     await env.DB.prepare("DELETE FROM duty_runs").run();
     await ran(duty.id, "OUTPUT 49 repairs\nOWED 49 repairs", { output_count: 49 });
@@ -83,7 +86,7 @@ describe("the outcome rule", () => {
     const fixed = await superviseJobs(env, [], monday + 28 * hour);
     expect(fixed.note).toEqual([expect.stringMatching(/^FIXED: .+\.$/)]);
     expect((await superviseJobs(env, [], monday + 29 * hour)).note).toEqual([]);
-    expect(await alarms()).toMatchObject([{ status: "closed" }]);
+    expect(await open()).toEqual([]);
   });
 
   it("a job that is truly idle reads a count of zero and is not nagged about", async () => {
