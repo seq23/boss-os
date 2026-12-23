@@ -61,7 +61,7 @@ describe("its Mac duties skip, named, before they start", () => {
   it("its outreach keys are held while parked and free once live", () => {
     for (const k of STOPPED_OUTREACH) expect(pausedBy("outreach", k)?.line, k).toMatch(new RegExp(`^SKIPPED \\[PAUSED_BY_OWNER\\] ${k}: Time-2-Read`));
     for (const k of STOPPED_OUTREACH) expect(pausedBy("outreach", k, t2rLive()), k).toBeNull();
-    expect(pausedBy("outreach", "uscisexam")).toBeNull();
+    expect(pausedBy("outreach", "approvalprep")).toBeNull();
   });
 });
 
