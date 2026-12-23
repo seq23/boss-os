@@ -76,6 +76,7 @@ import { lpTap } from "./routes/lpTap"; // boss fix L
 import { hicksUpdateRoutes, runHicksUpdate } from "./clients/hicksUpdate";
 import { govRoutes, runGovDigest, logGovFailure } from "./gov/run";
 import { morning } from "./routes/morning";
+import { searchWatch } from "./routes/searchWatch";
 import { pnpOutreach } from "./routes/pnpOutreach";
 import { t2rGroups } from "./routes/t2rGroups";
 import { quality } from "./routes/quality";
@@ -288,6 +289,8 @@ app.route("/api/grid/health", gridHealth);
 app.route("/api/auth/tap", lpTap); // boss fix L
 // The morning email as sent (24 Oct 2026): every link in it opens its item; Today lists its decisions.
 app.route("/api/morning", morning);
+// The daily search watch pausing or giving back a site's page publishing (session only).
+app.route("/api/search-watch", searchWatch);
 // Brains (31 Oct 2026): one document per business, read first by every employee (routes/brains.ts).
 app.route("/api/brains", brains);
 // The validator matrix (1 Nov 2026): every validator × repo, posted by the Mac (routes/validators.ts).
