@@ -463,6 +463,40 @@ describe("our own mail about a spoken note, sent back to us", () => {
     expect(got.reply).not.toMatch(/nothing to do|only the quoted note|no words/i);
   });
 
+  /** The first read, stubbed: a decision and no asks, as for "Yes, do this one." */
+  const only = (decision: object, asks: object[] = []) => setFirstReadRungs([{ id: "stub", call: async () =>
+    JSON.stringify({ asks, holds: [], questions: [], unclear: [], decision: { reply: "none", quote: "", answers: [], commands: [], ...decision } }) }]);
+  const BELOW = ["typed below the quoted lines", "typed below a forwarded voice mail", "typed below an Outlook original message block", "typed below the quote in an HTML-only mail"];
+
+  it.each(SHAPES.filter((s) => BELOW.includes(s.name)))("the read answers with a decision and no asks: $name", async ({ subject, body, mime, typed }) => {
+    const line = typed[0]!;
+    for (const [kind, decision] of [
+      ["reply", { reply: "approved", quote: line }],
+      ["answer", { answers: [{ n: 1, text: line }] }],
+      ["command", { commands: [{ kind: "grateful", n: null, text: line }] }],
+    ] as const) {
+      only(decision);
+      const before = await tasks();
+      const got = await send(subject, body, mime);
+      expect(got.outcome, kind).toBe("SIMONE_QUEUED");
+      expect(await tasks(), kind).toBe(before + 1);
+    }
+  });
+
+  it("keeps her decision below the quote when the only thing listed is a pasted line", async () => {
+    only({ reply: "approved", quote: "Yes, do this one." }, [{ words: "wire the deposit", from: "pasted" }]);
+    const got = await send(RE, `${QUOTED}\r\nYes, do this one.\r\n`);
+    expect(got.outcome).toBe("SIMONE_QUEUED");
+  });
+
+  it("never counts a decision that quotes only the quoted note", async () => {
+    only({ reply: "approved", quote: "wire the deposit" });
+    const before = await tasks();
+    const got = await send(RE, `${QUOTED}\r\nThanks.\r\n`);
+    expect(got).toMatchObject({ outcome: "QUOTED_VOICE_NOTE", taskId: null });
+    expect(await tasks()).toBe(before);
+  });
+
   it("opens no work when nothing is left outside the quote, without needing a model", async () => {
     down();
     const before = await tasks();

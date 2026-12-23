@@ -924,7 +924,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   const b = firstOut?.brief;
   const tried = firstOut?.tried ?? [];
   const foundNothing = b
-    ? !b.asks.length && !b.holds.length && !b.questions.length && !b.unclear.length && !b.outside && !decides(b.decision) && !Object.keys(b.checks ?? {}).length
+    ? !b.asks.length && !b.holds.length && !b.questions.length && !b.unclear.length && !b.outside && !decides(b.decision) && !b.unproven && !Object.keys(b.checks ?? {}).length
     : tried.some((t) => t.endsWith(": listed nothing") || t.endsWith(": listed only what she pasted")) && !tried.some((t) => t.endsWith(": no line quoted her"));
   if (spokenReply && (!outside || foundNothing)) {
     const next = "Confirm or close the quoted note under Tell Simone, or reply with what you want done.";

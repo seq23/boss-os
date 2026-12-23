@@ -71,6 +71,8 @@ export interface Brief {
   /** The kind of work and its risk, by the model. Read tighten-only by `admitTask`. */
   kind?: IntakeKind | null;
   risk?: RiskLevel | null;
+  /** The read found a decision in words that are not above the quote: nothing acts on it, but the mail is not "nothing to do". */
+  unproven?: boolean;
 }
 export type { CheckMeaning, CommandKind };
 const RISKS = ["low", "medium", "high"] as const;
@@ -286,6 +288,8 @@ export function readBrief(text: string, words: string, files: readonly string[] 
     const name = files.find((x) => x.toLowerCase() === unquote(str(o.filename)).toLowerCase());
     if (name && str(o.purpose) && !filesOut.some((x) => x.filename === name)) filesOut.push({ filename: name, purpose: str(o.purpose).slice(0, 200) });
   }
+  // A decision, judged against all the words read, before the above-the-quote guard strips it.
+  const said = decides(decisionOf(v.decision, words, words));
   const brief: Brief = {
     asks, holds: quoted(list(v.holds)), questions: quoted(list(v.questions)), unclear: unclear.slice(0, MAX_ITEMS), files: filesOut, decision: decisionOf(v.decision, words, checkWords),
     checks: checksOf(v.checks, checkWords, checkCount),
@@ -294,12 +298,13 @@ export function readBrief(text: string, words: string, files: readonly string[] 
     kind: (INTAKE_KINDS as readonly string[]).includes(str(v.kind)) ? (str(v.kind) as IntakeKind) : null,
     risk: (RISKS as readonly string[]).includes(str(v.risk)) ? (str(v.risk) as RiskLevel) : null,
   };
+  if (said && !decides(brief.decision)) brief.unproven = true;
   const listed = askItems.length + list(v.holds).length + list(v.questions).length + list(v.unclear).length;
   const kept = brief.asks.length + brief.holds.length + brief.questions.length + brief.unclear.length;
   // Only pasted lines listed and nothing decided: passed over, so the next rung reads it. Something listed
   // and nothing of it quotes her: no brief. An empty answer with a decision object is a reading ("nothing decided").
   if (taskDoor) return brief.kind && brief.risk ? brief : "no kind or risk";
-  if (pastedOnly && kept === 0 && !decides(brief.decision)) return "listed only what she pasted";
+  if (pastedOnly && kept === 0 && !decides(brief.decision)) return said ? "no line quoted her" : "listed only what she pasted";
   if (listed > 0 && kept === 0 && !decides(brief.decision)) return "no line quoted her";
   return brief;
 }
