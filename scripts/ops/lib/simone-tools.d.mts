@@ -9,7 +9,7 @@ export function readBrokerageGoogle(path: unknown, recheck: () => boolean | Prom
 export function listenForSimoneTools(
   path: string,
   call: { id: string; lease: number; message?: { context?: string; thread_jobs?: unknown[] } },
-  api: (method: string, path: string, body: { id: string; lease: number; tool: string; task?: unknown }) => Promise<{
+  api: (method: string, path: string, body: { id: string; lease: number; tool: string; task?: unknown; sealed?: boolean }) => Promise<{
     ok: boolean;
     receipt?: string;
     rows?: unknown[];
@@ -20,6 +20,8 @@ export function listenForSimoneTools(
   hasCredential: (text: string) => boolean,
   runConnector?: (bin: string, args: string[], options: SpawnSyncOptionsWithStringEncoding) => Partial<SpawnSyncReturns<string>>,
   options?: {
+    /** Stands in for the no-tools mail reader of the daily run (tests). */
+    askReader?: import("./sealed-mail.mjs").ReaderAsk;
     /** Files read into the copy ledger at the start (default: her sandbox's allowRead roots). */
     readRoots?: string[];
     readDraft?: (draft: { title: string; added: string }) => Promise<string | null> | string | null;

@@ -103,13 +103,13 @@ function spawnWhy(r) {
 }
 
 /** claude_seat: one tool-less turn on her plan. Returns `{ text }` or `{ why }`. */
-export function claudeSeat(prompt, { env = process.env, run = spawnSync, model = CHAINS.models.claude_seat.haiku, mac } = {}) {
+export function claudeSeat(prompt, { env = process.env, run = spawnSync, model = CHAINS.models.claude_seat.haiku, mac, extraArgs = [], timeoutMs = LANE_TIMEOUT_MS } = {}) {
   const childEnv = planSeatEnv(env, mac === undefined ? undefined : { mac });
   if (!childEnv) return { why: "off the Mac with no plan token (ANTHROPIC_CLAUDE_CODE_OAUTH_TOKEN)", skipped: true };
   const seat = seatLine(env, mac === undefined ? undefined : { mac });
   console.error(`claude_seat ${seat}`);
-  const args = ["-p", "--no-session-persistence", "--model", model, "--max-turns", "1", ...lockedArgs("text-only"), "--output-format", "stream-json", "--verbose"];
-  const r = run(process.env.CLAUDE_BIN ?? "claude", args, { input: prompt, encoding: "utf8", timeout: LANE_TIMEOUT_MS, env: childEnv, cwd: homedir(), maxBuffer: 16 * 1024 * 1024 });
+  const args = ["-p", "--no-session-persistence", "--model", model, "--max-turns", "1", ...lockedArgs("text-only"), ...extraArgs, "--output-format", "stream-json", "--verbose"];
+  const r = run(process.env.CLAUDE_BIN ?? "claude", args, { input: prompt, encoding: "utf8", timeout: timeoutMs, env: childEnv, cwd: homedir(), maxBuffer: 16 * 1024 * 1024 });
   if (r.error || r.status !== 0) return { why: `${spawnWhy(r)} (${seat})` };
   const stdout = String(r.stdout ?? "");
   if (refusals(stdout).length) return { why: "a locked tool was refused" };

@@ -348,7 +348,7 @@ async function delegatedAccess(env: Env, address: string, service: keyof typeof 
   return driveToken(env, googleFetch);
 }
 
-export async function simoneWorkspace(env: Env, service: keyof typeof WORKSPACE_APIS, task: unknown, now: number) {
+export async function simoneWorkspace(env: Env, service: keyof typeof WORKSPACE_APIS, task: unknown, now: number, daily = false) {
   const refusal = (code: string) => ({ ok: false, code } as const);
   if (typeof task !== "string" || task.length > 8_192) return refusal("GOOGLE_REQUEST_REQUIRED");
   let args: { account?: unknown; path?: unknown; query?: unknown; method?: unknown };
@@ -383,6 +383,14 @@ export async function simoneWorkspace(env: Env, service: keyof typeof WORKSPACE_
         url.searchParams.append(key, String(item));
       }
     }
+  }
+  // A daily run is told whose title an event carries from fields it may not choose away, and a calendar that is not
+  // the account's own is marked: nothing on it is hers.
+  let otherCalendar = false;
+  if (daily && service === "calendar") {
+    url.searchParams.delete("fields");
+    const [root, which] = path.split("/");
+    otherCalendar = root === "calendars" && which !== "primary" && which!.toLowerCase() !== address;
   }
   try {
     const use: SimoneAccountUse = service === "gmail" ? "mail" : service;
@@ -426,7 +434,7 @@ export async function simoneWorkspace(env: Env, service: keyof typeof WORKSPACE_
     // holds, and a SECRET hand-off line still carrying its value (her own old hand-off mail).
     if (text.includes(access) || (oauth && text.includes(oauth.refresh)) || containsCredential(text, env) ||
         carriesSecretLine(text)) return refusal("SECRET_OUTPUT");
-    return { ok: true, receipt: service, evidence: text } as const;
+    return { ok: true, receipt: service, evidence: text, ...(otherCalendar ? { otherCalendar } : {}) } as const;
   } catch {
     return refusal("GOOGLE_COULD_NOT_CHECK");
   }
