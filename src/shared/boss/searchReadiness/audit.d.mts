@@ -82,6 +82,8 @@ export const MAX_BUNDLES: number;
 /** The homepage's same-origin scripts, read for an injected Clarity tag; a script that does not answer 200 is unread. */
 export function clarityInBundles(html: string, base: string, get: (url: string) => Promise<{ status: number | null; text?: string } | null>): Promise<{ loader: string | null; unread: string[] }>;
 export function currentBriefs(checklist: any, briefs: unknown[]): any[];
+export function protectedPin(pp: any, show?: (path: string) => string | null): string | null;
+export function protectedFinding(p: any): string | null;
 export const NEW_WINDOW_DAYS: number;
 export type FailureSplit = { total: number; new_sites: number; slipped_back: number; new_items: number; still_open: number; groups: { new_sites: string[]; slipped_back: string[]; new_items: string[]; still_open: string[] } };
 export function failureSplit(checklist: any, siteResults: any[], opts?: { history?: any[]; now?: number; windowDays?: number }): FailureSplit;
