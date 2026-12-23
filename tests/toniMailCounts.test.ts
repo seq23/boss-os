@@ -51,17 +51,18 @@ describe("the daily check reads Toni's counts", () => {
 
   it("fewer handled than listed is missing", async () => {
     const { risk } = await check({ "risk-watch": { counts: { "2026-11-26": { source: 12, handled: 9, unread: [] } } } });
-    expect(risk).toMatchObject({ state: "missing", evidence: "2026-11-26: handled 9 of 12 source items." });
+    expect(risk).toMatchObject({ state: "missing", evidence: "2026-11-26: handled 9 of 12 source items.", work: { owed: 12, done: 9 } });
   });
 
   it("zero listed with both mailboxes read is a reading: nothing to handle", async () => {
     const { risk } = await check({ "risk-watch": { counts: { "2026-11-26": { source: 0, handled: 0, unread: [] } } } });
-    expect(risk.state).toBe("nothing_due");
+    expect(risk).toMatchObject({ state: "nothing_due", work: { owed: 0, done: 0 } });
   });
 
   it("an unread mailbox (free reader down, allowance spent) is unknown, never verified", async () => {
     const { risk } = await check({ "risk-watch": { counts: { "2026-11-26": { source: 5, handled: 5, unread: ["personal"] } } } });
-    expect(risk.state).toBe("unknown");
+    expect(risk).toMatchObject({ state: "unknown" });
+    expect(risk).not.toHaveProperty("work");
   });
 
   it("no state file, or no run that day, is unknown", async () => {

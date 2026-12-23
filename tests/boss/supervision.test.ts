@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import schedule from "../../src/shared/boss/schedule/manifest.json";
 import { causeLines, maxQuietMs, outcomeOf, pastOneWorkingDay, workLines } from "../../src/shared/boss/supervision/owed.mjs";
 import { judgeJobs, superviseJobs, watchSimone } from "../../src/worker/boss/agents/supervision";
+import { storeOperatingReport } from "../../src/worker/boss/agents/simoneOperations";
+import { clearAlarm, ORPHAN_FLOOR_ALARMS, raiseAlarm } from "../../src/worker/boss/alarms/kendra";
 import { dayIdInZone } from "../../src/shared/boss/timezone";
 import { apiJson, row } from "./helpers";
 
@@ -172,5 +174,106 @@ describe("the outcome rule", () => {
     await store(today);
     expect(await watchSimone(env, 13, now)).toBe("ran");
     expect(await red()).toMatchObject({ status: "closed" });
+  });
+
+  /** The newest run happened then: the route stamps "now", and these stories take days. */
+  const lastRunAt = (at: number) => env.DB.prepare("UPDATE duty_runs SET finished_at = ? WHERE rowid = (SELECT MAX(rowid) FROM duty_runs)").bind(at).run();
+  const stop = { outcome: "failed", reason: "NAMED STOP [FIXTURE_STOP] invented" };
+  const open = async () => (await alarms()).filter((a) => a.status === "open");
+
+  it("a job that moves to another cause keeps its age, is never called fixed and is not announced twice", async () => {
+    const duty = await aDuty();
+    const t0 = Date.UTC(2027, 0, 4, 14);
+    const hour = 3_600_000;
+    await ran(duty.id, "OWED 49 repairs");
+    await lastRunAt(t0);
+    await superviseJobs(env, [], t0);
+    await ran(duty.id, "", stop);
+    await lastRunAt(t0 + 20 * hour);
+    const moved = await superviseJobs(env, [], t0 + 25 * hour);
+    expect(moved.lines).toHaveLength(1);
+    expect(moved.note).toEqual(moved.lines); // a working day old, counted from the first line
+    expect(await open()).toMatchObject([{ hers: 1, subject_id: duty.row, task_id: expect.any(String) }]);
+
+    await ran(duty.id, "OWED 49 repairs");
+    await lastRunAt(t0 + 26 * hour);
+    const back = await superviseJobs(env, [], t0 + 26 * hour);
+    expect(back.note).toEqual(["1 more not working is on Today, with who has each."]);
+    expect(await open()).toMatchObject([{ hers: 1, subject_id: duty.row }]);
+  });
+
+  it("a stopped job that then runs saying nothing about the work stays open as not proven", async () => {
+    const duty = await aDuty();
+    await ran(duty.id, "", stop);
+    await lastRunAt(Date.now() - 60_000);
+    await superviseJobs(env, []);
+    await ran(duty.id, "");
+    await superviseJobs(env, []);
+    expect(await open()).toMatchObject([{ subject_id: duty.row,
+      text: expect.stringMatching(/Not proven fixed: nothing since says how much work was owed\. Kendra has it\.$/) }]);
+  });
+
+  it("a job she switches off after it reached her is not reported as fixed", async () => {
+    const duty = await aDuty();
+    const monday = Date.UTC(2027, 0, 4, 14);
+    await ran(duty.id, "OWED 49 repairs");
+    await lastRunAt(monday);
+    await superviseJobs(env, [], monday);
+    await lastRunAt(monday + 25 * 3_600_000);
+    await superviseJobs(env, [], monday + 25 * 3_600_000);
+    await env.DB.prepare("UPDATE standing_duties SET suspended = 1 WHERE id = ?").bind(duty.id).run();
+    const off = await superviseJobs(env, [], monday + 26 * 3_600_000);
+    expect(off.note).toEqual([]);
+    expect(await open()).toEqual([]);
+  });
+
+  it("a duty another alarm already covers gets no second repair until that alarm closes", async () => {
+    const duty = await aDuty();
+    await raiseAlarm(env, { key: `output:${duty.id}`, kind: "output_floor", text: "NOT WORKING: fixture floor.", subject_id: duty.id });
+    await ran(duty.id, "OWED 49 repairs");
+    await superviseJobs(env, []);
+    expect(await open()).toMatchObject([{ task_id: null }]);
+    await clearAlarm(env, `output:${duty.id}`, "fixture");
+    await superviseJobs(env, []);
+    expect(await open()).toMatchObject([{ task_id: expect.any(String) }]);
+  });
+
+  it("an alarm that opens again names the jobs on it now", async () => {
+    const raise = (subject_id: string) => raiseAlarm(env, { key: "output:owed:fixture", kind: "output_floor", text: "NOT WORKING: fixture.", subject_id });
+    await raise("old");
+    await clearAlarm(env, "output:owed:fixture", "fixture");
+    await raise("new");
+    expect(await open()).toMatchObject([{ subject_id: "new" }]);
+  });
+
+  it("the floor sweep leaves Simone's line alone", async () => {
+    const duty = await aDuty();
+    await env.DB.prepare("UPDATE standing_duties SET output_floor = NULL WHERE id = ?").bind(duty.id).run();
+    for (const key of ["output:owed:fixture", "output:fixture-floor"]) {
+      await raiseAlarm(env, { key, kind: "output_floor", text: "NOT WORKING: fixture.", subject_id: duty.id });
+    }
+    const { results } = await env.DB.prepare(ORPHAN_FLOOR_ALARMS).bind("fixture").all<{ alarm_key: string; subject_id: string }>();
+    expect(results.filter((a) => a.subject_id === duty.id).map((a) => a.alarm_key)).toEqual(["output:fixture-floor"]);
+  });
+
+  it("says it could not check when the jobs' list cannot be read", async () => {
+    const now = Date.now();
+    const DB = new Proxy(env.DB, {
+      get(target, property) {
+        if (property === "prepare") {
+          return (sql: string) => {
+            if (sql.includes("FROM standing_duties d LEFT JOIN duty_runs")) throw new Error("fixture: the database did not answer");
+            return target.prepare(sql);
+          };
+        }
+        const value = Reflect.get(target, property) as unknown;
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    await storeOperatingReport({ ...env, DB }, { day: dayIdInZone(now), issues: [], proposal: null,
+      rows: [{ id: "fixture", name: "Fixture", kind: "duty", aim: "a", evidence: "e", coverage: "listed", state: "verified" }] }, now);
+    const saved = await row<{ body: string }>("SELECT body FROM morning_sections WHERE section = 'operations'");
+    expect((JSON.parse(saved!.body) as { lines: string[] }).lines)
+      .toContain("COULDN'T CHECK: whether the jobs did their work; the list could not be read.");
   });
 });

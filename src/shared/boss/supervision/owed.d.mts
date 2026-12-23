@@ -5,7 +5,9 @@ export interface WorkRun {
   waitUntil: number | null; waitFor: string | null;
 }
 export interface Outcome { state: OwedState; code?: string; proof: string }
-export interface Item extends Outcome { id: string; name: string; group: Group }
+export interface Item extends Outcome { id: string; name: string; group: Group; duty?: string }
+export declare function namesOf(jobs: { name: string }[]): string;
+export declare function unprovenLine(jobs: Item[]): string;
 export declare const OWNER: Readonly<{ jobs: "emp_continuity"; repos: "emp_repo" }>;
 export declare const OWNER_NAME: Readonly<{ emp_continuity: "Kendra"; emp_repo: "Danielle" }>;
 export declare const PROBLEM: Set<OwedState>;

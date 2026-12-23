@@ -7,7 +7,7 @@
 import schedule from "../../../shared/boss/schedule/manifest.json";
 import { isPausedRow, statusOf } from "../../../shared/boss/businessMap.mjs";
 import {
-  causeLines, maxQuietMs, outcomeOf, pastOneWorkingDay, PROBLEM, type Item, type Outcome, type WorkRun,
+  causeLines, maxQuietMs, namesOf, outcomeOf, pastOneWorkingDay, PROBLEM, unprovenLine, type Item, type Outcome, type WorkRun,
 } from "../../../shared/boss/supervision/owed.mjs";
 import { clearAlarm, raiseAlarm } from "../alarms/kendra";
 import type { Env } from "../env";
@@ -74,7 +74,7 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number): I
     const counted = off ? null : fromCheck(byRow.get(row.id), now);
     if (counted && RANK[counted.state] > RANK[outcome.state]) outcome = counted;
     const other = row.trigger?.repo && row.trigger.repo !== "boss-os";
-    return { id: row.id, name: row.name, group: other ? "repos" as const : "jobs" as const, ...outcome };
+    return { id: row.id, name: row.name, duty: row.trigger?.duty, group: other ? "repos" as const : "jobs" as const, ...outcome };
   });
 }
 
@@ -98,24 +98,41 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
   ).bind(`${OWED_PREFIX}%`).all<{ alarm_key: string; subject_id: string | null; first_at: number; text: string; hers: number }>();
   const before = new Map(open.map((a) => [a.alarm_key, a]));
   const causes = new Map(causeLines(items).map((c) => [alarmKey(c.cause), c]));
+  const idsOn = (subject: string | null | undefined) => (subject ?? "").split(",").filter((id) => byId.has(id));
+  // When each job was first listed, and whether she was told, whatever line it was on then: a new cause is not a new job.
+  const known = new Map<string, { first: number; told: boolean }>();
+  for (const a of open) {
+    for (const id of idsOn(a.subject_id)) {
+      const had = known.get(id);
+      known.set(id, { first: Math.min(had?.first ?? a.first_at, a.first_at), told: Boolean(had?.told || a.hers) });
+    }
+  }
+  // A duty another open alarm already covers has its repair; two repairs would be two owners.
+  const { results: others } = await env.DB.prepare(
+    `SELECT subject_id FROM system_alarms WHERE status = 'open' AND alarm_key LIKE 'output:%' AND alarm_key NOT LIKE ?`,
+  ).bind(`${OWED_PREFIX}%`).all<{ subject_id: string | null }>();
+  const taken = new Set(others.map((a) => a.subject_id));
   const lines: { text: string; hers: boolean; told: boolean }[] = [];
   const fixed: string[] = [];
   for (const key of new Set([...causes.keys(), ...before.keys()])) {
     const now_ = causes.get(key);
     const was = before.get(key);
-    // A job that was on this line stays on it until it is proven: going quiet is not being fixed.
-    const unproven = (was?.subject_id ?? "").split(",").filter((id) => byId.has(id) && !PROVEN.has(byId.get(id)!.state));
-    const members = [...new Set([...(now_?.jobs ?? []), ...unproven])];
+    // A job that was on this line and now says nothing stays on it: going quiet is not being fixed.
+    const quiet = idsOn(was?.subject_id).filter((id) => byId.get(id)!.state === "unproven");
+    const members = [...new Set([...(now_?.jobs ?? []), ...quiet])];
     if (!members.length) {
-      await clearAlarm(env, key, "Every job on it is proven again, off, or waiting with a restart time.", now);
-      const names = (was?.subject_id ?? "").split(",").flatMap((id) => byId.get(id)?.name ?? []);
-      if (was?.hers && names.length) fixed.push(`FIXED: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}.`);
+      await clearAlarm(env, key, "No job is left on it: proven, off, waiting with a restart time, or listed under another cause.", now);
+      const done = idsOn(was?.subject_id).map((id) => byId.get(id)!).filter((j) => j.state === "done" || j.state === "nothing_owed");
+      if (was?.hers && done.length) fixed.push(`FIXED: ${namesOf(done)}.`);
       continue;
     }
-    const hers = was ? pastOneWorkingDay(was.first_at, now) : false;
-    const text = now_?.text ?? was!.text;
-    await raiseAlarm(env, { key, kind: "output_floor", text, hers, subject_id: members.join(","), owner: now_?.owner }, now);
-    lines.push({ text, hers, told: Boolean(was?.hers) });
+    const first = Math.min(was?.first_at ?? now, ...members.map((id) => known.get(id)?.first ?? now));
+    const hers = pastOneWorkingDay(first, now);
+    const more = quiet.length ? ` ${quiet.length} more on this line ${quiet.length === 1 ? "is" : "are"} not proven fixed.` : "";
+    const text = now_ ? `${now_.text}${more}` : unprovenLine(members.map((id) => byId.get(id)!));
+    const repair = !members.every((id) => taken.has(byId.get(id)!.duty ?? ""));
+    await raiseAlarm(env, { key, kind: "output_floor", text, hers, repair, first_at: first, subject_id: members.join(","), owner: now_?.owner }, now);
+    lines.push({ text, hers, told: Boolean(was?.hers) || members.every((id) => known.get(id)?.told) });
   }
   const news = lines.filter((l) => l.hers && !l.told).map((l) => l.text);
   const stillOpen = lines.filter((l) => l.hers && l.told).length + Math.max(0, news.length - 3);

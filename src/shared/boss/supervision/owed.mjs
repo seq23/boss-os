@@ -100,6 +100,16 @@ export function causeOf(item) {
   return `${item.group}:${item.id}`;
 }
 
+/** Up to three job names, then how many more. */
+export function namesOf(jobs) {
+  return jobs.slice(0, 3).map((j) => j.name).join(", ") + (jobs.length > 3 ? ` and ${jobs.length - 3} more` : "");
+}
+
+/** A line whose jobs have gone quiet: the old proof is no longer what the last run said. */
+export function unprovenLine(jobs) {
+  return `NOT WORKING: ${namesOf(jobs)}. Not proven fixed: nothing since says how much work was owed. ${OWNER_NAME[OWNER[jobs[0].group]]} has it.`;
+}
+
 /** One line per cause: what, proof, who has it. */
 export function causeLines(items) {
   const causes = new Map();
@@ -108,10 +118,9 @@ export function causeLines(items) {
     if (cause) causes.set(cause, [...(causes.get(cause) ?? []), item]);
   }
   return [...causes].map(([cause, jobs]) => {
-    const names = jobs.slice(0, 3).map((j) => j.name).join(", ") + (jobs.length > 3 ? ` and ${jobs.length - 3} more` : "");
     const owner = OWNER[jobs[0].group];
     const label = jobs[0].state === "unread" ? "COULDN'T CHECK" : "NOT WORKING";
-    return { cause, owner, jobs: jobs.map((j) => j.id), text: `${label}: ${names}. ${jobs[0].proof} ${OWNER_NAME[owner]} has it.` };
+    return { cause, owner, jobs: jobs.map((j) => j.id), text: `${label}: ${namesOf(jobs)}. ${jobs[0].proof} ${OWNER_NAME[owner]} has it.` };
   });
 }
 
