@@ -21,4 +21,5 @@ export declare const MAC_LANES_FIRST: "MAC_LANES_FIRST";
 export declare const MAC_LANES_FIRST_WHY: string;
 export declare function apiLastProblems(chains?: unknown): string[];
 export const FREE_FALLBACK: readonly (readonly string[])[];
+export const PRIVATE_KINDS: readonly string[];
 export function freeFallbackProblems(chains?: any): string[];

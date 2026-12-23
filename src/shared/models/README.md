@@ -28,7 +28,8 @@ Gemini, then Codex, then the free text lanes, never the API (her asks 9 and 14 D
 `validate:model-plan-page`), except a private read: her mail's full text, a thread, her calendar's details and her chat
 (`private: true` in any-model; the Worker's first read; Simone's runs) skip every free lane (rule private-data-routes,
 her answers 16 Dec 2026: "No, keep them off", "Yes, previews are fine": a sender, subject and short preview may still be sorted on one). `wpos_lp` West Peek OS
-real LP data only. `maskedOnly: true` on a step means a free model may
+real LP data only. `private_free` (Ask Pearl on Porch & Party, typed questions that may name a customer) is Workers AI
+only, with no other fallback: `PRIVATE_KINDS`, and any other lane in it fails `validate:model-plan-page`. `maskedOnly: true` on a step means a free model may
 see that kind only with names masked (names only, nothing else; her ruling 9 Dec 2026: "just mask names only"); **only real LP data in West Peek OS is limited** — everything
 else, in every system, uses kinds 1–5 with no masking.
 

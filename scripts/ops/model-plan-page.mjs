@@ -41,8 +41,8 @@ const LABELS = {
   agy_gemini: { neon_xhigh: "Gemini 4 Neon XHigh (Antigravity)", neon_high: "Gemini 4 Neon High (Antigravity)", carbon: "Gemini 4 Carbon (Antigravity)", hydrogen: "Gemini 4 Hydrogen (Antigravity)" },
   codex_seat: { "": "GPT via Codex" },
   gemini_free: { "": "Gemini free" },
-  workers_ai_cf2: { "": "Workers AI, second account (free)" },
-  workers_ai_main: { "": "Workers AI, main account" },
+  workers_ai_cf2: { "": "Workers AI, second account (free)", "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 on Workers AI, second account" },
+  workers_ai_main: { "": "Workers AI, main account", "@cf/google/gemma-4-26b-a4b-it": "Gemma 4 on Workers AI, main account" },
   openrouter_free: { "": "OpenRouter free" },
   claude_api: { haiku: "Claude API Haiku (capped)", sonnet: "Claude API Sonnet (capped)", opus: "Claude API Opus (capped)" },
 };

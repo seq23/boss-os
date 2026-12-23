@@ -46,6 +46,7 @@ describe("the chain file is the plan page's order (draft 3)", () => {
     // West Peek its own, each moving to the other; Boss OS never holds the West Peek key.
     for (const k of Object.keys(CHAINS.kinds)) {
       if (k === "agents") continue; // the agents' own order holds plan lanes only (her ask 9 Dec 2026), tested below
+      if (k === "private_free") continue; // customer details: Workers AI only, no API (freeFallback.test.ts)
       expect(chainFor(k).some((s) => s.lane === "claude_api"), k).toBe(true);
       expect(chainFor(k).at(-1)!.lane, k).toBe("claude_api");
     }
