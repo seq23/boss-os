@@ -667,10 +667,14 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    (`src/client/boss/pages/OnOff.tsx`, `GET /api/boss/switches`), the week sits under it as "When things
    run". It shows; it switches nothing yet. Pinned by `tests/switchModel.test.ts` and
    `tests/boss/switches.test.ts`:
-   - Six groups (every row's `kind`), a by-business view, West Peek and friends' sites "See only" and
+   - Six groups (every row's `kind`, filed by what the job does; rows sharing a workflow file name share a
+     group), a by-business view, West Peek and friends' sites "See only" and
      left out of her counts, and timed GitHub jobs the list does not describe under "Not on the list yet".
    - A state is read where the job runs: hourly by the Worker (GitHub workflow states, Buffer queues, pin
-     feeds) and by her Mac (`scripts/ops/switch-report.mjs`: its loaded jobs and the Cloudflare timers).
+     feeds) and by her Mac (`scripts/ops/switch-report.mjs`: its loaded jobs and the Cloudflare timers, two
+     places that answer apart). A GitHub job also needs a timer still in its file, unless the Worker's clock
+     starts it. A Worker the account does not list is "not deployed" (off); a repo on the Schedule that the
+     GitHub key does not list is named as not read.
      **On** = one way of starting it was seen open; **Off** = every way was seen closed; anything unread or
      old is **Not checked**, never Off.
    - A Buffer account the page cannot check (no key on the server, no answer, or not read lately) is listed
@@ -678,7 +682,10 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
      accounts were checked, and that posts from an account with no key here do not show.
    - A note that says off (a `paused` sentence, the business map, a switched-off duty, the Mac's paused
      list) is a reason beside the state, never the state: a job that is on anyway is listed first as
-     "On, but you said off".
+     "On, but you said off", one line each, opened for its note.
+   - A group with some on and some off says **SOME OFF**. The headline counts only jobs that post (a row with
+     `posts: false` writes or prepares). "Checked" is the oldest read on the page. An always-on check that is
+     off with no note is named at the top.
    - The read only reads: GitHub GET calls and Buffer queries. While "stop everything" is on, nothing is
      read, so states age into Not checked.
 

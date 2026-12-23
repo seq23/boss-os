@@ -6,6 +6,8 @@ export type SwitchItem = {
   name: string;
   what: string;
   group: string;
+  /** false on a job filed with posting jobs that itself publishes nothing (it writes or prepares). */
+  posts?: false;
   business: string;
   owner: SwitchOwner;
   state: SwitchState;

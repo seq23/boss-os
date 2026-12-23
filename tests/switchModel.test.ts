@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { viewFor } from "../src/shared/boss/switches/model.mjs";
-import { buildReport } from "../scripts/ops/switch-report.mjs";
+import { buildReport, workerNames } from "../scripts/ops/switch-report.mjs";
+import schedule from "../src/shared/boss/schedule/manifest.json";
 
 /**
  * "On and off" says off only when every way of starting a job was seen closed (her words, 23 Dec 2026:
@@ -89,7 +90,8 @@ describe("what her Mac reports", () => {
     launchctlDisabled: () => "",
     readPaused: () => "",
     plistExists: () => true,
-    readWrangler: () => 'name = "site"\n',
+    readWrangler: () => ({ name: "site" }),
+    workers: async () => ["site"],
     cloudflare: async () => ["0 * * * *"],
   };
 
@@ -109,6 +111,71 @@ describe("what her Mac reports", () => {
   it("a refused Cloudflare key reports no timers for that Worker, and says so", async () => {
     const out = await buildReport({ ...reads, cloudflare: async () => { throw new Error("Cloudflare answered 403"); } });
     expect(out.cloudflare).toEqual([]);
-    expect(out.error).toContain("403");
+    expect(out.cloudflare_error).toContain("403");
+    // Her Mac was read: the Cloudflare failure is not put on it.
+    expect(out.error).toBeNull();
+  });
+
+  it("asks for every environment's Worker, not only the file's own name", async () => {
+    expect(workerNames({ name: "app", env: { production: {}, studios: { name: "studio1" } } })).toEqual(["app", "app-production", "studio1"]);
+    const asked: string[] = [];
+    const out = await buildReport({ ...reads, readWrangler: () => ({ name: "site", env: { staging: {} } }), workers: async () => ["site-staging"], cloudflare: async (name: string) => { asked.push(name); return ["5 * * * *"]; } });
+    expect(asked).toEqual(["site-staging"]);
+    expect(out.cloudflare).toEqual([{ repo: "site", file: "wrangler.toml", crons: ["5 * * * *"] }]);
+    expect(out.cloudflare_error).toBeNull();
+  });
+
+  it("a Worker the account does not list is not deployed, not a failed read", async () => {
+    const two = { rows: [...manifest.rows, { id: "d", system: "cloudflare", trigger: { repo: "gone", file: "wrangler.toml" } }] };
+    const out = await buildReport({ ...reads, manifest: two, readWrangler: (repo: string) => ({ name: repo }) });
+    expect(out.cloudflare).toContainEqual({ repo: "gone", file: "wrangler.toml", crons: [], missing: true });
+    expect(out.cloudflare_error).toBeNull();
+  });
+
+  it("an account with none of the Schedule's Workers is a failed read, never everything taken down", async () => {
+    for (const workers of [async () => ["somebody-else"], async () => [] as string[]]) {
+      const out = await buildReport({ ...reads, workers });
+      expect(out.cloudflare).toEqual([]);
+      expect(out.cloudflare_error).toContain("Cloudflare not read");
+    }
+  });
+});
+
+describe("review 1088: what a job's own file and name say", () => {
+  const job = (trigger: any) => ({ id: "k", name: "K", kind: "social", business: "keepmyproof", system: "github", trigger, note: "" });
+  const fresh = (v: any) => ({ v, at: NOW });
+  const reads = (extra: Record<string, any>) => new Map(Object.entries({ "reader:github": fresh({ ok: true }), "wf:app/post.yml": fresh({ state: "active" }), ...extra }));
+  const one = (row: any, extra: Record<string, any>) =>
+    viewFor({ manifest: { rows: [row] }, reads: reads(extra), duties: new Map(), friends: new Set(), map: null, held: () => false, now: NOW }).items[0] as any;
+  const timed = job({ repo: "app", file: "post.yml", crons: ["0 5 * * *"] });
+
+  it("a job whose timer was taken out of its file is off, with no next run", () => {
+    const item = one(timed, { "timed:app/post.yml": fresh({ timed: false }) });
+    expect(item.state).toBe("off");
+    expect(item.when).toBe("");
+    expect(item.reasons.map((r: any) => r.why)).toContain("Its timer was taken out of its file.");
+    expect(one(timed, { "timed:app/post.yml": fresh({ timed: true }) }).state).toBe("on");
+    // A file not opened yet is not a timer seen.
+    expect(one(timed, {}).state).toBe("unknown");
+  });
+
+  it("jobs that share a workflow file name share a group", () => {
+    // These three names are what every repo calls its own entry file, so they say nothing about the job.
+    const anyRepo = new Set(["index.ts", "wrangler.jsonc", "wrangler.toml"]);
+    const kinds = new Map<string, Set<string>>();
+    for (const r of (schedule as any).rows) {
+      const name = r.trigger?.file?.split("/").pop();
+      if (!name || anyRepo.has(name)) continue;
+      kinds.set(name, (kinds.get(name) ?? new Set()).add(r.kind));
+    }
+    expect(kinds.size).toBeGreaterThan(20);
+    expect([...kinds].filter(([, k]) => k.size > 1).map(([name, k]) => `${name}: ${[...k].join(", ")}`)).toEqual([]);
+  });
+
+  it("the posting jobs are counted under Social posts", () => {
+    const rows = (schedule as any).rows as any[];
+    const posting = rows.filter((r) => /(-posts|-autopost|pin-drip|pinterest-drip)\.yml$/.test(r.trigger?.file ?? ""));
+    expect(posting.length).toBeGreaterThan(0);
+    expect(posting.filter((r) => r.kind !== "social" || r.posts === false).map((r) => r.id)).toEqual([]);
   });
 });

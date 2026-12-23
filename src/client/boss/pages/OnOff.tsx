@@ -34,6 +34,9 @@ export function stateOf(c: Count): SwitchState {
   return c.total > 0 && c.off === c.total ? "off" : "unknown";
 }
 
+/** A group or card with some on and some off says so: "ON" alone would hide the ones that stopped. */
+export const groupWord = (c: Count) => (c.on && c.off ? "SOME OFF" : WORD[stateOf(c)]);
+
 export const countWords = (c: Count) => `${c.on} on · ${c.off} off${c.unknown ? ` · ${c.unknown} not checked` : ""}`;
 
 const names = (items: SwitchItem[]) => {
@@ -48,21 +51,26 @@ export function otherSide(items: SwitchItem[]): string | null {
   return c.on <= c.off ? `Still on: ${names(items.filter((i) => i.state === "on"))}` : `Off: ${names(items.filter((i) => i.state === "off"))}`;
 }
 
-const State = ({ state }: { state: SwitchState }) => <span className={`onoff-state onoff-${state}`}>{WORD[state]}</span>;
+const State = ({ state, word = WORD[state] }: { state: SwitchState; word?: string }) => <span className={`onoff-state onoff-${state}`}>{word}</span>;
 
-function Job({ item, now }: { item: SwitchItem; now: number }) {
+const Head = ({ item }: { item: SwitchItem }) => <span className="onoff-head"><span className="onoff-name">{item.name}</span><State state={item.state} /></span>;
+
+function Notes({ item, now }: { item: SwitchItem; now: number }) {
   return (
-    <li className="onoff-item" data-testid="onoff-item" data-job={item.id}>
-      <span className="onoff-head"><span className="onoff-name">{item.name}</span><State state={item.state} /></span>
+    <>
       <span className="brain-card-line">{item.what}</span>
       {item.state === "on" && item.said_off ? <span className="brain-card-line onoff-warn">On, but you said off.</span> : null}
       {item.reasons.map((r, i) => <span key={i} className="brain-card-line">{r.from}: {r.why}{r.until ? ` Until ${r.until}.` : ""}</span>)}
       {item.state === "unknown" && item.was && item.at ? <span className="brain-card-line">Last seen {item.was}, {clockWords(item.at, now)}.</span> : null}
       {item.state === "on" && item.when ? <span className="brain-card-line">{item.when}</span> : null}
       {item.state !== "unknown" && item.at ? <span className="email-map-count">Checked {clockWords(item.at, now)}</span> : null}
-    </li>
+    </>
   );
 }
+
+const Job = ({ item, now }: { item: SwitchItem; now: number }) => (
+  <li className="onoff-item" data-testid="onoff-item" data-job={item.id}><Head item={item} /><Notes item={item} now={now} /></li>
+);
 
 /** A closed card: a name, one word, the counts. Opening it lists every job, under a heading per business or type. */
 function Card({ testid, title, items, now, under, note }: { testid: string; title: string; items: SwitchItem[]; now: number; under: (i: SwitchItem) => string; note?: string }) {
@@ -72,7 +80,7 @@ function Card({ testid, title, items, now, under, note }: { testid: string; titl
   return (
     <details className="brain-expander onoff-card" data-testid={testid}>
       <summary>
-        <span className="onoff-head"><span className="onoff-name">{title}</span>{note ? <span className="onoff-note">{note}</span> : c.total ? <State state={stateOf(c)} /> : <span className="onoff-note">No jobs</span>}</span>
+        <span className="onoff-head"><span className="onoff-name">{title}</span>{note ? <span className="onoff-note">{note}</span> : c.total ? <State state={c.on && c.off ? "off" : stateOf(c)} word={groupWord(c)} /> : <span className="onoff-note">No jobs</span>}</span>
         <span className="email-map-count" data-testid={`${testid}-count`}>{countWords(c)}</span>
         {other ? <span className="email-map-count">{other}</span> : null}
       </summary>
@@ -95,28 +103,30 @@ export function OnOffView({ view }: { view: SwitchView }) {
   const now = view.now;
   const yours = view.items.filter((i) => i.owner === "yours");
   const saidOff = yours.filter((i) => view.said_off.includes(i.id));
-  const group = (key: string) => view.groups.find((g) => g.key === key);
-  const social = group("social");
-  const search = group("search");
-  const safetyOff = yours.filter((i) => i.group === "always" && i.state === "off").length;
+  // The headline answers "is anything posting": a job that only writes or prepares is not counted in it.
+  const answer = (key: string) => count(yours.filter((i) => i.group === key && i.posts !== false));
+  const social = answer("social");
+  const search = answer("search");
+  const safetyOff = yours.filter((i) => i.group === "always" && i.state === "off" && !i.said_off);
   const unread = view.places.filter((p) => !p.ok);
-  const lastRead = Math.max(0, ...view.places.map((p) => (p.ok && p.at ? p.at : 0)));
+  // The oldest read on the page: the newest would vouch for places read long before it.
+  const oldestRead = Math.min(...view.places.map((p) => p.at ?? now));
   const label = (key: string) => view.groups.find((g) => g.key === key)?.label ?? key;
   const businesses = [...new Set(yours.map((i) => i.business))].sort((a, b) => a.localeCompare(b));
   return (
     <>
       <p className="brain-summary" data-testid="onoff-answer">
-        {social ? `Social posts: ${WORD[stateOf(social)]}. ` : ""}{search ? `Search: ${WORD[stateOf(search)]}.` : ""}
+        {social.total ? `Social posts: ${groupWord(social)}. ` : ""}{search.total ? `Search: ${groupWord(search)}.` : ""}
       </p>
       <p className="brain-summary" data-testid="onoff-look">
         {saidOff.length ? `${saidOff.length} ${saidOff.length === 1 ? "job is" : "jobs are"} on that you said off.` : view.totals.unknown ? "Nothing we could read is on that you said off." : "Nothing is on that you said off."}
-        {safetyOff ? ` ${safetyOff} always-on ${safetyOff === 1 ? "check is" : "checks are"} off.` : ""}
+        {safetyOff.length ? ` ${safetyOff.length} always-on ${safetyOff.length === 1 ? "check is" : "checks are"} off with no reason written down: ${safetyOff.map((i) => i.name).join(", ")}.` : ""}
       </p>
       <p className="brain-hint" data-testid="onoff-counts">{countWords(view.totals)} · {view.totals.total} of your jobs</p>
       <p className="brain-hint" data-testid="onoff-checked">
         {unread.length
           ? `Could not read: ${unread.map((p) => p.label).join(", ")}. What comes from there may say Not checked.`
-          : `Checked ${clockWords(lastRead, now)} Central.`}
+          : `Checked ${clockWords(oldestRead, now)} Central or later.`}
       </p>
       {view.buffer.listed ? (
         <p className="brain-hint" data-testid="onoff-buffer">
@@ -126,7 +136,14 @@ export function OnOffView({ view }: { view: SwitchView }) {
       {saidOff.length ? (
         <section className="brain-expander onoff-alert" data-testid="onoff-said-off" aria-label="On, but you said off">
           <h3 className="onoff-title">On, but you said off</h3>
-          <ul className="onoff-list">{saidOff.map((i) => <Job key={i.id} item={i} now={now} />)}</ul>
+          <p className="brain-hint">Tap a job for its note.</p>
+          <ul className="onoff-list">
+            {saidOff.map((i) => (
+              <li key={i.id} data-testid="onoff-item" data-job={i.id}>
+                <details className="onoff-item onoff-line"><summary><Head item={i} /></summary><Notes item={i} now={now} /></details>
+              </li>
+            ))}
+          </ul>
         </section>
       ) : null}
       <div className="onoff-tabs" role="group" aria-label="Sort the jobs">

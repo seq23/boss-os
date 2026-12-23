@@ -1868,7 +1868,7 @@
     },
     {
       "id": "aplayer-mode-supabase-keep-alive",
-      "kind": "research",
+      "kind": "always",
       "name": "Supabase keep-alive",
       "what": "Keeps the database from going to sleep.",
       "business": "spry",
@@ -1920,7 +1920,7 @@
     },
     {
       "id": "approvalprep-release",
-      "kind": "research",
+      "kind": "always",
       "name": "Release (staging, TEST, production)",
       "what": "Every 30 minutes and on each push to main: builds ApprovalPrep, deploys staging with Stripe TEST, runs the TEST checkout smoke, then ships the same build to production (approvalprep #254).",
       "business": "spry",
@@ -1945,7 +1945,7 @@
     },
     {
       "id": "approvalprep-citation-os-weekly",
-      "kind": "research",
+      "kind": "search",
       "name": "Citation OS Weekly",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -1995,7 +1995,7 @@
     },
     {
       "id": "approvalprep-content-opportunity-analysis",
-      "kind": "research",
+      "kind": "search",
       "name": "Intelligence - Content Opportunity Analysis",
       "what": "Publishes the next pages.",
       "business": "spry",
@@ -2021,7 +2021,7 @@
     },
     {
       "id": "approvalprep-entity-backlink-watch",
-      "kind": "research",
+      "kind": "search",
       "name": "Entity Backlink Watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "spry",
@@ -2071,7 +2071,7 @@
     },
     {
       "id": "approvalprep-intelligence-ingest-free-sources",
-      "kind": "research",
+      "kind": "search",
       "name": "Intelligence - Ingest Free Sources",
       "what": "Intelligence - Ingest Free Sources",
       "business": "spry",
@@ -2096,7 +2096,7 @@
     },
     {
       "id": "approvalprep-notification-dispatch",
-      "kind": "research",
+      "kind": "always",
       "name": "Notification Dispatch",
       "what": "Notification Dispatch",
       "business": "spry",
@@ -2121,7 +2121,7 @@
     },
     {
       "id": "approvalprep-page-refresh-queue",
-      "kind": "research",
+      "kind": "search",
       "name": "Intelligence - Page Refresh Queue",
       "what": "Intelligence - Page Refresh Queue",
       "business": "spry",
@@ -2171,7 +2171,7 @@
     },
     {
       "id": "approvalprep-pinterest-refill",
-      "kind": "research",
+      "kind": "social",
       "name": "Pinterest Refill",
       "what": "Pinterest posts and numbers.",
       "business": "spry",
@@ -2197,7 +2197,7 @@
     },
     {
       "id": "approvalprep-post-deploy-live-check",
-      "kind": "research",
+      "kind": "always",
       "name": "Post-deploy live check",
       "what": "Checks the live site still works.",
       "business": "spry",
@@ -2222,7 +2222,7 @@
     },
     {
       "id": "approvalprep-search-loop",
-      "kind": "research",
+      "kind": "search",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated pages (the shared search loop), in the old release slot.",
       "business": "spry",
@@ -2299,7 +2299,7 @@
     },
     {
       "id": "authority-backlink-network-authority-post-publish-distributi",
-      "kind": "research",
+      "kind": "search",
       "name": "Authority Network Post-Publish Distribution",
       "what": "Publishes the next pages.",
       "business": "spry",
@@ -2325,7 +2325,7 @@
     },
     {
       "id": "authority-backlink-network-authority-v4-autopilot",
-      "kind": "research",
+      "kind": "social",
       "name": "Authority Network V4.2 Autopilot + Social Auto-Post",
       "what": "Authority Network V4.2 Autopilot + Social Auto-Post",
       "business": "spry",
@@ -2350,7 +2350,7 @@
     },
     {
       "id": "authority-backlink-network-entity-backlink-watch",
-      "kind": "research",
+      "kind": "search",
       "name": "Entity backlink watch",
       "what": "Checks who links to the site and that it is named right.",
       "business": "spry",
@@ -2375,7 +2375,7 @@
     },
     {
       "id": "authority-backlink-network-journalist-query-scan",
-      "kind": "research",
+      "kind": "outreach",
       "name": "Journalist Query Scan",
       "what": "Reads Search Console and finds what to improve.",
       "business": "spry",
@@ -2402,7 +2402,7 @@
     },
     {
       "id": "authority-backlink-network-post-deploy-live-check",
-      "kind": "research",
+      "kind": "always",
       "name": "Post-Deploy Live Check",
       "what": "Checks the live site still works.",
       "business": "spry",
@@ -2427,7 +2427,7 @@
     },
     {
       "id": "authority-backlink-network-self-heal",
-      "kind": "research",
+      "kind": "always",
       "name": "Bounded Self-Healing",
       "what": "Fixes small breakages on its own, within limits.",
       "business": "spry",
@@ -2452,7 +2452,7 @@
     },
     {
       "id": "authority-backlink-network-social-autopost",
-      "kind": "research",
+      "kind": "social",
       "name": "Social Auto-Post Only",
       "what": "Social Auto-Post Only",
       "business": "spry",
@@ -2483,7 +2483,7 @@
     },
     {
       "id": "authority-backlink-network-uscis-changelog",
-      "kind": "research",
+      "kind": "search",
       "name": "USCIS Form and Fee Changelog",
       "what": "USCIS Form and Fee Changelog",
       "business": "spry",
@@ -4161,6 +4161,7 @@
     {
       "id": "how-we-know-loop-food-author",
       "kind": "social",
+      "posts": false,
       "name": "Food author",
       "what": "Mondays and Thursdays: writes the next food episode's script ($0 free models).",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4187,6 +4188,7 @@
     {
       "id": "how-we-know-loop-whisper-author",
       "kind": "social",
+      "posts": false,
       "name": "Whisper Almanac author",
       "what": "Whisper Almanac: writes the next whispered sleep episode and the week's affirmations, $0 free models",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4291,6 +4293,7 @@
     {
       "id": "how-we-know-loop-mon-draft",
       "kind": "social",
+      "posts": false,
       "name": "Monday draft",
       "what": "Just after midnight on Monday: drafts next week's videos and checks them before anything is made.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4395,6 +4398,7 @@
     {
       "id": "how-we-know-loop-repackage",
       "kind": "social",
+      "posts": false,
       "name": "Repackage and upkeep",
       "what": "Every evening repackages published episodes; most mornings at 11:30, after the day's episode is up, does the upkeep.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -4659,6 +4663,7 @@
     {
       "id": "howweknow-batch",
       "kind": "social",
+      "posts": false,
       "name": "Night narration",
       "what": "Narrates and renders the episodes overnight.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4685,6 +4690,7 @@
     {
       "id": "howweknow-batch-resume",
       "kind": "social",
+      "posts": false,
       "name": "Night narration resume",
       "what": "Resumes a night a restart interrupted.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4710,6 +4716,7 @@
     {
       "id": "howweknow-food",
       "kind": "social",
+      "posts": false,
       "name": "Food episode night",
       "what": "Narrates and renders the week's food episode.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4736,6 +4743,7 @@
     {
       "id": "howweknow-food-resume",
       "kind": "social",
+      "posts": false,
       "name": "Food night resume",
       "what": "Resumes a food night that died.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4761,6 +4769,7 @@
     {
       "id": "howweknow-nightquit",
       "kind": "social",
+      "posts": false,
       "name": "Quit apps before narration",
       "what": "Quits Chrome, Signal and Spotify so the voice model has memory.",
       "paused": "How We Know paused 4 Dec; held on the Mac's paused list (until her word).",
@@ -4785,7 +4794,7 @@
     },
     {
       "id": "pbs-library-fill",
-      "kind": "social",
+      "kind": "research",
       "name": "Peace Be Still library fill",
       "what": "Voices the KJV and RV1909 read aloud (Psalms first), checks each file, shelves it on Drive; How We Know pauses while it runs.",
       "paused": "Library finished 27 Nov; 0 files per run since (her yes 4 Dec); held on the Mac's paused list (retired).",
@@ -4894,7 +4903,7 @@
     },
     {
       "id": "kdp-publish",
-      "kind": "social",
+      "kind": "research",
       "name": "Kindle: publish",
       "what": "Reads each book's sales and Kindle Unlimited pages, puts approved Kindle books up on Amazon and follows them to Live; Chrome opens at once with no note first, an email when one is live or stops.",
       "paused": "All books published; more books is Noelle's strategy call when she is back (her words 11 Dec); held on the Mac's paused list (until her word).",
@@ -6273,7 +6282,7 @@
     },
     {
       "id": "p-n-p-inventory-poll",
-      "kind": "customer-email",
+      "kind": "always",
       "name": "Inventory Poll",
       "what": "Inventory Poll",
       "business": "porch-and-party",
@@ -6427,7 +6436,7 @@
     },
     {
       "id": "pnp-corporate-outreach",
-      "kind": "research",
+      "kind": "outreach",
       "name": "Office Christmas outreach",
       "what": "Camille writes to offices about holiday events, under the sending limits.",
       "paused": "P&P office outreach off until next fall; Noelle decides the start (her words 11 Dec); held on the Mac's paused list (until her word).",
@@ -6459,7 +6468,7 @@
     },
     {
       "id": "pnp-fb-groups",
-      "kind": "research",
+      "kind": "social",
       "name": "Facebook group posts",
       "what": "Posts about Porch & Party 901 in the Facebook groups she is in that allow business posts, at most 3 a week, one different post per group with a real job photo; dry (writes, posts nothing) until the p-n-p config says live.",
       "business": "porch-and-party",
@@ -6483,7 +6492,7 @@
     },
     {
       "id": "pnp-marketplace",
-      "kind": "research",
+      "kind": "social",
       "name": "Marketplace listings",
       "what": "Renews and posts the Facebook Marketplace listings; emails only when a run fails.",
       "business": "porch-and-party",
@@ -6510,7 +6519,7 @@
     },
     {
       "id": "pnp-photo-ask",
-      "kind": "social",
+      "kind": "research",
       "name": "Marketplace listings: real job photos first",
       "what": "Checks both real-job-photo sources before the listings run, and asks her for more at most once a week when nothing new has come in for two weeks (owner ruling, 1 Nov 2026).",
       "business": "porch-and-party",
@@ -6860,7 +6869,7 @@
     },
     {
       "id": "prospects",
-      "kind": "research",
+      "kind": "outreach",
       "name": "Prospect emails",
       "what": "Monique's approved note and up to three follow-ups (day 3, 7, 14), weekdays only, under the limits.",
       "paused": "Monique off until The Table overhaul (her words 11 Dec); sent 8 LP prospect emails on 11 Dec while she believed Monique was off; held on the Mac's paused list (until her word).",
@@ -6886,7 +6895,7 @@
     },
     {
       "id": "lp8-drip",
-      "kind": "research",
+      "kind": "outreach",
       "name": "One-list LP emails",
       "what": "Four emails to each person on your one private LP list (day 0, 3, 7 and 14, one thread), at most 6 new a weekday, only once you approved the words; a reply, bounce or block anywhere at their firm stops everyone there.",
       "paused": "Monique off until The Table overhaul (her words 11 Dec); held on the Mac's paused list (until her word).",
@@ -8134,7 +8143,7 @@
     },
     {
       "id": "wpos-productions-intro-note",
-      "kind": "outreach",
+      "kind": "research",
       "name": "West Peek Productions: Walker introduces himself to Scooter (once)",
       "what": "West Peek Productions: Walker introduces himself to Scooter ",
       "business": "west-peek-ventures",
@@ -8793,7 +8802,7 @@
     },
     {
       "id": "approvalprep-email-nurture",
-      "kind": "research",
+      "kind": "customer-email",
       "name": "Email nurture tick",
       "what": "Sends the free-sample email series steps that are due (one email per 3 days per address, stops on purchase or unsubscribe).",
       "business": "spry",
@@ -8852,7 +8861,7 @@
     },
     {
       "id": "hicks-quarterly-update",
-      "kind": "research",
+      "kind": "customer-email",
       "name": "Hicks quarterly website update (draft for your OK)",
       "what": "Camille drafts the quarterly website update for Hicks Consulting from live Google numbers, research wins and the fixes since your last email, and sends it to you to approve, change or skip. First Monday of Feb, May, Aug and Nov from 8:00; the hourly tick decides the day in Central.",
       "business": "personal",
@@ -9091,7 +9100,7 @@
     },
     {
       "id": "authority-backlink-network-deploy-publications",
-      "kind": "research",
+      "kind": "always",
       "name": "Deploy the publications",
       "what": "Every 3 hours: puts the three publications' newest pages live on their own Cloudflare account.",
       "business": "spry",
@@ -9455,7 +9464,7 @@
     },
     {
       "id": "dream-wedding-builder-brand-social-metrics",
-      "kind": "social",
+      "kind": "research",
       "name": "Brand social metrics",
       "what": "Daily: posts the brands Buffer sent and visits from Instagram and TikTok, for the scorecard.",
       "business": "spry",
@@ -9480,7 +9489,7 @@
     },
     {
       "id": "approvalprep-brand-social-posts",
-      "kind": "research",
+      "kind": "social",
       "name": "Brand social posts",
       "what": "Mondays, with a Wednesday second look: draws the week's Instagram posts (2 carousels + 1 Letter Studio video) and queues them in the brands Buffer. Switched off until turned on in data/brand-social/plan.json.",
       "business": "spry",
@@ -9532,7 +9541,7 @@
     },
     {
       "id": "approvalprep-threads-posts",
-      "kind": "research",
+      "kind": "social",
       "name": "Threads posts",
       "what": "Daily: keeps the next 7 evenings filled on Threads @approvalprep, one post at 19:30 CT through ApprovalPrep's own Buffer, from data/threads/posts.json; recycles evergreen posts once the bank is spent, so it never stops.",
       "business": "spry",
@@ -9557,7 +9566,7 @@
     },
     {
       "id": "approvalprep-linkedin-posts",
-      "kind": "research",
+      "kind": "social",
       "name": "LinkedIn posts",
       "what": "Weekdays: one banked post on the ApprovalPrep LinkedIn page through LinkedIn's Posts API, from data/linkedin/posts.json (Noelle banks them). Dormant until LinkedIn grants page access.",
       "paused": "Paused 4 Dec 2026 until LinkedIn grants page API access; switched off on GitHub.",
@@ -9659,6 +9668,7 @@
     {
       "id": "how-we-know-loop-money-author",
       "kind": "social",
+      "posts": false,
       "name": "Money author",
       "what": "How We Know: writes the next Money-lane episode from the public record, $0 free models.",
       "paused": "Her pause, 4 Dec 2026: How We Know is paused until further notice (spry brain); switched off on GitHub.",
@@ -9709,7 +9719,7 @@
     },
     {
       "id": "peace-be-still-fill-cloud",
-      "kind": "social",
+      "kind": "research",
       "name": "Library fill (cloud)",
       "what": "Peace Be Still: fills the read-aloud library on GitHub while the launch fill runs.",
       "paused": "The read-aloud library finished 27 Nov 2026 (the Mac fill was retired with her yes 4 Dec); switched off on GitHub after its last run 5 Dec.",
@@ -10093,7 +10103,7 @@
     },
     {
       "id": "creator-studios-pnp-ledger",
-      "kind": "social",
+      "kind": "research",
       "name": "P&P Studio growth ledger",
       "what": "Porch & Party Studio: writes the day's growth ledger.",
       "business": "porch-and-party",

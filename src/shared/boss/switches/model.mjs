@@ -20,7 +20,7 @@ import { nextRunWords, slotWords } from "../schedule/clock.mjs";
 export const STALE_MS = 2 * 3600_000;
 /** Her Mac keeps 07:00 to 10:00 quiet, so what it reports (its jobs, Cloudflare timers) is good for four hours. */
 export const MAC_STALE_MS = 4 * 3600_000;
-const staleAfter = (key) => (/^(launchd:|cf:|reader:mac$)/.test(key) ? MAC_STALE_MS : STALE_MS);
+const staleAfter = (key) => (/^(launchd:|cf:|reader:(mac|cloudflare)$)/.test(key) ? MAC_STALE_MS : STALE_MS);
 
 export const GROUPS = Object.freeze([
   { key: "social", label: "Social posts" },
@@ -63,6 +63,19 @@ function path(gates) {
 const workflowGate = (ctx, repo, file) =>
   gate(readOf(ctx, `gh:${repo}/${file}`), (v) => (v.state === "active" ? true : String(v.state).startsWith("disabled") ? false : null));
 
+/** A row whose own cron starts it on GitHub: no Worker clock in front of it. */
+const onGitHubTimer = (t) => t.clock !== "worker" && Boolean(t.repo && t.crons?.length && isWorkflow(t.file));
+
+/** Is the timer still in the file? Files are read once a day, so an answer is good for two. */
+function timerGate(ctx, t) {
+  const r = ctx.reads.get(`timed:${t.repo}/${t.file}`);
+  if (!r || ctx.now - r.at > 48 * 3600_000 || typeof r.v?.timed !== "boolean") return { on: null };
+  return r.v.timed ? { on: true } : { on: false, at: r.at };
+}
+
+/** True when the file was read and nothing in it starts it any more. */
+const timerGone = (row, ctx) => onGitHubTimer(row.trigger ?? {}) && timerGate(ctx, row.trigger).on === false;
+
 function launchdGate(ctx, label) {
   // The paused list is a reason, never the state: a listed job that is still loaded is on.
   return gate(readOf(ctx, `launchd:${label}`), (v) => (typeof v.loaded === "boolean" ? v.loaded : null));
@@ -85,7 +98,8 @@ export function pathsFor(row, ctx) {
     if (isWorkflow(t.file)) gates.push(workflowGate(ctx, t.repo, t.file));
     out.push(path(gates));
   } else if (t.repo && isWorkflow(t.file)) {
-    out.push(workflowGate(ctx, t.repo, t.file));
+    const workflow = workflowGate(ctx, t.repo, t.file);
+    out.push(onGitHubTimer(t) ? path([workflow, timerGate(ctx, t)]) : workflow);
   }
   for (const label of t.launchd ?? []) out.push(launchdGate(ctx, label));
   if (!out.length && t.duty) {
@@ -125,11 +139,13 @@ export function reasonsFor(row, ctx) {
     if (s === "disabled_manually") out.push({ from: "GitHub", why: "Switched off on GitHub." });
     else if (s === "disabled_inactivity") out.push({ from: "GitHub", why: "GitHub switched it off after 60 quiet days." });
   }
+  if (row.system === "cloudflare" && ctx.reads.get(`cf:${t.repo}/${t.file}`)?.v?.missing) out.push({ from: "Cloudflare", why: "Its Worker is not on Cloudflare." });
+  if (timerGone(row, ctx)) out.push({ from: "GitHub", why: "Its timer was taken out of its file." });
   return out;
 }
 
 /** True when a note (not a GitHub switch, which is the state itself) says this job should be off. */
-const saidOff = (reasons) => reasons.some((r) => r.from !== "GitHub" && r.from !== "This Mac");
+const saidOff = (reasons) => reasons.some((r) => r.from !== "GitHub" && r.from !== "Cloudflare" && r.from !== "This Mac");
 
 export function ownerOf(row, ctx) {
   if (row.system === "west-peek-os" || WEST_PEEK.has(row.business)) return "west-peek";
@@ -150,12 +166,14 @@ function jobItem(row, ctx) {
     name: row.name,
     what: row.what,
     group: row.kind,
+    ...(row.posts === false ? { posts: false } : {}),
     business: row.brand || findEntry(row.business, ctx.map)?.label || row.business,
     owner: ownerOf(row, ctx),
     ...verdict,
     reasons,
     said_off: saidOff(reasons),
-    when: whenWords(row, ctx),
+    // No next run is promised for a job whose timer is gone, unless something else still starts it.
+    when: verdict.state !== "on" && timerGone(row, ctx) ? "" : whenWords(row, ctx),
   };
 }
 
@@ -223,7 +241,8 @@ const PLACES = Object.freeze([
   { key: "reader:github", label: "GitHub" },
   { key: "reader:buffer", label: "Buffer" },
   { key: "reader:pins", label: "Pin feeds" },
-  { key: "reader:mac", label: "Your Mac and Cloudflare timers" },
+  { key: "reader:mac", label: "Your Mac" },
+  { key: "reader:cloudflare", label: "Cloudflare timers" },
 ]);
 
 /**

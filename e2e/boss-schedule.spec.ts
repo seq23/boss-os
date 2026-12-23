@@ -107,4 +107,28 @@ test("On and off: what her Mac reported is ON and OFF on the page; counts are th
   await expect(page.locator(`[data-job="${up.id}"]`)).toContainText("ON");
   await expect(page.locator(`[data-job="${down.id}"]`)).toContainText("OFF");
   await expectNoSidewaysScroll(page);
+
+  // A filled page, for a person to look at: the red box, an open group, jobs on and off.
+  const filled = byLabelOnly.map((r, i) => ({
+    label: r.trigger.launchd![0], loaded: i % 3 !== 1,
+    ...(i === 0 ? { paused: { until: "2027-01-02", why: "TEST: paused for the launch week." } } : {}),
+  }));
+  expect((await page.request.post("/api/boss/switches/report", { data: { launchd: filled } })).status()).toBe(200);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/boss?tab=schedule");
+      const red = page.getByTestId("onoff-said-off").locator(`[data-job="${up.id}"]`);
+      // Closed, a red-box job is one line.
+      await expect(red).toBeVisible();
+      expect((await red.locator("summary").boundingBox())!.height).toBeLessThanOrEqual(48);
+      await red.locator("summary").click();
+      await expect(red).toContainText("TEST: paused for the launch week.");
+      await page.getByTestId(`onoff-group-${down.kind}`).locator("summary").click();
+      await expect(page.getByTestId(`onoff-group-${down.kind}`).locator(`[data-job="${down.id}"]`)).toContainText("OFF");
+      await expectNoSidewaysScroll(page);
+      await page.screenshot({ path: info.outputPath(`onoff-filled-${width}-${scheme}.png`), fullPage: true });
+    }
+  }
 });

@@ -91,9 +91,14 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
   };
 
   const repos: string[] = [];
+  const answered = new Set<string>();
   for (let page = 1; page <= 5; page++) {
     const batch = (await (await gh(`/user/repos?per_page=100&affiliation=owner&page=${page}`)).json()) as { name: string; archived?: boolean; owner?: { login?: string } }[];
-    for (const r of batch) if (r.owner?.login === OWNER && !r.archived) repos.push(r.name);
+    for (const r of batch) {
+      if (r.owner?.login !== OWNER) continue;
+      answered.add(r.name);
+      if (!r.archived) repos.push(r.name);
+    }
     if (batch.length < 100) break;
   }
   if (!repos.length) return "GitHub listed no repos.";
@@ -107,7 +112,8 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
     listed.get(repo)!.add(file);
   }
 
-  const failed: string[] = [];
+  // A repo the Schedule names that the key was never given is missing from the list, not refused: name it.
+  const failed: string[] = [...listed.keys()].filter((repo) => !answered.has(repo));
   let seen = 0;
   let opened = 0;
   let pending = 0;
@@ -135,8 +141,10 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
     }
 
     const unlisted = new Set<string>();
-    for (const w of workflows) {
-      if (listed.get(repo)?.has(w.path)) continue;
+    // The Schedule's own files are opened first: their timer is part of their on or off.
+    const mine = listed.get(repo);
+    for (const w of [...workflows].sort((a, b) => Number(mine?.has(b.path) ?? false) - Number(mine?.has(a.path) ?? false))) {
+      const own = mine?.has(w.path) ?? false;
       const id = `${repo}/${w.path}`;
       let timed: { v: any; at: number } | null = timedRows.get(`timed:${id}`) ?? null;
       if ((!timed || now - timed.at > DAY_MS) && opened < MAX_FILES_PER_RUN) {
@@ -156,6 +164,7 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
           }
         }
       }
+      if (own) continue;
       if (!timed) pending++;
       if (timed?.v?.timed) {
         unlisted.add(`unlisted:${id}`);
