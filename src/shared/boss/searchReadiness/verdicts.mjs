@@ -16,6 +16,9 @@ export const RECURRING_CHECKS = new Set([
   "search_loop_adopted", "publish_straight_away", "loop_discovery_weekly", "loop_pace", "loop_checks_248", "ai_measured",
 ]);
 
+/** Checks that measure publishing NEW pages. Checks on pages already published are not in this list. */
+export const NEW_PAGE_CHECKS = new Set(["publish_straight_away", "loop_pace"]);
+
 const NOT_WORKED = { paused: "paused", parked: "parked", off: "switched off" };
 
 /** The map entry that holds this site's business, or null when it is live (or not on the map). */
@@ -27,12 +30,22 @@ export function heldBusiness(site, find = findEntry) {
 /** One site's results with her pauses applied. A pass stays a pass; a problem on the page stays a problem. */
 export function applyRulings(results, { site, checklist, find = findEntry }) {
   const held = heldBusiness(site, find);
-  if (!held) return results;
+  const noNewPages = site?.new_pages_paused;
+  if (!held && !noNewPages) return results;
   const typeOf = new Map((checklist?.items ?? []).map((i) => [i.id, i.check?.type]));
-  const since = held.ruling?.date ? `, since ${dayWords(held.ruling.date)}` : "";
-  return results.map((r) => (r.status === "fail" || r.status === "not_checked") && RECURRING_CHECKS.has(typeOf.get(r.id))
-    ? { id: r.id, status: "skipped", paused: true, detail: `Paused, by ruling${since}: you ${NOT_WORKED[held.status]} ${site.business}, so this is not collected and nothing is owed.` }
-    : r);
+  const since = (day) => (day ? `, since ${dayWords(day)}` : "");
+  const paused = (r, detail) => ({ id: r.id, status: "skipped", paused: true, detail });
+  return results.map((r) => {
+    if (r.status !== "fail" && r.status !== "not_checked") return r;
+    const type = typeOf.get(r.id);
+    if (held && RECURRING_CHECKS.has(type)) {
+      return paused(r, `Paused, by ruling${since(held.ruling?.date)}: you ${NOT_WORKED[held.status]} ${site.business}, so this is not collected and nothing is owed.`);
+    }
+    if (noNewPages && NEW_PAGE_CHECKS.has(type)) {
+      return paused(r, `New pages paused, by ruling${since(noNewPages)}: the pages already published are still checked in full.`);
+    }
+    return r;
+  });
 }
 
 export const isSiteProblem = (r) => r.status === "fail" && !r.late;

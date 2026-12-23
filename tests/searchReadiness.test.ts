@@ -1584,6 +1584,21 @@ describe("a problem on a site, our data arriving late, not checked and paused ar
     expect(after.find((r: any) => r.detail === "robots.txt answered 503")?.status).toBe("fail");
   });
 
+  it("new pages paused by ruling: exactly four sites, only new-page checks, existing pages still count", () => {
+    const four = sites.grid_repos.filter((s: any) => s.new_pages_paused);
+    expect(four.map((s: any) => s.domain).sort()).toEqual(["approvalprep.com", "keepmyproof.com", "peacebestillapp.com", "wekeepyouspry.com"]);
+    const id = (type: string) => checklist.items.find((i: any) => i.check.type === type).id;
+    const results = [fail(id("publish_straight_away")), fail(id("loop_pace")), fail(id("loop_checks_248")), fail(id("loop_discovery_weekly")), fail("a1")];
+    for (const site of four) {
+      const out = applyRulings(results, { site, checklist });
+      for (const r of out.slice(0, 2)) {
+        expect(r).toMatchObject({ status: "skipped", paused: true, detail: "New pages paused, by ruling, since Wed 23 Dec 2026: the pages already published are still checked in full." });
+      }
+      expect(out.slice(2)).toEqual(results.slice(2));
+    }
+    expect(applyRulings(results, { site: sites.grid_repos.find((s: any) => s.domain === "weddingplannerfree.com"), checklist })).toEqual(results);
+  });
+
   it("reads the business map itself: every paused or parked business on it is held, a live one is not", () => {
     const held = mapEntries().filter((e: any) => e.status === "paused" || e.status === "parked");
     for (const e of held) expect(heldBusiness({ business: (e as any).label ?? (e as any).key }), (e as any).key).not.toBeNull();

@@ -870,6 +870,7 @@
   },
   {
    "domain": "approvalprep.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "approvalprep",
    "owner_titles": [
     {
@@ -1410,6 +1411,7 @@
   },
   {
    "domain": "keepmyproof.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "keepmyproof",
    "ai_referral_off": "you ruled no analytics on this site (6 Nov 2026)",
    "category": "side_business",
@@ -1440,6 +1442,7 @@
   },
   {
    "domain": "peacebestillapp.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "peace-be-still",
    "category": "side_business",
    "group": "divine_9",
@@ -1494,6 +1497,7 @@
   },
   {
    "domain": "wekeepyouspry.com",
+   "new_pages_paused": "2026-12-23",
    "repo": "WKYS",
    "category": "side_business",
    "group": "divine_9",
