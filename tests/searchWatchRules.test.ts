@@ -3,6 +3,7 @@ import falls from "./fixtures/searchWatch/falls.json";
 import { addDays, judge, listedPages, pageTrend, replay, risingFast, step, stepAll } from "../src/shared/boss/searchWatch/rules.mjs";
 import type { Event, Series } from "../src/shared/boss/searchWatch/rules.mjs";
 import { publicName, siteInfo } from "../src/shared/boss/searchWatch/sites.mjs";
+import SITES from "../src/shared/boss/searchReadiness/sites.json";
 
 /** `[days, views a day]` runs, from 1 Jan. Invented series. */
 const series = (...runs: [number, number][]): Series => {
@@ -111,8 +112,10 @@ describe("pages showing in search", () => {
 describe("whose site it is", () => {
   it("hers is named and acted on; a client's is acted on and never named", () => {
     expect(siteInfo("keepmyproof.com")).toMatchObject({ tell: true, act: true });
-    expect(siteInfo("horselegalguide.com")).toMatchObject({ kind: "client", tell: false, act: true });
-    expect(publicName("horselegalguide.com")).not.toContain("horse");
+    // taken from the site list, so no client's name is written here
+    const friend = SITES.grid_repos.find((s) => s.category === "client" && s.domain !== "virtualagency-os.com")!.domain;
+    expect(siteInfo(friend)).toMatchObject({ kind: "client", tell: false, act: true });
+    expect(publicName(friend)).not.toContain(friend.split(".")[0]);
   });
   it("the two handled elsewhere are never acted on; dropped and unknown sites are neither", () => {
     expect(siteInfo("wekeepyouspry.com")).toMatchObject({ tell: true, act: false });
