@@ -77,7 +77,7 @@ test("On and off: what her Mac reported is ON and OFF on the page; counts are th
     data: { launchd: [{ label: up.trigger.launchd![0], loaded: true }, { label: down.trigger.launchd![0], loaded: false }] },
   });
   expect(sent.status(), await sent.text()).toBe(200);
-  type View = { totals: { total: number }; groups: { key: string; on: number; off: number; unknown: number }[]; items: { id: string; state: string }[] };
+  type View = { totals: { total: number }; groups: { key: string; on: number; off: number; unknown: number }[]; items: { id: string; state: string; group: string }[] };
   const view = ((await (await page.request.get("/api/boss/switches")).json()) as { data: View }).data;
   expect(view.items.find((i) => i.id === up.id)?.state).toBe("on");
   expect(view.items.find((i) => i.id === down.id)?.state).toBe("off");
@@ -114,6 +114,7 @@ test("On and off: what her Mac reported is ON and OFF on the page; counts are th
     ...(i === 0 ? { paused: { until: "2027-01-02", why: "TEST: paused for the launch week." } } : {}),
   }));
   expect((await page.request.post("/api/boss/switches/report", { data: { launchd: filled } })).status()).toBe(200);
+  const downGroup = view.items.find((i) => i.id === down.id)!.group;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     for (const width of [320, 390]) {
@@ -125,8 +126,8 @@ test("On and off: what her Mac reported is ON and OFF on the page; counts are th
       expect((await red.locator("summary").boundingBox())!.height).toBeLessThanOrEqual(48);
       await red.locator("summary").click();
       await expect(red).toContainText("TEST: paused for the launch week.");
-      await page.getByTestId(`onoff-group-${down.kind}`).locator("summary").click();
-      await expect(page.getByTestId(`onoff-group-${down.kind}`).locator(`[data-job="${down.id}"]`)).toContainText("OFF");
+      await page.getByTestId(`onoff-group-${downGroup}`).locator("summary").click();
+      await expect(page.getByTestId(`onoff-group-${downGroup}`).locator(`[data-job="${down.id}"]`)).toContainText("OFF");
       await expectNoSidewaysScroll(page);
       await page.screenshot({ path: info.outputPath(`onoff-filled-${width}-${scheme}.png`), fullPage: true });
     }
