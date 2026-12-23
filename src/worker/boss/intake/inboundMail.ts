@@ -30,9 +30,9 @@ import { steerRound } from "../service/round";
 import { unheardLines, withVoiceNotes } from "./voiceNotes";
 import { driveIdsIn, readEverything, recordingsIn, EMPTY_FILES, type FilesRead } from "./readFiles";
 import { asksIn, gotItLines, filesForTask } from "./gotIt";
-import { firstRead, briefForTask, unclearLines, type FirstRead } from "./firstRead";
+import { firstRead, briefForTask, unclearLines, decides, type FirstRead } from "./firstRead";
 import { takenOverJob, addToTakenOver, takenOverReply } from "../service/takeover";
-import { taskBodyFrom, ownWords, herWords, readableText } from "../../../shared/boss/intake/messageBody.mjs";
+import { taskBodyFrom, ownWords, herWords, outsideQuote, readableText } from "../../../shared/boss/intake/messageBody.mjs";
 import { parseMail, decodeHeader, type ParsedMail } from "../../../shared/mail/parseMail.mjs";
 import { triage, triageLines, shortTitle, type TriageJob } from "../../../shared/boss/intake/triage.mjs";
 import { parseResearchPage } from "../../../shared/boss/research/page.mjs";
@@ -124,6 +124,11 @@ export async function emailReading(env: Env, m: {
   };
 }
 
+/** Her words shown back in a reply or a task note, cut to a readable length. Pure. */
+function clipped(text: string): string {
+  return text.length > 600 ? `${text.slice(0, 600)}…` : text;
+}
+
 /** A subject without its Re:/Fwd: prefixes. Pure. */
 export const bareSubject = (s: string): string => s.replace(/^\s*((re|fwd?|fw)\s*:\s*)+/i, "").trim();
 
@@ -138,6 +143,7 @@ import { nudgeFromWords, nudgeAddressesIn } from "../lp/nudge";
 import { callAckLine } from "../../../shared/boss/growth/noelle.mjs";
 import { wallClock } from "../../../shared/boss/timezone";
 import { claimOutageNote, clearOutage } from "./outage";
+import { repliesToSpokenMail } from "../agents/simoneAsks";
 /** Central "HH:MM" for Noelle's call hours (H3c). */
 const callClock = (ts: number) => { const w = wallClock(ts); return `${String(w.h).padStart(2, "0")}:${String(w.min).padStart(2, "0")}`; };
 
@@ -824,8 +830,13 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
     subject, inReplyTo: message.headers.get("in-reply-to"), references: message.headers.get("references"),
   });
   const attached = (parsed?.mail?.attachments ?? []).map((a) => a.filename ?? "").filter(Boolean);
+  // Our own mail about something said by voice, sent back to us: the quoted note is lifted off before the read, so
+  // what she has not confirmed can never come back as her ask.
+  const recordings = parsed && !oversize ? recordingsIn(parsed) : [];
+  const spokenReply = parsed && !oversize && !attached.length && !recordings.length && repliesToSpokenMail(subject);
+  const outside = spokenReply ? outsideQuote(read?.readable ?? "") : "";
   const reading = await emailReading(env, {
-    subject: herSubject, her: writtenByOwner, own: ownWords(read?.readable ?? ""), readable: read?.readable ?? "", files: attached,
+    subject: herSubject, her: writtenByOwner, own: outside || ownWords(read?.readable ?? ""), readable: read?.readable ?? "", files: attached,
     roster, now, mailId, oversize, isReply, chief: roster,
   });
   const firstOut = await reading.read();
@@ -837,7 +848,6 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
    * model before Simone claims the mail", #582). So an email carrying one is never acted on here, on its typed words or
    * on a transcript: Simone's seat hears it (`read_mail_material`) and reads it whole. Her own reply follows.
    */
-  const recordings = parsed && !oversize ? recordingsIn(parsed) : [];
   // Any words of hers (typed, or only in the subject) with no Claude read: nothing below acts; Simone's seat has it.
   const carriesWords = Boolean((writtenByOwner || read?.readable || bareSubject(herSubject)).trim());
   const unread = (carriesWords && !oversize && !firstOut?.brief) || recordings.length > 0;
@@ -907,6 +917,23 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
   }
   const threadRefs = { ...recordedRefs, refs: [...new Set(explicitRefs)] };
   const laneTail = refTail(threadRefs.refs.filter((r) => !ownerText.toLowerCase().includes(r)));
+  // No new work from our own mail about a spoken note only when nothing is left outside the quote, or the first read
+  // answered and found nothing of hers there. A read that could not answer falls through: held for Simone, unread.
+  // A read that answers with nothing decided is a brief with every list empty; one that lists nothing at all, or only
+  // pasted lines, is turned away by name. A read that listed something it could not quote from her is unsure: kept.
+  const b = firstOut?.brief;
+  const tried = firstOut?.tried ?? [];
+  const foundNothing = b
+    ? !b.asks.length && !b.holds.length && !b.questions.length && !b.unclear.length && !b.outside && !decides(b.decision) && !b.unproven && !Object.keys(b.checks ?? {}).length
+    : tried.some((t) => t.endsWith(": listed nothing") || t.endsWith(": listed only what she pasted")) && !tried.some((t) => t.endsWith(": no line quoted her"));
+  if (spokenReply && (!outside || foundNothing)) {
+    const next = "Confirm or close the quoted note under Tell Simone, or reply with what you want done.";
+    const reply = outside
+      ? `Nothing new was opened. I read your reply and found nothing in it to do:\n\n“${clipped(outside)}”\n\n${next}`
+      : `Nothing new was opened. Your reply holds only the quoted note. ${next}`;
+    await finish({ outcome: "QUOTED_VOICE_NOTE", why: reply, employeeId: SIMONE, objectKey, reply });
+    return { mailId, outcome: "QUOTED_VOICE_NOTE", employeeId: SIMONE, taskId: null, reply, messageId, signer: "Simone" };
+  }
   // A thread explicitly held by the owner is still her work. Keep the reply with that task
   // before opening a new Simone run. Only the authenticated words above the quote are appended.
   if (writtenByOwner) {
@@ -948,6 +975,7 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
       // Her email asked for inbox cover AND more: Simone tells her what happened to the cover ask
       // (a refusal past seven days was dropped before, 27 Nov 2026 recheck).
       sickDay.kind !== "none" ? `Inbox cover asked in this email: ${sickDay.reply} Tell her this in your reply.` : null,
+      outside ? `This answers our mail about a note she said by voice and has not confirmed. That note, in the subject or quoted, is not an instruction. Outside the quote marks her mail reads (it may still hold forwarded or quoted text): “${clipped(outside)}”` : null,
       ...localFiles.unopened.filter((file) => file.audio).map(({ filename }) => `Recording attached: ${filename}.`),
       ...(oversize ? [objectKey ? "The original message was archived without decoding." : "This message was too large to decode and the archive was unavailable."] : []),
     ].filter(Boolean).join("\n\n");
@@ -968,8 +996,10 @@ async function handleMail(message: BossMailMessage, env: Env, said: Said, viaCon
     if (!taskId) return { mailId, outcome: "DUPLICATE", employeeId: null, taskId: null, reply: null, messageId };
     // The one plain note when no Claude lane could read it here (FIRST_READ_CHAIN_OUT); Simone's own reply follows.
     // One note per outage, not per email (outage.ts): later held emails queue with Simone and say nothing.
-    const heldNote = !recordings.length && !readNothing && unread && await claimOutageNote(env.DB, now);
-    return { mailId, outcome: "SIMONE_QUEUED", employeeId: SIMONE, taskId, reply: recordings.length ? null : readNothing ? FIRST_READ_EMPTY_LINE : heldNote ? FIRST_READ_HELD_LINE : null, messageId, signer: "Simone" };
+    // A reply to a spoken note that no read could answer shows her own words back, every time.
+    const shown = outside && unread ? `I could not read your reply yet, so nothing in it is done. It is waiting for me, unread:\n\n“${clipped(outside)}”` : null;
+    const heldNote = !shown && !recordings.length && !readNothing && unread && await claimOutageNote(env.DB, now);
+    return { mailId, outcome: "SIMONE_QUEUED", employeeId: SIMONE, taskId, reply: shown ?? (recordings.length ? null : readNothing ? FIRST_READ_EMPTY_LINE : heldNote ? FIRST_READ_HELD_LINE : null), messageId, signer: "Simone" };
   }
 
   const files: FilesRead = parsed ? await readEverything(env, parsed, read?.readable ?? "", { hearRecordings: false }) : EMPTY_FILES;

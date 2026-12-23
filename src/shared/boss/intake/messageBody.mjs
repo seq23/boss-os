@@ -242,6 +242,17 @@ export function herWords(text) {
 }
 
 /**
+ * The mail with its quoted block lifted off: the ">" lines and the "On … wrote:" header that introduces them. It
+ * decides nothing about whose words the rest are, or what they mean: a forward, an Outlook block or an HTML quote
+ * leaves no mark to cut at, so all of that stays in, and the first read tells hers from theirs. Pure.
+ */
+export function outsideQuote(text) {
+  return String(text ?? "").replace(/\r\n/g, "\n")
+    .replace(/^[ \t]*On .{4,120}\s+wrote:[ \t]*\n(?=(?:[ \t]*\n)*[ \t]*>)/gim, "")
+    .split("\n").filter((line) => !/^\s*>/.test(line)).join("\n").trim();
+}
+
+/**
  * What goes on the work card: readable, decoded, and without the trailer.
  *
  * ONE FUNCTION, so the intake and the guard that checks the intake can never mean two different

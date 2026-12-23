@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type SimoneMessageResult, type VoiceAsk, type VoiceNoted } from "../api";
+import { api, ApiError, type SimoneMessageResult, type VoiceAsk, type VoiceNoted } from "../api";
 import { canReadAloud, readAloud, speechSupport, startListening, stopReading, KEYBOARD_HINT } from "../lib/voice";
 
 export const TELL_SIMONE_ID = "tell-simone";
@@ -216,6 +216,27 @@ function SaidByVoice() {
   const [asks, setAsks] = useState<VoiceAsk[]>([]);
   const [noted, setNoted] = useState<VoiceNoted[]>([]);
   const [unread, setUnread] = useState(false);
+  const [saving, setSaving] = useState<string | null>(null);
+  const [settled, setSettled] = useState<string | null>(null);
+  const [notSaved, setNotSaved] = useState<{ id: string; why: string } | null>(null);
+  async function settle(id: string, action: "confirm" | "close") {
+    setSaving(`${id}:${action}`);
+    setSettled(null);
+    setNotSaved(null);
+    try {
+      const { state, changed } = await api.settleVoiceNote(id, action);
+      setNoted((list) => list.filter((note) => note.id !== id));
+      setSettled(!changed ? `That one was already ${state}. Nothing changed.`
+        : state === "confirmed" ? "Confirmed. Simone follows up on it like anything you typed." : "Closed. Nothing more happens with it.");
+    } catch (err) {
+      // No status means the request never got an answer; a 401 means this browser is signed out.
+      const { status, message } = err instanceof ApiError ? err : { status: undefined, message: "" };
+      setNotSaved({ id, why: status === 401 ? "Not saved: you are signed out. Sign in again, then tap once more."
+        : `Could not save that. ${status ? `${message}. Tap again` : "Check your connection and tap again"}; it is never saved twice.` });
+    } finally {
+      setSaving(null);
+    }
+  }
   const open = asks.some((ask) => ask.state === "waiting" || ask.state === "working");
   useEffect(() => {
     let active = true;
@@ -228,13 +249,14 @@ function SaidByVoice() {
     return () => { active = false; window.clearInterval(timer); };
   }, [open]);
   if (unread && !asks.length) return <p className="row-sub" role="alert">Could not read what you said by voice. Nothing is lost; reload to try again.</p>;
-  if (!asks.length && !noted.length) return null;
+  if (!asks.length && !noted.length && !settled) return null;
   return (
     <div className="voice-asks" data-testid="voice-asks">
+      {settled && <p className="row-sub" role="status">{settled}</p>}
       {noted.length > 0 && (
         <div data-testid="voice-noted">
           <p className="eyebrow">Noted by voice, not confirmed</p>
-          <p className="row-sub">Simone's other runs are not shown these. There is no confirm button yet: to have one done, type it in Tell Simone.</p>
+          <p className="row-sub">Simone's other runs are not shown these. Confirm keeps one as a real note she follows up on; it does not start the work. Close drops it.</p>
           {noted.map((note) => (
             <div className="voice-ask" key={note.id}>
               <p className="voice-ask-said">{note.subject.replace(/^By voice, unconfirmed: /, "")}</p>
@@ -244,6 +266,11 @@ function SaidByVoice() {
                   : "Note"}
               </p>
               <p className="row-sub">{note.summary.replace(/^\(Said by voice, not yet confirmed\.\) /, "")}</p>
+              <div className="voice-ask-actions">
+                <button type="button" className="btn btn-small" disabled={saving !== null} onClick={() => void settle(note.id, "confirm")}>{saving === `${note.id}:confirm` ? "Saving…" : "Confirm"}</button>
+                <button type="button" className="btn btn-small" disabled={saving !== null} onClick={() => void settle(note.id, "close")}>{saving === `${note.id}:close` ? "Saving…" : "Close"}</button>
+              </div>
+              {notSaved?.id === note.id && <p className="row-sub" role="alert">{notSaved.why}</p>}
             </div>
           ))}
         </div>
