@@ -343,7 +343,10 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    the site and its `one_action`, and a workflow that `uses:` the engine). The running stages read the
    site's newest `search-loop-week` artifact (`src/shared/boss/searchLoop/week.mjs`, fetched by
    `scripts/ops/lib/search-loop-week.mjs`); a site with none fails each by name, an unread one is not
-   checked. The Wednesday Spry Labs email carries one "Search loop" line per Spry Labs site of hers.
+   checked. A config set to mode "off" that records why (`mode_reason`, `_mode_why` or `mode_note`) is
+   off on purpose: f2 says so with that reason and does not fail; off with no recorded reason fails
+   (23 Dec 2026). A known limit is shown with the day it is measured again. The Wednesday Spry Labs
+   email carries one "Search loop" line per Spry Labs site of hers.
    **Repo categories decide where a site shows** (`siteSection`; the one list is the personal brain's
    "## Repo categories", read on the Mac from ~/Brains/personal.md by `scripts/ops/lib/repo-categories.mjs`;
    owner, 1 Nov 2026): her sites in "Where every site stands" and her email; Friends & clients in a

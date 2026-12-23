@@ -15,7 +15,7 @@
  * the fetching and the writing. `scripts/ops/search-readiness-page.mjs` renders the page from the
  * same checklist.json, so the page and the checks are one definition.
  */
-import { isSiteProblem, newPagesPausedSince, notSiteWords, tally } from "./verdicts.mjs";
+import { isSiteProblem, knownLimit, knownWords, newPagesPausedSince, notSiteWords, tally } from "./verdicts.mjs";
 import { dayWords } from "../businessMap.mjs";
 import { categoryOf } from "../repos/categories.mjs";
 import { readFileSync } from "node:fs";
@@ -1180,7 +1180,11 @@ export const CHECKS = {
     // A stopped, frozen or unknown engine is broken, whatever the config says.
     if (!p.ok && !noNewPagesExpected(w.week)) return fail(p.why);
     if (!since) return unknown();
-    if (cfg?.node?.mode === "off") return fail(`${cfg.path} sets mode "off", so the site publishes nothing`, { newPagesOnly: true });
+    if (cfg?.node?.mode === "off") {
+      const why = offReason(cfg.node);
+      if (why) return { status: "skipped", offOnPurpose: true, detail: `Off on purpose: ${cfg.path} sets mode "off" and says why: ${why}` };
+      return fail(`${cfg.path} sets mode "off" and records no reason, so the site publishes nothing`, { newPagesOnly: true });
+    }
     return p.ok ? pass(p.why) : fail(p.why, { newPagesOnly: true });
   },
   loop_discovery_weekly(ctx) {
@@ -1307,6 +1311,13 @@ export function loopConfigFor(repo, domain) {
     return { path, raw, cfg, node: cfg };
   }
   return broken;
+}
+
+/** Why a config says mode "off", from the key its repo records it under (cut to fit a row); null when it records none. */
+function offReason(node) {
+  const why = [node?.mode_reason, node?._mode_why, node?.mode_note].find((v) => typeof v === "string" && v.trim())?.trim();
+  if (!why) return null;
+  return why.length > 240 ? `${why.slice(0, 240).trimEnd()}…` : why;
 }
 
 /** The site's one action: the config's `action.url` (a URL or a path), or null. */
@@ -1637,7 +1648,7 @@ export function fixBriefs(checklist, siteResults, { now = Date.now() } = {}) {
       // the queue, so it is never hidden, but it is not workable: no pass is spent on it.
       // A known limit with review_after stops excusing the item on that date, so a limit set from a
       // measurement is measured again rather than kept for ever (26 Oct 2026).
-      const limit = (s.site.known_limits ?? []).find((k) => k.item === r.id && !(k.review_after && Date.parse(k.review_after) <= now)) ?? null;
+      const limit = knownLimit(s.site, r.id, now);
       const prot = (s.site.protected_pages ?? []).filter((pp) => [r.detail, ...(r.evidence ?? []), ...(r.missing ?? [])].join(" ").includes(pp.path));
       briefs.push({
         id: `sr-${s.site.domain}-${r.id}`,
@@ -1845,13 +1856,14 @@ function goldTop(gold, allResults, categories) {
 }
 
 /** One line per site, for the log and the report: "domain: N failing (ids)". */
-export function summaryLines(siteResults) {
+export function summaryLines(siteResults, { now = Date.now() } = {}) {
   return siteResults.map((s) => {
     const t = tally(s.results);
     const f = t.problems.map((r) => r.id);
+    const known = f.flatMap((id) => { const k = knownLimit(s.site, id, now); return k ? [`${id}: ${knownWords(k)}`] : []; });
     const late = t.late.map((r) => r.id);
     const miss = s.results.find((r) => r.id === "j9" && r.status === "fail")?.missing?.length ?? 0;
-    return `${s.site.domain}: ${f.length ? `${f.length} on the site (${f.join(" ")})` : "no site problem"}${miss ? `; ${miss} coverage URLs missing` : ""}${late.length ? `; our data late (${late.join(" ")})` : ""}${t.notChecked.length ? `; ${t.notChecked.length} not checked` : ""}${t.paused.length ? `; ${t.paused.length} paused` : ""}`;
+    return `${s.site.domain}: ${f.length ? `${f.length} on the site (${f.join(" ")})` : "no site problem"}${miss ? `; ${miss} coverage URLs missing` : ""}${late.length ? `; our data late (${late.join(" ")})` : ""}${t.notChecked.length ? `; ${t.notChecked.length} not checked` : ""}${t.paused.length ? `; ${t.paused.length} paused` : ""}${t.offOnPurpose.length ? `; off on purpose (${t.offOnPurpose.map((r) => r.id).join(" ")})` : ""}${known.length ? `; ${known.join(", ")}` : ""}`;
   });
 }
 
@@ -1956,11 +1968,12 @@ export function queueRunLine({ started, fixed, left, protectedLeft = 0, noRepo =
  * after the check it was about passed: "no Search Console property for howweknowdeep.com" (the
  * property had been shared all along; that night's token was refused) and two "dead sitemaps" that
  * answered 200 with their URLs once PR #91 landed. Both were relayed to her as things to do. Every
- * audit now posts the items that PASSED on each site, and Boss OS retires the older open findings
+ * audit now posts the items that PASSED on each site (or are off on purpose, which is no finding
+ * either), and Boss OS retires the older open findings
  * for that site and item. `[{ project, item }]`, one per passing item per site.
  */
 export function passingItems(siteResults) {
-  return (siteResults ?? []).flatMap((s) => (s.results ?? []).filter((r) => r.status === "pass").map((r) => ({ project: `checklist:${s.site?.domain ?? s.host}`, item: r.id })));
+  return (siteResults ?? []).flatMap((s) => (s.results ?? []).filter((r) => r.status === "pass" || r.offOnPurpose).map((r) => ({ project: `checklist:${s.site?.domain ?? s.host}`, item: r.id })));
 }
 
 /*

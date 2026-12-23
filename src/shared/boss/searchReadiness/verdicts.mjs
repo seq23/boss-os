@@ -81,8 +81,17 @@ export function tally(results) {
     late: all.filter(isLate),
     notChecked: all.filter((r) => r.status === "not_checked"),
     paused: all.filter((r) => r.status === "skipped" && r.paused),
+    offOnPurpose: all.filter((r) => r.status === "skipped" && r.offOnPurpose),
   };
 }
+
+/** The site's known limit for one item, while it still excuses it on `now`; null once its review day has come. */
+export function knownLimit(site, id, now = Date.now()) {
+  return (site?.known_limits ?? []).find((k) => k.item === id && !(k.review_after && Date.parse(k.review_after) <= now)) ?? null;
+}
+
+/** A known limit as said beside the failing item, with the day it is measured again. */
+export const knownWords = (limit) => (limit.review_after ? `known limit until ${limit.review_after}` : "known limit");
 
 const n = (k, one, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 
@@ -93,6 +102,7 @@ export function notSiteWords(siteResults) {
     sum("late") ? `${n(sum("late"), "check")} waiting on our own data arriving late` : null,
     sum("notChecked") ? `${n(sum("notChecked"), "check")} not checked` : null,
     sum("paused") ? `${n(sum("paused"), "check")} paused, by ruling` : null,
+    sum("offOnPurpose") ? `${n(sum("offOnPurpose"), "check")} off on purpose` : null,
   ].filter(Boolean);
   return parts.length ? `Not site problems: ${parts.join(", ")}.` : "";
 }
