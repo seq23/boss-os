@@ -35,6 +35,8 @@
 
 /** Every container job needs these: the slot report and the duty record both unlock Boss OS. */
 export const RUNNER_BASE_SECRETS = Object.freeze(["BOSS_PASSCODE"]);
+/** Passed to a container when the runner holds it, and never required: a job without it signs in with the passcode. */
+export const RUNNER_OPTIONAL_SECRETS = Object.freeze(["BOSS_JOB_KEY"]);
 
 export const CONTAINER_EVENT_PREFIX = "container-";
 
@@ -334,6 +336,7 @@ export function runnerSpec(manifest, job, key, held) {
     if (typeof v === "string" && v.length) vars[name] = v; else missing.push(name);
   }
   if (missing.length) return { stop: `NAMED STOP [RUNNER_SECRET_MISSING] the runner does not hold ${missing.join(", ")}; run npm run vault:sync:runner` };
+  for (const name of RUNNER_OPTIONAL_SECRETS) if (typeof held?.[name] === "string" && held[name]) vars[name] = held[name];
   const stateDirs = Array.isArray(row.trigger.state) ? row.trigger.state : [];
   if (stateDirs.length) {
     const bucket = typeof held?.STATE_BUCKET === "string" ? held.STATE_BUCKET.trim() : "";

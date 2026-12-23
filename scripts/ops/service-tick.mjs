@@ -34,7 +34,7 @@ const say = (...a) => console.log(`[${new Date().toISOString().slice(11, 19)}] s
 let cookie = "";
 async function unlock() {
   if (!process.env.BOSS_PASSCODE) { console.error("NAMED STOP [NO_PASSCODE] run through the vault: npm run vault:run -- node scripts/ops/service-tick.mjs"); process.exit(4); }
-  const res = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }) });
+  const res = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }) });
   if (!res.ok) { console.error(`NAMED STOP [UNLOCK_FAILED] Boss OS refused the passcode (${res.status}).`); process.exit(5); }
   cookie = (res.headers.get("set-cookie") ?? "").split(";")[0];
 }

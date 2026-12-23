@@ -519,7 +519,7 @@ let bossCookie = null;
 async function bossCookieFor(fetchImpl) {
   if (bossCookie) return bossCookie;
   if (!process.env.BOSS_PASSCODE) throw new Error("no BOSS_PASSCODE in the environment (run through the vault)");
-  const r = await fetchImpl(`${BOSS_ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }) });
+  const r = await fetchImpl(`${BOSS_ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }) });
   if (!r.ok) throw new Error(`Boss OS refused the passcode (${r.status})`);
   bossCookie = (r.headers.get("set-cookie") ?? "").split(";")[0];
   return bossCookie;

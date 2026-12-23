@@ -14,10 +14,19 @@ they live in the repo, not only in someone's memory. Non-confidential. `STATUS.m
   her judgement: anything needing a promotion card or a benchmark verdict stops for her. A state change
   made with `wrangler d1 execute --remote` also writes the `audit_log` and `system_events` rows the
   endpoint would have written.
-- Wrong passcodes are limited per network (10 in 15 minutes) and across all networks together (30 in 15
-  minutes); a network that signed in within the last 30 days is held only by its own limit. Both free
-  themselves, devices already signed in are not affected, and a refusal names the minutes to wait in
-  `hint` (`src/worker/boss/auth.ts`, table `boss_signin_guard`).
+- Sign-in limits (`src/worker/boss/auth.ts`, table `boss_signin_guard`): wrong tries are limited per
+  network (10 in 15 minutes) and across all networks together (30 in 15 minutes). A network that signed
+  in within the last 30 days is held only by its own limit. A phone or computer carries a signed device
+  cookie from sign-in (one year) and is held only by its own limit of 10, wherever it is. A browser with
+  no cookie on a new network waits while the shared count is full, and the waits go on while the wrong
+  tries keep coming; a correct passcode alone never gets through. Devices already signed in are not
+  affected, and a refusal names the minutes to wait in `hint`.
+- Scheduled jobs sign in with `BOSS_JOB_KEY` (43 characters or more: 32 random bytes), sent as `jobKey`
+  beside the passcode. The right key is compared before any count and opens the same session the passcode
+  did; a wrong one is refused and counted. While the Worker holds no key (or a shorter one) the passcode
+  is read as before. The name and the value are the same in the vault, the Worker secret, the runner
+  (`npm run vault:sync:runner`) and the `reviewed-main` environment secret `cloud-job.yml` reads. It is
+  also the one sign-in that works when the counts cannot be read.
 
 - **Models for each job** (4 Nov 2026, migration 0337): `model_job_policies`, one row per job
   (`RouteRequest.jobKey`), edited on Settings → Models for each job (`/api/boss/models/job-policies`).

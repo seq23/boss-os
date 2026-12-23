@@ -2,9 +2,11 @@ import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker from "../../src/worker/boss/index";
 import {
+  DEVICE_SECONDS,
   KNOWN_NETWORK_SECONDS,
   MAX_UNLOCK_ATTEMPTS,
   MAX_UNLOCK_ATTEMPTS_ALL,
+  MIN_JOB_KEY_LENGTH,
   UNLOCK_WINDOW_SECONDS,
   networkOf,
 } from "../../src/worker/boss/auth";
@@ -270,5 +272,199 @@ describe("sign-in: when the count cannot be kept, nobody new gets in", () => {
   it("records its own migration", async () => {
     const row = await env.DB.prepare(`SELECT 1 AS n FROM schema_version WHERE migration = '0430_boss_signin_guard'`).first();
     expect(row).toBeTruthy();
+  });
+});
+
+const JOB_KEY = "test-only-job-key-".padEnd(MIN_JOB_KEY_LENGTH, "x");
+const withJobKey = (key = JOB_KEY) => ({ ...env, BOSS_JOB_KEY: key });
+
+/** A sign-in with any body and cookie, as a job or as a phone sends it. */
+async function knock(body: Record<string, string>, headers: Record<string, string>, bindings: unknown = env) {
+  const res = await send(
+    "/api/auth/unlock",
+    { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) },
+    bindings,
+  );
+  const cookies = res.headers.get("set-cookie") ?? "";
+  return {
+    status: res.status,
+    body: await res.json<{ error?: string; hint?: string }>(),
+    session: /boss_session=[^;]+/.exec(cookies)?.[0] ?? null,
+    device: /boss_device=[^;]+/.exec(cookies)?.[0] ?? null,
+    cookies,
+  };
+}
+
+/** What a phone or computer keeps after signing in from `ip`. */
+async function markFrom(ip: string, bindings: unknown = env) {
+  return (await knock({ passcode: right() }, from(ip), bindings)).device!;
+}
+
+const signed = (ip: string, cookie: string) => ({ ...from(ip), cookie });
+const sharedCount = async () => Number((await rows()).find((r) => r.bucket === "all")?.attempts ?? 0);
+
+describe("sign-in: scheduled jobs have their own key", () => {
+  it("lets the job key in from a new network while the shared count is full, and counts nothing", async () => {
+    await spread(MAX_UNLOCK_ATTEMPTS_ALL);
+    const before = await rows();
+
+    const job = await knock({ passcode: right(), jobKey: JOB_KEY }, stranger(100), withJobKey());
+    expect(job.status).toBe(200);
+    expect(job.device).toBeNull();
+    expect((await send("/api/system/status", { headers: { cookie: job.session! } }, withJobKey())).status).toBe(200);
+    // The key is what let it in, not the passcode sent beside it.
+    expect((await knock({ passcode: "not-it", jobKey: JOB_KEY }, stranger(101), withJobKey())).status).toBe(200);
+    expect(await rows()).toEqual(before);
+  });
+
+  it("refuses a wrong job key, counts it like any wrong try, and never falls back to the passcode", async () => {
+    const wrongKey = "w".repeat(MIN_JOB_KEY_LENGTH);
+    const first = await knock({ passcode: right(), jobKey: wrongKey }, stranger(1), withJobKey());
+    expect(first.status).toBe(401);
+    expect(first.body.error).toBe("That job key does not match");
+    expect(first.session).toBeNull();
+    expect(await sharedCount()).toBe(1);
+
+    for (let i = 1; i < MAX_UNLOCK_ATTEMPTS; i++) await knock({ passcode: "", jobKey: wrongKey }, stranger(1), withJobKey());
+    expect((await knock({ passcode: right(), jobKey: wrongKey }, stranger(1), withJobKey())).status).toBe(429);
+    expect(await sharedCount()).toBe(MAX_UNLOCK_ATTEMPTS);
+  });
+
+  it("says jobs are not affected when wrong job keys fill the count and a key is set", async () => {
+    for (let i = 1; i <= MAX_UNLOCK_ATTEMPTS_ALL; i++) await knock({ jobKey: "w".repeat(50) }, stranger(i), withJobKey());
+    const [notice] = await notices();
+    expect(notice!.body).toContain("Scheduled jobs that hold the job key are not affected.");
+    expect(`${notice!.body}`).not.toContain(JOB_KEY);
+    expect(`${notice!.body}`).not.toContain("clears by itself");
+  });
+
+  it("says jobs may be refused while no key is set", async () => {
+    await spread(MAX_UNLOCK_ATTEMPTS_ALL);
+    const [notice] = await notices();
+    expect(notice!.body).toContain("Scheduled jobs on a new network may be refused until it stops.");
+    expect(notice!.body).not.toContain("not affected");
+  });
+
+  it.each([
+    ["no key is set", () => env, "anything-at-all"],
+    ["the key set is too short", () => withJobKey("short-key"), "short-key"],
+  ])("reads the passcode as before when %s", async (_why, bindings, sent) => {
+    expect((await knock({ passcode: "not-it", jobKey: sent }, stranger(1), bindings())).status).toBe(401);
+    expect((await knock({ passcode: right(), jobKey: sent }, stranger(1), bindings())).status).toBe(200);
+    await spread(MAX_UNLOCK_ATTEMPTS_ALL, 2);
+    expect((await knock({ passcode: right(), jobKey: sent }, stranger(100), bindings())).status).toBe(429);
+  });
+
+  it("still lets the job key in when the counts cannot be read", async () => {
+    const broken = { ...dbFailingOn(/boss_signin_guard/), BOSS_JOB_KEY: JOB_KEY };
+    expect((await knock({ passcode: right(), jobKey: JOB_KEY }, stranger(1), broken)).status).toBe(200);
+    expect((await knock({ passcode: right() }, stranger(1), broken)).status).toBe(503);
+  });
+});
+
+describe("sign-in: a device that signed in before", () => {
+  it("is marked with a signed cookie that lasts a year and that scripts on the page cannot read", async () => {
+    const first = await knock({ passcode: right() }, from("203.0.113.5"));
+    const mark = first.cookies.slice(first.cookies.indexOf("boss_device="));
+    expect(mark).toContain(`Max-Age=${DEVICE_SECONDS}`);
+    for (const flag of ["HttpOnly", "Secure", "SameSite=Lax", "Path=/"]) expect(mark).toContain(flag);
+    expect(mark).not.toContain(right());
+  });
+
+  it("gets in from a new network while the shared count is full", async () => {
+    const phone = await markFrom("203.0.113.5");
+    await spread(MAX_UNLOCK_ATTEMPTS_ALL);
+    expect((await knock({ passcode: right() }, stranger(100))).status).toBe(429);
+    expect((await knock({ passcode: right() }, signed("198.51.100.100", phone))).status).toBe(200);
+    // And from the network it has just been on, without the mark, as a network that signed in.
+    expect((await knock({ passcode: right() }, stranger(100))).status).toBe(200);
+  });
+
+  it("is held to ten wrong tries of its own, wherever it is, and no other count moves", async () => {
+    const phone = await markFrom("203.0.113.5");
+    for (let i = 1; i <= MAX_UNLOCK_ATTEMPTS; i++) {
+      expect((await knock({ passcode: "typo" }, signed(`198.51.100.${i}`, phone))).status).toBe(401);
+    }
+    const shut = await knock({ passcode: right() }, signed("198.51.100.60", phone));
+    expect(shut.status).toBe(429);
+    expect(shut.body.error).toBe("Too many wrong passcodes");
+    expect(await sharedCount()).toBe(0);
+    expect((await knock({ passcode: right() }, stranger(60))).status).toBe(200);
+
+    vi.setSystemTime(START + WINDOW_MS);
+    expect((await knock({ passcode: right() }, signed("198.51.100.60", phone))).status).toBe(200);
+  });
+
+  it("is not shut out by someone who shares its network and uses up that network's tries", async () => {
+    const phone = await markFrom("203.0.113.5");
+    for (let i = 0; i < MAX_UNLOCK_ATTEMPTS; i++) await unlock("wrong-guess", stranger(1));
+    expect((await knock({ passcode: right() }, stranger(1))).status).toBe(429);
+    expect((await knock({ passcode: right() }, signed("198.51.100.1", phone))).status).toBe(200);
+  });
+
+  it("is treated as any stranger when its mark is forged, or signed under another secret or passcode", async () => {
+    const phone = await markFrom("203.0.113.5");
+    const otherSecret = await markFrom("203.0.113.6", { ...env, SESSION_SECRET: "another-secret" });
+    const otherPasscode = await markFrom("203.0.113.7", { ...env, BOSS_PASSCODE: "test-passcode", SESSION_SECRET: "" });
+    expect(otherPasscode).toBeNull();
+    const beforeChange = await knock({ passcode: "old-passcode" }, from("203.0.113.8"), { ...env, BOSS_PASSCODE: "old-passcode" });
+    await spread(MAX_UNLOCK_ATTEMPTS_ALL);
+
+    const forged = [
+      "boss_device=dev_made_up",
+      `boss_device=dev_made_up.${START * 2}`,
+      phone.replace(/dev_./, "dev_~"),
+      otherSecret,
+      beforeChange.device!,
+    ];
+    for (const [i, cookie] of forged.entries()) {
+      expect((await knock({ passcode: right() }, signed(`198.51.100.${100 + i}`, cookie))).status, cookie).toBe(429);
+    }
+  });
+
+  it("stops counting a mark after a year", async () => {
+    const phone = await markFrom("203.0.113.5");
+
+    vi.setSystemTime(START + DEVICE_SECONDS * 1000 - 1);
+    await spread(MAX_UNLOCK_ATTEMPTS_ALL);
+    expect((await knock({ passcode: right() }, signed("198.51.100.100", phone))).status).toBe(200);
+
+    vi.setSystemTime(START + DEVICE_SECONDS * 1000);
+    expect((await knock({ passcode: right() }, signed("198.51.100.101", phone))).status).toBe(429);
+  });
+
+  it("keeps one id however often it signs in, and locking does not clear the mark", async () => {
+    const phone = await markFrom("203.0.113.5");
+    const again = await knock({ passcode: right() }, signed("203.0.113.5", phone));
+    const id = (cookie: string) => cookie.split("=")[1]!.split(".")[0];
+    expect(id(again.device!)).toBe(id(phone));
+
+    const locked = await send("/api/auth/lock", { method: "POST", headers: { cookie: `${again.session}; ${again.device}` } });
+    expect(locked.headers.get("set-cookie")).toContain("boss_session=;");
+    expect(locked.headers.get("set-cookie")).not.toContain("boss_device");
+  });
+
+  it("is refused like everyone else when the counts cannot be kept", async () => {
+    const phone = await markFrom("203.0.113.5");
+    for (const statement of [/SELECT bucket/, /INSERT INTO boss_signin_guard/, /known_until = \?2/]) {
+      const res = await knock({ passcode: right() }, signed("198.51.100.1", phone), dbFailingOn(statement));
+      expect(res.status, String(statement)).toBe(503);
+      expect(res.session).toBeNull();
+    }
+  });
+});
+
+describe("sign-in: a burst while wrong tries are counted", () => {
+  it("lets in all twelve correct sign-ins that come from known devices or the job key", async () => {
+    const devices: string[] = [];
+    for (let i = 1; i <= 6; i++) devices.push(await markFrom(`203.0.113.${i}`, withJobKey()));
+    for (let i = 1; i <= 25; i++) await knock({ passcode: "wrong-guess" }, stranger(i), withJobKey());
+
+    const results = await Promise.all([
+      ...devices.map((cookie, i) => knock({ passcode: right() }, signed(`198.51.100.${100 + i}`, cookie), withJobKey())),
+      ...devices.map((_, i) => knock({ passcode: right(), jobKey: JOB_KEY }, stranger(200 + i), withJobKey())),
+    ]);
+    expect(results.map((r) => r.status)).toEqual(Array(12).fill(200));
+    expect(await sharedCount()).toBe(25);
   });
 });

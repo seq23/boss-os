@@ -1028,7 +1028,7 @@ async function bookshelf(page, title) {
 /* ── Boss OS ─────────────────────────────────────────────────────────────────────────────────── */
 async function boss() {
   if (!process.env.BOSS_PASSCODE) throw stop("NO_PASSCODE", "run through the vault: npm run kdp:new-title", 3);
-  const u = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }) });
+  const u = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }) });
   if (!u.ok) throw stop("UNLOCK_REFUSED", `Boss OS refused the passcode (${u.status}).`, 3);
   const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
   return {

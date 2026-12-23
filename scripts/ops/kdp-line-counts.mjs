@@ -74,7 +74,7 @@ export async function run({ dryRun = false, env = process.env, now = Date.now(),
   const values = lineCounts(withPublished(register), problem);
   if (dryRun) return { values, written: false };
   if (!env.BOSS_PASSCODE) throw Object.assign(new Error("NAMED STOP [NO_PASSCODE] BOSS_PASSCODE is not set; run through the vault."), { code: 3 });
-  const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
+  const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }) });
   if (!u.ok) throw Object.assign(new Error(`NAMED STOP [UNLOCK_REFUSED] Boss OS refused the passcode (${u.status}).`), { code: 3 });
   const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
   const g = await fetchImpl(`${ORIGIN}/api/boss/brains/${SLUG}`, { headers: { cookie } });

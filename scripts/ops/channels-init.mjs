@@ -123,7 +123,7 @@ export function withOverride(md, entry, diff, words, day) {
 
 async function api(passcode) {
   if (!passcode) throw stop(3, "NO_PASSCODE", "BOSS_PASSCODE is not set; run through the vault");
-  const u = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode }) });
+  const u = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode, jobKey: process.env.BOSS_JOB_KEY }) });
   if (!u.ok) throw stop(3, "BRAIN_UNREAD", `Boss OS refused the passcode (${u.status})`);
   const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
   const cache = new Map();

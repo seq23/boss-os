@@ -48,7 +48,7 @@ async function unlock(origin, passcode, fetchImpl) {
   const res = await fetchImpl(`${origin}/api/boss/auth/unlock`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode }),
+    body: JSON.stringify({ passcode, jobKey: process.env.BOSS_JOB_KEY }),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (!res.ok) throw Object.assign(new Error(`NAMED STOP [STATE_AUTH_FAILED] Boss OS unlock returned ${res.status}`), { code: 3 });

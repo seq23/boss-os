@@ -13,7 +13,8 @@ async function pictures(page: Page, info: TestInfo, name: string) {
     for (const scheme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: scheme });
       await expectNoSidewaysScroll(page);
-      await page.screenshot({ path: info.outputPath(`${name}-${width}-${scheme}.png`) });
+      // Colours ease over 120ms: without this the dark picture can catch the light button half changed.
+      await page.screenshot({ path: info.outputPath(`${name}-${width}-${scheme}.png`), animations: "disabled" });
     }
   }
 }
@@ -58,7 +59,7 @@ test("the paused screen fits a phone", async ({ page }, info) => {
       json: {
         ok: false,
         error: "Sign-in is paused",
-        hint: "Too many wrong passcodes have come in from several places. Try again in 15 minutes. Devices already signed in keep working.",
+        hint: "Too many wrong passcodes have come in from several places. Try again in 15 minutes. Devices already signed in keep working. It can take longer while they keep coming.",
       },
     }),
   );

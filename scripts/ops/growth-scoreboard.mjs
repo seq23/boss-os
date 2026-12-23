@@ -45,7 +45,7 @@ export async function run({ env = process.env, now = Date.now(), fetchImpl = fet
   const read = readings.filter((r) => r.value !== null).length;
   if (!dry) {
     if (!env.BOSS_PASSCODE) throw new Stop("NO_PASSCODE", "BOSS_PASSCODE is not set; the caller injects it.", 3);
-    const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
+    const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }) });
     if (!u.ok) throw new Stop("UNLOCK_REFUSED", `Boss OS refused the passcode (${u.status}).`, 3);
     const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
     const p = await fetchImpl(`${ORIGIN}/api/boss/growth/readings`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ day, readings }) });

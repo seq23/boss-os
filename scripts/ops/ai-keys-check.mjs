@@ -186,7 +186,7 @@ const stop = (reason, code, words) => { console.error(`NAMED STOP [${reason}] ${
 async function unlock() {
   if (!process.env.BOSS_PASSCODE) stop("NO_PASSCODE", 4, "BOSS_PASSCODE is not in the environment. Run it through the vault: npm run ai-keys:check");
   try {
-    const res = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }), signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const res = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }), signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) stop("BOSS_UNREACHABLE", 3, `Boss OS refused the unlock (${res.status}); nothing was checked.`);
     return (res.headers.get("set-cookie") ?? "").split(";")[0];
   } catch (e) { return stop("BOSS_UNREACHABLE", 3, `Boss OS did not answer (${e?.message ?? e}); nothing was checked.`); }

@@ -79,7 +79,7 @@ let cookie = "";
 async function unlock() {
   if (!process.env.BOSS_PASSCODE) stop(4, "NO_PASSCODE", "this runs through the vault: npm run -s vault:run -- node scripts/ops/reopen-repair.mjs <task_id>");
   const res = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }),
   });
   if (!res.ok) stop(5, "UNLOCK_FAILED", `Boss OS refused the passcode (${res.status}).`);
   cookie = (res.headers.get("set-cookie") ?? "").split(";")[0];

@@ -46,6 +46,7 @@ jobs:
           SLOT_KEY: ${{ github.event.client_payload.key }}
           PHASE: start
           BOSS_PASSCODE: ${{ secrets.BOSS_PASSCODE }}
+          BOSS_JOB_KEY: ${{ secrets.BOSS_JOB_KEY }}
         run: node scripts/ops/cloud-slot.mjs
       - uses: actions/setup-node@v4
         with:
@@ -62,6 +63,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.BOSS_JOBS_CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BOSS_PASSCODE: ${{ secrets.BOSS_PASSCODE }}
+          BOSS_JOB_KEY: ${{ secrets.BOSS_JOB_KEY }}
           BOSS_OS_MAIL_KEY: ${{ secrets.BOSS_OS_MAIL_KEY }}
           BOSS_OS_FALLBACK_MAIL_KEY: ${{ secrets.BOSS_OS_FALLBACK_MAIL_KEY }}
           # Where her mail goes (scripts/ops/notify.mjs ownerTo): never written in this public repo.
@@ -105,4 +107,5 @@ jobs:
           PHASE: end
           OUTCOME: ${{ job.status }}
           BOSS_PASSCODE: ${{ secrets.BOSS_PASSCODE }}
+          BOSS_JOB_KEY: ${{ secrets.BOSS_JOB_KEY }}
         run: node scripts/ops/cloud-slot.mjs

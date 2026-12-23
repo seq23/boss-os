@@ -38,7 +38,7 @@ async function main() {
   if (!process.env.BOSS_PASSCODE) { console.log("cloud-slot: not reported [NO_PASSCODE]"); return; }
   const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }), signal: AbortSignal.timeout(BUDGET_MS),
+    body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }), signal: AbortSignal.timeout(BUDGET_MS),
   });
   if (!unlock.ok) { console.log(`cloud-slot: not reported [UNLOCK_FAILED ${unlock.status}]`); return; }
   const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];
