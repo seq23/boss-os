@@ -236,6 +236,15 @@ describe("names for her, never for the run", () => {
     expect(await whatARunReads()).not.toContain("PLANTED");
   });
 
+  it("says which mail it is when only the reminder's subject points at it", async () => {
+    await sendName();
+    await use("set_reminder", { subject: `Answer ${placeholder("mail", MAIL)}`, summary: "Waiting", remind_at: Date.now() + 3_600_000 });
+    await env.DB.prepare(`UPDATE simone_asks SET remind_at = 1`).run();
+    const [due] = await dueMail();
+    // The invisible marks that keep the mail gate from judging a name are not words.
+    expect(due.details.join("\n").replace(/\p{Cf}/gu, "")).toContain(`About: the email from Casey Outsider titled “${HOSTILE}”.`);
+  });
+
   it("still mails her the reminder when the send gate would refuse the subject's words", async () => {
     await sendName("Look at /api/boss/tasks now");
     await use("set_reminder", { subject: "Reply", summary: placeholder("mail", MAIL), remind_at: Date.now() + 3_600_000 });
