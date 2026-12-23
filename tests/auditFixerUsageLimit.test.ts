@@ -330,7 +330,7 @@ describe("search-readiness-fix.sh: a round fully waiting on a spent allowance st
     const old = `${Math.floor(Date.now() / 1000) - 3600} no reset time given`;
     writeFileSync(t.retryAfter, old);
     const { rc, out } = t.run();
-    expect(rc, out).toBe(0);
+    expect(rc, out).toBe(75); // this run's own pass then found the allowance spent: a named wait
     expect(out).toContain(`cleared an earlier run's usage-limit note (${old})`);
     expect(readFileSync(join(t.home, "passes"), "utf8").trim()).toBe("a");
     expect(readFileSync(t.retryAfter, "utf8").trim()).toBe("11:59 PM");
