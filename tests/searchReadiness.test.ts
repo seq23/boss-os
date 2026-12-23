@@ -14,7 +14,7 @@ import {
   indexnowKeyFiles, INDEXNOW_KEY_NAME, entityFor, SPRY_LABS_ID, ENTITY_PARENTS,
   siteSection, loopConfigFor, oneActionOf, actionMatches, searchLanes,
   failureSplit, splitLine, currentBriefs, auditHost, socialCardPage, clarityInBundles, MAX_BUNDLES, sitemapRead,
-  protectedPin, protectedFinding,
+  protectedPin, protectedFinding, passingItems,
 } from "../src/shared/boss/searchReadiness/audit.mjs";
 import { applyRulings, heldBusiness, RECURRING_CHECKS } from "../src/shared/boss/searchReadiness/verdicts.mjs";
 import { mapEntries } from "../src/shared/boss/businessMap.mjs";
@@ -1224,6 +1224,41 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     expect(run("publish_straight_away", { weeks: [week({ generated_at: "2026-10-20T12:00:00Z" })] }).status).toBe("fail");
     expect(run("publish_straight_away", { files: { "search-loop.config.json": CONFIG({ mode: "off" }) } }).status).toBe("fail");
     expect(run("publish_straight_away", { weeks: undefined }).status).toBe("not_checked");
+  });
+
+  it("a mode the config records as off on purpose is said with its reason, never a fail; off with no recorded reason still fails (f2, 23 Dec 2026)", () => {
+    const off = (over: any, o: any = {}) => run("publish_straight_away", { ...o, files: { "search-loop.config.json": CONFIG({ mode: "off", ...over }) } });
+    for (const key of ["mode_reason", "_mode_why", "mode_note"]) {
+      const r = off({ [key]: "Paused until the brand is rebuilt." });
+      expect(r, key).toMatchObject({ status: "skipped", offOnPurpose: true });
+      expect(r.detail, key).toBe('Off on purpose: search-loop.config.json sets mode "off" and says why: Paused until the brand is rebuilt.');
+    }
+    expect(off({ mode_reason: "x".repeat(600) }).detail.length).toBeLessThan(340);
+    for (const over of [{}, { mode_reason: "   " }, { mode_note: true }]) {
+      expect(off(over), JSON.stringify(over)).toMatchObject({ status: "fail", detail: expect.stringContaining("records no reason") });
+    }
+    // A recorded reason excuses the switch only: the same note on a running engine that stopped still fails.
+    expect(run("publish_straight_away", { files: { "search-loop.config.json": CONFIG({ mode_reason: "slow" }) }, weeks: [week({ state: "stopped" })] }).status).toBe("fail");
+
+    // The finding filed before the reason was recorded is retired, as a pass would retire it.
+    const rows = [{ site, results: [{ id: "f2", ...off({ mode_reason: "Paused." }) }] }];
+    expect(passingItems(rows)).toContainEqual({ project: `checklist:${site.domain}`, item: "f2" });
+    // Seen: in the site's row with its reason, and in the run's summary line.
+    expect(summaryLines(rows)[0]).toContain("no site problem; off on purpose (f2)");
+    const html = renderStandings({ day: "2026-12-23", sites: rows }, checklist);
+    // The row names the item (f2), then says it is off on purpose and why.
+    expect(html).toMatch(/data-off-on-purpose><b>f2<\/b> Off on purpose: [^<]*Paused\./);
+  });
+
+  it("a known limit shows the day it is measured again beside the failing item, and says nothing once that day has come (j9)", () => {
+    const limited = { domain: "known.example", repo: "known", category: "side_business", known_limits: [{ item: "j9", review_after: "2027-01-11" }] };
+    const rows = [{ site: limited, results: [{ id: "j9", status: "fail", detail: "2 pages redirect", missing: [] }, { id: "a1", status: "fail", detail: "y" }] }];
+    const at = (day: string) => Date.parse(`${day}T12:00:00Z`);
+    expect(summaryLines(rows, { now: at("2026-12-23") })[0]).toContain("; j9: known limit until 2027-01-11");
+    expect(summaryLines(rows, { now: at("2027-01-12") })[0]).not.toContain("known limit");
+    const page = renderStandings({ day: "2026-12-23", sites: rows }, checklist);
+    expect(page.match(/\(known limit until 2027-01-11\)/g)).toHaveLength(1);
+    expect(renderStandings({ day: "2027-01-12", sites: rows }, checklist)).not.toContain("known limit until");
   });
 
   describe("new pages paused by ruling (her ruling, 23 Dec 2026): a pause reads as paused, a broken engine or a page that still goes out never does", () => {

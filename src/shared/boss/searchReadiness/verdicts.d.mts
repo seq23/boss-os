@@ -6,5 +6,7 @@ export function heldBusiness(site: any, find?: typeof findEntry | ((name: string
 export function applyRulings(results: any[], opts: { site: any; checklist: any; find?: (name: string) => any; now?: number }): any[];
 export function isSiteProblem(r: any): boolean;
 export function isLate(r: any): boolean;
-export function tally(results: any[] | undefined): { problems: any[]; late: any[]; notChecked: any[]; paused: any[] };
+export function tally(results: any[] | undefined): { problems: any[]; late: any[]; notChecked: any[]; paused: any[]; offOnPurpose: any[] };
+export function knownLimit(site: any, id: string, now?: number): any;
+export function knownWords(limit: any): string;
 export function notSiteWords(siteResults: any[]): string;
