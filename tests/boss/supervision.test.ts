@@ -46,7 +46,10 @@ describe("the outcome rule", () => {
   it("a job that exits 0 with work waiting is hers until it is proven, and reaches the owner after one working day", async () => {
     const duty = await aDuty();
     await ran(duty.id, "OUTPUT 0 repairs\nOWED 49 repairs", { exit_code: 0 });
+    // Every check below is given its time, and every run is moved to it, so the wall clock decides nothing.
     const monday = Date.UTC(2027, 0, 4, 14);
+    const hour = 3_600_000;
+    const moveLastRun = (at: number) => env.DB.prepare("UPDATE duty_runs SET finished_at = ? WHERE rowid = (SELECT max(rowid) FROM duty_runs)").bind(at).run();
     await env.DB.prepare("UPDATE duty_runs SET finished_at = ?").bind(monday).run();
     const first = await superviseJobs(env, [], monday);
     expect(first.items.find((i) => i.id === duty.row)).toMatchObject({ state: "stopped", code: "WORK_LEFT" });
@@ -66,18 +69,20 @@ describe("the outcome rule", () => {
     expect(second.note).toEqual(second.lines); // told once, with what, proof and who
     expect(await alarms()).toMatchObject([{ hers: 1, status: "open", task_id: task }]);
     const third = await superviseJobs(env, [], monday + 26 * 3_600_000);
-    expect(third.note).toEqual(["1 more not working is on Today, with who has each."]); // never the same line again
+    expect(third.note).toEqual(["1 more open problem is on Today, with who has each."]); // never the same line again
 
     // A later run that does not say what was owed is not proof: it stays open.
     await ran(duty.id, "OUTPUT 0 repairs");
-    await superviseJobs(env, []);
+    await moveLastRun(monday + 27 * hour);
+    await superviseJobs(env, [], monday + 27 * hour);
     expect(await alarms()).toMatchObject([{ status: "open" }]);
 
     await env.DB.prepare("DELETE FROM duty_runs").run();
     await ran(duty.id, "OUTPUT 49 repairs\nOWED 49 repairs", { output_count: 49 });
-    const fixed = await superviseJobs(env, []);
+    await moveLastRun(monday + 28 * hour);
+    const fixed = await superviseJobs(env, [], monday + 28 * hour);
     expect(fixed.note).toEqual([expect.stringMatching(/^FIXED: .+\.$/)]);
-    expect((await superviseJobs(env, [])).note).toEqual([]);
+    expect((await superviseJobs(env, [], monday + 29 * hour)).note).toEqual([]);
     expect(await alarms()).toMatchObject([{ status: "closed" }]);
   });
 
@@ -198,7 +203,7 @@ describe("the outcome rule", () => {
     await ran(duty.id, "OWED 49 repairs");
     await lastRunAt(t0 + 26 * hour);
     const back = await superviseJobs(env, [], t0 + 26 * hour);
-    expect(back.note).toEqual(["1 more not working is on Today, with who has each."]);
+    expect(back.note).toEqual(["1 more open problem is on Today, with who has each."]);
     expect(await open()).toMatchObject([{ hers: 1, subject_id: duty.row }]);
   });
 
@@ -210,7 +215,7 @@ describe("the outcome rule", () => {
     await ran(duty.id, "");
     await superviseJobs(env, []);
     expect(await open()).toMatchObject([{ subject_id: duty.row,
-      text: expect.stringMatching(/Not proven fixed: nothing since says how much work was owed\. Kendra has it\.$/) }]);
+      text: expect.stringMatching(/^NOT PROVEN FIXED: .+\. It stopped before, and nothing since says how much work was owed\. Kendra has it\.$/) }]);
   });
 
   it("a job she switches off after it reached her is not reported as fixed", async () => {

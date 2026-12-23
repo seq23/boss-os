@@ -890,7 +890,7 @@ Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she shoul
 
 1. Exit 0 and an output floor of 0 never count as fine. A run says what was owed (`OWED <n> <metric>`, or `OWED unknown <metric>` when the count could not be read) and what it did (`OUTPUT <n> <metric>`). Work held for later prints `WAITING until <ISO time> for <what restarts it>`; past that time it is stopped.
 2. A job that does not report owed and done is unproven, and is counted on her list until it does.
-3. Each thing not working is one line with one owner: Kendra for jobs, Danielle for sites and repos. It is not sent again while it stays open, and it closes only when a later run proves the work.
+3. Each thing not working is one line with one owner: Kendra for jobs, Danielle for sites and repos. It is not sent again while it stays open, and it closes only when a later run proves the work. A job that stopped and then runs without saying what was owed reads NOT PROVEN FIXED.
 4. After one working day it is on her Today screen as NOT WORKING, with what, the proof and who has it.
 5. A job she paused, retired or switched off is never nagged about.
 6. Kendra's tick goes red when Simone's daily run has stored no report by 11:00 Central. It does not depend on Simone.

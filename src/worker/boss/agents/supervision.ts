@@ -149,7 +149,7 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     items,
     replaces,
     lines: lines.sort((a, b) => Number(b.hers) - Number(a.hers)).map((l) => l.text),
-    note: [...news.slice(0, 3), ...(stillOpen ? [`${stillOpen} more not working ${stillOpen === 1 ? "is" : "are"} on Today, with who has each.`] : []), ...fixed],
+    note: [...news.slice(0, 3), ...(stillOpen ? [`${stillOpen} more open ${stillOpen === 1 ? "problem is" : "problems are"} on Today, with who has each.`] : []), ...fixed],
     coverage: `Work owed and done: ${covered} of ${live.length} jobs report it; ${live.length - covered} are unproven and ${notFine} are not working.`,
   };
 }

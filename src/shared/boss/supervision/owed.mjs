@@ -107,7 +107,7 @@ export function namesOf(jobs) {
 
 /** A line whose jobs have gone quiet: the old proof is no longer what the last run said. */
 export function unprovenLine(jobs) {
-  return `NOT WORKING: ${namesOf(jobs)}. Not proven fixed: nothing since says how much work was owed. ${OWNER_NAME[OWNER[jobs[0].group]]} has it.`;
+  return `NOT PROVEN FIXED: ${namesOf(jobs)}. It stopped before, and nothing since says how much work was owed. ${OWNER_NAME[OWNER[jobs[0].group]]} has it.`;
 }
 
 /** One line per cause: what, proof, who has it. */
