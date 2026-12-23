@@ -174,5 +174,11 @@
     "edges": [
       "import ../router/claudeApi.ts"
     ]
+  },
+  "scripts/ops/lib/ai-map.mjs": {
+    "reason": "The AI and accounts map's --live read asks OpenRouter's key endpoint how many free-model requests are used today. It sends no prompt and calls no model; it reads a usage count only (boss-os #1075).",
+    "edges": [
+      "endpoint https://openrouter.ai/api/v1/key"
+    ]
   }
 }
