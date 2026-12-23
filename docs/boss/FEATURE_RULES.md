@@ -284,7 +284,8 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    items, each pinned by a check test: b10 every title names its own site, never a sibling's; e9
    Clarity loads only where a visitor fills a form or buys; h6 a cached build is keyed on every
    tracked file except the workflows; j10 junk lead domains are blocked through the site setting
-   `BLOCKED_LEAD_DOMAINS`, never written into public code.
+   `BLOCKED_LEAD_DOMAINS`, never written into public code. j10 reads only files that take a request: a
+   helper that builds a mailto link receives no lead (detoxdenver.org, 23 Dec 2026).
 2. **The grid repos** are `src/shared/boss/searchReadiness/sites.json`: category (side business,
    client, own business), kind, and a coverage entry for every site. Hyperlocal sites list the towns
    inside their radius, the neighborhoods, the local anchors and the service × town pages; the
@@ -298,7 +299,9 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    (`npm run sites:fix-queue`), which Danielle's repair run reads (prompt section 1b) and fixes like an
    Ahrefs finding. Client sites on the grid are fixed too, except a report-only client repo
    (repoPolicy `NO_AUTO_FIX`), whose briefs are recorded as `client_repo`. The Spry Labs download page is PROTECTED: fixed
-   only on its own, single-page, Gumroad buy link checked before and after, never cosmetic or bulk.
+   only on its own, single-page, Gumroad buy link checked before and after, never cosmetic or bulk. Its
+   pinned hash lives in the site's repo (`pin_file`), so a deliberate change moves the pin in the same
+   change and that repo's test fails on any other; an unread pin is reported, never passed (23 Dec 2026).
 5. **The run measures with main's definition, never a stale checkout's** (26 Oct 2026). The audit
    runs from her own checkout, which nothing updates: it sat at #147 while main held the corrected
    `aplayermode.com` → `sprylabs-hpc-site` mapping, so the run measured the apex against the Expo app
@@ -350,7 +353,10 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    impressions / 10 clicks) or, for a site of 200+ sitemap pages, under one impression per ten pages;
    an unreadable source is "not read: <reason>", never 0; (b) samples five live content pages a week
    per site against b3, b4, b5, c4, c6, d1-d4 and a template-filler test (`page-quality-sample.mjs`),
-   notes only, one red line when most of the sample fails; (c) queues pages 90+ days old with zero
+   notes only, one red line when most of the sample fails. d2 (steps, tables, lists; 23 Dec 2026)
+   fails only on a passage of running prose whose first sentence the reader quotes: code finds the
+   quote outside every list and table; a quote found only inside one is a pass, and a fail with no
+   findable quote is "not checked", never a pass; (c) queues pages 90+ days old with zero
    impressions in 90 days as fold-into-hub briefs (`consolidation-queue.mjs`, f4), never a deletion.
    Red lines head "The grid repos" section and the checklist page; their briefs are `disposition:
    "weekly"`, worked once in the repair run's first round (`--plan` ONCE lines), never counted as

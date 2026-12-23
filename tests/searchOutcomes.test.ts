@@ -12,7 +12,7 @@ import { outcomeVerdict, outcomeWindows, redLines, slipLines, weeklyBriefs, pick
 import { diagnoseDrop } from "../src/shared/boss/searchReadiness/drop-diagnosis.mjs";
 import { parseRepoCategories } from "../src/shared/boss/repos/categories.mjs";
 import { renderStandings } from "../src/shared/boss/searchReadiness/page.mjs";
-import { qualitySample, pickSample, similarity } from "../src/shared/boss/searchReadiness/page-quality-sample.mjs";
+import { qualitySample, pickSample, similarity, quoteVerdict } from "../src/shared/boss/searchReadiness/page-quality-sample.mjs";
 import { consolidationQueue, nextFirstSeen } from "../src/shared/boss/searchReadiness/consolidation-queue.mjs";
 import { CHECKS, loadChecklist, loadSites, morningLines, workQueue, fixBriefs } from "../src/shared/boss/searchReadiness/audit.mjs";
 import { lineProblems } from "../src/shared/boss/mail/plain.mjs";
@@ -126,6 +126,38 @@ describe("quality sampling", () => {
     expect(q).toMatchObject({ status: "not_read", sampled: 0, pending: [weak.url, "https://theaccidentguides.com/b"], why: "free allowance exhausted" });
     expect(redLines([{ site, quality: q }])[0]?.line).toContain("couldn't be checked");
     expect(CHECKS.steps_and_tables({ quality: q }).status).toBe("not_checked");
+  });
+  const d2Read = async (body: string, quote?: string) => {
+    const one = page("https://theaccidentguides.com/a", body, "Filing a claim");
+    const q = await qualitySample({ site, checklist, pages: [one], read: async (request) => {
+      expect(request.instruction).toContain("copied character for character");
+      const source = JSON.parse(request.source);
+      const text = JSON.stringify({ checks: [...source.rules.map(({ id }: { id: string }) => (id === "d2" ? { id, status: "fail", quote } : { id, status: "pass" })),
+        { id: "editorial", status: "pass" }, { id: "filler", status: "pass" }] });
+      expect(request.accept?.(text)).toBe(true);
+      return { status: "ok", provider: "workers-ai", text, inTokens: 1, outTokens: 1 };
+    } });
+    return { q, row: CHECKS.steps_and_tables({ quality: q }) };
+  };
+  it("fails steps and tables only on prose the reader quoted and code can find", async () => {
+    const prose = "<p>First call the <a href=\"/x\">insurer</a>. Then send the photos, and after that wait for the adjuster.</p><ul><li>Home</li></ul>";
+    const { q, row } = await d2Read(prose, "First call the insurer.");
+    expect(q.pages[0].failing).toContain("d2");
+    expect(row.status).toBe("fail");
+  });
+  it("passes a passage that is already a list, even a nested one", async () => {
+    const list = "<ol><li>Gather papers<ul><li>Photos of the damage</li></ul></li><li>Call the insurer the same day</li></ol>";
+    const { q, row } = await d2Read(list, "Call the insurer the same day");
+    expect(q.pages[0].failing).not.toContain("d2");
+    expect(row.status).toBe("pass");
+  });
+  it("never passes a fail whose quote is missing, too short or not on the page", async () => {
+    for (const quote of [undefined, "First", "A sentence this page does not contain."]) {
+      const { q, row } = await d2Read("<p>First call the insurer, then send the photos.</p>", quote);
+      expect(q.pages[0].unproven, String(quote)).toEqual(["d2"]);
+      expect(row.status, String(quote)).toBe("not_checked");
+    }
+    expect(quoteVerdict("<p>먼저 보험사에 전화하고, 그다음 사진을 보낸 뒤 담당자를 기다립니다.</p>", "먼저 보험사에 전화하고, 그다음 사진을 보낸 뒤")).toBe("prose");
   });
   it("compares copied text and rotates the sample without including utility pages", () => {
     expect(similarity("A careful guide explains the rules in plain words.", "A careful guide explains the rules in plain words.")).toBe(1);
