@@ -8762,6 +8762,7 @@
       "id": "keepmyproof-syndicate",
       "name": "WordPress.com posts",
       "what": "Posts one KeepMyProof guide a day to its own WordPress.com blog, linking back (Blogger retired 10 Dec 2026).",
+      "paused": "Search recovery, 22 Dec 2026: no new daily WordPress.com post while KeepMyProof's Google views recover; schedule off in keepmyproof #172.",
       "business": "spry",
       "brand": "KeepMyProof",
       "system": "github",

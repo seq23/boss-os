@@ -201,3 +201,9 @@ describe("a map decision she has answered leaves the email (21 Dec 2026: KET, pa
     expect(mapDecisionSettled("lp-again:1", "2026-12-21", m)).toBe(false);
   });
 });
+
+describe("guide sites' provider outreach is paused for the Memphis family test (22 Dec 2026)", () => {
+  it.each(["uscisexam", "dentistryguides", "hormonesivhair", "neuroevalguides", "theaccidentguides", "memphisseniorcarehomes"])("%s sends nothing", (key) => {
+    expect(pausedBy("outreach", key)?.line).toMatch(/PAUSED_BY_OWNER/);
+  });
+});

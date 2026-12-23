@@ -164,6 +164,24 @@
       "note": "Paused until Noelle restarts it for next fall"
     },
     {
+      "id": "map:unit:guides-provider-outreach",
+      "kind": "approved-decision",
+      "item": "Industry Guides provider outreach (paused)",
+      "source": "src/shared/boss/business-map.json",
+      "state": "parked",
+      "date": "2026-12-22",
+      "note": "Paused while the Memphis family test runs, judged 30 Jan 2027"
+    },
+    {
+      "id": "map:unit:kmp-wordpress-posts",
+      "kind": "approved-decision",
+      "item": "KeepMyProof WordPress.com posts (paused)",
+      "source": "src/shared/boss/business-map.json",
+      "state": "parked",
+      "date": "2026-12-22",
+      "note": "Paused by its own map entry; no daily posts expected"
+    },
+    {
       "id": "map:business:friends",
       "kind": "approved-decision",
       "item": "Friends-and-family businesses she helps (Hicks, Horse, WHA, DetoxDenver, WPP-llm, the creator studios) (live)",
