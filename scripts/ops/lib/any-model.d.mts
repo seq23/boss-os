@@ -10,7 +10,7 @@ export const AGY_PRINT_TIMEOUT_S: number;
 export const PRIVATE_TEXT_READ: { readonly kind: "first_read"; readonly private: true };
 export function usableAnswer(text: unknown, input: Input): boolean;
 export function seatPrompt(input: Input): string;
-export function claudeSeat(prompt: string, o?: { env?: Env; run?: any; model?: string; mac?: boolean }): LaneResult;
+export function claudeSeat(prompt: string, o?: { env?: Env; run?: any; model?: string; mac?: boolean; extraArgs?: readonly string[]; timeoutMs?: number }): LaneResult;
 export function codexSeat(prompt: string, o?: { env?: Env; run?: any; usable?: () => { ok: boolean; why?: string } }): LaneResult;
 export function agyUsage(o?: { run?: any }): Record<string, number> | null;
 export function agySeat(prompt: string, o?: { env?: Env; run?: any; model?: string }): LaneResult;

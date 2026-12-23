@@ -19,6 +19,7 @@ import type { Env } from "../env";
 import { serviceAccountFrom, mintComposeToken, type ServiceAccount } from "../wealth/gmailDraft";
 import { WORKSPACE_MAILBOXES } from "../../../shared/boss/commands/parse.mjs";
 import { CENTRAL, dayOf, instantAt } from "../../../shared/boss/schedule/clock.mjs";
+import { herOwnEvent } from "../../../shared/boss/invitations/invitations.mjs";
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const CALENDAR = "https://www.googleapis.com/calendar/v3/calendars";
@@ -87,6 +88,7 @@ interface CalendarEvent {
   start?: { date?: string; dateTime?: string; timeZone?: string };
   end?: { date?: string; dateTime?: string; timeZone?: string };
   organizer?: { self?: boolean };
+  description?: string;
   attendees?: Array<{ self?: boolean; responseStatus?: string }>;
   attendeesOmitted?: boolean;
   recurrence?: string[];
@@ -101,7 +103,7 @@ async function listCalendarEvents(token: string, query: URLSearchParams) {
   const seenTokens = new Set<string>();
   let timeZone: string | undefined;
   query.set("maxResults", "50");
-  query.set("fields", "timeZone,nextPageToken,items(id,etag,eventType,status,summary,transparency,start,end,organizer/self,attendees(self,responseStatus),attendeesOmitted,recurrence,recurringEventId,extendedProperties/private)");
+  query.set("fields", "timeZone,nextPageToken,items(id,etag,eventType,status,summary,description,transparency,start,end,organizer/self,attendees(self,responseStatus),attendeesOmitted,recurrence,recurringEventId,extendedProperties/private)");
   for (let page = 0; page < 5; page++) {
     const res = await fetchImpl(`${EVENTS}?${query}`, { headers: { authorization: `Bearer ${token}` } });
     if (!res.ok) return { ok: false, why: `the calendar could not be read (${res.status})` } as const;
@@ -137,7 +139,9 @@ function calendarMidnight(date: string | undefined, zone: string | undefined) {
 
 type CalendarEntry = Busy & { dates: { start: string; endExclusive: string } | null; busy: boolean };
 
-export async function calendarAgenda(env: Env, mailbox: string, start: number, end: number, includeFree = true) {
+export async function calendarAgenda(env: Env, mailbox: string, start: number, end: number, includeFree = true,
+  // A daily agent run reads only the titles of events she made herself: an invitation's title is its sender's words.
+  ownTitlesOnly = false) {
   const cal = await calendarFor(env, mailbox);
   if (!cal.ok) return cal;
   const listed = await listCalendarEvents(cal.token, calendarWindow(start, end));
@@ -157,7 +161,8 @@ export async function calendarAgenda(env: Env, mailbox: string, start: number, e
     }
     if (eventStart < end && eventEnd > start) {
       events.push({
-        title: String(event.summary ?? (includeFree ? "(untitled event)" : "(busy)")).slice(0, 120),
+        title: ownTitlesOnly && !herOwnEvent(event) ? "(title not shown)"
+          : String(event.summary ?? (includeFree ? "(untitled event)" : "(busy)")).slice(0, 120),
         start: eventStart, end: eventEnd,
         dates: startDate && endDate ? { start: startDate, endExclusive: endDate } : null,
         busy,
@@ -168,8 +173,9 @@ export async function calendarAgenda(env: Env, mailbox: string, start: number, e
 }
 
 /** Declined, free and cancelled events do not clash. */
-export async function clashes(env: Env, mailbox: string, start: number, end: number): Promise<{ ok: true; busy: Busy[] } | { ok: false; why: string }> {
-  const result = await calendarAgenda(env, mailbox, start, end, false);
+export async function clashes(env: Env, mailbox: string, start: number, end: number,
+  ownTitlesOnly = false): Promise<{ ok: true; busy: Busy[] } | { ok: false; why: string }> {
+  const result = await calendarAgenda(env, mailbox, start, end, false, ownTitlesOnly);
   if (!result.ok) return result;
   return { ok: true, busy: result.events.map(({ title, start, end }) => ({ title, start, end })) };
 }
