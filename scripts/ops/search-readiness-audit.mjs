@@ -19,7 +19,7 @@
  * Search Console items are recorded as NOT CHECKED, never as passing.
  *
  * WHAT IT SPENDS: nothing. Plain GETs to her own public sites, Search Console's free API as the
- * gsc-bot service account (read-only scope), PageSpeed Insights' free keyless endpoint, `gh` reads
+ * gsc-bot service account (read-only scope), PageSpeed Insights' free API (same account), `gh` reads
  * (GET only), public `git` clones and the shared free reader for page quality.
  *
  * WHAT IT WRITES (all under ~/.boss-os/search-readiness/):
@@ -33,7 +33,6 @@
  *
  * RULE 0: a run that examined zero sites, or ran zero checks, exits non-zero by name.
  */
-import { createSign } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
@@ -49,6 +48,7 @@ import { outcomeVerdict, outcomeWindows, redLines, slipLines, weeklyBriefs, pick
 import { diagnoseDrop, windowLosses, DIAG } from "../../src/shared/boss/searchReadiness/drop-diagnosis.mjs";
 import { pickSample, qualitySample, QUALITY } from "../../src/shared/boss/searchReadiness/page-quality-sample.mjs";
 import { consolidationQueue, nextFirstSeen, CONSOLIDATION } from "../../src/shared/boss/searchReadiness/consolidation-queue.mjs";
+import { pageSpeed, serviceToken, PSI_SCOPE } from "../../src/shared/boss/searchReadiness/pagespeed.mjs";
 import { readRepoCategories } from "./lib/repo-categories.mjs";
 import { isOwnSite, leadVerdict } from "../../src/shared/boss/searchReadiness/site-leads.mjs";
 import { timePrRuns } from "../../src/shared/boss/searchReadiness/prTiming.mjs";
@@ -147,19 +147,7 @@ async function crawl(host, startHtml, cap) {
 
 // ─── Search Console (read-only scope, the gsc-bot service account) ─────────────
 
-async function gscToken() {
-  const raw = process.env.GSC_SERVICE_ACCOUNT_JSON;
-  if (!raw) return { ok: false, why: "no Search Console key in this process (run it as npm run sites:audit, which goes through the vault)" };
-  let creds; try { creds = JSON.parse(raw); } catch { return { ok: false, why: "the Search Console key in the vault does not parse" }; }
-  const now = Math.floor(Date.now() / 1000);
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const unsigned = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: creds.client_email, scope: "https://www.googleapis.com/auth/webmasters.readonly", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
-  const s = createSign("RSA-SHA256"); s.update(unsigned);
-  const jwt = `${unsigned}.${s.sign(creds.private_key).toString("base64url")}`;
-  const res = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: jwt }) }).catch(() => null);
-  if (!res?.ok) return { ok: false, why: `Search Console token refused (${res?.status ?? "no answer"})` };
-  return { ok: true, token: (await res.json()).access_token };
-}
+const gscToken = () => serviceToken(process.env.GSC_SERVICE_ACCOUNT_JSON, "https://www.googleapis.com/auth/webmasters.readonly", "Search Console");
 const gscGet = async (tok, path, body) => {
   const res = await fetch(`https://www.googleapis.com/webmasters/v3/${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
   return res?.ok ? res.json() : { __error: res?.status ?? "no answer" };
@@ -289,17 +277,11 @@ function earlierRuns(today) {
   return out;
 }
 
-// ─── PageSpeed Insights (free, keyless) ───────────────────────────────────────
+// ─── PageSpeed Insights (free, signed in as the same service account) ────────
 
 async function psi(host) {
   if (flag("--no-psi")) return { ok: false, why: "PageSpeed skipped for this run (--no-psi)" };
-  const u = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(`https://${host}/`)}&strategy=mobile&category=performance&category=seo&category=accessibility`;
-  const r = await get(u, { timeout: 90_000 });
-  if (r.status !== 200) return { ok: false, why: `PageSpeed Insights answered ${r.status ?? r.error} (free quota); not checked this week` };
-  try {
-    const c = JSON.parse(r.text).lighthouseResult.categories;
-    return { ok: true, scores: { performance: Math.round(c.performance.score * 100), seo: Math.round(c.seo.score * 100), accessibility: Math.round(c.accessibility.score * 100) } };
-  } catch { return { ok: false, why: "PageSpeed Insights answered without scores" }; }
+  return pageSpeed(host, await serviceToken(process.env.GSC_SERVICE_ACCOUNT_JSON, PSI_SCOPE, "Search Console"));
 }
 
 // ─── the definition this run measures with (origin's, never a stale checkout's) ───

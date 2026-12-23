@@ -276,7 +276,7 @@
     "mode": "auto",
     "type": "lighthouse_mobile",
     "source": "psi",
-    "how": "Google PageSpeed Insights (free, no key) on the homepage, mobile: performance and SEO 90 or more, accessibility 95 or more. A quota refusal is recorded as not checked, never as a pass.",
+    "how": "Google PageSpeed Insights (free, signed in with the Search Console service account) on the homepage, mobile: performance and SEO 90 or more, accessibility 95 or more. A refused login, a used-up quota or a missing score is recorded as not checked with the reason, never as a pass.",
     "applies_to": [
      "guide",
      "hyperlocal",

@@ -296,7 +296,8 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    (reverses the 25 Oct exclusion; its pages lead to Time-2-Read's free week); nothing West Peek,
    nothing of Shirley Brown's senior housing work.
 3. **Weekly, Monday 05:40** (`com.seq.boss-sites-audit`, `npm run sites:audit -- --morning`; by hand
-   `npm run sites:audit`). Spends nothing: plain GETs, Search Console read-only, free PageSpeed, `gh` reads.
+   `npm run sites:audit`). Spends nothing: plain GETs, Search Console read-only, free PageSpeed (signed in as the
+   Search Console service account; a refused login or used-up quota is not checked, never a pass), `gh` reads.
    Results go into the Monday morning email as "The grid repos" section, told once.
 4. **Every failure is a fix brief** in `~/.boss-os/search-readiness/fix-queue.json`
    (`npm run sites:fix-queue`), which Danielle's repair run reads (prompt section 1b) and fixes like an
