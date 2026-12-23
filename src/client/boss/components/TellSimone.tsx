@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type SimoneMessageResult, type VoiceAsk } from "../api";
+import { api, type SimoneMessageResult, type VoiceAsk, type VoiceNoted } from "../api";
 import { canReadAloud, readAloud, speechSupport, startListening, stopReading, KEYBOARD_HINT } from "../lib/voice";
 
 export const TELL_SIMONE_ID = "tell-simone";
@@ -214,12 +214,13 @@ const VOICE_STATE: Record<VoiceAsk["state"], string> = {
 /** What she told Siri, so a mis-heard name or number is seen: the words, the time, where it stands, the whole answer. */
 function SaidByVoice() {
   const [asks, setAsks] = useState<VoiceAsk[]>([]);
+  const [noted, setNoted] = useState<VoiceNoted[]>([]);
   const [unread, setUnread] = useState(false);
   const open = asks.some((ask) => ask.state === "waiting" || ask.state === "working");
   useEffect(() => {
     let active = true;
-    const read = () => api.voiceAsks().then(
-      (next) => { if (active) { setAsks(next); setUnread(false); } },
+    const read = () => Promise.all([api.voiceAsks(), api.voiceNoted()]).then(
+      ([next, kept]) => { if (active) { setAsks(next); setNoted(kept); setUnread(false); } },
       () => { if (active) setUnread(true); },
     );
     void read();
@@ -227,10 +228,27 @@ function SaidByVoice() {
     return () => { active = false; window.clearInterval(timer); };
   }, [open]);
   if (unread && !asks.length) return <p className="row-sub" role="alert">Could not read what you said by voice. Nothing is lost; reload to try again.</p>;
-  if (!asks.length) return null;
+  if (!asks.length && !noted.length) return null;
   return (
     <div className="voice-asks" data-testid="voice-asks">
-      <p className="eyebrow">Said by voice</p>
+      {noted.length > 0 && (
+        <div data-testid="voice-noted">
+          <p className="eyebrow">Noted by voice, not confirmed</p>
+          <p className="row-sub">Simone's other runs are not shown these. There is no confirm button yet: to have one done, type it in Tell Simone.</p>
+          {noted.map((note) => (
+            <div className="voice-ask" key={note.id}>
+              <p className="voice-ask-said">{note.subject.replace(/^By voice, unconfirmed: /, "")}</p>
+              <p className="row-sub">
+                {note.kind === "reminder" && note.remind_at
+                  ? `Reminder for ${new Date(note.remind_at).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`
+                  : "Note"}
+              </p>
+              <p className="row-sub">{note.summary.replace(/^\(Said by voice, not yet confirmed\.\) /, "")}</p>
+            </div>
+          ))}
+        </div>
+      )}
+      {asks.length > 0 && <p className="eyebrow">Said by voice</p>}
       {asks.map((ask) => (
         <div className="voice-ask" key={ask.id}>
           <p className="voice-ask-said">{ask.said}</p>

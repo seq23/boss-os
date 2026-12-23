@@ -10,6 +10,7 @@ import { ok } from "../lib/http";
 import {
   VOICE_MAX_CHARS, makeVoiceKey, recentVoiceAsks, turnOffVoiceKey, voiceKeyOk, voiceKeyStatus, voiceReceipt,
 } from "../agents/simoneVoice";
+import { listVoiceNoted } from "../agents/simoneAsks";
 import { fileVoiceAsk } from "../agents/simone";
 
 export const simoneVoice = new Hono<{ Bindings: Env; Variables: Vars }>();
@@ -64,5 +65,5 @@ simoneVoice.delete("/key", async (c) => {
 
 simoneVoice.get("/asks", async (c) => {
   c.header("Cache-Control", "no-store");
-  return ok(c, { asks: await recentVoiceAsks(c.env.DB) });
+  return ok(c, { asks: await recentVoiceAsks(c.env.DB), noted: await listVoiceNoted(c.env.DB) });
 });

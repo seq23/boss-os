@@ -32,6 +32,9 @@ export interface SimoneGoogleAccount {
 
 export type VoiceAsk = { id: string; said: string; at: number; state: "waiting" | "working" | "answered" | "stopped"; reply: string | null };
 
+/** A note or reminder taken from something said by voice, still open and not confirmed. */
+export type VoiceNoted = { id: string; kind: "ask" | "reminder"; subject: string; summary: string; remind_at: number | null; created_at: number };
+
 export interface SimoneMessageResult {
   status: string;
   reply: string | null;
@@ -360,6 +363,7 @@ export const api = {
   makeVoiceKey: () => call<{ key: string }>("/simone/voice/key", post("", {})),
   turnOffVoiceKey: () => call<{ on: boolean; madeAt: number | null }>("/simone/voice/key", { method: "DELETE" }),
   voiceAsks: () => listOf<VoiceAsk>("/simone/voice/asks", "asks"),
+  voiceNoted: () => listOf<VoiceNoted>("/simone/voice/asks", "noted"),
   simoneAccounts: () => call<{ accounts: SimoneGoogleAccount[] }>("/simone/accounts"),
   connectSimoneAccount: () => call<{ url: string }>("/simone/accounts/connect", post("", {})),
   switchSimoneAccount: (address: string, enabled: boolean) =>

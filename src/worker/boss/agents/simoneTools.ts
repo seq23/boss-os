@@ -86,8 +86,6 @@ export const VOICE_TOOLS: ReadonlySet<string> = new Set([
   ...Object.keys(SIMONE_RECORD_READS), "operations", "team_task", "calendar_free_busy", "calendar_busy", "calendar_agenda",
   "read_brain", "log_ask", "set_reminder", "list_open_asks", "draft_for_her",
 ]);
-/** Kept on what a spoken ask records, so a mis-heard name or number is never read later as confirmed. */
-const BY_VOICE = "(Said by voice, not yet confirmed.)";
 
 const OFFSET_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
@@ -1098,9 +1096,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (!args) return { ok: false, code: "ASK_SUBJECT_REQUIRED" } as const;
     const res = await logAsk(env.DB, {
       subject: String(args.subject ?? ""),
-      summary: spoken ? `${BY_VOICE} ${String(args.summary ?? "")}`.trim() : String(args.summary ?? ""),
+      summary: String(args.summary ?? ""),
       next_chase_at: args.next_chase_at,
       kind: "ask",
+      byVoice: spoken,
     }, now);
     if (!res.ok) return res;
     return { ok: true, receipt: res.ask.id, ask: res.ask } as const;
@@ -1110,9 +1109,9 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (!args) return { ok: false, code: "REMIND_TIME_REQUIRED" } as const;
     const res = await setReminder(env.DB, {
       subject: String(args.subject ?? ""),
-      summary: spoken ? `${BY_VOICE} ${typeof args.summary === "string" ? args.summary : ""}`.trim()
-        : typeof args.summary === "string" ? args.summary : undefined,
+      summary: typeof args.summary === "string" ? args.summary : undefined,
       remind_at: args.remind_at,
+      byVoice: spoken,
     }, now);
     if (!res.ok) return res;
     return { ok: true, receipt: res.ask.id, reminder: res.ask } as const;
@@ -1120,7 +1119,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   if (request.tool === "list_open_asks") {
     const args = typeof request.task === "string" && request.task.length <= 500 ? readJsonObject(request.task) : null;
     const kind = args?.kind === "ask" || args?.kind === "reminder" ? args.kind : undefined;
-    const rows = await listOpenAsks(env.DB, { kind });
+    const rows = await listOpenAsks(env.DB, { kind, withVoice: spoken });
     return { ok: true, receipt: "list_open_asks", rows } as const;
   }
   if (request.tool === "complete_ask") {
@@ -1132,7 +1131,9 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       status: args.status === "cancelled" ? "cancelled" : "done",
     }, now);
     if (!res.ok) return res;
-    return { ok: true, receipt: res.ask.id, ask: res.ask } as const;
+    // The words of an unconfirmed spoken note never come back to a run, not even as the echo of closing it.
+    const { id, status, unconfirmed_voice } = res.ask;
+    return { ok: true, receipt: id, ask: unconfirmed_voice ? { id, status } : res.ask } as const;
   }
   if (request.tool !== "retry_team_task") return { ok: false, code: "TOOL_NOT_ALLOWED" } as const;
   if (typeof request.task !== "string" || !request.task || request.task.length > 160) return { ok: false, code: "TASK_REQUIRED" } as const;

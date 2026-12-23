@@ -25,7 +25,13 @@ export interface SimoneAskRow {
   last_chased_at: number | null;
   created_at: number;
   updated_at: number;
+  /** 1 = noted from something said by voice and not confirmed (migration 0429). */
+  unconfirmed_voice: number;
 }
+
+/** Kept on what a spoken ask records, so a mis-heard name or number is never read later as confirmed. */
+const BY_VOICE_SUBJECT = "By voice, unconfirmed: ";
+const BY_VOICE = "(Said by voice, not yet confirmed.)";
 
 export interface FollowupNotice {
   id: string;
@@ -63,11 +69,11 @@ export function parseCentralTimestamp(value: unknown, defaultHour = DEFAULT_REMI
 
 export async function logAsk(
   db: D1Database,
-  input: { subject: string; summary: string; next_chase_at?: unknown; kind?: "ask" | "reminder"; remind_at?: unknown },
+  input: { subject: string; summary: string; next_chase_at?: unknown; kind?: "ask" | "reminder"; remind_at?: unknown; byVoice?: boolean },
   now = Date.now(),
 ): Promise<{ ok: true; ask: SimoneAskRow } | { ok: false; code: string; reason: string }> {
-  const subject = typeof input.subject === "string" ? input.subject.trim() : "";
-  const summary = typeof input.summary === "string" ? input.summary.trim() : "";
+  let subject = typeof input.subject === "string" ? input.subject.trim() : "";
+  let summary = typeof input.summary === "string" ? input.summary.trim() : "";
   const kind = input.kind === "reminder" ? "reminder" : "ask";
   if (!subject || subject.length > 200) return { ok: false, code: "ASK_SUBJECT_REQUIRED", reason: "A short subject (1-200 chars) is required." };
   if (!summary || summary.length > 2000) return { ok: false, code: "ASK_SUMMARY_REQUIRED", reason: "A summary (1-2000 chars) is required." };
@@ -87,45 +93,59 @@ export async function logAsk(
     }
   }
 
+  const unconfirmed = input.byVoice ? 1 : 0;
+  if (unconfirmed) {
+    subject = `${BY_VOICE_SUBJECT}${subject}`.slice(0, 200);
+    summary = `${BY_VOICE} ${summary}`.slice(0, 2000);
+  }
+
   const id = newId("ask");
   await db.prepare(
-    `INSERT INTO simone_asks (id, subject, summary, status, proof, next_chase_at, remind_at, kind, last_chased_at, created_at, updated_at)
-     VALUES (?, ?, ?, 'open', NULL, ?, ?, ?, NULL, ?, ?)`,
-  ).bind(id, subject, summary, nextChaseAt, remindAt, kind, now, now).run();
+    `INSERT INTO simone_asks (id, subject, summary, status, proof, next_chase_at, remind_at, kind, last_chased_at, created_at, updated_at, unconfirmed_voice)
+     VALUES (?, ?, ?, 'open', NULL, ?, ?, ?, NULL, ?, ?, ?)`,
+  ).bind(id, subject, summary, nextChaseAt, remindAt, kind, now, now, unconfirmed).run();
 
   const ask: SimoneAskRow = {
     id, subject, summary, status: "open", proof: null, next_chase_at: nextChaseAt, remind_at: remindAt,
-    kind, last_chased_at: null, created_at: now, updated_at: now,
+    kind, last_chased_at: null, created_at: now, updated_at: now, unconfirmed_voice: unconfirmed,
   };
   return { ok: true, ask };
 }
 
 export async function setReminder(
   db: D1Database,
-  input: { subject: string; summary?: string; remind_at: unknown },
+  input: { subject: string; summary?: string; remind_at: unknown; byVoice?: boolean },
   now = Date.now(),
 ): Promise<{ ok: true; ask: SimoneAskRow } | { ok: false; code: string; reason: string }> {
   const subject = typeof input.subject === "string" ? input.subject.trim() : "";
   const summary = typeof input.summary === "string" && input.summary.trim() ? input.summary.trim() : subject;
-  return logAsk(db, { subject, summary, kind: "reminder", remind_at: input.remind_at }, now);
+  return logAsk(db, { subject, summary, kind: "reminder", remind_at: input.remind_at, byVoice: input.byVoice }, now);
 }
 
+/**
+ * Open asks and reminders. What was said by voice and not confirmed is LEFT OUT unless the caller asks for it, and
+ * only a voice run does: a phone on a desk or a copied Siri key must never put words in front of a run that can use
+ * the shell on her Mac or land changes, today or at tomorrow's daily wake.
+ */
 export async function listOpenAsks(
   db: D1Database,
-  opts: { kind?: "ask" | "reminder"; limit?: number } = {},
+  opts: { kind?: "ask" | "reminder"; limit?: number; withVoice?: boolean } = {},
 ): Promise<SimoneAskRow[]> {
   const limit = Math.min(100, Math.max(1, Number(opts.limit) || 50));
-  if (opts.kind === "ask" || opts.kind === "reminder") {
-    const { results } = await db.prepare(
-      `SELECT * FROM simone_asks WHERE status = 'open' AND kind = ?
-       ORDER BY COALESCE(remind_at, next_chase_at, created_at) ASC LIMIT ?`,
-    ).bind(opts.kind, limit).all<SimoneAskRow>();
-    return results ?? [];
-  }
+  const kind = opts.kind === "ask" || opts.kind === "reminder" ? opts.kind : null;
   const { results } = await db.prepare(
-    `SELECT * FROM simone_asks WHERE status = 'open'
-     ORDER BY COALESCE(remind_at, next_chase_at, created_at) ASC LIMIT ?`,
-  ).bind(limit).all<SimoneAskRow>();
+    `SELECT * FROM simone_asks WHERE status = 'open' AND (?1 IS NULL OR kind = ?1) AND (?2 = 1 OR unconfirmed_voice = 0)
+     ORDER BY COALESCE(remind_at, next_chase_at, created_at) ASC LIMIT ?3`,
+  ).bind(kind, opts.withVoice ? 1 : 0, limit).all<SimoneAskRow>();
+  return results ?? [];
+}
+
+/** For her screen: what was noted from voice and is still open, newest first, so none of it is lost from sight. */
+export async function listVoiceNoted(db: D1Database) {
+  const { results } = await db.prepare(
+    `SELECT id, kind, subject, summary, remind_at, created_at FROM simone_asks
+     WHERE status = 'open' AND unconfirmed_voice = 1 ORDER BY created_at DESC, id LIMIT 50`,
+  ).all<Pick<SimoneAskRow, "id" | "kind" | "subject" | "summary" | "remind_at" | "created_at">>();
   return results ?? [];
 }
 
@@ -171,6 +191,15 @@ export function followupNotice(row: SimoneAskRow): FollowupNotice {
       ],
     };
   }
+  if (row.unconfirmed_voice) {
+    return {
+      id: row.id,
+      kind: "ask",
+      subject: `Following up: ${row.subject}`,
+      happened: "I noted this from something said by voice. It is not confirmed, and nothing more has been done with it.",
+      details: [row.summary, "I will not chase it again. It stays listed under Tell Simone. To have it done, type it to me there."],
+    };
+  }
   return {
     id: row.id,
     kind: "ask",
@@ -197,7 +226,8 @@ export async function dueFollowups(db: D1Database, now = Date.now()): Promise<Fo
 
 /** Record that a due follow-up was sent: reminders close out; open asks advance to tomorrow. */
 export async function markFollowupChased(db: D1Database, id: string, now = Date.now()): Promise<boolean> {
-  const row = await db.prepare(`SELECT id, kind, status FROM simone_asks WHERE id = ?`).bind(id).first<Pick<SimoneAskRow, "id" | "kind" | "status">>();
+  const row = await db.prepare(`SELECT id, kind, status, unconfirmed_voice FROM simone_asks WHERE id = ?`).bind(id)
+    .first<Pick<SimoneAskRow, "id" | "kind" | "status" | "unconfirmed_voice">>();
   if (!row || row.status !== "open") return false;
   if (row.kind === "reminder") {
     const r = await db.prepare(
@@ -205,7 +235,8 @@ export async function markFollowupChased(db: D1Database, id: string, now = Date.
     ).bind(now, now, id).run();
     return Boolean(r.meta.changes);
   }
-  const nextChase = now + DAILY_CHASE_MS;
+  // A spoken note is chased once: no run is handed it, so a reply could not close it and the chase would never end.
+  const nextChase = row.unconfirmed_voice ? null : now + DAILY_CHASE_MS;
   const r = await db.prepare(
     `UPDATE simone_asks SET last_chased_at = ?, next_chase_at = ?, updated_at = ? WHERE id = ? AND status = 'open'`,
   ).bind(now, nextChase, now, id).run();

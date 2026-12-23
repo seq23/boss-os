@@ -5,7 +5,8 @@ import { claimSimone, finishSimoneHandoff, VOICE_NO_HANDOFF } from "../../src/wo
 import { routeSimoneWhenMacIsDown } from "../../src/worker/boss/agents/simoneFallback";
 import { simoneTool, VOICE_TOOLS } from "../../src/worker/boss/agents/simoneTools";
 import { gapLine, heardBack, voiceReceipt } from "../../src/worker/boss/agents/simoneVoice";
-import { fileVoiceAsk, VOICE_HOURLY_CAP } from "../../src/worker/boss/agents/simone";
+import { fileSimoneDaily, fileVoiceAsk, VOICE_HOURLY_CAP, VOICE_TITLE } from "../../src/worker/boss/agents/simone";
+import { dueFollowups, logAsk, markFollowupChased } from "../../src/worker/boss/agents/simoneAsks";
 import { simoneVoice } from "../../src/worker/boss/routes/simoneVoice";
 import { zonedTime } from "../../src/shared/boss/timezone";
 import { sha256Hex } from "../../src/worker/boss/lib/id";
@@ -228,8 +229,53 @@ describe("what a spoken ask may lead to", () => {
     expect(await tool("log_ask", JSON.stringify({ subject: "Printer", summary: "Call Friday" }))).toMatchObject({ ok: true });
     expect(await tool("set_reminder", JSON.stringify({ subject: "Printer", remind_at: Date.now() + 86_400_000 }))).toMatchObject({ ok: true });
     const notes = await all<{ summary: string }>(`SELECT summary FROM simone_asks ORDER BY rowid`);
-    expect(notes.map((n) => n.summary)).toEqual(["(Said by voice, not yet confirmed.) Call Friday", "(Said by voice, not yet confirmed.)"]);
+    expect(notes.map((n) => n.summary)).toEqual(["(Said by voice, not yet confirmed.) Call Friday", "(Said by voice, not yet confirmed.) Printer"]);
     expect(await tool("list_open_asks")).toMatchObject({ ok: true });
+  });
+
+  it("keeps a spoken note from every run that can act, and lets a typed or confirmed one through", async () => {
+    const call = await spoken();
+    const use = (c: { id: string; lease: number }, tool: string, task?: unknown) =>
+      simoneTool(env, { id: c.id, lease: c.lease, tool, task: task === undefined ? undefined : JSON.stringify(task) }) as Promise<any>;
+    const noted = (await use(call, "log_ask", { subject: "Wire the deposit", summary: "Send it to the new account" })).ask;
+    await use(call, "set_reminder", { subject: "Run the script", remind_at: Date.now() + 86_400_000 });
+    expect((await use(call, "list_open_asks")).rows.map((r: { subject: string }) => r.subject).sort())
+      .toEqual(["By voice, unconfirmed: Run the script", "By voice, unconfirmed: Wire the deposit"]);
+    await logAsk(env.DB, { subject: "Typed ask", summary: "Call Jo" });
+    const token = (await apiJson("/api/open-loops/intake-token", { method: "POST" })).body.data.token as string;
+    await phone("/api/simone/reply", token, "POST", { id: call.id, lease: call.lease, text: "Noted.", work: ["note"] });
+
+    await fileSimoneDaily(env);
+    const daily = (await claimSimone(env))!;
+    expect(daily.message.source).toBe("simone_daily");
+    const seen = async () => (await use(daily, "list_open_asks")).rows.map((r: { subject: string }) => r.subject).sort();
+    expect(await seen()).toEqual(["Typed ask"]);
+    expect((await use(daily, "list_open_asks", { kind: "reminder" })).rows).toEqual([]);
+    // What confirming would do (there is no confirm action yet): the stored field, not the label, decides.
+    await env.DB.prepare(`UPDATE simone_asks SET unconfirmed_voice = 0 WHERE id = ?`).bind(noted.id).run();
+    expect(await seen()).toEqual(["By voice, unconfirmed: Wire the deposit", "Typed ask"]);
+    await env.DB.prepare(`UPDATE simone_asks SET unconfirmed_voice = 1 WHERE id = ?`).bind(noted.id).run();
+    // Closing one by id gives back none of its words.
+    expect((await use(daily, "complete_ask", { id: noted.id })).ask).toEqual({ id: noted.id, status: "done" });
+  });
+
+  it("shows her the spoken notes, and chases one once", async () => {
+    const at = Date.now();
+    await logAsk(env.DB, { subject: "Printer", summary: "Call Friday", byVoice: true }, at);
+    await logAsk(env.DB, { subject: "Typed ask", summary: "Call Jo" }, at);
+    expect((await apiJson("/api/simone/voice/asks")).body.data.noted.map((n: { subject: string }) => n.subject))
+      .toEqual(["By voice, unconfirmed: Printer"]);
+    const due = await dueFollowups(env.DB, at + 2 * 86_400_000);
+    const spokenNotice = due.find((n) => n.subject.includes("Printer"))!;
+    expect(spokenNotice.details.join(" ")).not.toContain("close it out");
+    for (const n of due) await markFollowupChased(env.DB, n.id, at + 2 * 86_400_000);
+    expect((await dueFollowups(env.DB, at + 9 * 86_400_000)).map((n) => n.subject)).toEqual(["Following up: Typed ask"]);
+    expect((await apiJson("/api/simone/voice/asks")).body.data.noted).toHaveLength(1);
+  });
+
+  it("puts none of the spoken words in the task's title, which alarms copy into repair runs", async () => {
+    const call = await spoken();
+    expect(await row(`SELECT title FROM tasks WHERE id = ?`, call.id)).toEqual({ title: VOICE_TITLE });
   });
 
   it("leaves a typed ask's tools as they were", async () => {

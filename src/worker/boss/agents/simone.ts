@@ -169,6 +169,8 @@ export async function claimSimone(env: Env, now = Date.now(), cloud = false) {
 }
 
 export const VOICE_HOURLY_CAP = 20;
+/** The task's title carries none of the spoken words: titles are copied into alarms, and an alarm opens a repair run that lands code. */
+export const VOICE_TITLE = "An ask said by voice";
 /** The same words again inside this window are the same ask: a retry, not a second one. */
 export const VOICE_REPEAT_MS = 10 * 60_000;
 export const VOICE_ROWS = `employee_id = ? AND CASE WHEN json_valid(input) THEN json_extract(input, '$.source') END = 'voice'`;
@@ -201,7 +203,7 @@ export async function fileVoiceAsk(env: Env, ask: { body: string; id?: string },
       SELECT ?, 'ops', ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, 'PLAN_ONLY'
       WHERE (SELECT COUNT(*) FROM tasks WHERE ${VOICE_ROWS} AND created_at > ?) < ?
       ON CONFLICT(id) DO NOTHING`)
-      .bind(id, SIMONE, message.subject, JSON.stringify(message), now, c.intakeKind, c.executionAssignment, c.risk,
+      .bind(id, SIMONE, VOICE_TITLE, JSON.stringify(message), now, c.intakeKind, c.executionAssignment, c.risk,
         c.sensitivity, c.audience, SIMONE, now - 3_600_000, VOICE_HOURLY_CAP),
     db.prepare(`INSERT INTO task_events (id, task_id, ts, event) SELECT ?, id, ?, 'intake' FROM tasks WHERE id = ?
       ON CONFLICT(id) DO NOTHING`).bind(`tev_${id}_intake`, now, id),
