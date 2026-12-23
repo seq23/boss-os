@@ -2,8 +2,8 @@ import type { findEntry } from "../businessMap.mjs";
 
 export const RECURRING_CHECKS: Set<string>;
 export const NEW_PAGE_CHECKS: Set<string>;
-export function heldBusiness(site: any, find?: typeof findEntry | ((name: string) => any)): any;
-export function applyRulings(results: any[], opts: { site: any; checklist: any; find?: (name: string) => any }): any[];
+export function heldBusiness(site: any, find?: typeof findEntry | ((name: string) => any), now?: number): any;
+export function applyRulings(results: any[], opts: { site: any; checklist: any; find?: (name: string) => any; now?: number }): any[];
 export function isSiteProblem(r: any): boolean;
 export function isLate(r: any): boolean;
 export function tally(results: any[] | undefined): { problems: any[]; late: any[]; notChecked: any[]; paused: any[] };

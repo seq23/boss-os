@@ -4,9 +4,12 @@
  *   - a problem on a site (the site or its repo is wrong: the only one that counts as a site problem);
  *   - our own data arriving late (a collector, watch or weekly report of ours that did not run in time);
  *   - not checked (a source could not be read);
- *   - paused (she paused or parked the business, so nothing is collected and nothing is owed).
- * A check marks its own failure `late: true`; `applyRulings` turns the recurring checks of a paused or
- * parked business into `paused`, read from the business map (her rulings), never from a list here.
+ *   - paused (her dated ruling stopped the work, so nothing is collected and nothing is owed).
+ * A check marks its own failure `late: true` ONLY when the thing ran before and is now overdue; never
+ * ran, failed, never uploaded and unusable are problems. `applyRulings` turns a site's recurring checks
+ * into `paused` on a dated ruling only: the business map says paused or off, or the site's own entry
+ * carries `search_off` with the date and her words. "Parked" stops growth and outreach, never search
+ * (her ruling 11 Dec 2026), so a parked business is checked in full.
  */
 import { dayWords, findEntry } from "../businessMap.mjs";
 
@@ -19,17 +22,30 @@ export const RECURRING_CHECKS = new Set([
 /** Checks that measure publishing NEW pages. Checks on pages already published are not in this list. */
 export const NEW_PAGE_CHECKS = new Set(["publish_straight_away", "loop_pace"]);
 
-const NOT_WORKED = { paused: "paused", parked: "parked", off: "switched off" };
+const NOT_WORKED = { paused: "paused", off: "switched off" };
 
-/** The map entry that holds this site's business, or null when it is live (or not on the map). */
-export function heldBusiness(site, find = findEntry) {
+/**
+ * The map entry that holds this site's business, or null. A hold needs a dated ruling and ends on its
+ * `until` day; without either, the failure stays a failure.
+ */
+export function heldBusiness(site, find = findEntry, now = Date.now()) {
   const e = find(site?.business);
-  return e && Object.hasOwn(NOT_WORKED, e.status) ? e : null;
+  if (!e || !Object.hasOwn(NOT_WORKED, e.status) || !e.ruling?.date) return null;
+  if (e.until && new Date(now).toISOString().slice(0, 10) >= e.until) return null;
+  return e;
+}
+
+/** Why this site's recurring checks are not owed, as the end of "Paused, by ruling, since ...:"; null when they are. */
+function holdOf(site, find, now) {
+  const off = site?.search_off;
+  if (off?.date && off?.words) return { date: off.date, why: `search is switched off for this site ("${off.words}")` };
+  const e = heldBusiness(site, find, now);
+  return e ? { date: e.ruling.date, why: `you ${NOT_WORKED[e.status]} ${site.business}` } : null;
 }
 
 /** One site's results with her pauses applied. A pass stays a pass; a problem on the page stays a problem. */
-export function applyRulings(results, { site, checklist, find = findEntry }) {
-  const held = heldBusiness(site, find);
+export function applyRulings(results, { site, checklist, find = findEntry, now = Date.now() }) {
+  const held = holdOf(site, find, now);
   const noNewPages = site?.new_pages_paused;
   if (!held && !noNewPages) return results;
   const typeOf = new Map((checklist?.items ?? []).map((i) => [i.id, i.check?.type]));
@@ -39,7 +55,7 @@ export function applyRulings(results, { site, checklist, find = findEntry }) {
     if (r.status !== "fail" && r.status !== "not_checked") return r;
     const type = typeOf.get(r.id);
     if (held && RECURRING_CHECKS.has(type)) {
-      return paused(r, `Paused, by ruling${since(held.ruling?.date)}: you ${NOT_WORKED[held.status]} ${site.business}, so this is not collected and nothing is owed.`);
+      return paused(r, `Paused, by ruling${since(held.date)}: ${held.why}, so this is not collected and nothing is owed.`);
     }
     if (noNewPages && NEW_PAGE_CHECKS.has(type)) {
       return paused(r, `New pages paused, by ruling${since(noNewPages)}: the pages already published are still checked in full.`);

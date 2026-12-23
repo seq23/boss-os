@@ -20,7 +20,7 @@ import { categoryOf } from "../repos/categories.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { weekFor, publishingOn, capOk, checksRan, aiMeasured, laneLine, LANES_NOT_YET, CAP } from "../searchLoop/week.mjs";
+import { weekFor, publishingOn, capOk, checksRan, aiMeasured, laneLine, LANES_NOT_YET, CAP, weekProblem } from "../searchLoop/week.mjs";
 import { mayAutoFix } from "../siteAudit/repoPolicy.mjs";
 import { heldForOwner } from "./ownerApproval.mjs";
 import { leadsMorningLines } from "./site-leads.mjs";
@@ -1055,9 +1055,9 @@ export const CHECKS = {
     if (why.length) return fail(`${w.name}: ${why.join(", ")}`);
     const run = r.entityWatchRuns?.[w.name];
     if (run === undefined) return notChecked(`the runs of ${w.name} were not read`);
-    if (run === null) return fail(`${w.name} has never run`, { late: true });
+    if (run === null) return fail(`${w.name} has never run`);
     const days = (ctx.now - Date.parse(run.createdAt)) / 86_400_000;
-    if (run.conclusion !== "success") return fail(`${w.name}'s newest run (${run.createdAt.slice(0, 10)}) is ${run.conclusion || run.status}`, { late: true });
+    if (run.conclusion !== "success") return fail(`${w.name}'s newest run (${run.createdAt.slice(0, 10)}) is ${run.conclusion || run.status}`);
     if (!(days <= 8)) return fail(`${w.name} last ran ${Math.round(days)} days ago (weekly means under 8)`, { late: true });
     return pass(`${w.name} green ${days.toFixed(1)} days ago`);
   },
@@ -1138,7 +1138,7 @@ export const CHECKS = {
     const off = ctx.site.ai_referral_off;
     // The ruling covers visits only: bot reads come from the zone and are still owed.
     const a = aiMeasured(off ? { ...w.week, ai_visitors: 0 } : w.week);
-    if (!a.ok) return fail(a.why, { late: true });
+    if (!a.ok) return fail(a.why);
     return pass(off ? `${w.week.ai_bot_hits} AI-bot reads; AI-referral visits are not counted here: ${off}` : a.why);
   },
 };
@@ -1252,8 +1252,9 @@ export function loopWeek(ctx) {
   if (!r?.ok) return { result: r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read") };
   if (r.loopWeeks === undefined || r.loopWeeks === null) return { result: notChecked(`the weekly search-loop report was not read${r.loopWhy ? `: ${r.loopWhy}` : ""}`) };
   const got = weekFor(r.loopWeeks, { domain: ctx.site.domain, repo: ctx.site.repo, now: ctx.now ?? Date.now() });
-  if (got.none) return { result: fail("no search-loop-week report from this site yet: the engine has not uploaded one", { late: true }) };
-  if (got.problem) return { result: fail(`the newest search-loop-week report cannot be used: ${got.problem}`, { late: true }) };
+  if (got.none) return { result: fail("no search-loop-week report from this site yet: the engine has not uploaded one") };
+  // Late only when the newest report is sound apart from its age; a report nobody can read is a problem.
+  if (got.problem) return { result: fail(`the newest search-loop-week report cannot be used: ${got.problem}`, weekProblem(got.week, { now: ctx.now ?? Date.now(), maxAgeDays: Infinity }) ? {} : { late: true }) };
   return { week: got.week };
 }
 

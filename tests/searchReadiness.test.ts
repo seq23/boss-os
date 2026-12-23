@@ -1257,12 +1257,16 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     expect(run("loop_checks_248").status).toBe("pass");
     expect(run("loop_checks_248", { weeks: [week({ merged: undefined })] }).status).toBe("fail");
     // No weekly report at all, or one that cannot be used: ours is late, the site is not broken.
-    expect(run("loop_checks_248", { weeks: [] })).toMatchObject({ status: "fail", late: true });
+    expect(run("loop_checks_248", { weeks: [] }).status).toBe("fail");
+    expect(run("loop_checks_248", { weeks: [] }).late).toBeUndefined();
+    // Sound but old is late; a report nobody can read is a problem, however old.
+    expect(run("loop_checks_248", { weeks: [week({ schema: 999, generated_at: "2026-09-01T12:00:00Z" })] }).late).toBeUndefined();
     expect(run("loop_checks_248", { weeks: [week({ generated_at: "2026-09-01T12:00:00Z" })] })).toMatchObject({ status: "fail", late: true });
     expect(run("ai_measured").status).toBe("pass");
     expect(run("ai_measured", { weeks: [week({ ai_bot_hits: "not read: no Cloudflare token" })] }).status).toBe("fail");
     // A figure that did not arrive is our data running late, never a problem on the site.
-    expect(run("ai_measured", { weeks: [week({ ai_bot_hits: "not read: no Cloudflare token" })] }).late).toBe(true);
+    expect(run("ai_measured", { weeks: [week({ ai_bot_hits: "not read: no Cloudflare token" })] })).toMatchObject({ status: "fail" });
+    expect(run("ai_measured", { weeks: [week({ ai_bot_hits: "not read: no Cloudflare token" })] }).late).toBeUndefined();
   });
 
   it("f11 where she ruled out analytics: visits are said to be off, bot reads are still owed (KeepMyProof, 6 Nov 2026)", () => {
@@ -1560,23 +1564,50 @@ describe("a problem on a site, our data arriving late, not checked and paused ar
   const S = (domain: string, business = domain) => ({ domain, repo: domain, category: "side_business", business });
   const fail = (id: string, over: any = {}) => ({ id, status: "fail", detail: "x", ...over });
   const parked = () => ({ status: "parked", ruling: { date: "2026-12-05" } });
+  const held = () => ({ status: "paused", ruling: { date: "2026-12-05" } });
 
-  it("a paused or parked business: its collectors and publishing are paused and dated, its pages are still judged", () => {
+  it("a paused business: its collectors and publishing are paused and dated, its pages are still judged", () => {
     const results = [fail("a1"), fail("c1", { late: true }), { id: "f2", status: "not_checked", detail: "disabled" }];
-    const out = applyRulings(results, { site: S("t.com", "Time-2-Read"), checklist: chk, find: parked });
+    const out = applyRulings(results, { site: S("t.com", "Time-2-Read"), checklist: chk, find: held });
     expect(out[0]).toEqual(results[0]);
     for (const r of out.slice(1)) {
       expect(r).toMatchObject({ status: "skipped", paused: true });
-      expect(r.detail).toBe("Paused, by ruling, since Sat 5 Dec 2026: you parked Time-2-Read, so this is not collected and nothing is owed.");
+      expect(r.detail).toBe("Paused, by ruling, since Sat 5 Dec 2026: you paused Time-2-Read, so this is not collected and nothing is owed.");
     }
-    expect(applyRulings([{ id: "f2", status: "pass", detail: "ok" }], { site: S("t.com"), checklist: chk, find: parked })[0].status).toBe("pass");
+    expect(applyRulings([{ id: "f2", status: "pass", detail: "ok" }], { site: S("t.com"), checklist: chk, find: held })[0].status).toBe("pass");
+  });
+
+  it("parked stops growth, never search; a hold with no date, or past its until day, holds nothing", () => {
+    const results = [fail("c1")];
+    const out = (find: any, now?: number) => applyRulings(results, { site: S("t.com"), checklist: chk, find, now });
+    expect(out(parked)).toEqual(results);
+    expect(out(() => ({ status: "paused" }))).toEqual(results);
+    const until = () => ({ status: "paused", ruling: { date: "2026-12-04" }, until: "2027-01-04" });
+    expect(out(until, Date.parse("2027-01-03T12:00:00Z"))[0].status).toBe("skipped");
+    expect(out(until, Date.parse("2027-01-04T12:00:00Z"))).toEqual(results);
+  });
+
+  it("Time-2-Read is held by her search ruling, with her words, whatever the business map says; levels is not held", () => {
+    const at = (domain: string) => sites.grid_repos.find((s: any) => s.domain === domain);
+    const id = (type: string) => checklist.items.find((i: any) => i.check.type === type).id;
+    const results = [fail(id("gsc_truth_fresh")), fail(id("entity_watch_green"))];
+    for (const find of [() => ({ status: "live" }), parked]) {
+      for (const r of applyRulings(results, { site: at("time-2-read.com"), checklist, find })) {
+        expect(r).toMatchObject({ status: "skipped", paused: true, detail: 'Paused, by ruling, since Wed 23 Dec 2026: search is switched off for this site ("i wont turn on search here"), so this is not collected and nothing is owed.' });
+      }
+    }
+    // Its collectors still run, so a failed one must be seen.
+    expect(applyRulings(results, { site: at("levels.time-2-read.com"), checklist })).toEqual(results);
+    const off = (search_off: any) => applyRulings(results, { site: { ...S("t.com"), search_off }, checklist, find: () => null });
+    expect(off({ date: "2026-12-23" })).toEqual(results);
+    expect(off({ words: "no" })).toEqual(results);
   });
 
   it("a paused site that is down still fails: only collecting and watching can be paused", () => {
     const down = runChecks(checklist, baseCtx({ site: S("t.com", "Time-2-Read"), host: "t.com", robots: { status: 503, type: "text/html", text: "" } }));
     const before = down.filter((r: any) => r.status === "fail");
     expect(before.length).toBeGreaterThan(0);
-    const after = applyRulings(down, { site: S("t.com", "Time-2-Read"), checklist, find: parked });
+    const after = applyRulings(down, { site: S("t.com", "Time-2-Read"), checklist, find: held });
     for (const r of before) {
       const item = checklist.items.find((i: any) => i.id === r.id);
       if (!RECURRING_CHECKS.has(item.check.type)) expect(after.find((a: any) => a.id === r.id)).toEqual(r);
@@ -1599,9 +1630,12 @@ describe("a problem on a site, our data arriving late, not checked and paused ar
     expect(applyRulings(results, { site: sites.grid_repos.find((s: any) => s.domain === "weddingplannerfree.com"), checklist })).toEqual(results);
   });
 
-  it("reads the business map itself: every paused or parked business on it is held, a live one is not", () => {
-    const held = mapEntries().filter((e: any) => e.status === "paused" || e.status === "parked");
-    for (const e of held) expect(heldBusiness({ business: (e as any).label ?? (e as any).key }), (e as any).key).not.toBeNull();
+  it("reads the business map itself: every paused entry with a date is held until its day, a parked or live one is not", () => {
+    const now = Date.parse("2026-12-23T12:00:00Z");
+    const by = (status: string) => mapEntries().filter((e: any) => e.status === status && e.ruling?.date);
+    expect(by("paused").length).toBeGreaterThan(0);
+    for (const e of by("paused")) expect(heldBusiness({ business: (e as any).label ?? (e as any).key }, undefined, now), (e as any).key).not.toBeNull();
+    for (const e of [...by("parked"), ...by("live")]) expect(heldBusiness({ business: (e as any).label ?? (e as any).key }, undefined, now), (e as any).key).toBeNull();
     expect(heldBusiness({ business: "A business that is not on the map" })).toBeNull();
     const r = [fail("c1")];
     expect(applyRulings(r, { site: S("x.com", "A business that is not on the map"), checklist: chk })).toBe(r);
@@ -1616,8 +1650,10 @@ describe("a problem on a site, our data arriving late, not checked and paused ar
     expect(gsc(null).late).toBeUndefined();
     const text = "on:\n  schedule:\n    - cron: '0 7 * * 1'\n";
     const watch = (run: any, workflows = [{ name: "entity-backlink-watch.yml", text }]) => CHECKS.entity_watch_green!({ site, now, repo: { ok: true, workflows, entityWatchRuns: { "entity-backlink-watch.yml": run } } } as any);
-    expect(watch(null)).toMatchObject({ status: "fail", late: true });
-    expect(watch({ conclusion: "failure", createdAt: "2026-11-02T07:00:00Z" })).toMatchObject({ status: "fail", late: true });
+    // Never ran and failed are broken, not late; late is "ran well before, now overdue".
+    expect(watch(null).status).toBe("fail");
+    expect(watch(null).late).toBeUndefined();
+    expect(watch({ conclusion: "failure", createdAt: "2026-11-02T07:00:00Z" }).late).toBeUndefined();
     expect(watch({ conclusion: "success", createdAt: "2026-10-01T07:00:00Z" })).toMatchObject({ status: "fail", late: true });
     expect(watch(null, []).late).toBeUndefined();
   });

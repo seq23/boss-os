@@ -1050,6 +1050,7 @@
    "category": "side_business",
    "group": "divine_9",
    "business": "Time-2-Read",
+   "search_off": { "date": "2026-12-23", "words": "i wont turn on search here" },
    "entity_parent": "spry-labs",
    "kind": "brand",
    "roles": [],
