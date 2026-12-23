@@ -139,6 +139,7 @@ describe("Simone Phases 1–5 (pure unit coverage)", () => {
         next_chase_at: null,
         remind_at: dec12,
         kind: "reminder",
+        unconfirmed_voice: 0,
         last_chased_at: null,
         created_at: Date.parse("2026-12-08T15:00:00Z"),
         updated_at: Date.parse("2026-12-08T15:00:00Z"),
