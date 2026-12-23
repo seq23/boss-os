@@ -150,11 +150,14 @@ describe("review 1088: what a job's own file and name say", () => {
   const timed = job({ repo: "app", file: ".github/workflows/post.yml", crons: ["0 5 * * *"] });
 
   it("a job whose timer was taken out of its file is off, with no next run", () => {
-    const item = one(timed, { "timed:app/.github/workflows/post.yml": fresh({ timed: false }) });
+    const slotted = { ...timed, slots: ["daily 05:00"] };
+    const item = one(slotted, { "timed:app/.github/workflows/post.yml": fresh({ timed: false }) });
     expect(item.state).toBe("off");
     expect(item.when).toBe("");
     expect(item.reasons.map((r: any) => r.why)).toContain("Its timer was taken out of its file.");
-    expect(one(timed, { "timed:app/.github/workflows/post.yml": fresh({ timed: true }) }).state).toBe("on");
+    const running = one(slotted, { "timed:app/.github/workflows/post.yml": fresh({ timed: true }) });
+    expect(running.state).toBe("on");
+    expect(running.when).toMatch(/^Next: /);
     // A file not opened yet is not a timer seen.
     expect(one(timed, {}).state).toBe("unknown");
   });
@@ -174,8 +177,8 @@ describe("review 1088: what a job's own file and name say", () => {
 
   it("the posting jobs are counted under Social posts", () => {
     const rows = (schedule as any).rows as any[];
-    const posting = rows.filter((r) => /(-posts|-autopost|pin-drip|pinterest-drip)\.yml$/.test(r.trigger?.file ?? ""));
-    expect(posting.length).toBeGreaterThan(0);
+    const posting = rows.filter((r) => /(-posts|-autopost|pin-drip|pinterest-drip)\.yml$/.test(r.trigger?.file ?? "") || /auto-post/i.test(r.name));
+    expect(posting.map((r) => r.id)).toContain("authority-backlink-network-authority-v4-autopilot");
     expect(posting.filter((r) => r.kind !== "social" || r.posts === false).map((r) => r.id)).toEqual([]);
   });
 });
