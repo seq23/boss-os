@@ -26,7 +26,7 @@ function card(o: { mentioned: number; answered?: number; prompts?: number; runAt
   const engines = Object.fromEntries(ENGINES.map((k, i) => [k, { answered: 12, mentioned: i === 0 ? o.mentioned : 0, cited: 0 }]));
   return aiCard([{ site: "x", week: "2026-W52", status: o.status ?? "read", stop: null, run_at: o.runAt ?? RUN_AT, prompts: o.prompts ?? 12, answered: o.answered ?? 36, cited: 0, mentioned: o.mentioned, recommended: 0, engines: JSON.stringify(engines), extras: null }], NOW);
 }
-const allRead = (named: Record<string, number> = {}) => HOSTS.map((host) => ({ host, business: AI_SITES[host as keyof typeof AI_SITES].business, ...card({ mentioned: named[host] ?? 0 }) }));
+const allRead = (named: Record<string, number> = {}) => HOSTS.map((host) => ({ host, business: AI_SITES[host as keyof typeof AI_SITES]?.business, ...card({ mentioned: named[host] ?? 0 }) }));
 
 function fakeApi(opts: { sites?: unknown; getFails?: boolean; postFails?: boolean } = {}) {
   const posts: any[] = [];
