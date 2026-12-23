@@ -36,14 +36,15 @@ describe("the Worker's scheduled() handler", () => {
     }
     expect((hourly.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(lanes.length);
     // The */5 tick: the mail alarm, the cloud clock, Simone's cloud fallback, and the work mover (duty clock
-    // then drain): one waitUntil each.
+    // then drain), and the read back after a stop: one waitUntil each.
     expect(fiveStart).toBeGreaterThan(-1);
     expect(five).toContain("routeSimoneWhenMacIsDown(");
     // The reaper rides the tick that moves work (2 Dec 2026): a run nobody claimed is judged in the
     // claimer's five-minute polls, so never on the hourly tick, where its deadline is read an hour late.
     expect(five).toContain("runBossReaper(");
     expect(hourly).not.toContain("runBossReaper(");
-    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(5);
+    expect(five).toContain("runBossStopRead(");
+    expect((five.match(/ctx\.waitUntil\(/g) ?? []).length).toBe(6);
     // The day's briefing guarantee rides the reaper (11 Dec 2026): after the reaper, whether or not the reaper threw.
     const reaper = readFileSync(new URL("../src/worker/boss/backends/reap.ts", import.meta.url), "utf8");
     const entry = /export async function reapSilentRuns\([\s\S]*?\n\}/.exec(reaper)?.[0] ?? "";
@@ -53,7 +54,7 @@ describe("the Worker's scheduled() handler", () => {
   /*
    * The owner's stop switch ("stop everything") on the reworked tick (#586 merged into #582, 27 Nov 2026).
    * Only the "no Got it yet" alarm runs while she has stopped operations, so she still hears that mail
-   * went unanswered; nothing that moves work (cloud clock, Simone's fallback, duty clock, drain) and no
+   * went unanswered, and the read back after a stop only reads; nothing that moves work (cloud clock, Simone's fallback, duty clock, drain) and no
    * hourly lane starts before the stop is read.
    */
   it("reads the owner's stop before anything that moves work, on both ticks", () => {
@@ -61,6 +62,9 @@ describe("the Worker's scheduled() handler", () => {
     const fiveStop = five.indexOf(guard);
     expect(fiveStop, "the five-minute tick no longer reads the owner's stop").toBeGreaterThan(-1);
     expect(five.indexOf("runMailAlarm(")).toBeLessThan(fiveStop);
+    // The read back after "stop everything" (23 Dec 2026) only reads: behind the stop it would never run.
+    expect(five.indexOf("runBossStopRead("), "the read back after a stop runs only when nothing is stopped").toBeGreaterThan(-1);
+    expect(five.indexOf("runBossStopRead(")).toBeLessThan(fiveStop);
     // The block the guard opens, brace-matched, so a call moved after its closing brace is caught.
     let depth = 0;
     let close = -1;

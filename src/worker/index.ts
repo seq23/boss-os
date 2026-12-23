@@ -13,7 +13,7 @@ import { plainReply } from "./boss/intake/mailRefs";
 import { logEvent } from "./boss/lib/log";
 import { operatingStopped } from "./boss/lib/operatingStop";
 import { routeSimoneWhenMacIsDown } from "./boss/agents/simoneFallback";
-import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, toBossEnv as toBossEnvForCron } from "./bossMount";
+import { isBossRoute, handleBossRequest, tapPageToBossPath, researchPageToBossPath, partnerPageToBossPath, drainBossTasks, runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead, toBossEnv as toBossEnvForCron } from "./bossMount";
 /** Where the West Peek fund screens and their API live now (the chassis retirement, 22 Nov 2026). */
 function json(body: unknown, init: ResponseInit = {}): Response {
   const headers = new Headers(init.headers);
@@ -356,7 +356,11 @@ export default {
      */
     if (event?.cron === MAIL_ALARM_CRON) {
       ctx.waitUntil(runMailAlarm(toBossEnvForCron(env), now.getTime()).then(() => undefined).catch((err) => console.error("boss mail alarm failed", err)));
-      // The owner's stop ("stop everything") holds everything below; only the alarm above still runs.
+      // The read back after a stop only reads, so it runs while everything is stopped: nothing else would look.
+      ctx.waitUntil(runBossStopRead(toBossEnvForCron(env), now.getTime())
+        .then((r) => { if (r.failed.length) console.error("boss stop read: runs not read", JSON.stringify(r.failed)); })
+        .catch((err) => console.error("boss stop read failed", err)));
+      // The owner’s stop ("stop everything") holds everything below; only the two above still run.
       if (!(await operatingStopped(env.WP_OS_DB))) {
         ctx.waitUntil(runBossCloudClock(toBossEnvForCron(env), now.getTime()).then(() => undefined).catch((err) => console.error("boss cloud clock failed", err)));
         ctx.waitUntil(routeSimoneWhenMacIsDown(toBossEnvForCron(env), now.getTime())

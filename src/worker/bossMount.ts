@@ -14,7 +14,7 @@
  */
 import type { Env } from "./env";
 import { useSettings } from "../shared/boss/settings/ownerAddresses.mjs";
-import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra, runModelUsage as runBossModelUsage, runSwitchRead as runBossSwitchRead } from "./boss/index";
+import bossApp, { runScheduled as runBossNightly, runDuties as runBossDuties, runDutyClock as runBossDutyClock, runReaper as runBossReaper, runOutreach as runBossOutreach, runOpenLoops as runBossOpenLoops, runDecided as runBossDecided, runEightraise as runBossEightraise, runKendra as runBossKendra, runModelUsage as runBossModelUsage, runSwitchRead as runBossSwitchRead, runStopRead as runBossStopRead } from "./boss/index";
 import { OPERATIONS_ENABLED, operatingStopped } from "./boss/lib/operatingStop";
 import type { Env as BossEnv, TaskMessage } from "./boss/env";
 import { handleTask, handleDeadLetter } from "./boss/queue/consumer";
@@ -367,4 +367,4 @@ export async function drainBossTasks(
   return { ran, failed, dead, ...(reaped ? { reaped } : {}) };
 }
 
-export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead };
+export { runBossNightly, runBossDuties, runBossDutyClock, runBossReaper, runBossOutreach, runBossOpenLoops, runBossDecided, runBossEightraise, runBossKendra, runBossModelUsage, runBossSwitchRead, runBossStopRead };
