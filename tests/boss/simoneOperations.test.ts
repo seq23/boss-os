@@ -33,8 +33,8 @@ it("keeps one fresh inventory, makes it available to Simone, and publishes a sam
   expect((await apiJson("/api/simone/operations")).status).toBe(503);
   expect((await apiJson("/api/simone/stop", { method: "POST", body: { stopped: false } })).status).toBe(200);
   const relay = () => apiJson("/api/simone/operations/report", { method: "POST", headers, body });
-  expect((await relay()).body.data).toEqual({ saved: true, rows: 1 });
-  expect((await relay()).body.data).toEqual({ saved: false, rows: 1 });
+  expect((await relay()).body.data).toEqual({ saved: true, rows: 1, coverage: expect.stringMatching(/^Work owed and done: /) });
+  expect((await relay()).body.data).toEqual({ saved: false, rows: 1, coverage: expect.stringMatching(/^Work owed and done: /) });
   expect((await apiJson("/api/simone/operations/inputs", { headers })).body.data).toEqual({ day, checked: true });
   expect((await apiJson("/api/system/settings/simone_operations", { method: "PUT", body: { value: "{}" } })).status).toBe(400);
   expect((await apiJson("/api/simone/operations")).body.data).toMatchObject(body);

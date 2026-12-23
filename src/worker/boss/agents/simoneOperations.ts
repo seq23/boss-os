@@ -155,9 +155,9 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
     env.DB.prepare(`INSERT INTO boss_task_notices (id, task_id, lane, from_name, kind, subject, body, created_at, needs_her)
       SELECT ?, ?, 'ops', 'Simone', 'update', ?, ?, ?, 0
       WHERE changes() > 0 AND ? > 0 ON CONFLICT(id) DO NOTHING`)
-      .bind(key, key, notices.length ? "NOT WORKING: Simone’s operating check" : "COULDN'T CHECK: Simone’s operating check",
+      .bind(key, key, summary.some((line) => line.startsWith("NOT WORKING:")) ? "NOT WORKING: Simone’s operating check" : "COULDN'T CHECK: Simone’s operating check",
         summary.join("\n").slice(0, 2000), now, actionable.length),
   ]);
   if (!saved?.meta.changes && await operatingStopped(env.DB)) throw new AppError(409, "The owner stopped operations.");
-  return { saved: Boolean(saved?.meta.changes), rows: report.rows.length };
+  return { saved: Boolean(saved?.meta.changes), rows: report.rows.length, coverage: work?.coverage ?? null };
 }
