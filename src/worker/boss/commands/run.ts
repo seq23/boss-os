@@ -103,7 +103,7 @@ export async function runInvite(env: Env, row: CommandRow, now: number): Promise
     }
   }
   const made = recovered ?? await createInvite(env, { mailbox, title: spec.title, start: spec.start, minutes,
-    guests: [spec.guest_email], requestId: row.id, eventId: stableEventId });
+    guests: [spec.guest_email], requestId: row.id, eventId: stableEventId, mailWords: spec.mail_words === true });
   if (!made.ok) {
     await save(env, row.id, { state: "failed", result: { why: made.why } }, now);
     return stableEventId ? made.why : await cantYetLine(env, row, `create invites on ${mailbox} (${made.why})`, now);

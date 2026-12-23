@@ -195,9 +195,16 @@ export class GmailSession {
       labelIds: message.labelIds ?? [],
       headers,
       body: await gmailPayloadText(message.payload, loadPart),
+      unopened: hasUnopened(message.payload),
       internalDate: Number(message.internalDate ?? Date.now()),
     };
   }
+}
+
+/** A file, picture or calendar file is not in `body`: the daily run is told the message was only partly read. */
+function hasUnopened(part: { mimeType?: string; filename?: string; parts?: any[] }): boolean {
+  if (part.parts?.length) return part.parts.some(hasUnopened);
+  return Boolean(part.filename) || Boolean(part.mimeType && !/^(text\/(plain|html)|multipart\/)/i.test(part.mimeType));
 }
 
 export interface GmailMessage {
@@ -206,6 +213,7 @@ export interface GmailMessage {
   labelIds: string[];
   headers: Record<string, string>;
   body: string;
+  unopened?: boolean;
   internalDate: number;
 }
 

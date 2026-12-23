@@ -69,7 +69,7 @@ export function stillStopped(task) {
 export function mergeNotices(items) {
   const groups = new Map();
   for (const n of items) {
-    const k = n.kind === "simone_result" ? `simone:${n.id}` : `${n.from_name}\u0000${String(n.subject).replace(/\s*\[?tsk_[a-z0-9]+\]?\s*$/i, "").trim().toLowerCase()}`;
+    const k = n.kind === "simone_result" ? `simone:${n.id}` : `${n.from_name}\u0000${String(n.merge_key ?? n.subject).replace(/\s*\[?tsk_[a-z0-9]+\]?\s*$/i, "").trim().toLowerCase()}`;
     if (!groups.has(k)) groups.set(k, { first: n, also: [] });
     else groups.get(k).also.push(n);
   }
@@ -322,10 +322,15 @@ export async function sendNotice(notice, { fetchImpl = fetch, to = TO, task = nu
   const thread = mailReply ? [...(input.reply_chain ?? []), input.message_id] : [];
   const senders = sendersFor(notice.from_name);
   if (senders.length === 0) return "no Resend key in the environment (BOSS_OS_MAIL_KEY / BOSS_OS_FALLBACK_MAIL_KEY)";
-  const prelaid = notice.kind === "stopped" ? stoppedEmail(notice, task) : (alarmNoticeEmail(notice) ?? researchDoneEmail(notice, page, senders[0]?.name));
+  const fields = (n, about) => {
+    const prelaid = n.kind === "stopped" ? stoppedEmail(n, about) : (alarmNoticeEmail(n) ?? researchDoneEmail(n, page, senders[0]?.name));
+    return { to: mailReply ? input.from : to, subject: mailReply ? `Re: ${n.subject.replace(/^Re:\s*/i, "")}` : n.subject, text: n.body, thread, prelaid, owner: prelaid ? null : noticeOwner(n) };
+  };
   let last = "";
   for (const sender of senders) {
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to: mailReply ? input.from : to, subject: mailReply ? `Re: ${notice.subject.replace(/^Re:\s*/i, "")}` : notice.subject, text: notice.body, thread, prelaid, owner: prelaid ? null : noticeOwner(notice) }), fetchImpl, { idempotencyKey: simoneReply ? notice.id : null });
+    // The plain copy has no task title either: it is read from the notice's own plain words.
+    const named = notice.plain ? { plain: fields({ ...notice, ...notice.plain }, null), event: `notice:${notice.id}` } : {};
+    const res = await postEmployeeMail(sender, employeeMail(sender, fields(notice, task)), fetchImpl, { idempotencyKey: simoneReply ? notice.id : null, ...named });
     if (res.ok) {
       say(`sent "${notice.subject}" from ${sender.from}`);
       if (sender.fallback) say(FALLBACK_STOP);
@@ -353,7 +358,9 @@ export async function askOrResolve(notice, { lookup = vaultLookup, resolve = res
     const ok = await resolve(notice.secret_name);
     if (ok) return { resolved: true, searched, body: null };
   }
-  return { resolved: false, body: `${notice.body}\n\nThe vault on your Mac was checked first — looked for: ${searched}. Nothing there.` };
+  const checked = `\n\nThe vault on your Mac was checked first — looked for: ${searched}. Nothing there.`;
+  return { resolved: false, body: `${notice.body}${checked}`,
+    ...(notice.plain ? { plain: { ...notice.plain, body: `${notice.plain.body}${checked}` } } : {}) };
 }
 
 async function resolveFromVault(name) {
@@ -428,6 +435,7 @@ async function main() {
       continue;
     }
     if (ask.body) notice.body = ask.body;
+    if (ask.plain) notice.plain = ask.plain;
     // A stop that never started is closed as a page row just below (neverStarted); the requeue itself
     // is the reaper's (backends/reap.ts, 5 Dec 2026), where the fact lives.
     if (!emailsHer(notice) || (repairTask(task) && !needsHer({ kind: notice.kind, repair: true })) || (notice.kind === "stopped" && neverStarted(task))) {

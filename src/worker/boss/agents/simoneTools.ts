@@ -4,12 +4,14 @@ import { getSetting, setSetting } from "../lib/settings";
 import { newId, sha256Hex } from "../lib/id";
 import { AppError } from "../lib/http";
 import { SIMONE, SIMONE_AVAILABLE, type SimoneMessage } from "./simone";
+import { herWords, ownWords } from "../../../shared/boss/intake/messageBody.mjs";
 import { accessCodeIn, addressesIn, bookingWhen, confirmLine, errandDateIn, errandProblems, freeErrandRecipient, DEFAULT_MAILBOX, OWNER_TZ } from "../../../shared/boss/commands/parse.mjs";
 import { audit, auditOfPrevious } from "../lib/audit";
 import { answerMeetingPrep, getCommand, runInvite, sendAsSimoneCommand, verifiedBookingChannels } from "../commands/run";
 import { calendarAgenda, calendarFreeBusy, cancelCalendarBlock, clashes, editCalendarBlock, mailboxAllowed, putOnCalendar, type CalendarBlockPeriod,
   type CalendarBlockVersion } from "../commands/google";
 import { completeAsk, listOpenAsks, logAsk, setReminder } from "./simoneAsks";
+import { hasPlaceholder, placeholder } from "./mailNames";
 import { validateSimoneOwnSend, simoneSendDecision, validateDraftForHer, SIMONE_OWN_SEND_DAILY_CAP } from "../../../shared/boss/commands/simoneMail.mjs";
 import { classifySearchAlert, routeSearchAlert } from "../../../shared/boss/growth/searchAlertChain.mjs";
 import { recordAgentDecision } from "../routes/decisions";
@@ -91,7 +93,33 @@ async function dailyTaskFacts(db: D1Database, ids: string[]) {
     .bind(JSON.stringify(ids)).all<{ id: string; mail: number; duty: string | null }>();
   return new Map(results.map((r) => [r.id, {
     title: r.mail ? "Mail task" : r.duty ?? "Task", keepsError: !r.mail && r.duty !== null,
+    // A title that is left out can still reach her: the run writes this, and code puts the title back for her.
+    ...(r.mail || r.duty === null ? { ref: placeholder("task", r.id) } : {}),
   }]));
+}
+
+/** The only tools a daily run may hand a placeholder to: they store it, and it is filled when it reaches her. */
+const PLACEHOLDER_TOOLS: ReadonlySet<string> = new Set(["log_ask", "set_reminder", "complete_ask"]);
+
+/**
+ * The sender and subject behind the placeholders of one daily run, sent by the Mac's reading step. Taken only from the
+ * run that holds the lease, written once per message, and read only when a message goes to her (mailNames.ts).
+ */
+export async function saveMailNames(env: Env, request: { id: string; lease: number; names: unknown[] }, now = Date.now()) {
+  const live = await env.DB.prepare(`SELECT 1 FROM tasks WHERE ${SIMONE_LIVE_RUN}
+    AND json_extract(input, '$.source') = 'simone_daily'`).bind(request.id, SIMONE, request.lease).first();
+  if (!live) return { ok: false, code: "STALE_SIMONE_RUN", saved: [] as string[] } as const;
+  const rows = request.names.slice(0, 100).flatMap((entry) => {
+    const { id, sender, subject } = (entry ?? {}) as Record<string, unknown>;
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{4,64}$/.test(id) || typeof sender !== "string" ||
+        typeof subject !== "string" || containsCredential(`${sender}\n${subject}`, env)) return [];
+    return [{ id, sender: sender.slice(0, 300), subject: subject.slice(0, 300) }];
+  });
+  if (rows.length) {
+    await env.DB.batch(rows.map((row) => env.DB.prepare(`INSERT INTO boss_mail_names (id, sender, subject, created_at)
+      VALUES (?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`).bind(row.id, row.sender, row.subject, now)));
+  }
+  return { ok: true, saved: rows.map((row) => row.id) } as const;
 }
 
 /**
@@ -115,6 +143,11 @@ function dateOnly(value: unknown): value is string {
   const instant = Date.parse(value);
   return Number.isFinite(instant) && dayOf(instant, "UTC") === value;
 }
+
+/** A forwarded mail's words are its sender's, so an event named by them says so (read by herOwnEvent). */
+const mailsWords = (message: SimoneMessage, title: string) => message.source === "boss_inbound_mail" &&
+  (Boolean((message as { forwarded_from?: string }).forwarded_from) || !herWords(message.body).includes(title) ||
+    herWords(message.context ?? "") !== ownWords(message.context));
 
 async function fileCommand(env: Env, kind: "access_code" | "errand" | "invite", task: string, mail: string | null,
   spec: Record<string, unknown>, now: number, errandLease?: number) {
@@ -217,6 +250,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
   if (daily && !DAILY_TOOLS.has(request.tool)) return { ok: false, code: "DAILY_RUN_CANNOT_DO_THIS" } as const;
   if (daily && DAILY_FACT_TOOLS.includes(request.tool) && request.sealed !== true) {
     return { ok: false, code: "MAIL_READER_REQUIRED" } as const;
+  }
+  // A placeholder anywhere else (a calendar title, a note, a duty) would put her mail's words where a run reads them.
+  if (daily && !PLACEHOLDER_TOOLS.has(request.tool) && request.tool !== "team_task" && hasPlaceholder(request.task)) {
+    return { ok: false, code: "PLACEHOLDER_NOT_HERE" } as const;
   }
   switch (request.tool) {
     case "github":
@@ -399,7 +436,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (daily && request.tool === "team") {
       const listed = rows as { id: string }[];
       const facts = await dailyTaskFacts(env.DB, listed.map(({ id }) => id));
-      return { ok: true, rows: listed.map((row) => ({ ...row, title: facts.get(row.id)?.title ?? "Task" })) } as const;
+      return { ok: true, rows: listed.map((row) => {
+        const fact = facts.get(row.id);
+        return { ...row, title: fact?.title ?? "Task", ...(fact?.ref ? { ref: fact.ref } : {}) };
+      }) } as const;
     }
     const hidden = daily ? DAILY_HIDDEN_COLUMNS[request.tool] : undefined;
     if (hidden) {
@@ -431,7 +471,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     const fact = daily ? (await dailyTaskFacts(env.DB, [request.task])).get(request.task) : undefined;
     const hide = daily && !fact?.keepsError;
     return { ok: true, receipt: request.task, task: {
-      ...task, ...(daily ? { title: fact?.title ?? "Task" } : {}),
+      ...task, ...(daily ? { title: fact?.title ?? "Task", ...(fact?.ref ? { ref: fact.ref } : {}) } : {}),
       error: hide ? null : task.error?.slice(0, 600) ?? null,
       repo_failure: hide ? null : task.repo_failure?.slice(0, 600) ?? null,
     }, events } as const;
@@ -601,7 +641,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
         : [request.id, mailbox, title, oldStart, newStart, newTitle, minutes];
       const requestKey = await sha256Hex(JSON.stringify(key));
       try {
-        const result = await editCalendarBlock(env, { mailbox, title, allDay, from: oldStart, to: newStart, newTitle, duration, requestKey, notifyGuests: notifyGuests as boolean | undefined });
+        const result = await editCalendarBlock(env, { mailbox, title, allDay, from: oldStart, to: newStart, newTitle, duration, requestKey, notifyGuests: notifyGuests as boolean | undefined,
+          mailWords: newTitle !== title && mailsWords(message, newTitle) });
         if (!result.ok) return { ok: false, code: result.code } as const;
         const time = allDay ? { date: to, through: dayOf(result.end, "UTC", -1) } : { start: newStart, end: result.end };
         return { ok: true, receipt: result.eventId, title: result.title, ...time, calendar: mailbox, notified_guests: result.notifiedGuests } as const;
@@ -631,7 +672,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     }
     const eventId = (await sha256Hex(JSON.stringify(["simone-calendar-block", request.id, mailbox, title, period.start, period.end]))).slice(0, 32);
     try {
-      const result = await putOnCalendar(env, { mailbox, eventId, title, ...period, where: null, note: "" });
+      const result = await putOnCalendar(env, { mailbox, eventId, title, ...period, where: null, note: "",
+        mailWords: mailsWords(message, title) });
       if (result.ok) {
         const time = period.allDay
           ? { date: period.start, through: dayOf(Date.parse(period.end), "UTC", -1) }
@@ -848,7 +890,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       return { ok: true, receipt: "workspace_mail_read", message: {
         id: message.id, threadId: message.threadId, date: message.internalDate,
         from: message.headers.from, to: message.headers.to, subject: message.headers.subject,
-        body: message.body.slice(0, 20_000),
+        body: message.body.slice(0, 20_000), ...(message.unopened ? { unopened: true } : {}),
       } } as const;
     } catch {
       return { ok: false, code: "WORKSPACE_MAIL_UNAVAILABLE" } as const;
@@ -1036,7 +1078,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (spec.calendar !== "personal" && !await simoneAccountGate(env, spec.calendar.toLowerCase(), "calendar", now)) {
       return { ok: false, code: "GOOGLE_ACCOUNT_OFF" } as const;
     }
-    const command = await fileCommand(env, "invite", request.id, message.mail_id ?? null, spec, now);
+    const command = await fileCommand(env, "invite", request.id, message.mail_id ?? null,
+      mailsWords(message, spec.guest_name ?? spec.guest_email) ? { ...spec, mail_words: true } : spec, now);
     const stored = (await getCommand(env, command.id))!;
     if (stored.state === "cancelled") return { ok: false, code: "INVITE_CANCELLED" } as const;
     if (stored.state === "created") {
@@ -1083,6 +1126,10 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (!validated.ok) return { ok: false, code: validated.code, reason: validated.reason } as const;
     if (containsCredential(`${validated.subject}\n${validated.body}`, env)) {
       return { ok: false, code: "SECRET_OUTPUT" } as const;
+    }
+    // Names are filled only in what reaches her by another road; this tool refuses a placeholder for every address.
+    if (hasPlaceholder(`${validated.subject}\n${validated.body}`)) {
+      return { ok: false, code: "PLACEHOLDER_NOT_HERE" } as const;
     }
     const idHash = await sha256Hex(`simone_send:${request.id}:${validated.to}`);
     const cmdId = `cmd_${idHash.slice(0, 32)}`;

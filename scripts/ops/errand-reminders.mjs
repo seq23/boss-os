@@ -213,7 +213,9 @@ export async function simoneFollowupsDue(api, fetchImpl = fetch, senders = sende
   let sent = 0;
   const failed = [];
   for (const item of items) {
-    const res = await postEmployeeMail(simone, employeeMail(simone, followupMail(item)), fetchImpl);
+    // Two follow-ups can read alike once their names are left out: each is its own event, by its id.
+    const named = item.plain ? { plain: followupMail({ ...item, ...item.plain }), event: `followup:${item.id}` } : {};
+    const res = await postEmployeeMail(simone, employeeMail(simone, followupMail(item)), fetchImpl, named);
     if (res.ok) {
       await api.post("/simone/followups/chased", { id: item.id });
       sent++;

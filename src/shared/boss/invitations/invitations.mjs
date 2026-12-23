@@ -57,11 +57,15 @@ export const HER_CALENDAR = DEFAULT_MAILBOX;
 /** The note on the copy her Go? card puts on her calendar: how a calendar reader knows the copy is ours. */
 export const GO_CARD_NOTE = "You said yes from your Go? card in Boss OS.";
 /**
- * WHOSE WORDS IS AN EVENT'S TITLE. Hers only when she is its organizer, Gmail did not make it from a mail, and it is
- * not the copy of an accepted invitation (that title is the sender's; every such copy, old and new, carries the note).
+ * Set on an event whose title came from a mail she forwarded to Simone. A private property: guests never see it.
+ */
+export const MAIL_WORDS = "bossMailWords";
+/**
+ * WHOSE WORDS IS AN EVENT'S TITLE. Hers only when she is its organizer, Gmail did not make it from a mail, it was
+ * not made from a forwarded mail, and it is not the copy of an accepted invitation (that title is the sender's; every such copy, old and new, carries the note).
  */
 export const herOwnEvent = (e) => e?.organizer?.self === true && e.eventType !== "fromGmail" &&
-  !String(e.description ?? "").includes(GO_CARD_NOTE);
+  !e.extendedProperties?.private?.[MAIL_WORDS] && !String(e.description ?? "").includes(GO_CARD_NOTE);
 
 export const PLATFORMS = Object.freeze([
   Object.freeze({ name: "Luma", re: /(?:^|\.)(?:lu\.ma|luma-mail\.com|luma\.com)$/i, link: /^https:\/\/(?:[\w-]+\.)?(?:lu\.ma|luma\.com)\//i }),

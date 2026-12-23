@@ -391,10 +391,20 @@ export function throughTheDoor(sender, payload) {
   };
 }
 
-export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { context = null, seen = runSeen(), idempotencyKey = null } = {}) {
+export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { context = null, seen = runSeen(), idempotencyKey = null, plain = null, event: eventId = null } = {}) {
   if (!(Array.isArray(payload?.to) ? payload.to : [payload?.to]).some((a) => String(a ?? "").trim())) {
     console.error(NO_OWNER_ADDRESS);
     return new Response(JSON.stringify({ message: NO_OWNER_ADDRESS }), { status: 422, headers: { "content-type": "application/json" } });
+  }
+  /*
+   * OUTSIDE WORDS NEVER HOLD HER MAIL (23 Dec 2026). `plain` is the fields of the same email with every
+   * outsider's name and subject left out. When the named one would be held, or needs more repair than the plain one, the plain one
+   * goes in this run, and the named words reach neither the held folder nor a repair job.
+   */
+  if (plain) {
+    const spare = employeeMail(sender, plain);
+    const tried = throughTheDoor(sender, payload);
+    if (tried.problems.length || tried.repaired.length > throughTheDoor(sender, spare).repaired.length) payload = spare;
   }
   const door = throughTheDoor(sender, payload);
   // What cannot be repaired is held for the team. One that truly needs her today is never held:
@@ -403,7 +413,7 @@ export async function postEmployeeMail(sender, payload, fetchImpl = fetch, { con
   if (door.problems.length) await holdMail(sender, door.payload, door.problems, fetchImpl, { sentAnyway: true });
   if (door.repaired.length) console.error(`REPAIRED "${payload?.subject}" before sending: ${door.repaired.join("; ")}`);
   // ONE EMAIL PER EVENT IN A RUN: a second email about the same event is not sent, and says so.
-  const event = idempotencyKey ?? eventKey(door.payload);
+  const event = idempotencyKey ?? eventId ?? eventKey(door.payload);
   if (seen.has(event)) {
     console.error(`NOT SENT TWICE "${door.payload.subject}": this run already emailed her about it.`);
     return new Response(JSON.stringify({ id: null, duplicate: true }), { status: 200, headers: { "content-type": "application/json" } });

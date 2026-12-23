@@ -19,7 +19,8 @@ import type { Env } from "../env";
 import { serviceAccountFrom, mintComposeToken, type ServiceAccount } from "../wealth/gmailDraft";
 import { WORKSPACE_MAILBOXES } from "../../../shared/boss/commands/parse.mjs";
 import { CENTRAL, dayOf, instantAt } from "../../../shared/boss/schedule/clock.mjs";
-import { herOwnEvent } from "../../../shared/boss/invitations/invitations.mjs";
+import { herOwnEvent, MAIL_WORDS } from "../../../shared/boss/invitations/invitations.mjs";
+const fromMail = { [MAIL_WORDS]: "1" };
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
 const CALENDAR = "https://www.googleapis.com/calendar/v3/calendars";
@@ -311,7 +312,7 @@ async function findCalendarBlock(token: string, input: CalendarBlockTarget) {
 
 /** Edit one exact event Sequoia owns (solo block or meeting with guests), notifying guests when present. */
 export async function editCalendarBlock(env: Env, input: CalendarBlockTarget & {
-  to: number; newTitle: string; duration?: number; requestKey: string; notifyGuests?: boolean;
+  to: number; newTitle: string; duration?: number; requestKey: string; notifyGuests?: boolean; mailWords?: boolean;
 }) {
   const cal = await calendarFor(env, input.mailbox);
   if (!cal.ok) return { ok: false, code: "CALENDAR_UNAVAILABLE" } as const;
@@ -355,7 +356,7 @@ export async function editCalendarBlock(env: Env, input: CalendarBlockTarget & {
       ...(input.title !== input.newTitle ? { summary: input.newTitle } : {}),
       ...(input.from !== input.to ? { start: { ...event.start, ...eventTime(input.to) } } : {}),
       ...(oldEnd !== end ? { end: { ...event.end, ...eventTime(end) } } : {}),
-      extendedProperties: { private: { [marker]: input.requestKey, [endMarker]: String(end) } },
+      extendedProperties: { private: { [marker]: input.requestKey, [endMarker]: String(end), ...(input.mailWords ? fromMail : {}) } },
     }),
   });
   if (res.status === 404 || res.status === 410 || res.status === 412) return { ok: false, code: "CALENDAR_BLOCK_CHANGED" } as const;
@@ -390,7 +391,7 @@ export async function cancelCalendarBlock(env: Env, input: CalendarBlockTarget &
 }
 
 /** Create the event with a Meet link and invite the guests. `sendUpdates=all` is what emails them. */
-export async function createInvite(env: Env, input: { mailbox: string; title: string; start: number; minutes: number; guests: string[]; requestId: string; description?: string; eventId?: string }):
+export async function createInvite(env: Env, input: { mailbox: string; title: string; start: number; minutes: number; guests: string[]; requestId: string; description?: string; eventId?: string; mailWords?: boolean }):
   Promise<{ ok: true; eventId: string; meet: string | null; htmlLink: string | null } | { ok: false; why: string }> {
   const cal = await calendarFor(env, input.mailbox);
   if (!cal.ok) return cal;
@@ -398,6 +399,7 @@ export async function createInvite(env: Env, input: { mailbox: string; title: st
     ...(input.eventId ? { id: input.eventId } : {}),
     summary: input.title,
     description: input.description ?? "",
+    ...(input.mailWords ? { extendedProperties: { private: fromMail } } : {}),
     start: { dateTime: new Date(input.start).toISOString() },
     end: { dateTime: new Date(input.start + input.minutes * 60_000).toISOString() },
     attendees: input.guests.map((email) => ({ email })),
@@ -607,7 +609,7 @@ export type CalendarBlockPeriod =
   | { allDay: false; start: number; end: number | null };
 
 /** Put an event on her own calendar with no guests: nobody is emailed (sendUpdates=none). */
-export async function putOnCalendar(env: Env, input: CalendarBlockPeriod & { mailbox: string; title: string; where: string | null; note: string; eventId?: string }):
+export async function putOnCalendar(env: Env, input: CalendarBlockPeriod & { mailbox: string; title: string; where: string | null; note: string; eventId?: string; mailWords?: boolean }):
   Promise<{ ok: true; eventId: string } | { ok: false; why: string }> {
   const cal = await calendarFor(env, input.mailbox);
   if (!cal.ok) return cal;
@@ -617,7 +619,8 @@ export async function putOnCalendar(env: Env, input: CalendarBlockPeriod & { mai
         start: { dateTime: new Date(input.start).toISOString() },
         end: { dateTime: new Date(input.end && input.end > input.start ? input.end : input.start + 3_600_000).toISOString() },
       };
-  const body = { summary: input.title, location: input.where ?? undefined, description: input.note, ...period };
+  const body = { summary: input.title, location: input.where ?? undefined, description: input.note, ...period,
+    ...(input.mailWords ? { extendedProperties: { private: fromMail } } : {}) };
   const url = `${CALENDAR}/primary/events`;
   const headers = { authorization: `Bearer ${cal.token}`, "content-type": "application/json" };
   let res = await fetchImpl(`${url}?sendUpdates=none`, {

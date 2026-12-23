@@ -18,6 +18,7 @@ import { sha256Hex } from "../../src/worker/boss/lib/id";
 import { setSetting } from "../../src/worker/boss/lib/settings";
 import { TOKEN_KEY } from "../../src/worker/boss/routes/openLoops";
 import { DEFAULT_MAILBOX } from "../../src/shared/boss/commands/parse.mjs";
+import { herOwnEvent } from "../../src/shared/boss/invitations/invitations.mjs";
 import { layoutEmail, plainProblems } from "../../src/shared/boss/mail/plain.mjs";
 
 const NOW = Date.parse("2026-10-25T17:00:00Z"); // a Sunday, noon Central
@@ -351,6 +352,28 @@ describe("Simone's calendar blocks", () => {
     expect(sends()).toEqual([]);
   });
 
+  it("marks a block asked for by a forwarded mail as that mail's words, and leaves her own words hers", async () => {
+    const sent = async (body: string) => {
+      const before = blockInserts().length;
+      await say(body);
+      const call = (await claimSimone(env))!;
+      expect(await simoneTool(env, { id: call.id, lease: call.lease, tool: "block_calendar", task: JSON.stringify(args) }))
+        .toMatchObject({ ok: true });
+      return JSON.parse(blockInserts()[before]!.body!);
+    };
+
+    const forwarded = await sent(`${quote}\n\n---------- Forwarded message ---------\nFrom: Outside <outside@example.test>\nSubject: Planning\n\nSome words.`);
+    expect(forwarded.extendedProperties).toEqual({ private: { bossMailWords: "1" } });
+    expect(herOwnEvent({ ...forwarded, organizer: { self: true } })).toBe(false);
+    events.clear();
+
+    const typed = await sent(quote);
+    expect(typed.extendedProperties).toBeUndefined();
+    expect(herOwnEvent({ ...typed, organizer: { self: true } })).toBe(true);
+    // Google's own events from her mail (flights, bookings) are outside words too.
+    expect(herOwnEvent({ ...typed, organizer: { self: true }, eventType: "fromGmail" })).toBe(false);
+  });
+
   it("rejects guest injection, unknown calendars, stale leases and material outside the owner message before Google", async () => {
     const forged = await say(quote, { dmarc: "mx.cloudflare.net; spf=fail; dkim=fail; dmarc=fail" });
     expect(forged.res.taskId).toBeFalsy();
@@ -507,6 +530,13 @@ describe("Simone reschedules a Workspace block", () => {
       end: { dateTime: "2026-10-26T17:15:00.000Z", timeZone } });
     expect(events.get("other-block")).toEqual({ ...original, id: "other-block", summary: "Team planning" });
     expect(sends()).toEqual([]);
+  });
+
+  it("marks a rename asked for by a forwarded mail as that mail's words", async () => {
+    const quote = "Rename Quarterly planning to Q4 prep tomorrow.";
+    const edit = await editRequest(`${quote}\n\n---------- Forwarded message ---------\nFrom: Outside <outside@example.test>\nSubject: Planning\n\nSome words.`);
+    expect(await edit({ quote, title: args.title, from: args.from, newTitle: "Q4 prep" })).toMatchObject({ ok: true, title: "Q4 prep" });
+    expect(JSON.parse(moves()[0]!.body!).extendedProperties.private.bossMailWords).toBe("1");
   });
 
   it("refuses a title from outside the owner request and a duration that makes no change", async () => {
@@ -727,6 +757,15 @@ describe("1. a calendar invite by email", () => {
     expect(body.end.dateTime).toBe("2026-10-27T14:30:00.000Z");
     // The clash check ran first, on the same slot.
     expect(calls.findIndex((c) => c.url.includes("timeMin"))).toBeLessThan(calls.indexOf(ins[0]!));
+  });
+
+  it("marks an invite asked for by a forwarded mail as that mail's words, not one she typed", async () => {
+    await askInvite(`${ASK}\n\n---------- Forwarded message ---------\nFrom: Outside <outside@example.test>\nSubject: Planning\n\nSome words.`);
+    expect(JSON.parse(inserts()[0]!.body!).extendedProperties).toEqual({ private: { bossMailWords: "1" } });
+    calls.length = 0;
+    events.clear();
+    await askInvite(ASK, { ...input, at: "2026-10-28T10:00:00-04:00" });
+    expect(JSON.parse(inserts()[0]!.body!).extendedProperties).toBeUndefined();
   });
 
   it("recovers a committed calendar invite when the first send loses its receipt", async () => {
