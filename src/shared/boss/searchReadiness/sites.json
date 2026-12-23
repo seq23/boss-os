@@ -1387,7 +1387,14 @@
      "kind": "paid",
      "product": "billionaire-high-performance-coach"
     }
-   }
+   },
+   "known_limits": [
+    {
+     "item": "f2",
+     "why": "New automatic pages are switched off on purpose (22 Dec 2026, sprylabs-hpc-site #315): Google views fell while near-copies were being published. The site publishes nothing until the page count is settled; do not turn it back on to clear this row.",
+     "review_after": "2027-01-22"
+    }
+   ]
   },
   {
    "domain": "keepmyproof.com",
