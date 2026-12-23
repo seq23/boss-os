@@ -222,6 +222,7 @@ export const TASK_CREATORS = Object.freeze({
   "src/worker/boss/routes/commentWatch.ts": Object.freeze(["her_answer"]),
   "src/worker/boss/routes/grid.ts": Object.freeze(["grid_fix"]),
   "src/worker/boss/agents/simone.ts": Object.freeze(["simone_agent"]),
+  "src/worker/boss/agents/simoneVoice.ts": Object.freeze(["simone_agent"]),
 });
 
 /**
