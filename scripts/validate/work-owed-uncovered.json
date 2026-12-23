@@ -89,6 +89,7 @@
   "resume-paused",
   "run-log",
   "runtime-sync",
+  "schedule-check",
   "scooter-sheet",
   "scooter-watch",
   "scooter-watch-digest",
@@ -110,6 +111,7 @@
   "t2r-groups",
   "t2r-numbers",
   "token-report",
+  "topbarz-backup-songs",
   "tz-watch",
   "waiting-on",
   "weekly-learn",
@@ -117,5 +119,6 @@
   "whats-broken-night",
   "where-map",
   "your-day",
-  "youtube-comment-watch"
+  "youtube-comment-watch",
+  "yt-comparison-youtube"
 ]
