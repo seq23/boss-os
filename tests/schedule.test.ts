@@ -480,7 +480,9 @@ describe("the check against GitHub can fail, and never calls an unread job on or
     const filesOf = () => { throw new Error("rate limited"); };
     const silent = repoProblems(m, ["site"], { disabledOf: () => null, filesOf, offset: -6 });
     const unread = repoProblems(m, ["site"], { disabledOf: () => new Set(), filesOf, offset: -6 });
-    for (const got of [silent, unread]) {
+    // Even when the files themselves can be read, an unknown on/off list means nothing is judged or counted.
+    const half = repoProblems(m, ["site"], { disabledOf: () => null, filesOf: () => [{ file: WF, crons: ["0 15 * * *"], dispatch: [] }], offset: -6 });
+    for (const got of [silent, unread, half]) {
       expect(got.files).toBe(0);
       expect(got.problems).toHaveLength(1);
       expect(got.problems[0]).toMatch(/^site: could not check/);
