@@ -41,7 +41,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { applyRulings } from "../../src/shared/boss/searchReadiness/verdicts.mjs";
 import { passingItems, sitemapRead, auditHost, socialCardPage, currentBriefs, failureSplit, splitLine,
-  loadChecklist, loadSites, applies, runChecks, expandCoverage, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
+  loadChecklist, loadSites, applies, runChecks, expandCoverage, readCoverageTarget, sitemapsUnread, coverageGaps, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
   metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH, protectedPin, protectedFinding,
 } from "../../src/shared/boss/searchReadiness/audit.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
@@ -51,6 +51,7 @@ import { pickSample, qualitySample, QUALITY } from "../../src/shared/boss/search
 import { consolidationQueue, nextFirstSeen, CONSOLIDATION } from "../../src/shared/boss/searchReadiness/consolidation-queue.mjs";
 import { readRepoCategories } from "./lib/repo-categories.mjs";
 import { isOwnSite, leadVerdict } from "../../src/shared/boss/searchReadiness/site-leads.mjs";
+import { timePrRuns } from "../../src/shared/boss/searchReadiness/prTiming.mjs";
 import { readLeads } from "./lib/site-leads-read.mjs";
 import { macContext } from "./lib/scorecard-readers.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
@@ -381,8 +382,7 @@ async function readRepo(name) {
   const indexnowKey = indexnowKeys[0] ?? null;
   const scriptsMentioningGscTruth = files.filter((f) => /\.(m?js|py|ts|sh)$/.test(f) && /gsc|search/i.test(f)).slice(0, 40).filter((f) => /gsc_truth|gsc_search_analytics/.test(show(f) ?? ""));
   const view = spawnSync("gh", ["repo", "view", `${OWNER}/${name}`, "--json", "visibility", "--jq", ".visibility"], { encoding: "utf8" });
-  const runs = spawnSync("gh", ["run", "list", "-R", `${OWNER}/${name}`, "--event", "pull_request", "--status", "completed", "--limit", "5", "--json", "createdAt,updatedAt"], { encoding: "utf8" });
-  let prRunMinutes = null; try { prRunMinutes = JSON.parse(runs.stdout || "[]").map((x) => (Date.parse(x.updatedAt) - Date.parse(x.createdAt)) / 60_000); } catch { /* gh not signed in */ }
+  const prTimes = timePrRuns((args) => spawnSync("gh", args, { encoding: "utf8" }), `${OWNER}/${name}`);
   // k6: the newest run of the weekly entity-backlink-watch, per workflow file (null = never ran).
   const entityWatchRuns = {};
   for (const w of workflows.filter((x) => ENTITY_WATCH_RE.test(x.name))) {
@@ -393,7 +393,7 @@ async function readRepo(name) {
   // Unread stays undefined (not_checked, with the reason), never an empty list that reads as "none".
   const loop = fetchLoopWeeks(name);
   const loopWeeks = loop.problem ? undefined : loop.weeks;
-  const v = { ok: true, ref, files, show, workflows, entityWatchRuns, loopWeeks, loopWhy: loop.problem ?? null, fresh, indexnowKey, indexnowKeys, scriptsMentioningGscTruth, visibility: view.status === 0 ? view.stdout.trim() : null, prRunMinutes, llmRouting: show("config/llm_routing.json"), claudeMd: show("CLAUDE.md") };
+  const v = { ok: true, ref, files, show, workflows, entityWatchRuns, loopWeeks, loopWhy: loop.problem ?? null, fresh, indexnowKey, indexnowKeys, scriptsMentioningGscTruth, visibility: view.status === 0 ? view.stdout.trim() : null, ...prTimes, llmRouting: show("config/llm_routing.json"), claudeMd: show("CLAUDE.md") };
   repoCache.set(name, v);
   return v;
 }
@@ -435,9 +435,10 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
       cities = JSON.parse(raw);
     }
     const sitemapPaths = new Set([...sitemap.urls].map((u) => { try { return new URL(u).pathname.replace(/\/+$/, ""); } catch { return u; } }));
-    const targets = expandCoverage(site, cities).map((t) => ({ ...t, url: `https://${host}${t.path}`, inSitemap: sitemapPaths.has(t.path.replace(/\/+$/, "")) }));
-    const live = await pool(targets, 8, (t) => get(t.url, { text: true }));
-    targets.forEach((t, i) => { t.status = live[i].status; t.error = live[i].error; t.html = live[i].status === 200 ? live[i].text : null; t.redirected = live[i].redirected; if (live[i].redirected) t.status = `redirect → ${live[i].final}`; });
+    const expanded = expandCoverage(site, cities).map((t) => ({ ...t, url: `https://${host}${t.path}` }));
+    const live = await pool(expanded, 8, (t) => get(t.url, { text: true }));
+    const unreadSitemap = sitemapsUnread(robots.status, sitemap);
+    const targets = expanded.map((t, i) => readCoverageTarget(site, t, live[i], sitemapPaths, unreadSitemap));
     coverage = { targets };
   } catch (e) { coverage = { targets: [], error: String(e?.message ?? e) }; }
 
@@ -535,7 +536,7 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
   return {
     site, host, seconds: Math.round((Date.now() - t0) / 1000), home_status: home.status,
     sitemap: { ok: sitemap.ok, urls: sitemap.urls.size, children: sitemap.children.map(({ url, status, count }) => ({ url, status, count })) },
-    coverage: coverage.error ? { error: coverage.error } : { targets: coverage.targets.length, missing: coverage.targets.filter((t) => !t.inSitemap || t.status !== 200).map((t) => t.url) },
+    coverage: coverage.error ? { error: coverage.error } : { targets: coverage.targets.length, missing: coverageGaps(coverage.targets).map((t) => t.url) },
     protected: protectedReport, results, outcome, ...(diagnosis ? { diagnosis } : {}), ...(leads ? { leads } : {}), ...(lanes ? { lanes } : {}), quality, consolidation, sitemapUrls: [...sitemap.urls],
   };
 }
