@@ -64,6 +64,8 @@ describe("j9: two folded addresses", () => {
     expect(landed("/services/celebration-setups", ok)).toBe(true);
     expect(landed("/services/celebration-setups", { ...ok, status: 404 })).toBe(false);
     expect(landed("/services/celebration-setups", { ...ok, redirected: false, status: 404 })).toBe(false);
+    // A page answering 200 without a redirect is not a fold, whatever address it reports.
+    expect(landed("/services/celebration-setups", { ...ok, redirected: false })).toBe(false);
     expect(landed("/services/celebration-setups", { ...ok, final: "https://porchandparty901.com/" })).toBe(false);
     expect(landed("/services/celebration-setups", { ...ok, final: "https://elsewhere.example.com/services/party-decor-memphis" })).toBe(false);
     expect(landed("/services/celebration-setups", ok, new Set())).toBe(false);
