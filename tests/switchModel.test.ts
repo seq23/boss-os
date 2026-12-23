@@ -146,7 +146,7 @@ describe("review 1088: what a job's own file and name say", () => {
   const fresh = (v: any) => ({ v, at: NOW });
   const reads = (extra: Record<string, any>) => new Map(Object.entries({ "reader:github": fresh({ ok: true }), "wf:app/post.yml": fresh({ state: "active" }), ...extra }));
   const one = (row: any, extra: Record<string, any>) =>
-    viewFor({ manifest: { rows: [row] }, reads: reads(extra), duties: new Map(), friends: new Set(), map: null, held: () => false, now: NOW }).items[0] as any;
+    viewFor({ manifest: { rows: [row] }, reads: reads(extra), duties: new Map(), friends: new Set(), map: { entries: [] } as any, held: () => false, now: NOW }).items[0] as any;
   const timed = job({ repo: "app", file: "post.yml", crons: ["0 5 * * *"] });
 
   it("a job whose timer was taken out of its file is off, with no next run", () => {
