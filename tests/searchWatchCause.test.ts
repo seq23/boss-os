@@ -5,26 +5,49 @@ import { gather, losers } from "../src/shared/boss/searchWatch/gather.mjs";
 const fine = () => ({ unchecked: [], robots: { blocked: false }, home: { status: 200, noindex: false, to: null }, sitemap: { ok: true, count: 40 }, pages: [], index: [] });
 const page = (o: object) => ({ status: 200, noindex: false, canonical: null, ...o });
 const why = (ev: any) => classify("a.test", ev);
+const three = (o: object) => [page(o), page(o), page(o), page({})];
 
 describe("the cause, from evidence only", () => {
   it("each fault of ours is technical and named", () => {
-    expect(why({ ...fine(), robots: { blocked: true } })).toMatchObject({ kind: "technical", words: expect.stringContaining("robots.txt now blocks Google") });
+    expect(why({ ...fine(), robots: { blocked: true } })).toMatchObject({ kind: "technical", seen: expect.stringContaining("robots.txt now blocks Google") });
     expect(faults("a.test", { ...fine(), home: { status: 500 } })).toEqual(["the home page answers 500"]);
     expect(faults("a.test", { ...fine(), home: { status: 200, noindex: true } })).toEqual(["the home page tells Google not to index it"]);
     expect(faults("a.test", { ...fine(), home: { status: 200, to: "https://other.test/" } })).toEqual(["the home page now sends visitors to other.test"]);
     expect(faults("a.test", { ...fine(), sitemap: { ok: false, status: 404 } })).toEqual(["the sitemap answers 404"]);
     expect(faults("a.test", { ...fine(), sitemap: { ok: true, count: 0 } })).toEqual(["the sitemap lists no pages"]);
-    const three = (o: object) => [page(o), page(o), page(o), page({})];
     expect(faults("a.test", { ...fine(), pages: three({ status: 404 }) })).toEqual(["3 of the 4 pages that lost most no longer load"]);
     expect(faults("a.test", { ...fine(), pages: three({ noindex: true }) })).toEqual(["3 of the 4 pages that lost most tell Google not to index them"]);
     expect(faults("a.test", { ...fine(), pages: [page({ canonical: "https://other.test/x" })] })).toEqual(["pages name another site as their real address"]);
     const gone = { pageFetchState: "NOT_FOUND", robotsTxtState: "DISALLOWED" };
     expect(faults("a.test", { ...fine(), index: [gone, gone, gone] })).toEqual(["3 of the 3 pages Google checked are blocked", "3 of the 3 pages Google checked could not be fetched"]);
   });
+  it("a page answering 410 was removed on purpose; 404 and 5xx no longer load", () => {
+    for (const status of [404, 500, 503]) {
+      expect(faults("a.test", { ...fine(), pages: three({ status }) })).toEqual(["3 of the 4 pages that lost most no longer load"]);
+      expect(why({ ...fine(), pages: three({ status }) }).kind).toBe("technical");
+    }
+    // The error page's own noindex, and Google failing to fetch it, do not make it a fault either.
+    const urls = ["https://a.test/1", "https://a.test/2", "https://a.test/3"];
+    const ev = {
+      ...fine(), before: "2026-12-09", home: { status: 410, noindex: true, to: null },
+      pages: urls.map((url) => page({ url, status: 410, noindex: true })),
+      index: urls.map((url) => ({ url, pageFetchState: "NOT_FOUND", lastCrawlTime: "2026-12-01T00:00:00Z" })),
+    };
+    expect(faults("a.test", ev)).toEqual([]);
+    expect(why(ev)).toMatchObject({ kind: "unknown", words: "not known yet", short: null, seen: "the home page is removed on purpose; 3 of the 3 pages that lost most are removed on purpose" });
+  });
+  it("a change dated after the fall is never the cause", () => {
+    const failed = (at: string) => ({ ...fine(), before: "2026-12-09", index: Array(3).fill({ url: "https://a.test/x", pageFetchState: "NOT_FOUND", lastCrawlTime: at }) });
+    const words = "3 of the 3 pages Google checked could not be fetched";
+    expect(why(failed("2026-12-09T23:00:00Z"))).toMatchObject({ kind: "technical", words: `a technical fault: ${words}`, short: words, seen: null });
+    expect(why(failed("2026-12-10T01:00:00Z"))).toMatchObject({ kind: "technical", words: "not known yet", short: null, seen: words });
+    // A page broken today carries no date at all.
+    expect(why({ ...fine(), before: "2026-12-09", home: { status: 500, noindex: false, to: null } })).toMatchObject({ short: null, seen: "the home page answers 500" });
+  });
   it("one broken page, its own www address and an indexed 200 page are not a fault", () => {
     const ev = { ...fine(), pages: [page({ status: 404 }), page({ canonical: "https://www.a.test/x" })], index: [{ coverageState: "Submitted and indexed", pageFetchState: "SUCCESSFUL", robotsTxtState: "ALLOWED" }] };
     expect(faults("a.test", ev)).toEqual([]);
-    // It does not clear the fall either: it stays a fall with no cause found.
+    // It does not clear the fall either: it stays a fall with no cause known.
     expect(why(ev)).toMatchObject({ kind: "unknown" });
   });
   it("one search, too many new pages and Google not keeping pages, each only past its line", () => {
@@ -97,6 +120,15 @@ describe("every outside read, failing", () => {
     const ev = await ask(down);
     expect(ev.unchecked).toContain(name);
     expect(classify("a.test", ev).unchecked).toContain(name);
+  });
+  it("counts as new only pages published before the fall began", async () => {
+    const real = world(null) as any;
+    const fetchImpl = async (u: string, init: any) => (String(u).includes("pages.json")
+      ? new Response(JSON.stringify({ pages: Object.fromEntries(["2026-12-09", "2026-12-10", "2026-12-20"].map((d) => [d, { published_at: `${d}T00:00:00Z` }])) }))
+      : real(u, init));
+    const ev = await gather("a.test", "2026-12-12", { token: "t", siteUrl: "s", repo: "o/r", today: "2026-12-20", fetchImpl: fetchImpl as any });
+    expect(ev.before).toBe("2026-12-09");
+    expect(ev.published.recent).toBe(1);
   });
   it("a site with no repo on record says so", async () => {
     const ev = await gather("a.test", "2026-12-12", { token: "t", siteUrl: "s", repo: null, today: "2026-12-20", fetchImpl: world(null) as any });

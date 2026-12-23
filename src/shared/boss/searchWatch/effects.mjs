@@ -12,6 +12,8 @@ import { siteInfo } from "./sites.mjs";
 
 export const STALE_SITEMAP_DAYS = 30;
 export const MANUAL = "Look at Search Console > Security & Manual Actions > Manual actions.";
+export const PENALTY = "To check for a Google penalty: Search Console > Security & Manual Actions > Manual actions.";
+export const YOURS = "Removing or merging pages is yours to decide; none were touched.";
 const FALLS = new Set(["alarm", "raised", "standing", "still_down"]);
 /** Refusals a retry cannot change. */
 const FINAL = new Set(["not a site Boss OS may act on", "no_switch", "already switched off by hand"]);
@@ -28,10 +30,23 @@ export function pauseWords(r) {
   return `New pages could not be paused (${r.why}); trying again tomorrow.`;
 }
 
+/** The same outcome in a few words, for the first run's backlog. */
+export function pauseShort(r) {
+  if (r.done && (r.why === "paused" || r.why === "already paused")) return "Page engine paused.";
+  if (r.why === "already switched off by hand") return "Page engine was already off.";
+  if (r.why === "no_switch") return "No page switch, nothing paused.";
+  if (r.why === "not a site Boss OS may act on") return "Handled elsewhere, nothing changed.";
+  return `Pause failed (${r.why}), trying tomorrow.`;
+}
+
+/** A cause is only ever one dated before the fall (cause.mjs). Anything else is what is there today. */
+const notKnown = (cause) => `Cause not known yet.${cause.seen ? ` Seen today: ${cause.seen}.` : ""}`;
+
 export function cardFor(site, repo, e, cause) {
+  const finding = cause.short ? `The daily check found ${cause.words}.` : `The daily check saw today: ${cause.seen}. That may not be why the views fell.`;
   return {
     title: `Fix what broke Google views on ${site}`,
-    prompt: `seq23/${repo} — ${site} lost its Google views (fall seen ${e.opened}). The daily check found ${cause.words}. Confirm it on the live site and fix the cause in this repo. Do not remove, hide or rewrite pages: that is the owner's call.`,
+    prompt: `seq23/${repo} — ${site} lost its Google views (fall seen ${e.opened}). ${finding} Confirm it on the live site and fix the fault in this repo. Do not remove, hide or rewrite pages: that is the owner's call.`,
   };
 }
 
@@ -45,7 +60,7 @@ const staleSitemap = (found, today) => {
 
 /**
  * `run` is what `advance` returned and `prior` what it was given. `deps`:
- * `{ check(site, opened), publish(site, action, reason), card({title, prompt}), resubmit(site, url), save(state), info }`.
+ * `{ check(site, opened), publish(site, action), card({title, prompt}), resubmit(site, url), save(state), info }`.
  * `save` gets the memory with what was DONE but not the new day, so a run that dies later says it all
  * again tomorrow without doing any of it twice.
  */
@@ -97,7 +112,10 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     return state.cards[site] === opened;
   };
 
-  // One line a site, however many steps its fall took since the last run.
+  // One line a site, however many steps its fall took since the last run. The first run reports every
+  // fall already standing, all at once, so its lines are short: the site, how far down, why in a few
+  // words, what was done. What is true of several is said once under them.
+  const under = new Set();
   const falls = new Map();
   for (const e of run.events) {
     if (!FALLS.has(e.type)) continue;
@@ -110,43 +128,57 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     const client = who.kind === "client";
     let found;
     try { found = await check(site, e.opened); } catch {
-      found = { cause: { kind: "unknown", words: "no cause found yet", unchecked: ["the cause check"] } };
+      found = { cause: { kind: "unknown", words: "not known yet", short: null, seen: null, unchecked: ["the cause check"] } };
     }
     const { cause } = found;
-    state.causes[site] = { opened: e.opened, kind: cause.kind, words: cause.words, unchecked: cause.unchecked };
+    state.causes[site] = { opened: e.opened, kind: cause.kind, words: cause.words, seen: cause.seen, unchecked: cause.unchecked };
 
     const done = [];
+    const short = [];
+    const note = (words, few) => { done.push(words); if (few) short.push(few); };
     let changed = false; // something new was done, so she hears it even when the fall itself is old news
-    if (client) done.push("It is a friend's or client's site, so nothing was changed on it; pausing its new pages is your call.");
+    if (client) note("It is a friend's or client's site, so nothing was changed on it; pausing its new pages is your call.", "Friend's or client's site, nothing changed.");
     else if (e.pause) {
-      if (!who.act) done.push(pauseWords({ done: false, why: "not a site Boss OS may act on" }));
-      else {
-        const r = await ask(site, "hold");
+      let r = { done: false, why: "not a site Boss OS may act on" };
+      if (who.act) {
+        r = await ask(site, "hold");
         changed = r.done && r.why === "paused";
-        done.push(pauseWords(r));
       }
-    } else done.push(state.holds[site] && !state.holds[site].eased ? "New pages are paused." : "Nothing was paused.");
+      note(pauseWords(r), pauseShort(r));
+    } else if (state.holds[site] && !state.holds[site].eased) note("New pages are paused.", "Page engine paused.");
+    else note("Nothing was paused.", "Nothing paused.");
 
     if (cause.kind === "technical" && who.tell && who.act && who.repo && state.cards[site] !== e.opened) {
-      done.push((await open(site, e.opened, cardFor(site, who.repo, e, cause))) ? "A repair card is open." : "A repair card could not be opened; trying again tomorrow.");
+      if (await open(site, e.opened, cardFor(site, who.repo, e, cause))) note("A repair card is open.", "Repair card open.");
+      else note("A repair card could not be opened; trying again tomorrow.", "Repair card failed, trying tomorrow.");
     }
     if (who.act && staleSitemap(found, today)) {
       let ok = false;
       try { ok = (await resubmit(site, found.sitemap.url)).ok; } catch { /* said below */ }
       if (ok) did.sitemaps++; else did.failed++;
-      done.push(ok ? "Its sitemap was handed to Google again." : "Its sitemap could not be handed to Google again.");
+      if (ok) note("Its sitemap was handed to Google again.", "Sitemap resent.");
+      else note("Its sitemap could not be handed to Google again.", "Sitemap resend failed.");
     }
 
     // Removing or merging pages is never automatic: it is said as hers.
-    if (cause.kind === "new_pages" || cause.kind === "google") done.push("Removing or merging pages is yours to decide; none were touched.");
+    if (cause.kind === "new_pages" || cause.kind === "google") note(YOURS);
 
     if (!(who.tell || client) || !(e.say || changed)) continue;
+    if (run.firstRun) {
+      const why = cause.short ? `${cause.short[0].toUpperCase()}${cause.short.slice(1)}.` : notKnown(cause);
+      lines.push(`${site}: down from ${views(e.from)} Google views a day to ${views(e.to)} (fall seen ${shortDay(e.opened)}). ${why} ${short.join(" ")}`);
+      if (done.includes(YOURS)) under.add(YOURS);
+      under.add(PENALTY);
+      continue;
+    }
     const what = e.type === "still_down"
       ? `still down a week on, from ${views(e.from)} views a day to ${views(e.to)}`
       : `Google views fell from ${views(e.from)} a day to ${views(e.to)}`;
     const missed = cause.unchecked?.length ? ` Couldn't check: ${cause.unchecked.join(", ")}.` : "";
-    lines.push(`${site}: ${what} (fall seen ${shortDay(e.opened)}). Likely cause: ${cause.words}. ${done.join(" ")}${missed} ${MANUAL}`);
+    lines.push(`${site}: ${what} (fall seen ${shortDay(e.opened)}). ${cause.short ? `Likely cause: ${cause.words}.` : notKnown(cause)} ${done.join(" ")}${missed} ${MANUAL}`);
   }
+
+  lines.push(...[YOURS, PENALTY].filter((line) => under.has(line)));
 
   // What failed on an earlier day, while that fall is still open.
   for (const site of Object.keys(state.pending)) {
@@ -170,7 +202,9 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
   }
 
   for (const e of run.events) {
-    if (e.type === "recovered" && e.say && info(e.site).tell) {
+    // A client's fall was said by name, so its recovery is too.
+    const named = e.site && (info(e.site).tell || info(e.site).kind === "client");
+    if (e.type === "recovered" && e.say && named) {
       const r = easing.get(e.site);
       const pages = !r ? "" : r.done && r.why.endsWith("slow") ? ` New pages start again slowly, and go back to normal after ${EASE_DAYS} days.`
         : r.done || r.why === "not paused by Boss OS" ? "" : ` New pages stay paused for now (${r.why}); trying again tomorrow.`;

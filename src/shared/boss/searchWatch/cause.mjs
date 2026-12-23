@@ -10,6 +10,7 @@ export const CAUSE = Object.freeze({
   newPages: { days: 30, min: 20, share: 0.5 }, // published before the fall, against the site's whole size
   notIndexed: { min: 10, share: 0.25 },        // of the engine's checked pages, not in Google's index
   oneSearch: 0.6,              // one search made this share of the views before the fall
+  started: 3,                  // a change is before the fall only if dated this many days before it opened
   deployDays: 3,
 });
 
@@ -49,37 +50,71 @@ export function readPage(html, headers = {}) {
   return { noindex, canonical };
 }
 
-/** The reasons a fault is ours and fixable, in plain words. Empty when none was found. */
+/** 410 is a page taken down on purpose. It is never a fault, whatever its error page or Google's check says. */
+const GONE = 410;
+
+/** What Google's own page check found broken, out of `total` pages checked. */
+function indexFaults(index, total, c) {
+  const out = [];
+  const many = (n, words) => { if (n >= c.badPages) out.push(`${n} of the ${total} pages Google checked ${words}`); };
+  many(index.filter((i) => /DISALLOWED/.test(i.robotsTxtState ?? "") || /^BLOCKED/.test(i.indexingState ?? "")).length, "are blocked");
+  many(index.filter((i) => /NOT_FOUND|SERVER_ERROR|REDIRECT_ERROR|ACCESS_|BLOCKED/.test(i.pageFetchState ?? "")).length, "could not be fetched");
+  return out;
+}
+
+const removedPages = (ev) => new Set((ev.pages ?? []).filter((p) => p.status === GONE).map((p) => p.url));
+const stillThere = (ev) => { const gone = removedPages(ev); return (ev.index ?? []).filter((i) => !gone.has(i.url)); };
+
+/** What was taken down on purpose, said apart from the faults. */
+export function removed(ev, c = CAUSE) {
+  const out = [];
+  if (ev.home?.status === GONE) out.push("the home page is removed on purpose");
+  const n = (ev.pages ?? []).filter((p) => p.status === GONE).length;
+  if (n >= c.badPages) out.push(`${n} of the ${ev.pages.length} pages that lost most are removed on purpose`);
+  return out;
+}
+
+/** The faults there today that are ours and fixable, in plain words. Empty when none was found. */
 export function faults(domain, ev, c = CAUSE) {
   const out = [];
   if (ev.robots?.blocked) out.push("robots.txt now blocks Google");
   const home = ev.home;
-  if (home && home.status >= 400) out.push(`the home page answers ${home.status}`);
-  if (home && home.noindex) out.push("the home page tells Google not to index it");
+  if (home && home.status >= 400 && home.status !== GONE) out.push(`the home page answers ${home.status}`);
+  if (home && home.noindex && home.status < 400) out.push("the home page tells Google not to index it");
   if (home?.to && host(home.to) !== domain) out.push(`the home page now sends visitors to ${host(home.to)}`);
   if (ev.sitemap && !ev.sitemap.ok && ev.sitemap.status) out.push(`the sitemap answers ${ev.sitemap.status}`);
   if (ev.sitemap?.ok && !ev.sitemap.count) out.push("the sitemap lists no pages");
   const pages = ev.pages ?? [];
-  const index = ev.index ?? [];
+  // An error page's own tags say nothing about the site, so only pages that answer are read for them.
+  const up = pages.filter((p) => !(p.status >= 400));
   const many = (n, words) => { if (n >= c.badPages) out.push(`${n} of the ${words}`); };
-  many(pages.filter((p) => p.status >= 400).length, `${pages.length} pages that lost most no longer load`);
-  many(pages.filter((p) => p.noindex).length, `${pages.length} pages that lost most tell Google not to index them`);
-  if (pages.some((p) => p.canonical && host(p.canonical) && host(p.canonical) !== domain)) out.push("pages name another site as their real address");
-  many(index.filter((i) => /DISALLOWED/.test(i.robotsTxtState ?? "") || /^BLOCKED/.test(i.indexingState ?? "")).length, `${index.length} pages Google checked are blocked`);
-  many(index.filter((i) => /NOT_FOUND|SERVER_ERROR|REDIRECT_ERROR|ACCESS_|BLOCKED/.test(i.pageFetchState ?? "")).length, `${index.length} pages Google checked could not be fetched`);
-  return out;
+  many(pages.filter((p) => p.status >= 400 && p.status !== GONE).length, `${pages.length} pages that lost most no longer load`);
+  many(up.filter((p) => p.noindex).length, `${pages.length} pages that lost most tell Google not to index them`);
+  if (up.some((p) => p.canonical && host(p.canonical) && host(p.canonical) !== domain)) out.push("pages name another site as their real address");
+  const index = stillThere(ev);
+  return [...out, ...indexFaults(index, index.length, c)];
 }
 
-/** One cause, the words for it, and what could not be checked. Strongest evidence first. */
+/**
+ * The finding for one fallen site. A CAUSE is named only when the evidence dates it before the fall
+ * (`ev.before`): then `words` and `short` say it. Otherwise `words` is "not known yet", `short` is
+ * null, and `seen` is what is there today, which is not claimed to be why. `kind` "technical" means a
+ * fault to repair is there, named or not.
+ */
 export function classify(domain, ev, c = CAUSE) {
   const unchecked = ev.unchecked ?? [];
-  const found = (kind, words) => ({ kind, words, unchecked });
+  const found = (kind, words, short) => ({ kind, words, short, seen: null, unchecked });
+  const unnamed = (kind, ...seen) => ({ kind, words: "not known yet", short: null, seen: [...removed(ev, c), ...seen].slice(0, 2).join("; ") || null, unchecked });
+  // Only Google's check says when: a page it already failed to fetch before the fall was broken then.
+  const index = stillThere(ev);
+  const dated = indexFaults(index.filter((i) => ev.before && i.lastCrawlTime && i.lastCrawlTime.slice(0, 10) <= ev.before), index.length, c);
+  if (dated.length) return found("technical", `a technical fault: ${dated.slice(0, 2).join("; ")}`, dated[0]);
   const broken = faults(domain, ev, c);
-  if (broken.length) return found("technical", `a technical fault: ${broken.slice(0, 2).join("; ")}`);
-  if (ev.queries?.topShare >= c.oneSearch) return found("one_search", `one search, "${ev.queries.top}", had made up ${Math.round(ev.queries.topShare * 100)}% of the views`);
+  if (broken.length) return unnamed("technical", ...broken);
+  if (ev.queries?.topShare >= c.oneSearch) return found("one_search", `one search, "${ev.queries.top}", had made up ${Math.round(ev.queries.topShare * 100)}% of the views`, `one search had made up ${Math.round(ev.queries.topShare * 100)}% of its views`);
   const n = ev.published;
-  if (n && n.recent >= c.newPages.min && n.recent >= c.newPages.share * n.total) return found("new_pages", `${n.recent} of its ${n.total} pages were published in the ${c.newPages.days} days before`);
+  if (n && n.recent >= c.newPages.min && n.recent >= c.newPages.share * n.total) return found("new_pages", `${n.recent} of its ${n.total} pages were published in the ${c.newPages.days} days before`, `${n.recent} of its ${n.total} pages were new just before`);
   const x = ev.indexed;
-  if (x && x.checked >= c.notIndexed.min && x.out > c.notIndexed.share * x.checked) return found("google", `no fault found on the pages; ${x.out} of ${x.checked} checked pages are not in Google's index`);
-  return found("unknown", "no cause found yet");
+  if (x && x.checked >= c.notIndexed.min && x.out > c.notIndexed.share * x.checked) return unnamed("google", `${x.out} of ${x.checked} checked pages are not in Google's index`);
+  return unnamed("unknown");
 }

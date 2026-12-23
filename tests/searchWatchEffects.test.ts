@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MANUAL, respond } from "../src/shared/boss/searchWatch/effects.mjs";
+import { classify } from "../src/shared/boss/searchWatch/cause.mjs";
+import { cardFor, MANUAL, PENALTY, respond, YOURS } from "../src/shared/boss/searchWatch/effects.mjs";
 import { emptyState } from "../src/shared/boss/searchWatch/run.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.mjs";
 
@@ -19,7 +20,7 @@ function hands(over: any = {}) {
   const saved: any[] = [];
   const deps = {
     info,
-    check: async () => ({ cause: { kind: "unknown", words: "no cause found yet", unchecked: [] } }),
+    check: async () => ({ cause: { kind: "unknown", words: "not known yet", short: null, seen: null, unchecked: [] } }),
     publish: async (site: string, action: string) => { calls.push(`${action} ${site}`); return { done: true, why: ({ hold: "paused", ease: "slow", release: "publishing back" } as any)[action] }; },
     card: async () => { calls.push("card"); },
     resubmit: async (site: string) => { calls.push(`sitemap ${site}`); return { ok: true }; },
@@ -29,14 +30,14 @@ function hands(over: any = {}) {
   return { deps, calls, saved };
 }
 const go = (r: any, prior: any, h: ReturnType<typeof hands>, day = TODAY) => respond(r, prior, day, h.deps);
-const technical = async () => ({ cause: { kind: "technical", words: "a technical fault: the home page answers 500", unchecked: [] } });
+const technical = async () => ({ cause: { kind: "technical", words: "a technical fault: the home page answers 500", short: "the home page answers 500", seen: null, unchecked: [] } });
 
 describe("a new fall", () => {
   it("pauses new pages and says so in one line, naming the manual actions screen", async () => {
     const h = hands();
     const out = await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
     expect(h.calls).toEqual(["hold own.test"]);
-    expect(out.lines).toEqual([`own.test: Google views fell from 946 a day to 3 (fall seen 20 Dec). Likely cause: no cause found yet. New pages are paused. ${MANUAL}`]);
+    expect(out.lines).toEqual([`own.test: Google views fell from 946 a day to 3 (fall seen 20 Dec). Cause not known yet. New pages are paused. ${MANUAL}`]);
     expect(morningSectionProblems({ section: "search_watch", at: `${TODAY}T11:00:00Z`, lines: out.lines })).toEqual([]);
   });
   it.each(["new_pages", "google"])("says removing pages is hers when the cause is %s", async (kind) => {
@@ -44,6 +45,33 @@ describe("a new fall", () => {
     const out = await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
     expect(out.lines[0]).toContain("Removing or merging pages is yours to decide; none were touched.");
     expect(h.calls).toEqual(["hold own.test"]);
+  });
+  it("says the first run's backlog one short line a site, naming a cause only when it is dated before", async () => {
+    // The real classifier on made-up evidence: broken today, removed on purpose, and one dated cause.
+    const nine = (status: number) => [...Array(9).fill({ status }), { status: 200 }];
+    const evidence: Record<string, any> = {
+      "own.test": { pages: nine(500), sitemap: { ok: true, url: "u", count: 5 }, submitted: [] },
+      "client.test": { pages: nine(410), indexed: { checked: 36, out: 35 } },
+      "handsoff.test": { queries: { top: "q", topShare: 0.8 } },
+    };
+    const h = hands({ check: async (site: string) => ({ ...evidence[site], cause: classify(site, evidence[site]) }) });
+    const sites = { "own.test": item(), "client.test": item(), "handsoff.test": item() };
+    const out = await go({ ...run(sites, Object.keys(sites).map((s) => fall(s, { type: "standing" }))), firstRun: true }, null, h);
+    expect(out.lines).toEqual([
+      "own.test: down from 946 Google views a day to 3 (fall seen 20 Dec). Cause not known yet. Seen today: 9 of the 10 pages that lost most no longer load. Page engine paused. Repair card open. Sitemap resent.",
+      "client.test: down from 946 Google views a day to 3 (fall seen 20 Dec). Cause not known yet. Seen today: 9 of the 10 pages that lost most are removed on purpose; 35 of 36 checked pages are not in Google's index. Friend's or client's site, nothing changed.",
+      "handsoff.test: down from 946 Google views a day to 3 (fall seen 20 Dec). One search had made up 80% of its views. Handled elsewhere, nothing changed.",
+      YOURS,
+      PENALTY,
+    ]);
+    expect(morningSectionProblems({ section: "search_watch", at: `${TODAY}T11:00:00Z`, lines: out.lines })).toEqual([]);
+  });
+  it("a repair card for a fault not dated before the fall never says it is why", () => {
+    const e = { opened: "2026-12-20" };
+    const seen = cardFor("own.test", "r", e, { kind: "technical", words: "not known yet", short: null, seen: "the home page answers 500" });
+    expect(seen.prompt).toContain("The daily check saw today: the home page answers 500. That may not be why the views fell.");
+    const named = cardFor("own.test", "r", e, { kind: "technical", words: "a technical fault: x", short: "x", seen: null });
+    expect(named.prompt).toContain("The daily check found a technical fault: x.");
   });
   it("saves what it did without the new day, so a run that dies says it again", async () => {
     const h = hands();
@@ -201,7 +229,7 @@ describe("the repair card", () => {
 });
 
 describe("the sitemap", () => {
-  const found = (submitted: any[]) => async () => ({ cause: { kind: "unknown", words: "no cause found yet", unchecked: [] }, sitemap: { ok: true, url: "https://own.test/sitemap.xml" }, submitted });
+  const found = (submitted: any[]) => async () => ({ cause: { kind: "unknown", words: "not known yet", short: null, seen: null, unchecked: [] }, sitemap: { ok: true, url: "https://own.test/sitemap.xml" }, submitted });
   const ran = async (submitted: any[], more: any = {}) => { const h = hands({ check: found(submitted), ...more }); return { h, out: await go(run({ "own.test": item() }, [fall("own.test")]), null, h) }; };
   it("is handed to Google again when Google does not have it or has not read it for a month", async () => {
     for (const list of [[], [{ path: "https://own.test/sitemap.xml", lastDownloaded: "2026-11-21T00:00:00Z" }]]) {
@@ -221,6 +249,15 @@ describe("the sitemap", () => {
 });
 
 describe("the other lines", () => {
+  it("says when a client's site recovers, if its fall was said", async () => {
+    const back = { day: TODAY, type: "recovered", site: "client.test", from: 946, to: 800, opened: "2026-12-01", say: true, pause: false };
+    const h = hands();
+    const out = await go(run({}, [back]), null, h);
+    expect(out.lines).toEqual(["client.test: Google views are back, 800 a day (it had fallen from 946)."]);
+    expect(h.calls).toEqual([]);
+    expect((await go(run({}, [{ ...back, say: false }]), null, hands())).lines).toEqual([]);
+    expect((await go(run({}, [{ ...back, site: "unlisted.test" }]), null, hands())).lines).toEqual([]);
+  });
   it("says an outage and a surge, and names no client in either", async () => {
     const events = [
       { type: "outage", say: true, red: 7, of: 37 },
