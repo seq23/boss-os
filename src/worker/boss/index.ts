@@ -108,9 +108,9 @@ app.onError(async (err, c) => {
 // ─── Auth (ungated) ──────────────────────────────────────────────────────────
 app.post("/api/auth/unlock", async (c) => {
   const body = await c.req.json<{ passcode?: string }>().catch(() => null);
-  // Guessing is counted per caller. Behind Cloudflare this header is set by the
-  // edge and cannot be spoofed by the client; without it every caller shares
-  // one bucket, which is stricter rather than looser.
+  // Guessing is counted per network and across all of them (auth.ts). Behind Cloudflare
+  // this header is set by the edge, so no other forwarding header is read; without it
+  // every caller shares one bucket, which is stricter rather than looser.
   const caller = c.req.header("cf-connecting-ip") ?? "unknown";
   const token = await signIn(c.env, body?.passcode ?? "", caller);
   setSessionCookie(c, token);
