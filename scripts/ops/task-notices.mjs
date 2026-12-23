@@ -314,16 +314,18 @@ export async function sendNotice(notice, { fetchImpl = fetch, to = TO, task = nu
   if (notice.kind === "stopped" && neverStarted(task)) return ON_PAGE;
   const simoneReply = notice.kind === "simone_result";
   const input = simoneReply && typeof task?.input === "string" ? JSON.parse(task.input) : task?.input;
-  if (simoneReply && (input?.agent !== "simone" || input.source !== "boss_inbound_mail")) return "The original Simone mail task could not be read";
-  if (simoneReply && !ownerSenders().length) return new SettingStop("BOSS_EXTRA_OWNER_SENDERS", "is not set").message;
-  if (simoneReply && !isOwner(input.from)) return "The original message did not come from a recognised owner address";
-  const thread = simoneReply ? [...(input.reply_chain ?? []), input.message_id] : [];
+  if (simoneReply && (input?.agent !== "simone" || !["boss_inbound_mail", "voice"].includes(input.source))) return "The original Simone mail task could not be read";
+  // An ask said by voice has no email to answer: it goes to her own address as a new message, never to a sender.
+  const mailReply = simoneReply && input.source === "boss_inbound_mail";
+  if (mailReply && !ownerSenders().length) return new SettingStop("BOSS_EXTRA_OWNER_SENDERS", "is not set").message;
+  if (mailReply && !isOwner(input.from)) return "The original message did not come from a recognised owner address";
+  const thread = mailReply ? [...(input.reply_chain ?? []), input.message_id] : [];
   const senders = sendersFor(notice.from_name);
   if (senders.length === 0) return "no Resend key in the environment (BOSS_OS_MAIL_KEY / BOSS_OS_FALLBACK_MAIL_KEY)";
   const prelaid = notice.kind === "stopped" ? stoppedEmail(notice, task) : (alarmNoticeEmail(notice) ?? researchDoneEmail(notice, page, senders[0]?.name));
   let last = "";
   for (const sender of senders) {
-    const res = await postEmployeeMail(sender, employeeMail(sender, { to: simoneReply ? input.from : to, subject: simoneReply ? `Re: ${notice.subject.replace(/^Re:\s*/i, "")}` : notice.subject, text: notice.body, thread, prelaid, owner: prelaid ? null : noticeOwner(notice) }), fetchImpl, { idempotencyKey: simoneReply ? notice.id : null });
+    const res = await postEmployeeMail(sender, employeeMail(sender, { to: mailReply ? input.from : to, subject: mailReply ? `Re: ${notice.subject.replace(/^Re:\s*/i, "")}` : notice.subject, text: notice.body, thread, prelaid, owner: prelaid ? null : noticeOwner(notice) }), fetchImpl, { idempotencyKey: simoneReply ? notice.id : null });
     if (res.ok) {
       say(`sent "${notice.subject}" from ${sender.from}`);
       if (sender.fallback) say(FALLBACK_STOP);
