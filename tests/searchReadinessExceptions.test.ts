@@ -5,6 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { CHECKS, loadChecklist, loadSites, expandCoverage, coverageMet, foldedLanded, fixBriefs } from "../src/shared/boss/searchReadiness/audit.mjs";
+// @ts-expect-error — plain .mjs with no types; the functions under test are the ones the runner calls.
 import { passPacket, packetText } from "../scripts/ops/site-audit-lib.mjs";
 
 const checklist = loadChecklist();
@@ -19,7 +20,7 @@ const kept = [
   "https://dentistryguides.com/request-assistance/?utm_source=theindustryguides.com",
 ];
 const others = ["https://a.example.com/", "https://b.example.com/", "https://c.example.com/"];
-const g3 = (hrefs: string[], url = PAGE, site: any = guides) => CHECKS.link_concentration({
+const g3 = (hrefs: string[], url = PAGE, site: any = guides) => CHECKS.link_concentration!({
   site, host: "theindustryguides.com", portfolio: ["dentistryguides.com", "medicaldentalguides.example"],
   pages: [{ url, final: url, status: 200, html: hrefs.map((h) => `<a href="${h}">x</a>`).join("") }],
 });
