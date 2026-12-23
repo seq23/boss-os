@@ -182,7 +182,8 @@ export async function signIn(env: Env, passcode: string, caller = "unknown"): Pr
     throw new AppError(500, "No passcode is configured", "Set BOSS_PASSCODE in .dev.vars or as a Worker secret.");
   }
 
-  const net = `net:${(await sha256Hex(networkOf(caller))).slice(0, 24)}`;
+  // Keyed with the signing secret: a plain hash of an address can be worked back by trying every address.
+  const net = `net:${(await sha256Hex(`boss-os/signin/v1:${env.SESSION_SECRET ?? ""}:${networkOf(caller)}`)).slice(0, 24)}`;
   const now = Date.now();
   const { shared } = await counted(() => takeTry(env.DB, net, now));
 

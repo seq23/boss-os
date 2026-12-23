@@ -1,5 +1,5 @@
 -- The counts behind the sign-in lock: one row for each network that has tried the passcode, and one row ('all') for
--- every network together. A network is kept as a one-way hash, never as an address. No passcode is stored.
+-- every network together. A network is kept as a keyed one-way hash, never as an address. No passcode is stored.
 -- attempts = tries used in the window that ends at reset_at. known_until = a network that signed in is not held back
 -- by other networks' wrong guesses until then. Rows whose two times have both passed are deleted at the next sign-in.
 -- It replaces the per-network count that was kept in KV, which cannot count two tries sent at the same moment.

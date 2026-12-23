@@ -9,6 +9,7 @@ import {
   networkOf,
 } from "../../src/worker/boss/auth";
 import { readUpdates } from "../../src/worker/boss/routes/taskNotices";
+import { sha256Hex } from "../../src/worker/boss/lib/id";
 
 /*
  * The limit across every network (23 Dec 2026). The one-network limit is pinned in hardening.test.ts.
@@ -99,6 +100,9 @@ describe("sign-in: one limit across every network", () => {
   it("keeps no address in the counts, and clears counts that have run out", async () => {
     await spread(5);
     for (const row of await rows()) expect(row.bucket).toMatch(/^(all|net:[0-9a-f]{24})$/);
+    // Nor a hash that anyone could rebuild from an address alone.
+    const plain = `net:${(await sha256Hex("198.51.100.1")).slice(0, 24)}`;
+    expect((await rows()).map((r) => r.bucket)).not.toContain(plain);
 
     vi.setSystemTime(START + WINDOW_MS);
     expect((await unlock(right(), stranger(100))).status).toBe(200);
