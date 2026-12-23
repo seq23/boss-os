@@ -893,5 +893,5 @@ Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she shoul
 3. Each thing not working is one line with one owner: Kendra for jobs, Danielle for sites and repos. It is not sent again while it stays open, and it closes only when a later run proves the work.
 4. After one working day it is on her Today screen as NOT WORKING, with what, the proof and who has it.
 5. A job she paused, retired or switched off is never nagged about.
-6. Kendra's tick goes red when Simone's daily run has stored no report by 9:00 Central. It does not depend on Simone.
+6. Kendra's tick goes red when Simone's daily run has stored no report by 11:00 Central. It does not depend on Simone.
 

@@ -111,18 +111,22 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
   // Whether each job did the work it owed (agents/supervision.ts). Nothing is opened while she has operations stopped.
   const work = await operatingStopped(env.DB) ? null : await superviseJobs(env, report.rows, now).catch((error: unknown) => {
     console.error(`simone: the jobs' work list was not read (${error instanceof Error ? error.message : String(error)})`);
-    return { lines: ["COULDN'T CHECK: whether the jobs did their work; the list could not be read."], coverage: null, replaces: [] as string[] };
+    const unread = ["COULDN'T CHECK: whether the jobs did their work; the list could not be read."];
+    return { lines: unread, note: unread, coverage: null, replaces: [] as string[] };
   });
   if (work) report.issues = [...work.lines, ...report.issues.filter((line) => !work.replaces.some((end) => line.endsWith(end)))];
   value = JSON.stringify(report);
   const actionable = report.issues.filter((line) => line.startsWith("NOT WORKING:") || line.startsWith("COULDN'T CHECK:"));
-  const notices = actionable.filter((line) => line.startsWith("NOT WORKING:"));
+  // The jobs' list speaks through `note`, so a line she was already told is not sent again (supervision.ts).
+  const listed = new Set(work?.lines ?? []);
+  const notices = actionable.filter((line) => line.startsWith("NOT WORKING:") && !listed.has(line));
   const previous = await readReport(env.DB);
   // "No proof yet" is a standing total, so it is news when it grows and on Monday with the proposal, not every morning.
   const unproven = (rows: { state: string; coverage: string }[]) => rows.filter((row) => row.coverage !== "paused" && row.state === "no_proof").length;
   const proofIsNews = Boolean(report.proposal) || !previous || unproven(report.rows) > unproven(previous.rows);
   const summary = [
-    ...(notices.length ? notices.slice(0, 3) : actionable.slice(0, 1)),
+    ...(work?.note ?? []),
+    ...(notices.length ? notices.slice(0, 3) : actionable.filter((line) => !listed.has(line)).slice(0, 1)),
     ...(actionable.length > 3 ? [`The inventory has ${actionable.length} warnings in all.`] : []),
     ...(proofIsNews ? report.issues.filter((line) => line.endsWith("no proof yet.")).slice(0, 1) : []),
     ...(proofIsNews && work?.coverage ? [work.coverage] : []),

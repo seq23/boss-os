@@ -81,8 +81,12 @@ export function judgeJobs(duties: DutyRow[], checks: CheckRow[], now: number): I
 const alarmKey = (cause: string) => `${OWED_PREFIX}${cause.replace(/[^A-Za-z0-9_.#:@ -]/g, "-")}`.slice(0, 200);
 const PROVEN = new Set(["done", "nothing_owed", "off", "waiting"]);
 
-/** `replaces` ends the older per-job report lines that one of these lines now says. */
-export interface Supervision { lines: string[]; coverage: string; items: Item[]; replaces: string[] }
+/**
+ * `lines` is the whole list (Updates); `note` is what the morning email says: a problem the day it reaches her, a count
+ * of the ones already told, and each told one once when it is proven fixed. Never the same line every day.
+ * `replaces` ends the older per-job report lines that one of these lines now says.
+ */
+export interface Supervision { lines: string[]; note: string[]; coverage: string; items: Item[]; replaces: string[] }
 
 /** Work the list: open or keep one alarm per cause, escalate after a working day, close only what is proven. */
 export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now()): Promise<Supervision> {
@@ -90,11 +94,12 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
   const items = judgeJobs(duties, checks, now);
   const byId = new Map(items.map((i) => [i.id, i]));
   const { results: open } = await env.DB.prepare(
-    `SELECT alarm_key, subject_id, first_at, text FROM system_alarms WHERE status = 'open' AND alarm_key LIKE ?`,
-  ).bind(`${OWED_PREFIX}%`).all<{ alarm_key: string; subject_id: string | null; first_at: number; text: string }>();
+    `SELECT alarm_key, subject_id, first_at, text, hers FROM system_alarms WHERE status = 'open' AND alarm_key LIKE ?`,
+  ).bind(`${OWED_PREFIX}%`).all<{ alarm_key: string; subject_id: string | null; first_at: number; text: string; hers: number }>();
   const before = new Map(open.map((a) => [a.alarm_key, a]));
   const causes = new Map(causeLines(items).map((c) => [alarmKey(c.cause), c]));
-  const lines: { text: string; hers: boolean }[] = [];
+  const lines: { text: string; hers: boolean; told: boolean }[] = [];
+  const fixed: string[] = [];
   for (const key of new Set([...causes.keys(), ...before.keys()])) {
     const now_ = causes.get(key);
     const was = before.get(key);
@@ -103,13 +108,17 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     const members = [...new Set([...(now_?.jobs ?? []), ...unproven])];
     if (!members.length) {
       await clearAlarm(env, key, "Every job on it is proven again, off, or waiting with a restart time.", now);
+      const names = (was?.subject_id ?? "").split(",").flatMap((id) => byId.get(id)?.name ?? []);
+      if (was?.hers && names.length) fixed.push(`FIXED: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}.`);
       continue;
     }
     const hers = was ? pastOneWorkingDay(was.first_at, now) : false;
     const text = now_?.text ?? was!.text;
     await raiseAlarm(env, { key, kind: "output_floor", text, hers, subject_id: members.join(","), owner: now_?.owner }, now);
-    lines.push({ text, hers });
+    lines.push({ text, hers, told: Boolean(was?.hers) });
   }
+  const news = lines.filter((l) => l.hers && !l.told).map((l) => l.text);
+  const stillOpen = lines.filter((l) => l.hers && l.told).length + Math.max(0, news.length - 3);
   const live = items.filter((i) => i.state !== "off");
   const covered = live.filter((i) => i.state !== "unproven").length;
   const notFine = live.filter((i) => PROBLEM.has(i.state)).length;
@@ -121,12 +130,16 @@ export async function superviseJobs(env: Env, checks: CheckRow[], now = Date.now
     items,
     replaces,
     lines: lines.sort((a, b) => Number(b.hers) - Number(a.hers)).map((l) => l.text),
+    note: [...news.slice(0, 3), ...(stillOpen ? [`${stillOpen} more not working ${stillOpen === 1 ? "is" : "are"} on Today, with who has each.`] : []), ...fixed],
     coverage: `Work owed and done: ${covered} of ${live.length} jobs report it; ${live.length - covered} are unproven and ${notFine} are not working.`,
   };
 }
 
-/** Kendra's tick: red when Simone's daily run stored no report by `fromHour` Central. It never depends on her run. */
-export async function watchSimone(env: Env, hour: number, now = Date.now(), fromHour = 9): Promise<"ran" | "early" | "off" | "red"> {
+/**
+ * Kendra's tick: red when Simone's daily run stored no report by `fromHour` Central. It never depends on her run.
+ * 11: her run fires 06:00-06:20 and again from 10:00 (the Mac is off 07:00-10:00, install-simone-commands.sh).
+ */
+export async function watchSimone(env: Env, hour: number, now = Date.now(), fromHour = 11): Promise<"ran" | "early" | "off" | "red"> {
   const day = dayIdInZone(now);
   const stored = await env.DB.prepare(`SELECT json_extract(value, '$.day') AS day FROM settings WHERE key = 'simone_operations'`)
     .first<{ day: string | null }>();

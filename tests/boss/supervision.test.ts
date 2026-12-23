@@ -43,6 +43,7 @@ describe("the outcome rule", () => {
     const first = await superviseJobs(env, [], monday);
     expect(first.items.find((i) => i.id === duty.row)).toMatchObject({ state: "stopped", code: "WORK_LEFT" });
     expect(first.lines).toHaveLength(1);
+    expect(first.note).toEqual([]); // not in her morning email on the first day
     expect(first.lines[0]).toMatch(/^NOT WORKING: .*0 of 49 done, 49 left, and nothing named restarts it\. Kendra has it\.$/);
     expect(await alarms()).toMatchObject([{ owner: "emp_continuity", hers: 0, status: "open", subject_id: duty.row }]);
     expect((await alarms())[0]!.task_id).toEqual(expect.any(String));
@@ -53,8 +54,11 @@ describe("the outcome rule", () => {
     expect(await alarms()).toMatchObject([{ hers: 0, task_id: task }]);
 
     await env.DB.prepare("UPDATE duty_runs SET finished_at = ?").bind(monday + 25 * 3_600_000).run();
-    await superviseJobs(env, [], monday + 25 * 3_600_000);
+    const second = await superviseJobs(env, [], monday + 25 * 3_600_000);
+    expect(second.note).toEqual(second.lines); // told once, with what, proof and who
     expect(await alarms()).toMatchObject([{ hers: 1, status: "open", task_id: task }]);
+    const third = await superviseJobs(env, [], monday + 26 * 3_600_000);
+    expect(third.note).toEqual(["1 more not working is on Today, with who has each."]); // never the same line again
 
     // A later run that does not say what was owed is not proof: it stays open.
     await ran(duty.id, "OUTPUT 0 repairs");
@@ -63,7 +67,9 @@ describe("the outcome rule", () => {
 
     await env.DB.prepare("DELETE FROM duty_runs").run();
     await ran(duty.id, "OUTPUT 49 repairs\nOWED 49 repairs", { output_count: 49 });
-    await superviseJobs(env, []);
+    const fixed = await superviseJobs(env, []);
+    expect(fixed.note).toEqual([expect.stringMatching(/^FIXED: .+\.$/)]);
+    expect((await superviseJobs(env, [])).note).toEqual([]);
     expect(await alarms()).toMatchObject([{ status: "closed" }]);
   });
 
@@ -153,12 +159,12 @@ describe("the outcome rule", () => {
     await env.DB.prepare("DELETE FROM settings WHERE key = 'simone_operations'").run();
     expect(await watchSimone(env, 12, now)).toBe("early"); // never set up here
     await store("2020-01-01");
-    expect(await watchSimone(env, 8, now)).toBe("early");
-    expect(await watchSimone(env, 9, now)).toBe("red");
+    expect(await watchSimone(env, 10, now)).toBe("early");
+    expect(await watchSimone(env, 11, now)).toBe("red");
     expect(await red()).toEqual({ status: "open", hers: 1 });
-    expect(await watchSimone(env, 10, now)).toBe("red");
+    expect(await watchSimone(env, 12, now)).toBe("red");
     await store(today);
-    expect(await watchSimone(env, 11, now)).toBe("ran");
+    expect(await watchSimone(env, 13, now)).toBe("ran");
     expect(await red()).toMatchObject({ status: "closed" });
   });
 });
