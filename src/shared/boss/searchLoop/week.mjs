@@ -68,6 +68,12 @@ export function weekFor(weeks, { domain, repo = null, now = Date.now(), maxAgeDa
   return p ? { problem: p, week: newest } : { week: newest };
 }
 
+/** True only when this report expects no new page: the engine is off, or a cap judged on real numbers held every one back. A stopped or unknown engine, or a cap frozen for want of numbers, is neither. */
+export function noNewPagesExpected(week) {
+  if (week?.state === "off") return true;
+  return (week?.state === "running" || week?.state === "slow") && week.published === 0 && (num(week.held_by_cap) ?? 0) > 0 && !capUnread(week);
+}
+
 /** Is new-page publishing on (the 1 Nov rule: straight away, under the quality gate)? */
 export function publishingOn(week) {
   const state = String(week?.state ?? "");

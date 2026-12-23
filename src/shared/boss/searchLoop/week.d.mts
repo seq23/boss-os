@@ -9,6 +9,7 @@ export const NUMBER_FIELDS: readonly string[];
 export function weekProblem(week: unknown, opts?: { now?: number; maxAgeDays?: number }): string | null;
 export function weekFor(weeks: any[] | null | undefined, opts: { domain: string; repo?: string | null; now?: number; maxAgeDays?: number }): { week?: any; problem?: string; none?: true };
 export function publishingOn(week: any): { ok: boolean; why: string };
+export function noNewPagesExpected(week: any): boolean;
 export function capOk(week: any): { ok: boolean; why: string };
 export function capUnread(week: any): string | null;
 export function checksRan(week: any): { ok: boolean; why: string };

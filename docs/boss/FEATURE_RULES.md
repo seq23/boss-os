@@ -402,6 +402,15 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    every read (`currentBriefs`). A site whose home page redirects to another site is audited on its
    own host (`auditHost`), and its social card (b6) is read from a page of that host, never the
    other site's home page (`socialCardPage`, 7 Nov 2026).
+   **Only a problem on a site counts as one (23 Dec 2026, `verdicts.mjs`).** Separate from it: our own
+   data **late** (it ran before and is now overdue; never ran, failed, never uploaded and unreadable
+   are problems), **not checked**, and **paused**, which needs a dated ruling: the business map says
+   paused or off, or the site's sites.json row carries `search_off` with the date and her words (that
+   holds the site whatever the map says). `new_pages_paused` pauses the two checks that measure new
+   pages only when nothing new is expected: the engine is off, or its page cap held every new page back.
+   A stopped, unknown or unreported engine still fails. A new page that goes out after the pause (read
+   from the engine's page list in the site's repo) fails f2; an unreadable list is "not checked". A
+   paused check pauses collecting and publishing; a page that is broken or down still fails.
 11. **What it covers (owner, 7 Nov 2026, personal brain "Names and groups"; 10 Nov 2026).** Friends'
    sites + all of the Divine 9 (her paid businesses, owner 28 Nov 2026: 5 apps, Time-2-Read with heygetonmylevel free, Industry Guides, the YouTube channels as one, We Keep You Spry; key `divine_9`) + the support systems; there is no selling group (Porch & Party is a
    friends & clients site, 10 Nov 2026). This set IS "the grid": `src/shared/boss/grid.mjs` derives
@@ -640,6 +649,9 @@ a brain cannot be read. Pinned by `tests/businessMap.test.ts`.
 before anything opens), `scorecard` (not judged or emailed) and `decide` (approval kinds kept out of Decide, still in
 the Inbox); a roster business that is not live keeps its read-only daily loop but sends no morning line. Setting the
 entry back to `live` resumes all of it. Pinned by `tests/kdpPaused.test.ts`.
+Search Readiness also reads the map, without a `jobs` entry: an entry that is `paused` or `off`, with a dated ruling
+and before its `until` day, has its site's recurring search checks shown as paused (Search Readiness 10). `parked`
+does not: parked stops growth and outreach, never search (her ruling 11 Dec 2026).
 
 ## The Schedule: every scheduled job, every system
 

@@ -86,3 +86,4 @@ export const NEW_WINDOW_DAYS: number;
 export type FailureSplit = { total: number; new_sites: number; slipped_back: number; new_items: number; still_open: number; groups: { new_sites: string[]; slipped_back: string[]; new_items: string[]; still_open: string[] } };
 export function failureSplit(checklist: any, siteResults: any[], opts?: { history?: any[]; now?: number; windowDays?: number }): FailureSplit;
 export function splitLine(split: FailureSplit | null | undefined): string;
+export function sitemapRead(reply: any): { sitemaps: { path?: string; errors?: number | string; lastDownloaded?: string }[] | null; sitemapsError?: number | string };
