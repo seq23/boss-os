@@ -358,8 +358,9 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    per site against b3, b4, b5, c4, c6, d1-d4 and a template-filler test (`page-quality-sample.mjs`),
    notes only, one red line when most of the sample fails. d2 (steps, tables, lists; 23 Dec 2026)
    fails only on a passage of running prose whose first sentence the reader quotes: code finds the
-   quote outside every list and table; a quote found only inside one is a pass, and a fail with no
-   findable quote is "not checked", never a pass; (c) queues pages 90+ days old with zero
+   quote outside every list and table. A quote found only inside one (or on the one line leading into
+   one), or not found at all, is "not checked": code never turns the reader's fail into a pass, since a
+   FAQ answer, card or layout table can hold prose; (c) queues pages 90+ days old with zero
    impressions in 90 days as fold-into-hub briefs (`consolidation-queue.mjs`, f4), never a deletion.
    Red lines head "The grid repos" section and the checklist page; their briefs are `disposition:
    "weekly"`, worked once in the repair run's first round (`--plan` ONCE lines), never counted as
@@ -441,8 +442,14 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   cause or "Cause not known yet" with what is seen today, what was done; the manual actions screen is named once.
   **A cause is named only when dated before the fall** (a page Google had already failed to fetch, one search, pages
   published before). A fault or index count found today is said as seen today, never as why. **A page answering 410
-  was removed on purpose**: never a fault, never a repair card. `wekeepyouspry.com` and `virtualagency-os.com` are
-  reported and never acted on.
+  was removed on purpose**: not a fault, and a sitemap gone with a home page that answers 410 is not one either. The
+  one exception: when the home page and three or more other pages all answer 410, it is named as a possible fault, in
+  the line and in the repair card. `wekeepyouspry.com` and `virtualagency-os.com` are reported and never acted on.
+- **A line never says steady views were lost when they were not** (`searchWatch/shape.mjs`). A fall opened within three
+  days of the first day replayed "was already falling when our records start", with no starting number. A site Google
+  had shown for under six weeks is a "new site"; fewer than 21 days with views says how few; a "before" figure that was
+  a short rise (three times the usual day or more, for under three weeks) says what was usual. Those lines give the day
+  the fall really began, not the day it was seen. The fall rule itself does not change.
 - **One step back**: `POST /api/search-watch/publishing` `{ "domain", "action": "undo", "date" }`, or the two edits
   written in that site's config.
 

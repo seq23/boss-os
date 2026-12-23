@@ -75,7 +75,7 @@ function withoutLeadIns(prose) {
 /**
  * A d2 fail must point at the passage it means: the reader copies its first sentence and code finds
  * it. "prose" = it is there outside every list and table (the fail stands); "formatted" = it is only
- * inside one (the page already does what d2 asks); "unproven" = no usable quote, so nothing is known.
+ * inside one, or is the lead-in to one (not checked); "unproven" = no usable quote (not checked).
  */
 export function quoteVerdict(html, quote) {
   const q = squash(quote ?? "");
@@ -125,9 +125,9 @@ export async function qualitySample({ site, pages, checklist, read }) {
     if (!checks) { pending.push(page.url); continue; }
     const d2 = checks.find((c) => c.id === "d2" && c.status === "fail");
     const found = d2 ? quoteVerdict(page.html, d2.quote) : null;
-    // Code only checks where the quoted words sit; what they mean is the reader's call.
-    if (found === "formatted") d2.status = "pass";
-    if (found === "unproven") d2.status = "unproven";
+    // Code only checks where the quoted words sit; what they mean is the reader's call. A tag around
+    // them (a FAQ answer, a card, a layout table) proves nothing, so a fail is never turned into a pass.
+    if (found && found !== "prose") d2.status = "unproven";
     sampled.push({ url: page.url, body: comparableBody(page.html), checks });
   }
   const scored = sampled.map(({ url, body, checks }) => {
