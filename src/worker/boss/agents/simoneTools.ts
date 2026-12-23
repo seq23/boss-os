@@ -76,6 +76,19 @@ export const SIMONE_RECORD_READS = {
   }),
 } as const;
 
+/**
+ * WHAT A SPOKEN ASK MAY LEAD TO (22 Dec 2026). A phone on a desk, a car speaker or a copied Siri key can say anything,
+ * so a `voice` task gets this list and nothing else: read business records and her calendar, note an ask or a reminder,
+ * and leave a draft for her tap. A tool added later is refused until it is named here. Sending, inviting, the calendar,
+ * brains, duties, code, the web, her mail and Drive, closing an ask and handing work on are all off the list.
+ */
+export const VOICE_TOOLS: ReadonlySet<string> = new Set([
+  ...Object.keys(SIMONE_RECORD_READS), "operations", "team_task", "calendar_free_busy", "calendar_busy", "calendar_agenda",
+  "read_brain", "log_ask", "set_reminder", "list_open_asks", "draft_for_her",
+]);
+/** Kept on what a spoken ask records, so a mis-heard name or number is never read later as confirmed. */
+const BY_VOICE = "(Said by voice, not yet confirmed.)";
+
 const OFFSET_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?(?:Z|[+-]\d{2}:\d{2})$/;
 const SIMONE_LIVE_RUN = `tasks.id = ? AND employee_id = ? AND status = 'running'
   AND attempts = ? AND CASE WHEN json_valid(input) THEN json_extract(input, '$.agent') END = 'simone'
@@ -178,6 +191,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
       AND json_extract(input, '$.simone_tool_steps') >= ?`).bind(...lease, SIMONE_TOOL_STEPS).first();
     return { ok: false, code: exhausted ? "SIMONE_STEP_CAP" : "STALE_SIMONE_RUN" } as const;
   }
+  const spoken = (JSON.parse(active.input) as SimoneMessage).source === "voice";
+  if (spoken && !VOICE_TOOLS.has(request.tool)) return { ok: false, code: "VOICE_ASK_CANNOT_DO_THIS" } as const;
   switch (request.tool) {
     case "github":
     case "browse":
@@ -1083,7 +1098,7 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (!args) return { ok: false, code: "ASK_SUBJECT_REQUIRED" } as const;
     const res = await logAsk(env.DB, {
       subject: String(args.subject ?? ""),
-      summary: String(args.summary ?? ""),
+      summary: spoken ? `${BY_VOICE} ${String(args.summary ?? "")}`.trim() : String(args.summary ?? ""),
       next_chase_at: args.next_chase_at,
       kind: "ask",
     }, now);
@@ -1095,7 +1110,8 @@ export async function simoneTool(env: Env, request: { id: string; lease: number;
     if (!args) return { ok: false, code: "REMIND_TIME_REQUIRED" } as const;
     const res = await setReminder(env.DB, {
       subject: String(args.subject ?? ""),
-      summary: typeof args.summary === "string" ? args.summary : undefined,
+      summary: spoken ? `${BY_VOICE} ${typeof args.summary === "string" ? args.summary : ""}`.trim()
+        : typeof args.summary === "string" ? args.summary : undefined,
       remind_at: args.remind_at,
     }, now);
     if (!res.ok) return res;
