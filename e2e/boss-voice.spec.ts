@@ -142,6 +142,9 @@ test("the Siri key, a TEST ask by voice, Speak and Read aloud", async ({ page, r
   await shoot(page, noted, "tell-simone-noted", (f) => info.outputPath(f));
   await noted.getByRole("button", { name: "Confirm" }).click();
   await expect(noted.getByRole("alert")).toContainText("Could not save that");
+  // The tap cut off above is the one console error this journey expects; anything else still fails it.
+  await expect.poll(() => errors).toEqual(["Failed to load resource: net::ERR_FAILED"]);
+  errors.length = 0;
   await shoot(page, noted, "tell-simone-noted-failed", (f) => info.outputPath(f));
   await noted.getByRole("button", { name: "Confirm" }).click();
   await expect(box.getByRole("status").filter({ hasText: "Confirmed. Simone follows up on it" })).toBeVisible();
