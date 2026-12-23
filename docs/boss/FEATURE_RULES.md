@@ -673,6 +673,9 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
      feeds) and by her Mac (`scripts/ops/switch-report.mjs`: its loaded jobs and the Cloudflare timers).
      **On** = one way of starting it was seen open; **Off** = every way was seen closed; anything unread or
      old is **Not checked**, never Off.
+   - A Buffer account the page cannot check (no key on the server, no answer, or not read lately) is listed
+     as **Not checked** with its queues, never Off and never left out. The page says how many listed
+     accounts were checked, and that posts from an account with no key here do not show.
    - A note that says off (a `paused` sentence, the business map, a switched-off duty, the Mac's paused
      list) is a reason beside the state, never the state: a job that is on anyway is listed first as
      "On, but you said off".

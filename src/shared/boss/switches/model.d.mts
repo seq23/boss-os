@@ -26,6 +26,8 @@ export type SwitchView = {
   items: SwitchItem[];
   unlisted: { id: string; name: string; repo: string; state: SwitchState; friends: boolean }[];
   unlisted_complete: boolean;
+  /** Buffer accounts the reader knows, and how many answered lately. */
+  buffer: { listed: number; checked: number };
 };
 export type SwitchRead = { v: any; at: number };
 export const STALE_MS: number;
@@ -42,5 +44,6 @@ export function viewFor(input: {
   friends: Set<string>;
   map: any;
   held: (rowId: string) => boolean;
+  accounts?: readonly { env: string; label: string; business: string; owner: SwitchOwner }[];
   now: number;
 }): SwitchView;

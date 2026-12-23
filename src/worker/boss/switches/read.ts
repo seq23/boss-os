@@ -28,16 +28,16 @@ const EVERY_MS = 55 * 60_000;
 const MAX_FILES_PER_RUN = 120;
 const DAY_MS = 86_400_000;
 
-/** Every Buffer account key, the business it posts for, and whether its queue is hers to switch. */
+/** Every Buffer account this page knows: its key, its name, the business it posts for and whose it is. */
 export const BUFFER_ACCOUNTS = Object.freeze([
-  { env: "BUFFER_ACCESS_TOKEN", business: "porch-and-party", owner: "yours" },
-  { env: "BUFFER_APPROVALPREP_ACCESS_TOKEN", business: "approvalprep", owner: "yours" },
-  { env: "BUFFER_BRANDS_ACCESS_TOKEN", business: "spry", owner: "yours" },
-  { env: "BUFFER_PEACEBESTILL_ACCESS_TOKEN", business: "peace-be-still", owner: "yours" },
-  { env: "BUFFER_API_KEY_CAMILLE_ROSE", business: "Creator studios", owner: "friends" },
-  { env: "BUFFER_API_KEY_MARCUS_VALE", business: "Creator studios", owner: "friends" },
-  { env: "BUFFER_API_KEY_MAYA_REYES", business: "Creator studios", owner: "friends" },
-  { env: "BUFFER_API_KEY_NIA_BROOKS", business: "Creator studios", owner: "friends" },
+  { env: "BUFFER_ACCESS_TOKEN", label: "Porch & Party", business: "porch-and-party", owner: "yours" },
+  { env: "BUFFER_APPROVALPREP_ACCESS_TOKEN", label: "ApprovalPrep", business: "approvalprep", owner: "yours" },
+  { env: "BUFFER_BRANDS_ACCESS_TOKEN", label: "Spry brands", business: "spry", owner: "yours" },
+  { env: "BUFFER_PEACEBESTILL_ACCESS_TOKEN", label: "Peace Be Still", business: "peace-be-still", owner: "yours" },
+  { env: "BUFFER_API_KEY_CAMILLE_ROSE", label: "Camille Rose", business: "Creator studios", owner: "friends" },
+  { env: "BUFFER_API_KEY_MARCUS_VALE", label: "Marcus Vale", business: "Creator studios", owner: "friends" },
+  { env: "BUFFER_API_KEY_MAYA_REYES", label: "Maya Reyes", business: "Creator studios", owner: "friends" },
+  { env: "BUFFER_API_KEY_NIA_BROOKS", label: "Nia Brooks", business: "Creator studios", owner: "friends" },
 ] as const);
 
 const errorWords = (err: unknown) => String(err instanceof Error ? err.message : err).slice(0, 160);
@@ -173,11 +173,18 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
 
 async function readBuffer(env: Env, db: D1Database, s: Store, fetchImpl: Fetch): Promise<string | null> {
   const failed: string[] = [];
-  const missing: string[] = [];
+  let missing = 0;
   const stored = await s.keys("buffer:");
+  // How each account's own read went: the page shows Not checked for one that did not answer, never an empty queue.
+  const account_read = (env_name: string, why: "ok" | "no_key" | "failed") => s.put(`bufacct:${env_name}`, { why });
   for (const account of BUFFER_ACCOUNTS) {
     const token = (env as unknown as Record<string, string | undefined>)[account.env];
-    if (!token) { missing.push(account.env); continue; }
+    if (!token) {
+      missing++;
+      failed.push(`${account.label} (no key)`);
+      await account_read(account.env, "no_key").run();
+      continue;
+    }
     const ask = async (query: string, variables?: unknown) => {
       const res = await fetchImpl(BUFFER, {
         method: "POST",
@@ -228,13 +235,13 @@ async function readBuffer(env: Env, db: D1Database, s: Store, fetchImpl: Fetch):
       }
       const writes = channels.map(({ key, ...v }) => s.put(key as string, v));
       for (const old of stored) if (old.v.from === account.env && !ids.has(old.key)) writes.push(s.drop(old.key));
-      if (writes.length) await db.batch(writes);
+      await db.batch([...writes, account_read(account.env, "ok")]);
     } catch (err) {
-      failed.push(`${account.env} (${errorWords(err)})`);
+      failed.push(`${account.label} (${errorWords(err)})`);
+      await account_read(account.env, "failed").run();
     }
   }
-  if (missing.length === BUFFER_ACCOUNTS.length) return "The Buffer keys are not on the server yet.";
-  if (missing.length) failed.push(`no key for ${missing.join(", ")}`);
+  if (missing === BUFFER_ACCOUNTS.length) return "The Buffer keys are not on the server yet.";
   return failed.length ? `Could not read ${failed.join("; ")}.` : null;
 }
 

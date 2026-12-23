@@ -159,12 +159,34 @@ function jobItem(row, ctx) {
   };
 }
 
+/** Why each Buffer account could not be checked, in her words. An account that answered is left out. */
+function uncheckedAccounts(ctx) {
+  const out = new Map();
+  for (const a of ctx.accounts) {
+    const r = ctx.reads.get(`bufacct:${a.env}`);
+    if (!r) out.set(a.env, "this account has not been read yet");
+    else if (r.v?.why === "no_key") out.set(a.env, "this page has no key for this account");
+    else if (r.v?.why !== "ok") out.set(a.env, "Buffer did not answer for this account");
+    else if (ctx.now - r.at > STALE_MS) out.set(a.env, "this account has not been read lately");
+  }
+  return out;
+}
+
 /** Buffer queues and pin feeds: they post on their own, whatever the job that filled them is doing. */
 function feedItems(ctx) {
   const out = [];
+  const unchecked = uncheckedAccounts(ctx);
+  for (const a of ctx.accounts) {
+    if (!unchecked.has(a.env)) continue;
+    out.push({
+      id: `bufacct:${a.env}`, name: `Buffer account: ${a.label}`, what: `Could not check: ${unchecked.get(a.env)}.`, group: "social",
+      business: findEntry(a.business, ctx.map)?.label || a.business, owner: a.owner, state: "unknown", reasons: [], said_off: false, when: "",
+    });
+  }
   for (const [key, r] of ctx.reads) {
-    const fresh = ctx.now - r.at <= STALE_MS;
     const v = r.v ?? {};
+    // A queue is only as good as its account's last read: a lost key never leaves yesterday's OFF standing.
+    const fresh = ctx.now - r.at <= STALE_MS && !(key.startsWith("buffer:") && unchecked.has(v.from));
     let seen = null;
     let name = null;
     let detail = null;
@@ -206,10 +228,11 @@ const PLACES = Object.freeze([
 
 /**
  * The whole page. `manifest` is the Schedule list, `reads` a Map of key -> { v, at }, `duties` a Map of
- * duty id -> { suspended }, `friends` a Set of friends' repo names, `map` the business map.
+ * duty id -> { suspended }, `friends` a Set of friends' repo names, `map` the business map,
+ * `accounts` the Buffer accounts the reader knows.
  */
-export function viewFor({ manifest, reads, duties, friends, map, held, now }) {
-  const ctx = { reads, duties, friends, map, held, now };
+export function viewFor({ manifest, reads, duties, friends, map, held, accounts = [], now }) {
+  const ctx = { reads, duties, friends, map, held, accounts, now };
   const all = [...manifest.rows.map((r) => jobItem(r, ctx)), ...feedItems(ctx)];
   const yours = all.filter((i) => i.owner === "yours");
   const unlisted = [];
@@ -226,6 +249,7 @@ export function viewFor({ manifest, reads, duties, friends, map, held, now }) {
     now,
     places,
     totals: tally(yours),
+    buffer: { listed: accounts.length, checked: accounts.length - uncheckedAccounts(ctx).size },
     said_off: yours.filter((i) => i.state === "on" && i.said_off).map((i) => i.id),
     groups: GROUPS.map((g) => ({ ...g, ...tally(yours.filter((i) => i.group === g.key)) })),
     items: all,

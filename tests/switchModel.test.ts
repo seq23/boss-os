@@ -29,6 +29,18 @@ function view(rows: unknown[], reads: Record<string, { v: unknown; at: number }>
 describe("what the page claims", () => {
   const two = row("two", { trigger: { repo: "repo", file: ".github/workflows/a.yml", launchd: ["com.seq.two"] } });
 
+  const shop = [{ env: "A", label: "Shop", business: "spry", owner: "yours" }];
+  const queue = { from: "A", service: "instagram", name: "shop", scheduled: 3, drafts: 0, owner: "yours", business: "spry" };
+
+  it("a Buffer account never read, or not read lately, is not checked, and neither are its queues", () => {
+    const never = view([], {}, { accounts: shop });
+    expect(never.items[0]).toMatchObject({ id: "bufacct:A", state: "unknown", what: "Could not check: this account has not been read yet." });
+    expect(never.buffer).toEqual({ listed: 1, checked: 0 });
+    const old = view([], { "bufacct:A": { v: { why: "ok" }, at: NOW - 5 * 3600_000 }, "buffer:c": fresh(queue) }, { accounts: shop });
+    expect(old.items.find((i: any) => i.id === "buffer:c")).toMatchObject({ state: "unknown", was: "on" });
+    expect(old.items.find((i: any) => i.id === "bufacct:A").what).toBe("Could not check: this account has not been read lately.");
+  });
+
   it("is off only when every way of starting it was seen closed", () => {
     const off = { "gh:repo/.github/workflows/a.yml": fresh({ state: "disabled_manually" }) };
     expect(view([two], off).items[0].state).toBe("unknown");

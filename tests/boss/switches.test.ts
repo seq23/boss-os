@@ -170,6 +170,35 @@ describe("the hourly read", () => {
     expect(await stored("buffer:chan")).toBeDefined();
   });
 
+  const oneKey = () => ({ ...env, BUFFER_ACCESS_TOKEN: "k", GITHUB_SEQ23_PAT: "gh-test" }) as any;
+
+  it("an account with no key on the server says it could not check, never off and never nothing", async () => {
+    await readSwitches({ ...env, GITHUB_SEQ23_PAT: "gh-test" } as any, Date.now(), fakeFetch().impl);
+    const view = await switchView(env as any);
+    expect(view.buffer).toEqual({ listed: BUFFER_ACCOUNTS.length, checked: 0 });
+    for (const a of BUFFER_ACCOUNTS) {
+      expect(await itemFor(`bufacct:${a.env}`)).toMatchObject({ state: "unknown", name: `Buffer account: ${a.label}`, what: "Could not check: this page has no key for this account." });
+    }
+    expect(view.places.find((p) => p.label === "Buffer")?.error).toBe("The Buffer keys are not on the server yet.");
+  });
+
+  it("a key taken away turns that account's queue Not checked at once, with what was last seen", async () => {
+    const now = Date.now();
+    await readSwitches(oneKey(), now - 3_600_000, fakeFetch().impl);
+    expect(await itemFor("buffer:chan")).toMatchObject({ state: "on" });
+    expect((await switchView(env as any)).buffer).toEqual({ listed: BUFFER_ACCOUNTS.length, checked: 1 });
+    await readSwitches({ ...oneKey(), BUFFER_ACCESS_TOKEN: undefined }, now, fakeFetch().impl);
+    expect(await itemFor("buffer:chan")).toMatchObject({ state: "unknown", was: "on" });
+  });
+
+  it("an account Buffer refuses is named by its account, never by the name of its key", async () => {
+    const refused = () => new Response("{}", { status: 401 });
+    const out = await readSwitches(withKeys(), Date.now(), fakeFetch({ buffer: refused }).impl);
+    expect(out.errors.buffer).toContain("Maya Reyes (Buffer answered 401)");
+    expect(out.errors.buffer).not.toContain("BUFFER_");
+    expect(await itemFor("bufacct:BUFFER_API_KEY_MAYA_REYES")).toMatchObject({ state: "unknown", what: "Could not check: Buffer did not answer for this account." });
+  });
+
   it("writes no queue from a half answer", async () => {
     const half = (query: string) => (query.includes("posts(") ? new Response(JSON.stringify({ data: { posts: { edges: [], pageInfo: { hasNextPage: false, endCursor: null } } }, errors: [{ message: "limit" }] })) : null);
     const out = await readSwitches(withKeys(), Date.now(), fakeFetch({ buffer: half }).impl);

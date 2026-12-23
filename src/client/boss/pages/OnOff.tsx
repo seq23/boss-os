@@ -115,9 +115,14 @@ export function OnOffView({ view }: { view: SwitchView }) {
       <p className="brain-hint" data-testid="onoff-counts">{countWords(view.totals)} · {view.totals.total} of your jobs</p>
       <p className="brain-hint" data-testid="onoff-checked">
         {unread.length
-          ? `Could not read: ${unread.map((p) => p.label).join(", ")}. What comes from there says Not checked once its last read is too old.`
+          ? `Could not read: ${unread.map((p) => p.label).join(", ")}. What comes from there may say Not checked.`
           : `Checked ${clockWords(lastRead, now)} Central.`}
       </p>
+      {view.buffer.listed ? (
+        <p className="brain-hint" data-testid="onoff-buffer">
+          {`Buffer: ${view.buffer.checked} of ${view.buffer.listed} listed accounts checked. Only an account with a key here is covered, so posts from any other account do not show on this page.`}
+        </p>
+      ) : null}
       {saidOff.length ? (
         <section className="brain-expander onoff-alert" data-testid="onoff-said-off" aria-label="On, but you said off">
           <h3 className="onoff-title">On, but you said off</h3>

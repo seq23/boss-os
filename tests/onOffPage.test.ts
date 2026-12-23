@@ -24,6 +24,19 @@ const html = (v: SwitchView) => renderToStaticMarkup(createElement(OnOffView, { 
 const text = (v: SwitchView) => html(v).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 describe("the page claims only what was read", () => {
+  it("an account with no key keeps Social posts from reading OFF, and the page says what it does not cover", () => {
+    const quiet = { from: "A", service: "instagram", name: "shop", scheduled: 0, drafts: 0, owner: "yours", business: "spry" };
+    const account = (env: string, label: string) => ({ env, label, business: "spry", owner: "yours" as const });
+    const t = text(viewFor({
+      manifest: { rows: [] } as any, duties: new Map(), friends: new Set(), map: { entries: [] } as any, held: () => false, now: NOW,
+      reads: new Map([["bufacct:A", fresh({ why: "ok" })], ["bufacct:B", fresh({ why: "no_key" })], ["buffer:c", fresh(quiet)]]),
+      accounts: [account("A", "Shop"), account("B", "Second")],
+    }));
+    expect(t).toContain("Social posts: NOT CHECKED.");
+    expect(t).toContain("Buffer: 1 of 2 listed accounts checked. Only an account with a key here is covered, so posts from any other account do not show on this page.");
+    expect(t).toContain("Buffer account: Second");
+  });
+
   it("an unread job is NOT CHECKED, never OFF, and the page does not say nothing is on", () => {
     const t = text(view([row("unread", { kind: "social" })], {}));
     expect(t).toContain("Social posts: NOT CHECKED.");
