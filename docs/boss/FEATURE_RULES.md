@@ -44,6 +44,11 @@ Five rules govern it. Each is enforced in code and pinned by tests in `tests/bos
    a failed call or an answer that breaks the shape holds that reply alone (`unavailable`). A held reply's address gets
    nothing until the next tick reads it, so an unsubscribe is honoured on the first tick that reads it.
 
+**The screen names every hold** (23 Dec 2026). Team → Outreach shows a business as held, and by which
+switch (the business map, the sender pause or the Scorecard: `screenHold`, `outreach/brakes.ts`), even
+while the kill switch reads off; with every business held it says nothing sends. Pinned by
+`tests/boss/outreachHeld.test.ts`.
+
 ## Agents never spend money
 
 Owner, 22 Oct 2026: **"AGENTS NEVER SPEND MONEY."** No Boss OS employee, on any lane, cloud rung or Mac
@@ -284,7 +289,11 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    items, each pinned by a check test: b10 every title names its own site, never a sibling's; e9
    Clarity loads only where a visitor fills a form or buys; h6 a cached build is keyed on every
    tracked file except the workflows; j10 junk lead domains are blocked through the site setting
-   `BLOCKED_LEAD_DOMAINS`, never written into public code.
+   `BLOCKED_LEAD_DOMAINS`, never written into public code. j10 knows a lead endpoint by what it does,
+   not by its file name (23 Dec 2026): a public server file that reads a submitted form or JSON body
+   and takes an email from it. Mailto helpers, quotations, admin routes, signed webhooks and comments
+   are not endpoints; a server file that was not read leaves the item unchecked, never passed. In b10 a
+   subdomain goes by its whole host or its declared name, never its first word alone.
 2. **The grid repos** are `src/shared/boss/searchReadiness/sites.json`: category (side business,
    client, own business), kind, and a coverage entry for every site. Hyperlocal sites list the towns
    inside their radius, the neighborhoods, the local anchors and the service × town pages; the
@@ -292,13 +301,16 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    (reverses the 25 Oct exclusion; its pages lead to Time-2-Read's free week); nothing West Peek,
    nothing of Shirley Brown's senior housing work.
 3. **Weekly, Monday 05:40** (`com.seq.boss-sites-audit`, `npm run sites:audit -- --morning`; by hand
-   `npm run sites:audit`). Spends nothing: plain GETs, Search Console read-only, free PageSpeed, `gh` reads.
+   `npm run sites:audit`). Spends nothing: plain GETs, Search Console read-only, free PageSpeed (signed in as the
+   Search Console service account; a refused login or used-up quota is not checked, never a pass), `gh` reads.
    Results go into the Monday morning email as "The grid repos" section, told once.
 4. **Every failure is a fix brief** in `~/.boss-os/search-readiness/fix-queue.json`
    (`npm run sites:fix-queue`), which Danielle's repair run reads (prompt section 1b) and fixes like an
    Ahrefs finding. Client sites on the grid are fixed too, except a report-only client repo
    (repoPolicy `NO_AUTO_FIX`), whose briefs are recorded as `client_repo`. The Spry Labs download page is PROTECTED: fixed
-   only on its own, single-page, Gumroad buy link checked before and after, never cosmetic or bulk.
+   only on its own, single-page, Gumroad buy link checked before and after, never cosmetic or bulk. Its
+   pinned hash lives in the site's repo (`pin_file`), so a deliberate change moves the pin in the same
+   change and that repo's test fails on any other; an unread pin is reported, never passed (23 Dec 2026).
 5. **The run measures with main's definition, never a stale checkout's** (26 Oct 2026). The audit
    runs from her own checkout, which nothing updates: it sat at #147 while main held the corrected
    `aplayermode.com` → `sprylabs-hpc-site` mapping, so the run measured the apex against the Expo app
@@ -337,7 +349,10 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    the site and its `one_action`, and a workflow that `uses:` the engine). The running stages read the
    site's newest `search-loop-week` artifact (`src/shared/boss/searchLoop/week.mjs`, fetched by
    `scripts/ops/lib/search-loop-week.mjs`); a site with none fails each by name, an unread one is not
-   checked. The Wednesday Spry Labs email carries one "Search loop" line per Spry Labs site of hers.
+   checked. A config set to mode "off" that records why (`mode_reason`, `_mode_why` or `mode_note`) is
+   off on purpose: f2 says so with that reason and does not fail; off with no recorded reason fails
+   (23 Dec 2026). A known limit is shown with the day it is measured again. The Wednesday Spry Labs
+   email carries one "Search loop" line per Spry Labs site of hers.
    **Repo categories decide where a site shows** (`siteSection`; the one list is the personal brain's
    "## Repo categories", read on the Mac from ~/Brains/personal.md by `scripts/ops/lib/repo-categories.mjs`;
    owner, 1 Nov 2026): her sites in "Where every site stands" and her email; Friends & clients in a
@@ -350,7 +365,11 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    impressions / 10 clicks) or, for a site of 200+ sitemap pages, under one impression per ten pages;
    an unreadable source is "not read: <reason>", never 0; (b) samples five live content pages a week
    per site against b3, b4, b5, c4, c6, d1-d4 and a template-filler test (`page-quality-sample.mjs`),
-   notes only, one red line when most of the sample fails; (c) queues pages 90+ days old with zero
+   notes only, one red line when most of the sample fails. d2 (steps, tables, lists; 23 Dec 2026)
+   fails only on a passage of running prose whose first sentence the reader quotes: code finds the
+   quote outside every list and table. A quote found only inside one (or on the one line leading into
+   one), or not found at all, is "not checked": code never turns the reader's fail into a pass, since a
+   FAQ answer, card or layout table can hold prose; (c) queues pages 90+ days old with zero
    impressions in 90 days as fold-into-hub briefs (`consolidation-queue.mjs`, f4), never a deletion.
    Red lines head "The grid repos" section and the checklist page; their briefs are `disposition:
    "weekly"`, worked once in the repair run's first round (`--plan` ONCE lines), never counted as
@@ -392,6 +411,15 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    every read (`currentBriefs`). A site whose home page redirects to another site is audited on its
    own host (`auditHost`), and its social card (b6) is read from a page of that host, never the
    other site's home page (`socialCardPage`, 7 Nov 2026).
+   **Only a problem on a site counts as one (23 Dec 2026, `verdicts.mjs`).** Separate from it: our own
+   data **late** (it ran before and is now overdue; never ran, failed, never uploaded and unreadable
+   are problems), **not checked**, and **paused**, which needs a dated ruling: the business map says
+   paused or off, or the site's sites.json row carries `search_off` with the date and her words (that
+   holds the site whatever the map says). `new_pages_paused` pauses the two checks that measure new
+   pages only when nothing new is expected: the engine is off, or its page cap held every new page back.
+   A stopped, unknown or unreported engine still fails. A new page that goes out after the pause (read
+   from the engine's page list in the site's repo) fails f2; an unreadable list is "not checked". A
+   paused check pauses collecting and publishing; a page that is broken or down still fails.
 11. **What it covers (owner, 7 Nov 2026, personal brain "Names and groups"; 10 Nov 2026).** Friends'
    sites + all of the Divine 9 (her paid businesses, owner 28 Nov 2026: 5 apps, Time-2-Read with heygetonmylevel free, Industry Guides, the YouTube channels as one, We Keep You Spry; key `divine_9`) + the support systems; there is no selling group (Porch & Party is a
    friends & clients site, 10 Nov 2026). This set IS "the grid": `src/shared/boss/grid.mjs` derives
@@ -403,6 +431,20 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    (no row carries it today: spryexecutiveos.com, the first, was dropped from Search Readiness entirely
    on 7 Nov 2026 and sits under `dropped` in sites.json). Whisper Almanac is a named gap until its
    site exists. Pinned by `tests/searchReadinessGroups.test.ts`.
+12. **Timing and named exceptions (23 Dec 2026).** h5 judges how long a site's pull-request checks
+   run: the five newest pushes whose checks finished, each timed by its slowest run. The wait for a
+   free machine is reported beside it, never counted, and an unread run is unknown. j9 never calls a
+   page missing when the page or a sitemap did not answer.
+   Two exceptions live in sites.json, each held to exact addresses: `accepted_links` (g3: links the
+   owner keeps on one page, to one domain, up to a count; every repair brief of the site carries them,
+   so no repair removes them; nofollow on them is allowed) and `coverage.folded` (j9: an address folded into another page by a redirect
+   passes only while the redirect lands, live and listed, on the page named). Pinned by
+   `tests/searchReadinessPrTiming.test.ts` and `tests/searchReadinessExceptions.test.ts`.
+
+**Links between our own sites (owner, 23 Dec 2026, replaces the 11 Oct followed-links ruling for g1).**
+A link from one grid site to another grid domain may carry nofollow, and no repair ever strips it,
+removes the link or makes it followed. g1 fails such a link only when it says sponsored or ugc.
+Pinned by `tests/searchReadinessOwnLinks.test.ts`.
 
 ## Search watch: a site that loses its Google views
 
@@ -630,6 +672,9 @@ a brain cannot be read. Pinned by `tests/businessMap.test.ts`.
 before anything opens), `scorecard` (not judged or emailed) and `decide` (approval kinds kept out of Decide, still in
 the Inbox); a roster business that is not live keeps its read-only daily loop but sends no morning line. Setting the
 entry back to `live` resumes all of it. Pinned by `tests/kdpPaused.test.ts`.
+Search Readiness also reads the map, without a `jobs` entry: an entry that is `paused` or `off`, with a dated ruling
+and before its `until` day, has its site's recurring search checks shown as paused (Search Readiness 10). `parked`
+does not: parked stops growth and outreach, never search (her ruling 11 Dec 2026).
 
 ## The Schedule: every scheduled job, every system
 
@@ -646,6 +691,11 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    zone, so an unpinned plist shows up an hour early) and the crons on every non-client repo's default
    branch. A line of the week whose jobs are still moving in another repo is `pending` and printed as
    WAITING, never passed silently.
+   The GitHub half also runs every morning on GitHub (`npm run schedule:check -- --github`,
+   `.github/workflows/job-schedule-check.yml`, 04:20 Central, 23 Dec 2026: the full check only ran inside
+   a paused Mac job, and the page drifted): each repo's crons and switched-on or off state. A repo or a
+   list GitHub will not give is "could not check", never on or off; the live duties, her Mac's launchd
+   jobs and a private repo are printed as NOT CHECKED. A repo in no category is named and not read.
 3. **Every Mac time is Central.** The installer writes Central hours and `lint_plist` moves them to the
    Mac's zone (`scripts/ops/plist-central.mjs`); ~/bin and how-we-know install through the same file.
    **The Mac's day** (her ruling 21 Nov 2026, every day): heavy work 22:00-06:55, the Mac OFF 07:00-10:00,
@@ -889,3 +939,16 @@ Approved 22 Dec 2026 as part of the security fixes. Code: `src/shared/boss/simon
 7. The daily run is never given the Antigravity lane, which keeps a web tool. With no other lane it ends as `MAIL_NOT_READ`.
 8. A sender, subject or task title reaches her as a placeholder (`[[mail:id]]`, `[[task:id]]`) that code fills only while delivering to her: her reminder and check-in mail, her task notices, the Updates list and her Tell Simone page. Stored rows and anything the run reads keep the placeholder. The send tool refuses a mail that holds one, whoever it is to. If the mail gate would hold a mail because of a name, or would have to repair it for one, the Mac sends the plain copy ("an email you have open") in the same run: no hold and no repair job come from those words. A name is plain text: web and mail addresses in it are broken up so they are not links, and square brackets are written as round ones. A mail keeps its own subject line free of names (they are added as a line in the body); the sender is given by display name, and as "someone" when there is none, never by address.
 9. Runs she starts herself are unchanged, except that an event or invite named from a mail she forwarded is marked so the daily run does not read its title.
+
+## Simone: was the work really done
+
+Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.
+
+1. Exit 0 and an output floor of 0 never count as fine. A run says what was owed (`OWED <n> <metric>`, or `OWED unknown <metric>` when the count could not be read) and what it did (`OUTPUT <n> <metric>`). Work held for later prints `WAITING until <ISO time> for <what restarts it>`; past that time it is stopped.
+2. A job that does not report owed and done is unproven, and is counted on her list until it does. A job the Worker counts itself reports.
+3. Each thing not working is one line with one owner: Kendra for jobs, Danielle for sites and repos. It is not sent again while it stays open. A job that reports its work leaves only when a later run proves it; one that stopped and then runs without saying what was owed reads COULDN'T CHECK or NOT PROVEN FIXED. A job that has never reported work owed cannot prove it: a good run since it was listed closes its line as ran again, work owed not counted, never as fixed, and it stays counted as unproven. A line that closes cancels the repair it queued if nobody had started it.
+4. Out of AI plan room is a wait, not a fault, as on Kendra's What's broken, and asks for no repair. Once the job has had no good run for longer than its slots allow, the line reads STILL WAITING, with the date of the first miss.
+5. From the next working day's check (Central dates) a line is on her Today screen, with what, the proof and who has it.
+6. A job she paused, retired or switched off is never nagged about.
+7. Kendra's tick goes red when Simone's daily run has stored no report by 11:00 Central. It does not depend on Simone.
+

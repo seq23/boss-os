@@ -51,17 +51,18 @@ describe("the daily check reads Toni's counts", () => {
 
   it("fewer handled than listed is missing", async () => {
     const { risk } = await check({ "risk-watch": { counts: { "2026-11-26": { source: 12, handled: 9, unread: [] } } } });
-    expect(risk).toMatchObject({ state: "missing", evidence: "2026-11-26: handled 9 of 12 source items." });
+    expect(risk).toMatchObject({ state: "missing", evidence: "2026-11-26: handled 9 of 12 source items.", work: { owed: 12, done: 9 } });
   });
 
   it("zero listed with both mailboxes read is a reading: nothing to handle", async () => {
     const { risk } = await check({ "risk-watch": { counts: { "2026-11-26": { source: 0, handled: 0, unread: [] } } } });
-    expect(risk.state).toBe("nothing_due");
+    expect(risk).toMatchObject({ state: "nothing_due", work: { owed: 0, done: 0 } });
   });
 
   it("an unread mailbox (free reader down, allowance spent) is unknown, never verified", async () => {
     const { risk } = await check({ "risk-watch": { counts: { "2026-11-26": { source: 5, handled: 5, unread: ["personal"] } } } });
-    expect(risk.state).toBe("unknown");
+    expect(risk).toMatchObject({ state: "unknown" });
+    expect(risk).not.toHaveProperty("work");
   });
 
   it("no state file, or no run that day, is unknown", async () => {
@@ -83,5 +84,13 @@ describe("a log's date proves only the day it names (21 Dec 2026)", () => {
   it("written that day is a run; written only since is no proof, never verified", () => {
     expect(read(["2026-12-20"])).toMatchObject({ state: "verified" });
     expect(read(["2026-12-21"])).toMatchObject({ state: "no_proof" });
+  });
+
+  it("a job with no count says when it did run, so Simone can tell that from no record at all", () => {
+    const uncounted = { rows: plumbing.rows, workerJobs: { sync: { owner: "Kendra", kind: "reads-meaning", source: { count: "unavailable" }, handled: { count: "unavailable" } } } };
+    const at = (wrote: string[]) => (workerChecks(uncounted as any, { duties: [], workerEvidence: { day: "2026-12-20", runs: {}, workflows: {}, worker: {} } } as any,
+      { disabled: new Set(), activity: { "com.seq.sync": new Set(wrote) } } as any) as any[])[0];
+    expect(at(["2026-12-20"])).toMatchObject({ state: "no_proof", ran: true });
+    expect(at([]).ran).toBeUndefined();
   });
 });

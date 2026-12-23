@@ -18,6 +18,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   canonical, chicagoOffset, cronEvents, cronProblems, displayWindow, dutyProblems, dutySlots, gatedCrons, isDeployedWrangler, activeCrons,
   installerJobs, launchdProblems, plistEvents, unloadedLabels, readSchedule, scheduleCategoryProblems, shapeProblems, weekProblems, wranglerCrons, workflowCrons, workflowEntry, workflowDispatchTypes,
+  disabledWorkflows, pausedProblems, repoCronFilesApi, repoProblems, unseenRepoProblems,
 } from "../scripts/ops/lib/schedule.mjs";
 import { composeSpryWeekly, hostAllowed, loopSection, SPRY_WEEKLY } from "../src/shared/boss/spryWeekly/compose.mjs";
 import { firedBy, jobTitle } from "../src/client/boss/pages/Schedule";
@@ -440,5 +441,73 @@ describe("schedule-check sees a launchd job that is installed and not loaded (23
     expect(unloadedLabels(m, jobs, list + "-\t0\tcom.seq.boss-ai-visibility\n", disabled)).toEqual([]);
     expect(unloadedLabels(m, jobs, null, disabled).map((u: any) => u.state)).toEqual(["unknown", "unknown", "unknown"]);
     expect(unloadedLabels(m, jobs, "", "")).toHaveLength(3);
+  });
+});
+
+describe("the check against GitHub can fail, and never calls an unread job on or off (23 Dec 2026)", () => {
+  const WF = ".github/workflows/post.yml";
+  const row = (over = {}) => ({ id: "site-post", slots: ["daily 09:00"], trigger: { repo: "site", file: WF }, ...over });
+  const b64 = (s: string) => ({ content: Buffer.from(s).toString("base64") });
+  const timed = 'on:\n  schedule:\n    - cron: "0 15 * * *"\n';
+  /** A pretend GitHub: one switched-on timed workflow, one switched-off one, one wrangler cron. */
+  const hub = (over: Record<string, unknown> = {}) => (p: string): any => {
+    const answers: Record<string, unknown> = {
+      "repos/o/site/actions/workflows?per_page=100": { workflows: [{ path: WF, state: "active" }, { path: ".github/workflows/off.yml", state: "disabled_manually" }] },
+      "repos/o/site/git/trees/HEAD?recursive=1": { tree: [WF, ".github/workflows/off.yml", "wrangler.toml", "README.md"].map((path) => ({ type: "blob", path })) },
+      [`repos/o/site/contents/${WF}`]: b64(timed),
+      "repos/o/site/contents/wrangler.toml": b64('name = "site-worker"\n[triggers]\ncrons = ["30 7 * * *"]\n'),
+      ...over,
+    };
+    if (!(p in answers) || answers[p] instanceof Error) throw answers[p] ?? new Error(`404 ${p}`);
+    return answers[p];
+  };
+
+  it("reads workflows and wrangler crons, leaving switched-off workflows out", () => {
+    const files = repoCronFilesApi("o", "site", { api: hub() });
+    expect(files.map((f: any) => f.file)).toEqual([WF, "wrangler.toml"]);
+  });
+
+  it("throws, never returns a short list, when GitHub does not give the whole truth", () => {
+    expect(() => repoCronFilesApi("o", "site", { api: hub({ "repos/o/site/actions/workflows?per_page=100": new Error("502") }) })).toThrow(/switched off/);
+    expect(() => repoCronFilesApi("o", "site", { api: hub({ "repos/o/site/git/trees/HEAD?recursive=1": { truncated: true, tree: [] } }) })).toThrow(/every file/);
+    expect(() => repoCronFilesApi("o", "site", { api: hub({ [`repos/o/site/contents/${WF}`]: {} }) })).toThrow(/no content/);
+    expect(() => repoCronFilesApi("o", "site", { api: hub({ [`repos/o/site/contents/${WF}`]: new Error("403") }) })).toThrow(/403/);
+    expect(disabledWorkflows("o", "site", { api: () => ({ message: "Not Found" }) })).toBeNull();
+  });
+
+  it("says could not check for a repo GitHub would not answer for, and counts no file", () => {
+    const m = { rows: [row()] };
+    const filesOf = () => { throw new Error("rate limited"); };
+    const silent = repoProblems(m, ["site"], { disabledOf: () => null, filesOf, offset: -6 });
+    const unread = repoProblems(m, ["site"], { disabledOf: () => new Set(), filesOf, offset: -6 });
+    // Even when the files themselves can be read, an unknown on/off list means nothing is judged or counted.
+    const half = repoProblems(m, ["site"], { disabledOf: () => null, filesOf: () => [{ file: WF, crons: ["0 15 * * *"], dispatch: [] }], offset: -6 });
+    for (const got of [silent, unread, half]) {
+      expect(got.files).toBe(0);
+      expect(got.problems).toHaveLength(1);
+      expect(got.problems[0]).toMatch(/^site: could not check/);
+    }
+  });
+
+  it("flags a paused row only when the workflow still runs, and an unpaused row that is switched off", () => {
+    const m = { rows: [row({ paused: "off for now" })] };
+    const stillTimed = [{ file: WF, crons: ["0 15 * * *"] }];
+    expect(pausedProblems(m, "site", new Set(), stillTimed)).toHaveLength(1);
+    expect(pausedProblems(m, "site", new Set(), [{ file: WF, crons: [] }])).toEqual([]);
+    expect(pausedProblems(m, "site", new Set(), [])).toEqual([]);
+    expect(pausedProblems(m, "site", new Set())).toHaveLength(1);
+    expect(pausedProblems({ rows: [row({ paused: "off", trigger: { repo: "site", file: WF, clock: "worker" } })] }, "site", new Set(), [])).toHaveLength(1);
+    expect(pausedProblems({ rows: [row()] }, "site", new Set([WF]), [])[0]).toMatch(/switched off on GitHub/);
+  });
+
+  it("notes a private repo it cannot see from GitHub, and fails a public one that is gone", async () => {
+    const m = { rows: [row(), row({ id: "gone-post", trigger: { repo: "gone", file: WF } })] };
+    const priv = await unseenRepoProblems(m, ["gone"], { onGithub: true, isPublic: async () => false });
+    expect(priv.problems).toEqual([]);
+    expect(priv.notes[0]).toMatch(/^NOT CHECKED site: /);
+    const pub = await unseenRepoProblems(m, ["gone"], { onGithub: true, isPublic: async () => true });
+    expect(pub.problems).toEqual(["site-post: repo site is not one of hers any more (archived, renamed or a client's)"]);
+    const mac = await unseenRepoProblems(m, ["gone"], { isPublic: async () => false });
+    expect(mac.problems).toHaveLength(1);
   });
 });

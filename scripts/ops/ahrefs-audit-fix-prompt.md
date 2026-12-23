@@ -132,6 +132,8 @@ the mail's. A count from an email is not evidence; a 404 your crawl hit is.
 
 ## 1b. The Search Readiness fix queue — fix these too
 
+**Links the owner keeps.** Before you remove, unlink or nofollow any link, read this site's `accepted_links` in `src/shared/boss/searchReadiness/sites.json` (a brief carries them too). The links it names are decided: never remove or unlink one, whatever item you are fixing. A rel="nofollow" on one is allowed; do not strip it. Only links past its count, or to another domain, are yours to remove.
+
 Owner, 25 Oct 2026: her Search Readiness Checklist enforces itself on every grid repo site. Every
 Monday `npm run sites:audit` checks each site and writes one brief per failure to
 **`~/.boss-os/search-readiness/fix-queue.json`** (`npm run sites:fix-queue` prints it). Read it every
@@ -149,6 +151,13 @@ built by the site's own generator (its city or area list), never hand-written on
 **A brief with `protected` set is a protected page** (the Spry Labs download page). Fix it on its
 own, in a single-page PR that touches nothing else: open its Gumroad buy link before and after and
 confirm both answer, and never fold it into a bulk or cosmetic change.
+
+**Never strip nofollow from a link between our own sites (23 Dec 2026).** A link from one grid site
+(a domain in `src/shared/boss/searchReadiness/sites.json`) to another grid domain carries
+rel="nofollow" on purpose. No item, brief or audit warning is a reason to remove it, rewrite it to a
+followed link or delete the link: not a g1 row, not an Ahrefs "nofollow outgoing links" finding, not
+a ranking or authority task. Links within one site, and links to outside sites, follow the item's own
+rules.
 
 **Weekly briefs (2 Nov 2026) carry a `kind` and a `brief` field; follow the `brief` word for word.**
 They are worked once a week, not until empty:

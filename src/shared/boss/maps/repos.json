@@ -17,6 +17,7 @@
     "friends": "Friends' businesses",
     "personal": "You and the system"
   },
+  "outside_launchd": ["com.seq.yt-comparison-youtube"],
   "outside": "Outside any repo: a login or a domain no code of yours holds.",
   "rows": [
     {
@@ -186,6 +187,13 @@
       "what": "On standby since 5 Nov 2026."
     },
     {
+      "repo": "302-studios",
+      "label": "302 Studios",
+      "category": "mine",
+      "business": "spry",
+      "what": "Creator studios for sale on my302studio.com."
+    },
+    {
       "repo": "creator-studios",
       "label": "Creator studios",
       "category": "friends",
@@ -246,7 +254,36 @@
       "label": "Top Barz voting",
       "category": "friends",
       "business": "friends",
-      "what": "voting.topbarz.com, Scooter's voting site."
+      "what": "voting.topbarz.com, Scooter's voting site.",
+      "launchd": ["xyz.topbarz.backup-songs"]
+    },
+    {
+      "repo": "topbarz-site",
+      "label": "Top Barz site",
+      "category": "friends",
+      "business": "friends",
+      "what": "Scooter's Top Barz site."
+    },
+    {
+      "repo": "taylor-made-milestones",
+      "label": "Taylor-Made Milestones",
+      "category": "friends",
+      "business": "friends",
+      "what": "A friends-and-family shop site."
+    },
+    {
+      "repo": "ket",
+      "label": "KET",
+      "category": "friends",
+      "business": "friends",
+      "what": "A micro-drama app she develops with friends; parked."
+    },
+    {
+      "repo": "device-gate",
+      "label": "Device gate",
+      "category": "system",
+      "business": "personal",
+      "what": "Checks an app's iOS build on a GitHub simulator."
     },
     {
       "repo": "cynthia-brown-dds-site",

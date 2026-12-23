@@ -19,7 +19,7 @@
  * Search Console items are recorded as NOT CHECKED, never as passing.
  *
  * WHAT IT SPENDS: nothing. Plain GETs to her own public sites, Search Console's free API as the
- * gsc-bot service account (read-only scope), PageSpeed Insights' free keyless endpoint, `gh` reads
+ * gsc-bot service account (read-only scope), PageSpeed Insights' free API (same account), `gh` reads
  * (GET only), public `git` clones and the shared free reader for page quality.
  *
  * WHAT IT WRITES (all under ~/.boss-os/search-readiness/):
@@ -33,23 +33,25 @@
  *
  * RULE 0: a run that examined zero sites, or ran zero checks, exits non-zero by name.
  */
-import { createSign } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { passingItems, auditHost, socialCardPage, currentBriefs, failureSplit, splitLine,
-  loadChecklist, loadSites, applies, runChecks, expandCoverage, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
-  metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH,
+import { applyRulings } from "../../src/shared/boss/searchReadiness/verdicts.mjs";
+import { passingItems, sitemapRead, auditHost, socialCardPage, currentBriefs, failureSplit, splitLine,
+  loadChecklist, loadSites, applies, runChecks, expandCoverage, readCoverageTarget, sitemapsUnread, coverageGaps, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
+  metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH, protectedPin, protectedFinding,
 } from "../../src/shared/boss/searchReadiness/audit.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
 import { outcomeVerdict, outcomeWindows, redLines, slipLines, weeklyBriefs, pickLastWeekDay, approvalCard } from "../../src/shared/boss/searchReadiness/search-outcomes.mjs";
 import { diagnoseDrop, windowLosses, DIAG } from "../../src/shared/boss/searchReadiness/drop-diagnosis.mjs";
 import { pickSample, qualitySample, QUALITY } from "../../src/shared/boss/searchReadiness/page-quality-sample.mjs";
 import { consolidationQueue, nextFirstSeen, CONSOLIDATION } from "../../src/shared/boss/searchReadiness/consolidation-queue.mjs";
+import { pageSpeed, serviceToken, PSI_SCOPE } from "../../src/shared/boss/searchReadiness/pagespeed.mjs";
 import { readRepoCategories } from "./lib/repo-categories.mjs";
 import { isOwnSite, leadVerdict } from "../../src/shared/boss/searchReadiness/site-leads.mjs";
+import { timePrRuns } from "../../src/shared/boss/searchReadiness/prTiming.mjs";
 import { readLeads } from "./lib/site-leads-read.mjs";
 import { macContext } from "./lib/scorecard-readers.mjs";
 import { readAnyModel } from "./lib/any-model.mjs";
@@ -145,19 +147,7 @@ async function crawl(host, startHtml, cap) {
 
 // ─── Search Console (read-only scope, the gsc-bot service account) ─────────────
 
-async function gscToken() {
-  const raw = process.env.GSC_SERVICE_ACCOUNT_JSON;
-  if (!raw) return { ok: false, why: "no Search Console key in this process (run it as npm run sites:audit, which goes through the vault)" };
-  let creds; try { creds = JSON.parse(raw); } catch { return { ok: false, why: "the Search Console key in the vault does not parse" }; }
-  const now = Math.floor(Date.now() / 1000);
-  const b64 = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-  const unsigned = `${b64({ alg: "RS256", typ: "JWT" })}.${b64({ iss: creds.client_email, scope: "https://www.googleapis.com/auth/webmasters.readonly", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
-  const s = createSign("RSA-SHA256"); s.update(unsigned);
-  const jwt = `${unsigned}.${s.sign(creds.private_key).toString("base64url")}`;
-  const res = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: jwt }) }).catch(() => null);
-  if (!res?.ok) return { ok: false, why: `Search Console token refused (${res?.status ?? "no answer"})` };
-  return { ok: true, token: (await res.json()).access_token };
-}
+const gscToken = () => serviceToken(process.env.GSC_SERVICE_ACCOUNT_JSON, "https://www.googleapis.com/auth/webmasters.readonly", "Search Console");
 const gscGet = async (tok, path, body) => {
   const res = await fetch(`https://www.googleapis.com/webmasters/v3/${path}`, { method: body ? "POST" : "GET", headers: { authorization: `Bearer ${tok}`, "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined }).catch(() => null);
   return res?.ok ? res.json() : { __error: res?.status ?? "no answer" };
@@ -178,7 +168,7 @@ async function gscFor(g, gscSites, site, host) {
     if ([301, 308].includes(r.status) && r.location) { const f = await get(new URL(r.location, u).href, { text: false }); return { url: u, status: 301, final: f.status }; }
     return { url: u, status: r.status, error: r.error };
   });
-  return { ok: true, property, sitemaps: (sm.sitemap ?? []).map((s) => ({ path: s.path, errors: s.errors, lastDownloaded: s.lastDownloaded })), pages: q.__error ? null : pages };
+  return { ok: true, property, ...sitemapRead(sm), pages: q.__error ? null : pages };
 }
 
 /**
@@ -287,17 +277,11 @@ function earlierRuns(today) {
   return out;
 }
 
-// ─── PageSpeed Insights (free, keyless) ───────────────────────────────────────
+// ─── PageSpeed Insights (free, signed in as the same service account) ────────
 
 async function psi(host) {
   if (flag("--no-psi")) return { ok: false, why: "PageSpeed skipped for this run (--no-psi)" };
-  const u = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=${encodeURIComponent(`https://${host}/`)}&strategy=mobile&category=performance&category=seo&category=accessibility`;
-  const r = await get(u, { timeout: 90_000 });
-  if (r.status !== 200) return { ok: false, why: `PageSpeed Insights answered ${r.status ?? r.error} (free quota); not checked this week` };
-  try {
-    const c = JSON.parse(r.text).lighthouseResult.categories;
-    return { ok: true, scores: { performance: Math.round(c.performance.score * 100), seo: Math.round(c.seo.score * 100), accessibility: Math.round(c.accessibility.score * 100) } };
-  } catch { return { ok: false, why: "PageSpeed Insights answered without scores" }; }
+  return pageSpeed(host, await serviceToken(process.env.GSC_SERVICE_ACCOUNT_JSON, PSI_SCOPE, "Search Console"));
 }
 
 // ─── the definition this run measures with (origin's, never a stale checkout's) ───
@@ -380,8 +364,7 @@ async function readRepo(name) {
   const indexnowKey = indexnowKeys[0] ?? null;
   const scriptsMentioningGscTruth = files.filter((f) => /\.(m?js|py|ts|sh)$/.test(f) && /gsc|search/i.test(f)).slice(0, 40).filter((f) => /gsc_truth|gsc_search_analytics/.test(show(f) ?? ""));
   const view = spawnSync("gh", ["repo", "view", `${OWNER}/${name}`, "--json", "visibility", "--jq", ".visibility"], { encoding: "utf8" });
-  const runs = spawnSync("gh", ["run", "list", "-R", `${OWNER}/${name}`, "--event", "pull_request", "--status", "completed", "--limit", "5", "--json", "createdAt,updatedAt"], { encoding: "utf8" });
-  let prRunMinutes = null; try { prRunMinutes = JSON.parse(runs.stdout || "[]").map((x) => (Date.parse(x.updatedAt) - Date.parse(x.createdAt)) / 60_000); } catch { /* gh not signed in */ }
+  const prTimes = timePrRuns((args) => spawnSync("gh", args, { encoding: "utf8" }), `${OWNER}/${name}`);
   // k6: the newest run of the weekly entity-backlink-watch, per workflow file (null = never ran).
   const entityWatchRuns = {};
   for (const w of workflows.filter((x) => ENTITY_WATCH_RE.test(x.name))) {
@@ -392,7 +375,7 @@ async function readRepo(name) {
   // Unread stays undefined (not_checked, with the reason), never an empty list that reads as "none".
   const loop = fetchLoopWeeks(name);
   const loopWeeks = loop.problem ? undefined : loop.weeks;
-  const v = { ok: true, ref, files, show, workflows, entityWatchRuns, loopWeeks, loopWhy: loop.problem ?? null, fresh, indexnowKey, indexnowKeys, scriptsMentioningGscTruth, visibility: view.status === 0 ? view.stdout.trim() : null, prRunMinutes, llmRouting: show("config/llm_routing.json"), claudeMd: show("CLAUDE.md") };
+  const v = { ok: true, ref, files, show, workflows, entityWatchRuns, loopWeeks, loopWhy: loop.problem ?? null, fresh, indexnowKey, indexnowKeys, scriptsMentioningGscTruth, visibility: view.status === 0 ? view.stdout.trim() : null, ...prTimes, llmRouting: show("config/llm_routing.json"), claudeMd: show("CLAUDE.md") };
   repoCache.set(name, v);
   return v;
 }
@@ -434,9 +417,10 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
       cities = JSON.parse(raw);
     }
     const sitemapPaths = new Set([...sitemap.urls].map((u) => { try { return new URL(u).pathname.replace(/\/+$/, ""); } catch { return u; } }));
-    const targets = expandCoverage(site, cities).map((t) => ({ ...t, url: `https://${host}${t.path}`, inSitemap: sitemapPaths.has(t.path.replace(/\/+$/, "")) }));
-    const live = await pool(targets, 8, (t) => get(t.url, { text: true }));
-    targets.forEach((t, i) => { t.status = live[i].status; t.error = live[i].error; t.html = live[i].status === 200 ? live[i].text : null; t.redirected = live[i].redirected; if (live[i].redirected) t.status = `redirect → ${live[i].final}`; });
+    const expanded = expandCoverage(site, cities).map((t) => ({ ...t, url: `https://${host}${t.path}` }));
+    const live = await pool(expanded, 8, (t) => get(t.url, { text: true }));
+    const unreadSitemap = sitemapsUnread(robots.status, sitemap);
+    const targets = expanded.map((t, i) => readCoverageTarget(site, t, live[i], sitemapPaths, unreadSitemap));
     coverage = { targets };
   } catch (e) { coverage = { targets: [], error: String(e?.message ?? e) }; }
 
@@ -521,19 +505,20 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
     const sha = r.status === 200 ? createHash("sha256").update(r.text).digest("hex") : null;
     const buy = r.status === 200 && pp.buy_link ? r.text.includes(pp.buy_link) : null;
     const buyLive = pp.buy_link ? (await get(pp.buy_link, { text: false })).status : null;
-    protectedReport.push({ path: pp.path, status: r.status, sha256_matches: sha === pp.sha256, sha256: sha, buy_link_on_page: buy, buy_link_status: buyLive });
+    const pinned = protectedPin(pp, repo.show);
+    protectedReport.push({ path: pp.path, status: r.status, sha256_matches: pinned ? sha === pinned : null, sha256: sha, buy_link_on_page: buy, buy_link_status: buyLive });
   }
 
   const ctx = { site, host, home, pages, robots: { status: robots.status, type: robots.type, text: robots.text ?? "" }, sitemap, files, gsc, repo, crawl: crawled, coverage, psi: ps, portfolio, protectedPaths, quality, now: Date.now() };
-  const results = runChecks(checklist, ctx);
+  const results = applyRulings(runChecks(checklist, ctx), { site, checklist });
   // Which searches win (engine v1.6.0 lanes): the site's row and the Monday email.
   const lanes = searchLanes(ctx);
-  const pr = protectedReport.filter((p) => !p.sha256_matches || p.buy_link_on_page === false || (p.buy_link_status && p.buy_link_status !== 200));
-  if (pr.length) results.push({ id: "protected", status: "fail", detail: pr.map((p) => `${p.path}: ${p.status !== 200 ? `answered ${p.status}` : !p.sha256_matches ? "content changed (hash differs)" : p.buy_link_on_page === false ? "the Gumroad buy link is gone" : `the Gumroad buy link answered ${p.buy_link_status}`}`).join("; "), evidence: pr.map((p) => p.path) });
+  const pr = protectedReport.filter((p) => protectedFinding(p));
+  if (pr.length) results.push({ id: "protected", status: "fail", detail: pr.map((p) => `${p.path}: ${protectedFinding(p)}`).join("; "), evidence: pr.map((p) => p.path) });
   return {
     site, host, seconds: Math.round((Date.now() - t0) / 1000), home_status: home.status,
     sitemap: { ok: sitemap.ok, urls: sitemap.urls.size, children: sitemap.children.map(({ url, status, count }) => ({ url, status, count })) },
-    coverage: coverage.error ? { error: coverage.error } : { targets: coverage.targets.length, missing: coverage.targets.filter((t) => !t.inSitemap || t.status !== 200).map((t) => t.url) },
+    coverage: coverage.error ? { error: coverage.error } : { targets: coverage.targets.length, missing: coverageGaps(coverage.targets).map((t) => t.url) },
     protected: protectedReport, results, outcome, ...(diagnosis ? { diagnosis } : {}), ...(leads ? { leads } : {}), ...(lanes ? { lanes } : {}), quality, consolidation, sitemapUrls: [...sitemap.urls],
   };
 }

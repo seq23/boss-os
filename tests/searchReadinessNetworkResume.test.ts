@@ -133,7 +133,7 @@ async function holdLockElsewhere(file: string) {
   return p;
 }
 
-type RunnerOpts = { plans: string[]; fixRcs?: number[]; fixSleep?: number; down?: string; findings?: any[] };
+type RunnerOpts = { plans: string[]; fixRcs?: number[]; fixSleep?: number; down?: string; findings?: any[]; spentPlan?: boolean };
 
 /** A stub boss-os around the REAL runner and net-wait.sh. Plans are returned in turn, the last repeating. */
 function runnerTree(o: RunnerOpts) {
@@ -168,6 +168,8 @@ echo "$SR_SCOPE_REPO" >> ${JSON.stringify(join(home, "passes"))}
 ${o.findings ? `mkdir -p "${join(home, ".boss-os/site-audit")}/sr-$SR_SCOPE_REPO" && cp ${JSON.stringify(join(home, "fixture-findings.json"))} "${join(home, ".boss-os/site-audit")}/sr-$SR_SCOPE_REPO/findings.json"` : ""}
 sleep ${o.fixSleep ?? 0}
 set -- $(cat ${JSON.stringify(join(home, "fix-rcs"))}); rc=$1; [ $# -gt 1 ] && shift; echo "$*" > ${JSON.stringify(join(home, "fix-rcs"))}
+${o.spentPlan ? `# A spent AI plan (13): like the real pass, it leaves the note saying when to come back. A lost network (13) leaves none.
+if [ "$rc" = 13 ]; then echo "$(( $(date +%s) + 3600 ))" > ${JSON.stringify(join(home, ".boss-os/search-readiness/retry-after"))}; fi` : ""}
 exit $rc
 `);
   writeFileSync(join(ops, "sr-run-stopped.mjs"), `import { appendFileSync } from "node:fs"; appendFileSync(${JSON.stringify(join(home, "reported"))}, process.argv[2] + "\\n");`);
@@ -208,10 +210,13 @@ describe("search-readiness-fix.sh waits out the network and resumes by itself", 
     expect(rc, out).toBe(0);
   }, 60000);
 
-  it("network gone past the wait: exit 0, the mark stays, the waiting note is posted once; the tick then resumes it", () => {
+  it("network gone past the wait: NAMED WAIT (75), never recorded as done; the mark stays, the waiting note is posted once", () => {
     const t = runnerTree({ plans: [EMPTY], down: "forever" });
     const first = t.run();
-    expect(first.rc, first.out).toBe(0);
+    expect(first.rc, first.out).toBe(75);
+    // duty-run.sh reads only a line that STARTS with NAMED WAIT.
+    expect(first.out).toMatch(/^NAMED WAIT \[NETWORK_UNREACHABLE\]/m);
+    expect(first.out).not.toMatch(/resumes by itself|resume is armed/);
     expect(first.out).toMatch(/NOTE: NETWORK_UNREACHABLE/);
     expect(first.out).toMatch(/NAMED STOP \[NETWORK_UNREACHABLE\]/);
     expect(first.out).not.toMatch(/GH_NOT_AUTHENTICATED/);
@@ -219,7 +224,7 @@ describe("search-readiness-fix.sh waits out the network and resumes by itself", 
     expect(t.read("reported").trim()).toBe("NETWORK_UNREACHABLE");
     // Still down at the next tick: resumed, waits again, NOT reported a second time.
     const again = t.run("--resume-if-unfinished");
-    expect(again.rc).toBe(0);
+    expect(again.rc).toBe(75);
     expect(t.read("reported").trim().split("\n")).toEqual(["NETWORK_UNREACHABLE"]);
     // The network comes back: the tick resumes it through duty-run.sh and it finishes.
     writeFileSync(t.net, "0");
@@ -439,11 +444,9 @@ describe("search-readiness-fix.sh waits out the network and resumes by itself", 
   }, 60000);
 
   it("spent AI usage preserves the mark and resumes after its reset", () => {
-    const t = runnerTree({ plans: [FOUR], fixRcs: [13] });
-    mkdirSync(t.state, { recursive: true });
-    writeFileSync(join(t.state, "retry-after"), String(Math.floor(Date.now() / 1000) + 3600));
+    const t = runnerTree({ plans: [FOUR], fixRcs: [13], spentPlan: true });
     const r = t.run();
-    expect(r.rc, r.out).toBe(0);
+    expect(r.rc, r.out).toBe(75);
     expect(r.out).toContain("AI_USAGE_EXHAUSTED");
     expect(r.out).not.toContain("SR_QUEUE_STALLED");
     expect(existsSync(t.mark)).toBe(true);
@@ -526,7 +529,7 @@ describe("self-resuming waits are notes, never repairs", () => {
     mkdirSync(t.state, { recursive: true });
     writeFileSync(t.mark, JSON.stringify({ pid: 99999999, reason: "NETWORK_UNREACHABLE", reported: "NETWORK_UNREACHABLE" }));
     const r = t.run("--resume");
-    expect(r.rc, r.out).toBe(0);
+    expect(r.rc, r.out).toBe(75);
     expect(r.out).toMatch(/NOTE: NETWORK_UNREACHABLE/);
     expect(t.read("reported").trim()).toBe("NETWORK_UNREACHABLE");
     expect(readFileSync(t.mark, "utf8")).toContain('"reported": "NOTE:NETWORK_UNREACHABLE"');

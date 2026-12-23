@@ -43,7 +43,7 @@ gh_ready() {
       return 7
     fi
     if ! wait_for_network "the gh login check"; then
-      say "NAMED STOP [NETWORK_UNREACHABLE] api.github.com did not answer for ${SR_NET_WAIT_MAX_S:-7200}s; the gh login was never the problem. The run resumes by itself when the network is back."
+      say "NAMED STOP [NETWORK_UNREACHABLE] api.github.com did not answer for ${SR_NET_WAIT_MAX_S:-7200}s; the gh login was never the problem. The next run tries again."
       return 13
     fi
   done

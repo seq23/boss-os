@@ -3385,6 +3385,58 @@
     "lessons-adopt": {
       "kind": "system",
       "why": "Keeps the system improving: turns repeated failures into code-check PRs; it has no customer result of its own."
+    },
+    "302-studios-demo-reset": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "302-studios-golden-set": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "302-studios-journeys": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "302-studios-parity": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "302-studios-selftest-longvideo": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "creator-studios-selftest-longvideo": {
+      "kind": "excluded",
+      "why": "The friends' creator studios: left out of the scorecard (your ruling, 1 Nov 2026)."
+    },
+    "wkys-alex-live-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "wkys-directory-monthly-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "302-studios-wrangler-jsonc": {
+      "kind": "system",
+      "why": "The 302 Studios app's own timers: they keep it running; no sales target has been set for it here."
+    },
+    "302-studios-site-wrangler-jsonc": {
+      "kind": "system",
+      "why": "The 302 Studios site's own timer: it keeps the site running; no sales target has been set for it here."
+    },
+    "yt-comparison-youtube": {
+      "kind": "parked",
+      "why": "Added to the Schedule 23 Dec 2026; no scorecard target has been set for this channel yet, so it is not judged."
+    },
+    "topbarz-backup-songs": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
+    },
+    "schedule-check": {
+      "kind": "system",
+      "why": "Keeps the system running or checks it; it has no customer result of its own."
     }
   },
   "scoreboard": {

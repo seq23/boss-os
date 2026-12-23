@@ -117,9 +117,9 @@ describe("growth:check on test copies of every growth brain", () => {
     expect(SOCIAL.businesses.some((b: any) => b.key === "coder-girl")).toBe(true);
     expect(rows.map((r: any) => r.platform).sort()).toEqual(["Instagram", "Threads", "TikTok", "X"]);
     expect(rows.find((r: any) => r.platform === "TikTok")!.id).toBe("dw-tiktok");
-    expect(rows.find((r: any) => r.platform === "TikTok")!.status).toBe("live_auto");
+    expect(rows.find((r: any) => r.platform === "TikTok")!.status).toBe("paused"); // social posting is off while Noelle is off (her 23 Dec 2026)
     for (const r of rows.filter((r: any) => r.platform !== "TikTok")) expect([r.status, r.url, r.handle], r.id).toEqual(["planned", null, null]);
-    // The old app accounts keep their rows (they keep posting until the persona accounts exist).
+    // The old app accounts keep their rows (paused, not removed, until she turns posting back on).
     for (const id of ["pbs-instagram", "ap-instagram", "dw-instagram"]) expect(SOCIAL.rows.some((r: any) => r.id === id), id).toBe(true);
   });
 

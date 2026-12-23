@@ -14,4 +14,6 @@ export function pausedReason(key: string, map?: any): string | null;
 export function statusOf(key: string, map?: any): MapStatus | "unknown";
 export function mapDecisionSettled(key: unknown, today: string, map?: any): boolean;
 export function mapLinesFor(today: string, map?: any): Array<{ key: string; text: string }>;
+export function isPausedBusiness(business: string | null | undefined, map?: unknown): boolean;
+export function isPausedRow(row: any, map?: unknown): boolean;
 export function pausedBy(kind: "rows" | "scorecard" | "decide" | "outreach", id: string, map?: any): { key: string; label: string; status: MapStatus; line: string } | null;
