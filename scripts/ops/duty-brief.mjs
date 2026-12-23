@@ -36,7 +36,7 @@ async function fetchBrief(localJob) {
   if (!process.env.BOSS_PASSCODE) return { ok: false, why: "no passcode in this run (it goes through the vault)" };
   try {
     const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }),
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }),
     });
     if (!unlock.ok) return { ok: false, why: `Boss OS refused the passcode (${unlock.status})` };
     const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];

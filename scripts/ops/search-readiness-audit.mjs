@@ -678,7 +678,7 @@ async function bossSession() {
   if (!process.env.BOSS_PASSCODE) return { ok: false, why: "no passcode in this process" };
   try {
     const origin = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
-    const u = await fetch(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }) });
+    const u = await fetch(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }) });
     if (!u.ok) return { ok: false, why: `unlock ${u.status}` };
     return { ok: true, origin, cookie: (u.headers.get("set-cookie") ?? "").split(";")[0] };
   } catch (e) { return { ok: false, why: String(e?.message ?? e).slice(0, 120) }; }
@@ -710,7 +710,7 @@ async function postCleared(passes, at) {
   if (!process.env.BOSS_PASSCODE) return { ok: false, why: "no passcode in this process" };
   try {
     const origin = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com";
-    const u = await fetch(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }) });
+    const u = await fetch(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }) });
     if (!u.ok) return { ok: false, why: `unlock ${u.status}` };
     const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
     const r = await fetch(`${origin}/api/boss/engineering/site-audit-findings/cleared`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ passes, at }) });

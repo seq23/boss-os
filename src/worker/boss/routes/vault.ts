@@ -204,6 +204,7 @@ const SNAPSHOT_TABLES = [
    * cannot stand in for it: `tasks` says the run failed, never that anybody heard about it.
    */
   "boss_task_notices",
+  "boss_signin_guard", // 0430: sign-in counts (LOCAL_ONLY, so a cloud snapshot leaves them out)
   // The duty lane (0267): her phrase, the draft as she saw it, every refusal, how she approved it.
   "duty_drafts",
   // 0268 — Monique's comment digests and, on each row, HER instruction (who / when / via) and the

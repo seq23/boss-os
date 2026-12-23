@@ -99,7 +99,7 @@ export function readNothingStop(readings, code) {
 export async function bossApi(fetchImpl = fetch, env = process.env) {
   if (!env.BOSS_PASSCODE) throw new Error("NAMED STOP [NO_PASSCODE] run through the vault: npm run vault:run -- node …");
   const unlock = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }),
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }),
   });
   if (!unlock.ok) throw new Error(`NAMED STOP [UNLOCK_FAILED] Boss OS refused the passcode (${unlock.status}).`);
   const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];

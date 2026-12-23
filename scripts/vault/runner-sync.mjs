@@ -16,7 +16,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runnerRowProblems, runnerSecretNames } from "../../src/shared/boss/schedule/runner.mjs";
+import { runnerRowProblems, RUNNER_OPTIONAL_SECRETS, runnerSecretNames } from "../../src/shared/boss/schedule/runner.mjs";
 import { isWestPeekKey } from "../lib/vault-env.mjs";
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -94,7 +94,8 @@ export function planRunnerSync({ manifest, secrets, tomlText, env = {} }) {
     return { error: "NAMED STOP [RUNNER_NO_TOKEN] neither BOSS_RUNNER_CLOUDFLARE_API_TOKEN nor CLOUDFLARE_API_TOKEN is available. CREDENTIAL GATE." };
   }
 
-  return { workerName, configPath: RUNNER_WRANGLER_REL, names, accountId, apiToken };
+  const optional = RUNNER_OPTIONAL_SECRETS.filter((n) => typeof held[n] === "string" && held[n].length > 0);
+  return { workerName, configPath: RUNNER_WRANGLER_REL, names: [...names, ...optional], accountId, apiToken };
 }
 
 /**

@@ -4,7 +4,7 @@ import { Hono } from "hono";
 import type { Env, TaskMessage, Vars } from "./env";
 import { waitingOn } from "./routes/waitingOn";
 import { world } from "./routes/world";
-import { requireSession, readSession, signIn, signOut, setSessionCookie } from "./auth";
+import { requireSession, readSession, signIn, signOut, setSessionCookie, readDevice, setDeviceCookie } from "./auth";
 import { errorBody, ok } from "./lib/http";
 import { logEvent } from "./lib/log";
 import { approvals, runExpirySweep } from "./routes/approvals";
@@ -107,13 +107,19 @@ app.onError(async (err, c) => {
 
 // ─── Auth (ungated) ──────────────────────────────────────────────────────────
 app.post("/api/auth/unlock", async (c) => {
-  const body = await c.req.json<{ passcode?: string }>().catch(() => null);
-  // Guessing is counted per caller. Behind Cloudflare this header is set by the
-  // edge and cannot be spoofed by the client; without it every caller shares
-  // one bucket, which is stricter rather than looser.
+  const body = await c.req.json<{ passcode?: unknown; jobKey?: unknown }>().catch(() => null);
+  const text = (value: unknown) => (typeof value === "string" ? value : "");
+  // Guessing is counted per network and across all of them (auth.ts). Behind Cloudflare
+  // this header is set by the edge, so no other forwarding header is read; without it
+  // every caller shares one bucket, which is stricter rather than looser.
   const caller = c.req.header("cf-connecting-ip") ?? "unknown";
-  const token = await signIn(c.env, body?.passcode ?? "", caller);
+  const { token, device } = await signIn(
+    c.env,
+    { passcode: text(body?.passcode), jobKey: text(body?.jobKey), device: await readDevice(c, c.env) },
+    caller,
+  );
   setSessionCookie(c, token);
+  if (device) await setDeviceCookie(c, c.env, device);
   return ok(c, { unlocked: true });
 });
 

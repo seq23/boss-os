@@ -512,7 +512,7 @@ export function mdToHtml(md, title) {
 
 async function session(passcode, fetchImpl) {
   if (!passcode) throw new Stop("NO_PASSCODE", "BOSS_PASSCODE is not set; run through the vault (npm run vault:run -- …).", 3);
-  const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode }) });
+  const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode, jobKey: process.env.BOSS_JOB_KEY }) });
   if (!u.ok) throw new Stop("UNLOCK_REFUSED", `Boss OS refused the passcode (${u.status}).`, 3);
   const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
   return {

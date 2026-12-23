@@ -53,7 +53,7 @@ async function main() {
   const stop = (why) => { console.log(`NAMED STOP [OPEN_LOOPS_UNREACHABLE] ${why}`); return 75; };
   let cookie, loops;
   try {
-    const u = await fetch(`${O}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE ?? "" }), signal: AbortSignal.timeout(20000) });
+    const u = await fetch(`${O}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE ?? "", jobKey: process.env.BOSS_JOB_KEY }), signal: AbortSignal.timeout(20000) });
     cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
     if (!u.ok || !cookie) return stop(`sign-in answered HTTP ${u.status}`);
     const r = await fetch(`${O}/api/boss/open-loops`, { headers: { cookie }, signal: AbortSignal.timeout(20000) });

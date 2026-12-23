@@ -229,7 +229,7 @@ async function main(argv) {
   if (!process.env.BOSS_PASSCODE) { console.log("NAMED STOP [NO_PASSCODE] run through npm run -s vault:run"); return 4; }
   let rows;
   try {
-    const u = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }) });
+    const u = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }) });
     if (!u.ok) throw new Error(`unlock ${u.status}`);
     const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
     const r = await fetch(`${ORIGIN}/api/boss/open-loops`, { headers: { cookie } });

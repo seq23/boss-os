@@ -69,6 +69,18 @@ function installedLabelsIn(installerText: string): string[] {
 }
 
 describe("the container runner's job table (runner.mjs)", () => {
+  it("passes the job key on when the runner holds it, and starts the job without it when not", () => {
+    const start = (held: Record<string, string>) =>
+      runnerSpec(M(), "demo-job", "demo-job:2026-12-04:10:00", held) as { env?: Record<string, string>; stop?: string };
+    expect(start({ ...HELD, BOSS_JOB_KEY: "k" }).env?.BOSS_JOB_KEY).toBe("k");
+    expect(start(HELD).stop).toBeUndefined();
+    expect(start(HELD).env).not.toHaveProperty("BOSS_JOB_KEY");
+    const base = { manifest: M(), tomlText: 'name = "boss-jobs-runner"\n', env: {} };
+    const secrets = { BOSS_PASSCODE: "p", DEMO_KEY: "d", CLOUDFLARE_ACCOUNT_ID: "acct", CLOUDFLARE_API_TOKEN: "tok" };
+    expect((planRunnerSync({ ...base, secrets }) as { names: string[] }).names).toEqual(["BOSS_PASSCODE", "DEMO_KEY"]);
+    expect((planRunnerSync({ ...base, secrets: { ...secrets, BOSS_JOB_KEY: "k" } }) as { names: string[] }).names).toEqual(["BOSS_PASSCODE", "DEMO_KEY", "BOSS_JOB_KEY"]);
+  });
+
   it("starts a job with ONLY its own secrets plus the base, from the reviewed row", () => {
     const s = runnerSpec(M(), "demo-job", "demo-job:2026-12-04:10:00", HELD) as { env: Record<string, string>; timeoutMin: number };
     expect(s.env.DEMO_KEY).toBe("d");

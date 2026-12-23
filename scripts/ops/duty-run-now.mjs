@@ -76,7 +76,7 @@ export async function runDutyNow({
   const unlock = await fetchImpl(`${origin}/api/boss/auth/unlock`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ passcode }),
+    body: JSON.stringify({ passcode, jobKey: process.env.BOSS_JOB_KEY }),
   });
   if (!unlock.ok) {
     stderr.push(`NAMED STOP [UNLOCK_REFUSED] Boss OS refused the passcode (${unlock.status})`);

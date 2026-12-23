@@ -630,7 +630,7 @@ export function censusOutput({ removed, cleanedGb, freeGb }) {
 /** Post one Updates-page row to Boss OS (passcode from the vault). `{ ok, already?, error? }`. */
 export async function postUpdate(body, { fetchImpl = fetch, origin = process.env.BOSS_OS_ORIGIN ?? "https://boss.sequoiataylor.com" } = {}) {
   if (!process.env.BOSS_PASSCODE) return { ok: false, error: "NO_PASSCODE: run through the vault (npm run mac:cleanup)" };
-  const u = await fetchImpl(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }) }).catch((e) => ({ ok: false, status: String(e?.message ?? e) }));
+  const u = await fetchImpl(`${origin}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }) }).catch((e) => ({ ok: false, status: String(e?.message ?? e) }));
   if (!u.ok) return { ok: false, error: `unlock refused (${u.status})` };
   const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
   const r = await fetchImpl(`${origin}/api/boss/task-notices/update`, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(body) }).catch((e) => ({ ok: false, status: String(e?.message ?? e) }));

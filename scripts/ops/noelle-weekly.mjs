@@ -497,7 +497,7 @@ export async function liveBrainMd(slug, env = process.env, fetchImpl = fetch) {
   const O = "https://boss.sequoiataylor.com";
   try {
     if (!env.BOSS_PASSCODE) return null;
-    const u = await fetchImpl(`${O}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
+    const u = await fetchImpl(`${O}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }) });
     const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
     if (!u.ok || !cookie) return null;
     const one = async (s) => {

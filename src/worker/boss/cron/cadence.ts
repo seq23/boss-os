@@ -209,7 +209,7 @@ export function vaultIsStale(now: number, lastCompletedAt: number | null): boole
  * audit row IS a change worth preserving, and treating history as noise is how you discover the
  * backup skipped the week that mattered.
  */
-export const CHURN_TABLES = new Set(["system_events", "cron_runs"]);
+export const CHURN_TABLES = new Set(["system_events", "cron_runs", "boss_signin_guard"]);
 
 /** The smallest file that can be a real copy: even an empty schema's export is ~10 KB. Below it, broken. */
 export const SNAPSHOT_MIN_BYTES = 1024;

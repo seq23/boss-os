@@ -324,7 +324,7 @@ async function main() {
   const sentinel = sentinelFor(payload);
   if (!process.env.BOSS_PASSCODE) { stop("NO_PASSCODE", "run this through the vault."); process.exit(11); }
 
-  const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }) });
+  const unlock = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }) });
   if (!unlock.ok) throw new Error(`unlock failed (${unlock.status})`);
   const cookie = (unlock.headers.get("set-cookie") ?? "").split(";")[0];
 

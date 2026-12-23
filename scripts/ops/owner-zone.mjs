@@ -41,7 +41,7 @@ export async function syncOwnerZone(api, zone, { dry = false } = {}) {
 
 async function session() {
   if (!process.env.BOSS_PASSCODE) throw Object.assign(new Error("NAMED STOP [NO_PASSCODE] run through the vault: npm run -s vault:run -- node scripts/ops/owner-zone.mjs"), { code: 3 });
-  const u = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE }) });
+  const u = await fetch(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: process.env.BOSS_PASSCODE, jobKey: process.env.BOSS_JOB_KEY }) });
   if (!u.ok) throw Object.assign(new Error(`NAMED STOP [UNLOCK_FAILED] Boss OS refused the passcode (${u.status})`), { code: u.status >= 500 ? 75 : 3 });
   const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
   const call = (method) => async (p, body) => {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 
 export function Lock({ onUnlock }: { onUnlock: () => void }) {
   const [passcode, setPasscode] = useState("");
@@ -13,7 +13,8 @@ export function Lock({ onUnlock }: { onUnlock: () => void }) {
       await api.unlock(passcode);
       onUnlock();
     } catch (e) {
-      setError((e as Error).message);
+      // The hint carries how long to wait, so it is shown too.
+      setError([(e as Error).message, e instanceof ApiError ? e.hint : null].filter(Boolean).join(". "));
       setPasscode("");
     } finally {
       setBusy(false);
@@ -42,7 +43,7 @@ export function Lock({ onUnlock }: { onUnlock: () => void }) {
       <button className="btn" onClick={submit} disabled={busy || !passcode}>
         {busy ? "Checking…" : "Unlock"}
       </button>
-      {error && <div style={{ color: "var(--reject)", fontSize: 14 }}>{error}</div>}
+      {error && <div role="alert" style={{ color: "var(--reject)", fontSize: 14, maxWidth: 300, justifySelf: "center" }}>{error}</div>}
     </div>
   );
 }

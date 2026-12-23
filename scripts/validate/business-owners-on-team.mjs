@@ -25,7 +25,7 @@ export async function readTeamBrain({ file = null, env = process.env, fetchImpl 
   }
   if (!env.BOSS_PASSCODE) return { md: null, why: "BOSS_PASSCODE is not set (run through the vault, or pass --file)" };
   try {
-    const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE }) });
+    const u = await fetchImpl(`${ORIGIN}/api/boss/auth/unlock`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ passcode: env.BOSS_PASSCODE, jobKey: env.BOSS_JOB_KEY }) });
     if (!u.ok) return { md: null, why: `Boss OS refused the passcode (${u.status})` };
     const cookie = (u.headers.get("set-cookie") ?? "").split(";")[0];
     const g = await fetchImpl(`${ORIGIN}/api/boss/brains/team`, { headers: { cookie } });

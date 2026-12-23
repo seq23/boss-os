@@ -71,6 +71,8 @@ export interface Env extends WorkerReadingCredentials {
   // has to be reachable from a home-screen install with no identity provider in front of it.
   // Both are Worker secrets; absent means Boss OS stays locked rather than open.
   BOSS_PASSCODE?: string;
+  /** What scheduled jobs sign in to Boss OS with, in place of the passcode (32+ random bytes). */
+  BOSS_JOB_KEY?: string;
   BOSS_SESSION_SECRET?: string;
   /** WHO MAY INSTRUCT BOSS OS: the owner's addresses, comma list. Absent = nobody (settings/ownerAddresses.mjs). */
   BOSS_EXTRA_OWNER_SENDERS?: string;
