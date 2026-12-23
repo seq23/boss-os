@@ -182,7 +182,8 @@ function feedItems(ctx) {
       id: key, name, what: detail, group: "social", business: findEntry(v.business, ctx.map)?.label || v.business || "Not filed yet", owner: v.owner ?? "yours",
       state: fresh && seen ? seen : "unknown",
       ...(fresh ? {} : seen ? { was: seen } : {}),
-      at: r.at, reasons: [], said_off: false, when: "",
+      at: r.at, reasons: v.listed_paused ? [{ from: "The Social Map", why: "This account is listed there as paused." }] : [],
+      said_off: v.listed_paused === true, when: "",
     });
   }
   return out;

@@ -2,6 +2,8 @@ import { env } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
 import { api, apiJson } from "./helpers";
 import schedule from "../../src/shared/boss/schedule/manifest.json";
+import socialMap from "../../src/shared/boss/socialMap/manifest.json";
+import { findEntry } from "../../src/shared/boss/businessMap.mjs";
 import { BUFFER_ACCOUNTS, readSwitches } from "../../src/worker/boss/switches/read";
 import { switchView } from "../../src/worker/boss/routes/switches";
 
@@ -108,6 +110,64 @@ describe("the hourly read", () => {
     await env.DB.prepare(`INSERT INTO switch_reads (key, value, read_at) VALUES (?,?,?)`)
       .bind(`gh:${GH.trigger.repo}/${GH.trigger.file}`, JSON.stringify({ state: "disabled_manually" }), Date.now() - 3 * 3600_000).run();
     expect(await itemFor(GH.id)).toMatchObject({ state: "unknown", was: "off" });
+  });
+
+  it("lists every pin feed the Social Map names, under its business", async () => {
+    const feedRows = socialMap.rows.flatMap((r) => (r.posts.check?.kind === "feed" ? [{ business: r.business, paused: r.status === "paused", feeds: r.posts.check.feeds ?? [] }] : []));
+    expect(feedRows.length).toBeGreaterThan(0);
+    const out = await readSwitches(withKeys(), Date.now(), fakeFetch().impl);
+    expect(out.errors.pins).toBeUndefined();
+    const items = (await switchView(env as any)).items as any[];
+    for (const row of feedRows) {
+      expect(row.feeds.length).toBeGreaterThan(0);
+      for (const feed of row.feeds) {
+        // A feed still publishing for an account the Social Map lists as paused is flagged, not just "on".
+        expect(items.find((i) => i.id === `pin:${feed}`), feed).toMatchObject({ state: "on", business: findEntry(row.business)!.label, said_off: row.paused });
+        expect(items.find((i) => i.id === `pin:${feed}`).reasons.map((x: any) => x.from), feed).toEqual(row.paused ? ["The Social Map"] : []);
+      }
+    }
+  });
+
+  it("a workflow whose file is gone leaves the count whole, but only when the repo's files can be read", async () => {
+    const whole = fakeFetch().impl;
+    const gone = (rootStatus: number) => (url: string, init?: RequestInit) => {
+      if (url.includes("brand-new.yml")) return Promise.resolve(new Response("", { status: 404 }));
+      if (url.endsWith("/contents")) return Promise.resolve(new Response("[]", { status: rootStatus }));
+      return whole(url, init);
+    };
+    await readSwitches(withKeys(), Date.now(), gone(200));
+    expect(await switchView(env as any)).toMatchObject({ unlisted: [], unlisted_complete: true });
+    await env.DB.prepare(`DELETE FROM switch_reads`).run();
+    await readSwitches(withKeys(), Date.now(), gone(404));
+    expect((await switchView(env as any)).unlisted_complete).toBe(false);
+  });
+
+  it("asks the database for a handful of things, however many workflows GitHub lists", async () => {
+    const many = Array.from({ length: 200 }, (_, n) => ({ name: `Job ${n}`, path: `.github/workflows/job-${n}.yml`, state: "active" }));
+    const whole = fakeFetch().impl;
+    const impl = (url: string, init?: RequestInit) => (url.includes("/actions/workflows?") ? Promise.resolve(new Response(JSON.stringify({ total_count: 200, workflows: url.includes("page=1") ? many.slice(0, 100) : url.includes("page=2") ? many.slice(100) : [] }))) : whole(url, init));
+    let queries = 0;
+    const counted = (statement: any): any => ({
+      real: statement,
+      bind: (...args: unknown[]) => counted(statement.bind(...args)),
+      run: () => (queries++, statement.run()),
+      first: () => (queries++, statement.first()),
+      all: () => (queries++, statement.all()),
+    });
+    // D1 counts a batch as one query (developers.cloudflare.com/d1/platform/limits).
+    const DB = { prepare: (sql: string) => counted(env.DB.prepare(sql)), batch: (list: any[]) => (queries++, env.DB.batch(list.map((s) => s.real))) };
+    await readSwitches({ ...withKeys(), DB }, Date.now(), impl);
+    expect(queries).toBeLessThan(60);
+    expect(await stored("timed:" + GH.trigger.repo + "/.github/workflows/job-0.yml")).toBeDefined();
+  });
+
+  it("a Buffer account that lists no organization is a failed read, and keeps what was last seen", async () => {
+    const now = Date.now();
+    await readSwitches(withKeys(), now, fakeFetch().impl);
+    const none = (query: string) => (query.includes("organizations") ? new Response(JSON.stringify({ data: { account: { organizations: [] } } })) : null);
+    const out = await readSwitches(withKeys(), now + 3_600_000, fakeFetch({ buffer: none }).impl);
+    expect(out.errors.buffer).toBeTruthy();
+    expect(await stored("buffer:chan")).toBeDefined();
   });
 
   it("writes no queue from a half answer", async () => {

@@ -51,9 +51,9 @@ export function switchStore(db: D1Database, now: number) {
     return r ? { v: JSON.parse(r.value) as any, at: r.read_at } : null;
   };
   const keys = async (prefix: string) => {
-    const { results } = await db.prepare(`SELECT key, value FROM switch_reads WHERE key >= ? AND key < ?`)
-      .bind(prefix, `${prefix}\uffff`).all<{ key: string; value: string }>();
-    return (results ?? []).map((r) => ({ key: r.key, v: JSON.parse(r.value) as any }));
+    const { results } = await db.prepare(`SELECT key, value, read_at FROM switch_reads WHERE key >= ? AND key < ?`)
+      .bind(prefix, `${prefix}\uffff`).all<{ key: string; value: string; read_at: number }>();
+    return (results ?? []).map((r) => ({ key: r.key, v: JSON.parse(r.value) as any, at: r.read_at }));
   };
   const drop = (key: string) => db.prepare(`DELETE FROM switch_reads WHERE key = ?`).bind(key);
   /** The reader's own row. `ok_at` is the last time this place answered in full. */
@@ -111,7 +111,11 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
   let seen = 0;
   let opened = 0;
   let pending = 0;
+  // Read once, not once per workflow: D1 allows 1,000 queries for the whole hourly run, and every lane shares them.
+  const timedRows = new Map((await s.keys("timed:")).map((r) => [r.key, r]));
+  const oldUnlisted = await s.keys("unlisted:");
   for (const repo of repos) {
+    let contents: Promise<boolean> | null = null;
     let workflows: { name: string; path: string; state: string }[] = [];
     try {
       for (let page = 1; page <= 5; page++) {
@@ -134,14 +138,23 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
     for (const w of workflows) {
       if (listed.get(repo)?.has(w.path)) continue;
       const id = `${repo}/${w.path}`;
-      let timed = await s.get(`timed:${id}`);
+      let timed: { v: any; at: number } | null = timedRows.get(`timed:${id}`) ?? null;
       if ((!timed || now - timed.at > DAY_MS) && opened < MAX_FILES_PER_RUN) {
         opened++;
         try {
           const source = await (await gh(`/repos/${OWNER}/${repo}/contents/${w.path}`, "application/vnd.github.raw+json")).text();
           timed = { v: { timed: startsItself(source) }, at: now };
           writes.push(s.put(`timed:${id}`, timed.v));
-        } catch { /* not opened: asked again next hour, and an earlier answer still stands */ }
+        } catch (err) {
+          // GitHub still lists a workflow whose file is gone from the default branch, and a timer only runs from
+          // there, so it cannot start itself. Only when this repo's files can be read at all: a 404 to a key that
+          // may not read them means nothing. Anything else is not opened, asked again next hour.
+          contents ??= gh(`/repos/${OWNER}/${repo}/contents`).then(() => true, () => false);
+          if ((err as Error).message === "GitHub answered 404" && (await contents)) {
+            timed = { v: { timed: false }, at: now };
+            writes.push(s.put(`timed:${id}`, timed.v));
+          }
+        }
       }
       if (!timed) pending++;
       if (timed?.v?.timed) {
@@ -149,7 +162,7 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
         writes.push(s.put(`unlisted:${id}`, { name: w.name, repo, state: w.state }));
       }
     }
-    for (const old of await s.keys(`unlisted:${repo}/`)) if (!unlisted.has(old.key)) writes.push(s.drop(old.key));
+    for (const old of oldUnlisted) if (old.key.startsWith(`unlisted:${repo}/`) && !unlisted.has(old.key)) writes.push(s.drop(old.key));
     if (writes.length) await db.batch(writes);
   }
   // Files not opened yet (the cap, or a failed open): until there are none, the count of unlisted jobs is partial.
@@ -180,6 +193,8 @@ async function readBuffer(env: Env, db: D1Database, s: Store, fetchImpl: Fetch):
     };
     try {
       const orgs = (await ask(`query{account{organizations{id}}}`)).account.organizations as { id: string }[];
+      // An account with a key has an organization: none listed is a failed read, never "no queues".
+      if (!orgs.length) throw new Error("Buffer listed no organization");
       const channels: Record<string, unknown>[] = [];
       const ids = new Set<string>();
       for (const org of orgs) {
@@ -223,14 +238,13 @@ async function readBuffer(env: Env, db: D1Database, s: Store, fetchImpl: Fetch):
   return failed.length ? `Could not read ${failed.join("; ")}.` : null;
 }
 
-type FeedAccount = { business?: string; posts?: { check?: { kind?: string; feeds?: string[]; max_age_days?: number } } };
-
 async function readPins(db: D1Database, s: Store, now: number, fetchImpl: Fetch): Promise<string | null> {
   const failed: string[] = [];
   const writes: D1PreparedStatement[] = [];
   let read = 0;
-  for (const account of (socialMap as unknown as { accounts: FeedAccount[] }).accounts) {
-    const check = account.posts?.check;
+  // Typed by the Social Map file itself (no cast): a renamed or missing key fails the typecheck.
+  for (const row of socialMap.rows) {
+    const check = row.posts.check;
     if (check?.kind !== "feed") continue;
     for (const feed of check.feeds ?? []) {
       try {
@@ -240,7 +254,8 @@ async function readPins(db: D1Database, s: Store, now: number, fetchImpl: Fetch)
         read++;
         writes.push(s.put(`pin:${feed}`, {
           name: feed.replace(/^https:\/\//, ""),
-          business: account.business ?? "",
+          business: row.business,
+          listed_paused: row.status === "paused",
           recent: newest !== null && now - newest <= (check.max_age_days ?? 3) * DAY_MS,
           last: newest === null ? null : new Date(newest).toISOString().slice(0, 10),
         }));
