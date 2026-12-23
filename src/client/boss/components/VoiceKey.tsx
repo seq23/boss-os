@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
-/** The file the shortcut script writes (scripts/build/boss-simone-shortcut.mjs). The name is the Siri phrase. */
+/** The file the shortcut script writes (scripts/shortcut/boss-simone.mjs). The name is the Siri phrase. */
 export const SHORTCUT_HREF = "/Boss%20Simone.shortcut";
 
 /**
