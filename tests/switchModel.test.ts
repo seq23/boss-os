@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { viewFor } from "../src/shared/boss/switches/model.mjs";
+import { GROUPS, viewFor } from "../src/shared/boss/switches/model.mjs";
 import { buildReport, workerNames } from "../scripts/ops/switch-report.mjs";
 import schedule from "../src/shared/boss/schedule/manifest.json";
 
@@ -160,6 +160,12 @@ describe("review 1088: what a job's own file and name say", () => {
     expect(running.when).toMatch(/^Next: /);
     // A file not opened yet is not a timer seen.
     expect(one(timed, {}).state).toBe("unknown");
+  });
+
+  it("every Schedule row is in one of the six groups", () => {
+    const keys = GROUPS.map((g) => g.key);
+    expect(keys).toHaveLength(6);
+    expect((schedule as any).rows.filter((r: any) => !keys.includes(r.kind)).map((r: any) => r.id)).toEqual([]);
   });
 
   it("jobs that share a workflow file name share a group", () => {

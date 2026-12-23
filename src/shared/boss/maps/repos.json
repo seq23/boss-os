@@ -258,6 +258,34 @@
       "launchd": ["xyz.topbarz.backup-songs"]
     },
     {
+      "repo": "topbarz-site",
+      "label": "Top Barz site",
+      "category": "friends",
+      "business": "friends",
+      "what": "Scooter's Top Barz site."
+    },
+    {
+      "repo": "taylor-made-milestones",
+      "label": "Taylor-Made Milestones",
+      "category": "friends",
+      "business": "friends",
+      "what": "A friends-and-family shop site."
+    },
+    {
+      "repo": "ket",
+      "label": "KET",
+      "category": "friends",
+      "business": "friends",
+      "what": "A micro-drama app she develops with friends; parked."
+    },
+    {
+      "repo": "device-gate",
+      "label": "Device gate",
+      "category": "system",
+      "business": "personal",
+      "what": "Checks an app's iOS build on a GitHub simulator."
+    },
+    {
       "repo": "cynthia-brown-dds-site",
       "label": "Cynthia Brown DDS",
       "category": "friends",

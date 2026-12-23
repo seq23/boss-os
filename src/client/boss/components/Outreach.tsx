@@ -40,6 +40,7 @@ export function OutreachDesk() {
   if (!data) return <ErrorNotice error={error} onDismiss={() => setError(null)} />;
 
   const killed = data.settings.killSwitch;
+  const allHeld = data.businesses.length > 0 && data.businesses.every((b: any) => b.paused || b.route_state !== "ready");
   return (
     <div className="panel">
       <ErrorNotice error={error} onDismiss={() => setError(null)} />
@@ -50,6 +51,7 @@ export function OutreachDesk() {
         <div className="row-main">
           <div className="row-title">Kill switch {killed ? <span className="pill">ON — nothing sends</span> : <span className="pill">off</span>}</div>
           <div className="row-sub">Sending: {data.settings.sending.replace("_", " ")}. Test recipients: {data.test_recipients.join(", ")}.</div>
+          {allHeld && !killed && <div className="row-sub" data-testid="outreach-all-held">No business is sending, although the kill switch is off: each one below is paused or has no proven sending route.</div>}
         </div>
       </div>
       <div className="btn-row">

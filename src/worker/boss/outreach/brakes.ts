@@ -13,6 +13,21 @@ import { CENTRAL, dayOf, wallClock } from "../../../shared/boss/schedule/clock.m
 
 export const DAY_MS = 86_400_000;
 
+/**
+ * EVERY SWITCH HOLDING A BUSINESS, in plain words, for the Outreach screen (23 Dec 2026: a business the business map
+ * held showed "route proven" and was counted as sending). The engine already refuses on each of these; this names them.
+ */
+export function screenHold(
+  map: { label: string; status: string } | null,
+  st: { paused_at?: number | null; pause_reason?: string | null; scorecard_paused_at?: number | null; scorecard_pause_reason?: string | null },
+): { paused: boolean; pause_reason: string | null } {
+  const why: string[] = [];
+  if (map) why.push(`Held by the business map: ${map.label} is ${map.status}.`);
+  if (st.paused_at) why.push(`Held by this sender's pause: ${st.pause_reason ?? "no reason recorded."}`);
+  if (st.scorecard_paused_at) why.push(`Held by the Scorecard: ${st.scorecard_pause_reason ?? "paused with your approval."}`);
+  return { paused: why.length > 0, pause_reason: why.join(" ") || null };
+}
+
 /** Week 1: 10/day. Week 2: 15. Week 3: 20. Week 4: 30. After that: 40, and never more. */
 export const RAMP = [10, 15, 20, 30, 40] as const;
 export const MAX_DAILY = 40;
