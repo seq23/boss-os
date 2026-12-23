@@ -71,7 +71,8 @@ test("On and off: what her Mac reported is ON and OFF on the page; counts are th
   await unlock(page);
   const byLabelOnly = manifest.rows.filter((r) => r.system === "mac" && r.trigger.launchd?.length === 1 && !r.trigger.file && !r.trigger.clock && !r.trigger.wpos && !r.trigger.duty && r.business !== "west-peek" && r.business !== "west-peek-ventures");
   expect(byLabelOnly.length).toBeGreaterThan(1);
-  const [up, down] = byLabelOnly;
+  const up = byLabelOnly[0]!;
+  const down = byLabelOnly[1]!;
   const sent = await page.request.post("/api/boss/switches/report", {
     data: { launchd: [{ label: up.trigger.launchd![0], loaded: true }, { label: down.trigger.launchd![0], loaded: false }] },
   });
