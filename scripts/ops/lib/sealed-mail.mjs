@@ -166,7 +166,8 @@ export function parseCalendar(evidence) {
     events: timed.map((e) => {
       const own = e.organizer?.self === true && e.eventType !== "fromGmail";
       return {
-        id: typeof e.id === "string" && EVENT_ID.test(e.id) ? e.id : null,
+        // Only her own events carry an id: whoever creates an event may choose its id.
+        id: own && typeof e.id === "string" && EVENT_ID.test(e.id) ? e.id : null,
         start: when(e.start), end: when(e.end), own,
         title: own && typeof e.summary === "string" ? e.summary.slice(0, 120) : null,
         cancelled: e.status === "cancelled",

@@ -1,11 +1,8 @@
 /**
- * THE DAILY RUN'S WHOLE REACH (22 Dec 2026). The daily pass can act (a shell, a public draft, her calendar, duties),
- * and anyone can put words in her inbox. So the step that reads that mail cannot act, and the run that can act never
- * receives the words: only facts code has checked. This file is the one list both sides read: the Worker refuses any
- * tool a daily run asks for that is not named here (a tool added later is refused until it is named), and the Mac
- * seals the answers of the tools whose answers carry other people's words. Runs she starts herself are unchanged.
- * Off the list on purpose: `helper` (a shell and the files) and `browse` (a browser signed in to her Google, where
- * her mail opens as a page).
+ * THE DAILY RUN'S WHOLE REACH (22 Dec 2026). The step that reads mail has no tool, and the daily run gets facts code
+ * has checked, never the words. This file is the one list both sides read: the Worker refuses any tool a daily run
+ * asks for that is not named here (a tool added later is refused until it is named), and the Mac seals the answers of
+ * the mail and calendar tools. Runs she starts herself are unchanged. `helper` and `browse` are off the list on purpose.
  */
 
 /** Tools whose answers carry other people's words. A daily run gets checked facts from them, never the text. */

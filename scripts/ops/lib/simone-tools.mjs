@@ -107,8 +107,8 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
   const research = (options.createResearch ?? createSimoneResearch)({
     ownerText: call?.message?.body ?? "", searchLog: options.searchLog ?? null, hasCredential,
   });
-  // The scheduled daily pass can act and reads strangers' mail, so it gets checked facts from those tools, never
-  // the words (sealed-mail.mjs). Who is asking comes from the claimed call; the model sends only {tool, task}.
+  // The scheduled daily pass gets checked facts from the mail and calendar tools, never the words
+  // (sealed-mail.mjs). Who is asking comes from the claimed call; the model sends only {tool, task}.
   const daily = call?.message?.source === "simone_daily";
   const server = createServer({ allowHalfOpen: true }, (client) => {
     let input = "";

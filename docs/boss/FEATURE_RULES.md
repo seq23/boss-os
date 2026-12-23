@@ -872,10 +872,10 @@ Lost phone: Settings, **Turn off Siri key**. Not proven until tried on her phone
 
 ## Simone's daily run: reading and acting are separate
 
-Approved 22 Dec 2026 as part of the security fixes: a stranger's email can never make the daily assistant run a command, send mail to a new address or act in her name. Code: `src/shared/boss/simoneDaily.mjs` (the one list of what the daily run may call), `scripts/ops/lib/sealed-mail.mjs` (the reader), `scripts/ops/lib/simone-tools.mjs`, `src/worker/boss/agents/simoneTools.ts`. Tests: `tests/sealedMail.test.ts`, `tests/boss/simoneDailyReach.test.ts`.
+Approved 22 Dec 2026 as part of the security fixes. Code: `src/shared/boss/simoneDaily.mjs` (the one list of what the daily run may call), `scripts/ops/lib/sealed-mail.mjs` (the reader), `scripts/ops/lib/simone-tools.mjs`, `src/worker/boss/agents/simoneTools.ts`. Tests: `tests/sealedMail.test.ts`, `tests/boss/simoneDailyReach.test.ts`.
 
 1. The scheduled daily run may call only the tools on the one allow list. It has no helper and no browser.
 2. A mail or calendar read in the daily run is answered as checked facts, never as the message's words. The reader that sorts mail has no tools at all.
 3. A reader that fails, answers out of shape or times out means "mail not read", never "no mail", and the words are never passed on instead.
-4. A calendar title is shown only for an event she made herself; record lists leave out the columns that hold an outsider's words.
+4. A calendar title is shown only for an event she made herself; record lists leave out invitation titles, meeting names and forwarded mail subjects.
 5. Runs she starts herself are unchanged.

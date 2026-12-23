@@ -132,6 +132,7 @@ describe("a daily run gets facts, never an outsider's words", () => {
       { id: "c", ...at, organizer: { self: true }, eventType: "fromGmail", summary: PLANTED },
     ] }))!;
     expect(facts.events.map((e: any) => e.title)).toEqual(["Dentist", null, null]);
+    expect(facts.events.map((e: any) => e.id)).toEqual(["a", null, null]);
     expect(JSON.stringify(facts)).not.toMatch(/PLANTED|outsider/);
     expect(parseCalendar(JSON.stringify({ items: [{ id: "x", summary: PLANTED }] }))).toEqual({ count: 1, events: [] });
   });
