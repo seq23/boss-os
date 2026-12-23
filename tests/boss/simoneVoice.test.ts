@@ -379,13 +379,13 @@ describe("what a spoken ask may lead to", () => {
 
 describe("our own mail about a spoken note, sent back to us", () => {
   /** Her authenticated mail, as the mail door receives it. */
-  async function send(subject: string, body: string) {
+  async function send(subject: string, body: string, mime = "") {
     await env.DB.exec("DELETE FROM boss_inbound_mail");
     const from = "owner@example.com";
     const headers = new Headers({
       from, subject, "authentication-results": "mx.cloudflare.net; spf=pass; dkim=pass; dmarc=pass header.from=example.com",
     });
-    const raw = `From: ${from}\r\nSubject: ${subject}\r\n\r\n${body}`;
+    const raw = `From: ${from}\r\nSubject: ${subject}\r\n${mime}\r\n${body}`;
     return handleBossInboundMail({ from, to: "boss@sequoiataylor.com", headers, raw: new Response(raw).body!, rawSize: new TextEncoder().encode(raw).length }, env);
   }
   const tasks = async () => (await row<{ n: number }>(`SELECT count(*) AS n FROM tasks`))!.n;
@@ -412,6 +412,7 @@ describe("our own mail about a spoken note, sent back to us", () => {
   it("still takes her words, and any other mail", async () => {
     for (const [subject, body] of [
       ["Re: By voice: wire the deposit", `Do this one.\r\n\r\n${QUOTED}`],
+      ["Re: By voice: wire the deposit", `Do this one.\r\nAnd call the printer first.\r\n\r\n${QUOTED}`],
       ["Re: By voice: wire the deposit", `${QUOTED}\r\nYes, do this one.\r\n`],
       ["By voice: wire the deposit", ""],
       ["Re: The printer", QUOTED],
@@ -420,9 +421,19 @@ describe("our own mail about a spoken note, sent back to us", () => {
     }
   });
 
+  it("takes a file sent back with the quote: the file is hers", async () => {
+    const part = (type: string, body: string) => `--b1\r\nContent-Type: ${type}\r\n\r\n${body}\r\n`;
+    const body = `${part("text/plain", QUOTED)}${part("application/pdf\r\nContent-Disposition: attachment; filename=\"invoice.pdf\"", "%PDF-1.4")}--b1--\r\n`;
+    const got = await send("Re: By voice: wire the deposit", body, "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b1\r\n");
+    expect(got.outcome).toBe("SIMONE_QUEUED");
+  });
+
   it("reads a lone signed line or a lone link as hers, not as a signature", () => {
     expect(quoteOnly("- Call Mom\n\n> quoted")).toBe(false);
     expect(quoteOnly("https://example.com/book\n\n> quoted")).toBe(false);
     expect(quoteOnly("> one\n> two\nSent from my iPhone")).toBe(true);
+    expect(quoteOnly("- call mom\n- book the venue\n\n> quoted")).toBe(false);
+    expect(quoteOnly("> quoted\n- call mom\n- book the venue")).toBe(false);
+    expect(quoteOnly("> quoted\n- Call Mom")).toBe(false);
   });
 });

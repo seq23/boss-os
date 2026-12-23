@@ -242,16 +242,24 @@ export function herWords(text) {
 }
 
 /**
- * NOTHING BUT A QUOTE: she answered or forwarded and wrote nothing of her own. A phone's "Sent from my" line and a
- * signature block are not writing; a lone "- Call Mom" is. Words typed between or under ">" lines still count. Pure.
+ * No writing of hers: nothing, a phone's "Sent from my" line, or a signature block. A block is two or more contact
+ * lines with at most one "- Name"; a single line, or two dashed lines (a list she typed), is hers. Pure.
+ */
+function noWriting(lines) {
+  const left = lines.map(unadorn).filter((line) => line && !/^sent from my \w+/i.test(line));
+  return !left.length || (left.length > 1 && left.filter((line) => /^[-–—]/.test(line)).length < 2
+    && left.every((line) => SIGNATURE_LINE.test(line)));
+}
+
+/**
+ * NOTHING BUT A QUOTE: she answered or forwarded and wrote nothing of her own, above the quote or between and under
+ * its ">" lines. Pure.
  */
 export function quoteOnly(text) {
-  const above = herWords(text).split("\n").map(unadorn).filter(Boolean);
-  if (!above.every((line) => SIGNATURE_LINE.test(line))) return false;
-  if (above.filter((line) => !/^sent from my \w+/i.test(line)).length === 1) return false;
+  if (!noWriting(herWords(text).split("\n"))) return false;
   const lines = String(text ?? "").split(/\r?\n/);
   const first = lines.findIndex((line) => /^\s*>/.test(line));
-  return first < 0 || lines.slice(first).every((line) => /^\s*>/.test(line) || !unadorn(line) || SIGNATURE_LINE.test(unadorn(line)));
+  return first < 0 || noWriting(lines.slice(first).filter((line) => !/^\s*>/.test(line)));
 }
 
 /**
