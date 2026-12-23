@@ -1242,6 +1242,17 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     expect(run("publish_straight_away", { weeks: [week({ ...KMP_NO_ROWS, held_by_cap: 1 })] }).status).toBe("fail");
   });
 
+  it("f9: a Spanish page may end in the Spanish action the config names, and no other page may borrow it", () => {
+    const files = { "search-loop.config.json": CONFIG({ languages: { es: { action: { label: "Listas", url: "/es/listas" } } } }) };
+    const judge = (lang: string, body: string) => run("one_action_every_page",
+      { files, ctx: { pages: [{ ...page("/es/a/", ""), html: `<html lang="${lang}"><body>${body}</body></html>` }] } }).status;
+    expect(judge("es", "<a href='/es/listas'>Listas</a>")).toBe("pass");
+    expect(judge("es-MX", "<a href='/es/listas'>Listas</a>")).toBe("pass");
+    expect(judge("es", "<a href='/checkout/'>Comprar</a>")).toBe("pass");
+    expect(judge("es", "<a href='/es/aviso'>nada</a>")).toBe("fail");
+    expect(judge("en", "<a href='/es/listas'>Listas</a>")).toBe("fail");
+  });
+
   it("f9: every sampled content page leads to the config's action.url", () => {
     const pages = (b: string) => ({ ctx: { pages: [page("/a/", b), page("/b/", "<form action='/checkout/start'></form>")] } });
     expect(run("one_action_every_page", pages("<a href='/checkout/'>Buy</a>")).status).toBe("pass");

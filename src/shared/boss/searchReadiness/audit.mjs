@@ -1128,7 +1128,7 @@ export const CHECKS = {
     const hits = (p) => {
       const base = pageUrl(p);
       const targets = [...links(p.html, base).map((l) => l.url), ...tags(p.html, "form").map((f) => { try { return new URL(f.action ?? "", base).href; } catch { return ""; } })];
-      return targets.some((t) => actionMatches(t, action, base));
+      return targets.some((t) => actionsFor(cfg, p.html).some((a) => actionMatches(t, a, base)));
     };
     const bad = pages.filter((p) => !hits(p)).map(pageUrl);
     return bad.length ? fail(`${bad.length} of ${pages.length} sampled pages do not lead to the site's one action (${action}): ${list(bad, 3)}`, { evidence: bad }) : pass(`all ${pages.length} sampled content pages lead to ${action}`);
@@ -1211,6 +1211,16 @@ export function loopConfigFor(repo, domain) {
 export function oneActionOf(cfg) {
   const v = cfg?.node?.action?.url;
   return v && String(v).trim() ? String(v).trim() : null;
+}
+
+/**
+ * Where this page may lead: the site's one action, and the same action in the page's own language
+ * when the config names it (`languages.<code>.action.url`, which is what the engine builds into it).
+ */
+export function actionsFor(cfg, html) {
+  const code = /<html\b[^>]*?\slang\s*=\s*['"]?([a-z]{2,3})(?![a-z])/i.exec(String(html))?.[1]?.toLowerCase();
+  const own = String((code && cfg?.node?.languages?.[code]?.action?.url) ?? "").trim();
+  return [oneActionOf(cfg), own].filter(Boolean);
 }
 
 /** Does a link or form target reach the one action? Same host (or the action's own host) and path prefix. */
