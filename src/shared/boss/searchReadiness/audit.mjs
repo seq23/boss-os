@@ -129,6 +129,21 @@ export function expandCoverage(site, repoCities = null) {
   throw new Error(`${site.domain}: unknown coverage model "${c.model}"`);
 }
 
+/**
+ * A coverage target is met when it is live and in the sitemap. One exception, named address by address
+ * in sites.json `coverage.folded`: a page folded into another by a 301 is also met while that redirect
+ * still lands, live and listed, on the page named (`foldedLanded` below).
+ */
+export const coverageMet = (t) => (t.inSitemap && t.status === 200) || t.foldedLanded === true;
+
+/** Whether one folded target's redirect holds: its own exact path, this site, the named page, 200, listed. */
+export function foldedLanded(site, target, res, sitemapPaths) {
+  const f = (site.coverage?.folded ?? []).find((x) => x.path === target.path);
+  if (!f || !res?.redirected || res.status !== 200) return false;
+  const at = new URL(res.final);
+  return bare(at.hostname) === bare(site.domain) && at.pathname === f.to && sitemapPaths.has(f.to.replace(/\/+$/, ""));
+}
+
 /** What is wrong with a site's coverage entry. `[]` = checkable. Pure; the guard test calls it. */
 export function coverageProblems(site) {
   const c = site.coverage;
@@ -741,11 +756,15 @@ export const CHECKS = {
   },
   link_concentration(ctx) {
     const bad = [], perUrl = {};
+    // Links the owner keeps (sites.json `accepted_links`): one page, one target domain, up to a count.
+    const kept = (ctx.site?.accepted_links ?? []).filter((a) => a.item === "g3");
     for (const p of okPages(ctx)) {
       const ext = links(p.html, p.url).filter((l) => l.host !== ctx.host.replace(/^www\./, ""));
       if (ext.length < 4) continue;
       const by = {}; for (const l of ext) { by[l.host] = (by[l.host] ?? 0) + 1; perUrl[l.url] = (perUrl[l.url] ?? 0) + 1; }
-      for (const [h, n] of Object.entries(by)) if (ctx.portfolio.includes(h) && n / ext.length > 0.25) bad.push(`${p.url}: ${h} has ${n} of ${ext.length} outbound links`);
+      const path = new URL(p.url).pathname;
+      const accepted = (h, n) => kept.some((a) => a.path === path && a.to === h && n <= a.count);
+      for (const [h, n] of Object.entries(by)) if (ctx.portfolio.includes(h) && n / ext.length > 0.25 && !accepted(h, n)) bad.push(`${p.url}: ${h} has ${n} of ${ext.length} outbound links`);
     }
     for (const [u, n] of Object.entries(perUrl)) if (n > 10) bad.push(`${u} linked ${n} times across the sample`);
     return bad.length ? fail(list(bad), { evidence: bad }) : pass("no target over a quarter of a page's outbound links");
@@ -813,7 +832,7 @@ export const CHECKS = {
     const c = ctx.coverage; if (!c) return notChecked("coverage not expanded");
     if (c.error) return notChecked(c.error);
     if (!c.targets.length) return pass("no place-based targets for this site (coverage model not_local)");
-    const missing = c.targets.filter((t) => !t.inSitemap || t.status !== 200);
+    const missing = c.targets.filter((t) => !coverageMet(t));
     const byKind = {}; for (const t of missing) byKind[t.kind] = (byKind[t.kind] ?? 0) + 1;
     const totalByKind = {}; for (const t of c.targets) totalByKind[t.kind] = (totalByKind[t.kind] ?? 0) + 1;
 
@@ -1549,6 +1568,8 @@ export function fixBriefs(checklist, siteResults, { now = Date.now() } = {}) {
         disposition: !s.site.repo ? "no_repo" : !mayAutoFix(s.site.repo) ? "client_repo" : s.site.sunsetting ? "sunsetting" : heldForOwner(s.site, { approved: s.approved, texts: [r.detail, ...(r.evidence ?? []), ...(r.missing ?? [])] }) ? "owner_approval" : s.site.client_approval ? "client_draft" : limit ? "known_limit" : r.named_stop ? "named_stop" : "fix",
         ...(limit ? { known_limit: limit.why } : {}),
         ...(r.named_stop ? { named_stop: r.named_stop } : {}),
+        // On every brief of the site, so a repair of some other item never cuts them either.
+        ...(s.site.accepted_links?.length ? { accepted_links: s.site.accepted_links } : {}),
       });
     }
   }

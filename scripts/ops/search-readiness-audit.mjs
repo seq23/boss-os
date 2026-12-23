@@ -40,7 +40,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { passingItems, auditHost, socialCardPage, currentBriefs, failureSplit, splitLine,
-  loadChecklist, loadSites, applies, runChecks, expandCoverage, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
+  loadChecklist, loadSites, applies, runChecks, expandCoverage, coverageMet, foldedLanded, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
   metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH,
 } from "../../src/shared/boss/searchReadiness/audit.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
@@ -436,7 +436,7 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
     const sitemapPaths = new Set([...sitemap.urls].map((u) => { try { return new URL(u).pathname.replace(/\/+$/, ""); } catch { return u; } }));
     const targets = expandCoverage(site, cities).map((t) => ({ ...t, url: `https://${host}${t.path}`, inSitemap: sitemapPaths.has(t.path.replace(/\/+$/, "")) }));
     const live = await pool(targets, 8, (t) => get(t.url, { text: true }));
-    targets.forEach((t, i) => { t.status = live[i].status; t.error = live[i].error; t.html = live[i].status === 200 ? live[i].text : null; t.redirected = live[i].redirected; if (live[i].redirected) t.status = `redirect → ${live[i].final}`; });
+    targets.forEach((t, i) => { t.foldedLanded = foldedLanded(site, t, live[i], sitemapPaths); t.status = live[i].status; t.error = live[i].error; t.html = live[i].status === 200 ? live[i].text : null; t.redirected = live[i].redirected; if (live[i].redirected) t.status = `redirect → ${live[i].final}`; });
     coverage = { targets };
   } catch (e) { coverage = { targets: [], error: String(e?.message ?? e) }; }
 
@@ -533,7 +533,7 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
   return {
     site, host, seconds: Math.round((Date.now() - t0) / 1000), home_status: home.status,
     sitemap: { ok: sitemap.ok, urls: sitemap.urls.size, children: sitemap.children.map(({ url, status, count }) => ({ url, status, count })) },
-    coverage: coverage.error ? { error: coverage.error } : { targets: coverage.targets.length, missing: coverage.targets.filter((t) => !t.inSitemap || t.status !== 200).map((t) => t.url) },
+    coverage: coverage.error ? { error: coverage.error } : { targets: coverage.targets.length, missing: coverage.targets.filter((t) => !coverageMet(t)).map((t) => t.url) },
     protected: protectedReport, results, outcome, ...(diagnosis ? { diagnosis } : {}), ...(leads ? { leads } : {}), ...(lanes ? { lanes } : {}), quality, consolidation, sitemapUrls: [...sitemap.urls],
   };
 }

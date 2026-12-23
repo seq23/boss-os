@@ -86,6 +86,9 @@
     "companion"
    ],
    "label": "The Industry Guides (umbrella and velocity site)",
+   "accepted_links": [
+    {"item": "g3", "path": "/dentistry/free-dental-clinics/", "to": "dentistryguides.com", "count": 8, "why": "Kept by the owner's side, 23 Dec 2026: 6 city clinic lists (held by the repo's velocity-canonical-anchor-links check), the request-assistance link and the cost guide. Readers use them."}
+   ],
    "coverage": {
     "model": "not_local",
     "why": "Topical, not local: it carries the vertical hubs and velocity pieces that route readers to the six canonical guides, which hold the city pages."
@@ -833,6 +836,10 @@
      "service_town": "/areas/{town}-{service}"
     },
     "folded_why": "folded into the service hubs with 301s, p-n-p #180, 4 Nov 2026",
+    "folded": [
+     {"path": "/services/celebration-setups", "to": "/services/party-decor-memphis", "why": "One page per search: folded into party decor by a 301, p-n-p #297."},
+     {"path": "/services/grazing-tables-memphis", "to": "/services/party-decor-memphis", "why": "Grazing tables retired, its address 301s to party decor, p-n-p #279."}
+    ],
     "hubs": [
      {
       "name": "Service areas directory",

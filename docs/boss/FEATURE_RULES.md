@@ -403,6 +403,13 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    (no row carries it today: spryexecutiveos.com, the first, was dropped from Search Readiness entirely
    on 7 Nov 2026 and sits under `dropped` in sites.json). Whisper Almanac is a named gap until its
    site exists. Pinned by `tests/searchReadinessGroups.test.ts`.
+12. **Timing and named exceptions (23 Dec 2026).** h5 judges how long a site's pull-request checks
+   run; the wait for a free machine is reported beside it, never counted, and an unread run is unknown.
+   Two exceptions live in sites.json, each held to exact addresses: `accepted_links` (g3: links the
+   owner keeps on one page, to one domain, up to a count; every repair brief of the site carries them,
+   so no repair removes them) and `coverage.folded` (j9: an address folded into another page by a 301
+   passes only while the redirect lands, live and listed, on the page named). Pinned by
+   `tests/searchReadinessPrTiming.test.ts` and `tests/searchReadinessExceptions.test.ts`.
 
 ## Search watch: a site that loses its Google views
 
