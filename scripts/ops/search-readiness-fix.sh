@@ -222,6 +222,13 @@ main() {
     return 0
   fi
   take_run_lock
+  # No pass of this run has started yet, so a usage-limit note found here is an earlier run's. Left in
+  # place it ended the 16 Dec 2026 run before its first pass (the note had expired on 14 Dec). If the
+  # limit still holds, the first pass writes a new note within seconds and the round stops on that.
+  if [ -f "$STATE_DIR/retry-after" ]; then
+    say "cleared an earlier run's usage-limit note ($(cat "$STATE_DIR/retry-after"))"
+    rm -f "$STATE_DIR/retry-after"
+  fi
   REPORTED="$(mark_field reported)"
   [ "${1:-}" = "--resume" ] && say "resuming an unfinished run (last state: $(mark_field reason))"
   RUN_STARTED="$(date +%Y-%m-%dT%H:%M:%S)"
