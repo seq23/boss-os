@@ -15,6 +15,7 @@
  * the fetching and the writing. `scripts/ops/search-readiness-page.mjs` renders the page from the
  * same checklist.json, so the page and the checks are one definition.
  */
+import { isSiteProblem, notSiteWords, tally } from "./verdicts.mjs";
 import { categoryOf } from "../repos/categories.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -1054,10 +1055,10 @@ export const CHECKS = {
     if (why.length) return fail(`${w.name}: ${why.join(", ")}`);
     const run = r.entityWatchRuns?.[w.name];
     if (run === undefined) return notChecked(`the runs of ${w.name} were not read`);
-    if (run === null) return fail(`${w.name} has never run`);
+    if (run === null) return fail(`${w.name} has never run`, { late: true });
     const days = (ctx.now - Date.parse(run.createdAt)) / 86_400_000;
-    if (run.conclusion !== "success") return fail(`${w.name}'s newest run (${run.createdAt.slice(0, 10)}) is ${run.conclusion || run.status}`);
-    if (!(days <= 8)) return fail(`${w.name} last ran ${Math.round(days)} days ago (weekly means under 8)`);
+    if (run.conclusion !== "success") return fail(`${w.name}'s newest run (${run.createdAt.slice(0, 10)}) is ${run.conclusion || run.status}`, { late: true });
+    if (!(days <= 8)) return fail(`${w.name} last ran ${Math.round(days)} days ago (weekly means under 8)`, { late: true });
     return pass(`${w.name} green ${days.toFixed(1)} days ago`);
   },
   // ─── F · The search growth loop (owner, 1 Nov 2026) ────────────────────────
@@ -1134,8 +1135,11 @@ export const CHECKS = {
   ai_measured(ctx) {
     const na = notAdopted(ctx); if (na) return na;
     const w = loopWeek(ctx); if (w.result) return w.result;
-    const a = aiMeasured(w.week);
-    return a.ok ? pass(a.why) : fail(a.why);
+    const off = ctx.site.ai_referral_off;
+    // The ruling covers visits only: bot reads come from the zone and are still owed.
+    const a = aiMeasured(off ? { ...w.week, ai_visitors: 0 } : w.week);
+    if (!a.ok) return fail(a.why, { late: true });
+    return pass(off ? `${w.week.ai_bot_hits} AI-bot reads; AI-referral visits are not counted here: ${off}` : a.why);
   },
 };
 
@@ -1248,8 +1252,8 @@ export function loopWeek(ctx) {
   if (!r?.ok) return { result: r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read") };
   if (r.loopWeeks === undefined || r.loopWeeks === null) return { result: notChecked(`the weekly search-loop report was not read${r.loopWhy ? `: ${r.loopWhy}` : ""}`) };
   const got = weekFor(r.loopWeeks, { domain: ctx.site.domain, repo: ctx.site.repo, now: ctx.now ?? Date.now() });
-  if (got.none) return { result: fail("no search-loop-week report from this site yet: the engine has not uploaded one") };
-  if (got.problem) return { result: fail(`the newest search-loop-week report cannot be used: ${got.problem}`) };
+  if (got.none) return { result: fail("no search-loop-week report from this site yet: the engine has not uploaded one", { late: true }) };
+  if (got.problem) return { result: fail(`the newest search-loop-week report cannot be used: ${got.problem}`, { late: true }) };
   return { week: got.week };
 }
 
@@ -1470,7 +1474,7 @@ function repoFresh(ctx, names) {
   const maxAgeDays = ctx.site.gsc_freshness_days ?? 8;
   return days <= maxAgeDays
     ? pass(`${name} committed ${days.toFixed(1)} days ago`)
-    : fail(`${name} last committed ${days.toFixed(1)} days ago (limit ${maxAgeDays} days)`);
+    : fail(`${name} last committed ${days.toFixed(1)} days ago (limit ${maxAgeDays} days)`, { late: true });
 }
 
 /** Run every applicable item for one site. Protected pages are taken out of cosmetic items. */
@@ -1601,7 +1605,7 @@ export function failureSplit(checklist, siteResults, { history = [], now = Date.
   const groups = { new_sites: [], slipped_back: [], new_items: [], still_open: [] };
   for (const s of siteResults ?? []) {
     const d = s?.site?.domain;
-    for (const r of (s?.results ?? []).filter((x) => x.status === "fail" && byId.has(x.id))) {
+    for (const r of (s?.results ?? []).filter((x) => isSiteProblem(x) && byId.has(x.id))) {
       const key = `${d}|${r.id}`;
       if (isNewSite(d)) groups.new_sites.push(key);
       else if (lastVerdict(d, r.id) === "pass") groups.slipped_back.push(key);
@@ -1615,14 +1619,14 @@ export function failureSplit(checklist, siteResults, { history = [], now = Date.
 
 /** The split in plain words, from this run's numbers only. */
 export function splitLine(split) {
-  if (!split?.total) return "Nothing is failing this week.";
+  if (!split?.total) return "No problems on the sites this week.";
   const parts = [
     split.new_sites ? `${split.new_sites} on new sites` : null,
     split.new_items ? `${split.new_items} from new checklist items` : null,
     split.slipped_back ? `${split.slipped_back} slipped back` : null,
     split.still_open ? `${split.still_open} still open` : null,
   ].filter(Boolean);
-  return `${split.total} ${split.total === 1 ? "check" : "checks"} failing: ${parts.join(", ")}.`;
+  return `${split.total} ${split.total === 1 ? "problem" : "problems"} on the sites: ${parts.join(", ")}.`;
 }
 
 // ─── Plain words for the morning email ───────────────────────────────────────
@@ -1642,12 +1646,12 @@ export function morningLines(checklist, allResults, { previous = null, history =
   const needsHer = (allResults ?? []).filter((x) => siteSection(x.site, categories) === "friends")
     .flatMap((x) => (x.results ?? []).filter((r) => r.status === "fail" && r.named_stop).map((r) => `${x.site.domain} (${r.named_stop})`));
   const byId = Object.fromEntries(checklist.items.map((i) => [i.id, i]));
-  const failing = siteResults.map((s) => ({ s, f: s.results.filter((r) => r.status === "fail") }));
+  const failing = siteResults.map((s) => ({ s, f: s.results.filter(isSiteProblem) }));
   const clean = failing.filter((x) => !x.f.length).length;
   const lines = [];
   // Why each failure is on the list (6 Nov 2026), counted from THIS run: never an older run's words.
   const split = splitLine(failureSplit(checklist, siteResults, { history: (history ?? (previous ? [previous] : [])).map((h) => ({ ...h, sites: (h.sites ?? []).filter(mine) })), now }));
-  lines.push(`We checked all ${siteResults.length} grid repo sites against your Search Readiness Checklist this week. ${clean} pass every check${clean === siteResults.length ? "." : `; ${siteResults.length - clean} have gaps.`} ${split}`);
+  lines.push(`We checked all ${siteResults.length} grid repo sites against your Search Readiness Checklist this week. ${clean} ${clean === 1 ? "has" : "have"} no problem on the site${clean === siteResults.length ? "." : `; ${siteResults.length - clean} ${siteResults.length - clean === 1 ? "does" : "do"}.`} ${[split, notSiteWords(siteResults)].filter(Boolean).join(" ")}`);
   const worst = failing.filter((x) => x.f.length).sort((a, b) => b.f.length - a.f.length);
   const cov = worst.map((x) => ({ s: x.s, c: x.f.find((r) => r.id === "j9") })).filter((x) => x.c);
   if (cov.length) lines.push(`Missing local pages: ${cov.slice(0, 3).map((x) => `${short(x.s.site)} is missing ${x.c.missing?.length ?? 0}`).join(", ")}${cov.length > 3 ? `, and ${cov.length - 3} more sites` : ""}.`);
@@ -1657,8 +1661,9 @@ export function morningLines(checklist, allResults, { previous = null, history =
   }
   if (previous) {
     const was = new Set(previous.sites.filter(mine).flatMap((s) => s.results.filter((r) => r.status === "fail").map((r) => `${s.site.domain}|${r.id}`)));
-    const now = new Set(siteResults.flatMap((s) => s.results.filter((r) => r.status === "fail").map((r) => `${s.site.domain}|${r.id}`)));
-    const fixed = [...was].filter((k) => !now.has(k)).length;
+    // Fixed means it PASSES now. Paused, not checked or no longer judged is not a fix.
+    const passing = new Set(siteResults.flatMap((s) => s.results.filter((r) => r.status === "pass").map((r) => `${s.site.domain}|${r.id}`)));
+    const fixed = [...was].filter((k) => passing.has(k)).length;
     if (fixed) lines.push(`Fixed since last week: ${fixed} gaps closed.`);
   }
   if (queued || lastRepair) lines.push(repairLine(lastRepair, queued));
@@ -1723,10 +1728,11 @@ function goldTop(gold, allResults, categories) {
 /** One line per site, for the log and the report: "domain: N failing (ids)". */
 export function summaryLines(siteResults) {
   return siteResults.map((s) => {
-    const f = s.results.filter((r) => r.status === "fail").map((r) => r.id);
-    const nc = s.results.filter((r) => r.status === "not_checked").length;
+    const t = tally(s.results);
+    const f = t.problems.map((r) => r.id);
+    const late = t.late.map((r) => r.id);
     const miss = s.results.find((r) => r.id === "j9" && r.status === "fail")?.missing?.length ?? 0;
-    return `${s.site.domain}: ${f.length ? `${f.length} failing (${f.join(" ")})` : "all pass"}${miss ? `; ${miss} coverage URLs missing` : ""}${nc ? `; ${nc} not checked` : ""}`;
+    return `${s.site.domain}: ${f.length ? `${f.length} on the site (${f.join(" ")})` : "no site problem"}${miss ? `; ${miss} coverage URLs missing` : ""}${late.length ? `; our data late (${late.join(" ")})` : ""}${t.notChecked.length ? `; ${t.notChecked.length} not checked` : ""}${t.paused.length ? `; ${t.paused.length} paused` : ""}`;
   });
 }
 
