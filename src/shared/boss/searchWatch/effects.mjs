@@ -14,7 +14,6 @@ export const STALE_SITEMAP_DAYS = 30;
 export const MANUAL = "Look at Search Console > Security & Manual Actions > Manual actions.";
 export const PENALTY = "To check for a Google penalty: Search Console > Security & Manual Actions > Manual actions.";
 export const YOURS = "Removing or merging pages is yours to decide; none were touched.";
-export const NO_CAUSE = "No cause found yet where a line gives none.";
 const FALLS = new Set(["alarm", "raised", "standing", "still_down"]);
 /** Refusals a retry cannot change. */
 const FINAL = new Set(["not a site Boss OS may act on", "no_switch", "already switched off by hand"]);
@@ -40,10 +39,14 @@ export function pauseShort(r) {
   return `Pause failed (${r.why}), trying tomorrow.`;
 }
 
+/** A cause is only ever one dated before the fall (cause.mjs). Anything else is what is there today. */
+const notKnown = (cause) => `Cause not known yet.${cause.seen ? ` Seen today: ${cause.seen}.` : ""}`;
+
 export function cardFor(site, repo, e, cause) {
+  const finding = cause.short ? `The daily check found ${cause.words}.` : `The daily check saw today: ${cause.seen}. That may not be why the views fell.`;
   return {
     title: `Fix what broke Google views on ${site}`,
-    prompt: `seq23/${repo} — ${site} lost its Google views (fall seen ${e.opened}). The daily check found ${cause.words}. Confirm it on the live site and fix the cause in this repo. Do not remove, hide or rewrite pages: that is the owner's call.`,
+    prompt: `seq23/${repo} — ${site} lost its Google views (fall seen ${e.opened}). ${finding} Confirm it on the live site and fix the fault in this repo. Do not remove, hide or rewrite pages: that is the owner's call.`,
   };
 }
 
@@ -125,10 +128,10 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     const client = who.kind === "client";
     let found;
     try { found = await check(site, e.opened); } catch {
-      found = { cause: { kind: "unknown", words: "no cause found yet", unchecked: ["the cause check"] } };
+      found = { cause: { kind: "unknown", words: "not known yet", short: null, seen: null, unchecked: ["the cause check"] } };
     }
     const { cause } = found;
-    state.causes[site] = { opened: e.opened, kind: cause.kind, words: cause.words, unchecked: cause.unchecked };
+    state.causes[site] = { opened: e.opened, kind: cause.kind, words: cause.words, seen: cause.seen, unchecked: cause.unchecked };
 
     const done = [];
     const short = [];
@@ -162,9 +165,8 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
 
     if (!(who.tell || client) || !(e.say || changed)) continue;
     if (run.firstRun) {
-      const why = cause.short ? ` ${cause.short[0].toUpperCase()}${cause.short.slice(1)}.` : "";
-      lines.push(`${site}: down from ${views(e.from)} Google views a day to ${views(e.to)}.${why} ${short.join(" ")}`);
-      if (!why) under.add(NO_CAUSE);
+      const why = cause.short ? `${cause.short[0].toUpperCase()}${cause.short.slice(1)}.` : notKnown(cause);
+      lines.push(`${site}: down from ${views(e.from)} Google views a day to ${views(e.to)} (fall seen ${shortDay(e.opened)}). ${why} ${short.join(" ")}`);
       if (done.includes(YOURS)) under.add(YOURS);
       under.add(PENALTY);
       continue;
@@ -173,10 +175,10 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
       ? `still down a week on, from ${views(e.from)} views a day to ${views(e.to)}`
       : `Google views fell from ${views(e.from)} a day to ${views(e.to)}`;
     const missed = cause.unchecked?.length ? ` Couldn't check: ${cause.unchecked.join(", ")}.` : "";
-    lines.push(`${site}: ${what} (fall seen ${shortDay(e.opened)}). Likely cause: ${cause.words}. ${done.join(" ")}${missed} ${MANUAL}`);
+    lines.push(`${site}: ${what} (fall seen ${shortDay(e.opened)}). ${cause.short ? `Likely cause: ${cause.words}.` : notKnown(cause)} ${done.join(" ")}${missed} ${MANUAL}`);
   }
 
-  lines.push(...[NO_CAUSE, YOURS, PENALTY].filter((line) => under.has(line)));
+  lines.push(...[YOURS, PENALTY].filter((line) => under.has(line)));
 
   // What failed on an earlier day, while that fall is still open.
   for (const site of Object.keys(state.pending)) {

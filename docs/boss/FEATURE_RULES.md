@@ -423,14 +423,17 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
 - **It changes three things, on her own sites only, and no page.** (a) It sets a falling site's own
   `search-loop.config.json` to `off`, with fixed words (no view numbers: that file is public), the date and the way back
   written beside it. This stops the search-loop page engine only, not pages published any other way; views back gives `slow`, 14 days later the old mode. A mode set
-  by hand is never changed. (b) A technical cause on her own site with a repo opens one repair card in the repo repair
+  by hand is never changed. (b) A technical fault on her own site with a repo opens one repair card in the repo repair
   lane, inside that lane's limits. (c) A missing or stale sitemap is resubmitted. Removing, merging or hiding pages is
   hers to decide.
 - **Who is told.** View numbers go only in her private email. Nothing is ever changed on a client's or friend's site:
   she gets one line about it in that email when it falls and one when it recovers, and it is never named in this repo.
-  The first run's lines (every fall already standing) are short: site, how far down, the cause in a few words
-  when one was found, what was done; the manual actions screen is named once. `wekeepyouspry.com` and
-  `virtualagency-os.com` are reported and never acted on.
+  The first run's lines (every fall already standing) are short: site, how far down, the day the fall was seen, the
+  cause or "Cause not known yet" with what is seen today, what was done; the manual actions screen is named once.
+  **A cause is named only when dated before the fall** (a page Google had already failed to fetch, one search, pages
+  published before). A fault or index count found today is said as seen today, never as why. **A page answering 410
+  was removed on purpose**: never a fault, never a repair card. `wekeepyouspry.com` and `virtualagency-os.com` are
+  reported and never acted on.
 - **One step back**: `POST /api/search-watch/publishing` `{ "domain", "action": "undo", "date" }`, or the two edits
   written in that site's config.
 

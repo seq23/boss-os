@@ -98,7 +98,8 @@ export async function gather(domain, fellOn, ctx, c = CAUSE) {
   else unchecked.push("Google's sitemap list");
 
   const range = (from, to, dimension) => query(token, siteUrl, { startDate: from, endDate: to, dimensions: [dimension], dataState: "all", rowLimit: 1000 }, { fetchImpl });
-  const before = [addDays(fellOn, -9), addDays(fellOn, -3)];
+  ev.before = addDays(fellOn, -c.started);
+  const before = [addDays(fellOn, -c.started - 6), ev.before];
   const was = await range(...before, "page");
   const is = await range(addDays(today, -8), addDays(today, -2), "page");
   if (was.ok && is.ok) {
@@ -128,7 +129,7 @@ export async function gather(domain, fellOn, ctx, c = CAUSE) {
     const records = file.ok && file.data ? Object.values(file.data.pages ?? {}) : [];
     if (records.length) {
       const age = (p) => (p.published_at ? daysBetween(String(p.published_at).slice(0, 10), fellOn) : null);
-      const recent = records.filter((p) => age(p) !== null && age(p) >= 0 && age(p) <= c.newPages.days).length;
+      const recent = records.filter((p) => age(p) !== null && age(p) >= c.started && age(p) <= c.newPages.days).length;
       ev.published = { recent, total: Math.max(records.length, ev.sitemap?.count ?? 0) };
       const checked = records.filter((p) => typeof p.indexed === "boolean");
       ev.indexed = { checked: checked.length, out: checked.filter((p) => !p.indexed).length };
