@@ -19,9 +19,6 @@ export const RECURRING_CHECKS = new Set([
   "search_loop_adopted", "publish_straight_away", "loop_discovery_weekly", "loop_pace", "loop_checks_248", "ai_measured",
 ]);
 
-/** Checks that measure publishing NEW pages. Checks on pages already published are not in this list. */
-export const NEW_PAGE_CHECKS = new Set(["publish_straight_away", "loop_pace"]);
-
 const NOT_WORKED = { paused: "paused", off: "switched off" };
 
 /**
@@ -43,7 +40,16 @@ function holdOf(site, find, now) {
   return e ? { date: e.ruling.date, why: `you ${NOT_WORKED[e.status]} ${site.business}` } : null;
 }
 
-/** One site's results with her pauses applied. A pass stays a pass; a problem on the page stays a problem. */
+/** The day new pages stopped being allowed on this site (her pause, or a hold on the whole business); null when they are allowed. */
+export function newPagesPausedSince(site, now = Date.now(), find = findEntry) {
+  return site?.new_pages_paused ?? holdOf(site, find, now)?.date ?? null;
+}
+
+/**
+ * One site's results with her pauses applied. A pass stays a pass; a problem on the page stays a problem,
+ * and so does a new page published against a pause (`breach`). Under a new-page pause only a result its
+ * check marked `newPagesOnly` (engine off, or held by its cap) is paused: a stopped engine still fails.
+ */
 export function applyRulings(results, { site, checklist, find = findEntry, now = Date.now() }) {
   const held = holdOf(site, find, now);
   const noNewPages = site?.new_pages_paused;
@@ -52,12 +58,12 @@ export function applyRulings(results, { site, checklist, find = findEntry, now =
   const since = (day) => (day ? `, since ${dayWords(day)}` : "");
   const paused = (r, detail) => ({ id: r.id, status: "skipped", paused: true, detail });
   return results.map((r) => {
-    if (r.status !== "fail" && r.status !== "not_checked") return r;
+    if (r.breach || (r.status !== "fail" && r.status !== "not_checked")) return r;
     const type = typeOf.get(r.id);
     if (held && RECURRING_CHECKS.has(type)) {
       return paused(r, `Paused, by ruling${since(held.date)}: ${held.why}, so this is not collected and nothing is owed.`);
     }
-    if (noNewPages && NEW_PAGE_CHECKS.has(type)) {
+    if (noNewPages && r.newPagesOnly) {
       return paused(r, `New pages paused, by ruling${since(noNewPages)}: the pages already published are still checked in full.`);
     }
     return r;

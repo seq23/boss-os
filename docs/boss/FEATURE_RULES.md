@@ -396,8 +396,11 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    data **late** (it ran before and is now overdue; never ran, failed, never uploaded and unreadable
    are problems), **not checked**, and **paused**, which needs a dated ruling: the business map says
    paused or off, or the site's sites.json row carries `search_off` with the date and her words (that
-   holds the site whatever the map says). `new_pages_paused` pauses only the two checks that measure
-   new pages. A paused check pauses collecting and publishing; a page that is broken or down still fails.
+   holds the site whatever the map says). `new_pages_paused` pauses the two checks that measure new
+   pages only when nothing new is expected: the engine is off, or its page cap held every new page back.
+   A stopped, unknown or unreported engine still fails. A new page that goes out after the pause (read
+   from the engine's page list in the site's repo) fails f2; an unreadable list is "not checked". A
+   paused check pauses collecting and publishing; a page that is broken or down still fails.
 11. **What it covers (owner, 7 Nov 2026, personal brain "Names and groups"; 10 Nov 2026).** Friends'
    sites + all of the Divine 9 (her paid businesses, owner 28 Nov 2026: 5 apps, Time-2-Read with heygetonmylevel free, Industry Guides, the YouTube channels as one, We Keep You Spry; key `divine_9`) + the support systems; there is no selling group (Porch & Party is a
    friends & clients site, 10 Nov 2026). This set IS "the grid": `src/shared/boss/grid.mjs` derives

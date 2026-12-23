@@ -1177,6 +1177,61 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     expect(run("publish_straight_away", { weeks: undefined }).status).toBe("not_checked");
   });
 
+  describe("new pages paused by ruling (her ruling, 23 Dec 2026): a pause reads as paused, a broken engine or a page that still goes out never does", () => {
+    const paused = { ...site, new_pages_paused: "2026-11-01" };
+    const ledger = (...days: string[]) => ({ "data/search-loop/pages.json": JSON.stringify({ schema: "search-loop-pages-v1", pages: days.map((d, i) => ({ url: `https://approvalprep.com/questions/q${i}/`, published_at: d })) }) });
+    const OFF = CONFIG({ mode: "off" });
+    const judged = (id: "f2" | "f8", o: any = {}) => {
+      const type = id === "f2" ? "publish_straight_away" : "loop_pace";
+      const result = run(type, { site: paused, ...o, files: { ...ledger(), ...(o.files ?? {}) } });
+      return applyRulings([{ id, ...result }], { site: paused, checklist, now: NOW })[0];
+    };
+    const stoppedWeek = week({ state: "stopped", published: 0, notes: ["NAMED STOP [NO_FREE_MODEL] every free lane refused"], cap: undefined });
+    const fullWeek = week({ published: 0, held_by_cap: 7 });
+    const offWeek = week({ state: "off", published: 0, pace: 0, cap: undefined });
+
+    it("an engine that is off, or full under a cap judged on real numbers, reads as paused", () => {
+      for (const id of ["f2", "f8"] as const) expect(judged(id, { weeks: [offWeek], files: { "search-loop.config.json": OFF } }), id).toMatchObject({ status: "skipped", paused: true });
+      expect(judged("f2", { files: { "search-loop.config.json": OFF } })).toMatchObject({ status: "skipped", paused: true });
+      expect(run("publish_straight_away", { site: paused, weeks: [fullWeek], files: ledger() }).status).toBe("pass");
+      expect(judged("f8", { weeks: [week({ published: 0, held_by_cap: 7, cap: { max_live_pages: 5, why: "x" } })] })).toMatchObject({ status: "skipped", paused: true });
+    });
+
+    it("a crashed, frozen, stale or unread engine still fails, with the config on or off", () => {
+      for (const files of [{}, { "search-loop.config.json": OFF }]) {
+        expect(judged("f2", { weeks: [stoppedWeek], files })).toMatchObject({ status: "fail", detail: expect.stringContaining("NO_FREE_MODEL") });
+        expect(judged("f8", { weeks: [stoppedWeek], files }).status).toBe("fail");
+        expect(judged("f2", { weeks: [week({ state: "frozen" })], files }).status).toBe("fail");
+        expect(judged("f2", { weeks: [], files }).status).toBe("fail");
+        expect(judged("f2", { weeks: undefined, files }).status).toBe("not_checked");
+      }
+      const unreadCap = week({ published: 0, held_by_cap: 74, cap: { max_live_pages: 20, live: 20, room: 0, why: "held at 20: no Search Console numbers to judge results (HTTP 403); the cap never grows without data" } });
+      expect(judged("f2", { weeks: [unreadCap] })).toMatchObject({ status: "fail", detail: expect.stringContaining("403") });
+      expect(judged("f8", { weeks: [unreadCap] }).status).toBe("fail");
+    });
+
+    it("a page published after the ruling day fails and is not paused; the ruling day itself is not a breach", () => {
+      for (const config of [CONFIG(), OFF]) {
+        const out = judged("f2", { weeks: [offWeek], files: { "search-loop.config.json": config, ...ledger("2026-11-01", "2026-11-02") } });
+        expect(out).toMatchObject({ status: "fail", breach: true, evidence: ["https://approvalprep.com/questions/q1/"] });
+        expect(out.detail).toContain("1 new page went out after Sun 1 Nov 2026");
+      }
+      expect(judged("f2", { weeks: [offWeek], files: { "search-loop.config.json": OFF, ...ledger("2026-11-01", "2026-10-20") } })).toMatchObject({ status: "skipped", paused: true });
+      // Holding the whole business does not excuse it either.
+      const breach = [{ id: "f2", status: "fail", detail: "x", breach: true }];
+      expect(applyRulings(breach, { site: { ...paused, business: "Held" }, checklist, find: () => ({ status: "paused", ruling: { date: "2026-11-01" } }), now: NOW })).toEqual(breach);
+    });
+
+    it("an unread page list is not checked, never paused; a site with no pause never reads the list", () => {
+      for (const list of [null, "not json", "{}"]) {
+        const out = judged("f2", { weeks: [offWeek], files: { "search-loop.config.json": OFF, "data/search-loop/pages.json": list } });
+        expect(out, String(list)).toMatchObject({ status: "not_checked" });
+        expect(out.paused).toBeUndefined();
+      }
+      expect(run("publish_straight_away", { files: { "data/search-loop/pages.json": null } }).status).toBe("pass");
+    });
+  });
+
   it("f7: discovery is scheduled and $0", () => {
     expect(run("loop_discovery_weekly").status).toBe("pass");
     expect(run("loop_discovery_weekly", { workflows: [{ name: "x.yml", text: CALLER.replace(/  schedule:\n    - cron: "41 11 \* \* \*"\n/, "") }] }).status).toBe("fail");
@@ -1276,7 +1331,7 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     expect(run("ai_measured", off).status).toBe("pass");
     expect(run("ai_measured", off).detail).toMatch(/90 AI-bot reads; AI-referral visits are not counted here: you ruled no analytics/);
     expect(run("ai_measured", { ...off, weeks: [week({ ai_bot_hits: "not read: no token" })] }).status).toBe("fail");
-    const kmp = loadSites().sites.find((s: any) => s.domain === "keepmyproof.com");
+    const kmp = loadSites().grid_repos.find((s: any) => s.domain === "keepmyproof.com");
     expect(kmp.ai_referral_off).toMatch(/no analytics/);
   });
 
@@ -1604,10 +1659,11 @@ describe("a problem on a site, our data arriving late, not checked and paused ar
   });
 
   it("a paused site that is down still fails: only collecting and watching can be paused", () => {
-    const down = runChecks(checklist, baseCtx({ site: S("t.com", "Time-2-Read"), host: "t.com", robots: { status: 503, type: "text/html", text: "" } }));
+    const t = { ...S("t.com", "Time-2-Read"), kind: "brand" };
+    const down = runChecks(checklist, baseCtx({ site: t, host: "t.com", robots: { status: 503, type: "text/html", text: "" } }));
     const before = down.filter((r: any) => r.status === "fail");
     expect(before.length).toBeGreaterThan(0);
-    const after = applyRulings(down, { site: S("t.com", "Time-2-Read"), checklist, find: held });
+    const after = applyRulings(down, { site: t, checklist, find: held });
     for (const r of before) {
       const item = checklist.items.find((i: any) => i.id === r.id);
       if (!RECURRING_CHECKS.has(item.check.type)) expect(after.find((a: any) => a.id === r.id)).toEqual(r);
@@ -1615,15 +1671,17 @@ describe("a problem on a site, our data arriving late, not checked and paused ar
     expect(after.find((r: any) => r.detail === "robots.txt answered 503")?.status).toBe("fail");
   });
 
-  it("new pages paused by ruling: exactly four sites, only new-page checks, existing pages still count", () => {
-    const four = sites.grid_repos.filter((s: any) => s.new_pages_paused);
-    expect(four.map((s: any) => s.domain).sort()).toEqual(["approvalprep.com", "keepmyproof.com", "peacebestillapp.com", "wekeepyouspry.com"]);
+  it("new pages paused by ruling: exactly five sites, only new-page results, existing pages still count", () => {
+    const five = sites.grid_repos.filter((s: any) => s.new_pages_paused);
+    expect(Object.fromEntries(five.map((s: any) => [s.domain, s.new_pages_paused]))).toEqual({ "approvalprep.com": "2026-12-23", "billionairehighperformancecoach.com": "2026-12-22", "keepmyproof.com": "2026-12-23", "peacebestillapp.com": "2026-12-23", "wekeepyouspry.com": "2026-12-23" });
     const id = (type: string) => checklist.items.find((i: any) => i.check.type === type).id;
-    const results = [fail(id("publish_straight_away")), fail(id("loop_pace")), fail(id("loop_checks_248")), fail(id("loop_discovery_weekly")), fail("a1")];
-    for (const site of four) {
+    const off = { newPagesOnly: true };
+    const results = [fail(id("publish_straight_away"), off), fail(id("loop_pace"), off), fail(id("publish_straight_away")), fail(id("loop_checks_248")), fail(id("loop_discovery_weekly")), fail("a1")];
+    for (const site of five) {
       const out = applyRulings(results, { site, checklist });
+      const day = site.new_pages_paused === "2026-12-22" ? "Tue 22 Dec 2026" : "Wed 23 Dec 2026";
       for (const r of out.slice(0, 2)) {
-        expect(r).toMatchObject({ status: "skipped", paused: true, detail: "New pages paused, by ruling, since Wed 23 Dec 2026: the pages already published are still checked in full." });
+        expect(r).toMatchObject({ status: "skipped", paused: true, detail: `New pages paused, by ruling, since ${day}: the pages already published are still checked in full.` });
       }
       expect(out.slice(2)).toEqual(results.slice(2));
     }
@@ -1648,7 +1706,7 @@ describe("a problem on a site, our data arriving late, not checked and paused ar
     expect(gsc(20)).toMatchObject({ status: "fail", late: true });
     expect(gsc(null).status).toBe("fail");
     expect(gsc(null).late).toBeUndefined();
-    const text = "on:\n  schedule:\n    - cron: '0 7 * * 1'\n";
+    const text = "on:\n  schedule:\n    - cron: '0 7 * * 1'\n  workflow_dispatch:\n";
     const watch = (run: any, workflows = [{ name: "entity-backlink-watch.yml", text }]) => CHECKS.entity_watch_green!({ site, now, repo: { ok: true, workflows, entityWatchRuns: { "entity-backlink-watch.yml": run } } } as any);
     // Never ran and failed are broken, not late; late is "ran well before, now overdue".
     expect(watch(null).status).toBe("fail");

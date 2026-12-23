@@ -15,12 +15,13 @@
  * the fetching and the writing. `scripts/ops/search-readiness-page.mjs` renders the page from the
  * same checklist.json, so the page and the checks are one definition.
  */
-import { isSiteProblem, notSiteWords, tally } from "./verdicts.mjs";
+import { isSiteProblem, newPagesPausedSince, notSiteWords, tally } from "./verdicts.mjs";
+import { dayWords } from "../businessMap.mjs";
 import { categoryOf } from "../repos/categories.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { weekFor, publishingOn, capOk, checksRan, aiMeasured, laneLine, LANES_NOT_YET, CAP, weekProblem } from "../searchLoop/week.mjs";
+import { weekFor, publishingOn, noNewPagesExpected, capOk, checksRan, aiMeasured, laneLine, LANES_NOT_YET, CAP, weekProblem } from "../searchLoop/week.mjs";
 import { mayAutoFix } from "../siteAudit/repoPolicy.mjs";
 import { heldForOwner } from "./ownerApproval.mjs";
 import { leadsMorningLines } from "./site-leads.mjs";
@@ -1083,11 +1084,19 @@ export const CHECKS = {
   },
   publish_straight_away(ctx) {
     const na = notAdopted(ctx); if (na) return na;
-    const w = loopWeek(ctx); if (w.result) return w.result;
     const cfg = loopConfigFor(ctx.repo, ctx.site.domain);
-    if (cfg?.node?.mode === "off") return fail(`${cfg.path} sets mode "off", so the site publishes nothing`);
+    // Pausing new pages is her ruling, so a page that goes out anyway fails, whatever the weekly report says.
+    const day = newPagesPausedSince(ctx.site, ctx.now ?? Date.now());
+    const since = day ? pagesSince(ctx.repo, cfg, day) : [];
+    if (since?.length) return fail(`${since.length} new page${since.length === 1 ? "" : "s"} went out after ${dayWords(day)}, although new pages are paused here, by ruling: ${list(since.map((x) => x.url ?? x.route ?? x.slug), 3)}`, { breach: true, evidence: since.map((x) => x.url ?? x.route ?? x.slug) });
+    const unknown = () => notChecked(`the engine's page list was not read, so whether a new page went out since ${dayWords(day)} is unknown`);
+    const w = loopWeek(ctx); if (w.result) return w.result;
     const p = publishingOn(w.week);
-    return p.ok ? pass(p.why) : fail(p.why);
+    // A stopped, frozen or unknown engine is broken, whatever the config says.
+    if (!p.ok && !noNewPagesExpected(w.week)) return fail(p.why);
+    if (!since) return unknown();
+    if (cfg?.node?.mode === "off") return fail(`${cfg.path} sets mode "off", so the site publishes nothing`, { newPagesOnly: true });
+    return p.ok ? pass(p.why) : fail(p.why, { newPagesOnly: true });
   },
   loop_discovery_weekly(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
@@ -1108,7 +1117,9 @@ export const CHECKS = {
     const perDay = Number(loopConfigFor(ctx.repo, ctx.site.domain)?.node?.cap?.max_per_day);
     if (Number.isFinite(perDay) && perDay > CAP.max_per_day) return fail(`the config lets the engine publish ${perDay} pages a day (the run guard is at most ${CAP.max_per_day})`);
     const p = capOk(w.week);
-    return p.ok ? pass(p.why) : fail(p.why);
+    const off = loopConfigFor(ctx.repo, ctx.site.domain)?.node?.mode === "off";
+    const idle = noNewPagesExpected(w.week) || (off && publishingOn(w.week).ok);
+    return p.ok ? pass(p.why) : fail(p.why, idle ? { newPagesOnly: true } : {});
   },
   one_action_every_page(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
@@ -1162,6 +1173,16 @@ export function notAdopted(ctx) {
   if (loopConfigFor(ctx.repo, ctx.site.domain)) return null;
   const wave = ctx.site.search_loop?.wave;
   return { status: "skipped", detail: `Search loop: not adopted yet${wave ? ` (wave ${wave})` : ""}` };
+}
+/** Engine pages dated after `day`, from the page list the engine commits in the site's repo; null when it cannot be read. */
+export function pagesSince(repo, cfg, day) {
+  const dir = String(cfg?.node?.ledger_dir || "data/search-loop").replace(/\/+$/, "");
+  const raw = repo?.show?.(`${dir}/pages.json`);
+  if (raw == null) return null;
+  try {
+    const { pages } = JSON.parse(raw);
+    return Array.isArray(pages) ? pages.filter((p) => String(p?.published_at ?? "") > day) : null;
+  } catch { return null; }
 }
 /** Paid search-data services; the loop is $0. */
 export const PAID_SEO_RE = /(?<![a-z])(ahrefs|semrush|dataforseo|moz_?api|serpapi|spyfu|openseo|similarweb)(?![a-z])/i;
