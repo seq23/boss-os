@@ -126,6 +126,10 @@ test("On and off: what her Mac reported is ON and OFF on the page; counts are th
       expect((await red.locator("summary").boundingBox())!.height).toBeLessThanOrEqual(48);
       await red.locator("summary").click();
       await expect(red).toContainText("TEST: paused for the launch week.");
+      // Opened, each part of the note is its own line, never run together.
+      const lines = await red.locator(".brain-card-line, .email-map-count").evaluateAll((els) => els.map((el) => [el.getBoundingClientRect().top, el.getBoundingClientRect().bottom]));
+      expect(lines.length).toBeGreaterThan(2);
+      for (let n = 1; n < lines.length; n++) expect(lines[n]![0]).toBeGreaterThanOrEqual(lines[n - 1]![1] - 1);
       await page.getByTestId(`onoff-group-${downGroup}`).locator("summary").click();
       await expect(page.getByTestId(`onoff-group-${downGroup}`).locator(`[data-job="${down.id}"]`)).toContainText("OFF");
       await expectNoSidewaysScroll(page);
