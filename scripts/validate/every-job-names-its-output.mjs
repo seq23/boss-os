@@ -12,9 +12,21 @@
  *      PENDING scripts below — each must still lack it, so the list can only shrink.
  * Kendra's alarm (src/worker/boss/alarms/kendra.ts) is what reads the floors; this keeps them declared.
  *
- *   node scripts/validate/every-job-names-its-output.mjs [--self-test]
+ * AND EVERY NEW JOB SHOWS THE WORK IT OWED (23 Dec 2026, the owner: "simone is their boss so she is responsible bc she
+ * should also make sure they are doing their jobs"). An output floor of 0 lets a run that left work undone read as fine.
+ * So a job whose code is here fails CI unless Simone can read what it owed (`coverageProblems`): a Worker job with a
+ * source and handled count, or a duty whose script prints an `OWED <n> <metric>` line. The jobs that could not on the
+ * day this started are named in work-owed-uncovered.json.
+ *
+ * That list only shrinks, and it is compared with the one on origin/main (no count typed here: two PRs that each take a
+ * job off both merge clean). The one addition allowed is a job with no duty, which has no script to print OWED from, and
+ * it is written {"id": …, "why": …}. A main that cannot be read refuses.
+ *
+ *   node scripts/validate/every-job-names-its-output.mjs [--self-test | --refresh-list]
+ *   --refresh-list writes the list from the Schedule as it stands (keeping reasons); the check still judges additions.
  */
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync, readdirSync, existsSync, writeFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { outputProblems, migrationFloors, dutyFloorProblems } from "../ops/lib/schedule.mjs";
@@ -33,6 +45,29 @@ export const PENDING = {
 };
 
 const PRINTS = /outputLine\(|^\s*(console\.log\(|echo\s+)["'`]OUTPUT /m;
+const OWES = /^\s*(console\.log\(|echo\s+)["'`]OWED /m;
+
+const LIST = "scripts/validate/work-owed-uncovered.json";
+export const UNCOVERED = JSON.parse(readFileSync(join(ROOT, LIST), "utf8"));
+/** An entry is a job's id (there on the day this started) or {id, why} (added since, with its reason). */
+export const idOf = (entry) => (typeof entry === "string" ? entry : entry?.id);
+
+const git = (args) => execFileSync("git", ["-C", ROOT, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+/** The list as main has it: `ids`, `first` (main has no list yet) or `unread` (main could not be read, which refuses). */
+export function readBase(run = git, ref = "origin/main") {
+  try {
+    run(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+  } catch {
+    return { unread: `there is no ${ref} here; run "git fetch origin main"` };
+  }
+  try {
+    if (!run(["ls-tree", "--name-only", ref, "--", LIST]).trim()) return { first: true };
+    return { ids: JSON.parse(run(["show", `${ref}:${LIST}`])).map(idOf) };
+  } catch {
+    return { unread: `the list on ${ref} could not be read` };
+  }
+}
 
 /**
  * duty id → its local job, from the migrations in order (a later one wins: a rename). Each
@@ -54,10 +89,68 @@ export function dutyScripts(sql) {
 }
 
 /** Prints the line itself, or through a sibling script it imports (seller-hunt runs buyer-hunt's code). */
-function printsOutput(text, readScript) {
+function printsOutput(text, readScript, line = PRINTS) {
   if (text === null) return false;
-  if (PRINTS.test(text)) return true;
-  return [...text.matchAll(/import\(?\s*["']\.\/([a-z0-9.-]+\.mjs)["']/g)].some((m) => PRINTS.test(readScript(m[1]) ?? ""));
+  if (line.test(text)) return true;
+  return [...text.matchAll(/import\(?\s*["']\.\/([a-z0-9.-]+\.mjs)["']/g)].some((m) => line.test(readScript(m[1]) ?? ""));
+}
+
+/** Its code is in this repo, so it can be made to report. Another repo's job cannot from here; West Peek OS's are Wren's. */
+const ours = (r) => r.system !== "west-peek-os" && (!r.trigger?.repo || r.trigger.repo === "boss-os");
+
+/** The Worker counts this row's source and handled items itself. */
+function workerCounted(m, row) {
+  return Object.entries(m.workerJobs ?? {}).some(([id, job]) => (job.schedule ?? id) === row.id && !job.oneShot
+    && [job.source, job.handled].every((side) => side?.count && !["unavailable", "existing"].includes(side.count)));
+}
+
+/** The Schedule rows with code here, and whether Simone can read what each owed. */
+function owedRows(m, sql, readScript) {
+  const jobs = dutyScripts(sql);
+  const covered = (row) => {
+    const script = jobs.get(row.trigger?.duty);
+    return workerCounted(m, row) || Boolean(script && printsOutput(readScript(script), readScript, OWES));
+  };
+  return { rows: new Map((m.rows ?? []).filter(ours).map((r) => [r.id, r])), covered };
+}
+
+/** Every job whose code is here shows the work it owed, or is on the list, which only shrinks. Pure over its inputs. */
+export function coverageProblems(m, sql, readScript, listed, base) {
+  const { rows, covered } = owedRows(m, sql, readScript);
+  const ids = listed.map(idOf);
+  const named = new Set(ids);
+  const countIt = "give its workerJobs entry a source and handled count";
+  const out = [];
+  for (const [id, row] of rows) {
+    if (named.has(id) || covered(row)) continue;
+    out.push(row.trigger?.duty
+      ? `${id}: Simone cannot read what it owed. Print "OWED <n> <metric>" from its duty's script, or ${countIt}`
+      : `${id}: Simone cannot read what it owed. It has no duty to print OWED from: ${countIt}, or add {"id": "${id}", "why": "<why nothing can count it>"} to work-owed-uncovered.json`);
+  }
+  for (const id of named) {
+    const row = rows.get(id);
+    if (!row) out.push(`${id}: on work-owed-uncovered.json but no such job is here: take it off`);
+    else if (covered(row)) out.push(`${id}: shows the work it owed now: take it off work-owed-uncovered.json`);
+  }
+  if (base.unread) out.push(`work-owed-uncovered.json cannot be compared with main: ${base.unread}`);
+  const onMain = new Set(base.ids ?? []);
+  for (const entry of base.ids ? listed.filter((e) => !onMain.has(idOf(e))) : []) {
+    const id = idOf(entry);
+    const row = rows.get(id);
+    if (!row || covered(row)) continue; // already said above
+    if (row.trigger?.duty) out.push(`${id}: added to work-owed-uncovered.json, which only shrinks, and it has a duty: print "OWED <n> <metric>" from its script, or ${countIt} (if main took it off the list, merge origin/main)`);
+    else if (!String(entry.why ?? "").trim()) out.push(`${id}: added to work-owed-uncovered.json with no reason: write it {"id": "${id}", "why": "<why nothing can count it>"} (if main took it off the list, merge origin/main)`);
+  }
+  if (named.size !== ids.length) out.push("work-owed-uncovered.json names a job twice");
+  if (rows.size === 0) out.push("no job was examined, so the work-owed check saw nothing");
+  return out;
+}
+
+/** The list as the Schedule stands now: every job with code here that cannot show the work, its reason kept. */
+export function refreshedList(m, sql, readScript, listed) {
+  const { rows, covered } = owedRows(m, sql, readScript);
+  const kept = new Map(listed.map((e) => [idOf(e), e]));
+  return [...rows].filter(([, row]) => !covered(row)).map(([id]) => id).sort().map((id) => kept.get(id) ?? id);
 }
 
 /** Producing local-job duties (from the migrations) whose script prints no OUTPUT line. Pure over its inputs. */
@@ -108,15 +201,84 @@ function selfTest() {
     ["a pending script that prints now", () => scriptProblems(manifest, migrationFloors(migrationSql), readScript, { ...PENDING, "your-day.mjs": "listed, but it prints" })],
     ["no rows at all", () => check({ rows: [] })],
   ];
+  // A new job, added the ways one is added, and the list's own guards. Each must say why by name.
+  const onMain = { ids: UNCOVERED.map(idOf) };
+  const owes = (m = manifest, sql = migrationSql, read = readScript, list = UNCOVERED, base = onMain) => coverageProblems(m, sql, read, list, base);
+  // Only what is said about the new job counts, so another row's problem cannot pass a case for the wrong reason.
+  const forNew = (...a) => owes(...a).filter((p) => p.startsWith("new-job:"));
+  const added = (row, extra = {}) => { const m = clone(); m.rows.push({ id: "new-job", system: "boss-os", ...row }); Object.assign(m.workerJobs, extra); return m; };
+  const newSql = `${migrationSql};\nINSERT INTO standing_duties (id, spec) VALUES ('duty_new_job', json_object('local_job', 'new-job.mjs'));\n`;
+  const prints = (line) => (s) => (s === "new-job.mjs" ? line : readScript(s));
+  const duty = added({ trigger: { duty: "duty_new_job" } });
+  const counted = (source) => added({ trigger: {} }, { "new-job": { source, handled: { count: "sites" } } });
+  const onList = (entry) => [...UNCOVERED, entry];
+  const bare = added({ trigger: {} });
+  // Two jobs gone from the Schedule and the list, as two PRs merged one after the other leave it.
+  const gone = new Set(UNCOVERED.slice(0, 2).map(idOf));
+  const without = () => { const m = clone(); m.rows = m.rows.filter((r) => !gone.has(r.id)); return m; };
+  // git as readBase calls it: the ref, the list on it, its text.
+  const fake = ({ ref = true, tree = "x", show = '["a",{"id":"b","why":"w"}]' }) => (args) => {
+    if (args[0] === "rev-parse" && !ref) throw new Error("no ref");
+    if (args[0] === "show" && show === null) throw new Error("unreadable");
+    return args[0] === "ls-tree" ? tree : args[0] === "show" ? show : "sha";
+  };
+  const is = (value, want) => (JSON.stringify(value) === JSON.stringify(want) ? [] : [JSON.stringify(value)]);
+  const refusedUnread = (spec) => Object.keys(readBase(fake(spec))).filter((k) => k === "unread");
+  BROKEN.push(
+    ["a new launchd job with no way to report", () => forNew(added({ trigger: { launchd: ["com.seq.new-job"] } }))],
+    ["a new duty that only says what it made", () => forNew(duty, newSql, prints('console.log("OUTPUT 3 things");'))],
+    ["a new duty that only mentions OWED in a comment", () => forNew(duty, newSql, prints("// prints OWED one day"))],
+    ["a new Worker job whose count is unavailable", () => forNew(counted({ count: "unavailable" }))],
+    ["a covered job left on the list", () => owes(manifest, migrationSql, readScript, [...UNCOVERED, manifest.rows.find((r) => ours(r) && !UNCOVERED.includes(r.id)).id])],
+    ["a listed job that is gone", () => owes(manifest, migrationSql, readScript, [...UNCOVERED, "no-such-job"])],
+    ["a new job slipped onto the list with no reason", () => forNew(bare, migrationSql, readScript, onList("new-job"))],
+    ["a new job on the list with a blank reason", () => forNew(bare, migrationSql, readScript, onList({ id: "new-job", why: " " }))],
+    ["a new job with a duty put on the list, reason or not", () => forNew(duty, newSql, prints("// none"), onList({ id: "new-job", why: "later" }))],
+    ["a main that cannot be read", () => owes(manifest, migrationSql, readScript, UNCOVERED, { unread: "no ref" })],
+    ["a job named twice", () => owes(manifest, migrationSql, readScript, onList(UNCOVERED[0]))],
+    ["a checkout with no origin/main", () => refusedUnread({ ref: false })],
+    ["a list on main that cannot be read", () => refusedUnread({ show: null })],
+    ["no job examined", () => owes({ rows: [] }, migrationSql, readScript, [], { ids: [] })],
+  );
+  const WORKING = [
+    ["a new duty that says what it owed", () => forNew(duty, newSql, prints('console.log(`OWED ${n} things`);'))],
+    ["a new Worker job that is counted", () => forNew(counted({ count: "sites" }))],
+    ["a new job in another repo, which cannot report from here", () => forNew(added({ trigger: { repo: "another" } }))],
+    ["a job with no duty, named with its reason", () => forNew(bare, migrationSql, readScript, onList({ id: "new-job", why: "a workflow with nothing to count" }))],
+    ["two removals merged together", () => owes(without(), migrationSql, readScript, UNCOVERED.filter((e) => !gone.has(idOf(e))))],
+    ["the first list, when main has none", () => forNew(bare, migrationSql, readScript, onList("new-job"), readBase(fake({ tree: "" })))],
+    ["main's list read with both kinds of entry", () => is(readBase(fake({})), { ids: ["a", "b"] })],
+    ["a refresh, which keeps reasons and drops what is covered or gone", () => is(
+      refreshedList(manifest, migrationSql, readScript, [...UNCOVERED, "no-such-job"]).map(idOf), UNCOVERED.map(idOf).sort())],
+    ["a refresh, which keeps a new entry's reason", () => is(
+      refreshedList(added({ trigger: {} }), migrationSql, readScript, onList({ id: "new-job", why: "w" })).filter((e) => idOf(e) === "new-job"), [{ id: "new-job", why: "w" }])],
+    ["doing what the refusal says, for a job with no duty", () => {
+      const said = forNew(bare)[0]?.match(/\{.*\}/)?.[0];
+      return said ? forNew(bare, migrationSql, readScript, onList(JSON.parse(said))) : ["the refusal gives no entry to add"];
+    }],
+  ];
+  const wrong = WORKING.filter(([, f]) => f().length > 0).map(([n]) => n);
+  if (wrong.length) { console.error(`NAMED STOP [SELF_TEST_TOO_WIDE] refused: ${wrong.join(", ")}`); process.exit(1); }
   const missed = BROKEN.filter(([, f]) => f().length === 0).map(([n]) => n);
   if (missed.length) { console.error(`NAMED STOP [SELF_TEST_BLIND] not caught: ${missed.join(", ")}`); process.exit(1); }
-  console.log(`SELF-TEST OK — ${BROKEN.length} broken shapes caught`);
+  console.log(`SELF-TEST OK — ${BROKEN.length} broken shapes caught, ${WORKING.length} working shapes passed`);
 }
 
 if (process.argv.includes("--self-test")) selfTest();
-else {
+else if (process.argv.includes("--refresh-list")) {
+  const next = refreshedList(manifest, migrationSql, readScript, UNCOVERED);
+  writeFileSync(join(ROOT, LIST), `${JSON.stringify(next, null, 2)}\n`);
+  const before = new Set(UNCOVERED.map(idOf));
+  const after = new Set(next.map(idOf));
+  console.log(`${LIST}: ${after.size} jobs; added ${[...after].filter((id) => !before.has(id)).join(", ") || "none"}; removed ${[...before].filter((id) => !after.has(id)).join(", ") || "none"}`);
+} else {
   const problems = check();
-  if (problems.length) { for (const p of problems) console.error(`  ${p}`); console.error(`NAMED STOP [OUTPUT_UNDECLARED] ${problems.length} problem(s)`); process.exit(1); }
+  const base = readBase();
+  const unproven = coverageProblems(manifest, migrationSql, readScript, UNCOVERED, base);
+  for (const p of [...problems, ...unproven]) console.error(`  ${p}`);
+  if (problems.length) console.error(`NAMED STOP [OUTPUT_UNDECLARED] ${problems.length} problem(s)`);
+  if (unproven.length) console.error(`NAMED STOP [WORK_OWED_MISSING] ${unproven.length} problem(s)`);
+  if (problems.length || unproven.length) process.exit(1);
   const n = manifest.rows.filter((r) => r.output?.floor > 0).length;
-  console.log(`every job names its output: ${manifest.rows.length} rows (${n} producing, ${manifest.rows.length - n} checks); ${Object.keys(PENDING).length} scripts pending an OUTPUT line`);
+  console.log(`every job names its output: ${manifest.rows.length} rows (${n} producing, ${manifest.rows.length - n} checks); ${Object.keys(PENDING).length} scripts pending an OUTPUT line; ${manifest.rows.filter(ours).length} jobs with code here, ${UNCOVERED.length} of them still cannot show the work owed${base.first ? " (the first list: main has none to compare with)" : ""}`);
 }

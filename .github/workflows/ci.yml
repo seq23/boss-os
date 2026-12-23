@@ -90,6 +90,10 @@ jobs:
       # gate. The named steps below are kept because a failure line that says "Brand system" is
       # worth more at 7am than one that says "All registered scans", and they are a subset of this
       # step rather than a second list.
+      # The work-owed list is compared with main's, so a shallow checkout needs main's tip.
+      - name: Read main for the lists that only shrink
+        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+
       - name: All registered scans
         run: npm run validate:scans
 

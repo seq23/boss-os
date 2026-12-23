@@ -2901,7 +2901,7 @@
       "id": "restore-drill",
       "kind": "always",
       "name": "Restore drill",
-      "what": "On the 1st, restores the newest real backups into a scratch folder and proves they read: the nightly Drive backup (files match the Mac byte for byte), the encrypted Mac snapshot (opens with its passphrase, the vault is inside) and a fresh export of the Boss OS database (loads into SQLite, integrity ok, its tables have rows). A failed drill is a named stop on Open Loops and a banner.",
+      "what": "On the 2nd, restores the newest real backups into a scratch folder and proves they read: the nightly Drive backup (files match the Mac byte for byte), the encrypted Mac snapshot (opens with its passphrase, the vault is inside) and a fresh export of the Boss OS database (loads into SQLite, integrity ok, its tables have rows). A failed drill is a named stop on Open Loops and a banner.",
       "business": "personal",
       "brand": "Mac",
       "system": "mac",
