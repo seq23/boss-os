@@ -11333,6 +11333,7 @@
     },
     {
       "id": "schedule-check",
+      "kind": "always",
       "name": "Schedule matches what runs",
       "what": "Checks the Schedule page against GitHub: every job switched on or off as shown, at the time shown.",
       "business": "personal",
