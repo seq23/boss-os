@@ -141,14 +141,14 @@ async function readGitHub(env: Env, db: D1Database, s: Store, now: number, fetch
     }
 
     const unlisted = new Set<string>();
-    // The Schedule's own files are opened first: their timer is part of their on or off.
-    const mine = listed.get(repo);
-    for (const w of [...workflows].sort((a, b) => Number(mine?.has(b.path) ?? false) - Number(mine?.has(a.path) ?? false))) {
-      const own = mine?.has(w.path) ?? false;
+    for (const w of workflows) {
+      // The Schedule's own files are opened whenever they are due: their timer is part of their on or off.
+      // The cap is for the rest, so a repo full of other jobs never leaves one of these unread.
+      const own = listed.get(repo)?.has(w.path) ?? false;
       const id = `${repo}/${w.path}`;
       let timed: { v: any; at: number } | null = timedRows.get(`timed:${id}`) ?? null;
-      if ((!timed || now - timed.at > DAY_MS) && opened < MAX_FILES_PER_RUN) {
-        opened++;
+      if ((!timed || now - timed.at > DAY_MS) && (own || opened < MAX_FILES_PER_RUN)) {
+        if (!own) opened++;
         try {
           const source = await (await gh(`/repos/${OWNER}/${repo}/contents/${w.path}`, "application/vnd.github.raw+json")).text();
           timed = { v: { timed: startsItself(source) }, at: now };

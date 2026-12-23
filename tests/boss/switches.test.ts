@@ -103,6 +103,21 @@ describe("the hourly read", () => {
     expect(item.reasons.map((r: any) => r.why)).toContain("Its timer was taken out of its file.");
   });
 
+  it("a repo full of other jobs never leaves a Schedule job's timer unread", async () => {
+    const order = [...REPOS.filter((r) => r !== GH.trigger.repo), GH.trigger.repo];
+    const many = Array.from({ length: 200 }, (_, n) => ({ name: `Job ${n}`, path: `.github/workflows/job-${n}.yml`, state: "active" }));
+    const whole = fakeFetch().impl;
+    const answer = (v: unknown) => Promise.resolve(new Response(JSON.stringify(v)));
+    const impl = (url: string, init?: RequestInit) => {
+      if (url.includes("/user/repos")) return answer(order.map((name) => ({ name, owner: { login: "seq23" } })));
+      if (url.includes(`/repos/seq23/${order[0]}/actions/workflows?`)) return answer({ total_count: 200, workflows: url.includes("page=1") ? many.slice(0, 100) : url.includes("page=2") ? many.slice(100) : [] });
+      if (url.includes(GH.trigger.file)) return Promise.resolve(new Response("on: workflow_dispatch\n"));
+      return whole(url, init);
+    };
+    await readSwitches(withKeys(), Date.now(), impl);
+    expect((await itemFor(GH.id)).state).toBe("off");
+  });
+
   it("a repo on the Schedule that the key was never given is named, not left silent", async () => {
     const missing = REPOS.find((r) => r !== GH.trigger.repo)!;
     const whole = fakeFetch().impl;
