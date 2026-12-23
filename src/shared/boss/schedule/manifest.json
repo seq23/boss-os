@@ -8450,13 +8450,13 @@
     {
       "id": "dream-wedding-builder-search-loop",
       "name": "Search loop",
-      "what": "Finds easy searches and publishes gated question pages (the shared search loop) on the wedding sites.",
+      "what": "Finds easy searches and publishes gated question pages (the shared search loop) on the wedding sites. Publishes Monday and Thursday, checks the other days.",
       "business": "spry",
       "brand": "Dream Wedding",
       "system": "github",
       "slots": [
-        "Mon,Thu 06:11 (publish)",
-        "Sun,Tue,Wed,Fri,Sat 06:11 (check)"
+        "mon,thu 06:11",
+        "sun,tue,wed,fri,sat 06:11"
       ],
       "emails": false,
       "heavy": false,
