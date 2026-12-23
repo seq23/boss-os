@@ -179,6 +179,8 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
           if (result.ok && names.length) {
             const kept = await api("POST", "/names", { id: call.id, lease: call.lease, names })
               .then((r) => new Set(r.saved ?? [])).catch(() => new Set());
+            // A count only: how the Mac shows, after a run, that names were really filed.
+            console.error(`simone_daily filed names: ${kept.size}`);
             result = { ...result, facts: { ...result.facts,
               messages: result.facts.messages.map((m) => (kept.has(m.id) ? { ...m, ref: `[[mail:${m.id}]]` } : m)) } };
           }

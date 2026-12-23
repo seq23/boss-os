@@ -75,12 +75,17 @@ describe("a daily run gets facts, never an outsider's words", () => {
   it("files the sender and subject with the Worker and gives the run only a ref for what was kept", async () => {
     const ask: Ask = () => ({ text: answer(["m1"]) });
     const worker = { ok: true, receipt: "gmail", evidence: gmail("m1") };
-    const kept = await through("simone_daily", "gmail", { ...worker, saved: ["m1"] }, ask);
-    expect(kept.sent[1]).toMatchObject({ id: "task_fixture", lease: 1, names: [{ id: "m1", subject: PLANTED }] });
-    expect(kept.out.facts.messages[0].ref).toBe("[[mail:m1]]");
-    expect(JSON.stringify(kept.out)).not.toContain("PLANTED");
-    const lost = await through("simone_daily", "gmail", worker, ask);
-    expect(lost.out.facts.messages[0]).not.toHaveProperty("ref");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const filed = () => log.mock.calls.map((c) => String(c[0])).filter((l) => l.startsWith("simone_daily filed names"));
+    try {
+      const kept = await through("simone_daily", "gmail", { ...worker, saved: ["m1"] }, ask);
+      expect(kept.sent[1]).toMatchObject({ id: "task_fixture", lease: 1, names: [{ id: "m1", subject: PLANTED }] });
+      expect(kept.out.facts.messages[0].ref).toBe("[[mail:m1]]");
+      expect(JSON.stringify(kept.out)).not.toContain("PLANTED");
+      const lost = await through("simone_daily", "gmail", worker, ask);
+      expect(lost.out.facts.messages[0]).not.toHaveProperty("ref");
+      expect(filed()).toEqual(["simone_daily filed names: 1", "simone_daily filed names: 0"]);
+    } finally { log.mockRestore(); }
     expect(prompt("simone_daily")).toContain("[[mail:");
   });
 
