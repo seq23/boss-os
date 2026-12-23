@@ -3554,7 +3554,7 @@
         "kind": "installs",
         "channel": "store",
         "language": "all",
-        "label": "new app users (RevenueCat)",
+        "label": "new app users, test runs left out (RevenueCat)",
         "reader": "revenuecat",
         "params": {
           "key": "REVENUECAT_KMP_V2_SECRET_KEY",
@@ -3823,7 +3823,7 @@
         "kind": "installs",
         "channel": "store",
         "language": "all",
-        "label": "new app users (RevenueCat)",
+        "label": "new app users, test runs left out (RevenueCat)",
         "reader": "revenuecat",
         "params": {
           "key": "REVENUECAT_PBS_V2_SECRET_KEY",
