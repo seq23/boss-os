@@ -1,0 +1,41 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { CHECKS } from "../src/shared/boss/searchReadiness/audit.mjs";
+
+// g1 and the repair prompt, after the 23 Dec 2026 ruling: links between our own sites carry nofollow.
+const own = "guides-one.example";
+const sister = "guides-two.example";
+const run = (anchor: string) => (CHECKS as any).links_followed({
+  host: own,
+  portfolio: [own, sister],
+  pages: [{ url: `https://${own}/a/`, status: 200, html: `<html><body>${anchor}</body></html>`, headers: {}, fromSitemap: true }],
+});
+const link = (url: string, rel?: string) => `<a href="${url}"${rel ? ` rel="${rel}"` : ""}>read this</a>`;
+
+describe("g1: links between our own sites", () => {
+  it("passes nofollow on a link to another of our domains", () => {
+    expect(run(link(`https://${sister}/x/`, "nofollow noopener")).status).toBe("pass");
+  });
+
+  it("passes the same link with no rel at all", () => {
+    expect(run(link(`https://${sister}/x/`)).status).toBe("pass");
+  });
+
+  it.each(["sponsored", "ugc", "sponsored nofollow"])("still fails rel=%s on a link to another of our domains", (rel) => {
+    const r = run(link(`https://${sister}/x/`, rel));
+    expect(r.status).toBe("fail");
+    expect(r.detail).toContain(sister);
+  });
+
+  it("still does not judge same-site links or links to outside sites", () => {
+    expect(run(link(`https://${own}/b/`, "sponsored") + link("https://outside.example/y/", "nofollow ugc")).status).toBe("pass");
+  });
+
+  it("tells the repairer never to strip nofollow from these links", () => {
+    const prompt = readFileSync("scripts/ops/ahrefs-audit-fix-prompt.md", "utf8");
+    expect(prompt).toContain("Never strip nofollow from a link between our own sites");
+    const checklist = JSON.parse(readFileSync("src/shared/boss/searchReadiness/checklist.json", "utf8"));
+    const g1 = JSON.stringify(checklist).match(/"id":"g1".*?"applies_to"/)![0];
+    expect(g1).toContain("leave it in place");
+  });
+});

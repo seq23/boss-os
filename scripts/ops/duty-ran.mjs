@@ -43,6 +43,15 @@ export async function runTrace(path) {
   } catch { return { steps: null, outputs: null }; }
 }
 
+/** The log's `OWED` and `WAITING` lines (supervision/owed.mjs). Unreadable = null = could not check, never 0 owed. */
+export async function runWork(path) {
+  if (!path) return {};
+  try {
+    const { workLines } = await import("../../src/shared/boss/supervision/owed.mjs");
+    return workLines(readFileSync(path, "utf8"));
+  } catch { return {}; }
+}
+
 async function main() {
   const localJob = env("LOCAL_JOB");
   const outcome = env("OUTCOME");
@@ -88,6 +97,8 @@ async function main() {
       output_metric: env("OUTPUT_METRIC"),
       // THE RUN'S TRACE (agents measured, 0408): its `STEP <name>` and `MADE <id or link>` lines. No such line = null.
       ...(await runTrace(env("RUN_LOG"))),
+      // What the run OWED and, if it held work, what restarts it: Simone's daily check reads these.
+      ...(await runWork(env("RUN_LOG"))),
       // THE CLAIM THIS RUN HELD (duty-run.sh --claim, 0416): the report settles it. ok ends the period; failed gives
       // it back so the other runner may take it. Absent when the duty has one runner.
       ...(env("CLAIM_KEY") ? { claim_key: env("CLAIM_KEY"), runner: env("CLAIM_RUNNER") } : {}),

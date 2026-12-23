@@ -15,11 +15,13 @@
  * the fetching and the writing. `scripts/ops/search-readiness-page.mjs` renders the page from the
  * same checklist.json, so the page and the checks are one definition.
  */
+import { isSiteProblem, knownLimit, knownWords, newPagesPausedSince, notSiteWords, tally } from "./verdicts.mjs";
+import { dayWords } from "../businessMap.mjs";
 import { categoryOf } from "../repos/categories.mjs";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { weekFor, publishingOn, capOk, checksRan, aiMeasured, laneLine, LANES_NOT_YET, CAP } from "../searchLoop/week.mjs";
+import { weekFor, publishingOn, noNewPagesExpected, capOk, checksRan, aiMeasured, laneLine, LANES_NOT_YET, CAP, weekProblem } from "../searchLoop/week.mjs";
 import { mayAutoFix } from "../siteAudit/repoPolicy.mjs";
 import { heldForOwner } from "./ownerApproval.mjs";
 import { leadsMorningLines } from "./site-leads.mjs";
@@ -58,6 +60,12 @@ export function definitionChoice({ local, remote, path = "" } = {}) {
 export const STATUS = Object.freeze(["pass", "fail", "not_checked", "no_repo", "skipped"]);
 
 // ─── Which items apply to which site ─────────────────────────────────────────
+
+/** What Search Console said about a property's sitemaps. A refused or unanswered read is unknown (null), never "none submitted". */
+export function sitemapRead(reply) {
+  if (reply?.__error !== undefined) return { sitemaps: null, sitemapsError: reply.__error };
+  return { sitemaps: (reply?.sitemap ?? []).map((s) => ({ path: s.path, errors: s.errors, lastDownloaded: s.lastDownloaded })) };
+}
 
 export function applies(item, site) {
   const a = item.check?.applies_to ?? [];
@@ -128,6 +136,47 @@ export function expandCoverage(site, repoCities = null) {
   }
   throw new Error(`${site.domain}: unknown coverage model "${c.model}"`);
 }
+
+/**
+ * A coverage target is met when it is live and in the sitemap. One exception, named address by address
+ * in sites.json `coverage.folded`: a page folded into another by a 301 is also met while that redirect
+ * still lands, live and listed, on the page named (`foldedLanded` below).
+ */
+export const coverageMet = (t) => (t.inSitemap && t.status === 200) || t.foldedLanded === true;
+
+/** Whether one folded target's redirect holds: its own exact path, this site, the named page, 200, listed. */
+export function foldedLanded(site, target, res, sitemapPaths) {
+  const f = (site.coverage?.folded ?? []).find((x) => x.path === target.path);
+  if (!f || !res?.redirected || res.status !== 200) return false;
+  const at = new URL(res.final);
+  return bare(at.hostname) === bare(site.domain) && at.pathname === f.to && sitemapPaths.has(f.to.replace(/\/+$/, ""));
+}
+
+/**
+ * No answer to go on: a timeout or dropped connection (no number), a server error, a rate limit.
+ * A 404 is an answer.
+ */
+const unanswered = (status) => typeof status !== "number" || status >= 500 || status === 429;
+
+/** Whether robots.txt or a sitemap went unanswered, so "not in the sitemap" is not known. */
+export const sitemapsUnread = (robotsStatus, sitemap) => unanswered(robotsStatus) || sitemap.children.some((c) => unanswered(c.status));
+
+/** One coverage target against its live answer. `unread` = it could not be told, so never "missing". */
+export function readCoverageTarget(site, target, res, sitemapPaths, unreadSitemap) {
+  const inSitemap = sitemapPaths.has(target.path.replace(/\/+$/, ""));
+  const read = {
+    ...target, inSitemap, foldedLanded: foldedLanded(site, target, res, sitemapPaths),
+    status: res.redirected ? `redirect → ${res.final}` : res.status, error: res.error,
+    html: res.status === 200 ? res.text : null, redirected: res.redirected,
+  };
+  // Only a page that could still be met once the sitemap answers: live itself, or folded into one that is.
+  const couldBeListed = res.status === 200 && (!res.redirected || (site.coverage?.folded ?? []).some((f) => f.path === target.path));
+  read.unread = !coverageMet(read) && (unanswered(res.status) || (unreadSitemap && couldBeListed));
+  return read;
+}
+
+/** The targets known to be missing: not met, and the answer that settles it was read. */
+export const coverageGaps = (targets) => targets.filter((t) => !coverageMet(t) && !t.unread);
 
 /** What is wrong with a site's coverage entry. `[]` = checkable. Pure; the guard test calls it. */
 export function coverageProblems(site) {
@@ -250,6 +299,13 @@ const pass = (detail, extra = {}) => ({ status: "pass", detail, ...extra });
 const fail = (detail, extra = {}) => ({ status: "fail", detail, ...extra });
 const notChecked = (detail) => ({ status: "not_checked", detail });
 const okPages = (ctx) => ctx.pages.filter((p) => p.status === 200 && p.html);
+// Reads a submitted form or JSON body off an incoming request (Workers, Pages, Hono, Node, Flask).
+// A raw request.text() counts only when it is parsed as form fields: signed webhooks read text too.
+const READS_SUBMISSION = /\b(req|request)(\.clone\(\))?\.(formData|json|parseBody)\s*(<[^>]*>)?\(|\b(readBody|readJson|readForm|parseBody|parseForm)(<[^>]*>)?\(\s*(context\.|ctx\.)?req(uest)?\b|\breq\.body\b|\brequest\.(form\b|get_json\()|new URLSearchParams\(\s*await (context\.)?req(uest)?\.text\(\)/;
+// Comments that start a line are prose about the code, not the code (a metrics counter's "no email").
+const codeOf = (f, t) => t.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, "").replace(f.endsWith(".py") ? /^[ \t]*#.*$/gm : /^[ \t]*\/\/.*$/gm, "");
+const OWNER_ROUTE = /(^|\/)_?(admin|owner)([-_./]|$)/i;
+const ABOUT_LEADS = /email|(?<![a-z])leads?(?![a-z])/i;
 /*
  * The URL a page's HTML actually came from. Our fetches follow redirects, so a record's `url` is what
  * was asked for and `final` is what answered; two requests that land on one page must count as one
@@ -597,6 +653,8 @@ export const CHECKS = {
     const bad = pages.filter((p) => p.failing.includes("d2")).map((p) => `${p.url}: steps, tables or lists are missing for the content type`);
     if (bad.length) return fail(list(bad), { evidence: bad });
     if (sample?.status === "not_read" || !pages.length) return notChecked("the page-quality reader could not check the full sample");
+    const unsure = pages.filter((p) => p.unproven?.includes("d2")).map((p) => p.url);
+    if (unsure.length) return notChecked(`the reader named no passage it could be checked against: ${list(unsure)}`);
     return pass("the page-quality reader found no missing steps, tables or lists on the sampled pages");
   },
   dates_visible(ctx) {
@@ -619,6 +677,7 @@ export const CHECKS = {
   gsc_sitemap(ctx) {
     const g = ctx.gsc; if (!g?.ok) return notChecked(g?.why ?? "Search Console not read");
     if (!g.property) return fail("no Search Console property, so no sitemap is submitted");
+    if (g.sitemaps === null) return notChecked(`Search Console did not list this site's sitemaps (${g.sitemapsError ?? "no answer"})`);
     const sm = g.sitemaps ?? [];
     if (!sm.length) return fail("no sitemap submitted in Search Console", { missing: [`https://${ctx.host}/sitemap.xml`] });
     const bad = sm.filter((s) => Number(s.errors ?? 0) > 0 || (s.lastDownloaded && ctx.now - Date.parse(s.lastDownloaded) > 14 * 86_400_000)).map((s) => `${s.path} (${s.errors ?? 0} errors, last read ${String(s.lastDownloaded ?? "never").slice(0, 10)})`);
@@ -685,7 +744,9 @@ export const CHECKS = {
    */
   title_names_own_site(ctx) {
     const norm = (t) => String(t ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const stem = (h) => norm(String(h).replace(/^www\./, "").split(".")[0]);
+    // A subdomain is its own site, named by its whole host: "levels" alone is a common word (a
+    // Time-2-Read library title has it), never that site's name. An apex domain goes by its first label.
+    const stem = (h) => { const parts = String(h).replace(/^www\./, "").split("."); return norm(parts.length > 2 ? parts.join(".") : parts[0]); };
     const own = stem(ctx.host);
     const home = ctx.home?.html ?? "";
     const brands = [own, ...metaContent(home, "og:site_name").map(norm), ...deepNodes(jsonLd(home).nodes, /^(Organization|WebSite)$/).flatMap((n) => [n?.name, ...[n?.alternateName].flat()]).map(norm)].filter((b) => b.length >= 4);
@@ -724,10 +785,12 @@ export const CHECKS = {
     if (name && !titleOf(h).toLowerCase().includes(String(name).toLowerCase())) why.push(`homepage title does not contain "${name}"`);
     return why.length ? fail(why.join("; ")) : pass(`"${name}" in schema, og:site_name and title`);
   },
+  // 23 Dec 2026: links between our own sites are meant to carry nofollow (replaces the 11 Oct ruling), so
+  // nofollow is accepted on a link to another grid domain. sponsored and ugc on one still fail.
   links_followed(ctx) {
     const bad = [];
-    for (const p of okPages(ctx)) for (const l of links(p.html, p.url)) if (ctx.portfolio.includes(l.host) && l.host !== ctx.host.replace(/^www\./, "") && /nofollow|sponsored|ugc/.test(l.rel)) bad.push(`${p.url} → ${l.url} (rel=${l.rel})`);
-    return bad.length ? fail(`${bad.length} portfolio links are not followed: ${list(bad, 3)}`, { evidence: bad.slice(0, 50) }) : pass("portfolio links are followed");
+    for (const p of okPages(ctx)) for (const l of links(p.html, p.url)) if (ctx.portfolio.includes(l.host) && l.host !== ctx.host.replace(/^www\./, "") && /sponsored|ugc/.test(l.rel)) bad.push(`${p.url} → ${l.url} (rel=${l.rel})`);
+    return bad.length ? fail(`${bad.length} links between our own sites are marked sponsored or ugc: ${list(bad, 3)}`, { evidence: bad.slice(0, 50) }) : pass("no link between our own sites is marked sponsored or ugc; nofollow on them is intended");
   },
   deep_links_live(ctx) {
     const out = okPages(ctx).flatMap((p) => links(p.html, p.url)).filter((l) => ctx.portfolio.includes(l.host) && l.host !== ctx.host.replace(/^www\./, ""));
@@ -741,11 +804,17 @@ export const CHECKS = {
   },
   link_concentration(ctx) {
     const bad = [], perUrl = {};
-    for (const p of okPages(ctx)) {
+    // Links the owner keeps (sites.json `accepted_links`): one page, one target domain, up to a count.
+    const kept = (ctx.site?.accepted_links ?? []).filter((a) => a.item === "g3");
+    const read = okPages(ctx);
+    if (!read.length) return notChecked("no page was read");
+    for (const p of read) {
       const ext = links(p.html, p.url).filter((l) => l.host !== ctx.host.replace(/^www\./, ""));
       if (ext.length < 4) continue;
       const by = {}; for (const l of ext) { by[l.host] = (by[l.host] ?? 0) + 1; perUrl[l.url] = (perUrl[l.url] ?? 0) + 1; }
-      for (const [h, n] of Object.entries(by)) if (ctx.portfolio.includes(h) && n / ext.length > 0.25) bad.push(`${p.url}: ${h} has ${n} of ${ext.length} outbound links`);
+      const path = new URL(p.url).pathname;
+      const accepted = (h, n) => kept.some((a) => a.path === path && a.to === h && n <= a.count);
+      for (const [h, n] of Object.entries(by)) if (ctx.portfolio.includes(h) && n / ext.length > 0.25 && !accepted(h, n)) bad.push(`${p.url}: ${h} has ${n} of ${ext.length} outbound links`);
     }
     for (const [u, n] of Object.entries(perUrl)) if (n > 10) bad.push(`${u} linked ${n} times across the sample`);
     return bad.length ? fail(list(bad), { evidence: bad }) : pass("no target over a quarter of a page's outbound links");
@@ -764,9 +833,11 @@ export const CHECKS = {
   merge_gate_fast(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
     const d = r.prRunMinutes;
-    if (!d?.length) return notChecked("no completed pull-request runs to time");
-    const med = [...d].sort((a, b) => a - b)[Math.floor(d.length / 2)];
-    return med <= 5 ? pass(`median PR check ${med.toFixed(1)} min`) : fail(`median PR check ${med.toFixed(1)} min (target 5)`);
+    if (!d?.length) return notChecked(r.prRunWhy ?? "no pull request with finished checks to time");
+    const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+    const med = median(d);
+    const wait = r.prWaitMinutes?.length ? `; median wait for a free machine ${median(r.prWaitMinutes).toFixed(1)} min, not counted` : "";
+    return med <= 5 ? pass(`median PR check ${med.toFixed(1)} min running${wait}`) : fail(`median PR check ${med.toFixed(1)} min running (target 5)${wait}`);
   },
   companion_routes(ctx) {
     const pieces = okPages(ctx).filter((p) => new URL(p.url).pathname !== "/" && !isUtility(p.url));
@@ -811,9 +882,11 @@ export const CHECKS = {
     const c = ctx.coverage; if (!c) return notChecked("coverage not expanded");
     if (c.error) return notChecked(c.error);
     if (!c.targets.length) return pass("no place-based targets for this site (coverage model not_local)");
-    const missing = c.targets.filter((t) => !t.inSitemap || t.status !== 200);
+    const missing = coverageGaps(c.targets);
+    const unread = c.targets.filter((t) => t.unread).length;
     const byKind = {}; for (const t of missing) byKind[t.kind] = (byKind[t.kind] ?? 0) + 1;
     const totalByKind = {}; for (const t of c.targets) totalByKind[t.kind] = (totalByKind[t.kind] ?? 0) + 1;
+    const metByKind = {}; for (const t of c.targets.filter(coverageMet)) metByKind[t.kind] = (metByKind[t.kind] ?? 0) + 1;
 
     // A url_pattern that does not match the site's real routing misses EVERY
     // page of its kind, and the plain count reads it as a coverage gap. That
@@ -833,8 +906,8 @@ export const CHECKS = {
       if (totalByKind[k] < 4 || (byKind[k] ?? 0) !== totalByKind[k]) return false;
       const others = Object.keys(totalByKind).filter((o) => o !== k);
       const otherTotal = others.reduce((n, o) => n + totalByKind[o], 0);
-      const otherMissing = others.reduce((n, o) => n + (byKind[o] ?? 0), 0);
-      return otherTotal >= 4 && otherMissing / otherTotal <= 0.1;
+      const otherMet = others.reduce((n, o) => n + (metByKind[o] ?? 0), 0);
+      return otherTotal >= 4 && otherMet / otherTotal >= 0.9;
     });
     if (suspectKinds.length) {
       const k = suspectKinds[0];
@@ -843,7 +916,7 @@ export const CHECKS = {
         {
           missing: missing.map((t) => t.url),
           evidence: [
-            `every ${k} URL expanded from url_patterns.${k} is missing, and ${Object.keys(totalByKind).filter((o) => o !== k).map((o) => `${totalByKind[o] - (byKind[o] ?? 0)} of ${totalByKind[o]} ${o}`).join(", ")} are live and in the sitemap.`,
+            `every ${k} URL expanded from url_patterns.${k} is missing, and ${Object.keys(totalByKind).filter((o) => o !== k).map((o) => `${metByKind[o] ?? 0} of ${totalByKind[o]} ${o}`).join(", ")} are live and in the sitemap.`,
             `A site that had built none of one kind would not have built the others, so read the real URL shape off the live site and correct url_patterns.${k} in sites.json before treating this as a coverage gap.`,
             ...missing.filter((t) => t.kind === k).slice(0, 5).map((t) => `${t.url}: ${t.status === 200 ? "not in sitemap" : `answered ${t.status ?? t.error}`}`),
           ],
@@ -851,8 +924,10 @@ export const CHECKS = {
       );
     }
     return missing.length
-      ? fail(`${missing.length} of ${c.targets.length} coverage pages missing (${Object.entries(byKind).map(([k, n]) => `${n} ${k.replace("_", " × ")}`).join(", ")})`, { missing: missing.map((t) => t.url), evidence: missing.slice(0, 20).map((t) => `${t.url}: ${t.status === 200 ? "not in sitemap" : `answered ${t.status ?? t.error}`}`) })
-      : pass(`all ${c.targets.length} coverage pages live and in the sitemap`);
+      ? fail(`${missing.length} of ${c.targets.length} coverage pages missing (${Object.entries(byKind).map(([k, n]) => `${n} ${k.replace("_", " × ")}`).join(", ")})${unread ? `; ${unread} not read` : ""}`, { missing: missing.map((t) => t.url), evidence: missing.slice(0, 20).map((t) => `${t.url}: ${t.status === 200 ? "not in sitemap" : `answered ${t.status ?? t.error}`}`) })
+      : unread
+        ? notChecked(`${unread} of ${c.targets.length} coverage pages not read: the page or a sitemap did not answer`)
+        : pass(`all ${c.targets.length} coverage pages live and in the sitemap`);
   },
   repo_public(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
@@ -925,12 +1000,24 @@ export const CHECKS = {
   blocked_lead_domains(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
     const src = (r.files ?? []).filter((f) => /\.(m?js|ts|py)$/.test(f) && !/(^|\/)(node_modules|dist|build|tests?|__tests__)\//.test(f) && !/\.test\./.test(f));
-    const leadFiles = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && /(lead|request-assistance|intake|inquir|quote|contact)/i.test(f)).slice(0, 15);
-    if (!leadFiles.length) return pass("no lead endpoint in this repo");
-    const listy = src.filter((f) => /(lead|block|junk|spam|deny|ban)/i.test(f)).slice(0, 25);
-    const hard = [...new Set([...leadFiles, ...listy])].filter((f) => HARDCODED_DOMAIN_LIST.test(r.show?.(f) ?? ""));
+    const seen = new Map();
+    const text = (f) => { if (!seen.has(f)) seen.set(f, r.show?.(f) ?? null); return seen.get(f); };
+    const code = (f) => (text(f) == null ? null : codeOf(f, text(f)));
+    // A lead endpoint is known by what it does, never by its file name (23 Dec 2026): a public server
+    // file that reads what a visitor submitted and takes an email address from it. A mailto helper, a
+    // quotation, an owner's admin route or a signed webhook receives no lead.
+    const server = src.filter((f) => /^(functions|src|lib|workers?|api|server)\//.test(f) && !OWNER_ROUTE.test(f));
+    const leadFiles = server.filter((f) => { const t = code(f); return t != null && READS_SUBMISSION.test(t) && /email/i.test(t); });
+    // A list written into public code is a finding wherever leads or email are handled.
+    const named = src.filter((f) => /(lead|block|junk|spam|deny|ban|intake|inquir|contact)/i.test(f)).slice(0, 40);
+    const hard = [...new Set([...leadFiles, ...named])].filter((f) => HARDCODED_DOMAIN_LIST.test(text(f) ?? "") && (ABOUT_LEADS.test(f) || ABOUT_LEADS.test(code(f) ?? "")));
     if (hard.length) return fail(`a blocked-domain list is written into public code: ${list(hard, 3)}`, { evidence: hard });
-    const reads = src.filter((f) => /BLOCKED_LEAD_DOMAINS/.test(r.show?.(f) ?? "")).slice(0, 3);
+    if (!leadFiles.length) {
+      // A server file that could not be read may be the lead endpoint: unknown, never "none".
+      const unread = server.filter((f) => text(f) == null);
+      return unread.length ? notChecked(`server files not read: ${list(unread, 3)}`) : pass("no lead endpoint in this repo");
+    }
+    const reads = src.filter((f) => /BLOCKED_LEAD_DOMAINS/.test(code(f) ?? "")).slice(0, 3);
     return reads.length ? pass(`the lead endpoint reads BLOCKED_LEAD_DOMAINS (${reads.join(", ")})`) : fail(`no lead endpoint reads BLOCKED_LEAD_DOMAINS (${list(leadFiles, 3)})`);
   },
   weekly_report_workflow(ctx) {
@@ -1057,7 +1144,7 @@ export const CHECKS = {
     if (run === null) return fail(`${w.name} has never run`);
     const days = (ctx.now - Date.parse(run.createdAt)) / 86_400_000;
     if (run.conclusion !== "success") return fail(`${w.name}'s newest run (${run.createdAt.slice(0, 10)}) is ${run.conclusion || run.status}`);
-    if (!(days <= 8)) return fail(`${w.name} last ran ${Math.round(days)} days ago (weekly means under 8)`);
+    if (!(days <= 8)) return fail(`${w.name} last ran ${Math.round(days)} days ago (weekly means under 8)`, { late: true });
     return pass(`${w.name} green ${days.toFixed(1)} days ago`);
   },
   // ─── F · The search growth loop (owner, 1 Nov 2026) ────────────────────────
@@ -1082,11 +1169,23 @@ export const CHECKS = {
   },
   publish_straight_away(ctx) {
     const na = notAdopted(ctx); if (na) return na;
-    const w = loopWeek(ctx); if (w.result) return w.result;
     const cfg = loopConfigFor(ctx.repo, ctx.site.domain);
-    if (cfg?.node?.mode === "off") return fail(`${cfg.path} sets mode "off", so the site publishes nothing`);
+    // Pausing new pages is her ruling, so a page that goes out anyway fails, whatever the weekly report says.
+    const day = newPagesPausedSince(ctx.site, ctx.now ?? Date.now());
+    const since = day ? pagesSince(ctx.repo, cfg, day) : [];
+    if (since?.length) return fail(`${since.length} new page${since.length === 1 ? "" : "s"} went out after ${dayWords(day)}, although new pages are paused here, by ruling: ${list(since.map((x) => x.url ?? x.route ?? x.slug), 3)}`, { breach: true, evidence: since.map((x) => x.url ?? x.route ?? x.slug) });
+    const unknown = () => notChecked(`the engine's page list was not read, so whether a new page went out since ${dayWords(day)} is unknown`);
+    const w = loopWeek(ctx); if (w.result) return w.result;
     const p = publishingOn(w.week);
-    return p.ok ? pass(p.why) : fail(p.why);
+    // A stopped, frozen or unknown engine is broken, whatever the config says.
+    if (!p.ok && !noNewPagesExpected(w.week)) return fail(p.why);
+    if (!since) return unknown();
+    if (cfg?.node?.mode === "off") {
+      const why = offReason(cfg.node);
+      if (why) return { status: "skipped", offOnPurpose: true, detail: `Off on purpose: ${cfg.path} sets mode "off" and says why: ${why}` };
+      return fail(`${cfg.path} sets mode "off" and records no reason, so the site publishes nothing`, { newPagesOnly: true });
+    }
+    return p.ok ? pass(p.why) : fail(p.why, { newPagesOnly: true });
   },
   loop_discovery_weekly(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
@@ -1107,7 +1206,9 @@ export const CHECKS = {
     const perDay = Number(loopConfigFor(ctx.repo, ctx.site.domain)?.node?.cap?.max_per_day);
     if (Number.isFinite(perDay) && perDay > CAP.max_per_day) return fail(`the config lets the engine publish ${perDay} pages a day (the run guard is at most ${CAP.max_per_day})`);
     const p = capOk(w.week);
-    return p.ok ? pass(p.why) : fail(p.why);
+    const off = loopConfigFor(ctx.repo, ctx.site.domain)?.node?.mode === "off";
+    const idle = noNewPagesExpected(w.week) || (off && publishingOn(w.week).ok);
+    return p.ok ? pass(p.why) : fail(p.why, idle ? { newPagesOnly: true } : {});
   },
   one_action_every_page(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
@@ -1120,7 +1221,7 @@ export const CHECKS = {
     const hits = (p) => {
       const base = pageUrl(p);
       const targets = [...links(p.html, base).map((l) => l.url), ...tags(p.html, "form").map((f) => { try { return new URL(f.action ?? "", base).href; } catch { return ""; } })];
-      return targets.some((t) => actionMatches(t, action, base));
+      return targets.some((t) => actionsFor(cfg, p.html).some((a) => actionMatches(t, a, base)));
     };
     const bad = pages.filter((p) => !hits(p)).map(pageUrl);
     return bad.length ? fail(`${bad.length} of ${pages.length} sampled pages do not lead to the site's one action (${action}): ${list(bad, 3)}`, { evidence: bad }) : pass(`all ${pages.length} sampled content pages lead to ${action}`);
@@ -1134,8 +1235,11 @@ export const CHECKS = {
   ai_measured(ctx) {
     const na = notAdopted(ctx); if (na) return na;
     const w = loopWeek(ctx); if (w.result) return w.result;
-    const a = aiMeasured(w.week);
-    return a.ok ? pass(a.why) : fail(a.why);
+    const off = ctx.site.ai_referral_off;
+    // The ruling covers visits only: bot reads come from the zone and are still owed.
+    const a = aiMeasured(off ? { ...w.week, ai_visitors: 0 } : w.week);
+    if (!a.ok) return fail(a.why);
+    return pass(off ? `${w.week.ai_bot_hits} AI-bot reads; AI-referral visits are not counted here: ${off}` : a.why);
   },
 };
 
@@ -1158,6 +1262,16 @@ export function notAdopted(ctx) {
   if (loopConfigFor(ctx.repo, ctx.site.domain)) return null;
   const wave = ctx.site.search_loop?.wave;
   return { status: "skipped", detail: `Search loop: not adopted yet${wave ? ` (wave ${wave})` : ""}` };
+}
+/** Engine pages dated after `day`, from the page list the engine commits in the site's repo; null when it cannot be read. */
+export function pagesSince(repo, cfg, day) {
+  const dir = String(cfg?.node?.ledger_dir || "data/search-loop").replace(/\/+$/, "");
+  const raw = repo?.show?.(`${dir}/pages.json`);
+  if (raw == null) return null;
+  try {
+    const { pages } = JSON.parse(raw);
+    return Array.isArray(pages) ? pages.filter((p) => String(p?.published_at ?? "") > day) : null;
+  } catch { return null; }
 }
 /** Paid search-data services; the loop is $0. */
 export const PAID_SEO_RE = /(?<![a-z])(ahrefs|semrush|dataforseo|moz_?api|serpapi|spyfu|openseo|similarweb)(?![a-z])/i;
@@ -1199,10 +1313,27 @@ export function loopConfigFor(repo, domain) {
   return broken;
 }
 
+/** Why a config says mode "off", from the key its repo records it under (cut to fit a row); null when it records none. */
+function offReason(node) {
+  const why = [node?.mode_reason, node?._mode_why, node?.mode_note].find((v) => typeof v === "string" && v.trim())?.trim();
+  if (!why) return null;
+  return why.length > 240 ? `${why.slice(0, 240).trimEnd()}…` : why;
+}
+
 /** The site's one action: the config's `action.url` (a URL or a path), or null. */
 export function oneActionOf(cfg) {
   const v = cfg?.node?.action?.url;
   return v && String(v).trim() ? String(v).trim() : null;
+}
+
+/**
+ * Where this page may lead: the site's one action, and the same action in the page's own language
+ * when the config names it (`languages.<code>.action.url`, which is what the engine builds into it).
+ */
+export function actionsFor(cfg, html) {
+  const code = /<html\b[^>]*?\slang\s*=\s*['"]?([a-z]{2,3})(?![a-z])/i.exec(String(html))?.[1]?.toLowerCase();
+  const own = String((code && cfg?.node?.languages?.[code]?.action?.url) ?? "").trim();
+  return [oneActionOf(cfg), own].filter(Boolean);
 }
 
 /** Does a link or form target reach the one action? Same host (or the action's own host) and path prefix. */
@@ -1249,7 +1380,8 @@ export function loopWeek(ctx) {
   if (r.loopWeeks === undefined || r.loopWeeks === null) return { result: notChecked(`the weekly search-loop report was not read${r.loopWhy ? `: ${r.loopWhy}` : ""}`) };
   const got = weekFor(r.loopWeeks, { domain: ctx.site.domain, repo: ctx.site.repo, now: ctx.now ?? Date.now() });
   if (got.none) return { result: fail("no search-loop-week report from this site yet: the engine has not uploaded one") };
-  if (got.problem) return { result: fail(`the newest search-loop-week report cannot be used: ${got.problem}`) };
+  // Late only when the newest report is sound apart from its age; a report nobody can read is a problem.
+  if (got.problem) return { result: fail(`the newest search-loop-week report cannot be used: ${got.problem}`, weekProblem(got.week, { now: ctx.now ?? Date.now(), maxAgeDays: Infinity }) ? {} : { late: true }) };
   return { week: got.week };
 }
 
@@ -1470,7 +1602,7 @@ function repoFresh(ctx, names) {
   const maxAgeDays = ctx.site.gsc_freshness_days ?? 8;
   return days <= maxAgeDays
     ? pass(`${name} committed ${days.toFixed(1)} days ago`)
-    : fail(`${name} last committed ${days.toFixed(1)} days ago (limit ${maxAgeDays} days)`);
+    : fail(`${name} last committed ${days.toFixed(1)} days ago (limit ${maxAgeDays} days)`, { late: true });
 }
 
 /** Run every applicable item for one site. Protected pages are taken out of cosmetic items. */
@@ -1516,7 +1648,7 @@ export function fixBriefs(checklist, siteResults, { now = Date.now() } = {}) {
       // the queue, so it is never hidden, but it is not workable: no pass is spent on it.
       // A known limit with review_after stops excusing the item on that date, so a limit set from a
       // measurement is measured again rather than kept for ever (26 Oct 2026).
-      const limit = (s.site.known_limits ?? []).find((k) => k.item === r.id && !(k.review_after && Date.parse(k.review_after) <= now)) ?? null;
+      const limit = knownLimit(s.site, r.id, now);
       const prot = (s.site.protected_pages ?? []).filter((pp) => [r.detail, ...(r.evidence ?? []), ...(r.missing ?? [])].join(" ").includes(pp.path));
       briefs.push({
         id: `sr-${s.site.domain}-${r.id}`,
@@ -1547,6 +1679,8 @@ export function fixBriefs(checklist, siteResults, { now = Date.now() } = {}) {
         disposition: !s.site.repo ? "no_repo" : !mayAutoFix(s.site.repo) ? "client_repo" : s.site.sunsetting ? "sunsetting" : heldForOwner(s.site, { approved: s.approved, texts: [r.detail, ...(r.evidence ?? []), ...(r.missing ?? [])] }) ? "owner_approval" : s.site.client_approval ? "client_draft" : limit ? "known_limit" : r.named_stop ? "named_stop" : "fix",
         ...(limit ? { known_limit: limit.why } : {}),
         ...(r.named_stop ? { named_stop: r.named_stop } : {}),
+        // On every brief of the site, so a repair of some other item never cuts them either.
+        ...(s.site.accepted_links?.length ? { accepted_links: s.site.accepted_links } : {}),
       });
     }
   }
@@ -1601,7 +1735,7 @@ export function failureSplit(checklist, siteResults, { history = [], now = Date.
   const groups = { new_sites: [], slipped_back: [], new_items: [], still_open: [] };
   for (const s of siteResults ?? []) {
     const d = s?.site?.domain;
-    for (const r of (s?.results ?? []).filter((x) => x.status === "fail" && byId.has(x.id))) {
+    for (const r of (s?.results ?? []).filter((x) => isSiteProblem(x) && byId.has(x.id))) {
       const key = `${d}|${r.id}`;
       if (isNewSite(d)) groups.new_sites.push(key);
       else if (lastVerdict(d, r.id) === "pass") groups.slipped_back.push(key);
@@ -1615,14 +1749,14 @@ export function failureSplit(checklist, siteResults, { history = [], now = Date.
 
 /** The split in plain words, from this run's numbers only. */
 export function splitLine(split) {
-  if (!split?.total) return "Nothing is failing this week.";
+  if (!split?.total) return "No problems on the sites this week.";
   const parts = [
     split.new_sites ? `${split.new_sites} on new sites` : null,
     split.new_items ? `${split.new_items} from new checklist items` : null,
     split.slipped_back ? `${split.slipped_back} slipped back` : null,
     split.still_open ? `${split.still_open} still open` : null,
   ].filter(Boolean);
-  return `${split.total} ${split.total === 1 ? "check" : "checks"} failing: ${parts.join(", ")}.`;
+  return `${split.total} ${split.total === 1 ? "problem" : "problems"} on the sites: ${parts.join(", ")}.`;
 }
 
 // ─── Plain words for the morning email ───────────────────────────────────────
@@ -1642,12 +1776,12 @@ export function morningLines(checklist, allResults, { previous = null, history =
   const needsHer = (allResults ?? []).filter((x) => siteSection(x.site, categories) === "friends")
     .flatMap((x) => (x.results ?? []).filter((r) => r.status === "fail" && r.named_stop).map((r) => `${x.site.domain} (${r.named_stop})`));
   const byId = Object.fromEntries(checklist.items.map((i) => [i.id, i]));
-  const failing = siteResults.map((s) => ({ s, f: s.results.filter((r) => r.status === "fail") }));
+  const failing = siteResults.map((s) => ({ s, f: s.results.filter(isSiteProblem) }));
   const clean = failing.filter((x) => !x.f.length).length;
   const lines = [];
   // Why each failure is on the list (6 Nov 2026), counted from THIS run: never an older run's words.
   const split = splitLine(failureSplit(checklist, siteResults, { history: (history ?? (previous ? [previous] : [])).map((h) => ({ ...h, sites: (h.sites ?? []).filter(mine) })), now }));
-  lines.push(`We checked all ${siteResults.length} grid repo sites against your Search Readiness Checklist this week. ${clean} pass every check${clean === siteResults.length ? "." : `; ${siteResults.length - clean} have gaps.`} ${split}`);
+  lines.push(`We checked all ${siteResults.length} grid repo sites against your Search Readiness Checklist this week. ${clean} ${clean === 1 ? "has" : "have"} no problem on the site${clean === siteResults.length ? "." : `; ${siteResults.length - clean} ${siteResults.length - clean === 1 ? "does" : "do"}.`} ${[split, notSiteWords(siteResults)].filter(Boolean).join(" ")}`);
   const worst = failing.filter((x) => x.f.length).sort((a, b) => b.f.length - a.f.length);
   const cov = worst.map((x) => ({ s: x.s, c: x.f.find((r) => r.id === "j9") })).filter((x) => x.c);
   if (cov.length) lines.push(`Missing local pages: ${cov.slice(0, 3).map((x) => `${short(x.s.site)} is missing ${x.c.missing?.length ?? 0}`).join(", ")}${cov.length > 3 ? `, and ${cov.length - 3} more sites` : ""}.`);
@@ -1657,8 +1791,9 @@ export function morningLines(checklist, allResults, { previous = null, history =
   }
   if (previous) {
     const was = new Set(previous.sites.filter(mine).flatMap((s) => s.results.filter((r) => r.status === "fail").map((r) => `${s.site.domain}|${r.id}`)));
-    const now = new Set(siteResults.flatMap((s) => s.results.filter((r) => r.status === "fail").map((r) => `${s.site.domain}|${r.id}`)));
-    const fixed = [...was].filter((k) => !now.has(k)).length;
+    // Fixed means it PASSES now. Paused, not checked or no longer judged is not a fix.
+    const passing = new Set(siteResults.flatMap((s) => s.results.filter((r) => r.status === "pass").map((r) => `${s.site.domain}|${r.id}`)));
+    const fixed = [...was].filter((k) => passing.has(k)).length;
     if (fixed) lines.push(`Fixed since last week: ${fixed} gaps closed.`);
   }
   if (queued || lastRepair) lines.push(repairLine(lastRepair, queued));
@@ -1721,12 +1856,14 @@ function goldTop(gold, allResults, categories) {
 }
 
 /** One line per site, for the log and the report: "domain: N failing (ids)". */
-export function summaryLines(siteResults) {
+export function summaryLines(siteResults, { now = Date.now() } = {}) {
   return siteResults.map((s) => {
-    const f = s.results.filter((r) => r.status === "fail").map((r) => r.id);
-    const nc = s.results.filter((r) => r.status === "not_checked").length;
+    const t = tally(s.results);
+    const f = t.problems.map((r) => r.id);
+    const known = f.flatMap((id) => { const k = knownLimit(s.site, id, now); return k ? [`${id}: ${knownWords(k)}`] : []; });
+    const late = t.late.map((r) => r.id);
     const miss = s.results.find((r) => r.id === "j9" && r.status === "fail")?.missing?.length ?? 0;
-    return `${s.site.domain}: ${f.length ? `${f.length} failing (${f.join(" ")})` : "all pass"}${miss ? `; ${miss} coverage URLs missing` : ""}${nc ? `; ${nc} not checked` : ""}`;
+    return `${s.site.domain}: ${f.length ? `${f.length} on the site (${f.join(" ")})` : "no site problem"}${miss ? `; ${miss} coverage URLs missing` : ""}${late.length ? `; our data late (${late.join(" ")})` : ""}${t.notChecked.length ? `; ${t.notChecked.length} not checked` : ""}${t.paused.length ? `; ${t.paused.length} paused` : ""}${t.offOnPurpose.length ? `; off on purpose (${t.offOnPurpose.map((r) => r.id).join(" ")})` : ""}${known.length ? `; ${known.join(", ")}` : ""}`;
   });
 }
 
@@ -1831,9 +1968,35 @@ export function queueRunLine({ started, fixed, left, protectedLeft = 0, noRepo =
  * after the check it was about passed: "no Search Console property for howweknowdeep.com" (the
  * property had been shared all along; that night's token was refused) and two "dead sitemaps" that
  * answered 200 with their URLs once PR #91 landed. Both were relayed to her as things to do. Every
- * audit now posts the items that PASSED on each site, and Boss OS retires the older open findings
+ * audit now posts the items that PASSED on each site (or are off on purpose, which is no finding
+ * either), and Boss OS retires the older open findings
  * for that site and item. `[{ project, item }]`, one per passing item per site.
  */
 export function passingItems(siteResults) {
-  return (siteResults ?? []).flatMap((s) => (s.results ?? []).filter((r) => r.status === "pass").map((r) => ({ project: `checklist:${s.site?.domain ?? s.host}`, item: r.id })));
+  return (siteResults ?? []).flatMap((s) => (s.results ?? []).filter((r) => r.status === "pass" || r.offOnPurpose).map((r) => ({ project: `checklist:${s.site?.domain ?? s.host}`, item: r.id })));
+}
+
+/*
+ * The protected page's pin lives in the site's own repo, beside the page, so the change that edits
+ * the page is the change that moves the pin (23 Dec 2026: three merged changes to /download left the
+ * hash typed here stale, and every Monday called them "content changed"). A pin that was not read is
+ * said as such, never taken as a match.
+ */
+export function protectedPin(pp, show) {
+  try {
+    const sha = JSON.parse(show?.(pp.pin_file) ?? "").sha256;
+    return /^[0-9a-f]{64}$/.test(sha) ? sha : null;
+  } catch {
+    return null;
+  }
+}
+
+/** One protected page's failure in words, or null when it is as pinned and still sells. */
+export function protectedFinding(p) {
+  if (p.status !== 200) return `answered ${p.status}`;
+  if (p.sha256_matches === null) return "not checked for changes: its pin was not read from the site's repo";
+  if (!p.sha256_matches) return "content changed (differs from the pin in the site's repo)";
+  if (p.buy_link_on_page === false) return "the Gumroad buy link is gone";
+  if (p.buy_link_status && p.buy_link_status !== 200) return `the Gumroad buy link answered ${p.buy_link_status}`;
+  return null;
 }

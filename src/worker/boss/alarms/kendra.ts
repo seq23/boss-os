@@ -27,6 +27,7 @@ import {
   KENDRA, floorVerdict, floorAlarmText, CLEAR_NO_FLOOR, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
+import { watchSimone } from "../agents/supervision";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 import { getSetting, setSetting } from "../lib/settings";
 import { appendMorningLines } from "../mail/morningSection";
@@ -39,6 +40,15 @@ export interface RaiseInput {
   text: string;
   subject_id?: string | null;
   hers?: boolean;
+  /** Who works it; Kendra unless the caller names another desk. */
+  owner?: string;
+  /** When it started, if the caller knows it began before this row: the age only ever gets older. */
+  first_at?: number;
+  /**
+   * Unset: one repair when the row opens, none for `hers`. False: another open alarm already has the repair.
+   * True: ask whenever the row has none, even after it reached her.
+   */
+  repair?: boolean;
 }
 
 export interface Run {
@@ -60,51 +70,59 @@ export async function raiseAlarm(env: Env, a: RaiseInput, now = Date.now()): Pro
   if (!isAlarmKey(a.key)) throw new Error(`NAMED STOP [ALARM_KEY] "${a.key}" is not an alarm key`);
   const text = a.text.trim().slice(0, 600);
   const hers = a.hers ? 1 : 0;
-  const row = await env.DB.prepare(`SELECT id, status FROM system_alarms WHERE alarm_key = ?`).bind(a.key).first<{ id: string; status: string }>();
+  const row = await env.DB.prepare(`SELECT id, status, task_id, first_at FROM system_alarms WHERE alarm_key = ?`).bind(a.key)
+    .first<{ id: string; status: string; task_id: string | null; first_at: number }>();
+  const facts = { key: a.key, kind: a.kind, text, subject_id: a.subject_id ?? null, at: now };
   if (row?.status === "open") {
-    await env.DB.prepare(`UPDATE system_alarms SET text = ?, hers = ?, last_at = ?, seen = seen + 1 WHERE id = ?`).bind(text, hers, now, row.id).run();
+    await env.DB.prepare(`UPDATE system_alarms SET text = ?, hers = ?, subject_id = COALESCE(?, subject_id), first_at = COALESCE(MIN(first_at, ?), first_at), last_at = ?, seen = seen + 1 WHERE id = ?`)
+      .bind(text, hers, a.subject_id ?? null, a.first_at ?? null, now, row.id).run();
+    if (a.repair && !row.task_id) await admitRepair(env, { id: row.id, ...facts, at: Math.min(a.first_at ?? now, row.first_at) });
     return { action: "kept", id: row.id };
   }
   const id = row?.id ?? newId("alm");
   if (row) {
     await env.DB.prepare(
-      `UPDATE system_alarms SET status = 'open', text = ?, hers = ?, first_at = ?, last_at = ?, seen = 1, task_id = NULL, closed_at = NULL, closed_reason = NULL WHERE id = ?`,
-    ).bind(text, hers, now, now, id).run();
+      `UPDATE system_alarms SET status = 'open', text = ?, hers = ?, subject_id = COALESCE(?, subject_id), first_at = ?, last_at = ?, seen = 1, task_id = NULL, closed_at = NULL, closed_reason = NULL WHERE id = ?`,
+    ).bind(text, hers, a.subject_id ?? null, a.first_at ?? now, now, id).run();
   } else {
     await env.DB.prepare(
       `INSERT INTO system_alarms (id, alarm_key, kind, owner, subject_id, text, hers, status, first_at, last_at, seen) VALUES (?,?,?,?,?,?,?,'open',?,?,1)`,
-    ).bind(id, a.key, a.kind, KENDRA, a.subject_id ?? null, text, hers, now, now).run();
+    ).bind(id, a.key, a.kind, a.owner ?? KENDRA, a.subject_id ?? null, text, hers, a.first_at ?? now, now).run();
   }
-  if (!hers) {
-    /*
-     * THE REPAIR GOES TO DANIELLE'S REPAIR LANE, NEVER A MODEL'S PROSE (7 Nov 2026). Until now the
-     * repair was a one-off on Kendra's desk: a free cloud model with no tools and no data, asked to
-     * "find why at source". It invented a "Morning System Report: 31 Oct 2026" (a "Task D", a
-     * "dev-sandbox-04", "84GB headroom") and ended "Waiting for Partner approval", which put it in her
-     * Inbox. Now it is a repo-change repair on Danielle's desk (kind `kendra_alarm` in REPAIR_KINDS):
-     * real code, real reads, no plan approval (repairs never wait on her, 25 Oct 2026), one plain
-     * line after. The prompt carries the recorded facts and nothing else (`alarmFacts`).
-     */
-    const facts = alarmFacts({ id, key: a.key, kind: a.kind, text, subject_id: a.subject_id ?? null, at: now });
-    const r = await admitTask(env, {
-      title: `Fix Kendra's alarm: ${text.replace(/^(?:"?(?:Fix )?Kendra's alarm:\s*)+/i, "").slice(0, 140)}`,
-      lane: "ops",
-      employee_id: REPAIR_SEAT,
-      input: {
-        origin: "repair", repair_kind: "kendra_alarm", alarm_id: id, alarm_key: a.key, build_ask: true,
-        prompt: `seq23/boss-os — Kendra's Systems alarm (${a.kind}). Recorded facts, the only facts:\n${facts}\n` +
-          `Find why at source in the code and the live records, and fix it, then let the next run prove it: ` +
-          `the alarm closes itself when the condition clears. A floor that is simply wrong is changed on the duty row ` +
-          `(standing_duties.output_floor) and in its Schedule row's "output", with the reason. A stuck claim, lock or ` +
-          `hung run is cleared, re-run or reaped by you, logged, never put to her. Write only what you read; a value you ` +
-          `did not read is "not read: <reason>". Ask her only for money, her own accounts or sign-ins, legal steps, or ` +
-          `publishing that cannot be undone.`,
-      },
-    } as any).catch((err: unknown) => ({ created: false, reason: err instanceof Error ? err.message : String(err) }) as any);
-    if (r?.created && r.task_id) await env.DB.prepare(`UPDATE system_alarms SET task_id = ? WHERE id = ?`).bind(r.task_id, id).run();
-    else console.error(`kendra: the repair for alarm ${a.key} was not admitted (${r?.reason ?? "no reason"})`);
-  }
+  if (a.repair ?? !hers) await admitRepair(env, { id, ...facts });
   return { action: row ? "reopened" : "opened", id };
+}
+
+/** One repair task for an open alarm, its id kept on the row. A refusal is logged; the row keeps no task id. */
+async function admitRepair(env: Env, a: Parameters<typeof alarmFacts>[0]): Promise<void> {
+  const { id, text } = a;
+  /*
+   * THE REPAIR GOES TO DANIELLE'S REPAIR LANE, NEVER A MODEL'S PROSE (7 Nov 2026). Until now the
+   * repair was a one-off on Kendra's desk: a free cloud model with no tools and no data, asked to
+   * "find why at source". It invented a "Morning System Report: 31 Oct 2026" (a "Task D", a
+   * "dev-sandbox-04", "84GB headroom") and ended "Waiting for Partner approval", which put it in her
+   * Inbox. Now it is a repo-change repair on Danielle's desk (kind `kendra_alarm` in REPAIR_KINDS):
+   * real code, real reads, no plan approval (repairs never wait on her, 25 Oct 2026), one plain
+   * line after. The prompt carries the recorded facts and nothing else (`alarmFacts`).
+   */
+  const facts = alarmFacts(a);
+  const r = await admitTask(env, {
+    title: `Fix Kendra's alarm: ${text.replace(/^(?:"?(?:Fix )?Kendra's alarm:\s*)+/i, "").slice(0, 140)}`,
+    lane: "ops",
+    employee_id: REPAIR_SEAT,
+    input: {
+      origin: "repair", repair_kind: "kendra_alarm", alarm_id: id, alarm_key: a.key, build_ask: true,
+      prompt: `seq23/boss-os — Kendra's Systems alarm (${a.kind}). Recorded facts, the only facts:\n${facts}\n` +
+        `Find why at source in the code and the live records, and fix it, then let the next run prove it: ` +
+        `the alarm closes itself when the condition clears. A floor that is simply wrong is changed on the duty row ` +
+        `(standing_duties.output_floor) and in its Schedule row's "output", with the reason. A stuck claim, lock or ` +
+        `hung run is cleared, re-run or reaped by you, logged, never put to her. Write only what you read; a value you ` +
+        `did not read is "not read: <reason>". Ask her only for money, her own accounts or sign-ins, legal steps, or ` +
+        `publishing that cannot be undone.`,
+    },
+  } as any).catch((err: unknown) => ({ created: false, reason: err instanceof Error ? err.message : String(err) }) as any);
+  if (r?.created && r.task_id) await env.DB.prepare(`UPDATE system_alarms SET task_id = ? WHERE id = ?`).bind(r.task_id, id).run();
+  else console.error(`kendra: the repair for alarm ${a.key} was not admitted (${r?.reason ?? "no reason"})`);
 }
 
 /** Danielle's desk: every repair Boss OS opens itself runs there (lane.mjs REPAIR_KINDS). */
@@ -272,6 +290,7 @@ export interface KendraResult {
   running: number;
   morning?: MorningVerdict | "not read";
   vault?: VaultVerdict | "not read";
+  simone?: "ran" | "early" | "off" | "red" | "not read";
 }
 
 // ─── C. The morning email that did not go ────────────────────────────────────────────────────
@@ -342,7 +361,7 @@ export const ORPHAN_FLOOR_ALARMS = `SELECT a.alarm_key, a.subject_id,
          ELSE ? END AS reason
   FROM system_alarms a JOIN standing_duties d ON d.id = a.subject_id
   WHERE a.kind = 'output_floor' AND a.status = 'open'
-    AND (d.removed_at IS NOT NULL OR d.suspended <> 0 OR d.output_floor IS NULL)`;
+    AND a.alarm_key NOT LIKE 'output:owed:%' AND (d.removed_at IS NOT NULL OR d.suspended <> 0 OR d.output_floor IS NULL)`;
 
 export async function runKendraChecks(env: Env, now = Date.now()): Promise<KendraResult> {
   const out: KendraResult = {
@@ -514,6 +533,11 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     }).catch(() => {});
   }
   // ── C: the morning email ───────────────────────────────────────────────────────────────────
+  // Simone checks the jobs; this checks Simone, without her.
+  out.simone = await watchSimone(env, wallClock(now).h, now).catch((e: unknown) => {
+    console.error(`kendra: Simone's daily check could not be read (${e instanceof Error ? e.message : String(e)})`);
+    return "not read" as const;
+  });
   out.morning = await morningEmailCheck(env, now).catch((e: unknown) => { console.error(`kendra: the morning email check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
   return out;
 }
