@@ -1,0 +1,228 @@
+import { describe, expect, it } from "vitest";
+import { MANUAL, respond } from "../src/shared/boss/searchWatch/effects.mjs";
+import { emptyState } from "../src/shared/boss/searchWatch/run.mjs";
+import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.mjs";
+
+const TODAY = "2026-12-22";
+const SITES: Record<string, any> = {
+  "own.test": { tell: true, act: true, repo: "own" },
+  "client.test": { tell: false, act: true, repo: "theirs" },
+  "handsoff.test": { tell: true, act: false, repo: "other" },
+};
+const info = (s: string) => SITES[s] ?? { tell: false, act: false, repo: null };
+const item = (level = "red", opened = "2026-12-20") => ({ item: { level, opened }, fired: {} });
+const fall = (site: string, more: any = {}) => ({ day: TODAY, type: "alarm", site, level: "red", rule: "RED", from: 946, to: 3, opened: "2026-12-20", say: true, pause: true, ...more });
+const run = (sites: Record<string, any>, events: any[] = [], prior: any = null, notRead: string[] = []) => ({ state: { ...structuredClone(prior ?? emptyState()), lastDay: TODAY, sites }, events, notRead });
+
+function hands(over: any = {}) {
+  const calls: string[] = [];
+  const saved: any[] = [];
+  const deps = {
+    info,
+    check: async () => ({ cause: { kind: "unknown", words: "no cause found yet", unchecked: [] } }),
+    publish: async (site: string, action: string) => { calls.push(`${action} ${site}`); return { done: true, why: ({ hold: "paused", ease: "slow", release: "publishing back" } as any)[action] }; },
+    card: async () => { calls.push("card"); },
+    resubmit: async (site: string) => { calls.push(`sitemap ${site}`); return { ok: true }; },
+    save: (s: any) => { saved.push(structuredClone(s)); },
+    ...over,
+  };
+  return { deps, calls, saved };
+}
+const go = (r: any, prior: any, h: ReturnType<typeof hands>, day = TODAY) => respond(r, prior, day, h.deps);
+const technical = async () => ({ cause: { kind: "technical", words: "a technical fault: the home page answers 500", unchecked: [] } });
+
+describe("a new fall", () => {
+  it("pauses new pages and says so in one line, naming the manual actions screen", async () => {
+    const h = hands();
+    const out = await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
+    expect(h.calls).toEqual(["hold own.test"]);
+    expect(out.lines).toEqual([`own.test: Google views fell from 946 a day to 3 (fall seen 20 Dec). Likely cause: no cause found yet. New pages are paused. ${MANUAL}`]);
+    expect(morningSectionProblems({ section: "search_watch", at: `${TODAY}T11:00:00Z`, lines: out.lines })).toEqual([]);
+  });
+  it("saves what it did without the new day, so a run that dies says it again", async () => {
+    const h = hands();
+    await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
+    expect(h.saved.at(-1).holds["own.test"]).toEqual({ since: TODAY });
+    expect(h.saved.at(-1).lastDay).toBeNull();
+  });
+  it("pauses a client's site and never names it or opens a card for it", async () => {
+    const h = hands({ check: technical });
+    const out = await go(run({ "client.test": item() }, [fall("client.test")]), null, h);
+    expect(h.calls).toEqual(["hold client.test"]);
+    expect(out.lines).toEqual([]);
+  });
+  it("touches nothing on a site handled elsewhere", async () => {
+    const h = hands({ check: async () => ({ ...(await technical()), sitemap: { ok: true, url: "u" }, submitted: [] }) });
+    const out = await go(run({ "handsoff.test": item() }, [fall("handsoff.test")]), null, h);
+    expect(h.calls).toEqual([]);
+    expect(out.lines[0]).toContain("handled elsewhere, so nothing was changed");
+  });
+  it("a fall that does not call for a pause changes no publishing", async () => {
+    const h = hands();
+    const out = await go(run({ "own.test": item("yellow") }, [fall("own.test", { type: "still_down", pause: false })]), null, h);
+    expect(h.calls).toEqual([]);
+    expect(out.lines[0]).toContain("still down a week on, from 946 views a day to 3");
+    expect(out.lines[0]).toContain("Nothing was paused.");
+  });
+  it("says nothing for a fall that is only recorded", async () => {
+    const out = await go(run({ "own.test": item("yellow") }, [fall("own.test", { say: false, pause: false })]), null, hands());
+    expect(out.lines).toEqual([]);
+    expect(out.state.causes["own.test"].kind).toBe("unknown");
+  });
+  it("speaks when a fall already told first stops the new pages", async () => {
+    const out = await go(run({ "own.test": item() }, [fall("own.test", { type: "raised", say: false })]), null, hands());
+    expect(out.lines).toHaveLength(1);
+  });
+  it("still pauses when the cause check itself breaks, and says it could not check", async () => {
+    const h = hands({ check: async () => { throw new Error("down"); } });
+    const out = await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
+    expect(h.calls).toEqual(["hold own.test"]);
+    expect(out.lines[0]).toContain("Couldn't check: the cause check.");
+  });
+});
+
+describe("a pause that fails", () => {
+  const down = { publish: async () => ({ done: false, why: "GitHub refused the change (500)" }) };
+  it("is said as failed, never as paused, and tried again while the fall is open", async () => {
+    const first = await go(run({ "own.test": item() }, [fall("own.test")]), null, hands(down));
+    expect(first.lines[0]).toContain("could not be paused (GitHub refused the change (500)); trying again tomorrow");
+    expect(first.lines[0]).not.toContain("are paused");
+    expect(first.state.holds).toEqual({});
+    const h = hands();
+    const next = await go(run({ "own.test": item() }, [], first.state), first.state, h, "2026-12-23");
+    expect(h.calls).toEqual(["hold own.test"]);
+    expect(next.lines).toEqual(["own.test: new pages are now paused."]);
+    const after = hands();
+    await go(run({ "own.test": item() }, [], next.state), next.state, after, "2026-12-24");
+    expect(after.calls).toEqual([]);
+  });
+  it("a Boss OS that cannot be asked counts as failed", async () => {
+    const out = await go(run({ "own.test": item() }, [fall("own.test")]), null, hands({ publish: async () => { throw new Error("502"); } }));
+    expect(out.state.pending["own.test"]).toBeTruthy();
+    expect(out.lines[0]).toContain("Boss OS could not be asked");
+  });
+  it("a refusal no retry can change is not retried", async () => {
+    const out = await go(run({ "own.test": item() }, [fall("own.test")]), null, hands({ publish: async () => ({ done: false, why: "no_switch" }) }));
+    expect(out.state.pending).toEqual({});
+    expect(out.lines[0]).toContain("no page switch");
+  });
+  it("is dropped once the fall is over", async () => {
+    const h = hands();
+    const out = await go(run({ "own.test": { fired: {} } }, [], { ...emptyState(), pending: { "own.test": "r" } }), null, h);
+    expect(h.calls).toEqual([]);
+    expect(out.state.pending).toEqual({});
+  });
+  it("a pause undone by hand is not put back", async () => {
+    const prior = { ...emptyState(), holds: { "own.test": { since: "2026-12-01" } } };
+    const h = hands();
+    await go(run({ "own.test": item() }, [], prior), prior, h);
+    expect(h.calls).toEqual([]);
+  });
+});
+
+describe("recovery", () => {
+  const held = { ...emptyState(), holds: { "own.test": { since: "2026-12-01" } } };
+  const back = { day: TODAY, type: "recovered", site: "own.test", from: 946, to: 800, opened: "2026-12-01", say: true, pause: false };
+  it("eases the pause and says so once", async () => {
+    const h = hands();
+    const out = await go(run({ "own.test": { fired: {} } }, [back], held), held, h);
+    expect(h.calls).toEqual(["ease own.test"]);
+    expect(out.lines).toEqual(["own.test: Google views are back, 800 a day (it had fallen from 946). New pages start again slowly, and go back to normal after 14 days."]);
+    expect(out.state.holds["own.test"].eased).toBe(TODAY);
+  });
+  it("a failed ease is tried again the next day", async () => {
+    const out = await go(run({ "own.test": { fired: {} } }, [back], held), held, hands({ publish: async () => ({ done: false, why: "no GitHub key" }) }));
+    expect(out.lines[0]).toContain("New pages stay paused for now (no GitHub key)");
+    const h = hands();
+    await go(run({ "own.test": { fired: {} } }, [], out.state), out.state, h, "2026-12-23");
+    expect(h.calls).toEqual(["ease own.test"]);
+  });
+  it("leaves the pause when the site was not read", async () => {
+    const h = hands();
+    await go(run({ "own.test": { fired: {} } }, [], held, ["own.test"]), held, h);
+    expect(h.calls).toEqual([]);
+  });
+  const eased = { ...emptyState(), holds: { "own.test": { since: "2026-12-01", eased: "2026-12-08" } } };
+  it("gives publishing back after 14 slow days, not 13", async () => {
+    const early = hands();
+    await go(run({ "own.test": { fired: {} } }, [], eased), eased, early, "2026-12-21");
+    expect(early.calls).toEqual([]);
+    const due = hands();
+    const out = await go(run({ "own.test": { fired: {} } }, [], eased), eased, due, "2026-12-22");
+    expect(due.calls).toEqual(["release own.test"]);
+    expect(out.state.holds).toEqual({});
+  });
+  it("keeps it slow while the site is falling again", async () => {
+    const h = hands();
+    await go(run({ "own.test": item() }, [], eased), eased, h);
+    expect(h.calls).toEqual([]);
+  });
+});
+
+describe("the repair card", () => {
+  it("is opened once a fall, only for a technical fault", async () => {
+    const h = hands({ check: technical });
+    const first = await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
+    expect(h.calls).toEqual(["hold own.test", "card"]);
+    expect(first.lines[0]).toContain("A repair card is open.");
+    const again = hands({ check: technical });
+    await go(run({ "own.test": item() }, [fall("own.test", { type: "still_down", pause: false })], first.state), first.state, again, "2026-12-27");
+    expect(again.calls).not.toContain("card");
+    const other = hands();
+    await go(run({ "own.test": item() }, [fall("own.test")]), null, other);
+    expect(other.calls).not.toContain("card");
+  });
+  it("that could not be opened is said and tried again", async () => {
+    const first = await go(run({ "own.test": item() }, [fall("own.test")]), null, hands({ check: technical, card: async () => { throw new Error("500"); } }));
+    expect(first.lines[0]).toContain("could not be opened; trying again tomorrow");
+    const h = hands();
+    const next = await go(run({ "own.test": item() }, [], first.state), first.state, h, "2026-12-23");
+    expect(h.calls).toEqual(["card"]);
+    expect(next.lines).toEqual(["own.test: the repair card is now open."]);
+  });
+});
+
+describe("the sitemap", () => {
+  const found = (submitted: any[]) => async () => ({ cause: { kind: "unknown", words: "no cause found yet", unchecked: [] }, sitemap: { ok: true, url: "https://own.test/sitemap.xml" }, submitted });
+  const ran = async (submitted: any[], more: any = {}) => { const h = hands({ check: found(submitted), ...more }); return { h, out: await go(run({ "own.test": item() }, [fall("own.test")]), null, h) }; };
+  it("is handed to Google again when Google does not have it or has not read it for a month", async () => {
+    for (const list of [[], [{ path: "https://own.test/sitemap.xml", lastDownloaded: "2026-11-21T00:00:00Z" }]]) {
+      const { h, out } = await ran(list);
+      expect(h.calls).toContain("sitemap own.test");
+      expect(out.lines[0]).toContain("Its sitemap was handed to Google again.");
+    }
+  });
+  it("is left alone when Google read it lately", async () => {
+    const { h } = await ran([{ path: "https://own.test/sitemap.xml", lastDownloaded: "2026-12-01T00:00:00Z" }]);
+    expect(h.calls).toEqual(["hold own.test"]);
+  });
+  it("a refused resubmit is said", async () => {
+    const { out } = await ran([], { resubmit: async () => ({ ok: false }) });
+    expect(out.lines[0]).toContain("could not be handed to Google again");
+  });
+});
+
+describe("the other lines", () => {
+  it("says an outage, an unread site and a surge, and never names a client", async () => {
+    const events = [
+      { type: "outage", say: true, red: 7, of: 37 },
+      { type: "unread", site: "own.test", say: true },
+      { type: "unread", site: "client.test", say: true },
+      { type: "surge", site: "own.test", now: 400, before: 90, say: true },
+      { type: "surge", site: "client.test", now: 400, before: 90, say: true },
+    ];
+    const out = await go(run({}, events), null, hands());
+    expect(out.lines).toHaveLength(3);
+    expect(out.lines[0]).toContain("7 of 37 sites dropped together");
+    expect(out.lines[1]).toContain("That is not zero: not read.");
+    expect(out.lines[2]).toContain("400 pages seen by Google in two weeks, up from 90");
+    expect(out.lines.join(" ")).not.toContain("client.test");
+  });
+  it("a second run the same day keeps the morning's lines", async () => {
+    const first = await go(run({ "own.test": item() }, [fall("own.test")]), null, hands());
+    const second = await go(run({ "own.test": item() }, [], first.state), first.state, hands());
+    expect(second.lines).toEqual(first.lines);
+    const tomorrow = await go(run({ "own.test": item() }, [], first.state), first.state, hands(), "2026-12-23");
+    expect(tomorrow.lines).toEqual([]);
+  });
+});

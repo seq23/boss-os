@@ -402,7 +402,8 @@ export function systemRepoChange(text) {
  * `route_blocked_after_her_yes` (queue/consumer.ts `openRouteFixJob`) had the same omission.
  * `validate:repair-kind-known` now fails the build on any `repair_kind` literal not listed here.
  */
-export const REPAIR_KINDS = Object.freeze(["held_mail", "failed_task", "refused_run", "red_check", "self_repair", "rework", "waiting_on", "open_loop_overdue", "kendra_alarm", "invitations_mailbox_unread", "route_blocked_after_her_yes", "scorecard_version_b"]);
+export const REPAIR_KINDS = Object.freeze(["held_mail", "failed_task", "refused_run", "red_check", "self_repair", "rework", "waiting_on", "open_loop_overdue", "kendra_alarm", "invitations_mailbox_unread", "route_blocked_after_her_yes", "scorecard_version_b", "site_fall"]);
+// site_fall (22 Dec 2026): the daily search watch found a technical fault behind a site's lost Google views (searchWatch/effects.mjs).
 // scorecard_version_b (17 Dec 2026): the Scorecard asks a row's seat to make its version B. Only a version B that
 // changes no price, free limit, paid service or who is contacted is ever opened this way (scorecard-monday.mjs
 // versionBWork); hers get no task, so a repair that takes its defaults never decides one of hers.

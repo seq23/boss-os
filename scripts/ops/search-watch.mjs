@@ -2,7 +2,9 @@
 /**
  * THE DAILY SEARCH WATCH (owner, 22 Dec 2026: "figure out how to auotmatically find out and fix").
  * Reads every Search Console property, applies src/shared/boss/searchWatch/rules.mjs and, with
- * `--act`, keeps its memory. Without `--act` it only prints: nothing is written, paused or sent.
+ * `--act`, works out why, pauses new pages on a falling site, opens a repair card, hands Google a
+ * missing sitemap, and writes her morning lines (effects.mjs). Without `--act` it only prints what it
+ * would do and say: it reads, and writes, pauses and sends nothing.
  *   npm run -s vault:run -- node scripts/ops/search-watch.mjs                 (dry run)
  *   node scripts/ops/search-watch.mjs --act                                   (the cloud job)
  *   ... --replay [--days 119] [--all]   what would have been said, day by day
@@ -15,7 +17,13 @@ import { join } from "node:path";
 import { addDays, replay, THRESHOLDS } from "../../src/shared/boss/searchWatch/rules.mjs";
 import { advance } from "../../src/shared/boss/searchWatch/run.mjs";
 import { publicName, siteInfo } from "../../src/shared/boss/searchWatch/sites.mjs";
-import { dailyViews, gscToken, listSites, pacificDay, pagesWithViews, siteName } from "../../src/shared/boss/searchWatch/gsc.mjs";
+import { dailyViews, gscToken, listSites, pacificDay, pagesWithViews, siteName, submitSitemap } from "../../src/shared/boss/searchWatch/gsc.mjs";
+import { classify } from "../../src/shared/boss/searchWatch/cause.mjs";
+import { gather, github } from "../../src/shared/boss/searchWatch/gather.mjs";
+import { applyHold, CONFIG } from "../../src/shared/boss/searchWatch/hold.mjs";
+import { respond } from "../../src/shared/boss/searchWatch/effects.mjs";
+import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
+import { bossApi } from "./lib/duty-kit.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
@@ -90,9 +98,45 @@ for (const e of run.events) {
 }
 if (run.notRead.length) console.log(`not read: ${run.notRead.map(publicName).join(", ")}`);
 
-if (act) {
+const keep = (state) => {
   mkdirSync(stateDir, { recursive: true });
-  writeFileSync(stateFile, JSON.stringify(run.state));
+  writeFileSync(stateFile, JSON.stringify(state));
+};
+const check = async (site, opened) => {
+  const who = siteInfo(site);
+  const ev = await gather(site, opened, { token: auth.token, siteUrl: urls[site], repo: who.repo ? `seq23/${who.repo}` : null, githubToken: process.env.GH_TOKEN, today });
+  return { cause: classify(site, ev), sitemap: ev.sitemap, submitted: ev.submitted };
+};
+let api;
+const boss = async () => (api ??= await bossApi());
+const hands = act
+  ? {
+      check, save: keep,
+      publish: async (domain, action, reason) => (await boss()).post("/search-watch/publishing", { domain, action, date: today, reason }),
+      card: async ({ title, prompt }) => (await boss()).post("/tasks", { title: title.slice(0, 160), lane: "ops", employee_id: "emp_repo", input: { origin: "repair", repair_kind: "site_fall", prompt } }),
+      resubmit: async (site, url) => {
+        const write = await gscToken(process.env.GSC_SERVICE_ACCOUNT_JSON ?? "", { scope: "https://www.googleapis.com/auth/webmasters" });
+        return write.ok ? submitSitemap(write.token, urls[site], url) : write;
+      },
+    }
+  : {
+      // The dry run reads each settings file and works out the change it would make, without making it.
+      check, save: () => {}, card: async () => {}, resubmit: async () => ({ ok: true }),
+      publish: async (domain, action, reason) => {
+        const file = await github(`repos/seq23/${siteInfo(domain).repo}/contents/${CONFIG}`, { token: process.env.GH_TOKEN });
+        if (!file.ok) return { done: false, why: `GitHub refused the read (${file.why})` };
+        if (!file.data) return { done: false, why: "no_switch" };
+        const { done, why } = applyHold(Buffer.from(file.data.content, "base64").toString("utf8"), domain, { action, date: today, reason });
+        return { done, why };
+      },
+    };
+const out = await respond(run, prior, today, hands);
+console.log(`${act ? "did" : "would do"}: ${Object.entries(out.did).map(([k, n]) => `${k} ${n}`).join(", ")}`);
+for (const line of out.lines) console.log(`${act ? "LINE" : "WOULD SAY"} ${line}`);
+
+if (act) {
+  writeMorningSection("search_watch", { title: "Your sites' Google views", lines: out.lines });
+  keep(out.state);
 }
-console.log(`OUTPUT ${run.judged} properties judged, ${run.notRead.length} not read, to ${run.upTo}${run.firstRun ? " (first run)" : ""}${act ? "" : " (dry run: nothing written, paused or sent)"}`);
+console.log(`OUTPUT ${run.judged} properties judged, ${run.notRead.length} not read, ${out.lines.length} morning lines, to ${run.upTo}${run.firstRun ? " (first run)" : ""}${act ? "" : " (dry run: nothing written, paused or sent)"}`);
 if (run.late) stop("GSC_DATA_LATE", `Google's newest day ends the watch at ${run.upTo}, not ${today}`);
