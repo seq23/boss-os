@@ -72,8 +72,8 @@ export function addressProblems(manifest) {
 
 /**
  * REPO CATEGORIES DECIDE, NOT A BAN (owner, 1 Nov 2026: the old "client repos never appear" ban is
- * replaced by the categories in the personal brain, "## Repo categories"; no repo name is copied
- * here). Every repo the map cites or scans must sit in one category, so the brain's list stays the one
+ * replaced by the categories on the Repos map, maps/repos.json; no repo name is copied
+ * here). Every repo the map cites or scans must sit in one category, so the map stays the one
  * list; a Friends & clients repo is recognised by its category (`isClientRepo`).
  */
 export function isClientRepo(repo, cats = readRepoCategories()) {
@@ -90,7 +90,7 @@ export function categoryProblems(manifest, _scannedRepos = [], cats = readRepoCa
   const out = [];
   for (const repo of repos) {
     if (!repo || repo === "external") continue;
-    if (!categoryOf(repo, cats)) out.push(`${repo} is in no repo category (add it to the personal brain's "Repo categories")`);
+    if (!categoryOf(repo, cats)) out.push(`${repo} is in no repo category (add it to src/shared/boss/maps/repos.json)`);
   }
   return out;
 }

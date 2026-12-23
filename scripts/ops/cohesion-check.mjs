@@ -12,7 +12,7 @@
  *      growing past an index (MEMORY_INDEX_MAX_LINES) is said, not touched.
  *   2. Repo pointers: an active repo under ~/GitHub (a commit in the last ACTIVE_DAYS days) whose
  *      CLAUDE.md has no "## Company brain" section. Friends & clients repos are skipped (their
- *      category in the personal brain: results stay in their own repo); git worktrees are skipped.
+ *      category on the Repos map: results stay in their own repo); git worktrees are skipped.
  *   3. Skills: the free reader compares each whole SKILL.md with the house rules for contradictions.
  *   3b. Skills: a SKILL.md line that restates a rule from ~/.claude/CLAUDE.md or a brain's Settled
  *      decisions instead of pointing to it (checkRestating; normalized phrase overlap, never blocking).
@@ -53,7 +53,7 @@ const BOSS_ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..", "..")
  */
 export async function socialMapFlag({ home = homedir() } = {}) {
   if (!existsSync(join(home, "GitHub"))) return "the Social Map check found no ~/GitHub to read";
-  const cats = readRepoCategories({ home });
+  const cats = readRepoCategories();
   const repos = cats.problem ? [] : [...cats.mine, ...cats.system].filter((r) => r !== "boss-os");
   try { return socialMapFlagWords(await runSocialMapCheck({ root: BOSS_ROOT, home, repos })); }
   catch (e) { return `the Social Map check stopped (${String(e?.message ?? e).slice(0, 120)})`; }
@@ -109,7 +109,7 @@ export function checkRepos({ home, now = Date.now(), lastCommit = gitLastCommit 
   if (!isDir(root)) return { repos_checked: 0, repos_missing_pointer: [], unchecked: ["the repos"] };
   const missing = [];
   let checked = 0;
-  const cats = readRepoCategories({ home, fresh: true });
+  const cats = readRepoCategories({ fresh: true });
   for (const name of readdirSync(root).sort()) {
     const dir = join(root, name);
     if (!isDir(join(dir, ".git"))) continue; // not a repo, or a worktree (its .git is a file)

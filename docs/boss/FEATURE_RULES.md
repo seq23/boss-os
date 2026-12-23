@@ -44,6 +44,11 @@ Five rules govern it. Each is enforced in code and pinned by tests in `tests/bos
    a failed call or an answer that breaks the shape holds that reply alone (`unavailable`). A held reply's address gets
    nothing until the next tick reads it, so an unsubscribe is honoured on the first tick that reads it.
 
+**The screen names every hold** (23 Dec 2026). Team → Outreach shows a business as held, and by which
+switch (the business map, the sender pause or the Scorecard: `screenHold`, `outreach/brakes.ts`), even
+while the kill switch reads off; with every business held it says nothing sends. Pinned by
+`tests/boss/outreachHeld.test.ts`.
+
 ## Agents never spend money
 
 Owner, 22 Oct 2026: **"AGENTS NEVER SPEND MONEY."** No Boss OS employee, on any lane, cloud rung or Mac
@@ -646,6 +651,11 @@ forget"). Pinned by `tests/schedule.test.ts`, which reads this section's files:
    zone, so an unpinned plist shows up an hour early) and the crons on every non-client repo's default
    branch. A line of the week whose jobs are still moving in another repo is `pending` and printed as
    WAITING, never passed silently.
+   The GitHub half also runs every morning on GitHub (`npm run schedule:check -- --github`,
+   `.github/workflows/job-schedule-check.yml`, 04:20 Central, 23 Dec 2026: the full check only ran inside
+   a paused Mac job, and the page drifted): each repo's crons and switched-on or off state. A repo or a
+   list GitHub will not give is "could not check", never on or off; the live duties, her Mac's launchd
+   jobs and a private repo are printed as NOT CHECKED. A repo in no category is named and not read.
 3. **Every Mac time is Central.** The installer writes Central hours and `lint_plist` moves them to the
    Mac's zone (`scripts/ops/plist-central.mjs`); ~/bin and how-we-know install through the same file.
    **The Mac's day** (her ruling 21 Nov 2026, every day): heavy work 22:00-06:55, the Mac OFF 07:00-10:00,

@@ -89,7 +89,7 @@
       "key": "peace-be-still",
       "label": "Peace Be Still",
       "group": "divine_9",
-      "blurb": "peacebestillapp.com, the faith + mindset app (joined the Divine group 18 Nov 2026; the Divine 9 since 28 Nov). Instagram, Threads and a new Facebook Page (18 Nov 2026), all in Peace Be Still's own Buffer and posting (Threads nightly, pictures Sun/Tue/Thu).",
+      "blurb": "peacebestillapp.com, the faith + mindset app (joined the Divine group 18 Nov 2026; the Divine 9 since 28 Nov). Instagram, Threads and a new Facebook Page (18 Nov 2026), all in Peace Be Still's own Buffer (Threads nightly, pictures Sun/Tue/Thu when on). Posting is off since 23 Dec 2026 while Noelle is off.",
       "grid_business": "Peace Be Still"
     },
     {
@@ -372,10 +372,10 @@
       "handle": "weddingchecklistpdf",
       "url": "https://www.pinterest.com/weddingchecklistpdf/",
       "account_email": "personal — move",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
-        "what": "Pinterest auto-publish reads one RSS feed per board; the daily drip keeps the queue stocked.",
+        "what": "OFF since 23 Dec 2026: social posting is off while Noelle is off. When it is on: Pinterest auto-publish reads one RSS feed per board; the daily drip keeps the queue stocked.",
         "code": [
           {
             "repo": "dream-wedding-builder",
@@ -413,10 +413,10 @@
       "handle": "@dreamweddingbuilder",
       "url": "https://www.instagram.com/dreamweddingbuilder/",
       "account_email": "unknown",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
-        "what": "Mondays: 2 carousels from the pin copy + 1 screen-recorded planner video, queued in the brands Buffer.",
+        "what": "OFF since 23 Dec 2026: social posting is off while Noelle is off. Six posts queued in Buffer on 21 Dec for that week can still go out. When it is on: Mondays: 2 carousels from the pin copy + 1 screen-recorded planner video, queued in the brands Buffer.",
         "code": [
           {
             "repo": "dream-wedding-builder",
@@ -451,10 +451,10 @@
       "handle": "@dreamweddingbuilder",
       "url": "https://www.tiktok.com/@dreamweddingbuilder",
       "account_email": "unknown",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
-        "what": "Mondays: 2 carousels from the pin copy + 1 screen-recorded planner video, queued in the brands Buffer.",
+        "what": "OFF since 23 Dec 2026: social posting is off while Noelle is off. Six posts queued in Buffer on 21 Dec for that week can still go out. When it is on: Mondays: 2 carousels from the pin copy + 1 screen-recorded planner video, queued in the brands Buffer.",
         "code": [
           {
             "repo": "dream-wedding-builder",
@@ -561,10 +561,10 @@
       "handle": "approvalprep",
       "url": "https://www.pinterest.com/approvalprep/",
       "account_email": "personal — move",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
-        "what": "Pinterest auto-publish reads five board feeds (/pinfeed.xml and /pinfeed/<board>.xml); the daily refill keeps the queue stocked.",
+        "what": "OFF since 23 Dec 2026: social posting is off while Noelle is off. When it is on: Pinterest auto-publish reads five board feeds (/pinfeed.xml and /pinfeed/<board>.xml); the daily refill keeps the queue stocked.",
         "code": [
           {
             "repo": "approvalprep",
@@ -608,10 +608,10 @@
       "handle": "@approvalprep",
       "url": "https://www.instagram.com/approvalprep/",
       "account_email": "unknown",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
-        "what": "Mondays: 2 carousels from the pin copy + 1 screen-recorded Letter Studio video, queued in the ApprovalPrep Buffer (moved there from the brands Buffer 18 Nov 2026; the job's switch to the ApprovalPrep Buffer key lands in approvalprep).",
+        "what": "OFF since 23 Dec 2026: social posting is off while Noelle is off. When it is on: Mondays: 2 carousels from the pin copy + 1 screen-recorded Letter Studio video, queued in the ApprovalPrep Buffer (moved there from the brands Buffer 18 Nov 2026; the job's switch to the ApprovalPrep Buffer key lands in approvalprep).",
         "code": [
           {
             "repo": "approvalprep",
@@ -646,10 +646,10 @@
       "handle": "@approvalprep",
       "url": "https://www.threads.com/@approvalprep",
       "account_email": "unknown",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
-        "what": "Daily: one post at 7:30 PM CT, the next 7 evenings always queued in the ApprovalPrep Buffer, from a 60-post bank; recycles evergreen posts once the bank is spent, so it never stops.",
+        "what": "OFF since 23 Dec 2026: social posting is off while Noelle is off. Posts already waiting in Buffer can still go out up to 27 Dec. When it is on: Daily: one post at 7:30 PM CT, the next 7 evenings always queued in the ApprovalPrep Buffer, from a 60-post bank; recycles evergreen posts once the bank is spent, so it never stops.",
         "code": [
           {
             "repo": "approvalprep",
@@ -1149,10 +1149,10 @@
       "handle": "@peacebestillapp",
       "url": "https://www.instagram.com/peacebestillapp/",
       "account_email": "in**@peacebestillapp.com",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
-        "what": "Picture posts (verse cards) Sun, Tue and Thu at 8 PM CT, the same pictures and caption as the Facebook Page, through Peace Be Still's own Buffer; first post Thu 19 Nov 2026. No Imagination Nights or Mindset posts (her yes, 18 Nov 2026).",
+        "what": "OFF since 23 Dec 2026: social posting is off while Noelle is off. Instagram and Facebook posts already waiting in Buffer can still go out up to 27 Dec. When it is on: Picture posts (verse cards) Sun, Tue and Thu at 8 PM CT, the same pictures and caption as the Facebook Page, through Peace Be Still's own Buffer; first post Thu 19 Nov 2026. No Imagination Nights or Mindset posts (her yes, 18 Nov 2026).",
         "code": [
           {
             "repo": "peace-be-still",
@@ -1186,10 +1186,10 @@
       "handle": "@peacebestillapp",
       "url": "https://www.threads.com/@peacebestillapp",
       "account_email": "in**@peacebestillapp.com",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
-        "what": "Nightly at 9:30 PM CT through Peace Be Still's own Buffer, the next 4 evenings always queued, led by Hush Harbor · Black Bible Chat & Stories and the other faith features (samples version 5); recycles evergreen posts once the bank is spent. First post 18 Nov 2026. Imagination Nights and Mindset never post here (her yes, 18 Nov 2026: Mindset only through search pages and the Imagination Nights custom product page).",
+        "what": "OFF since 23 Dec 2026: social posting is off while Noelle is off. Posts already waiting in Buffer can still go out up to 25 Dec. When it is on: Nightly at 9:30 PM CT through Peace Be Still's own Buffer, the next 4 evenings always queued, led by Hush Harbor · Black Bible Chat & Stories and the other faith features (samples version 5); recycles evergreen posts once the bank is spent. First post 18 Nov 2026. Imagination Nights and Mindset never post here (her yes, 18 Nov 2026: Mindset only through search pages and the Imagination Nights custom product page).",
         "code": [
           {
             "repo": "peace-be-still",
@@ -1229,10 +1229,10 @@
       "handle": "Peace Be Still (no username yet)",
       "url": "https://www.facebook.com/profile.php?id=61596617014759",
       "account_email": "in**@peacebestillapp.com",
-      "status": "live_auto",
+      "status": "paused",
       "posts": {
         "by": "job",
-        "what": "Picture posts Sun, Tue and Thu at 8 PM CT with Instagram (same job), through Peace Be Still's own Buffer; first post Thu 19 Nov 2026.",
+        "what": "OFF since 23 Dec 2026: social posting is off while Noelle is off. Instagram and Facebook posts already waiting in Buffer can still go out up to 27 Dec. When it is on: Picture posts Sun, Tue and Thu at 8 PM CT with Instagram (same job), through Peace Be Still's own Buffer; first post Thu 19 Nov 2026.",
         "code": [
           {
             "repo": "peace-be-still",

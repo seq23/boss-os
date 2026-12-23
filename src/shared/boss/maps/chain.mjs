@@ -65,6 +65,7 @@ export function scheduleRepos(row, repos) {
     if (/^com\.howweknow\./.test(l)) out.add("how-we-know");
     else if (/^ventures\.westpeek\.os\./.test(l)) out.add("west-peek-os");
     else if (owner.has(l)) out.add(owner.get(l));
+    else if ((repos?.outside_launchd ?? []).includes(l)) out.add(OUTSIDE);
     else if (/^com\.seq\./.test(l)) out.add("boss-os");
   }
   if (!out.size && t.duty) out.add("boss-os");
@@ -263,6 +264,11 @@ export function launchdProblems(ctx, bossLabels) {
   for (const r of rows) for (const l of r.launchd ?? []) {
     placed.add(l);
     if (!cited.has(l)) p.push(`${r.repo} lists ${l}, which the Schedule does not cite`);
+  }
+  // A job run from a folder on her Mac that no repo holds is named on `outside_launchd`, never guessed onto a repo.
+  for (const l of ctx.repos?.outside_launchd ?? []) {
+    placed.add(l);
+    if (!cited.has(l)) p.push(`outside_launchd lists ${l}, which the Schedule does not cite`);
   }
   for (const l of cited) if (/^com\.seq\./.test(l) && !bossLabels.has(l) && !placed.has(l)) p.push(`Schedule label ${l} is not defined in boss-os and is not on seq-bin's list (or its own repo's)`);
   return p;

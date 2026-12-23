@@ -14,13 +14,19 @@
  *
  *   npm run schedule:check                 # everything
  *   npm run schedule:check -- --no-duties  # without the Boss OS API (no vault prompt)
+ *   npm run schedule:check -- --github     # the repos only, as .github/workflows/job-schedule-check.yml runs it
+ *                                          # each day: no duties, no launchd (GitHub cannot see her Mac)
  */
 import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { categoryOf } from "../../src/shared/boss/repos/categories.mjs";
+import { isPublicRepo } from "./landing-times.mjs";
+import { readRepoCategories } from "./lib/repo-categories.mjs";
 import {
-  candidateRepos, chicagoOffset, cronProblems, disabledWorkflows, dutyProblems, pausedProblems, installedJobs, launchdProblems,
-  launchdPausedProblems, readPausedList, readSchedule, unloadedLabels, repoCronFiles, repoCronFilesApi, scheduleCategoryProblems, scheduleRepoDir, shapeProblems, weekProblems,
+  candidateRepos, chicagoOffset, disabledWorkflows, dutyProblems, installedJobs, launchdProblems, launchdPausedProblems,
+  readPausedList, readSchedule, unloadedLabels, repoCronFiles, repoCronFilesApi, repoProblems, scheduleCategoryProblems, scheduleRepoDir,
+  shapeProblems, unseenRepoProblems, weekProblems,
 } from "./lib/schedule.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -28,6 +34,13 @@ const OWNER = "seq23";
 const m = readSchedule(ROOT);
 const problems = [...shapeProblems(m)];
 let checked = 0;
+const onGithub = process.argv.includes("--github");
+// Without the categories a friends' repo cannot be told from hers, and this run's log may be public: stop first.
+const cats = readRepoCategories();
+if (cats.problem) {
+  console.error(`NAMED STOP [NO_REPO_CATEGORIES] ${cats.problem}; nothing was checked.`);
+  process.exit(2);
+}
 
 // ─── Duties, live ────────────────────────────────────────────────────────────
 /** /duties/all speaks in choices ("weekly:2", "custom" + words); turn one back into a duty row. */
@@ -44,7 +57,7 @@ export function dutyFromApi(d) {
   }
   return { ...base, cadence: "daily" };
 }
-if (!process.argv.includes("--no-duties")) {
+if (!onGithub && !process.argv.includes("--no-duties")) {
   try {
     const { bossApi } = await import("./lib/duty-kit.mjs");
     const api = await bossApi();
@@ -58,48 +71,54 @@ if (!process.argv.includes("--no-duties")) {
 }
 
 // ─── launchd, as installed ───────────────────────────────────────────────────
-const jobs = installedJobs();
-problems.push(...launchdProblems(m, jobs), ...launchdPausedProblems(m, jobs, readPausedList()));
-const lctl = (...a) => { try { return execFileSync("launchctl", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
-for (const u of unloadedLabels(m, jobs, lctl("list"), lctl("print-disabled", `gui/${process.getuid()}`) ?? "")) {
-  problems.push(u.state === "unknown"
-    ? `launchd ${u.label}: launchctl list could not be read, so whether it is loaded is unknown`
-    : `launchd ${u.label} is installed on this Mac and launchd has not loaded it, so it never fires (bash scripts/ops/install-agent-launchd.sh)`);
+if (onGithub) console.log("NOT CHECKED duties and her Mac's launchd jobs: GitHub cannot see them (npm run schedule:check on the Mac)");
+else {
+  const jobs = installedJobs();
+  problems.push(...launchdProblems(m, jobs), ...launchdPausedProblems(m, jobs, readPausedList()));
+  const lctl = (...a) => { try { return execFileSync("launchctl", a, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
+  for (const u of unloadedLabels(m, jobs, lctl("list"), lctl("print-disabled", `gui/${process.getuid()}`) ?? "")) {
+    problems.push(u.state === "unknown"
+      ? `launchd ${u.label}: launchctl list could not be read, so whether it is loaded is unknown`
+      : `launchd ${u.label} is installed on this Mac and launchd has not loaded it, so it never fires (bash scripts/ops/install-agent-launchd.sh)`);
+  }
+  checked += Object.keys(jobs).length;
+  console.log(`launchd: ${Object.keys(jobs).length} jobs`);
 }
-checked += Object.keys(jobs).length;
-console.log(`launchd: ${Object.keys(jobs).length} jobs`);
 
 // ─── Crons in every repo of hers ─────────────────────────────────────────────
-let repos = [];
-try { repos = candidateRepos(OWNER, [...new Set(m.rows.map((r) => r.trigger?.repo).filter(Boolean))]); } catch (e) { problems.push(`gh repo list failed (${String(e?.message ?? e).slice(0, 80)}); the repos could not be read`); }
+const named = [...new Set(m.rows.map((r) => r.trigger?.repo).filter(Boolean))];
+let listed = [];
+try { listed = candidateRepos(OWNER, named); } catch (e) { problems.push(`could not check the repos (gh repo list failed: ${String(e?.message ?? e).split("\n")[0].slice(0, 80)})`); }
+// A repo in no category may be a friend's: it is named, and nothing inside it is read or printed.
+const repos = listed.filter((r) => categoryOf(r, cats));
+for (const r of listed) if (!categoryOf(r, cats)) problems.push(`${r} is in no repo category, so it was not read (add it to src/shared/boss/maps/repos.json)`);
 const offset = chicagoOffset();
-let files = 0;
-for (const repo of repos) {
-  const disabled = disabledWorkflows(OWNER, repo);
-  problems.push(...pausedProblems(m, repo, disabled));
-  let list;
-  try { list = scheduleRepoDir(repo, ROOT) ? repoCronFiles(repo, ROOT, { disabled: disabled ?? new Set() }) : repoCronFilesApi(OWNER, repo); }
-  catch (e) { problems.push(`${repo}: its workflows could not be read from GitHub (${String(e?.message ?? e).split("\n")[0].slice(0, 120)})`); continue; }
-  files += list.length;
-  problems.push(...cronProblems(m, repo, list, offset));
-}
-for (const r of m.rows) if (r.trigger?.repo && !repos.includes(r.trigger.repo)) problems.push(`${r.id}: repo ${r.trigger.repo} is not one of hers any more (archived, renamed or a client's)`);
+const read = repoProblems(m, repos, {
+  offset,
+  disabledOf: (repo) => disabledWorkflows(OWNER, repo),
+  filesOf: (repo, disabled) => (!onGithub && scheduleRepoDir(repo, ROOT) ? repoCronFiles(repo, ROOT, { disabled }) : repoCronFilesApi(OWNER, repo, { disabled })),
+});
+problems.push(...read.problems);
+const unseen = listed.length ? await unseenRepoProblems(m, listed, { onGithub, isPublic: (repo) => isPublicRepo(OWNER, repo) }) : { problems: [], notes: [] };
+problems.push(...unseen.problems);
+for (const n of unseen.notes) console.log(n);
 problems.push(...scheduleCategoryProblems(m, repos));
-checked += files;
-console.log(`repos: ${repos.length} read, ${files} scheduled files (Central is UTC${offset})`);
+checked += read.files;
+console.log(`repos: ${repos.length} read, ${read.files} scheduled files (Central is UTC${offset})`);
+console.log(`OUTPUT ${read.files} scheduled_files_checked`);
 
 // ─── The approved week ───────────────────────────────────────────────────────
 const week = weekProblems(m);
 problems.push(...week.problems);
 
-if (checked === 0) {
+if (checked === 0 || (onGithub && read.files === 0)) {
   console.error("NAMED STOP [SCHEDULE_NOTHING_CHECKED] no duty, plist or repo could be read.");
   process.exit(2);
 }
 for (const p of week.pending) console.log(`  WAITING ${p}`);
 if (problems.length) {
   console.error(problems.map((p) => `  ${p}`).join("\n"));
-  console.error(`Schedule: ${problems.length} problem(s).`);
+  console.error(`NAMED STOP [SCHEDULE_DRIFT] ${problems.length} problem(s): the Schedule page does not match what runs.`);
   process.exit(1);
 }
-console.log(`Schedule: ${m.rows.length} rows; every job has a row and runs when the page says.${week.pending.length ? ` ${week.pending.length} line(s) of the week wait on another repo's move.` : ""}`);
+console.log(`Schedule: ${m.rows.length} rows; ${onGithub || unseen.notes.length ? "every job this run could read" : "every job"} has a row and runs when the page says.${week.pending.length ? ` ${week.pending.length} line(s) of the week wait on another repo's move.` : ""}`);
