@@ -4,8 +4,10 @@
  * RevenueCat makes a new customer for every fresh install: our Test Store builds, an iPhone Simulator or
  * Android emulator run with a store key, a store's review devices. Its customer list says when each was first
  * and last seen and from which country, never which build or device it was. So a customer is counted only
- * when something a test run cannot do is on record: it was back an hour or more after it was first seen, or
- * it opened from outside the US (our runners are there). Everything else "could not separate", never people.
+ * when something our runners do not do is on record: it was back an hour or more after it was first seen, or
+ * it opened from outside the US. Everything else "could not separate", never people. A count is POSSIBLE
+ * people, not confirmed ones: our own phones that reopen an app, a store's review device or a bot abroad
+ * can pass either test.
  * No operating-system or device list, so a new Simulator or emulator version cannot start counting.
  *
  * Aggregates only: no customer id or attribute leaves this file.

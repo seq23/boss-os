@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { scoreboardProblems, activeMeasures, toReading, readingProblems, summarize } from "../src/shared/boss/growth/scoreboard.mjs";
+import { numbersLine } from "../src/shared/boss/growth/ledger.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { tagLink } from "../src/shared/boss/growth/taggedLink.mjs";
 import { readAll } from "../scripts/ops/growth-scoreboard.mjs";
@@ -194,6 +195,15 @@ describe("people counts leave our own test runs out (RevenueCat)", () => {
     const c = rc([[came(), customer(1), customer(2)]]);
     expect(await read(c)).toMatchObject({ raw: 1, note: "Test runs left out. Counted: back an hour or more later, or outside the US. Could not separate: 2 (one short US visit)." });
   });
+  it("says they are possible people who may be our own phones, on the row and in the report line", () => {
+    const manifest = JSON.parse(readFileSync("src/shared/boss/scorecard/manifest.json", "utf8"));
+    const rows = manifest.scoreboard.measures.filter((m: any) => m.kind === "installs" && m.reader === "revenuecat");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const m of rows) expect(m.label).toMatch(/possible new app users, may include our own phones/);
+    expect(numbersLine({ totals: { installs: 2 } })).toBe("2 possible new users (may include our own phones)");
+    expect(numbersLine({ totals: { installs: 1 } })).toBe("1 possible new user (may include our own phones)");
+  });
+
   it("a reading stored before this is never shown, compared or summed as people; money is as it was", () => {
     const m = manifest.scoreboard.measures.find((x: any) => x.id === "pbs-new-users");
     const money = manifest.scoreboard.measures.find((x: any) => x.reader === "revenuecat" && x.params.metric === "revenue");
