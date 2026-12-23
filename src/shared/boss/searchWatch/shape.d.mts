@@ -1,0 +1,2 @@
+export declare const SHAPE: Readonly<{ edgeDays: number; newDays: number; thinDays: number; riseTimes: number; riseDays: number; usualFrom: number; usualTo: number }>;
+export declare function fallShape(byDate: Record<string, number> | null | undefined, event: { opened?: string; from: number; level: string }, t?: any, c?: any): { kind: "new" | "thin"; days: number; start: string } | { kind: "rise"; usual: number; start: string } | null;

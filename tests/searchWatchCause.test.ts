@@ -6,6 +6,15 @@ const fine = () => ({ unchecked: [], robots: { blocked: false }, home: { status:
 const page = (o: object) => ({ status: 200, noindex: false, canonical: null, ...o });
 const why = (ev: any) => classify("a.test", ev);
 const three = (o: object) => [page(o), page(o), page(o), page({})];
+/** A home page and `n` other pages that all answer 410, the home page among those that lost views. */
+const gone = (n: number) => {
+  const urls = ["https://a.test/", ...Array.from({ length: n }, (_, i) => `https://a.test/${i + 1}`)];
+  return {
+    ...fine(), before: "2026-12-09", home: { status: 410, noindex: true, to: null },
+    pages: urls.map((url) => page({ url, status: 410, noindex: true })),
+    index: urls.map((url) => ({ url, pageFetchState: "NOT_FOUND", lastCrawlTime: "2026-12-01T00:00:00Z" })),
+  };
+};
 
 describe("the cause, from evidence only", () => {
   it("each fault of ours is technical and named", () => {
@@ -27,14 +36,26 @@ describe("the cause, from evidence only", () => {
       expect(why({ ...fine(), pages: three({ status }) }).kind).toBe("technical");
     }
     // The error page's own noindex, and Google failing to fetch it, do not make it a fault either.
-    const urls = ["https://a.test/1", "https://a.test/2", "https://a.test/3"];
-    const ev = {
-      ...fine(), before: "2026-12-09", home: { status: 410, noindex: true, to: null },
-      pages: urls.map((url) => page({ url, status: 410, noindex: true })),
-      index: urls.map((url) => ({ url, pageFetchState: "NOT_FOUND", lastCrawlTime: "2026-12-01T00:00:00Z" })),
-    };
+    const ev = gone(2);
     expect(faults("a.test", ev)).toEqual([]);
-    expect(why(ev)).toMatchObject({ kind: "unknown", words: "not known yet", short: null, seen: "the home page is removed on purpose; 3 of the 3 pages that lost most are removed on purpose" });
+    expect(why(ev)).toMatchObject({ kind: "unknown", words: "not known yet", short: null, seen: "the home page is removed on purpose" });
+  });
+  it("a sitemap gone with a closed site is no fault; on a live site it is one", () => {
+    const dead = { ok: false, status: 410 };
+    expect(faults("a.test", { ...gone(2), sitemap: dead })).toEqual([]);
+    expect(why({ ...gone(2), sitemap: dead }).kind).toBe("unknown");
+    expect(faults("a.test", { ...fine(), sitemap: dead })).toEqual(["the sitemap answers 410"]);
+    expect(faults("a.test", { ...gone(2), sitemap: { ok: false, status: 500 } })).toEqual(["the sitemap answers 500"]);
+  });
+  it("the home page and three other pages all gone is named as a possible fault, and never cut off", () => {
+    const words = "the home page and 3 other pages all answer 410 (gone), a possible fault unless that was on purpose";
+    const ev = { ...gone(3), sitemap: { ok: false, status: 410 } };
+    expect(faults("a.test", ev)).toEqual([words]);
+    expect(why(ev)).toMatchObject({ kind: "technical", short: null, seen: words });
+    expect(why({ ...ev, robots: { blocked: true } }).seen).toBe(`${words}; robots.txt now blocks Google`);
+    // Beside a dated fault it is still said.
+    const index = Array(3).fill({ url: "https://a.test/x", pageFetchState: "NOT_FOUND", lastCrawlTime: "2026-12-01T00:00:00Z" });
+    expect(why({ ...ev, index })).toMatchObject({ kind: "technical", short: "3 of the 3 pages Google checked could not be fetched", seen: words });
   });
   it("a change dated after the fall is never the cause", () => {
     const failed = (at: string) => ({ ...fine(), before: "2026-12-09", index: Array(3).fill({ url: "https://a.test/x", pageFetchState: "NOT_FOUND", lastCrawlTime: at }) });

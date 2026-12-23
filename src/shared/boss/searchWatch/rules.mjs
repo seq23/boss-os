@@ -129,7 +129,7 @@ export function step(state, j, today, t = THRESHOLDS) {
   };
   // Recovery first, on the MEDIAN day: three good days inside a dead week are not a recovery.
   if (item && daysBetween(item.since, today) >= t.rearm.minDays && !j.rules.RED && j.median7 >= t.rearm.backShare * item.from) {
-    events.push({ type: "recovered", level: item.level, rule: item.rule, from: item.from, to: j.median7, opened: item.opened, say: item.told, pause: false });
+    events.push({ type: "recovered", level: item.level, rule: item.rule, from: item.from, to: j.median7, opened: item.opened, say: item.told, pause: false, ...(item.edge ? { edge: item.edge } : {}) });
     item = null;
   }
   const now = RULES.filter((rule) => j.rules[rule] && armed(rule));
@@ -140,7 +140,7 @@ export function step(state, j, today, t = THRESHOLDS) {
     const level = rule === "RED" ? "red" : "yellow";
     const { from, to } = j.rules[rule];
     const say = rule === "RED" && !item?.told;
-    item = { opened: item?.opened ?? today, since: today, level, rule, from: item ? Math.max(item.from, from) : from, told: Boolean(item?.told) || say };
+    item = { ...(item?.edge ? { edge: item.edge } : {}), opened: item?.opened ?? today, since: today, level, rule, from: item ? Math.max(item.from, from) : from, told: Boolean(item?.told) || say };
     events.push({ type, level, rule, from: item.from, to, opened: item.opened, say, pause: rule === "RED" });
   }
   if (item && !item.told && SPEAKS.includes(item.rule) && daysBetween(item.since, today) >= t.stillDownDays && j.avg7 < t.rearm.backShare * item.from) {

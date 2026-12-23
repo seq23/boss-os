@@ -22,6 +22,17 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 export const views = (n) => (n > 0 && n < 1 ? "under 1" : Math.round(n ?? 0).toLocaleString("en-US"));
 export const shortDay = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
 
+/** The words for a fall whose plain "from X to Y" would mislead (shape.mjs). Null: say it plain. */
+export function shapeWords(shape, to) {
+  if (!shape) return null;
+  if (shape.kind === "edge") return `already falling when our records start (${shortDay(shape.since)}), ${views(to)} Google views a day now`;
+  const day = shortDay(shape.start);
+  if (shape.kind === "rise") return `${views(to)} Google views a day since ${day}; it was about ${views(shape.usual)} a day before a short rise`;
+  const after = to < 1 ? `then stopped on ${day}` : `then from ${day} about ${views(to)} a day`;
+  const days = `${shape.days} day${shape.days === 1 ? "" : "s"}`;
+  return shape.kind === "new" ? `new site: Google showed it for ${days}, ${after}` : `only ${days} with Google views before this, ${after}`;
+}
+
 export function pauseWords(r) {
   if (r.done && (r.why === "paused" || r.why === "already paused")) return "New pages are paused.";
   if (r.why === "already switched off by hand") return "New pages were already switched off.";
@@ -43,7 +54,7 @@ export function pauseShort(r) {
 const notKnown = (cause) => `Cause not known yet.${cause.seen ? ` Seen today: ${cause.seen}.` : ""}`;
 
 export function cardFor(site, repo, e, cause) {
-  const finding = cause.short ? `The daily check found ${cause.words}.` : `The daily check saw today: ${cause.seen}. That may not be why the views fell.`;
+  const finding = cause.short ? `The daily check found ${cause.words}.${cause.seen ? ` Also seen today: ${cause.seen}.` : ""}` : `The daily check saw today: ${cause.seen}. That may not be why the views fell.`;
   return {
     title: `Fix what broke Google views on ${site}`,
     prompt: `seq23/${repo} — ${site} lost its Google views (fall seen ${e.opened}). ${finding} Confirm it on the live site and fix the fault in this repo. Do not remove, hide or rewrite pages: that is the owner's call.`,
@@ -166,16 +177,19 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     if (!(who.tell || client) || !(e.say || changed)) continue;
     if (run.firstRun) {
       const why = cause.short ? `${cause.short[0].toUpperCase()}${cause.short.slice(1)}.` : notKnown(cause);
-      lines.push(`${site}: down from ${views(e.from)} Google views a day to ${views(e.to)} (fall seen ${shortDay(e.opened)}). ${why} ${short.join(" ")}`);
+      const fell = shapeWords(e.shape, e.to) ?? `down from ${views(e.from)} Google views a day to ${views(e.to)} (fall seen ${shortDay(e.opened)})`;
+      lines.push(`${site}: ${fell}. ${why} ${short.join(" ")}`);
       if (done.includes(YOURS)) under.add(YOURS);
       under.add(PENALTY);
       continue;
     }
+    const shaped = shapeWords(e.shape, e.to);
+    const seenOn = `(fall seen ${shortDay(e.opened)})`;
     const what = e.type === "still_down"
-      ? `still down a week on, from ${views(e.from)} views a day to ${views(e.to)}`
-      : `Google views fell from ${views(e.from)} a day to ${views(e.to)}`;
+      ? `still down a week on, ${shaped ?? `from ${views(e.from)} views a day to ${views(e.to)} ${seenOn}`}`
+      : shaped ?? `Google views fell from ${views(e.from)} a day to ${views(e.to)} ${seenOn}`;
     const missed = cause.unchecked?.length ? ` Couldn't check: ${cause.unchecked.join(", ")}.` : "";
-    lines.push(`${site}: ${what} (fall seen ${shortDay(e.opened)}). ${cause.short ? `Likely cause: ${cause.words}.` : notKnown(cause)} ${done.join(" ")}${missed} ${MANUAL}`);
+    lines.push(`${site}: ${what}. ${cause.short ? `Likely cause: ${cause.words}.${cause.seen ? ` Seen today: ${cause.seen}.` : ""}` : notKnown(cause)} ${done.join(" ")}${missed} ${MANUAL}`);
   }
 
   lines.push(...[YOURS, PENALTY].filter((line) => under.has(line)));
@@ -208,7 +222,8 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
       const r = easing.get(e.site);
       const pages = !r ? "" : r.done && r.why.endsWith("slow") ? ` New pages start again slowly, and go back to normal after ${EASE_DAYS} days.`
         : r.done || r.why === "not paused by Boss OS" ? "" : ` New pages stay paused for now (${r.why}); trying again tomorrow.`;
-      lines.push(`${e.site}: Google views are back, ${views(e.to)} a day (it had fallen from ${views(e.from)}).${pages}`);
+      const had = e.shape ? "" : ` (it had fallen from ${views(e.from)})`;
+      lines.push(`${e.site}: Google views are back, ${views(e.to)} a day${had}.${pages}`);
     } else if (e.type === "outage") {
       lines.push(`${e.red} of ${e.of} sites dropped together: more likely Google or a shared problem than any one site. No single site was blamed or paused for it.`);
     } else if (e.type === "surge" && info(e.site).tell) {
