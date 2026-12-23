@@ -726,10 +726,12 @@ export const CHECKS = {
     if (name && !titleOf(h).toLowerCase().includes(String(name).toLowerCase())) why.push(`homepage title does not contain "${name}"`);
     return why.length ? fail(why.join("; ")) : pass(`"${name}" in schema, og:site_name and title`);
   },
+  // 23 Dec 2026: links between our own sites are meant to carry nofollow (replaces the 11 Oct ruling), so
+  // nofollow is accepted on a link to another grid domain. sponsored and ugc on one still fail.
   links_followed(ctx) {
     const bad = [];
-    for (const p of okPages(ctx)) for (const l of links(p.html, p.url)) if (ctx.portfolio.includes(l.host) && l.host !== ctx.host.replace(/^www\./, "") && /nofollow|sponsored|ugc/.test(l.rel)) bad.push(`${p.url} → ${l.url} (rel=${l.rel})`);
-    return bad.length ? fail(`${bad.length} portfolio links are not followed: ${list(bad, 3)}`, { evidence: bad.slice(0, 50) }) : pass("portfolio links are followed");
+    for (const p of okPages(ctx)) for (const l of links(p.html, p.url)) if (ctx.portfolio.includes(l.host) && l.host !== ctx.host.replace(/^www\./, "") && /sponsored|ugc/.test(l.rel)) bad.push(`${p.url} → ${l.url} (rel=${l.rel})`);
+    return bad.length ? fail(`${bad.length} links between our own sites are marked sponsored or ugc: ${list(bad, 3)}`, { evidence: bad.slice(0, 50) }) : pass("no link between our own sites is marked sponsored or ugc; nofollow on them is intended");
   },
   deep_links_live(ctx) {
     const out = okPages(ctx).flatMap((p) => links(p.html, p.url)).filter((l) => ctx.portfolio.includes(l.host) && l.host !== ctx.host.replace(/^www\./, ""));

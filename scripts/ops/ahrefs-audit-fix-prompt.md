@@ -150,6 +150,13 @@ built by the site's own generator (its city or area list), never hand-written on
 own, in a single-page PR that touches nothing else: open its Gumroad buy link before and after and
 confirm both answer, and never fold it into a bulk or cosmetic change.
 
+**Never strip nofollow from a link between our own sites (23 Dec 2026).** A link from one grid site
+(a domain in `src/shared/boss/searchReadiness/sites.json`) to another grid domain carries
+rel="nofollow" on purpose. No item, brief or audit warning is a reason to remove it, rewrite it to a
+followed link or delete the link: not a g1 row, not an Ahrefs "nofollow outgoing links" finding, not
+a ranking or authority task. Links within one site, and links to outside sites, follow the item's own
+rules.
+
 **Weekly briefs (2 Nov 2026) carry a `kind` and a `brief` field; follow the `brief` word for word.**
 They are worked once a week, not until empty:
 - `kind: "outcome"` (item o1): Google stopped showing the site (impressions or clicks down more than
