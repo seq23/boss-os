@@ -12,6 +12,8 @@ import { carriesSecretLine } from "../../../src/shared/boss/service/secretLines.
 import { createSimoneBrowser } from "./simone-browser.mjs";
 import { RESEARCH_TOOLS, createSimoneResearch } from "./simone-research.mjs";
 import { HELPER_TIMEOUT_MS, runHelper } from "./helper.mjs";
+import { sealResult } from "./sealed-mail.mjs";
+import { DAILY_FACT_TOOLS } from "../../../src/shared/boss/simoneDaily.mjs";
 
 const PERSONAL_READS = {
   read_personal_mail: {
@@ -105,6 +107,9 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
   const research = (options.createResearch ?? createSimoneResearch)({
     ownerText: call?.message?.body ?? "", searchLog: options.searchLog ?? null, hasCredential,
   });
+  // The scheduled daily pass can act and reads strangers' mail, so it gets checked facts from those tools, never
+  // the words (sealed-mail.mjs). Who is asking comes from the claimed call; the model sends only {tool, task}.
+  const daily = call?.message?.source === "simone_daily";
   const server = createServer({ allowHalfOpen: true }, (client) => {
     let input = "";
     client.setEncoding("utf8");
@@ -121,7 +126,7 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
         const { tool, task } = JSON.parse(input);
         if (typeof tool !== "string") throw new Error("Missing tool name");
         const request = () => api("POST", "/tool", {
-          id: call.id, lease: call.lease, tool, task,
+          id: call.id, lease: call.lease, tool, task, ...(daily ? { sealed: true } : {}),
         });
         let result = await (tool === "read_mail_material" ? (mailMaterial ??= request()) : request());
         if (result.ok && tool === "github") {
@@ -164,6 +169,12 @@ export async function listenForSimoneTools(path, call, api, hasCredential, runCo
             const current = await request().catch(() => null);
             if (current?.ok !== true || current.query !== asked) result = { ok: false, code: "GOOGLE_ACCOUNT_OFF" };
           }
+        }
+        // Last, after every read: nothing below this line holds other people's words for a daily run.
+        if (daily && result.ok && DAILY_FACT_TOOLS.includes(tool)) {
+          result = sealResult(tool, result, { ask: options.askReader });
+          // Tool name and outcome only, never anything from the message: the live proof that the daily run reads this way.
+          console.error(`simone_daily sealed ${tool}: ${result.ok ? "read" : result.code}`);
         }
         if (hasCredential(JSON.stringify(result))) output = { ok: false, code: "SECRET_OUTPUT" };
         else {
