@@ -13,7 +13,7 @@ import {
   morningLines, summaryLines, haversineMiles, workQueue, queueRunLine, repairLine, definitionChoice, nextFixStatus,
   indexnowKeyFiles, INDEXNOW_KEY_NAME, entityFor, SPRY_LABS_ID, ENTITY_PARENTS,
   siteSection, loopConfigFor, oneActionOf, actionMatches, searchLanes,
-  failureSplit, splitLine, currentBriefs, auditHost, socialCardPage, clarityInBundles, MAX_BUNDLES,
+  failureSplit, splitLine, currentBriefs, auditHost, socialCardPage, clarityInBundles, MAX_BUNDLES, sitemapRead,
 } from "../src/shared/boss/searchReadiness/audit.mjs";
 import { applyRulings, heldBusiness, RECURRING_CHECKS } from "../src/shared/boss/searchReadiness/verdicts.mjs";
 import { mapEntries } from "../src/shared/boss/businessMap.mjs";
@@ -1741,5 +1741,18 @@ describe("a problem on a site, our data arriving late, not checked and paused ar
     const previous = { day: "2026-12-14", sites: [{ site: S("a.com"), results: [fail("a1"), fail("c1"), fail("f2")] }] };
     const current = [{ site: S("a.com"), results: [{ id: "a1", status: "pass", detail: "ok" }, { id: "c1", status: "not_checked", detail: "?" }, { id: "f2", status: "skipped", paused: true, detail: "Paused" }] }];
     expect(morningLines(chk, current, { previous }).join(" ")).toContain("Fixed since last week: 1 gaps closed.");
+  });
+});
+
+describe("a sitemap list Search Console did not answer", () => {
+  const ctx = (read: any) => ({ site: { domain: "keepmyproof.com" }, host: "keepmyproof.com", now: Date.parse("2026-12-23T12:00:00Z"), gsc: { ok: true, property: "sc-domain:keepmyproof.com", ...read } }) as any;
+  it("is not checked, never reported as no sitemap submitted", () => {
+    const out = CHECKS.gsc_sitemap!(ctx(sitemapRead({ __error: 429 })));
+    expect(out.status).toBe("not_checked");
+    expect(out.detail).toContain("429");
+  });
+  it("still fails a site that really has none submitted, and passes one that has", () => {
+    expect(CHECKS.gsc_sitemap!(ctx(sitemapRead({}))).status).toBe("fail");
+    expect(CHECKS.gsc_sitemap!(ctx(sitemapRead({ sitemap: [{ path: "https://keepmyproof.com/sitemap.xml", errors: 0 }] }))).status).toBe("pass");
   });
 });

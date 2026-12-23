@@ -61,6 +61,12 @@ export const STATUS = Object.freeze(["pass", "fail", "not_checked", "no_repo", "
 
 // ─── Which items apply to which site ─────────────────────────────────────────
 
+/** What Search Console said about a property's sitemaps. A refused or unanswered read is unknown (null), never "none submitted". */
+export function sitemapRead(reply) {
+  if (reply?.__error !== undefined) return { sitemaps: null, sitemapsError: reply.__error };
+  return { sitemaps: (reply?.sitemap ?? []).map((s) => ({ path: s.path, errors: s.errors, lastDownloaded: s.lastDownloaded })) };
+}
+
 export function applies(item, site) {
   const a = item.check?.applies_to ?? [];
   // `flag:ymyl` reaches only the sites sites.json marks ymyl: true (medical, legal, financial). No item
@@ -621,6 +627,7 @@ export const CHECKS = {
   gsc_sitemap(ctx) {
     const g = ctx.gsc; if (!g?.ok) return notChecked(g?.why ?? "Search Console not read");
     if (!g.property) return fail("no Search Console property, so no sitemap is submitted");
+    if (g.sitemaps === null) return notChecked(`Search Console did not list this site's sitemaps (${g.sitemapsError ?? "no answer"})`);
     const sm = g.sitemaps ?? [];
     if (!sm.length) return fail("no sitemap submitted in Search Console", { missing: [`https://${ctx.host}/sitemap.xml`] });
     const bad = sm.filter((s) => Number(s.errors ?? 0) > 0 || (s.lastDownloaded && ctx.now - Date.parse(s.lastDownloaded) > 14 * 86_400_000)).map((s) => `${s.path} (${s.errors ?? 0} errors, last read ${String(s.lastDownloaded ?? "never").slice(0, 10)})`);
