@@ -428,8 +428,8 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   hers to decide.
 - **Who is told.** View numbers go only in her private email. Nothing is ever changed on a client's or friend's site:
   she gets one line about it in that email when it falls and one when it recovers, and it is never named in this repo.
-  The first run's lines (every fall already standing) are short: site, how far down, what was done; the manual
-  actions screen is named once. `wekeepyouspry.com` and
+  The first run's lines (every fall already standing) are short: site, how far down, the cause in a few words
+  when one was found, what was done; the manual actions screen is named once. `wekeepyouspry.com` and
   `virtualagency-os.com` are reported and never acted on.
 - **One step back**: `POST /api/search-watch/publishing` `{ "domain", "action": "undo", "date" }`, or the two edits
   written in that site's config.

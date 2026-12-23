@@ -1,5 +1,8 @@
 export declare const STALE_SITEMAP_DAYS: number;
 export declare const MANUAL: string;
+export declare const PENALTY: string;
+export declare const YOURS: string;
+export declare const NO_CAUSE: string;
 export declare function views(n: number | null | undefined): string;
 export declare function shortDay(iso: string): string;
 export declare function pauseWords(r: { done: boolean; why: string }): string;

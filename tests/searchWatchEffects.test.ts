@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MANUAL, respond } from "../src/shared/boss/searchWatch/effects.mjs";
+import { classify } from "../src/shared/boss/searchWatch/cause.mjs";
+import { MANUAL, NO_CAUSE, PENALTY, respond, YOURS } from "../src/shared/boss/searchWatch/effects.mjs";
 import { emptyState } from "../src/shared/boss/searchWatch/run.mjs";
 import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.mjs";
 
@@ -45,17 +46,24 @@ describe("a new fall", () => {
     expect(out.lines[0]).toContain("Removing or merging pages is yours to decide; none were touched.");
     expect(h.calls).toEqual(["hold own.test"]);
   });
-  it("says the first run's backlog one short line a site, naming the manual actions screen once", async () => {
-    const h = hands({ check: async (site: string) => (site === "client.test"
-      ? { cause: { kind: "unknown", words: "no cause found yet", unchecked: ["robots"] } }
-      : { ...(await technical()), sitemap: { ok: true, url: "u" }, submitted: [] }) });
+  it("says the first run's backlog one short line a site, each with its cause in a few words", async () => {
+    // The real classifier on made-up evidence: a technical fault, an index finding, and nothing found.
+    const gone = { status: 410 };
+    const evidence: Record<string, any> = {
+      "own.test": { pages: [...Array(9).fill(gone), { status: 200 }], sitemap: { ok: true, url: "u", count: 5 }, submitted: [] },
+      "client.test": { pages: [], indexed: { checked: 36, out: 35 } },
+      "handsoff.test": { pages: [] },
+    };
+    const h = hands({ check: async (site: string) => ({ ...evidence[site], cause: classify(site, evidence[site]) }) });
     const sites = { "own.test": item(), "client.test": item(), "handsoff.test": item() };
     const out = await go({ ...run(sites, Object.keys(sites).map((s) => fall(s, { type: "standing" }))), firstRun: true }, null, h);
     expect(out.lines).toEqual([
-      "own.test: down from 946 Google views a day to 3. Page engine paused. Repair card open. Sitemap resent.",
-      "client.test: down from 946 Google views a day to 3. Not your site, nothing changed.",
+      "own.test: down from 946 Google views a day to 3. 9 of the 10 pages that lost most no longer load. Page engine paused. Repair card open. Sitemap resent.",
+      "client.test: down from 946 Google views a day to 3. 35 of 36 checked pages not in Google's index. Friend's or client's site, nothing changed.",
       "handsoff.test: down from 946 Google views a day to 3. Handled elsewhere, nothing changed.",
-      `For each site above: ${MANUAL}`,
+      NO_CAUSE,
+      YOURS,
+      PENALTY,
     ]);
     expect(morningSectionProblems({ section: "search_watch", at: `${TODAY}T11:00:00Z`, lines: out.lines })).toEqual([]);
   });

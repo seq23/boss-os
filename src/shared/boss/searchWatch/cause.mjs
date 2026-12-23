@@ -70,16 +70,19 @@ export function faults(domain, ev, c = CAUSE) {
   return out;
 }
 
-/** One cause, the words for it, and what could not be checked. Strongest evidence first. */
+/**
+ * One cause, the words for it, and what could not be checked. Strongest evidence first. `short` is the
+ * same finding in a few words for the first run's one-line-a-site list, null when nothing was found.
+ */
 export function classify(domain, ev, c = CAUSE) {
   const unchecked = ev.unchecked ?? [];
-  const found = (kind, words) => ({ kind, words, unchecked });
+  const found = (kind, words, short = null) => ({ kind, words, short, unchecked });
   const broken = faults(domain, ev, c);
-  if (broken.length) return found("technical", `a technical fault: ${broken.slice(0, 2).join("; ")}`);
-  if (ev.queries?.topShare >= c.oneSearch) return found("one_search", `one search, "${ev.queries.top}", had made up ${Math.round(ev.queries.topShare * 100)}% of the views`);
+  if (broken.length) return found("technical", `a technical fault: ${broken.slice(0, 2).join("; ")}`, broken[0]);
+  if (ev.queries?.topShare >= c.oneSearch) return found("one_search", `one search, "${ev.queries.top}", had made up ${Math.round(ev.queries.topShare * 100)}% of the views`, `one search had made up ${Math.round(ev.queries.topShare * 100)}% of its views`);
   const n = ev.published;
-  if (n && n.recent >= c.newPages.min && n.recent >= c.newPages.share * n.total) return found("new_pages", `${n.recent} of its ${n.total} pages were published in the ${c.newPages.days} days before`);
+  if (n && n.recent >= c.newPages.min && n.recent >= c.newPages.share * n.total) return found("new_pages", `${n.recent} of its ${n.total} pages were published in the ${c.newPages.days} days before`, `${n.recent} of its ${n.total} pages were new just before`);
   const x = ev.indexed;
-  if (x && x.checked >= c.notIndexed.min && x.out > c.notIndexed.share * x.checked) return found("google", `no fault found on the pages; ${x.out} of ${x.checked} checked pages are not in Google's index`);
+  if (x && x.checked >= c.notIndexed.min && x.out > c.notIndexed.share * x.checked) return found("google", `no fault found on the pages; ${x.out} of ${x.checked} checked pages are not in Google's index`, `${x.out} of ${x.checked} checked pages not in Google's index`);
   return found("unknown", "no cause found yet");
 }

@@ -12,6 +12,9 @@ import { siteInfo } from "./sites.mjs";
 
 export const STALE_SITEMAP_DAYS = 30;
 export const MANUAL = "Look at Search Console > Security & Manual Actions > Manual actions.";
+export const PENALTY = "To check for a Google penalty: Search Console > Security & Manual Actions > Manual actions.";
+export const YOURS = "Removing or merging pages is yours to decide; none were touched.";
+export const NO_CAUSE = "No cause found yet where a line gives none.";
 const FALLS = new Set(["alarm", "raised", "standing", "still_down"]);
 /** Refusals a retry cannot change. */
 const FINAL = new Set(["not a site Boss OS may act on", "no_switch", "already switched off by hand"]);
@@ -107,8 +110,9 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
   };
 
   // One line a site, however many steps its fall took since the last run. The first run reports every
-  // fall already standing, all at once, so its lines say only the site, how far down and what was done.
-  let brief = 0;
+  // fall already standing, all at once, so its lines are short: the site, how far down, why in a few
+  // words, what was done. What is true of several is said once under them.
+  const under = new Set();
   const falls = new Map();
   for (const e of run.events) {
     if (!FALLS.has(e.type)) continue;
@@ -130,7 +134,7 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     const short = [];
     const note = (words, few) => { done.push(words); if (few) short.push(few); };
     let changed = false; // something new was done, so she hears it even when the fall itself is old news
-    if (client) note("It is a friend's or client's site, so nothing was changed on it; pausing its new pages is your call.", "Not your site, nothing changed.");
+    if (client) note("It is a friend's or client's site, so nothing was changed on it; pausing its new pages is your call.", "Friend's or client's site, nothing changed.");
     else if (e.pause) {
       let r = { done: false, why: "not a site Boss OS may act on" };
       if (who.act) {
@@ -154,12 +158,15 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     }
 
     // Removing or merging pages is never automatic: it is said as hers.
-    if (cause.kind === "new_pages" || cause.kind === "google") note("Removing or merging pages is yours to decide; none were touched.");
+    if (cause.kind === "new_pages" || cause.kind === "google") note(YOURS);
 
     if (!(who.tell || client) || !(e.say || changed)) continue;
     if (run.firstRun) {
-      lines.push(`${site}: down from ${views(e.from)} Google views a day to ${views(e.to)}. ${short.join(" ")}`);
-      brief++;
+      const why = cause.short ? ` ${cause.short[0].toUpperCase()}${cause.short.slice(1)}.` : "";
+      lines.push(`${site}: down from ${views(e.from)} Google views a day to ${views(e.to)}.${why} ${short.join(" ")}`);
+      if (!why) under.add(NO_CAUSE);
+      if (done.includes(YOURS)) under.add(YOURS);
+      under.add(PENALTY);
       continue;
     }
     const what = e.type === "still_down"
@@ -169,7 +176,7 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     lines.push(`${site}: ${what} (fall seen ${shortDay(e.opened)}). Likely cause: ${cause.words}. ${done.join(" ")}${missed} ${MANUAL}`);
   }
 
-  if (brief) lines.push(`For each site above: ${MANUAL}`);
+  lines.push(...[NO_CAUSE, YOURS, PENALTY].filter((line) => under.has(line)));
 
   // What failed on an earlier day, while that fall is still open.
   for (const site of Object.keys(state.pending)) {
