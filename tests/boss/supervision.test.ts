@@ -233,7 +233,8 @@ describe("the outcome rule", () => {
     const hour = 3_600_000;
     await ran(duty.id, "", stop);
     await lastRunAt(monday);
-    await superviseJobs(env, [], monday);
+    // Stopped, and never counted: it is not one of the jobs that report their work.
+    expect((await superviseJobs(env, [], monday)).coverage).toContain("Work owed and done: 0 of ");
     await superviseJobs(env, [], monday + 25 * hour);
     const task = (await open())[0]!.task_id!;
     expect(await open()).toMatchObject([{ hers: 1, subject_id: duty.row }]);
