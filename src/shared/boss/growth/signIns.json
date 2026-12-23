@@ -40,6 +40,11 @@
       "platform": "wkys",
       "what": "WKYS founder workspace",
       "date": "2026-12-20"
+    },
+    {
+      "platform": "claude",
+      "what": "renewed the Claude plan token the checkers use (claude setup-token), saved to the vault",
+      "date": "2026-12-23"
     }
   ]
 }
