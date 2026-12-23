@@ -883,3 +883,15 @@ Approved 22 Dec 2026 as part of the security fixes. Code: `src/shared/boss/simon
 7. The daily run is never given the Antigravity lane, which keeps a web tool. With no other lane it ends as `MAIL_NOT_READ`.
 8. A sender, subject or task title reaches her as a placeholder (`[[mail:id]]`, `[[task:id]]`) that code fills only while delivering to her: her reminder and check-in mail, her task notices, the Updates list and her Tell Simone page. Stored rows and anything the run reads keep the placeholder. The send tool refuses a mail that holds one, whoever it is to. If the mail gate would hold a mail because of a name, or would have to repair it for one, the Mac sends the plain copy ("an email you have open") in the same run: no hold and no repair job come from those words. A name is plain text: web and mail addresses in it are broken up so they are not links, and square brackets are written as round ones. A mail keeps its own subject line free of names (they are added as a line in the body); the sender is given by display name, and as "someone" when there is none, never by address.
 9. Runs she starts herself are unchanged, except that an event or invite named from a mail she forwarded is marked so the daily run does not read its title.
+
+## Simone: was the work really done
+
+Her ruling 23 Dec 2026: "simone is their boss so she is responsible bc she should also make sure they are doing their jobs". Code: `src/shared/boss/supervision/owed.mjs` (the one rule), `src/worker/boss/agents/supervision.ts` (the list), run by Simone's daily operating report.
+
+1. Exit 0 and an output floor of 0 never count as fine. A run says what was owed (`OWED <n> <metric>`, or `OWED unknown <metric>` when the count could not be read) and what it did (`OUTPUT <n> <metric>`). Work held for later prints `WAITING until <ISO time> for <what restarts it>`; past that time it is stopped.
+2. A job that does not report owed and done is unproven, and is counted on her list until it does.
+3. Each thing not working is one line with one owner: Kendra for jobs, Danielle for sites and repos. It is not sent again while it stays open, and it closes only when a later run proves the work.
+4. After one working day it is on her Today screen as NOT WORKING, with what, the proof and who has it.
+5. A job she paused, retired or switched off is never nagged about.
+6. Kendra's tick goes red when Simone's daily run has stored no report by 9:00 Central. It does not depend on Simone.
+

@@ -131,14 +131,14 @@ function check(job, schedule, id, evidence, launchd) {
     ].filter(Boolean);
     return { state: "unknown", evidence: `${day}: couldn't check ${absent.join(" or ") || "the source and handled counts"}.` };
   }
-  if (handled < source) return { state: "missing", evidence: `${day}: handled ${handled} of ${source} source items.` };
+  if (handled < source) return { state: "missing", evidence: `${day}: handled ${handled} of ${source} source items.`, work: { owed: source, done: handled } };
   // A mail count of zero is a reading (the mailboxes were listed and held nothing); a duty input of zero is not.
   // Its owner is switched off on the business map (Noelle), so no task being filed is what "off" means.
   if (source === 0 && statusOf(job.owner) === "off") return { state: "nothing_due", evidence: `${day}: ${job.owner} is switched off, so nothing was due.` };
   if (source === 0 && due && job.source.count !== "mail-listed") return { state: "unknown", evidence: `${day}: couldn't check coverage; a duty was due, but no input task was filed.` };
   return source === 0
-    ? { state: "nothing_due", evidence: `${day}: the source had no items to handle.` }
-    : { state: "verified", evidence: `${day}: handled ${handled} of ${source} source items.` };
+    ? { state: "nothing_due", evidence: `${day}: the source had no items to handle.`, work: { owed: 0, done: 0 } }
+    : { state: "verified", evidence: `${day}: handled ${handled} of ${source} source items.`, work: { owed: source, done: handled } };
 }
 
 /** Reuse Simone's report row states and evidence so the existing alert path handles misses. */

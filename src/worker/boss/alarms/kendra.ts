@@ -27,6 +27,7 @@ import {
   KENDRA, floorVerdict, floorAlarmText, CLEAR_NO_FLOOR, firstRunLoop, firstRunMet, usualDuration, staleTaskVerdict, staleTaskText, centralDay,
 } from "../../../shared/boss/alarms/rules.mjs";
 import { wallClock } from "../../../shared/boss/schedule/clock.mjs";
+import { watchSimone } from "../agents/supervision";
 import { snapshotWindowOpensAt, SNAPSHOT_MIN_BYTES } from "../cron/cadence";
 import { getSetting, setSetting } from "../lib/settings";
 import { appendMorningLines } from "../mail/morningSection";
@@ -39,6 +40,8 @@ export interface RaiseInput {
   text: string;
   subject_id?: string | null;
   hers?: boolean;
+  /** Who works it; Kendra unless the caller names another desk. */
+  owner?: string;
 }
 
 export interface Run {
@@ -62,7 +65,8 @@ export async function raiseAlarm(env: Env, a: RaiseInput, now = Date.now()): Pro
   const hers = a.hers ? 1 : 0;
   const row = await env.DB.prepare(`SELECT id, status FROM system_alarms WHERE alarm_key = ?`).bind(a.key).first<{ id: string; status: string }>();
   if (row?.status === "open") {
-    await env.DB.prepare(`UPDATE system_alarms SET text = ?, hers = ?, last_at = ?, seen = seen + 1 WHERE id = ?`).bind(text, hers, now, row.id).run();
+    await env.DB.prepare(`UPDATE system_alarms SET text = ?, hers = ?, subject_id = COALESCE(?, subject_id), last_at = ?, seen = seen + 1 WHERE id = ?`)
+      .bind(text, hers, a.subject_id ?? null, now, row.id).run();
     return { action: "kept", id: row.id };
   }
   const id = row?.id ?? newId("alm");
@@ -73,7 +77,7 @@ export async function raiseAlarm(env: Env, a: RaiseInput, now = Date.now()): Pro
   } else {
     await env.DB.prepare(
       `INSERT INTO system_alarms (id, alarm_key, kind, owner, subject_id, text, hers, status, first_at, last_at, seen) VALUES (?,?,?,?,?,?,?,'open',?,?,1)`,
-    ).bind(id, a.key, a.kind, KENDRA, a.subject_id ?? null, text, hers, now, now).run();
+    ).bind(id, a.key, a.kind, a.owner ?? KENDRA, a.subject_id ?? null, text, hers, now, now).run();
   }
   if (!hers) {
     /*
@@ -272,6 +276,7 @@ export interface KendraResult {
   running: number;
   morning?: MorningVerdict | "not read";
   vault?: VaultVerdict | "not read";
+  simone?: "ran" | "early" | "off" | "red" | "not read";
 }
 
 // ─── C. The morning email that did not go ────────────────────────────────────────────────────
@@ -514,6 +519,11 @@ export async function runKendraChecks(env: Env, now = Date.now()): Promise<Kendr
     }).catch(() => {});
   }
   // ── C: the morning email ───────────────────────────────────────────────────────────────────
+  // Simone checks the jobs; this checks Simone, without her.
+  out.simone = await watchSimone(env, wallClock(now).h, now).catch((e: unknown) => {
+    console.error(`kendra: Simone's daily check could not be read (${e instanceof Error ? e.message : String(e)})`);
+    return "not read" as const;
+  });
   out.morning = await morningEmailCheck(env, now).catch((e: unknown) => { console.error(`kendra: the morning email check did not run (${e instanceof Error ? e.message : String(e)})`); return "not read" as const; });
   return out;
 }

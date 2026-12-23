@@ -29,16 +29,16 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { writeMorningSection } from "../../src/shared/boss/mail/morning.mjs";
-import { BUSINESS_MAP, findEntry, pausedBy } from "../../src/shared/boss/businessMap.mjs";
+import { BUSINESS_MAP, isPausedBusiness, isPausedRow } from "../../src/shared/boss/businessMap.mjs";
 import { dayOf } from "../../src/shared/boss/schedule/clock.mjs";
+import { IDLE_STOPS } from "../../src/shared/boss/supervision/owed.mjs";
 import { readPausedList } from "./lib/schedule.mjs";
 import { scrub } from "./lib/scrub.mjs";
 
 export { scrub };
 
 /** Stops that mean "nothing was waiting", said by the job itself. Not a fault: counted, not listed. */
-export const IDLE_STOPS = Object.freeze(["NOTHING_CLAIMABLE", "NOTHING_WAITING", "NO_HUNT_QUEUED",  // the on-demand buyer hunt polls too (seen 4 Dec 2026)
-  "NO_LIVE_SITES"]);  // Search for Agents is off for every site: the money guard's doing (11 Dec 2026), not a job that broke
+export { IDLE_STOPS };
 export const MAX_LISTED = 15;
 const TAIL_BYTES = 16 * 1024;
 const LINE_MAX = 220;
@@ -171,22 +171,7 @@ export function isAiQuotaOrPausedStop(code, reason) {
   return AI_QUOTA_TEXT.test(String(reason ?? ""));
 }
 
-/** True when a business/brand slug is explicitly paused, parked, or off on the business map. Pure. */
-export function isPausedBusiness(business, map = BUSINESS_MAP) {
-  if (!business || !map) return false;
-  const entry = findEntry(business, map);
-  return Boolean(entry && entry.status !== "live");
-}
-
-/** True when a Schedule manifest row is paused, retired, or belongs to a paused/parked business on the map. Pure. */
-export function isPausedRow(row, map = BUSINESS_MAP) {
-  if (!row) return false;
-  if (row.paused || row.retired) return true;
-  if (row.id && map && pausedBy("rows", row.id, map)) return true;
-  if (isPausedBusiness(row.business, map)) return true;
-  if (isPausedBusiness(row.brand, map)) return true;
-  return false;
-}
+export { isPausedBusiness, isPausedRow };
 
 /**
  * Boss OS duties whose LAST run failed in the window (D1 `duty_runs`, through /employees/operations `local_jobs`).

@@ -9,6 +9,7 @@ import { AppError, badRequest } from "../lib/http";
 import { OPERATIONS_ENABLED, operatingStopped } from "../lib/operatingStop";
 import { simoneActivitySummary } from "../mail/morningSection";
 import { workerEvidence } from "./workerEvidence";
+import { superviseJobs } from "./supervision";
 import { startOfDay } from "../../../shared/boss/schedule/clock.mjs";
 
 export const SIMONE_OPERATIONS_SETTING = "simone_operations";
@@ -20,6 +21,7 @@ const reportShape = z.object({
     kind: z.enum(["agent", "duty", "launchd", "workflow", "worker_cron", "schedule", "initiative", "sender", "mailbox", "site"]),
     coverage: z.enum(["listed", "unlisted", "not_running", "paused", "unknown"]),
     state: z.enum(["verified", "nothing_due", "missing", "unknown", "no_proof"]),
+    work: z.object({ owed: z.number().int().nonnegative(), done: z.number().int().nonnegative() }).strict().optional(),
   }).strict()).min(1).max(2000),
   issues: z.array(text(600)).max(2000),
   proposal: text(500).nullable(),
@@ -104,8 +106,15 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
   const parsed = reportShape.safeParse(input);
   if (!parsed.success || parsed.data.day !== dayIdInZone(now)) throw badRequest("The operating report needs today's nonempty inventory.");
   const report = parsed.data;
-  const value = JSON.stringify(report);
+  let value = JSON.stringify(report);
   if (new TextEncoder().encode(value).length > 850_000 || containsCredential(value, env)) throw badRequest("The operating report was refused.");
+  // Whether each job did the work it owed (agents/supervision.ts). Nothing is opened while she has operations stopped.
+  const work = await operatingStopped(env.DB) ? null : await superviseJobs(env, report.rows, now).catch((error: unknown) => {
+    console.error(`simone: the jobs' work list was not read (${error instanceof Error ? error.message : String(error)})`);
+    return { lines: ["COULDN'T CHECK: whether the jobs did their work; the list could not be read."], coverage: null, replaces: [] as string[] };
+  });
+  if (work) report.issues = [...work.lines, ...report.issues.filter((line) => !work.replaces.some((end) => line.endsWith(end)))];
+  value = JSON.stringify(report);
   const actionable = report.issues.filter((line) => line.startsWith("NOT WORKING:") || line.startsWith("COULDN'T CHECK:"));
   const notices = actionable.filter((line) => line.startsWith("NOT WORKING:"));
   const previous = await readReport(env.DB);
@@ -116,6 +125,7 @@ export async function storeOperatingReport(env: Env, input: unknown, now = Date.
     ...(notices.length ? notices.slice(0, 3) : actionable.slice(0, 1)),
     ...(actionable.length > 3 ? [`The inventory has ${actionable.length} warnings in all.`] : []),
     ...(proofIsNews ? report.issues.filter((line) => line.endsWith("no proof yet.")).slice(0, 1) : []),
+    ...(proofIsNews && work?.coverage ? [work.coverage] : []),
   ];
   const moves = await env.DB.prepare(`SELECT json_extract(detail, '$.line') AS line FROM task_events
     WHERE event = 'simone_route_changed' AND ts > ? AND ts <= ? ORDER BY ts, id`)
