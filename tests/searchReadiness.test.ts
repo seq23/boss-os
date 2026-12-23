@@ -14,6 +14,7 @@ import {
   indexnowKeyFiles, INDEXNOW_KEY_NAME, entityFor, SPRY_LABS_ID, ENTITY_PARENTS,
   siteSection, loopConfigFor, oneActionOf, actionMatches, searchLanes,
   failureSplit, splitLine, currentBriefs, auditHost, socialCardPage, clarityInBundles, MAX_BUNDLES, sitemapRead,
+  protectedPin, protectedFinding,
 } from "../src/shared/boss/searchReadiness/audit.mjs";
 import { applyRulings, heldBusiness, RECURRING_CHECKS } from "../src/shared/boss/searchReadiness/verdicts.mjs";
 import { mapEntries } from "../src/shared/boss/businessMap.mjs";
@@ -197,7 +198,7 @@ describe("every grid repo site has a coverage manifest", () => {
   it("the Spry Labs download page is protected, with its hash and buy link", () => {
     for (const d of ["billionairehighperformancecoach.com"]) {
       const s = sites.grid_repos.find((x: any) => x.domain === d);
-      expect(s.protected_pages[0]).toMatchObject({ path: "/download", sha256: expect.stringMatching(/^[0-9a-f]{64}$/), buy_link: expect.stringMatching(/^https:\/\/sprylabs\.gumroad\.com\//) });
+      expect(s.protected_pages[0]).toMatchObject({ path: "/download", pin_file: expect.stringMatching(/pin\.json$/), buy_link: expect.stringMatching(/^https:\/\/sprylabs\.gumroad\.com\//) });
       expect(s.protected_pages[0].rule).toMatch(/single-page change/);
     }
   });
@@ -917,6 +918,7 @@ describe("the 26 Oct 2026 lessons catch what they guard", () => {
     expect(hard.detail).toMatch(/written into public code/);
     expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/lead.js": "export const onRequestPost = () => new Response('ok')" })).detail).toMatch(/no lead endpoint reads BLOCKED_LEAD_DOMAINS/);
     expect(CHECKS.blocked_lead_domains!(repo({ "src/index.js": "x" })).status).toBe("pass");
+    expect(CHECKS.blocked_lead_domains!(repo({ "lib/contactMessage.ts": "export const contactMailto = (to: string) => `mailto:${to}`;" })).status).toBe("pass");
   });
 
   it("i11: a committed password hash, a fallback password, or a paid call with no rate limit fails; gated code passes", () => {
@@ -1296,6 +1298,17 @@ describe("F · the search growth loop on every selling site (owner, 1 Nov 2026)"
     expect(run("publish_straight_away", { weeks: [week({ ...KMP_NO_ROWS, published: 1 })] }).status).toBe("pass");
     expect(run("publish_straight_away", { weeks: [week({ ...KMP_NO_ROWS, held_by_cap: 0 })] }).status).toBe("pass");
     expect(run("publish_straight_away", { weeks: [week({ ...KMP_NO_ROWS, held_by_cap: 1 })] }).status).toBe("fail");
+  });
+
+  it("f9: a Spanish page may end in the Spanish action the config names, and no other page may borrow it", () => {
+    const files = { "search-loop.config.json": CONFIG({ languages: { es: { action: { label: "Listas", url: "/es/listas" } } } }) };
+    const judge = (lang: string, body: string) => run("one_action_every_page",
+      { files, ctx: { pages: [{ ...page("/es/a/", ""), html: `<html lang="${lang}"><body>${body}</body></html>` }] } }).status;
+    expect(judge("es", "<a href='/es/listas'>Listas</a>")).toBe("pass");
+    expect(judge("es-MX", "<a href='/es/listas'>Listas</a>")).toBe("pass");
+    expect(judge("es", "<a href='/checkout/'>Comprar</a>")).toBe("pass");
+    expect(judge("es", "<a href='/es/aviso'>nada</a>")).toBe("fail");
+    expect(judge("en", "<a href='/es/listas'>Listas</a>")).toBe("fail");
   });
 
   it("f9: every sampled content page leads to the config's action.url", () => {
@@ -1754,5 +1767,23 @@ describe("a sitemap list Search Console did not answer", () => {
   it("still fails a site that really has none submitted, and passes one that has", () => {
     expect(CHECKS.gsc_sitemap!(ctx(sitemapRead({}))).status).toBe("fail");
     expect(CHECKS.gsc_sitemap!(ctx(sitemapRead({ sitemap: [{ path: "https://keepmyproof.com/sitemap.xml", errors: 0 }] }))).status).toBe("pass");
+  });
+});
+
+describe("the protected page's pin (23 Dec 2026)", () => {
+  const sha = "a".repeat(64);
+  const pp = { path: "/download", pin_file: "data/pin.json" };
+  const row = { status: 200, sha256_matches: true, buy_link_on_page: true, buy_link_status: 200 };
+  it("is read from the site's repo; an unread or broken pin is never a match", () => {
+    expect(protectedPin(pp, (f: string) => (f === "data/pin.json" ? JSON.stringify({ sha256: sha }) : null))).toBe(sha);
+    for (const bad of [null, "", "{}", '{"sha256":"abc"}']) expect(protectedPin(pp, () => bad)).toBeNull();
+    expect(protectedPin(pp, undefined)).toBeNull();
+    expect(protectedFinding({ ...row, sha256_matches: null })).toMatch(/not checked/);
+  });
+  it("names a change, a lost buy link and a dead one; an unchanged page says nothing", () => {
+    expect(protectedFinding(row)).toBeNull();
+    expect(protectedFinding({ ...row, sha256_matches: false })).toMatch(/content changed/);
+    expect(protectedFinding({ ...row, buy_link_on_page: false })).toMatch(/buy link is gone/);
+    expect(protectedFinding({ ...row, buy_link_status: 404 })).toMatch(/answered 404/);
   });
 });

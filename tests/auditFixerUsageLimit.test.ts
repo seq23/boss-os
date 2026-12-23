@@ -322,6 +322,18 @@ describe("search-readiness-fix.sh: a round fully waiting on a spent allowance st
     expect(existsSync(t.mark)).toBe(true);
   }, 60000);
 
+  it("a usage-limit note left by an earlier run never stops a new run before its first pass (16 Dec 2026)", () => {
+    const t = runnerTree({ plans: [FOUR] });
+    mkdirSync(join(t.home, ".boss-os/search-readiness"), { recursive: true });
+    const old = `${Math.floor(Date.now() / 1000) - 3600} no reset time given`;
+    writeFileSync(t.retryAfter, old);
+    const { rc, out } = t.run();
+    expect(rc, out).toBe(0);
+    expect(out).toContain(`cleared an earlier run's usage-limit note (${old})`);
+    expect(readFileSync(join(t.home, "passes"), "utf8").trim()).toBe("a");
+    expect(readFileSync(t.retryAfter, "utf8").trim()).toBe("11:59 PM");
+  }, 60000);
+
   it("the fallback retry marker ends round one and preserves the unfinished run", () => {
     const retryAfter = `${Math.floor(Date.now() / 1000) + 1800} no reset time given`;
     const t = runnerTree({ plans: [FOUR], retryAfter });

@@ -42,7 +42,7 @@ import { fileURLToPath } from "node:url";
 import { applyRulings } from "../../src/shared/boss/searchReadiness/verdicts.mjs";
 import { passingItems, sitemapRead, auditHost, socialCardPage, currentBriefs, failureSplit, splitLine,
   loadChecklist, loadSites, applies, runChecks, expandCoverage, fixBriefs, morningLines, searchLanes, summaryLines, liveSameAs, hostOf, bare, entityFor, ENTITY_WATCH_RE,
-  metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH,
+  metaContent, links, tags, clarityInBundles, FRESH_FILE_NAMES, indexnowKeyFiles, definitionChoice, CHECKLIST_PATH, SITES_PATH, protectedPin, protectedFinding,
 } from "../../src/shared/boss/searchReadiness/audit.mjs";
 import { fetchLoopWeeks } from "./lib/search-loop-week.mjs";
 import { outcomeVerdict, outcomeWindows, redLines, slipLines, weeklyBriefs, pickLastWeekDay, approvalCard } from "../../src/shared/boss/searchReadiness/search-outcomes.mjs";
@@ -522,15 +522,16 @@ async function auditSite(site, checklist, g, gscSites, portfolio, firstSeen = {}
     const sha = r.status === 200 ? createHash("sha256").update(r.text).digest("hex") : null;
     const buy = r.status === 200 && pp.buy_link ? r.text.includes(pp.buy_link) : null;
     const buyLive = pp.buy_link ? (await get(pp.buy_link, { text: false })).status : null;
-    protectedReport.push({ path: pp.path, status: r.status, sha256_matches: sha === pp.sha256, sha256: sha, buy_link_on_page: buy, buy_link_status: buyLive });
+    const pinned = protectedPin(pp, repo.show);
+    protectedReport.push({ path: pp.path, status: r.status, sha256_matches: pinned ? sha === pinned : null, sha256: sha, buy_link_on_page: buy, buy_link_status: buyLive });
   }
 
   const ctx = { site, host, home, pages, robots: { status: robots.status, type: robots.type, text: robots.text ?? "" }, sitemap, files, gsc, repo, crawl: crawled, coverage, psi: ps, portfolio, protectedPaths, quality, now: Date.now() };
   const results = applyRulings(runChecks(checklist, ctx), { site, checklist });
   // Which searches win (engine v1.6.0 lanes): the site's row and the Monday email.
   const lanes = searchLanes(ctx);
-  const pr = protectedReport.filter((p) => !p.sha256_matches || p.buy_link_on_page === false || (p.buy_link_status && p.buy_link_status !== 200));
-  if (pr.length) results.push({ id: "protected", status: "fail", detail: pr.map((p) => `${p.path}: ${p.status !== 200 ? `answered ${p.status}` : !p.sha256_matches ? "content changed (hash differs)" : p.buy_link_on_page === false ? "the Gumroad buy link is gone" : `the Gumroad buy link answered ${p.buy_link_status}`}`).join("; "), evidence: pr.map((p) => p.path) });
+  const pr = protectedReport.filter((p) => protectedFinding(p));
+  if (pr.length) results.push({ id: "protected", status: "fail", detail: pr.map((p) => `${p.path}: ${protectedFinding(p)}`).join("; "), evidence: pr.map((p) => p.path) });
   return {
     site, host, seconds: Math.round((Date.now() - t0) / 1000), home_status: home.status,
     sitemap: { ok: sitemap.ok, urls: sitemap.urls.size, children: sitemap.children.map(({ url, status, count }) => ({ url, status, count })) },
