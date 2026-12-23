@@ -34,7 +34,7 @@ export function workflowEntry(file: string, text: string): CronFile | null;
 export function isDeployedWrangler(file: string): boolean;
 export function repoCronFiles(repo: string, root: string, opts?: { fetch?: boolean; disabled?: Set<string> }): CronFile[] | null;
 export function repoCronFilesApi(owner: string, repo: string, opts?: { api?: (path: string) => unknown; disabled?: Set<string> | null }): CronFile[];
-export function repoProblems(m: { rows: unknown[] }, repos: string[], opts: { disabledOf: (repo: string) => Set<string> | null; filesOf: (repo: string, disabled: Set<string>) => CronFile[] | null; offset: string }): { problems: string[]; files: number };
+export function repoProblems(m: { rows: unknown[] }, repos: string[], opts: { disabledOf: (repo: string) => Set<string> | null; filesOf: (repo: string, disabled: Set<string>) => CronFile[] | null; offset?: number }): { problems: string[]; files: number };
 export function unseenRepoProblems(m: { rows: Array<{ id: string; trigger?: { repo?: string } }> }, repos: string[], opts: { onGithub?: boolean; isPublic: (repo: string) => boolean | Promise<boolean> }): Promise<{ problems: string[]; notes: string[] }>;
 export function scheduleRepoDir(repo: string, root: string): string | null;
 export function disabledWorkflows(owner: string, repo: string, opts?: { api?: (path: string) => unknown }): Set<string> | null;
