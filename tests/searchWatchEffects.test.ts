@@ -45,6 +45,20 @@ describe("a new fall", () => {
     expect(out.lines[0]).toContain("Removing or merging pages is yours to decide; none were touched.");
     expect(h.calls).toEqual(["hold own.test"]);
   });
+  it("says the first run's backlog one short line a site, naming the manual actions screen once", async () => {
+    const h = hands({ check: async (site: string) => (site === "client.test"
+      ? { cause: { kind: "unknown", words: "no cause found yet", unchecked: ["robots"] } }
+      : { ...(await technical()), sitemap: { ok: true, url: "u" }, submitted: [] }) });
+    const sites = { "own.test": item(), "client.test": item(), "handsoff.test": item() };
+    const out = await go({ ...run(sites, Object.keys(sites).map((s) => fall(s, { type: "standing" }))), firstRun: true }, null, h);
+    expect(out.lines).toEqual([
+      "own.test: down from 946 Google views a day to 3. Page engine paused. Repair card open. Sitemap resent.",
+      "client.test: down from 946 Google views a day to 3. Not your site, nothing changed.",
+      "handsoff.test: down from 946 Google views a day to 3. Handled elsewhere, nothing changed.",
+      `For each site above: ${MANUAL}`,
+    ]);
+    expect(morningSectionProblems({ section: "search_watch", at: `${TODAY}T11:00:00Z`, lines: out.lines })).toEqual([]);
+  });
   it("saves what it did without the new day, so a run that dies says it again", async () => {
     const h = hands();
     await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
@@ -221,6 +235,15 @@ describe("the sitemap", () => {
 });
 
 describe("the other lines", () => {
+  it("says when a client's site recovers, if its fall was said", async () => {
+    const back = { day: TODAY, type: "recovered", site: "client.test", from: 946, to: 800, opened: "2026-12-01", say: true, pause: false };
+    const h = hands();
+    const out = await go(run({}, [back]), null, h);
+    expect(out.lines).toEqual(["client.test: Google views are back, 800 a day (it had fallen from 946)."]);
+    expect(h.calls).toEqual([]);
+    expect((await go(run({}, [{ ...back, say: false }]), null, hands())).lines).toEqual([]);
+    expect((await go(run({}, [{ ...back, site: "unlisted.test" }]), null, hands())).lines).toEqual([]);
+  });
   it("says an outage and a surge, and names no client in either", async () => {
     const events = [
       { type: "outage", say: true, red: 7, of: 37 },
