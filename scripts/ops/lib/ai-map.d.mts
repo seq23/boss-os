@@ -1,0 +1,28 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export const MODEL_PATTERNS: RegExp[];
+export const NOT_READ: string;
+export const ACCOUNT_UNRECORDED: string;
+export function isScanned(file: string): boolean;
+export function callsModel(source: string): boolean;
+export function shapeProblems(m: any): string[];
+export function laneOwners(m: any): Record<string, string>;
+export function laneProblems(chains: any, m: any, wpos: any): string[];
+export function kindProblems(chains: any, m: any, kindsText: any): string[];
+export function reach(process_: any, chains: any, wpos: any): Array<{ lane: string; model: string | null; via: string; step: number; of: number }>;
+export function sharing(chains: any, m: any, wpos: any): Record<string, Array<{ process: any; via: any[] }>>;
+export function uncovered(files: Array<{ file: string; source: string }>, m: any): string[];
+export function scanProblems(files: Array<{ file: string; source: string }>, m: any, tracked: string[]): string[];
+export function workflowSecretNames(text: string): string[];
+export function isAiSecretName(name: string, m: any): boolean;
+export function secretProblems(seen: string[], m: any): string[];
+export function staleSecretProblems(seen: string[], m: any, extraText?: string): string[];
+export function bindingProblems(bindings: Array<{ repo: string; file: string }>, m: any): string[];
+export function evidenceProblems(m: any, localRead: (f: string) => string | null, snapshot: any): string[];
+export function siblingProblems(snap: any, m: any): string[];
+export function allProblems(src: any): string[];
+export function workersUsage(opts: { fetchImpl?: typeof fetch; account?: string; token?: string; now?: Date; days?: number }): Promise<any>;
+export function openrouterUsage(opts: { fetchImpl?: typeof fetch; key?: string }): Promise<any>;
+export function todayCell(account: any, live: any, m: any, todayUtc: string): string;
+export function buildModel(src: any): any;
+export function renderMarkdown(model: any): string;
+export function renderHtml(model: any): string;
