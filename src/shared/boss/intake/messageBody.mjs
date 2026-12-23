@@ -242,24 +242,14 @@ export function herWords(text) {
 }
 
 /**
- * No writing of hers: nothing, a phone's "Sent from my" line, or a signature block. A block is two or more contact
- * lines with at most one "- Name"; a single line, or two dashed lines (a list she typed), is hers. Pure.
+ * The mail with its quoted block lifted off: the ">" lines and the "On … wrote:" header that introduces them. It
+ * decides nothing about whose words the rest are, or what they mean: a forward, an Outlook block or an HTML quote
+ * leaves no mark to cut at, so all of that stays in, and the first read tells hers from theirs. Pure.
  */
-function noWriting(lines) {
-  const left = lines.map(unadorn).filter((line) => line && !/^sent from my \w+/i.test(line));
-  return !left.length || (left.length > 1 && left.filter((line) => /^[-–—]/.test(line)).length < 2
-    && left.every((line) => SIGNATURE_LINE.test(line)));
-}
-
-/**
- * NOTHING BUT A QUOTE: she answered or forwarded and wrote nothing of her own, above the quote or between and under
- * its ">" lines. Pure.
- */
-export function quoteOnly(text) {
-  if (!noWriting(herWords(text).split("\n"))) return false;
-  const lines = String(text ?? "").split(/\r?\n/);
-  const first = lines.findIndex((line) => /^\s*>/.test(line));
-  return first < 0 || noWriting(lines.slice(first).filter((line) => !/^\s*>/.test(line)));
+export function outsideQuote(text) {
+  return String(text ?? "").replace(/\r\n/g, "\n")
+    .replace(/^[ \t]*On .{4,120}\s+wrote:[ \t]*\n(?=(?:[ \t]*\n)*[ \t]*>)/gim, "")
+    .split("\n").filter((line) => !/^\s*>/.test(line)).join("\n").trim();
 }
 
 /**

@@ -1765,6 +1765,7 @@ a.btn { text-decoration: none; text-align: center; display: inline-block; }
 .voice-ask p { margin: 0; }
 .voice-ask-said { font-weight: 700; color: var(--ink); }
 .voice-ask-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.voice-ask-actions > .btn:disabled { opacity: 0.55; cursor: default; }
 .voice-key { display: grid; gap: 8px; min-width: 0; }
 .voice-key p, .voice-key ol { margin: 0; }
 .voice-key ol { padding-left: 20px; display: grid; gap: 6px; color: var(--ink); }

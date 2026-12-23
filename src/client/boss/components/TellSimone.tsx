@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, type SimoneMessageResult, type VoiceAsk, type VoiceNoted } from "../api";
+import { api, ApiError, type SimoneMessageResult, type VoiceAsk, type VoiceNoted } from "../api";
 import { canReadAloud, readAloud, speechSupport, startListening, stopReading, KEYBOARD_HINT } from "../lib/voice";
 
 export const TELL_SIMONE_ID = "tell-simone";
@@ -218,9 +218,9 @@ function SaidByVoice() {
   const [unread, setUnread] = useState(false);
   const [saving, setSaving] = useState<string | null>(null);
   const [settled, setSettled] = useState<string | null>(null);
-  const [notSaved, setNotSaved] = useState<string | null>(null);
+  const [notSaved, setNotSaved] = useState<{ id: string; why: string } | null>(null);
   async function settle(id: string, action: "confirm" | "close") {
-    setSaving(id);
+    setSaving(`${id}:${action}`);
     setSettled(null);
     setNotSaved(null);
     try {
@@ -228,8 +228,11 @@ function SaidByVoice() {
       setNoted((list) => list.filter((note) => note.id !== id));
       setSettled(!changed ? `That one was already ${state}. Nothing changed.`
         : state === "confirmed" ? "Confirmed. Simone follows up on it like anything you typed." : "Closed. Nothing more happens with it.");
-    } catch {
-      setNotSaved(id);
+    } catch (err) {
+      // No status means the request never got an answer; a 401 means this browser is signed out.
+      const { status, message } = err instanceof ApiError ? err : { status: undefined, message: "" };
+      setNotSaved({ id, why: status === 401 ? "Not saved: you are signed out. Sign in again, then tap once more."
+        : `Could not save that. ${status ? `${message}. Tap again` : "Check your connection and tap again"}; it is never saved twice.` });
     } finally {
       setSaving(null);
     }
@@ -264,10 +267,10 @@ function SaidByVoice() {
               </p>
               <p className="row-sub">{note.summary.replace(/^\(Said by voice, not yet confirmed\.\) /, "")}</p>
               <div className="voice-ask-actions">
-                <button type="button" className="btn btn-small" disabled={saving !== null} onClick={() => void settle(note.id, "confirm")}>Confirm</button>
-                <button type="button" className="btn btn-small" disabled={saving !== null} onClick={() => void settle(note.id, "close")}>Close</button>
+                <button type="button" className="btn btn-small" disabled={saving !== null} onClick={() => void settle(note.id, "confirm")}>{saving === `${note.id}:confirm` ? "Saving…" : "Confirm"}</button>
+                <button type="button" className="btn btn-small" disabled={saving !== null} onClick={() => void settle(note.id, "close")}>{saving === `${note.id}:close` ? "Saving…" : "Close"}</button>
               </div>
-              {notSaved === note.id && <p className="row-sub" role="alert">Could not save that. Check your connection and tap again; it is never saved twice.</p>}
+              {notSaved?.id === note.id && <p className="row-sub" role="alert">{notSaved.why}</p>}
             </div>
           ))}
         </div>

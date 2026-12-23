@@ -53,7 +53,8 @@ describe("a spoken note on the screen", () => {
     const { el, posts, button } = await open(() => replies.shift()!());
     await act(async () => button("Confirm").click());
     expect(posts).toEqual(["/api/boss/simone/voice/asks/ask_1/confirm"]);
-    expect([button("Confirm").disabled, button("Close").disabled]).toEqual([true, true]);
+    expect(button("Confirm"), "the tapped button says it is saving").toBeUndefined();
+    expect([button("Saving…").disabled, button("Close").disabled]).toEqual([true, true]);
 
     await act(async () => fail());
     expect(el.querySelector('[role="alert"]')?.textContent).toMatch(/Could not save that/);
@@ -71,5 +72,18 @@ describe("a spoken note on the screen", () => {
     await act(async () => button("Close").click());
     expect(posts).toEqual(["/api/boss/simone/voice/asks/ask_1/close"]);
     expect(el.querySelector('[role="status"]')?.textContent).toBe("That one was already confirmed. Nothing changed.");
+  });
+
+  it("says to sign in again when the session ended, and gives the server's reason for any other refusal", async () => {
+    const replies = [
+      async () => new Response(JSON.stringify({ ok: false, error: "Session expired" }), { status: 401 }),
+      async () => new Response(JSON.stringify({ ok: false, error: "No noted ask with that id" }), { status: 404 }),
+    ];
+    const { el, button } = await open(() => replies.shift()!());
+    const alert = () => el.querySelector('[role="alert"]')?.textContent;
+    await act(async () => button("Close").click());
+    expect(alert()).toBe("Not saved: you are signed out. Sign in again, then tap once more.");
+    await act(async () => button("Close").click());
+    expect(alert()).toBe("Could not save that. No noted ask with that id. Tap again; it is never saved twice.");
   });
 });
