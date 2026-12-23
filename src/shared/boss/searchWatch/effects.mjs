@@ -135,6 +135,9 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
       done.push(ok ? "Its sitemap was handed to Google again." : "Its sitemap could not be handed to Google again.");
     }
 
+    // Removing or merging pages is never automatic: it is said as hers.
+    if (cause.kind === "new_pages" || cause.kind === "google") done.push("Removing or merging pages is yours to decide; none were touched.");
+
     if (!who.tell || !(e.say || changed)) continue;
     const what = e.type === "still_down"
       ? `still down a week on, from ${views(e.from)} views a day to ${views(e.to)}`

@@ -39,6 +39,12 @@ describe("a new fall", () => {
     expect(out.lines).toEqual([`own.test: Google views fell from 946 a day to 3 (fall seen 20 Dec). Likely cause: no cause found yet. New pages are paused. ${MANUAL}`]);
     expect(morningSectionProblems({ section: "search_watch", at: `${TODAY}T11:00:00Z`, lines: out.lines })).toEqual([]);
   });
+  it.each(["new_pages", "google"])("says removing pages is hers when the cause is %s", async (kind) => {
+    const h = hands({ check: async () => ({ cause: { kind, words: "w", unchecked: [] } }) });
+    const out = await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
+    expect(out.lines[0]).toContain("Removing or merging pages is yours to decide; none were touched.");
+    expect(h.calls).toEqual(["hold own.test"]);
+  });
   it("saves what it did without the new day, so a run that dies says it again", async () => {
     const h = hands();
     await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
