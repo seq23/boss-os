@@ -81,7 +81,7 @@ export function advance(prior, rawSeries, today, { pages = {}, listed = {}, ours
       const red = item.level === "red";
       if (!red && !item.told) continue;
       item.told = true;
-      events.push({ day: upTo, type: "standing", site, level: item.level, rule: item.rule, from: item.from, to: judged[site].avg7, opened: item.opened, say: true, pause: red });
+      events.push({ day: upTo, type: "standing", site, level: item.level, rule: item.rule, from: item.from, to: judged[site].avg7, opened: item.opened, since: item.since, say: true, pause: red });
     }
   }
 

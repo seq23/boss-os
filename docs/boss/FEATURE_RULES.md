@@ -435,7 +435,7 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   was removed on purpose**: not a fault, and a sitemap gone with a home page that answers 410 is not one either. The
   one exception: when the home page and three or more other pages all answer 410, it is named as a possible fault, in
   the line and in the repair card. `wekeepyouspry.com` and `virtualagency-os.com` are reported and never acted on.
-- **A line never says steady views were lost when they were not** (`searchWatch/shape.mjs`). A fall opened within ten
+- **A line never says steady views were lost when they were not** (`searchWatch/shape.mjs`). A fall opened within three
   days of the first day replayed "was already falling when our records start", with no starting number. A site Google
   had shown for under six weeks is a "new site"; fewer than 21 days with views says how few; a "before" figure that was
   a short rise (three times the usual day or more, for under three weeks) says what was usual. Those lines give the day

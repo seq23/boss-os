@@ -30,7 +30,7 @@ export function shapeWords(shape, to) {
   if (shape.kind === "rise") return `${views(to)} Google views a day since ${day}; it was about ${views(shape.usual)} a day before a short rise`;
   const after = to < 1 ? `then stopped on ${day}` : `then from ${day} about ${views(to)} a day`;
   const days = `${shape.days} day${shape.days === 1 ? "" : "s"}`;
-  return shape.kind === "new" ? `new site: Google showed it for ${days}, ${after}` : `only ${days} with Google views before this, ${after}`;
+  return shape.kind === "new" ? `new site, Google showed it for ${days}, ${after}` : `only ${days} with Google views before this, ${after}`;
 }
 
 export function pauseWords(r) {

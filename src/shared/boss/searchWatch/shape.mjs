@@ -7,7 +7,7 @@
 import { addDays, daysBetween, fill, median, THRESHOLDS } from "./rules.mjs";
 
 export const SHAPE = Object.freeze({
-  edgeDays: 10,     // opened this soon after the first day we replay: the 7 days before and the 3 judged reach past it
+  edgeDays: 3,      // a sharp fall opens 3 days after it starts: opened this soon, it began by the first day replayed
   newDays: 42,      // first view this short a time before the fall: a new site
   thinDays: 21,     // fewer days with views than this is not steady traffic
   riseTimes: 3,     // "before" at this many times the usual day, and
@@ -23,12 +23,15 @@ function fallStart(byDate, last, low, first) {
   return start;
 }
 
-/** `event` is `{ opened, from, level }` as the rules made it. */
-export function fallShape(byDate, { opened, from, level }, t = THRESHOLDS, c = SHAPE) {
+/**
+ * `event` is `{ since, from, level }` as the rules made it. `since` is the day this level began, not the
+ * day the fall first opened: in a two-step fall the low line and `from` belong to the later step.
+ */
+export function fallShape(byDate, { since, from, level }, t = THRESHOLDS, c = SHAPE) {
   const seen = Object.keys(byDate ?? {}).filter((d) => byDate[d] > 0).sort();
-  if (!seen.length || !opened) return null;
+  if (!seen.length || !since) return null;
   const share = level === "red" ? t.red.share : t.yellowA.share;
-  const start = fallStart(byDate, addDays(opened, -t.lagDays), share * from, seen[0]);
+  const start = fallStart(byDate, addDays(since, -t.lagDays), share * from, seen[0]);
   const days = seen.filter((d) => d < start).length;
   if (!days) return null; // no day above the low line is on record: nothing to say about what came before
   if (daysBetween(seen[0], start) < c.newDays) return { kind: "new", days, start };

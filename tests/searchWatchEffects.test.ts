@@ -308,11 +308,11 @@ describe("a fall whose plain numbers would mislead", () => {
   const tail = "Cause not known yet. Page engine paused.";
 
   it("already falling when the records start gives the date and no starting number", async () => {
-    // The first replayed day is 23 Mar (day 81): a fall opened up to ten days on began before it.
+    // The first replayed day is 23 Mar (day 81). A sharp fall opens three days after it starts.
     const { r, line } = await first(series([80, 100]));
     expect(line).toBe(`own.test: already falling when our records start (23 Mar), 0 Google views a day now. ${tail}`);
-    expect((await first(series([88, 100]))).line).toContain("already falling when our records start (23 Mar)");
-    expect((await first(series([89, 100]))).line).toContain("down from 100 Google views a day to 0 (fall seen 3 Apr)");
+    expect((await first(series([81, 100]))).line).toContain("already falling when our records start (23 Mar)");
+    expect((await first(series([82, 100]))).line).toContain("down from 100 Google views a day to 0 (fall seen 27 Mar)");
     // Said again later, it still gives no starting number.
     const back = series([80, 100], [130, 0], [20, 100]);
     const later = advance(r.state, { "own.test": back, steady: series([230, 50]) }, at(232));
@@ -321,9 +321,9 @@ describe("a fall whose plain numbers would mislead", () => {
   });
 
   it("a new site is said as new, from the day it really stopped", async () => {
-    const x = { ...series([150, 0]), ...series([150, 0], [1, 13], [1, 300], [1, 1030], [1, 900], [3, 855], [1, 600], [1, 800], [1, 23], [1, 21], [1, 22]) };
+    const x = { ...series([150, 0]), ...series([150, 0], [1, 11], [1, 240], [1, 720], [1, 650], [3, 500], [1, 410], [1, 480], [1, 17], [1, 14], [1, 15]) };
     const { line } = await first(x);
-    expect(line).toBe(`own.test: new site: Google showed it for 9 days, then stopped on 9 Jun. ${tail}`);
+    expect(line).toBe(`own.test: new site, Google showed it for 9 days, then stopped on 9 Jun. ${tail}`);
   });
 
   it("under three weeks of days with views says how few, on an older site", async () => {
@@ -332,13 +332,13 @@ describe("a fall whose plain numbers would mislead", () => {
   });
 
   it("a short rise says what the site usually had; a small or a long one is said plain", async () => {
-    expect((await first(series([150, 24], [14, 141]))).line).toBe(`own.test: 0 Google views a day since 14 Jun; it was about 24 a day before a short rise. ${tail}`);
+    expect((await first(series([150, 30], [14, 200]))).line).toBe(`own.test: 0 Google views a day since 14 Jun; it was about 30 a day before a short rise. ${tail}`);
     expect((await first(series([150, 100], [14, 130]))).line).toContain("down from 130 Google views a day to 0 (fall seen");
-    expect((await first(series([150, 24], [30, 141]))).line).toContain("down from 141 Google views a day to 0 (fall seen");
+    expect((await first(series([150, 30], [30, 200]))).line).toContain("down from 200 Google views a day to 0 (fall seen");
   });
 
   it("new is under six weeks and thin under three of days with views, to the day", () => {
-    const shape = (x: Record<string, number>, stopped: number) => fallShape(x, { opened: at(stopped + 4), from: 100, level: "red" })?.kind ?? null;
+    const shape = (x: Record<string, number>, stopped: number) => fallShape(x, { since: at(stopped + 4), from: 100, level: "red" })?.kind ?? null;
     expect(shape(series([100, 0], [41, 100]), 141)).toBe("new");
     expect(shape(series([100, 0], [42, 100]), 142)).toBeNull();
     expect(shape(series([1, 100], [80, 0], [19, 100]), 100)).toBe("thin");
@@ -348,11 +348,26 @@ describe("a fall whose plain numbers would mislead", () => {
   });
 
   it("a fall on a later day is worded the same way, a week on included", async () => {
-    const e = { from: 141, to: 3, shape: { kind: "new", days: 9, start: "2026-11-12" } };
+    const e = { from: 200, to: 4, shape: { kind: "new", days: 7, start: "2026-10-05" } };
     const out = await go(run({ "own.test": item() }, [fall("own.test", e)]), null, hands());
-    expect(out.lines[0]).toContain("own.test: new site: Google showed it for 9 days, then from 12 Nov about 3 a day. Cause not known yet.");
+    expect(out.lines[0]).toContain("own.test: new site, Google showed it for 7 days, then from 5 Oct about 4 a day. Cause not known yet.");
     const week = await go(run({ "own.test": item() }, [fall("own.test", { ...e, type: "still_down", pause: false })]), null, hands());
-    expect(week.lines[0]).toContain("own.test: still down a week on, new site: Google showed it for 9 days");
+    expect(week.lines[0]).toContain("own.test: still down a week on, new site, Google showed it for 7 days");
+  });
+
+  it("a fall in two steps is dated from the step that lost the views, on the first run", async () => {
+    // Half the views from day 175 (yellow), all of them from day 180 (30 Jun, red).
+    const { line } = await first(series([150, 0], [25, 100], [5, 50]));
+    expect(line).toBe(`own.test: new site, Google showed it for 30 days, then stopped on 30 Jun. ${tail}`);
+  });
+
+  it("a fall in two steps is dated the same on a later day, when the second step lands", async () => {
+    const x = series([150, 0], [25, 100], [5, 50]);
+    const early = advance(null, { "own.test": series([150, 0], [25, 100], [5, 50]), steady: series([182, 50]) }, at(182));
+    expect(early.state.sites["own.test"].item).toMatchObject({ level: "yellow", since: at(179) });
+    const later = advance(early.state, { "own.test": x, steady }, at(200));
+    const out = await go(later, early.state, hands(), at(200));
+    expect(out.lines.find((l: string) => l.startsWith("own.test"))).toContain("own.test: new site, Google showed it for 30 days, then stopped on 30 Jun. Cause not known yet.");
   });
 
   it("a stronger rule joining a fall keeps the mark that it began before the records", () => {

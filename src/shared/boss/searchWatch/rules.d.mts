@@ -3,7 +3,7 @@ export type Series = Record<string, number>;
 export type Judged = { read: boolean; last?: string; M?: number; avg7?: number; median7?: number; rules?: Partial<Record<Rule, { from: number; to: number }>> };
 export type Item = { opened: string; since: string; level: "red" | "yellow"; rule: Rule; from: number; told: boolean; edge?: string };
 export type SiteState = { item: Item | null; fired: Partial<Record<Rule, { date: string; from: number }>> };
-export type Event = { type: "alarm" | "raised" | "still_down" | "recovered" | "outage"; level?: "red" | "yellow"; rule?: Rule; from?: number; to?: number; opened?: string; say?: boolean; pause?: boolean; site?: string; day?: string; red?: number; of?: number; edge?: string };
+export type Event = { type: "alarm" | "raised" | "still_down" | "recovered" | "outage"; level?: "red" | "yellow"; rule?: Rule; from?: number; to?: number; opened?: string; since?: string; say?: boolean; pause?: boolean; site?: string; day?: string; red?: number; of?: number; edge?: string };
 export const THRESHOLDS: Readonly<Record<string, any>>;
 export const RULES: readonly Rule[];
 export const MANUAL_ACTIONS_SCREEN: string;
