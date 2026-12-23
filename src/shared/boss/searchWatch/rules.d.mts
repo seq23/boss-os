@@ -1,0 +1,18 @@
+export type Rule = "RED" | "YELLOW_A" | "YELLOW_B" | "SLOW";
+export type Series = Record<string, number>;
+export type Judged = { read: boolean; last?: string; M?: number; avg7?: number; median7?: number; rules?: Partial<Record<Rule, { from: number; to: number }>> };
+export type Item = { opened: string; since: string; level: "red" | "yellow"; rule: Rule; from: number; told: boolean };
+export type SiteState = { item: Item | null; fired: Partial<Record<Rule, { date: string; from: number }>> };
+export type Event = { type: "alarm" | "raised" | "still_down" | "recovered" | "outage"; level?: "red" | "yellow"; rule?: Rule; from?: number; to?: number; opened?: string; say?: boolean; pause?: boolean; site?: string; day?: string; red?: number; of?: number };
+export const THRESHOLDS: Readonly<Record<string, any>>;
+export const RULES: readonly Rule[];
+export const MANUAL_ACTIONS_SCREEN: string;
+export function addDays(day: string, n: number): string;
+export function daysBetween(a: string, b: string): number;
+export function median(values: number[]): number;
+export function fill(byDate: Series, from: string, to: string): number[];
+export function judge(byDate: Series | null | undefined, today: string, t?: typeof THRESHOLDS): Judged;
+export function pageTrend(pages: { now: number; before: number } | null | undefined, t?: typeof THRESHOLDS): { read: boolean; trend: "leaving" | "surge" | null; now?: number; before?: number };
+export function step(state: SiteState | undefined, j: Judged, today: string, t?: typeof THRESHOLDS): { state: SiteState; events: Event[] };
+export function stepAll(states: Record<string, SiteState>, series: Record<string, Series | null>, today: string, t?: typeof THRESHOLDS): { states: Record<string, SiteState>; judged: Record<string, Judged>; events: Event[]; notRead: string[]; outage?: { red: number; of: number } };
+export function replay(series: Record<string, Series | null>, from: string, to: string, t?: typeof THRESHOLDS): Event[];

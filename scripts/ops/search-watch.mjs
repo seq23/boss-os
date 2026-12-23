@@ -6,7 +6,8 @@
  * `--all` also prints the yellows that are only recorded.
  */
 import { addDays, replay, THRESHOLDS } from "../../src/shared/boss/searchWatch/rules.mjs";
-import { dailyViews, gscToken, listSites, siteName } from "../../src/shared/boss/searchWatch/gsc.mjs";
+import { siteInfo } from "../../src/shared/boss/searchWatch/sites.mjs";
+import { dailyViews, gscToken, listSites, pacificDay, siteName } from "../../src/shared/boss/searchWatch/gsc.mjs";
 
 const args = process.argv.slice(2);
 const opt = (k, d) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
@@ -18,7 +19,7 @@ if (!auth.ok) stop("GSC_NOT_READ", auth.why);
 const list = await listSites(auth.token);
 if (!list.ok) stop("GSC_NOT_READ", list.why);
 
-const today = opt("--today", new Date().toISOString().slice(0, 10));
+const today = opt("--today", pacificDay());
 const days = Number(opt("--days", "119"));
 const series = {};
 for (const url of list.sites) {
@@ -36,5 +37,8 @@ for (const e of shown) {
     : `${e.day} ${e.say ? "SAID " : "kept "} ${e.type.padEnd(10)} ${e.level.padEnd(6)} ${String(e.rule ?? "").padEnd(8)} ${e.site}  ${Math.round(e.from)} -> ${Math.round(e.to)} a day`);
 }
 const count = (f) => events.filter(f).length;
+const said = (type) => count((e) => e.say && type.includes(e.type));
 console.log(`OUTPUT ${list.sites.length - unread.length} properties_read · not read: ${unread.length}`);
-console.log(`said: ${count((e) => e.say)} · of them red: ${count((e) => e.say && e.level === "red")} · recorded only: ${count((e) => !e.say)} · lag ${THRESHOLDS.lagDays} days`);
+console.log(`said: ${count((e) => e.say)} (falls ${said(["alarm", "raised", "still_down"])}, recoveries ${said(["recovered"])}) · recorded only: ${count((e) => !e.say)} · lag ${THRESHOLDS.lagDays} days`);
+const hers = events.filter((e) => e.say && siteInfo(e.site).tell);
+console.log(`to her, client and dropped sites left out: ${hers.length} in ${days} days`);

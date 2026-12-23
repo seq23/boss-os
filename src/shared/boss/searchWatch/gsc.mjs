@@ -61,4 +61,13 @@ export async function dailyViews(token, siteUrl, startDate, endDate, opts) {
   return r.ok ? { ok: true, byDate: Object.fromEntries(r.rows.map((x) => [x.keys[0], x.impressions])) } : r;
 }
 
+/** Today in Search Console's own zone, so a day is never judged before Google has closed it. */
+export const pacificDay = (date = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(date);
+
+/** How many distinct pages had a view between two days, up to 25,000. */
+export async function pagesWithViews(token, siteUrl, startDate, endDate, opts) {
+  const r = await query(token, siteUrl, { startDate, endDate, dimensions: ["page"], dataState: "all", rowLimit: 25_000 }, opts);
+  return r.ok ? { ok: true, count: r.rows.length } : r;
+}
+
 export const siteName = (siteUrl) => siteUrl.replace("sc-domain:", "").replace(/^https?:\/\//, "").replace(/\/$/, "");

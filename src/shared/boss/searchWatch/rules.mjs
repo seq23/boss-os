@@ -5,8 +5,12 @@
  * Pure. Views are Search Console impressions by day, `dataState: "all"`, a missing day is 0, and
  * only days up to LAG_DAYS ago are judged. RED, YELLOW_A and YELLOW_B were fitted by replaying 119
  * days of 37 properties, and chosen on the same weeks they were tested on: REVIEW THEM AFTER 60 DAYS
- * (20 Feb 2027). SLOW (28 days against the best 28) was added from the brief and was not fitted.
- * Only RED pauses publishing; a yellow reaches her only if the site is still down a week later.
+ * (20 Feb 2027). SLOW (28 days against the best 28) and the page counts are from the brief and were
+ * not fitted.
+ *
+ * Who hears what: RED the same day, and it alone pauses publishing. YELLOW_A only if the site is still
+ * down a week later. YELLOW_B (week against week) and SLOW never by themselves: they are kept for the
+ * record and the cause check. One message a fall, and one when a fall she heard about ends.
  */
 export const THRESHOLDS = Object.freeze({
   lagDays: 2,
@@ -19,7 +23,12 @@ export const THRESHOLDS = Object.freeze({
   stillDownDays: 7,            // a yellow is said only if still down this long after
   slowReturnDays: 14,          // after recovery: publishing comes back slow this long, then as before
   outage: { share: 0.5, minRed: 3 },       // this many sites red on one day is Google or the data
+  pages: { window: 14, minBefore: 20, left: 0.5, surgeMore: 150, surgeTimes: 2 }, // distinct pages with a view
 });
+
+/** Strongest first. Only the ones in `SPEAKS` may ever reach her. */
+export const RULES = Object.freeze(["RED", "YELLOW_A", "YELLOW_B", "SLOW"]);
+const SPEAKS = Object.freeze(["RED", "YELLOW_A"]);
 
 export const MANUAL_ACTIONS_SCREEN = "Search Console > Security & Manual Actions > Manual actions";
 
@@ -71,10 +80,24 @@ export function judge(byDate, today, t = THRESHOLDS) {
 }
 
 /**
+ * Distinct pages that had a view, the last window against the one before. "leaving": Google is
+ * showing far fewer pages (leaving the index, as far as views can tell). "surge": hundreds of new
+ * pages at once, what the worst fall looked like a week before it. Not read is not a finding.
+ */
+export function pageTrend(pages, t = THRESHOLDS) {
+  if (!pages) return { read: false, trend: null };
+  const { now, before } = pages;
+  const p = t.pages;
+  const trend = before >= p.minBefore && now <= p.left * before ? "leaving"
+    : now - before >= p.surgeMore && now >= p.surgeTimes * before ? "surge" : null;
+  return { read: true, trend, now, before };
+}
+
+/**
  * One site's memory, moved on by one day. `state` is `{ item, fired }` or undefined; returns the new
- * state and what happened. `item` is the open fall (yellow then red is the same item, raised).
- *   alarm      a fall opened (level red|yellow)        raised      a yellow fall turned red
- *   still_down a yellow still down a week later        recovered   the site is back
+ * state and what happened. `item` is the open fall: a stronger rule on it raises the same item.
+ *   alarm      a fall opened                      raised      a stronger rule joined it
+ *   still_down YELLOW_A still down a week later   recovered   the site is back
  * `say` marks the events that reach her; `pause` marks the ones that stop publishing.
  */
 export function step(state, j, today, t = THRESHOLDS) {
@@ -89,27 +112,24 @@ export function step(state, j, today, t = THRESHOLDS) {
     return age >= t.rearm.minDays && (j.avg7 >= t.rearm.backShare * f.from || age >= t.rearm.anyway);
   };
   // Recovery first, on the MEDIAN day: three good days inside a dead week are not a recovery.
-  if (item && daysBetween(item.opened, today) >= t.rearm.minDays && !j.rules.RED && j.median7 >= t.rearm.backShare * item.from) {
-    events.push({ type: "recovered", level: item.level, from: item.from, to: j.median7, opened: item.opened, say: item.told });
+  if (item && daysBetween(item.since, today) >= t.rearm.minDays && !j.rules.RED && j.median7 >= t.rearm.backShare * item.from) {
+    events.push({ type: "recovered", level: item.level, rule: item.rule, from: item.from, to: j.median7, opened: item.opened, say: item.told, pause: false });
     item = null;
   }
-  const now = Object.keys(j.rules).filter(armed);
+  const now = RULES.filter((rule) => j.rules[rule] && armed(rule));
   for (const rule of now) fired[rule] = { date: today, from: j.rules[rule].from };
-  if (now.length) {
-    const rule = now.includes("RED") ? "RED" : now[0];
+  const rule = now[0]; // RULES is strongest first
+  if (rule && (!item || RULES.indexOf(rule) < RULES.indexOf(item.rule))) {
+    const type = item ? "raised" : "alarm";
     const level = rule === "RED" ? "red" : "yellow";
     const { from, to } = j.rules[rule];
-    if (!item) {
-      item = { opened: today, level, rule, from, told: level === "red" };
-      events.push({ type: "alarm", level, rule, from, to, opened: today, say: level === "red", pause: level === "red" });
-    } else if (level === "red" && item.level !== "red") {
-      item = { ...item, level, rule, told: true };
-      events.push({ type: "raised", level, rule, from: item.from, to, opened: item.opened, say: true, pause: true });
-    }
+    const say = rule === "RED" && !item?.told;
+    item = { opened: item?.opened ?? today, since: today, level, rule, from: item ? Math.max(item.from, from) : from, told: Boolean(item?.told) || say };
+    events.push({ type, level, rule, from: item.from, to, opened: item.opened, say, pause: rule === "RED" });
   }
-  if (item && !item.told && daysBetween(item.opened, today) >= t.stillDownDays && j.avg7 < t.rearm.backShare * item.from) {
+  if (item && !item.told && SPEAKS.includes(item.rule) && daysBetween(item.since, today) >= t.stillDownDays && j.avg7 < t.rearm.backShare * item.from) {
     item = { ...item, told: true };
-    events.push({ type: "still_down", level: item.level, rule: item.rule, from: item.from, to: j.avg7, opened: item.opened, say: true });
+    events.push({ type: "still_down", level: item.level, rule: item.rule, from: item.from, to: j.avg7, opened: item.opened, say: true, pause: false });
   }
   return { state: { item, fired }, events };
 }
