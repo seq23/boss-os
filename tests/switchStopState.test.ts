@@ -21,7 +21,7 @@ const placeReads = (at = AFTER) => ["github", "buffer", "pins", "mac"].map((k) =
 
 function judge(over: {
   rows?: any[]; items?: any[]; reads?: (readonly [string, { v: any; at: number }])[]; command?: "noelle" | "everything"; now?: number;
-  unlisted?: any[]; places?: any[]; placeReads?: (readonly [string, { v: any; at: number }])[]; operatingStopped?: boolean; keepsSearch?: boolean; hands?: any[]; running?: string[] | null;
+  unlisted?: any[]; unlistedComplete?: boolean; places?: any[]; placeReads?: (readonly [string, { v: any; at: number }])[]; operatingStopped?: boolean; keepsSearch?: boolean; hands?: any[]; running?: string[] | null;
 } = {}) {
   const running = over.running === undefined ? [] : over.running;
   return stopState({
@@ -31,7 +31,7 @@ function judge(over: {
     keepsSearch: over.keepsSearch ?? true,
     operatingStopped: over.operatingStopped ?? false,
     manifest: { rows: over.rows ?? [row(id)] },
-    view: { items: over.items ?? [item(id, "off", AFTER)], places: over.places ?? places(), unlisted: over.unlisted ?? [] } as any,
+    view: { items: over.items ?? [item(id, "off", AFTER)], places: over.places ?? places(), unlisted: over.unlisted ?? [], unlisted_complete: over.unlistedComplete ?? true } as any,
     reads: new Map([...(over.placeReads ?? placeReads()), ...(running ? [["run:site", { v: { files: running }, at: AFTER }] as const] : []), ...(over.reads ?? [])]),
     hands: over.hands ?? [],
   });
@@ -89,6 +89,11 @@ describe("did it stop", () => {
     expect(judge({ unlisted: [{ ...u, state: "off" }] }).stopped).toBe(true);
   });
 
+  it("never says Stopped while a GitHub job file has not been opened", () => {
+    const a = judge({ unlistedComplete: false });
+    expect([state(a, "unlisted:pending"), a.stopped]).toEqual(["not_checked", false]);
+  });
+
   it("covers a job nobody placed rather than dropping it", () => {
     const a = judge({ rows: [row("brand-new-sender")], items: [item("brand-new-sender", "on", AFTER)] });
     expect(state(a, "brand-new-sender")).toBe("still_on");
@@ -111,7 +116,7 @@ describe("did it stop", () => {
 
   it("never says Stopped while a sender only a person can stop is covered", () => {
     const a = judge({ hands: undefined });
-    const real = stopState({ command: "noelle", askedAt: ASKED, now: NOW, operatingStopped: false, manifest: { rows: [] }, view: { items: [], places: places(), unlisted: [] } as any, reads: new Map(placeReads()) });
+    const real = stopState({ command: "noelle", askedAt: ASKED, now: NOW, operatingStopped: false, manifest: { rows: [] }, view: { items: [], places: places(), unlisted: [], unlisted_complete: true } as any, reads: new Map(placeReads()) });
     expect([a.stopped, real.stopped, state(real, "manual:pumpgtm")]).toEqual([true, false, "not_checked"]);
   });
 

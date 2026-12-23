@@ -76,6 +76,8 @@ export function stopState({ command, askedAt, keepsSearch = true, view, reads, m
     if (place.ok && since(read?.at)) continue;
     add(`place:${PLACE_KEYS[place.label]}`, place.label, pending, place.ok ? "Not read since you asked." : place.error);
   }
+  // A job file not opened yet may hold a timer: until every one is, the list of senders is not whole.
+  if (!view.unlisted_complete) add("unlisted:pending", "GitHub jobs not on the list", pending, "Not every GitHub job file has been opened yet.");
   for (const u of view.unlisted) {
     if (u.state === "off") continue;
     add(u.id, `${u.repo}: ${u.name}`, "not_checked", "A timed job that is not on the switch list.");
