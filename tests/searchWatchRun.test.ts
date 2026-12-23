@@ -26,7 +26,7 @@ describe("one day of the watch", () => {
   });
 
   it("a second run the same day says nothing and changes nothing", () => {
-    const s = { x: series([30, 100]), steady };
+    const s = { x: series([30, 100]), refused: null, steady };
     const one = advance(running(32), s, at(34));
     expect(kinds(one)).toEqual([["alarm", "x", false], ["raised", "x", true]]);
     const two = advance(one.state, s, at(34));
