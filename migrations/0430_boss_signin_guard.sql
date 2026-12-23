@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS boss_signin_guard (
 
 INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VALUES
   ('boss_signin_guard', 'auth', 'LOCAL_ONLY', 'LOCAL_ONLY',
-   'Sign-in counts: a one-way hash of a network and how many times it tried. Never copied to a backup and never sent to a model.')
+   'Sign-in counts: a one-way hash of a network and how many times it tried. Left out of cloud snapshots and never sent to a model.')
 ON CONFLICT(entity) DO NOTHING;
 
 INSERT OR IGNORE INTO schema_version (migration) VALUES ('0430_boss_signin_guard');
