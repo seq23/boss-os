@@ -214,14 +214,14 @@ describe("the other lines", () => {
       { type: "outage", say: true, red: 7, of: 37 },
       { type: "unread", site: "own.test", say: true },
       { type: "unread", site: "client.test", say: true },
-      { type: "surge", site: "own.test", now: 400, before: 90, say: true },
-      { type: "surge", site: "client.test", now: 400, before: 90, say: true },
+      { type: "surge", site: "own.test", from: 65, to: 1568, listed: 195, say: true },
+      { type: "surge", site: "client.test", from: 65, to: 1568, listed: 195, say: true },
     ];
     const out = await go(run({}, events), null, hands());
     expect(out.lines).toHaveLength(3);
     expect(out.lines[0]).toContain("7 of 37 sites dropped together");
     expect(out.lines[1]).toContain("That is not zero: not read.");
-    expect(out.lines[2]).toContain("400 pages seen by Google in two weeks, up from 90");
+    expect(out.lines[2]).toContain("from 65 to 1568 Google views a day in four weeks, with 195 pages listed");
     expect(out.lines.join(" ")).not.toContain("client.test");
   });
   it("a second run the same day keeps the morning's lines", async () => {

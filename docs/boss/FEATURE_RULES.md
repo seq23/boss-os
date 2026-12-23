@@ -416,6 +416,8 @@ auotmatically find out and fix"; "yes build alarm". The weekly check compared cl
   same day and pauses publishing. A smaller one is told only if the site is still down a week later. Week-on-week and
   slow falls, and pages leaving Google, are recorded only. One message a fall, one when it ends. The thresholds were
   chosen on the same 17 weeks they were replayed on: **review them on 20 Feb 2027**.
+- **Rising very fast** is a quiet warning, never a pause: a week of 100 views a day or more, at least four times the
+  week four weeks before, on a site whose largest sitemap lists 150 pages or more. At most once in four weeks.
 - **It changes three things and no page.** (a) It sets a falling site's own `search-loop.config.json` to `off`, with the
   reason, the date and the way back written beside it; views back gives `slow`, 14 days later the old mode. A mode set
   by hand is never changed. (b) A technical cause on her own site with a repo opens one repair card in the repo repair

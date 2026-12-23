@@ -178,7 +178,7 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     } else if (e.type === "unread" && info(e.site).tell) {
       lines.push(`${e.site}: Google views have not been read for ${UNREAD_SAID} days. That is not zero: not read.`);
     } else if (e.type === "surge" && info(e.site).tell) {
-      lines.push(`${e.site}: rising very fast, ${e.now} pages seen by Google in two weeks, up from ${e.before}. Worth a look at what is being published.`);
+      lines.push(`${e.site}: rising very fast, from ${Math.round(e.from)} to ${Math.round(e.to)} Google views a day in four weeks, with ${e.listed} pages listed. Worth a look at what is being published.`);
     }
   }
 

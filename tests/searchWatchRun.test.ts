@@ -78,13 +78,21 @@ describe("one day of the watch", () => {
     expect(advance(one.state, s, at(35)).events).toEqual([]);
   });
 
-  it("hundreds of new pages at once is one quiet warning, not one a day", () => {
-    const s = { x: series([200, 100]) };
-    const pages = { x: { now: 500, before: 100 } };
-    const one = advance(running(40), s, at(41), { pages });
+  it("views shooting up on hundreds of pages is one quiet warning, not one a day", () => {
+    const x = series([30, 20], [100, 600]);
+    const listed = { x: 195 };
+    const one = advance(running(40), { x }, at(41), { listed });
     expect(kinds(one)).toEqual([["surge", "x", true]]);
+    expect(advance(one.state, { x }, at(42), { listed }).events).toEqual([]);
+    expect(advance(running(40), { x }, at(41), { listed: { x: 90 } }).events).toEqual([]);
+    expect(advance(running(40), { x }, at(41), { listed: { x: null } }).events).toEqual([]);
+  });
+
+  it("far fewer pages showing is recorded once and never reaches her", () => {
+    const s = { x: series([200, 100]) };
+    const pages = { x: { now: 17, before: 124 } };
+    const one = advance(running(40), s, at(41), { pages });
+    expect(kinds(one)).toEqual([["pages_leaving", "x", false]]);
     expect(advance(one.state, s, at(42), { pages }).events).toEqual([]);
-    expect(kinds(advance(one.state, s, at(69), { pages }))).toEqual([["surge", "x", true]]);
-    expect(advance(running(40), s, at(41), { pages: { x: null } }).events).toEqual([]);
   });
 });

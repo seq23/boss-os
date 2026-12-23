@@ -23,7 +23,8 @@ export const THRESHOLDS = Object.freeze({
   stillDownDays: 7,            // a yellow is said only if still down this long after
   slowReturnDays: 14,          // after recovery: publishing comes back slow this long, then as before
   outage: { share: 0.5, minRed: 3 },       // this many sites red on one day is Google or the data
-  pages: { window: 14, minBefore: 20, left: 0.5, surgeMore: 150, surgeTimes: 2 }, // distinct pages with a view
+  pages: { window: 14, minBefore: 20, left: 0.5 },          // distinct pages with a view
+  surge: { times: 4, daysBack: 28, minViews: 100, minListed: 150 }, // a week against four weeks before
 });
 
 /** Strongest first. Only the ones in `SPEAKS` may ever reach her. */
@@ -81,16 +82,31 @@ export function judge(byDate, today, t = THRESHOLDS) {
 
 /**
  * Distinct pages that had a view, the last window against the one before. "leaving": Google is
- * showing far fewer pages (leaving the index, as far as views can tell). "surge": hundreds of new
- * pages at once, what the worst fall looked like a week before it. Not read is not a finding.
+ * showing far fewer pages (leaving the index, as far as views can tell). Not read is not a finding.
  */
 export function pageTrend(pages, t = THRESHOLDS) {
   if (!pages) return { read: false, trend: null };
   const { now, before } = pages;
-  const p = t.pages;
-  const trend = before >= p.minBefore && now <= p.left * before ? "leaving"
-    : now - before >= p.surgeMore && now >= p.surgeTimes * before ? "surge" : null;
+  const trend = before >= t.pages.minBefore && now <= t.pages.left * before ? "leaving" : null;
   return { read: true, trend, now, before };
+}
+
+/**
+ * Views rising very fast: the week to `last` against the same week four weeks earlier. The other
+ * half of the warning is how many pages Google lists for the site, which the caller reads.
+ */
+export function risingFast(byDate, last, t = THRESHOLDS) {
+  if (!byDate) return null;
+  const week = (end) => avg(fill(byDate, addDays(end, -6), end));
+  const to = week(last);
+  const from = week(addDays(last, -t.surge.daysBack));
+  return to >= t.surge.minViews && to >= t.surge.times * Math.max(from, 1) ? { from, to } : null;
+}
+
+/** Pages Google lists for a site: its largest sitemap. A failed read is null, never nought. */
+export function listedPages(reply) {
+  if (!reply?.ok) return null;
+  return Math.max(0, ...reply.sitemaps.map((m) => sum((m.contents ?? []).map((c) => Number(c.submitted) || 0))));
 }
 
 /**

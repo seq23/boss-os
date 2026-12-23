@@ -10,13 +10,13 @@
  *   about falls already over, and reports each fall still open once ("standing").
  * - Google's data running late stops the clock at the last day it has.
  */
-import { addDays, daysBetween, pageTrend, stepAll, THRESHOLDS } from "./rules.mjs";
+import { addDays, daysBetween, pageTrend, risingFast, stepAll, THRESHOLDS } from "./rules.mjs";
 
 export const UNREAD_SAID = 3;
 export const SURGE_QUIET_DAYS = 28;
 export const HISTORY_DAYS = 119;
 
-export const emptyState = () => ({ version: 1, lastDay: null, sites: {}, seen: {}, unread: {}, surge: {}, outageSaid: null });
+export const emptyState = () => ({ version: 1, lastDay: null, sites: {}, seen: {}, unread: {}, surge: {}, leaving: {}, outageSaid: null });
 
 /** What the reader answered, with "had views, now none" and "no longer listed" turned into not read. */
 export function readable(state, series) {
@@ -28,8 +28,8 @@ export function readable(state, series) {
   return out;
 }
 
-export function advance(prior, rawSeries, today, { pages = {}, t = THRESHOLDS } = {}) {
-  const state = structuredClone(prior ?? emptyState());
+export function advance(prior, rawSeries, today, { pages = {}, listed = {}, t = THRESHOLDS } = {}) {
+  const state = { ...emptyState(), ...structuredClone(prior ?? {}) };
   const series = readable(state, rawSeries);
   const notRead = Object.keys(series).filter((s) => !series[s]).sort();
   const newest = Object.values(series).flatMap((d) => (d ? Object.keys(d) : [])).sort().at(-1) ?? null;
@@ -79,10 +79,16 @@ export function advance(prior, rawSeries, today, { pages = {}, t = THRESHOLDS } 
     if (!byDate) continue;
     delete state.unread[site];
     if (Object.keys(byDate).length) state.seen[site] = true;
-    const trend = pageTrend(pages[site], t);
-    if (trend.trend === "surge" && (!state.surge[site] || daysBetween(state.surge[site], upTo) >= SURGE_QUIET_DAYS)) {
+    const due = (kind) => !state[kind][site] || daysBetween(state[kind][site], upTo) >= SURGE_QUIET_DAYS;
+    const rise = risingFast(byDate, addDays(upTo, -t.lagDays), t);
+    if (rise && listed[site] >= t.surge.minListed && due("surge")) {
       state.surge[site] = upTo;
-      events.push({ day: upTo, type: "surge", site, now: trend.now, before: trend.before, say: true, pause: false });
+      events.push({ day: upTo, type: "surge", site, ...rise, listed: listed[site], say: true, pause: false });
+    }
+    const trend = pageTrend(pages[site], t);
+    if (trend.trend === "leaving" && due("leaving")) {
+      state.leaving[site] = upTo;
+      events.push({ day: upTo, type: "pages_leaving", site, from: trend.before, to: trend.now, say: false, pause: false });
     }
   }
 

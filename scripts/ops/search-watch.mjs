@@ -14,10 +14,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { addDays, replay, THRESHOLDS } from "../../src/shared/boss/searchWatch/rules.mjs";
+import { addDays, listedPages, replay, risingFast, THRESHOLDS } from "../../src/shared/boss/searchWatch/rules.mjs";
 import { advance } from "../../src/shared/boss/searchWatch/run.mjs";
 import { publicName, siteInfo } from "../../src/shared/boss/searchWatch/sites.mjs";
-import { dailyViews, gscToken, listSites, pacificDay, pagesWithViews, siteName, submitSitemap } from "../../src/shared/boss/searchWatch/gsc.mjs";
+import { dailyViews, gscToken, listSitemaps, listSites, pacificDay, pagesWithViews, siteName, submitSitemap } from "../../src/shared/boss/searchWatch/gsc.mjs";
 import { classify } from "../../src/shared/boss/searchWatch/cause.mjs";
 import { gather, github } from "../../src/shared/boss/searchWatch/gather.mjs";
 import { applyHold, CONFIG } from "../../src/shared/boss/searchWatch/hold.mjs";
@@ -91,7 +91,13 @@ for (const [site, url] of Object.entries(urls)) {
   pages[site] = now.ok && before.ok ? { now: now.count, before: before.count } : null;
 }
 
-const run = advance(prior, series, today, { pages });
+// Only a site whose views are shooting up is asked how many pages it lists.
+const listed = {};
+for (const [site, url] of Object.entries(urls)) {
+  if (risingFast(series[site], end)) listed[site] = listedPages(await listSitemaps(auth.token, url));
+}
+
+const run = advance(prior, series, today, { pages, listed });
 for (const e of run.events) {
   const who = e.site ? publicName(e.site) : `${e.red} of ${e.of} sites red`;
   console.log(`${e.day} ${e.say ? "SAY  " : "noted"} ${e.type}${e.rule ? ` ${e.rule}` : ""} ${who}${e.from ? ` ${Math.round(e.from)} -> ${Math.round(e.to ?? 0)}` : ""}${e.pause ? " [pause]" : ""}`);

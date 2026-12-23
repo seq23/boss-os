@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import falls from "./fixtures/searchWatch/falls.json";
-import { addDays, judge, pageTrend, replay, step, stepAll } from "../src/shared/boss/searchWatch/rules.mjs";
+import { addDays, judge, listedPages, pageTrend, replay, risingFast, step, stepAll } from "../src/shared/boss/searchWatch/rules.mjs";
 import type { Event, Series } from "../src/shared/boss/searchWatch/rules.mjs";
 import { publicName, siteInfo } from "../src/shared/boss/searchWatch/sites.mjs";
 
@@ -100,9 +100,8 @@ describe("who hears what, and only once", () => {
 });
 
 describe("pages showing in search", () => {
-  it("far fewer pages is leaving; hundreds of new ones is a surge; a young site is neither", () => {
+  it("far fewer pages is leaving; a young site and a steady one are not", () => {
     expect(pageTrend({ now: 17, before: 124 }).trend).toBe("leaving");
-    expect(pageTrend({ now: 900, before: 100 }).trend).toBe("surge");
     expect(pageTrend({ now: 2, before: 10 }).trend).toBeNull();
     expect(pageTrend({ now: 260, before: 200 }).trend).toBeNull();
     expect(pageTrend(null)).toEqual({ read: false, trend: null });
@@ -120,5 +119,22 @@ describe("whose site it is", () => {
     expect(siteInfo("virtualagency-os.com").act).toBe(false);
     expect(siteInfo("spryexecutiveos.com")).toMatchObject({ tell: false, act: false });
     expect(siteInfo("nobody.example")).toMatchObject({ kind: "unlisted", tell: false, act: false });
+  });
+});
+
+describe("rising very fast", () => {
+  const byDate = (days: Array<[string, number]>) => Object.fromEntries(days.flatMap(([from, v]) => [0, 1, 2, 3, 4, 5, 6].map((i) => [addDays(from, i), v])));
+  it("is a week of 100 a day or more, four times the week four weeks earlier", () => {
+    const last = "2026-12-19";
+    expect(risingFast(byDate([["2026-11-15", 65], ["2026-12-13", 1568]]), last)).toEqual({ from: 65, to: 1568 });
+    expect(risingFast(byDate([["2026-11-15", 100], ["2026-12-13", 399]]), last)).toBeNull();
+    expect(risingFast(byDate([["2026-11-15", 2], ["2026-12-13", 99]]), last)).toBeNull();
+    expect(risingFast(null, last)).toBeNull();
+  });
+
+  it("counts the pages in the largest sitemap, and a failed read is not nought", () => {
+    const sm = (...n: number[]) => ({ ok: true, sitemaps: n.map((s) => ({ contents: [{ submitted: String(s) }] })) });
+    expect(listedPages(sm(35, 195, 92))).toBe(195);
+    expect(listedPages({ ok: false })).toBeNull();
   });
 });
