@@ -145,18 +145,25 @@ describe("quality sampling", () => {
     expect(q.pages[0].failing).toContain("d2");
     expect(row.status).toBe("fail");
   });
-  it("passes a passage that is already a list, even a nested one", async () => {
-    const list = "<ol><li>Gather papers<ul><li>Photos of the damage</li></ul></li><li>Call the insurer the same day</li></ol>";
-    const { q, row } = await d2Read(list, "Call the insurer the same day");
+  // A tag around the quoted words proves nothing: the reader failed the page, so code may only say
+  // "not checked", never "pass".
+  it.each([
+    ["a nested list", "<ol><li>Gather papers<ul><li>Photos of the damage</li></ul></li><li>Call the insurer the same day</li></ol>", "Call the insurer the same day"],
+    ["a FAQ answer", "<dl><dt>What first?</dt><dd><p>First call the insurer, then send the photos, then wait for the adjuster.</p></dd></dl>", "First call the insurer, then send the photos"],
+    ["a card in a list", "<ul><li><h3>Plans</h3><p>Plan A costs less than B but covers less than C.</p></li></ul>", "Plan A costs less than B"],
+    ["a layout table", "<table><tr><td><p>First call the insurer, then send the photos, then wait for the adjuster.</p></td></tr></table>", "First call the insurer, then send the photos"],
+    ["one sentence of steps above an unrelated list", "<p>First call the insurer, then send the photos, then wait for the adjuster.</p><ul><li>Home</li></ul>", "First call the insurer, then send the photos"],
+  ])("never turns a fail into a pass: %s", async (_shape, body, quote) => {
+    const { q, row } = await d2Read(body, quote);
+    expect(q.pages[0].unproven).toEqual(["d2"]);
     expect(q.pages[0].failing).not.toContain("d2");
-    expect(row.status).toBe("pass");
+    expect(row.status).toBe("not_checked");
   });
-  it("passes the one line that introduces a list, and no other line of prose", async () => {
+  it("leaves only the one line that introduces a list unchecked, and fails any other line of prose", async () => {
     const intro = "Most of the week is preparation before meetings and follow-up after them.";
     const list = "<ul><li>Monday: sets the priorities</li><li>Friday: reviews the week</li></ul>";
-    const { q, row } = await d2Read(`<p><b>${intro}</b></p>${list}`, intro);
-    expect(q.pages[0].failing).not.toContain("d2");
-    expect(row.status).toBe("pass");
+    const { q } = await d2Read(`<p><b>${intro}</b></p>${list}`, intro);
+    expect(q.pages[0].unproven).toEqual(["d2"]);
     expect(quoteVerdict(`<p>${intro}</p><p>Ask the executive what matters.</p>${list}`, intro)).toBe("prose");
     expect(quoteVerdict(`<p>${intro} Then clear the calendar.</p>${list}`, intro)).toBe("prose");
   });

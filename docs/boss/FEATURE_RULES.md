@@ -355,8 +355,9 @@ site. Pinned by `tests/searchReadiness.test.ts`, which reads this section:
    per site against b3, b4, b5, c4, c6, d1-d4 and a template-filler test (`page-quality-sample.mjs`),
    notes only, one red line when most of the sample fails. d2 (steps, tables, lists; 23 Dec 2026)
    fails only on a passage of running prose whose first sentence the reader quotes: code finds the
-   quote outside every list and table; a quote found only inside one is a pass, and a fail with no
-   findable quote is "not checked", never a pass; (c) queues pages 90+ days old with zero
+   quote outside every list and table. A quote found only inside one (or on the one line leading into
+   one), or not found at all, is "not checked": code never turns the reader's fail into a pass, since a
+   FAQ answer, card or layout table can hold prose; (c) queues pages 90+ days old with zero
    impressions in 90 days as fold-into-hub briefs (`consolidation-queue.mjs`, f4), never a deletion.
    Red lines head "The grid repos" section and the checklist page; their briefs are `disposition:
    "weekly"`, worked once in the repair run's first round (`--plan` ONCE lines), never counted as
