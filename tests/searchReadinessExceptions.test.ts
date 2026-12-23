@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
-import { CHECKS, loadChecklist, loadSites, expandCoverage, coverageMet, foldedLanded, fixBriefs } from "../src/shared/boss/searchReadiness/audit.mjs";
+import { CHECKS, loadChecklist, loadSites, expandCoverage, coverageMet, foldedLanded, fixBriefs, readCoverageTarget, sitemapsUnread } from "../src/shared/boss/searchReadiness/audit.mjs";
 // @ts-expect-error — plain .mjs with no types; the functions under test are the ones the runner calls.
 import { passPacket, packetText } from "../scripts/ops/site-audit-lib.mjs";
 
@@ -78,6 +78,52 @@ describe("j9: two folded addresses", () => {
     expect(CHECKS.hyperlocal_coverage({ coverage: { targets: [target(true)] } }).status).toBe("pass");
     expect(CHECKS.hyperlocal_coverage({ coverage: { targets: [target(false)] } }).status).toBe("fail");
     // The audit fills the flag from the live answer; without that line the two would fail for ever.
-    expect(readFileSync("scripts/ops/search-readiness-audit.mjs", "utf8")).toContain("t.foldedLanded = foldedLanded(site, t, live[i], sitemapPaths)");
+    expect(readFileSync("scripts/ops/search-readiness-audit.mjs", "utf8")).toContain("readCoverageTarget(site, t, live[i], sitemapPaths, unreadSitemap)");
+  });
+});
+
+describe("j9: what did not answer is not missing", () => {
+  const site = { domain: "example.com" };
+  const listed = new Set(["/a", "/b"]);
+  const answer = (status: number | null) => ({ status, final: "https://example.com/b", redirected: false, text: "", ...(status === null ? { error: "timed out" } : {}) });
+  const row = (status: number | null, unreadSitemap = false, paths = listed) => {
+    const targets = [
+      readCoverageTarget(site, { kind: "town", path: "/a" }, answer(200), paths, unreadSitemap),
+      readCoverageTarget(site, { kind: "town", path: "/b" }, answer(status), paths, unreadSitemap),
+    ];
+    return CHECKS.hyperlocal_coverage!({ coverage: { targets } } as any);
+  };
+
+  it("a timeout, a server error or a rate limit is not checked; a 404 is missing", () => {
+    for (const status of [null, 500, 503, 429]) expect(row(status)).toMatchObject({ status: "not_checked" });
+    expect(row(404)).toMatchObject({ status: "fail", detail: expect.stringContaining("1 of 2 coverage pages missing") });
+    expect(row(200)).toMatchObject({ status: "pass" });
+  });
+
+  it("a live page is not called missing from a sitemap that did not answer", () => {
+    for (const status of ["timed out", 500]) {
+      const unread = sitemapsUnread(200, { children: [{ status }] });
+      expect(unread).toBe(true);
+      expect(row(200, unread, new Set())).toMatchObject({ status: "not_checked" });
+    }
+    expect(sitemapsUnread(null, { children: [] })).toBe(true);
+    // A 404 sitemap answered: the pages it should list really are not listed.
+    const absent = sitemapsUnread(200, { children: [{ status: 404 }] });
+    expect(absent).toBe(false);
+    expect(row(200, absent, new Set())).toMatchObject({ status: "fail", detail: expect.stringContaining("2 of 2 coverage pages missing") });
+  });
+
+  it("still names the pages that answered 404 beside the ones not read", () => {
+    const targets = [null, 404].map((status, i) => readCoverageTarget(site, { kind: "town", path: `/x${i}`, url: `https://example.com/x${i}` }, answer(status), listed, false));
+    expect(CHECKS.hyperlocal_coverage!({ coverage: { targets } } as any)).toMatchObject({
+      status: "fail", detail: expect.stringMatching(/1 of 2 coverage pages missing.*1 not read/), missing: ["https://example.com/x1"],
+    });
+  });
+});
+
+describe("g3 with nothing read", () => {
+  it("is not checked, never a pass", () => {
+    const pages = [{ url: "https://example.com/", status: 500, html: "" }, { url: "https://example.com/a", status: null, html: null }];
+    expect(CHECKS.link_concentration!({ pages, host: "example.com", portfolio: [], site: {} } as any)).toMatchObject({ status: "not_checked" });
   });
 });

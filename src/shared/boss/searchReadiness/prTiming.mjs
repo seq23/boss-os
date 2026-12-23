@@ -31,9 +31,26 @@ export function timeRun(jobs) {
   return { runMs, waitMs: Math.max(0, Math.max(...ran.map((j) => j.completed)) - first - runMs) };
 }
 
+// GitHub lists runs newest first; 100 is about 25 to 50 pushes.
+const LIMIT = 100;
+
 /**
- * The newest `want` finished pull-request runs of a repo. `gh(args)` answers { status, stdout }.
- * Anything unread leaves both lists null (the row is not_checked), never a shorter list that passes.
+ * Whether a head commit's checks all got to run: nothing still going, and the newest run of each
+ * workflow finished (or had nothing to run). A run cancelled by a newer push never did its work, and
+ * the short run beside it would stand in for the slow one.
+ */
+function ranItsChecks(runs) {
+  if (runs.some((r) => r.status !== "completed")) return false;
+  const newest = new Map();
+  for (const r of runs) if (!newest.has(r.workflowDatabaseId)) newest.set(r.workflowDatabaseId, r.conclusion);
+  return [...newest.values()].every((c) => FINISHED.has(c) || c === "skipped" || c === "neutral");
+}
+
+/**
+ * The newest `want` pull-request pushes of a repo, each timed by its longest run: one push starts
+ * several workflows side by side, and the person waits for the slowest. `gh(args)` answers
+ * { status, stdout }. Anything unread leaves both lists null (the row is not_checked), never a
+ * shorter list that passes.
  */
 export function timePrRuns(gh, repo, want = 5) {
   const json = (args) => {
@@ -42,17 +59,26 @@ export function timePrRuns(gh, repo, want = 5) {
     try { return JSON.parse(r.stdout); } catch { return null; }
   };
   const unread = (why) => ({ prRunMinutes: null, prWaitMinutes: null, prRunWhy: why });
-  const runs = json(["run", "list", "-R", repo, "--event", "pull_request", "--status", "completed", "--limit", "30", "--json", "databaseId,conclusion"]);
+  const runs = json(["run", "list", "-R", repo, "--event", "pull_request", "--limit", String(LIMIT), "--json", "databaseId,conclusion,status,headSha,workflowDatabaseId"]);
   if (!Array.isArray(runs)) return unread("pull-request runs not listed");
+  const heads = new Map();
+  for (const r of runs) heads.set(r.headSha, [...(heads.get(r.headSha) ?? []), r]);
+  // The list came back full, so the oldest push on it may have runs past its end.
+  if (runs.length >= LIMIT) heads.delete(runs.at(-1).headSha);
   const prRunMinutes = [], prWaitMinutes = [];
-  for (const run of runs.filter((r) => FINISHED.has(r.conclusion))) {
+  for (const head of heads.values()) {
     if (prRunMinutes.length === want) break;
-    const answer = json(["api", `repos/${repo}/actions/runs/${run.databaseId}/jobs?per_page=100`]);
-    const timed = Array.isArray(answer?.jobs) && !(answer.total_count > answer.jobs.length) ? timeRun(answer.jobs) : null;
-    if (!timed) return unread(`jobs of run ${run.databaseId} not read`);
-    if (timed.nothing) continue;
-    prRunMinutes.push(timed.runMs / 60_000);
-    prWaitMinutes.push(timed.waitMs / 60_000);
+    if (!ranItsChecks(head)) continue;
+    const times = [];
+    for (const run of head.filter((r) => FINISHED.has(r.conclusion))) {
+      const answer = json(["api", `repos/${repo}/actions/runs/${run.databaseId}/jobs?per_page=100`]);
+      const timed = Array.isArray(answer?.jobs) && !(answer.total_count > answer.jobs.length) ? timeRun(answer.jobs) : null;
+      if (!timed) return unread(`jobs of run ${run.databaseId} not read`);
+      if (!timed.nothing) times.push(timed);
+    }
+    if (!times.length) continue;
+    prRunMinutes.push(Math.max(...times.map((t) => t.runMs)) / 60_000);
+    prWaitMinutes.push(Math.max(...times.map((t) => t.waitMs)) / 60_000);
   }
   return { prRunMinutes, prWaitMinutes, prRunWhy: null };
 }

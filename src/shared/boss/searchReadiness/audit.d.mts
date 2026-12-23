@@ -23,6 +23,9 @@ export function expandCoverage(site: any, repoCities?: any[] | null): { kind: st
 export function coverageProblems(site: any): string[];
 export function coverageMet(target: any): boolean;
 export function foldedLanded(site: any, target: any, res: any, sitemapPaths: Set<string>): boolean;
+export function sitemapsUnread(robotsStatus: number | null, sitemap: any): boolean;
+export function readCoverageTarget(site: any, target: any, res: any, sitemapPaths: Set<string>, unreadSitemap: boolean): any;
+export function coverageGaps(targets: any[]): any[];
 export function attrs(tag: string): Record<string, string>;
 export function tags(html: string, name: string): any[];
 export function metaContent(html: string, key: string): string[];

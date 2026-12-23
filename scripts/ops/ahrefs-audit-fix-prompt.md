@@ -132,7 +132,7 @@ the mail's. A count from an email is not evidence; a 404 your crawl hit is.
 
 ## 1b. The Search Readiness fix queue — fix these too
 
-**Links the owner keeps.** Before you remove, unlink or nofollow any link, read this site's `accepted_links` in `src/shared/boss/searchReadiness/sites.json` (a brief carries them too). The links it names are decided: leave each one as it is, whatever item you are fixing. Only links past its count, or to another domain, are yours to change.
+**Links the owner keeps.** Before you remove, unlink or nofollow any link, read this site's `accepted_links` in `src/shared/boss/searchReadiness/sites.json` (a brief carries them too). The links it names are decided: never remove or unlink one, whatever item you are fixing. A rel="nofollow" on one is allowed; do not strip it. Only links past its count, or to another domain, are yours to remove.
 
 Owner, 25 Oct 2026: her Search Readiness Checklist enforces itself on every grid repo site. Every
 Monday `npm run sites:audit` checks each site and writes one brief per failure to

@@ -144,6 +144,32 @@ export function foldedLanded(site, target, res, sitemapPaths) {
   return bare(at.hostname) === bare(site.domain) && at.pathname === f.to && sitemapPaths.has(f.to.replace(/\/+$/, ""));
 }
 
+/**
+ * No answer to go on: a timeout or dropped connection (no number), a server error, a rate limit.
+ * A 404 is an answer.
+ */
+const unanswered = (status) => typeof status !== "number" || status >= 500 || status === 429;
+
+/** Whether robots.txt or a sitemap went unanswered, so "not in the sitemap" is not known. */
+export const sitemapsUnread = (robotsStatus, sitemap) => unanswered(robotsStatus) || sitemap.children.some((c) => unanswered(c.status));
+
+/** One coverage target against its live answer. `unread` = it could not be told, so never "missing". */
+export function readCoverageTarget(site, target, res, sitemapPaths, unreadSitemap) {
+  const inSitemap = sitemapPaths.has(target.path.replace(/\/+$/, ""));
+  const read = {
+    ...target, inSitemap, foldedLanded: foldedLanded(site, target, res, sitemapPaths),
+    status: res.redirected ? `redirect → ${res.final}` : res.status, error: res.error,
+    html: res.status === 200 ? res.text : null, redirected: res.redirected,
+  };
+  // Only a page that could still be met once the sitemap answers: live itself, or folded into one that is.
+  const couldBeListed = res.status === 200 && (!res.redirected || (site.coverage?.folded ?? []).some((f) => f.path === target.path));
+  read.unread = !coverageMet(read) && (unanswered(res.status) || (unreadSitemap && couldBeListed));
+  return read;
+}
+
+/** The targets known to be missing: not met, and the answer that settles it was read. */
+export const coverageGaps = (targets) => targets.filter((t) => !coverageMet(t) && !t.unread);
+
 /** What is wrong with a site's coverage entry. `[]` = checkable. Pure; the guard test calls it. */
 export function coverageProblems(site) {
   const c = site.coverage;
@@ -760,7 +786,9 @@ export const CHECKS = {
     const bad = [], perUrl = {};
     // Links the owner keeps (sites.json `accepted_links`): one page, one target domain, up to a count.
     const kept = (ctx.site?.accepted_links ?? []).filter((a) => a.item === "g3");
-    for (const p of okPages(ctx)) {
+    const read = okPages(ctx);
+    if (!read.length) return notChecked("no page was read");
+    for (const p of read) {
       const ext = links(p.html, p.url).filter((l) => l.host !== ctx.host.replace(/^www\./, ""));
       if (ext.length < 4) continue;
       const by = {}; for (const l of ext) { by[l.host] = (by[l.host] ?? 0) + 1; perUrl[l.url] = (perUrl[l.url] ?? 0) + 1; }
@@ -785,7 +813,7 @@ export const CHECKS = {
   merge_gate_fast(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
     const d = r.prRunMinutes;
-    if (!d?.length) return notChecked(r.prRunWhy ?? "no completed pull-request runs to time");
+    if (!d?.length) return notChecked(r.prRunWhy ?? "no pull request with finished checks to time");
     const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
     const med = median(d);
     const wait = r.prWaitMinutes?.length ? `; median wait for a free machine ${median(r.prWaitMinutes).toFixed(1)} min, not counted` : "";
@@ -834,9 +862,11 @@ export const CHECKS = {
     const c = ctx.coverage; if (!c) return notChecked("coverage not expanded");
     if (c.error) return notChecked(c.error);
     if (!c.targets.length) return pass("no place-based targets for this site (coverage model not_local)");
-    const missing = c.targets.filter((t) => !coverageMet(t));
+    const missing = coverageGaps(c.targets);
+    const unread = c.targets.filter((t) => t.unread).length;
     const byKind = {}; for (const t of missing) byKind[t.kind] = (byKind[t.kind] ?? 0) + 1;
     const totalByKind = {}; for (const t of c.targets) totalByKind[t.kind] = (totalByKind[t.kind] ?? 0) + 1;
+    const metByKind = {}; for (const t of c.targets.filter(coverageMet)) metByKind[t.kind] = (metByKind[t.kind] ?? 0) + 1;
 
     // A url_pattern that does not match the site's real routing misses EVERY
     // page of its kind, and the plain count reads it as a coverage gap. That
@@ -856,8 +886,8 @@ export const CHECKS = {
       if (totalByKind[k] < 4 || (byKind[k] ?? 0) !== totalByKind[k]) return false;
       const others = Object.keys(totalByKind).filter((o) => o !== k);
       const otherTotal = others.reduce((n, o) => n + totalByKind[o], 0);
-      const otherMissing = others.reduce((n, o) => n + (byKind[o] ?? 0), 0);
-      return otherTotal >= 4 && otherMissing / otherTotal <= 0.1;
+      const otherMet = others.reduce((n, o) => n + (metByKind[o] ?? 0), 0);
+      return otherTotal >= 4 && otherMet / otherTotal >= 0.9;
     });
     if (suspectKinds.length) {
       const k = suspectKinds[0];
@@ -866,7 +896,7 @@ export const CHECKS = {
         {
           missing: missing.map((t) => t.url),
           evidence: [
-            `every ${k} URL expanded from url_patterns.${k} is missing, and ${Object.keys(totalByKind).filter((o) => o !== k).map((o) => `${totalByKind[o] - (byKind[o] ?? 0)} of ${totalByKind[o]} ${o}`).join(", ")} are live and in the sitemap.`,
+            `every ${k} URL expanded from url_patterns.${k} is missing, and ${Object.keys(totalByKind).filter((o) => o !== k).map((o) => `${metByKind[o] ?? 0} of ${totalByKind[o]} ${o}`).join(", ")} are live and in the sitemap.`,
             `A site that had built none of one kind would not have built the others, so read the real URL shape off the live site and correct url_patterns.${k} in sites.json before treating this as a coverage gap.`,
             ...missing.filter((t) => t.kind === k).slice(0, 5).map((t) => `${t.url}: ${t.status === 200 ? "not in sitemap" : `answered ${t.status ?? t.error}`}`),
           ],
@@ -874,8 +904,10 @@ export const CHECKS = {
       );
     }
     return missing.length
-      ? fail(`${missing.length} of ${c.targets.length} coverage pages missing (${Object.entries(byKind).map(([k, n]) => `${n} ${k.replace("_", " × ")}`).join(", ")})`, { missing: missing.map((t) => t.url), evidence: missing.slice(0, 20).map((t) => `${t.url}: ${t.status === 200 ? "not in sitemap" : `answered ${t.status ?? t.error}`}`) })
-      : pass(`all ${c.targets.length} coverage pages live and in the sitemap`);
+      ? fail(`${missing.length} of ${c.targets.length} coverage pages missing (${Object.entries(byKind).map(([k, n]) => `${n} ${k.replace("_", " × ")}`).join(", ")})${unread ? `; ${unread} not read` : ""}`, { missing: missing.map((t) => t.url), evidence: missing.slice(0, 20).map((t) => `${t.url}: ${t.status === 200 ? "not in sitemap" : `answered ${t.status ?? t.error}`}`) })
+      : unread
+        ? notChecked(`${unread} of ${c.targets.length} coverage pages not read: the page or a sitemap did not answer`)
+        : pass(`all ${c.targets.length} coverage pages live and in the sitemap`);
   },
   repo_public(ctx) {
     const r = ctx.repo; if (!r?.ok) return r?.noRepo ? { status: "no_repo", detail: r.why } : notChecked(r?.why ?? "repo not read");
