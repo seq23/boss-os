@@ -6,7 +6,7 @@ export declare function pauseWords(r: { done: boolean; why: string }): string;
 export declare function cardFor(site: string, repo: string, e: any, cause: { words: string }): { title: string; prompt: string };
 export declare function respond(run: any, prior: any, today: string, deps: {
   check: (site: string, opened: string) => Promise<any>;
-  publish: (site: string, action: string, reason?: string) => Promise<{ done: boolean; why: string }>;
+  publish: (site: string, action: string) => Promise<{ done: boolean; why: string }>;
   card: (card: { title: string; prompt: string }) => Promise<unknown>;
   resubmit: (site: string, url: string) => Promise<{ ok: boolean }>;
   save: (state: any) => unknown;

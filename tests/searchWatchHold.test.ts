@@ -1,16 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { applyHold } from "../src/shared/boss/searchWatch/hold.mjs";
 import { setPublishing } from "../src/worker/boss/routes/searchWatch";
+import SITES from "../src/shared/boss/searchReadiness/sites.json";
 
 const file = (extra: object = {}) => `${JSON.stringify({ site: "keepmyproof.com", mode: "normal", cap: { daily: 1 }, ...extra }, null, 2)}\n`;
-const run = (text: string, action: string, date: string, domain = "keepmyproof.com") => applyHold(text, domain, { action, date, reason: "views fell" });
+const run = (text: string, action: string, date: string, domain = "keepmyproof.com") => applyHold(text, domain, { action, date });
 const read = (r: { text?: string | null }) => JSON.parse(r.text!);
 
 describe("the pause on a site's own switch", () => {
   it("pauses with the date, the reason and the way back, and touches nothing else", () => {
     const c = read(run(file(), "hold", "2026-12-22"));
     expect(c).toMatchObject({ mode: "off", cap: { daily: 1 }, search_watch_hold: { since: "2026-12-22", previous_mode: "normal" } });
-    expect(c.mode_reason).toBe('Paused by Boss OS on 2026-12-22: views fell. To publish again, set "mode" to "normal" and delete "search_watch_hold".');
+    expect(c.mode_reason).toBe('Paused by Boss OS on 2026-12-22: search watch. To publish again, set "mode" to "normal" and delete "search_watch_hold".');
     expect(run(run(file(), "hold", "2026-12-22").text!, "hold", "2026-12-23")).toEqual({ done: true, why: "already paused", text: null });
   });
   it("never marks a site already off by hand, so never switches it on", () => {
@@ -59,7 +60,7 @@ function github(answers: { get?: number; put?: number; down?: boolean; text?: st
   return { calls, fetchImpl };
 }
 const env = { GITHUB_SEQ23_PAT: "k" } as any;
-const ask = (domain: string, g = github(), e = env) => setPublishing(e, { domain, action: "hold", date: "2026-12-22", reason: "views fell" }, g.fetchImpl);
+const ask = (domain: string, g = github(), e = env) => setPublishing(e, { domain, action: "hold", date: "2026-12-22" }, g.fetchImpl);
 
 describe("the one file the Worker may write", () => {
   it("writes that site's settings file, with the version it read", async () => {
@@ -70,10 +71,26 @@ describe("the one file the Worker may write", () => {
     expect(g.calls[1]!.body.sha).toBe("abc");
     expect(JSON.parse(Buffer.from(g.calls[1]!.body.content, "base64").toString()).mode).toBe("off");
   });
+  it("writes fixed words into the repo, whatever reason a caller sends", async () => {
+    const g = github();
+    await setPublishing(env, { domain: "keepmyproof.com", action: "hold", date: "2026-12-22", reason: "its Google views fell from 855 a day to 1" } as any, g.fetchImpl);
+    const written = JSON.parse(Buffer.from(g.calls[1]!.body.content, "base64").toString());
+    expect(written.mode_reason).toBe('Paused by Boss OS on 2026-12-22: search watch. To publish again, set "mode" to "normal" and delete "search_watch_hold".');
+    expect(JSON.stringify(g.calls[1]!.body.message) + Buffer.from(g.calls[1]!.body.content, "base64").toString()).not.toMatch(/855|a day to/);
+  });
   it("asks GitHub nothing for a hands-off, unknown or dropped site", async () => {
     for (const d of ["wekeepyouspry.com", "virtualagency-os.com", "nobody.test"]) {
       const g = github();
       expect((await ask(d, g)).done).toBe(false);
+      expect(g.calls).toEqual([]);
+    }
+  });
+  it("asks GitHub nothing for any client's or friend's site, whatever is asked", async () => {
+    const theirs = SITES.grid_repos.filter((s) => s.category === "client");
+    expect(theirs.length).toBeGreaterThan(0);
+    for (const { domain } of theirs) {
+      const g = github();
+      expect(await ask(domain, g)).toEqual({ done: false, why: "not a site Boss OS may act on" });
       expect(g.calls).toEqual([]);
     }
   });

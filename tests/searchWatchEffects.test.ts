@@ -6,7 +6,7 @@ import { morningSectionProblems } from "../src/shared/boss/mail/morningSections.
 const TODAY = "2026-12-22";
 const SITES: Record<string, any> = {
   "own.test": { tell: true, act: true, repo: "own" },
-  "client.test": { tell: false, act: true, repo: "theirs" },
+  "client.test": { kind: "client", tell: false, act: false, repo: "theirs" },
   "handsoff.test": { tell: true, act: false, repo: "other" },
 };
 const info = (s: string) => SITES[s] ?? { tell: false, act: false, repo: null };
@@ -51,11 +51,23 @@ describe("a new fall", () => {
     expect(h.saved.at(-1).holds["own.test"]).toEqual({ since: TODAY });
     expect(h.saved.at(-1).lastDay).toBeNull();
   });
-  it("pauses a client's site and never names it or opens a card for it", async () => {
-    const h = hands({ check: technical });
+  it("changes nothing on a client's site and tells her in one line", async () => {
+    const h = hands({ check: async () => ({ ...(await technical()), sitemap: { ok: true, url: "u" }, submitted: [] }) });
     const out = await go(run({ "client.test": item() }, [fall("client.test")]), null, h);
-    expect(h.calls).toEqual(["hold client.test"]);
-    expect(out.lines).toEqual([]);
+    expect(h.calls).toEqual([]);
+    expect(out.lines).toEqual([`client.test: Google views fell from 946 a day to 3 (fall seen 20 Dec). Likely cause: a technical fault: the home page answers 500. It is a friend's or client's site, so nothing was changed on it; pausing its new pages is your call. ${MANUAL}`]);
+  });
+  it("puts no view number in anything it hands to a repo", async () => {
+    const sent: any[] = [];
+    const h = hands({
+      check: technical,
+      publish: async (...args: any[]) => { sent.push(args); return { done: false, why: "GitHub could not be reached" }; },
+      card: async (c: any) => { sent.push(c); },
+    });
+    const out = await go(run({ "own.test": item() }, [fall("own.test")]), null, h);
+    expect(sent).toHaveLength(2);
+    expect(JSON.stringify([sent, out.state.pending])).not.toMatch(/946|a day/);
+    expect(out.lines[0]).toContain("946 a day");
   });
   it("touches nothing on a site handled elsewhere", async () => {
     const h = hands({ check: async () => ({ ...(await technical()), sitemap: { ok: true, url: "u" }, submitted: [] }) });

@@ -31,7 +31,7 @@ export function pauseWords(r) {
 export function cardFor(site, repo, e, cause) {
   return {
     title: `Fix what broke Google views on ${site}`,
-    prompt: `seq23/${repo} — ${site} lost its Google views (${views(e.from)} a day to ${views(e.to)}, fall seen ${e.opened}). The daily check found ${cause.words}. Confirm it on the live site and fix the cause in this repo. Do not remove, hide or rewrite pages: that is the owner's call.`,
+    prompt: `seq23/${repo} — ${site} lost its Google views (fall seen ${e.opened}). The daily check found ${cause.words}. Confirm it on the live site and fix the cause in this repo. Do not remove, hide or rewrite pages: that is the owner's call.`,
   };
 }
 
@@ -57,9 +57,9 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
   const keep = () => save({ ...(prior ?? emptyState()), holds: state.holds, pending: state.pending, cards: state.cards, owed: state.owed });
   const fall = (site) => state.sites[site]?.item ?? null;
 
-  const ask = async (site, action, reason) => {
+  const ask = async (site, action) => {
     let r;
-    try { r = await publish(site, action, reason); } catch { r = { done: false, why: "Boss OS could not be asked" }; }
+    try { r = await publish(site, action); } catch { r = { done: false, why: "Boss OS could not be asked" }; }
     const held = state.holds[site];
     if (r.done) {
       if (action === "hold") {
@@ -77,7 +77,7 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
       delete (action === "hold" ? state.pending : state.holds)[site];
     } else {
       did.failed++;
-      if (action === "hold") state.pending[site] = reason;
+      if (action === "hold") state.pending[site] = true;
     }
     await keep();
     return r;
@@ -107,6 +107,7 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
 
   for (const [site, e] of falls) {
     const who = info(site);
+    const client = who.kind === "client";
     let found;
     try { found = await check(site, e.opened); } catch {
       found = { cause: { kind: "unknown", words: "no cause found yet", unchecked: ["the cause check"] } };
@@ -116,10 +117,11 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
 
     const done = [];
     let changed = false; // something new was done, so she hears it even when the fall itself is old news
-    if (e.pause) {
+    if (client) done.push("It is a friend's or client's site, so nothing was changed on it; pausing its new pages is your call.");
+    else if (e.pause) {
       if (!who.act) done.push(pauseWords({ done: false, why: "not a site Boss OS may act on" }));
       else {
-        const r = await ask(site, "hold", `its Google views fell from ${views(e.from)} a day to ${views(e.to)}`);
+        const r = await ask(site, "hold");
         changed = r.done && r.why === "paused";
         done.push(pauseWords(r));
       }
@@ -138,7 +140,7 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
     // Removing or merging pages is never automatic: it is said as hers.
     if (cause.kind === "new_pages" || cause.kind === "google") done.push("Removing or merging pages is yours to decide; none were touched.");
 
-    if (!who.tell || !(e.say || changed)) continue;
+    if (!(who.tell || client) || !(e.say || changed)) continue;
     const what = e.type === "still_down"
       ? `still down a week on, from ${views(e.from)} views a day to ${views(e.to)}`
       : `Google views fell from ${views(e.from)} a day to ${views(e.to)}`;
@@ -147,10 +149,10 @@ export async function respond(run, prior, today, { check, publish, card, resubmi
   }
 
   // What failed on an earlier day, while that fall is still open.
-  for (const [site, reason] of Object.entries(state.pending)) {
+  for (const site of Object.keys(state.pending)) {
     if (falls.has(site)) continue;
     if (fall(site)?.level !== "red") { delete state.pending[site]; await keep(); continue; }
-    const r = await ask(site, "hold", reason);
+    const r = await ask(site, "hold");
     if (r.done && r.why === "paused" && info(site).tell) lines.push(`${site}: new pages are now paused.`);
   }
   for (const [site, owed] of Object.entries(state.owed)) {

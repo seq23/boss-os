@@ -51,9 +51,9 @@ export async function setPublishing(env: Env, body: { domain: string; action: st
 }
 
 searchWatch.post("/publishing", async (c) => {
-  const b = (await c.req.json().catch(() => null)) as { domain?: unknown; action?: unknown; date?: unknown; reason?: unknown } | null;
+  const b = (await c.req.json().catch(() => null)) as { domain?: unknown; action?: unknown; date?: unknown } | null;
   if (!b || typeof b.domain !== "string" || typeof b.action !== "string" || !ACTIONS.includes(b.action) || typeof b.date !== "string" || !DATE.test(b.date)) {
     throw badRequest("domain, action and date are required");
   }
-  return ok(c, await setPublishing(c.env, { domain: b.domain, action: b.action, date: b.date, reason: typeof b.reason === "string" ? b.reason.slice(0, 200) : "its Google views fell" }));
+  return ok(c, await setPublishing(c.env, { domain: b.domain, action: b.action, date: b.date }));
 });

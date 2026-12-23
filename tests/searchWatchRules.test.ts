@@ -110,11 +110,12 @@ describe("pages showing in search", () => {
 });
 
 describe("whose site it is", () => {
-  it("hers is named and acted on; a client's is acted on and never named", () => {
+  it("hers is named and acted on; a client's is never acted on and never named", () => {
     expect(siteInfo("keepmyproof.com")).toMatchObject({ tell: true, act: true });
     // taken from the site list, so no client's name is written here
     const friend = SITES.grid_repos.find((s) => s.category === "client" && s.domain !== "virtualagency-os.com")!.domain;
-    expect(siteInfo(friend)).toMatchObject({ kind: "client", tell: false, act: true });
+    expect(siteInfo(friend)).toMatchObject({ kind: "client", tell: false, act: false });
+    for (const s of SITES.grid_repos.filter((x) => x.category === "client")) expect(siteInfo(s.domain).act).toBe(false);
     expect(publicName(friend)).not.toContain(friend.split(".")[0]);
   });
   it("the two handled elsewhere are never acted on; dropped and unknown sites are neither", () => {
