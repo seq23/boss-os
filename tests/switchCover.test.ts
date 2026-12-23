@@ -19,6 +19,9 @@ const DRAFTS_ONLY = [
   "howweknow-batch", "howweknow-batch-resume", "howweknow-food", "howweknow-food-resume", "howweknow-nightquit",
   "pbs-library-fill", "peace-be-still-fill-cloud", "link-prospects", "p-n-p-inventory-poll", "pnp-photo-ask",
   "dream-wedding-builder-brand-social-metrics", "creator-studios-pnp-ledger",
+  // Read 23 Dec 2026: the scan has no send path (its own validator holds that), and the Hicks update only
+  // reaches her to approve; Boss OS has no route that sends it to the client.
+  "authority-backlink-network-journalist-query-scan", "hicks-quarterly-update",
 ];
 
 describe("the covered-by list", () => {
