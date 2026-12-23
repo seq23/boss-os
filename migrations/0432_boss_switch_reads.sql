@@ -13,4 +13,4 @@ INSERT INTO data_policy (entity, subsystem, residency, ai_processing, reason) VA
    'The last read of which jobs, queues and feeds are on. A cache that the next hourly read rebuilds; never sent to a model.')
 ON CONFLICT(entity) DO NOTHING;
 
-INSERT OR IGNORE INTO schema_version (migration) VALUES ('0432_switch_reads');
+INSERT OR IGNORE INTO schema_version (migration) VALUES ('0432_boss_switch_reads');

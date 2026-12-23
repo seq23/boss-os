@@ -66,7 +66,7 @@ beforeEach(async () => {
 
 describe("the hourly read", () => {
   it("has its table from migration 0432", async () => {
-    expect(await env.DB.prepare(`SELECT migration FROM schema_version WHERE migration = '0432_switch_reads'`).first()).toEqual({ migration: "0432_switch_reads" });
+    expect(await env.DB.prepare(`SELECT migration FROM schema_version WHERE migration = '0432_boss_switch_reads'`).first()).toEqual({ migration: "0432_boss_switch_reads" });
   });
 
   it("only reads: GitHub with GET, Buffer with queries", async () => {

@@ -383,13 +383,6 @@ export default {
       }
       return;
     }
-    // On and off reads each job's state where it runs (23 Dec 2026). It only reads, so it runs while work is
-    // stopped too: that is when she most needs to see what is really off.
-    ctx.waitUntil(
-      runBossSwitchRead(toBossEnvForCron(env), now.getTime())
-        .then((r) => { if (Object.keys(r.errors).length) console.error("boss switch read", JSON.stringify(r.errors)); })
-        .catch((err) => console.error("boss switch read failed", err)),
-    );
     if (await operatingStopped(env.WP_OS_DB)) return;
     // The copied West Peek fund jobs (runDueJobs) no longer run here: West Peek OS runs them itself
     // and the pause migration in #531 switched off diagnostics_sweep, deck_reading and network_sync
@@ -448,6 +441,13 @@ export default {
       }).catch((err) => {
         console.error("boss kendra failed", err);
       }),
+    );
+    // On and off reads each job's state where it runs (23 Dec 2026). It only reads. While her stop is on it
+    // waits like every hourly lane, and the page then says "Not checked", never "off".
+    ctx.waitUntil(
+      runBossSwitchRead(toBossEnvForCron(env), now.getTime())
+        .then((r) => { if (Object.keys(r.errors).length) console.error("boss switch read", JSON.stringify(r.errors)); })
+        .catch((err) => console.error("boss switch read failed", err)),
     );
     ctx.waitUntil(
       runBossNightly(toBossEnvForCron(env)).catch((err) => {
