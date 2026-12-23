@@ -962,6 +962,7 @@ describe("the 26 Oct 2026 lessons catch what they guard", () => {
     }
     expect(CHECKS.blocked_lead_domains!(repo({ "functions/api/sample.js": null })).status).toBe("not_checked");
     expect(CHECKS.blocked_lead_domains!(repo({ "src/index.js": "x" })).status).toBe("pass");
+    expect(CHECKS.blocked_lead_domains!(repo({ "lib/contactMessage.ts": "export const contactMailto = (to: string) => `mailto:${to}`;" })).status).toBe("pass");
   });
 
   it("i11: a committed password hash, a fallback password, or a paid call with no rate limit fails; gated code passes", () => {
