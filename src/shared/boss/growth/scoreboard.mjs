@@ -77,6 +77,24 @@ export function activeMeasures(manifest, map = BUSINESS_MAP) {
   return (manifest?.scoreboard?.measures ?? []).filter((m) => !paused.has(m.business));
 }
 
+/** RevenueCat's two numbers that count phones, not money. */
+export const PEOPLE_METRICS = new Set(["new_customers", "active_users"]);
+/** A people reading taken with our test runs left out starts its note with this; an older one counted them. */
+export const PEOPLE_NOTE = "Test runs left out.";
+
+export const countsPeople = (m) => m?.reader === "revenuecat" && PEOPLE_METRICS.has(m.params?.metric);
+
+/**
+ * A stored reading as it may be used today. Readings of a people count taken before 22 Dec 2026 counted our own
+ * Simulator, emulator and Test Store installs: they stay in the table and are never shown, compared or used as a
+ * floor. A newer one is a number with `note` saying what was left out.
+ */
+export function asCounted(measure, r) {
+  if (!r || r.value === null || !countsPeople(measure)) return r;
+  if (!String(r.unread ?? "").startsWith(PEOPLE_NOTE)) return { ...r, value: null, unread: UNREAD_PREFIX + "counted before our own test runs were left out" };
+  return { ...r, unread: null, note: r.unread };
+}
+
 /** One stored reading from a reader's result ({ raw, error, note }). An error is "not read", never 0. */
 export function toReading(m, result, day) {
   const base = { day, measure: m.id, business: m.business, kind: m.kind, channel: m.channel, language: m.language };
@@ -112,7 +130,7 @@ const dayGap = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`
  * The one summary per business, from the newest reading of each measure (and, when given, the
  * readings from about 28 days before). Every reader — Director, page, email — uses this.
  *   { key, label, paused, state: "read" | "no data" | "paused", totals: {kind: n|null},
- *     channels: [{ measure, channel, language, kind, value, before, unread, hold }], unread: [measure ids] }
+ *     channels: [{ measure, channel, language, kind, value, before, unread, hold, note }], unread: [measure ids] }
  * A channel's `hold` is the rule for format tests there: "no data" when it was not read,
  * never a floor on small numbers (null otherwise). A hold is per
  * channel: a thin Google channel never holds Porch & Party's requests or money.
@@ -126,12 +144,13 @@ export function summarize(manifest, latest, before = [], today = null, map = BUS
     if (paused) return { key: b.key, label: b.label, paused, state: "paused", totals: {}, channels: [], unread: [] };
     const ms = (manifest.scoreboard.measures ?? []).filter((m) => m.business === b.key);
     const channels = ms.map((m) => {
-      const r = now.get(m.id);
+      const r = asCounted(m, now.get(m.id));
       const stale = r && today && dayGap(r.day, today) > STALE_DAYS;
       const value = r && !stale ? r.value : null;
       const unread = !r ? `${UNREAD_PREFIX}no reading yet` : stale ? `${UNREAD_PREFIX}stale since ${r.day}` : r.value === null ? r.unread : null;
       const hold = value === null ? "no data" : null;
-      return { measure: m.id, label: m.label, channel: m.channel, language: m.language, kind: m.kind, value, before: prev.get(m.id)?.value ?? null, unread, hold };
+      const note = value !== null ? r.note ?? null : null;
+      return { measure: m.id, label: m.label, channel: m.channel, language: m.language, kind: m.kind, value, before: asCounted(m, prev.get(m.id))?.value ?? null, unread, hold, note };
     });
     const totals = {};
     for (const k of KINDS.filter((x) => !APART_KINDS.includes(x))) {

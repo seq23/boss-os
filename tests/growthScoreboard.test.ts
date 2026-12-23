@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { scoreboardProblems, activeMeasures, toReading, readingProblems, summarize } from "../src/shared/boss/growth/scoreboard.mjs";
+import { numbersLine } from "../src/shared/boss/growth/ledger.mjs";
 import { BUSINESS_MAP } from "../src/shared/boss/businessMap.mjs";
 import { tagLink } from "../src/shared/boss/growth/taggedLink.mjs";
 import { readAll } from "../scripts/ops/growth-scoreboard.mjs";
@@ -117,6 +118,104 @@ describe("outage: a failed source is 'not read', never 0", () => {
   });
 });
 
+const NOW = Date.parse("2026-12-22T18:00:00Z");
+const HOUR = 3_600_000;
+/** One RevenueCat customer as the v2 list returns it: first seen `ago` days before NOW, back `back` ms later. */
+const customer = (ago: number, back = 0, country: string | null = "US", os = "26.5 (Build 23F77)") => ({
+  object: "customer", id: "x", project_id: "p", first_seen_at: NOW - ago * 24 * HOUR, last_seen_at: NOW - ago * 24 * HOUR + back,
+  last_seen_country: country, last_seen_platform: "iOS", last_seen_platform_version: os,
+});
+const came = () => customer(0, 2 * HOUR);
+
+describe("people counts leave our own test runs out (RevenueCat)", () => {
+  const chart = { segments: [{ display_name: "Test Store (Test Store)", is_total: false }, { display_name: "App (App Store)", is_total: false }, { display_name: "Total", is_total: true }],
+    summary: { total: { "Test Store (Test Store)": { "New Customers": 2 }, "App (App Store)": { "New Customers": 9 }, Total: { "New Customers": 11 } } } };
+  /** pages: each a customer array, or an HTTP status for that page. */
+  const rc = (pages: (any[] | number)[], o: { chart?: any; next?: (n: number) => string; limited?: number } = {}) => {
+    const asked: string[] = [], waited: number[] = [];
+    let limited = o.limited ?? 0;
+    const res = (status: number, body: any) => ({ status, ok: status < 300, headers: { get: () => "3" }, json: async () => body });
+    return {
+      asked, waited, env: { K: "sk" }, now: NOW, sleep: async (ms: number) => { waited.push(ms); },
+      fetch: async (url: string) => {
+        asked.push(url);
+        if (url.endsWith("/projects")) return res(200, { items: [{ id: "p" }] });
+        if (url.includes("/charts/")) return o.chart === undefined ? res(403, {}) : res(200, o.chart);
+        if (limited-- > 0) return res(429, {});
+        const n = Number(new URL(url).searchParams.get("starting_after") ?? 0);
+        const page = pages[n]!;
+        if (typeof page === "number") return res(page, {});
+        return res(200, { items: page, next_page: n + 1 < pages.length ? (o.next?.(n + 1) ?? `https://api.revenuecat.com/v2/projects/p/customers?limit=100&starting_after=${n + 1}`) : null });
+      },
+    };
+  };
+  const read = (c: any, metric = "new_customers") => READERS.revenuecat!({ key: "K", metric }, c);
+
+  it("counts an install that came back or is outside the US, across every page, and says what it left out", async () => {
+    const c = rc([[customer(1, 25 * HOUR), customer(2, HOUR), customer(3, 0, "ES")], [customer(4), customer(5, HOUR - 1), customer(6, 0, null), customer(40, 25 * HOUR)]], { chart });
+    expect(await read(c)).toEqual({ raw: 3, note: "Test runs left out. Counted: back an hour or more later, or outside the US. From our Test Store builds: 2. Could not separate: 1 (one short US visit)." });
+    expect(c.asked.find((u) => u.includes("/charts/"))).toContain("segment=first_app_id&aggregate=total&resolution=0&start_date=2026-11-25&end_date=2026-12-22");
+  });
+  it("a new Simulator or emulator version does not start counting; a person on the same version still counts", async () => {
+    const c = rc([[customer(1, 2000, "US", "99.0 (Build 99Z1)"), customer(1, 0, "US", "android40"), customer(1, 2 * HOUR, "US", "26.5 (Build 23F77)")]]);
+    expect(await read(c)).toMatchObject({ raw: 1, note: expect.stringContaining("Could not separate: 2") });
+  });
+  it("nothing but short US visits is 'could not separate', never 0", async () => {
+    await expect(read(rc([[customer(1), customer(2)]]))).rejects.toThrow(/COULD_NOT_SEPARATE.*could not separate 2 new installs/);
+    await expect(read(rc([[customer(1), customer(2), customer(3)]], { chart }))).rejects.toThrow(/could not separate 1 new installs.*2 more are from our Test Store builds/);
+    // All of them were Test Store builds: no one is left over, so 0 is what was read.
+    expect(await read(rc([[customer(1), customer(2)]], { chart }))).toMatchObject({ raw: 0, note: expect.stringContaining("From our Test Store builds: 2.") });
+  });
+  it("the 28 days are today and the 27 before, and active users go by when last seen", async () => {
+    const old = customer(60, 59 * 24 * HOUR);
+    const edge = { ...customer(27, 2 * HOUR), first_seen_at: Date.parse("2026-11-25T00:00:00Z"), last_seen_at: Date.parse("2026-11-25T02:00:00Z") };
+    const before = { ...edge, first_seen_at: edge.first_seen_at - 3 * HOUR, last_seen_at: edge.first_seen_at - 1 };
+    expect(await read(rc([[old, edge, before]]))).toMatchObject({ raw: 1 });
+    expect(await read(rc([[old, edge, before]]), "active_users")).toMatchObject({ raw: 2 });
+    expect(await read(rc([[]]))).toMatchObject({ raw: 0 });
+  });
+  it("a list cut short is not read, never a lower number", async () => {
+    await expect(read(rc([[came()], 500]))).rejects.toThrow(/REVENUECAT_UNREADABLE.*part of a list/);
+    await expect(read(rc([[came()]], { limited: 99 }))).rejects.toThrow(/REVENUECAT_UNREADABLE.*429/);
+    await expect(read(rc([403]))).rejects.toThrow(/KEY_REFUSED.*customer_information:customers:read/);
+    await expect(read(rc([[{ id: "x" }]]))).rejects.toThrow(/REVENUECAT_SHAPE/);
+  });
+  it("waits out a rate limit, as long as RevenueCat asks", async () => {
+    const c = rc([[came()]], { limited: 2 });
+    expect(await read(c)).toMatchObject({ raw: 1 });
+    expect(c.waited).toEqual([3000, 3000]);
+  });
+  it("a next page that loops or leaves RevenueCat stops the read, and the key is not sent there", async () => {
+    const away = rc([[came()], [came()]], { next: () => "https://elsewhere.example/v2?starting_after=1" });
+    await expect(read(away)).rejects.toThrow(/REVENUECAT_SHAPE/);
+    expect(away.asked.every((u) => u.startsWith("https://api.revenuecat.com/"))).toBe(true);
+    await expect(read(rc([[came()], [came()]], { next: () => "/v2/projects/p/customers?limit=100" }))).rejects.toThrow(/repeats a page/);
+  });
+  it("an unreadable chart names none of them as ours; they stay 'could not separate'", async () => {
+    const c = rc([[came(), customer(1), customer(2)]]);
+    expect(await read(c)).toMatchObject({ raw: 1, note: "Test runs left out. Counted: back an hour or more later, or outside the US. Could not separate: 2 (one short US visit)." });
+  });
+  it("says they are possible people who may be our own phones, on the row and in the report line", () => {
+    const manifest = JSON.parse(readFileSync("src/shared/boss/scorecard/manifest.json", "utf8"));
+    const rows = manifest.scoreboard.measures.filter((m: any) => m.kind === "installs" && m.reader === "revenuecat");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const m of rows) expect(m.label).toMatch(/possible new app users, may include our own phones/);
+    expect(numbersLine({ totals: { installs: 2 } })).toBe("2 possible new users (may include our own phones)");
+    expect(numbersLine({ totals: { installs: 1 } })).toBe("1 possible new user (may include our own phones)");
+  });
+
+  it("a reading stored before this is never shown, compared or summed as people; money is as it was", () => {
+    const m = manifest.scoreboard.measures.find((x: any) => x.id === "pbs-new-users");
+    const money = manifest.scoreboard.measures.find((x: any) => x.reader === "revenuecat" && x.params.metric === "revenue");
+    const old = [toReading(m, { raw: 296 }, "2026-12-21"), toReading(money, { raw: 12 }, "2026-12-21")];
+    const row = (latest: any[], before: any[], id: string) => summarize(manifest, latest, before, "2026-12-21").flatMap((b: any) => b.channels).find((c: any) => c.measure === id);
+    expect(row(old, old, "pbs-new-users")).toMatchObject({ value: null, before: null, unread: "not read: counted before our own test runs were left out" });
+    expect(row(old, old, money.id)).toMatchObject({ value: 12, before: 12, note: null });
+    const now = [toReading(m, { raw: 2, note: "Test runs left out. Could not separate: 6." }, "2026-12-21")];
+    expect(row(now, old, "pbs-new-users")).toMatchObject({ value: 2, before: null, unread: null, note: "Test runs left out. Could not separate: 6." });
+  });
+});
+
 describe("the RevenueCat reader", () => {
   const ctx = (overview: { status: number; body: any }) => ({
     env: { K: "sk" }, now: Date.now(),
@@ -147,7 +246,8 @@ describe("the RevenueCat reader", () => {
         if (play === null) throw new Error("offline");
         return { ok: play === 200, status: play, json: async () => ({}) };
       }
-      return { ok: true, status: 200, json: async () => (url.endsWith("/projects") ? { items: [{ id: "p" }] } : { metrics: [{ id: "new_customers", value: 39 }] }) };
+      if (url.includes("/customers?")) return { ok: true, status: 200, json: async () => ({ items: Array.from({ length: 39 }, () => came()), next_page: null }) };
+      return { ok: true, status: 200, json: async () => ({ items: [{ id: "p" }] }) };
     },
   });
   const people = { key: "K", metric: "new_customers", storeId: "com.example.app" };
@@ -155,8 +255,8 @@ describe("the RevenueCat reader", () => {
     await expect(READERS.revenuecat!(people, store(0, 404))).rejects.toThrow(/NOT_IN_STORE/);
   });
   it("an app live in either store is counted", async () => {
-    expect(await READERS.revenuecat!(people, store(1, 404))).toEqual({ raw: 39 });
-    expect(await READERS.revenuecat!(people, store(0, 200))).toEqual({ raw: 39 });
+    expect(await READERS.revenuecat!(people, store(1, 404))).toMatchObject({ raw: 39 });
+    expect(await READERS.revenuecat!(people, store(0, 200))).toMatchObject({ raw: 39 });
   });
   it("a store that cannot be read is 'couldn't check', never counted", async () => {
     await expect(READERS.revenuecat!(people, store(null, null))).rejects.toThrow(/STORE_UNREADABLE/);

@@ -19,6 +19,7 @@ for (const scheme of ["light"] as const) {
       { measure: "pnp-requests", business: "porch-and-party", kind: "requests", channel: "all", language: "en", value: 2 },
       { measure: "pnp-money", business: "porch-and-party", kind: "money", channel: "all", language: "en", value: 730 },
       { measure: "pnp-search", business: "porch-and-party", kind: "visits", channel: "google-search", language: "en", value: null, unread: "not read: Search Console refused the key" },
+      { measure: "kmp-new-users", business: "keepmyproof", kind: "installs", channel: "store", language: "all", value: 3, unread: "Test runs left out. 7 Test Store installs not counted." },
     ] } });
     expect(posted.status()).toBe(201);
     await tab(page, "Growth");
@@ -36,6 +37,8 @@ for (const scheme of ["light"] as const) {
     await expect(pnp).toContainText("$730");
     await pnp.getByText(/number.* not read ▾/).click();
     await expect(pnp).toContainText("Search Console refused the key");
+    // A people count says what was left out of it, beside the number, never under "not read".
+    await expect(g.getByTestId("growth-business-keepmyproof")).toContainText("possible new app users, may include our own phones (RevenueCat): 3 · Test runs left out. 7 Test Store installs not counted.");
     await expect(g.getByTestId("growth-business-how-we-know")).toContainText("Paused");
     await expect(g).not.toContainText("NAMED STOP");
     await expectNoSidewaysScroll(page);

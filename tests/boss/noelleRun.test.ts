@@ -397,6 +397,32 @@ describe("the results ledger: a post only on the platform's receipt (H5), measur
     ]);
   });
 
+  // 22 Dec 2026: 288 of Peace Be Still's 296 "new users" were our own Simulator runs.
+  const counted = "Test runs left out. Counted: back an hour or more later, or outside the US.";
+  it("a floor is never taken from a people count that had our test runs in it", async () => {
+    const act = (item: string) => call("/noelle/ledger", { kind: "studio-plan", business: "peace-be-still", channel: "store", item, at: "2026-11-23T18:00:00Z", run: "noelle-2026-11-23-1437-1" });
+    await reading("2026-11-22", "pbs-new-users", "peace-be-still", "store", 296);
+    await act("old");
+    await reading("2026-11-23", "pbs-new-users", "peace-be-still", "store", 3, counted);
+    await act("new");
+    expect(await rows(`SELECT item, measure, floor30, floor_source FROM noelle_actions ORDER BY item`)).toEqual([
+      { item: "new", measure: "pbs-new-users", floor30: 3, floor_source: "baseline" },
+      { item: "old", measure: "pbs-new-users", floor30: null, floor_source: "not read" },
+    ]);
+  });
+
+  it("an action from before the first count without test runs is 'not read' against its old floor, never a fall", async () => {
+    for (const [id, day, floor] of [["before", "2026-10-10", 296], ["after", "2026-10-25", 2]] as const)
+      await env.DB.prepare(`INSERT INTO noelle_actions (id, run_id, day, kind, business, channel, item, measure, floor30, floor60, floor_source, created_at) VALUES (?, 'noelle-x', ?, 'studio-plan', 'peace-be-still', 'store', ?, 'pbs-new-users', ?, ?, 'baseline', 0)`).bind(`nac_${id}`, day, id, floor, floor).run();
+    await reading("2026-10-05", "pbs-new-users", "peace-be-still", "store", 300);
+    await reading("2026-10-20", "pbs-new-users", "peace-be-still", "store", 3, counted);
+    await reading("2026-11-10", "pbs-new-users", "peace-be-still", "store", 4, counted);
+    await reading("2026-11-24", "pbs-new-users", "peace-be-still", "store", 4, counted);
+    const ctx = await json(await call("/noelle/context"));
+    // Two actions past day 30: the one from before the first true count is not judged, the later one is met.
+    expect(ctx.results.filter((l: string) => l.includes("studio-plan"))).toEqual([expect.stringMatching(/2 past day 30: 1 met, 0 missed, 1 not read/)]);
+  });
+
   it("her backlink requests reach the network's read (GET /backlink-orders); a bad topic, an empty draft, a trademark name or a business off her roster writes nothing; the same again writes nothing twice", async () => {
     await env.DB.exec(`DELETE FROM growth_decisions`);
     expect((await call("/noelle/backlinks", { business: "peace-be-still", requests: [{ topic: "x", draft: "y" }] }, null)).status).toBe(401);

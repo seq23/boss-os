@@ -18,6 +18,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { DAY_MS } from "../../../src/shared/boss/scorecard/scorecard.mjs";
+import { PEOPLE_METRICS } from "../../../src/shared/boss/growth/scoreboard.mjs";
+import { peopleCount } from "./revenuecat-people.mjs";
 import { readSupabase, parseExcludeList, isExcludedUser, EXCLUDE_FILE, DEFAULT_TRIAL_DAYS } from "../../brains/t2r-numbers.mjs";
 
 export class NamedStop extends Error {
@@ -193,7 +195,6 @@ async function airtable(params, ctx) {
  * the app is public in the App Store or Google Play (`params.storeId`, the bundle id and package).
  * A store that cannot be read is "couldn't check", never "live".
  */
-const PEOPLE_METRICS = new Set(["new_customers", "active_users"]);
 async function mustBeInAStore(storeId, ctx) {
   const apple = await ctx.fetch(`https://itunes.apple.com/lookup?bundleId=${encodeURIComponent(storeId)}`).catch(() => null);
   const aj = apple?.ok ? await apple.json().catch(() => null) : null;
@@ -205,11 +206,11 @@ async function mustBeInAStore(storeId, ctx) {
 }
 
 /**
- * One number from a RevenueCat project's overview (`params.metric`: revenue, mrr, new_customers,
- * active_subscriptions, active_trials, active_users). RevenueCat's own windows: revenue and
- * new_customers are its last 28 days; the active_* numbers are today's. A key without the
- * charts_metrics:overview:read permission is KEY_REFUSED and says so, so the cell names what to fix.
- * Store totals only: no customer, no transaction, no device leaves RevenueCat.
+ * One number from a RevenueCat project (`params.metric`). Money and subscription numbers come from its
+ * overview (revenue is its last 28 days; the active_* numbers are today's; it needs
+ * charts_metrics:overview:read, or the cell is KEY_REFUSED and says so). The two people numbers never do:
+ * the overview counts our own test runs, so they come from revenuecat-people.mjs. Totals only: no customer,
+ * no transaction, no device leaves RevenueCat.
  */
 async function revenuecat(params, ctx) {
   const key = need(ctx.env, params.key);
@@ -221,6 +222,7 @@ async function revenuecat(params, ctx) {
   if (!pr.ok) throw new NamedStop("REVENUECAT_UNREADABLE", `RevenueCat projects did not load (${pr.status}).`);
   const projects = pj.items ?? [];
   if (projects.length !== 1) throw new NamedStop("REVENUECAT_SHAPE", `${params.key} sees ${projects.length} projects, not one.`);
+  if (PEOPLE_METRICS.has(params.metric)) return peopleCount(ctx, { key, keyName: params.key, project: projects[0].id, metric: params.metric });
   const r = await ctx.fetch(`https://api.revenuecat.com/v2/projects/${projects[0].id}/metrics/overview`, { headers: h });
   const j = await r.json().catch(() => ({}));
   if (r.status === 403) throw new NamedStop("KEY_REFUSED", `${params.key} lacks RevenueCat's charts_metrics:overview:read permission.`);

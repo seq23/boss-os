@@ -26,7 +26,7 @@ import { go } from "../nav";
 type Todo = { id: string; title: string; next: string; date: string | null; elsewhere: boolean };
 type Card = { id: string; title: string; status: string; requested_at: number };
 type Decision = { cycle: string; state: string; decision: string; evidence: string[]; test: any; actions: any[]; next_check: string | null };
-type Channel = { label: string; kind: string; value: number | null; before: number | null; hold: string | null; unread: string | null };
+type Channel = { label: string; kind: string; value: number | null; before: number | null; hold: string | null; unread: string | null; note: string | null };
 type AiRec = { n: number; unread: number } | null;
 type AiEngine = { engine: string; answered: number; mentioned: number; cited: number; recommended: AiRec; before: { mentioned: number; cited: number } | null };
 type AiCap = { id: string; label: string; prompts: number; answered: number; mentioned: number; recommended: number; cited: number; rec_unread: number };
@@ -766,7 +766,7 @@ function Business({ b }: { b: Biz }) {
           <div className="brain-card email-map-card">
             <span className="email-map-what">Last 28 days</span>
             {read.length === 0 ? <span className="brain-card-line">Not read yet</span>
-              : <ul className="schedule-list">{read.slice(0, 6).map((c, i) => <li key={i}>{c.label}: {num(c.kind, c.value!)}{c.before != null ? ` (was ${num(c.kind, c.before)})` : ""}{c.hold ? ` · ${c.hold}` : ""}</li>)}</ul>}
+              : <ul className="schedule-list">{read.slice(0, 6).map((c, i) => <li key={i}>{c.label}: {num(c.kind, c.value!)}{c.before != null ? ` (was ${num(c.kind, c.before)})` : ""}{c.hold ? ` · ${c.hold}` : ""}{c.note ? ` · ${c.note}` : ""}</li>)}</ul>}
             {unread.length > 0 && <details className="brain-expander"><summary>{plural(unread.length, "number")} not read ▾</summary>
               <ul className="schedule-list">{unread.map((c, i) => <li key={i}>{c.label}: {(c.unread ?? "not read").replace(/^not read: /, "")}</li>)}</ul></details>}
           </div>

@@ -27,7 +27,7 @@ import type { Env } from "../env";
 import { newId } from "../lib/id";
 import { dayIdInZone } from "../../../shared/boss/timezone";
 import manifest from "../../../shared/boss/scorecard/manifest.json";
-import { summarize } from "../../../shared/boss/growth/scoreboard.mjs";
+import { summarize, asCounted, countsPeople } from "../../../shared/boss/growth/scoreboard.mjs";
 import { rulingsFor } from "../../../shared/boss/growth/roster.mjs";
 import { privateOnlyTerms, leaksIn, termCount } from "../../../shared/boss/growth/privacy.mjs";
 import { playbookBody } from "../../../shared/boss/growth/playbook.mjs";
@@ -335,7 +335,7 @@ export async function writeLedger(env: Env, body: any, now = Date.now()) {
     const run = typeof raw.run === "string" && RUN_ID.test(raw.run) ? raw.run : `job:${a.business}-${a.channel}`;
     const day = a.at ? dayIdInZone(Date.parse(a.at.length === 10 ? `${a.at}T18:00:00Z` : a.at)) : dayIdInZone(now);
     const m = measureFor(manifest, a.business, a.channel);
-    const base = m ? await db.prepare(`SELECT value, unread FROM growth_readings WHERE measure = ? AND day <= ? ORDER BY day DESC LIMIT 1`).bind(m.id, day).first<{ value: number | null; unread: string | null }>() : null;
+    const base = m ? asCounted(m, await db.prepare(`SELECT value, unread FROM growth_readings WHERE measure = ? AND day <= ? ORDER BY day DESC LIMIT 1`).bind(m.id, day).first<{ value: number | null; unread: string | null }>()) : null;
     const f = floorsFor(a.scorecard, base && !base.unread && base.value !== null ? Number(base.value) : null);
     // Her own act carries the playbook version her broker checked; a posting job's row has none (null).
     const playbook = receiptFor(raw.playbook, a.business);
@@ -352,7 +352,14 @@ export async function ledgerResults(db: D1Database, today: string, labels: Recor
   const rows = (await db.prepare(`SELECT day, kind, business, channel, measure, floor30, floor60 FROM noelle_actions WHERE day >= ? ORDER BY day LIMIT 2000`).bind(from).all<any>()).results ?? [];
   const ids = [...new Set(rows.map((r) => r.measure).filter(Boolean))] as string[];
   const by: Record<string, any[]> = {};
-  for (const id of ids) by[id] = (await db.prepare(`SELECT day, value, unread FROM growth_readings WHERE measure = ? AND day >= ? ORDER BY day`).bind(id, from).all<any>()).results ?? [];
+  for (const id of ids) {
+    const m = (manifest as any).scoreboard.measures.find((x: any) => x.id === id);
+    by[id] = ((await db.prepare(`SELECT day, value, unread FROM growth_readings WHERE measure = ? AND day >= ? ORDER BY day`).bind(id, from).all<any>()).results ?? []).map((r) => asCounted(m, r));
+    if (!countsPeople(m)) continue;
+    // An action from before the first count without our test runs has a floor built on the old, higher numbers.
+    const since = by[id]!.find((r) => r.value !== null)?.day;
+    for (const row of rows) if (row.measure === id && !(since && row.day >= since)) row.floor30 = row.floor60 = null;
+  }
   return resultLines(rows, by, { today, labels, names: CHANNEL_NAMES });
 }
 
