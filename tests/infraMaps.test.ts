@@ -35,6 +35,12 @@ describe("the real maps", () => {
     const out = execFileSync("git", ["grep", "-h", "-o", "-E", "com\\.seq\\.[A-Za-z0-9._-]+", "--", "scripts", "src/worker", "docs"], { encoding: "utf8" });
     expect(launchdProblems(real(), new Set(out.split("\n").filter(Boolean)))).toEqual([]);
   });
+  it("refuse an outside-any-repo label the Schedule no longer cites, and need the list for the job no repo holds", () => {
+    const ctx = real(); ctx.repos.outside_launchd = ["com.seq.gone"];
+    const said = launchdProblems(ctx, new Set(["com.seq.boss-mail-tail"])).join("\n");
+    expect(said).toContain("outside_launchd lists com.seq.gone, which the Schedule does not cite");
+    expect(said).toContain("com.seq.yt-comparison-youtube is not defined in boss-os");
+  });
   it("link every Email Map and Schedule row to a repo, and count what is not linked", () => {
     const nl = notLinked(real());
     expect(nl.emails).toEqual([]);

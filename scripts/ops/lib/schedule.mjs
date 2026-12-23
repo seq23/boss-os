@@ -434,16 +434,19 @@ export function cronProblems(m, repo, files, utcOffset = chicagoOffset()) {
  * Schedule page still showed those jobs running). A row's `paused` (why, in words) must agree with the workflow's live
  * state: a paused row whose workflow is switched on, or a switched-off workflow whose row is not paused, is a problem.
  * `disabled` is the repo's switched-off workflow paths (disabledWorkflows); null = not read, which is a problem of its
- * own, never "all running". Pure.
+ * own, never "all running". `files` is what repoCronFiles read: a paused workflow that is still switched on but has no
+ * timer left (its `schedule:` removed, 22 Dec 2026) does not run, so it agrees; with no `files` it is flagged. Pure.
  */
-export function pausedProblems(m, repo, disabled) {
+export function pausedProblems(m, repo, disabled, files = null) {
   const rows = m.rows.filter((r) => r.trigger?.repo === repo && /^\.github\/workflows\//.test(r.trigger.file ?? ""));
   if (!rows.length) return [];
   if (!disabled) return [`${repo}: which workflows are switched off could not be read from GitHub, so ${rows.length} row(s)' paused state is unchecked`];
+  const timed = files ? new Set(files.filter((f) => f.crons.length).map((f) => f.file)) : null;
   const out = [];
   for (const r of rows) {
     const off = disabled.has(r.trigger.file);
-    if (r.paused && !off) out.push(`${r.id}: the Schedule page shows it paused, but ${repo}/${r.trigger.file} is switched on on GitHub`);
+    const stillRuns = r.trigger.clock === "worker" || !timed || timed.has(r.trigger.file);
+    if (r.paused && !off && stillRuns) out.push(`${r.id}: the Schedule page shows it paused, but ${repo}/${r.trigger.file} is switched on on GitHub`);
     if (!r.paused && off) out.push(`${r.id}: ${repo}/${r.trigger.file} is switched off on GitHub, but the Schedule page shows it running; give the row paused (why)`);
   }
   return out;
@@ -478,13 +481,18 @@ export function repoCronFiles(repo, root, { fetch = true, disabled = new Set() }
   let ref = "origin/main";
   try { ref = git("symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD").trim(); } catch { /* default */ }
   const files = git("ls-tree", "-r", "--name-only", ref).split("\n").filter(Boolean);
+  return cronEntries(files, (f) => git("show", `${ref}:${f}`), disabled);
+}
+
+/** The scheduled entries among a repo's files. `read(file)` gives a file's text and throws when it cannot. */
+function cronEntries(files, read, disabled) {
   const out = [];
   for (const f of files) {
     const wf = /^\.github\/workflows\/[^/]+\.ya?ml$/.test(f);
     const wr = isDeployedWrangler(f);
     if (!wf && !wr) continue;
     if (wf && disabled.has(f)) continue;
-    const text = git("show", `${ref}:${f}`);
+    const text = read(f);
     if (wf) { const e = workflowEntry(f, text); if (e) out.push(e); continue; }
     const crons = wranglerCrons(text);
     // Every Worker the file deploys (its environments too), so the live crons can be asked for. Bindings are upper case.
@@ -495,9 +503,9 @@ export function repoCronFiles(repo, root, { fetch = true, disabled = new Set() }
 }
 
 /** Workflows GitHub has switched off in a repo (paths). null when gh cannot answer: unknown, never "none off". */
-export function disabledWorkflows(owner, repo) {
+export function disabledWorkflows(owner, repo, { api = ghApiRetrying } = {}) {
   try {
-    const j = ghApiRetrying(`repos/${owner}/${repo}/actions/workflows?per_page=100`);
+    const j = api(`repos/${owner}/${repo}/actions/workflows?per_page=100`);
     if (!Array.isArray(j?.workflows)) return null;
     return new Set(j.workflows.filter((w) => w.state !== "active").map((w) => w.path));
   } catch { return null; }
@@ -533,18 +541,57 @@ export function ghApiRetrying(p, { run = (args) => execFileSync("gh", args, { en
   }
 }
 
-/** A repo with no checkout here: its active scheduled workflows, read through the GitHub API. */
-export function repoCronFilesApi(owner, repo) {
-  const api = (p) => ghApiRetrying(p);
-  const out = [];
-  for (const w of api(`repos/${owner}/${repo}/actions/workflows?per_page=100`).workflows ?? []) {
-    if (w.state !== "active" || !/^\.github\/workflows\//.test(w.path)) continue;
-    let text = "";
-    try { text = Buffer.from(api(`repos/${owner}/${repo}/contents/${w.path}`).content ?? "", "base64").toString("utf8"); } catch { continue; }
-    const e = workflowEntry(w.path, text);
-    if (e) out.push(e);
+/**
+ * A repo with no checkout here: the same files repoCronFiles reads, from its default branch through the GitHub API.
+ * Anything not read throws (23 Dec 2026: an unreadable workflow used to be skipped, so the check passed on it, and
+ * wrangler crons were never read at all).
+ */
+export function repoCronFilesApi(owner, repo, { api = ghApiRetrying, disabled = disabledWorkflows(owner, repo, { api }) } = {}) {
+  if (!disabled) throw new Error("which workflows are switched off could not be read");
+  const tree = api(`repos/${owner}/${repo}/git/trees/HEAD?recursive=1`);
+  if (!Array.isArray(tree?.tree) || tree.truncated) throw new Error("GitHub did not list every file");
+  const read = (f) => {
+    const got = api(`repos/${owner}/${repo}/contents/${f}`);
+    if (typeof got?.content !== "string") throw new Error(`${f} came back with no content`);
+    return Buffer.from(got.content, "base64").toString("utf8");
+  };
+  return cronEntries(tree.tree.filter((e) => e.type === "blob").map((e) => e.path), read, disabled);
+}
+
+/**
+ * Each repo's live files and paused rows against the manifest. `disabledOf(repo)` and `filesOf(repo, disabled)` read
+ * GitHub. A repo that cannot be read is "could not check": its rows are never called on or off.
+ */
+export function repoProblems(m, repos, { disabledOf, filesOf, offset }) {
+  const problems = [];
+  let files = 0;
+  for (const repo of repos) {
+    const disabled = disabledOf(repo);
+    if (!disabled) { problems.push(`${repo}: could not check (GitHub did not say which workflows are switched off), so none of its rows is known to be on or off`); continue; }
+    let list;
+    try { list = filesOf(repo, disabled); }
+    catch (e) { problems.push(`${repo}: could not check (its files could not be read: ${String(e?.message ?? e).split("\n")[0].slice(0, 120)})`); continue; }
+    files += list.length;
+    problems.push(...pausedProblems(m, repo, disabled, list), ...cronProblems(m, repo, list, offset));
   }
-  return out;
+  return { problems, files };
+}
+
+/**
+ * Rows whose repo the listing did not return. On GitHub the run's token reads public repos only, so a private repo is
+ * a note that says its rows were not checked; a public one that is missing (or any one on the Mac) is a problem.
+ * `isPublic(repo)` answers logged out.
+ */
+export async function unseenRepoProblems(m, repos, { onGithub = false, isPublic } = {}) {
+  const problems = [];
+  const notes = [];
+  const unseen = [...new Set(m.rows.map((r) => r.trigger?.repo).filter((n) => n && !repos.includes(n)))];
+  for (const repo of unseen) {
+    const rows = m.rows.filter((r) => r.trigger?.repo === repo);
+    if (onGithub && !(await isPublic(repo))) notes.push(`NOT CHECKED ${repo}: private or gone, and this run reads public repos only (${rows.length} row(s))`);
+    else problems.push(...rows.map((r) => `${r.id}: repo ${repo} is not one of hers any more (archived, renamed or a client's)`));
+  }
+  return { problems, notes };
 }
 
 // ─── The approved week (what the page shows) against the rows ───────────────────────────────

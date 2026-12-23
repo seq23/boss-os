@@ -22,7 +22,8 @@ const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 const OFF_4_DEC: Record<string, string[]> = {
   "creator-network": ["daily-creator-network.yml", "weekly-owner-report.yml"],
   "sprylabs-hpc-site": ["aplayermode-linkedin.yml", "aplayermode-pin-drip.yml"], // pin drip off after the 5 Dec channel review
-  approvalprep: ["linkedin-posts.yml"],
+  // The three posting files after linkedin-posts were switched off with social posting (read from GitHub 23 Dec 2026).
+  approvalprep: ["linkedin-posts.yml", "pinterest-refill.yml", "brand-social-posts.yml", "threads-posts.yml"],
   "whisperalmanac-site": ["search-console-daily.yml", "entity-backlink-watch.yml", "post-deploy-live-check.yml", "weekly-outcome-report.yml"],
   "how-we-know": ["entity-backlink-watch.yml", "loop-daily-runway.yml", "loop-demand.yml", "loop-food-author.yml", "loop-fri-measure.yml",
     "loop-fri-publish.yml", "loop-imagery-harvest.yml", "loop-mon-draft.yml", "loop-money-author.yml", "loop-monthly-review.yml",

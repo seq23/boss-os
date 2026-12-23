@@ -1,0 +1,24 @@
+name: job · Schedule matches what runs · daily 04:20 CT
+
+# The Schedule page against what GitHub really has: every row's workflow on or off and its cron times, every
+# repo in a category. Red = the page is wrong, or GitHub would not answer (never a pass). It cannot see her
+# Mac's launchd jobs or the live duties (`npm run schedule:check` on the Mac does), or a private repo: the log
+# says NOT CHECKED for each. Dispatched by Boss OS's clock (the Schedule row `schedule-check`).
+
+on:
+  repository_dispatch:
+    types: [job-schedule-check]
+  workflow_dispatch:
+
+concurrency:
+  group: job-schedule-check
+  cancel-in-progress: false
+
+jobs:
+  run:
+    uses: ./.github/workflows/cloud-job.yml
+    secrets: inherit
+    with:
+      job: schedule-check
+      timeout: 25
+      command: node scripts/ops/schedule-check.mjs --github

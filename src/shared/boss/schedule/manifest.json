@@ -519,7 +519,7 @@
     "Creator studio emails to you are cancelled, including P&P Studio. Sign-in codes still come."
   ],
   "about": "Every scheduled job across her systems, in Central time: Boss OS duties, the Mac's launchd jobs, GitHub Actions and Cloudflare crons in her repos, and West Peek OS's jobs. Client repos are never listed (clientRepoProblems). The Schedule page renders this and nothing else; tests/schedule.test.ts and npm run schedule:check hold it to the real triggers.",
-  "updated": "2026-11-22",
+  "updated": "2026-12-23",
   "businesses": [
     {
       "key": "brokerage",
@@ -1763,6 +1763,18 @@
         "count": "unavailable",
         "evidence": "How We Know per-comment read receipt"
       }
+    },
+    "yt-comparison-youtube": {
+      "owner": "Monique",
+      "kind": "plumbing"
+    },
+    "topbarz-backup-songs": {
+      "owner": "Kendra",
+      "kind": "plumbing"
+    },
+    "schedule-check": {
+      "owner": "Kendra",
+      "kind": "plumbing"
     }
   },
   "rows": [
@@ -2141,6 +2153,7 @@
       "id": "approvalprep-pinterest-refill",
       "name": "Pinterest Refill",
       "what": "Pinterest posts and numbers.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec.",
       "business": "spry",
       "brand": "ApprovalPrep",
       "system": "github",
@@ -3708,6 +3721,7 @@
       "id": "dream-wedding-builder-pinterest-drip",
       "name": "Pinterest drip",
       "what": "Pinterest posts and numbers.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec.",
       "business": "spry",
       "brand": "Dream Wedding",
       "system": "github",
@@ -8477,7 +8491,7 @@
       "id": "heygetonmylevel-search-loop",
       "name": "Search loop",
       "what": "Finds easy searches and publishes gated question pages (the shared search loop) on learn.levels.time-2-read.com.",
-      "paused": "Time-2-Read (heygetonmylevel included) is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 11 Dec.",
+      "paused": "Time-2-Read (heygetonmylevel included) is parked for growth (her words 11 Dec 2026). GitHub still published pages 19-22 Dec; switched off on GitHub 23 Dec on her word.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
       "system": "github",
@@ -8912,7 +8926,6 @@
       "id": "heygetonmylevel-entity-backlink-watch",
       "name": "Entity backlink watch",
       "what": "Checks who links to the site and that it is named right.",
-      "paused": "Time-2-Read (heygetonmylevel included) is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 11 Dec.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
       "system": "github",
@@ -8963,7 +8976,6 @@
       "what": "Reads Search Console and finds what to improve.",
       "business": "time-2-read",
       "brand": "Time-2-Read",
-      "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 13 Dec.",
       "system": "github",
       "slots": [
         "mon 01:55"
@@ -8988,7 +9000,6 @@
       "what": "Measures the week and keeps one self-closing issue for anything that dropped (no email of its own).",
       "business": "time-2-read",
       "brand": "Time-2-Read",
-      "paused": "Time-2-Read is parked for growth and outreach (her words 11 Dec 2026); switched off on GitHub 13 Dec.",
       "system": "github",
       "slots": [
         "mon 06:40",
@@ -9113,6 +9124,7 @@
       "id": "dream-wedding-builder-brand-social-posts",
       "name": "Brand social posts",
       "what": "Mondays, with a Wednesday second look: draws the week's Instagram and TikTok posts (2 carousels + 1 planner video) and queues them in the brands Buffer. Switched off until turned on in data/brand-social/plan.json.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec. Posts that were queued in Buffer were turned into drafts on 23 Dec, so nothing posts from here while Noelle is off; Porch & Party keeps running.",
       "business": "spry",
       "brand": "Dream Wedding",
       "system": "github",
@@ -9163,6 +9175,7 @@
       "id": "approvalprep-brand-social-posts",
       "name": "Brand social posts",
       "what": "Mondays, with a Wednesday second look: draws the week's Instagram posts (2 carousels + 1 Letter Studio video) and queues them in the brands Buffer. Switched off until turned on in data/brand-social/plan.json.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec.",
       "business": "spry",
       "brand": "ApprovalPrep",
       "system": "github",
@@ -9213,6 +9226,7 @@
       "id": "approvalprep-threads-posts",
       "name": "Threads posts",
       "what": "Daily: keeps the next 7 evenings filled on Threads @approvalprep, one post at 19:30 CT through ApprovalPrep's own Buffer, from data/threads/posts.json; recycles evergreen posts once the bank is spent, so it never stops.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec. Posts that were queued in Buffer were turned into drafts on 23 Dec, so nothing posts from here while Noelle is off; Porch & Party keeps running.",
       "business": "spry",
       "brand": "ApprovalPrep",
       "system": "github",
@@ -9286,6 +9300,7 @@
       "id": "peace-be-still-threads-posts",
       "name": "Threads posts",
       "what": "Daily: keeps the next 4 evenings filled on Threads @peacebestillapp, one post at 21:30 CT through Peace Be Still's own Buffer, from data/threads/posts.json; recycles evergreen posts once the bank is spent, so it never stops.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec. Posts that were queued in Buffer were turned into drafts on 23 Dec, so nothing posts from here while Noelle is off; Porch & Party keeps running.",
       "business": "spry",
       "brand": "Peace Be Still",
       "system": "github",
@@ -9310,6 +9325,7 @@
       "id": "peace-be-still-instagram-posts",
       "name": "Instagram + Facebook posts",
       "what": "Daily: keeps the next 3 picture posts (Sun, Tue and Thu at 20:00 CT) queued on Instagram @peacebestillapp and the Facebook Page, the same pictures and caption, through Peace Be Still's own Buffer, from data/instagram/posts.json; writes data/social/metrics.json for the scorecard row pbs-social.",
+      "paused": "Social posting is off while Noelle is off (her words 23 Dec 2026); switched off on GitHub 23 Dec. Posts that were queued in Buffer were turned into drafts on 23 Dec, so nothing posts from here while Noelle is off; Porch & Party keeps running.",
       "business": "spry",
       "brand": "Peace Be Still",
       "system": "github",
@@ -9890,6 +9906,324 @@
       "output": {
         "floor": 0,
         "reason": "Acts only on the day Apple lists the app."
+      }
+    },
+    {
+      "id": "302-studios-demo-reset",
+      "name": "Demo reset",
+      "what": "Puts the demo studio back to its starting state each night.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "daily 03:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/demo-reset.yml",
+        "crons": [
+          "CRON_TZ=America/Chicago 0 3 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Upkeep of the demo: it either runs or goes red."
+      }
+    },
+    {
+      "id": "302-studios-golden-set",
+      "name": "Golden set",
+      "what": "Runs the full browser tests.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "mon 01:23"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/golden-set.yml",
+        "crons": [
+          "CRON_TZ=America/Chicago 23 1 * * 1"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "302-studios-journeys",
+      "name": "Customer journeys",
+      "what": "Walks the site in a real browser to find dead ends.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "daily 08:40"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/journeys.yml",
+        "crons": [
+          "CRON_TZ=America/Chicago 40 8 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "302-studios-parity",
+      "name": "Parity",
+      "what": "Runs the full browser tests.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "wed 09:17"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/parity.yml",
+        "crons": [
+          "CRON_TZ=America/Chicago 17 9 * * 3"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "302-studios-selftest-longvideo",
+      "name": "Long video self test",
+      "what": "Checks that long video editing still works.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "github",
+      "slots": [
+        "tue 06:17"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": ".github/workflows/selftest-longvideo.yml",
+        "crons": [
+          "CRON_TZ=America/Chicago 17 6 * * 2"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "creator-studios-selftest-longvideo",
+      "name": "Long video self test",
+      "what": "Checks that long video editing still works.",
+      "business": "spry",
+      "brand": "Creator studios",
+      "system": "github",
+      "slots": [
+        "tue 06:17"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "creator-studios",
+        "file": ".github/workflows/selftest-longvideo.yml",
+        "crons": [
+          "CRON_TZ=America/Chicago 17 6 * * 2"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "wkys-alex-live-check",
+      "name": "Alex live check",
+      "what": "Checks every six hours that the live site still answers.",
+      "business": "spry",
+      "brand": "We Keep You Spry",
+      "system": "github",
+      "slots": [
+        "daily 00:17-18:17/360m"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/alex-live-check.yml",
+        "crons": [
+          "17 */6 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "wkys-directory-monthly-check",
+      "name": "Directory monthly check",
+      "what": "Checks the tool directory once a month.",
+      "business": "spry",
+      "brand": "We Keep You Spry",
+      "system": "github",
+      "slots": [
+        "day15 11:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "WKYS",
+        "file": ".github/workflows/directory-monthly-check.yml",
+        "crons": [
+          "0 17 15 * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A check: its result is pass or fail, and a fail is already its own red run."
+      }
+    },
+    {
+      "id": "302-studios-wrangler-jsonc",
+      "name": "302 Studios timers",
+      "what": "The studio's own timers.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "cloudflare",
+      "slots": [
+        "daily 07:30",
+        "hourly :00",
+        "mon 06:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": "wrangler.jsonc",
+        "crons": [
+          "0 * * * *",
+          "30 13 * * *",
+          "0 12 * * 1"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A tick: each job it runs is judged on its own."
+      }
+    },
+    {
+      "id": "302-studios-site-wrangler-jsonc",
+      "name": "302 Studios site timers",
+      "what": "The selling site's own timers.",
+      "business": "spry",
+      "brand": "302 Studios",
+      "system": "cloudflare",
+      "slots": [
+        "daily 10:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "302-studios",
+        "file": "site/wrangler.jsonc",
+        "crons": [
+          "0 16 * * *"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A tick: each job it runs is judged on its own."
+      }
+    },
+    {
+      "id": "yt-comparison-youtube",
+      "name": "Localgirl23 YouTube",
+      "what": "Posts the day's comparison video to the localgirl23 YouTube channel.",
+      "business": "personal",
+      "brand": "localgirl23",
+      "system": "mac",
+      "slots": [
+        "daily 13:00"
+      ],
+      "emails": false,
+      "heavy": true,
+      "trigger": {
+        "launchd": [
+          "com.seq.yt-comparison-youtube"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "Its own log records each upload; the channel is judged on its Scorecard."
+      },
+      "macWindow": "LIGHT"
+    },
+    {
+      "id": "topbarz-backup-songs",
+      "name": "Top Barz song backup",
+      "what": "Copies the Top Barz songs and line to a private Drive folder each night, 13 to 31 Dec 2026.",
+      "business": "personal",
+      "brand": "Top Barz",
+      "system": "mac",
+      "slots": [
+        "daily 02:00"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "launchd": [
+          "xyz.topbarz.backup-songs"
+        ]
+      },
+      "output": {
+        "floor": 0,
+        "reason": "A backup: its own log records each night's copy."
+      },
+      "macWindow": "HEAVY"
+    },
+    {
+      "id": "schedule-check",
+      "name": "Schedule matches what runs",
+      "what": "Checks the Schedule page against GitHub: every job switched on or off as shown, at the time shown.",
+      "business": "personal",
+      "brand": "Repos",
+      "system": "github",
+      "slots": [
+        "daily 04:20"
+      ],
+      "emails": false,
+      "heavy": false,
+      "trigger": {
+        "repo": "boss-os",
+        "file": ".github/workflows/job-schedule-check.yml",
+        "clock": "worker",
+        "event": "job-schedule-check",
+        "crons": [
+          "CRON_TZ=America/Chicago 20 4 * * *"
+        ]
+      },
+      "output": {
+        "metric": "scheduled files checked",
+        "floor": 1,
+        "runs": 1,
+        "reason": "Zero files read is NAMED STOP [NOTHING_CHECKED], and a repo GitHub will not answer for is a problem: both are red runs."
       }
     }
   ]

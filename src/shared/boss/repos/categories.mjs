@@ -2,9 +2,10 @@
  * HER REPO CATEGORIES, READ FROM THE ONE LIST (owner, 1 Nov 2026: the hard "client repos are never
  * listed or raised" ban is replaced by categories; "a category sets defaults, not bans").
  *
- * The list lives in the `personal` brain, section "## Repo categories" (Boss OS Brains page; the Mac
- * reads its copy at ~/Brains/personal.md). No repo name is copied into code: every page and job that
- * groups or filters repos parses that section with `parseRepoCategories`.
+ * Jobs that run on the Mac or on GitHub read the Repos map (`categoriesFromMap`, 23 Dec 2026: the brain
+ * section these jobs read was archived on 18 Dec and every one of them then had no categories). The
+ * Worker's pages still parse the `personal` brain's "## Repo categories" text with `parseRepoCategories`.
+ * No repo name is copied into code.
  *
  *   mine     her businesses: fully in Boss OS (reports, emails, schedule)
  *   friends  friends & clients: work happens, results stay in their own repo; shown apart on her
@@ -22,6 +23,27 @@ const HEADINGS = [[/^\*\*\s*mine\b/i, "mine"], [/^\*\*\s*friends\b/i, "friends"]
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 const bareRepo = (r) => String(r ?? "").trim().replace(/\/+$/, "").split("/").pop()?.toLowerCase() ?? "";
+
+const OFF_LIMITS = new Set(["parked", "retired"]);
+
+/**
+ * `{ mine, friends, system, parked }` from the Repos map (src/shared/boss/maps/repos.json), or `{ problem }`
+ * in plain words. The Mac and GitHub jobs read this one: the map is in the repo, the brain copy is not, so a
+ * job that runs with no ~/Brains still knows which repos are friends'. RULE 0: no rows or an empty category
+ * is a problem, never an empty list that would quietly show or hide everything. Pure.
+ */
+export function categoriesFromMap(map) {
+  const rows = Array.isArray(map?.rows) ? map.rows : [];
+  if (!rows.length) return { problem: "the Repos map has no rows, so the repo categories could not be read" };
+  const out = { mine: [], friends: [], system: [], parked: [] };
+  for (const r of rows) {
+    if (OFF_LIMITS.has(r.category)) { out.parked.push(r.repo); out.friends.push(r.repo); }
+    else if (CATEGORIES.includes(r.category)) out[r.category].push(r.repo);
+  }
+  const empty = CATEGORIES.filter((c) => !out[c].length);
+  if (empty.length) return { problem: `the Repos map lists no repo under ${empty.join(", ")}` };
+  return out;
+}
 
 /**
  * `{ mine: string[], friends: string[], system: string[] }` from the personal brain's markdown, or
